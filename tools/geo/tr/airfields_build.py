@@ -982,10 +982,17 @@ class Field:
                    buildings=dict(Counter(b['kind'] for b in ap.buildings)), cars=sum(p['t'] == 'car' for p in ap.props), lights=len(ap.lights),
                    floods=len(ap.floods), signs=len(ap.signs), bin=base.with_suffix('.bin').stat().st_size, pads=[len(pads['planes']), len(pads['lines'])], warnings=self.warnings)
         polygons = polys_of(ap.structures_zone.simplify(3))
-        zones = dict(osmIds=sorted(set(ap.exclude_ids)), zones=[[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords] for p in polygons])
+        zones = dict(osmIds=standing(self.el, ap.structures_zone, ap.exclude_ids), zones=[[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords] for p in polygons])
         (ASSETS / '_cache').mkdir(exist_ok=True)
         (ASSETS / '_cache' / f'{self.icao.lower()}.report.json').write_text(json.dumps(dict(row, pads=pads, exclusions=zones), ensure_ascii=False), encoding='utf8')
         return row
+
+
+def standing(el, zone, ids):
+    """What the city leaves out: those of the mapped buildings that stand on the field, not every house of the quarter round it."""
+    on, ids = zone.buffer(5), set(ids)
+    return sorted({key for g, t, i, ty in osm.polygons(el, lambda t: 'building' in t or 'aeroway' in t)
+                   if (key := f'{ty[0]}{i}') in ids and on.intersects(g)})
 
 
 def rf_side(rf, c):

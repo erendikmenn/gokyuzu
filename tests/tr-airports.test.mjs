@@ -12,6 +12,12 @@ for (const [k, own] of ist.entries()) for (const key of Object.keys(own)) {
   const now = key === 'runways' ? fields[k].runways.map(({ published, ...r }) => r) : fields[k][key];   // (published: for the menu)
   assert.deepEqual(now, own[key], 'İstanbul threshold data must remain identical');
 }
+if (existsSync(file('assets/tr/airports/exclusions.json'))) {
+  // the ground the city keeps free: every field has some, and only its own (whole quarters round a field were listed once)
+  const kept = read('assets/tr/airports/exclusions.json').airports, own = new Set(ist.map(a => a.icao));
+  assert.deepEqual(fields.map(a => a.icao).filter(icao => !own.has(icao) && !kept[icao]?.zones.length), []);
+  for (const [icao, { osmIds }] of Object.entries(kept)) assert.ok(osmIds.length < 1000, `${icao}: ${osmIds.length} buildings are not all on the field`);
+}
 assert.deepEqual(region.originUTM, read('data/ist/region.json').originUTM);
 assert.equal(region.crs, read('data/ist/region.json').crs);
 const utm = createUtm(region.crs);

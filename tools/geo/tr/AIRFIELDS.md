@@ -50,5 +50,6 @@ Looked at for proportions only, where no open picture shows the building: projec
 node tests/tr-airports.test.mjs        # the table, the manifest, the streaming
 node tests/tr-recipes.test.mjs         # the terminals modelled one by one
 node tests/tr-fields.mjs --jobs 8      # a landing and a take-off at every runway end, a helicopter start on every field
+python tools/geo/tr/airfields_clear.py # no house and no tree of the city on an airfield; a hit: build the city's tiles again
 node tools/geo/tr/airfield-shots.mjs --serve --only ltai,ltbs --views air,apron,land,front,gate,final,ground [--night]
 ```
