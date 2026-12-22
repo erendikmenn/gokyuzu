@@ -17,10 +17,11 @@ def _at(s, y, z):
 
 STICK = (5.359, 0.0, 1.806)                  # the middle of the grip, which leans 10 degrees aft
 THROTTLE = (5.330, -0.2995, 1.870)
-ELBOW = {'R': (5.598, 0.150, 1.838), 'L': (5.585, -0.330, 1.905)}
-SHOULDER = 0.205, 5.835, 2.075
-HIP = 0.095, 5.780, 1.745
-KNEE = 0.168, 5.385, 1.890
+# The right forearm lies on the thigh, the elbow outboard of it: legs apart round the stick, thighs low
+ELBOW = {'R': (5.590, 0.240, 2.005), 'L': (5.585, -0.330, 1.905)}
+SHOULDER = {'R': (0.225, 5.850, 2.100), 'L': (0.205, 5.835, 2.075)}
+HIP = 0.122, 5.780, 1.728
+KNEE = 0.196, 5.385, 1.832
 BALL = 0.157, 5.012, 1.530
 TOES = 0.95
 
@@ -80,7 +81,7 @@ def add(parts, room):
     crew.sleeve(room, 'L', wrist, _at(*ELBOW['L']))
     for side, sd in (('L', -1), ('R', 1)):
         p = lambda q: _at(q[1], sd * q[0], q[2])                                                                 # noqa: E731
-        crew.upper_arm(room, side, _at(*ELBOW[side]), p(SHOULDER))
+        crew.upper_arm(room, side, _at(*ELBOW[side]), p(SHOULDER[side]))
         crew.thigh(room, side, p(HIP), p(KNEE))
         ankle = crew.boot(parts['cockpit_pedal_' + side], side, at=p(BALL), turn=(TOES, 0, 0))
         crew.shin(room, side, p(KNEE), ankle)

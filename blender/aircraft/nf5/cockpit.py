@@ -632,7 +632,9 @@ def frame():
     inner = bow.copy()
     inner[:, 1] *= 0.952
     inner[:, 2] = bow[0, 2] + (bow[:, 2] - bow[0, 2]) * 0.954
-    outer = bow.copy()
+    outer = bow.copy()                                     # it covers the whole arch: 4 cm wide seen from the seat
+    outer[:, 1] *= 1.030
+    outer[:, 2] = bow[0, 2] + (bow[:, 2] - bow[0, 2]) * 1.028
     outer[:, 0] += 0.018
     inner[:, 0] += 0.023
     md.add(G.grid([outer, inner]), BOW)
@@ -869,7 +871,7 @@ def art_uv(obj, inserts):
                 # Repeat the flush fastener artwork along the curved flange. UV1
                 # still packs the individual faces separately for the lighting bake.
                 angle = math.atan2(y, max(0, z - bow_z))
-                u = 12 * (0.5 + angle / math.pi)
+                u = 10 * (0.5 + angle / math.pi)
                 w = (s - (WS_BOW + 0.048)) / 0.005
             elif poly.material_index == FITTINGS:
                 delta = np.array((s, y, z)) - origin
