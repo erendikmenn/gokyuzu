@@ -277,7 +277,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         ctx.suspend().catch(() => {});
       }, IDLE_MS);
     } else {
-      if (idleSuspended && inst) { inst.teleport = true; inst.histN = 0; }
+      if (idleSuspended && inst) { inst.teleport = inst.resumed = true; inst.histN = 0; }      // (the same flight goes on)
       idleSuspended = false;
       if (started && !document.hidden && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
     }
@@ -1095,7 +1095,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const air = I.emitters.air;
     const now = s.t;
     if (!P || I.teleport || I.held) {
-      I.teleport = I.held = false;
+      I.teleport = I.held = I.resumed = false;
       I.apOn = s.apOn;
       return;
     }
@@ -1281,6 +1281,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (I.flightRef !== flight || I.resetCount !== flight.resets) {
       I.resetCount = flight.resets;
       I.teleport = !!I.P;
+      I.resumed = false;
       I.histN = 0;
       I.visT = undefined;
       I.vis = null;
@@ -1459,7 +1460,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- layers
-    if (I.teleport || !I.P) {
+    if ((I.teleport && !I.resumed) || !I.P) {
       I.boomIn = I.fuelFlow = false;
       newFlight(I);
       for (const e of s.eng) e.lit = e.burning ? 1 : 0;      // (after a crash: the engines run, they do not catch)
