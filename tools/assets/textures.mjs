@@ -366,6 +366,10 @@ async function main() {
       const p = phonePath(f);
       if (fs.existsSync(p) && stateOf(readGlb(fs.readFileSync(f)).json)) map[path.relative(ROOT, f).split(path.sep).join('/')] = path.relative(ROOT, p).split(path.sep).join('/');
     }
+    // The tanker is packed by its own builder (kc135/build.mjs), phone copies included: only listed here.
+    for (const name of fs.existsSync(path.join(ROOT, 'assets/refuel')) ? fs.readdirSync(path.join(ROOT, 'assets/refuel')) : []) {
+      if (name.endsWith('.phone.glb')) map[`assets/refuel/${name.replace('.phone.glb', '.glb')}`] = `assets/refuel/${name}`;
+    }
     const file = path.join(ROOT, PHONE_MANIFEST);
     const text = `${JSON.stringify(map, null, 1)}\n`;
     if (!ONLY && (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text)) writeFileAtomic(file, text);
