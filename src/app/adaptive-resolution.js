@@ -11,8 +11,10 @@
 // a GPU-bound page went up and down about 30 times in 5 minutes, with a dip in the frame rate each time. While the pacer
 // holds a steady 30 because 60 failed, the pixels that would win 60 back are not spent; if 60 failed even at
 // the floor, 30 is what this page is judged against for NO60_S (no more pixels given up for a rate it cannot reach).
-// Fewer pixels do not help, or are not enough (STUCK_S at the floor below 83 % of the target): onStuck(), once per preset:
-// main.js then draws a lighter scene (quality.js lighterScene).
+// Fewer pixels do not help, or are not enough (STUCK_S at the floor below 83 % of the target, or the pacer gave 60 up
+// twice within one step of the floor): onStuck(), once per preset: main.js then draws a lighter scene (quality.js lighterScene) and has the
+// pacer try 60 again. Windows locked at 30 say nothing about the pixels: they used to count as "the drops bought nothing",
+// which left half of the integrated GPUs' minutes at full resolution and 30 fps for good.
 export const STUCK_S = 20, DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20, RISE_HOLD_MAX_S = 600, RISE_FAIL_S = 10, NO60_S = 300;
 
 /**
@@ -23,25 +25,25 @@ export const STUCK_S = 20, DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20
 export function createAdaptiveResolution({ limits, apply, onStuck = null }) {
   let pr = limits().max;
   let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
-  let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false;
+  let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0;
   const set = (v) => { pr = v; apply(v); };
   const giveUp = () => { if (!stuck) { stuck = true; if (onStuck) onStuck(); } };
   return {
     get pixelRatio() { return pr; },
     get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck }; },
     /** The preset changed: keep the ratio inside the new limits. */
-    relimit() { stuck = false; stuckSecs = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
     step({ fps, span, cpuMs, target, hitch = false, locked = false }) {
       const { min, max } = limits();
       if (max === min) return;
-      if (locked && !wasLocked && pr <= min + 1e-6) no60 = NO60_S;
+      if (locked && !wasLocked && (pr <= min + 0.16 || dropsOff)) { if (stuck) no60 = NO60_S; else if (++locks > 1 || dropsOff) giveUp(); }
       wasLocked = locked;
       if (hitch || !(target > 0)) { smoothFor = 0; return; }
       sinceDrop += span; sinceRise += span;
       if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
       const budget = 1000 / target;
       if (fpsBeforeDrop && !dropsOff && pr <= min + 1e-6) {
-        floorSecs += span; floorFrames += fps * span;
+        if (!locked) { floorSecs += span; floorFrames += fps * span; }
         if (floorSecs >= DROP_JUDGE_S) {
           if (floorFrames / floorSecs < fpsBeforeDrop * DROP_GAIN) { dropsOff = true; smoothFor = 0; set(max); giveUp(); return; }
           fpsBeforeDrop = 0;   // it helped: keep adapting as before
