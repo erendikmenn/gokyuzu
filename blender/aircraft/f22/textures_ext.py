@@ -363,10 +363,19 @@ def make_all(out):
         for x, w in ((0.0, 0.012), (0.47, 0.012), (0.24, 0.005), (0.71, 0.005)):
             f = 10.86 - 0.30 * (1 - abs(x - 0.47) / 0.47)
             B.line(m([(x, 6.52), (x, f)]), w, 0.02 if w > 0.01 else 0.0, 255 if w > 0.01 else 150)
-        # main gear doors (outline tape)
-        B.poly(m(sawbox(1.75, 2.90, 10.30, 11.88, 2, 0.14)), tape_w=0.018)
-        # the gear door is a paler plate in the wing root
-        B.shade_poly(m(sawbox(1.75, 2.90, 10.30, 11.88, 2, 0.14)), 160)
+        # The nacelle's side wall leans out over the belly, so this view paints it too: x 1.42 is the lower corner, 2.20 the wing.
+        # side weapons bay: two long doors with a seam between them, from the intake to the main gear door (ref/side_AK_norway.jpg,
+        # side_langley.jpg)
+        bay = sawbox(1.50, 2.02, 6.95, 10.32, 2, 0.10)
+        B.poly(m(bay), tone=tone(), tape_w=0.020, groove_w=0.010)
+        B.shade_poly(m(bay), 112)
+        B.line(m([(1.79, 6.95), (1.79, 10.32)]), 0.010, 0.018)
+        B.line(m([(1.64, 7.05), (1.64, 10.22)]), 0.004, 0.0, 130)
+        # main gear: the cut of gear.py (MAIN_BAY_X, MAIN_BAY_S), the strut plate up to x 1.85, then the paler door
+        B.poly(m(sawbox(1.19, 2.90, 10.68, 12.22, 2, 0.14)), tape_w=0.018)
+        B.line(m([(1.85, 10.62), (1.85, 12.28)]), 0.004, 0.018)
+        B.shade_poly(m([(1.85, 10.616), (2.045, 10.68), (2.4725, 10.54), (2.90, 10.68), (2.90, 12.22), (2.4725, 12.36),
+                        (2.045, 12.22), (1.85, 12.284)]), 150)
         # soot and oil under the engines, vents of the environmental control system (dark lozenges)
         for k in range(24):
             sa = 11.0 + k * 4.55 / 24
@@ -377,10 +386,10 @@ def make_all(out):
             B.poly(m(c), tape_w=0.016)
         # aft belly: engine bays, arresting hook
         B.poly(m(sawbox(0.10, 0.62, 11.3, 13.4, 2, 0.1)), tone=tone())
-        B.poly(m(sawbox(0.66, 1.30, 11.9, 14.0, 2, 0.1)), tone=tone())
+        B.poly(m(sawbox(0.66, 1.12, 11.9, 14.0, 2, 0.1)), tone=tone())
         B.poly(m(sawbox(0.2, 1.1, 14.1, 15.3, 2, 0.1)), tone=tone())
         # lower wing
-        for (xa, xb, va, vb) in ((2.6, 3.8, 0.15, 0.55), (4.1, 5.4, 0.18, 0.6), (2.5, 3.2, 0.6, 0.78)):
+        for (xa, xb, va, vb) in ((2.96, 3.8, 0.15, 0.55), (4.1, 5.4, 0.18, 0.6), (2.5, 3.2, 0.6, 0.78)):
             B.poly(m([wpt(xa, va), wpt(xb, va), wpt(xb, vb), wpt(xa, vb)]), tone=tone())
         B.line(m([wpt(2.34, 0.058), wpt(O.X_TIP, SF.v_lef(O.X_TIP))]), 0.004, 0.014)
         B.line(m([wpt(2.36, SF.v_hinge(2.36)), wpt(O.X_TIP, SF.v_hinge(O.X_TIP))]), 0.004, 0.014)
@@ -404,9 +413,6 @@ def make_all(out):
             plate = sawbox_v(station, station+0.29, -0.50, -0.34, 1, 0.022)
             Sv.poly(plate, tone=98, tape_w=0.012, groove_w=0.007)
             Sv.captive_screws(plate, 0.085)
-        # side weapons bay door (lower nacelle wall behind the intake)
-        Sv.poly(sawbox_v(6.95, 9.35, -1.00, -0.30, 2, 0.09), tone=tone())
-        Sv.shade_poly(sawbox_v(6.95, 9.35, -1.00, -0.30, 2, 0.09), 110)
         # nacelle / fuselage side panels
         Sv.poly(sawbox_v(9.6, 11.6, -0.95, -0.25, 2, 0.08), tone=tone())
         Sv.poly(sawbox_v(11.9, 13.6, -0.90, -0.20, 2, 0.08), tone=tone())
