@@ -1,0 +1,14 @@
+{
+ "note": "Buildings that the city tiles must not show because a landmark models them (tools/geo/city_patch.mjs). Metres, map frame.",
+ "patches": [
+  { "id": "bay_w2", "why": "Bay Bridge west span, tower W2 (blender/landmarks/bay_bridge.py)", "circle": [-1090, -19052, 25], "minH": 40 },
+  { "id": "bay_w3", "why": "tower W3", "circle": [-638, -19592, 25], "minH": 40 },
+  { "id": "bay_w4", "why": "centre anchorage W4", "circle": [-394, -19882, 45], "minH": 40 },
+  { "id": "bay_w5", "why": "tower W5", "circle": [-151, -20172, 25], "minH": 40 },
+  { "id": "bay_w6", "why": "tower W6", "circle": [301, -20712, 25], "minH": 40 },
+  { "id": "bay_sas", "why": "east span, suspension tower", "circle": [1297, -21788, 25], "minH": 40 },
+  { "id": "ggb_piers", "why": "Golden Gate tower pier (south)", "circle": [-9211, -21584, 20], "maxH": 8 },
+  { "id": "ggb_piern", "why": "Golden Gate tower pier (north)", "circle": [-9336, -22858, 20], "maxH": 8 },
+  { "id": "hunters_crane", "why": "Hunters Point gantry crane (its own model, blender/landmarks/waterfront.py)", "circle": [1130, -11203, 60], "minH": 60 }
+ ]
+}
