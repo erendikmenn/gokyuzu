@@ -43,7 +43,7 @@ export function listFields(runways, hubs) {
 /** Start points of one field: every runway end (the best first), in the air nearby, the sights around, on final approach. */
 export function startsOf(field, runways) {
   const f = runways.airports.find(a => a.icao === field.icao), hub = HUBS[f.icao], ends = endsOf(f), out = [];
-  const choice = hub?.ends || FIRST[f.icao] || [field.runway, ...ends.map(e => e.ident).filter(e => e !== field.runway)];
+  const choice = new Set([...(hub?.ends || FIRST[f.icao] || [field.runway]), ...ends.map(e => e.ident)]);
   const title = KNOWN[f.icao] || f.name;
   for (const ident of choice) {
     const e = ends.find(p => p.ident === ident);
