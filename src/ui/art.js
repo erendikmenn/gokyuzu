@@ -226,9 +226,10 @@ export function planformSVG(id, { rotate = 0, dims = null, className = '' } = {}
   if (p.canopy) parts.push(`<path class="pf-canopy" d="${mirrorPath(p.canopy)}"/>`);
   if (p.lines) {
     let d = '';
-    for (const [[ax, ay], [bx, by]] of p.lines) {
-      d += `M${f1(ax)} ${f1(ay)} L${f1(bx)} ${f1(by)}`;
-      if (ax !== 0 || bx !== 0) d += `M${f1(-ax)} ${f1(ay)} L${f1(-bx)} ${f1(by)}`;
+    for (const line of p.lines) {
+      const run = (s) => line.map(([x, y], i) => `${i ? ' L' : 'M'}${f1(s * x)} ${f1(y)}`).join('');
+      d += run(1);
+      if (line.some(([x]) => x !== 0)) d += run(-1);
     }
     parts.push(`<path class="pf-line" d="${d}"/>`);
   }
