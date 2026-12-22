@@ -30,7 +30,8 @@ for (const n of ['core', 'ltfm']) {
 }
 const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n}' };
 m.onBeforeCompile(sh);
-assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+float rcl = floor\(cls \/ 32\.0\)/, 'road class unpacked from R');
+assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+float rcl = floor\(floor\(sfExpNear\.r \* 255\.0 \+ 0\.5\) \/ 32\.0\)/, 'road class unpacked from R');
+assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+vec4 way = floor\(c \/ 32\.0\);\s+c -= 32\.0 \* way;/, 'the vote on the ground class leaves the road class out');
 // where each part of the layer runs: no shortcut of the plain ground may enclose it (it was lost over all land for a while)
 const inside = (part) => {
   const s = sh.fragmentShader.replace(/\/\/.*/g, ''), end = s.indexOf(part), open = [];
