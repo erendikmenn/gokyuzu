@@ -100,6 +100,8 @@ function instrumentSurface(root) {
   return mesh;
 }
 
+const gearBatches = new WeakMap();                      // the loaded model → its landing gear, one draw per material
+
 // The controls the pilot moves, the forearms that follow and all of it in one draw per material. Kept per cockpit: the
 // stand-in rig hands its cockpit on to the full one.
 const cabins = new WeakMap();
@@ -341,6 +343,11 @@ export function createRig(gltfScene) {
     canopy: anim('canopy'),
   };
   const legs = ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_brace_L', 'gear_brace_R'].map(anim).filter(Boolean);
+  // sliding part of each strut (local +X down it), its torque link (../../../blender/aircraft/nf5/exterior_detail.py
+  // LINKS: gap between the pivots, reach of the knee behind them) and how far the strut can still close from the pose at rest
+  const struts = [['gear_nose_slide', 'gear_link_nose', 0.07], ['gear_main_slide_L', 'gear_link_L', 0.11], ['gear_main_slide_R', 'gear_link_R', 0.11]]
+    .map(([slide, link, close]) => ({ slide: anim(slide), link: anim(link), close, hang: 0, x: new THREE.Vector3() }));
+  for (const s of struts) if (s.slide) s.x.set(1, 0, 0).applyQuaternion(s.slide.rest);
   const doors = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('gear_door_')) doors.push(anim(n));
   const wheels = [
@@ -363,6 +370,15 @@ export function createRig(gltfScene) {
   const box = new THREE.Box3().setFromObject(gltfScene);
   const size = box.getSize(new THREE.Vector3());
   const bounds = { length: size.z, span: size.x, height: size.y, radius: size.length() / 2 };
+
+  // legs, struts, torque links, braces and wheels: 28 small meshes in one draw per material. (Not for the loading stand-in,
+  // whose meshes are placeholders; a model from the loader's cache comes back with the batches it was given.)
+  let gearBatch = gearBatches.get(gltfScene);
+  if (gearBatch === undefined) {
+    const real = !Object.values(nodes).some((o) => o.userData.placeholder);
+    gearBatches.set(gltfScene, gearBatch = real ? batchParts(gltfScene, legs.map((a) => a.node)) : null);
+  }
+  if (gearBatch) bayGear.meshes.push(...gearBatch.meshes);
 
   // ---- materials: canopy glass replacement; landing / taxi lamp lenses; nav lenses
   const glassMeshes = [];
@@ -464,6 +480,25 @@ export function createRig(gltfScene) {
     const retract = 1 - smooth(0.15, 0.85, g);
     if (g !== st.gear) { st.gearUp = st.gear == null ? g < 0.5 : g < st.gear; st.gear = g; }     // which way the handle stands
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
+    // struts: gearCompression 0 = clear of the ground, 0.35 = the pose at rest; 0.1 m between the two as in spec.gear.
+    // Off the ground the main struts hang 7 cm further (Turkish Stars fly-pasts with the gear down)
+    const comp = v.gearCompression, down = 1 - retract;
+    const steer = clamp(v.steer ?? 0, -0.7, 0.7) * down;                 // nose-wheel angle (rad, + = right)
+    for (let i = 0; i < struts.length; i++) {
+      const s = struts[i];
+      if (!s.slide) continue;
+      const c = comp && comp[i] != null ? comp[i] : 0.35;
+      s.hang = i > 0 && c <= 0 ? approach(s.hang, 0.07, 0.25, dt) : 0;
+      const d = (Math.max((0.35 - c) * (0.1 / 0.35), -s.close) + s.hang) * down;
+      s.slide.node.position.copy(s.slide.restPos).addScaledVector(s.x, d);
+      if (i === 0) setRot(s.slide, steer);
+      if (!s.link) continue;
+      if (i === 0) setRot(s.link, steer);
+      // both arms of the torque link keep their length: the knee comes in as the pivots part
+      const { gap = 1, reach = 1 } = s.link.data;
+      const half = (gap + d) / 2, arm2 = reach * reach + gap * gap / 4;
+      s.link.node.scale.set((gap + d) / gap, Math.sqrt(Math.max(arm2 - half * half, 1e-4)) / reach, 1);
+    }
     const doorOpen = smooth(0.0, 0.2, g) - smooth(0.8, 1.0, g);
     for (const a of doors) {
       if (!a) continue;
@@ -471,12 +506,12 @@ export function createRig(gltfScene) {
       setRot(a, (a.data.open_angle ?? 0) * clamp(k, 0, 1));
     }
     bayGear.set(g <= 0);
-    // nose-wheel steering is not modelled (the strut has no separate steering node); wheels roll
     const ws = v.wheelSpeed ?? 0;
     for (const w of wheels) {
       w.a.cur -= (ws / w.r) * dt;
       w.a.node.quaternion.copy(w.a.rest).multiply(tmpQ.setFromAxisAngle(X_AXIS, w.a.cur));
     }
+    if (g > 0) gearBatch?.update();
 
     // --- engines: afterburner + heat glow per nozzle
     const eng = v.engines || [];
