@@ -6,6 +6,9 @@ export const WHINE_REFS = [0.30, 0.62, 0.95];   // fan speed (sound scale) at wh
 const ROAR_REFS = [0, 0.93];                    // power of roar_lo / roar_hi
 const CORE_REF = 0.7;
 const n2 = (n1, idle) => idle + (1 - idle) * n1;
+// The jet grows by some 40 dB from idle to full power, the shaft tones by far less: abeam and behind it covers them (with
+// them at the jet's level no crackle was left there), only ahead the inlet stays audible. (One object, no garbage.)
+const covered = (d, o = { ...d }) => (s, e) => { const k = linDb(e.pow, 0.35, 1, 0, -12); o.side = d.side * k; o.rear = d.rear * k; return o; };
 
 /**
  * dir   own folder under assets/audio
@@ -21,17 +24,17 @@ export function fighterEngineLayers(dir, o = {}) {
   const inlet = o.inlet ?? { front: 1, side: 0.65, rear: 0.45 }, whineDb = o.whineDb ?? 0, whineInt = o.whineIntDb ?? -10, idle2 = o.n2Idle ?? 0.62;
   return [
     ...['lo', 'mid', 'hi'].map((n, i) => ({
-      id: `whine_${n}`, file: `${tones}/whine_${n}`, emitter: 'eng', perEngine: true, dir: inlet, ext: db(whineDb), int: db(whineInt),
+      id: `whine_${n}`, file: `${tones}/whine_${n}`, emitter: 'eng', perEngine: true, dir: covered(inlet), ext: db(whineDb), int: db(whineInt),
       gain: (s, e) => e.on * xfade(e.n1s, refs, i) * linDb(e.pow, 0, 1, -7, o.whineMilDb ?? 0), rate: (s, e) => clamp(e.n1s / refs[i], 0.25, 2.2),
     })),
-    ...(o.refs ? [] : [{ id: 'whine_core', file: `${tones}/core`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.8, rear: 0.7 },
+    ...(o.refs ? [] : [{ id: 'whine_core', file: `${tones}/core`, emitter: 'eng', perEngine: true, dir: covered({ front: 1, side: 0.8, rear: 0.7 }),
       ext: db(whineDb), int: db(whineInt), gain: (s, e) => e.on * linDb(e.pow, 0, 1, -11, -14), rate: (s, e) => n2(e.n1s, idle2) / n2(CORE_REF, idle2) }]),
     ...(o.howl == null ? [] : [{ id: 'whine_howl', file: `${dir}/howl`, emitter: 'eng', perEngine: true, dir: { front: 0.5, side: 0.9, rear: 1 },
       ext: 1, int: db(-14), gain: (s, e) => e.on * e.lit * db(o.howl) * band(e.pow, 0.04, 0.22, 0.5, 0.8) * (1 - e.ab), rate: (s, e) => 0.8 + 0.5 * e.pow, tau: 0.2 }]),
     { id: 'roar_lo', file: `${dir}/roar_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.roarIntDb ?? -12),
       gain: (s, e) => e.on * e.lit * xfade(e.pow, ROAR_REFS, 0) * linDb(e.pow, 0, 0.8, -15, -4),
       rate: (s, e) => 0.94 + 0.12 * e.pow, lp: (s, e) => 2500 + 12000 * e.pow },
-    { id: 'roar_hi', file: `${dir}/roar_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.roarIntDb ?? -12),
+    { id: 'roar_hi', file: `${dir}/roar_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ext: db(2.5), int: db(o.roarIntDb ?? -12),
       gain: (s, e) => e.on * e.lit * xfade(e.pow, ROAR_REFS, 1) * linDb(e.pow, 0.2, 1, -10, mil) * (1 + 0.2 * e.ab),
       rate: (s, e) => 0.9 + 0.1 * e.pow + 0.03 * e.ab },
     { id: 'ab', file: `${dir}/ab`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.abIntDb ?? -9),

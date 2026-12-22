@@ -38,3 +38,14 @@ for (const id of AIRCRAFT_IDS) {
   assert.ok(whine[0].gain(s, cold) > 0);
 }
 console.log('audio profiles: ok');
+
+{ // ---- at full power the jet covers the shaft tones abeam and behind; ahead the inlet stays
+  const { fighterEngineLayers } = await import('../src/audio/profiles/fighter.js');
+  const L = fighterEngineLayers('x', {}).filter((l) => l.id.startsWith('whine')), at = (l, pow) => ({ ...l.dir({}, { pow }) });
+  assert.ok(L.length === 4);
+  for (const l of L) {
+    const idle = at(l, 0.1), full = at(l, 1);
+    assert.equal(full.front, idle.front);
+    assert.ok(full.rear < idle.rear / 3.5 && full.side < idle.side / 3.5, l.id);
+  }
+}
