@@ -21,6 +21,8 @@ for (const rel of ['aircraft/f16/f16_livery_soloturk.glb', 'aircraft/f16/f16_liv
 for (const rel of ['aircraft/a320neo/a320neo_livery_thy.glb', 'aircraft/b737/b737_livery_thy.phone.glb', 'aircraft/a320neo/liveries.json',
   'aircraft/f16/f16_livery_other.glb', 'aircraft/nf5/f16_livery_soloturk.glb', 'aircraft/f16/sub/f16_livery_soloturk.glb'])
   check(`left out: ${rel}`, withheldLivery(rel));
+for (const rel of ['refuel/kc135.glb', 'refuel/kc135.phone.glb', 'refuel/kc135_operator.glb', 'refuel/kc135_lod.glb'])
+  check(`left out (real markings in the model's own paint): ${rel}`, withheldLivery(rel) && !publicLiveryOf(rel));
 check('other files are not liveries', !withheldLivery('aircraft/f16/f16.glb') && !withheldLivery('aircraft/nf5/nf5.phone.glb') && !publicLiveryOf('aircraft/f16/f16.glb'));
 const ix = { soloturk: { name: 'SoloTürk', url: 'f16_livery_soloturk.glb', default: true }, thy: { name: 'X', url: 'f16_livery_thy.glb' } };
 const pix = publicLiveryIndex('f16', ix);
