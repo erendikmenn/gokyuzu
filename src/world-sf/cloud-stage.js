@@ -40,7 +40,7 @@ export function installCloudStage({ renderer, scene, camera, samples, enabled, n
   const gl = renderer.getContext(), size = new THREE.Vector2();
   const inner = renderer.render;
   let target = null, inside = false, split = false, under = false;
-  const stage = { get depth() { return split && target ? target.depthTexture : null; }, width: 0, height: 0, frames: 0, reallocations: 0, active: false, split: false };
+  const stage = { renderer, get depth() { return split && target ? target.depthTexture : null; }, width: 0, height: 0, frames: 0, reallocations: 0, active: false, split: false };
 
   const make = (w, h) => {
     const depthTexture = new THREE.DepthTexture(w, h, THREE.FloatType);
@@ -68,6 +68,9 @@ export function installCloudStage({ renderer, scene, camera, samples, enabled, n
     renderer.setRenderTarget(rt, layer);
     inner.call(renderer, passScene, flat);
   };
+
+  /** Any other scene of the clouds' own into the target that is set. */
+  stage.draw = (s, cam) => inner.call(renderer, s, cam);
 
   /** The frame's depth so far, one sample per pixel, into the target's depth texture. */
   function resolveDepth() {

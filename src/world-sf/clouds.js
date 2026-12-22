@@ -2,35 +2,110 @@
 import * as THREE from 'three';
 import { installCloudStage, screenTriangle } from './cloud-stage.js';
 import { sheetMaterial } from './cloud-sheet.js';
+import { createCloudNoise } from './cloud-noise.js';
+import { createCloudField } from './cloud-field.js';
+import { createCloudVolume, SLICES } from './cloud-volume.js';
+import { createCloudMarch } from './cloud-march.js';
+import { shadeGround, sunAt } from './cloud-ground.js';
+import { sunTransmittance, ATMO } from './environment-atmosphere.js';
 
-/** @param {{renderer, state, wanted: {kind: string, seed: number}, params: URLSearchParams, samples: number}} o  state: main.js's (world, rig) */
-export function installClouds({ renderer, state, wanted, params, samples }) {
+/**
+ * Where a mountain stands in a cloud near the camera. Only there does the picture need the ground's depth before the clouds are worked out
+ * (the stage's dearer way); everywhere else the clouds stand clear of the ground and their own depth cuts them.
+ */
+function createPeaks(terrain, field) {
+  const BLOCK = 4000, NEAR = 18000, tops = new Map(), { recipe } = field;
+  const low = Math.min(...recipe.lattices.map((l) => l.base[0] - 45), ...recipe.decks.map((d) => d.base - 130));
+  const top = (i, j) => {   // the highest of the ground in a block, 25 looks
+    const key = i * 4096 + j; let h = tops.get(key);
+    if (h === undefined) { h = -1e9; for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) h = Math.max(h, terrain.getHeight((i + (a + 0.5) / 5) * BLOCK, (j + (b + 0.5) / 5) * BLOCK)); h += 120; tops.set(key, h); }
+    return h;
+  };
+  let was = null, at = { x: 1e9, z: 1e9 };
+  return {
+    low,
+    near(p) {
+      if (!terrain || !terrain.getHeight) return false;
+      if (was !== null && Math.abs(p.x - at.x) + Math.abs(p.z - at.z) < 1500) return was;
+      at = { x: p.x, z: p.z }; was = false; tops.clear();   // (finer heights may have come in)
+      const n = Math.ceil(NEAR / BLOCK), ci = Math.floor(p.x / BLOCK), cj = Math.floor(p.z / BLOCK);
+      for (let i = ci - n; i <= ci + n && !was; i++) for (let j = cj - n; j <= cj + n && !was; j++) {
+        const h = top(i, j); if (h < low) continue;
+        if (recipe.decks.some((d) => d.base - 130 < h)) was = true;
+        else was = field.cells(i * BLOCK, j * BLOCK, (i + 1) * BLOCK, (j + 1) * BLOCK).some((c) => c.base < h);
+      }
+      return was;
+    },
+  };
+}
+
+/** @param {{renderer, state, wanted: {kind: string, seed: number}, params: URLSearchParams, samples: number, fine?: boolean}} o  fine: a ray for 2 x 2 pixels instead of 3 x 3 (ultra); state: main.js's (world, rig) */
+export function installClouds({ renderer, state, wanted, params, samples, fine = false }) {
   const { scene, camera } = state, env = state.world.environment, clouds = { kind: wanted.kind, seed: wanted.seed, enabled: true };
-  const material = sheetMaterial(params), u = material.uniforms;
-  const mesh = new THREE.Mesh(screenTriangle(), material);
-  mesh.name = 'clouds';
-  const key = env.sunColor;
-  u.uLight.value.set(key.r, key.g, key.b).multiplyScalar(0.25).addScalar(env.night ? 0.02 : 0.12);
-
   /** Up to here (m along the view) things belong to the own aircraft: clouds are neither ended by them nor drawn over them. */
   function own() {
     const rig = state.rig && state.rig.object;
     if (!rig) return 1;
     return Math.min(400, camera.position.distanceTo(rig.position) + ((state.rig.bounds && state.rig.bounds.length) || 20) * 0.7);
   }
-  clouds.stage = installCloudStage({
-    renderer, scene, camera, samples, mesh,
-    enabled: () => clouds.enabled && !state.halted,
-    needsDepth: () => (params.get('levha') || '').split(',')[3] === '1',
-    below: () => camera.position.y < u.uSheet.value.x,
+  const mesh = new THREE.Mesh(screenTriangle()), stageOf = (o) => installCloudStage({ renderer, scene, camera, samples, mesh, enabled: () => { const on = clouds.enabled && !state.halted; if (!on && rest) rest(); return on; }, ...o });
+  let rest = null;   // gives the ground and the aircraft their full sun back while the clouds are off
+  mesh.name = 'clouds';
+  clouds.mesh = mesh;
+
+  if (wanted.kind === 'levha') {
+    mesh.material = sheetMaterial(params);
+    const u = mesh.material.uniforms, key = env.sunColor;
+    u.uLight.value.set(key.r, key.g, key.b).multiplyScalar(0.25).addScalar(env.night ? 0.02 : 0.12);
+    clouds.stage = stageOf({
+      needsDepth: () => (params.get('levha') || '').split(',')[3] === '1', below: () => camera.position.y < u.uSheet.value.x,
+      prepare(cam, stage) {
+        u.tDepth.value = stage.depth; u.uDepth.value = !!stage.depth; u.uFar.value = cam.far; u.uOwn.value = own();
+        u.uInvProj.value.copy(cam.projectionMatrixInverse); u.uCamRot.value.setFromMatrix4(cam.matrixWorld);
+      },
+    });
+    return clouds;
+  }
+
+  // The key light at a height: the sun through the air above it, at night the moon. White is what the sun is at 30 degrees up at 6 km: a
+  // camera set for daylight shows the lit side of a cloud white, and warm only when the sun is low.
+  const mu = env.lightDirection.y, white = sunTransmittance(6000, 0.5), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const keyAt = (h) => {
+    if (env.night > 0) return new THREE.Vector3(env.sun.color.r, env.sun.color.g, env.sun.color.b).multiplyScalar(env.sun.intensity * 2.4);   // (paler than it is, like the game's night air: the tone curve takes most of a dark pixel away)
+    const t = sunTransmittance(h, mu), c = t.map((v, i) => v / white[i]);
+    return new THREE.Vector3(...c).multiplyScalar(ATMO.sunE * lum(t) / lum(c));
+  };
+  const field = clouds.field = createCloudField({ kind: wanted.kind, seed: wanted.seed, keepClear: (state.world.runways?.airports || []).filter((a) => Number.isFinite(a.x) && Number.isFinite(a.z)).map((a) => ({ x: a.x, z: a.z, r: 14000 })) });
+  const peaks = clouds.peaks = createPeaks(state.world.terrain, field);
+  let noise, volume, march, ground = null, left = 1; const last = new THREE.Vector3(1e9, 0, 0), clear = new THREE.Color();
+  clouds.stage = stageOf({
+    needsDepth: () => peaks.near(camera.position), below: () => camera.position.y < peaks.low,
     prepare(cam, stage) {
-      u.tDepth.value = stage.depth; u.uDepth.value = !!stage.depth;
-      u.uFar.value = cam.far;
-      u.uOwn.value = own();
-      u.uInvProj.value.copy(cam.projectionMatrixInverse);
-      u.uCamRot.value.setFromMatrix4(cam.matrixWorld);
+      const alpha = renderer.getClearAlpha(); renderer.getClearColor(clear); renderer.setClearColor(0, 0);
+      try {
+        const jump = last.distanceToSquared(cam.position) > 2500 * 2500;   // a start, a reset: everything is worked out at once
+        if (jump) march.forget();
+        noise.step(jump ? 1e9 : 8);
+        volume.update(cam.position, jump ? 1e9 : volume.busy > SLICES * 3 ? 10 : 4);
+        last.copy(cam.position);
+        // the sunlight on the aircraft (the terrain's part of the same light is taken back in its shader)
+        if (ground) {
+          const rig = state.rig && state.rig.object, want = sunAt(field, rig ? rig.position : cam.position, env.lightDirection);
+          left = jump ? want : left + (want - left) * 0.08; env.sun.intensity = sun * left; ground.uCloudAt.value = volume.shade.at;
+          ground.uCloudShade.value = volume.shade.texture; ground.uCloudSun.value.z = 1 / left;
+        }
+        march.render(cam, { depth: stage.split ? stage.depth : null, own: own() });
+      } finally { renderer.setClearColor(clear, alpha); }
     },
   });
-  clouds.mesh = mesh;
+  noise = clouds.noise = createCloudNoise(clouds.stage);
+  volume = clouds.volume = createCloudVolume({ stage: clouds.stage, field, sunDir: env.lightDirection });
+  march = clouds.march = createCloudMarch({ stage: clouds.stage, volume, noise, env: { ...env, night: env.night, keyAt } });
+  march.divide = fine ? 2 : 3;
+  mesh.material = march.composite;
+  const sun = env.sun.intensity;
+  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection);
+  const none = new THREE.Vector4();
+  rest = () => { if (ground && ground.uCloudAt.value !== none) { ground.uCloudAt.value = none; ground.uCloudSun.value.z = 1; left = 1; env.sun.intensity = sun; } };
   return clouds;
 }

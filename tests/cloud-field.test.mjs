@@ -1,0 +1,84 @@
+// The weather's list of clouds (cloud-field.js), the volumes made from it (cloud-volume.js) and what they leave of the sunlight (cloud-ground.js).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { RECIPES, TOP, createCloudField, hash } from '../src/world-sf/cloud-field.js';
+import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
+import { sunAt, shadeGround } from '../src/world-sf/cloud-ground.js';
+import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
+
+// ---- the same weather everywhere ----
+const source = readFileSync(new URL('../src/world-sf/cloud-field.js', import.meta.url), 'utf8').replace(/\/\/.*|\/\*[^]*?\*\//g, '');
+assert.deepEqual([...new Set(source.match(/Math\.\w+/g))].sort(), ['Math.abs', 'Math.ceil', 'Math.floor', 'Math.imul', 'Math.max', 'Math.min', 'Math.round', 'Math.sqrt'].filter((x) => source.includes(x)), 'only arithmetic a Rust twin gives bit by bit');
+assert.ok(!/Math\.random|Date|\*\*/.test(source));
+assert.equal(hash(1, 2, 3, 4), hash(1, 2, 3, 4)); assert.notEqual(hash(1, 2, 3, 4), hash(1, 2, 3, 5));
+const key = (c) => `${c.kind} ${c.x} ${c.z} ${c.puffs.length} ${c.puffs[0].rx}`;
+for (const kind of Object.keys(RECIPES)) {
+  const a = createCloudField({ kind, seed: 5 }), b = createCloudField({ kind, seed: 5 });
+  b.cells(90000, 90000, 200000, 120000);   // (another order of asking)
+  const all = a.cells(-60000, -60000, 60000, 60000), again = b.cells(-60000, -60000, 60000, 60000);
+  assert.ok(all.length > 3, kind); assert.deepEqual(all, again, kind);
+  assert.notDeepEqual(createCloudField({ kind, seed: 6 }).cells(-60000, -60000, 60000, 60000).map(key), all.map(key));
+  for (const c of all) for (const p of c.puffs) {
+    for (const v of Object.values(p)) assert.ok(Number.isFinite(v));
+    assert.ok(Math.hypot(p.x - c.x, p.z - c.z) + Math.max(p.rx, p.rz) <= c.reach + 1e-6 && Math.abs(p.c * p.c + p.s * p.s - 1) < 1e-9);
+    assert.ok(p.y + p.ry < TOP, `${c.kind} up to ${p.y + p.ry}`);
+  }
+  // a cell is found from every rectangle it reaches into, however far away its middle is
+  const small = new Set(a.cells(3000, -9000, 9000, -3000).map(key));
+  for (const c of all) if (c.x + c.reach > 3000 && c.x - c.reach < 9000 && c.z + c.reach > -9000 && c.z - c.reach < -3000) assert.ok(small.has(key(c)), `${c.kind} missing`);
+}
+// ---- low air over airports stays clear ----
+const keepClear = [{ x: 10000, z: -5000, r: 14000 }], field = createCloudField({ kind: 'firtina', seed: 1, keepClear });
+assert.ok(createCloudField({ kind: 'firtina', seed: 1 }).cells(0, -15000, 20000, 5000).some((c) => c.base < 3000 && Math.hypot(c.x - 10000, c.z + 5000) < 14000));
+for (const c of field.cells(-20000, -35000, 40000, 25000)) assert.ok(c.base >= 3000 || Math.hypot(c.x - 10000, c.z + 5000) >= 14000 + c.r, 'a low cloud over the airport');
+
+// ---- the volumes: after any flight every voxel that is shown holds its own place in the world ----
+const at = (rt) => ({ x: rt.viewport.x, y: rt.viewport.y, w: rt.viewport.z, h: rt.viewport.w });
+const held = new Map();
+const stage = {
+  renderer: { setRenderTarget() {}, setClearColor() {} }, draw() {},
+  pass(m, rt, y = 0) {
+    if (m.name !== 'cloud-body' && m.name !== 'cloud-light') return;
+    const v = at(rt), n = rt.width, u = m.uniforms, step = u.uAt.value.z;
+    assert.ok(v.x >= 0 && v.y >= 0 && v.x + v.w <= n && v.y + v.h <= n && Number.isInteger(v.x + v.y + v.w + v.h), 'inside the volume');
+    if (y !== 0 && y !== rt.depth - 1) return;
+    if (!held.has(rt)) held.set(rt, [new Map(), new Map()]);
+    const book = held.get(rt)[y ? 1 : 0];
+    for (let i = v.x; i < v.x + v.w; i++) for (let j = v.y; j < v.y + v.h; j++) book.set(j * n + i, [Math.round(u.uAt.value.x / step) + i - u.uFrom.value.x, Math.round(u.uAt.value.y / step) + j - u.uFrom.value.y]);
+  },
+};
+const volume = createCloudVolume({ stage, field, sunDir: new THREE.Vector3(0.6, 0.5, 0.62).normalize() });
+const wrap = (i, n) => ((i % n) + n) % n;
+function check() {
+  volume.levels.forEach((l, k) => {
+    const [x0, z0, x1, z1] = volume.uniforms.uBox.value[k].toArray().map((v) => Math.round(v / l.voxel));
+    for (const [rt, div] of [[l.body, 1], [l.light, 2]]) for (const book of held.get(rt) || []) {
+      if (div === 2 && l.jobs.length) continue;   // (the light follows a moment later)
+      for (let i = x0 / div; i < x1 / div; i += 7) for (let j = z0 / div; j < z1 / div; j += 5) assert.deepEqual(book.get(wrap(j, l.n / div) * l.n / div + wrap(i, l.n / div)), [i + 0, j + 0], `level ${k}`);
+    }
+  });
+}
+volume.update({ x: 0, z: 0 }, 1e9); check();
+assert.equal(volume.busy, 0); for (const [k, l] of LEVELS.entries()) assert.equal(volume.uniforms.uBox.value[k].z - volume.uniforms.uBox.value[k].x, l.n * l.voxel);
+let x = 0, z = 0;
+for (let i = 0; i < 160; i++) { x += 333; z -= i < 80 ? 290 : -410; volume.update({ x, z }, i % 3 ? 40 : 300); if (i % 8 === 0) check(); }   // (faster than any aircraft per slice of work)
+volume.update({ x, z }, 1e9); volume.update({ x, z }, 1e9); check();
+volume.update({ x: x + 5e5, z }, 1e9); check();
+assert.ok(FLOOR + SLICES * STEP_UP > TOP);
+
+// ---- the light that is left ----
+const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), storm = field.cells(-60000, -60000, 60000, 60000).find((c) => c.kind === 'storm');
+assert.ok(sunAt(field, { x: storm.x, y: storm.base - 300, z: storm.z }, sun) < 0.2, 'dark under a storm');
+assert.equal(sunAt(field, { x: storm.x, y: 12800, z: storm.z }, sun), 1, 'full sun above everything');
+
+// ---- the terrain's shader: the hook adds the shade, and without clouds the text and the program key are what they were ----
+const image = { uImg: { value: null }, uImgXform: { value: new THREE.Vector4() } };
+const text = () => { const m = createTerrainMaterial(createTerrainShared({ rootMinX: 0, rootMinZ: 0 }), image), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(sh); return { m, sh, key: m.customProgramCacheKey() }; };
+const plain = text(), scene = new THREE.Group(); scene.add(new THREE.Mesh(new THREE.BufferGeometry(), plain.m));
+const version = plain.m.version, u = shadeGround(scene, volume.shade, sun), shaded = text();
+assert.ok(plain.m.version > version, 'materials that are there already are compiled again');
+assert.ok(!plain.sh.fragmentShader.includes('sfCloudShade') && shaded.sh.fragmentShader.split('*= sfCloudShade').length === 3 && shaded.sh.uniforms.uCloudAt === u.uCloudAt && shaded.key !== plain.key);
+terrainMaterialState.clouds = null;
+const after = text(); assert.equal(after.sh.fragmentShader, plain.sh.fragmentShader); assert.equal(after.key, plain.key);
+console.log('PASS cloud field: one weather per seed, clear air over airports; volumes hold their place after any flight; shade on ground and aircraft');
