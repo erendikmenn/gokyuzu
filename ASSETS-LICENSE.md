@@ -125,6 +125,31 @@ Two sources deserve care: the right side of ayyildiz rests on one photograph und
 The KC-135R refuelling tanker (`assets/refuel/kc135*.glb`) wears Turkish Air Force markings in its own texture, drawn the
 same way and under the same terms. It is **not** in the asset pack; without it the game shows a plain stand-in tanker.
 
+The F-4E 2020 (`assets/aircraft/f4/f4_livery_*.glb`, seven paints of the 111th Squadron) is an unofficial fan depiction under the
+same terms and is **not** in the asset pack; without these files the aircraft is plain two-tone grey. Unlike the others, part of
+its artwork is traced: `blender/aircraft/f4/trace.py` turns the photographs below into flat drawings (light, grain and background
+removed, some lettering set anew). The tracings from CC BY-SA photographs are under the same CC BY-SA licence; the authors do not
+endorse this project, and the emblems and paint schemes stay the property of their owners.
+
+- Panterler, fin of the left side (77-0286): [Phantom (54046936718)](<https://commons.wikimedia.org/wiki/File:Phantom_(54046936718).jpg>), Airwolfhound, CC BY-SA 2.0.
+- Shark mouth, eye, signature, stencils; 60. Yıl fin (77-0296): [2019 Royal International Air Tattoo 1P4A7481 (48382664702)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7481_(48382664702).jpg>), wallycacsabre, CC BY 2.0.
+- NATO 70 fin, lines of the brake parachute (77-0288): [2019 Royal International Air Tattoo 1P4A7496-001 (48382661727)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7496-001_(48382661727).jpg>), wallycacsabre, CC BY 2.0.
+- 50. Yıl flag, signature and tank lettering; fin of 50. Yıl and Atatürk (77-0303): [F-4E Terminator 77-0303](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_77-0303.jpg>), Gerard van der Schaaf, CC BY 4.0.
+- Panter fin (73-1023): [77-0288 F-4E Phantom Turkish Air Force Konya AFB 30.6.22](<https://commons.wikimedia.org/wiki/File:77-0288_F-4E_Phantom_Turkish_Air_Force_Konya_AFB_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0.
+- Panter nose (73-1023): [RAF Fairford hosts Royal International Air Tattoo 2024 (8543012)](<https://commons.wikimedia.org/wiki/File:RAF_Fairford_hosts_Royal_International_Air_Tattoo_2024_(8543012).jpg>), U.S. Air Force, Tech. Sgt. Jessica Avallone, public domain.
+- Panter tank lettering (73-1023): [Phantom (53877372465)](<https://commons.wikimedia.org/wiki/File:Phantom_(53877372465).jpg>), Airwolfhound, CC BY-SA 2.0.
+- NATO 70 tank lettering (77-0288): the photograph of the NATO 70 fin above; the small Spook on it: [McDonnell Douglas F-4 Phantom II - Turkish Air Force - 77-0288 (48362650077)](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4_Phantom_II_-_Turkish_Air_Force_-_77-0288_(48362650077).jpg>), Steve Lynes, CC BY 2.0.
+
+Kamuflaj (67-0273): the outlines of the camouflage patches on the left side were picked by hand, point by point, on
+[McDonnell Douglas F-4E Phantom II, Turkey - Air Force JP6757861](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II,_Turkey_-_Air_Force_JP6757861.jpg>), Aldo Bidini, GFDL 1.2. No pixel of it is in the game.
+
+Looked at and measured only:
+
+- Close view of the shark mouth, right side (Istrana, December 2023): DVIDS image 8166107, U.S. Air Force, Airman 1st Class Zachary Jakel, public domain.
+- [F-4E Terminator 73-1046](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_73-1046.jpg>), Gerard van der Schaaf, CC BY 4.0.
+- [McDonnell F-4E 2020 Phantom II ‘77-0288’ (34176366242)](<https://commons.wikimedia.org/wiki/File:McDonnell_F-4E_2020_Phantom_II_%E2%80%9877-0288%E2%80%99_(34176366242).jpg>), Alan Wilson, CC BY-SA 2.0.
+- [2019 Royal International Air Tattoo - F-4E-2020 - 77-0288 & 77-0296 (48367848086)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_McDonnell_Douglas_F-4E-2020_Phantom_II_-_Turkish_Air_Force_-_77-0288_%26_77-0296_(48367848086).jpg>), Steve Lynes, CC BY 2.0.
+
 Reference photographs (looked at and measured; none of them is copied into the game, the repository or the pack), from
 Wikimedia Commons unless a line says otherwise:
 

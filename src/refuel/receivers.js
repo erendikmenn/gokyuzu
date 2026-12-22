@@ -13,7 +13,9 @@ import * as THREE from 'three';
 import { warmUp } from './kc135-rig.js';
 
 // sag: how fast the spine falls away sideways (y = -sag x^2). doors: outer colour of a pair of doors, null = one slipway door
+// part: the F-4's receptacle is a box of the model itself, hinged at its rear edge; the port is the mouth of the raised box
 const PORTS = {
+  f4: { port: [0, 1.391, -1.12], normal: [0, 1, .01], part: 'ctl_refuel_port' },
   f16: { port: [0, .795, -1.72], normal: [0, .993, .116], sag: .42, doors: null },
   f22: { port: [0, .65, -.22], normal: [0, 1, .005], sag: 0, doors: '#4a4d50' },
   f35: { port: [0, 1.265, -.92], normal: [0, .993, .118], sag: 1.65, doors: '#5d6163' },
@@ -163,8 +165,13 @@ export function receiverFor(aircraftId) {
   return {
     kind: 'boom', port: [...p.port], normal: [...p.normal],
     openDoor(rig, k) {
-      if (!rig?.isObject3D || typeof document === 'undefined') return;
+      if (!rig?.isObject3D || (typeof document === 'undefined' && !p.part)) return;
       const v = Math.min(1, Math.max(0, k || 0));
+      if (p.part) {
+        const box = rig.getObjectByName(p.part);
+        if (box) box.rotation.x = (box.userData.open_angle ?? 0) * v;
+        return;
+      }
       let t = plates.get(rig);
       if (!t && v <= 0) return;
       if (!t || t.group.parent !== rig) t = hang(rig, p);

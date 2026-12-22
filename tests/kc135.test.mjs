@@ -40,7 +40,7 @@ function boom(rig) {
 }
 
 // ------------------------------------------------------------------ receivers
-for (const id of ['f16', 'f22', 'f35', 'kaan']) {
+for (const id of ['f16', 'f22', 'f35', 'kaan', 'f4']) {
   const r = receiverFor(id);
   assert.equal(r.kind, 'boom');
   assert.equal(r.port[0], 0);
@@ -49,6 +49,17 @@ for (const id of ['f16', 'f22', 'f35', 'kaan']) {
   r.port[1] = 99;
   assert.notEqual(receiverFor(id).port[1], 99, 'callers get their own copy');
   r.openDoor(null, 1); r.openDoor(new THREE.Group(), 1);           // no page to draw on: nothing happens
+}
+{   // the F-4 turns the box in its own spine: the port is the mouth of the raised box
+  const rig = new THREE.Group(), box = new THREE.Object3D(), mouth = new THREE.Object3D();
+  box.name = 'ctl_refuel_port'; box.position.set(0, 1.316, -.692); box.userData.open_angle = .367; mouth.position.set(0, -.084, -.4265);
+  rig.add(box); box.add(mouth);
+  const r = receiverFor('f4');
+  r.openDoor(rig, 1);
+  near(mouth.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...r.port)), 0, .02, 'the port is in the mouth of the raised box');
+  r.openDoor(rig, 0);
+  assert.equal(box.rotation.x, 0);
+  assert.equal(rig.children.length, 1, 'nothing hung on the rig');
 }
 for (const id of ['nf5', 'b737', 'c172', undefined]) assert.equal(receiverFor(id), null);
 

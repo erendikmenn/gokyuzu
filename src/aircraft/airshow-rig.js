@@ -219,7 +219,11 @@ function petals(node, nozzle, moving) {
   };
 }
 
-function exhaust(node, nozzle, moving) {
+/**
+ * Flames at nozzle_1 and nozzle_2 (+Z = aft), one draw an engine; node(name) finds them. `moving` (a Set) receives the
+ * flaps of a nozzle that has `open`. Returns update(visual, time, hide, dt); dt is needed for such flaps only.
+ */
+export function exhaust(node, nozzle, moving) {
   const geo = flameGeometry(nozzle), opening = petals(node, nozzle, moving);
   const parts = [];
   for (let i = 1; i <= 2; i++) {

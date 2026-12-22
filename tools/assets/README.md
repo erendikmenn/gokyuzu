@@ -55,6 +55,9 @@ each patched. The commands are in the head of the file.
   ETC1S at full size kept cockpit labels sharper than UASTC at half size, and is about JPEG-sized; UASTC at 4096² would
   make aircraft files 3–4× larger. Data maps need a clean worst tile (an ETC1S metal/roughness map at 33 dB changed a
   wing's sheen).
+- A GLB can ask for the codec of one image (`image.extras.colour`, written by `blender/common/livery_glb.py --colour etc1s`)
+  after its author compared both by eye. The gate's PSNR is hard on saturated reds and small coloured pictures: four of the
+  F-4's paints missed 37 dB by 0.1–1.5 dB without a visible difference and would have been 6–11 MB instead of 2 MB.
 - **UASTC** (+ zstd 19, mild RDO only while it stays above a quality floor) for normal maps and whatever fails the gate.
 - Box-filtered mips (what the GPU's `generateMipmap` did for the originals), sRGB transfer for colour, linear for data.
 - World textures whose KTX2 would be > 4× the source and > 256 KB larger stay as they are (noisy landmark normal maps).

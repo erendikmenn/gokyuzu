@@ -1,11 +1,14 @@
 """Livery package: a tiny GLB that carries only the base-colour maps of a livery, one material per atlas.
 
-  .venv/bin/python blender/common/livery_glb.py <out.glb> <material>=<image.jpg> [<material>=<image.jpg> ...]
+  .venv/bin/python blender/common/livery_glb.py <out.glb> <material>=<image.jpg> [<material>=<image.jpg> ...] [--colour etc1s]
 
 Each material gets one degenerate triangle (glTF needs a mesh to reference it), the image embedded as JPEG. The asset
 pipeline then treats it like every other exported GLB: tools/assets/textures.mjs converts the images to KTX2 and writes
 <name>.phone.glb (1024² levels) for phones, and the publish build versions it. The game loads it with the asset loader
 and swaps material.map on the aircraft's materials of the same name (src/aircraft/livery.js). No bpy needed.
+
+--colour etc1s: keep the small codec even where the quality gate would choose UASTC. Saturated reds and small coloured
+pictures miss its PSNR by a little without a visible difference, and a 4096² package grows from 2 to 11 MB.
 """
 import json
 import os
@@ -17,7 +20,7 @@ def pad4(b, fill=b'\x00'):
     return b + fill * ((4 - len(b) % 4) % 4)
 
 
-def build(out, pairs):
+def build(out, pairs, colour=None):
     bin_ = b''
     views, accessors, images, textures, materials, meshes, nodes = [], [], [], [], [], [], []
     # one shared triangle (positions + uv): three points at the origin
@@ -33,7 +36,7 @@ def build(out, pairs):
         data = open(img, 'rb').read()
         views.append({'buffer': 0, 'byteOffset': len(bin_), 'byteLength': len(data)})
         bin_ += pad4(data)
-        images.append({'name': os.path.splitext(os.path.basename(img))[0], 'mimeType': 'image/jpeg', 'bufferView': len(views) - 1})
+        images.append({'name': os.path.splitext(os.path.basename(img))[0], 'mimeType': 'image/jpeg', 'bufferView': len(views) - 1, **({'extras': {'colour': colour}} if colour else {})})
         textures.append({'source': i, 'sampler': 0})
         materials.append({'name': mat, 'pbrMetallicRoughness': {'baseColorTexture': {'index': i}, 'metallicFactor': 0, 'roughnessFactor': 1}})
         meshes.append({'name': mat, 'primitives': [{'attributes': {'POSITION': 0, 'TEXCOORD_0': 1}, 'material': i}]})
@@ -59,4 +62,6 @@ if __name__ == '__main__':
     if len(sys.argv) < 3:
         print(__doc__)
         sys.exit(2)
-    build(sys.argv[1], [a.split('=', 1) for a in sys.argv[2:]])
+    a = sys.argv[2:]
+    c = a.pop(a.index('--colour') + 1) if '--colour' in a else None
+    build(sys.argv[1], [x.split('=', 1) for x in a if x != '--colour'], c)
