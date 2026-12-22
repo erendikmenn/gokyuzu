@@ -4,13 +4,18 @@
 Thunder is computed from the shape of the lightning (H. S. Ribner, D. Roy, "Acoustics of thunder: a quasilinear model for
 tortuous lightning", J. Acoust. Soc. Am. 72, 1982): the whole channel sounds at once, each piece of it is heard after its own
 distance / c. A stretch that lies square to the listener arrives in one moment, a clap; the rest is the roll. The channel is a
-random walk in 8 m steps that turn by 16.3 degrees on average (Hill 1968, as used by Lacroix et al., Geophys. Res. Lett. 46,
-2019). Measured thunder to compare with: loudest at 50 Hz on average for strokes to the ground (Holmes et al., J. Geophys.
-Res. 76, 1971), flat to about 200 Hz and falling above it close by (Lacroix et al.), one to three claps about 2 s apart.
+random walk in 8 m steps after Hill (1968, as used by Lacroix et al., Geophys. Res. Lett. 46, 2019); it turns by 16.3 degrees
+on average in each of two planes, so it is rougher than his (24 degrees in space, 22 in a photograph, where he found 16.3).
+Measured thunder is loudest at 50 Hz on average for strokes to the ground (Holmes et al., J. Geophys. Res. 76, 1971), and so
+are these files; close by they fall sooner above it than the measurements of Lacroix et al., which are flat to about 200 Hz.
+Estimates: what air, cloud and ground scatter back, and the loss of the higher tones on the way. Far away that is nearly all:
+only a few hundredths of the energy of `thunder_far` come straight from the channel, the rest is that tail under a swell set
+by hand. The takes were chosen from many channels for a clear order of crack, booms and roll.
 
-Rain on the canopy follows the measured spectrum of heavy rain on a pane (ISO 10140-5 reference; Schmid et al., Appl. Acoust.
-171, 2021): level in third octaves up to 1 kHz, highest where the bending waves of the pane run as fast as sound, falling above.
-For 15 mm of stretched acrylic that is about 2.4 kHz. Rain in the open and snow have no such source: their spectra are estimates.
+Rain on the canopy starts from the measured spectrum of heavy rain on a pane (ISO 10140-5 reference; Schmid et al., Appl.
+Acoust. 171, 2021): about level in third octaves up to 1 kHz, highest where the bending waves of the pane run as fast as sound,
+falling above. For 15 mm of stretched acrylic that is about 2.4 kHz. The colour of the cockpit under it (fuller at 260 Hz,
+hollow at 640) and the single drops are estimates. Rain in the open and snow have no such source: estimates throughout.
 
 Usage: python3 tools/audio/gen_weather.py [name ...]     (then encode.py weather)
 """
@@ -28,7 +33,7 @@ R = lambda s: np.random.default_rng(s)  # noqa: E731
 
 # --------------------------------------------------------------------------------------------------------- lightning
 def walk(r, start, aim, length, step=8.0, pull=0.10):
-    """A channel from `start`: steps that turn by 16.3 degrees on average (each of two planes), drawn towards `aim`."""
+    """A channel from `start`: steps that turn by 16.3 degrees on average in each of two planes, drawn towards `aim`."""
     p, u = [np.asarray(start, float)], np.asarray(aim, float) / np.linalg.norm(aim)
     aim = u.copy()
     sd = np.radians(16.3) * np.sqrt(np.pi / 2)
@@ -151,7 +156,7 @@ def flash(r, dist, L, dur, lead=0.03, branches=6, cloud=0.0, side=1.0, strokes=(
 
 
 def thunder_near(s=264):
-    """340 to 420 m away: the air tears for a moment, the crack, a heavy boom; then the channel that runs on overhead rolls away."""
+    """330 to 420 m away: the air tears for a moment, the crack, a heavy boom; then the channel that runs on overhead rolls away."""
     r = R(s)
     y = flash(r, r.uniform(330, 420), 5600, 7.8, near=14, branches=7, cloud=0.6, side=-1, strokes=((0, 1), (0.041, 0.55), (0.093, 0.42), (0.171, 0.25)), air=2.0, in_cloud=1.3)
     y = y / np.max(np.abs(y))
@@ -160,7 +165,7 @@ def thunder_near(s=264):
 
 
 def thunder_mid(s=276):
-    """About 4 km: the front is rounded, two or three booms, then a long roll."""
+    """About 4 km: the front is rounded, three or four booms, then a long roll."""
     r = R(s)
     y = flash(r, r.uniform(3300, 4300), 8000, 11.4, branches=5, cloud=0.6, side=1, strokes=((0, 1), (0.055, 0.6), (0.13, 0.4)), T=0.0050, T_branch=0.0032, rise=0.0004, air=1.2)
     y = y / np.max(np.abs(y))
@@ -208,7 +213,7 @@ def ring(r, modes, dur, contact_ms, noise=0.0):
 
 def pane(f, fc=2400.0):
     """Amplitude density of rain through a canopy: level per third octave to 1 kHz, +6 dB at the coincidence of the pane,
-    -5 dB per third octave above it; and the air of the cockpit under it, a little hollow."""
+    -4.3 dB per third octave above it; and the air of the cockpit under it, a little hollow."""
     f = np.maximum(f, 1.0)
     third = 5.5 * bump(f, fc, 0.42) - 13.0 * np.maximum(0, np.log2(f / (fc * 1.15))) + 3.0 * bump(f, 260, 0.35) - 2.0 * bump(f, 640, 0.35)
     return undb(third) / np.sqrt(f) * hp(f, 90, 2) * lp(f, 13000, 3)
