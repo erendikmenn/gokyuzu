@@ -19,7 +19,8 @@ HIDE = [('fw_', 8000), ('wf_', 5000), ('sf_piers', 9000), ('sf_ships', 14000), (
         ('dutch_windmill', 6000), ('murphy_windmill', 6000), ('conservatory', 6000), ('mission_dolores', 7000), ('academy', 9000),
         ('de_young', 9000), ('legion', 9000), ('claremont', 10000), ('cow_palace', 14000), ('oakland_coliseum', 16000),
         ('oakland_arena', 14000), ('memorial_stadium', 16000), ('hunters_crane', 16000), ('grace', 12000), ('st_', 12000), ('sts_', 9000),
-        ('christ', 10000), ('oakland_temple', 12000), ('tribune', 12000), ('oakland_city_hall', 12000), ('sather', 12000)]
+        ('christ', 10000), ('oakland_temple', 12000), ('tribune', 12000), ('oakland_city_hall', 12000), ('sather', 12000),
+        ('civic_center', 10000), ('sfmoma', 9000), ('fort_mason', 7000)]
 
 
 def slim(v, digits=2):

@@ -12,7 +12,9 @@ Heights (metres; "est." = estimated from photographs, no published figure found)
   Oakland City Hall      97.5 (320 ft)     Tribune Tower 93 (305 ft)       Christ the Light      41 (OSM)
   Oakland Temple         52 est.           Claremont Hotel tower 49 (160 ft)   de Young tower    43-51 (OSM), 44 used
   Academy of Sciences    roof 11 (OSM), its two hills 17 est.              Cow Palace            hall 24 est.
-  Legion of Honor        walls 11.5 est.
+  Legion of Honor        walls 11.5 est.          Opera House and Veterans Building eaves 26 est., stage tower 44 (OSM)
+  Davies Symphony Hall   40.5 est.                Asian Art Museum 29 est.              SFMOMA 60 (200 ft), brick part 33 est.
+  Fort Mason             eaves 13 est.
   Memorial Stadium       rim 21 above the field (the terrain's), press box 33 est.
 Usage: Blender -b -P blender/landmarks/sights.py -- [--only id,id]
 """
@@ -955,6 +957,155 @@ def claremont(lod):
     return b
 
 
+# ------------------------------------------------------------------------------------------------ Civic Center, SFMOMA, Fort Mason
+CIVIC = (-4060.0, -17725.0)                                                  # origin of the four buildings around City Hall's square
+
+
+def put(name, o, turn=0.0):
+    """The mapped outline (counter-clockwise, +Y north) relative to a model origin, and the frame of its long side: at(x, y)
+    turns a point of that frame (x across, y along the axis) into the model's."""
+    A = S[name]
+    x, y, h = A['c'][0] - o[0], -(A['c'][1] - o[1]), (A['axis'] + turn) * DEG
+    s, c = math.sin(h), math.cos(h)
+    return ccw([(p[0] + x, -p[1] + y) for p in A['pts']]), lambda u, v: (x + u * c + v * s, y - u * s + v * c)
+
+
+def front(m, a, b, z0, z1, n, lod, wall, dark, k=0.34):
+    """A colonnade in relief on the wall from a to b: dark bays between light columns."""
+    if lod < 2:
+        openings(m, a, b, z0, z1, n, 1, fw=1 - k, fh=1, col=dark, e=0.12, wall=wall if lod else None)
+
+
+def civic(lod):
+    """War Memorial Opera House and its twin the Veterans Building, Davies Symphony Hall, the Asian Art Museum."""
+    b, m, meta = start('civic_center', 'Civic Center Sanat Binaları', lod)
+    g, roof, dark = (0.6, 0.585, 0.54), (0.3, 0.315, 0.32), (0.1, 0.105, 0.11)
+    for name, eave, ridge, fly in (('opera', 26, 31, 44), ('veterans', 26, 31, 0)):
+        p, at = put(name, CIVIC)
+        m.prism(p, -5, eave, top=False, col=g)
+        n = len(p)
+        c = at(0, 4)
+        q = [(c[0] + (x - c[0]) * 0.86, c[1] + (y - c[1]) * 0.86) for x, y in p]
+        tower(m, [p, q], [eave, ridge], roof)                                # the mansard
+        if fly:
+            f = [at(u, v) for u, v in ((-17, -33), (17, -33), (17, -10), (-17, -10))]
+            m.prism(ccw(f), ridge - 6, fly, col=mix(g, roof, 0.3))
+        for i in range(n):
+            a, d = p[i], p[(i + 1) % n]
+            L = math.dist(a, d)
+            if L > 9 and lod < 2:
+                k = max(1, round(L / 5.2))
+                openings(m, a, d, 1.5, 9, k, 1, fw=0.46, fh=0.86, col=dark, arch=True, wall=g if lod else None)
+                front(m, a, d, 11, 22, k, lod, g, dark, 0.5)
+        if meta:
+            meta.obox((*at(0, 2), eave / 2), (math.sin(S[name]['axis'] * DEG), math.cos(S[name]['axis'] * DEG)), 27, 44, eave / 2 + 3, 'Opera Binası' if fly else 'Gaziler Binası')
+    p, at = put('davies', CIVIC)                                             # Davies: a round glass front under a drum
+    m.prism(p, -5, 17, col=mix(CONC, g, 0.7))
+    # (in the frame of its axis: the round front looks along +v, west-south-west in OSM's outline towards -u)
+    c = at(-4, 2)
+    for r, z0, z1, col in ((39, 17, 24, GLASS), (40.5, 24, 26, PALE), (36, 26, 33, mix(PALE, CONC, 0.3))):
+        m.prism(ngon(*c, r, (32, 20, 12)[lod]), z0, z1, bottom=r > 40, col=col)
+    k = (32, 20, 12)[lod]
+    tower(m, [ngon(*c, r, k) for r in (36, 27, 12)], [33, 38, 40.5], (0.42, 0.44, 0.43))
+    if lod < 2:
+        sides(m, p, 1, 16, 5.5, 2, lod, mix(CONC, g, 0.7), least=9, fw=0.72, fh=0.74)
+    if meta:
+        meta.obox((*at(0, 0), 8), (math.sin(S['davies']['axis'] * DEG), math.cos(S['davies']['axis'] * DEG)), 40, 52, 12, 'Davies Senfoni Salonu')
+        meta.obox((*c, 24), (0, 1), 28, 28, 16, 'Davies Senfoni Salonu')
+    p, at = put('asian', CIVIC)                                              # the old main library
+    m.prism(p, -5, 21, top=False, col=g)
+    c = at(0, 0)
+    q = [(c[0] + (x - c[0]) * 0.9, c[1] + (y - c[1]) * 0.9) for x, y in p]
+    m.prism(p, 21, 23.5, bottom=False, col=mix(g, WHITE, 0.25))
+    tower(m, [q, [(c[0] + (x - c[0]) * 0.74, c[1] + (y - c[1]) * 0.74) for x, y in p]], [23.5, 29], roof)
+    for a, d in zip(p, p[1:] + p[:1]):
+        if math.dist(a, d) > 11 and lod < 2:
+            k = max(1, round(math.dist(a, d) / 5.6))
+            front(m, a, d, 8.5, 19, k, lod, g, dark, 0.42)
+            openings(m, a, d, 1.5, 6.5, k, 1, fw=0.36, fh=0.8, col=dark, wall=g if lod else None)
+    if meta:
+        meta.obox((*at(0, 0), 10), (math.sin(S['asian']['axis'] * DEG), math.cos(S['asian']['axis'] * DEG)), 27, 50, 15, 'Asya Sanatı Müzesi')
+    return b
+
+
+def sfmoma(lod):
+    """Mario Botta's stepped brick front with its striped, sliced cylinder (1995), looking along +X (Third Street); behind it
+    the white, rippled ten-storey extension by Snøhetta (2016). +Y = the long side's axis."""
+    b, m, meta = start('sfmoma', 'SFMOMA', lod)
+    p = local('sfmoma', S['sfmoma']['axis'])
+    brick, white = (0.33, 0.15, 0.085), (0.7, 0.71, 0.71)
+    m.prism(p, -5, 14, col=brick)
+    m.box((-6, -41, 14), (45, 22, 20), faces='xXyYZ', col=brick)
+    for x1, y0, y1, z in ((38, -36, 17, 26), (31, -31, 12, 33)):
+        m.box((-6, y0, 20), (x1, y1, z), faces='xXyYZ', col=brick)
+        for f in range(20, z, 2):
+            if lod == 0:
+                openings(m, (x1, y0), (x1, y1), f, f + 2, 1, fw=1, fh=0.12, col=mix(brick, DARK, 0.5), e=0.06)
+    if lod < 2:
+        openings(m, (46.05, -14), (46.05, -5), 0.5, 8, 3, fw=0.8, fh=0.95, col=DARK, e=0.1, wall=brick if lod else None)
+    n = (28, 18, 10)[lod]                                                    # the cylinder, cut at a slant, black and white stripes
+    c, P = (31, -9.5), ngon(31, -9.5, 9.5, n)
+    zt = lambda q: 40.5 - (q[0] - c[0]) * 0.55
+    rows = (13, 6, 1)[lod]
+    for i in range(n):
+        a, d = P[i], P[(i + 1) % n]
+        for k in range(rows):
+            z = lambda q, t: 20 + (zt(q) - 20) * t
+            lo, hi = k / rows, (k + 1) / rows
+            m.quad((*a, z(a, lo)), (*d, z(d, lo)), (*d, z(d, hi)), (*a, z(a, hi)), col=(0.42, 0.42, 0.41) if rows == 1 else (WHITE if k % 2 else (0.07, 0.07, 0.07)))
+    m.polygon([(*q, zt(q)) for q in P], col=(0.12, 0.17, 0.19))
+    # the extension: two long walls that swell and fold
+    y = [-41 + 105 * i / 20 for i in range(21)] if lod == 0 else [-41 + 105 * i / 5 for i in range(6)] if lod == 1 else [-41, 64]
+    zs = [0, 12, 22, 32, 42, 52, 60] if lod == 0 else [0, 22, 42, 60] if lod == 1 else [0, 60]
+    swell = lambda t, z: 1.7 * math.sin(t * 0.13 + z * 0.05) - max(0, z - 20) * 0.05
+    for side in (1, -1):
+        x = lambda t, z: (-7 if side > 0 else -34.5 + (3.5 if t > 8 else 0)) + side * swell(t * side, z)
+        for a, d in zip(y, y[1:]):
+            for z0, z1 in zip(zs, zs[1:]):
+                m.quad_facing((x(a, z0), a, z0), (x(d, z0), d, z0), (x(d, z1), d, z1), (x(a, z1), a, z1), (side, 0, 0), col=mix(white, CONC, 0.12 * (1 + math.sin(a * 0.4 + z0 * 0.21))))
+                if lod < 2 and z0 in (22, 42):
+                    m.quad_facing(*((x(q, w) + side * 0.3, q, w) for q, w in ((a + 0.8, z0 + 3), (d - 0.8, z0 + 3), (d - 0.8, z0 + 6), (a + 0.8, z0 + 6))), (side, 0, 0), col=GLASS)
+        if side > 0:
+            X = x
+    for v, o in ((y[0], -1), (y[-1], 1)):
+        for z0, z1 in zip(zs, zs[1:]):
+            m.quad_facing((X(v, z0), v, z0), (x(v, z0), v, z0), (x(v, z1), v, z1), (X(v, z1), v, z1), (0, o, 0), col=white)
+    for a, d in zip(y, y[1:]):
+        m.quad_facing((X(a, 60), a, 60), (X(d, 60), d, 60), (x(d, 60), d, 60), (x(a, 60), a, 60), (0, 0, 1), col=mix(white, CONC, 0.4))
+    if meta:
+        meta.box((-6, -42, -3), (46, 23, 26), 'SFMOMA')
+        meta.box((-38, -42, -3), (-5, 65, 60), 'SFMOMA')
+        meta.box((21, -19, 20), (41, 0, 40), 'SFMOMA')
+    return b
+
+
+MASON = (-5105.0, -20800.0)
+
+
+def fort_mason(lod):
+    """Fort Mason Center: five cream army warehouses with red tile roofs (the three pier sheds are in the city tiles)."""
+    b, m, meta = start('fort_mason', 'Fort Mason', lod)
+    wall, tile = (0.63, 0.57, 0.45), (0.33, 0.115, 0.066)
+    for k, (half, y0, y1, h) in dict(a=(8, -53, 63, 8), b=(11.2, -32, 31, 13), c=(11, -32, 32, 13), d=(11, -32, 32, 13), e=(10, -32, 32, 13)).items():
+        _, at = put(f'mason_{k}', MASON)
+        P = lambda u, v, z: (*at(u, v), z)
+        w = [(-half, y0), (half, y0), (half, y1), (-half, y1)]
+        for i in range(4):
+            a, d = w[i], w[(i + 1) % 4]
+            m.quad(P(*a, -4), P(*d, -4), P(*d, h), P(*a, h), col=wall)
+            if lod < 2:
+                openings(m, at(*a), at(*d), 0.6, h - 0.4, max(1, round(math.dist(a, d) / 4.4)), 3 if h > 10 else 2, fw=0.5, fh=0.55, wall=wall if lod else None)
+        o, top, c = 0.9, h + half * 0.42, half * 0.55                        # hipped at the ends
+        m.quad(P(half + o, y0 - o, h), P(half + o, y1 + o, h), P(0, y1 - c, top), P(0, y0 + c, top), col=tile)
+        m.quad(P(-half - o, y1 + o, h), P(-half - o, y0 - o, h), P(0, y0 + c, top), P(0, y1 - c, top), col=tile)
+        m.tri(P(-half - o, y0 - o, h), P(half + o, y0 - o, h), P(0, y0 + c, top), col=tile)
+        m.tri(P(half + o, y1 + o, h), P(-half - o, y1 + o, h), P(0, y1 - c, top), col=tile)
+        if meta:
+            s = S[f'mason_{k}']['axis'] * DEG
+            meta.obox((*at(0, (y0 + y1) / 2), h / 2), (math.sin(s), math.cos(s)), half, (y1 - y0) / 2, h / 2 + 3, 'Fort Mason')
+    return b
+
+
 # ------------------------------------------------------------------------------------------------ main
 def jobs():
     def at(key, front):
@@ -987,6 +1138,9 @@ def jobs():
     add('memorial_stadium', 'California Memorial Stadyumu', memorial, 'memorial', 0, dists=(1500, 6000))
     add('de_young', 'de Young Müzesi', deyoung, 'deyoung', 0)
     add('legion_of_honor', 'Legion of Honor Müzesi', legion, 'legion', ax('legion'))
+    add('civic_center', 'Civic Center Sanat Binaları', civic, None, 0, [(-100, 43), (-110, -64), (-84, -151), (316, 145)], (1200, 4500), origin=CIVIC)
+    add('sfmoma', 'SFMOMA', sfmoma, 'sfmoma', ax('sfmoma'), [(0, 0)], (1200, 4500))
+    add('fort_mason', 'Fort Mason', fort_mason, None, 0, [(-73, -27), (80, 21), (0, 0)], (900, 3500), origin=MASON)
     return J
 
 

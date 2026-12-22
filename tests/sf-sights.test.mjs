@@ -14,6 +14,7 @@ const SIGHTS = {
   academy_of_sciences: ['academy', 17, 1.5], de_young: ['deyoung', 44, 0.5], legion_of_honor: ['legion', 14.5, 0.5], cow_palace: ['cow_palace', 24, 0.5],
   sather_tower: ['sather', 93.6, 0.5], memorial_stadium: ['memorial', 33.5, 1], oakland_city_hall: ['oakland_city_hall', 97.5, 0.5], tribune_tower: ['tribune', 103, 1],
   christ_the_light: ['christ_the_light', 41, 0.5], oakland_temple: ['oakland_temple', 52, 1], claremont: ['claremont', 49, 0.5], oakland_arena: ['oakland_arena', 33.6, 1],
+  sfmoma: ['sfmoma', 60, 0.5],
 };
 
 test('each sight stands on its mapped plan with its published height', () => {
@@ -36,4 +37,16 @@ test('the Coliseum lies around its field, seats above the ground below them', ()
   assert.equal(d.base, 'absolute');
   assert.ok(d.bounds.min[1] > -8 && d.bounds.max[1] < 45);
   for (const b of d.collision) assert.ok(Math.hypot(b.c[0], b.c[2]) - Math.max(b.h[2], 0) > 60, 'nothing solid over the field');
+});
+
+test('Civic Center and Fort Mason: every building of the group has its own box and none of the old ones is left', () => {
+  for (const [id, keys] of [['civic_center', ['opera', 'veterans', 'davies', 'asian']], ['fort_mason', ['mason_a', 'mason_b', 'mason_c', 'mason_d', 'mason_e']]]) {
+    const d = byId.get(id);
+    assert.ok(d && d.tris[0] < 4000 && d.tris[2] < 1000, id);
+    for (const k of keys) {
+      const [x, z] = [plans[k].c[0] - d.origin.x, plans[k].c[1] - d.origin.z];
+      assert.ok(d.collision.some((b) => Math.hypot(b.c[0] - x, b.c[2] - z) < 12), `${k} can be flown through`);
+      assert.ok(patches.some((q) => q.circle && Math.hypot(q.circle[0] - plans[k].c[0], q.circle[1] - plans[k].c[1]) < 25), `${k}: the city's box still stands there`);
+    }
+  }
 });

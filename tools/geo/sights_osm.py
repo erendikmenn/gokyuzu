@@ -21,7 +21,9 @@ ROOT = os.path.join(HERE, '..', '..')
 WANT = {32946942: 'grace', 436473547: 'stmary', 225193440: 'ignatius', 29902626: 'peter_paul', 30675038: 'conservatory',
         287921407: 'dutch_mill', 287927026: 'murphy_mill', 23426633: 'oakland_arena', 28695389: 'academy', 41745855: 'claremont',
         52391545: 'oakland_temple', 36977855: 'oakland_city_hall', 91760682: 'tribune', 26720620: 'christ_the_light', 29397734: 'cow_palace',
-        1418972816: 'deyoung_top', 444230154: 'deyoung_base', 256442760: 'dolores', 624682367: 'mount_davis'}
+        1418972816: 'deyoung_top', 444230154: 'deyoung_base', 256442760: 'dolores', 624682367: 'mount_davis',
+        32865161: 'opera', 32865757: 'veterans', 32865746: 'davies', 24588037: 'asian', 41692824: 'sfmoma', 288387755: 'mason_a',
+        288387757: 'mason_b', 398609305: 'mason_c', 398613751: 'mason_d', 398613752: 'mason_e'}
 AREAS = {'de Young Museum': 'deyoung', 'California Memorial Stadium': 'memorial', 'The Campanile (Sather Tower)': 'sather',
          'Legion of Honor': 'legion', 'California Palace of the Legion of Honor': 'legion', 'Kezar Stadium': 'kezar'}
 CACHE = os.path.join(ROOT, 'data', 'sf', 'cache', 'sights_areas.json')

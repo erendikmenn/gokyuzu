@@ -42,5 +42,13 @@
 {"id": "legion_pyramid", "why": "its own model (blender/landmarks/sights.py)", "circle": [-11193.7, -18313.1, 2]},
 {"id": "oakland_coliseum", "why": "its own model (blender/landmarks/sights.py)", "circle": [15266.3, -14840.3, 2]},
 {"id": "conservatory_front_1", "why": "nothing stands on the flower beds in front of the conservatory", "circle": [-7616.5, -16974, 1]},
-{"id": "conservatory_front_2", "why": "nothing stands on the flower beds in front of the conservatory", "circle": [-7637, -16972.1, 1]}
+{"id": "conservatory_front_2", "why": "nothing stands on the flower beds in front of the conservatory", "circle": [-7637, -16972.1, 1]},
+{"id": "opera", "why": "its own model (blender/landmarks/sights.py)", "circle": [-4171.1, -17685.9, 2]},
+{"id": "veterans", "why": "its own model (blender/landmarks/sights.py)", "circle": [-4181, -17792.7, 2]},
+{"id": "davies", "why": "its own model (blender/landmarks/sights.py)", "circle": [-4144.1, -17575.3, 2]},
+{"id": "asian", "why": "its own model (blender/landmarks/sights.py)", "circle": [-3738.1, -17869.8, 2]},
+{"id": "sfmoma", "why": "its own model (blender/landmarks/sights.py)", "circle": [-2388.8, -18507.5, 2]},
+{"id": "mason_a", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5180.8, -20782.7, 2]},
+{"id": "mason_b", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5135.9, -20803.3, 2]},
+{"id": "mason_d", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5040.1, -20819.1, 2]}
 ]}
