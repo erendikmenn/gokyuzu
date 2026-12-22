@@ -23,7 +23,7 @@ const EXTRA = {
   glass_cab: [[.05, .09, .1], .04, .5], stone: [[.55, .46, .34], .88, 0], stone_dark: [[.3, .25, .19], .9, 0],
   copper: [[.36, .2, .11], .5, .55], roof_tile: [[.36, .1, .05], .75, 0], paint_navy: [[.02, .03, .07], .6, 0],
   lamp_sign: [[.86, .86, .83], .5, 0],                       // letters: white by day, lit at night
-  lamp_red: [[.6, .03, .02], .5, 0], lamp_blue: [[.03, .14, .5], .5, 0], lamp_yellow: [[.85, .55, .04], .5, 0], lamp_orange: [[.85, .3, .02], .5, 0],
+  lamp_box: [[.06, .065, .07], .5, .6], lamp_red: [[.6, .03, .02], .5, 0], lamp_blue: [[.03, .14, .5], .5, 0], lamp_yellow: [[.85, .55, .04], .5, 0], lamp_orange: [[.85, .3, .02], .5, 0],
   // the terminals modelled one by one
   paint_blue: [[.03, .12, .4], .5, .1], paint_yellow: [[.78, .5, .03], .5, 0], brick: [[.27, .085, .05], .85, 0], timber: [[.12, .066, .038], .75, 0],
   roof_red: [[.34, .035, .035], .42, .35], roof_white: [[.76, .77, .77], .5, .05], slate: [[.12, .14, .155], .5, .3], bronze: [[.165, .14, .12], .55, .35],

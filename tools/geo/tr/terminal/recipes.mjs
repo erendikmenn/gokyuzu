@@ -391,7 +391,7 @@ function erzurum(k) {
     tube(w, 'metal_white', h-.2, 1.1, 1.7);
     if (length > 25 && role !== 'end') {
       for (const s of [1.2, length-1.2]) { const q = (x, y, t) => w.point(x, y, t); p.beam('brick', q(s, -1, 1.2), q(s, h+3.4, 3.6), 2.6, 3.4); }
-      if (length > 60) { glaze(w, .2, 7, { from: length/2-22, to: length/2+22, out: .5, pitch: 5.5, fin: 'dark', wide: .2 }); canopy(w, length/2-18, length/2+18, 4.6, 6.5, 4); entrance(w, length/2, 3, 11); }
+      if (length > 60) { glaze(w, .2, 7, { from: length/2-22, to: length/2+22, out: .5, pitch: 5.5, fin: 'dark', wide: .2 }); if (role === 'land') { canopy(w, length/2-18, length/2+18, 4.6, 6.5, 4); entrance(w, length/2, 3, 11); } }
     }
   });
   const land = k.W(longest(k, 'land')), air = k.W(4);

@@ -39,8 +39,8 @@ export function letters(w, text, y, maxHeight, { x = w.length/2, out = 1.4, span
   let cursor = -total/2+1.5;
   function segment(ax, ay, bx, by) {
     const norm = Math.hypot(ax-bx, ay-by), dx = (bx-ax)/norm, dy = (by-ay)/norm;
-    // a lit letter is a dark box with a glowing face: from behind the name is only its outline
-    for (const [tint, rise, r] of face.startsWith('lamp_') ? [['steel_dark', .02, .92], [face, .12, .8]] : [['ivory', .09, .85], [face, .18, .42]]) {
+    // a lit letter is a dark box with a glowing face, both seen from the front only: no name in mirror writing
+    for (const [tint, rise, r] of face.startsWith('lamp_') ? [['lamp_box', .02, .92], [face, .12, .8]] : [['ivory', .09, .85], [face, .18, .42]]) {
       const pos = (u, v, end, sign) => point(x + side*scale*(cursor+u+dx*end*r*.74-dy*sign*r),
         y + scale*(v+dy*end*r*.74+dx*sign*r), out+rise);
       part.quad(tint, pos(ax, ay, -1, -1), pos(bx, by, 1, -1), pos(bx, by, 1, 1), pos(ax, ay, -1, 1),
