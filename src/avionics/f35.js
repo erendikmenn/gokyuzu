@@ -357,7 +357,8 @@ function createHelmet() {
 }
 
 export const F35 = {
-  'f35.panorama': { vw: VW, vh: VH, size: 1250, create: createPanorama },
+  // (15 a second, as on phones: what the pilot flies by is in the helmet, at the full rate)
+  'f35.panorama': { vw: VW, vh: VH, size: 1250, hz: 15, create: createPanorama },
   // (fovDeg set: conformal by construction, nothing to measure on a glass)
   'f35.hud': { vw: HW, vh: HH + HELMET.strip, size: 896, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
 };
