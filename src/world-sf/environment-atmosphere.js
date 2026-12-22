@@ -230,6 +230,16 @@ export const DAY_GRADE = {
   low: [1.250, 1.568, 2.221], high: [0.823, 1.279, 2.098], add: [0.0150, 0.0321, 0.0663], top: 2.066,
   near: [0.82, 0.86, 0.92], sun: [1.25, 1.35, 1.55], glow: [0.10, 0.065, 0.03],
 };
+/** The same for a low sun: the light is orange already, and the day's gain of blue would turn it lilac. */
+const LOW_SUN = {
+  low: [1.20, 1.24, 1.42], high: [0.80, 1.02, 1.50], add: [0.0110, 0.0125, 0.0190], top: 2.066,
+  near: [0.80, 0.80, 0.84], sun: [1.22, 1.16, 1.12], glow: [0.09, 0.048, 0.018],
+};
+/** The grade for the sun's elevation (degrees): the day's from 16 up, the low sun's below 5. */
+export function dayGrade(sunEl) {
+  const x = Math.min(1, Math.max(0, (sunEl - 5) / 11)), k = x * x * (3 - 2 * x), mix = (a, b) => a + (b - a) * k;
+  return Object.fromEntries(Object.keys(DAY_GRADE).map((n) => [n, Array.isArray(DAY_GRADE[n]) ? DAY_GRADE[n].map((v, i) => mix(LOW_SUN[n][i], v)) : mix(LOW_SUN[n], DAY_GRADE[n])]));
+}
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(6)).join(',')})`;
 
 /** GLSL: in-scattered light of a ray divided by (1 - transmittance), and its optical depth. Needs atmoGLSL(). */

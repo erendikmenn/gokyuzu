@@ -4,7 +4,7 @@
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, DAY_GRADE, dayAirGLSL, farPlane, patchAerialPerspective } from './environment-atmosphere.js';
+import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, dayGrade, dayAirGLSL, farPlane, patchAerialPerspective } from './environment-atmosphere.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
@@ -60,7 +60,7 @@ export async function createEnvironment(ctx) {
   const amb = 1 - 0.95 * nightK;
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
-  const grade = look.enabled && LOOKFX.grade ? DAY_GRADE : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
+  const grade = look.enabled && LOOKFX.grade ? dayGrade(sunElDeg) : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
   patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: LOOKFX.far && !phone });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
@@ -114,7 +114,7 @@ export async function createEnvironment(ctx) {
       ${atmoGLSL()}
       ${SKY_LUT_SAMPLE}
       uniform vec2 uBank;
-      ${grade ? AIR_GLSL + dayAirGLSL(haze) : ''}
+      ${grade ? AIR_GLSL + dayAirGLSL(haze, grade) : ''}
       ${NIGHT_SKY_PARS}
       void main() {
         #include <logdepthbuf_fragment>

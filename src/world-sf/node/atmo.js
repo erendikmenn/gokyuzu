@@ -172,7 +172,11 @@ export function sfAir({ h0, h1, D, dy, haze, e0, sunE, amb, pr, pm }) {
   const sR = BR.mul(odR), sM = odM.mul(BMS).add(odH.mul(BHS));
   return { tau, air: sR.mul(pr).add(sM.mul(pm)).mul(sunE).add(sR.add(sM).mul(amb)).div(max(tau, vec3(1e-9))) };
 }
-const G = DAY_GRADE, g3 = (a) => vec3(...a);
+// the grade's numbers: read per render, for the same reason as the switches above (dayGrade depends on the sun)
+const G = Object.fromEntries(Object.keys(DAY_GRADE).map((k) => {
+  const now = () => (aerialParams.grade || DAY_GRADE)[k], v = DAY_GRADE[k];
+  return [k, Array.isArray(v) ? uniform(new Vector3(...v)).setGroup(renderGroup).onRenderUpdate((f, self) => self.value.set(...now())) : uniform(v).setGroup(renderGroup).onRenderUpdate(now)];
+})), g3 = (u) => u;
 const towardSun = (pm) => min(pm.mul(1.6), 1);
 
 /** dayAirGLSL dayAir(): the graded sky, running into the haze's limit over the last three degrees above the horizon. */

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { LOOK_PARTS, parseSwitches } from '../src/world-sf/lookfx.js';
-import { ATMO, DAY_GRADE, dayAirGLSL, farPlane, patchAerialPerspective } from '../src/world-sf/environment-atmosphere.js';
+import { ATMO, DAY_GRADE, dayAirGLSL, dayGrade, farPlane, patchAerialPerspective } from '../src/world-sf/environment-atmosphere.js';
 
 const on = (q) => Object.entries(parseSwitches(q, 'lookfx', LOOK_PARTS)).filter(([, v]) => v).map(([k]) => k).join();
 assert.equal(on(''), LOOK_PARTS.join()); assert.equal(on('?lookfx=0'), ''); assert.equal(on('?lookfx=grade'), 'grade');
@@ -22,4 +22,6 @@ assert.ok(!chunk().includes('sfU') && !chunk().includes(DAY_GRADE.low[2].toFixed
 patchAerialPerspective({ ...p, grade: DAY_GRADE, curve: true });
 assert.ok(chunk().includes('sfU'));
 for (const g of [DAY_GRADE.low, DAY_GRADE.sun, DAY_GRADE.add, DAY_GRADE.glow]) { const t = g.map((x) => x.toFixed(6)).join(','); assert.ok(chunk().includes(t) && dayAirGLSL(1).includes(t), 'haze and dome share the grade'); }
+// a low sun has a grade of its own (the day's gain of blue makes orange light lilac)
+assert.deepEqual(dayGrade(20), DAY_GRADE); assert.ok(dayGrade(5).low[2] < dayGrade(10).low[2] && dayGrade(10).low[2] < DAY_GRADE.low[2]);
 console.log('PASS look switches, one colour of air, far plane reaches the horizon');
