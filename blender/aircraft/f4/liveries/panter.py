@@ -1,0 +1,36 @@
+"""73-1023 at RIAT, July 2024: black nose with the panther breaking out of the grey, "Tribute to old Phantom Phighters" fin.
+
+References (Wikimedia Commons): RAF Fairford hosts Royal International Air Tattoo 2024 (8543012).jpg, U.S. Air Force, public
+domain (nose, right side); 77-0288 F-4E Phantom Turkish Air Force Konya AFB 30.6.22.jpg, Colin Cooke, CC BY-SA 2.0 (fin,
+left side); Phantom (53868637321).jpg, Airwolfhound, CC BY-SA 2.0 (blue tanks). Both traced by trace.py and mirrored to the
+other side.
+"""
+import importlib.util
+import os
+
+import numpy as np
+
+import markings as M
+
+_s = importlib.util.spec_from_file_location('f4_fleet', os.path.join(os.path.dirname(__file__), 'panterler.py'))
+F = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(F)
+WEAR = 1.3
+META = {'name': 'Panter', 'swatch': ['#151618', '#c8222e'], 'hide': ['strip_fin', 'pod']}
+
+
+def paint(T):
+    col = F.two_greys(T, '023', mouth=False)
+    nose = (T.fus | T.on('gun_fairing')) & T.paint
+    T.put(col, '#151618', nose * ((T.s < .9) | (T.on('gun_fairing') & (T.s < 1.42)) | (T.fus & ~T.on('gun_fairing')) * (T.nz < -.5) * (T.s < np.interp(np.abs(T.y), [0, .55], [2.3, 2.05]))).astype(np.float32))
+    for sd in (-1, 1):
+        M.lay(T, col, 'nose_panter', sd, nose, plane=-.55, facing=-.35)
+        f = T.fin & T.paint
+        M.lay(T, col, 'fin_panter_base', sd, f, edge=True)
+        M.lay(T, col, 'fin_panter_text', sd, f, edge=True, flip=None if sd < 0 else 17.54)
+    # tanks: blue back over a white line, the year of the squadron's Phantoms in white
+    k = T.tank & T.on('wing_tank')
+    line = np.interp(T.s, [6.9, 7.3, 8.2, 9.6, 10.8, 11.6], [.86, .87, .93, 1.03, 1.15, 1.40])
+    T.put(col, M.WHITE, k * T.s01(line - .022, line - .016, T.z))
+    T.put(col, '#1f6fb8', k * T.s01(line - .002, line + .004, T.z))
+    return col

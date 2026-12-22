@@ -52,7 +52,7 @@ F-4E/2020 için yayımlanmış bir uçuş el kitabı yok. Uçuş verisi aynı g�
 | Ön pilot gözü (%25 MAC'a göre) | 4.75 m ileride, WL 61.4 in = 1.56 m | FS 122.2 | [C] | [K3] (hesap) |
 | Arka göz | 3.33 m ileride, WL 67.6 in = 1.72 m | FS 178.3 | [C] | [K3] (hesap) |
 
-F-4E'nin uzun burnu kokpitin önüne eklendi. Göz noktaları %25 MAC'a göre verildiği için F-4E'de de geçerli: [F2]'de pilotların göz hizası %25 MAC'ın ≈ 4.80 m ve ≈ 3.28 m ilerisinde, yerden ≈ 3.07 m ve ≈ 3.22 m yüksekte ölçüldü (±0.1 m; 10.66 mm/piksel, radom ucu 25. piksel, %25 MAC 905. piksel, gözler 455 ve 597. piksel).
+F-4E'nin uzun burnu kokpitin önüne eklendi. Göz noktaları %25 MAC'a göre verildiği için F-4E'de de geçerli: [F2]'de pilotların göz hizası %25 MAC'ın ≈ 4.80 m ve ≈ 3.28 m ilerisinde, yerden ≈ 3.07 m ve ≈ 3.22 m yüksekte ölçüldü (±0.1 m; 10.66 mm/piksel, radom ucu 25. piksel, %25 MAC 905. piksel, gözler 455 ve 597. piksel). **Yapımda ölçülen (22 Aralık 2026):** ön miğferin tepesi ön eşiğin 0.33–0.35 m, arka miğferinki 0.23 m üstünde ([F2], [F3]). Modelde göz ön için s 4.61, z 2.985, arka için s 6.08, z 3.180 m; daha yüksekte miğfer kanopiden çıkıyor, ön camın kemeri ufku kapatıyordu.
 
 ## 2. Kütle, yakıt, ağırlık merkezi
 
@@ -354,7 +354,7 @@ Hepsi `renders/ref/f4/drawings/` altında (git dışında). Ölçekler bu çalı
 14. **[B] İç pilonların yanında chaff/flare kutuları.** Önden dikdörtgen kutu olarak görünür. T.O. her iç pilona iki ALE-40 yazar; 2020'deki tipin ALE-40 mı ALE-47 mi olduğu doğrulanamadı. [F5], [F6], [K1]
 15. **[B] Burnu sivri, tamamen siyah parlak radom.** İçinde EL/M-2032 var; dış biçim APQ-120 radomundan ayırt edilemedi. [F1], [F11]
 16. **[B] Hava alığı yanlarında uzun strake YOK.** Bazı yazılar olduğunu söyler, incelenen hiçbir 2020 fotoğrafında görülmedi. Bir modelci de aynı sonuca varmış [K19]. **Ekleme.** [F1], [F2], [K10] s.46
-17. **[B] Ön sol Sparrow yuvasında silindir pod: Elta EL/L-8222 karıştırma podu.** Koyu zeytin yarım küre burun, krem gövde, arka altında ızgaralı kutu; gövdede "SERIAL NO 0294" yazılı örnek var [F9]. Çap ≈ 0.28 m, eksen y ≈ −0.49 m, yerden ≈ 1.2 m ([F6]'dan ölçüm); boy ≈ 2.6 m yalnız tahmin (arka ucu [F9]). İncelenen fotoğrafların bir bölümünde takılı, her uçakta değil; modelde ayrı düğüm. Bazı metinler EL/L-8225 yazar [K12]; fotoğraf altı yazıları ve yer tarifi 8222 der [K24]. **Düzeltme (22 Aralık 2026):** bu maddenin ilk hali [F1]'deki koyu yamuk lekeyi "sağda köşeli pod" sanmıştı; o, açık burun takımı kapağının dış yüzüne vuran ışıktır. [F6], [F9]
+17. **[B] Ön sol Sparrow yuvasında silindir pod: Elta EL/L-8222 karıştırma podu.** Koyu zeytin yarım küre burun, krem gövde, arka altında ızgaralı kutu; gövdede "SERIAL NO 0294" yazılı örnek var [F9]. Çap ≈ 0.28 m, eksen y ≈ −0.49 m, yerden ≈ 1.2 m ([F6]'dan ölçüm); boy ≈ 2.6 m yalnız tahmin (arka ucu [F9]). İncelenen fotoğrafların bir bölümünde takılı, her uçakta değil; modelde ayrı düğüm. Yedi boyanın fotoğraflarının hiçbirinde takılı değil, boyalar onu gizler (`liveries.json`, `hide`). Bazı metinler EL/L-8225 yazar [K12]; fotoğraf altı yazıları ve yer tarifi 8222 der [K24]. **Düzeltme (22 Aralık 2026):** bu maddenin ilk hali [F1]'deki koyu yamuk lekeyi "sağda köşeli pod" sanmıştı; o, açık burun takımı kapağının dış yüzüne vuran ışıktır. [F6], [F9]
 18. **[C] Finin iki yanında takviye parçası** olduğunu bir modelci söylüyor [K19]; fotoğrafta net seçilemedi. **Doğrulanmadan yapma.**
 
 ### İniş takımı
@@ -390,7 +390,7 @@ Fotoğraflar arası pozlama farkı büyük. Önerilen taban rengi ölçümlerin 
 31. **[C] Koyu gövdede dikey ve yatay dikdörtgen yama tonları** (yenilenen paneller açık veya koyu), dudaktan geriye akan is ve sıvı izleri. [F1], [F7]
 32. **[C] Panel ve perçin.** Perçinler gövdede ince kesikli sıralar halinde görünür, hatlar silik. Uzaktan okunmayacak kadar hafif yap. Panel numaraları iki dilli değil, çift basılı: "12R 12R", "125R", "9R". [F7]
 
-### İşaretler (yalnız `f4_livery_thk.glb` içinde)
+### İşaretler (yalnız `f4_livery_*.glb` içinde)
 
 33. **[B] Kırmızı-beyaz kokart**, arka gövdenin iki yanında, **sol** dış kanadın üstünde ve **sağ** dış kanadın altında. Sağ üstte yok; sol altta görülen fotoğraf bulunamadı. [F1], [F2], [F24], [K10] s.46
 34. **[B] Kırmızı motor çizgisi** iki kokartın içinden geçip sırttan dolanır. Slatların arkasında ince kırmızı çizgi var. [F1], [F2], [K10]
@@ -468,7 +468,7 @@ Uygun sonuç bulunamadı. War Thunder ve Wargame kökenli yüklemeler lisans eti
 
 ## 14. Yapım planı
 
-**Kaynak betikler:** `blender/aircraft/f4/` altında `airframe.py`, `skin.py`, `textures.py`, `cockpit.py`, `exterior_detail.py`, `overlay.py` ve `liveries/f4_livery_thk.py`. Yeniden kullanılacaklar: `nf5/geom.py` (loft, surface_piece, pchip, revolve), `nf5/bpyutil.py`, `nf5/skin.py` (atlas ve bake), `nf5/textures.py` (Texels, panel_lines, fasteners, `--livery`), `nf5/exterior_detail.py` (kuyu, kapak, kanopi), `blender/common/{livery_glb,brand,util}.py`, `f16_ck_layout/geom/art` (HUD ve MFD'li kokpit), `f16_pilot.py` (iki pilot).
+**Kaynak betikler:** `blender/aircraft/f4/` altında `airframe.py`, `skin.py`, `textures.py`, `cockpit.py`, `exterior_detail.py`, `overlay.py` ve `liveries/*.py`. Yeniden kullanılacaklar: `nf5/geom.py` (loft, surface_piece, pchip, revolve), `nf5/bpyutil.py`, `nf5/skin.py` (atlas ve bake), `nf5/textures.py` (Texels, panel_lines, fasteners, `--livery`), `nf5/exterior_detail.py` (kuyu, kapak, kanopi), `blender/common/{livery_glb,brand,util}.py`, `f16_ck_layout/geom/art` (HUD ve MFD'li kokpit), `f16_pilot.py` (iki pilot).
 
 **Sıra:** 1) [F21] üç görünüşünü tablo 1 ölçülerine göre `overlay.py`'ye oturt. 2) Gövde + hava alığı + rampa, sonra kanat (0° / +12°), kuyruklar. 3) Yakın bakışta [F1], [F2], [F5], [F6] ile üst üste kontrol. 4) Takım ve kuyular. 5) Doku. 6) Kokpit. 7) LOD ve telefon. 8) Livery.
 
@@ -497,7 +497,7 @@ Uygun sonuç bulunamadı. War Thunder ve Wargame kökenli yüklemeler lisans eti
 
 Fazla üçgen; iki kişilik kokpit, rampa, ayrık slat, iniş takımı ve lüle petalleri içindir. Tanklar ve pilonlar her zaman takılı değilse ayrı düğüm grubu olsun.
 
-**Livery kuralı:** temel GLB'de yalnız genel işaretler (panel çizgisi, perçin, uyarı üçgeni, yürüme şeridi, formasyon şeridi) bulunur. Türk bayrağı, kokart, seri numarası, "PANTERLER", panter, köpekbalığı ağzı, Atatürk imzası, kırmızı motor çizgisi ve Türkçe yazılar **`f4_livery_thk.glb`** içinde, `default: true` olarak gelir (F-16 ve NF-5'teki gibi; `skin` + `skin_lod`, `liveries.json` girdisi, ASSETS-LICENSE'ta "CC BY-NC dışında" bölümü). Önerilen uçak **77-0286**, 111. Filo, 2024: sol yanı [F3] ile tam belgeli, sağ yan düzeni [F1] ile. İkinci aday: 77-0303 "50. YIL" bayrak boyası, 2026 [F12].
+**Livery kuralı:** temel GLB'de yalnız genel işaretler (panel çizgisi, perçin, uyarı üçgeni, yürüme şeridi, formasyon şeridi) bulunur. Türk bayrağı, kokart, seri numarası, "PANTERLER", panter, köpekbalığı ağzı, Atatürk imzası, kırmızı motor çizgisi ve Türkçe yazılar **`f4_livery_*.glb`** içinde, `default: true` olarak gelir (F-16 ve NF-5'teki gibi; `skin` + `skin_lod`, `liveries.json` girdisi, ASSETS-LICENSE'ta "CC BY-NC dışında" bölümü). Önerilen uçak **77-0286**, 111. Filo, 2024: sol yanı [F3] ile tam belgeli, sağ yan düzeni [F1] ile. İkinci aday: 77-0303 "50. YIL" bayrak boyası, 2026 [F12].
 
 **Kabul ölçüleri:** açıklık 11.71, boy 19.20 m ±%0.5, yükseklik 4.84 m (yüklü duruş, 10.1); dingil 7.10, iz 5.46 m ±2 cm; duruş 0.57° burun yukarı; lastik katlanırken kapaktan ve kanattan taşmaz; [F2] ve [F6] üst üste farkı ≤ %1.5.
 
