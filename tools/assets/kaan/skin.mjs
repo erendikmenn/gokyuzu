@@ -81,7 +81,9 @@ function pixelWave() {
   let str = '';
   for (let i = 0; i < 27; ++i) {
     const y = 13 + i * 23, len = 12 + random() * 8;
-    const x = 1600 + 170 * Math.sin(i * .28) + 115 * random();
+    // Below the chine the stripes start well behind the intake cowl.
+    const aft = y < 387 ? 0 : 270 - 16 * (i - 17);
+    const x = 1600 + aft + 170 * Math.sin(i * .28) + 115 * random();
     const tip = x + 500 + 110 * random();
     const dx = 66 + random() * 180;
     const edge = y < 387 ? -19 : 19;

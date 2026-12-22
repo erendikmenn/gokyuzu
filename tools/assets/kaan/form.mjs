@@ -1,5 +1,6 @@
 // Art-space curves for the first-flight paint scheme. These are authored by
 // eye and interpolated at export time, independent of the game's flight tuning.
+import * as THREE from 'three';
 import { mix } from '../lib/airframe.mjs';
 import { bodyUV, uv } from './skin.mjs';
 
@@ -58,7 +59,8 @@ export const canopyPivot = [0, .791, front];
 const aperture = curve([[front, .009], [-8.25, .298], [-7.73, .511], [-7.21, .606], [-6.53, .632], [back, .597]]);
 const roof = curve([[front, .793], [-8.05, 1.151], [-7.5, 1.52], [-7.02, 1.746], [-6.56, 1.84], [back, 1.812]]);
 
-function section(z, r, lower, side) {
+// `whole` leaves out the waist that makes room for the intake ducts.
+function section(z, r, lower, side, whole = false) {
   const w = width(z), edge = chine(z);
   const rear = ease((z - 1.1) / 6.2);
   const shoulder = ease((z + 7.1) / 2.5) * (1 - ease((z - 3) / 4.3));
@@ -67,8 +69,8 @@ function section(z, r, lower, side) {
     const t = Math.max(.0001, 1 - Math.pow(r, lerp(2.3, 4.9, shoulder)));
     const s = clamp(t ** .74 - .001);
     const y = edge + (keel(z) - edge) * s - rear * .61 * lobe;
-    const cutout = ease((z + 6.68) / .76) * (1 - ease((z + 5.09) / 1.7));
-    return [side * w * r * (1 - .34 * cutout * ease((edge - y) / .23)), y, z];
+    const waist = whole ? 0 : ease((z + 6.68) / .76) * (1 - ease((z + 3.4) / .75));
+    return [side * w * r * (1 - .34 * waist * ease((edge - y) / .1)), y, z];
   }
   const body = (1 - r ** 1.82) ** 1.18;
   const shelf = clamp(1 - Math.pow(r, 1.58)) ** 1.67;
@@ -85,6 +87,81 @@ export function bubble(z, t) {
   return [a * r, lerp(y, section(z, Math.abs(r) * a / width(z), false, 1)[1], join), z];
 }
 
+// Swept two-dimensional intake. The strake is its upper lip and the cowl starts well
+// behind the ramp, so from the side the pale inboard ramp shows through the opening.
+// The cowl grows out of a boxy lip into the hull's own section and shares its skin.
+function intake(a, part, mat, side, lod) {
+  const S = p => [p[0] * side, p[1], p[2]];
+  const tail = -2.55;
+  const lip = [-4.8, -4.36, -5.68];                      // chine, lower corner, foot of the ramp
+  const cowl = (u, v) => {
+    const down = v < .5, t = down ? 2 * v : 2 * v - 1;
+    const z = lerp(down ? lerp(lip[0], lip[1], t) : lerp(lip[1], lip[2], t), tail, u);
+    const r = down ? lerp(1, .84, t) : lerp(.84, .3, t);
+    // The boxy lip keeps straight edges, so its corners are taken where each edge ends.
+    const [zc, zf] = [lerp(lip[1], tail, u), lerp(lip[0], tail, u)];
+    const chineAt = [section(zf, 1, true, 1, true)[0], section(zf, 1, true, 1, true)[1], z];
+    const corner = [width(zc) - .15, -.905, z], foot = [.975, -.94, z];
+    const box = down ? mix(chineAt, corner, t) : mix(corner, foot, t);
+    const p = mix(box, section(z, r, true, 1, true), ease(1.6 * u));
+    const proud = v ? .008 * (1 - u ** 6) : 0;
+    return { p: S([p[0] + (down ? proud : 0), p[1] - (down ? 0 : proud), z]), uv: bodyUV(z, r, side, true) };
+  };
+  const strip = (tint, nu, nv, sample, flip, opts = {}) =>
+    a.grid(part, opts.skin ? mat : 'solid', tint, nu, nv, sample, { reverse: (side < 0) === flip, ...opts });
+  const body = lod ? '#586679' : '#fff';
+  for (const [v0, v1, n] of [[0, .5, lod ? 1 : 5], [.5, 1, lod ? 1 : 7]]) {
+    strip(body, lod ? 3 : 13, n, (u, v) => cowl(u, lerp(v0, v1, v)).p, true,
+      { skin: true, uv: (u, v) => cowl(u, lerp(v0, v1, v)).uv });
+  }
+  // Duct corners from the lip inwards: ramp top, chine, lower corner, ramp foot.
+  const duct = [
+    [[1.305, .035, -6.09], [2.06, .0, -4.79], [2.0, -.875, -4.35], [1.005, -.905, -5.67]],
+    [[1.355, -.035, -5.60], [2.07, -.02, -4.46], [1.94, -.85, -4.02], [1.07, -.90, -5.19]],
+    [[1.585, -.075, -4.58], [2.05, -.06, -4.02], [1.79, -.74, -3.68], [1.335, -.86, -4.27]],
+    [[1.56, -.12, -3.46], [1.98, -.11, -3.42], [1.66, -.66, -3.32], [1.31, -.76, -3.40]],
+  ];
+  const at = (depth, edge, t) => {
+    const i = Math.min(2, Math.floor(depth)), k = depth - i;
+    const p = c => mix(duct[i][c], duct[i + 1][c], k);
+    return S(mix(p(edge), p((edge + 1) % 4), t));
+  };
+  // Vertex shading stands in for the light that never reaches the engine face.
+  const shade = (tint, from) => ([, , z]) => {
+    const k = 1 - .97 * ease((z - from) / 1.25);
+    return new THREE.Color(tint).multiplyScalar(k).toArray();
+  };
+  const wall = (edge, tint, from, d0, d1, n) => strip(shade(tint, from), n, lod ? 1 : 3,
+    (u, t) => at(lerp(d0, d1, u), edge, t), false);
+  if (lod) {
+    wall(3, '#b9c2cb', -5.0, 0, 3, 2);
+    wall(0, '#3a4453', -5.2, 0, 3, 1);
+    wall(1, '#8d98a5', -4.5, 0, 3, 1);
+    wall(2, '#3f4855', -5.0, 0, 3, 1);
+  } else {
+    wall(3, '#76838f', -4.7, 0, 1, 2);
+    wall(3, '#c3ccd5', -5.1, 1, 3, 9);
+    wall(0, '#4a5565', -5.3, 0, 3, 8);
+    wall(1, '#aab3bc', -4.55, 0, 3, 7);
+    wall(2, '#5a6573', -5.0, 0, 3, 8);
+  }
+  a.quad(part, 'solid', '#030406', [0, 1, 2, 3].map(c => S(duct[3][c])), { reverse: side < 0 });
+  // Ramp back and the diverter slot between it and the fuselage.
+  const top = u => S([1.275 + .1 * u, .06, -6.11 + 3.1 * u]);
+  strip('#3a4350', lod ? 1 : 6, lod ? 1 : 3, (u, t) => mix(cowl(.42 * u, 1).p, top(.42 * u), t), true);
+  a.quad(part, 'solid', '#0b0f15', [[.86, -.9, -5.0], [1.06, -.9, -5.0], [1.36, .05, -5.0], [.86, .05, -5.0]].map(S), { reverse: side > 0 });
+  if (lod) return;
+  // Bare-metal lip between the outer skin and the duct.
+  const outer = [top(0), cowl(0, 0).p, cowl(0, .5).p, cowl(0, 1).p];
+  for (const [i, j] of [[1, 2], [2, 3], [3, 0]]) {
+    const metal = i === 3 ? '#8b97a3' : '#aeb9c3';
+    a.quad(part, 'solid', metal, [outer[i], outer[j], S(duct[0][j]), S(duct[0][i])], { reverse: side < 0 });
+    a.rod(part, 'solid', metal, outer[i], outer[j], .009, { sides: 6 });
+  }
+  const fold = [S(duct[1][0]), S(duct[1][3])];
+  a.rod(part, 'solid', '#59646f', ...fold, .005, { sides: 5 });
+}
+
 function hull(a, lod) {
   const part = lod ? a.root : a.node('airframe');
   const mat = lod ? 'solid' : 'skin';
@@ -99,7 +176,7 @@ function hull(a, lod) {
     for (const lower of [false, true]) {
       for (const [a0, a1, fine, coarse] of [[-11.5, front, 13, 5], [front, back, 24, 9], [back, 7.62, 65, 19]]) {
         const cut = a0 === front && !lower;
-        const radius = (v, z) => lerp(cut ? aperture(z) / width(z) : 0, 1, v);
+        const radius = (v, z) => lerp(cut ? aperture(z) / width(z) : 0, 1, lower && !lod ? 1 - (1 - v) ** 1.6 : v);
         a.grid(part, mat, paint, lod ? coarse : fine, lod ? 6 : 21,
           (u, v) => {
             const z = lerp(a0, a1, u);
@@ -113,45 +190,7 @@ function hull(a, lod) {
           });
       }
     }
-    // Thin underside lip interrupts the continuous chine behind the cockpit.
-    const mouth = [[side * 1.294, .118, -6.14], [side * 1.886, .044, -5.732],
-      [side * 1.67, -.929, -5.26], [side * .968, -.936, -5.70]];
-    const inset = [[1.281 * side, .055, -6.051], [1.812 * side, -.035, -5.61],
-      [1.61 * side, -.867, -5.16], [1.04 * side, -.889, -5.57]];
-    const pale = [mouth[1], [2.237 * side, .015, -4.81],
-      [2.005 * side, -.907, -4.365], mouth[2]];
-    const leading = [mouth[0], mouth[1], pale[1], [1.092 * side, .343, -5.03]];
-    const patch = [pale[2], pale[3], mouth[3], [1.12 * side, -1.021, -4.33]];
-    const face = (p, tint, orientation) => a.quad(part, 'solid', tint, p, { reverse: orientation * side < 0 });
-    if (lod) face(mouth, '#161e2a', 1);
-    face(inset, '#0d131e', 1);
-    face(pale, '#c5cbd2', 1);
-    if (!lod) {
-      // Edge tint and the narrow seam of the satin side panel.
-      const p = (u, v) => {
-        const point = mix(mix(pale[0], pale[1], u), mix(pale[3], pale[2], u), v);
-        point[0] += .004 * side;
-        return point;
-      };
-      for (const [u, w, c] of [[.01, .05, '#a8b3bf'], [.931, .009, '#70808d'], [.941, .026, '#dfe4e7']]) {
-        face([p(u, .004), p(u + w, .004), p(u + w, .995), p(u, .995)], c, 1);
-      }
-    }
-    face(leading, '#758297', -1);
-    face(patch, '#546074', -1);
-    const bridge = [pale[1], [side * 2.4, .03, -2.72], [side * 2.012, -.696, -2.93], pale[2]];
-    a.quad(part, mat, lod ? '#586679' : '#fff', bridge, {
-      uv: bridge.map(([, y, z]) => bodyUV(z, 1 + .53 * y, side, true)), reverse: side < 0,
-    });
-    face([pale[2], [side * 2.012, -.696, -2.93], [1.12 * side, -.99, -2.84], patch[3]], '#536075', 1);
-    if (!lod) {
-      for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
-        face([mouth[i], mouth[j], inset[j], inset[i]], i === 1 ? '#bfcad6' : '#545d69', 1);
-      }
-      for (const [i, j] of [[0, 1], [1, 2], [2, 3]]) {
-        a.rod(part, 'solid', i === 1 ? '#bccbd6' : '#536375', mouth[i], mouth[j], .013, { sides: 8 });
-      }
-    }
+    intake(a, part, mat, side, lod);
   }
   // Aft fairing closes the gap between the engine clusters when seen in chase view.
   for (const side of sides) {
