@@ -141,7 +141,7 @@ export class FixedWingModel {
       rollTime: (spec.autopilot?.bankMax ?? (this.fighter ? 45 : 25)) / (spec.autopilot?.rollRate ?? (this.fighter ? 30 : 5)),
       headingGain: this.fighter ? 3.5 : (spec.autopilot?.Khdg ?? 2.0) };
     this._visual = {
-      time: 0, airspeed: 0, mach: 0, onGround: true, aoa: 0, aileron: 0, elevator: 0, rudder: 0, flaps: 0, slats: 0,
+      time: 0, airspeed: 0, mach: 0, onGround: true, aoa: 0, aileron: 0, elevator: 0, rudder: 0, trim: 0, flaps: 0, slats: 0,
       spoilers: 0, speedbrake: 0, gear: 1, gearCompression: this._wheels.map(() => 0), wheelSpeed: 0,
       engines: this.engines.map(() => ({ n1: 0, throttle: 0, afterburner: 0, nozzle: 0, reverser: 0 })),
       tvc: { pitch: 0, yaw: 0 }, rotor: null, canopy: 0, lights: { nav: true, strobe: false, beacon: true, landing: false, taxi: false },
@@ -1427,7 +1427,7 @@ export class FixedWingModel {
     const v = this._visual, sys = this.sys, spec = this.spec;
     // VisualState follows the contract unit rule (radians); the readable flight.aoa / pitch / roll are degrees
     v.time = this._time; v.airspeed = this.airspeed; v.mach = this.mach; v.onGround = this.onGround; v.aoa = this.ad.alpha;
-    v.aileron = this.act.aileron; v.elevator = clamp(this.act.elevator + (this.fighter ? 0 : 0), -1, 1); v.rudder = this.act.rudder;
+    v.aileron = this.act.aileron; v.elevator = clamp(this.act.elevator + (this.fighter ? 0 : 0), -1, 1); v.rudder = this.act.rudder; v.trim = this.act.trim;
     v.flaps = this.cfg.flap; v.slats = this.cfg.slats;
     if (this.fighter) {
       // leading-edge flaps: F-16 schedule 1.38 alpha - 9.05 qbar/ps + 1.45 (deg), 0..25°
