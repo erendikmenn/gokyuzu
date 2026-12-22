@@ -20,7 +20,7 @@ import { NOTICE, clearRun, planTurn, wrap } from './track.js';
 
 const DEG = Math.PI / 180;
 const CLEARANCE = 900;             // m over the ground on the track
-const STRAIGHT_ON = 40;            // s straight ahead after the refuelling before the turn for home
+const STRAIGHT_ON = 12;            // s more on its track after release() before it turns for home
 const DESCENT_IAS = 250 * 0.514444;
 const SPOOL = 14;                  // s: fans run down after shut-down
 const [NOSE, MAIN] = spec.contacts.map((c) => c.position.z);
@@ -31,12 +31,17 @@ export function createTankerFlight({ world, runways, box, start, now = 0 }) {
   const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
   const base = chooseBase(runways, start.x, start.z);
   // The ground the model lands on. Far from the camera the terrain is a coarse stand-in, so the field's own elevation
-  // carries the wheels there (it is the height the terrain is levelled to); the live ground where it is loaded.
-  let detailed = false;
+  // carries the wheels there (it is the height the terrain is levelled to); near the camera it eases over to the live
+  // ground that is drawn.
+  let detailed = false, detail = 0;
   const onField = (x, z) => base && Math.hypot(x - base.x, z - base.z) < 4500;
   const own = {
     runways: base ? { airports: runways.airports.filter((a) => a.icao === base.icao) } : { airports: [] },
-    getGroundHeight: (x, z) => (onField(x, z) && !detailed ? base.level(x, z) : world.getGroundHeight(x, z)),
+    getGroundHeight(x, z) {
+      if (!onField(x, z)) return world.getGroundHeight(x, z);
+      const flat = base.level(x, z), live = detail > 0 ? world.getGroundHeight(x, z) : flat;
+      return Math.abs(live - flat) < 4 ? flat + (live - flat) * detail : flat;
+    },
     getObstacleHeight: () => -Infinity,
     isWater: (x, z) => !onField(x, z) && !!world.isWater?.(x, z),
     isOnRunway: (x, z) => { if (!base) return false; const q = base.local(x, z); return Math.abs(q.s) < base.ref.length / 2 && Math.abs(q.o) < base.ref.width / 2; },
@@ -150,6 +155,8 @@ export function createTankerFlight({ world, runways, box, start, now = 0 }) {
   function step(dt) {
     if (!(dt > 0)) return;
     t.time += dt; since += dt;
+    const to = detailed ? 1 : 0, settled = detail === to;
+    detail += Math.max(-dt * 0.4, Math.min(dt * 0.4, to - detail));
     switch (t.phase) {
       case 'track': track(dt); break;
       case 'leaving':
@@ -173,7 +180,7 @@ export function createTankerFlight({ world, runways, box, start, now = 0 }) {
       }
       case 'parked':
         t.fan = Math.min(1, Math.max(0, 1 - (t.time - t.parkedAt - 4) / SPOOL)) ** 1.6;
-        if (t.time - t.parkedAt > 3) return;       // chocks in: nothing moves any more
+        if (t.time - t.parkedAt > 3 && settled) return;       // chocks in: nothing moves any more
         break;
       default:
     }
