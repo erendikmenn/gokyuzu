@@ -255,7 +255,7 @@ def sf_a(z):
 def sf_materials(lod):
     if lod == 2:
         return {'facade': material('sft2_facade', color=(0.55, 0.57, 0.58), rough=0.25),
-                'crown': material('sft2_crown', color=(0.62, 0.63, 0.62), rough=0.5),
+                'crown': material('sft2_crown_emit', color=(0.62, 0.63, 0.62), emissive=(1.0, 0.97, 0.92), emissive_strength=0.3, rough=0.5),
                 'dark': material('sft2_dark', color=(0.12, 0.12, 0.13), rough=0.6),
                 'warn': material('sft2_warn_emit', color=(0.6, 0.02, 0.01), emissive=(1.0, 0.05, 0.02), emissive_strength=5.0)}
     sz = 1024 if lod == 0 else 256
@@ -276,7 +276,7 @@ def sf_materials(lod):
     la = texture(f'sft{lod}_led_emit', led, 'jpg')
     return {'facade': material(f'sft{lod}_facade_emit', albedo=a, emissive_img=e, emissive_strength=0.8,
                                **({'rough_img': o, 'normal': n, 'normal_strength': 0.3} if lod == 0 else {'rough': 0.2})),
-            'crown': material(f'sft{lod}_crown', albedo=ca, double_sided=True, rough=0.5),
+            'crown': material(f'sft{lod}_crown_emit', albedo=ca, emissive_img=la, emissive_strength=0.55, double_sided=True, rough=0.5),   # (LED-lit at night)
             'dark': material(f'sft{lod}_dark', color=(0.10, 0.10, 0.11), rough=0.7),
             'lobby': material(f'sft{lod}_lobby_glass', color=(0.06, 0.08, 0.09), rough=0.05, metal=0.3),
             'led': material(f'sft{lod}_led_emit', color=(0.3, 0.3, 0.3), emissive_img=la, emissive_strength=1.2),
