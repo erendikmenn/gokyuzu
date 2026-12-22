@@ -58,9 +58,13 @@ check('they are shut in flight, whatever the cabin doors do', near(N.door_pilot.
 // ---- the detailed cockpit shows in the crew's view only, with everything the rig adds to its file (the batched crew and controls)
 const lite = new THREE.Group(); lite.name = 'interior_lite'; const scene2 = new THREE.Group(); scene2.add(lite);
 const rig2 = createRig(scene2), file = new THREE.Group(), inside = new THREE.Group(); inside.name = 'interior'; file.add(inside); file.add(new THREE.Mesh());
+const deck = ['int_consoles', 'int_cockpit'].map((n) => { const m = new THREE.Mesh(); m.name = n; inside.add(m); return m; });
 rig2.attachCockpit(file);
 check('outside, the cockpit file is hidden as a whole and its stand-in shows', !file.visible && lite.visible);
 rig2.setView('cockpit'); check("in the crew's view it is the other way round", file.visible && inside.visible && !lite.visible);
+for (const m of deck) m.castShadow = true;   // as the host does
+rig2.update(1 / 60, base);
+check('the consoles draw no shadow of their own, the glareshield and the frames do', !deck[0].castShadow && deck[1].castShadow);
 
 // ---- searchlight
 const down = () => { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(N.light_landing.quaternion); return Math.asin(-d.y) * 180 / Math.PI; };
