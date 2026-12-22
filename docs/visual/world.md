@@ -29,12 +29,17 @@ Clouds are not in this list: the owner asked for a sky without clouds (16 Decemb
 |---|---|---|---|
 | 1, 2, 4, 5, 11 | `grade` | one colour of air for dome, haze and far ground; exposure of a photograph (1.55); a warmer grade below 16° of sun; WebGPU too | the same (constants) |
 | 1 | `far` | the ground reaches the horizon: far plane 80 km up to 1.8 km, then growing to 320 km; the earth's curve in the haze | far plane yes, curve not on phones |
-| 3, 5 | `water` | each sea its own colour, a narrow lighter shore, glitter broken by wind patches and fading from about 45 km out (a low sun had a twin on the horizon) | colours, the sky's mirror, wider glitter; no wind patches |
+| 3, 5 | `water` | each sea its own colour (Marmara and Black Sea, Aegean and Mediterranean, Lake Van, the Bay; from the camera's place, `sea.js`), a narrow lighter shore, glitter broken by wind patches and fading from about 45 km out (a low sun had a twin on the horizon) | colours, the sky's mirror, wider glitter; no wind patches |
 | 6 | `ground` | crowns in woods, patches in fields out to 7 km | off |
-| 10 | `snow` | snow above about 2,130 m on the Türkiye map | off on phones |
+| 10 | `snow` | snow on the Türkiye map above a line that follows the country (`snowRise`): 2,130 m on Uludağ, about 2,500 to 2,700 m along the Black Sea, 2,830 m on Erciyes and the Toros, 3,000 to 3,080 m from Palandöken to Ağrı | off on phones |
 | 8 | `ships` | ferries, container ships and tankers under way with wakes, at anchor, lamps at night (`src/world-sf/ships.js`) | low: every second one, 40 % of the range; phones: none |
-| 7 | `air`, `streets` | see `gece.md` | more light, no points |
+| 7 | `air`, `streets` | see `gece.md`; on the Türkiye map 22 large cities light the air, the three that count most at a time | more light, no points |
 | 9 | - | aircraft file, reported to the F-16 session | |
+
+San Francisco's fog bank is drawn in the classic day only (`wantsFogBank`): it is a cloud to the eye, and it hid the Golden Gate from the west.
+İstanbul's 2 m ground (`mapexp.js`: roads, parks, paving; high quality near the city and LTFM) is patched into the terrain shader by text. A
+shortcut in `FRAG_MAP` that encloses one of its anchors takes it off the ground without a word, as 7275a7d did until 9cd23fd;
+`tests/local-ground.test.mjs` now checks what encloses each part.
 
 Ships: routes are least-cost paths over the maps' depth charts, `tests/ships.test.mjs` follows every ship for eleven hours and fails if bow,
 middle or stern touches land. They are scenery: no collisions, not in the sim, not shared between players. Five draws at most, about 15,000 triangles.
@@ -49,7 +54,8 @@ stays coarse behind its haze, land no longer looks up the environment map twice.
 The sky is drawn after the ground, only where no ground is (WebGL; `GROUND_ORDER` in environment-atmosphere.js).
 
 Main pass against b90817d on the Mac mini, 22 December 2026, other work running (fast quarter of the draws; in brackets the old page
-against itself). High: İstanbul 500 m -21 % (-3), 2 km -16 % (-1), 12 km -10 % (-5); San Francisco 500 m -6 % (-1), 2 km -12 % (-9);
+against itself). High: İstanbul 500 m and 2 km the same within ±5 % (measured again at 7c93dc7's
+parent: the first numbers, -21 and -16 %, were taken while 7275a7d had lost the 2 m ground), 12 km -10 % (-5); San Francisco 500 m -6 % (-1), 2 km -12 % (-9);
 Türkiye 2 km -7 % (+3), 6 km -4 % (+2), 12 km -33 % (+13), where 47 tiles are drawn instead of 92; İstanbul at night 2 km -17 % (-6),
 6 km -17 % (-5). Medium Türkiye 2 km -3 % (-14), 12 km -50 % (+15). Low İstanbul 500 m -21 % (-10), 2 km -9 % (-7). Phone: nothing
 slower outside the noise, which is large there (draws under 1 ms). High Türkiye at 2 and 6 km includes the sky's new order, the other
