@@ -22,6 +22,8 @@ const CITIES = { tr: [...GLOW_CENTRES.tr,
   [317000, 338000, 0.5], [576000, 418000, 0.6], [515000, 444000, 0.5], [758000, 391000, 0.6], [883000, 365000, 0.45],  // Konya, Adana, Mersin, Gaziantep, Şanlıurfa
   [1000000, 263000, 0.55], [572000, 223000, 0.5], [825000, 238000, 0.35], [693000, 95000, 0.25], [616000, -70000, 0.4],   // Diyarbakır, Kayseri, Malatya, Sivas, Samsun
   [906000, -75000, 0.35], [1056000, 27000, 0.35], [1268000, 152000, 0.35], [414000, 632000, 0.35]] };                 // Trabzon, Erzurum, Van, Lefkoşa
+/** The large cities of a map: [x, z, weight after their size]. */
+export const cityLights = (mapId) => CITIES[mapId] || GLOW_CENTRES[mapId] || [];
 /** Put the three cities that light the air most at x, z into the dome's uniform (vectors: world x, z, weight). Allocates nothing. */
 export function glowCentres(mapId, x, z, out) {
   const all = CITIES[mapId];
