@@ -150,7 +150,22 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #ifdef SF_NIGHT_LAND
   vec2 nl = sfNightAt(vSfWorld.xz);
   nl *= nl;
+#ifdef SF_NIGHT_STREETS
+  // near: the same contrast. Where a pixel covers more than a street the mip levels have averaged lamps and dark blocks: the
+  // threshold would put them out, and an even glow is no city either. There the light is broken up into points of about two
+  // pixels: the detail texture's grain at the power of two next to the pixel's size on the ground, two octaves blended
+  // (fixed to the ground, so the points stay where they are while the camera moves)
+  vec2 nGx = dFdx(vSfWorld.xz), nGy = dFdy(vSfWorld.xz);
+  float nPx = max(sqrt(length(nGx) * length(nGy)), 0.25), nf = smoothstep(1.5, 7.0, nPx);
+  nl = mix(smoothstep(0.10, 0.75, nl), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
+  if (nf > 0.0 && nl.r + nl.g > 0.004) {
+    float nO = log2(nPx), nS = exp2(floor(nO)) * 512.0;
+    vec2 nG = mix(textureGrad(uDetailTex, vSfWorld.xz / nS, nGx / nS, nGy / nS).rb, textureGrad(uDetailTex, vSfWorld.xz / (2.0 * nS), nGx / (2.0 * nS), nGy / (2.0 * nS)).rb, fract(nO));
+    nl *= mix(1.0, 0.14 + 7.0 * smoothstep(0.58, 0.88, nG.x) * smoothstep(0.15, 0.85, nG.y), nf);
+  }
+#else
   nl = smoothstep(0.12, 0.9, nl);   // contrast: streets read as lines, empty hills go dark (Fable review)
+#endif
   vec3 lamp = nl.r * vec3(1.0, 0.62, 0.28) + nl.g * vec3(1.0, 0.90, 0.78) * 0.5;
   totalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.20)) + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;   // (pale shore albedo capped: no milky band)
 #endif

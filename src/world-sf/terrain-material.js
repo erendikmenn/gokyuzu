@@ -335,7 +335,7 @@ const FRAG_SEA_SKY = '\nradiance *= mix(SF_SEA_SKY, vec3(1.0), sfLandA);\n';
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 9 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 9 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -360,7 +360,8 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   const exp = local ? 2 : terrainMaterialState.exp;
   if (exp) m.defines.MAPEXP = exp;
   const night = terrainMaterialState.night;
-  if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = '0.25'; }
+  if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = night & 4 ? '0.55' : '0.25'; }
+  if ((night & 9) === 9) m.defines.SF_NIGHT_STREETS = 1;
   if (night & 2) m.defines.SF_NIGHT_WATER = '0.5';
   if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
   const sea = terrainMaterialState.sea;

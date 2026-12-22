@@ -269,6 +269,7 @@ export async function createTerrain(ctx) {
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
   terrainMaterialState.night = ctx.nightK > 0 && !renderer.isWebGPURenderer ? (NIGHTFX.ground ? 1 : 0) | (NIGHTFX.water ? 2 : 0) : 0;
+  if (terrainMaterialState.night & 1 && NIGHTFX.streets) terrainMaterialState.night |= handheld ? 4 : 12;
   if (terrainMaterialState.night) {
     shared.uNightTex = { value: blackTexture() };
     shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
