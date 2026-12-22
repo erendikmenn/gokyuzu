@@ -12,6 +12,7 @@ import { createFixedWingModel, createHelicopterModel } from './fdm.mjs';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { buildApproach, createRoute, NM } from '../src/nav/route.js';
 import { MAP } from '../src/maps/tr.js';
+import { closeEnds } from '../src/maps/tr-fields.js';
 import { createObstacleRaster } from '../src/world-sf/obstacle-raster.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 import { composeQueries } from '../src/sim/world-query.js';
@@ -27,6 +28,7 @@ const runways = data('data/tr/runways.json'), fields = runways.airports.filter(a
 assert.ok(fields.length, 'no such field');
 
 const kind = length => length >= 2300 ? 'a320neo' : length >= 1800 ? 'f16' : 'uh60';
+closeEnds(runways);                                                 // as the game does: no landing over a hill (tr-starts.js)
 /** Every flight of a run: [aircraft, what, field, runway end]. */
 const all = runwayEnds(runways), work = [];
 for (const a of fields) {
@@ -52,7 +54,8 @@ if (jobs > 1) {
   for (const l of process.env.ALL ? rows : failed) console.log(l);
   assert.equal(rows.length, work.length, 'a flight has not reported');
   assert.ok(!failed.length && codes.every(c => c === 0), `${failed.length} of ${rows.length} flights failed`);
-  console.log(`PASS tr-fields: ${rows.length} landings, take-offs and helicopter starts on ${fields.length} fields`);
+  const closed = all.filter(e => fields.some(a => a.icao === e.airport) && e.landing === false).map(e => e.name);
+  console.log(`PASS tr-fields: ${rows.length} landings, take-offs and helicopter starts on ${fields.length} fields; for take-off only: ${closed.join(', ') || 'none'}`);
   process.exit(0);
 }
 
@@ -121,16 +124,17 @@ function leave(id, e) {
   const s = e.start || e;                                           // the pavement's end, not a displaced threshold
   flight.reset({ x: s.x + Math.sin(h) * 55, z: s.z - Math.cos(h) * 55, heading: h }, world);
   const input = { pitch: 0, roll: 0, yaw: 0, brake: 1, throttle: 0 };
-  let t = 0, rotated = false, off, low = Infinity;
+  let t = 0, rotated = false, off, low = Infinity, before = flight.pitch;
   for (; t < 150 && !flight.crashed; t += DT) {
     input.throttle = 1; input.brake = t < 4 ? 1 : 0;
     if (flight.ias >= flight.vSpeeds.vr) rotated = true;
     if (rotated) {
       const pitch = flight.onGround ? Math.min(12, flight.tailStrikeDeg - 2.5) : id === 'f16' ? 15 : 13;
-      const stick = .12 * (pitch - flight.pitch) - .12 * flight.ad.q * 180 / Math.PI;
+      const stick = .12 * (pitch - flight.pitch) - .12 * (flight.pitch - before) / DT;      // (the rate from what both engines show)
       input.pitch = flight.onGround && flight.pitch < pitch - 1 ? Math.min(1, input.pitch + 1.8 * DT) : Math.max(-1, Math.min(1, stick));
       input.roll = flight.onGround ? 0 : Math.max(-.4, Math.min(.4, -.03 * flight.roll));
     }
+    before = flight.pitch;
     flight.step(DT, input, world);
     if (!flight.onGround && off === undefined && flight.agl > 1) { off = Math.round(along(e, flight.position)); flight.command('gear'); }
     if (off !== undefined && along(e, flight.position) > e.length + 300) low = Math.min(low, flight.position.y - top(flight.position.x, flight.position.z));
