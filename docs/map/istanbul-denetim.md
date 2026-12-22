@@ -22,129 +22,140 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 3 | Tarihî yarımadanın çatıları gri ve düz | Fatih, Eminönü, Üsküdar | düzeldi, `45cc7c4` (kiremit) |
 | 4 | Kuleler siyaha yakın, cepheler San Francisco görünümünde | Levent, Şişli, Ataşehir | düzeldi, `faf3dc6` |
 | 5 | Havalimanlarının ve yeni semtlerin çevresinde yol, park, kıyı ayrıntısı yok; zemin bulanık | Atatürk, Sabiha Gökçen, Levent, Kadıköy | düzeldi, `54ed35c`, `8a08390` |
-| 6 | Boğaz ve limanlarda gemi, vapur yok | bütün su | açık |
-| 7 | Stadyumlar dolu kutu; çim, tribün, çatı yok | 5 stadyum, 2 salon | açık |
-| 8 | Kara surları ve Yedikule yok | Ayvansaray–Mermerkule | açık |
-| 9 | Kapalıçarşı yok, Mısır Çarşısı düz çatılı | Eminönü, Beyazıt | açık |
-| 10 | Taksim'deki AKM, cami ve oteller sıradan bina, boyları yanlış | Taksim, Harbiye | açık |
-| 11 | Gece: camiler düz gri, Ayasofya düz turuncu, Galata Kulesi ve saraylar karanlık | bütün şehir | açık |
-| 12 | Gece: gökdelen modellerinde soluk dama deseni | Levent, Ataşehir | açık |
-| 13 | Aya İrini tuğlası ve Ayasofya sıvası fazla doygun | Sultanahmet | açık |
-| 14 | Çırağan Sarayı önünde kumluk şerit | Beşiktaş | açık |
-| 15 | Ataköy arıtma havuzlarının üstünde apartman | Atatürk Havalimanı doğusu | açık |
+| 6 | Boğaz ve limanlarda gemi, vapur yok | bütün su | düzeldi, `4635f41` (260 gemi; duruyorlar, hareket etmiyorlar) |
+| 7 | Stadyumlar dolu kutu; çim, tribün, çatı yok | 5 stadyum, 2 salon | düzeldi, `3b2ffa3` |
+| 8 | Kara surları ve Yedikule yok | Ayvansaray–Mermerkule | düzeldi, `e095f76` |
+| 9 | Kapalıçarşı yok, Mısır Çarşısı düz çatılı | Eminönü, Beyazıt | düzeldi, `e095f76` |
+| 10 | Taksim'deki AKM, cami ve oteller sıradan bina, boyları yanlış | Taksim, Harbiye | düzeldi, `3b2ffa3` |
+| 11 | Gece: camiler düz gri, Ayasofya düz turuncu, Galata Kulesi ve saraylar karanlık | bütün şehir | düzeldi, `45eec48` |
+| 12 | Gece: gökdelen modellerinde soluk dama deseni | Levent, Ataşehir | düzeldi, `3f3fb61` |
+| 13 | Aya İrini tuğlası ve Ayasofya sıvası fazla doygun | Sultanahmet | düzeldi, `45eec48` (Ayasofya); Aya İrini tuğlası açık |
+| 14 | Çırağan Sarayı önünde kumluk şerit | Beşiktaş | düzeldi, `51cac5d`, `92eaeaa` |
+| 15 | Ataköy arıtma havuzlarının üstünde apartman | Atatürk Havalimanı doğusu | düzeldi, `51cac5d` (endüstri cephesi) |
 | 16 | Yakından bakınca zemin sınıflarının kenarı 2 m'lik basamaklı | 9 bölge | açık, `mapexp.js` görsel oturumunun, kendisine yazıldı |
+| 17 | İstiklal'deki Odakule siyaha yakın cam | Beyoğlu | düzeldi, `51cac5d` |
+| 18 | Topkapı arazisindeki kışlalar, Feriye sarayları balkonlu apartman | Sarayburnu, Beşiktaş | düzeldi, `51cac5d` |
+| 19 | Tek tek parlak çatılar zemine beyaz leke olarak yayılıyor | bütün şehir | düzeldi, `92eaeaa` |
+| 20 | Yeni yapılar çizim çağrısını artırdı (Sultanahmet üstü 207 → 250) | tarihî yarımada | düzeldi, `0da1a9b` (212) |
+| 21 | Kasımpaşa Stadı tribünü apartman cepheli | Kasımpaşa | açık |
+| 22 | Vapur ve gemiler hareket etmiyor | bütün su | açık, ayrı iş |
 
 İyi durumda bulunanlar: üç Boğaz köprüsü (gece ve gündüz), Haliç Metro Köprüsü, Galata Köprüsü, üç havalimanının terminalleri.
 
 ## Bilinen yapılar
 
-Karar, 22 Aralık taramasındaki durumdur (düzeltmelerden sonraki 26 yapı dahil). "iyi" = kendi modeli var; "zayıf" = yerinde OSM
-yüksekliğiyle sıradan bina var; "eksik" = hiç yok ya da yanlış şey var.
+"Önce": 22 Aralık taramasındaki durum. "Şimdi": bu dalın sonu. "iyi" = kendi modeli var; "orta" = doğru cephe ve çatı türüyle
+genel bina; "zayıf" = OSM yüksekliğiyle sıradan bina; "eksik" = hiç yok ya da yanlış şey var; "?" = OSM'de bu adla kayıt yok.
+Önce 45 iyi, 52 zayıf, 6 eksik; şimdi 86 iyi, 15 orta, 2 zayıf, 0 eksik.
 
-| Yapı | OSM | Karar | Durum |
-| --- | --- | --- | --- |
-| Ayasofya | w109862851 | iyi | model: ayasofya |
-| Sultanahmet Camii | r18055570 | iyi | model: sultanahmet |
-| Topkapı Sarayı | w335415778 | iyi | model: topkapi |
-| Süleymaniye Camii | r1564032 | iyi | model: suleymaniye |
-| Yeni Cami | r7574356 | iyi | model: yeni_cami |
-| Kapalıçarşı | w303807317 | eksik | OSM’de bina değil semt alanı: çatı örtüsü yok, yerinde boş toprak |
-| Mısır Çarşısı | w24234971 | zayıf | kurşun kubbe dizisi yerine düz çatı |
-| Rüstem Paşa Camii | w175518494 | zayıf | kubbe ve minare kaba kutu |
-| Beyazıt Camii | r12342892 | iyi | model: bayezid |
-| Beyazıt Kulesi | w639302102 | iyi | model: beyazit_kulesi |
-| İstanbul Üniversitesi (ana bina) | w145788832 | zayıf | anıt kapı yok |
-| Nuruosmaniye Camii | r18161438 | iyi | model: nuruosmaniye |
-| Laleli Camii | r7328116 | iyi | model: laleli |
-| Şehzade Camii | r7656706 | iyi | model: sehzade |
-| Valens Su Kemeri | w23276526 | iyi | model: valens |
-| Fatih Camii | r1661399 | iyi | model: fatih_camii |
-| Yavuz Selim Camii | r7328115 | iyi | model: yavuz_selim |
-| Mihrimah Camii (Edirnekapı) | r7318379 | iyi | model: mihrimah_edirnekapi |
-| Kariye Camii | r7614527 | zayıf | kaba kubbe |
-| Tekfur Sarayı | r21597522 | zayıf | sıradan apartman |
-| Kara surları | r4429629 | eksik | 5,7 km sur yok, yalnız sur dibindeki evler var |
-| Yedikule Hisarı | w1035943038 | eksik | kuleler ve sur yok, avlu apartman kutusu |
-| Aya İrini | r4742554 | iyi | model: aya_irini |
-| Arkeoloji Müzesi | w319020883 | zayıf | sıradan bina, 7 m |
-| Sirkeci Garı | r21067844 | zayıf | sıradan bina, 11 m |
-| Büyük Postane | w331666330 | zayıf | sıradan bina, 14 m |
-| İstanbul Lisesi | w739843251 | zayıf | sıradan bina, 7 m |
-| Küçük Ayasofya | w303179753 | zayıf | sıradan bina, 43 m |
-| Dikilitaş (Theodosius) | - | eksik | meydanda anıt yok |
-| Çemberlitaş | w1153684927 | eksik | yerinde ev var |
-| Saraçhane Belediye Binası | w526149364 | zayıf | sıradan bina, 10 m |
-| Fener Rum Lisesi | w330352317 | iyi | model: fener_rum_lisesi |
-| Fener Patrikhanesi | w526875901 | zayıf | sıradan bina, 17 m |
-| Sveti Stefan (Demir Kilise) | w175519383 | zayıf | sıradan bina, 17 m |
-| Eyüp Sultan Camii | w261821356 | zayıf | kaba kubbe |
-| Haliç Kongre Merkezi | w250080215 | zayıf | sıradan bina, 14 m |
-| Rahmi Koç Müzesi | w988346544 | zayıf | sıradan bina, 14 m |
-| Miniatürk | w1041976901 | zayıf | sıradan bina, 4 m |
-| Haliç Tersanesi | w225989460 | zayıf | sıradan bina, 5 m |
-| Galata Kulesi | w23236783 | iyi | model: galata_kulesi |
-| Galataport | w1343181477 | iyi | model: galataport |
-| Kılıç Ali Paşa Camii | w165574748 | iyi | model: kilic_ali_pasa |
-| Nusretiye Camii | w498861882 | iyi | model: nusretiye |
-| İstanbul Modern | n5640069827 | iyi | model: galataport |
-| Pera Palas | w252672894 | zayıf | sıradan bina, 26 m |
-| Galatasaray Lisesi | w247859696 | zayıf | sıradan bina, 14 m |
-| Sent Antuan Kilisesi | w112619334 | zayıf | sıradan bina, 23 m |
-| Aya Triada | w206855035 | zayıf | sıradan bina, 27 m |
-| Atatürk Kültür Merkezi | w1033333873 | zayıf | cam cephe ve kırmızı küre yok |
-| Taksim Camii | w865322627 | zayıf | kubbe ve minare kaba |
-| The Marmara Oteli | n2329194005 | zayıf | 14 m, gerçekte yüksek blok |
-| Hilton Bosphorus | w26970154 | zayıf | 11 m, gerçekte yüksek blok |
-| InterContinental | n14376958302 | eksik | yerinde bina yok |
-| Süzer Plaza | w166702635 | iyi | model: skyline_levent |
-| Taşkışla | r21450661 | zayıf | sıradan bina, 18 m |
-| Tüpraş Stadyumu | w1328815936 | zayıf | dolu kutu, çim ve tribün yok |
-| Dolmabahçe Sarayı | w263949137 | iyi | model: dolmabahce |
-| Dolmabahçe Camii | w498861874 | iyi | model: dolmabahce_camii |
-| Çırağan Sarayı | w498861861 | iyi | model: ciragan_sarayi |
-| Yıldız Sarayı | w326372295 | zayıf | sıradan bina, 17 m |
-| Ortaköy Camii | w498861735 | iyi | model: ortakoy_camii |
-| Galatasaray Üniversitesi | w49501440 | zayıf | sıradan bina, 10 m |
-| Bebek Camii | - | ? | OSM’de bu adla kayıt yok |
-| Mısır Konsolosluğu | w1322132553 | zayıf | sıradan bina, 7 m |
-| Rumeli Hisarı | r7318154 | iyi | model: rumeli_hisari |
-| Huber Köşkü | r16404061 | zayıf | sıradan bina, 14 m |
-| Tarabya Oteli | w1246030788 | zayıf | 4 m, gerçekte yüksek blok |
-| Kuleli | r4465498 | iyi | model: kuleli |
-| Beylerbeyi Sarayı | w61736367 | iyi | model: beylerbeyi_sarayi |
-| Anadolu Hisarı | r13234926 | iyi | model: anadolu_hisari |
-| Küçüksu Kasrı | w230687140 | iyi | model: kucuksu_kasri |
-| Kız Kulesi | w103821246 | iyi | model: kiz_kulesi |
-| Mihrimah Camii (Üsküdar) | w333931123 | iyi | model: mihrimah_uskudar |
-| Şemsi Paşa Camii | w237833983 | zayıf | sıradan bina, 32 m |
-| Yeni Valide Camii | r7321116 | iyi | model: yeni_valide |
-| Selimiye Kışlası | w440584660 | iyi | model: selimiye_kislasi |
-| Haydarpaşa Garı | w547972010 | zayıf | kuleler ve dik çatı yok |
-| Mekteb-i Tıbbiye (Haydarpaşa) | w53604318 | zayıf | avlulu blok var, iki saat kulesi yok |
-| Çamlıca Kulesi | w722961117 | iyi | model: camlica_kulesi |
-| Çamlıca Camii | r7534888 | iyi | model: camlica_camii |
-| Şükrü Saracoğlu Stadyumu | r1735806 | zayıf | dolu kutu |
-| Kadıköy Haldun Taner Sahnesi | w102190100 | zayıf | sıradan bina, 11 m |
-| Ülker Spor ve Etkinlik Salonu | w616526115 | zayıf | apartman cephesi |
-| Mimar Sinan Camii (Ataşehir) | r14876883 | zayıf | kaba kubbe |
-| İstanbul Finans Merkezi | w1303755060 | zayıf | sıradan bina, 41 m |
-| Metropol İstanbul | w492519336 | iyi | model: skyline_atasehir |
-| Cevahir AVM | w46962419 | zayıf | sıradan bina, 20 m |
-| Trump Towers | - | ? | OSM’de bu adla kayıt yok |
-| RAMS Park | w342828509 | zayıf | dolu kutu, 11 m |
-| Zorlu Center | r4840435 | iyi | model: skyline_levent |
-| İş Kuleleri | w156828999 | iyi | model: skyline_levent |
-| Kanyon | w152274167 | iyi | model: skyline_levent |
-| İstanbul Sapphire | w905823757 | iyi | model: skyline_levent |
-| Skyland | w559699016 | iyi | model: skyline_levent |
-| İstanbul Adalet Sarayı | r10104658 | zayıf | sıradan bina, 62 m |
-| Atatürk Olimpiyat Stadı | w121462312 | zayıf | dolu kutu, hilal çatı yok |
-| Başakşehir Fatih Terim Stadı | r11834405 | zayıf | dolu kutu |
-| Çam ve Sakura Şehir Hastanesi | w793003829 | zayıf | sıradan bina, 49 m |
-| Sinan Erdem Spor Salonu | w325726729 | zayıf | 10 m apartman kutusu |
-| Barbaros Hayrettin Paşa Camii (Levent) | r20611567 | zayıf | sıradan bina, 61 m |
-| Splendid Palas (Büyükada) | w462637269 | zayıf | sıradan bina, 10 m |
-| Büyükada Rum Yetimhanesi | w462663254 | zayıf | 10 m beton blok, gerçekte koyu ahşap |
-| Heybeliada Ruhban Okulu | w194303861 | zayıf | sıradan bina, 14 m |
-| Deniz Lisesi (Heybeliada) | w1452864700 | zayıf | sıradan bina, 10 m |
-| Emirgan Sakıp Sabancı Müzesi | n554083364 | zayıf | sıradan bina, 23 m |
+Yeni modeller OpenStreetMap ana hatlarından ve yayımlanmış ölçülerden (kaynaklar `blender/landmarks_ist/hundred.py`, `old_city.py`,
+`quarters.py` başlıklarında) çizildi. Fotoğrafla karşılaştırılanlar: RAMS Park, Şükrü Saracoğlu, Taksim Camii. Diğerlerinde
+ölçüsü bulunmayan ayrıntılar (pencere düzeni, renk, kule boyu) tahmindir.
+
+| Yapı | OSM | Önce | Şimdi | Not |
+| --- | --- | --- | --- | --- |
+| Ayasofya | w109862851 | iyi | iyi | model: ayasofya |
+| Sultanahmet Camii | r18055570 | iyi | iyi | model: sultanahmet |
+| Topkapı Sarayı | w335415778 | iyi | iyi | model: topkapi |
+| Süleymaniye Camii | r1564032 | iyi | iyi | model: suleymaniye |
+| Yeni Cami | r7574356 | iyi | iyi | model: yeni_cami |
+| Kapalıçarşı | w303807317 | eksik | iyi | yeni model: kapali_carsi (önce: OSM’de bina değil semt alanı: çatı örtüsü yok, yerinde boş toprak) |
+| Mısır Çarşısı | w24234971 | zayıf | iyi | yeni model: misir_carsisi (önce: kurşun kubbe dizisi yerine düz çatı) |
+| Rüstem Paşa Camii | w175518494 | zayıf | iyi | yeni model: sirkeci (önce: kubbe ve minare kaba kutu) |
+| Beyazıt Camii | r12342892 | iyi | iyi | model: bayezid |
+| Beyazıt Kulesi | w639302102 | iyi | iyi | model: beyazit_kulesi |
+| İstanbul Üniversitesi (ana bina) | w145788832 | zayıf | iyi | yeni model: beyazit_kapisi (anıt kapı; ana bina sıradan) (önce: anıt kapı yok) |
+| Nuruosmaniye Camii | r18161438 | iyi | iyi | model: nuruosmaniye |
+| Laleli Camii | r7328116 | iyi | iyi | model: laleli |
+| Şehzade Camii | r7656706 | iyi | iyi | model: sehzade |
+| Valens Su Kemeri | w23276526 | iyi | iyi | model: valens |
+| Fatih Camii | r1661399 | iyi | iyi | model: fatih_camii |
+| Yavuz Selim Camii | r7328115 | iyi | iyi | model: yavuz_selim |
+| Mihrimah Camii (Edirnekapı) | r7318379 | iyi | iyi | model: mihrimah_edirnekapi |
+| Kariye Camii | r7614527 | zayıf | iyi | yeni model: kariye (önce: kaba kubbe) |
+| Tekfur Sarayı | r21597522 | zayıf | iyi | yeni model: kariye (önce: sıradan apartman) |
+| Kara surları | r4429629 | eksik | iyi | yeni model: surlar_* (7 parça) (önce: 5,7 km sur yok, yalnız sur dibindeki evler var) |
+| Yedikule Hisarı | w1035943038 | eksik | iyi | yeni model: yedikule (önce: kuleler ve sur yok, avlu apartman kutusu) |
+| Aya İrini | r4742554 | iyi | iyi | model: aya_irini |
+| Arkeoloji Müzesi | w319020883 | zayıf | iyi | yeni model: sirkeci (önce: sıradan bina, 7 m) |
+| Sirkeci Garı | r21067844 | iyi | iyi | model: sirkeci_gari |
+| Büyük Postane | w331666330 | zayıf | iyi | yeni model: sirkeci (önce: sıradan bina, 14 m) |
+| İstanbul Lisesi | w739843251 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Küçük Ayasofya | w303179753 | zayıf | iyi | yeni model: hipodrom (önce: sıradan bina, 43 m) |
+| Dikilitaş (Theodosius) | - | eksik | iyi | yeni model: hipodrom (önce: meydanda anıt yok) |
+| Çemberlitaş | w1153684927 | eksik | iyi | yeni model: hipodrom (önce: yerinde ev var) |
+| Saraçhane Belediye Binası | w526149364 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Fener Rum Lisesi | w330352317 | iyi | iyi | model: fener_rum_lisesi |
+| Fener Patrikhanesi | w526875901 | zayıf | iyi | yeni model: demir_kilise (önce: sıradan bina, 17 m) |
+| Sveti Stefan (Demir Kilise) | w175519383 | zayıf | iyi | yeni model: demir_kilise (önce: sıradan bina, 17 m) |
+| Eyüp Sultan Camii | w261821356 | zayıf | iyi | yeni model: eyup_sultan (önce: kaba kubbe) |
+| Haliç Kongre Merkezi | w250080215 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Rahmi Koç Müzesi | w988346544 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Miniatürk | w1041976901 | zayıf | zayıf | sıradan bina, 4 m |
+| Haliç Tersanesi | w225989460 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Galata Kulesi | w23236783 | iyi | iyi | model: galata_kulesi |
+| Galataport | w1343181477 | iyi | iyi | model: galataport |
+| Kılıç Ali Paşa Camii | w165574748 | iyi | iyi | model: kilic_ali_pasa |
+| Nusretiye Camii | w498861882 | iyi | iyi | model: nusretiye |
+| İstanbul Modern | n5640069827 | iyi | iyi | model: galataport |
+| Pera Palas | w252672894 | zayıf | iyi | yeni model: beyoglu (önce: sıradan bina, 26 m) |
+| Galatasaray Lisesi | w247859696 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Sent Antuan Kilisesi | w112619334 | zayıf | iyi | yeni model: beyoglu (önce: sıradan bina, 23 m) |
+| Aya Triada | w206855035 | zayıf | iyi | yeni model: beyoglu (önce: sıradan bina, 27 m) |
+| Atatürk Kültür Merkezi | w1033333873 | zayıf | iyi | yeni model: akm (önce: cam cephe ve kırmızı küre yok) |
+| Taksim Camii | w865322627 | zayıf | iyi | yeni model: taksim_camii (önce: kubbe ve minare kaba) |
+| The Marmara Oteli | n2329194005 | zayıf | iyi | yeni model: marmara_otel (önce: 14 m, gerçekte yüksek blok) |
+| Hilton Bosphorus | w26970154 | zayıf | iyi | yeni model: hilton (önce: 11 m, gerçekte yüksek blok) |
+| InterContinental | n14376958302 | eksik | iyi | yeni model: intercontinental (önce: yerinde bina yok) |
+| Süzer Plaza | w166702635 | iyi | iyi | model: skyline_levent |
+| Taşkışla | r21450661 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Tüpraş Stadyumu | w1328815936 | zayıf | iyi | yeni model: tupras_stadi (önce: dolu kutu, çim ve tribün yok) |
+| Dolmabahçe Sarayı | w263949137 | iyi | iyi | model: dolmabahce |
+| Dolmabahçe Camii | w498861874 | iyi | iyi | model: dolmabahce_camii |
+| Çırağan Sarayı | w498861861 | iyi | iyi | model: ciragan_sarayi |
+| Yıldız Sarayı | w326372295 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Ortaköy Camii | w498861735 | iyi | iyi | model: ortakoy_camii |
+| Galatasaray Üniversitesi | w49501440 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Bebek Camii | - | ? | ? | OSM’de bu adla kayıt yok |
+| Mısır Konsolosluğu | w1322132553 | zayıf | iyi | yeni model: misir_konsoloslugu (önce: sıradan bina, 7 m) |
+| Rumeli Hisarı | r7318154 | iyi | iyi | model: rumeli_hisari |
+| Huber Köşkü | r16404061 | zayıf | iyi | yeni model: huber (önce: sıradan bina, 14 m) |
+| Tarabya Oteli | w1246030788 | zayıf | iyi | yeni model: tarabya_oteli (önce: 4 m, gerçekte yüksek blok) |
+| Kuleli | r4465498 | iyi | iyi | model: kuleli |
+| Beylerbeyi Sarayı | w61736367 | iyi | iyi | model: beylerbeyi_sarayi |
+| Anadolu Hisarı | r13234926 | iyi | iyi | model: anadolu_hisari |
+| Küçüksu Kasrı | w230687140 | iyi | iyi | model: kucuksu_kasri |
+| Kız Kulesi | w103821246 | iyi | iyi | model: kiz_kulesi |
+| Mihrimah Camii (Üsküdar) | w333931123 | iyi | iyi | model: mihrimah_uskudar |
+| Şemsi Paşa Camii | w237833983 | zayıf | iyi | yeni model: semsi_pasa (önce: sıradan bina, 32 m) |
+| Yeni Valide Camii | r7321116 | iyi | iyi | model: yeni_valide |
+| Selimiye Kışlası | w440584660 | iyi | iyi | model: selimiye_kislasi |
+| Haydarpaşa Garı | w547972010 | iyi | iyi | model: haydarpasa |
+| Mekteb-i Tıbbiye (Haydarpaşa) | w53604318 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Çamlıca Kulesi | w722961117 | iyi | iyi | model: camlica_kulesi |
+| Çamlıca Camii | r7534888 | iyi | iyi | model: camlica_camii |
+| Şükrü Saracoğlu Stadyumu | r1735806 | zayıf | iyi | yeni model: saracoglu (önce: dolu kutu) |
+| Kadıköy Haldun Taner Sahnesi | w102190100 | zayıf | iyi | yeni model: haldun_taner (önce: sıradan bina, 11 m) |
+| Ülker Spor ve Etkinlik Salonu | w616526115 | zayıf | iyi | yeni model: ulker_arena (önce: apartman cephesi) |
+| Mimar Sinan Camii (Ataşehir) | r14876883 | zayıf | iyi | yeni model: mimar_sinan_camii (önce: kaba kubbe) |
+| İstanbul Finans Merkezi | w1303755060 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Metropol İstanbul | w492519336 | iyi | iyi | model: skyline_atasehir |
+| Cevahir AVM | w46962419 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Trump Towers | - | ? | ? | OSM’de bu adla kayıt yok |
+| RAMS Park | w342828509 | zayıf | iyi | yeni model: rams_park (önce: dolu kutu, 11 m) |
+| Zorlu Center | r4840435 | iyi | iyi | model: skyline_levent |
+| İş Kuleleri | w156828999 | iyi | iyi | model: skyline_levent |
+| Kanyon | w152274167 | iyi | iyi | model: skyline_levent |
+| İstanbul Sapphire | w905823757 | iyi | iyi | model: skyline_levent |
+| Skyland | w559699016 | iyi | iyi | model: skyline_levent |
+| İstanbul Adalet Sarayı | r10104658 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Atatürk Olimpiyat Stadı | w121462312 | zayıf | iyi | yeni model: olimpiyat (önce: dolu kutu, hilal çatı yok) |
+| Başakşehir Fatih Terim Stadı | r11834405 | zayıf | iyi | yeni model: fatih_terim (önce: dolu kutu) |
+| Çam ve Sakura Şehir Hastanesi | w793003829 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Sinan Erdem Spor Salonu | w325726729 | zayıf | iyi | yeni model: sinan_erdem (önce: 10 m apartman kutusu) |
+| Barbaros Hayrettin Paşa Camii (Levent) | r20611567 | zayıf | iyi | yeni model: barbaros_camii (önce: sıradan bina, 61 m) |
+| Splendid Palas (Büyükada) | w462637269 | zayıf | iyi | yeni model: buyukada (önce: sıradan bina, 10 m) |
+| Büyükada Rum Yetimhanesi | w462663254 | zayıf | iyi | yeni model: buyukada (önce: 10 m beton blok, gerçekte koyu ahşap) |
+| Heybeliada Ruhban Okulu | w194303861 | zayıf | iyi | yeni model: heybeliada (önce: sıradan bina, 14 m) |
+| Deniz Lisesi (Heybeliada) | w1452864700 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
+| Emirgan Sakıp Sabancı Müzesi | n554083364 | zayıf | zayıf | sıradan bina, 23 m |
