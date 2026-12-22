@@ -35,8 +35,8 @@ const TAIL = { R: 1.675, root: 0.3, chord: 0.246, tipStart: 99, sweep: 0, tipTap
 // not smear the blades into a solid plate
 const EXPOSURE = 1 / 60;
 const DEG = Math.PI / 180;
-const EXTERIOR_FILL = 0.2; // share of the interior fill light in the exterior views
-const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.66, env: 2.8 };
+const EXTERIOR_FILL = 0.34, DOOR_FILL = 0.34; // share of the interior fill light in the exterior views: doors shut, open
+const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.44, env: 2.8 };
 // travel of the cockpit controls from their modelled rest position (cyclic and pedals centred, collective down)
 const CONTROL_TRAVEL = { cyclicLat: 10 * DEG, cyclicLon: 11 * DEG, collective: 17 * DEG, pedal: 11 * DEG };
 // landing gear: the legs swing about their hinges (lever = hinge to axle), modelled at the static height. The flight model
@@ -179,6 +179,7 @@ function searchBeam() {
   const eye = new THREE.Vector3();
   m.onBeforeRender = (_r, _s, camera) => {
     m.parent.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
+  m.userData.ownGeometry = true;                                  // (freed with the stand-in: disposeStandIn, src/app/main.js)
     m.rotation.z = Math.atan2(eye.y, eye.x) + Math.PI / 2;
     m.updateMatrix(); m.matrixWorld.multiplyMatrices(m.parent.matrixWorld, m.matrix);
   };
@@ -293,11 +294,11 @@ export function createRig(gltfScene) {
   addL('tail', 'light_tail', 0xffffff, 0.5);
   addL('beaconTop', 'light_beacon_top', 0xff2010, 1.1);
   addL('beaconBottom', 'light_beacon_bottom', 0xff2010, 1.1);
-  const lensMats = {};
+  const lensMats = [];
   gltfScene.traverse((o) => {
     if (o.isMesh && o.name.startsWith('lens_')) {
       o.material = o.material.clone();
-      lensMats[o.name] = o.material;
+      lensMats.push([o.name, o.material]);
     }
   });
   let spot = null, beam = null;
@@ -383,7 +384,7 @@ export function createRig(gltfScene) {
       day = smooth(-0.04, 0.25, _sd.y) * Math.min(1.2, sunLight.intensity / 3);
     }
     dayLevel = Math.min(1, day);
-    const k = view === 'cockpit' ? 1 : EXTERIOR_FILL + (0.45 - EXTERIOR_FILL) * smooth(0.1, 0.9, doorOpen);
+    const k = view === 'cockpit' ? 1 : EXTERIOR_FILL + (DOOR_FILL - EXTERIOR_FILL) * smooth(0.1, 0.9, doorOpen);
     for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + 0.03;
   }
 
@@ -409,7 +410,7 @@ export function createRig(gltfScene) {
   let psi = 0; // main rotor azimuth (rad)
   let psiT = 0; // tail rotor azimuth
   let stabDeg = 40; // stabilator incidence, + = trailing edge down
-  let wheelAngle = 0, wheelSpin = 0; // rad·m travelled, m/s
+  let wheelAngle = 0, tailAngle = 0, wheelSpin = 0; // metres rolled (the tail wheel turns with its fork), m/s
   let castor = 0;                    // tail wheel about the vertical, 0 = trailing aft
   let crewOpen = 0;                  // crew doors, 0..1
   let beamReach = BEAM_LENGTH;
@@ -450,8 +451,8 @@ export function createRig(gltfScene) {
     // on the ground the wheels roll with it; in the air they run down, and the brakes hold the main wheels
     const w = v.wheelSpeed || 0;
     if (w > 0) wheelSpin = back ? -w : w; else wheelSpin *= Math.exp(-dt * (v.onGround === false ? 0.35 : 8));
-    wheelAngle += wheelSpin * dt;
-    for (let i = 0; i < wheels.length; i++) wheels[i].rotation.x = -(i === 2 && back ? -wheelAngle : wheelAngle) / wheelR[i];
+    wheelAngle += wheelSpin * dt; tailAngle += Math.abs(wheelSpin) * dt;
+    for (let i = 0; i < wheels.length; i++) wheels[i].rotation.x = -(i === 2 ? tailAngle : wheelAngle) / wheelR[i];
   }
 
   /** Crew doors: hinged at their front edge, opened with the cabin doors while the helicopter stands. */
@@ -599,7 +600,7 @@ export function createRig(gltfScene) {
 
     // ---- lights (by day a lamp is a point in the sun, not a star: the glow fades with the daylight)
     const glow = 1 - 0.82 * smooth(0.15, 0.7, dayLevel);
-    for (const s of Object.values(L)) s.material.opacity = glow;
+    for (const k in L) L[k].material.opacity = glow;
     const lt = v.lights || {};
     const nav = !!lt.nav;
     if (L.navL) L.navL.visible = nav;
@@ -609,7 +610,7 @@ export function createRig(gltfScene) {
     const flash = !!(lt.beacon || lt.strobe) && (ph < 0.08 || (ph > 0.22 && ph < 0.3));
     if (L.beaconTop) L.beaconTop.visible = flash;
     if (L.beaconBottom) L.beaconBottom.visible = flash;
-    for (const [n, m] of Object.entries(lensMats)) {
+    for (const [n, m] of lensMats) {
       const on = n.includes('nav') || n.includes('tail') ? nav : n.includes('beacon') ? flash : n.includes('landing') ? !!lt.landing : true;
       m.emissiveIntensity = on ? 1 : 0.02;
     }

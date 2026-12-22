@@ -1,7 +1,7 @@
 // UH-60M rig: struts, castor, crew doors, searchlight and rotor wash follow the flight model's visual state.
 import * as THREE from 'three';
 import { createRig } from '../src/aircraft/uh60/model.js';
-import { createWash, washStrength } from '../src/aircraft/uh60/wash.js';
+import { createWash, groundKind, washStrength } from '../src/aircraft/uh60/wash.js';
 
 if (typeof document === 'undefined') {
   const ctx = { createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), fillRect() {} };
@@ -66,6 +66,21 @@ for (const m of deck) m.castShadow = true;   // as the host does
 rig2.update(1 / 60, base);
 check('the consoles draw no shadow of their own, the glareshield and the frames do', !deck[0].castShadow && deck[1].castShadow);
 
+// a fast start: the stand-in's rig has the cockpit first, the full model takes it over (src/app/main.js swapAircraft)
+{
+  const deckFile = new THREE.Group(), cab = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ name: 'int_control' }); cab.name = 'interior'; deckFile.add(cab);
+  const C = {};
+  for (const n of ['ctl_cyclic_R', 'ctl_cyclic_L', 'ctl_collective', 'ctl_pedal_L', 'ctl_pedal_R']) { const g = C[n] = new THREE.Group(); g.name = n; g.add(new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.02), mat)); cab.add(g); }
+  const first = createRig(new THREE.Group()); first.attachCockpit(deckFile);
+  const full = createRig(new THREE.Group()); full.attachCockpit(deckFile); full.setView('cockpit');
+  const batches = []; deckFile.traverse((o) => { if (o.isBatchedMesh) batches.push(o); });
+  for (let i = 0; i < 120; i++) full.update(1 / 60, { ...base, rotor: { rpm: 1, collective: 0.8, cyclicX: 0, cyclicY: 1, pedal: 0 } });
+  const m = new THREE.Matrix4(), want = C.ctl_cyclic_R.matrix, drawn = [];
+  C.ctl_cyclic_R.updateMatrix();
+  for (const b of batches) for (let i = 0; i < b.instanceCount; i++) { b.getMatrixAt(i, m); drawn.push(m.toArray()); }
+  check('after a fast start the full model moves the controls', batches.length === 1 && Math.abs(C.ctl_cyclic_R.rotation.x) > 0.05 && drawn.some((a) => a.every((v, i) => near(v, want.elements[i], 1e-5))), `${batches.length} batches, stick ${C.ctl_cyclic_R.rotation.x}`);
+}
+
 // ---- searchlight
 const down = () => { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(N.light_landing.quaternion); return Math.asin(-d.y) * 180 / Math.PI; };
 run(6, { onGround: false, airspeed: 70, lights: { landing: true } }); const fast = down();
@@ -73,6 +88,11 @@ run(6, { onGround: false, airspeed: 0, lights: { landing: true } }); const hover
 check('the lamp looks ahead in flight and down in the hover', near(fast, 22, 1.5) && hover > 38, `${fast} ${hover}`);
 
 // ---- rotor wash
+{
+  const strip = { isOnRunway: (x, z) => Math.abs(x) < 30 && Math.abs(z) < 1500, isWater: (x) => x > 5000, getObstacleHeight: (x) => (x < -4000 ? 20 : -Infinity) };
+  const at = (x) => groundKind(strip, x, 0, 0);
+  check('dust over open ground only: haze on runway, apron and streets, spray over water', at(0) === 'paved' && at(200) === 'paved' && at(-5000) === 'paved' && at(900) === 'soil' && at(6000) === 'water', [at(0), at(200), at(-5000), at(900), at(6000)]);
+}
 check('no wash high up, at speed, or with the rotor standing', washStrength(40, 1, 0.5, 0) === 0 && washStrength(6, 1, 0.5, 30) === 0 && washStrength(6, 0, 0.5, 0) === 0);
 check('the wash grows toward the ground and with the lever', washStrength(6, 1, 0.5, 0) > washStrength(14, 1, 0.5, 0) && washStrength(6, 1, 0.5, 0) > washStrength(6, 1, 0.1, 0) && washStrength(4, 1, 1, 0) <= 1);
 const world = { getGroundHeight: (x) => 10 + 0.1 * x, isWater: () => false, isOnRunway: () => false };

@@ -62,6 +62,20 @@ export const WASH_KINDS = {
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** What lies under the rotor. The world knows runways and buildings, not aprons and streets: beside either of them the ground
+ *  counts as paved (a runway within APRON metres, a building within STREET). */
+const APRON = 280, STREET = 45, AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
+export function groundKind(world, x, z, ground = 0) {
+  if (world.isWater && world.isWater(x, z) && ground <= 0.5) return 'water';
+  const runway = (px, pz) => !!world.isOnRunway && world.isOnRunway(px, pz);
+  if (runway(x, z)) return 'paved';
+  for (const [dx, dz] of AROUND) {
+    for (let r = 40; r <= APRON; r += 40) if (runway(x + dx * r, z + dz * r)) return 'paved';
+    if (world.getObstacleHeight && world.getObstacleHeight(x + dx * STREET, z + dz * STREET) > ground + 3) return 'paved';
+  }
+  return 'soil';
+}
+
 /** Strength 0..1 of the wash on the ground: rotor height over it (m), rotor speed (share of 100 %), lever 0..1, speed (m/s). */
 export function washStrength(height, rpm, collective, speed) {
   return smooth(24, 5, height) * smooth(0.45, 0.95, rpm) * (0.12 + 0.88 * smooth(0.12, 0.5, collective)) * smooth(20, 7, speed);
@@ -95,23 +109,25 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
   mesh.castShadow = mesh.receiveShadow = false;
   mesh.visible = false;
   mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;   // its points are world positions, whatever it hangs on
+  mesh.userData.ownGeometry = true;                             // (freed with the stand-in: disposeStandIn, src/app/main.js)
   const U = uniforms, col = new THREE.Vector3();
-  let k = 0;
+  let k = NaN, kind = 'soil', look = 0;
   const height = (world, x, z) => { const h = world.getGroundHeight ? world.getGroundHeight(x, z) : 0; return Number.isFinite(h) ? h : 0; };
   return {
     mesh,
-    get strength() { return k; },
+    get strength() { return k || 0; },
     /** p: world position of the hub; vel: world velocity; state: { rpm, collective, speed }. Returns the hub's height over the ground. */
     update(dt, world, p, vel, state) {
       const h0 = height(world, p.x, p.z), up = p.y - h0;
       const want = washStrength(up, state.rpm, state.collective, state.speed);
-      k += (want - k) * Math.min(1, dt * (want > k ? 1.6 : 0.9));          // it builds up and settles slowly
+      const first = !(k >= 0);                                             // (a rig that takes over in the hover finds the dust in the air)
+      if (first) k = want; else k += (want - k) * Math.min(1, dt * (want > k ? 1.6 : 0.9));      // it builds up and settles slowly
       mesh.visible = k > 0.02;
       if (!mesh.visible) return up;
       U.uTime.value += dt;
-      const kind = world.isWater && world.isWater(p.x, p.z) && h0 <= 0.5 ? 'water' : world.isOnRunway && world.isOnRunway(p.x, p.z) ? 'paved' : 'soil';
-      const K = WASH_KINDS[kind], s = Math.min(1, dt * 1.5);
-      U.uK.value += (k * K.amount - U.uK.value) * (dt > 0 ? Math.min(1, dt * 3) : 0);
+      if ((look -= dt) <= 0) { look = 0.4; kind = groundKind(world, p.x, p.z, h0); }
+      const K = WASH_KINDS[kind], s = first ? 1 : Math.min(1, dt * 1.5);
+      U.uK.value += (k * K.amount - U.uK.value) * (first ? 1 : Math.min(1, dt * 3));
       U.uCol.value.lerp(col.set(...K.color), s);
       U.uC.value.set(p.x, h0, p.z);
       U.uVel.value.copy(vel);
