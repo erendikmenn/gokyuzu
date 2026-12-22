@@ -33,7 +33,7 @@ function createGlow(maxCount, night = false) {
       attribute vec3 aColor; attribute float aSize;
 #ifdef LM_NIGHT
       attribute float aBridge;
-      varying float vBridge, vBridgeReach;
+      varying float vBridge, vBridgeReach, vCrowd;
 #endif
       uniform float uScale; uniform float uMinPx;
       varying vec3 vColor; varying float vFade;
@@ -45,7 +45,7 @@ function createGlow(maxCount, night = false) {
         float minPx = uMinPx;
 #ifdef LM_NIGHT
         vBridge = aBridge;
-        vBridgeReach = 1.0;
+        vBridgeReach = 1.0; vCrowd = 1.0;
         if (aBridge > 0.5 && mv.z < -0.1) {
           // The fixture lies inside a luminaire or a rope widened by half a pixel.
           // Move its depth to the near skin along the sightline, preserving screen XY and terrain occlusion.
@@ -53,8 +53,12 @@ function createGlow(maxCount, night = false) {
           float lift = min(0.9 + (-mv.z) / uScale, 4.0);
           mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
           minPx = mix(1.0, 3.5, vBridgeReach);
+          // aBridge: metres between neighbouring lamps. Lamps whose smallest discs share pixels split the light, so a
+          // bridge full of LEDs goes from single points to a soft glow and never to a white sheet.
+          float apart = aBridge * uScale / (-mv.z * max(px, minPx));
+          vCrowd = min(1.0, 0.9 * apart * apart);
         }
-        vFade = clamp(px / minPx, aBridge * 0.62, 1.0);
+        vFade = clamp(px / minPx, step(0.5, aBridge) * 0.62, 1.0);
 #else
         vFade = clamp(px / uMinPx, 0.35, 1.0);
 #endif
@@ -66,7 +70,7 @@ function createGlow(maxCount, night = false) {
     fragmentShader: /* glsl */`
       varying vec3 vColor; varying float vFade;
 #ifdef LM_NIGHT
-      varying float vBridge, vBridgeReach;
+      varying float vBridge, vBridgeReach, vCrowd;
 #endif
       #include <common>
       #include <logdepthbuf_pars_fragment>
@@ -87,7 +91,7 @@ function createGlow(maxCount, night = false) {
 #ifdef LM_NIGHT
         #include <colorspace_fragment>
         // SRC_ALPHA, ONE blending: dim even overlapping sRGB cores at long range.
-        gl_FragColor.a *= vBridgeReach * vBridgeReach;
+        gl_FragColor.a *= vBridgeReach * vBridgeReach * vCrowd;
 #endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -111,7 +115,7 @@ function createGlow(maxCount, night = false) {
       pos.set([worldPos.x, worldPos.y, worldPos.z], i * 3);
       size[i] = sizeM;
       if (night) {
-        geo.attributes.aBridge.setX(i, bridgeFixture ? 1 : 0);
+        geo.attributes.aBridge.setX(i, bridgeFixture || 0);   // (metres between lamps, 0: not a bridge's)
         geo.attributes.aBridge.needsUpdate = true;
       }
       const c = new THREE.Color(color);
@@ -718,6 +722,12 @@ class Landmark {
   }
 }
 
+
+/** Mean distance between neighbouring lamps (m): lamps per occupied 30 m cube, as if each cube held one sheet of them. */
+export function lampSpacing(lights, cell = 30) {
+  const cells = new Set(lights.map((L) => L.p.map((v) => Math.floor(v / cell)).join()));
+  return Math.max(1, cell / Math.sqrt(Math.max(1, lights.length / Math.max(1, cells.size))));
+}
 export async function createLandmarks(ctx) {
   const base = ctx.map ? `${ctx.map.assets}landmarks/` : BASE;   // the active map's (src/maps/index.js)
   const root = new THREE.Group();
@@ -820,9 +830,10 @@ export async function createLandmarks(ctx) {
             collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
           }
         }
+        const apart = def.bridgeLights ? lampSpacing(def.bridgeLights) * sc : 0;
         for (const L of def.lights || []) {
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp' && !L.far);   // (far: a lamp that does not fade)
+          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', apart && L.k === 'lamp' && !L.far ? apart : 0);   // (far: a lamp that does not fade)
         }
         for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }

@@ -70,5 +70,5 @@ test('the Bay Lights fade with distance, a few of them stay', { skip }, () => {
   assert.ok(d.bridgeLights.length > 1000 && d.bridgeLights.every((L) => L.k === 'lamp' && L.c === '#f4f6ff'));
   assert.ok(led.length > 200 && led.length < 450 && d.lights.some((L) => L.k === 'warn'));
   assert.ok(d.lights.every((L) => L.k !== 'lamp' || L.far), 'a lamp that fades with them');
-  assert.match(fs.readFileSync(root + 'src/world-sf/landmarks.js', 'utf8'), /L\.k === 'lamp' && !L\.far\)/);
+  assert.match(fs.readFileSync(root + 'src/world-sf/landmarks.js', 'utf8'), /L\.k === 'lamp' && !L\.far \? apart : 0\)/);
 });
