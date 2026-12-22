@@ -589,20 +589,22 @@ def tarabya_oteli(b, S):
 DISTS = {'tupras_stadi': (1300, 3600), 'saracoglu': (1300, 3600), 'rams_park': (1400, 4000), 'olimpiyat': (1500, 4500), 'fatih_terim': (1200, 3400)}
 
 
-def main():
+def run(fns, anchored=(), dists=DISTS):
+    """Build and export the sites named after -- (all of fns without names)."""
     reset_scene()
     hundred_mats()
-    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else list(LAY)
+    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else list(fns)
     for sid in names:
-        S = LAY[sid]
+        S = {**LAY[sid], 'poly': {k: [tuple(p) for p in v] for k, v in LAY[sid]['poly'].items()}}
 
         def build(lod, S=S, sid=sid):
             b = Build(sid, S['name'], lod)
-            S2 = {**S, 'poly': {k: [tuple(p) for p in v] for k, v in S['poly'].items()}}
-            globals()[sid](b, S2)
+            fns[sid](b, S)
             return b
-        export_landmark(sid, S['name'], build, (S['origin']['x'], S['origin']['z']), 0.0, base='absolute', dists=DISTS.get(sid, (1000, 2800)), draco_bits=16)
+        export_landmark(sid, S['name'], build, (S['origin']['x'], S['origin']['z']), 0.0, base='absolute', dists=dists.get(sid, (1000, 2800)), draco_bits=16,
+                        extra={'anchored': True} if sid in anchored else None)
 
 
 if __name__ == '__main__':
-    main()
+    run({f.__name__: f for f in (tupras_stadi, saracoglu, rams_park, olimpiyat, fatih_terim, ulker_arena, sinan_erdem, akm, taksim_camii, marmara_otel,
+                                 intercontinental, hilton, tarabya_oteli)})
