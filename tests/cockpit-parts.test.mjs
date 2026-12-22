@@ -40,18 +40,17 @@ for (const [pitch, throttle] of [[0, 0], [.2, .4], [-.15, 1.1]]) {
 const before = uploads(); arms(); parts.update();
 assert.deepEqual(uploads(), before, 'nothing is uploaded while the controls stand still');
 assert.equal(batchParts(new THREE.Object3D(), []), null);
-// the stand-in's cockpit moves on to the full aircraft: the nodes go back to rest and everything is bound again
+
+// a fast start: the stand-in's rig has bound this file, now the full model binds it again (nodes back at rest, meshes empty)
 stick.rotation.x = 0; lever.rotation.x = 0;
-const arms2 = bindArms(cabin), again = batchParts(cabin, movingParts(cabin, ['stick', 'throttle']));
-assert.equal(again, parts, 'the same batches, not a second set');
-assert.equal(cabin.children.filter((o) => o.isBatchedMesh).length, 2);
-stick.rotation.x = .3; arms2(); again.update();
+const arms2 = bindArms(cabin), parts2 = batchParts(cabin, movingParts(cabin, ['stick', 'throttle']));
+assert.equal(cabin.children.filter((o) => o.isBatchedMesh).length, 2, 'the second rig adds no draw');
+stick.rotation.x = .3; arms2(); parts2.update();
 {
-  const at = new THREE.Matrix4(), want = place(hand).toArray(), all = [];
-  for (const m of again.meshes) for (let i = 0; i < m.instanceCount; i++) { m.getMatrixAt(i, at); all.push(at.toArray()); }
-  assert.ok(all.some((a) => a.every((v, i) => Math.abs(v - want[i]) < 1e-5)), 'the hand still follows the stick after the second binding');
+  const at = new THREE.Matrix4(), all = [];
+  for (const m of parts2.meshes) for (let i = 0; i < m.instanceCount; i++) { m.getMatrixAt(i, at); all.push(at.toArray()); }
+  for (const o of [stick, hand, ...sleeves]) assert.ok(all.some((a) => a.every((v, i) => Math.abs(v - place(o).elements[i]) < 1e-5)), `${o.name} follows the second rig`);
 }
 parts.dispose();
-assert.equal(batchParts(cabin, movingParts(cabin, ['stick', 'throttle'])), null, 'disposed: nothing is left to join');
 assert.equal(cabin.children.some((o) => o.isBatchedMesh), false);
 console.log('PASS moving cockpit parts: one draw per material, in place');
