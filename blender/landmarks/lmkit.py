@@ -584,7 +584,9 @@ class Meta:
     def save(self, path=None):
         path = path or os.path.join(OUT, f"{self.d['id']}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        json.dump(self.d, open(path, 'w'), separators=(',', ':'))
+        with open(path + '.new', 'w') as f:                                  # (never in place: a reader may have it open)
+            json.dump(self.d, f, separators=(',', ':'))
+        os.replace(path + '.new', path)
         return path
 
 

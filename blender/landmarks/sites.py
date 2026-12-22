@@ -1120,7 +1120,9 @@ def export_cranes():
         xs = [i[0] for i in d['instances']]
         zs = [i[2] for i in d['instances']]
         d['bounds'] = {'min': [min(xs) - 80, 0, min(zs) - 80], 'max': [max(xs) + 80, 130, max(zs) + 80]}
-        json.dump(d, open(p, 'w'), separators=(',', ':'))
+        with open(p + '.new', 'w') as f:
+            json.dump(d, f, separators=(',', ':'))
+        os.replace(p + '.new', p)
 
 
 # ================================================================================================ main
