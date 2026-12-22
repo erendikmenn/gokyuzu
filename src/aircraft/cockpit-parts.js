@@ -10,6 +10,10 @@
 // settings before. One draw needs WEBGL_multi_draw (Chrome, Safari); elsewhere three.js draws the slots one by one, as before.
 import * as THREE from 'three';
 
+// A fast start hands one cockpit file to two rigs in turn (the stand-in, then the full model: src/app/main.js). Its parts are
+// joined once: the second call finds the nodes empty and gets the slots of the first.
+const joined = new WeakMap();
+
 const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.attributes[n]; return n + a.itemSize + a.array.constructor.name + a.normalized; }).join();
 
 /**
@@ -18,6 +22,8 @@ const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.
  * @returns { update(), meshes, dispose() } or null when there is nothing to join
  */
 export function batchParts(cabin, nodes) {
+  const before = joined.get(cabin);
+  if (before) { before.update(true); return before; }
   const lists = new Map(), seen = new Set();
   for (const n of nodes) n?.traverse((o) => {
     if (!o.isMesh || o.isBatchedMesh || o.isSkinnedMesh || seen.has(o) || Array.isArray(o.material) || !o.geometry.index) return;
@@ -57,7 +63,9 @@ export function batchParts(cabin, nodes) {
     }
   }
   update(true);
-  return { update, meshes, dispose() { for (const b of meshes) { b.removeFromParent(); b.dispose(); } } };
+  const parts = { update, meshes, dispose() { joined.delete(cabin); for (const b of meshes) { b.removeFromParent(); b.dispose(); } } };
+  joined.set(cabin, parts);
+  return parts;
 }
 
 /** The nodes of these names and everything the crew wears (material 'crew'), as batchParts() wants them. */

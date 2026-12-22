@@ -59,6 +59,8 @@ FLOOR_Z = -0.42
 STICK = (0.405, 4.30, CON_Z)
 THROTTLE = (-0.420, 4.40, CON_Z)
 THR_SLOT_S = (4.18, 4.60)
+PEDAL = (3.60, -0.075)               # middle of the pads (s, z) at x = +-0.175, leaning back by PEDAL_TILT
+PEDAL_TILT = math.radians(35.0)
 SEAT_BASE = (4.66, 0.115)            # seat back / cushion junction (s, z)
 SEAT_RECLINE = math.radians(15.0)
 SEAT_HALF = 0.25
@@ -92,12 +94,14 @@ ART_REGIONS = {
 }
 PATCH_Y = 3968
 PATCHES = {
-    'black': (14, 15, 16), 'panel': (30, 32, 34), 'wall': (46, 49, 52), 'metal': (96, 100, 103),
-    'white': (232, 232, 226), 'rubber': (20, 20, 20), 'seatgreen': (70, 76, 62), 'yellow': (222, 178, 26),
-    'red': (170, 28, 24), 'olive': (84, 88, 70), 'grip': (30, 30, 32), 'chrome': (175, 178, 182),
+    'black': (20, 21, 23), 'panel': (40, 43, 46), 'wall': (94, 103, 111), 'metal': (102, 107, 111),
+    'white': (232, 232, 226), 'rubber': (26, 26, 27), 'seat': (92, 102, 111), 'yellow': (222, 178, 26),
+    'red': (170, 28, 24), 'olive': (84, 88, 70), 'grip': (36, 37, 40), 'chrome': (175, 178, 182),
     'glass': (47, 66, 65), 'khaki': (120, 112, 88), 'amber': (220, 150, 30), 'gray': (78, 82, 86),
     'helmet': (104, 108, 106), 'visor': (20, 22, 26), 'green': (46, 150, 70), 'bay': (160, 162, 158),
-    'bezel': (23, 26, 27), 'welt': (45, 44, 42), 'throttle': (16, 18, 19),
+    'bezel': (31, 34, 36), 'welt': (45, 44, 42), 'throttle': (30, 32, 34),
+    # museum photograph cockpit_ground.jpg: blue edge of the hood, blue-grey paint of the tub below the consoles
+    'edge': (46, 62, 90), 'tub': (112, 123, 132),
 }
 
 

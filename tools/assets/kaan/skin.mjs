@@ -1,8 +1,10 @@
-// Side-view colour blocking and broken chevrons inspired by the public 2024
-// first-flight photographs. Original linework, type, panel breaks and insignia.
+// Paint of the first prototype, drawn from scratch. The places of the colour break, the stripes, the
+// radome's edge and the lettering were read off public photographs unwrapped onto this very layout
+// (README, "Measurements"). Panel breaks and small print are our own.
+import sharp from 'sharp';
 import { svgPng } from '../lib/airframe.mjs';
 import { surfaceMaps } from '../lib/airframe-relief.mjs';
-import { section } from './form.mjs';
+import { along, canopyEdge, fin as fins, planform } from './form.mjs';
 
 const W = 4096, H = 2048;
 const u = z => 24 + (z + 11.5) * 200;
@@ -15,15 +17,25 @@ const tiles = {
   tail: [2258, 1289, 810, 740],
   starboardFin: [3124, 1289, 767, 740],
 };
-export function uv(name, x, y) {
-  const [x0, y0, w, h] = tiles[name];
-  return [(x0 + w * x) / W, (y0 + h * y) / H];
+// Plan view of each surface at one scale: span position (x, or height for a fin) and z in metres.
+const plans = { wing: [-1.95, 5.3, 1.9, 7.1], fin: [2.98, 7.15, .38, 2.93], tail: [5.02, 10.12, 2.85, 5.24] };
+plans.starboardFin = plans.fin;
+export function plan(name, at, z) {
+  const [, , w, h] = tiles[name], [z0, z1, a0, a1] = plans[name];
+  return [w * (z - z0) / (z1 - z0), h * (name.toLowerCase().includes('fin') ? 1 - (at - a0) / (a1 - a0) : (at - a0) / (a1 - a0))];
+}
+export function uv(name, at, z) {
+  const [x0, y0] = tiles[name], [x, y] = plan(name, at, z);
+  return [(x0 + x) / W, (y0 + y) / H];
 }
 
-// Starboard wheel well doors (x, z), hinged on their first edge. gear.mjs cuts them out.
+// Starboard openings of the wheel wells (x, z). The doors hinge on their first edge and are shut
+// again once the wheels are down; the slots, where the legs come through, have covers that slide.
 export const doorOutlines = {
-  nose: [[.26, -6.78], [.26, -5.13], [0, -5.05], [0, -6.90]],
-  main: [[1.98, -.38], [1.98, 1.30], [1.7, 1.41], [1.335, 1.33], [1.335, -.41], [1.7, -.52]],
+  nose: [[.24, -6.86], [.24, -5.62], [0, -5.62], [0, -6.86]],
+  main: [[1.76, -.5], [1.76, .62], [1, .62], [1, -.5]],
+  noseSlot: [[.17, -5.62], [.17, -4.86], [0, -4.86], [0, -5.62]],
+  mainSlot: [[1.36, .62], [1.36, 1.47], [.7, 1.47], [.7, .62]],
 };
 
 // A flat white spot outside the tiles, for vertex-coloured parts drawn with the skin.
@@ -36,231 +48,232 @@ const rect = (x, y, w, h, fill, a = 1, r = 0) =>
 const stroke = (d, c, w = 2, a = 1) =>
   relief ? '' : `<path d="${d}" stroke="${c}" stroke-width="${w}" opacity="${a}" fill="none"/>`;
 const shape = (d, fill, a = 1) => relief ? '' : `<path d="${d}" fill="${fill}" opacity="${a}"/>`;
-const dark = '#313d50', day = '#e2eff4';
+// (whole steps of the 5-bit colours ETC1S stores: other tones come out pink or green beside a line)
+const ink = '#29313a', slate = '#637384', pale = '#adbdce', stripe = '#c5d6de', radome = '#bdcede', lining = '#a5b5c5';
 const group = (transform, children) => `<g transform="${transform}">${children}</g>`;
 const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
-function seam(d, a = .53, bolts = false) {
-  if (relief) return `<path d="${d}" stroke="#000" stroke-width="5" opacity="${Math.min(1, a * 1.5)}" fill="none"/>`
-    + (bolts ? `<path d="${d}" stroke="#1c1c1c" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.6,14" fill="none" transform="translate(9,9)"/>` : '');
-  return stroke(d, '#35445b', 10, a * .21) + stroke(d, '#1d2a3f', 3.6, a)
-    + group('translate(2.75 2.95)', stroke(d, day, 1.7, a * .74))
-    + (bolts ? `<g stroke-linecap="round" stroke-dasharray="0.6,14" transform="translate(6,6)">${stroke(d, dark, 3, a)}</g>` : '');
+const fixed = x => +x.toFixed(1);
+// A closed joint between two panels: a hair line in the paint, a shallow groove in the relief.
+function seam(d, a = .5, bolts = false) {
+  if (relief) return `<path d="${d}" stroke="#383838" stroke-width="3" opacity="${Math.min(1, a * 1.1)}" fill="none"/>`;
+  return stroke(d, ink, 6, a * .1) + stroke(d, ink, 1.9, a * .7)
+    + (bolts ? `<g stroke-linecap="round" stroke-dasharray="0.6,13" transform="translate(8,8)">${stroke(d, ink, 2, a * .3)}</g>` : '');
 }
+// An open gap: doors, the canopy, hinged panels.
+const gap = (d, w = 4) => relief ? `<path d="${d}" stroke="#000" stroke-width="${w + 2}" fill="none"/>` : stroke(d, ink, w + 5, .16) + stroke(d, '#1a1f25', w, .82);
 
-function hatch(x, y, w, h, t = 9, a = .5) {
-  const d = `M${x + t} ${y}h${w - 2 * t}l${t} ${t}v${h - 2 * t}l-${t} ${t}h-${w - 2 * t}l-${t} -${t}v-${h - 2 * t}Z`;
-  return (relief ? `<path d="${d}" fill="#686868"/>` : shape(d, 'url(#plate)', a * .36)) + seam(d, a, true)
-    + rect(x + 8, y + h / 2 - 7, 5, 14, dark, .68) + rect(x + w - 13, y + h / 2 - 7, 5, 14, dark, .68);
-}
-
-function stencil(x, y, w, color = dark) {
-  return group(`translate(${x} ${y}) scale(${w / 100})`,
-    shape('M0 23L13 0 26 23ZM30 0h70v6H30Z', color, .72)
-    + times(3, i => rect(32, 10 + i * 6, 56 - i * 7, 2.7, color, .72))
-    + shape('M8 18l5-10 5 10Z', '#c6cfcb', .75));
+function hatch(x, y, w, h, t = 6, a = .5) {
+  const box = i => `M${x + t} ${y + i}h${w - 2 * t}l${t - i} ${t - i}v${h - 2 * t}l-${t - i} ${t - i}h-${w - 2 * t}l-${t - i} -${t - i}v-${h - 2 * t}Z`;
+  const bolts = `<path d="${box(5)}" stroke="${relief ? '#6a6a6a' : ink}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.6,11" fill="none" opacity="${a * .5}"/>`;
+  return (relief ? `<path d="${box(0)}" fill="#7a7a7a"/>` : '') + seam(box(0), a) + bolts;
 }
 function lock(x, y, r) {
-  if (relief) return `<circle cx="${x}" cy="${y}" r="${r * .92}" fill="#3a3a3a"/><circle cx="${x}" cy="${y}" r="${r * .72}" fill="#8a8a8a"/>`;
-  return group(`translate(${x} ${y}) scale(${r / 40})`,
-    '<circle r="37" fill="#536277" stroke="#35415a" stroke-width="3" opacity=".56"/>'
-    + '<circle r="28" fill="#8b99a9" stroke="#d7dbe0" stroke-width="2"/>'
-    + stroke('M-14 0L-7-10H7L14 0 7 10H-7Z', dark, 3, .9)
-    + times(8, i => group(`rotate(${45 * i})`, rect(-2, 29, 4, 6, dark, .92))));
+  if (relief) return `<circle cx="${x}" cy="${y}" r="${r * .9}" fill="#4a4a4a"/><circle cx="${x}" cy="${y}" r="${r * .7}" fill="#848484"/>`;
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${ink}" stroke-width="1.8" opacity=".5"/>` + rect(x - r * .5, y - 1, r, 2, ink, .5);
+}
+// A few lines of small print, too small to read at the distances the game shows.
+const print = (x, y, w, color = ink, rows = 3) => times(rows, i => rect(x, y + i * 5, w * [1, .72, .86, .5][i % 4], 2.4, color, .6));
+
+// The word is built from bars to keep the same footprint on every build host. The aircraft seen from
+// ahead is drawn over it as a thin line with a clear edge, so all four letters stay readable.
+function title(x, y, w, h, mirror, ground = '#8993a0') {
+  const letter = '#171c24', glyph = (at, d) => group(`translate(${at})`, shape(d, letter));
+  const word = glyph(8, 'M8 0h24l-3 28L60 0h31L51 34l33 43H54L31 47l-6 6-3 24H0Z')
+    + glyph(100, 'M0 77L50 0h32l13 77H67l-3-15H33L25 77ZM43 45h18l-4-25Z') + glyph(206, 'M0 77L56 0h30l12 77H70l-2-15H37L27 77ZM49 45h17l-3-24Z')
+    + glyph(306, 'M9 0h27l31 40 5-40h26l-9 77H63L31 35l-5 42H0Z');
+  const plane = 'M-6 50H128L166 44L176 36L138 -7M412 50H258L220 44L210 36L248 -7M176 36Q193 14 210 36M166 44L172 53 158 58 166 74H184L193 66 202 74H220L228 58 214 53 220 44M172 53Q193 60 214 53';
+  const line = (c, k) => stroke(plane, c, k, 1);
+  return group(`translate(${mirror ? x + w : x} ${y}) scale(${(mirror ? -1 : 1) * w / 408} ${h / 77})`, word + line(ground, 7) + line(letter, 2.4));
 }
 
-// The word is constructed from bars to keep the same footprint on every build host.
-function title(x, y, mirror) {
-  const letter = '#172031';
-  const k = shape('M0 0h21v29L49 0h27L40 36l35 41H47L25 49l-4 5v23H0Z', letter);
-  const a = shape('M0 77L31 0h24l31 77H63L43 22l-13 35h20l7 18H0Z', letter);
-  const n = shape('M0 0h20l35 43V0h20v77H56L20 33v44H0Z', letter);
-  const guide = shape('M75 55l36-4 8-18 6 15 22 1 20-15-8 17 20 7-55-3-7 14-7-13Z', '#798593');
-  const word = k + group('translate(66)', a) + group('translate(148)', a) + group('translate(236)', n) + guide;
-  return group(`translate(${x + (mirror ? 370 : 0)} ${y}) scale(${mirror ? -1.19 : 1.19} 1.12) skewX(${mirror ? 9 : -9})`, word);
-}
-
-function flag(x, y, width) {
+function flag(width) {
   if (relief) return '';
   const star = times(10, i => {
     const r = i % 2 ? 3.6 : 8.6, a = i * Math.PI / 5;
-    return (i ? 'L' : 'M') + (68 + r * Math.cos(a)) + ' ' + (33 + r * Math.sin(a));
+    return (i ? 'L' : 'M') + fixed(68 + r * Math.cos(a)) + ' ' + fixed(33 + r * Math.sin(a));
   });
-  return group(`translate(${x} ${y}) scale(${width / 100})`,
-    rect(-2, -2, 104, 70, '#e3e7e9', .65) + rect(0, 0, 100, 66, '#bd2337')
-    + '<circle cx="40" cy="33" r="18" fill="#fff"/><circle cx="46" cy="33" r="14.5" fill="#bd2337"/>'
-    + shape(star + 'Z', '#fff'));
+  return group(`scale(${width / 100})`, rect(0, 0, 100, 66, '#c0202f')
+    + '<circle cx="40" cy="33" r="18" fill="#fff"/><circle cx="45.500" cy="33" r="14.500" fill="#c0202f"/>' + shape(star + 'Z', '#fff'));
 }
 
-function pixelWave() {
-  // Paired broken stripes, staggered and gently sloping aft.
-  let seed = 32;
-  const random = () => ((seed = seed * 16807 % 2147483647) / 2147483647);
-  let str = '';
-  for (let i = 0; i < 27; ++i) {
-    const y = 13 + i * 23, len = 12 + random() * 8;
-    // Below the chine the stripes start well behind the intake cowl.
-    const aft = y < 387 ? 0 : 270 - 16 * (i - 17);
-    const x = 1600 + aft + 170 * Math.sin(i * .28) + 115 * random();
-    const tip = x + 500 + 110 * random();
-    const dx = 66 + random() * 180;
-    const edge = y < 387 ? -19 : 19;
-    const stripe = (a, b, c, opacity) => shape(`M${a} ${y}H${b}l${edge} ${len}H${a + edge}Z`, c, opacity);
-    str += stripe(x, x + dx, '#bac6d0', .95);
-    str += stripe(x + dx + 26, tip, '#bdc9d0', .94);
-    str += stripe(tip - 50, tip + 62 + random() * 120, '#748395', .83);
-    if (i % 3 !== 1) str += stripe(x - 83, x - 23, '#cad4d9', .79);
-  }
-  return str;
+// The stripes. A light row: height and thickness at x = 1900 and at x = 2150, the lean of its ends
+// (+1 falls aft, -1 falls forward), then where its pieces start and stop; the last one runs on into
+// the pale rear. The slate front reaches aft between the light rows in the same way: lean, the end
+// of the first piece, then loose pieces. Starboard, port and underside.
+const stripes = {
+  starboard: {
+    from: 0, to: 390,
+    light: [[41, 27, 51, 18, 1, 1840], [89, 21, 92, 20, 1, 1935], [128, 25, 133, 17, 1, 1808, 1890, 1918],
+      [159, 12, 162, 12, -1, 1679, 1708, 1716, 1746, 1764, 1816, 1840], [186, 12, 188, 13, -1, 1917], [205, 13, 216, 12, -1, 1642, 1688, 1708, 1786, 1806],
+      [231, 20, 246, 12, 1, 1738, 1818, 1855], [265, 16, 275, 14, -1, 1940], [291, 18, 301, 9, 1, 1607, 1638, 1658, 1692, 1714, 1804, 1832],
+      [318, 17, 326, 9, 1, 1662, 1718, 1748, 1836, 1866], [340, 11, 343, 7, -1, 1764], [361, 13, 360, 10, -1, 1722, 1755, 1771], [384, 8, 386, 8, 1, 1716]],
+    dark: [[1, 2000, 2022, 2290, 2380, 2458, 2530, 2602], [1, 2165, 2215, 2322, 2390, 2524], [1, 2072, 2119, 2252, 2310, 2364, 2430, 2482], [1, 2155, 2206, 2346],
+      [-1, 2008, 2056, 2264], [-1, 2178, 2220, 2368], [1, 2020, 2068, 2246], [1, 2190, 2232, 2245], [-1, 1998, 2042, 2263], [-1, 2034, 2068, 2154, 2208, 2258],
+      [1, 2068, 2116, 2258], [-1, 1950, 1988, 2158], [1, 2064]],
+  },
+  port: {
+    from: 0, to: 390,
+    light: [[41, 27, 51, 18, 1, 1840], [92, 21, 98, 19, 1, 1880], [143, 16, 153, 14, 1, 1680, 1712, 1722, 1782, 1802], [169, 12, 176, 10, 1, 1772],
+      [192, 11, 198, 11, -1, 1683, 1725, 1748, 1820, 1842], [213, 12, 222, 12, 1, 1812], [239, 17, 251, 14, 1, 1754, 1862, 1886],
+      [272, 16, 282, 14, -1, 1640, 1688, 1703, 1787, 1808], [302, 14, 310, 13, 1, 1605, 1640, 1658, 1722, 1750], [325, 12, 329, 11, -1, 1692, 1798, 1818],
+      [347, 11, 351, 9, 1, 1610, 1646, 1666, 1720, 1748], [365, 11, 368, 9, -1, 1698, 1785, 1810], [385, 7, 388, 7, 1, 1706]],
+    dark: [[1, 2000, 2022, 2290, 2380, 2458], [1, 2140, 2190, 2300, 2360, 2440], [1, 1990, 2036, 2210], [1, 1928, 1976, 2118], [1, 2028], [1, 1975, 2016, 2102],
+      [1, 1930, 1968, 2060], [-1, 2104], [-1, 1930, 1974, 2140], [1, 2066], [1, 1902, 1938, 2158], [-1, 2046], [-1, 1974, 2010, 2120]],
+  },
+  under: {
+    from: 387, to: 640,
+    light: [[411, 13, 413, 12, 1, 1678, 1708, 1732], [437, 12, 440, 11, 1, 1732], [459, 12, 461, 11, -1, 1632, 1686, 1714, 1796, 1824],
+      [482, 13, 484, 12, 1, 1598, 1632, 1644, 1674, 1692, 1778, 1800], [552, 36, 556, 34, 1, 1738, 1764, 1788, 1870, 1894], [612, 30, 616, 30, 1, 1842, 1908, 1930]],
+    dark: [[1, 2004, 2040, 2100], [1, 1984, 2030, 2140], [-1, 2024, 2066, 2200], [1, 2004, 2032, 2122, 2164, 2204], [1, 2070, 2110, 2226], [1, 2010, 2060, 2180], [1, 1990]],
+  },
+};
+function pattern({ light, dark, from, to }) {
+  // Upper and lower border of light row i at x.
+  const border = (i, x) => {
+    const [y0, h0, y1, h1] = light[i], t = (x - 1900) / 250, y = y0 + (y1 - y0) * t, h = h0 + (h1 - h0) * Math.min(1, Math.max(0, t));
+    return [y - h / 2, y + h / 2];
+  };
+  const bar = (top, low, lean, x0, x1, fill) => {
+    const end = x => { const k = lean * (low(x) - top(x)) * .42; return [[x - k, top(x)], [x + k, low(x)]]; };
+    const [[a, b], [c, d]] = [end(x0), end(x1)];
+    return shape('M' + [a, c, d, b].map(p => p.map(fixed).join(' ')).join('L') + 'Z', fill);
+  };
+  let out = '';
+  dark.forEach(([lean, ...ends], i) => {
+    const top = x => i ? border(i - 1, x)[1] - .5 : from, low = x => i < light.length ? border(i, x)[0] + .5 : to;
+    for (let k = -1; k < ends.length; k += 2) out += bar(top, low, lean, ends[k] ?? 1880, ends[k + 1], slate);
+  });
+  light.forEach(([, , , , lean, ...ends], i) => {
+    for (let k = 0; k < ends.length; k += 2) out += bar(x => border(i, x)[0], x => border(i, x)[1], lean, ends[k], ends[k + 1] ?? 1990, 'url(#stripe)');
+  });
+  return out;
 }
 
-function shell(mirror) {
-  const teeth = times(31, i => `l${i % 2 ? -13 : 12} 21`);
-  return rect(0, 0, 4096, 640, 'url(#base)')
-    + rect(0, 387, 4096, 253, 'url(#underside)')
-    + shape('M900 387h1200l-12 29-940 10Z', '#273340', .69)
-    + pixelWave()
-    + shape('M0 0H552' + teeth + 'H0Z', '#b4c3ce')
-    + shape('M0 388H543l-9 252H0Z', '#667588', .32)
-    + seam('M545 0' + teeth, .49)
-    + seam('M674 0l-32 93 47 66-6 136 19 87-31 23 14 80-13 98 39 52', .5)
-    + seam('M746 312H1330l63-27 502 28 193-61 817 7 178-25 372 9 75-22 385 8', .4, true)
-    + seam('M1193 0l-10 66h-76l-28 25v137l-25 26 2 53M1625 0l29 35v46l-36 79 53 124-11 27', .38)
-    + seam('M2031 0l-64 51v95l50 64-11 75-16 17M2464 0l-24 29v91l65 52v77l-32 14', .45)
-    + seam('M2248 0l-11 80 64 80-22 63h-114l-72-76v-95l-31-52M2672 0v70l110 92h170l81-56 315 4 75 56v213', .48, true)
-    + seam('M3022 0l-59 35v60l65 53 355-2 120-39 328 2 96 68', .56, true)
-    + seam('M2308 0v38h245l70-39M2978 1l63 23h285l39-23M3391 0v43h185l66 49h112l64-34v-54', .69, true)
-    + seam('M3133 326h254l59-43 322 7 88 53 88-1M3413 113l-31 22 116 65 256-2 116-64', .57, true)
-    + shape('M2681 0h285l-18 65-56 66h-87l-34-45-89-16Z', '#596b81', .15)
-    + shape('M3504 102h277l63-38v275l-67-34-211-2-36-80Z', 'url(#steel)', .49)
-    + seam('M2744 0l-7 18 135 2 27 24h43M2856 96l-33 21-1 77 212 1 54-39', .57, true)
-    + seam('M3365 24l45 36 217 1 53-29h96M3144 117h231l47-24h166M3676 209l27 34 64-1 42 31M3784 1l16 57 9 67 17 64v107', .63)
-    + hatch(2877, 214, 126, 40, 4, .62) + hatch(2972, 270, 172, 50, 6, .66)
-    + lock(3331, 198, 21) + lock(2681, 172, 13)
-    + times(7, i => rect(3606 + i * 25, 121, 12, 52, '#485564', .35))
-    + times(6, i => shape(`M${3236 + i * 12} 52l-9 24h6l10-24Z`, dark, .69))
-    + stencil(3355, 272, 73) + stencil(2785, 274, 55) + stencil(2520, 166, 58)
-    + hatch(3165, 172, 114, 66) + hatch(3456, 77, 74, 51)
-    + times(9, i => shape(`M${3608 + 16 * i} 68l16 14h-8l-16-14Z`, dark, .89))
-    + times(6, i => shape(`M${2723 + 18 * i} 47l19 28h-10l-19-28Z`, dark, .76))
-    + seam('M1050 447l120 30 1114-7 285-14 539 7 290-28 418 20M832 391l-50 142 120 59 420 8 198-26 1150-4 250-25 420 6 315-13', .43)
-    + seam('M1746 409v63l86 66v65l-34 32M2710 385l-37 34v52l43 70v56l-32 34M3497 386v69l-55 78v72l-24 23', .46)
-    + hatch(2137, 66, 88, 130) + hatch(2468, 330, 175, 38) + hatch(3100, 36, 142, 52)
-    + hatch(1571, 350, 71, 24, 4, .34) + hatch(866, 460, 87, 73) + hatch(1264, 503, 164, 67)
-    + hatch(2005, 514, 357, 73) + hatch(2998, 466, 167, 53)
-    + times(9, i => seam(`M${2300 + i * 131} 320l43-20h55`, .28))
-    + times(5, i => shape(`M${2490 + 16 * i} 82l41 31h-8l-41-31Z`, dark, .72))
-    + times(6, i => shape(`M${3018 + 16 * i} 177l34 25h-9l-34-25Z`, dark, .63))
-    + shape('M664 437h72l-10 12h-72Z', '#cbd3c2') + shape('M1108 342h111l-24 9h-110Z', dark, .85)
-    + hatch(719, 254, 95, 28, 5, .62) + hatch(847, 335, 113, 29, 7, .53)
-    + hatch(1123, 185, 49, 65, 4, .53) + lock(1064, 343, 14)
-    + stencil(962, 262, 82) + stencil(1143, 279, 65, '#4f3037')
-    + times(8, i => rect(1218 + i * 25, 298, 9, 3.5, dark, .53))
-    + seam('M1510 256l31-18h71M786 320h131l58-59h116M791 435H929l13 11 39-20h209', .54, true)
-    + group('rotate(-6 1380 158)', title(1197, 130, mirror))
-    + times(4, i => rect(1295, 221 + i * 6, 108 - i * 11, 2, dark, .59))
-    + rect(8, 3, W - 20, 10, '#29394e', .1);
+// A line on the hull through points (z, x or height), for joints that follow the real shape.
+const hullLine = (points, lower, side) => points.map(([z, t], i) => {
+  const [a, b] = bodyUV(z, t, side, lower);
+  return (i ? 'L' : 'M') + fixed(a * W) + ' ' + fixed(b * H);
+}).join('');
+
+function canopySeam() {
+  const { front, rear, sill } = canopyEdge, line = [];
+  for (let i = 0; i <= 10; i++) line.push(front(i / 10));
+  for (let i = 1; i < 12; i++) line.push(sill(i / 12));
+  for (let i = 10; i >= 0; i--) line.push(rear(i / 10));
+  return gap(hullLine(line, false, -1), 3);
+}
+
+function shell(side) {
+  const starboard = side === 1, names = starboard ? stripes.starboard : stripes.port;
+  // Edge of the radome: a slanted row of small teeth, stepped at the crease.
+  const edge = (x, y, dx, n, step) => times(n, i => `L${fixed(x + dx * i / n + (i % 2 ? 9 : 0))} ${fixed(y + i * step)}`);
+  const upper = `M508 0${edge(503, 12, -30, 25, 15.6)}L476 387`, lower = `M462 387${edge(456, 396, -36, 19, 13)}L418 640`;
+  const out = [
+    rect(0, 0, 4096, 640, slate),
+    shape('M1900 0H4096V640H1900Z', pale),
+    pattern(names), pattern(stripes.under),
+    shape(`${upper}H0V0Z`, radome), shape(`${lower}H0V387Z`, radome),
+    seam(upper, .42), seam(lower, .42),
+    // Formation light, blade antenna seat, dark outlet behind the canopy, small print.
+    shape('M724 408h55l-10 10h-55Z', '#eef3ea'), seam('M722 405h62l-13 16h-62Z', .4),
+    shape('M1164 221l18-14 90-6-24 15Z', '#3c4650'), stroke('M1164 221l18-14 90-6-24 15Z', '#262d35', 2, .8),
+    relief ? '' : '<circle cx="1252" cy="40" r="15" fill="#4d5762" opacity=".4"/>',
+    print(1424, 471, 28, '#d9e0e2', 2), print(1650, 508, 22, '#d9e0e2', 2), print(842, 442, 30), print(1010, 300, 24, '#cfd7dc', 3),
+    print(1330, 246, 34, '#cfd7dc', 3), print(2540, 262, 40), print(2860, 330, 34), print(3180, 250, 40), print(3105, 470, 44),
+    title(1166, 76, 402, 76, starboard),
+    canopySeam(),
+    // Frame joints and long panel breaks: faint, as on the real skin.
+    seam('M664 387V640M902 232V387M1424 12V186l20 22V640M2132 12V640M2486 12V640M2880 12V640M3216 12V640M3420 60V600', .34),
+    seam('M1424 292H1704M2132 262H2486l30-24H2880l26 24h510M2132 470H2486l24 18H3216M664 510H886M1130 512H1424l20-16h688', .32, true),
+    seam('M2880 122h336l22 22h182M2486 120h160l24-20h210', .3, true),
+    hatch(2600, 40, 120, 46), hatch(2950, 176, 130, 58), hatch(2240, 330, 96, 34), hatch(3266, 176, 104, 66), hatch(2700, 296, 118, 40),
+    hatch(1492, 214, 84, 44), hatch(1098, 288, 66, 40), hatch(724, 250, 72, 44), hatch(560, 300, 58, 40),
+    hatch(1500, 430, 92, 40), hatch(2250, 420, 128, 40), hatch(2560, 520, 176, 64), hatch(2930, 400, 150, 46), hatch(3010, 520, 150, 60), hatch(760, 470, 70, 34),
+    lock(1240, 452, 9), lock(1270, 452, 9), lock(2060, 300, 9), lock(3150, 420, 11), lock(2440, 188, 9), lock(810, 330, 8),
+    // Refuelling receptacle on the spine, its lead-in marks and the engines' cooling outlets.
+    seam('M1700 12V34h150V12M1775 12v22', .8), stroke('M1690 12v30h-60M1860 12v30h54', '#e3e9ea', 3, .75),
+    times(5, i => shape(`M${3120 + 14 * i} 300l20 26h-7l-20-26Z`, ink, .66)), times(6, i => shape(`M${2330 + 13 * i} 224l15 20h-6l-15-20Z`, ink, .6)),
+    // Warm grey and soot where the skin gets hot.
+    rect(3380, 0, 260, 640, 'url(#heat)'),
+  ];
+  return out.join('');
+}
+
+// Joints and marks of a flying surface, given in metres (span or height, then z).
+function drawing(name) {
+  const at = (s, z) => plan(name, s, z).map(fixed).join(' ');
+  const path = points => points.map((p, i) => (i ? 'L' : 'M') + at(...p)).join('');
+  return { at, line: (points, a, bolts) => seam(path(points), a, bolts), slot: (points, w) => gap(path(points), w), fill: (points, c, a) => shape(path(points) + 'Z', c, a),
+    small: (s, z, w, c, rows) => { const [x, y] = plan(name, s, z); return print(x, y, w, c, rows); }, pin: (s, z, r = 8) => { const [x, y] = plan(name, s, z); return lock(x, y, r); } };
 }
 
 function wing() {
-  return rect(-8, -8, 1432, 756, 'url(#wing)')
-    + shape('M0 0H1415V45H0Z', day, .14)
-    + rect(1273, 0, 14, 740, '#455368', .36) + rect(1381, 0, 35, 740, '#526174', .39)
-    + shape('M135 93H1218L1190 409H538L321 570H176Z', '#737e90', .21)
-    + seam('M0 66H1415M34 581H1415M24 609H1415', .68, true)
-    + rect(47, 697, 1363, 12, '#52627a', .23)
-    + times(4, i => hatch(385 + i * 228, 624, 91, 36, 8, .67))
-    + seam('M195 69L232 310 195 582M373 69L396 249 475 290V530L528 579M579 64L700 113V232L742 295V581M940 66L957 328 902 581M1150 65V581', .35)
-    + seam('M102 351L374 275 527 284 688 253 748 293 953 280 1148 253H1273M55 176H321L421 205H860L909 180H1271', .37)
-    + seam('M718 583L722 740M1221 590V742', .83)
-    + shape('M95 72H362L324 238H233L182 381 170 562H97Z', '#405063', .28)
-    + seam('M126 102H291L249 175 212 186 209 320 137 352ZM271 444L437 381 609 394 678 458V539H438L328 487H256Z', .6, true)
-    + seam('M714 82H932M770 331H918L912 475 819 493 772 464ZM989 261L1102 254 1174 232M1105 295V568', .52, true)
-    + times(4, i => lock(354 + 183 * i, 98, 15))
-    + times(5, i => lock(372 + 184 * i, 555, 12))
-    + times(14, i => rect(214 + 72 * i, 572, 17, 4, '#35435b', .77))
-    + times(6, i => hatch(234 + 189 * i, 189 + (i % 2) * 107, 53, 30, 5, .42))
-    + stencil(367, 233, 61) + stencil(979, 444, 66) + stencil(1055, 349, 44)
-    + group('translate(127 445) rotate(-14)', stencil(0, 0, 83, '#9c4045'))
-    + hatch(242, 351, 134, 105, 16, .39)
-    + hatch(578, 340, 99, 137, 12, .35)
-    + hatch(782, 424, 86, 76, 13, .36)
-    + hatch(1020, 113, 90, 68)
-    + times(8, i => rect(265 + i * 140, 596, 30, 4, dark, .59))
-    + shape('M1326 128h27v391h-27Z', '#d5d9c2', .83)
-    + seam('M1316 116h48v419h-48Z', .42);
+  const { line, small, pin, fill } = drawing('wing'), { le, nose, flap, aileron, te } = planform.wing;
+  const across = (x, f, g, k) => [x, f(x) + (g(x) - f(x)) * k];
+  const inner = x => x < 4.85 ? flap(x) : aileron(x);
+  return rect(-8, -8, 1440, 760, pale)
+    + fill([[1.9, -1.95], [7.1, -1.95], ...[7.05, 2.66].map(x => [x, le(x) + .05])], lining, .5)
+    + line([[2.9, nose(2.9) + .13], [6.6, nose(6.6) + .1]], .42, true) + line([[2.8, flap(2.8) - .16], [4.8, flap(4.8) - .14]], .42, true)
+    + line([[4.9, aileron(4.9) - .13], [6.6, aileron(6.6) - .1]], .42, true)
+    + times(4, i => { const x = 3.35 + i * .82; return line([[x, nose(x) + .1], [x + .1, inner(x) - .16]], .32, true); })
+    + line([across(2.7, nose, inner, .46), across(6.7, nose, inner, .46)], .3, true)
+    + times(5, i => { const x = 3.05 + i * .8; return line([[x, le(x)], [x, nose(x) - .05]], .24); })
+    + line([[3.5, flap(3.5) + .05], [3.5, te(3.5)]], .3) + line([[4.2, flap(4.2) + .05], [4.2, te(4.2)]], .3) + line([[5.75, aileron(5.75) + .05], [5.75, te(5.75)]], .3)
+    + times(6, i => pin(2.95 + i * .62, inner(2.95 + i * .62) - .28)) + times(5, i => pin(3.2 + i * .7, nose(3.2 + i * .7) + .22, 7))
+    // Hoist and "no step" lines on the walkway.
+    + times(9, i => fill([[2.86, .3 + i * .36], [2.89, .3 + i * .36], [2.89, .5 + i * .36], [2.86, .5 + i * .36]], ink, .5))
+    + small(3.0, 1.1, 34) + small(4.6, 2.2, 30) + small(5.6, 2.9, 26, '#9c3a40', 2) + small(3.6, 4.35, 28)
+    // Thin wear along the leading edge.
+    + fill([[2.66, le(2.66)], [7.04, le(7.04)], [7.04, le(7.04) + .035], [2.66, le(2.66) + .05]], '#7f8b95', .5);
 }
 
-function fin(mirror = false) {
-  const marks = group(mirror ? 'translate(720) scale(-1 1)' : 'translate(0)',
-    group('translate(216 73) scale(1 .562)', flag(0, 0, 232))
-    + shape('M298 232h66l18 19h-65Z', '#e9f2e4')
-    + shape('M185 337l117-18 39-25-38 38-65 6 62 1-15 7Z', '#273449')
-    + group('translate(114 346) scale(.63 .38)', title(40, 11, false))
-    + stroke('M394 369h32M449 354h27v29h-27v-29M497 354h8v29', dark, 6)
-    + times(4, i => rect(151, 395 + i * 5, 142 - i * 17, 2.7, dark, .76)));
-  return rect(-6, -6, 780, 754, '#909fae')
-    + rect(0, 0, 768, 50, '#b6c2cd', .45) + rect(544, 0, 223, 740, '#ccd2da', .39)
-    + seam('M62 0L99 325 61 740M0 127H545M0 510H766M531 0V740', .6)
-    + seam('M0 588H542L663 565H762M179 504V656H476V509M31 698H766', .35, true)
-    + hatch(192, 562, 130, 68) + hatch(375, 557, 87, 123)
-    + seam('M64 433L147 409H531M531 164H759M495 626h174v71M256 514v36h267', .42, true)
-    + lock(104, 559, 21) + lock(498, 472, 15)
-    + stencil(565, 280, 92)
-    + times(7, i => rect(537, 55 + i * 99, 7, 26, dark, .43))
-    + marks;
+function fin(starboard = false) {
+  const { line, small, pin, fill } = drawing('fin'), { le, te, hinge } = fins;
+  const k = 767 / 4.17, r = 740 / 2.55;      // pixels a metre along z and up
+  const [x, y] = plan('fin', 2.555, 5.09);
+  return rect(-6, -6, 780, 754, lining)
+    + line([[.74, le(.74)], [.74, te(.74)]], .75) + line([[1.35, le(1.35)], [1.35, hinge(1.35)]], .3, true) + line([[2.05, le(2.05)], [2.05, hinge(2.05)]], .3, true)
+    + line([[.74, le(.74) + .16], [2.88, le(2.88) + .12]], .45, true) + line([[.76, hinge(.76) - .15], [2.88, hinge(2.88) - .12]], .45, true)
+    + line([[.76, le(.76) + 1.05], [2.88, le(2.88) + .62]], .26) + line([[1.5, hinge(1.5) + .05], [1.5, te(1.5)]], .28) + line([[2.2, hinge(2.2) + .05], [2.2, te(2.2)]], .28)
+    + line([[2.7, le(2.7)], [2.7, te(2.7)]], .5) + times(6, i => pin(.95 + i * .34, hinge(.95 + i * .34) - .26, 7))
+    + line([[.95, 4.0], [.95, 4.35], [1.2, 4.42], [1.2, 4.1], [.95, 4.0]], .4, true)
+    + fill([[2.22, 4.95], [2.22, 5.03], [1.98, 4.85], [1.98, 4.77]], '#edf3e8') + small(1.12, 4.7, 30) + small(1.7, 5.9, 24)
+    + fill([[.52, le(.52)], [2.9, le(2.9)], [2.9, le(2.9) + .035], [.52, le(.52) + .05]], '#75818b', .5)
+    // The hoist side points forward on both fins.
+    + group(`translate(${fixed(x)} ${fixed(y)}) scale(${fixed(k * .47) / 100} ${fixed(r * .47) / 100})`, flag(100))
+    + word(starboard, k, r);
 }
+const word = (starboard, k, r) => { const [x, y] = plan('fin', 1.72, 4.62); return title(x, y, .62 * k, .115 * r, starboard); };
 
 function tail() {
-  return rect(-6, -6, 823, 756, '#8e9fae')
-    + rect(0, 7, 810, 53, '#f0f7fa', .14)
-    + shape('M136 96H658L642 530 675 670H269L184 604Z', '#8998ad', .22)
-    + seam('M0 60H816M0 667H816M55 0L70 598 54 737M758 0V740', .72, true)
-    + shape('M69 98h81v480l-19 73H53Z', '#5c6e80', .32)
-    + times(3, i => hatch(127 + 181 * i, 538, 84, 54, 8, .6))
-    + seam('M94 175H660L694 423 586 626H218L184 604 180 247Z', .39)
-    + seam('M119 112H574L642 172M350 194L327 277l99 42v188M525 174l12 178-75 61-3 100M158 404l76 103h168', .65, true)
-    + hatch(432, 327, 73, 73) + hatch(112, 271, 82, 56)
-    + lock(556, 275, 22) + lock(682, 426, 15)
-    + stencil(191, 220, 86) + stencil(367, 492, 68)
-    + hatch(238, 334, 125, 132) + hatch(315, 105, 78, 42);
+  const { line, small, pin, fill } = drawing('tail'), { le, te } = planform.stab, at = (x, k) => [x, le(x) + (te(x) - le(x)) * k];
+  return rect(-6, -6, 823, 756, pale)
+    + line([[2.9, le(2.9) + .2], [5.15, le(5.15) + .16]], .42, true) + line([[2.9, te(2.9) - .3], [5.15, te(5.15) - .2]], .42, true)
+    + line([at(3.25, .04), at(3.25, .95)], .36, true) + line([at(4.1, .08), at(4.1, .9)], .3, true) + line([at(4.75, .1), at(4.75, .9)], .28)
+    + line([at(3.25, .5), at(4.75, .5)], .28, true) + times(5, i => pin(3.0, 6.7 + i * .42, 8))
+    + fill([[2.88, 7.2], [3.04, 7.3], [3.04, 7.8], [2.88, 7.9]], slate, .25) + small(3.4, 7.2, 34) + small(4.3, 7.9, 26, '#9c3a40', 2)
+    + fill([[2.88, le(2.88)], [5.2, le(5.2)], [5.2, le(5.2) + .035], [2.88, le(2.88) + .05]], '#7f8b95', .5);
 }
 
-// Panel gap painted along the doors, following the belly's own curve.
-function doorSeams(side) {
-  const across = (x, z) => {
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 24; i++) { const r = (lo + hi) / 2; if (section(z, r, true, 1)[0] < x) lo = r; else hi = r; }
-    return lo;
-  };
-  return Object.values(doorOutlines).map(outline => {
-    const points = outline.flatMap(([x, z], i) => {
-      const [X, Z] = outline[(i + 1) % outline.length];
-      return Array.from({ length: 8 }, (_, k) => {
-        const zk = z + (Z - z) * k / 8, [a, b] = bodyUV(zk, across(x + (X - x) * k / 8, zk), side, true);
-        return `${(a * W).toFixed(1)} ${(b * H).toFixed(1)}`;
-      });
+// Gap painted round the doors, following the belly's own curve.
+const doorSeams = side => Object.values(doorOutlines).map(outline => {
+  const points = outline.flatMap(([x, z], i) => {
+    const [X, Z] = outline[(i + 1) % outline.length];
+    return Array.from({ length: 8 }, (_, k) => {
+      const zk = z + (Z - z) * k / 8, xk = x + (X - x) * k / 8;
+      return [zk, along(zk, true, p => p[0] < xk)];
     });
-    return seam(`M${points.join('L')}Z`, .78);
-  }).join('');
-}
+  });
+  return gap(hullLine(points, true, side) + 'Z', 2.6);
+}).join('');
 
 const sheet = () => {
   const paint = (name, content) => group(`translate(${tiles[name][0]} ${tiles[name][1]})`, content);
   return `<svg width="4096" height="2048" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="base"><stop stop-color="#748297"/><stop offset=".475" stop-color="#68798d"/>
-        <stop offset=".566" stop-color="#93a2b3"/><stop offset="1" stop-color="#8796a8"/></linearGradient>
-      <linearGradient id="steel"><stop stop-color="#6b7586"/><stop offset=".525" stop-color="#938781"/>
-        <stop offset=".77" stop-color="#626472"/><stop offset="1" stop-color="#404e5f"/></linearGradient>
-      <linearGradient id="plate" x1="0" y1="0" x2=".6" y2=".8"><stop stop-color="#1b2a3d"/>
-        <stop offset=".32" stop-color="#4a596d"/><stop offset="1" stop-color="#d3d9df"/></linearGradient>
-      <linearGradient id="underside"><stop stop-color="#5c677b"/><stop offset=".47" stop-color="#596479"/>
-        <stop offset=".585" stop-color="#8390a4"/><stop offset="1" stop-color="#718096"/></linearGradient>
-      <linearGradient id="wing"><stop stop-color="#708197"/><stop offset=".34" stop-color="#8f9eae"/>
-        <stop offset=".95" stop-color="#98a8b7"/><stop offset="1" stop-color="#8192a4"/></linearGradient>
-    </defs>
-    <rect width="${W}" height="${H}" fill="${relief ? '#808080' : '#9aa8b8'}"/>
-    ${shell(false)}${group('translate(0 640)', shell(true))}${doorSeams(-1)}${doorSeams(1)}
+    <defs><linearGradient id="stripe" gradientUnits="userSpaceOnUse" x1="1780" x2="1985"><stop stop-color="${stripe}"/><stop offset="1" stop-color="${pale}"/></linearGradient>
+      <linearGradient id="heat"><stop stop-color="#7a6f66" stop-opacity="0"/><stop offset=".8" stop-color="#6f665f" stop-opacity=".22"/><stop offset="1" stop-color="#5d5650" stop-opacity=".38"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="${relief ? '#808080' : pale}"/>
+    ${shell(-1)}${group('translate(0 640)', shell(1))}
     ${paint('wing', wing())}${paint('fin', fin())}${paint('tail', tail())}
     ${paint('starboardFin', fin(true))}${rect(3930, 1300, 130, 140, '#f4f5f0')}
   </svg>`;
@@ -270,6 +283,16 @@ export const skin = () => svgPng(sheet());
 
 export async function skinSurface(rough, metal) {
   relief = true;
-  try { return await surfaceMaps(sheet(), { width: 2048, height: 1024, depth: .8, rough, metal }); }
+  let maps;
+  try { maps = await surfaceMaps(sheet(), { width: 2048, height: 1024, depth: .8, rough, metal }); }
   finally { relief = false; }
+  // The black lettering and the open gaps are matt: at the paint's own gloss a low sun turns them brown.
+  const { data, info } = await sharp(maps.surface).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const tone = await sharp(await skin()).resize(info.width, info.height, { fit: 'fill' }).removeAlpha().greyscale().raw().toBuffer();
+  for (let i = 0; i < tone.length; i++) {
+    const k = Math.min(1, Math.max(0, (95 - tone[i]) / 50));
+    data[i * 3 + 1] += (242 - data[i * 3 + 1]) * k;
+    data[i * 3 + 2] *= 1 - k;
+  }
+  return { ...maps, surface: await sharp(data, { raw: info }).png().toBuffer() };
 }

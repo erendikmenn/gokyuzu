@@ -22,6 +22,12 @@ POS_OFF = np.array([10.0, 10.0, 3.0], np.float32)
 POS_SCALE = np.array([20.0, 20.0, 6.0], np.float32)
 
 
+# nozzle flaps (aft.py): centre, half width, (station of the side corner, of the point, …) of the upper and the lower flap
+A_NOZ_XC, A_HW = 0.70, 0.47
+A_UF = (15.55 + 0.90, 15.55 + 1.30, 15.55 + 0.90)
+A_LF = (15.62 + 0.72, 15.62 + 1.12, 15.62 + 0.72)
+
+
 def srgb_to_lin(c):
     c = np.asarray(c, np.float32)
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -217,27 +223,28 @@ def shade_texels(P, N, C, A, views):
     radome = s < 2.32 + 0.06 * np.abs(np.sin(ax * 18 + z * 18))
 
     # ---------------- colours (linear)
-    # two-tone grey as in the daylight photos of ref/SOURCES.json (q34_ground_eglin, q34_low_220606, top_refuel_140807):
-    # a mid grey close to the F-35's, darker patches, lighter edges
-    c_base = srgb_to_lin(np.array([120, 125, 132]) / 255.0)
-    c_alt = srgb_to_lin(np.array([89, 94, 101]) / 255.0)
+    # two-tone grey as in the daylight photos of ref/SOURCES.json (rear_top_477, q34_low_220606, side_langley,
+    # top_refuel_140807): a bluish mid grey, darker patches, lighter edges. Read off the photographs by eye, not a paint
+    # standard; in the game's warm low sun the former, darker grey came out olive.
+    c_base = srgb_to_lin(np.array([140, 148, 159]) / 255.0)
+    c_alt = srgb_to_lin(np.array([103, 111, 123]) / 255.0)
     camo = fbm(P * np.array([0.35, 0.28, 0.35]) + 3.1, 3)
-    camo = smoothstep(0.44, 0.57, camo)
+    camo = smoothstep(0.46, 0.54, camo)
     base = c_base[None, :] * (1 - 0.82 * camo[:, None]) + c_alt[None, :] * 0.82 * camo[:, None]
     tnorm = (tone - 128) / 127.0
     in_panel = np.abs(tone - 128) > 0.5
     base *= (1 + 0.24 * tnorm * in_panel)[:, None]
     # deliberate coating zones: lighter RAM edges / darker fin centres
     sh = (shade - 128) / 127.0
-    lighter = srgb_to_lin(np.array([152, 156, 160]) / 255.0)
-    darker = srgb_to_lin(np.array([80, 85, 92]) / 255.0)
+    lighter = srgb_to_lin(np.array([165, 173, 183]) / 255.0)
+    darker = srgb_to_lin(np.array([84, 91, 102]) / 255.0)
     base = np.where(sh[:, None] > 0, base * (1 - sh[:, None] * 1.4).clip(0, 1) + lighter[None, :] * (sh[:, None] * 1.4).clip(0, 1),
                     base * (1 + sh[:, None] * 1.6).clip(0, 1) + darker[None, :] * (-sh[:, None] * 1.6).clip(0, 1))
-    ramc = srgb_to_lin(np.array([148, 152, 156]) / 255.0)
+    ramc = srgb_to_lin(np.array([160, 168, 178]) / 255.0)
     rr = ram * 0.94
     base = base * (1 - rr[:, None]) + ramc[None, :] * rr[:, None]
     base = np.where(radome[:, None], base * 0.96, base)
-    tape_col = srgb_to_lin(np.array([150, 154, 158]) / 255.0)
+    tape_col = srgb_to_lin(np.array([166, 174, 184]) / 255.0)
     # The forward seam tape follows the local camouflage. Limit its peak sRGB contrast
     # to 13%, including where the tape and the thin surround of the canopy coincide.
     fore = 1 - smoothstep(O.S_CAN1, O.S_CAN1 + 0.20, s)
@@ -246,7 +253,7 @@ def shade_texels(P, N, C, A, views):
     forward_tape = (np.maximum(tape * fore, sill))[:, None]
     base += forward_tape * (srgb_to_lin(lin_to_srgb(base) * 1.13) - base)
     line *= 1 - 0.75 * fore
-    base *= (1 - 0.58 * np.clip(line, 0, 1))[:, None]
+    base *= (1 - 0.70 * np.clip(line, 0, 1))[:, None]
     grime = fbm(P * 1.3 + 11.0, 4)
     base *= (0.96 + 0.08 * grime)[:, None]
     fine = vnoise(P * 22.0)
@@ -256,7 +263,7 @@ def shade_texels(P, N, C, A, views):
     lower = smoothstep(-0.2, -0.9, nz)
     base *= (1 - 0.06 * lower * fbm(P * 2.5, 3))[:, None]
     heat = smoothstep(14.9, 15.6, s) * (ax < 1.3)
-    heat_col = srgb_to_lin(np.array([74, 76, 80]) / 255.0)
+    heat_col = srgb_to_lin(np.array([92, 90, 88]) / 255.0)
     hmix = (0.4 * heat * (0.7 + 0.3 * fbm(P * 3.0, 3)))[:, None]
     base = base * (1 - hmix) + heat_col[None, :] * hmix
     mcol = srgb_to_lin(mark[:, :3])
@@ -267,18 +274,43 @@ def shade_texels(P, N, C, A, views):
     hot = (C >= 0.4) & (C < 0.6)
     bay = (C >= 0.6) & (C < 0.8)
     window = C >= 0.8
-    hot_col = srgb_to_lin(np.array([53, 56, 61]) / 255.0) * (0.76 + 0.46 * fbm(P * 4.0, 3))[:, None]
-    tint = smoothstep(15.9, 17.1, s)[:, None]
-    hot_col = hot_col * (1 - 0.38 * tint) + srgb_to_lin(np.array([43, 40, 50]) / 255.0)[None, :] * 0.38 * tint
-    tu = np.abs(((x * 10.0) % 1.0) - 0.5)
-    tv = np.abs(((s * 8.3) % 1.0) - 0.5)
-    tiles = np.clip((np.maximum(tu, tv) - 0.44) / 0.06, 0, 1)
-    hot_col = hot_col * (1 - 0.35 * tiles)[:, None]
+    # Heat shields (ref/rear_nozzles_siaf.jpg). Inner faces of the flaps: brown-grey sheet, long rusty streaks along the
+    # flow, soot towards the throat, a dark gap round the edge of the sheet. Side walls: paler sheet with rows of small holes.
+    hot_col = srgb_to_lin(np.array([108, 99, 90]) / 255.0) * (0.80 + 0.40 * fbm(P * np.array([6.0, 1.2, 6.0]) + 2.0, 3))[:, None]
+    lane = fbm(np.stack([x * 17.0, s * 0.7, z * 17.0], 1) + 9.0, 3)
+    rust = (0.55 * smoothstep(0.55, 0.72, lane))[:, None]
+    hot_col = hot_col * (1 - rust) + srgb_to_lin(np.array([134, 98, 70]) / 255.0)[None, :] * rust
+    wall = hot & (np.abs(nx) > 0.5) & (s > 15) & (s < 16.6) & (np.abs(np.abs(ax - A_NOZ_XC) - A_HW) < 0.09)
+    pale = srgb_to_lin(np.array([150, 140, 127]) / 255.0) * (0.84 + 0.32 * fbm(P * 5.0 + 4.0, 3))[:, None]
+    hot_col = np.where(wall[:, None], pale, hot_col)
+    row = np.floor(s / 0.024)
+    hole = np.hypot((s / 0.024) % 1.0 - 0.5, (z / 0.024 + 0.5 * (row % 2)) % 1.0 - 0.5)
+    hot_col = np.where((wall & (hole < 0.24))[:, None], hot_col * 0.42, hot_col)
+    soot = (1 - smoothstep(15.6, 16.5, s)) * (0.55 + 0.6 * fbm(P * 3.4 + 1.0, 3))
+    hot_col = hot_col * (1 - np.clip(soot, 0, 0.86))[:, None]
+    flap = hot & (np.abs(nz) > 0.8) & (s > 15)
+    across = np.abs(ax - A_NOZ_XC)
+    point = np.where(nz < 0, A_UF[0] + (A_UF[1] - A_UF[2]) * (1 - across / A_HW), A_LF[0] + (A_LF[1] - A_LF[2]) * (1 - across / A_HW))
+    rim = np.minimum(A_HW - across, (point - s) * 0.76)
+    gap = flap & (np.abs(rim - 0.030) < 0.0045)
+    hot_col = np.where(gap[:, None], hot_col * 0.22, hot_col)
+    hot_col = np.where((flap & (rim < 0.026))[:, None], srgb_to_lin(np.array([96, 96, 98]) / 255.0)[None, :], hot_col)
+    hot_col = np.where((hot & (s > 16.0) & ~flap & ~wall)[:, None], srgb_to_lin(np.array([88, 86, 84]) / 255.0)[None, :], hot_col)   # edges of the plates
+    near = srgb_to_lin(np.array([70, 74, 80]) / 255.0)
+    hot_col = np.where((s < 15)[:, None], near[None, :], hot_col)          # (air-data vanes on the nose)
     base = np.where(hot[:, None], hot_col, base)
     base = np.where(dark[:, None], srgb_to_lin(np.array([14, 14, 15]) / 255.0)[None, :], base)
     bay_col = srgb_to_lin(np.array([196, 198, 192]) / 255.0) * (0.93 + 0.1 * fbm(P * 3.0, 2))[:, None]
     base = np.where(bay[:, None], bay_col, base)
-    base = np.where(((C > 0.30) & dark)[:, None], srgb_to_lin([0.19, 0.20, 0.21]), base)
+    # The intake duct is dark right behind the lip in every photograph (front_close, front_34_ground_kentucky): hardly any
+    # daylight gets in, and the renderer has no light that knows it. So the skin's grey ends within half a metre of the lip.
+    ti, to, bi = (np.asarray(f(), np.float32) for f in (O.lip_TI, O.lip_TO, O.lip_BI))
+    plane = np.cross(to - ti, bi - ti)
+    plane *= np.sign(plane[1]) / np.linalg.norm(plane)
+    depth = (PL - ti) @ plane
+    into = smoothstep(-0.02, 0.50, depth)[:, None]
+    duct_col = ramc[None, :] * 0.60 * (1 - into) ** 2 + srgb_to_lin([0.085, 0.09, 0.095])[None, :] * into
+    base = np.where(((C > 0.30) & dark)[:, None], duct_col, base)
     base = np.where(window[:, None], srgb_to_lin([0.19, 0.23, 0.23]), base)
     aoe = np.clip(A, 0, 1)
     occl = np.where(bay | dark, 0.25 + 0.75 * aoe, 0.62 + 0.38 * aoe)
@@ -295,8 +327,8 @@ def shade_texels(P, N, C, A, views):
     metal = np.where(sh < -0.1, 0.12, metal)
     rough = rough * (1 - ma[:, 0]) + 0.55 * ma[:, 0]
     metal = metal * (1 - ma[:, 0]) + 0.1 * ma[:, 0]
-    rough = np.where(hot, 0.45 + 0.12 * fbm(P * 5.0, 2), rough)
-    metal = np.where(hot, 0.72, metal)
+    rough = np.where(hot, 0.50 + 0.14 * fbm(P * 5.0, 2), rough)
+    metal = np.where(hot, 0.55, metal)
     rough = np.where(bay, 0.6, rough)
     metal = np.where(bay, 0.0, metal)
     rough = np.where(dark, 0.8, rough)

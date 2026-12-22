@@ -109,7 +109,8 @@ function hem(a, color, z, r, inside, flat) {
 
 function watch(a, z, r, flat) {
   const y = r * flat, dark = '#15181b';
-  band(a, '#202326', z - .011, z + .011, r + .0016, r + .0016, flat);
+  // (the sleeve widens towards the elbow: a straight strap sank into it there and its edge came out jagged)
+  band(a, '#202326', z - .011, z + .011, r + .0046, r + .0016, flat);
   a.rod(a.root, 'crew', '#3a3f43', [0, y - .003, -z], [0, y + .0085, -z], .0215, { endRadius: .0200, sides: 20 });
   a.rod(a.root, 'crew', '#5a6064', [0, y + .0085, -z], [0, y + .0098, -z], .0198, { endRadius: .0184, sides: 20 });
   a.rod(a.root, 'crew', dark, [0, y + .0098, -z], [0, y + .0101, -z], .0162, { sides: 20 });

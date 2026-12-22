@@ -1,6 +1,6 @@
 // Conformal cockpit trim. The painted sill follows the same aperture as
 // the exterior fuselage so that the join holds up from a side or rear glance.
-import { bubble, sides } from './form.mjs';
+import { cabinBubble as bubble, sides } from './form.mjs';
 import { fastener, front, Z } from './cockpit-kit.mjs';
 import { mix } from '../lib/airframe.mjs';
 
@@ -137,9 +137,42 @@ function shoulder(a, tag, s) {
   }
 }
 
+// Between sill and console, where the sleeves leave the wall in view: two clamped lines, a chart
+// pocket behind the starboard elbow and the service block with its hose behind the port one.
+function wall(a, s) {
+  const root = a.root, tilt = [-.25, 0, 0];
+  const at = (x, y, z) => [s * x, y + (z + 6.7) * .25, z];
+  for (const [y, r, c] of [[.99, .0065, '#5d6862'], [.972, .0045, '#8f979a']]) {
+    a.cable(root, 'solid', c, [[.5, y - .02, -7.24], [.466, y, -7.12], [.464, y, -6.8], [.464, y, -6.46], [.485, y - .01, -6.24], [.53, y - .05, -6.16]]
+      .map(p => at(...p)), r, { steps: 16, sides: 6 });
+  }
+  for (const z of [-7.13, -6.89, -6.65, -6.43]) {
+    a.box(root, 'coat', '#76828a', at(.465, .981, z), [.02, .042, .013], { rotation: tilt });
+    fastener(a, root, at(.4545, .981, z), [-s, 0, 0], .7, true);
+  }
+  if (s > 0) {
+    a.box(root, 'webbing', '#4b5547', at(.468, .93, -6.325), [.024, .12, .15], { radius: .007, rotation: tilt });
+    a.box(root, 'solid', '#c8c6b6', at(.471, .995, -6.33), [.006, .05, .125], { rotation: tilt });
+    a.box(root, 'solid', '#8fa7a4', at(.465, .988, -6.312), [.004, .045, .08], { rotation: tilt });
+    a.box(root, 'webbing', '#2c352d', at(.456, .955, -6.325), [.005, .02, .153], { rotation: tilt });
+    fastener(a, root, at(.4525, .955, -6.325), [-1, 0, 0], .9, true);
+    return;
+  }
+  a.box(root, 'coat', '#3d4a55', at(.47, .945, -6.33), [.026, .1, .14], { radius: .006, rotation: tilt });
+  for (const [dy, dz, c, r] of [[.018, -.033, '#4f7f6a', .015], [.018, .033, '#8f979a', .017]]) {
+    const [x, y, z] = at(.457, .945 + dy, -6.33 + dz);
+    a.rod(root, 'alloy', '#8d989f', [x, y, z], [x + .008, y, z], r * 1.2, { sides: 6 });
+    a.rod(root, 'alloy', c, [x, y, z], [x + .022, y, z], r, { sides: 12 });
+  }
+  const hose = [[.436, .963, -6.297], [.42, .957, -6.275], [.42, .92, -6.25], [.43, .84, -6.26], [.44, .76, -6.3]].map(p => at(...p));
+  a.cable(root, 'solid', '#39423f', hose, .0125, { steps: 16, sides: 8 });
+  for (const dz of [-.055, .055]) fastener(a, root, at(.4565, .91, -6.33 + dz), [1, 0, 0], .8, true);
+}
+
 export function sills(a, tag) {
   for (const s of sides) {
     sill(a, tag, s);
     shoulder(a, tag, s);
+    wall(a, s);
   }
 }

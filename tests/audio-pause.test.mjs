@@ -58,6 +58,37 @@ check('muted at the start: no context yet', b.debug().gains === null);
 b.setMuted(false);                        // "Ses" on the pause screen / the briefing: the context is created now
 check('a context created while a card holds the flight starts silent (duck 0)', b.debug().gains && b.debug().gains.duck === 0, b.debug().gains && b.debug().gains.duck);
 
+// a pause long enough to suspend the context (IDLE_MS) goes on with the same flight: the F-4's parachute stays out. A restart
+// behind the pause screen is a new flight.
+{
+  const quat = { x: 0, y: 0, z: 0, w: 1 }, up = { gearCompression: [0, 0, 0], canopy: 0, engines: [], lights: {} };
+  const f = { resets: 0, onGround: false, gear: 1, gearHandleDown: true, flaps: 1, throttle: 0.1, airspeed: 80, ias: 80, aoa: 5, agl: 50, altitude: 50,
+    position: { x: 0, y: 50, z: 0 }, quaternion: quat, velocity: { x: 0, y: 0, z: -80 }, engines: [{ n1: 0.65 }, { n1: 0.65 }], getVisualState: () => up, on() {}, off() {} };
+  globalThis.fetch = async () => ({ ok: false, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
+  AudioContext.prototype.createDelay = () => node({ delayTime: param(0) });
+  AudioContext.prototype.createStereoPanner = () => node({ pan: param(0) });
+  AudioContext.prototype.createWaveShaper = () => node({ curve: null });
+  AudioContext.prototype.createPanner = () => node({ positionX: param(0), positionY: param(0), positionZ: param(0) });
+  console.warn = () => {};      // (no sound files here: every one is reported missing)
+  let ctx;
+  const make = AudioContext.prototype.createDynamicsCompressor;
+  AudioContext.prototype.createDynamicsCompressor = function () { ctx = this; return make.call(this); };
+  const c = createAudioSystem({ settings: false });
+  c.start();
+  await c.loadAircraft('f4');
+  const run = (sec) => { for (let k = 0; k < sec * 20; k++) { ctx.currentTime += 0.05; f.position.z += f.velocity.z * 0.05; c.update(0.05, f, { view: 'exterior' }); } };
+  const flutter = () => c.debug().layers.find((l) => l.id === 'chute_flutter')?.g ?? -1;
+  const rest = async () => { c.setPaused(true); await new Promise((r) => setTimeout(r, 700)); const idle = c.debug().idle; c.setPaused(false); return idle; };
+  run(5);
+  f.onGround = true; up.gearCompression.fill(0.3); run(3);
+  check('F-4: the parachute is out on the landing roll', flutter() > 0, flutter());
+  check('the pause suspends the context', await rest());
+  run(1);
+  check('… and the parachute is still out after it', flutter() > 0, flutter());
+  c.setPaused(true); f.resets++; await new Promise((r) => setTimeout(r, 700)); c.setPaused(false); run(1);
+  check('a restart behind the pause screen folds it', flutter() === 0, flutter());
+}
+
 let failed = 0;
 console.log('\n=== audio pause sources ' + '='.repeat(40));
 for (const x of rows) { if (!x.ok) failed++; console.log(`${x.ok ? 'PASS' : 'FAIL'}  ${x.name.padEnd(80)} ${x.detail}`); }

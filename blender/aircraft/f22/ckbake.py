@@ -51,9 +51,10 @@ def make_bake_uv(objs, margin=0.0012):
                              scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
     # texel density per face class (islands are scaled about the UV origin, then everything is re-packed):
-    #   panel / console / ICP / placard art x DETAIL_SCALE, plain colour patches x 0.3, large plain surfaces x 0.6
+    #   panel / console / ICP / placard art x DETAIL_SCALE, plain colour patches x 0.3, side walls x 1.6, large plain surfaces x 0.6
     import cklayout as L
-    big = [L.region_uv(n) for n in ('floor', 'bulk', 'deck', 'glare', 'wall_L', 'wall_R')]
+    big = [L.region_uv(n) for n in ('floor', 'bulk', 'deck', 'glare')]
+    walls = [L.region_uv(n) for n in ('wall_L', 'wall_R')]       # beside the pilot, with lettering
     for o in objs:
         me = o.data
         art = me.uv_layers['art'].data
@@ -67,6 +68,8 @@ def make_bake_uv(objs, margin=0.0012):
                 k = 0.3
             elif any(all(r[0] - 1e-4 <= u <= r[2] + 1e-4 and r[1] - 1e-4 <= v <= r[3] + 1e-4 for (u, v) in uvs) for r in big):
                 k = 0.6
+            elif any(all(r[0] - 1e-4 <= u <= r[2] + 1e-4 and r[1] - 1e-4 <= v <= r[3] + 1e-4 for (u, v) in uvs) for r in walls):
+                k = 1.6
             else:
                 k = 1.0
             for i in li:
@@ -296,7 +299,7 @@ def apply(objs, mat):
         me.materials.append(mat)
         for poly in me.polygons:
             poly.material_index = 0
-        # Only the standby display samples the illuminated face. All other loops use its black border.
+        # The standby display samples the illuminated face, white keys the lit corner. All other loops use the black border.
         u0, v0, u1, v1 = L.region_uv('sfd')
         art_uv = np.empty((len(me.loops), 2), np.float32)
         me.uv_layers['art'].data.foreach_get('uv', art_uv.ravel())
@@ -304,6 +307,8 @@ def apply(objs, mat):
         uv = np.zeros_like(art_uv)
         pad = L.SFD_LIGHT_PAD / L.SFD_LIGHT_SIZE
         uv[face] = pad + (1 - 2 * pad) * (art_uv[face] - (u0, v0)) / (u1 - u0, v1 - v0)
+        w0, h0, w1, h1 = L.region_uv('patch_white')
+        uv[np.all((art_uv >= (w0, h0)) & (art_uv <= (w1, h1)), axis=1)] = 1 - pad / 2      # lit keys
         me.uv_layers.remove(me.uv_layers['art'])
         me.uv_layers.new(name='sfd_light').data.foreach_set('uv', uv.ravel())
         me.uv_layers['bake'].active = True

@@ -1,15 +1,35 @@
 """UH-60M crew station furniture (G frame): armoured crew seats with sliding side armour, harness and inertia reel,
-cyclic sticks with grips, collectives with switch boxes, anti-torque pedals, cockpit floor mats."""
+cyclic sticks with grips, collectives with switch boxes, anti-torque pedals. A: accumulator of the fixed parts, C: of the
+moving ones (interior.Moving)."""
 import math
 import numpy as np
 from mathutils import Vector, Matrix
 from lib import (prim_cylinder, prim_tube, prim_box, prim_sphere, prim_rbox, prim_torus, merge_parts, transform_verts,
-                 loft_rings)
+                 loft_rings, pchip)
 import cplib
 
 X = Vector((1, 0, 0))
 Y = Vector((0, 1, 0))
 Z = Vector((0, 0, 1))
+CYC_Y, COL_PIV, PED_Y = 3.215, (2.55, 0.93), 3.55     # cyclic at the floor, hinge of the collective (y, z), pedal pads
+COL_X = 0.295                                          # collective inboard of the seat centre, between bucket and console
+COL_WAY = Vector((0, 0.36, 0.22))                      # hinge to the end of the lever tube, fully down
+PED_UP = Vector((0, 0.64, 0.77)).normalized()          # up the face of a pedal pad (toes forward)
+# where the hands and feet of the crew sit (aircrew.man_controls): mid-palm on the cyclic and the collective, ball of the foot
+
+
+def grip_cyclic(sx, floor=0.70):
+    return Vector((sx, CYC_Y - 0.152, floor + 0.692))
+
+
+def grip_collective(sx):
+    d = COL_WAY.normalized()
+    return Vector((sx - COL_X, *COL_PIV)) + COL_WAY + d * 0.050
+
+
+def pad_pedal(sx, side, floor=0.70):
+    return Vector((sx + side * 0.125, PED_Y - 0.02, floor + 0.23))
+
 
 
 def rb(size, c, r=0.02, n=3, axes=None):
@@ -129,26 +149,29 @@ def strap(pts, width, normal, t=0.003):
     return loft_rings(rings, cap_start='ngon', cap_end='ngon', closed=True)
 
 
-def cyclic(A, sx, yb=3.30, floor=0.70):
+def cyclic(A, C, sx, yb=CYC_Y, floor=0.70):
     """UH-60M cyclic (cockpit_m_06): rubber floor boot, S-shaped gooseneck stick, base block with the trim spring,
     tall textured grip whose head leans forward with the 4-way trim hat, red buttons, trigger and a PNL LTS switch."""
     prof = [(0.0, 0.0), (0.085, 0.0), (0.078, 0.02), (0.06, 0.03), (0.062, 0.045), (0.045, 0.06), (0.047, 0.075), (0.032, 0.09),
             (0.022, 0.10), (0.0, 0.10)]
     A.add('int_rubber', xf(cplib.lathe_z(prof, 18), Matrix.Translation((sx, yb, floor))))
-    # stick: up and slightly aft, then the gooseneck curving forward to the grip base
-    path = [Vector((sx, yb, floor + 0.05)), Vector((sx, yb - 0.015, floor + 0.28)), Vector((sx, yb - 0.055, floor + 0.44)),
-            Vector((sx, yb - 0.075, floor + 0.52)), Vector((sx, yb - 0.060, floor + 0.575)), Vector((sx, yb - 0.035, floor + 0.60))]
-    A.add('int_stick', prim_tube(path, 0.0155, n=12))
+    # stick: straight up from the boot, then the gooseneck that arches aft to the grip between the pilot's knees
+    knots = np.array([(0.0, 0.05), (0.012, 0.18), (0.020, 0.31), (0.012, 0.43), (-0.018, 0.515), (-0.070, 0.555), (-0.125, 0.552), (-0.166, 0.545)])
+    s_ = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(knots, axis=0).T))])
+    path = [Vector((sx, yb + pchip(s_, knots[:, 0], t), floor + pchip(s_, knots[:, 1], t))) for t in np.linspace(0, s_[-1], 22)]
+    C.add('int_stick', prim_tube(path, 0.0155, n=12))
+    C.add('int_metal', prim_cylinder(0.0205, 0.0205, 0.030, n=14, center=(sx, yb + 0.004, floor + 0.115)))      # clamp above the boot
+    C.add('int_rubber', prim_tube([p + X * 0.019 for p in path[2:-2]], 0.0042, n=6))                            # its wiring
     top = path[-1]
     # base block with the trim spring + collar
-    A.add('int_stick', prim_rbox((0.045, 0.06, 0.05), tuple(top + Vector((0, 0.005, 0.01))), r=0.01, n=2))
+    C.add('int_stick', prim_rbox((0.045, 0.06, 0.05), tuple(top + Vector((0, 0.005, 0.01))), r=0.01, n=2))
     for k in range(5):
-        A.add('int_metal', prim_torus(0.011, 0.0025, n=10, m=5, center=tuple(top + Vector((0.026, -0.02, -0.005 + k * 0.007))), axis='Z'))
+        C.add('int_metal', prim_torus(0.011, 0.0025, n=10, m=5, center=tuple(top + Vector((0.026, -0.02, -0.005 + k * 0.007))), axis='Z'))
     base = top + Vector((0, 0.012, 0.035))
-    A.add('int_grip', prim_cylinder(0.025, 0.025, 0.028, n=16, center=tuple(base)))
+    C.add('int_grip', prim_cylinder(0.025, 0.025, 0.028, n=16, center=tuple(base)))
     # PNL LTS switch on the collar (red tip)
-    A.add('int_knob', prim_cylinder(0.008, 0.008, 0.03, n=8, axis='X', center=tuple(base + Vector((-0.03, 0.0, 0.014)))))
-    A.add('int_red', prim_sphere(0.0065, n=8, m=5, center=tuple(base + Vector((-0.036, 0.0, 0.014)))))
+    C.add('int_knob', prim_cylinder(0.008, 0.008, 0.03, n=8, axis='X', center=tuple(base + Vector((-0.03, 0.0, 0.014)))))
+    C.add('int_red', prim_sphere(0.0065, n=8, m=5, center=tuple(base + Vector((-0.036, 0.0, 0.014)))))
     # grip body: rings up the grip axis (leaning 12 deg forward), widest at the palm, finger ridges in front
     ga = math.radians(12)
     gu = Vector((0, math.sin(ga), math.cos(ga)))
@@ -166,7 +189,7 @@ def cyclic(A, sx, yb=3.30, floor=0.70):
             a = 2 * math.pi * i / 18
             ring.append(tuple(c + X * (rw * math.cos(a)) + gf * (rd * math.sin(a) + (fb if math.sin(a) > 0 else 0))))
         rings.append(np.array(ring))
-    A.add('int_grip', loft_rings(rings, cap_start='fan', cap_end=None))
+    C.add('int_grip', loft_rings(rings, cap_start='fan', cap_end=None))
     # head: rounded, leaning further forward; trim hat on the top-back, red buttons, trigger underneath at the front
     hc = g0 + gu * 0.165 + gf * 0.012
     ha = math.radians(32)
@@ -174,70 +197,71 @@ def cyclic(A, sx, yb=3.30, floor=0.70):
     hf = X.cross(hu).normalized()
     if hf.y < 0:
         hf = -hf
-    A.add('int_grip', prim_rbox((0.044, 0.030, 0.064), tuple(hc), r=0.015, n=3, axes=(X, hu, hf)))
+    C.add('int_grip', prim_rbox((0.044, 0.030, 0.064), tuple(hc), r=0.015, n=3, axes=(X, hu, hf)))
     hat = hc + hu * 0.028 - hf * 0.014
-    A.add('int_knob', prim_cylinder(0.013, 0.012, 0.012, n=14, center=tuple(hat)))
-    A.add('int_stick', prim_cylinder(0.009, 0.009, 0.008, n=10, center=tuple(hat + Vector((0, 0, 0.012)))))
-    A.add('int_red', prim_cylinder(0.0065, 0.0065, 0.008, n=10, axis='Y', center=tuple(hc + hf * 0.028 + hu * 0.012)))
-    A.add('int_red', prim_cylinder(0.0065, 0.0065, 0.008, n=10, axis='Y', center=tuple(g0 + gu * 0.105 + gf * 0.034)))
+    C.add('int_knob', prim_cylinder(0.013, 0.012, 0.012, n=14, center=tuple(hat)))
+    C.add('int_stick', prim_cylinder(0.009, 0.009, 0.008, n=10, center=tuple(hat + Vector((0, 0, 0.012)))))
+    C.add('int_red', prim_cylinder(0.0065, 0.0065, 0.008, n=10, axis='Y', center=tuple(hc + hf * 0.028 + hu * 0.012)))
+    C.add('int_red', prim_cylinder(0.0065, 0.0065, 0.008, n=10, axis='Y', center=tuple(g0 + gu * 0.105 + gf * 0.034)))
     thumb = -1
     for dv in (0.0, -0.022):
         p = hc + hu * dv + X * thumb * 0.024
-        A.add('int_button', prim_cylinder(0.0045, 0.0045, 0.006, n=8, axis='-X', center=tuple(p)))
+        C.add('int_button', prim_cylinder(0.0045, 0.0045, 0.006, n=8, axis='-X', center=tuple(p)))
     trig = g0 + gu * 0.115 + gf * 0.04
-    A.add('int_knob', prim_rbox((0.014, 0.028, 0.012), tuple(trig), r=0.004, n=2, axes=(X, gu, gf)))
+    C.add('int_knob', prim_rbox((0.014, 0.028, 0.012), tuple(trig), r=0.004, n=2, axes=(X, gu, gf)))
 
 
-def collective(A, sx, floor=0.70, y_piv=2.72, z_piv=0.93):
+def collective(A, C, sx, floor=0.70, y_piv=COL_PIV[0], z_piv=COL_PIV[1]):
     """Collective lever left of the seat: housing, lever tube pivoting aft, friction knob, switch box head."""
-    cx = sx - 0.33
+    cx = sx - COL_X
     # lever housing along the seat side
-    A.add('int_frame', rb((0.09, 0.56, 0.20), (cx, y_piv + 0.20, floor + 0.12), r=0.02))
-    A.add('int_black', rb((0.03, 0.46, 0.008), (cx, y_piv + 0.22, floor + 0.222), r=0.003))
+    A.add('int_frame', rb((0.056, 0.40, 0.24), (cx, y_piv + 0.10, floor + 0.12), r=0.015))
+    A.add('int_rubber', rb((0.040, 0.13, 0.05), (cx, y_piv + 0.03, floor + 0.245), r=0.015))
     # lever: from the pivot forward and slightly up
     p0 = Vector((cx, y_piv, z_piv))
-    p1 = Vector((cx, y_piv + 0.40, z_piv + 0.065))
-    A.add('int_stick', prim_tube([p0, p0.lerp(p1, 0.5), p1], [0.018, 0.017, 0.016], n=12))
+    p1 = p0 + COL_WAY
+    C.add('int_track', prim_tube([p0, p0.lerp(p1, 0.5), p1], [0.018, 0.017, 0.016], n=14))
     # friction adjuster collar and knob
     fc = p0.lerp(p1, 0.35)
-    A.add('int_metal', prim_cylinder(0.024, 0.024, 0.03, n=14, axis='Y', center=tuple(fc)))
-    A.add('int_knob', prim_rbox((0.03, 0.02, 0.02), tuple(fc + Vector((0.03, 0, 0))), r=0.006, n=2))
+    C.add('int_metal', prim_tube([fc - (p1 - p0).normalized() * 0.015, fc + (p1 - p0).normalized() * 0.015], 0.024, n=14))
+    C.add('int_knob', prim_rbox((0.03, 0.02, 0.02), tuple(fc + Vector((0.03, 0, 0))), r=0.006, n=2))
     # twist grip section (throttle-like, idle / fly detent on older types; on the M it is a rubber grip)
     d = (p1 - p0).normalized()
     g0 = p1 - d * 0.02
     g1 = p1 + d * 0.13
-    A.add('int_grip', prim_tube([g0, g0.lerp(g1, 0.5), g1], [0.024, 0.026, 0.024], n=14))
+    C.add('int_grip', prim_tube([g0, g0.lerp(g1, 0.5), g1], [0.024, 0.026, 0.024], n=14))
     # switch box head: a rounded block angled up with switches on top and the inboard side
     sb = g1 + d * 0.045 + Vector((0, 0, 0.02))
-    up = Vector((0, -0.25, 1)).normalized()
+    up = Vector((0, -0.35, 1)).normalized()
     fw = X.cross(up).normalized()
     if fw.y < 0:
         fw = -fw
-    A.add('int_grip', rb((0.055, 0.075, 0.07), sb, r=0.012, axes=(X, up, fw)))
+    C.add('int_grip', rb((0.055, 0.075, 0.07), sb, r=0.012, axes=(X, up, fw)))
     top = sb + up * 0.037
     for k, (dx, dy) in enumerate(((-0.014, 0.018), (0.014, 0.018), (-0.014, -0.01), (0.014, -0.01), (0.0, -0.028))):
         p = top + X * dx + fw * dy
         vf = cplib.toggle(True, bat=0.011) if k < 4 else cplib.pushbutton(0.012, 0.01, 0.005)
-        A.add('int_switch' if k < 4 else 'int_button', cplib.place(vf, cplib.frame(p, X, fw, up)))
+        C.add('int_switch' if k < 4 else 'int_button', cplib.place(vf, cplib.frame(p, X, fw, up)))
     # searchlight control 4-way switch on the front face + landing light switch on the side
-    A.add('int_knob', prim_cylinder(0.007, 0.007, 0.008, n=10, axis='Y', center=tuple(sb + fw * 0.04)))
-    A.add('int_switch', cplib.place(cplib.toggle(True, 0.01), cplib.frame(sb + X * 0.029, Vector((0, 1, 0)), up, X)))
+    C.add('int_knob', prim_cylinder(0.007, 0.007, 0.008, n=10, axis='Y', center=tuple(sb + fw * 0.04)))
+    C.add('int_switch', cplib.place(cplib.toggle(True, 0.01), cplib.frame(sb + X * 0.029, Vector((0, 1, 0)), up, X)))
 
 
-def pedals(A, sx, floor=0.70, y=3.86):
+def pedals(A, C, sx, floor=0.70, y=PED_Y):
     """Anti-torque pedals: adjustment beam across the floor, pedal arms and ribbed pedal pads."""
     A.add('int_frame', rb((0.40, 0.06, 0.06), (sx, y + 0.12, floor + 0.05), r=0.012))
     for ps in (-1, 1):
         px = sx + ps * 0.125
         piv = Vector((px, y + 0.10, floor + 0.09))
         pad = Vector((px, y - 0.02, floor + 0.23))
-        A.add('int_metal', prim_tube([piv, pad + Vector((0, 0.03, -0.02))], 0.011, n=8))
-        pu = Vector((0, -0.40, 0.92)).normalized()
+        c = C[0 if ps < 0 else 1]
+        c.add('int_metal', prim_tube([piv, pad + Vector((0, 0.03, -0.02))], 0.011, n=8))
+        pu = PED_UP
         pn = X.cross(pu).normalized()
         if pn.y > 0:
             pn = -pn
-        A.add('int_pedal', rb((0.10, 0.21, 0.018), pad, r=0.008, axes=(X, pu, -pn)))
+        c.add('int_pedal', rb((0.10, 0.21, 0.018), pad, r=0.008, axes=(X, pu, -pn)))
         for k in range(5):
-            A.add('int_rubber', rb((0.086, 0.008, 0.006), pad + pu * (-0.08 + k * 0.04) - pn * 0.011, r=0.002, n=1, axes=(X, pu, -pn)))
+            c.add('int_rubber', rb((0.086, 0.008, 0.006), pad + pu * (-0.08 + k * 0.04) - pn * 0.011, r=0.002, n=1, axes=(X, pu, -pn)))
         # heel slide
         A.add('int_frame', rb((0.11, 0.10, 0.012), (px, y - 0.20, floor + 0.012), r=0.004))

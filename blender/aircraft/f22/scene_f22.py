@@ -129,7 +129,7 @@ def build_cockpit(ctx, cockpit_bake):
     m['hudglass'] = mat_simple('f22_hud_glass', (0.45, 0.6, 0.5), 0.0, 0.05, alpha=0.12)
     objs = CK.build_cockpit(m)
     ctx.cockpit = objs
-    baked = [objs['ck_main'], objs['cockpit_stick'], objs['cockpit_throttle']]
+    baked = [objs[n] for n in ('ck_main', 'cockpit_stick', 'cockpit_throttle', 'cockpit_pedal_L', 'cockpit_pedal_R', 'cockpit_gear')]
     tex_path = os.path.join(TEX, 'f22_cockpit.jpg')
     KB.make_bake_uv(baked)
     stamp = Path(tex_path).with_suffix('.sha256')
@@ -143,6 +143,7 @@ def build_cockpit(ctx, cockpit_bake):
     fm = KB.final_material(tex_path, light_path=os.path.join(SRC, 'sfd_light.png'))
     KB.apply(baked, fm)
     ctx.mats['cockpit'] = fm
+    CK.add_crew(objs)
     # ---------------- interior_lite: decimated copy of the shell + seat, pilot
     lite = G.empty('interior_lite', (0, 0, 0), size=0.4)
     src = objs['ck_main']
@@ -174,10 +175,7 @@ def build_cockpit(ctx, cockpit_bake):
     ob.data.materials.clear()
     ob.data.materials.append(lm)
     G.set_parent(ob, lite)
-    pm = [mat_simple('f22_pilot_suit', (0.20, 0.22, 0.15), 0.0, 0.8), mat_simple('f22_pilot_vest', (0.10, 0.12, 0.08), 0.0, 0.8),
-          mat_simple('f22_pilot_black', (0.02, 0.02, 0.02), 0.0, 0.6), mat_simple('f22_pilot_helmet', (0.30, 0.32, 0.31), 0.1, 0.5),
-          mat_simple('f22_pilot_visor', (0.02, 0.02, 0.03), 0.6, 0.08), mat_simple('f22_pilot_mask', (0.04, 0.04, 0.045), 0.0, 0.6)]
-    pl = PL.build_pilot(pm)
+    pl = PL.build_pilot()
     G.set_parent(pl, lite)
     ctx.lite = lite
     ctx.pilot = pl
@@ -230,7 +228,8 @@ def export_main(ctx):
 
 def export_cockpit(ctx):
     path = os.path.join(OUT_DIR, 'f22_cockpit.glb')
-    export_glb(path, objects=_select_export('interior'))
+    # (14 bits over the 2.6 m of the cockpit are 0.16 mm)
+    export_glb(path, objects=_select_export('interior'), quantization=(14, 10, 14))
     print('[f22] exported', path, os.path.getsize(path) // 1024, 'KB')
 
 

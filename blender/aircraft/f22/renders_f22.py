@@ -7,6 +7,7 @@ from mathutils import Vector, Quaternion, Euler
 import geom as G
 from geom import Y
 import oml as S
+from gear import MAIN_FOLD
 from util import REPO, nishita_sky, add_sun, add_camera
 
 OUT = os.environ.get('F22_OUT') or os.path.join(REPO, 'renders', 'aircraft', 'f22')
@@ -30,14 +31,17 @@ def pose(gear=1.0, nose_doors=88, main_doors=85, nozzle_open=4.0, tvc=0.0, canop
     rot_x('gear_door_nose_L', nose_doors)
     rot_x('gear_door_main_R', -main_doors)
     rot_x('gear_door_main_L', main_doors)
-    for n in ('gear_nose', 'gear_main_L', 'gear_main_R'):
-        rot_x(n, (1 - gear) * 92)
+    rot_x('gear_nose', (1 - gear) * 108)
+    rot_x('gear_nose_brace', -(1 - gear) * 56)
+    for sd in 'LR':
+        rot_x(f'gear_main_{sd}', (1 - gear) * MAIN_FOLD)
+        rot_x(f'gear_door_strut_{sd}', -gear * MAIN_FOLD)         # the strut plate turns with its leg
     for i in (1, 2):
         rot_x(f'nozzle_flap_upper_{i}', -tvc - nozzle_open)
         rot_x(f'nozzle_flap_lower_{i}', -tvc + nozzle_open)
     rot_x('canopy', canopy)
     # gear fully up: legs and wheels are stowed (hidden, as the rig does)
-    for n in ('gear_nose', 'gear_nose_steer', 'wheel_nose', 'gear_main_L', 'gear_main_R', 'wheel_main_L', 'wheel_main_R'):
+    for n in ('gear_nose', 'gear_nose_brace', 'gear_nose_steer', 'wheel_nose', 'gear_main_L', 'gear_main_R', 'wheel_main_L', 'wheel_main_R'):
         ob = bpy.data.objects.get(n)
         if ob:
             ob.hide_render = gear < 0.01

@@ -12,6 +12,17 @@ export const top = (x, y, z, w, d) => [[x - w / 2, y, z + d / 2], [x + w / 2, y,
   [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2]];
 export const recessed = (x, y, z, d, along) => [x, y + (along ? d : 0), z + (along ? 0 : d)];
 
+// The grips and the gloves on them are drawn over the middle of the consoles.
+// `reach` takes them forward to where the widest view still shows both hands.
+export const reach = [0, .02, -.18];
+export const reached = p => p.map((v, i) => v + reach[i]);
+export function onGrips(a, draw) {
+  const { add, node } = a;
+  a.add = (part, mat, tint, geo, opts) => add.call(a, part, mat, tint, geo.translate(...reach), opts);
+  a.node = (name, pivot, parent) => node.call(a, name, reached(pivot), parent);
+  try { draw(); } finally { delete a.add; delete a.node; }
+}
+
 export function screw(a, x, y, z, vertical = false, k = 1) {
   fastener(a, a.root, [x, y, z], vertical ? Y : Z, k * .77, true);
 }

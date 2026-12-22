@@ -120,7 +120,8 @@ def build(preview=False):
     gmats = [M['gear'], M['tire'], M['hub'], M['skin'], M['chrome'], M['lens'], M['bay']]
     gobjs = GR.build_gear(gmats)
     objs.update(gobjs)
-    G.set_parent(gobjs['gear_nose_steer'], gobjs['gear_nose'])
+    for part in ('gear_nose_steer', 'gear_nose_brace'):
+        G.set_parent(gobjs[part], gobjs['gear_nose'])
     for w, g in (('wheel_nose', 'gear_nose_steer'), ('wheel_main_L', 'gear_main_L'), ('wheel_main_R', 'gear_main_R')):
         G.set_parent(gobjs[w], gobjs[g])
     G.smooth_sharp(bm, 32)
@@ -148,8 +149,16 @@ def build(preview=False):
     M['frame'] = mat('f22_canopy_frame', (0.031, 0.035, 0.038), 0.12, 0.67)
     cb = CN.build_canopy()
     G.smooth_sharp(cb, 50)
-    objs['canopy'] = G.pivot_object('canopy', cb, (0, Y(CN.HINGE_S), O.can_zs(O.S_CAN1) - 0.06), (1, 0, 0), (0, 0, 1),
-                                    materials=[M['glass'], M['frame']])
+    sb = bmesh.new()
+    G.join_bm(sb, cb)
+    bmesh.ops.delete(sb, geom=[f for f in sb.faces if f.material_index != CN.M_SILL], context='FACES')
+    bmesh.ops.delete(cb, geom=[f for f in cb.faces if f.material_index == CN.M_SILL], context='FACES')
+    for f in sb.faces:
+        f.material_index = 0
+    hinge = ((0, Y(CN.HINGE_S), O.can_zs(O.S_CAN1) - 0.06), (1, 0, 0), (0, 0, 1))
+    objs['canopy'] = G.pivot_object('canopy', cb, *hinge, materials=[M['glass'], M['frame']])
+    objs['canopy_sill'] = G.pivot_object('canopy_sill', sb, *hinge, materials=[M['skin']])
+    G.set_parent(objs['canopy_sill'], objs['canopy'])
     objs['cockpit_tub'] = G.empty('cockpit_tub', (0, 0, 0))
     objs['ducts'] = G.empty('ducts', (0, 0, 0))
     for ob in objs.values():

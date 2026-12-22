@@ -17,6 +17,7 @@ import { AIRBUS } from './airbus.js';
 import { BOEING } from './boeing.js';
 import { F16 } from './f16.js';
 import { F22 } from './f22.js';
+import { F35 } from './f35.js';
 import { NF5 } from './nf5.js';
 import { F4 } from './f4.js';
 import { AIRSHOW } from './airshow.js';
@@ -51,7 +52,7 @@ const NODATA = {
 };
 
 /** Registry of all display types: { vw, vh, size, transparent?, create(env) → draw(g, S, ctx) }. */
-export const DISPLAY_SPECS = { ...AIRBUS, ...BOEING, ...F16, ...F22, ...UH60, ...NF5, ...F4, ...AIRSHOW };
+export const DISPLAY_SPECS = { ...AIRBUS, ...BOEING, ...F16, ...F22, ...UH60, ...NF5, ...F4, ...AIRSHOW, ...F35 };
 // Update rates (spec `hz`, default: every 30 Hz tick): attitude and HUD-type displays (PFD, HUD, standby, the F-16 FCR
 // with its horizon line and antenna sweep) keep 30 Hz; slow-changing pages (ND / TSD / HSD maps, EWD / EICAS / engine
 // pages, SD, RWR) run at 10 Hz, CDU / DED / UFD / checklists at 2–4 Hz. Unchanged frames are not uploaded (CanvasRecorder).

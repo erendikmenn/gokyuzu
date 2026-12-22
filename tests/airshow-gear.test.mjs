@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Group, Vector3 } from 'three';
+import { createAirshowRig } from '../src/aircraft/airshow-rig.js';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 
@@ -12,6 +13,7 @@ for (const id of ['kaan', 'f35']) {
   const file = fileURLToPath(model.url);
   if (!fs.existsSync(file)) continue;
   const glb = glbJson(fs.readFileSync(file));
+  const shuts = glb.nodes.some(n => n.name === 'gear_slots');
   const at = nodePositions(glb, /^(contact_|eye_pilot|gear_|wheel_)/);
   const scene = new Group(), nodes = {};
   for (const [name, p] of Object.entries(at)) {
@@ -40,10 +42,26 @@ for (const id of ['kaan', 'f35']) {
     for (const { leg, wheel, door, radius, floor } of wheels) {
       assert.equal(leg.visible, gear > 0, 'gear stays in sight until the doors are shut');
       const bottom = wheel.getWorldPosition(new Vector3()).y - radius;
-      if (door.quaternion.w > .9999) assert.ok(!gear || bottom > floor + .06, `${id} ${leg.name} pokes out of the closed well`);
+      const closed = door.quaternion.w > .9999;
+      // KAAN's doors shut again once the legs are down and locked.
+      if (closed && !(shuts && gear > .98)) assert.ok(!gear || bottom > floor + .06, `${id} ${leg.name} pokes out of the closed well`);
+      if (shuts && gear === 1) assert.ok(closed, `${id} ${leg.name} has its door shut behind it`);
+      if (shuts && gear > .15 && gear < .86) assert.ok(door.quaternion.w < .7, `${id} ${leg.name} swings between open doors`);
       if (gear <= .15) assert.ok(bottom > floor + .06, `${id} ${leg.name} is not stowed before the doors move`);
       if (gear === 1) assert.ok(Math.abs(bottom - at[leg.name.replace('gear', 'contact')][1]) < .04);
     }
+  }
+}
+// The covers of the leg slots are in place only with the gear up.
+{
+  const scene = new Group();
+  for (const name of ['eye_pilot', 'contact_nose', 'contact_main_L', 'contact_main_R', 'gear_slots']) scene.add(Object.assign(new Group(), { name }));
+  const slots = scene.getObjectByName('gear_slots');
+  const rig = createAirshowRig(scene, { id: 'test', bounds: {}, gear: { nose: 1.5, main: 1.7, noseDoor: 1.7, mainDoor: 1.8, shut: true } });
+  for (const [gear, visible, y] of [[1, false], [.5, false], [.07, true], [0, true, 0]]) {
+    rig.update(1 / 60, { gear });
+    assert.equal(slots.visible, visible);
+    if (y !== undefined) assert.equal(slots.position.y, y);
   }
 }
 console.log('PASS airshow landing gear stows behind closed doors');

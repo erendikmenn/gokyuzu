@@ -29,7 +29,7 @@ try {
     await page.waitForFunction(({ id, night }) => {
       const g = window.__game;
       return g?.readyAt && g.aircraftId === id && !!g.night === night &&
-        g.rig?.cockpitReady && g.displays?.length === (id==='kaan'?2:1) && g.displays.every(d=>d.display.draws>0);
+        g.rig?.cockpitReady && g.displays?.length === 2 && g.displays.every(d=>d.display.draws>0);
     }, {id, night}, { timeout: 60000 });
     // Give the terrain streamer a chance to paint the scene outside the glass.
     await page.waitForTimeout(2200);

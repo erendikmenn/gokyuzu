@@ -1,6 +1,6 @@
 // Airbus A320neo (2 × CFM LEAP-1A) sound profile.
 import { clamp, db, linDb, sstep, xfade } from '../util.js';
-import { airframeLayers, COMMON_SHOTS } from './common.js';
+import { airframeLayers, COMMON_SHOTS, GEAR_SHOTS } from './common.js';
 import { egpws, fwcA320 } from '../alertlogic.js';
 
 export const FAN_REFS = [0.25, 0.58, 0.92];
@@ -16,16 +16,16 @@ export function airlinerEngineLayers(dir, o = {}) {
     })),
     { id: 'buzzsaw', file: `${dir}/buzzsaw`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.4, rear: 0.1 },
       ext: db(o.buzzDb ?? -3), int: db(o.buzzIntDb ?? -25),
-      gain: (s, e) => e.on * sstep(0.8, 0.93, e.n1s), rate: (s, e) => e.n1s / 0.95 },
+      gain: (s, e) => e.on * sstep(...(o.buzzFrom ?? [0.8, 0.93]), e.n1s), rate: (s, e) => e.n1s / 0.95 },
     { id: 'jet_lo', file: `${dir}/jet_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.jetIntDb ?? -13),
-      gain: (s, e) => e.on * xfade(e.n1s, JET_REFS, 0) * linDb(e.pow, 0, 0.8, -16, -5),
+      gain: (s, e) => e.on * e.lit * xfade(e.n1s, JET_REFS, 0) * linDb(e.pow, 0, 0.8, -16, -5),
       rate: (s, e) => 0.92 + 0.14 * e.pow, lp: (s, e) => 2200 + 9000 * e.pow },
     { id: 'jet_hi', file: `${dir}/jet_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.jetIntDb ?? -13),
-      gain: (s, e) => e.on * xfade(e.n1s, JET_REFS, 1) * linDb(e.pow, 0.2, 1, -10, 0),
+      gain: (s, e) => e.on * e.lit * xfade(e.n1s, JET_REFS, 1) * linDb(e.pow, 0.2, 1, -10, 0),
       rate: (s, e) => 0.9 + 0.12 * e.pow },
     { id: 'reverse', file: `${dir}/reverse`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.9, rear: 0.6 },
       ext: db(o.revDb ?? 0), int: db(-15),
-      gain: (s, e) => e.on * e.rev * (0.3 + 0.7 * sstep(0.1, 0.7, e.pow)), rate: (s, e) => 0.92 + 0.12 * e.pow },
+      gain: (s, e) => e.on * e.lit * e.rev * (0.3 + 0.7 * sstep(0.1, 0.7, e.pow)), rate: (s, e) => 0.92 + 0.12 * e.pow },
     { id: 'apu', file: `${dir}/apu`, emitter: 'apu', dir: { front: 0.6, side: 1, rear: 1 }, ext: db(o.apuDb ?? -10), int: db(-34),
       gain: (s) => (s.dead ? 0 : s.onGround * (1 - sstep(8, 20, s.gs)) * (1 - 0.7 * sstep(0.3, 0.6, s.pow))), tau: 1.5 },
   ];
@@ -40,14 +40,17 @@ export default {
     air: { offset: [0, 0, 0], ref: 50 },
   },
   interior: { lp: 700, q: 0.5, engineDb: 0 },
-  exteriorDb: 0,
+  exteriorDb: -2.5,
   layers: [
-    ...airlinerEngineLayers('a320neo', { fanDb: -1, buzzDb: -6 }),
+    // LEAP-1A: 18 broad composite blades, a quiet, wide rush; the buzz-saw only close to take-off thrust
+    ...airlinerEngineLayers('a320neo', { fanDb: -2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -4, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
-      flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorDb: -16, rollDb: -13,
-      gearDragDb: -9, buffetDb: -4 }),
+      flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
+      gearDragDb: -3, buffetDb: -4 }),
+    // the power transfer unit under the cabin floor: the 'barking dog'
+    { id: 'ptu', file: 'common/ptu', onDemand: true, emitter: 'air', dir: 'omni', ext: db(-9), int: db(-16), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.ptu || 0), tau: 0.03 },
   ],
-  shots: { ...COMMON_SHOTS },
+  shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow' },
   // FWC (callouts, RETARD, chimes, C-chord, STALL, SPEED SPEED SPEED) + Honeywell EGPWS modes 1-5; cavalry charge on
   // A/P disconnect (once with the pushbutton click, looped until acknowledged when involuntary)
   alerts: {
@@ -56,5 +59,5 @@ export default {
     systems: [() => fwcA320('a320neo'), () => egpws('a320neo', { tad: 'v_terrainahead_pullup' })],
   },
   gpwsLandIdx: 4,                 // EGPWS landing flaps: CONF 3 or FULL
-  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false },
+  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSteps: { open: 0.18, lock: 0.85, shut: true }, ptu: true },
 };

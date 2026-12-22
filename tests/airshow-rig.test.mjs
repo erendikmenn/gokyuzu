@@ -90,4 +90,30 @@ const burn = exhaust((n) => jets[+n.at(-1) - 1], { radius: .46, throat: .37, dep
 const flame = (i) => jets[i].getObjectByProperty('isMesh', true);
 burn({ engines: [{ n1: 1, afterburner: 1 }, { n1: .65 }] }, 1, false);
 assert.ok(flame(0).visible && !flame(1).visible);
+// Nozzle flaps: narrow at full dry thrust, wide at idle and with afterburner; the hinge line stays, the flame follows.
+{
+  const jet = new THREE.Group(), add = (name, child = new THREE.Group()) => jet.add(Object.assign(child, { name }));
+  for (const name of ['eye_pilot', 'contact_nose', 'contact_main_L', 'contact_main_R', 'nozzle_1', 'nozzle_2']) add(name);
+  const ring = () => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([.6, 0, 0, .4, 0, .8, 0, -.4, .8], 3));
+  for (const name of ['petals_1', 'petals_2']) add(name, new THREE.Mesh(ring()));
+  const rig = createAirshowRig(jet, { id: 'test', bounds: {}, nozzle: { radius: .55, throat: .5, depth: .6, open: .15, flap: .8 } });
+  const flaps = jet.getObjectByName('petals_1').geometry.attributes.position, flame = jet.getObjectByName('flame_1');
+  const run = (engine, seconds) => { for (let t = 0; t < seconds; t += .05) rig.update(.05, { engines: [engine, engine] }); };
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} ${b}`);
+  run({ n1: 1, afterburner: 0, nozzle: 0 }, .1);
+  near(flaps.getX(1), .4);
+  near(flame.scale.x, .4 / .55);
+  const still = flaps.version;
+  run({ n1: 1, afterburner: 0, nozzle: 0 }, .5);
+  assert.equal(flaps.version, still, 'nothing is uploaded while the nozzle rests');
+  run({ n1: 1, afterburner: 1, nozzle: 1 }, .4);
+  assert.ok(flaps.getX(1) > .44 && flaps.getX(1) < .52, 'the flaps take their time');
+  run({ n1: 1, afterburner: 1, nozzle: 1 }, 1);
+  near(flaps.getX(1), .55);
+  near(flaps.getY(2), -.55);
+  near(flaps.getX(0), .6);
+  near(flame.scale.x, 1);
+  run({ n1: .7 }, 2);
+  assert.ok(flaps.getX(1) > .47 && flaps.getX(1) < .54, 'open at idle');
+}
 console.log('PASS airshow model pivots, gear, constant lighting, lazy flight deck, glass and flames');

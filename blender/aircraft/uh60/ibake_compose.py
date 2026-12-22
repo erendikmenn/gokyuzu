@@ -19,9 +19,9 @@ os.makedirs(OUT, exist_ok=True)
 # light factor: irradiance under the overcast bake sky (1 ~ open sky overhead) -> multiplier on the albedo.
 # The game adds its own sun + fill on top, so the bake mainly carries occlusion, contact shadows and window gradients.
 L_REF = float(os.environ.get('IB_LREF', 1.0))        # x the group's 80th-percentile irradiance
-L_GAMMA = float(os.environ.get('IB_LGAMMA', 0.6))
-L_FLOOR = float(os.environ.get('IB_LFLOOR', 0.10))
-L_MAX = float(os.environ.get('IB_LMAX', 1.12))
+L_GAMMA = float(os.environ.get('IB_LGAMMA', 0.55))
+L_FLOOR = float(os.environ.get('IB_LFLOOR', 0.17))
+L_MAX = float(os.environ.get('IB_LMAX', 1.2))
 
 
 def lin_to_srgb(c):

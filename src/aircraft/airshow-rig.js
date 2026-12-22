@@ -126,7 +126,7 @@ const FLAME_FS = /* glsl */`
 const DIAMOND = [[1.9, 0xfffae0, 0xffd090], [1.25, 0xffeec4, 0xffbc70], [.75, 0xffd89a, 0xffa050], [.42, 0xffbe74, 0xff8438], [.22, 0xffa558, 0xff6c28]];
 
 /** radius: exit radius [m]; throat / depth: radius and distance ahead of the exit of the dark face inside the nozzle. */
-function flameGeometry({ radius, throat, depth }) {
+export function flameGeometry({ radius, throat, depth }) {
   const data = { position: [], normal: [], uv: [], aFlame: [], aHot: [], aCool: [] }, index = [];
   const layer = (nu, nv, flame, hot, cool, at) => {
     const base = data.position.length / 3, h = new THREE.Color(hot).toArray(), c = new THREE.Color(cool).toArray();
@@ -172,21 +172,64 @@ function flameGeometry({ radius, throat, depth }) {
   return geo;
 }
 
-/** Flames at nozzle_1 and nozzle_2 (+Z = aft), one draw an engine; node(name) finds them. Returns update(visual, time, hide). */
-export function exhaust(node, nozzle) {
-  const geo = flameGeometry(nozzle);
+/** One per engine. uAB: afterburner 0..1, uGlow: heat of the nozzle. The F-22 uses it too. */
+export function flameMaterial() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uAB: { value: 0 }, uGlow: { value: 0 } },
+    vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
+    ...additive, side: THREE.DoubleSide, fog: false,
+  });
+  material.forceSinglePass = true;
+  material.customProgramCacheKey = () => 'airshow-flame';   // (the node path's port key, world-sf/node/aircraft.js)
+  return material;
+}
+
+// Nozzle flaps that open: `petals_1/2` pivot at the hinge line, the exit edge moves out by nozzle.open metres. One mesh
+// an engine, bent on the CPU and only while it moves. Returns the opening 0..1 of engine i (1 without such flaps).
+function petals(node, nozzle, moving) {
+  const sets = [1, 2].map(i => {
+    const part = nozzle.open && node('petals_' + i), meshes = [];
+    part?.traverse(o => { if (o.isMesh) meshes.push(o); });
+    if (!meshes.length) return null;
+    moving.add(part);
+    return { now: -1, meshes: meshes.map(({ geometry }) => ({ geometry, rest: geometry.attributes.position.clone() })) };
+  });
+  const shape = (set, open) => {
+    for (const { geometry, rest } of set.meshes) {
+      const p = geometry.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const x = rest.getX(k), y = rest.getY(k), z = rest.getZ(k), r = Math.hypot(x, y);
+        if (z <= 0 || r < 1e-4) continue;
+        const grow = 1 + open * nozzle.open * z / nozzle.flap / r;
+        p.setXY(k, x * grow, y * grow);
+      }
+      p.needsUpdate = true;
+    }
+  };
+  for (const set of sets) for (const { geometry } of set?.meshes || []) geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, nozzle.flap / 2), 2 * nozzle.radius);
+  return (i, e, dt) => {
+    const set = sets[i];
+    if (!set) return 1;
+    // Wide at idle, narrow at full dry thrust, wide again with afterburner (as in f16/model.js).
+    const ab = clamp(e.afterburner || 0), n1 = clamp(e.n1 ?? e.throttle ?? 0);
+    const to = Number.isFinite(e.nozzle) ? clamp(e.nozzle) : ab > .01 ? .3 + .7 * ab : clamp((.96 - n1) / .28) * .7;
+    const next = set.now < 0 ? to : set.now + Math.max(-1.2 * dt, Math.min(1.2 * dt, to - set.now));
+    if (Math.abs(next - set.now) > 1e-4) shape(set, set.now = next);
+    return set.now;
+  };
+}
+
+/**
+ * Flames at nozzle_1 and nozzle_2 (+Z = aft), one draw an engine; node(name) finds them. `moving` (a Set) receives the
+ * flaps of a nozzle that has `open`. Returns update(visual, time, hide, dt); dt is needed for such flaps only.
+ */
+export function exhaust(node, nozzle, moving) {
+  const geo = flameGeometry(nozzle), opening = petals(node, nozzle, moving);
   const parts = [];
   for (let i = 1; i <= 2; i++) {
     const anchor = node('nozzle_' + i);
     if (!anchor) continue;
-    const material = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uAB: { value: 0 }, uGlow: { value: 0 } },
-      vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
-      ...additive, side: THREE.DoubleSide, fog: false,
-    });
-    material.forceSinglePass = true;
-    material.customProgramCacheKey = () => 'airshow-flame';   // (the node path's port key, world-sf/node/aircraft.js)
-    const flame = new THREE.Mesh(geo, material);
+    const flame = new THREE.Mesh(geo, flameMaterial());
     flame.name = 'flame_' + i;
     flame.visible = false;
     flame.renderOrder = 11;
@@ -194,10 +237,12 @@ export function exhaust(node, nozzle) {
     anchor.add(flame);
     parts.push(flame);
   }
-  return (v, t, inside) => {
+  return (v, t, inside, dt) => {
     let burning = false;
     for (let i = 0; i < parts.length; ++i) {
       const e = v.engines?.[i] || empty, u = parts[i].material.uniforms;
+      const wide = 1 - (1 - opening(i, e, dt)) * (nozzle.open || 0) / nozzle.radius;
+      parts[i].scale.set(wide, wide, 1);
       const level = clamp(e.afterburner || 0), n1 = clamp(e.n1 ?? e.throttle ?? 0);
       const heat = clamp((n1 - .74) / .2);     // (idle is N1 .68–.70)
       parts[i].visible = !inside && (level > .004 || heat > 0);
@@ -213,9 +258,13 @@ export function exhaust(node, nozzle) {
 
 export function createAirshowRig(scene, {
   id, bounds, axes = {}, noseRadius = .32, mainRadius = .45, canopyAngle = -.65,
+  // radius: widest exit. Flaps that move also give `open` (travel of their edge) and `flap` (their length).
   nozzle = { radius: .515, throat: .5, depth: .6 },
-  // Travel in radians. The legs swing forward into their wells before the doors move.
+  // Travel in radians. The legs swing forward into their wells before the doors move. `shut`: the doors
+  // close again behind the lowered legs, and `gear_slots`, the covers the legs pass through, lift into the wells.
   gear = { nose: 1.53, main: 1.78, noseDoor: 1.75, mainDoor: 1.85 },
+  // The pilot's stick at full pitch and full roll.
+  stickTravel = [.26, .24],
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -273,7 +322,12 @@ export function createAirshowRig(scene, {
       }
     };
   });
-  const lit = lighting(object, node), glow = exhaust(node, nozzle);
+  const slots = gear.shut && node('gear_slots');
+  if (slots) {
+    moving.add(slots);
+    slots.userData.y0 = slots.position.y;
+  }
+  const lit = lighting(object, node), glow = exhaust(node, nozzle, moving);
   const lite = node('interior_lite'), pilot = node('pilot');
   const panes = [];
   scene.traverse(o => {
@@ -345,8 +399,13 @@ export function createAirshowRig(scene, {
   function update(dt, v) {
     t += dt;
     const handle = clamp(v.gear ?? 1);
-    const down = ease((handle - .15) / .78);
-    const doors = ease(handle / .17);
+    const down = ease((handle - .15) / (gear.shut ? .7 : .78));
+    let doors = ease(handle / (gear.shut ? .15 : .17));
+    if (slots) {
+      slots.position.y = slots.userData.y0 + .3 * doors;
+      slots.visible = doors < 1;
+    }
+    if (gear.shut) doors *= 1 - ease((handle - .87) / .13);
     wings[0](v, doors);
     wings[1](v, doors);
     const angle = (v.canopy || 0) * canopyAngle;
@@ -355,8 +414,8 @@ export function createAirshowRig(scene, {
     steer(-(v.steer || 0));
     for (const wheel of wheels) wheel(dt, v, down, handle > 0);
     lit(t, v.lights || empty, down > .95);
-    glow(v, t, inside);
-    if (inside && stick) stick.rotation.set(.26 * (v.elevator || 0), 0, -.24 * (v.aileron || 0));
+    glow(v, t, inside, dt);
+    if (inside && stick) stick.rotation.set(stickTravel[0] * (v.elevator || 0), 0, -stickTravel[1] * (v.aileron || 0));
     if (inside && lever) lever.rotation.x = .35 - .66 * (v.engines?.[0]?.throttle || 0);
     if (inside) arms?.();
   }

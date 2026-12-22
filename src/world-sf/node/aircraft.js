@@ -4,7 +4,7 @@ import {
   Fn, If, Discard, vec2, vec3, vec4, float, positionGeometry, positionView, normalViewGeometry, varying, materialReference,
   materialColor, smoothstep, clamp, mix, max, min, abs, pow, length, normalize, dot, atan, floor, fract, sin, exp, select,
   uv, property, diffuseColor, reference, positionLocal, dFdx, dFdy, exp2, log2, ceil,
-  attribute, varyingProperty, cameraPosition, cross, sqrt, step,
+  attribute, varyingProperty, cameraPosition, cross, sqrt, step, cos, cameraViewMatrix,
 } from 'three/tsl';
 import { registerPort, withSource } from '../../core/node-ports.js';
 
@@ -14,17 +14,18 @@ const HALF_PI = 1.5707963;
 
 // ---- uh60/model.js: motion-blurred rotor disc (rotorGLSL + makeRotorDiscMaterial), key 'uh60rotor-<xz|yz>' ------------
 const ROTOR_U = ['uPsi', 'uDelta', 'uFade', 'uR', 'uRoot', 'uChord', 'uTip', 'uSweep', 'uTaper', 'uCuffR', 'uCuffW', 'uBase',
-  'uGhost', 'uRing', 'uFres', 'uMaxA'];
-/** rotorDensity of rotorGLSL at the disc-local position p: { dens, tip } */
+  'uFres', 'uMaxA', 'uRim'];
+/** rotorDensity of rotorGLSL at the disc-local position p */
 function rotorDensity(p, xz, U) {
   const chord = (r) => {
     const k = max(r.sub(U.uTip).div(U.uR.sub(U.uTip)), 0);
     const c = select(r.greaterThan(U.uTip), U.uChord.mul(float(1).sub(U.uTaper.mul(pow(k, 1.2)))), U.uChord);
-    return select(r.lessThan(U.uRoot), U.uCuffW, c);
+    return mix(U.uCuffW, c, smoothstep(U.uCuffR.add(U.uRoot.sub(U.uCuffR).mul(0.4)), U.uRoot.mul(1.12), r));
   };
   const bladeCov = (rel, r) => {
     const c = chord(r);
-    const off = select(r.greaterThan(U.uTip), r.sub(U.uTip).mul(U.uSweep).negate(), select(r.lessThan(U.uRoot), U.uCuffW.mul(0.5).sub(c.mul(0.25)), float(0)));
+    const off = select(r.greaterThan(U.uTip), r.sub(U.uTip).mul(U.uSweep).negate(), float(0))
+      .add(U.uCuffW.mul(0.5).sub(c.mul(0.25)).mul(float(1).sub(smoothstep(U.uCuffR, U.uRoot.mul(1.12), r))));
     const s = rel.mul(r);
     const a = s.sub(off.add(c.mul(0.25))), b = s.sub(off.sub(c.mul(0.75)));
     const d = max(U.uDelta.mul(r), 1e-4);
@@ -34,16 +35,12 @@ function rotorDensity(p, xz, U) {
   const th = xz ? atan(p.z.negate(), p.x) : atan(p.z, p.y);
   const x = th.sub(U.uPsi);
   const u = x.sub(floor(x.div(HALF_PI)).mul(HALF_PI));   // (GLSL mod: WGSL % truncates)
-  const ghost = clamp(bladeCov(u, r).add(bladeCov(u.sub(HALF_PI), r)), 0, 1);
+  const fan = clamp(bladeCov(u, r).add(bladeCov(u.sub(HALF_PI), r)).add(bladeCov(u.sub(2 * HALF_PI), r)), 0, 1)
+    .mul(float(1).sub(U.uRim.mul(smoothstep(U.uR.mul(0.93), U.uR, r))));
   const solidity = chord(r).mul(4).div(r.mul(6.2831853));
   const edge = rs(U.uR, U.uR.mul(0.88), r).mul(smoothstep(U.uCuffR, U.uCuffR.add(U.uR.mul(0.25)), r));
-  const disc = min(solidity, 0.075).mul(r.div(U.uR).mul(0.2).add(0.8)).mul(edge);
-  const tip0 = smoothstep(U.uR.mul(0.94), U.uR.mul(0.985), r).mul(float(1).sub(smoothstep(U.uR.mul(0.99), U.uR, r)));
   const outside = r.greaterThan(U.uR).or(r.lessThan(U.uCuffR));
-  return {
-    dens: select(outside, float(0), U.uBase.mul(disc).add(U.uGhost.mul(ghost)).add(U.uRing.mul(tip0))),
-    tip: select(outside, float(0), tip0),
-  };
+  return select(outside, float(0), fan.add(U.uBase.mul(min(solidity, 0.075)).mul(edge)));
 }
 
 // three's alpha-hash threshold (r187 NodeMaterial alphaHash / GLSL alphahash_fragment; not exported by three/tsl)
@@ -68,13 +65,13 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
   const U = Object.fromEntries(ROTOR_U.map((k) => [k, UD(k)]));
   const p = varying(positionGeometry);
   nm.colorNode = Fn(() => {
-    const { dens, tip } = rotorDensity(p, xz, U);
+    const dens = rotorDensity(p, xz, U);
     // fresnel-like term: a disc seen edge-on shows much more blade per pixel
     const cosv = abs(dot(normalize(normalViewGeometry), normalize(positionView.negate())));
     const fres = U.uFres.mul(pow(float(1).sub(cosv), 4)).add(1);
     const a = clamp(dens.mul(fres), 0, U.uMaxA).mul(U.uFade).toVar();
     If(a.lessThan(0.004), () => { Discard(); });
-    return vec4(mix(materialColor.rgb, vec3(0.30), tip.mul(0.55)), a);
+    return vec4(materialColor.rgb, a);
   })();
   // the disc's faint shadow with blade streaks (WebGL: customDepthMaterial 'uh60rotor-depth-*', hashed alpha from the
   // same density without the view term). three's shadow pass draws every caster with one shadow material and takes a
@@ -88,7 +85,7 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
     const S = Object.fromEntries(ROTOR_U.map((k) => [k, reference('value', 'float', u[k])]));
     m.maskShadowNode = Fn(() => {
       const pos = positionLocal;
-      const { dens } = rotorDensity(pos, xz, S);
+      const dens = rotorDensity(pos, xz, S);
       const a = clamp(dens.mul(0.7), 0, S.uMaxA).mul(S.uFade);
       return a.greaterThanEqual(alphaHashThreshold(pos));
     })();
@@ -96,6 +93,45 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
   }
   return nm;
 }, 'uh60 rotor disc');
+
+// ---- uh60/wash.js: rotor downwash (VS / FS), key 'uh60-wash' ------------------------------------------------------------
+// instanced puffs moving from their own phase; the mesh's world matrix is the identity: the local position is the world one
+registerPort('uh60-wash', (m) => {
+  const nm = withSource(new MeshBasicNodeMaterial(), m);
+  const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
+  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float');
+  const uC = S('uC', 'vec3'), uVel = S('uVel', 'vec3'), uSlope = S('uSlope', 'vec2');
+  const uCol = S('uCol', 'vec3'), uSun = S('uSun', 'vec3'), uAmb = S('uAmb', 'vec3');
+  const aSeed = attribute('aSeed', 'vec4');
+  const vA = varyingProperty('float', 'vWashA'), vUv = varyingProperty('vec2', 'vWashUv');
+  const vSeed = varyingProperty('float', 'vWashSeed'), vUp = varyingProperty('float', 'vWashUp');
+  nm.positionNode = Fn(() => {
+    const rate = aSeed.z.mul(0.4).add(0.8);
+    const t = fract(uTime.mul(rate).div(uLife).add(aSeed.y)), age = t.mul(uLife).div(rate);
+    const r = uR.mul(pow(t, 0.7).mul(1.75).mul(aSeed.w.mul(0.7).add(0.65)).add(0.55)), a = aSeed.x.add(t.mul(0.35));
+    const o = vec2(cos(a), sin(a)).mul(r).sub(uVel.xz.mul(age).mul(0.85));
+    const size = mix(0.9, 4.4, t).mul(aSeed.z.mul(0.6).add(0.7));
+    const up = size.mul(0.32).add(t.mul(t).mul(2.6).mul(aSeed.w.add(0.25)));
+    const p = vec3(uC.x.add(o.x), uC.y.add(dot(uSlope, o)).add(up), uC.z.add(o.y));
+    const dCam = length(cameraPosition.sub(p));
+    vA.assign(uK.mul(smoothstep(0, 0.14, t)).mul(pow(float(1).sub(t), 1.4)).mul(smoothstep(uNear, uNear.mul(3.5), dCam)));
+    const right = vec3(cameraViewMatrix[0].x, cameraViewMatrix[1].x, cameraViewMatrix[2].x);
+    const upV = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y);
+    vUv.assign(positionGeometry.xy);
+    vSeed.assign(aSeed.y.mul(40).add(t.mul(1.6)));
+    vUp.assign(up.add(upV.y.mul(positionGeometry.y).mul(size)));
+    return p.add(right.mul(positionGeometry.x).add(upV.mul(positionGeometry.y)).mul(size).mul(step(0.004, vA)));
+  })();
+  nm.colorNode = Fn(() => {
+    const n = sin(vUv.x.mul(4.3).add(vSeed)).mul(sin(vUv.y.mul(5.1).sub(vSeed.mul(1.3))))
+      .add(sin(vUv.x.mul(9).sub(vUv.y.mul(7)).add(vSeed.mul(2.1))).mul(0.5));
+    const e = float(1).sub(smoothstep(0, 1, length(vUv).mul(n.mul(0.16).add(1))));
+    const a = vA.mul(e).mul(n.mul(0.18).add(0.82)).mul(clamp(vUp.mul(1.6), 0, 1));
+    Discard(a.lessThan(0.004));
+    return vec4(uCol.mul(uSun.mul(vUv.y.mul(0.1).add(0.3)).add(uAmb.mul(1.1))), a);
+  })();
+  return nm;
+}, 'uh60 rotor wash');
 
 // ---- f16/model.js: canopy glass (canopyGlassMaterial), key 'f16-canopy-glass' -------------------------------------
 // The patch replaces opaque_fragment with (totalDiffuse · alpha + specular + emissive, alpha) and drops
