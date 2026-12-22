@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createTankerFlight } from '../src/refuel/tanker-flight.js';
 import { NOTICE, placeTanker } from '../src/refuel/track.js';
 import { chooseBase } from '../src/refuel/bases.js';
-import spec, { REFUEL_IAS } from '../src/refuel/kc135-spec.js';
+import spec, { CG_Z, REFUEL_IAS } from '../src/refuel/kc135-spec.js';
+import { GROUND_Y, loadTanker } from '../src/refuel/kc135-rig.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
 const KT = 0.514444, DT = 1 / 60;
@@ -16,6 +17,16 @@ function begin(map, x, z, track, altitude = 3500, height = null) {
   const world = { getGroundHeight: height || (() => base.ref.elevation - 3), isWater: () => false };
   const s = placeTanker({ x, z, track, lead: 6000 }, box);
   return createTankerFlight({ world, runways, box, start: { x: s.x, z: s.z, altitude, heading: s.heading } });
+}
+
+// ---- the flight data stand on the drawn aircraft's wheels
+{
+  const rig = await loadTanker(null);
+  for (const [i, name] of ['gear_nose', 'gear_main_L', 'gear_main_R'].entries()) {
+    const c = spec.contacts[i].position, g = rig.root.getObjectByName(name);
+    assert.ok(Math.abs(c.y - GROUND_Y) < 0.01);
+    if (g) assert.ok(Math.abs(g.position.x - c.x) < 0.3 && Math.abs(g.position.z - (c.z + CG_Z)) < 0.8, `${name} at ${g.position.z}`);
+  }
 }
 
 // ---- on the track: ten minutes at one speed and height, every turn announced and gentle
@@ -86,7 +97,7 @@ for (const [map, x, z, h] of [['sf', 0, -10000, 0], ['sf', 15000, -20000, 2], ['
   assert.ok(turned < 13, `${name}: taxies at ${turned.toFixed(1)} m/s`);
   assert.ok(jump < 0.05, `${name}: jumped ${jump.toFixed(2)} m in a frame`);
   assert.ok(Math.hypot(t.stand.x - t.position.x, t.stand.z - t.position.z) < 1, `${name}: on the stand`);
-  assert.ok(Math.abs(m.position.y - (t.base.level(t.position.x, t.position.z) + 3.9)) < 0.25, `${name}: on its wheels`);
+  assert.ok(Math.abs(m.position.y - (t.base.level(t.position.x, t.position.z) - GROUND_Y)) < 0.25, `${name}: on its wheels`);
   cost.push((performance.now() - t0) / n * 1000);
   // engines run down and it stays there
   const q = t.position.clone();

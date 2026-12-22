@@ -4,11 +4,12 @@
 // max transfer fuel 90,719 kg), CFM56-2B type data, Boeing 717-148 planform (wing 226 m², 35° sweep, MAC 6.15 m),
 // typical KC-135R approach speeds (Vref about 130 kt at 70 t, flaps 40).
 //
-// Body origin: the centre of gravity, CG_Z metres aft of the rig's origin (kc135-rig.js: the middle of the fuselage).
+// Body origin: the centre of gravity, CG_Z metres aft of the rig's origin (kc135-rig.js: the middle of the fuselage), so
+// 2.8 m ahead of that middle and 1.3 m ahead of the main wheels.
 const KT = 0.514444;
 
 /** The model's origin in the rig's frame (metres aft of the rig origin). */
-export const CG_Z = 1.9;
+export const CG_Z = -2.8;
 /** Air refuelling speed for fighters behind a KC-135 (IAS), and the breakaway / climb limits around it. */
 export const REFUEL_IAS = 310 * KT;
 
@@ -73,24 +74,24 @@ export default {
     thrustLineY: -0.9,               // (no thrust reversers on the F108)
   },
 
-  // wheelbase 14.6 m, main bogie track 6.72 m (kc135-rig.js gear, minus CG_Z)
+  // wheelbase 13.9 m, main bogie track 6.73 m, wheels down to the rig's GROUND_Y (tests/refuel-tanker.test.mjs compares them)
   gear: {
     staticCompression: 0.25, bumpStop: 0.35, stroke: 0.45, damping: 0.7, extendTime: 10, retractTime: 10,
     steerMax: 60, steerPedal: 7, rollingFriction: 0.015, rollingFrictionGrass: 0.05, brakeFriction: 0.4,
     lateralFriction: 0.7, breakaway: 0.015, maxSink: 4.0,
   },
   contacts: [
-    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -3.9, z: -11.4 - CG_Z } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -3.36, y: -3.9, z: 3.2 - CG_Z } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 3.36, y: -3.9, z: 3.2 - CG_Z } },
+    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -3.606, z: -15.43 - CG_Z } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -3.365, y: -3.606, z: -1.51 - CG_Z } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 3.365, y: -3.606, z: -1.51 - CG_Z } },
   ],
   structure: {
-    tail: { z: 15.5, strikeDeg: 11.0 },
-    nose: { z: -20.0, height: 2.2 },
-    belly: { z: 0, height: 1.5 },
-    nacelle: { x: 8.3, z: -4.5, clearance: 0.9 },
-    wingtip: { x: 19.9, z: 6.5, height: 4.6 },
-    top: { height: 12.7, z: 17 },
+    tail: { z: 17.6 - CG_Z, strikeDeg: 10.5 },
+    nose: { z: -20.0 - CG_Z, height: 2.2 },
+    belly: { z: -CG_Z, height: 1.2 },
+    nacelle: { x: 8.3, z: -6.9 - CG_Z, clearance: 0.7 },
+    wingtip: { x: 19.9, z: 6.5 - CG_Z, height: 4.1 },
+    top: { height: 12.7, z: 17.5 - CG_Z },
     maxTouchdownBank: 25,
   },
 
