@@ -14,10 +14,29 @@
  ],
  "liveries": {
   "f16": [
-   "soloturk"
+   "atmaca",
+   "ayyildiz",
+   "gri",
+   "kaplan2014",
+   "kaplan2014mavi",
+   "kaplan2016",
+   "soloturk",
+   "soloturkgri"
   ],
   "nf5": [
    "turkishstars"
+  ],
+  "f4": [
+   "50yil",
+   "60yil",
+   "ataturk",
+   "kamuflaj",
+   "nato70",
+   "panter",
+   "panterler"
+  ],
+  "uh60": [
+   "kkk"
   ]
  },
  "default": {
