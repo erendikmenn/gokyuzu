@@ -7,9 +7,11 @@
 //   each frame in the cockpit view, after the controls:  arms?.(); parts?.update();
 //
 // `cabin` must be the node whose `visible` the model switches (the batches hang on it), and materials must have their final
-// settings before. One draw needs WEBGL_multi_draw (Chrome, Safari); elsewhere three.js draws the slots one by one, as before.
+// settings before. A cockpit that moves on to another rig (the stand-in's, app/main.js swapAircraft) keeps its batches: a second
+// call for the same `cabin` returns the first result. One draw needs WEBGL_multi_draw (Chrome, Safari); elsewhere three.js draws the slots one by one, as before.
 import * as THREE from 'three';
 
+const made = new WeakMap();   // cabin → its batches
 const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.attributes[n]; return n + a.itemSize + a.array.constructor.name + a.normalized; }).join();
 
 /**
@@ -18,6 +20,8 @@ const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.
  * @returns { update(), meshes, dispose() } or null when there is nothing to join
  */
 export function batchParts(cabin, nodes) {
+  const had = made.get(cabin);
+  if (had) { had.update(true); return had; }
   const lists = new Map(), seen = new Set();
   for (const n of nodes) n?.traverse((o) => {
     if (!o.isMesh || o.isBatchedMesh || o.isSkinnedMesh || seen.has(o) || Array.isArray(o.material) || !o.geometry.index) return;
@@ -57,7 +61,9 @@ export function batchParts(cabin, nodes) {
     }
   }
   update(true);
-  return { update, meshes, dispose() { for (const b of meshes) { b.removeFromParent(); b.dispose(); } } };
+  const parts = { update, meshes, dispose() { made.delete(cabin); for (const b of meshes) { b.removeFromParent(); b.dispose(); } } };
+  made.set(cabin, parts);
+  return parts;
 }
 
 /** The nodes of these names and everything the crew wears (material 'crew'), as batchParts() wants them. */
