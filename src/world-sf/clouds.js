@@ -8,7 +8,7 @@ import { cityLights } from './night_sky.js';
 import { createCloudVolume, SLICES } from './cloud-volume.js';
 import { createCloudMarch } from './cloud-march.js';
 import { shadeGround, wetPavements, sunAt } from './cloud-ground.js';
-import { createCloudRain } from './cloud-rain.js';
+import { createCloudRain, rainTriangles } from './cloud-rain.js';
 import { createStorm, stormUniforms } from './cloud-storm.js';
 import { createNearRain } from './rain-near.js';
 import { createWetGlass } from './rain-glass.js';
@@ -85,7 +85,7 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
   };
   const field = clouds.field = createCloudField({ kind: wanted.kind, seed: wanted.seed, keepClear: clearPlaces(state.world.runways?.airports, cityLights(state.choice && state.choice.map)) });
   const peaks = clouds.peaks = createPeaks(state.world.terrain, field);
-  const rainMesh = field.rains ? new THREE.Mesh(mesh.geometry) : null; if (rainMesh) rainMesh.name = 'clouds-rain';
+  const rainMesh = field.rains ? new THREE.Mesh(rainTriangles()) : null; if (rainMesh) rainMesh.name = 'clouds-rain';
   let noise, volume, march, rain = null, ground = null, wetten = null, storm = null, near = null, glass = null, sound = null, left = 1, then = 0; const speed = new THREE.Vector3(), pace = new THREE.Vector3(), rigWas = new THREE.Vector3(1e9, 0, 0); const last = new THREE.Vector3(1e9, 0, 0), clear = new THREE.Color();
   clouds.stage = stageOf({
     rain: rainMesh, needsDepth: () => peaks.near(camera.position), below: () => camera.position.y < peaks.low,
