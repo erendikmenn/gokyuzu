@@ -151,11 +151,14 @@ function close(loader, p) {
 }
 
 // ------------------------------------------------------------------ batches
-/** All meshes under `scene` in one BatchedMesh per material. The nodes stay as empty objects and drive their slots. */
-function batched(scene, materials, center, radius) {
+/**
+ * All meshes under `scene` in one BatchedMesh per material. The nodes stay as empty objects and drive their slots.
+ * Meshes of a material without an entry in `materials`, or refused by `keep`, are left out (their node stays).
+ */
+function batched(scene, materials, center, radius, keep = () => true) {
   const byMat = new Map(), slots = new Map();
   scene.updateMatrixWorld(true);
-  scene.traverse((o) => { if (o.isMesh) (byMat.get(o.material.name) || byMat.set(o.material.name, []).get(o.material.name)).push(o); });
+  scene.traverse((o) => { if (o.isMesh && materials[o.material.name] && keep(o)) (byMat.get(o.material.name) || byMat.set(o.material.name, []).get(o.material.name)).push(o); });
   const out = new THREE.Group();
   out.name = scene.name + '_batches';
   for (const [name, list] of byMat) {
@@ -221,6 +224,22 @@ const whirl = () => dot(128, (x, y) => {
   return [k, k * 1.02, k * 1.06, 255 * .86 * clamp((r - .33) / .06) * clamp((1 - r) / .02)];
 });
 
+// The pressure window: dirt in the corners, fine scratches, a faint sheen across it.
+const pane = () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, n = 256, a = new Float32Array(n * n);
+  for (let i = 0; i < 200; i++) {
+    let x = rnd() * n, y = rnd() * n;
+    const t = rnd() * 6.28, l = 6 + rnd() * 46, k = .006 + .018 * rnd();
+    for (let j = 0; j < l; j += .5) { const u = x + Math.cos(t + j * .006) * j | 0, v = y + Math.sin(t + j * .006) * j | 0; if (u >= 0 && v >= 0 && u < n && v < n) a[v * n + u] = Math.max(a[v * n + u], k * (1 - j / l)); }
+  }
+  return dot(n, (x, y) => {
+    const i = Math.min(n - 1, (y * .5 + .5) * n | 0) * n + Math.min(n - 1, (x * .5 + .5) * n | 0), e = Math.max(Math.abs(x), Math.abs(y));
+    const sheen = Math.exp(-(((x * .8 + y - .5) / .22) ** 2)) * .030 + Math.exp(-(((x * .8 + y + .55) / .10) ** 2)) * .018;
+    return [214, 224, 230, 255 * (.012 + a[i] + sheen + .10 * Math.max(0, (e - .80) / .2) ** 2)];
+  });
+};
+
 // Director light panel: 2 x 16 cells of 16 px. Rows run aft; letters read upright for a pilot looking up and ahead.
 const FONT = {
   D: ['1110', '1001', '1001', '1001', '1001', '1001', '1110'], U: ['1001', '1001', '1001', '1001', '1001', '1001', '0110'],
@@ -283,7 +302,7 @@ function anchor(name, parent, p) {
 }
 function eyes(root, tip) {
   const operatorEye = anchor('operator_eye', root, [0, -1.42, 8.85]);
-  operatorEye.rotation.set(-.44, Math.PI, 0, 'YXZ');       // looks along its own -Z: aft and down
+  operatorEye.rotation.set(-.60, Math.PI, 0, 'YXZ');       // looks along its own -Z: aft and down
   const c = Math.cos(.524), s = Math.sin(.524), reach = TUBE + NOZZLE + 3.4;
   return {
     boomPivot: anchor('boom_pivot', root, BOOM_PIVOT), boomTip: tip, operatorEye,
@@ -373,7 +392,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
   const surf = Object.fromEntries(['flap_in', 'flap_out', 'spoiler_in', 'spoiler_out', 'aileron_in', 'aileron_out', 'elevator', 'ruddevator', 'door_main', 'gear_main', 'gear_bay'].map((k) => [k, pair(k)]));
   const noseDoors = [[N.door_nose_R, 1, false], [N.door_nose_L, -1, false], [N.door_nose_R_aft, 1, true], [N.door_nose_L_aft, -1, true]];
   let gear = -1, flaps = 0, on = false, night_ = night, station = null, wantStation = false, op = false, distance = 0, scaled = 0, gone = false;
-  let boomClock = time(), fanClock = boomClock, fanAngle = 0, pitchWas = .5, yawWas = 0, lift = 0, side = 0, directing = 'off';
+  let boomClock = time(), fanClock = boomClock, fanAngle = 0, pitchWas = .5, yawWas = 0, lift = 0, side = 0, directing = 'off', works = null, flow = 0, pull = 0, reachWas = 0;
 
   function lights() {
     const t = time(), cycle = t % 1.2, burst = on && (cycle < .05 || (cycle > .16 && cycle < .21)), beat = on && t % 1.1 < .13, down = on && gear > .5;
@@ -391,14 +410,34 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     wantStation = true;
     pack.stationFile().then((g) => {
       if (gone) return;
-      const list = {};
-      g.scene.traverse((o) => { if (o.isMesh) list[o.material.name] ??= o.material; });
-      const m = {};
-      for (const k in list) { m[k] = list[k].clone(); own.push(m[k]); m[k].emissiveIntensity = night_ ? 1 : 0; if (m[k].map) m[k].map.anisotropy = 8; }
-      station = batched(g.scene, m, new THREE.Vector3(0, -1.4, 9.4), 3);
+      const m = {}, shape = {};
+      g.scene.traverse((o) => { if (!o.isMesh) return; shape[o.name] = o.geometry; if (o.material.name === 'kc_op') m.kc_op ??= o.material.clone(); });
+      own.push(m.kc_op);
+      m.kc_op.emissiveIntensity = night_ ? 1 : 0;
+      m.kc_op.color.setScalar(1.6);                           // his eyes are used to the dark in there
+      if (m.kc_op.map) m.kc_op.map.anisotropy = 8;
+      station = batched(g.scene, m, new THREE.Vector3(0, -1.4, 9.4), 3, (o) => !o.name.startsWith('lit_'));
       station.name = 'operator_station';
-      station.traverse((o) => { if (o.isBatchedMesh) o.castShadow = o.receiveShadow = false; });
+      station.traverse((o) => { if (o.isBatchedMesh) o.castShadow = false; });
       settle(station.children.at(-1));
+      const P = find(station), plainMesh = (name, parent, options) => {
+        const o = new THREE.Mesh(shape[name], new THREE.MeshBasicMaterial({ toneMapped: false, ...options }));
+        own.push(o.material); parent.add(o);
+        return o;
+      };
+      const smear = pane();
+      tex.push(smear);
+      plainMesh('glass', station, { map: smear, transparent: true, depthWrite: false, toneMapped: true, opacity: night_ ? .12 : 1 }).renderOrder = 20;
+      const lit = [['ready', 0xdcecff], ['contact', 0x4dff86], ['disconnect', 0xffb02e]].map(([k, c]) => { const o = plainMesh('lit_' + k, P['lit_' + k], { color: c }); o.visible = false; return [k, o]; });
+      works = (pitch, yaw, reach, dt) => {
+        const D = Math.PI / 180, e = 1 - Math.exp(-dt * 5);
+        flow += ((directing === 'contact' ? .72 : 0) - flow) * (1 - Math.exp(-dt * 1.4));
+        turn(P.needle_az, Z, 4 * yaw); turn(P.needle_tel, Z, (135 - 270 * reach / BOOM_EXTEND) * D);
+        turn(P.needle_el, Z, (25 * D - pitch) * 4.8); turn(P.needle_flow, Z, (110 - 220 * flow) * D);
+        pull += (clamp((reach - reachWas) / dt * .22, -.22, .22) - pull) * e; reachWas = reach;
+        turn(P.lever, X, -pull); turn(P.stick, X, .45 * (lift + .10));
+        for (const [k, o] of lit) o.visible = directing === k;
+      };
       station.visible = op;
       root.add(station);
     }).catch((e) => { wantStation = false; console.warn('[refuel] operator station', e?.message || e); });
@@ -478,6 +517,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
         if (F.far_inner) F.far_inner.position.z = TUBE + reach;
         settle(F.far_boom);
       }
+      if (op) works?.(p, y, reach, dt);
       if (k < .5 && distance < 660) preload();              // someone is coming: have the operator's station ready
     },
     setDirectorLights({ vertical = 0, fore = 0, state = 'off' } = {}) {
