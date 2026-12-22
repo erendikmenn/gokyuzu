@@ -30,6 +30,9 @@ export class FlightView {
       _pool: { value: layout.groups.map(() => []) },                   // map groups: one record object per kind
       spec: { value: null, writable: true, enumerable: false },
       visual: { value: {}, writable: true, enumerable: false },
+      // the simulation time this pose belongs to, exact to the frame (visual.time counts whole sub-steps); what moves
+      // beside the aircraft in the same air (the tanker) has to follow this clock
+      simTime: { value: 0, writable: true, enumerable: false },
     });
     // persistent THREE objects (never replaced: the camera rig, the rig sync and the audio keep references)
     this.position = new THREE.Vector3();
@@ -67,6 +70,7 @@ export class FlightView {
 
   _copy(base) {
     const f64 = this._f64, L = this._L;
+    this.simTime = f64[base + SLOT.simTime];
     if (f64[base + SLOT.shapeSeq] !== this._shapeSeq) { this._shapeSeq = f64[base + SLOT.shapeSeq]; this._reshape(base); }
     const G = L.groups, M = this._m;
     for (let gi = 0; gi < G.length; gi++) {
