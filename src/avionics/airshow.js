@@ -319,7 +319,18 @@ function createWide(env) {
   };
 }
 
+// The symbols are light from far away: the pane goes wherever the pilot's head goes, so looking around,
+// a pull or a shake never takes the horizon line off the horizon. At rest again after each draw.
+function collimate(mesh, eye) {
+  if (!mesh?.isMesh || !eye || mesh.userData.collimated) return;
+  const rest = mesh.position.clone(), { onBeforeRender, onAfterRender } = mesh;
+  mesh.userData.collimated = true;
+  mesh.onBeforeRender = function (...a) { this.position.add(eye); this.updateMatrixWorld(); onBeforeRender?.apply(this, a); };
+  mesh.onAfterRender = function (...a) { onAfterRender?.apply(this, a); this.position.copy(rest); this.updateMatrixWorld(); };
+}
+
 function createGlass(env) {
+  collimate(env.opts.mesh, env.opts.eyeOffset);
   const cx = env.vw * .5, cy = env.vh * (env.opts.boresight ?? .42);
   const ppd = env.vh / (env.opts.fovDeg || 22);
   const k = Math.min(1, env.vw / 1340);
@@ -351,14 +362,6 @@ function createGlass(env) {
   };
   return (g, s) => {
     g.save();
-    const eye = env.opts.eyeOffset;
-    if (eye) {
-      // The game moves the pilot eye during a turn. Keep the floating
-      // projection centred with small head motions relative to the pane.
-      const d = env.vh / (2 * Math.tan(env.vh / (2*ppd) * DEG));
-      g.translate(clamp(eye.x*d/.72, -28, 28),clamp(-eye.y*d/.72, -31, 31));
-    }
-    g.save();
     clip(g, cx-span, 155, span*2, 579);
     g.translate(cx,cy);
     horizon(g, s, outline, ppd, false);
@@ -371,16 +374,16 @@ function createGlass(env) {
     heading(g,cx,125,s.hdg,glass,glass);
     scale(g,s.ias,left,1,10,'KT');
     scale(g,s.alt,right,-1,100,'FT');
-    // Runway lights and pale clouds can pass directly under this readout.
+    // Runway lights and pale clouds can pass directly under this readout. It shares the lowest
+    // row with Mach and g: any lower and it would lie on the coaming.
     const agl='AGL '+Math.round(s.agl);
     const width=(agl.length*38+26)*k;
-    box(g,cx-width*.5,875-58*k,width,72*k,'#08271287');
-    label(g,agl,cx,875,59*k,glass);
+    box(g,cx-width*.5,809-58*k,width,72*k,'#08271287');
+    label(g,agl,cx,809,59*k,glass);
     if (env.vw > 1330) {
       label(g,'M '+s.mach.toFixed(2),left+21,809,50,glass);
       label(g,s.g.toFixed(1)+' G',right,809,50,glass);
     }
-    g.restore();
   };
 }
 
