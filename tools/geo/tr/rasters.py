@@ -109,6 +109,9 @@ def pavement(end):
     return end.get('endElevation', end['elevation'])
 
 
+RIDGE = {('LTBV', '24')}   # a ridge right before this runway end: the cut opens to the sides like a valley, without walls
+
+
 def grade_airport(grid, h, field):
     """Grade the ground under all runways and join it to the local DEM.
 
@@ -143,6 +146,9 @@ def grade_airport(grid, h, field):
         above = np.maximum(a-cap, 0)
         # further out only what the surface model puts on the ground goes (woods, roofs): a real hill stays where it is
         spike = np.maximum(blend((1300-longitudinal)/600), blend((40-above)/25))
+        for end, before in ((p, f < 0), (q, f > rw['length'])):
+            if any((m['icao'], end['ident']) in RIDGE for m in field.get('members', [field])):
+                above = np.maximum(above-before*(np.maximum(0, lateral-rw['width']/2-80)*.25+np.maximum(0, longitudinal-700)*.1), 0)
         limit = np.minimum(limit, a - above*clearance*spike)
     members = field.get('members', [field])       # (neighbouring fields are graded together: cells.py joined)
     for f in members:
