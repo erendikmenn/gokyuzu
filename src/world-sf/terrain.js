@@ -9,7 +9,6 @@ import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, app
 import { NIGHTFX } from './night.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { isFar, setAnchor } from './terrain-far.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
@@ -19,6 +18,7 @@ import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terra
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
+import { isFar, setAnchor } from './terrain-far.js';
 
 let BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
 const Q = 64, NV = 65, NS = 67;          // quads, vertices per edge, samples per edge (1 border)
