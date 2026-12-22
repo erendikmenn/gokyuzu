@@ -30,10 +30,10 @@ NLG['z_axle'] = ZG + NLG['r_tire'] - 0.012
 # of level, along the lower skin (dihedral). Angle and hinge axis are the rig's (model.js MLG_RETRACT, mainAxis).
 MLG_RETRACT_DEG = 83.0
 MLG_AXIS_X = 0.063          # the hinge runs slightly inboard towards the front
-MLG_STAY = dict(y=2.20, z=-0.75, lug=1.30, f=0.425)    # anchor in the wing root, lug below the pivot, upper link / length
+MLG_STAY = dict(y=2.20, z=-0.82, lug=1.30, f=0.425)    # anchor in the wing root, lug below the pivot, upper link / length
 LEG_DOOR = dict(y0=2.28, y1=3.955, s0=17.38, s1=17.90)  # stowed: flush with the lower skin of the wing root (wing.leg_bay)
 NLG_RETRACT_DEG = 95.0
-MAIN_DOOR = dict(s0=16.36, s1=18.19, y_hinge=0.49, y_out=2.02)
+MAIN_DOOR = LY.MAIN_DOOR
 NOSE_BAY = dict(s0=2.30, s1=5.35, y=0.37, s_split=4.52)
 
 
@@ -384,7 +384,7 @@ def door_panel(name, P, t, col, outer, inner, uv=None):
     if sum((np.array(f.center) - mid) @ np.array(f.normal) for f in rim.data.polygons) < 0:
         geo.flip_normals(rim)
     geo.tint(skin, (1, 1, 1))
-    return geo.join([skin, geo.tint(back, PRIMER), geo.tint(rim, STEEL)], name)
+    return geo.join([skin, geo.tint(back, PRIMER), geo.tint(rim, (0.02, 0.02, 0.022))], name)      # (rubber seal)
 
 
 def main_door(side, col, mats):
@@ -396,12 +396,7 @@ def main_door(side, col, mats):
     ss = np.linspace(s0, s1, geo.NS(8, 4))
     P = np.array([[(side * yy, Yw(s), belly_bottom_z(s, yy)) for yy in ys] for s in ss])
 
-    def at(s, yy):                                                 # its place on the belly sheet (fuselage.belly_fairing)
-        by, _ = FU.belly_half(s)
-        k = int(np.argmax(by))
-        v = np.interp(yy, by[k:][::-1], np.arange(k, len(by))[::-1]) / (2 * (len(by) - 1))
-        return (s - FU.BF_S0) / (FU.BF_S1 - FU.BF_S0), v if side > 0 else 1 - v
-    o = door_panel(f'gear_door_main_{tag}', P, 0.025, col, mats['belly'], mats['gear_bay'], uv=np.array([[at(s, yy) for yy in ys] for s in ss]))
+    o = door_panel(f'gear_door_main_{tag}', P, 0.025, col, mats['belly'], mats['gear_bay'], uv=np.array([[LY.belly_uv(s, side * yy) for yy in ys] for s in ss]))
     if full():
         q = lambda yy, s, dz: np.array([side * yy, Yw(s), belly_bottom_z(s, yy) + dz])
         ribs = []

@@ -1,6 +1,6 @@
 """Light flight-deck stand-in `interior_lite` for the exterior GLB (CONTRACTS-SF.md 6.2.1, <= 15k triangles): what is
 seen through the windows from outside -- lining with the window openings, floor and bulkhead, glareshield, the panel
-faces (baked atlas downsampled to 1024^2 / 512^2, display images painted in and self-lit), pedestal / overhead /
+faces (baked atlas downsampled to 512^2, display images painted in and self-lit), pedestal / overhead /
 console bodies, two low-poly seats and two pilots with headsets.  Built after cockpit.py in the same Blender session."""
 import math
 import os
@@ -48,7 +48,7 @@ def _scaled(path, res):
 def lite_textures(src):
     """Downsample the baked panel atlases; paste the display images (self-lit) into the A atlas."""
     os.makedirs(OUT, exist_ok=True)
-    res = 1024
+    res = 512                                 # behind the glass, seen from metres away
     col = _scaled(src['panelA'], res)
     emi = _scaled(src['emitA'], res) * 1.0
     k = res / CL.ATLAS

@@ -104,12 +104,16 @@ class Ring:
         self.sw[-1] = sw
 
 
+WALKWAY = (0.178, 0.588)
+
+
 def fixed_ring(fr, xf_u, xf_l, xa_u, xa_l, n_nose=9, n_cove=7, bay=False):
     """Closed loop: upper TE-side (xa_u) -> front -> lower -> aft cove back to start.
     bay: in front of a flap. The lower skin runs on to X_LIP inside the stowed flap, and under a spoiler the cove ends
     in a floor below it, so that with the flaps out or the spoilers up there is structure and not a hole."""
     r = Ring(fr)
-    r.skin(xs_between(xf_u, xa_u)[::-1], True)
+    # rows of points along the edges of the walkway's black limits: across tapering faces a painted line would wave
+    r.skin(np.union1d(xs_between(xf_u, xa_u), [x + d for x in WALKWAY for d in (-0.005, 0.005) if geo.DETAIL >= 0.6])[::-1], True)
     if xf_u > 0:          # rounded nose hidden inside the slat
         r.last('grey')
         zu, zl = r.foil(xf_u)[0], r.foil(xf_l)[1]
@@ -263,7 +267,9 @@ def leg_bay(wing, col, mat):
     parts = [swatch(lining, 'primer')]
     P = lambda y, s, d: np.array([y, Y(s), z(y, s, True, d)])
     for y in np.linspace(B['y0'] + 0.25, B['y1'] - 0.2, 5):
-        parts.append(swatch(geo.box('rib', P(y, 17.64, -0.075), (0.025, B['s1'] - B['s0'], 0.06), col=col, mat=mat), 'grey'))
+        q = [P(y + dy, s, d) for s in (B['s0'], B['s1']) for d in (-0.105, -0.048) for dy in (-0.0125, 0.0125)]     # (follows the skin aft)
+        rib = geo.mesh_object('rib', np.array(q), [(0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5), (0, 2, 3, 1), (4, 5, 7, 6)], col=col, mat=mat, smooth=False)
+        parts.append(swatch(rib, 'grey'))
     for s, r, d, c in ((17.40, .012, -0.12, 'metal'), (17.43, .009, -0.12, 'black'), (17.46, .012, -0.11, 'metal'), (17.88, .010, -0.12, 'metal'), (17.86, .014, -0.13, 'black')):
         parts.append(swatch(geo.tube('line', [P(y, s, d) for y in np.linspace(B['y0'] + 0.01, B['y1'] - 0.01, 6)], r, n=5, col=col, mat=mat), c))
     a, b, c = P(2.62, 17.47, -0.24), P(3.28, 17.47, -0.24), P(3.74, 17.52, -0.23)      # retraction jack

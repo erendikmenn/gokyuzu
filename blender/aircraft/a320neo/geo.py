@@ -232,6 +232,22 @@ def tint(obj, rgb, sky=False):
     return obj
 
 
+def shade(obj, weight):
+    """Let ao.py shade a painted skin: weight 0..1 at each vertex, from an (n, 3) array of points in and n values out."""
+    if DETAIL < 0.6:
+        return obj
+    tint(obj, (1.0, 1.0, 1.0))
+    me = obj.data
+    co, vi, c = np.zeros(len(me.vertices) * 3), np.zeros(len(me.loops), dtype=np.int32), np.ones(len(me.loops) * 4, dtype=np.float32)
+    me.vertices.foreach_get('co', co)
+    me.loops.foreach_get('vertex_index', vi)
+    M = np.array(obj.matrix_world)
+    w = np.asarray(weight(co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]), dtype=np.float32)
+    c[3::4] = w[vi]
+    me.color_attributes['Color'].data.foreach_set('color', c)
+    return obj
+
+
 def flat_uv(obj, uv=(0.0, 0.0)):
     """Every corner on one texel: the parts of a tiled material that must not show its pattern."""
     me = obj.data

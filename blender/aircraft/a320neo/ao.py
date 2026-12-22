@@ -1,6 +1,5 @@
 """Ambient occlusion of the small parts, baked with Cycles into their vertex colours (geo.tint) on the assembled aircraft: gear
-down, flaps in, reversers stowed. Vertices are fine enough for this on struts, blades and liners; the large skins get theirs in
-their textures."""
+down, flaps in, reversers stowed. The large skins take part with a weight per vertex (geo.shade)."""
 import numpy as np
 import bpy
 
@@ -13,7 +12,25 @@ def _corners(me):
     return vi, n.reshape(-1, 3)
 
 
-def bake(samples=48, distance=1.0, power=1.0, floor=0.18):
+def _unbury(me, vi, ao, dark=0.12, rounds=6):
+    """Skins run on under one another: a buried vertex is black and would draw teeth along the joint. It takes the mean of its
+    open neighbours, round after round."""
+    n = len(me.vertices)
+    v = np.bincount(vi, ao, n) / np.maximum(np.bincount(vi, minlength=n), 1)
+    e = np.zeros(len(me.edges) * 2, dtype=np.int32)
+    me.edges.foreach_get('vertices', e)
+    a, b = e.reshape(-1, 2).T
+    ok = v > dark
+    for _ in range(rounds):
+        k = np.bincount(a, ok[b], n) + np.bincount(b, ok[a], n)
+        t = np.bincount(a, ok[b] * v[b], n) + np.bincount(b, ok[a] * v[a], n)
+        new = ~ok & (k > 0)
+        v[new] = t[new] / k[new]
+        ok |= new
+    return v[vi]
+
+
+def bake(samples=48, distance=1.0, power=1.0, floor=0.18, skins=()):
     """Multiply every mesh's 'Color' by its occlusion: (floor .. 1) = open sky fraction within `distance` metres."""
     objs = [o for o in bpy.context.scene.objects if o.type == 'MESH' and 'Color' in o.data.color_attributes and len(o.data.loops)]
     if not objs:
@@ -47,10 +64,11 @@ def bake(samples=48, distance=1.0, power=1.0, floor=0.18):
         _, inv = np.unique(key, axis=0, return_inverse=True)
         inv = inv.ravel()
         ao = (np.bincount(inv, ao) / np.bincount(inv))[inv]
+        ao = _unbury(me, vi, ao) if o.name in skins else ao
         rgb = np.zeros(len(me.loops) * 4, dtype=np.float32)
         c.data.foreach_get('color', rgb)
         rgb = rgb.reshape(-1, 4)
-        k = np.where(rgb[:, 3] < 0.5, 1.0, floor + (1 - floor) * np.clip(ao, 0, 1) ** power)      # (alpha 0: geo.tint(sky=True))
+        k = 1 - rgb[:, 3] * (1 - floor) * (1 - np.clip(ao, 0, 1) ** power)      # (alpha: geo.shade(); 0 with geo.tint(sky=True))
         rgb[:, 3] = 1.0
         rgb[:, :3] = np.round(rgb[:, :3] * k[:, None] * 1023) / 1023
         c.data.foreach_set('color', rgb.ravel())

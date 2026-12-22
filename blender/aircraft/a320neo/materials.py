@@ -31,14 +31,14 @@ def build_materials(preview=False, lod=False):
     m = {}
     fus_c, fus_r, fus_n = _img('fuselage_color.jpg'), _img('fuselage_orm.png'), _img('fuselage_normal.png')
     m['fuselage'] = P('fuselage', color=(0.92, 0.92, 0.93), roughness=0.32, tex=fus_c, rough_tex=fus_r,
-                      normal_tex=fus_n, normal_strength=0.6)
-    m['belly'] = P('belly', color=(0.06, 0.13, 0.33), roughness=0.35, tex=_img('belly_color.jpg'))
+                      normal_tex=fus_n, normal_strength=0.6, vc=True)
+    m['belly'] = P('belly', color=(0.06, 0.13, 0.33), roughness=0.35, tex=_img('belly_color.jpg'), vc=True)
     wc, wr = _img('wing_color.jpg'), _img('wing_orm.png')
     m['wing'] = P('wing', color=(0.72, 0.74, 0.76), roughness=0.45, tex=wc, rough_tex=wr, normal_tex=_img('wing_normal.png'),
                   normal_strength=0.7, vc=True)
     m['wing_le'] = P('wing_le', color=(0.80, 0.81, 0.82), metallic=0.85, roughness=0.28)
-    m['tail'] = P('tail', color=(0.05, 0.12, 0.32), roughness=0.3, tex=_img('tail_color.jpg'), rough_tex=_img('tail_orm.png'))
-    m['htail'] = P('htail', color=(0.72, 0.74, 0.76), roughness=0.45, tex=_img('htail_color.jpg'))
+    m['tail'] = P('tail', color=(0.05, 0.12, 0.32), roughness=0.3, tex=_img('tail_color.jpg'), rough_tex=_img('tail_orm.png'), vc=True)
+    m['htail'] = P('htail', color=(0.72, 0.74, 0.76), roughness=0.45, tex=_img('htail_color.jpg'), vc=True)
     m['nacelle'] = P('nacelle', color=(0.05, 0.12, 0.32), roughness=0.3, tex=_img('nacelle_color.jpg'))
     # satin aluminium, not a mirror: on the photographs the lip is the same light grey in every direction
     m['inlet_lip'] = P('inlet_lip', color=(0.58, 0.59, 0.60), metallic=0.6, roughness=0.46)

@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
 
 import importlib
 import bpy
+import numpy as np
 import util
 import geo
 import layout as LY
@@ -123,7 +124,12 @@ def main(lod=False):
     dt = DT.build(col_ext, mats, lod=lod)
     log('details')
     if not lod:
-        log('occlusion of', AO.bake(), 'parts')
+        # contact shade on the skins, not at the cockpit windows, where long thin faces would smear it
+        geo.shade(skin, lambda p: 0.75 * geo.smoothstep(9.0, 11.0, geo.S_CG - p[:, 1]))
+        skins = [belly, emp['fin'], emp['ctl_rudder'], emp['htail'], emp['ctl_elevator_L'], emp['ctl_elevator_R']]
+        for o in skins:
+            geo.shade(o, lambda p: np.full(len(p), 0.75))
+        log('occlusion of', AO.bake(skins={o.name for o in skins + [skin]}), 'parts')
     if '--compare' in ARGS and not lod:
         import preview as PV
         importlib.reload(PV)

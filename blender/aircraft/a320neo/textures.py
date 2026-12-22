@@ -99,7 +99,7 @@ class Overlay:
         self.base = Image.open(os.path.join(OUT, base)).convert('RGB') if self.name else base
         W, H = self.base.size
         self.W, self.H = W * self.K, H * self.K
-        self.P = lambda *a: (lambda u, v: (u * self.W, v * self.H))(*P(*a))
+        self.P = P and (lambda *a: (lambda u, v: (u * self.W, v * self.H))(*P(*a)))
         self.ov = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.ov)
         self.h = Image.new('L', (self.W, self.H), 128) if height else None
@@ -159,7 +159,7 @@ def ring(cx, cy, rx, ry=None, n=28, k=2.0, a0=0.0, a1=2 * math.pi):
 
 
 # ================================================================================================ fuselage
-PPM = 240                    # side canvas pixels per meter
+PPM = 320                    # side canvas pixels per meter
 S0, S1 = -0.3, 37.9
 Z0, Z1 = -2.35, 2.35
 CW, CH = int((S1 - S0) * PPM), int((Z1 - Z0) * PPM)
@@ -180,10 +180,6 @@ class Side:
         self.side = side
         self.img = Image.new('RGB', (CW, CH), bg)
         self.d = ImageDraw.Draw(self.img)
-        self.h = Image.new('L', (CW, CH), 128)        # height (panel lines / outlines) for the normal map
-        self.hd = ImageDraw.Draw(self.h)
-        self.m = Image.new('L', (CW, CH), 0)          # gloss mask (windows = glossy)
-        self.md = ImageDraw.Draw(self.m)
 
     def px(self, s, z):
         x = (s - S0) * PPM if self.side < 0 else (S1 - s) * PPM
@@ -263,58 +259,12 @@ def draw_fuselage_side(side):
     return C
 
 
-def window(C, s):
-    w, h, r = LY.WIN_W, LY.WIN_H, 0.085
-    z = LY.WIN_Z
-    fr = 0.022
-    box = C.rect(s - w / 2 - fr, s + w / 2 + fr, z - h / 2 - fr, z + h / 2 + fr)
-    rounded_rect(C.d, box, r * PPM, fill=(208, 212, 216))
-    box2 = C.rect(s - w / 2, s + w / 2, z - h / 2, z + h / 2)
-    rounded_rect(C.d, box2, (r - 0.015) * PPM, fill=(28, 33, 39))
-    # soft reflection gradient inside the glass
-    x0, y0, x1, y1 = [int(v) for v in box2]
-    g = np.linspace(0, 1, max(1, y1 - y0))
-    for k, yy in enumerate(range(y0, y1)):
-        c = int(28 + 26 * (1 - g[k]) ** 2)
-        C.d.line([(x0 + 3, yy), (x1 - 3, yy)], fill=(c, c + 5, c + 11))
-    rounded_rect(C.d, box2, (r - 0.015) * PPM, outline=(20, 24, 28), width=2)
-    rounded_rect(C.md, box2, (r - 0.015) * PPM, fill=255)
-    rounded_rect(C.hd, box, r * PPM, outline=100, width=3)
+def window(C, *a):
+    """Windows, doors, placards and joints are the same in every paint: fuselage_detail() draws them over the finished sheet.
+    The livery modules still call these four."""
 
 
-def door(C, name, sc, w, zb, zt, r):
-    d = C.d
-    col = (118, 124, 132)
-    lw = max(2, int(0.011 * PPM))
-    box = C.rect(sc - w / 2, sc + w / 2, zb, zt)
-    rounded_rect(d, box, r * PPM, outline=col, width=lw)
-    rounded_rect(C.hd, box, r * PPM, outline=40, width=lw + 2)
-    if name.startswith('door'):
-        # door window
-        window(C, sc + 0.02 * C.side * 0)
-        # handle recess + flap and the orange arrow "open" placard
-        hx = sc + (0.20 if C.side < 0 else -0.20) * (1 if name == 'door_1' else 1)
-        hb = C.rect(hx - 0.07, hx + 0.07, 0.30, 0.40)
-        rounded_rect(d, hb, 0.02 * PPM, outline=(90, 95, 100), width=2, fill=(226, 228, 230))
-        f = font(FONT_HN, 0.055 * PPM, 4)
-        x, y = C.px(sc, -0.05)
-        tw = f.getlength('EMERGENCY EXIT')
-        d.text((x - tw / 2, y), 'EMERGENCY EXIT', font=f, fill=(200, 40, 30))
-        # evacuation slide bustle outline below the door
-        sb = C.rect(sc - 0.28, sc + 0.28, zb - 0.22, zb - 0.06)
-        rounded_rect(d, sb, 0.03 * PPM, outline=(150, 154, 160), width=2)
-    elif name.startswith('exit'):
-        f = font(FONT_HN, 0.05 * PPM, 4)
-        x, y = C.px(sc, zt + 0.11)
-        tw = f.getlength('EXIT')
-        d.text((x - tw / 2, y), 'EXIT', font=f, fill=(200, 40, 30))
-        hb = C.rect(sc - 0.05, sc + 0.05, zt - 0.14, zt - 0.08)
-        rounded_rect(d, hb, 0.015 * PPM, fill=(210, 60, 40))
-    else:   # cargo doors: hinge line on top + handle panel
-        z = zt - 0.04
-        d.line(C.poly([(sc - w / 2 + 0.05, z), (sc + w / 2 - 0.05, z)]), fill=(135, 140, 146), width=2)
-        hb = C.rect(sc - 0.14, sc + 0.14, zb + 0.10, zb + 0.22)
-        rounded_rect(d, hb, 0.02 * PPM, outline=(170, 175, 180), width=2)
+door = placards = panel_lines = window
 
 
 def titles(C):
@@ -383,95 +333,221 @@ def flag(C, s, z, w):
     C.img.paste(im, (int(x0), int(y0)))
 
 
-def placards(C):
-    d = C.d
-    f = font(FONT_HN, 0.045 * PPM, 4)
-    # static ports (red outline) and pitot no-step
-    for sc, z in ((4.62, -0.85),):
-        b = C.rect(sc - 0.16, sc + 0.16, z - 0.12, z + 0.12)
-        d.rectangle(b, outline=(200, 30, 30), width=3)
-    x, y = C.px(2.55, -0.05)
-    d.text((x, y), 'NO STEP', font=f, fill=(90, 90, 90))
-    # ground power / servicing panels (outlines)
-    for sc, zc, w, h in ((3.9, -1.35, 0.35, 0.25), (6.4, -1.65, 0.45, 0.30), (24.0, -1.55, 0.40, 0.30),
-                         (10.2, -1.8, 0.5, 0.25), (20.6, -1.75, 0.42, 0.25)):
-        b = C.rect(sc - w / 2, sc + w / 2, zc - h / 2, zc + h / 2)
-        rounded_rect(d, b, 0.02 * PPM, outline=(70, 80, 105), width=2)
-        rounded_rect(C.hd, b, 0.02 * PPM, outline=70, width=3)
+def between_windows():
+    """Stations of the frames: midway between the cabin windows, continued fore and aft at the frame pitch of 0.533 m."""
+    w = sorted(LY.CABIN_WINDOWS + LY.EXIT_WINDOWS)
+    mid = [(a + b) / 2 for a, b in zip(w, w[1:]) if b - a < 0.7]
+    return sorted(mid + list(np.arange(mid[0] - 0.533, 1.4, -0.533)) + list(np.arange(mid[-1] + 0.533, 36.9, 0.533)))
 
 
-FRAMES = [1.25, 2.95, 4.10, 6.05, 8.95, 10.95, 12.40, 13.95, 17.35, 19.00, 21.35, 24.35, 26.95, 29.05, 31.20, 33.05,
-          35.40]
-
-
-def panel_lines(C):
-    """Circumferential skin joints (projected lines) + lap joints; drawn lightly in colour and in the height map."""
-    for s in FRAMES:
-        x, _ = C.px(s, 0)
-        C.d.line([(x, 0), (x, CH)], fill=None, width=0) if False else None
-        C.hd.line([(x, 0), (x, CH)], fill=70, width=3)
-    for z in (1.55, -0.05, -1.25):
-        y = C.px(0, z)[1]
-        C.hd.line([(0, y), (CW, y)], fill=90, width=2)
-    # window belt doublers
-    for z in (LY.WIN_Z + 0.30, LY.WIN_Z - 0.30):
-        y = C.px(0, z)[1]
-        x0 = C.px(5.9, 0)[0]
-        x1 = C.px(28.0, 0)[0]
-        C.hd.line([(min(x0, x1), y), (max(x0, x1), y)], fill=95, width=2)
+JOINTS = (6.42, 8.57, 12.89, 16.23, 21.06, 24.28, 28.0, 31.2, 33.4, 35.4)      # section and skin joints (estimate, snapped to frames)
+LAPS = (24, 62, 97, 121, 150)                                                   # lengthwise lap joints, degrees from the top (estimate)
 
 
 def fuselage():
-    W, H = 4096, 2048
-    left = draw_fuselage_side(-1)
-    right = draw_fuselage_side(+1)
-    # pixel grid -> (s, theta) -> (y, z)
-    u = (np.arange(W) + 0.5) / W
-    v = 1 - (np.arange(H) + 0.5) / H
-    S = u[None, :] * LY.L_FUS * np.ones((H, 1))
-    T = v[:, None] * 2 * math.pi * np.ones((1, W))
-    Yy, Zz = LY.surface(S, T)
-    col = np.zeros((H, W, 3), np.float32)
-    hgt = np.zeros((H, W), np.float32)
-    gloss = np.zeros((H, W), np.float32)
-    for C in (left, right):
-        mask = (Yy < 0) if C.side < 0 else (Yy >= 0)
-        cx = ((S - S0) * PPM) if C.side < 0 else ((S1 - S) * PPM)
-        cy = (Z1 - Zz) * PPM
-        arr = np.asarray(C.img, dtype=np.float32)
-        ha = np.asarray(C.h, dtype=np.float32)
-        ga = np.asarray(C.m, dtype=np.float32)
-        coords = [cy[mask], cx[mask]]
-        for k in range(3):
-            col[..., k][mask] = ndimage.map_coordinates(arr[..., k], coords, order=1, mode='nearest')
-        hgt[mask] = ndimage.map_coordinates(ha, coords, order=1, mode='nearest')
-        gloss[mask] = ndimage.map_coordinates(ga, coords, order=1, mode='nearest')
-    # ---- weathering: subtle grime on the lower fuselage, soot at the tail cone, drain streaks
-    n1 = noise(H, W, 180, seed=1)
-    n2 = noise(H, W, 40, seed=2)
-    lower = np.clip((-Zz - 0.6) / 1.4, 0, 1)
-    grime = lower * (0.05 + 0.07 * n1) + 0.02 * n2
-    col *= (1 - grime[..., None])
-    soot = np.clip((S - 35.2) / 2.2, 0, 1) ** 1.5 * (0.55 + 0.3 * n1)
-    sk = getattr(LIV, 'TAIL_SOOT', 0.55)
-    col = col * (1 - soot[..., None] * sk) + np.array([35, 33, 30]) * soot[..., None] * sk
-    # streaks aft of the belly fairing / drain masts
-    for s0, z0 in ((23.9, -1.9), (12.0, -1.95), (26.4, -1.65)):
-        st = np.exp(-((Zz - z0 - (S - s0) * 0.015) / 0.12) ** 2) * np.clip((S - s0) / 0.5, 0, 1) * np.exp(-np.clip(S - s0, 0, None) / 4.0)
-        col *= (1 - 0.10 * st[..., None])
-    # general paint variation
-    col *= (0.985 + 0.03 * n2[..., None])
-    save_jpg(Image.fromarray(col.clip(0, 255).astype(np.uint8)), 'fuselage_color.jpg', q=90)
-    # ---- ORM (R: occlusion 1, G: roughness, B: metallic)
-    rough = 0.34 + 0.10 * n1 + 0.10 * lower + 0.25 * soot
-    rough = rough * (1 - gloss / 255) + 0.06 * (gloss / 255)
-    orm = np.stack([np.full_like(rough, 1.0), rough, np.zeros_like(rough)], -1)
-    save_png(Image.fromarray((orm * 255).clip(0, 255).astype(np.uint8)).resize((2048, 1024), Image.LANCZOS),
-             'fuselage_orm.png')
-    # ---- normal map from the height lines (grooves) + faint rivet rows along the frames
-    hh = (hgt - 128) / 128.0
-    hh = ndimage.gaussian_filter(hh, 0.7)
-    save_png(normal_from_height(hh, strength=3.0), 'fuselage_normal.png')
+    """Paint of both side canvases on the two rows of the sheet (layout.fus_uv), with weathering."""
+    W = H = 4096
+    sides = {-1: draw_fuselage_side(-1), 1: draw_fuselage_side(+1)}
+    col, S, P, Z = (np.empty((H, W) + q, np.float32) for q in ((3,), (), (), ()))
+    for rear, y0 in ((0, 0), (1, H // 2)):
+        for y in range(y0, y0 + H // 2, 256):
+            acc = 0
+            for dx, dy in ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)):         # four samples a pixel: smooth lettering
+                u, v = np.meshgrid((np.arange(W) + dx) / W, 1 - (np.arange(y, y + 256) + dy) / H)
+                s, phi = LY.fus_sp(u, v, rear)
+                phi = np.clip(phi, -math.pi, math.pi)
+                _, z = LY.surface(np.clip(s, 0, LY.L_FUS), np.mod(phi, 2 * math.pi))
+                q = np.empty(s.shape + (3,), np.float32)
+                for side, C in sides.items():
+                    m = (phi < 0) == (side < 0)
+                    at = [(Z1 - z[m]) * PPM, (s[m] - S0) * PPM if side < 0 else (S1 - s[m]) * PPM]
+                    a = np.asarray(C.img)
+                    for k in range(3):
+                        q[..., k][m] = ndimage.map_coordinates(a[..., k], at, order=1, mode='nearest', output=np.float32)
+                acc = acc + q / 4
+            col[y:y + 256], S[y:y + 256], P[y:y + 256], Z[y:y + 256] = acc, s, phi, z
+    # weathering: grime on the lower half with streaks along the airflow, soot at the tail cone, drains
+    up = lambda n: np.asarray(Image.fromarray((n * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), dtype=np.float32) / 255
+    soft, streak = up(noise(H // 8, W // 8, 24, seed=1)), up(noise(H // 4, W // 64, 6, seed=2, octaves=3))
+    low = np.clip((-Z - 0.5) / 1.5, 0, 1)
+    dirt = low * (0.035 + 0.07 * soft + 0.08 * np.clip(streak - 0.45, 0, 1)) + 0.02 * soft
+    for s0, phi0, w, a in ((26.0, 3.05, 0.05, 0.30), (9.2, 3.05, 0.04, 0.22), (23.9, 2.75, 0.10, 0.14), (28.6, -2.5, 0.05, 0.16)):
+        k = np.clip(S - s0, 0, None)
+        dirt += a * np.exp(-((P - phi0) / (w + 0.012 * k)) ** 2) * np.clip(k / 0.2, 0, 1) * np.exp(-k / 3.0)
+    dirt = np.clip(dirt, 0, 0.8)[..., None]
+    soot = (np.clip((S - 35.2) / 2.2, 0, 1) ** 1.5 * (0.55 + 0.3 * soft) * getattr(LIV, 'TAIL_SOOT', 0.55))[..., None]
+    col = col * (1 - dirt) + np.float32((96, 88, 76)) * dirt
+    col = col * (1 - soot) + np.float32((35, 33, 30)) * soot
+    rough = np.asarray(Image.fromarray((0.25 + 0.09 * soft + 0.10 * low + 0.25 * soot[..., 0] / 0.55).astype(np.float32)).resize((1024, 1024), Image.BOX))
+    fuselage_detail(Image.fromarray(col.clip(0, 255).astype(np.uint8)), rough)
+
+
+def fuselage_detail(base, rough):
+    """Joints, rivets, windows, doors, panels and stencils over the painted fuselage; the same in every livery."""
+    o = Overlay(base, None, height=True)
+    gloss = Image.new('L', (1024, 1024), 0)
+    gd = ImageDraw.Draw(gloss)
+    seam, soft, gap, ink = (108, 112, 118), (138, 142, 148), (44, 46, 50), (70, 72, 76)
+    red = (196, 30, 32)
+    A = lambda pts, side: [(s, float(LY.phi_at(s, z, side))) for s, z in pts]           # (station, height) -> (station, angle)
+
+    def box(s0, s1, z0, z1, r=0.02):
+        """Rounded rectangle, straight edges with a point every 6 cm."""
+        q = []
+        for cx, cz, a0 in ((s1 - r, z1 - r, 0), (s0 + r, z1 - r, 90), (s0 + r, z0 + r, 180), (s1 - r, z0 + r, 270)):
+            q += [(cx + r * math.cos(math.radians(a)), cz + r * math.sin(math.radians(a))) for a in np.linspace(a0, a0 + 90, 7)]
+        q.append(q[0])
+        out = []
+        for (a, b), (c, d) in zip(q, q[1:]):
+            n = max(1, int(math.hypot(c - a, d - b) / 0.06))
+            out += [(a + (c - a) * k / n, b + (d - b) * k / n) for k in range(n)]
+        return out
+
+    def clear(pts, side):
+        """Take the joints away under a door."""
+        q = [o.P(*p) for p in A(pts, side)]
+        o.d.polygon(q, fill=(0, 0, 0, 0))
+        o.hd.polygon(q, fill=128)
+
+    def dent(pts, side, depth):
+        o.hd.polygon([o.P(*p) for p in A(pts, side)], fill=128 - depth)
+
+    def text(s, z, side, txt, cap, c=ink, index=1, a=235):
+        """One line of lettering centred on (s, z), capitals `cap` metres high."""
+        kx, ky = o.W / LY.FUS_SPAN, o.H * (0.5 - 2 * LY.FUS_PAD) / (2 * math.pi * 2.02)          # pixels per metre
+        f = font(FONT_HN, 64, index)
+        x0, y0, x1, y1 = f.getbbox(txt)
+        m = Image.new('L', (x1 - x0 + 4, y1 - y0 + 4), 0)
+        ImageDraw.Draw(m).text((2 - x0, 2 - y0), txt, font=f, fill=a)
+        q = cap / (64 * 0.714)
+        m = m.resize((max(1, round(m.width * q * kx)), max(1, round(m.height * q * ky))), Image.LANCZOS)
+        if side > 0:
+            m = m.transpose(Image.ROTATE_180)
+        x, y = o.P(*A([(s, z)], side)[0])
+        o.ov.paste(Image.new('RGBA', m.size, (*c, 255)), (round(x - m.width / 2), round(y - m.height / 2)), m)
+
+    def window(s, z, side, w, h, shade=0.0):
+        """Pane behind a rubber seal in its light frame; shade: part of the height covered by the blind."""
+        r = lambda k: ring(s, z, w / 2 + k, h / 2 + k, n=40, k=3.0)
+        o.poly(A(r(0.026), side), (205, 208, 211), (150, 154, 160), 1.0)
+        o.poly(A(r(0.004), side), (52, 55, 60))
+        o.poly(A(r(-0.010), side), (24, 27, 33))
+        o.poly(A([(a, b) for a, b in r(-0.030)], side), None, (78, 80, 84), 1.4, 150)                    # inner pane's edge
+        if shade > 0:
+            q = [(a, max(b, z + h / 2 - 0.02 - shade * (h - 0.04))) for a, b in r(-0.022)]
+            o.poly(A(q, side), (158, 158, 154))
+            o.line(A(sorted(q, key=lambda p: p[1])[:2], side), (96, 96, 96), 1.0)
+        dent(r(0.004), side, 60)
+        q = [o.P(*p) for p in A(r(-0.004), side)]
+        gd.polygon([(x * 1024 / o.W, y * 1024 / o.H) for x, y in q], fill=255)
+
+    def panel(s, z, w, h, side, latches=2, deep=45):
+        q = box(s - w / 2, s + w / 2, z - h / 2, z + h / 2, 0.018)
+        o.poly(A(q, side), None, seam, 1.4, 190, deep=deep)
+        for k in range(latches):
+            x = s - w / 2 + (k + 1) * w / (latches + 1)
+            o.poly(A(box(x - 0.018, x + 0.018, z - h / 2 + 0.02, z - h / 2 + 0.045, 0.004), side), None, seam, 1.0, 170)
+
+    def dashes(s, z, side, r, n=10):
+        """Red broken ring around a probe."""
+        for k in range(n):
+            a = np.linspace(k, k + 0.45, 5) * 2 * math.pi / n
+            o.line(A([(s + r * math.cos(t), z + r * math.sin(t)) for t in a], side), red, 3.0)
+
+    frames = between_windows()
+    rnd = np.random.default_rng(41)
+    shades = {(s, side): float(rnd.choice([0, 0, 0, 0, 0.3, 0.55, 1.0])) for s in LY.CABIN_WINDOWS + LY.EXIT_WINDOWS for side in (-1, 1)}
+    for rear in (0, 1):
+        o.P = lambda s, phi, rear=rear: (lambda q: (float(q[0]) * o.W, (1 - float(q[1])) * o.H))(LY.fus_uv(s, phi, rear))
+        rad = math.radians
+        # ---- frames and joints with their rivets
+        around = np.linspace(-math.pi, math.pi, 90)
+        for f in frames:
+            o.dots([(f, p) for p in np.arange(-3.10, 3.12, 0.030)], soft, 0.75, 34, deep=5)
+        for f in JOINTS:
+            f = min(frames, key=lambda q: abs(q - f))
+            o.line([(f, p) for p in around], seam, 1.3, 135, deep=34)
+            for d in (-0.022, 0.022):
+                o.dots([(f + d, p) for p in np.arange(-3.12, 3.12, 0.018)], soft, 0.75, 75, deep=8)
+        for a in LAPS:
+            for p in (rad(a), -rad(a)):
+                x = np.arange(3.0, 36.4, 0.4)
+                o.line([(s, p) for s in x], seam, 1.2, 100, deep=26)
+                for d in (-0.012, 0.012):
+                    o.dots([(s, p + d) for s in np.arange(3.0, 36.4, 0.045)], soft, 0.75, 45, deep=6)
+        # ---- radome: joint with its screws, lightning strips
+        o.line([(1.25, p) for p in around], gap, 2.0, 200, deep=60)
+        o.dots([(1.285, p) for p in np.arange(-3.12, 3.12, 0.05)], ink, 0.9, 150, deep=14)
+        for p in np.arange(-157.5, 180, 45):
+            o.line([(s, rad(p)) for s in np.linspace(0.22, 1.20, 12)], (150, 152, 154), 1.5, 210, deep=-14)
+        for side in (-1, 1):
+            # ---- cabin windows, stencils
+            for s in LY.CABIN_WINDOWS:
+                window(s, LY.WIN_Z, side, LY.WIN_W, LY.WIN_H, shades[s, side])
+            for name, sc, w, zb, zt, on, r in LY.DOORS:
+                if side not in on:
+                    continue
+                q = box(sc - w / 2, sc + w / 2, zb, zt, r)
+                clear(q, side)
+                cargo = name.startswith('cargo')
+                if not cargo:                                        # contrasting band around the exits
+                    o.poly(A(box(sc - w / 2 - 0.028, sc + w / 2 + 0.028, zb - 0.028, zt + 0.028, r + 0.028), side), None, (128, 132, 138), 8.0, 210)
+                o.poly(A(q, side), None, gap, 2.6, 235, deep=80)
+                rivet = [p for k, p in enumerate(box(sc - w / 2 + 0.035, sc + w / 2 - 0.035, zb + 0.035, zt - 0.035, r))]
+                o.dots(A(rivet, side), soft, 0.8, 80, deep=8)
+                if name.startswith('door'):
+                    o.poly(A(box(sc - w / 2 - 0.09, sc + w / 2 + 0.09, zb - 0.115, zb - 0.05, 0.02), side), (92, 94, 98), gap, 1.2)      # sill plate
+                    window(sc, 0.74, side, 0.19, 0.24)
+                    h = sc + 0.21
+                    o.poly(A(box(h - 0.075, h + 0.075, 0.40, 0.50, 0.012), side), (214, 216, 218), ink, 1.5, 235, deep=50)
+                    o.poly(A(box(h - 0.06, h + 0.06, 0.437, 0.465, 0.008), side), (150, 153, 157), ink, 1.0)
+                    o.poly(A(box(sc - 0.30, sc - 0.17, 0.62, 0.86, 0.008), side), (236, 236, 234), ink, 0.9, 235)              # operating placard
+                    for k in range(5):
+                        o.line(A([(sc - 0.285, 0.83 - 0.035 * k), (sc - 0.19, 0.83 - 0.035 * k)], side), red if k == 0 else ink, 1.4, 200)
+                    text(sc, 1.13, side, 'EXIT', 0.05, red)
+                    o.poly(A(ring(sc + 0.24, 0.30, 0.03, 0.03, n=20), side), (232, 196, 40), ink, 1.0)
+                    text(sc, zb + 0.10, side, 'CAUTION  SLIDE ARMED', 0.022, red)
+                elif cargo:
+                    o.line(A([(sc - w / 2 + 0.04, zt - 0.055), (sc + w / 2 - 0.04, zt - 0.055)], side), seam, 1.6, 200, deep=40)
+                    for s in np.arange(sc - w / 2 + 0.12, sc + w / 2 - 0.08, 0.155):
+                        o.line(A([(s, zt - 0.055), (s, zt)], side), seam, 1.2, 150)                                                   # piano hinge
+                        o.poly(A(box(s - 0.022, s + 0.022, zb + 0.03, zb + 0.10, 0.006), side), None, seam, 1.2, 170)                 # latch covers
+                    o.poly(A(box(sc - 0.13, sc + 0.13, zb + 0.19, zb + 0.29, 0.012), side), (212, 214, 216), ink, 1.4, 235, deep=50)
+                    o.line(A([(sc - 0.09, zb + 0.24), (sc + 0.09, zb + 0.24)], side), ink, 3.0)
+                    for d in (-0.30, 0.30):
+                        o.poly(A(box(sc + d - 0.07, sc + d + 0.07, zt - 0.20, zt - 0.10, 0.012), side), None, seam, 1.3, 180, deep=40)
+                    text(sc - 0.34, zb + 0.24, side, 'PUSH', 0.028)
+                    text(sc + 0.36, zb + 0.24, side, 'PULL', 0.028)
+                else:
+                    window(sc, LY.WIN_Z, side, LY.WIN_W, LY.WIN_H)
+                    text(sc, 0.40, side, 'EXIT', 0.045, red)
+                    o.poly(A(box(sc - 0.055, sc + 0.055, 0.93, 0.99, 0.01), side), (222, 224, 226), red, 1.6)
+                    text(sc, 0.27, side, 'PUSH TO OPEN', 0.018)
+            # ---- probes: broken rings, the square plate of the angle-of-attack vane (stations as in details.PROBES)
+            import details_layout as DL
+            for s, z in DL.RINGED:
+                dashes(s, z, side, 0.15)
+            s, z = DL.AOA
+            o.poly(A(box(s - 0.085, s + 0.085, z - 0.095, z + 0.095, 0.008), side), (72, 74, 78), ink, 1.2)
+            # ---- service panels and stencils
+            for s, z, w, h in ((3.62, -1.38, 0.36, 0.26), (6.30, -1.55, 0.42, 0.28), (25.0, -1.60, 0.40, 0.28), (30.6, -0.98, 0.34, 0.24)) + \
+                    (((28.9, -1.25, 0.46, 0.34), (10.15, -1.55, 0.32, 0.24)) if side < 0 else ((24.55, -1.35, 0.42, 0.30), (31.6, -0.55, 0.30, 0.22))):
+                panel(s, z, w, h, side)
+                text(s, z + 0.03, side, 'SERVICE', 0.022)
+            text(5.92, -0.72, side, 'STATIC PORTS  KEEP CLEAR', 0.020, red)
+            text(20.4, 1.46, side, 'NO STEP', 0.03, a=170)
+            for s in (4.40, 33.3):
+                text(s, -1.05 if s < 9 else 0.35, side, 'HOIST POINT', 0.022)
+                o.poly(A(ring(s, (-1.13 if s < 9 else 0.27), 0.028, 0.028, n=20), side), None, ink, 1.3, 220)
+            # drain holes
+            for s in np.arange(6.8, 27.5, 1.6):
+                o.dots(A([(s, -1.93)], side), ink, 2.0, 150)
+    out = o.flat()
+    save_jpg(Image.fromarray(out.clip(0, 255).astype(np.uint8)), 'fuselage_color.jpg', q=91)
+    g = np.asarray(gloss, dtype=np.float32) / 255
+    rough = rough * (1 - g) + 0.05 * g
+    save_png(Image.fromarray((np.stack([np.ones_like(rough), rough, np.zeros_like(rough)], -1) * 255).clip(0, 255).astype(np.uint8)), 'fuselage_orm.png')
+    save_png(o.normal((2048, 2048), 1.5), 'fuselage_normal.png')
 
 
 # ================================================================================================ wing / HT
@@ -520,7 +596,7 @@ def wing():
             o.line(cols(y, 0.165, 0.60, up), seam, 1.6, 150, deep=60)
         for k, y in enumerate(np.arange(2.25, 16.2, 0.60)):         # ribs
             n = int(chord(y) * 0.435 / 0.06)
-            o.dots([(PX, y, x, up) for x in np.linspace(0.17, 0.595, n)], soft, 0.8, 55, deep=8)
+            o.dots([(PX, y, x, up) for x in np.linspace(0.17, 0.595, n)], soft, 0.8, 36, deep=6)
         for a, b in WL.SLATS:
             for y in (a, b):
                 o.line(cols(y, 0.0, WL.XS if up else 0.075, up), black, 2.2, 190, deep=70)
@@ -539,14 +615,14 @@ def wing():
             for x in (0.90, 0.968):
                 rivets(x, a, b, up, 0.05)
             for y in np.arange(a + 0.7, b - 0.3, 0.8):
-                o.dots([(PX, y, x, up) for x in np.linspace(0.87, 0.965, 9)], soft, 0.8, 55, deep=8)
+                o.dots([(PX, y, x, up) for x in np.linspace(0.87, 0.965, 9)], soft, 0.8, 36, deep=6)
     # ---- upper surface
     for a, b in WL.SPOILERS:
         o.poly([(PX, a, WL.X_SP0, UP), (PX, b, WL.X_SP0, UP), (PX, b, WL.X_SP1, UP), (PX, a, WL.X_SP1, UP)], (176, 180, 185), black, 2.4, 235, deep=70)
         for x in (WL.X_SP0 + 0.012, WL.X_SP1 - 0.010):
             rivets(x, a + 0.05, b - 0.03, UP, 0.05)
     o.line(row(WL.X_SHROUD, 2.0, 12.4, UP), black, 2.6, 200, deep=60)
-    # black limits of the walkway along both spars
+    # black limits of the walkway along both spars (wing.WALKWAY)
     for x in (0.178, 0.588):
         o.line(row(x, 2.1, 12.55, UP), black, 16.0, 235)
     o.line(cols(12.55, 0.178, 0.588, UP), black, 9.0, 235)
@@ -607,7 +683,7 @@ def wing():
 
 def htail():
     """Tailplane sheet: u = (|y| - 0.6) / 6; upper surface in the upper half, lower below, the leading edges meeting in the middle."""
-    W, H = 2048, 2048
+    W, H = 1024, 2048
     P = lambda y, s, up: ((y - 0.6) / 6.0, 0.5 - 0.5 * (s - 31.6) / 5.6 if up else 0.5 + 0.5 * (s - 31.6) / 5.6)
     le = lambda y: 32.11 + 0.7235 * (y - 1.35)
     te = lambda y: 35.70 + 0.22 * (y - 1.34)
@@ -616,7 +692,7 @@ def htail():
     big = np.asarray(Image.fromarray((noise(H // 8, W // 8, 22, seed=9) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), dtype=np.float32) / 255
     base = np.empty((H, W, 3), np.float32)
     base[:H // 2], base[H // 2:] = (190, 194, 197), (197, 200, 202)
-    base *= (0.96 + 0.07 * big)[..., None]
+    base *= (0.97 + 0.04 * big)[..., None]
     o = Overlay(Image.fromarray(base.clip(0, 255).astype(np.uint8)), P)
     seam, soft = (92, 96, 102), (126, 130, 136)
     ys = np.linspace(0.8, 6.2, 50)
@@ -637,7 +713,7 @@ def htail():
         for y in (2.0, 2.9):
             o.poly([(a, b, up) for a, b in ring(y, at(y, 0.33), 0.11, 0.07, n=24, k=5)], None, seam, 1.3, 160)
     arr = o.flat()
-    arr[-24:, :24] = (18, 18, 19)                                     # empennage.BLACK_TEXEL
+    arr[-24:, :14] = (18, 18, 19)                                     # empennage.BLACK_TEXEL
     save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'htail_color.jpg', q=89)
 
 
@@ -910,42 +986,60 @@ def tire():
 
 
 def belly():
-    """Belly fairing: u = along the fairing (s 10.6 .. 23.9), v = around (0 = left upper join, 0.5 = bottom centre,
-    1 = right upper join). Panel joints, access panels, grime around the main-gear bay and streaks aft of it."""
+    """Belly fairing: u along it (s 10.6 .. 23.9), v around (0 right upper join, 0.5 bottom centre, 1 left upper join)."""
     W, H = 2048, 1024
-    S0_, S1_ = 10.6, 23.9
-    base = getattr(LIV, 'BELLY_COLOR', BLUE)
-    joint = getattr(LIV, 'BELLY_JOINT', (10, 30, 78))
-    img = Image.new('RGB', (W, H), base)
-    d = ImageDraw.Draw(img)
-    def U(s):
-        return (s - S0_) / (S1_ - S0_) * W
-    for s in (12.4, 13.95, 15.4, 16.3, 18.25, 19.6, 21.35, 22.6):
-        d.line([(U(s), 0), (U(s), H)], fill=joint, width=3)
-    for v in (0.22, 0.40, 0.60, 0.78):
-        d.line([(0, v * H), (W, v * H)], fill=joint, width=3)
-    # access panels (screws hinted as rounded rectangles)
-    for s, v in ((12.9, 0.3), (12.9, 0.7), (20.4, 0.32), (20.4, 0.68), (22.9, 0.5), (14.6, 0.5)):
-        x, y = U(s), v * H
-        d.rounded_rectangle([x - 70, y - 40, x + 70, y + 40], radius=8, outline=joint, width=3)
-    arr = np.asarray(img, dtype=np.float32)
-    n1 = noise(H, W, 60, seed=4)
-    arr *= (0.96 + 0.06 * n1[..., None])
-    # grime + hydraulic streaks around/behind the main gear bay (s 16.3..18.2 near the bottom centre)
-    uu = (np.arange(W) + 0.5) / W * (S1_ - S0_) + S0_
-    vv = (np.arange(H) + 0.5) / H
-    S, V = np.meshgrid(uu, vv)
-    bay = np.exp(-((S - 17.3) / 1.4) ** 2) * np.exp(-((V - 0.5) / 0.22) ** 2)
-    streak = np.clip((S - 18.2) / 0.5, 0, 1) * np.exp(-np.clip(S - 18.2, 0, None) / 3.5)
-    lines = 0.5 + 0.5 * np.sin(V * 90.0 + 3 * noise(H, W, 30, seed=8))
-    streak = streak * np.exp(-((V - 0.5) / 0.3) ** 2) * (0.4 + 0.6 * lines)
-    dirt = np.clip(0.28 * bay + 0.22 * streak + 0.06 * noise(H, W, 25, seed=6), 0, 0.5)
-    arr = arr * (1 - dirt[..., None]) + np.array([30, 28, 26]) * dirt[..., None]
-    save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'belly_color.jpg', q=88)
+    base = np.float32(getattr(LIV, 'BELLY_COLOR', BLUE))
+    u, v = np.meshgrid((np.arange(W) + 0.5) / W, (np.arange(H) + 0.5) / H)
+    S = LY.BF_S0 + u * (LY.BF_S1 - LY.BF_S0)
+    soft = noise(H, W, 90, seed=4)
+    streak = np.asarray(Image.fromarray((noise(H // 2, W // 32, 5, seed=8) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), dtype=np.float32) / 255
+    mid = np.exp(-((v - 0.5) / 0.24) ** 2)
+    bay = np.exp(-((S - 17.3) / 1.3) ** 2) * mid                                        # oil and dust round the gear bays, carried aft
+    aft = np.clip((S - 18.2) / 0.3, 0, 1) * np.exp(-np.clip(S - 18.2, 0, None) / 3.0) * mid * np.clip(streak - 0.35, 0, 1) * 2
+    dirt = np.clip(0.16 * bay + 0.24 * aft + 0.05 * soft + 0.05 * mid, 0, 0.5)[..., None]
+    arr = base * (1 - dirt) + np.float32((66, 60, 52)) * dirt
+    o = Overlay(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), lambda s, v: ((s - LY.BF_S0) / (LY.BF_S1 - LY.BF_S0), v))
+    seam, ink, screw = (84, 88, 94), (34, 35, 38), (96, 100, 106)
+    vs = np.linspace(0.02, 0.98, 60)
+
+    def rivets(pts):
+        o.dots(pts, screw, 0.75, 150)
+    for s in (12.0, 13.55, 15.0, 16.22, 18.33, 19.9, 21.35, 22.6):
+        o.line([(s, v) for v in vs], seam, 1.3, 210)
+        for d in (-0.035, 0.035):
+            rivets([(s + d, v) for v in np.arange(0.03, 0.98, 0.0095)])
+    for v in (0.13, 0.235, 0.36, 0.64, 0.765, 0.87):
+        for a, b in ((10.9, 16.22), (18.33, 23.6)) if 0.3 < v < 0.7 else ((10.9, 23.6),):
+            o.line([(a, v), (b, v)], seam, 1.3, 210)
+            for d in (-0.0045, 0.0045):
+                rivets([(s, v + d) for s in np.arange(a + 0.05, b, 0.07)])
+
+    def hatch(s, v, w, h, c=seam, a=230):
+        q = [(x, y) for x, y in ring(s, v, w / 2, h / 2, n=40, k=9)]
+        o.poly(q, None, c, 1.4, a)
+        rivets([(s + (x - s) * 0.93, v + (y - v) * 0.90) for x, y in q[::1]])
+    for s, v, w, h in ((12.8, 0.30, 0.9, 0.075), (12.8, 0.70, 0.9, 0.075), (14.25, 0.43, 0.8, 0.09), (14.25, 0.57, 0.8, 0.09), (19.1, 0.30, 0.7, 0.07),
+                       (19.1, 0.70, 0.7, 0.07), (20.6, 0.42, 0.7, 0.08), (20.6, 0.58, 0.7, 0.08), (22.0, 0.5, 0.6, 0.09)):
+        hatch(s, v, w, h)
+    for side in (0.5 - 0.235, 0.5 + 0.235):                                             # ram air inlet and outlet of the air conditioning packs
+        up = 1 if side < 0.5 else -1
+        o.poly([(12.15, side + 0.03 * up), (12.55, side + 0.045 * up), (12.55, side - 0.0 * up), (12.15, side + 0.015 * up)], (22, 23, 25), ink, 1.4)
+        o.poly([(15.25, side + 0.05 * up), (15.75, side + 0.05 * up), (15.75, side + 0.01 * up), (15.25, side + 0.01 * up)], (40, 41, 44), ink, 1.4)
+        for x in np.arange(15.31, 15.75, 0.06):
+            o.line([(x, side + 0.047 * up), (x, side + 0.013 * up)], (120, 122, 126), 1.6)
+    M = LY.MAIN_DOOR                                                                    # gap of the main gear doors
+    for sg in (-1, 1):
+        q = [(s, LY.belly_uv(s, sg * y)[1]) for s, y in [(M['s0'], y) for y in np.linspace(M['y_hinge'], M['y_out'], 20)] +
+             [(s, M['y_out']) for s in np.linspace(M['s0'], M['s1'], 20)] + [(M['s1'], y) for y in np.linspace(M['y_out'], M['y_hinge'], 20)] +
+             [(s, M['y_hinge']) for s in np.linspace(M['s1'], M['s0'], 20)]]
+        o.poly(q, None, ink, 3.4, 255)
+    for s, v in ((11.4, 0.5), (18.7, 0.46), (18.7, 0.54), (23.2, 0.5)):
+        o.dots([(s, v)], ink, 2.4)
+    save_jpg(Image.fromarray(o.flat().clip(0, 255).astype(np.uint8)), 'belly_color.jpg', q=90)
 
 
 def lod_textures():
-    sizes = {'fuselage_color.jpg': (2048, 1024), 'wing_color.jpg': (1024, 1024), 'tail_color.jpg': (1024, 512),
+    sizes = {'fuselage_color.jpg': (1024, 1024), 'wing_color.jpg': (1024, 1024), 'tail_color.jpg': (1024, 512),
              'htail_color.jpg': (512, 512), 'nacelle_color.jpg': (256, 512), 'belly_color.jpg': (256, 128),
              'spinner_color.jpg': (128, 128), 'tire_color.jpg': (128, 64)}
     for name, size in sizes.items():
