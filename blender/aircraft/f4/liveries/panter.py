@@ -2,7 +2,7 @@
 
 References (Wikimedia Commons): RAF Fairford hosts Royal International Air Tattoo 2024 (8543012).jpg, U.S. Air Force, public
 domain (nose, right side); 77-0288 F-4E Phantom Turkish Air Force Konya AFB 30.6.22.jpg, Colin Cooke, CC BY-SA 2.0 (fin,
-left side); Phantom (53868637321).jpg, Airwolfhound, CC BY-SA 2.0 (blue tanks). Both traced by trace.py and mirrored to the
+left side); Phantom (53877372465).jpg, Airwolfhound, CC BY-SA 2.0 (blue tanks, left side). All traced by trace.py and mirrored to the
 other side.
 """
 import importlib.util
@@ -28,9 +28,11 @@ def paint(T):
         f = T.fin & T.paint
         M.lay(T, col, 'fin_panter_base', sd, f, edge=True)
         M.lay(T, col, 'fin_panter_text', sd, f, edge=True, flip=None if sd < 0 else 17.54)
-    # tanks: blue back over a white line, the year of the squadron's Phantoms in white
+    # tanks: blue nose and back over a white line that rises to the back at the rear; 75 years of NATO
     k = T.tank & T.on('wing_tank')
-    line = np.interp(T.s, [6.9, 7.3, 8.2, 9.6, 10.8, 11.6], [.86, .87, .93, 1.03, 1.15, 1.40])
-    T.put(col, M.WHITE, k * T.s01(line - .022, line - .016, T.z))
+    line = np.interp(T.s, [6.9, 7.9, 8.5, 9.0, 9.5, 10.0, 10.75, 11.25, 11.6, 12.0], [.68, .86, .965, 1.085, 1.185, 1.265, 1.395, 1.435, 1.45, 1.50])
+    T.put(col, M.WHITE, k * T.s01(line - np.interp(T.s, [8, 11], [.050, .026]), line - np.interp(T.s, [8, 11], [.044, .020]), T.z))
     T.put(col, '#1f6fb8', k * T.s01(line - .002, line + .004, T.z))
+    for sd in (-1, 1):
+        M.lay(T, col, 'tank_panter', sd, k & (T.y * sd > 3.35), move=(0, -.03), flip=None if sd < 0 else 8.46)
     return col

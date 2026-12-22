@@ -127,11 +127,11 @@ endorse this project, and the emblems and paint schemes stay the property of the
 - 50. Yıl and Atatürk fin, tank lettering (77-0303): [F-4E Terminator 77-0303](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_77-0303.jpg>), Gerard van der Schaaf, CC BY 4.0.
 - Panter fin (73-1023): [77-0288 F-4E Phantom Turkish Air Force Konya AFB 30.6.22](<https://commons.wikimedia.org/wiki/File:77-0288_F-4E_Phantom_Turkish_Air_Force_Konya_AFB_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0.
 - Panter nose (73-1023): [RAF Fairford hosts Royal International Air Tattoo 2024 (8543012)](<https://commons.wikimedia.org/wiki/File:RAF_Fairford_hosts_Royal_International_Air_Tattoo_2024_(8543012).jpg>), U.S. Air Force, Tech. Sgt. Jessica Avallone, public domain.
+- Panter tank lettering (73-1023): [Phantom (53877372465)](<https://commons.wikimedia.org/wiki/File:Phantom_(53877372465).jpg>), Airwolfhound, CC BY-SA 2.0.
 
 Looked at and measured only:
 
 - [F-4E Terminator 73-1046](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_73-1046.jpg>), Gerard van der Schaaf, CC BY 4.0.
-- [Phantom (53868637321)](<https://commons.wikimedia.org/wiki/File:Phantom_(53868637321).jpg>), Airwolfhound, CC BY-SA 2.0.
 - [McDonnell F-4E 2020 Phantom II ‘77-0288’ (34176366242)](<https://commons.wikimedia.org/wiki/File:McDonnell_F-4E_2020_Phantom_II_%E2%80%9877-0288%E2%80%99_(34176366242).jpg>), Alan Wilson, CC BY-SA 2.0.
 - [2019 Royal International Air Tattoo - F-4E-2020 - 77-0288 & 77-0296 (48367848086)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_McDonnell_Douglas_F-4E-2020_Phantom_II_-_Turkish_Air_Force_-_77-0288_%26_77-0296_(48367848086).jpg>), Steve Lynes, CC BY 2.0.
 - [McDonnell Douglas F-4E Phantom II, Turkey - Air Force JP6757861](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II,_Turkey_-_Air_Force_JP6757861.jpg>), Aldo Bidini, GFDL 1.2.

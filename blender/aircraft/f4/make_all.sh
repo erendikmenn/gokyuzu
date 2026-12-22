@@ -19,7 +19,7 @@ rm -f $D/liveries.json
 IDS="panterler 50yil ataturk 60yil nato70 panter kamuflaj"      # the order of the menu
 $PY blender/aircraft/f4/textures.py --livery "$(echo $IDS | tr ' ' ',')"
 for L in $IDS; do
-  $PY blender/common/livery_glb.py $D/f4_livery_$L.glb skin=$D/tex/f4_color_$L.jpg skin_lod=$D/tex/f4_color_${L}_lod.jpg
+  $PY blender/common/livery_glb.py $D/f4_livery_$L.glb skin=$D/tex/f4_color_$L.jpg skin_lod=$D/tex/f4_color_${L}_lod.jpg --colour etc1s
 done
 build --export --lod
 $PY blender/aircraft/f4/cockpit_art.py

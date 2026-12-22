@@ -530,6 +530,23 @@ def tank_nato():
     save('tank_nato_star', np.broadcast_to(np.array(hx('#e9ebef'), np.float32), img.shape), mask_art(drop_small(m & C.poly([(7.1, 1.0), (7.1, 1.30), (7.45, 1.40), (7.77, 1.38), (7.75, .93), (7.4, .90)]), 30), 1.1), C)
 
 
+def tank_panter():
+    """"75 YEARS OF NATO" on the wing tank of 73-1023, left side, July 2024."""
+    C = Canvas((6.8, 13.1, .60, 1.65), 330)
+    P = 'tank75_L.jpg'
+    f = plane(crop_pairs(P, (.37, .53, .71, .65), 1800, [((6.90, 1.115), (75, 99)), ((13.0, 1.115), (1705, 281)), ((8.5, 1.475), (508, 54)), ((8.5, .75), (490, 236)),
+                                                        ((10.0, 1.49), (915, 100)), ((10.0, .735), (893, 284))]))
+    img = rectify(P, f, C.box, C.ppm)
+    save('_checkM', np.asarray(grid(img, C.box, C.ppm)))
+    q = lab(img)
+    # white against a blue that is lighter towards the sun: the lightness is the sharp channel
+    m = np.clip((q[..., 0] - np.interp(C.Z, [1.03, 1.12, 1.25, 1.36, 1.43], [48, 60, 76, 80, 82])) / 9 + .5, 0, 1) * np.clip((q[..., 2] + 31) / 8, 0, 1)
+    m *= C.poly([(7.47, 1.2), (7.47, 1.3), (7.6, 1.385), (7.78, 1.40), (8.0, 1.405), (8.35, 1.43), (9.45, 1.435), (9.42, 1.2), (8.95, 1.1), (8.0, 1.07), (7.75, 1.03)])
+    m *= 1 - C.poly([(7.96, 1.366), (8.44, 1.396), (8.46, 1.5), (7.96, 1.5)])            # a line of type too small to trace
+    small = lettering(C, 'CELEBRATING', '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf', (8.02, 8.45, 1.388, 1.418), 12)[1]
+    save('tank_panter', np.broadcast_to(np.array(hx('#e9ebef'), np.float32), img.shape), np.maximum(m, small), C)
+
+
 def tank_50yil():
     """"50.YIL" on the wing tank of 77-0303, right side (see fin_50yil)."""
     C = Canvas((6.8, 13.1, .60, 1.65), 330)
@@ -546,7 +563,7 @@ def tank_50yil():
     save('tank_50yil', rgb, np.maximum(r, w), C)
 
 
-SCHEMES = {f.__name__: f for f in (fin_60yil, fin_nato70, fin_50yil, fin_panterler, fin_panter, mouth, eye, signature, nose_panter, tank_nato, tank_50yil)}
+SCHEMES = {f.__name__: f for f in (fin_60yil, fin_nato70, fin_50yil, fin_panterler, fin_panter, mouth, eye, signature, nose_panter, tank_nato, tank_50yil, tank_panter)}
 
 
 def main():
