@@ -1,0 +1,72 @@
+// The F-35 has no head-up display: its symbols are in the pilot's helmet. Ahead of the aircraft they form a picture that
+// stays on the world (a surface about the eye that turns with the aircraft, so there is no parallax). When the head
+// turns away, a line of figures goes with it. Both parts come from one canvas (src/avionics/f35.js, HELMET).
+import * as THREE from 'three';
+
+// The same numbers as HELMET there. The avionics are a chunk of their own that this file must not pull in.
+const WIDTH = 30, HEIGHT = 18, ABOVE = 11.5, UNITS = 50, STRIP = 160;
+const REACH = 1.24;                    // metres: beyond the glareshield, inside the windscreen
+const LINE = { width: 23, up: 13.5 };  // degrees in the head's own frame
+const DEG = Math.PI / 180;
+
+/** A patch of a sphere about the eye: `v` runs from the top, and the canvas is linear in degrees. */
+function patch(width, top, height, v0, v1, nu, nv) {
+  const at = [], uv = [], index = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const az = (i / nu - .5) * width * DEG, el = (top - height * j / nv) * DEG;
+    at.push(REACH * Math.sin(az) * Math.cos(el), REACH * Math.sin(el), -REACH * Math.cos(az) * Math.cos(el));
+    uv.push(i / nu, 1 - (v0 + (v1 - v0) * j / nv));
+    if (i < nu && j < nv) { const a = j * (nu + 1) + i, b = a + nu + 1; index.push(a, b, a + 1, b, b + 1, a + 1); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  return geo;
+}
+
+/** Adds the helmet's two surfaces to the cockpit. The app binds the live canvas to `screen_helmet`. */
+export function addHelmet(cabin) {
+  const part = HEIGHT * UNITS / (HEIGHT * UNITS + STRIP);
+  const blank = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  const ahead = new THREE.Mesh(patch(WIDTH, ABOVE, HEIGHT, 0, part, 10, 6), blank);
+  const tall = LINE.width * STRIP / (WIDTH * UNITS);
+  const aside = new THREE.Mesh(patch(LINE.width, LINE.up + tall / 2, tall, part, 1, 8, 1), blank);
+  ahead.name = 'screen_helmet';
+  aside.name = 'helmet_line';
+  aside.visible = false;
+  const nose = new THREE.Vector3(), sight = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3();
+  for (const mesh of [ahead, aside]) {
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    mesh.castShadow = mesh.receiveShadow = false;
+    cabin.add(mesh);
+  }
+  ahead.onBeforeRender = (renderer, scene, camera) => {
+    ahead.matrixWorld.copy(cabin.matrixWorld).copyPosition(camera.matrixWorld);
+    nose.setFromMatrixColumn(cabin.matrixWorld, 2);
+    sight.setFromMatrixColumn(camera.matrixWorld, 2);
+    const away = nose.angleTo(sight) / DEG, low = Math.asin(sight.dot(up.setFromMatrixColumn(cabin.matrixWorld, 1))) / DEG;
+    // (seen from the next frame on: this frame's list of meshes is made)
+    // Eyes on the panel or the consoles: nothing in the way.
+    const turn = Math.atan2(Math.abs(sight.dot(side.setFromMatrixColumn(cabin.matrixWorld, 0))), sight.dot(nose)) / DEG;
+    const inside = low > 14 && (turn < 50 || low > 46);
+    aside.visible = !!ahead.material.map && !inside && away > (aside.visible ? 27 : 31);
+  };
+  aside.onBeforeRender = (renderer, scene, camera) => { aside.matrixWorld.copy(camera.matrixWorld); };
+  let source = blank;
+  return {
+    /** The line shares the live canvas, but nothing in the cockpit may cover it. */
+    follow() {
+      if (ahead.material === source) return;
+      source = ahead.material;
+      aside.material = source.clone();
+      aside.material.depthTest = false;
+    },
+    dim(night) {
+      if (!source.map) return;
+      source.color.setScalar(1 - .4 * night);
+      aside.material.color.copy(source.color);
+    },
+  };
+}

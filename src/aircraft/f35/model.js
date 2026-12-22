@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createAirshowRig } from '../airshow-rig.js';
+import { addHelmet } from './helmet.js';
 import spec from './spec.js';
 
 const asset = name => new URL(`../../../assets/aircraft/f35/${name}.glb`, import.meta.url).href;
@@ -8,7 +9,7 @@ export const model = {
   url: asset('f35'),
   lodUrl: asset('f35_lod'),
   cockpitUrl: asset('f35_cockpit'),
-  displays: { screen_wide: 'airshow.wide' },
+  displays: { screen_wide: 'f35.panorama', screen_helmet: 'f35.hud' },
   thumbnail: 'renders/aircraft/f35/thumb.jpg',
 };
 
@@ -63,7 +64,17 @@ export function createRig(scene) {
   const flaperons = [[-1, 'L'], [1, 'R']].map(([s, side]) => [s, scene.getObjectByName('ctl_flaperon_' + side), new THREE.Vector3(1, 0, -s * .02).normalize()]);
   const flaps = nozzleFlaps(scene.getObjectByName('nozzle_flaps'));
   let open = .5;
-  const { update } = rig;
+  let helmet = null, handle = null, down = 1, last = 1;
+  const { update, attachCockpit, illuminateCockpit } = rig;
+  rig.attachCockpit = root => {
+    if (root && !helmet) helmet = addHelmet(root);
+    attachCockpit(root);
+    handle = root?.getObjectByName('cockpit_gear') || null;
+  };
+  rig.illuminateCockpit = (light, night) => {
+    illuminateCockpit(light, night);
+    helmet?.dim(Math.min(1, Math.max(0, night || 0)));
+  };
   rig.update = (dt, v) => {
     update(dt, v);
     for (const [s, part, hinge] of flaperons) {
@@ -72,6 +83,14 @@ export function createRig(scene) {
     const target = Math.min(1, Math.max(0, v.engines?.[0]?.nozzle ?? .5));
     open += Math.max(-dt * 1.1, Math.min(dt * 1.1, target - open));
     flaps(open);
+    helmet?.follow();
+    if (handle) {
+      // The handle leads: it is thrown as soon as the gear begins to move.
+      const gear = v.gear ?? 1;
+      if (gear !== last) { down = gear > last ? 1 : 0; last = gear; } else if (gear === 0 || gear === 1) down = gear;
+      const to = down ? .52 : -.52;
+      handle.rotation.x += Math.max(-dt * 6, Math.min(dt * 6, to - handle.rotation.x));
+    }
   };
   return rig;
 }
