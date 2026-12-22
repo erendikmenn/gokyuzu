@@ -1,0 +1,125 @@
+// Rotor downwash near the ground: a ring of dust (soil), faint haze (paved ground) or spray (water) rolling outward from
+// under the disc. One instanced draw; the puffs move in the vertex shader from their own phase, so the CPU writes a few
+// uniforms and nothing is uploaded. Drawn only while the rotor turns low over the ground.
+import * as THREE from 'three';
+import { aerialParams } from '../../world-sf/environment-atmosphere.js';
+
+const VS = /* glsl */`
+  #include <common>
+  #include <fog_pars_vertex>
+  #include <logdepthbuf_pars_vertex>
+  attribute vec4 aSeed;                         // azimuth, phase, two random numbers
+  uniform float uTime, uLife, uK, uR, uNear; uniform vec3 uC, uVel; uniform vec2 uSlope;
+  varying vec2 vUv; varying float vA; varying float vSeed; varying float vUp;
+  void main() {
+    float rate = 0.8 + 0.4 * aSeed.z;
+    float t = fract(uTime * rate / uLife + aSeed.y);
+    float age = t * uLife / rate;
+    float r = uR * (0.55 + 1.75 * pow(t, 0.7) * (0.65 + 0.7 * aSeed.w));
+    float a = aSeed.x + 0.35 * t;
+    vec2 o = vec2(cos(a), sin(a)) * r - uVel.xz * age * 0.85;
+    float size = mix(0.9, 4.4, t) * (0.7 + 0.6 * aSeed.z);
+    float up = size * 0.32 + t * t * 2.6 * (0.25 + aSeed.w);      // rolls up at the outer edge
+    vec3 p = vec3(uC.x + o.x, uC.y + dot(uSlope, o) + up, uC.z + o.y);
+    float dCam = length(cameraPosition - p);
+    vA = uK * smoothstep(0.0, 0.14, t) * pow(1.0 - t, 1.4) * smoothstep(uNear, uNear * 3.5, dCam);
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    p += (right * position.x + upV * position.y) * size * step(0.004, vA);
+    vUv = position.xy; vSeed = aSeed.y * 40.0 + t * 1.6;
+    vUp = up + upV.y * position.y * size;                         // height over the ground: soft foot
+    vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <logdepthbuf_vertex>
+    #include <fog_vertex>
+  }`;
+
+const FS = /* glsl */`
+  #include <common>
+  #include <fog_pars_fragment>
+  #include <logdepthbuf_pars_fragment>
+  uniform vec3 uCol, uSun, uAmb;
+  varying vec2 vUv; varying float vA; varying float vSeed; varying float vUp;
+  void main() {
+    #include <logdepthbuf_fragment>
+    float n = sin(vUv.x * 4.3 + vSeed) * sin(vUv.y * 5.1 - vSeed * 1.3) + 0.5 * sin(vUv.x * 9.0 - vUv.y * 7.0 + vSeed * 2.1);
+    float d = length(vUv) * (1.0 + 0.16 * n);
+    float e = 1.0 - smoothstep(0.0, 1.0, d);
+    float a = vA * e * (0.82 + 0.18 * n) * clamp(vUp * 1.6, 0.0, 1.0);
+    if (a < 0.004) discard;
+    vec3 col = uCol * (uSun * (0.30 + 0.10 * vUv.y) + uAmb * 1.1);
+    gl_FragColor = vec4(col, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
+/** What the wash lifts: colour (linear albedo) and how much of it. */
+export const WASH_KINDS = {
+  soil: { color: [0.50, 0.40, 0.27], amount: 0.5 },
+  paved: { color: [0.46, 0.45, 0.42], amount: 0.13 },
+  water: { color: [0.80, 0.86, 0.88], amount: 0.34 },
+};
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Strength 0..1 of the wash on the ground: rotor height over it (m), rotor speed (share of 100 %), lever 0..1, speed (m/s). */
+export function washStrength(height, rpm, collective, speed) {
+  return smooth(24, 5, height) * smooth(0.45, 0.95, rpm) * (0.12 + 0.88 * smooth(0.12, 0.5, collective)) * smooth(20, 7, speed);
+}
+
+/** @param {{ phone?: boolean, radius?: number }} o */
+export function createWash({ phone = false, radius = 8.18 } = {}) {
+  const N = phone ? 36 : 110;
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const seed = new Float32Array(N * 4), frac = (x) => x - Math.floor(x);
+  // (azimuth and phase from the plane-filling R2 sequence: the ring never gathers into arms)
+  for (let i = 0; i < N; i++) seed.set([frac(i * 0.7548776662) * Math.PI * 2, frac(i * 0.5698402910), frac(Math.sin(i * 12.9898) * 43758.5453), frac(Math.sin(i * 78.233) * 12543.123)], i * 4);
+  g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
+  g.instanceCount = N;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+    uTime: { value: 0 }, uLife: { value: 2.3 }, uK: { value: 0 }, uR: { value: radius }, uNear: { value: phone ? 5 : 3 },
+    uC: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uSlope: { value: new THREE.Vector2() },
+    uCol: { value: new THREE.Vector3(...WASH_KINDS.soil.color) }, uSun: { value: new THREE.Vector3(2.6, 2.4, 2.1) },
+    uAmb: { value: new THREE.Vector3(0.32, 0.36, 0.42) },
+  }]);
+  const material = new THREE.ShaderMaterial({ name: 'uh60-wash', uniforms, vertexShader: VS, fragmentShader: FS,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true });
+  material.customProgramCacheKey = () => 'uh60-wash';   // (the node path's port key, src/world-sf/node/aircraft.js)
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = 'rotor_wash';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  mesh.castShadow = mesh.receiveShadow = false;
+  mesh.visible = false;
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;   // its points are world positions, whatever it hangs on
+  const U = uniforms, col = new THREE.Vector3();
+  let k = 0;
+  const height = (world, x, z) => { const h = world.getGroundHeight ? world.getGroundHeight(x, z) : 0; return Number.isFinite(h) ? h : 0; };
+  return {
+    mesh,
+    get strength() { return k; },
+    /** p: world position of the hub; vel: world velocity; state: { rpm, collective, speed }. Returns the hub's height over the ground. */
+    update(dt, world, p, vel, state) {
+      const h0 = height(world, p.x, p.z), up = p.y - h0;
+      const want = washStrength(up, state.rpm, state.collective, state.speed);
+      k += (want - k) * Math.min(1, dt * (want > k ? 1.6 : 0.9));          // it builds up and settles slowly
+      mesh.visible = k > 0.02;
+      if (!mesh.visible) return up;
+      U.uTime.value += dt;
+      const kind = world.isWater && world.isWater(p.x, p.z) && h0 <= 0.5 ? 'water' : world.isOnRunway && world.isOnRunway(p.x, p.z) ? 'paved' : 'soil';
+      const K = WASH_KINDS[kind], s = Math.min(1, dt * 1.5);
+      U.uK.value += (k * K.amount - U.uK.value) * (dt > 0 ? Math.min(1, dt * 3) : 0);
+      U.uCol.value.lerp(col.set(...K.color), s);
+      U.uC.value.set(p.x, h0, p.z);
+      U.uVel.value.copy(vel);
+      const d = 9;
+      U.uSlope.value.set((height(world, p.x + d, p.z) - height(world, p.x - d, p.z)) / (2 * d), (height(world, p.x, p.z + d) - height(world, p.x, p.z - d)) / (2 * d));
+      if (aerialParams.sunColor) { U.uSun.value.fromArray(aerialParams.sunColor); U.uAmb.value.fromArray(aerialParams.ambient); }
+      return up;
+    },
+    dispose() { g.dispose(); material.dispose(); },
+  };
+}
