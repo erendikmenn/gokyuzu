@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { airportCheckpoint } from '../src/world-sf/airport-stream.js';
-import { buildGround } from '../src/world-sf/airports_ground.js';
+import { buildGround, LAYERS, SINK } from '../src/world-sf/airports_ground.js';
 
 // The pavement materials request images lazily. Keep this geometry test offline.
 globalThis.navigator ||= { userAgent: 'test' };
@@ -49,4 +49,15 @@ assert.deepEqual(rw, Float32Array.from(data['marks.e16'], (v, i) => v * meta.e16
 assert.ok(attr('marks', 'normal').every((v, i) => v === (i % 3 === 1 ? 1 : 0)));
 const full = await buildGround(meta, { ...data, 'marks.e': rw, 'marks.e16': undefined }, ctx);
 assert.deepEqual(full.meshes.marks.geometry.attributes.aRw.array, rw);
-console.log('PASS staged airport assembly, direct and quantised runway attributes, normals and frame budget');
+// close to the camera every layer sinks to about 2 cm; the higher layer and the paint stay above the lower one, also in
+// the middle of a 120 m triangle whose corners sink by different amounts
+const height = (l, d) => { const t = Math.min(1, Math.max(0, (d-SINK.from)/(SINK.to-SINK.from))); return l.off-(l.off-l.near)*(1-t*t*(3-2*t)); };
+for (const l of Object.values(LAYERS)) assert.ok(l.near >= .018 && l.near < l.off && l.near <= .035);
+for (const [key, mesh] of Object.entries(streamed.meshes)) assert.ok(Math.abs(mesh.material.userData.uniforms.uSink.value-(LAYERS[key].off-LAYERS[key].near)) < 1e-9, key);
+for (let d = 0; d < 700; d += 5) {
+  for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
+    const l = LAYERS[key], chord = (height(l, Math.max(0, d-60))+height(l, d+60))/2;
+    assert.ok(height(LAYERS.marks, d)-chord > .005, `paint above ${key} at ${d} m`);
+  }
+}
+console.log('PASS staged airport assembly, direct and quantised runway attributes, normals, near height and frame budget');

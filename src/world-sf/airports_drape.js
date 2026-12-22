@@ -52,6 +52,7 @@ export class Draper {
 }
 
 const EPS = 0.03;
+const CLOSE = 0.01;   // m; pavement and paint: close to the camera they lie 2 cm above the ground (airports_ground.js LAYERS)
 
 /** Finest terrain height level seen so far on a 6×6 grid over a square (centre cx, cz, half size r), as a string that
  *  changes only when finer heights than ever before arrive under a grid point (`seen`: the per-point maxima, updated);
@@ -76,7 +77,7 @@ export function meshJob(mesh, origin, off) {
   return {
     n: pos.count,
     sample(i) { s[0] = a[3 * i] + ox; s[1] = a[3 * i + 2] + oz; return s; },
-    apply(i, h) { const y = h + off; if (Math.abs(a[3 * i + 1] - y) > EPS) { a[3 * i + 1] = y; return true; } return false; },
+    apply(i, h) { const y = h + off; if (Math.abs(a[3 * i + 1] - y) > CLOSE) { a[3 * i + 1] = y; return true; } return false; },
     done() { pos.needsUpdate = true; mesh.geometry.computeBoundingSphere(); },
   };
 }

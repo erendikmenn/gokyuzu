@@ -186,6 +186,16 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
 const PATTERN = 15360;
 const patternBase = ([x, z]) => new THREE.Vector2(x % PATTERN, z % PATTERN);
 
+// The layers lie 3 to 9 cm above the ground they follow, so that no soil shows through from afar, where the ground is
+// coarser. The wheels stand on the ground itself, and from close by that height hid the lower part of every tyre: near
+// the camera, where the ground is drawn at full detail, a layer therefore sinks to 2 cm (LAYERS.near). The step is
+// spread over 370 m, so a long triangle and the paint on it bend alike (tests/airport-ground.test.mjs).
+export const SINK = { from: 80, to: 450 };   // m from the camera: all the way down, as laid
+const sinkVertex = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed.y -= uSink * (1.0 - smoothstep(${SINK.from.toFixed(1)}, ${SINK.to.toFixed(1)}, length((modelViewMatrix * vec4(transformed, 1.0)).xyz)));`);
+};
+
 // GLSL shared by the pavement + paint shaders: rubber deposits in the touchdown zones, macro variation.
 const RUBBER_GLSL = /* glsl */`
 uniform sampler2D tMacro; uniform sampler2D tRubber; uniform float uMacroScale; uniform float uRubber;
@@ -207,11 +217,12 @@ function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false,
   const mat = new THREE.MeshStandardMaterial({ name, map, color: tint, roughness: rough, metalness: 0 });
   if (detailN) { mat.normalMap = detailN; mat.normalScale = new THREE.Vector2(0.12, 0.12); }
   const t = groundTextures();
-  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 }, uBase: { value: base } };
+  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 }, uBase: { value: base }, uSink: { value: 0 } };
   depthBias(mat, layer, (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    sinkVertex(shader);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; varying vec4 vRw; varying vec2 vWxz;`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; uniform float uSink; varying vec4 vRw; varying vec2 vWxz;`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = transformed.xz + uBase;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RUBBER_GLSL}`)
@@ -236,14 +247,15 @@ function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false,
   return mat;
 }
 
-function paintMaterial(layer, base) {
+function paintMaterial(layer, base, sink) {
   const t = groundTextures();
   const mat = new THREE.MeshStandardMaterial({ name: 'apt-paint', vertexColors: true, roughness: 0.58, metalness: 0 });
-  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: 1 / 512 }, uRubber: { value: 1 }, uBase: { value: base }, tPaint: { value: t.paint } };
+  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: 1 / 512 }, uRubber: { value: 1 }, uBase: { value: base }, tPaint: { value: t.paint }, uSink: { value: sink } };
   depthBias(mat, layer, (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    sinkVertex(shader);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; varying vec4 vRw; varying vec2 vWxz;`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; uniform float uSink; varying vec4 vRw; varying vec2 vWxz;`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = transformed.xz + uBase;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RUBBER_GLSL}\nuniform sampler2D tPaint;`)
@@ -262,10 +274,14 @@ function paintMaterial(layer, base) {
 // marking colour classes (see airports_lib.py): white, yellow, black, red, rubber, orange, green
 const PAINT = [[0.74, 0.74, 0.72], [0.92, 0.55, 0.035], [0.012, 0.012, 0.012], [0.50, 0.018, 0.02], [0.03, 0.03, 0.03], [0.9, 0.25, 0.02], [0.03, 0.35, 0.08]];
 
-const LAYERS = {
-  shoulder: { layer: 1, off: 0.03 }, road: { layer: 1, off: 0.04 }, apron: { layer: 2, off: 0.05 }, taxiway: { layer: 2, off: 0.05 }, pad: { layer: 3, off: 0.06 },
-  blast: { layer: 3, off: 0.06 }, runway: { layer: 4, off: 0.07 }, runway2: { layer: 4, off: 0.07 }, marks: { layer: 5, off: 0.09 },
+// off: metres above the ground as laid; near: close to the camera (SINK)
+export const LAYERS = {
+  shoulder: { layer: 1, off: 0.03, near: 0.018 }, road: { layer: 1, off: 0.04, near: 0.025 },
+  apron: { layer: 2, off: 0.05, near: 0.02 }, taxiway: { layer: 2, off: 0.05, near: 0.02 }, pad: { layer: 3, off: 0.06, near: 0.022 },
+  blast: { layer: 3, off: 0.06, near: 0.022 }, runway: { layer: 4, off: 0.07, near: 0.022 }, runway2: { layer: 4, off: 0.07, near: 0.022 },
+  marks: { layer: 5, off: 0.09, near: 0.032 },
 };
+const sinkOf = (key) => LAYERS[key].off - LAYERS[key].near;
 
 /** Build all ground meshes of one airport. Returns { group, meshes } (group positioned at the airport origin). */
 export async function buildGround(meta, A, ctx, opts = {}) {
@@ -300,7 +316,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     runway2: () => runway('runway2'),
   };
   const mats = {};
-  for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) mats[key] = MAT[key]();
+  for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) { mats[key] = MAT[key](); mats[key].userData.uniforms.uSink.value = sinkOf(key); }
   const meshes = {};
   const height = (x, z) => terrain.getHeight(x, z);
   for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
@@ -372,7 +388,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base));
+    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks')));
     m.name = 'apt-marks';
     m.userData.off = LAYERS.marks.off;
     m.receiveShadow = true;
