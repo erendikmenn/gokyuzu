@@ -271,7 +271,7 @@ def joined(fields):
         a = cover.runway_area(f, 500)
         for g in [g for g in out if g[0].intersects(a)]:
             out.remove(g)
-            a, f = a.union(g[0]), dict(g[1], runways=g[1]['runways']+f['runways'], platforms=(*g[1].get('platforms', ()), *f.get('platforms', ())))
+            a, f = a.union(g[0]), dict(g[1], runways=g[1]['runways']+f['runways'], members=g[1].get('members', [g[1]])+[f])
         out.append((a, f))
     return [crossing(f) for _, f in out]
 

@@ -16,6 +16,7 @@ from rasterio.warp import transform_bounds, reproject, Resampling
 from scipy import ndimage as nd
 
 from common import SIZE, X0, Z0, CACHE, DATA, E0, N0, CRS, RUNWAYS, local
+from pads import PADS, even_ground
 
 
 @dataclass(frozen=True)
@@ -135,13 +136,22 @@ def grade_airport(grid, h, field):
                      blend((250 + .15*longitudinal - lateral)/130))
         cap = level + np.maximum(0, longitudinal-50)*.021
         limit = np.minimum(limit, a + np.minimum(cap-a, 0)*clearance)
+    members = field.get('members', [field])       # (neighbouring fields are graded together: cells.py joined)
+    for f in members:
+        for sl, level, d, reach in even_ground(PADS.get(f['icao']), x-f['center']['x'], z-f['center']['z']):
+            near = blend(1-d/reach)
+            w = np.power(1+d/11, -4)*near
+            target[sl] += level*w
+            weights[sl] += w
+            maxblend[sl] = np.maximum(maxblend[sl], near)
     a[:] = limit + (target/weights-limit)*maxblend
     # Optional game-space pads for hand-authored flat surfaces. A coarse
     # draped triangle cannot follow a hump between two terrain vertices.
-    for x0, z0, x1, z1 in field.get('platforms', ()):
-        u, v = x-field['center']['x'], z-field['center']['z']
-        edge = np.maximum(np.maximum(x0-u, u-x1), np.maximum(z0-v, v-z1))
-        a += (field['elevation']-a)*blend(1-edge/130)
+    for f in members:
+        u, v = x-f['center']['x'], z-f['center']['z']
+        for x0, z0, x1, z1 in f.get('platforms', ()) if f['icao'] not in PADS else ():
+            edge = np.maximum(np.maximum(x0-u, u-x1), np.maximum(z0-v, v-z1))
+            a += (f['elevation']-a)*blend(1-edge/130)
 
 
 def smooth_cities(grid, h):
