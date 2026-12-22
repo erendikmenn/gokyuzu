@@ -49,7 +49,9 @@ function bindReach(cabin, side) {
     out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(Math.sqrt(Math.max(UPPER_ARM ** 2 - a * a, 0)));
     fore.position.copy(from).addScaledVector(way, a).add(out);
     upper.position.copy(fore.position);
-    upper.quaternion.setFromUnitVectors(AHEAD, out.subVectors(from, fore.position).normalize());
+    out.subVectors(shoulder.position, fore.position);       // (leaning: the sleeve still starts in the seat, out of sight)
+    upper.scale.z = out.length() / UPPER_ARM;
+    upper.quaternion.setFromUnitVectors(AHEAD, out.normalize());
   };
 }
 
@@ -598,6 +600,7 @@ export function createRig(gltfScene) {
     const moving = new Set([...Object.values(P), ...wheels.map(w => w.p), ...engines.flatMap(e => [e.fan, e.rev]),
       ...yokes.flatMap(y => [y.col, y.wheel]), ...Object.values(levers)].filter(Boolean).map(p => p.o));
     for (const e of engines) if (e.blur) moving.add(e.blur);
+    interior?.traverse(o => { if (/^(sleeve_|crew_upper_)/.test(o.name)) moving.add(o); });       // the captain's limbs
     return moving;
   }
   cacheRigidParts(root, movingParts());
