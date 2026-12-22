@@ -624,10 +624,15 @@ export function createAutopilot(m) {
     // VAPP + 10 kt by SETTLE_H (kinetic energy and height above the path over the distance left). Idle thrust and the
     // configuration give about 0.25 m/s²; a normal approach needs less than 0.05. On a plain ILS the pilot's selected
     // speed is the target.
+    // With spec.autopilot.brakePlay the lever rests in a descent instead of following the gusts: a descent that needs
+    // 15-25 % of brake holds the speed 1-3 m/s high, where the turbulence takes the demand to zero every few seconds
+    // (in at once, out again at 4 m/s: up to 20 times in one descent). Once out it moves only for a change of demand
+    // larger than brakePlay and stays out (a little at least, thrust idle) until 60 m above the target or 1 m/s below
+    // the speed (later, it would hold the speed down in a descent that needs hardly any brake).
     const sys = m.sys, flapMax = P.brakeFlap ?? 0;
     const canBrake = !st.manualDrag && !sys.speedbrakeCmd && !m.wow && (!st.phase || st.phase === 'GS') &&
       m.agl > (fighter ? 150 : 320) && (fighter || (sys.flapIndex <= flapMax && sys.flapPos < flapMax + 0.02));
-    let demand = 0, high = false;
+    let demand = 0, high = false, rest = 0;
     if (canBrake) {
       const excess = st.v - spd, lead = excess + clamp(st.vRate, -5, 1.5) * 3;
       high = m.altitude - (st.phase ? st.geo.gsAlt : A.altitude) > (st.phase ? 30 : 60);
@@ -640,16 +645,19 @@ export function createAutopilot(m) {
             Math.max(st.geo.along - SETTLE_H / (st.app.gsTan ?? GS_TAN), SETTLE_H);
         }
       }
-      if (idle) demand = Math.max(clamp((lead - 0.75) / 5, 0, 1), clamp((need - 0.14) / 0.08, 0, 1)) * clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1);
+      const room = clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1);
+      if (idle) demand = Math.max(clamp((lead - 0.75) / 5, 0, 1), clamp((need - 0.14) / 0.08, 0, 1)) * room;
+      if (P.brakePlay && st.brake && high && idle && room > 0 && excess > -1) rest = Math.max(BRAKE_PLAY / 2, P.brakePlay + (lead - 0.75) / 5);
       if (st.brake) {
-        st.brakeT = demand > 0 ? 0 : st.brakeT + h;
+        st.brakeT = demand > 0 || rest > 0 ? 0 : st.brakeT + h;
         if (st.brakeT > 2 || !idle) st.brake = false;
       } else if (demand > 0 && (need > 0.22 || (high ? lead > 4 : excess > (st.phase || !fighter ? 12 : 8)))) { st.brake = true; st.brakeT = 0; }
       if (!st.brake) demand = 0;
-      else if ((excess > 0 || need > 0.14) && A.athr && !st.retard) out.power = 0;
+      else if ((excess > 0 || rest > 0 || need > 0.14) && A.athr && !st.retard) out.power = 0;
     } else st.brake = false;
-    if (demand === 0 || demand === 1) st.brakeSet = demand;
-    else st.brakeSet = clamp(st.brakeSet, demand - BRAKE_PLAY, demand + BRAKE_PLAY);
+    const play = P.brakePlay || BRAKE_PLAY;
+    if (demand === 0) st.brakeSet = Math.min(st.brakeSet, rest);
+    else st.brakeSet = demand === 1 ? 1 : clamp(st.brakeSet, demand - play, demand + play);
     st.drag = canBrake ? moveToward(st.drag, st.brakeSet, h * (fighter || high ? 0.65 : 0.2)) : 0;
     setMode();
   }

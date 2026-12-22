@@ -2,7 +2,7 @@
 // and up / down selections in one flight. Spoilers help where the aircraft allows them; the targets are reached and held.
 import assert from 'node:assert/strict';
 import { FDM } from './fdm.mjs';
-import { AIRLINERS, flyCase, flySequence } from './autopilot-scenarios.mjs';
+import { AIRLINERS, flyCase, flySequence, specOf } from './autopilot-scenarios.mjs';
 
 const GUSTS = { windFromDeg: 300, windKt: 15, turbulence: 'moderate', seed: 3 };
 const healthy = (r, what) => {
@@ -40,10 +40,16 @@ for (const id of AIRLINERS) {
     assert.ok(l.tAlt != null && l.tAlt < 340 && l.tSpd != null && l.tSpd < 345, `${id} ${l.ft} ft: reached and held (${l.tAlt} s, ${l.tSpd} s)`);
     assert.ok(l.sbEnd < 0.01 && /ALT/.test(l.mode));
   }
-  for (const [name, most] of [['slow', 3], ['both', 3], ['drop', 20]]) {
-    const g = await flyCase(id, name, { weather: GUSTS });
+  // spec.autopilot.brakePlay: the lever rests in a gusty descent (out once or twice, few movements) instead of following every gust
+  const rests = (await specOf(id)).autopilot.brakePlay > 0;
+  for (const [name, most, seeds] of [['slow', 3, [3]], ['both', rests ? 1 : 3, [3]], ['drop', rests ? 2 : 20, rests ? [3, 5, 7, 12] : [3]]]) for (const seed of seeds) {
+    const g = await flyCase(id, name, { weather: { ...GUSTS, seed } }), what = `${id} ${name} in moderate turbulence (seed ${seed})`;
     assert.ok(!g.apOff && !g.crash && g.tAlt != null && g.stuck === 0);
-    assert.ok(g.sbCount <= most, `${id} ${name} in moderate turbulence: ${g.sbCount} deployments (≤ ${most})`);
+    assert.ok(g.sbCount <= most, `${what}: ${g.sbCount} deployments (≤ ${most})`);
+    if (rests && name === 'drop') {
+      assert.ok(g.sbFlips <= 30, `${what}: ${g.sbFlips} lever reversals (≤ 30)`);
+      assert.ok(g.overVmo <= 0 && g.vlsMin > 0 && g.end.sb < 0.01, `${what}: inside VMO / VLS, speedbrake in at the end`);
+    }
   }
   console.log('PASS', FDM, id, `speed cut ${slow.tSpd} s, every selection reached and held, no hunting in turbulence`);
 }
