@@ -18,6 +18,7 @@ META = {'name': '60. Yıl', 'swatch': ['#d8a23c', '#a52a25'], 'hide': ['strip_fi
 
 def paint(T):
     col = F.two_greys(T, '296')
+    F.X.fin_pod(T, col, '#b3202a')
     f = T.fin & T.paint
     M.lay(T, col, 'fin_60yil', -1, f, edge=True)
     M.lay(T, col, 'fin_60yil_base', 1, f, edge=True)

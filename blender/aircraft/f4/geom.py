@@ -747,9 +747,9 @@ def parts_2020():
     out.add(box_poly_extrude([(11.02, 3.30), (11.37, 3.30), (11.32, 3.615), (11.13, 3.615)], -.014, .014, axis='y'), 'black')
     out.add(box_poly_extrude([(10.23, 3.30), (10.37, 3.30), (10.35, 3.41), (10.28, 3.41)], -.009, .009, axis='y'), 'black')
     out.add(box_poly_extrude([(7.40, 3.34), (7.49, 3.34), (7.47, 3.46), (7.43, 3.46)], -.008, .008, axis='y'), 'black')
-    # aft-facing antenna body at the fin tip
-    out.add(revolve([(0, .0), (.03, .030), (.10, .055), (.22, .070), (.40, .074), (.47, .070), (.47, .052), (.53, .046), (.56, .012)],
-                    (17.90, 0, 4.825), n=20), 'black')
+    # aft-facing antenna body at the fin tip: painted like the fin, its rear end black
+    out.add(revolve([(0, .0), (.03, .030), (.10, .055), (.22, .070), (.40, .074), (.42, .0735)], (17.90, 0, 4.825), n=20, close1=False), 'skin')
+    out.add(revolve([(.42, .0735), (.47, .070), (.47, .052), (.53, .046), (.56, .012)], (17.90, 0, 4.825), n=20, close0=False), 'black')
     # RWR caps on the wing-tip leading edges
     cap = revolve([(0, .0), (.010, .028), (.040, .046), (.09, .050), (.15, .044), (.25, .026)],
                   (12.300, 5.805, wing_tip_z(12.40) + .012), n=18, close1=True)

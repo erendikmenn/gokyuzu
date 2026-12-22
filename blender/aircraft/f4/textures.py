@@ -216,10 +216,16 @@ def greys(T, dark=DARK, light=LIGHT, tank=TANK, radome=RADOME):
     return col
 
 
+    fin_pod(T, col)
 def radome_paint(T, col, c=RADOME):
     """Radome and the front of the gun fairing."""
     T.put(col, c, T.on('fuselage', 'pitot') * T.skin * s01(.004, -.004, T.s - np.interp(T.z, [1.4, 1.8, 2.2], [1.40, 1.36, 1.30])))
     T.put(col, c, T.on('gun_fairing') * T.skin * s01(1.32, 1.31, T.s))
+def fin_pod(T, col, c='#8e969d'):
+    """Front of the antenna body at the fin tip (77-0286: light blue-grey; the special fins have it in a colour of theirs)."""
+    T.put(col, c, (T.on('parts_2020') & T.skin & (T.z > 4.6)).astype(np.float32))
+
+
 
 
 # ---------------------------------------------------------------------------------------------------------------- relief and wear
@@ -286,7 +292,7 @@ class Surface:
         lip = e(s, 14.11) * e(14.77, s) * e(2.375, z)
         cone = e(s, 16.67) * T.fus * T.skin * ~T.on('fin_fittings', 'chute_door')           # the mast and the parachute door are painted
         self.shield, self.lip, self.cone = shield * flat, lip * flat, cone
-        self.bare = np.maximum(np.maximum(self.shield, self.lip), cone)
+        self.bare = np.maximum(np.maximum(self.shield, self.lip), cone) * ~T.on('parts_2020')
         self.dirt *= 1 - .6 * self.bare
         self.gun = T.on('gun_fairing', 'gear_door_nose_fwd') * s01(3.6, 1.0, s) * s01(.35, .7, flow) * s01(.3, -.5, nz) * .55
         self.flow, self.fine, self.run = flow, fine, run
