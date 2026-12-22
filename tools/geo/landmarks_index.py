@@ -16,7 +16,7 @@ ORDER = ['golden_gate', 'bay_bridge', 'transamerica', 'salesforce', 'coit_tower'
          'pier_39', 'oakland_cranes', 'skyline']
 # Metres from which a small model is not drawn (landmarks.js Landmark.reach): what is a pixel or two there
 # (low quality halves it: then a few pixels). First match wins.
-HIDE = [('fw_', 8000), ('wf_', 5000), ('sf_piers', 9000), ('sf_ships', 14000), ('oakland_ships', 14000), ('alameda_ships', 14000),
+HIDE = [('fw_', 8000), ('smb_high', 30000), ('smb_', 18000), ('wf_', 5000), ('sf_piers', 9000), ('sf_ships', 14000), ('oakland_ships', 14000), ('alameda_ships', 14000),
         ('dutch_windmill', 6000), ('murphy_windmill', 6000), ('conservatory', 6000), ('mission_dolores', 9000), ('academy', 12000),
         ('de_young', 12000), ('legion', 12000), ('claremont', 20000), ('cow_palace', 26000), ('oakland_coliseum', 30000),
         ('oakland_arena', 26000), ('memorial_stadium', 30000), ('hunters_crane', 30000), ('grace', 24000), ('st_', 24000), ('sts_', 18000),

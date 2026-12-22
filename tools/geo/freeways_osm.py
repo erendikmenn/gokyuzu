@@ -214,6 +214,10 @@ def build(streets=()):
     L = sum(math.dist(a[:2], b[:2]) for d in out for a, b in zip(d['p'], d['p'][1:]))
     hs = sorted(q[2] - q[3] for d in out for q in d['p'])
     grade = sorted(abs(b[2] - a[2]) / (math.dist(a[:2], b[:2]) or 1) for d in out for a, b in zip(d['p'], d['p'][1:]) if math.dist(a[:2], b[:2]) > 5)
+    for w in W:                                                              # long bridges left out need a model of their own
+        d = sum(math.dist(a, b) for a, b in zip(w['p'], w['p'][1:]))
+        if w['layer'] and not w['keep'] and d > 600:
+            print('  left out:', w['t'].get('bridge:name') or w['t'].get('name') or w['t'].get('ref', '?'), round(d), 'm at', [round(c) for c in w['p'][len(w['p']) // 2]])
     print(len(out), 'decks', round(L / 1000, 1), 'km,', sum(len(d['p']) for d in out), 'points,', os.path.getsize(dst) // 1024, 'KB; above ground median', hs[len(hs) // 2], '95 %', hs[int(len(hs) * .95)], 'max', hs[-1], '; grade 95 %', round(grade[int(len(grade) * .95)], 3), 'max', round(grade[-1], 3))
 
 
