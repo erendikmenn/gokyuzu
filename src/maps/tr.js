@@ -1,9 +1,10 @@
-// İstanbul, Ankara and İzmir on a continuous game grid. Deliberately keep zone 35
+// The whole country and Northern Cyprus on a continuous game grid. Deliberately keep zone 35
 // and the Galata datum throughout: no change of coordinates at the zone boundary.
 import { MAP as IST, utm, activate as installIstanbul, register as registerIstanbul } from './ist.js';
 import { terrainInset, assetsAt, gridVariation } from './tr-grid.js';
 import { places, overName, drawLabels } from './tr-names.js';
 import { planFlight } from './tr-route.js';
+import { airportNames, listFields, startsOf } from './tr-fields.js';
 
 export { utm };
 const radians = deg => deg * Math.PI / 180;
@@ -13,55 +14,29 @@ function at(lon, lat) {
   return { x: Math.round(e-east), z: Math.round(north-n) };
 }
 
-export const cities = [
+// The three cities the map began with. buildSpawns completes the list with every other airfield of the table (minor: true:
+// no name of its own on small maps); an entry is what the menu offers as departure and as destination.
+const HUBS = [
   { id: 'IST', name: 'İstanbul', airport: 'LTFM', runway: '35L', ...at(28.974, 41.026) },
   { id: 'ANK', name: 'Ankara', airport: 'LTAC', runway: '03R', ...at(32.853, 39.921) },
   { id: 'IZM', name: 'İzmir', airport: 'LTBJ', runway: '34R', arrival: '16L', ...at(27.132, 38.423) },
 ];
-
-const fields = [
-  ['IST', 'LTFM', 'İstanbul Havalimanı', ['35L', '34L', '17R']],
-  ['IST', 'LTFJ', 'Sabiha Gökçen', ['06L', '24R']],
-  ['IST', 'LTBA', 'Atatürk', ['05']],
-  ['ANK', 'LTAC', 'Ankara Esenboğa', ['03R', '21L', '03C', '21C', '03L', '21R']],
-  ['IZM', 'LTBJ', 'İzmir Adnan Menderes', ['34R', '16L', '34L', '16R']],
-  ['IZM', 'LTBL', 'Çiğli · 2. Ana Jet Üssü', ['09', '27']],
-];
+export const cities = [...HUBS];
 const tours = [
   { city: 'IST', title: 'İstanbul Boğazı', x: 1320, z: 640, heading: radians(52), altitude: 410 },
   { city: 'ANK', title: 'Anıtkabir ve Ankara', ...at(32.814, 39.907), heading: radians(39), altitude: 1430 },
   { city: 'IZM', title: 'İzmir Körfezi ve Konak', ...at(27.101, 38.429), heading: radians(114), altitude: 410 },
-];
+].map(({ title, ...s }) => ({ ...s, id: 'TR-AIR-'+s.city, name: 'Havada · '+title, airborne: true }));
 
 export function buildSpawns(runways) {
-  const starts = [];
-  for (const [city, icao, name, choices] of fields) {
-    const apt = runways?.airports?.find(a => a.icao === icao);
-    const ends = apt?.runways.flatMap(rw => rw.ends) || [];
-    for (const ident of choices) {
-      const e = ends.find(p => p.ident === ident);
-      if (!e) continue;
-      const heading = radians(e.headingTrue);
-      starts.push({ id: 'TR-'+icao+'-'+ident, city, name: name+' · Pist '+ident, airport: icao,
-        x: e.x+Math.sin(heading)*55, z: e.z-Math.cos(heading)*55, heading });
-    }
-  }
-  for (const { title, ...s } of tours) {
-    starts.push({ ...s, id: 'TR-AIR-'+s.city, name: 'Havada · '+title, airborne: true });
-  }
-  for (const city of cities) {
-    const f = runways?.airports?.find(a => a.icao === city.airport);
-    const e = f?.runways.flatMap(r => r.ends).find(a => a.ident === city.runway);
-    if (!e) continue;
-    const heading = radians(e.headingTrue);
-    const d = 9000;
-    const offset = d - Math.max(0, e.displaced || 0);
-    starts.push({ id: 'TR-FINAL-'+city.id, city: city.id, name: 'Havada · '+city.name+' '+e.ident+' son yaklaşma',
-      heading, x: e.x-Math.sin(heading)*offset, z: e.z+Math.cos(heading)*offset,
-      altitude: Math.round((e.elevation ?? f.elevation) + (d+300)*Math.tan(radians(e.glideslope || 3))),
-      airborne: true, final: true });
-  }
-  return starts;
+  if (!runways?.airports?.length) return tours.slice();
+  const fields = listFields(runways, HUBS);
+  cities.splice(0, cities.length, ...fields);
+  return fields.flatMap(f => {
+    const starts = startsOf(f, runways), n = starts.findIndex(s => s.airborne);
+    starts.splice(n < 0 ? starts.length : n, 0, ...tours.filter(t => t.city === f.id));
+    return starts;
+  });
 }
 
 /** Set up a normal, editable game route. Flight controls stay with the player.
@@ -130,7 +105,7 @@ export const MAP = {
   airportBases: { ltfm: oldAirfields, ltfj: oldAirfields, ltba: oldAirfields },
   defaultSpawns: { f16: 'TR-AIR-ANK', f22: 'TR-AIR-IZM', nf5: 'TR-AIR-IZM', kaan: 'TR-AIR-ANK', f35: 'TR-AIR-IZM',
     a320neo: 'TR-LTAC-03R', b737: 'TR-LTBJ-34R', uh60: 'TR-AIR-IST' },
-  shareTitle: 'Gökyüzü · İstanbul, Ankara ve İzmir',
+  shareTitle: 'Gökyüzü · Türkiye ve Kuzey Kıbrıs',
   creditsLine: '© OpenStreetMap katkıcıları · ESA WorldCover 2021 · Copernicus Sentinel ve DEM · Overture Maps · EMODnet',
   credits: [...IST.credits,
     ['Bölgesel görüntüler', 'ESA WorldCover 2021 RGBNIR, CC BY 4.0 · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'],
@@ -142,14 +117,17 @@ export const MAP = {
   horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-325000.0, -345000.0, p.x) * smoothstep(100000.0, 160000.0, p.y));',
 };
 
-export function register(hooks) {
+export function register(hooks, runways) {
   registerIstanbul(hooks);
-  Object.assign(hooks.AIRPORTS, {
+  const own = {
     LTAC: { code: 'ESB', name: 'Ankara Esenboğa Havalimanı', short: 'Esenboğa' },
     LTBJ: { code: 'ADB', name: 'İzmir Adnan Menderes Havalimanı', short: 'Adnan Menderes' },
-    LTBL: { code: 'ÇĞL', name: 'Çiğli · 2. Ana Jet Üssü', short: 'Çiğli' },
-  });
-  for (const id of ['LTAC', 'LTBJ', 'LTBL']) if (!hooks.AIRPORT_ORDER.includes(id)) hooks.AIRPORT_ORDER.push(id);
+  };
+  for (const f of listFields(runways, HUBS)) {
+    const icao = f.icao;
+    if (!hooks.AIRPORTS[icao]) hooks.AIRPORTS[icao] = own[icao] || airportNames(runways.airports.find(a => a.icao === icao));
+    if (!hooks.AIRPORT_ORDER.includes(icao)) hooks.AIRPORT_ORDER.push(icao);
+  }
 }
 
 export function activate(hooks) {
@@ -168,7 +146,7 @@ export function activate(hooks) {
     );
     hooks.setNavData(nav);
   } });
-  const tip = 'Türkiye haritasında İstanbul, Ankara ve İzmir arasında aynı uçuşta seyahat edebilirsin.';
+  const tip = 'Türkiye haritasında Edirne’den Iğdır’a, Trabzon’dan Kuzey Kıbrıs’a tek uçuşta gidebilirsin. Varışı menüden seç.';
   hooks.TIPS.push(tip);
   hooks.TOUCH_TIPS.push(tip);
 }

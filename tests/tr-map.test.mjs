@@ -4,7 +4,7 @@ import { isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/map
 import { createRoute } from '../src/nav/route.js';
 import { loadRegionalTerrain } from './tr-data.mjs';
 
-const read = path => JSON.parse(readFileSync(new URL('../'+path, import.meta.url)));
+const read = path => JSON.parse(readFileSync(path === 'data/tr/runways.json' && process.env.TR_RUNWAYS || new URL('../'+path, import.meta.url)));
 assert.ok(isMapId('tr'));
 const choose = query => pickMap(new URLSearchParams(query));
 assert.equal(choose('aircraft=f16&spawn=TR-AIR-ANK'), 'tr');
@@ -27,10 +27,10 @@ assert.ok(map.defaultSpawns.kaan);
 for (const city of map.cities) {
   const starts = spawns.filter(s => s.city === city.id);
   assert.ok(starts.some(s => s.id === 'TR-AIR-'+city.id && s.airborne));
-  assert.ok(starts.some(s => s.final));
+  if (!city.minor) assert.ok(starts.some(s => s.final));
   assert.ok(starts.some(s => s.id === 'TR-'+city.airport+'-'+city.runway));
   for (const s of starts) {
-    assert.equal(mapOfId(s.id), 'tr');
+    assert.equal(mapOfId(s.id), 'tr', s.id);
     assert.ok(s.x >= chart.minX && s.x <= chart.maxX && s.z >= chart.minZ && s.z <= chart.maxZ);
     assert.ok(Number.isFinite(s.heading));
     if (s.airborne) assert.ok(s.altitude > 300);
@@ -42,19 +42,35 @@ for (const city of map.cities) {
     }
   }
 }
-assert.deepEqual(mapHooks.AIRPORT_ORDER, ['LTFM', 'LTFJ', 'LTBA', 'LTAC', 'LTBJ', 'LTBL']);
-assert.deepEqual(spawns.filter(s => s.airport === 'LTBL' && s.city === 'IZM').map(s => s.id),
-  ['TR-LTBL-09','TR-LTBL-27']);
+assert.deepEqual(map.cities.slice(0, 3).map(c => c.id + ' ' + c.name), ['IST İstanbul', 'ANK Ankara', 'IZM İzmir']);
+assert.equal(map.cities.length, runways.airports.length, 'every field can be chosen');
+assert.equal(new Set(map.cities.map(c => c.name)).size, map.cities.length, 'no two fields of one name');
+assert.deepEqual(map.cities.slice(3).map(c => c.name), map.cities.slice(3).map(c => c.name).sort((a, b) => a.localeCompare(b, 'tr')));
+assert.deepEqual(new Set(mapHooks.AIRPORT_ORDER), new Set(runways.airports.map(a => a.icao)));
+for (const { icao } of runways.airports) for (const k of ['code', 'name', 'short']) assert.ok(mapHooks.AIRPORTS[icao][k], icao + ' ' + k);
 assert.equal(mapHooks.AIRPORTS.LTBL.short, 'Çiğli');
 assert.equal(avionics.landmarks.find(l => l.id === 'ANIT').name, 'ANITKABIR');
 assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
 assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
-console.log('PASS Türkiye covers three cities, six airfields and', spawns.length, 'distinct starts');
+console.log('PASS Türkiye covers', map.cities.length, 'airfields and', spawns.length, 'distinct starts');
 
 const { tree, fly } = loadRegionalTerrain();
 const world = { terrain: { tree }, region: map.region, getGroundHeight: (x, z) => fly(x, z), getObstacleHeight: () => 0 };
-for (const source of map.cities) {
-  for (const destination of map.cities) {
+
+// nothing starts in or into a mountain: the ground under every start, and ahead of those in the air
+for (const s of spawns) {
+  const ground = fly(s.x, s.z);
+  if (!s.airborne) { assert.ok(ground > -8 && ground < 2600, s.id); continue; }
+  const ahead = [];
+  for (let d = 0; d <= (s.final ? 8900 : 6000); d += 100) ahead.push((s.final ? s.altitude - (d + 0) * Math.tan(3 * Math.PI / 180) : s.altitude) - fly(s.x + Math.sin(s.heading) * d, s.z - Math.cos(s.heading) * d));
+  assert.ok(Math.min(...ahead) > (s.final ? 8 : 200), `${s.id} ${s.name}: ${Math.min(...ahead).toFixed(0)} m above the ground`);
+  assert.ok(ahead[0] > 200, s.id + ' starts ' + ahead[0].toFixed(0) + ' m up');
+}
+console.log('PASS clear air ahead of', spawns.filter(s => s.airborne).length, 'starts in the air');
+
+const hubs = map.cities.filter(c => !c.minor);
+for (const source of hubs) {
+  for (const destination of hubs) {
     const spawn = spawns.find(s => s.id === 'TR-'+source.airport+'-'+source.runway);
     const final = spawns.find(s => s.id === 'TR-FINAL-'+source.id);
     for (const category of ['airliner', 'fighter', 'helicopter']) {
