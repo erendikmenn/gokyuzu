@@ -28,13 +28,13 @@ export const CONTROLS = [
 
 // Hand on the side stick: the grip leans 12 degrees ahead and 5 inboard, 38 x 48 mm where the palm lies.
 const LEAN = new THREE.Vector3(-.0879, .9765, -.1967).normalize();
-const STICK = { at: [.2936, .482, -4.784], turn: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), LEAN),
+export const STICK = { at: [.2936, .482, -4.784], turn: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), LEAN),
   shape: ([x, , z]) => (Math.hypot(x / .0195, z / .0245) - 1) * .0195 };
 // Throttle head (build_throttle), side view about THROTTLE.at: ahead, up.
-const THROTTLE = { at: [-.291, .484, -4.786] };
+export const THROTTLE = { at: [-.291, .484, -4.786] };
 const HEAD = [[.057, -.006], [.051, .026], [.036, .035], [.011, .033], [-.016, .025], [-.041, .013], [-.061, -.012], [-.075, -.043], [-.040, -.076],
   [.010, -.077], [.034, -.069], [.050, -.040]];
-function headShape([x, y, z]) {
+export function headShape([x, y, z]) {
   let d = Infinity, inside = false;
   const u = -z, v = y;
   for (let i = 0, j = HEAD.length - 1; i < HEAD.length; j = i++) {
@@ -47,11 +47,11 @@ function headShape([x, y, z]) {
   return Math.hypot(Math.max(side, 0), Math.max(face, 0)) + Math.min(Math.max(side, face), 0) - r;
 }
 
-const ARM = {
+export const ARM = {
   R: { elbow: [.318, .462, -4.418], shoulder: [.205, .690, -4.290] },
   L: { elbow: [-.322, .474, -4.424], shoulder: [-.205, .690, -4.290] },
 };
-const LEG = { hip: [.108, .262, -4.690], knee: [.158, .305, -5.070] };
+export const LEG = { hip: [.108, .262, -4.690], knee: [.158, .305, -5.070] };
 const SOLE = [.120, .132, -5.516], TILT = 68 * Math.PI / 180;      // ball of the foot on the pedal plate
 
 /** Knee board on the right thigh: a dark board, a clip and two printed cards in a paper that does not glow. */

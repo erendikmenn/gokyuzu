@@ -334,6 +334,7 @@ export function createRig(gltfScene) {
   // wells and the inside of the doors (tools/assets/f16/gear.mjs: the doors close the whole opening)
   const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R', ...links.nodes.map((n) => n.name)]);
   const doorLining = stowedParts(gltfScene, ['bay_wells', 'lining_main_L', 'lining_main_R', 'lining_nose']);
+  const brakeLining = stowedParts(gltfScene, ['trim_brake_L_upper', 'trim_brake_L_lower', 'trim_brake_R_upper', 'trim_brake_R_lower']);   // (shut speedbrakes)
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
@@ -451,6 +452,7 @@ export function createRig(gltfScene) {
     setRot(S.lefL, -st.lef * 25 * D2R);
     // speedbrakes
     const sb = clamp(v.speedbrake ?? 0, 0, 1) * ((v.gear ?? 0) > 0.5 ? 43 / 58 : 1);
+    brakeLining.set(sb <= 0);
     for (const a of speedbrakes) if (a) setRot(a, sb * (a.data.open_angle ?? 1));
     // canopy
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.66));
@@ -596,7 +598,7 @@ export function createRig(gltfScene) {
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining],
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }

@@ -14,6 +14,7 @@ import { Airframe } from '../lib/airframe.mjs';
 import { decodePrimitive, replaceGeometry } from '../lib/draco-edit.mjs';
 import { readGlb, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
 import * as P from './gear-parts.mjs';
+import { ERROR, lighten } from './lighten.mjs';
 import { addNodes, matName, nodeIndex, removeNodes, sweep } from './splice.mjs';
 
 const OURS = /^(leg|knuckle|fork|rim|link|bay|lining|lamps)_/, SIDES = [['R', 1], ['L', -1]];
@@ -130,7 +131,7 @@ export function build(skins) {
   return { a, parents, extras };
 }
 
-export async function landingGear(glb) {
+export async function landingGear(glb, error = ERROR.full) {
   const { json } = glb;
   removeNodes(glb, (name) => OURS.test(name) || /^gear_brace_/.test(name));
   const moved = await lengthen(glb);
@@ -151,7 +152,9 @@ export async function landingGear(glb) {
     delete json.nodes[left].extras;
     (json.nodes[right].children ||= []).push(left);
   }
-  const { a, parents, extras } = build(skins), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f16-gear-')), file = path.join(dir, 'gear.glb');
+  const { a, parents, extras } = build(skins);
+  await lighten(a, error, { bay_wells: 2 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f16-gear-')), file = path.join(dir, 'gear.glb');
   const { triangles: count } = await a.save(file), made = readGlb(fs.readFileSync(file));
   fs.rmSync(dir, { recursive: true });
   addNodes(glb, made, parents);
@@ -180,7 +183,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const name of ['f16.glb', 'f16.phone.glb']) {
     const file = path.join(root, 'assets/aircraft/f16', name);
     if (!fs.existsSync(file)) { console.warn(`${name}: not there`); continue; }
-    const before = fs.readFileSync(file), glb = readGlb(before), { count, moved } = await landingGear(glb), after = writeGlb(glb.json, glb.bin);
+    const before = fs.readFileSync(file), glb = readGlb(before), { count, moved } = await landingGear(glb, name.includes('.phone.') ? ERROR.phone : ERROR.full), after = writeGlb(glb.json, glb.bin);
     if (!after.equals(before)) writeFileAtomic(file, after);
     console.log(`${name}: ${count} triangles of gear, ${moved} of skin moved to the doors, ${before.length} -> ${after.length} bytes`);
   }
