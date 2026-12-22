@@ -27,6 +27,7 @@ export const CASES = {
   limit: { label: '23,000 → 5,000 ft from the speed limit', ft: [23000, 5000], kt: [[560, 300], [335, 250]], seconds: [420, 1000] },
   climb: { label: '3,300 → 20,000 ft, faster', ft: [3300, 20000], kt: [[250, 400], [230, 290]], seconds: [420, 1000] },
   manual: { label: '20,000 → 3,300 ft, A/THR off (lever touched)', ft: [20000, 3300], kt: [[350, 350], null], seconds: [420, 0], lever: 0.85 },
+  idle: { label: '20,000 → 3,300 ft, A/THR off, lever at idle', ft: [20000, 3300], kt: [[350, 350], null], seconds: [135, 0], lever: 0.02 },
 };
 /** One flight, several selections: down, hold, up, hold, down with a speed cut: [at s, ft, fighter kt, airliner kt] */
 const SEQUENCE = [[5, 9000, 330, 260], [330, 15000, 330, 260], [660, 5000, 240, 215]];
@@ -172,8 +173,10 @@ export async function flySequence(id) {
 /**
  * A route approach ("Bu piste yaklaş") to KSFO 28R entered `nm` before the threshold, `high` m above the glide path and
  * `fast` kt above the leg's procedure speed. Airliners: to the stop; fighters: the hand-over at touchdown, then hands off.
+ * retry: 30 s after a broken-off approach the pilot selects the runway again; keep: ends 5 s after the touchdown and
+ * returns the model.
  */
-export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null } = {}) {
+export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, keep = false } = {}) {
   const spec = await specOf(id), fighter = spec.category === 'fighter';
   const rw = findRunwayEnd(world.runways, 'KSFO 28R'), end = runwayEnds(world.runways).find((e) => e.name === 'KSFO 28R');
   const f = createFixedWingModel(spec, {}), route = createRoute();
@@ -191,16 +194,23 @@ export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist =
   f.step(0, input, world);
   f.command('autopilot');
   const out = { id, name: 'approach', high, fast, nm, assist, manual, gate: null, touch: null, events: [], stop: null };
+  let still = 0, t = 0, landed = null;
   f.on('autopilot', (e) => { if (!e.on) out.events.push(`off:${e.reason}`); });
-  f.on('nav', (e) => out.events.push(`nav:${e.type}`));
+  let again = Infinity;
+  f.on('nav', (e) => { out.events.push(`nav:${e.type}`); if (retry && e.type === 'unstable') again = t + 30; });
   f.on('touchdown', (e) => {
     if (out.touch) return;
     approachGeometry(end, f.position.x, f.position.z, geo);
     out.touch = { fpm: (-e.verticalSpeed * 60) / FT, past: -geo.distThreshold, lateral: geo.lateral, onRunway: e.onRunway, kt: f.ias / KT };
   });
-  let still = 0, t = 0;
-  for (let i = 0; i < 900 * HZ && still < 3; i++) {
+  for (let i = 0; i < seconds * HZ && still < 3; i++) {
     t = i / HZ;
+    if (t >= again) {
+      again = Infinity;
+      route.setPosition(f.position.x, f.position.z, f.heading * Math.PI / 180);
+      route.setApproach(rw, spec.category, { groundAt: () => ELEV });
+      f.command('nav');
+    }
     if (manual && i === 2 * HZ) input.throttle += 0.02;    // the pilot takes the thrust (a fighter's A/THR off) …
     if (manual && i === 3 * HZ) input.throttle = manual;   // … and leaves it there
     f.step(1 / HZ, input, world);
@@ -213,6 +223,7 @@ export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist =
       gear: f.gear, flaps: f.flapsLabel, brake: f.brakes, gs: f.groundSpeed, mode: f.autopilot.mode, vapp: f.vSpeeds.vapp / KT };
     if (!out.gate && f.agl < 300) out.gate = s;
     if (i % HZ === 0) log.push(s);
+    if (keep && out.touch) { landed ??= t; if (t > landed + 5) return { model: f }; }
     still = f.onGround && f.groundSpeed < 0.5 ? still + 1 / HZ : 0;
   }
   approachGeometry(end, f.position.x, f.position.z, geo);
