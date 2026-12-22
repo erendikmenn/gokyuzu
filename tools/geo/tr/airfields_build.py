@@ -58,6 +58,11 @@ BASES = {
 SHELTERS = {'LTFE'}                                           # civil today, with the pads of an older base on the far side: treated like a base's
 WIDE = {'LTAI': 58, 'LTBS': 60, 'LTFE': 62, 'LTAF': 66, 'LTAJ': 70, 'LTAU': 70, 'LTCG': 70, 'LCEN': 66, 'LTDB': 62, 'LTFH': 75}   # stands wider than this take a wide-body
 
+# Heights of the terminals that terminal/recipes.mjs models whole, and of towers with a shape of their own (top, cab radius);
+# read off photographs, so estimates, except the 36 m of Rize-Artvin's tea glass.
+BUILT = {'w1339858755': 23.0, 'w1479625198': 14.0, 'w149845170': 8.6, 'w484258597': 15.6, 'w1034570355': 18.5, 'r17918447': 19.4, 'r8868381': 21.0}
+SHAPED = {'LTFO': (36.0, 9.0), 'LTDB': (46.0, 9.2)}
+
 FACTS = {f['icao']: f for f in json.loads((ROOT / 'data/tr/airfields.json').read_text(encoding='utf8'))['airfields']}
 AIP = json.loads((SOURCES / 'aip.json').read_text(encoding='utf8'))
 STANDS = json.loads((SOURCES / 'stands.json').read_text(encoding='utf8'))
@@ -456,6 +461,7 @@ class Field:
             else:
                 over[i] = dict(kind='terminal')
         n0 = len(ap.buildings)
+        tags = {f'{"w" if ty == "way" else "r"}{i}': t for g, t, i, ty in osm.polygons(self.el, lambda t: 'building' in t or 'amenity' in t)}
         B.collect_buildings(ap, self.el, zone, skip_ids=skip, overrides=over)
         for b in ap.buildings[n0:]:
             if b['kind'] == 'industrial':
@@ -464,6 +470,26 @@ class Field:
                 b['h'] = min(b['h'], 9.0 if b['obb'][3] < 24 else 13.0 if b['obb'][3] < 45 else 20.0)
             elif b['kind'] != 'terminal':
                 b['h'] = min(b['h'], 24.0)
+            if b['kind'] == 'garage' and not any(k in tags.get(b['id'], ()) for k in ('height', 'building:levels')):
+                b['h'] = 10.4                                       # three decks, as in the pictures of the regional terminals
+            b['h'] = BUILT.get(b['id'], b['h'])
+        self.once(ap)
+
+    def once(self, ap):
+        """The map draws some buildings twice (an outline with its bridges round a terminal, an old and a new survey)."""
+        rows = [(b, Polygon(b['poly']).buffer(0)) for b in ap.buildings if len(b['poly']) > 2]
+        out = set()
+        for i, (a, p) in enumerate(rows):
+            for b, q in rows[i + 1:]:
+                if a['id'] in out or b['id'] in out or p.intersection(q).area < .85 * min(p.area, q.area):
+                    continue
+                low, high = sorted((a, b), key=lambda o: (o['kind'] == 'terminal', o['obb'][2] * o['obb'][3]))
+                if low['kind'] == 'terminal' or high['kind'] != 'terminal' or min(p.area, q.area) > .5 * max(p.area, q.area):
+                    if low['h'] <= high['h'] + 6:
+                        out.add(low['id'])
+        for i in sorted(out):
+            self.warnings.append(f'bina haritada iki kez: {i} çıkarıldı')
+        ap.buildings = [b for b in ap.buildings if b['id'] not in out]
 
     def tower(self, ap, ground, terminals, busy):
         rows = []
@@ -485,7 +511,7 @@ class Field:
             focus = unary_union(terminals).centroid if terminals else ap.apron.centroid if not ap.apron.is_empty else Point(*ap.origin)
             base = ap.apron if not ap.apron.is_empty else ap.paved
             for tall, setback, free in ((top, 28, self.clear), (18.0, 14, self.clear), (12.0, 10, lambda ap, c, h: self.away(ap, c) > 85)):
-                spot = ground.beside(base, 14, 14, setback, lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - 110) if free(ap, c, tall) else None, step=8)
+                spot = ground.beside(base, 14, 14, setback, lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - 110) if free(ap, c, tall) and not self.before(terminals, c) else None, step=8)
                 if spot:
                     top = min(top, tall)
                     break
@@ -497,6 +523,7 @@ class Field:
             self.warnings.append('kule haritada yok; genel kule boş yere kondu')
         x, z = round(c.x - ap.origin[0], 2), round(c.y - ap.origin[1], 2)
         r = 4.6 if top < 20 else 5.2 if top < 40 else 6.2
+        top, r = SHAPED.get(self.icao, (top, r))
         ap.structures.append(dict(kind='tower_generic', x=x, z=z, r=r, cab0=round(top - 7.5, 2), top=top, collide=[x, z, r, top], name=f'{self.facts["name"]} kulesi'))
         ap.light(c.x, c.y, top + 4.5, B.L_OBS_FL)
         ap.light(c.x + 1, c.y, top + 2.5, B.L_BEACON)
@@ -509,6 +536,11 @@ class Field:
             if -300 < s < rf.L + 300 and abs(t) < half + 7 * h * .8:
                 return False
         return True
+
+    @staticmethod
+    def before(terminals, c):
+        """So close to a large terminal that it would stand between the gates."""
+        return any(t.area > 4000 and t.distance(Point(c)) < 75 for t in terminals)
 
     def away(self, ap, c):
         return min(abs(rf.st(*c)[1]) for rf in ap.rf)
@@ -538,7 +570,7 @@ class Field:
                 self.warnings.append('terminal haritada yok; genel terminal kondu')
             else:
                 self.warnings.append('terminal için boş yer yok')
-        near = lambda far: (lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - far) if self.clear(ap, c, 9) else None)
+        near = lambda far: (lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - far) if self.clear(ap, c, 9) and not self.before(terminals, c) else None)
         if not kinds['fire'] and self.facts['runways'][0]['length'] > 1400:
             spot = ground.beside(apron, 44, 20, 26, near(170))
             if spot:
@@ -730,9 +762,9 @@ class Field:
         self.lots = lots
         area = unary_union(lots + roads).difference(unary_union([ap.paved.buffer(2), solid.buffer(.5)]))
         add_draped(ap.surf['road'], unary_union([p for p in polys_of(area) if p.area > 350]), cell=40)
-        bays, cars = [], []
+        bays, cars, busy = [], [], unary_union(roads + [ap.paved]).buffer(1)
         for lot in lots:
-            lot = max(polys_of(lot.difference(unary_union(roads).buffer(1)) if roads else lot), key=lambda p: p.area, default=None)
+            lot = max(polys_of(lot.difference(busy)), key=lambda p: p.area, default=None)
             if lot is None or lot.area < 200:
                 continue
             ring = np.asarray(lot.minimum_rotated_rectangle.exterior.coords)[:4]
@@ -880,6 +912,9 @@ class Field:
             for s in ap.stands:
                 if s['cls'] != 'ga':
                     s['cls'], s['occ'] = 'ga', self.rng.random() < .65
+        for s in ap.stands:                                       # a charted stand the map has no pavement for stays empty
+            if not s['cls'].endswith('_has') and not ap.paved.buffer(1).contains(Point(s['x'] + ap.origin[0], s['z'] + ap.origin[1])):
+                s['occ'] = False
         zone = unary_union([ap.paved.buffer(60), (boundary if boundary is not None else ap.paved.buffer(200)).intersection(ap.paved.buffer(700))]
                            + [t.buffer(260) for t in terminals])
         self.buildings(ap, zone, terminals)

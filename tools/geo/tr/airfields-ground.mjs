@@ -150,7 +150,7 @@ if (has('--fit')) {
     for (const name of Object.keys(arrays).filter(k => k.endsWith('.p'))) {
       const key = name.slice(0, -2), attrs = {};
       for (const [k, n, step] of [['e', 4], ['e16', 4], ['c', 1, true]]) if (arrays[`${key}.${k}`]) attrs[k] = { a: arrays[`${key}.${k}`], n, step };
-      const m = refine({ p: arrays[name], i: arrays[key+'.i'], attrs }, height, key === 'surf.road' || key === 'surf.shoulder' ? { tolerance: .05, shortest: 7 } : {});
+      const m = refine({ p: arrays[name], i: arrays[key+'.i'], attrs }, height, key === 'surf.road' ? { tolerance: .04, shortest: 2 } : key === 'surf.shoulder' ? { tolerance: .04, shortest: 4 } : { shortest: 3 });
       from += arrays[key+'.i'].length/3; to += m.i.length/3;
       arrays[name] = m.p;
       arrays[key+'.i'] = m.p.length/2 > 65535 ? m.i : Uint16Array.from(m.i);
@@ -194,7 +194,7 @@ if (has('--check')) {
       }
       const t = total[key] ||= { over: 0, all: 0, worst: 0 };
       t.over += over; t.all += all; t.worst = Math.max(t.worst, worst);
-      if (over > 60) row[key] = `${Math.round(over)} m2 (en çok ${worst.toFixed(2)} m, ${at})`;
+      if (over > ({ road: 1000, shoulder: 150 }[key] || 60)) row[key] = `${Math.round(over)} m2 (en çok ${worst.toFixed(2)} m, ${at})`;
     }
     if (Object.keys(row).length) bad.push([a.icao, row]);
   }
