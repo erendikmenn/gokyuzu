@@ -13,7 +13,7 @@ import cockpit_layout as L
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'assets', 'aircraft', 'f4', '_art', 'cockpit.png')
 SS = 2                                                            # drawn at twice the size, then reduced
-GREY, DECK, BLACK, CASE, SILL, WALL = (120, 126, 131), (52, 55, 58), (27, 28, 30), (34, 36, 38), (146, 160, 170), (92, 98, 103)
+GREY, DECK, BLACK, CASE, SILL, WALL = (120, 126, 131), (52, 55, 58), (27, 28, 30), (34, 36, 38), (78, 85, 90), (92, 98, 103)
 INK, DULL, AMBER, RED, GREEN, YELLOW = (226, 226, 216), (165, 168, 166), (214, 150, 48), (168, 36, 30), (70, 150, 84), (214, 178, 44)
 FACES = ('/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf', 'DejaVuSansCondensed-Bold.ttf')
 
@@ -371,20 +371,20 @@ def wall(p):
 
 
 def sill(p):
+    """Canopy sill: grey ledge with its screw rows, the black pressure seal of the canopy along the outer half."""
     S = Sheet(p, SILL, 51, 2)
     w, h = p.w / 2, p.h / 2
-    S.box(-w, -h, w, -h + .0035, (112, 124, 133))
-    S.box(-w, h - .003, w, h, (60, 63, 66))
-    n = 46
+    S.box(-w, -h, w, -h + .003, (58, 63, 67))
+    S.box(-w, h - .003, w, h, (40, 42, 44))
+    a, b = .002, .014                                           # the picture's upper edge lies outboard
+    S.box(-w, a, w, b, (24, 25, 26), (44, 46, 48), .001)
+    S.box(-w, (a + b) / 2 - .0012, w, (a + b) / 2 + .0012, (38, 39, 41))
+    n = 38
     for i in range(n):
-        for y in (-.012, .011):
-            x = -w + (i + .5) * p.w / n
-            S.disc(x + .0006, y - .0006, .0050, (104, 115, 124))
-            S.disc(x, y, .0044, (172, 184, 192), (120, 132, 141), .0006)
-    x = .02 if p.name == 'sill_L' else -.02
-    S.box(x - .055, -.0085, x + .055, .0085, (214, 210, 196), (150, 30, 26), .0012, .002)
-    S.text(x, .0002, 'SİGARA İÇME', .0118, (160, 26, 22), face=1)
-    S.scuff(53, 150, 18)
+        x, y = -w + (i + .5) * p.w / n, -.010
+        S.disc(x + .0004, y - .0004, .0036, (52, 57, 61))
+        S.disc(x, y, .0031, (104, 112, 118), (66, 72, 77), .0005)
+    S.scuff(53, 220, 16)
     return S.done()
 
 
