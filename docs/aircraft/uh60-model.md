@@ -1,6 +1,7 @@
 # UH-60M modeli: teşhis ve yapım planı
 
-Durum: 2026-12-22, yalnız araştırma. Hiçbir betik, varlık veya oyun dosyası değiştirilmedi. Yollar depo köküne görelidir.
+Durum: 2026-12-22. Bölüm 1-8 yapımdan önceki teşhistir ve öyle bırakıldı ("bizde", "şimdi" eski modeli anlatır). Yapılanlar bölüm 9'dadır.
+Yollar depo köküne görelidir.
 Eksen takımı G (betiklerdeki): x sağ, y burun yönü (rotor mili 0), z yerden yukarı, metre.
 
 Görseller git dışında, bu worktree'nin içindedir:
@@ -180,3 +181,29 @@ UH-60M'den farklar: Kara makinesinin fuar panosu motoru T700-GE-701C olarak veri
 - `yakin/c_*.jpg` yüksek kalitede ve rotor zamanı bozuk bir araçla çekildi; gövde ve parça için geçerli, rotor görüntüsü için geçersizdir. Rotor için yalnız `uh60_rotor_60` ve `uh60_rotor_30` kullanılmalı.
 - Telefonda gövde haritası 1024², yani teksel 15 mm'dir. Kapı ve kaporta çizgileri soluk kalır, perçin görünmez; bugün de öyledir. Telefonda kazanç renkten, siluetten ve diskten gelir.
 - Oyun çekimleri birleşik ana sürümdendir; bu daldaki üç düzeltme (tavan konsolu, egzoz dış yüzü, pilotlar) onlarda yoktur.
+
+## 9. Yapılan (2026-12-22)
+
+**Üretim.** `sh blender/aircraft/uh60/make_all.sh` gövdeyi, kokpiti, uzak modeli, boya paketini, menü resimlerini ve KTX2 ile telefon kopyalarını üretir. Gövde köşesi ya da UV değişmediyse `--quick` gövde pişirmesini yeniden kullanır.
+
+| Betik | İş |
+|---|---|
+| `hull.py`, `openings.py` | gövde kesitleri, cam ve kapı açıklıkları |
+| `fairings.py`, `details.py` | motor girişi, HIRSS, ESSS kaportası, dişli kaportaları, antenler, tel kesici, basamaklar |
+| `rotor.py` | rotor başı, yalpa plakası, pala kökleri, kuyruk rotoru |
+| `parts.py` | küçük parçaların ortak atlası (`parts` malzemesi) |
+| `interior.py`, `cabin.py`, `aircrew.py`, `ibake.py` | kokpit, kabin, iki pilot, pişmiş iç ışık |
+| `texgen.py`, `liveries/kkk.py` | 4K gövde boyası, Kara Kuvvetleri boyası |
+| `render.py` | menü resmi (`thumb`) ve Cycles görüntüleri |
+
+**Hareketliler** (`src/aircraft/uh60/model.js`, sınama `tests/uh60-rig.test.mjs`):
+
+- Dikmeler yükle çöker, kuyruk tekeri dümenlenir, tekerler yerdeki hızla döner.
+- Mürettebat kapıları yalnız yerde açılır; kabin kapıları kayar.
+- Işıldak hızlı uçuşta iniş ışığı gibi öne, askıda ve yavaş uçuşta aşağıya bakar. Rotor akımının kaldırdığı toz ve su serpintisi `wash.js` içindedir.
+- Levye, kolektif ve pedallar iki pilotun el ve ayaklarıyla oynar.
+- Hızlı dönüşte yalnız pala yüzeyi bulanık diske döner; kökler (`parts` örgüsü) göbekle dönmeye devam eder. Bu yüzden palaya bağlı olup kaybolması gereken her parça `blade` malzemesinde olmalıdır.
+
+**Malzemeler.** Dış model `hull` (4096) ve `parts` atlasını kullanır; uzak model aynı adları ve aynı UV'yi taşır, böylece boya paketi ikisine de uyar. `extras.phone` taşıyan malzemeler telefonda normal ve pürüzlülük haritası yerine düz değer kullanır (`build.py`, `phone_factors`).
+
+**Kara Kuvvetleri boyası.** `uh60_livery_kkk.glb`; varsayılan değildir ve açık varlık paketinde yoktur. Desen ve renkler `tr_01` ve `tr_02` fotoğraflarından ölçüldü. Sağ yan, sırt ve karın için yeterli fotoğraf yoktur: oradaki desen tahmindir (`liveries/kkk.py` içinde işaretli).
