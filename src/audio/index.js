@@ -1530,6 +1530,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!ctx || !inst || !name) return;
     const I = inst;
     if (name === 'crash') { if (ctx.currentTime - I.crashT > 1) { I.crashT = ctx.currentTime; shot(I, 'crash', { ext: 1.4, int: 1.2 }); } return; }
+    if (name === 'switch') return shot(I, 'click', { ext: 0, int: 0.5 });      // a cockpit switch: heard inside only
     if (Object.hasOwn(EFFECT, name) && name !== 'click') return shot(I, name);
     if (name === 'touchdown') return shot(I, 'touchdownLight');
     const r = resolveName(I, String(name));

@@ -257,6 +257,9 @@ try {
       up.lights.nav = up.lights.beacon = false;
       await step(6);
       points.switchClicks = count('click');
+      audio.play('switch'); await step(3);            // the display smoke's switch: in the cockpit, not outside
+      opts.view = 'exterior'; await step(2); audio.play('switch'); await step(3); opts.view = 'cockpit'; await step(2);
+      points.smokeClicks = count('click') - points.switchClicks;
       if (layer('canopy_motor')) {
         for (const canopy of [.001, .0015, .45, .12]) { up.canopy = canopy; await step(2); }
         points.canopyMotor = layer('canopy_motor').g;
@@ -326,6 +329,7 @@ try {
     assert.deepEqual(result.workerReset, []);
     assert.equal(result.automaticClicks, 0);
     assert.equal(result.switchClicks, 1);
+    assert.equal(result.smokeClicks, 1);
     if (result.deployed) {
       assert.equal(result.armed, 0);
       assert.deepEqual(result.deployed, [1, 1]);
