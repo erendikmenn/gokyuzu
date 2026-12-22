@@ -60,7 +60,7 @@ const ACTION_KEYS = {
   KeyL: 'lights', KeyO: 'autopilot', KeyJ: 'map', KeyI: 'emergency',
   KeyC: 'camera', Period: 'camera', Comma: 'cameraPrev', KeyT: 'view', KeyY: 'lookBack',
   KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyH: 'hud', KeyM: 'mute', F1: 'help', Slash: 'help', IntlRo: 'help',
-  Tab: 'menu', F2: 'refuel', F4: 'roomRefuel',
+  Tab: 'menu', F2: 'refuel', F3: 'refuelPilot', F4: 'refuelFilm',
 };
 
 // standard gamepad

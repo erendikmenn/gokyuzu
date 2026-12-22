@@ -1,181 +1,412 @@
+// Air refuelling in free flight: GÖK-01, a KC-135R, flies its own flight (tanker-flight.js); the player joins it, first
+// with the virtual pilot (assist-pilot.js), by himself whenever he touches stick or lever. main.js calls, in this order:
+//
+//   inp = refuel.control(inp, dt)     before the simulation step: the virtual pilot's inputs, or the player's own
+//   refuel.fly(dt)                    after it: tankers, boom, contact, fuel, collisions, all on the view's exact clock
+//   refuel.film(dt)                   after the camera rig: true while the film's camera is used
+//   refuel.update()                   with the instruments: panel, marker, cues
+import { Vector3 } from 'three';
+import { createTankerFlight } from './tanker-flight.js';
+import { placeTanker } from './track.js';
+import { REFUEL_IAS } from './kc135-spec.js';
+import { createApproach, createFrame } from './station.js';
+import { NOMINAL, createBoom } from './boom.js';
+import { createHull } from './hull.js';
+import { createAssistPilot } from './assist-pilot.js';
+import { createFormation } from './formation.js';
 import { createTransfer } from './transfer.js';
-import { createPanel } from './panel.js';
-import { startMeeting } from './meeting.js';
-import { createTankerArt } from './tanker.js';
+import { createPanel, formatDistance } from './panel.js';
+import { createCinema } from './cinema.js';
+import { createSpray } from './spray.js';
+import { loadTanker } from './kc135-rig.js';
+import { receiverFor } from './receivers.js';
+import { setColliderOff } from '../world-sf/colliders.js';
 
-function marker(ctx, X, Y, w, h, s, onward=false) {
-  const x = X(s.tank.x), y = Y(s.tank.z);
-  if (!Number.isFinite(x+y) || (w && (x<0 || x>w || y<0 || y>h))) return;
+const KT = 0.514444;
+const KEYS = { call: 'F2', pilot: 'F3', film: 'F4' };
+const TAKE = { stick: 0.32, lever: 0.035 };  // how far a hand has to move a control to take over from the virtual pilot
+const EDGE = {
+  low: 'Alçakta kaldın', high: 'Fazla yükseldin', left: 'Sola kaydın', right: 'Sağa kaydın', far: 'Geride kaldın', close: 'Fazla yaklaştın',
+  speed: 'Kapanma hızı yüksek', touch: 'Bomaya dokundun',
+};
+const HOME = { leaving: 'Rotada', return: 'Üsse dönüyor', approach: 'İnişte', landing: 'Pistte', taxi: 'Taksi', parked: 'Park etti', track: 'Rotada' };
+const YOURS = 'Kumanda sende · 310 kt koru, işaretleri izle';
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+function mark(ctx, X, Y, w, h, p, heading, name, live) {
+  const x = X(p.x), y = Y(p.z);
+  if (!Number.isFinite(x + y) || (w && (x < 0 || x > w || y < 0 || y > h))) return;
   ctx.save();
-  ctx.translate(x,y);
-  ctx.rotate(s.heading);
-  ctx.fillStyle = onward ? '#b7c8d3' : s.captured ? '#83ffd1' : '#6fe7ff';
-  ctx.strokeStyle = '#062231';
-  ctx.lineWidth = 2.5;
+  ctx.translate(x, y); ctx.rotate(heading);
+  ctx.fillStyle = live ? '#6fe7ff' : '#b7c8d3'; ctx.strokeStyle = '#062231'; ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(0,-10); ctx.lineTo(8,5); ctx.lineTo(0,2); ctx.lineTo(-8,5);
+  for (const [a, b] of [[0, -11], [2, -4], [11, 2], [11, 4], [2, 2], [1.6, 7], [5, 10], [-5, 10], [-1.6, 7], [-2, 2], [-11, 4], [-11, 2], [-2, -4]]) ctx.lineTo(a, b);
   ctx.closePath(); ctx.stroke(); ctx.fill();
   if (w) {
-    ctx.rotate(-s.heading);
+    ctx.rotate(-heading);
     ctx.font = 'bold 12px system-ui';
-    ctx.textAlign = x < w-(onward?135:75) ? 'left' : 'right';
-    const ox = x < w-(onward?135:75) ? 13 : -13;
-    ctx.lineWidth = 3;
-    const text = onward ? 'GÖK-01 · Rotada' : 'GÖK-01';
-    ctx.strokeText(text,ox,4);
-    ctx.fillText(text,ox,4);
+    const right = x < w - 150;
+    ctx.textAlign = right ? 'left' : 'right'; ctx.lineWidth = 3;
+    ctx.strokeText(name, right ? 15 : -15, 4); ctx.fillText(name, right ? 15 : -15, 4);
   }
   ctx.restore();
 }
 
-export function createRefuel({state, scene, loader, hud, camera, navMap, navRoute}) {
-  // F2 belongs to the room drawer. Keep the shortcut stable even if a
-  // disconnected pilot continues this same free flight locally.
-  const key = state.online ? 'F4' : 'F2';
-  const panel = createPanel(hud,toggle,key);
-  let art, flight=state.view, resets=flight.resets;
-  let trip=null, traffic=null, transfer=null, loading=false, dismissed=false, last=0, generation=0;
-  const time = () => flight.visual?.time;
-  const unavailable = () => state.def.spec.category !== 'fighter' || state.mission || state.duel || state.online?.tag;
-  const blocked = () => unavailable() || state.online?.drawerOpen || state.paused ||
-    state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
-  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some(e => e.status === 'run' || e.status === 'armed');
-  const flying = () => flight && !flight.onGround && !flight.crashed && flight.agl>80;
-  const message = (s, ms=2800) => hud.showFlightStatus(s,ms);
-  const overlay = (ctx,X,Y,w,h) => {
-    if (traffic) marker(ctx,X,Y,w,h,traffic.state,true);
-    if (trip) marker(ctx,X,Y,w,h,trip.state);
+export function createRefuel({ state, scene, loader, hud, camera, input, navMap }) {
+  const receiver = receiverFor(state.def.id), box = state.world.bounds || state.world.region.local;
+  const panel = createPanel(hud, { call: toggle, pilot: swap, film }, KEYS), cinema = createCinema(hud, film, KEYS.film);
+  let fleet = [], trip = null, flight = state.view, resets = flight.resets, loading = 0, generation = 0, last = flight.simTime;
+  let filming = false, wire = null, spray = null, scolded = 0;
+  const port = receiver && new Vector3(...receiver.port), at = new Vector3(), v = new Vector3(), away = new Vector3(), mid = new Vector3();
+  const out = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, airbrake: false };
+  const goal = { position: new Vector3(), velocity: new Vector3(), acceleration: null, close: 0, brake: 0, tight: false };
+
+  const say = (text, ms = 2800) => hud.showFlightStatus(text, ms);
+  const blocked = () => state.mission || state.duel || state.paused || state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
+  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' || e.status === 'armed');
+  const airborne = () => !flight.onGround && !flight.crashed && flight.agl > 80;
+
+  // ------------------------------------------------------------------------------------------------ the tankers
+  const overlay = (ctx, X, Y, w, h) => {
+    for (const u of fleet) mark(ctx, X, Y, w, h, u.flight.position, u.flight.heading, trip?.unit === u ? 'GÖK-01' : `GÖK-01 · ${HOME[u.flight.phase]}`, trip?.unit === u);
   };
-  function refreshMap() {
-    navMap.setRefuelOverlay(trip || traffic ? overlay : null);
-    hud.invalidateMinimap();
+  function charted() { navMap.setRefuelOverlay(fleet.length ? overlay : null); hud.invalidateMinimap(); }
+  function remove(u) { fleet = fleet.filter((x) => x !== u); u.rig.dispose(); charted(); }
+
+  /** Ahead of the player on his own heading, a little above him, on a straight leg of the map. */
+  function position() {
+    const p = flight.position, w = flight.velocity, speed = Math.hypot(w.x, w.z), track = speed > 30 ? Math.atan2(w.x, -w.z) : flight.heading * Math.PI / 180;
+    const s = placeTanker({ x: p.x, z: p.z, track, lead: clamp(3800 + (speed - 190) * 14, 3400, 9000) }, box);
+    let top = 0;
+    for (let d = 0; d < 30000; d += 1000) { const g = state.world.getGroundHeight(s.x + Math.sin(s.heading) * d, s.z - Math.cos(s.heading) * d); if (g > top) top = g; }
+    s.altitude = clamp(Math.max(p.y + 150, top + 1500, 3000), 0, 8500);
+    return s;
   }
-  function detach(all=false) {
-    generation++;
-    trip = transfer = null;
-    dismissed = loading = false;
-    art?.hide();
-    if (all) {
-      traffic = null;
-      art?.clearOnward();
-    }
-    refreshMap();
+  function launch(rig) {
+    const f = createTankerFlight({ world: state.world, runways: state.world.runways, box, start: position() });
+    rig.setBoom({ pitch: NOMINAL.pitch, yaw: 0, extend: 0, stowed: 0 }); rig.root.updateMatrixWorld(true);
+    const pivot = rig.root.worldToLocal(rig.anchors.boomPivot.getWorldPosition(new Vector3())), reach = pivot.distanceTo(rig.root.worldToLocal(rig.anchors.boomTip.getWorldPosition(new Vector3())));
+    const u = { flight: f, rig, frame: createFrame(), boom: createBoom({ pivot, reach }), hull: createHull(rig.hull, state.def.spec), roll: 0, lights: '', near: Infinity };
+    u.frame.update(f, 0);
+    rig.setLights(true);
+    pose(u, 0);
+    scene.add(rig.root);
+    fleet.push(u); charted();
+    return u;
   }
-  function reset() {
-    detach(true);
-    state.refuelUsed = false;
-    flight=state.view;
-    resets=flight.resets;
+  /** The drawn tanker follows the flown one. */
+  function pose(u, dt) {
+    const f = u.flight, m = f.model, r = u.rig, s = m.getVisualState(), b = u.boom;
+    r.root.position.copy(u.frame.position); r.root.quaternion.copy(u.frame.quaternion);
+    const seen = camera.position.distanceTo(u.frame.position);
+    r.setLod(seen);
+    f.setDetailed(seen < 3000);
+    r.setBoom({ pitch: b.pitch, yaw: b.yaw, extend: b.extend, stowed: b.stowed });
+    if (seen > 6000) return;
+    r.setGear(s.gear); r.setFlaps(s.flaps); r.setSpoilers(s.spoilers);
+    r.setSurfaces(s); r.setFans(28 * f.fan);
+    if (f.model.onGround) u.roll = (u.roll + s.wheelSpeed * dt / 0.62) % (Math.PI * 2);
+    r.setWheels(u.roll, s.steer);
+    const link = b.stage === 'contact', live = b.stowed < 0.5, a = b.aim;
+    const L = !live ? null : b.stage === 'clear' ? { vertical: 0, fore: 0, state: 'disconnect' }
+      : { vertical: clamp((a.pitch - NOMINAL.pitch) / 0.17, -1, 1), fore: clamp((a.extend - NOMINAL.extend) / (link ? 1.9 : 14), -1, 1), state: link ? 'contact' : 'ready' };
+    const key = L ? `${L.state}${Math.round(L.vertical * 6)}${Math.round(L.fore * 6)}` : '';
+    if (key !== u.lights) { u.lights = key; r.setDirectorLights(L || { vertical: 0, fore: 0, state: 'off' }); }
   }
-  function same(id) {
-    return generation===id && flight===state.view && flight.resets===resets && !state.simHost.resetting;
-  }
-  function release() {
-    // The chart and the 3D scene continue following the same moving NPC.
-    // It no longer owns the button, fuel commands or practice state.
-    traffic=trip;
-    art.continueOnward();
-    detach();
-  }
+
+  // ------------------------------------------------------------------------------------------------ asking for it
   function toggle() {
     if (blocked() || !state.readyAt) return;
-    if (loading || trip) {
-      // Dismiss the receipt without cutting the animated line short.
-      if (transfer?.done) { dismissed=true; return; }
-      if (trip && trip.state.status!=='flying') return;
-      message('İkmal iptal edildi',1000);
-      detach();
-      return;
-    }
-    if (!flying()) return message('Havada ikmal için önce yüksel');
-    if (challenge()) return message('İkmal için önce takip ettiğin görevi bitir veya bırak');
-    flight=state.view;
-    resets=flight.resets;
+    if (loading) { loading = 0; generation++; return say('İkmal iptal edildi', 1200); }
+    if (trip) return trip.full ? finish(null) : finish('İkmal bitti · GÖK-01 rotasında devam ediyor');
+    if (!receiver) return say(`${state.def.shortName || state.def.name || 'Bu uçak'} bomdan yakıt alamaz · Alıcı yuvası yok`, 3600);
+    if (!airborne()) return say('Havada ikmal için önce yüksel');
+    if (challenge()) return say('İkmal için önce takip ettiğin görevi bitir veya bırak');
+    // one that is still flying nearby takes the call; else a new one, and the old one goes on to its stand
+    const old = fleet.find((u) => u.flight.position.distanceTo(flight.position) < 20000 && u.flight.recall());
+    if (old) return begin(old);
     const id = ++generation;
-    loading=true;
-    art ||= createTankerArt(scene,loader,state.night);
-    art.load().then(() => {
-      if (!same(id)) return;
-      loading = false;
-      if (!flying() || challenge() || unavailable()) {
-        detach();
-        if (!unavailable() && !flight.crashed) message('İkmal için serbest uçuşta yüksel');
-        return;
-      }
-      trip=startMeeting(flight,navRoute,state.world);
-      if (!trip) return message('Tanker için haritada yeterli mesafe yok');
-      transfer=createTransfer({
-        state, flight, current:()=>same(id),
-        failed() {
-          detach();
-          message('Yakıt aktarımı durdu · Tekrar isteyebilirsin');
-        },
-        completed(kg) {
-          if (state.touch.active) return;
-          if (state.fuelUnlimited) message('İkmal provası tamamlandı · GÖK-01 rotasında',3800);
-          else message('İkmal tamamlandı'+(kg>0?' · +'+kg.toLocaleString('tr-TR')+' kg':'')+' · GÖK-01 rotasında',3800);
-        },
-      });
-      last=time();
-      refreshMap();
-      const where = trip.state.routed ? 'rotanda' : 'önünde';
-      const km=(trip.state.range/1000).toFixed(1).replace('.',',');
-      if (!state.touch.active) {
-        message('GÖK-01 '+where+' · '+km+' km'+
-          (state.fuelUnlimited ? ' · Prova' : state.ffc ? ' · Yakıt alınca skor kapanır' : ''),4400);
-      }
-    }).catch(() => {
-      if (!same(id)) return;
-      detach();
-      message('Tanker yüklenemedi. Bağlantıyı kontrol edip tekrar dene.');
+    loading = id;
+    loadTanker(loader, { night: !!state.night }).then((rig) => {
+      if (loading !== id || flight !== state.view || flight.resets !== resets) return rig.dispose();
+      loading = 0;
+      if (!airborne() || challenge()) { rig.dispose(); return say('İkmal için serbest uçuşta yüksel'); }
+      while (fleet.length > 1) remove(fleet.reduce((a, b) => (a.near > b.near ? a : b)));
+      begin(launch(rig));
+    }).catch((e) => {
+      if (loading !== id) return;
+      loading = 0;
+      console.warn('[refuel]', e);
+      say('Tanker yüklenemedi. Bağlantıyı kontrol edip tekrar dene.');
     });
   }
-  function update() {
-    if (state.view!==flight) {
-      // A replaced view can be a restored flight. Keep its unranked flag.
-      detach(true);
-      flight=state.view;
-      resets=flight.resets;
-    } else if (flight.resets!==resets) reset();
-    if ((loading || trip || traffic) && (flight.crashed || flight.onGround || unavailable() || challenge())) detach(true);
-    const visible = !dismissed && !blocked() && !state.ffc?.panel?.isOpen && hud.mode!=='off';
-    if (trip || traffic) {
-      const now=time();
-      const dt=Number.isFinite(now-last) && !state.paused && !state.warming ? now-last : 0;
-      last=now;
-      if (traffic) {
-        const phase=traffic.advance(dt,flight);
-        if (phase==='transit' || phase==='complete') art.updateOnward(traffic.state,dt,camera);
-        else {
-          art.clearOnward();
-          traffic=null;
-          refreshMap();
-        }
+  function begin(unit) {
+    const mine = () => trip?.unit === unit && flight === state.view && flight.resets === resets;
+    trip = {
+      unit, way: createApproach(unit.boom.contact), pilot: createAssistPilot(state.def.spec), place: createFormation(unit.boom.contact),
+      assisted: false, layer: false, hand: null, air: false,
+      full: false, time: 0, lost: 0, note: '', noteT: 0, turn: null, range: flight.position.distanceTo(unit.frame.position), door: 0, port: new Vector3(), speed: new Vector3(),
+      transfer: createTransfer({ state, flight, current: mine, failed() { if (mine()) { unit.boom.disconnect('fault'); note('Yakıt akışı durdu'); } } }),
+    };
+    unit.boom.lower(true); unit.boom.allow(true);
+    unit.hull.reset();
+    goal.acceleration = unit.frame.acceleration;
+    engage();
+    charted();
+    say(`GÖK-01 ${formatDistance(trip.range)} ileride · 310 kt · Otomatik yaklaşma${state.fuelUnlimited ? ' · Prova' : ''}`, 4600);
+  }
+  /** The refuelling is over; the tanker flies on. */
+  function finish(text) {
+    if (!trip) return;
+    const t = trip;
+    handBack();
+    receiver.openDoor(state.rig?.object, 0);
+    t.unit.boom.disconnect('done'); t.unit.boom.lower(false);
+    t.unit.home = 75;                          // seconds it keeps its track with somebody behind it
+    trip = null;
+    charted();
+    if (text) say(text, 3600);
+  }
+  function note(text, s = 3) { if (trip) { trip.note = text; trip.noteT = s; } }
+
+  // ------------------------------------------------------------------------------------------------ who flies
+  /** The virtual pilot takes the controls from where they stand (the way in, or beside the tanker for the player). */
+  function grab() {
+    const t = trip;
+    if (flight.autopilot?.on) flight.command('autopilot');
+    t.layer = !!flight.assist?.on;
+    if (t.layer) flight.setAssist(false);      // the assisted-flight layer reads the stick its own way
+    out.throttle = clamp(input.state.throttle, 0, 1);
+    t.pilot.engage(out.throttle);
+  }
+  function letGo() {
+    const t = trip;
+    if (t.air) { t.air = false; flight.command('speedbrakeRelease'); }
+    if (t.layer) flight.setAssist(true);
+    input.setThrottle(out.throttle);
+  }
+  function engage() {
+    const t = trip;
+    if (!t || t.assisted) return;
+    if (t.place.on) { t.place.release(); letGo(); }
+    t.assisted = true; t.settle = 1.5; t.hand = null;
+    grab();
+    if (flight.gearHandleDown) flight.command('gear');
+    for (let i = flight.flapsIndex || 0; i > 0; i--) flight.command('flapsUp');
+    if (t.way.stage === 'back' && !t.full) t.way.restart();
+  }
+  function handBack() {
+    if (trip.assisted || trip.place.on) letGo();
+    trip.assisted = false; trip.place.release();
+  }
+  /** The button and its key: the other one flies. */
+  function swap() {
+    if (!trip || blocked()) return;
+    if (trip.assisted) { handBack(); say(YOURS, 3400); }
+    else { engage(); say('Otomatik ikmal uçuyor', 1800); }
+  }
+  /** A deliberate movement of the stick, the pedals or the lever. */
+  function touched(inp) {
+    const t = trip, h = t.hand ||= { pitch: inp.pitch, roll: inp.roll, yaw: inp.yaw };
+    let moved = false;
+    for (const k of ['pitch', 'roll', 'yaw']) {
+      if (Math.abs(inp[k] - h[k]) > TAKE.stick) moved = true;
+      if (Math.abs(inp[k]) < Math.abs(h[k]) || inp[k] * h[k] < 0) h[k] = inp[k];      // letting go is not taking over
+    }
+    // (input.state.throttle holds what the virtual pilot set last, unless a hand moved it since)
+    return moved || (t.settle <= 0 && Math.abs(inp.throttle - out.throttle) > TAKE.lever);
+  }
+  function control(inp, dt) {
+    const t = trip;
+    if (!t || !(dt > 0) || flight.crashed) return inp;
+    const f = t.unit.frame;
+    if (t.assisted) {
+      if (touched(inp)) { handBack(); say(YOURS, 3400); return inp; }
+      t.settle -= dt;
+      const w = t.way;
+      f.world(w.point, goal.position); f.pointVelocity(w.point, goal.velocity);
+      goal.close = w.close; goal.brake = w.brake; goal.tight = w.tight;
+    } else {
+      // with "Destekli uçuş" on, stick and lever move the place in the formation once he is alongside
+      if (!t.place.on) {
+        if (!flight.assist?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
+        grab(); t.place.take(t.port, t.speed);
+        if (!t.told) { t.told = true; say('Formasyon desteği · Çubukla kay, gazla yaklaş', 4200); }
+        return inp;
       }
-      if (trip) {
-        const phase=trip.advance(dt,flight);
-        if (phase==='flying' || phase==='complete' || phase==='transit') {
-          transfer.advance(trip.state.held,trip.state.captured || phase!=='flying');
-          // The in-thread host may have synchronously rejected a command.
-          if (trip) {
-            art.update(trip.state,dt,camera,hud.mode!=='off',state.rig?.object,flight.position);
-            if (phase==='transit' && transfer.done) release();
-          }
-        } else {
-          if (phase==='expired' || phase==='cancelled') message('GÖK-01 ayrıldı · Yeniden ikmal isteyebilirsin');
-          detach();
-        }
+      if (!t.place.step(dt, inp, inp.throttle - out.throttle, t.port, f, goal)) { letGo(); return inp; }
+    }
+    at.copy(port).applyQuaternion(flight.quaternion).add(flight.position);
+    t.pilot.step(dt, flight, at, goal, out);
+    if (out.airbrake !== t.air) { t.air = out.airbrake; flight.command(t.air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
+    return out;
+  }
+
+  // ------------------------------------------------------------------------------------------------ every frame
+  /** Fatal contact: the world's own obstacle test ends the flight, in whichever host it runs (sim/world-query.js). */
+  function crash() {
+    if (wire || flight.crashed) return;
+    const store = state.world.layers?.find((l) => l.query?.kind === 'colliders')?.colliders, p = flight.position;
+    if (!store) return;
+    store.addCircle(p.x, p.z, 60, p.y - 60, p.y + 60, 'ikmal uçağı');
+    wire = { item: store.items[store.items.length - 1], left: 1.5 };
+  }
+  function unwire() { if (wire) { setColliderOff(wire.item, true); wire = null; } }
+
+  function fly() {
+    if (state.view !== flight || flight.resets !== resets) { reset(); return; }
+    const now = flight.simTime, dt = state.paused || state.warming ? 0 : clamp(now - last, 0, 0.5);
+    last = now;
+    if (!fleet.length) return;
+    if (wire && (flight.crashed || (wire.left -= dt) < 0)) unwire();
+    if (trip && (flight.crashed || flight.onGround || challenge() || state.mission || state.duel)) finish(null);
+    for (const u of fleet) {
+      u.flight.step(dt); u.frame.update(u.flight, dt);
+      u.near = u.frame.position.distanceTo(flight.position);
+      if (trip?.unit === u) serve(dt); else {
+        u.boom.step(dt, null, v.set(0, 0, 0));
+        if (u.home > 0 && dt && ((u.home -= dt) <= 0 || u.near > 1500)) { u.home = 0; u.flight.release(); }
+      }
+      if (dt && !flight.crashed) {
+        const hit = u.hull.test(u.frame, flight, u.boom, dt);
+        if (hit === 'hull' || hit === 'boom-hard') crash();
+        else if (hit === 'boom') { if (!u.boom.disconnect('touch')) u.boom.shove(); if (scolded <= 0) { scolded = 4; say('Bomaya dokundun · Biraz geri çekil', 2600); } }
+      }
+      pose(u, dt);
+    }
+    scolded -= dt;
+    if (spray) spray.update(trip ? trip.unit.boom.spray : 0, trip ? spray.tip : at);
+  }
+
+  /** Boom, contact, fuel and the way in, for the tanker the player called. */
+  function serve(dt) {
+    const t = trip, u = t.unit, b = u.boom, w = t.way, p = t.port, s = t.speed;
+    at.copy(port).applyQuaternion(flight.quaternion).add(flight.position);
+    u.frame.local(at, p); u.frame.relative(p, flight.velocity, s);
+    t.range = at.distanceTo(u.frame.world(b.contact, mid)); t.time += dt; t.noteT -= dt;
+    w.update(dt, p, s, b);
+    const before = b.stage;
+    b.easy = !t.assisted;
+    b.allow(!t.full);
+    b.step(dt, p, s);
+    if (b.stage === 'contact' && before !== 'contact') {
+      t.transfer.start(); t.note = '';
+      if (!spray) { spray = createSpray(!!state.night); spray.tip = new Vector3(); }
+      u.rig.root.add(spray.object);
+    }
+    t.transfer.advance(dt, b.stage === 'contact');
+    if (b.stage === 'contact') {
+      spray?.tip.copy(b.tip);
+      if (t.transfer.full) {
+        t.full = true; b.disconnect('full'); w.leave();
+        const kg = t.transfer.delivered;
+        say(state.fuelUnlimited ? 'İkmal provası tamam' : `Depo doldu${kg ? ` · +${kg.toLocaleString('tr-TR')} kg` : ''}`, 3200);
       }
     }
-    const awaiting = trip && trip.state.status!=='flying' && !transfer.done;
-    panel.update(trip?.state,loading, !!visible && !!(trip || loading || flying()),camera,
-      state.fuelUnlimited,awaiting ? null : transfer?.delivered || 0);
+    if (before === 'contact' && b.stage === 'clear' && EDGE[b.reason]) { t.lost++; note(`${EDGE[b.reason]} · Bom ayrıldı`, 4); }
+    // the receptacle's door opens on the last few hundred metres
+    const door = clamp(t.door + (t.range < 400 && !(t.full && t.range > 25) ? dt : -dt) / 1.6, 0, 1);
+    if (door !== t.door) receiver.openDoor(state.rig?.object, t.door = door);
+    // a turn is announced to whoever is close enough to have to follow it
+    const turn = u.flight.turn;
+    if (turn && turn !== t.turn && t.range < 4000) say(`GÖK-01 ${Math.max(1, Math.round(turn.in))} sn sonra ${turn.angle > 0 ? 'sağa' : 'sola'} dönüyor · 25° yatış`, 3600);
+    t.turn = turn;
+    if (t.full && (w.done || t.range > 90)) return finish(t.assisted ? 'İkmal tamam · Kumanda sende' : 'İkmal tamam · GÖK-01 rotasında');
+    if (!t.assisted && t.range > 25000) finish('GÖK-01\'den uzaklaştın · Tekrar isteyebilirsin');
   }
+
+  // ------------------------------------------------------------------------------------------------ the film
+  const company = () => trip?.unit || fleet.find((u) => u.near < 5000) || null;
+  function film() { if (filming || (!blocked() && company() && !flight.crashed)) filming = !filming; }
+  const shot = { stage: '', dt: 0, camera, frame: null, rig: null, boom: null, tip: at, port: away, view: null, near: false, length: 15, fin: 2.8, ground: (x, z) => state.world.getGroundHeight(x, z) };
+  function filmFrame(dt) {
+    const u = filming ? company() : null;
+    if (filming && (!u || flight.crashed)) filming = false;
+    const on = filming && !blocked();
+    cinema.show(on);
+    if (fleet.length) for (const x of fleet) x.rig.setOperatorView(false);
+    if (!on) return false;
+    const t = trip;
+    shot.stage = !t ? 'home' : t.full ? 'leave' : u.boom.stage === 'contact' ? 'link' : t.range < 260 ? 'near' : 'join';
+    shot.dt = dt; shot.frame = u.frame; shot.rig = u.rig; shot.boom = u.boom; shot.view = flight; shot.near = !!t && t.range < 200;
+    shot.length = state.def.spec.length; shot.fin = state.def.spec.height * 0.62;
+    u.frame.world(u.boom.tip, at);
+    if (t) away.copy(port).applyQuaternion(flight.quaternion).add(flight.position); else away.copy(u.frame.position);
+    u.rig.root.updateMatrixWorld(true);
+    cinema.frame(shot, caption(u));
+    u.rig.setOperatorView(cinema.shot === 'operator');
+    return true;
+  }
+  function caption(u) {
+    const kt = `${Math.round(u.flight.ias / KT)} kt`, t = trip;
+    if (!t) return `${HOME[u.flight.phase]} · ${kt}`;
+    if (u.boom.stage === 'contact') return `Temas · %${Math.floor(t.transfer.level * 100)} · ${kt}`;
+    return t.full ? `Ayrılma · ${kt}` : `${formatDistance(t.range)} · ${kt}`;
+  }
+
+  // ------------------------------------------------------------------------------------------------ the instruments
+  const guide = { up: 0, right: 0, forward: 0, kt: 0, hold: 310, closing: 0, near: false }, pin = { at: new Vector3(), text: '' };
+  function update() {
+    if (state.view !== flight) return;
+    const visible = !blocked() && !state.ffc?.panel?.isOpen && hud.mode !== 'off' && !cinema.shot && (!!trip || !!loading || airborne());
+    panel.update(visible ? card() : null, !!visible, camera, state.fuelUnlimited);
+  }
+  function card() {
+    if (loading) return { title: 'GÖK-01', text: 'Çağrı iletiliyor…', short: ['İPTAL', '···'], pilot: '', film: false };
+    const t = trip;
+    if (!t) return null;
+    const u = t.unit, b = u.boom, w = t.way, link = b.stage === 'contact', pct = `%${Math.floor(t.transfer.level * 100)}`, kg = t.transfer.delivered;
+    const far = formatDistance(t.range);
+    const text = link ? `Yakıt akıyor · ${pct}${kg ? ` · +${kg.toLocaleString('tr-TR')} kg` : ''}`
+      : t.full ? (t.assisted ? 'Depo dolu · Geri çekiliyor' : 'Depo dolu · Yavaşça geri çekil')
+        : t.noteT > 0 && t.note ? t.note
+          : !t.assisted ? (t.range > 600 ? 'Arkasına geç · 310 kt koru' : w.stage === 'contact' || t.range < 14 ? 'Yavaşça öne · Boma sen dokunma' : 'Bom arkasında ön temas noktası')
+            : w.stage === 'join' ? 'Otomatik yaklaşma' : w.stage === 'pre' ? 'Ön temas noktasına' : b.stage === 'track' ? 'Bom yaklaşıyor' : 'Bom hazırlanıyor';
+    let cue = null, mark = null;
+    if (!t.assisted) {
+      const p = t.full ? w.point : t.range < 45 ? b.contact : w.point, close = t.range < 45;
+      const me = t.place.on ? t.place.place : t.port;
+      guide.up = p.y - me.y; guide.right = p.x - me.x; guide.forward = me.z - p.z;
+      guide.kt = flight.ias / KT; guide.hold = Math.round(REFUEL_IAS / KT); guide.closing = -t.speed.z; guide.near = close;
+      cue = t.range < 6000 ? guide : null;
+      u.frame.world(t.range > 900 ? mid.set(0, 0, 0) : p, pin.at);
+      pin.text = t.range > 900 ? `GÖK-01 · ${far}` : t.full ? 'Geri çekil' : close ? 'Temas noktası' : 'Ön temas';
+      mark = link ? null : pin;
+    } else if (t.range > 250) { pin.at.copy(u.frame.position); pin.text = `GÖK-01 · ${far}`; mark = pin; }
+    return {
+      title: link || t.full ? 'GÖK-01' : `GÖK-01 · ${far}`, text, short: [link || t.full ? pct : 'İPTAL', link ? `+${kg}` : far], level: t.transfer.level,
+      latched: link, manual: !t.assisted, pilot: t.assisted ? 'Elle dene' : 'Otomatik', film: true, pin: mark, guide: cue,
+    };
+  }
+
+  /** A new flight: nothing of the old one stays (main.js resetFlight, or a replaced view). */
+  function reset() {
+    generation++; loading = 0;
+    if (trip) { receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer) state.view.setAssist(true); }
+    trip = null;
+    unwire();
+    filming = false; cinema.show(false);
+    for (const u of fleet) u.rig.dispose();
+    fleet = [];
+    charted();
+    state.refuelUsed = state.view === flight ? false : state.refuelUsed;      // (a restored flight keeps its unranked mark)
+    flight = state.view; resets = flight.resets; last = flight.simTime;
+  }
+
   return {
-    key, update, toggle, reset,
-    get active() { return !!trip || loading; },
-    get meeting() { return trip?.state || null; },
-    get traffic() { return traffic?.state || null; },
+    control,
+    shortcuts: [
+      { keys: KEYS.call, touch: 'İKMAL', label: 'Tanker çağır, ikmali bitir' },
+      { keys: KEYS.pilot, touch: 'ELLE', label: 'İkmalde kumandayı al veya otomatiğe ver' },
+      { keys: KEYS.film, touch: 'FİLM', label: 'İkmali sinematik izle (C: sonraki açı)' },
+    ], fly, film: filmFrame, update, toggle, swap, reset,
+    toggleFilm: film,
+    /** The camera keys cut to the next angle while the film runs (true: taken). */
+    nextShot() { if (!cinema.shot) return false; cinema.next(); return true; },
+    get active() { return !!trip || !!loading; },
+    get filming() { return !!cinema.shot; },
     get practice() { return !!trip || !!state.refuelUsed; },
+    get trip() { return trip; },
+    get fleet() { return fleet; },
   };
 }
