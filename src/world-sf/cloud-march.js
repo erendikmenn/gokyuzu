@@ -32,7 +32,8 @@ float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre, out floa
   fibre = 1.0;
   if (torn > 0.02) {
     float i = textureLod(tLobes, along / 5200.0, lod - 5.3).a, j = textureLod(tLobes, along / 1730.0 + 0.37, lod - 3.7).a;
-    big = mix(big, uLobes.x * (0.6 * a.a + 1.5 * i + 1.6 * (1.0 - j) + 2.6 * torn * w.r * w.r), torn); fibre = mix(1.0, smoothstep(0.34, 0.68, i * 0.5 + j * 0.5), torn * 0.92);
+    float wide = textureLod(tLobes, vec3(along.x * 1.6, p.y * 0.2, along.z) / 17000.0 + 0.13, lod - 7.0).a;   // (tears some kilometres wide: no rim is a clean curve)
+    big = mix(big, uLobes.x * (0.5 * a.a + 1.8 * i + 2.0 * (1.0 - j) + 4.8 * torn * smoothstep(0.60, 0.30, wide) + 2.0 * torn * w.r * w.r), smoothstep(0.05, 0.62, torn)); fibre = mix(1.0, smoothstep(0.30, 0.70, i * 0.45 + j * 0.55), min(torn * 1.3, 0.95));
   }
   float d = m.x + big;
   crease = r.g * 0.45 + r.b * 0.55;
@@ -51,7 +52,7 @@ float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre, out floa
 float dense(float torn) { return uThick.x * pow(uThick.y / uThick.x, torn); }
 /** The same from the body alone, without lobes: for the long steps towards the light. */
 float body(vec4 m) { return (1.0 - smoothstep(-230.0, -40.0, m.x + (uLobes.x + uLobes.y) * 0.5 * m.w)) * dense(m.z); }
-float thickness(float d, vec4 m, float fp, float soft) { float w = mix(uThick.z * (0.45 + 1.7 * soft), uThick.w, m.z) + fp * 1.2; return smoothstep(0.0, 1.0, -d / w) * dense(m.z); }
+float thickness(float d, vec4 m, float fp, float soft) { float w = mix(uThick.z * (0.45 + 1.7 * soft), uThick.w, m.z * (0.4 + 0.6 * m.z)) + fp * 1.2; return smoothstep(0.0, 1.0, -d / w) * dense(m.z); }
 `;
 
 export const RAY_GLSL = /* glsl */`
@@ -148,9 +149,10 @@ ${MEET_GLSL}void main() {
       for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); od += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; }
       vec3 q = p + uKeyDir * u; od += lightAt(q).x; vec4 here = lightAt(p);
       // light that got in between the lobes has less chance to come out again: the creases are darker, on the lit side too
-      float open = 1.0 - uGain.w * crease * (1.0 - m.z), deep = 0.55 + 0.45 * exp(d * 0.014);
+      float open = 1.0 - uGain.w * crease * (1.0 - m.z), deep = mix(0.55 + 0.45 * exp(d * 0.014), 1.0, m.z * 0.7);
+      od *= 1.0 - 0.45 * m.z;   // (ice sends more of the light on, forwards)
       vec3 sun = keyAt(p.y), many = mix(sun, vec3(dot(sun, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.96, 1.0, 1.07), max(uGrey, 0.85 - 0.85 * exp(-od * 0.22)));   // (what has been scattered often, or came through a cloud, has lost the sun's warmth)
-      vec3 key = sun * ph.x * exp(-od) * uGain.x + many * (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.62 * exp(-od * 0.085) + 0.46 * exp(-od * 0.010)) * uGain.z) * open;
+      vec3 key = sun * ph.x * exp(-od) * uGain.x + many * (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.62 * exp(-od * 0.085) + 0.46 * exp(-od * 0.010)) * uGain.z) * open * (1.0 + 0.45 * m.z);
       vec3 S = key + (sky * here.y + ground * here.z) * open * deep * uFill;
       #ifdef NIGHT
         S += cities(p) * here.z * open * deep;
@@ -272,11 +274,11 @@ export function createCloudMarch({ stage, volume, noise, env, storm = null }) {
   const skyMat = raw('cloud-sky', { uLut: su.uLut, uSunDir: su.uSunDir, uCamH: su.uCamH, uSunE: su.uSunE, uAmb: su.uAmb, uNight: { value: new THREE.Vector3() } }, skyFragment(day));
   if (night) skyMat.uniforms.uNight.value.set(0.0090, 0.0112, 0.0165);
 
-  const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 58, 420) } };
+  const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 58, 900) } };
   const march = raw('cloud-march', {
     ...view, ...volume.uniforms, ...shape, ...storm, uSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPixel: { value: 0.001 }, uOwn: { value: 50 }, uReach: { value: 105000 },
     uFar: { value: 1 }, uTop: { value: 12600 }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: sky.texture }, uKeyDir: { value: env.lightDirection }, uKey: { value: key },
-    ...(night && su.uGlowC ? { uGlowC: su.uGlowC } : {}), uCirrus: { value: new THREE.Vector3(volume.cirrus.at, volume.cirrus.thick, volume.cirrus.cover) }, uPhase: { value: new THREE.Vector4(0.82, -0.25, 0.42, 0) }, uGain: { value: new THREE.Vector4(1.3, 1.65, 2.2, 0.55) }, uFill: { value: 1.5 }, uGrey: { value: night ? 0.3 : 0.2 + 0.65 * Math.min(1, Math.max(0, (sunMu - 0.08) / 0.2)) },
+    ...(night && su.uGlowC ? { uGlowC: su.uGlowC } : {}), uCirrus: { value: new THREE.Vector3(volume.cirrus.at, volume.cirrus.thick, volume.cirrus.cover) }, uPhase: { value: new THREE.Vector4(0.82, -0.25, 0.42, 0) }, uGain: { value: new THREE.Vector4(1.2, 1.55, 2.05, 0.7) }, uFill: { value: 1.5 }, uGrey: { value: night ? 0.3 : 0.2 + 0.65 * Math.min(1, Math.max(0, (sunMu - 0.08) / 0.2)) },
   }, MARCH, { defines: { STEPS: 200, ...(night && su.uGlowC ? { NIGHT: 1 } : {}), ...(storm ? { STORM: 1 } : {}) } });
   const history = raw('cloud-history', { ...view, tNow: { value: null }, tNowDepth: { value: null }, tOld: { value: null }, uSize: { value: new THREE.Vector4() }, uNowSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() },
     uWas: { value: new THREE.Matrix4() }, uCamWas: { value: new THREE.Vector3() }, uKeep: { value: 0.35 }, uFresh: { value: true } }, HISTORY);

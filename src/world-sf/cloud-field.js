@@ -76,7 +76,7 @@ function puffsOf(cell, rnd, wind) {
     for (let k = 0; k < n; k++) {
       const [a, b, s] = turn(), f = k < 2 ? 0.25 * s : s, u = a * f * long + hump * long * (1 - f), v = b * f * wide;
       const up = high * (1 - 0.72 * f * f) * (0.5 + 0.6 * rnd()), q = Math.max(150, r * mix(0.36, 0.17, f) * (0.75 + 0.5 * rnd()));
-      add(x + c * u - d * v, base + up * 0.32, z + d * u + c * v, q, Math.max(up * 0.7, q * 0.55), q * (0.75 + 0.35 * rnd()), { c, s: d });
+      add(x + c * u - d * v, base + up * 0.16, z + d * u + c * v, q, Math.max(up * 0.86, q * 0.55), q * (0.75 + 0.35 * rnd()), { c, s: d });
     }
     for (let k = 0; k < 4; k++) { const [a, b, s] = turn(), q = 90 + r * 0.09 * rnd(); add(x + (c * a * long - d * b * wide) * (0.9 + 0.7 * s), base + high * 0.3 * rnd() + q * 0.3, z + (d * a * long + c * b * wide) * (0.9 + 0.7 * s), q * 1.6, q * 0.7, q, { c, s: d, wisp: 0.35 }); }
   } else if (kind === 'tower') {
@@ -98,24 +98,25 @@ function puffsOf(cell, rnd, wind) {
       add(x + a * off + wind.x * lean * f * f, base + (crown - 1800 - base) * f, z + b * off + wind.z * lean * f * f, q, Math.max(q * 0.7, 1000), q * (0.85 + 0.3 * rnd()));
     }
     for (let k = 0; k < 17; k++) {
-      const [a, b, s] = turn(), off = k ? r * (k < 5 ? 0.5 : 1.05) * s : 0, f = k ? k < 5 ? 0.8 + 0.2 * rnd() : Math.max(0.16, (1.02 - 0.84 * s) * (0.6 + 0.45 * rnd())) : 1.07;
+      const [a, b, s] = turn(), off = k ? r * (k < 5 ? 0.5 : 1.05) * s : 0, f = k ? k < 5 ? 0.8 + 0.2 * rnd() : Math.max(0.16, (1.02 - 0.84 * s) * (0.6 + 0.45 * rnd())) : 1.03;
       turret(x + a * off, z + b * off, r * (k ? k < 5 ? 0.26 + 0.1 * rnd() : 0.18 + 0.15 * rnd() : 0.36), base + (crown - base) * f, lean * f);
     }
-    // the anvil: one sheet of ice that spreads from the trunk like an upturned cone, thick there and thin at the rim, far ahead of the storm
-    // and only a little behind it. Its top is level, its underside climbs outwards, and streaks fray the rim.
-    const reach = r * (1.5 + 1.3 * rnd()), X = x + wind.x * lean, Z = z + wind.z * lean;
-    const ice = (on, side, half, long, wide, up, wisp, c = wind.x, d = wind.z) => add(X + wind.x * on - wind.z * side, crown + up - half, Z + wind.z * on + wind.x * side, long, half, wide, { c, s: d, base: -1e5, wisp, size: 1 });
-    for (let k = 0; k < 6; k++) {   // the sheet itself: broad leaves that lie well over each other
-      const f = k / 5; ice(mix(-0.25 * r, reach, f), (rnd() - 0.5) * r * 0.35, mix(950, 330, f) * (0.9 + 0.25 * rnd()), r * mix(1.25, 0.95, f), r * mix(1.3, 0.95, f) * (0.9 + 0.25 * rnd()), 120 * rnd(), mix(0.1, 0.5, f));
+    // the anvil: ice that spreads from the trunk like an upturned cone, deep there and thinning out to nothing, far ahead of the storm and only a
+    // little behind it. Its top is level, its underside climbs outwards; its outline is ragged, and a veil hangs far out ahead of it.
+    const reach = r * (2.3 + 1.6 * rnd()), X = x + wind.x * lean, Z = z + wind.z * lean, skew = (rnd() - 0.5) * 0.7;
+    const ice = (on, side, half, long, wide, up, wisp, c = wind.x, d = wind.z) => { const a = side + skew * Math.max(0, on) * 0.5; add(X + wind.x * on - wind.z * a, crown + up - half, Z + wind.z * on + wind.x * a, long, half, wide, { c, s: d, base: -1e5, wisp, size: 1 }); };
+    for (let k = 0; k < 8; k++) {   // the sheet itself: broad leaves that lie well over each other, thinner and more torn the further out
+      const f = k / 7; ice(mix(-0.35 * r, reach, f), (rnd() - 0.5) * r * mix(0.5, 1.3, f), mix(980, 560, f) * (0.85 + 0.3 * rnd()), r * mix(1.15, 1.1, f), r * mix(1.1, 0.75, f) * (0.8 + 0.45 * rnd()), 140 * rnd(), mix(0.42, 0.84, f));
     }
-    for (let k = 0; k < 14; k++) {   // the cone under it
-      const [a, b, s] = turn(), f = 0.25 + 0.75 * s, q = r * 0.42 * (0.8 + 0.4 * rnd()), ahead = a * f * r * 0.85;
-      ice(ahead > 0 ? ahead * 1.5 : ahead, b * f * r * 0.85, (1900 - 1000 * f) * (0.85 + 0.3 * rnd()), q * 1.15, q, 40 * rnd(), 0.04 + 0.14 * f);
+    for (let k = 0; k < 16; k++) {   // the cone under it
+      const [a, b, s] = turn(), f = 0.2 + 0.8 * s, q = r * 0.44 * (0.8 + 0.4 * rnd()), ahead = a * f * r * 0.9;
+      ice(ahead > 0 ? ahead * 1.6 : ahead, b * f * r * 0.85, (2350 - 1650 * f) * (0.85 + 0.3 * rnd()), q * 1.3, q, 40 * rnd(), 0.08 + 0.55 * f * f);
     }
-    for (let k = 0; k < 26; k++) {   // the rim: tongues that begin on the sheet and reach out over it, most of them ahead
-      const [a0, b0] = turn(), a1 = a0 + 0.55, n = Math.max(0.35, Math.sqrt(a1 * a1 + b0 * b0)), a = a1 / n, b = b0 / n, far = r * 1.0 + (reach + r * 0.2) * Math.max(0, a) * Math.max(0, a), long = r * (0.45 + 0.5 * rnd());
-      ice(a * (far - long * 0.15), b * (far - long * 0.15), 170 + 150 * rnd(), long, r * (0.16 + 0.2 * rnd()), 60 - 160 * rnd(), 0.45 + 0.4 * rnd(), wind.x * a - wind.z * b, wind.z * a + wind.x * b);
+    for (let k = 0; k < 22; k++) {   // the rim: tongues that begin on the sheet and reach out over it, most of them ahead
+      const [a0, b0] = turn(), a1 = a0 + 0.55, n = Math.max(0.35, Math.sqrt(a1 * a1 + b0 * b0)), a = a1 / n, b = b0 / n, far = r * 1.0 + (reach - r * 0.1) * Math.max(0, a) * Math.max(0, a), long = r * (0.5 + 0.65 * rnd());
+      ice(a * (far - long * 0.15), b * (far - long * 0.15), 190 + 170 * rnd(), long, r * (0.18 + 0.26 * rnd()), 60 - 180 * rnd(), 0.7 + 0.28 * rnd(), wind.x * a - wind.z * b, wind.z * a + wind.x * b);
     }
+    for (let k = 0; k < 4; k++) ice(reach * (0.85 + 0.12 * k * rnd()) + r * 0.4, (rnd() - 0.5) * r * 1.3, 90 + 70 * rnd(), r * (1.1 + 0.5 * rnd()), r * (0.4 + 0.3 * rnd()), -120 * rnd(), 0.97);   // the veil
     // the growing towers on the side the storm feeds from, lower the further out
     for (let k = 0; k < 6; k++) { const f = (k + 1) / 6, side = (rnd() * 2 - 1) * r * 0.9; turret(x - wind.x * r * (0.6 + 0.9 * f) - wind.z * side, z - wind.z * r * (0.6 + 0.9 * f) + wind.x * side, r * (0.24 - 0.08 * f), base + high * (0.62 - 0.4 * f) * (0.8 + 0.4 * rnd()), 0); }
     for (let k = 0; k < 9; k++) { const [a, b] = turn(), off = r * (0.55 + 0.5 * rnd()), q = r * (0.16 + 0.14 * rnd()); add(x + a * off, base + q * 0.4, z + b * off, q, q * 0.75); }
@@ -158,7 +159,7 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
     if (known.size > 60000) known.clear();
     return cell;
   };
-  const REACH = { heap: 4200, tower: 6500, storm: 40000 }, falls = recipe.rain || { deck: 0, tower: 0 }, sheet = falls.deck ? recipe.decks[0] : null;
+  const REACH = { heap: 4200, tower: 6500, storm: 50000 }, falls = recipe.rain || { deck: 0, tower: 0 }, sheet = falls.deck ? recipe.decks[0] : null;
   /** The shafts of rain under one cloud: a storm has a dense core and lighter ones ahead of it, a high tower sometimes one. */
   const shaftsOf = (c) => {
     if (c.shafts) return c.shafts;

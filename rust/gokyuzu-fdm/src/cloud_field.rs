@@ -144,7 +144,7 @@ fn puffs_of(kind: Kind, x: f64, z: f64, r: f64, base: f64, top: f64, g: &mut Rnd
                 let up = high * (1.0 - 0.72 * f * f) * (0.5 + 0.6 * g.next());
                 let q = m::max2(150.0, r * mix(0.36, 0.17, f) * (0.75 + 0.5 * g.next()));
                 let rz = q * (0.75 + 0.35 * g.next());
-                o.add(x + c * u - d * v, base + up * 0.32, z + d * u + c * v, q, m::max2(up * 0.7, q * 0.55), rz, c, d, base, 0.0);
+                o.add(x + c * u - d * v, base + up * 0.16, z + d * u + c * v, q, m::max2(up * 0.86, q * 0.55), rz, c, d, base, 0.0);
             }
             for _ in 0..4 {
                 let (a, b, s) = g.turn();
@@ -185,48 +185,59 @@ fn puffs_of(kind: Kind, x: f64, z: f64, r: f64, base: f64, top: f64, g: &mut Rnd
             for k in 0..17 {
                 let (a, b, s) = g.turn();
                 let off = if k > 0 { r * (if k < 5 { 0.5 } else { 1.05 }) * s } else { 0.0 };
-                let f = if k == 0 { 1.07 } else if k < 5 { 0.8 + 0.2 * g.next() } else { m::max2(0.16, (1.02 - 0.84 * s) * (0.6 + 0.45 * g.next())) };
+                let f = if k == 0 { 1.03 } else if k < 5 { 0.8 + 0.2 * g.next() } else { m::max2(0.16, (1.02 - 0.84 * s) * (0.6 + 0.45 * g.next())) };
                 let w = r * (if k == 0 { 0.36 } else if k < 5 { 0.26 + 0.1 * g.next() } else { 0.18 + 0.15 * g.next() });
                 o.turret(g, x + a * off, z + b * off, w, base + (crown - base) * f, lean * f);
             }
-            let reach = r * (1.5 + 1.3 * g.next());
+            let reach = r * (2.3 + 1.6 * g.next());
             let (xx, zz) = (x + wx * lean, z + wz * lean);
+            let skew = (g.next() - 0.5) * 0.7;
             #[allow(clippy::too_many_arguments)]
-            fn ice(o: &mut Maker, xx: f64, zz: f64, crown: f64, on: f64, side: f64, half: f64, long: f64, wide: f64, up: f64, wisp: f64, c: f64, d: f64) {
+            fn ice(o: &mut Maker, xx: f64, zz: f64, crown: f64, skew: f64, on: f64, side: f64, half: f64, long: f64, wide: f64, up: f64, wisp: f64, c: f64, d: f64) {
                 let (wx, wz) = (o.wx, o.wz);
-                o.add(xx + wx * on - wz * side, crown + up - half, zz + wz * on + wx * side, long, half, wide, c, d, -1e5, wisp);
+                let a = side + skew * m::max2(0.0, on) * 0.5;
+                o.add(xx + wx * on - wz * a, crown + up - half, zz + wz * on + wx * a, long, half, wide, c, d, -1e5, wisp);
             }
-            for k in 0..6 {
-                let f = k as f64 / 5.0;
-                let on = mix(-0.25 * r, reach, f);
-                let side = (g.next() - 0.5) * r * 0.35;
-                let half = mix(950.0, 330.0, f) * (0.9 + 0.25 * g.next());
-                let long = r * mix(1.25, 0.95, f);
-                let wide = r * mix(1.3, 0.95, f) * (0.9 + 0.25 * g.next());
-                let up = 120.0 * g.next();
-                ice(&mut o, xx, zz, crown, on, side, half, long, wide, up, mix(0.1, 0.5, f), wx, wz);
+            for k in 0..8 {
+                let f = k as f64 / 7.0;
+                let on = mix(-0.35 * r, reach, f);
+                let side = (g.next() - 0.5) * r * mix(0.5, 1.3, f);
+                let half = mix(980.0, 560.0, f) * (0.85 + 0.3 * g.next());
+                let long = r * mix(1.15, 1.1, f);
+                let wide = r * mix(1.1, 0.75, f) * (0.8 + 0.45 * g.next());
+                let up = 140.0 * g.next();
+                ice(&mut o, xx, zz, crown, skew, on, side, half, long, wide, up, mix(0.42, 0.84, f), wx, wz);
             }
-            for _ in 0..14 {
+            for _ in 0..16 {
                 let (a, b, s) = g.turn();
-                let f = 0.25 + 0.75 * s;
-                let q = r * 0.42 * (0.8 + 0.4 * g.next());
-                let ahead = a * f * r * 0.85;
-                let half = (1900.0 - 1000.0 * f) * (0.85 + 0.3 * g.next());
+                let f = 0.2 + 0.8 * s;
+                let q = r * 0.44 * (0.8 + 0.4 * g.next());
+                let ahead = a * f * r * 0.9;
+                let half = (2350.0 - 1650.0 * f) * (0.85 + 0.3 * g.next());
                 let up = 40.0 * g.next();
-                ice(&mut o, xx, zz, crown, if ahead > 0.0 { ahead * 1.5 } else { ahead }, b * f * r * 0.85, half, q * 1.15, q, up, 0.04 + 0.14 * f, wx, wz);
+                ice(&mut o, xx, zz, crown, skew, if ahead > 0.0 { ahead * 1.6 } else { ahead }, b * f * r * 0.85, half, q * 1.3, q, up, 0.08 + 0.55 * f * f, wx, wz);
             }
-            for _ in 0..26 {
+            for _ in 0..22 {
                 let (a0, b0, _) = g.turn();
                 let a1 = a0 + 0.55;
                 let n = m::max2(0.35, m::sqrt(a1 * a1 + b0 * b0));
                 let (a, b) = (a1 / n, b0 / n);
-                let far = r * 1.0 + (reach + r * 0.2) * m::max2(0.0, a) * m::max2(0.0, a);
-                let long = r * (0.45 + 0.5 * g.next());
-                let half = 170.0 + 150.0 * g.next();
-                let wide = r * (0.16 + 0.2 * g.next());
-                let up = 60.0 - 160.0 * g.next();
-                let wisp = 0.45 + 0.4 * g.next();
-                ice(&mut o, xx, zz, crown, a * (far - long * 0.15), b * (far - long * 0.15), half, long, wide, up, wisp, wx * a - wz * b, wz * a + wx * b);
+                let far = r * 1.0 + (reach - r * 0.1) * m::max2(0.0, a) * m::max2(0.0, a);
+                let long = r * (0.5 + 0.65 * g.next());
+                let half = 190.0 + 170.0 * g.next();
+                let wide = r * (0.18 + 0.26 * g.next());
+                let up = 60.0 - 180.0 * g.next();
+                let wisp = 0.7 + 0.28 * g.next();
+                ice(&mut o, xx, zz, crown, skew, a * (far - long * 0.15), b * (far - long * 0.15), half, long, wide, up, wisp, wx * a - wz * b, wz * a + wx * b);
+            }
+            for k in 0..4 {
+                let on = reach * (0.85 + 0.12 * k as f64 * g.next()) + r * 0.4;
+                let side = (g.next() - 0.5) * r * 1.3;
+                let half = 90.0 + 70.0 * g.next();
+                let long = r * (1.1 + 0.5 * g.next());
+                let wide = r * (0.4 + 0.3 * g.next());
+                let up = -120.0 * g.next();
+                ice(&mut o, xx, zz, crown, skew, on, side, half, long, wide, up, 0.97, wx, wz);
             }
             for k in 0..6 {
                 let f = (k as f64 + 1.0) / 6.0;
@@ -286,7 +297,7 @@ impl CloudField {
         let mut out = Vec::new();
         for n in 0..self.recipe.lattices.len() {
             let l = &self.recipe.lattices[n];
-            let r = match l.kind { Kind::Heap => 4200.0, Kind::Tower => 6500.0, Kind::Storm => 40000.0 };
+            let r = match l.kind { Kind::Heap => 4200.0, Kind::Tower => 6500.0, Kind::Storm => 50000.0 };
             for i in m::floor((x0 - r) / l.step) as i32..=m::floor((x1 + r) / l.step) as i32 {
                 for j in m::floor((z0 - r) / l.step) as i32..=m::floor((z1 + r) / l.step) as i32 {
                     if let Some(c) = self.cell_at(n, i, j) { if c.x + c.reach > x0 && c.x - c.reach < x1 && c.z + c.reach > z0 && c.z - c.reach < z1 { out.push(c); } }
