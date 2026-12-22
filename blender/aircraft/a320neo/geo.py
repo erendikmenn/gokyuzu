@@ -343,6 +343,30 @@ def cylinder(name, p0, p1, r0, r1=None, n=16, col=None, mat=None, caps=True, smo
     return o
 
 
+def tube(name, pts, r, n=6, col=None, mat=None, caps=True, bend=0):
+    """Round bar or hose through points `pts` (radius r, or one radius per point). bend > 0: smooth curve through the points with
+    that many steps per span (a hanging hose); 0: straight spans."""
+    pts = np.asarray(pts, float)
+    r = np.broadcast_to(np.asarray(r, float), (len(pts),))
+    if bend:                                     # Catmull-Rom
+        Q = np.vstack([2 * pts[0] - pts[1], pts, 2 * pts[-1] - pts[-2]])
+        t = np.linspace(0, 1, bend, endpoint=False)[:, None]
+        fine = [0.5 * (2 * Q[i] + (Q[i + 1] - Q[i - 1]) * t + (2 * Q[i - 1] - 5 * Q[i] + 4 * Q[i + 1] - Q[i + 2]) * t ** 2
+                       + (3 * Q[i] - Q[i - 1] - 3 * Q[i + 1] + Q[i + 2]) * t ** 3) for i in range(1, len(pts))]
+        r = np.interp(np.arange((len(pts) - 1) * bend + 1) / bend, np.arange(len(pts)), r)
+        pts = np.vstack(fine + [pts[-1:]])
+    d = np.gradient(pts, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    u = np.cross(d[0], (0, 0, 1.0) if abs(d[0][2]) < 0.9 else (1.0, 0, 0))
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    rings = []
+    for p, e, k in zip(pts, d, r):
+        u = u - e * (u @ e)
+        u /= np.linalg.norm(u)
+        rings.append(p + k * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * np.cross(e, u)))
+    return grid_mesh(name, np.array(rings), closed=True, col=col, mat=mat, cap0=caps, cap1=caps)
+
+
 def apply_modifiers(obj):
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()

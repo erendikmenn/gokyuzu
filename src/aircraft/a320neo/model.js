@@ -312,7 +312,7 @@ export function createRig(gltfScene) {
     // The outside model and older cached interiors retain their original pair.
     if (wipers && interior?.userData.parkedWipers) wipers.visible = !inCk;
     for (const m of glassMats) {
-      m.opacity = inCk ? 0.10 : 0.82; m.side = inCk ? THREE.DoubleSide : THREE.FrontSide;
+      m.opacity = inCk ? 0.10 : 0.62; m.side = inCk ? THREE.DoubleSide : THREE.FrontSide;
       m.roughness = inCk ? 0.02 : 0.05; m.needsUpdate = true;
     }
   }

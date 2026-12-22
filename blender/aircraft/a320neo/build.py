@@ -108,7 +108,8 @@ def main(lod=False):
         for c in (c_mlg, c_mlgf, c_nlg):
             bpy.data.objects.remove(c, do_unlink=True)
     FU.fuselage_uv(skin)
-    FU.window_frames(col_ext, mats['frame_paint'])
+    FU.surface_normals(skin)
+    FU.window_frames(col_ext, mats['frame_paint'], mats['probe'])
     log('fuselage')
     wing_objs = WG.build(col_ext, mats)
     log('wing')

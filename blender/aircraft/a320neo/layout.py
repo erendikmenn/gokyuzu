@@ -45,8 +45,9 @@ def section_params(s):
     zc = mid
     a_up = top - zc
     a_dn = zc - bot
-    # slightly fuller lower lobe in the nose (radome / nose gear bay) and the belly
-    n_up = 2.0 + 0.30 * np.exp(-((s - 2.4) / 1.5) ** 2)      # fuller cockpit shoulders
+    # slightly fuller lower lobe in the nose (radome / nose gear bay) and the belly; above the widest line a plain ellipse puts
+    # the cockpit window corners within 5 cm of a front-view photograph (A320neo, half width of each corner)
+    n_up = np.full(np.shape(s), 2.0)
     n_dn = 2.0 + 0.22 * np.exp(-((s - 2.5) / 2.0) ** 2)
     return zc, a_up, a_dn, hw, n_up, n_dn
 
@@ -137,33 +138,75 @@ DOORS = [
     ('cargo_bulk', 26.29, 0.95, -1.45, -0.55, (1,), 0.08),
 ]
 
-# cockpit windows: corners as ('S', s, z) = side-view point (right side) or ('F', y, z) = front-view point.
-# Polygons listed for the right side; the left side is mirrored.
+# cockpit windows: six separate panes, corners measured on photographs (side: Turkish Airlines TC-LSH, front: A320neo front view;
+# renders/ref/a320neo/SOURCES.md), laid over the profile above (rms 2.4 cm). Windscreens in the front view (y, z), the others in the
+# side view (s, z), each with its corner radius (m); straight edges are straight in that view. The first four corners are the main
+# ones (forward or inner lower, aft or outer lower, upper two back); WINDOW_KINK adds the sliding window's bent lower edge and
+# the cut upper corner of the aft window after the corner of that index.
 CK_WINDOWS = {
-    # windshield: front-view corners (y, z); the outboard edge leans back like the real post
-    'ws': [('F', 0.050, 0.445), ('F', 0.93, 0.415), ('F', 0.745, 0.905), ('F', 0.050, 0.925)],
-    # side windows: side-view corners (s, z) on the right side (AC side view: band z +0.35..+0.90);
-    # ('W', k, dth, ds) = windshield corner k shifted by dth (rad) / ds (m) -> ~9 cm post
-    'slide': [('W', 1, 0.075, 0.015), ('S', 2.62, 0.355), ('S', 2.62, 0.895), ('W', 2, 0.068, 0.02)],
-    'fixed': [('S', 2.69, 0.355), ('S', 3.30, 0.375), ('S', 3.16, 0.895), ('S', 2.69, 0.895)],
+    'ws': [(0.060, 0.402, 0.035), (0.905, 0.408, 0.045), (0.785, 0.880, 0.030), (0.055, 0.848, 0.030)],
+    'slide': [(1.842, 0.408, 0.045), (2.491, 0.322, 0.055), (2.506, 0.880, 0.030), (2.180, 0.878, 0.045)],
+    'fixed': [(2.614, 0.314, 0.040), (3.064, 0.318, 0.060), (2.940, 0.880, 0.040), (2.614, 0.880, 0.045)],
 }
+WINDOW_KINK = {('slide', 0): (2.250, 0.322, 0.16), ('fixed', 1): (3.066, 0.735, 0.050)}
+VIEW_SLOPE = {'ws': 1.36, 'slide': 1.16, 'fixed': 1.16}     # length on the glass per metre of height
 
 
-def ck_corner_param(c, side=1):
-    if c[0] == 'W':
-        s, th = ck_corner_param(CK_WINDOWS['ws'][c[1]], 1)
-        s, th = s + c[3], th + c[2]
-        return s, (th if side > 0 else 2 * math.pi - th)
-    if c[0] == 'S':
-        s, z = c[1], c[2]
-        return s, theta_at(s, z, side)
-    y, z = c[1], c[2]
-    s, th = s_at_front(abs(y), z)
+def _window_param(name, a, z, side=1):
+    s, th = s_at_front(a, z) if name == 'ws' else (a, theta_at(a, z))
     return s, (th if side > 0 else 2 * math.pi - th)
 
 
 def ck_window_params(name, side=1):
-    return [ck_corner_param(c, side) for c in CK_WINDOWS[name]]
+    """The four main corners as (s, theta), sharp."""
+    return [_window_param(name, a, z, side) for a, z, _ in CK_WINDOWS[name]]
+
+
+def ck_window_edge(name, j, k, side=1, count=14):
+    """(count, 2) points (s, theta) along the straight edge from main corner j to k (through a kink between them)."""
+    q = CK_WINDOWS[name]
+    pts = [q[j], q[k]]
+    for (w, i), extra in WINDOW_KINK.items():
+        if w == name and {i, i + 1} == {j, k}:
+            pts.insert(1, extra)
+    pts = np.array([p[:2] for p in pts])
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    t = np.linspace(0, d[-1], count)
+    return np.array([_window_param(name, np.interp(u, d, pts[:, 0]), np.interp(u, d, pts[:, 1]), side) for u in t])
+
+
+def ck_window_outline(name, side=1, grow=0.0, per_edge=5, per_corner=4, seam=None):
+    """Rounded outline as (n, 2) points (s, theta), `grow` metres larger; the same point count whatever `grow` is, so outlines of
+    different size make strips. seam: smallest |y| of a grown windscreen (keeps the pair apart on the centre line)."""
+    q = []
+    for i, c in enumerate(CK_WINDOWS[name]):
+        q.append(c)
+        if (name, i) in WINDOW_KINK:
+            q.append(WINDOW_KINK[name, i])
+    k = VIEW_SLOPE[name]
+    P, R = np.array([(a, z * k) for a, z, _ in q]), np.array([r for _, _, r in q])
+    n = len(P)
+    area = np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+    E = np.roll(P, -1, 0) - P
+    E /= np.linalg.norm(E, axis=1, keepdims=True)
+    N = np.stack([E[:, 1], -E[:, 0]], 1) * np.sign(area)     # outward
+    arcs = []
+    for i in range(n):
+        n0, n1, r = N[i - 1], N[i], max(R[i], 0.004 - grow)
+        c = P[i] - (n0 + n1) * r / (1 + n0 @ n1)              # centre of the corner arc, common to all sizes
+        a0, a1 = math.atan2(n0[1], n0[0]), math.atan2(n1[1], n1[0])
+        turn = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+        a = a0 + turn * np.linspace(0, 1, per_corner)
+        arcs.append(c + (r + grow) * np.stack([np.cos(a), np.sin(a)], 1))
+    out = []
+    for i in range(n):
+        a, b = arcs[i][-1], arcs[(i + 1) % n][0]
+        out += [arcs[i], a + (b - a) * np.linspace(0, 1, per_edge + 1)[1:-1, None]]
+    out = np.concatenate(out)
+    out[:, 1] /= k
+    if seam is not None:
+        out[:, 0] = np.maximum(out[:, 0], seam)
+    return np.array([_window_param(name, a, z, side) for a, z in out])
 
 
 # ------------------------------------------------------------------------------------------------ wing

@@ -104,8 +104,7 @@ def post(t, edges, centre):
 
 def glazing(t, lining, off):
     def boundary(window, j, k, side, count):
-        q = np.array(LY.ck_window_params(window, side))
-        p = np.linspace(q[j], q[k], count)
+        p = LY.ck_window_edge(window, j, k, side, count)
         return lining(p[:, 0], p[:, 1], off + .002)
     for side in (-1, 1):
         post(t, [boundary('ws', 1, 2, side, 14), boundary('slide', 0, 3, side, 14)], False)

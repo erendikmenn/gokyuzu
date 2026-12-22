@@ -376,32 +376,6 @@ def fuselage():
             col[..., k][mask] = ndimage.map_coordinates(arr[..., k], coords, order=1, mode='nearest')
         hgt[mask] = ndimage.map_coordinates(ha, coords, order=1, mode='nearest')
         gloss[mask] = ndimage.map_coordinates(ga, coords, order=1, mode='nearest')
-    # ---- cockpit window frames painted in UV space (dark seal band around each opening)
-    img = Image.fromarray(col.clip(0, 255).astype(np.uint8))
-    d = ImageDraw.Draw(img)
-    hm = Image.fromarray(hgt.clip(0, 255).astype(np.uint8))
-    hd = ImageDraw.Draw(hm)
-    for side in (1, -1):
-        for wn in ('ws', 'slide', 'fixed'):
-            prm = LY.ck_window_params(wn, side)
-            # densify edges
-            pts = []
-            for k in range(len(prm)):
-                a, b = np.array(prm[k]), np.array(prm[(k + 1) % len(prm)])
-                for t in np.linspace(0, 1, 12, endpoint=False):
-                    p = a + (b - a) * t
-                    pts.append((p[0] / LY.L_FUS * W, (1 - p[1] / (2 * math.pi)) * H))
-            c = np.mean(pts, 0)
-            # outer frame (grow ~6 cm): scale around the centre in metric-ish units
-            grow = []
-            for x, y in pts:
-                dx, dy = x - c[0], y - c[1]
-                n = math.hypot(dx / 109.0, dy / 230.0) + 1e-9
-                grow.append((x + dx / n / 109.0 * 0.065 * 109, y + dy / n / 230.0 * 0.065 * 230))
-            d.polygon(grow, fill=(36, 39, 44))
-            d.polygon(pts, fill=(12, 14, 16))
-    col = np.asarray(img, dtype=np.float32)
-    hgt = np.asarray(hm, dtype=np.float32)
     # ---- weathering: subtle grime on the lower fuselage, soot at the tail cone, drain streaks
     n1 = noise(H, W, 180, seed=1)
     n2 = noise(H, W, 40, seed=2)
