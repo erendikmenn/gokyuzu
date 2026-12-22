@@ -5,7 +5,7 @@
 const MARMARA = { deep: [0.005, 0.034, 0.064], ocean: [0.004, 0.026, 0.052], shallow: [0.014, 0.062, 0.078] };
 const AEGEAN = { deep: [0.003, 0.034, 0.072], ocean: [0.003, 0.027, 0.062], shallow: [0.012, 0.130, 0.122] };
 const VAN = { deep: [0.004, 0.050, 0.088], ocean: [0.004, 0.044, 0.080], shallow: [0.030, 0.150, 0.150] };   // (soda water: clear blue, milky turquoise over the shoals)
-const BAY = { deep: [0.012, 0.040, 0.052], ocean: [0.004, 0.026, 0.048], shallow: [0.046, 0.078, 0.066] };
+const BAY = { deep: [0.012, 0.040, 0.052], ocean: [0.004, 0.026, 0.048], shallow: [0.032, 0.066, 0.070] };   // (grey-green silt; less blue than this reads as an olive stain beside the deep)
 
 /**
  * How much of the sun's own mirror image is left on far water (m): the haze takes the light of the disc faster than that of the
