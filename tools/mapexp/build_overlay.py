@@ -123,7 +123,8 @@ def main():
         if g is None or not g.intersects(region): continue
         if t.get('natural') == 'coastline' and el['type'] == 'way':
             coast.append(LineString(g.exterior.coords) if isinstance(g, Polygon) else g); continue
-        if t.get('natural') == 'water' or t.get('waterway') == 'riverbank':
+        # sewage basins keep their ground: drawn with the sea shader they read as swimming pools (Ataköy, 05 take-off)
+        if (t.get('natural') == 'water' or t.get('waterway') == 'riverbank') and t.get('water') != 'wastewater':
             water += polys_of(g); continue
         hw = t.get('highway')
         if hw in ROAD and isinstance(g, LineString) and t.get('area') != 'yes':
@@ -183,7 +184,9 @@ def main():
 
     # ---- coastline (B) ----
     frame = box(x0, z0, x0 + sx, z0 + sz)
-    merged = linemerge(unary_union(coast)) if coast else None
+    merged = unary_union(coast) if coast else None
+    if merged is not None and merged.geom_type != 'LineString':   # (linemerge refuses a single line: ltfj has one coast way)
+        merged = linemerge(merged)
     lines = [merged] if isinstance(merged, LineString) else list(getattr(merged, 'geoms', []))
     land = None
     if lines:

@@ -8,6 +8,7 @@ import { createCollision, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
+import { createFarBatch, farBatchSupported } from './landmark-batch.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const BASE = 'assets/sf/landmarks/';
@@ -329,8 +330,9 @@ const FAR = { lamp: { value: 0.02 }, mats: new Map() };
 const PROXY = { enabled: true };
 const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 /** The shared far material for a face side (lamp emission follows FAR.lamp, set by the layer's update like the lamps). */
-function farMaterial(side) {
-  let m = FAR.mats.get(side);
+function farMaterial(side, batched = false) {
+  const key = batched ? `batch${side}` : side;   // (a batch is its own program variant: one material each, no switching)
+  let m = FAR.mats.get(key);
   if (m) return m;
   m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side });
   m.name = 'lm_far';
@@ -346,7 +348,7 @@ function farMaterial(side) {
   };
   m.customProgramCacheKey = () => 'lm-far';
   m.userData.uniforms = { uLmLamp: FAR.lamp };   // (node path: read by src/world-sf/node/ports.js)
-  FAR.mats.set(side, m);
+  FAR.mats.set(key, m);
   return m;
 }
 /** Can this mesh join its LOD's merged far mesh? (see above) */
@@ -366,8 +368,9 @@ const _col = new THREE.Vector3();
 /** Anchored meshes re-snap by shifting their own Y (applyAnchors): merged, the shift is applied along the LOD's Y, the same
  *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
 function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
-/** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
-export function collapseLod(obj, bridgeMaterials) {
+/** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved.
+ *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). */
+export function collapseLod(obj, bridgeMaterials, min = 2) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
@@ -379,7 +382,7 @@ export function collapseLod(obj, bridgeMaterials) {
   });
   let saved = 0;
   for (const [side, list] of bySide) {
-    if (list.length < 2) continue;
+    if (list.length < min) continue;
     let nV = 0, nI = 0;
     for (const o of list) { const g = o.geometry; nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), col = new Float32Array(nV * 3);
@@ -474,13 +477,20 @@ function anchorShift(ctx, group, ax, g, az, cache) {
   return s;
 }
 
+/** A landmark stands still: its matrices change in place() and when an LOD is added, never per frame. three recomposed every
+ *  node of every loaded LOD, hidden ones too, in each render (İstanbul: 470 nodes, 0.2 ms). settle() is the update. */
+export class StandingGroup extends THREE.Group {
+  updateMatrixWorld() {}
+  settle() { super.updateMatrixWorld(true); }
+}
+
 class Landmark {
   constructor(def, ctx, parent, sink, qs) {
     this.def = def;
     this.ctx = ctx;
     this.sink = sink;
     this.qs = qs;                 // shared quality state { lodScale, shadows }
-    this.group = new THREE.Group();
+    this.group = new StandingGroup();
     this.group.name = `landmark_${def.id}`;
     this.inst = def.instances || null;
     this.group.rotation.y = -def.heading;
@@ -516,7 +526,7 @@ class Landmark {
     if (this.bmin) this.placedLevel = Math.max(this.placedLevel ?? -1, this.terrainLevel());
     this.baseY = this.def.instances && def.base === 'terrain' ? 0 : placementY(def, ctx.terrain);
     this.group.position.set(def.origin.x, this.baseY, def.origin.z);
-    this.group.updateMatrixWorld(true);
+    this.group.settle();
     this.inv = this.group.matrixWorld.clone().invert();
     if (def.instances && def.base === 'terrain' && ctx.terrain) {
       // every copy sits on the ground under it
@@ -533,6 +543,7 @@ class Landmark {
       if (holder.userData.instanced) this.writeInstances(holder);
       this.applyAnchors(holder);
     }
+    if (this.far) for (const m of this.far) this.ctx.farBatch.refresh(m);
   }
 
   applyAnchors(obj) {
@@ -608,14 +619,24 @@ class Landmark {
       const f = this.shadowFlags(i);
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge, this.batches(i) ? 1 : 2); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
       if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
       obj.visible = false;
       this.group.add(obj);
       obj.updateMatrixWorld(true);
+      const batches = new Set();
+      if (this.batches(i) && !this.inst) {   // the coarsest LOD: drawn with all the others in one call (landmark-batch.js)
+        const far = [];
+        obj.traverse((o) => { if (o.userData.lmFar) far.push(o); });
+        for (const o of far) batches.add(this.ctx.farBatch.add(o));
+        if (far.length) this.far = far;
+      }
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
-      return this.ctx.precompile ? this.ctx.precompile(obj) : obj;
+      if (!this.ctx.precompile) return obj;
+      const wait = [this.ctx.precompile(obj)];
+      for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
+      return Promise.all(wait).then(() => obj);
     }).then((obj) => {
       if (obj) this.lods[i] = obj;
       return obj;
@@ -631,6 +652,10 @@ class Landmark {
     });
     return this.pending[i];
   }
+
+  /** Is LOD i drawn by the far batch? Only the coarsest one, and only where it neither casts nor receives shadows. */
+  batches(i) { return !!this.ctx.farBatch && i >= 2 && i === this.def.lods.length - 1; }
+  showFar(on) { if (this.far && on !== this.farOn) { this.farOn = on; for (const m of this.far) this.ctx.farBatch.show(m, on); } }
 
   // many copies of the same model (cranes, ...): one InstancedMesh per mesh
   instantiate(obj) {
@@ -653,7 +678,7 @@ class Landmark {
     const radius = this.ctx.map?.landmarkStreamRadius;
     if (radius) {
       this.group.visible = d <= radius;
-      if (!this.group.visible) return;
+      if (!this.group.visible) { this.showFar(false); return; }
     }
     const want = this.wantedLod(d);
     // prefetch the next finer LOD a bit early
@@ -671,6 +696,7 @@ class Landmark {
       this.lods.forEach((o, k) => { if (o) o.visible = k === show; });
       this.shown = show;
     }
+    this.showFar(show === this.lods.length - 1);
   }
 }
 
@@ -738,7 +764,8 @@ export async function createLandmarks(ctx) {
       ];
     }
   }
-  const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
+  const lctx = FAR.enabled && farBatchSupported(ctx.renderer) ? Object.create(ctx, { farBatch: { value: createFarBatch(root, (side) => farMaterial(side, true)) } }) : ctx;
+  const items = index.landmarks.map((def) => new Landmark(def, lctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
   const query = { kind: 'prims', sink: null, snapshot: () => [exportPrims(collision)] };   // (sim worker's world mirror)

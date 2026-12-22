@@ -978,7 +978,7 @@ export async function createTerrain(ctx) {
       return out.set(-hx, 2 * e, -hz).normalize();
     },
     update(dt, camera) {
-      if (ground && ctx.playable !== false) ground(camera.position, localActive);
+      if (ground && ctx.playable !== false) ground(camera.position, localActive, dt);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
       colourSea(camera.position.z, camera.position.x);

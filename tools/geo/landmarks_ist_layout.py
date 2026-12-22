@@ -718,6 +718,10 @@ def write_exclusions(layout):
         ids = sorted({osm_id(e) for e in els if e['type'] != 'node' and ('building:part' in e.get('tags', {}) or
                       'bridge:support' in e.get('tags', {})) and any(Z.contains(Point(centroid(pts_of(e)))) for Z in Zs)})
         ex['landmarks'][k] = {'name': BRIDGE_NAMES.get(k, k), 'osmIds': ids, 'zones': zones}
+    # the A-group sites (landmarks_ist_sil_a.py, mosques_a_layout.py) write their own entries into the same file: keep them
+    if os.path.exists(EXCLUDE):
+        for k, v in json.load(open(EXCLUDE))['landmarks'].items():
+            ex['landmarks'].setdefault(k, v)
     ids = sorted({i for v in ex['landmarks'].values() for i in v['osmIds']})
     ex['osmIds'] = ids
     json.dump(ex, open(EXCLUDE, 'w'), indent=1)

@@ -2,10 +2,10 @@
 
 Run:  blender -b -P blender/landmarks_ist/mosques_a.py [-- fatih_camii yavuz_selim sehzade bayezid nuruosmaniye laleli
       mihrimah_edirnekapi ortakoy_camii dolmabahce_camii nusretiye kilic_ali_pasa mihrimah_uskudar yeni_valide]
-      then  GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_index.py --groups-only
-Outputs: assets/ist/landmarks/<id>{,_lod1,_lod2}.glb + <id>.json with "group": "a": the index builder writes them to
-index_a.json (not index.json), the game loads them only with ?lm=a and then sinks the city buildings inside their
-zones in data/ist/landmarks-exclude-a.json (written by mosques_a_layout.py). Frames / outlines:
+      then  GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_index.py
+Outputs: assets/ist/landmarks/<id>{,_lod1,_lod2}.glb + <id>.json, listed in index.json (live since 2026-12-22, before
+that only with ?lm=a); the city buildings inside their zones (data/ist/landmarks-exclude.json, written by
+mosques_a_layout.py) are dropped from the shipped tiles by tools/geo/city_patch_ist.py. Frames / outlines:
 blender/landmarks_ist/layout_mosques_a.json
 (tools/geo/mosques_a_layout.py, OSM footprints from the Geofabrik extract, tools/geo/mosques_a_pbf.py).
 
@@ -862,7 +862,7 @@ def export(lid):
     step = max(1, len(ol) // 24)
     fp = [tuple(p) for p in ol[::step]] + [(0.0, 0.0)] + [tuple(p) for p in (s.get('annex') or [])]
     export_landmark(lid, s['name'], fn, o, h, base='terrain', footprint=fp, dists=dists,
-                    extra={'group': 'a', 'osm': s['osm']})
+                    extra={'osm': s['osm']})
 
 
 def main():

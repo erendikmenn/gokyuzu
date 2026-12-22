@@ -34,7 +34,8 @@ const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', '
 const MAPS = fs.readdirSync(path.join(root, 'data')).filter((m) => fs.existsSync(path.join(root, 'data', m, 'region.json')));
 const SKIP_UNDER = [['assets', 'online'], ['assets/audio', 'radio_ist'], ['assets/audio', 'radio_sf'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
 // build inputs kept beside the files the game loads (tools/mapexp/pack_local_ground.py packs them into <name>_rgb.*)
-const SKIP_PATH = new Set(['core', 'ltfm'].flatMap((n) => ['png', 'json'].map((x) => `assets/ist/daylight/${n}.${x}`)));
+const LOCAL_GROUND = ['core', 'ltfm', 'ltba', 'bati', 'levent', 'kadikoy', 'kuzey', 'anadolu', 'ltfj'];   // src/world-sf/mapexp.js LOCAL_GROUND
+const SKIP_PATH = new Set(LOCAL_GROUND.flatMap((n) => ['png', 'json'].map((x) => `assets/ist/daylight/${n}.${x}`)));
 const SKIP_FILE = /(\.(blend\d?|exr|tif|tiff|py|pyc|psd|kra|log)$)|(^\.)|(^compare)|(^cmp)/i;
 
 let files = 0, bytes = 0;
@@ -95,7 +96,7 @@ addTree('node_modules/three/examples/jsm/libs/basis');
 // game assets
 addTree('assets');
 // the Istanbul ground overlay (tools/mapexp/pack_local_ground.py): without it the city silently loses its street detail
-for (const f of ['core_rgb.png', 'core_rgb.json', 'ltfm_rgb.png', 'ltfm_rgb.json'])
+for (const f of LOCAL_GROUND.flatMap((n) => [`${n}_rgb.png`, `${n}_rgb.json`]))
   if (process.env.DEPLOY_TARGET && !fs.existsSync(path.join(dist, 'assets/ist/daylight', f))) throw new Error(`assets/ist/daylight/${f} missing: run python3 tools/mapexp/pack_local_ground.py`);
 // the refuelling tanker (tools/assets/kc135): without its files the game quietly draws a plain stand-in
 for (const f of ['kc135.glb', 'kc135.phone.glb', 'kc135_lod.glb', 'kc135_operator.glb', 'kc135_operator.phone.glb'])

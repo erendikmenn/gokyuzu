@@ -59,14 +59,37 @@ async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}
 }
 
 // The daylight pack uses one region at a time, keeps tile instancing, and never touches the
-// terrain height sampler. It is optional even on staging. Regions are from tools/mapexp/regions.py.
+// terrain height sampler. It is optional even on staging. Centres (local m) of the squares in
+// tools/mapexp/regions.py: the old town and Beyoğlu, the three airports, and what is flown over between them.
+export const LOCAL_GROUND = {
+  core: [2048, 0], ltfm: [-21504, -24832], ltba: [-13312, 6144], bati: [-5120, 3072], levent: [5120, -8192],
+  kadikoy: [7680, 5120], kuzey: [9216, -16384], anadolu: [12288, -1024], ltfj: [28672, 13312],
+};
+const LG_LOAD = 10500, LG_KEEP = 2000;   // m from the centre (Chebyshev); a loaded region is kept 2 km longer
+const LG_AHEAD = 3000, LG_DWELL = 10;    // m looked ahead along the flight path (the old town is sharp before it is reached); s between two changes
+/** The point the region is chosen for: 3 km ahead of the camera along its path. Turning the head does not move it; a camera
+ *  that stands (parked) or has jumped (a new flight) looks at its own place, a paused one keeps what it had.
+ *  `s`: {x, z, dx, dz}, kept between calls; jumped: true after a jump. */
+export function localGroundTarget(s, {x, z}, dt) {
+  const d = Math.hypot(x - s.x, z - s.z);
+  s.jumped = !(d < 1000);   // (also the first call: NaN)
+  if (s.jumped) s.dx = s.dz = 0;
+  else if (dt > 0) {
+    const go = d / dt > 30, k = Math.min(1, dt);   // m/s; the direction follows within a second or two
+    s.dx += ((go ? (x - s.x) / d : 0) - s.dx) * k; s.dz += ((go ? (z - s.z) / d : 0) - s.dz) * k;
+  }
+  s.x = x; s.z = z;
+  return { x: x + s.dx * LG_AHEAD, z: z + s.dz * LG_AHEAD };
+}
+/** Region to show at a position: the nearest one in reach. The loaded one stays until another is LG_KEEP nearer, so
+ *  circling a boundary never thrashes. */
 export function localGroundRegion({x,z}, current = '') {
-  // Retain a loaded region for an extra 2 km so circling the streaming boundary never thrashes.
-  const core = current === 'core' ? 12500 : 10500;
-  const ltfm = current === 'ltfm' ? 10500 : 8500;
-  if (Math.abs(x-2048) < core && Math.abs(z) < core) return 'core';
-  if (Math.abs(x+21504) < ltfm && Math.abs(z+24832) < ltfm) return 'ltfm';
-  return '';
+  let best = '', d = LG_LOAD;
+  for (const n in LOCAL_GROUND) {
+    const c = LOCAL_GROUND[n], r = Math.max(Math.abs(x-c[0]), Math.abs(z-c[1])) - (n === current ? LG_KEEP : 0);
+    if (r < d) { d = r; best = n; }
+  }
+  return best;
 }
 export function localGroundQuality(q) {
   return q?.deviceClass === 'desktop' && (q.id === 'high' || q.id === 'ultra');
@@ -76,7 +99,8 @@ export function setupLocalGround(shared, base) {
   empty.needsUpdate = true;
   const tex = shared.uExpOv0 = { value: empty };
   const area = shared.uExpOv0X = { value: new THREE.Vector4(0,0,0,0) };
-  let selected = '', generation = 0;
+  let selected = '', generation = 0, held = Infinity;
+  const path = { x: NaN, z: NaN, dx: 0, dz: 0 };
   function release(t) {
     if (t === empty) return;
     t.dispose();
@@ -90,19 +114,22 @@ export function setupLocalGround(shared, base) {
       if (ticket !== generation) return;
       const t = await bitmapTexture(base + name + '_rgb.png', { aniso: 4 });
       if (ticket !== generation) { release(t); return; }
+      release(tex.value);   // the region flown out of stays on the ground until this one is ready
       tex.value = t;
       area.value.set(meta.x0, meta.z0, 1/meta.sizeX, 1/meta.sizeZ);
     } catch (e) { console.warn('[terrain] optional OSM detail unavailable', name, e); }
   }
-  return (position, active) => {
-    const next = active ? localGroundRegion(position, selected) : '';
-    if (next === selected) return;
-    selected = next;
+  return (position, active, dt = 0) => {
+    held += dt;
+    const next = active ? localGroundRegion(localGroundTarget(path, position, dt), selected) : '';
+    if (path.jumped) held = Infinity;
+    if (next === selected || (active && selected && held < LG_DWELL)) return;
+    selected = next; held = 0;
     generation++;
+    if (next) { load(next, generation); return; }
     release(tex.value);
     tex.value = empty;
     area.value.set(0,0,0,0);
-    if (next) load(next, generation);
   };
 }
 

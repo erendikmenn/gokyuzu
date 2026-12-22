@@ -444,59 +444,140 @@ def export_mosque(lid, name, spec_fn, dists=(2200, 9000), tymp=False):
         export_landmark(lid, name, build_mosque(lid, name, spec_fn), o, h, base='terrain', footprint=fp, dists=dists)
 
 
-# ---- Ayasofya (Hagia Sophia): ochre plaster, shallow ribbed dome on a low windowed drum, two great semi-domes along the
-# axis, exedrae, apse, massive north / south buttresses, four minarets of different styles
+# ---- Ayasofya (Hagia Sophia). Plan and heights: the building parts of OpenStreetMap (w776020481 to w776211441: body 25 m, nave
+# core 31 m, central square 41 m, buttress towers 36 m, drum r 19 m, semi-domes r 16.5 m, tombs 17 / 23 m); dome 55.6 m, minarets
+# about 60 m. Shape and colour from four photographs (Wikimedia Commons: Hagia Sophia Mars 2013, Aya Sofya, Hagia Sophia (228968325),
+# Aya Sophia (7144824757)): faded rose plaster (median sRGB of the sunlit walls 193-211, 149-181, 121-162), pale dome on a dark
+# drum of 40 windows between buttresses, round-headed towers beside a red arch north and south, one brick minaret.
+# +X = south, +Y = east (apse).
 def build_ayasofya(lod):
     s, o, h = site('ayasofya')
     b = Build('ayasofya', 'Ayasofya-i Kebir Camii', lod)
-    Oc = b['ochre']
-    L = b['lead']
-    out = [tuple(p) for p in s['outline']]
-    extrude(Oc, out, -4.0, 14.0, 6, 6, top=False)
-    L.polygon([(p[0], p[1], 14.0) for p in ccw(out)])
-    b.cbox(tuple(np.min(np.array(out), axis=0)) + (-4.0,), tuple(np.max(np.array(out), axis=0)) + (14.5,))
-    # main block (nave) 70 × 75 m to 26 m, central square to the dome springing
+    W, P, L = b['ayaw'], b['aya'], b['aya_lead']      # walls with windows, plain walls, lead
     seg = {0: 40, 1: 20, 2: 12}[lod]
-    extrude(Oc, [(-33, -38), (33, -38), (33, 38), (-33, 38)], 14.0, 22.0, 6, 6, top=False)
-    L.polygon([(-33, -38, 22.0), (33, -38, 22.0), (33, 38, 22.0), (-33, 38, 22.0)])
-    b.cbox((-33, -38, 14.0), (33, 38, 22.5))
-    R = 15.6
-    extrude(Oc, [(-R - 1, -R - 1), (R + 1, -R - 1), (R + 1, R + 1), (-R - 1, R + 1)], 22.0, 40.5, 5, 5, top=False)
-    L.polygon([(-R - 1, -R - 1, 40.5), (R + 1, -R - 1, 40.5), (R + 1, R + 1, 40.5), (-R - 1, R + 1, 40.5)])
-    # north / south buttress towers (4 massive piers)
+
+    def tint(mb, i0, col):
+        mb.col[i0:] = [col] * (len(mb.v) - i0)
+
+    def block(mb, x0, x1, y0, y1, z0, z1, tv=6.0, roof=True):
+        extrude(mb, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, 6, tv, top=False, v0=z0)
+        if roof:
+            L.polygon([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+        b.cbox((x0, y0, z0), (x1, y1, z1 + 0.3))
+
+    # annexes (madrasa, library, treasury, outer narthex) round the body
+    out = [tuple(p) for p in s['outline']]
+    extrude(P, out, -6.0, 8.5, 6, 6, top=False)
+    L.polygon([(p[0], p[1], 8.5) for p in ccw(out)])
+    b.cbox(tuple(np.min(np.array(out), axis=0)) + (-6.0,), tuple(np.max(np.array(out), axis=0)) + (8.8,))
+    # aisles and galleries in two rows of windows, narthex with its lean-to roof, nave core, central square
+    block(W, -37.5, 37.5, -38.6, 38.6, 8.5, 24.0, 7.75)
+    x, y0, y1 = 37.0, -49.6, -38.6
+    W.quad_facing((-x, y0, 8.5), (x, y0, 8.5), (x, y0, 16.0), (-x, y0, 16.0), V(0, -1, 0), uv=[(0, 0), (12, 0), (12, 1), (0, 1)])
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            x0, x1 = sorted((sx * (R + 1), sx * (R + 9)))
-            y0, y1 = sorted((sy * 6.0, sy * 17.0))
-            extrude(Oc, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 20.0, 36.0, 5, 5, top=False)
-            L.polygon([(x0, y0, 36.0), (x1, y0, 36.0), (x1, y1, 36.0), (x0, y1, 36.0)])
-            b.cbox((x0, y0, 20.0), (x1, y1, 36.5))
-    # drum with 40 windows (low) + shallow ribbed dome
-    loft(b['drum'], [ring(R, seg), ring(R, seg)], [40.5, 43.0], u_turns=40 if lod < 2 else 20, ts_v=2.5, v0=40.5)
+        P.quad_facing((sx * x, y0, 8.5), (sx * x, y1, 8.5), (sx * x, y1, 22.0), (sx * x, y0, 16.0), V(sx, 0, 0), 6)
+    L.quad_facing((-x, y0, 16.0), (x, y0, 16.0), (x, y1, 22.0), (-x, y1, 22.0), V(0, 0, 1))
+    b.cbox((-x, y0, 8.5), (x, y1, 20.0))
+    block(W, -22.7, 22.7, -38.5, 38.5, 24.0, 30.5, 6.5)
+    block(P, -22.5, 22.5, -20.2, 20.2, 24.0, 40.5)
+    # the arch north and south: a red wall set back between the towers
+    R, zc, yc, red = 10.3, 27.5, -0.15, (0.95, 0.38, 0.20)
+    na = {0: 16, 1: 10, 2: 6}[lod]
+    arc = [math.pi * k / na for k in range(na + 1)]
+    for sx in (-1, 1):
+        f = sx * 22.65
+        i0 = len(P.v)
+        pts = [V(f, yc + R * math.cos(t), zc + R * math.sin(t)) for t in arc]
+        foot = V(f, yc, 24.0)
+        for p, q in zip([V(f, yc + R, 24.0)] + pts, pts + [V(f, yc - R, 24.0)]):
+            P.tri_facing(foot, p, q, V(sx, 0, 0), 6)
+        tint(P, i0, red)
+        if lod < 2:                                    # the arch itself stands 1.6 m in front of it
+            g = f + sx * 1.6
+            for t0, t1 in zip(arc[:-1], arc[1:]):
+                e = [(yc + r * math.cos(t), zc + r * math.sin(t)) for r in (R, R + 1.1) for t in (t0, t1)]
+                m = V(0, math.cos((t0 + t1) / 2), math.sin((t0 + t1) / 2))
+                P.quad_facing((g, *e[0]), (g, *e[1]), (g, *e[3]), (g, *e[2]), V(sx, 0, 0), 6)
+                P.quad_facing((f, *e[0]), (f, *e[1]), (g, *e[1]), (g, *e[0]), -m, 6)
+                L.quad_facing((f, *e[2]), (f, *e[3]), (g, *e[3]), (g, *e[2]), m)
+        if lod == 0:                                   # 7 and 5 windows
+            for n, z, w in ((7, 28.2, 2.5), (5, 32.6, 2.3)):
+                for k in range(n):
+                    yy = yc + (k - (n - 1) / 2) * w
+                    b['dark'].quad_facing((f + sx * 0.1, yy - 0.55, z - 1.3), (f + sx * 0.1, yy + 0.55, z - 1.3),
+                                          (f + sx * 0.1, yy + 0.55, z + 1.3), (f + sx * 0.1, yy - 0.55, z + 1.3), V(sx, 0, 0))
+    # four buttress towers, round-headed
+    nb = {0: 10, 1: 6, 2: 3}[lod]
+    for sx in (-1, 1):
+        for y0, y1 in ((11.1, 18.6), (-18.8, -11.4)):
+            x0, x1 = sorted((sx * 22.5, sx * 37.4))
+            block(P, x0, x1, y0, y1, 24.0, 33.4, roof=False)
+            r, ym = (y1 - y0) / 2, (y0 + y1) / 2
+            cs = [(ym + r * math.cos(math.pi * k / nb), 33.4 + r * math.sin(math.pi * k / nb)) for k in range(nb + 1)]
+            for (ya, za), (yb, zb) in zip(cs[:-1], cs[1:]):
+                L.quad_facing((x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb), V(0, (ya + yb) / 2 - ym, (za + zb) / 2 - 33.4))
+                P.tri_facing((sx * 37.4, ym, 33.4), (sx * 37.4, ya, za), (sx * 37.4, yb, zb), V(sx, 0, 0), 6)
+            b.cbox((x0, y0, 33.4), (x1, y1, 36.8))
+    # drum: dark lead between and over 40 buttresses, then the shallow pale dome
+    dark = (0.27, 0.30, 0.33)
+    i0 = len(L.v)
     if lod == 0:
+        loft(b['dark'], [ring(16.7, seg), ring(16.7, seg)], [40.5, 45.6])
         for k in range(40):
             t = 2 * math.pi * (k + 0.5) / 40
-            p = V(math.cos(t), math.sin(t), 0) * (R + 0.5)
-            Oc.obox(p + V(0, 0, 41.8), V(math.cos(t), math.sin(t), 0), V(-math.sin(t), math.cos(t), 0), V(0, 0, 1), 0.7, 0.5, 1.3)
-    dome(L, (0, 0, 43.0), R + 0.3, 55.6 - 43.0, seg=seg, rings_n={0: 6, 1: 4, 2: 3}[lod], ribs=40 if lod == 0 else None)
+            d = V(math.cos(t), math.sin(t), 0)
+            L.obox(d * 17.6 + V(0, 0, 42.9), d, V(-d[1], d[0], 0), V(0, 0, 1), 1.2, 0.75, 2.4)
+        loft(L, [ring(17.5, seg), ring(17.0, seg)], [45.0, 46.0])
+    else:
+        loft(L, [ring(18.3, seg), ring(17.0, seg)], [40.5, 45.8])
+    tint(L, i0, dark)
+    dome(L, (0, 0, 45.7), 16.9, 55.6 - 45.7, seg=seg, rings_n={0: 6, 1: 4, 2: 3}[lod], ribs=40 if lod == 0 else None)
     alem(b, 0, 0, 55.4, h=3.5, r=0.3)
-    b.cbox((-R - 1, -R - 1, 26.0), (R + 1, R + 1, 55.8))
-    # two great semi-domes along the axis, with exedrae; the apse beyond the eastern one
+    b.cbox((-17, -17, 40.5), (17, 17, 55.8))
+    # semi-domes east and west, exedrae, apse, two stair turrets
     for sgn in (1, -1):
-        a = math.pi / 2 if sgn > 0 else -math.pi / 2
-        c = V(0, sgn * (R + 1), 27.0)
-        half_dome(L, c, R + 0.5, 14.5, a, seg=seg // 2, rings_n=3 if lod < 2 else 2)
-        b.cbox((-R, min(c[1], c[1] + sgn * R), 22.0), (R, max(c[1], c[1] + sgn * R), 41.5))
+        a = sgn * math.pi / 2
+        half_dome(L, V(0.4, sgn * 19.6, 24.0), 16.4, 15.0, a, seg=seg // 2, rings_n=5 if lod == 0 else 3, cap=False)
+        b.cbox((-14, min(sgn * 19.6, sgn * 34), 30.0), (14, max(sgn * 19.6, sgn * 34), 37.5))
         if lod < 2:
-            for t in (-0.9, 0.9):
-                cc = c + V(math.sin(t) * R * 0.78, sgn * math.cos(t) * R * 0.55, -5.0)
-                half_dome(L, cc, 6.0, 5.5, a + (t if sgn > 0 else -t), seg=6, rings_n=2)
+            for sx in (-1, 1):
+                dome(L, (sx * 14.4, sgn * 27.5, 30.0), 6.2, 3.6, seg=seg // 2, rings_n=3)
+            block(P, -26.7 if sgn < 0 else 22.3, -25.3 if sgn < 0 else 24.7, -61.0, -49.6, 0.0, 11.5)
+    loft(W, [ring(7.2, 8, math.pi / 8, (0, 37.6)), ring(7.2, 8, math.pi / 8, (0, 37.6))], [8.5, 27.0], 6, 9.25, v0=8.5)
+    dome(L, (0, 37.6, 27.0), 7.3, 3.8, seg=8 if lod else 16, rings_n=2 if lod else 4)
+    b.cbox((-7, 38.5, 8.5), (7, 44.5, 30.0))
     if lod < 2:
-        half_dome(L, V(0, R + 1 + R * 0.95, 20.0), 6.5, 6.5, math.pi / 2, seg=6, rings_n=2)
-    # minarets (the two western Sinan minarets are taller; the south-eastern one is brick red)
-    for x, y, H, sh in s['minarets']:
-        red = y > 0 and x > 0
-        minaret(b, x, y, 0.0, H, r=1.9 if H >= 60 else 1.7, sherefe=2 if H >= 60 else 1, stone='red' if red else 'stone_plain')
+        for sx in (-1, 1):
+            P.cylinder((sx * 10.3, -35.3, 30.5), 1.7, 2.4, sides=8)
+            dome(L, (sx * 10.3, -35.3, 32.9), 1.9, 1.5, seg=8, rings_n=2)
+        for xx in (-12.0, -4.7, 2.6, 9.7):
+            block(P, xx - 1.2, xx + 1.2, -61.0, -49.6, 0.0, 11.5)
+    # minarets: three of stone on tall square bases, the south-eastern one of brick
+    for x, y, H, _sh in s['minarets']:
+        brick = y > 0 and x > 0
+        zb, w = (19.0, 3.4) if brick else (21.0, 3.7)
+        S, r = b['stone_plain'], 1.75 if brick else 2.05
+        sq = lambda q: [(x - q, y - q), (x + q, y - q), (x + q, y + q), (x - q, y + q)]      # noqa: E731, B023
+        loft(S, [sq(w), sq(w), sq(r * 1.35)], [-5.0, zb, zb + 6.5])
+        b.cbox((x - w, y - w, -5.0), (x + w, y + w, zb + 4.0))
+        i0 = len(P.v)
+        minaret(b, x, y, 0.0, H, r=r, sherefe=1, base_h=zb + 6.0, stone='aya' if brick else 'stone_plain')
+        if brick:
+            tint(P, i0, (0.74, 0.52, 0.40))
+    # the sultans' tombs in the south garden: Mehmed III, Selim II, Murad III, the princes (white, lead domes)
+    A = b['annex']
+    for x, y, r, zw, top, porch in ((81.9, 33.4, 9.3, 15.5, 22.8, (64.0, 74.0, 27.0, 42.0)), (75.3, 12.4, 9.3, 15.0, 21.5, (57.0, 67.0, 4.0, 20.0)),
+                                    (88.8, -5.6, 9.3, 15.5, 22.8, (72.6, 81.0, -12.5, 2.0)), (77.8, -15.9, 4.7, 8.5, 12.0, None)):
+        rg = ring(r, 8, math.pi / 8, (x, y))
+        loft(A, [rg, rg], [-6.0, zw], ts_v=zw / 2, u_turns=8, v0=0.0)
+        L.polygon([(p[0], p[1], zw) for p in rg])
+        dome(L, (x, y, zw), r * 0.9, top - zw, seg=max(8, seg // 2), rings_n=2 if lod == 2 else 4)
+        b.cbox((x - r * 0.85, y - r * 0.85, -6.0), (x + r * 0.85, y + r * 0.85, top - 1.0))
+        if porch:
+            x0, x1, y0, y1 = porch
+            extrude(A, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], -6.0, 7.5, 5, 7.5, top=False, v0=0.0)
+            L.polygon([(x0, y0, 7.5), (x1, y0, 7.5), (x1, y1, 7.5), (x0, y1, 7.5)])
+            b.cbox((x0, y0, -6.0), (x1, y1, 7.8))
     return b
 
 
