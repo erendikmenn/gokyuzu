@@ -69,7 +69,9 @@ def build(aircraft, source):
     rise = .075 if aircraft == 'f35' else 0
     for side, sign in [('L', -1), ('R', 1)]:
         for group, travel, slope in [('nose', 1.75, rise), ('main', 1.85, 0)]:
-            part = bpy.data.objects['gear_door_' + group + '_' + side]
+            part = bpy.data.objects.get('gear_door_' + group + '_' + side)
+            if part is None:  # one long door closes the F-35's nose bay
+                continue
             part.rotation_mode = 'QUATERNION'
             part.rotation_quaternion = Quaternion(Vector((0, -sign, -sign * slope)).normalized(), travel)
     aperture = bpy.data.materials.get('canopy_glass')
