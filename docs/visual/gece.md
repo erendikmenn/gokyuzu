@@ -87,3 +87,14 @@ Budget: night phone frame ≤ day phone frame × 1.10 (same pose, same commit), 
   day changes refshots, so it is night-only here.
 - Night parts on the WebGPU node path (ports of SF_NIGHT_SKY, CITY_NIGHT_WIN, SF_NIGHT_LAND/WATER, APT_NIGHT).
 - A real-phone GPU check of the night frame before sign-off (phone-cpu4 throttles the CPU only).
+
+## Air and far cities (2026-12-22)
+
+- `air`: the dome is a dark blue with the city's light low over the horizon, and the haze over far ground has the colour the dome ends in
+  (`NIGHT_AIR` in `night_sky.js`; how much of it is city light follows the camera, `cityGlow`). The far sea used to end in a hard line.
+  The haze is grey and grows with the square of its density: a blue one, even with distance, made the sea look lit from 6 km up.
+  The environment map keeps the old dome, so on İstanbul aircraft and cockpits are lit as before. San Francisco and Türkiye have glow
+  centres of their own now, in the environment map too: brighter near a city, darker far from one.
+- `streets`: more light on the streets, and where a pixel covers more than a street (from about 2 km up) the light map is broken up into points of
+  about two pixels, fixed to the ground. A plain mean was a flat mustard area. Phones: more light, no points.
+- WebGL only, like the rest of the night.

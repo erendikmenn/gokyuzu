@@ -5,8 +5,11 @@
 //    imagery as WebP, a few uploads per frame
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
-import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
+import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
+import { LOOKFX } from './lookfx.js';
+import { seaColours, seaLook } from './sea.js';
+import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
@@ -240,18 +243,34 @@ export async function createTerrain(ctx) {
     shared.uLand.value.set(0.90, 0.98, 1.01, 1.23);
     shared.uLandSpec.value = 0.18;
   }
+  // (sea.js: a colour for each sea instead of the one above, and what the water mirrors)
+  const sea = ctx.daylight && LOOKFX.water ? seaLook(aerialParams.grade) : null;
+  terrainMaterialState.sea = sea;
+  const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
+  terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
+  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' && !handheld ? SNOW_LINE : 0;
+  let seaZ = NaN, seaX = 0;
+  const colourSea = (z, x) => {
+    if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
+    seaZ = z; seaX = x;
+    const c = seaColours(ctx.map?.id || 'sf', z, x);
+    shared.uWaterDeep.value.setRGB(...c.deep); shared.uWaterOcean.value.setRGB(...c.ocean); shared.uWaterShallow.value.setRGB(...c.shallow);
+  };
+  colourSea(0, 0);
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
   // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
   const localRoot = new URL('../daylight/', BASE).href;
   let localActive = localGroundQuality(ctx.quality);
-  const ground = ctx.daylight && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
+  // (WebGL only: its patch has no node port)
+  const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
     ? setupLocalGround(shared, localRoot) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
   terrainMaterialState.night = ctx.nightK > 0 && !renderer.isWebGPURenderer ? (NIGHTFX.ground ? 1 : 0) | (NIGHTFX.water ? 2 : 0) : 0;
+  if (terrainMaterialState.night & 1 && NIGHTFX.streets) terrainMaterialState.night |= handheld ? 4 : 12;
   if (terrainMaterialState.night) {
     shared.uNightTex = { value: blackTexture() };
     shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
@@ -292,7 +311,11 @@ export async function createTerrain(ctx) {
 
   const object = new THREE.Group();
   object.name = 'sf-terrain';
-  object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null }));
+  const groundOrder = renderer.isWebGPURenderer ? 0 : GROUND_ORDER;   // (its meshes, not the group: ?deckmask puts the cockpit before them)
+  const ring = createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null,
+    sea: sea && { ...sea, uWaterOcean: shared.uWaterOcean } });
+  ring.renderOrder = groundOrder;
+  object.add(ring);
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
   // full: its program is not prewarmed then and compiles at that moment.)
@@ -609,6 +632,7 @@ export async function createTerrain(ctx) {
     mesh.castShadow = false;
     mesh.visible = false;
     mesh.name = `terrain ${n.L}/${n.i}/${n.j}`;
+    mesh.renderOrder = groundOrder;
     mesh.userData.node = n;
     // only the selected tiles are in the scene graph (select()): three.js walks every child of the scene each frame
     // (matrix update, projection), and up to 950 hidden tiles were 7-13 % of the main thread with a slow CPU
@@ -645,6 +669,7 @@ export async function createTerrain(ctx) {
 
   // ---------------- LOD selection ----------------
   const GEO_PX = queryNumber(q, 'geoPx', 3, 0.5, 64);     // max geometric error on screen (px, at <= 1200 px viewport height)
+  const longView = LOOKFX.far && (ctx.daylight || ctx.nightK > 0);   // (environment.js: the far plane grows with height)
   const TEX_PX = queryNumber(q, 'texPx', 1.6, 0.25, 64);  // max imagery texel size on screen (px)
   // resident tiles: qual.maxTiles meshes (950 on desktop presets) + qual.maxTex imagery tiles (520 x 1.4 MB with mips at high)
   let frame = 0;
@@ -675,8 +700,10 @@ export async function createTerrain(ctx) {
     const d = distTo(n);
     let refine = false;
     if (n.children) {
-      const sseG = n.err * K / d;
-      const sseT = n.childImg ? (n.size / 512) * K / d : 0;
+      // (past 40 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
+      const k = longView && d > 40000 ? K * (40000 / d) ** 2 : K;
+      const sseG = n.err * k / d;
+      const sseT = n.childImg ? (n.size / 512) * k / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
       refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
@@ -954,6 +981,7 @@ export async function createTerrain(ctx) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
+      colourSea(camera.position.z, camera.position.x);
       step(camera, false, dt);
     },
     /** Live quality change (CONTRACTS-SF.md §8): terrainError, imageryMaxLevel, water, anisotropy. */

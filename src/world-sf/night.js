@@ -4,7 +4,7 @@
 //   ?nightfx=-sky,-water  everything except the named parts
 //   ?nightfx=sky,city     only the named parts
 // Day pages never read these (every part runs only when the environment's night factor is > 0).
-export const NIGHT_PARTS = ['moon', 'tone', 'sky', 'city', 'ground', 'water', 'apt', 'bridge', 'cockpit'];
+export const NIGHT_PARTS = ['moon', 'tone', 'sky', 'city', 'ground', 'water', 'apt', 'bridge', 'cockpit', 'air', 'streets'];
 
 export function parseNightFx(search) {
   const raw = (new URLSearchParams(search).get('nightfx') || '').trim();

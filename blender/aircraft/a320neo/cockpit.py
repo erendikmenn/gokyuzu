@@ -425,10 +425,9 @@ def lining(col, mats):
     cutters, reveals = [], []
     for side in (1, -1):
         for wn in ('ws', 'slide', 'fixed'):
-            prm = LY.ck_window_params(wn, side)
+            outline = LY.ck_window_outline(wn, side, per_edge=8, per_corner=5)
             if side < 0:
-                prm = prm[::-1]
-            outline = densify(prm, 24)
+                outline = outline[::-1]
             cutters.append(radial_prism(outline, col))
             reveals.append(reveal(outline, col, mats))
     cut = geo.join(cutters, 'ckcut')
@@ -443,17 +442,6 @@ def lining(col, mats):
     me.polygons.foreach_set('material_index', mi)
     me.update()
     return o, geo.join(reveals, 'ck_reveals')
-
-
-def densify(params, samples):
-    pts = []
-    n = len(params)
-    for k in range(n):
-        s0, t0 = params[k]
-        s1, t1 = params[(k + 1) % n]
-        for t in np.linspace(0, 1, samples, endpoint=False):
-            pts.append((s0 + (s1 - s0) * t, t0 + (t1 - t0) * t))
-    return np.array(pts)
 
 
 def radial_prism(outline, col):
@@ -964,11 +952,11 @@ def windows(col, mats):
     """Sliding side windows: inner frame, locking handle, track; sun visors stowed on rails; centre-post compass."""
     objs = []
     for side in (-1, 1):
-        prm = np.array(LY.ck_window_params('slide', side))
-        pts = lining_pts(prm[:, 0], prm[:, 1], LINING_OFF + 0.012)
-        # frame bars along the four edges of the sliding window
-        for k in range(4):
-            objs.append(geo.cylinder('swf', pts[k], pts[(k + 1) % 4], 0.012, n=8, col=col, mat=mats['frame']))
+        # frame bar around the sliding window
+        prm = LY.ck_window_outline('slide', side, per_edge=4, per_corner=3)
+        prm = np.vstack([prm, prm[:1]])
+        objs.append(geo.tube('swf', lining_pts(prm[:, 0], prm[:, 1], LINING_OFF + 0.012), 0.012, n=8, col=col, mat=mats['frame'],
+                             caps=False))
         # handle on the aft-lower part: grip bar on two standoffs
         s_h, z_h = 2.52, 0.42
         ph = lining_pts(np.array([s_h]), np.array([LY.theta_at(s_h, z_h, side)]), LINING_OFF + 0.06)[0]

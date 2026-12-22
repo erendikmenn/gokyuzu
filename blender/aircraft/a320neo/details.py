@@ -179,22 +179,21 @@ def build(col, mats, lod=False):
     geo.empty('light_strobe_tail', tuple(pt_tail + np.array([0, -0.25, 0.05])), col, size=0.1)
     out['light_fixtures'] = geo.join(lights, 'light_fixtures')
 
-    # --- wipers (parked on the windshields, near the centre post)
+    # --- wipers: hub below the inner corner of each windscreen, blade at rest along the lower edge
     wipers = []
     if lod:
         return out
     for side in (1, -1):
-        s0, t0 = LY.s_at_front(0.16, 0.66)
-        s1, t1 = LY.s_at_front(0.24, 0.98)
-        a, _ = surf_pt(s0, t0 if side > 0 else 2 * math.pi - t0, 0.03)
-        b, _ = surf_pt(s1, t1 if side > 0 else 2 * math.pi - t1, 0.022)
-        wipers.append(geo.cylinder(f'wiper_arm_{side}', a, b, 0.012, 0.009, n=8, col=col, mat=mats['wiper']))
-        mid = (a + b) / 2
-        d = (b - a) / np.linalg.norm(b - a)
-        wipers.append(geo.cylinder(f'wiper_blade_{side}', mid - d * 0.26 + np.array([0, 0.0, 0]),
-                                   mid + d * 0.26, 0.008, n=6, col=col, mat=mats['wiper']))
-        wipers.append(geo.cylinder(f'wiper_hub_{side}', a - np.array([0, 0, 0.01]), a + np.array([0, 0.0, 0.03]), 0.03,
-                                   n=12, col=col, mat=mats['wiper']))
+        def on_glass(y, z, off):
+            s, th = LY.s_at_front(y, z)
+            return surf_pt(s, th if side > 0 else 2 * math.pi - th, off)[0]
+        hub, hub_top = on_glass(0.150, 0.352, -0.01), on_glass(0.150, 0.352, 0.045)
+        ys = np.linspace(0.12, 0.74, 6)
+        W = dict(col=col, mat=mats['wiper'])
+        wipers += [geo.cylinder('wiper', hub, hub_top, 0.026, 0.020, n=10, **W),
+                   geo.tube('wiper', [hub_top, on_glass(0.26, 0.385, 0.045), on_glass(0.46, 0.432, 0.022)], (0.013, 0.010, 0.007), **W),
+                   geo.tube('wiper', [on_glass(y, 0.427 + 0.006 * (y - 0.13), 0.004) for y in ys], 0.0075, n=5, **W),
+                   geo.tube('wiper', [on_glass(y, 0.436 + 0.006 * (y - 0.13), 0.014) for y in ys[1:5]], 0.005, n=4, **W)]
     out['wipers'] = geo.join(wipers, 'wipers')
     # --- eye points and contacts
     geo.empty('eye_pilot', (-LY.EYE_Y, geo.S_CG - LY.EYE_S, LY.EYE_Z), col, size=0.1)

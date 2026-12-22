@@ -7,7 +7,7 @@
 //   node tools/perf/capture.mjs --out cand  --preset high --page perf-exp.html --extra "&exp=revz"   (or another server)
 //   .venv/bin/python tools/perf/ssim.py --dirs $OUT/cap/base $OUT/cap/cand --noise $OUT/cap/noise --heatmaps $OUT/cap/heat
 // usage: node tools/perf/capture.mjs --out <name> [--map sf|ist] [--poses a,b] [--preset high] [--size 1920x1080] [--base URL]
-//          [--page index.html] [--extra '&time=12:00'] [--qs '&x=y' (appended after --extra)] [--aircraft f16] [--patch skylast] [--webkit]
+//          [--page index.html] [--extra '&time=12:00'] [--qs '&x=y' (appended after --extra)] [--aircraft f16] [--patch nofogbank] [--webkit]
 // --map ist: the page opens at LTFM-35L with &map=ist and the default poses are the İstanbul ones (tools/perf/matrix.mjs
 // MAPS.ist plus the free cameras and the airport / landmark poses); poses of the other map are skipped.
 // capture.json per pose: settle state, running quality, and camera / aircraft height above the ground (pose validation).

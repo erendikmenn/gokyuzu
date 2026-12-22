@@ -7,6 +7,7 @@
 // The imagery tile is uploaded as before (2D texture, mips generated on the GPU), then its 10 levels are copied into
 // the layer (same texels) and the 2D texture is released. A tile that finds no slot or layer keeps its mesh.
 import * as THREE from 'three';
+import { GROUND_ORDER } from './environment-atmosphere.js';
 
 const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
 const ROW = 31;                    // geometry slots per atlas row (31 x 65 = 2015 texels)
@@ -117,6 +118,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
     mesh.name = `terrain batch ${chunks.length}`;
+    mesh.renderOrder = GROUND_ORDER;   // (WebGL only, like the batch)
     const free = [];
     for (let l = size - 1; l >= 1; l--) free.push(l);
     const c = { tex, size, free, owners: new Map(), retired: false, emptySince: -1, mesh, attrs, tiles: [] };
@@ -277,6 +279,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const d2 = (n) => { const b = n.bsphere, x = b[0] - camX, y = b[1] - camY, z = b[2] - camZ; return x * x + y * y + z * z; };
   const byDistance = (a, b) => d2(a) - d2(b);
   /** tiles: selected nodes with n.bslot; frustum: null = no culling (omni selection); cam: anchor (float precision). */
+  const tileBox = new THREE.Box3();
   let fills = 0;   // fill() calls (trim: a chunk emptied before the last fill is no longer drawn)
   function fill(tiles, frustum, cam) {
     fills++;
@@ -288,6 +291,10 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
         const b = n.bsphere;
         sphere.center.set(b[0], b[1], b[2]); sphere.radius = b[3];
         if (!frustum.intersectsSphere(sphere)) continue;
+        // a tile is wide and flat: its box is out of view long before its sphere (every tile is 8,700 triangles, about 1.5 % of a frame over land)
+        const slack = 10 + (n.parent ? n.parent.err : 0);   // (it may still be rising from its parent's surface)
+        tileBox.min.set(n.x0, Math.min(n.hmin, n.hmax) - n.bskirt - slack, n.z0); tileBox.max.set(n.x0 + n.size, n.hmax + slack, n.z0 + n.size);
+        if (!frustum.intersectsBox(tileBox)) continue;
       }
       (n.bimg ? n.bimg.chunk : chunk0()).tiles.push(n);
     }

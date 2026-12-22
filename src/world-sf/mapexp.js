@@ -156,6 +156,9 @@ uniform sampler2D uExpLc; uniform vec4 uExpLcX;
 float sfExpIn;      // 0..1 inside a 2 m overlay (fades out over the last 150 m of its edge)
 vec4 sfExpLin;      // linear sample (G road distance, B coast distance)
 vec4 sfExpNear;     // nearest texel (R class, A road class; SF_LOCAL_GROUND: both packed in R)
+float sfExpCls;     // ground class with the most weight among the four texels around (2 m squares would show their corners)
+float sfExpSure;    // 1 inside a class, 0 on the border of two
+float sfExpWay;     // highest road class of the four (5 and up: footways)
 float sfExpPx;      // metres per screen pixel on the ground
 vec2 sfEgx, sfEgy;  // world xz gradients (taken in uniform control flow)
 void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
@@ -167,13 +170,36 @@ void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
   ivec2 sz = textureSize(t, 0);
   vec4 n = texelFetch(t, clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1), 0);
   // distances are not blended toward a default (roads would narrow in the edge band); the effects scale with sfExpIn
+  sfExpCls = floor(n.r * 255.0 + 0.5); sfExpSure = 1.0;
+#ifdef SF_LOCAL_GROUND
+  sfExpWay = floor(sfExpCls / 32.0); sfExpCls -= 32.0 * sfExpWay;
+#else
+  sfExpWay = floor(n.a * 255.0 + 0.5);
+#endif
+  if (sfExpPx < 1.5) {   // (further away a texel is hardly a pixel: its corners do not show)
+    // the four texels a linear lookup would mix; where two classes meet, the border is that mix's half-way line: straight edges
+    // stay straight and slanted ones lose their steps. What is left of the steps goes in a wander of under a metre
+    vec2 tp = uv * vec2(sz) - 0.5 + (textureGrad(uDetailTex, vSfWorld.xz / 97.0, gx / 97.0, gy / 97.0).rg - 0.5) * 1.6, f = fract(tp);
+    ivec2 p0 = ivec2(floor(tp)), hi = sz - 1;
+    vec4 c = floor(vec4(texelFetch(t, clamp(p0, ivec2(0), hi), 0).r, texelFetch(t, clamp(p0 + ivec2(1, 0), ivec2(0), hi), 0).r,
+      texelFetch(t, clamp(p0 + ivec2(0, 1), ivec2(0), hi), 0).r, texelFetch(t, clamp(p0 + ivec2(1), ivec2(0), hi), 0).r) * 255.0 + 0.5);
+#ifdef SF_LOCAL_GROUND
+    vec4 way = floor(c / 32.0);
+    c -= 32.0 * way;
+    sfExpWay = max(max(way.x, way.y), max(way.z, way.w));
+#endif
+    vec4 cw = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    vec4 s = vec4(dot(cw, vec4(equal(c, c.xxxx))), dot(cw, vec4(equal(c, c.yyyy))), dot(cw, vec4(equal(c, c.zzzz))), dot(cw, vec4(equal(c, c.wwww))));
+    vec2 m = s.x >= s.y ? vec2(s.x, c.x) : vec2(s.y, c.y), m2 = s.z >= s.w ? vec2(s.z, c.z) : vec2(s.w, c.w);
+    sfExpCls = m.x >= m2.x ? m.y : m2.y; sfExpSure = mix(smoothstep(0.5, 0.8, max(m.x, m2.x)), 1.0, smoothstep(0.7, 1.5, sfExpPx));
+  }
   sfExpLin = l; sfExpNear = n; sfExpIn = max(sfExpIn, smoothstep(0.0, 1.0, w));
 }
 `;
 
 // after the land coverage `a` (imagery alpha + slope rule) is known: 2 m coast distance replaces the imagery alpha
 const COAST = /* glsl */`
-  sfExpIn = 0.0; sfExpLin = vec4(0.0, 1.0, 0.5, 0.0); sfExpNear = vec4(0.0);
+  sfExpIn = 0.0; sfExpLin = vec4(0.0, 1.0, 0.5, 0.0); sfExpNear = vec4(0.0); sfExpCls = 0.0; sfExpSure = 1.0; sfExpWay = 0.0;
   sfEgx = dFdx(vSfWorld.xz); sfEgy = dFdy(vSfWorld.xz);
   sfExpPx = max(sqrt(length(sfEgx) * length(sfEgy)), 0.02);   // geometric mean of the two axes (anisotropic footprint)
   sfExpSample(uExpOv0, uExpOv0X, sfEgx, sfEgy);
@@ -211,10 +237,9 @@ const LAND = /* glsl */`
     }
 #endif
     if (sfExpIn > 0.0) {
-      float cls = floor(sfExpNear.r * 255.0 + 0.5);
+      float cls = sfExpCls;
 #ifdef SF_LOCAL_GROUND
-      float rcl = floor(cls / 32.0);   // packed: ground class + 32 * road class (the image is opaque)
-      cls -= 32.0 * rcl;
+      float rcl = floor(floor(sfExpNear.r * 255.0 + 0.5) / 32.0);   // packed: ground class + 32 * road class (the image is opaque)
 #else
       float rcl = floor(sfExpNear.a * 255.0 + 0.5);
 #endif
@@ -229,11 +254,11 @@ const LAND = /* glsl */`
       else if (cls == 14.0) { tgt = vec3(0.22, 0.21, 0.20) * (1.0 + n1 * 0.2); keep = 0.25; }    // pier / quay deck
       else if (cls == 16.0) { tgt = land * (1.0 + n1 * 0.3); keep = 0.6; }                         // institutional grounds
       else if (cls != 15.0) { tgt = land * (1.0 + (n1 * 0.45 + n2 * 0.25) * (0.35 + 0.65 * gNear)); keep = 0.0; }   // urban fabric: roof / yard speckle
-      land = mix(land, mix(tgt, land, keep), sfExpIn * (1.0 - far * 0.5));
+      land = mix(land, mix(tgt, land, keep), sfExpIn * sfExpSure * (1.0 - far * 0.5));   // (on a border: the photo, from both sides)
       // roads: asphalt with a sub-pixel edge, lighter kerb / sidewalk band; pedestrian ways = stone paving
       float rd = (sfExpLin.g * 255.0 - 128.0) / 8.0;   // m, < 0 on the carriageway
       float onRoad = 1.0 - smoothstep(-0.5 * sfExpPx - 0.1, 0.5 * sfExpPx + 0.1, rd);
-      float kerb = (1.0 - smoothstep(1.2, 2.6 + sfExpPx, rd)) * (1.0 - onRoad) * gNear * step(rcl, 4.5);   // no kerb along footways
+      float kerb = (1.0 - smoothstep(1.2, 2.6 + sfExpPx, rd)) * (1.0 - onRoad) * gNear * step(sfExpWay, 4.5);   // no kerb along footways
       vec3 asph = rcl < 1.5 ? vec3(0.050) : rcl < 2.5 ? vec3(0.058) : rcl < 4.5 ? vec3(0.072, 0.070, 0.068) : vec3(0.20, 0.18, 0.15);
       asph *= 1.0 + n1 * 0.18 * gNear;
       land = mix(land, vec3(0.17, 0.165, 0.155), kerb * sfExpIn * 0.7);
@@ -284,10 +309,13 @@ const WATER = /* glsl */`
 export function patchTerrainFragment(src) {
   const anchorA = 'a = max(a, smoothstep(maxSlope, maxSlope * 1.8, faceSlope));';
   const anchorL = '  // water: skipped for pure-land fragments';
-  const anchorW = '    float foam = (swash';
-  if (!src.includes(anchorA) || !src.includes(anchorL) || !src.includes(anchorW)) { console.warn('[mapexp] terrain shader anchors not found'); return src; }
+  const anchorW = '    if (swash + surfZone > 0.0) {';
+  // the two shortcuts of the plain ground would leave this layer out: over full land (its roads and parks are there), off the photo's shore
+  const skip = 'if (a < 1.0) {   // (land stays land)';
+  if (![skip, anchorA, anchorL, anchorW].every((s) => src.includes(s))) { console.warn('[mapexp] terrain shader anchors not found'); return src; }
   return src
     .replace('void main() {', `${PARS}\nvoid main() {`)
+    .replace(skip, '{')
     .replace(anchorA, `${anchorA}\n${COAST}`)
     .replace(anchorL, `${LAND}\n${anchorL}`)
     .replace(anchorW, `${WATER}\n${anchorW}`);

@@ -3,10 +3,10 @@
 import {
   Fn, Loop, If, vec2, vec3, float, int, exp, max, min, abs, clamp, sqrt, dot, length, normalize, acos, asin, cos, sin,
   select, mix, fract, floor, texture, uniform, renderGroup, cameraPosition, cameraViewMatrix, positionView, mat3, varying,
-  reference, output, vec4, workingToColorSpace,
+  reference, output, vec4, workingToColorSpace, smoothstep,
 } from 'three/tsl';
 import { Vector3 } from 'three';
-import { ATMO, aerialParams } from '../environment-atmosphere.js';
+import { ATMO, DAY_GRADE, aerialParams } from '../environment-atmosphere.js';
 
 const A = ATMO;
 export const RG = float(A.Rg), RT = float(A.Rt), PI = 3.14159265;
@@ -156,11 +156,41 @@ const camOD = uniform(new Vector3()).setGroup(renderGroup).onRenderUpdate(({ cam
   return camOD.value.set(Math.exp(-h / HR), Math.exp(-h / HM), Math.exp(-h / HH));
 });
 export const aerialSun = { dir: sunDirU, sunE: sunEU, amb: ambU };
+// (the scene's fog node is made before the environment decides the look: switches, not constants)
+const dayU = uniform(0).setGroup(renderGroup).onRenderUpdate(() => (aerialParams.grade ? 1 : 0));
+const curveU = uniform(0).setGroup(renderGroup).onRenderUpdate(() => (aerialParams.curve ? 1 : 0));
 
 const od = (h0, h1, D, dy, H, e0) => {
   const small = abs(D.mul(dy)).lessThan(1e-3 * H);
   return select(small, D.mul(exp(h0.add(h1).mul(-0.5 / H))), e0.sub(exp(h1.negate().div(H))).mul(H).div(select(small, 1, dy)));
 };
+
+/** AIR_GLSL sfAir(): in-scattered light of a ray / (1 - transmittance), and its optical depth. */
+export function sfAir({ h0, h1, D, dy, haze, e0, sunE, amb, pr, pm }) {
+  const odR = od(h0, h1, D, dy, HR, e0.x), odM = od(h0, h1, D, dy, HM, e0.y), odH = od(h0, h1, D, dy, HH, e0.z).mul(haze);
+  const tau = BR.mul(odR).add(vec3(odM.mul(BME).add(odH.mul(BHE)))).toVar();
+  const sR = BR.mul(odR), sM = odM.mul(BMS).add(odH.mul(BHS));
+  return { tau, air: sR.mul(pr).add(sM.mul(pm)).mul(sunE).add(sR.add(sM).mul(amb)).div(max(tau, vec3(1e-9))) };
+}
+// the grade's numbers: read per render, for the same reason as the switches above (dayGrade depends on the sun)
+const G = Object.fromEntries(Object.keys(DAY_GRADE).map((k) => {
+  const now = () => (aerialParams.grade || DAY_GRADE)[k], v = DAY_GRADE[k];
+  return [k, Array.isArray(v) ? uniform(new Vector3(...v)).setGroup(renderGroup).onRenderUpdate((f, self) => self.value.set(...now())) : uniform(v).setGroup(renderGroup).onRenderUpdate(now)];
+})), g3 = (u) => u;
+const towardSun = (pm) => { const x = min(pm.mul(0.8), 1); return x.mul(float(2).sub(x)); };   // TOWARD_SUN (environment-atmosphere.js)
+
+/** dayAirGLSL dayAir(): the graded sky, running into the haze's limit over the last three degrees above the horizon. */
+export function dayAir(col, { dir, el, horizon, h, sunDir, sunE, amb, haze }) {
+  const c = vec3(col).toVar(), up = el.sub(horizon);
+  If(up.lessThan(0.05), () => {
+    const s = max(sin(horizon).negate(), 1e-4), az = normalize(dir.xz.add(vec2(1e-6, 0))).mul(cos(horizon));
+    const mu = dot(vec3(az.x, s.negate(), az.y), sunDir);
+    const { air } = sfAir({ h0: h, h1: float(0), D: h.div(s), dy: s.negate(), haze: float(haze), e0: exp(h.negate().div(vec3(HR, HM, HH))), sunE, amb, pr: phaseR(mu), pm: phaseM(mu) });
+    c.assign(mix(air, c, smoothstep(0, 0.05, up)));
+  });
+  const k = smoothstep(0, G.top, dir.y), pm = phaseM(dot(dir, sunDir));
+  return c.mul(mix(mix(g3(G.low), g3(G.high), k), g3(G.sun), towardSun(pm))).add(g3(G.add).mul(float(1).sub(k))).add(g3(G.glow).mul(pm));
+}
 
 /**
  * sfAerial(col): col (linear HDR rgb) seen through the atmosphere along ray (camera → fragment, world space);
@@ -172,19 +202,21 @@ export function sfAerial(col, ray, haze, bank) {
     const dir = ray.div(max(D, 1e-6));
     const h0 = max(cameraPosition.y, -5);
     const h1 = max(h0.add(ray.y), -5);
-    const dy = dir.y;
-    const odR = od(h0, h1, D, dy, HR, camOD.x), odM = od(h0, h1, D, dy, HM, camOD.y), odH = od(h0, h1, D, dy, HH, camOD.z).mul(haze);
-    const tau = BR.mul(odR).add(vec3(odM.mul(BME).add(odH.mul(BHE))));
-    const mu = dot(dir, sunDirU);
-    const sR = BR.mul(odR), sM = odM.mul(BMS).add(odH.mul(BHS));
-    const inscat = sR.mul(phaseR(mu)).add(sM.mul(phaseM(mu))).mul(sunEU).add(sR.add(sM).mul(ambU));
-    const T = exp(tau.negate());
+    const mu = dot(dir, sunDirU), pm = phaseM(mu).toVar();
+    const { tau, air } = sfAir({ h0, h1, D, dy: dir.y, haze, e0: camOD, sunE: sunEU, amb: ambU, pr: phaseR(mu), pm });
+    // flat ground under a round horizon (the GLSL has the reasoning)
+    const s = sqrt(max(h0, 0).add(30)).add(sqrt(max(h1, 0).add(30)));
+    const u = D.mul(D).mul(2 / A.Rg).div(s.mul(s)).toVar();
+    const longer = float(2).div(sqrt(max(float(1).sub(u), 0)).add(1)).mul(max(u.sub(1), 0).mul(4).add(1));
+    const T = exp(tau.mul(mix(1, longer, curveU)).negate()).toVar();
     const c = vec3(col).toVar();
     If(bank.x.greaterThan(0.001), () => {
       const tExit = select(dir.y.greaterThan(1e-3), bank.y.mul(1000).div(max(dir.y, 1e-3)), 1e9);
       c.assign(mix(c, sunEU.mul(0.06).add(ambU.mul(1.5)), float(1).sub(exp(min(D, tExit).mul(-0.022))).mul(bank.x)));
     });
-    const out = c.mul(T).add(float(1).sub(T).mul(inscat).div(max(tau, vec3(1e-9))));
+    const w = float(1).sub(T.g);
+    const graded = air.mul(mix(g3(G.near), mix(g3(G.low), g3(G.sun), towardSun(pm)), w)).add(g3(G.add).add(g3(G.glow).mul(pm)).mul(w));
+    const out = c.mul(T).add(float(1).sub(T).mul(mix(air, graded, dayU)));
     return select(D.lessThan(0.5), vec3(col), out);
   })();
 }

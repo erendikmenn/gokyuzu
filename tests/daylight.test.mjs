@@ -3,15 +3,14 @@ import * as THREE from 'three';
 import { chooseDaylight } from '../src/world-sf/daylight.js';
 import { prepareDaylightDeck } from '../src/aircraft/deck-daylight.js';
 
-const look = (query, target = 'staging', night = false, node = false) =>
-  chooseDaylight(new URLSearchParams(query), target, night, node);
+const look = (query, target = 'staging', night = false) =>
+  chooseDaylight(new URLSearchParams(query), target, night);
 assert.equal(look('').enabled, true);
 assert.equal(look('', 'production').enabled, false);
 assert.equal(look('look=classic').enabled, false);
 assert.equal(look('look=golden').golden, true);
 assert.equal(look('look=cinema', 'local').enabled, true);
 assert.equal(look('look=golden', 'staging', true).enabled, false);
-assert.equal(look('look=cinema', 'staging', false, true).enabled, false);
 for (const options of ['', 'clouds=1', 'cumulus=1', 'cumulus=0&clouds=0']) {
   assert.deepEqual(look(options), {enabled:true,golden:false});
 }

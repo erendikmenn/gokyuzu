@@ -30,5 +30,16 @@ for (const n of ['core', 'ltfm']) {
 }
 const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n}' };
 m.onBeforeCompile(sh);
-assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+float rcl = floor\(cls \/ 32\.0\)/, 'road class unpacked from R');
+assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+float rcl = floor\(floor\(sfExpNear\.r \* 255\.0 \+ 0\.5\) \/ 32\.0\)/, 'road class unpacked from R');
+assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+vec4 way = floor\(c \/ 32\.0\);\s+c -= 32\.0 \* way;/, 'the vote on the ground class leaves the road class out');
+// where each part of the layer runs: no shortcut of the plain ground may enclose it (it was lost over all land for a while)
+const inside = (part) => {
+  const s = sh.fragmentShader.replace(/\/\/.*/g, ''), end = s.indexOf(part), open = [];
+  assert.ok(end > 0, part);
+  for (let i = s.indexOf('void main()'); i < end; i++) if (s[i] === '{') open.push(s.slice(Math.max(...[';', '{', '}'].map((c) => s.lastIndexOf(c, i - 1))) + 1, i).replace(/#.*/g, '').trim()); else if (s[i] === '}') open.pop();
+  return open.filter((h) => h && h !== 'void main()');
+};
+assert.deepEqual(inside('sfExpSample(uExpOv0'), [], 'read for every pixel');
+assert.deepEqual(inside('float onRoad ='), ['if (sfExpIn > 0.0)'], 'roads and parks');
+assert.deepEqual(inside('float shoreW ='), ['if (sfLandA < 1.0 || uDebug > 0.5)', 'if (sfExpIn > 0.0)'], 'the shore, over all water');
 console.log('PASS streamed Istanbul detail zone, hysteresis, desktop gate and batched material');

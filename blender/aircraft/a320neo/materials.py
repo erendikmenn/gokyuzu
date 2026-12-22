@@ -52,7 +52,8 @@ def build_materials(preview=False, lod=False):
     m['leg_door'] = P('leg_door', color=(0.52, 0.55, 0.58), roughness=0.45)
     m['frame_paint'] = P('frame_paint', color=(0.018, 0.02, 0.023), roughness=0.3)
     m['dark'] = P('dark', color=(0.02, 0.02, 0.02), roughness=0.8)
-    m['glass'] = P('cockpit_glass', color=(0.02, 0.03, 0.035), roughness=0.04, metallic=0.0, alpha=1.0 if lod else 0.9)
+    # metallic = 1: the colour is the glass's reflectance (laminated, coated panes: about 12 %) and nothing is scattered
+    m['glass'] = P('cockpit_glass', color=(0.11, 0.13, 0.155), roughness=0.04, metallic=1.0, alpha=0.9)
     m['light_red'] = P('light_red', color=(0.6, 0.02, 0.02), emission=(1.0, 0.05, 0.03), emission_strength=4.0, roughness=0.2)
     m['light_green'] = P('light_green', color=(0.02, 0.6, 0.1), emission=(0.1, 1.0, 0.3), emission_strength=4.0, roughness=0.2)
     m['light_white'] = P('light_white', color=(0.9, 0.9, 0.9), emission=(1, 1, 1), emission_strength=2.0, roughness=0.1)

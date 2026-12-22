@@ -409,7 +409,7 @@ the gain.
 | Shadows: one real cascade on medium; the far cascade every 2nd frame on high/ultra; aircraft as one merged caster; city L0 only in the near cascade | 215–241 calls, CPU 0.75–1.1 ms, GPU 0.6–1.2 ms at high | −100–240 calls, CPU −0.4–1 ms (est.) | M / medium | `sfo-ground`, `downtown-300`, `cockpit` + a moving capture for lag | W1 (+ lead for the rig) |
 | Dynamic resolution from the GPU timer query (fps fallback), floor 0.5 on integrated GPUs | fps-only, blind for 6 s, cannot tell CPU- from GPU-bound | stable 60 on fill-bound GPUs; no pointless drops on CPU-bound ones | S / low | none at 60 fps | lead |
 | Fog bank: collapse fog-free vertices (conservative footprint test with the ring spacing as margin) or a mesh bounded to the fog footprint | 1.85–2.0 Mpx shaded for 0–0.03 Mpx visible; 0.1–0.15 ms on the M4 Max | fill-rate on weak GPUs (est.) | S / low | `golden-gate`, `free-ggb` (fog visible) at the noise floor | W1 |
-| Sky dome last, at the far plane, without `gl_FragDepth` | 3.69 Mpx shaded, 50 % hidden | 1–2 % on Apple (measured) | S / low | exact | W1 |
+| Sky dome after the ground, at the far plane, without `gl_FragDepth` (22 Dec 2026: done on WebGL, `GROUND_ORDER` in environment-atmosphere.js; last of all would paint over leaves and other parts that write no depth) | 3.69 Mpx shaded, 50 % hidden | 1–2 % on Apple (measured) | S / low | exact | W1 |
 | Early-Z on immediate-mode GPUs: reversed float depth instead of the log depth buffer, front-to-back opaque sort | 45–94 % of shaded fragments hidden; no gain on Apple (measured ×1.00) | unknown on Windows GPUs (29 % of sessions) | M / medium | all poses (depth precision far away) | lead |
 
 **CPU**

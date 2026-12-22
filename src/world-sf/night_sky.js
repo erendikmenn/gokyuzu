@@ -12,11 +12,48 @@ import * as THREE from 'three';
 /** City glow centres per map (world x, z, weight): İstanbul — Şişli / Beyoğlu, the historic peninsula, Kadıköy / Ataşehir. */
 const GLOW_CENTRES = {
   ist: [[2500, -2500, 1.0], [-1000, 2500, 0.8], [9000, 3500, 0.8]],
+  sf: [[-1800, -19000, 0.9], [9700, -20000, 0.8], [43000, 31000, 0.9]],   // San Francisco, Oakland, San José
+  tr: [[3000, 0, 1.3], [332000, 112000, 0.9], [-159000, 292000, 0.8]],    // İstanbul, Ankara, İzmir
 };
+const GLOW_ISO = { ist: 0.35, sf: 0.3, tr: 0.2 };
+// Türkiye and Northern Cyprus: the large cities, weight after their size. The dome has room for three at a time (glowCentres).
+const CITIES = { tr: [...GLOW_CENTRES.tr,
+  [10000, 93000, 0.65], [49000, 32000, 0.5], [135000, 135000, 0.4], [19000, 360000, 0.4], [164000, 455000, 0.6],      // Bursa, Kocaeli, Eskişehir, Denizli, Antalya
+  [317000, 338000, 0.5], [576000, 418000, 0.6], [515000, 444000, 0.5], [758000, 391000, 0.6], [883000, 365000, 0.45],  // Konya, Adana, Mersin, Gaziantep, Şanlıurfa
+  [1000000, 263000, 0.55], [572000, 223000, 0.5], [825000, 238000, 0.35], [693000, 95000, 0.25], [616000, -70000, 0.4],   // Diyarbakır, Kayseri, Malatya, Sivas, Samsun
+  [906000, -75000, 0.35], [1056000, 27000, 0.35], [1268000, 152000, 0.35], [414000, 632000, 0.35]] };                 // Trabzon, Erzurum, Van, Lefkoşa
+/** Put the three cities that light the air most at x, z into the dome's uniform (vectors: world x, z, weight). Allocates nothing. */
+export function glowCentres(mapId, x, z, out) {
+  const all = CITIES[mapId];
+  if (!all) return;
+  let a = -1, b = -1, c = -1, ga = -1, gb = -1, gc = -1;
+  for (let i = 0; i < all.length; i++) {
+    const g = all[i][2] * Math.exp(-Math.hypot(all[i][0] - x, all[i][1] - z) / 30000);
+    if (g > ga) { c = b; gc = gb; b = a; gb = ga; a = i; ga = g; } else if (g > gb) { c = b; gc = gb; b = i; gb = g; } else if (g > gc) { c = i; gc = g; }
+  }
+  out[0].fromArray(all[a]); out[1].fromArray(all[b]); out[2].fromArray(all[c]);
+}
+
+/**
+ * Night air (NIGHTFX.air): what the sky shows above the horizon and the haze takes on over far ground, so that the dark sea
+ * no longer ends in a hard line. base = airglow and starlight in the haze, glow = the lights of the city (x cityGlow).
+ * The night's tone curve (Neutral) takes nearly all of a dark pixel's lowest channel away, so these are paler than they look:
+ * shown they are a brown grey over the city, dark blue away from it and overhead.
+ */
+export const NIGHT_AIR = { base: [0.0150, 0.0165, 0.0205], glow: [0.0350, 0.0245, 0.0170], zenith: [0.0110, 0.0122, 0.0168] };
+/** City light in the air around a camera at x, z: the mean over all directions of the dome's own sum (nightSky below). */
+export function cityGlow(mapId, x, z, centres) {
+  let g = GLOW_ISO[mapId] ?? 0.8;
+  for (const c of centres) {
+    const w = c.z, d = Math.hypot(c.x - x, c.y - z), k = Math.min(1, Math.max(0, (d - 3000) / 12000)), far = k * k * (3 - 2 * k);
+    g += w * Math.exp(-d / 30000) * (1 - far * (1 - 0.3125));
+  }
+  return Math.min(g, 1.2);
+}
 
 export const NIGHT_SKY_PARS = /* glsl */`
 #ifdef SF_NIGHT_SKY
-uniform vec3 uMoonDir; uniform vec3 uRealSun; uniform float uMoonOn; uniform vec3 uGlowC[3]; uniform float uGlowIso;
+uniform vec3 uMoonDir; uniform vec3 uRealSun; uniform float uMoonOn; uniform vec3 uGlowC[3]; uniform float uGlowIso; uniform float uGlowAir;
 float nsHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 nightSky(vec3 dir, float horizon) {
   float el = asin(clamp(dir.y, -1.0, 1.0));
@@ -29,7 +66,14 @@ vec3 nightSky(vec3 dir, float horizon) {
     g += uGlowC[i].z * exp(-dd / 30000.0) * mix(1.0, ang * ang * ang, smoothstep(3000.0, 15000.0, dd));
   }
   float e = max(el - horizon, 0.0);
+#ifdef SF_NIGHT_AIR
+  // a dark blue that brightens toward the horizon, the city's light low over it; the last two degrees are the haze's own colour
+  const vec3 nBase = vec3(${NIGHT_AIR.base.join()}), nGlow = vec3(${NIGHT_AIR.glow.join()});
+  const vec3 nZen = vec3(${NIGHT_AIR.zenith.join()});
+  vec3 col = nZen + (nBase - nZen) * exp(-e / 0.35) + nGlow * exp(-e / 0.10) * mix(uGlowAir, min(g, 1.2), smoothstep(0.0, 0.035, e));
+#else
   vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.72, 0.38) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
+#endif
   // below the horizon (the environment map's lower half): the dark ground with the city's light on it
   col = mix(vec3(1.0, 0.76, 0.56) * 0.006 * g, col, smoothstep(horizon - 0.02, horizon + 0.005, el));
   if (uMoonOn > 0.5) {
@@ -74,7 +118,7 @@ export function nightSkyUniforms(mapId, moonDir, realSun) {
   const glow = [0, 1, 2].map((i) => new THREE.Vector3(...(c[i] || [0, 0, 0])));
   return {
     uMoonDir: { value: moonDir.clone() }, uRealSun: { value: realSun.clone() }, uMoonOn: { value: 1 },
-    uGlowC: { value: glow }, uGlowIso: { value: c.length ? 0.35 : 0.8 },
+    uGlowC: { value: glow }, uGlowIso: { value: GLOW_ISO[mapId] ?? 0.8 }, uGlowAir: { value: 0.8 },
   };
 }
 

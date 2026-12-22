@@ -12,6 +12,7 @@ import { createAirports } from './airports.js';
 import { isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
+import { LOOKFX } from './lookfx.js';
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
@@ -151,7 +152,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  let updateTime = 0;
+  let updateTime = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
+  const addShips = (s) => { if (!s) return; if (ctx.quality) s.setQuality(ctx.quality); ctx.precompile(s.object).then(() => { scene.add(s.object); ships = s; }); };
   return {
     runways, landmarks, region, environment, terrain, layers,
     towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
@@ -159,7 +161,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     /** Apply a src/core/quality.js preset to every part that supports it (CONTRACTS-SF.md §8). */
     setQuality(q) {
       ctx.quality = q;
-      for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
+      for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
     },
     // the sim's queries (src/sim/world-query.js: the same composition answers in the sim worker's world mirror)
     ...composeQueries(terrain, layers, runways),
@@ -182,6 +184,9 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       }
       environment.update(dt, cam);
       terrain.update(dt, cam);
+      // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
+      if (ctx.playable && shipsWanted) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
+      if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },
   };

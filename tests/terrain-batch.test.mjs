@@ -164,6 +164,27 @@ mixed.dispose();
   late.dispose();
 }
 
+// ---- culling: sphere, then box. A tile with any point of its surface in view stays; wide flat tiles beside the view go
+{
+  const p2 = new THREE.Group(), c = createTerrainBatch({ renderer, perim, index, maxTiles: 600, maxLayers: () => 4, aniso: () => 4, parent: p2, makeMaterial: (v) => Object.assign(new THREE.MeshBasicMaterial(), { userData: { u: v } }) });
+  let shown = 0, kept = 0, all = 0, lost = 0, bySphere = 0;
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 150000), fr = new THREE.Frustum(), M = new THREE.Matrix4(), v = new THREE.Vector3(), sp = new THREE.Sphere();
+  for (const [y, hdg, pitch] of [[300, 0, 0], [2900, 40, -8], [6000, 200, -12], [12000, 310, -20], [1500, 90, -60], [900, 130, 25]]) {
+    camera.position.set(500, y, -700); camera.rotation.set(pitch / 57.3, hdg / 57.3, 0, 'YXZ'); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+    fr.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const size of [40000, 10000, 2500]) for (let i = -6; i < 6; i++) for (let j = -6; j < 6; j++) {
+      const hmax = 200 + 90 * ((i * 7 + j * 3) & 7), hmin = hmax - 180, bskirt = 40, dy = hmax - hmin + bskirt;
+      const n = { x0: i * size, z0: j * size, size, hmin, hmax, bskirt, err: 5, parent: { err: 20 }, bslot: 0, uMorph: { value: 1 }, bxf: new THREE.Vector4(), btexel: 1, bimg: null, bsphere: [i * size + size / 2, (hmin - bskirt + hmax) / 2, j * size + size / 2, 0.5 * Math.sqrt(2 * size * size + dy * dy)] };
+      c.fill([n], fr, camera.position); const drawn = p2.children.some((m) => m.visible && m.count > 0);
+      let seen = false; for (let a = 0; a <= 24 && !seen; a++) for (let b2 = 0; b2 <= 24 && !seen; b2++) for (const h of [hmin, hmax]) seen ||= fr.containsPoint(v.set(n.x0 + size * a / 24, h, n.z0 + size * b2 / 24));
+      all++; shown += seen; kept += drawn; if (seen && !drawn) lost++;
+      sp.center.set(...n.bsphere); sp.radius = n.bsphere[3]; if (fr.intersectsSphere(sp)) bySphere++;
+    }
+  }
+  check('no tile with a point in view is culled', lost === 0 && shown > 100, `${lost} lost of ${shown} in view`);
+  check('the box culls tiles that the sphere keeps', kept < bySphere - 20 && kept < shown * 1.05, `${kept} drawn, ${bySphere} by the sphere alone, ${shown} in view, ${all} tiles`);
+}
+
 let fail = 0;
 for (const r of results) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? '  ' + r.detail : ''}`); }
 console.log(`\nterrain-batch: ${results.length - fail}/${results.length} passed`);
