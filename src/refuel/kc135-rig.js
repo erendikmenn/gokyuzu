@@ -578,6 +578,8 @@ function tanker(loader, pack, [nearFile, farFile], night) {
       for (const k in mats) mats[k].emissiveIntensity = on && night_ ? 1 : 0;
       lights();
     },
+    /** Something drawn with this tanker later on: its textures and programs are prepared between frames too. */
+    warm(object) { first.add(object, () => {}); },
     setOperatorView(v) {
       op = !!v;
       if (op) preload();

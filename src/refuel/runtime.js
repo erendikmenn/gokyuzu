@@ -23,7 +23,7 @@ import { receiverFor } from './receivers.js';
 import { setColliderOff } from '../world-sf/colliders.js';
 import { trackEvent } from '../core/telemetry.js';
 
-const KT = 0.514444;
+const KT = 0.514444, KG = new Intl.NumberFormat('tr-TR');
 const KEYS = { call: 'F2', pilot: 'F3', film: 'F4' };
 const TAKE = { stick: 0.32, lever: 0.035 };  // how far a hand has to move a control to take over from the virtual pilot
 const FLOOD = new Vector3(0, 0, 25);          // where the light of the fin's floodlight comes from (rig frame)
@@ -156,6 +156,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     unit.boom.lower(true); unit.boom.allow(true);
     unit.hull.reset();
     goal.acceleration = unit.frame.acceleration;
+    if (!spray) { spray = createSpray(!!state.night); spray.tip = new Vector3(); unit.rig.warm?.(spray.object); }
     track('refuel', { st: 'start', ac: state.def.id });
     engage();
     charted();
@@ -311,7 +312,6 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (b.stage === 'contact' && before !== 'contact') {
       if (!t.contacts++) track('refuel', { st: 'contact', ac: state.def.id, as: t.assisted ? 1 : 0, sec: Math.round(t.time) });
       t.transfer.start(); t.note = '';
-      if (!spray) { spray = createSpray(!!state.night); spray.tip = new Vector3(); }
       u.rig.root.add(spray.object);
     }
     t.transfer.advance(dt, b.stage === 'contact');
@@ -320,7 +320,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       if (t.transfer.full) {
         t.full = true; b.disconnect('full'); w.leave();
         const kg = t.transfer.delivered;
-        say(state.fuelUnlimited ? 'İkmal provası tamam' : `Depo doldu${kg ? ` · +${kg.toLocaleString('tr-TR')} kg` : ''}`, 3200);
+        say(state.fuelUnlimited ? 'İkmal provası tamam' : `Depo doldu${kg ? ` · +${KG.format(kg)} kg` : ''}`, 3200);
       }
     }
     if (before === 'contact' && b.stage === 'clear' && EDGE[b.reason]) { t.lost++; note(`${EDGE[b.reason]} · Bom ayrıldı`, 4); }
@@ -400,7 +400,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (!t) return null;
     const u = t.unit, b = u.boom, w = t.way, link = b.stage === 'contact', pct = `%${Math.floor(t.transfer.level * 100)}`, kg = t.transfer.delivered;
     const far = formatDistance(t.range);
-    const text = link ? `Yakıt akıyor · ${pct}${kg ? ` · +${kg.toLocaleString('tr-TR')} kg` : ''}`
+    const text = link ? `Yakıt akıyor · ${pct}${kg ? ` · +${KG.format(kg)} kg` : ''}`
       : t.full ? (t.assisted ? 'Depo dolu · Geri çekiliyor' : 'Depo dolu · Yavaşça geri çekil')
         : t.noteT > 0 && t.note ? t.note
           : !t.assisted ? (t.range > 600 ? 'Arkasına geç · 310 kt koru' : w.stage === 'contact' || t.range < 14 ? 'Yavaşça öne · Boma sen dokunma' : 'Bom arkasında ön temas noktası')
