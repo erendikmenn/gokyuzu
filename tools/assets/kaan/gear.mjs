@@ -14,15 +14,16 @@ const belly = (x, z) => section(z, along(z, true, p => p[0] < Math.abs(x)), true
 
 function bays(a) {
   const hull = a.nodes.get('airframe');
-  const take = outline => {
-    cut(hull, 'solid', outline, { top: roof.main, sheet: -9 });
-    return cut(hull, 'skin', outline, { top: roof.main, sheet: -.5 });
+  // No higher than the well itself: the cockpit's rear wall stands over the nose bay.
+  const take = (outline, top) => {
+    cut(hull, 'solid', outline, { top, sheet: -9 });
+    return cut(hull, 'skin', outline, { top, sheet: -.5 });
   };
   const doors = [];
   for (const tail of ['L', 'R']) {
     const mirror = tail === 'L' ? port : o => o;
     for (const name of ['nose', 'main']) {
-      const outline = mirror(doorOutlines[name]), skin = take(outline), y = level(skin);
+      const outline = mirror(doorOutlines[name]), skin = take(outline, roof[name]), y = level(skin);
       const z = (outline[0][1] + outline[1][1]) / 2, hinge = [outline[0][0], y(outline[0][0], z), z];
       doors.push({ node: a.node('gear_door_' + name + '_' + tail, hinge), skin, outline, frames: name === 'main' ? 5 : 4 });
     }
@@ -30,7 +31,7 @@ function bays(a) {
   // The covers of all three slots are one part.
   const slots = a.node('gear_slots');
   const [n, m] = [doorOutlines.noseSlot, doorOutlines.mainSlot];
-  for (const outline of [n, port(n), m, port(m)]) doors.push({ node: slots, skin: take(outline), outline, frames: 2 });
+  for (const [outline, top] of [[n, roof.nose], [port(n), roof.nose], [m, roof.main], [port(m), roof.main]]) doors.push({ node: slots, skin: take(outline, top), outline, frames: 2 });
   for (const d of doors) door(a, d.node, 'skin', d.skin, d.outline, { plain, thick: .024, rim: '#39424a', frames: d.frames });
   // One box above each group of openings. Its foot is dark: no light shows round a closed door.
   const solid = hull.groups.get('solid'), first = solid.p.length;
