@@ -55,7 +55,8 @@ sys.path.insert(0, str(ROOT / 'tools' / 'deploy'))
 import deploy_config  # noqa: E402   (the log bucket is read only when syncing)
 CONFIG = Path.home() / '.config' / 'gokyuzu'
 SESSION_GAP = dt.timedelta(minutes=15)   # asset requests further apart than this start a new (approximate) session
-AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M'}
+AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M',
+            'kaan': 'KAAN', 'f35': 'F-35', 'f4': 'F-4E 2020'}
 MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul'}   # telemetry `mp` (absent = San Francisco)
 
 

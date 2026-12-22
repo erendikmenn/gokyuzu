@@ -168,6 +168,11 @@ with tempfile.TemporaryDirectory() as tmp:
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
     check('only old beacons: no feature section and no feature tables', buf.getvalue() == '' and not any(t['id'].startswith('feat_') for t in payload['tables']))
 
+# the report's fixed lists follow the game's: every aircraft the game can fly
+ids = re.findall(r"'(\w+)'", re.search(r'AIRCRAFT_IDS = \[(.*?)\]', (R.ROOT / 'src/sim/schema.js').read_text(encoding='utf-8')).group(1))
+check('every aircraft of the game has a name in the report', len(ids) >= 9 and all(R.known_ac(a) == a and R.ac_name(a) != a for a in ids),
+      [a for a in ids if a not in R.AIRCRAFT])
+
 failed = 0
 print('\n=== analytics report: new-feature fields ' + '=' * 40)
 for name, ok, detail in results:
