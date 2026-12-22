@@ -91,7 +91,8 @@ function lighting(root, node) {
 // Afterburner and nozzle glow: the F-16's layered flame (f16/model.js) with all its layers in ONE geometry and one
 // material, so an engine is one draw on every device. aFlame = kind (0 glow, 1 cone, 2 shock diamond), length or
 // centre [m], gain, seed or index. The vertex shader stretches the cones and sizes the diamonds with the afterburner
-// level, and folds away the layers that are off. Without afterburner only the dim glow inside the nozzle is left.
+// level, and folds away the layers that are off. Without afterburner only the dim glow inside the nozzle is drawn, and
+// near idle nothing at all.
 const FLAME_VS = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_vertex>
@@ -158,10 +159,12 @@ function flameGeometry({ radius, throat, depth }) {
       }
     }
   };
+  const geo = new THREE.BufferGeometry();
   // Lengths grow slower than the nozzle, so a wide exit does not make a comet tail.
   const s = radius / .44, long = Math.sqrt(s);
   layer(24, 2, [0, 0, 1, 9.9], 0xff7a30, 0xff3a08, v => [throat * v, -depth, 0, 1, .34 * v]);
   layer(24, 2, [0, 0, .8, 5.2], 0xff7a30, 0xff3a08, v => [throat + (radius - throat) * v, -depth * (1 - v), -1, 0, .34 + .66 * v]);
+  geo.userData.glow = index.length;
   const cone = (r0, r1, len, gain, seed, hot, cool) => layer(24, 3, [1, len * long, gain, seed], hot, cool,
     v => [s * (r0 + (r1 - r0) * v), v, 1, (r0 - r1) / len, v]);
   cone(.42, .16, 4.4, .75, 1.3, 0xff8a3a, 0xb03a10);
@@ -174,7 +177,6 @@ function flameGeometry({ radius, throat, depth }) {
       return [r * Math.sin(q) ** .9, (v - .5) * l, Math.sin(q), -Math.cos(q), v];
     });
   }
-  const geo = new THREE.BufferGeometry();
   for (const [name, list] of Object.entries(data)) {
     geo.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'uv' ? 2 : name === 'aFlame' ? 4 : 3));
   }
@@ -206,15 +208,19 @@ function exhaust(node, nozzle) {
     parts.push(flame);
   }
   return (v, t, inside) => {
+    let burning = false;
     for (let i = 0; i < parts.length; ++i) {
       const e = v.engines?.[i] || empty, u = parts[i].material.uniforms;
       const level = clamp(e.afterburner || 0), n1 = clamp(e.n1 ?? e.throttle ?? 0);
-      parts[i].visible = !inside && (level > .004 || n1 > .05);
+      const heat = clamp((n1 - .74) / .2);     // (idle is N1 .68–.70)
+      parts[i].visible = !inside && (level > .004 || heat > 0);
       if (!parts[i].visible) continue;
+      burning ||= level > .004;
       u.uTime.value = t + i * 1.37;
       u.uAB.value = level;
-      u.uGlow.value = Math.min(1.5, .06 + .42 * n1 * n1 + 1.2 * level);
+      u.uGlow.value = Math.min(1.5, heat * (.06 + .42 * n1 * n1) + 1.2 * level);
     }
+    geo.setDrawRange(0, burning ? Infinity : geo.userData.glow);     // (the engines share the geometry)
   };
 }
 
