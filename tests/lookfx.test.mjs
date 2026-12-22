@@ -18,10 +18,12 @@ assert.equal(farPlane(1700), 80000, 'nothing more is drawn in low flight');
 // the classic look keeps its haze; the day look puts one colour of air on haze and dome
 const p = { sunDir: new THREE.Vector3(0, 1, 0), sunColor: [1, 1, 1], ambient: [0.1, 0.1, 0.1] }, chunk = () => THREE.ShaderChunk.fog_pars_fragment;
 patchAerialPerspective(p);
-assert.ok(!chunk().includes('sfU') && !chunk().includes(DAY_GRADE.low[2].toFixed(6)));
+assert.ok(!chunk().includes('sfBend') && !chunk().includes(DAY_GRADE.add[2].toFixed(6)));
 patchAerialPerspective({ ...p, grade: DAY_GRADE, curve: true });
-assert.ok(chunk().includes('sfU'));
-for (const g of [DAY_GRADE.low, DAY_GRADE.sun, DAY_GRADE.add, DAY_GRADE.glow]) { const t = g.map((x) => x.toFixed(6)).join(','); assert.ok(chunk().includes(t) && dayAirGLSL(1).includes(t), 'haze and dome share the grade'); }
+assert.ok(chunk().includes('sfBend'));
+const G = DAY_GRADE, lit = (a) => a.map((x) => x.toFixed(6)).join(','), less = (a, b) => a.map((x, k) => x - b[k]);
+for (const g of [G.low, G.sun, G.add, G.glow]) assert.ok(dayAirGLSL(1).includes(lit(g)));   // (the haze has them as differences: near + w (low - near + m (sun - low)))
+for (const g of [G.near, less(G.low, G.near), less(G.sun, G.low), G.add, G.glow]) assert.ok(chunk().includes(lit(g)), 'haze and dome share the grade');
 // a low sun has a grade of its own (the day's gain of blue makes orange light lilac)
 assert.deepEqual(dayGrade(20), DAY_GRADE); assert.ok(dayGrade(5).low[2] < dayGrade(10).low[2] && dayGrade(10).low[2] < DAY_GRADE.low[2]);
 console.log('PASS look switches, one colour of air, far plane reaches the horizon');

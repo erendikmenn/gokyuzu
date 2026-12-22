@@ -174,12 +174,13 @@ vec2 sfWaveSlope(vec2 p, float dist, vec2 gx, vec2 gy) {
   float region = 0.5, region2 = 0.5;
 #endif
   s += SF_R1 * (textureGrad(uWaveTex, SF_R1 * p / 67.0 + uTime * vec2(0.012, 0.007), SF_R1 * gx / 67.0, SF_R1 * gy / 67.0).xy - 0.5) * (0.6 + 0.8 * region);
-  s += SF_R2 * (textureGrad(uWaveTex, SF_R2 * p / 23.3 + uTime * vec2(-0.021, 0.029), SF_R2 * gx / 23.3, SF_R2 * gy / 23.3).xy - 0.5) * (0.4 + 0.6 * region2) * (1.0 - smoothstep(900.0, 3500.0, dist));
+  // (the short waves have no weight past 3.5 km and 350 m: not read there)
+  if (dist < 3500.0) s += SF_R2 * (textureGrad(uWaveTex, SF_R2 * p / 23.3 + uTime * vec2(-0.021, 0.029), SF_R2 * gx / 23.3, SF_R2 * gy / 23.3).xy - 0.5) * (0.4 + 0.6 * region2) * (1.0 - smoothstep(900.0, 3500.0, dist));
 #if SF_WATER >= 1
   s += SF_R3 * (textureGrad(uWaveTex, SF_R3 * p / 241.0 + uTime * vec2(0.0041, -0.0019), SF_R3 * gx / 241.0, SF_R3 * gy / 241.0).xy - 0.5) * 0.7;
 #endif
 #if SF_WATER >= 2
-  s += (textureGrad(uWaveTex, p / 7.9 + uTime * vec2(0.06, 0.04), gx / 7.9, gy / 7.9).xy - 0.5) * 0.35 * (1.0 - smoothstep(60.0, 350.0, dist));
+  if (dist < 350.0) s += (textureGrad(uWaveTex, p / 7.9 + uTime * vec2(0.06, 0.04), gx / 7.9, gy / 7.9).xy - 0.5) * 0.35 * (1.0 - smoothstep(60.0, 350.0, dist));
 #endif
   return s * 0.6 * uWaveScale;
 }
@@ -198,10 +199,12 @@ const FRAG_MAP = /* glsl */`
   a = mix(a, smoothstep(0.25, 0.75, a), clamp(1.0 - texels, 0.0, 1.0));
   // water only on (near) flat faces: seawalls / banks between a water vertex and a land vertex are land. The allowed
   // slope grows with the tile's vertex spacing so coarse distant tiles keep the imagery coastline.
+  if (a < 1.0) {   // (land stays land)
   vec3 fn = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);   // interpolated vertex normal, world space
   float faceSlope = length(fn.xz) / max(abs(fn.y), 1e-3);
   float maxSlope = 0.2 + uTile.x * 0.035;
   a = max(a, smoothstep(maxSlope, maxSlope * 1.8, faceSlope));
+  }
   sfLandA = a;
   vec3 land = img.rgb * uLand.rgb;
   float l = dot(land, vec3(0.2126, 0.7152, 0.0722));
@@ -216,15 +219,16 @@ const FRAG_MAP = /* glsl */`
     land *= 1.0 + ((g1 - 0.5) * 0.45 + (g2 - 0.5) * 0.35) * dfade;
   }
 #if defined(SF_GROUND_FAR) && SF_WATER >= 1
-  // from 150 m to 9 km the photo is magnified or just sharp enough: woods are a flat green, fields a smear. Woods get crowns
+  // from 150 m to 7 km the photo is magnified or just sharp enough: woods are a flat green, fields a smear. Woods get crowns
   // (clumps of 8 to 16 m, lit from the sun's side: the difference of two samples toward the sun), open land soft patches.
   // World xz at one scale, so nothing jumps when a finer tile arrives; mipmaps take it out where it is below a pixel
-  float mfade = smoothstep(120.0, 500.0, sfDist) * (1.0 - smoothstep(5000.0, 9000.0, sfDist));
+  float mfade = smoothstep(120.0, 500.0, sfDist) * (1.0 - smoothstep(4000.0, 7000.0, sfDist));
   if (mfade > 0.0) {
     vec2 mUv = SF_R1 * vSfWorld.xz / 430.0;
-    vec3 m1 = texture2D(uDetailTex, mUv).rgb - 0.5;
-    float m2 = texture2D(uDetailTex, mUv + SF_R1 * SF_GROUND_SUN * (7.0 / 430.0)).g - 0.5;
+    vec3 m1 = textureGrad(uDetailTex, mUv, SF_R1 * sfGx / 430.0, SF_R1 * sfGy / 430.0).rgb - 0.5;
     float woods = smoothstep(0.10, 0.45, (2.0 * land.g - land.r - land.b) / max(2.0 * l, 1e-3)) * (1.0 - smoothstep(0.10, 0.22, l));
+    float m2 = 0.0;   // (the second sample only where there are trees)
+    if (woods > 0.0) m2 = textureGrad(uDetailTex, mUv + SF_R1 * SF_GROUND_SUN * (7.0 / 430.0), SF_R1 * sfGx / 430.0, SF_R1 * sfGy / 430.0).g - 0.5;
     land *= 1.0 + mfade * mix(m1.g * 0.32 + m1.b * 0.20, (m1.g - m2) * 1.3 + m1.g * 0.5 + m1.b * 0.25, woods);
     land *= 1.0 + mfade * (1.0 - woods) * m1.b * vec3(0.05, 0.0, -0.06);
   }
@@ -232,9 +236,8 @@ const FRAG_MAP = /* glsl */`
 #ifdef SF_SNOW
   // spring snow on the summits: from its line up, in patches, less on dark rock and woods
   if (vSfWorld.y > SF_SNOW - 260.0) {
-    float sn = textureGrad(uDetailTex, vSfWorld.xz / 3100.0, sfGx / 3100.0, sfGy / 3100.0).b - 0.5;
-    float sf = textureGrad(uDetailTex, vSfWorld.xz / 700.0, sfGx / 700.0, sfGy / 700.0).b - 0.5;
-    float snow = smoothstep(-90.0, 170.0, vSfWorld.y - SF_SNOW + sn * 700.0 + sf * 380.0 + min(l - 0.12, 0.1) * 900.0);
+    vec2 sn = textureGrad(uDetailTex, vSfWorld.xz / 2300.0, sfGx / 2300.0, sfGy / 2300.0).bg - 0.5;
+    float snow = smoothstep(-90.0, 170.0, vSfWorld.y - SF_SNOW + sn.x * 800.0 + sn.y * 380.0 + min(l - 0.12, 0.1) * 900.0);
     land = mix(land, vec3(0.70, 0.76, 0.85), snow * 0.92);
   }
 #endif
@@ -276,9 +279,10 @@ const FRAG_MAP = /* glsl */`
     // thin swash line at the waterline + breaking surf on the exposed Pacific beaches: bands follow the iso-lines of a
     // ~160 m blurred land coverage (parallel to the coast) and travel shoreward
     float seaLvl = 1.0 - smoothstep(0.4, 1.2, abs(vSfWorld.y));   // lakes/lagoons above sea level: calm, no surf
-    float foamN = textureGrad(uWaveTex, vSfWorld.xz / 31.0 + uTime * vec2(0.013, 0.021), sfGx / 31.0, sfGy / 31.0).b;
     float swash = smoothstep(0.45, 0.02, 1.0 - img.a) * (1.0 - a);
     float surfZone = ocean * smoothstep(280.0, 40.0, shoreDist) * smoothstep(11.0, 1.5, depth) * (1.0 - a);
+    if (swash + surfZone > 0.0) {   // (off the shore there is no foam: its two textures are not read)
+    float foamN = textureGrad(uWaveTex, vSfWorld.xz / 31.0 + uTime * vec2(0.013, 0.021), sfGx / 31.0, sfGy / 31.0).b;
 #if SF_WATER >= 1
     float sets = textureGrad(uWaveTex, vSfWorld.xz / 610.0 + vec2(0.37, uTime * 0.0015), sfGx / 610.0, sfGy / 610.0).b;   // breaking sections vary along the shore
     float crest = smoothstep(0.74, 0.97, sin(shoreDist * 0.075 + uTime * 0.55 + foamN * 1.6 + sets * 4.0) * 0.5 + 0.5) * smoothstep(0.3, 0.62, sets);
@@ -288,6 +292,7 @@ const FRAG_MAP = /* glsl */`
 #endif
     float foam = (swash * 0.6 * smoothstep(0.3, 0.7, foamN) + surf) * seaLvl;
     wcol = mix(wcol, vec3(0.62), clamp(foam, 0.0, 1.0) * 0.85);
+    }
     if (uDebug > 0.5) sfDbg = uDebug < 1.5 ? ocean : uDebug < 2.5 ? shoreDist / 500.0 : uDebug < 3.5 ? depth / 20.0 : uDebug < 4.5 ? surfZone : uDebug < 5.5 ? sfShore : uDebug < 6.5 ? vSunVis
         : uDebug < 7.5 ? sfLandA : uDebug < 8.5 ? uTile.x / 32.0 : uDebug < 9.5 ? img.a * 10.0 : abs(vSfWorld.y) * 0.5;
   }
@@ -311,7 +316,7 @@ float roughnessFactor = roughness;
 `;
 
 const FRAG_NORMAL = /* glsl */`
-{
+if (sfLandA < 1.0) {
   vec3 wn = normalize((viewMatrix * vec4(sfWaterN, 0.0)).xyz);
   normal = normalize(mix(wn, normal, sfLandA));
 }
@@ -332,10 +337,15 @@ const LIGHTS_BEGIN_SUNVIS = THREE.ShaderChunk.lights_fragment_begin
 // the water mirrors the environment map, which holds the sky before the day grade: the grade's gain for the lower sky, on water only
 const FRAG_SEA_SKY = '\nradiance *= mix(SF_SEA_SKY, vec3(1.0), sfLandA);\n';
 
+// land is as rough as the environment map gets: what it mirrors (weight 1 to 2 %) is the light it already gathered for its diffuse
+// part, so the second look into the map is for water only
+const LIGHTS_MAPS_LAND = THREE.ShaderChunk.lights_fragment_maps
+  .replace('vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'vec3 iblRadiance = sfLandA < 1.0 ? getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) : iblIrradiance * RECIPROCAL_PI;');
+
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 9 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 7 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -388,7 +398,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
-    if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + FRAG_SEA_SKY);
+    if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', LIGHTS_MAPS_LAND + FRAG_SEA_SKY);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)

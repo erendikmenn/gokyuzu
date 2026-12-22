@@ -26,6 +26,7 @@ export function createHorizonRing({ rootMinX, rootMinZ, rootSize, waveUniform, o
   const uniforms = sea ? { uWaveTex: waveUniform, uWaterOcean: sea.uWaterOcean } : { uWaveTex: waveUniform };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
   m.name = 'sf-horizon';
+  m.defines = { ...m.defines, SF_FOG_PX: 1 };   // (four faces of hundreds of kilometres: environment-atmosphere.js)
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader

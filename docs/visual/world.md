@@ -30,7 +30,7 @@ Clouds are not in this list: the owner asked for a sky without clouds (16 Decemb
 | 1, 2, 4, 5, 11 | `grade` | one colour of air for dome, haze and far ground; exposure of a photograph (1.55); a warmer grade below 16° of sun; WebGPU too | the same (constants) |
 | 1 | `far` | the ground reaches the horizon: far plane 80 km up to 1.8 km, then growing to 320 km; the earth's curve in the haze | far plane yes, curve not on phones |
 | 3, 5 | `water` | each sea its own colour, a narrow lighter shore, glitter broken by wind patches | colours only |
-| 6 | `ground` | crowns in woods, patches in fields out to 9 km | off |
+| 6 | `ground` | crowns in woods, patches in fields out to 7 km | off |
 | 10 | `snow` | snow above about 2,130 m on the Türkiye map | off on phones |
 | 8 | `ships` | ferries, container ships and tankers under way with wakes, at anchor, lamps at night (`src/world-sf/ships.js`) | low: every second one, 40 % of the range; phones: none |
 | 7 | `air`, `streets` | see `gece.md` | more light, no points |
@@ -39,6 +39,12 @@ Clouds are not in this list: the owner asked for a sky without clouds (16 Decemb
 Ships: routes are least-cost paths over the maps' depth charts, `tests/ships.test.mjs` follows every ship for eleven hours and fails if bow,
 middle or stern touches land. They are scenery: no collisions, not in the sim, not shared between players. Five draws at most, about 15,000 triangles.
 Fetched after the game is playable, so the start does not wait for them.
+
+## What it costs
+`tools/visual/cost.mjs` compares pages at the same still frame, main pass only, and shows its own noise (the old page against itself).
+Paid for in the same shaders, without a change to the picture: open water no longer reads the wave and foam textures whose weight is zero
+there (4 of 9 past 3.5 km), land skips the water's slope and normal maths, the earth's curve is worked out per vertex, ground past 50 km
+stays coarse behind its haze, land no longer looks up the environment map twice.
 
 Still weak: the ground between 150 m and 1 km is imagery of 10 m resolution with grain on top; no single trees outside the places the city
 files plant them; the night exists on WebGL only.

@@ -294,19 +294,36 @@ export function patchAerialPerspective(p) {
   // ray in world space (was a view → world rotation per fragment) and exp(-h0 / H) of the camera height for the three
   // scale heights (a per-camera constant; 3 of the ~12 exp / pow per fragment). Same picture, cheaper on every class.
   const H3 = `vec3(${[ATMO.HR, ATMO.HM, ATMO.HH].map((x) => x.toFixed(1)).join(',')})`;
+  // The world is flat, the horizon of the sky is not (p.curve). u = 1 where the ground reaches the real horizon's direction; up to
+  // there the ray over a round earth is up to twice as long (u -> 1: grazing), past it the ground would be out of sight:
+  // it goes over into the horizon's haze. Heights + 30 m: nothing changes for a camera standing on the ground.
+  // Per vertex: the ground's triangles are a few pixels wide. SF_FOG_PX: per fragment, for faces of many kilometres (the far ring)
+  const BEND = p.curve ? /* glsl */`
+  float sfBend(vec3 ray) {
+    float s = sqrt(max(cameraPosition.y, 0.0) + 30.0) + sqrt(max(cameraPosition.y + ray.y, 0.0) + 30.0);
+    float u = dot(ray, ray) * ${(2 / ATMO.Rg).toExponential(6)} / (s * s);
+    return 2.0 / (1.0 + sqrt(max(1.0 - u, 0.0))) * (1.0 + 4.0 * max(u - 1.0, 0.0));
+  }
+  #ifndef SF_FOG_PX
+    varying float vFogBend;
+  #endif
+` : '';
   C_.fog_pars_vertex = /* glsl */`
 #ifdef USE_FOG
   varying float vFogDepth;
   varying vec3 vFogRay;
   varying vec3 vFogCamOD;
-#endif
+${BEND}#endif
 `;
   C_.fog_vertex = /* glsl */`
 #ifdef USE_FOG
   vFogDepth = - mvPosition.z;
   vFogRay = mvPosition.xyz * mat3(viewMatrix);
   vFogCamOD = exp(-max(cameraPosition.y, -5.0) / ${H3});
-#endif
+${p.curve ? `  #ifndef SF_FOG_PX
+    vFogBend = sfBend(vFogRay);
+  #endif
+` : ''}#endif
 `;
   C_.fog_pars_fragment = /* glsl */`
 #ifdef USE_FOG
@@ -330,7 +347,7 @@ export function patchAerialPerspective(p) {
   const vec3 SF_SUN_DIR = ${v3([S.x, S.y, S.z])};
   const vec3 SF_SUN_E = ${v3(C)};
   const vec3 SF_AMB = ${v3(Am)};
-${AIR_GLSL}
+${AIR_GLSL}${BEND}
   vec3 sfAerial(vec3 col) {
     vec3 ray = vFogRay;
     float D = length(ray);
@@ -346,13 +363,11 @@ ${AIR_GLSL}
     #endif
     float mu = dot(dir, SF_SUN_DIR), pm = atmPhaseM(mu);
     vec3 tau, air = sfAir(h0, h1, D, dy, haze, vFogCamOD, SF_SUN_E, SF_AMB, atmPhaseR(mu), pm, tau);
-${p.curve ? /* glsl */`
-    // The world is flat, the horizon of the sky is not. u = 1 where the ground reaches the real horizon's direction; up to
-    // there the ray over a round earth is up to twice as long (u -> 1: grazing), past it the ground would be out of sight:
-    // it goes over into the horizon's haze. Heights + 30 m: nothing changes for a camera standing on the ground.
-    float sfS = sqrt(max(h0, 0.0) + 30.0) + sqrt(max(h1, 0.0) + 30.0);
-    float sfU = D * D * ${(2 / ATMO.Rg).toExponential(6)} / (sfS * sfS);
-    tau *= 2.0 / (1.0 + sqrt(max(1.0 - sfU, 0.0))) * (1.0 + 4.0 * max(sfU - 1.0, 0.0));
+${p.curve ? `    #ifdef SF_FOG_PX
+      tau *= sfBend(ray);
+    #else
+      tau *= vFogBend;
+    #endif
 ` : ''}    vec3 T = exp(-tau);
     // inside the Golden Gate fog bank (fogColor.r = amount, fogColor.g = fog top above the camera in km)
     if (fogColor.r > 0.001) {
@@ -362,7 +377,7 @@ ${p.curve ? /* glsl */`
     }
 ${p.night ? `    air = ${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b;   // (night: lit by the city, night_sky.js)
 ` : ''}${G ? `    float w = 1.0 - T.g;
-    air = air * mix(${v3(G.near)}, mix(${v3(G.low)}, ${v3(G.sun)}, min(pm * 1.6, 1.0)), w) + (${v3(G.add)} + ${v3(G.glow)} * pm) * w;
+    air = air * (${v3(G.near)} + w * (${v3(G.low.map((x, k) => x - G.near[k]))} + min(pm * 1.6, 1.0) * ${v3(G.sun.map((x, k) => x - G.low[k]))})) + w * (${v3(G.add)} + ${v3(G.glow)} * pm);
 ` : ''}    return col * T + (1.0 - T) * air;
   }
 #endif

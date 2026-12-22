@@ -1,5 +1,6 @@
 // The seas' colours by day (src/world-sf/sea.js) and the water programs that use them.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { seaColours, seaLook } from '../src/world-sf/sea.js';
 import { DAY_GRADE } from '../src/world-sf/environment-atmosphere.js';
@@ -28,4 +29,10 @@ const far = ring({ ...seaLook(DAY_GRADE), uWaterOcean: shared.uWaterOcean });
 assert.equal(far.userData.uniforms.uWaterOcean, shared.uWaterOcean, 'the far ring takes the tiles\' colour');
 assert.ok(compile(far).includes('uWaterOcean, hzOcean') && !compile(ring(null)).includes('uWaterOcean'));
 terrainMaterialState.sea = null;
+// a wave octave is left out exactly where its weight has reached zero, in both renderers: the picture has no step there
+const gl = compile(old), tsl = fs.readFileSync(new URL('../src/world-sf/node/terrain.js', import.meta.url), 'utf8');
+for (const [from, to] of [[900, 3500], [60, 350]]) {
+  assert.match(gl, new RegExp(`if \\(dist < ${to}\\.0\\) s \\+= .*smoothstep\\(${from}\\.0, ${to}\\.0, dist\\)\\);`));
+  assert.match(tsl, new RegExp(`If\\(d\\.lessThan\\(${to}\\)[\\s\\S]{0,260}smoothstep\\(${from}, ${to}, d\\)`));
+}
 console.log('PASS sea colours by map, no steps, water programs keyed apart, far ring matches');

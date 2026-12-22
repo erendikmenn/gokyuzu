@@ -184,7 +184,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       }
       environment.update(dt, cam);
       terrain.update(dt, cam);
-      // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; on both looks' water, not on phones
+      // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
       if (ctx.playable && shipsWanted) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);

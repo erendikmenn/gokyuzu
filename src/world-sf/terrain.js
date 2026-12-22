@@ -664,6 +664,7 @@ export async function createTerrain(ctx) {
 
   // ---------------- LOD selection ----------------
   const GEO_PX = queryNumber(q, 'geoPx', 3, 0.5, 64);     // max geometric error on screen (px, at <= 1200 px viewport height)
+  const longView = LOOKFX.far && (ctx.daylight || ctx.nightK > 0);   // (environment.js: the far plane grows with height)
   const TEX_PX = queryNumber(q, 'texPx', 1.6, 0.25, 64);  // max imagery texel size on screen (px)
   // resident tiles: qual.maxTiles meshes (950 on desktop presets) + qual.maxTex imagery tiles (520 x 1.4 MB with mips at high)
   let frame = 0;
@@ -694,8 +695,10 @@ export async function createTerrain(ctx) {
     const d = distTo(n);
     let refine = false;
     if (n.children) {
-      const sseG = n.err * K / d;
-      const sseT = n.childImg ? (n.size / 512) * K / d : 0;
+      // (past 50 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
+      const k = longView && d > 50000 ? K * (50000 / d) ** 2 : K;
+      const sseG = n.err * k / d;
+      const sseT = n.childImg ? (n.size / 512) * k / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
       refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
