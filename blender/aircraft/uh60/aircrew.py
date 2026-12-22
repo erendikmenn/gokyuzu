@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, Matrix
 from lib import new_mesh_obj, prim_tube, prim_sphere, prim_rbox, merge_parts, loft_rings
+import crew
 import interior as I
 import mats
 
@@ -19,6 +20,11 @@ COLORS = {   # sRGB, roughness (used by the bake only)
     'crew_boot': ('#2b2722', 0.7), 'crew_strap': ('#2a2b2d', 0.9),
 }
 X = Vector((1, 0, 0))
+ELBOW = {'R': lambda sx: Vector((sx + 0.245, 2.800, 1.405)), 'L': lambda sx: Vector((sx - 0.285, 2.655, 1.335))}
+
+
+def KNEE(sx, s):
+    return Vector((sx + s * 0.178, 3.085, 1.262))
 
 
 def build_figure(parent, sx=I.SEAT_X):
@@ -66,9 +72,7 @@ def build_figure(parent, sx=I.SEAT_X):
     boom = [head + Vector((-0.118, 0.045, -0.070)), head + Vector((-0.080, 0.118, -0.098)), head + Vector((-0.020, 0.140, -0.104))]
     add('crew_strap', prim_tube([tuple(p) for p in boom], 0.007, n=4))
     # ---- arms: right hand on the cyclic grip, left hand on the collective
-    collective = Vector((sx - 0.33, 3.05, 1.005))
-    for s, elbow, grip in ((1, Vector((sx + 0.235, 2.81, 1.44)), Vector((sx + 0.005, 3.205, I.FLOOR_CP + 0.67))),
-                           (-1, Vector((sx - 0.265, 2.73, 1.37)), collective)):
+    for s, elbow, grip in ((1, ELBOW['R'](sx), crew.grip_cyclic(sx)), (-1, ELBOW['L'](sx), crew.grip_collective(sx))):
         shoulder = hip + up * 0.445 + X * (s * 0.185)
         wrist = grip + (elbow - grip).normalized() * 0.075
         ball('crew_suit', shoulder, (0.062, 0.062, 0.066), n=9, m=5)
@@ -77,8 +81,9 @@ def build_figure(parent, sx=I.SEAT_X):
         ball('crew_glove', grip + Vector((0, -0.004, 0.012)), (0.040, 0.050, 0.044), n=8, m=5)
     # ---- legs around the cyclic, boots on the pedals (crew.pedals)
     for s in (-1, 1):
-        hj, knee = hip + X * (s * 0.092) - Vector((0, 0, 0.012)), Vector((sx + s * 0.175, 3.10, 1.265))
-        ankle, toe = Vector((sx + s * 0.128, 3.555, 0.875)), Vector((sx + s * 0.125, 3.795, 0.965))
+        hj, knee = hip + X * (s * 0.092) - Vector((0, 0, 0.012)), KNEE(sx, s)
+        ball_ = crew.pad_pedal(sx, s)
+        ankle, toe = ball_ + Vector((0, -0.165, -0.040)), ball_ + Vector((0, 0.0, 0.035))
         add('crew_suit', prim_tube([tuple(hj), tuple(hj.lerp(knee, 0.5)), tuple(knee), tuple(knee.lerp(ankle, 0.35)), tuple(ankle)],
                                    [0.086, 0.078, 0.062, 0.060, 0.046], n=10))
         add('crew_boot', prim_tube([tuple(ankle + Vector((0, -0.045, 0.02))), tuple(ankle.lerp(toe, 0.35)), tuple(toe)], [0.052, 0.050, 0.036], n=8))
@@ -101,3 +106,132 @@ def add_copilot(ob):
     with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob, twin], selected_editable_objects=[ob, twin]):
         bpy.ops.object.join()
     return ob
+
+
+# ------------------------------------------------------------------------------------------------ the crew in the cockpit file
+SUIT = ('#857c62', '#5d6749', '#4d4233')                    # as the army look of the shared kit (tools/assets/crew/kit.mjs)
+VEST, WEB, SHELL, VISOR, SKIN = '#4b4a38', '#2f2e27', '#54573f', '#0d0f11', '#a87a5c'
+
+
+def _camo(p):
+    """Which of the three suit colours: soft blotches of about 9 cm."""
+    from mathutils import noise
+    q = Vector(p) * 11.0
+    a, b = noise.noise(q), noise.noise(q * 1.7 + Vector((7.3, 1.1, 4.2)))
+    return SUIT[2] if b > 0.22 else SUIT[1] if a > 0.05 else SUIT[0]
+
+
+def _body(name, parent, parts, like):
+    """One mesh in the kit's material: colour per vertex, nothing else, so it joins the crew's single draw."""
+    obs = []
+    for key, vf in parts:
+        o = new_mesh_obj(name, vf[0], vf[1], like.materials[0], smooth=True, sharp_deg=50)
+        ref = like.color_attributes[0]
+        lay = o.data.color_attributes.new('Color', ref.data_type, 'POINT')
+        for v in o.data.vertices:
+            lay.data[v.index].color = mats.srgb(_camo(v.co) if key == 'camo' else key)
+        while o.data.uv_layers:
+            o.data.uv_layers.remove(o.data.uv_layers[0])
+        obs.append(o)
+    from lib import join
+    ob = join(obs, name)
+    ob.data.name = name
+    ob.parent = parent
+    return ob
+
+
+def _torso(sx, head_too):
+    """Trunk in the seat: suit, survival vest with pouches, belts. With neck and head for the other pilot; the pilot whose
+    eyes the camera has ends in an open collar below the chin."""
+    ta = math.radians(13)
+    up, fw = Vector((0, -math.sin(ta), math.cos(ta))), Vector((0, math.cos(ta), math.sin(ta)))
+    hip = Vector((sx, I.SEAT_Y0 - 0.33, I.SEAT_ZP + 0.095))
+    out = []
+
+    def rings(rows, n=26, m=16):
+        R = np.array(rows, float)
+        rows = [[np.interp(h, R[:, 0], R[:, k]) for k in range(4)] for h in np.linspace(R[0, 0], R[-1, 0], m)]
+        rs = []
+        for h, rx, ry, df in rows:
+            c = hip + up * h + fw * df
+            ring = []
+            for a in np.linspace(0, 2 * math.pi, n, endpoint=False):
+                ca, sa = math.cos(a), math.sin(a)
+                q = (abs(ca) ** 2.6 + abs(sa) ** 2.6) ** (-1 / 2.6)          # a chest is flatter than an ellipse
+                ring.append(tuple(c + X * (rx * ca * q) + fw * (ry * sa * q)))
+            rs.append(np.array(ring))
+        return loft_rings(rs, cap_start='fan', cap_end='fan')
+    out.append(('camo', rings([(-0.10, 0.145, 0.090, 0), (0.0, 0.172, 0.118, 0), (0.14, 0.152, 0.110, 0), (0.30, 0.168, 0.116, 0.005),
+                               (0.42, 0.184, 0.108, 0), (0.47, 0.168, 0.090, 0), (0.505, 0.120, 0.074, 0), (0.535, 0.082, 0.066, 0.005)], m=22)))
+    out.append((VEST, rings([(0.07, 0.158, 0.120, 0.006), (0.09, 0.166, 0.132, 0.010), (0.18, 0.168, 0.138, 0.012), (0.34, 0.176, 0.142, 0.012),
+                             (0.43, 0.160, 0.124, 0.006), (0.45, 0.140, 0.108, 0.004)])))
+    for ox, h, w, tall, d in ((-0.108, 0.16, 0.080, 0.12, 0.055), (0.108, 0.16, 0.080, 0.12, 0.055), (0.0, 0.13, 0.090, 0.07, 0.035),
+                              (-0.095, 0.31, 0.070, 0.10, 0.050), (0.098, 0.30, 0.056, 0.13, 0.048)):
+        c = hip + up * h + fw * 0.148 + X * ox
+        out.append((VEST, prim_rbox((w, tall, d), tuple(c), r=0.012, n=2, axes=(X, up, fw))))
+        out.append((WEB, prim_rbox((w * 1.04, tall * 0.34, d * 1.10), tuple(c + up * tall * 0.36), r=0.010, n=1, axes=(X, up, fw))))
+    from crew import strap
+    for s in (-1, 1):                                       # shoulder and lap belts over the vest, down to the buckle
+        pts = [(0.525, 0.080, -0.045), (0.530, 0.080, 0.040), (0.47, 0.078, 0.128), (0.34, 0.070, 0.178), (0.12, 0.030, 0.186)]
+        pts = [hip + up * h + X * (s * x) + fw * d for h, x, d in pts]
+        out.append((WEB, strap(pts, 0.044, fw, t=0.004)))
+        out.append((WEB, strap([hip + X * (s * 0.185) - fw * 0.02, hip + X * (s * 0.120) + fw * 0.112 + up * 0.03, hip + fw * 0.165 + up * 0.065], 0.044, up, t=0.004)))
+    b = hip + fw * 0.178 + up * 0.085
+    out.append(('#8b8d8e', prim_rbox((0.062, 0.062, 0.018), tuple(b), r=0.008, n=2, axes=(X, up, fw))))
+    if not head_too:                                        # the collar, dark inside
+        c = hip + up * 0.531 + fw * 0.005
+        out.append((WEB, prim_tube([tuple(c + X * (0.080 * math.cos(a)) + fw * (0.066 * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 25)], 0.009, n=6)))
+        out.append((WEB, prim_rbox((0.150, 0.122, 0.010), tuple(c + up * 0.004), r=0.004, n=1, axes=(X, fw, up))))
+    else:
+        head = Vector((sx, hip.y - 0.055, I.SEAT_ZP + 0.755))
+
+        def ball(key, c, scale, n=24, m=16):
+            out.append((key, prim_sphere(1.0, n=n, m=m, center=tuple(c), scale=scale)))
+        neck = hip + up * 0.50 + fw * 0.01
+        out.append((SKIN, prim_tube([tuple(neck), tuple(head - Vector((0, 0.01, 0.07)))], [0.060, 0.055], n=14, cap=False)))
+        ball(SHELL, head, (0.120, 0.143, 0.133), n=30, m=20)
+        out.append((WEB, prim_tube([tuple(head + Vector((0.121 * math.cos(a), 0.144 * math.sin(a), 0.036 + 0.012 * math.sin(a)))) for a in np.linspace(0.10, math.pi - 0.10, 17)], 0.0065, n=6)))
+        ball(VISOR, head + Vector((0, 0.030, -0.004)), (0.112, 0.131, 0.076), n=26, m=14)
+        ball(SKIN, head + Vector((0, 0.046, -0.078)), (0.058, 0.078, 0.066), n=16, m=10)
+        for s in (-1, 1):
+            ball(SHELL, head + Vector((s * 0.102, 0.010, -0.052)), (0.034, 0.052, 0.064), n=16, m=10)
+            ball(WEB, head + Vector((s * 0.128, 0.010, -0.052)), (0.014, 0.030, 0.036), n=12, m=8)
+        out.append((WEB, prim_rbox((0.052, 0.024, 0.046), tuple(head + Vector((0, 0.136, 0.070))), r=0.006, n=1)))
+        boom = [head + Vector((-0.118, 0.045, -0.070)), head + Vector((-0.080, 0.118, -0.098)), head + Vector((-0.022, 0.138, -0.106))]
+        out.append((WEB, prim_tube([tuple(p) for p in boom], 0.0055, n=6)))
+        ball(WEB, boom[-1], (0.016, 0.010, 0.011), n=10, m=6)
+        out.append((WEB, prim_tube([tuple(p) for p in (head + Vector((0.10, -0.06, -0.10)), head + Vector((0.12, -0.10, -0.22)), hip + up * 0.36 + X * 0.15 + fw * 0.12)], 0.006, n=6)))
+    return out
+
+
+def man_controls(inter, node=None):
+    """Both pilots of the cockpit file from the shared crew kit (blender/common/crew_kit.py): hands on the cyclic and the
+    collective, boots on the pedals, each below the control it holds. `node(name)`: the moving object; None = a still preview.
+    Only after the bake: the parts keep the kit's vertex colours."""
+    from mathutils import Euler, Quaternion
+    from crew_kit import Crew
+    kit = Crew('army')
+    node = node or (lambda name: inter)
+    ped = math.atan2(crew.PED_UP.z, crew.PED_UP.y)
+    pn = Vector((0, -crew.PED_UP.z, crew.PED_UP.y))
+    for sx, pre in ((I.SEAT_X, ''), (-I.SEAT_X, 'c')):
+        ta = math.radians(13)
+        up = Vector((0, -math.sin(ta), math.cos(ta)))
+        hip = Vector((sx, I.SEAT_Y0 - 0.33, I.SEAT_ZP + 0.095))
+        eR, eL = ELBOW['R'](sx), ELBOW['L'](sx)
+        lean = Euler((math.radians(-12), 0, 0)).to_quaternion() @ Quaternion((0, 0, 1), 0.60)
+        w = kit.hand(node('ctl_cyclic_' + ('R' if sx > 0 else 'L')), 'R', 'stick', at=crew.grip_cyclic(sx), turn=lean, tag=pre + 'R', elbow=eR)
+        kit.sleeve(inter, 'R', w, eR, tag=pre + 'R')
+        way = crew.COL_WAY
+        w2 = kit.hand(node('ctl_collective'), 'L', 'twist', at=crew.grip_collective(sx), turn=Euler((math.atan2(way.z, way.y), 0, 0)).to_quaternion(),
+                      tag=pre + 'L', elbow=eL)
+        kit.sleeve(inter, 'L', w2, eL, tag=pre + 'L')
+        for s, side, e in ((1, 'R', eR), (-1, 'L', eL)):
+            kit.upper_arm(inter, side, e, hip + up * 0.445 + X * (s * 0.178))
+            knee = KNEE(sx, s)
+            kit.thigh(inter, side, hip + X * (s * 0.095), knee)
+            ankle = kit.boot(node('ctl_pedal_' + side), side, at=crew.pad_pedal(sx, s) + pn * 0.013, turn=Euler((ped, 0, 0)).to_quaternion(), tag=pre + 'foot_' + side)
+            kit.shin(inter, side, knee, ankle, tag=pre + 'foot_' + side)
+            print('crew %s%s: arm %.3f + %.3f, leg %.3f + %.3f' % (pre, side, (e - hip - up * 0.445 - X * (s * 0.178)).length,
+                  ((w if s > 0 else w2) - e).length, (knee - hip - X * (s * 0.095)).length, (ankle - knee).length))
+        _body('crew_body' + pre, inter, _torso(sx, sx < 0), next(iter(kit.parts.values())))

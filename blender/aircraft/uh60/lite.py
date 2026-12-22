@@ -98,11 +98,11 @@ def build_lite(M, parent):
             vf = prim_box((0.03, 0.03, 2.12 - base.z), center=(sx_, -0.215, (2.12 - base.z) / 2))
             A.add('int_frame', (transform_verts(vf[0], Mx), vf[1]))
     for x in (-0.69, -0.23, 0.23, 0.69):
-        seat(Vector((x, -1.50, C.FLOOR_CB)), 0.0)
+        seat(Vector((x, C.Y_BENCH_A, C.FLOOR_CB)), 0.0)
     for x in (-0.69, -0.23, 0.23, 0.69):
-        seat(Vector((x, 1.98, C.FLOOR_CB)), math.pi)
+        seat(Vector((x, C.Y_BENCH_F, C.FLOOR_CB)), math.pi)
     for s in (-1, 1):
-        seat(Vector((s * 0.60, 1.50, C.FLOOR_CB)), -s * math.pi / 2)
+        seat(Vector((s * 0.60, C.Y_GUNNER, C.FLOOR_CB)), -s * math.pi / 2)
     # aft bulkhead panel
     pts = C.section(C.Y_AFT, 0.04, C.FLOOR_CB, n=16)
     verts = [(a, C.Y_AFT + 0.02, b) for a, b in pts] + [(0.0, C.Y_AFT + 0.02, 1.4)]

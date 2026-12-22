@@ -42,14 +42,25 @@ def principled(name, color='#808080', rough=0.5, metal=0.0, emit=None, emit_stre
     return m
 
 
-ARMY_GREEN = '#3b4034'     # FS 34031-ish lusterless helo drab (sRGB)
+ARMY_GREEN = '#41453d'     # lustreless helo drab, the hull texture's base tone (texgen.py DRAB)
 
 
 def make_materials(textured=False):
     M = {}
     M['hull'] = principled('hull', ARMY_GREEN, rough=0.62)
-    M['paint'] = principled('paint', ARMY_GREEN, rough=0.6)
-    M['paint_dark'] = principled('paint_dark', '#2e322a', rough=0.62)
+    M['paint'] = principled('paint', ARMY_GREEN, rough=0.7)
+    M['paint_dark'] = principled('paint_dark', '#3b3e3a', rough=0.66)
+    # hardware (flat colours: the sources of the 'parts' atlas, parts.py)
+    M['gear_dark'] = principled('gear_dark', '#2b2c2a', rough=0.55, metal=0.25)       # black-painted fittings, forgings
+    M['steel'] = principled('steel', '#6e6d68', rough=0.45, metal=0.8)                # bare or cadmium-plated steel
+    M['piston'] = principled('piston', '#a9a9a4', rough=0.22, metal=0.95)             # oleo pistons
+    M['radome'] = principled('radome', '#35362f', rough=0.75)
+    M['brass'] = principled('brass', '#a38a55', rough=0.45, metal=0.7)
+    M['rotor'] = principled('rotor', '#3f3d38', rough=0.5, metal=0.25)                 # painted rotor-head forgings
+    M['rotor2'] = principled('rotor2', '#2c2b29', rough=0.55, metal=0.2)              # darker cuffs, rods and masses
+    M['damper'] = principled('damper', '#45463d', rough=0.5, metal=0.2)
+    M['blade_flat'] = principled('blade_flat', '#2f312e', rough=0.6)
+    M['optic'] = principled('optic', '#0c1014', rough=0.08, spec=0.8)
     M['metal'] = principled('metal', '#55585a', rough=0.48, metal=0.85)
     M['metal_dark'] = principled('metal_dark', '#1d1e1f', rough=0.5, metal=0.35)      # black-painted dynamic parts
     M['titanium'] = principled('titanium', '#27292a', rough=0.45, metal=0.5)          # painted hub forging
@@ -66,7 +77,7 @@ def make_materials(textured=False):
     M['lens'] = principled('lens', '#e8eef0', rough=0.05, alpha=0.35)
     M['lens_blue'] = principled('lens_blue', '#1d3f8a', rough=0.08, spec=0.8)
     M['blade_le'] = principled('blade_le', '#7a7c7a', rough=0.3, metal=0.9)
-    M['mast'] = principled('mast', '#b9bcbd', rough=0.32, metal=0.95)
+    M['mast'] = principled('mast', '#8f8c84', rough=0.42, metal=0.9)
     M['label_white'] = principled('label_white', '#d9d9d2', rough=0.5)
     M['label_yellow'] = principled('label_yellow', '#c9a431', rough=0.5)
     M['label_blue'] = principled('label_blue', '#2f6fb0', rough=0.5)
@@ -97,7 +108,7 @@ def make_materials(textured=False):
     M['int_canvas'] = principled('int_canvas', '#8a907a', rough=0.92)      # sage-green troop seat canvas
     M['int_tube'] = principled('int_tube', '#a3a5a7', rough=0.4, metal=0.9)
     M['int_lamp'] = principled('int_lamp', '#ffffff', rough=0.3, emit='#fff2dc', emit_strength=0.6)
-    M['int_cockpit'] = principled('int_cockpit', '#2d3032', rough=0.7)
+    M['int_cockpit'] = principled('int_cockpit', '#373b3d', rough=0.7)
     M['int_kit'] = principled('int_kit', '#4a4d38', rough=0.9)
     return M
 
@@ -182,15 +193,15 @@ def textured_material(mat, base=None, orm=None, normal=None, normal_strength=1.0
 
 INTERIOR_COLORS = {
     # key: (sRGB, roughness, metallic)
-    'int_panelpaint': ('#2a2c2f', 0.58, 0.0),     # UH-60M panels: very dark grey
+    'int_panelpaint': ('#313438', 0.58, 0.0),     # UH-60M panels: very dark grey
     'int_knob': ('#151515', 0.42, 0.0),
     'int_switch': ('#b4b6b8', 0.28, 0.9),         # toggle bats
     'int_button': ('#2b2c2e', 0.5, 0.0),
     'int_lens': ('#1b1b19', 0.15, 0.0),
     'int_cb': ('#1f1f1f', 0.45, 0.0),
     'int_seatshell': ('#1f2021', 0.7, 0.0),        # armoured seat bucket / side armour (black)
-    'int_cushion': ('#232425', 0.95, 0.0),
-    'int_frame': ('#3a3d3f', 0.6, 0.0),
+    'int_cushion': ('#2b2c2d', 0.95, 0.0),
+    'int_frame': ('#44474a', 0.55, 0.0),
     'int_framepaint': ('#5d605b', 0.7, 0.0),
     'int_stick': ('#1c1c1c', 0.45, 0.0),
     'int_grip': ('#121212', 0.72, 0.0),
@@ -200,15 +211,16 @@ INTERIOR_COLORS = {
     'int_hatch': ('#44464a', 0.8, 0.0),
     'int_lampbody': ('#2e3032', 0.5, 0.0),
     'int_glarepad': ('#1c1d1e', 0.95, 0.0),
-    'int_structure': ('#26282a', 0.7, 0.0),        # cockpit structure paint (black-grey)
+    'int_structure': ('#34373a', 0.62, 0.0),        # cockpit structure paint (black-grey)
     'int_bezelbody': ('#303236', 0.45, 0.0),
     'int_fuelknob': ('#1d1d1d', 0.5, 0.0),
+    'int_visor': ('#1d2a22', 0.25, 0.0), 'int_hole': ('#050505', 0.9, 0.0), 'int_doorpanel': ('#3b3e3f', 0.72, 0.0), 'int_paper': ('#8d897a', 0.9, 0.0),
     'int_palmrest': ('#141416', 0.55, 0.0),        # black padded palm rests behind the CDUs
 }
 
 
 TEXEL = {   # relative atlas resolution per material (large plain surfaces need little, legends a lot)
-    'int_labels': 2.0, 'int_glarepad': 0.35, 'int_structure': 0.4, 'int_panelpaint': 0.55, 'int_bezelbody': 0.6,
+    'int_labels': 2.0, 'int_glarepad': 0.35, 'int_structure': 0.4, 'int_doorpanel': 0.6, 'int_visor': 0.5, 'int_paper': 0.4, 'int_panelpaint': 0.55, 'int_bezelbody': 0.6,
     'int_floor_cp': 0.45, 'int_floor': 0.55, 'int_quiltpad': 0.6, 'int_framepaint': 0.6, 'int_frame': 0.8,
     'int_seatshell': 1.1, 'int_cushion': 0.9,
 }
