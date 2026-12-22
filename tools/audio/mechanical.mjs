@@ -59,13 +59,12 @@ try {
       const { createAudioSystem } = await import('/src/audio/index.js');
       const { patchSettings, storedSettings } = await import('/src/core/settings.js');
       const { default: spec } = await import('/src/aircraft/' + plane + '/spec.js');
-      patchSettings({ radio: 'off', alerts: { voice: 'off', chimes: false } });
+      patchSettings({ alerts: { voice: 'off', chimes: false } });
       window.audio = createAudioSystem();
       window.saved = storedSettings;
       window.spec = spec;
       document.querySelector('button').onclick = () => {
-        audio.setVolumes({ engine: 0, voice: 0, atc: 0, ambient: 1 });
-        audio.setRadioMode('off');
+        audio.setVolumes({ engine: 0, voice: 0, ambient: 1 });
         audio.start();
         window.loaded = audio.loadAircraft(plane);
       };
