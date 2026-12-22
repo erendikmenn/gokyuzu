@@ -180,6 +180,7 @@ export function fleet(mapId) {
   return ships;
 }
 
+const LAMPS = [[0.96, 0.86], [0.72, 0.40]];   // green and blue of the masthead light and of the deck's (red 1)
 const RANGE = { box: 34000, tank: 32000, ferry: 13000 };   // m: about two pixels long
 /** { object, update(dt, camera), setQuality(q) } or null where the map has no ships. */
 export function createShips({ map, quality, nightK = 0 }) {
@@ -205,7 +206,7 @@ export function createShips({ map, quality, nightK = 0 }) {
   if (nightK > 0) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ships.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ships.flatMap(() => [1, 0.96, 0.86, 1, 0.72, 0.40])), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ships.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
     lamps = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));   // (fog would add the air's light to every lamp)
     lamps.name = 'sf-ship-lamps'; lamps.frustumCulled = false; object.add(lamps);
   }
@@ -233,11 +234,14 @@ export function createShips({ map, quality, nightK = 0 }) {
           m.set(-dz * W, 0, -dx * L, at.x + dx * b, 0, 1, 0, 0.5, dx * W, 0, -dz * L, at.z + dz * b, 0, 0, 0, 1);
           wakes.setMatrixAt(w++, m);
         }
-        if (lamps) for (const [x, y, z] of K.lamps) lamps.geometry.attributes.position.setXYZ(l++, at.x - dz * x - dx * z, y, at.z + dx * x - dz * z);
+        if (lamps) {   // (a point is as large at 20 km as at 1: it dims instead)
+          const { position, color } = lamps.geometry.attributes, k = Math.min(1, 2500 / Math.hypot(at.x - cx, cy, at.z - cz));
+          K.lamps.forEach(([x, y, z], j) => { color.setXYZ(l, k, k * LAMPS[j][0], k * LAMPS[j][1]); position.setXYZ(l++, at.x - dz * x - dx * z, y, at.z + dx * x - dz * z); });
+        }
       }
       for (const k in kinds) { const { mesh, n } = kinds[k]; mesh.count = n; mesh.visible = n > 0; if (n) mesh.instanceMatrix.needsUpdate = true; }
       wakes.count = w; wakes.visible = w > 0; if (w) wakes.instanceMatrix.needsUpdate = true;
-      if (lamps) { lamps.geometry.setDrawRange(0, l); lamps.visible = l > 0; lamps.geometry.attributes.position.needsUpdate = true; }
+      if (lamps) { lamps.geometry.setDrawRange(0, l); lamps.visible = l > 0; lamps.geometry.attributes.position.needsUpdate = lamps.geometry.attributes.color.needsUpdate = true; }
     },
   };
 }
