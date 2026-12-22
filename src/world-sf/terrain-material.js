@@ -377,6 +377,17 @@ export function applyWaterDefine(m) {
   if (m.defines.SF_WATER !== terrainMaterialState.water) { m.defines.SF_WATER = terrainMaterialState.water; m.needsUpdate = true; }
 }
 
+/** The depth map as two compressed textures (terrain.js, src/core/gpu-bc.js): depth and shore distance in one, the blue
+ *  channel (open sea / clear water over sand) in uDepthB. */
+export function depthInTwo(frag) {
+  const out = frag
+    .replace('uniform sampler2D uDepthTex;', 'uniform sampler2D uDepthTex;\nuniform sampler2D uDepthB;')
+    .replace(/vec3 dEnc = textureGrad\(uDepthTex, ([^;]+)\)\.rgb;/, 'vec3 dEnc = vec3(textureGrad(uDepthTex, $1).rg, textureGrad(uDepthB, $1).r);')
+    .replace(/textureGrad\(uDepthTex, [^;]+\)\.b;/, 'dEnc.b;');
+  if (!out.includes('textureGrad(uDepthB') || /uDepthTex[^;]*\)\.b;/.test(out)) throw new Error('terrain: the depth map\'s blue channel is read somewhere else');
+  return out;
+}
+
 export function createTerrainMaterial(shared, tile, batch = null) {
   const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
   const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : terrainMaterialState.ocean;
@@ -418,6 +429,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
     if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', LIGHTS_MAPS_LAND + FRAG_SEA_SKY);
+    if (shared.uDepthB) sh.fragmentShader = depthInTwo(sh.fragmentShader);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     sh.fragmentShader = groundDepth(sh.fragmentShader);
     if (terrainMaterialState.clouds) terrainMaterialState.clouds(sh);   // (the clouds' shade on the ground: cloud-ground.js; null = the text as it was)
@@ -441,7 +453,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '');
+  const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '') + (shared.uDepthB ? 'd' : '');
   const sky = () => (terrainMaterialState.clouds ? 'c' : '');
   const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky() : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky();

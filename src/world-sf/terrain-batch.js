@@ -6,7 +6,11 @@
 // chunk. Layer 0 of every chunk is transparent (a tile without imagery, like the per-tile meshes' empty texture).
 // The imagery tile is uploaded as before (2D texture, mips generated on the GPU), then its 10 levels are copied into
 // the layer (same texels) and the 2D texture is released. A tile that finds no slot or layer keeps its mesh.
+// With a block encoder (src/core/gpu-bc.js, desktop classes) the arrays are BC7: 43 instead of 171 MB per 128 layers. A
+// tile's 2D texture is then written as blocks at once and released (encodeImagery); the blocks go into the layer when the
+// tile is built, a frame or two later (addImagery with the job).
 import * as THREE from 'three';
+import { compressedTexture } from '../core/gpu-bc.js';
 import { GROUND_ORDER } from './environment-atmosphere.js';
 
 const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
@@ -72,11 +76,12 @@ export function terrainBatchSupported(renderer) {
  * @param {number} [o.maxSlots]     cap on the slots (test switch ?terrainslots=, terrain.js)
  * @param {() => number} o.maxLayers  imagery budget (qual.maxTex)
  * @param {() => boolean} [o.smallAllocations] limit newly allocated arrays during flight
+ * @param {object} [o.encoder]      block encoder (src/core/gpu-bc.js blockEncoder, already tested: ok)
  * @param {() => number} o.aniso
  * @param {(uniforms: object, batch: object) => THREE.Material} o.makeMaterial
  * @param {THREE.Object3D} o.parent
  */
-export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations }) {
+export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
   const ij = new Uint8Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
@@ -120,18 +125,30 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   let layersUsed = 0;
   const dst3 = new THREE.Vector3();
 
+  const bc = encoder && encoder.ok ? encoder : null;
+  /** Layer 0 of a BC7 array: clear black blocks (mode 6, every end and step 0). */
+  function clearLayer(tex) {
+    renderer.initTexture(tex);
+    const gl = renderer.getContext(), fmt = gl.getExtension('EXT_texture_compression_bptc').COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT;
+    const none = new Uint8Array((IMG / 4) ** 2 * 16);
+    for (let k = 0; k < none.length; k += 16) none[k] = 64;
+    renderer.state.activeTexture(gl.TEXTURE0);
+    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(tex).__webglTexture);
+    for (let l = 0; l < LEVELS; l++) { const s = IMG >> l; gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, 0, s, s, 1, fmt, none.subarray(0, Math.ceil(s / 4) ** 2 * 16)); }
+  }
   function makeChunk(size) {
-    const tex = new THREE.DataArrayTexture(null, IMG, IMG, size);
-    tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType;
+    const tex = bc ? compressedTexture('bc7s', IMG, IMG, LEVELS, size) : new THREE.DataArrayTexture(null, IMG, IMG, size);
+    if (!bc) { tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType; }
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.anisotropy = aniso();
     tex.generateMipmaps = false;           // never regenerate the whole array: layers get their mips copied in
-    tex.mipmaps = new Array(LEVELS).fill(null).map(() => ({}));   // (texStorage3D with 10 levels; contents never read)
+    if (!bc) tex.mipmaps = new Array(LEVELS).fill(null).map(() => ({}));   // (texStorage3D with 10 levels; contents never read)
     tex.flipY = false; tex.premultiplyAlpha = false;
     tex.source.dataReady = false;
     tex.needsUpdate = true;
+    if (bc) clearLayer(tex);
     const mat = makeMaterial({ uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } }, { row: ROW });
     const free = [];
     for (let l = size - 1; l >= 1; l--) free.push(l);
@@ -186,8 +203,23 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   }
   const chunk0 = () => chunks[0] || grow(capacity());
 
-  /** Imagery layer for a tile texture (uploaded 2D texture with its mips on the GPU). null: no room (keep the 2D texture). */
+  /** An uploaded tile texture (2D, with its mips on the GPU) as BC7 blocks, for addImagery once job.ready(); null: not
+   *  compressed (no encoder, another size). t may be disposed at once. */
+  function encodeImagery(t) {
+    const i = t.image;
+    return bc && i && i.width === IMG && i.height === IMG ? bc.start('bc7s', [t], { w: IMG, h: IMG, levels: LEVELS }) : null;
+  }
+  /** A tile's own BC7 texture from its blocks (the pool is full). */
+  function ownTexture(job) {
+    const t = compressedTexture('bc7s', IMG, IMG, LEVELS);
+    t.anisotropy = aniso();
+    job.copyTo(t);
+    return t;
+  }
+  /** Imagery layer for a tile texture (uploaded 2D texture with its mips on the GPU; BC7 arrays: its encodeImagery job).
+   *  null: no room (keep the 2D texture). */
   function addImagery(t) {
+    if (bc && !t.copyTo) return null;   // (not the tile size: it keeps its own texture)
     if (layersUsed >= capacity()) return null;
     let c = chunks.find((k) => k.free.length && !k.retired);
     if (!c) {
@@ -199,6 +231,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       }
     }
     const layer = c.free.pop();
+    if (bc) { t.copyTo(c.tex, layer); return take(c, layer); }
     const w = t.image && t.image.width, h = t.image && t.image.height;
     if (w !== IMG || h !== IMG) { c.free.push(layer); return null; }
     dst3.set(0, 0, layer);
@@ -206,6 +239,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     // same-size NEAREST blitFramebuffer, which obeys the scissor test (off outside the shadow pass) and may round-trip
     // sRGB by 1 LSB on some drivers; the array never regenerates mips: generateMipmaps false)
     for (let l = 0; l < LEVELS; l++) renderer.copyTextureToTexture(t, c.tex, null, dst3, l, l);
+    return take(c, layer);
+  }
+  function take(c, layer) {
     layersUsed++;
     const img = { chunk: c, layer, u: null };
     c.owners.set(layer, img);
@@ -233,7 +269,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   let sink = null;
   const origin = new THREE.Vector3();
   function releaseCopyAttachments(keep) {
-    if (!keep) return;
+    if (!keep || bc) return;   // (BC7: nothing is copied from array to array)
     if (!sink) {
       sink = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1);
       sink.colorSpace = THREE.SRGBColorSpace;   // (same format family as the chunks: the blit converts nothing)
@@ -252,6 +288,21 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     c.mat.dispose(); c.tex.dispose();
     chunks.splice(chunks.indexOf(c), 1);
   }
+  function moved(img, d, layer) {
+    img.chunk.owners.delete(img.layer); img.chunk.free.push(img.layer);
+    img.chunk = d; img.layer = layer; d.owners.set(layer, img);
+    if (img.u) { img.u.uImgArr.value = d.tex; img.u.uImgLayer.value = layer; }
+  }
+  const moves = [];   // BC7: layers on their way (their blocks are written, not yet copied)
+  function finishMoves() {
+    for (let i = moves.length - 1; i >= 0; i--) {
+      const m = moves[i], kept = m.c.owners.get(m.from) === m.img && !m.d.retired;   // (not evicted meanwhile)
+      if (kept && !m.job.ready()) continue;
+      if (kept) { m.job.copyTo(m.d.tex, m.layer); moved(m.img, m.d, m.layer); } else m.d.free.push(m.layer);
+      m.job.free();
+      moves.splice(i, 1);
+    }
+  }
   function trim(budget = 4) {
     let kept = allocated();
     const cap = capacity();
@@ -260,21 +311,26 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       c.retired = i > 0 && kept - (c.size - 1) >= cap;
       if (c.retired) kept -= c.size - 1; else c.emptySince = -1;
     }
+    if (bc) finishMoves();
     for (const c of chunks.filter((k) => k.retired)) {
       for (const img of [...c.owners.values()]) {
-        if (budget <= 0) break;
+        if (budget <= 0 || (bc && !bc.has('bc7layer'))) break;
+        if (bc && moves.some((m) => m.img === img)) continue;
         const d = chunks.find((k) => !k.retired && k.free.length);
         if (!d) break;
         const layer = d.free.pop();
+        if (bc) {   // (blocks cannot be copied from texture to texture: the layer is written again, block by block the same picture)
+          moves.push({ img, from: img.layer, c, d, layer, job: bc.start('bc7layer', [c.tex], { w: IMG, h: IMG, levels: LEVELS, layer: img.layer }) });
+          budget--;
+          continue;
+        }
         for (let l = 0; l < LEVELS; l++) {
           const s = IMG >> l;
           box.min.set(0, 0, img.layer); box.max.set(s, s, img.layer + 1);
           dst3.set(0, 0, layer);
           renderer.copyTextureToTexture(c.tex, d.tex, box, dst3, l, l);
         }
-        c.owners.delete(img.layer); c.free.push(img.layer);
-        img.chunk = d; img.layer = layer; d.owners.set(layer, img);
-        if (img.u) { img.u.uImgArr.value = d.tex; img.u.uImgLayer.value = layer; }
+        moved(img, d, layer);
         budget--;
       }
       // released once a fill() has run since it emptied: the last fill() may still draw its moved tiles from it
@@ -366,7 +422,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   }
 
   return {
-    addImagery, freeImagery, addGeometry, freeGeometry, fill, layerUniforms, trim, setAniso,
+    addImagery, encodeImagery, ownTexture, compressed: !!bc, freeImagery, addGeometry, freeGeometry, fill, layerUniforms, trim, setAniso,
     slotsFree: () => freeSlots.length,
     slots,
     materials: () => chunks.map((c) => c.mat),
@@ -379,6 +435,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
         if (i < all.length - 1) { g.deleteAttribute('aIJ'); g.deleteAttribute('normal'); }   // (shared by the chunks: deleted with the last one)
         mesh.removeFromParent(); g.dispose(); mesh.dispose();
       });
+      for (const m of moves.splice(0)) m.job.free();
       for (const c of chunks) { c.mat.dispose(); c.tex.dispose(); }
       chunks.length = 0;
       geoH.dispose(); geoN.dispose(); tmpH.dispose(); tmpN.dispose();

@@ -1,0 +1,495 @@
+// Block compression on the graphics card, while the game runs (WebGL 2, desktop classes; ?bc=0 turns it off).
+//
+// The big standalone textures (terrain imagery, the city's facade atlas, the airport pavements, the water depth map) come
+// as WebP / JPEG / PNG: small to download, but 4 bytes per texel on the card. A KTX2 copy would be 1 byte per texel and
+// three to five times the download (docs/perf/ktx2-inventory.md). So the picture is downloaded as before, uploaded once,
+// and a fragment shader writes it as BC7 (colour, also with alpha) or BC5 (two channels): each output pixel (RGBA32UI) is
+// one 4x4 block. The blocks go into a pixel buffer and from there into the compressed texture, without passing through
+// the page's memory; the uncompressed copy is deleted. A quarter of the memory and of the texture bandwidth, no extra
+// download. BC7: mode 6 (one line through colour and alpha, 16 steps) or, where that fits badly, mode 5 (alpha, or one
+// other channel, on a line of its own). BC5: 8 steps between two 8-bit ends per channel, for data that changes smoothly.
+//
+// Direct3D 11 (Windows) keeps pixel buffers in system memory and would wait for the card if they were used at once: a job
+// therefore carries a fence, and its blocks are copied when ready() says so (a frame or two later).
+// Nothing here is trusted blindly: a test picture goes through the whole path first (selfTest); a driver that gets it
+// wrong, or one without the formats (EXT_texture_compression_bptc / _rgtc), leaves encoder.ok false and every caller on
+// its uncompressed path.
+import * as THREE from 'three';
+
+const VERT = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+
+const HEAD = /* glsl */`#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D uA;
+#ifdef TWO
+uniform sampler2D uB;
+#endif
+#ifdef LAYER
+uniform highp sampler2DArray uL;
+uniform int uLayer;
+#endif
+uniform int uLod;
+uniform ivec4 uRect;     // the picture's part to encode, in texels of this level: x, y, width, height
+uniform int uTop;        // the first row of blocks it is drawn at
+out uvec4 o;
+vec4 P[16];
+vec4 toBytes(vec4 c) {
+#ifdef SRGB
+  c.rgb = mix(1.055 * pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, c.rgb * 12.92, vec3(lessThanEqual(c.rgb, vec3(0.0031308))));
+#endif
+  return clamp(c, 0.0, 1.0) * 255.0;
+}
+void load() {
+  ivec2 b = (ivec2(gl_FragCoord.xy) - ivec2(0, uTop)) * 4;
+  for (int i = 0; i < 16; i++) {
+    ivec2 t = uRect.xy + min(b + ivec2(i & 3, i >> 2), uRect.zw - 1);
+#ifdef LAYER
+    vec4 c = toBytes(texelFetch(uL, ivec3(t, uLayer), uLod));
+#else
+    vec4 c = toBytes(texelFetch(uA, t, uLod));
+#endif
+#ifdef BLUE
+    c.rg = c.bb;
+#endif
+#ifdef TWO
+    vec4 d = texelFetch(uB, t, uLod) * 255.0;
+    c = PICK;
+#endif
+    P[i] = c;
+  }
+}`;
+
+const BC5 = /* glsl */`
+uvec2 channel(int k) {
+  float hi = 0.0, lo = 255.0;
+  for (int i = 0; i < 16; i++) { float v = P[i][k]; hi = max(hi, v); lo = min(lo, v); }
+  uint a = uint(hi + 0.5), b = uint(lo + 0.5);
+  uvec2 w = uvec2(a | (b << 8), 0u);
+  if (a > b) for (int i = 0; i < 16; i++) {
+    int s = clamp(int((float(a) - P[i][k]) * 7.0 / float(a - b) + 0.5), 0, 7);
+    uint c = s == 0 ? 0u : s == 7 ? 1u : uint(s + 1);
+    int at = 16 + 3 * i;
+    if (at < 32) { w.x |= c << at; if (at > 29) w.y |= c >> (32 - at); } else w.y |= c << (at - 32);
+  }
+  return w;
+}
+void main() { load(); o = uvec4(channel(0), channel(1)); }`;
+
+const BC7 = /* glsl */`
+float gErr;
+uvec4 gOut;
+// the direction the 16 colours spread along (their covariance matrix's main axis), with the channels of m only
+void line(vec4 m, out vec4 e0, out vec4 e1) {
+  vec4 mean = vec4(0.0), lo = vec4(255.0), hi = vec4(0.0);
+  for (int i = 0; i < 16; i++) { mean += P[i]; lo = min(lo, P[i]); hi = max(hi, P[i]); }
+  mean = mean / 16.0 * m;
+  vec4 cx = vec4(0.0), cy = vec4(0.0), cz = vec4(0.0), cw = vec4(0.0);
+  for (int i = 0; i < 16; i++) { vec4 d = P[i] * m - mean; cx += d * d.x; cy += d * d.y; cz += d * d.z; cw += d * d.w; }
+  // start from the widest channel's own row: never at right angles to the main axis
+  vec4 var = vec4(cx.x, cy.y, cz.z, cw.w);
+  float top = max(max(var.x, var.y), max(var.z, var.w));
+  vec4 a = top == var.x ? cx : top == var.y ? cy : top == var.z ? cz : cw;
+  if (top < 0.001) { e0 = e1 = mean; return; }
+  for (int k = 0; k < 5; k++) { a /= max(max(abs(a.x), abs(a.y)), max(abs(a.z), abs(a.w))); a = vec4(dot(cx, a), dot(cy, a), dot(cz, a), dot(cw, a)); }
+  a = normalize(a);
+  float t0 = 1e9, t1 = -1e9;
+  for (int i = 0; i < 16; i++) { float t = dot(P[i] * m - mean, a); t0 = min(t0, t); t1 = max(t1, t); }
+  e0 = clamp(mean + a * t0, 0.0, 255.0); e1 = clamp(mean + a * t1, 0.0, 255.0);
+}
+float weight4(int i) { return float((i * 64 + 7) / 15); }     // 0 4 9 13 17 21 26 30 34 38 43 47 51 55 60 64
+float weight2(int i) { return i == 0 ? 0.0 : i == 1 ? 21.0 : i == 2 ? 43.0 : 64.0; }
+// 7 bits per channel and one shared low bit; fully opaque (and fully clear) ends stay exact
+uvec4 ends6(vec4 e, bool opaque, bool clear, out uint p) {
+  vec4 q0 = clamp(floor(e * 0.5 + 0.5), 0.0, 127.0), q1 = clamp(floor((e - 1.0) * 0.5 + 0.5), 0.0, 127.0);
+  vec4 d0 = q0 * 2.0 - e, d1 = q1 * 2.0 + 1.0 - e;
+  p = opaque || (!clear && dot(d1, d1) < dot(d0, d0)) ? 1u : 0u;
+  return uvec4(p == 1u ? q1 : q0);
+}
+void mode6() {
+  bool opaque = true, clear = true;
+  for (int i = 0; i < 16; i++) { if (P[i].a < 254.5) opaque = false; if (P[i].a > 0.5) clear = false; }
+  vec4 e0, e1;
+  line(vec4(1.0), e0, e1);
+  for (int pass = 0; pass < 3; pass++) {
+    uint p0, p1;
+    uvec4 q0 = ends6(e0, opaque, clear, p0), q1 = ends6(e1, opaque, clear, p1);
+    vec4 v0 = vec4(q0 * 2u + p0), v1 = vec4(q1 * 2u + p1), d = v1 - v0;
+    float dd = max(dot(d, d), 0.0001), err = 0.0, aa = 0.0, ab = 0.0, bb = 0.0;
+    vec4 x = vec4(0.0), y = vec4(0.0);
+    uint lo = 0u, hi = 0u;
+    bool turn = false;
+    for (int i = 0; i < 16; i++) {
+      int k = clamp(int(dot(P[i] - v0, d) / dd * 15.0 + 0.5), 0, 15);
+      float w = weight4(k);
+      vec4 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i];
+      err += dot(r, r);
+      w /= 64.0;
+      aa += (1.0 - w) * (1.0 - w); ab += w * (1.0 - w); bb += w * w;
+      x += P[i] * (1.0 - w); y += P[i] * w;
+      if (i == 0) turn = k > 7;       // (the first index has no top bit: the ends change places)
+      if (turn) k = 15 - k;
+      if (i < 8) lo |= uint(k) << (i * 4); else hi |= uint(k) << ((i - 8) * 4);
+    }
+    if (err < gErr) {
+      gErr = err;
+      if (turn) { uvec4 t = q0; q0 = q1; q1 = t; uint s = p0; p0 = p1; p1 = s; }
+      gOut = uvec4(64u | (q0.r << 7) | (q1.r << 14) | (q0.g << 21) | (q1.g << 28),
+        (q1.g >> 4) | (q0.b << 3) | (q1.b << 10) | (q0.a << 17) | (q1.a << 24) | (p0 << 31),
+        p1 | ((lo & 7u) << 1) | (lo & 0xfffffff0u), hi);
+    }
+    float det = aa * bb - ab * ab;     // least squares: the best ends for these steps
+    if (err < 0.5 || abs(det) < 0.0001) break;
+    e0 = clamp((x * bb - y * ab) / det, 0.0, 255.0); e1 = clamp((y * aa - x * ab) / det, 0.0, 255.0);
+  }
+}
+uvec3 to7(vec3 e) { return uvec3(clamp(floor(e * 127.0 / 255.0 + 0.5), 0.0, 127.0)); }
+vec4 swap(vec4 c, int rot) { return rot == 1 ? c.agbr : rot == 2 ? c.rabg : rot == 3 ? c.rgab : c; }
+// one channel (rot 0: alpha; 1, 2, 3: red, green, blue, changing places with alpha) on a line of its own, 4 steps each
+void mode5(int rot) {
+  for (int i = 0; i < 16; i++) P[i] = swap(P[i], rot);
+  vec4 e0, e1;
+  line(vec4(1.0, 1.0, 1.0, 0.0), e0, e1);
+  float a0 = 255.0, a1 = 0.0;
+  for (int i = 0; i < 16; i++) { a0 = min(a0, P[i].a); a1 = max(a1, P[i].a); }
+  for (int pass = 0; pass < 2; pass++) {
+    uvec3 q0 = to7(e0.rgb), q1 = to7(e1.rgb);
+    vec3 v0 = vec3((q0 << 1) | (q0 >> 6)), v1 = vec3((q1 << 1) | (q1 >> 6)), d = v1 - v0;
+    float b0 = floor(a0 + 0.5), b1 = floor(a1 + 0.5), dd = max(dot(d, d), 0.0001), da = b1 - b0, err = 0.0;
+    vec3 s = vec3(0.0), sa = vec3(0.0), x = vec3(0.0), y = vec3(0.0);
+    vec2 za = vec2(0.0);
+    uint kc = 0u, ka = 0u;
+    for (int i = 0; i < 16; i++) {
+      int c = clamp(int(dot(P[i].rgb - v0, d) / dd * 3.0 + 0.5), 0, 3), a = abs(da) < 0.5 ? 0 : clamp(int((P[i].a - b0) / da * 3.0 + 0.5), 0, 3);
+      float w = weight2(c), wa = weight2(a);
+      vec3 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i].rgb;
+      float ra = floor((b0 * (64.0 - wa) + b1 * wa + 32.0) / 64.0) - P[i].a;
+      err += dot(r, r) + ra * ra;
+      w /= 64.0; wa /= 64.0;
+      s += vec3((1.0 - w) * (1.0 - w), w * (1.0 - w), w * w); x += P[i].rgb * (1.0 - w); y += P[i].rgb * w;
+      sa += vec3((1.0 - wa) * (1.0 - wa), wa * (1.0 - wa), wa * wa); za += P[i].a * vec2(1.0 - wa, wa);
+      kc |= uint(c) << (i * 2); ka |= uint(a) << (i * 2);
+    }
+    if (err < gErr) {
+      gErr = err;
+      uint A0 = uint(b0), A1 = uint(b1);
+      if ((kc & 2u) != 0u) { uvec3 t = q0; q0 = q1; q1 = t; kc = ~kc; }
+      if ((ka & 2u) != 0u) { uint t = A0; A0 = A1; A1 = t; ka = ~ka; }
+      kc = (kc & 1u) | ((kc >> 2) << 1); ka = (ka & 1u) | ((ka >> 2) << 1);
+      gOut = uvec4(32u | (uint(rot) << 6) | (q0.r << 8) | (q1.r << 15) | (q0.g << 22) | (q1.g << 29),
+        (q1.g >> 3) | (q0.b << 4) | (q1.b << 11) | (A0 << 18) | (A1 << 26), (A1 >> 6) | (kc << 2), (kc >> 30) | (ka << 1));
+    }
+    float det = s.x * s.z - s.y * s.y, dea = sa.x * sa.z - sa.y * sa.y;
+    if (abs(det) > 0.0001) { e0.rgb = clamp((x * s.z - y * s.y) / det, 0.0, 255.0); e1.rgb = clamp((y * s.x - x * s.y) / det, 0.0, 255.0); }
+    if (abs(dea) > 0.0001) { a0 = clamp((za.x * sa.z - za.y * sa.y) / dea, 0.0, 255.0); a1 = clamp((za.y * sa.x - za.x * sa.y) / dea, 0.0, 255.0); }
+  }
+  for (int i = 0; i < 16; i++) P[i] = swap(P[i], rot);
+}
+void main() {
+  load();
+  gErr = 1e12; gOut = uvec4(0u);
+  mode6();
+  if (gErr > 24.0) {
+#ifdef TWO
+    for (int r = 0; r < 4; r++) mode5(r);
+#else
+    float lo = 255.0, hi = 0.0;
+    for (int i = 0; i < 16; i++) { lo = min(lo, P[i].a); hi = max(hi, P[i].a); }
+    if (hi - lo > 1.5) mode5(0);
+#endif
+  }
+  o = gOut;
+}`;
+
+/** What to write: format, defines, body. bc7: rgba; bc7s: the same from an sRGB texture; bc7two: the first texture's rgb
+ *  and the second's blue; bc7layer: a layer of an sRGB array (compiled when first asked for); bc5: red and green;
+ *  bc5blue: blue, in both channels. */
+const KINDS = {
+  bc7: { three: THREE.RGBA_BPTC_Format, defines: '', body: BC7 },
+  bc7s: { three: THREE.RGBA_BPTC_Format, defines: '#define SRGB\n', body: BC7, srgb: true },
+  bc7two: { three: THREE.RGBA_BPTC_Format, defines: '#define TWO\n#define PICK vec4(c.rgb, d.b)\n', body: BC7 },
+  bc5: { three: THREE.RED_GREEN_RGTC2_Format, defines: '', body: BC5 },
+  bc5blue: { three: THREE.RED_GREEN_RGTC2_Format, defines: '#define BLUE\n', body: BC5 },
+  bc7layer: { three: THREE.RGBA_BPTC_Format, defines: '#define SRGB\n#define LAYER\n', body: BC7, srgb: true, rare: true },
+};
+const BLOCK = 16;   // bytes, both formats
+const side = (n, l) => Math.max(1, n >> l), blocks = (n) => Math.ceil(n / 4);
+
+/** Bytes and offsets of a mip chain of `count` equal pictures (w x h), level by level, the pictures of a level together. */
+export function chainLayout(w, h, levels, count = 1) {
+  const parts = [];
+  let at = 0;
+  for (let l = 0; l < levels; l++) {
+    const pw = side(w, l), ph = side(h, l), bytes = blocks(pw) * blocks(ph) * BLOCK * count;
+    parts.push({ level: l, w: pw, h: ph, bw: blocks(pw), bh: blocks(ph), at, bytes });
+    at += bytes;
+  }
+  return { parts, bytes: at };
+}
+
+/** An empty compressed texture (storage only, filled by a job's copyTo): 2D, or an array with `depth` layers. */
+export function compressedTexture(kind, w, h, levels, depth = 0) {
+  const mips = Array.from({ length: levels }, (_, l) => ({ data: null, width: side(w, l), height: side(h, l) }));
+  const t = depth ? new THREE.CompressedArrayTexture(mips, w, h, depth, KINDS[kind].three) : new THREE.CompressedTexture(mips, w, h, KINDS[kind].three);
+  t.colorSpace = KINDS[kind].srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.minFilter = levels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.source.dataReady = false;   // (three allocates, never uploads)
+  t.needsUpdate = true;
+  return t;
+}
+
+const off = (() => { try { return typeof location !== 'undefined' && new URLSearchParams(location.search).get('bc') === '0'; } catch { return false; } })();
+const made = new WeakMap();
+/**
+ * The page's encoder for this renderer (made on the first call: its shaders compile in the background).
+ *   ready            Promise<boolean>: tested and usable
+ *   ok               the same once known (false until then)
+ *   start(kind, sources, { w, h, levels, at })  → job. sources: uploaded THREE textures with their mip chain (one, or two
+ *                    for bc7two); at: [[x, y], …] of the pictures (w x h each) inside them, default the whole texture;
+ *                    base: the level of the source that becomes level 0 (w, h: its size)
+ *   job.ready()      may its blocks be copied without waiting? · job.done: the same as a promise
+ *   job.copyTo(texture, layer = 0)   a compressedTexture of the same size and levels · job.free()
+ */
+export function blockEncoder(renderer) {
+  if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext) return NONE;
+  let e = made.get(renderer);
+  if (!e) { try { e = create(renderer); } catch (x) { console.warn('[bc]', x); e = NONE; } made.set(renderer, e); }
+  return e;
+}
+/**
+ * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 instead of an upload: in place, so nobody else
+ * has to know. t's own colour space, flipY and sampling stay; an earlier, smaller picture of it is dropped when the new
+ * one is there. image: a decoded picture (closed here). Resolves once t is ready to draw.
+ */
+export async function compressInto(renderer, encoder, t, image) {
+  const w = image.width, h = image.height, levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
+  const kind = t.colorSpace === THREE.SRGBColorSpace ? 'bc7s' : 'bc7', whole = new THREE.Texture(image);
+  whole.colorSpace = t.colorSpace; whole.flipY = t.flipY; whole.premultiplyAlpha = t.premultiplyAlpha;
+  whole.minFilter = THREE.LinearMipmapLinearFilter;
+  whole.needsUpdate = true;
+  renderer.initTexture(whole);
+  const job = encoder.start(kind, [whole], { w, h, levels });
+  whole.dispose();
+  if (image.close) image.close();
+  await job.done;
+  t.dispose();   // (its storage has another format or size)
+  const c = compressedTexture(kind, w, h, levels);
+  t.isCompressedTexture = true;
+  t.source = c.source; t.mipmaps = c.mipmaps; t.format = c.format;
+  t.minFilter = c.minFilter; t.generateMipmaps = false;
+  t.needsUpdate = true;
+  job.copyTo(t);
+  job.free();
+  return t;
+}
+
+/** The encoder where it is worth it and tested, else null: desktop classes with a real graphics card (phones and tablets have
+ *  no BC formats and get smaller files instead; a software renderer would encode on the processor). */
+export async function desktopEncoder(renderer, quality) {
+  if (['phone', 'tablet', 'software'].includes(quality && quality.deviceClass)) return null;
+  const e = blockEncoder(renderer);
+  return (await e.ready) ? e : null;
+}
+const NONE = { ok: false, ready: Promise.resolve(false), stats: { jobs: 0 } };
+
+function create(renderer) {
+  const gl = renderer.getContext();
+  if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) return NONE;
+  // (asked through three, which then knows them too)
+  if (!renderer.extensions.has('EXT_texture_compression_bptc') || !renderer.extensions.has('EXT_texture_compression_rgtc')) return NONE;
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  const programs = {};
+  const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const program = (frag) => {
+    const p = gl.createProgram(), v = compile(gl.VERTEX_SHADER, VERT), f = compile(gl.FRAGMENT_SHADER, frag);
+    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+    return { p, v, f, u: null };
+  };
+  const make = (k) => program(HEAD.replace('precision', KINDS[k].defines + 'precision') + KINDS[k].body);
+  for (const k in KINDS) if (!KINDS[k].rare) programs[k] = make(k);
+  const checker = program(`#version 300 es
+precision highp float; uniform sampler2D uA; uniform int uTop; out vec4 o;
+void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`);
+  const linked = (x) => {
+    if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) { console.warn('[bc] shader', gl.getProgramInfoLog(x.p), gl.getShaderInfoLog(x.f)); return false; }
+    gl.deleteShader(x.v); gl.deleteShader(x.f);
+    x.u = Object.fromEntries(['uA', 'uB', 'uL', 'uLayer', 'uLod', 'uRect', 'uTop'].map((n) => [n, gl.getUniformLocation(x.p, n)]));
+    return true;
+  };
+  const vao = gl.createVertexArray(), fbo = gl.createFramebuffer(), nearest = gl.createSampler();
+  gl.samplerParameteri(nearest, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+  gl.samplerParameteri(nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+  // the picture the blocks are drawn into: one for the terrain tiles' size (kept), larger ones for the time of a job
+  const KEEP = 128;
+  let small = null;
+  const target = (w, h) => {
+    if (w <= KEEP && h <= KEEP && small) return small;
+    const t = gl.createTexture(), sw = w <= KEEP && h <= KEEP ? KEEP : w, sh = w <= KEEP && h <= KEEP ? KEEP : h;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, sw, sh);
+    if (sw === KEEP && sh === KEEP) small = t;
+    return t;
+  };
+  const pools = new Map();   // bytes → free pixel buffers (one size per kind of tile)
+  const buffer = (bytes) => {
+    const b = pools.get(bytes)?.pop();
+    if (b) return b;
+    const n = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, n);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_COPY);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    return n;
+  };
+  const giveBack = (b, bytes) => {
+    const p = pools.get(bytes) || pools.set(bytes, []).get(bytes);
+    if (bytes < 1e6 && p.length < 8) p.push(b); else gl.deleteBuffer(b);
+  };
+  const stats = { jobs: 0, bytes: 0, ms: 0 };
+  const glTexture = (t) => renderer.properties.get(t).__webglTexture;
+  const fenceDone = (f) => { const s = gl.getSyncParameter(f, gl.SYNC_STATUS); return s === gl.SIGNALED || gl.isContextLost(); };
+
+  const compiled = (x) => !parallel || gl.getProgramParameter(x.p, parallel.COMPLETION_STATUS_KHR);
+  /** May start(kind) run without waiting for the compiler? (the rare kinds; asking starts it) */
+  function has(kind) {
+    const x = programs[kind] ||= make(kind);
+    if (!x.u && compiled(x) && !linked(x)) x.u = {};
+    return !!x.u;
+  }
+  function start(kind, sources, { w, h, levels, at = [[0, 0]], base = 0, layer = 0 }) {
+    const t0 = performance.now(), prog = programs[kind], n = at.length;
+    const { parts, bytes } = chainLayout(w, h, levels, n);
+    const buf = buffer(bytes), rt = target(parts[0].bw, parts[0].bh * n);
+    gl.bindVertexArray(vao);
+    gl.useProgram(prog.p);
+    sources.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(s.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, glTexture(s)); gl.bindSampler(i, nearest); });
+    gl.uniform1i(prog.u.uA || prog.u.uL, 0);
+    if (prog.u.uL) gl.uniform1i(prog.u.uLayer, layer);
+    if (prog.u.uB) gl.uniform1i(prog.u.uB, 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rt, 0);
+    for (const cap of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.POLYGON_OFFSET_FILL, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.RASTERIZER_DISCARD]) gl.disable(cap);
+    gl.colorMask(true, true, true, true);
+    for (const p of [gl.PACK_ROW_LENGTH, gl.PACK_SKIP_ROWS, gl.PACK_SKIP_PIXELS]) gl.pixelStorei(p, 0);
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    for (const p of parts) {
+      gl.uniform1i(prog.u.uLod, base + p.level);
+      for (let i = 0; i < n; i++) {   // (one under the other: a level is then one piece of the buffer)
+        gl.viewport(0, i * p.bh, p.bw, p.bh);
+        gl.uniform1i(prog.u.uTop, i * p.bh);
+        gl.uniform4i(prog.u.uRect, at[i][0] >> p.level, at[i][1] >> p.level, p.w, p.h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      gl.readPixels(0, 0, p.bw, p.bh * n, gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at);
+    }
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    sources.forEach((s, i) => gl.bindSampler(i, null));
+    if (rt !== small) gl.deleteTexture(rt);
+    let fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    renderer.resetState();
+    stats.jobs++; stats.bytes += bytes; stats.ms += performance.now() - t0;
+    const job = {
+      kind, bytes,
+      ready() { if (fence && fenceDone(fence)) { gl.deleteSync(fence); fence = null; } return !fence; },
+      get done() { return new Promise((r) => { const look = () => (job.ready() ? r() : setTimeout(look, 4)); look(); }); },
+      copyTo(texture, layer = 0) {
+        const t1 = performance.now();
+        renderer.initTexture(texture);
+        const arr = !!texture.isCompressedArrayTexture, T = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+        const ext = gl.getExtension(kind.startsWith('bc5') ? 'EXT_texture_compression_rgtc' : 'EXT_texture_compression_bptc');
+        const fmt = kind.startsWith('bc5') ? ext.COMPRESSED_RED_GREEN_RGTC2_EXT : KINDS[kind].srgb ? ext.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : ext.COMPRESSED_RGBA_BPTC_UNORM_EXT;
+        renderer.state.activeTexture(gl.TEXTURE0);
+        renderer.state.bindTexture(T, glTexture(texture));
+        gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
+        for (const p of parts) {
+          if (arr) gl.compressedTexSubImage3D(T, p.level, 0, 0, layer, p.w, p.h, n, fmt, p.bytes, p.at);
+          else gl.compressedTexSubImage2D(T, p.level, 0, 0, p.w, p.h, fmt, p.bytes, p.at);
+        }
+        gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+        stats.ms += performance.now() - t1;
+      },
+      free() { if (fence) { gl.deleteSync(fence); fence = null; } giveBack(buf, bytes); },
+    };
+    return job;
+  }
+
+  /** A picture with slopes, edges and changing alpha through every program and back: within a few steps of 255? */
+  async function selfTest() {
+    const N = 16, px = new Uint8Array(N * N * 4);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px.set([40 + 9 * x, 200 - 6 * y, y < 8 ? 90 : 30 + 4 * x, x < 8 ? 255 : y > 9 ? 0 : 180], (y * N + x) * 4);
+    const src = (srgb) => {
+      const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
+      renderer.initTexture(t);
+      return t;
+    };
+    const plain = src(false), srgb = src(true), out = gl.createTexture(), used = [plain, srgb];
+    gl.bindTexture(gl.TEXTURE_2D, out);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, N, N * 4);
+    renderer.resetState();
+    while (gl.getError() !== gl.NO_ERROR) { /* (errors of others) */ }
+    const kinds = ['bc7', 'bc7s', 'bc7two', 'bc5'], jobs = kinds.map((k) => start(k, k === 'bc7s' ? [srgb] : k === 'bc7two' ? [plain, plain] : [plain], { w: N, h: N, levels: 3 }));
+    await Promise.all(jobs.map((j) => j.done));
+    const texs = kinds.map((k, i) => { const t = compressedTexture(k, N, N, 3); jobs[i].copyTo(t); jobs[i].free(); used.push(t); return t; });
+    gl.bindVertexArray(vao); gl.useProgram(checker.p); gl.uniform1i(checker.u.uA, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, out, 0);
+    for (const cap of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(cap);
+    gl.activeTexture(gl.TEXTURE0);
+    const got = [];
+    for (let i = 0; i < 4; i++) {   // (one under the other, read back at once)
+      gl.viewport(0, i * N, N, N);
+      gl.uniform1i(checker.u.uTop, i * N);
+      gl.bindTexture(gl.TEXTURE_2D, glTexture(texs[i]));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    const read = gl.createBuffer();
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, read);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, N * N * 16, gl.STREAM_READ);
+    gl.readPixels(0, 0, N, N * 4, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    renderer.resetState();
+    await new Promise((r) => { const look = () => (fenceDone(f) ? r() : setTimeout(look, 4)); look(); });
+    gl.deleteSync(f);
+    const back = new Uint8Array(N * N * 16);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, read);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, back);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const err = gl.getError();
+    gl.deleteTexture(out); gl.deleteBuffer(read);
+    for (const t of used) t.dispose();
+    const lin = (v) => { const c = v / 255; return Math.round(255 * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); };
+    const want = [(p) => p, (p) => [lin(p[0]), lin(p[1]), lin(p[2]), p[3]], (p) => [p[0], p[1], p[2], p[2]], (p) => [p[0], p[1], 0, 255]];
+    for (let i = 0; i < 4; i++) {
+      let worst = 0, sum = 0;
+      for (let k = 0; k < N * N; k++) {
+        const w = want[i]([...px.subarray(k * 4, k * 4 + 4)]);
+        for (let c = 0; c < 4; c++) { const d = Math.abs(w[c] - back[(i * N * N + k) * 4 + c]); worst = Math.max(worst, d); sum += d; }
+      }
+      got.push([kinds[i], worst, +(sum / (N * N * 4)).toFixed(2)]);
+    }
+    stats.test = got;
+    return err === gl.NO_ERROR && got.every(([, worst, mean]) => worst <= 40 && mean <= 4);
+  }
+
+  const enc = { ok: false, ready: null, start, has, stats };
+  enc.ready = (async () => {
+    const all = [...Object.values(programs), checker];
+    while (!all.every(compiled) && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 5));
+    if (gl.isContextLost() || !all.map(linked).every(Boolean)) return false;
+    enc.ok = await selfTest();
+    if (!enc.ok) console.warn('[bc] self test failed, textures stay uncompressed', JSON.stringify(stats.test));
+    return enc.ok;
+  })().catch((e) => { console.warn('[bc]', e); return false; });
+  return enc;
+}

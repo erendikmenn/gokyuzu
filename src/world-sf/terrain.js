@@ -14,6 +14,7 @@ import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, blendTile } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
+import { compressedTexture, desktopEncoder } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
@@ -94,6 +95,7 @@ export async function createTerrain(ctx) {
   const focus = ctx.focus || { x: 0, z: 0 };
   const q = new URLSearchParams(location.search);
   const other = ctx.map && ctx.map.id !== 'sf';   // another map (src/maps/index.js): its own terrain directory
+  const encoderP = desktopEncoder(renderer, ctx.quality);   // (compiles while the index loads)
   if (ctx.map) BASE = new URL(`../../${ctx.map.assets}terrain/`, import.meta.url).href;
   terrainMaterialState.ocean = other ? ctx.map.oceanGLSL || null : null;
   let tree;
@@ -171,8 +173,8 @@ export async function createTerrain(ctx) {
   // 10 KB). Sampler settings as before, so the settled image is the same.
   // The bathymetry (depth + shore distance) is part of the start: its upload (a 4096² texture is 64 MB, 84-160 ms in
   // one call) happens behind the loading screen instead of in flight. Per device class (packs.json): desktops the
-  // 4096² original (32 m per texel), tablets its 2048² mip, phones its 1024² mip (85 / 21 / 5 MB of GPU memory;
-  // 1.4 / 0.3 / 0.1 MB to download); all smooth fields sampled with mip-mapping.
+  // 4096² original (32 m per texel), tablets and the low preset its 2048² mip, phones its 1024² mip (1.4 / 0.3 / 0.1 MB to
+  // download; 85 / 21 / 5 MB of GPU memory, with a block encoder a quarter); all smooth fields sampled with mip-mapping.
   const flat = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
   const depthTex = flat(150, 255, 0);   // ~20 m deep, far from shore
   const setupWaves = (t) => {
@@ -197,7 +199,7 @@ export async function createTerrain(ctx) {
   };
   // bathymetry: decoded off the main thread (an <img> is decoded again at upload: ~110 ms vs ~15 ms, same texels)
   const wcls = ctx.quality && ctx.quality.deviceClass, wp = (ctx.packs && ctx.packs.terrain) || {};
-  const wvar = wcls === 'phone' ? wp.waterDepthTiny || wp.waterDepthSmall : wcls === 'tablet' ? wp.waterDepthSmall : null;
+  const wvar = wcls === 'phone' ? wp.waterDepthTiny || wp.waterDepthSmall : wcls === 'tablet' || ctx.quality?.id === 'low' ? wp.waterDepthSmall : null;
   let waterDone = false;
   const waterP = assetData(wvar && ctx.assets ? ctx.assets + wvar : BASE + 'water_depth.png', 'blob')
     .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
@@ -211,6 +213,8 @@ export async function createTerrain(ctx) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
+  const encoder = await encoderP;
+  if (encoder && (index.depthInset || index.depthInsets || /uDepthTex.*\.b\b/.test(terrainMaterialState.ocean || ''))) shared.uDepthB = { value: depthTex };   // (as flat as the depth until it is there)
   if (isFar(ctx.map?.region)) shared.uSfAnchor = { value: new THREE.Vector2() };   // (before any material is made)
   // Optional local shore inside an unused margin of the *same* depth atlas.
   // Pixel-centre offsets stay aligned when the phone texture is downsampled.
@@ -290,6 +294,20 @@ export async function createTerrain(ctx) {
       : loadNightGround(BASE, renderer, shared, device, io);
     lights.then((t) => { nightRings = t?.userData.rings || null; }).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
   }
+  /** The depth map in blocks: depth and shore distance (BC5), the blue channel at half the size in a second texture. */
+  async function compressDepth(t) {
+    const { width: w, height: h } = t.image, levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
+    const write = async (kind, uniform, base) => {
+      const size = { w: w >> base, h: h >> base, levels: levels - base }, job = encoder.start(kind, [t], { ...size, base });
+      await job.done;
+      const c = compressedTexture(kind, size.w, size.h, size.levels);
+      job.copyTo(c); job.free();
+      uniform.value = c;
+    };
+    await Promise.all([write('bc5', shared.uDepthTex, 0), shared.uDepthB && write('bc5blue', shared.uDepthB, 1)]);
+    t.dispose();
+    if (t.image && t.image.close) t.image.close();
+  }
   waterP.then((bmp) => {
     if (bmp && !disposed) {
       const t = new THREE.Texture(bmp);
@@ -299,7 +317,7 @@ export async function createTerrain(ctx) {
       t.magFilter = THREE.LinearFilter;
       t.needsUpdate = true;
       try { renderer.initTexture(t); } catch { /* uploaded at first use */ }
-      shared.uDepthTex.value = t;
+      return encoder ? compressDepth(t) : (shared.uDepthTex.value = t);
     }
   }).catch(() => { /* connection lost: the start fails elsewhere; flat water depth meanwhile */ }).finally(() => { waterDone = true; });
   // baked terrain shadows are valid only for the sun they were computed for
@@ -327,7 +345,7 @@ export async function createTerrain(ctx) {
   // full: its program is not prewarmed then and compiles at that moment.)
   const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
     ? createTerrainBatch({
-      renderer, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
+      renderer, encoder, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
       smallAllocations: smallTerrainArrays(detectDevice()) ? () => ctx.playable === true : null,
       maxSlots: Math.floor(queryNumber(q, 'terrainslots', Infinity, 1, 1e6)),   // (test switch: a small atlas, tile meshes when it is full)
       aniso: () => Math.min(qual.aniso, maxAniso), parent: object,
@@ -528,10 +546,33 @@ export async function createTerrain(ctx) {
     return s;
   }
 
+  /** BC7 imagery (terrain-batch.js): the tile's picture onto the card and into blocks; it is built once they are ready. */
+  function encodeTile(n) {
+    const b = n.bitmap, t = new THREE.Texture(b);
+    if (b.isTexture || b.width !== 512 || b.height !== 512) return false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.flipY = t.premultiplyAlpha = false;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    const tt = performance.now();
+    renderer.initTexture(t);
+    n.enc = batch.encodeImagery(t);
+    t.dispose();
+    if (n.enc) { n.bitmap = null; if (b.close) b.close(); }
+    prof.tex = Math.max(prof.tex || 0, performance.now() - tt);
+    return !!n.enc;
+  }
+
   function buildNode(n) {
     if (n.bitmap && !hasImg(n)) { if (n.bitmap.close) n.bitmap.close(); n.bitmap = null; }   // level dropped by quality
+    if (n.enc && !hasImg(n)) { n.enc.free(); n.enc = null; }
     // texture
-    if (n.bitmap) {
+    if (n.enc) {   // (its picture was uploaded and written as blocks: encodeTile)
+      const pooled = batch.addImagery(n.enc);
+      if (pooled) n.bimgOwn = pooled; else n.tex = batch.ownTexture(n.enc);
+      n.enc.free(); n.enc = null;
+      texCount++;
+    } else if (n.bitmap) {
       const ready = n.bitmap.isTexture;   // KTX2 slice tile: already a CompressedTexture with its mip chain
       const t = ready ? n.bitmap : new THREE.Texture(n.bitmap);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -801,7 +842,8 @@ export async function createTerrain(ctx) {
     let k = 0, tex = 0;
     while (k < built.length && performance.now() - t0 < budgetMs) {
       const n = built[k];
-      if (n.parent && n.parent.state !== READY) { k++; continue; }
+      if (batch && batch.compressed && n.bitmap && hasImg(n) && tex < maxTex && encodeTile(n)) tex++;
+      if (n.parent && n.parent.state !== READY || n.enc && !n.enc.ready()) { k++; continue; }
       if (n.bitmap && tex >= maxTex) { k++; continue; }
       if (n.bitmap) tex++;
       built.splice(k, 1);
@@ -1028,7 +1070,7 @@ export async function createTerrain(ctx) {
         refreshChildImg();
         const cut = Math.min(oldCap, qual.imgCap);
         for (const n of [...loadedSet]) if (n.imageLevel > cut) unloadNode(n);
-        for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); n.bitmap = null; n.state = UNLOADED; }
+        for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); if (n.enc) n.enc.free(); n.bitmap = n.enc = null; n.state = UNLOADED; }
       }
       if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);
