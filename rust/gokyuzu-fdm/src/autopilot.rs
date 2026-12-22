@@ -23,6 +23,7 @@ const SPD_TAU: f64 = 12.0;           // s, correction of the gust-free airspeed 
 const BRAKE_PLAY: f64 = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
 const HIGH_APP: f64 = 100.0;         // m above the glide path of the route's approach: configure early
 const MISSED_H: f64 = 900.0;         // m above the runway: level-off of a broken-off approach
+const SETTLE_H: f64 = 200.0;         // m, height of the glide path where the approach speed should be reached (airliners)
 
 /// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
 /// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
@@ -645,7 +646,8 @@ impl FixedWing {
             self.ap_out.power = Some(clamp(self.ap.athr_i + p.athr_kp * e - p.athr_kd * self.ap.ias_rate, 0.0, p_max_t));
         }
         // ---- automatic speedbrake (fixedwing-autopilot.js): proportional to the excess speed with a trend lead, latched
-        // while needed, the autothrust idle meanwhile; never against the pilot, near VLS, low or with too much flap
+        // while needed, the autothrust idle meanwhile; never against the pilot, near VLS, low or with too much flap; on the
+        // glide slope of an airliner also for the deceleration needed to be at VAPP + 10 kt by SETTLE_H
         let can_brake = !self.ap.manual_drag && !self.sys.speedbrake_cmd && !self.wow &&
             (self.ap.phase == ApPhase::None || self.ap.phase == ApPhase::Gs) && self.agl > (if fighter { 150.0 } else { 320.0 }) &&
             (fighter || (self.sys.flap_index <= p.brake_flap && self.sys.flap_pos < p.brake_flap + 0.02));
@@ -657,18 +659,26 @@ impl FixedWing {
             high = self.altitude - (if gs { self.ap.geo.gs_alt } else { self.autopilot.altitude }) > (if gs { 30.0 } else { 60.0 });
             let athr = self.autopilot.athr;
             let idle = athr || self.lever_power() < (if self.ap.brake { 0.15 } else { 0.05 });
+            let mut need = 0.0;
+            if gs && !fighter {
+                let vt = crate::js::or(self.v_speeds.vapp, f64::INFINITY) + 10.0 * KT;
+                if self.ap.v > vt {
+                    need = ((self.ap.v * self.ap.v - vt * vt) / 2.0 + G0 * m::max2(self.altitude - self.ap.geo.gs_alt, 0.0)) /
+                        m::max2(self.ap.geo.along - SETTLE_H / self.ap.app_rw.gs_tan, SETTLE_H);
+                }
+            }
             if idle {
-                demand = clamp((lead - 0.75) / 5.0, 0.0, 1.0) *
+                demand = m::max2(clamp((lead - 0.75) / 5.0, 0.0, 1.0), clamp((need - 0.14) / 0.08, 0.0, 1.0)) *
                     clamp((ias - crate::js::or(self.v_speeds.vls, 0.0) - 6.0 * KT) / (5.0 * KT), 0.0, 1.0);
             }
             if self.ap.brake {
                 self.ap.brake_t = if demand > 0.0 { 0.0 } else { self.ap.brake_t + h };
                 if self.ap.brake_t > 2.0 || !idle { self.ap.brake = false; }
-            } else if demand > 0.0 && (if high { lead > 4.0 } else { excess > (if gs || !fighter { 12.0 } else { 8.0 }) }) {
+            } else if demand > 0.0 && (need > 0.22 || (if high { lead > 4.0 } else { excess > (if gs || !fighter { 12.0 } else { 8.0 }) })) {
                 self.ap.brake = true; self.ap.brake_t = 0.0;
             }
             if !self.ap.brake { demand = 0.0; }
-            else if excess > 0.0 && athr && !self.ap.retard { self.ap_out.power = Some(0.0); }
+            else if (excess > 0.0 || need > 0.14) && athr && !self.ap.retard { self.ap_out.power = Some(0.0); }
         } else { self.ap.brake = false; }
         if demand == 0.0 || demand == 1.0 { self.ap.brake_set = demand; }
         else { self.ap.brake_set = clamp(self.ap.brake_set, demand - BRAKE_PLAY, demand + BRAKE_PLAY); }

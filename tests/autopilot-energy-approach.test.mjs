@@ -40,6 +40,21 @@ for (const id of AIRCRAFT) {
   console.log('PASS', FDM, id, said.join(', '));
 }
 
+// the airliners' hot entries with room to spare, not on the limit of the 150 m gate (VAPP + 25 kt): a start a little
+// further in, or the game's own frame times, must not turn the landing into a broken-off approach
+for (const id of ['a320neo', 'b737']) {
+  const left = [];
+  for (const e of [{ high: 600, fast: 60, nm: 12 }, { high: 600, fast: 60, nm: 11.5 }, { high: 600, fast: 60, nm: 11 }, { high: 900, fast: 40, nm: 14 }]) {
+    const r = await flyApproach(id, { ...e, seconds: 420 }), what = `${id} +${e.high} m +${e.fast} kt ${e.nm} NM`;
+    assert.ok(r.touch && r.touch.onRunway && r.touch.past < 900 && !r.events.includes('nav:unstable'), `${what}: landed (${r.events})`);
+    const gate = r.trace.find((s) => s.t > 5 && s.agl < 150);
+    assert.ok(gate.ias < gate.vapp + 12, `${what}: ${(gate.ias - gate.vapp).toFixed(0)} kt above VAPP at 150 m`);
+    assert.ok(r.sbCount <= 2, `${what}: speedbrake ×${r.sbCount}`);
+    left.push(`${(gate.ias - gate.vapp).toFixed(0)}`);
+  }
+  console.log('PASS', FDM, id, `hot and high from 11 to 14 NM: ${left.join(' / ')} kt above VAPP at 150 m`);
+}
+
 for (const id of ['f16', 'a320neo']) {
   const r = await flyApproach(id, { high: 900, fast: 100, nm: 4, retry: true });
   assert.ok(r.events[0] === 'nav:unstable' && r.touch && r.touch.onRunway && r.touch.past < 900 && r.stop.left > 300, `${id}: ${r.events} ${JSON.stringify(r.touch)}`);

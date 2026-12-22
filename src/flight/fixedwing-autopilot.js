@@ -67,6 +67,7 @@ const SPD_TAU = 12;             // s, correction of the gust-free airspeed by th
 const BRAKE_PLAY = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
 const HIGH_APP = 100;           // m above the glide path of the route's approach: configure early
 const MISSED_H = 900;           // m above the runway: level-off of a broken-off approach
+const SETTLE_H = 200;           // m, height of the glide path where the approach speed should be reached (airliners)
 
 /**
  * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
@@ -618,6 +619,10 @@ export function createAutopilot(m) {
     // ones), then stays available until it has not been needed for 2 s; the autothrust idles meanwhile. Never against
     // the pilot's thrust (A/THR off) or speedbrake selection, near VLS, close to the ground, or with more flaps than
     // the aircraft allows it with (airliners, spec.autopilot.brakeFlap). In level flight an airliner extends it gently.
+    // On the glide slope an airliner's target speed follows the flap limits down, so it says nothing about the approach
+    // speed far below: there the brake also works for the deceleration still needed to be at VAPP + 10 kt by SETTLE_H
+    // (kinetic energy and height above the path over the distance left). Idle thrust and the configuration give about
+    // 0.25 m/s²; a normal approach needs less than 0.05.
     const sys = m.sys, flapMax = P.brakeFlap ?? 0;
     const canBrake = !st.manualDrag && !sys.speedbrakeCmd && !m.wow && (!st.phase || st.phase === 'GS') &&
       m.agl > (fighter ? 150 : 320) && (fighter || (sys.flapIndex <= flapMax && sys.flapPos < flapMax + 0.02));
@@ -626,13 +631,21 @@ export function createAutopilot(m) {
       const excess = st.v - spd, lead = excess + clamp(st.vRate, -5, 1.5) * 3;
       high = m.altitude - (st.phase ? st.geo.gsAlt : A.altitude) > (st.phase ? 30 : 60);
       const idle = A.athr || m._leverPower() < (st.brake ? 0.15 : 0.05);
-      if (idle) demand = clamp((lead - 0.75) / 5, 0, 1) * clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1);
+      let need = 0;
+      if (st.phase && !fighter) {
+        const vt = (m.vSpeeds.vapp || Infinity) + 10 * KT;
+        if (st.v > vt) {
+          need = ((st.v * st.v - vt * vt) / 2 + G0 * Math.max(m.altitude - st.geo.gsAlt, 0)) /
+            Math.max(st.geo.along - SETTLE_H / (st.app.gsTan ?? GS_TAN), SETTLE_H);
+        }
+      }
+      if (idle) demand = Math.max(clamp((lead - 0.75) / 5, 0, 1), clamp((need - 0.14) / 0.08, 0, 1)) * clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1);
       if (st.brake) {
         st.brakeT = demand > 0 ? 0 : st.brakeT + h;
         if (st.brakeT > 2 || !idle) st.brake = false;
-      } else if (demand > 0 && (high ? lead > 4 : excess > (st.phase || !fighter ? 12 : 8))) { st.brake = true; st.brakeT = 0; }
+      } else if (demand > 0 && (need > 0.22 || (high ? lead > 4 : excess > (st.phase || !fighter ? 12 : 8)))) { st.brake = true; st.brakeT = 0; }
       if (!st.brake) demand = 0;
-      else if (excess > 0 && A.athr && !st.retard) out.power = 0;
+      else if ((excess > 0 || need > 0.14) && A.athr && !st.retard) out.power = 0;
     } else st.brake = false;
     if (demand === 0 || demand === 1) st.brakeSet = demand;
     else st.brakeSet = clamp(st.brakeSet, demand - BRAKE_PLAY, demand + BRAKE_PLAY);
@@ -643,8 +656,9 @@ export function createAutopilot(m) {
   /**
    * Once per frame (FixedWingModel.step): on a route approach flown by the autopilot the pilot-monitoring assist
    * configures the aircraft when the pilot has not: gear down at the glide-slope capture (or inside 7.5 NM on the final
-   * legs, or inside 15 NM when more than 100 m above the glide path: drag to get down); airliners also extend the flaps one detent at a time while the target speed is below what the present
-   * configuration flies comfortably, slowing to the next detent's VFE on the glide slope.
+   * legs, or inside 15 NM when more than 100 m above the glide path: drag to get down); airliners also extend the
+   * flaps one detent at a time while the target speed is below what the present configuration flies comfortably,
+   * slowing to the next detent's VFE on the glide slope.
    */
   function frame(dt) {
     if (!A.on || !A.lnav || m.wow || !m.route) return;
