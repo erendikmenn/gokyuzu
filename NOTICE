@@ -90,8 +90,9 @@ OpenStreetMap (all maps)
   ODbL 1.0 as well. The rendered world and the minimaps are Produced Works. The scripts that make these databases from
   OpenStreetMap are in tools/geo/ and blender/.
 
-Overture Maps Foundation (İstanbul buildings)
-  Contains data from Overture Maps Foundation (https://overturemaps.org), release 2026-09-23.0, buildings theme,
+Overture Maps Foundation (İstanbul and Türkiye buildings)
+  Contains data from Overture Maps Foundation (https://overturemaps.org), releases 2026-09-23.0 (İstanbul) and
+  2026-12-16.0 (62 towns of the Türkiye map), buildings theme,
   licensed under ODbL 1.0: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft (ML building footprints).
 
 Copernicus DEM GLO-30 (İstanbul and Türkiye terrain, runway profiles, minimap relief)
