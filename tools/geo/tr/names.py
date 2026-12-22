@@ -21,14 +21,14 @@ from base import project, waters
 CELL = 2000
 B = REGION['local']
 PROVINCES = '''Adana Adıyaman Afyonkarahisar Ağrı Amasya Ankara Antalya Artvin Aydın Balıkesir Bilecik Bingöl Bitlis Bolu Burdur
-Bursa Çanakkale Çankırı Çorum Denizli Diyarbakır Edirne Elazığ Erzincan Erzurum Eskişehir Gaziantep Giresun Gümüşhane Hakkari
+Bursa Çanakkale Çankırı Çorum Denizli Diyarbakır Edirne Elazığ Erzincan Erzurum Eskişehir Gaziantep Giresun Gümüşhane Hakkâri
 Hatay Isparta Mersin İstanbul İzmir Kars Kastamonu Kayseri Kırklareli Kırşehir Kocaeli Konya Kütahya Malatya Manisa
 Kahramanmaraş Mardin Muğla Muş Nevşehir Niğde Ordu Rize Sakarya Samsun Siirt Sinop Sivas Tekirdağ Tokat Trabzon Tunceli
 Şanlıurfa Uşak Van Yozgat Zonguldak Aksaray Bayburt Karaman Kırıkkale Batman Şırnak Bartın Ardahan Iğdır Yalova Karabük Kilis
 Osmaniye Düzce'''.split()                     # in the order of the plate numbers
 CENTRES = {'Hatay': 'Antakya', 'Kocaeli': 'İzmit', 'Sakarya': 'Adapazarı', 'Mersin': 'Mersin'}
 BIG = 'İstanbul Ankara İzmir Antalya Adana Konya Gaziantep Diyarbakır Erzurum Trabzon Samsun Van Kayseri Sivas Lefkoşa'.split()
-SPELL = {'Hakkâri': 'Hakkari', 'Elâzığ': 'Elazığ', 'Kâhta': 'Kahta'}
+SPELL = {'Hakkari': 'Hakkâri', 'Elâzığ': 'Elazığ', 'Kâhta': 'Kahta'}
 # towns worth a name on the chart that are no province centre (OSM place=town)
 TOWNS = '''Bodrum Marmaris Fethiye Alanya Kuşadası Çeşme Kemer Kaş Datça Didim Söke Nazilli Ödemiş Bergama Ayvalık Edremit Bandırma
 Gönen Gelibolu Keşan Lüleburgaz Çorlu Şile İznik İnegöl Gemlik Mudanya Bozüyük Polatlı Beypazarı Haymana Akşehir Ereğli Beyşehir
@@ -55,7 +55,7 @@ RANGES = {'Bolkar Dağları': 3, 'Munzur Dağları': 2, 'Nur Dağları': 3, 'Ala
 EXTRA = [('Küre Dağları', 33.2, 41.75, 'peak', 3), ('Köroğlu Dağları', 32.0, 40.5, 'peak', 3), ('Kaz Dağı', 26.863, 39.707, 'peak', 3),
          ('Beşparmak Dağları', 33.4, 35.29, 'peak', 3), ('Kapadokya', 34.83, 38.655, 'peak', 3), ('Pamukkale', 29.124, 37.922, 'peak', 3),
          ('Zigana Geçidi', 39.40, 40.64, 'peak', 4), ('Kop Geçidi', 40.51, 40.03, 'peak', 4), ('Gökçeada', 25.90, 40.17, 'city', 3),
-         ('Bozcaada', 26.03, 39.82, 'city', 3), ('Marmara Adası', 27.62, 40.62, 'city', 3), ('Karpaz', 34.38, 35.60, 'peak', 3), ('Trodos Dağları', 32.865, 34.937, 'peak', 3),
+         ('Bozcaada', 26.03, 39.82, 'city', 3), ('Marmara Adası', 27.558, 40.587, 'city', 3), ('Karpaz', 34.38, 35.60, 'peak', 3), ('Trodos Dağları', 32.865, 34.937, 'peak', 3),
          ('Göreme', 34.830, 38.642, 'city', 4), ('Göcek', 28.942, 36.754, 'city', 4), ('Kalkan', 29.415, 36.265, 'city', 4)]
 SEAS = [('Karadeniz', 34.6, 42.6, 0), ('Karadeniz', 38.6, 41.7, 1), ('Karadeniz', 30.2, 41.75, 1), ('Akdeniz', 31.0, 35.7, 0), ('Akdeniz', 29.3, 36.0, 2),
         ('Ege Denizi', 25.9, 38.95, 0), ('Marmara Denizi', 28.18, 40.66, 1), ('Antalya Körfezi', 30.95, 36.62, 2),
@@ -64,7 +64,7 @@ SEAS = [('Karadeniz', 34.6, 42.6, 0), ('Karadeniz', 38.6, 41.7, 1), ('Karadeniz'
         ('Fethiye Körfezi', 29.0, 36.68, 3), ('Çanakkale Boğazı', 26.45, 40.22, 3), ('Gemlik Körfezi', 28.95, 40.40, 4), ('İzmit Körfezi', 29.55, 40.725, 4),
         ('Bandırma Körfezi', 28.0, 40.42, 4), ('Girne açıkları', 33.3, 35.55, 3), ('Gazimağusa Körfezi', 34.15, 35.23, 3), ('Güzelyurt Körfezi', 32.83, 35.22, 3)]
 # areas of the seas for the readout (lon, lat), the first hit counts
-WATERS = [('Çanakkale Boğazı', [(26.15, 40.0), (26.75, 40.40), (26.72, 40.46), (26.55, 40.42), (26.1, 40.07)]),
+WATERS = [('Çanakkale Boğazı', [(26.12, 39.97), (26.5, 40.05), (26.85, 40.36), (26.72, 40.46), (26.55, 40.42), (26.1, 40.07)]),
           ('İzmit Körfezi', [(29.33, 40.65), (29.33, 40.80), (30.0, 40.80), (30.0, 40.65)]),
           ('Gemlik Körfezi', [(28.72, 40.33), (28.72, 40.50), (29.2, 40.50), (29.2, 40.33)]),
           ('Bandırma Körfezi', [(27.88, 40.33), (27.88, 40.49), (28.15, 40.49), (28.15, 40.33)]),
@@ -124,7 +124,7 @@ def main():
         if c not in found:
             missing.append(c)
             continue
-        add('hub' if c in BIG else 'city', c, *found[c], 0 if c in BIG else 1 if c in ('Bursa', 'Eskişehir', 'Malatya', 'Edirne', 'Kars', 'Mersin', 'Muğla', 'Şanlıurfa', 'Balıkesir', 'Hakkari', 'Iğdır', 'Zonguldak', 'Denizli') else 2)
+        add('hub' if c in BIG else 'city', c, *found[c], 0 if c in BIG else 1 if c in ('Bursa', 'Eskişehir', 'Malatya', 'Edirne', 'Kars', 'Mersin', 'Muğla', 'Şanlıurfa', 'Balıkesir', 'Hakkâri', 'Iğdır', 'Zonguldak', 'Denizli') else 2)
     province = {CENTRES.get(p, p) for p in PROVINCES}
     for t in dict.fromkeys(TOWNS):
         if t not in found:
