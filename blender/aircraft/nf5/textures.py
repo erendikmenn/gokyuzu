@@ -36,6 +36,7 @@ sys.path.append(os.path.join(REPO, 'blender', 'common'))
 import geom as G  # noqa: E402
 import brand  # noqa: E402
 import panels  # noqa: E402
+from exterior_detail import LOUVRE  # noqa: E402
 
 # parts baked per texel; must match bpyutil.PARTS
 PARTS = {'body': 1, 'nacelle': 2, 'wing': 3, 'tank': 4, 'fin': 5, 'stab': 6, 'frame': 7, 'fitting': 8, 'chute': 9, 'nozzle': 10, 'duct': 11, 'bay': 12}
@@ -141,6 +142,7 @@ class Texels:
         st = np.arange(G.FUS_S0, G.FUS_S1 + 1e-6, 0.02)
         self._st, self._top = st, np.array([G.fus_top_z(v, 0) for v in st])
         self._regions()
+        self._gaps()
         self._soften()
         print(f'[nf5 tex] {self.M} texels ({self.mask.mean() * 100:.0f} % of the atlas), load {time.time() - t0:.1f}s')
 
@@ -154,18 +156,41 @@ class Texels:
         self.fus = self.of('body', 'nacelle', 'frame', 'fitting', 'chute')
         self.upper = self.nz > 0
 
+    def _gaps(self):
+        """`gap`: walls of the slits round the control surfaces and doors, which see no sky. A shadow map cannot shade a slit of
+        a few millimetres: painted like the skin they shine through as dotted lines, so they are kept black. The skin under the
+        louvre is lit again: the bake has the louvre open over it, closed it is plain skin."""
+        across = np.where(self.fin, np.abs(self.ny), np.abs(self.nz)) < .5
+        moving = (self.wing | self.fin) & self.paint
+        # (the bake's noise averaged out over the wall: even patches of paint, which the texture blocks hold for almost nothing)
+        walls = np.zeros((2, self.H, self.W), np.float32)
+        walls[:, self.iy, self.ix] = np.stack([moving & across, self.ao * (moving & across)])
+        area, light = (ndimage.gaussian_filter(w, 5 if DRAFT else 10)[self.iy, self.ix] for w in walls)
+        self.gap = (moving & across & (light < .30 * area)).astype(np.float32)
+        near = self.bay & across                                 # the first centimetres of a bay's wall and the rims of its doors
+        depth = self.z[near] - self._skin_under(self.s[near], self.ay[near])
+        self.gap[near] = depth < .020
+        s0, s1, z0, z1 = LOUVRE
+        near = np.nonzero(self.nacelle & (self.s > s0 - .04) & (self.s < s1 + .04) & (self.z > z0 - .04) & (self.z < z1 + .04))[0]
+        gs, gz = np.linspace(s0 - .04, s1 + .04, 12), np.linspace(z0 - .04, z1 + .04, 40)
+        table = np.array([[G.fus_surface_y(u, v) for v in gz] for u in gs], np.float32)
+        skin = ndimage.map_coordinates(table, [np.interp(self.s[near], gs, np.arange(12)), np.interp(self.z[near], gz, np.arange(40))], order=1)
+        near = near[(self.ay[near] < skin + .0012) & (np.abs(self.ny[near]) > .7)]
+        self.ao[near] = np.maximum(self.ao[near], .97)
+
+    @staticmethod
+    def _skin_under(s, y):
+        gs, gy = np.linspace(2.9, 9.7, 137), np.linspace(0, 1.8, 37)
+        table = np.array([[min(G.fus_bottom_z(u, v), 1.30) if v < .72 else G.WING_Z - .06 for v in gy] for u in gs], np.float32)
+        return ndimage.map_coordinates(table, [np.interp(s, gs, np.arange(137)), np.interp(y, gy, np.arange(37))], order=1, mode='nearest')
+
     def _soften(self):
         """The bake sees the aircraft with everything closed: bays and inner faces of the doors come out black, although they are
         only seen open. They get the shade of an open bay instead, darker toward its roof; the duct fades with its depth, and
         everything else keeps a floor of sky light."""
         a = .28 + .72 * self.ao
         b = self.bay
-        s, y = self.s[b], self.ay[b]
-        skin = np.zeros(len(s), np.float32)
-        gs, gy = np.linspace(2.9, 9.7, 137), np.linspace(0, 1.8, 37)
-        table = np.array([[min(G.fus_bottom_z(u, v), 1.30) if v < .72 else G.WING_Z - .06 for v in gy] for u in gs], np.float32)
-        skin = ndimage.map_coordinates(table, [np.interp(s, gs, np.arange(137)), np.interp(y, gy, np.arange(37))], order=1, mode='nearest')
-        deep = np.clip((self.z[b] - skin) / .30, 0, 1)
+        deep = np.clip((self.z[b] - self._skin_under(self.s[b], self.ay[b])) / .30, 0, 1)
         a[b] = .86 - .44 * deep ** .7
         d = self.duct & self.paint
         a[d] = np.maximum(self.ao[d], np.interp(self.s[d], [6.2, 6.6, 7.2, 8.0, 9.0], [.85, .60, .38, .22, .14]))
@@ -339,6 +364,7 @@ def build(livery=None):
     base[T.hot] = hot_col * (.90 + .14 * brush + .06 * mott[T.hot] - .30 * seam)[:, None]
     base = np.where(T.dark[:, None], to_lin(hexc('#151515'))[None, :], base)
     base = np.where(T.bright[:, None], to_lin(hexc('#c9cbcd'))[None, :], base)
+    base += (to_lin(hexc('#141312')) - base) * T.gap[:, None]
     print(f'[nf5 tex] paint {time.time() - t0:.1f}s')
 
     # The full model reads ambient occlusion from ORM red. The LOD uses colour alone,
@@ -391,6 +417,7 @@ def build(livery=None):
     rough = np.where(T.dark, 0.85, rough)
     rough = np.where(T.bright, 0.15, rough)
     metal = np.where(T.bright, 1.0, metal)
+    rough, metal = rough + (.9 - rough) * T.gap, metal * (1 - T.gap)
     orm = np.zeros((H, W, 3), np.float32)
     orm[..., 0] = 1
     orm[T.iy, T.ix, 0] = np.clip(T.ao * (1 - .20 * lines) * (1 - .8 * holes), 0.12, 1)

@@ -42,18 +42,22 @@ from PIL import Image, ImageDraw, ImageFont, ImageChops
 
 RED = '#a90f27'                 # gloss red albedo (sunlit photos read ~ sRGB 205,20,45 after exposure)
 WHITE = '#f4f4f1'
-GREY = '#767c83'                # anti-glare band, position number
-SPINE = '#8b9096'               # dorsal panel behind the canopy, lower aft swooshes, pinstripe
+# The greys of the upper side are a metallic silver on the aircraft. The atlas shares its metalness with the standard paint, so
+# they carry the brightness the silver has on the photographs (71-3046, 71-3048, 71-3049) as a plain colour.
+GREY = '#9ba1a7'                # anti-glare band
+SPINE = '#aab0b5'               # dorsal panel behind the canopy, pinstripe, position number
+FIELD = '#8b9096'               # fields over the roots of wing and stabiliser, rear of the stabiliser
 PEARL = '#d3d6d5'               # light grey fields of the upper wing
 INK = '#202326'
 NUMBER = '46'                   # tip-tank number (tail number of 71-3046)
 POSITION = '7'                  # formation position on the spine (71-3046 flew as no. 7 in 2016)
-# Station, printed width/height and extra letter spacing in metres. The English
-# capitals have the same stroke scale as the Turkish capitals without accents.
+# Word by word from the reader's left to right, first and last station (71-3046 on the left, 71-3049 on the right): the two
+# drain slots at 11.50 (panels.py) stand in the gap before the word FORCE, and behind TÜRK. Caps .112 m, centred between the slots.
 SERVICE_TITLES = {
-    -1: ('TURKISH AIR FORCE', 11.31, 1.53, .122, .0094),
-    1: ('TÜRK HAVA KUVVETLERİ', 11.10, 1.62, .145, 0),
+    -1: (('TURKISH', 10.563, 11.143), ('AIR', 11.209, 11.419), ('FORCE', 11.562, 11.980)),
+    1: (('TÜRK', 11.866, 11.562), ('HAVA', 11.436, 11.153), ('KUVVETLERİ', 11.068, 10.374)),
 }
+TITLE_Z, TITLE_CAP = 1.485, .112
 F_TEAM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
 F_AF = '/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf'
 F_NUM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
@@ -191,8 +195,8 @@ def fin_emblem_right():
     s0, z0 = 12.0, 2.22
     c = Canvas(1.16, .84)
     c.circle(12.415 - s0, 2.64 - z0, .385)
-    c.circle(12.505 - s0, 2.64 - z0, .292, 0)
-    c.star(12.91 - s0, 2.64 - z0, .190, rot=math.pi / 2)
+    c.circle(12.516 - s0, 2.64 - z0, .302, 0)
+    c.star(12.90 - s0, 2.64 - z0, .181, rot=math.pi / 2)
     return c.image((255, 255, 255)), c.w, (s0 + c.w / 2, z0 + c.h / 2)
 
 
@@ -278,9 +282,10 @@ def tank_number(side):
 def service_title_field(T):
     """Feather the panel weathering around the printed bounds on each flank."""
     field = np.zeros(T.M, np.float32)
-    for side, (_, station, width, height, _) in SERVICE_TITLES.items():
-        along = T.s01(width / 2 + .04, width / 2, np.abs(T.s - station))
-        across = T.s01(height / 2 + .025, height / 2, np.abs(T.z - 1.52))
+    for side, words in SERVICE_TITLES.items():
+        a, b = sorted((words[0][1], words[-1][2]))
+        along = T.s01((b - a) / 2 + .04, (b - a) / 2, np.abs(T.s - (a + b) / 2))
+        across = T.s01(TITLE_CAP / 2 + .035, TITLE_CAP / 2 + .01, np.abs(T.z - TITLE_Z))
         field += T.fus * (T.ny * side > .25) * along * across
     return field
 
@@ -349,7 +354,7 @@ def paint(T):
     G = T.geom
     s01, at = T.s01, np.interp
     s, z, ay, nz, ny = T.s, T.z, T.ay, T.nz, T.ny
-    red, white, grey, spine = T.hex(RED), T.hex(WHITE), T.hex(GREY), T.hex(SPINE)
+    red, white, grey, spine, field = T.hex(RED), T.hex(WHITE), T.hex(GREY), T.hex(SPINE), T.hex(FIELD)
     col = np.tile(white, (T.M, 1))
 
     def put(c, w):
@@ -362,7 +367,7 @@ def paint(T):
     body, nac = f * ~T.nacelle, T.nacelle.astype(np.float32)
 
     # --- underside. The red belly ends at the lower edge of the flanks and, behind the intakes, at the wing root.
-    edge = at(s, [2.4, 3.2, 4.2, 5.6, 6.2, 7.2, 10.3], [1.092, 1.092, 1.082, 1.090, 1.09, 1.12, 1.12])
+    edge = at(s, [2.4, 3.2, 4.2, 5.6, 6.2, 7.2, 7.5, 9.90, 10.3], [1.092, 1.092, 1.082, 1.090, 1.09, 1.12, 1.24, 1.24, 1.12])
     under = f * s01(edge + ez, edge - ez, z) * (nz < .35) * (s < 10.3)
     under = np.maximum(under, nac * s01(1.185 + ez, 1.185 - ez, z) * (nz < 0) * (s < 7.6))
     # behind the wing it is not seen from the side (photographs P and S: white down to the lower edge)
@@ -377,7 +382,8 @@ def paint(T):
     put(red, body * s01(cap + e, cap - e, s))
 
     put(red, T.fitting * (s > .28) * (s < .90))            # the pitot's base carries the red of the nose
-    put(red, T.fitting * (s > 6.6) * (z < 1.24))           # fairings and lamps' frames on the red belly
+    put(red, T.fitting * (s > 6.6) * (z < 1.24))           # fairings, scoops and lamps' frames on the red belly
+    put(white, T.fitting * (s > 2.6) * (s < 3.16) * (z < 1.02))       # blade aerial under the nose
 
     # --- red band: a point at s 2.75, over the flank to the intake, over the crest of the nacelle and up to the fin
     KU = [2.75, 3.30, 3.75, 4.70, 5.15, 5.60, 6.05, 6.42, 6.80, 7.17, 7.56, 8.09, 8.68, 9.30, 10.0, 10.5, 10.9]
@@ -394,10 +400,14 @@ def paint(T):
     put(red, band)
     put(red, T.of('chute').astype(np.float32))              # drag chute housing under the rudder
 
-    # --- intakes: thin bright lip, dark red inside
+    # --- intakes: the outer lip bright, the inner wall and the floor red like the band that runs into them, darker further in
     lip = at(z, [1.2, 1.3, 1.45, 1.6], [6.33, 6.31, 6.25, 6.05])
-    put(T.hex('#7d0a1c'), T.duct.astype(np.float32))
-    put(T.hex('#e9ebea'), nac * (s < lip + .02) * (s < 6.45) * (T.ns < -.35))
+    duct = T.duct.astype(np.float32)
+    put(red, duct)
+    put(T.hex('#7d0a1c'), duct * s01(6.7, 7.3, s))
+    rim = nac * (s < lip + .02) * (s < 6.45) * (T.ns < -.35)
+    put(red, rim)
+    put(T.hex('#e9ebea'), rim * s01(.625, .65, ay))
 
     # --- grey anti-glare band: across the nose ahead of the windscreen, swept aft down each flank, running out in a stripe
     front = at(z, [1.505, 1.52, 1.56, 1.62, 1.70, 1.78, 1.82], [3.62, 3.52, 3.42, 3.335, 3.265, 3.225, 3.20])
@@ -413,13 +423,13 @@ def paint(T):
     put(spine, body * s01(sp_lo - ez, sp_lo + ez, z) * s01(sp_front - e, sp_front + e, s) * (s < 10.32) * (1 - band))
 
     # --- grey fields over the wing root and over the stabiliser, both with a round aft end
-    flank = f * (np.abs(ny) > .15) * (z > 1.10)
-    for end, top, r, rise in ((10.24, 1.445, .15, ((7.50, 1.29), (8.60, 1.33), (9.50, 1.415), (9.90, 1.440))),
-                              (13.32, 1.378, .12, ((11.85, 1.11), (12.50, 1.22), (12.85, 1.32), (13.05, 1.365)))):
+    flank = f * (np.abs(ny) > .15)
+    for end, top, r, foot, rise in ((10.24, 1.445, .15, G.WING_Z, ((7.50, 1.29), (8.60, 1.33), (9.50, 1.415), (9.90, 1.440))),
+                                    (13.32, 1.378, .12, 1.10, ((11.85, 1.11), (12.50, 1.22), (12.85, 1.32), (13.05, 1.365)))):
         ks, kz = zip(*rise, (end - r, top))
         crest = at(s, ks, kz)
         tail = np.hypot(np.maximum(s - (end - r), 0), np.maximum(z - (top - r), 0)) - r
-        put(spine, flank * s01(crest + ez, crest - ez, z) * s01(e, -e, tail) * (s > ks[0]) * (s < end) * (nz > -.5))
+        put(field, flank * s01(foot - ez, foot + ez, z) * s01(crest + ez, crest - ez, z) * s01(e, -e, tail) * (s > ks[0]) * (s < end) * (nz > -.5))
 
     # --- fin, rudder and tip tanks red, dark cap on the fin; underside of the stabiliser red
     put(red, (T.fin | T.tank | (T.stab & (nz < 0))).astype(np.float32))
@@ -437,7 +447,10 @@ def paint(T):
     mid = at(ay, [.80, 1.35, 1.65, 1.95, 2.15], [12.20, 12.60, 12.81, 13.00, 13.10])
     half = at(ay, [.80, 1.35, 2.15], [.003, .035, .090])
     d = np.abs(s - mid)
-    put(T.hex(PEARL), st * s01(half + .07 - e, half + .07 + e, d) * (s > mid))
+    # behind the stripes the grey of the field on the flank goes on, ahead of them a lighter one
+    clear = st * s01(half + .07 - e, half + .07 + e, d)
+    put(field, clear * (s > mid))
+    put(T.hex(PEARL), clear * (s < mid))
     put(red, st * s01(half + e, half - e, d))
 
     # The tank and upper deck share the fin's glossy skin material. Offset the
@@ -460,22 +473,22 @@ def paint(T):
 
     shield, shw = team_shield()
     badge, bdw = af_badge(.235)
-    num, _ = text(POSITION, .38, F_NUM, hx('#92979a'))
+    num, _ = text(POSITION, .38, F_NUM, hx(SPINE))
     num = num.resize((round(.68 * PPM), round(.42 * PPM)), Image.Resampling.LANCZOS)
     stars, starw = formation_stars()
     for sd, words in ((-1, ('TURKISH', 'STARS')), (1, ('TÜRK', 'YILDIZLARI'))):
-        service, station, service_width, height_m, tracking_m = SERVICE_TITLES[sd]
         team, team_width = team_name(words, fe, sd)
-        lettering, _ = text(service, .115, F_AF, hx(INK), stroke_m=.0032, tracking_m=tracking_m)
-        # Match the measured width without squashing the Turkish diacritics into the stripe.
-        height = max(1, round(lettering.width * height_m / service_width))
-        lettering = lettering.resize((lettering.width, height), Image.Resampling.LANCZOS)
+        for word, first, last in SERVICE_TITLES[sd]:
+            lettering, _ = text(word, TITLE_CAP, F_AF, hx(INK), stroke_m=.0032)
+            width = abs(last - first)
+            above = lettering.height / PPM - TITLE_CAP                # (the dots of Ü and İ stand over the capitals)
+            lettering = lettering.resize((lettering.width, max(1, round(lettering.width / width * lettering.height / PPM))), Image.Resampling.LANCZOS)
+            T.stamp(rgb, lettering, 'side', ((first + last) / 2, TITLE_Z + above / 2), width, side=sd, mask=T.fus)
         T.stamp(rgb, team, 'side', (5.40 + .02 * (sd > 0), 1.40), team_width, side=sd, mask=T.fus)
         T.stamp(rgb, shield, 'side', (6.60 + .03 * (sd > 0), 1.40), shw, side=sd, mask=T.fus)
-        T.stamp(rgb, lettering, 'side', (station, 1.52), service_width, side=sd, mask=T.fus)
-        T.stamp(rgb, badge, 'side', (12.34 - .1 * (sd > 0), 1.50), bdw, side=sd, mask=T.fus)
+        T.stamp(rgb, badge, 'side', (12.23 - .15 * (sd > 0), TITLE_Z - .01), bdw, side=sd, mask=T.fus)
         T.stamp(rgb, num, 'side', (6.80, 2.21), .68, side=sd, mask=T.fus, facing=.05)
         outer = T.tank & (T.y * sd > 0)
-        T.stamp(rgb, stars, 'side', (8.72, G.tank_at(8.72)[2]), starw, side=sd, mask=outer)
-        T.stamp(rgb, tank_number(sd), 'side', (10.20, G.tank_at(10.20)[2] + .035), .44, side=sd, mask=outer)
+        T.stamp(rgb, stars, 'side', (8.80, G.tank_at(8.80)[2]), starw, side=sd, mask=outer)
+        T.stamp(rgb, tank_number(sd), 'side', (10.28, G.tank_at(10.28)[2]), .44, side=sd, mask=outer)
     return rgb
