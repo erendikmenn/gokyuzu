@@ -91,6 +91,11 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   r.swap(); assert.ok(r.trip.assisted && !m.assist.on);
   for (let i = 0; i < 200; i++) g.frame(); assert.ok(r.trip.assisted);
   input.state.throttle -= 0.06; g.frame(); assert.ok(!r.trip.assisted, 'lever');
+  for (const rate of [0.45, -0.45]) {      // a held key moves the lever a little every frame (input.js)
+    r.swap(); for (let i = 0; i < 200; i++) g.frame(); assert.ok(r.trip.assisted);
+    let n = 0; while (r.trip.assisted && n++ < 60) { input.state.throttle = Math.max(0, Math.min(1, input.state.throttle + rate * DT)); g.frame(); }
+    assert.ok(n < 15, `lever key at ${rate}: ${n} frames`);
+  }
   r.swap(); g.frame(); r.toggle(); assert.ok(!r.trip && m.assist.on && r.fleet.length === 1, 'cancelled: it flies on');
   assert.deepEqual(g.events, ['refuel start f16', 'refuel end f16 as0 quit 0/0']);
   await g.call(); assert.equal(r.fleet.length, 1, 'the one nearby takes the next call');

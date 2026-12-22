@@ -147,7 +147,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     const mine = () => trip?.unit === unit && flight === state.view && flight.resets === resets;
     trip = {
       unit, way: createApproach(unit.boom.contact), pilot: createAssistPilot(state.def.spec), place: createFormation(unit.boom.contact),
-      assisted: false, layer: false, hand: null, air: false,
+      assisted: false, layer: false, hand: null, push: 0, air: false,
       full: false, time: 0, lost: 0, contacts: 0, touched: false, note: '', noteT: 0, turn: null, range: flight.position.distanceTo(unit.frame.position), door: 0, port: new Vector3(), speed: new Vector3(),
       transfer: createTransfer({ state, flight, current: mine, failed() { if (mine()) { unit.boom.disconnect('fault'); note('Yakıt akışı durdu'); } } }),
     };
@@ -218,22 +218,24 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     else { engage(); say('Otomatik ikmal uçuyor', 1800); }
   }
   /** A deliberate movement of the stick, the pedals or the lever. */
-  function touched(inp) {
+  function touched(inp, dt) {
     const t = trip, h = t.hand ||= { pitch: inp.pitch, roll: inp.roll, yaw: inp.yaw };
     let moved = false;
     for (const k of ['pitch', 'roll', 'yaw']) {
       if (Math.abs(inp[k] - h[k]) > TAKE.stick) moved = true;
       if (Math.abs(inp[k]) < Math.abs(h[k]) || inp[k] * h[k] < 0) h[k] = inp[k];      // letting go is not taking over
     }
-    // (input.state.throttle holds what the virtual pilot set last, unless a hand moved it since)
-    return moved || (t.settle <= 0 && Math.abs(inp.throttle - out.throttle) > TAKE.lever);
+    // input.state.throttle holds what the virtual pilot set last, plus what a hand moved it since: one frame's worth of a
+    // held key, so the movements of the last half second count together
+    t.push = t.settle > 0 ? 0 : t.push * Math.exp(-dt / 0.5) + inp.throttle - out.throttle;
+    return moved || Math.abs(t.push) > TAKE.lever;
   }
   function control(inp, dt) {
     const t = trip;
     if (!t || !(dt > 0) || flight.crashed) return inp;
     const f = t.unit.frame;
     if (t.assisted) {
-      if (touched(inp)) { handBack(); say(YOURS, 3400); return inp; }
+      if (touched(inp, dt)) { handBack(); say(YOURS, 3400); return inp; }
       t.settle -= dt;
       const w = t.way;
       f.world(w.point, goal.position); f.pointVelocity(w.point, goal.velocity);
