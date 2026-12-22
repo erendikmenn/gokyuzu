@@ -1,6 +1,7 @@
 """The captain in the detailed flight deck: hands on the yoke and the thrust levers, forearms, upper arms, legs, boots on the
-pedals (blender/common/crew_kit.py). Added after the bake and the joins. The right-hand seat stays empty: the kit has no head
-or torso, and hands without a body would look wrong from the captain's eye.
+pedals (blender/common/crew_kit.py) and a jacket between them (torso() below: the kit has none), so that a look to the side
+does not end at a loose sleeve. Added after the bake and the joins. The right-hand seat stays empty: the kit has no head, and
+a body without one would look wrong from the captain's eye.
 
 The thrust levers move the hand by half a metre, more than one forearm can follow: the game bends the arms at the elbow
 (reach() here and in src/aircraft/b737/model.js, the same two-bone solution). It finds the shoulders at shoulder_L / _R."""
@@ -43,9 +44,35 @@ def reach(shoulder, wrist, pole):
     return shoulder, shoulder + u * a + side.normalized() * math.sqrt(max(UPPER ** 2 - a * a, 0.0))
 
 
+def torso(crew, room):
+    """The jacket from the seat to the collar, in the cloth of the sleeves; static, 12 cm behind the eye at its nearest."""
+    cloth = crew.parts['upper_airline_L']
+    paint = cloth.color_attributes[0]
+    shade = np.median(np.array([c.color[:] for c in paint.data]), 0)
+    n, rings = 20, ((3.300, 3.080, 0.125, 0.180), (3.302, 3.180, 0.118, 0.172), (3.312, 3.300, 0.112, 0.168), (3.322, 3.420, 0.112, 0.184),
+                    (3.332, 3.510, 0.104, 0.206), (3.340, 3.566, 0.092, 0.208), (3.346, 3.604, 0.078, 0.160), (3.350, 3.626, 0.066, 0.100),
+                    (3.352, 3.655, 0.060, 0.066))
+    ring = lambda x, z, a, b: [W(x + a * math.cos(t), YC + b * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, n + 1)[:-1]]
+    v = [p for r in rings for p in ring(*r)]
+    f = [(k * n + j, k * n + (j + 1) % n, (k + 1) * n + (j + 1) % n, (k + 1) * n + j) for k in range(len(rings) - 1) for j in range(n)]
+    f.append(tuple(range((len(rings) - 1) * n, len(rings) * n)))
+    mesh = bpy.data.meshes.new('crew_torso')
+    mesh.from_pydata(v, [], f)
+    mid = W(3.32, YC, 3.4)
+    if sum((p.center - mid).dot(p.normal) for p in mesh.polygons) < 0:
+        mesh.flip_normals()
+    mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
+    col = mesh.color_attributes.new('Color', paint.data_type, paint.domain)
+    for c in col.data:
+        c.color = shade
+    mesh.materials.append(cloth.materials[0])
+    crew._link(bpy.data.objects.new('crew_torso', mesh), room, Matrix())
+
+
 def build():
     crew = Crew('airline')
     room = bpy.data.objects['interior']
+    torso(crew, room)
     ob = bpy.data.objects
     # left hand on the outboard horn of the wheel; the horn leans in at the top
     gx, gy, gz = INT.YOKE_GRIP
