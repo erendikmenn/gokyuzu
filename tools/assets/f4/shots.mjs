@@ -36,7 +36,7 @@ export const VIEWS = {
   ph_front_r: { at: [10, -.1, -15], look: [0, .4, -1.2], fov: 40, v: { canopy: 1 } },
   ph_under: { lift: 120, at: [-8.5, -4.6, -20], look: [0, -.1, 0], fov: 36, v: { onGround: false, gearCompression: [0, 0, 0], flaps: 1 } },
   ph_climb: { lift: 120, at: [-21, -1.4, -1.5], look: [0, .2, 0], fov: 42, v: { onGround: false, gearCompression: [0, 0, 0], gear: .55, flaps: 1 } },
-  chute: { at: [-26, 2.5, 6], look: [0, .6, 9], fov: 50, before: [{ ...up, wheelSpeed: 80 }, 6], v: { wheelSpeed: 75, engines: [{ throttle: 0 }, { throttle: 0 }] } },
+  chute: { at: [-26, 2.5, 6], look: [0, .6, 9], fov: 50, before: [{ ...up, airspeed: 80 }, 6], v: { airspeed: 75, wheelSpeed: 75, engines: [{ throttle: 0 }, { throttle: 0 }] } },
   // from the pilot's eye: yaw and pitch in degrees, + = right, up
   eye: { eye: [0, 0], fov: 100, v: { ...up, aileron: .3, elevator: .2, engines: [{ n1: .9, throttle: .8, afterburner: 0 }, { n1: .9, throttle: .8, afterburner: 0 }] } },
   eye_down: { eye: [0, -38], fov: 90 },

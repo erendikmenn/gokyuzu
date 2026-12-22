@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 import { createRig } from '../src/aircraft/f4/model.js';
+import { createFixedWingModel } from './fdm.mjs';
 import spec from '../src/aircraft/f4/spec.js';
 import { hudView } from '../src/aircraft/f4/instruments.js';
 
@@ -43,7 +44,7 @@ assert.ok(moved('ctl_speedbrake_R', { speedbrake: 1 }).y < -.15);
 // slats open and close by themselves, with a gap between the two angles
 const slat = () => 2 * Math.acos(Math.min(1, Math.abs(node('ctl_slat_R_1').quaternion.dot(rest)))) > .1, rest = new THREE.Quaternion();
 go({}); rest.copy(node('ctl_slat_R_1').quaternion);
-const air = { onGround: false, gear: 0, gearCompression: [0, 0, 0], wheelSpeed: 100 }, deg = Math.PI / 180;
+const air = { onGround: false, gear: 0, gearCompression: [0, 0, 0], airspeed: 100, wheelSpeed: 0 }, deg = Math.PI / 180;
 go({ ...air, aoa: 4.2 * deg }, 3); assert.equal(slat(), false);
 go({ ...air, aoa: 5 * deg }, 3); assert.equal(slat(), true);
 go({ ...air, aoa: 4.2 * deg }, 3); assert.equal(slat(), true, 'stays out until 3.6 degrees');
@@ -84,28 +85,53 @@ for (const gear of [0, .4, .7, 1]) for (const c of [0, .35, .7, 1]) for (const s
     assert.ok(gap < .004, `${leg}: links ${(gap * 1000).toFixed(1)} mm apart at ${gear} / ${c} / ${steer}`);
   }
 }
-// brake chute: only after a flight, below 200 kt with the levers back, gone at taxi speed
-go({}, 1);
+// brake chute: only after a flight, below 200 kt with the levers back, gone at taxi speed. As the flight models tell it: in
+// the air the wheels run down, on touching down their speed jumps to that over the ground
+const roll = (v, seconds) => go({ airspeed: v, wheelSpeed: v }, seconds), MAX = { engines: [{ throttle: 1 }, { throttle: 1 }] };
+go({ airspeed: 0 }, 1);
 assert.equal(node('chute').visible, false);
-go({ wheelSpeed: 70 }, 2); assert.equal(node('chute').visible, false, 'not without a flight before');
-go(air, 6);
-go({ wheelSpeed: 75 }, 2); assert.equal(node('chute').visible, true);
+roll(20); roll(40); roll(60); roll(70, 2); assert.equal(node('chute').visible, false, 'not without a flight before');
+go(air, 6); go({ ...air, airspeed: 80 });
+roll(75, 2); assert.equal(node('chute').visible, true);
 assert.ok(node('chute').scale.x > .9);
-for (const v of [55, 35, 15]) go({ wheelSpeed: v });
-go({ wheelSpeed: 10 }, .3); assert.equal(node('chute').visible, true, 'let go, it stays behind');
+for (const v of [55, 35, 15]) roll(v);
+roll(10, .3); assert.equal(node('chute').visible, true, 'let go, it stays behind');
 assert.ok(node('chute').position.z > 11);
-go({ wheelSpeed: 10 }, 6); assert.equal(node('chute').visible, false);
-go(air, 6);
-go({ wheelSpeed: 75, engines: [{ throttle: 1 }, { throttle: 1 }] }, 2); assert.equal(node('chute').visible, false, 'not on a touch and go');
+roll(10, 6); assert.equal(node('chute').visible, false);
+const again = (v = 80) => { go({ airspeed: 0 }); go({ ...air, airspeed: v }, 6); };
+again(); go({ airspeed: 75, wheelSpeed: 75, ...MAX }, 2); assert.equal(node('chute').visible, false, 'not on a touch and go');
 // a bounce does not lose it; let go at once it lies behind; a flight begun again starts without it
 const shut = node('chute_door').quaternion.clone(), out = () => node('chute').visible, open = () => node('chute_door').quaternion.angleTo(shut) > .5;
-go(air, 6); go({ wheelSpeed: 75 }, 1); go({ ...air, wheelSpeed: 74 }, .3); go({ wheelSpeed: 73 }, 1);
+again(); roll(75, 1); go({ ...air, airspeed: 74, wheelSpeed: 70 }, .3); roll(73, 1);
 assert.ok(out() && node('chute').scale.x > .9, 'still there after a bounce');
-go({ ...air, wheelSpeed: 74 }, 1.5); assert.ok(node('chute').position.z > 30, 'flying again: let go');
-go({ ...air, wheelSpeed: 74 }, 5); assert.ok(!out() && !open(), 'the door is shut on the next flight');
-go({ wheelSpeed: 75 }, .1); go({ wheelSpeed: 75, engines: [{ throttle: 1 }, { throttle: 1 }] }, 1);
+go({ ...air, airspeed: 74, wheelSpeed: 60 }, 1.5); assert.ok(node('chute').position.z > 30, 'flying again: let go');
+go({ ...air, airspeed: 74 }, 5); assert.ok(!out() && !open(), 'the door is shut on the next flight');
+roll(75, .1); go({ airspeed: 75, wheelSpeed: 75, ...MAX }, 1);
 assert.ok(node('chute').position.toArray().every(Number.isFinite), 'let go before it was out');
-for (const v of [{ wheelSpeed: 0 }, { ...air, wheelSpeed: 150 }]) { go(air, 6); go({ wheelSpeed: 75 }, 2); assert.ok(out() && open()); go(v); assert.ok(!out() && !open(), 'a new start: packed'); }
+for (const v of [{ airspeed: 0 }, { ...air, airspeed: 150 }]) { again(); roll(75, 2); assert.ok(out() && open()); go(v); assert.ok(!out() && !open(), 'a new start: packed'); }
+// the same with the flight model: approach, touch-down, roll-out
+{
+  const ELEV = 4, ends = [{ ident: '36', x: 0, z: 0, headingTrue: 0 }, { ident: '18', x: 0, z: -4000, headingTrue: 180 }];
+  const world = {
+    runways: { airports: [{ icao: 'TEST', elevation: ELEV, runways: [{ id: '18/36', width: 60, elevation: ELEV, ends }] }] },
+    getGroundHeight: () => ELEV, isWater: () => false, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050, getObstacleHeight: () => -Infinity, hitTest: () => null,
+  };
+  const f = createFixedWingModel(spec, {}), input = { pitch: 0, roll: 0, yaw: 0, throttle: .3, brake: 0 };
+  go({ airspeed: 0 });
+  f.reset({ x: 0, z: 0, heading: 0, altitude: ELEV + 25, speed: 76 }, world, { mass: 16102, approach: true, throttle: .3 }); f.pendingThrottle = null;
+  let down = 0, opened = 0, full = 0, gone = 0;
+  for (let i = 0; i < 90 * 60 && f.groundSpeed > .5; i++) {
+    input.brake = down && f.pitch < 1 ? 1 : 0; if (down) input.throttle = 0;
+    f.step(1 / 60, input, world);
+    rig.update(1 / 60, f.getVisualState());
+    const V = f.groundSpeed, S = node('chute').scale.x;
+    if (f.onGround && !down) { down = V; assert.ok(!out(), 'not before the wheels are down'); }
+    if (out() && !opened) opened = V;
+    if (out() && S > .9 && !full) full = V;
+    if (full && V < 14 && !gone && node('chute').position.z > 11) gone = V;
+  }
+  assert.ok(down > 60 && opened > 45 && opened < down && full > 40 && gone > 5, `touched down at ${down.toFixed(0)} m/s, chute out at ${opened.toFixed(0)}, full at ${full.toFixed(0)}, let go at ${gone.toFixed(0)}`);
+}
 // (one light, whatever is on: the number of lights must not change)
 let spots = 0; rig.object.traverse((o) => { if (o.isLight) spots++; });
 assert.equal(spots, 1);

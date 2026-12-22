@@ -236,11 +236,12 @@ export function createRig(scene) {
     jacks.forEach((a, i) => turn(a, aim[i]));
   }
 
-  function chutePose(dt, v, speed, ground) {
+  function chutePose(dt, v, wheels, ground) {
     if (!chute) return;
-    const lever = v.engines?.[0]?.throttle ?? 0;
-    if (Math.abs(speed - st.speed) > 25) st.chute = st.flown = 0;       // no aircraft does that: the flight has begun again
-    st.speed = speed;
+    // (the wheels run down in the air and spin up in one frame on touching down: a jump of the airspeed is a new flight)
+    const lever = v.engines?.[0]?.throttle ?? 0, through = v.airspeed ?? wheels, speed = ground ? wheels : through;
+    if (Math.abs(through - st.speed) > 25) st.chute = st.flown = 0;
+    st.speed = through;
     st.air = ground ? 0 : st.air + dt;
     st.flown = !ground ? Math.min(st.flown + dt, 10) : speed < CHUTE.slowest ? 0 : st.flown;
     if (!ground && st.flown > 4) st.chute = 0;
