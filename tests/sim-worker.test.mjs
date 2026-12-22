@@ -369,21 +369,23 @@ const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', impo
 // runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
 // rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's are unchanged
 const BASE_HASHES = {
-  // Airborne airliners engage HDG at tick 1200. Re-recorded with automatic descent spoilers:
-  // current and previous traces are identical up to first deployment (ticks 1800 and 2340 respectively).
-  'a320neo ground': '7c82ce62bac5', 'a320neo air': 'cbd23564b256', 'b737 ground': '385f64c4b3b2', 'b737 air': 'ee1ace7c6c43',
-  'f16 ground': '41c7bc1ff8ce', 'f16 air': '8a964c3cbc73', 'f22 ground': '5d9228918963', 'f22 air': 'fcf11768267b',
+  // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
+  // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
+  // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws).
+  'a320neo ground': '7c82ce62bac5', 'a320neo air': '6be02c737afe', 'b737 ground': '385f64c4b3b2', 'b737 air': '1850f983b5e7',
+  'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
-  'nf5 ground': '304618aed13d', 'nf5 air': '2db1c5d0adde',
-  'kaan ground': '2bfb8a6bed96', 'kaan air': '19e135dc9c1a',
-  'f35 ground': 'f703b09dcb01', 'f35 air': 'add707c56795',
+  'nf5 ground': '304618aed13d', 'nf5 air': '02ab755bd98d',
+  'kaan ground': '2bfb8a6bed96', 'kaan air': '54028b844824',
+  'f35 ground': 'f703b09dcb01', 'f35 air': '94e53f00632d',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
-// re-recorded after the physics audit fixes): with GK_FDM=wasm they
+// re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
+// speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': 'd9653b8c18a1', 'f16 air': 'b2a68487b945', 'uh60 air': 'c1fba260d142' };
-const ROUTE_HASH = '4d15d886648d';
+const ASSIST_ON_HASHES = { 'a320neo ground': 'd9653b8c18a1', 'f16 air': 'e7d4193076a9', 'uh60 air': 'c1fba260d142' };
+const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   const r = rng(id.length * 7 + (air ? 1 : 0));
