@@ -28,9 +28,11 @@ try {
     const cx = x + Math.sin(r) * p.d, cz = z - Math.cos(r) * p.d;
     // First bring the area in (coarse heights), then place the camera by the ground actually loaded there.
     const ground = () => page.evaluate(([x, z]) => window.__game.world.getGroundHeight(x, z), [x, z]);
-    const place = async () => { const g = Math.max(0, await ground() || 0);
-      POSES[key] = { map: 'tr', ac: { x: x + 9000, z: z + 9000, alt: g + 2300, hdg: 0 }, free: { pos: [cx, g + p.up, cz], look: [x, g + (p.h || 0), z], fov: p.fov || 50 } };
+    const place = async (back = 0) => { const g = Math.max(0, await ground() || 0);
+      POSES[key] = { map: 'tr', ac: { x: x + 9000, z: z + 9000, alt: g + 2300, hdg: 0 }, free: { pos: [cx + Math.sin(r) * back, g + p.up + back * .3, cz - Math.cos(r) * back], look: [x, g + (p.h || 0), z], fov: p.fov || 50 } };
       await setPose(page, key); return g; };
+    // City tiles are set on the ground as loaded and never again: come closer in steps, as an aircraft does.
+    for (const back of [9000, 9000, 4500, 4500, 1800]) { await place(back); await settle(page, { minMs: 700, maxMs: 12000, quietMs: 400 }); }
     await place(); await settle(page, { minMs: 1500, maxMs: 15000, quietMs: 500 });
     const g = await place(); const s = await settle(page, { minMs: 1200, maxMs: 25000, quietMs: 900 });
     const file = `${out}/${key}${night ? '_gece' : ''}${phone ? '_tel' : ''}.jpg`;
