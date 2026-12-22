@@ -47,6 +47,7 @@ def font(path, px):
 # ------------------------------------------------------------------------------------------------------------ sheets
 PPM = 400.0          # sheet pixels per metre
 SS = 2               # supersampling for drawing
+RIVET_PITCH, RIVET_SIZE = 0.74, 0.74      # rows as fine as in the photographs: heads of ~7 mm every 31 to 37 mm
 Y0, Y1 = -11.3, 5.1  # fore/aft extent
 Z0, Z1 = -0.2, 4.3
 X0, X1 = -2.7, 2.7
@@ -110,6 +111,7 @@ class Sheet:
 
     def rivets(self, pts, pitch=0.042, r=0.0048, offset=0.0, quilt=True):
         """Rivet row along a polyline (universal heads, visible from near; the skin dips a little along the row)."""
+        pitch, r = pitch * RIVET_PITCH, r * RIVET_SIZE
         if quilt:
             self.dl.line([self.half(*q) for q in pts], fill=255, width=2)
         for (a0, b0), (a1, b1) in zip(pts[:-1], pts[1:]):
@@ -157,7 +159,8 @@ class Sheet:
             self.dd.polygon([self.px(*q) for q in OL.grow(poly, d0)], fill=(0, 0, 0, 0))
 
     def rivet_ring(self, poly, d, pitch=0.05, r=0.0052):
-        """Fasteners at an even pitch around an opening."""
+        """Fasteners at an even pitch around an opening: screw heads, a little larger than the skin's rivets."""
+        r = r * 0.86
         q = np.asarray(OL.grow(poly, d) + [OL.grow(poly, d)[0]], float)
         L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
         for t in np.arange(0, L[-1], L[-1] / max(8, round(L[-1] / pitch))):
@@ -297,8 +300,9 @@ BLACK = (22, 23, 21, 236)
 LOWVIS = (128, 128, 118, 225)      # UH-60M low-visibility markings: light grey on the dark green
 STENCIL = (24, 25, 23, 215)
 FORM = (70, 72, 60, 255)           # formation-light strips by day: a dull panel, hardly lighter than the paint (they glow at night)
-GASKET = (120, 120, 114, 240)      # window seals: thin weathered rubber / sealant
-RUBBER = (34, 35, 33, 240)
+GASKET = (40, 41, 39, 240)         # window seals: black rubber, a little greyed by the sun
+RUBBER = (30, 31, 29, 240)
+SEALANT = (118, 116, 106, 200)     # bead of sealant round the chin windows
 
 # belly / crown lines of the tail cone (y, z): the stringer rows fan out between them
 CONE_Y = np.array([-9.6, -8.8, -7.5, -6.2, -5.0, -4.1, -3.3])
@@ -416,7 +420,7 @@ def fuse_side_layout(S, side):
     S.rivets([(0.0, 1.92), (0.0, 0.65)], pitch=0.05)
     # --- window seals (thin weathered rubber) + black exit corner brackets around the cabin-door and gunner windows
     for poly in (OL.CREW_WIN, OL.GUNNER_WIN, OL.GUNNER_WIN_B, OL.CABIN_WIN_A, OL.CABIN_WIN_B, OL.CHIN_WIN):
-        S.ring(poly, GASKET if poly is not OL.CHIN_WIN else RUBBER, 0.0, 0.009)
+        S.ring(poly, GASKET if poly is not OL.CHIN_WIN else SEALANT, 0.0, 0.011 if poly is not OL.CHIN_WIN else 0.005)
     for poly in (OL.CABIN_WIN_A, OL.CABIN_WIN_B, OL.GUNNER_WIN, OL.GUNNER_WIN_B):
         q = np.asarray(poly)
         y0, y1, z0, z1 = q[:, 0].min(), q[:, 0].max(), q[:, 1].min(), q[:, 1].max()
@@ -706,7 +710,7 @@ def rgb(r, g, b):
 DRAB = rgb(76, 80, 74)
 FADED = rgb(93, 96, 90)            # upper surfaces, years of sun
 DUST = rgb(103, 99, 88)
-EROSION = rgb(48, 51, 51)          # polyurethane erosion coat on the pylon's and stabilator's leading edges
+EROSION = rgb(33, 35, 35)          # polyurethane erosion coat on the pylon's and stabilator's leading edges
 WALK = rgb(44, 46, 44)
 RELIEF = 2.0                       # normal strength of the height field (heights in texels)
 
@@ -785,7 +789,7 @@ def main():
     col = np.tile(DRAB, (n, 1)).astype(np.float32)
     # erosion coat on the leading edges of the pylon and the stabilator
     y_le = -7.97 - (z - 1.60) * 0.994
-    ero = (z > 1.80) * (y < -7.6) * smoothstep(-0.300, -0.292, y - y_le) * smoothstep(1.86, 1.868, z)
+    ero = (z > 1.80) * (y < -7.6) * smoothstep(-0.430, -0.422, y - y_le) * smoothstep(1.86, 1.868, z)
     ero = np.maximum(ero, (np.abs(z - 1.47) < 0.14) * (np.abs(x) > 0.34) * (y < -8.6) * smoothstep(-0.125, -0.118, y + 8.80 + 0.09 * np.abs(x) / 2.19))
     ero = ero.astype(np.float32)
     lum = 1.0 + 1.25 * layers['tone'] + 0.026 * n_big + 0.022 * n_mid + 0.014 * n_fine
@@ -797,6 +801,35 @@ def main():
     col += (EROSION * (1 + 0.05 * n_mid + 0.03 * n_fine)[:, None] - col) * ero[:, None]
     walk = np.clip(layers['walk'], 0, 1) * smoothstep(0.6, 0.8, N[:, 2])
     col += (WALK * (1 + 0.10 * n_mid + 0.10 * n_fine)[:, None] - col) * (0.85 * walk)[:, None]
+
+    # ---- jambs of the windows: the black rubber the panes sit in, seen from outside and from the seats
+    jamb = np.zeros(n, bool)
+
+    def edge_of(poly, a, b):
+        """Points within 5 mm of a closed outline."""
+        q = np.asarray(poly, np.float32)
+        near = (a > q[:, 0].min() - 0.01) & (a < q[:, 0].max() + 0.01) & (b > q[:, 1].min() - 0.01) & (b < q[:, 1].max() + 0.01)
+        i = np.nonzero(near)[0]
+        pa, pb = a[i], b[i]
+        best = np.full(len(i), 9.0, np.float32)
+        for (a0, b0), (a1, b1) in zip(q, np.roll(q, -1, 0)):
+            da, db = a1 - a0, b1 - b0
+            t = np.clip(((pa - a0) * da + (pb - b0) * db) / max(da * da + db * db, 1e-9), 0, 1)
+            best = np.minimum(best, np.hypot(pa - a0 - t * da, pb - b0 - t * db))
+        return i[best < 0.005]
+    for poly in OL.SIDE_WINDOWS:
+        i = edge_of(poly, y, z)
+        jamb[i[np.abs(N[i, 0]) < 0.6]] = True
+    front = y > OL.windscreen_y(np.abs(x), z) - 0.12
+    for poly, sgn in ((OL.WS_CENTER, 1), (OL.WS_PANE, 1), (OL.WS_PANE, -1)):
+        i = edge_of(poly, sgn * x, z)
+        nx = 0.0 if poly is OL.WS_CENTER else sgn * OL.WS_NX
+        d = np.array([nx, OL.WS_NY, OL.WS_NZ]) / math.sqrt(nx * nx + OL.WS_NY ** 2 + OL.WS_NZ ** 2)
+        jamb[i[front[i] & (np.abs(N[i] @ d.astype(np.float32)) < 0.6)]] = True
+    i = edge_of(OL.BROW_WIN, np.abs(x), y)
+    jamb[i[(z[i] > 1.9) & (np.abs(N[i, 2]) < 0.6)]] = True
+    col[jamb] = rgb(36, 37, 35)
+    log('window jambs', int(jamb.sum()))
 
     # ---- decals (paint): under the dirt
     da = np.clip(decal[:, 3], 0, 1)
@@ -860,7 +893,7 @@ def main():
     curv = (np.sum((np.roll(nimg, -1, 1) - np.roll(nimg, 1, 1)) * Tv, 2) / dpx ** 2
             + np.sum((np.roll(nimg, -1, 0) - np.roll(nimg, 1, 0)) * Bv, 2) / dpy ** 2)
     curv = ndimage.gaussian_filter(np.where(valid_d, curv, 0), 1.0)[idx]
-    edge = smoothstep(10.0, 30.0, curv) * smoothstep(0.1, 1.2, fbm(P, [(0.06, 0.06, 0.06), (0.025, 0.025, 0.025)], 81))
+    edge = smoothstep(28.0, 70.0, curv) * smoothstep(0.1, 1.2, fbm(P, [(0.06, 0.06, 0.06), (0.025, 0.025, 0.025)], 81))
     wear = np.clip(layers['wear'] * smoothstep(0.1, 1.3, fbm(P, [(0.05, 0.05, 0.05), (0.02, 0.02, 0.02)], 91)), 0, 1)
     worn = np.clip(edge * 0.45 + wear * 0.55, 0, 1)
     col += (rgb(116, 119, 109) - col) * (0.34 * worn)[:, None]
@@ -880,17 +913,17 @@ def main():
     metal = np.where(chip, 0.8, 0.0).astype(np.float32)
 
     # ---- height (texels) -> tangent-space normal map
-    fine = ndimage.gaussian_filter(to_map(-1.15 * seam + 0.85 * rivet), 0.65)
+    fine = ndimage.gaussian_filter(to_map(-1.15 * seam + 0.56 * rivet), 0.6)
     # thin skin: it dips along the rivet rows and is never quite flat in between; non-skid grit
     # (only the stronger dents: a map that is never flat costs five times the download)
     dent = noise_at(noise_grid((0.20, 0.20, 0.20), 201, 1.2), P)
-    dent = np.sign(dent) * np.maximum(np.abs(dent) - 1.0, 0)
-    wavy = -0.42 * layers['quilt'] + 1.1 * dent * smoothstep(0.5, 0.9, dproj)
+    dent = np.sign(dent) * np.maximum(np.abs(dent) - 1.1, 0)
+    wavy = -0.27 * layers['quilt'] + 0.7 * dent * smoothstep(0.5, 0.9, dproj)
     grit = 0.30 * walk * noise_at(noise_grid((0.012, 0.012, 0.012), 203, 0.7), P)
     h = fine + to_map(wavy + grit)
     dhdu = np.where(ok, (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5, 0)
     dhdv = np.where(ok, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5, 0)
-    still = np.hypot(dhdu, dhdv) < 0.010                     # under 1.2 degrees: flat (the map stays small)
+    still = np.hypot(dhdu, dhdv) < 0.013                     # under 1.5 degrees: flat (the map stays small)
     dhdu, dhdv = np.where(still, 0, dhdu), np.where(still, 0, dhdv)
     nts = np.stack([-dhdu * RELIEF, -dhdv * RELIEF, np.ones_like(dhdu)], -1)
     nts /= np.linalg.norm(nts, axis=2, keepdims=True)

@@ -70,6 +70,11 @@ def ws_frame(name, outer, inner, side, mat, t=0.007, bev=0.003):
     return new_mesh_obj(name, v, f, mat, smooth=True, sharp_deg=30)
 
 
+def _ws(a, b, side, t):
+    from openings import ws_point
+    return ws_point(a, b, side, t)
+
+
 def windscreen_frames(mat):
     out = []
     # the outer lines follow the creases of the skin: post, nose line, A pillar, brow
@@ -83,13 +88,33 @@ def windscreen_frames(mat):
         if s < 0:
             o, i = [(-a, b) for a, b in o][::-1], [(-a, b) for a, b in i][::-1]
         out.append(ws_frame(f'_wf{s}', o, i, s, mat))
-    # bead of sealant along the sill, across all three panes
-    x = np.linspace(-0.86, 0.86, 41)
-    ax = np.maximum(np.abs(x), 0.10)
-    z = np.polyval(fit, np.clip(ax, 0.22, 0.84)) - 0.012
-    path = [(a, float(hull.windscreen_y(a, b)) + 0.002, b + 0.001) for a, b in zip(x, z)]
-    v, f = prim_tube(path, 0.0095, n=6)
-    out.append(new_mesh_obj('_sill', v, f, mat, smooth=True, sharp_deg=80))
+    # flashing along the sill: from the frames down on to the nose, over the uneven line where the skin meets the panes
+    x = np.linspace(-0.85, 0.85, 71)
+    ax = np.maximum(np.abs(x), 0.06)
+    ys = []
+    for a in ax:                                                            # foot of the panes (the skin's own crease)
+        y = 4.02
+        while y > 3.45 and hull.roof_at(round(y, 2), a) - float(hull.windscreen_z(a, round(y, 2))) > 1e-3:
+            y -= 0.01
+        ys.append(y)
+    ys = np.convolve(np.pad(ys, 5, mode='edge'), np.ones(11) / 11, 'valid')
+    end = np.clip((0.85 - np.abs(x)) / 0.05, 0.15, 1)
+    rows = []
+    for k, (a, y, e) in enumerate(zip(x, ys, end)):
+        side = 0 if abs(a) < hull.WS_X else int(math.copysign(1, a))
+        z0 = float(hull.windscreen_z(abs(a), y - 0.034))
+        up = np.array(_ws(a, z0, side, 0.0095))
+        nose = [np.array([a, y + d, hull.roof_at(y + d, abs(a))]) for d in (0.010, 0.048)]
+        n = np.cross(nose[1] - nose[0], [1.0, 0, (hull.roof_at(y + 0.03, abs(a) + 0.01) - hull.roof_at(y + 0.03, abs(a) - 0.01)) / 0.02 * math.copysign(1, a)])
+        n = n / np.linalg.norm(n) * (1 if n[2] > 0 else -1)
+        lo = nose[1] + n * 0.004
+        mid = (up + lo) / 2 + n * -0.004 * e
+        rows.append([np.array(_ws(a, z0 + 0.004, side, -0.006)), up, mid, lo, nose[1] + n * -0.010 + (nose[1] - nose[0]) * 0.1])
+    rows = np.array(rows)                                                   # [x][5][3]
+    v = rows.reshape(-1, 3)
+    f = [(i * 5 + j, (i + 1) * 5 + j, (i + 1) * 5 + j + 1, i * 5 + j + 1) for i in range(len(x) - 1) for j in range(4)]
+    ob = new_mesh_obj('_sill', v, f, mat, smooth=True, sharp_deg=40)
+    out.append(ob)
     X = hull.WS_X - 0.002
     zb = hull.base_crease_z(0.05) - 0.008
     out.append(ws_frame('_wfc', [(-X, zb), (X, zb), (X, 2.060), (-X, 2.060)], list(OL.WS_CENTER), 0, mat))
@@ -325,6 +350,32 @@ def antennas(mat):
     objs.append(plate('_wcl', (0, 3.62, hull.fuse_params(3.62)[0] + 0.01), (0, 1, 0), (0, 0, -1), (1, 0, 0),
                       [(0.14, 0.0), (-0.12, 0.0), (-0.07, 0.10), (0.24, 0.30), (0.28, 0.29), (0.15, 0.10)], 0.026, mat))
     return objs
+
+
+HINGES = (0.985, 1.335)                          # crew door hinges, z
+
+
+def door_fittings(s, mat):
+    """Painted fittings of a crew door (G frame): two strap hinges, the turning handle, the rear latch plates."""
+    from details import skin_frame
+    import cplib
+    out = []
+
+    def add(vf, F, sharp=32):
+        v, f = cplib.place(vf, F)
+        out.append(new_mesh_obj('_df', v, f, mat, smooth=True, sharp_deg=sharp))
+    a = -s                                                                  # local x runs aft on the right side
+    for z in HINGES:
+        F = skin_frame(3.50, z, s)
+        add(prim_rbox((0.150, 0.052, 0.012), (a * -0.040, 0, 0.010), r=0.005, n=1), F)
+        add(prim_rbox((0.040, 0.075, 0.016), (a * -0.020, -0.020, 0.012), r=0.005, n=1), F)
+        add(prim_cylinder(0.013, 0.013, 0.060, n=12, axis='Y', center=(a * 0.045, -0.030, 0.016)), F)
+    F = skin_frame(2.665, 1.225, s)
+    add(prim_cylinder(0.024, 0.021, 0.018, n=18, center=(0, 0, 0.0)), F, 40)
+    add(prim_rbox((0.125, 0.024, 0.016), (a * 0.045, 0, 0.024), r=0.007, n=2), F)
+    for z in (1.12, 1.62):
+        add(prim_rbox((0.016, 0.055, 0.010), (0, 0, 0.003), r=0.004, n=1), skin_frame(2.578, z, s))
+    return out
 
 
 def build_fairings(M, root):

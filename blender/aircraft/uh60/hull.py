@@ -138,7 +138,7 @@ def outline(y):
     h = np.clip(0.5 + 0.5 * (c - b) / BROW_K, 0, 1)
     c = c * (1 - h) + b * h - BROW_K * h * (1 - h)
     p = windscreen_z(xg, y)
-    p = p - 3.0 * max(0.0, y - 3.64) * smoothstep(0.55, 0.95, xg)     # (no sliver of pane plane beside the nose)
+    p = p - 3.0 * max(0.0, y - 3.735) * smoothstep(0.55, 0.95, xg)     # (no sliver of pane plane beside the nose)
     up = np.minimum(c, p)
     if y >= NOSE[-1, 0]:
         zn, nn, drop = _top(NOSE, y)
@@ -201,7 +201,16 @@ def _resample(y, n_low, n_side, n_top):
         share = float(np.interp(-(c2 or 0.8), -x2[k2:], L2[k2:])) / float(np.interp(-WS_X, -x2[k2:], L2[k2:]))
         t = float(smoothstep(2.60, 2.93, y) if aft else smoothstep(3.80, 3.56, y))
         L_s = L_w + (L_post - L_w) * (0.60 + (share - 0.60) * t)
-    u = np.concatenate([np.linspace(0, L_w, n_low + 1), np.linspace(L_w, L_s, n_side + 1)[1:],
+    # belly to waist: half of the points by length, half by how much the skin turns (the tight corner of the belly: with
+    # even steps its faces turn ten degrees each and the edge of the sunlight runs along it as a saw)
+    seg = np.diff(L[:k + 1])
+    turn = np.zeros(k)
+    real = np.flatnonzero(seg > 1e-6 * L_w)                                 # (the first rings hold doubled points)
+    turn[real[1:]] = np.abs(np.diff(np.unwrap(np.arctan2(np.diff(z[:k + 1])[real], np.diff(x[:k + 1])[real]))))
+    turn = np.convolve(turn, np.ones(9) / 9, 'same') * (seg > 1e-6 * L_w)
+    share = np.concatenate([[0], np.cumsum(seg / L_w + turn / max(turn.sum(), 1e-6) * float(smoothstep(4.72, 4.55, y)))])
+    low = np.interp(np.linspace(0, share[-1], n_low + 1), share, L[:k + 1])
+    u = np.concatenate([low, np.linspace(L_w, L_s, n_side + 1)[1:],
                         np.linspace(L_s, L_post, n_top + 1)[1:], np.linspace(L_post, L[-1], 5)[1:]])
     xx, zz = np.interp(u, L, x), np.interp(u, L, z)
     xx[0] = xx[-1] = 0.0
@@ -217,7 +226,7 @@ def fuse_stations():
 def build_fuselage(mat):
     rings = []
     for y in fuse_stations():
-        x, z = _resample(y, 13, 9, 9)
+        x, z = _resample(y, 16, 9, 9)
         rings.append(ring_from_half(y, x, z))
     tip = (0.0, 4.752, 0.985)
     verts, faces = loft_rings(rings, cap_start=tip, cap_end='fan')

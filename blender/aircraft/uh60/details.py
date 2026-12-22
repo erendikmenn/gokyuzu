@@ -9,6 +9,7 @@ from mathutils import Matrix, Vector
 from lib import (new_mesh_obj, empty, prim_cylinder, prim_tube, prim_box, prim_torus, prim_rbox, merge_parts,
                  transform_verts, loft_rings, join, add_modifier_apply, mark_sharp, tri_count)
 import cplib
+import fairings
 import hull
 
 MAIN_WHEEL = (1.352, 1.22, 0.33)
@@ -136,9 +137,15 @@ def box_beam(p0, p1, size0, size1, r=0.02, up=(0, 0, 1), mid=None, n=3):
     return loft_rings(rings, cap_start='ngon', cap_end='ngon')
 
 
+GEAR_PIVOT = (1.12, 1.96, 0.545)                # drag beam, under the crew door
+TAIL_PIVOT_Y = -6.86                            # trailing arm of the tail gear
+SWIVEL = (0.0, -7.455, 0.475)                   # the tail wheel turns about the vertical through this point
+
+
 def main_gear(k, s):
-    """Drag beam from its pivot under the crew door aft to the axle, shock strut up into its housings, brake, lines."""
-    a, b = Vector((s * 1.12, 1.96, 0.545)), Vector((s * 1.150, 1.30, 0.352))
+    """Drag beam from its pivot under the crew door aft to the axle, shock strut up into its housings, brake, lines: they
+    swing about the pivot as one piece when the strut gives (its piston slides into the housing)."""
+    a, b = Vector((s * GEAR_PIVOT[0], *GEAR_PIVOT[1:])), Vector((s * 1.150, 1.30, 0.352))
     d = (b - a).normalized()
     L = (b - a).length
     k.add('paint', on_axis(lathe([(0.0, 0.0), (0.066, 0.0), (0.066, 0.20), (0.071, 0.21), (0.071, 0.25), (0.063, 0.26), (0.063, L - 0.16), (0.080, L - 0.10), (0.084, L), (0.0, L)],
@@ -152,11 +159,9 @@ def main_gear(k, s):
     for q in (0.9, 3.5):
         k.add('gear_dark', prim_rbox((0.062, 0.085, 0.075), (s * 1.232, 1.22 + 0.125 * math.cos(q), 0.33 + 0.125 * math.sin(q)), r=0.014, n=2), sharp=35)
     # strut: cylinder below, polished piston above (upside down compared with most aircraft)
-    F, L0 = Vector((s * 1.212, 1.197, 1.02)), Vector((s * 1.170, 1.212, 0.385))
-    d = (F - L0).normalized()
+    L0, d = strut_axis(s)
     k.add('paint', on_axis(lathe([(0.0, 0.0), (0.060, 0.0), (0.064, 0.012), (0.064, 0.235), (0.072, 0.243), (0.072, 0.292), (0.066, 0.300), (0.050, 0.304), (0.0, 0.304)],
                                  n=24, axis='Z'), L0, d), sharp=30)
-    k.add('piston', on_axis(prim_cylinder(0.044, 0.044, 0.36, n=22), L0 + d * 0.29, d))
     k.add('gear_dark', on_axis(prim_rbox((0.045, 0.060, 0.09), (0, -0.075, 0.12), r=0.012, n=2), L0, d), sharp=35)          # kneeling valve
     k.add('steel', on_axis(prim_cylinder(0.008, 0.008, 0.05, n=8), L0 + d * 0.16 + Vector((s * 0.02, -0.09, 0)), (0, -1, 0.2)))
     # tie-down ring and the wire deflector under the beam, hoses
@@ -165,15 +170,27 @@ def main_gear(k, s):
     k.add('gear_dark', loft_rings(blade, cap_start='ngon', cap_end='ngon'), sharp=30)
     hose(k, 'rubber', [(s * 1.05, 1.88, 0.62), (s * 1.045, 1.60, 0.52), (s * 1.055, 1.36, 0.45), (s * 1.12, 1.30, 0.455), (s * 1.222, 1.29, 0.42)], 0.0075)
     hose(k, 'rubber', [(s * 1.14, 1.15, 0.92), (s * 1.10, 1.09, 0.74), (s * 1.12, 1.08, 0.52), (s * 1.20, 1.12, 0.41)], 0.006)
-    # the dark bay behind the strut, step hanging below the fairing
+
+
+def strut_axis(s):
+    """Foot and direction of the shock strut."""
+    F, L0 = Vector((s * 1.212, 1.197, 1.02)), Vector((s * 1.170, 1.212, 0.385))
+    return L0, (F - L0).normalized()
+
+
+def gear_bay(k, s):
+    """What stays with the airframe: the strut's piston (the cylinder below it slides along it), the dark bay behind, the
+    step hanging below the fairing."""
+    L0, d = strut_axis(s)
+    k.add('piston', on_axis(prim_cylinder(0.044, 0.044, 0.52, n=22), L0 + d * 0.13, d))
     rows = [np.array([(s * (hull.fuse_halfwidth_at(y, z) + 0.004), y, z) for y in np.linspace(1.00, 1.46, 7)]) for z in np.linspace(0.99, 0.545, 8)]
     k.add('soot', loft_rings(rows, closed=False), sharp=80)
     k.add('gear_dark', prim_tube([(s * 1.12, 2.86, 0.47), (s * 1.12, 2.84, 0.36), (s * 1.12, 2.76, 0.30)], 0.013, n=8), prim_tube([(s * 1.30, 2.86, 0.47), (s * 1.30, 2.84, 0.36), (s * 1.30, 2.76, 0.30)], 0.013, n=8), sharp=60)
     k.add('gear_dark', prim_rbox((0.215, 0.115, 0.018), (s * 1.21, 2.73, 0.295), r=0.007, n=1), sharp=30)
 
 
-def tail_gear(k):
-    """Trailing arm with a swivelling fork and an oleo strut up into the tail cone."""
+def tail_gear(k, kf):
+    """Trailing arm with an oleo strut up into the tail cone (k), and the fork that swivels in it (kf)."""
     W = Vector(TAIL_WHEEL)
     zb = hull.fuse_params(-6.85)[0]
     k.add('paint', box_beam((0, -6.84, zb - 0.045), (0, -7.40, 0.475), (0.150, 0.085), (0.085, 0.095), 0.026), sharp=35)
@@ -181,10 +198,11 @@ def tail_gear(k):
     # swivel housing with its lock actuator, fork legs, axle
     k.add('paint', lathe([(0.0, -0.10), (0.050, -0.10), (0.057, -0.09), (0.057, 0.075), (0.046, 0.090), (0.0, 0.090)], n=22, axis='Z', center=(0, -7.455, 0.475)), sharp=30)
     k.add('gear_dark', prim_cylinder(0.022, 0.022, 0.11, n=12, axis='Y', center=(0.062, -7.37, 0.50)), prim_cylinder(0.030, 0.030, 0.018, n=16, center=(0, -7.455, 0.565)))
+    kf.add('paint', prim_cylinder(0.044, 0.040, 0.05, n=18, axis='-Z', center=(0, -7.455, 0.39)), sharp=30)
     for s in (-1, 1):
-        k.add('paint', prim_tube(curve([(s * 0.030, -7.455, 0.400), (s * 0.088, -7.475, 0.375), (s * 0.106, -7.53, 0.325), (s * 0.104, W.y, W.z)], 9),
+        kf.add('paint', prim_tube(curve([(s * 0.030, -7.455, 0.400), (s * 0.088, -7.475, 0.375), (s * 0.106, -7.53, 0.325), (s * 0.104, W.y, W.z)], 9),
                                  [0.030] * 4 + [0.026] * 5, n=10), sharp=60)
-        k.add('gear_dark', prim_cylinder(0.036, 0.032, 0.022, n=16, axis='X' if s > 0 else '-X', center=(s * 0.096, W.y, W.z)))
+        kf.add('gear_dark', prim_cylinder(0.036, 0.032, 0.022, n=16, axis='X' if s > 0 else '-X', center=(s * 0.096, W.y, W.z)))
     # oleo
     a, b = Vector((0, -7.16, hull.fuse_params(-7.16)[0] + 0.02)), Vector((0, -7.375, 0.505))
     d = (a - b).normalized()
@@ -193,20 +211,39 @@ def tail_gear(k):
     hose(k, 'rubber', [(0.05, -6.92, zb - 0.02), (0.075, -7.15, 0.63), (0.07, -7.34, 0.545)], 0.006, n=8, m=6)
 
 
+def moving(k, name, pivot, root, parent=None):
+    """Join a kit into the node 'name' whose origin is the hinge."""
+    ob = k.ob(name, 0.66, ('steel',))
+    ob.data.transform(Matrix.Translation(-Vector(pivot)))
+    ob['parts'] = name
+    ob.parent = parent or root
+    ob.location = Vector(pivot) - (parent.location if parent else Vector())
+    return ob
+
+
 def build_gear(M, root, k):
+    """gear_main_L / _R and gear_tail swing about X at their hinges (compression), gear_tail_fork about Z (castor); the
+    wheels hang on them. The contact points stay with the airframe, at the static height."""
     for s, sn in ((1, 'R'), (-1, 'L')):
-        main_gear(k, s)
+        gear_bay(k, s)
+        leg = Kit(M)
+        main_gear(leg, s)
+        pivot = Vector((s * GEAR_PIVOT[0], *GEAR_PIVOT[1:]))
+        leg = moving(leg, f'gear_main_{sn}', pivot, root)
         wh = wheel(f'wheel_main_{sn}', MAIN_R, MAIN_W, M)
-        W = (s * MAIN_WHEEL[0], MAIN_WHEEL[1], MAIN_WHEEL[2])
-        wh.location = W
+        W = Vector((s * MAIN_WHEEL[0], MAIN_WHEEL[1], MAIN_WHEEL[2]))
         wh['parts'], wh['share'] = wh.name, 'mainwheel'
-        wh.parent = root
+        wh.parent = leg
+        wh.location = W - pivot
         empty(f'contact_main_{sn}', (W[0], W[1], W[2] - MAIN_R), parent=root)
-    tail_gear(k)
+    arm, fork = Kit(M), Kit(M)
+    tail_gear(arm, fork)
+    arm = moving(arm, 'gear_tail', (0, TAIL_PIVOT_Y, hull.fuse_params(TAIL_PIVOT_Y)[0] - 0.045), root)
+    fork = moving(fork, 'gear_tail_fork', SWIVEL, root, parent=arm)
     wh = wheel('wheel_tail', TAIL_R, TAIL_W, M, n=28, main=False)
-    wh.location = TAIL_WHEEL
     wh['parts'] = 'wheel_tail'
-    wh.parent = root
+    wh.parent = fork
+    wh.location = Vector(TAIL_WHEEL) - Vector(SWIVEL)
     empty('contact_tail', (TAIL_WHEEL[0], TAIL_WHEEL[1], TAIL_WHEEL[2] - TAIL_R), parent=root)
 
 
@@ -438,11 +475,11 @@ def side_hardware(k):
         n = Vector((s * 1.0, -0.36, 0.03)).normalized()
         k.add('soot', on_axis(prim_cylinder(0.098, 0.098, 0.004, n=24), (s * (w + 0.010), y, z), n))
         k.add('gear_dark', on_axis(lathe([(0.0975, -0.05), (0.0975, 0.014), (0.103, 0.018), (0.110, 0.012), (0.112, -0.05)], n=28, axis='Z'), (s * (w + 0.010), y, z), n), sharp=30)
-        # hinges of the crew door
-        for z in (1.16, 1.36):
-            F = skin_frame(3.60, z, s)
-            k.add('gear_dark', cplib.place(prim_rbox((0.085, 0.05, 0.018), (0, 0, 0.004), r=0.006, n=1), F), sharp=30)
-            k.add('steel', cplib.place(prim_cylinder(0.008, 0.008, 0.058, n=10, axis='Y', center=(0.03, -0.029, 0.014)), F))
+        # hinges of the crew door (their straps belong to the door: fairings.door_fittings)
+        for z in fairings.HINGES:
+            F = skin_frame(3.585, z, s)
+            k.add('gear_dark', cplib.place(prim_rbox((0.060, 0.062, 0.020), (0, 0, 0.004), r=0.006, n=1), F), sharp=30)
+            k.add('steel', cplib.place(prim_cylinder(0.0085, 0.0085, 0.074, n=10, axis='Y', center=(0.03 * s, -0.037, 0.016)), F))
         dispenser(k, -4.55, 1.10, s)
 
 

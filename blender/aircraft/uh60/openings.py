@@ -111,8 +111,9 @@ class SkinNormals:
 
 
 def solidify_skin(ob, thickness=SKIN_T):
+    # (no even offset: along the sharp A pillar it throws inner points out through the skin, seen as light shards)
     add_modifier_apply(ob, 'SOLIDIFY', thickness=thickness, offset=-1.0, material_offset=1, material_offset_rim=2,
-                       use_even_offset=True, use_quality_normals=True)
+                       use_even_offset=False, use_quality_normals=True)
     return ob
 
 
@@ -132,8 +133,10 @@ def thin_inner(ob, slot=1, y_aft=-1.9):
     bm.free()
 
 
-def slim(ob, angle, slot=0):
-    """Merge the nearly flat faces of a skin and keep its shading: the corners take the dense mesh's normals."""
+def slim(ob, angle, slot=0, fine=None):
+    """Merge the nearly flat faces of a skin and keep its shading: the corners take the dense mesh's normals.
+    fine = (test, angle): another limit where test(point) holds. The shadow map is drawn with these faces: where the skin
+    turns away from the sun within one large face, the edge of the light shows as a saw."""
     dense = SkinNormals(ob)
     bm = bmesh.new()
     bm.from_mesh(ob.data)
@@ -141,7 +144,13 @@ def slim(ob, angle, slot=0):
     keep = set(faces)
     edges = [e for e in bm.edges if len(e.link_faces) == 2 and all(f in keep for f in e.link_faces) and e.smooth]
     verts = [v for v in bm.verts if v.link_faces and all(f in keep for f in v.link_faces) and all(e.smooth for e in v.link_edges)]
-    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(angle), use_dissolve_boundaries=False, verts=verts, edges=edges, delimit={'SHARP', 'MATERIAL'})
+    near = fine[0] if fine else (lambda p: False)
+    parts = [(angle, [v for v in verts if not near(v.co)], [e for e in edges if not any(near(v.co) for v in e.verts)])]
+    if fine:                                        # (first: the two sets share no edge, but the call may drop elements)
+        parts.insert(0, (fine[1], [v for v in verts if near(v.co)], [e for e in edges if all(near(v.co) for v in e.verts)]))
+    for a, vs, es in parts:
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(a), use_dissolve_boundaries=False, verts=[v for v in vs if v.is_valid],
+                                 edges=[e for e in es if e.is_valid], delimit={'SHARP', 'MATERIAL'})
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     bm.to_mesh(ob.data)
     bm.free()

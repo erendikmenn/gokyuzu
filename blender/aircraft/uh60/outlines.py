@@ -62,7 +62,7 @@ def grow(poly, d):
 
 # ---------------------------------------------------------------------------------------------- outlines, (y, z)
 # crew door: hinged at the front, its upper front corner cut along the windscreen's A pillar
-CREW_DOOR = rounded_poly([(3.545, 0.92), (2.56, 0.92), (2.56, 2.03), (2.90, 2.03), (3.515, 1.425), (3.575, 1.25)], [0.10, 0.10, 0.08, 0.10, 0.10, 0.10])
+CREW_DOOR = rounded_poly([(3.545, 0.92), (2.56, 0.92), (2.56, 2.025), (2.868, 2.025), (3.485, 1.410), (3.575, 1.25)], [0.10, 0.10, 0.08, 0.10, 0.10, 0.10])
 CREW_WIN = rounded_poly([(3.385, 1.385), (2.64, 1.385), (2.64, 1.955), (2.865, 1.955), (3.375, 1.455)], [0.05, 0.09, 0.09, 0.10, 0.06])
 # gunner's station: two tall panes with round ends, side by side, aft of the crew door (UH-60M photographs)
 GUNNER_WIN = rounded_poly([(1.965, 1.215), (1.705, 1.215), (1.705, 1.925), (1.965, 1.925)], 0.125, 8)

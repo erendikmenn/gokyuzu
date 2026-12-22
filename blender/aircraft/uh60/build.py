@@ -119,42 +119,43 @@ def build_exterior(M, root):
 
 
 SLIM = {'fuselage': 2.0, 'fairings': 6.0, 'stab': 4.0, 'pylon': 4.0}      # deg, angle under which neighbouring faces merge
-STATIC = ('doghouse', 'nacelle_1', 'nacelle_-1', 'hirss_1', 'hirss_-1', 'pylon', 'shaft_cover', 'fairings', 'door_pilot', 'door_copilot')
+NOSE = (lambda p: p.y > 2.7 and p.z < 1.45, 0.8)
+STATIC = ('doghouse', 'nacelle_1', 'nacelle_-1', 'hirss_1', 'hirss_-1', 'pylon', 'shaft_cover', 'fairings')
+DOORS = ('door_cabin_L', 'door_cabin_R', 'door_pilot', 'door_copilot')
 
 
 def merge_static(M, P, root):
-    """One mesh for everything of the skin that never moves, one for its panes: a draw call each. The crew doors stay as
-    empties (contract names)."""
-    pivots = {n: P[n].matrix_basis.translation.copy() for n in ('door_pilot', 'door_copilot')}
-    sliding = {side: [g for g in P['glass'] if g.parent is P[f'door_cabin_{side}']] for side in ('L', 'R')}
-    fixed = [g for g in P['glass'] if not any(g in v for v in sliding.values())]
-    for g in fixed:
-        if g.parent.name in pivots:                    # glass of the crew doors: from the door's frame to the root's
-            g.data.transform(Matrix.Translation(pivots[g.parent.name]) @ g.matrix_basis)
-            g.matrix_basis.identity()
-            g.parent = root
+    """One mesh for everything of the skin that never moves, one for its panes: a draw call each. Every door is a mesh
+    with its panes: the cabin doors slide, the crew doors swing about the vertical through their origin."""
+    own = {n: [g for g in P['glass'] if g.parent is P[n]] for n in DOORS}
+    fixed = [g for g in P['glass'] if not any(g in v for v in own.values())]
     skins = [P[k] for k in STATIC]
     for o in skins + fixed:
         lib.apply_transform(o)
-    for o in skins + [P['fuselage'], P['door_cabin_L'], P['door_cabin_R'], P['stab']]:
+    for n in ('door_pilot', 'door_copilot'):
+        d = P[n]
+        fit = fairings.door_fittings(1 if n == 'door_pilot' else -1, M['hull'])
+        for o in fit:
+            o.parent = root
+        bpy.context.view_layer.update()
+        lib.join([d] + fit, n)
+    for o in skins + [P['fuselage'], P['stab']] + [P[n] for n in DOORS]:
         n = lib.tri_count(o)
-        openings.slim(o, SLIM.get(o.name, 3.0))
+        openings.slim(o, SLIM.get(o.name, 3.0), fine=NOSE if o.name == 'fuselage' else None)
         log('slim', o.name, n, '->', lib.tri_count(o))
     for g in P['glass']:
         openings.slim(g, 4.0)
-    for o in skins + [P['fuselage'], P['door_cabin_L'], P['door_cabin_R']]:
-        for s in o.material_slots:                     # jambs of the openings: painted like the skin
+    for o in skins + [P['fuselage']] + [P[n] for n in DOORS]:
+        for s in o.material_slots:                     # jambs of the openings: in the skin's atlas (texgen paints the seals)
             if s.material == M['rim']:
                 s.material = M['hull']
     lib.join([P['fuselage']] + skins, 'fuselage')
     lib.join(fixed, 'glass_fixed')
-    for side, panes in sliding.items():
+    for n, panes in own.items():
         for g in panes[1:]:
             g.data.transform(panes[0].matrix_basis.inverted() @ g.matrix_basis)
             g.matrix_basis = panes[0].matrix_basis
-        lib.join(panes, f'glass_door_cabin_{side}')
-    for n, p in pivots.items():
-        lib.empty(n, p, parent=root)
+        lib.join(panes, f'glass_{n}')
 
 
 def build_all(M):
@@ -372,6 +373,8 @@ def build_lod(M, target=36000):
     log('LOD triangles:', n)
     if os.path.exists(os.path.join(OUT_DIR, 'uh60_lod.glb')):
         os.remove(os.path.join(OUT_DIR, 'uh60_lod.glb'))
+    for me in {o.data for o in bpy.data.objects if o.type == 'MESH'}:      # the decimation leaves a few collapsed faces
+        me.validate()
     util.export_glb(os.path.join(OUT_DIR, 'uh60_lod.glb'))
     log('LOD exported', os.path.getsize(os.path.join(OUT_DIR, 'uh60_lod.glb')) // 1024, 'KiB')
     return n

@@ -240,8 +240,8 @@ def build_main_rotor(M, root):
         ob.location = (HINGE_R * math.cos(th), HINGE_R * math.sin(th), 0.0)
         ob.rotation_euler = (0, 0, th)
         blades.append(ob)
-    # blur disc (non-rotating, same tilt); it starts at the spindles, which turn with the blades
-    blur = new_mesh_obj('rotor_main_blur', *disc_mesh(0.50, R_MAIN + 0.02, 72, cone_deg=2.5), mat=M['blur_main'], smooth=True)
+    # blur disc (non-rotating, same tilt); it starts at the hub's arms: spindles and cuffs belong to the hidden blades
+    blur = new_mesh_obj('rotor_main_blur', *disc_mesh(0.34, R_MAIN + 0.02, 72, cone_deg=2.5), mat=M['blur_main'], smooth=True)
     blur.location = HUB
     blur.rotation_euler = (-MAST_TILT, 0, 0)
     blur.parent = root
