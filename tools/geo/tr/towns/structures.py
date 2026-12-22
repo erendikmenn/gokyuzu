@@ -241,6 +241,30 @@ def level(row, ground):
     return dict(row, base=round(min(g)-1, 2), h=round(float(np.quantile(g, .8))+.6, 2))
 
 
+SUNK = 1.8              # metres: a tile stands on the coarse ground of 6 to 9 km away, which is that much lower on a summit (Nemrut, measured)
+
+
+def seated(row, ground):
+    """The fallen heads of a row of colossi lie on their terrace, not at the height of the thrones."""
+    f, g0 = kit.Frame(row), ground(*row['o'])
+    at = [(9., (i-(row['n']-1)/2)*row['gap']) for i in range(row['n'])]
+    return dict(row, heads=[round(float(ground(row['o'][0] + f.ux*u + f.vx*v, row['o'][1] + f.uz*u + f.vz*v)-g0) + SUNK, 1) for u, v in at])
+
+
+def heap(row, ground):
+    """Heights of a mound on 16 rays: its cone, or a little over the ground where that is higher; the foot is buried."""
+    f, g0, out = kit.Frame(row), ground(*row['o']), []
+    for i in range(16):
+        t, ray = 2*math.pi*i/16, []
+        for j in range(9):
+            r = row['r']*j/8
+            u, v = r*math.cos(t), r*math.sin(t)
+            own = float(ground(row['o'][0] + f.ux*u + f.vx*v, row['o'][1] + f.uz*u + f.vz*v)-g0)
+            ray.append(round(own-1 if j == 8 else max(monuments.slope_of(row, j/8), own+SUNK+2.2), 1))
+        out.append(ray)
+    return dict(row, lift=out)
+
+
 def beside(decks):
     """Carriageways a few metres apart are one bridge: sets `join`, half of the gap on the right and on the left (kit.py, deck),
     where another of the decks runs parallel over the whole length."""
@@ -479,5 +503,5 @@ def build(key, rest, ground, area=None):
                 f = kit.Frame(row)
                 q = {k: v for k, v in row.items() if k not in ('step', 'note', 'source')}
                 q['o'] = [row['o'][0] + (f.ux*step[0]+f.vx*step[1])*n, row['o'][1] + (f.uz*step[0]+f.vz*step[1])*n]
-                lay.extra(q)
+                lay.extra(seated(q, ground) if q['k'] == 'colossi' else heap(q, ground) if q['k'] == 'mound' else q)
     return lay

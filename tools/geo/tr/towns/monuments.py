@@ -375,8 +375,27 @@ def colossi(k, r):
         k.box(-2.4, v-2.6, 1.2, v+2.6, 0, H*.42, c, STONEWORK, c, STONEWORK)        # throne
         k.box(1.2, v-2.1, 3., v+2.1, 0, H*.4, c, STONEWORK, c, STONEWORK)          # legs
         k.loft([(-2.2, v-2.3), (.7, v-2.3), (.7, v+2.3), (-2.2, v+2.3)], [(-1.9, v-1.6), (.2, v-1.6), (.2, v+1.6), (-1.9, v+1.6)], H*.42, H, c, STONEWORK, c, STONEWORK)
-        k.drum(9., v, 1.05, .95, 0, 1.7, c, 8, PLAIN)
-        k.drum(9., v, 1.0, .25 if i % 2 else .7, 1.7, 2.9, c, 8, PLAIN, top=c)
+        y = r['heads'][i] if 'heads' in r else 0         # ground under the head, from structures.seated
+        k.drum(9., v, 1.05, .95, y-3 if 'heads' in r else 0, y+1.7, c, 8, PLAIN)
+        k.drum(9., v, 1.0, .25 if i % 2 else .7, y+1.7, y+2.9, c, 8, PLAIN, top=c)
+
+
+def slope_of(r, s):
+    """Height of the cone at the share s of its radius."""
+    return r['h'] + (r['base']-r['h'])*max(0., s*r['r']-r['top'])/(r['r']-r['top'])
+
+
+@kind('mound', lambda r: [(slope_of(r, s-.1), Point(0, 0).buffer(r['r']*s, 6)) for s in (1, .8, .6, .4, .2)])
+def mound(k, r):
+    """Heap of gravel on a summit (Nemrut): a cone that lies on the ground wherever that is higher; `lift` from structures.heap."""
+    c, lift = tuple(r['c']), r['lift']
+    rings, n = [i/(len(lift[0])-1) for i in range(len(lift[0]))], len(lift)
+    at = lambda i, j: (r['r']*rings[j]*math.cos(2*math.pi*i/n), r['r']*rings[j]*math.sin(2*math.pi*i/n), lift[i % n][j])
+    for i in range(n):
+        k.facing([at(i, 0), at(i, 1), at(i+1, 1)], (0, 0, 1), c, 'roof_gravel')
+        for j in range(1, len(rings)-1):
+            for q in ([at(i, j), at(i, j+1), at(i+1, j+1)], [at(i, j), at(i+1, j+1), at(i+1, j)]):
+                k.facing(q, (0, 0, 1), c, 'roof_gravel')
 
 
 # ------------------------------------------------------------------------------------------------- castles, memorials

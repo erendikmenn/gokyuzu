@@ -133,20 +133,21 @@ def draw(builder, row):
     start = builder.buf.n
     KINDS[row['k']](Kit(builder, row), row)
     if builder.lod and builder.buf.n > start:
-        settle(builder, row['o'], start)
+        settle(builder, row['o'], start, row['k'] in ('mound', 'colossi'))
 
 
-def settle(builder, o, start):
+def settle(builder, o, start, slope=False):
     """Beyond the near level the runtime adds the ground under every vertex instead of the ground under the anchor. Takes the
-    difference out beforehand: decks over valleys, theatres on slopes and balloons keep their shape, buried parts stay buried."""
+    difference out beforehand: decks over valleys, theatres on slopes and balloons keep their shape, buried parts stay buried
+    (but for the models that follow a slope down below their anchor)."""
     P = builder.buf.P
     own, seen = ground.height(*o), {}
     for i in range(start, len(P)):
         x, y, z = P[i]
-        if y >= .05:
+        if y >= .05 or slope and y < -.05:
             if (x, z) not in seen:
                 seen[x, z] = ground.height(x+builder.cx, z+builder.cz)
-            P[i] = (x, max(0., y+own-seen[x, z]), z)
+            P[i] = (x, max(-1. if slope else 0., y+own-seen[x, z]), z)
 
 
 class Frame(Kit):

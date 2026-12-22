@@ -146,6 +146,13 @@ test('Three great mosques of Ankara have four minarets', { skip: !index }, () =>
     for (const [x, z] of corners) assert.ok(Math.abs(highest(x, z, 7)-h) < 2, name+' '+x+' '+z+': '+highest(x, z, 7).toFixed(1));
 });
 
+// 145 m across: as one cylinder of full height it stopped an aircraft in the clear air over its flank.
+test('The mound on Nemrut is a cone for collisions too', { skip: !index }, () => {
+  const top = highest(866846, 274160, 8), flank = highest(866846, 274160-52, 6);
+  assert.ok(top > 11 && top < 14.5, 'top '+top.toFixed(1)+' m');
+  assert.ok(flank < 5, 'flank '+flank.toFixed(1)+' m');
+});
+
 // The running path round the park is mapped as a closed line: it once kept the whole park free of trees.
 test('Kültürpark in İzmir has trees', { skip: !existsSync(file('assets/tr/city/trees/-77_145.bin')) }, () => {
   const b = readFileSync(file('assets/tr/city/trees/-77_145.bin')); let n = 0;
