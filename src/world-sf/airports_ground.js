@@ -403,6 +403,10 @@ export async function buildGround(meta, A, ctx, opts = {}) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** The pieces ([x, z, height above the ground, over water]) of an approach light row that have a walkway: lights that stand
+ *  in the water are reached over a pier, from the shore on; on land each light has a mast of its own, however low the ground. */
+export const walkway = (along) => along.some((p) => p[3] && p[2] >= 0.6) ? along.filter(([, , h, water]) => h >= 0.6 && (water || h < 2.5)) : [];
+
 export function buildStructures(meta, A, ctx) {
   const { terrain } = ctx;
   const [ox, oz] = meta.origin;
@@ -410,7 +414,7 @@ export function buildStructures(meta, A, ctx) {
   group.name = `apt-structures-${meta.icao}`;
   group.position.set(ox, 0, oz);
   const ground = (x, z) => (terrain.isWater && terrain.isWater(x + ox, z + oz) ? 0 : terrain.getHeight(x + ox, z + oz));
-  // --- ALS: poles, crossbars, catwalk + piles
+  // --- ALS: poles, crossbars, pier over the water
   const poles = [], bars = [], decks = [];
   for (const als of meta.als || []) {
     for (const st of als.stations) {
@@ -425,12 +429,13 @@ export function buildStructures(meta, A, ctx) {
     const L = Math.hypot(bx - ax, bz - az);
     const n = Math.max(1, Math.round(L / 15));
     const hdg = Math.atan2(bx - ax, -(bz - az));
-    for (let k = 0; k < n; k++) {
+    const along = Array.from({ length: n }, (_, k) => {
       const x = ax + (bx - ax) * (k + 0.5) / n, z = az + (bz - az) * (k + 0.5) / n;
-      const g = ground(x, z);
-      if (als.y - g < 0.6) continue;
+      return [x, z, als.y - ground(x, z), !!terrain.isWater?.(x + ox, z + oz)];
+    });
+    for (const [x, z, h] of walkway(along)) {
       decks.push([x, als.y, z, L / n, hdg]);
-      poles.push([x, g - 1, z, als.y - g + 1]);
+      poles.push([x, als.y - h - 1, z, h + 1]);
     }
   }
   const steel = new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.55, metalness: 0.6 });

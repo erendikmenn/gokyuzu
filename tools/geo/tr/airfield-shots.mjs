@@ -81,4 +81,4 @@ try {
   }
   if (log.errors.length) console.log('sayfa hataları:', log.errors.slice(0, 8));
   if (missing.size) console.log('bulunamayan dosyalar:', [...missing].join(' '));
-} finally { await browser.close(); server?.kill(); }
+} finally { await browser.close(); if (server) server.kill(); }

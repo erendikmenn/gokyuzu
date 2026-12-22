@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { airportCheckpoint } from '../src/world-sf/airport-stream.js';
-import { buildGround, LAYERS, SINK } from '../src/world-sf/airports_ground.js';
+import { buildGround, LAYERS, SINK, walkway } from '../src/world-sf/airports_ground.js';
 
 // The pavement materials request images lazily. Keep this geometry test offline.
 globalThis.navigator ||= { userAgent: 'test' };
@@ -60,4 +60,8 @@ for (let d = 0; d < 700; d += 5) {
     assert.ok(height(LAYERS.marks, d)-chord > .005, `paint above ${key} at ${d} m`);
   }
 }
+// approach lights: a pier from the shore over the water; only masts on land, also where it falls away
+const row = (...p) => p.map(([h, water], k) => [k, 0, h, !!water]);
+assert.deepEqual(walkway(row([.3], [1.4], [9], [3, 1], [3, 1])).map((p) => p[0]), [1, 3, 4]);
+assert.deepEqual(walkway(row([.3], [2], [49])), []);
 console.log('PASS staged airport assembly, direct and quantised runway attributes, normals, near height and frame budget');
