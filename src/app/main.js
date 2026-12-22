@@ -50,6 +50,7 @@ import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.j
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
+import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -344,6 +345,9 @@ async function start() {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night });
     perf.mark('world');   // load stages (telemetry `pl`)
+    // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
+    const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
+    if (sky) try { state.clouds = (await import('../world-sf/clouds.js')).installClouds({ renderer, state, wanted: sky, params, samples: quality.antialias ? 4 : 0 }); } catch (e) { console.warn('[clouds] not available', e); }
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
