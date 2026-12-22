@@ -24,12 +24,17 @@ export const model = {
 // ---- real UH-60M numbers
 const NR_RPM = 258; // main rotor 100 % NR
 const TR_RPM = 1190; // tail rotor 100 %
-const MAIN = { R: 8.18, root: 1.3, chord: 0.58, tipStart: 7.52, sweep: Math.tan((20 * Math.PI) / 180), tipTaper: 0.4, cuffR: 0.95, cuffW: 0.18,
-  base: 3.2, ring: 0.12, fres: 2.6, maxA: 0.6 };
+const MAIN = { R: 8.18, root: 1.3, chord: 0.58, tipStart: 7.52, sweep: Math.tan((20 * Math.PI) / 180), tipTaper: 0.4, cuffR: 0.55, cuffW: 0.2,
+  base: 0.5, fres: 1.4, maxA: 0.94 };
 const TAIL = { R: 1.675, root: 0.3, chord: 0.246, tipStart: 99, sweep: 0, tipTaper: 0, cuffR: 0.18, cuffW: 0.12,
-  base: 3.0, ring: 0.16, fres: 2.6, maxA: 0.65 };
+  base: 0.6, fres: 1.4, maxA: 0.9 };
+// the blur a 1/60 s look at the rotor shows (26 deg of main rotor travel), whatever the frame rate: a slower frame must
+// not smear the blades into a solid plate
+const EXPOSURE = 1 / 60;
 const DEG = Math.PI / 180;
-const BLADE_SWITCH = 0.07; // rad swept per frame above which the shader disc replaces the blade meshes
+const EXTERIOR_FILL = 0.2; // share of the interior fill light in the exterior views
+const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.6, env: 1.6 };
+const BLADE_SWITCH = 0.07; // rad swept per exposure above which the shader disc replaces the blade meshes
 
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -46,9 +51,10 @@ const smooth = (a, b, x) => {
 const approach = (cur, target, rate, dt) => cur + Math.max(-rate * dt, Math.min(rate * dt, target - cur));
 
 /**
- * Motion-blurred rotor disc: for every fragment computes the fraction of the exposure (one frame) during which a blade
- * covered it, from the true rotor azimuth psi and the swept angle delta = omega * dt. Converges to the classic uniform
- * blur disc at high rpm and to crisp blades at low rpm — no stroboscopic wagon-wheel effect at any frame rate.
+ * Motion-blurred rotor disc: for every fragment computes the fraction of the exposure (EXPOSURE) during which a blade
+ * covered it, from the true rotor azimuth psi and the swept angle delta = omega * EXPOSURE: four fans as wide as the
+ * blades travel, dense at the root, thin at the tip, and nearly nothing between them, as photographs at 1/60 s show it.
+ * Crisp blades at low rpm (BLADE_SWITCH).
  * plane: 'xz' (main rotor, azimuth atan2(-z, x)) or 'yz' (tail rotor, azimuth atan2(z, y)).
  */
 function rotorGLSL(plane) {
@@ -57,7 +63,7 @@ function rotorGLSL(plane) {
   return `
 varying vec3 vRotorPos;
 uniform float uPsi, uDelta, uFade, uR, uRoot, uChord, uTip, uSweep, uTaper, uCuffR, uCuffW;
-uniform float uBase, uGhost, uRing, uMaxA;
+uniform float uBase, uMaxA;
 float bladeChord(float r) {
   float c = uChord;
   if (r > uTip) { float k = (r - uTip) / (uR - uTip); c *= 1.0 - uTaper * pow(k, 1.2); }
@@ -76,20 +82,17 @@ float bladeCov(float rel, float r) {
   float lo = max(a, -d), hi = min(b, 0.0);
   return clamp((hi - lo) / d, 0.0, 1.0);
 }
-// density of the spinning rotor as a camera sees it: persistent disc (blade solidity, radial falloff) + this
-// frame's motion-blurred blade ghosts + the brighter tip-path ring
-float rotorDensity(out float tip) {
+// density of the spinning rotor as a camera sees it: the blades' motion-blurred fans (a tail blade sweeps more than the
+// 90 degrees to the next one: three blades can have crossed a fragment) + the faint trace of earlier passes
+float rotorDensity() {
   float r = ${rr};
-  tip = 0.0;
   if (r > uR || r < uCuffR) return 0.0;
   float th = ${az};
   float u = mod(th - uPsi, 1.5707963);
-  float ghost = clamp(bladeCov(u, r) + bladeCov(u - 1.5707963, r), 0.0, 1.0);
+  float fan = clamp(bladeCov(u, r) + bladeCov(u - 1.5707963, r) + bladeCov(u - 3.1415927, r), 0.0, 1.0);
   float solidity = 4.0 * bladeChord(r) / (6.2831853 * r);
   float edge = smoothstep(uR, uR - 0.12 * uR, r) * smoothstep(uCuffR, uCuffR + 0.25 * uR, r);
-  float disc = min(solidity, 0.075) * (0.8 + 0.2 * r / uR) * edge;
-  tip = smoothstep(uR - 0.06 * uR, uR - 0.015 * uR, r) * (1.0 - smoothstep(uR - 0.01 * uR, uR, r));
-  return uBase * disc + uGhost * ghost + uRing * tip;
+  return fan + uBase * min(solidity, 0.075) * edge;
 }`;
 }
 
@@ -104,7 +107,7 @@ function makeRotorDiscMaterial(p, plane, color) {
     uPsi: { value: 0 }, uDelta: { value: 0 }, uFade: { value: 0 },
     uR: { value: p.R }, uRoot: { value: p.root }, uChord: { value: p.chord }, uTip: { value: p.tipStart },
     uSweep: { value: p.sweep }, uTaper: { value: p.tipTaper }, uCuffR: { value: p.cuffR }, uCuffW: { value: p.cuffW },
-    uBase: { value: p.base }, uGhost: { value: 0.6 }, uRing: { value: p.ring }, uFres: { value: p.fres }, uMaxA: { value: p.maxA },
+    uBase: { value: p.base }, uFres: { value: p.fres }, uMaxA: { value: p.maxA },
   };
   mat.userData.uniforms = uniforms;
   const vert = (shader) => shader.vertexShader
@@ -116,12 +119,11 @@ function makeRotorDiscMaterial(p, plane, color) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uFres;\n' + rotorGLSL(plane))
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ float tipMark; float dens = rotorDensity(tipMark);
+{ float dens = rotorDensity();
   // fresnel-like term: a disc seen edge-on shows much more blade per pixel (and reads as a thin dark band)
   vec3 nV = normalize(vNormal);
   float cosv = abs(dot(nV, normalize(vViewPosition)));
   float fres = 1.0 + uFres * pow(1.0 - cosv, 4.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30), tipMark * 0.55);
   diffuseColor.a = clamp(dens * fres, 0.0, uMaxA) * uFade; if (diffuseColor.a < 0.004) discard; }`);
   };
   mat.customProgramCacheKey = () => `uh60rotor-${plane}`;
@@ -132,7 +134,7 @@ function makeRotorDiscMaterial(p, plane, color) {
     shader.vertexShader = vert(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + rotorGLSL(plane))
-      .replace('#include <alphatest_fragment>', `{ float tm; diffuseColor.a = clamp(rotorDensity(tm) * 0.7, 0.0, uMaxA) * uFade; }
+      .replace('#include <alphatest_fragment>', `{ diffuseColor.a = clamp(rotorDensity() * 0.7, 0.0, uMaxA) * uFade; }
 #include <alphatest_fragment>`);
   };
   depth.customProgramCacheKey = () => `uh60rotor-depth-${plane}`;
@@ -259,6 +261,8 @@ export function createRig(gltfScene) {
   // Interior materials get an emissive term equal to their own albedo, scaled by a day factor from the scene's sun.
   // Baked-lighting atlases (int_atlas_*) already carry their ambient occlusion, so they take a lower fill; the crew sit
   // behind the glass, where the sky and the sun do reach them: lower still.
+  // Seen from outside in daylight a cabin is a dark hole behind reflecting panes: the fill drops to EXTERIOR_FILL of the
+  // crew's own view of it (an open cabin door lets more in).
   const interiorMats = new Map();
   function addInteriorMats(root) {
     root.traverse((o) => {
@@ -274,6 +278,21 @@ export function createRig(gltfScene) {
     });
   }
   addInteriorMats(gltfScene);
+  // window glass per view: clear from the crew's seats (as authored); from outside tinted, dark and reflecting. One pass
+  // for the double-sided panes: they are all the same tint, so the order of a near and a far pane does not show.
+  const glass = new Map();
+  gltfScene.traverse((o) => {
+    if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.name === 'glass' && !glass.has(m)) {
+      m.forceSinglePass = true;
+      glass.set(m, { color: m.color.clone(), opacity: m.opacity, envMapIntensity: m.envMapIntensity });
+    }
+  });
+  function applyGlass(cp) {
+    for (const [m, g] of glass) {
+      if (cp) { m.color.copy(g.color); m.opacity = g.opacity; m.envMapIntensity = g.envMapIntensity; }
+      else { m.color.setHex(EXTERIOR_GLASS.color); m.opacity = EXTERIOR_GLASS.opacity; m.envMapIntensity = EXTERIOR_GLASS.env; }
+    }
+  }
   // electroluminescent formation lights (emissive mask in the hull atlas), on with the nav lights, stronger at night
   let hullMat = null;
   gltfScene.traverse((o) => {
@@ -281,6 +300,8 @@ export function createRig(gltfScene) {
   });
   if (hullMat) hullMat.emissiveIntensity = 0;
   let dayLevel = 1;
+  let view = 'exterior';
+  let doorOpen = 0; // cabin doors, 0..1
   let sunLight = null;
   let sunSearch = 0;
   const _sd = new THREE.Vector3();
@@ -307,17 +328,16 @@ export function createRig(gltfScene) {
       day = smooth(-0.04, 0.25, _sd.y) * Math.min(1.2, sunLight.intensity / 3);
     }
     dayLevel = Math.min(1, day);
-    for (const [m, f] of interiorMats) m.emissiveIntensity = f * day + 0.03;
+    const k = view === 'cockpit' ? 1 : EXTERIOR_FILL + (0.45 - EXTERIOR_FILL) * smooth(0.1, 0.9, doorOpen);
+    for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + 0.03;
   }
 
   // ---- state
   let psi = 0; // main rotor azimuth (rad)
   let psiT = 0; // tail rotor azimuth
   let stabDeg = 40; // stabilator incidence, + = trailing edge down
-  let doorOpen = 0;
   let wheelAngle = 0;
   let t = 0;
-  let view = 'exterior';
 
   function update(dt, v) {
     dt = Math.min(Math.max(dt || 0, 0), 0.1);
@@ -335,7 +355,7 @@ export function createRig(gltfScene) {
     // ---- main rotor (prefer the flight model's exact rotor state when it provides one)
     const omega = ro && Number.isFinite(ro.omega) ? Math.max(0, ro.omega) : (2 * Math.PI * NR_RPM * rpm) / 60;
     psi = (psi + omega * dt) % (Math.PI * 2);
-    const delta = omega * Math.max(dt, 1 / 240) * 1.0; // exposure = one frame
+    const delta = omega * EXPOSURE;
     const spin = rpm; // 0..1
     const cone = ro && Number.isFinite(ro.coning) ? Math.max(-3.2 * DEG, ro.coning - 0.9 * DEG * (1 - Math.min(1, spin * 2)))
       : (-3.2 + (4.4 + 2.4 * coll) * Math.min(1, spin * spin)) * DEG; // droop at rest, ~2-3.5 deg coning when turning
@@ -365,7 +385,6 @@ export function createRig(gltfScene) {
       u.uDelta.value = delta;
       u.uFade.value = 1;
       u.uBase.value = MAIN.base * smooth(0.12, 0.75, spin);
-      u.uRing.value = MAIN.ring * smooth(0.3, 0.9, spin);
       blurMain.visible = delta >= BLADE_SWITCH;
       // coning (the disc mesh is built with a 2.5 deg cone) and tip-path-plane tilt
       blurMain.scale.set(1, Math.max(0.05, (cone / DEG) / 2.5), 1);
@@ -383,7 +402,7 @@ export function createRig(gltfScene) {
     // ---- tail rotor (spins about its local X)
     const omegaT = ro && Number.isFinite(ro.tailOmega) ? Math.max(0, ro.tailOmega) : (2 * Math.PI * TR_RPM * rpm) / 60;
     psiT = (psiT + omegaT * dt) % (Math.PI * 2);
-    const deltaT = omegaT * Math.max(dt, 1 / 240);
+    const deltaT = omegaT * EXPOSURE;
     if (rotorTail) {
       rotorTail.rotation.x = psiT;
       const show = deltaT < BLADE_SWITCH;
@@ -400,7 +419,6 @@ export function createRig(gltfScene) {
       u.uDelta.value = deltaT;
       u.uFade.value = 1;
       u.uBase.value = TAIL.base * smooth(0.05, 0.5, spin);
-      u.uRing.value = TAIL.ring * smooth(0.2, 0.8, spin);
       blurTail.visible = deltaT >= BLADE_SWITCH;
     }
 
@@ -440,7 +458,8 @@ export function createRig(gltfScene) {
       const on = n.includes('nav') || n.includes('tail') ? nav : n.includes('beacon') ? flash : n.includes('landing') ? !!lt.landing : true;
       m.emissiveIntensity = on ? 1 : 0.02;
     }
-    if (hullMat) hullMat.emissiveIntensity = nav ? 0.06 + 1.6 * (1 - dayLevel) : 0;
+    // (by day the strips are switched off: dull panels in the paint)
+    if (hullMat) hullMat.emissiveIntensity = nav ? 1.5 * smooth(0.55, 0.1, dayLevel) : 0;
     const land = !!(lt.landing || lt.taxi);
     if (spot) spot.intensity = land ? 180 : 0;
     if (L.landing) L.landing.visible = land;
@@ -450,6 +469,8 @@ export function createRig(gltfScene) {
   // cockpit view: the detailed interior (when attached) replaces it; the crew figures would enclose the camera
   function applyView() {
     const cp = view === 'cockpit';
+    applyGlass(cp);
+    interiorFill(0);
     if (crew) crew.visible = !cp;
     const detailed = interior && interior !== interiorLite;
     if (detailed) interior.visible = cp || !interiorLite;
