@@ -3,6 +3,7 @@ import { setFlightLivery } from '../net/flight-livery.js';
 import * as THREE from 'three';
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
+import { createAdaptiveResolution } from './adaptive-resolution.js';
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { preparePanels, prepareAtlases, panelClock, panelFactory } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
@@ -107,8 +108,8 @@ function pixelRatioLimits() {
   minPixelRatio = pinned ?? Math.min(maxPixelRatio, Math.max(quality.pixelRatioMin ?? 0.6, maxPixelRatio * 0.6));
 }
 pixelRatioLimits();
-let pixelRatio = maxPixelRatio;
-renderer.setPixelRatio(pixelRatio);
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => renderer.setPixelRatio(v) });
+renderer.setPixelRatio(resolution.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1426,7 +1427,10 @@ function frame(ts) {
         // target: the flight cap, 60 without one (never fewer pixels for more than 60 fps on a 120 Hz screen; the refresh
         // estimate is not used: a GPU-bound device delivers every frame late and would look like a 30 Hz display)
         const cap = pacer.cap(ts);
-        adaptResolution(fps, fpsAcc, fpsCpu / fpsFrames, cap > 0 ? Math.min(cap, 60) : 60, fpsHitch);
+        if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000 });
+          state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
+        }
         fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false;
       }
     } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false; }
@@ -1548,8 +1552,7 @@ function setQualityLive(q, message) {
   const shadowsChanged = q.shadows !== quality.shadows;
   quality = q;
   pixelRatioLimits();
-  pixelRatio = Math.min(Math.max(pixelRatio, minPixelRatio), maxPixelRatio);
-  renderer.setPixelRatio(pixelRatio);
+  resolution.relimit();
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
     renderer.shadowMap.enabled = q.shadows;
@@ -1573,49 +1576,6 @@ function applySettings(next) {
 window.addEventListener('gokyuzu:settings', (e) => applySettings(e.detail));
 Object.assign(state, { settings, quality });
 if (audio.setVolumes) audio.setVolumes(settings.volumes);
-
-// Dynamic resolution, judged on 1 s windows of flight frames against the rate the pacer aims at (30 on phones, the
-// display's rate on desktops): fewer pixels when the frames come too slowly although the main thread is not the reason
-// (GPU / compositor bound: WebGL calls are queued, so a GPU-bound frame shows as late frames, not as main-thread time),
-// more again after a sustained smooth period. Never for a CPU-bound device (the frame's main-thread work takes half the
-// budget: fewer pixels would only blur the picture) or a window with a streaming / shader-compile hitch (> 50 ms).
-// A drop that buys nothing is undone: the fps of the window that started the first drop from full resolution is kept;
-// after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
-// (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
-// further drops in this page.
-const DROP_JUDGE_S = 20, DROP_GAIN = 1.15;
-let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
-function adaptResolution(fps, span, cpuMs, target, hitch) {
-  if (!state.flight || maxPixelRatio === minPixelRatio) return;
-  if (!state.readyAt || performance.now() - state.readyAt < 6000 || hitch || !(target > 0)) { smoothFor = 0; return; }
-  sinceDrop += span;
-  const budget = 1000 / target;
-  if (fpsBeforeDrop && !dropsOff && pixelRatio <= minPixelRatio + 1e-6) {
-    floorSecs += span; floorFrames += fps * span;
-    if (floorSecs >= DROP_JUDGE_S) {
-      if (floorFrames / floorSecs < fpsBeforeDrop * DROP_GAIN) {
-        dropsOff = true;
-        pixelRatio = maxPixelRatio;
-        renderer.setPixelRatio(pixelRatio);
-        smoothFor = 0;
-        state.pixelRatio = pixelRatio;
-        return;
-      }
-      fpsBeforeDrop = 0;   // it helped: keep adapting as before
-    }
-  } else { floorSecs = 0; floorFrames = 0; }
-  if (!dropsOff && fps < target * 0.83 && cpuMs < budget * 0.5 && pixelRatio > minPixelRatio) {
-    if (pixelRatio >= maxPixelRatio - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = fps;
-    pixelRatio = Math.max(minPixelRatio, pixelRatio - 0.15);
-    renderer.setPixelRatio(pixelRatio);
-    smoothFor = 0; sinceDrop = 0;
-  } else if (fps > target * 0.975 && pixelRatio < maxPixelRatio) {
-    smoothFor += span;
-    if (smoothFor > 8 && sinceDrop > 20) { pixelRatio = Math.min(maxPixelRatio, pixelRatio + 0.1); renderer.setPixelRatio(pixelRatio); smoothFor = 0; }
-  } else smoothFor = 0;
-  state.pixelRatio = pixelRatio;
-  state.resolution = { fpsBeforeDrop, floorSecs, dropsOff };   // test hook
-}
 
 // Build stamp (dist/build.json, written by the publish build): a clear ribbon on staging so it is never mistaken for live.
 loadBuildInfo().then((b) => {   // (the same memoized request the asset version map uses)
