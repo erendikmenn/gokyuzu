@@ -5,10 +5,16 @@ import { createMatch, launchMatch, stepFrame, shield, DEG, roundNumber, newRound
 import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
 import { finishRecord, readRecord } from './record.js';
+import { trackEvent } from '../core/telemetry.js';
 
 export function createDuel(ctx) {
   const {state,scene,input,audio,level,touch,resetFlight}=ctx;
   const store='gokyuzu.duel.v1.'+level;
+  // statistics: start, win / lose / draw (why, score, seconds), quit = the page was left or the round restarted
+  const area=ctx.map==='tr'?String(state.spawn?.city||'').toLowerCase():ctx.map;
+  const track=(st,more)=>trackEvent('duel',{st,lv:level,ar:area,ac:state.choice?.aircraftId,...more});
+  const quit=why=>{if(phase==='run'||phase==='countdown')track('quit',{why,sec:Math.round(match.elapsed)});};
+  window.addEventListener('pagehide',()=>quit('page'));
   const record=readRecord(store);
   const racer=createRacer(scene,touch);
   const dir=new THREE.Vector3();
@@ -40,6 +46,7 @@ export function createDuel(ctx) {
     held=pointer=false;audio.setPaused(value,'mission');
   }
   function prepare(){
+    quit('restart');
     match=createMatch(level,seed);placed=false;heard=0;
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
@@ -54,6 +61,7 @@ export function createDuel(ctx) {
     if (phase==='result') { replay=true;resetFlight();return; }
     if (phase!=='brief')return;
     phase='countdown';countdown=2.7;
+    track('start');
     hud.start();hud.countdown(countdown);hud.setAuto(auto);
     state.cameraRig.select('chase');
   }
@@ -66,6 +74,8 @@ export function createDuel(ctx) {
   }
   function finish() {
     phase='result';stop(true);
+    const r=match.result;
+    track(r.winner==='you'?'win':r.winner==='draw'?'draw':'lose',{why:r.reason,sc:`${r.score}-${r.rivalScore}`,sec:Math.round(r.seconds)});
     const awards=finishRecord(record,match.result);
     try{localStorage.setItem(store,JSON.stringify(record));}catch{/* private mode */}
     hud.cards(match,record,awards);

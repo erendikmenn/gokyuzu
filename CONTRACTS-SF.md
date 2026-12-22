@@ -373,6 +373,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
     `ts` / `tsec` = the tutorial step the page was left at and the seconds spent on it.
     `mo` = what the page was doing: menu · load · card (briefing / result) · fly · pause · map · crash.
   - `ld`: the page was left while a flight loaded: `ph` world · aircraft · warm, `sec` waited, `hid` = 1 in the background.
+  - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
+    (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
