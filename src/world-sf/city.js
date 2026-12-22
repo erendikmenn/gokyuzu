@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
+import { desktopEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
@@ -83,11 +84,11 @@ export async function createCity(ctx, options = {}) {
   const base = options.base || (ctx.map ? `${ctx.map.assets}city/` : BASE);   // the active map's (src/maps/index.js)
   const { terrain, focus = { x: 0, z: 0 } } = ctx;
   const getH = (x, z) => (terrain ? terrain.getHeight(x, z) : 0);
-  // facade atlas per device class (packs.json): tablets 256² cells (the 512² cells' mip 1), phones 128² (mip 2):
-  // 3 × 49 → 3 × 12 / 3 × 3 MB of GPU memory, a quarter / a sixteenth of the decode work at start; loaded in parallel
-  // with the tile index
+  // facade atlas per device class (packs.json): tablets and the low preset 256² cells (the 512² cells' mip 1), phones
+  // 128² (mip 2): a quarter / a sixteenth of the memory and of the decode work at start; loaded in parallel with the
+  // tile index. Desktop classes keep it in compressed arrays (city_material.js blockArrays: a quarter again)
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
-  const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' ? cp.atlasSmall : null);
+  const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' || q0?.id === 'low' ? cp.atlasSmall : null);
   const farUnload = FAR_UNLOAD_S[cls] || FAR_UNLOAD_S.default;
   const liveAtlas = atlasVar ? ctx.assets + atlasVar : base + 'atlas/';
   // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
@@ -99,7 +100,7 @@ export async function createCity(ctx, options = {}) {
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
-    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2);
+    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2, desktopEncoder(ctx.renderer, q0));
   materialP.catch(() => {});
   // ?lm=a (landmark groups in preview): city buildings inside the group's exclusion zones (data/<map>/landmarks-exclude-
   // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them

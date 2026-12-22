@@ -3,8 +3,9 @@
 // is patched (onBeforeCompile) to sample albedo / (tint mask, roughness, window mask) / (normal xy, metalness) by the
 // per-vertex layer index, apply the per-building tint through the tint mask and light windows at night.
 import * as THREE from 'three';
-import { assetData } from '../core/assets.js';
-import { ktx2EntryAsync, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
+import { assetData, isNetworkError } from '../core/assets.js';
+import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
+import { compressedTexture } from '../core/gpu-bc.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
@@ -88,16 +89,61 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
   return releaseAfterUpload(tex);
 }
 
+/**
+ * The atlas as block-compressed arrays (src/core/gpu-bc.js; desktop classes): the pictures go onto the card whole, each
+ * cell with its mip chain becomes a layer there (cells are powers of two on their own grid, so no mip mixes two of
+ * them), and the uncompressed pictures are dropped: 59 instead of 235 MB for 44 cells, and no pixel passes through the page's
+ * memory. Six channels are used: albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
+ * the normal's x and y (BC5). null: not possible, the caller slices the pictures as before.
+ */
+async function blockArrays(renderer, encoder, base, meta, anisotropy) {
+  const { grid, cell, size, layers } = meta, n = layers.length, levels = Math.log2(cell) + 1;
+  if (!Number.isInteger(levels) || size > renderer.capabilities.maxTextureSize || (cell / 4) * n > renderer.capabilities.maxTextureSize) return null;
+  const at = layers.map((_, l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
+  const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const pictures = ['albedo', 'mat', 'nrm'].map(load);
+  for (const p of pictures) p.catch(() => {});
+  const up = async (p, srgb) => {
+    const b = await p, t = new THREE.Texture(b);
+    if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
+    t.flipY = false;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    renderer.initTexture(t);
+    b.close();
+    return t;
+  };
+  const write = async (kind, from) => {
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at });
+    await job.done;
+    const t = compressedTexture(kind, cell, cell, levels, n);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = anisotropy;
+    job.copyTo(t);
+    job.free();
+    return t;
+  };
+  const albedo = await up(pictures[0], true), tAlbedo = await write('bc7s', [albedo]);
+  albedo.dispose();
+  const mat = await up(pictures[1], false), nrm = await up(pictures[2], false);
+  const [tMat, tNrm] = await Promise.all([write('bc7two', [mat, nrm]), write('bc5', [nrm])]);
+  mat.dispose(); nrm.dispose();
+  return [tAlbedo, tMat, tNrm];
+}
+
 /** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
 /** litSpread (San Francisco: 150 office towers side by side): each building its own lit share (6-45 %, most of them dark),
  *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */
 export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: false };
 
 /** Loads the atlas and returns { material, uniforms, meta }. */
-export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null) {
+export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null) {
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
-  const [tAlbedo, tMat, tNrm] = await Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
+  const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js desktopEncoder)
+  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
+  const [tAlbedo, tMat, tNrm] = packed || await Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
     const url = base + meta.images[k], srgb = k === 'albedo';
     return (await loadArrayKTX2(url, meta, srgb, aniso, ktx2Loader)) || toArrayTexture(await loadPixels(url, meta.size), meta, srgb, aniso);
   }));
@@ -114,6 +160,7 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const nightWin = cityMaterialState.nightWin;
   const spread = nightWin && cityMaterialState.litSpread;
   if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
+  if (packed) material.defines = { ...material.defines, CITY_PACKED: 1 };   // (metalness: the material map's fourth channel)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -181,6 +228,9 @@ vec3 cityUV = vec3(vFacade.x, -vFacade.y, floor(vLayer + 0.5));
 vec4 cityAlb = texture(tCityAlbedo, cityUV);
 cityMat = texture(tCityMat, cityUV);
 cityNrm = texture(tCityNrm, cityUV);
+#ifdef CITY_PACKED
+cityNrm.b = cityMat.a;
+#endif
 vec3 cityTint = mix(vec3(1.0), vTint, cityMat.r);
 diffuseColor.rgb *= cityAlb.rgb * cityTint;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(cityMat.g, 0.04, 1.0);`)
@@ -235,7 +285,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
 }
 #endif`);
   };
-  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '');
+  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '') + (packed ? '_bc' : '');
   material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };
