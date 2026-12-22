@@ -28,6 +28,7 @@ export async function createAirports(ctx) {
     ICAOS = man.airports || ((ctx.runways && ctx.runways.airports) || []).map((a) => a.icao.toLowerCase());
     if (man.tex) airportFiles.tex = man.tex;
     if (man.props) airportFiles.props = man.props;
+    airportFiles.propsExtra = man.propsExtra;
   }
   const group = new THREE.Group();
   group.name = 'airports';

@@ -40,7 +40,20 @@ const AC = {
   fighter_f16: { fus: [-2.5, 7.6, 4.8, 0.3, 4.9] },
   fighter_f22: { fus: [-3.85, 9.5, 6.8, 0.3, 5.1] },
   heli_uh60: { fus: [-2.2, 7.7, 1.3, 0.2, 4.0], rotor: [0, 8.2, 8.2, 3.0, 3.9] },
+  // propsExtra (blender/airports/build_props_tr.py)
+  ga_high: { fus: [-2.6, 3.7, 0.6, 0.3, 2.7], wing: [-1.3, 0.8, 5.5, 1.9, 2.4] },
+  ga_low: { fus: [-2.4, 3.3, 0.6, 0.3, 2.3], wing: [-1.6, 0.9, 5.3, 0.7, 1.4] },
+  bizjet: { fus: [-5.2, 7.4, 1.0, 0.6, 5.1], wing: [-6.0, 2.2, 7.9, 1.0, 2.4] },
+  trainer: { fus: [-2.9, 4.9, 0.7, 0.4, 3.6], wing: [-2.4, 1.1, 5.2, 1.0, 1.8] },
+  transport: { fus: [-9.5, 14.9, 2.3, 0.8, 7.0], wing: [-7.8, 2.4, 20.1, 4.6, 6.1] },
 };
+const LIGHT = { ga: 1, trainer: 1, transport: 1 };   // stand classes drawn from propsExtra, where the map has it
+/** A light aircraft for a stand of a flying club or a base; a business jet only where its wings have room. */
+function lightType(s, stands, r) {
+  if (s.cls !== 'ga') return s.cls;
+  if (r < 0.14 && stands.every((o) => o === s || Math.hypot(o.x - s.x, o.z - s.z) > 19)) return 'bizjet';
+  return r < 0.6 ? 'ga_high' : 'ga_low';
+}
 const AGENT_ID = { airliner_narrow: ['a320neo', 'b737'], fighter_f16: ['f16'], fighter_f22: ['f22'], heli_uh60: ['uh60'] };
 
 // ---------------------------------------------------------------- geometry helpers
@@ -79,15 +92,14 @@ function normColorGeo(geo, fallback) {
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(g.index.array), 1));
   g.morphAttributes = {};
   g.clearGroups();
+  g.userData = {};   // (clone() hands on the source's object)
   return g;
 }
 
 // ---------------------------------------------------------------- props.glb library
-let libP = null, loggedMissing = false;
-function loadLibrary(ctx) {
-  if (!libP) {
-    libP = ctx.loader.loadGLTF(ROOT + airportFiles.props).then((gltf) => {
-      const lib = new Map();
+let libP = null, extraP = null, loggedMissing = false;
+/** Prop types of one GLB by name, into `lib`; returns the material most of them share. */
+function readLibrary(gltf, lib) {
       let shared = null;
       gltf.scene.updateMatrixWorld(true);
       for (const node of gltf.scene.children) {
@@ -100,10 +112,25 @@ function loadLibrary(ctx) {
           for (let p = o; p && p !== node; p = p.parent) if (/_tail|_lamp/.test(p.name)) name = p.name;
           const lamp = /_lamp/.test(name);
           if (!lamp && !o.material.map && !shared) shared = o.material;
+          geo.userData.shared = true;
           parts.push({ geo, mat: o.material, tail: /_tail/.test(name), lamp });
         });
         lib.set(node.name, parts);
       }
+      return shared;
+}
+/** The light and military aircraft of a country with many small fields: only downloaded by a field that parks one. */
+function loadExtra(ctx, lib) {
+  if (!extraP) {
+    extraP = ctx.loader.loadGLTF(ROOT + airportFiles.propsExtra).then((gltf) => { readLibrary(gltf, lib); });
+    extraP.catch((e) => { if (isNetworkError(e)) extraP = null; else console.info('[airports] propsExtra', e.message); });
+  }
+  return extraP;
+}
+function loadLibrary(ctx) {
+  if (!libP) {
+    libP = ctx.loader.loadGLTF(ROOT + airportFiles.props).then((gltf) => {
+      const lib = new Map(), shared = readLibrary(gltf, lib);
       // the batch material: vertex colours x per-instance colour
       const bmat = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
@@ -168,6 +195,7 @@ function loadAgentLod(id, ctx) {
           const merged = mergeGeometries(flat, false);
           if (merged) {
             merged.computeBoundingSphere();
+            merged.userData.shared = true;   // (all fields draw this one: unloading a field leaves it)
             const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: wsum ? rough / wsum : 0.6, metalness: wsum ? metal / wsum : 0.1 });
             m.name = `apt-${id}-flat`;
             parts.push({ geo: merged, mat: m });
@@ -186,6 +214,7 @@ function loadAgentLod(id, ctx) {
           const merged = mergeGeometries(norm, false);
           if (!merged) continue;
           merged.computeBoundingSphere();
+          merged.userData.shared = true;
           parts.push({ geo: merged, mat });
         }
         return parts.length ? { parts, tris } : null;
@@ -329,6 +358,7 @@ export async function buildProps(meta, ctx, colliders) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
+  if (airportFiles.propsExtra && stands.some((s) => s.occ && LIGHT[s.cls])) await loadExtra(ctx, lib).catch(() => {});
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
     const h = s.h * Math.PI / 180;
@@ -339,8 +369,9 @@ export async function buildProps(meta, ctx, colliders) {
     if (cls === 'wide' || cls === 'cargo_wide') type = 'airliner_wide';
     else if (cls === 'fighter' || cls === 'fighter_has') type = s.model === 'f22' ? 'fighter_f22' : 'fighter_f16';
     else if (cls === 'heli') type = 'heli_uh60';
+    else if (LIGHT[cls] && airportFiles.propsExtra) type = lightType(s, stands, stableRank(s.x, s.z, cls));
     else type = 'airliner_narrow';
-    if (s.occ) {
+    if (s.occ && lib.has(type)) {
       const tails = type === 'airliner_wide' ? TAILS_WIDE : TAILS_NARROW;
       const color = new THREE.Color().setStyle(tails[Math.floor(r() * tails.length)], THREE.SRGBColorSpace);
       const y = ground(s.x, s.z);
