@@ -1,0 +1,105 @@
+// The refuelling as the game runs it (src/refuel/runtime.js) with the real flight models and a stand-in page: the tanker
+// flies its own speed whatever the player does, nothing jumps, control goes back and forth, contact with it is a crash.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
+
+// ---- a page that swallows everything
+const node = () => new Proxy(function () {}, {
+  get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k in t && k !== 'length' && k !== 'name' ? t[k]
+    : k === 'children' ? [node(), node(), node(), node()] : k === 'textContent' ? '' : k === 'width' ? 0 : k === 'querySelectorAll' ? () => [] : (t[k] = node())),
+  set: (t, k, v) => { t[k] = v; return true; }, apply: () => node(),
+});
+globalThis.document = { createElement: node, head: node(), documentElement: node(), querySelector: () => null, querySelectorAll: () => [] };
+globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
+
+const { createRefuel } = await import('../src/refuel/runtime.js');
+const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
+const { tasFromCas } = await import('../src/flight/fixedwing-atmosphere.js');
+const KT = 0.514444, DT = 1 / 60, read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
+const runways = read('data/ist/runways.json'), bounds = read('data/ist/region.json').local;
+
+async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9 } = {}) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, m = createFixedWingModel(spec, {}), items = [], said = [];
+  const world = { runways, bounds, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null,
+    layers: [{ query: { kind: 'colliders' }, colliders: { items, addCircle(x, z, r, base, top, name) { items.push({ x, z, r, base, top, name }); } } }] };
+  m.reset({ x: 0, z: 0, altitude: 3000, heading: 1, speed: tasFromCas(ias * KT, 3000) }, world, { gearDown: false, flapIndex: 0, approach: false });
+  m.fuel = spec.mass.fuelCapacity * fuel;
+  const own = { simTime: 0, resets: 1, assist: { on: true }, setAssist(on) { own.assist.on = on; } };      // (the view's own fields)
+  const view = new Proxy(m, { get: (t, k) => (k in own ? own[k] : typeof t[k] === 'function' ? t[k].bind(t) : t[k]), set: (t, k, v) => { (k in own ? own : t)[k] = v; return true; } });
+  const g = { m: view, spec, world, items, said };
+  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
+  const camera = new PerspectiveCamera(60, 16 / 9), scene = new Scene();
+  const state = { view, def: { id, spec, name: id }, world, readyAt: 1, fuelUnlimited: unlimited, rig: null, simHost: { resetting: false, afterSync: (f) => f() } };
+  const hud = { mode: 'full', mountLayer() {}, showFlightStatus: (t) => said.push(t), invalidateMinimap() {} };
+  const r = createRefuel({ state, scene, loader: null, hud, camera, input, navMap: { isOpen: false, setRefuelOverlay(f) { g.overlay = f; } } });
+  Object.assign(g, { r, input, state, camera, scene,
+    /** One frame, in the order of main.js; `fly` replaces the player's simulation step. */
+    frame(fly = null, dt = DT) {
+      const inp = r.control(input.state, dt);
+      if (fly) fly(m, dt); else if (!m.crashed) m.step(dt, inp, world);
+      if (inp !== input.state) input.state.throttle = inp.throttle;
+      own.simTime += dt; camera.position.copy(m.position);
+      r.fly(); r.film(dt); r.update();
+    },
+    async call() { r.toggle(); for (let i = 0; i < 20 && !r.trip; i++) await new Promise((ok) => setTimeout(ok, 5)); assert.ok(r.trip, said.join(' | ')); },
+  });
+  return g;
+}
+
+{ // ---- the player at 200 and at 600 m/s: the tanker flies the same flight
+  const flights = [];
+  for (const v of [200, 600]) {
+    const g = await game(); await g.call(); g.r.swap(); g.m.assist.on = false;
+    const f = g.r.fleet[0].flight, from = f.position.clone(), path = [], dir = new Vector3(Math.sin(1), 0, -Math.cos(1));
+    for (let i = 0; i < 60 * 60; i++) { g.frame((m, dt) => { m.velocity.copy(dir).multiplyScalar(v); m.position.addScaledVector(m.velocity, dt); }); if (i % 60 === 0) path.push([f.ias / KT, f.position.distanceTo(from)]); }
+    flights.push(path);
+  }
+  for (const [i, [kt, d]] of flights[0].entries()) {
+    assert.ok(Math.abs(kt - 310) < 1.5, `${kt} kt`);
+    assert.ok(Math.abs(kt - flights[1][i][0]) < 0.05 && Math.abs(d - flights[1][i][1]) < 0.5, `second ${i}: ${kt} kt, ${d} m against ${flights[1][i]}`);
+  }
+  console.log(`player at 200 and 600 m/s: the tanker holds ${flights[0].at(-1)[0].toFixed(1)} and ${flights[1].at(-1)[0].toFixed(1)} kt`);
+}
+{ // ---- the whole refuelling, assisted: fuel, the tanker's motion through its end, and the player's lever afterwards
+  const g = await game('f16', { fuel: 0.6 }), { r, m } = g; await g.call(); g.frame();
+  const u = r.fleet[0], p = new Vector3().copy(u.flight.position), v = new Vector3().copy(u.flight.velocity), a = new Vector3(), was = m.fuel;
+  assert.equal(m.assist.on, false, 'the assisted-flight layer rests while the virtual pilot flies');
+  let jump = 0, t = 0, contact = 0, done = 0, released = 0;
+  while (t < 420 && !(done && t > done + 100)) {
+    g.frame(); t += DT;
+    a.copy(u.flight.position).sub(p).addScaledVector(v, -DT / 2).addScaledVector(u.flight.velocity, -DT / 2); jump = Math.max(jump, a.length());
+    p.copy(u.flight.position); v.copy(u.flight.velocity);
+    if (u.boom.stage === 'contact') contact ||= t;
+    if (contact && !r.trip) done ||= t;
+    if (u.flight.phase !== 'track') released ||= t;
+  }
+  assert.ok(contact && done && released > done + 40, JSON.stringify({ contact, done, released }));
+  assert.ok(jump < 0.002, `the tanker jumped ${jump} m`);
+  assert.ok(m.fuel > was && g.state.refuelUsed && r.fleet.length === 1 && g.scene.children.length >= 1, 'it is still there');
+  assert.ok(m.assist.on && Math.abs(g.input.state.throttle - m.throttle) < 0.2 && !m.crashed);
+  console.log(`contact ${contact.toFixed(0)} s, over ${done.toFixed(0)} s, homeward ${released.toFixed(0)} s, largest step off its own velocity ${(jump * 1000).toFixed(2)} mm`);
+}
+{ // ---- a hand on the stick takes over, the button gives it back; resting noise does not
+  const g = await game(), { r, input, m } = g; await g.call();
+  for (let i = 0; i < 200; i++) { input.state.roll = Math.sin(i) * 0.1; g.frame(); } assert.ok(r.trip.assisted);
+  input.state.roll = 0.6; g.frame(); assert.ok(!r.trip.assisted && m.assist.on, 'stick'); input.state.roll = 0;
+  r.swap(); assert.ok(r.trip.assisted && !m.assist.on);
+  for (let i = 0; i < 200; i++) g.frame(); assert.ok(r.trip.assisted);
+  input.state.throttle -= 0.06; g.frame(); assert.ok(!r.trip.assisted, 'lever');
+  r.swap(); g.frame(); r.toggle(); assert.ok(!r.trip && m.assist.on && r.fleet.length === 1, 'cancelled: it flies on');
+  await g.call(); assert.equal(r.fleet.length, 1, 'the one nearby takes the next call');
+}
+{ // ---- into the tanker: the world gets an obstacle where the player is; gone again afterwards
+  const g = await game(), { r, m, items } = g; await g.call(); r.swap(); m.assist.on = false;
+  const u = r.fleet[0]; let n = 0;
+  while (!items.length && n++ < 600) g.frame((x) => { x.position.copy(u.frame.position).addScaledVector(u.flight.velocity, 0.4 - n * 0.02); x.velocity.copy(u.flight.velocity).multiplyScalar(-0.3); });
+  assert.ok(items.length === 1 && items[0].name === 'ikmal uçağı', 'an obstacle'); assert.ok(Math.hypot(items[0].x - m.position.x, items[0].z - m.position.z) < 20);
+  m.crashed = true; g.frame(() => {}); assert.ok(items[0].off && !r.trip);
+  m.crashed = false; m.resets++; g.frame(() => {}); assert.equal(r.fleet.length, 0, 'a new flight starts without it');
+}
+{ // ---- no receptacle, no refuelling
+  const g = await game('nf5'); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
+  assert.ok(!g.r.active && /yuva/i.test(g.said.at(-1)), g.said.at(-1)); console.log(g.said.at(-1));
+}
+console.log('refuel-runtime ok');
