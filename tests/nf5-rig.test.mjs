@@ -113,9 +113,9 @@ test('leading-edge flaps droop with the flap lever on the ground too, and with t
   const rig = createRig(airframe());
   const lef = () => 2 * Math.asin(rig.nodes.ctl_lef_R.quaternion.x) * 180 / Math.PI;
   fly(rig, { flaps: 1, slats: 0 });
-  assert.ok(Math.abs(lef() + 24) < 0.1, `${lef()}`);
+  assert.ok(Math.abs(lef() + 23) < 0.1, `${lef()}`);
   fly(rig, { flaps: 0, slats: 0.5 });
-  assert.ok(Math.abs(lef() + 12) < 0.1, `${lef()}`);
+  assert.ok(Math.abs(lef() + 11.5) < 0.1, `${lef()}`);
   fly(rig, { flaps: 0, slats: 0 });
   assert.ok(Math.abs(lef()) < 0.1);
 });

@@ -1,5 +1,5 @@
 // Canadair NF-5A 2000 (Northrop F-5A licence build, 2 × Orenda J85-CAN-15) of the Türk Yıldızları (134 Filo, Konya)
-// flight-model data. SI units (speeds IAS unless noted). Source codes [K..] → docs/aircraft/akrobasi.md "Kaynaklar".
+// flight-model data. SI units (speeds IAS unless noted). Source codes [K..] → docs/aircraft/nf5-veri.md "Kaynaklar".
 //
 // Control law. The real F-5 has mechanical (hydraulically boosted) controls with a pitch + yaw damper (SAS, gains
 // scheduled with dynamic pressure [K7]); no FBW, no g or AoA limiter. The model uses the 'fighter' law anyway: in this
@@ -19,7 +19,7 @@ export default {
   engines: 2,
   abDetent: 0.9,                 // single power lever per engine: MIL at the detent, AB above [K16]
 
-  // length 14.31 m (46 ft 11.3 in, the USAF dimensioned three-view of the F-5A; the 14.36 m of [K13] is rounded); span over the tip tanks 7.87 m (Türk Yıldızları figure [K11]; 7.70 m clean [K1]);
+  // length 14.31 m (46 ft 11.3 in, the USAF dimensioned three-view of the F-5A [K28]; [K13] gives 14.36 m, [K9] 14.38 m); span over the tip tanks 7.87 m (Türk Yıldızları figure [K11]; 7.70 m clean [K1]);
   // height 4.02 m [K11]; S = 15.79 m² (170 ft²), MAC 2.356 m (7.73 ft) [K1][K2][K14]
   length: 14.31, span: 7.87, height: 4.02, wingArea: 15.79, chord: 2.356, fuselageRadius: 0.75,
 

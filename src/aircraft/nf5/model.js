@@ -117,8 +117,10 @@ function bindControls(root) {
   return out;
 }
 
-// control-surface travel, degrees (F-5A/E published limits, rounded)
-const MAX = { aileron: 30, flap: 20, stab: 20, stabUp: 15, rudder: 30, lef: 24 };
+// Control-surface travel, degrees. Published: flap 20, leading-edge flap 23 at the root [K2]; rudder 30, aileron 35 up and
+// 25 down on the F-5E [K3], here the mean both ways. Stabiliser: 20 trailing edge up [K21]; the 15 down is an estimate (5 to
+// 10 published, [K21][K23]; the F-5E has 5.5 [K3]). docs/aircraft/nf5-veri.md §5
+const MAX = { aileron: 30, flap: 20, stab: 20, stabUp: 15, rudder: 30, lef: 23 };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared glow sprite texture (radial gradient)

@@ -69,7 +69,8 @@ Hücum kenarı kanatta 32°, stabilatörde 32.75°. Stabilatör 4° aşağı eğ
 
 - **Ağırlık merkezi:** s 8.40 m, %18 MAC. NASA CR-2484 kalkışta %16.6, inişte %22 verir [K2]. Ana tekerlekler bunun 0.69 m arkasında.
 - **Kokpit:** bakış noktası s 5.78 m. İki yan fotoğrafta (71-3046 ve 71-3049) koltuk başlığı 5.80–5.85 m'de, pilotun kaskı 5.64–5.72 m'de okunuyor. Nişangâh camının üst kenarı ön cama 1 cm kalıyor, kokpit bu yüzden daha öne alınamıyor.
-- **Belirsizlik:** kapak ve panel çizgileri fotoğraftan okundu, yaklaşık ±3 cm. Tekerlek yuvalarının içi ve kapakların menteşe yerleri fotoğraflara göre tahmindir. Kanopinin ardındaki fırlatma koltuğu aynı iki fotoğraftan kuruldu. Koltuğun tipi doğrulanmadı, yalnız görünen biçim (baş kutusu, iki kiriş, yandaki borular) çizildi.
+- **Belirsizlik:** kapak ve panel çizgileri fotoğraftan okundu, yaklaşık ±3 cm. Tekerlek yuvalarının içi ve kapakların menteşe yerleri fotoğraflara göre tahmindir. Uzun burun kapağı ile gövdedeki iki ana kapak takım inince yeniden kapanır: uçarken takımı açık 2012 fotoğrafında ve inişteki 71-3049'da kapalılar. Park hâlindeki 71-3039'da hidrolik basınç olmadığı için sarkıyorlar. Kanopinin ardındaki fırlatma koltuğu aynı iki fotoğraftan kuruldu. Koltuğun tipi doğrulanmadı, yalnız görünen biçim (baş kutusu, iki kiriş, yandaki borular) çizildi.
+- **Fotoğraftan okunan ayrıntılar:** bacak kapaklarının ana hattı açık lisanslı K-3020 karın fotoğrafından ve 71-3049'un inişinden (arka kenar menteşeye doğru geriye açılır, iç ön köşe kesik), uç tankın düz kesik kuyruğu 71-3046'dan (tank s 10.854 m'de biter), yardımcı hava alığı panjuru s 10.08–10.36 m, z 1.33–1.73 m olarak 71-3046 (kapalı) ile 71-3048 ve 71-3049'dan (inişte açık) okundu. "TÜRK HAVA KUVVETLERİ" ve "TURKISH AIR FORCE" yazıları kelime kelime yerleştirildi, s 11.50'deki iki tahliye yarığı fotoğraftaki gibi kelime aralığına gelir.
 
 ## 2. Kütle ve yakıt
 
@@ -136,12 +137,13 @@ tekerlek ve kuyruk noktaları §1.1'deki yerlerine alındı.
 | Azami hız, 11 km, art yakıcı | Mach 1,39 | Mach 1,40 [K5][K9] | −%1 |
 | Azami hız, 12 km, art yakıcısız | Mach 0,97 | Mach 0,96–0,97 [K5][K9] | 0 |
 | Azami hız, deniz seviyesi | 679 KIAS | 710 KIAS sınır [K9][K11] | sınırın altında |
-| En iyi tırmanma, deniz seviyesi | 26.925 ft/dk | 28.600–28.700 ft/dk [K8][K9] | −%6 |
-| Servis tavanı | 15.469 m | 14.500 m NF-5 [K13], 15.240–15.390 m F-5A [K9][K5] | +%0,5 (F-5A) |
+| En iyi tırmanma, deniz seviyesi | 26.925 ft/dk | 28.600–28.700 ft/dk [K8][K9]; 30.400 ft/dk [K5] | −%6; −%11 |
+| Servis tavanı | 15.469 m | 14.500 m NF-5 [K13], 15.240–15.390 m F-5A [K9][K5] | +%6,7 (NF-5); +%0,5 – +%1,5 (F-5A) |
 | Stall, flaplı | 130 kt | 128 kt [K5] | +%2 |
 | g sınırları | +7,18 / −3,08 | +7,33 / −3,0 [K21][K11] | −%2 / +%3 |
-| Kalkış koşusu, art yakıcı | 636 m | 808 m [K9]; NF-5'in ağırlığına ve itkisine çevrilince ≈717 m | −%11 |
+| Kalkış koşusu, art yakıcı | 636 m | 808 m [K9]; NF-5'in ağırlığına ve itkisine çevrilince ≈717 m | −%21; çevrilmiş değere göre −%11 |
 | İniş, paraşütsüz, frenle | 1.125 m (koşu) | 1.189 m (50 ft'ten, paraşütle) [K5] | doğrudan karşılaştırılamaz |
+| Teker koyma hızı, elle iniş denemesi | 171 kt | 130 kt F-5A [K8], 140 kt NF-5 [K13] | +%22 – +%32; deneme pilotu hızlı yaklaşıyor, uçağın flaplı stall hızı 130 kt |
 | Kuyruk değme açısı | 13,7° | bulunamadı; üç görünüşten hesap | – |
 
 Kalkış koşusunun çevrimi: koşu ≈ ağırlık² / itki; 808 m × (6.000 / 6.204)² × (18,15 / 19,13) ≈ 717 m. Kalan farkın nedeni büyük
@@ -167,6 +169,7 @@ olasılıkla giriş kayıpları: motorun itkisi tezgâh değeridir, takılı mot
 | Hücum kenarı (LE) flapı | %15 veter, yerleşik burulmalı; tam açık nominal 23° (kökte ölçülür), uçta daha az (OCR'de okunaksız) | [K2] |
 | Firar kenarı (TE) flapı | tam açık 20° | [K2] |
 | NF-5 manevra flapları | Elektrikli LE+TE flaplar bir kontrol kutusuyla senkronize; sağ gaz kolundaki başparmak düğmesiyle; anlık dönüş hızında ~%50 artış iddiası; tek ayarlı manevra flapı | [K10], [K21] (Whitford alıntısı) |
+| Yardımcı hava alıkları (kanadın ardında, iki yanda panjur) | F-5E: Mach 0,4'te (255 ± 10 KIAS) kapanır, 0,375'te (235 ± 5 KIAS) açılır. F-5E'ye CF-5 ve NF-5'ten geçti; NF-5 için ayrı bir sayı bulunamadı. İtkiye katkısı (kapalı kalırsa ≈−%7) uçuş modelinde ayrıca yok | [K29] (F-5E), [K30] |
 | Hava freni (speed brake) | F-5A için sapma/alan bulunamadı. F-5E: 45°, 0.57-0.60 m² | [K4] (F-5E) |
 | Stabilite artırma (SAS) | F-5A: yunuslama ve sapma damperi, kazanç dinamik basınçla planlanmış (Kθ ≈0.2, Kψ ≈1.35 deg/deg/s okunuyor) | [K7] Şekil VI-2 (OCR, doğrulayın) |
 
@@ -243,4 +246,6 @@ olasılıkla giriş kayıpları: motorun itkisi tezgâh değeridir, takılı mot
 - [K25] Milavia, "Turkish Stars". https://www.milavia.net/airshows/display-teams/turkish-stars/
 - [K26] Anadolu Ajansı, "Türk Yıldızları 30 yıldır gökyüzünü kırmızı beyaza boyuyor", 8 Temmuz 2022. https://mobil.aa.com.tr/tr/gundem/turk-yildizlari-30-yildir-gokyuzunu-kirmizi-beyaza-boyuyor/2632957
 - [K27] aerobaticteams.net, "Turkish Stars report from BIAF 2009". https://aerobaticteams.net/en/resources/i281/Turkish-Stars-report-from-BIAF-2009.html
-- [K28] USAF, "Northrop F-5A Freedom Fighter 3-view line drawing" (ölçülü üç görünüş, kamu malı), Wikimedia Commons.
+- [K28] USAF, "Northrop F-5A Freedom Fighter 3-view line drawing" (ölçülü üç görünüş, kamu malı), Wikimedia Commons. https://commons.wikimedia.org/wiki/File:Northrop_F-5A_Freedom_Fighter_3-view_line_drawing.png
+- [K29] Belsimtek / Eagle Dynamics, "DCS F-5E-3 Flight Manual", §5.1 "Auxiliary intake doors" (gerçek uçağın el kitabına dayanan simülatör kitabı; ikincil kaynak). https://www.digitalcombatsimulator.com/upload/iblock/528/DCS%20F-5%D0%95-3%20Flight%20Manual_ENG.pdf
+- [K30] J. Baugher, "Northrop F-5E Tiger II" (arka gövdedeki panjurların CF-5/NF-5'ten geldiği). https://www.aircraftinformation.info/JB_AIF/usaf_fighters/f5_25.html
