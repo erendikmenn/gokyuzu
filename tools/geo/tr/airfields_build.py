@@ -1053,6 +1053,12 @@ class Field:
             placed.append(whole)
             return True
 
+        # a small field is never full: half of its airliner stands at most, one aircraft beside a short runway
+        big = [s for s in ap.stands if s['cls'] in ('narrow', 'wide', 'remote', 'small')]
+        if gates and len(big) <= 9:
+            most = 1 if max(rf.L for rf in ap.rf) < 2100 else max(1, round(len(big) / 2))
+            for s in sorted((s for s in big if s['occ']), key=lambda s: not s['jb'])[most:]:
+                s['occ'] = False
         first = sorted((s for s in ap.stands if s['occ']), key=lambda s: (not s['jb'], s['cls'] != 'wide'))
         lost = [s for s in first if not fits(s)]
         for s in lost:
