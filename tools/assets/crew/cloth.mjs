@@ -123,9 +123,16 @@ function watch(a, z, r, flat) {
   a.rod(a.root, 'crew', '#6a7074', [.0205, y + .004, -z], [.0245, y + .004, -z], .0026, { sides: 8 });
 }
 
+/** Lower forearm in the sleeve, with a round end at the wrist: hand and arm turn on each other at any angle. */
+function wristOf(a, L, colour) {
+  const rows = [[-.075, 1], [-.012, 1], [.004, .95], [.011, .78], [.016, .5], [.0185, .02]];
+  a.grid(a.root, 'crew', colour, 14, rows.length - 1, (u, v, i, j) => { const [z, k] = rows[j], t = u * tau, r = .0205 * k; return [r * Math.cos(t), r * .94 * Math.sin(t), -(L + z)]; }, { wrapU: true, reverse: true });
+}
+
 /** Forearm: elbow at the origin, cuff at -length. `watch`: worn over the sleeve. */
 export function sleeve(look, { side = 1, length = .27, watch: worn = side < 0 && !look.jacket } = {}) {
   const a = part(), L = length, k = L / .27, flat = .83;
+  wristOf(a, L, look.hand.skin || look.hand.cuff);
   if (look.jacket) {
     const end = L - .020, shape = profile([[-.02, 0, 0, .056, .053], [.05, 0, -.002, .058, .053], [.13, 0, -.001, .053, .047], [.20, 0, 0, .048, .041], [L, 0, 0, .0445, .0370]]);
     const fold = folds(side < 0 ? 5 : 8, [{ at: .035 * k, spread: .05, count: 13, height: .0042 }, { at: .11 * k, spread: .04, count: 5, height: .0022 }]);

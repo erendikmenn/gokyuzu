@@ -29,8 +29,18 @@ if (tools) {
   const { LOOKS, crewHand, crewSleeve } = await import('../tools/assets/crew/kit.mjs');
   for (const grip of GRIPS) {
     const h = await hand(grip, { paint: LOOKS.flight.hand });
-    assert.ok(h.contact.deepest > -.002, `${grip}: a finger runs ${h.contact.deepest} m into the control`);
-    assert.ok(h.contact.fingers.slice(1).every((d) => d < .003), `${grip}: every finger touches the control (${h.contact.fingers})`);
+    // four fingers and the thumb: on the control, not in it (a stick's index finger waits in front of the trigger)
+    h.contact.forEach((d, i) => assert.ok(d > -.002 && d < (grip === 'stick' && !i ? .008 : .003), `${grip}: ${['index', 'middle', 'ring', 'little', 'thumb'][i]} ${(d * 1000).toFixed(1)} mm from the control`));
+  }
+  for (const [look, grips] of Object.entries(hands)) for (const grip of grips) {     // behind the wrist the hand is a ball: at any angle it stays in the sleeve
+    const h = await hand(grip, { paint: LOOKS[look].hand, triangles: 1500 }), p = h.geometry.attributes.position.array;
+    let far = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const d = [0, 1, 2].map((k) => p[i + k] - h.wrist[k]);
+      const r = Math.hypot(...d);
+      if (d.reduce((s, v, k) => s + v * h.elbow[k], 0) > r / 2) far = Math.max(far, r);      // 60 degrees around the forearm
+    }
+    assert.ok(far < .031, `${look} ${grip}: the hand reaches ${far} m behind the wrist`);
   }
   // the left hand is the mirror image; the outside stays outside
   const [r, l] = [await hand('stick', { paint: LOOKS.airline.hand }), await hand('stick', { paint: LOOKS.airline.hand, side: -1 })];
@@ -44,13 +54,13 @@ if (tools) {
   };
   assert.ok(volume(r) > 2e-4 && Math.abs(volume(r) - volume(l)) < 1e-9, 'both hands are closed bodies of the same size');
   assert.deepEqual(l.wrist, r.wrist.map((v, k) => k ? v : -v));
-  // the cuff of the sleeve ends at the wrist, whatever the distance
+  // the sleeve ends at the wrist, whatever the distance; the round end of the forearm in it goes 18.5 mm further, into the hand
   const { Airframe } = await import('../tools/assets/lib/airframe.mjs');
   const a = new Airframe('interior'), stick = a.node('stick', [.3, 0, -.4]), elbow = [.36, .12, -.06];
   const { wrist, bend } = await crewHand(a, stick, { tag: 'R', grip: 'stick', look: LOOKS.flight, at: [.3, .14, -.42], elbow });
   crewSleeve(a, { tag: 'R', look: LOOKS.flight, wrist, elbow });
   assert.ok(bend < 25 && a.nodes.get('wrist_R').parent === stick);
   const z = a.nodes.get('sleeve_R').groups.get('crew').p.filter((v, i) => i % 3 === 2), length = Math.hypot(...elbow.map((v, k) => v - wrist[k]));
-  assert.ok(Math.abs(Math.min(...z) + length) < .004, 'sleeve length');
+  assert.ok(Math.abs(Math.min(...z) + length + .0185) < .002, 'sleeve length');
 }
 console.log('PASS crew kit: five grips, three looks' + (tools ? '' : ' (library only: tools/assets not installed)'));

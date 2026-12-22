@@ -2,6 +2,12 @@
 // and boots are nodes of their own, so each would be a draw call. Here they become the slots of a BatchedMesh; the nodes stay
 // where they are, empty, and go on being turned by the model code. Call the returned function after the controls (and the
 // arms, cockpit-arms.js) have moved: it writes only the slots whose place has changed and allocates nothing.
+//
+//   attachCockpit:  arms = bindArms(cabin); parts = batchParts(cabin, movingParts(cabin, ['cockpit_stick', …]));
+//   each frame in the cockpit view, after the controls:  arms?.(); parts?.update();
+//
+// `cabin` must be the node whose `visible` the model switches (the batches hang on it), and materials must have their final
+// settings before. One draw needs WEBGL_multi_draw (Chrome, Safari); elsewhere three.js draws the slots one by one, as before.
 import * as THREE from 'three';
 
 const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.attributes[n]; return n + a.itemSize + a.array.constructor.name + a.normalized; }).join();

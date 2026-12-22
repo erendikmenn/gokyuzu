@@ -16,6 +16,9 @@ Grips (frame: the origin is on the control at mid-palm): stick and yoke stand al
 block 66 x 92 x 62 mm, lever one of 104 x 42 x 44 mm. A stick between the knees: turn=(0, 0, 0.6) for the right hand, so that
 the arm comes from the elbow without a bend at the wrist.
 
+Add the crew after baking and joining: it is not part of a baked atlas, and a joined hand would no longer move.
+The hands have fixed shapes; for another size of control the Node kit takes `shape`.
+
 The game ties sleeve_<tag> to wrist_<tag> (src/aircraft/cockpit-arms.js) and draws all of it in one call
 (src/aircraft/cockpit-parts.js); the parts keep their own material 'crew' (vertex colours, no texture) for that.
 """
@@ -116,7 +119,7 @@ class Crew:
     # ------------------------------------------------------------------ parts
     def hand(self, control, side, grip, at, turn=None, tag=None, elbow=None):
         """Hand below the moving object `control`, with wrist_<tag>. Returns the wrist (world). With `elbow` the bend at the
-        wrist is checked: the cuff was made for one direction, up to about 25 degrees are hidden in the sleeve."""
+        wrist is checked: turn the hand or move the elbow when it is more than 40 degrees at rest."""
         tag = tag or side
         world = self._pose(at, turn)
         key = '%s_%s_%s' % (self.look, grip, side)
@@ -126,7 +129,7 @@ class Crew:
         if elbow is not None:
             arm = world.to_3x3() @ (self.empties['elbow_' + key] - self.empties['wrist_' + key])
             bend = math.degrees(arm.angle(Vector(elbow) - wrist))
-            if bend > 25:
+            if bend > 40:
                 print('crew: %s (%s) bends %.0f degrees at the wrist' % (tag, grip, bend))
         return wrist
 

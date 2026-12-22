@@ -23,9 +23,9 @@ const block = (w, h, d, round) => p => {
 // ahead) that lies on the grip's origin; elbow: from the wrist; thumb: its three bones (all in x, y, z of the grip frame). ease: how far a finger stays off the control.
 const POSES = {
   stick: { control: rod('y', .0225, .0265), ahead: [.10, .16, -.98], back: [.96, .16, .16], hold: [.004, .062], elbow: [.10, -.10, .99],
-    thumb: [[-.50, .60, -.62], [-.56, .44, -.70], [-.50, .30, -.81]], ease: [.006, 0, 0, 0] },
+    thumb: [[-.52, .52, -.66], [-.62, .36, -.70], [-.56, .18, -.81]], ease: [.006, 0, 0, 0] },
   yoke: { control: rod('y', .0165, .019), ahead: [-.16, .12, -.98], back: [.93, .20, .30], hold: [.004, .060], elbow: [.26, -.22, .94],
-    thumb: [[-.50, .66, -.56], [-.36, .84, -.40], [-.22, .90, -.36]], ease: [0, 0, 0, 0] },
+    thumb: [[-.58, .48, -.62], [-.74, .52, -.42], [-.72, .42, -.55]], ease: [0, 0, 0, 0] },
   throttle: { control: block(.066, .062, .092, .017), ahead: [.06, -.10, -.99], back: [.10, .99, -.06], hold: [.004, .074], elbow: [.08, .02, 1],
     thumb: [[-.80, -.24, -.55], [-.36, -.50, -.79], [-.02, -.46, -.89]], ease: [0, 0, 0, 0] },
   lever: { control: block(.104, .044, .042, .014), ahead: [.05, -.12, -.99], back: [.05, .99, -.12], hold: [.002, .086], elbow: [.08, .06, 1],
@@ -113,8 +113,8 @@ function grasp(grip, { control = POSES[grip].control, bare, elbow: point }) {
   const webs = [0, 1, 2].map(i => web(add(fingers[i][0].a, fingers[i][0].way, .015), add(fingers[i + 1][0].a, fingers[i + 1][0].way, .014), .0082));
   webs.push(web(lerp(first.a, first.b, .8), lerp(palm[0].a, palm[0].b, .72), .0088));
   const elbow = unit(point ? sub(point, wrist) : pose.elbow), across = unit(cross(elbow, D));
-  const cuff = [-1, 1].map(s => ({ a: add(add(wrist, across, s * .0105), F, .008), b: add(add(wrist, across, s * .0105), elbow, .058),
-    ra: size(.0172), rb: size(.0182) }));
+  const cuff = [-1, 1].map(s => ({ a: add(add(wrist, across, s * .0095), F, .010), b: add(add(wrist, across, s * .0070), elbow, .003),
+    ra: size(.0172), rb: size(.0168) }));       // ends round at the wrist: the forearm (cloth.mjs) turns on it
   return { palm, webs, fingers, thumb, cuff, wrist, elbow, control, F, D, L };
 }
 
@@ -172,7 +172,8 @@ function nailOf(h) {
 /**
  * Mesh of a hand: { geometry (position, normal), colour (linear rgb per vertex), wrist, elbow, triangles }.
  * paint: { back, palm, cuff } for a glove, { skin, knuckle, nail } for a bare hand (linear rgb). elbow: where the elbow is
- * (a point in the grip's frame), so that the cuff points into the sleeve; default: the direction in POSES.
+ * (a point in the grip's frame); default: the direction in POSES. The hand ends round at the wrist, the lower forearm is part
+ * of the sleeve (cloth.mjs), so the two turn on each other over the whole travel of a control.
  */
 export async function hand(grip, { side = 1, paint, bare = !!paint.skin, triangles = 2700, control, elbow } = {}) {
   if (!POSES[grip]) throw new Error('Unknown grip ' + grip);
@@ -183,7 +184,7 @@ export async function hand(grip, { side = 1, paint, bare = !!paint.skin, triangl
   let mesh = await reduce(extract(field, lo, hi, .0018), field, bare ? triangles : triangles * .84);
   const back = sideOf(h), nail = nailOf(h);
   // back of the glove: thin cloth; inside: leather, up to a seam along the fingers. Knitted cuff behind the wrist.
-  const knit = p => dot(sub(p, h.wrist), h.elbow) - .012;
+  const knit = p => dot(sub(p, h.wrist), h.elbow) - .004;
   mesh = cut(mesh, bare ? p => -nail(p) : p => back(p) + .12, onto);
   if (!bare) mesh = cut(mesh, knit, onto);
   const hollow = (p, n) => {              // light that reaches the surface between the fingers and next to the control
@@ -211,7 +212,7 @@ export async function hand(grip, { side = 1, paint, bare = !!paint.skin, triangl
   geometry.setIndex(index);
   const mirror = ([x, y, z]) => [x * side, y, z];
   return { geometry, colour, wrist: mirror(h.wrist), elbow: mirror(h.elbow), natural: mirror(unit(POSES[grip].elbow)), triangles: index.length / 3,
-    // (test) deepest point of a finger inside the control, and how near each fingertip comes to it
-    contact: { deepest: Math.min(...h.fingers.flat().map(l => Math.min(...[0, .25, .5, .75, 1].slice(1).map(t => h.control(lerp(l.a, l.b, t)) - l.ra + (l.ra - l.rb) * t)))),
-      fingers: h.fingers.map(f => Math.min(...f.flatMap(l => [.25, .5, .75, 1].map(t => h.control(lerp(l.a, l.b, t)) - l.ra + (l.ra - l.rb) * t)))) } };
+    // (test) how near each finger, and last the thumb, comes to the control; negative: inside
+    contact: [...h.fingers, h.thumb.slice(1)].map(f => Math.min(...f.flatMap(l => [.25, .5, .75, 1].map(t =>
+      h.control(lerp(l.a, l.b, t)) - l.ra + (l.ra - l.rb) * t)))) };
 }
