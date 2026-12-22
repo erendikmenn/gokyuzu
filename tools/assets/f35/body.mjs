@@ -124,17 +124,10 @@ function spine(a, s) {
     { reverse:s<0, uv:uv(0,.48) });
   a.grid(null,'skin',pal('#ffffff',.894),n,20,(_,v,i)=>under(uZ(i),s,v),
     { reverse:s<0, uv:uv(.48,1) });
-  // Name strip, a fixed way below the crease.
-  a.grid(null,'skin',pal('#ffffff',.894),20,3,(u,v)=>{
-    const z=-4.72-s*(u-.5)*1.62, [,,y,,base]=section(body,z);
-    const p=under(z,s,Math.asin(((.125+.075*v)/(y-base))**(1/drop(z)))*2/PI);
-    p[0]+=s*.005;
-    return p;
-  },{uv:(u,v)=>coords('serial',u,v),reverse:true});
   // Stencils read from the front on the port side and from the back on the other.
   const on=(z,wide,t,tall)=>(u,v)=>{ const p=back(z-s*(u-.5)*wide,s,t+tall*v); return [p[0]+s*.003,p[1]+.004,p[2]]; };
   stencil(a,'seat',triangle,on(-3.95,.17,.52,.3)); stencil(a,'rescue',arrow,on(-3.55,.34,.55,.28)); stencil(a,'strip',bar,on(-5.55,.5,.86,.045));
-  for (const [name,...at] of [['warn',-4.75,.62,.62,.13],['step',-2.95,.3,.34,.09]]) {
+  for (const [name,...at] of [['warn',-4.55,.62,.5,.12],['step',-2.95,.3,.34,.09],['serial',-4.72,1.02,.75,.085]]) {
     a.grid(null,'skin',pal('#ffffff',1),6,2,on(...at),{uv:(u,v)=>coords(name,u,v),reverse:true});
   }
   // Painted linework follows the three-dimensional crease, including the nose.

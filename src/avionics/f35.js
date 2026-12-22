@@ -170,18 +170,19 @@ function attitude(g, s) {
   const first = Math.round(s.pitch / 5);
   for (let i = first - 4; i <= first + 4; i++) {
     const degree = i * 5, y = -degree * ppd, half = i % 2 ? 26 : 54;
-    if (!degree || Math.abs(degree) > 90) continue;
+    // (nothing under the bank pointer)
+    if (!degree || Math.abs(degree) > 90 || y + s.pitch * ppd < -98) continue;
     line(g, -half, y, half, y);
     if (!(i % 2)) for (const d of [-1, 1]) say(g, Math.abs(degree), d * 76, y + 8, 22);
   }
   g.restore();
-  shape(g, [0, -137, -9, -121, 9, -121], amber);
+  shape(g, [0, -117, -10, -101, 10, -101], amber);
   g.restore();
   g.save(); g.translate(cx, cy);
   stroke(g, white, 3);
   for (const a of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) {
-    const r = a % 30 ? 147 : 153;
-    line(g, 138 * Math.sin(a * DEG), -138 * Math.cos(a * DEG), r * Math.sin(a * DEG), -r * Math.cos(a * DEG));
+    const r = a ? a % 30 ? 126 : 132 : 122;
+    line(g, 118 * Math.sin(a * DEG), -118 * Math.cos(a * DEG), r * Math.sin(a * DEG), -r * Math.cos(a * DEG));
   }
   for (const [color, width] of [[ink, 12], [amber, 6]]) {
     stroke(g, color, width);

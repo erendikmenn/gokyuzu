@@ -27,14 +27,14 @@ function nozzle(a, mat) {
   const end=u=>hot[1]-.115*Math.abs(2*u-1)**1.15;
   for (let i=0;i<n;i++) {
     const at=(u,v,inset=0)=>{ const z=hot[0]+.05+(end(u)-hot[0]-.05)*v; return on(radius((z-hot[0])/(hot[1]-hot[0]),u)-inset,z,(i-.06+1.14*u)*step); };
-    const tint=new THREE.Color(outer[(i*3)%5]), pale=new THREE.Color('#c3bcae'), burnt=new THREE.Color('#6f6864');
+    const tint=new THREE.Color(outer[(i*3)%5]), pale=new THREE.Color('#a59f94'), burnt=new THREE.Color('#6f6864');
     a.grid(part,mat,([,,z])=>{
       const v=(z-hot[0])/(hot[1]-hot[0]);
       return tint.clone().lerp(burnt,.75*Math.max(0,1-Math.abs(v-.66)/.2)).lerp(pale,Math.max(0,(v-.84)/.12)*.8).toArray();
     },4,9,(u,v)=>at(u,v));
     a.grid(part,mat,inside[i%3],4,5,(u,v)=>at(u,.22+.78*v,.05),{reverse:true});
     // Thick pale end, and the raised edge over the neighbour.
-    a.grid(part,mat,'#b9b1a2',4,1,(u,v)=>at(u,1,.05*v));
+    a.grid(part,mat,'#837e75',4,1,(u,v)=>at(u,1,.05*v));
     a.grid(part,mat,'#5b5754',9,1,(v,k)=>at(0,v,.022*k));
     a.grid(part,mat,'#47433f',9,1,(v,k)=>at(1,v,.02*k),{reverse:true});
     // Stiffening rib and the two bolts of the hinge.
@@ -91,7 +91,7 @@ function windows(a, mat) {
 function probes(a) {
   for (const s of [-1,1]) for (const [z,t,l] of [[-7.02,.3,.2],[-6.8,.62,.15]]) {
     const foot=under(z,s,t), out=[s*.075,-.05,.0].map((v,k)=>foot[k]+v);
-    a.ellipsoid(null,'solid','#565c65',foot,[.03,.03,.05],{sides:10,rings:5});
+    a.ellipsoid(null,'solid','#565c65',foot,[.018,.018,.036],{sides:10,rings:5});
     a.cable(null,'titanium','#9a9a98',[foot,out.map((v,k)=>v-(k===2?.012:0)),[out[0],out[1],out[2]-l*.45],[out[0],out[1],out[2]-l]],.0095,{sides:8,steps:10});
     a.rod(null,'titanium','#c7b38b',[out[0],out[1],out[2]-l],[out[0],out[1],out[2]-l-.035],.0095,{endRadius:.004,sides:8});
   }
