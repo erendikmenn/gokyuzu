@@ -34,6 +34,7 @@ LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22', 'kaan', 'f35', 'nf5', 'f4') for n i
                                                                                    'roar_lo', 'roar_hi', 'ab', 'rumble', 'ecs', 'breath')}
 LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi',
                                                            'reverse', 'apu')}
+LOOPS |= {f'f4/{n}' for n in ('aoa_fast1', 'aoa_fast2', 'aoa_fast3', 'aoa_on', 'aoa_slow1', 'aoa_slow2', 'aoa_stall', 'pedal_shaker')}
 LOOPS |= {f'uh60/{n}' for n in ('rotor', 'slap', 'tail', 'turbine', 'gearbox', 'wash')}
 LOOPS |= {'a320neo/crc', 'a320neo/c_chord_loop', 'b737/shaker', 'b737/clacker', 'b737/horn', 'b737/horn_int',
           'a320neo/cavalry_loop', 'b737/wailer', 'b737/fire_bell', 'f16/lg_horn', 'f16/low_speed'}
@@ -107,14 +108,14 @@ def main():
             # locate time zero by cross-correlating the decoded head with the known guard material
             g = int(GUARD * SR)
             ref = np.concatenate([x[-g:], x[:g]])
-            c = np.correlate(y[:4 * g], ref, 'valid')
+            c = np.correlate(y[:2 * g + 2400], ref, 'valid')     # (a longer search finds a steady tone's later periods)
             off = int(np.argmax(c))                         # decoded index of ext[0]
             a = off + g                                      # decoded index of loop start (what the runtime uses ± slop)
             win = y[a:a + n]
             seam = np.concatenate([win[-4:], win[:4]])       # what the listener hears across loopEnd → loopStart
             jump = np.max(np.abs(np.diff(seam, 2)))
             d2 = np.abs(np.diff(win, 2))
-            worst.append((jump / (np.percentile(d2, 99.9) + 1e-9), rel, off))
+            worst.append((float(jump / (np.percentile(d2, 99.9) + 1e-9)), rel, off, float(20 * np.log10(jump / np.max(np.abs(win)) + 1e-9))))
     with open(mpath + '.new', 'w') as fh:
         json.dump(man, fh, indent=0, sort_keys=True)
     os.replace(mpath + '.new', mpath)
@@ -123,7 +124,9 @@ def main():
         print(f'  {d:8s} {b / 1e6:5.2f} MB')
     if check:
         worst.sort(reverse=True)
-        print('worst decoded loop seams (1.0 = typical sample step):', [(round(w, 2), r, o) for w, r, o in worst[:6]])
+        print('worst decoded loop seams (1.0 = typical sample step; the step in dB below the peak of the loop):')
+        for w, r, o, d in worst[:6]:
+            print(f'  {w:5.2f}  {d:6.1f} dB  {r}  (offset {o})')
 
 
 if __name__ == '__main__':

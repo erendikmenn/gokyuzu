@@ -111,7 +111,10 @@ def run(d):
 def main():
     a = sys.argv
     now = run(a[1])
-    old = run(a[a.index('--before') + 1]) if '--before' in a else {}
+    old = {}
+    if '--before' in a:                                 # a folder, or the --json of an earlier run (saves measuring it again)
+        b = a[a.index('--before') + 1]
+        old = json.load(open(b))['now'] if b.endswith('.json') else run(b)
     for name, r in now.items():
         print(f"\n== {name}   PCM {r['pcmMB']} MB")
         for g, v in r['segs'].items():
