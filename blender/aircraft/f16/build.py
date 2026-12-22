@@ -309,7 +309,8 @@ def assemble(parts, mats):
             z = (R @ rel).z
             if best is None or z < best[0]:
                 best = (z, sgn)
-        o['open_angle'] = best[1] * math.radians(95 if abs(yh) > 0.5 else 88)
+        # the doors stay open while the gear is down: 118 deg keeps a main door clear of the drag brace and of the tyre
+        o['open_angle'] = best[1] * math.radians(118 if abs(yh) > 0.5 else 88)
         o['sequence'] = 'cycle'
         o.parent = root if False else None
         out[o.name] = o

@@ -4,17 +4,21 @@
 // texture. Only what a step names changes; every other buffer (Draco meshes, KTX2 textures) is copied byte for byte.
 // Idempotent: a file that already has a fix is left alone.
 //
-// usage: node tools/assets/f16/patch.mjs [--root <repo>]
+// usage: node tools/assets/f16/patch.mjs [--root <repo>] [--from <dir of a fresh `build.py -- --export`>]
+//   --from   where the new gear doors are taken from (their Draco buffers, pivots and opening angles are copied as they
+//            are); without it a file that still has the old doors is reported and keeps them
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readGlb, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
+import { readGlb, relayoutBuffer, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
 import { decodePrimitive, primitivesOf, replaceGeometry } from '../lib/draco-edit.mjs';
 
 const argv = process.argv.slice(2);
 const i = argv.indexOf('--root');
 const ROOT = path.resolve(i >= 0 ? argv[i + 1] : path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..'));
 const DIR = path.join(ROOT, 'assets/aircraft/f16');
+const from = argv.indexOf('--from');
+const FRESH = from >= 0 ? path.resolve(argv[from + 1]) : null;
 
 /**
  * Stand-in skin (f16_lod.glb): colour map only, and without a metallicFactor glTF means 1.0, black chrome. The factors
@@ -71,7 +75,38 @@ async function openNozzle(glb, name) {
   return true;
 }
 
-const STEPS = { 'f16.glb': [openNozzle], 'f16.phone.glb': [openNozzle], 'f16_lod.glb': [standInSkin, openNozzle] };
+/**
+ * Gear doors: each was a closed box (the well's walls were left on the belly skin), hinged at the box's top. They are
+ * plain skin panels hinged at their own edge now, which can stay open beside the leg while the gear is down.
+ */
+const DOORS = ['gear_door_main_L', 'gear_door_main_R', 'gear_door_nose_L', 'gear_door_nose_R'];
+const MAIN_DOOR_ANGLE = 118 * Math.PI / 180;
+function skinDoors(glb) {
+  const node = (json, name) => json.nodes.find((n) => n.name === name);
+  if (Math.abs(Math.abs(node(glb.json, DOORS[0]).extras.open_angle) - MAIN_DOOR_ANGLE) < 1e-4) return false;
+  if (!FRESH) { console.warn('  gear doors: old geometry, pass --from <dir> with a fresh export'); return false; }
+  const src = readGlb(fs.readFileSync(path.join(FRESH, 'f16.glb'))), views = new Map();
+  for (const name of DOORS) {
+    const a = node(glb.json, name), b = node(src.json, name);
+    for (const key of ['translation', 'rotation', 'scale', 'extras']) { if (b[key]) a[key] = b[key]; else delete a[key]; }
+    const material = (json, p) => json.materials[p.material].name;
+    const pa = glb.json.meshes[a.mesh].primitives, pb = src.json.meshes[b.mesh].primitives;
+    if (pa.map((p) => material(glb.json, p)).join() !== pb.map((p) => material(src.json, p)).join()) throw new Error(`${name}: materials differ`);
+    pa.forEach((p, k) => {
+      const q = pb[k], ep = p.extensions.KHR_draco_mesh_compression, eq = q.extensions.KHR_draco_mesh_compression;
+      const view = src.json.bufferViews[eq.bufferView];
+      views.set(ep.bufferView, src.bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength));
+      ep.attributes = { ...eq.attributes };
+      const copy = (i, j) => { const { bufferView, ...accessor } = src.json.accessors[j]; glb.json.accessors[i] = accessor; };
+      copy(p.indices, q.indices);
+      for (const key of Object.keys(p.attributes)) copy(p.attributes[key], q.attributes[key]);
+    });
+  }
+  glb.bin = relayoutBuffer(glb.json, glb.bin, views);
+  return true;
+}
+
+const STEPS = { 'f16.glb': [openNozzle, skinDoors], 'f16.phone.glb': [openNozzle, skinDoors], 'f16_lod.glb': [standInSkin, openNozzle] };
 
 for (const [name, steps] of Object.entries(STEPS)) {
   const file = path.join(DIR, name);
