@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { gripPoint, onGrip } from './side-stick.mjs';
 
 // The Gökyüzü display pilot wears an indigo flight suit and sand-coloured webbing.
@@ -25,6 +26,24 @@ function garment(a, node, stations, color, upright = false, steps = 14) {
   a.grid(node, 'cloth', color, steps, stations.length - 1,
     (u, v, i, j) => point(u, j), { reverse: true, wrapU: true });
   return point;
+}
+
+// A sleeve along a bent path: rings stand square to the path, so a bend neither flattens nor tears it.
+// Stations hold a centre and two half widths. `fold(angle, row)` scales a ring where the cloth bunches.
+function loft(stations, fold) {
+  const at = stations.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  const frames = at.map((p, j) => {
+    const t = at[Math.min(at.length - 1, j + 1)].clone().sub(at[Math.max(0, j - 1)]).normalize();
+    const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), t).normalize();
+    return [side, new THREE.Vector3().crossVectors(t, side)];
+  });
+  return {
+    rows: stations.length,
+    point(u, j, lift = 0) {
+      const t = tau * u, k = fold(t, j), [side, up] = frames[j], [, , , w, h] = stations[j];
+      return at[j].clone().addScaledVector(side, -(w + lift) * k * Math.cos(t)).addScaledVector(up, (h + lift) * k * Math.sin(t)).toArray();
+    },
+  };
 }
 
 function stitch(a, node, color, points, r = .0018) {
@@ -136,18 +155,16 @@ function arm(a, side, grip) {
   const tube = a.node('sleeve_' + side, elbow);
   a.node('wrist_' + side, wrist, grip);
   const length = Math.hypot(...elbow.map((v, i) => wrist[i] - v));
-  const upper = [
-    [...p(0, -.064, 0), .024, .028, .012], [...p(0, -.046, 0), .059, .061, .014],
-    [...p(0, 0, 0), .074, .081, .02], [...p(-.007, .032, -.032), .08, .102, .037],
-    [...p(-.02, .062, -.079), .085, .117, .025],
-    [.235*s, .924, -3.566, .089, .108, .033], [.228*s, .957, -3.523, .082, .098, .037],
-    [.216*s, .979, -3.499, .079, .084, .024], [.199*s, .998, -3.498, .064, .066, .011],
-    [.174*s, 1.008, -3.497, .022, .032, .005], [.163*s, 1.012, -3.497, .001, .001, 0],
-  ];
-  const shoulder = garment(a, null, upper, suit, true);
-  a.ellipsoid(null,'cloth','#324458',elbow,[.077,.077,.084],{sides:12,rings:7});
-  stitch(a, null, seam, welt(shoulder, 6), .0027);
-  stitch(a, null, highlight, pathAt(upper,shoulder,left ? 9/14 : 12/14));
+  // The upper arm follows the bend: it starts over the end of the forearm and rises to the shoulder.
+  const fore = wrist.map((v, i) => (v - elbow[i]) / length), at = d => elbow.map((v, i) => v + fore[i] * d);
+  const upper = loft([
+    [...at(.052), .062, .064], [...at(.046), .078, .080], [...at(.012), .084, .086], [...p(-.012, .024, -.034), .088, .094],
+    [...p(-.026, .054, -.078), .089, .099], [.243*s, .915, -3.60, .089, .102], [.234*s, .948, -3.548, .086, .098],
+    [.221*s, .974, -3.514, .080, .088], [.202*s, .994, -3.500, .066, .070], [.178*s, 1.006, -3.497, .034, .038], [.163*s, 1.012, -3.497, .002, .002],
+  ], (t, j) => 1 + (j < 6 ? .045 : .02) * Math.sin(3 * t + 2.4 * j) + (j > 1 && j < 5 ? .035 * Math.cos(j * Math.PI) * Math.max(0, Math.sin(t)) : 0));
+  a.grid(null, 'cloth', (q, i) => i < 22 ? seam : (Math.floor(i / 21) % 2 && i < 21 * 6 ? '#33465a' : suit), 20, upper.rows - 1, (u, v, i, j) => upper.point(u, j), { reverse: true, wrapU: true });
+  stitch(a, null, seam, Array.from({ length: 21 }, (_, i) => upper.point(i / 20, 6, .001)), .0027);
+  stitch(a, null, highlight, Array.from({ length: upper.rows - 2 }, (_, j) => upper.point(left ? .64 : .86, j + 1, .001)));
   const jacket = [
     [-.04, .057, .06, .015], [.074, .071, .073, .019], [.169, .076, .076, .029],
     [.219, .071, .067, .034], [.274, .072, .073, .047], [.355, .069, .065, .013],
@@ -164,7 +181,7 @@ function arm(a, side, grip) {
     r0,{sides:14, endRadius:r1});
   band(.773,.85,.059,.055,'#243341');
   band(.849,.91,.056,.055,leather);
-  band(.906,.932,.056,.053,'#725942');
+  band(.906,.932,.056,.053,'#46525e');
   band(.929,1.024,.053,.041,'#262f39');
   if (left) {
     const watch = y => p(.011,y,.806*length);
@@ -180,7 +197,7 @@ function arm(a, side, grip) {
   } else {
     a.box(tube,'cloth','#1f2d38',p(.008,.055,length*.824),[.05,.012,.043],{radius:.005});
     for (let j = 0; j < 3; ++j) {
-      a.box(tube,'cloth',j===0?'#d3964d':'#7e8683',p(.008,.062,length*.824+.009*(j-1)),[.032,.002,.004]);
+      a.box(tube,'cloth',j===0?'#b9a06a':'#7e8683',p(.008,.062,length*.824+.009*(j-1)),[.032,.002,.004]);
     }
   }
 }
@@ -188,11 +205,11 @@ function arm(a, side, grip) {
 const gloveSkin = '#484c53', palm = '#262c36', dark = '#1a222d';
 
 function glove(a, grip) {
-  const pad = (c,p,sz,rot=[0,0,0]) => a.ellipsoid(grip,'soft',c,p,sz,{rotation:rot,sides:11,rings:7});
+  const pad = (c,p,sz,rot=[0,0,0]) => a.ellipsoid(grip,'soft',c,p,sz,{rotation:rot,sides:18,rings:12});
   const finger = (points,r) => {
-    a.cable(grip,'soft',gloveSkin,points,r,{steps:7,sides:7});
-    a.ellipsoid(grip,'soft',palm,points.at(-1),[r,r,r],{sides:7,rings:5});
-    a.ellipsoid(grip,'soft','#40444c',points[1],[r*1.14,r*1.08,r*1.15],{sides:7,rings:5});
+    a.cable(grip,'soft',gloveSkin,points,r,{steps:14,sides:10});
+    a.ellipsoid(grip,'soft',palm,points.at(-1),[r,r,r],{sides:10,rings:7});
+    a.ellipsoid(grip,'soft','#40444c',points[1],[r*1.12,r*1.06,r*1.13],{sides:10,rings:7});
   };
   return { pad, finger };
 }
@@ -220,7 +237,7 @@ function rightGlove(a, grip) {
     { sides: 9, rings: 5, rotation: [.14,-.139,.31] });
   for (let i=0;i<3;i++) {
     const y=.842-i*.014;
-    a.cable(grip,'soft',i===2?'#b4936b':'#666f76',[[.049,y,-4.175],[.072,y,-4.162],
+    a.cable(grip,'soft',i===2?'#8d8672':'#666f76',[[.049,y,-4.175],[.072,y,-4.162],
       [.079,y,-4.14],[.063,y,-4.119]],.0024,{sides:5,steps:5});
   }
   a.cable(grip,'soft',dark,[[.061,.851,-4.128],[.079,.835,-4.146],
@@ -248,7 +265,7 @@ function leftHand(a) {
   }
   for (let i=0;i<3;++i) {
     const z=-4.104+i*.013, y=.994-Math.abs(i-1)*.002;
-    a.cable(grip,'soft',i===2?'#aa8866':'#59636c',[[-.44,.97,z],[-.421,y,z-.004],
+    a.cable(grip,'soft',i===2?'#8d8672':'#59636c',[[-.44,.97,z],[-.421,y,z-.004],
       [-.399,y+.002,z],[-.382,y,z],[-.361,.969,z+.005]],.0028,{sides:5,steps:9});
   }
 }

@@ -10,7 +10,7 @@ import { svgPng, mix } from '../lib/airframe.mjs';
 
 const PAL = {
   frame: '#1b1f24', shade: '#0d1014', trim: '#2a2f36', steel: '#3d5560', sand: '#c9a36b',
-  copper: '#a8683e', silver: '#b9c2c8', cyan: '#1e6f8a', glow: '#46c4e6', white: '#ffffff',
+  copper: '#565f67', silver: '#b9c2c8', cyan: '#1e6f8a', glow: '#46c4e6', white: '#ffffff',
 };
 const SCR = { y: .92, z: -4.54, half: .43, h: .172, rake: 12 * Math.PI / 180 }; // .86 × .344 = 2.5:1
 const SN = [0, Math.sin(SCR.rake), Math.cos(SCR.rake)]; // Display normal
@@ -192,7 +192,7 @@ function hood(a, m) {
   a.cable(null, 'soft', PAL.trim, lip, .016, { sides: m.sides });
   for (const p of [lip[0], lip.at(-1)]) a.ellipsoid(null, 'soft', PAL.trim, p, [.016, .016, .016], { sides: m.sides, rings: 8 });
   a.cable(null, 'metal', PAL.steel, curve(0, -.026, -.016, .94), .004, { sides: 6 });
-  a.cable(null, 'soft', PAL.sand, curve(.1, .0015, 0, .86), .0022, { sides: 5 });
+  a.cable(null, 'soft', '#3c434a', curve(.1, .0015, 0, .86), .0022, { sides: 5 });
   for (const x of [-.36, -.21, .21, .36]) screw(a, [x, hoodY(x, .05), hoodZ(.05)], Y);
   // Recess under the lip. The upper screen corners stay visible at neutral head pose.
   a.grid(null, 'shell', PAL.shade, m.nu, 1, (u,v) => {
@@ -328,6 +328,23 @@ function throttle(a, m) {
   a.ellipsoid(n, 'glow', PAL.glow, [-.40, .953, -4.08], [.007, .003, .007], { sides: 10, rings: 5 });
 }
 
+// The gear handle beside the display: a small wheel on a lever that moves up and down in its slot.
+const GEAR = [-.474, .872, -4.378];
+function gearHandle(a, m) {
+  const [x, y, z] = GEAR, face = z + .0085;
+  a.box(null, 'soft', '#10151b', [x, y, face], [.014, .104, .003]);
+  for (const s of [-1, 1]) {
+    a.box(null, 'metal', '#59646c', [x + s * .0105, y, face + .001], [.003, .11, .005]);
+    a.box(null, 'soft', s > 0 ? '#c9d0d3' : '#c9a13a', [x + .024, y + s * .040, face + .001], [.011, .0035, .001]);
+    for (const dy of [-.066, .066]) screw(a, [x + s * .028, y + dy, face], [0, 0, 1]);
+  }
+  const n = a.node('cockpit_gear', GEAR), tip = [x, y, z + .062];
+  a.rod(n, 'soft', '#7b858c', GEAR, tip, .0052, { endRadius: .0045, sides: 8 });
+  a.rod(n, 'soft', '#8d959a', [x - .0085, ...tip.slice(1)], [x + .0085, ...tip.slice(1)], .0185, { sides: 20 });
+  a.ring(n, 'soft', '#b4babc', tip, [1, 0, 0], .0175, .0055, { sides: 20, rings: 8 });
+  for (const s of [-1, 1]) a.rod(n, 'glow', '#c9402f', [x + s * .008, ...tip.slice(1)], [x + s * .0098, ...tip.slice(1)], .0095, { sides: 12 });
+}
+
 // Tactile fittings are merged into the shell's existing materials. The dark
 // recesses and small facets catch different light during an orbit or a roll.
 function fittings(a, m) {
@@ -340,9 +357,11 @@ function fittings(a, m) {
     a.face(null,'shell',pad,[b,c,d,rail(s,0)]);
     a.rod(null,'soft',PAL.trim,c,d,.014,{sides:8});
     a.rod(null,'metal',stone,c,b,.012,{sides:8});
+    a.box(null,'shell',pad,[s*.47,.861,-4.394],[.076,.162,.048],{radius:.009});
+    if (s < 0) gearHandle(a, m);
+    else {
     // Partly recessed dial at the end of the raised console.
     const p0=[s*.467,.89,-4.395], p1=[s*.485,.906,-4.362];
-    a.box(null,'shell',pad,[s*.47,.861,-4.394],[.076,.162,.048],{radius:.009});
     for (const y of [.806, .928]) screw(a, [s*.445,y,-4.3695], [0,0,1]);
     for (let j = 0; j < 5; ++j) {
       const y = .821 + j * .009;
@@ -359,6 +378,7 @@ function fittings(a, m) {
     }
     a.box(null,'metal',PAL.silver,along(p1,SN,.025),[.004,.028,.003],
       {rotation:[-.18,0,s*.6]});
+    }
     // The cable trunk runs past the footwell edge.
     a.cable(null,'soft',PAL.shade,[[s*.351,.63,-4.452],[s*.333,.56,-4.433],[s*.264,.48,-4.457],
       [s*.266,.302,-4.41],[s*.261,.29,-3.724]],.021);
@@ -398,7 +418,7 @@ export async function buildSoloDeck(a) {
   a.paint('metal', { rough: .4, metal: .7 });
   a.paint('glow', { rough: .5, metal: 0, emissive: PAL.cyan });
   a.paint('screen', { rough: .18, metal: 0 });
-  a.paint('atlas', { rough: .62, metal: .1, texture: await atlas() });
+  a.paint('atlas', { rough: .86, metal: .04, texture: await atlas() });
   hood(a, m); bezel(a, m); lowerDash(a, m);
   const wide = screen(a);
   for (const s of [-1, 1]) { cheek(a, m, s); wall(a, m, s); sideConsole(a, m, s); alcove(a, m, s); }

@@ -3,7 +3,7 @@
 // faces towards the seat and the floor.
 import * as THREE from 'three';
 
-const graphite = '#161d26', stone = '#687178', silver = '#b9c2c8', bare = '#99a3a9', copper = '#a8683e';
+const graphite = '#161d26', stone = '#687178', silver = '#b9c2c8', bare = '#99a3a9', copper = '#6b747b';
 const Z = [0, 0, 1];
 
 // An orthonormal frame: x and y in the plane, d out of it.

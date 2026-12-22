@@ -22,7 +22,7 @@ assert.equal(spec.structure.top.height, spec.height);
 assert.equal(sound.engines, spec.engines);
 assert.equal(AIRCRAFT_INFO[id].short, 'F-35A');
 assert.ok(HAS_PLANFORM(id));
-assert.ok(DISPLAY_SPECS[model.displays.screen_wide]);
+assert.ok(Object.values(model.displays).every(type => Object.hasOwn(DISPLAY_SPECS, type)));
 
 // The canopy, animated gear and external pilot must remain independent of
 // the late-loaded interior. Verify a round trip while changing the view.
@@ -135,7 +135,7 @@ if (files.some(f => fs.existsSync(f))) {
     ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'nozzle_flaps', 'gear_door_nose_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
       ...['L','R'].flatMap(s => ['stabilator','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
     [],
-    ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', ...Object.keys(model.displays)],
+    ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', 'cockpit_gear', 'screen_wide'],
   ];
   for (const [index, path] of files.entries()) {
     assert.ok(fs.existsSync(path), path);
@@ -143,8 +143,8 @@ if (files.some(f => fs.existsSync(f))) {
       const doc = glbJson(fs.readFileSync(file));
       const parts = doc.meshes.flatMap(m => m.primitives);
       const triangles = parts.reduce((sum, part) => sum + doc.accessors[part.indices].count / 3, 0);
-      assert.ok(parts.length > 0 && parts.length <= [44, 14, 14][index]);
-      assert.ok(triangles > 0 && triangles <= [105000, 25000, 43000][index]);
+      assert.ok(parts.length > 0 && parts.length <= [44, 14, 16][index]);
+      assert.ok(triangles > 0 && triangles <= [105000, 25000, 56000][index]);
       const names = new Set(doc.nodes.map(n => n.name));
       for (const key of required[index]) assert.ok(names.has(key), file + ' ' + key);
       if (index === 0) {

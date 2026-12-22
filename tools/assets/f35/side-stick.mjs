@@ -3,7 +3,7 @@
 // the standby display, and the seat's yellow and black handle.
 import * as THREE from 'three';
 
-const steel = '#3d5560', copper = '#a8683e', silver = '#b9c2c8', graphite = '#161d26', trim = '#2a2f36';
+const steel = '#3d5560', copper = '#565f67', silver = '#b9c2c8', graphite = '#161d26', trim = '#2a2f36';
 const Y = [0, 1, 0];
 
 // The grip and the glove around it are drawn upright on the centre line. One

@@ -33,4 +33,4 @@ await output(await standIn(exterior,'f35_lod',{shell:.004,detail:.022}),'_lod',2
 
 const cockpit = await buildSoloDeck(new Airframe('interior'));
 bakeOcclusion(cockpit,{cell:.006,reach:.132,strength:.74});
-await output(cockpit,'_cockpit',43000,14,2800000);
+await output(cockpit,'_cockpit',56000,16,2800000);

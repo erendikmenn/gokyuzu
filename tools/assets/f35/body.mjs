@@ -200,6 +200,15 @@ function glazing(a) {
   const section = [[-.034,.988],[.034,.988],[.03,.935],[-.03,.935]];
   a.grid(part,'solid',(p,i)=>new THREE.Color(['#17191d','#22252a','#14161a','#2a2d32','#17191d'][Math.floor(i/41)]).toArray(),40,4,
     (v,_,i,j)=>{ const [d,k]=section[j%4]; return inner(.474+du(d),.004+.992*v,k); },{reverse:true});
+  // What the pilot sees of it: rubber along both edges, a raised strip in the middle and two rows of bolts.
+  const along = (d,k,n=46) => Array.from({length:n+1},(_,i)=>inner(.474+du(d),.012+.976*i/n,k));
+  for (const d of [-.0315,.0315]) a.cable(part,'solid','#3a3f46',along(d,.936),.0034,{sides:5,steps:60});
+  a.grid(part,'solid',(p,i)=>new THREE.Color(i%2?'#2b2f35':'#33383f').toArray(),46,3,
+    (v,_,i,j)=>inner(.474+du([-.009,-.0075,.0075,.009][j]),.03+.94*v,j%3?.930:.9355),{reverse:true});
+  for (let j=0;j<25;j++) for (const d of [-.0195,.0195]) {
+    const v=.04+.92*j/24, p=inner(.474+du(d),v,.9352), q=inner(.474+du(d),v,.9315);
+    a.rod(part,'solid','#5b626a',p,q,.0042,{sides:6});
+  }
   a.grid(part,'solid','#141619',8,24,(u,v)=>inner(blend(.865,.998,u),v,.982));
   a.grid(part,'solid','#1b1e22',24,1,(v,t)=>inner(.865,v,blend(.982,.87,t)),{reverse:true});
   a.node('eye_pilot',eye);
