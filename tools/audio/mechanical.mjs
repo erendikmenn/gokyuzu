@@ -341,7 +341,8 @@ try {
     for (const field of ['mutedShots', 'resetShots', 'pauseShots', 'zeroShots']) assert.deepEqual(result[field], [], field);
     if (result.canopy) {
       assert.ok(result.canopyMotor > 0);
-      assert.equal(result.sealCut, true);
+      // (phone: the seal is fetched on demand; reopened before it is there, it must not begin at all)
+      assert.ok(result.sealCut || (phone && !result.shots.includes('canopy_seal')));
       assert.deepEqual(result.canopy, [2, 1, 0]);
     }
     if ('apuTail' in result) assert.equal(result.apuTail, true);
