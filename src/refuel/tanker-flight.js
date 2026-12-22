@@ -204,6 +204,8 @@ export function createTankerFlight({ world, runways, box, start, now = 0 }) {
     const q = base.local(m.position.x, m.position.z), dir = Math.cos(m.heading * DEG - base.ref.course) > 0 ? 1 : -1;
     const way = taxiRoute(base, q.s, dir, 60);
     m.sys.autobrake = ''; m.setRoute(null);
+    m.sys.groundSpoilers = m.sys.gsArmed = false;                    // after-landing checks: spoilers down, flaps up
+    for (let i = m.sys.flapIndex; i > 0; i--) m.command('flapsUp');
     t.stand = way.points[way.points.length - 1];
     line = createTaxi(taxiLine([{ x: m.position.x, z: m.position.z }, base.at(q.s + dir * 20, 0), ...way.points]),
       { wheelbase: MAIN - NOSE, mainZ: MAIN, steerMax: spec.gear.steerMax, steerPedal: spec.gear.steerPedal });
