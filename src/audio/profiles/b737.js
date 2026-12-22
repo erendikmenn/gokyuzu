@@ -19,7 +19,7 @@ export default {
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -3, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
       flapMotorDb: -16, flapMotorExtDb: -7, avionicsDb: -14, transonicBuffet: 0.3, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -15, rollDb: -12,
       gearDragDb: -3, buffetDb: -3 }),
-    { id: 'trim_wheel', file: 'b737/trim_wheel', onDemand: true, int: db(-6), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.trimMoving || 0), tau: 0.03 },
+    { id: 'trim_wheel', file: 'b737/trim_wheel', onDemand: true, int: db(-10), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.trimMoving || 0), tau: 0.03 },
   ],
   shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow', gearLockDown: 'b737/leg_locks', brakeLever: 'b737/brake_lever' },
   // Boeing aural warning module (horns, clacker, stick shaker, altitude alert) + Honeywell MK V EGPWS incl. mode 6
