@@ -453,7 +453,7 @@ def paint_fuselage(W=4096, H=2048):
     streak = noise(H, W, 400, 30, seed=11)               # streaks along the length (belly flow)
     vstreak = noise(H, W, 18, 500, seed=12)              # vertical-ish streaks on the sides
     low = S.smoothstep(2.6, 1.5, Z) * S.smoothstep(12.0, 18.0, X) * (0.6 + 0.4 * S.smoothstep(30.0, 22.0, X))
-    grime = low * (0.25 + 0.75 * streak) * 0.45
+    grime = low * (0.55 + 0.45 * streak) * 0.27
     side_grime = (S.smoothstep(0.4, 0.9, side) * S.smoothstep(4.4, 2.5, Z) * np.clip(vstreak - 0.5, 0, 1) * 0.22
                   * (0.2 + 0.8 * fbm(H, W, 3, 14, 3, seed=13)))
     tail_soot = S.smoothstep(37.35, 38.0, X) * 0.85
