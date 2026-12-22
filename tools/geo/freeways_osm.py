@@ -11,6 +11,7 @@ import heapq
 import json
 import math
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +19,7 @@ ROOT = os.path.join(HERE, '..', '..')
 RAW = os.path.join(ROOT, 'data', 'sf', 'cache', 'freeways_osm.json')
 BOX = (-13500, -30500, 17500, 6500)
 CLEAR, SLOPE, STEEP, STEP = 6.6, 0.05, 0.07, 18.0
+TERMINAL = (-1688, 447)          # SFO: this ramp ends on the terminal's departures level, not on the ground
 
 
 def extract(pbf):
@@ -60,7 +62,66 @@ def modelled():
     return on
 
 
-def build():
+def reach_ground(out, W, least=1.5, reach=66, step=3, short=130):
+    """Ends that hang in the air because the ground model's embankment starts a little farther on: lead the deck on straight
+    until it meets the ground. What finds none within `reach` metres and belongs to a piece shorter than `short` is dropped."""
+    use = {}
+    for w in W:
+        if w['layer']:
+            for q in w['p']:
+                k = (round(q[0], 1), round(q[1], 1))
+                use[k] = use.get(k, 0) + 1
+    lines, where = [], []
+    for i, d in enumerate(out):
+        for e in (0, -1):
+            q, r = d['p'][e], d['p'][1 if e == 0 else -2]
+            L = math.dist(q[:2], r[:2])
+            if q[2] - q[3] > least and use[(q[0], q[1])] == 1 and L > 0:
+                u = ((q[0] - r[0]) / L, (q[1] - r[1]) / L)
+                lines.append({'p': [[q[0] + u[0] * t, q[1] + u[1] * t] for t in range(0, reach + 1, step)]})
+                where.append((i, e))
+    tmp = RAW + '.ends'
+    json.dump(lines, open(tmp, 'w'))
+    subprocess.run(['node', os.path.join(HERE, 'ground_at.mjs'), tmp], check=True, stdout=subprocess.DEVNULL)
+    loose, met, where_loose, ends = set(), 0, [], []
+    for (i, e), l in zip(where, json.load(open(tmp))):
+        z = out[i]['p'][e][2]
+        k = next((k for k, g in enumerate(l['g']) if g > z - 1.2), None)
+        if k is None:
+            loose.add(i)
+            where_loose.append(i)
+            ends.append(tuple(out[i]['p'][e][:2]))
+            continue
+        q = [round(l['p'][k][0], 1), round(l['p'][k][1], 1), round(max(z, l['g'][k] + 0.3), 2), round(l['g'][k], 1), 0, 0]
+        met += 1
+        if e == 0:
+            out[i]['p'].insert(0, q)
+        else:
+            out[i]['p'].append(q)
+    os.remove(tmp)
+    # pieces: decks that share an end
+    at, seen, gone = {}, set(), set()
+    for i, d in enumerate(out):
+        for e in (0, -1):
+            at.setdefault(tuple(d['p'][e][:2]), []).append(i)
+    for i in loose:
+        if i in seen:
+            continue
+        piece, todo = set(), [i]
+        while todo:
+            j = todo.pop()
+            if j not in piece:
+                piece.add(j)
+                todo += [k for e in (0, -1) for k in at[tuple(out[j]['p'][e][:2])]]
+        seen |= piece
+        if sum(math.dist(a[:2], b[:2]) for j in piece for a, b in zip(out[j]['p'], out[j]['p'][1:])) < short:
+            gone |= piece
+    print(met, 'ends led to the ground,', len(loose), 'without any,', len(gone), 'decks dropped')
+    return [d for i, d in enumerate(out) if i not in gone], {q for i, q in zip(where_loose, ends) if i not in gone and math.dist(q, TERMINAL) > 60}
+
+
+def build(streets=()):
+    """streets: points where a ramp that ends in the air comes down to a street (found by the first run)."""
     W = [w for w in json.load(open(RAW)) if 'tunnel' not in w['t']]
     on = modelled()
     inside = lambda q: BOX[0] < q[0] < BOX[2] and BOX[1] < q[1] < BOX[3]
@@ -78,6 +139,8 @@ def build():
             d = math.dist(p, q) * SLOPE
             E.setdefault(a, []).append((b, d))
             E.setdefault(b, []).append((a, d))
+    street = {n: g for w in W if w['layer'] for n, g, q in zip(w['n'], w['g'], w['p']) if (round(q[0], 1), round(q[1], 1)) in streets}
+    Q += [(g + 0.25, n) for n, g in street.items()]
     heapq.heapify(Q)
     while Q:
         h, n = heapq.heappop(Q)
@@ -105,7 +168,7 @@ def build():
                         v[0] += (b[0] - a[0]) / L
                         v[1] += (b[1] - a[1]) / L
     low = {n: g for w in W for n, g in zip(w['n'], w['g'])}
-    ends = {n for w in W if not w['layer'] for n in w['n']}
+    ends = {n for w in W if not w['layer'] for n in w['n']} | set(street)
     for _ in range(12):                                                      # even out the steps between the layers
         top = {n: h if n in ends else max(low[n] + 0.5, 0.5 * h + 0.5 * sum(top[m] for m in link[n]) / len(link[n])) for n, h in top.items()}
     far = {}
@@ -140,6 +203,9 @@ def build():
             pts.append([*(round(c, 1) for c in p), round(top[k], 2), round(g, 1), round(v[0] / L, 3), round(v[1] / L, 3)])
             last = (top[k], g)
         out.append(dict(n=n, link='link' in w['t']['highway'], w=round((3.6 if n > 1 else 4.4) * n + (3.2 if n > 1 else 2.6), 1), ref=w['t'].get('ref', ''), p=pts))
+    out, loose = reach_ground(out, W)
+    if loose and not streets:
+        return build(loose)
     dst = os.path.join(ROOT, 'blender', 'landmarks', 'freeways.json')
     with open(dst + '.new', 'w') as f:
         f.write('{"note":"tools/geo/freeways_osm.py. Lines and lanes: (c) OpenStreetMap contributors, ODbL; heights estimated. p: x, z, deck, ground, direction at a joint","decks":[\n' + ',\n'.join(json.dumps(d, separators=(',', ':')) for d in out) + '\n]}\n')
