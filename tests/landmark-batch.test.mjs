@@ -57,6 +57,16 @@ for (const { m, group } of meshes) {
   batch.refresh(m);
 }
 check();
+// a still scene uploads nothing: the draw list texture changes with the visibility only
+{
+  const cam = new THREE.PerspectiveCamera(), draw = () => { b.onBeforeRender({ isWebGPURenderer: false }, null, cam, b.geometry, b.material); return b._indirectTexture.version; };
+  const v = draw();
+  assert.equal(b._multiDrawCount, 1);
+  cam.rotation.y = 2; cam.updateMatrixWorld(true);
+  assert.equal(draw(), v, 'no upload when the camera turns');
+  batch.show(meshes[4].m, true);
+  assert.ok(draw() > v); assert.equal(b._multiDrawCount, 2);
+}
 // a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
 {
   const scene = new THREE.Scene(), g = new StandingGroup(), holder = new THREE.Group(), m = new THREE.Object3D();

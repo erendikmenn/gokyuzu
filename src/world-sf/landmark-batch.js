@@ -1,6 +1,6 @@
 // One draw for all far landmarks. Each far LOD is one mesh already (landmarks.js collapseLod), but a city with a hundred
 // landmarks still drew one call per building (İstanbul from above the old town: 44 of 250). Where WebGL has
-// WEBGL_multi_draw the coarsest LODs go into one THREE.BatchedMesh per face side, culled one by one on the CPU. The mesh
+// WEBGL_multi_draw the coarsest LODs go into one THREE.BatchedMesh per face side. The mesh
 // itself stays in its LOD holder, never drawn, as the source for the terrain re-snap (refresh).
 // ?lmbatch=0: every far mesh is drawn on its own again (A/B).
 import * as THREE from 'three';
@@ -29,7 +29,10 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     if (!b) {
       b = new THREE.BatchedMesh(instances, Math.max(vertices, nV), Math.max(vertices * 2, nI), material(side));
       b.name = 'lm_far_batch';
-      b.frustumCulled = false;   // (the copies are culled one by one)
+      b.frustumCulled = false;
+      // Not culled one by one either: three would upload the draw list as a texture in every render, in the middle of the
+      // pass, which costs a tiled GPU more than the few far triangles behind the camera (all of İstanbul: 63 000).
+      b.perObjectFrustumCulled = false;
       b.sortObjects = false;
       sides.set(side, b);
       parent.add(b);
