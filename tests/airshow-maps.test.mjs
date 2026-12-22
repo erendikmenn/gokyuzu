@@ -1,4 +1,4 @@
-// Surface maps of the KAAN skin: desktops get a normal and a roughness map, the
+// Surface maps of the KAAN and F-35 skins: desktops get a normal and a roughness map, the
 // phone copy keeps the plain factors and does not carry the images at all.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ assert.deepEqual(json.textures.map(t => t.source), [0, 1]);
 assert.deepEqual(json.materials[0], { name: 'skin', pbrMetallicRoughness: { baseColorTexture: tex(0), roughnessFactor: .6, metallicFactor: .1 } });
 assert.deepEqual(json.materials[1].normalTexture, tex(1), 'a material without a phone rule keeps its maps');
 
-for (const id of ['kaan']) {
+for (const id of ['kaan', 'f35']) {
   const file = new URL(`../assets/aircraft/${id}/${id}.glb`, import.meta.url);
   if (!fs.existsSync(file)) continue;
   const skin = url => { const { json } = readGlb(fs.readFileSync(url)); return [json.materials.find(m => m.name === 'skin'), json.images.length]; };
@@ -29,4 +29,4 @@ for (const id of ['kaan']) {
   assert.ok(!phone.normalTexture && !phone.pbrMetallicRoughness.metallicRoughnessTexture, id + ' phone copy');
   assert.ok(phone.pbrMetallicRoughness.roughnessFactor < 1 && few === all - 2, id + ' phone copy');
 }
-console.log('PASS airshow skin carries surface maps on desktops only');
+console.log('PASS airshow skins carry surface maps on desktops only');

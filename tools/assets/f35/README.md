@@ -33,6 +33,9 @@ atlas between all moving surfaces and has a separate pilot and tyres.
 The outline follows published photos of the F-35A, at its 4.38 m height. Keep the
 spine between z -1.5 and -.6: the refuelling slipway is laid on it.
 
+`lib/airframe-relief.mjs` turns the panel lines of the livery into a normal and a
+roughness map. `textures.mjs` leaves both out of the phone copy.
+
 `lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the
 cut pieces into the doors. Their outlines are in `livery.mjs`, which also paints
 the gaps.

@@ -197,7 +197,7 @@ const cheeks = [
   [ 6.10,1.13,.235,1.36,.130,-.020,1.22],
   [ 6.75,1.00,.165,1.14,.110, .055,1.05],
 ];
-const cheekLines = [0,.21,.43,.657,.83,.98,1];
+const cheekLines = [0,.21,.43,.62,.74,.985,1];
 const cheekEnds = [cheeks[0][0],cheeks.at(-1)[0]];
 const keel = .5;                                   // where the cheeks meet under the belly
 const cheekV = t => {

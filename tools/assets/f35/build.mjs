@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Airframe } from '../lib/airframe.mjs';
 import { bakeOcclusion } from '../lib/airframe-occlusion.mjs';
 import { bodywork } from './body.mjs';
-import { airshowFinish } from './livery.mjs';
+import { airshowFinish, airshowSurface } from './livery.mjs';
 import { surfaces } from './surfaces.mjs';
 import { standIn } from '../lib/airframe-standin.mjs';
 import { buildSoloDeck } from './deck.mjs';
@@ -19,7 +19,8 @@ async function output(model, suffix, triangles, draws, bytes) {
 }
 
 const exterior = new Airframe('exterior');
-exterior.paint('skin',{texture:await airshowFinish(),rough:.55,metal:.28});
+const [rough,metal] = [.55,.28];
+exterior.paint('skin',{texture:await airshowFinish(),...await airshowSurface(rough,metal),rough,metal});
 bodywork(exterior);
 surfaces(exterior);
 trim(exterior);
