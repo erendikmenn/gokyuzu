@@ -2,7 +2,7 @@
 // depthBias as a depthNode in the backend's depth mode (src/core/node-depth.js). Node-only. GLSL reference:
 // src/world-sf/airports_ground.js (depthBias, RUBBER_GLSL, pavementMaterial, paintMaterial), airports_extras.js.
 import {
-  Fn, vec2, vec3, vec4, float, attribute, positionWorld, varying, texture, materialReference, materialColor,
+  Fn, vec2, vec3, vec4, float, attribute, positionLocal, varying, texture, materialReference, materialColor,
   materialRoughness, materialOpacity, vertexColor, smoothstep, clamp, mix, max, min, abs, floor, fract, sin, select,
 } from 'three/tsl';
 import { registerPort, nodeEnv } from '../../core/node-ports.js';
@@ -31,7 +31,7 @@ registerPort(/^apt-bias-\d-/, (m, key, convert) => {
   const u = m.userData.uniforms;
   if (!u) return nm;   // (a plain biased material, e.g. the flood-light pools)
   const vRw = varying(attribute('aRw', 'vec4'));
-  const wxz = positionWorld.xz;
+  const wxz = varying(positionLocal.xz).add(UD('uBase', 'vec2'));   // (relative to the field, see patternBase)
   const tMacro = u.tMacro.value, tRubber = u.tRubber.value;
   const uRubber = UD('uRubber', 'float');
   if (name === 'apt-paint') {

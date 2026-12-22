@@ -180,6 +180,12 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
   return texCache;
 }
 
+// Pavement tone and paint wear are laid out in map coordinates. A field 1,400 km from the map's origin leaves a float
+// only 12 cm there, so the shaders get the vertex relative to the field plus the field's place in the pattern: every
+// texture they read repeats after 15,360 m (512, 512 / 7.3, 60 and 4 m), so the picture is the same.
+const PATTERN = 15360;
+const patternBase = ([x, z]) => new THREE.Vector2(x % PATTERN, z % PATTERN);
+
 // GLSL shared by the pavement + paint shaders: rubber deposits in the touchdown zones, macro variation.
 const RUBBER_GLSL = /* glsl */`
 uniform sampler2D tMacro; uniform sampler2D tRubber; uniform float uMacroScale; uniform float uRubber;
@@ -197,16 +203,16 @@ float rubberAmount(vec4 rw) {
   return clamp(env * (0.35 + 0.9 * streak), 0.0, 1.0) * uRubber;
 }`;
 
-function pavementMaterial({ name, map, tile, layer, rough, rubber = false, tint = 0xffffff, detailN, macroScale = 1 / 512 }) {
+function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false, tint = 0xffffff, detailN, macroScale = 1 / 512 }) {
   const mat = new THREE.MeshStandardMaterial({ name, map, color: tint, roughness: rough, metalness: 0 });
   if (detailN) { mat.normalMap = detailN; mat.normalScale = new THREE.Vector2(0.12, 0.12); }
   const t = groundTextures();
-  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 } };
+  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 }, uBase: { value: base } };
   depthBias(mat, layer, (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; varying vec4 vRw; varying vec2 vWxz;`)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; varying vec4 vRw; varying vec2 vWxz;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = transformed.xz + uBase;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RUBBER_GLSL}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -230,15 +236,15 @@ function pavementMaterial({ name, map, tile, layer, rough, rubber = false, tint 
   return mat;
 }
 
-function paintMaterial(layer) {
+function paintMaterial(layer, base) {
   const t = groundTextures();
   const mat = new THREE.MeshStandardMaterial({ name: 'apt-paint', vertexColors: true, roughness: 0.58, metalness: 0 });
-  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: 1 / 512 }, uRubber: { value: 1 }, tPaint: { value: t.paint } };
+  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: 1 / 512 }, uRubber: { value: 1 }, uBase: { value: base }, tPaint: { value: t.paint } };
   depthBias(mat, layer, (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; varying vec4 vRw; varying vec2 vWxz;`)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; varying vec4 vRw; varying vec2 vWxz;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = transformed.xz + uBase;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RUBBER_GLSL}\nuniform sampler2D tPaint;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -257,8 +263,8 @@ function paintMaterial(layer) {
 const PAINT = [[0.74, 0.74, 0.72], [0.92, 0.55, 0.035], [0.012, 0.012, 0.012], [0.50, 0.018, 0.02], [0.03, 0.03, 0.03], [0.9, 0.25, 0.02], [0.03, 0.35, 0.08]];
 
 const LAYERS = {
-  shoulder: { layer: 1, off: 0.03 }, apron: { layer: 2, off: 0.05 }, taxiway: { layer: 2, off: 0.05 }, pad: { layer: 3, off: 0.06 },
-  blast: { layer: 3, off: 0.06 }, runway: { layer: 4, off: 0.07 }, marks: { layer: 5, off: 0.09 },
+  shoulder: { layer: 1, off: 0.03 }, road: { layer: 1, off: 0.04 }, apron: { layer: 2, off: 0.05 }, taxiway: { layer: 2, off: 0.05 }, pad: { layer: 3, off: 0.06 },
+  blast: { layer: 3, off: 0.06 }, runway: { layer: 4, off: 0.07 }, runway2: { layer: 4, off: 0.07 }, marks: { layer: 5, off: 0.09 },
 };
 
 /** Build all ground meshes of one airport. Returns { group, meshes } (group positioned at the airport origin). */
@@ -273,21 +279,31 @@ export async function buildGround(meta, A, ctx, opts = {}) {
   group.name = `apt-ground-${meta.icao}`;
   group.position.set(ox, 0, oz);
   const mil = meta.military;
+  // Fields with a published surface say so per layer (runway2: the runways whose surface differs from the main one);
+  // the older ones are asphalt, concrete on the military base.
+  const base = patternBase(meta.origin);
+  const concrete = (key) => (meta.surface ? meta.surface[key] === 'concrete' : mil);
+  const runway = (key) => {
+    const c = concrete(key);
+    return pavementMaterial({ name: 'apt-runway', map: c ? tex.concreteRwy : tex.asphaltRwy, tile: c ? 15.24 : 8, layer: 4, rough: 0.9, base, rubber: true, detailN: tex.detailN });
+  };
   const gridRot = opts.gridRot || 0;
   const cr = Math.cos(gridRot), sr = Math.sin(gridRot);
   const MAT = {
-    shoulder: () => pavementMaterial({ name: 'apt-shoulder', map: tex.shoulder, tile: 8, layer: 1, rough: 0.95, tint: 0xf2efe8 }),
-    apron: () => pavementMaterial({ name: 'apt-apron', map: tex.concrete, tile: 30.48, layer: 2, rough: 0.86, tint: mil ? 0xe8e8e2 : 0xffffff }),
-    taxiway: () => pavementMaterial({ name: 'apt-taxiway', map: mil ? tex.concrete : tex.asphaltTwy, tile: mil ? 30.48 : 8, layer: 2, rough: 0.9 }),
-    pad: () => pavementMaterial({ name: 'apt-pad', map: tex.concrete, tile: 30.48, layer: 3, rough: 0.86, tint: 0xf4f2ec }),
-    blast: () => pavementMaterial({ name: 'apt-blast', map: tex.asphaltTwy, tile: 8, layer: 3, rough: 0.93, tint: 0xd8d8d8 }),
-    runway: () => pavementMaterial({ name: 'apt-runway', map: mil ? tex.concreteRwy : tex.asphaltRwy, tile: mil ? 15.24 : 8, layer: 4, rough: 0.9, rubber: true, detailN: tex.detailN }),
+    shoulder: () => pavementMaterial({ name: 'apt-shoulder', map: tex.shoulder, tile: 8, layer: 1, rough: 0.95, base, tint: 0xf2efe8 }),
+    road: () => pavementMaterial({ name: 'apt-shoulder', map: tex.asphaltTwy, tile: 8, layer: 1, rough: 0.92, base, tint: 0xc4c6ca }),   // (the shoulder's shader)
+    apron: () => pavementMaterial({ name: 'apt-apron', map: tex.concrete, tile: 30.48, layer: 2, rough: 0.86, base, tint: mil ? 0xe8e8e2 : 0xffffff }),
+    taxiway: () => pavementMaterial({ name: 'apt-taxiway', map: concrete('taxiway') ? tex.concrete : tex.asphaltTwy, tile: concrete('taxiway') ? 30.48 : 8, layer: 2, rough: 0.9, base }),
+    pad: () => pavementMaterial({ name: 'apt-pad', map: tex.concrete, tile: 30.48, layer: 3, rough: 0.86, base, tint: 0xf4f2ec }),
+    blast: () => pavementMaterial({ name: 'apt-blast', map: tex.asphaltTwy, tile: 8, layer: 3, rough: 0.93, base, tint: 0xd8d8d8 }),
+    runway: () => runway('runway'),
+    runway2: () => runway('runway2'),
   };
   const mats = {};
   for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) mats[key] = MAT[key]();
   const meshes = {};
   const height = (x, z) => terrain.getHeight(x, z);
-  for (const key of ['shoulder', 'apron', 'taxiway', 'pad', 'blast', 'runway']) {
+  for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
     const p = A[`surf.${key}.p`];
     if (!p) continue;
     const idx = A[`surf.${key}.i`];
@@ -297,6 +313,8 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     if (e) rw.set(e);
     const tile = mats[key].userData.tile;
     const off = LAYERS[key].off;
+    // whole tiles only: the joints stay where they are, the numbers stay small
+    const u0 = Math.floor((ox * cr - oz * sr) / tile), v0 = Math.floor((ox * sr + oz * cr) / tile);
     for (let i = 0; i < n; i++) {
       if (checkpoint && (i & 4095) === 0) await checkpoint();
       const x = p[2 * i], z = p[2 * i + 1];
@@ -307,7 +325,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
         rw[4 * i + 1] = -1;
         rw[4 * i + 2] = rw[4 * i + 3] = -5000;
         const wx = x + ox, wz = z + oz;
-        uv[2 * i] = (wx * cr - wz * sr) / tile; uv[2 * i + 1] = (wx * sr + wz * cr) / tile;
+        uv[2 * i] = (wx * cr - wz * sr) / tile - u0; uv[2 * i + 1] = (wx * sr + wz * cr) / tile - v0;
       }
     }
     const g = new THREE.BufferGeometry();
@@ -323,7 +341,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     m.userData.off = off;
     m.receiveShadow = true;
     m.renderOrder = -10 + LAYERS[key].layer;
-    if (key === 'runway') mats[key].normalMap.repeat.set(tile / 2, tile / 2);
+    if (mats[key].normalMap) mats[key].normalMap.repeat.set(tile / 2, tile / 2);
     group.add(m);
     meshes[key] = m;
   }
@@ -354,7 +372,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer));
+    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base));
     m.name = 'apt-marks';
     m.userData.off = LAYERS.marks.off;
     m.receiveShadow = true;

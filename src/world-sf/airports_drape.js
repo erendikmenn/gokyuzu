@@ -81,6 +81,13 @@ export function meshJob(mesh, origin, off) {
   };
 }
 
+/** Fence strip: bottom and top vertices in turn. */
+export function fenceJob(mesh, origin, height) {
+  const job = meshJob(mesh, origin, 0), a = mesh.geometry.attributes.position.array;
+  job.apply = (i, h) => { const y = h + (i & 1 ? height : 0); if (Math.abs(a[3 * i + 1] - y) > EPS) { a[3 * i + 1] = y; return true; } return false; };
+  return job;
+}
+
 /** Instanced light sprites: iPos (x, y, z) with per-light height rule. */
 export function lightsJob(mesh, origin, heights, modes, isWater) {
   const attr = mesh.geometry.attributes.iPos;

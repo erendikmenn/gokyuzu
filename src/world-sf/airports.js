@@ -9,7 +9,7 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
-import { Draper, meshJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
+import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
 import { Colliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
 import { createAirportWarmup } from './airport-warmup.js';
@@ -187,6 +187,7 @@ export async function createAirports(ctx) {
   // The spawn airport's small files (its json + bin, ~130 KB, and props.glb, 50 KB, which the start waits for) are
   // requested now, while the terrain of the start downloads, instead of one after the other once it is there: on a slow
   // line that chain came last and shared the link with the ground textures (slow 4G: 7 s for the json, 12–20 s for
+      for (const f of apt.fixtures) if (f.userData.fence) dr.add(fenceJob(f, O, f.userData.fence));
   // props.glb). The airport itself is still built after the terrain (it is draped on it).
   if (nearNeeded) { loadMeta(near.icao.toLowerCase()).catch(() => {}); prefetchProps(ctx); }
   const ready = (async () => {

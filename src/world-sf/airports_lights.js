@@ -56,16 +56,17 @@ attribute float iCd;      // main-beam candela (night model)
 uniform vec2 uViewport;
 varying vec3 vCol; varying vec2 vQ;
 void main() {
-  vec3 wp = (modelMatrix * vec4(iPos, 1.0)).xyz;
-  vec3 toCam = normalize(cameraPosition - wp);
-  float dist0 = max(length(cameraPosition - wp), 0.1);
+  // relative to the camera (the matrix is made in doubles): map coordinates of a far field leave a float 12 cm
+  vec3 eye = (modelViewMatrix * vec4(iPos, 1.0)).xyz;
+  float dist0 = max(length(eye), 0.1);
+  vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;
   // pull the sprite toward the camera by ~its world radius so the quad does not cut into the pavement
   float rw = max(iCol.w, uMinPx * 3.0 * dist0 / uPxScale);
 #ifdef APT_NIGHT
   // (night: a few metres plus 0.4 % of the distance; 8 % put a light 400 m in front of a terminal at 5 km)
-  vec4 mv = viewMatrix * vec4(wp + toCam * min(rw + 2.0 + 0.004 * dist0, dist0 * 0.5), 1.0);
+  vec4 mv = vec4(eye - eye / dist0 * min(rw + 2.0 + 0.004 * dist0, dist0 * 0.5), 1.0);
 #else
-  vec4 mv = viewMatrix * vec4(wp + toCam * min(rw + 0.08 * dist0, dist0 * 0.5), 1.0);
+  vec4 mv = vec4(eye - eye / dist0 * min(rw + 0.08 * dist0, dist0 * 0.5), 1.0);
 #endif
   float dist = max(-mv.z, 0.1);
   float I = mix(1.0, iPar.w * 0.55, uDay);
