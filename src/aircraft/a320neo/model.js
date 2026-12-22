@@ -10,7 +10,6 @@ import { NIGHTFX } from '../../world-sf/night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
 import { cacheRigidParts } from '../static-parts.js';
-import { hasDaylightFinish } from '../deck-daylight.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 import { matName, stowedParts } from '../stowed.js';
@@ -160,13 +159,12 @@ function deckLighting(nodes, interior) {
   const shell = nodes.get('ck_shell')?.material, dome = nodes.get('ck_static_ck_dome')?.material;
   const crew = (interior.getObjectByName('moving_crew') || nodes.get('crew_body'))?.material;      // (joined once the first rig has had the deck)
   if (!a || !b || !shell || !nodes.has('ck_switches')) return;
-  const cool = hasDaylightFinish(a);
-  const panelDay = new THREE.Color(...(cool ? [.62, .67, .72] : [.244, .33, .43]));
-  const shellDay = new THREE.Color(...(cool ? [.90, .93, .96] : [.31, .39, .50]));
-  const panelNight = new THREE.Color(.44, .51, .665), shellNight = new THREE.Color(.39, .46, .56);
-  const day = new THREE.Color(cool ? 0xe2ebf8 : 0xd5e2ff), night = new THREE.Color(0xffeadb);
+  // One neutral finish for every look of the game: a blue filter here made paint, cloth and leather the same navy.
+  const panelDay = new THREE.Color(.58, .585, .585), shellDay = new THREE.Color(.84, .805, .765);
+  const panelNight = new THREE.Color(.50, .525, .57), shellNight = new THREE.Color(.47, .485, .505);
+  const day = new THREE.Color(0xfff1e0), night = new THREE.Color(0xffeadb);
   const flood = new THREE.Vector3(-.30, .90, -13.875), downlight = new THREE.Vector3(-.27, .52, -14.35);
-  const intensity = cool ? 2.02 : 1.76;
+  const intensity = 1.9;
   let previousLight, previousLevel;
   return (light, darkness) => {
     if (!interior.visible) { light.intensity = 0; return; }
