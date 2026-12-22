@@ -76,6 +76,10 @@ One ray for every 2 x 2 pixels on ultra and 3 x 3 on high, at a place that chang
 ago (its own distance is known), and clamped to what the neighbours show now. Where nothing is to be seen but the pattern of the steps (in the fog, on a
 dark side) the mean of 3 x 3 rays is taken, which is the same everywhere.
 
+What makes a far cloud cheap spoils a near one. Where a pixel sees more than 4 to 9 m (from 3 to 6 km on, `coarse` in the march) a ray takes longer steps, looks
+less often towards the light and asks for a flash's light every other step; there the picture moves less than its own noise. Nearer it takes half of
+the distance to the skin per step: the lobes make that distance too long, and a ray that jumps over a lobe's edge leaves a dark scratch.
+
 ## Rain
 
 `rainAt(x, z)` of the seeded field says how hard it rains out of the cloud over a place; `fallAt(x, y, z)` the same for a point in the air, where the
