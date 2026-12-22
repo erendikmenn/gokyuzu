@@ -641,7 +641,7 @@ export class WasmFixedWing extends WasmBase {
     const ne = Math.min(b[V.ENG_COUNT], v.engines.length);
     for (let i = 0; i < ne; i++) { const o = v.engines[i]; for (let k = 0; k < 5; k++) o[VIS_ENG[k]] = b[V.ENG + 5 * i + k]; }
     v.tvc.pitch = b[V.TVC_PITCH]; v.tvc.yaw = b[V.TVC_YAW];
-    v.steer = b[V.STEER]; v.trim = this.trim;
+    v.steer = b[V.STEER]; v.trim = this.trim; v.athr = this.autopilot.athr;
     const lb = b[V.LIGHTS];
     for (let i = 0; i < 5; i++) v.lights[VIS_LIGHTS[i]] = (lb & (1 << i)) !== 0;
     return v;

@@ -91,7 +91,7 @@ export const GROUPS = [
   // ---- VisualState (getVisualState(), CONTRACTS-SF.md §6.2): published once per frame where main.js read it
   { id: 'visual', parent: null, key: null, source: 'visual', complete: true, fields: F(`
     time airspeed mach onGround:b aoa aileron elevator rudder flaps slats spoilers speedbrake gear
-    gearCompression:a16 wheelSpeed canopy buffet steer trim stabilator vibration
+    gearCompression:a16 wheelSpeed canopy buffet steer trim athr:b stabilator vibration
   `) },
   { id: 'visEngines', parent: 'visual', key: 'engines', array: MAX_ENGINES, complete: true, fields: F('n1 throttle afterburner nozzle reverser') },
   { id: 'visTvc', parent: 'visual', key: 'tvc', complete: true, fields: F('pitch yaw') },
