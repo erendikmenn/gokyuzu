@@ -30,12 +30,13 @@ function prepare(json) {
     }
     airports.push(ap);
   }
-  P = { airports, runways, decl: Number.isFinite(json.magneticDeclination) ? json.magneticDeclination : 12.9 };
+  const decl = Number.isFinite(json.magneticDeclination) ? json.magneticDeclination : 12.9;
+  P = { airports, runways, decl, variationAt: json.variationAt || (() => decl) };
   prepared.set(json, P);
   return P;
 }
 
-/** { airports, runways, decl } from world.runways (or the active map's runways.json fetched once when no world is given). */
+/** { airports, runways, decl, variationAt } from world.runways (or the active map's runways.json fetched once when no world is given). */
 export function navData(world) {
   const j = world && world.runways;
   if (j && Array.isArray(j.airports)) return prepare(j);
@@ -395,7 +396,7 @@ export function ilsFor(nav, S) {
         if (score < best) {
           best = score;
           o.valid = true; o.airport = ap.icao; o.runway = th.ident || ''; o.elev = Number.isFinite(th.elevation) ? th.elevation : r.elev; o.thx = tx; o.thz = tz; o.ux = ux; o.uz = uz;   // (sloped runways: the threshold's own elevation)
-          o.courseTrue = crs; o.course = wrap360(crs - nav.decl);
+          o.courseTrue = crs; o.course = wrap360(crs - nav.variationAt(tx, tz));
           o.loc = clamp(-locAng / 1.0, -2.5, 2.5);
           const dGpi = Math.max(50, 300 - along);
           const gpa = Math.atan2(S.alt / FT - o.elev, dGpi) / DEG;

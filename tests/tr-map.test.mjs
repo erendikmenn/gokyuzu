@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { utm } from '../src/maps/tr.js';
 import { readFileSync } from 'node:fs';
-import { isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
+import { activeMap, isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
 import { createRoute } from '../src/nav/route.js';
+import { loadRegionalTerrain } from './tr-data.mjs';
 
-const read = path => JSON.parse(readFileSync(new URL('../'+path, import.meta.url)));
+const read = path => JSON.parse(readFileSync(path === 'data/tr/runways.json' && process.env.TR_RUNWAYS || new URL('../'+path, import.meta.url)));
 assert.ok(isMapId('tr'));
 const choose = query => pickMap(new URLSearchParams(query));
 assert.equal(choose('aircraft=f16&spawn=TR-AIR-ANK'), 'tr');
@@ -26,10 +28,10 @@ assert.ok(map.defaultSpawns.kaan);
 for (const city of map.cities) {
   const starts = spawns.filter(s => s.city === city.id);
   assert.ok(starts.some(s => s.id === 'TR-AIR-'+city.id && s.airborne));
-  assert.ok(starts.some(s => s.final));
+  if (!city.minor) assert.ok(starts.some(s => s.final));
   assert.ok(starts.some(s => s.id === 'TR-'+city.airport+'-'+city.runway));
   for (const s of starts) {
-    assert.equal(mapOfId(s.id), 'tr');
+    assert.equal(mapOfId(s.id), 'tr', s.id);
     assert.ok(s.x >= chart.minX && s.x <= chart.maxX && s.z >= chart.minZ && s.z <= chart.maxZ);
     assert.ok(Number.isFinite(s.heading));
     if (s.airborne) assert.ok(s.altitude > 300);
@@ -41,30 +43,53 @@ for (const city of map.cities) {
     }
   }
 }
-assert.deepEqual(mapHooks.AIRPORT_ORDER, ['LTFM', 'LTFJ', 'LTBA', 'LTAC', 'LTBJ', 'LTBL']);
-assert.deepEqual(spawns.filter(s => s.airport === 'LTBL' && s.city === 'IZM').map(s => s.id),
-  ['TR-LTBL-09','TR-LTBL-27']);
+assert.deepEqual(map.cities.slice(0, 3).map(c => c.id + ' ' + c.name), ['IST İstanbul', 'ANK Ankara', 'IZM İzmir']);
+assert.equal(map.cities.length, runways.airports.length, 'every field can be chosen');
+assert.equal(new Set(map.cities.map(c => c.name)).size, map.cities.length, 'no two fields of one name');
+assert.deepEqual(map.cities.slice(3).map(c => c.name), map.cities.slice(3).map(c => c.name).sort((a, b) => a.localeCompare(b, 'tr')));
+assert.deepEqual(new Set(mapHooks.AIRPORT_ORDER), new Set(runways.airports.map(a => a.icao)));
+for (const { icao } of runways.airports) for (const k of ['code', 'name', 'short']) assert.ok(mapHooks.AIRPORTS[icao][k], icao + ' ' + k);
 assert.equal(mapHooks.AIRPORTS.LTBL.short, 'Çiğli');
 assert.equal(avionics.landmarks.find(l => l.id === 'ANIT').name, 'ANITKABIR');
 assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
+const [east, north] = utm.fwd(28.974167, 41.025556), named = (lon, lat, water = false) => { const [e, n] = utm.fwd(lon, lat); return map.regionName(e - east, north - n, water); };
+for (const [lon, lat, water, want] of [[26.36, 40.09, true, /^Çanakkale Boğazı üzeri$/], [43.74, 37.57, false, /Hakkâri/], [43.0, 38.62, true, /^Van Gölü üzeri$/], [33.36, 35.18, false, /Lefkoşa/],
+  [33.0, 35.6, true, /^Akdeniz üzeri$/], [44.04, 39.92, false, /Iğdır/], [37.0, 42.5, true, /^Karadeniz üzeri$/], [34.2, 35.45, false, /Karpaz|Kıbrıs/]]) assert.match(named(lon, lat, water), want);
 assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
-console.log('PASS Türkiye covers three cities, six airfields and', spawns.length, 'distinct starts');
+assert.equal(activeMap().distance, map.distance);   // (the menu's list of destinations asks the active map)
+console.log('PASS Türkiye covers', map.cities.length, 'airfields and', spawns.length, 'distinct starts');
 
-for (const source of map.cities) {
-  for (const destination of map.cities) {
+const { tree, fly } = loadRegionalTerrain();
+const world = { terrain: { tree }, region: map.region, getGroundHeight: (x, z) => fly(x, z), getObstacleHeight: () => 0 };
+
+// nothing starts in or into a mountain: the ground under every start, and ahead of those in the air
+for (const s of spawns) {
+  const ground = fly(s.x, s.z);
+  if (!s.airborne) { assert.ok(ground > -8 && ground < 2600, s.id); continue; }
+  const ident = s.final && s.name.match(/(\d\d[LRC]?) son yaklaşma$/)[1], slope = s.final && runways.airports.find(a => a.icao === map.cities.find(c => c.id === s.city).airport).runways.flatMap(r => r.ends).find(e => e.ident === ident).glideslope || 3;
+  const ahead = [];
+  for (let d = 0; d <= (s.final ? 8900 : 6000); d += 100) ahead.push((s.final ? s.altitude - d * Math.tan(slope * Math.PI / 180) : s.altitude) - fly(s.x + Math.sin(s.heading) * d, s.z - Math.cos(s.heading) * d));
+  assert.ok(Math.min(...ahead) > (s.final ? 8 : 200), `${s.id} ${s.name}: ${Math.min(...ahead).toFixed(0)} m above the ground`);
+  assert.ok(ahead[0] > 200, s.id + ' starts ' + ahead[0].toFixed(0) + ' m up');
+}
+console.log('PASS clear air ahead of', spawns.filter(s => s.airborne).length, 'starts in the air');
+
+const hubs = map.cities.filter(c => !c.minor);
+for (const source of hubs) {
+  for (const destination of hubs) {
     const spawn = spawns.find(s => s.id === 'TR-'+source.airport+'-'+source.runway);
     const final = spawns.find(s => s.id === 'TR-FINAL-'+source.id);
     for (const category of ['airliner', 'fighter', 'helicopter']) {
       const route = createRoute();
-      assert.equal(map.module.startRoute(route, runways, final, destination.id, category), null);
+      assert.equal(map.module.startRoute(route, runways, final, destination.id, category, world), null);
       assert.equal(route.hasActive, false, 'a direct link must preserve the selected local final');
-      const target = map.module.startRoute(route, runways, spawn, destination.id, category);
+      const target = map.module.startRoute(route, runways, spawn, destination.id, category, world);
       if (source === destination) {
         assert.equal(target, null);
         assert.equal(route.hasActive, false);
         continue;
       }
-      assert.equal(target, destination);
+      assert.deepEqual(target, { id: destination.id, airport: destination.airport, name: destination.name });
       assert.equal(route.approach.rw.airport, destination.airport);
       assert.equal(route.waypoints.at(-1).kind, category === 'helicopter' ? 'hov' : 'thr');
       assert.ok(route.remaining() > 350000);
@@ -77,3 +102,15 @@ for (const source of map.cities) {
   }
 }
 console.log('PASS editable outbound and return routes for all aircraft categories');
+
+// any field of the table is a destination, by its code
+{
+  const route = createRoute(), spawn = spawns.find(s => s.id === 'TR-LTBJ-34R');
+  for (const field of runways.airports.filter(a => a.icao !== 'LTBJ' && a.center)) {
+    const target = map.module.startRoute(route, runways, spawn, field.icao, 'airliner', world);
+    assert.equal(target?.airport, field.icao);
+    assert.equal(route.approach.rw.airport, field.icao);
+  }
+  assert.equal(map.module.startRoute(route, runways, spawn, 'XXXX', 'airliner', world), null);
+}
+console.log('PASS every field is a destination');

@@ -999,7 +999,7 @@ export function createNavMap({ hud, route }) {
     }
     placed.length = 0;
     const overview = s < .0025 && (W < 640 || H < 420);
-    const hubs = overview ? activeMap().cities : null;
+    const hubs = overview ? activeMap().cities?.filter(c => !c.minor) : null;
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
     placed.push(W - (headerControls ? 34 : 58), 0, W, headerControls ? 44 : 202,
       0, H - (headerControls ? 46 : 80), overview ? 68 + 20 * NM * s : 240, H);

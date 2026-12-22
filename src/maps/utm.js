@@ -1,35 +1,56 @@
 // UTM (WGS 84, northern hemisphere) for src/geo.js on maps other than San Francisco: the transverse Mercator series of
-// Snyder (1987), sub-metre over a map (checked against pyproj). Part of the map modules' lazy chunks.
-const R = 6378137, k0 = 0.9996;
-const E2 = 0.00669437999014, EP2 = E2 / (1 - E2);
-const M1 = 1 - E2 / 4 - 3 * E2 * E2 / 64 - 5 * E2 ** 3 / 256, M2 = 3 * E2 / 8 + 3 * E2 * E2 / 32 + 45 * E2 ** 3 / 1024;
-const M3 = 15 * E2 * E2 / 256 + 45 * E2 ** 3 / 1024, M4 = 35 * E2 ** 3 / 3072;
-const E1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
+// Krüger (1912) in the third flattening, to the sixth order. Under a millimetre across the whole of Türkiye, up to 18°
+// from the central meridian (checked against pyproj in tests/tr-grid.test.mjs). Part of the map modules' lazy chunks.
+const k0 = 0.9996, a = 6378137, f = 1 / 298.257223563, n = f / (2 - f), e = Math.sqrt(f * (2 - f));
+const A = k0 * a / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64 + n ** 6 / 256);
+const alpha = [
+  n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16 + 41 * n ** 4 / 180 - 127 * n ** 5 / 288,
+  13 * n ** 2 / 48 - 3 * n ** 3 / 5 + 557 * n ** 4 / 1440 + 281 * n ** 5 / 630,
+  61 * n ** 3 / 240 - 103 * n ** 4 / 140 + 15061 * n ** 5 / 26880,
+  49561 * n ** 4 / 161280 - 179 * n ** 5 / 168,
+  34729 * n ** 5 / 80640,
+];
+const beta = [
+  n / 2 - 2 * n ** 2 / 3 + 37 * n ** 3 / 96 - n ** 4 / 360 - 81 * n ** 5 / 512,
+  n ** 2 / 48 + n ** 3 / 15 - 437 * n ** 4 / 1440 + 46 * n ** 5 / 105,
+  17 * n ** 3 / 480 - 37 * n ** 4 / 840 - 209 * n ** 5 / 4480,
+  4397 * n ** 4 / 161280 - 11 * n ** 5 / 504,
+  4583 * n ** 5 / 161280,
+];
+const RAD = Math.PI / 180;
+/** tan of the conformal latitude, from the tan of the geodetic one */
+const conformal = (t) => { const s = Math.sinh(e * Math.atanh(e * t / Math.hypot(1, t))); return t * Math.hypot(1, s) - s * Math.hypot(1, t); };
 
 /** Projection of a region.json crs 'EPSG:326NN' (zone NN, central meridian 6·NN − 183°): { fwd(lon, lat) → [e, n], inv(e, n) → { lon, lat } }. */
 export function createUtm(crs) {
   const zone = Number((/^EPSG:326(\d\d)$/.exec(crs || '') || [])[1]) || 10;
-  const utmLon0 = (zone * 6 - 183) * Math.PI / 180;
+  const lon0 = (zone * 6 - 183) * RAD;
   /** [easting, northing] of lon/lat (deg), northern hemisphere. */
   function fwd(lon, lat) {
-    const p = lat * Math.PI / 180, s = Math.sin(p), c = Math.cos(p), t = Math.tan(p);
-    const N = R / Math.sqrt(1 - E2 * s * s), T = t * t, C = EP2 * c * c, A = (lon * Math.PI / 180 - utmLon0) * c;
-    const M = R * (M1 * p - M2 * Math.sin(2 * p) + M3 * Math.sin(4 * p) - M4 * Math.sin(6 * p));
-    const x = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * EP2) * A ** 5 / 120);
-    const y = k0 * (M + N * t * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * EP2) * A ** 6 / 720));
-    return [x + 500000, y];
+    const t = conformal(Math.tan(lat * RAD)), d = lon * RAD - lon0;
+    const xi = Math.atan2(t, Math.cos(d)), eta = Math.asinh(Math.sin(d) / Math.hypot(t, Math.cos(d)));
+    let x = eta, y = xi;
+    for (let j = 1; j <= 5; j++) {
+      x += alpha[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+      y += alpha[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+    }
+    return [500000 + A * x, A * y];
   }
   /** lon/lat (deg) of an easting / northing. */
-  function inv(e, n) {
-    const mu = n / k0 / (R * M1);
-    const p1 = mu + (3 * E1 / 2 - 27 * E1 ** 3 / 32) * Math.sin(2 * mu) + (21 * E1 * E1 / 16 - 55 * E1 ** 4 / 32) * Math.sin(4 * mu)
-      + (151 * E1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * E1 ** 4 / 512) * Math.sin(8 * mu);
-    const s = Math.sin(p1), c = Math.cos(p1), t = Math.tan(p1), C = EP2 * c * c, T = t * t, q = 1 - E2 * s * s;
-    const N = R / Math.sqrt(q), Rm = R * (1 - E2) / q ** 1.5, D = (e - 500000) / (N * k0);
-    const lat = p1 - (N * t / Rm) * (D * D / 2 - (5 + 3 * T + 10 * C - 4 * C * C - 9 * EP2) * D ** 4 / 24
-      + (61 + 90 * T + 298 * C + 45 * T * T - 252 * EP2 - 3 * C * C) * D ** 6 / 720);
-    const lon = utmLon0 + (D - (1 + 2 * T + C) * D ** 3 / 6 + (5 - 2 * C + 28 * T - 3 * C * C + 8 * EP2 + 24 * T * T) * D ** 5 / 120) / c;
-    return { lon: lon * 180 / Math.PI, lat: lat * 180 / Math.PI };
+  function inv(east, north) {
+    const Y = north / A, X = (east - 500000) / A;
+    let xi = Y, eta = X;
+    for (let j = 1; j <= 5; j++) {
+      xi -= beta[j - 1] * Math.sin(2 * j * Y) * Math.cosh(2 * j * X);
+      eta -= beta[j - 1] * Math.cos(2 * j * Y) * Math.sinh(2 * j * X);
+    }
+    const c = Math.sinh(eta), t1 = Math.sin(xi) / Math.hypot(c, Math.cos(xi));
+    let t = t1;
+    for (let k = 0; k < 3; k++) {   // Newton: the geodetic latitude of a conformal one
+      const at = conformal(t);
+      t += (t1 - at) / Math.hypot(1, at) * (1 + (1 - e * e) * t * t) / ((1 - e * e) * Math.hypot(1, t));
+    }
+    return { lon: (lon0 + Math.atan2(c, Math.cos(xi))) / RAD, lat: Math.atan(t) / RAD };
   }
   return { fwd, inv };
 }

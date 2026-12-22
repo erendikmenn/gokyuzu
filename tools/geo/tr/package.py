@@ -3,8 +3,9 @@ from collections import Counter
 from hashlib import sha256
 import json
 
-from common import DATA, OUT, ROOT, dump
-from rasters import INSETS
+import numpy as np
+
+from common import CACHE, DATA, OUT, ROOT, X0, Z0, dump
 
 BASE = ROOT/'assets/ist'
 CITY = OUT/'city'
@@ -21,7 +22,7 @@ def sig(path):
 def merge_city():
     own = read(CITY/'index.json')
     old = read(BASE/'city/index.json')
-    grids = [(g, g.array('height')) for g in INSETS]
+    heights = np.load(CACHE/'height.npy', mmap_mode='r')      # the country's ground every 64 m (tiles.py)
     for group, extra in zip(own['levels'], old['levels'], strict=True):
         if (group['dir'], group['size']) != (extra['dir'], extra['size']):
             raise ValueError('Incompatible building levels')
@@ -33,8 +34,8 @@ def merge_city():
             # is not an adequate datum when estimating distance from the camera.
             x = (row['minX']+row['maxX'])/2
             z = (row['minZ']+row['maxZ'])/2
-            g, h = next((g, h) for g, h in grids if g.contains(x, z, 0))
-            row['ground'] = round(float(h[g.coord(x, z, True)[::-1]]))
+            if 'ground' not in row:
+                row['ground'] = round(float(heights[round((z-Z0)/64), round((x-X0)/64)]))
         group['tiles'] = items + extra['tiles']
     own['obstacles']['tiles'] = sorted(set(own['obstacles']['tiles'] + old['obstacles']['tiles']))
     own['trees'] = 'trees/region.json'

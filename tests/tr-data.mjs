@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { insetTile, imageryUrl, terrainKey } from '../src/world-sf/terrain-address.js';
+import { insetTile, imageryUrl, terrainKey, fileLevel } from '../src/world-sf/terrain-address.js';
+import { parseTree } from '../src/world-sf/terrain-tree.js';
 import { NS, WB, heightFileOf, decodeTile, parseHeightFile } from '../src/world-sf/terrain-heights.js';
 import { createTreeMirror } from '../src/world-sf/terrain-sampler.js';
 import { terrainInset as inset } from '../src/maps/tr-grid.js';
@@ -11,33 +12,31 @@ const path = 'assets/tr/terrain/';
 
 export function loadRegionalTerrain() {
   const data = inflateSync(readFileSync(read(path + 'index.bin')));
-  const start = 4 + data.readUInt32LE(0);
-  const index = JSON.parse(data.toString('utf8', 4, start));
-  assert.equal(data.length, start + index.nodeCount * 12);
+  const tree = parseTree(data.buffer.slice(data.byteOffset, data.byteOffset + data.length));
+  const index = tree.header;
   const { rootMinX: x0, rootMinZ: z0, rootSize: size } = index;
   const ist = JSON.parse(readFileSync(read(inset.base + 'index.json')));
-  assert.equal(size >> 3, ist.rootSize);
-  assert.equal(x0 + 2*ist.rootSize, ist.rootMinX);
-  assert.equal(z0 + 2*ist.rootSize, ist.rootMinZ);
+  assert.equal(size >> inset.level, ist.rootSize);
+  assert.equal(x0 + inset.i*ist.rootSize, ist.rootMinX);
+  assert.equal(z0 + inset.j*ist.rootSize, ist.rootMinZ);
+  const own = new Set((index.ownGround || []).map(([L, i, j]) => terrainKey(L - tree.base, i, j)));
   const nodes = new Map(), files = new Set();
   let inherited = 0;
-  for (let off = start; off < data.length; off += 12) {
-    const L = data[off], i = data.readUInt16LE(off+1), j = data.readUInt16LE(off+3);
-    const flags = data[off+5];
-    const id = terrainKey(L, i, j);
+  for (let k = 0; k < tree.count; k++) {
+    const L = tree.L[k], i = tree.i[k], j = tree.j[k], id = terrainKey(L, i, j);
     assert.ok(!nodes.has(id), 'no duplicate tile ' + id);
-    const n = { L, i, j, inset: insetTile(inset, L, i, j), kids: flags & 1 };
+    const n = { L, i, j, fileL: L + tree.base, inset: insetTile(inset, L, i, j), kids: tree.kids[k], water: tree.water[k], img: tree.img[k], hmin: tree.hmin[k], hmax: tree.hmax[k] };
     nodes.set(id, n);
     if (n.inset) inherited++;
-    const t = n.inset || n;
-    const { path: href, key } = heightFileOf(index.heightFiles, t.L, t.i, t.j);
+    const t = own.has(id) ? n : n.inset || n;
+    const { path: href, key } = heightFileOf(index.heightFiles, fileLevel(t), t.i, t.j);
     n.file = (t.base || path) + href;
     n.key = key;
     files.add(n.file);
-    if (flags & 2) files.add(imageryUrl(path, n));
-    assert.ok(data.readInt16LE(off+8) <= data.readInt16LE(off+10));
+    if (n.img) files.add(imageryUrl(path, n));
+    assert.ok(n.hmin <= n.hmax);
   }
-  assert.equal(inherited, ist.nodes.length);
+  assert.ok(inherited >= ist.nodes.length, 'the whole İstanbul tree is a branch');
   const mirror = createTreeMirror(x0, z0, size);
   const loaded = new Set();
   function fly(x, z) {
@@ -62,5 +61,5 @@ export function loadRegionalTerrain() {
     }
     return mirror.getHeight(x, z);
   }
-  return { mirror, fly, files, nodes };
+  return { mirror, fly, files, nodes, tree };
 }

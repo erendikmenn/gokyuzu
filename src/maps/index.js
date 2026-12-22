@@ -17,7 +17,7 @@ export const MAPS = {
   sf: { id: 'sf', name: 'San Francisco', title: 'San Francisco Körfezi', assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
   // (module: src/maps/ist.js; its MAP fields are merged in by loadMap: attribution, default spawns, …)
   ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => import('./ist.js') },
-  tr: { id: 'tr', name: 'Türkiye', title: 'İstanbul · Ankara · İzmir', assets: 'assets/tr/', data: 'data/tr/', load: () => import('./tr.js') },
+  tr: { id: 'tr', name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => import('./tr.js') },
 };
 let active = MAPS.sf;
 /** A map id of MAPS (own keys only: "constructor", "__proto__" … from a link or storage are not maps). */
@@ -54,7 +54,9 @@ export function loadMap(id, loader) {
       const [mod, region, runways] = await Promise.all([map.load(), loader.loadJSON(map.data + 'region.json'),
         loader.loadJSON(map.data + 'runways.json').catch((e) => { if (isMissing(e)) return { airports: [] }; throw e; })]);
       if (runways.magneticDeclination == null) runways.magneticDeclination = mod.MAP.declination;
-      mod.register(mapHooks);
+      // (not enumerable: the sim worker gets a structured clone of this object)
+      if (mod.MAP.variationAt) Object.defineProperty(runways, 'variationAt', { value: mod.MAP.variationAt });
+      mod.register(mapHooks, runways);
       Object.assign(map, mod.MAP, { region, module: mod, spawns: mod.buildSpawns(runways) });
       return { map, runways, spawns: map.spawns };
     })();

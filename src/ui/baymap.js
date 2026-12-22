@@ -85,6 +85,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
         b.style.left = px+'%';
         b.style.top = py+'%';
         b.classList.toggle('east', px > 70);
+        b.classList.toggle('minor', !!city.minor);   // (named when chosen or pointed at: eighty names do not fit)
         el('span', null, b, city.name);
         b.addEventListener('click', () => onCity(city.id));
         mk.set(city.id, b);
@@ -190,6 +191,12 @@ export const SPAWN_MAP_CSS = `
 .gkm-region-point span { position: absolute; left: 23px; top: 50%; transform: translateY(-50%);
   background: rgba(6,16,29,.85); border-radius: 4px; padding: 2px 4px; font: 700 max(10px, calc(12 * var(--u1))) var(--gk-sans); }
 .gkm-region-point.east span { left: auto; right: 23px; }
+.gkm .gkm-region-point.minor { width: 14px; height: 14px; z-index: 0; }
+.gkm-region-point.minor::before { width: 5px; height: 5px; border-width: 1px; }
+.gkm-region-point.minor span { display: none; left: 15px; }
+.gkm-region-point.minor.east span { left: auto; right: 15px; }
+.gkm-region-point.minor:hover, .gkm-region-point.minor:focus-visible, .gkm-region-point.minor.arrival, .gkm-region-point.minor[aria-pressed=true] { z-index: 2; }
+.gkm-region-point.minor:hover span, .gkm-region-point.minor:focus-visible span, .gkm-region-point.minor.arrival span, .gkm-region-point.minor[aria-pressed=true] span { display: block; }
 .gkm-region-point[aria-pressed=true]::before { background: #ff9b59; box-shadow: 0 0 0 2px #ff9b59; }
 .gkm-region-point[aria-pressed=true] span { color: #ffb47d; }
 .gkm-region-point.arrival::before { background: #5cf2c8; box-shadow: 0 0 0 2px #5cf2c8; }

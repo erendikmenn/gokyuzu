@@ -1,6 +1,6 @@
 // Height data, colour tiles and the navigation chart share the same tree.
-// Reserve 12 bits per coordinate. The regional L11 extends past i or j = 1023.
-export const terrainKey = (L, i, j) => (L * 4096 + i) * 4096 + j;
+// Reserve 13 bits per coordinate: the finest level of the country's tree (13) has 8192 tiles on an edge.
+export const terrainKey = (L, i, j) => (L * 8192 + i) * 8192 + j;
 
 export function pinDistance(b, x, z) {
   return Math.hypot(Math.max(b[0] - x, 0, x - b[0] - b[2]), Math.max(b[1] - z, 0, z - b[1] - b[2]));
@@ -33,22 +33,10 @@ export function insetTile(inset, L, i, j) {
   return { L: l, i: i - (inset.i << l), j: j - (inset.j << l), base: inset.base };
 }
 
+/** Level of a tile in its file names: the country's tree grew by a level on top and its files kept their numbers. */
+export const fileLevel = (n) => n.fileL ?? n.L;
+
 export function imageryUrl(base, n) {
   const t = n.inset || n;
-  return (t.base || base) + 'img/' + t.L + '/' + t.i + '_' + t.j + '.webp';
-}
-
-// A compact high-resolution survey can go beyond the normal imagery pyramid.
-// Apply the quality reduction relative to its own finest texel, only along
-// branches reaching the extra detail. A neighbouring branch keeps its budget.
-// Run once after the parent links are set. Children may arrive in any order.
-export function setImageLevels(nodes, normal, inset) {
-  for (const n of nodes.values()) {
-    if (n.inset) {
-      n.imageLevel = n.L + normal - (inset.level + inset.imageLevel);
-    } else if (n.img && n.L > normal) {
-      const extra = n.L - normal;
-      for (let p = n; p && p.imageLevel > p.L - extra; p = p.parent) p.imageLevel = Math.max(0, p.L - extra);
-    }
-  }
+  return (t.base || base) + 'img/' + fileLevel(t) + '/' + t.i + '_' + t.j + '.webp';
 }

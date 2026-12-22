@@ -1,3 +1,4 @@
+import { activeMap } from '../maps/index.js';
 import { el } from './util.js';
 
 // Native menus work with a keyboard, pointer or phone. The runway list below the
@@ -36,7 +37,7 @@ export function createRoutePicker(parent, { from, to }) {
         origin.add(new Option(city.name, city.id));
         if (city.id === start.city) continue;
         const end = spawns.find(s => s.airport === city.airport) || city;
-        const km = Math.round(Math.hypot(start.x-end.x, start.z-end.z)/1000);
+        const km = Math.round((activeMap().distance?.(start, end) ?? Math.hypot(start.x-end.x, start.z-end.z))/1000);
         target.add(new Option(narrow ? city.name : city.name+' · '+km+' km', city.id));
       }
     }
