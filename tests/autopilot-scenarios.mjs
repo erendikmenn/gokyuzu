@@ -9,7 +9,7 @@ import { createFixedWingModel, FDM } from './fdm.mjs';
 import { makeWorld } from './sim-worker-world.mjs';
 
 export const FT = 0.3048, KT = 0.514444, NM = 1852;
-export const FIGHTERS = ['f16', 'f22', 'nf5', 'kaan', 'f35'], AIRLINERS = ['a320neo', 'b737'];
+export const FIGHTERS = ['f16', 'f22', 'nf5', 'kaan', 'f35', 'f4'], AIRLINERS = ['a320neo', 'b737'];
 export const AIRCRAFT = [...FIGHTERS, ...AIRLINERS];
 const HZ = 30, ELEV = 4;
 export const specOf = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
