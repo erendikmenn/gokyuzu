@@ -85,10 +85,12 @@ async function render(id, name) {
     for (let quiet = 0, i = 0; quiet < 12 && i < 4000; i++) { await new Promise((r) => setTimeout(r, 10)); quiet = stat.pending || audio.debug().layers.some((l) => !l.loaded) ? 0 : quiet + 1; }
     const missing = audio.debug().layers.filter((l) => !l.loaded).map((l) => l.id);
     const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 5000);
-    const step = 1 / 60, segs = {};
+    const step = 1 / 60, segs = {}; let cpu = 0, calls = 0;
     const flight = sc.flight, frame = async (t) => {
       const o = sc.at(t, step, camera, audio) || {};
+      const c0 = performance.now();
       audio.update(step, flight, { camera, view: o.view || 'exterior', resetting: false, ...(o.opts || {}) });
+      cpu += performance.now() - c0; calls++;
       await tick();
       const g = sc.segs.find((s) => t >= s.t1 - 2 * step && t < s.t1 - step + 1e-6);
       if (g && !segs[g.id]) segs[g.id] = Object.fromEntries(audio.debug().layers.filter((l) => l.g > 0.002).map((l) => [l.id, [l.g, l.rate, l.ext, l.int]]));
@@ -103,7 +105,7 @@ async function render(id, name) {
     for (let i = 0; i < L.length; i++) { pcm[2 * i] = L[i]; pcm[2 * i + 1] = R[i]; }
     let bin = ''; const u8 = new Uint8Array(pcm.buffer);
     for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
-    return { b64: btoa(bin), meta: { id, scenario: name, dur: sc.dur, segs: sc.segs, marks: sc.marks || [], gains: segs, shots, missing, trace: audio.trace.slice(), renderMs: Math.round(ms),
+    return { b64: btoa(bin), meta: { id, scenario: name, dur: sc.dur, segs: sc.segs, marks: sc.marks || [], gains: segs, shots, missing, trace: audio.trace.slice(), renderMs: Math.round(ms), updateUs: Math.round(1000 * cpu / calls),
       decode: { files: stat.count, ms: Math.round(stat.decodeMs), pcmMB: +(stat.bytes / 1048576).toFixed(2), list: stat.list } } };
   }, { id, name, phone: args.includes('--phone') });
   const pcm = Buffer.from(res.b64, 'base64'), h = Buffer.alloc(44);
