@@ -170,23 +170,29 @@ void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
   ivec2 sz = textureSize(t, 0);
   vec4 n = texelFetch(t, clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1), 0);
   // distances are not blended toward a default (roads would narrow in the edge band); the effects scale with sfExpIn
-  // R of the four texels a linear lookup would mix; where two classes meet, the border is that mix's half-way line: straight edges
-  // stay straight and slanted ones lose their steps. What is left of the steps goes in a wander of under a metre
-  vec2 tp = uv * vec2(sz) - 0.5 + (textureGrad(uDetailTex, vSfWorld.xz / 97.0, gx / 97.0, gy / 97.0).rg - 0.5) * 1.6, f = fract(tp);
-  ivec2 p0 = ivec2(floor(tp)), hi = sz - 1;
-  vec4 c = floor(vec4(texelFetch(t, clamp(p0, ivec2(0), hi), 0).r, texelFetch(t, clamp(p0 + ivec2(1, 0), ivec2(0), hi), 0).r,
-    texelFetch(t, clamp(p0 + ivec2(0, 1), ivec2(0), hi), 0).r, texelFetch(t, clamp(p0 + ivec2(1), ivec2(0), hi), 0).r) * 255.0 + 0.5);
+  sfExpCls = floor(n.r * 255.0 + 0.5); sfExpSure = 1.0;
 #ifdef SF_LOCAL_GROUND
-  vec4 way = floor(c / 32.0);
-  c -= 32.0 * way;
-  sfExpWay = max(max(way.x, way.y), max(way.z, way.w));
+  sfExpWay = floor(sfExpCls / 32.0); sfExpCls -= 32.0 * sfExpWay;
 #else
   sfExpWay = floor(n.a * 255.0 + 0.5);
 #endif
-  vec4 cw = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-  vec4 s = vec4(dot(cw, vec4(equal(c, c.xxxx))), dot(cw, vec4(equal(c, c.yyyy))), dot(cw, vec4(equal(c, c.zzzz))), dot(cw, vec4(equal(c, c.wwww))));
-  vec2 m = s.x >= s.y ? vec2(s.x, c.x) : vec2(s.y, c.y), m2 = s.z >= s.w ? vec2(s.z, c.z) : vec2(s.w, c.w);
-  sfExpCls = m.x >= m2.x ? m.y : m2.y; sfExpSure = smoothstep(0.5, 0.8, max(m.x, m2.x));
+  if (sfExpPx < 1.5) {   // (further away a texel is hardly a pixel: its corners do not show)
+    // the four texels a linear lookup would mix; where two classes meet, the border is that mix's half-way line: straight edges
+    // stay straight and slanted ones lose their steps. What is left of the steps goes in a wander of under a metre
+    vec2 tp = uv * vec2(sz) - 0.5 + (textureGrad(uDetailTex, vSfWorld.xz / 97.0, gx / 97.0, gy / 97.0).rg - 0.5) * 1.6, f = fract(tp);
+    ivec2 p0 = ivec2(floor(tp)), hi = sz - 1;
+    vec4 c = floor(vec4(texelFetch(t, clamp(p0, ivec2(0), hi), 0).r, texelFetch(t, clamp(p0 + ivec2(1, 0), ivec2(0), hi), 0).r,
+      texelFetch(t, clamp(p0 + ivec2(0, 1), ivec2(0), hi), 0).r, texelFetch(t, clamp(p0 + ivec2(1), ivec2(0), hi), 0).r) * 255.0 + 0.5);
+#ifdef SF_LOCAL_GROUND
+    vec4 way = floor(c / 32.0);
+    c -= 32.0 * way;
+    sfExpWay = max(max(way.x, way.y), max(way.z, way.w));
+#endif
+    vec4 cw = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    vec4 s = vec4(dot(cw, vec4(equal(c, c.xxxx))), dot(cw, vec4(equal(c, c.yyyy))), dot(cw, vec4(equal(c, c.zzzz))), dot(cw, vec4(equal(c, c.wwww))));
+    vec2 m = s.x >= s.y ? vec2(s.x, c.x) : vec2(s.y, c.y), m2 = s.z >= s.w ? vec2(s.z, c.z) : vec2(s.w, c.w);
+    sfExpCls = m.x >= m2.x ? m.y : m2.y; sfExpSure = mix(smoothstep(0.5, 0.8, max(m.x, m2.x)), 1.0, smoothstep(0.7, 1.5, sfExpPx));
+  }
   sfExpLin = l; sfExpNear = n; sfExpIn = max(sfExpIn, smoothstep(0.0, 1.0, w));
 }
 `;
