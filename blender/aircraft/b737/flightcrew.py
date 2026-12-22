@@ -44,6 +44,16 @@ def reach(shoulder, wrist, pole):
     return shoulder, shoulder + u * a + side.normalized() * math.sqrt(max(UPPER ** 2 - a * a, 0.0))
 
 
+def close_end(mesh):
+    """The kit's upper arm ends at the shoulder in an open ring 4 mm wide; the captain's eye is a hand's width away and sees a hole."""
+    top = max(v.co.y for v in mesh.vertices)
+    ring = [v for v in mesh.vertices if v.co.y > top - 0.004 and math.hypot(v.co.x, v.co.z) < 0.0025]
+    if not ring:
+        raise RuntimeError('crew kit: no open ring at the shoulder of ' + mesh.name)
+    for v in ring:
+        v.co = (0.0, top, 0.0)
+
+
 def torso(crew, room):
     """The jacket from the seat to the collar, in the cloth of the sleeves; static; it leans
     forward to the shoulders and stays 3 cm behind the eye at its nearest."""
@@ -93,7 +103,7 @@ def build():
         shoulder, elbow = reach(W(*SHOULDER[s]), wrist, turn(POLE[s]))
         crew.hand(obj, s, grip, at=at[s], turn=q, elbow=elbow)
         crew.sleeve(room, s, wrist, elbow)
-        crew.upper_arm(room, s, elbow, shoulder)
+        close_end(crew.upper_arm(room, s, elbow, shoulder).data)
         crew._empty('shoulder_' + s, room, W(*SHOULDER[s]))
     # legs
     up, n = INT.pedal_axes()
