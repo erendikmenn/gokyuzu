@@ -1,6 +1,6 @@
 // Cockpit-only pressed metal trim on the same curve and opening pivot as
 // the exterior canopy. The stepped lip preserves the view through the glass.
-import { archStation, bubble, canopyPivot, sides } from './form.mjs';
+import { archStation, cabinBubble as bubble, cabinPivot, sides } from './form.mjs';
 import { fastener, Z } from './cockpit-kit.mjs';
 
 function arch(t, inset, lift) {
@@ -10,7 +10,7 @@ function arch(t, inset, lift) {
 }
 
 export function canopyLiner(a, tag) {
-  const part = a.node('cockpit_arch', canopyPivot);
+  const part = a.node('cockpit_arch', cabinPivot);
   const seal = '#0d1319', graphite = '#202a34';
   const folded = [
     [-.013, .013, '#12191e'], [-.011, .026, '#192332'], [-.01, .033, '#303944'],

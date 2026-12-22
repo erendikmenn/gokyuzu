@@ -12,6 +12,7 @@ import { finish } from './finish.mjs';
 import { landingGear } from './gear.mjs';
 import { lightCabin } from './cabin.mjs';
 import { deck } from './deck.mjs';
+import { settle } from './fit.mjs';
 import { standIn } from '../lib/airframe-standin.mjs';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets/aircraft/kaan');
@@ -32,10 +33,11 @@ form(outside);
 finish(outside);
 landingGear(outside);
 lightCabin(outside);
+settle(outside, ['eye_pilot', 'interior_lite', 'pilot']);
 bakeOcclusion(outside, {
   cell: .045, reach: .82, strength: .89,
   // Keep the wells and the closed doors clean when the gear folds away.
-  casts: name => !name.startsWith('gear_') && !name.startsWith('wheel_'),
+  casts: name => !/^(gear|wheel|petals)_/.test(name),
 });
 await write(outside, 'kaan.glb', { triangles: 120000, draws: 45, bytes: 9000000 });
 
@@ -44,5 +46,6 @@ await write(await standIn(outside, 'kaan_lod', { shell: .004, detail: .02 }), 'k
 
 const cockpit = new Airframe('interior');
 await deck(cockpit);
+settle(cockpit);
 bakeOcclusion(cockpit, { cell: .006, reach: .132 });
 await write(cockpit, 'kaan_cockpit.glb', { triangles: 180000, draws: 16, bytes: 11000000 });

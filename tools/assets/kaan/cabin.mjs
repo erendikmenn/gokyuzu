@@ -2,7 +2,7 @@
 // separate full flight deck and full seat upholstery stream.
 import { hood } from './hood.mjs';
 import { aviator } from '../lib/airshow-trim.mjs';
-import { bubble } from './form.mjs';
+import { cabinBubble as bubble } from './form.mjs';
 
 export const eye = [0, 1.425, -6.69];
 export const trim = '#303b49', dark = '#131b24', rim = '#535e68', rubber = '#222932';
@@ -21,19 +21,13 @@ function seat(a, root) {
   }
 }
 
-// The tub behind and below the seat. Without it the canopy opens into the hollow
-// hull, whose far side is culled. It belongs to the exterior cabin only, so the
-// flight deck never shows it.
+// Floor of the tub; the hull's cockpit opening brings its own walls. It belongs to the
+// exterior cabin only, so the flight deck never shows it.
 function tub(a, root) {
-  const front = -8.5, rear = -5.966, floor = .2, slope = .16;
-  a.grid(root, 'solid', ([, y]) => (y > 1.2 ? '#2b343e' : '#1c242d'), 26, 4, (u, v) => {
-    const [x, top] = bubble(rear, 2 * u - 1);
-    const y = floor + (top + .003 - floor) * (1 - v);
-    return [x, y, rear - slope * (1 - (y - floor) / 1.6)];
-  });
+  const front = -8.3, rear = -5.72, floor = .2;
   a.grid(root, 'solid', '#141b22', 12, 2, (u, v) => {
     const z = front + (rear - front) * u;
-    return [bubble(z, 1)[0] * (2 * v - 1), floor, z];
+    return [bubble(Math.min(z, -5.98), 1)[0] * (2 * v - 1), floor, z];
   });
   // Seat rails, the pressure bulkhead's stiffeners and two boxes of the oxygen system.
   for (const s of [-1, 1]) {
