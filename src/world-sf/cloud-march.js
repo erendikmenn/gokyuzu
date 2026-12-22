@@ -128,7 +128,7 @@ ${MEET_GLSL}void main() {
   float mu = dot(dir, uKeyDir);
   // light that has been scattered 1, 2 - 3 and many times: weaker, but less forward and less shaded each time
   vec3 ph = vec3(mix(hg(mu, uPhase.x), hg(mu, uPhase.y), uPhase.z), mix(hg(mu, uPhase.x * 0.5), hg(mu, uPhase.y * 0.5), uPhase.z), 1.0 / (4.0 * 3.14159265));
-  vec3 L = vec3(0.0); float T = 1.0, wsum = 0.0, tsum = 0.0; bool fresh = true;
+  vec3 L = vec3(0.0); float T = 1.0, wsum = 0.0, tsum = 0.0, afar = -1.0; bool fresh = true;
   t += dither * 12.0;
   for (int i = 0; i < STEPS; i++) {
     if (t >= end || T < 0.03) break;
@@ -136,7 +136,7 @@ ${MEET_GLSL}void main() {
     vec4 m = bodyAt(p);
     float fp = t * uPixel, least = max(7.0, fp * 1.1);
     if (m.x > 0.0) {   // clear air: as far as nothing can be, and at least a little (the visible skin lies deeper in a body than that)
-      t += max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, max(40.0, t * 0.003)); fresh = true; continue;
+      t += max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, max(40.0, t * 0.003)); fresh = true; afar = -1.0; continue;
     }
     float crease, fibre, soft, d = skin(p, m, fp, crease, fibre, soft);
     if (d > 0.0) { t += max(d * 0.85, least * 1.5); continue; }
@@ -147,10 +147,12 @@ ${MEET_GLSL}void main() {
       int l = max(levelAt(p, 0.0), levelAt(p + uKeyDir * 2600.0, 0.0));   // (the steps must not run out of the volume: it wraps around)
       // towards the light: the near lobes step by step, then the bodies in longer steps, what lies kilometres away from the volume
       float od = 0.0, s = 16.0 + fp * 0.7, u = s * (0.35 + 0.5 * dither), c2, f2, s2;
-      int near = T > 0.35 && m.z < 0.4 ? 3 : 1;
+      int near = m.z > 0.4 || T < 0.35 ? 1 : T < 0.7 ? 2 : 3;   // (the less of it one sees, the less it needs)
       for (int j = 0; j < near; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += thickness(skin(q, n, j == 0 ? fp : 99.0, c2, f2, s2), n, fp, s2) * f2 * s; u += s * 0.5; s *= 2.1; u += s * 0.5; }
-      for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); od += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; }
-      vec3 q = p + uKeyDir * u; od += lightAt(q).x; vec4 here = lightAt(p);
+      // (the far part changes over hundreds of metres: every other step takes over what the one before it found)
+      if (afar < 0.0) { afar = 0.0; for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); afar += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; } afar += lightAt(p + uKeyDir * u).x; od += afar; }
+      else { od += afar; afar = -1.0; }
+      vec4 here = lightAt(p);
       // light that got in between the lobes has less chance to come out again: the creases are darker, on the lit side too
       float open = 1.0 - uGain.w * crease * (1.0 - m.z), deep = mix(0.55 + 0.45 * exp(d * 0.014), 1.0, m.z * 0.7);
       od *= 1.0 - 0.45 * m.z;   // (ice sends more of the light on, forwards)
