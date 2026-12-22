@@ -24,9 +24,9 @@ function foil(a, low, s, kind, sample) {
     // Thin edge caps also appear when looking up at the deflected surfaces.
     for (const t of [0,1]) {
       a.grid(part,'solid',t===0 && u0===0?edge:dusk,nv,1,(v,h)=>at(t,v,2*h-1),
-        {reverse:(s>0)!==!!t!==fin});
-      a.grid(part,'solid',t===0 && v0===0?'#96999d':edge,nw,1,(u,h)=>at(u,t,2*h-1),
         {reverse:(s<0)!==!!t!==fin});
+      a.grid(part,'solid',t===0 && v0===0?'#96999d':edge,nw,1,(u,h)=>at(u,t,2*h-1),
+        {reverse:(s>0)!==!!t!==fin});
     }
   };
   if (low) build(0,1,0,1);
