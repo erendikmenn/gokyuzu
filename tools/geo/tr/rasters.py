@@ -15,7 +15,8 @@ from rasterio import Affine
 from rasterio.warp import transform_bounds, reproject, Resampling
 from scipy import ndimage as nd
 
-from common import SIZE, X0, Z0, CACHE, DATA, E0, N0, CRS, local
+from common import SIZE, X0, Z0, CACHE, DATA, E0, N0, CRS, RUNWAYS, local
+from pads import PADS, even_ground
 
 
 @dataclass(frozen=True)
@@ -59,7 +60,7 @@ INSETS = [Grid('ank', X0 + 153*4096, Z0 + 97*4096, 65536, 8, 8),
 # Keep all regional starts pinned regardless of insertion order. İstanbul
 # fields already live in the inherited terrain subtree.
 SHARED = {f['icao'] for f in json.loads((DATA.parent/'ist/runways.json').read_text())['airports']}
-FIELDS = [f for f in json.loads((DATA/'runways.json').read_text())['airports'] if f['icao'] not in SHARED]
+FIELDS = [f for f in json.loads(RUNWAYS.read_text())['airports'] if f['icao'] not in SHARED]
 
 
 def pieces(grid, folder):
@@ -103,6 +104,14 @@ def local_patch(grid, h, cx, cz, r):
             (grid.z + zs*grid.dem).astype('float32')[:, None])
 
 
+def pavement(end):
+    """Height of the pavement's end; `elevation` is the threshold's where that one is displaced."""
+    return end.get('endElevation', end['elevation'])
+
+
+RIDGE = {('LTBV', '24')}   # a ridge right before this runway end: the cut opens to the sides like a valley, without walls
+
+
 def grade_airport(grid, h, field):
     """Grade the ground under all runways and join it to the local DEM.
 
@@ -122,7 +131,9 @@ def grade_airport(grid, h, field):
         lateral = np.abs(dz*(x-p['x']) - dx*(z-p['z']))
         outside = np.maximum(-f, f-rw['length'])
         longitudinal = np.maximum(outside, 0)
-        level = p['elevation'] + (q['elevation']-p['elevation'])*np.clip(f/rw['length'], 0, 1)
+        level = pavement(p) + (pavement(q)-pavement(p))*np.clip(f/rw['length'], 0, 1)
+        for at, step in rw.get('bends', ()):      # meets the runway it crosses, whose surveyed ends say another height
+            level = level + step*blend(1-np.abs(f-at)/450)
         d = np.hypot(np.maximum(0, lateral-rw['width']/2-42), np.maximum(0, longitudinal-115))
         w = np.power(1 + d/11, -4)
         # The near edge of a neighbouring parallel runway must not alter this one.
@@ -132,14 +143,29 @@ def grade_airport(grid, h, field):
         clearance = (blend((longitudinal-100)/220) * blend((5300-longitudinal)/350) *
                      blend((250 + .15*longitudinal - lateral)/130))
         cap = level + np.maximum(0, longitudinal-50)*.021
-        limit = np.minimum(limit, a + np.minimum(cap-a, 0)*clearance)
+        above = np.maximum(a-cap, 0)
+        # further out only what the surface model puts on the ground goes (woods, roofs): a real hill stays where it is
+        spike = np.maximum(blend((1300-longitudinal)/600), blend((40-above)/25))
+        for end, before in ((p, f < 0), (q, f > rw['length'])):
+            if any((m['icao'], end['ident']) in RIDGE for m in field.get('members', [field])):
+                above = np.maximum(above-before*(np.maximum(0, lateral-rw['width']/2-80)*.25+np.maximum(0, longitudinal-700)*.1), 0)
+        limit = np.minimum(limit, a - above*clearance*spike)
+    members = field.get('members', [field])       # (neighbouring fields are graded together: cells.py joined)
+    for f in members:
+        for sl, level, d, reach in even_ground(PADS.get(f['icao']), x-f['center']['x'], z-f['center']['z']):
+            near = blend(1-d/reach)
+            w = np.power(1+d/11, -4)*near
+            target[sl] += level*w
+            weights[sl] += w
+            maxblend[sl] = np.maximum(maxblend[sl], near)
     a[:] = limit + (target/weights-limit)*maxblend
     # Optional game-space pads for hand-authored flat surfaces. A coarse
     # draped triangle cannot follow a hump between two terrain vertices.
-    for x0, z0, x1, z1 in field.get('platforms', ()):
-        u, v = x-field['center']['x'], z-field['center']['z']
-        edge = np.maximum(np.maximum(x0-u, u-x1), np.maximum(z0-v, v-z1))
-        a += (field['elevation']-a)*blend(1-edge/130)
+    for f in members:
+        u, v = x-f['center']['x'], z-f['center']['z']
+        for x0, z0, x1, z1 in f.get('platforms', ()) if f['icao'] not in PADS else ():
+            edge = np.maximum(np.maximum(x0-u, u-x1), np.maximum(z0-v, v-z1))
+            a += (f['elevation']-a)*blend(1-edge/130)
 
 
 def smooth_cities(grid, h):

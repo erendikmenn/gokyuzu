@@ -7,13 +7,21 @@
     "lat": 41.025556,
     "note": "Galata Kulesi"
   },
-  "originUTM": [665970.929, 4543471.274],
-  "bboxLonLat": [26.1, 37.55, 34.25, 41.8],
+  "originUTM": [
+    665970.929,
+    4543471.274
+  ],
+  "bboxLonLat": [
+    25.6,
+    34.5,
+    44.9,
+    42.2
+  ],
   "local": {
-    "minX": -224000,
-    "maxX": 445000,
-    "minZ": -85000,
-    "maxZ": 382000
+    "minX": -300000,
+    "maxX": 1445000,
+    "minZ": -205000,
+    "maxZ": 730000
   },
-  "axes": "Same grid as İstanbul. One UTM 35N frame for the whole route, x = easting - E0, z = N0 - northing, y = meters MSL."
+  "axes": "Same grid as İstanbul. One UTM 35N frame for the whole country and Cyprus, x = easting - E0, z = N0 - northing, y = meters MSL. Compass: src/maps/tr-grid.js gridVariation."
 }

@@ -9,17 +9,31 @@ ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / 'data/tr'
 CACHE = Path(os.environ.get('TR_CACHE', DATA / '_cache'))
 OUT = ROOT / 'assets/tr'
+# The field table, or a draft of it while the airfields are being surveyed.
+RUNWAYS = Path(os.environ.get('TR_RUNWAYS', DATA / 'runways.json'))
 REGION = json.loads((DATA / 'region.json').read_text(encoding='utf8'))
 E0, N0 = REGION['originUTM']
 CRS = REGION['crs']
 FWD = Transformer.from_crs('EPSG:4326', CRS, always_xy=True)
 INV = Transformer.from_crs(CRS, 'EPSG:4326', always_xy=True)
 
-# The pre-existing İstanbul quadtree fits exactly at (L3,2,2). The root's edges are
-# deliberately beyond the playable rectangle, so the horizon never crosses a flight.
+# Levels are counted from the square that once was the root (level 0, three cities): files, pipelines and the İstanbul
+# subtree (3, 2, 2) keep the numbers they were published with. The country's root is level -1: twice the edge, the same
+# north-west corner. Only the running game counts from the root (its level = this one + 1).
 SIZE = 1048576
 X0, Z0 = -325632, -335872
 IST = (3, 2, 2)
+ROOT_LEVEL = -1
+ROOT_SIZE = SIZE * 2
+
+
+def tile_size(level):
+    return ROOT_SIZE >> (level - ROOT_LEVEL)
+
+
+def bounds(level, i, j):
+    side = tile_size(level)
+    return X0 + i*side, Z0 + j*side, side
 
 
 def local(lon, lat):

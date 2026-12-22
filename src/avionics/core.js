@@ -100,7 +100,8 @@ export function readFlight(S, f, world, dt) {
   S.agl = Math.max(0, num(f.agl, num(f.altitude, S.y)) * FT);
   S.radioAlt = S.agl;
   S.vs = num(f.verticalSpeed, S.vy) * FPM;
-  S.decl = num(world && world.runways && world.runways.magneticDeclination, 12.9);
+  const rwys = world && world.runways;
+  S.decl = rwys && rwys.variationAt ? rwys.variationAt(S.x, S.z) : num(rwys && rwys.magneticDeclination, 12.9);   // (a map as large as a country: by place)
   S.hdg = wrap360(num(f.heading));
   S.hdgMag = wrap360(S.hdg - S.decl);
   S.pitch = num(f.pitch); S.roll = num(f.roll); S.aoa = num(f.aoa);

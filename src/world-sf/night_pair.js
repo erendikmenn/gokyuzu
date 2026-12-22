@@ -23,20 +23,18 @@ export function nightPairError(meta, W, H) {
   const b = meta.box;
   if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return 'box is not 4 finite numbers';
   if (!(b[2] > b[0] && b[3] > b[1])) return 'box is not ordered (minX, minZ, maxX, maxZ)';
-  if (meta.insetBoxes !== undefined) {
-    const tiles = meta.insetBoxes;
-    if (!Array.isArray(tiles) || tiles.length !== 3) return 'expected three night light insets';
-    for (const t of tiles) {
-      if (!Array.isArray(t) || t.length !== 4 || !t.every(Number.isFinite) ||
-          !(b[0] <= t[0] && t[0] < t[2] && t[2] <= b[2] && b[1] <= t[1] && t[1] < t[3] && t[3] <= b[3])) {
-        return 'invalid night light inset bounds';
-      }
+  if (meta.rings !== undefined) {
+    const { path, tile, cells, origin, tiles } = meta.rings || {};
+    if (typeof path !== 'string' || !/^[\w/]+\/$/.test(path) || !(tile >= 64 && (tile & (tile - 1)) === 0) || !Array.isArray(cells) || cells.length !== 2 || !cells.every((c) => c > 0) ||
+        !Array.isArray(origin) || origin.length !== 2 || !origin.every(Number.isFinite) || !(meta.rows > 0 && meta.rows < meta.size) ||
+        !Array.isArray(tiles) || tiles.length !== 2 || !tiles.every((t) => Array.isArray(t) && t.length % 3 === 0 && t.every((v) => Number.isInteger(v) && v >= 0 && v < 65536))) {
+      return 'invalid night light rings';
     }
   }
   if (meta.coast !== undefined) {
     const { origin, angle, span, uv } = meta.coast || {};
     const valid = (list, n) => Array.isArray(list) && list.length === n && list.every(Number.isFinite);
-    if (!meta.insetBoxes || !valid(origin, 2) || !valid(span, 2) || !valid(uv, 4) || !Number.isFinite(angle) ||
+    if (!meta.rings || !valid(origin, 2) || !valid(span, 2) || !valid(uv, 4) || !Number.isFinite(angle) ||
         span.some(v => v < 1) || uv.some(v => v <= 0) || uv[0]+uv[2] >= .5 || uv[1]+uv[3] >= .5 ||
         origin[0] < b[0] || origin[0] > b[2] || origin[1] < b[1] || origin[1] > b[3]) {
       return 'invalid coastal night inset';

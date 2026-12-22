@@ -1,5 +1,5 @@
-// W1: horizon ring around the terrain quadtree root (131 km square) out to ~500 km, so high-altitude views never show
-// the edge of the data: Pacific Ocean west of the coast, generic hazy land elsewhere (aerial perspective does the rest).
+// W1: horizon ring around the terrain quadtree root out to ~500 km (or 200 km past a larger root), so high-altitude views
+// never show the edge of the data: Pacific Ocean west of the coast, generic hazy land elsewhere (aerial perspective does the rest).
 import * as THREE from 'three';
 import { glintGLSL } from './sea.js';
 import { groundDepth } from './environment-atmosphere.js';
@@ -10,13 +10,14 @@ import { groundDepth } from './environment-atmosphere.js';
  */
 export function createHorizonRing({ rootMinX, rootMinZ, rootSize, waveUniform, oceanGLSL = null, sea = null }) {
   const x0 = rootMinX, z0 = rootMinZ, x1 = rootMinX + rootSize, z1 = rootMinZ + rootSize;
-  const R = 500000;
+  const R = 500000, D = 200000;
+  const a0 = Math.min(-R, x0 - D), b0 = Math.min(-R, z0 - D), a1 = Math.max(R, x1 + D), b1 = Math.max(R, z1 + D);
   // square annulus as 4 quads (outer square -> inner square)
   const pos = [
-    -R, 0, -R, R, 0, -R, x1, 0, z0, x0, 0, z0,     // north band
-    R, 0, -R, R, 0, R, x1, 0, z1, x1, 0, z0,       // east band
-    R, 0, R, -R, 0, R, x0, 0, z1, x1, 0, z1,       // south band
-    -R, 0, R, -R, 0, -R, x0, 0, z0, x0, 0, z1,     // west band
+    a0, 0, b0, a1, 0, b0, x1, 0, z0, x0, 0, z0,     // north band
+    a1, 0, b0, a1, 0, b1, x1, 0, z1, x1, 0, z0,     // east band
+    a1, 0, b1, a0, 0, b1, x0, 0, z1, x1, 0, z1,     // south band
+    a0, 0, b1, a0, 0, b0, x0, 0, z0, x0, 0, z1,     // west band
   ];
   const idx = [];
   for (let q = 0; q < 4; q++) { const b = q * 4; idx.push(b, b + 3, b + 1, b + 1, b + 3, b + 2); }

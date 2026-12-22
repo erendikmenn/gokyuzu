@@ -1,24 +1,31 @@
-# Türkiye regional terrain
+# Türkiye and Northern Cyprus
 
-All three cities share İstanbul's game grid. There is no switch at an administrative or UTM boundary. The İstanbul source quadtree occupies one level-3 square of the regional grid. Easting and negative northing are always relative to the Galata origin.
+The whole country lies on İstanbul's game grid: UTM zone 35N, easting and negative northing from the Galata origin, also in the far east. There is no switch at a zone boundary. The grid is 3 % longer than the ground at Iğdır and turned by up to 11° from true north; `src/maps/tr-grid.js` holds the compass variation (`variation.py`, World Magnetic Model 2025) and the scale.
+
+The terrain's quadtree has a root of 2,097,152 m (file level −1). İstanbul's published tree is one square of it (3, 2, 2) and is not copied. Files keep the level numbers they had when the map ended at İzmir and Ankara.
 
 ## Build inputs
 
-From the repo root use the regular geodata environment from `requirements.txt`. Start with the İstanbul game assets. Point `TR_PBF` to the Turkey extract from [Geofabrik](https://download.geofabrik.de/europe/turkey.html). The survey for this build was generated on 6 December 2026 UTC. The documented extractor omits personal and unrelated tags. Set `TR_CACHE` to a local working directory if desired. Its default is `data/tr/_cache`.
+Use the geodata environment from `requirements.txt` and start with the İstanbul game assets. Take the Türkiye and Cyprus extracts from [Geofabrik](https://download.geofabrik.de/europe/turkey.html) (21 December 2026 for this build). `TR_CACHE` is the build cache (default `data/tr/_cache`, about 40 GB). `TR_RUNWAYS` and `TR_PADS` may name a draft of the airfield table and of its even ground.
 
 ```sh
 python tools/geo/tr/download.py
-python tools/geo/tr/osm.py
+python tools/geo/tr/country.py turkey.osm.pbf cyprus.osm.pbf
+python tools/geo/tr/osm.py                        # the two city surveys
 ```
 
-The download step uses anonymous public data. It requests only the windows and overviews needed from each optical composite. The game never contacts a satellite service. A new OSM extract or a different release of an upstream product may change the generated results. Game terrain, airports and chart information are for simulation only.
+All downloads are anonymous public data. The game never contacts a satellite service. Terrain, airports and chart are for simulation only.
 
 ## Sources
 
-- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) through Geofabrik. Derived streets, buildings, parks, aerodromes and other OSM geometry remain available under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Run the extraction above to recreate the two local OSM surveys from the same PBF.
-- [Copernicus DEM GLO-90 and GLO-30](https://registry.opendata.aws/copernicus-dem/), public English-language licence and notice as for the İstanbul layer. Reprojected and resampled for game terrain.
-- [ESA WorldCover Sentinel-2 annual RGBNIR composite](https://registry.opendata.aws/esa-worldcover-vito-composites/), 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Colour grading and mipmaps for this game.
-- [OurAirports](https://ourairports.com/data/) airport dataset, public domain. Cross-check for runway lengths and identifiers, superseded when it conflicts with the local survey.
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) through Geofabrik, and the [land polygons](https://osmdata.openstreetmap.de/data/land-polygons.html) made from it: coast, lakes, borders, names, streets, buildings. [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- [Copernicus DEM GLO-30 and GLO-90](https://registry.opendata.aws/copernicus-dem/), licence and notice as for the İstanbul layer. Reprojected and resampled.
+- SRTM 1 arc second (NASA / USGS, public domain) from the [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) for the five degree cells at the Armenian border that GLO-30 does not publish.
+- [ESA WorldCover Sentinel-2 annual RGBNIR composite](https://registry.opendata.aws/esa-worldcover-vito-composites/), 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Colour graded.
+- [EMODnet Bathymetry DTM](https://emodnet.ec.europa.eu/en/bathymetry), CC BY 4.0: sea depth, resampled into a texture.
+- [Natural Earth](https://www.naturalearthdata.com/), public domain: names of the neighbouring countries.
+- [World Magnetic Model 2025](https://www.ncei.noaa.gov/products/world-magnetic-model) (NOAA / BGS), public domain.
+- [OurAirports](https://ourairports.com/data/), public domain: cross-check of runways and identifiers.
 
 ## Airfields
 
@@ -49,37 +56,51 @@ node tools/geo/tr/hangars/build.mjs --root .
 node tools/geo/tr/terminal/build.mjs --root . --check
 ```
 
-## Regional imagery and light
-
-The rendering pyramid has a 1,048,576 m root with the existing İstanbul tree under level 3. Each local sector uses 8 m terrain vertices, native Sentinel-2 survey windows and higher-resolution OSM geometry. A 2 m imagery texel in a downtown area includes street and park detail. It does not improve the optical resolution of Sentinel-2. The 32 m mosaic remains available for distant views. Nearer route tiles use the native Sentinel-2 composite (nominally 10 m) resampled onto 16 m and 8 m game grids. Regional terrain samples remain 64 m apart. This layer creates no buildings or obstacles.
-
-Run the following after building the airports. The first three cache stages write large memory-mapped arrays and temporary masks. Plan for at least 15 GB in the cache. The lights step uses the same street and building data and existing night renderer as İstanbul.
+## Ground, water and photography
 
 ```sh
-python tools/geo/tr/rasters.py
-python tools/geo/tr/test_rasters.py
-python tools/geo/tr/surface.py
-python tools/geo/tr/imagery.py
-GEO_REGION=tr python tools/geo/night_lights.py "$TR_PBF" --size 4096 --out "${TR_CACHE:-data/tr/_cache}/night_lights.png"
-GEO_REGION=tr python tools/geo/tr/night.py
-```
-
-The night texture uses four quadrants. One covers the regional routes, and three carry the denser İstanbul, Ankara and İzmir street lighting at 31.3, 21 and 20 metres per pixel. The city borders blend into the regional background during the bake. Night mode uses one texture sampler. Mobile devices get a half-size texture.
-
-## Height and water streaming
-
-```sh
-python tools/geo/tr/terrain.py
-python tools/geo/tr/corridors.py plan
-python tools/geo/tr/corridors.py download
-python tools/geo/tr/corridors.py bake --jobs 4
-node tests/tr-network.test.mjs
+python tools/geo/tr/tiles.py freeze               # once: keep the published three-city tree (hard links)
+python tools/geo/tr/base.py water rgb dry height  # 64 m base of the whole square
+python tools/geo/tr/tiles.py align
+python tools/geo/tr/cells.py rough
+python tools/geo/tr/cells.py build                # 8 m ground around fields and towns, 32 m on steep ranges
+python tools/geo/tr/tiles.py heights
+python tools/geo/tr/photos.py native              # streams about 60 GB, can be stopped and continued
+python tools/geo/tr/photos.py top
+python tools/geo/tr/sea.py
+python tools/geo/tr/tiles.py index pins           # after the pictures: a picture that is all water is not kept
 node tests/tr-terrain.test.mjs
 ```
 
-The height bake invokes Node to enumerate all departures and destinations from the game registry. New cities inside the geodata region are included on the next bake. To expand beyond the supported grid, extend the source coverage and playable bounds first. The fine imagery pass caches native optical blocks in `TR_CACHE/regional`, joins them across degree boundaries and reprojects each local group before encoding. It fills uncovered land and mixed cells on levels 7 and 8 and preserves existing city photography and the shared İstanbul branch. Rerun the fine pass after rebuilding heights. Only the game tiles and updated streaming index are distributed.
+`cover.py` decides which tiles exist: 64 m vertices everywhere, 32 m on the steepest ranges, 8 m (4 m for a few) around airfields and towns; photography of 8 m a texel inside the border and 32 m around it (the composite itself has 10 m). A lake or reservoir is flat at its own level; one younger than the elevation model is filled to the ground along its mapped shore. A tile is packed alone, so neighbours differ along their border; within 6 km of a runway they are packed less tightly (`photos.py near`). İstanbul's own pictures are of another year and season: over one ring of 33 km the photographs around its square turn into their colours (`blend.py`). Whatever was published at level 9 and finer (Ankara, İzmir, Menderes) and İstanbul's own tree stay byte for byte, except where a new field is graded.
 
-The same height tiles and water bits drive the rendered terrain and the simulation worker. Airport elevations are sampled along each runway in the regression test. The water tint uses estimated depth derived from the shore distance. Height files under the İstanbul branch continue to live in `assets/ist/terrain/`. Keep that folder alongside the regional assets. Rerun `python tools/geo/tr/terrain.py pins` after changing landmark footprints or runway coordinates.
+A new or corrected field needs only its surroundings again:
+
+```sh
+python tools/geo/tr/cells.py build --near LTBL,LTFC
+python tools/geo/tr/tiles.py heights --near LTBL,LTFC
+python tools/geo/tr/photos.py near                # (reads about 6 GB)
+python tools/geo/tr/tiles.py index pins
+node tools/geo/tr/starts.mjs airports.csv         # start points, approach ends, sights: src/maps/tr-starts.js
+```
+
+`pads.py` grades aprons and taxiways from `data/tr/airfield_pads.json`. The ways in are cleared of what the surface model puts on the ground (woods, roofs: up to 40 m from 1.3 km on); a real hill stays, `starts.mjs` marks the runway end behind it: no automatic landing there, the planner takes the other one. A ridge that begins right before the runway (`RIDGE` in `rasters.py`) is cut with sloping sides. `python tools/geo/tr/test_rasters.py` and `tests/tr-terrain.test.mjs` check runways, summits, lakes and coasts.
+
+## Light
+
+```sh
+python tools/geo/tr/lights.py read turkey.osm.pbf cyprus.osm.pbf
+python tools/geo/tr/lights.py bake
+node tests/tr-night.test.mjs && node tests/night-rings.test.mjs
+```
+
+One light map cannot hold a country. `night_lights.png` shows all of it at 852 m a texel; two rings follow the camera at 24 m (49 km across) and 96 m (197 km), cut from `terrain/night/` (`src/world-sf/night_rings.js`). Lamps stand where buildings or village streets are; country roads stay dark. Phones read the same tiles at half the size. The strip along the Menderes coast (`menderes/twilight.py`, which wrote into the earlier atlas) is carried over from the pair in use.
+
+## Names
+
+```sh
+python tools/geo/tr/names.py
+```
 
 ## Buildings and vegetation
 
@@ -120,11 +141,11 @@ Run this last step again after rebuilding a pin or city pack. It joins the small
 ## Navigation chart
 
 ```sh
-python tools/geo/tr/chart.py
+python tools/geo/tr/chart.py                      # after lights.py
 node tests/tr-map.test.mjs
 ```
 
-The navigation chart is a compact, north-up derivative of the same elevation, satellite and night rasters. Keep the JPEG and metre bounds in `src/ui/assets/tr-map.*` together.
+The chart's picture (600 m a pixel, grid north up) comes from the same heights, photographs and lights; the map draws the terrain's own tiles over it when enlarged. Keep the JPEG and metre bounds in `src/ui/assets/tr-map.*` together.
 
 ## Flight verification
 

@@ -88,8 +88,8 @@ terms:
    folder, `assets-gpl/`, with the GPL-2.0 licence text (`fetch_pack.mjs` installs them next to the others). Their originals and provenance are in `tools/audio/third_party/` of this
    repository.
 5. **Third-party data inside the terrain.** Elevation, imagery and bathymetry come from Copernicus DEM, Copernicus
-   Sentinel-2, ESA WorldCover annual composites (CC BY 4.0), EMODnet Bathymetry (CC BY 4.0), USGS 3DEP, USDA NAIP
-   and NOAA NCEI. This licence covers only the
+   Sentinel-2, ESA WorldCover annual composites (CC BY 4.0), EMODnet Bathymetry (CC BY 4.0), SRTM, Natural Earth,
+   the World Magnetic Model, USGS 3DEP, USDA NAIP and NOAA NCEI. This licence covers only the
    project's own processing. Public-domain inputs stay public domain, and the notices in [NOTICE](NOTICE) must be
    kept.
 6. **Code.** Scripts, shaders and JavaScript are under the Apache License 2.0, not under this licence.

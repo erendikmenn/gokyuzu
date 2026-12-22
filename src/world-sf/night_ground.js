@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { coastRows, nightPairError } from './night_pair.js';
+import { createNightRings } from './night_rings.js';
 
 export function blackTexture() {
   const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
@@ -19,7 +20,7 @@ export function blackTexture() {
 export { nightPairError } from './night_pair.js';
 
 // (what happened to the map, for tools/deploy/check_dist.mjs and perf records: state, uploaded texture size)
-const report = (state, w = 0, h = 0) => { globalThis.__gkNightGround = { state, w, h }; };
+const report = (state, w = 0, h = 0, rings = null) => { globalThis.__gkNightGround = { state, w, h, rings }; };
 
 /** Size and colour type from a PNG's first 26 bytes (signature + IHDR), or null when it is not a PNG. */
 export async function pngHeader(blob) {
@@ -117,7 +118,11 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     }
     if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
   }
-  const t = new THREE.DataTexture(rg, w, h, THREE.RGFormat, THREE.UnsignedByteType);
+  // (with rings the map is a quarter of an atlas, night_rings.js fills the others)
+  const rings = shared.uNightInsets && meta.rings, side = rings ? 2 * w : w;
+  let data = rg;
+  if (rings) { data = new Uint8Array(side * side * 2); for (let y = 0; y < h; y++) data.set(rg.subarray(y * w * 2, (y + 1) * w * 2), y * side * 2); }
+  const t = new THREE.DataTexture(data, side, side, THREE.RGFormat, THREE.UnsignedByteType);
   t.flipY = false;   // row 0 = north (box minZ), like the other terrain textures
   t.colorSpace = THREE.NoColorSpace;
   t.generateMipmaps = true;
@@ -130,12 +135,14 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     value.set(1 / (x1 - x0), 1 / (z1 - z0), -x0 / (x1 - x0), -z0 / (z1 - z0));
   }
   transform(shared.uNightXform.value, meta.box);
-  if (shared.uNightInsets && meta.insetBoxes) {
-    meta.insetBoxes.forEach((box, i) => transform(shared.uNightInsets.value[i], box));
-    if (meta.coast) coastRows(meta.coast).forEach((row, i) => shared.uNightInsets.value[3 + i].set(...row));
+  if (rings) {
+    const u = shared.uNightInsets.value;
+    u[2].set(0, 0, meta.rows / meta.size, 0);
+    if (meta.coast) coastRows(meta.coast).forEach((row, i) => u[3 + i].set(...row));
+    if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated });
   }
   shared.uNightTex.value = t;
-  report('loaded', w, h);
+  report('loaded', w, h, t.userData.rings || null);
   return t;
 }
 
@@ -207,23 +214,18 @@ vec3 sfNightUV(vec2 xz) {
   vec2 uv = xz * uNightXform.xy + uNightXform.zw;
   float covered = sfNightIn(uv);
 #ifdef SF_NIGHT_ATLAS
-  // The border of each city has already been blended into the route layer.
+  // A country: its own small picture in the first quarter, two finer squares around the camera in others (night_rings.js).
   // Keep the last 1% as a mip gutter for low-resolution water reflections.
-  if (uNightInsets[0].x > 0.0) {
-    uv = clamp(uv, 0.0, 1.0) * 0.5;
-    for (int i = 0; i < 3; ++i) {
-      vec2 p = xz * uNightInsets[i].xy + uNightInsets[i].zw;
-      if (all(lessThan(abs(p - 0.5), vec2(0.49)))) {
-        vec2 tile = (i == 0) ? vec2(1, 0) : ((i == 1) ? vec2(0, 1) : vec2(1, 1));
-        uv = (p + tile) * 0.5;
-        break;
-      }
-    }
-    // Menderes follows a diagonal strip in the unused margin of the route
-    // quadrant. Its UV remap uses the same lookup as the other three cities.
+  if (uNightInsets[2].z > 0.0) {
+    uv = clamp(uv, 0.0, 1.0) * vec2(0.5, 0.5 * uNightInsets[2].z);
+    vec2 p = xz * uNightInsets[1].xy + uNightInsets[1].zw;
+    if (uNightInsets[2].y > 0.0 && all(lessThan(abs(p - 0.5), vec2(0.49)))) uv = (p + vec2(mod(uNightInsets[2].y, 2.0), floor(uNightInsets[2].y * 0.5))) * 0.5;
+    p = xz * uNightInsets[0].xy + uNightInsets[0].zw;
+    if (uNightInsets[2].x > 0.0 && all(lessThan(abs(p - 0.5), vec2(0.49)))) uv = (p + vec2(mod(uNightInsets[2].x, 2.0), floor(uNightInsets[2].x * 0.5))) * 0.5;
+    // Menderes follows a diagonal strip in the unused margin of the country's quarter.
     vec3 w = vec3(xz, 1.0);
     vec2 coast = vec2(dot(w, uNightInsets[3].xyz), dot(w, uNightInsets[4].xyz));
-    if (all(lessThan(abs(coast - 0.5), vec2(0.48)))) {
+    if (uNightInsets[5].z > 0.0 && all(lessThan(abs(coast - 0.5), vec2(0.48)))) {
       uv = coast * uNightInsets[5].zw + uNightInsets[5].xy;
     }
   }

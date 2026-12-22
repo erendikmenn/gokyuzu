@@ -46,6 +46,9 @@ export async function createCityTrees(ctx) {
   const loadGLB = (url) => (ctx.loader && ctx.loader.loadGLTF ? ctx.loader.loadGLTF(url, { cache: false }) : withRetry(() => gltf.loadAsync(url), url));
   const group = new THREE.Group();
   group.name = 'city_trees';
+  // The trees stand relative to the group, and the group near the camera: 1,300 km from the map's origin (Türkiye) a 32-bit
+  // matrix has steps of 12 cm, and whole trees would jump against the picture. Within 32 km of the origin it stays there.
+  const origin = group.position, RASTER = 65536;
 
   // ---- species models ---------------------------------------------------------------------------------------------
   // models[s][lod] = InstancedMesh parts (one per material) sharing one instance matrix / colour buffer (inst[s][lod])
@@ -233,13 +236,13 @@ export async function createCityTrees(ctx) {
       const mats = Array.from(counts, (c) => new Float32Array(c * 16));
       const cols = Array.from(counts, (c) => new Float32Array(c * 3));
       const pts = Array.from(counts, (c) => new Float32Array(c * 4));   // x, y, z, top
-      const fill = new Uint32Array(nS);
+      const fill = new Uint32Array(nS), ox = origin.x, oz = origin.z;
       let yMin = Infinity, yMax = -Infinity;
       for (let k = 0; k < cnt; k++) {
         const x = b.list[k * 6], z = b.list[k * 6 + 1], s = b.list[k * 6 + 2], h = b.list[k * 6 + 3], r = b.list[k * 6 + 4], c = b.list[k * 6 + 5];
         const y = getH(x, z) - 0.15;
         const sc = h / refH[species[s]];
-        pos.set(x, y, z);
+        pos.set(x - ox, y, z - oz);
         q.setFromAxisAngle(up, r / 255 * Math.PI * 2);
         const wobble = 0.9 + 0.2 * ((r * 7) % 13) / 13;
         scl.set(sc * wobble, sc, sc * (2 - wobble));
@@ -254,7 +257,7 @@ export async function createCityTrees(ctx) {
         if (y + h > yMax) yMax = y + h;
         if ((k & 2047) === 2047) yield;
       }
-      t.cells.push({ x: b.x, z: b.z, yMin, yMax, counts, mats, cols, pts, lvl: levelOf(b.x, b.z), sphere: new THREE.Sphere(new THREE.Vector3(b.x, (yMin + yMax) / 2, b.z), Math.hypot(CELL * 0.71, (yMax - yMin) / 2 + 5)) });
+      t.cells.push({ x: b.x, z: b.z, ox, oz, yMin, yMax, counts, mats, cols, pts, lvl: levelOf(b.x, b.z), sphere: new THREE.Sphere(new THREE.Vector3(b.x, (yMin + yMax) / 2, b.z), Math.hypot(CELL * 0.71, (yMax - yMin) / 2 + 5)) });
       yield;
     }
     t.state = 'ready';
@@ -283,6 +286,14 @@ export async function createCityTrees(ctx) {
     }
     if (yMin <= yMax) { c.yMin = yMin; c.yMax = yMax; c.sphere.center.y = (yMin + yMax) / 2; c.sphere.radius = Math.hypot(CELL * 0.71, (yMax - yMin) / 2 + 5); }
     dirty = true;
+  }
+  /** A cell's matrices from the origin they were made for to the group's. */
+  function moveCell(c) {
+    for (let s = 0; s < nS; s++) {
+      const P = c.pts[s], M = c.mats[s];
+      for (let k = 0; k < P.length / 4; k++) { M[k * 16 + 12] = P[k * 4] - origin.x; M[k * 16 + 14] = P[k * 4 + 2] - origin.z; }
+    }
+    c.ox = origin.x; c.oz = origin.z;
   }
   let resnapTimer = 0;
   function queueResnaps(cx, cz, R) {
@@ -316,6 +327,7 @@ export async function createCityTrees(ctx) {
     frustum.setFromProjectionMatrix(pv, camera.coordinateSystem, camera.reversedDepth);   // (?depth=rz: reversed z)
     counts0.fill(0); counts1.fill(0);
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
+    origin.set(Math.round(cx / RASTER) * RASTER, 0, Math.round(cz / RASTER) * RASTER);
     const R0 = opt.r0 * qual.dist, R1 = opt.r1 * qual.dist, RS = opt.rShrub * qual.dist;
     const r0sq = R0 * R0;
     for (const t of tiles.values()) {
@@ -327,6 +339,7 @@ export async function createCityTrees(ctx) {
         if (d > R1) continue;
         if (!frustum.intersectsSphere(c.sphere)) continue;
         t.lastUsed = performance.now();
+        if (c.ox !== origin.x || c.oz !== origin.z) moveCell(c);
         for (let s = 0; s < nS; s++) {
           const rel = t.density ? Math.min(1, qual.density / t.density) : 1;
           const n = rel >= 1 ? c.counts[s] : Math.floor(c.counts[s] * rel + 0.5);

@@ -16,7 +16,7 @@ from relief import G, NORTH, mask
 from shoreline import sea
 from surface import FOREST, PARK, ORCHARD, PLAZA, PATH, SERVICE, STREET, ROAD, EXPRESS, RAIL, ROOF
 from sector import TERRAIN, META
-from quadtree import bounds
+from common import bounds
 
 N = 1024
 OVER = 32

@@ -9,6 +9,7 @@ import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { glintGLSL } from './sea.js';
 import { groundDepth } from './environment-atmosphere.js';
 import { patchTerrainFragment } from './mapexp.js';
+import { farGround } from './terrain-far.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
 /**
@@ -149,6 +150,7 @@ uniform vec4 uDepthXform;
 #ifdef SF_SHORE_INSET
 uniform vec4 uShoreBox;
 uniform vec4 uShoreXform;
+uniform float uShoreSand;     // blue channel of the inset: 1 clear water over sand, 0 open sea like the whole map's
 #endif
 uniform vec4 uLand;
 uniform vec3 uWaterDeep;
@@ -283,7 +285,7 @@ const FRAG_MAP = /* glsl */`
     wcol = mix(uWaterShallow, deep, smoothstep(0.5, 14.0, depth));
     wcol = mix(wcol, uWaterShallow * 1.35, sfShore * 0.6);
 #ifdef SF_SHORE_INSET
-    if (coastal) wcol = mix(wcol, vec3(0.022, 0.31, 0.32), dEnc.b);
+    if (coastal) wcol = mix(wcol, vec3(0.022, 0.31, 0.32), dEnc.b * uShoreSand);
 #endif
     vec2 slope = sfWaveSlope(vSfWorld.xz, sfDist, sfGx, sfGy);
     float fade = 1.0 - smoothstep(800.0, 12000.0, sfDist) * 0.6;
@@ -377,7 +379,7 @@ export function applyWaterDefine(m) {
 
 export function createTerrainMaterial(shared, tile, batch = null) {
   const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
-  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * 0.064 : dEnc.b;' : terrainMaterialState.ocean;
+  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : terrainMaterialState.ocean;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff });
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
@@ -433,6 +435,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
         .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, vSfLayer))');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain batch: uImg left in the fragment shader');
     }
+    if (shared.uSfAnchor) farGround(sh, !!batch);
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
@@ -442,5 +445,6 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
+  if (shared.uSfAnchor) { const near = m.customProgramCacheKey; m.customProgramCacheKey = () => near() + 'f'; }   // (terrain-far.js: programs of their own)
   return m;
 }
