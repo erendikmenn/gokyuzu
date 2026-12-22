@@ -8,7 +8,7 @@ const read = path => JSON.parse(readFileSync(file(path), 'utf8'));
 const region = read('data/tr/region.json');
 const fields = read('data/tr/runways.json').airports;
 const ist = read('data/ist/runways.json').airports;
-assert.deepEqual(fields.slice(0, ist.length), ist, 'İstanbul threshold data must remain identical');
+for (const [k, own] of ist.entries()) for (const key of Object.keys(own)) assert.deepEqual(fields[k][key], own[key], 'İstanbul threshold data must remain identical');
 assert.deepEqual(region.originUTM, read('data/ist/region.json').originUTM);
 assert.equal(region.crs, read('data/ist/region.json').crs);
 const utm = createUtm(region.crs);
@@ -76,25 +76,59 @@ for (const [id, near, runwayCount] of [['LTAC', [33.0, 40.12], 3], ['LTBJ', [27.
   assert.ok(data.length > 400000);
   assert.equal(meta.bin, id.toLowerCase() + '.bin');
 }
-const club = fields.find(f => f.icao === 'LTBL');
-assert.ok(club.fictional && club.name.includes('Çiğli'));
-assert.deepEqual(club.runways.flatMap(r => r.ends.map(e => e.ident)), ['09', '27']);
-if (existsSync(file('assets/tr/airports/manifest.json'))) {
-  const manifest = read('assets/tr/airports/manifest.json');
-  assert.ok(manifest.airports.includes('ltbl'));
-  assert.equal(manifest.buildings.ltbl, 'ltbl_buildings.glb');
-  const base = 'assets/tr/airports/';
-  const meta = read(base+'ltbl.json');
-  assert.deepEqual(meta.origin, [club.center.x, club.center.z]);
-  assert.ok(meta.fictional && meta.buildings.filter(b => b.kind === 'hangar').length === 6);
-  for (const b of meta.buildings) {
-    assert.ok(b.obb.every(Number.isFinite) && b.poly.every(([,z]) => z < -180));
-    if (b.kind === 'hangar') assert.ok(b.door_edge >= 0);
+// ---- the whole table: every civil and military field with a published or surveyed runway, and Northern Cyprus
+const { minX, minZ, maxX, maxZ } = region.local, facts = read('data/tr/airfields.json').airfields;
+assert.equal(fields.length, 81);
+assert.equal(new Set(fields.map(f => f.icao)).size, 81);
+assert.deepEqual(facts.map(f => f.icao).sort(), fields.map(f => f.icao).sort());
+assert.deepEqual(fields.filter(f => f.icao.startsWith('LC')).map(f => f.icao).sort(), ['LCEN', 'LCGK'], 'Ercan and Geçitkale');
+assert.ok(facts.every(f => f.source && f.runways.length), 'every field names its source');
+const wrap = d => ((d + 540) % 360) - 180, use = { sivil: 0, askeri: 0, ortak: 0 };
+for (const f of fields) {
+  use[f.use]++;
+  assert.ok(f.name && f.city && f.military === (f.use === 'askeri'), f.icao);
+  for (const r of f.runways) {
+    const [a, b] = r.ends, name = f.icao + ' ' + r.id;
+    assert.ok([a.ident + '/' + b.ident, b.ident + '/' + a.ident].includes(r.id), name);
+    // the zone 35 grid stretches towards the east: 2.8 % at the Iranian border
+    const grid = .9996 * (1 + ((r.center.x + region.originUTM[0] - 5e5) / 6.38e6) ** 2 / 2);
+    if (r.published && r.published > 1400) assert.ok(Math.abs(r.length / grid / r.published - 1) < .012, `${name} as long as published: ${(r.length / grid).toFixed(0)} m, ${r.published} m`);
+    assert.ok(Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - r.length) < .6 && r.width >= 18 && r.width <= 60, name);
+    assert.ok(Math.abs(wrap(a.headingTrue - b.headingTrue)) > 179.9, name + ' ends face each other');
+    for (const e of r.ends) {
+      assert.ok(e.x > minX && e.x < maxX && e.z > minZ && e.z < maxZ, name + ' on the map');
+      const off = Math.abs(wrap(e.headingGeo - parseInt(e.ident, 10) * 10));
+      assert.ok(e.headingGeo === undefined || off < 21, `${name} ${e.ident}: named after its direction (${off.toFixed(0)}° with the variation)`);
+      assert.ok(e.elevation > -5 && e.elevation < 2200 && Math.abs(e.elevation - f.elevation) < 45, name + ' height');
+      if (e.endElevation !== undefined) assert.ok(e.displaced > 0 && Math.abs(e.endElevation - e.elevation) < 6, name);
+      if (e.glideslope !== undefined) assert.ok(e.glideslope >= 2.5 && e.glideslope <= 4.5, name);
+    }
   }
-  assert.equal(meta.floods.length, 8);
-  assert.ok(existsSync(file(base+meta.bin)) && existsSync(file(base+manifest.buildings.ltbl)));
 }
-console.log('PASS regional airfields share one grid with six added strips and twelve ends');
+assert.deepEqual(use, { sivil: 43, askeri: 20, ortak: 18 });
+const cigli = fields.find(f => f.icao === 'LTBL');
+assert.ok(!cigli.fictional && cigli.name.includes('Çiğli') && cigli.military);
+assert.deepEqual(cigli.runways.flatMap(r => r.ends.map(e => e.ident)), ['17', '35']);
+
+// ---- what was built from it
+if (existsSync(file('assets/tr/airports/manifest.json'))) {
+  const base = 'assets/tr/airports/', manifest = read(base + 'manifest.json'), zones = read(base + 'exclusions.json').airports;
+  assert.deepEqual([...manifest.airports].sort(), fields.map(f => f.icao.toLowerCase()).sort());
+  let halls = 0;
+  for (const f of fields) {
+    const id = f.icao.toLowerCase();
+    if (ist.some(other => other.icao === f.icao)) continue;
+    const meta = read(base + id + '.json');
+    assert.ok(Math.hypot(meta.origin[0] - f.center.x, meta.origin[1] - f.center.z) < 2500, id + ': local to its own field');
+    assert.ok(existsSync(file(base + meta.bin)) && existsSync(file(base + manifest.buildings[id])), id + ' has a layout and buildings');
+    assert.ok(zones[f.icao]?.zones.length, id + ' keeps the city and the forest out');
+    assert.ok(meta.structures.some(s => s.kind.startsWith('tower')) || f.icao === 'LTBW', id + ' has a tower');
+    if (meta.buildings.some(b => b.kind === 'terminal')) halls++;
+    for (const b of meta.buildings) assert.ok(b.poly.every(p => p.every(Number.isFinite)), id);
+  }
+  assert.ok(halls >= 55, halls + ' passenger halls');
+}
+console.log('PASS regional airfields: 81 fields, ' + fields.flatMap(f => f.runways).length + ' runways on one grid');
 
 // Metadata and the binary buffers have to be from the same bake. A stale
 // buffer can otherwise drop the entire airport without an HTTP error.
