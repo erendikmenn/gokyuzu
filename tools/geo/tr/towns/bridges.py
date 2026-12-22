@@ -78,7 +78,7 @@ def main():
             off = np.interp(s-middle, q[:, 0], q[:, 1])
             right = np.array([-axis[1], axis[0]])
             height = np.array([ground.height(*(mean+axis*v+right*w)) for v, w in zip(s, off)])
-        out[key] = dict(name=name, osm=[w for w, _ in deck], x=round(float(o[0]), 2), z=round(float(o[1]), 2),
+        out[key] = dict(name=name, osm=[w for w, _ in deck]+list(APPROACH.get(key, ((),))[0]), x=round(float(o[0]), 2), z=round(float(o[1]), 2),
                         heading=round(math.atan2(axis[0], -axis[1]), 6), s0=round(float(a0-middle), 1), s1=round(float(a1-middle), 1), bend=bend[::-1],
                         ground=[[round(float(v-middle), 1), round(float(h), 1)] for v, h in zip(s, height)])
     note = 'Suspension bridges of map tr: middle of the main span (grid x, z), heading of the axis (rad from north), deck ends, ground along the bridge, offset of a bent approach [s, metres to the right]. Made by tools/geo/tr/towns/bridges.py. © OpenStreetMap contributors, ODbL.'
