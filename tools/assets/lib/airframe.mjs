@@ -193,8 +193,10 @@ export class Airframe {
         prim.setAttribute('POSITION', attr('VEC3', new Float32Array(p)));
         prim.setAttribute('NORMAL', attr('VEC3', new Float32Array(n)));
         if (uv.length) prim.setAttribute('TEXCOORD_0', attr('VEC2', new Float32Array(uv)));
-        if (!c.every(v => v === 1)) prim.setAttribute('COLOR_0', attr('VEC3', new Uint8Array(c.map(v =>
-          Math.round(255 * Math.max(0, Math.min(1, v)))))).setNormalized(true));
+        // (fine: 16 bits, for dark tints; linear colour has few steps there)
+        const [Ints, top] = this.materials.get(name).fine ? [Uint16Array, 65535] : [Uint8Array, 255];
+        if (!c.every(v => v === 1)) prim.setAttribute('COLOR_0', attr('VEC3', new Ints(c.map(v =>
+          Math.round(top * Math.max(0, Math.min(1, v)))))).setNormalized(true));
         mesh.addPrimitive(prim);
         triangles += i.length / 3;
         draws++;
