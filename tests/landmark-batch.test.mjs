@@ -57,15 +57,24 @@ for (const { m, group } of meshes) {
   batch.refresh(m);
 }
 check();
-// a still scene uploads nothing: the draw list texture changes with the visibility only
+// only what the camera sees is drawn, and the draw list is uploaded only when that changes (not in every render)
 {
-  const cam = new THREE.PerspectiveCamera(), draw = () => { b.onBeforeRender({ isWebGPURenderer: false }, null, cam, b.geometry, b.material); return b._indirectTexture.version; };
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 1, 1e5), at = (m) => new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
+  const look = (m) => { cam.position.copy(at(m)).add(new THREE.Vector3(0, 40, 300)); cam.lookAt(at(m)); cam.updateMatrixWorld(true); };
+  const draw = () => { b.onBeforeRender({ isWebGPURenderer: false }, null, cam, b.geometry, b.material); return b._indirectTexture.version; };
+  look(meshes[3].m);
   const v = draw();
   assert.equal(b._multiDrawCount, 1);
-  cam.rotation.y = 2; cam.updateMatrixWorld(true);
-  assert.equal(draw(), v, 'no upload when the camera turns');
-  batch.show(meshes[4].m, true);
-  assert.ok(draw() > v); assert.equal(b._multiDrawCount, 2);
+  cam.rotation.y += 0.05; cam.updateMatrixWorld(true);
+  assert.equal(draw(), v, 'still in the view: no upload when the camera turns a little');
+  cam.rotation.y += Math.PI; cam.updateMatrixWorld(true);
+  assert.ok(draw() > v); assert.equal(b._multiDrawCount, 0, 'behind the camera: not drawn');
+  const w = draw();
+  assert.equal(draw(), w);
+  batch.show(meshes[3].m, false); batch.show(meshes[4].m, true); look(meshes[4].m); draw();
+  assert.equal(b._multiDrawCount, 1, 'hidden stays hidden in the view');
+  batch.show(meshes[3].m, true); draw();
+  assert.equal(b._multiDrawCount, 2, 'shown again while it is in the view');
 }
 // a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
 {
