@@ -206,8 +206,8 @@ function glazing(a) {
     const v=.04+.92*j/24, p=inner(.474+du(d),v,.9352), q=inner(.474+du(d),v,.9315);
     a.rod(part,'solid','#5b626a',p,q,.0042,{sides:6});
   }
-  a.grid(part,'solid','#141619',8,24,(u,v)=>inner(blend(shut,.998,u),v,.982));
-  a.grid(part,'solid','#1b1e22',24,1,(v,t)=>inner(shut,v,blend(.982,.87,t)),{reverse:true});
+  a.grid(part,'solid','#141619',8,24,(u,v)=>inner(blend(shut,.985,u),v,.94));
+  a.grid(part,'solid','#1b1e22',24,1,(v,t)=>inner(shut,v,blend(.985,.87,t)),{reverse:true});
   a.node('eye_pilot',eye);
 }
 
