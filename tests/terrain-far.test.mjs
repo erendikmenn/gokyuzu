@@ -18,18 +18,18 @@ const sources = (far, batch) => {
 };
 for (const night of [0, 3]) for (const batch of [false, true]) {
   terrainMaterialState.night = night;
-  const near = sources(false, batch), far = sources(true, batch), patterns = [...near.fragmentShader.matchAll(/(?<![\w.])(p|vSfWorld\.xz) \/ \d+\.\d+/g)].length;
+  const near = sources(false, batch), far = sources(true, batch), patterns = [...near.fragmentShader.matchAll(/(?<![\w.])(p|vSfWorld\.xz) \/ /g)].length;
   assert.ok(!near.fragmentShader.includes('uSfAnchor') && !near.vertexShader.includes('uSfAnchor') && near.key !== far.key);
   assert.ok(patterns >= 10, patterns + ' patterns');
-  assert.equal([...far.fragmentShader.matchAll(/\+ fract\((SF_R\d \* )?uSfAnchor \/ \d+\.\d+\)/g)].length, patterns, 'every pattern has its phase');
-  assert.ok(!/vSfWorld\.xz \/ \d|sfWaveSlope\(vSfWorld|dFd[xy]\(vSfWorld/.test(far.fragmentShader));
+  assert.equal([...far.fragmentShader.matchAll(/\+ fract\((SF_R\d \* )?uSfAnchor \/ (?:\d+\.\d+|\w+|\([^()]*\))\)/g)].length, patterns, 'every pattern has its phase');
+  assert.ok(!/vSfWorld\.xz \/|sfWaveSlope\(vSfWorld|dFd[xy]\(vSfWorld/.test(far.fragmentShader));
   assert.ok(far.vertexShader.includes('vSfNear = transformed.xz') && far.vertexShader.includes('instanceMatrix[3].xz + ') === batch);
 }
 terrainMaterialState.night = 0;
 
 // the same pattern in the GPU's numbers: steps of centimetres become less than a millimetre, wherever it is read
 const f = Math.fround, anchor = new THREE.Vector2(), wrap = (v) => v - Math.floor(v), off = (a, b) => { const d = Math.abs(a - b) % 1; return Math.min(d, 1 - d); };
-assert.throws(() => setAnchor(anchor, undefined, 0));
+setAnchor(anchor, 16500, 0); setAnchor(anchor, undefined, 0); assert.equal(anchor.x, 16384);   // (a frame without a camera)
 for (const x0 of [-262144, 341000, 1277534, 1444000]) for (const T of [7.9, 23, 97, 2900]) {
   let world = 0, near = 0, first = null;
   setAnchor(anchor, x0, 0);

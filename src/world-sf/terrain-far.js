@@ -8,15 +8,15 @@ const RASTER = 8192;
 export const isFar = (region) => { const r = region?.local; return !!r && Math.max(-r.minX, r.maxX, -r.minZ, r.maxZ) > 262144; };
 
 export function setAnchor(anchor, x, z) {
-  if (!Number.isFinite(x + z)) throw new Error('far ground: no camera position');   // (NaN: the patterns would be gone without a word)
+  if (!Number.isFinite(x + z)) return;   // (a frame without a camera keeps the last corner)
   anchor.set(Math.round(x / RASTER) * RASTER, Math.round(z / RASTER) * RASTER);
 }
 
 const VERTEX = (batch) => `
 vSfNear = transformed.xz + (${batch ? 'instanceMatrix[3].xz + ' : ''}(modelMatrix[3].xz - uSfAnchor));
 `;
-/** pattern coordinates: [SF_Rn * ] position / period, the form every texture of the ground is read in */
-const phase = (code, position, near) => code.replace(new RegExp(`(SF_R\\d \\* )?(?<![\\w.])${position} / (\\d+\\.\\d+)`, 'g'),
+/** pattern coordinates: [SF_Rn * ] position / period, the form every texture of the ground is read in; the period is a number, a name or a bracket */
+const phase = (code, position, near) => code.replace(new RegExp(`(SF_R\\d \\* )?(?<![\\w.])${position} / (\\d+\\.\\d+|[A-Za-z_]\\w*(?![\\w.(])|\\([^()]*\\))`, 'g'),
   (_, turn = '', period) => `(${turn}${near} / ${period} + fract(${turn}uSfAnchor / ${period}))`);
 
 /** The ground's shaders (terrain-material.js, already put together) with their patterns read near the camera. */

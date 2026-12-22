@@ -47,11 +47,11 @@ export function halve(tile, T) {
 export function createNightRings({ base, meta, atlas, renderer, uniforms, load }) {
   const { path, tile, cells, origin: [x0, z0], tiles } = meta.rings;
   const W = atlas.image.width >> 1, half = W < tile * 4, T = half ? tile >> 1 : tile;
-  const rings = cells.map((c, k) => ({ k, T, cell: half ? c * 2 : c, side: W * (half ? c * 2 : c), x0, z0, has: tileSet(tiles[k]), at: null, slot: 0 }));
+  const rings = cells.map((c, k) => ({ k, T, cell: half ? c * 2 : c, side: W * (half ? c * 2 : c), x0, z0, has: tileSet(tiles[k]), at: null, slot: 0, wait: 0 }));
   const cache = new Map();             // 'ring/i_j' → { bytes | null, used }
   const strip = new THREE.DataTexture(new Uint8Array(W * (W / STRIP) * 2), W, W / STRIP, THREE.RGFormat, THREE.UnsignedByteType);
   strip.unpackAlignment = 2;
-  let spare = 1, job = null, tick = 0, failed = 0;
+  let spare = 1, job = null, tick = 0;
   const place = new THREE.Vector2();
 
   function tilesOf(ring, at) {
@@ -75,8 +75,8 @@ export function createNightRings({ base, meta, atlas, renderer, uniforms, load }
   function start(ring, at) {
     const need = tilesOf(ring, at), mine = job = { ring, at, need, tiles: null, y: 0 };
     tick++;
-    Promise.all(need.map(([i, j]) => get(ring, i, j))).then((t) => { mine.tiles = t; failed = 0; },
-      () => { if (job === mine) job = null; failed = performance.now(); });   // (the ring in use, or the country's own light, stays)
+    Promise.all(need.map(([i, j]) => get(ring, i, j))).then((t) => { mine.tiles = t; },
+      () => { if (job === mine) job = null; ring.wait = performance.now() + 5000; });   // (the ring in use, or the country's own light, stays)
   }
   function write() {
     const { ring, at, need, tiles: bytes } = job, rows = W / STRIP, out = strip.image.data;
@@ -102,8 +102,11 @@ export function createNightRings({ base, meta, atlas, renderer, uniforms, load }
     /** Once per frame with the camera's place. */
     update(x, z) {
       if (job) { if (job.tiles) write(); return; }
-      if (failed && performance.now() - failed < 5000) return;   // (a lost connection is asked again)
-      for (const ring of rings) { const at = ringOrigin(ring, x, z); if (at) { start(ring, at); return; } }
+      const now = performance.now();
+      for (const ring of rings) {
+        const at = now >= ring.wait && ringOrigin(ring, x, z);   // (a lost connection is asked again; the other ring goes on meanwhile)
+        if (at) { start(ring, at); return; }
+      }
     },
   };
 }
