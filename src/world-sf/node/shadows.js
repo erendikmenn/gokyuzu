@@ -19,13 +19,24 @@
 // a draw's full refresh then runs after the shadow pass in its updateBefore has resized the targets; the bumps in the
 // pass itself are a fallback (a draw that only got the shared refresh catches up one frame later).
 import { DepthTexture, GreaterEqualCompare, LessEqualCompare, Matrix4 } from 'three/webgpu';
-import { If, float, mix, normalWorld, positionView, reference, renderGroup, shadowPositionWorld, smoothstep, uniform, vec4 } from 'three/tsl';
+import { Fn, If, float, mix, normalWorld, positionView, reference, renderGroup, shadowPositionWorld, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 import { invalidateBindings } from '../../core/node-ports.js';
+import { grainShadows } from '../../core/smooth-shadows.js';
 
 // atlas uv of cascade i → uv of its own target
 const TILE = [0, 1].map((i) => new Matrix4().set(2, 0, 0, -i, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
 const keepFar = new Matrix4();
+
+/** Tent over 3 × 3 texels, four bilinear compares: src/core/smooth-shadows.js in TSL. */
+const tentFilter = Fn(({ depthTexture, shadowCoord, shadow }) => {
+  const mapSize = reference('mapSize', 'vec2', shadow).setGroup(renderGroup);
+  const texel = shadowCoord.xy.mul(mapSize).toVar(), corner = texel.add(0.5).floor().toVar(), f = texel.add(0.5).sub(corner).toVar();
+  const w0 = float(3).sub(f.mul(2)).toVar(), w1 = f.mul(2).add(1).toVar();
+  const a = corner.sub(1.5).add(float(2).sub(f).div(w0)).div(mapSize).toVar(), b = corner.add(0.5).add(f.div(w1)).div(mapSize).toVar();
+  const lit = (x, y) => texture(depthTexture, vec2(x, y)).compare(shadowCoord.z);
+  return lit(a.x, a.y).mul(w0.x.mul(w0.y)).add(lit(b.x, a.y).mul(w1.x.mul(w0.y))).add(lit(a.x, b.y).mul(w0.x.mul(w1.y))).add(lit(b.x, b.y).mul(w1.x.mul(w1.y))).div(16);
+});
 
 class EcoSunShadowNode extends SunShadowNode {
   static get type() { return 'EcoSunShadowNode'; }
@@ -126,6 +137,7 @@ class EcoSunShadowNode extends SunShadowNode {
 export function createNodeShadowEconomy(renderer, sun) {
   const q = new URLSearchParams(location.search);
   const state = { cascades: 2, skipFar: false, farValid: false, colour: q.get('shadowcolor') === '1' };
+  if (!grainShadows) sun.shadow.filterNode = tentFilter;
   sun.shadow.shadowNode = new EcoSunShadowNode(sun, state);   // (read by three when it first builds a lit material)
   let alternate = q.get('shadowfar') !== '1', frame = 0;
   return {

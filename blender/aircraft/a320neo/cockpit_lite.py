@@ -91,10 +91,8 @@ def lite_lining(col, mat):
     cutters = []
     for side in (1, -1):
         for wn in ('ws', 'slide', 'fixed'):
-            prm = LY.ck_window_params(wn, side)
-            if side < 0:
-                prm = prm[::-1]
-            cutters.append(CK.radial_prism(CK.densify(prm, 6), col))
+            prm = LY.ck_window_outline(wn, side, per_edge=3, per_corner=3)
+            cutters.append(CK.radial_prism(prm[::side], col))
     cut = geo.join(cutters, 'litecut')
     geo.boolean(o, cut, 'DIFFERENCE', 'EXACT')
     bpy.data.objects.remove(cut, do_unlink=True)

@@ -12,15 +12,15 @@ const rig = createRig(root);
 rig.update(0, {});
 const m = windowPane.material;
 const glass = () => [m.side, m.opacity, m.roughness];
-assert.deepEqual(glass(), [FrontSide, .82, .05]);
+assert.deepEqual(glass(), [FrontSide, .62, .05]);
 
 const pending = Promise.resolve();
 const compile = () => {
-  assert.deepEqual(glass(), [DoubleSide, .82, .05]);
+  assert.deepEqual(glass(), [DoubleSide, .62, .05]);
   return pending;
 };
 assert.equal(rig.compileBothGlassSides(compile), pending);
-assert.deepEqual(glass(), [FrontSide, .82, .05], 'restore before the asynchronous compile finishes');
+assert.deepEqual(glass(), [FrontSide, .62, .05], 'restore before the asynchronous compile finishes');
 assert.throws(() => rig.compileBothGlassSides(() => { throw new Error('lost'); }), /lost/);
 assert.equal(m.side, FrontSide);
 rig.setView('cockpit');
@@ -28,6 +28,6 @@ assert.deepEqual(glass(), [DoubleSide, .10, .02]);
 assert.deepEqual(rig.compileBothGlassSides(glass), glass());
 assert.equal(m.side, DoubleSide);
 rig.setView('exterior');
-assert.deepEqual(glass(), [FrontSide, .82, .05]);
+assert.deepEqual(glass(), [FrontSide, .62, .05]);
 assert.equal(createRig(new Group()).compileBothGlassSides(() => 7), 7, 'stand-in without the pane');
 console.log('PASS both A320 glass programs, original material restored before drawing');
