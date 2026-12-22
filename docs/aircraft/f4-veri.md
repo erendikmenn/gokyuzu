@@ -444,6 +444,8 @@ Fotoğraflar arası pozlama farkı büyük. Önerilen taban rengi ölçümlerin 
 
 **Oyun için ekranlar** (F-16 düzeni: `screen_*` düğümleri): `screen_hud: 'f4.hud'`, `screen_mfd_L: 'f4.mfd'`, `screen_rwr: 'f4.rwr'`, `screen_aoa` isteğe bağlı. `screen_ded` yok. Diğer kadranlar NF-5'teki gibi çizilmiş ibreli atlas parçası olur. MFD için `f16.mfd` çizeri yeşil paletle yeniden kullanılabilir.
 
+**Ön cam göstergesinin ölçüsü.** Resim, cama pilotun gözünden derece derece yerleşir (`instruments.js` `hudView`, `cockpit_layout.py` `HUD_VIEW`): üst kenar burun ekseninin 1.2° üstünde, 16.9° yüksek, 19.27° geniş. Ölçek, uçuş yolu işaretinin 19.2 birimlik yaklaşma açısında (11.9°) hâlâ serbest kaldığı en büyük ölçektir. Gerçek göstergenin görüş alanı yayımlanmamış; bu değerler camın modeldeki boyundan gelir (tahmin). Denetim: `node tools/assets/f4/hud.mjs` göz ışınını her açıda camla kesiştirir, 0.2°'den büyük sapmada ve baş aşağı ekranda hata verir.
+
 ## 13. Hazır modeller
 
 Hiçbir model indirilmedi, yalnız herkese açık sayfa bilgisi ve küçük resimler görüldü. **F-4E 2020'nin hazır özgür modeli bulunamadı. Hiçbiri doğrudan kullanıma uygun değil; kendi betiğimizle yapılması önerilir.**
