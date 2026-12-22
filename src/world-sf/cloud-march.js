@@ -134,23 +134,23 @@ ${MEET_GLSL}void main() {
     if (t >= end || T < 0.03) break;
     vec3 p = uCam + dir * t; p.y += a * t * t;
     vec4 m = bodyAt(p);
-    float fp = t * uPixel, least = max(7.0, fp * 1.1);
+    float fp = t * uPixel, least = max(7.0, fp * 1.1), coarse = smoothstep(4.0, 9.0, fp);   // (coarse: 0 near, 1 from about 6 km on, where a longer step is not seen. Close by it shows as lines on the cloud)
     if (m.x > 0.0) {   // clear air: as far as nothing can be, and at least a little (the visible skin lies deeper in a body than that)
       t += max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, max(40.0, t * 0.003)); fresh = true; afar = -1.0; continue;
     }
     float crease, fibre, soft, d = skin(p, m, fp, crease, fibre, soft);
-    if (d > 0.0) { t += max(d * 0.95, least * 2.0); continue; }
-    float ds = max(least, (12.0 + min(-d, 260.0) * 0.28) * (1.0 + 5.0 * m.z) + fp) * mix(2.4, 1.0, smoothstep(0.1, 0.8, T));   // (ice is thin: a long step crosses no more of it than a short one of the rest; and what lies behind most of a cloud may be coarse)
+    if (d > 0.0) { t += max(d * mix(0.85, 0.95, coarse), least * mix(1.5, 2.0, coarse)); continue; }
+    float ds = max(least, (mix(10.0, 12.0, coarse) + min(-d, 260.0) * mix(0.2, 0.28, coarse)) * (1.0 + 5.0 * m.z) + fp) * mix(1.0 + 1.4 * coarse, 1.0, smoothstep(0.1, 0.8, T));   // (ice is thin: a long step crosses no more of it than a short one of the rest; and what lies behind most of a cloud may be coarse)
     if (fresh) { fresh = false; t += ds * dither; continue; }   // (every ray enters the cloud at another depth: else the steps show as contour lines)
     float k = thickness(d, m, fp, soft) * fibre;
     if (k > 1e-5) {
       int l = max(levelAt(p, 0.0), levelAt(p + uKeyDir * 2600.0, 0.0));   // (the steps must not run out of the volume: it wraps around)
       // towards the light: the near lobes step by step, then the bodies in longer steps, what lies kilometres away from the volume
       float od = 0.0, s = 16.0 + fp * 0.7, u = s * (0.35 + 0.5 * dither), c2, f2, s2;
-      int near = m.z > 0.4 || T < 0.35 ? 1 : T < 0.7 ? 2 : 3;   // (the less of it one sees, the less it needs)
+      int near = m.z > 0.4 || T < 0.35 * coarse ? 1 : T < 0.7 * coarse ? 2 : 3;   // (the less of it one sees, the less it needs)
       for (int j = 0; j < near; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += thickness(skin(q, n, j == 0 ? fp : 99.0, c2, f2, s2), n, fp, s2) * f2 * s; u += s * 0.5; s *= 2.1; u += s * 0.5; }
       // (the far part changes over hundreds of metres: every other step takes over what the one before it found, and a flash's light with it)
-      bool anew = afar < 0.0;
+      bool anew = afar < 0.0 || coarse < 0.5;
       if (anew) { afar = 0.0; for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); afar += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; } afar += lightAt(p + uKeyDir * u).x; od += afar; }
       else { od += afar; afar = -1.0; }
       vec4 here = lightAt(p);
