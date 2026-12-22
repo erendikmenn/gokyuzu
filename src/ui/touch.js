@@ -744,7 +744,8 @@ function createControls(hudRoot, { input, hud, getState }) {
     html.setProperty('--gkx-mid-b', `${Math.round(Bm)}px`);
     html.setProperty('--gkx-top', `${Math.round(T + B + gap)}px`);
     if (hud && hud.setTouchLayout) {
-      hud.setTouchLayout({ left: L, right: R + sw + gap, top: T + B + gap, bottom: H - Math.min(row1, st.hy + zTop - st.R) + gap });
+      hud.setTouchLayout({ left: L, right: R + sw + gap, top: T + B + gap, bottom: H - Math.min(row1, st.hy + zTop - st.R) + gap,
+        tape: Math.min(W / 2 - (xl - gap), xv - W / 2) - 4 });
     }
     // phones: the top banner fits between the HUD's speed and altitude columns
     const tapes = hudRoot.querySelectorAll('.gkh-layer .gkh-tape');
