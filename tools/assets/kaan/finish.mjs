@@ -74,9 +74,9 @@ function trim(a) {
     [0, 1.68, -4.32], [0, 1.865, -4.121], [0, 1.855, -3.998], [0, 1.63, -3.89],
   ];
   const left = fin.map(([x, y, z]) => [x - .025, y, z]), right = fin.map(([x, y, z]) => [x + .025, y, z]);
-  a.quad(part, 'solid', '#dce4ec', left);
-  a.quad(part, 'solid', '#cedbe4', right, { reverse: true });
-  for (let i = 0; i < 3; ++i) a.quad(part, 'solid', '#e6e8e7', [left[i], right[i], right[i + 1], left[i + 1]]);
+  a.quad(part, 'solid', '#dce4ec', left, { reverse: true });
+  a.quad(part, 'solid', '#cedbe4', right);
+  for (let i = 0; i < 3; ++i) a.quad(part, 'solid', '#e6e8e7', [left[i], right[i], right[i + 1], left[i + 1]], { reverse: true });
   a.node('light_beacon_top', [0, 1.767, -3.72]);
   a.node('light_beacon_bottom', [0, -1.105, -.3]);
   a.node('light_tail', [0, .251, 7.57]);
