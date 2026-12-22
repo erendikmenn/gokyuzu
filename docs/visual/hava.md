@@ -83,3 +83,19 @@ In a cloud the light is shaded by what lies between it and the point: four sampl
 flat wall. No storm is equally thick everywhere, so the glow from within shows in windows, as on photographs. The samples are only taken while something shines.
 The channel is drawn over clouds and rain, as bars with a glow round them, and asks the clouds' own picture what stands before it.
 Thunder follows at 340 m/s and is heard up to 22 km.
+
+## The air (not wired in yet)
+
+`src/flight/weather-field.js` and its bit-exact twin `rust/gokyuzu-fdm/src/weather_field.rs` (with `cloud_field.rs`) answer for any place: the air's
+velocity with its gusts, how strong the gusts are, how deep in a cloud, rain, snow, ice, and how wet the ground is. They read the list the picture is
+made of, puff by puff, so the shaking begins where the cloud does. No flight model asks them yet.
+
+- Rising air: small clouds 2-7 m/s, towers 5-13, storms 14-22, over an edge of 100 to 250 m. Falling air in a storm's rain 7-13 m/s, which spreads out
+  over the ground. Nothing blows through the ground.
+- Gusts are smooth noise in space (eddies of 420, 150 and 55 m), without state or time: the same seed is the same flight, and a wing tip that is asked for
+  its own place feels another gust than the tail.
+- Rough air reaches 20 NM around a storm. Airports keep their 14 km without low cloud and get a light chop at most.
+- `gripOf(wet)`: landing distance x 1.32 on a wet runway, x 1.74 with standing water.
+
+One file, `rust/gokyuzu-fdm/tests/weather_field.txt`, holds the sums over 12,000 places for each of eight weathers; the JS test and the Rust test both
+check against it.
