@@ -4,6 +4,9 @@
 import * as THREE from 'three';
 import { stowedParts } from '../stowed.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { flameGeometry, flameMaterial } from '../airshow-rig.js';
+import { bindArms } from '../cockpit-arms.js';
+import { batchParts, movingParts } from '../cockpit-parts.js';
 
 // URLs are resolved against this module so they work from index.html and from dev/ pages alike.
 const asset = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -37,6 +40,9 @@ const MAX = {
   tvc: 20, nozzleOpen: 9, canopy: 38, noseGear: 96, mainGear: 92, noseDoor: 88, mainDoor: 85,
 };
 
+// moving parts of the detailed cockpit; the crew's gloves and boots hang on them (blender/common/crew_kit.py)
+const COCKPIT_PARTS = ['cockpit_stick', 'cockpit_throttle', 'cockpit_pedal_L', 'cockpit_pedal_R', 'cockpit_gear'];
+
 function radialTexture(inner = '#ffffff', mid = 'rgba(255,255,255,0.35)') {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -49,109 +55,34 @@ function radialTexture(inner = '#ffffff', mid = 'rgba(255,255,255,0.35)') {
   return t;
 }
 
-// ---------------------------------------------------------------- afterburner plume (volumetric-looking shader)
-// Nested flattened tubes along +Z (downstream). Density ~ view-facing term (thicker through the centre), colour ramp
-// blue-white core -> yellow -> orange, Mach-disk pinches (shock diamonds) on the inner core. Additive, no depth write.
-const PLUME_VS = `
-#include <common>
-#include <logdepthbuf_pars_vertex>
-varying vec3 vN; varying vec3 vV; varying vec2 vUv;
-void main() {
-  vUv = uv;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vN = normalize(normalMatrix * normal);
-  vV = normalize(-mv.xyz);
-  gl_Position = projectionMatrix * mv;
-  #include <logdepthbuf_vertex>
-}`;
-const PLUME_FS = `
-#include <common>
-#include <logdepthbuf_pars_fragment>
-uniform float uLevel; uniform float uTime; uniform float uCore; uniform float uSeed;
-uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC;
-varying vec3 vN; varying vec3 vV; varying vec2 vUv;
-void main() {
-  #include <logdepthbuf_fragment>
-  float v = vUv.y;
-  float facing = abs(dot(normalize(vN), normalize(vV)));
-  float thick = pow(facing, 1.6);
-  float fade = (1.0 - smoothstep(0.35, 1.0, v)) * smoothstep(0.0, 0.02, v);
-  vec3 col = mix(uColA, uColB, smoothstep(0.02, 0.22, v));
-  col = mix(col, uColC, smoothstep(0.22, 0.75, v));
-  float d = 0.0;
-  for (int k = 0; k < 6; k++) {
-    float c = 0.075 + float(k) * 0.105;
-    d += exp(-pow((v - c) / 0.034, 2.0)) * (1.0 - float(k) * 0.15);
-  }
-  float n = sin(uTime * 53.0 + v * 37.0 + uSeed) * sin(uTime * 31.0 - v * 23.0 + uSeed * 2.0);
-  float flick = 0.86 + 0.14 * n;
-  float a = uLevel * fade * thick * (0.7 + uCore * d * 1.3) * flick;
-  gl_FragColor = vec4(col * a, a);
-}`;
-
-function plumeGeometry(w0, h0, w1, h1, length, radial = 28, rings = 48, pinch = 0) {
-  // flattened (superelliptic) tube; uv.x around, uv.y along (0 at the nozzle exit)
-  const pos = [], nrm = [], uv = [], idx = [];
-  for (let j = 0; j <= rings; j++) {
-    const v = j / rings;
-    let sw = w0 + (w1 - w0) * Math.pow(v, 0.7), sh = h0 + (h1 - h0) * Math.pow(v, 0.7);
-    if (pinch > 0) {
-      const ph = ((v - 0.02) / 0.105) % 1;
-      const k = 1 - pinch * (1 - Math.abs(Math.cos(Math.PI * ph)));
-      sw *= k; sh *= k;
+// ---------------------------------------------------------------- afterburner
+// The layered flame of the airshow rig, one draw per engine, flattened to the F-22's rectangular nozzle and repainted after
+// photographs (blender/aircraft/f22/ref/SOURCES.json: rear34_ab, under_ab_vertical): bright inside the nozzle, behind it only
+// a faint pink-orange streak with reddish patches. Its disc-shaped nozzle glow stays off: the ab_glow plates are the F-22's.
+const FLAME_STRETCH = 1.65;     // (the streak ends about 5 m behind the flaps)
+function flameOfF22() {
+  const geo = flameGeometry({ radius: 0.46, throat: 0.4, depth: 0.5 });
+  const { aFlame, aHot, aCool, position } = geo.attributes;
+  const c = new THREE.Color(), pink = new THREE.Color(0xff7a5c), red = new THREE.Color(0xff3a34);
+  for (let i = 0; i < aFlame.count; i++) {
+    if (aFlame.getX(i) < 0.5) continue;
+    const patch = aFlame.getX(i) > 1.5;
+    if (patch) {                           // no shock diamonds: long patches of about the same strength all along the streak
+      const k = aFlame.getW(i);
+      aFlame.setY(i, 1.5 + 1.15 * k);
+      aFlame.setZ(i, 1.1 - 0.15 * k);
+      position.setZ(i, position.getZ(i) * 2.2);
+    } else {
+      aFlame.setY(i, aFlame.getY(i) * FLAME_STRETCH);
+      aFlame.setZ(i, aFlame.getZ(i) * 0.95);
     }
-    for (let i = 0; i <= radial; i++) {
-      const a = (i / radial) * Math.PI * 2;
-      const c = Math.cos(a), s = Math.sin(a);
-      const e = 0.6;
-      const x = Math.sign(c) * Math.pow(Math.abs(c), e) * sw / 2;
-      const y = Math.sign(s) * Math.pow(Math.abs(s), e) * sh / 2;
-      pos.push(x, y, v * length);
-      const nx = c / Math.max(sw, 1e-3), ny = s / Math.max(sh, 1e-3);
-      const l = Math.hypot(nx, ny) || 1;
-      nrm.push(nx / l, ny / l, 0);
-      uv.push(i / radial, v);
-    }
+    c.fromBufferAttribute(aHot, i).lerp(pink, patch ? 0.6 : 0.35); aHot.setXYZ(i, c.r, c.g, c.b);
+    c.fromBufferAttribute(aCool, i).lerp(red, 0.6); aCool.setXYZ(i, c.r, c.g, c.b);
   }
-  for (let j = 0; j < rings; j++) {
-    for (let i = 0; i < radial; i++) {
-      const a = j * (radial + 1) + i, b = a + radial + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  return g;
-}
-
-function makePlume(width, height, length, seed) {
-  const group = new THREE.Group();
-  const layers = [];
-  const add = (geo, colA, colB, colC, core, gain) => {
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: PLUME_VS, fragmentShader: PLUME_FS,
-      uniforms: {
-        uLevel: { value: 0 }, uTime: { value: 0 }, uCore: { value: core }, uSeed: { value: seed },
-        uColA: { value: new THREE.Color(...colA) }, uColB: { value: new THREE.Color(...colB) }, uColC: { value: new THREE.Color(...colC) },
-      },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    });
-    mat.customProgramCacheKey = () => 'f22-plume';   // (the node path's port key, docs/perf/webgpu-port.md)
-    const m = new THREE.Mesh(geo, mat);
-    m.frustumCulled = false;
-    m.renderOrder = 10;
-    m.castShadow = false;
-    group.add(m);
-    layers.push({ mat, gain });
-  };
-  // outer envelope, mid flame, inner core with shock diamonds
-  add(plumeGeometry(width * 1.02, height * 1.05, width * 0.9, height * 1.7, length), [1.0, 0.55, 0.25], [1.0, 0.42, 0.14], [0.8, 0.22, 0.06], 0.0, 0.55);
-  add(plumeGeometry(width * 0.9, height * 0.85, width * 0.45, height * 0.8, length * 0.8), [1.0, 0.85, 0.6], [1.0, 0.6, 0.25], [1.0, 0.35, 0.1], 0.3, 0.75);
-  add(plumeGeometry(width * 0.7, height * 0.6, width * 0.25, height * 0.3, length * 0.62, 24, 64, 0.45), [0.75, 0.8, 1.0], [1.0, 0.92, 0.75], [1.0, 0.6, 0.3], 1.0, 0.8);
-  return { group, layers };
+  geo.boundingBox.max.z *= FLAME_STRETCH;
+  geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+  geo.setDrawRange(geo.userData.glow, Infinity);
+  return geo;
 }
 
 export function createRig(gltfScene) {
@@ -181,7 +112,7 @@ export function createRig(gltfScene) {
     'ctl_rudder_L', 'ctl_rudder_R', 'ctl_lef_L', 'ctl_lef_R', 'canopy', 'gear_nose', 'gear_main_L', 'gear_main_R',
     'gear_door_nose_L', 'gear_door_nose_R', 'gear_door_main_L', 'gear_door_main_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
     'gear_nose_steer',
-    'nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', 'cockpit_stick', 'cockpit_throttle'];
+    'nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', ...COCKPIT_PARTS];
   for (const n of names) piv(n);
   const q = new THREE.Quaternion();
   const rotX = (n, angle) => {
@@ -195,8 +126,8 @@ export function createRig(gltfScene) {
   const canopy = node('canopy');
   const glassMeshes = [];
   const exteriorGlass = new THREE.MeshPhysicalMaterial({
-    name: 'f22_canopy_rt', color: 0x392f22, metalness: 0.68, roughness: 0.095,
-    transparent: true, opacity: 0.50, iridescence: 0.16, iridescenceIOR: 1.65,
+    name: 'f22_canopy_rt', color: 0xa5824a, metalness: 0.62, roughness: 0.095,
+    transparent: true, opacity: 0.42, iridescence: 0.16, iridescenceIOR: 1.65,
     iridescenceThicknessMinimum: 95, iridescenceThicknessMaximum: 155,
     specularColor: 0xffdeaa, envMapIntensity: 1.1, side: THREE.FrontSide, depthWrite: false,
   });
@@ -252,20 +183,25 @@ export function createRig(gltfScene) {
   const glow = [node('ab_glow_1'), node('ab_glow_2')].map((o) => {
     if (!o || !o.isMesh) return null;
     o.material = o.material.clone();
-    o.material.emissive = new THREE.Color(1.0, 0.42, 0.12);
+    o.material.emissive = new THREE.Color(1.0, 0.40, 0.07);     // (rear_ab_riat2010: yellow-orange, not white)
     o.material.emissiveIntensity = 0;
     o.castShadow = false;
     return o;
   });
+  const flameGeo = flameOfF22();
   const plumes = [1, 2].map((i) => {
     const p = localPos(`nozzle_${i}`) || new THREE.Vector3(i === 1 ? -0.7 : 0.7, 0, 7.4);
-    const holder = new THREE.Group();
-    holder.position.copy(p);
-    const pl = makePlume(0.90, 0.52, 5.5, i * 1.7);
-    holder.add(pl.group);
-    holder.visible = false;
-    object.add(holder);
-    return { holder, ...pl, level: 0 };
+    const flame = new THREE.Mesh(flameGeo, flameMaterial());
+    flame.name = 'flame_' + i;
+    flame.position.copy(p);
+    flame.position.z -= 0.45;              // it begins inside the nozzle, between the flaps
+    flame.scale.y = 0.56;
+    flame.visible = false;
+    flame.castShadow = false;
+    flame.renderOrder = 11;
+    flame.userData.ownGeometry = true;     // (freed with a stand-in rig, app/main.js disposeStandIn)
+    object.add(flame);
+    return flame;
   });
   const abLight = new THREE.PointLight(0xff8a3a, 0, 25, 2);
   const nz1 = localPos('nozzle_1'), nz2 = localPos('nozzle_2');
@@ -300,13 +236,15 @@ export function createRig(gltfScene) {
   mkSprite('light_beacon_bottom', new THREE.Color(1.0, 0.1, 0.05), 1.4);
   mkSprite('light_landing', new THREE.Color(1.0, 0.97, 0.9), 0.9);
   mkSprite('light_taxi', new THREE.Color(1.0, 0.97, 0.9), 0.7);
-  const landNode = node('light_landing');
-  const spot = new THREE.SpotLight(0xfff4e0, 0, 600, 0.22, 0.45, 1.6);
+  // The beam stands in the aircraft frame at the lamp's place with the gear down: its direction no longer depends on the
+  // leg, and it stays in the light list with the gear up (intensity 0).
+  const spot = new THREE.SpotLight(0xfff4e0, 0, 245, 0.23, 0.66, 1.64);
   spot.castShadow = false;
-  if (landNode) {
-    landNode.add(spot);
-    landNode.add(spot.target);
-    spot.target.position.set(0, -0.04, -1);   // local -Z = forward (Three), slightly down
+  const lamp = localPos('light_landing');
+  if (lamp) {
+    spot.position.copy(lamp);
+    spot.target.position.copy(lamp).add(new THREE.Vector3(0, -0.13, -3));
+    object.add(spot, spot.target);
   }
   const formation = node('formation_lights');
   if (formation) {
@@ -345,6 +283,7 @@ export function createRig(gltfScene) {
   const interiorLite = node('interior_lite');
   const pilot = node('pilot');
   let cockpitReady = !!interior;
+  let arms = null, parts = null, lightAt = null;  // forearms and shins, one draw for the moving parts, the host's cabin light
   // meshes that must never cast shadows (glass would darken the cockpit; plumes/glows are light)
   const noShadow = [];
   const bakedInterior = [];
@@ -356,7 +295,7 @@ export function createRig(gltfScene) {
       const o = node(n) || (interior && interior.getObjectByName(n));
       if (o) o.traverse((m) => { if (m.isMesh && (n !== 'canopy' || glassMeshes.includes(m))) noShadow.push(m); });
     }
-    for (const pl of plumes) pl.group.traverse((m) => { if (m.isMesh) noShadow.push(m); });
+    noShadow.push(...plumes);
   };
   collectNoShadow();
   const formationMeshes = [];
@@ -364,7 +303,7 @@ export function createRig(gltfScene) {
   const stickEuler = new THREE.Euler();
 
   // ---------------- state smoothing
-  const st = { t: 0, sb: 0, flap: 0, tvc: 0, open: [0.25, 0.25], ab: [0, 0], gear: 1, canopy: 0, strobe: 0 };
+  const st = { t: 0, sb: 0, flap: 0, tvc: 0, open: [0.25, 0.25], ab: [0, 0], gear: 1, canopy: 0, strobe: 0, handleUp: false, lever: 0 };
   let view = 'exterior';
 
   // per-frame constants (no allocations inside update)
@@ -414,10 +353,10 @@ export function createRig(gltfScene) {
     const buf = clamp(num(v.buffet), 0, 1) * 0.8 * Math.sin(st.t * 41) * Math.sin(st.t * 17.3);
     rotX('ctl_stabilator_R', (-ele * MAX.stab - ail * MAX.stabRoll + buf) * D2R);
     rotX('ctl_stabilator_L', (-ele * MAX.stab + ail * MAX.stabRoll - buf) * D2R);
-    // rudders (hinge axis points up: + = TE to the right) + toe-out speedbrake
+    // rudders (hinge axis points up: + = TE to the right = yaw to the right) + toe-out speedbrake
     const rs = st.sb * 25;
-    rotX('ctl_rudder_R', (-rud * MAX.rudder + rs) * D2R);
-    rotX('ctl_rudder_L', (-rud * MAX.rudder - rs) * D2R);
+    rotX('ctl_rudder_R', clamp(rud * MAX.rudder + rs, -MAX.rudder, MAX.rudder) * D2R);
+    rotX('ctl_rudder_L', clamp(rud * MAX.rudder - rs, -MAX.rudder, MAX.rudder) * D2R);
     // LEF: droop with AoA / flaps (negative = LE down). VisualState.aoa is in radians.
     const aoaDeg = num(v.aoa) / D2R;
     const lef = clamp(Math.max(st.flap * 0.8, (aoaDeg - 4) / 16), 0, 1) * MAX.lefDroop;
@@ -440,24 +379,22 @@ export function createRig(gltfScene) {
       const vec = st.tvc * MAX.tvc;
       rotX(FLAP_U[i], (-vec - open) * D2R);
       rotX(FLAP_L[i], (-vec + open) * D2R);
-      // glow + plume
-      const g = glow[i];
-      if (g) g.material.emissiveIntensity = 0.15 * thr + 5.5 * st.ab[i];
-      const pl = plumes[i];
-      const lvl = st.ab[i];
-      pl.holder.visible = lvl > 0.02;
-      if (pl.holder.visible) {
-        const flick = 0.95 + 0.05 * Math.sin(st.t * 57 + i * 1.7) * Math.sin(st.t * 23.3 + i);
-        const len = (0.45 + 0.55 * lvl) * flick;
-        pl.group.scale.set(0.85 + 0.15 * lvl, 0.8 + 0.2 * lvl + 0.15 * st.open[i], len);
-        pl.holder.rotation.x = -vec * D2R;     // plume follows the vectored flaps (TE up -> jet up)
-        for (const L of pl.layers) { L.mat.uniforms.uLevel.value = L.gain * clamp(lvl * 1.2, 0, 1); L.mat.uniforms.uTime.value = st.t; }
+      // nozzle heat: nothing near idle (N1 .68–.70), a dull red at high dry thrust, bright yellow-orange with afterburner
+      const g = glow[i], lvl = st.ab[i], n1 = clamp(num(e.n1, thr), 0, 1);
+      if (g) g.material.emissiveIntensity = 0.45 * clamp((n1 - 0.74) / 0.2, 0, 1) + 1.8 * lvl;
+      const flame = plumes[i], u = flame.material.uniforms;
+      flame.visible = lvl > 0.01 && view !== 'cockpit';
+      if (flame.visible) {
+        flame.rotation.x = -vec * D2R;     // the jet follows the vectored flaps (TE up -> jet up)
+        u.uTime.value = st.t + i * 1.37;
+        u.uAB.value = lvl;
       }
     }
-    abLight.intensity = 60 * (st.ab[0] + st.ab[1]) * (0.9 + 0.1 * Math.sin(st.t * 40));
+    abLight.intensity = 20 * (st.ab[0] + st.ab[1]) * (0.9 + 0.1 * Math.sin(st.t * 40));
 
     // ---- landing gear sequence (0 = up, 1 = down)
     const gear = clamp(num(v.gear, 1), 0, 1);
+    if (gear !== st.gear) st.handleUp = gear < st.gear;             // the handle moves first: read it from the direction
     st.gear = gear;
     const doorsNose = sstep(0.0, 0.22, gear);                       // nose doors stay open when down
     const leg = sstep(0.2, 0.85, gear);
@@ -497,14 +434,22 @@ export function createRig(gltfScene) {
     st.canopy += (can - st.canopy) * (1 - Math.exp(-dt * 6));
     rotX('canopy', st.canopy * MAX.canopy * D2R);
 
-    // ---- cockpit controls follow the inputs
-    if (pivots.cockpit_stick) {
-      q.setFromEuler(stickEuler.set(-ele * 12 * D2R, 0, -ail * 12 * D2R));
-      pivots.cockpit_stick.o.quaternion.copy(pivots.cockpit_stick.rest).multiply(q);
+    // ---- cockpit controls follow the inputs: stick aft = nose up, stick right = roll right, right pedal ahead = yaw right
+    if (view === 'cockpit') {
+      if (pivots.cockpit_stick) {
+        q.setFromEuler(stickEuler.set(ele * 0.2, 0, -ail * 0.2));
+        pivots.cockpit_stick.o.quaternion.copy(pivots.cockpit_stick.rest).multiply(q);
+      }
+      const e0 = eng[0] || NO_ENGINE;
+      const thr0 = clamp(num(e0.throttle ?? e0.n1), 0, 1);
+      rotX('cockpit_throttle', (-(thr0 - 0.5) * 36 - clamp(num(e0.afterburner), 0, 1) * 6) * D2R);
+      rotX('cockpit_pedal_R', rud * 0.2);
+      rotX('cockpit_pedal_L', -rud * 0.2);
+      st.lever += ((st.handleUp ? 1 : 0) - st.lever) * k;
+      rotX('cockpit_gear', st.lever * 0.95);              // modelled in DN
+      if (arms) arms();
+      if (parts) parts.update();
     }
-    const e0 = eng[0] || NO_ENGINE;
-    const thr0 = clamp(num(e0.throttle ?? e0.n1), 0, 1);
-    rotX('cockpit_throttle', (-(thr0 - 0.5) * 36 - clamp(num(e0.afterburner), 0, 1) * 6) * D2R);
 
     // ---- lights
     const L = v.lights || NO_ENGINE;
@@ -519,7 +464,7 @@ export function createRig(gltfScene) {
     setS('light_beacon_top', bflash > 0.01, bflash); setS('light_beacon_bottom', bflash > 0.01, bflash * 0.9);
     const gearDown = leg > 0.95;
     setS('light_landing', !!L.landing && gearDown); setS('light_taxi', !!L.taxi && gearDown);
-    spot.intensity = (L.landing && gearDown) ? 400 : (L.taxi && gearDown ? 120 : 0);
+    spot.intensity = (L.landing && gearDown) ? 410 : (L.taxi && gearDown ? 120 : 0);
     for (const o of formationMeshes) o.material.emissiveIntensity = nav ? 0.27 : 0;
   }
 
@@ -546,7 +491,7 @@ export function createRig(gltfScene) {
     cockpitScene.updateMatrixWorld(true);
     interior = cockpitScene.getObjectByName('interior') || cockpitScene;
     cockpitScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) { screens[o.name] = o; o.castShadow = false; } });
-    for (const n of ['cockpit_stick', 'cockpit_throttle']) {
+    for (const n of COCKPIT_PARTS) {
       const o = interior.getObjectByName(n);
       if (o) pivots[n] = { o, rest: o.quaternion.clone(), restPos: o.position.clone() };
     }
@@ -558,10 +503,28 @@ export function createRig(gltfScene) {
       sfd.material.emissiveIntensity = 1.2;
       sfd.material.toneMapped = false;
     }
+    arms = bindArms(interior);
+    parts = batchParts(interior, movingParts(interior, COCKPIT_PARTS));
     collectNoShadow();
     shadowFix = 0;
     cockpitReady = true;
     applyView();
+  }
+
+  /** The host's cabin light: daylight through the canopy, at night the dim warm flood as in the other cockpits (app/main.js). */
+  const DAY = new THREE.Color(0xfff6ea), NIGHT = new THREE.Color(0xffd6b6);
+  function illuminateCockpit(light, night) {
+    if (light !== lightAt) {
+      light.position.copy(eye.pilot);
+      light.position.y += 0.28;
+      light.position.z += 0.14;
+      lightAt = light;
+    }
+    const inside = view === 'cockpit', t = clamp(num(night), 0, 1);
+    light.intensity = inside ? 2.7 - 2.2 * t : 0;
+    if (!inside) return;
+    light.color.copy(DAY).lerp(NIGHT, t);
+    for (const m of bakedInterior) m.material.emissiveIntensity = 1 - 0.35 * t;
   }
 
   // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
@@ -582,7 +545,7 @@ export function createRig(gltfScene) {
 
   applyView();
   return {
-    object, eye, contacts, screens, bounds, update, setView, attachCockpit,
+    object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit,
     get cockpitReady() { return cockpitReady; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };

@@ -1,5 +1,6 @@
-// F-22A: autopilot descent, fuel flow.
+// F-22A: autopilot descent, fuel flow, moving parts of the model.
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { createPowerplant } from '../src/flight/fixedwing-engine.js';
 import { flyCase, CASES, KT } from './autopilot-scenarios.mjs';
@@ -37,4 +38,87 @@ for (const h of [0, 3000, 9000, 12000]) for (const M of [0, .4, .9, 1.2, 1.5, 1.
 // 8.2 t of fuel last over six minutes of full afterburner at sea level (22 kg/s = 79 t/h: the display's unit is per hour)
 assert.ok(most > 18 && most < 24, `most ${most.toFixed(1)} kg/s`);
 
-console.log('PASS F-22A descent speed and fuel flow');
+// ---------------- moving parts of the rig, on a scene of empty nodes (frame of the GLB: x right, y up, z aft)
+globalThis.document ??= { createElement: () => ({ getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
+const { createRig } = await import('../src/aircraft/f22/model.js');
+const scene = new THREE.Group();
+const part = (name, at = [0, 0, 0], parent = scene, mesh = false, material = 'f22_skin') => {
+  const o = mesh ? new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), new THREE.MeshStandardMaterial({ name: material })) : new THREE.Group();
+  o.name = name; o.position.set(...at); parent.add(o);
+  return o;
+};
+const UP = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, .88, .47).normalize());
+for (const s of ['L', 'R']) {
+  part('ctl_rudder_' + s, [s === 'L' ? -2 : 2, 1, 6]).quaternion.copy(UP);
+  for (const n of ['ctl_aileron_', 'ctl_flaperon_', 'ctl_stabilator_', 'ctl_lef_']) part(n + s);
+}
+part('eye_pilot', [0, .86, -6.05]); part('light_landing', [0, -.9, -4]); part('nozzle_1', [-.7, 0, 5]); part('nozzle_2', [.7, 0, 5]);
+part('ab_glow_1', [0, 0, 0], scene, true); part('ab_glow_2', [0, 0, 0], scene, true);
+for (const n of ['nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', 'canopy', 'gear_nose', 'interior_lite', 'pilot']) part(n);
+const rig = createRig(scene), get = (n) => rig.object.getObjectByName(n);
+const run = (v, n = 60) => { for (let i = 0; i < n; i++) rig.update(.05, v); };
+const tip = (n, local) => get(n).localToWorld(new THREE.Vector3(...local)).sub(get(n).getWorldPosition(new THREE.Vector3()));
+const aftOf = (n) => new THREE.Vector3(0, 0, 1).applyQuaternion(UP.clone().invert()).toArray();     // a point aft of the hinge
+
+run({ rudder: 1 });
+for (const s of ['L', 'R']) assert.ok(tip('ctl_rudder_' + s, aftOf()).x > .3, 'right pedal: both trailing edges to the right');
+run({ rudder: 0, speedbrake: 1 });
+assert.ok(tip('ctl_rudder_R', aftOf()).x > .3 && tip('ctl_rudder_L', aftOf()).x < -.3, 'speedbrake: trailing edges apart');
+assert.ok(tip('ctl_aileron_R', [0, 0, 1]).y > .3 && tip('ctl_flaperon_R', [0, 0, 1]).y < -.3, 'speedbrake: ailerons up, flaperons down');
+run({ elevator: 1 });
+assert.ok(tip('ctl_stabilator_L', [0, 0, 1]).y > .3, 'nose up: trailing edge up');
+
+// flame: only with afterburner, only from outside, with the vectored flaps
+const flame = get('flame_1');
+run({ engines: [{ n1: 1, throttle: 1, afterburner: 0 }] });
+assert.ok(!flame.visible && get('ab_glow_1').material.emissiveIntensity > .3 && get('ab_glow_1').material.emissiveIntensity < 1, 'dry thrust: dull red, no flame');
+run({ engines: [{ n1: 1, throttle: 1, afterburner: 1 }], tvc: { pitch: 1 } });
+assert.ok(flame.visible && tip('flame_1', [0, 0, 1]).y > .2 && tip('nozzle_flap_upper_1', [0, 0, 1]).y > .2, 'the jet follows the flaps');
+// landing beam: ahead and slightly down, off with the gear up, never out of the light list
+const beam = rig.object.getObjectByProperty('isSpotLight', true);
+run({ gear: 1, lights: { landing: true } });
+const aim = beam.target.getWorldPosition(new THREE.Vector3()).sub(beam.getWorldPosition(new THREE.Vector3())).normalize();
+assert.ok(beam.intensity > 100 && aim.z < -.98 && aim.y < 0 && aim.y > -.15);
+run({ gear: 0, lights: { landing: true } });
+assert.ok(beam.intensity === 0 && beam.visible);
+
+// ---------------- cockpit: the controls move the way the pilot moves them, hands and boots with them
+const cabin = new THREE.Group(); cabin.name = 'interior';
+const grips = { cockpit_stick: [.39, .1, -6.3], cockpit_throttle: [-.42, .1, -6.2], cockpit_pedal_L: [-.17, .1, -7.1], cockpit_pedal_R: [.17, .1, -7.1], cockpit_gear: [-.35, .3, -6.5] };
+for (const [n, at] of Object.entries(grips)) part(n + '_mesh', [0, 0, 0], part(n, at, cabin), true, 'ck_baked');
+const palms = { cockpit_stick: [0, .16, 0], cockpit_throttle: [0, .22, 0], cockpit_pedal_L: [0, -.2, .1], cockpit_pedal_R: [0, -.2, .1] };
+const tags = { cockpit_stick: 'R', cockpit_throttle: 'L', cockpit_pedal_L: 'foot_L', cockpit_pedal_R: 'foot_R' };
+for (const [n, at] of Object.entries(palms)) {
+  part('hand_' + tags[n], at, cabin.getObjectByName(n), true, 'crew');
+  part('wrist_' + tags[n], at, cabin.getObjectByName(n));
+  part('sleeve_' + tags[n], [grips[n][0], grips[n][1] + at[1], grips[n][2] + at[2] + .3], cabin, true, 'crew');
+}
+const shared = {};
+cabin.traverse((o) => { if (o.isMesh) o.material = shared[o.material.name] ??= o.material; });
+rig.attachCockpit(cabin);
+assert.ok(!cabin.visible && rig.cockpitReady);
+rig.setView('cockpit');
+assert.ok(cabin.visible && !get('pilot').visible);
+const batches = cabin.children.filter((o) => o.isBatchedMesh);
+assert.equal(batches.length, 2, 'one draw for the controls, one for the crew');
+const hand = (n) => tip(n, palms[n]).sub(new THREE.Vector3(...palms[n]));
+run({ elevator: 1 }); assert.ok(hand('cockpit_stick').z > .02, 'stick aft for nose up');
+run({ elevator: 0, aileron: 1 }); assert.ok(hand('cockpit_stick').x > .02, 'stick right for roll right');
+run({ rudder: 1 }); assert.ok(hand('cockpit_pedal_R').z < -.02 && hand('cockpit_pedal_L').z > .02, 'right pedal ahead');
+run({ engines: [{ throttle: 0 }] }); const idle = hand('cockpit_throttle').z;
+run({ engines: [{ throttle: 1, afterburner: 1 }] }); assert.ok(hand('cockpit_throttle').z < idle - .1, 'throttles ahead for power');
+for (const [n, tag] of Object.entries(tags)) {
+  const cuff = cabin.getObjectByName('sleeve_' + tag).localToWorld(new THREE.Vector3(0, 0, -.3));
+  assert.ok(cuff.distanceTo(cabin.getObjectByName('wrist_' + tag).getWorldPosition(new THREE.Vector3())) < 1e-6, tag + ': the sleeve ends at the glove');
+}
+run({ gear: 1 }); const down = get('cockpit_gear').quaternion.clone();
+rig.update(.05, { gear: .98 }); run({ gear: .98 }, 20);
+assert.ok(get('cockpit_gear').quaternion.angleTo(down) > .8, 'the handle is up while the gear still travels');
+run({ gear: 1 }); assert.ok(get('cockpit_gear').quaternion.angleTo(down) < .01);
+const lamp = new THREE.PointLight();
+rig.illuminateCockpit(lamp, 0); const day = lamp.intensity;
+rig.illuminateCockpit(lamp, 1); assert.ok(lamp.intensity > 0 && lamp.intensity < day / 3);
+rig.setView('chase'); rig.illuminateCockpit(lamp, 0);
+assert.ok(lamp.intensity === 0 && !cabin.visible && get('pilot').visible);
+
+console.log('PASS F-22A descent speed, fuel flow and moving parts');
