@@ -65,18 +65,19 @@ function createBolt(front) {
 }
 
 /**
- * @param {{scene, field, uniforms, night: boolean, groundAt: (x: number, z: number) => number, onThunder?: (s) => void}} o
+ * @param {{scene, field, uniforms, night: boolean, groundAt: (x: number, z: number) => number, onStrike?: (e) => void, onThunder?: (s) => void}} o
  * update(dt, cam, size): once a frame, before anything of it is drawn; dt 0 while the game is paused. Returns the light (0 .. 1) at the camera.
  */
-export function createStorm({ scene, field, uniforms, groundAt, onThunder, front }) {
+export function createStorm({ scene, field, uniforms, groundAt, onStrike, onThunder, front }) {
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null, lightning = createLightning({ field, reduced: () => !!still && still.matches });
-  const bolt = createBolt(front), [one, two] = uniforms.uBolt.value; let t = 0, shown = 0;
+  const bolt = createBolt(front), [one, two] = uniforms.uBolt.value; let t = 0, shown = 0, seen = 0;
   scene.add(bolt.mesh);
   const api = {
     lightning, bolt, pin: null,   // pin: a discharge held still (pictures, tests)
     update(dt, cam, width, height) {
       t += Math.min(dt, 0.1);
       const e = api.pin || lightning.step(t, cam);
+      if (onStrike && e && !api.pin && e.id !== seen) { seen = e.id; onStrike(e); }
       if (onThunder) for (const s of lightning.heard(t)) onThunder(s);
       if (!e || e.light < 0.004) { one.w = two.w = 0; bolt.mesh.visible = false; return 0; }
       const dx = e.x - cam.x, dy = e.y - cam.y, dz = e.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), near = 0.3 + 0.7 * Math.min(1, d / 5000);

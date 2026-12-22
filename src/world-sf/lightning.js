@@ -41,7 +41,8 @@ export function createLightning({ field, reduced = () => false }) {
       const l = Math.hypot(cam.x - c.x, cam.z - c.z) || 1, u = (cam.x - c.x) / l, v = (cam.z - c.z) / l, s = (rnd() - 0.5) * 1.5, k = c.r * (0.34 + 0.16 * rnd());
       e.x2 = c.x + (u - v * s) * k; e.z2 = c.z + (v + u * s) * k; e.y2 = clamp(y + (rnd() - 0.5) * 3600, c.base + 900, c.top - 1500);
     }
-    if (far < HEARD) thunder.push({ at: t + far / SOUND, far, ground, power: e.power, x, y: ground ? c.base * 0.5 : y, z });
+    e.take = rnd();   // which recording of the thunder
+    if (far < HEARD) thunder.push({ at: t + far / SOUND, far, ground, power: e.power, take: e.take, x, y: ground ? c.base * 0.5 : y, z });
     log.push(...strokes.map((s) => t + s)); if (log.length > 32) log.splice(0, log.length - 32);
     return e;
   }
@@ -55,7 +56,7 @@ export function createLightning({ field, reduced = () => false }) {
       if (now) { const s = t - now.t; now.light = now.soft ? glow(s) * now.power : now.power * Math.min(1, now.strokes.reduce((v, at, k) => Math.max(v, stroke(s - at) * now.gains[k]), 0)); }
       return now;
     },
-    /** The thunder that arrives by the time t, nearest first: { far, ground, power, x, y, z }. */
+    /** The thunder that arrives by the time t, nearest first: { far, ground, power, take, x, y, z }. */
     heard(t) { const out = thunder.filter((s) => s.at <= t).sort((a, b) => a.far - b.far); for (const s of out) thunder.splice(thunder.indexOf(s), 1); return out; },
   };
 }
