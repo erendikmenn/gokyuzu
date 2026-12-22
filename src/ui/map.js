@@ -16,6 +16,7 @@ import { el, clamp, fmtInt, fmtDec } from './util.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
 import { AIRPORTS, LANDMARK_NAMES } from './data.js';
 import { shared } from './shared.js';
+import { touchMode } from './touch-env.js';
 import { REGION } from '../geo.js';
 import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
@@ -299,7 +300,9 @@ export function createNavMap({ hud, route }) {
   const bFollow = mkCtl(ICON.target, 'Uçağı ortala ve takip et'), bFit = mkCtl(ICON.fit, 'Tüm harita / rota');
   const cur = el('div', 'gkn-cur', mapEl);
   const hint = el('div', 'gkn-hint', mapEl);
-  hint.innerHTML = '<span><b>Tıkla</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>Tekerlek</b> yakınlaştır</span><span><b>Pist ucuna tıkla</b> yaklaşma</span><span><b>J / Esc</b> kapat</span>';
+  const touch = touchMode;   // (this map is made before the on-screen controls set html.gk-touch)
+  const TAP = touch() ? 'Dokun' : 'Tıkla', tap = touch() ? 'dokun' : 'tıkla';
+  hint.innerHTML = `<span><b>${TAP}</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>${touch() ? 'İki parmak' : 'Tekerlek'}</b> yakınlaştır</span><span><b>Pist ucuna ${tap}</b> yaklaşma</span>${touch() ? '' : '<span><b>J / Esc</b> kapat</span>'}`;
   const pop = el('div', 'gkn-pop', mapEl);
   const side = el('aside', 'gkn-side', body);
   side.setAttribute('aria-label', 'Rota ayarları ve noktalar');
@@ -663,7 +666,7 @@ export function createNavMap({ hud, route }) {
     const st = el('div', `gkn-status${onNav ? ' nav' : ap && ap.on ? ' on' : ''}`, sh);
     el('i', null, st);
     let txt;
-    if (!n) txt = 'Rota yok: haritaya tıklayarak nokta ekle.';
+    if (!n) txt = `Rota yok: haritaya ${touch() ? 'dokunarak' : 'tıklayarak'} nokta ekle.`;
     else if (!route.hasActive) txt = 'Rota tamamlandı.';
     else if (onNav && ap.athr === false) txt = 'Otopilot rotada, gaz sende (A/THR kapalı). «A/THR aç» ile hız yeniden tutulur.';
     else if (onNav) txt = heli() ? 'AFCS rotayı uçuyor (NAV).' : `Otopilot rotayı uçuyor (${String(ap.mode || 'NAV').split(' ')[0]}${category === 'fighter' ? ', A/THR' : ''}).`;
@@ -693,7 +696,7 @@ export function createNavMap({ hud, route }) {
     const list = el('ol', 'gkn-list', side);
     if (!n) {
       const e = el('div', 'gkn-empty', side);
-      e.innerHTML = '<b>Nasıl kullanılır</b><ul><li>Haritaya tıkla: nokta ekle, sürükle: taşı.</li><li>Bir noktaya tıkla: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna tıkla: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar' + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li><li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>';
+      e.innerHTML = `<b>Nasıl kullanılır</b><ul><li>Haritaya ${tap}: nokta ekle, sürükle: taşı.</li><li>Bir noktaya ${tap}: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna ${tap}: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar` + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li>' + (touch() ? '<li><b>Rotayı uç</b>: otopilot rotayı izler; çubukla dönmek yön moduna geçirir.</li></ul>' : '<li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>');
       list.remove();
     }
     const W0 = route.waypoints, act = route.hasActive ? route.active : n;
