@@ -55,7 +55,14 @@ assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
 const [east, north] = utm.fwd(28.974167, 41.025556), named = (lon, lat, water = false) => { const [e, n] = utm.fwd(lon, lat); return map.regionName(e - east, north - n, water); };
 for (const [lon, lat, water, want] of [[26.36, 40.09, true, /^Çanakkale Boğazı üzeri$/], [43.74, 37.57, false, /Hakkâri/], [43.0, 38.62, true, /^Van Gölü üzeri$/], [33.36, 35.18, false, /Lefkoşa/],
   [33.0, 35.6, true, /^Akdeniz üzeri$/], [44.04, 39.92, false, /Iğdır/], [37.0, 42.5, true, /^Karadeniz üzeri$/], [34.2, 35.45, false, /Karpaz|Kıbrıs/]]) assert.match(named(lon, lat, water), want);
-assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
+// one name, several places: the label stands on the one that is meant (degrees, within 6 km); neighbours by their own names
+for (const [name, lon, lat] of [['Gölbaşı', 37.64, 37.78], ['Babadağ 1.969 m', 29.18, 36.53], ['Karacadağ 1.957 m', 39.83, 37.67], ['Bozdağ 2.154 m', 28.10, 38.33], ['Karadağ 2.288 m', 33.147, 37.399],
+  ['Nemrut Dağı 2.150 m', 38.741, 37.981], ['Nemrut Dağı 2.948 m', 42.23, 38.65], ['Karaburun', 26.51, 38.64], ['Edremit', 27.02, 39.59], ['Kemer', 30.56, 36.60], ['Pazar', 40.89, 41.18]]) {
+  const [e, n] = utm.fwd(lon, lat), d = Math.min(...map.labels.filter(l => l.t === name).map(l => Math.hypot(l.x - (e - east), l.z - (north - n))));
+  assert.ok(d < 6000, `${name}: ${Math.round(d / 1000)} km away`);
+}
+assert.match(named(45.41, 39.21), /Nahçıvan/); assert.match(named(45.35, 41.05), /Azerbaycan/);
+for (const w of ['WorldDEM-30 © DLR', 'WorldDEM-90 © DLR', 'SRTM', 'Natural Earth', 'World Magnetic Model', 'KKTC']) assert.ok(map.credits.some(([, s]) => s.includes(w)), w);
 assert.equal(activeMap().distance, map.distance);   // (the menu's list of destinations asks the active map)
 console.log('PASS Türkiye covers', map.cities.length, 'airfields and', spawns.length, 'distinct starts');
 

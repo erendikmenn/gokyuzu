@@ -105,6 +105,17 @@ Copernicus DEM GLO-90 (Türkiye regional terrain)
   under COPERNICUS by the European Union and ESA; all rights reserved
   Reprojected, resampled and blended with GLO-30 near the cities.
   https://doi.org/10.5270/ESA-c5d3d65
+  The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use
+  of the Copernicus WorldDEM-30 and WorldDEM-90.
+
+SRTM (Türkiye terrain along the Armenian border, where GLO-30 publishes no tiles)
+  NASA Shuttle Radar Topography Mission. Public domain. Courtesy of NASA and the U.S. Geological Survey.
+
+Natural Earth (names and outlines of Türkiye's neighbours)
+  https://www.naturalearthdata.com. Public domain.
+
+World Magnetic Model 2025 (compass variation across Türkiye and Northern Cyprus)
+  NOAA National Centers for Environmental Information and British Geological Survey. Public domain.
 
 ESA WorldCover Sentinel-2 10m Annual Composites (Türkiye regional imagery)
   Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
@@ -117,7 +128,7 @@ Copernicus Sentinel-2 (İstanbul imagery)
   Level-2A scenes of July and August 2026, accessed through Earth Search (Element 84) on the Registry of Open Data on
   AWS. Legal notice: https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice
 
-EMODnet Bathymetry (İstanbul water depth)
+EMODnet Bathymetry (İstanbul and Türkiye water depth)
   EMODnet Bathymetry Consortium (2024): EMODnet Digital Bathymetry (DTM 2024).
   https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1
   Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: resampled to the game's grid,
@@ -135,6 +146,7 @@ Airports
   - OurAirports (https://ourairports.com/data/): runway and airport data. Public domain.
   - DHMİ AIP Türkiye, AD 2: runway threshold coordinates and elevations of LTFM, LTFJ and LTBA, and runway
     elevation checks at LTAC and LTBJ. © DHMİ.
+  - AIP of the Turkish Republic of Northern Cyprus: published runway data of Ercan and Geçitkale.
 
 Not for navigation: the terrain, depths, runways, charts and procedures in this game must not be used for real-world
 navigation.

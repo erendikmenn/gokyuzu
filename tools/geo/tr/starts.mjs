@@ -40,10 +40,10 @@ const SIGHTS = [
   ['SELIMIYE', 'Edirne, Selimiye Camii', 26.559, 41.678, 6, 190, 450], ['SALDA', 'Salda Gölü', 29.68, 37.55, 9, 140, 600], ['PATARA', 'Patara Kumsalı', 29.312, 36.262, 8, 150, 450],
 ];
 
-const codes = {};
+const codes = {}, NO_CODE = ['LTFB'];   // (OurAirports gives Selçuk İzmir's old city code)
 if (process.argv[2] && existsSync(process.argv[2])) for (const row of readFileSync(process.argv[2], 'utf8').split('\n')) {
   const c = row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map(v => v.replace(/,$/, '').replace(/^"|"$/g, '')) || [];
-  if (/^(LT|LC)/.test(c[1]) && /^[A-Z]{3}$/.test(c[13])) codes[c[1]] = c[13];
+  if (/^(LT|LC)/.test(c[1]) && /^[A-Z]{3}$/.test(c[13]) && !NO_CODE.includes(c[1])) codes[c[1]] = c[13];
 }
 const starts = {}, poor = [];
 for (const f of table) {
