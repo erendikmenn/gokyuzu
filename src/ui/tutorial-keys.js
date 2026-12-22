@@ -101,7 +101,7 @@ export function keySet(device, category = 'airliner') {
 export function essentialKeys(category, device) {
   const k = keySet(device, category), l = k.label;
   if (category === 'helicopter') {
-    return [[l('thr'), 'Kolektif ↑ / ↓'], [l('pitch'), 'Cyclic ileri / geri'], [l('roll'), 'Cyclic sola / sağa'],
+    return [[l('thr'), 'Kolektif ↑ ↓'], [l('pitch'), 'Cyclic ↑ ↓'], [l('roll'), 'Cyclic ← →'],
       [l('yaw'), 'Pedal'], [l('autopilot'), 'Askıda tut'], [l('camera'), 'Kamera']];
   }
   if (category === 'fighter') {
