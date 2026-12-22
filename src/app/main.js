@@ -1528,10 +1528,11 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
+    const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
-      state.panelClock(dt, displayInterval, fv, world, warnNow || fresh, t0);
+      state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);
       displayAcc = 0;
-    } else if (displayAcc > displayInterval || warnNow || fresh) {
+    } else if (displayAcc > panelInterval || warnNow || fresh) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
       displayAcc = 0;
     }

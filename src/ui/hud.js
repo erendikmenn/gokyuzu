@@ -430,8 +430,8 @@ export function createHUD(container) {
   let lastChange = 0;                                   // time of the last update whose signature() changed
   let lastWarn = 0;                                     // warnBits() the tapes were last drawn with
   const hzTapesFlying = (() => { try { return detectDevice().kind === 'phone' ? HZ_TAPES_PHONE : HZ_TAPES; } catch { return HZ_TAPES; } })();
-  function due(k, hz, now) {
-    if (redrawAll || (lastDraw[k] < lastChange && now - lastDraw[k] >= 1000 / hz - 4)) { lastDraw[k] = now; return true; }
+  function due(k, hz, now, moving = false) {
+    if (redrawAll || ((moving || lastDraw[k] < lastChange) && now - lastDraw[k] >= 1000 / hz - 4)) { lastDraw[k] = now; return true; }
     return false;
   }
   // What the canvases show, as numbers: a canvas drawn after the last change is not redrawn (paused, a mission card, a
@@ -1630,7 +1630,7 @@ export function createHUD(container) {
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
-      if (signature(f) || (panels && minimap.settling)) lastChange = now;   // (a canvas drawn since then shows this state)
+      if (signature(f)) lastChange = now;   // (a canvas drawn since then shows this state)
       // DOM text (cockpit strip, autopilot FMA) at HZ_TEXT: formatted and compared 10 times a second, not every frame,
       // and once more after the flight stops changing (pause) so the frozen values are the last ones
       const textDue = due(T_TEXT, HZ_TEXT, now);
@@ -1646,7 +1646,7 @@ export function createHUD(container) {
         if (panels && due(T_SYS, hzPanels, now)) drawSystems(f);
         infoTimer -= dt;
         if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
-        if (panels && due(T_MAP, hzPanels, now)) drawMinimap(f, infoArg.world);
+        if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
         redrawAll = false;
         return;
       }
@@ -1682,7 +1682,7 @@ export function createHUD(container) {
       if (textDue) updateFMA(f);
       infoTimer -= dt;
       if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
-      if (panels && due(T_MAP, hzPanels, now)) drawMinimap(f, infoArg.world);
+      if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
       redrawAll = false;
     },
     /** Extra F1 help sections ([{ title, rows: [[keys, label]] }] or null), shown under the aircraft's keys. */
