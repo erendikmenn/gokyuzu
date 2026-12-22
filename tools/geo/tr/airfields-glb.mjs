@@ -65,7 +65,8 @@ function materials(defs) {
   };
   const list = [];
   const push = (name, map, glow, colour, roughnessFactor, metallicFactor) => {
-    const m = { doubleSided: true, name, pbrMetallicRoughness: { roughnessFactor, metallicFactor } };
+    const m = { doubleSided: !/^lamp_(?!warm)/.test(name), name,   // (letters glow to the front only)
+      pbrMetallicRoughness: { roughnessFactor, metallicFactor } };
     if (map) m.pbrMetallicRoughness.baseColorTexture = texture(map);
     else m.pbrMetallicRoughness.baseColorFactor = [...colour, 1];
     if (glow) { m.emissiveFactor = [1, 1, 1]; m.emissiveTexture = texture(glow); }
