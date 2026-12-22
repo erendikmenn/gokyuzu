@@ -35,6 +35,7 @@ python tools/geo/tr/airfields_build.py --index     # manifest.json, exclusions.j
 - What stands on a layout keeps clear of everything else: fences of runways, taxiways, buildings and roads, parked aircraft of each other, buildings, masts and lead-in lines, a base of the pavement of the field next door (Isparta Kılıç and Süleyman Demirel) and of İstanbul's houses (Samandıra). `tests/tr-airports-layout.test.mjs` checks it.
 - Where the map has no car park or no road near a terminal, a plain one is laid out (`warnings` in `_cache/<icao>.report.json`).
 - `--fit` splits the triangles of a layout where the ground bends, so that no soil comes through the pavement. Run it again after every rebuild of a layout.
+- `--steep` lists car parks whose ground is steeper than 12 % (`data/tr/steep_lots.json`); the next build leaves them out. Run it, and the build again, after a rebuild that moved car parks.
 - `--pads` reads the land as it was before grading. Run on graded ground it would copy its own planes, so keep the file that is in git unless a layout's aprons change.
 - LTFM, LTFJ and LTBA live in `assets/ist/airports`; with LTAC and LTBJ they have recipes of their own and are skipped by the generic tools.
 - `elevation` of a runway end is that of the landing threshold; `endElevation` that of the pavement's end where the threshold is displaced.

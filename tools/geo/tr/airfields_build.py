@@ -80,6 +80,7 @@ def of_army(t):
 
 
 FACTS = {f['icao']: f for f in json.loads((ROOT / 'data/tr/airfields.json').read_text(encoding='utf8'))['airfields']}
+STEEP = json.loads((ROOT / 'data/tr/steep_lots.json').read_text(encoding='utf8')) if (ROOT / 'data/tr/steep_lots.json').exists() else {}
 AIP = json.loads((SOURCES / 'aip.json').read_text(encoding='utf8'))
 STANDS = json.loads((SOURCES / 'stands.json').read_text(encoding='utf8'))
 
@@ -893,11 +894,12 @@ class Field:
     def landside(self, ap, ground, terminals, boundary):
         """Car parks and access roads next to the terminal, and those of the invented base."""
         lots, roads, solid = [], [], self.solids(ap)
+        steep = [Point(q) for q in STEEP.get(self.icao, ())]          # (airfields-ground.mjs --steep)
         if terminals:
             term = unary_union(terminals)
             reach = term.buffer(420)
             lots = [g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('amenity') == 'parking' and t.get('parking', 'surface') == 'surface' and 'building' not in t)
-                    if reach.intersects(g) and g.area > 250]
+                    if reach.intersects(g) and g.area > 250 and not any(g.contains(q) for q in steep)]
             around = unary_union([term.buffer(170)] + [g.buffer(45) for g in lots] + ([boundary.buffer(25)] if boundary is not None else []))
             reach = reach.intersection(around).difference(unary_union([rf.rect(-300, rf.L + 300, -rf.w / 2 - 40, rf.w / 2 + 40) for rf in ap.rf]))
             width = {'motorway': 11, 'trunk': 11, 'primary': 9, 'secondary': 8, 'tertiary': 7.5, 'unclassified': 6.5, 'service': 6}
@@ -918,10 +920,22 @@ class Field:
                     continue
                 room = Ground(ground.inside, [ap.paved.buffer(12), solid.buffer(5), self.foreign.buffer(30), unary_union(roads).buffer(2)] + lots)
                 sizes = [(130, 64)] * (hall.area > 8000) + [(84, 48), (62, 34), (62, 17), (44, 34), (44, 17), (34, 17)]
+                wall = prep(unary_union([ap.paved.buffer(12), solid.buffer(4)] + [rf.rect(-200, rf.L + 200, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf]))
+                ways = [ln for ln, w in mapped]
+                near_way = STRtree(ways) if ways else None
+
+                def land(q, n):
+                    """Behind the terminal as seen from the runway, and with a free way to a road."""
+                    if near_way is None or self.away(ap, q) < 150 or any(math.dist(q, s.coords[0]) < 55 for s in steep):
+                        return None
+                    a, b = Point(*q), ways[int(near_way.nearest(Point(*q)))]
+                    way = LineString(nearest_points(a, b))
+                    return self.away(ap, q) - .5 * way.length if way.length < 500 and not wall.intersects(way) else None
                 spot = next((s + size for size in sizes[2 * bool(hall.area < 900):] for back in (18, 40, 70, 110, 160)
-                             for s in [room.beside(hall, *size, back, lambda q, n: self.away(ap, q), step=8)] if s), None)
+                             for s in [room.beside(hall, *size, back, land, step=8)] if s), None)
                 if spot:
                     lots.append(slab(spot[0], spot[1], *spot[3:]))
+                    roads += self.access(ap, hall, lots[-1:], [], mapped, solid)
                     ground.take(lots[-1])
                     self.warnings.append('otopark haritada yok; genel otopark kondu')
                 roads += self.access(ap, hall, lots, roads, mapped, solid)
@@ -985,7 +999,7 @@ class Field:
         rows = self.bays(lots, busy)
         bays, cars = [r[0] for r in rows], [r[1:] for r in rows]
         # the rows nearest to the terminal are the ones that get lines, and the fuller ones
-        near = sorted(range(len(bays)), key=lambda k: term.distance(Point(cars[k][0])))[:1800]
+        near = sorted(range(len(bays)), key=lambda k: term.distance(Point(cars[k][0])))[:6000]
         for k in near:
             ap.mark(bays[k], WHITE)
         masts = []
@@ -996,7 +1010,8 @@ class Field:
             for q in spots:
                 if len(masts) < lamps and lot.area > 500 and lot.contains(Point(q)) and all(math.dist(q, o) > 55 for o in masts) and solid.distance(Point(q)) > 4:
                     masts.append(q)
-                    self.mast(ap, q)
+                    if self.away(ap, q) > 110:
+                        self.mast(ap, q)
         near = [k for k in near if all(math.dist(cars[k][0], q) > 3.4 for q in masts)]
         want = min(most, int(len(near) * .45))
         taken = sorted(near, key=lambda k: self.rng.random() * (60 + term.distance(Point(cars[k][0]))))[:want]
@@ -1310,7 +1325,7 @@ class Field:
                    floods=len(ap.floods), signs=len(ap.signs), bin=base.with_suffix('.bin').stat().st_size, pads=[len(pads['planes']), len(pads['lines'])], warnings=self.warnings)
         zones = self.reserved(ap)
         (ASSETS / '_cache').mkdir(exist_ok=True)
-        (ASSETS / '_cache' / f'{self.icao.lower()}.report.json').write_text(json.dumps(dict(row, pads=pads, exclusions=zones), ensure_ascii=False), encoding='utf8')
+        (ASSETS / '_cache' / f'{self.icao.lower()}.report.json').write_text(json.dumps(dict(row, pads=pads, exclusions=zones, lots=[[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords[:-1]] for g in self.lots for p in polys_of(g)]), ensure_ascii=False), encoding='utf8')
         return row
 
 

@@ -3,6 +3,7 @@
 //   node tools/geo/tr/airfields-ground.mjs --pads [ltai …]    planes for the outlines of airfields_build.py -> data/tr/airfield_pads.json
 //   node tools/geo/tr/airfields-ground.mjs --fit [ltai …]     smaller pavement triangles where the ground bends -> assets/tr/airports/<icao>.{json,bin}
 //   node tools/geo/tr/airfields-ground.mjs --check [ltai …]   ground above pavement, slopes; exit code 1 when a field fails
+//   node tools/geo/tr/airfields-ground.mjs --steep [ltai …]   car parks on a hillside -> data/tr/steep_lots.json, which the next build leaves out
 //     [--terrain <root of a checkout whose terrain to read>] [--dry: --fit and --check as if the pads were already in the terrain]
 // An apron is a plane with a slope of at most 1.5 %, fitted to the land it lies on; a taxiway follows the ground between
 // runway and apron with its bumps smoothed out. The terrain bake (rasters.py, grade_airport) joins runways, planes, lines
@@ -167,6 +168,26 @@ if (has('--fit')) {
     count++;
   }
   console.log(count, 'meydan zemine uyduruldu,', from, '→', to, 'üçgen');
+}
+
+if (has('--steep')) {
+  // a car park whose ground is steeper than 12 % over a third of its area; the list only grows, so that a rebuild cannot bring one back
+  const FILE = 'data/tr/steep_lots.json', list = existsSync(FILE) ? read(FILE) : {};
+  let found = 0;
+  for (const { icao } of fields) {
+    const report = DIR+'_cache/'+icao.toLowerCase()+'.report.json';
+    for (const poly of existsSync(report) ? read(report).lots || [] : []) {
+      const [x0, x1, z0, z1] = bounds(poly), step = Math.max(5, Math.min(x1-x0, z1-z0)/8), pts = [];
+      for (let x = x0+step/2; x < x1; x += step) for (let z = z0+step/2; z < z1; z += step) if (inside(poly, x, z)) pts.push([x, z, Math.hypot(fly(x+4, z)-fly(x-4, z), fly(x, z+4)-fly(x, z-4))/8]);
+      if (pts.filter(p => p[2] > .12).length <= pts.length/3) continue;
+      const [x, z] = pts.toSorted((a, b) => b[2]-a[2])[0].map(Math.round);
+      if (list[icao]?.some(q => Math.hypot(q[0]-x, q[1]-z) < 60)) continue;
+      (list[icao] ||= []).push([x, z]); found++;
+      console.log(icao, 'dik otopark', x, z, `en çok %${Math.round(Math.max(...pts.map(p => p[2]))*100)}`);
+    }
+  }
+  writeFileSync(FILE, '{\n'+Object.keys(list).sort().map(k => ` "${k}": ${JSON.stringify(list[k])}`).join(',\n')+'\n}\n');
+  console.log(found, 'yeni dik otopark');
 }
 
 if (has('--check')) {
