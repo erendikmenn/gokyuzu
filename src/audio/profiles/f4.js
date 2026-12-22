@@ -30,5 +30,5 @@ export default {
   // the F-16's set stands in, as on the NF-5 (fuel thresholds are the NF-5's shares of the 5,469 kg of internal fuel)
   alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 },
     systems: [() => f16Vms('f16', { bingoKg: 1290, fuelLowKg: 580 }), () => f4Aoa('f4')] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gate: 0.9, gearSteps: { open: 0.22, lock: 0.92 }, slats: { open: 4.6, close: 3.6 }, chute: { fastest: 103, slowest: 14 } },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gate: 0.9, gearSteps: { open: 0.22, lock: 0.92 }, slats: { open: 4.6, close: 3.6, time: 1.5, lead: 0.24 }, chute: { fastest: 103, slowest: 14 } },
 };

@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
 import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
-import { clearMechanics, updateContact, updateMotion, wheelState } from './mechanics.js';
+import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
@@ -1454,7 +1454,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- layers
-    if (I.teleport) I.boomIn = I.fuelFlow = false;
+    if (I.teleport || !I.P) {
+      I.boomIn = I.fuelFlow = false;
+      newFlight(I);
+      for (const e of s.eng) e.lit = e.burning ? 1 : 0;      // (after a crash: the engines run, they do not catch)
+    }
     if (I.teleport || I.held || !I.P || s.dead) {
       if (I.teleport || I.held || !I.P || (s.dead && !I.P.dead)) {
         clearMechanics(I);

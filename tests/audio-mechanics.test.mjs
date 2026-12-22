@@ -1,6 +1,6 @@
 // Mechanical sample edges, independent of the browser's decoding speed.
 import assert from 'node:assert/strict';
-import { clearMechanics, updateContact, updateMotion, wheelState } from '../src/audio/mechanics.js';
+import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } from '../src/audio/mechanics.js';
 
 function recorder(mech) {
   const I = { profile: { mech } }, events = [];
@@ -155,18 +155,46 @@ for (const id of ['a320neo', 'b737']) {
   assert.match(await run('kaan', 0, 1), /gearDoor@0\.17 gearLockDown@0\.93$/);
   assert.match(await run('f35', 1, 0), /gearLockUp@0\.1[67] gearDoorShut@0\.00$/);
   assert.match(await run('b737', 0, 1), /gearDoor@0\.18 gearLockDown@0\.93$/);
+  assert.match(await run('f22', 0, 1), /gearDoor@0\.22 gearLockDown@0\.85$/);
+  // NF-5: the legs stop at 0.85, its doors stand open from 0.80 downwards
+  assert.equal(await run('nf5', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.20 gearLockDown@0.85 gearDoorShut@1.00');
+  assert.equal(await run('nf5', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.80 gearLockUp@0.20 gearDoorShut@0.00');
   assert.match(await run('f4', 0, 1), /gearDoor@0\.22 gearLockDown@0\.92$/);
   assert.equal(await run('a320neo', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.18 gearLockDown@0.85 gearDoorShut@1.00');
   assert.equal(await run('a320neo', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.85 gearLockUp@0.17 gearDoorShut@0.00');
 }
 
 {
-  // burner gate both ways; F-4 slats by angle of attack with hysteresis, not on the ground
-  const { events, sample } = recorder({ gate: .9, slats: { open: 4.6, close: 3.6 } });
-  for (const [thr, aoa] of [[.5, 2], [.95, 2], [1, 2], [.8, 2], [.8, 5], [.8, 4], [.8, 3]]) sample({ thr, aoa, onGround: 0 });
-  assert.deepEqual(events, ['throttleGate', 'throttleGate', 'slats', 'slats']);
-  sample({ onGround: 1, aoa: 9 });
-  assert.equal(events.length, 4);
+  // burner gate both ways
+  const { events, sample } = recorder({ gate: .9 });
+  for (const thr of [.5, .95, 1, .8]) sample({ thr });
+  assert.deepEqual(events, ['throttleGate', 'throttleGate']);
+}
+
+{
+  // F-4 slats, compared with its model's own lines: the strike comes at the end of each travel that gets there
+  const { default: p } = await import('../src/audio/profiles/f4.js');
+  const { I, events, sample, s } = recorder({ slats: p.mech.slats });
+  const m = { out: false, slat: 0, ends: 0 };
+  const hold = (sec, frame) => { for (let k = 0; k < sec * 60; k++) {
+    sample(frame);
+    m.out = s.flaps > .05 || (!s.onGround && (m.out ? s.aoa > 3.6 : s.aoa > 4.6));
+    const was = m.slat; m.slat += Math.max(-s.dt / 1.5, Math.min(s.dt / 1.5, m.out - m.slat));
+    if (m.slat !== was && m.slat === +m.out) m.ends++;
+  } };
+  const same = (n, why) => { assert.equal(events.length, n, why); assert.equal(m.ends, n, 'model: ' + why); };
+  hold(1, { onGround: 0, aoa: 2, flaps: 0 }); same(0, 'in');
+  hold(1.2, { aoa: 5 }); same(0, 'still on the way');
+  hold(.6, { aoa: 4 }); same(1, 'out, and hysteresis keeps them there');
+  hold(2, { aoa: 3 }); same(2, 'in again');
+  hold(2, { flaps: 1 }); same(3, 'the flaps push them out at a low angle');
+  for (const aoa of [6, 3, 6, 3]) hold(2, { aoa });
+  same(3, 'with the flaps down the angle moves nothing');
+  hold(2, { flaps: 0, aoa: 3 }); same(4, 'flaps up');
+  hold(2, { onGround: 1, aoa: 9 }); same(4, 'not on the ground');
+  hold(2, { onGround: 0 }); same(5, 'they open after lift-off');
+  hold(.5, { aoa: 2 }); hold(2, { aoa: 6 }); same(6, 'turned round on the way: only the stop they come back to');
+  clearMechanics(I); hold(1, {}); assert.equal(events.length, 6, 'a pause moves nothing');
 }
 
 {
@@ -192,7 +220,7 @@ for (const id of ['a320neo', 'b737']) {
 {
   // F-4: the brake parachute by its model's rule, once per landing; let go at the end of the roll or with power
   const { default: p } = await import('../src/audio/profiles/f4.js');
-  const { events, sample, s } = recorder(p.mech);
+  const { I, events, sample, s } = recorder(p.mech);
   const fly = (sec) => { for (let k = 0; k < sec * 60; k++) sample({ onGround: false, noseContact: false, gs: 80, thr: .2, aoa: 0 }); };
   fly(2); events.length = 0;
   sample({ onGround: true, noseContact: true });
@@ -210,6 +238,18 @@ for (const id of ['a320neo', 'b737']) {
   assert.equal(events.length, 2, 'one parachute');
   fly(5); events.length = 0; sample({ onGround: true, noseContact: true, gs: 75 }); sample({ thr: .8 });
   assert.deepEqual(events, ['chute', 'throttleGate', 'chuteDrop'].filter((e) => e !== 'throttleGate'), 'a go-around drops it');
+
+  // a pause keeps it, before the landing and with the parachute out; a new flight does not
+  fly(5); events.length = 0; clearMechanics(I);
+  sample({ onGround: true, noseContact: true, gs: 75, thr: .1 }); assert.deepEqual(events, ['chute'], 'paused on final');
+  for (let k = 0; k < 120; k++) sample({});
+  clearMechanics(I); sample({}); assert.equal(s.chute, 1, 'paused on the roll');
+  sample({ gs: 13 }); assert.deepEqual(events, ['chute', 'chuteDrop']);
+  fly(5); events.length = 0; newFlight(I);
+  sample({ onGround: true, noseContact: true, gs: 75, thr: .1 }); assert.deepEqual(events, [], 'a new flight on the runway');
+  // landed with power on (no parachute), stopped: the next run on the ground is a take-off
+  fly(5); sample({ onGround: true, noseContact: true, gs: 75, thr: .5 }); sample({ gs: 10, thr: .1 }); events.length = 0;
+  sample({ gs: 60 }); assert.deepEqual(events, [], 'a rejected take-off has none');
 }
 
 for (const [id, panel] of [['f16', 1], ['f22', 0], ['kaan', 0], ['f35', 0]]) {      // speedbrake: a panel, or only rudders and flaperons

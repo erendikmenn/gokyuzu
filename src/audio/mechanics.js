@@ -15,9 +15,14 @@ export function clearMechanics(I) {
   I.noseDone = true;
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
-  I.slatsOut = undefined;
+  I.trimT = I.ptuT = STILL;
+}
+
+/** What the aircraft carries over a pause (its model does, too), but not into a new flight. */
+export function newFlight(I) {
+  I.slatsOut = false;
+  I.slat = undefined;
   I.chute = I.chuteT = I.flown = 0;
-  I.ptuT = STILL;
 }
 
 // All fixed-wing rigs publish the nose first, then the main wheels. A body
@@ -80,12 +85,14 @@ export function updateContact(I, s, P, shot) {
 }
 
 // What a landing gear does on the way. `G` (profile mech.gearSteps) holds the shares of the travel at which the model's own
-// doors and legs start and stop: { open: doors open, lock: legs down and locked, shut: true when doors close again after it }.
+// doors and legs start and stop: { open: doors open, lock: legs down and locked, shut: true when doors close again after it,
+// bay: the share at which those doors stand open on the way up, when it is not `lock` }.
 function gearSteps(I, s, P, G, cabin, shot) {
   const down = s.gear > P.gear, pass = (x) => (down ? P.gear < x && s.gear >= x : P.gear > x && s.gear <= x);
   if (P.gear === 0 || P.gear === 1) shot(I, 'gearUnlock', { ext: .6, int: cabin * .8 });
   if (pass(G.open)) down ? shot(I, 'gearDoor', { ext: .45, int: cabin * .55 }) : shot(I, 'gearLockUp', { ext: .5, int: cabin * .7 });
-  if (pass(G.lock)) down ? shot(I, 'gearLockDown', { ext: .7, int: cabin }) : G.shut && shot(I, 'gearDoor', { ext: .45, int: cabin * .55 });
+  if (down && pass(G.lock)) shot(I, 'gearLockDown', { ext: .7, int: cabin });
+  if (!down && G.shut && pass(G.bay ?? G.lock)) shot(I, 'gearDoor', { ext: .45, int: cabin * .55 });
   if (s.gear === 0 || (s.gear === 1 && G.shut)) shot(I, 'gearDoorShut', { ext: .55, int: cabin * .75 });
 }
 
@@ -154,20 +161,25 @@ export function updateMotion(I, s, P, shot) {
 
   // F-4: the outer-wing slats go out and in at a fixed angle of attack, by themselves
   if (mech?.slats) {
-    const out = I.slatsOut ? s.aoa > mech.slats.close : s.aoa > mech.slats.open;
-    if (I.slatsOut !== undefined && out !== I.slatsOut && !s.onGround) shot(I, 'slats', { ext: .35, int: .45 });
+    const S = mech.slats, out = s.flaps > .05 || (!s.onGround && s.aoa > (I.slatsOut ? S.close : S.open));
+    const was = I.slat ?? +out, left = Math.abs(out - was), lead = S.lead / S.time;
     I.slatsOut = out;
   }
 
-  // F-4: brake parachute. The same rule as its model (src/aircraft/f4/model.js, chutePose): out by itself on the landing
-  // roll with the nose wheel down and the throttles back, let go at the end of the roll or when the power comes up again.
+  // F-4: brake parachute, again by its model's rule (chutePose): out by itself on the landing roll with the nose wheel down
+  // and the throttles back, let go at the end of the roll or when the power comes up again.
+    I.slat = was + clamp(out - was, -s.dt / S.time, s.dt / S.time);
+    if (left > lead && Math.abs(out - I.slat) <= lead) shot(I, 'slats', { ext: .35, int: .45 });
   if (mech?.chute) {
     const C = mech.chute;
     if (!s.onGround) { I.chute = 0; I.flown = Math.min(10, (I.flown || 0) + s.dt); }
-    else if (!I.chute && I.flown > 4 && s.noseContact && s.gs > C.slowest + 8 && s.gs < C.fastest && s.thr < .3) {
-      I.chute = 1; I.chuteT = s.t; I.flown = 0;
-      shot(I, 'chute', { ext: .9, int: .5 });
-    } else if (I.chute === 1 && (s.gs < C.slowest || s.thr > .7)) { I.chute = 2; shot(I, 'chuteDrop', { ext: .6, int: .6 }); }
+    else {
+      if (s.gs < C.slowest) I.flown = 0;
+      if (!I.chute && I.flown > 4 && s.noseContact && s.gs > C.slowest + 8 && s.gs < C.fastest && s.thr < .3) {
+        I.chute = 1; I.chuteT = s.t; I.flown = 0;
+        shot(I, 'chute', { ext: .9, int: .5 });
+      } else if (I.chute === 1 && (s.gs < C.slowest || s.thr > .7)) { I.chute = 2; shot(I, 'chuteDrop', { ext: .6, int: .6 }); }
+    }
     s.chute = I.chute === 1 ? clamp((s.t - I.chuteT - .8) / .8) : 0;
   }
 
