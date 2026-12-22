@@ -220,7 +220,7 @@ def loft(name, rings, col, mat, cap=True, sharp_first=True):
     return o
 
 
-LEG_BAY = dict(y0=2.26, y1=3.97, s0=17.37, s1=17.91)       # opening in the lower skin round gear.LEG_DOOR
+LEG_BAY = dict(y0=1.99, y1=3.97, s0=17.37, s1=17.91)       # opening in the lower skin round gear.LEG_DOOR, on into the wheel well
 
 
 def leg_bay(wing, col, mat):
@@ -231,6 +231,9 @@ def leg_bay(wing, col, mat):
     cut = geo.box('cut_leg', ((B['y0'] + B['y1']) / 2, Y((B['s0'] + B['s1']) / 2), -1.05), (B['y1'] - B['y0'], B['s1'] - B['s0'], 0.70), col=col)   # top -0.70: between the skins
     geo.boolean(wing, cut)
     bpy.data.objects.remove(cut, do_unlink=True)
+    root = geo.box('cut_root', (1.595, Y(17.275), -1.05), (0.79, 1.81, 0.70), col=col)      # inside the wheel well: room for the stowed wheels
+    geo.boolean(wing, root)
+    bpy.data.objects.remove(root, do_unlink=True)
 
     def z(y, s, up, d):
         fr = wing_frame(y)
@@ -249,7 +252,7 @@ def leg_bay(wing, col, mat):
     for i, s in ((0, B['s0']), (3, B['s1'])):
         for j in range(6):
             face(low(ys[j], s), low(ys[j + 1], s), top[i][j + 1], top[i][j])
-    for j, y in ((0, B['y0']), (6, B['y1'])):
+    for j, y in ((6, B['y1']),):
         for i in range(3):
             face(low(y, ss[i]), low(y, ss[i + 1]), top[i + 1][j], top[i][j])
     lining = geo.mesh_object('legbay', np.array(V), F, col=col, mat=mat, smooth=False)

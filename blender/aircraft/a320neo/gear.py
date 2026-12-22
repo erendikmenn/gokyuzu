@@ -31,9 +31,10 @@ NLG['z_axle'] = ZG + NLG['r_tire'] - 0.012
 MLG_RETRACT_DEG = 83.0
 MLG_AXIS_X = 0.063          # the hinge runs slightly inboard towards the front
 MLG_STAY = dict(y=2.20, z=-0.82, lug=1.30, f=0.425)    # anchor in the wing root, lug below the pivot, upper link / length
-LEG_DOOR = dict(y0=2.28, y1=3.955, s0=17.38, s1=17.90)  # stowed: flush with the lower skin of the wing root (wing.leg_bay)
+LEG_DOOR = dict(y0=2.215, y1=3.955, s0=17.38, s1=17.90)  # stowed: flush with the lower skin of the wing root (wing.leg_bay)
 NLG_RETRACT_DEG = 95.0
 MAIN_DOOR = LY.MAIN_DOOR
+LEG_SLOT = dict(s0=17.37, s1=17.91, z_top=-0.66)       # side of the belly between the door and the wing bay: the swinging leg passes here
 NOSE_BAY = dict(s0=2.30, s1=5.35, y=0.37, s_split=4.52)
 
 
@@ -364,16 +365,16 @@ def leg_fairing(side, col, mats):
     return o
 
 
-def door_panel(name, P, t, col, outer, inner, uv=None):
+def door_panel(name, P, t, col, outer, inner, uv=None, inward=(0, 0, 1)):
     """Door from the grid P of its outer surface: skin flush with the fuselage, inner sheet t above it, sharp rim. The skin keeps its own
     smooth shading, so that the closed door does not stand out from the surface round it."""
     n = np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1))
     n /= np.linalg.norm(n, axis=2, keepdims=True)
-    n *= 1 if n[..., 2].mean() > 0 else -1
+    n *= 1 if (n @ np.array(inward)).mean() > 0 else -1
     skin = geo.grid_mesh(name, P, closed=False, col=col, mat=outer, auto_orient=False, uv=uv)
     back = geo.grid_mesh(name, P + n * t, closed=False, col=col, mat=inner, auto_orient=False)
     for o, up in ((skin, False), (back, True)):
-        if (sum(f.normal.z for f in o.data.polygons) > 0) != up:
+        if (sum(np.array(f.normal) @ np.array(inward) for f in o.data.polygons) > 0) != up:
             geo.flip_normals(o)
     edge = [(i, 0) for i in range(len(P))] + [(len(P) - 1, j) for j in range(1, P.shape[1])]
     edge += [(i, P.shape[1] - 1) for i in range(len(P) - 2, -1, -1)] + [(0, j) for j in range(P.shape[1] - 2, 0, -1)]
@@ -398,6 +399,19 @@ def main_door(side, col, mats):
 
     o = door_panel(f'gear_door_main_{tag}', P, 0.025, col, mats['belly'], mats['gear_bay'], uv=np.array([[LY.belly_uv(s, side * yy) for yy in ys] for s in ss]))
     if full():
+        # tongue at the outer edge, up the side of the belly to the wing: covers the slot of the leg
+        top = lambda s, f: 0.01 + wing_lower_z(np.interp(f, np.arange(len(BY(s)[0])), BY(s)[0]), s)
+        T, uv = [], []
+        for s in np.linspace(LEG_SLOT['s0'] + 0.01, LEG_SLOT['s1'] - 0.01, 5):
+            by, bz = BY(s)
+            k, i = int(np.argmax(by)), np.arange(len(by))
+            f0 = float(np.interp(MAIN_DOOR['y_out'], by[k:][::-1], i[k:][::-1]))
+            f1 = next(f for f in np.arange(f0, 0, -0.05) if np.interp(f, i, bz) > top(s, f))
+            fs = np.linspace(f0, f1, 9)
+            T.append([(side * np.interp(f, i, by), Yw(s), np.interp(f, i, bz)) for f in fs])
+            v = fs / (2 * (len(by) - 1))
+            uv.append([(LY.belly_uv(s, 1.0)[0], a if side > 0 else 1 - a) for a in v])
+        o = geo.join([o, door_panel('tongue', np.array(T), 0.025, col, mats['belly'], mats['gear_bay'], uv=np.array(uv), inward=(-side, 0, 0.3))], o.name)
         q = lambda yy, s, dz: np.array([side * yy, Yw(s), belly_bottom_z(s, yy) + dz])
         ribs = []
         for s in np.linspace(s0 + 0.12, s1 - 0.12, 6):
@@ -408,6 +422,11 @@ def main_door(side, col, mats):
         o = geo.join([o, geo.tint(geo.join(ribs, 'ribs'), PRIMER)], o.name)
     geo.set_origin(o, (side * MAIN_DOOR['y_hinge'], Yw(0.5 * (s0 + s1)), belly_bottom_z(0.5 * (s0 + s1), MAIN_DOOR['y_hinge'])))
     return o
+
+
+def BY(s):
+    import fuselage as FU
+    return FU.belly_half(s)
 
 
 def belly_bottom_z(s, y):
@@ -541,11 +560,11 @@ def nose_doors(col, mats):
                 at = lambda s, y, dz: np.array([side * y, Yw(s), fuselage_bottom(s, y) + dz])
                 rib = []
                 for s in np.linspace(sa + 0.10, sb - 0.08, 6 if part == 'fwd' else 3):
-                    rib.append(beam('rib', at(s, 0.03, 0.035), at(s, NOSE_BAY['y'] - 0.03, 0.035), 0.045, 0.045, 0.018, col, mats['gear_bay']))
-                for y in (0.03, NOSE_BAY['y'] - 0.04):
-                    rib.append(beam('str', at(sa + 0.03, y, 0.03), at(sb - 0.03, y, 0.03), 0.04, 0.04, 0.02, col, mats['gear_bay'], across=(1, 0, 0)))
+                    rib.append(beam('rib', at(s, 0.03, 0.032), at(s, NOSE_BAY['y'] - 0.03, 0.024), 0.045, 0.045, 0.018, col, mats['gear_bay']))
+                for y, h in ((0.03, 0.03), (NOSE_BAY['y'] - 0.04, 0.022)):
+                    rib.append(beam('str', at(sa + 0.03, y, h), at(sb - 0.03, y, h), 0.04, 0.04, 0.02, col, mats['gear_bay'], across=(1, 0, 0)))
                 for s in ((sa + 0.35, sb - 0.35) if part == 'fwd' else (0.5 * (sa + sb),)):
-                    rib.append(beam('gn', at(s, NOSE_BAY['y'] - 0.22, 0.04), at(s, NOSE_BAY['y'] - 0.05, 0.13), 0.05, 0.07, 0.03, col, mats['gear_bay']))
+                    rib.append(beam('gn', at(s, NOSE_BAY['y'] - 0.22, 0.036), at(s, NOSE_BAY['y'] - 0.05, 0.034), 0.05, 0.07, 0.024, col, mats['gear_bay']))
                 o = geo.join([o, geo.tint(geo.join(rib, 'ribs'), PRIMER)], o.name)
             hs = 0.5 * (sa + sb)
             geo.set_origin(o, (side * NOSE_BAY['y'], Yw(hs), fuselage_bottom(hs, NOSE_BAY['y'])))
@@ -555,12 +574,16 @@ def nose_doors(col, mats):
 
 # ------------------------------------------------------------------------------------------------ bays
 
-def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10, hull=None):
+def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10, hull=None, slot=None):
     """Wheel-well liner, faces pointing into the well. Open at the bottom; the side/end walls stop at
     bottom(s, y) (the skin) so nothing protrudes outside the aircraft. hull = (z, half_width(s, z)): above z the wall
-    away from the centreline stays inside that half width (up there it would stand next to the fuselage)."""
+    away from the centreline stays inside that half width (up there it would stand next to the fuselage). slot = (s0, s1): opening in
+    that wall, up to its first step above z."""
     bottom = bottom or (lambda s, y: z_bot)
     ss = np.linspace(s0, s1, n)
+    if slot:
+        ss = np.sort(np.r_[ss, slot])
+        n = len(ss)
     yy = np.linspace(y0, y1, n)
     out = 1 if abs(y1) >= abs(y0) else 0
     acc_v, acc_f = [], []
@@ -579,10 +602,10 @@ def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10, h
         zs = np.linspace(hull[0], z_top, 4)
         return up + [(y, zs[0])] + [(math.copysign(hull[1](s, z), y), z) for z in zs]
     walls = [[wall(s, k) for s in ss] for k in (0, 1)]
-    for w in walls:
+    for side, w in enumerate(walls):
         for i in range(n - 1):
             a, b = w[i], w[i + 1]
-            for j in range(len(a) - 1):
+            for j in range(3 if slot and side == out and slot[0] <= ss[i] < slot[1] else 0, len(a) - 1):
                 face((a[j][0], Yw(ss[i]), a[j][1]), (b[j][0], Yw(ss[i + 1]), b[j][1]),
                      (b[j + 1][0], Yw(ss[i + 1]), b[j + 1][1]), (a[j + 1][0], Yw(ss[i]), a[j + 1][1]))
     for i in (0, n - 1):
@@ -604,6 +627,19 @@ def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10, h
     bm.to_mesh(o.data)
     bm.free()
     return o
+
+
+def slot_walls(side, col, mat):
+    """Front and aft wall of LEG_SLOT, from the liner of the well out to the belly skin."""
+    V, F = [], []
+    for s in (LEG_SLOT['s0'], LEG_SLOT['s1']):
+        by, bz = BY(s)
+        i, zt, hw = np.arange(len(by)), LEG_SLOT['z_top'], fuselage_half_width(s, -0.75) - 0.03
+        f0, f1 = float(np.interp(-2.05, -by[np.argmax(by):], i[np.argmax(by):])), float(np.interp(-zt, -bz, i))
+        P = [(np.interp(f, i, by) - 0.004, np.interp(f, i, bz)) for f in np.linspace(f0, f1, 9)] + [(hw, zt), (hw, -0.85), (2.05, -0.85)]
+        F.append(tuple(range(len(V), len(V) + len(P))))
+        V += [(side * y, Yw(s), z) for y, z in P]
+    return geo.mesh_object('slot', np.array(V), F, col=col, mat=mat, smooth=False, loop_uvs=np.full((len(V), 2), 0.5))
 
 
 def fuselage_bottom(s, y):
@@ -665,7 +701,9 @@ def build(col, mats, skin=None, belly=None):
         y0, y1 = side * 0.46, side * 2.05
         liners.append(bay_liner('mlg_well', MAIN_DOOR['s0'] - 0.02, MAIN_DOOR['s1'] + 0.02, min(y0, y1), max(y0, y1), -2.25,
                                 -0.14, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y),
-                                hull=(-0.85, lambda s, z: fuselage_half_width(s, z) - 0.03)))    # -0.85: inside the wing
+                                hull=(-0.85, lambda s, z: fuselage_half_width(s, z) - 0.03), slot=(LEG_SLOT['s0'], LEG_SLOT['s1']) if full() else None))    # -0.85: inside the wing
+        if full():
+            liners.append(slot_walls(side, col, mats['gear_bay']))
     liners.append(bay_liner('nlg_well', NOSE_BAY['s0'] - 0.01, NOSE_BAY['s1'] + 0.01, -NOSE_BAY['y'] - 0.01,
                             NOSE_BAY['y'] + 0.01, -2.2, -0.95, col, mats['gear_bay'], bottom=fuselage_bottom))
     if full():
@@ -678,15 +716,18 @@ def build(col, mats, skin=None, belly=None):
 
 
 def cutters(col):
-    """Boxes to cut the wheel-well openings: (belly fairing MLG cut, fuselage MLG cut, nose-bay cut)."""
-    c_main, c_mainf = [], []
+    """Boxes to cut the wheel-well openings: (belly fairing MLG cut, fuselage MLG cut, nose-bay cut, leg slot in the belly, in the fuselage)."""
+    c_main, c_mainf, c_slot, c_slotf = [], [], [], []
     sc = 0.5 * (MAIN_DOOR['s0'] + MAIN_DOOR['s1'])
     ln = MAIN_DOOR['s1'] - MAIN_DOOR['s0']
     for side in (-1, 1):
         yc = side * 0.5 * (MAIN_DOOR['y_hinge'] + MAIN_DOOR['y_out'])
         wd = MAIN_DOOR['y_out'] - MAIN_DOOR['y_hinge']
-        c_main.append(geo.box('cut_mlg', (yc, Yw(sc), -2.5), (wd, ln, 1.2), col=col))
+        c_main.append(geo.box('cut_mlg', (yc, Yw(sc), -2.4), (wd, ln, 1.3), col=col))
         c_mainf.append(geo.box('cut_mlgf', (yc, Yw(sc), -1.975), (wd, ln, 2.25), col=col))
+        L, Lc, Lw = LEG_SLOT, Yw((LEG_SLOT['s0'] + LEG_SLOT['s1']) / 2), LEG_SLOT['s1'] - LEG_SLOT['s0']
+        c_slot.append(geo.box('cut_slot', (side * 2.17, Lc, (L['z_top'] - 1.95) / 2), (0.302, Lw, L['z_top'] + 1.95), col=col))
+        c_slotf.append(geo.box('cut_slotf', (side * 1.95, Lc, (L['z_top'] - 1.0) / 2), (0.60, Lw, L['z_top'] + 1.0), col=col))
     c_nose = geo.box('cut_nlg', (0, Yw(0.5 * (NOSE_BAY['s0'] + NOSE_BAY['s1'])), -2.3),
                      (2 * NOSE_BAY['y'], NOSE_BAY['s1'] - NOSE_BAY['s0'], 1.0), col=col)
-    return geo.join(c_main, 'cut_mlg'), geo.join(c_mainf, 'cut_mlgf'), c_nose
+    return geo.join(c_main, 'cut_mlg'), geo.join(c_mainf, 'cut_mlgf'), c_nose, geo.join(c_slot, 'cut_slot'), geo.join(c_slotf, 'cut_slotf')

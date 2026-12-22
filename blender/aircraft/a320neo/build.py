@@ -112,11 +112,9 @@ def main(lod=False):
     belly = FU.belly_fairing(col_ext, mats['belly'])
     apu = FU.apu_exhaust(col_ext, mats['dark'], mats['exhaust'])
     if not lod:
-        c_mlg, c_mlgf, c_nlg = GR.cutters(col_ext)
-        geo.boolean(belly, c_mlg)
-        geo.boolean(skin, c_mlgf)
-        geo.boolean(skin, c_nlg)
-        for c in (c_mlg, c_mlgf, c_nlg):
+        c_mlg, c_mlgf, c_nlg, c_slot, c_slotf = GR.cutters(col_ext)
+        for o, c in ((belly, c_mlg), (belly, c_slot), (skin, c_mlgf), (skin, c_slotf), (skin, c_nlg)):
+            geo.boolean(o, c)
             bpy.data.objects.remove(c, do_unlink=True)
     FU.fuselage_uv(skin)
     FU.surface_normals(skin)
