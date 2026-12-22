@@ -12,6 +12,7 @@ import { createStorm, stormUniforms } from './cloud-storm.js';
 import { createNearRain } from './rain-near.js';
 import { createWetGlass } from './rain-glass.js';
 import { createGreySky } from './cloud-sky.js';
+import { createWeatherSound } from './weather-sound.js';
 import { sunTransmittance, ATMO } from './environment-atmosphere.js';
 
 /**
@@ -84,7 +85,7 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
   const field = clouds.field = createCloudField({ kind: wanted.kind, seed: wanted.seed, keepClear: (state.world.runways?.airports || []).filter((a) => Number.isFinite(a.x) && Number.isFinite(a.z)).map((a) => ({ x: a.x, z: a.z, r: 14000 })) });
   const peaks = clouds.peaks = createPeaks(state.world.terrain, field);
   const rainMesh = field.rains ? new THREE.Mesh(mesh.geometry) : null; if (rainMesh) rainMesh.name = 'clouds-rain';
-  let noise, volume, march, rain = null, ground = null, wetten = null, storm = null, near = null, glass = null, left = 1, then = 0; const speed = new THREE.Vector3(), pace = new THREE.Vector3(), rigWas = new THREE.Vector3(1e9, 0, 0); const last = new THREE.Vector3(1e9, 0, 0), clear = new THREE.Color();
+  let noise, volume, march, rain = null, ground = null, wetten = null, storm = null, near = null, glass = null, sound = null, left = 1, then = 0; const speed = new THREE.Vector3(), pace = new THREE.Vector3(), rigWas = new THREE.Vector3(1e9, 0, 0); const last = new THREE.Vector3(1e9, 0, 0), clear = new THREE.Color();
   clouds.stage = stageOf({
     rain: rainMesh, needsDepth: () => peaks.near(camera.position), below: () => camera.position.y < peaks.low,
     prepare(cam, stage) {
@@ -117,7 +118,9 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
     const p = cam.position, r = field.rainAt(p.x, p.z), rate = p.y < r.top ? r.rate : 0, snow = Math.min(1, Math.max(0, (p.y - 2100) / 700)), rig = state.rig && state.rig.object;
     clouds.falls = { rate, snow };
     if (rig) { if (dt > 0) { pace.copy(rig.position).sub(rigWas).divideScalar(dt); if (pace.lengthSq() > 1.2e6) pace.set(0, 0, 0); } rigWas.copy(rig.position); }
-    near.update({ rate, snow, cam: p, v: speed.lengthSq() > 1.2e6 ? pace : speed, dt, inside: !!state.cameraRig && state.cameraRig.view === 'cockpit', width: clouds.stage.width, height: clouds.stage.height });
+    const inside = !!state.cameraRig && state.cameraRig.view === 'cockpit';
+    sound.update({ rate, snow, inside, speed: pace.length(), paused: !!state.paused });
+    near.update({ rate, snow, cam: p, v: speed.lengthSq() > 1.2e6 ? pace : speed, dt, inside, width: clouds.stage.width, height: clouds.stage.height });
     glass.update({ object: rig, rate, snow, speed: pace.length(), dt, flash });
   }
   noise = clouds.noise = createCloudNoise(clouds.stage);
@@ -131,10 +134,10 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
   if (closed > 0.5 && !(env.night > 0)) { const d = field.recipe.decks[0]; over = clouds.over = createGreySky({ renderer, scene, at: d.base + d.thick * 0.5 }); }
   const sun = env.sun.intensity;
   if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection, { beyond: 1 - 0.62 * Math.max(0.12, closed), over: Math.max(0.7, closed), rain: rain && rain.map, storm: bolts });
-  if (rain) { near = clouds.near = createNearRain({ scene, sky: march.sky.texture, storm: bolts, wind: field.wind }); glass = clouds.glass = createWetGlass({ sky: march.sky.texture, fine: noise.fine }); }
-  if (stormy) storm = clouds.storm = createStorm({ scene, field, uniforms: bolts, groundAt: (x, z) => (state.world.getGroundHeight ? state.world.getGroundHeight(x, z) : 0), onThunder: (s) => { if (clouds.onThunder) clouds.onThunder(s); } });
+  if (rain) { near = clouds.near = createNearRain({ scene, sky: march.sky.texture, storm: bolts, wind: field.wind }); glass = clouds.glass = createWetGlass({ sky: march.sky.texture, fine: noise.fine }); sound = clouds.sound = createWeatherSound({ audio: state.audio }); }
+  if (stormy) storm = clouds.storm = createStorm({ scene, field, uniforms: bolts, groundAt: (x, z) => (state.world.getGroundHeight ? state.world.getGroundHeight(x, z) : 0), onThunder: (s) => { const e = camera.matrixWorld.elements; sound.thunder(s, { x: camera.position.x, z: camera.position.z, right: { x: e[0], z: e[2] } }, !!state.cameraRig && state.cameraRig.view === 'cockpit'); } });
   const airports = rain && ground && scene.getObjectByName('airports'); if (airports) wetten = wetPavements(airports, ground);
   const none = new THREE.Vector4();
-  rest = () => { if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); } if (ground && ground.uCloudAt.value !== none) { ground.uCloudAt.value = none; ground.uCloudSun.value.z = 1; left = 1; env.sun.intensity = sun; } };
+  rest = () => { if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground && ground.uCloudAt.value !== none) { ground.uCloudAt.value = none; ground.uCloudSun.value.z = 1; left = 1; env.sun.intensity = sun; } };
   return clouds;
 }
