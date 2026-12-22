@@ -324,7 +324,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
   }
   const middle = new THREE.Vector3(0, .5, 3);
   const near = batched(nearFile.scene, mats, middle, 28), far = batched(farFile.scene, mats, middle, 28);
-  far.visible = false;
+  near.visible = far.visible = false;                         // until warm (below)
   root.add(near, far);
   const find = (g) => { const all = {}; g.traverse((o) => { if (o.name) all[o.name] ??= o; }); return all; };
   const N = find(near), F = find(far);
@@ -385,19 +385,45 @@ function tanker(loader, pack, [nearFile, farFile], night) {
 
   const anchors = eyes(root, N.boom_tip || anchor('boom_tip', N.boom_inner || root, [0, 0, NOZZLE]));
 
+  // ---------------------------------------------------------------- first use
+  // Sheets go up one per frame and the programs link in the background before anything is drawn, so the tanker (and
+  // later the station) costs no long frame. A lamp's draw tells which renderer; the work is done in setLod, between frames.
+  const jobs = [], born = time();
+  let host = null, waiting = false, warm = false;
+  lamps.red.frustumCulled = false;
+  lamps.red.onBeforeRender = (renderer, scene, camera) => { host ??= { renderer, scene, camera }; };
+  function prepare(object, done) {
+    const sheets = new Set();
+    object.traverse((o) => { for (const v of Object.values(o.material || {})) if (v?.isTexture) sheets.add(v); });
+    for (const t of sheets) jobs.push(({ renderer }) => renderer.initTexture(t));
+    jobs.push(({ renderer, scene, camera }) => renderer.compileAsync(object, camera, scene));
+    jobs.push(done);
+  }
+  function work() {
+    if (!host && time() - born > 2) while (jobs.length) { const j = jobs.pop(); if (!j.length) j(); }      // nobody draws the lamps: just show it
+    if (!host || waiting || !jobs.length) return;
+    try {
+      const p = jobs.shift()(host);
+      if (p?.then) { waiting = true; const next = () => { waiting = false; }; p.then(next, next); }
+    } catch (e) { console.warn('[refuel] tanker warm-up', e?.message || e); }
+  }
+  const level = () => { near.visible = warm && !isFar; far.visible = warm && isFar; };
+  let isFar = false;
+  prepare(root, () => { warm = true; level(); });
+
   // ---------------------------------------------------------------- posing
   const q = new THREE.Quaternion();
   const turn = (node, axis, a) => { if (!node || node.userData.a === a) return; node.userData.a = a; node.quaternion.copy(node.userData.rest).multiply(q.setFromAxisAngle(axis, a)); settle(node); };
   const pair = (name) => [N[name + '_R'], N[name + '_L']];
   const surf = Object.fromEntries(['flap_in', 'flap_out', 'spoiler_in', 'spoiler_out', 'aileron_in', 'aileron_out', 'elevator', 'ruddevator', 'door_main', 'gear_main', 'gear_bay'].map((k) => [k, pair(k)]));
   const noseDoors = [[N.door_nose_R, 1, false], [N.door_nose_L, -1, false], [N.door_nose_R_aft, 1, true], [N.door_nose_L_aft, -1, true]];
-  let gear = -1, flaps = 0, on = false, night_ = night, station = null, wantStation = false, op = false, distance = 0, scaled = 0, gone = false;
+  let ready = false, gear = -1, flaps = 0, on = false, night_ = night, station = null, wantStation = false, op = false, distance = 0, scaled = 0, gone = false;
   let boomClock = time(), fanClock = boomClock, fanAngle = 0, pitchWas = .5, yawWas = 0, lift = 0, side = 0, directing = 'off', works = null, flow = 0, pull = 0, reachWas = 0;
 
   function lights() {
     const t = time(), cycle = t % 1.2, burst = on && (cycle < .05 || (cycle > .16 && cycle < .21)), beat = on && t % 1.1 < .13, down = on && gear > .5;
     const set = (n, v) => { if (lamps[n]) lamps[n].visible = v; };
-    set('red', on); set('green', on); set('tail', on);
+    set('red', on || !host); set('green', on); set('tail', on);
     set('beacon_top', beat); set('beacon_low', beat);
     set('strobe_L', burst); set('strobe_R', burst);
     set('land_L', down); set('land_R', down); set('taxi', down && gear > .9);
@@ -438,8 +464,8 @@ function tanker(loader, pack, [nearFile, farFile], night) {
         turn(P.lever, X, -pull); turn(P.stick, X, .45 * (lift + .10));
         for (const [k, o] of lit) o.visible = directing === k;
       };
-      station.visible = op;
-      root.add(station);
+      station.visible = false;
+      prepare(station, () => { ready = true; station.visible = op; root.add(station); });
     }).catch((e) => { wantStation = false; console.warn('[refuel] operator station', e?.message || e); });
   }
 
@@ -449,8 +475,8 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     triangles: { near: count(nearFile), far: count(farFile) },
     setLod(d) {
       distance = d || 0;
-      const isFar = far.visible ? distance > 660 : distance > 720;
-      if (isFar !== far.visible) { far.visible = isFar; near.visible = !isFar; }
+      isFar = distance > (isFar ? 660 : 720);
+      level(); work();
       if (Math.abs(distance - scaled) > .04 * scaled) {
         scaled = distance;
         for (const k in lamps) lamps[k].scale.setScalar(Math.max(lamps[k].userData.size, distance * .0022));     // never under two pixels
@@ -512,7 +538,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
         surf.ruddevator.forEach((r, i) => r?.quaternion.copy(r.userData.rest).multiply(q.setFromAxisAngle(X, lift + (i ? side : -side))));
         settle(N.boom_yaw);
       }
-      if (F.far_boom && far.visible) {
+      if (F.far_boom && isFar) {
         F.far_boom.quaternion.setFromAxisAngle(Y, y).multiply(q.setFromAxisAngle(X, p));
         if (F.far_inner) F.far_inner.position.z = TUBE + reach;
         settle(F.far_boom);
@@ -533,12 +559,13 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     setOperatorView(v) {
       op = !!v;
       if (op) preload();
-      if (station) station.visible = op;
+      if (ready) station.visible = op;
     },
     dispose() {
       if (gone) return;
       gone = true;
       root.removeFromParent();
+      jobs.length = 0;
       for (const g of [near, far, station]) g?.traverse((o) => { if (o.isBatchedMesh) o.dispose(); });
       disc.dispose();
       for (const m of own) m.dispose();
