@@ -1,7 +1,7 @@
 """77-0303 for the 50 years of the Phantom in Turkey (2024): black, the flag over back and inner wings with torn edges.
 
-References: F-4E Terminator 77-0303.jpg (Wikimedia Commons, Gerard van der Schaaf, CC BY 4.0): right side, fin, tank lettering
-(traced by trace.py). The plan of the flag, the left side and the belly were measured on photographs that were only looked at
+References: F-4E Terminator 77-0303.jpg (Wikimedia Commons, Gerard van der Schaaf, CC BY 4.0): right side with the flag, its torn
+edges and the signature, fin, tank lettering (traced by trace.py). The plan of the flag, the left side and the belly were measured on photographs that were only looked at
 and are drawn here from scratch; the emblem and the cat on the left side of the fin are simplified.
 """
 import numpy as np
@@ -15,25 +15,26 @@ COND = '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf'
 
 
 def flag(T, col):
+    """Flanks: the traced right side, on the left mirrored with its own front edge. Back and wing roots: drawn in plan."""
     s, z, y, ay = T.s, T.z, T.y, np.abs(T.y)
     body = T.fus & T.skin & (z > 1.70) & (T.nz > -.25) & ~T.on('gun_fairing')
-    red = np.zeros(T.M, np.float32)
-    for sd, front, rear in ((-1, [(1.55, 7.5), (2.2, 6.55), (2.72, 5.85), (3.05, 5.45), (3.5, 5.3)], [(1.55, 12.9), (2.3, 14.0), (2.8, 14.9), (3.2, 15.6), (3.6, 15.7)]),
-                            (1, [(1.55, 7.2), (2.2, 6.8), (2.72, 6.40), (3.05, 6.0), (3.5, 5.6)], [(1.55, 12.9), (2.3, 14.0), (2.8, 14.9), (3.2, 15.6), (3.6, 15.7)])):
-        a, b = M.torn([(q, p) for p, q in front], .10, .13, 5 + sd), M.torn([(q, p) for p, q in rear], .22, .15, 9 + sd)
-        red += M.area(T, np.concatenate([a, b[::-1]]), s, z) * body * (y * sd >= 0)
+    A = M.Art('flag_50yil').at(s, z)
+    red = A[:, 3] * body
+    left = M.torn([(5.45, 3.05), (5.3, 3.5)][::-1] + [(5.85, 2.72), (6.55, 2.2), (7.5, 1.55)], .10, .13, 4)
+    red = np.where(y < 0, np.where(s < 7.3, M.area(T, np.concatenate([left, [(7.4, 1.55), (7.4, 3.7), (5.3, 3.7)]]), s, z) * body, red), red)
+    for sd in (-1, 1):
         edge = {1: [(8.0, 2.45), (8.35, 2.6), (9.5, 3.0), (11.0, 3.0), (12.0, 3.38), (12.4, 2.9), (13.3, 2.44)],
                 -1: [(7.9, 2.3), (8.2, 2.38), (8.8, 2.84), (10.54, 3.48), (11.5, 3.1), (13.3, 2.59)]}[sd]
         e = M.torn(edge, .24, .2, 21 + sd)
-        red += M.area(T, [(6.5, .5)] + list(e) + [(13.4, .5)], s, y * sd) * (T.wing & T.skin & (T.nz > .0))
+        red = red + M.area(T, [(6.5, .5)] + list(e) + [(13.4, .5)], s, y * sd) * (T.wing & T.skin & (T.nz > .0))
     red = np.clip(np.maximum(red, (T.on('canopy_rear', 'canopy_aft') & T.paint).astype(np.float32)), 0, 1)
     T.put(col, RED, red)
-    outer = [(7.72, 0), (7.72, .6), (7.76, 1.2), (7.92, 1.75), (8.45, 2.10), (9.0, 2.28), (9.5, 2.31), (10.1, 2.22), (10.7, 1.90), (11.19, 1.42)]
-    inner = [(10.7, 1.62), (10.2, 1.72), (9.75, 1.68), (9.35, 1.45), (9.1, 1.1), (8.97, .6), (8.95, 0)]
-    moon = outer + inner
-    flank = T.fus & (np.abs(T.ny) > .72) & (ay > .95)
-    w = np.where(flank, T.s01(7.775, 7.785, s) * T.s01(8.845, 8.835, s), M.area(T, moon + [(p, -.05) for p, q in (inner[-1], outer[0])], s, ay))
-    w = np.maximum(w, M.area(T, M.star(12.72, 0, .88, np.pi), s, y))
+    outer = [(7.36, 0), (7.39, .45), (7.52, .85), (7.73, 1.25), (7.92, 1.75), (8.45, 2.10), (9.0, 2.28), (9.5, 2.31), (10.1, 2.22), (10.7, 1.90), (11.19, 1.42)]
+    inner = [(10.7, 1.62), (10.2, 1.72), (9.75, 1.68), (9.35, 1.52), (8.98, 1.3), (8.70, .85), (8.56, .45), (8.52, 0)]
+    w = M.area(T, outer + inner + [(p, -.05) for p, q in (inner[-1], outer[0])], s, ay)
+    w = np.maximum(w, M.area(T, M.star(12.46, 0, .92, np.pi), s, y))
+    traced = np.clip((A[:, 1] - .11) / (.90 - .11), 0, 1)                             # the white in the traced picture: its green channel
+    w = np.where(T.fus & (np.abs(T.ny) > .30), traced, w)
     T.put(col, WHITE, w * red)
 
 
@@ -70,11 +71,10 @@ def paint(T):
     flag(T, col)
     fus, fin = T.fus & T.paint, T.fin & T.paint
     M.stencils(T, col, dark='#4a4b4f', pale='#8b3038', signature=None, line=False, red='#a3242f')
-    M.lay(T, col, 'signature', 1, fus, plane=-1.25, flip=6.91, move=(0, -.06), tint=WHITE)
+    M.lay(T, col, 'signature_50yil', 1, fus)
     M.wings(T, col, walk=False, roundels=False)
     M.roundel(T, col, 'bottom', (12.50, 4.90), .19, T.wing & T.skin)
     M.flaps(T, col)
-    M.door_number(T, col, '303')
     # fin: right side as traced, left side drawn
     M.lay(T, col, 'fin_50yil_base', 1, fin, edge=True)
     M.lay(T, col, 'fin_50yil_motto', 1, fin, edge=True, flip=16.26)

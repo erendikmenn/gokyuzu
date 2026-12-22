@@ -12,7 +12,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from scipy import ndimage
 from scipy.spatial.transform import Rotation
 
@@ -372,12 +372,74 @@ def fin_nato70():
         save(f'fin_nato70_{k}', full if k != '70' else np.where((small > .02)[..., None], lines[0][0], full), t, C)
 
 
+def camera(photo, pts, start, dist):
+    """A photograph solved on its own from picks ((s, y, z), (u, v)) -> (s, z) on the plane y -> pixels. The picks come from the
+    layouts of the fin (y = 0) and of the wing tank, so the fuselage between the two needs none of its own."""
+    from scipy.optimize import least_squares
+    W, H = Image.open(os.path.join(PHOTO, photo)).size
+    X, U = np.array([[y, -s, z] for (s, y, z), _ in pts], float), np.array([p[1] for p in pts], float)
+
+    def project(x, Q):
+        c = Rotation.from_rotvec(x[3:6]).as_matrix() @ (Q - x[:3]).T
+        return np.stack([W / 2 + np.exp(x[6]) * c[0] / c[2], H / 2 + np.exp(x[6]) * c[1] / c[2]], 1)
+    (s, y, z), t = start, np.array([0, -start[0], 2.2])
+    p = np.array([y, -s, z], float)
+    d = (t - p) / np.linalg.norm(t - p)
+    r = np.cross(d, [0, 0, 1])
+    r /= np.linalg.norm(r)
+    x0 = np.r_[p, Rotation.from_matrix(np.array([r, -np.cross(r, d), d])).as_rotvec(), np.log(dist)]
+    x = least_squares(lambda x: ((project(x, X) - U) / 6).ravel(), x0, x_scale='jac', loss='soft_l1', max_nfev=800).x
+    e = np.linalg.norm(project(x, X) - U, axis=1)
+    print(f'[f4 trace] {photo}: camera at s {-x[1]:.1f}, y {x[0]:.1f}, z {x[2]:.1f} m, picks within {np.median(e):.0f} px (median)')
+
+    def on(y):
+        def f(s, z):
+            q = project(x, np.stack([np.full(s.size, y), -s.ravel(), z.ravel()], 1))
+            return q[:, 0].reshape(s.shape), q[:, 1].reshape(s.shape)
+        return f
+    return on
+
+
+FIN_50 = [((13.99, 3.50), (1423, 497)), ((13.99, 3.32), (1424, 560)), ((18.38, 4.975), (90, 72)), ((17.35, 3.18), (408, 635)), ((18.16, 3.20), (137, 640))]
+TANK_50 = [((6.90, 1.115), (992, 402)), ((13.0, 1.115), (386, 384)), ((10.0, 1.49), (685, 359)), ((10.0, .735), (685, 428)), ((8.5, 1.475), (838, 365)), ((8.5, .75), (838, 429))]
+
+
+def flag_50yil():
+    """The flag on the right flank of 77-0303 with its torn edges, and the signature in front of it (see fin_50yil)."""
+    P = 'yil50_R.jpg'
+    pts = [((s, 0, z), uv) for (s, z), uv in crop_pairs(P, (.07, .33, .32, .50), 1800, FIN_50)]
+    pts += [((s, G.TANK_Y, z), uv) for (s, z), uv in crop_pairs(P, (.05, .30, 1.0, .72), 1800, TANK_50)]
+    f = camera(P, pts, (9., 20., 1.8), 4600)(1.25)
+    C = Canvas((5.0, 16.6, 1.5, 3.7), 220)
+    img = rectify(P, f, C.box, C.ppm)
+    save('_checkF', np.asarray(grid(img, C.box, C.ppm)))
+    q = ndimage.gaussian_filter(lab(img), (1.5, 1.5, 0))
+    red = (q[..., 1] > 17)
+    white = (q[..., 0] > 52) & (np.abs(q[..., 1]) < 17) & (C.rect(7.25, 9.0, 1.9, 3.5) | C.rect(11.8, 13.3, 2.6, 3.4))
+    hull = np.interp(C.S, [6.15, 6.9, 7.1, 9, 11, 12.5, 13.5, 15, 15.4, 16.6], [3.06, 3.40, 3.42, 3.36, 3.31, 3.26, 3.21, 3.19, 3.16, 3.0])       # below the sky,
+    wing = np.interp(C.S, [6.9, 7.05, 7.7, 10.9, 12, 13, 13.9, 14.6], [1.86, 2.0, 2.02, 2.0, 1.99, 2.08, 2.12, 2.4])                              # above the wing
+    burnt = C.rect(13.86, 16.6, 1.5, 2.46) | C.rect(14.35, 16.6, 1.5, 2.62)
+    seen = (C.Z < hull) & (C.Z > wing)
+    near = ndimage.distance_transform_edt(~seen, sampling=(1, 4), return_distances=False, return_indices=True)      # go on with what is next to it, up or down
+    red, white = (m[tuple(near)] & ~burnt & (C.S > 6.1) & (C.S < 15.3) for m in (red, white))
+    white = drop_small(ndimage.binary_closing(np.pad(white, 12, 'edge'), iterations=9)[12:-12, 12:-12], 400)
+    both = red | white | C.rect(6.30, 7.30, 3.02, 3.7)                                                          # the open canopy stands before it there
+    holes = ndimage.binary_fill_holes(both) & ~both
+    both |= holes & ~drop_small(holes, 2500)                                                                     # drains, screws, the shadow of the spine
+    both = drop_small(both, 1200)
+    w = mask_art(white, 1.6)[..., None]
+    save('flag_50yil', np.array(hx('#c01c29'), np.float32) * (1 - w) + np.array(hx('#e6e6e4'), np.float32) * w, mask_art(both, 1.5), C)
+    S = Canvas((5.6, 6.8, 2.1, 2.85), 700)
+    q = ndimage.gaussian_filter(lab(rectify(P, f, S.box, S.ppm)), (1.6, 1.6, 0))
+    line = (q[..., 0] > 45) & (np.abs(q[..., 1]) < 14) & S.poly([(5.70, 2.42), (5.78, 2.74), (5.95, 2.76), (6.2, 2.66), (6.70, 2.46), (6.70, 2.16), (6.45, 2.18), (6.1, 2.36)])
+    save('signature_50yil', np.broadcast_to(np.array(hx('#e8e8e4'), np.float32), line.shape + (3,)), mask_art(drop_small(line, 120), 1.6), S)
+
+
 def fin_50yil():
     """77-0303, June 2026, right side: Gerard van der Schaaf, CC BY 4.0, commons File:F-4E_Terminator_77-0303.jpg"""
     C, te = Canvas(FIN_BOX, FIN_PPM), -.05
     P = 'yil50_R.jpg'
-    f = snap(P, crop_pairs(P, (.07, .33, .32, .50), 1800, [((13.99, 3.50), (1423, 497)), ((13.99, 3.32), (1424, 560)), ((18.38, 4.975), (90, 72)),
-                                                          ((17.35, 3.18), (408, 635)), ((18.16, 3.20), (137, 640))]))
+    f = snap(P, crop_pairs(P, (.07, .33, .32, .50), 1800, FIN_50))
     img = rectify(P, f, C.box, C.ppm)
     save('_check50', np.asarray(grid(img, C.box, C.ppm)))
     bad = ~fin_mask(C, te) | C.line((17.32, 3.15), (17.60, 3.86), .018) | C.rect(16.95, 17.13, 4.60, 4.74) | C.rect(17.70, 18.0, 4.36, 4.56)
@@ -515,44 +577,84 @@ def fin_panter():
     save('fin_panter_text', rows[0][0], np.maximum(rows[0][1], rows[1][1]), C)
 
 
+# Outlines of the tanks' lettering, read off the photographs laid out on the side plane (nato70_L.jpg, tank75_L.jpg); too coarse there
+# to be traced by their brightness. Pixels of those layouts; (s, z) = (s0 + x / k, z0 - y / k). A list of two: outline and hole.
+TANK_70 = dict(at=(7.75, 1.45, 800), big=[
+    [[(34, 112), (44, 104), (300, 97), (303, 137), (240, 202), (205, 285), (165, 374), (158, 378), (38, 382), (118, 235), (195, 143), (34, 165)]],
+    [[(312, 95), (492, 86), (514, 96), (524, 120), (522, 290), (508, 330), (470, 354), (425, 361), (275, 368), (250, 362), (236, 345), (230, 270), (232, 238), (306, 142)],
+     [(352, 134), (402, 127), (416, 138), (422, 305), (412, 313), (348, 308), (338, 298), (346, 180)]],
+    [[(526, 40), (660, 27), (755, 175), (730, 29), (772, 24), (795, 238), (672, 243), (585, 85), (598, 250), (548, 256)]],
+    [[(878, 28), (972, 24), (985, 32), (1072, 236), (977, 242), (964, 180), (872, 181), (852, 238), (805, 240)], [(918, 72), (946, 132), (888, 136)]],
+    [[(1015, 26), (1226, 20), (1232, 58), (1180, 61), (1188, 239), (1092, 242), (1088, 64), (1018, 66)]],
+    [[(1246, 28), (1465, 22), (1486, 34), (1490, 62), (1482, 205), (1466, 228), (1440, 236), (1288, 238), (1270, 228), (1259, 205), (1244, 50)],
+     [(1328, 68), (1385, 65), (1392, 72), (1400, 188), (1392, 195), (1345, 196), (1337, 188)]]],
+    type=[('Celebrating', (34, 74), (500, 38), (34, 101)), ('YEARS OF', (446, 284), (940, 262), (446, 356))],
+    star=[(-303, 103), (-235, 171), (6, 145), (-193, 213), (-241, 410), (-270, 265), (-511, 278), (-285, 200)], ring=(-243, 231, 204, 144))
+TANK_75 = dict(at=(7.45, 1.45, 760), big=[
+    [[(402, 80), (590, 68), (560, 115), (525, 165), (478, 248), (468, 256), (400, 264), (396, 250), (450, 168), (494, 104), (402, 116)]],
+    [[(606, 66), (768, 55), (750, 91), (652, 97), (644, 110), (705, 107), (718, 118), (716, 150), (688, 225), (668, 241), (528, 250), (515, 243), (518, 206), (622, 196), (636, 166), (548, 166)]],
+    [[(774, 38), (862, 31), (900, 112), (914, 28), (958, 26), (912, 166), (868, 167), (812, 82), (782, 164), (742, 167)]],
+    [[(1012, 27), (1088, 24), (1100, 34), (1138, 164), (1062, 167), (1054, 131), (988, 133), (966, 165), (922, 167)], [(1032, 62), (1046, 98), (1006, 102)]],
+    [[(1130, 30), (1278, 23), (1264, 58), (1244, 60), (1208, 163), (1146, 166), (1172, 64), (1134, 66)]],
+    [[(1306, 27), (1465, 23), (1480, 34), (1478, 60), (1448, 150), (1430, 163), (1290, 167), (1272, 155), (1272, 130), (1294, 38)], [(1345, 62), (1400, 58), (1404, 68), (1382, 128), (1330, 132), (1326, 124)]]],
+    type=[('Celebrating', (424, 46), (768, 26), (424, 71)), ('YEARS OF', (642, 174), (1100, 166), (642, 240))],
+    star=[(205, 40), (232, 98), (378, 104), (240, 150), (228, 300), (190, 172), (35, 150), (178, 122)], ring=(210, 150, 124, 101))
+
+
+def tank_type(C, d, over=4):
+    """The outlines of d on canvas C -> alpha of the lettering, alpha of the star."""
+    s0, z0, k = d['at']
+    q = C.ppm * over
+    px = lambda p: ((s0 + p[0] / k - C.box[0]) * q, (C.box[3] - z0 + p[1] / k) * q)
+    new = lambda: Image.new('L', (C.w * over, C.h * over))
+    text, star, small = new(), new(), new()
+    for shape in d['big']:
+        for fill, pts in zip((255, 0), shape):
+            ImageDraw.Draw(text).polygon([px(p) for p in pts], fill=fill)
+    from PIL import ImageFont
+    f = ImageFont.truetype('/System/Library/Fonts/Supplemental/Verdana Bold Italic.ttf', 200)
+    for word, tl, tr, bl in d['type']:
+        x0, y0, x1, y1 = f.getbbox(word)
+        im = Image.new('L', (x1 - x0, y1 - y0))
+        ImageDraw.Draw(im).text((-x0, -y0), word, font=f, fill=255)
+        a, b, c = (np.array(px(p)) for p in (tl, tr, bl))
+        m = np.linalg.inv(np.column_stack([(b - a) / im.width, (c - a) / im.height]))
+        o = -m @ a
+        small = ImageChops.lighter(small, im.transform(small.size, Image.AFFINE, (*m[0], o[0], *m[1], o[1]), Image.BICUBIC))
+    text = ImageChops.lighter(ImageChops.subtract(text, small.filter(ImageFilter.MaxFilter(2 * round(.006 * q) + 1))), small)      # a gap round the small type
+    x, y, rx, ry = d['ring']
+    D = ImageDraw.Draw(star)
+    for g, fill in ((7, 255), (-7, 0)):
+        D.ellipse([*px((x - rx - g, y - ry - g)), *px((x + rx + g, y + ry + g))], fill=fill)
+    pts = [px(p) for p in d['star']]
+    mid = tuple(np.mean(pts[1::2], 0))
+    D.line([*pts, *pts[:2]], fill=0, width=round(.030 * q), joint='curve')                                                      # the star stands free of the ring
+    D.polygon(pts, fill=255)
+    for p in pts[::2]:
+        D.line([p, mid], fill=0, width=round(.007 * q))
+    small = lambda im: np.asarray(im.resize((C.w, C.h), Image.BOX), np.float32) / 255
+    return small(text), small(star)
+
+
 def tank_nato():
-    """Lettering of the wing tanks of 77-0288, left side (see fin_nato70); blue field and white line are drawn in the livery."""
+    """"Celebrating 70 YEARS OF NATO" on the wing tanks of 77-0288; blue field and white line are drawn in the livery."""
     C = Canvas((6.8, 13.1, .60, 1.65), 330)
-    P = 'nato70_L.jpg'
-    f = plane(crop_pairs(P, (.22, .52, .60, .68), 1800, [((6.90, 1.115), (661, 245)), ((13.0, 1.115), (1651, 210)), ((10.0, 1.49), (1150, 168)), ((10.0, .735), (1150, 294)),
-                                                        ((8.5, .75), (905, 281)), ((8.5, 1.475), (905, 179))]))
-    img = rectify(P, f, C.box, C.ppm)
-    save('_checkK', np.asarray(grid(img, C.box, C.ppm)))
-    q = lab(img)
-    L = ndimage.gaussian_filter(q[..., 0], .8)
-    m = (L > 60) & (q[..., 2] > -30)
-    save('tank_nato_text', np.broadcast_to(np.array(hx('#e9ebef'), np.float32), img.shape), mask_art(drop_small(m & C.poly([(7.77, .95), (7.77, 1.40), (9.62, 1.46), (9.62, 1.12), (8.4, .90)]), 30), 1.1), C)
-    save('tank_nato_star', np.broadcast_to(np.array(hx('#e9ebef'), np.float32), img.shape), mask_art(drop_small(m & C.poly([(7.1, 1.0), (7.1, 1.30), (7.45, 1.40), (7.77, 1.38), (7.75, .93), (7.4, .90)]), 30), 1.1), C)
+    white = np.broadcast_to(np.array(hx('#e9ebef'), np.float32), (C.h, C.w, 3))
+    for name, a in zip(('tank_nato_text', 'tank_nato_star'), tank_type(C, TANK_70)):
+        save(name, white, a, C)
 
 
 def tank_panter():
-    """"75 YEARS OF NATO" on the wing tank of 73-1023, left side, July 2024."""
+    """"Celebrating 75 YEARS OF NATO" on the wing tanks of 73-1023, July 2024."""
     C = Canvas((6.8, 13.1, .60, 1.65), 330)
-    P = 'tank75_L.jpg'
-    f = plane(crop_pairs(P, (.37, .53, .71, .65), 1800, [((6.90, 1.115), (75, 99)), ((13.0, 1.115), (1705, 281)), ((8.5, 1.475), (508, 54)), ((8.5, .75), (490, 236)),
-                                                        ((10.0, 1.49), (915, 100)), ((10.0, .735), (893, 284))]))
-    img = rectify(P, f, C.box, C.ppm)
-    save('_checkM', np.asarray(grid(img, C.box, C.ppm)))
-    q = lab(img)
-    # white against a blue that is lighter towards the sun: the lightness is the sharp channel
-    m = np.clip((q[..., 0] - np.interp(C.Z, [1.03, 1.12, 1.25, 1.36, 1.43], [48, 60, 76, 80, 82])) / 9 + .5, 0, 1) * np.clip((q[..., 2] + 31) / 8, 0, 1)
-    m *= C.poly([(7.47, 1.2), (7.47, 1.3), (7.6, 1.385), (7.78, 1.40), (8.0, 1.405), (8.35, 1.43), (9.45, 1.435), (9.42, 1.2), (8.95, 1.1), (8.0, 1.07), (7.75, 1.03)])
-    m *= 1 - C.poly([(7.96, 1.366), (8.44, 1.396), (8.46, 1.5), (7.96, 1.5)])            # a line of type too small to trace
-    small = lettering(C, 'CELEBRATING', '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf', (8.02, 8.45, 1.388, 1.418), 12)[1]
-    save('tank_panter', np.broadcast_to(np.array(hx('#e9ebef'), np.float32), img.shape), np.maximum(m, small), C)
+    save('tank_panter', np.broadcast_to(np.array(hx('#e9ebef'), np.float32), (C.h, C.w, 3)), np.maximum(*tank_type(C, TANK_75)), C)
 
 
 def tank_50yil():
     """"50.YIL" on the wing tank of 77-0303, right side (see fin_50yil)."""
     C = Canvas((6.8, 13.1, .60, 1.65), 330)
     P = 'yil50_R.jpg'
-    f = plane(crop_pairs(P, (.05, .30, 1.0, .72), 1800, [((6.90, 1.115), (992, 402)), ((13.0, 1.115), (386, 384)), ((10.0, 1.49), (685, 359)), ((10.0, .735), (685, 428)),
-                                                        ((8.5, 1.475), (838, 365)), ((8.5, .75), (838, 429))]))
+    f = plane(crop_pairs(P, (.05, .30, 1.0, .72), 1800, TANK_50))
     img = rectify(P, f, C.box, C.ppm)
     save('_checkL', np.asarray(grid(img, C.box, C.ppm)))
     q = lab(img)
@@ -563,7 +665,7 @@ def tank_50yil():
     save('tank_50yil', rgb, np.maximum(r, w), C)
 
 
-SCHEMES = {f.__name__: f for f in (fin_60yil, fin_nato70, fin_50yil, fin_panterler, fin_panter, mouth, eye, signature, nose_panter, tank_nato, tank_50yil, tank_panter)}
+SCHEMES = {f.__name__: f for f in (fin_60yil, fin_nato70, fin_50yil, flag_50yil, fin_panterler, fin_panter, mouth, eye, signature, nose_panter, tank_nato, tank_50yil, tank_panter)}
 
 
 def main():

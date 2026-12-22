@@ -123,8 +123,8 @@ endorse this project, and the emblems and paint schemes stay the property of the
 
 - Panterler, fin of the left side (77-0286): [Phantom (54046936718)](<https://commons.wikimedia.org/wiki/File:Phantom_(54046936718).jpg>), Airwolfhound, CC BY-SA 2.0.
 - Shark mouth, eye, signature, stencils; 60. Yıl fin (77-0296): [2019 Royal International Air Tattoo 1P4A7481 (48382664702)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7481_(48382664702).jpg>), wallycacsabre, CC BY 2.0.
-- NATO 70 fin (77-0288): [2019 Royal International Air Tattoo 1P4A7496-001 (48382661727)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7496-001_(48382661727).jpg>), wallycacsabre, CC BY 2.0.
-- 50. Yıl and Atatürk fin, tank lettering (77-0303): [F-4E Terminator 77-0303](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_77-0303.jpg>), Gerard van der Schaaf, CC BY 4.0.
+- NATO 70 fin, lines of the brake parachute (77-0288): [2019 Royal International Air Tattoo 1P4A7496-001 (48382661727)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7496-001_(48382661727).jpg>), wallycacsabre, CC BY 2.0.
+- 50. Yıl flag, signature and tank lettering; fin of 50. Yıl and Atatürk (77-0303): [F-4E Terminator 77-0303](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_77-0303.jpg>), Gerard van der Schaaf, CC BY 4.0.
 - Panter fin (73-1023): [77-0288 F-4E Phantom Turkish Air Force Konya AFB 30.6.22](<https://commons.wikimedia.org/wiki/File:77-0288_F-4E_Phantom_Turkish_Air_Force_Konya_AFB_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0.
 - Panter nose (73-1023): [RAF Fairford hosts Royal International Air Tattoo 2024 (8543012)](<https://commons.wikimedia.org/wiki/File:RAF_Fairford_hosts_Royal_International_Air_Tattoo_2024_(8543012).jpg>), U.S. Air Force, Tech. Sgt. Jessica Avallone, public domain.
 - Panter tank lettering (73-1023): [Phantom (53877372465)](<https://commons.wikimedia.org/wiki/File:Phantom_(53877372465).jpg>), Airwolfhound, CC BY-SA 2.0.
