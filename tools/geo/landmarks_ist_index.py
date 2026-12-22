@@ -14,6 +14,7 @@ Usage: GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_index.py [--group
 import glob
 import json
 import os
+import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -40,6 +41,37 @@ def lod_dists(d):
             l['dist'] = min(l['dist'], m)
 
 
+# Floodlight at night: the textured masonry glows with its own texture (the runtime scales every *_emit material with the night
+# factor). A grey factor made the mosques and palaces flat grey; warm lamps of about 2700 K, brighter on the light stone.
+WARM = {'stone': (0.46, 0.33, 0.185), 'wall': (0.46, 0.33, 0.185), 'drum': (0.40, 0.285, 0.16), 'drumw': (0.40, 0.285, 0.16), 'palace': (0.42, 0.31, 0.18),
+        'palacety': (0.42, 0.31, 0.18), 'cream': (0.40, 0.29, 0.165), 'annex': (0.36, 0.26, 0.15), 'banded': (0.40, 0.29, 0.165), 'brick': (0.36, 0.27, 0.17),
+        'kizstone': (0.46, 0.34, 0.20), 'ochre': (0.30, 0.30, 0.27)}
+DAY = {'ochre': (0.80, 0.89, 1.0, 1.0)}        # Ayasofya's plaster is a pale salmon; the texture alone reads orange
+
+
+def floodlight(path):
+    """Write the factors into a published GLB (JSON chunk only; meshes and textures stay byte for byte)."""
+    b = open(path, 'rb').read()
+    n = struct.unpack('<I', b[12:16])[0]
+    j = json.loads(b[20:20 + n])
+    old = json.dumps(j['materials'])
+    for m in j['materials']:
+        k = m['name'].split('_', 1)[-1].removesuffix('_emit')
+        if m['name'].endswith('_emit') and 'emissiveTexture' in m and k in WARM:
+            m['emissiveFactor'] = list(WARM[k])
+            if k in DAY:
+                m.setdefault('pbrMetallicRoughness', {})['baseColorFactor'] = list(DAY[k])
+    if json.dumps(j['materials']) == old:
+        return False
+    t = json.dumps(j, separators=(',', ':'), ensure_ascii=False).encode()
+    t += b' ' * (-len(t) % 4)
+    rest = b[20 + n:]
+    with open(path + '.new', 'wb') as f:
+        f.write(b'glTF' + struct.pack('<III', 2, 20 + len(t) + len(rest), len(t)) + b'JSON' + t + rest)
+    os.replace(path + '.new', path)
+    return True
+
+
 def main():
     assert REGION_ID == 'ist', 'run with GEO_REGION=ist'
     items = []
@@ -54,6 +86,9 @@ def main():
             print('skip', d['id'], 'missing', missing)
             continue
         lod_dists(d)
+        lit = [l['url'] for l in d['lods'] if floodlight(os.path.join(ROOT, l['url']))]
+        if lit:
+            print('floodlight', d['id'], len(lit))
         items.append(d)
     items.sort(key=lambda d: (ORDER.index(d['id']) if d['id'] in ORDER else 99, d['id']))
     groups = {}
