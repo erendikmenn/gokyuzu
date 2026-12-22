@@ -15,10 +15,10 @@ import fdlayout as FL
 import interior as INT
 from crew_kit import Crew
 
-UPPER, FORE = 0.285, 0.275
+UPPER, FORE = 0.30, 0.275
 YC = FL.EYE_CAPT[1]
-# shoulders in the deck frame (behind and below the eye) and where the elbows like to point
-SHOULDER = {'L': (3.33, YC - 0.200, 3.565), 'R': (3.35, YC + 0.195, 3.565)}
+# shoulders in the deck frame (13 cm behind the eye, 23 cm below it) and where the elbows like to point
+SHOULDER = {'L': (3.225, YC - 0.200, 3.565), 'R': (3.220, YC + 0.195, 3.565)}
 POLE = {'L': (0.55, -0.45, -0.70), 'R': (0.80, 0.10, -0.60)}
 
 
@@ -45,20 +45,21 @@ def reach(shoulder, wrist, pole):
 
 
 def torso(crew, room):
-    """The jacket from the seat to the collar, in the cloth of the sleeves; static, 12 cm behind the eye at its nearest."""
+    """The jacket from the seat to the collar, in the cloth of the sleeves; static; it leans
+    forward to the shoulders and stays 3 cm behind the eye at its nearest."""
     cloth = crew.parts['upper_airline_L']
     paint = cloth.color_attributes[0]
     shade = np.median(np.array([c.color[:] for c in paint.data]), 0)
-    n, rings = 20, ((3.300, 3.080, 0.125, 0.180), (3.302, 3.180, 0.118, 0.172), (3.312, 3.300, 0.112, 0.168), (3.322, 3.420, 0.112, 0.184),
-                    (3.332, 3.510, 0.104, 0.206), (3.340, 3.566, 0.092, 0.208), (3.346, 3.604, 0.078, 0.160), (3.350, 3.626, 0.066, 0.100),
-                    (3.352, 3.655, 0.060, 0.066))
+    n, rings = 20, ((3.300, 3.080, 0.125, 0.180), (3.290, 3.180, 0.118, 0.172), (3.268, 3.300, 0.112, 0.168), (3.243, 3.420, 0.112, 0.184),
+                    (3.228, 3.510, 0.104, 0.206), (3.222, 3.566, 0.092, 0.208), (3.222, 3.604, 0.078, 0.160), (3.224, 3.626, 0.066, 0.100),
+                    (3.226, 3.655, 0.060, 0.066))
     ring = lambda x, z, a, b: [W(x + a * math.cos(t), YC + b * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, n + 1)[:-1]]
     v = [p for r in rings for p in ring(*r)]
     f = [(k * n + j, k * n + (j + 1) % n, (k + 1) * n + (j + 1) % n, (k + 1) * n + j) for k in range(len(rings) - 1) for j in range(n)]
     f.append(tuple(range((len(rings) - 1) * n, len(rings) * n)))
     mesh = bpy.data.meshes.new('crew_torso')
     mesh.from_pydata(v, [], f)
-    mid = W(3.32, YC, 3.4)
+    mid = W(3.26, YC, 3.4)
     if sum((p.center - mid).dot(p.normal) for p in mesh.polygons) < 0:
         mesh.flip_normals()
     mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))

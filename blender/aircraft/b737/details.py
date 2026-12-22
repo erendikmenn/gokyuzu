@@ -124,7 +124,7 @@ def build_details(mats):
         md.merge(mk.tube(TB(*(p0 + np.array([0.005, 0, 0.012]))), TB(*(p1 + np.array([0.005, 0, 0.012]))), 0.005, n=6, mat=2))
         md.merge(mk.tube(TB(*(p0 - np.array([0, 0, 0.0]))), TB(*(p0 + np.array([0.03, 0, 0.03]))), 0.018, n=10, mat=2))
     import exterior
-    md.merge(exterior.build_fuselage.frames, mat_offset=1)
+    md.merge(exterior.build_fuselage.frames)
     # ------------------------------------------------ light lenses + empties
     sts = S.wing_station(np.array([S.W_LA - 0.05]))
     Xle, Yt, Zt, c = float(sts['X'][0]), float(sts['Y'][0]), float(sts['Z'][0]), float(sts['c'][0])

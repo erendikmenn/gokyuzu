@@ -1043,7 +1043,7 @@ def rudder_pedals(movers):
             for dy in (-0.060, 0.060):
                 a, b = shaft + c + side * dy, foot + c + side * dy
                 oriented_box(arm, (a + b) / 2, frame3(b - a, side), (0.012, 0.026, float(np.linalg.norm(b - a))), P_GRAY, uvfun=grey)
-            mk.tube(foot + c - side * 0.066, foot + c + side * 0.066, 0.009, n=10, mat=P_CHROME, md=arm)
+            mk.tube(foot + c - side * 0.066, foot + c + side * 0.066, 0.009, n=10, mat=P_GRAY, md=arm)      # chrome caught the moon in the dark footwell
             oriented_box(plate, foot + c + up * 0.105, (side, up, n), (0.104, 0.195, 0.014), P_BLACK, uvfun=grey)
             for k in range(6):                                         # tread ribs
                 oriented_box(plate, foot + c + up * (0.035 + 0.028 * k) + n * 0.009, (side, up, n), (0.090, 0.010, 0.006), P_GRAY, uvfun=grey)

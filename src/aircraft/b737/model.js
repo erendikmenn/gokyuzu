@@ -16,12 +16,13 @@ const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
 // Flight deck: everything the pilots move, and the captain's arms (blender/aircraft/b737/flightcrew.py).
 const DECK_PARTS = ['yoke_col_L', 'yoke_col_R', 'lever_thrust_1', 'lever_thrust_2', 'lever_speedbrake', 'lever_flap', 'lever_gear',
   'trim_wheel_L', 'trim_wheel_R', 'rudder_pedal_L', 'rudder_pedal_R', 'tiller'];
-const UPPER_ARM = 0.285, AHEAD = new THREE.Vector3(0, 0, -1);
+const UPPER_ARM = 0.30, LEAN = 0.08, AHEAD = new THREE.Vector3(0, 0, -1);
 const POLE = { L: new THREE.Vector3(-0.45, -0.70, 0.55), R: new THREE.Vector3(0.10, -0.60, 0.80) };   // where the elbows point
 
 /**
  * One arm with fixed lengths: the hand sits on its control, the shoulder in the seat, the elbow goes where the two bones meet
- * (reach() in flightcrew.py, the same solution). Farther than the arm is long (thrust levers fully forward): the shoulder leans in.
+ * (reach() in flightcrew.py, the same solution). Farther than the arm is long (thrust levers fully forward): the shoulder comes
+ * forward by up to LEAN, the rest is a longer sleeve.
  * Moves the forearm's elbow and the upper arm; bindArms() then points the forearm at the cuff.
  */
 function bindReach(cabin, side) {
@@ -44,28 +45,26 @@ function bindReach(cabin, side) {
     way.subVectors(w, from);
     let d = way.length();
     way.divideScalar(d);
-    if (d > far) { from.copy(w).addScaledVector(way, -far); d = far; }
+    const short = Math.max(d - far, 0);
+    if (short) { from.copy(w).addScaledVector(way, -far); d = far; }
     const a = (UPPER_ARM ** 2 - lower ** 2 + d * d) / (2 * d);
     out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(Math.sqrt(Math.max(UPPER_ARM ** 2 - a * a, 0)));
     fore.position.copy(from).addScaledVector(way, a).add(out);
     upper.position.copy(fore.position);
-    out.subVectors(shoulder.position, fore.position);       // (leaning: the sleeve still starts in the seat, out of sight)
+    out.copy(shoulder.position).addScaledVector(way, Math.min(short, LEAN)).sub(fore.position);
     upper.scale.z = out.length() / UPPER_ARM;
     upper.quaternion.setFromUnitVectors(AHEAD, out.normalize());
   };
 }
 
-// A deck is handed from the stand-in's rig to the final one: its moving parts are joined once, by whichever has it first.
-const DECKS = new WeakMap();
+// A deck is handed from the stand-in's rig to the final one: its moving parts are joined once, by whichever has it first. The arms
+// are bound again: the app puts every node back as loaded in between, also when the hands stay where they were.
+const JOINED = new WeakMap();
 function deckMotion(cabin) {
-  let deck = DECKS.get(cabin);
-  if (!deck) {
-    const reach = [bindReach(cabin, 'L'), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
-    const parts = batchParts(cabin, crewAnd(cabin, DECK_PARTS));
-    deck = () => { for (const f of reach) f(); arms?.(); parts?.update(); };
-    DECKS.set(cabin, deck);
-  }
-  return deck;
+  const reach = [bindReach(cabin, 'L'), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
+  if (!JOINED.has(cabin)) JOINED.set(cabin, batchParts(cabin, crewAnd(cabin, DECK_PARTS)));
+  const parts = JOINED.get(cabin);
+  return () => { for (const f of reach) f(); arms?.(); parts?.update(); };
 }
 
 export const model = {
@@ -371,7 +370,7 @@ export function createRig(gltfScene) {
   const yokes = [];
   const levers = {};
   let deck = null;                                         // arms and joined parts of the detailed flight deck
-  const hand = { gear: 1, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
+  const hand = { gear: null, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
@@ -431,7 +430,7 @@ export function createRig(gltfScene) {
     const doorN = smooth(0.0, 0.18, g);             // nose doors open whenever the gear is not up & locked
     for (const m of mainGear) {
       setRot(m.leg, legMain * MAIN_FOLD * D);
-      if (m.fold) { const f = m.fold(legMain * MAIN_FOLD * D); setRot(m.brace, f[0]); setRot(m.strut, f[1]); }
+      if (m.fold && m.at !== legMain) { const f = m.fold(legMain * MAIN_FOLD * D); setRot(m.brace, f[0]); setRot(m.strut, f[1]); m.at = legMain; }
       setRot(m.inner, (1 - legMain) * INNER_DOOR * D);
       setRot(m.door, doorN * 84 * D);
     }
@@ -507,16 +506,17 @@ export function createRig(gltfScene) {
     if (levers.thr2) setRot(levers.thr2, -clamp01(e1.throttle ?? e1.n1 ?? 0) * 37 * D);
     if (levers.sb) setRot(levers.sb, Math.max(sb, ground) * 31 * D);
     if (levers.flap) setRot(levers.flap, (fdeg / 40) * 40 * D);
-    // gear handle: down, up while the gear travels, then OFF
-    if (g !== hand.gear) { hand.up = g < hand.gear ? 1 : 0; hand.off = 0; hand.gear = g; }
+    // gear handle: down, up while the gear travels, then OFF; there from the start when the flight begins with the gear up
+    if (hand.gear === null) { if (dt > 0) { hand.gear = g; if (g <= 0) hand.up = hand.at = 0.5; } }
+    else if (g !== hand.gear) { hand.up = g < hand.gear ? 1 : 0; hand.off = 0; hand.gear = g; }
     if (g <= 0 && (hand.off += dt) > 6) hand.up = 0.5;
-    if (g <= 0 && !hand.up) hand.up = 0.5;                  // (started with the gear up)
     hand.at += Math.max(-3 * dt, Math.min(3 * dt, hand.up - hand.at));
     setRot(levers.gear, -hand.at * 90 * D);
-    // Stabilizer trim takes the elevator's load off at up to 0.12 of its range a second (fixedwing-fcs.js; not on the ground); eight
-    // turns of the wheels for the range (an estimate).
-    if (!v.onGround && Math.abs(elev) > 0.004) hand.trim += Math.max(-0.12 * dt, Math.min(0.12 * dt, elev)) * 8 * 2 * Math.PI;
-    setRot(levers.trimL, hand.trim); setRot(levers.trimR, hand.trim);
+    // Trim wheels. VisualState has no trim, so they follow what trimming answers to, the load on the elevator: as fast as the load
+    // is large, at most the 0.06 a second of assistTrimRate (spec.js), and only to the ends of the range (-1..1). Four turns to
+    // either end (an estimate).
+    if (!v.onGround && Math.abs(elev) > 0.02) hand.trim = Math.max(-1, Math.min(1, hand.trim + Math.max(-0.06, Math.min(0.06, elev * 0.2)) * dt));
+    setRot(levers.trimL, hand.trim * 8 * Math.PI); setRot(levers.trimR, hand.trim * 8 * Math.PI);
     setRot(levers.pedalL, -rud * 13 * D); setRot(levers.pedalR, rud * 13 * D);
     setRot(levers.tiller, -steer * 1.2);
     if (deck && st.view === 'cockpit') deck();
