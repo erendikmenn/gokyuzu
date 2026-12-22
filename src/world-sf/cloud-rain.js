@@ -6,13 +6,13 @@ import { RAY_GLSL, MEET_GLSL, createComposite } from './cloud-march.js';
 import { ATMO } from './environment-atmosphere.js';
 import { FLOOR } from './cloud-volume.js';
 import { STORM_GLSL } from './cloud-storm.js';
-import { MAP, HIGH, SLANT, RAIN_MAP_GLSL } from './cloud-rain-map.js';
+import { MAP, HIGH, RAIN_MAP_GLSL } from './cloud-rain-map.js';
 
 const VEIL = /* glsl */`
 precision highp float; precision highp int; precision highp sampler3D;
 layout(location = 0) out vec4 outLight; layout(location = 1) out vec4 outDepth;
 uniform vec4 uSize; uniform float uTopOf, uOwn, uFar, uDense; uniform bool uDepth; uniform sampler2D tDepth, tSky, tShade; uniform highp sampler3D tFine;
-uniform vec4 uShadeAt; uniform vec3 uKeyDir, uKeyLow; uniform vec2 uWind; uniform vec4 uRainLight; uniform vec3 uTint; uniform float uRainFlash;   // sky, ground, sun, bow
+uniform vec4 uShadeAt; uniform vec3 uKeyDir, uKeyLow; uniform vec4 uRainLight; uniform vec3 uTint; uniform float uRainFlash, uStrands;   // sky, ground, sun, bow
 ${RAIN_MAP_GLSL}
 ${RAY_GLSL}
 ${MEET_GLSL}
@@ -42,14 +42,14 @@ void main() {
     float f = (i + 1.0) / N, at = f * mix(0.12, 1.0, f), ds = (at - was) * (end - t0), t = t0 + (at + was) * 0.5 * (end - t0); was = at;   // (short steps near the eye, long ones far away, each reading the map as coarse as it is long)
     vec3 p = uCam + dir * t; p.y += a * t * t;
     float lod = max(0.0, log2(ds / ${(MAP.size / MAP.n).toFixed(1)}));
-    vec2 at0 = p.xz; vec3 m = rainMap(at0, lod); at0 -= uWind * (m.y - p.y) * ${SLANT.toFixed(2)}; m = rainMap(at0, lod);
+    vec2 at0 = p.xz; vec3 m = rainMap(at0, lod); float land = m.z; at0 = rainFrom(p, m); m = rainMap(at0, lod); m.z = land;
     if (p.y < m.z - 160.0) break;   // (the ground, as the map knows it)
     if (m.x < 0.004) continue;
-    float up = clamp(p.y / max(m.y, 1.0), 0.0, 1.0), n = textureLod(tFine, vec3(at0.x, p.y * 0.10, at0.y) / 2300.0, max(0.0, log2(ds / 18.0) - 1.0)).a;
-    float k = uDense * m.x * mix(mix(0.25, 1.0, up), 1.0, smoothstep(0.12, 0.6, m.x)) * (1.0 - smoothstep(m.y - 40.0, m.y + 420.0, p.y)) * mix(1.0, clamp(3.4 * n - 1.0, 0.1, 2.4), 0.75);
+    float up = clamp(p.y / max(m.y, 1.0), 0.0, 1.0), n = textureLod(tFine, vec3(at0.x, p.y * 0.08, at0.y) / 5200.0, max(0.0, log2(ds / 40.0) - 1.0)).a * 0.6 + textureLod(tFine, vec3(at0.x, p.y * 0.10, at0.y) / 1500.0 + 0.4, max(0.0, log2(ds / 12.0) - 1.0)).a * 0.4;
+    float k = uDense * m.x * mix(mix(0.25, 1.0, up), 1.0, smoothstep(0.12, 0.6, m.x)) * (1.0 - smoothstep(m.y - 40.0, m.y + 420.0, p.y)) * mix(1.0, smoothstep(0.38, 0.66, n) * 2.3 + 0.12, uStrands);
     float A = 1.0 - exp(-k * ds), w = T * A, s = shadeAt(p), deep = mix(1.0, 0.5, m.x) * mix(0.75, 1.0, up);
     s = smoothstep(0.40, 0.95, s);   // (the light a thick cloud lets through is in the sky's share already)
-    L += w * ((sky * uRainLight.x + ground * uRainLight.y) * deep * uTint + uKeyLow * s * uRainLight.z * (forward + rainbow) + stormLight(p) * uRainFlash); tsum += t * w; wsum += w; T *= 1.0 - A;
+    L += w * ((sky * uRainLight.x + ground * uRainLight.y) * deep * uTint + uKeyLow * s * uRainLight.z * (forward + rainbow) + stormLight(p, 0.8e6) * uRainFlash); tsum += t * w; wsum += w; T *= 1.0 - A;
     if (T < 0.02) break;
   }
   if (wsum <= 0.0) return;
@@ -63,7 +63,7 @@ void main() {
 export function createCloudRain({ stage, field, march, volume, noise, env, terrain, storm, closed = 0 }) {
   const { n, size, snap } = MAP, bytes = [0, 1].map(() => new Uint8Array(n * n * 4)), night = env.night > 0;
   const textures = bytes.map((b) => { const t = new THREE.DataTexture(b, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; });
-  const map = { tRain: { value: textures[0] }, uRainAt: { value: new THREE.Vector4(0, 0, 1 / size, 0) } };
+  const map = { tRain: { value: textures[0] }, uRainAt: { value: new THREE.Vector4(0, 0, 1 / size, 0) }, uRainWind: { value: new THREE.Vector2(field.wind.x, field.wind.z) } };
   let front = 0, at = null, goal = null, row = 0, wet = 0, count = 0;
   const step = size / n;
   /** The map again, some rows a frame, when the camera has moved on. */
@@ -89,9 +89,9 @@ export function createCloudRain({ stage, field, march, volume, noise, env, terra
   const veil = new THREE.RawShaderMaterial({
     name: 'cloud-rain', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
     vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: VEIL,
-    uniforms: { ...view, ...map, ...storm, uSize: { value: new THREE.Vector4() }, uTopOf: { value: 2600 }, uOwn: { value: 50 }, uFar: { value: 1 }, uDense: { value: 0.00075 }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: march.sky.texture },
-      tShade: { value: null }, uShadeAt: { value: volume.shade.at }, tFine: { value: noise.fine }, uKeyDir: { value: env.lightDirection }, uKeyLow: { value: low }, uWind: { value: new THREE.Vector2(field.wind.x, field.wind.z) },
-      uRainFlash: { value: night ? 0.35 : 0.8 }, uTint: { value: new THREE.Vector3(0.93, 1.0, 1.10) }, uRainLight: { value: new THREE.Vector4(0.78, 0.74, 0.5, night ? 0 : 0.16) } },
+    uniforms: { ...view, ...map, ...storm, uSize: { value: new THREE.Vector4() }, uTopOf: { value: 2600 }, uOwn: { value: 50 }, uFar: { value: 1 }, uDense: { value: 0.00075 + 0.00015 * (1 - closed) }, uStrands: { value: 0.75 + 0.2 * (1 - closed) }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: march.sky.texture },
+      tShade: { value: null }, uShadeAt: { value: volume.shade.at }, tFine: { value: noise.fine }, uKeyDir: { value: env.lightDirection }, uKeyLow: { value: low },
+      uRainFlash: { value: night ? 0.42 : 0.8 }, uTint: { value: new THREE.Vector3(0.93, 1.0, 1.10).lerp(new THREE.Vector3(0.84, 1.0, 1.22), 1 - closed) }, uRainLight: { value: new THREE.Vector4(0.78 - 0.16 * (1 - closed), 0.74 - 0.14 * (1 - closed), 0.5, night ? 0 : 0.16) } },
   });
   const composite = createComposite(view, 'cloud-rain-composite', 0.85 - 0.6 * closed); composite.uniforms.tLight.value = composite.uniforms.tFront.value = none;
   let target = null;

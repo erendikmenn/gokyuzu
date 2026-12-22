@@ -86,6 +86,20 @@ ${RAY_GLSL}
 ${SHAPE_GLSL}
 #ifdef STORM
 ${STORM_GLSL}
+/** What of a discharge's light reaches p in the cloud: it comes through the gaps between the lobes, those that stand before it stay dark. */
+vec3 boltLight(vec3 p, float fp, float dither, float open) {
+  if (uBolt[0].w <= 0.0) return vec3(0.0);
+  float sum = 0.0, thin = textureLod(tLobes, vec3(p.x, p.y * 1.3, p.z) / 9100.0 + 0.21, 0.0).a * 0.6 + textureLod(tLobes, p / 3300.0 + 0.57, 0.0).a * 0.4;
+  thin = 0.16 + 1.25 * smoothstep(0.36, 0.68, thin);   // (no storm is equally thick everywhere: the glow from within shows in windows)
+  for (int i = 0; i < 2; i++) {
+    vec3 v = uBolt[i].xyz - p; float r = length(v), g = uBolt[i].w * 2.4 * exp(-r / 6000.0) / (1.0 + r * r / 1.8e6); if (g < 0.004) continue;
+    v /= max(r, 1.0); int l = max(levelAt(p, 0.0), levelAt(p + v * min(r, 1500.0), 0.0));
+    float od = 0.0, s = 40.0 + fp, u = s * (0.4 + 0.4 * dither), c, f, e;
+    for (int j = 0; j < 4 && u < r; j++) { vec3 q = p + v * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += (j < 2 ? thickness(skin(q, n, j == 0 ? fp : 99.0, c, f, e), n, fp, e) : body(n)) * s; u += s * 0.5; s *= 2.4; u += s * 0.5; }
+    sum += open * (g * (0.75 * exp(-od * 0.30) + 0.25 * exp(-od * 0.04)) + uBolt[i].w * thin * open * (1.05 * exp(-r / 1150.0) + 0.05 * exp(-r / 4500.0)));
+  }
+  return 0.85 * (1.0 - exp(-sum / 0.85)) * uBoltC;
+}
 #endif
 const float FLOOR = ${FLOOR.toFixed(1)}; const float R2 = ${(2 * ATMO.Rg).toExponential(6)};
 float hg(float mu, float g) { float g2 = g * g, x = 1.0 + g2 - 2.0 * g * mu; return (1.0 - g2) / (4.0 * 3.14159265 * x * sqrt(x)); }
@@ -142,7 +156,7 @@ ${MEET_GLSL}void main() {
         S += cities(p) * here.z * open * deep;
       #endif
       #ifdef STORM
-        S += stormLight(p) * open * open;
+        S += boltLight(p, fp, dither, open);
       #endif
       float A = 1.0 - exp(-k * ds), w = T * A;
       L += S * w; tsum += t * w; wsum += w; T *= 1.0 - A;

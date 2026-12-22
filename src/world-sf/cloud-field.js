@@ -51,6 +51,8 @@ export const RECIPES = {
 /** No cloud reaches higher (m). */
 export const TOP = 12600;
 
+/** Rain drifts with the wind as it falls: metres sideways per metre of fall. */
+export const SLANT = 0.75;
 /** Direction the high wind blows to (storm anvils, leaning towers): one for the whole weather. */
 export const windOf = (seed) => { const a = hash(3, 1, 4, seed) * 2 - 1, b = hash(1, 5, 9, seed) * 0.9 + 0.1, n = Math.sqrt(a * a + b * b); return { x: b / n, z: a / n }; };
 
@@ -179,6 +181,11 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
         if (v > rate) { rate = v; base = s.base; top = s.top; }
       }
       return { rate: rate > 1 ? 1 : rate, base, top };
+    },
+    /** The same in the air at a height, where the rain has drifted since it left the cloud. */
+    fallAt(x, y, z) {
+      let r = this.rainAt(x, z); if (!recipe.rain) return r;
+      const h = Math.max(0, (r.base || 1700) - y) * SLANT; return h > 0 ? this.rainAt(x - wind.x * h, z - wind.z * h) : r;
     },
     cells(x0, z0, x1, z1) {
       const out = [];

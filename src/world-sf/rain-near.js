@@ -33,7 +33,7 @@ export function createNearRain({ scene, sky, storm, wind }) {
           gl_Position = position.y < 0.5 ? q : r;
           gl_Position.xy += (vec2(-d.y, d.x) * position.x + d * (position.y * 2.0 - 1.0)) * w / uView * gl_Position.w;
           // a drop shows the bright sky behind it, turned over; a flake is lit by all of it
-          vec3 light = mix(texelFetch(tSky, ivec2(0, 0), 0).rgb, texelFetch(tSky, ivec2(1, 0), 0).rgb, 0.35) * mix(1.6, 1.7, uSnow) + stormLight(uEye) * 0.5;
+          vec3 light = mix(texelFetch(tSky, ivec2(0, 0), 0).rgb, texelFetch(tSky, ivec2(1, 0), 0).rgb, 0.35) * mix(1.6, 1.7, uSnow) + stormLight(uEye, 3.0e6) * 0.5;
           vCol = vec4(light, uAlpha * mix(0.42, 0.70, uSnow) * min(1.0, px / w * 2.2) * (1.0 - smoothstep(${(BOX * 0.26).toFixed(1)}, ${(BOX * 0.5).toFixed(1)}, far)));
         }
         #include <logdepthbuf_vertex>

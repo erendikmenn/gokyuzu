@@ -36,7 +36,11 @@ export function createLightning({ field, reduced = () => false }) {
     const x = c.x + a * off, z = c.z + b * off, y = ground ? c.base + 250 : mix(c.base + 1500, c.top - 2200, rnd()), strokes = [0];
     if (!soft) for (let k = 0, m = rnd() < 0.3 ? 0 : rnd() < 0.55 ? 1 : 2; k < m; k++) strokes.push(strokes[strokes.length - 1] + 0.09 + 0.14 * rnd());
     const dx = x - cam.x, dy = (ground ? c.base * 0.5 : y) - cam.y, dz = z - cam.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const e = { id: n, t, x, y, z, base: c.base, ground, strokes, gains: strokes.map((_, k) => (k ? 0.45 + 0.5 * rnd() : 0.8 + 0.2 * rnd())), power: 0.6 + 0.4 * rnd(), far, soft, end: t + (soft ? 2.2 : strokes[strokes.length - 1] + 0.6), light: 0 };
+    const e = { id: n, t, x, y, z, base: c.base, ground, strokes, gains: strokes.map((_, k) => (k ? 0.45 + 0.5 * rnd() : 0.8 + 0.2 * rnd())), power: 0.6 + 0.4 * rnd(), far, soft, x2: x, y2: y, z2: z, end: t + (soft ? 2.2 : strokes[strokes.length - 1] + 0.6), light: 0 };
+    if (!ground) {   // a discharge in a cloud is kilometres long: its other end comes near the side one sees
+      const l = Math.hypot(cam.x - c.x, cam.z - c.z) || 1, u = (cam.x - c.x) / l, v = (cam.z - c.z) / l, s = (rnd() - 0.5) * 1.5, k = c.r * (0.34 + 0.16 * rnd());
+      e.x2 = c.x + (u - v * s) * k; e.z2 = c.z + (v + u * s) * k; e.y2 = clamp(y + (rnd() - 0.5) * 3600, c.base + 900, c.top - 1500);
+    }
     if (far < HEARD) thunder.push({ at: t + far / SOUND, far, ground, power: e.power, x, y: ground ? c.base * 0.5 : y, z });
     log.push(...strokes.map((s) => t + s)); if (log.length > 32) log.splice(0, log.length - 32);
     return e;
@@ -62,9 +66,9 @@ export function createLightning({ field, reduced = () => false }) {
  */
 export function boltPath(e, groundY, seed = 1) {
   let i = 0; const rnd = () => hash(e.id, i++, 811, seed), runs = [];
-  const line = (a, b, bend, depth, w) => {
+  const line = (a, b, bend, depth, w, up = 0.35) => {
     let p = [a, b];
-    for (let k = 0; k < depth; k++) { const q = [p[0]]; for (let j = 1; j < p.length; j++) { const u = p[j - 1], v = p[j], l = Math.sqrt((u.x - v.x) ** 2 + (u.y - v.y) ** 2 + (u.z - v.z) ** 2) * bend; q.push({ x: (u.x + v.x) / 2 + (rnd() - 0.5) * l, y: (u.y + v.y) / 2 + (rnd() - 0.5) * l * 0.35, z: (u.z + v.z) / 2 + (rnd() - 0.5) * l }, v); } p = q; }
+    for (let k = 0; k < depth; k++) { const q = [p[0]]; for (let j = 1; j < p.length; j++) { const u = p[j - 1], v = p[j], l = Math.sqrt((u.x - v.x) ** 2 + (u.y - v.y) ** 2 + (u.z - v.z) ** 2) * bend; q.push({ x: (u.x + v.x) / 2 + (rnd() - 0.5) * l, y: (u.y + v.y) / 2 + (rnd() - 0.5) * l * up, z: (u.z + v.z) / 2 + (rnd() - 0.5) * l }, v); } p = q; }
     return p.map((q, j) => ({ ...q, w: w * (runs.length ? 1 - 0.8 * j / (p.length - 1) : 1) }));
   };
   const top = { x: e.x, y: e.base + 350, z: e.z }, foot = { x: e.x + (rnd() - 0.5) * 900, y: groundY - 5, z: e.z + (rnd() - 0.5) * 900 };
@@ -72,6 +76,10 @@ export function boltPath(e, groundY, seed = 1) {
   for (let k = 0, m = 3 + Math.floor(rnd() * 4); k < m; k++) {
     const from = runs[0][Math.floor((0.12 + 0.62 * rnd()) * (runs[0].length - 1))], fall = (from.y - groundY) * (0.25 + 0.4 * rnd()), a = (rnd() - 0.5) * 2.2, b = (rnd() - 0.5) * 2.2;
     runs.push(line(from, { x: from.x + a * fall, y: from.y - fall, z: from.z + b * fall }, 0.45, 4, 0.45));
+  }
+  for (let k = 0, a = rnd() * 6.283; k < 2; k++, a += 2 + 2 * rnd()) {   // and some that crawl along under the cloud for kilometres
+    const l = 1500 + 2600 * rnd(), arm = line({ x: top.x, y: e.base + 60, z: top.z }, { x: top.x + Math.cos(a) * l, y: e.base - 150 - 350 * rnd(), z: top.z + Math.sin(a) * l }, 0.5, 5, 0.42, 0.6), from = arm[10 + Math.floor(rnd() * 12)];
+    runs.push(arm, line(from, { x: from.x + Math.cos(a + 0.7) * l * 0.35, y: from.y - 60 - 260 * rnd(), z: from.z + Math.sin(a + 0.7) * l * 0.35 }, 0.5, 4, 0.25, 0.6));
   }
   return runs;
 }

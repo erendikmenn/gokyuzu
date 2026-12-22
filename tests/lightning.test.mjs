@@ -33,6 +33,7 @@ const none = createLightning({ field: createCloudField({ kind: 'parcali', seed: 
 
 const e = run(2, { seconds: 300 }).events.find((x) => x.ground), runs = boltPath(e, 40), channel = runs[0];
 assert.ok(runs.length >= 4 && channel[0].y > e.base && Math.abs(channel.at(-1).y - 35) < 1e-9 && channel.length === 65);
-assert.ok(runs.slice(1).every((r) => r.at(-1).y > 40 && r.length === 17 && r.at(-1).w < r[0].w) && channel.every((p) => Number.isFinite(p.x + p.y + p.z)));
-assert.deepEqual(boltPath(e, 40), runs);
+assert.ok(runs.slice(1).every((r) => r.at(-1).y > 40 && r.at(-1).w < r[0].w) && channel.every((p) => Number.isFinite(p.x + p.y + p.z)));
+assert.deepEqual(boltPath(e, 40), runs); assert.ok(runs.reduce((n, r) => n + r.length - 1, 0) <= 320, 'all of it fits the buffer of cloud-storm.js');
+assert.ok([runs.at(-4), runs.at(-2)].every((r) => r.every((p) => p.y < e.base + 1200 && p.y > e.base - 1600) && Math.hypot(r.at(-1).x - r[0].x, r.at(-1).z - r[0].z) > 1400), 'two arms crawl along under the cloud');
 console.log('PASS lightning: three flashes a second at most, a soft glow with reduced motion, thunder by distance, channels to the ground');
