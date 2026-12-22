@@ -44,22 +44,27 @@ const picker = () => { try { return createRequire(new URL('../tools/assets/packa
 const sharp = existsSync(read('tr/terrain/img/7/31_36.webp')) && existsSync(read('ist/terrain/img/4/0_4.webp')) && picker();
 if (!sharp) console.log('SKIP the colours around İstanbul: no pictures, or no decoder (npm i in tools/assets)');
 else {
+  const LIMIT = 10;
   const pixels = async path => existsSync(read(path)) ? (await sharp(fileURLToPath(read(path))).ensureAlpha().raw().toBuffer()) : null, N = 512;
   const mean = (a, x, y, w, h) => {
     const sum = [0, 0, 0];
     for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) { const k = (v * N + u) * 4; if (a[k + 3] < 255) return null; for (let c = 0; c < 3; c++) sum[c] += a[k + c]; }
     return sum.map(s => s / w / h);
   };
-  // level 7: İstanbul's square is tiles 32..47 of both axes
+  // level 7: İstanbul's square is tiles 32..47 of both axes (north of it there is only sea)
   for (const [side, tile] of [['west', k => [`31_${32 + k}`, `0_${k}`, s => [[N - 8, s, 8, 32], [0, s, 8, 32]]]], ['east', k => [`48_${32 + k}`, `15_${k}`, s => [[0, s, 8, 32], [N - 8, s, 8, 32]]]],
     ['south', k => [`${32 + k}_48`, `${k}_15`, s => [[s, 0, 32, 8], [s, N - 8, 32, 8]]]]]) {
-    const steps = [];
+    const steps = [], tiles = [];
     for (let k = 0; k < 16; k++) {
       const [there, here, at] = tile(k), [a, b] = await Promise.all([pixels(`tr/terrain/img/7/${there}.webp`), pixels(`ist/terrain/img/4/${here}.webp`)]);
+      const from = steps.length;
       if (a && b) for (let s = 0; s < N; s += 32) { const p = mean(a, ...at(s)[0]), q = mean(b, ...at(s)[1]); if (p && q) steps.push(p.map((v, c) => q[c] - v)); }
+      if (steps.length - from > 5) tiles.push([Math.max(...[0, 1, 2].map(c => Math.abs(steps.slice(from).reduce((s, d) => s + d[c], 0) / (steps.length - from)))), there]);
     }
+    tiles.sort((a, b) => b[0] - a[0]);
     const off = [0, 1, 2].map(c => steps.reduce((s, d) => s + d[c], 0) / steps.length);
     assert.ok(steps.length > 50 && off.every(v => Math.abs(v) < 5), `${side} of İstanbul the colour changes by ${off.map(v => v.toFixed(1))} of 255 (${steps.length} places)`);
-    console.log('PASS', side, 'of İstanbul the colours meet:', off.map(v => v.toFixed(1)).join(' '), 'of 255 in', steps.length, 'places');
+    assert.ok(tiles[0][0] < LIMIT, `${side} of İstanbul the colour changes by ${tiles[0][0].toFixed(1)} of 255 along tile 7/${tiles[0][1]}`);   // (opposite steps must not cancel out)
+    console.log('PASS', side, 'of İstanbul the colours meet:', off.map(v => v.toFixed(1)).join(' '), 'of 255 in', steps.length, 'places; the worst of', tiles.length, 'tiles', tiles[0][0].toFixed(1));
   }
 }
