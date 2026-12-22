@@ -1117,7 +1117,8 @@ impl FixedWing {
             if !on_ground && self.air_time > 5.0 { sys.rto_armed = false; if sys.autobrake == AB_RTO { sys.autobrake = AB_OFF; } }
         } else {
             let sys = &mut self.sys;
-            sys.speedbrake = move_toward(sys.speedbrake, if sys.speedbrake_cmd { self.fx.speedbrake_scale } else { 0.0 }, h / self.s.speedbrake_time);
+            let sb = if sys.speedbrake_cmd { 1.0 } else if self.ap_out.active { self.ap.drag } else { 0.0 };   // the autopilot's, unless the pilot's is out
+            sys.speedbrake = move_toward(sys.speedbrake, sb * self.fx.speedbrake_scale, h / self.s.speedbrake_time);
             sys.spoilers = 0.0;
         }
         if self.fighter {

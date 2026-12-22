@@ -20,6 +20,7 @@ const MAX_PATH: f64 = 0.3;           // sine of the steepest descent flown (17.5
 const SPD_TOL: f64 = 3.0;            // m/s above the target speed: a descent keeps its rate …
 const SPD_BAND: f64 = 5.0;           // … and over the next 5 m/s goes over to the rate that holds the speed
 const SPD_TAU: f64 = 12.0;           // s, correction of the gust-free airspeed by the measured one
+const BRAKE_PLAY: f64 = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
 
 /// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
 /// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
@@ -144,6 +145,8 @@ pub struct ApState {
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
     pub lift_t: f64, pub lift_speed: f64,
     pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
+    /// automatic speedbrake: in use, time not needed (s), position after the backlash
+    pub brake: bool, pub brake_t: f64, pub brake_set: f64,
     /// gust-free airspeed (TAS, IAS and its trend; ap_track_speed)
     pub tas: f64, pub v: f64, pub v_rate: f64,
 }
@@ -154,6 +157,7 @@ pub struct ApSpec {
     pub app_flap_arm: f64, pub app_flap_speed: f64, pub flare_height: f64, pub flare_sink: f64, pub flare_tau: f64,
     pub retard_height: f64, pub vs_max: f64, pub bank_max: f64, pub khdg: f64, pub roll_rate: f64, pub kgamma: f64,
     pub athr_max: f64, pub athr_ki: f64, pub athr_kp: f64, pub athr_kd: f64, pub service_ceiling: f64, pub vmo: f64,
+    pub brake_flap: f64,
 }
 
 impl FixedWing {
@@ -169,6 +173,7 @@ impl FixedWing {
             athr_max: p.f_or("athrMax", 1.0), athr_ki: p.f_or("athrKi", 0.012), athr_kp: p.f_or("athrKp", 0.05), athr_kd: p.f_or("athrKd", 0.25),
             service_ceiling: self.spec_json.f_or("serviceCeiling", 12500.0),
             vmo: self.spec_json.get("limits").f_or("vmo", 180.0),
+            brake_flap: p.f_or("brakeFlap", 0.0),
         };
         self.autopilot.lnav = false;
         self.ap = ApState { nav_seq: -1.0, nav_ver: -1.0, nav_speed: f64::NAN, ..Default::default() };
@@ -325,7 +330,7 @@ impl FixedWing {
         if !self.autopilot.on { return; }
         let a = &mut self.autopilot;
         a.on = false; a.athr = false; a.lnav = false;
-        self.ap_out.active = false; self.ap.drag = 0.0;
+        self.ap_out.active = false; self.ap.drag = 0.0; self.ap.brake = false; self.ap.brake_set = 0.0;
         self.ap.phase = ApPhase::None; self.ap.app = None; self.ap.route_app = false;
         let el = self.effective_lever();
         self.pending_throttle = Some(el);
@@ -343,7 +348,7 @@ impl FixedWing {
         let a = &mut self.autopilot;
         a.on = false; a.athr = false; a.mode = 0; a.lnav = false; self.ap_out.active = false;
         self.ap.phase = ApPhase::None; self.ap.app = None; self.ap.retard = false;
-        self.ap.drag = 0.0;
+        self.ap.drag = 0.0; self.ap.brake = false; self.ap.brake_set = 0.0;
         self.ap_reset_nav();
     }
 
@@ -600,20 +605,35 @@ impl FixedWing {
             self.ap.athr_i = clamp(self.ap.athr_i + p.athr_ki * e * h, 0.0, p_max_t);
             self.ap_out.power = Some(clamp(self.ap.athr_i + p.athr_kp * e - p.athr_kd * self.ap.ias_rate, 0.0, p_max_t));
         }
-        if self.s.airliner {
-            // Managed descent only, with the same trend lead and manual priority as JS.
-            let height = self.altitude - self.autopilot.altitude;
-            let can_brake = self.autopilot.athr && self.ap.app.is_none() && self.ap.phase == ApPhase::None && !self.ap.manual_drag &&
-                !self.sys.speedbrake_cmd && !self.wow && !self.sys.gear_handle_down && self.sys.gear < 0.02 &&
-                self.sys.flap_index == 0.0 && self.sys.flap_pos < 0.02 && self.agl > 320.0 && height > 10.0;
-            self.ap.drag = if can_brake {
-                let excess = ias - spd + clamp(self.ap.ias_rate, -1.5, 1.5) * 3.0;
-                let demand = clamp((excess - 0.75) / 3.25, 0.0, 1.0) * clamp((height - 10.0) / 75.0, 0.0, 1.0) *
-                    clamp((ias - crate::js::or(self.v_speeds.vls, 0.0) - 6.0 * KT) / (5.0 * KT), 0.0, 1.0) *
-                    clamp((0.15 - self.ap_out.power.unwrap_or(1.0)) / 0.1, 0.0, 1.0);
-                move_toward(self.ap.drag, demand, h * 0.65)
-            } else { 0.0 };
-        }
+        // ---- automatic speedbrake (fixedwing-autopilot.js): proportional to the excess speed with a trend lead, latched
+        // while needed, the autothrust idle meanwhile; never against the pilot, near VLS, low or with too much flap
+        let can_brake = !self.ap.manual_drag && !self.sys.speedbrake_cmd && !self.wow &&
+            (self.ap.phase == ApPhase::None || self.ap.phase == ApPhase::Gs) && self.agl > (if fighter { 150.0 } else { 320.0 }) &&
+            (fighter || (self.sys.flap_index <= p.brake_flap && self.sys.flap_pos < p.brake_flap + 0.02));
+        let (mut demand, mut high) = (0.0, false);
+        if can_brake {
+            let gs = self.ap.phase == ApPhase::Gs;
+            let excess = self.ap.v - spd;
+            let lead = excess + clamp(self.ap.v_rate, -5.0, 1.5) * 3.0;
+            high = self.altitude - (if gs { self.ap.geo.gs_alt } else { self.autopilot.altitude }) > (if gs { 30.0 } else { 60.0 });
+            let athr = self.autopilot.athr;
+            let idle = athr || self.lever_power() < (if self.ap.brake { 0.15 } else { 0.05 });
+            if idle {
+                demand = clamp((lead - 0.75) / 5.0, 0.0, 1.0) *
+                    clamp((ias - crate::js::or(self.v_speeds.vls, 0.0) - 6.0 * KT) / (5.0 * KT), 0.0, 1.0);
+            }
+            if self.ap.brake {
+                self.ap.brake_t = if demand > 0.0 { 0.0 } else { self.ap.brake_t + h };
+                if self.ap.brake_t > 2.0 || !idle { self.ap.brake = false; }
+            } else if demand > 0.0 && (if high { lead > 4.0 } else { excess > (if gs || !fighter { 12.0 } else { 8.0 }) }) {
+                self.ap.brake = true; self.ap.brake_t = 0.0;
+            }
+            if !self.ap.brake { demand = 0.0; }
+            else if excess > 0.0 && athr && !self.ap.retard { self.ap_out.power = Some(0.0); }
+        } else { self.ap.brake = false; }
+        if demand == 0.0 || demand == 1.0 { self.ap.brake_set = demand; }
+        else { self.ap.brake_set = clamp(self.ap.brake_set, demand - BRAKE_PLAY, demand + BRAKE_PLAY); }
+        self.ap.drag = if can_brake { move_toward(self.ap.drag, self.ap.brake_set, h * (if fighter || high { 0.65 } else { 0.2 })) } else { 0.0 };
         self.ap_set_mode();
         let _ = b;
     }

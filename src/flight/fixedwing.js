@@ -868,7 +868,8 @@ export class FixedWingModel {
       if (onGround && lever > 0.7 && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }
       if (!onGround && this._airTime > 5) { sys.rtoArmed = false; if (sys.autobrake === 'RTO') sys.autobrake = ''; }
     } else {
-      sys.speedbrake = moveToward(sys.speedbrake, sys.speedbrakeCmd ? fx.speedbrakeScale : 0, h / (spec.speedbrakeTime ?? 1.5));
+      const sb = sys.speedbrakeCmd ? 1 : this.apOut.active ? this.ap.st.drag : 0;   // the autopilot's, unless the pilot's is out
+      sys.speedbrake = moveToward(sys.speedbrake, sb * fx.speedbrakeScale, h / (spec.speedbrakeTime ?? 1.5));
       sys.spoilers = 0;
     }
     // canopy
