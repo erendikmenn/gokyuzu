@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { glintGLSL } from './sea.js';
+import { groundDepth } from './environment-atmosphere.js';
 import { patchTerrainFragment } from './mapexp.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
@@ -401,6 +402,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
     if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', LIGHTS_MAPS_LAND + FRAG_SEA_SKY);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
+    sh.fragmentShader = groundDepth(sh.fragmentShader);
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
       sh.fragmentShader = sh.fragmentShader

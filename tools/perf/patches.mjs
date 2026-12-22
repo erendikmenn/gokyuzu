@@ -9,17 +9,6 @@ export const PATCHES = {
     if (h.frame) h.frame = () => h.model.getVisualState();   // (the model's VisualState straight to the rig)
     return 'sim publish off';
   },
-  // sky dome drawn after the opaque scene at the far plane (z = w) without writing gl_FragDepth → early-Z rejects every
-  // pixel already covered by terrain/buildings (the dome stays depth-tested, LEQUAL against the cleared far depth)
-  skylast: () => {
-    const g = window.__game, d = g.scene.getObjectByName('sf-sky-dome'); if (!d) return 'no dome';
-    const m = d.material;
-    m.vertexShader = m.vertexShader.replace(/#include <logdepthbuf_vertex>/g, '').replace(/}\s*$/, '  gl_Position.z = gl_Position.w;\n}');
-    m.fragmentShader = m.fragmentShader.replace(/#include <logdepthbuf_fragment>/g, '');
-    m.depthTest = true; m.depthFunc = 515; m.needsUpdate = true;
-    d.renderOrder = 1e6;
-    return 'sky last';
-  },
   nofogbank: () => { const b = window.__game.scene.getObjectByName('sf-fogbank'); if (b) b.visible = false; return 'fog bank hidden'; },
   noclouds: () => { const b = window.__game.scene.getObjectByName('sf-clouds'); if (b) b.visible = false; return 'clouds hidden'; },
   noshadowpass: () => { window.__game.renderer.shadowMap.autoUpdate = false; return 'shadow pass off'; },

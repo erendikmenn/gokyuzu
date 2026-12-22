@@ -282,6 +282,17 @@ export const dayAirGLSL = (haze, G = DAY_GRADE) => /* glsl */`
 `;
 
 /**
+ * WebGL draws the ground first, then the sky (on the far plane, without gl_FragDepth) where no ground is, then everything else: the
+ * GPU drops the sky's pixels under the horizon. Not the sky last of all: leaves and other soft edges write no depth and would be
+ * painted over. groundDepth: the log depth of a grazing triangle's edge can come out past 1, where the sky would take the pixel.
+ */
+export const GROUND_ORDER = -1001, SKY_ORDER = -1000;
+export const groundDepth = (glsl) => glsl.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
+  #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+    gl_FragDepth = min(gl_FragDepth, 0.9999998);
+  #endif`);
+
+/**
  * Far plane (m) for a camera h metres up: the flat ground has to reach the direction of the sky's horizon, sqrt(R h / 2) away, or
  * a band of sky shows below it. The usual 80 km do up to 2 km of height; at 12 km it takes 200.
  */

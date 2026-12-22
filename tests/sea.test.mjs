@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { seaColours, seaLook, GLINT_FAR } from '../src/world-sf/sea.js';
-import { DAY_GRADE } from '../src/world-sf/environment-atmosphere.js';
+import { DAY_GRADE, GROUND_ORDER, SKY_ORDER } from '../src/world-sf/environment-atmosphere.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 import { createHorizonRing } from '../src/world-sf/terrain-horizon.js';
 
@@ -29,6 +29,13 @@ const far = ring({ ...seaLook(DAY_GRADE), uWaterOcean: shared.uWaterOcean });
 assert.equal(far.userData.uniforms.uWaterOcean, shared.uWaterOcean, 'the far ring takes the tiles\' colour');
 assert.ok(compile(far).includes('uWaterOcean, hzOcean') && !compile(ring(null)).includes('uWaterOcean'));
 for (const m of [now, far]) assert.ok(compile(m).includes(`/ ${GLINT_FAR.toFixed(1)}, 4.0`), 'the sun\'s mirror image fades with distance'); assert.ok(!compile(old).includes('reflectedLight.directSpecular *='));
+// WebGL: ground, sky, everything else; the ground's depth never reaches the sky's (the far plane), or the horizon's edge pixels are lost
+assert.ok(GROUND_ORDER < SKY_ORDER && SKY_ORDER < -10, 'before the airports\' ground (-10 and up)');
+for (const m of [old, now, far, ring(null)]) assert.match(compile(m), /#include <logdepthbuf_fragment>\s+#ifdef USE_LOGARITHMIC_DEPTH_BUFFER\s+gl_FragDepth = min\(gl_FragDepth, 0\.9999998\);/);
+const src = (f) => fs.readFileSync(new URL('../src/world-sf/' + f, import.meta.url), 'utf8');
+assert.match(src('environment.js'), /dome\.renderOrder = SKY_ORDER;/); assert.match(src('environment.js'), /if \(!renderer\.isWebGPURenderer\) skyMat\.defines = \{ \.\.\.skyMat\.defines, SF_SKY_FAR: 1 \};/);
+assert.match(src('terrain.js'), /groundOrder = renderer\.isWebGPURenderer \? 0 : GROUND_ORDER;/);
+for (const [f, line] of [['terrain.js', 'ring.renderOrder = groundOrder;'], ['terrain.js', 'mesh.renderOrder = groundOrder;'], ['terrain-batch.js', 'mesh.renderOrder = GROUND_ORDER;']]) assert.ok(src(f).includes(line), f + ': ' + line);
 terrainMaterialState.sea = null;
 // a wave octave is left out exactly where its weight has reached zero, in both renderers: the picture has no step there
 const gl = compile(old), tsl = fs.readFileSync(new URL('../src/world-sf/node/terrain.js', import.meta.url), 'utf8');

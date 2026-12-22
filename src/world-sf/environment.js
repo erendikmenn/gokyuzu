@@ -4,7 +4,7 @@
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, dayGrade, dayAirGLSL, farPlane, patchAerialPerspective } from './environment-atmosphere.js';
+import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, dayGrade, dayAirGLSL, farPlane, SKY_ORDER, patchAerialPerspective } from './environment-atmosphere.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
@@ -105,6 +105,13 @@ export async function createEnvironment(ctx) {
         vDir = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         #include <logdepthbuf_vertex>
+        #ifdef SF_SKY_FAR
+          #ifdef USE_REVERSED_DEPTH_BUFFER
+            gl_Position.z = 0.0;
+          #else
+            gl_Position.z = gl_Position.w;
+          #endif
+        #endif
       }`,
     fragmentShader: /* glsl */`
       #include <common>
@@ -118,7 +125,9 @@ export async function createEnvironment(ctx) {
       ${grade ? AIR_GLSL + dayAirGLSL(haze, grade) : ''}
       ${NIGHT_SKY_PARS}
       void main() {
-        #include <logdepthbuf_fragment>
+        #ifndef SF_SKY_FAR
+          #include <logdepthbuf_fragment>
+        #endif
         vec3 dir = normalize(vDir);
 #ifdef SF_NIGHT_SKY
         vec3 col = vec3(0.0);
@@ -161,10 +170,12 @@ ${NIGHT_SKY_DITHER}
   if (look.enabled) skyMat.defines = grade ? { SF_DAY_AIR: 1 } : { SF_DAYLIGHT: 1 };
   // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded: a key of its own)
   if (grade) { skyMat.userData.dayAir = true; skyMat.userData.nodeKey = 'sf-sky'; skyMat.customProgramCacheKey = () => 'sf-sky-day'; }
+  // (GROUND_ORDER, environment-atmosphere.js. The node path keeps the sky first: its port writes the dome's own depth)
+  if (!renderer.isWebGPURenderer) skyMat.defines = { ...skyMat.defines, SF_SKY_FAR: 1 };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';
   dome.frustumCulled = false;
-  dome.renderOrder = -1000;
+  dome.renderOrder = SKY_ORDER;
   dome.scale.setScalar(60000);
   // (inside the far plane: 60 km, or less when the far plane is nearer; the dome's colour depends on direction only)
   dome.onBeforeRender = (r, s, cam) => { dome.position.copy(cam.position); dome.scale.setScalar(Math.min(60000, cam.far * 0.9)); dome.updateMatrixWorld(); };

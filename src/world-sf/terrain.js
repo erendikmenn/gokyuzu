@@ -9,7 +9,7 @@ import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, app
 import { NIGHTFX } from './night.js';
 import { LOOKFX } from './lookfx.js';
 import { seaColours, seaLook } from './sea.js';
-import { aerialParams } from './environment-atmosphere.js';
+import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
@@ -311,8 +311,11 @@ export async function createTerrain(ctx) {
 
   const object = new THREE.Group();
   object.name = 'sf-terrain';
-  object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null,
-    sea: sea && { ...sea, uWaterOcean: shared.uWaterOcean } }));
+  const groundOrder = renderer.isWebGPURenderer ? 0 : GROUND_ORDER;   // (its meshes, not the group: ?deckmask puts the cockpit before them)
+  const ring = createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null,
+    sea: sea && { ...sea, uWaterOcean: shared.uWaterOcean } });
+  ring.renderOrder = groundOrder;
+  object.add(ring);
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
   // full: its program is not prewarmed then and compiles at that moment.)
@@ -629,6 +632,7 @@ export async function createTerrain(ctx) {
     mesh.castShadow = false;
     mesh.visible = false;
     mesh.name = `terrain ${n.L}/${n.i}/${n.j}`;
+    mesh.renderOrder = groundOrder;
     mesh.userData.node = n;
     // only the selected tiles are in the scene graph (select()): three.js walks every child of the scene each frame
     // (matrix update, projection), and up to 950 hidden tiles were 7-13 % of the main thread with a slow CPU

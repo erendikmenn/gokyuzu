@@ -7,6 +7,7 @@
 // The imagery tile is uploaded as before (2D texture, mips generated on the GPU), then its 10 levels are copied into
 // the layer (same texels) and the 2D texture is released. A tile that finds no slot or layer keeps its mesh.
 import * as THREE from 'three';
+import { GROUND_ORDER } from './environment-atmosphere.js';
 
 const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
 const ROW = 31;                    // geometry slots per atlas row (31 x 65 = 2015 texels)
@@ -117,6 +118,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
     mesh.name = `terrain batch ${chunks.length}`;
+    mesh.renderOrder = GROUND_ORDER;   // (WebGL only, like the batch)
     const free = [];
     for (let l = size - 1; l >= 1; l--) free.push(l);
     const c = { tex, size, free, owners: new Map(), retired: false, emptySince: -1, mesh, attrs, tiles: [] };

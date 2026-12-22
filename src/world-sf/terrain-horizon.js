@@ -2,6 +2,7 @@
 // the edge of the data: Pacific Ocean west of the coast, generic hazy land elsewhere (aerial perspective does the rest).
 import * as THREE from 'three';
 import { glintGLSL } from './sea.js';
+import { groundDepth } from './environment-atmosphere.js';
 
 /**
  * waveUniform: the terrain's shared { value: waves texture } (the full texture replaces a small one after the start).
@@ -33,7 +34,7 @@ export function createHorizonRing({ rootMinX, rootMinZ, rootSize, waveUniform, o
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHzWorld;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvHzWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = groundDepth(sh.fragmentShader)
       .replace('#include <common>', '#include <common>\nvarying vec3 vHzWorld;\nuniform sampler2D uWaveTex;\nfloat hzOcean;' + (sea ? '\nuniform vec3 uWaterOcean;' : ''))
       .replace('#include <map_fragment>', `
         {
