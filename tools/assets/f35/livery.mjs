@@ -57,13 +57,14 @@ const chevron = (x,y,size) => ink(`<g fill="#c5cad0" transform="translate(${x} $
   <path d="M-50 34L0-43L50 34L0 5Z"/><path d="M-37 48L0 20L37 48L0 36Z"/></g>`);
 const flag = `<rect width="165" height="110" rx="2" fill="#a52b35"/><circle cx="66" cy="55" r="28" fill="#f3ece3"/>
   <circle cx="73" cy="55" r="23" fill="#a52b35"/><path d="M106 40L109 51L121 51L112 58L115 69L106 62L97 69L100 58L91 51L103 51Z" fill="#f3ece3"/>`;
+// (The seams on the belly end at the door lines of bellyGaps().)
 const patches = () => ({
   side:`${ink(`<rect width="208" height="580" fill="#787f88"/>
     <path d="M212 0H1842L1796 72H1617L1581 104H983L944 83H670L616 112H212Z" fill="#757a83"/>
     <path d="M205 289H1810V580H205Z" fill="#525b66"/>
     <path d="M204 273H1848" stroke="#a5a9a9" stroke-width="6"/>`)}
     ${seam('M215 0L215 231L243 272L209 313V580M778 0V70L842 119H999L1072 171H1611L1691 256H1853')}
-    ${seam('M381 492L381 350L417 327L488 365V450L439 492ZM520 572V430L562 406L662 469L690 451L759 495L835 495L956 420H1234L1314 462L1367 436L1533 551')}
+    ${seam('M381 492L381 350L417 327L488 365V450L439 492ZM520 558V430L562 406L662 469L690 451L759 495L835 495L956 420H1234L1314 462L1367 436L1533 551')}
     ${seam('M303 192L380 161H551L610 212H718M271 575V481L313 459L313 393L269 375V310')}
     ${hatch(560,305,71,81)}${hatch(875,22,170,68)}${hatch(1594,464,110,64)}
     ${stripes(812,22,9)}${stripes(1670,59,23)}${fasteners(240,283,79,18)}
@@ -71,8 +72,8 @@ const patches = () => ({
     ${ink(`<path d="M388 259H450M1353 30H1483" stroke="#b7c5a2" stroke-width="6"/>
     ${repeat(3,i=>`<path d="M684 ${309+5*i}H722" stroke="#aab1bb" stroke-width="2"/>`)}`)}`,
   pod:`${ink(`<rect width="1230" height="187" fill="#737a85"/><path d="M0 200H1230" stroke="#adb0b4" stroke-width="8"/>`)}
-    ${seam('M11 0L104 40V152L144 177L169 154H329L352 170H484L509 150H905L957 174H1230M56 186L116 150M540 183L493 218H355L303 267V395')}
-    ${seam('M804 0V102L879 144H1056L1119 106H1230M0 343L209 340L307 389H790L923 325L1013 370H1230')}
+    ${seam('M11 0L104 40V152L144 177L169 154H329L352 170H484L509 150H905L957 174H1230M56 186L116 150M540 183L493 218H355L303 267V312')}
+    ${seam('M804 0V102L879 144H1056L1119 106H1230M0 343L112 341L138 335M396 395L416 389H790L923 325L1013 370H1230')}
     ${hatch(157,241,75,60)}${hatch(1050,238,68,69)}${fasteners(35,161,22)}
     ${chevron(96,261,42)}${chevron(1136,261,42)}
     ${ink('<path d="M70 219H155M1075 219H1160" stroke="#97ac93" stroke-width="5"/>')}`,

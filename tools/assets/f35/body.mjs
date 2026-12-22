@@ -17,9 +17,9 @@ export const eye = [0, 1.28, -3.72];
 // Refuelling hangs its slipway on the spine at z -.92 (src/refuel/receivers.js):
 // keep the crown between -1.5 and -.6 as it is.
 const body = [
-  [-8.14,.008, .120, .126, .114],
-  [-7.84,.180, .128, .250,-.062],
-  [-7.25,.385, .150, .425,-.290],
+  [-8.01,.008, .120, .126, .114],
+  [-7.737,.180,.128, .250,-.062],
+  [-7.20,.385, .150, .425,-.290],
   [-6.71,.520, .170, .570,-.455],
   [-6.00,.655, .192, .720,-.575],
   [-5.20,.775, .213, .905,-.650],
@@ -80,7 +80,7 @@ export function belly(x, z) {
   const a = Math.acos(Math.min(1,Math.abs(x)/w)**(1/curl(z)));
   return blend(y,base,Math.sin(a)**drop(z));
 }
-const side = z => (z-nose)/14.65;
+const side = z => (z+8.14)/14.65;                 // (fixed, so that the paint stays put when the nose changes)
 
 // Texture position of a point on the flat belly: the fuselage in front of the
 // intakes, the lower cheek panels beside the wells behind them.

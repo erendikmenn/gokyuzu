@@ -16,6 +16,7 @@ const HEAD_YAW_MAX = 150 * DEG, HEAD_PITCH_MAX = 80 * DEG;
 // costs less GPU time and fewer draw calls than the chase view at the same place (a high camera only coarsens the
 // terrain / city LODs), with a few dozen tile requests per zoom step.
 const BIRD_MIN = 150, BIRD_MAX = 5000, BIRD_FOV = 45;
+const COCKPIT_FOV_MIN = 22, COCKPIT_FOV_MAX = 100;     // [deg], vertical
 const BIRD_PAN = 0.8;              // the aircraft stays within 80 % of the half screen when the view is dragged
 const BIRD_KEY = 'gokyuzu.birdseye';   // localStorage: { trackUp }
 
@@ -59,7 +60,7 @@ export function createCameraRig(camera, dom, world) {
 
   // cockpit / wing head look
   let hYaw = 0, hPitch = 0, hYawT = 0, hPitchT = 0, hIdle = 0;
-  let cockpitFov = 70, cockpitFovT = 70;
+  let cockpitFov = COCKPIT_FOV_MAX, cockpitFovT = COCKPIT_FOV_MAX;
   const headOff = new THREE.Vector3(), headVel = new THREE.Vector3(), headTarget = new THREE.Vector3();
   const cockpitEyeOffset = new THREE.Vector3();  // final displacement from eye.pilot in aircraft coordinates, metres
   let approachLift = 0, approachBlend = 0;
@@ -141,7 +142,7 @@ export function createCameraRig(camera, dom, world) {
     dom.addEventListener('wheel', (e) => {
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       const z = Math.exp(clamp(dy, -200, 200) * 0.0012);
-      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, 22, 100);
+      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, COCKPIT_FOV_MIN, COCKPIT_FOV_MAX);
       else if (mode === 'orbit') oDistT = clamp(oDistT * z, bounds.radius * 1.25, 8000);
       else if (mode === 'chase') chaseZoom = clamp(chaseZoom * z, 0.55, 4);
       else if (mode === 'flyby') flyFovMul = clamp(flyFovMul * z, 0.35, 3);
@@ -158,7 +159,7 @@ export function createCameraRig(camera, dom, world) {
       const sc = e.scale || 1;
       const z = clamp(gScale / sc, 0.5, 2);
       gScale = sc;
-      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, 22, 100);
+      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, COCKPIT_FOV_MIN, COCKPIT_FOV_MAX);
       else if (mode === 'orbit') oDistT = clamp(oDistT * z, bounds.radius * 1.25, 8000);
       else if (mode === 'chase') chaseZoom = clamp(chaseZoom * z, 0.55, 4);
       else if (mode === 'flyby') flyFovMul = clamp(flyFovMul * z, 0.35, 3);
@@ -240,12 +241,9 @@ export function createCameraRig(camera, dom, world) {
     if (daylightDeck) return (def.id === 'b737' ? -15.5 : -12.8) * DEG;
     return category === 'airliner' ? -12 * DEG : category === 'helicopter' ? -8 * DEG : -2 * DEG;
   }
-  function defaultCockpitFov() {
-    if (def?.id === 'kaan') return 73;
-    if (def?.id === 'f35') return 71;
-    if (daylightDeck) return def.id === 'b737' ? 72 : 66;
-    return category === 'fighter' ? 74 : category === 'helicopter' ? 76 : 70;
-  }
+  // The cockpit opens at its widest view, in every aircraft (owner's choice, 2026-12-22): sills, consoles and the pilot's
+  // hands are in sight. The wheel or a pinch moves in from there; the view reset comes back to it.
+  function defaultCockpitFov() { return COCKPIT_FOV_MAX; }
   // smooth pseudo-random shake: sum of incommensurate sines (a pure function of time → no frame-rate dependency)
   function noise(t, seed) {
     return Math.sin(t * 31.7 + seed) * 0.5 + Math.sin(t * 53.3 + seed * 2.1) * 0.3 + Math.sin(t * 89.9 + seed * 3.7) * 0.2;

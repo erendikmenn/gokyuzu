@@ -19,7 +19,8 @@ const compress = !process.argv.includes('--preview');
 async function write(a, file, budget) {
   const stats = await a.save(path.join(dir, file), { compress });
   console.log(file, stats.triangles, 'triangles,', stats.draws, 'primitives,', stats.bytes, 'bytes');
-  if (stats.triangles > budget.triangles || stats.draws > budget.draws || stats.bytes > budget.bytes) {
+  // (the byte limits are for the compressed files)
+  if (stats.triangles > budget.triangles || stats.draws > budget.draws || compress && stats.bytes > budget.bytes) {
     throw new Error(file + ' exceeds its rendering budget');
   }
 }
