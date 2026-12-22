@@ -277,6 +277,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const d2 = (n) => { const b = n.bsphere, x = b[0] - camX, y = b[1] - camY, z = b[2] - camZ; return x * x + y * y + z * z; };
   const byDistance = (a, b) => d2(a) - d2(b);
   /** tiles: selected nodes with n.bslot; frustum: null = no culling (omni selection); cam: anchor (float precision). */
+  const tileBox = new THREE.Box3();
   let fills = 0;   // fill() calls (trim: a chunk emptied before the last fill is no longer drawn)
   function fill(tiles, frustum, cam) {
     fills++;
@@ -288,6 +289,10 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
         const b = n.bsphere;
         sphere.center.set(b[0], b[1], b[2]); sphere.radius = b[3];
         if (!frustum.intersectsSphere(sphere)) continue;
+        // a tile is wide and flat: its box is out of view long before its sphere (every tile is 8,700 triangles, about 1.5 % of a frame over land)
+        const slack = 10 + (n.parent ? n.parent.err : 0);   // (it may still be rising from its parent's surface)
+        tileBox.min.set(n.x0, Math.min(n.hmin, n.hmax) - n.bskirt - slack, n.z0); tileBox.max.set(n.x0 + n.size, n.hmax + slack, n.z0 + n.size);
+        if (!frustum.intersectsBox(tileBox)) continue;
       }
       (n.bimg ? n.bimg.chunk : chunk0()).tiles.push(n);
     }
