@@ -619,10 +619,11 @@ export function createAutopilot(m) {
     // ones), then stays available until it has not been needed for 2 s; the autothrust idles meanwhile. Never against
     // the pilot's thrust (A/THR off) or speedbrake selection, near VLS, close to the ground, or with more flaps than
     // the aircraft allows it with (airliners, spec.autopilot.brakeFlap). In level flight an airliner extends it gently.
-    // On the glide slope an airliner's target speed follows the flap limits down, so it says nothing about the approach
-    // speed far below: there the brake also works for the deceleration still needed to be at VAPP + 10 kt by SETTLE_H
-    // (kinetic energy and height above the path over the distance left). Idle thrust and the configuration give about
-    // 0.25 m/s²; a normal approach needs less than 0.05.
+    // On a route approach an airliner's target speed follows the flap limits down (frame()), so it says nothing about
+    // the approach speed far below: on that glide slope the brake also works for the deceleration still needed to be at
+    // VAPP + 10 kt by SETTLE_H (kinetic energy and height above the path over the distance left). Idle thrust and the
+    // configuration give about 0.25 m/s²; a normal approach needs less than 0.05. On a plain ILS the pilot's selected
+    // speed is the target.
     const sys = m.sys, flapMax = P.brakeFlap ?? 0;
     const canBrake = !st.manualDrag && !sys.speedbrakeCmd && !m.wow && (!st.phase || st.phase === 'GS') &&
       m.agl > (fighter ? 150 : 320) && (fighter || (sys.flapIndex <= flapMax && sys.flapPos < flapMax + 0.02));
@@ -632,7 +633,7 @@ export function createAutopilot(m) {
       high = m.altitude - (st.phase ? st.geo.gsAlt : A.altitude) > (st.phase ? 30 : 60);
       const idle = A.athr || m._leverPower() < (st.brake ? 0.15 : 0.05);
       let need = 0;
-      if (st.phase && !fighter) {
+      if (st.phase && !fighter && A.lnav && m.route?.approach) {
         const vt = (m.vSpeeds.vapp || Infinity) + 10 * KT;
         if (st.v > vt) {
           need = ((st.v * st.v - vt * vt) / 2 + G0 * Math.max(m.altitude - st.geo.gsAlt, 0)) /

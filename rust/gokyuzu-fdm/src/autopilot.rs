@@ -647,7 +647,7 @@ impl FixedWing {
         }
         // ---- automatic speedbrake (fixedwing-autopilot.js): proportional to the excess speed with a trend lead, latched
         // while needed, the autothrust idle meanwhile; never against the pilot, near VLS, low or with too much flap; on the
-        // glide slope of an airliner also for the deceleration needed to be at VAPP + 10 kt by SETTLE_H
+        // glide slope of an airliner's route approach also for the deceleration needed to be at VAPP + 10 kt by SETTLE_H
         let can_brake = !self.ap.manual_drag && !self.sys.speedbrake_cmd && !self.wow &&
             (self.ap.phase == ApPhase::None || self.ap.phase == ApPhase::Gs) && self.agl > (if fighter { 150.0 } else { 320.0 }) &&
             (fighter || (self.sys.flap_index <= p.brake_flap && self.sys.flap_pos < p.brake_flap + 0.02));
@@ -660,7 +660,7 @@ impl FixedWing {
             let athr = self.autopilot.athr;
             let idle = athr || self.lever_power() < (if self.ap.brake { 0.15 } else { 0.05 });
             let mut need = 0.0;
-            if gs && !fighter {
+            if gs && !fighter && self.autopilot.lnav && self.route.as_ref().is_some_and(|r| r.approach.is_some()) {
                 let vt = crate::js::or(self.v_speeds.vapp, f64::INFINITY) + 10.0 * KT;
                 if self.ap.v > vt {
                     need = ((self.ap.v * self.ap.v - vt * vt) / 2.0 + G0 * m::max2(self.altitude - self.ap.geo.gs_alt, 0.0)) /

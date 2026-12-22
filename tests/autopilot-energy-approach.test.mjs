@@ -3,7 +3,8 @@
 // after a fighter's autopilot landing the wheels are braked until the pilot takes over.
 import assert from 'node:assert/strict';
 import { FDM, createFixedWingModel } from './fdm.mjs';
-import { AIRCRAFT, FIGHTERS, FT, flyApproach, specOf } from './autopilot-scenarios.mjs';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { AIRCRAFT, FIGHTERS, KT, flyApproach, specOf } from './autopilot-scenarios.mjs';
 import { makeWorld } from './sim-worker-world.mjs';
 
 const ENTRIES = [
@@ -53,6 +54,37 @@ for (const id of ['a320neo', 'b737']) {
     left.push(`${(gate.ias - gate.vapp).toFixed(0)}`);
   }
   console.log('PASS', FDM, id, `hot and high from 11 to 14 NM: ${left.join(' / ')} kt above VAPP at 150 m`);
+}
+
+// the same in moderate turbulence: no hunting on the glide slope either
+for (const id of ['a320neo', 'b737']) for (const e of [{ high: 300, fast: 30 }, { high: 600, fast: 60 }]) {
+  const r = await flyApproach(id, { ...e, seconds: 420, weather: { windFromDeg: 280, windKt: 15, turbulence: 'moderate', seed: 7 } });
+  assert.ok(r.touch && r.touch.onRunway && r.sbCount <= 3, `${id} +${e.high} m in turbulence: landed, speedbrake ×${r.sbCount} (${r.events})`);
+}
+
+// a plain ILS (no route, the pilot's flaps and selected speed): the speed on the glide slope is the pilot's, the
+// autopilot neither brakes below it nor works the thrust against the speedbrake
+{
+  const world = makeWorld('sf', 4), e = runwayEnds(world.runways).find((x) => x.name === 'KSFO 28R'), d = 10 * 1852;
+  for (const id of ['a320neo', 'b737']) {
+    const f = createFixedWingModel(await specOf(id), {}), altitude = e.elevation + (d + 300) * e.gsTan - 60;
+    f.reset({ x: e.x - d * e.dx, z: e.z - d * e.dz, heading: Math.atan2(e.dx, -e.dz), altitude, speed: 225 * KT }, world, { gearDown: true, flapIndex: 1 });
+    const input = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: f.pendingThrottle ?? 0.4 };
+    f.pendingThrottle = null;
+    f.step(0, input, world);
+    f.command('autopilot');
+    f.autopilot.altitude = altitude; f.autopilot.speed = 220 * KT;
+    let onPath = 0, brake = 0, slowest = Infinity;
+    for (let i = 0; i < 100 * 60 && f.agl > 350; i++) {
+      if (f.pendingThrottle != null) { input.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      f.step(1 / 60, input, world);
+      if (!/G\/S/.test(f.autopilot.mode) || ++onPath < 1800) continue;
+      brake = Math.max(brake, f.speedbrake); slowest = Math.min(slowest, f.ias / KT);
+    }
+    assert.ok(onPath > 2400 && brake < 0.02 && slowest > 215, `${id} ILS at the pilot's 220 kt: speedbrake ${brake.toFixed(2)}, down to ${slowest.toFixed(0)} kt`);
+    f.dispose?.();
+  }
+  console.log('PASS', FDM, 'plain ILS: the selected speed is held, no speedbrake');
 }
 
 for (const id of ['f16', 'a320neo']) {
