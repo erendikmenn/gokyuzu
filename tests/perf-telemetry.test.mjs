@@ -64,7 +64,7 @@ check('hb: frame grid holds the flight frames only (cruise left out)', decodeGri
 check('hb: frames ≥ 50 / ≥ 100 ms and their causes (a compile before the 120 ms one, 4 × 70 ms of simulation, 1 outside the loop: no Long Tasks here)', m.j50 === 6 && m.j100 === 1 && m.jc === '1.0.0.4.0.0.0.1', `${m.j50} ${m.j100} ${m.jc}`);
 check('hb: ratio grid covers flight + cruise; GPU-bound proxy counts late frames with an idle main thread', decodeGrid(m.fr, RATIO_EDGES.length + 1).reduce((a, b) => a + b, 0) === 606 + 199 && m.gb >= 199, `${m.fr} gb ${m.gb}`);
 check('hb: simulate / render means and grids (flight frames only)', m.sm > 2 && m.sm < 3 && m.rm === 3 && decodeGrid(m.hr, CPU_EDGES.length + 1)[gridIndex(CPU_EDGES, 3)] === 607, `${m.sm} ${m.rm} ${m.hr}`);
-check('hb: draw calls, triangles (k), programs, memory, queues, covariates', m.dcl === 700 && m.tri === 1200 && m.prg === 42 && m.gm === 380 && m.sq === '5.9'
+check('hb: draw calls, triangles (k), programs, memory, queues, covariates', m.dcl === 700 && m.tri === 1200 && m.prg === 42 && m.gm === 380 && m.gs === '100.50.240' && m.sq === '5.9'
   && m.q === 'high' && m.sw === 1 && m.mpx === '4' && m.hz === 60 && m.md === '11.10.0', JSON.stringify(m));
 const m2 = probe.minute();
 check('hb: the minute counters start again after a heartbeat', m2.fh === '' && m2.j50 === 0 && m2.sm === undefined && m2.pc === undefined);
@@ -232,7 +232,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   const wide = (bins) => new Array(bins).fill(99999).join('.');
   const hb = { fh: wide(15), fr: wide(5), hs: wide(14), hr: wide(14), hg: wide(14), j50: 3600, j100: 3600, gb: 3600, jc: wide(8), sc: wide(5), sl: wide(5), il: wide(3), pf: wide(4), pj: wide(4), jp: wide(5), pm: '9999.9999.9999.9999.9999', p9: '1000.1000.1000.1000.1000', lk: 100, prn: 0.55, dof: 3, fz: 60, fzm: 10, sm: 99.99, rm: 99.99,
     dcl: 99999, tri: 99999, md: '60.60.60', q: 'medium', sw: 1, prc: 99, hz: 240, ub: 9999, mpx: 33.25, prg: 9999, pc: 999, geo: 99999, tx: 99999,
-    gm: 99990, hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
+    gm: 99990, gs: '99990.99990.99990', hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
     a: 999, ac: 'a320neo', fps: 240, cap: 240, pr: '3.00', vw: 'c', lp: 1, zm: 1 };
   const pl2 = { js: 999.9, mb: 995, lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', cpu: 5, bt: '75', ch: 1, as: 1 };
   const dev = { mt: '16', ct: 'bpreav', tq: 1, psc: 1, cbf: 1, cc: 1, hc: '9+', dm: '8', net: 'slow-2g', sd: 1, dl: '1-10', coi: 1, pso: 1, gk: 'none',

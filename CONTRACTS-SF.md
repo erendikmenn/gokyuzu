@@ -418,6 +418,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `prg` `pc` `geo` `tx` | programs, programs compiled since the last hb, geometries, textures (`renderer.info`) |
     | | `ub` | MB of net growth of the GPU allocations over the minute's frames (src/core/gpu-meter.js; a frame that frees as much as it uploads counts 0) |
     | | `gm` `hp` | GPU memory estimate (gpu-meter) / JS heap (`performance.memory`, Chromium) in MB, rounded to 10 |
+    | | `gs` | what `gm` is made of, `textures.vertices.targets` in MB, each rounded to 10 (targets: shadow maps, buffers of the passes, the canvas) |
     | | `sq` | streaming queues at the hb `terrain.city` (terrain pending + in flight, city queued + loading) |
     | | `cp` | compute pressure updates in the minute `nominal.fair.serious.critical` (PressureObserver 'cpu', 2 s; where available) |
     | | `prc` | pixel-ratio changes (dynamic resolution, quality) |

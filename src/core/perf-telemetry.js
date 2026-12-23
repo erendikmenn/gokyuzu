@@ -396,7 +396,13 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     minutePrograms = np;
     const mem = renderer.info && renderer.info.memory;
     if (mem) { out.geo = mem.geometries; out.tx = mem.textures; }
-    try { if (meter) out.gm = r10(meter.bytes / 1048576); } catch { /* ignore */ }
+    try {
+      if (meter) {
+        out.gm = r10(meter.bytes / 1048576);
+        const { textures, buffers } = meter.stats;   // (the rest: what is drawn into, the canvas with it)
+        out.gs = [textures, buffers, meter.bytes - textures - buffers].map((b) => r10(b / 1048576)).join('.');
+      }
+    } catch { /* ignore */ }
     if (typeof performance !== 'undefined' && performance.memory) out.hp = r10(performance.memory.usedJSHeapSize / 1048576);
     try { out.sq = streamingQueues(); } catch { /* ignore */ }
     if (press[0] + press[1] + press[2] + press[3]) out.cp = encodeGrid(press);
