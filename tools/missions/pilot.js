@@ -94,8 +94,8 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     const gearDown = w.gear > 0.5, nMax = gearDown ? F.nMaxFlaps ?? 3 : F.nMax ?? 5, nMin = gearDown ? F.nMinFlaps ?? 0 : F.nMin ?? -1;
     if (F.law === 'conventional') {
       // yoke against the trim: the path error and its rate, a slow integral for what the assist leaves
-      st.iTheta = clamp(st.iTheta + clamp(gd - gam, -3, 3) * dt * (S.soft < 1 ? 0.01 : 0.02), -0.4, 0.4);
-      out.pitch = clamp(((gd - gam) * 0.085 - (w.q || 0) * 0.10) * (c.firm ? 1.6 : 0.4 + 0.6 * S.soft) + st.iTheta, -0.75, 0.75);
+      st.iTheta = clamp(st.iTheta + clamp(gd - gam, -3, 3) * dt * (S.soft < 1 ? 0.01 : 0.02) * (c.slope ? 2 : 1), -0.4, 0.4);
+      out.pitch = clamp(((gd - gam) * 0.085 - (w.q || 0) * 0.10) * (c.firm ? 1.6 : c.slope ? 1.5 : 0.4 + 0.6 * S.soft) + st.iTheta, -0.75, 0.75);
     } else out.pitch = dn >= 0 ? unexpo(dn / (nMax - 1), F.pitchExpo ?? 0) : unexpo(dn / Math.max(0.5, 1 - nMin), F.pitchExpo ?? 0);
     if (Math.abs(gd - gam) < 0.12 && Math.abs(w.roll) < 40 && F.law !== 'conventional') out.pitch = 0;
     // roll: a rate towards the bank
@@ -374,7 +374,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
       return;
     }
     st.att = st.att == null ? w.pitch : st.att + (w.pitch - st.att) * Math.min(1, dt / 2);
-    wing(w, { hdg: crs - cut, gamma: Math.atan(-gs + err) / D, kt, bank: d < 3000 ? 15 : 28, tau: 3, tauG: fighter ? 1.2 : 2.2, brake: h > (d + aim) * gs + 40, noAb: true }, dt);
+    wing(w, { hdg: crs - cut, gamma: Math.atan(-gs + err) / D, kt, slope: !fighter, bank: d < 3000 ? 15 : 28, tau: 3, tauG: fighter ? 1.2 : 2.2, brake: h > (d + aim) * gs + 40, noAb: true }, dt);
   }
 
   /** From the runway into the air: full power, straight, rotate, gear up, then the climb `hdg`. */

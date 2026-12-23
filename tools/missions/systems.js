@@ -138,9 +138,16 @@ export function addSystems(P) {
   P.more.drop = (T, w, o, dt) => {
     const { heli, goTo, near, clamp } = T, R = w.sys?.rescue; if (!R?.rings) return false; if (away(T, w, o, dt)) return; const kt = skill(T) ? 42 : 58, v = kt * KT, [p0, p1, p2] = R.rings, u = R.rdir, i = R.ring;
     if (R.dropped || R.tank.dropping) { heli(w, { vx: u.x * v, vz: u.z * v, alt: p1.y + 10, low: 25 }, dt); return; }
-    if (i === 0) { const d = near(w, p0), back = clamp(d * 0.5, 0, 260); goTo(w, { x: p0.x - u.x * back, y: p0.y, z: p0.z - u.z * back }, { kt: clamp(d * 0.35, kt, 95), low: 25 }, dt); return; }
-    const side = (w.x - p1.x) * u.z - (w.z - p1.z) * u.x + T.st.off[0] * 12, k = clamp(side * 0.06, -0.6, 0.6), along = (w.x - p0.x) * u.x + (w.z - p0.z) * u.z, L = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
-    heli(w, { vx: (u.x - u.z * k) * v, vz: (u.z + u.x * k) * v, alt: i === 1 ? p0.y + (p1.y - p0.y) * clamp(along / L, 0, 1) : p2.y, low: 22, vs: 5 }, dt);
+    // lined up on the first ring he flies the whole line; then round again from its beginning
+    const along = (w.x - p0.x) * u.x + (w.z - p0.z) * u.z, side = (w.x - p1.x) * u.z - (w.z - p1.z) * u.x, L = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1, all = (p2.x - p0.x) * u.x + (p2.z - p0.z) * u.z, st = T.st, fwd = w.vx * u.x + w.vz * u.z;
+    if (st.line && (along > all + 90 || Math.abs(side) > 220 || along < -400)) st.line = false; void i;
+    if (!st.line && along > -170 && along < L * 0.6 && Math.abs(side) < 70 && fwd > 4) st.line = true;
+    if (!st.line) {
+      // from beside or behind the line first to a place before the ring, then in through it
+      const ready = along < -120 && Math.abs(side) < 160, q = ready ? 40 : 330, p = { x: p0.x - u.x * q, y: p0.y, z: p0.z - u.z * q }, d = near(w, p); goTo(w, p, { kt: clamp(d * 0.3, ready ? kt : 22, 85), low: 25 }, dt); return;
+    }
+    const k = clamp((side + st.off[0] * (skill(T) ? 5 : 14)) * 0.06, -0.6, 0.6);
+    heli(w, { vx: (u.x - u.z * k) * v, vz: (u.z + u.x * k) * v, alt: along < L ? p0.y + (p1.y - p0.y) * clamp(along / L, 0, 1) : p2.y, low: 22, vs: 5 }, dt);
   };
   void G;
 }
