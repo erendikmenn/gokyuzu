@@ -308,7 +308,7 @@ with tempfile.TemporaryDirectory() as tmp:
         R.report_gate({f'p{i}': [(at(12), q, f'p{i}') for q in evs] for i, evs in enumerate(pages)}, {f'p{i}': {'who': '', 'browser': 'Chrome', 'system': 'Windows'} for i in range(40)})
     check('gate, enough players: after a loss, and those that went on by themselves', '40 sayfa · son 10 dk içinde görüntü kaybı en az %50 (kayıptan sonra: 1–5 dk %60 · 2–5 sn %40)'
           ' · bunlardan kendiliğinden devam eden %60 (kayıptan sonra: 1–5 dk %50 · 5 dk+ %50)' in line_of(buf.getvalue(), 'hepsi'), buf.getvalue())
-    check('shares by people: both sides from 5 up, else nothing', R.shares_by_people([(i, 'a' if i < 15 else 'b') for i in range(20)]) == 'a %75 · b %25' and R.shares_by_people([(i, 'a' if i < 16 else 'b') for i in range(20)]) == '')
+    check('shares by people: both sides from 5 up, else nothing', R.shares_by_people([(i, 'a' if i < 15 else 'b') for i in range(20)]) == 'a %75 · b %25' and R.shares_by_people([(i, 'a') for i in range(5)]) == 'a %100' and not R.shares_by_people([(i, 'a') for i in range(4)]) and R.shares_by_people([(i, 'a' if i < 16 else 'b') for i in range(20)]) == '')
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         R.report_gate({k: v for k, v in d.beacons.items() if k in ('gate0', 'gate1', 'gate20', 'gate21')}, d.visitors)

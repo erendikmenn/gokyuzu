@@ -145,6 +145,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('six crashes 45 s apart are six', 'motorlar çalışıyor: 42 yaklaşma, %86 düştü' in y, y)
     y = said(each(0, 6, (0, land(n='7')), (0, crash(n='6'))))
     check('the same second: the page\'s own order', 'motorlar çalışıyor: 12 yaklaşma, %50 düştü' in y, y)
+    y = said(each(0, 6, (0, land()), (.75, crash(aa='in'))) + each(6, 6, (0, land()), (2 / 60, crash())))
+    check('a landing and a crash on the next approach are two; a crash at the touchdown is the outcome', 'motorlar çalışıyor: 18 yaklaşma, %67 düştü' in y, y)
     y = said(each(0, 6, (0, land()), (25 / 60, crash(aa='off'))))
     check('an assisted landing, power up and a crash after the help had ended: the landing stays', 'motorlar çalışıyor: 6 yaklaşma, %0 düştü' in y and 'biteli 30 sn olmamış: 6 yaklaşma, %100 düştü' in y, y)
     y = said(each(0, 6, crash()) + each(6, 34, land(ac='uh60')))

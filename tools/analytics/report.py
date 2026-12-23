@@ -1094,20 +1094,22 @@ APP_STAGES = {'gate': 'yaklaşmaya giderken', 'out': 'uzaklaşırken', 'in': 'hi
 APP_HANDS = {'0': 'çubuğa ve gaza dokunulmamış', 's': 'çubuk', 'l': 'gaz kolu', 'sl': 'çubuk ve gaz kolu', 'a': 'otopilot', 'sa': 'otopilot ve çubuk',
              'la': 'otopilot ve gaz kolu', 'sla': 'otopilot, çubuk ve gaz kolu'}
 APP_ROTOR = {'slow', 'descend', 'water', 'blocked'}   # the stages of a helicopter (its lever is not looked at: no hands line)
-APP_GAP = dt.timedelta(seconds=60)   # a touchdown and its bounces, and a crash in the roll-out
+APP_GAP, APP_HIT = dt.timedelta(seconds=60), dt.timedelta(seconds=3)   # a touchdown and its bounces, and a crash in the roll-out; a crash right at the touchdown
 
 
 def assisted_approaches(beacons, visitors):
     """How each assisted approach ended: [(visitor, 'crash' | 'land', event)], players only, from the builds that say so
     (`hn` of src/core/flight-stats.js; older ones send `land` aa=1 but nothing on a crash, and would make every rate look good).
-    Landings of a page within APP_GAP are one approach (bounces), and a crash that follows with the help still flying is its
-    outcome; a crash always ends it, and one after the help had ended (`off`) is its own."""
+    Landings of a page within APP_GAP are one approach (bounces), and a crash while the help still brakes (roll-out; a helicopter's
+    let-down), or right at the touchdown, is its outcome. A crash always ends an approach, and any other crash is one of its own."""
     out, last = [], {}
     for at, vid, sid, q in sorted(real_events(beacons, visitors, {'crash', 'land'}), key=lambda e: (e[0], num(e[3].get('n')) or 0)):   # (the log's times are whole seconds)
         if not q.get('hn'):
             continue
         kind, prev = q['t'], last.get(sid)
-        i = prev[1] if prev and at - prev[0] <= APP_GAP and not (kind == 'crash' and q.get('aa') == 'off' and out[prev[1]][2].get('aa') == '1') else len(out)
+        off = kind == 'crash' and q.get('aa') == 'off' and prev and out[prev[1]][2].get('aa') == '1'   # (a good landing, power up, and then)
+        gap = APP_GAP if kind == 'land' or q.get('aa') in ('rollout', 'descend') else APP_HIT
+        i = prev[1] if prev and at - prev[0] <= gap and not off else len(out)
         if i == len(out):
             out.append((vid, kind, q))
         elif kind == 'crash':
@@ -1132,8 +1134,11 @@ def by_people(pairs, min_people=5):
 
 
 def shares_by_people(pairs, min_people=5):
-    """by_people as percentages of the names shown ('' when there are not two: the rest would give a small group away)."""
+    """by_people as percentages of the names shown ('' when only one is and there are others: the rest would give a small group away)."""
+    pairs = list(pairs)
     rows = by_people(pairs, min_people)
+    if len({k for _, k in pairs}) == 1 and rows:
+        return f'{rows[0][0]} %100'
     return ' · '.join(f'{k} %{share(c, sum(n for _, n in rows)):.0f}' for k, c in rows) if len(rows) > 1 else ''
 
 
