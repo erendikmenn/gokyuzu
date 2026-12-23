@@ -50,7 +50,8 @@ export function isNetworkError(e) {
   if (e instanceof AssetLoadError) return e.transient;
   if (e.name === 'AbortError') return false;
   if (e.response && typeof e.response.status === 'number') return transientStatus(e.response.status);   // three.js HttpError
-  if (e instanceof TypeError) return /fetch|network|load failed/i.test(e.message || '');                  // Chrome, Safari, Firefox wording
+  // Chrome, Safari and Firefox wording: of a request, of a page file (import()) and of an answer that broke off
+  if (e instanceof TypeError) return /fetch|network|load failed|importing a module script|loading dynamically imported|error in (?:input|body) stream/i.test(e.message || '');
   return false;
 }
 
