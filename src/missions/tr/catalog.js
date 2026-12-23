@@ -2,7 +2,8 @@
 // are written in five files beside this one, by kind; a definition has the fields of src/missions/catalog.js, and
 //   build(params) → { start, objectives, limit?, score, stars, route?, routeKt?, failures?, props?, weather?, sun?, systems?, … }
 //     sun      { el, az } degrees: the mission's own sun (sunrise, evening); without it the map's day
-//     systems  ['air', 'combat', 'rescue', 'show', 'sound']: what it needs beyond objectives (src/missions/systems/index.js)
+//     air      { haze, snowLine }: its own air and snow (haze: times the day's; snowLine: metres, terrain-material.js)
+//     systems  ['air', 'combat', 'rescue', 'show', 'snow', 'sound']: what it needs beyond objectives (src/missions/systems/index.js)
 //   night: true · livery: '<id>' the paint it is flown in ('' = the plain one) · noFlares: true
 //   tribute: { line, date, share? }   a commemorative flight: no score, stars, time limit or "başarısız"; the run ends with this
 //     sentence. Hitting the ground goes dark and starts over. No flares.

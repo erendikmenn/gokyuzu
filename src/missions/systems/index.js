@@ -22,6 +22,7 @@ const SYSTEMS = {
   combat: { load: () => import('./combat/index.js'), needs: ['air'] },            // radar lock, missiles, warnings, chaff
   rescue: { load: () => import('./rescue/index.js') },                            // fire, water drops, people to pick up
   show: { load: () => import('./show/index.js') },                                // display smoke figures, wing rock, on time
+  snow: { load: () => import('./snow/index.js') },                                // falling snow
   sound: { load: () => import('./sound/index.js') },                              // siren, warning tones, the mask's breath
 };
 export const SYSTEM_IDS = Object.keys(SYSTEMS);

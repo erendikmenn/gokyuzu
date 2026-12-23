@@ -1,0 +1,20 @@
+// Falling snow in a mission (src/missions/systems/snow): shown before the first frame, driven by the mission's wind, still while
+// the game is paused, never inside the cockpit.
+import * as THREE from 'three';
+import { create } from '../src/missions/systems/snow/index.js';
+import { SYSTEM_IDS } from '../src/missions/systems/index.js';
+
+let bad = 0;
+const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
+check('snow is a mission system', SYSTEM_IDS.includes('snow'));
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), f = { velocity: new THREE.Vector3(-70, -4, 14) }, state = { cameraRig: { view: 'cockpit' } };
+const mission = { snow: 0.6, weather: { windFromDeg: 230, windKt: 6 } }, s = create({ mission, state, scene, camera, flight: () => f }), mesh = scene.children[0], u = mesh.material.uniforms;
+check('snow: nothing is shown before it is prepared, then it is (compiled behind the loading screen)', !mesh.visible && (s.prepare(), mesh.visible) && s.falling, `${mesh.geometry.instanceCount} flakes`);
+const a = u.uAt.value.clone(); for (let i = 0; i < 60; i++) s.update(1 / 60); const b = u.uAt.value;
+const to = (mission.weather.windFromDeg + 180) * Math.PI / 180, kt = mission.weather.windKt * 0.514444, wrap = (v) => ((v % 46) + 69) % 46 - 23;
+check('snow: it falls and goes with the wind', Math.abs(wrap(a.x - b.x) - Math.sin(to) * kt) < 0.05 && Math.abs(wrap(a.z - b.z) + Math.cos(to) * kt) < 0.05 && wrap(a.y - b.y) < -1, `${wrap(a.x - b.x).toFixed(1)}, ${wrap(a.y - b.y).toFixed(1)}, ${wrap(a.z - b.z).toFixed(1)} m in 1 s`);
+check('snow: none inside the cockpit', u.uNear.value > 3 && (state.cameraRig.view = 'chase', s.update(0), u.uNear.value < 1));
+const at = u.uAt.value.clone(); s.update(0); check('snow: it stands still while the game is paused', at.equals(u.uAt.value));
+{ const calm = create({ mission: { snow: 0 }, state, scene, camera, flight: () => f }); calm.prepare(); check('snow: a rate of 0 draws nothing', !calm.falling); }
+console.log(bad ? `${bad} FAILED` : 'all passed');
+process.exit(bad ? 1 : 0);
