@@ -90,14 +90,14 @@ export function createSkyLUT(renderer) {
   target.texture.colorSpace = THREE.LinearSRGBColorSpace;
   const mat = new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
-    uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCamH: { value: 100 }, uSunE: { value: ATMO.sunE }, uHaze: { value: 1 } },
+    uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCamH: { value: 100 }, uSunE: { value: ATMO.sunE }, uHaze: { value: 1 }, uSteps: { value: 40 }, uSunSteps: { value: 12 } },   // (step counts as uniforms: Direct3D's compiler writes loops of known length out, 40 x 12 of them took it 0.3-0.5 s)
     vertexShader: /* glsl */`
       in vec3 position; out vec2 vUv;
       void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: /* glsl */`
       precision highp float;
       in vec2 vUv; out vec4 outColor;
-      uniform vec3 uSunDir; uniform float uCamH; uniform float uSunE; uniform float uHaze;
+      uniform vec3 uSunDir; uniform float uCamH; uniform float uSunE; uniform float uHaze; uniform int uSteps; uniform int uSunSteps;
       ${atmoGLSL()}
       vec3 extinction(float h) {
         float dr = exp(-h / ATM_HR), dm = exp(-h / ATM_HM), dh = exp(-h / ATM_HH) * uHaze;
@@ -113,8 +113,8 @@ export function createSkyLUT(renderer) {
         float t0, t1;
         if (sphere(p, s, ATM_RG, t0, t1) && t0 > 0.0) return vec3(0.0);
         sphere(p, s, ATM_RT, t0, t1);
-        float dt = t1 / 12.0; vec3 od = vec3(0.0);
-        for (int i = 0; i < 12; i++) { vec3 q = p + s * ((float(i) + 0.5) * dt); od += extinction(length(q) - ATM_RG) * dt; }
+        float dt = t1 / float(uSunSteps); vec3 od = vec3(0.0);
+        for (int i = 0; i < uSunSteps; i++) { vec3 q = p + s * ((float(i) + 0.5) * dt); od += extinction(length(q) - ATM_RG) * dt; }
         return exp(-od);
       }
       void main() {
@@ -138,10 +138,9 @@ export function createSkyLUT(renderer) {
         float mu = dot(dir, sun);
         float pr = atmPhaseR(mu), pm = atmPhaseM(mu);
         vec3 L = vec3(0.0), T = vec3(1.0);
-        const int N = 40;
         float prevT = 0.0;
-        for (int i = 0; i < N; i++) {
-          float f = (float(i) + 1.0) / float(N);
+        for (int i = 0; i < uSteps; i++) {
+          float f = (float(i) + 1.0) / float(uSteps);
           float tt = tMax * f * f;
           float dt = tt - prevT; float tm = (tt + prevT) * 0.5; prevT = tt;
           vec3 p = o + dir * tm;
