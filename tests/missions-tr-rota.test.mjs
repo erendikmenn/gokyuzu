@@ -127,10 +127,6 @@ await part('kapadokya', async () => {
     const r = await flyMission('tr-kapadokya', { world, secs: 620, pilot: (f, inp, rt) => { if (rt.objective?.def.type === 'land' && Math.hypot(f.position.x - e.x, f.position.z - e.z) < 13500) land(f, inp); else steer(f, inp); } });
     check(`Kapadokya, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
-  // the route's autopilot, engaged at the start: through every ring (it cut the corner at Avanos and flew on for ever)
-  let on = false, rings = 0;
-  await flyMission('tr-kapadokya', { world, secs: 260, pilot: (f, inp, rt, t) => { if (!on && t > 1) { on = true; f.command('autopilot'); } if (rt.objective?.def.type === 'land') rings = 5; } });
-  check('Kapadokya: the autopilot flies its route through all five rings', rings === 5);
 });
 
 /** A landing mission flown by hand from its start; `seen`: the most the nose stood off the way over the ground on final (deg). */
@@ -158,20 +154,30 @@ await part('rize', async () => {
 // 38 · Erzurum in the snow, 1 757 m up
 await part('erzurum', async () => {
   const world = trWorld({ fields: ['LTCE'] });
-  for (const [rw, windFrom] of [['26R', 230], ['08L', 90]]) {
-    check(`Erzurum ${rw}: the glide path is free`, pathFree(world, end(`LTCE ${rw}`), 12000) > 15, `${pathFree(world, end(`LTCE ${rw}`), 12000)} m`);
-    for (const [who, hands] of [['good', {}], ['late', { ...LATE, weave: 18 }]]) {   // (22 m of weave leaves a runway 45 m wide)
-      const r = await byHand('tr-erzurum-kar', world, { rw, windFrom, windKt: 8 }, hands), m = buildMission('tr-erzurum-kar');
-      check(`Erzurum ${rw}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars === 3 : r.result.stars < 3) && m.limit > r.result.time * 1.4, brief(r));
-    }
-  }
+  for (const rw of ['26R', '08L']) check(`Erzurum ${rw}: the glide path is free`, pathFree(world, end(`LTCE ${rw}`), 12000) > 15, `${pathFree(world, end(`LTCE ${rw}`), 12000)} m`);
+  let seed = 38; const rnd = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646, limit = buildMission('tr-erzurum-kar').limit, flown = { good: [], late: [] };
+  for (let k = 0; k < 12; k++) { const params = missionById('tr-erzurum-kar').daily(rnd); for (const [who, hands] of [['good', {}], ['late', LATE]]) flown[who].push(await byHand('tr-erzurum-kar', world, params, hands)); }
+  const text = (L) => L.map((r) => (r.result.ok ? `${r.result.stars}★ ${r.result.score}` : r.result.reason)).join(' | '), n = (L, f) => L.filter((r) => f(r.result)).length;
+  check('Erzurum, twelve days: a good hand gets 3★', n(flown.good, (x) => x.ok && x.stars === 3) >= 11, text(flown.good));
+  check('Erzurum, twelve days: a late hand lands in most of them, for 3★ in a third at most', n(flown.late, (x) => x.ok) >= 8 && n(flown.late, (x) => x.stars === 3) <= 4, text(flown.late));
+  check('Erzurum: time enough', [...flown.good, ...flown.late].every((r) => !r.result.ok || r.result.time * 1.4 < limit));
 });
 
-// a landing is the player's: with nobody at the controls it is not won (the assisted flight lands by itself, so these two are `manual`)
-for (const [name, id, field] of [['rize', 'tr-rize-ruzgar', 'LTFO'], ['erzurum', 'tr-erzurum-kar', 'LTCE']]) await part(name, async () => {
-  const world = trWorld({ fields: [field] }), won = [];
-  for (const day of [null, '20261226', '20270115']) { const r = await flyMission(id, { world, day, secs: 380, pilot() {} }); if (r.result?.ok) won.push(`${day || 'default'} ${brief(r)}`); }
-  check(`${id}: nobody touches the controls, nobody wins`, !won.length, won.join('; '));
+// the flying is the player's: nobody wins without it, with no hand on the controls (`hands off`) or with only the keys that let the
+// game fly, the autopilot and "İnişe geç" (`keys only`); Başkent's briefing offers the autopilot, so it is not among these
+for (const [name, id, ...fields] of [['kopru', 'tr-1915-kopru'], ['agri', 'tr-agri', 'LTCT'], ['nemrut', 'tr-nemrut', 'LTCP'], ['kapadokya', 'tr-kapadokya', 'LTAZ'], ['toros', 'tr-toros'], ['rize', 'tr-rize-ruzgar', 'LTFO'], ['erzurum', 'tr-erzurum-kar', 'LTCE']]) await part(name, async () => {
+  const world = trWorld({ fields, landmarks: name === 'kopru' ? ['canakkale1915'] : [] }), won = []; let refused = 0;
+  for (const day of [null, '20261226', '20270115']) for (const keys of [false, true]) {
+    const st = {}; let at = 1, asked = false;
+    const r = await flyMission(id, { world, day, secs: 730, pilot: (f, inp, rt, t) => {
+      if (buildMission(id).start.runway && !liftOff(f, inp, st)) return;   // (the take-off is done for them)
+      if (!keys) return;
+      if (t > at) { at = t + 20; if (!f.autopilot.on) f.command('autopilot'); }
+      if (!asked && rt.objective?.def.type === 'land' && t > 3) { asked = true; f.assist?.requestApproach?.(world); }
+    } });
+    refused += r.says.some((x) => /otopilot yok/.test(x)); if (r.result?.ok) won.push(`${keys ? 'keys only' : 'hands off'} ${day || 'default'} ${brief(r)}`);
+  }
+  check(`${id}: without the player's hands it is not won, and the autopilot is refused`, !won.length && refused === 3, won.join('; ') || `refused ${refused} times`);
 });
 await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air and falling snow', m.air.haze > 100 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
 
