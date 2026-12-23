@@ -57,7 +57,8 @@ async function encode({ index, attributes }) {
   const points = attributes.POSITION.array.length / 3, seen = new Set();
   builder.AddFacesToMesh(mesh, index.length / 3, index);
   for (const [name, { size, array, grid }] of Object.entries(attributes)) {
-    const type = name === 'POSITION' ? E.POSITION : name === 'NORMAL' ? E.NORMAL : name.startsWith('TEXCOORD') ? E.TEX_COORD : E.GENERIC;
+    // the encoder has one grid for each type, so a second UV set goes in as a generic attribute (glTF finds it by its id)
+    const type = name === 'POSITION' ? E.POSITION : name === 'NORMAL' ? E.NORMAL : name === 'TEXCOORD_0' ? E.TEX_COORD : E.GENERIC;
     ids[name] = builder.AddFloatAttribute(mesh, type, points, size, array);
     if (!grid) continue;
     if (seen.has(type)) throw new Error(`two attributes of the type of ${name}: the encoder has one grid for each type`);
