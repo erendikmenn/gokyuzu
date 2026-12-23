@@ -11,16 +11,24 @@
 //   air.crafts      the ones there are (a hit one until it reaches the ground)
 //   air.hit(c)      smoke, the pilot leaves it, it falls and is gone      air.remove(c)      just gone
 //   air.wind        { x, z } m/s, the mission's steady wind: everybody's air moves with it
-// A mission's own events come from its script (scripts.js: mission.air.script). reset() takes everything away: other systems
-// spawn in their own reset(), which comes after this one's.
+// reset() takes everything away and brings the mission's own cast; other systems spawn in their reset(), after this one's.
+//
+//   mission.air = { cast: [{ id, type, paint?, x, y, z, hdg, kt, crew: 'airliner' | 'unknown' | 'dark', deaf? }        crew.js
+//                          { id, type, paint, wing: true, side?: 1 | -1, gap? }],     the player's wingman: beside him, or behind him
+//                          on the runway when the mission starts there       of: '<id>', slot: { … }: beside another aircraft
+//                   scene: (random, k) => ({ name, cast, steps }), dice?     instead: drawn anew for attempt k (steps.js, air-duty)
+//                   refuel: true }                                  the free flight's tanker (src/refuel/) may be called
+//   What the player has to do with them: steps.js.
 import { Vector3, Quaternion } from 'three';
 import { Craft } from './craft.js';
 import { TYPES } from './types.js';
-import { KT, dirOf } from '../../util.js';
+import { crew } from './crew.js';
+import { objectives, objectiveMax } from './steps.js';
+import { slotOf, takeoff, wing } from './pilots.js';
+import { setContacts } from '../../../avionics/nav.js';
+import { DEG, KT, dirOf } from '../../util.js';
 
-export { TYPES };
-export const objectives = {};
-export const objectiveMax = {};
+export { TYPES, objectives, objectiveMax };
 
 const STEP = 1 / 60;
 
@@ -97,20 +105,95 @@ export function createAir({ groundAt = null, flight = () => null, playerType = '
   return air;
 }
 
+/** The sounds of the alert force (src/missions/systems/sound/), each told only when it changes. */
+function createTones(env) {
+  const on = {};
+  return {
+    tone(id, k) { const q = Math.round(k * 20) / 20; if (on[id] === q || (on[id] === undefined && !q)) return; on[id] = q; env.sys.sound?.loop?.(id, q); },
+    play(id, p) { env.sys.sound?.play?.(id, p); },
+    quiet() { for (const id in on) if (on[id] && id !== 'alarm-siren') { on[id] = 0; env.sys.sound?.loop?.(id, 0); } },
+  };
+}
+
+/** The aircraft a mission's text names, and what they mean to the player. Without pictures: the tests fly this. */
+export function createAlert(air, { mission, env, say = null }) {
+  const A = mission.air || {}, tones = createTones(env), contacts = [], home = new Vector3();
+  let bell = -1, siren = false, lifted = false, tick = 0, wake = 0, runs = 0;
+  const dice = A.dice || Math.random;      // (the daily watch brings its own: the same for everybody, attempt by attempt)
+  Object.assign(air, tones, {
+    scene: null, crash: false, random: () => dice(),
+    /** The bell, then the siren of the base; it fades as the player leaves. */
+    alarm() { tones.play('alarm-bell'); bell = 0.3; },
+    enter(st) {
+      air.scene = A.scene ? A.scene(dice, runs++) : null; air.crash = false; bell = -1; siren = lifted = false; tick = wake = 0; tones.tone('alarm-siren', 0); tones.quiet();
+      home.set(st.x, st.altitude ?? env.groundAt?.(st.x, st.z) ?? 0, st.z);
+      contacts.length = 0;
+      for (const o of [...(A.cast || []), ...((air.scene && air.scene.cast) || [])]) {
+        const c = o.wing ? beside(o, st) : air.spawn({ ...o, brain: crew(o, air, { groundAt: env.groundAt, on: said }) });
+        contacts.push({ craft: c, id: o.id, kind: o.wing ? 'fighter' : 'airliner', sym: '', x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0, sees: false, track: false, at: -99 });
+      }
+      if (contacts.length) setContacts(contacts);
+    },
+    watch(dt, s) {
+      if (bell > 0 && (bell -= dt) <= 0) siren = true;
+      if (siren) {
+        const d = Math.hypot(s.x - home.x, s.z - home.z); if (!s.onGround && s.agl > 10) lifted = true;
+        tones.tone('alarm-siren', lifted ? 0.5 * Math.max(0, 1 - d / 3000) : 1);
+        if (lifted && d > 3000) siren = false;
+      }
+      const p = air.player; wake -= dt;
+      for (const c of air.crafts) {
+        if (!c.alive) continue;
+        const d = c.pos.distanceTo(p.pos);
+        if (d < (c.T.span + p.T.span) * 0.3 && !p.onGround) air.crash = true;
+        if (d < 60 && wake <= 0 && c.T.mass > 20000 && p.pos.y < c.pos.y) { wake = 6; tones.play('wake'); }
+      }
+      if ((tick -= dt) > 0) return;
+      tick = 0.1;
+      for (const o of contacts) { const c = o.craft; o.x = c.pos.x; o.z = c.pos.z; o.alt = c.pos.y; o.hdg = c.hdg; o.gs = c.kt * KT; o.vs = c.vel.y; }
+    },
+  });
+  function said(what, c, x) {
+    if (what === 'answer') tones.play('answer', c.pos);
+    if (what === 'turn' && say) say(`Uçak ${x < 0 ? 'sola' : 'sağa'} dönüyor: onunla dön`, 'info');
+  }
+  /** The wingman: on the runway behind him, or already up. */
+  function beside(o, st) {
+    const side = o.side || 1, h = st.heading, fx = Math.sin(h), fz = -Math.cos(h), p = air.player;
+    const lead = o.of ? air.find(o.of) : p, place = wing(lead, o.slot || slotOf('route', side > 0 ? 1 : 0, p, TYPES[o.type], o.gap ?? 40), { delay: 0.7 });
+    if (st.altitude != null) return air.spawn({ ...o, x: o.x ?? st.x - fx * 60 - fz * side * 70, z: o.z ?? st.z - fz * 60 + fx * side * 70, y: o.y ?? st.altitude, hdg: o.hdg ?? h / DEG, kt: o.kt ?? st.speed / KT, brain: place });
+    const x = st.x - fx * 27 - fz * side * 14, z = st.z - fz * 27 + fx * side * 14, hdg = h / DEG;
+    const off = takeoff((c) => { if (p.onGround || !lifted && p.pos.y - home.y < 8) return false; tones.play('wing-takeoff', c.pos); return true; }, place, { hdg });
+    const brain = (c, dt, s) => { off(c, dt, s); brain.gap = off.up ? place.gap : c.pos.distanceTo(p.pos); };
+    brain.gap = 1e9;
+    return air.spawn({ ...o, x, z, hdg, ground: env.groundAt?.(x, z) ?? home.y, brain });
+  }
+  return air;
+}
+
 export function create(o) {
   const w = o.mission.weather, { dx, dz } = dirOf(w && w.windKt ? w.windFromDeg : 0), k = w && w.windKt ? -w.windKt * KT : 0;
   const air = createAir({ groundAt: o.env.groundAt, flight: o.flight, playerType: o.mission.aircraft, wind: k ? { x: dx * k, z: dz * k } : null });
+  air.flight = o.flight;
+  const own = !!o.mission.air; if (own) createAlert(air, o);
   const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
   air.prepare = async () => {
-    if (!list.length || !o.loader || !o.scene) return;
-    const { createFleet } = await import('./fleet.js');
-    air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), groundAt: o.env.groundAt }, list);
-    if (o.compile) await o.compile(air.fleet.root);
+    const jobs = [];
+    if (list.length && o.loader && o.scene) jobs.push((async () => {
+      const { createFleet } = await import('./fleet.js');
+      air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), groundAt: o.env.groundAt }, list);
+      for (const c of air.crafts) air.fleet.add(c);
+      if (o.compile) await o.compile(air.fleet.root);
+    })());
+    if (own && o.mission.air.refuel && o.loader && o.scene) jobs.push(import('./tanker.js').then(async (m) => { air.tanker = await m.createTanker(o); }));
+    await Promise.all(jobs);
   };
-  air.reset = () => { air.clear(); if (air.fleet) air.fleet.clear(); };
+  air.reset = (st) => { air.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
   air.update = (dt, s) => {
     air.step(dt, s);
+    if (own && dt > 0) { air.watch(dt, s); if (air.tanker) air.tanker.watch(); }
     if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
   };
+  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); };
   return air;
 }

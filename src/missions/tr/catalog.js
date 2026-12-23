@@ -1,11 +1,11 @@
-// Türkiye's missions (CONTRACTS-SF.md §12.4): the list the menu, the runtime and tests/missions-tr.test.mjs read. The missions
+// Türkiye's missions (CONTRACTS-SF.md §12.2): the list the menu, the runtime and tests/missions-tr.test.mjs read. The missions
 // are written in five files beside this one, by kind; a definition has the fields of src/missions/catalog.js, and
 //   build(params) → { start, objectives, limit?, score, stars, route?, routeKt?, failures?, props?, weather?, sun?, systems?, … }
 //     sun      { el, az } degrees: the mission's own sun (sunrise, evening); without it the map's day
 //     air      { haze, snowLine }: its own air and snow (haze: times the day's; snowLine: metres, terrain-material.js)
 //     destination 'LTAC': a whole flight; the map plans the autopilot's route to that airfield with the approach
 //     systems  ['air', 'combat', 'rescue', 'show', 'snow', 'sound']: what it needs beyond objectives (src/missions/systems/index.js)
-//   night: true · livery: '<id>' the paint it is flown in ('' = the plain one) · noFlares: true
+//   night: true (or built.night: decided with the parameters) · livery: '<id>' the paint it is flown in ('' = the plain one) · noFlares: true
 //   tribute: { line, date, share? }   a commemorative flight: no score, stars, time limit or "başarısız"; the run ends with this
 //     sentence. Hitting the ground goes dark and starts over. No flares.
 //   on: ['0318', …]   the days (month, day) it is "Günün görevi"; tributes come up on their own days only
@@ -44,7 +44,7 @@ export function buildMission(id, day = null) {
   const m = {
     ...built, id, def, day: d, params, map: MAP_ID, title: def.title, aircraft: def.aircraft, level: def.level, minutes: def.minutes,
     teaches: def.teaches, brief: fill(def.brief), goal: fill(def.goal), note: d && def.dailyNote ? def.dailyNote(params) : '',
-    night: !!def.night, conditions: [def.night ? 'Gece' : '', wind && `Rüzgâr ${wind}`, built.sky || ''].filter(Boolean).join(' · '),
+    night: !!(built.night ?? def.night), conditions: [built.night ?? def.night ? 'Gece' : '', wind && `Rüzgâr ${wind}`, built.sky || ''].filter(Boolean).join(' · '),
     board: null,   // the ranking service does not know this map's missions yet
     noFlares: !!(def.noFlares || def.tribute),
   };
