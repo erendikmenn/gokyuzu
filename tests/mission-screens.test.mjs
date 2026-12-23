@@ -252,6 +252,21 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   check('elsewhere a crash into the water is one', h.rt.claimCrash({ crashReason: 'Suya çarptı' }) === false);
 }
 
+// ---- commemorative flights: no crash card, a dark screen, their sentence; a scored one that ends with the dead ------------------------------------------
+{
+  const root = document.documentElement.classList, said = { line: 'Saygıyla anıyoruz.', date: '18 Mart' };
+  const g = await open('sf', 'climb', { search: '' }); g.rt.mission.tribute = said; g.rt.begin(); g.frame();
+  const kick = g.text('.gkq-kick'), tag = root.contains('gkq-tribute'); g.key('Enter'); g.frame();
+  const took = g.rt.claimCrash({ crashReason: 'Yere çarptı' }), again = g.rt.claimCrash({ crashReason: 'Yere çarptı' }), dark = document.body.querySelector('.gkq-fade')?.classList.contains('on');
+  for (let k = 0; k < 60 && g.rt.phase !== 'brief'; k++) g.frame(0.1);
+  check('a commemorative flight: its briefing has no number and no level; in the ground: the screen goes dark, no card, back to the start', /^Anma uçuşu/.test(kick) && !/Görev|Kolay|Orta|Zor/.test(kick) && tag && took && again && dark && g.rt.phase === 'brief', JSON.stringify([kick, tag, took, again, dark, g.rt.phase]));
+  g.key('Enter'); g.frame(); fly(g); const late = g.rt.phase === 'ending' && g.rt.claimCrash({ crashReason: 'Yere çarptı' }); toResult(g);
+  g.key('Enter'); check('… its end: the sentence, no points; a key still pressed from the flight does not turn the page', late && g.text('.gkq-line') === said.line && !g.card().querySelector('.gkq-score') && !g.left && g.press('Sonraki görev') && !!g.left, JSON.stringify([late, g.text('.gkq-line'), g.left]));
+  const h = await open('sf', 'climb', { search: '' }); h.rt.mission.memory = { line: 'İniş', date: '12 Şubat 1914', after: { line: 'Yas', date: '27 Şubat 1914' } }; h.rt.begin(); h.frame(); h.key('Enter'); h.frame(); fly(h); toResult(h);
+  const card = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), root.contains('gkq-tribute')]; h.press('Sonraki görev'); const own = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), !!h.left]; h.press('Sonraki görev');
+  check('a scored flight that ends with the dead: their sentence comes on its own card, without points, before one leaves', card.join() === 'İniş,true,false' && own.join() === 'Yas,false,false' && !!h.left, JSON.stringify([card, own, h.left]));
+}
+
 // ---- a friend's challenge ---------------------------------------------------------------------------------------------------------------------
 {
   const q = (n, day) => `?mission=climb&challenge=${n}${day ? `&daily=${day}` : ''}`;

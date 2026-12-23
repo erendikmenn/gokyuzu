@@ -121,7 +121,7 @@ export function addSystems(P) {
     const far = !o.hold || T.near(w, o.hold) > (o.hold.engage || 45) + 120;
     if (!crew.engaged) { if (st.apT > 1.5 && far) { T.press('autopilot', 3); st.apT = 0; } return false; }   // (his own hold, forgotten: O again)
     // away: a good pilot switches it off, a beginner pushes until it lets go
-    if (far) { n.roll = n.yaw = 0; n.lever = null; st.iCol = w.lever; if (skill(T)) { n.pitch = 0; if (st.apT > 0.4) { T.press('autopilot', 3); st.apT = 0; } } else n.pitch = -0.7; return true; }
+    if (far) { n.roll = n.yaw = 0; n.lever = null; st.iCol = w.lever; if (skill(T)) { n.pitch = 0; if (st.apT > 0.4) { T.press('autopilot', 3); st.apT = 0; } } else n.pitch = -1; return true; }   // (held right forward: a key tapped would start the count again)
     n.pitch = n.roll = n.yaw = 0; st.iCol = w.lever; const r = T.near(w, o.def);
     n.lever = land && r < o.def.r * 0.6 && Math.hypot(w.vx, w.vz) < 2 ? (st.tap = ((st.tap || 0) + dt) % 0.5) < (w.agl > 6 ? 0.2 : 0.1) ? Math.max(0, w.lever - 0.06) : w.lever : null;   // (taps on the lever: the hold follows it down)
     if (w.onGround) { n.lever = 0; n.brake = 0.5; } return true;
@@ -169,6 +169,10 @@ export function addSystems(P) {
     const p = o.target; if (!p) return T.level(w, dt); const r = T.near(w, p), up = p.y + 60 - w.y;
     T.wing(w, { hdg: T.bearing(w.x, w.z, p.x, p.z), gamma: T.clamp(Math.atan2(up, Math.max(600, r * 0.6)) / D, -8, w.kt > 280 ? 24 : 10), kt: r > 7000 ? 520 : 380, low: 200, bank: 65 }, dt); if (up > 500) T.out.lever = 1;
   };
+  // up to a height first, turned towards the one to find
+  P.more['air-climb'] = (T, w, o, dt) => {
+    const c = craftOf(w, o, T), up = o.def.min + 60 - w.y; T.wing(w, { hdg: c ? T.bearing(w.x, w.z, c.pos.x, c.pos.z) : T.trackOf(w), gamma: T.clamp(8 + up / 60, 10, w.kt > 260 ? 32 : 14), kt: 400, low: 150, bank: 45 }, dt); if (up > 500) T.out.lever = 1;
+  };
   P.more['air-join'] = (T, w, o, dt) => { T.st.hold ??= { hdg: T.trackOf(w), alt: w.y }; T.wing(w, { ...T.st.hold, kt: 290, low: 200 }, dt); };
   const beside = (T, w, o, dt) => {
     const c = craftOf(w, o, T), { st, clamp } = T; if (!c) return T.level(w, dt);
@@ -204,7 +208,7 @@ export function addSystems(P) {
   P.more['air-fuel'] = (T, w, o, dt) => { const { st, out } = T, y = w.sys?.air?.tanker; st.nextSlip = st.t + 5; if (!y?.trip) return T.level(w, dt); st.hold = null; out.pitch = out.roll = out.yaw = 0; out.lever = null; };
   P.more['air-duty'] = (T, w, o, dt) => {
     const c = o.cur, { st } = T; if (!c) return T.level(w, dt); if (st.duty !== c) { st.duty = c; st.hold = null; st.way = null; }
-    const f = P.more[c.def.type]; if (f) return f(T, w, c, dt); if (c.def.type === 'altitude') return void T.climb(w, c, dt); T.level(w, dt);
+    const f = P.more[c.def.type]; if (f) return f(T, w, c, dt); if (c.def.type === 'altitude') return void T.climb(w, c, dt); T.notes?.add(`unknown objective ${c.def.type}`); T.level(w, dt);
   };
   void G;
 }

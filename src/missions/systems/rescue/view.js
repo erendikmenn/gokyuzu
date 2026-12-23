@@ -46,7 +46,7 @@ export async function createRescueView(o) {
       out = clamp(out + (want ? dt / 2.2 : -dt / 2.6), 0, 1);
       hose.visible = pump.visible = out > 0.02 || phase === 'brief';
       if (hose.visible && rig) {
-        const L = out * clamp(Math.min(7.5, s.agl + 0.55), 1, 7.5);                 // (to just under the surface; it is not longer than that)
+        const L = out * clamp(s.agl + 0.55, 1, 9.2);                                 // (to just under the surface, as high as the hover may be; the real one ends at 6 m)
         q.copy(rig.quaternion).invert(); down.copy(Y).applyQuaternion(q); const lag = f && f.velocity ? clamp(s.gs * 0.02, 0, 0.5) : 0; down.x -= 0; down.z -= lag; down.normalize();
         hose.position.set(0.86, -1.05, -1.2); hose.scale.set(1, Math.max(0.05, L), 1); hose.quaternion.setFromUnitVectors(Y, down);
         pump.position.copy(hose.position).addScaledVector(down, -L); pump.quaternion.copy(hose.quaternion);

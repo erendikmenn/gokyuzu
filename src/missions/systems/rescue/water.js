@@ -1,4 +1,4 @@
-// The belly tank of the firefighting T-70 and what falls from it (no picture: water-view.js). Numbers:
+// The belly tank of the firefighting T-70 and what falls from it (no picture: view.js, fx.js). Numbers:
 //   2,500 l a drop: the forest service's own figure for its T-70 (ogm.gov.tr, tarimorman.gov.tr)
 //   the snorkel's pump: 3,785 l in 40-45 s (Kawak, Lockheed Martin Firehawk) → 2,500 l in about 28 s
 //   the snorkel hangs 3.7-6 m below the tank (12 ft Kawak, 20 ft the first Firehawk): a hover of a few metres

@@ -64,7 +64,7 @@ export function create(o) {
     reset() {
       f = o.flight();
       sys.current = null; sys.controlled = false; sys.dropped = null; sys.pumping = 0; sys.aboard = 0; sys.wayToDoor = undefined; sys.wantDrop = false;
-      crew.reset(); held = null; best = 0; seen = 0; gap = 0; passes = 0; packT = 0; fanT = 0; runT = 0; flareT = 0; winchWas = ''; aimed = false; ring = 0;
+      crew.reset(); held = null; best = 0; seen = 0; gap = 0; passes = 0; packT = 0; fanT = 0; runT = 0; flareT = 0; winchWas = ''; aimed = false; told = false; ring = 0;
       for (const p of packets) p.on = false;
       if (fire) { fire.reset(); tank.reset(M.full ? TANK.litres : 0); lineUp(); }
       weigh(true);
@@ -79,13 +79,16 @@ export function create(o) {
       const cur = sys.current && sys.current.status === 'active' ? sys.current : null;
       const hold = cur && cur.hold && dt > 0 ? cur.hold : dt > 0 ? null : held;
       if (hold !== held) { held = hold; crew.aim(hold); }
+      if (!(dt > 0)) sys.wantDrop = false;                                  // (the key pressed on the card or in a pause drops nothing)
       if (dt > 0) {
         sys.overWater = !!(world.isWater && world.isWater(s.x, s.z));
         if (fire) burn(dt, s, cur);
         sounds(dt, s, cur);
         weigh(false);
       }
-      if (view) view.update(dt, s, phase, cur);
+      // (after the last objective the flight goes on for a moment with the mission's clock standing: the picture keeps moving)
+      const now = performance.now(), real = Math.min(0.05, (now - clock) / 1000); clock = now;
+      if (view) view.update(phase === 'ending' && !(dt > 0) ? real : dt, s, phase, cur);
     },
     finish() { for (const id in loops) if (id !== 'fire-roar') loop(id, 0); if (view) view.finish(); },
     /** The hoist or the cabin has another one (the objectives call it). */
@@ -150,12 +153,12 @@ export function create(o) {
     fanT -= dt;
     if (fire.fan(s.x, s.z, agl, s.gs, dt) && fanT <= 0) { fanT = 12; say('Rotor rüzgârı alevi körüklüyor: daha hızlı ya da yüksek geç', 'warn'); }
   }
-  let carried = 0;
+  let carried = 0, clock = 0;
   const flying = (p) => p.on;
   function packet(s, agl, vx, vz, l) {
     const p = packets.find((q) => !q.on); if (!p || l <= 0) return;
     landing(s.x, s.z, agl, vx, vz, wind.x, wind.z, hit);
-    p.on = true; p.t = hit.t; p.x = hit.x; p.z = hit.z; p.sig = hit.sig; p.l = l * hit.part;
+    p.on = true; p.t = Math.min(hit.t, 14); p.x = hit.x; p.z = hit.z; p.sig = hit.sig; p.l = l * hit.part;
     if (view) view.sheet(s, vx, vz, f.velocity.y, l, hit.t);
   }
   function release(s, byHand, agl) {

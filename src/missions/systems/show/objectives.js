@@ -24,8 +24,10 @@ export class Pass extends Objective {
     this.n = dirOf(def.hdg); this.p = { x: 0, y: 0, z: 0, dir: 0 };
     this.target = { x: def.x, y: def.y, z: def.z };
     this.half = def.half ?? 150; this.maxRoll = def.maxRoll ?? 20;
+    // a tribute (`soft`): what to correct is said on the way, but who came past with a wing down or a little beside the line has
+    // paid his respects; nobody is sent round again for it
+    this.wide = def.wide ?? this.half * (def.soft ? 2 : 1); this.bank = def.soft ? 45 : this.maxRoll; this.top = def.hmax + (def.soft ? 250 : 0);
     if (def.guide) this.gates = def.guide.map((g) => ({ ...g, nx: this.n.dx, nz: this.n.dz }));
-    if (def.due != null && env.sys && env.sys.show) env.sys.show.over = this;   // (its time on the end card)
   }
   start() { super.start(); this.word = -1; this.time = null; this.side = 0; this.index = 0; this.aim(); }
   aim() { const g = (this.gates && this.gates[this.index]) || this.def; this.target.x = g.x; this.target.y = g.y; this.target.z = g.z; }
@@ -57,9 +59,9 @@ export class Pass extends Objective {
     if (!hit) return;
     const off = ((hit.z - d.z) * n.dx - (hit.x - d.x) * n.dz) * hit.dir;
     if (Math.abs(off) > 6000) return;                                             // (the line continues for ever; the place does not)
-    if (Math.abs(off) > this.half) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (hit.y > d.hmax || hit.y < d.hmin) { this.say(`${hit.y > d.hmax ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (roll > this.maxRoll) { this.say('Kanatlar yatıktı. Geniş dön, düz geç'); return; }
+    if (Math.abs(off) > this.wide) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
+    if (hit.y > this.top || hit.y < d.hmin) { this.say(`${hit.y > this.top ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
+    if (roll > this.bank) { this.say('Kanatlar yatıktı. Geniş dön, düz geç'); return; }
     if (d.due != null && s.t < d.due - (d.early ?? 10)) { this.say('Erken geldin. Geniş dön, vaktinde üstünde ol'); return; }
     this.time = s.t; this.side = off;
     const max = this.env.score.pass || 0, pts = Math.round(max * (0.7 * band(Math.abs(off), this.half * 0.15, this.half) + 0.3 * band(roll, 4, this.maxRoll)));
@@ -69,7 +71,7 @@ export class Pass extends Objective {
 }
 
 export class Rock extends Objective {
-  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y, z: def.z }; this.n = def.n ?? 2; this.deg = def.deg ?? 15; }
+  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 60, z: def.z }; this.n = def.n ?? 2; this.deg = def.deg ?? 15; }   // (the pointer above what is greeted, not on it)
   start() { super.start(); this.side = 0; this.k = 0; this.was = false; this.progress = `0/${this.n}`; }
   update(s) {
     const d = this.def, off = Math.hypot(s.x - d.x, s.z - d.z), near = off <= d.r && !s.onGround;
@@ -116,7 +118,7 @@ export class Figure extends Objective {
     // where the next turn is announced: two seconds before it begins
     this.turns = CUES.map(([leg, text]) => { let j = 0, k = 0; for (let i = 1; i < P.length; i++) if (P[i].k !== P[i - 1].k && ++k === leg) { j = i; break; } return { j: Math.max(0, j - 14), text }; });
     if (env.sys && env.sys.show) env.sys.show.figure = this;   // (its smoke: index.js)
-    this.flown = new Float32Array(1200); this.target = { x: 0, y: def.y, z: 0 }; this.showDv = true;
+    this.flown = new Float32Array(2200); this.target = { x: 0, y: def.y, z: 0 }; this.showDv = true;
   }
   start() { super.start(); this.restart(); this.shape = null; }
   restart() { this.i = 0; this.index = 0; this.count = 0; this.cue = 0; this.lost = 0; this.told = 5; this.drawing = false; this.progress = ''; this.aim(); }
@@ -128,20 +130,20 @@ export class Figure extends Objective {
     // line is found again up to a quarter of the heart further on (from farther off after a while): a wide turn costs likeness,
     // not the whole drawing
     let best = this.i, near = this.far(best, s);
-    if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < (this.lost > 15 ? 1000 : 400) && f < near) { near = f; best = j; } }
+    if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < 400 + 60 * Math.max(0, this.lost - 8) && f < near) { near = f; best = j; } }
     for (let j = this.i + 1; j <= Math.min(last, this.i + 24); j++) { const f = this.far(j, s); if (f < near) { near = f; best = j; } }
     if (!this.drawing) {
       if (near > 260 && best < 8) return;
       this.drawing = true; this.index = 1; this.aim();
     }
     if (near < 1100) this.i = best;
-    this.lost = near > 700 ? this.lost + s.dt : 0;
+    this.lost = near > 700 ? this.lost + s.dt : Math.max(0, this.lost - s.dt);   // (slowly back: who circles comes near again and again)
     if (near > 3500 && this.i < last / 5) { this.restart(); this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }   // (later on nothing drawn is taken away)
     if (this.lost > this.told) { this.told += 15; this.say('Sıradaki halkaya dön'); }
     if (!this.lost) this.told = 5;
     // what was drawn, on the heart's own axes
     const rx = s.x - this.def.x, rz = s.z - this.def.z, x = rz * this.ax.dx - rx * this.ax.dz, y = rx * this.ax.dx + rz * this.ax.dz, F = this.flown, c = this.count;
-    if (!c || Math.hypot(x - F[2 * c - 2], y - F[2 * c - 1]) > 40) { if (c < 600) { F[2 * c] = x; F[2 * c + 1] = y; this.count++; } }
+    if (!c || Math.hypot(x - F[2 * c - 2], y - F[2 * c - 1]) > 40) { if (c < 1100) { F[2 * c] = x; F[2 * c + 1] = y; this.count++; } }
     while (this.cue < this.turns.length && this.i >= this.turns[this.cue].j) this.say(this.turns[this.cue++].text);
     while (this.index < this.gates.length - 1 && this.i >= this.gates[this.index].j - 1) { this.index++; this.aim(); this.progress = `%${Math.round(this.i / last * 100)}`; }
     if (this.i < last - 1) return;

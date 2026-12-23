@@ -84,8 +84,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // user volume categories (0..1): master, engine (engines/rotors), voice (callouts + alert tones), ambient
   const vol = { master: 1, engine: 1, voice: 1, ambient: 1 };
   // what a mission holds back (quiet near a monument) or plays itself (the mask's breath): factors, 1 = as always; info false: no
-  // callouts, advisories and chimes
-  const hush = { alerts: 1, info: true, clicks: 1, bed: 1, layers: {} };                 // (bed: every layer, while somebody speaks on a mission's radio)
+  // callouts, advisories and chimes; crash false: a crash is not heard (commemorative flights); bed: every layer, while somebody
+  // speaks on a mission's radio
+  const hush = { alerts: 1, info: true, clicks: 1, crash: true, bed: 1, layers: {} };
   let alertPrefs = { ...DEFAULT_ALERT_PREFS };                // settings.alerts (voice filter, alert tones on / off)
   const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
   const ENGINE_SHOT = /^(abLightoff|abOut|reverser|engineOut|engineLight)$/;
@@ -1129,7 +1130,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       return;
     }
     // crash
-    if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
+    if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; if (hush.crash) shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
     if (s.dead && !P.dead) { stopApDisc(I); stopVoice(I); }               // a crash silences every alert
     if (s.dead) return;
     // reverser
