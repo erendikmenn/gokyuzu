@@ -1,4 +1,5 @@
-// WebGL draw order for passenger FPV. Use the actual opaque interior
+// WebGL draw order for the cockpit view: the player's own aircraft first, the world behind it is then not shaded (three
+// orders opaque objects by material, so the cockpit came last, over a finished city). Use the actual opaque interior
 // as an occluder. A fixed screen rectangle would be wrong when looking down,
 // leaning, zooming or rotating the phone. No extra geometry or depth pass.
 import { AlwaysStencilFunc, EqualStencilFunc, KeepStencilOp, ReplaceStencilOp } from 'three';
@@ -22,7 +23,7 @@ export function installDeckMask(renderer, state, stencil) {
   const stats = { enabled: true, stencil, active: false, written: 0, tested: 0 };
   const render = renderer.render;
   const aircraft = [], moved = [];
-  let root, deck, members, direct;
+  let root, deck, members, direct, seen = false;
 
   function maskedDraw(camera, scene, geometry, m, object, group) {
     if (camera !== state.camera || scene !== state.scene || m.stencilWrite || !m.depthTest || m.transparent)
@@ -52,12 +53,12 @@ export function installDeckMask(renderer, state, stencil) {
   renderer.render = function (scene, camera) {
     if (moved.length || scene !== state.scene || camera !== state.camera || renderer.getRenderTarget())
       return render.call(this, scene, camera);
-    stats.active = false;
+    const again = seen;   // (the frame before was drawn this way: the lists still hold)
+    seen = stats.active = false;
     stats.written = stats.tested = 0;
-    const { view, rig, def, cameraRig } = state;
-    if (root !== rig?.object) { root = deck = members = null; aircraft.length = 0; }
-    if (!stats.enabled || (def?.id !== 'a320neo' && def?.id !== 'b737') ||
-        cameraRig?.view !== 'cockpit' || !rig?.cockpitReady || view?.crashed ||
+    const { view, rig, cameraRig } = state;
+    if (!again || root !== rig?.object) { root = deck = members = null; aircraft.length = 0; }
+    if (!stats.enabled || cameraRig?.view !== 'cockpit' || !rig?.cockpitReady || view?.crashed ||
         view?.onGround || !(view?.agl > 30)) return render.call(this, scene, camera);
 
     if (root !== rig.object) {
@@ -67,9 +68,9 @@ export function installDeckMask(renderer, state, stencil) {
       root.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) aircraft.push(o); });
       deck?.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) members.add(o); });
     }
-    if (!deck?.visible || !members.size) return render.call(this, scene, camera);
+    if (deck?.visible === false || (stencil && !members.size)) return render.call(this, scene, camera);
 
-    stats.active = true;
+    seen = stats.active = true;
     // Move all opaque parts together. Changing the relative order of the
     // shell and deck changes equal-depth pixels at the window edges on 737.
     // Only the interior writes the mask. Transparent order stays intact.

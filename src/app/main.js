@@ -38,7 +38,8 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush, hardwareD3D11 } from '../core/gpu-device.js';
+import { detectDevice, probeGpu, preferDeckFirst, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11 } from '../core/gpu-device.js';
+import { installFloatDepthTarget } from '../core/float-depth-target.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
 import { lossPhase } from '../core/loss-context.js';
@@ -93,12 +94,12 @@ Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TO
 // renderer backend (src/core/renderer-backend.js): WebGLRenderer on index.html (unchanged); WebGPURenderer + TSL on the
 // node page gpu.html (?renderer=webgl2n: its WebGL2 backend), created asynchronously
 const rendererKind = rendererRequest(params, THREE);
-// ?depth=rz (opt-in measurement switch, src/core/float-depth-target.js): reversed z into a float depth target instead of
-// log depth; without EXT_clip_control the default renderer (log depth). The default is unchanged.
-const rzMod = rendererKind === 'webgl' && params.get('depth') === 'rz' ? await import('../core/float-depth-target.js') : null;   // (not in the default bundle)
-const reversedZ = !!rzMod && rzMod.clipControlSupported();
 const maskMode = rendererKind === 'webgl' ? params.get('deckmask') : null;
-if (rzMod && !reversedZ) console.info('[app] depth=rz: EXT_clip_control missing, log depth');
+// Reversed z in a float depth target (src/core/float-depth-target.js) where it draws faster than log depth: every hardware card behind
+// Direct3D 11, Macs with an Apple chip. Not with the clouds (they read the log depth back) or the stencil mask (the target has none). ?depth=rz | log asks for one.
+const reversedZ = rendererKind === 'webgl' && maskMode !== '1' && probeGpu().clip && (params.get('depth') === 'rz' || (params.get('depth') !== 'log' &&
+  preferReversedDepth(detectDevice()) && !cloudsWanted({ params, quality, device: detectDevice(), webgl: true })));
+if (params.get('depth') === 'rz' && !reversedZ) console.info('[app] depth=rz: not available here, log depth');
 const backend = rendererKind === 'webgl'
   ? wrapWebGL(await startRenderer(() => reversedZ
     ? new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, reversedDepthBuffer: true, powerPreference: 'high-performance' })
@@ -108,7 +109,7 @@ const backend = rendererKind === 'webgl'
 const renderer = backend.renderer;
 if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (three reads three logs back per program, each a wait for the graphics process; warm-queue.js reports a failed link)
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
-const depthTarget = reversedZ ? rzMod.installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
+const depthTarget = reversedZ ? installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
 // (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
 if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) desktopEncoder(renderer, quality).catch(() => {});
@@ -471,9 +472,8 @@ const PLAY_DELAY_WEBKIT = 3;
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const def = await loadAircraftDefinition(id);
   // A measured desktop fast path. No stencil attachment, no extra draw, no
-  // change to AA or depth. Don't delay the flight or load it for other planes.
-  if (rendererKind === 'webgl' && !reversedZ && maskMode === null &&
-      (id === 'a320neo' || id === 'b737') && preferDeckFirst(detectDevice())) {
+  // change to AA or depth. Don't delay the flight for it.
+  if (rendererKind === 'webgl' && maskMode === null && preferDeckFirst(detectDevice())) {
     import('../core/deck-mask.js').then(({installDeckMask}) => {
       if (!state.deckMask && !state.halted) state.deckMask = installDeckMask(renderer, state, false);
     }).catch(() => {});   // an optional optimisation, normal draw order still works
@@ -1689,6 +1689,7 @@ function setQualityLive(q, message) {
   state.lighter = false;
   pixelRatioLimits();
   resolution.relimit();
+  if (depthTarget) depthTarget.samples = q.antialias ? 4 : 0;   // (a canvas keeps the antialiasing it was made with)
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
     renderer.shadowMap.enabled = q.shadows;

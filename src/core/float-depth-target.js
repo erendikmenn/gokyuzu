@@ -1,24 +1,13 @@
-// ?depth=rz (opt-in, measurement switch): reversed z on the default WebGL path. The canvas depth buffer is 24-bit fixed
-// point, where reversed z gains nothing (about 20 m of depth resolution at 10 km with a 0.3 m near plane), so the
-// frame renders into a target with a 32-bit float depth attachment and is copied to the canvas. Log depth (the
-// default) writes gl_FragDepth and switches early z off; reversed z on a float buffer keeps both precision and early z.
+// Reversed z on the WebGL path (Windows and Apple Macs: gpu-device.js preferReversedDepth; ?depth=rz elsewhere). The canvas depth buffer
+// is 24-bit fixed point, where reversed z gains nothing (about 20 m of depth resolution at 10 km with a 0.3 m near plane),
+// so the frame renders into a target with a 32-bit float depth attachment and is copied to the canvas. Log depth (the
+// default elsewhere) writes gl_FragDepth and switches early z off; reversed z on a float buffer keeps precision and early z.
 //
 // The target carries isXRRenderTarget (three r187 internal; its sites: WebGLPrograms tone mapping + output colour
 // space, WebGLRenderer, WebGLTextures, renderers/shaders/UniformsUtils (fog / clear / unlit colours)): materials keep the canvas program variants (tone mapping and sRGB output in the
 // shader, display-space blending), the colour attachment is RGBA8 holding the encoded values, and the copy is raw.
 // Re-check on three upgrades. Without EXT_clip_control (Firefox) main.js keeps log depth and this is not installed.
 import * as THREE from 'three';
-
-/** WebGL2 context with EXT_clip_control? (a throwaway canvas: decides the renderer's options before it exists) */
-export function clipControlSupported() {
-  try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2');
-    const ok = !!(gl && gl.getExtension('EXT_clip_control'));
-    if (gl) { const l = gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); }
-    return ok;
-  } catch { return false; }
-}
 
 /** Render to the canvas through a float-depth target (renderer created with reversedDepthBuffer: true, antialias: false). */
 export function installFloatDepthTarget(renderer, { samples = 4 } = {}) {
@@ -28,6 +17,11 @@ export function installFloatDepthTarget(renderer, { samples = 4 } = {}) {
   // writes as 1 - null = 1, the near plane in reversed z (every fragment would fail the depth test): restore both
   const state = renderer.state, reset = state.reset;
   state.reset = function () { reset.apply(this, arguments); state.buffers.depth.setReversed(true); state.buffers.depth.setClear(1); };
+  // Log depth is written by the shader, so a material's polygonOffset had no effect in this game. Here it would have one, a
+  // large one: a runway seen from its end covers hundreds of metres a pixel, and the offset counts in depth per pixel (the
+  // paint came out in front of the runway's own lights). Without it both ways draw the same picture.
+  const gl = renderer.getContext(), offset = gl.polygonOffset;
+  gl.polygonOffset = function () { offset.call(this, 0, 0); };
   const size = new THREE.Vector2();
   let target = null;
   const make = (w, h) => {
@@ -36,9 +30,10 @@ export function installFloatDepthTarget(renderer, { samples = 4 } = {}) {
     t.texture.colorSpace = THREE.SRGBColorSpace;
     t.texture.internalFormat = 'RGBA8';   // (= three's forced-linear MSAA renderbuffer of an XR target: the resolve blit needs equal formats)
     t.isXRRenderTarget = true;
-    t.resolveDepthBuffer = false;   // (depth is never read: no per-frame depth resolve)
+    t.resolveDepthBuffer = false;   // (depth is never read: no per-frame depth resolve; three then drops it, and doing so again here cost an M4 5-15 % of the drawing time)
     return t;
   };
+  const drop = () => { if (target) { target.depthTexture.dispose(); target.dispose(); target = null; } };
   // the copy: one triangle over the screen, raw texels (no tone mapping, no colour space conversion)
   const copyMat = new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
@@ -62,7 +57,7 @@ export function installFloatDepthTarget(renderer, { samples = 4 } = {}) {
     renderer.getDrawingBufferSize(size);
     size.set(Math.max(1, size.x), Math.max(1, size.y));
     if (!target || target.width !== size.x || target.height !== size.y) {
-      if (target) { target.depthTexture.dispose(); target.dispose(); }   // (dynamic resolution steps)
+      drop();   // (dynamic resolution steps)
       target = make(size.x, size.y);
       // no WEBGL_multisampled_render_to_texture path (e.g. Quest): it would attach a multisampled 32F depth texture
       renderer.properties.get(target).__useRenderToTexture = false;
@@ -84,5 +79,11 @@ export function installFloatDepthTarget(renderer, { samples = 4 } = {}) {
       if (renderer.getRenderTarget() === target) renderer.setRenderTarget(null);
     }
   };
-  return { stats, get target() { return target; } };
+  return {
+    stats,
+    get target() { return target; },
+    /** Antialiasing, from the next frame on (0: off). */
+    get samples() { return samples; },
+    set samples(n) { if (n !== samples) { samples = n; drop(); } },
+  };
 }

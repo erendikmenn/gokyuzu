@@ -19,9 +19,10 @@ export function readArrays(meta, buf) {
   return out;
 }
 
-/** Patch a built-in material so its fragments are pulled toward the camera by a relative amount (log depth), by the
- *  same relative amount in clip z (reversed z, ?depth=rz: keeps early z; without the metres term, which is not linear
- *  in clip space; polygonOffset adds its own) or polygonOffset (linear depth). layer: 1 = lowest (shoulder) … 5 = paint. */
+/** Patch a built-in material so its fragments are pulled toward the camera by a relative amount and a few centimetres (log
+ *  depth), by the same relative amount in clip z plus 8 mm of height (reversed z: keeps early z; a pull in metres along the
+ *  view ray is not linear in clip space, a height is) or polygonOffset (linear depth; without effect in the other two, see
+ *  src/core/float-depth-target.js). layer: 1 = lowest (shoulder) … 5 = paint. */
 export function depthBias(mat, layer, onCompile) {
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -1 * layer;
@@ -32,6 +33,7 @@ export function depthBias(mat, layer, onCompile) {
     if (prev) prev(shader, renderer);
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 #if defined( USE_REVERSED_DEPTH_BUFFER )
+  gl_Position += projectionMatrix * vec4( viewMatrix[ 1 ].xyz * ${(0.008 * layer).toFixed(3)}, 0.0 );   // (close by, 6e-5 of the distance is less than the rounding of far vertices)
   gl_Position.z /= ${scale.toFixed(7)};   // NDC z ≈ near / d (d ≪ far): ≈ d * scale, fading to 0 at far; linear in clip space (planar, any w sign)
 #endif`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `
