@@ -1599,8 +1599,8 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
         first = next((q for _, q, _ in evs if q.get('t') == 'open'), {})
         hbs = [q for _, q, _ in evs if q.get('t') == 'hb']
         start, end = evs[0][0], evs[-1][0]
-        minutes = max(float(q.get('m', 0) or 0) for _, q, _ in evs)
-        active = max([int(q.get('a', 0) or 0) for _, q, _ in evs] + [0])
+        minutes = max(num(q.get('m')) or 0 for _, q, _ in evs)
+        active = max([int(q['a']) for _, q, _ in evs if whole(q.get('a') or '')] + [0])
         fps = [int(q['fps']) for q in hbs if whole(q.get('fps', ''))]
         rel = [fps_rel(q) for q in hbs if whole(q.get('fps', ''))]
         caps = Counter(int(q['cap']) if whole(q.get('cap') or '') else None for q in hbs if whole(q.get('fps', '')))
@@ -1847,7 +1847,7 @@ def perf_tables(events):
             perf_add_hb(pf[cls], q)
         elif t == 'pl':
             perf_add_pl(pf[cls], q)
-            if q.get('bt'):
+            if whole(q.get('bt') or ''):
                 env[f"pil {q['bt']}–{int(q['bt']) + 25} %"] += 1
             if q.get('ch') in ('0', '1'):
                 env['şarjda' if q['ch'] == '1' else 'pilde'] += 1
@@ -3208,7 +3208,7 @@ def main():
     if dead:
         plat = Counter(f"{visitors[s['vid']]['browser']}/{visitors[s['vid']]['system']}" for _, s in dead)
         vers = Counter((d.get('pv') or '?')[-7:] for d, _ in dead if d.get('pv'))
-        print(f"Uçuşta ölen sayfa (sonraki açılışta bildirilen): {len(dead)} · uçuştan sonra medyan {statistics.median(int(d.get('after', 0)) for d, _ in dead):.0f} sn · "
+        print(f"Uçuşta ölen sayfa (sonraki açılışta bildirilen): {len(dead)} · uçuştan sonra medyan {statistics.median(num(d.get('after')) or 0 for d, _ in dead):.0f} sn · "
               f"{top(plat, 5)}" + (f" · tarayıcı sekmeyi kapattı (wd) {sum(1 for d, _ in dead if d.get('wd') == '1')}" if any(d.get('wd') for d, _ in dead) else '')
               + (f" · ölen sayfanın sürümü: {top(vers, 4)}" if vers else ''))
     fails = Counter(f.get('ph', '?') + (' (ağ)' if f.get('net') == '1' else '') for s in real for f in s['fail'])

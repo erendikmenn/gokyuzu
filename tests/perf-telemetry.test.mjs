@@ -134,6 +134,13 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
     fly(1, 90); seen['long-animation-frame']([{ startTime: ts - 90, duration: 90, scripts: [{ startTime: ts - 8, duration: 5 }] }]);
     fly(1, 100); seen.longtask([{ startTime: ts - 60, duration: 35 }]); seen['long-animation-frame']([{ startTime: ts - 60, duration: 60, scripts: [{ startTime: ts - 60, duration: 35 }] }, { startTime: ts, duration: 60 }]); fly(3);
     const u = p.minute(); check('hb jc: a row of short tasks is work outside the loop; a late frame with hardly a script is not; one task told twice counts once', u.j50 === 3 && u.jc === '0.0.0.0.0.1.2', u.jc);
+    // three seconds of 120 ms frames full of 10 ms scripts: all of them come before the first frame is decided
+    for (let i = 0; i < 25; i++) { fly(1, 120); seen['long-animation-frame']([{ startTime: ts - 120, duration: 120, scripts: Array.from({ length: 11 }, (_, k) => ({ startTime: ts - 117 + k * 10.5, duration: 10 })) }]); }
+    fly(3); const x = p.minute(); check('hb jc: a burst of many short scripts for seconds is work outside the loop to its end', x.j50 === 25 && x.jc === '0.0.0.0.0.25', x.jc);
+    fly(1, 16.7, 20, 20); fly(1, 110); seen.longtask([{ startTime: ts - 67, duration: 65 }]); fly(1, 16.7, 40, 20); fly(1, 130); seen.longtask([{ startTime: ts - 131, duration: 62 }]); fly(3);
+    const s = p.minute(); check('hb jc: a short loop (in no list) is not taken off the task after it; a long one is', s.jc === '0.0.0.0.0.1.1', s.jc);
+    fly(1, 120); seen.longtask([{ startTime: ts - 118, duration: 116 }]); for (let i = 0; i < 80; i++) { p.carry(ts += 60); seen.longtask([{ startTime: ts - 55, duration: 52 }]); } fly(3);
+    const m = p.minute(); check('hb jc: a late frame just before the big map opens keeps its own cause, whatever runs under the map', m.jc === '0.0.0.0.0.1', m.jc);
     programs.push({}); fly(1); p.carry(ts += 500); fly(1, 2000); fly(1);
     const c = p.minute(); check('hb fzc: a freeze right after the map is unknown, whatever the frame before the map did', c.fz === 1 && c.fzc === '0.0.1', c.fzc);
   }

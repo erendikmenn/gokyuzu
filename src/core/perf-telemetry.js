@@ -164,8 +164,8 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   // Long tasks (Chromium): work outside the frame loop (garbage collection, workers' messages, decode callbacks, the browser's
   // own). Their entries arrive after the frame they delayed, behind other waiting tasks, so an unexplained long frame waits a moment (judge()).
   // Tasks under 50 ms are none, though a row of them holds a frame up as well: newer Chromium tells the scripts of a late frame.
-  const TASKS = 64, tasks = new Float64Array(TASKS * 2), scripts = new Float64Array(TASKS * 2);   // (a freeze of seconds can hold dozens)
-  const HELD = 20, WAIT_MS = 1000, held = new Float64Array(HELD * 4);   // waiting frames, oldest first: from, to, the loop's own ms, 1 = a freeze
+  const tasks = new Float64Array(64 * 2), scripts = new Float64Array(256 * 2);   // (what can come while a frame waits: tasks from 50 ms, scripts from 5)
+  const HELD = 20, WAIT_MS = 1000, held = new Float64Array(HELD * 5);   // waiting frames, oldest first: from, to, the loop's own work from, to, 1 = a freeze
   let taskAt = 0, scriptAt = 0, hasTasks = false, heldN = 0;
   const observe = (type, options, each) => {
     try {
@@ -184,10 +184,17 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   /** The oldest waiting frame: long tasks beyond the loop's own work, or nothing on the main thread (GPU / compositor). */
   function judge() {
     const from = held[0], to = held[1];
-    const within = (list) => { let ms = 0; for (let i = 0; i < list.length; i += 2) ms += Math.max(0, Math.min(list[i + 1], to) - Math.max(list[i], from)); return ms; };
+    const within = (list) => {
+      let ms = 0;
+      for (let i = 0; i < list.length; i += 2) {
+        const a = Math.max(list[i], from), b = Math.min(list[i + 1], to);
+        if (b > a) ms += b - a - Math.max(0, Math.min(b, held[3]) - Math.max(a, held[2]));   // (a short loop is in no list: nothing to take off)
+      }
+      return ms;
+    };
     const busy = Math.max(within(tasks), within(scripts));   // (a script may be a long task too: never both)
-    (held[3] ? fzc : jc)[busy - held[2] > 0.4 * (to - from) ? 5 : 6]++;
-    held.copyWithin(0, 4); heldN--;
+    (held[4] ? fzc : jc)[busy > 0.4 * (to - from) ? 5 : 6]++;
+    held.copyWithin(0, 5); heldN--;
   }
   /** The cause of a long interval that ends at ts into its grid; it is mostly the previous frame's work. true = the simulation's. */
   function count(grid, interval, ts, t0, panelMs) {
@@ -201,8 +208,8 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       return sim;
     } else if (hasTasks) {
       if (heldN === HELD) judge();
-      const i = 4 * heldN++;
-      held[i] = ts - interval; held[i + 1] = ts; held[i + 2] = loop; held[i + 3] = grid === fzc ? 1 : 0;
+      const i = 5 * heldN++;
+      held[i] = ts - interval; held[i + 1] = ts; held[i + 2] = D[PREV_END] - D[PREV_CPU]; held[i + 3] = D[PREV_END]; held[i + 4] = grid === fzc ? 1 : 0;
     }
     else grid[t0 - D[PREV_END] >= 0.5 * interval ? 7 : 2]++;
     return false;
@@ -330,7 +337,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
    * frame's interval counts from here, so a hitch right after the map closes is measured, and the time under the map
    * is not (nothing happens when no flight interval is running).
    */
-  function carry(ts) { part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; prevCompile = prevUpload = false; } }   // (gb: the frame before is not this one)
+  function carry(ts) { while (heldN && ts - held[1] > WAIT_MS) judge(); part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; prevCompile = prevUpload = false; } }   // (gb: the frame before is not this one)
   /** hb fields of the minute (then the minute's counters start again). */
   function minute() {
     while (heldN) judge();
