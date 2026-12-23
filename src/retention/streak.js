@@ -46,11 +46,20 @@ function sane(s) {
   return out;
 }
 const store = (storage) => storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+// Storage full or blocked: what could not be written holds for this page (settings.js does the same), else every landing was
+// the first of the day again and a landing streak never got past 1. Only after a failed write, until the next good one:
+// another tab's newer state is read as before.
+let unsaved = null;
 export function readStreak(storage) {
+  if (!storage && unsaved) return sane(JSON.parse(unsaved));
   try { const st = store(storage); return sane(st ? JSON.parse(st.getItem(STORE) || 'null') : null); } catch { return fresh(); }
 }
 export function writeStreak(s, storage) {
-  try { const st = store(storage); if (st) st.setItem(STORE, JSON.stringify(s)); } catch { /* private mode */ }
+  try {
+    const st = store(storage);
+    if (st) st.setItem(STORE, JSON.stringify(s));
+    if (!storage) unsaved = null;
+  } catch { if (!storage) unsaved = JSON.stringify(s); }
 }
 
 /** First day of the run of consecutive days ending at the last recorded day (before the kept days: s.run0). */

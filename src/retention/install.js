@@ -28,8 +28,9 @@ const KEY = 'gokyuzu.install';
 export const INSTALL_EVERY = 14 * 86400e3;
 let deferred = null;
 
-function read() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
-function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } }
+let unsaved = null;   // what could not be written (storage full or blocked) holds for this page: "not again for 14 days" too
+function read() { if (unsaved) return { ...unsaved }; try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch { return {}; } }
+function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); unsaved = null; } catch { unsaved = s; } }
 
 if (typeof window !== 'undefined') {
   // keep Chrome's install prompt for a good moment instead of its automatic mini-infobar

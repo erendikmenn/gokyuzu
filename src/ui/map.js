@@ -314,12 +314,13 @@ export function createNavMap({ hud, route }) {
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false;
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
-  let base = null, baseName = '';                // { img, meta } baked bay map (maps hook: of the flight's map)
+  let base = null, baseName = '', baseLoading = false;                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
-    baseName = name; base = null; chartRevision++;
-    loadBayMap(name).then((m) => { if (baseName === name) { base = m; chartRevision++; dirty = true; } });
-  }   // (first asked for by setFlight: the flight's map is known then)
+    baseName = name; base = null; baseLoading = true; chartRevision++;
+    loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
+  }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
+  //      draw(), which would ask in every frame)
   const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
@@ -1154,6 +1155,7 @@ export function createNavMap({ hud, route }) {
     open(src = 'key') {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
+      if (!base && !baseLoading) baseName = '';
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();
