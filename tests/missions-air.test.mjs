@@ -1,0 +1,155 @@
+// The other aircraft of the missions (src/missions/systems/air/): they stay inside their types' limits, fly smoothly, keep
+// formation the way people do, and fly the same way every time. Run: node tests/missions-air.test.mjs
+import { Quaternion, Vector3 } from 'three';
+import { createAir, TYPES } from '../src/missions/systems/air/index.js';
+import { G, density, soundSpeed, thrustOf } from '../src/missions/systems/air/craft.js';
+import { level, wing, slotOf, circle, route, gentle, geometry } from '../src/missions/systems/air/pilots.js';
+import { KT, wrap180 } from '../src/missions/util.js';
+
+let bad = 0;
+const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  [${detail}]` : ''}`); };
+const fly = (air, s, each = null, hz = 60) => { for (let i = 0; i < Math.round(s * hz); i++) { air.step(1 / hz); if (each) each(i / hz); } };
+const n1 = (v) => v.toFixed(1);
+/** Largest change of the turning speed (deg/s per step) and of the acceleration (m/s² per step) of a craft while `run` flies it. */
+function smooth(c) {
+  const q = new Quaternion().copy(c.quat), w = new Vector3(), was = new Vector3(), a = c.acc.clone(), d = new Quaternion();
+  const r = { turn: 0, acc: 0, first: true, each() {
+    d.copy(q).invert().multiply(c.quat); q.copy(c.quat);
+    if (d.w < 0) { d.x = -d.x; d.y = -d.y; d.z = -d.z; }
+    w.set(d.x, d.y, d.z).multiplyScalar(2 * 60 * 57.2958);
+    if (!r.first) r.turn = Math.max(r.turn, w.distanceTo(was));
+    r.first = false; was.copy(w);
+    r.acc = Math.max(r.acc, a.distanceTo(c.acc)); a.copy(c.acc);
+  } };
+  return r;
+}
+
+// ------------------------------------------------------------------------------------------ every type, on its own
+for (const [type, T] of Object.entries(TYPES)) {
+  const air = createAir(), alt = T.bank && T.kt === 440 ? 10000 : type === 'cruise' ? 300 : 3000;
+  const c = air.spawn({ type, x: 0, y: alt, z: 0, hdg: 40, kt: T.kt, brain: level({ hdg: 40, alt, kt: T.kt }) }), s = smooth(c);
+  fly(air, 60, s.each);
+  check(`${type}: holds height, speed and heading without its burner`, Math.abs(c.pos.y - alt) < 1 && Math.abs(c.kt - T.kt) < 1 && Math.abs(wrap180(c.hdg - 40)) < 0.2 && !c.burner && c.throttle < 0.95, `lever ${c.throttle.toFixed(2)}, nose ${n1(c.pitch)}°`);
+  let over = 0, bank = 0, roll = 0, off = 0, g = 0;
+  c.brain = level({ hdg: 130, alt, kt: T.kt });
+  fly(air, 150, () => { s.each(); over = Math.max(over, wrap180(c.hdg - 130)); bank = Math.max(bank, Math.abs(c.roll)); roll = Math.max(roll, Math.abs(c.p) * 57.3); off = Math.max(off, Math.abs(c.pos.y - alt)); g = Math.max(g, c.g); });
+  check(`${type}: turns 90° onto its heading inside its limits`, Math.abs(wrap180(c.hdg - 130)) < 1 && over < 2 && off < 12 && g <= T.g + 0.01 && roll <= T.roll + 0.5 && (!T.bank || bank < T.bank + 1), `bank ${n1(bank)}°, ${g.toFixed(2)} g, ${n1(roll)}°/s, ${n1(off)} m`);
+  let top = -1e9, slow = 1e9;
+  const stall = Math.sqrt(2 * T.mass * G / (density(alt + 1000) * T.S * T.clmax)) / KT;
+  c.brain = level({ hdg: 130, alt: alt + 1000, kt: T.kt });
+  fly(air, 260, () => { s.each(); top = Math.max(top, c.pos.y); slow = Math.min(slow, c.kt); });
+  check(`${type}: climbs 1000 m, levels off, never near the stall`, Math.abs(c.pos.y - alt - 1000) < 5 && top < alt + 1000 + (T.bank ? 15 : 60) && slow > stall * 1.12, `over ${n1(top - alt - 1000)} m, slowest ${n1(slow)} kt, stall ${n1(stall)} kt`);
+  check(`${type}: nothing jumps`, s.turn < (type === 'cruise' ? 5 : T.bank ? 3 : 13) && s.acc < (T.bank ? 1 : 3), `turning ${s.turn.toFixed(2)}°/s, ${s.acc.toFixed(2)} m/s² in one step`);
+}
+
+// ------------------------------------------------------------------------------------------ published figures
+{
+  const T = TYPES.f16, y = 4572, v = 0.9 * soundSpeed(y), qS = 0.5 * density(y) * v * v * T.S;
+  const n = Math.sqrt((thrustOf(T, true, y, 0.9) / qS - T.cd0) / T.k) * qS / (T.mass * G);
+  check('F-16: about 6.5 g sustained at Mach 0.9, 15,000 ft', n > 5.8 && n < 7.4, n.toFixed(2));
+  const air = createAir(), c = air.spawn({ type: 'f16', x: 0, y, z: 0, hdg: 0, kt: v / KT });
+  let best = 0, was = 0;
+  c.brain = (k) => { k.want.hdg = k.hdg + 100; k.want.alt = y; k.want.kt = 700; k.want.g = 9; };
+  fly(air, 40, () => { best = Math.max(best, wrap180(c.hdg - was) * 60); was = c.hdg; });
+  check('F-16: a hard turn peaks near 24°/s and costs its speed', best > 19 && best < 27 && c.kt < 440, `${n1(best)}°/s, ${n1(c.kt)} kt after 40 s`);
+  const t = createAir(), a = t.spawn({ type: 'f16', x: 0, y: 300, z: 0, hdg: 0, kt: 450 });
+  a.brain = (k) => { k.want.hdg = 0; k.want.alt = 12000; k.want.kt = 520; k.want.climb = 60; };
+  let at = 0; fly(t, 120, (s) => { if (!at && a.pos.y > 9144) at = s; });
+  check('F-16: 30,000 ft in about a minute with the burner', at > 35 && at < 85, `${n1(at)} s`);
+}
+
+// ------------------------------------------------------------------------------------------ formation
+const pack = (form, count, kt = 400) => {
+  const air = createAir(), L = air.spawn({ id: 'L', type: 'f16', x: 0, y: 3000, z: 0, hdg: 0, kt, brain: gentle(level({ hdg: 0, alt: 3000, kt })) });
+  const W = Array.from({ length: count }, (_, i) => { const s = slotOf(form, i, L, L); return air.spawn({ id: `W${i}`, type: 'f16', x: s.right, y: 3000 + s.up, z: s.back, hdg: 0, kt, brain: wing(L, s) }); });
+  return { air, L, W };
+};
+const nearest = (all) => { let d = Infinity; for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) d = Math.min(d, all[i].pos.distanceTo(all[j].pos)); return d; };
+for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trail']) {
+  const { air, L, W } = pack(form, 3), close = form !== 'route' && form !== 'trail';
+  let still = 0, turn = 0, near = Infinity;
+  fly(air, 15);
+  const s = smooth(W[1]);
+  let shake = 0; const aw = W[1].acc.clone(), a0 = new Vector3();
+  fly(air, 20, () => { s.each(); for (const w of W) still = Math.max(still, w.brain.gap); shake = Math.max(shake, a0.copy(W[1].acc).sub(L.acc).length()); });
+  L.brain = gentle(level({ hdg: 90, alt: 3400, kt: 420 }));
+  fly(air, 60, () => { s.each(); near = Math.min(near, nearest(air.crafts)); for (const w of W) turn = Math.max(turn, w.brain.gap); });
+  const after = Math.max(...W.map((w) => w.brain.gap));
+  check(`${form}: three hold their places, straight and through a climbing turn`, still < (close ? 1 : 3.5) && turn < (close ? 9 : 16) && after < (close ? 1.2 : 4), `straight ${n1(still)} m, turn ${n1(turn)} m, after ${n1(after)} m`);
+  check(`${form}: small, soft corrections; nobody comes near another`, shake < 1.2 && s.turn < 6 && near > (close ? 10 : 25), `${shake.toFixed(2)} m/s², ${s.turn.toFixed(2)}°/s in a step, nearest ${n1(near)} m`);
+}
+{
+  const { air, L } = pack('fingertip', 0, 350), w = air.spawn({ type: 'f16', x: 2500, y: 2600, z: 3000, hdg: 20, kt: 380, brain: wing(L, slotOf('fingertip', 1, L, L)) });
+  let near = Infinity, t = 0;
+  fly(air, 140, (s) => { near = Math.min(near, w.pos.distanceTo(L.pos)); if (!t && w.brain.gap < 3) t = s; });
+  check('joining from 4 km: there in a minute and a half, without overshooting into him', t > 20 && t < 100 && near > 11 && w.brain.gap < 1.2, `${n1(t)} s, nearest ${n1(near)} m`);
+  let jump = 0; const p = w.pos.clone();
+  w.brain.set(slotOf('fingertip', 0, L, L));
+  fly(air, 40, () => { jump = Math.max(jump, Math.abs(w.pos.distanceTo(p) - w.vel.length() / 60)); p.copy(w.pos); });
+  check('sent to the other wing he crosses over smoothly', w.brain.gap < 1.5 && jump < 0.05, `${n1(w.brain.gap)} m`);
+}
+{   // the leader rolls right round: the wingman waits level instead of following through the roll
+  const { air, L, W } = pack('fingertip', 1);
+  fly(air, 10);
+  L.brain = (c) => { const w = c.want; w.hdg = 0; w.alt = 3000; w.kt = 400; w.rate = 200; w.bank = Math.min(360, (c.t - 10) * 180); };
+  let lean = 0; fly(air, 12, () => { lean = Math.max(lean, Math.abs(W[0].roll)); });
+  check('a leader who rolls does not throw his wingman about', lean < 75 && W[0].brain.gap < 2, `${n1(lean)}°, then ${n1(W[0].brain.gap)} m`);
+}
+
+// ------------------------------------------------------------------------------------------ the same flight every time, at any frame rate
+{
+  const run = (hz) => {
+    const { air, L, W } = pack('fingertip', 2);
+    fly(air, 5, null, hz); L.brain = gentle(level({ hdg: 60, alt: 2800, kt: 380 })); fly(air, 30, null, hz);
+    return [L, ...W].map((c) => c.pos.clone());
+  };
+  const a = run(60), b = run(60), c = run(30), d = run(144);
+  check('the same mission flies the same way', a.every((p, i) => p.equals(b[i])));
+  check('30, 60 and 144 pictures a second: the same place within 5 m after 35 s', a.every((p, i) => p.distanceTo(c[i]) < 5 && p.distanceTo(d[i]) < 5), a.map((p, i) => `${n1(p.distanceTo(c[i]))}/${n1(p.distanceTo(d[i]))}`).join(' '));
+}
+
+// ------------------------------------------------------------------------------------------ the ground, the wind, points, circles, falling
+{
+  const hill = (x, z) => 200 + 1300 * Math.exp(-(((z + 11000) / 3500) ** 2)), air = createAir({ groundAt: hill });
+  const c = air.spawn({ type: 'f16', x: 0, y: 600, z: 0, hdg: 0, kt: 420, brain: level({ hdg: 0, alt: 600, kt: 420 }) });
+  let low = Infinity; fly(air, 110, () => { low = Math.min(low, c.pos.y - hill(c.pos.x, c.pos.z)); });
+  check('a mountain in the way is flown over', low > 60 && Math.abs(c.pos.y - 600) < 30, `${n1(low)} m`);
+  const p = air.spawn({ type: 'f16', x: 0, y: 3000, z: 0, hdg: 180, kt: 420, brain: (k) => { k.want = { x: 9000, y: 4000, z: -9000, kt: 450, g: 6 }; } });
+  let d = Infinity; fly(air, 80, () => { d = Math.min(d, Math.hypot(p.pos.x - 9000, p.pos.y - 4000, p.pos.z + 9000)); });
+  check('a plain object as want: flown to the point', d < 40, `${n1(d)} m`);
+}
+{
+  const air = createAir({ wind: { x: 12, z: 0 } }), c = air.spawn({ type: 'a320neo', x: 0, y: 3000, z: 0, hdg: 0, kt: 250, brain: level({ hdg: 0, alt: 3000, kt: 250 }) });
+  fly(air, 60);
+  check('the wind carries everybody', Math.abs(c.vel.x - 12 * 30 ** (1 / 7)) < 0.2 && Math.abs(c.kt - 250) < 0.5 && c.pos.x > 1000);
+  const o = air.spawn({ type: 'a320neo', x: 8000, y: 3000, z: 0, hdg: 0, kt: 250, brain: circle({ x: 0, z: 0, r: 8000, dir: 'left', alt: 3000, kt: 250 }) });
+  let lo = Infinity, hi = 0; fly(air, 420, (t) => { if (t > 60) { const r = Math.hypot(o.pos.x, o.pos.z); lo = Math.min(lo, r); hi = Math.max(hi, r); } });
+  check('round a point in the wind', lo > 6800 && hi < 9200, `${n1(lo)}–${n1(hi)} m`);
+  const r = route([{ x: 0, z: -9000 }, { x: 9000, z: -9000, alt: 2000 }, { x: 9000, z: 0 }], { alt: 3000, kt: 300 });
+  const a = air.spawn({ type: 'b737', x: 0, y: 3000, z: 0, hdg: 0, kt: 300, brain: r });
+  fly(air, 260); check('from point to point, and on', r.done && a.pos.z > 0, `leg ${r.leg()}`);
+}
+{
+  const air = createAir({ groundAt: () => 100 }), c = air.spawn({ type: 'f16', x: 0, y: 2500, z: 0, hdg: 0, kt: 420 }), o = { range: 0, off: 0, aspect: 0, closure: 0 };
+  const b = air.spawn({ type: 'f16', x: 0, y: 2500, z: -1000, hdg: 0, kt: 400 });
+  geometry(c, b, o);
+  check('geometry: a kilometre ahead, tail towards us, closing', Math.abs(o.range - 1000) < 1 && o.off < 5 && o.aspect < 5 && Math.abs(o.closure - 20 * KT) < 0.5);
+  air.hit(c); let t = 0; fly(air, 90, (s) => { if (c.visible) t = s; });
+  check('hit: it falls and is gone', !c.alive && !c.visible && !air.crafts.includes(c) && t > 8 && t < 60 && b.alive, `${n1(t)} s`);
+  air.clear(); check('cleared', !air.crafts.length);
+}
+
+// ------------------------------------------------------------------------------------------ cost: eight aircraft
+{
+  const { air } = pack('fingertip', 3), more = pack('route', 3);
+  for (const c of more.air.crafts) air.crafts.push(c);
+  fly(air, 20);
+  globalThis.gc?.();
+  const m0 = process.memoryUsage().heapUsed, t0 = performance.now();
+  fly(air, 100);
+  const ms = (performance.now() - t0) / 6000, kb = (process.memoryUsage().heapUsed - m0) / 6000 / 1024;
+  check('eight aircraft: a small part of a millisecond per frame', ms < 0.2, `${(ms * 1000).toFixed(0)} µs`);
+  if (globalThis.gc) check('no memory per frame', kb < 0.2, `${(kb * 1024).toFixed(0)} B`);
+}
+console.log(bad ? `${bad} FAILED` : 'all passed');
+process.exit(bad ? 1 : 0);
