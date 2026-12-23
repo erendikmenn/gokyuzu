@@ -9,6 +9,7 @@ import { cutCasters, cutSteps } from '../src/core/caster-batch.js';
 import { groundAndMerge, mergeSteps } from '../src/world-sf/airports_buildings.js';
 import { packArrays, unpackArrays, unpackSteps } from '../src/world-sf/airport-pack.js';
 import { createClearZones } from '../src/world-sf/clear-zones.js';
+import { partsOf } from '../src/world-sf/airports_props.js';
 
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** Every step counted. */
@@ -49,6 +50,18 @@ test('the packed arrays of an airport: a place to stop at least every 65,536 val
   const { n: steps, value } = counted(unpackSteps(meta, packed));
   assert.ok(steps >= 2 + 1 + 2, `${steps} steps`);
   assert.deepEqual(new Uint8Array(value), new Uint8Array(bin)); assert.deepEqual(new Uint8Array(unpackArrays(meta, packed)), new Uint8Array(bin));
+});
+
+test('a parked aircraft: a place to stop after every part, hidden parts and the cabin left out, every part on its nose wheel', () => {
+  const s = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ color: 0x336699 }), skin = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
+  const add = (name, mat, to = s) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mat); m.name = name; to.add(m); return m; };
+  for (let k = 0; k < 6; k++) add(`part${k}`, k % 2 ? paint : skin).position.set(k * 10, 3, 0);
+  add('prop_blur', paint); add('off', paint).visible = false;
+  const cabin = new THREE.Group(); cabin.name = 'interior'; s.add(cabin); add('seat', paint, cabin); s.updateMatrixWorld(true);
+  const { n, value } = counted(partsOf('test', s, new THREE.Vector3(0, 2, 0)));
+  assert.ok(n >= 6 + 1 + 3 + 1, `${n} steps`); assert.equal(value.tris, 6 * 12);
+  assert.deepEqual(value.parts.map((p) => p.mat), [value.parts[0].mat, skin]); assert.equal(value.parts[0].mat.name, 'apt-test-flat');
+  value.parts.forEach((p, k) => { p.geo.computeBoundingBox(); assert.deepEqual([p.geo.boundingBox.min.toArray(), p.geo.boundingBox.max.toArray()], [[k ? -1 : 9, 0, -1], [k ? 41 : 51, 2, 1]]); assert.ok(p.geo.userData.shared); });
 });
 
 test('clearing zones: the zones of a tile answer for its trees as all the zones of the map do', () => {
