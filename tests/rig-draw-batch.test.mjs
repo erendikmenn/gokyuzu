@@ -1,0 +1,92 @@
+// The moving parts of an aircraft in one draw per material (src/core/rig-draw-batch.js): same triangles at the same place and facing as the parts by
+// themselves, whatever moves, hides or changes; the shadow pass and everybody else still see the parts.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { batchRigParts, rigBatchSupported } from '../src/core/rig-draw-batch.js';
+
+const make = (has = true) => ({ extensions: { has: (n) => has && n === 'WEBGL_multi_draw' }, info: { render: { frame: 0 } }, shadowMap: { enabled: true, render(f) { f(); } } });
+const gl = make();
+assert.equal(rigBatchSupported(gl, ''), true);
+assert.equal(rigBatchSupported(gl, '?acbatch=0'), false);
+assert.equal(rigBatchSupported(make(false), ''), false, 'no multi-draw: a draw per part as before');
+assert.equal(rigBatchSupported({ ...gl, isWebGPURenderer: true }, ''), false);
+assert.equal(rigBatchSupported(null, ''), false);
+
+const picture = new THREE.Texture(), skin = new THREE.MeshStandardMaterial({ name: 'skin', map: picture }), glass = new THREE.MeshStandardMaterial({ name: 'glass', transparent: true }), tyre = new THREE.MeshStandardMaterial({ name: 'tyre', map: picture }), patched = new THREE.MeshStandardMaterial({ name: 'rotor' });
+patched.onBeforeCompile = () => {};
+const rig = new THREE.Group(), body = new THREE.Group(), scene = new THREE.Scene(); scene.add(rig); rig.add(body);
+rig.position.set(31234.5, 812, -27890.25); rig.rotation.set(0.3, 1.1, -0.2);
+const part = (name, mat, geo, at, parent = body) => { const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); g.name = name; m.name = `${name}_mesh`; g.position.set(...at); g.add(m); parent.add(g); return m; };
+const wheel = new THREE.CylinderGeometry(0.4, 0.4, 0.2, 9);
+const fuselage = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 12), skin); body.add(fuselage);
+const flap = part('flap', skin, new THREE.BoxGeometry(3, 0.1, 0.8), [3, 0, 2]), mirrored = part('flap_L', skin, new THREE.BoxGeometry(3, 0.1, 0.8, 2, 1, 1), [-3, 0, 2]), door = part('door', skin, new THREE.BoxGeometry(0.5, 0.05, 1), [0, -1, 0]);
+mirrored.scale.x = -1;
+const wheels = [-1, 0, 1].map((x) => part(`wheel_${x}`, tyre, wheel, [x, -2, 0])), pane = part('pane', glass, new THREE.BoxGeometry(1, 1, 1), [0, 1, -4]);
+const blades = [0, 1, 2, 3].map((k) => part(`blade_${k}`, patched, new THREE.BoxGeometry(6, 0.02, 0.3), [k, 3, 0]));
+const eight = [0, 1, 2, 3].map((k) => part(`odd_${k}`, new THREE.MeshStandardMaterial({ map: picture }), new THREE.BoxGeometry(1, 1, 1), [k, 0, 0]));
+
+const triangles = (geo, m, start = 0, count = geo.index.count, base = 0) => {   // world positions of the corners, in winding order as the card sees them
+  const out = [], v = new THREE.Vector3(), flip = m.determinant() < 0;
+  for (let i = start; i < start + count; i += 3) { const t = [0, 1, 2].map((k) => { v.fromBufferAttribute(geo.attributes.position, geo.index.getX(i + k) + base).applyMatrix4(m); return v.toArray().map((x) => Math.round(x * 500) / 500 + 0); }); if (flip) [t[1], t[2]] = [t[2], t[1]]; out.push(t); }
+  // (each triangle from its smallest corner on: the same facing)
+  return out.map((t) => { const s = t.map(String), k = s.indexOf([...s].sort()[0]); return [s[k], s[(k + 1) % 3], s[(k + 2) % 3]].join(' '); }).sort();
+};
+const wide = new THREE.Frustum(); for (const p of wide.planes) p.setComponents(0, 1, 0, 1e6);
+const all = () => { const l = []; rig.traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
+/** What the view draws: { mesh draws, triangles } of the materials in `mats`. */
+function view(mats, frustum = wide) {
+  gl.info.render.frame++; scene.updateMatrixWorld(); let draws = 0; const T = [];
+  const see = (o) => { if (!o.visible) return; if (o.isMesh && o.layers.mask & 1 && o.intersectsFrustum(frustum) && mats.includes(o.material)) { draws++;
+    if (o.isBatchedMesh) { const M = new THREE.Matrix4(); o.onBeforeRender(gl, scene, new THREE.PerspectiveCamera(), o.geometry, o.material); for (let k = 0; k < o._multiDrawCount; k++) { const id = o._indirectTexture.image.data[k]; o.getMatrixAt(id, M); T.push(...triangles(o.geometry, M.premultiply(o.matrixWorld), o._multiDrawStarts[k] / o.geometry.index.array.BYTES_PER_ELEMENT, o._multiDrawCounts[k])); } }
+    else T.push(...triangles(o.geometry, o.matrixWorld)); } for (const c of o.children) see(c); };
+  see(rig); return { draws, T: T.sort() };
+}
+const mats = [skin, tyre, patched, glass], before = view(mats), names = all().map((o) => o.name);
+assert.equal(before.draws, 4 + 3 + 4 + 1);
+const batches = batchRigParts(rig, gl, '');
+assert.deepEqual(batches.map((b) => b.name).sort(), ['parts_skin', 'parts_tyre'], 'patched, see-through and single materials stay as they are');
+assert.ok(batches.every((b) => b.material === (b.name === 'parts_skin' ? skin : tyre)), "the parts' own material: a livery reaches it");
+let now = view(mats); assert.equal(now.draws, 2 + 4 + 1); assert.deepEqual(now.T, before.T, 'the same triangles, facing the same way');
+assert.deepEqual(all().filter((o) => !o.isBatchedMesh).map((o) => o.name), names, 'the parts stay in the graph');
+assert.deepEqual(batchRigParts(rig, gl, ''), [], 'not twice');
+
+// moving, hiding, the aircraft flying on
+const same = (what) => { const a = view(mats); const saved = all().filter((o) => o.isBatchedMesh); for (const b of saved) b.removeFromParent(); const own = all().map((o) => [o, Object.getOwnPropertyDescriptor(o, 'intersectsFrustum')]); for (const [o] of own) delete o.intersectsFrustum; const b = view(mats); for (const [o, d] of own) if (d) Object.defineProperty(o, 'intersectsFrustum', d); for (const x of saved) rig.add(x); assert.deepEqual(a.T, b.T, what); return a.draws; };
+flap.parent.rotation.x = 0.6; door.parent.rotation.z = -1.2; wheels[0].parent.position.y -= 0.3; same('moved parts');
+rig.position.x += 210; rig.rotation.z = 1.4; same('another attitude');
+const texture = batches[0]._matricesTexture, v0 = texture.version; rig.position.z -= 35.5; view(mats); assert.equal(texture.version, v0, 'nothing is sent while only the aircraft moves');
+door.parent.visible = false; wheels[1].visible = false; same('hidden parts'); door.parent.visible = wheels[1].visible = true;
+for (const w of wheels) w.visible = false; assert.equal(same('a batch with nothing to show'), 1 + 4 + 1); for (const w of wheels) w.visible = true;
+door.layers.disableAll(); same('off every layer'); door.layers.enable(0);
+const other = new THREE.MeshStandardMaterial(); door.material = other; mats.push(other); assert.equal(same('a part with another material draws itself'), 2 + 1 + 4 + 1); door.material = skin; mats.pop();
+const g = door.geometry; door.geometry = new THREE.BoxGeometry(2, 2, 2); same('another shape'); door.geometry = g;
+door.parent.removeFromParent(); scene.add(door.parent); view(mats); assert.equal(door.intersectsFrustum(wide), true, 'handed on: drawn by itself'); door.parent.removeFromParent(); body.add(door.parent); same('back');
+
+// each part is tested against the view by itself; the shadow pass asks the parts, not the batch
+const half = new THREE.Frustum(); for (const p of half.planes) p.setComponents(0, 1, 0, 1e6);
+{ const c = new THREE.Vector3().setFromMatrixPosition(flap.matrixWorld), n = c.clone().sub(new THREE.Vector3().setFromMatrixPosition(mirrored.matrixWorld)).normalize(); half.planes[0].setFromNormalAndCoplanarPoint(n, c.addScaledVector(n, -2)); }
+now = view([skin], half); assert.equal(now.T.length, 24, 'the body and the near flap');
+gl.shadowMap.render(() => { for (const b of batches) assert.equal(b.intersectsFrustum(wide), false); assert.equal(flap.intersectsFrustum(wide), true); assert.equal(mirrored.intersectsFrustum(half), false); });
+{ const p = door.geometry.attributes.position, n = same('as built'); p.setY(0, p.getY(0) + 0.4); p.needsUpdate = true; assert.equal(same('vertices written anew (nozzle flaps)'), n + 1); }
+for (const b of batches) { b.castShadow = true; assert.equal(b.castShadow, false, 'the parts cast, not the batch'); b.dispose(); }
+gl.info.render.frame++; for (const o of [flap, door, wheels[0]]) assert.equal(o.intersectsFrustum(wide), true, 'a batch that is gone: its parts draw themselves');
+void pane; void blades; void eight; void fuselage;
+
+// parts without a texture: one draw per face side, the numbers of their materials on the vertices
+{
+  const root = new THREE.Group(), std = (o) => new THREE.MeshStandardMaterial(o), box = (x) => new THREE.BoxGeometry(1, 1, 1).translate(x, 0, 0), list = [];
+  const add = (m, g, o = {}) => { const x = Object.assign(new THREE.Mesh(g, m), o); root.add(x); list.push(x); return x; };
+  const strut = std({ name: 'strut', color: 0x8090a0, roughness: 0.4, metalness: 0.2 }), lamp = std({ name: 'lamp', color: 0xff8020, roughness: 0.1, emissive: 0xffffff, emissiveIntensity: 0 });
+  const tinted = box(3); tinted.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(24 * 4).fill(128), 4, true));
+  const a = add(strut, box(0)), b = add(lamp, box(1)), c = add(std({ vertexColors: true, color: 0x808080, roughness: 0.7 }), tinted), d = add(strut, box(5)); a.scale.y = -1;
+  add(std({ side: THREE.DoubleSide }), box(7)); add(std({ side: THREE.DoubleSide, map: picture }), box(8)); add(new THREE.MeshPhysicalMaterial(), box(9)); add(std({ emissive: 0xffffff }), box(10));
+  const r = make(), got = batchRigParts(root, r, ''); assert.equal(got.length, 1, 'one face side has enough parts'); const [p] = got, G = p.geometry.attributes;
+  assert.equal(p.instanceCount, 4); assert.equal(p.material.name, 'rig_paint'); assert.equal(p.material.side, THREE.FrontSide);
+  const near = (x, m, k = 1) => assert.deepEqual(x, [m.color.r * k, m.color.g * k, m.color.b * k, m.roughness, m.metalness].map((v) => +v.toFixed(4)));
+  const order = [a, b, c, d].slice().sort((x, y) => x.material.id - y.material.id), at = (o) => { const v = p.getGeometryRangeAt(p.getGeometryIdAt(order.indexOf(o))).vertexStart; return [G.color.getX(v), G.color.getY(v), G.color.getZ(v), G.aPbr.getX(v), G.aPbr.getY(v)].map((x) => +x.toFixed(4)); };
+  near(at(a), strut); near(at(d), strut); near(at(b), lamp); near(at(c), c.material, 128 / 255);
+  const by = () => { r.info.render.frame++; root.updateMatrixWorld(); return [p, a, b, c, d].map((o) => +o.intersectsFrustum(wide)).join(''); };
+  assert.equal(by(), '10000'); lamp.emissiveIntensity = 2; assert.equal(by(), '10100', 'a lamp that is lit draws itself'); lamp.emissiveIntensity = 0; assert.equal(by(), '10000');
+  strut.color.set(0xff0000); assert.equal(by(), '11001', 'so does a part whose colour was changed'); lamp.emissiveIntensity = 1; c.material.roughness = 0.2; assert.equal(by(), '01111'); strut.visible = false; strut.color.set(0x8090a0); assert.equal(by(), '00110', 'a hidden material is not drawn at all');
+}
+console.log('PASS rig draw batch: same triangles, moving, hidden, mirrored, changed and handed-on parts, shadow pass, parts without textures');

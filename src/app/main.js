@@ -62,6 +62,7 @@ import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
+import { batchRigParts } from '../core/rig-draw-batch.js';
 import { compileShadows } from '../core/shadow-programs.js';
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
@@ -543,6 +544,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
   setupFlares(def, rig);
   setupDisplayHelp();
+  batchRigParts(rig.object, renderer);
   setupShadows(rig.object);
   rigShadowProxies(rig);
   simpleInnerGlass(rig);
@@ -844,7 +846,10 @@ function upgradeAircraft() {
     up.tLoaded = performance.now();
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
+    await sleep(0);   // (making it is one long task; what follows is another)
+    if (state.upgrade !== up) return;
     applyLivery(rig, state.livery);
+    batchRigParts(rig.object, renderer);
     setupShadows(rig.object);
     rigShadowProxies(rig);
     simpleInnerGlass(rig);
@@ -908,7 +913,7 @@ function disposeStandIn(from, standIn, keep) {
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
   for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
   for (const geometry of standIn?.lodParts?.geometries || []) geometry.dispose();
-  from.object.traverse((o) => { if (o.isBatchedMesh && o.userData.shadowProxy) o.dispose(); else if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
+  from.object.traverse((o) => { if (o.isBatchedMesh && (o.userData.shadowProxy || o.userData.ownGeometry)) o.dispose(); else if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
   'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap',
