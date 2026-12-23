@@ -691,7 +691,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     pathEl.setAttribute('d', d);
   }
 
-  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and a fighter glides, not on the 3° path. */
+  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and it glides, not on the 3° path. */
   const noThrust = (f) => !heli && !(f.fuel > 0 && Array.isArray(f.engines) && f.engines.some((e) => !e.failed));
 
   function update(dt, f, info = {}) {
@@ -817,7 +817,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       } else cue.classList.remove('on');
     }
     // ---- protection line
-    const dead = noThrust(f), glide = dead && !!f.spec && f.spec.category === 'fighter';
+    const glide = noThrust(f);
     const pr = a.prot === 'pullUp' && glide ? PROT.terrain : a.prot && PROT[a.prot] ? PROT[a.prot] : '';   // (gliding: it does not climb)
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
@@ -840,7 +840,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !dead ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !glide ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
@@ -853,7 +853,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const dot = Math.round(clamp(-ap.vert / 60, -1, 1) * 15);
         if (dot !== lastDot) { lastDot = dot; gsDot.style.transform = `translateY(${dot}px)`; }
       }
-      const atOn = !!(a.at && a.at.on) && !dead;
+      const atOn = !!(a.at && a.at.on) && !glide;
       if (atOn !== lastAt) { lastAt = atOn; atTag.style.display = atOn ? '' : 'none'; }
     }
     // (phones: at most 20 times a second; elsewhere every frame, the gates stay glued to the scene)
