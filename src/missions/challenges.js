@@ -69,7 +69,7 @@ export const CHALLENGES = [
   {
     id: 'climb', kind: 'climb', mission: 'climb', aircraft: FIXED, title: 'Dik tırmanış',
     hint: 'Bir pistte dur ve kalkışa başla: süre tekerlekler dönünce başlar, 10.000 ft\'te biter.',
-    limit: 300, score: { base: 1000, par: 120, perSec: 25 }, stars: [1000, 2125, 2625],
+    limit: 360, score: { base: 1000, par: 120, perSec: 25 }, stars: [1000, 2125, 2625],
   },
   {
     id: 'alcatraz', kind: 'alcatraz', mission: 'alcatraz', aircraft: ['uh60'], title: 'Alcatraz pedi',

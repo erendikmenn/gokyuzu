@@ -376,8 +376,8 @@ const BASE_HASHES = {
   // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
   // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
-  // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM).
-  'a320neo ground': 'cd1ebc0bef9e', 'a320neo air': '2daafe3a9b17', 'b737 ground': '385f64c4b3b2', 'b737 air': '1b3e1470d366',
+  // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM), the 737's with the published rate of climb.
+  'a320neo ground': 'cd1ebc0bef9e', 'a320neo air': '2daafe3a9b17', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '03507c959e3b',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
