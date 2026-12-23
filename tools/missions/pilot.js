@@ -456,7 +456,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
   }
 
   return {
-    skill, notes, more, tools, st,
+    skill, notes, more, tools, st, knows: (type) => !!(more[type] || DO[type]),
     step(now, dt) {
       out.press.length = 0; out.brake = 0; out.flare = false; st.t += dt;
       if (S.late) { seen.push({ ...now }); while (seen.length > 2 && seen[1].t <= now.t - S.late) seen.shift(); }
