@@ -19,7 +19,7 @@ const BESIDE = { ahead: [-130, 40], left: [40, 160], up: [-30, 60] }, WIDE = { a
 const find = (id, range, label) => ({ type: 'air-find', id, range, label });
 const identify = (id, gone, t = 8) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
 const rock = (id, follow = false) => ({ type: 'air-rock', id, follow, label: 'Hafif öne geç, kanat salla' });
-const stay = (id, km = 4) => ({ type: 'air-stay', id, km, ...NEAR, label: 'Sahadan çıkana kadar yanında kal' });
+const stay = (id, km = 4) => ({ type: 'air-stay', id, km, ...NEAR, label: 'Yanında kal' });
 const leave = (id, free = false) => ({ type: 'air-break', id, free, label: 'Sola tırmanarak ayrıl' });
 const HOME = { type: 'air-home', label: 'Meydana dön' };
 /** What may be said in one of these flights (src/missions/systems/sound/radio-lines.js): only that is fetched. */
@@ -80,7 +80,7 @@ export const MISSIONS = [
           { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Öne geç, Çorlu\'ya götür' },
           { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Alçaktan pistin üstünden geç' },
         ],
-        limit: 480, score: { base: 1000, par: 330, perSec: 2 }, stars: [1000, 1850, 2230],
+        limit: 480, score: { base: 1000, par: 330, perSec: 2 }, stars: [1000, 1900, 2300],
       };
     },
     daily: (r) => ({ off: Math.round(10 + r() * 30), gap: 2600 + Math.round(r() * 1400), side: Math.round(-1500 + r() * 3000), dist: 31000 + Math.round(r() * 4000) }),
@@ -181,7 +181,7 @@ function scene(dice, k, { e, c, night, y }) {
   const start = { type: 'air-scramble', wait, good: 17, bad: 45, label: 'Alarm! Hemen kalk' }, climb = { type: 'air-climb', id: 'temas', min: Math.round((alt * 0.75) / FT / 500) * 500 * FT, label: 'Tırman, işarete dön' };
   if (kind === 'bos') {
     return { kind, name: 'Yanlış alarm', cast: [], steps: [start, { type: 'air-point', ...from(e, brg, gap * 0.75), y: alt * 0.8, r: 2500, h: 400, good: 100, name: 'Temasın yerine varış', call: true, empty: true, label: 'Son görülen yere tırman' },
-      { ...HOME, land: true, label: 'Meydana dön: üstünden geç ya da in' }] };
+      { ...HOME, land: true, label: 'Meydana dön, istersen in' }] };
   }
   if (kind === 'kim') {
     const dark = night && dice() < 0.6;

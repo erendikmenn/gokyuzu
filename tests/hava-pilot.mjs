@@ -11,7 +11,7 @@ function liftOff(f, inp, st, { power = 1, climb = 14 } = {}) {
     const want = f.onGround ? Math.min(climb, f.tailStrikeDeg - 2.5) : climb, stick = 0.12 * (want - f.pitch) - 0.12 * f.ad.q / DEG;
     inp.pitch = f.onGround && f.pitch < want - 1 ? Math.min(1, inp.pitch + 1.8 / 60) : clamp(stick, -1, 1);
   }
-  if (!f.onGround && f.agl > 60) { f.command('gear'); inp.pitch = 0; st.up = true; }
+  if (!f.onGround && f.agl > 60) { if (f.gearHandleDown) f.command('gear'); inp.pitch = 0; st.up = true; }
   return !!st.up;
 }
 
@@ -58,12 +58,12 @@ export function pilot(opts = {}) {
       if (type === 'air-point' && o.wide && Math.hypot(f.velocity.x, f.velocity.z) < 175) { fly(f, inp, f.heading, 0, 300); return; }      // (too near to turn to: a little straight on first)
       if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
       const gap = c.pos.distanceTo(f.position);
-      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 235 : 262, { maxBank: 22, gain: 1 }); return;
+      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 238 : 258, { maxBank: 22, gain: 1 }); return;
     }
     if (type === 'air-overfly') {
       const e = o.e; if (!geared) { geared = true; if (!f.gearHandleDown) f.command('gear'); }
       const along = (f.position.x - e.x) * e.dx + (f.position.z - e.z) * e.dz, ax = e.x + e.dx * (along + 1500), az = e.z + e.dz * (along + 1500);
-      fly(f, inp, bearing(f.position.x, f.position.z, ax, az), clamp((e.elevation + 180 - f.position.y) * 0.12, -10, 6), 220, { maxBank: 25 }); return;
+      fly(f, inp, bearing(f.position.x, f.position.z, ax, az), clamp((e.elevation + 140 - f.position.y) * 0.12, -10, 6), 220, { maxBank: 25 }); return;
     }
     if (type === 'air-break') {
       broke ??= f.heading - 100; fly(f, inp, broke, 45, 330, { maxBank: 65, ab: false }); return;

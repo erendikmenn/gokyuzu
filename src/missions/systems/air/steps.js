@@ -14,7 +14,7 @@
 //   air-rock    { id, follow? }               rock the wings where they can see it, wait for the answer; score.signal (200)
 //   air-lead    { id, x, z, y, r }            to a place with the aircraft behind; score.lead (300)
 //   air-stay    { id, km, ahead, left, up }   near it (700 m) until it has flown km more, out of the area; score.stay (250) for the time in his place
-//   air-overfly { id, end }                   over the runway with the wheels down: "land here"; score.pass (200)
+//   air-overfly { id, end }                   over the runway with the wheels down: "land here"; score.pass (300)
 //   air-break   { id }                        a climbing turn of 90° away, not across its nose: "fly on"; score.break (200)
 //               free: "you may leave" comes from the control centre
 //   air-home    { land? }                     towards the base (air.home): turned to it is enough. land: over the field, or land there:
@@ -24,7 +24,7 @@
 //   air-duty    { max }                       a watch: the steps of the scene that was drawn (scenes.js), score.duty (1500)
 import { Vector3 } from 'three';
 import { Objective, createObjective } from '../../objectives.js';
-import { KT, band, bearing, clamp, fmtDist, fmtInt, fmtTime, wrap180 } from '../../util.js';
+import { DEG, KT, band, bearing, clamp, fmtDist, fmtInt, fmtTime, wrap180 } from '../../util.js';
 
 const R = { ahead: 0, left: 0, up: 0, range: 0, fx: 0, fz: 0, closure: 0 };
 /** Where the player is in the level frame of aircraft c. */
@@ -195,11 +195,11 @@ class Lead extends Step {
     const d = this.def, away = Math.hypot(d.x - s.x, d.z - s.z); beside(c, p);
     this.told -= s.dt;
     if (R.range > 3500) { this.far += s.dt; if (this.told <= 0) { this.told = 9; this.air.radio('behind') || this.say('Yavaşla: arkada kalıyorlar'); } }
-    if (this.t > 30) { const kt = s.ias / KT; this.led += s.dt; if (kt > 215 && kt < 285) this.held += s.dt; }      // (250 kt, as the brief asks: they can only follow a steady one)
+    if (this.t > 30) { const kt = s.ias / KT; this.led += s.dt; if (kt > 235 && kt < 265) this.held += s.dt; }      // (250 kt, as the brief asks: they can only follow a steady one)
     if (R.range > 9000) { this.fail('Uçak seni gözden kaybetti', 'lost'); return; }
     this.show((R.ahead > 0 ? 1 : -1) * Math.round(R.range / (R.range > 995 ? 100 : 10)), () => `${fmtDist(R.range)} ${R.ahead > 0 ? 'arkanda' : 'önünde'}`);
     if (away > d.r) return;
-    const steady = this.led > 5 ? this.held / this.led : 1, P = (this.sc.lead ?? 300) * band(this.far, 2, 40) * (0.4 + 0.6 * clamp((steady - 0.4) / 0.5, 0, 1));
+    const steady = this.led > 5 ? this.held / this.led : 1, P = (this.sc.lead ?? 300) * band(this.far, 2, 40) * (0.3 + 0.7 * clamp((steady - 0.5) / 0.45, 0, 1));
     this.parts = [['Önden götürme', this.far < 2 ? `250 kt: ${pct(steady)}` : `${Math.round(this.far)} sn geride kaldı`, Math.round(P)]];
     this.done(P);
   }
@@ -208,7 +208,7 @@ class Lead extends Step {
 class Overfly extends Step {
   begin() {
     const e = this.e = this.env.ends.find((x) => x.name === this.def.end); this.told = 0; this.shown = 0;
-    this.spot.set(e.x, e.elevation + 150, e.z); this.target = this.spot;
+    this.spot.set(e.x, e.elevation + 120, e.z); this.target = this.spot;
   }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
@@ -222,7 +222,7 @@ class Overfly extends Step {
     const L = e.length || 3000;
     if (along < L * 0.15 || along > L || off > 250) return;
     if (h > 500 || gear < 0.9) { if (this.told <= 0) { this.told = 8; this.say(gear < 0.9 ? 'Takımların kapalı: indir ve pistin üstünden yeniden geç' : 'Yüksekten geçtin: 500 m\'nin altında yeniden dene'); } return; }
-    const P = (this.sc.pass ?? 200) * (0.5 * band(off, 20, 200) + 0.5 * band(h, 250, 500));
+    const P = (this.sc.pass ?? 300) * (0.5 * band(off, 15, 120) + 0.5 * band(h, 170, 380));      // (low and along the middle: so it is understood)
     this.parts = [['Pist geçişi', `eksenden ${Math.round(off)} m, ${Math.round(h / 10) * 10} m yüksekte`, Math.round(P)]];
     this.air.radio('released') || this.say('Anladılar: bu piste inecekler');
     this.done(P);
@@ -234,7 +234,7 @@ class Stay extends Step {
   begin() { this.left = this.def.km * 1000; this.near = 0; this.all = 0; this.told = false; this.tell = 0; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos; this.air.look(c); this.all += s.dt; this.tell -= s.dt;
+    beside(c, p); this.target = c.pos; this.air.look(c, 85 * DEG); this.all += s.dt; this.tell -= s.dt;
     if (!this.told) { this.told = true; this.tell = 8; this.air.later(3, 'stay', null, 'BHM: sahadan çıkana kadar yanında kal'); }
     const by = R.range < 700, away = R.range > 2500, close = R.range < 40;
     const { inside, word } = amiss(this.def); if (inside) this.near += s.dt;
@@ -365,5 +365,5 @@ export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-c
 export const objectiveMax = {
   'air-scramble': (o, sc) => sc.scramble ?? 300, 'air-point': (o, sc) => (o.good ? sc.point ?? 200 : 0), 'air-climb': () => 0, 'air-find': () => 0, 'air-join': () => 0,
   'air-place': (o, sc) => (sc.place ?? 300) + (sc.calm ?? 200), 'air-rock': (o, sc) => sc.signal ?? 200, 'air-lead': (o, sc) => sc.lead ?? 300,
-  'air-overfly': (o, sc) => sc.pass ?? 200, 'air-stay': (o, sc) => sc.stay ?? 250, 'air-home': (o, sc) => (o.land ? (sc.landing ?? 3) * 100 : 0), 'air-break': (o, sc) => sc.break ?? 200, 'air-fuel': (o, sc) => (sc.fuel ?? 400) + (sc.hand ?? 300), 'air-duty': (o, sc) => sc.duty ?? 1500,
+  'air-overfly': (o, sc) => sc.pass ?? 300, 'air-stay': (o, sc) => sc.stay ?? 250, 'air-home': (o, sc) => (o.land ? (sc.landing ?? 3) * 100 : 0), 'air-break': (o, sc) => sc.break ?? 200, 'air-fuel': (o, sc) => (sc.fuel ?? 400) + (sc.hand ?? 300), 'air-duty': (o, sc) => sc.duty ?? 1500,
 };
