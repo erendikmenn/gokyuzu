@@ -4,6 +4,7 @@
 // their longest edge together with the neighbour across it (Rivara), so there are no T-junctions and no new gaps.
 // Heights stay out of the file: src/world-sf/airports_ground.js drapes every vertex at run time as before.
 //   node tools/geo/airport_refine.mjs --map sf --src data/sf/cache/apt_orig [--icao ksfo,koak] [--apply]
+//   node tools/geo/airport_refine.mjs --map ist --src data/ist/cache/apt_orig --icao ltfm,ltfj,ltba [--apply]
 // Always starts from the untouched files in --src (<icao>.bin/.json as airports_build.py wrote them): repeatable.
 import fs from 'node:fs';
 import path from 'node:path';

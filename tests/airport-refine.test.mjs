@@ -35,9 +35,10 @@ test('pavement ends above the ground and paint above the pavement, over a bump a
 });
 
 const dir = new URL('../assets/sf/', import.meta.url);
-test('San Francisco: no ground through runways, taxiways and aprons', { skip: !fs.existsSync(new URL('airports/ksfo.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
+for (const [name, dir, fields] of [['San Francisco', new URL('../assets/sf/', import.meta.url), ['ksfo', 'koak', 'kngz']], ['Istanbul', new URL('../assets/ist/', import.meta.url), ['ltfm', 'ltfj', 'ltba']]])
+test(name + ': no ground through runways, taxiways and aprons', { skip: !fs.existsSync(new URL('airports/' + fields[0] + '.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
   const g = terrainSurface(new URL('terrain', dir).pathname);
-  for (const id of ['ksfo', 'koak', 'kngz']) {
+  for (const id of fields) {
     const meta = JSON.parse(fs.readFileSync(new URL(`airports/${id}.json`, dir))), raw = fs.readFileSync(new URL(`airports/${id}.bin`, dir)), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), [ox, oz] = meta.origin;
     const arr = (k) => { const [o, n, t] = meta.arrays[k]; return new ({ f32: Float32Array, u16: Uint16Array, u32: Uint32Array })[t](buf, o, n); };
     for (const s of ['taxiway', 'apron', 'runway']) {
