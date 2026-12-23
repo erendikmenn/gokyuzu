@@ -17,7 +17,7 @@
 //   4. `gfx` telemetry on loss / restore / reload / budget step / resume, with a memory snapshot.
 import { attachGpuMeter, createInfoMeter } from './gpu-meter.js';
 import { createTexturePolicy } from './gpu-textures.js';
-import { saveSnapshot, markSnapshotClosed, markSnapshotAlive } from './gpu-resume.js';
+import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive } from './gpu-resume.js';
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
@@ -120,11 +120,12 @@ export function softwareNotice({ force = null } = {}) {
  * createGpuGuard({ renderer, state, getQuality, onHalt, onStepDown })
  *   state        main.js game state (flight, world, cameraRig, choice, navRoute, readyAt …)
  *   getQuality   → the running (resolved) preset
+ *   resuming()   → a saved flight is being loaded (not started yet)
  *   onHalt()     freeze the simulation + audio (the page is about to reload)
  *   onStepDown(id, reason)  apply the lower preset live (budget monitor); returns true when applied
  *   onInAppFailure(retry)   optional: a social-app webview lost the context — show its own screen and return true
  */
-export function createGpuGuard({ renderer, backend = null, state, getQuality, onHalt = () => {}, onStepDown = () => false, onInAppFailure = null }) {
+export function createGpuGuard({ renderer, backend = null, state, getQuality, resuming = () => false, onHalt = () => {}, onStepDown = () => false, onInAppFailure = null }) {
   const canvas = renderer.domElement;
   // (node path on WebGPU: no GL context to wrap; three's allocation counters instead, src/core/gpu-meter.js)
   const gl = backend ? backend.gl() : renderer.getContext();
@@ -138,6 +139,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
   const budgetOn = new URLSearchParams(location.search).get('gpubudget') !== '0';   // ?gpubudget=0: measure without the monitor
 
   const before = createLossContext();   // the ten seconds before a loss (telemetry `gfx` wb / wh / wu)
+  if (typeof document !== 'undefined' && document.hidden) before.visibility(true);   // (opened out of sight: no event tells)
   let backAfter = recoveredAfter();     // seconds from the loss this page recovers from to its start (-1: none)
   let atLoss = null;   // what was resident when the context was lost (the meter restarts at zero then)
   const lost = () => { atLoss = meter.snapshot(); meter.reset(); };
@@ -181,7 +183,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     }
     q.set('quality', nextQ);
     if (pr) q.set('pr', String(pr)); else q.delete('pr');
-    if (state.flight && state.readyAt) q.set('resume', '1'); else q.delete('resume');
+    if (state.flight && state.readyAt) q.set('resume', '1'); else if (resuming()) q.set('resume', '1'); else q.delete('resume');   // (lost again while the saved flight was loading: it is still the one to come back to)
     return `${location.pathname}?${q}`;
   }
 
@@ -195,13 +197,15 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     if (flying) saveSnapshot(state, { hidden: true });
     console.warn(`[gpu] lost in the background${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
     report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, ...before.fields() });
-    rememberLoss();
     showGpuNotice(flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
     const back = () => {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', back);
       setTimeout(() => {
-        if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' });   // (its time is now: the resume takes ten minutes, the player may have been away longer)
+        if (document.hidden) { document.addEventListener('visibilitychange', back); return; }   // (gone again already)
+        // (its time is now: the resume takes ten minutes, the player may have been away longer)
+        if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' }); else if (resuming()) renewSnapshot();
+        rememberLoss();   // (likewise: the time until the flight is back, without the time away)
         report('reload', { next: q.id });
         location.replace(reloadUrl(q.id, new URLSearchParams(location.search).get('pr')));
       }, 700);

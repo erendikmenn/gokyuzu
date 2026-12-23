@@ -60,6 +60,8 @@ export function saveSnapshot(state, extra) {
   store(s);
   return s;
 }
+/** The stored flight as of now (it was not started yet when the graphics went again). */
+export function renewSnapshot() { const s = load(); if (s) store({ ...s, t: Date.now(), alive: false, reason: 'gpu' }); }
 /** The page is going away normally (navigation, close, bfcache): an unannounced restart must not resume. */
 export function markSnapshotClosed() { const s = load(); if (s && s.alive) { s.alive = false; store(s); } }
 export function markSnapshotAlive() { const s = load(); if (s && !s.alive && !s.reason) { s.alive = true; store(s); } }

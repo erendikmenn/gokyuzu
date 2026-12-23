@@ -1296,7 +1296,7 @@ if (maskMode === '1' || maskMode === 'order') {
 }
 // robustness hook: context loss / GPU budget guard (src/core/gpu-guard.js); state.gpu is a test hook
 gpu = createGpuGuard({
-  renderer, backend, state, getQuality: () => quality,
+  renderer, backend, state, getQuality: () => quality, resuming: () => !!resume && !state.readyAt,
   onHalt: () => { state.halted = true; audio.setPaused(true); },
   onStepDown: (id) => { setQualityLive(resolveQuality(id), `Grafik belleği sınırda: kalite ${QUALITY[id].label} yapıldı`); return true; },
   onInAppFailure: (retry) => showInAppFailure(retry),   // mobile hook: X / Instagram webview → "Safari'de aç" instead of a reload
