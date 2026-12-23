@@ -16,8 +16,11 @@ const VERTEX = (batch) => `
 vSfNear = transformed.xz + (${batch ? 'instanceMatrix[3].xz + ' : ''}(modelMatrix[3].xz - uSfAnchor));
 `;
 /** pattern coordinates: [SF_Rn * ] position / period, the form every texture of the ground is read in; the period is a number, a name or a bracket */
-const phase = (code, position, near) => code.replace(new RegExp(`(SF_R\\d \\* )?(?<![\\w.])${position} / (\\d+\\.\\d+|[A-Za-z_]\\w*(?![\\w.(])|\\([^()]*\\))`, 'g'),
-  (_, turn = '', period) => `(${turn}${near} / ${period} + fract(${turn}uSfAnchor / ${period}))`);
+const phase = (code, position, near) => code.replace(new RegExp(`(SF_R\\d \\* |^|[^\\w.])${position} / (\\d+\\.\\d+|[A-Za-z_]\\w*(?![\\w.(])|\\([^()]*\\))`, 'g'),
+  (_, before, period) => {
+    const turn = before.startsWith('SF_R') ? before : '';   // (else the character before the position: written back)
+    return `${turn ? '' : before}(${turn}${near} / ${period} + fract(${turn}uSfAnchor / ${period}))`;
+  });
 
 /** The ground's shaders (terrain-material.js, already put together) with their patterns read near the camera. */
 export function farGround(sh, batch) {
