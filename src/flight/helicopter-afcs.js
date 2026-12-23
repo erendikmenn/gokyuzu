@@ -365,6 +365,7 @@ export class AFCS {
         if (!this.hdgCaptured && psiDot < 2 * DEG && Math.abs(s.phi - this.phTrimF) < 6 * DEG) { this.hdgCaptured = true; this.hdgRef = s.psi; if (ap.on) ap.heading = s.psi; }
         let target = this.phTrimF;
         if (this.hdgCaptured) {
+          this.bankByPilot = false;   // levelled: from here on the bank is the hold's own (over 5° it would be taken for the pilot's and kept: a turn without end)
           const eh = wrapPi(this.hdgRef - s.psi);
           this.phTrimF = clamp(this.phTrimF + K.hdgTrimI * eh * h * wF, -12 * DEG, 12 * DEG);
           target += clamp(K.hdgBank * eh, -K.maxHdgBank, K.maxHdgBank);
