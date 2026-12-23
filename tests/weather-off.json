@@ -1,0 +1,49 @@
+{
+ "arm64": {
+  "a320neo": {
+   "spec": "1770976a0afec139",
+   "calm": "36a248d5abb92094b52219560881f262",
+   "wind": "fb47b17d8b45f901fd857de7d6a0539d"
+  },
+  "b737": {
+   "spec": "084bd852ab5dcfe7",
+   "calm": "1c600819b22f80fcbea8f698486b79b4",
+   "wind": "92eb6d0464899fe34247afc465187fe7"
+  },
+  "f16": {
+   "spec": "e557c7e06bcb07d0",
+   "calm": "25b532f1eb8c6ff66f65de57ab378d71",
+   "wind": "0a2815f4696cb0782b0ce40f74d17ba8"
+  },
+  "f22": {
+   "spec": "dbac78cd956c055e",
+   "calm": "ff5314330521004c2e708236ca6a9a8c",
+   "wind": "8cb1acdae877775707d2f0bb59dcaa90"
+  },
+  "f35": {
+   "spec": "d84de6757cfbc7ca",
+   "calm": "c95cfadb00b8b9a29970443b0272f81f",
+   "wind": "d53980a8309e0e5ee6b22e6007ad0874"
+  },
+  "f4": {
+   "spec": "c98da8d63533a7ea",
+   "calm": "bba229d5388d9ca4171db57348eb7aae",
+   "wind": "00c1c1360143e6d3031726997e56d536"
+  },
+  "nf5": {
+   "spec": "74a1151b70e6bddf",
+   "calm": "f57994a64875f0d0cffb20107bdda4bd",
+   "wind": "9fe74a90bb555267154c50d960db1006"
+  },
+  "kaan": {
+   "spec": "8ed1121fadd40fe1",
+   "calm": "0bea8b2e676d283debbeeea93ca9cd7f",
+   "wind": "33b10ae55bf2d0da662258d09f568790"
+  },
+  "uh60": {
+   "spec": "cf6ebcaa56d01a7b",
+   "calm": "283e4808da58f30d497bdb728966085d",
+   "wind": "6c2d0743c79dade8fe7dff5df71b6126"
+  }
+ }
+}

@@ -33,7 +33,7 @@ import { createAutopilot, findApproach, approachGeometry, runwayEnds } from './f
 import { createLnav } from '../nav/lnav.js';
 import { FailureManager } from './failures.js';
 import { createFixedWingFailures, createFx } from './fixedwing-failures.js';
-import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, oatThrustFactor } from './weather.js';
+import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, oatThrustFactor, airStart, airAdvance } from './weather.js';
 import { createAssist } from './assist.js';
 
 const MAX_FRAME_DT = 0.25;
@@ -41,6 +41,8 @@ const FT = 0.3048;
 // A320 FAC: alpha-floor phase advance (s of the present deceleration) and the low-energy speed-trend term (s)
 const FLOOR_LEAD = 3.5;
 const LE_TREND = 10;
+// drag of a full load of rime (a fifth of a clean airframe's: it is felt, it brings nobody down)
+const RIME_CD = 0.004;
 
 // scratch (no allocations in the hot loop)
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
@@ -268,10 +270,12 @@ export class FixedWingModel {
     sys.rtoArmed = false; sys.brake = 0; sys.leverLock = false;
     this.pp.setSpool(0);
     if (this._wx) weatherReset(this._wx);
+    if (this._wx && this._wx.air) this._lowSpeedT = 0;
     const airborne = start.altitude != null && Number.isFinite(start.altitude);
     if (!airborne) this._resetGround(start, world, heading, opts);
     else this._resetAir(start, world, heading, opts);
     this._prevPos.copy(this._pos); this._prevQuat.copy(this._quat);
+    if (!airborne && this._wx && this._wx.air) airStart(this._wx, this._pos, this._aglCG);
     this._airData(world);
     this._updateVSpeeds();
     this._updateReadouts(world, 1);
@@ -291,12 +295,12 @@ export class FixedWingModel {
   }
 
   /**
-   * Weather (src/flight/weather.js): { windFromDeg, windKt, gustKt, turbulence, oatDevC, seed }; null = off.
+   * Weather (src/flight/weather.js): { windFromDeg, windKt, gustKt, turbulence, oatDevC, seed, clouds }; null = off.
    * Kept across resets (a reset re-seeds the turbulence). Returns the normalized settings (null when off).
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
-    this._wx = n ? makeWeather(n) : null;
+    this._wx = n ? makeWeather(n, 0.5 * this.spec.span + 3 * this.spec.chord, this._wx) : null;
     this.pp.oatK = n ? oatThrustFactor(n.oatDevC, this.fighter) : 1;
     return n;
   }
@@ -369,6 +373,7 @@ export class FixedWingModel {
     this._aglCG = start.altitude - groundAt(world, start.x, start.z) - this.gearHeight;
     const bank = (opts.bank ?? 0) * DEG;
     this.velocity.set(Math.sin(heading) * Math.cos(gamma), Math.sin(gamma), -Math.cos(heading) * Math.cos(gamma)).multiplyScalar(speed);
+    if (this._wx && this._wx.air) airStart(this._wx, this._pos, this._aglCG);
     if (this._wx) this.velocity.add(windAt(this._wx, this._aglCG, _wv));   // speed is through the air
     let alpha = 3 * DEG, T = 0;
     _euler.set(alpha + gamma, -heading, -bank, 'YXZ');
@@ -596,6 +601,8 @@ export class FixedWingModel {
     const spec = this.spec, sys = this.sys, ad = this.ad;
     this._systems(h, inp);
     if (this._wx) weatherAdvance(this._wx, h, this._aglCG, ad.V, ad.psi);
+    const air = this._wx ? this._wx.air : null;   // the air of the clouds
+    if (air) airAdvance(this._wx, h, this._pos, this.velocity, this._aglCG, ad.V);
     this._airData(world);
     // IAS trend (m/s², 1 s filter): FAC low-energy warning and alpha-floor phase advance
     if (this._iasPrev != null) this._iasRate += ((ad.ias - this._iasPrev) / h - this._iasRate) * (h / 1.0);
@@ -619,7 +626,7 @@ export class FixedWingModel {
       const CY = co.CY + co.CYdr * act.rudder;
       const dx = _vb.x / V, dy = _vb.y / V, dz = _vb.z / V;
       const ln = Math.hypot(dy, dz) || 1;
-      const L = qS * CL, D = qS * CD, Y = qS * CY;
+      const L = qS * CL, D = air ? qS * (CD + RIME_CD * air.rime) : qS * CD, Y = qS * CY;
       _Fb.x += -dx * D + Y;
       _Fb.y += -dy * D + L * (-dz / ln);
       _Fb.z += -dz * D + L * (dy / ln);
@@ -629,6 +636,13 @@ export class FixedWingModel {
       _Tb.x += qS * c * Cm;
       _Tb.z += -qS * b * Cl;
       _Tb.y += -qS * b * Cn;
+      if (air) {
+        // air that rises more under one wing, or under the nose, turns the aircraft as a roll or pitch rate of its own would (the p and q gusts of MIL-F-8785C:
+        // p, q gusts); the control laws see only what the gyros measure of it
+        const Vs = 2 * Math.max(V, 20);
+        _Tb.z += -qS * b * (spec.aero.Clp ?? -0.4) * ((air.gx * _right.x + air.gz * _right.z) * b) / Vs;
+        _Tb.x += -qS * c * (spec.aero.Cmq ?? -10) * ((air.gx * _fwd.x + air.gz * _fwd.z) * c) / Vs;
+      }
     }
     // ---- thrust (+ pitch thrust vectoring) ----
     const E = spec.engine;
@@ -988,7 +1002,9 @@ export class FixedWingModel {
     if (this.law === 'airbus') {
       set('alphaFloor', this._floor === 'A.FLOOR');
       set('togaLock', this._floor === 'TOGA LK');
-      set('lowEnergy', this._lowEnergy());
+      // (in the gusts of a cloud it has to last for 2 s: a stable approach there is below the line for a moment now and then)
+      const le = this._lowEnergy(); this._lowSpeedT = le ? (this._lowSpeedT ?? 0) + 0.2 : 0;
+      set('lowEnergy', le && (this.warnings.lowEnergy || !(this._wx && this._wx.air) || this._lowSpeedT >= 2));
     }
     this._fl.warnings(set);          // engineFail, engineFire, hydraulic, gearUnsafe
     if (this.fighter) {
@@ -1100,6 +1116,7 @@ export class FixedWingModel {
       const onRunway = this._onRunway;
       // nose wheel steering: tiller at taxi speeds, pedal range at speed
       const tiller = (G.steerMax ?? 70) * DEG / (1 + (gs / 6) ** 2);
+      const air = this._wx ? this._wx.air : null;
       const steerMax = Math.max(tiller, (G.steerPedal ?? 7) * DEG);
       const pedalIn = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1);
       const fx = this.fx, legs = fx.gearPath;
@@ -1135,7 +1152,8 @@ export class FixedWingModel {
         const vLong = _vc.dot(_wf), vLat = _vc.dot(_wl);
         let mu = onRunway ? (G.rollingFriction ?? 0.015) : (G.rollingFrictionGrass ?? 0.05);
         if (w.brake) mu += (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale;
-        const muLat = onRunway ? (G.lateralFriction ?? 0.7) : 0.5;
+        let muLat = onRunway ? (G.lateralFriction ?? 0.7) : 0.5;
+        if (air) { muLat *= air.grip; if (w.brake) mu -= (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale * (1 - air.grip); }   // rain on it
         const kLong = N / 0.08, kLat = N / 0.06;
         const fLong = -clamp(vLong * kLong, -mu * N, mu * N);
         const fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);

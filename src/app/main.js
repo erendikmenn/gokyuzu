@@ -587,6 +587,7 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   }
   bindFlightEvents(view);            // sim split: the game's handlers on the view (same place in the model's listener lists)
   view.setRoute(navRoute);           // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode (the route: a reference)
+  state.clouds?.fly?.(view);         // clouds hook: the air of the clouds one sees (?hava=; free flight only)
   navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
   state.displays = [];
   state.panelClock = null;

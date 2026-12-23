@@ -139,6 +139,8 @@ export const WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pu
 /** HE_STATE.WARNINGS bit i (helicopter.rs `HWARN`). */
 export const HE_WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pullUp', 'lowRotor', 'highRotor', 'overtorque', 'vrs',
   'lowFuel', 'engineFail', 'engineFire', 'tailRotor'];
+/** The kinds of clouds by number, from 1 (weather.js CLOUD_KINDS). */
+export const CLOUD_KINDS = ['parcali', 'kapali', 'yagmur', 'firtina'];
 /** helicopter.rs `HAction` order (gk_he_command). */
 export const HE_ACTIONS = ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency', 'fireHandle', 'unlimitedFuel'];
 /** fixedwing.rs `Action` order. */
@@ -422,12 +424,16 @@ export async function loadFdmWasm(source) {
     }
     /** engageNav() ("Rotayı uç"). */
     engageNav() { this._enter(); try { return this._f.engage_nav(this.h) === 1; } finally { this._leave(); } }
-    /** model.setWeather(n): n = weather.js normalizeWeather() settings (numbers only), or null = off. */
+    /** model.setWeather(n): n = weather.js normalizeWeather() settings (numbers and `clouds`), or null = off. */
     setWeather(n) {
       this._enter();
       try {
-        if (!n) this._f.set_weather(this.h, 0, 0, 0, 0, 0, 0, 0);
-        else this._f.set_weather(this.h, 1, n.windFromDeg, n.windKt, n.gustKt, n.turbulence, n.oatDevC, n.seed);
+        if (!n) return void this._f.set_weather(this.h, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        const c = n.clouds, k = c ? c.keepClear.length * 4 : 0, p = k ? ex.gk_alloc(k * 8) : 0;
+        try {
+          if (k) c.keepClear.forEach((q, i) => mem().set([q.x, q.z, q.r, q.y], (p >> 3) + i * 4));
+          this._f.set_weather(this.h, 1, n.windFromDeg, n.windKt, n.gustKt, n.turbulence, n.oatDevC, n.seed, c ? CLOUD_KINDS.indexOf(c.kind) + 1 : 0, c ? c.seed : 0, c ? c.share : 0, p, k);
+        } finally { if (k) ex.gk_free(p, k * 8); }
       } finally { this._leave(); }
     }
     /** model.setAssist(on): the layer is created on first use; true once the layer exists, also after setAssist(false) (JS returns the layer or null). */

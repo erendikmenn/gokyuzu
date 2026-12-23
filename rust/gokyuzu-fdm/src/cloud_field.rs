@@ -16,14 +16,17 @@ fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
 fn smooth(t: f64) -> f64 { t * t * (3.0 - 2.0 * t) }
 fn clamp(v: f64, a: f64, b: f64) -> f64 { if v < a { a } else if v > b { b } else { v } }
 
-/// Integer hash of a lattice place -> 0 .. 1.
-pub fn hash(i: i32, j: i32, k: i32, seed: i32) -> f64 {
+/// Integer hash of a lattice place.
+#[inline(always)]
+pub fn bits(i: i32, j: i32, k: i32, seed: i32) -> u32 {
     let mut h = i.wrapping_mul(374761393) ^ j.wrapping_mul(668265263) ^ k.wrapping_mul(1274126177) ^ seed.wrapping_mul(1103515245);
     h = (h ^ ((h as u32) >> 13) as i32).wrapping_mul(1274126177);
     h = (h ^ ((h as u32) >> 16) as i32).wrapping_mul(2246822519u32 as i32);
-    h ^= ((h as u32) >> 15) as i32;
-    (h as u32) as f64 / 4294967296.0
+    let h = h as u32;
+    h ^ (h >> 15)
 }
+/// The same -> 0 .. 1.
+pub fn hash(i: i32, j: i32, k: i32, seed: i32) -> f64 { bits(i, j, k, seed) as f64 / 4294967296.0 }
 
 /// Smooth noise over the ground, 0 .. 1, one lattice step = `size` m.
 pub fn patch(x: f64, z: f64, size: f64, k: i32, seed: i32) -> f64 {
@@ -310,11 +313,12 @@ impl CloudField {
         self.known.insert((n as u8, i, j), cell.clone());
         cell
     }
-    /// Every cell that can reach into the rectangle, in a fixed order.
-    pub fn cells(&mut self, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Rc<Cloud>> {
+    /// Every cell that can reach into the rectangle, in a fixed order; `storms`: only storms, or all but storms.
+    pub fn cells(&mut self, x0: f64, z0: f64, x1: f64, z1: f64, storms: Option<bool>) -> Vec<Rc<Cloud>> {
         let mut out = Vec::new();
         for n in 0..self.recipe.lattices.len() {
             let l = &self.recipe.lattices[n];
+            if storms.is_some_and(|s| s != (l.kind == Kind::Storm)) { continue; }
             let r = match l.kind { Kind::Heap => 4200.0, Kind::Tower => 6500.0, Kind::Storm => 50000.0 };
             for i in m::floor((x0 - r) / l.step) as i32..=m::floor((x1 + r) / l.step) as i32 {
                 for j in m::floor((z0 - r) / l.step) as i32..=m::floor((z1 + r) / l.step) as i32 {
@@ -347,7 +351,7 @@ impl CloudField {
     /// Every shaft of rain that can reach into the rectangle.
     pub fn shafts(&mut self, x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Shaft> {
         let mut all = Vec::new();
-        if self.recipe.rain.is_some() { for c in self.cells(x0, z0, x1, z1) { self.shafts_of(&c, &mut all); } }
+        if self.recipe.rain.is_some() { for c in self.cells(x0, z0, x1, z1, None) { self.shafts_of(&c, &mut all); } }
         all.retain(|s| s.x + s.r > x0 && s.x - s.r < x1 && s.z + s.r > z0 && s.z - s.r < z1);
         all
     }
