@@ -116,6 +116,7 @@ export function createInput(target = globalThis.window) {
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
   let gamepadConnected = false;
+  let padRest = null;               // a pad without the standard layout: which of its stick axes rests at an end (readGamepad)
   let padSeen = false, padPollT = 0;   // a pad has been seen (per-frame polling) / seconds to the next probe
   let mode = 'airliner';            // 'airliner' | 'fighter' | 'helicopter'
   let detent = null;                // afterburner detent (fighters)
@@ -239,11 +240,20 @@ export function createInput(target = globalThis.window) {
     let pads = null;
     try { pads = nav && nav.getGamepads ? nav.getGamepads() : null; } catch { pads = null; }
     let pad = null;
-    if (pads) for (const p of pads) if (p && p.connected) { pad = p; break; }
+    if (pads) for (const p of pads) if (p && p.connected && (!pad || p.mapping === 'standard' && pad.mapping !== 'standard')) pad = p;
     gamepadConnected = !!pad;
     if (pad) padSeen = true;
     if (!pad) { gpPrev.length = 0; return null; }
-    const ax = (i) => deadzone(pad.axes[i] || 0);
+    // A joystick or wheel the browser has no standard layout for: its third and fourth axes are as often a throttle or
+    // pedals that rest at one end (full rudder, a throttle that runs away), so only the stick's two count, and of those
+    // none that is at an end when first read (a wheel with its pedals there), until it has stood in the middle for a second
+    // (a stick that was being moved just then).
+    const standard = pad.mapping === 'standard';
+    if (!standard) {
+      if (!padRest || padRest.id !== pad.id || padRest.index !== pad.index) padRest = { id: pad.id, index: pad.index, wait: [0, 1].map((i) => (Math.abs(pad.axes[i] || 0) > 0.5 ? 1 : 0)) };
+      for (let i = 0; i < 2; i++) if (padRest.wait[i] > 0) padRest.wait[i] = Math.abs(pad.axes[i] || 0) < 0.1 ? padRest.wait[i] - dt : 1;
+    }
+    const ax = (i) => (standard || i < 2 && padRest.wait[i] <= 0 ? deadzone(pad.axes[i] || 0) : 0);
     const btn = (i) => pad.buttons[i] || { pressed: false, value: 0 };
     const pressed = (i) => btn(i).pressed;
     const edge = (i) => pressed(i) && !gpPrev[i];
