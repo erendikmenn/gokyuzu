@@ -396,7 +396,7 @@ export function createCameraRig(camera, dom, world) {
       hYawT -= hYawT * damp(1.6, dt);
       hPitchT -= (hPitchT - (mode === 'cockpit' ? restPitch() : 0)) * damp(1.6, dt);
     }
-    const yGoal = lookBackOn ? (hYawT >= -0.3 ? HEAD_YAW_MAX : -HEAD_YAW_MAX) : hYawT + (mode === 'cockpit' ? aside : 0);
+    const yGoal = lookBackOn ? (hYawT >= -0.3 ? HEAD_YAW_MAX : -HEAD_YAW_MAX) : mode === 'cockpit' && aside ? clamp(hYawT + aside, -HEAD_YAW_MAX, HEAD_YAW_MAX) : hYawT;
     const pGoal = lookBackOn ? 10 * DEG : hPitchT;
     const k = snap ? 1 : damp(lookBackOn || lookBackT > 0 ? 7 : 16, dt);
     hYaw += (yGoal - hYaw) * k;

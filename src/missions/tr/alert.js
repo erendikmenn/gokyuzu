@@ -16,7 +16,7 @@ const left = (p, hdg, side) => from(p, hdg - 90, side);
 // (beside and a little behind: from there the whole aircraft and the way ahead are in one picture; ahead of its wing only for the signal)
 const BESIDE = { ahead: [-130, 40], left: [40, 160], up: [-30, 60] }, WIDE = { ahead: [-260, 160], left: [300, 620], up: [-40, 180] }, ESCORT = { ahead: [-150, 50], left: [55, 215], up: [-40, 70] };
 const find = (id, range, label) => ({ type: 'air-find', id, range, label });
-const identify = (id, gone, t = 5) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
+const identify = (id, gone, t = 8) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
 const rock = (id, follow = false) => ({ type: 'air-rock', id, follow, label: 'Hafif öne geç, kanat salla' });
 const leave = (id) => ({ type: 'air-break', id, label: 'Sola tırmanarak ayrıl' });
 
@@ -65,7 +65,7 @@ export const MISSIONS = [
     goal: 'Yolcu uçağını Çorlu\'ya getir.',
     params: { off: 24, gap: 3000, side: 1200, dist: 33000 },
     build: (p) => {
-      const e = end('LTBU 04'), c = course(e), it = left(from(e, c + 180, p.dist), c, -p.side), hdg = c + p.off, me = left(from(it, hdg + 180, p.gap), hdg, 500), gate = from(e, c + 180, 4500);
+      const e = end('LTBU 04'), c = course(e), it = left(from(e, c + 180, p.dist), c, -p.side), hdg = c + p.off, me = from(it, hdg + 180, p.gap), gate = from(e, c + 180, 4500);
       return {
         start: { ...me, hdg, alt: 1750, kt: 330 },
         systems: AIR, fleet: [{ ...LINER, n: 1 }], air: { cast: [{ id: 'yolcu', ...LINER, crew: 'airliner', ...it, y: 1650, hdg, kt: 262 }] },
@@ -84,7 +84,7 @@ export const MISSIONS = [
   {
     id: 'tr-gece-alarm', title: 'Gece alarmı', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, night: true, teaches: 'Gece, yalnız aletlerle yaklaşmak',
     brief: 'Merzifon, gece yarısı. {wind}, hava sarsıntılı. Işıkları sönük bir uçak kuzeydoğuya gidiyor. Kalk, ekrandaki işarete göre arkasından yaklaş ve yavaşla: onu en son anda göreceksin.',
-    goal: 'Işıksız uçağı bul, tanı, ona yardım et.',
+    goal: 'Işıksız uçağı bul, kim olduğunu öğren, selam ver.',
     params: { brg: 12, gap: 17000, kt: 245, from: 80, wind: 16, gust: 26 },
     build: (p) => {
       const e = end('LTAP 05L'), c = course(e), it = from(e, c + p.brg, p.gap);
@@ -95,7 +95,7 @@ export const MISSIONS = [
           { type: 'air-scramble', good: 17, bad: 45, label: 'Alarm! Hemen kalk' },
           { type: 'air-climb', id: 'karanlik', min: 7000 * FT, label: 'Tırman, işarete dön' },
           find('karanlik', 1000, 'İşarete git, arkadan yaklaş'),
-          identify('karanlik', TWIN, 4),
+          identify('karanlik', TWIN),
           { ...rock('karanlik'), label: 'Hafif öne geç, kanat salla' },
           leave('karanlik'),
         ],
@@ -106,7 +106,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Havada yakıt almak',
-    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, bomun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
+    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, yakıt borusunun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
     goal: 'Tankerden depoyu doldur, devriyeye devam et.',
     params: { hdg: 88, fuel: 0.45, alt: 6700 },
     build: (p) => ({
@@ -183,7 +183,7 @@ function scene(dice, k, { e, c, night, y }) {
   if (kind === 'kim') {
     const dark = night && dice() < 0.6;
     return { kind, name: dark ? 'Işıksız uçak' : 'Cevap vermeyen uçak', cast: [{ id: 'temas', ...PROP, crew: dark ? 'dark' : 'unknown', ...it, y: alt, hdg: brg + off, kt: 235 + dice() * 30, deaf }],
-      steps: [start, climb, find('temas', 1200, 'İşarete git, arkadan yaklaş'), identify('temas', TWIN, 4), rock('temas'), leave('temas')] };
+      steps: [start, climb, find('temas', 1200, 'İşarete git, arkadan yaklaş'), identify('temas', TWIN), rock('temas'), leave('temas')] };
   }
   const escort = kind === 'refakat', cast = [{ id: 'temas', ...LINER, crew: 'airliner', ...it, y: alt, hdg: brg + off, kt: 265 + dice() * 25, deaf: escort ? 0 : deaf }];
   return escort

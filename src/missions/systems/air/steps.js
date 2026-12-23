@@ -50,17 +50,18 @@ class Step extends Objective {
 }
 
 class Scramble extends Step {
-  begin() { this.rang = 0; this.left = this.def.wait || 0; this.label0 ||= this.label; if (this.left) { this.label = 'Nöbettesin: alarmı bekle'; this.air.tone('duty-wait', 1); } }
+  begin() { this.rang = 0; this.early = false; this.left = this.def.wait || 0; this.label0 ||= this.label; if (this.left) { this.label = 'Nöbettesin: alarmı bekle'; this.air.tone('duty-wait', 1); } }
   fly(s) {
     if (this.left > 0) {
+      if (!s.onGround && s.agl > 5) { this.early = true; this.left = 0; }      // (off already: then it rings now, and nothing is earned for being quick)
       if ((this.left -= s.dt) > 0) { this.show('w', () => 'Motor çalışıyor'); if (s.gs > 12) { this.say('Alarm çalmadan kalkma: frene bas'); this.left = Math.max(this.left, 3); } return; }
-      this.t = 0; this.label = this.label0; this.air.tone('duty-wait', 0); this.say('Alarm! Kalk');
+      this.t = 0; this.label = this.label0; this.air.tone('duty-wait', 0); this.say(this.early ? 'Erken kalktın, alarm şimdi çaldı' : 'Alarm! Kalk');
     }
     if (!this.rang) { this.rang = 1; this.air.alarm(); }
     this.show(Math.floor(this.t), () => fmtTime(this.t));
     if (s.onGround || s.agl < 12) return;
-    const g = this.def.good ?? 20, p = (this.sc.scramble ?? 300) * band(this.t, g, this.def.bad ?? g + 25);
-    this.parts = [['Kalkış', `${Math.round(this.t)} sn`, Math.round(p)]];
+    const g = this.def.good ?? 20, p = this.early ? 0 : (this.sc.scramble ?? 300) * band(this.t, g, this.def.bad ?? g + 25);
+    this.parts = [['Kalkış', this.early ? 'alarmdan önce' : `${Math.round(this.t)} sn`, Math.round(p)]];
     this.done(p);
   }
 }
@@ -106,16 +107,19 @@ class Find extends Step {
 }
 
 class Place extends Step {
-  begin() { this.hold = 0; this.seen = 0; this.close = 0; this.shy = 0; }
+  begin() { this.hold = 0; this.seen = 0; this.close = 0; this.shy = 0; this.there = false; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     const d = this.def, dt = s.dt; beside(c, p);
     this.air.look(c);
     const mid = (a) => (a[0] + a[1]) / 2, off = (v, a) => (v < a[0] ? a[0] - v : v > a[1] ? a[1] - v : 0);
     const a = off(R.ahead, d.ahead), l = off(R.left, d.left), u = off(R.up, d.up), inside = !a && !l && !u;
-    if (R.range > 1800) this.target = c.pos;
+    // (once he is there the mark stands on the aircraft: the middle of his place is somewhere beside or behind him)
+    this.there = inside || (this.there && Math.max(Math.abs(a), Math.abs(l), Math.abs(u)) < 30);
+    if (R.range > 1800 || this.there) this.target = c.pos;
     else { this.spot.set(c.pos.x + R.fx * mid(d.ahead) + R.fz * mid(d.left), c.pos.y + mid(d.up), c.pos.z + R.fz * mid(d.ahead) - R.fx * mid(d.left)); this.target = this.spot; }
-    if (inside) this.hold += dt; else this.hold = Math.max(0, this.hold - dt * 0.4);
+    // a little out of his place the clock only waits: whoever sways to and fro gets there too, with fewer points for it
+    if (inside) this.hold += dt; else if (Math.max(Math.abs(a), Math.abs(l), Math.abs(u)) > 60) this.hold = Math.max(0, this.hold - dt * 0.4);
     if (inside || this.seen) this.seen += dt;
     const near = d.near && R.range < d.near;
     if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
@@ -129,7 +133,8 @@ class Place extends Step {
     }
     if (this.hold < d.t) return;
     this.air.quiet(); this.air.play('step-done');
-    const steady = clamp(d.t / this.seen, 0, 1), P = (this.sc.place ?? 300) * clamp((steady - 0.3) / 0.6, 0, 1), C = (this.sc.calm ?? 200) * band(this.close, 0.5, 10);
+    const steady = clamp(d.t / this.seen, 0, 1), P = (this.sc.place ?? 300) * clamp((Math.min(1, (d.t + 6) / this.seen) - 0.3) / 0.6, 0, 1),      // (six seconds to settle down cost nothing)
+      C = (this.sc.calm ?? 200) * band(this.close, 0.5, 10);
     this.parts = [['Yanında durma', pct(steady), Math.round(P)], ['Mesafe', this.close < 0.5 ? 'hiç ürkütmedin' : `${Math.round(this.close)} sn fazla yakın`, Math.round(C)]];
     if (d.gone) this.say(d.gone);
     this.done(Math.round(P) + Math.round(C));
@@ -146,7 +151,7 @@ class Rock extends Step {
       if (c.brain.missed > this.missed) { this.missed = c.brain.missed; this.asked = 0; this.n = 0; this.side = 0; this.say('Görmediler: biraz öne geç, yeniden salla'); return; }
       this.show('wait', () => 'Cevap bekleniyor');
       if (!c.brain.answered) return;
-      const P = (this.sc.signal ?? 200) * band(this.first - this.missed * 15, 12, 60);
+      const P = (this.sc.signal ?? 200) * band(this.first - this.missed * 15, 8, 45);
       this.parts = [['Kanat işareti', `${Math.round(this.first)} sn`, Math.round(P)]];
       this.say(this.def.follow ? 'Cevap verdiler: seni izliyorlar' : 'Cevap verdiler: işareti gördüler');
       this.done(P); return;
@@ -169,17 +174,18 @@ class Rock extends Step {
 
 class Lead extends Step {
   get showDv() { return true; }
-  begin() { this.gap = 0; this.far = 0; this.told = 0; this.spot.set(this.def.x, this.def.y, this.def.z); this.target = this.spot; }
+  begin() { this.far = 0; this.told = 0; this.held = 0; this.led = 0; this.spot.set(this.def.x, this.def.y, this.def.z); this.target = this.spot; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     const d = this.def, away = Math.hypot(d.x - s.x, d.z - s.z); beside(c, p);
     this.told -= s.dt;
     if (R.range > 3500) { this.far += s.dt; if (this.told <= 0) { this.told = 9; this.say('Yavaşla: arkada kalıyorlar'); } }
+    if (this.t > 30) { const kt = s.ias / KT; this.led += s.dt; if (kt > 215 && kt < 285) this.held += s.dt; }      // (250 kt, as the brief asks: they can only follow a steady one)
     if (R.range > 9000) { this.fail('Uçak seni gözden kaybetti', 'lost'); return; }
     this.show((R.ahead > 0 ? 1 : -1) * Math.round(R.range / (R.range > 995 ? 100 : 10)), () => `${fmtDist(R.range)} ${R.ahead > 0 ? 'arkanda' : 'önünde'}`);
     if (away > d.r) return;
-    const P = (this.sc.lead ?? 300) * band(this.far, 2, 40);
-    this.parts = [['Önden götürme', this.far < 2 ? 'hep arkandaydı' : `${Math.round(this.far)} sn geride kaldı`, Math.round(P)]];
+    const steady = this.led > 5 ? this.held / this.led : 1, P = (this.sc.lead ?? 300) * band(this.far, 2, 40) * (0.4 + 0.6 * clamp((steady - 0.4) / 0.5, 0, 1));
+    this.parts = [['Önden götürme', this.far < 2 ? `250 kt: ${pct(steady)}` : `${Math.round(this.far)} sn geride kaldı`, Math.round(P)]];
     this.done(P);
   }
 }
@@ -198,15 +204,15 @@ class Overfly extends Step {
     const L = e.length || 3000;
     if (along < L * 0.15 || along > L || off > 250) return;
     if (h > 500 || gear < 0.9) { if (this.told <= 0) { this.told = 8; this.say(gear < 0.9 ? 'Takımların kapalı: indir ve pistin üstünden yeniden geç' : 'Yüksekten geçtin: 500 m\'nin altında yeniden dene'); } return; }
-    const P = (this.sc.pass ?? 200) * band(off, 60, 250);
-    this.parts = [['Pist geçişi', `eksenden ${Math.round(off)} m`, Math.round(P)]];
-    this.say('Anladılar: takımlarını indirdiler, bu piste inecekler');
+    const P = (this.sc.pass ?? 200) * (0.5 * band(off, 20, 200) + 0.5 * band(h, 250, 500));
+    this.parts = [['Pist geçişi', `eksenden ${Math.round(off)} m, ${Math.round(h / 10) * 10} m yüksekte`, Math.round(P)]];
+    this.say(c.brain.lowered ? 'Anladılar: takımlarını indirdiler, bu piste inecekler' : 'Anladılar: bu piste inecekler');
     this.done(P);
   }
 }
 
 class Break extends Step {
-  begin() { this.h0 = null; this.y0 = 0; this.cross = 0; }
+  begin() { this.h0 = null; this.y0 = 0; this.cross = 0; this.bye = false; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     beside(c, p);
@@ -214,8 +220,9 @@ class Break extends Step {
     const turned = Math.abs(wrap180(s.hdg - this.h0)), side = Math.sign(R.left);
     if (!this.cross && side !== this.s0 && R.ahead > 0 && R.ahead < 1500 && turned < 120) this.cross = 1;
     this.show(`${Math.floor(turned / 5)}`, () => `Dönüş ${Math.round(turned / 5) * 5}°/90°`);
+    if (turned > 30 && !this.bye) { this.bye = true; c.brain.signal('go'); }      // (they answer while he can still see it)
     if ((turned < 85 && !(turned > 45 && R.range > 1200)) || R.range < 350) return;      // (or far enough away already)
-    c.brain.signal('go');
+    if (!this.bye) { this.bye = true; c.brain.signal('go'); }
     const up = s.y - this.y0, P = (this.sc.break ?? 200) * (this.cross ? 0.3 : 1) * (up > 20 ? 1 : 0.6);
     this.parts = [['Ayrılış', this.cross ? 'önünden geçtin' : up > 20 ? 'tırmanarak, temiz' : 'tırmanmadan', Math.round(P)]];
     this.done(P);
@@ -247,12 +254,13 @@ class Fuel extends Step {
         this.parts = [['Yakıt', 'depo doldu', F], ['İkmal', H ? 'elle' : 'otomatik', H]];
         this.air.play('step-done'); this.done(F + H); return;
       }
-      if (y.active) { this.show('load', () => 'Tanker çağrılıyor'); return; }
-      this.show('call', () => (this.called > 1 ? 'Yeniden çağır: F2' : 'Tanker çağrılıyor'));
-      if (!this.called && (this.wait -= s.dt) <= 0) { this.called = 1; y.call(); }
+      if (y.active) { this.show('load', () => 'Tanker çağrılıyor'); this.wait = 4; return; }
+      // (the call was not taken, by an open help page or a lost connection: again after a while. One he had himself and sent away he calls himself)
+      this.show('call', () => (this.called ? `Yeniden çağır: ${y.key}` : 'Tanker çağrılıyor'));
+      if (!this.called && (this.wait -= s.dt) <= 0) { this.wait = 4; y.call(); }
       return;
     }
-    this.called = 2; this.target = T.range > 300 ? T.unit.frame.position : null;
+    this.called = 1; this.target = T.range > 300 ? T.unit.frame.position : null;
     const linked = T.unit.boom.stage === 'contact';
     if (linked) { this.linked += s.dt; this.hand += ((T.assisted ? 0 : 1) - this.hand) * Math.min(1, s.dt / this.linked); }
     const level = Math.floor(T.transfer.level * 100);
