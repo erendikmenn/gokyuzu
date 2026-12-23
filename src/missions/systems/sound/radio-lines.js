@@ -93,8 +93,8 @@ export const GROUPS = {
 
   // ---- the exercise's referee: official, brief ----
   'hakem/tur': s('Tur başladı. Serbestsiniz.', 'Yeni tur. Başlayın.', 'Mavi, kırmızı: başlayın.'),
-  'hakem/mavi': s('Geçerli atış. Sayı mavinin.', 'Mavi, geçerli atış.', 'Atış geçerli. Mavi.'),
-  'hakem/kirmizi': s('Geçerli atış. Sayı kırmızının.', 'Kırmızı, geçerli atış.', 'Atış geçerli. Kırmızı.'),
+  'hakem/mavi': s('Geçerli. Sayı mavinin.', 'Mavi, sayı senin.', 'Sayı mavi.'),
+  'hakem/kirmizi': s('Geçerli. Sayı kırmızının.', 'Kırmızı, sayı senin.', 'Sayı kırmızı.'),
   'hakem/bolgeye-mavi': s('Mavi, bölgene dön.', 'Mavi, başlangıç bölgesine.'),
   'hakem/bolgeye-kirmizi': s('Kırmızı, bölgene dön.', 'Kırmızı, başlangıç bölgesine.'),
   'hakem/mavi-kazandi': s('Tatbikat bitti. Kazanan mavi.', 'Tamam. Mavi kazandı. Eve dönün.'),
@@ -135,21 +135,20 @@ export const EVENTS = {
   edge: { prio: 7, keep: 4, rest: 12, tell: 1, turns: ['bhm/saha', 'iki/anlasildi?'] },
   'wing-out': { prio: 6, keep: 5, tell: 1, turns: ['lider/ayriliyor', 'iki/anlasildi?'] },
   // the reconnaissance aircraft
-  'ward-start': { prio: 5, keep: 8, turns: ['f4/rotada', 'lider/anlasildi?'] },
-  'ward-lock': { prio: 8, keep: 3, rest: 12, tell: 1, turns: ['f4/misafir', 'iki/geliyorum?'] },
-  'ward-free': { prio: 5, keep: 3, rest: 12, turns: ['f4/gitti'] },
-  'ward-home': { prio: 6, keep: 8, turns: ['f4/bitti'] },
+  'f4-start': { prio: 5, keep: 8, turns: ['f4/rotada', 'lider/anlasildi?'] },
+  'f4-held': { prio: 8, keep: 3, rest: 12, tell: 1, turns: ['f4/misafir', 'iki/geliyorum?'] },
+  'f4-free': { prio: 5, keep: 3, rest: 12, turns: ['f4/gitti'] },
+  'f4-done': { prio: 6, keep: 8, turns: ['f4/bitti'] },
   // the way home
   recall: { prio: 8, keep: 15, tell: 1, turns: ['bhm/geri-don', 'lider/anlasildi'] },
   home: { prio: 4, keep: 12, turns: ['lider/eve', 'iki/sag-olun'] },
   cleared: { prio: 6, keep: 12, turns: ['kule/inis', 'iki/inis'] },
   landed: { prio: 5, keep: 8, turns: ['kule/yerde', 'iki/yerde?'] },
   // the exercise
-  round: { prio: 8, keep: 5, tell: 1, turns: ['hakem/tur'] },
-  hit: { prio: 8, keep: 4, tell: 1, turns: { blue: ['hakem/mavi'], red: ['hakem/kirmizi'] } },
-  regen: { prio: 6, keep: 6, tell: 1, turns: { blue: ['hakem/bolgeye-mavi'], red: ['hakem/bolgeye-kirmizi'] } },
-  'match-won': { prio: 9, keep: 9, tell: 1, turns: ['hakem/mavi-kazandi'] },
-  'match-lost': { prio: 9, keep: 9, tell: 1, turns: ['hakem/kirmizi-kazandi'] },
+  'fight-on': { prio: 8, keep: 5, tell: 1, turns: ['hakem/tur'] },
+  hit: { prio: 8, keep: 4, tell: 1, turns: { mavi: ['hakem/mavi'], kirmizi: ['hakem/kirmizi'] } },
+  regen: { prio: 6, keep: 6, tell: 1, turns: { mavi: ['hakem/bolgeye-mavi'], kirmizi: ['hakem/bolgeye-kirmizi'] } },
+  over: { prio: 9, keep: 9, tell: 1, turns: { mavi: ['hakem/mavi-kazandi'], kirmizi: ['hakem/kirmizi-kazandi'] } },
   'time-up': { prio: 9, keep: 9, tell: 1, turns: ['hakem/sure'] },
   // the alert force
   identified: { prio: 6, keep: 5, tell: 1, turns: ['iki/okudum', 'bhm/anlasildi'] },
@@ -221,8 +220,8 @@ export function takes() {
 }
 
 const FLIGHT = ['takeoff', 'join', 'contact', 'visual', 'sort', 'lock', 'lock-lost', 'breaks', 'check-six', 'help', 'saved', 'turning', 'back', 'crossed', 'bingo', 'low', 'key-near', 'edge', 'wing-out', 'recall', 'home', 'cleared', 'landed'];
-const WARD = ['ward-start', 'ward-lock', 'ward-free', 'ward-home'];
-const MATCH = ['round', 'hit', 'regen', 'match-won', 'match-lost', 'time-up', 'lock', 'lock-lost', 'breaks', 'low', 'edge'];
+const WARD = ['f4-start', 'f4-held', 'f4-free', 'f4-done'];
+const MATCH = ['fight-on', 'hit', 'regen', 'over', 'time-up', 'lock', 'lock-lost', 'breaks', 'low', 'edge'];
 const ALERT = ['alarm', 'false-alarm', 'takeoff', 'join', 'contact-look', 'identified', 'no-answer', 'answer', 'lead-in', 'released', 'too-close', 'behind', 'refuel-in', 'refuel-done', 'recall', 'home', 'cleared', 'landed'];
 /** What may be said in a mission (its first words are fetched behind the loading screen). mission.radio: a list of its own, or false. */
 export function eventsOf(mission) {

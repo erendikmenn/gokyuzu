@@ -132,7 +132,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       queue.splice(queue.indexOf(q), 1); start(q, load);
     },
     /** The run is over: who speaks may finish, what is waiting goes as far as it belongs to the end. */
-    finish() { for (let i = queue.length - 1; i >= 0; i--) if (!/^(landed|home|match|time|recall|released)/.test(queue[i].name)) queue.splice(i, 1); over = true; },
+    finish() { for (let i = queue.length - 1; i >= 0; i--) if (!/^(landed|home|over|time-up|recall|released|refuel-done)$/.test(queue[i].name)) queue.splice(i, 1); over = true; },
     /** A new start: nobody speaks, everything may be said again. */
     reset() { if (cur && cur.heard) voice.cut(); if (voice) voice.talk(null); queue.length = 0; cur = null; said.clear(); gap = 0; idle = 99; over = false; },
     get speaking() { return cur ? cur.who : null; }, get heard() { return !!(cur && cur.heard); }, get waiting() { return queue.length; },
