@@ -7,6 +7,7 @@
 //   full         the tank starts full
 //   scene        what view.js puts there: { kind: 'forest' | 'sea' | 'peak' | 'village' | 'plain', x, y, z }
 // The objectives (objectives.js) run the show: each tells this system it is the current one, and what it needs.
+import { keySet } from '../../../ui/tutorial-keys.js';
 import { clamp, dirOf } from '../../util.js';
 import { createFire } from './fire-sim.js';
 import { createTank, createFootprint, landing, fallTime, TANK } from './water.js';
@@ -40,7 +41,8 @@ export function create(o) {
   };
   const swell = P();
 
-  crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : 'Askı tutucu açık (O): mürettebat ince ayar yapıyor', 'info');
+  const key = (a) => keySet(o.input && o.input.gamepadConnected ? 'pad' : 'kb', 'helicopter').label(a);
+  crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : `Askı tutucu açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
   crew.onRelease = () => say('Askı tutucu kapalı: uçuş sende', 'info');
 
   const sys = {
@@ -119,7 +121,7 @@ export function create(o) {
     const agl = s.y - env.groundAt(s.x, s.z), vx = f.velocity.x, vz = f.velocity.z;
     if (dropNow && !tank.dropping) {
       if (!aimed) { aimed = true; out = false; ring = 0; runT = 6; lineUp(s); } else if ((runT -= dt) <= 0) { runT = 6; if (!ring) lineUp(); }
-      if (!told && ring === 1) { told = true; say(o.touch ? 'Hat boyunca geç: SU BIRAK sende, basmazsan mürettebat bırakır' : 'Hat boyunca geç: G suyu bırakır, basmazsan mürettebat bırakır', 'info'); }
+      if (!told && ring === 1) { told = true; say(`Hat boyunca geç: suyu ${o.touch ? 'SU BIRAK' : key('gear')} bırakır, basmazsan mürettebat`, 'info'); }
       let along = (s.x - rings[1].x) * rdir.x + (s.z - rings[1].z) * rdir.z; const L = Math.hypot(rings[2].x - rings[1].x, rings[2].z - rings[1].z), side = Math.abs((s.x - rings[1].x) * rdir.z - (s.z - rings[1].z) * rdir.x);
       if (along > L + 30 && ring === 2) { left = !left; lineUp(); along = L - along; out = true; }      // past it with the water: on to the far ring, turn there, back
       if (out) { ring = 0; if (along < -LINE_UP + 40) { out = false; ring = 1; } } else ring = along > -10 && side < 90 ? 2 : along > -LINE_UP + 60 && side < 220 ? 1 : ring === 2 ? 1 : ring;

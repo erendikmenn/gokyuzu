@@ -136,7 +136,7 @@ export function createPeopleView(o, mats) {
     const topY = gy + (st === 'work' && S.kind !== 'sea' ? 1.05 : 1.62), cy = Math.min(topY, ay - 0.25);
     // the cable: as thin as it is, but never thinner than a pixel
     v.set(HOIST.x, HOIST.y - 0.05, HOIST.z); cable.position.copy(v); w.set(hx - p0.x, cy - p0.y, hz - p0.z).applyQuaternion(qi);
-    const k = Math.max(0.006, 0.00085 * o.camera.position.distanceTo(p0)), dl = w.distanceTo(v); cable.scale.set(k, dl, k);
+    const k = Math.max(0.006, 0.0013 * o.camera.position.distanceTo(p0)), dl = w.distanceTo(v); cable.scale.set(k, dl, k);
     cable.quaternion.setFromUnitVectors(up, v.sub(w).normalize()); hook.position.copy(w); hook.quaternion.copy(qi);
     if (st === 'up') { onCraft(man.at, hx - Math.sin(yaw) * 0.42, gy - 0.02, hz - Math.cos(yaw) * 0.42, yaw + Math.PI); man.pose('sling', t); if (man.at.parent !== craft) craft.add(man.at); }
   }
@@ -215,7 +215,7 @@ export function createPeopleView(o, mats) {
             if (sea) { raft.position.set(0.25 * wash * Math.sin(t * 1.3), bob, 0.25 * wash * Math.cos(t * 1.1)); raft.rotation.set(0.05 * Math.sin(t * 1.4) + 0.05 * wash * Math.sin(t * 7), 0.6 + 0.12 * Math.sin(t * 0.3), 0.05 * Math.cos(t * 1.1)); }
             man.at.position.set(sea ? raft.position.x : 0, sea ? bob + 0.02 : ground(0, 0), sea ? raft.position.z : 0); man.at.rotation.y = turn(man.at.rotation.y, face(dx, dz), Math.min(1, dt * 2 + (warm ? 1 : 0)));
             const busy = st === 'work' || (wn && wn.len > wn.need * 0.7);
-            man.pose(sea ? (busy || heli < 24 ? 'sit' : 'sitwave') : busy ? 'crouch' : wash > 0.35 ? 'crouch' : 'wave', t);
+            man.pose(busy || heli < 24 ? 'sit' : 'sitwave', t);                       // (the climber's foot is broken, the other sits on the edge of the raft)
           }
         }
       } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = near; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);

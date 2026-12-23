@@ -13,7 +13,7 @@ const FROM = [['yanında', 90, 45], ['içinde', 30, 60], ['1,5 km', 1500, 260]];
 const browser = await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 for (const m of MISSIONS.filter((x) => !only.length || only.some((q) => x.id.includes(q)))) {
   const page = await newSilentPage(browser, { viewport: { width: W, height: H } });
-  await page.goto(new URL(`index.html?map=tr&mission=${m.id}&telemetry=0&quality=${quality}`, base).href, { waitUntil: 'load' });
+  await page.goto(new URL(`index.html?map=tr&mission=${m.id}&telemetry=0&look=cinema&quality=${quality}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game?.mission && window.__game.readyAt, null, { timeout: 150000, polling: 250 });
   const scene = m.build(m.params), P = scene.rescue.fire || scene.rescue.scene;
   await page.evaluate(([x, z]) => { const g = window.__game; window.__at = [x, g.world.getGroundHeight(x, z), z]; const up = g.cameraRig.update.bind(g.cameraRig); g.cameraRig.update = (...a) => { up(...a); const c = window.__cam; if (c) { g.camera.position.set(...c.p); g.camera.lookAt(...c.l); g.camera.updateMatrixWorld(true); } }; }, [P.x, P.z]);
