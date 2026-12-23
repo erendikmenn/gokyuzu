@@ -1214,7 +1214,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     getBuffer(I.profile.shots?.boom || 'common/sonic_boom').then((buf) => {
       if (!buf || inst !== I) return;
       const src = ctx.createBufferSource(); src.buffer = buf;
-      const gn = gainNode(g * 1.4);
+      const gn = gainNode(g * 1.4 * v);
       src.connect(gn).connect(em.pan);
       src.start();
       src.onended = () => { try { gn.disconnect(); } catch { /* */ } };
@@ -1230,11 +1230,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       const n = Math.round(ctx.sampleRate * 0.6);
       flareNoise = ctx.createBuffer(1, n, ctx.sampleRate);
       const d = flareNoise.getChannelData(0);
+    const v = vol.ambient * vol.ambient;      // (not through a layer: the group's volume by hand)
+    if (!v) return;
       let seed = 12345;
       for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; }
     }
     const t = ctx.currentTime;
-    const out = gainNode(1);
+    const out = gainNode(v);
     out.connect(em ? em.in : G.int);
     if (em && G.intDirect) { const gi = gainNode(0.5); out.connect(gi).connect(G.intDirect); }
     // thump: a falling sine
@@ -1247,6 +1249,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7;
     const ng = gainNode(0); ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(0.35, t + 0.01); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
     src.connect(bp).connect(ng).connect(out); src.start(t); src.stop(t + 0.6);
+    const v = vol.ambient * vol.ambient;      // (not through a layer: the group's volume by hand)
+    if (!v) return;
     src.onended = () => { try { out.disconnect(); } catch { /* */ } };
   }
 
