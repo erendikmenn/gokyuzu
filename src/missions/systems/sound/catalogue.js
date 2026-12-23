@@ -18,11 +18,11 @@ const lerp = (a, b, k) => a + (b - a) * k;
 export const SOUNDS = {
   // ---- threat warning receiver, own weapons (cues.js puts the rwr-* loops together) ----
   'rwr-new': tone('rwr-air', -6), 'rwr-ground': tone('rwr-ground', 0),
-  'rwr-clear': tone('clear', -6),
-  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-search', -7, { loop: true, tau: 0.05 }),
-  'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', -4),
+  'rwr-clear': tone('clear', 2),
+  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-search', 5, { loop: true, tau: 0.05 }),
+  'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', 0),
   'lock-won': tone('won', -2), 'hit-self': tone('hit', -1), 'hit-other': tone('score', -2), regen: tone('regen', 1), 'job-done': tone('done', -3),
-  'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 2), low: tone('low', -4),
+  'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 6), low: tone('low', -4),
   // ---- combat ----
   chaff: one('missions/chaff', -4, { ext: -10 }),
   'jet-boom': out('common/sonic_boom', 3, 150, { inside: 6 }),
@@ -98,10 +98,26 @@ export const tonesOf = (names) => [...new Set(names.flatMap((n) => CUES[n] || [n
 const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alarm', 'wake'];
 const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
 const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'snorkel-stow', 'tank-drop', 'job-done'];
-const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'];
-/** A mission that does not say what it plays (`sounds: ['scramble', …]` in its definition) gets what its systems may ask for. */
+const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], ABOARD = ['door-in', 'job-done'];
+const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'chute-flap', 'smoke-hiss'] };
+/**
+ * What a mission may play. What its definition shows by itself is always in: the alarm of a scramble, the sirens of 09.05, a ship's answer, a
+ * rescue's fire, hoist and place. Beside it `sounds: [...]` if there is one, else what its systems may ask for.
+ */
 export function soundsOf(mission) {
-  const has = (s) => (mission.systems || []).includes(s), names = new Set(mission.sounds || []);
-  if (!mission.sounds) { if (has('air') || has('combat')) CALM.forEach((n) => names.add(n)); if (has('combat')) COMBAT.forEach((n) => names.add(n)); if (has('rescue')) [...FIRE, ...LIFT].forEach((n) => names.add(n)); }
+  const has = (s) => (mission.systems || []).includes(s), names = new Set(mission.sounds || []), add = (l) => { for (const n of l) names.add(n); };
+  const does = new Set((mission.objectives || []).map((o) => o.type)), show = mission.show || {}, R = mission.rescue || {};
+  if (does.has('air-scramble') || does.has('air-duty')) add(['alarm-siren', 'alarm-bell']);
+  if (show.siren) add(['siren-0905']);
+  if (show.horn) add(['ship-horn']);
+  if (has('rescue')) {
+    const fire = R.fire || does.has('drop') || does.has('fill'), hoist = does.has('hoist');
+    if (fire) add(FIRE);
+    if (hoist) add(LIFT);
+    if (does.has('board') || does.has('deliver')) add(ABOARD);
+    add((R.scene && SCENE[R.scene.kind]) || []);
+    if (!mission.sounds && !does.size) add([...FIRE, ...LIFT]);
+  }
+  if (!mission.sounds) { if (has('air') || has('combat')) add(CALM); if (has('combat')) add(COMBAT); }
   return [...names].filter((n) => SOUNDS[n] || CUES[n]);
 }

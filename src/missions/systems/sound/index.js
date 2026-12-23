@@ -1,9 +1,11 @@
 // The mission's own sounds (interface of a system: src/missions/systems/index.js). What there is: catalogue.js. No pilots' or controllers'
 // voices, no music.
 //
-//   mission: systems: [… 'sound'], sounds: ['fire-roar', 'tank-drop', …]   what this mission may play: fetched and decoded behind the loading
-//                                                   screen. Without `sounds`: everything its other systems can ask for. A sound that was not
-//                                                   named is fetched when it is first asked for (the first time it may stay silent).
+//   mission: systems: [… 'sound'], sounds: ['chaff', …]   what this mission may play: fetched and decoded behind the loading screen. Without
+//                                                   `sounds`: everything its other systems can ask for. What the definition shows by itself (an
+//                                                   alarm, 09.05, a ship's answer, a fire, a hoist, the sea …) needs no name: soundsOf() in
+//                                                   catalogue.js. A sound that was not named is fetched when it is first asked for (that time it
+//                                                   may stay silent).
 //   const snd = env.sys.sound;                      always write snd?.play(…): a mission works without it
 //   snd.play(id, { x, y, z, gain })                 once. With a place: from there, late and dull by its distance (y: the ground when left out);
 //                                                   without: aboard or in the headset
