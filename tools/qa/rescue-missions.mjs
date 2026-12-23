@@ -6,6 +6,7 @@
 //   node tools/qa/rescue-missions.mjs http://127.0.0.1:5203/ <out dir> [mission …] [--by direct|kb|pad|touch] [--near] [--last]
 //        [--secs 420] [--quality medium] [--view cockpit] [--sun -12] [--at 4] [--size 1280x720] [--hands beginner] [--query "a=1&b=2"]
 //   --near  start a few hundred metres before the first task     --last  only the last task (the pad with the ambulance)
+//   --plain no pictures on the way (each costs a long frame): for the frame times
 //   --sun   another height of the sun, degrees (night: -12)      --at    how many missions at a time
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { MISSIONS } from '../../src/missions/tr/rescue.js';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args.splice(i, 2)[1]; }, flag = (k) => { const i = args.indexOf(`--${k}`); return i >= 0 && !!args.splice(i, 1); };
 const by = opt('by', 'direct'), secs = Number(opt('secs', 420)), quality = opt('quality', 'medium'), view = opt('view', ''), sun = opt('sun', ''), many = Number(opt('at', 1)), hands = opt('hands', ''), query = opt('query', ''), [W, Hh] = opt('size', '1280x720').split('x').map(Number), near = flag('near'), last = flag('last');
-const [base, out, ...only] = args, touch = by === 'touch';
+const plain = flag('plain'), [base, out, ...only] = args, touch = by === 'touch';
 mkdirSync(out, { recursive: true });
 
 /** Appended to the mission file on its way to the page: another start, another sun. */
@@ -31,7 +32,7 @@ const change = `
 async function sit({ by, hands, view }) {
   const { heliPilot } = await import('/tests/tr-heli-pilot.mjs');
   const HANDS = { '': {}, beginner: { lag: 0.35, keys: true, late: 1.7, wander: 5, think: 1.6, kt: 75, noise: 0.25 } };
-  const g = window.__game, rt = g.mission, S = rt.systems.rescue, orig = rt.control.bind(rt), pilot = heliPilot(g.world, HANDS[hands]), qa = window.__rescue = { frames: [], tag: '', t: 0, says: [], had: new Set(g.renderer.info.programs.map((p) => p.cacheKey)), late: () => g.renderer.info.programs.filter((p) => !qa.had.has(p.cacheKey)).map((p) => p.name || p.cacheKey.slice(0, 40)) };
+  const g = window.__game, rt = g.mission, S = rt.systems.rescue, orig = rt.control.bind(rt), pilot = heliPilot(g.world, HANDS[hands]), qa = window.__rescue = { slow: [], when: [], seen: new Set(), count: 0, frames: [], tag: '', t: 0, says: [], had: new Set(g.renderer.info.programs.map((p) => p.cacheKey)), late: () => g.renderer.info.programs.filter((p) => !qa.had.has(p.cacheKey)).map((p) => p.name || p.cacheKey.slice(0, 40)) };
   const key = (code, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code, bubbles: true, cancelable: true })), down = new Set();
   const press = (code, on) => { if (on !== down.has(code)) { on ? down.add(code) : down.delete(code); key(code, on); } };
   const wish = { pitch: 0, roll: 0, yaw: 0, throttle: g.input.state.throttle, brake: 0 }, flight = () => g.view || g.flight;
@@ -54,7 +55,8 @@ async function sit({ by, hands, view }) {
     if (rt.phase === 'result') { for (const c of [...down]) press(c, false); if (live) at(zone, 'pointerup', 11, zx, zy); qa.over = true; qa.tag = 'son'; return; }
     requestAnimationFrame(step);
     if (rt.phase !== 'run') return;
-    qa.t += dt; qa.frames.push(dt * 1000);
+    qa.t += dt; qa.frames.push(dt * 1000); if (dt > 0.05) qa.slow.push(`${qa.t.toFixed(0)} s ${Math.round(dt * 1000)} ms${cam ? ' (picture)' : ''}`);
+    const P = g.renderer.info.programs; if (P.length !== qa.count) { qa.count = P.length; for (const p of P) if (!qa.had.has(p.cacheKey) && !qa.seen.has(p.cacheKey)) { qa.seen.add(p.cacheKey); qa.when.push(`${p.name || p.cacheKey.slice(0, 24)} @${qa.t.toFixed(0)} s ${qa.tag}${cam ? ' (picture)' : ''}`); } }
     const c = S.current, w = c && c.winch, b = c && c.come, k = c ? c.def.type : '';
     const kind = rt.objective ? rt.objective.def : null;
     qa.tag = w ? `vinc-${w.state}${w.state === 'up' && w.len < w.need * 0.45 ? '2' : ''}` : b ? `biniş-${b.state}` : S.dropped ? (S.tank.dropping ? 'atis' : 'dustu') : S.pumping ? (S.tank.litres > 1400 ? 'su2' : 'su') : k === 'pad' ? (Math.hypot(kind.x - flight().position.x, kind.z - flight().position.z) < 120 ? 'pist' : 'donus') : k;
@@ -104,12 +106,12 @@ async function one(id) {
     for (;;) {
       await page.waitForTimeout(150);
       const q = await page.evaluate(() => { const s = window.__rescue; return { t: s.t, over: s.over, tag: s.tag }; });
-      if (q.tag && !done[q.tag] && q.t > 1.5) { done[q.tag] = 1; for (const c of SHOTS[q.tag] || []) { if (!touch || !c) { await page.evaluate((k) => window.__rescue.look(k), c); await page.waitForTimeout(c ? 120 : 260); await shot(`${q.tag}${c ? `-${c}` : ''}`); } } await page.evaluate(() => window.__rescue.look('')); }
+      if (q.tag && !done[q.tag] && q.t > 1.5) { done[q.tag] = 1; for (const c of plain ? [] : SHOTS[q.tag] || []) { if (!touch || !c) { await page.evaluate((k) => window.__rescue.look(k), c); await page.waitForTimeout(c ? 120 : 260); await shot(`${q.tag}${c ? `-${c}` : ''}`); } } await page.evaluate(() => window.__rescue.look('')); }
       if (q.over || q.t > secs || Date.now() - t0 > (secs + 200) * 1000) break;
     }
     await page.waitForTimeout(1500); await shot('kart2');
     r = await page.evaluate(() => { const m = window.__game.mission, f = window.__rescue.frames.slice(30).sort((a, b) => a - b), x = m.result; return { ok: !!x?.ok, stars: x?.stars, score: x?.score, reason: x?.reason || (x ? '' : 'bitmedi'), time: Math.round(x?.time || window.__rescue.t), p50: f[f.length >> 1], p95: f[Math.floor(f.length * 0.95)], max: f[f.length - 1], long: f.filter((q) => q > 50).length }; });
-    r.load = load; r.late = await page.evaluate(() => window.__rescue.late());
+    r.load = load; r.late = await page.evaluate(() => window.__rescue.late()); [r.when, r.slow] = await page.evaluate(() => [window.__rescue.when, window.__rescue.slow]);
   } catch (e) { r = { ok: false, reason: `araç: ${e.message.split('\n')[0]}` }; await shot('hata').catch(() => {}); }
   if (!r.ok || errors.length) bad++;
   console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${name}  ${r.ok ? `${r.stars}★ ${r.score}` : r.reason} · ${r.time ?? '-'} sn · yükleme ${r.load?.toFixed(1)} sn · kare ${r.p50?.toFixed(1)}/${r.p95?.toFixed(1)} ms, en uzun ${r.max?.toFixed(0)}, 50 ms üstü ${r.long}${r.late?.length ? `, uçuşta derlenen: ${r.late.join(', ')}` : ''}${errors.length ? `\n   ${[...new Set(errors)].slice(0, 6).join('\n   ')}` : ''}`);

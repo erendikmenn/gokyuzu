@@ -212,7 +212,7 @@ for (const [map, M] of Object.entries(MAPS)) for (const { id: ac } of AIRCRAFT) 
     // back to the list: its row has the stars and the best; its board; its mission
     g.$('.gkf-back').click(); for (let k = 0; k < 4; k++) g.frame();
     const sub = g.row(id).querySelector('.gkf-sub').textContent;
-    say(`the row is done (${sub})`, c.panel.view === 'list' && g.row(id).classList.contains('done') && (e.def.kind === 'emergency' ? /^(En az|Önce|Hazır)/.test(sub) : c.tracked === id ? /^Hedef [\d.,]+ k?m/.test(sub) : sub.includes(fmtInt(r.score))));
+    say(`the row is done (${sub})`, c.panel.view === 'list' && g.row(id).classList.contains('done') && (e.def.kind === 'emergency' ? /^(En az|Önce|Hazır)/.test(sub) : c.tracked === id ? /^Hedef [\d.,]+\s?k?m/.test(sub) : sub.includes(fmtInt(r.score))));
     say('"Sıralama"', g.press(id, 'Sıralama') && c.panel.view === 'result' && g.text('.gkf-best')?.includes(fmtInt(r.score)));
     await settle();
     say('nothing is sent twice', posts.length === n + sent.length);

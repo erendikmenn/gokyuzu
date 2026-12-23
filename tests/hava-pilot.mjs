@@ -35,7 +35,7 @@ export function to(f, inp, p, v, { ab = false, over = 160, lag = 9, turn = null 
   fly(f, inp, bearing(0, 0, wx, wz), clamp(dy / Math.max(6, Math.min(d / 120, 30)), -45, ab ? 120 : 45) + (v ? v.y : 0), Math.hypot(wx, wz) / KT, { ab, gain: d < 400 && v ? 1.6 : 2.2, maxBank: d < 400 && v ? 30 : 60, lean: d < 400 && turn ? Math.atan((turn.x * -v.z + turn.z * v.x) / Math.hypot(v.x, v.z) / 9.8) / DEG : 0 });
 }
 
-/** The whole pilot: he reads the step he is in. opts.lazy: he rocks late and holds loosely. */
+/** The whole pilot: he reads the step he is in. opts.land: home from a false alarm he lands with the assisted flight. */
 export function pilot(opts = {}) {
   const st = {};
   let rockT = 0, was = null, broke = null, geared = false;
@@ -68,6 +68,11 @@ export function pilot(opts = {}) {
     if (type === 'air-break') {
       broke ??= f.heading - 100; fly(f, inp, broke, 45, 330, { maxBank: 65, ab: false }); return;
     }
+    if (type === 'air-home') {
+      const h = air.home, to = bearing(f.position.x, f.position.z, h.x, h.z);
+      if (o.def.land && opts.land && f.assist) { if (!f.assist.app && !f.onGround) f.assist.requestApproach(rt.world); if (f.assist.app || f.onGround) { inp.pitch = inp.roll = 0; if (f.onGround) { inp.throttle = 0; inp.brake = 1; } return; } }
+      fly(f, inp, to, clamp((h.y + 900 - f.position.y) * 0.1, -25, 10), 380, { maxBank: 60 }); return;
+    }
     if (type === 'air-join') { fly(f, inp, st.hdg ??= f.heading, 0, 290); return; }
     if (type === 'air-fuel') return;
     if (type === 'air-rock') {
@@ -80,7 +85,7 @@ export function pilot(opts = {}) {
     }
     // to the place he is shown; from behind and never through the aircraft
     const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v, d = c.pos.distanceTo(f.position);
-    const l = o.def.left ? (o.def.left[0] + o.def.left[1]) / 2 : 250, back = type === 'air-find' ? 500 : clamp(d - 700, 0, 900);
+    const l = o.def.left ? (o.def.left[0] + o.def.left[1]) / 2 : type === 'air-stay' ? 110 : 250, back = type === 'air-find' ? 500 : clamp(d - 700, 0, 900);
     to(f, inp, { x: c.pos.x - fx * back + fz * l, y: c.pos.y + 15, z: c.pos.z - fz * back - fx * l }, c.vel, { ab: d > 9000, turn: c.acc });
   };
 }

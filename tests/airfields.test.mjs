@@ -76,7 +76,10 @@ const tag = () => document.querySelector('.gkls-tag').textContent;
   map.open(); const before = draw(), n0 = note(); A.recordField('LTAZ'); const after = draw();
   check('the map: no mark and its old title before', before.length > 0 && !before.join().includes('✓') && n0 === 'rota planlama', before[0]);
   check('the map: ✓ and the count after', after.some((t) => t.endsWith(' ✓')) && note() === '1/81 meydan', `${after[0]} · ${note()}`);
-  useMap('ist'); draw(); check('the map: another map keeps its title', note() === 'rota planlama'); useMap('tr');
+  const { readFileSync } = await import('node:fs'), small = map.element.querySelector('.gkn-title').querySelector('small'), kept = () => small.classList.contains('gkn-been');
+  const phone = readFileSync(new URL('../src/ui/touch.js', import.meta.url), 'utf8'), counted = kept();   // (a phone's header hides the small print, but not the count)
+  useMap('ist'); draw(); check('the map: another map keeps its title', note() === 'rota planlama');
+  check('the map on a phone: the count stays, the old small print does not', counted && !kept() && phone.includes('.gkx-phone .gkn-title small:not(.gkn-been)')); useMap('tr');
 }
 { // storage
   for (const junk of ['', '{', 'null', '[]', '{"on":[1]}', '{"on":{"LTAC":5,"__proto__":"20261224","ltac":"20261224","LTBA":"20261224"}}']) { A.reload(); localStorage.setItem(A.STORE, junk); const n = A.countFields(runways); if (n !== (junk.includes('LTBA') ? 1 : 0)) check(`unreadable storage: ${junk}`, false, String(n)); }

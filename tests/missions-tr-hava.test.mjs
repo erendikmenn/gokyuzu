@@ -4,6 +4,7 @@
 import { missing, trWorld, flyMission, brief } from './tr-mission-flight.mjs';
 import { clumsy, fly, novice, pilot, to } from './hava-pilot.mjs';
 import { DEG, KT, clamp } from '../src/missions/util.js';
+import { missionById } from '../src/missions/tr/catalog.js';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
 let bad = 0;
@@ -89,7 +90,7 @@ if (args[0] === 'wrong') {
   r = await flyMission('tr-nobet', { world: W, params: { seed: 11 }, secs: 14, pilot: (f, inp, rt, t) => { if (rt.objective.cur.left > 0) seen.push(rt.objective.progress); inp.throttle = 1; } });
   say('rolls before the bell: told to wait', r.says.some((x) => /Alarm çalmadan/.test(x)), r.says.join(' | '));
   // rocks from behind: not seen
-  r = await flyMission('tr-kim', { world: W, secs: 200, pilot: (() => { const p = base(); let hold = 0; return (f, inp, rt, t) => { const c = rt.systems.air.find('kim'); if (rt.objective.def.type !== 'air-rock' || hold > 25) return p(f, inp, rt, t); hold += 1 / 60; const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v; to(f, inp, { x: c.pos.x - fx * 260 + fz * 60, y: c.pos.y, z: c.pos.z - fz * 260 - fx * 60 }, c.vel, { turn: c.acc }); seen.push(rt.objective.progress); }; })() });
+  r = await flyMission('tr-kim', { world: W, secs: 340, pilot: (() => { const p = base(); let hold = 0; return (f, inp, rt, t) => { const c = rt.systems.air.find('kim'); if (rt.objective.def.type !== 'air-rock' || hold > 25) return p(f, inp, rt, t); hold += 1 / 60; const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v; to(f, inp, { x: c.pos.x - fx * 260 + fz * 60, y: c.pos.y, z: c.pos.z - fz * 260 - fx * 60 }, c.vel, { turn: c.acc }); seen.push(rt.objective.progress); }; })() });
   say('behind it they do not see him: told to go ahead', r.says.some((x) => /görmüyorlar: öne geç/.test(x)) && r.result.ok, brief(r));
   // how they answer: late, and as gently as their aircraft allows
   for (const [id, who, lo, hi, g] of [['tr-telsiz', 'yolcu', 8, 16, 1.4], ['tr-kim', 'kim', 13, 24, 1.8], ['tr-gece-alarm', 'karanlik', 11, 24, 1.8]]) {
@@ -152,6 +153,49 @@ if (args[0] === 'odd') {
   let wrong = 0; for (let i = 0; i < 10; i++) { r.rt.resetFlight(); if (traffic(0).length !== a.crafts.length || traffic(0).some((x) => !a.crafts.includes(x.craft))) wrong++; } say('after "Tekrar dene" the radar shows the new aircraft only', wrong === 0, wrong);
   console.log(JSON.stringify(out)); process.exit(0);
 }
+/** What is told to the radio, when, and with which values; and what is written where nobody says it. */
+if (args[0] === 'radio') {
+  const W = trWorld({ fields: ['LTBF', 'LTBU', 'LTAP', 'LTBL', 'LTBY'] }), out = [], say = (name, ok, text = '') => out.push({ name, ok: !!ok, text: String(text) });
+  const { bearing } = await import('../src/missions/util.js');
+  const listen = async (id, o = {}) => {
+    const log = []; let on = false, now = 0, last = null;
+    const r = await flyMission(id, { world: W, secs: 620, ...o, watch: (f, rt, t) => {
+      now = t; last = f; const a = rt.systems.air; if (!on) { on = true; a.heard = (e, d) => { const at = rt.objective.target, c = a.crafts[0] || at; log.push({ e, t: now, d, up: !f.onGround, brg: c && bearing(f.position.x, f.position.z, (c.pos || c).x, (c.pos || c).z), km: c && Math.hypot((c.pos || c).x - f.position.x, (c.pos || c).z - f.position.z) / 1000, ft: c && (c.pos || c).y / 0.3048 }); }; }
+      o.watch?.(f, rt, t);
+    } });
+    return { r, log, names: log.map((x) => x.e).join(' '), of: (e) => log.find((x) => x.e === e) };
+  };
+  const list = (id) => missionById(id).build?.radio || missionById(id).radio;
+  let L = await listen('tr-gece-alarm', { pilot: pilot() });
+  say('night: alarm, the tower, where it is, who it is, their answer, stay, go home: in this order', L.r.result.ok && L.names === 'alarm takeoff contact-look identified answer stay recall', L.names);
+  const c = L.of('contact-look'); say('where it is: as it is at that moment', c && c.up && Math.abs(((c.d.brg - c.brg + 540) % 360) - 180) < 2 && Math.abs(c.d.km - c.km) < 0.4 && Math.abs(c.d.ft - c.ft) < 200, c && `${Math.round(c.d.brg)}°, ${c.d.km.toFixed(1)} km, ${Math.round(c.d.ft)} ft`);
+  say('the tower clears him while he still stands there', L.of('takeoff') && !L.of('takeoff').up && L.of('takeoff').t - L.of('alarm').t < 5, L.of('takeoff')?.t.toFixed(1));
+  say('one aircraft: "it has left", not "they have"', L.of('recall')?.d.n === 1);
+  say('nobody has a voice here: everything is written', ['BHM: tanımsız uçak', 'sahadan çıkana kadar yanında kal', 'ihlal riski kalktı'].every((x) => L.r.says.some((y) => y.includes(x))), L.r.says.join(' | '));
+  L = await listen('tr-alarm', { pilot: pilot() }); say('the first alert: nobody there after all, the wingman comes, home', L.r.result.ok && L.names === 'alarm takeoff wing-up contact-look false-alarm join home', L.names);
+  L = await listen('tr-kim', { pilot: pilot() }); say('who is this: no alarm, no tower in the air', L.r.result.ok && L.names === 'contact-look identified answer stay recall', L.names);
+  L = await listen('tr-refakat', { pilot: pilot() }); say('escort: stay with it, their answer, you may leave', L.r.result.ok && L.names === 'stay answer released', L.names);
+  let kept = 0, app = 0; const T = pilot();
+  L = await listen('tr-telsiz', { pilot: T, watch: (f, rt) => { if (rt.objective.def.type !== 'air-overfly' || !f.gearHandleDown) return; kept = f.assist?.app ? kept + 1 : 0; app = Math.max(app, kept); } });
+  say('the silent airliner: it follows him, you may leave', L.r.result.ok && L.names === 'contact-look lead-in released', L.names);
+  say('the wheels lowered as a signal are not taken for a landing', app < 10, `${app} frames`);
+  // a false alarm: over the field, or on the ground there
+  const none = { params: { seed: 32 } };
+  L = await listen('tr-nobet', { ...none, pilot: pilot() }); say('false alarm, home over the field', L.r.result.ok && L.names === 'alarm takeoff contact-look false-alarm cleared' && L.r.rows.some((x) => x[1] === 'meydanın üstünden'), `${L.names} · ${brief(L.r)}`);
+  const over = L.r.result.score;
+  L = await listen('tr-nobet', { ...none, pilot: pilot({ land: true }) }); say('… or landed there: more points', L.r.result.ok && L.names.endsWith('cleared landed') && L.r.result.score > over + 300 && L.r.result.stars === 3, `${L.names} · ${brief(L.r)}`);
+  // seen the second time; a wing tipped too little
+  const twice = pilot(); L = await listen('tr-nobet', { params: { seed: 11 }, pilot: (f, inp, rt, t) => { const a = rt.systems.air.crafts[0]; if (a && !twice.deaf && a.brain.signal && rt.objective.cur?.def.type === 'air-rock') { twice.deaf = 1; const go = a.brain.signal; let n = 0; a.brain.signal = (w) => { if (w === 'ask' && !n++) { a.brain.missed++; return; } go(w); }; } twice(f, inp, rt, t); } });
+  say('they did not see him: said, and again', L.r.result.ok && L.names.includes('no-answer answer'), L.names);
+  let shy = 0; const S = pilot(); L = await listen('tr-kim', { pilot: (f, inp, rt, t) => { S(f, inp, rt, t); const o = rt.objective; if (o.def.type === 'air-rock' && !o.asked && shy < 14) { shy += 1 / 60; inp.roll = clamp((8 * Math.sign(Math.sin(t * 2.4)) - f.roll) * 0.05, -0.5, 0.5); } } });
+  say('he tips the wings too little: told to bank more', L.r.result.ok && L.r.says.some((x) => /Daha çok yatır/.test(x)), L.r.says.join(' | '));
+  // leaves it alone on the way out: called back, the way does not count meanwhile
+  let gone = 0; const G = pilot(); L = await listen('tr-kim', { pilot: (f, inp, rt, t) => { if (rt.objective.def.type === 'air-stay' && gone < 30) { gone += 1 / 60; fly(f, inp, f.heading - 60, 0, 420); return; } G(f, inp, rt, t); } });
+  say('he leaves it on its way out: told to come back, and it still ends well', L.r.result.ok && L.r.says.some((x) => /yanına dön/.test(x)), L.r.says.join(' | '));
+  // every event a mission tells is on its list, and every flight that has a list says nothing else
+  for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-devriye', 'tr-refakat', 'tr-nobet']) say(`${id}: a list of what may be said`, Array.isArray(list(id)) && list(id).length > 1, list(id)?.join(' '));
+  console.log(JSON.stringify(out)); process.exit(0);
+}
 /** This file runs itself once per share of the flights, all at the same time. */
 if (args[0] === 'part') {
   const [, k, n, id] = args, W = trWorld({ fields: ['LTBF', 'LTAP', 'LTBU', 'LTBL', 'LTBY'] }), out = [];
@@ -174,7 +218,7 @@ const self = (...a) => new Promise((done, fail) => {
 });
 const parts = Array.from({ length: N }, (_, k) => self('part', k, N, ...args));
 const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 2], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['on 20261225', 'auto', '20261225', 2]].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
-const others = !args.length || args[0] === 'behaviour' ? Promise.all([self('wrong'), self('odd')]).then((x) => x.flat()) : [];
+const others = !args.length || args[0] === 'behaviour' ? Promise.all([self('wrong'), self('odd'), self('radio')]).then((x) => x.flat()) : [];
 for (const [name, stars, run] of tanks) {
   const r = await run;
   check(`tr-devriye, ${name}`, r.ok && r.stars === stars && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);

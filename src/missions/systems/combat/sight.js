@@ -2,7 +2,8 @@
 // (src/ui/mission-parts.js). Neither is there unless it has something to say: the box while the aircraft ahead is on the
 // screen and near, the warning while somebody sits behind the player.
 //   const sight = createSight(hud, { touch })
-//   sight.box(camera, pos | null, k)     every frame; k 0..1 = how much of the five seconds is done
+//   sight.box(camera, pos | null, k, on)     every frame; k 0..1 = the bar: how much of the five seconds is done, of his will gone, of the
+//                                            shot there; on = it counts this moment (the colour)
 //   sight.warn(text | '', k)             k 0..1 = how much the other one has
 import { injectCSS } from '../../../ui/styles.js';
 import { el } from '../../../ui/util.js';
@@ -14,7 +15,7 @@ const CSS = `
 .gkb-box i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 4px;
   clip-path: polygon(0 0, 28% 0, 28% 28%, 0 28%, 0 72%, 28% 72%, 28% 100%, 0 100%, 100% 100%, 72% 100%, 72% 72%, 100% 72%, 100% 28%, 72% 28%, 72% 0, 100% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); }
 .gkb-bar { position: absolute; left: -24px; top: -34px; width: 48px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
-.gkb-box.in .gkb-bar { visibility: visible; }
+.gkb-box.some .gkb-bar { visibility: visible; }
 .gkb-bar b, .gkb-warn b { display: block; height: 100%; width: 100%; transform-origin: left; background: currentColor; }
 .gkb-warn { position: absolute; left: 50%; bottom: 27%; transform: translateX(-50%); display: none; padding: 7px 14px 8px; border-radius: 11px; color: #ffb4a0; font-weight: 750; font-size: 14px; white-space: nowrap; text-align: center; }
 .gkb-warn.on { display: block; } .gkb-warn u { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; text-decoration: none; }
@@ -30,11 +31,11 @@ export function createSight(hud, { touch = false } = {}) {
   const warn = el('div', 'gkb-warn gkq-glass', root);
   warn.setAttribute('role', 'alert');
   const text = el('span', null, warn), fill = el('b', null, el('u', null, warn));
-  let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, lk = -1, shown = '', lw = -1;
+  let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, some = false, lk = -1, shown = '', lw = -1;
   addEventListener('resize', () => { W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; lx = -1; });
   const off = () => { if (on) { on = false; box.classList.remove('on'); } };
   return {
-    box(camera, p, k) {
+    box(camera, p, k, now = k > 0) {
       if (!camera || !p) return off();
       const e = camera.matrixWorldInverse.elements;
       const x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12], y = e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13], z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14];
@@ -43,7 +44,8 @@ export function createSight(hud, { touch = false } = {}) {
       if (Math.abs(nx) > 0.97 || Math.abs(ny) > 0.95) return off();
       const sx = (nx * 0.5 + 0.5) * W, sy = (-ny * 0.5 + 0.5) * H;
       if (Math.abs(sx - lx) >= 0.5 || Math.abs(sy - ly) >= 0.5) { lx = sx; ly = sy; box.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`; }
-      if (k > 0 !== inside) { inside = k > 0; box.classList.toggle('in', inside); }
+      if (now !== inside) { inside = now; box.classList.toggle('in', now); }
+      if ((now || k > 0) !== some) { some = !some; box.classList.toggle('some', some); }
       const q = Math.round(k * 48);
       if (q !== lk) { lk = q; bar.style.transform = `scaleX(${q / 48})`; }
       if (!on) { on = true; box.classList.add('on'); }

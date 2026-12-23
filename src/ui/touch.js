@@ -231,7 +231,7 @@ html.gk-touch .gkn-x kbd, html.gk-touch .gkn-hint span:last-child { display: non
 html.gk-touch .gkn-x { min-height: 40px; }
 html.gk-touch .gkn-ctl button { width: 42px; height: 42px; }
 html.gk-touch.gkx-phone .gkn-head { min-height: 44px; padding: 5px 8px 5px 12px; gap: 10px; }
-html.gk-touch.gkx-phone .gkn-title small, html.gk-touch.gkx-phone .gkn-hint { display: none; }
+html.gk-touch.gkx-phone .gkn-title small:not(.gkn-been), html.gk-touch.gkx-phone .gkn-hint { display: none; }
 html.gk-touch.gkx-phone .gkn-strip > span { min-width: 0; padding: 2px 6px; }
 html.gk-touch.gkx-phone .gkn-strip > span:nth-child(4) { display: none; }
 html.gk-touch.gkx-phone .gkn-side { flex-basis: clamp(200px, 34vw, 280px); }
