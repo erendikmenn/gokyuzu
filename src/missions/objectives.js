@@ -24,7 +24,7 @@
 //            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
 //            touchdown (each part 0..1 of the landing card × its weight)
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), near? (what to do when too far, default 'kuleye yaklaş'), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -340,7 +340,7 @@ class Orbit extends Objective {
     } else if (this.began) {
       if (this.inside && this.warnT <= 0) {
         this.warnT = 3;
-        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? 'Çok uzaklaştın: kuleye yaklaş' : 'Çok yakın: çemberi genişlet');
+        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? `Çok uzaklaştın: ${d.near || 'kuleye yaklaş'}` : 'Çok yakın: çemberi genişlet');
       }
       this.outT += s.dt;
       if (this.outT > (d.grace ?? 8) && this.swept > 0) {

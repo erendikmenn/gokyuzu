@@ -68,7 +68,7 @@ All values are Float64: 13,544 values (106 KB), in a SharedArrayBuffer when one 
 ## Commands and events
 
 - **Commands** (codes are stable; append only): command, reset, setAssist, engageNav, setRoute, failEngine,
-  failInject, failClear, failRandom, apTargets, clearPendingThrottle, assistApproach.
+  failInject, failClear, failRandom, apTargets, clearPendingThrottle, assistApproach, setWeather, setMass.
   - A record is 64 Float64. The codec carries number / bool / string id / reference / Vector3 and one object level
     (reset options: about 14 keys at most; missions use ≤ 3, gpu-resume 5).
   - A full ring throws instead of overwriting.
