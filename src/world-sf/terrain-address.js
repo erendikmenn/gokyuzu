@@ -31,7 +31,7 @@ export function fieldBoxes(runways, margin) {
  *  that no part of it stands above the pavement, and may be wrong by 4 mm per metre of distance; by 2 mm where the ground is
  *  drawn coarsely (coarseness, terrainError, above 1.2: phones, low and medium), or the pavement would float. */
 export const fieldNeedsFiner = (coarseness, err, distance) => err > (coarseness > 1.2 ? 0.002 : 0.004) * distance;
-export const fieldSink = (n, onField) => (n && n.children && onField(n) ? 1.15 * n.err : 0);
+export const fieldSink = (n, onField) => (n && (n.splits ?? n.children) && onField(n) ? 1.15 * n.err : 0);
 
 export function pinCovers(g, x0, z0, x1, z1, purpose) {
   if (purpose === 'airport' && g.cityOnly) return false;

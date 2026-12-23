@@ -621,7 +621,7 @@ export async function createTerrain(ctx) {
       pos[k * 3] = i * d; pos[k * 3 + 1] = h[s]; pos[k * 3 + 2] = j * d;
       const dx = h[s + 1] - h[s - 1], dz = h[s + NS] - h[s - NS];
       const nx = -dx, ny = 2 * d, nz = -dz;
-      const il = 127 / Math.hypot(nx, ny, nz);
+      const il = 127 / Math.sqrt(nx * nx + ny * ny + nz * nz);   // (hypot: slower, and garbage for every vertex)
       nor[k * 3] = Math.round(nx * il); nor[k * 3 + 1] = Math.round(ny * il); nor[k * 3 + 2] = Math.round(nz * il);
     }
     const low = fieldSink(n, onField), dry = (s) => !(n.wbits[s >> 3] >> (7 - (s & 7)) & 1);   // (the sea stays level)
@@ -795,7 +795,7 @@ export async function createTerrain(ctx) {
     n.lastUsed = frame;
     const d = distTo(n);
     let refine = false;
-    if (n.children) {
+    if (n.splits) {
       // (past 40 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
       const k = longView && d > 40000 ? K * (40000 / d) ** 2 : K;
       const sseG = n.err * k / d;

@@ -99,7 +99,8 @@ export function setImageLevels(t, normal, inset) {
 
 /**
  * Node objects over a tree. make(k) returns the fields of tile k; the node adds `k`, `parent` and `children` (null at a leaf;
- * reading it creates the four objects) and `kids` (the children if they exist already, for code that only looks after them).
+ * reading it creates the four objects), `kids` (the children if they exist already, for code that only looks after them) and
+ * `splits` (has it children at all? creates none: a flight asks this of every tile it draws and goes below few of them).
  */
 export function createNodes(t, make) {
   const known = new Map();
@@ -109,6 +110,7 @@ export function createNodes(t, make) {
       Object.assign(this, make(k));
       known.set(terrainKey(t.L[k], t.i[k], t.j[k]), this);
     }
+    get splits() { return this.kids !== null; }
     get children() {
       if (this.kids === undefined) this.kids = [0, 1, 2, 3].map((q) => new TerrainNode(t.first[this.k] + q, this));
       return this.kids;
