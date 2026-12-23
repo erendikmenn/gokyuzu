@@ -11,7 +11,7 @@
     performance.now = () => clock;
     window.requestAnimationFrame = (cb) => raf((ts) => { if (ts !== last) { last = ts; clock += cfg.dt * 1000; } cb(clock); });
   }
-  const F = window.__fly = { samples: [], events: [], frames: [], says: [], cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
+  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], strip: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
   const G = () => window.__game;
 
   // what the mission puts into the scene, told from the caller's file
@@ -40,8 +40,9 @@
       if (rt.phase === 'run' && !g.paused && !document.querySelector('.gkq-back.on')) {
         if (t0 == null) { t0 = now; F.t0real = real(); }
         w = look(f, rt, dt); const want = head.step(w, dt); hand.move(want); hadHands = true;
-        const pf = window.__perf?.frames; if (pf) { const q = pf[pf.length - 1]; if (q && q.i !== tick) { tick = q.i; F.frames.push([d.t, +q.cpu.toFixed(1), +q.dt.toFixed(1), q.linkCount || 0, Math.round((q.upBytes || 0) / 1024), q.draws || 0]); } }
+        const pf = window.__perf?.frames; if (pf) { const q = pf[pf.length - 1]; if (q && q.i !== tick) { tick = q.i; F.frames.push([d.t, +q.cpu.toFixed(1), +q.dt.toFixed(1), q.linkCount || 0, Math.round((q.upBytes || 0) / 1024), q.draws || 0]); if (q.linkCount && F.made.length < 40) F.made.push([d.t, ...whose(g, q.linkCount)]); } }
         const s = F.samples, l = s[s.length - 1];
+        if (d.t - (F.stripAt ?? -9) >= 1) { F.stripAt = d.t; strip(); }
         if (!l || d.t - l[0] >= 0.5) s.push([d.t, w.x, w.y, w.z, w.hdg, w.pitch, w.roll, w.kt, w.agl, w.vy, want.pitch, want.roll, want.lever ?? -1, rt.objectives.indexOf(rt.objective)].map((v) => +(+v).toFixed(2)));
       } else if (hadHands) { hand.letGo(); hadHands = false; }
     };
@@ -54,6 +55,18 @@
     return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute,
       at: f && [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], kt: f && Math.round(f.ias / 0.514444), crashed: !!f?.crashed, reason: f?.crashReason || '', notes: [...(F.head?.notes || [])], missing: [...(F.hand?.missing || [])], q: g?.quality?.name || g?.quality?.id };
   };
+
+  /** The mission's strip: a line of it that takes more than two lines, or runs over its neighbour or out of the strip. */
+  const strip = () => {
+    const o = document.querySelector('.gkq-obj'), p = document.querySelector('.gkq-prog'); if (!o || !o.clientWidth) return;
+    const lines = Math.round(o.clientHeight / (parseFloat(getComputedStyle(o).lineHeight) || 18)), over = o.scrollWidth > o.clientWidth + 1, a = o.textContent, box = o.closest('.gkq-strip')?.getBoundingClientRect(), r = p?.getBoundingClientRect(), out = r && r.width && box && (r.right > box.right + 1 || r.left < box.left - 1);
+    if ((lines > 2 || over || out) && !(F.strip[a]?.lines >= lines)) F.strip[a] = { lines, over, out: !!out, with: p?.textContent || '' };
+  };
+  /** The programs linked last and what is drawn with them: 'MeshStandardMaterial apron (airport/LTAC)'. */
+  const whose = (g, n) => g.renderer.info.programs.slice(-n).map((p) => {
+    const at = []; g.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (at.length < 3 && g.renderer.properties?.get(m).currentProgram === p) { const up = []; for (let q = o; q && up.length < 4; q = q.parent) if (q.name) up.push(q.name); at.push(`${m.name || m.type} on ${up.join(' < ') || o.type}`); } });
+    return `${p.name || p.type}: ${at.join(' | ') || 'nothing in the scene'}`;
+  });
 
   F.cost = (n = 20) => {
     const g = G(), r = g.renderer, gl = r.getContext?.(), px = new Uint8Array(4); if (!gl) return null;
@@ -70,8 +83,8 @@
   F.report = () => {
     const q = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : null, c = F.frames.map((f) => f[1]).sort((a, b) => a - b), d = F.frames.map((f) => f[2]).sort((a, b) => a - b);
     const g = G(), mem = performance.memory;
-    return { events: F.events, says: F.says, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
-      worst: F.frames.slice().sort((a, b) => b[1] - a[1]).slice(0, 8), links: F.frames.reduce((s, f) => s + f[3], 0), linkAt: F.frames.filter((f) => f[3]).slice(0, 12).map((f) => [f[0], f[3]]) },
+    return { events: F.events, says: F.says, strip: F.strip, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
+      worst: F.frames.slice().sort((a, b) => b[1] - a[1]).slice(0, 8), links: F.frames.reduce((s, f) => s + f[3], 0), linkAt: F.frames.filter((f) => f[3]).slice(0, 12).map((f) => [f[0], f[3]]), made: F.made },
     mission: { cpu: F.cpu.n ? +(F.cpu.mission / F.cpu.n).toFixed(3) : 0, max: +F.cpu.max.toFixed(1) }, programs: g.renderer?.info?.programs?.length, geometries: g.renderer?.info?.memory?.geometries, textures: g.renderer?.info?.memory?.textures, heap: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, realSec: F.t0real ? +((real() - F.t0real) / 1000).toFixed(1) : null };
   };
 })();

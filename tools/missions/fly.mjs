@@ -119,7 +119,8 @@ export function cardFit() {
 
 export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? 'ENDED' : R.result?.ok ? 'PASS ' : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
   + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
-  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '');
+  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
+  + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '');
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(O.out, { recursive: true });
