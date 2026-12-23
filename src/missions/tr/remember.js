@@ -292,7 +292,7 @@ const FLIGHTS = [
     build: (p) => {
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 26, az: 176 },   // (noon in the last days of December; a lower sun makes the snow look like sand)
         air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
           { type: 'pass', soft: true, ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
