@@ -2385,6 +2385,17 @@ def report_refuel(beacons, visitors, top, few=5):
     took = [(v, tens(q, 'tk')) for v, q in ends if tens(q, 'tk') is not None and num(q.get('cn'))]
     if took:
         print(f"  Bağlananın aldığı yakıt: {spread([(v, band(x)) for v, x in took], bands)}")
+    mine = [(v, q) for v, q in ends if q.get('as') == '0' and q.get('nr')]      # where those who flew themselves went wrong (third package)
+    steps_m, KT_STEPS = ('0-5', '5-20', '20-100', '100-500', '500-2000', '2000+'), ('0-10', '10-30', '30-60', '60+')
+    let_go = {'low': 'alçakta kaldı', 'high': 'fazla yükseldi', 'left': 'sola kaydı', 'right': 'sağa kaydı', 'far': 'geride kaldı', 'close': 'fazla yaklaştı', 'speed': 'hız farkı', 'touch': 'boma dokundu'}
+    for title, rows, order in (
+            ('Elle uçan, kumandayı aldığında uzaklık (m)', [(v, q.get('hr')) for v, q in mine if q.get('hr') in steps_m], steps_m),
+            ('Elle uçup bağlanamayanın en yakın geldiği yer (m)', [(v, q['nr']) for v, q in mine if not num(q.get('cn')) and q['nr'] in steps_m], steps_m),
+            ('Bom son kez neden ayrıldı', [(v, let_go[q['lr']]) for v, q in ends if q.get('lr') in let_go], tuple(let_go.values())),
+            ('Tankere çarpan', [(v, {'hull': 'gövdeye', 'boom': 'boma'}[q['hit']]) for v, q in ends if q.get('hit') in ('hull', 'boom')], ('gövdeye', 'boma')),
+            ('Tankere çarpanın hız farkı (kt)', [(v, q['vr']) for v, q in ends if q.get('hit') and q.get('vr') in KT_STEPS], KT_STEPS)):
+        if rows:
+            print(f'  {title}: {spread(rows, order)}')
     no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'wait': 'ikmal daha yükleniyordu', 'load': 'yüklenemedi'}
     vain = [(v, no.get(q.get('why'), 'diğer')) for v, q in of('no')]
     if vain:

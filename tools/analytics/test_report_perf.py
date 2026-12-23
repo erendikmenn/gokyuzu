@@ -207,6 +207,11 @@ with tempfile.TemporaryDirectory() as tmp:
     forged = [{'st': 'start', 'fl': '²', 'dk': '5-10'}, {'st': 'start', 'fl': '0' * 5000}, {'st': 'contact', 'sec': 'inf'}, {'st': 'contact', 'sec': '-1'}, {'st': 'end', 'why': '<b>', 'cn': 'inf', 'lo': 'inf', 'tk': '²'}, {'st': 'end', 'lo': '1e300', 'cn': '1', 'tk': '1' * 5000}, {'st': 'end', 'lo': 'nan'}]
     x = refuel(*[forged] * 5)
     check('refuelling: forged values are not read and stop nothing', 'kopan bağlantı 0\n' in x and 'yakıt:' not in x and '<b>' not in x and 'inf' not in x, x)
+    end = lambda **q: [{'st': 'start'}, {'st': 'end', 'as': '0', 'cn': '0', 'lo': '0', **q}]
+    x = refuel(*[end(why='crash', nr='5-20', hr='100-500', hit='hull', vr='30-60')] * 6, *[end(why='quit', nr='0-5', hr='100-500', cn='2', lo='2', lr='left')] * 5, *[end(why='quit', nr='100-500', hr='2000+')] * 5,
+               *[end(why='quit', nr='<b>', hr='²', lr='<i>', hit='x', vr='9')] * 5, [{'st': 'end', 'as': '1', 'why': 'quit', 'cn': '0', 'lo': '0', 'nr': '2000+'}])
+    check('refuelling: from where players fly themselves, how near they come, why the boom lets go, what they hit and how fast',
+          all(y in x for y in ('aldığında uzaklık (m): 100-500 11 · 2000+ 5\n', 'geldiği yer (m): 5-20 6 · 100-500 5\n', 'neden ayrıldı: sola kaydı 5\n', 'Tankere çarpan: gövdeye 6\n', 'hız farkı (kt): 30-60 6\n')) and '<' not in x, x)
     x = refuel([{'st': 'start'}, {'st': 'end', 'why': 'quit', 'as': '0', 'cn': '0', 'lo': '0'}])
     check('refuelling, only an older build: no empty lines', 'Yakıt ikmali: 1 kişi, 1 çağrı, bağlanan %0' in x and x.count('\n') == 3 and not refuel(), x)
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
