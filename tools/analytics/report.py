@@ -1189,7 +1189,7 @@ def report_approach_drops(beacons, visitors, min_people=5):
         stage, km = (' · '.join(f'{k} {n}' for k, n in by_people(p, min_people)) for p in (
             [(v, APP_STAGES.get(q['aa'], 'diğer')) for v, q in X], [(v, q['rd'] if q['rd'] in ('0-2', '2-5', '5-15', '15+') else 'diğer') for v, q in X if q.get('rd')]))
         if stage or km:
-            print(f"  {name}: aşama: {stage or '-'} · piste km: {km or '-'}")
+            print(f"  Yaklaşma yardımı, {name}: aşama: {stage or '-'} · piste km: {km or '-'}")
 
 
 def report_assist_off(beacons, visitors, top):
