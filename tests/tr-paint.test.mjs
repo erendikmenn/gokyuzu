@@ -6,6 +6,7 @@ import { LAYERS, SINK, liftOf } from '../src/world-sf/airports_ground.js';
 // Paint and pavement are cut into different triangles, and both follow the ground only at their corners. From a cockpit at
 // every runway end the paint has to stay above the pavement under it, as the shaders draw it (sinking close to the camera,
 // nearer in depth by layer); where it does not, a stripe has a gap.
+if (!existsSync('assets/tr/terrain/index.bin')) { console.log('SKIP tr-paint: no terrain'); process.exit(0); }
 const { fly } = loadRegionalTerrain(), EYE = 4.5, FAR = 170, STEP = 1.5;
 const TYPES = { f32: Float32Array, u16: Uint16Array, u32: Uint32Array, i16: Int16Array, u8: Uint8Array };
 const sinking = d => { const t = Math.min(1, Math.max(0, (d-SINK.from)/(SINK.to-SINK.from))); return 1-t*t*(3-2*t); };

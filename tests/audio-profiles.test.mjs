@@ -1,9 +1,11 @@
 // Every aircraft has an engine sound of its own, every loop a seamless window, and every tone one line through the crossfades.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 
-const manifest = JSON.parse(readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8'));
+const built = existsSync(new URL('../assets/audio/', import.meta.url));   // (assets/ is not in git)
+if (!built) console.log('SKIP the sound files the profiles and the weather name: no assets/audio');
+const manifest = built && JSON.parse(readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8'));
 const engine = (i, n1s, pow, ab = 0) => ({ i, n1: n1s, n1s, pow, ab, rev: 0, on: 1, lit: 1 });
 const jets = new Map();
 
@@ -13,12 +15,12 @@ for (const id of AIRCRAFT_IDS) {
   assert.equal(p.id, id);
   assert.equal(p.engines, spec.engines ?? 1, id + ' engine count');
   const loops = [...p.layers.map((l) => l.file), ...(p.alerts.systems || []).flatMap((mk) => Object.values(mk().loops || {}).map((l) => l.file))];
-  for (const file of loops) {
+  if (built) for (const file of loops) {
     const m = manifest[file];
     assert.ok(m?.m4a, `${id}: ${file} is not in the manifest`);
     assert.ok(m.loopStart > 0 && m.loopDur > 0.2, `${id}: ${file} has no loop window and would click at its seam`);
   }
-  for (const file of Object.values(p.shots)) assert.ok(manifest[file]?.m4a, `${id}: ${file} is not in the manifest`);
+  if (built) for (const file of Object.values(p.shots)) assert.ok(manifest[file]?.m4a, `${id}: ${file} is not in the manifest`);
   assert.equal(new Set(p.layers.map((l) => l.id)).size, p.layers.length, id + ' layer names');
 
   if (p.category !== 'fighter') continue;
@@ -38,7 +40,7 @@ for (const id of AIRCRAFT_IDS) {
   assert.ok(whine[0].gain(s, cold) > 0);
 }
 
-{ // ---- the weather (played by src/world-sf/weather-sound.js, which stays silent for a file the list does not name)
+if (built) { // ---- the weather (played by src/world-sf/weather-sound.js, which stays silent for a file the list does not name)
   const thunder = { near: [6, 8], mid: [9, 12], far: [10, 14] }, loops = { rain_glass: [8, 10], rain_outside: [8, 10], snow_glass: [6, 8] };
   const takes = (k) => (k === 'far' ? [''] : ['', '_2', '_3']).map((n) => `weather/thunder_${k}${n}`);
   for (const [k, [a, b]] of Object.entries(thunder)) for (const file of takes(k)) {
