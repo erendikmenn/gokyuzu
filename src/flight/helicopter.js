@@ -1624,7 +1624,10 @@ export class HelicopterModel {
           const px = this._pos.x + this.velocity.x * t, pz = this._pos.z + this.velocity.z * t;
           const py = this._pos.y + this.velocity.y * t - this._hStatic;
           let hgt = this._groundAt(world, px, pz);
-          if (world.getObstacleHeight) { const ob = world.getObstacleHeight(px, pz); if (Number.isFinite(ob)) hgt = Math.max(hgt, ob); }
+          if (world.getObstacleSpan) {   // passing well below a bridge deck is not a threat (as in fixedwing.js _lookAhead)
+            const sp = world.getObstacleSpan(px, pz);
+            if (sp && Number.isFinite(sp.top) && !(py < sp.bottom - 10)) hgt = Math.max(hgt, sp.top);
+          } else if (world.getObstacleHeight) { const ob = world.getObstacleHeight(px, pz); if (Number.isFinite(ob)) hgt = Math.max(hgt, ob); }
           if (py < hgt + 8) { danger = true; break; }
         }
       }
