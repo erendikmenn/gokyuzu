@@ -550,10 +550,41 @@ export async function compressModel(renderer, encoder, root, gentle = false) {
 /** The encoder where it is worth it and tested, else null: desktop classes with a real graphics card write BC7 / BC5, phones and tablets
  *  ASTC / EAC. (A software renderer would encode on the processor.) */
 export async function textureEncoder(renderer, quality) {
-  const cls = quality && quality.deviceClass;
+  const cls = quality && quality.deviceClass, hand = cls === 'phone' || cls === 'tablet';
   if (cls === 'software') return null;
-  const e = blockEncoder(renderer, cls === 'phone' || cls === 'tablet' ? 'astc' : 'bc');
-  return (await e.ready) ? e : null;
+  if (hand && !made.has(renderer) && !firstTry(renderer)) { made.set(renderer, NONE); report = 'al'; }
+  const family = hand ? 'astc' : 'bc', first = !made.has(renderer), e = blockEncoder(renderer, family), t0 = performance.now();
+  if (first && e !== NONE) e.ready.then((ok) => { e.over = true; report = `${family[0]}${ok ? 'k' : 'f'}${Math.round((performance.now() - t0) / 100) * 100}`; });
+  if (!hand || e.over) return (await e.ready) ? e : null;
+  if (e.late) return null;   // (one wait is enough; once it is through after all, `over`)
+  let timer = 0;
+  const ok = await Promise.race([e.ready, new Promise((r) => { timer = setTimeout(r, WAIT_MS, 'late'); })]);
+  clearTimeout(timer);
+  if (ok === 'late') { e.late = true; report = 'aw'; console.warn('[bc] the compiler takes too long: plain pictures'); return null; }
+  return ok ? e : null;
+}
+const WAIT_MS = 4000;   // a phone's or tablet's flight waits no longer for the encoder's programs: whole pictures instead
+let report = '';
+/** For the statistics (`te`): family a / b, then k = works, f = failed its test, both with the ms until that was known; w = waited in vain, l = left out (firstTry). */
+export const encoderReport = () => report;
+
+/**
+ * Phones and tablets: many kinds of driver, none of them tried by hand. The tab keeps a mark while the programs compile and are tested; a page that dies of
+ * it or loses its picture meanwhile leaves the mark, and the tab's next pages go without the encoder. (Every page starts it: such a phone
+ * lost every page, down to the last word of gpu-guard.js.)
+ */
+function firstTry(renderer) {
+  const KEY = 'gokyuzu.encoder', gl = renderer.getContext();
+  try {
+    if (sessionStorage.getItem(KEY)) return false;
+    sessionStorage.setItem(KEY, '1');
+  } catch { return true; }
+  let lost = false;
+  const clear = () => { if (!lost && !gl.isContextLost()) sessionStorage.removeItem(KEY); };
+  renderer.domElement?.addEventListener('webglcontextlost', () => { lost = true; }, { once: true });
+  globalThis.addEventListener?.('pagehide', clear, { once: true });
+  queueMicrotask(() => (made.get(renderer) || NONE).ready.then(clear));
+  return true;
 }
 const NONE = { ok: false, ready: Promise.resolve(false), stats: { jobs: 0 } };
 

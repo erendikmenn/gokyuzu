@@ -55,7 +55,7 @@ import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { compileShadows } from '../core/shadow-programs.js';
-import { textureEncoder } from '../core/gpu-bc.js';
+import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 
@@ -1390,6 +1390,7 @@ const invertedInput = {};
 // menu, the loading screen, the pause screen, the mission cards and the big map, and while parked with nothing moving.
 const pacer = createFramePacer({ deviceClass: quality.deviceClass, setting: params.has('fps') ? params.get('fps') : settings.fps, enabled: params.get('pace') !== '0' });
 state.pacing = pacer.stats;   // test hook
+state.encoder = encoderReport;   // (statistics)
 // performance telemetry (src/core/perf-telemetry.js): only where the statistics are on; ?perftel=0 switches it off (A/B)
 const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
 state.perf = perf;   // test hook

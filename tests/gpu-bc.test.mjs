@@ -2,7 +2,7 @@
 // nothing may mark them for a new upload (three would make an empty texture: black trees, black walls).
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, FAMILIES, glFormat } from '../src/core/gpu-bc.js';
+import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
 
 let bad = 0;
@@ -56,9 +56,16 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
 }
 // 3b. phones and tablets: ASTC and EAC, of the same size a block; the desktop's formats are not asked for there
 {
-  const asked = (deviceClass) => { const names = []; globalThis.WebGL2RenderingContext ||= class {}; const gl = new WebGL2RenderingContext(); return textureEncoder({ getContext: () => gl, extensions: { has: (n) => { names.push(n); return false; } } }, { deviceClass }).then((e) => [e, names.join(' ')]); };
+  const asked = (deviceClass) => { const names = []; globalThis.WebGL2RenderingContext ||= class { isContextLost() { return false; } }; const gl = new WebGL2RenderingContext(); return textureEncoder({ getContext: () => gl, extensions: { has: (n) => { names.push(n); return false; } } }, { deviceClass }).then((e) => [e, names.join(' ')]); };
   for (const cls of ['phone', 'tablet']) { const [e, names] = await asked(cls); check(`${cls}: asks for ASTC, none without it`, e === null && names === 'WEBGL_compressed_texture_astc', names); }
   { const [e, names] = await asked('desktop'); check('desktop: asks for BC7', e === null && names === 'EXT_texture_compression_bptc', names); }
+  // a page whose picture went (or that died) while the driver had the encoder: the tab's next pages do without; one that got through leaves nothing behind
+  const kept = new Map(); globalThis.sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  await asked('phone'); await null; check('phone: the mark goes once the test is over', kept.size === 0);
+  kept.set('gokyuzu.encoder', '1');
+  { const [e, names] = await asked('phone'); check('phone: not even asked after such a page', e === null && names === '' && encoderReport() === 'al' && kept.size === 1, names); }
+  { const [, names] = await asked('desktop'); check('desktop: asked all the same', names === 'EXT_texture_compression_bptc', names); }
+  delete globalThis.sessionStorage;
   const t = compressedTexture('bc7s', 512, 512, 10, 4, 'astc'), n = compressedTexture('bc5', 256, 256, 9, 0, 'astc');
   check('its colour pictures are ASTC 4x4, its two-channel ones EAC', t.format === THREE.RGBA_ASTC_4x4_Format && t.colorSpace === THREE.SRGBColorSpace && n.format === THREE.RG11_EAC_Format);
   check('the names the blocks are copied with', glFormat('bc7s', 'astc') === 0x93D0 && glFormat('bc7', 'astc') === 0x93B0 && glFormat('bc5', 'astc') === 0x9272 && glFormat('bc7s') === 0x8E8D && glFormat('bc5') === 0x8DBD);

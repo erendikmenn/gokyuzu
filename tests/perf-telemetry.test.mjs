@@ -234,7 +234,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
     dcl: 99999, tri: 99999, md: '60.60.60', q: 'medium', sw: 1, prc: 99, hz: 240, ub: 9999, mpx: 33.25, prg: 9999, pc: 999, geo: 99999, tx: 99999,
     gm: 99990, gs: '99990.99990.99990', hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
     a: 999, ac: 'a320neo', fps: 240, cap: 240, pr: '3.00', vw: 'c', lp: 1, zm: 1 };
-  const pl2 = { js: 999.9, mb: 995, lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', cpu: 5, bt: '75', ch: 1, as: 1 };
+  const pl2 = { te: 'ak99900', js: 999.9, mb: 995, lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', cpu: 5, bt: '75', ch: 1, as: 1 };
   const dev = { mt: '16', ct: 'bpreav', tq: 1, psc: 1, cbf: 1, cc: 1, hc: '9+', dm: '8', net: 'slow-2g', sd: 1, dl: '1-10', coi: 1, pso: 1, gk: 'none',
     wg: 1, wfl: 1, wa: 1, wv: 'imagination', war: 'blackwell-abcdef', wfb: 1, wf: 'tbeahfsdr', wcf: 'b', wd: 1 };
   const url = (t, d) => `/_e?${new URLSearchParams({ t, s: 'abcdefghijkl', n: '999', m: '9999.9', ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)])), mp: 'ist', v: '2026-12-07-abcdef1' })}`.length;

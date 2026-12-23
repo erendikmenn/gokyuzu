@@ -424,6 +424,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `prc` | pixel-ratio changes (dynamic resolution, quality) |
     | | `q` `sw` `mpx` `hz` | covariates: preset, shadows on, drawing buffer megapixels 1 / 2 / 4 / 8 / 8+ (coarse: with `pr` it must not give the window size), display refresh rounded to 30/48/60/75/90/100/120/144/165/240 |
     | `pl` | — | once per page, 35 s after its first flight frame (or at pagehide if shorter) |
+    | | `te` | the texture encoder (src/core/gpu-bc.js): family `b` (BC, desktops) / `a` (ASTC, phones and tablets), then `k` = works, `f` = failed its test, both with the ms until that was known (rounded to 100), `w` = the flight stopped waiting for its programs, `l` = left out because an earlier page of this tab lost its picture over it |
     | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
