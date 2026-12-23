@@ -64,8 +64,8 @@ export function explain(events, frames, { late = LATE, before = 12, start = null
     for (const t of threads) {
       let busy = 0; for (const e of t.top) { if (e.ts >= b) break; const x = Math.min(b, e.ts + e.dur) - Math.max(a, e.ts); if (x > 0) busy += x; }
       if (busy < 4000) continue;
-      const by = new Map(); for (const e of t.list) { if (e.ts >= b) break; if (e.ts + e.dur <= a || e.self < 300) continue; const n = said(e); by.set(n, (by.get(n) || 0) + Math.min(e.self, b - a)); }
-      who.push({ thread: t.name, busy: +(busy / 1000).toFixed(1), what: [...by].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([n, v]) => `${(v / 1000).toFixed(1)} ${n}`) });
+      const by = new Map(); for (const e of t.list) { if (e.ts >= b) break; if (e.ts + e.dur <= a || e.self < 300) continue; const n = said(e), v = Math.min(e.self, b - a), o = by.get(n) || [0, 0, 0]; o[0] += v; o[1]++; o[2] = Math.max(o[2], v); by.set(n, o); }
+      who.push({ thread: t.name, busy: +(busy / 1000).toFixed(1), what: [...by].sort((x, y) => y[1][0] - x[1][0]).slice(0, 6).map(([n, [v, k, m]]) => `${(v / 1000).toFixed(1)} ${n}${k > 1 ? ` ×${k}, ${(m / 1000).toFixed(1)} at most` : ''}`) });
     }
     return { t: +f.t.toFixed(0), dt: f.dt, cpu: f.cpu, up: f.up, links: f.links, who: who.sort((x, y) => y.busy - x.busy).slice(0, 6) };
   }) : [];
@@ -93,18 +93,18 @@ export function explain(events, frames, { late = LATE, before = 12, start = null
 
 /** The page's functions in [from, to] µs of a CPU profile: by their own time and with all they call, longest first (ms). */
 export function functionsIn(profile, from, to) {
-  const node = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map(), self = new Map(), all = new Map();
+  const node = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map(), self = new Map(), all = new Map(), rest = {};
   for (const n of profile.nodes) for (const c of n.children || []) up.set(c, n.id);
   const name = (n) => { const c = n.callFrame; return `${c.functionName || '(anonymous)'} ${c.url.replace(/^.*\//, '').replace(/\?.*$/, '')}:${c.lineNumber + 1}`; };
   let t = profile.startTime;
   profile.samples.forEach((id, i) => {
     t += profile.timeDeltas[i]; const next = profile.timeDeltas[i + 1] ?? 0; if (t < from || t >= to) return;
-    const n = node.get(id); if (/^\((idle|program)\)$/.test(n.callFrame.functionName)) return;
+    const n = node.get(id), nil = n.callFrame.functionName; if (nil === '(idle)' || nil === '(program)') { rest[nil] = (rest[nil] || 0) + next; return; }
     self.set(name(n), (self.get(name(n)) || 0) + next);
     const seen = new Set(); for (let k = id; k !== undefined; k = up.get(k)) { const m = name(node.get(k)); if (!seen.has(m)) { seen.add(m); if (!m.startsWith('(root)')) all.set(m, (all.get(m) || 0) + next); } }
   });
   const top = (m, k) => [...m].sort((x, y) => y[1] - x[1]).slice(0, k).filter(([, v]) => v >= 800).map(([n, v]) => `${(v / 1000).toFixed(1)} ${n}`);
-  return { self: top(self, 10), all: top(all, 22) };
+  return { self: top(self, 10), all: top(all, 22), program: +((rest['(program)'] || 0) / 1000).toFixed(1), idle: +((rest['(idle)'] || 0) / 1000).toFixed(1) };   // (program: the browser's own code, not the page's)
 }
 
 async function flight(browser, page) {
