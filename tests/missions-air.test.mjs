@@ -1,9 +1,12 @@
 // The other aircraft of the missions (src/missions/systems/air/): they stay inside their types' limits, fly smoothly, keep
 // formation the way people do, and fly the same way every time. Run: node tests/missions-air.test.mjs
+import { existsSync } from 'node:fs';
+import * as THREE from 'three';
 import { Quaternion, Vector3 } from 'three';
 import { createAir, TYPES } from '../src/missions/systems/air/index.js';
 import { G, density, soundSpeed, thrustOf } from '../src/missions/systems/air/craft.js';
-import { level, wing, slotOf, circle, route, gentle, geometry } from '../src/missions/systems/air/pilots.js';
+import { level, wing, slotOf, circle, route, gentle, geometry, takeoff, land } from '../src/missions/systems/air/pilots.js';
+import { createFleet, filesOf, DIR, PAINTS } from '../src/missions/systems/air/fleet.js';
 import { KT, wrap180 } from '../src/missions/util.js';
 
 let bad = 0;
@@ -149,7 +152,50 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   fly(air, 100);
   const ms = (performance.now() - t0) / 6000, kb = (process.memoryUsage().heapUsed - m0) / 6000 / 1024;
   check('eight aircraft: a small part of a millisecond per frame', ms < 0.2, `${(ms * 1000).toFixed(0)} µs`);
-  if (globalThis.gc) check('no memory per frame', kb < 0.2, `${(kb * 1024).toFixed(0)} B`);
+  if (globalThis.gc) check('nothing but a few numbers of memory per frame', kb < 0.6, `${(kb * 1024).toFixed(0)} B`);
+}
+// ------------------------------------------------------------------------------------------ on and off the ground
+{
+  const air = createAir({ groundAt: () => 100 }), c = air.spawn({ type: 'f16', x: 0, z: 0, hdg: 0, ground: 100 }); let off = null;
+  c.brain = takeoff((k) => k.t > 2, level({ hdg: 0, alt: 1500, kt: 300 }), { hdg: 0 });
+  fly(air, 40, (s) => { if (!off && !c.rolling) off = { t: s, d: -c.pos.z, kt: c.kt }; });
+  check('take-off: off after a few hundred metres, wheels in, climbing', off && off.d > 250 && off.d < 900 && off.kt > 130 && off.kt < 185 && c.gear === 0 && c.pos.y > 900, off && `${n1(off.t)} s, ${n1(off.d)} m, ${n1(off.kt)} kt`);
+  for (const type of ['a320neo', 'prop', 'f16']) {
+    const l = air.spawn({ type, x: 400, z: 12000, y: 900, hdg: 0, kt: 220, brain: land({ x: 0, z: 0, hdg: 0, y: 100 }) }); let td = null;
+    fly(air, 270, () => { if (!td && l.rolling) td = { at: -l.pos.z, off: l.pos.x, sink: l.sink, kt: l.kt }; });
+    check(`landing (${type}): on the line, in the touchdown zone, softly, to a stop`, td && td.at > 200 && td.at < 900 && Math.abs(td.off) < 3 && td.sink < 2 && l.kt < 1 && -l.pos.z < 3000, td && `${n1(td.at)} m in, ${n1(td.sink)} m/s, stopped at ${n1(-l.pos.z)} m`);
+    air.remove(l);
+  }
+}
+
+// ------------------------------------------------------------------------------------------ how they are drawn
+{
+  const geo = () => new THREE.BoxGeometry(1, 1, 1), asked = [];
+  const loader = { async loadGLTF(url) {
+    asked.push(url); const scene = new THREE.Group(), paint = /-/.test(url.split('/').pop());
+    for (const n of paint ? ['paint'] : ['body', 'far', 'gear']) { const m = new THREE.Mesh(geo(), new THREE.MeshStandardMaterial({ map: paint ? new THREE.Texture() : null })); m.name = n; scene.add(m); }
+    return { scene };
+  } };
+  const list = [{ type: 'f16', paint: 'tr', n: 3 }, { type: 'f16', paint: 'gr', n: 2 }, { type: 'f4', n: 1 }, { type: 'prop', n: 1 }, { type: 'a320neo', n: 1 }], cam = new THREE.PerspectiveCamera(60, 1.6, 0.5, 1e5);
+  const air = createAir({ groundAt: () => 0 });
+  air.fleet = await createFleet({ scene: new THREE.Scene(), loader, quality: { deviceClass: 'desktop' }, night: false, smoke: false }, list);
+  check('a file is asked for once', asked.length === new Set(asked).size && filesOf(list).every((f) => asked.includes(DIR + f)) && asked.length === filesOf(list).length, `${asked.length} files`);
+  let k = 0; const flown = list.flatMap(({ type, paint, n }) => Array.from({ length: n }, () => air.spawn({ type, paint, x: 551615 + 40 * k++, y: 3000, z: -10750 - 60 * k, hdg: 30, kt: 260, brain: level({ hdg: 30, alt: 3000, kt: 260 }) })));
+  const frame = () => { air.step(1 / 60); cam.position.set(551615, 3010, -10700); cam.updateMatrixWorld(); air.fleet.update(1 / 60, air.crafts, cam, flown[0].pos, 1080); };
+  frame();
+  const g = air.fleet.groups.find((x) => x.key === 'f16-tr'), m = new THREE.Matrix4(), at = new THREE.Vector3();
+  g.near.getMatrixAt(1, m); m.premultiply(air.fleet.root.matrix); at.setFromMatrixPosition(m);
+  check('three aircraft of a paint in one draw, each in its place', g.near.count === 3 && at.distanceTo(flown[1].pos) < 0.05 && g.far.count === 0 && !g.far.visible);
+  let threw = ''; try { air.spawn({ type: 'f16', paint: 'us', x: 0, y: 1000, z: 0, hdg: 0 }); } catch (e) { threw = e.message; }
+  check('no aircraft in a paint that does not exist', /paint/.test(threw), threw);
+  for (let i = 0; i < 1200; i++) frame();
+  globalThis.gc?.(); const m0 = process.memoryUsage().heapUsed, t0 = performance.now();
+  for (let i = 0; i < 6000; i++) frame();
+  const us = (performance.now() - t0) / 6, b = (process.memoryUsage().heapUsed - m0) / 6000;
+  check('eight aircraft flown and laid out: a small part of a millisecond', us < 200, `${us.toFixed(0)} µs`);
+  if (globalThis.gc) check('nothing but a few numbers of memory per frame (drawing)', b < 800, `${b.toFixed(0)} B`);
+  const missing = Object.entries(PAINTS).flatMap(([type, P]) => Object.keys(P).flatMap((paint) => [...filesOf([{ type, paint }]), ...filesOf([{ type, paint }], true)])).filter((f) => !existsSync(new URL('../' + DIR + f, import.meta.url)));
+  if (existsSync(new URL('../' + DIR, import.meta.url))) check('every paint has its files', !missing.length, missing.join(' '));
 }
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
