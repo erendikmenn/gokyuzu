@@ -56,7 +56,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // flags), so the loading screen's pre-warm (main.js: compileAsync of the scene, hidden objects included) links their
   // programs and the real materials find them in three.js' program cache. Never drawn, never disposed (disposing would
   // release the programs).
-  let prewarmGroup = null, prewarmMake = null, prewarmTimer = 0;
+  let prewarmGroup = null, prewarmMake = null, prewarmTimer = 4;   // (s: not in the moment everything else begins with the flight)
   const prewarmLater = [], PREWARM_R = 15000;
   onProgress(0.05, 'Gökyüzü ve ışık');
   // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages. Started
@@ -178,7 +178,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  let updateTime = 0, sweepIn = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
+  let updateTime = 0, sweepIn = 0, shipsIn = 2, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
   const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
     slowLine: ctx.slowLine,
@@ -218,7 +218,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       environment.update(dt, cam);
       terrain.update(dt, cam);
       // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
-      if (ctx.playable && shipsWanted) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
+      if (ctx.playable && shipsWanted && (shipsIn -= dt) <= 0) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },
