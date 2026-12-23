@@ -245,7 +245,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const cls = phase === 'run' && rem != null ? (rem < 15 ? 'hot' : rem < 40 ? 'warn' : '') : '';
       if (cls !== timeCls) { setCls(time, 'warn', cls === 'warn'); setCls(time, 'hot', cls === 'hot'); timeCls = cls; }
       if (!o) { s3.classList.remove('on'); return; }
-      if (o !== lastObj) { lastObj = o; objEl.textContent = o.label; }
+      if (o !== lastObj || objEl.textContent !== o.label) { lastObj = o; objEl.textContent = o.label; }      // (a step's words may change on the way)
       if (progEl.textContent !== o.progress) progEl.textContent = o.progress;
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
