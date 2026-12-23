@@ -917,12 +917,12 @@ pub unsafe extern "C" fn gk_he_reset(h: *mut HeHandle, x: f64, z: f64, heading: 
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_he_set_weather(h: *mut HeHandle, on: i32, wind_from_deg: f64, wind_kt: f64, gust_kt: f64, turbulence: f64,
-    oat_dev_c: f64, seed: f64, clouds: i32, clouds_seed: i32, places: *const f64, n: usize) {
+    oat_dev_c: f64, seed: f64, clouds: i32, clouds_seed: i32, clouds_share: f64, places: *const f64, n: usize) {
     let hd = he(h);
     hd.model.events.clear();
     hd.model.set_weather(if on != 0 {
         Some(gokyuzu_fdm::weather::WeatherCfg::normalized(wind_from_deg, wind_kt, gust_kt, turbulence, oat_dev_c, seed))
-    } else { None }, clouds_from(clouds, clouds_seed, places, n));
+    } else { None }, clouds_from(clouds, clouds_seed, clouds_share, places, n));
     hd.publish();
 }
 
@@ -1076,20 +1076,20 @@ pub unsafe extern "C" fn gk_fw_set_assist(h: *mut FwHandle, on: i32) -> i32 {
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_set_weather(h: *mut FwHandle, on: i32, wind_from_deg: f64, wind_kt: f64, gust_kt: f64, turbulence: f64,
-    oat_dev_c: f64, seed: f64, clouds: i32, clouds_seed: i32, places: *const f64, n: usize) {
+    oat_dev_c: f64, seed: f64, clouds: i32, clouds_seed: i32, clouds_share: f64, places: *const f64, n: usize) {
     let hd = fw(h);
     hd.model.events.clear();
     hd.model.set_weather(if on != 0 {
         Some(gokyuzu_fdm::weather::WeatherCfg::normalized(wind_from_deg, wind_kt, gust_kt, turbulence, oat_dev_c, seed))
-    } else { None }, clouds_from(clouds, clouds_seed, places, n));
+    } else { None }, clouds_from(clouds, clouds_seed, clouds_share, places, n));
     hd.publish();
 }
 /// The clouds of a weather (weather.js `clouds`): kind 0 = none, else CLOUD_KINDS' number from 1; `places` = n numbers, x z r y of each place kept clear.
 /// # Safety
 /// `places` holds n numbers (null for none).
-unsafe fn clouds_from(kind: i32, seed: i32, places: *const f64, n: usize) -> Option<gokyuzu_fdm::weather::CloudsCfg> {
+unsafe fn clouds_from(kind: i32, seed: i32, share: f64, places: *const f64, n: usize) -> Option<gokyuzu_fdm::weather::CloudsCfg> {
     let d = if places.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(places, n) };
-    gokyuzu_fdm::weather::CloudsCfg::new(kind, seed, gokyuzu_fdm::weather::CloudsCfg::places(d))
+    gokyuzu_fdm::weather::CloudsCfg::new(kind, seed, share, gokyuzu_fdm::weather::CloudsCfg::places(d))
 }
 /// assist.requestApproach() (world = the bound world). 1 = an approach started.
 /// # Safety

@@ -514,7 +514,8 @@ impl FixedWing {
     /// Weather (fixedwing.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
     pub fn set_weather(&mut self, cfg: Option<WeatherCfg>, clouds: Option<CloudsCfg>) {
         let size = 0.5 * self.s.span + 3.0 * self.s.chord;
-        self.wx = cfg.map(|c| Weather::new(c, clouds, size));
+        let was = self.wx.take();
+        self.wx = cfg.map(|c| Weather::new(c, clouds, size, was));
         self.pp.oat_k = match cfg { Some(c) => oat_thrust_factor(c.oat_dev_c, self.fighter), None => 1.0 };
     }
 
@@ -544,7 +545,7 @@ impl FixedWing {
         sys.reverser_cmd = false; sys.canopy_cmd = false; sys.canopy = 0.0; sys.alt_flaps = false; sys.autobrake = AB_OFF; sys.autobrake_active = false;
         sys.rto_armed = false; sys.brake = 0.0; sys.lever_lock = false;
         self.pp.set_spool(0.0, 0.0);
-        if let Some(wx) = self.wx.as_mut() { wx.reset(); }
+        if let Some(wx) = self.wx.as_mut() { wx.reset(); if wx.air.is_some() { self.low_speed_t = 0.0; } }
         let airborne = matches!(start.altitude, Some(a) if is_finite(a));
         if !airborne { self.reset_ground(start, w, heading, opts); } else { self.reset_air(start, w, heading, opts); }
         self.prev_pos = self.pos; self.prev_quat = self.quat;

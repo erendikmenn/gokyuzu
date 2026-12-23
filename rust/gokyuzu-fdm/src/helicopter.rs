@@ -973,7 +973,8 @@ impl HelicopterModel {
     pub fn set_weather(&mut self, cfg: Option<WeatherCfg>, clouds: Option<CloudsCfg>) {
         let was_windy = self.wx.as_ref().map_or(false, |w| w.windy);
         let size = 2.0 * self.p.r;
-        self.wx = cfg.map(|c| Weather::new(c, clouds, size));
+        let was = self.wx.take();
+        self.wx = cfg.map(|c| Weather::new(c, clouds, size, was));
         self.oat_k = match cfg { Some(c) => clamp(1.0 - 0.008 * c.oat_dev_c, 0.7, 1.05), None => 1.0 };   // turboshaft power vs OAT
         // moving air on / off only (a calm setting changes no sensor)
         if was_windy || self.wx.as_ref().map_or(false, |w| w.windy) { self.sample_sens(); }

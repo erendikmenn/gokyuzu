@@ -292,15 +292,17 @@ const S = {
     r.weather({ windFromDeg: 60, windKt: 15, turbulence: 'light', oatDevC: -10, seed: 7 });
     S.landing(r, spec);
   },
-  // the air of the clouds (weather.js `clouds`): through a thunderstorm at 21,000 ft on the autopilot, again low through its rain and its
-  // microburst by hand, the clouds off in the air
+  // the air of the clouds (weather.js `clouds`): through a thunderstorm at 21,000 ft on the autopilot while the air goes and
+  // comes back, again low through its rain and its microburst by hand, the clouds off in the air
   storm(r, spec) {
     const s = stormAhead(1);
     r.weather({ clouds: s.clouds });
     r.reset({ ...s.start(9000), altitude: 6400 }, {});
     const inp = input({ throttle: isFighter(spec) ? 0.6 : 0.85 });
     r.command('autopilot');
-    r.fly(60, inp);
+    r.fly(40, inp);
+    for (const share of [0.2, 0, 1]) { r.weather({ clouds: { ...s.clouds, share } }); r.fly(5, inp); }
+    r.fly(10, inp);
     r.reset({ ...s.start(6000, true), altitude: 700 }, {});
     r.fly(35, inp, (t, f, inp) => { inp.pitch = pitchStick(f, 4); inp.roll = rollStick(f, 0); });
     r.weather(null);

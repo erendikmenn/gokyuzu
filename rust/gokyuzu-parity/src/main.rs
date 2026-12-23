@@ -198,7 +198,7 @@ pub fn clouds(c: &Json) -> Option<CloudsCfg> {
     let kind = CLOUD_KINDS.iter().position(|n| Some(*n) == k.s("kind"))? as i32 + 1;
     let mut d = Vec::new();
     if let Json::Arr(a) = k.get("keepClear") { for p in a { for f in ["x", "z", "r", "y"] { d.push(p.f_or(f, 0.0)); } } }
-    CloudsCfg::new(kind, k.f_or("seed", 0.0) as i32, CloudsCfg::places(&d))
+    CloudsCfg::new(kind, k.f_or("seed", 0.0) as i32, k.f_or("share", 1.0), CloudsCfg::places(&d))
 }
 
 fn main() {

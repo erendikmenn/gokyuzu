@@ -281,7 +281,8 @@ const S = {
     r.reset({ ...s.start(4000, true), altitude: 500, speed: 60 });
     const inp = input({ throttle: r.f.pendingThrottle });
     r.command('autopilot');
-    r.fly(80, inp);
+    r.fly(60, inp);
+    for (const share of [0.2, 0, 1]) { r.weather({ clouds: { ...s.clouds, share } }); r.fly(5, inp); }
     r.reset({ ...s.start(900, true), altitude: ELEV + 40, speed: 0 });
     inp.throttle = r.f.pendingThrottle;
     r.command('autopilot');

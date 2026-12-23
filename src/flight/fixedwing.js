@@ -270,6 +270,7 @@ export class FixedWingModel {
     sys.rtoArmed = false; sys.brake = 0; sys.leverLock = false;
     this.pp.setSpool(0);
     if (this._wx) weatherReset(this._wx);
+    if (this._wx && this._wx.air) this._lowSpeedT = 0;
     const airborne = start.altitude != null && Number.isFinite(start.altitude);
     if (!airborne) this._resetGround(start, world, heading, opts);
     else this._resetAir(start, world, heading, opts);
@@ -299,7 +300,7 @@ export class FixedWingModel {
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
-    this._wx = n ? makeWeather(n, 0.5 * this.spec.span + 3 * this.spec.chord) : null;
+    this._wx = n ? makeWeather(n, 0.5 * this.spec.span + 3 * this.spec.chord, this._wx) : null;
     this.pp.oatK = n ? oatThrustFactor(n.oatDevC, this.fighter) : 1;
     return n;
   }
@@ -636,7 +637,7 @@ export class FixedWingModel {
       _Tb.z += -qS * b * Cl;
       _Tb.y += -qS * b * Cn;
       if (air) {
-        // air that rises more under one wing, or under the nose, turns the aircraft as a roll or pitch rate of its own would (MIL-F-8785C 3.7.3:
+        // air that rises more under one wing, or under the nose, turns the aircraft as a roll or pitch rate of its own would (the p and q gusts of MIL-F-8785C:
         // p, q gusts); the control laws see only what the gyros measure of it
         const Vs = 2 * Math.max(V, 20);
         _Tb.z += -qS * b * (spec.aero.Clp ?? -0.4) * ((air.gx * _right.x + air.gz * _right.z) * b) / Vs;

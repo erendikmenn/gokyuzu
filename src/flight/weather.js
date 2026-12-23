@@ -5,7 +5,7 @@
 //   model.setWeather({ windFromDeg, windKt, gustKt, turbulence, oatDevC, seed, clouds })   null / undefined: off (bit-identical
 //   to the model without weather: no new arithmetic runs)
 //
-// clouds: { kind, seed, keepClear } = the air of the clouds in the picture (weather-field.js; docs/visual/hava.md "The air"): draughts, gusts,
+// clouds: { kind, seed, keepClear, share } = the air of the clouds in the picture (weather-field.js; docs/visual/hava.md "The air"): draughts, gusts,
 // microbursts, rain on the runway. It is added to the wind; without it nothing below `the air of the clouds` runs.
 //
 // Wind is given at 10 m AGL (the METAR height) and grows with the 1/7 power law up to 300 m AGL, constant above.
@@ -24,7 +24,7 @@ export const CLOUD_KINDS = ['parcali', 'kapali', 'yagmur', 'firtina'];
 /** The clouds of a setting as plain numbers (they go to a worker and into the core), or null: a sheet for tests has no air of its own. */
 function normalizeClouds(c) {
   if (!c || !CLOUD_KINDS.includes(c.kind)) return null;
-  return { kind: c.kind, seed: num(c.seed) | 0, keepClear: (c.keepClear || []).slice(0, 1000).map((p) => ({ x: num(p.x), z: num(p.z), r: num(p.r), y: num(p.y) })) };
+  return { kind: c.kind, seed: num(c.seed) | 0, share: c.share === undefined ? 1 : clamp(num(c.share), 0, 1), keepClear: (c.keepClear || []).slice(0, 1000).map((p) => ({ x: num(p.x), z: num(p.z), r: num(p.r), y: num(p.y) })) };
 }
 
 /** Plain weather settings from user input (strings for the turbulence level allowed); null when `cfg` is empty. */
@@ -46,8 +46,11 @@ function hiSigma(t) {
   return 3 + ((t - 0.67) / 0.33) * 3;
 }
 
-/** Weather state from normalized settings (see normalizeWeather). `size`: over how many metres of air the aircraft takes the mean (airAdvance). */
-export function makeWeather(n, size = 20) {
+/**
+ * Weather state from normalized settings (see normalizeWeather). `size`: over how many metres of air the aircraft takes the mean (airAdvance). `was`: the
+ * weather before it, in flight: the same clouds go on where they are and only their share changes; new ones begin with none of it and grow (airAdvance).
+ */
+export function makeWeather(n, size = 20, was = null) {
   const W = n.windKt * KT, d = n.windFromDeg * DEG;
   const w = {
     windFromDeg: n.windFromDeg, windKt: n.windKt, gustKt: n.gustKt, turbulence: n.turbulence, oatDevC: n.oatDevC, seed: n.seed,
@@ -57,12 +60,16 @@ export function makeWeather(n, size = 20) {
     w20: Math.max(45 * KT * n.turbulence, 0.93 * W),                      // low-altitude σw = 0.1·W20
     sigHi: hiSigma(n.turbulence),
     turbOn: false, windy: false, s: 0, gu: 0, gv: 0, gw: 0, gx: 0, gy: 0, gz: 0,
-    air: n.clouds ? makeAir(n.clouds, size) : null,
+    air: null,
   };
   w.turbOn = n.turbulence > 0 || w.sigU0 > 0;
-  w.windy = n.windKt > 0 || n.gustKt > 0 || n.turbulence > 0 || w.air !== null;   // (moving air: the autopilot's wind laws; an OAT- / seed-only setting is still air)
+  w.windy = n.windKt > 0 || n.gustKt > 0 || n.turbulence > 0 || !!n.clouds;   // (moving air: the autopilot's wind laws; an OAT- / seed-only setting is still air)
   w.steady = n.windKt > 0 || w.turbOn;   // (a wind besides the clouds' air)
   weatherReset(w);
+  if (n.clouds) {
+    w.air = was && was.air && sameClouds(was.air.of, n.clouds) ? was.air : makeAir(n.clouds, size);
+    w.air.share = n.clouds.share;
+  }
   return w;
 }
 
@@ -134,25 +141,35 @@ export function windAt(w, agl, out) {
 // ---- the air of the clouds ----
 /** The field is read this often (s): 8 m of flight at 250 m/s, where its smallest eddy measures 23 m (46 m from crest to crest); in between lies a straight line. */
 const EVERY = 1 / 20;
+/** The whole of that air comes or goes within this time (s): when the picture loses its clouds in flight, and near a tanker (clouds.js). */
+const FADE = 3;
 /** The gusts pass a standing aircraft at that speed (weather-field.js DRIFT, m/s). */
 const DRIFT_V = 8;
 const place = () => ({ x: 0, y: 0, z: 0, gx: 0, gz: 0, shake: 0, cloud: 0, rain: 0, snow: 0, ice: 0 });
 
 function makeAir(clouds, size) {
   return {
-    field: createWeatherField(clouds), size, raw: place(), from: place(), to: place(), k: 0, n: 0, t: 0, px: 0, py: 0, pz: 0,
+    of: clouds, field: createWeatherField(clouds), size,
+    share: 1, ease: 0,       // how much of this air is wanted, and how much there is: a change takes a few seconds (FADE), a reset none
+    raw: place(), from: place(), to: place(), k: 0, n: 0, t: 0, px: 0, py: 0, pz: 0,
     x: 0, y: 0, z: 0,        // the air's velocity as the whole aircraft feels it (m/s)
     gx: 0, gz: 0,            // and how its rise changes to the east and to the south (1/s)
     grip: 1,                 // what the wet ground leaves of the tyres' grip
     rime: 0,                 // ice on the airframe, 0 .. 1
+    shake: 0,                // how rough it is (weather-field.js), for the autopilot's speed
   };
 }
-function airReset(A) { A.k = 0; A.n = 0; A.t = 0; A.x = 0; A.y = 0; A.z = 0; A.gx = 0; A.gz = 0; A.grip = 1; A.rime = 0; }
+/** The same clouds, whatever their share. */
+function sameClouds(a, b) {
+  return a.kind === b.kind && a.seed === b.seed && a.keepClear.length === b.keepClear.length
+    && a.keepClear.every((p, i) => { const q = b.keepClear[i]; return p.x === q.x && p.z === q.z && p.r === q.r && p.y === q.y; });
+}
+function airReset(A) { A.ease = A.share; A.k = 0; A.n = 0; A.t = 0; A.x = 0; A.y = 0; A.z = 0; A.gx = 0; A.gz = 0; A.grip = 1; A.rime = 0; A.shake = 0; }
 
 /** A start at place p, agl m over the ground: the aircraft is in that air already (its first speed is the speed through it). */
 export function airStart(w, p, agl) {
-  const A = w.air, a = A.field.airAt(p.x, p.y, p.z, p.y - agl, A.from, A.t); A.n = 0; A.k = 0;
-  A.x = a.x; A.y = a.y; A.z = a.z; A.gx = a.gx; A.gz = a.gz;
+  const A = w.air, a = A.field.airAt(p.x, p.y, p.z, p.y - agl, A.from, A.t), e = A.ease; A.n = 0; A.k = 0;
+  A.x = a.x * e; A.y = a.y * e; A.z = a.z * e; A.gx = a.gx * e; A.gz = a.gz * e;
 }
 
 /**
@@ -162,6 +179,12 @@ export function airStart(w, p, agl) {
  */
 export function airAdvance(w, dt, p, v, agl, V) {
   const A = w.air;
+  if (A.ease !== A.share) { const d = dt / FADE; A.ease = A.ease < A.share ? Math.min(A.share, A.ease + d) : Math.max(A.share, A.ease - d); }
+  const e = A.ease;
+  if (e === 0) {   // (nothing of it: still air, a dry runway, and what ice there is melts)
+    A.x = 0; A.y = 0; A.z = 0; A.gx = 0; A.gz = 0; A.grip = 1; A.shake = 0; A.rime = Math.max(0, A.rime - dt / 60); A.k = 0; A.n = 0; A.t += dt;
+    return;
+  }
   if (A.k >= A.n) {
     const dx = p.x - A.px, dy = p.y - A.py, dz = p.z - A.pz;
     if (A.n === 0 || dx * dx + dy * dy + dz * dz > 900) airStart(w, p, agl);   // (the first step, or set down somewhere else)
@@ -170,13 +193,14 @@ export function airAdvance(w, dt, p, v, agl, V) {
     A.px = p.x + v.x * T; A.py = p.y + v.y * T; A.pz = p.z + v.z * T;
     const r = A.field.airAt(A.px, A.py, A.pz, p.y - agl, A.raw, A.t + T), a = A.from, b = A.to, s = Math.max(V, DRIFT_V) * T, c = s / (A.size + s);
     b.x = a.x + (r.x - a.x) * c; b.y = a.y + (r.y - a.y) * c; b.z = a.z + (r.z - a.z) * c; b.gx = a.gx + (r.gx - a.gx) * c; b.gz = a.gz + (r.gz - a.gz) * c;
-    A.grip = agl < 15 ? gripOf(A.field.wetAt(p.x, p.z, p.y - agl)) : 1;
+    A.shake = r.shake * e;
+    A.grip = agl < 15 ? gripOf(A.field.wetAt(p.x, p.z, p.y - agl) * e) : 1;
     // ice: four minutes in the wettest cloud for the full load, gone in one below the freezing level
-    A.rime = clamp(A.rime + (r.ice > 0 ? r.ice / 240 : p.y < 2300 ? -1 / 60 : -1 / 600) * T, 0, 1);
+    A.rime = clamp(A.rime + (r.ice > 0 ? r.ice * e / 240 : p.y < 2300 ? -1 / 60 : -1 / 600) * T, 0, 1);
   }
   A.k++; A.t += dt;
   const a = A.from, b = A.to, f = A.k / A.n;
-  A.x = a.x + (b.x - a.x) * f; A.y = a.y + (b.y - a.y) * f; A.z = a.z + (b.z - a.z) * f; A.gx = a.gx + (b.gx - a.gx) * f; A.gz = a.gz + (b.gz - a.gz) * f;
+  A.x = (a.x + (b.x - a.x) * f) * e; A.y = (a.y + (b.y - a.y) * f) * e; A.z = (a.z + (b.z - a.z) * f) * e; A.gx = (a.gx + (b.gx - a.gx) * f) * e; A.gz = (a.gz + (b.gz - a.gz) * f) * e;
 }
 
 /** Max-thrust factor for the temperature deviation (K): airliners flat-rated to ISA+15, fighters not. */

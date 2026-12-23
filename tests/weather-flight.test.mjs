@@ -28,7 +28,8 @@ assert.deepEqual(JSON.parse(read('rust/gokyuzu-fdm/src/weather.rs').match(/CLOUD
 {
   const keepClear = clearPlaces(JSON.parse(read('data/tr/runways.json')).airports, [[1, 2, 0.5]]), n = normalizeWeather({ clouds: { kind: 'firtina', seed: 7, keepClear } });
   assert.deepEqual(normalizeWeather(structuredClone(n)), n); assert.deepEqual(n.clouds.keepClear, keepClear.map((p) => ({ ...p, y: p.y || 0 })), 'all the places of the picture');
-  assert.ok(read('src/world-sf/clouds.js').includes('createCloudField(air)') && read('src/world-sf/clouds.js').includes('view.setWeather(is ? { clouds: air } : null)'), 'the picture and the flight get one and the same');
+  for (const [share, is] of [[undefined, 1], [0.15, 0.15], [0, 0], [7, 1], [NaN, 0]]) assert.equal(normalizeWeather({ clouds: { kind: 'firtina', share } }).clouds.share, is);
+  assert.ok(read('src/world-sf/clouds.js').includes('createCloudField(air)') && read('src/world-sf/clouds.js').includes('view.setWeather({ clouds: { ...air, share } })'), 'the picture and the flight get one and the same');
 }
 
 const field = createWeatherField({ kind: 'firtina', seed: 1 }), clouds = { kind: 'firtina', seed: 1, keepClear: [] }, cells = field.field.cells(-150000, -150000, 150000, 150000);
@@ -47,6 +48,7 @@ if (existsSync(wasm)) {
     const a = make(id), b = (id === 'uh60' ? createWasmHelicopter : createWasmFixedWing)(core, SPEC[id], {}), c = createWeatherField({ kind, seed: 2, keepClear: high }).field.cells(-90000, -90000, 90000, 90000).find((q) => q.kind !== 'heap'), sa = stick(a);
     for (const m of [a, b]) { m.setWeather({ clouds: { kind, seed: 2, keepClear: high } }); m.reset({ x: c.x, z: c.z + 3000, heading: 0.1, altitude: 900, speed: id === 'uh60' ? 55 : SPEC[id].spawnSpeed }, world); }
     for (let i = 0; i < 2400; i++) {
+      if ([700, 1000, 1500].includes(i)) for (const m of [a, b]) m.setWeather({ clouds: { kind, seed: 2, keepClear: high, share: i === 700 ? 0.15 : i === 1000 ? 0 : 1 } });   // (it goes, and comes back)
       sa.pitch = 0.1 * Math.sin(i * 0.02); sa.roll = 0.2 * Math.sin(i * 0.013); for (const m of [a, b]) m.step(1 / 60, sa, world);
       if (i % 40 === 0) for (const k of ['position', 'velocity']) for (const x of ['x', 'y', 'z']) assert.ok(Object.is(a[k][x], b[k][x]), `${id} ${kind} step ${i}: ${k}.${x} ${a[k][x]} / ${b[k][x]}`);
     }
@@ -70,6 +72,15 @@ assert.ok(feel['a320neo storm'].hi - 1 > 1 && feel['a320neo storm'].lo > -1 && f
 { // the helicopter: its disc tilts, it keeps its height under a storm, and hovers
   let bank = 0, high = 0; const c = cells.find((q) => q.kind === 'storm'); through('uh60', c, 400, 60, (m) => { bank = Math.max(bank, Math.abs(m.roll)); high = Math.max(high, Math.abs(m.position.y - 400)); assert.ok(m.autopilot.on && !m.crashed); }); assert.ok(bank > 5 && bank < 30 && high < 40, `${bank} deg, ${high} m`);
 }
+{ // the clouds go out of the picture in the middle of a storm, and come back: the air goes and comes within three seconds, without a jolt
+  const c = cells.find((q) => q.kind === 'storm'); field.airAt(c.x, 3000, c.z, 0, {});
+  for (const [id, V] of [['a320neo', 190], ['f16', 230]]) {
+    const m = make(id), at = { x: c.air.upX, z: c.air.upZ + 400, heading: 0, altitude: 4500, speed: V }, s = stick(m), speed = () => { const w = m.windAt(); return Math.hypot(w.x, w.y, w.z); }; m.setWeather({ clouds }); m.reset(at, world); m.step(1 / 60, s, world); m.command('autopilot'); for (let i = 0; i < 60; i++) m.step(1 / 60, s, world);
+    let worst = 0, w = speed(), was; const go = (share, frames) => { m.setWeather({ clouds: { ...clouds, share } }); for (let i = 0; i < frames; i++) { was = w; m.step(1 / 60, s, world); w = speed(); worst = Math.max(worst, Math.abs(w - was)); } }, before = w;
+    assert.ok(before > 8, `${before} m/s of air`); go(0, 185); assert.equal(w, 0, 'none of it is left'); assert.ok(worst < 1.2 && m.autopilot.on, `${id}: ${worst.toFixed(2)} m/s in one frame`);
+    m.reset(at, world); w = speed(); assert.equal(w, 0, 'a reset without the clouds'); m.step(1 / 60, s, world); m.command('autopilot'); worst = 0; go(1, 60); assert.ok(w > 0 && worst < 1.2 && m.autopilot.on, `${id}: ${worst.toFixed(2)} m/s in one frame`);
+  }
+}
 { // away from the clouds the air is still: the flight is the one in no weather, but for the wind laws of the autopilot
   const far = createWeatherField({ kind: 'parcali', seed: 4 }), o = {}; let at = null;
   for (let i = 0; !at && i < 4000; i++) { const x = (i * 7919) % 200000 - 100000, z = (i * 6131) % 200000 - 100000; let still = true; for (let k = -2; still && k <= 14; k++) { far.airAt(x, 6000, z - k * 250, 0, o); still = o.x === 0 && o.y === 0 && o.z === 0 && o.shake === 0; } if (still) at = { x, z }; }
@@ -91,4 +102,4 @@ assert.ok(stop[1] > stop[0] && stop[2] > stop[0], `a wet runway is longer: ${sto
   let at = null; for (let i = 0; !at && i < 40000; i++) { const x = (i * 377) % 90000 - 45000, z = (i * 911) % 90000 - 45000; let ok = true; for (let k = 0; ok && k <= 14; k++) ok = Math.abs(wet.wetAt(x, z - k * 200, 0) - 1) < 0.02; if (ok) at = { x, z }; }
   const ratio = run(at, { clouds: { kind: 'yagmur', seed: 1 } }) / run({ x: 0, z: 0 }, null); assert.ok(ratio > 1.15 && ratio < 1.35, `${ratio}`);
 }
-console.log(`PASS weather flight: ${twins ? `${twins} flights the same in JS and WASM` : 'no WASM build'}; ${show}; ${landed} landings`);
+console.log(`PASS weather flight: ${twins ? `${twins} flights the same in JS and WASM` : 'JS = WASM SKIPPED, no WASM build'}; ${show}; ${landed} landings`);

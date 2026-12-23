@@ -907,7 +907,7 @@ export class HelicopterModel {
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
     const wasWindy = !!(this._wx && this._wx.windy);
-    this._wx = n ? makeWeather(n, 2 * this.P.R) : null;   // (the rotor takes the mean over its disc)
+    this._wx = n ? makeWeather(n, 2 * this.P.R, this._wx) : null;   // (the rotor takes the mean over its disc)
     this._oatK = n ? clamp(1 - 0.008 * n.oatDevC, 0.7, 1.05) : 1;   // turboshaft power available vs OAT
     // moving air on / off: an AP engaged before the next step captures through the new air (a calm setting changes no
     // sensor: the sample stays the substep's)

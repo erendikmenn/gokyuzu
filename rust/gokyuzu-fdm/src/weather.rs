@@ -32,41 +32,52 @@ impl WeatherCfg {
 }
 
 /// The clouds whose air is flown in (weather.js `clouds`): kind = CLOUD_KINDS' number from 1.
-pub struct CloudsCfg { pub kind: i32, pub seed: i32, pub keep_clear: Vec<Place> }
+#[derive(Clone)]
+pub struct CloudsCfg { pub kind: i32, pub seed: i32, pub share: f64, pub keep_clear: Vec<Place> }
 pub const CLOUD_KINDS: [&str; 4] = ["parcali", "kapali", "yagmur", "firtina"];
 impl CloudsCfg {
     /// None for a number that is no kind (0 = no clouds).
-    pub fn new(kind: i32, seed: i32, keep_clear: Vec<Place>) -> Option<Self> { if (1..=CLOUD_KINDS.len() as i32).contains(&kind) { Some(CloudsCfg { kind, seed, keep_clear }) } else { None } }
+    pub fn new(kind: i32, seed: i32, share: f64, keep_clear: Vec<Place>) -> Option<Self> { if (1..=CLOUD_KINDS.len() as i32).contains(&kind) { Some(CloudsCfg { kind, seed, share, keep_clear }) } else { None } }
+    /// weather.js sameClouds
+    fn same(&self, b: &Self) -> bool {
+        self.kind == b.kind && self.seed == b.seed && self.keep_clear.len() == b.keep_clear.len()
+            && self.keep_clear.iter().zip(&b.keep_clear).all(|(p, q)| p.x == q.x && p.z == q.z && p.r == q.r && p.y == q.y)
+    }
     /// Places as they lie in the caller's memory: x, z, r, y each.
     pub fn places(d: &[f64]) -> Vec<Place> { d.chunks_exact(4).map(|p| Place { x: p[0], z: p[1], r: p[2], y: p[3] }).collect() }
 }
 
 /// The air of the clouds at the aircraft (weather.js makeAir): the comments are there. `from`, `to`: x, y, z, gx, gz as the whole aircraft feels them.
 pub struct AirMass {
-    field: WeatherField, size: f64, from: [f64; 5], to: [f64; 5], k: i32, n: i32, t: f64, px: f64, py: f64, pz: f64,
-    pub x: f64, pub y: f64, pub z: f64, pub gx: f64, pub gz: f64, pub grip: f64, pub rime: f64,
+    of: CloudsCfg, field: WeatherField, size: f64, share: f64, ease: f64, from: [f64; 5], to: [f64; 5], k: i32, n: i32, t: f64, px: f64, py: f64, pz: f64,
+    pub x: f64, pub y: f64, pub z: f64, pub gx: f64, pub gz: f64, pub grip: f64, pub rime: f64, pub shake: f64,
 }
 const EVERY: f64 = 1.0 / 20.0;
+const FADE: f64 = 3.0;
 const DRIFT_V: f64 = 8.0;
 fn felt(a: &Air) -> [f64; 5] { [a.x, a.y, a.z, a.gx, a.gz] }
 
 impl AirMass {
     fn new(c: CloudsCfg, size: f64) -> Self {
-        let field = WeatherField::new(CLOUD_KINDS[(c.kind - 1) as usize], c.seed, c.keep_clear);
-        AirMass { field, size, from: [0.0; 5], to: [0.0; 5], k: 0, n: 0, t: 0.0, px: 0.0, py: 0.0, pz: 0.0,
-            x: 0.0, y: 0.0, z: 0.0, gx: 0.0, gz: 0.0, grip: 1.0, rime: 0.0 }
+        let field = WeatherField::new(CLOUD_KINDS[(c.kind - 1) as usize], c.seed, c.keep_clear.clone());
+        AirMass { of: c, field, size, share: 1.0, ease: 0.0, from: [0.0; 5], to: [0.0; 5], k: 0, n: 0, t: 0.0, px: 0.0, py: 0.0, pz: 0.0,
+            x: 0.0, y: 0.0, z: 0.0, gx: 0.0, gz: 0.0, grip: 1.0, rime: 0.0, shake: 0.0 }
     }
     fn reset(&mut self) {
-        self.k = 0; self.n = 0; self.t = 0.0;
-        self.set([0.0; 5]); self.grip = 1.0; self.rime = 0.0;
+        self.ease = self.share; self.k = 0; self.n = 0; self.t = 0.0;
+        self.set([0.0; 5]); self.grip = 1.0; self.rime = 0.0; self.shake = 0.0;
     }
     fn set(&mut self, a: [f64; 5]) { self.x = a[0]; self.y = a[1]; self.z = a[2]; self.gx = a[3]; self.gz = a[4]; }
     fn start(&mut self, p: &Vec3, agl: f64) {
         self.from = felt(&self.field.air_at(p.x, p.y, p.z, p.y - agl, self.t));
         self.n = 0; self.k = 0;
-        self.set(self.from);
+        let (a, e) = (self.from, self.ease);
+        self.set([a[0] * e, a[1] * e, a[2] * e, a[3] * e, a[4] * e]);
     }
     fn advance(&mut self, dt: f64, p: &Vec3, v: &Vec3, agl: f64, va: f64) {
+        if self.ease != self.share { let d = dt / FADE; self.ease = if self.ease < self.share { m::min2(self.share, self.ease + d) } else { m::max2(self.share, self.ease - d) }; }
+        let e = self.ease;
+        if e == 0.0 { self.set([0.0; 5]); self.grip = 1.0; self.shake = 0.0; self.rime = m::max2(0.0, self.rime - dt / 60.0); self.k = 0; self.n = 0; self.t += dt; return; }
         if self.k >= self.n {
             let (dx, dy, dz) = (p.x - self.px, p.y - self.py, p.z - self.pz);
             if self.n == 0 || dx * dx + dy * dy + dz * dz > 900.0 { self.start(p, agl); } else { self.from = self.to; }
@@ -79,13 +90,14 @@ impl AirMass {
             let s = m::max2(va, DRIFT_V) * t;
             let c = s / (self.size + s);
             for i in 0..5 { self.to[i] = self.from[i] + (r[i] - self.from[i]) * c; }
-            self.grip = if agl < 15.0 { grip_of(self.field.wet_at(p.x, p.z, p.y - agl)) } else { 1.0 };
-            self.rime = clamp(self.rime + (if raw.ice > 0.0 { raw.ice / 240.0 } else if p.y < 2300.0 { -1.0 / 60.0 } else { -1.0 / 600.0 }) * t, 0.0, 1.0);
+            self.shake = raw.shake * e;
+            self.grip = if agl < 15.0 { grip_of(self.field.wet_at(p.x, p.z, p.y - agl) * e) } else { 1.0 };
+            self.rime = clamp(self.rime + (if raw.ice > 0.0 { raw.ice * e / 240.0 } else if p.y < 2300.0 { -1.0 / 60.0 } else { -1.0 / 600.0 }) * t, 0.0, 1.0);
         }
         self.k += 1; self.t += dt;
         let f = self.k as f64 / self.n as f64;
         let mut now = [0.0; 5];
-        for i in 0..5 { now[i] = self.from[i] + (self.to[i] - self.from[i]) * f; }
+        for i in 0..5 { now[i] = (self.from[i] + (self.to[i] - self.from[i]) * f) * e; }
         self.set(now);
     }
 }
@@ -126,8 +138,8 @@ fn filt(g: f64, x: f64, sig: f64, n: f64) -> f64 {
 }
 
 impl Weather {
-    /// `size`: over how many metres of air the aircraft takes the mean.
-    pub fn new(n: WeatherCfg, clouds: Option<CloudsCfg>, size: f64) -> Self {
+    /// weather.js makeWeather. `size`: over how many metres of air the aircraft takes the mean; `was`: the weather before it, in flight.
+    pub fn new(n: WeatherCfg, clouds: Option<CloudsCfg>, size: f64, was: Option<Weather>) -> Self {
         let w_ = n.wind_kt * KT;
         let d = n.wind_from_deg * DEG;
         let mut w = Weather {
@@ -136,13 +148,18 @@ impl Weather {
             sig_u0: if n.gust_kt > n.wind_kt { ((n.gust_kt - n.wind_kt) * KT) / 3.0 } else { 0.0 },
             w20: m::max2(45.0 * KT * n.turbulence, 0.93 * w_),
             sig_hi: hi_sigma(n.turbulence),
-            air: clouds.map(|c| Box::new(AirMass::new(c, size))),
             ..Default::default()
         };
         w.turb_on = n.turbulence > 0.0 || w.sig_u0 > 0.0;
-        w.windy = n.wind_kt > 0.0 || n.gust_kt > 0.0 || n.turbulence > 0.0 || w.air.is_some();   // moving air (autopilot wind laws)
+        w.windy = n.wind_kt > 0.0 || n.gust_kt > 0.0 || n.turbulence > 0.0 || clouds.is_some();   // moving air (autopilot wind laws)
         w.steady = n.wind_kt > 0.0 || w.turb_on;
         w.reset();
+        if let Some(c) = clouds {
+            let share = c.share;
+            let mut a = match was.and_then(|w| w.air) { Some(a) if a.of.same(&c) => a, _ => Box::new(AirMass::new(c, size)) };
+            a.share = share;
+            w.air = Some(a);
+        }
         w
     }
 
