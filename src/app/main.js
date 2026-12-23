@@ -9,6 +9,7 @@ import { createAdaptiveResolution } from './adaptive-resolution.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
+import { textureStrips } from '../core/texture-strips.js';
 import { preparePanels, prepareAtlases, panelClock, panelFactory, displayLimit } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
@@ -246,7 +247,7 @@ if (FDM_WASM) window.addEventListener('error', (ev) => {
 });
 const failHostSent = { mode: undefined, hold: undefined };
 const state = { world: null, def: null, rig: null, flight: null, displays: [], paused: false, hudVisible: true, helpVisible: false, crashTimer: 0, spawn: null, userMuted: false,
-  standIn: null, upgrade: null, warming: false, texQueue: [] };
+  standIn: null, upgrade: null, warming: false, texQueue: [], deckStrips: null };
 state.input = input;
 state.onboarding = onboarding;   // test hook
 window.__game = state;
@@ -733,18 +734,15 @@ function setupCockpit(def, firstLoad = null) {
       // Other desktop paths and late arrivals use only spare idle slots (fighters too:
       // 13-22 MB went up in the frame of the first T).
       if (!('requestIdleCallback' in window)) return;
-      const pending = [...texturesIn(g.scene)];
+      const pending = state.deckStrips = textureStrips(renderer, texturesIn(g.scene));
       const prime = deadline => {
-        if (!pending.length || state.def !== def || state.halted || cameraRig.view === 'cockpit') return;
+        if (!pending.left || state.def !== def || state.halted || cameraRig.view === 'cockpit') { pending.finish(); return; }
         if (state.readyAt && !state.upgrade && deadline.timeRemaining() > 6) {
-          const texture = pending.shift();
-          if (!backend.textureReady(texture)) {
-            try { renderer.initTexture(texture); } catch { return; }
-          }
+          try { pending.step(); } catch { return; }
         }
-        if (pending.length) requestAnimationFrame(() => window.requestIdleCallback(prime));
+        if (pending.left) requestAnimationFrame(() => window.requestIdleCallback(prime));
       };
-      if (pending.length) window.requestIdleCallback(prime);
+      if (pending.left) window.requestIdleCallback(prime);
     }
   };
   const load = () => loadCockpit().catch((e) => {
@@ -851,7 +849,7 @@ function recordUpgrade(up, dt, vis, view) {
   if (up.log.length >= UPGRADE_LOG_MAX) { up.log.splice(0, 1200); up.replayed = Math.max(0, up.replayed - 1200); }
   up.log.push([dt, copyVisual(vis), view]);
 }
-/** After the render: replay the recorded frames into the hidden full rig (≤ 3 ms per frame) and upload one texture. */
+/** After the render: replay the recorded frames into the hidden full rig (≤ 3 ms per frame) and upload its textures, at most 2 MB per frame. */
 function stepUpgrade(up) {
   if (!up.rig) return;
   const t = performance.now();
@@ -862,9 +860,9 @@ function stepUpgrade(up) {
   }
   if (up.replayed === up.log.length) { up.log.length = 0; up.replayed = 0; }
   if (!up.textures) {
-    up.textures = [...texturesIn(up.rig.object)];
+    up.textures = textureStrips(renderer, texturesIn(up.rig.object));
     compileAircraftViews(up.rig, () => renderer.compileAsync(up.rig.object, camera, scene)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
-  } else if (up.textures.length) renderer.initTexture(up.textures.shift());
+  } else up.textures.step();   // (a large one in strips over several frames)
 }
 function swapAircraft(up) {
   const { from, rig, def } = up;
@@ -1558,6 +1556,7 @@ function frame(ts) {
     if (state.readyAt && mode === 'flight') card.begin();
     try {
       env?.beforeRender?.();   // include shadow preparation in frame timing and recovery
+      if (state.deckStrips && cameraRig.view === 'cockpit') { state.deckStrips.finish(); state.deckStrips = null; }   // (an atlas half up: setupCockpit)
       renderer.render(scene, camera);
       gpu.renderOk();
     } catch (e) { gpu.renderFailed(e); }
@@ -1594,7 +1593,7 @@ function frame(ts) {
 /** One simulation step (flight, rig, camera, world streaming, instruments, HUD, audio); t0 = this refresh's time. */
 function simulate(dt, t0) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
-  if (up && up.compiled && up.textures && !up.textures.length && up.replayed === up.log.length) swapAircraft(up);
+  if (up && up.compiled && up.textures && !up.textures.left && up.replayed === up.log.length) swapAircraft(up);
   const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
   perf.lap(-1);   // (statistics: where the step's time goes, src/core/perf-telemetry.js PARTS)
   if (fv && rig && world) {
