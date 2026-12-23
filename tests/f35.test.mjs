@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
@@ -71,6 +71,16 @@ const parts = cockpit.children.length;
 createRig(root.clone()).attachCockpit(cockpit);
 rig.attachCockpit(cockpit);
 assert.equal(cockpit.children.length, parts);
+{ // Joined parts have a material of their own: one shared with single meshes changes its program twice in every frame.
+  const cabin = new Group(), soft = new MeshStandardMaterial(), bit = () => new Mesh(new BoxGeometry(), soft), fixed = bit();
+  soft.name = 'soft';
+  cabin.add(fixed);
+  for (const name of ['cockpit_stick', 'cockpit_throttle']) { const grip = bit(); grip.name = name; cabin.add(grip); }
+  createRig(root.clone()).attachCockpit(cabin);
+  const joined = cabin.children.filter(o => o.isBatchedMesh);
+  assert.equal(joined.length, 1);
+  assert.ok(fixed.material === soft && joined[0].material !== soft && joined[0].material.name === 'soft');
+}
 rig.update(.04, { gear: 0, canopy: 1 });
 assert.ok(!gear.visible && door.rotation.x < 0);
 rig.setView('exterior');

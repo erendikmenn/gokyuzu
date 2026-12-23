@@ -107,9 +107,17 @@ export function createRig(scene) {
   };
   rig.attachCockpit = root => {
     if (root && !helmet) helmet = addHelmet(root);
+    const moving = root ? movingParts(root, CONTROLS) : [], own = new Map();
+    // A material shared by joined and single meshes would change its program twice in every frame, which costs more than the
+    // joined draws save. (Before attachCockpit: the rig lists the materials it lights at night.)
+    for (const n of moving) n.traverse(o => {
+      if (!o.isMesh) return;
+      if (!own.has(o.material)) own.set(o.material, o.material.clone());
+      o.material = own.get(o.material);
+    });
     attachCockpit(root);
     handle = root?.getObjectByName('cockpit_gear') || null;
-    parts = root ? batchParts(root, movingParts(root, CONTROLS)) : null;
+    parts = root ? batchParts(root, moving) : null;
   };
   rig.illuminateCockpit = (light, night) => {
     illuminateCockpit(light, night);
