@@ -5,8 +5,8 @@
 // view from outside.
 import * as THREE from 'three';
 
-/** Panes the crew looks through; HUD plates, gauges and visors are small and stay. */
-const PANES = /^(canopy_glass|canopy_glass_rt|canopy_glass_int|f22_canopy_rt)$/;
+/** Panes the crew looks through; HUD plates, gauges and visors are small and stay. (Not the 737's glass_cockpit: one-sided, it is not drawn from inside.) */
+const PANES = /^(canopy_glass|canopy_glass_rt|canopy_glass_int|f22_canopy_rt|cockpit_glass|glass)$/;
 
 const VERT = /* glsl */`
 uniform samplerCube tEnv; uniform float uEnv, uLast, uAlpha, uRough, uMetal, uBack, uTint; uniform vec3 uColor, uF0, uF90, uSun, uSunDir;
