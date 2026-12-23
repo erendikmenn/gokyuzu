@@ -826,12 +826,14 @@ function a320Sd(env) {
     const want = S.onGround && S.gs < 3 && (!S.engines[0] || S.engines[0].n1 < 15) ? 'DOOR' : (!S.onGround && S.gearUp && S.agl > 1500) ? 'CRUISE' : 'WHEEL';
     if (want !== st.page) { st.hold += S.dt; if (st.hold > 2 || S.t < 0.5) { st.page = want; st.hold = 0; } } else st.hold = 0;
     // brake temperatures
+    if (S.newFlight) { st.temps.fill(60); st.fuelUsed.fill(0); }
+    const span = S.span ?? S.dt;
     for (let i = 0; i < 4; i++) {
       const heat = S.onGround ? S.brakes * S.gs * 0.9 * (1 + 0.1 * i) : 0;
-      st.temps[i] += heat * S.dt - (st.temps[i] - 40) * 0.004 * S.dt * (S.gearUp ? 1 : 3);
+      st.temps[i] += heat * span - (st.temps[i] - 40) * 0.004 * span * (S.gearUp ? 1 : 3);
       st.temps[i] = clamp(st.temps[i], 20, 900);
     }
-    for (let i = 0; i < 2; i++) { const e = S.engines[i]; if (e && e.present) st.fuelUsed[i] += (e.ff > 0 ? e.ff : 1200 * e.n1 / 85) / 3600 * S.dt; }
+    for (let i = 0; i < 2; i++) { const e = S.engines[i]; if (e && e.present && !e.out) st.fuelUsed[i] += (e.ff > 0 ? e.ff : 1200 * e.n1 / 85) / 3600 * span; }
     base.blit(g);
     if (st.page === 'WHEEL') {
       wheelBg.blit(g);
@@ -891,7 +893,7 @@ function a320Sd(env) {
     text(g, pad(d.getUTCHours(), 2), 480, 940, AC.green, 'right', font(36));
     text(g, pad(d.getUTCMinutes(), 2), 530, 940, AC.green, 'left', font(32));
     const specMass = num(S.spec && (S.spec.emptyMass ?? S.spec.mass?.empty ?? S.spec.massEmpty), 44300);
-    text(g, String(Math.round((specMass + 9000 + S.fuel) / 100) * 100), 930, 936, AC.green, 'right', font(34));
+    text(g, String(Math.round((S.mass || specMass + 9000 + S.fuel) / 100) * 100), 930, 936, AC.green, 'right', font(34));
     if (Math.abs(S.g - 1) > 0.4 && !S.onGround) text(g, 'G LOAD ' + S.g.toFixed(1), 500, 985, AC.amber, 'center', font(24));
   };
 }
