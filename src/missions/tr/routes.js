@@ -11,10 +11,11 @@ const b = BRIDGES.canakkale1915;
 const { agri, nemrut } = SUMMITS;
 
 /** Rings over the Göreme valleys and along the Kızılırmak: [x, z, y, name]. Each stands clear of the ground by more than its
- *  own radius (tests/missions-tr-rota.test.mjs). */
+ *  own radius, and the straight way from ring to ring passes 100 m clear of the 46 balloons of Göreme (data/tr/city-scenes.json;
+ *  they have no collision, one would fly through them): tests/missions-tr-rota.test.mjs. */
 const KAPADOKYA = [
-  [513894, 238775, 1660, 'Uçhisar Kalesi'], [515781, 237113, 1480, 'Göreme'], [516344, 233547, 1380, 'Çavuşin'],
-  [516671, 228982, 1300, 'Avanos'], [507300, 229300, 1430, 'Kızılırmak', 300],   // (a wide one: it comes out of a long turn)
+  [513894, 238775, 1660, 'Uçhisar Kalesi'], [515781, 237113, 1620, 'Göreme'], [516344, 233547, 1500, 'Çavuşin'],
+  [516671, 228982, 1400, 'Avanos'], [507300, 229300, 1430, 'Kızılırmak', 300],   // (a wide one: it comes out of a long turn)
 ];
 const RING = 200;   // (and 120 m beside it still counts: the second ring comes 16 s after the first)
 
@@ -78,7 +79,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 250 kt civarında, 4–5 km uzakta.',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 250 kt civarında, 5 km uzakta.',
     goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
@@ -87,12 +88,12 @@ export const MISSIONS = [
         start: { runway: 'LTCP 04' },
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
-        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 8000, rIdeal: 4500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        route: [{ x: nemrut.x + (p.dir === 'left' ? 4500 : -4500) * 0.8, z: nemrut.z + (p.dir === 'left' ? 4500 : -4500) * 0.6, alt: 9500 * FT }], routeKt: 450,
+        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 9000, rIdeal: 5000, rTol: 1500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
+        route: [{ x: nemrut.x + (p.dir === 'left' ? 5000 : -5000) * 0.8, z: nemrut.z + (p.dir === 'left' ? 5000 : -5000) * 0.6, alt: 9500 * FT }], routeKt: 450,
         systems: ['sound'], sounds: [],
         limit: 600,
-        score: { base: 1000, par: 360, perSec: 3 },
-        stars: [1000, 1750, 1850],
+        score: { base: 1000 },
+        stars: [1000, 1500, 1630],
       };
     },
     // (sunrise over the summit from midsummer to the equinox: 59° … 90° true, less the grid's 7° there)
@@ -101,7 +102,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kapadokya', title: 'Kapadokya', aircraft: 'nf5', minutes: 6, level: 2, teaches: 'Halkalardan yaklaşmaya geçiş ve iniş',
-    brief: 'Peribacalarının üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
+    brief: 'Peribacalarının ve balonların üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
     goal: 'Beş halkadan geç, 29 pistine in.',
     params: { az: 100, el: 14 },
     build: (p) => {
