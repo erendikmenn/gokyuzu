@@ -113,7 +113,7 @@ const FLIGHTS = [
           besideAnitkabir({ due: p.lead, early: 15, label: '09.05\'te Anıtkabir\'in yanında ol' }),
           { type: 'depart', climb: 600, t: 20, label: 'Düz uç, sessizce uzaklaş' },
         ],
-        show: { quiet: quietAt(ANITKABIR, 7000), siren: { ...ANITKABIR, due: p.lead } },
+        show: { quiet: quietAt(ANITKABIR, 7000), siren: { ...ANITKABIR, due: p.lead }, flag: { id: 'anitkabir', due: p.lead, m: 11.5, s: 12 } },   // (its pole stands 32 m high: the middle of the flag comes to the middle of the pole)
       };
     },
     tribute: { line: 'Atatürk\'ü saygı ve özlemle anıyoruz.', date: '10 Kasım 1938, 09.05' },
