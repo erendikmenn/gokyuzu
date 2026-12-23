@@ -10,6 +10,23 @@ import { AIRCRAFT } from '../aircraft/registry.js';
 import { touchMode } from './touch-env.js';
 import { activeMap } from '../maps/index.js';
 
+// The ornaments move in even steps, all of them on the same beat, not at the display's own rate. Each step has the browser put the whole page
+// together again, on the card that packs the game's textures at that moment: with a step for every one of a 165 Hz display's frames that took
+// an integrated card a third of the start.
+export const BEAT = 20;   // (steps a second)
+const steps = (s) => `steps(${Math.round(s * BEAT)})`;
+/** cubic-bezier(x1, y1, x2, y2) in the steps of `s` seconds, as a CSS linear(). */
+export function steppedCurve(x1, y1, x2, y2, s) {
+  const n = Math.round(s * BEAT), at = (a, b, u) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3, out = [];
+  for (let k = 0; k < n; k++) {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (at(x1, x2, m) < k / n) lo = m; else hi = m; }
+    out.push(`${+at(y1, y2, lo).toFixed(4)} ${+(100 * k / n).toFixed(3)}% ${+(100 * (k + 1) / n).toFixed(3)}%`);
+  }
+  return `linear(${out.join(', ')}, 1)`;
+}
+const draw = (s) => `animation-duration: ${s}s; animation-timing-function: ${steppedCurve(.45, 0, .2, 1, s)};`;
+
 const CSS = `
 .gkl { position: fixed; inset: 0; z-index: 40; overflow: hidden; color: var(--gk-fg); font-family: var(--gk-sans);
   --u: 1; --u1: calc(1px * var(--u)); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
@@ -24,28 +41,28 @@ const CSS = `
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
 .gkl-fog { position: absolute; left: -20%; right: -20%; top: 50%; height: 22%; pointer-events: none; opacity: .5;
   background: radial-gradient(ellipse 50% 50% at 30% 50%, rgba(220, 200, 210, .10), transparent 70%), radial-gradient(ellipse 40% 45% at 72% 55%, rgba(220, 200, 210, .08), transparent 70%);
-  animation: gkl-fog 26s ease-in-out infinite alternate; }
+  animation: gkl-fog 26s ${steps(26)} infinite alternate; }
 @keyframes gkl-fog { from { transform: translateX(-5%); } to { transform: translateX(5%); } }
 .gkl-main { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(40 * var(--u1)); }
 .gkl-art { width: min(86vw, calc(980 * var(--u1))); aspect-ratio: 1600 / 380; }
 .gkl-art svg { width: 100%; height: 100%; overflow: visible; }
 .gg-line path { fill: none; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: var(--len, 3000); stroke-dashoffset: var(--len, 3000); animation: gkl-draw 2.6s cubic-bezier(.45, 0, .2, 1) forwards; }
+  stroke-dasharray: var(--len, 3000); stroke-dashoffset: var(--len, 3000); animation: gkl-draw 2.6s cubic-bezier(.45, 0, .2, 1) forwards; ${draw(2.6)} }
 @keyframes gkl-draw { to { stroke-dashoffset: 0; } }
 .gg-line .gg-tower { stroke: #ff8a5c; stroke-width: 1.5; filter: drop-shadow(0 0 6px rgba(255, 110, 60, .55)); }
 .gg-line .gg-cable { stroke: #ff9d6c; stroke-width: 1.6; filter: drop-shadow(0 0 5px rgba(255, 110, 60, .5)); animation-delay: .5s; }
 .gg-line .gg-deck { stroke: #ffb48f; stroke-width: 1.7; animation-delay: .25s; }
 .gg-line .gg-truss { stroke: rgba(255, 170, 130, .55); stroke-width: 1; animation-delay: .35s; }
-.gg-line .gg-susp { stroke: rgba(255, 160, 120, .42); stroke-width: .8; animation-delay: .95s; animation-duration: 2.2s; }
+.gg-line .gg-susp { stroke: rgba(255, 160, 120, .42); stroke-width: .8; animation-delay: .95s; ${draw(2.2)} }
 .gg-line .gg-pier { stroke: rgba(255, 170, 130, .7); stroke-width: 1.4; }
-.gg-line .gg-hill { stroke: rgba(170, 196, 235, .45); stroke-width: 1.2; animation-duration: 3.2s; }
+.gg-line .gg-hill { stroke: rgba(170, 196, 235, .45); stroke-width: 1.2; ${draw(3.2)} }
 .gg-line .gg-far { stroke: rgba(170, 196, 235, .28); }
 .gg-line .gg-city { stroke: rgba(170, 196, 235, .35); stroke-width: 1; animation-delay: .8s; }
 .gg-line .gg-water { stroke: rgba(150, 190, 240, .22); stroke-width: 1; animation-delay: 1.1s; }
-.gg-light { fill: #ffd2b0; opacity: 0; animation: gkl-tw 2.2s ease-in-out infinite; }
+.gg-light { fill: #ffd2b0; opacity: 0; animation: gkl-tw 2.2s ${steps(1.1)} infinite; }
 .gg-beacon { fill: #ff3b30; opacity: 0; animation: gkl-beacon 1.6s steps(1, end) 2.4s infinite; filter: drop-shadow(0 0 4px #ff3b30); }
 @keyframes gkl-tw { 0%, 100% { opacity: .15; } 50% { opacity: .9; } }
-@keyframes gkl-beacon { 0% { opacity: 1; } 30% { opacity: .1; } }
+@keyframes gkl-beacon { 0% { opacity: 1; } 31.25% { opacity: .1; } }
 .gkl-title { margin-top: calc(26 * var(--u1)); text-align: center; animation: gkl-up .8s .6s cubic-bezier(.2, .8, .2, 1) both; }
 .gkl-title h1 { margin: 0; font-family: var(--gk-display); font-size: calc(44 * var(--u1)); font-weight: 800; letter-spacing: -.03em;
   background: linear-gradient(180deg, #fff 30%, #ffd9bf 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -63,7 +80,7 @@ const CSS = `
 .gkl-fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); border-radius: inherit;
   background: linear-gradient(90deg, #ff5d33, #ff9a4a 70%, #ffd08a); box-shadow: 0 0 16px rgba(255, 120, 60, .7); }
 .gkl-track::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .28), transparent);
-  width: 30%; animation: gkl-scan 1.8s ease-in-out infinite; }
+  width: 30%; animation: gkl-scan 1.8s ${steps(1.8)} infinite; }
 @keyframes gkl-scan { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
 .gkl-tip { position: absolute; left: 0; right: 0; margin: 0 auto; bottom: calc(42 * var(--u1)); width: min(88vw, calc(720 * var(--u1)));
   display: flex; gap: calc(14 * var(--u1)); align-items: flex-start; padding: calc(14 * var(--u1)) calc(18 * var(--u1));
@@ -90,7 +107,7 @@ const CSS = `
 .gkl-retry:hover { transform: translateY(-1px); filter: brightness(1.06); }
 .gkl-retry:active { transform: translateY(1px) scale(.99); }
 .gkl-retry:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 6px rgba(255, 107, 61, .55); }
-@media (prefers-reduced-motion: reduce) { .gkl *, .gkl { animation-duration: .001s !important; } }
+@media (prefers-reduced-motion: reduce) { .gkl *, .gkl { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }   /* (once: the endless ones flickered) */
 /* touch devices */
 .gkl-rot { display: none; margin-top: 18px; padding: 8px 14px; border-radius: 12px; font-size: 14px; font-weight: 650; color: var(--gk-teal);
   background: rgba(92, 242, 200, .08); border: 1px solid rgba(92, 242, 200, .3); }
@@ -156,6 +173,7 @@ export function createLoadingScreen(container) {
   for (const p of art.querySelectorAll('path')) {
     try { const L = Math.ceil(p.getTotalLength()) + 2; p.style.setProperty('--len', String(L)); } catch { /* not rendered */ }
   }
+  for (const l of art.querySelectorAll('.gg-light')) l.style.animationDelay = `${Math.round(parseFloat(l.style.animationDelay || 0) * BEAT) / BEAT}s`;   // (on the beat)
   const title = el('div', 'gkl-title', main);
   el('h1', null, title, 'Gökyüzü');
   el('div', null, title, activeMap().title);
@@ -221,14 +239,14 @@ export function createLoadingScreen(container) {
 
   // smooth progress
   let target = 0, shown = 0, raf = 0, hidden = false;
-  function tick() {
+  function tick() {   // (on the ornaments' rate, too: 0.32 a step = what 0.12 a frame was at 60 Hz)
     raf = 0;
-    shown += (target - shown) * 0.12;
+    shown += (target - shown) * 0.32;
     if (Math.abs(target - shown) < 0.002) shown = target;
     fill.style.transform = `scaleX(${shown.toFixed(4)})`;
     pct.textContent = `${Math.round(shown * 100)}%`;
     root.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
-    if (shown !== target) raf = requestAnimationFrame(tick);
+    if (shown !== target) raf = setTimeout(tick, 1000 / BEAT);
   }
   function layout() {
     const u = clamp(Math.min(window.innerWidth / 1440, window.innerHeight / 900), 0.66, 2.6);
@@ -260,13 +278,13 @@ export function createLoadingScreen(container) {
       const v = clamp(Number.isFinite(p) ? p : 0, 0, 1);
       target = Math.max(target, v);
       if (text) { const t = String(text).replace(/[.…]+$/, ''); step.textContent = /^hazır$/i.test(t) ? t : `${t}…`; }
-      if (!raf) raf = requestAnimationFrame(tick);
+      if (!raf) raf = setTimeout(tick, 0);
     },
     hide() {
       if (hidden) return;
       hidden = true;
       target = 1; shown = 1;
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (raf) { clearTimeout(raf); raf = 0; }
       step.textContent = 'Hazır';
       fill.style.transition = 'transform .35s ease-out';
       fill.style.transform = 'scaleX(1)';

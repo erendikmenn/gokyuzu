@@ -24,6 +24,18 @@ const map = src('src/ui/map.js');
 const win = (/\.gkn-win \{[^}]*\}/.exec(map) || [''])[0];
 check('big map window: no backdrop blur (it covers nearly the whole screen)', win && !/backdrop-filter/.test(win), win.slice(0, 80));
 
+// the loading screen's ornaments share the card with the game's textures being packed (docs/perf/windows-ve-mini-2026-12.md): even steps on one
+// beat, never the display's own rate
+const load = src('src/ui/loading.js');
+const beat = Number((/export const BEAT = (\d+);/.exec(load) || [])[1]);
+const endless = [...load.matchAll(/animation: (gkl-[a-z]+) [^;]*infinite[^;]*;/g)];
+check('loading screen: a beat of 15 to 30 steps a second', beat >= 15 && beat <= 30, String(beat));
+check('loading screen: every endless ornament moves in steps', endless.length === 4 && endless.every((m) => /steps\(/.test(m[0])), endless.filter((m) => !/steps\(/.test(m[0])).map((m) => m[1]).join(' '));
+const onBeat = (s) => Math.abs(s * beat - Math.round(s * beat)) < 1e-6;
+const times = [...load.matchAll(/\$\{(?:steps|draw)\(([\d.]+)\)\}/g)].map((m) => +m[1]), delays = [...load.matchAll(/\.gg-[a-z]+ \{[^}]*animation-delay: ([\d.]+)s/g)].map((m) => +m[1]);
+check('loading screen: durations and delays fall on the beat (else the steps spread over every frame)', times.length >= 6 && delays.length >= 5 && [...times, ...delays].every(onBeat), [...times, ...delays].filter((s) => !onBeat(s)).join(' '));
+check('loading screen: the bar is written on a timer, not in every frame', !/requestAnimationFrame/.test(load));
+
 for (const r of rows) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail && !r.ok ? `  ${r.detail}` : ''}`);
 const failed = rows.filter((r) => !r.ok).length;
 console.log(`ui-perf: ${rows.length - failed}/${rows.length} passed`);
