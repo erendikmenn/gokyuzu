@@ -211,6 +211,11 @@ def beams(F):
             if (c[2] if part < 3 else -c[1] * sg) < 0:
                 m.flipped()
             out.add(m)
+        q = []                                                    # the sill goes on under the canopy's rear frame: the sky shone in there
+        for t in (5.215, 5.345):
+            ry, rz = G.rim(t)
+            q += [(t, sg * (ry - .043), rz + .0052), (t, sg * (ry + .030), rz + .0052)]
+        out.add(MD(np.array(q), [(2, 3, 1, 0) if sg > 0 else (0, 1, 3, 2)], ['dark']))
         # screws along the console's edge, its side panels
         for s in np.arange(4.13, 5.02, .075):
             out.add(dome((s, sg * .2620, L.deck(s) - .026), (0, -sg, 0), .0040, .0028, 6), 'steel')
