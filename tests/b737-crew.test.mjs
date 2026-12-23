@@ -46,6 +46,8 @@ for (const rig of [first, second]) {              // the stand-in hands the same
     assert.ok(at(d.upper).distanceTo(d.sleeve.position) < 1e-6, 'upper arm and forearm meet at the elbow');
     const cuff = new Vector3(0, 0, -1).applyQuaternion(d.sleeve.quaternion), way = wrist.clone().sub(d.sleeve.position).normalize();
     assert.ok(cuff.angleTo(way) < 1e-3, 'the forearm points at the cuff');
+    const end = new Vector3(0, 0, -0.30 * d.upper.scale.z).applyQuaternion(d.upper.quaternion).add(d.upper.position);
+    assert.ok(end.distanceTo(d.shoulder.position) < 1e-6, `the upper arm ends in the shoulder at thrust ${throttle}: ${(end.distanceTo(d.shoulder.position) * 100).toFixed(1)} cm off`);
     elbows.push(d.sleeve.position.clone());
   }
   bent.push(place(d.sleeve), place(d.upper));

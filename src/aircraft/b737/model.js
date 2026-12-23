@@ -16,7 +16,7 @@ const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
 // Flight deck: everything the pilots move, and the captain's arms (blender/aircraft/b737/flightcrew.py).
 const DECK_PARTS = ['yoke_col_L', 'yoke_col_R', 'lever_thrust_1', 'lever_thrust_2', 'lever_speedbrake', 'lever_flap', 'lever_gear',
   'trim_wheel_L', 'trim_wheel_R', 'rudder_pedal_L', 'rudder_pedal_R', 'tiller'];
-const UPPER_ARM = 0.30, LEAN = 0.08, AHEAD = new THREE.Vector3(0, 0, -1);
+const UPPER_ARM = 0.30, AHEAD = new THREE.Vector3(0, 0, -1);
 const POLE = { L: new THREE.Vector3(-0.45, -0.70, 0.55), R: new THREE.Vector3(0.10, -0.60, 0.80) };   // where the elbows point
 const ELBOW_OUT = new THREE.Vector3(-1, 0, 0.30);        // the left one with the wheel turned
 
@@ -33,8 +33,8 @@ export function leftHand(ail, elev, to) {
 
 /**
  * One arm with fixed lengths: the hand sits on its control, the shoulder in the seat, the elbow goes where the two bones meet
- * (reach() in flightcrew.py, the same solution). Farther than the arm is long (thrust levers fully forward): the shoulder comes
- * forward by up to LEAN, the rest is a longer sleeve.
+ * (reach() in flightcrew.py, the same solution). Farther than the arm is long (thrust levers forward of half way): a longer sleeve.
+ * The upper arm always ends in the shoulder, which is the body's and stays: moved ahead of it, it was an open tube in the pilot's view.
  * Moves the forearm's elbow and the upper arm; bindArms() then points the forearm at the cuff.
  */
 function bindReach(cabin, side, hold) {
@@ -57,14 +57,13 @@ function bindReach(cabin, side, hold) {
     way.subVectors(w, from);
     let d = way.length();
     way.divideScalar(d);
-    const short = Math.max(d - far, 0);
-    if (short) { from.copy(w).addScaledVector(way, -far); d = far; }
+    if (d > far) { from.copy(w).addScaledVector(way, -far); d = far; }
     const a = (UPPER_ARM ** 2 - lower ** 2 + d * d) / (2 * d);
     if (hold) pole.lerpVectors(POLE[side], ELBOW_OUT, hold.out);
     out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(Math.sqrt(Math.max(UPPER_ARM ** 2 - a * a, 0)));
     fore.position.copy(from).addScaledVector(way, a).add(out);
     upper.position.copy(fore.position);
-    out.copy(shoulder.position).addScaledVector(way, Math.min(short, LEAN)).sub(fore.position);
+    out.copy(shoulder.position).sub(fore.position);
     upper.scale.z = out.length() / UPPER_ARM;
     upper.quaternion.setFromUnitVectors(AHEAD, out.normalize());
   };
