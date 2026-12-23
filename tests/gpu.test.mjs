@@ -63,6 +63,8 @@ const cases = [
   ['Radeon™ Graphics', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon™ Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
   ['Radeon (TM) RX 580', { ua: WIN, gpu: 'ANGLE (AMD, Radeon (TM) RX 580 Series (0x000067DF) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],
   ['Radeon(TM) RX 6550M', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon(TM) RX 6550M (0x0000743F) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],
+  ...['AMD Radeon(TM) RX Vega 10 Graphics', 'AMD Radeon(TM) RX Vega 11 Graphics', 'AMD Radeon(TM) Vega 8 Graphics', 'AMD Radeon Vega 3 Graphics'].map((n) => [n, { ua: WIN, gpu: `ANGLE (AMD, ${n} (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/integrated']),
+  ...['Radeon RX Vega', 'AMD Radeon RX Vega 56', 'Radeon(TM) RX Vega 64'].map((n) => [n, { ua: WIN, gpu: `ANGLE (AMD, ${n} (0x0000687F) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/discrete']),
   ['RadeonT 660M', { ua: WIN, gpu: 'ANGLE (AMD, AMD RadeonT 660M (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated-fast'],
   ['Radeon(TM) R4 Graphics', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon(TM) R4 Graphics (0x000098E4) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
 ];

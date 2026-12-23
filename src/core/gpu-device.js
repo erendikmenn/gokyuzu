@@ -191,6 +191,8 @@ export function gpuTier(name = '') {
   if (FAST_IGPU.test(g)) return 'integrated-fast';
   if (ENTRY_GPU.test(g)) return 'entry';
   if (MIDRANGE_GPU.test(g)) return 'midrange';
+  // (Ryzen's own graphics carry the cards' name: "Radeon(TM) RX Vega 10 Graphics"; the cards are Vega 56, 64 and Pro Vega)
+  if (/Vega (?:[3-9]|1[01])\b/i.test(g)) return 'integrated';
   if (/(NVIDIA|GeForce|RTX|Quadro|Radeon RX|Radeon Pro|Radeon \d{3,4}M? ?X|Arc [AB]\d)/i.test(g)) return 'discrete';
   if (/(Intel|UHD|Iris|Radeon Graphics|Radeon \d{3}M\b|Radeon Vega|Vega \d|Mali|Adreno|PowerVR)/i.test(g)) return 'integrated';
   return 'unknown';
