@@ -3,7 +3,9 @@ by speech recognition, spoken again when it was not understood, and written as A
 
   gen_radio.py --list FILE            the script as a table (nothing is generated)
   gen_radio.py [--only EVENT,…|speaker/what,…] [--again FILE,…|bad] [--budget CREDITS]     make what is missing or has changed
-  gen_radio.py --check                what there is, its sizes, what was not understood
+  gen_radio.py --check                what is missing, what was not understood
+  gen_radio.py --sentences            whole reports, joined of their takes as in the game, read back
+  gen_radio.py --pack                 everything there is packed anew (another RATE); what nobody says any more is taken off the list
 
 The voices are ready ones of the library, nobody's copy. Every take is spoken the way it is meant (calm, alarmed, straining): none is made
 from another. What was heard is kept in .cache/ses/telsiz/uretim.json. Needs ELEVENLABS_API_KEY; the key is never printed.
@@ -21,7 +23,7 @@ import radio             # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 ASSETS, WORK = os.path.join(ROOT, 'assets', 'audio'), os.path.join(ROOT, '.cache', 'ses', 'telsiz')
-STATE, SR, OUT_SR, RATE, TRIES = os.path.join(WORK, 'uretim.json'), 48000, 16000, 32000, 4
+STATE, SR, OUT_SR, RATE, TRIES = os.path.join(WORK, 'uretim.json'), 48000, 16000, 24000, 4
 PILOT, DESK = 'pilot', 'desk'
 STRAIN = '[physically straining as if lifting a heavy weight, short breaths]'
 # who: voice, mask or desk, km away, how loud the cockpit is behind him, by how it is said: (delivery, stability, highest median pitch, longest pause)
@@ -172,15 +174,20 @@ def tight(path):
     del b[i:i + n]; open(path, 'wb').write(b)
 
 
-def write(rel, y):
-    """16 kHz mono: a WAV beside an AAC file, each written beside its place and renamed (other checkouts share these files)."""
+def write(rel, y=None):
+    """16 kHz mono: a WAV beside an AAC file, each written beside its place and renamed (other checkouts share these files). No y: the WAV as it is, packed anew."""
     dst = os.path.join(ASSETS, rel); os.makedirs(os.path.dirname(dst), exist_ok=True)
-    pcm = (np.clip(signal.resample_poly(y, 1, 3), -1, 1) * 32767).round().astype('<i2')
+    pcm = wavfile.read(dst + '.wav')[1] if y is None else (np.clip(signal.resample_poly(y, 1, 3), -1, 1) * 32767).round().astype('<i2')
     wavfile.write(dst + '.new.wav', OUT_SR, pcm)
     subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', str(RATE), '-q', '127', '-s', '2', dst + '.new.wav', dst + '.new.m4a'], check=True, capture_output=True)
     tight(dst + '.new.m4a'); os.replace(dst + '.new.wav', dst + '.wav'); os.replace(dst + '.new.m4a', dst + '.m4a')
     md5 = lambda p: hashlib.md5(open(p, 'rb').read()).hexdigest()[:10]
-    return {'dur': round(len(pcm) / OUT_SR, 3), 'peak': round(20 * np.log10(np.abs(y).max()), 2), 'm4a': round(os.path.getsize(dst + '.m4a') / 1024, 1), 'h': {k: md5(f'{dst}.{k}') for k in ('m4a', 'wav')}}
+    return {'dur': round(len(pcm) / OUT_SR, 3), 'peak': round(20 * np.log10(np.abs(pcm.astype(float)).max() / 32768), 2), 'm4a': round(os.path.getsize(dst + '.m4a') / 1024, 1), 'h': {k: md5(f'{dst}.{k}') for k in ('m4a', 'wav')}}
+
+
+def understood(v, part):
+    """A sentence has to be read back through the radio; a number alone is too short for that: it is judged by the raw voice and in whole reports (--sentences)."""
+    return bool(v['air'] >= .85 or (v['raw'] >= .95 and v['air'] >= (0 if part else .8)))
 
 
 def make(t):
@@ -198,8 +205,29 @@ def make(t):
             best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'heard': air, 'heard_raw': raw, 'cut': cut, 'f0': round(f), 'edge': t['edge']})
         if a >= .85 and f <= how['top'] and long <= 1.7:
             break
-    best[2]['tries'] = k + 1; best[2]['ok'] = bool(best[2]['air'] >= .85 or (best[2]['air'] >= .6 and best[2]['raw'] >= .95))
+    best[2]['tries'] = k + 1; best[2]['ok'] = understood(best[2], bool(t.get('part')))
     return t, write(t['file'], best[1]), best[2]
+
+
+def sentences(T):
+    """Whole reports joined as the player joins them (player.js: 6 ms from one take into the next), every number once: read back, and how far
+    level and noise jump where two takes meet."""
+    by = {}
+    for t in T:
+        if t['who'] == 'bhm' and t['edge']:
+            by.setdefault(t.get('part') or ('first' if t['edge'] == 'first' and '/temas-' in t['file'] else 'last' if '/hatta' in t['file'] else ''), []).append(t)
+    wav = lambda t: recording(os.path.join(ASSETS, t['file'] + '.wav'))
+    f = int(0.006 * OUT_SR); ramp = np.linspace(0, 1, f); jobs = []
+    for i in range(max(len(by[k]) for k in ('yon', 'mil', 'irtifa'))):
+        five = [by[k][(i * 5 + j) % len(by[k])] for j, k in enumerate(('first', 'yon', 'mil', 'irtifa', 'last'))]; five[1] = by['yon'][i % len(by['yon'])]; five[2] = by['mil'][i % len(by['mil'])]; five[3] = by['irtifa'][i % len(by['irtifa'])]
+        y = wav(five[0]); jumps = []
+        for t in five[1:]:
+            z = wav(t).copy(); quiet = lambda q: 20 * np.log10(np.sqrt(np.mean(q ** 2)) + 1e-9); jumps.append(abs(quiet(y[-480:]) - quiet(z[:480])))
+            z[:f] *= ramp; y = y.copy(); y[-f:] *= ramp[::-1]; y = np.concatenate([y[:-f], y[-f:] + z[:f], z[f:]])
+        jobs.append((five, signal.resample_poly(y, 3, 1), jumps))
+    with ThreadPoolExecutor(5) as ex:
+        for (five, y, jumps), air in zip(jobs, ex.map(lambda j: heard(j[1])[0], jobs)):
+            want = ' '.join(t['text'] for t in five); a = score(want, air); print(f"{'ok ' if a >= .9 else '?? '}{a:.2f} {len(y) / SR:4.1f} s  seams {max(jumps):4.1f} dB  {want}{'' if a >= .97 else '  →  ' + air}", flush=True)
 
 
 def table(S, path):
@@ -217,10 +245,12 @@ def table(S, path):
 
 def main():
     global BED
-    ap = argparse.ArgumentParser(); [ap.add_argument('--' + a) for a in ('list', 'only', 'again', 'budget')]; ap.add_argument('--check', action='store_true'); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); [ap.add_argument('--' + a) for a in ('list', 'only', 'again', 'budget')]; [ap.add_argument('--' + n, action='store_true') for n in ('check', 'sentences', 'pack')]; a = ap.parse_args()
     S = script(); T = S['takes']
     if a.list:
         return table(S, a.list)
+    if a.sentences:
+        return sentences(T)
     done = json.load(open(STATE, encoding='utf8')) if os.path.exists(STATE) else {}
     if a.check:
         gone = [t['file'] for t in T if t['file'] not in done]; bad = [(k, v) for k, v in done.items() if not v['ok']]
@@ -233,6 +263,16 @@ def main():
     BED = recording(os.path.join(WORK, 'kokpit.wav'))
     for n in ('hard_in_1', 'hard_in_2', 'work_in_2', 'hard_out_1', 'hard_out_2'):
         BREATH[n] = recording(os.path.join(ASSETS, 'missions', n + '.wav'))
+    if a.pack:
+        man = json.load(open(os.path.join(ASSETS, 'manifest.json'))); have = {t['file'] for t in S['takes']}
+        with ThreadPoolExecutor(6) as ex:
+            for f, m in zip(sorted(have & set(done)), ex.map(write, sorted(have & set(done)))):
+                man[f] = m
+        for f in [f for f in man if f.startswith('missions/radio/') and f not in have]:
+            del man[f]; done.pop(f, None); [os.path.exists(p) and os.remove(p) for p in (os.path.join(ASSETS, f + '.wav'), os.path.join(ASSETS, f + '.m4a'))]
+        json.dump(man, open(os.path.join(ASSETS, 'manifest.json.new'), 'w'), indent=0, sort_keys=True); os.replace(os.path.join(ASSETS, 'manifest.json.new'), os.path.join(ASSETS, 'manifest.json'))
+        json.dump(done, open(STATE + '.new', 'w', encoding='utf8'), ensure_ascii=False, indent=0, sort_keys=True); os.replace(STATE + '.new', STATE)
+        r = [m for f, m in man.items() if f.startswith('missions/radio/')]; print(f"{len(r)} takes, {sum(m['m4a'] for m in r) / 1024:.2f} MB, {sum(m['dur'] for m in r):.0f} s"); return
     left, most = credits(), float(a.budget or 100000); print(f'{len(T)} takes to make, {left} credits left', flush=True)
     man_path = os.path.join(ASSETS, 'manifest.json'); new = {}
     def save():

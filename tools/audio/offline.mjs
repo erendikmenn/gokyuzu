@@ -6,7 +6,7 @@
 //   node tools/audio/offline.mjs --out DIR [--ac f16,f22] [--sc states,gear,canopy,flyby,...] [--phone]
 //        [--src DIR/audio] [--assets DIR]      (another copy of src/audio and assets/audio, e.g. the frozen "before")
 //        [--aircraft DIR]                    (src/aircraft of another branch: its gear and flap times)
-//        [--scenarios missions/scenarios.mjs]  (flights with the missions' own sounds) [--only game|missions]
+//        [--scenarios missions/scenarios.mjs]  (flights with the missions' own sounds; missions/fight.mjs: a recorded one) [--only game|missions]
 //
 // Writes <ac>_<scenario>.wav (48 kHz stereo float) and .json (segments, one-shots with their start times, loop
 // gains per segment, decoded memory and decode time). tools/audio/measure.py turns them into numbers and pictures.
@@ -91,7 +91,7 @@ async function render(id, name) {
     const step = 1 / 60, segs = {}; let cpu = 0, calls = 0;
     // a flight with the missions' own sounds: their system as the mission runtime makes it (src/missions/systems/sound/index.js)
     let sys = null; const M = sc.mission, sample = { roll: 0 }, rig = { view: 'exterior' }, env = { sys: {}, cat: spec.category, groundAt: () => 0 };
-    if (M && only !== 'game') { sys = (await import('/src/missions/systems/sound/index.js')).create({ mission: M, env, state: { cameraRig: rig }, camera, audio, touch: phone, flight: () => sc.flight, voiced: sc.voiced }); await sys.prepare(); sys.reset({ x: 0, z: 0, heading: 0 }); }
+    if (M && only !== 'game') { sys = (await import('/src/missions/systems/sound/index.js')).create({ mission: M, env, state: { cameraRig: rig }, camera, audio, touch: phone, flight: () => sc.flight, voiced: sc.voiced, say: sc.say }); await sys.prepare(); sys.reset({ x: 0, z: 0, heading: 0 }); }
     if (M) sc.sound = sys || { play() {}, loop() {}, quiet() {} };
     const flight = sc.flight, frame = async (t) => {
       const o = sc.at(t, step, camera, audio) || {};
@@ -113,7 +113,7 @@ async function render(id, name) {
     for (let i = 0; i < L.length; i++) { pcm[2 * i] = L[i]; pcm[2 * i + 1] = R[i]; }
     let bin = ''; const u8 = new Uint8Array(pcm.buffer);
     for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
-    return { b64: btoa(bin), meta: { id, scenario: name, dur: sc.dur, segs: sc.segs, marks: sc.marks || [], gains: segs, shots, missing, trace: audio.trace.slice(), renderMs: Math.round(ms), updateUs: Math.round(1000 * cpu / calls),
+    return { b64: btoa(bin), meta: { id, scenario: name, dur: sc.dur, segs: sc.segs, marks: sc.marks || [], captions: sc.captions || [], gains: segs, shots, missing, trace: audio.trace.slice(), renderMs: Math.round(ms), updateUs: Math.round(1000 * cpu / calls),
       decode: { files: stat.count, ms: Math.round(stat.decodeMs), pcmMB: +(stat.bytes / 1048576).toFixed(2), list: stat.list } } };
   }, { id, name, book, only, phone: args.includes('--phone') });
   const pcm = Buffer.from(res.b64, 'base64'), h = Buffer.alloc(44);
