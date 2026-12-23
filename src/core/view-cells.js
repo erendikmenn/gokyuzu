@@ -99,6 +99,7 @@ export class ViewCells extends THREE.BatchedMesh {
     if (pieces.length / N > ROOM || !to) return;
     for (let o = 5; o < pieces.length; o += N) pieces[o] += RESTED;
     to.array.set(index); to.needsUpdate = true;
+    this._indirectTexture.needsUpdate = true;   // (all zero: every piece belongs to the one instance; three writes it in its own onBeforeRender only)
     this.pieces = pieces; this._source = null;
   }
   onBeforeRender(renderer, scene, camera) {

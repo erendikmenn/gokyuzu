@@ -38,6 +38,7 @@ const drawn = (x, y, z, tx, ty, tz) => { cam.position.set(x, y, z); cam.lookAt(t
 const sum = (l) => l.reduce((a, r) => a + r[1], 0) / 3;
 check('drawn whole before the cut, the attributes are the ones given', sum(drawn(1000, 5, 1200, 1000, 0, 3000)) === was.length && m.geometry.attributes.position === geo.attributes.position && m.boundingSphere === geo.boundingSphere);
 let pauses = 0; await m.cut(kind, async () => { pauses++; });
+{ const fresh = new ViewCells(geo.clone(), m.material); await fresh.cut(kind); check('cut before its first frame: the table of instances still reaches the GPU', fresh._indirectTexture.version > 0 && fresh._matricesTexture.version > 0 && fresh._indirectTexture.image.data.every((v) => v === 0)); }
 const all = drawn(1000, 1500, 1200, 1001, 0, 1200), ahead = drawn(1000, 5, 1200, 1000, 0, 3000), far = drawn(1000, 3500, 1200, 1001, 0, 1200), away = drawn(1000, 5, -5000, 1000, 0, -9000);
 check('after it: all from above, half looking along the field, no narrow line from afar, nothing looking away', pauses >= 2 && sum(all) === was.length && sum(ahead) < was.length * 0.62 && sum(ahead) > was.length * 0.3 && sum(far) < was.length * 0.2 && sum(far) >= 100 && away.length === 0, JSON.stringify([pauses, was.length, sum(all), sum(ahead), sum(far), away.length]));
 {
