@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera } from 'three';
 import { createRig } from '../src/aircraft/a320neo/model.js';
 
 const ctx = new Proxy({}, { get() { return () => ctx; } });
@@ -40,3 +40,16 @@ const glow = rig.object.getObjectByName('fin_logo');
 assert.equal(glow.material.map, livery, 'the paint of the livery');
 assert.ok(Math.max(...glow.geometry.attributes.color.array) > 0.1 && glow.castShadow === false);
 console.log('PASS A320 at night: lit cabin windows, logo lights by the rule of the NAV & LOGO switch');
+
+// Far lights keep a least size on the screen, whatever the zoom: the tower camera watches from 5 km through half a degree.
+{
+  const shell = new Group(); node(shell, 'light_strobe_L', [0, 0, 0], null);
+  const lamp = createRig(shell).object.getObjectByName('light_strobe_L_glow'), share = (fov, d) => {
+    const cam = new PerspectiveCamera(fov, 1.8, 1, 1e5); cam.position.set(0, 0, d); cam.updateProjectionMatrix(); lamp.onBeforeRender(null, null, cam);
+    return lamp.scale.x / (2 * d * Math.tan(fov * Math.PI / 360));   // of the picture's height
+  };
+  assert.ok(Math.abs(share(60, 5000) - 0.0052) < 1e-4, 'the plain view from afar, as before');
+  assert.ok(share(4, 5000) < 0.012, 'zoomed in: the lamp itself, not a ball of 30 m');
+  assert.equal(lamp.scale.x, 4, 'its own size');
+  share(60, 100); assert.equal(lamp.scale.x, 4);
+}
