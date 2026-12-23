@@ -477,7 +477,8 @@ export function blockEncoder(renderer, family = 'bc') {
   return e;
 }
 /**
- * A decoded picture (ImageBitmap, closed here) on the card with its mip chain, as a source for the encoder. like: colorSpace, flipY.
+ * A decoded picture (ImageBitmap, closed here) on the card with its mip chain, as a source for the encoder or to be drawn as it is.
+ * like: colorSpace, flipY, anisotropy.
  * gentle: in flight, in strips over several frames (2048² in one piece: a frame of 25-30 ms, a 3584² atlas 90 ms).
  */
 export async function uploadPicture(renderer, image, like = {}, gentle = false) {
@@ -486,6 +487,7 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
   t.flipY = !!like.flipY; t.premultiplyAlpha = !!like.premultiplyAlpha;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.needsUpdate = true;
+  if (like.anisotropy > 1) t.anisotropy = like.anisotropy;   // (for a picture that is drawn as it is)
   if (!gentle || !image.close || t.flipY || t.premultiplyAlpha || w * h < 512 * 512) renderer.initTexture(t);
   else {
     const gl = renderer.getContext(), rows = Math.max(4, Math.floor(STRIP / w) & ~3);

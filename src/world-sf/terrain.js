@@ -271,7 +271,7 @@ export async function createTerrain(ctx) {
   // (WebGL only: its patch has no node port)
   const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
-    ? setupLocalGround(shared, localRoot) : null;
+    ? setupLocalGround(shared, localRoot, (picture, like) => uploadPicture(renderer, picture, like, ctx.playable)) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
   let nightRings = null;
