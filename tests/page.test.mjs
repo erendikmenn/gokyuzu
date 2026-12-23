@@ -1,13 +1,13 @@
 // The whole page, played: src/app/main.js with everything it starts (menu, aircraft, world, displays, sound) on a made-up browser
 // (tests/small-page.mjs). A start and a flight with every aircraft, a player who presses anything, the menu, a mission, a lost connection,
 // a lost picture and the flight that comes back. Nothing may fail, no number may be broken, no "NaN" or "undefined" may be on the screen.
-//   node tests/page.test.mjs [case]        a case: fly:f16:sf, anything:7 (seed; :120 = seconds), fingers:7 (a phone), choices:7 (the menu), mission:gg-under …
+//   node tests/page.test.mjs [case]        a case: fly:f16:sf, anything:7 (seed; :120 = seconds; :gg-under = in a mission), fingers:7 (a phone), choices:7 (the menu), mission:gg-under …
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
 const PLANES = ['f16', 'f22', 'a320neo', 'b737', 'nf5', 'uh60', 'kaan', 'f35', 'f4'], MAPS = ['sf', 'ist', 'tr'];
-const CASES = [...PLANES.map((id, k) => `fly:${id}:${MAPS[k % 3]}`), 'anything:3', 'anything:19', 'anything:26', 'anything:41', 'fingers:1', 'fingers:2', 'fingers:3', 'menu', 'choices:2', 'choices:33', 'choices:81', 'mission', 'duel', 'offline', 'picture'];
+const CASES = [...PLANES.map((id, k) => `fly:${id}:${MAPS[k % 3]}`), 'anything:3', 'anything:19', 'anything:26', 'anything:41', 'anything:5:45:gg-under', 'fingers:1', 'fingers:2', 'fingers:3', 'menu', 'choices:2', 'choices:33', 'choices:81', 'mission', 'duel', 'offline', 'picture'];
 const which = process.argv[2];
 if (!which) { // each in its own process: the modules of a page live as long as it does
   const left = [...CASES]; let failed = 0;
@@ -25,7 +25,7 @@ if (!which) { // each in its own process: the modules of a page live as long as 
 const { openPage, said, aircraftGlb } = await import('./small-page.mjs');
 const { Ev } = await import('./small-dom.mjs');
 const { net } = await import('./small-world.mjs');
-const [kind, a, b] = which.split(':');
+const [kind, a, b, c] = which.split(':');
 const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
 const pass = (text) => { console.log(`PASS ${which}: ${text}`); process.exit(0); };
 
@@ -49,7 +49,7 @@ function look(page, doing = '') {
   assert.ok(!w, `${doing}: on the screen: "${w && t.slice(Math.max(0, w.index - 60), w.index + 60)}"`);
 }
 async function start(search, o = {}) {
-  const page = await openPage(`?telemetry=0&${search}`, o);
+  const page = await openPage(`?telemetry=${o.stats ? 1 : 0}&${search}`, o);
   await page.until(() => page.game && page.game.readyAt, 60);
   look(page, 'the start');
   return page;
@@ -89,10 +89,13 @@ if (kind === 'anything') {
   const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, pick = (l) => l[Math.floor(rnd() * l.length)];
   for (let k = 0; k < 2; k++) rnd();
   const id = process.env.AC || pick(PLANES), map = process.env.MAP || pick(MAPS), extra = pick(['', '&night=1', '&quality=low', '&quality=ultra', '&fuel=unlimited']);
-  const page = await start(`map=${map}&aircraft=${id}${extra}`, { files: await glb(id), store: rnd() < 0.5 ? { 'gokyuzu.settings': JSON.stringify({ tutorial: rnd() < 0.5, assist: rnd() < 0.5 }) } : {} });
+  const files = await glb(id);
+  if (c) for (const p of PLANES) for (const [k, v] of Object.entries(await glb(p))) files[`/${p}/${p}${k}`] = v;
+  const page = await start(`map=${c ? process.env.MAP || 'sf' : map}&${c ? `mission=${c}` : `aircraft=${id}`}${extra}`, { files, store: rnd() < 0.5 ? { 'gokyuzu.settings': JSON.stringify({ tutorial: rnd() < 0.5, assist: rnd() < 0.5 }) } : {} });
   const HELD = ['KeyS', 'KeyW', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'KeyZ', 'KeyB', 'Space'];
   const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((k) => `Key${k}`).concat([...'0123456789'].map((k) => `Digit${k}`), ['Space', 'Escape', 'Enter', 'F1', 'Comma', 'Period', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Minus', 'Equal']);   // (Tab: the menu)
   const did = [], show = page.document;
+  if (c) { assert.equal(page.game.mission.phase, 'brief'); page.key('Enter'); await page.fly(0.2); assert.equal(page.game.mission.phase, 'run', 'Enter starts the mission'); }
   try {
     for (let t = 0; t < SEC && !page.left.length; t += 0.2) {
       const r = rnd();
@@ -113,7 +116,7 @@ if (kind === 'anything') {
       look(page, did.at(-1));
     }
   } catch (e) { console.log(`seed ${s0}, ${id} over ${map}${extra}, the last steps: ${did.slice(-14).join(' | ')}`); throw e; }
-  pass(`${id} over ${map}${extra}, ${did.length} steps${page.left.length ? `, left with ${did.at(-1)}` : ''}`);
+  pass(`${c || `${id} over ${map}`}${extra}, ${did.length} steps${c ? `, ${page.game.mission.phase}` : ''}${page.left.length ? `, left with ${did.at(-1)}` : ''}`);
 }
 
 if (kind === 'fingers') {
@@ -142,6 +145,9 @@ if (kind === 'menu') {
   const page = await openPage('?telemetry=0&map=ist', { files: await glb('b737'), store: seen });
   await page.until(() => page.document.body.querySelector('.gkm-fly'), 30, 'the menu');
   await page.fly(1); assert.ok(!page.game.readyAt, 'the menu waits');
+  // (a Windows / Linux page: the controls card may not name Shift, Windows answers five of them with a window of its own)
+  const keysOf = (label) => { const r = page.document.body.querySelectorAll('.gkm-ctrl-row').find((x) => x.children[0].textContent === label); return r ? r.querySelectorAll('kbd').map((k) => k.textContent).join(' ') : null; };
+  assert.match(keysOf('Gaz'), /^X/); assert.match(keysOf('Art yakıcı'), /X$/, `a fighter's burner: ${keysOf('Art yakıcı')}`);
   const card = page.document.body.querySelectorAll('button').find((x) => /737/.test(x.textContent) && !x.classList.contains('gkm-fly'));
   assert.ok(card, 'the 737 is on the menu'); card.click(); await page.fly(1);
   page.document.body.querySelector('.gkm-fly').click();
@@ -178,11 +184,17 @@ if (kind === 'choices') {
 if (kind === 'mission') {
   const files = {};
   for (const id of PLANES) for (const [k, v] of Object.entries(await glb(id))) files[`/${id}/${id}${k}`] = v;
-  const page = await start(`mission=${a || 'climb'}`, { files: { ...files, ...(await glb('f16')) }, store: seen }), g = page.game;
+  const page = await start(`mission=${a || 'climb'}`, { files: { ...files, ...(await glb('f16')) }, store: seen, stats: true }), g = page.game;
   assert.ok(g.mission, 'the mission runs'); assert.equal(g.choice.mission?.id ?? g.mission.id ?? g.mission.def?.id, a || 'climb');
+  look(page, 'the briefing'); assert.equal(g.mission.phase, 'brief');
+  page.key('Enter'); await page.fly(0.2); assert.equal(g.mission.phase, 'run', 'Enter starts it');
   page.key('Digit0'); page.key('KeyS', 'down'); await page.fly(1.5); page.key('KeyS', 'up'); await page.fly(8); look(page, 'the climb');
   await lesson(page, false, 'a mission');
+  const told = [], ask = globalThis.fetch, flown = g.mission.debug();
+  globalThis.fetch = (u, i) => { if (/_e\?/.test(u)) told.push(Object.fromEntries(new URLSearchParams(String(u).split('?')[1]))); return ask(u, i); };
   page.key('KeyR'); await page.fly(3); look(page, 'once more'); assert.ok(g.mission, 'R starts it again');
+  const quit = told.find((e) => e.t === 'mission' && e.st === 'quit');
+  assert.ok(flown.phase === 'run' && flown.t > 5 && quit?.why === 'restart' && Math.abs(quit.sec - flown.t) < 0.2, `given up after ${flown.t} s (${flown.phase}), counted ${JSON.stringify(quit)}`);
   pass('started, flown, started again');
 }
 

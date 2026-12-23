@@ -298,10 +298,10 @@ export function createMissionRuntime(plan, ctx) {
     objectives, markers, ui,
     /** main.js resetFlight(): the start state; a restart after the first run shows the briefing again (compact). */
     resetFlight() {
+      if (phase === 'run') trackEvent('mission', { id: mission.id, st: 'quit', sec: s.t.toFixed(1), why: 'restart' });   // (before the clock starts again)
       applyStart();
       resetMission();
       if (phase === 'result' || phase === 'ending' || phase === 'run') {
-        if (phase === 'run') trackEvent('mission', { id: mission.id, st: 'quit', sec: s.t.toFixed(1), why: 'restart' });
         phase = 'brief';
         setHold(true);
         ui.showBrief(mission, { start: startRun, menu: () => { trackEvent('mission', { id: mission.id, st: 'menu', ph: 'brief' }); ctx.goToMenu(); }, again: true, best: loadProgress().missions[mission.id] });
