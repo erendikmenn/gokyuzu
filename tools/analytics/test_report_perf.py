@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import types
+from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -183,7 +184,21 @@ with tempfile.TemporaryDirectory() as tmp:
         R.report_perf(d.beacons, d.visitors); R.report_perf_by(d.beacons, d.visitors); R.report_health(d.beacons, d.visitors, top); R.report_places(d.beacons, d.visitors, top)
     text = buf.getvalue()
     check('text report: stutter, by aircraft / map / build, health, crash places and dogfight lines',
-          all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'Yakıt ikmali: 1 çağrı, bağlanan %100 (medyan 95 sn) · elle uçan %100 · kopan bağlantı 1', 'depo doldu 1', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
+          all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'Yakıt ikmali: 1 kişi, 1 çağrı, bağlanan %100 (medyan 95 sn) · elle uçan %100 · kopan bağlantı 1', 'depo doldu 1', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
+    # refuelling since 24 Dec 2026: fuel left, distance, fuel taken, asked in vain; next to an older build's call, forged values, a small group
+    def refuel(*pages):
+        out, now = io.StringIO(), dt.datetime(2026, 12, 25, tzinfo=dt.timezone.utc)
+        with contextlib.redirect_stdout(out):
+            R.report_refuel({f's{i}': [(now, {'t': 'refuel', 'ac': 'f16', **q}, f'v{i}') for q in evs] for i, evs in enumerate(pages)}, defaultdict(lambda: {'who': ''}), top)
+        return out.getvalue()
+    call = lambda fl, dk='5-10', tk='60': [{'st': 'start', 'fu': 'r', 'fl': fl, 'dk': dk}, {'st': 'contact', 'as': '1', 'sec': '90'}, {'st': 'end', 'why': 'full', 'as': '1', 'cn': '1', 'lo': '0', 'tk': tk}]
+    x = refuel(*[call('10')] * 6, *[call('90', tk='0')] * 5, *[call('50', '20+')] * 2, call('<b>', '7', '101'), [{'st': 'start'}], [{'st': 'start', 'fu': 'u', 'dk': '5-10'}],
+               *[[{'st': 'no', 'why': 'ac'}]] * 7, *[[{'st': 'no', 'why': 'ground'}, {'st': 'no', 'why': 'mission'}]] * 5, [{'st': 'no', 'why': '<b>'}])
+    check('refuelling: calls of every build, the fuel left and taken and the distance where they are told, asked in vain apart',
+          all(y in x for y in ('16 kişi, 16 çağrı (1 sınırsız yakıtla, prova), bağlanan %88', 'kalan yakıt: %0–20 6 · %80 ve üstü 5 · kalanların her biri 5 kişiden az\n', 'km: 5-10 12 · kalanların', 'aldığı yakıt: %0–20 5 · %50–80 8\n',
+                                'kez): uçak alamıyor 7 · yerde 5 · görevde 5 · kalanların her biri 5 kişiden az\n')) and '<b>' not in x, x)
+    x = refuel([{'st': 'start'}, {'st': 'end', 'why': 'quit', 'as': '0', 'cn': '0', 'lo': '0'}])
+    check('refuelling, only an older build: no empty lines', 'Yakıt ikmali: 1 kişi, 1 çağrı, bağlanan %0' in x and x.count('\n') == 3 and not refuel(), x)
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
     tb = {x['id']: x for x in payload['tables']}
     check('snapshot: stutter table and eight causes, every row as wide as its columns', tb['perf_stutter']['rows'][0][2] == 30.51 and len(tb['perf_load']['columns']) == 17
