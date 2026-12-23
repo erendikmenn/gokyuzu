@@ -1084,7 +1084,33 @@ def report_assist(beacons, visitors, top):
             by[f['dev']].append(f)
         print('    ' + ' · '.join(f"{d} {len(v)} uçuş: kalkış {pct(sum(1 for f in v if f['ground'] and f['to']), sum(1 for f in v if f['ground']))}, pist inişi/kalkış "
                                   f"{sum(f['rw'] for f in v) / max(sum(f['to'] for f in v), 1):.2f}" for d, v in sorted(by.items(), key=lambda kv: -len(kv[1]))))
+    report_approach_crashes(beacons, visitors)
     report_assist_off(beacons, visitors, top)
+
+
+APP_STAGES = {'gate': 'yaklaşmaya giderken', 'out': 'uzaklaşırken', 'in': 'hizalanırken', 'final': 'son yaklaşmada', 'rollout': 'pistte',
+              'slow': 'yavaşlarken (helikopter)', 'descend': 'alçalırken (helikopter)', 'water': 'suyun üstünde (helikopter)',
+              'blocked': 'yer ararken (helikopter)', 'off': 'yardım bitmişti (son 30 sn)'}   # src/core/flight-stats.js APP_STAGES
+APP_HANDS = {'0': 'eller boşta', 's': 'çubuk', 'l': 'gaz kolu', 'sl': 'çubuk ve gaz kolu'}
+
+
+def report_approach_crashes(beacons, visitors, min_n=5):
+    """Crashes on an assisted approach ("İnişe geç") or up to 30 s after it: `aa` its stage, `rd` km to the runway, `hn` the
+    player's own hands in the last 10 s, `eo` engines that had stopped (src/core/flight-stats.js). Next to them the landings
+    with `aa`=1, split by engines: the help is to be better than none with dead engines too. From `min_n` crashes up."""
+    ev = real_events(beacons, visitors, {'crash', 'land'})
+    cr = [q for *_, q in ev if q.get('t') == 'crash' and q.get('aa')]
+    if len(cr) < min_n:
+        return
+    ld = [q for *_, q in ev if q.get('t') == 'land' and q.get('aa') == '1']
+    say = lambda key, names: ' · '.join(f'{k} {n}' for k, n in Counter(names.get(q.get(key), 'diğer') for q in cr if q.get(key)).most_common())
+    print(f"\nİnişe geç sürerken ya da hemen sonra düşen: {len(cr)} (aynı yardımla iniş {len(ld)})")
+    print(f"  aşama: {say('aa', APP_STAGES)}\n  oyuncunun eli, son 10 sn: {say('hn', APP_HANDS)}")
+    print(f"  piste km: {say('rd', {k: k for k in ('0-2', '2-5', '5-15', '15+')}) or '-'}")
+    for k, name in (('', 'motorlar çalışıyor'), ('p', 'bir motor durmuş'), ('a', 'bütün motorlar durmuş')):
+        c, l = (sum((q.get('eo') or '') == k for q in x) for x in (cr, ld))
+        if c + l >= min_n:
+            print(f'  {name}: düşen {c}, inen {l} ({pct(c, c + l)} düştü)')
 
 
 def report_assist_off(beacons, visitors, top):

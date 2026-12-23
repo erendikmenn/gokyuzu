@@ -111,6 +111,23 @@ with tempfile.TemporaryDirectory() as tmp:
     txt = buf.getvalue()
     check('text report: the section with aircraft × livery and causes', 'Yeni özellikler' in txt and 'SoloTürk' in txt and 'stall 1' in txt, txt[:300])
 
+    # crashes on the assisted approach (aa / rd / hn / eo of src/core/flight-stats.js): from 5 up, forged codes folded, land aa=1 apart
+    V = {'v': {'who': ''}, 'me': {'who': 'sen'}}
+    cr = lambda n, **q: [{'t': 'crash', **q}] * n
+    evs = cr(3, aa='final', rd='0-2', hn='l') + cr(1, aa='off', rd='2-5', hn='0', eo='a') + cr(2, aa='<b>', rd='<b>', hn='<b>', eo='a') + cr(4, r='stall') \
+        + [{'t': 'land', 'aa': '1'}] * 9 + [{'t': 'land', 'aa': '1', 'eo': 'a'}] * 3 + [{'t': 'land'}] * 2
+    def said(evs, vid='v'):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            R.report_approach_crashes({'s': [(now, q, vid) for q in evs]}, V)
+        return out.getvalue()
+    x = said(evs)
+    check('approach crashes: 6 of 10 crashes, stages, hands and distance; forged values say diğer', 'düşen: 6 (aynı yardımla iniş 12)' in x and 'son yaklaşmada 3' in x and 'gaz kolu 3' in x
+          and '0-2 3' in x and 'diğer 2' in x and '<b>' not in x, x)
+    check('approach crashes by engines: running 3 of 12, all stopped 3 of 6, one stopped not written (none)', 'motorlar çalışıyor: düşen 3, inen 9 (%25 düştü)' in x
+          and 'bütün motorlar durmuş: düşen 3, inen 3 (%50 düştü)' in x and 'bir motor' not in x, x)
+    check('approach crashes: below 5, old builds without aa and our own flights: nothing', not said(evs[:4]) and not said(cr(9, r='stall')) and not said(evs, 'me'))
+
     payload, state = R.feed_snapshot(d, now)
     T = {t['id']: t for t in payload['tables']}
     check('snapshot: the six feature tables', all(k in T for k in ('feat_ac', 'feat_fuel', 'feat_flare', 'feat_smoke', 'feat_crash', 'feat_cockpit')), list(T))
