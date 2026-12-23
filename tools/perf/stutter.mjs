@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Stutter inventory: a scripted low and fast flight (the same path in every run), and a name for every slow frame.
 // Legs: start (parked, the content that arrives after the first frame), takeoff, city (low over the city), cameras (a new
-// camera every 1.5 s, the cockpit among them), approach. The aircraft is moved along the path (its flight model's step is
+// camera every 1.5 s, the cockpit among them), approach, tour (five minutes over ground that is new all the time, a camera every 30 s; not among the
+// usual ones: `--legs tour`; what happens after a player's first minute, told minute by minute). The aircraft is moved along the path (its flight model's step is
 // replaced), so two versions stream the same ground; times depend on the machine, the counts do not:
 //   upload bytes per frame (textures, arrays, buffers) with the object they were for, programs linked in flight,
 //   bytes allocated per frame, main-thread work per frame and per part of the game loop.
@@ -21,8 +22,10 @@ const [width, height] = prof ? [prof.width, prof.height] : arg('--size', '1600x9
 const tag = arg('--tag', `stutter-${map}-${prof ? arg('--profile') : preset}`);
 // paths: world x, z (m); the approach ends at the runway of the start
 const MAP = {
-  sf: { spawn: 'KSFO-28R', extra: '', city: [[1800, -6000], [-1800, -16500], [-4000, -21000], [-9250, -22240], [-3000, -17500], [7000, -17000]] },
-  ist: { spawn: 'LTFM-35L', extra: '&map=ist', city: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500]] },
+  sf: { spawn: 'KSFO-28R', extra: '', city: [[1800, -6000], [-1800, -16500], [-4000, -21000], [-9250, -22240], [-3000, -17500], [7000, -17000]],
+    tour: [[1800, -6000], [-1800, -16500], [-4000, -21000], [-9250, -22240], [-3000, -17500], [7000, -17000], [14000, -20000], [18000, -12000], [17000, -2000], [22000, 8000], [15000, 18000], [6000, 14000], [0, 2000]] },
+  ist: { spawn: 'LTFM-35L', extra: '&map=ist', city: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500]],
+    tour: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500], [20000, 9000], [26000, 14000], [18000, 16000], [9000, 9000], [0, 8000], [-9000, 9000], [-20000, 6000]] },
   tr: { spawn: 'TR-LTAC-03R', extra: '&map=tr', city: 'ANK' },
 }[map];
 
@@ -173,6 +176,12 @@ for (const leg of legs) {
   if (leg === 'start') await record('start', 15);
   else if (leg === 'takeoff') { await fly([along(0), along(9000)], { v0: 0, v1: 130, accel: 22, roll: true, y0: sp.y, agl: 260 }); await record('takeoff', 45); }
   else if (leg === 'city') { await start(city, { v0: speed, v1: speed, agl }); await record('city', 75); }
+  else if (leg === 'tour') {
+    await start(MAP.tour || city, { v0: speed, v1: speed, agl });
+    await record('tour', 300, async () => { for (const m of ['chase', 'cockpit', 'chase', 'wing', 'cockpit', 'orbit', 'chase', 'cockpit', 'chase', 'cockpit']) { await page.evaluate((m) => { try { window.__game.cameraRig.setMode(m); } catch { /* not on this rig */ } }, m); await sleep(30000); } });
+    const F = out.legs.tour.frames, per = []; for (const f of F) { const k = per[Math.floor(f.t / 60000)] ||= { n: 0, 25: 0, 50: 0, 100: 0, max: 0 }; k.n++; for (const x of [25, 50, 100]) if (f.dt > x) k[x]++; k.max = Math.max(k.max, f.dt); }
+    per.forEach((k, i) => console.log(`   dakika ${i + 1}: ${k.n} kare, >25 ms ${k[25]}, >50 ms ${k[50]}, >100 ms ${k[100]}, en uzun ${k.max.toFixed(0)}`));
+  }
   else if (leg === 'cameras') {
     if (!legs.includes('city')) await start(city, { v0: speed, v1: speed, agl });
     await record('cameras', 24, async () => { for (const m of ['cockpit', 'chase', 'flyby', 'tower', 'cockpit', 'birdseye', 'wing', 'chase', 'cockpit']) { await page.evaluate((m) => { const c = window.__game.cameraRig; try { c.setMode(m); } catch { /* not on this rig */ } }, m); await sleep(m === 'cockpit' ? 4500 : 1500); } });
