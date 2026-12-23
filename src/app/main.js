@@ -391,7 +391,8 @@ async function start() {
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine() });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine(),
+      player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was

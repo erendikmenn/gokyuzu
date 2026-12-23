@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { seconds } from './small-world.mjs';
 import { AssetLoadError } from '../src/core/assets.js';
 
-const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'buildings', 'left'], which = process.argv[2];
+const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left'], which = process.argv[2];
 if (!which) {
   const codes = await Promise.all(CASES.map((c) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], c]);
@@ -36,7 +36,7 @@ const LOST = () => new TypeError('Failed to fetch'), asked = {}, bad = {};
 const name = (u) => String(u).split('?')[0].split('/').pop();
 const get = (u, make) => { const n = name(u); asked[n] = (asked[n] || 0) + 1; if (bad[n] > 0) { bad[n]--; throw LOST(); } if (bad[n] === 'none') throw new AssetLoadError(n, 404); return make(n); };
 const loader = {
-  loadJSON: async (u) => get(u, (n) => (n === 'manifest.json' ? { buildings: { ksfo: 'ksfo_buildings.glb' }, ...(which === 'light' && { propsExtra: 'assets/sf/airports/light.glb', airports: ['ksfo'] }) } : structuredClone(FIELDS.find((f) => n === `${f.icao.toLowerCase()}.json`).meta))),
+  loadJSON: async (u) => get(u, (n) => (n === 'manifest.json' ? { buildings: { ksfo: 'ksfo_buildings.glb' }, ...(/light/.test(which) && { propsExtra: 'assets/sf/airports/light.glb', airports: ['ksfo'] }) } : structuredClone(FIELDS.find((f) => n === `${f.icao.toLowerCase()}.json`).meta))),
   loadBinary: async (u) => get(u, (n) => FIELDS.find((f) => n === f.meta.bin).buf.slice(0)),
   loadGLTF: async (u) => get(u, (n) => { if (!FILES[n]) throw new AssetLoadError(n, 404); return FILES[n](); }),
   loadTexture: async () => new THREE.Texture(),
@@ -87,13 +87,17 @@ if (which === 'props') {   // the start and two later rounds lose it
   say(`the parked aircraft lost with the connection come once it is back (${n} requests)`);
 }
 if (which === 'stands') {   // solid aircraft must not appear on a player who taxies there
+  let who = null;
   bad['props.glb'] = 3;   // (the early request, the start's, the first one in flight)
-  const w = await fly(0.5);
+  const w = await fly(0.5, { player: () => who });
   assert.equal(asked['props.glb'], 3);
   place(100, 5, 180);
   await w.go(90);
   assert.equal(seen(w).props, 0); assert.equal(seen(w).boxes, 0, 'nor an invisible box');
-  place(0, 60, -400);
+  place(0, 60, -400); who = { x: 100, y: 5, z: 180 };   // the tower view: the camera is away, the aircraft is not
+  await w.go(90);
+  assert.equal(seen(w).props, 0); assert.equal(seen(w).boxes, 0, 'nor while only the camera is somewhere else');
+  who = { x: 0, y: 60, z: -400 };
   await w.go(90);
   assert.deepEqual(seen(w), FULL);
   say('not while the player is among the stands');
@@ -124,6 +128,13 @@ if (which === 'light') {   // the light aircraft of a country: a second file, tr
   assert.equal(seen(w).groups, 1); assert.equal(asked['props.glb'], 1);
   assert.equal(await over(w), true);
   say('light aircraft lost with the connection come too');
+}
+if (which === 'nolight') {   // … and when only that file never comes, the field has the rest
+  bad['light.glb'] = 1e9;
+  const w = await fly(600, { map: { id: 'deneme', assets: 'assets/sf/' } });
+  assert.deepEqual([...w.airports[0].props.aircraft].map(([t, l]) => `${t} ${l.length}`), ['airliner_narrow 5'], 'only its own stand stays empty');
+  assert.equal(seen(w).groups, 1); assert.equal(asked['props.glb'], 1);
+  say(`without the light aircraft when their file never comes (${asked['light.glb']} requests)`);
 }
 if (which === 'buildings') {
   bad['ksfo_buildings.glb'] = 2;

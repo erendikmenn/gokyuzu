@@ -103,7 +103,7 @@ function normColorGeo(geo, fallback) {
 }
 
 // ---------------------------------------------------------------- props.glb library
-let libP = null, extraP = null, loggedMissing = false;
+let libP = null, extraP = null, extraLost = 0, loggedMissing = false;
 /** Prop types of one GLB by name, into `lib`; returns the material most of them share. */
 function readLibrary(gltf, lib) {
       let shared = null;
@@ -376,7 +376,7 @@ export async function buildProps(meta, ctx, colliders, clear = () => true) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
-  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch((e) => { if (isNetworkError(e)) throw e; });
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch((e) => { if (isNetworkError(e) && ++extraLost < 5) throw e; });   // (a file that never comes does not keep the others)
   if (!clear()) return undefined;
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));

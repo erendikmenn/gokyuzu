@@ -175,7 +175,7 @@ export async function createAirports(ctx) {
    *  the aircraft are solid. */
   async function buildLostProps(apt) {
     const { stands = [], origin: [ox, oz] } = apt.meta;
-    const clear = () => !stands.some((s) => s.occ && Math.hypot(s.x + ox - _cam.x, s.z + oz - _cam.z) < 150);
+    const clear = () => ![_cam, ctx.player?.()].some((p) => p && stands.some((s) => s.occ && Math.hypot(s.x + ox - p.x, s.z + oz - p.z) < 150));   // (the tower view looks from elsewhere)
     try {
       const props = await buildProps(apt.meta, ctx, fieldColliders(colliders, apt.meta.icao), clear);
       if (props === undefined) return;
