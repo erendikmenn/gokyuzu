@@ -100,7 +100,17 @@ export function createAir({ groundAt = null, flight = () => null, playerType = '
 export function create(o) {
   const w = o.mission.weather, { dx, dz } = dirOf(w && w.windKt ? w.windFromDeg : 0), k = w && w.windKt ? -w.windKt * KT : 0;
   const air = createAir({ groundAt: o.env.groundAt, flight: o.flight, playerType: o.mission.aircraft, wind: k ? { x: dx * k, z: dz * k } : null });
-  air.reset = () => air.clear();
-  air.update = (dt, s) => { air.step(dt, s); };
+  const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
+  air.prepare = async () => {
+    if (!list.length || !o.loader || !o.scene) return;
+    const { createFleet } = await import('./fleet.js');
+    air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), groundAt: o.env.groundAt }, list);
+    if (o.compile) await o.compile(air.fleet.root);
+  };
+  air.reset = () => { air.clear(); if (air.fleet) air.fleet.clear(); };
+  air.update = (dt, s) => {
+    air.step(dt, s);
+    if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
+  };
   return air;
 }
