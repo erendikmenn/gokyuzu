@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { NIGHTFX, parseNightFx } from '../src/world-sf/night.js';
 import { buildLights, portableLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, terrainMaterialState } from '../src/world-sf/terrain-material.js';
-import { nightPairError, loadNightGround } from '../src/world-sf/night_ground.js';
+import { nightPairError, loadNightGround, NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from '../src/world-sf/night_ground.js';
 import { materialKey } from '../src/core/node-ports.js';
 
 const rows = [];
@@ -66,6 +66,15 @@ for (const night of [0, 1, 2, 3]) {
 }
 terrainMaterialState.night = 0;
 check('terrain: 4 distinct program keys', keys.size === 4, [...keys].join(' '));
+
+// ---- street lights close by: the four reads of sfNightSoft are a cubic B-spline (the same arithmetic, run here for one direction), and the land uses it
+{
+  const body = NIGHT_GROUND_PARS.slice(NIGHT_GROUND_PARS.indexOf('vec2 sfNightSoft('), NIGHT_GROUND_PARS.indexOf('vec2 sfNightAt(')), weights = /vec2 (w0 = [^;]*);/.exec(body)?.[1], c = /vec4 c = vec4\(([^;]*)\) \/ s\.xyxy;/.exec(body)?.[1];
+  const taps = new Function('t', `const i = Math.floor(t), f = t - i, r = 1 - f, ${weights}; const c = [${c}]; return [[c[0], g0], [c[1], g1]];`), T = Array.from({ length: 12 }, (_, k) => (k * 37) % 11), at = (x) => { const u = x - 0.5, i = Math.floor(u); return T[i] * (1 - u + i) + T[i + 1] * (u - i); };
+  let worst = 0; for (let t = 3; t < 7; t += 0.05) { const i = Math.floor(t), f = t - i, w = [(1 - f) ** 3 / 6, (4 - 6 * f * f + 3 * f ** 3) / 6, (1 + 3 * f + 3 * f * f - 3 * f ** 3) / 6, f ** 3 / 6]; worst = Math.max(worst, Math.abs(taps(t).reduce((v, [x, g]) => v + at(x) * g, 0) - w.reduce((v, k, n) => v + k * T[i - 1 + n], 0))); }
+  check('street lights close by: a cubic B-spline', worst < 1e-9, worst.toExponential(1));
+  check('street lights close by: the land reads them so where a texel covers many pixels', /sfNightAt\(vSfWorld\.xz, nGx, nGy, nPx\)/.test(NIGHT_GROUND_FRAG) && /if \(sfNightNear > 0\.0\) v = mix\(v, sfNightSoft\(p\.xy\), sfNightNear\)/.test(NIGHT_GROUND_PARS));
+}
 
 // ---- nightfx parsing for the two terrain parts
 {

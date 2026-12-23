@@ -162,15 +162,17 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #ifdef SF_NIGHT_LAND
   vec2 nGx = dFdx(vSfWorld.xz), nGy = dFdy(vSfWorld.xz);
   if (sfLandA > 0.0) {   // (open water has no lamps: the map is not read there)
-  vec2 nl = sfNightAt(vSfWorld.xz, nGx, nGy);
+  float nPx = max(sqrt(length(nGx) * length(nGy)), 0.25);
+  vec2 nl = sfNightAt(vSfWorld.xz, nGx, nGy, nPx);
   nl *= nl;
 #ifdef SF_NIGHT_STREETS
   // near: the same contrast. Where a pixel covers more than a street the mip levels have averaged lamps and dark blocks: the
   // threshold would put them out, and an even glow is no city either. There the light is broken up into points of about two
   // pixels: the detail texture's grain at the power of two next to the pixel's size on the ground, two octaves blended
   // (fixed to the ground, so the points stay where they are while the camera moves)
-  float nPx = max(sqrt(length(nGx) * length(nGy)), 0.25), nf = smoothstep(1.5, 7.0, nPx);
-  nl = mix(smoothstep(0.10, 0.75, nl), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
+  // (close by, where the map is drawn smooth: a street a little narrower, as bright in its middle)
+  float nf = smoothstep(1.5, 7.0, nPx);
+  nl = mix(mix(smoothstep(0.10, 0.75, nl), pow(smoothstep(0.08, 0.60, nl), vec2(1.6)), sfNightNear), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
   if (nf > 0.0 && nl.r + nl.g > 0.004) {
     float nO = log2(nPx), nS = exp2(floor(nO)) * 512.0;
     vec2 nG = mix(textureGrad(uDetailTex, vSfWorld.xz / nS, nGx / nS, nGy / nS).rb, textureGrad(uDetailTex, vSfWorld.xz / (2.0 * nS), nGx / (2.0 * nS), nGy / (2.0 * nS)).rb, fract(nO));
@@ -243,15 +245,33 @@ vec3 sfNightUV(vec2 xz) {
 #endif
   return vec3(uv, covered);
 }
-vec2 sfNightAt(vec2 xz, vec2 gx, vec2 gy) {   // gx, gy: dFdx / dFdy of xz
+// Where a texel (24 m in Turkey's fine square) covers many pixels, the card's straight blend between texels makes stairs of every street that
+// is not along the grid: a cubic one (B-spline, four reads) in its place. sfNightNear: how much of it, 1 from about ten pixels a texel on.
+float sfNightNear;
+vec2 sfNightSoft(vec2 uv) {
+  vec2 s = vec2(textureSize(uNightTex, 0)), t = uv * s - 0.5, f = fract(t), i = t - f, r = 1.0 - f;
+  vec2 w0 = r * r * r / 6.0, w3 = f * f * f / 6.0, g0 = w0 + (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, g1 = 1.0 - g0;
+  vec4 c = vec4(i + 0.5 - w0 / g0, i + 1.5 + w3 / g1) / s.xyxy;
+  return ((textureLod(uNightTex, c.xy, 0.0) * g0.x + textureLod(uNightTex, c.zy, 0.0) * g1.x) * g0.y + (textureLod(uNightTex, c.xw, 0.0) * g0.x + textureLod(uNightTex, c.zw, 0.0) * g1.x) * g1.y).rg;
+}
+vec2 sfNightAt(vec2 xz, vec2 gx, vec2 gy, float px) {   // gx, gy: dFdx / dFdy of xz; px: metres a pixel covers
   vec3 p = sfNightUV(xz);
+#ifdef SF_NIGHT_ATLAS
+  float texels = length(sfNightTurn[0]);
+#else
+  float texels = uNightXform.x;
+#endif
+  sfNightNear = 1.0 - smoothstep(0.1, 0.35, px * texels * float(textureSize(uNightTex, 0).x));
+  if (sfNightNear >= 1.0) return sfNightSoft(p.xy) * p.z;
 #ifdef SF_NIGHT_ATLAS
   // (the squares lie in other quarters of the picture: from the jump of the coordinate at their edges the card took the smallest level,
   // a line of one or two pixels across the lights. The size of a pixel comes from the ground)
-  return textureGrad(uNightTex, p.xy, sfNightTurn * gx, sfNightTurn * gy).rg * p.z;
+  vec2 v = textureGrad(uNightTex, p.xy, sfNightTurn * gx, sfNightTurn * gy).rg;
 #else
-  return textureGrad(uNightTex, p.xy, gx * uNightXform.xy, gy * uNightXform.xy).rg * p.z;
+  vec2 v = textureGrad(uNightTex, p.xy, gx * uNightXform.xy, gy * uNightXform.xy).rg;
 #endif
+  if (sfNightNear > 0.0) v = mix(v, sfNightSoft(p.xy), sfNightNear);
+  return v * p.z;
 }
 vec2 sfNightLod(vec2 xz, float lod) { vec3 p = sfNightUV(xz); return textureLod(uNightTex, p.xy, lod).rg * p.z; }
 #endif
