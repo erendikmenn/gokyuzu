@@ -443,6 +443,8 @@ def _seat(P):
         return sb0 + back * h + bn * d + Vector((x, 0, 0))
     sh = L.SEAT_HALF
 
+    upright = []
+
     def metal(b):
         for sx in (-1, 1):
             poly = [(4.20, -0.20), (4.20, 0.17), (4.24, 0.22), (4.52, 0.25), (4.80, 0.40), (4.84, 0.36), (4.84, -0.20)]
@@ -450,13 +452,16 @@ def _seat(P):
         rbox(b, W(0, 4.22, -0.02), (2 * sh - 0.03, 0.035, 0.34), bevel=0.01)
         rbox(b, W(0, 4.45, -0.12), (2 * sh - 0.04, 0.50, 0.16), bevel=0.02, segs=2)
         rbox(b, W(0, 4.44, 0.01), (2 * sh - 0.07, 0.46, 0.05), bevel=0.012)
+        low = set(b.faces)
         rbox(b, SB(0.45, -0.07), (2 * sh - 0.04, 0.06, 0.95), rot=rotB, bevel=0.015)
         for sx in (-1, 1):
             rbox(b, SB(0.55, -0.13, sx * 0.165), (0.045, 0.05, 1.24), rot=rotB, bevel=0.008)
         G.bm_cylinder(b, SB(-0.1, -0.12), SB(0.95, -0.12), 0.035, seg=12)
         rbox(b, SB(0.84, 0.02), (0.18, 0.05, 0.05), rot=rotB, bevel=0.01)
+        upright.extend(f for f in b.faces if f not in low)
         G.bm_cylinder(b, W(-0.27, 4.80, -0.12), W(-0.27, 4.80, 0.22), 0.035, seg=12)
     P.patch(metal, 'seat')
+    uv_patch(bm, upright, 'upright')
 
     def headbox(b):
         rbox(b, SB(0.93, -0.05), (0.38, 0.20, 0.16), rot=rotB, bevel=0.03, segs=3)
@@ -473,6 +478,7 @@ def _seat(P):
         rbox(b, SB(0.92, 0.07), (0.26, 0.065, 0.18), rot=rotB, bevel=0.025, segs=3)
     fs = P.new_faces(fabric)
     uv_planar(bm, fs, W(-0.25, 4.7, 0), Vector((1, 0, 0)), Vector((0, -0.3, 0.95)).normalized(), 0.5, 0.5, 'seat')
+    uv_patch(bm, [f for f in fs if (f.calc_center_median() - sb0).dot(back) > 0.80], 'headrest')
     for sign in (-1, 1):
         # Webbing lies over both cushion sections, with the tongue and adjuster proud of the fabric.
         # It begins behind the pilot's back: over the shoulders runs that of the vest (ckseat.py has the slots it comes out of).
