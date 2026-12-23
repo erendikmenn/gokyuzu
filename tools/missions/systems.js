@@ -146,7 +146,7 @@ export function addSystems(P) {
       // from beside or behind the line first to a place before the ring, then in through it
       const ready = along < -120 && Math.abs(side) < 160, q = ready ? 40 : 330, p = { x: p0.x - u.x * q, y: p0.y, z: p0.z - u.z * q }, d = near(w, p); goTo(w, p, { kt: clamp(d * 0.3, ready ? kt : 22, 85), low: 25 }, dt); return;
     }
-    const k = clamp((side + st.off[0] * (skill(T) ? 5 : 14)) * 0.06, -0.6, 0.6);
+    const drift = w.vx * u.z - w.vz * u.x, k = clamp((side + st.off[0] * (skill(T) ? 3 : 12)) * 0.022 + drift * (skill(T) ? 0.045 : 0.03), -0.5, 0.5);
     heli(w, { vx: (u.x - u.z * k) * v, vz: (u.z + u.x * k) * v, alt: along < L ? p0.y + (p1.y - p0.y) * clamp(along / L, 0, 1) : p2.y, low: 22, vs: 5 }, dt);
   };
   void G;
