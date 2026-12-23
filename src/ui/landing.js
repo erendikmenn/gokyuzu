@@ -15,6 +15,8 @@ import { el } from './util.js';
 import { sampleTouchdown, scoreLanding, landingFields, scoreDitch } from '../missions/landing-score.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { setEventExtras } from '../core/telemetry.js';
+import { activeMap } from '../maps/index.js';
+import { recordField, countFields, fieldOf } from '../retention/airfields.js';
 
 const BOUNCE_WINDOW = 2.5;     // s on the ground after the last contact before the card is final
 const SHOW_S = 7;              // compact card visible (s)
@@ -142,12 +144,18 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     const c = score(p.td, p.bounces);
     c.assisted = p.assisted;   // assisted flight at the touchdown (listeners: e.g. keep assisted landings off a leaderboard)
     c.at = p.at;   // wall clock of the first contact (ms): the day / week a landing counts for, though rated after the bounce window
-    show(c, p.assisted);
+    show(c, p.assisted, collect(c, p.td));
     for (const cb of listeners) { try { cb(c, p.td); } catch (e) { console.error(e); } }
   }
 
+  /** "81 meydan" (src/retention/airfields.js): free flight on the Türkiye map. → '12/81' for a first landing there | '' */
+  function collect(c, td) {
+    const runways = getWorld()?.runways;
+    if (missionMode || activeMap().id !== 'tr' || !runways || !recordField(fieldOf(c, td, runways))) return '';
+    return `${countFields(runways)}/${runways.airports.length}`;
+  }
   function fmtNum(v, d = 1) { return v.toFixed(d).replace('.', ',').replace('-', '−'); }
-  function show(c, assisted = false) {
+  function show(c, assisted = false, field = '') {
     shown = c;
     const stars = starsEl.children;
     for (let i = 0; i < 3; i++) stars[i].classList.toggle('on', i < c.stars);
@@ -158,7 +166,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       try { first = !localStorage.getItem(FIRST_KEY); if (first) localStorage.setItem(FIRST_KEY, '1'); } catch { first = false; }
     }
     card.classList.toggle('first', first);
-    tagEl.textContent = assisted ? 'İniş puanı · destekli' : 'İniş puanı';
+    tagEl.textContent = (field ? `Yeni meydan · ${field}` : 'İniş puanı') + (assisted ? ' · destekli' : '');
     lbl.textContent = first ? `İlk inişin! ${c.label}` : c.label;
     const rwName = c.runway ? c.runway.replace(/^K/, '').replace(/^SFO|^OAK|^NGZ/, (m) => ({ SFO: 'SFO', OAK: 'OAK', NGZ: 'Alameda' }[m]))
       .replace(/^LT[A-Z]{2}/, (m) => (airports[m] ? airports[m].code : m)) : '';   // (İstanbul: IST / SAW / ISL)
