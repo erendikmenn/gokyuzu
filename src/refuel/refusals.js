@@ -14,7 +14,22 @@ export function createRefusals(ac, track = trackEvent) {
 }
 /** At the start of a flight: why there is nothing to call yet. followed: the menu started it for a challenge. */
 export const whyNone = (state, followed) => (!RECEIVERS.has(state.def.id) ? 'ac' : state.mission || state.duel || followed ? 'mission' : 'wait');
-/** The key in a flight without a refuelling; it means nothing in the menu, a pause, the map, a card, or after a crash. */
-export function askedInVain(state, mapOpen) {
-  if (state.readyAt && !state.paused && !state.helpVisible && !mapOpen && !state.halted && !state.leaving && !state.mission?.hold && !state.view?.crashed) state.noRefuel?.(state.noRefuelWhy);
+/** Does the key mean anything now? Not in the menu, a pause, the map, a card, or after a crash. */
+export const listens = (state, mapOpen) => !!(state.readyAt && !state.paused && !state.helpVisible && !mapOpen && !state.halted && !state.leaving && !state.mission?.hold && !state.view?.crashed);
+/** The key in a flight without a refuelling. */
+export function askedInVain(state, mapOpen) { if (listens(state, mapOpen)) state.noRefuel?.(state.noRefuelWhy); }
+
+/**
+ * The refuelling is loaded in a quiet moment after the start. Who calls the tanker before that is told so, has it loaded at once and the
+ * call answered when it is there; where it could not be loaded, the next call tries again (some browsers keep a failed module: then it fails at once).
+ * load: () => Promise of the refuelling (nothing: this flight is over) · say: (text, ms) · failed: (error, called)
+ */
+export function onCall({ load, say, failed }) {
+  let loading = null, called = false;
+  const begin = () => (loading ??= load().then((refuel) => { if (refuel && called) refuel.toggle(); }, (e) => {
+    const was = called; loading = null; called = false;
+    if (was) say('İkmal yüklenemedi', 2400);
+    failed(e, was);
+  }));
+  return { begin, call() { if (!called) say('İkmal hazırlanıyor…', 1500); called = true; return begin(); } };
 }

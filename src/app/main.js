@@ -56,7 +56,7 @@ import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fi
 import { rendererRequest, wrapWebGL, startRenderer, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
 import { createNavMap } from '../ui/map.js';       // navigation hook: big map (J / minimap click)
-import { askedInVain, createRefusals, whyNone } from '../refuel/refusals.js';   // statistics: a tanker asked for that cannot come
+import { askedInVain, createRefusals, listens, onCall, whyNone } from '../refuel/refusals.js';   // a tanker asked for that cannot come, or not yet
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
@@ -289,13 +289,20 @@ function prepareRefuel() {
   // or request either GLB until the player calls the tanker.
   state.noRefuel = createRefusals(state.def.id);   // (statistics: asked for, but not to be had)
   state.noRefuelWhy = whyNone(state, shared.retentionIntent);
+  state.refuelSoon = null;
   if (state.def.spec.category !== 'fighter' || state.mission || state.duel || shared.retentionIntent) return;
   const view = state.view;
-  inQuiet(() => import('../refuel/runtime.js').then(({createRefuel}) => {
-    if (view !== state.view || state.leaving || state.halted) return;
-    state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
-    flightShortcuts();
-  }).catch(e => { if (state.noRefuelWhy === 'wait') state.noRefuelWhy = 'load'; if (!isNetworkError(e)) console.warn('[refuel]',e); }));
+  state.refuelSoon = onCall({
+    load: () => import('../refuel/runtime.js').then(({createRefuel}) => {
+      if (view !== state.view || state.leaving || state.halted) return null;
+      state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
+      flightShortcuts();
+      return state.refuel;
+    }),
+    say: (text, ms) => hud.showMessage(text, ms),
+    failed: (e, called) => { if (state.noRefuelWhy === 'wait') state.noRefuelWhy = 'load'; if (called) askedInVain(state, navMap.isOpen); if (!isNetworkError(e)) console.warn('[refuel]',e); },
+  });
+  inQuiet(state.refuelSoon.begin);
 }
 
 function loadChallenges() {
@@ -1416,7 +1423,7 @@ input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
 input.on('menu', goToMenu);
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
-input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else askedInVain(state, navMap.isOpen); });
+input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else if (state.refuelSoon && listens(state, navMap.isOpen)) state.refuelSoon.call(); else askedInVain(state, navMap.isOpen); });
 input.on('refuelPilot', () => state.refuel?.swap());
 input.on('refuelFilm', () => state.refuel?.toggleFilm());
 // an accidental tab close / reload mid-flight (Ctrl+W on Windows, Cmd+W, F5) asks first instead of losing the flight
