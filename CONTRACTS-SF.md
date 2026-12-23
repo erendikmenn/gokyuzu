@@ -463,6 +463,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   "Görevler (görev modu)", "Serbest uçuş görevleri", "Sıralama tablosu", a funnel (flew → opened the panel or the menu
   tab → tried ≥ 1 → completed ≥ 1, the landing entry left out); `--hourly` prints the hour-by-hour table (Türkiye time)
   with the columns görev / ffc / tamam (people who started a mission / opened the panel / completed one).
+  "Telefon ve tablet": chip family × preset, minute of the flight, parts of the step, processor class, long frames by place, what
+  came before a graphics loss (groups of fewer than 5 people are left out). `--compare OLD NEW` (parts of two versions, e.g. commits):
+  the same figures of both builds side by side per device class · GPU family · preset, and over all of them with equal weights.
   "Platformlar": per browser / system and per system · GPU family: share of pages reaching a flight, load time p50 / p90,
   heartbeat fps against the cap, pixel ratio p50, dead pages, graphics events, own errors, and the visitors whose browser
   sends no beacon. "Uygulama içi tarayıcı": pages opened in each app's webview and the share that flew, the banner's

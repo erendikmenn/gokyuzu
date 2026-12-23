@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory() as tmp:
     pf, _, _ = R.perf_tables(R.perf_events(d.beacons, d.visitors))
     r = R.perf_row(pf['desktop/integrated'])
     check('stutter details: 20 new + 20 old minutes → causes, freezes per hour, lock, late frames by scene, late keys',
-          r['jc'] == [R.share(x, 700) for x in (80, 20, 260, 80, 20, 120, 120)] and round(r['fzh'], 1) == 30.5 and 25 <= r['lk'] <= 26
+          r['jc'] == [R.share(x, 700) for x in (80, 20, 260, 80, 20, 120, 120, 0)] and round(r['fzh'], 1) == 30.5 and 25 <= r['lk'] <= 26
           and r['scl'] == [1.0, 20.0, 1.0, None, 10.0] and r['dof'] == [50.0, 50.0] and 20 <= r['il10'] <= 21, json.dumps({k: r[k] for k in ('jc', 'fzh', 'lk', 'scl', 'dof', 'il10')}))
     h = R.health(d.beacons, d.visitors)
     check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
@@ -183,8 +183,59 @@ with tempfile.TemporaryDirectory() as tmp:
           all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'Yakıt ikmali: 1 çağrı, bağlanan %100 (medyan 95 sn) · elle uçan %100 · kopan bağlantı 1', 'depo doldu 1', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
     tb = {x['id']: x for x in payload['tables']}
-    check('snapshot: stutter table and seven causes, every row as wide as its columns', tb['perf_stutter']['rows'][0][2] == 30.51 and len(tb['perf_load']['columns']) == 16
+    check('snapshot: stutter table and eight causes, every row as wide as its columns', tb['perf_stutter']['rows'][0][2] == 30.51 and len(tb['perf_load']['columns']) == 17
           and all(len(x) == len(y['columns']) for y in payload['tables'] for x in y['rows']), json.dumps(tb['perf_stutter']['rows'][:1]))
+
+# phones since 23 Dec 2026: parts of the step, processor class, places, the ten seconds before a graphics loss; two builds
+rows_out.clear()
+UA_ANDROID = 'Mozilla/5.0%20(Linux;%20Android%2014;%20K)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Mobile%20Safari/537.36'
+PHONE = {'w': '800', 'h': '360', 'q': 'low', 'gpu': 'Adreno (TM) 619', 'dc': 'phone/android/mobile'}
+SLOW = {**HB, 'q': 'low', 'fh': '0.0.0.0.0.100.800.200.100.50.10', 'fr': '900.200.100.60', 'jc': '0.0.0.40.10.0.0.10', 'jp': '10.30', 'pf': '600.600.60', 'pj': '30.12',
+        'pm': '20.60.30.15.5', 'p9': '40.140.80.30.10', 'j50': '60', 'md': '60.0.0'}
+FAST = {**SLOW, 'fh': '0.0.0.0.0.300.900.60.10', 'fr': '1200.60.10', 'j50': '6', 'pm': '20.30.30.15.5'}
+n_ = [0]
+
+
+def phone(ip, build, hb, minutes, opn=PHONE, gfx=()):
+    sid = f'ph{n_[0]}'
+    n_[0] += 1
+    b = lambda when, k, **q: line(when, ip, UA_ANDROID, '/_e', {'s': sid, 'n': str(k), 'm': '0.1', 'v': build, **q})
+    t0 = at(9) + dt.timedelta(minutes=3 * n_[0])
+    line(t0, ip, UA_ANDROID, '/')
+    b(t0, 0, t='open', **opn)
+    b(t0, 1, t='fly', ac='f16', sp='x', q=opn['q'])
+    b(t0, 2, t='pl', **{**PL, 'cpu': '2'})
+    for i in range(minutes):
+        b(t0 + dt.timedelta(minutes=i + 1), 3 + i, t='hb', a=str(i + 1), ac='f16', fps='28', cap='30', pr='0.60', vw='e', **hb)
+    for i, q in enumerate(gfx):
+        b(t0 + dt.timedelta(minutes=minutes, seconds=i + 1), 90 + i, t='gfx', q='low', **q)
+
+
+for i in range(5):
+    phone(f'10.2.0.{i}', '2026-12-20-aaa1111', SLOW, 6, gfx=({'ev': 'lost', 'wb': '3', 'wh': '60', 'wu': '10'},))
+    phone(f'10.2.1.{i}', '2026-12-24-bbb2222', FAST, 12, gfx=({'ev': 'back', 'sec': '5'},) if i < 2 else ())
+for i in range(4):   # four people: too few to be shown
+    phone(f'10.2.2.{i}', '2026-12-24-bbb2222', FAST, 12, {**PHONE, 'gpu': 'Mali-G57 MC2'})
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    with gzip.open(folder / 'E1.2026-12-05-17.a.gz', 'wt', encoding='utf-8') as f:
+        f.write('#Version: 1.0\n#Fields: ' + ' '.join(FIELDS) + '\n' + '\n'.join(rows_out) + '\n')
+    d = R.load(folder, dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc), 'production', key_salt='test-salt', mine=set())
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        R.report_phones(d.beacons, d.visitors)
+        R.report_compare(d.beacons, d.visitors, 'aaa1111', 'bbb2222')
+    text = buf.getvalue()
+    check('chip families', [R.chip_family(g) for g in ('Adreno (TM) 619', 'Adreno 740', 'Mali-G57 MC2', 'Mali-G76', 'Mali-G610', 'Mali-T830', 'Apple GPU', 'Intel UHD Graphics 620')]
+          == ['Adreno 6xx', 'Adreno 7xx', 'Mali G3x/G5x', 'Mali G6x/G7x', 'Mali G3xx–G7xx', 'Mali T', 'Apple GPU (Safari)', 'Intel UHD / HD'])
+    check('phones: chip × preset and minute of the flight; a group of four people is left out', all(x in text for x in ('telefon · android · Adreno 6xx · low', 'android · dk 1–2', 'dk 11–20'))
+          and 'Mali' not in text, text)
+    check('phones: parts of the step, the part of the long frames, places, processor class', 'dünya akışı 4.0/14.0' in text and 'dünya akışı 75 %' in text
+          and 'şehir 50.0' in text and 'işlemci 0.10' in text, text)
+    check('phones: what happened before a graphics loss, and the flights that came back', '5 kayıp · arkadaydı %100 · boyut / yön %100 · yüklenen 10–50 MB %100 · geri gelen uçuş 2 (medyan 5 sn+)' in text, text)
+    rows, total = R.compare_builds(d.beacons, d.visitors, 'aaa1111', 'bbb2222')
+    check('two builds side by side: one group, 30 and 60 minutes, fewer long frames, no loss after', len(rows) == 1 and rows[0][1]['min'] == 30 and rows[0][2]['min'] == 60
+          and (rows[0][1]['j50m'], rows[0][2]['j50m']) == (60.0, 6.0) and (rows[0][1]['loss'], rows[0][2]['loss']) == (100.0, 0.0) and total['j50m'] == (60.0, 6.0), json.dumps(rows, default=str))
 
 # only old beacons: no performance section, no performance tables (backwards compatible)
 rows_out.clear()
