@@ -82,6 +82,15 @@ check('patch: nested volumes / alerts merge key by key', s.volumes.master === 0.
 patchSettings((cur) => ({ muted: !cur.muted }));
 check('patch: function form sees the current settings', storedSettings().muted === false);
 
+// the quality has an event of its own: sent for a pick, the one that stood there too, and for nothing else
+{
+  store.clear(); const picks = []; const hear = (e) => picks.push(e.detail); window.addEventListener('gokyuzu:quality', hear);
+  patchSettings({ muted: true }); patchSettings({ hudMode: 'compact' }); check('patch: other settings do not touch the quality', picks.length === 0);
+  patchSettings({ quality: 'high' }); patchSettings({ quality: 'high' }); patchSettings({ quality: null });
+  check('patch: a picked quality is sent each time, the automatic one by its name', picks.join().startsWith('high,high,') && ['low', 'medium', 'high', 'ultra'].includes(picks[2]), picks.join());
+  window.removeEventListener('gokyuzu:quality', hear);
+}
+
 // ---- assist: off stays off ----
 store.clear();
 patchSettings({ assist: false });

@@ -52,8 +52,8 @@ async function verify(name) {
   };
   const preset = async quality => {
     await page.evaluate(quality => {
-      const detail = { ...window.__game.settings, quality, muted: true, radio: 'off' };
-      window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail }));
+      window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: { ...window.__game.settings, muted: true } }));
+      window.dispatchEvent(new CustomEvent('gokyuzu:quality', { detail: quality }));
     }, quality);
     await page.waitForFunction(q => window.__game.quality.id === q, quality);
   };

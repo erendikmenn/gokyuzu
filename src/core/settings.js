@@ -1,9 +1,11 @@
 // Persistent player settings (localStorage 'gokyuzu.settings'). Owner: the settings / audio module.
 // The UI edits them (menu / pause screen, src/ui/panels.js) through saveSettings() or patchSettings(); both broadcast
 // the 'gokyuzu:settings' window event (detail = the full settings object) and every module applies what it reads live:
-//   main.js       quality, volumes, fps          src/audio/index.js   muted, alerts.voice / alerts.chimes
+//   main.js       volumes, fps                  src/audio/index.js   muted, alerts.voice / alerts.chimes
 //   src/ui/hud.js hudMode                         src/ui/settings-live.js   alerts.hud / alerts.reduceFlash, telemetry
 //   src/ui/touch.js tilt                          src/ui/tutorial.js   tutorial
+// The quality is applied on its own event, 'gokyuzu:quality' (detail = the preset's id), sent when the player picks one, the same one again
+// too: the page may be running on another (a link, a graphics failure, a full card), which no other setting may end.
 // Old stored objects miss newer keys: loadSettings() fills every missing key (nested ones too) from DEFAULT_SETTINGS, so a
 // stored { volumes: { master: .4 } } keeps its levels and gets muted: false, assist: true, the default alerts, …
 import { detectQuality, capQuality, getQualityCap, clearQualityCap, qualityRank, isQuality } from './quality.js';
@@ -91,9 +93,10 @@ export function loadSettings() {
   return merged;
 }
 
-function broadcast(settings) {
-  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: settings }));
+function send(name, detail) {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent(name, { detail }));
 }
+const broadcast = (settings) => send('gokyuzu:settings', settings);
 
 /** The player raised the quality above the post-failure ceiling themselves, or asked for the automatic one again (null): from now on without it. */
 function liftCap(quality) {
@@ -125,5 +128,6 @@ export function patchSettings(patch) {
   writeRaw(next);
   const full = loadSettings();
   broadcast(full);
+  if ('quality' in p) send('gokyuzu:quality', full.quality);
   return full;
 }

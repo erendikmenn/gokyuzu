@@ -1742,16 +1742,14 @@ function setQualityLive(q, message) {
   state.quality = quality;
 }
 // Settings edited in the menu / pause screen (src/core/settings.js saveSettings) apply live.
-let appliedQualityId = loadSettings().quality;   // (the player's own; a link or a graphics failure runs this page on another one, which any other setting must not end)
 function applySettings(next) {
   settings = next;
-  // only a changed choice moves the quality (a budget step-down stays until the player picks a preset)
-  if (settings.quality !== appliedQualityId && isQuality(settings.quality)) { appliedQualityId = settings.quality; setQualityLive(resolveQuality(settings.quality)); }
   if (audio.setVolumes) audio.setVolumes(settings.volumes);
   if (!params.has('fps')) pacer.setSetting(settings.fps);   // frame rate: Otomatik / 30 / 60 / Sınırsız
   state.settings = settings; state.quality = quality;
 }
 window.addEventListener('gokyuzu:settings', (e) => applySettings(e.detail));
+window.addEventListener('gokyuzu:quality', (e) => setQualityLive(resolveQuality(e.detail)));   // (picked by the player; a budget step-down stays until then)
 Object.assign(state, { settings, quality });
 if (audio.setVolumes) audio.setVolumes(settings.volumes);
 
