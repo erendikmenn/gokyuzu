@@ -13,3 +13,6 @@ export async function inSlices(steps, pause, ms = 5) {
     if (performance.now() >= until) { await pause(); until = performance.now() + ms; }
   }
 }
+
+/** The next frame, or a quarter of a second in a hidden tab, which has none. (Without a page: the next turn.) */
+export const nextFrame = () => new Promise((r) => { if (globalThis.requestAnimationFrame) { requestAnimationFrame(() => r()); setTimeout(r, 250); } else setTimeout(r, 0); });

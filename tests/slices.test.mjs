@@ -10,6 +10,7 @@ import { groundAndMerge, mergeSteps } from '../src/world-sf/airports_buildings.j
 import { packArrays, unpackArrays, unpackSteps } from '../src/world-sf/airport-pack.js';
 import { createClearZones } from '../src/world-sf/clear-zones.js';
 import { partsOf } from '../src/world-sf/airports_props.js';
+import { collapseLod, collapseSteps } from '../src/world-sf/landmarks.js';
 
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** Every step counted. */
@@ -50,6 +51,15 @@ test('the packed arrays of an airport: a place to stop at least every 65,536 val
   const { n: steps, value } = counted(unpackSteps(meta, packed));
   assert.ok(steps >= 2 + 1 + 2, `${steps} steps`);
   assert.deepEqual(new Uint8Array(value), new Uint8Array(bin)); assert.deepEqual(new Uint8Array(unpackArrays(meta, packed)), new Uint8Array(bin));
+});
+
+test('a landmark: a place to stop at least every 4,096 vertices, the same mesh, and the model whole at every stop', () => {
+  const make = () => { const g = new THREE.Group(); g.name = 'lm'; for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(5 + k, 120, 90), new THREE.MeshStandardMaterial({ color: 0x112233 * (k + 1), roughness: k / 4 })); m.position.set(k * 20, 3, k); g.add(m); } return g; };
+  const one = make(), two = make(), saved = collapseLod(one, null), it = collapseSteps(two, null); let n = 0, r;
+  for (;;) { r = it.next(); if (r.done) break; n++; assert.ok(two.children.length === 4 || (two.children.length === 1 && two.children[0].userData.lmFar), 'never half of it'); }
+  assert.equal(r.value, saved); assert.equal(saved, 3); assert.ok(n >= 4 * Math.floor(121 * 91 / 4096), `${n} steps`);
+  const a = one.children[0].geometry, b = two.children[0].geometry;
+  for (const name of Object.keys(a.attributes)) assert.deepEqual(b.attributes[name].array, a.attributes[name].array); assert.deepEqual(b.index.array, a.index.array);
 });
 
 test('a parked aircraft: a place to stop after every part, hidden parts and the cabin left out, every part on its nose wheel', () => {
