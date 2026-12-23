@@ -200,6 +200,7 @@ const FLIGHTS = [
       const A = at(33.9000, 37.0750), B = at(34.8950, 36.9165), hdg = heading(A, B), s = A, y = 3500, a = from(s, hdg, 14000), b = from(s, hdg, 26000), c = from(s, hdg, 40000);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['sound'], sounds: [],
+        air: { snowLine: 700 },           // (February: white from 1,400 m up, as the map lifts this line by 700 m here)
         objectives: [
           { type: 'altitude', min: 11500 * FT, label: '11.500 ft\'e tırman' },
           { type: 'gates', shape: 'ring', gates: [ring(b, y + 60, 260), ring(c, y - 100, 260)], tol: 80, label: 'Sırtı geç, denize çık' },
