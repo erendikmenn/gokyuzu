@@ -872,7 +872,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: 250 * KT }, world, { approach: false, gearDown: gear, flapIndex: 0 });
     f.setAssist(true);
     F = f;
-    const r = { f, td: null, said: [], slow: 0, gearUp: true, ahead: false };
+    const r = { f, td: null, said: [], slow: 0, gearUp: true, ahead: false, swung: false };
     f.on('assist', (i) => r.said.push(i.type)); f.on('touchdown', (i) => { r.td ||= { on: i.onRunway, kt: f.ias / KT, along: f.assist.app ? f.assist.app.along : NaN }; });
     for (let i = 0; i < until * 60; i++) {
       const t = r.t = i / 60;
@@ -883,6 +883,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (r.td) st.brake = brake;
       f.step(1 / 60, st, world);
       if (f.assist.app && f.assist.app.ahead) r.ahead = true;
+      if (f.assist.app && f.assist.app.swung) r.swung = true;
       if (t > out + 5 && f.agl > 80 && f.ias < f.vSpeeds.vs1g * 1.12) r.slow++;
       if (f.gearHandleDown) r.gearUp = false;
       if (f.crashed || f.ditched || (f.onGround && f.groundSpeed < 0.5)) break;
@@ -951,6 +952,18 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const lo = ['f16', 'f22', 'f35', 'kaan', 'f4'].flatMap((id) => ['LTFM 35R', 'LTFM 17L'].flatMap((rw) => [10, 45].map((h) => lift(id, rw, h))));
   check('Engine out just after the lift-off: back onto the runway below, no turn', lo.every((r) => r.ok), say(lo));
+  // ---- airliners: a flatter glide and a longer stop
+  const liners = (f) => ['a320neo', 'b737'].flatMap(f);
+  const from = liners((id) => [at(id, -3000, 5000, 2.8, 3200), at(id, 12000, 0, 0, 2000), at(id, 10000, 1500, 0.3, 2600), at(id, -6000, -4000, 0, 3600)]);
+  check('Airliner without engines, from beside, across and before the runway: glides down onto a runway and stops', from.every((r) => r.ok && !r.slow), say(from));
+  const hand = liners((id) => [at(id, -3000, 5000, 2.8, 4200, { press: 54 }), at(id, 12000, 0, 0, 2130, { stick: (st, t) => { st.pitch = t > 25 && t < 26.5 ? -0.6 : 0; st.roll = t > 35 && t < 36 ? 0.7 : 0; } })]);
+  check('Airliner without engines, 50 s before the press, and with a short stick input: on a runway', hand.every((r) => r.ok), say(hand));
+  // straight in at 5 – 6°, steeper than it glides with the gear: one wide S, then the final
+  const wide = liners((id) => [[13000, 5], [13000, 6], [15000, 5.5], [15000, 6.5]].map(([s, deg]) => at(id, s, 0, 0, 90 + (s - 1000) * Math.tan(deg * DEG), { press: 5 })));
+  check('Airliner without engines, straight in and too high: a wide S loses it, on the runway', wide.every((r) => r.ok && r.swung), say(wide));
+  // out over the sea, no runway in reach: with and without the button it comes down on the water with the gear up
+  const sea = liners((id) => [8, 9999].map((press) => at(id, 60000, 3000, 0.4, 1500, { water: () => true, elev: 0, press })));
+  check('Airliner without engines, over the sea and no runway in reach: ditches, the gear up', sea.every((r) => r.f.ditched && !r.f.crashed && r.gearUp), sea.map((r) => r.say).join('; '));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------

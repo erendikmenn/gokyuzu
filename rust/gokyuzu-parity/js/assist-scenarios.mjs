@@ -50,7 +50,7 @@ export function fwAssistFields(f, world) {
     ['app.t', P((p) => p.t)], ['app.goAround', P((p) => b(p.goAround))], ['app.side', P((p) => p.side ?? 0)], ['app.cueRoll', P((p) => nan(p.cueRoll))],
     ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))], ['app.top', P((p) => p.top)],
     ['app.l', P((p) => p.l)], ['app.finalD', P((p) => p.finalD)], ['app.ahead', P((p) => b(p.ahead))], ['app.need', P((p) => p.need)],
-    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.gearAlt', P((p) => b(p.gearAlt))],
+    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.weave', P((p) => p.weave)], ['app.swing', P((p) => p.swing)], ['app.gearAlt', P((p) => b(p.gearAlt))],
     ['pendingThrottle', () => nan(f.pendingThrottle)], ['apOut.active', () => b(f.apOut.active)], ['apOut.nCmd', () => nan(f.apOut.nCmd)],
     ['apOut.pCmd', () => nan(f.apOut.pCmd)], ['apOut.power', () => nan(f.apOut.power)],
   ];
@@ -215,7 +215,7 @@ export const FW_ASSIST = {
   },
   // every engine out: 9 km out at 2700 m across the runway, "İnişe geç" (plan, final, alternate gear, round-out, brakes), a
   // short push of the stick on the way; the engines dying on a running approach; without the button (glide to the ground);
-  // the gear down already with a long push and pull; just after the lift-off
+  // the gear down already with a long push and pull; just after the lift-off; straight in and too high
   'assist-deadstick'(r, spec) {
     const F = spec.category === 'fighter', kind = (spec.engines || 1) > 1 ? 'engineAll' : 'engine';
     const start = (x, z, heading, altitude) => {
@@ -262,6 +262,13 @@ export const FW_ASSIST = {
     r.fly(1, inp);
     r.requestApproach();
     r.fly(90, inp, down);
+    // straight in and too high: an airliner's wide S
+    inp = start(0, 13000, 0, ELEV + 1200);
+    r.fly(1, inp);
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(500, inp, down);
   },
   // San Francisco: gear lowered near a runway → assisted approach by itself ('gear'), flown to the stop
   'assist-sf'(r, spec) {
