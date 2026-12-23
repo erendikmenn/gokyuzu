@@ -1,20 +1,21 @@
-// ANGLE / D3D11 can upload an opaque canvas faster in its native row order.
-// A320 meshes adapt their UVs to map.flipY. The 737 uses fixed UVs, so
-// transform V in the texture matrix. Its standby page shares the Airbus
+// ANGLE / D3D11 can upload a canvas faster in its native row order (1.6 instead
+// of 2.6 ms for a HUD on a Radeon, 1.7 instead of 3.1 on an RTX 3060).
+// A320 and F-22 meshes adapt their UVs to map.flipY. The others use fixed UVs,
+// so transform V in the texture matrix. The 737's standby page shares the Airbus
 // core across aircraft. Set both fields on reuse, including during warmup.
 export function panelFactory(createDisplay, aircraft, nativeRows) {
-  if (!nativeRows || (aircraft !== 'a320neo' && aircraft !== 'b737')) return createDisplay;
-  const boeing = aircraft === 'b737';
+  if (!nativeRows) return createDisplay;
+  const follows = aircraft === 'a320neo' || aircraft === 'f22';
   return (type, options) => {
     const display = createDisplay(type, options);
     const { canvas, texture } = display;
-    // The 737 CDU has an odd-height mip level. Flipping before averaging
-    // that level changes its texels, so keep its original upload path.
-    if (canvas.width !== canvas.height || (canvas.height & (canvas.height - 1))) return display;
+    // Rows can only change places before the mips are averaged where every
+    // level has an even number of them (not the 737's CDU, 410 rows).
+    if (canvas.height & (canvas.height - 1)) return display;
     // Rebinding a shared texture only changes the transform uniform.
     // Only a change to upload orientation invalidates the GPU texels.
-    texture.repeat.y = boeing ? -1 : 1;
-    texture.offset.y = boeing ? 1 : 0;
+    texture.repeat.y = follows ? 1 : -1;
+    texture.offset.y = follows ? 0 : 1;
     if (texture.flipY) { texture.flipY = false; texture.needsUpdate = true; }
     return display;
   };
@@ -77,13 +78,17 @@ export async function prepareAtlases(textures, nextFrame, upload, current, now =
 
 // The two seats often sample the same CanvasTexture. Tick that core once,
 // and place the other large canvas (navigation map) between PFD refreshes.
+// A fighter: the HUD on one frame, the screens below it on the next, as long as
+// frames are short (55 fps and more: 1 % low 59 to 71 on an RTX 3060). At 45 fps
+// two frames with an upload cost more than one (4 % on a Radeon).
 // Retain the rate limits of the individual pages and flush warnings in sync.
 export function panelClock(screens, upload = null) {
   const seen = new Set(), primary = [], secondary = [];
+  const fighter = screens.some(({ display }) => display.type.endsWith('.hud')), short = fighter ? 0.55 : 1;
   for (const { display } of screens) {
     if (seen.has(display)) continue;
     seen.add(display);
-    const group = /\.(nd|isis|lower|sd)$/.test(display.type) ? secondary : primary;
+    const group = (fighter ? !display.type.endsWith('.hud') : /\.(nd|isis|lower|sd)$/.test(display.type)) ? secondary : primary;
     group.push(display);
   }
   let phase = 0, elapsedA = 0, elapsedB = 0, nextB = false, sampleAt;
@@ -106,11 +111,11 @@ export function panelClock(screens, upload = null) {
       elapsedA = 0;
       if (primaryDue || first || urgent) phase = 0;
     }
-    if (nextB || flush || (primaryDue && dt >= interval)) {
+    if (nextB || flush || (primaryDue && dt >= interval * short)) {
       for (const display of secondary) display.update(elapsedB, flight, world, urgent, now);
       elapsedB = 0;
     }
-    nextB = primaryDue && !flush && dt < interval;
+    nextB = primaryDue && !flush && dt < interval * short;
     first = false;
   }
   function send(group, elapsed, flight, world, now) {

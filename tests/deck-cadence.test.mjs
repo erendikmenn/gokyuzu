@@ -38,6 +38,17 @@ function sample(rate, step, seconds) {
   assert.ok(Math.abs(lastA - now - .001)<1e-8 && Math.abs(lastB - lastA)<1e-8);
 }
 for (const hz of [30,60,90,120,144]) sample(hz, hz===30?1/15:1/30, 9);
+// A fighter: the HUD and the screens below it never on the same frame, as long as there are frames in between.
+{
+  const calls = new Map(), screen = type => ({ type, draws: 1, update() { calls.set(type, [...calls.get(type) || [], frame]); } });
+  const tick = panelClock(['f16.hud', 'f16.mfd.left', 'f16.mfd.right'].map(t => ({ display: screen(t) })));
+  let frame = 0; for (; frame < 600; frame++) tick(1/60, 1/30 - 1e-4, {}, {}, false);
+  const hud = calls.get('f16.hud'), below = calls.get('f16.mfd.left');
+  assert.ok(hud.length >= 295 && below.length >= 295, `${hud.length} ${below.length}`);
+  assert.deepEqual(below, calls.get('f16.mfd.right')); assert.equal(hud.filter(f => below.includes(f)).length, 0);
+  calls.clear(); for (frame = 0; frame < 450; frame++) tick(1/45, 1/30, {}, {}, false);   // long frames: together
+  assert.deepEqual(calls.get('f16.hud').slice(2), calls.get('f16.mfd.left').slice(-calls.get('f16.hud').length + 2)); assert.ok(calls.get('f16.hud').length > 200);
+}
 sample(30,1/30,6);
 sample(15,1/15,3);
 // Capped phones may switch between 60 Hz and a 30 Hz low-power mode while
