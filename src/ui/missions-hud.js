@@ -20,6 +20,8 @@ import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
 
+const LONG = 9;   // characters of a status that always has room beside the step's text ("0° / 270°")
+
 const CSS = `
 .gkq { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 
@@ -36,6 +38,8 @@ const CSS = `
 .gkq-s2 { display: flex; align-items: baseline; gap: calc(8px * var(--ps, 1)); margin-top: calc(4px * var(--ps, 1)); }
 .gkq-obj { font-size: calc(15px * var(--ps, 1)); font-weight: 750; letter-spacing: -.01em; line-height: 1.2; min-width: 0; flex: 1 1 auto; }
 .gkq-prog { font: 700 calc(12.5px * var(--ps, 1)) var(--gk-mono); color: var(--gk-teal); white-space: nowrap; }
+/* a long status that finds no room beside the step's text goes below it, on a row of its own */
+.gkq-s2.long { flex-wrap: wrap; row-gap: calc(2px * var(--ps, 1)); } .gkq-s2.own .gkq-prog { flex: 1 0 100%; white-space: normal; }
 .gkq-s3 { display: none; align-items: center; gap: calc(10px * var(--ps, 1)); margin-top: calc(5px * var(--ps, 1)); font: 650 calc(12.5px * var(--ps, 1)) var(--gk-mono); color: rgba(226, 236, 250, .86); }
 .gkq-s3.on { display: flex; }
 .gkq-s3 svg { width: calc(18px * var(--ps, 1)); height: calc(18px * var(--ps, 1)); fill: var(--gk-orange-2); flex: 0 0 auto; transition: transform .12s linear; }
@@ -206,8 +210,17 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, lastObj = null, dist = '', lastTime = '', timeCls = '';
+  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
+  function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
+  /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
+      step's text changes (its numbers grow and shrink: it must not jump). The place is read only when it is longer than it ever was in this step. */
+  function setProgress(text) {
+    if (progEl.textContent !== text) progEl.textContent = text;
+    if (text.length <= longest || s2.classList.contains('own')) return;
+    longest = text.length; s2.classList.add('long');
+    if (progEl.offsetTop >= objEl.offsetTop + objEl.offsetHeight) s2.classList.add('own');
+  }
 
   function kicker(parent, m) {
     const k = el('div', 'gkq-kick', parent);
@@ -240,11 +253,10 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       root.classList.add('on');
     },
     setObjective(o, i, n) {
-      lastObj = null;
       steps.textContent = '';
       for (let k = 0; k < n; k++) el('i', k < i ? 'done' : k === i ? 'cur' : '', steps);
       steps.style.display = n > 1 ? '' : 'none';
-      objEl.textContent = o ? o.label : '';
+      setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = '';
     },
     /** 10 Hz: timer, objective progress, distance / height to the target. */
     update({ s, t, limit, objective: o, phase }) {
@@ -254,8 +266,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const cls = phase === 'run' && rem != null ? (rem < 15 ? 'hot' : rem < 40 ? 'warn' : '') : '';
       if (cls !== timeCls) { setCls(time, 'warn', cls === 'warn'); setCls(time, 'hot', cls === 'hot'); timeCls = cls; }
       if (!o) { s3.classList.remove('on'); return; }
-      if (o !== lastObj || objEl.textContent !== o.label) { lastObj = o; objEl.textContent = o.label; }      // (a step's words may change on the way)
-      if (progEl.textContent !== o.progress) progEl.textContent = o.progress;
+      setLabel(o.label); setProgress(o.progress || '');      // (a step's words may change on the way)
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
       if (!tg) return;
