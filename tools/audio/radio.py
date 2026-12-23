@@ -110,8 +110,9 @@ def through_the_air(x, km=20.0, rng=None):
     return y + n
 
 
-def keyed(x, rng=None, before=0.09, after=0.12, tail=0.17, tail_db=-7.0, noise=None):
-    """The key pressed, the carrier, the words, the key let go, the squelch that needs a moment to close."""
+def keyed(x, rng=None, tail=0.17, tail_db=-7.0, edge=''):
+    """The key pressed, the carrier, the words, the key let go, the squelch that needs a moment to close. edge: a piece of a joined
+    sentence ('first', 'mid', 'last') has only the end that is its own."""
     rng = rng or np.random.default_rng(2)
     hiss = lambda n: signal.sosfilt(_sos('bandpass', [350, 3400]), rng.standard_normal(n + 2000))[2000:]
     def click(n, f, g):
@@ -120,10 +121,12 @@ def keyed(x, rng=None, before=0.09, after=0.12, tail=0.17, tail_db=-7.0, noise=N
     t = hiss(N(tail))
     t *= undb(-20 + tail_db) / np.sqrt(np.mean(t * t))
     t *= np.minimum(1, np.arange(len(t)) / (0.002 * SR)) * np.clip((len(t) - np.arange(len(t))) / (0.006 * SR), 0, 1)
-    y = np.concatenate([x, t])
-    y[:N(0.02)] += click(N(0.02), 900, undb(-17))
-    k = len(x)
-    y[k:k + N(0.02)] += click(N(0.02), 620, undb(-14))
+    y = np.concatenate([x, t]) if edge in ('', 'last') else x.copy()
+    if edge in ('', 'first'):
+        y[:N(0.02)] += click(N(0.02), 900, undb(-17))
+    if edge in ('', 'last'):
+        k = len(x)
+        y[k:k + N(0.02)] += click(N(0.02), 620, undb(-14))
     return y
 
 
@@ -168,9 +171,9 @@ def cut_pauses(x, longest):
     return np.concatenate(out)
 
 
-def line(x, who='pilot', km=12.0, noise=None, noise_db=-24.0, breath=None, pause=0.28, seed=1):
+def line(x, who='pilot', km=12.0, noise=None, noise_db=-24.0, breath=None, pause=0.28, seed=1, edge=''):
     """A spoken line as it arrives in the player's headset. who: 'pilot' (mask) or 'desk' (a room, no mask).
-    breath: (before, after) recorded breaths that go through the same mask and transmitter."""
+    breath: (before, after) recorded breaths that go through the same mask and transmitter; edge: see keyed()."""
     rng = np.random.default_rng(seed)
     y = cut_pauses(trim(x), pause)
     y = y * undb(-20 - level(y))
@@ -178,11 +181,11 @@ def line(x, who='pilot', km=12.0, noise=None, noise_db=-24.0, breath=None, pause
         y = mask(y)
         y *= undb(-20 - level(y))
     b, a = breath or (None, None)
-    lead = b if b is not None else np.zeros(N(0.09))
-    rest = a if a is not None else np.zeros(N(0.1))
+    lead = b if b is not None else np.zeros(N(0.09 if edge in ('', 'first') else 0.05))
+    rest = a if a is not None else np.zeros(N(0.1 if edge in ('', 'last') else 0.07))
     y = np.concatenate([lead, y, rest])
     if noise is not None:
         k = int(rng.integers(0, max(1, len(noise) - len(y))))
         noise = noise[k:k + len(y)]
     y = transmit(y, noise, noise_db, 4.5 if who == 'pilot' else 3.5)     # (11 dB: speech recognition lost every third line)
-    return headset(keyed(through_the_air(y, km, rng), rng))
+    return headset(keyed(through_the_air(y, km, rng), rng, edge=edge))
