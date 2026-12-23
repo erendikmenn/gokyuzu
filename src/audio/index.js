@@ -1305,7 +1305,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const I = inst;
     if (!ctx || !I || !flight) return;
     if (ctx.state !== 'running' || wantIdle() || document.hidden) {
-      if (!userPaused) I.missed = true;       // (muted: the flight goes on unheard; a pause holds it)
+      // (muted: the flight goes on unheard. A pause holds it, and so do the first frames after one, until the sound card runs again)
+      if (!userPaused && (wantIdle() || document.hidden || !I.resumed)) I.missed = true;
       return;
     }
     // A worker reset increments the counter before its new snapshot arrives.

@@ -24,7 +24,7 @@ globalThis.AudioContext = class {
   createPanner() { return node('panner', { positionX: param(0), positionY: param(0), positionZ: param(0) }); }
   decodeAudioData(data) { return Promise.resolve({ duration: 0.8, length: 38400, numberOfChannels: 1, sampleRate: 48000, file: data.file, getChannelData: () => new Float32Array(8) }); }
   suspend() { this.state = 'suspended'; return Promise.resolve(); }
-  resume() { this.state = 'running'; return Promise.resolve(); }
+  resume() { return new Promise((ok) => later(() => { this.state = 'running'; ok(); }, 3)); }      // (a real one takes a few frames)
 };
 globalThis.window = globalThis;
 globalThis.addEventListener = () => {};

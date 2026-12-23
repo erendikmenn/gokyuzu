@@ -28,7 +28,7 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
     for (let k = 0; f.agl > 60 * FT; k++) {
       f.agl += vs * 0.05; f.altitude = f.position.y = f.agl; f.position.z -= v * 0.05; tick(a, f);
       if (k % 5 === 0) await wait(0);
-      if (pause && !done && f.agl < 800 * FT) { done = true; a.setPaused(true); await wait(60); assert.equal(ctx.state, 'suspended', 'the pause is long enough to stop the sound'); a.setPaused(false); await wait(2); }
+      if (pause && !done && f.agl < 800 * FT) { done = true; a.setPaused(true); await wait(60); assert.equal(ctx.state, 'suspended', 'the pause is long enough to stop the sound'); a.setPaused(false); tick(a, f); assert.equal(ctx.state, 'suspended', 'a frame before the sound card runs'); await wait(6); }
     }
     return voices(a);
   };
