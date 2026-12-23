@@ -501,13 +501,6 @@ export function createRig(gltfScene) {
       if (o) pivots[n] = { o, rest: o.quaternion.clone(), restPos: o.position.clone() };
     }
     setupHudGlass(cockpitScene);
-    // Current cockpits carry the standby backlight in ck_baked. Earlier exports used a separate display.
-    const sfd = interior.getObjectByName('sfd_display');
-    if (sfd && sfd.isMesh && sfd.material) {
-      sfd.material = sfd.material.clone();
-      sfd.material.emissiveIntensity = 1.2;
-      sfd.material.toneMapped = false;
-    }
     arms = bindArms(interior);
     parts = batchParts(interior, movingParts(interior, COCKPIT_PARTS));
     collectNoShadow();
@@ -516,8 +509,8 @@ export function createRig(gltfScene) {
     applyView();
   }
 
-  /** The host's cabin light: daylight through the canopy, at night the dim warm flood as in the other cockpits (app/main.js). */
-  const DAY = new THREE.Color(0xfff6ea), NIGHT = new THREE.Color(0xffd6b6);
+  /** The host's cabin light: daylight through the canopy, at night the blue-green flood light of the instruments. */
+  const DAY = new THREE.Color(0xfff6ea), NIGHT = new THREE.Color(0x8fd0d2);
   function illuminateCockpit(light, night) {
     if (light !== lightAt) {
       light.position.copy(eye.pilot);
@@ -526,7 +519,7 @@ export function createRig(gltfScene) {
       lightAt = light;
     }
     const inside = view === 'cockpit', t = clamp(num(night), 0, 1);
-    light.intensity = inside ? 2.7 - 2.2 * t : 0;
+    light.intensity = inside ? 2.7 - 1.3 * t : 0;
     if (!inside) return;
     light.color.copy(DAY).lerp(NIGHT, t);
     for (const m of bakedInterior) m.material.emissiveIntensity = 1 - 0.35 * t;

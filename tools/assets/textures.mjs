@@ -9,7 +9,8 @@
 //   - geometry and every other buffer (Draco, meshopt, animation) are copied byte for byte
 //   - airport textures used by several GLBs go to assets/sf/airports/shared/*.ktx2 (one download, one GPU copy)
 //   - GLBs with textures > 1024² also get <name>.phone.glb (top mip levels dropped, listed in assets/phone-variants.json)
-//     for phones, which cap textures at 1024² anyway (src/core/assets.js loads the variant on phones)
+//     for phones, which cap textures at 1024² anyway (src/core/assets.js loads the variant on phones). When the exporter left
+//     <dir>/_light/<name>.glb (same images, fewer triangles; blender/common/ck_finish.py) the phone copy takes its geometry
 //   - the exported original is kept as <dir>/_orig/<name>.glb (not published: build_dist skips `_` directories) so a
 //     policy change re-encodes from the source, and `--restore` puts it back (Blender re-imports, renders)
 // Encoded textures are cached by content + settings in tools/assets/.cache/, so a re-run after one export only encodes
@@ -68,6 +69,7 @@ function listGlbs(fam) {
   return out.sort().filter((f) => !ONLY || path.relative(ROOT, f).includes(ONLY));
 }
 const origPath = (file) => path.join(path.dirname(file), '_orig', path.basename(file));
+const lightPath = (file) => path.join(path.dirname(file), '_light', path.basename(file));
 const phonePath = (file) => file.replace(/\.glb$/, '.phone.glb');
 const stateOf = (json) => (json.asset && json.asset.extras && json.asset.extras.gokyuzuKtx2) || null;
 
@@ -94,6 +96,11 @@ async function dims(bytes) {
   const m = await sharp(bytes, { limitInputPixels: false }).metadata();
   return { w: m.width, h: m.height };
 }
+
+const imagesOf = (src) => {
+  const { json, bin } = readGlb(src);
+  return (json.images || []).map((_, i) => sha1(imageBytes(json, bin, i) || '')).sort().join();
+};
 
 /** The conversion plan of one GLB source: which images become KTX2 and how. */
 async function planGlb(fam, file, src, phone = false) {
@@ -333,7 +340,11 @@ async function main() {
       const out = writeGlb(json, newBin);
       // phone variant: the same GLB with embedded KTX2 textures cut to PHONE_SIZE (only when one is larger), without
       // the maps its materials keep for desktops (glb.mjs dropPhoneMaps)
-      const ph = await planGlb(fam, e.file, e.src, true);
+      const light = lightPath(e.file);
+      const lighter = fs.existsSync(light) ? fs.readFileSync(light) : null;
+      const sameExport = lighter && imagesOf(lighter) === imagesOf(e.src);
+      if (lighter && !sameExport) console.warn(`WARN ${path.relative(ROOT, light)} is from another export (its images differ): not used`);
+      const ph = await planGlb(fam, e.file, sameExport ? lighter : e.src, true);
       for (const it of ph.items) if (!it.keep) it.key = jobKey(it);
       guard(ph.items, results);
       const cut = new Map();

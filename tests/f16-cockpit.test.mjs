@@ -1,5 +1,5 @@
 // F-16C: stick, throttle, pedals and gear handle move with the flight state and the pilot's hands stay on them
-// (src/aircraft/f16/cockpit.js; the nodes come from tools/assets/f16/cockpit-crew.mjs).
+// (src/aircraft/f16/cockpit.js; the nodes come from blender/aircraft/f16/f16_ck_finish.py).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';

@@ -11,6 +11,7 @@ import bpy
 import bmesh
 from mathutils import Vector
 
+import ck_finish
 import geom as G
 from geom import Y
 import oml as O
@@ -87,6 +88,15 @@ def build_all(bake=False, cockpit_bake=None):
     return ctx
 
 
+def build_cockpit_only(cockpit_bake=None):
+    """The interior alone; the bare airframe stands round it while its light is baked. f22.glb and the LOD stay as they are."""
+    import exterior
+    ctx = Ctx()
+    ctx.objects, ctx.mats = exterior.build(), {}
+    build_cockpit(ctx, cockpit_bake, lite=False)
+    return ctx
+
+
 def add_empties(ctx):
     import extras as X
     import aft as A
@@ -116,7 +126,7 @@ def add_empties(ctx):
     ctx.empties = E
 
 
-def build_cockpit(ctx, cockpit_bake):
+def build_cockpit(ctx, cockpit_bake, lite=True):
     import cockpit as CK
     import cklayout as L
     import pilot as PL
@@ -129,26 +139,32 @@ def build_cockpit(ctx, cockpit_bake):
     m['hudglass'] = mat_simple('f22_hud_glass', (0.45, 0.6, 0.5), 0.0, 0.05, alpha=0.12)
     objs = CK.build_cockpit(m)
     ctx.cockpit = objs
+    props = os.path.join(SRC, 'cockpit_props.png')
     baked = [objs[n] for n in ('ck_main', 'cockpit_stick', 'cockpit_throttle', 'cockpit_pedal_L', 'cockpit_pedal_R', 'cockpit_gear')]
-    tex_path = os.path.join(TEX, 'f22_cockpit.jpg')
+    tex_path, orm_path = os.path.join(TEX, 'f22_cockpit.jpg'), os.path.join(TEX, 'f22_cockpit_orm.png')
+    ck_finish.soften(baked)
     KB.make_bake_uv(baked)
     stamp = Path(tex_path).with_suffix('.sha256')
-    signature = KB.bake_signature(baked, art)
-    if cockpit_bake or not os.path.exists(tex_path) or not stamp.is_file() or stamp.read_text() != signature:
+    signature = KB.bake_signature(baked, art, props)
+    if cockpit_bake or not os.path.exists(tex_path) or not os.path.exists(orm_path) or not stamp.is_file() or stamp.read_text() != signature:
         os.makedirs(TEX, exist_ok=True)
         occl = [o for o in bpy.data.objects if o.type == 'MESH' and o.name in ('airframe', 'cockpit_tub')]
-        KB.bake(baked, art, occluders=occl, size=4096, light_size=1024, samples=48)
-        KB.composite(tex_path)
+        KB.bake(baked, art, props, occluders=occl, size=4096, light_size=2048, samples=64)
+        KB.composite(tex_path, orm_path)
         stamp.write_text(signature)
-    fm = KB.final_material(tex_path, light_path=os.path.join(SRC, 'sfd_light.png'))
+    fm = KB.final_material(tex_path, orm_path, os.path.join(SRC, 'key_light.png'))
     KB.apply(baked, fm)
     ctx.mats['cockpit'] = fm
     CK.add_crew(objs)
+    import crew_dress
+    crew_dress.dress(objs['interior'], baked, os.path.join(SRC, 'cloth.png'), tint=(0.56, 0.55, 0.56), knee_board='R')
+    if not lite:
+        return
     # ---------------- interior_lite: decimated copy of the shell + seat, pilot
-    lite = G.empty('interior_lite', (0, 0, 0), size=0.4)
+    stand_in = G.empty('interior_lite', (0, 0, 0), size=0.4)
     src = objs['ck_main']
     me = src.data.copy()
-    me.uv_layers.remove(me.uv_layers['sfd_light'])
+    me.uv_layers.remove(me.uv_layers['key_light'])
     ob = bpy.data.objects.new('cockpit_lite', me)
     bpy.context.scene.collection.objects.link(ob)
     ob.matrix_world = src.matrix_world.copy()
@@ -171,13 +187,13 @@ def build_cockpit(ctx, cockpit_bake):
         img.file_format = 'JPEG'
         img.save()
         lite_stamp.write_text(signature)
-    lm = KB.final_material(small, 'f22_cockpit_lite')
+    lm = KB.lite_material(small)
     ob.data.materials.clear()
     ob.data.materials.append(lm)
-    G.set_parent(ob, lite)
+    G.set_parent(ob, stand_in)
     pl = PL.build_pilot()
-    G.set_parent(pl, lite)
-    ctx.lite = lite
+    G.set_parent(pl, stand_in)
+    ctx.lite = stand_in
     ctx.pilot = pl
 
 
@@ -228,8 +244,7 @@ def export_main(ctx):
 
 def export_cockpit(ctx):
     path = os.path.join(OUT_DIR, 'f22_cockpit.glb')
-    # (14 bits over the 2.6 m of the cockpit are 0.16 mm)
-    export_glb(path, objects=_select_export('interior'), quantization=(14, 10, 14))
+    ck_finish.export(ctx.cockpit['interior'], path, phone_tris=54000)
     print('[f22] exported', path, os.path.getsize(path) // 1024, 'KB')
 
 

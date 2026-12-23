@@ -159,7 +159,7 @@ run({ gear: 1 }); assert.ok(get('cockpit_gear').quaternion.angleTo(down) < .01);
 }
 const lamp = new THREE.PointLight();
 rig.illuminateCockpit(lamp, 0); const day = lamp.intensity;
-rig.illuminateCockpit(lamp, 1); assert.ok(lamp.intensity > 0 && lamp.intensity < day / 3);
+rig.illuminateCockpit(lamp, 1); assert.ok(lamp.intensity > 0 && lamp.intensity < day * .6);     // (the flood light of the KAAN: .65)
 rig.setView('chase'); rig.illuminateCockpit(lamp, 0);
 assert.ok(lamp.intensity === 0 && !cabin.visible && get('pilot').visible);
 

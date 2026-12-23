@@ -553,6 +553,13 @@ export function createRig(gltfScene) {
     st.view = view;
     applyView();
   }
+  /** The host's cabin light (app/main.js): daylight through the canopy, at night the blue-green flood light of the instruments. */
+  const DAY = new THREE.Color(0xfff0dc), NIGHT = new THREE.Color(0x8fd0d2);
+  function illuminateCockpit(light, night) {
+    const inside = st.view === 'cockpit', t = clamp(night || 0, 0, 1);
+    light.intensity = inside ? 2.5 - 1.2 * t : 0;
+    if (inside) light.color.copy(DAY).lerp(NIGHT, t);
+  }
   function attachCockpit(cockpitScene) {
     if (!cockpitScene) return;
     const root = cockpitScene.getObjectByName('interior') || cockpitScene;
@@ -603,7 +610,7 @@ export function createRig(gltfScene) {
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }
