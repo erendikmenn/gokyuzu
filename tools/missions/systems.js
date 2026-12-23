@@ -187,7 +187,12 @@ export function addSystems(P) {
     joinUp(T, w, F.at((back ? -back : 0) + (back ? 0 : mid(A, 0)), mid(L, 1), mid(U, 2)), c.vel, dt);
     if (d > 9000) T.out.lever = 1;
   };
-  P.more['air-find'] = beside; P.more['air-place'] = beside;
+  P.more['air-find'] = beside; P.more['air-place'] = beside; P.more['air-stay'] = beside;
+  // home: turned towards the base; with `land` on over the field, wheels up
+  P.more['air-home'] = (T, w, o, dt) => {
+    const h = o.target; if (!h) return T.level(w, dt); const d = Math.hypot(h.x - w.x, h.z - w.z);
+    T.wing(w, { hdg: T.bearing(w.x, w.z, h.x, h.z), gamma: T.clamp(Math.atan2(h.y + 100 - w.y, Math.max(1500, d * 0.8)) / D, -9, 10), kt: d > 15000 ? 450 : 330, low: 250, bank: 50 }, dt);
+  };
   P.more['air-rock'] = (T, w, o, dt) => {
     const c = craftOf(w, o, T), { st } = T; if (!c) return T.level(w, dt);
     const F = frame(c), l = o.def.follow ? 420 : 130, ahead = (w.x - c.pos.x) * F.fx + (w.z - c.pos.z) * F.fz, R = st.rockAt === o ? st.rk : (st.rockAt = o, st.rk = { to: 1 });
