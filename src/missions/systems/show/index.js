@@ -32,7 +32,7 @@ export function create(o) {
 
   /** k 0..1: warnings and music down, by the mission's sounds if it has them, else on the voice channel. */
   function hush(k) {
-    // (near the monument of a commemorative flight no red word on the screen either)
+    // (near the monument of a commemorative flight a warning's word stands small and white: src/ui/missions-hud.js)
     if (mission.tribute && typeof document !== 'undefined' && veil !== k > 0.5) document.documentElement.classList.toggle('gkq-silent', veil = k > 0.5);
     const S = env.sys.sound;
     if (S && S.quiet) { S.quiet(k); return; }

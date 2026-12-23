@@ -381,7 +381,7 @@ export function createMissionRuntime(plan, ctx) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
         if (!f.crashed) checkFailures();
-        if (mission.manual && f.autopilot && f.autopilot.on && f.command) { f.command('autopilot'); ui.flash('Bu görevde otopilot yok: elle uç', 'warn'); }
+        if ((mission.manual || mission.autopilot === false) && f.autopilot && f.autopilot.on && f.command) { f.command('autopilot'); ui.flash('Bu görevde otopilot yok: elle uç', 'warn'); }
         // gear handle down but the gear stays up with a failure (F-16 flameout: hydraulic B; airliners without engines):
         // one reminder of the alternate extension (the emergency key)
         if (!gearHinted && f.gearHandleDown && (f.gear ?? 1) < 0.05 && f.failures && f.failures.active && f.failures.active.size) {

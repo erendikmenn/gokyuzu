@@ -49,7 +49,11 @@ const CSS = `
 .gkq-back { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
   background: radial-gradient(ellipse at center, rgba(4, 10, 18, .25), rgba(2, 6, 12, .6)); pointer-events: auto; }
 .gkq-back.on { display: flex; animation: gkq-fade .25s ease both; }
-html.gkq-silent :is(.gkh-warn, .gkt-hint) { display: none; }
+html.gkq-silent .gkt-hint, html.gkq-end :is(.gkh-warn, .gkt-hint) { display: none; }
+/* near a monument a warning is still written, small and white, without a frame and without blinking: whoever is about to fall must know */
+html.gkq-silent :is(.gkh-w, .gkh-terrain) { padding: 0; border: 0; color: #fff; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .85); }
+html.gkq-silent :is(.gkh-w b, .gkh-terrain) { font-size: max(12px, calc(13px * var(--s))); font-weight: 650; letter-spacing: .06em; padding-left: 0; }
+html.gkq-silent .gkh-w small { font-size: max(11px, calc(11px * var(--s))); color: rgba(255, 255, 255, .9); }
 /* a commemorative flight: no crash card (the screen goes dark), no tips */
 html.gkq-tribute :is(.gkh-crash, .gkh-ccard, .gkt-hint, .gka-call) { display: none; }
 @keyframes gkq-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -180,7 +184,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     back.classList.remove('on');
     back.textContent = '';
     card = null; onEnter = null;
-    document.documentElement.classList.remove('gkq-silent');
+    document.documentElement.classList.remove('gkq-silent', 'gkq-end');
     if (modal) { modal = false; shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1); }
   }
   // Enter = the card's main button (captured before the game input; Space stays the brake)
@@ -296,7 +300,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
-      for (const [k, label] of essentialKeys(category, device())) { const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
+      for (const [k, label] of essentialKeys(category, device())) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
       if (best && best.done && !m.tribute) {
         const b = el('div', 'gkq-best', c, `En iyin: ${fmtInt(best.best)} puan · `);
         b.append(starRow(best.stars || 0));
@@ -310,7 +314,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     /** A commemorative flight's end: its sentence and date, no score. */
     showTribute(r, { retry, next, nextTitle = '', menu, share }) {
       const m = r.mission, c = openCard('result tribute');
-      document.documentElement.classList.add('gkq-silent');   // (the flight goes on behind the card: no red word above it)
+      document.documentElement.classList.add('gkq-silent', 'gkq-end');   // (the flight goes on behind the card: no word above it)
       el('h2', null, c, m.title);
       if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       el('p', 'gkq-line', c, m.tribute.line);

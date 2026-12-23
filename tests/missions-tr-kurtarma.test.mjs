@@ -26,6 +26,10 @@ if (!only) {
   const burn = (wind, s = 240) => { const f = createFire({ ...M, groundAt: H, windFromDeg: 168, windKt: wind }), v = Array.from(f.v); for (let t = 0; t < s; t += DT) f.update(DT); let up = 0; for (let i = 0; i < f.n; i++) up += f.v[i] - v[i]; return { f, up: up / f.n }; };
   const calm = burn(0), windy = burn(16);
   check('the fire climbs the slope, faster with the wind behind it', calm.up > 4 && windy.up > calm.up * 1.5 && windy.up < 120, `${calm.up.toFixed(0)} m and ${windy.up.toFixed(0)} m in four minutes`);
+  { // finer ground comes after the start: on the card (the clock stands) and in the flight; the flames are drawn between two cells, a burning one and its dark neighbour
+    let h = 130; const g = createFire({ x: 0, z: 0, up: 0, length: 200, groundAt: () => h, windFromDeg: 180, windKt: 8 }), off = () => Math.max(...Array.from(g.y, (y) => Math.abs(y - h)));
+    h = 85; for (let k = 0; k < 30; k++) g.settle?.(4); const card = off(); h = 60; for (let k = 0; k < 30; k++) { g.update(DT); g.settle?.(4); }
+    check('no flame hangs in the air when finer ground comes', card < 0.2 && off() < 0.2, `${card.toFixed(1)} m on the card, ${off().toFixed(1)} m in the flight`); }
   check('left alone it grows', calm.f.strength > 1.03 && calm.f.strength < 1.6, calm.f.strength.toFixed(2));
   const f = createFire({ ...M, groundAt: H, windFromDeg: 225, windKt: 0 }), r = { a: {}, b: {}, mid: {} }; f.run(TANK.swath, r);
   const L = Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z), ux = (r.b.x - r.a.x) / L, uz = (r.b.z - r.a.z) / L, v = 34, drop = (h, side, l = TANK.litres) => createFootprint().set(r.a.x - ux * 37 - uz * side, r.a.z - uz * 37 + ux * side, h, ux * v, uz * v, 0, 0, l, TANK.swath / v);
