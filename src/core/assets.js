@@ -417,9 +417,9 @@ export function reportLoadFailure(tag, what, err, again = isNetworkError(err)) {
  * model. Embedded images (blob: URLs) pass through. The shared textures live as long as the page (airport buildings and
  * landmarks are never disposed; do not dispose them). ktx2.lost: the last error of each file that did not arrive.
  */
-function shareKTX2(ktx2) {
+function shareKTX2(ktx2, lost = new Map()) {
   const files = new Map();
-  ktx2.lost = new Map();
+  ktx2.lost = lost;
   const load = ktx2.load.bind(ktx2);
   ktx2.load = (url, onLoad, onProgress, onError) => {
     if (typeof url !== 'string' || url.startsWith('blob:') || url.startsWith('data:')) return load(url, onLoad, onProgress, onError);
@@ -524,7 +524,7 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
   const ktx2 = new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/');
   if (renderer) ktx2.detectSupport(renderer);
   const sharp = renderer && shareKTX2(smallBlocks(ktx2, renderer));   // (before ktx2 is shared: it has its own files)
-  shareKTX2(ktx2);
+  shareKTX2(ktx2, sharp?.lost);     // (one list: a model misses a picture of light no less)
   const gltf = new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
   // A file of many meshes read in flight (an airport's buildings: 1,089 pieces at KSFO, each a message to Draco's workers) stands still in one go
   // for 40-54 ms: with `pause` its meshes take turns, a few ms of them a frame. (three asks its plugins while parse() runs, not later.)

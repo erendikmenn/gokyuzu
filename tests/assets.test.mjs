@@ -251,6 +251,10 @@ check('retryDelay: grows, capped at ~60 s', A.retryDelay(1) < A.retryDelay(3) &&
   models = 0;
   const c = await L.loadGLTF('other/c.gltf');
   check('shared texture: lost once, the model is loaded again and has it', models === 2 && !!map(c), `${models} loads, map ${!!map(c)}`);
+  json.materials = [{ emissiveTexture: { index: 0 } }]; left = 1; models = 0;   // (a picture of light has a loader of its own: block-format.js)
+  const light = await L.loadGLTF('night/l.gltf').then((g) => g.scene.children[0].material.emissiveMap);
+  check('shared texture: a picture of light lost once, the model is loaded again and has it', models === 2 && !!light, `${models} loads, emissiveMap ${!!light}`);
+  json.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
   left = Infinity;
   const d = await L.loadGLTF('third/d.gltf').then(() => null, (e) => e);
   check('shared texture: lost for good, the model fails as a connection error (asked for again later)', A.isNetworkError(d));

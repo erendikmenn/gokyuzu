@@ -968,9 +968,10 @@ function compileInScene(obj) {
 
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
 // the player presses T. This is also needed on a stand-in's replacement rig.
+// (not with the simple glass of low and medium: inside, that one is drawn instead)
 function compileAircraftViews(rig, compile) {
   const glass = rig?.innerGlass?.warm((mesh) => renderer.compileAsync(mesh, camera, scene));
-  const all = rig?.compileBothGlassSides && rendererKind === 'webgl' && hardwareD3D11(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
+  const all = rig?.compileBothGlassSides && !(quality.plainGlass && rig.innerGlass) && rendererKind === 'webgl' && hardwareD3D11(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
   return glass ? Promise.all([all, glass]) : all;
 }
 /** The canopy from inside, on the presets with plainGlass (src/aircraft/inner-glass.js). */
