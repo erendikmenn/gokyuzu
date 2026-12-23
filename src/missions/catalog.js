@@ -398,8 +398,7 @@ const catalogs = {};
  */
 export function loadMissionCatalog(map = 'sf', runways = null) {
   if (map === 'sf') return Promise.resolve(SF_CATALOG);
-  // Türkiye uses the free-flight route planner. No separate scored missions to request.
-  if (map === 'tr' || !/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
+  if (!/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
     catalogs[map] = import(`./${map}/catalog.js`)
       .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))
