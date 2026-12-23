@@ -9,7 +9,7 @@ import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
 import { createFarBatch, farBatchSupported } from './landmark-batch.js';
-import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -207,7 +207,7 @@ function applyShadows(root, cast, receive) {
 // cast through one shadow-only proxy per face side instead (src/core/shadow-proxy.js: the same shadow map); cut-out and
 // see-through ones keep casting themselves. Terrain anchors move the sources' vertices: the proxy follows (refreshProxy).
 // (built whatever the current shadow setting: applyShadows turns the proxy on or off with the LOD's casting)
-const _pm = new THREE.Matrix4(), _pp = new THREE.Vector3();
+const _pm = new THREE.Matrix4();
 const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
 const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
 function buildProxy(obj, renderer, cast) {
@@ -223,12 +223,11 @@ function buildProxy(obj, renderer, cast) {
   let side = null, list = [];
   for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
   if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
-  const mesh = shadowProxy(renderer, proxyGeometry(list.map((o) => o.geometry)), side);
+  const mesh = shadowProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
   obj.add(mesh);
   PROXIES.set(obj, { mesh, sources: list });
-  refreshProxy(obj);
   for (const o of list) o.castShadow = false;
   mesh.castShadow = cast;
 }
@@ -242,8 +241,7 @@ function refreshProxy(obj) {
   let v0 = 0;
   for (const o of px.sources) {
     const P = o.geometry.attributes.position;
-    _pm.multiplyMatrices(inv, o.matrixWorld);
-    for (let i = 0; i < P.count; i++) { _pp.fromBufferAttribute(P, i).applyMatrix4(_pm); out.setXYZ(v0 + i, _pp.x, _pp.y, _pp.z); }
+    bakePositions(out.array, v0, P, _pm.multiplyMatrices(inv, o.matrixWorld));
     v0 += P.count;
   }
   out.needsUpdate = true;
