@@ -197,5 +197,18 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   const missing = Object.entries(PAINTS).flatMap(([type, P]) => Object.keys(P).flatMap((paint) => [...filesOf([{ type, paint }]), ...filesOf([{ type, paint }], true)])).filter((f) => !existsSync(new URL('../' + DIR + f, import.meta.url)));
   if (existsSync(new URL('../' + DIR, import.meta.url))) check('every paint has its files', !missing.length, missing.join(' '));
 }
+{ // the view beside another aircraft: as little as needed, never past its limit, back again, no step in it
+  const { turnFor, createGaze } = await import('../src/missions/systems/air/gaze.js'), D = 180 / Math.PI, half = 45.7 / D;
+  const seen = (a, l, y) => Math.abs(Math.atan2(l + 22 * Math.sin(y), a + 22 * Math.cos(y)) - y) * D;
+  check('ahead: the view stays ahead', turnFor(400, 60, 22, half) === 0 && turnFor(400, -60, 22, half) === 0);
+  let y = turnFor(50, -100, 22, half); check('beside, on the right: inside the picture, the way ahead too', y < 0 && y * D > -45 && seen(50, -100, y) < 28, `${(y * D).toFixed(0)}°`);
+  y = turnFor(0, 135, 22, half); check('level with its wing: inside the picture', y * D <= 60 && seen(0, 135, y) < 40, `${(y * D).toFixed(0)}°`);
+  y = turnFor(50, -100, 22, 15 / D); check('a phone held upright: inside the picture', seen(50, -100, y) < 14, `${(y * D).toFixed(0)}°`);
+  const rig = { mode: 'chase', y: 0, glance(v) { this.y = v; } }, g = createGaze(rig, { fov: 60, aspect: 16 / 9 }), p = { pos: new THREE.Vector3(), hdg: 90 }, c = { visible: true, pos: new THREE.Vector3(50, 0, 100) };
+  let most = 0, was = 0; const run = (s, on) => { for (let i = 0; i < s * 60; i++) { if (on) g.on(c); g.update(1 / 60, p); most = Math.max(most, Math.abs(rig.y - was)); was = rig.y; } };
+  run(5, true); const there = rig.y; run(8, false);
+  check('it turns there gently and comes back', there * D < -25 && rig.y === 0 && most * 60 < 1.11, `${(there * D).toFixed(0)}°, ${(most * 60).toFixed(2)} rad/s`);
+  g.on(c); rig.mode = 'tower'; run(2, true); check('not in the other views', rig.y === 0); rig.mode = 'chase'; run(1, true); g.clear(); check('a new attempt looks ahead', rig.y === 0);
+}
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
