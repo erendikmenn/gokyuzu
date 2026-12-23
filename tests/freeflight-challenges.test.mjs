@@ -130,7 +130,8 @@ function touchdown(g, end, { fpm = 120, off = 1, x = null, z = null, at = undefi
   g.landed(card, td);
   return card;
 }
-const mainEnd = (g) => g.M.ends.find((e) => e.name === (g.map === 'sf' ? 'KSFO 28R' : 'LTFM 35R')) || g.M.ends.find((e) => e.landing !== false && e.length > 2500);
+/** A long runway, never the one of "Günün inişi" (that changes with the date: a landing there does two challenges at once). */
+const mainEnd = (g) => { const day = g.c.entries.find((e) => e.def.kind === 'daily-land')?.targetEnd?.name, long = g.M.ends.filter((e) => e.landing !== false && e.length > 2500 && e.name !== day); return long.find((e) => /^(KSFO 28|LTFM 35)/.test(e.name)) || long[0]; };
 
 /** The pilot: does one challenge. sloppy: 0 = in the middle of everything. upTo: the gates passed before he leaves off. */
 async function fly(g, id, sloppy = 0, upTo = Infinity) {
@@ -246,6 +247,21 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   check('a gate run that is left, broken off, reset or crashed', !no.length, no.join(' · '));
 }
 {
+  // the longest leg there is (Boğaz turu, 13 km) at a helicopter's pace, and the ways to lose it
+  const no = [], say = (what, ok) => { if (!ok) no.push(what); }, id = 'ist-bogaz-turu';
+  const begin = async (upTo, kt = 80) => {
+    const g = await open('ist', 'uh60'), e = g.c.tracker.byId[id], gates = e.obj.gates, p = g.f.position, leg = (x, y, z) => g.to(x, y, z, Math.max(1, Math.round(Math.hypot(x - p.x, z - p.z) / (kt * KT))), 1);
+    for (const [i, q] of gates.slice(0, upTo).entries()) { if (i) leg(q.x - q.nx * 60, q.y, q.z - q.nz * 60); else g.to(q.x - q.nx * 60, q.y, q.z - q.nz * 60); leg(q.x + q.nx * 60, q.y, q.z + q.nz * 60); }
+    return { g, e, p, a: gates.at(-2), b: gates.at(-1) };
+  };
+  { const { g } = await begin(99), r = g.c.session.find((x) => x.id === id); say(`the whole tour at 80 kt (${JSON.stringify(r)?.slice(0, 90)})`, r?.ok && r.stars >= 1); }
+  { const { g, e, p, a, b } = await begin(-1), L = Math.hypot(b.x - a.x, b.z - a.z), ux = (a.x - b.x) / L, uz = (a.z - b.z) / L; say(`before the last gate (${e.status}, ${Math.round(L)} m)`, e.status === 'run' && L > 12000);
+    g.to(a.x + ux * 4000, p.y, a.z + uz * 4000, 40, 1); say('a wide turn at its start is allowed', e.status === 'run'); g.to(a.x + ux * 6000, p.y, a.z + uz * 6000, 20, 1); say('leaving is not', e.status === 'idle'); }
+  { const { g, e } = await begin(-1); for (let t = 0; t < 300; t++) g.frame(1); say('five minutes on this leg: still running', e.status === 'run'); for (let t = 0; t < 120; t++) g.frame(1); say('seven: over', e.status === 'idle'); }
+  { const g = await open('sf', 'f16', { touch: true }); await fly(g, 'bridge'); pass(12000); await settle(); const dot = () => g.$('.gkf-tab').classList.contains('badge'); say('a result nobody has opened: a dot on GÖREV', dot()); g.reset(); say('still there after R', dot()); }
+  check('the long leg: slow, wide, left, waited out; the dot of an unread result', !no.length, no.join(' · '));
+}
+{
   const no = [], say = (what, ok) => { if (!ok) no.push(what); };
   let g = await open('sf', 'a320neo'); g.key('Enter'); g.frame(0.2);
   say('on the ground no emergency', !g.press('eng', 'Başlat') && g.row('eng').querySelector('.gkf-sub').textContent === 'Önce havalan');
@@ -311,7 +327,7 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     const pre = map === 'sf' ? '' : 'ist-', g = await open(map, ac); g.key('Enter'); g.frame(0.2);
     say(`${map} ${ac}: the day's final`, g.press(`${pre}daily-land`, 'Son yaklaşmaya git') && g.resets.length === 1);
     const s = g.resets[0], end = g.c.tracker.byId[`${pre}daily-land`].targetEnd, D = Math.hypot(end.x - s.x, end.z - s.z);
-    say(`${map} ${ac}: before the runway, on the glide path (${s && Math.round(s.altitude)} m at ${Math.round(D)} m)`, (end.x - s.x) * end.dx + (end.z - s.z) * end.dz > 900 && Math.abs(s.altitude - (end.elevation || 0) - (D + 300) * end.gsTan) < 40 && Math.abs(Math.cos(s.heading) - Math.cos(end.course * (Math.abs(end.course) > 7 ? DEG : 1))) < 2);
+    say(`${map} ${ac}: before the runway, on the glide path (${s && Math.round(s.altitude)} m at ${Math.round(D)} m)`, (end.x - s.x) * end.dx + (end.z - s.z) * end.dz > 900 && Math.abs(s.altitude - (end.elevation || 0) - (D + 300) * end.gsTan) < 40 && Math.abs(s.heading - end.course) < 1e-6);
     say(`${map} ${ac}: the nearest final`, g.press(`${pre}land-series`, 'Son yaklaşmaya git') && g.resets.length === 2 && !g.bad);
     g.f.crashed = true; g.press(`${pre}land-series`, 'Son yaklaşmaya git'); say('not out of a wreck', g.resets.length === 2 && g.said.at(-1) === 'Önce yeniden başla (R)');
   }

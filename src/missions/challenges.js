@@ -45,7 +45,7 @@ const CLIMB_FT = 10000;
 const NEAR_BRIDGE = 3000;          // m: the bridge objective runs only this close to the bridge
 const GATE_GAP = 150;              // s between two gates before a started run is dropped (a helicopter needs ~70 s per bay-tour leg)
 const GATE_FAR = 10000;            // m from the next gate before a started run is dropped
-const LEG_SPEED = 50, LEG_ROOM = 5000;   // a leg too long for these two (Boğaz turu's last: 13 km) has its time at 50 m/s and its length + 5 km
+const LEG_SPEED = 35, LEG_ROOM = 5000;   // a leg too long for these two (Boğaz turu's last: 13 km) has its time at 35 m/s (a helicopter at 70 kt) and its length + 5 km
 const PAD_NEAR = 800, PAD_FAR = 1500;
 
 const fmtFt = (ft) => fmtInt(Math.round(ft));
