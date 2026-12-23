@@ -1,4 +1,4 @@
-// A forest fire's front, without a picture (Node-testable; fire-view.js draws it). The front is a row of CELLS of CELL m
+// A forest fire's front, without a picture (Node-testable; view.js draws it). The front is a row of CELLS of CELL m
 // along the slope; each has a place up the slope, an intensity 0..1 and what the water left. It climbs, spreads sideways,
 // and shrinks where water falls.
 //   Spread: a crown / surface fire in Turkish red pine on a gentle slope climbs some 0.1-0.4 m/s; 10 degrees of slope double
@@ -30,7 +30,7 @@ export function createFire(o) {
   const wx = -Math.sin((o.windFromDeg || 0) * Math.PI / 180), wz = Math.cos((o.windFromDeg || 0) * Math.PI / 180);   // (the way it blows)
 
   const f = {
-    n, s, v, wet, x, y, z, U, V, origin: { x: o.x, z: o.z }, cell: CELL, half: HALF,
+    n, s, v, v0, wet, x, y, z, U, V, get behind() { return o.behind; }, origin: { x: o.x, z: o.z }, cell: CELL, half: HALF,
     /** Share of the starting fire that burns now (1 = as it began). */
     get strength() { let a = 0; for (let i = 0; i < n; i++) a += s[i]; return a / total0; },
     get peak() { return peak; },

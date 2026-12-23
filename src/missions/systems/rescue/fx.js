@@ -32,14 +32,14 @@ export function lights(U) {
   const d = aerialParams.sunDir; if (d) { if (d.isVector3) U.uSunDir.value.copy(d); else U.uSunDir.value.fromArray(d); }
 }
 
-function quads(n, name, uniforms, vs, fs, opt = {}) {
+function quads(n, name, uniforms, vs, fs, { order = 6, ...opt } = {}) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(QUAD, 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const m = new THREE.ShaderMaterial({ name, uniforms, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...opt });
   m.customProgramCacheKey = () => name;
   const mesh = new THREE.Mesh(g, m);
-  mesh.name = name; mesh.frustumCulled = false; mesh.renderOrder = opt.order ?? 6;
+  mesh.name = name; mesh.frustumCulled = false; mesh.renderOrder = order;
   return { g, m, mesh };
 }
 const inst = (g, name, size, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
@@ -181,9 +181,10 @@ const FLAME_FS = /* glsl */`
     #include <colorspace_fragment>
   }`;
 
-/** The burning front: flames and sparks over the cells of `fire` (fire-sim.js), read from one small texture (cells()). */
+/** The burning front: flames and sparks over the cells of `fire` (fire-sim.js), read from one small texture: a row with place and
+ *  heat, a row with where the front began, whether it burnt there and how wet it is. The burnt ground reads it too. */
 export function createFlames({ fire, flames, sparks, high = 13, origin }) {
-  const n = flames + sparks, N = fire.n, data = new Float32Array(N * 4), tex = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat, THREE.FloatType);
+  const n = flames + sparks, N = fire.n, data = new Float32Array(N * 8), tex = new THREE.DataTexture(data, N, 2, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   const U = { tCells: { value: tex }, tNoise: { value: noise() }, uTime: { value: 0 }, uCells: { value: N }, uHigh: { value: high }, uBack: { value: new THREE.Vector3(-fire.V.dx, 0, -fire.V.dz) }, uWind: { value: new THREE.Vector3(fire.wind.x * fire.wind.speed, 0, fire.wind.z * fire.wind.speed) } };
   const { g, m, mesh } = quads(n, 'rescue-flames', U, FLAME_VS, FLAME_FS, { order: 7, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
@@ -193,7 +194,7 @@ export function createFlames({ fire, flames, sparks, high = 13, origin }) {
   return {
     mesh, tex,
     cells(force) {
-      for (let i = 0; i < N; i++) { data[i * 4] = fire.x[i] - origin.x; data[i * 4 + 1] = fire.y[i] - origin.y; data[i * 4 + 2] = fire.z[i] - origin.z; data[i * 4 + 3] = fire.s[i]; }
+      for (let i = 0; i < N; i++) { data[i * 4] = fire.x[i] - origin.x; data[i * 4 + 1] = fire.y[i] - origin.y; data[i * 4 + 2] = fire.z[i] - origin.z; data[i * 4 + 3] = fire.s[i]; const k = (N + i) * 4; data[k] = fire.v0[i]; data[k + 1] = fire.v[i] - fire.v0[i] > 0.05 || fire.s[i] > 0 ? 1 : 0; data[k + 2] = fire.wet[i]; }
       tex.needsUpdate = true; if (force) wait = 0;
     },
     update(dt) { U.uTime.value += dt; if (U.uTime.value > 600) U.uTime.value -= 600; if ((wait -= dt) <= 0) { wait = 0.12; this.cells(); } },

@@ -82,7 +82,8 @@ export const MISSIONS = [
       const man = { x: 572260, z: 243860, y: 3339.8 }, hdg = heading({ x: 575600, z: 243000 }, man);
       return {
         start: inbound(man, hdg, 3300, 3330, 70),
-        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 38, az: 150 }, sky: 'Sabah',
+        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 30, az: 150 }, sky: 'Sabah',
+        air: { snowLine: 1700 },                                             // (white from 2,400 m up)
         systems: ['rescue', 'sound'],
         rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man } },
         objectives: [
@@ -99,16 +100,17 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kar-koyu', title: 'Kar altındaki köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı dar alana iniş',
-    brief: 'Mart sonu. Ovada kar kalktı ama yukarı köyde yol hâlâ kapalı ve acil bir hasta var. Köyün yanındaki açıklığa in, sedyeyi bekle. Ambulans Van\'da apronda.',
+    brief: 'Gece boyu yağan kar köy yolunu kapattı; köyde acil bir hasta var. Köyün yanındaki açıklığa in: pervane karı havalandırır, son metrelerde yavaş ol. Yerde kal, sedyeyi bekle. Ambulans Van\'da apronda.',
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
     build: (p) => {
       const pad = { x: 1269838, z: 163155, y: 2213.6 }, hdg = heading({ x: 1267600, z: 160300 }, pad);
       return {
         start: inbound(pad, hdg, 2800, 2330, 85),
-        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 34, az: 140 }, sky: 'Sabah',
+        weather: { windFromDeg: p.windFromDeg, windKt: p.windKt, oatDevC: -9 }, sun: { el: 26, az: 140 }, sky: 'Kar sonrası açık sabah',
+        air: { haze: 1.3, snowLine: 500 },                                    // (all the east white: the line lies 950 m higher there, terrain-material.js)
         systems: ['rescue', 'sound'],
-        rescue: { base: 7100, help: true, scene: { kind: 'village', ...pad, ambulance: { ...APRON.van, hdg: 27 } } },
+        rescue: { base: 7100, help: true, scene: { kind: 'village', ...pad } },
         objectives: [
           { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor: yerde kal', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
           { type: 'deliver', ...APRON.van, r: 35, label: 'Ambulansın yanına in' },

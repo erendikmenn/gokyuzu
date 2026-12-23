@@ -75,8 +75,7 @@ export function heliPilot(world, hands = {}) {
       const b = R.rings[1], along = (p.x - b.x) * R.rdir.x + (p.z - b.z) * R.rdir.z;
       if (along > -45 && along < 40 && Math.abs((p.x - b.x) * R.rdir.z - (p.z - b.z) * R.rdir.x) < 14) R.drop();
     }
-    const c = rt.control(raw, dt);
-    inp.pitch = c.pitch; inp.roll = c.roll; inp.yaw = c.yaw; inp.throttle = c.throttle; inp.brake = c.brake || 0;
+    inp.pitch = raw.pitch; inp.roll = raw.roll; inp.yaw = raw.yaw; inp.throttle = raw.throttle; inp.brake = 0;
   }
   pilot.log = log;
   return pilot;

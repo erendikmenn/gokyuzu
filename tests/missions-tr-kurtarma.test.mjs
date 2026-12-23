@@ -7,6 +7,7 @@ import { buildMission, missionById } from '../src/missions/tr/catalog.js';
 import { createFire } from '../src/missions/systems/rescue/fire-sim.js';
 import { createTank, createFootprint, fallTime, TANK } from '../src/missions/systems/rescue/water.js';
 import { createWinch, HOIST } from '../src/missions/systems/rescue/winch.js';
+import * as THREE from 'three';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
 const only = process.argv[2];
@@ -54,12 +55,59 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
   if (faults.length) break;
 }
 
+// ---- the pictures, without a card: everything they move stays where it should, all the way through a flight
+/** The view of a flight in progress (people and their things), driven beside it. → watch(f, rt, t) and what it saw */
+async function pictures() {
+  const { createPeopleView } = await import('../src/missions/systems/rescue/people-view.js'), { materials } = await import('../src/missions/systems/rescue/props.js');
+  const seen = { work: 9e9, sling: 9e9, load: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
+  scene.add(rig);
+  let v = null, prev = 0;
+  const watch = (f, rt, t) => {
+    const sys = rt.systems.rescue, p = f.position, q = f.quaternion, s = { x: p.x, y: p.y, z: p.z, agl: p.y - H(p.x, p.z), gs: Math.hypot(f.velocity.x, f.velocity.z), onGround: f.onGround, hdg: f.heading, dt: DT };
+    rig.position.copy(p); rig.quaternion.copy(q);
+    if (!v) { v = createPeopleView({ sys, spec: rt.mission.rescue, mission: rt.mission, env: { groundAt: H }, scene, camera: { position: p.clone() }, state: { rig: { object: rig } }, quality: {}, touch: false, world, flight: () => f }, materials()); v.reset(); rig.traverse(() => seen.parts++); }
+    const cur = sys.current && sys.current.status === 'active' ? sys.current : null, t0 = performance.now();
+    v.update(DT, s, rt.phase, cur, s.agl < 30 && s.gs < 20 ? 0.8 : 0); seen.ms += performance.now() - t0; seen.n++;
+    if (t - prev < 0.2) return; prev = t; scene.updateMatrixWorld();
+    scene.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements.reduce((x, y) => x + y, 0))) seen.lost++; });
+    const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
+    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) seen.work = Math.min(seen.work, Math.hypot(a.x - cur.def.x, a.z - cur.def.z));
+    if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'rescue_climber', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
+    if (cur && cur.come && cur.come.state === 'load' && at(rt.mission.rescue.scene.kind === 'plain' ? 'rescue_pilot' : 'stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
+  };
+  return { watch, seen };
+}
+
+if (!only || only === 'tr-orman-yangini') {
+  // the fire's picture follows the fire: burnt pines behind it, no puffs from a dead front, water that lands where the packet does
+  const { create } = await import('../src/missions/systems/rescue/index.js'), { createRescueView } = await import('../src/missions/systems/rescue/view.js');
+  const mission = buildMission('tr-orman-yangini'), scene = new THREE.Scene(), rig = new THREE.Group(), F = mission.rescue.fire, tree = new THREE.Group(), env = { groundAt: H, sys: {} };
+  const pine = new THREE.Mesh(new THREE.ConeGeometry(3, 18, 5).translate(0, 9, 0), new THREE.MeshStandardMaterial()); pine.name = 'pine_lod1'; tree.add(pine); scene.add(rig);
+  const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, touch: false };
+  const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue, loader: { loadGLTF: async () => ({ scene: tree }) } });
+  sys.reset(); view.reset();
+  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, pines = () => scene.getObjectByName('fire_pine'), dark = () => { const c = pines().instanceColor.array; let n = 0; for (let i = 0; i < c.length; i += 3) if (c[i] < 0.4) n++; return n; };
+  const d0 = dark(); let ms = 0, most = 0, n = 0;
+  for (let t = 0; t < 120; t += DT) { s.x = F.x + 200 * Math.sin(t / 9); rig.position.set(s.x, s.y, s.z); sys.update(DT, s, 'run'); const t0 = performance.now(); view.update(DT, s, 'run', null); const q = performance.now() - t0; ms += q; n++; if (t > 5) most = Math.max(most, q); }
+  check('pines stand on the slope and burn behind the front', pines().count > 700 && d0 > 60 && dark() > d0 + 25 && dark() < pines().count * 0.6, `${pines().count} pines, ${d0} black at the start, ${dark()} two minutes later`);
+  check('the picture of the fire costs the processor little', ms / n < 0.35, `${(ms / n).toFixed(3)} ms a frame, ${most.toFixed(1)} at most`);
+  for (let i = 0; i < 24; i++) view.sheet(s, 20, 5, 0, 100, 3); for (let i = 0; i < 10; i++) view.steam({ x: F.x + i, z: F.z, sig: 8 });
+  view.update(DT, s, 'run', null); let nan = 0; scene.traverse((q) => { const g = q.geometry; if (g) for (const k in g.attributes) { const a = g.attributes[k].array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) nan++; } });
+  check('no number is lost on the way to the card', nan === 0, `${nan}`);
+}
+
 // ---- the flights
 for (const id of IDS) {
   if (only && only !== id) continue;
   const m = buildMission(id);
-  const good = await flyMission(id, { world, pilot: heliPilot(world, { self: id === 'tr-orman-yangini' }), assist: true, secs: 700 });
+  const pic = id === 'tr-orman-yangini' ? null : await pictures();
+  const good = await flyMission(id, { world, pilot: heliPilot(world, { self: id === 'tr-orman-yangini' }), assist: true, secs: 700, watch: pic && pic.watch });
   check(`${id}: a good pilot`, good.result.ok && good.result.stars >= 2 && good.result.time < 400 && m.limit > good.result.time * 1.3, brief(good));
+  if (pic) {
+    const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
+    check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin`);
+    check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
+  }
   let won = 0; const times = [], why = [];
   for (let i = 0; i < 9; i++) {
     const r = await flyMission(id, { world, day: i ? day(i * 7) : null, pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 760 });

@@ -5,14 +5,13 @@
 //   help         true: the crew trims the hover over the point and its height, 'side': only sideways (levels 2-3)
 //   fire         { x, z, up, length, behind?, seed? }      systems/rescue/fire-sim.js
 //   full         the tank starts full
-//   scene        what view.js puts there: 'sea' | 'peak' | 'village' | 'desert' with its places (see view.js)
+//   scene        what view.js puts there: { kind: 'forest' | 'sea' | 'peak' | 'village' | 'plain', x, y, z }
 // The objectives (objectives.js) run the show: each tells this system it is the current one, and what it needs.
 import { clamp, dirOf } from '../../util.js';
 import { createFire } from './fire-sim.js';
 import { createTank, createFootprint, landing, fallTime, TANK } from './water.js';
 import { createCrewHover } from './crew.js';
-import { HOIST } from './winch.js';
-import { objectives, objectiveMax, CONTROLLED } from './objectives.js';
+import { objectives, objectiveMax } from './objectives.js';
 
 export { objectives, objectiveMax };
 const PASS = 40;              // m over the ground: the height the rings lead to (the makers rate the drop at 70 ft; the pines are 15-18 m tall)
@@ -30,7 +29,7 @@ export function create(o) {
   const P = () => ({ x: 0, y: 0, z: 0 });
   const run = { a: P(), b: P(), mid: P(), share: 0 }, rings = [P(), P(), P()], rdir = { x: 0, z: 0 }, hit = { x: 0, z: 0, t: 0, sig: 5, part: 1 };
   const packets = Array.from({ length: 96 }, () => ({ on: false, t: 0, x: 0, z: 0, sig: 0, l: 0 }));
-  let view = null, kg = 0, f = null, held = null, best = 0, seen = 0, gap = 0, passes = 0, packT = 0, before = 0, fanT = 0, runT = 0, hint = 0, ring = 0, left = false, aimed = false, out = false;
+  let view = null, kg = 0, f = null, held = null, best = 0, seen = 0, gap = 0, passes = 0, packT = 0, before = 0, fanT = 0, runT = 0, flareT = 0, winchWas = '', told = false, ring = 0, left = false, aimed = false, out = false;
   const S = () => env.sys && env.sys.sound;
   const play = (id, at, gain) => { const y = S(); if (y && y.play) y.play(id, at ? { x: at.x, y: at.y, z: at.z, gain } : undefined); };
   const loops = {};
@@ -58,7 +57,7 @@ export function create(o) {
     reset() {
       f = o.flight();
       sys.current = null; sys.controlled = false; sys.dropped = null; sys.pumping = 0; sys.aboard = 0; sys.wayToDoor = undefined; sys.wantDrop = false;
-      crew.reset(); held = null; best = 0; seen = 0; gap = 0; passes = 0; packT = 0; fanT = 0; runT = 0; hint = 0; aimed = false; ring = 0;
+      crew.reset(); held = null; best = 0; seen = 0; gap = 0; passes = 0; packT = 0; fanT = 0; runT = 0; flareT = 0; winchWas = ''; aimed = false; ring = 0;
       for (const p of packets) p.on = false;
       if (fire) { fire.reset(); tank.reset(M.full ? TANK.litres : 0); lineUp(); }
       weigh(true);
@@ -76,7 +75,7 @@ export function create(o) {
       if (dt > 0) {
         sys.overWater = !!(world.isWater && world.isWater(s.x, s.z));
         if (fire) burn(dt, s, cur);
-        sounds(s, cur);
+        sounds(dt, s, cur);
         weigh(false);
       }
       if (view) view.update(dt, s, phase, cur);
@@ -115,6 +114,7 @@ export function create(o) {
     const agl = s.y - env.groundAt(s.x, s.z), vx = f.velocity.x, vz = f.velocity.z;
     if (dropNow && !tank.dropping) {
       if (!aimed) { aimed = true; out = false; ring = 0; runT = 6; lineUp(s); } else if ((runT -= dt) <= 0) { runT = 6; if (!ring) lineUp(); }
+      if (!told && ring === 1) { told = true; say(o.touch ? 'Hat boyunca geç: SU BIRAK sende, basmazsan mürettebat bırakır' : 'Hat boyunca geç: G suyu bırakır, basmazsan mürettebat bırakır', 'info'); }
       let along = (s.x - rings[1].x) * rdir.x + (s.z - rings[1].z) * rdir.z; const L = Math.hypot(rings[2].x - rings[1].x, rings[2].z - rings[1].z), side = Math.abs((s.x - rings[1].x) * rdir.z - (s.z - rings[1].z) * rdir.x);
       if (along > L + 30 && ring === 2) { left = !left; lineUp(); along = L - along; out = true; }      // past it with the water: on to the far ring, turn there, back
       if (out) { ring = 0; if (along < -LINE_UP + 40) { out = false; ring = 1; } } else ring = along > -10 && side < 90 ? 2 : along > -LINE_UP + 60 && side < 220 ? 1 : ring === 2 ? 1 : ring;
@@ -138,7 +138,7 @@ export function create(o) {
       const l = tank.update(dt);
       if ((packT -= dt) <= 0 || !tank.dropping) { packT += 0.07; carried += l; packet(s, agl, vx, vz, carried); carried = 0; } else carried += l;
     }
-    for (const p of packets) if (p.on && (p.t -= dt) <= 0) { p.on = false; fire.splash(p.x, p.z, p.sig, p.l); if (view) view.steam(p, fire); }
+    for (const p of packets) if (p.on && (p.t -= dt) <= 0) { p.on = false; fire.splash(p.x, p.z, p.sig, p.l); if (view) view.steam(p); }
     if (sys.dropped && sys.dropped.landed == null && !tank.dropping && !packets.some(flying)) { sys.dropped.landed = true; sys.dropped.gone = Math.max(0, before - fire.strength); play('fire-hiss', run.mid, 1); }
     fanT -= dt;
     if (fire.fan(s.x, s.z, agl, s.gs, dt) && fanT <= 0) { fanT = 12; say('Rotor rüzgârı alevi körüklüyor: daha hızlı ya da yüksek geç', 'warn'); }
@@ -158,15 +158,16 @@ export function create(o) {
     play('tank-drop'); say(byHand ? 'Su bırakıldı!' : 'Mürettebat suyu bıraktı!', 'go');
   }
 
-  function sounds(s, cur) {
+  function sounds(dt, s, cur) {
     if (fire) {
       loop('fire-roar', clamp(fire.strength, 0, 1), run.mid);
+      if ((flareT -= dt) <= 0) { flareT = 5 + 6 * Math.random(); if (fire.strength > 0.3) play('fire-flare', run.mid, clamp(fire.strength, 0.3, 1)); }
       loop('snorkel-pump', sys.pumping > 0 ? 0.5 + 0.5 * tank.litres / TANK.litres : 0);
     }
-    const wn = cur && cur.winch;
+    const wn = cur && cur.winch, st = wn ? wn.state : '';
     if (wn || loops.hoist) loop('hoist', wn ? wn.moving : 0);
+    if (st !== winchWas) { if (st === 'work' || st === 'in') play('hoist-stop'); if (st === 'up') play('hook-on'); winchWas = st; }
     if (M.scene && M.scene.kind === 'peak') loop('mountain-wind', s.y > 2800 ? clamp(wv / 12.9, 0.2, 1) : 0);
-    void hint; void HOIST; void CONTROLLED;
   }
   return sys;
 }
