@@ -213,6 +213,7 @@ const KINDS = {
   bc7layer: { three: THREE.RGBA_BPTC_Format, defines: '#define SRGB\n#define LAYER\n', body: BC7, srgb: true, rare: true },
 };
 const BLOCK = 16;   // bytes, both formats
+const ROWS = 256, BAND = 65536;   // block rows drawn at once; blocks a gentle job draws in one frame (1024 x 1024 texels)
 const side = (n, l) => Math.max(1, n >> l), blocks = (n) => Math.ceil(n / 4);
 
 /** Bytes and offsets of a mip chain of `count` equal pictures (w x h), level by level, the pictures of a level together. */
@@ -248,7 +249,8 @@ const made = new WeakMap();
  *   ok               the same once known (false until then)
  *   start(kind, sources, { w, h, levels, at })  → job. sources: uploaded THREE textures with their mip chain (one, or two
  *                    for bc7two); at: [[x, y], …] of the pictures (w x h each) inside them, default the whole texture;
- *                    base: the level of the source that becomes level 0 (w, h: its size)
+ *                    base: the level of the source that becomes level 0 (w, h: its size); gentle: in flight, a large
+ *                    picture in bands over several frames (its sources stay until job.done)
  *   job.ready()      may its blocks be copied without waiting? · job.done: the same as a promise
  *   job.copyTo(texture, layer = 0)   a compressedTexture of the same size and levels · job.free()
  */
@@ -259,21 +261,50 @@ export function blockEncoder(renderer) {
   return e;
 }
 /**
+ * A decoded picture (ImageBitmap, closed here) on the card with its mip chain, as a source for the encoder. like: colorSpace, flipY.
+ * gentle: in flight, in strips over several frames (2048² in one piece: a frame of 25-30 ms, a 3584² atlas 90 ms).
+ */
+export async function uploadPicture(renderer, image, like = {}, gentle = false) {
+  const t = new THREE.Texture(image), { width: w, height: h } = image;
+  t.colorSpace = like.colorSpace || THREE.NoColorSpace;
+  t.flipY = !!like.flipY; t.premultiplyAlpha = !!like.premultiplyAlpha;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  if (!gentle || !image.close || t.flipY || t.premultiplyAlpha || w * h < 512 * 512) renderer.initTexture(t);
+  else {
+    const gl = renderer.getContext(), rows = Math.max(4, Math.floor(STRIP / w) & ~3);
+    t.image = { width: w, height: h };
+    t.source.dataReady = false;   // (storage only)
+    renderer.initTexture(t);
+    const bind = () => { renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(t).__webglTexture); };
+    for (let y = 0; y < h; y += rows) {
+      const strip = await createImageBitmap(image, 0, y, w, Math.min(rows, h - y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      bind();
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, strip.height, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+      strip.close();
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    bind();
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  if (image.close) image.close();
+  t.image = { width: w, height: h };   // (a closed bitmap has no size)
+  return t;
+}
+const STRIP = 512 * 1024;   // texels a frame
+
+/**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 instead of an upload: in place, so nobody else
  * has to know. t's own colour space, flipY and sampling stay; an earlier, smaller picture of it is dropped when the new
  * one is there. image: a decoded picture (closed here). Resolves once t is ready to draw.
  */
-export async function compressInto(renderer, encoder, t, image) {
+export async function compressInto(renderer, encoder, t, image, gentle = false) {
   const w = image.width, h = image.height, levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
-  const kind = t.colorSpace === THREE.SRGBColorSpace ? 'bc7s' : 'bc7', whole = new THREE.Texture(image);
-  whole.colorSpace = t.colorSpace; whole.flipY = t.flipY; whole.premultiplyAlpha = t.premultiplyAlpha;
-  whole.minFilter = THREE.LinearMipmapLinearFilter;
-  whole.needsUpdate = true;
-  renderer.initTexture(whole);
-  const job = encoder.start(kind, [whole], { w, h, levels });
-  whole.dispose();
-  if (image.close) image.close();
+  const kind = t.colorSpace === THREE.SRGBColorSpace ? 'bc7s' : 'bc7', whole = await uploadPicture(renderer, image, t, gentle);
+  const job = encoder.start(kind, [whole], { w, h, levels, gentle });
   await job.done;
+  whole.dispose();
   t.dispose();   // (its storage has another format or size)
   const c = compressedTexture(kind, w, h, levels);
   t.isCompressedTexture = true;
@@ -283,6 +314,18 @@ export async function compressInto(renderer, encoder, t, image) {
   job.copyTo(t);
   job.free();
   return t;
+}
+
+/** The colour pictures of a loaded model's materials as BC7, one after the other (GLTFLoader's ImageBitmaps; a picture that
+ *  two textures share, that is small or not on the 4 texel grid stays as it is). */
+export async function compressModel(renderer, encoder, root, gentle = false) {
+  const users = new Map();
+  root.traverse((o) => { for (const m of [].concat(o.material || [])) { const t = m.map; if (t && t.isTexture && !t.isCompressedTexture) users.set(t.source, (users.get(t.source) || new Set()).add(t)); } });
+  for (const [source, set] of users) {
+    const image = source.data, [t] = set;
+    if (set.size > 1 || !image || !image.close || image.width < 256 || image.height < 256 || image.width & 3 || image.height & 3) continue;
+    await compressInto(renderer, encoder, t, image, gentle);
+  }
 }
 
 /** The encoder where it is worth it and tested, else null: desktop classes with a real graphics card (phones and tablets have
@@ -358,10 +401,9 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
     if (!x.u && compiled(x) && !linked(x)) x.u = {};
     return !!x.u;
   }
-  function start(kind, sources, { w, h, levels, at = [[0, 0]], base = 0, layer = 0 }) {
-    const t0 = performance.now(), prog = programs[kind], n = at.length;
-    const { parts, bytes } = chainLayout(w, h, levels, n);
-    const buf = buffer(bytes), rt = target(parts[0].bw, parts[0].bh * n);
+  /** Draws pieces of a job and reads them into its buffer: [part, picture, first block row, rows]. */
+  function draw(kind, sources, pieces, { at, base, layer, buf, rt }) {
+    const prog = programs[kind];
     gl.bindVertexArray(vao);
     gl.useProgram(prog.p);
     sources.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(s.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, glTexture(s)); gl.bindSampler(i, nearest); });
@@ -375,30 +417,53 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
     for (const p of [gl.PACK_ROW_LENGTH, gl.PACK_SKIP_ROWS, gl.PACK_SKIP_PIXELS]) gl.pixelStorei(p, 0);
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-    for (const p of parts) {
-      gl.uniform1i(prog.u.uLod, base + p.level);
-      for (let i = 0; i < n; i++) {   // (one under the other: a level is then one piece of the buffer)
-        gl.viewport(0, i * p.bh, p.bw, p.bh);
-        gl.uniform1i(prog.u.uTop, i * p.bh);
-        gl.uniform4i(prog.u.uRect, at[i][0] >> p.level, at[i][1] >> p.level, p.w, p.h);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-      gl.readPixels(0, 0, p.bw, p.bh * n, gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at);
+    let level = -1;
+    for (const [p, i, row, rows] of pieces) {
+      if (level !== p.level) gl.uniform1i(prog.u.uLod, base + (level = p.level));
+      gl.viewport(0, 0, p.bw, rows);
+      gl.uniform1i(prog.u.uTop, -row);
+      gl.uniform4i(prog.u.uRect, at[i][0] >> p.level, at[i][1] >> p.level, p.w, p.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, p.bw, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at + (i * p.bh + row) * p.bw * BLOCK);
     }
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     sources.forEach((s, i) => gl.bindSampler(i, null));
-    if (rt !== small) gl.deleteTexture(rt);
-    let fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
     renderer.resetState();
-    stats.jobs++; stats.bytes += bytes; stats.ms += performance.now() - t0;
+  }
+  function start(kind, sources, { w, h, levels, at = [[0, 0]], base = 0, layer = 0, gentle = false }) {
+    const { parts, bytes } = chainLayout(w, h, levels, at.length);
+    const bands = [[]];
+    let size = 0;
+    for (const p of parts) for (let i = 0; i < at.length; i++) for (let row = 0; row < p.bh; row += ROWS) {
+      const rows = Math.min(ROWS, p.bh - row);
+      if (gentle && size && size + p.bw * rows > BAND) { bands.push([]); size = 0; }
+      bands[bands.length - 1].push([p, i, row, rows]);
+      size += p.bw * rows;
+    }
+    const how = { at, base, layer, buf: buffer(bytes), rt: target(parts[0].bw, Math.min(ROWS, parts[0].bh)) }, { buf } = how;
+    let fence = null, open = true;
+    const next = () => {
+      if (!open) return;
+      const t1 = performance.now();
+      draw(kind, sources, bands.shift(), how);
+      if (bands.length) setTimeout(next, 16);   // (gentle: about one band a frame)
+      else {
+        if (how.rt !== small) gl.deleteTexture(how.rt);
+        how.rt = small;
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      }
+      gl.flush();
+      stats.ms += performance.now() - t1;
+    };
+    next();
+    stats.jobs++; stats.bytes += bytes;
     const job = {
       kind, bytes,
-      ready() { if (fence && fenceDone(fence)) { gl.deleteSync(fence); fence = null; } return !fence; },
+      ready() { if (fence && fenceDone(fence)) { gl.deleteSync(fence); fence = null; } return !fence && (!bands.length || gl.isContextLost()); },
       get done() { return new Promise((r) => { const look = () => (job.ready() ? r() : setTimeout(look, 4)); look(); }); },
       copyTo(texture, layer = 0) {
-        const t1 = performance.now();
+        const t1 = performance.now(), n = at.length;
         renderer.initTexture(texture);
         const arr = !!texture.isCompressedArrayTexture, T = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
         const ext = gl.getExtension(kind.startsWith('bc5') ? 'EXT_texture_compression_rgtc' : 'EXT_texture_compression_bptc');
@@ -413,7 +478,12 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
         gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
         stats.ms += performance.now() - t1;
       },
-      free() { if (fence) { gl.deleteSync(fence); fence = null; } giveBack(buf, bytes); },
+      free() {
+        open = false;
+        if (fence) { gl.deleteSync(fence); fence = null; }
+        if (how.rt !== small) { gl.deleteTexture(how.rt); how.rt = small; }
+        giveBack(buf, bytes);
+      },
     };
     return job;
   }

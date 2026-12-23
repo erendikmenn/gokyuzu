@@ -55,7 +55,7 @@ function loadInto(t, url, fails = 0, rank = 0) {
     if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (desktop classes: BC7, a quarter of the memory)
       if (from[0] !== image.width) t.userData.downscaledFrom = from;
       t.flipY = flipY;
-      await compressInto(texOpts.renderer, encoder, t, image);
+      await compressInto(texOpts.renderer, encoder, t, image, rank > 0);   // (rank 1: in flight)
       t.dispatchEvent({ type: 'groundready' });
       return;
     }

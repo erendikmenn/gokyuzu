@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
-import { compressedTexture } from '../core/gpu-bc.js';
+import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
@@ -44,7 +44,7 @@ function toArrayTexture(pixels, meta, srgb, anisotropy) {
   return tex;
 }
 
-/** Change the anisotropic filtering of already-uploaded array textures without re-uploading them. */
+/** Change the anisotropic filtering of already-uploaded textures (arrays or plain) without re-uploading them. */
 export function setAnisotropy(renderer, textures, value) {
   if (!renderer) return;
   // node path (WebGPURenderer): no raw GL. The value is stored, but three r187 applies a texture's anisotropy only when
@@ -59,8 +59,9 @@ export function setAnisotropy(renderer, textures, value) {
     t.anisotropy = v;
     const wt = renderer.properties.get(t).__webglTexture;
     if (!wt) continue;
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, wt);
-    gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, v);
+    const T = t.isDataArrayTexture || t.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+    gl.bindTexture(T, wt);
+    gl.texParameterf(T, ext.TEXTURE_MAX_ANISOTROPY_EXT, v);
   }
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
   renderer.state.reset();
@@ -96,7 +97,7 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
  * memory. Six channels are used: albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
  * the normal's x and y (BC5). null: not possible, the caller slices the pictures as before.
  */
-async function blockArrays(renderer, encoder, base, meta, anisotropy) {
+async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = false) {
   const { grid, cell, size, layers } = meta, n = layers.length, levels = Math.log2(cell) + 1;
   if (!Number.isInteger(levels) || size > renderer.capabilities.maxTextureSize || (cell / 4) * n > renderer.capabilities.maxTextureSize) return null;
   const at = layers.map((_, l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
@@ -104,18 +105,12 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy) {
   const pictures = ['albedo', 'mat', 'nrm'].map(load);
   for (const p of pictures) p.catch(() => {});
   const up = async (p, srgb) => {
-    const b = await p, t = new THREE.Texture(b);
+    const b = await p;
     if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
-    t.flipY = false;
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.needsUpdate = true;
-    renderer.initTexture(t);
-    b.close();
-    return t;
+    return uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, gentle);
   };
   const write = async (kind, from) => {
-    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at });
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle });
     await job.done;
     const t = compressedTexture(kind, cell, cell, levels, n);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -297,7 +292,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
   /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
   const swap = async (from) => {
     const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
-    const next = packed ? await blockArrays(renderer, encoder, from, m, a) : await slices(from, m, a);
+    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
     if (!next) return;
     const old = textures.splice(0, 3, ...next);
     [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
