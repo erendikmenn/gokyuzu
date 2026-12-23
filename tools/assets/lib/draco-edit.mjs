@@ -21,7 +21,7 @@ export async function decodePrimitive(json, bin, primitive) {
   const decode = (skipTransform) => {
     const buffer = new D.DecoderBuffer(), decoder = new D.Decoder(), mesh = new D.Mesh();
     buffer.Init(new Int8Array(bytes), bytes.length);
-    if (skipTransform) decoder.SkipAttributeTransform(D.POSITION), decoder.SkipAttributeTransform(D.TEX_COORD), decoder.SkipAttributeTransform(D.NORMAL);
+    if (skipTransform) decoder.SkipAttributeTransform(D.POSITION), decoder.SkipAttributeTransform(D.TEX_COORD), decoder.SkipAttributeTransform(D.NORMAL), decoder.SkipAttributeTransform(D.COLOR);
     if (!decoder.DecodeBufferToMesh(buffer, mesh).ok()) throw new Error('Draco decode failed');
     return { decoder, mesh };
   };
@@ -58,7 +58,7 @@ async function encode({ index, attributes }) {
   builder.AddFacesToMesh(mesh, index.length / 3, index);
   for (const [name, { size, array, grid }] of Object.entries(attributes)) {
     // the encoder has one grid for each type, so a second UV set goes in as a generic attribute (glTF finds it by its id)
-    const type = name === 'POSITION' ? E.POSITION : name === 'NORMAL' ? E.NORMAL : name === 'TEXCOORD_0' ? E.TEX_COORD : E.GENERIC;
+    const type = name === 'POSITION' ? E.POSITION : name === 'NORMAL' ? E.NORMAL : name === 'TEXCOORD_0' ? E.TEX_COORD : name === 'COLOR_0' ? E.COLOR : E.GENERIC;
     ids[name] = builder.AddFloatAttribute(mesh, type, points, size, array);
     if (!grid) continue;
     if (seen.has(type)) throw new Error(`two attributes of the type of ${name}: the encoder has one grid for each type`);
