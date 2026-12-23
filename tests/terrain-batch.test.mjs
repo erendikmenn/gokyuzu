@@ -145,9 +145,15 @@ b.dispose();
     const u = (o) => halfGridUnseen({ err: { max: 1, most: 0.4 }, pxPerM: 1.4, px: 1.5, ...o });
     check('unseen: the worst vertex within the limit, nearly all within half of it, and never above a field\'s pavement', u({}) && !u({ pxPerM: 1.6 }) && u({ pxPerM: 1.6, was: true }) && !u({ err: { max: 1, most: 0.6 } }) && !u({ px: 0 }) && u({ sink: 0.05 }) && !u({ sink: 0.2 }) && !u({ sink: Infinity })
       && fieldHalfSink(0.01) === 0 && fieldHalfSink(0.2) === 0.2 && fieldHalfSink(3) === Infinity);
-    const n = { bfine: true, bcoarse: true, bflat: false, uMorph: { value: 0 } }; blendTile(n, { appeared: true, refined: true, step: 0.25 }); const up = n.bhalf && n.uMorph.value === 0.25;
-    n.bfine = false; blendTile(n, { appeared: false, refined: false, step: 0.25 });
-    check('such a tile rises to its own surface with the half grid', up && n.bhalf && n.uMorph.value === 0, JSON.stringify(n));
+    check('unseen: more in the haze, never deeper than the skirt', u({ pxPerM: 2, d: 20000 }) && !u({ pxPerM: 2, d: 8000 }) && !u({ skirt: 0.9 }) && u({ skirt: 1 }));
+    const coast = halfGridError(P((i) => (i < 31 ? 3 : 0)), (k) => k % NV < 31), inland = halfGridError(P((i) => (i < 31 ? 3 : 0)));
+    check('a sea wall does not count as ground above the pavement', coast.over === 0 && inland.over === 1.5 && coast.max === 1.5, JSON.stringify([coast, inland]));
+    // the grid changes only once the vertices between have folded onto the half grid's surface, and before they unfold
+    const n = { bfine: false, bcoarse: false, bflat: false, uMorph: { value: 1 } }, step = 0.25, log = [], go = (fine, k, o = {}) => { while (k--) { n.bfine = fine; const h = n.bhalf; blendTile(n, { appeared: false, refined: false, step, ...o }); if (h !== undefined && h !== n.bhalf) log.push(n.bfold); } };
+    go(false, 1, { appeared: true }); const plain = !n.bhalf && n.bfold === 0; go(true, 3); const folding = !n.bhalf && n.bfold === 0.75; go(true, 1); const folded = n.bhalf && n.bfold === 1; go(false, 1); const back = !n.bhalf && n.bfold === 0.75; go(false, 3);
+    check('the grid changes on the folded surface only', plain && folding && folded && back && n.bfold === 0 && log.join() === '1,0.75', JSON.stringify([plain, folding, folded, back, log]));
+    const r = { bfine: true, bcoarse: true, bflat: false, uMorph: { value: 0 } }; blendTile(r, { appeared: true, refined: true, step });
+    check('a new tile that needs no more rises from its parent with the half grid', r.bhalf && r.bfold === 1 && r.uMorph.value === step, JSON.stringify(r));
   }
   {
     // the shader of a half grid: normal and sunlight per pixel, from the tile's own texels only, in every place that reads them
@@ -161,6 +167,14 @@ b.dispose();
   const tiles = (full, half) => Array.from({ length: full + half }, (_, k) => node(k, k >= full)), seen = (l) => { hb.fill(l, null, cam); return hb.stats(); };
   const many = seen(tiles(2, 5)), few = seen(tiles(5, 2)), only = seen(tiles(0, 2));
   check('each tile is drawn once, in the draw of its grid; a few half grids share the draw of the full ones', many.drawn === 7 && many.half === 5 && few.drawn === 7 && few.half === 0 && only.drawn === 2 && only.half === 2, JSON.stringify([many, few, only]));
+  {
+    // where a tile stands: lowered as it folds, untouched while it has not (its sink may be Infinity: no half grid there)
+    const l = [[0, 0], [0.2, 0], [0.2, 0.5], [0.2, 1], [Infinity, 0]].map(([bsink, bfold], k) => Object.assign(node(k, false), { bsink, bfold })), parent = new THREE.Group();
+    const one = createTerrainBatch({ renderer, perim: ring, index, maxTiles: 40, maxLayers: () => 20, aniso: () => 4, parent, makeMaterial: () => new THREE.MeshBasicMaterial() });
+    one.fill(l, null, cam); const mesh = parent.children.find((m) => m.count === 5), y = new Map(); for (let k = 0; mesh && k < 5; k++) y.set(mesh.instanceMatrix.array[k * 16 + 12] + mesh.position.x, mesh.instanceMatrix.array[k * 16 + 13]);
+    check('a tile is lowered as far as it has folded', !!mesh && [0, 0, -0.1, -0.2, 0].every((v, k) => Math.abs(y.get(k * 100) - v) < 1e-6), JSON.stringify([...y]));
+    one.dispose();
+  }
   hb.dispose();
 }
 

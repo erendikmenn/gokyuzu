@@ -113,7 +113,7 @@ const VERT_PARS_B = /* glsl */`
 attribute vec3 aIJ;    // grid vertex (i, j) the vertex copies; z = 1 on the skirt
 attribute vec4 iTile;  // x = vertex spacing (m), y = skirt depth (m), z = morph, w = geometry slot (below 0: -1 - slot, a half grid)
 attribute vec4 iImg;   // uImgXform
-attribute vec2 iTex;   // x = imagery texel size (m), y = imagery layer
+attribute vec3 iTex;   // x = imagery texel size (m), y = imagery layer, z = fold: 1 = every second vertex lies between its neighbours
 uniform highp sampler2D uGeoH;   // RG32F: height, parent surface height
 uniform highp sampler2D uGeoN;   // RGBA8: normal, sun visibility
 flat varying vec4 vSfTile;
@@ -131,6 +131,8 @@ vec3 objectNormal = max((floor(sfGeoN.xyz * 255.0 + 0.5) - 128.0) / 127.0, -1.0)
 `;
 const BEGIN_B = /* glsl */`
 vec2 sfGeoH = texelFetch(uGeoH, sfTexel, 0).rg;
+ivec2 sfOdd = ivec2(aIJ.xy) & 1;   // (the half grid leaves these out: the middle of an edge, or of its diagonal)
+if (iTex.z > 0.0 && sfOdd.x + sfOdd.y > 0) sfGeoH.x = mix(sfGeoH.x, 0.5 * (texelFetch(uGeoH, sfTexel - sfOdd, 0).r + texelFetch(uGeoH, sfTexel + sfOdd, 0).r), iTex.z);
 vec3 transformed = vec3(aIJ.x * iTile.x, mix(sfGeoH.y, sfGeoH.x, iTile.z) - aIJ.z * iTile.y, aIJ.y * iTile.x);
 `;
 const VERT_MAIN_B = /* glsl */`
