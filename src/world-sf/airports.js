@@ -16,6 +16,7 @@ import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDra
 import { freeze } from './standing.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
+import { streamPace } from './terrain-batch.js';
 import { createAirportWarmup } from './airport-warmup.js';
 
 const SF_ICAOS = ['ksfo', 'kngz', 'koak'];
@@ -315,7 +316,7 @@ export async function createAirports(ctx) {
   })();
   all.catch((e) => console.error('[airports]', e));
 
-  const _cam = new THREE.Vector3();
+  const _cam = new THREE.Vector3(); let pace = 1 / 60;
   function findSun() {
     let best = null;
     ctx.scene.traverse((o) => { if ((o.isDirectionalLight || o.isSunLight) && (!best || o.intensity > best.intensity)) best = o; });
@@ -392,8 +393,9 @@ export async function createAirports(ctx) {
       }
       warmup?.step();
       // incremental re-drape of the nearest airport in range (a few thousand height samples per frame)
+      pace = streamPace(pace, dt);   // (by the usual frame, as the ground and the city)
       const best = nextToDrape(airports, _cam.x, _cam.z, dt, ctx.terrain);
-      if (best && best.draper.step(Math.round(4000 * Math.min(3, Math.max(1, dt * 60))))) {
+      if (best && best.draper.step(Math.round(4000 * Math.min(3, Math.max(1, pace * 60))))) {
         best.drapeMoved = best.draper.changed;
         best.drapeSig = best.drapeSigNext;
         best.drapeDue = best.draper.changed ? 1.5 : best.drapeSig ? 1.0 : 6.0;
