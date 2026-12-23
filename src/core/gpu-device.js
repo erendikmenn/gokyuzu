@@ -22,6 +22,8 @@
 // Microsoft Basic Render Driver at ~10 fps; GT 730 / Quadro K / GTX 480 / RX 550 got "high" as "discrete" and sat at
 // the 0.6 pixel-ratio floor at 16–45 fps.
 
+import { switchedOff } from './switches.js';
+
 let cached = null;
 
 /**
@@ -82,14 +84,14 @@ export function probeGpuName() { return probeGpu().gpu; }
 
 /**
  * Draw what is near first, the ground and the sky last (environment-atmosphere.js, deck-mask.js)? Everywhere: less is shaded, whoever made the
- * card. ?order=0: the order before 23 December 2026. (A family that players' records show slower with it is left out here.)
+ * card. ?order=0: the order before 23 December 2026. (A family that players' records show slower with it: switches.js.)
  */
-export function nearFirst() { return typeof location === 'undefined' || new URLSearchParams(location.search).get('order') !== '0'; }
+export function nearFirst() { return typeof location === 'undefined' || new URLSearchParams(location.search).get('order') !== '0' && !switchedOff('order', detectDevice()); }
 
 /** Reversed z in a float depth buffer (float-depth-target.js) instead of log depth? Log depth writes gl_FragDepth, and a card
  *  that draws triangle by triangle then shades every hidden pixel too. Measured on Windows (Radeon, GeForce) and an M4;
  *  Intel cards on Windows have it without a measurement (none at hand: watch `dz` in the records, ?depth=log is the way back). ?depth=rz tries it elsewhere: phones and tablets gain too in those profiles, but no real one has shown its pictures yet. */
-export function preferReversedDepth(d) { return hardwareD3D11(d) || appleDesktop(d); }
+export function preferReversedDepth(d) { return (hardwareD3D11(d) || appleDesktop(d)) && !switchedOff('depth', d); }
 
 /** Chrome or Safari on a Mac with an Apple chip (Chrome names it, Safari says "Apple GPU"; Intel Macs were not measured). */
 export function appleDesktop(d) { return d.kind === 'desktop' && d.os === 'mac' && d.engine !== 'gecko' && /Apple M\d|^Apple GPU$/i.test(d.gpu); }

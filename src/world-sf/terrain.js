@@ -14,6 +14,7 @@ import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
@@ -352,7 +353,7 @@ export async function createTerrain(ctx) {
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
   // full: linkTileMeshes() links its programs before that.)
-  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
+  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !switchedOff('terrain', detectDevice()) && !terrainMaterialState.exp
     ? createTerrainBatch({
       renderer, encoder, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
       smallAllocations: smallTerrainArrays(detectDevice()) ? () => ctx.playable === true : null,

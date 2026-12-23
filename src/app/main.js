@@ -40,6 +40,7 @@ import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
 import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 import { installFloatDepthTarget } from '../core/float-depth-target.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
@@ -131,7 +132,7 @@ function pixelRatioLimits() {
 pixelRatioLimits();
 // what a flight frame takes on the card, where the browser tells (?cardtime=0: not asked)
 let cardTimer = null;
-try { if (params.get('cardtime') !== '0') cardTimer = backend.createGpuTimer(createGlTimer); } catch { /* unknown */ }
+try { if (params.get('cardtime') !== '0' && !switchedOff('cardtime', detectDevice())) cardTimer = backend.createGpuTimer(createGlTimer); } catch { /* unknown */ }
 const card = createCardTime(cardTimer);
 renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
 const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => { renderer.setPixelRatio(v); card.forget(); },
@@ -1048,11 +1049,11 @@ let avionicsP = null;
 const avionics = () => avionicsP || (avionicsP = import('../avionics/index.js').catch((e) => { avionicsP = null; throw e; }));
 /** Behind Direct3D 11 the processor draws every display and sends it up, so there the large ones (1024 px) are made at half the size
  *  while the screen shows them smaller still (flight-deck.js displayLimit: the wheel zooms the cockpit up to six times). */
-const DISPLAYS_BY_CPU = !backend.isNode && hardwareD3D11(detectDevice());
+const DISPLAYS_BY_CPU = !backend.isNode && hardwareD3D11(detectDevice()), HALF_DISPLAYS = DISPLAYS_BY_CPU && !switchedOff('half', detectDevice());
 let displaySize = Infinity, refitting = false;
 function deckFactory(module, def) {
   const make = panelFactory(module.createDisplay, def.id, DISPLAYS_BY_CPU);
-  if (!DISPLAYS_BY_CPU) return make;
+  if (!HALF_DISPLAYS) return make;
   if (!state.displays.length) displaySize = displayLimit(renderer.domElement.height, cameraRig.view === 'cockpit' ? camera.fov : 100);
   const maxSize = displaySize;
   return (type, options) => make(type, { ...options, maxSize });
@@ -1669,7 +1670,7 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
-    if (DISPLAYS_BY_CPU && !refitting && cameraRig.view === 'cockpit' && state.displays.length) {
+    if (HALF_DISPLAYS && !refitting && cameraRig.view === 'cockpit' && state.displays.length) {
       const size = displayLimit(renderer.domElement.height, camera.fov, displaySize);
       if (size !== displaySize) refitDisplays(size);
     }

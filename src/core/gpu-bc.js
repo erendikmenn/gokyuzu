@@ -21,6 +21,8 @@
 // wrong, or one without the formats (FAMILIES), leaves encoder.ok false and every caller on
 // its uncompressed path.
 import * as THREE from 'three';
+import { detectDevice } from './gpu-device.js';
+import { switchedOff } from './switches.js';
 
 const VERT = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
@@ -471,7 +473,7 @@ const made = new WeakMap();
  *   job.copyTo(texture, layer = 0)   a compressedTexture of the same size and levels · job.free()
  */
 export function blockEncoder(renderer, family = 'bc') {
-  if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext) return NONE;
+  if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext || switchedOff('bc', detectDevice())) return NONE;
   let e = made.get(renderer);
   if (!e) { try { e = create(renderer, family); } catch (x) { console.warn('[bc]', x); e = NONE; } made.set(renderer, e); }
   return e;
@@ -485,9 +487,9 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
   const t = new THREE.Texture(image), { width: w, height: h } = image;
   t.colorSpace = like.colorSpace || THREE.NoColorSpace;
   t.flipY = !!like.flipY; t.premultiplyAlpha = !!like.premultiplyAlpha;
+  if (like.anisotropy > 1) t.anisotropy = like.anisotropy;   // (for a picture that is drawn as it is)
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.needsUpdate = true;
-  if (like.anisotropy > 1) t.anisotropy = like.anisotropy;   // (for a picture that is drawn as it is)
   if (!gentle || !image.close || t.flipY || t.premultiplyAlpha || w * h < 512 * 512) renderer.initTexture(t);
   else {
     const gl = renderer.getContext(), rows = Math.max(4, Math.floor(STRIP / w) & ~3);
