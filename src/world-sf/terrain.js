@@ -901,6 +901,7 @@ export async function createTerrain(ctx) {
         if (n.bitmap) tex++;
         built.splice(k, 1);
         buildNode(n);
+        n.broken = 0;   // (three failures in a row give a tile up, not three in a long flight)
       } catch (e) {   // no memory for its arrays: what it had got is given back (it stayed "loaded" for good, its parent coarse)
         if (built[k] === n) built.splice(k, 1);
         if (n.bitmap) { if (n.bitmap.close) n.bitmap.close(); else if (n.bitmap.dispose) n.bitmap.dispose(); n.bitmap = null; }
@@ -991,7 +992,8 @@ export async function createTerrain(ctx) {
       focusCam.position.set(focus.x, g + 40, focus.z);
       focusCam.lookAt(focus.x + 100, g + 30, focus.z);
       step(focusCam, true, 0.016);
-      if (!isReady && ((root.state === READY && pinsDone && waterDone && pendingNear === 0 && inflight === 0 && built.length === 0) || performance.now() - t0 > 25000)) {
+      // (selectedCount: the root was there when this step chose its tiles; one that has only just come has asked for none yet)
+      if (!isReady && ((selectedCount > 0 && pinsDone && waterDone && pendingNear === 0 && inflight === 0 && built.length === 0) || performance.now() - t0 > 25000)) {
         isReady = true;
         readyResolve();
       }

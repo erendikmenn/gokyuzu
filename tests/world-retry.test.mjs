@@ -13,7 +13,7 @@ import { createCityTrees } from '../src/world-sf/city_trees.js';
 import { createLandmarks } from '../src/world-sf/landmarks.js';
 import { setupLocalGround } from '../src/world-sf/mapexp.js';
 
-const LAYERS = ['rule', 'city', 'obstacles', 'trees', 'landmarks', 'terrain', 'late'], layer = process.argv[2];
+const LAYERS = ['rule', 'city', 'obstacles', 'trees', 'landmarks', 'terrain', 'ready', 'visits', 'late'], layer = process.argv[2];
 if (!layer) {
   const codes = await Promise.all(LAYERS.map((l) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], l]);
@@ -46,7 +46,7 @@ async function city(bad) {
   net.files.clear(); net.log.length = 0; cityFiles();
   const answer = bad(new ArrayBuffer(16));
   net.files = new Map([['l0/1_1.glb', answer], ...net.files]);
-  const c = await createCity({ quality: { id: 'low', deviceClass: 'phone', cityLodScale: 1 }, renderer: null, focus: { x: 50000, z: 50000 }, playable: true, terrain: { getHeight: () => 0 },
+  const c = await createCity({ quality: { id: 'low', deviceClass: 'software', cityLodScale: 1 }, renderer: null, focus: { x: 50000, z: 50000 }, playable: true, terrain: { getHeight: () => 0 },
     loader: { gltf: { parseAsync: async () => ({ scene: building() }) } } });
   await c.ready;
   const cam = camera(1000, 200, 1000), drawn = () => { let n = 0; c.object.traverse((o) => { if (o.isMesh && /^city_L0/.test(o.name)) n++; }); return n; };
@@ -166,6 +166,20 @@ if (layer === 'terrain') {
   net.delay = 0;
   const bare = [...t.nodes.values()].filter((n) => n.state === 3 && n.img && !n.tex && !n.bimgOwn).length;
   check('terrain: tiles on their way when the quality is raised get their own picture', flying >= 4 && bare === 0, JSON.stringify({ flying, bare }));
+}
+
+if (layer === 'ready') {
+  const built = async (bad) => { net.files.clear(); terrainFiles(); if (bad) net.files = new Map([['h/0.bin', first(1, noMemory, tileHeights)], ...net.files]); net.log.length = 0; const t = await makeTerrain(quality('high', 0)); return { tiles: [...t.nodes.values()].filter((n) => n.state === 3).length, asked: net.asked('h/0.bin') }; };
+  const good = await built(false), late = await built(true);
+  check('terrain: the game does not start on the root alone when that came late', good.tiles > 4 && late.asked === good.asked + 1 && late.tiles >= good.tiles, JSON.stringify({ good, late }));
+}
+if (layer === 'visits') {   // a place seen again and again, each time one failure at every tile
+  const seen = new Set(); let arm = false;
+  net.files.set('.webp', (u) => { if (arm && !seen.has(u)) { seen.add(u); return noMemory(); } return 'x'; });
+  const t = await makeTerrain(quality('high', 0)), levels = [];
+  await fly(t, 20); arm = true;
+  for (let v = 0; v < 4; v++) { t.setQuality(quality('low', -2)); await fly(t, 5); seen.clear(); t.setQuality(quality('high', 0)); await fly(t, 60); levels.push(under(t, X, Z)); }
+  check('terrain: failures long past do not give a tile up', levels[3] === DEPTH && [...t.nodes.values()].every((n) => n.state !== 4), JSON.stringify(levels));
 }
 
 // ---- the ground's detail and wave textures, İstanbul's road and coast layer
