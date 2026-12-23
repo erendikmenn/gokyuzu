@@ -90,7 +90,7 @@ export function createSkyLUT(renderer) {
   target.texture.colorSpace = THREE.LinearSRGBColorSpace;
   const mat = new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
-    uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCamH: { value: 100 }, uSunE: { value: ATMO.sunE }, uHaze: { value: 1 }, uSteps: { value: 40 }, uSunSteps: { value: 12 } },   // (step counts as uniforms: Direct3D's compiler writes loops of known length out, 40 x 12 of them took it 0.3-0.5 s)
+    uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uCamH: { value: 100 }, uSunE: { value: ATMO.sunE }, uHaze: { value: 1 }, uSteps: { value: 40 }, uSunSteps: { value: 12 } },   // (step counts as uniforms: Direct3D's compiler writes loops of known length out, 40 x 12 of them took it about 0.14 s)
     vertexShader: /* glsl */`
       in vec3 position; out vec2 vUv;
       void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`,

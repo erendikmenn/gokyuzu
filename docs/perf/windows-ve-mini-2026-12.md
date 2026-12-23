@@ -58,7 +58,8 @@ On the M4 the card is the fast way (0.6 ms against 4.9), so nothing changes ther
 out every loop whose length it knows: 1.4 to 2.1 s for each of these programs. With the lengths in a uniform it is 0.4 to 0.5 s.
 `889b4274` also stops three from reading three logs back per program (0.3 to 0.6 s).
 
-Istanbul, start of the page to the first playable frame:
+Istanbul, start of the page to the first playable frame. The measured version also drew with the reversed depth buffer, which was only behind a
+switch then, so not all of the gain is the encoder's:
 
 | | cold cache | later starts |
 |---|---|---|
@@ -88,12 +89,14 @@ How it was found: a Chrome trace of the graphics process (`disabled-by-default-g
 `DXGISwapChainImageBacking::Present`.
 
 `f5f94d48` puts the rising texts on the same beat: RTX second start 2.8 / 2.5 -> 2.6 / 2.4 s, Radeon 2.7 / 3.4 -> 2.8 / 3.2.
+That is within the difference between two runs: kept because the timers are fewer, not as a gain.
 
 ### 7. The encoder and the sky before the world asks (Windows)
 
 `d7b16025`. The encoder's programs start with the renderer, behind the menu; the sky table's shader no longer has loops of known length
 (145 -> 62 ms on the Radeon, 134 -> 66 to 80 on the RTX). From the click in the menu to a first flight over San Francisco: Radeon 6.45 /
-6.26 -> 5.80 / 5.82 s, RTX 5.44 / 5.26 -> 5.27 / 4.94. Later starts: no difference.
+6.26 -> 5.80 / 5.82 s, RTX 5.44 / 5.26 -> 5.27 / 4.94 (on the RTX hardly more than two runs differ). Later starts: no difference.
+Only where the browser has KHR_parallel_shader_compile: without it (Firefox) asking for the result would hold the empty page up.
 
 ### Direct3D 11: what writing one layer of a texture array costs
 
