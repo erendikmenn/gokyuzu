@@ -230,8 +230,9 @@ function loadAgentLod(id, ctx) {
         }
         return parts.length ? { parts, tris } : null;
       } catch (e) {
-        if (isNetworkError(e)) agentCache.delete(id);   // connection lost: the next airport asks again
-        return null;
+        if (!isNetworkError(e)) return null;
+        agentCache.delete(id);   // connection lost: asked again by whoever wants it next
+        throw e;
       }
     })());
   }
@@ -357,8 +358,10 @@ export function prefetchProps(ctx) { loadLibrary(ctx).catch(() => {}); }
 // (out here: the boxes stay when their airport is let go, and a function written inside buildProps would keep all of it)
 function standOn(c, terrain, x, z) { c.ground = () => terrain.getHeight(x, z); c.anchor = [x, z]; }
 
-export async function buildProps(meta, ctx, colliders) {
-  const L = await loadLibrary(ctx).catch((e) => { if (!loggedMissing) (isNetworkError(e) ? console.warn : console.info)('[airports] props.glb', e.message); loggedMissing = !isNetworkError(e); return null; });
+/** The aircraft, vehicles and lamps standing on a field; null where the map has none. Throws when the connection is lost (airports.js asks
+ *  again; `clear` false by then: not now, the boxes would appear on the player). */
+export async function buildProps(meta, ctx, colliders, clear = () => true) {
+  const L = await loadLibrary(ctx).catch((e) => { if (isNetworkError(e)) throw e; if (!loggedMissing) console.info('[airports] props.glb', e.message); loggedMissing = true; return null; });
   if (!L) return null;
   const { lib, bmat } = L;
   const [ox, oz] = meta.origin;
@@ -372,7 +375,8 @@ export async function buildProps(meta, ctx, colliders) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
-  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch(() => {});
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch((e) => { if (isNetworkError(e)) throw e; });
+  if (!clear()) return undefined;
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
     const h = s.h * Math.PI / 180;
@@ -594,19 +598,23 @@ export async function addPropLevels(p, pause = () => null) {
   p.batch.addLevels(p.parts.map(({ gid, pt }) => ({ gid, ...pt.levels })));
 }
 
-/** Load the aircraft agents' LOD models (background, after the game has started) and hook them into the near set. */
+/** Load the aircraft agents' LOD models (background, after the game has started) and hook them into the near set. Throws when one was
+ *  lost with the connection, after the others: called again it brings what is missing. */
 export async function addAgentLods(p, ctx) {
   if (!p) return;
+  let lost = null;
   for (const [type, list] of p.aircraft) {
-    const entry = { type, list, near: [] };
+    const had = p.nearSets.find((e) => e.type === type), entry = had || { type, list, near: [] };
     for (const id of AGENT_ID[type] || []) {
-      const lod = await loadAgentLod(id, ctx);
+      if (entry.near.some((n) => n.id === id)) continue;
+      const lod = await loadAgentLod(id, ctx).catch((e) => { lost = e; });
       if (!lod) continue;
       const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object, ctx.renderer);
       if (ctx.precompile) for (const im of set.meshes) await ctx.precompile(im);   // shaders before the first draw
       entry.near.push({ id, set, tris: lod.tris });
     }
-    if (entry.near.length) p.nearSets.push(entry);
+    if (entry.near.length && !had) p.nearSets.push(entry);
   }
   p.timer = 0;
+  if (lost) throw lost;
 }
