@@ -218,7 +218,7 @@ const FLIGHTS = [
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 },
         objectives: [{ type: 'land', runways: ['LTAF 05', 'LTAF 23'], target: 'LTAF 05', label: 'Adana\'ya in' }],
         dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
-        memory: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914' },
+        memory: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914', still: true },
       };
     },
   },
