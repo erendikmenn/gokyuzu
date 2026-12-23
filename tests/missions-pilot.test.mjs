@@ -6,6 +6,8 @@ import { missing } from './tr-mission-flight.mjs';
 import { curve, unexpo } from '../tools/missions/pilot.js';
 import { createHands } from '../tools/missions/hands.js';
 import { createInput } from '../src/flight/input.js';
+import { createLook } from '../tools/missions/look.js';
+import { GROUPS } from '../src/sim/schema.js';
 
 let failed = 0, n = 0;
 const check = (name, ok, detail = '') => { n++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
@@ -39,6 +41,15 @@ for (const kind of ['pad', 'keys']) {
   go({ press: ['gear'] }, 0.2); go({ press: ['speedbrake'] }, 0.2); go({ press: ['gear'] }, 0.2);
   check(`${kind}: stick, throttle through the detent both ways, one press per press`, off < (kind === 'pad' ? 0.01 : 0.12) && up > 0.97 && Math.abs(down - 0.3) < 0.05 && pressed.join() === 'gear,speedbrake,gear', `off by ${off.toFixed(3)}, up ${up.toFixed(2)}, down ${down.toFixed(2)}, ${pressed}`);
   h.letGo(); input.update(1 / 60);
+}
+
+// it reads nothing from the flight that the page's FlightView does not have (in Node it gets the model itself, which has more)
+{
+  const has = (id) => new Set(GROUPS.find((g) => g.id === id).fields.map((f) => f.name)), root = has('root'), strange = new Set();
+  const spy = (id, o) => new Proxy(o, { get: (t, k) => { if (typeof k === 'string' && !has(id).has(k) && !GROUPS.some((g) => g.parent === id && g.key === k)) strange.add(`${id}.${k}`); return t[k]; } });
+  const v = { x: 0, y: 0, z: 0 }, f = spy('root', { position: v, velocity: v, ias: 0, heading: 90, pitch: 0, roll: 0, onGround: true, autopilot: spy('autopilot', { on: false }), assist: spy('assist', { on: true }), vSpeeds: spy('vSpeeds', {}) });
+  const w = createLook({ world: { getGroundHeight: () => 0 }, spec: {}, ends: [{ x: -100, z: 0, dx: 1, dz: 0, course: Math.PI / 2, length: 1500 }] })(f, null, 1 / 60);
+  check('what it sees is in the FlightView too; a short runway under it is seen as one', root.size > 40 && !strange.size && w.short && w.assist, [...strange].join());
 }
 
 if (missing) console.log(`SKIP the drills: ${missing}`);
