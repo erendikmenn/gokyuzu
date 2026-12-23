@@ -14,8 +14,8 @@ model.setWeather(null);   // kapalı: eski aritmetik, bit-aynı
 - `windFromDeg`: rüzgârın **geldiği** yön (meteorolojik, gerçek kuzey), `windKt`: 10 m'deki ortalama hız.
 - `gustKt`: hamle (0 = yok). `turbulence`: `'none' | 'light' | 'moderate' | 'severe'` ya da 0…1.
 - `oatDevC`: ISA'dan sıcaklık sapması (±40 °C'ye kırpılır). `seed`: türbülans tohumu (varsayılan 0x9e3779b9).
-- `clouds: { kind, seed, keepClear }`: `?hava=` ile görünen bulutların havası (sarsıntı, akıntılar, microburst, ıslak pist, hafif buz). Resimle
-  aynı liste; rüzgâra eklenir ve verilmezse hiçbir hesap yapılmaz. Ayrıntı, rakamlar ve kaynaklar: `docs/visual/hava.md`, "The air".
+- `clouds: { kind, seed, keepClear, share }`: `?hava=` ile görünen bulutların havası (sarsıntı, akıntılar, microburst, ıslak pist, hafif buz). Resimle
+  aynı liste; rüzgâra eklenir ve verilmezse hiçbir hesap yapılmaz. `share` (0-1, yoksa 1) havanın ne kadarının hissedileceği: uçuşta değişince üç saniyede oturur. Ayrıntı, rakamlar ve kaynaklar: `docs/visual/hava.md`, "The air".
 - Ayar reset'ler arasında kalır; her reset türbülansı aynı tohumla yeniden başlatır (tekrarlanabilir).
 - Varsayılan: hava yok. `setWeather` hiç çağrılmazsa ya da `null` verilirse model bugünküyle bit-aynı
   (testler 34a ve sabit kanat "setWeather(null)" satırı).
