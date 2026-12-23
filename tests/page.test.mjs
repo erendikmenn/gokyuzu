@@ -32,6 +32,12 @@ const pass = (text) => { console.log(`PASS ${which}: ${text}`); process.exit(0);
 // what a fresh clone has no files for, and says so
 const KNOWN = /assets\/\w+\/(terrain|city)|failed to load|missing - run/;
 const words = (n) => (n.hidden ? '' : n.childNodes?.length ? [...n.childNodes].map(words).join(' ') : n.textContent || '');
+/** The help card offers the flight lesson again only where there is one to start. */
+async function lesson(page, offered, doing) {
+  page.key('F1'); await page.fly(0.2);
+  assert.equal(!!page.find('Eğitimi yeniden başlat'), offered, `${doing}: "Eğitimi yeniden başlat" in the help`);
+  page.key('F1'); await page.fly(0.2);
+}
 /** Nothing failed, every number is one, and so is every number on the screen. */
 function look(page, doing = '') {
   const bad = said.errors.filter((e) => !KNOWN.test(e));
@@ -175,6 +181,7 @@ if (kind === 'mission') {
   const page = await start(`mission=${a || 'climb'}`, { files: { ...files, ...(await glb('f16')) }, store: seen }), g = page.game;
   assert.ok(g.mission, 'the mission runs'); assert.equal(g.choice.mission?.id ?? g.mission.id ?? g.mission.def?.id, a || 'climb');
   page.key('Digit0'); page.key('KeyS', 'down'); await page.fly(1.5); page.key('KeyS', 'up'); await page.fly(8); look(page, 'the climb');
+  await lesson(page, false, 'a mission');
   page.key('KeyR'); await page.fly(3); look(page, 'once more'); assert.ok(g.mission, 'R starts it again');
   pass('started, flown, started again');
 }
@@ -187,6 +194,7 @@ if (kind === 'duel') {
   page.find('Düelloya başla').click();
   await page.until(() => page.game?.readyAt, 60, 'the duel');
   assert.ok(page.game.choice.duel, 'a duel'); look(page, 'the duel starts');
+  await lesson(page, false, 'a duel');
   page.key('Digit9'); page.key('Space', 'down');
   for (let k = 0; k < 40 && !page.left.length; k++) { const turn = k % 4 < 2 ? 'KeyA' : 'KeyS'; page.key(turn, 'down'); await page.fly(1.5); page.key(turn, 'up'); await page.fly(1.5); look(page, `${3 * k} s of the duel`); }
   page.key('Space', 'up'); await page.fly(1); look(page, 'after the duel');
@@ -198,6 +206,7 @@ if (kind === 'offline') {
   await page.fly(4); net.down = true;
   for (let k = 0; k < 10; k++) { page.key(k % 2 ? 'KeyC' : 'KeyL'); await page.fly(3); look(page, `${3 * k} s without a connection`); }
   net.down = false; await page.fly(20); look(page, 'the connection is back');
+  await lesson(page, true, 'a free flight');
   assert.equal(page.left.length, 0); assert.ok(far(from, at(page)) > 500 || page.game.flight.crashed);
   pass(`30 s without a connection, ${(far(from, at(page)) / 1000).toFixed(1)} km`);
 }
@@ -221,6 +230,7 @@ if (kind === 'picture') {
   assert.equal(g.choice.aircraftId, 'f16'); assert.equal(g.choice.map, 'ist'); assert.ok(!g.flight.onGround, 'in the air');
   assert.ok(d < 1500, `back ${d.toFixed(0)} m from where the picture was lost`);
   await page.fly(5); look(page, 'going on'); assert.ok(!g.flight.crashed);
+  await lesson(page, false, 'a flight that came back');
   pass(`the same flight, ${d.toFixed(0)} m away`);
 }
 throw new Error(`no such case: ${which}`);
