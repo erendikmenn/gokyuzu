@@ -213,6 +213,8 @@ const KINDS = {
   bc7layer: { three: THREE.RGBA_BPTC_Format, defines: '#define SRGB\n#define LAYER\n', body: BC7, srgb: true, rare: true },
 };
 const BLOCK = 16;   // bytes, both formats
+/** The GL names (EXT_texture_compression_bptc / _rgtc; constants, so that a lost context cannot take them away). */
+export const FORMAT = { rgba: 0x8E8C, srgb: 0x8E8D, rg: 0x8DBD };
 const ROWS = 256, BAND = 65536;   // block rows drawn at once; blocks a gentle job draws in one frame (1024 x 1024 texels)
 const side = (n, l) => Math.max(1, n >> l), blocks = (n) => Math.ceil(n / 4);
 
@@ -280,7 +282,8 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
     for (let y = 0; y < h; y += rows) {
       const strip = await createImageBitmap(image, 0, y, w, Math.min(rows, h - y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
       bind();
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      // (through three, which remembers them: set behind its back, its next canvas would go up upside down)
+      for (const [k, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 4]]) renderer.state.pixelStorei(k, v);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, strip.height, gl.RGBA, gl.UNSIGNED_BYTE, strip);
       strip.close();
       await new Promise((r) => setTimeout(r, 16));
@@ -355,6 +358,9 @@ function create(renderer) {
   const checker = program(`#version 300 es
 precision highp float; uniform sampler2D uA; uniform int uTop; out vec4 o;
 void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`);
+  const layerChecker = program(`#version 300 es
+precision highp float; precision highp sampler2DArray; uniform sampler2DArray uL; uniform int uTop; uniform int uLod; uniform int uLayer; out vec4 o;
+void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), uLayer), uLod); }`);
   const linked = (x) => {
     if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) { console.warn('[bc] shader', gl.getProgramInfoLog(x.p), gl.getShaderInfoLog(x.f)); return false; }
     gl.deleteShader(x.v); gl.deleteShader(x.f);
@@ -398,7 +404,7 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
   /** May start(kind) run without waiting for the compiler? (the rare kinds; asking starts it) */
   function has(kind) {
     const x = programs[kind] ||= make(kind);
-    if (!x.u && compiled(x) && !linked(x)) x.u = {};
+    if (!x.u && !x.broken && compiled(x)) x.broken = !linked(x);
     return !!x.u;
   }
   /** Draws pieces of a job and reads them into its buffer: [part, picture, first block row, rows]. */
@@ -466,8 +472,7 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
         const t1 = performance.now(), n = at.length;
         renderer.initTexture(texture);
         const arr = !!texture.isCompressedArrayTexture, T = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
-        const ext = gl.getExtension(kind.startsWith('bc5') ? 'EXT_texture_compression_rgtc' : 'EXT_texture_compression_bptc');
-        const fmt = kind.startsWith('bc5') ? ext.COMPRESSED_RED_GREEN_RGTC2_EXT : KINDS[kind].srgb ? ext.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : ext.COMPRESSED_RGBA_BPTC_UNORM_EXT;
+        const fmt = kind.startsWith('bc5') ? FORMAT.rg : KINDS[kind].srgb ? FORMAT.srgb : FORMAT.rgba;
         renderer.state.activeTexture(gl.TEXTURE0);
         renderer.state.bindTexture(T, glTexture(texture));
         gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
@@ -501,12 +506,14 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
     };
     const plain = src(false), srgb = src(true), out = gl.createTexture(), used = [plain, srgb];
     gl.bindTexture(gl.TEXTURE_2D, out);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, N, N * 4);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, N, N * 5);
     renderer.resetState();
     while (gl.getError() !== gl.NO_ERROR) { /* (errors of others) */ }
     const kinds = ['bc7', 'bc7s', 'bc7two', 'bc5'], jobs = kinds.map((k) => start(k, k === 'bc7s' ? [srgb] : k === 'bc7two' ? [plain, plain] : [plain], { w: N, h: N, levels: 3 }));
     await Promise.all(jobs.map((j) => j.done));
-    const texs = kinds.map((k, i) => { const t = compressedTexture(k, N, N, 3); jobs[i].copyTo(t); jobs[i].free(); used.push(t); return t; });
+    const texs = kinds.map((k, i) => { const t = compressedTexture(k, N, N, 3); jobs[i].copyTo(t); if (i) jobs[i].free(); used.push(t); return t; });
+    const array = compressedTexture('bc7', N, N, 3, 3);   // (the way of terrain and atlas: a layer of an array, with its small levels)
+    jobs[0].copyTo(array, 1); jobs[0].free(); used.push(array);
     gl.bindVertexArray(vao); gl.useProgram(checker.p); gl.uniform1i(checker.u.uA, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, out, 0);
@@ -519,11 +526,15 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
       gl.bindTexture(gl.TEXTURE_2D, glTexture(texs[i]));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    gl.useProgram(layerChecker.p); gl.uniform1i(layerChecker.u.uL, 0); gl.uniform1i(layerChecker.u.uTop, 4 * N); gl.uniform1i(layerChecker.u.uLod, 1); gl.uniform1i(layerChecker.u.uLayer, 1);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, glTexture(array));
+    gl.viewport(0, 4 * N, N / 2, N / 2);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     const read = gl.createBuffer();
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, read);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, N * N * 16, gl.STREAM_READ);
-    gl.readPixels(0, 0, N, N * 4, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, N * N * 20, gl.STREAM_READ);
+    gl.readPixels(0, 0, N, N * 5, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -531,7 +542,7 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
     renderer.resetState();
     await new Promise((r) => { const look = () => (fenceDone(f) ? r() : setTimeout(look, 4)); look(); });
     gl.deleteSync(f);
-    const back = new Uint8Array(N * N * 16);
+    const back = new Uint8Array(N * N * 20);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, read);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, back);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -548,13 +559,19 @@ void main() { o = texelFetch(uA, ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 0); }`
       }
       got.push([kinds[i], worst, +(sum / (N * N * 4)).toFixed(2)]);
     }
+    let worst = 0, sum = 0;
+    for (let y = 0; y < N / 2; y++) for (let x = 0; x < N / 2; x++) for (let c = 0; c < 4; c++) {
+      const at = (i, j) => px[((2 * y + j) * N + 2 * x + i) * 4 + c], d = Math.abs((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4 - back[(4 * N * N + y * N + x) * 4 + c]);
+      worst = Math.max(worst, d); sum += d;
+    }
+    got.push(['array', Math.round(worst), +(sum / (N * N)).toFixed(2)]);
     stats.test = got;
     return err === gl.NO_ERROR && got.every(([, worst, mean]) => worst <= 40 && mean <= 4);
   }
 
   const enc = { ok: false, ready: null, start, has, stats };
   enc.ready = (async () => {
-    const all = [...Object.values(programs), checker];
+    const all = [...Object.values(programs), checker, layerChecker];
     while (!all.every(compiled) && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 5));
     if (gl.isContextLost() || !all.map(linked).every(Boolean)) return false;
     enc.ok = await selfTest();

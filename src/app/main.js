@@ -313,11 +313,12 @@ async function start() {
   }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
   else {
-    const menu = createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
+    let stop = null;
+    const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
+    const menu = createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load } });
     // (what every start on this map needs comes while the menu is read: slow desktop lines only)
-    const stop = quality.deviceClass === 'desktop' && !navigator.connection?.saveData && slowLine() ? (state.slowLine = true, prefetchStart(map)) : null;
+    if (!navigator.connection?.saveData && slowLine()) { state.slowLine = true; stop = prefetchStart(map); }
     choice = await menu;
-    if (stop && choice.map && choice.map !== mapId) stop();
   }
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
@@ -526,6 +527,7 @@ function lodStartWanted(def) {
 /** A measured line under 50 Mbit/s: the world starts with smaller copies and takes the rest in flight (ctx.slowLine; nothing
  *  measured, i.e. everything came from the cache: not slow). ?line=slow / ?line=fast (tests). */
 function slowLine() {
+  if (['phone', 'tablet', 'software'].includes(quality.deviceClass)) return false;   // (these have their own small files)
   const force = params.get('line'), mbps = measuredMbps();
   return force ? force === 'slow' : mbps != null && mbps < 50;
 }
@@ -536,6 +538,8 @@ async function buildStandIn(def, airborne) {
   const skeleton = await parseSkeleton(json, loader.draco);
   const lodParts = graftLod(skeleton, lod.scene, { airborne });
   const rig = def.createRig(skeleton);
+  const { legs } = lodParts, update = rig.update;
+  if (legs.length) rig.update = (dt, v, ...rest) => { for (const m of legs) m.visible = v.gear > 0.02; return update.call(rig, dt, v, ...rest); };
   return { def, rig, standIn: { rig, lodParts, cockpit: null } };
 }
 

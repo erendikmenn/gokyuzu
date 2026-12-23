@@ -104,10 +104,13 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
   const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   const pictures = ['albedo', 'mat', 'nrm'].map(load);
   for (const p of pictures) p.catch(() => {});
+  const whole = [], made = [];
   const up = async (p, srgb) => {
     const b = await p;
     if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
-    return uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, gentle);
+    const t = await uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, gentle);
+    whole.push(t);
+    return t;
   };
   const write = async (kind, from) => {
     const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle });
@@ -115,16 +118,24 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
     const t = compressedTexture(kind, cell, cell, levels, n);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = anisotropy;
+    made.push(t);
     job.copyTo(t);
     job.free();
     return t;
   };
-  const albedo = await up(pictures[0], true), tAlbedo = await write('bc7s', [albedo]);
-  albedo.dispose();
-  const mat = await up(pictures[1], false), nrm = await up(pictures[2], false);
-  const [tMat, tNrm] = await Promise.all([write('bc7two', [mat, nrm]), write('bc5', [nrm])]);
-  mat.dispose(); nrm.dispose();
-  return [tAlbedo, tMat, tNrm];
+  try {
+    const albedo = await up(pictures[0], true), tAlbedo = await write('bc7s', [albedo]);
+    albedo.dispose();
+    const mat = await up(pictures[1], false), nrm = await up(pictures[2], false);
+    const [tMat, tNrm] = await Promise.all([write('bc7two', [mat, nrm]), write('bc5', [nrm])]);
+    return [tAlbedo, tMat, tNrm];
+  } catch (e) {   // (a later picture did not come: what the earlier ones became goes again)
+    for (const t of made) t.dispose();
+    throw e;
+  } finally {
+    for (const t of whole) t.dispose();
+    for (const p of pictures) p.then((b) => b.close(), () => {});
+  }
 }
 
 /** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
@@ -294,6 +305,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
     const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
     const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
     if (!next) return;
+    if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
     const old = textures.splice(0, 3, ...next);
     [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
     for (const t of old) t.dispose();

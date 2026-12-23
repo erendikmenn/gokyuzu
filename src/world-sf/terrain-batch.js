@@ -10,7 +10,7 @@
 // tile's 2D texture is then written as blocks at once and released (encodeImagery); the blocks go into the layer when the
 // tile is built, a frame or two later (addImagery with the job).
 import * as THREE from 'three';
-import { compressedTexture } from '../core/gpu-bc.js';
+import { compressedTexture, FORMAT } from '../core/gpu-bc.js';
 import { GROUND_ORDER } from './environment-atmosphere.js';
 
 const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
@@ -129,7 +129,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   /** Layer 0 of a BC7 array: clear black blocks (mode 6, every end and step 0). */
   function clearLayer(tex) {
     renderer.initTexture(tex);
-    const gl = renderer.getContext(), fmt = gl.getExtension('EXT_texture_compression_bptc').COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT;
+    const gl = renderer.getContext(), fmt = FORMAT.srgb;
     const none = new Uint8Array((IMG / 4) ** 2 * 16);
     for (let k = 0; k < none.length; k += 16) none[k] = 64;
     renderer.state.activeTexture(gl.TEXTURE0);

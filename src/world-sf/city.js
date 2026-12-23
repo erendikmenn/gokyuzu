@@ -110,10 +110,15 @@ export async function createCity(ctx, options = {}) {
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, materialFarBatch, uniforms, textures, swap } = await materialP;
   let fullAtlas = atlasVar && cls !== 'phone' && cls !== 'tablet' ? base + 'atlas/' : null;   // (still to come)
+  let atlasAt = ctx.slowLine ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
   const moreAtlas = () => {
     const from = fullAtlas;
     fullAtlas = null;
-    if (from) swap(from).catch((e) => { fullAtlas = from; console.warn('[city] atlas', (e && e.message) || e); });
+    if (from) swap(from).catch((e) => {
+      console.warn('[city] atlas', (e && e.message) || e);
+      if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
+      fullAtlas = from; atlasAt = flightT + retryDelay(++atlasFails) / 1000;
+    });
   };
   if (ctx.daylight) {
     for (const m of [material, materialFar, materialFarBatch]) {
@@ -841,7 +846,7 @@ export async function createCity(ctx, options = {}) {
         if (shadowPrewarm) { shadowPrewarm.removeFromParent(); shadowPrewarm.dispose(); shadowPrewarm = null; }   // (geometry only: the material and its programs stay)
       }
       if (started) { flightT += dt; frameN++; }
-      if (fullAtlas && ctx.slowLine && flightT > 6 && (lastQuality || q0)?.id !== 'low') moreAtlas();
+      if (fullAtlas && flightT > atlasAt && (lastQuality || q0)?.id !== 'low') moreAtlas();
       if (!treesStarted && started && (!mobile || flightT >= STAGGER_S)) treesStarted = true;
       clock += dt;
       camera.getWorldPosition(camPos);

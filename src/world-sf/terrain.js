@@ -173,7 +173,8 @@ export async function createTerrain(ctx) {
     t.anisotropy = 8;   // as uploaded before (setQuality's later anisotropy change never reached the GPU copy)
     return t;
   };
-  let lateStarted = false, sinceStart = 0;
+  let lateStarted = false, sinceStart = 0, waterFails = 0;
+  let waterAt = ctx.slowLine ? 12 : Infinity;   // (seconds of flight at which update() asks for the full depth map)
   const lateTextures = () => {
     lateStarted = true;
     loadTexture(BASE + 'waves.png').then((t) => {
@@ -188,7 +189,7 @@ export async function createTerrain(ctx) {
   };
   // bathymetry: decoded off the main thread (an <img> is decoded again at upload: ~110 ms vs ~15 ms, same texels)
   const wcls = ctx.quality && ctx.quality.deviceClass, wp = (ctx.packs && ctx.packs.terrain) || {};
-  const wsize = wcls === 'phone' ? 'tiny' : wcls === 'tablet' || ctx.quality?.id === 'low' || ctx.slowLine ? 'small' : 'full';
+  let wsize = wcls === 'phone' ? 'tiny' : wcls === 'tablet' || ctx.quality?.id === 'low' ? 'small' : 'full';
   let waterDone = false, waterFull = wsize === 'full' || wcls === 'phone' || wcls === 'tablet';
   const waterUrl = (size) => {   // (the lossless WebP copies of tools/assets/depth_webp.py; without them the PNGs)
     const png = size === 'tiny' ? wp.waterDepthTiny || wp.waterDepthSmall : size === 'small' ? wp.waterDepthSmall : null;
@@ -196,7 +197,9 @@ export async function createTerrain(ctx) {
     return file ? ctx.assets + file : BASE + 'water_depth.png';
   };
   const waterImage = (size) => assetData(waterUrl(size), 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
-  const waterP = waterImage(wsize)
+  // (a slow line starts with the small one where an encoder can take the full one in flight without a hitch)
+  const waterP = (ctx.slowLine && wsize === 'full' ? encoderP.then((e) => { if (e) { wsize = 'small'; waterFull = false; } }) : Promise.resolve())
+    .then(() => waterImage(wsize))
     .catch((e) => { if (isNetworkError(e)) throw e; console.warn('[terrain] water_depth', e); return null; });
   waterP.catch(() => {});
   let waveTex;
@@ -299,8 +302,7 @@ export async function createTerrain(ctx) {
       uniform.value = c;
       if (old !== depthTex) old.dispose();
     };
-    await Promise.all([write('bc5', shared.uDepthTex, 0), shared.uDepthB && write('bc5blue', shared.uDepthB, 1)]);
-    t.dispose();
+    try { await Promise.all([write('bc5', shared.uDepthTex, 0), shared.uDepthB && write('bc5blue', shared.uDepthB, 1)]); } finally { t.dispose(); }
   }
   const useWater = async (bmp) => {
     if (bmp && !disposed) {
@@ -321,7 +323,11 @@ export async function createTerrain(ctx) {
   const moreWater = () => {
     if (waterFull) return;
     waterFull = true;
-    waterImage('full').then(useWater).catch((e) => { waterFull = false; console.warn('[terrain] water_depth', (e && e.message) || e); });
+    waterImage('full').then(useWater).catch((e) => {
+      console.warn('[terrain] water_depth', (e && e.message) || e);
+      if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
+      waterFull = false; waterAt = sinceStart + retryDelay(++waterFails) / 1000;
+    });
   };
   // baked terrain shadows are valid only for the sun they were computed for
   if (index.bakedSun && ctx.sunDirection) {
@@ -1055,7 +1061,7 @@ export async function createTerrain(ctx) {
     },
     update(dt, camera) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive, dt);
-      if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); if (!waterFull && ctx.slowLine && qual.id !== 'low' && (sinceStart += dt) > 12) moreWater(); }   // after the first playable frame (world index.js)
+      if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); sinceStart += dt; if (!waterFull && sinceStart > waterAt && qual.id !== 'low') moreWater(); }   // after the first playable frame (world index.js)
       if (depthInsets.length > 1) nearShore(camera.position.x, camera.position.z);
       if (nightRings) nightRings.update(camera.position.x, camera.position.z);
       lastExternal = performance.now();

@@ -55,7 +55,7 @@ function loadInto(t, url, fails = 0, rank = 0) {
     if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (desktop classes: BC7, a quarter of the memory)
       if (from[0] !== image.width) t.userData.downscaledFrom = from;
       t.flipY = flipY;
-      await compressInto(texOpts.renderer, encoder, t, image, rank > 0);   // (rank 1: in flight)
+      await compressInto(texOpts.renderer, encoder, t, image, texOpts.inFlight());
       t.dispatchEvent({ type: 'groundready' });
       return;
     }
@@ -139,7 +139,7 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
   // the files' 2048² unless their texture cap is lower (software rendering)
   const cls = quality && quality.deviceClass, cap = quality && quality.textureMaxSize;
   const max = cls === 'phone' || cls === 'tablet' || (quality && quality.id === 'low' && !(cap < 1024)) ? 1024 : cap && cap < 2048 ? cap : 0;
-  texOpts = { renderer, encoder: desktopEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max };
+  texOpts = { renderer, encoder: desktopEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max, inFlight: () => !!(ctx && ctx.playable) };
   // phones / tablets download the 1024² copies of packs.json (tools/assets/packs.mjs) where the originals are larger
   const pack = ctx && ctx.assets && ctx.packs && ctx.packs.airports && ctx.packs.airports.groundMobile;
   const gm = max === 1024 && pack;

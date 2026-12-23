@@ -14,8 +14,10 @@ for (const map of ['sf', 'ist', 'tr']) {
   check(`${map}: not more than 5 MB on disk`, bytes < 5e6, String(bytes));
 }
 const terrain = src('world-sf/terrain.js'), city = src('world-sf/city.js');
-check('a slow line reads the small depth map', /ctx\.slowLine \? 'small' : 'full'/.test(terrain) && /wp\.depthWebp\?\.\[size\] \|\| png/.test(terrain));
+check('a slow line reads the small depth map', /ctx\.slowLine && wsize === 'full' \? encoderP\.then\(\(e\) => \{ if \(e\) \{ wsize = 'small'/.test(terrain) && /wp\.depthWebp\?\.\[size\] \|\| png/.test(terrain));
 check('a slow line reads the small atlas', /ctx\.slowLine && encoder\) \? cp\.atlasSmall/.test(city));
+// a picture that does not come in flight is asked for again later and later, and not at all when it is missing
+for (const [name, text, at] of [['atlas', city, 'atlasAt = flightT'], ['depth map', terrain, 'waterAt = sinceStart']]) check(`the late ${name}: growing delays, no repeat of a 404`, text.includes(`${at} + retryDelay(++`) && /if \(!isNetworkError\(e\)\) return;   \/\/ \(missing or broken: the small one stays\)/.test(text));
 {
   const asked = [], real = globalThis.fetch;
   globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, json: async () => ({ terrain: { depthWebp: { small: 'd.webp' } } }), arrayBuffer: async () => new ArrayBuffer(0) }; };
