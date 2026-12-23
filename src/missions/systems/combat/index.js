@@ -123,7 +123,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       }
       if (!sight || !me) return;            // (a frame is drawn behind the loading screen before the first reset)
       const q = phase === 'run' && boxed ? boxed : null;
-      sight.box(camera, q ? q.craft.pos : null, !q ? 0 : press ? 1 - q.will / 100 : C.shots ? me.shot / enc.rule.aim : q === me.quarry ? me.holds / NEED : 0);
+      sight.box(camera, q ? q.craft.pos : null, !q ? 0 : press ? 1 - q.will / 100 : C.shots ? me.shot / enc.rule.aim : q === me.quarry ? me.holds / NEED : 0, !!q && (C.shots ? me.shot > 0 && q === me.quarry : (me.on[q.index] || 0) > 0 && enc.inCone(me, q)));
       sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', me.held / NEED);
     },
     /** The flare key, on its way past: the turn breaks a lock, the chaff gives a moment more for it. */
