@@ -34,9 +34,29 @@ test('pavement ends above the ground and paint above the pavement, over a bump a
   for (const [off, n, t] of Object.values(table)) assert.ok(off % 4 === 0 && off + n * { f32: 4, u32: 4, u16: 2, i16: 2, u8: 1 }[t] <= bin.length);
 });
 
+/** The most the paint's edges hang over ground(x, z), m. */
+const hanging = (p, i, ground) => {
+  let most = 0;
+  for (let k = 0; k < i.length; k += 3) for (let e = 0; e < 3; e++) {
+    const a = 2 * i[k + e], b = 2 * i[k + (e + 1) % 3], n = Math.ceil(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1])), ya = ground(p[a], p[a + 1]), yb = ground(p[b], p[b + 1]);
+    if (n > 2.5) for (let q = 1; q < n; q++) most = Math.max(most, ya + (yb - ya) * q / n - ground(p[a] + (p[b] - p[a]) * q / n, p[a + 1] + (p[b + 1] - p[a + 1]) * q / n));
+  }
+  return most;
+};
+
+test('paint goes down into a dip, also the slivers without area on its outline', () => {
+  const ground = (x) => -2 * Math.exp(-((x - 30) ** 2) / 100);
+  // a 64 m line and on its rim a sliver whose middle corner stands in the dip: seen from the side it was a wall 2 m high
+  const A = { 'marks.p': new Float32Array([0, 0, 64, 0, 64, 0.3, 0, 0.3, 30, 0]), 'marks.i': new Uint16Array([0, 1, 2, 0, 2, 3, 0, 4, 1]), 'marks.c': new Uint8Array(5).fill(1), 'marks.e16': new Int16Array(20) };
+  assert.ok(hanging(A['marks.p'], A['marks.i'], ground) > 1.5);
+  const R = refineAirport(A, ground);
+  assert.ok(hanging(R['marks.p'], R['marks.i'], ground) < 0.12);
+  assert.ok(R['marks.i'].length / 3 < 200);
+});
+
 const dir = new URL('../assets/sf/', import.meta.url);
 for (const [name, dir, fields] of [['San Francisco', new URL('../assets/sf/', import.meta.url), ['ksfo', 'koak', 'kngz']], ['Istanbul', new URL('../assets/ist/', import.meta.url), ['ltfm', 'ltfj', 'ltba']]])
-test(name + ': no ground through runways, taxiways and aprons', { skip: !fs.existsSync(new URL('airports/' + fields[0] + '.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
+test(name + ': no ground through runways, taxiways and aprons, no paint in the air', { skip: !fs.existsSync(new URL('airports/' + fields[0] + '.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
   const g = terrainSurface(new URL('terrain', dir).pathname);
   for (const id of fields) {
     const meta = JSON.parse(fs.readFileSync(new URL(`airports/${id}.json`, dir))), raw = fs.readFileSync(new URL(`airports/${id}.bin`, dir)), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), [ox, oz] = meta.origin;
@@ -49,6 +69,8 @@ test(name + ': no ground through runways, taxiways and aprons', { skip: !fs.exis
       }
       assert.ok(bad <= n * 0.002, `${id} ${s}: ${bad} of ${n}`);
     }
+    const over = hanging(arr('marks.p'), arr('marks.i'), (x, z) => g(x + ox, z + oz));
+    assert.ok(over < 0.15, `${id}: paint ${over.toFixed(2)} m over the ground`);
   }
 });
 
