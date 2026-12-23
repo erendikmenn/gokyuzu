@@ -1,6 +1,6 @@
 // Small things drawn near the camera only (src/core/near-instances.js): light fixtures, fence posts and wires.
 import * as THREE from 'three';
-import { NearInstances, standing, thinCaster } from '../src/core/near-instances.js';
+import { NearInstances, standing, thinCaster, zoomOf } from '../src/core/near-instances.js';
 import { instancedJob } from '../src/world-sf/airports_drape.js';
 let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${ok ? '' : more}`); };
@@ -35,5 +35,10 @@ check('a standing cylinder has no lid on the ground', s.index.count / 3 === 18 &
   const m = new NearInstances(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 50, 100); const made = plain; m.setMatrixAt(3, new THREE.Matrix4().makeTranslation(7, 8, 9));
   THREE.Matrix4.prototype.toArray = own;
   check('building the mesh writes no matrix anywhere else', made === 0 && plain === 0 && all === 1 && m.all[3 * 16 + 12] === 7, `${made} ${plain} ${all}`);
+}
+{
+  // a long lens (tower view, 1.2° to 5°) brings the far lamps as near as the usual views have them; the usual views reach no farther
+  const at = (fov) => zoomOf(new THREE.PerspectiveCamera(fov, 16 / 9, 1, 1000)), wide = [50, 55, 60, 75, 90].every((f) => at(f) === 1);
+  check('a long lens reaches farther, in steps', wide && at(20) === 4 && at(5) === 16 && at(1.2) === 16 && zoomOf(new THREE.OrthographicCamera()) === 1, `${[50, 20, 5, 1.2].map(at)}`);
 }
 console.log(`\nnear-instances: ${bad ? bad + ' failed' : 'all passed'}`); process.exit(bad ? 1 : 0);

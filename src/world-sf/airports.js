@@ -8,6 +8,7 @@ import { readArrays, buildGround, buildStructures, airportFiles, fullGround } fr
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
+import { zoomOf } from '../core/near-instances.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
@@ -346,6 +347,7 @@ export async function createAirports(ctx) {
       }
       state.day = day;
       camera.getWorldPosition(_cam);
+      const zoom = zoomOf(camera);
       if (stream && (streamIn -= dt) <= 0) {
         streamIn = 1;
         stream(_cam.x, _cam.z).catch((e) => console.error('[airports] regional stream', e));
@@ -369,7 +371,7 @@ export async function createAirports(ctx) {
         for (const f of apt.fixtures) {
           // fixture meshes are small: show them only when the camera is close to (some part of) the field
           f.visible = d < R + f.userData.lodDist * Q.lod;
-          if (f.visible) for (const o of f.all ? [f] : f.children) if (o.all) o.near(_cam.x - ox, _cam.y, _cam.z - oz, Q.lod);
+          if (f.visible) for (const o of f.all ? [f] : f.children) if (o.all) o.near(_cam.x - ox, _cam.y, _cam.z - oz, Q.lod * zoom);
         }
         if (apt.buildings) apt.buildings.object.visible = d < R + 22000 * Q.lod;
         if (apt.buildings) updateBuildingLights(apt.buildings, day, d, _cam);

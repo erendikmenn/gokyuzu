@@ -5,6 +5,13 @@
 import * as THREE from 'three';
 
 const STEP = 0.05;   // of the reach (or of `from`): how far the camera moves before the choice is made again
+const WIDE = Math.tan(Math.PI / 6);   // the reaches are for a view 60° high
+/** How much farther a camera sees a small thing than the game's usual views: 1, or 2, 4 .. 16 through a long lens (tower, fly-by). */
+export function zoomOf(camera) {
+  const z = camera.isPerspectiveCamera ? camera.projectionMatrix.elements[5] * WIDE : 1;
+  return z < 1.5 ? 1 : Math.min(16, 2 ** Math.ceil(Math.log2(z)));   // (in steps: every new value goes through all the things once)
+}
+
 export class NearInstances extends THREE.InstancedMesh {
   constructor(geometry, material, count, reach, from = 0) {
     super(geometry, material, count);
