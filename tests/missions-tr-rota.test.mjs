@@ -191,5 +191,12 @@ await part('baskent', async () => {
   }
 });
 
+// what is written on their cards, over a year: whole sentences, at most 230 characters in a briefing (tools/missions/texts.mjs)
+await part('metin', async () => {
+  const { texts, problems } = await import('../tools/missions/texts.mjs'), mine = new Set((await import('../src/missions/tr/routes.js')).MISSIONS.map((m) => m.id));
+  const own = (await texts('tr')).filter((t) => mine.has(t.id)), wrong = problems(own);
+  check(`the ${own.length} texts of the ${mine.size} missions`, own.length > 40 && !wrong.length, wrong.join('; '));
+});
+
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);
