@@ -14,7 +14,7 @@ import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 import { createWarmQueue } from './warm-queue.js';
-import { compileShadows } from '../core/shadow-programs.js';
+import { compileAll } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
@@ -48,7 +48,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
   ctx.precompile = (obj, soon = false) => {
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
-    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? Promise.all([renderer.compileAsync(obj, camera, scene), compileShadows(renderer, obj, camera, scene)]).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
+    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? compileAll(renderer, obj, camera, scene).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
   // Shader pre-warm stand-ins (packs.json prewarm, tools/assets/packs.mjs): one per shader variant of the materials
   // that only appear after the start (near tree LODs, airport buildings, parked-aircraft LODs, landmark LODs), on a
@@ -114,7 +114,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     // through instances (airports_buildings.js, airports_props.js), and a fence is cut out of its picture on both sides
     const three = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)).setIndex([0, 1, 2]);
     if (shadowsOn && renderer) for (const side of [THREE.BackSide, THREE.DoubleSide]) for (const p of [casterProxy(renderer, three(), side), shadowProxy(renderer, three(), side, 1)]) {
-      if (p) { p.visible = false; group.add(p); }   // (only its programs are linked: main.js compileShadows of the scene)
+      if (p) { p.visible = false; group.add(p); }   // (only its programs are linked: main.js compileAll of the scene)
     }
     const mesh = new THREE.Texture();   // (never drawn)
     mesh.colorSpace = THREE.SRGBColorSpace;

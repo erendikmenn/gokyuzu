@@ -485,7 +485,6 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     slotsFree: () => freeSlots.length,
     slots,
     materials: () => chunks.map((c) => c.mat),
-    anyArray: () => chunk0().tex,
     stats: () => ({ chunks: chunks.length, allocated: allocated(), retired: chunks.filter((c) => c.retired).length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.sets[0].mesh.count + c.sets[1].mesh.count, 0), half: chunks.reduce((a, c) => a + c.sets[1].mesh.count, 0) }),
     dispose() {
       const all = chunks.flatMap((c) => c.sets);

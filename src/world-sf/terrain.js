@@ -720,10 +720,12 @@ export async function createTerrain(ctx) {
   }
 
   // A tile that finds no array layer or no geometry slot becomes a mesh (above): two programs of their own, linked in the
-  // frame that first drew one (0.25 s each on a fast Mac, 0.9 s with a busy GPU). Linked ahead instead, off the main
-  // thread, once half the pool or the atlas is in use; never drawn and never disposed (that would release the programs).
-  let tileMeshes = null;
-  function linkTileMeshes() {
+  // frame that first drew one (0.25 s each on a fast Mac, 0.9 s with a busy GPU). Linked behind the loading screen instead,
+  // with every other program of the scene (main.js compiles hidden objects too): over a field in the mountains the pool is
+  // half full within seconds. On phones and tablets, and where that did not happen, once half the pool or the atlas is in
+  // use. Never drawn and never disposed (that would release the programs).
+  let tileMeshes = null, tileMeshesLinked = false;
+  function makeTileMeshes() {
     if (!tileMeshes) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
@@ -731,16 +733,22 @@ export async function createTerrain(ctx) {
       g.setAttribute('sunVis', new THREE.BufferAttribute(new Uint8Array(3), 1, true));
       g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
       const one = () => ({ value: new THREE.Vector4(1, 1, 0, 0) });
-      tileMeshes = [{ uImg: { value: emptyTex } }, { uImgArr: { value: batch.anyArray() }, uImgLayer: { value: 0 } }].map((img) => {
+      tileMeshes = [{ uImg: { value: emptyTex } }, { uImgArr: { value: null }, uImgLayer: { value: 0 } }].map((img) => {
         const m = new THREE.Mesh(g, createTerrainMaterial(shared, { ...img, uImgXform: one(), uTile: one(), uMorph: { value: 1 } }));
         m.receiveShadow = true;
+        m.visible = false;
         return m;
       });
     }
-    for (const m of tileMeshes) ctx.precompile(m);
+    return tileMeshes;
+  }
+  if (batch && wcls !== 'phone' && wcls !== 'tablet') object.add(...makeTileMeshes());   // (until the game is playable: step)
+  function linkTileMeshes() {
+    tileMeshesLinked = true;
+    for (const m of makeTileMeshes()) ctx.precompile(m);   // (nothing to link if the loading screen did it)
   }
   const wantTileMeshes = () => {
-    if (tileMeshes || !batch || !ctx.playable || !ctx.precompile || !renderer.extensions?.has('KHR_parallel_shader_compile')) return false;
+    if (tileMeshesLinked || !batch || !ctx.playable || !ctx.precompile || !renderer.extensions?.has('KHR_parallel_shader_compile')) return false;
     const s = batch.stats();
     return s.layers > qual.maxTex / 2 || s.slots > batch.slots / 2;
   };
@@ -970,6 +978,7 @@ export async function createTerrain(ctx) {
     morphStep = Math.min(dt / 0.35, 1);
     // per-update budgets scaled to the usual time between two: a frame cap (phones draw 30 fps) keeps the throughput
     const usual = share(dt), rate = omni ? 1 : usual;
+    if (ctx.playable && tileMeshes?.[0].parent) object.remove(...tileMeshes);   // (linked by now, never drawn)
     maxActivations = Math.round(MAX_ACTIVATIONS * rate);
     let t = performance.now(), t2;
     select(cam, omni);

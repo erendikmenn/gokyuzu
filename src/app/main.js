@@ -66,7 +66,7 @@ import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
 import { batchRigParts } from '../core/rig-draw-batch.js';
 import { batchLamps } from '../core/rig-lamps.js';
-import { compileShadows } from '../core/shadow-programs.js';
+import { compileAll } from '../core/shadow-programs.js';
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
@@ -889,7 +889,7 @@ function stepUpgrade(up) {
   if (up.replayed === up.log.length) { up.log.length = 0; up.replayed = 0; }
   if (!up.textures) {
     up.textures = textureStrips(renderer, texturesIn(up.rig.object));
-    compileAircraftViews(up.rig, () => Promise.all([renderer.compileAsync(up.rig.object, camera, scene), compileShadows(renderer, up.rig.object, camera, scene)]))
+    compileAircraftViews(up.rig, () => compileAll(renderer, up.rig.object, camera, scene))
       .then(() => state.world?.warm?.(up.rig.object)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
   } else up.textures.step();   // (a large one in strips over several frames)
 }
@@ -959,11 +959,10 @@ function texturesIn(root) {
  */
 function compileInScene(obj) {
   const parent = obj.parent, i = parent ? parent.children.indexOf(obj) : -1;
-  const shadows = compileShadows(renderer, obj, camera, scene);
-  if (i < 0) return Promise.all([renderer.compileAsync(obj, camera, scene), shadows]);
+  if (i < 0) return compileAll(renderer, obj, camera, scene);
   parent.children.splice(i, 1);
   obj.parent = null;
-  try { return Promise.all([renderer.compileAsync(obj, camera, scene), shadows]); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
+  try { return compileAll(renderer, obj, camera, scene); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
 }
 
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
@@ -1019,7 +1018,7 @@ async function prewarm() {
     // (again while the world keeps streaming during the wait: the second pass only finds what arrived meanwhile)
     for (let pass = 0, until = performance.now() + 5000; pass < 3 && performance.now() < until; pass++) {
       const n = backend.programCount();
-      const compile = () => Promise.all([renderer.compileAsync(scene, camera), compileShadows(renderer, scene, camera, scene)]);
+      const compile = () => compileAll(renderer, scene, camera, scene);
       await Promise.race([pass ? compile() : compileAircraftViews(state.rig, compile), sleep(until - performance.now())]);
       if (pass > 0 && backend.programCount() === n) break;
     }

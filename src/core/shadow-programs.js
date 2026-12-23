@@ -50,3 +50,15 @@ export function compileShadows(renderer, obj, camera, scene) {
   renderer.setRenderTarget(target);
   try { return renderer.compileAsync(casters, camera, lit).then(() => {}, () => {}); } finally { renderer.setRenderTarget(prev); }
 }
+
+/** compileAsync without the shadow-only meshes (shadow-proxy.js): the view never draws one, so a program for it (its material is there for the
+ *  face side) would be linked for nothing, behind the loading screen and again with everything that streams in. */
+export function compileSeen(renderer, obj, camera, scene) {
+  const out = [];
+  obj.traverse((o) => { if (o.userData.shadowProxy && o.material) out.push([o, o.material]); });
+  for (const [o] of out) o.material = null;   // (three passes over a mesh without a material; compile itself is over when this returns)
+  try { return renderer.compileAsync(obj, camera, scene); } finally { for (const [o, m] of out) o.material = m; }
+}
+
+/** Every program `obj` will be drawn with in `scene`: in the view and in the shadow pass. */
+export const compileAll = (renderer, obj, camera, scene) => Promise.all([compileSeen(renderer, obj, camera, scene), compileShadows(renderer, obj, camera, scene)]);

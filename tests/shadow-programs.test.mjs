@@ -1,7 +1,7 @@
 // Depth programs linked ahead (src/core/shadow-programs.js): one stand-in per kind of caster, seen with the material
 // the shadow pass would use, and compiled the way that pass draws (render target, the scene's lights, no fog).
 import * as THREE from 'three';
-import { compileShadows, depthStandIns } from '../src/core/shadow-programs.js';
+import { compileAll, compileSeen, compileShadows, depthStandIns } from '../src/core/shadow-programs.js';
 
 let failed = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? `: ${extra}` : ''}`); if (!ok) failed++; };
@@ -44,6 +44,19 @@ const map = new THREE.Texture();
   r.shadowMap.enabled = false; await compileShadows(r, group(mesh(std())), null, scene);
   await compileShadows({ ...r, isWebGLRenderer: false, shadowMap: { enabled: true } }, group(mesh(std())), null, scene);
   check('shadows off, or WebGPU: nothing', calls.length === 1);
+}
+// ---- a mesh that only casts (src/core/shadow-proxy.js) has a depth program and none for the view, which never draws it ----
+{
+  const { shadowOnly } = await import('../src/core/shadow-proxy.js');
+  const calls = [], scene = new THREE.Scene(), r = { isWebGLRenderer: true, shadowMap: { enabled: true, render() {} }, getRenderTarget: () => null, setRenderTarget() {},
+    compileAsync(obj, cam, lit) { const o = []; obj.traverse((x) => { if (x.isMesh && x.material) o.push(x.material); }); calls.push(o); return Promise.resolve(obj); } };
+  const seen = mesh(std()), cast = shadowOnly(mesh(std()), r, THREE.BackSide), all = group(seen, cast), proxy = cast.material;
+  await compileAll(r, all, null, scene);
+  check('the view links the visible mesh alone, the shadow pass one program for both', calls.length === 2 && calls[0].length === 1 && calls[0][0] === seen.material && calls[1].length >= 1 && calls[1].every((m) => m.isMeshDepthMaterial), JSON.stringify(calls.map((c) => c.map((m) => m.type))));
+  check('and the caster has its material back', cast.material === proxy && proxy.name === 'shadow-proxy');
+  r.compileAsync = () => { throw new Error('context lost'); };
+  let threw = false; try { compileSeen(r, all, null, scene); } catch { threw = true; }
+  check('also when three gives up', threw && cast.material === proxy);
 }
 // ---- in the shadow pass every kind of mesh has a depth material of its own (src/core/shadow-proxy.js): three does not look programs up again ----
 {

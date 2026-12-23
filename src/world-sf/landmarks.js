@@ -1072,7 +1072,11 @@ export async function createLandmarks(ctx) {
   function startTraffic() {
     trafficStarted = true;
     createTraffic(ctx, items, (obj) => prepareMaterials(obj, sink, { shadows: false }))
-      .then((tr) => { if (tr) { traffic = tr; tr.setDensity(qs.traffic); root.add(tr.object); } })
+      .then(async (tr) => {
+        if (!tr) return;
+        if (ctx.precompile) await ctx.precompile(tr.object, true);   // (on the Türkiye map the cars come with the first bridge in sight, in flight)
+        traffic = tr; tr.setDensity(qs.traffic); root.add(tr.object);
+      })
       .catch((e) => console.warn('[landmarks] traffic', e));
   }
   if (!ctx.map?.landmarkStreamRadius) startTraffic();
