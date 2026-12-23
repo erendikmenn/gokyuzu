@@ -274,7 +274,7 @@ export async function createCity(ctx, options = {}) {
   // The L0 tiles cast (≈ 40 shown downtown: 57 shadow draws a frame over the two cascades): their shadows come from
   // shadow-only BatchedMeshes of position + index copies instead (../core/shadow-proxy.js shadowOnly; per-cascade culling of
   // the instances by three), the tiles themselves cast no more. A copy of the positions and indices stays on the CPU and
-  // on the GPU, in parts of half a million vertices (≈ 10 MB each side) added as the tiles need them, up to 3 M vertices
+  // on the GPU, in parts of a quarter million vertices (≈ 5 MB each side) added as the tiles need them, up to 3 M vertices
   // (tablets 0.75 M). A new part's empty buffers go up over two frames before its first tile (shadowRoom): as one batch
   // they were 60 MB in the frame of the first casting tile, 0.3 s. A tile that does not fit any more casts itself. WebGL
   // with WEBGL_multi_draw only; ?cityshadowbatch=0 off.
@@ -328,8 +328,8 @@ export async function createCity(ctx, options = {}) {
     const { parts } = shadowBatch, nv = geo.attributes.position.count, ni = geo.index.count, last = parts[parts.length - 1];
     if (last && last.uploaded < 2) { uploadShadowPart(last); return false; }
     if (parts.some((S) => slotFits(S, nv, ni))) return true;
-    const small = cls === 'phone' || cls === 'tablet', V = small ? 262144 : 524288;
-    if (parts.length >= (small ? 3 : 6) || sizeClass(nv) > V - 3 || sizeClass(ni) > 2 * V - 3) return true;   // (full, a 6-min SF tour peaked at 1.9 M vertices: the tile casts itself)
+    const small = cls === 'phone' || cls === 'tablet', V = 262144;
+    if (parts.length >= (small ? 3 : 12) || sizeClass(nv) > V - 3 || sizeClass(ni) > 2 * V - 3) return true;   // (full, a 6-min SF tour peaked at 1.9 M vertices: the tile casts itself)
     parts.push(createShadowPart(V));
     if (parts[parts.length - 1].uploaded === 2) { buildings.add(parts[parts.length - 1].mesh); return true; }
     return false;
@@ -566,8 +566,6 @@ export async function createCity(ctx, options = {}) {
     if (end < n) return false;
     if (anc) { job.bufs = [anc.array.buffer]; geo.deleteAttribute('uv1'); }
     pos.needsUpdate = true;
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
     return true;
   }
 
@@ -624,7 +622,13 @@ export async function createCity(ctx, options = {}) {
       if (job.rec.state !== 'processing') { jobs.splice(k, 1); continue; }
       if (job.phase === 'place') {
         if (waitsForPins(job) || v2Wait(job)) { k++; continue; }
-        if (placeSlice(job, 2048)) job.phase = 'upload';
+        if (placeSlice(job, 512)) job.phase = 'bounds';   // (a slice of 2048 took 4-9 ms on a fast Mac: past the budget)
+        continue;
+      }
+      if (job.phase === 'bounds') {
+        job.mesh.geometry.computeBoundingBox();
+        job.mesh.geometry.computeBoundingSphere();
+        job.phase = 'upload';
         continue;
       }
       if (uploads >= maxUploads) { k++; continue; }
