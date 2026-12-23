@@ -2160,21 +2160,28 @@ def report_refuel(beacons, visitors, top, few=5):
     if not ev:
         return
     of = lambda st: [(vid, q) for _, vid, _, q in ev if q.get('st') == st]
-    calls, ends, first = of('start'), of('end'), [num(q['sec']) for _, q in of('contact') if num(q.get('sec')) is not None]
+    calls, ends, first = of('start'), of('end'), [x for _, q in of('contact') if (x := num(q.get('sec'))) is not None and 0 <= x < 86400]
     names = {'full': 'depo doldu', 'quit': 'iptal', 'far': 'uzaklaştı', 'crash': 'kaza', 'ground': 'indi', 'restart': 'baştan başlattı', 'other': 'diğer'}
-    trial = sum(1 for _, q in calls if q.get('fu') == 'u')
-    print(f"\nYakıt ikmali: {len({v for v, _ in calls})} kişi, {len(calls)} çağrı{f' ({trial} sınırsız yakıtla, prova)' if trial else ''}, bağlanan {pct(len(first), len(calls))} (medyan {med(first or [0])} sn)"
-          f" · elle uçan {pct(sum(1 for _, q in ends if q.get('as') == '0'), len(ends))} · kopan bağlantı {sum(int(num(q.get('lo')) or 0) for _, q in ends)}")
-    if ends:
-        print('  Nasıl bitti:', top(Counter(names.get(q.get('why'), '?') for _, q in ends), 6))
+    count = lambda key, top_: int(x) if (x := num(key)) is not None and 0 <= x <= top_ else 0
+    trial = [v for v, q in calls if q.get('fu') == 'u']
+    trials = f' ({len(trial) if len(set(trial)) >= few else str(few) + " kişiden azı"} sınırsız yakıtla, prova)' if trial else ''
+    print(f"\nYakıt ikmali: {len({v for v, _ in calls})} kişi, {len(calls)} çağrı{trials}, bağlanan {pct(len(first), len(calls))} (medyan {med(first or [0])} sn)"
+          f" · elle uçan {pct(sum(1 for _, q in ends if q.get('as') == '0'), len(ends))} · kopan bağlantı {sum(count(q.get('lo'), 999) for _, q in ends)}")
 
-    def spread(rows, order):   # calls per value; a value of fewer than `few` people is not named
+    def spread(rows, order):   # calls per value; a value of fewer than `few` people is not named, nor to be had by subtraction
         n, who = Counter(k for _, k in rows), defaultdict(set)
         for v, k in rows:
             who[k].add(v)
         shown = [k for k in order if len(who[k]) >= few]
-        return ' · '.join(f'{k} {n[k]}' for k in shown) + (f"{' · ' if shown else ''}kalanların her biri {few} kişiden az" if len(shown) < len(n) else '')
-    tens = lambda q, key: int(q[key]) if str(q.get(key, '')).isdigit() and int(q[key]) in range(0, 101, 10) else None
+        rest = lambda: set().union(*(who[k] for k in n if k not in shown))
+        while shown and 0 < len(rest()) < few:
+            shown.remove(min(shown, key=lambda k: len(who[k])))
+        left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
+        return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
+    if ends:
+        print(f"  Nasıl bitti: {spread([(v, names.get(q.get('why'), '?')) for v, q in ends], [*names.values(), '?'])}")
+    steps = {str(i): i for i in range(0, 101, 10)}   # (exactly what the game sends: a forged value is not read)
+    tens = lambda q, key: steps.get(q.get(key))
     band = lambda x: '%0–20' if x < 20 else '%20–50' if x < 50 else '%50–80' if x < 80 else '%80 ve üstü'
     bands = ('%0–20', '%20–50', '%50–80', '%80 ve üstü')
     left = [(v, tens(q, 'fl')) for v, q in calls if tens(q, 'fl') is not None]
@@ -2186,10 +2193,10 @@ def report_refuel(beacons, visitors, top, few=5):
     took = [(v, tens(q, 'tk')) for v, q in ends if tens(q, 'tk') is not None and num(q.get('cn'))]
     if took:
         print(f"  Bağlananın aldığı yakıt: {spread([(v, band(x)) for v, x in took], bands)}")
-    no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'load': 'tanker yüklenmedi'}
+    no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'wait': 'ikmal daha yükleniyordu', 'load': 'yüklenemedi'}
     vain = [(v, no.get(q.get('why'), 'diğer')) for v, q in of('no')]
     if vain:
-        print(f"  İsteyip alamayan (klavye; uçuşta neden başına bir kez): {spread(vain, (*no.values(), 'diğer'))}")
+        print(f"  İsteyip alamayan (uçuşta neden başına bir kez): {spread(vain, (*no.values(), 'diğer'))}")
 
 
 def report_places(beacons, visitors, top):
