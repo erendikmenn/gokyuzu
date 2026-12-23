@@ -46,7 +46,7 @@ export function fwAssistFields(f, world) {
     ['app.lateral', P((p) => p.lateral)], ['app.dist', P((p) => p.dist)], ['app.vert', P((p) => p.vert)], ['app.dir', P((p) => p.dir)],
     ['app.glide', P((p) => p.glide)], ['app.cfgT', P((p) => p.cfgT)], ['app.sb', P((p) => b(p.sb))], ['app.gearSet', P((p) => b(p.gearSet))],
     ['app.t', P((p) => p.t)], ['app.goAround', P((p) => b(p.goAround))], ['app.side', P((p) => p.side ?? 0)], ['app.cueRoll', P((p) => nan(p.cueRoll))],
-    ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))],
+    ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))], ['app.top', P((p) => p.top)],
     ['pendingThrottle', () => nan(f.pendingThrottle)], ['apOut.active', () => b(f.apOut.active)], ['apOut.nCmd', () => nan(f.apOut.nCmd)],
     ['apOut.pCmd', () => nan(f.apOut.pCmd)], ['apOut.power', () => nan(f.apOut.power)],
   ];

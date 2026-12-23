@@ -151,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # builds since 22 Dec 2026: stutter details, page health, crash places, dogfight rounds; next to pages of an older build
 rows_out.clear()
-NEW = {**HB, 'jc': '2.0.1.4.1.6.6', 'fz': '1', 'fzm': '2', 'sc': '600.1200.1200.0.600', 'sl': '6.240.12.0.60', 'il': '3.1', 'lk': '50', 'prn': '0.6', 'dof': '3', 'md': '60.0.0'}
+NEW = {**HB, 'jc': '2.0.1.4.1.6.6', 'fz': '1', 'fzm': '2', 'fzc': '0.0.0.0.0.0.1', 'sc': '600.1200.1200.0.600', 'sl': '6.240.12.0.60', 'il': '3.1', 'lk': '50', 'prn': '0.6', 'dof': '3', 'md': '60.0.0'}
 session('10.1.0.1', UA_WIN, 'new1', at(10), OPEN_WIN, 20, NEW, {**PL, 'js': '0.8', 'mb': '60'})
 session('10.1.0.2', UA_WIN, 'mid1', at(11), OPEN_WIN, 20, HB, PL)
 UA, IP = UA_WIN, '10.1.0.1'
@@ -176,6 +176,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('30 fps minutes: held by the game (lock share, or the page also flew at 60), chosen by the player, or unknown in old builds',
           [R.cap_reason(*x) for x in (({'cap': '30', 'sc': '1', 'lk': '80'}, 'integrated', {'30'}), ({'cap': '30', 'sc': '1'}, 'integrated', {'30'}), ({'cap': '30'}, 'low', {'30'}),
                                       ({'cap': '30'}, 'integrated', {'30', '60'}), ({'cap': '30'}, 'integrated', {'30'}))] == ['held', 'chosen', 'chosen', 'held', '?'])
+    a, b = R.new_perf(), R.new_perf()
+    R.perf_add_hb(a, {'fz': '2', 'fzc': '1.0.0.0.0.1'}); R.perf_add_hb(b, {'fz': '1', 'fzc': '0.0.0.0.0.1'}); R.perf_add_hb(b, {'fz': '1', 'j50': 'inf', 'gb': 'nan', 'lk': 'inf', 'jc': '²', 'fzc': '².' + '1' * 5000 + '.x'})
+    m = R.perf_merge(a, b)
+    check('freeze causes of two days add up; forged ones count as none and stop nothing', m['fz'] == 4 and m['fzc'][:6] == [1, 0, 0, 0, 0, 2] and not sum(m['jc']), str((m['fz'], m['fzc'], m['jc'])))
     h = R.health(d.beacons, d.visitors)
     check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
           h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'gs': None, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['dead_bg'] == 1 and h['err']['test'] == [2, 1, 1]
@@ -185,7 +189,7 @@ with tempfile.TemporaryDirectory() as tmp:
         R.report_perf(d.beacons, d.visitors); R.report_perf_by(d.beacons, d.visitors); R.report_health(d.beacons, d.visitors, top); R.report_places(d.beacons, d.visitors, top)
     text = buf.getvalue()
     check('text report: stutter, by aircraft / map / build, health, crash places and dogfight lines',
-          all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'Yakıt ikmali: 1 kişi, 1 çağrı, bağlanan %100 (medyan 95 sn) · elle uçan %100 · kopan bağlantı 1', 'Nasıl bitti: 5 kişiden az', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
+          all(x in text for x in ('Takılma ayrıntısı', '(en uzun 2 sn+; GPU 20)', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'Yakıt ikmali: 1 kişi, 1 çağrı, bağlanan %100 (medyan 95 sn) · elle uçan %100 · kopan bağlantı 1', 'Nasıl bitti: 5 kişiden az', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
     # refuelling since 24 Dec 2026: fuel left, distance, fuel taken, asked in vain; next to an older build's call, forged values, a small group
     def refuel(*pages):
         out, now = io.StringIO(), dt.datetime(2026, 12, 25, tzinfo=dt.timezone.utc)

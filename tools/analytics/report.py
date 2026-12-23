@@ -227,10 +227,15 @@ def query(row):
     return {k: v[-1] for k, v in parse_qs(q).items()}
 
 
+def whole(s):
+    """A whole number as the game writes it (anybody can send a beacon: '²' is a digit to Python, and int() refuses it, as it does 5000 digits)."""
+    return len(s) < 16 and s.isascii() and s.isdigit()
+
+
 def num(v):
     try:
         x = float(v)
-        return x if x == x else None
+        return x if abs(x) < float('inf') else None   # (nor nan)
     except (TypeError, ValueError):
         return None
 
@@ -450,7 +455,7 @@ def report_landings(beacons, visitors, top):
             f = abs(num(q.get('vs'))) * 196.85
         if f is not None:
             fpm.append(abs(f))
-    stars = Counter(int(q['st']) for q in lands if q.get('st', '').isdigit())
+    stars = Counter(int(q['st']) for q in lands if whole(q.get('st', '')))
     edges = [(0, 120, '<120'), (120, 240, '120-240'), (240, 360, '240-360'), (360, 600, '360-600'), (600, 1e9, '600+')]
     dist = ' · '.join(f'{label} {sum(1 for f in fpm if lo <= f < hi)}' for lo, hi, label in edges)
     runway = sum(1 for q in lands if q.get('rw') == '1')
@@ -636,7 +641,7 @@ def fps_target(q):
     """Frame rate a heartbeat aims at: its `cap` (frame pacing: 30 on phones, 60 on tablets, the player's setting),
     60 for the display rate (cap 0) and for beacons from before the cap was sent (the old loop drew every refresh)."""
     c = q.get('cap') or ''
-    return int(c) if c.isdigit() and int(c) > 0 else 60
+    return int(c) if whole(c) and int(c) > 0 else 60
 
 
 def fps_rel(q):
@@ -692,7 +697,7 @@ def hourly_counts(beacons, visitors, requests, only=None):
                     ist[h].add(vid)
             elif t == 'hb':
                 c[h]['hb'] += 1
-                if (q.get('fps') or '').isdigit():
+                if whole(q.get('fps') or ''):
                     fps[h].append(int(q['fps']))
                     frel[h].append(fps_rel(q))
             elif t == 'takeoff':
@@ -789,7 +794,7 @@ def page_sessions(beacons, visitors):
             continue
         v = visitors[vid]
         fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
-        hbs = [q for _, q, _ in evs if q.get('t') == 'hb' and (q.get('fps') or '').isdigit()]
+        hbs = [q for _, q, _ in evs if q.get('t') == 'hb' and whole(q.get('fps') or '')]
         out.append((vid, f"{v['browser']}/{v['system']}", first, fly, hbs, [q for _, q, _ in evs]))
     return out
 
@@ -843,7 +848,7 @@ def report_platforms(beacons, visitors, requests, min_n=10):
               f"{' · '.join(f'{k} {v}' for k, v in mq.most_common(6))}")
     sw = [r for r in rows if gpu_family(r[2].get('gpu')).startswith('yazılım')]
     if sw:
-        act = [max([int(q.get('a', 0) or 0) for q in r[5] if (q.get('a') or '').isdigit()] + [0]) for r in sw if r[3]]
+        act = [max([int(q.get('a', 0) or 0) for q in r[5] if whole(q.get('a') or '')] + [0]) for r in sw if r[3]]
         print(f"  Yazılımla çizen sayfalar: {len(sw)} ({len({r[0] for r in sw})} kişi; {pct(len(sw), len(rows))} tüm sayfaların) · "
               f"aktif dk medyanı {med(act)} · bildirim gösterilen {sum(1 for r in sw for q in r[5] if q.get('t') == 'gfx' and q.get('ev') == 'sw')}")
     # visitors who loaded the page (/) after the first beacon but never sent one
@@ -917,7 +922,7 @@ def visit_cohorts(firsts):
     back = {k: defaultdict(Counter) for k in (1, 7)}  # D1 / D7: cohort day -> device -> returned that day
     within = defaultdict(Counter)                     # first return within 7 days
     for day, q, kind in firsts:
-        if q.get('vo') == '1' or not q['d0'].isdigit():
+        if q.get('vo') == '1' or not whole(q['d0']):
             continue
         d0 = int(q['d0'])
         cohort = day - dt.timedelta(days=d0)
@@ -1594,11 +1599,11 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
         first = next((q for _, q, _ in evs if q.get('t') == 'open'), {})
         hbs = [q for _, q, _ in evs if q.get('t') == 'hb']
         start, end = evs[0][0], evs[-1][0]
-        minutes = max(float(q.get('m', 0) or 0) for _, q, _ in evs)
-        active = max([int(q.get('a', 0) or 0) for _, q, _ in evs] + [0])
-        fps = [int(q['fps']) for q in hbs if q.get('fps', '').isdigit()]
-        rel = [fps_rel(q) for q in hbs if q.get('fps', '').isdigit()]
-        caps = Counter(int(q['cap']) if (q.get('cap') or '').isdigit() else None for q in hbs if q.get('fps', '').isdigit())
+        minutes = max(num(q.get('m')) or 0 for _, q, _ in evs)
+        active = max([int(q['a']) for _, q, _ in evs if whole(q.get('a') or '')] + [0])
+        fps = [int(q['fps']) for q in hbs if whole(q.get('fps', ''))]
+        rel = [fps_rel(q) for q in hbs if whole(q.get('fps', ''))]
+        caps = Counter(int(q['cap']) if whole(q.get('cap') or '') else None for q in hbs if whole(q.get('fps', '')))
         kinds = [q.get('t') for _, q, _ in evs]
         tut = [q for _, q, _ in evs if q.get('t') == 'tut']
         sessions.append({
@@ -1682,7 +1687,7 @@ def grid(s, n):
     """A grid field ('3.0.2', trailing zero bins left out) as n counts; anything malformed counts as empty."""
     out = [0] * n
     for i, x in enumerate(str(s or '').split('.')[:n]):
-        if x.isdigit():
+        if whole(x):
             out[i] = int(x)
     return out
 
@@ -1757,7 +1762,7 @@ def wg_flags(q):
 
 def new_perf():
     return {'min': 0, 'fl': 0, 'lost': 0, 'j50': 0, 'j100': 0, 'gb': 0, 'g': {k: [] for k in GRIDS}, 'jc': [], 'cp': [], 'md': [],
-            'fz': 0, 'fzm': [], 'lks': 0, 'dof': [], 'sc': [], 'sl': [], 'il': [], 'v': {k: [] for k in VALUE_EDGES},
+            'fz': 0, 'fzm': [], 'fzc': [], 'lks': 0, 'dof': [], 'sc': [], 'sl': [], 'il': [], 'v': {k: [] for k in VALUE_EDGES},
             'pf': [], 'pj': [], 'jp': [], 'pm': [], 'p9': [], 'cpu': []}   # pm / p9: sums of the minutes' tenths of a ms, then the number of minutes
 
 
@@ -1768,8 +1773,9 @@ def perf_add_hb(p, q):
             add_into(p['g'][k], grid(q[k], len(GRIDS[k]) + 1))
     for k in ('j50', 'j100', 'gb', 'fz'):
         p[k] += int(num(q.get(k)) or 0)
-    if q.get('jc'):
-        add_into(p['jc'], grid(q['jc'], len(CAUSE_TR)))
+    for k in ('jc', 'fzc'):   # causes of the long frames, of the freezes (since 24 Dec 2026)
+        if q.get(k):
+            add_into(p[k], grid(q[k], len(CAUSE_TR)))
     for k, n in (('sc', len(SCENE_TR)), ('sl', len(SCENE_TR)), ('il', 3), ('pf', len(PLACE_TR)), ('pj', len(PLACE_TR)), ('jp', len(PART_TR))):
         if q.get(k):
             add_into(p[k], grid(q[k], n))
@@ -1808,7 +1814,7 @@ def perf_merge(dst, src):
         dst[k] += src.get(k, 0)
     for k in GRIDS:
         add_into(dst['g'][k], src.get('g', {}).get(k, []))
-    for k in ('jc', 'cp', 'md', 'fzm', 'dof', 'sc', 'sl', 'il', 'pf', 'pj', 'jp', 'pm', 'p9', 'cpu'):
+    for k in ('jc', 'fzc', 'cp', 'md', 'fzm', 'dof', 'sc', 'sl', 'il', 'pf', 'pj', 'jp', 'pm', 'p9', 'cpu'):
         add_into(dst[k], src.get(k, []))
     for k in VALUE_EDGES:
         add_into(dst['v'][k], src.get('v', {}).get(k, []))
@@ -1841,7 +1847,7 @@ def perf_tables(events):
             perf_add_hb(pf[cls], q)
         elif t == 'pl':
             perf_add_pl(pf[cls], q)
-            if q.get('bt'):
+            if whole(q.get('bt') or ''):
                 env[f"pil {q['bt']}–{int(q['bt']) + 25} %"] += 1
             if q.get('ch') in ('0', '1'):
                 env['şarjda' if q['ch'] == '1' else 'pilde'] += 1
@@ -1952,7 +1958,8 @@ def report_perf(beacons, visitors, min_n=5):
         print('  Takılma ayrıntısı (saatte 1 sn+ donma, en uzunu; 30 fps kilidinde geçen süre; geç kare payı sahneye göre; 10 dk’da 100 ms+ geciken tuş):')
         for k, p, r in shown:
             worst = max((s for s, n in zip(FREEZE_S, p['fzm']) if n), default=None)
-            print(f"    {perf_class_tr(k)[:25]:<26}donma {f(r['fzh'], 1)}/sa{f' (en uzun {worst} sn+)' if worst else ''} · kilit {f(r['lk'], 0)} % · "
+            why = ', '.join(f'{n} {x}' for n, x in zip(CAUSE_TR, p['fzc']) if x)
+            print(f"    {perf_class_tr(k)[:25]:<26}donma {f(r['fzh'], 1)}/sa{f' (en uzun {worst} sn+' + (f'; {why}' if why else '') + ')' if worst else ''} · kilit {f(r['lk'], 0)} % · "
                   + ' · '.join(f'{n} {x:.0f} %' for n, x in zip(SCENE_TR, r['scl']) if x is not None)
                   + f" · geç tuş {f(r['il10'], 1)} · ölçek bırakıldı {f(r['dof'][0], 0)} % dk · hafif sahne {f(r['dof'][1], 0)} % dk")
     if wg:
@@ -3201,7 +3208,7 @@ def main():
     if dead:
         plat = Counter(f"{visitors[s['vid']]['browser']}/{visitors[s['vid']]['system']}" for _, s in dead)
         vers = Counter((d.get('pv') or '?')[-7:] for d, _ in dead if d.get('pv'))
-        print(f"Uçuşta ölen sayfa (sonraki açılışta bildirilen): {len(dead)} · uçuştan sonra medyan {statistics.median(int(d.get('after', 0)) for d, _ in dead):.0f} sn · "
+        print(f"Uçuşta ölen sayfa (sonraki açılışta bildirilen): {len(dead)} · uçuştan sonra medyan {statistics.median(num(d.get('after')) or 0 for d, _ in dead):.0f} sn · "
               f"{top(plat, 5)}" + (f" · tarayıcı sekmeyi kapattı (wd) {sum(1 for d, _ in dead if d.get('wd') == '1')}" if any(d.get('wd') for d, _ in dead) else '')
               + (f" · ölen sayfanın sürümü: {top(vers, 4)}" if vers else ''))
     fails = Counter(f.get('ph', '?') + (' (ağ)' if f.get('net') == '1' else '') for s in real for f in s['fail'])
