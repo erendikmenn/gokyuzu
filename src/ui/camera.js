@@ -40,6 +40,7 @@ export function createCameraRig(camera, dom, world) {
   let snap = true;
   let time = 0;
   const prevPos = new THREE.Vector3(), prevVel = new THREE.Vector3();
+  const moved = new THREE.Vector3();               // what the aircraft moved since the last frame (0 while paused, whatever its velocity)
   let havePrev = false;
   const vel = new THREE.Vector3();                 // aircraft velocity (world)
   const acc = new THREE.Vector3();                 // smoothed kinematic acceleration (world)
@@ -309,6 +310,7 @@ export function createCameraRig(camera, dom, world) {
     }
     wasOnGround = onGround;
     impact = Math.max(0, impact - dt * 2.2);
+    if (havePrev) moved.subVectors(P, prevPos); else moved.set(0, 0, 0);
     prevPos.copy(P); prevVel.copy(vel); havePrev = true;
   }
 
@@ -676,10 +678,10 @@ export function createCameraRig(camera, dom, world) {
       pos.copy(spotPos);
     } else pos.copy(towerPos);
     clampAboveGround(pos);
-    // a human operator tracks with a little lag
-    // an operator tracks with a little lag but leads the target (velocity feed-forward → no steady-state error)
+    // an operator tracks with a little lag but leads the target (by what it moved → no steady-state error; by its velocity
+    // the view ran ahead of a paused aircraft, off the screen for a fighter)
     if (!towerLookInit || snap) { towerLook.copy(P); towerLookInit = true; }
-    else { towerLook.addScaledVector(vel, dt); towerLook.lerp(P, damp(5, dt)); }
+    else { towerLook.add(moved); towerLook.lerp(P, damp(5, dt)); }
     tmp.subVectors(P, towerLook);
     if (tmp.length() > bounds.radius * 6) towerLook.copy(P).addScaledVector(tmp.normalize(), -bounds.radius * 6);
     lookFrom(pos, towerLook, UP);
