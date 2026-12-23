@@ -27,7 +27,7 @@ function cloud() {
 }
 
 /** trail.at(x, y, z) sets its origin · trail.add(x, y, z, t, rgb | null) every frame · trail.widen(k) · trail.clear() */
-export function createTrail(scene, { points = 620 } = {}) {
+export function createTrail(scene, { points = 1100 } = {}) {
   const N = points, pos = new Float32Array(N * 12), col = new Float32Array(N * 16), uv = new Float32Array(N * 8), idx = [];
   for (let i = 0; i < N - 1; i++) for (const o of [0, 2]) { const a = i * 4 + o, b = a + 4; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const geo = new THREE.BufferGeometry();
