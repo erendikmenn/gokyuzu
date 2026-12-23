@@ -209,6 +209,7 @@ uniform vec4 uNightXform;
 float sfNightIn(vec2 uv) { return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) ? 1.0 : 0.0; }
 #ifdef SF_NIGHT_ATLAS
 uniform vec4 uNightInsets[6];
+mat2 sfNightTurn;   // metres on the ground to the picture, in the square that was chosen
 #endif
 vec3 sfNightUV(vec2 xz) {
   vec2 uv = xz * uNightXform.xy + uNightXform.zw;
@@ -217,22 +218,34 @@ vec3 sfNightUV(vec2 xz) {
   // A country: its own small picture in the first quarter, two finer squares around the camera in others (night_rings.js).
   // Keep the last 1% as a mip gutter for low-resolution water reflections.
   if (uNightInsets[2].z > 0.0) {
-    uv = clamp(uv, 0.0, 1.0) * vec2(0.5, 0.5 * uNightInsets[2].z);
+    vec2 part = vec2(0.5, 0.5 * uNightInsets[2].z), size = uNightXform.xy * part;
+    uv = clamp(uv, 0.0, 1.0) * part;
     vec2 p = xz * uNightInsets[1].xy + uNightInsets[1].zw;
-    if (uNightInsets[2].y > 0.0 && all(lessThan(abs(p - 0.5), vec2(0.49)))) uv = (p + vec2(mod(uNightInsets[2].y, 2.0), floor(uNightInsets[2].y * 0.5))) * 0.5;
+    if (uNightInsets[2].y > 0.0 && all(lessThan(abs(p - 0.5), vec2(0.49)))) { uv = (p + vec2(mod(uNightInsets[2].y, 2.0), floor(uNightInsets[2].y * 0.5))) * 0.5; size = uNightInsets[1].xy * 0.5; }
     p = xz * uNightInsets[0].xy + uNightInsets[0].zw;
-    if (uNightInsets[2].x > 0.0 && all(lessThan(abs(p - 0.5), vec2(0.49)))) uv = (p + vec2(mod(uNightInsets[2].x, 2.0), floor(uNightInsets[2].x * 0.5))) * 0.5;
+    if (uNightInsets[2].x > 0.0 && all(lessThan(abs(p - 0.5), vec2(0.49)))) { uv = (p + vec2(mod(uNightInsets[2].x, 2.0), floor(uNightInsets[2].x * 0.5))) * 0.5; size = uNightInsets[0].xy * 0.5; }
+    sfNightTurn = mat2(size.x, 0.0, 0.0, size.y);
     // Menderes follows a diagonal strip in the unused margin of the country's quarter.
     vec3 w = vec3(xz, 1.0);
     vec2 coast = vec2(dot(w, uNightInsets[3].xyz), dot(w, uNightInsets[4].xyz));
     if (uNightInsets[5].z > 0.0 && all(lessThan(abs(coast - 0.5), vec2(0.48)))) {
       uv = coast * uNightInsets[5].zw + uNightInsets[5].xy;
+      sfNightTurn = mat2(vec2(uNightInsets[3].x, uNightInsets[4].x) * uNightInsets[5].zw, vec2(uNightInsets[3].y, uNightInsets[4].y) * uNightInsets[5].zw);
     }
-  }
+  } else sfNightTurn = mat2(uNightXform.x, 0.0, 0.0, uNightXform.y);
 #endif
   return vec3(uv, covered);
 }
-vec2 sfNightAt(vec2 xz) { vec3 p = sfNightUV(xz); return texture2D(uNightTex, p.xy).rg * p.z; }
+vec2 sfNightAt(vec2 xz) {
+  vec3 p = sfNightUV(xz);
+#ifdef SF_NIGHT_ATLAS
+  // (the squares lie in other quarters of the picture: from the jump of the coordinate at their edges the card took the smallest level,
+  // a line of one or two pixels across the lights. The size of a pixel comes from the ground)
+  return textureGrad(uNightTex, p.xy, sfNightTurn * dFdx(xz), sfNightTurn * dFdy(xz)).rg * p.z;
+#else
+  return texture2D(uNightTex, p.xy).rg * p.z;
+#endif
+}
 vec2 sfNightLod(vec2 xz, float lod) { vec3 p = sfNightUV(xz); return textureLod(uNightTex, p.xy, lod).rg * p.z; }
 #endif
 `;
