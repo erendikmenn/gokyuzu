@@ -288,6 +288,7 @@ mixed.dispose();
   const { streamPace } = await import('../src/world-sf/terrain-batch.js'), run = (p, dt, n) => { while (n--) p = streamPace(p, dt); return p; }, tiles = (p) => Math.round(2 * Math.min(3, Math.max(1, p * 60)));
   const smooth = run(1 / 60, 1 / 60, 60), hit = streamPace(smooth, 0.1), phone = run(1 / 60, 1 / 30, 60);
   check('one long frame does not multiply the tiles of the next', tiles(smooth) === 2 && tiles(hit) <= 3 && tiles(streamPace(smooth, 0.05)) === 2, `60 Hz ${tiles(smooth)}, after 100 ms ${tiles(hit)}`);
+  for (const f of ['city.js', 'city_trees.js', 'terrain.js']) check(`${f}: its budget goes by the usual frame`, /pace = streamPace\(pace, dt\);/.test(readFileSync(new URL(`../src/world-sf/${f}`, import.meta.url), 'utf8')), '');
   check('a steady 30 fps keeps twice the tiles a frame', tiles(phone) === 4, `${(phone * 1000).toFixed(1)} ms`);
 }
 
