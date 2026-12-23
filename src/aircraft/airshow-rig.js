@@ -107,7 +107,7 @@ const FLAME_FS = /* glsl */`
   void main() {
     #include <logdepthbuf_fragment>
     float t = clamp(vUv.y, 0.0, 1.0);                      // 0 at the nozzle, 1 at the tail (glow: centre to rim, then the wall)
-    float ang = atan(vPos.x, vPos.y);
+    float ang = abs(atan(vPos.x, vPos.y));                 // (from +pi to -pi the noise is another one: a seam along the underside)
     float n = noise(vec2(ang * 3.0 + vFlame.z, vPos.z * 2.2 - uTime * 18.0)) * 0.6 + noise(vec2(ang * 7.0, vPos.z * 5.0 - uTime * 31.0)) * 0.4;
     float a;
     if (vFlame.x > 0.5) {

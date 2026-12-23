@@ -1,32 +1,38 @@
 #!/usr/bin/env node
 // Stutter inventory: a scripted low and fast flight (the same path in every run), and a name for every slow frame.
 // Legs: start (parked, the content that arrives after the first frame), takeoff, city (low over the city), cameras (a new
-// camera every 1.5 s, the cockpit among them), approach. The aircraft is moved along the path (its flight model's step is
+// camera every 1.5 s, the cockpit among them), approach, tour (five minutes over ground that is new all the time, a camera every 30 s; not among the
+// usual ones: `--legs tour`; what happens after a player's first minute, told minute by minute). The aircraft is moved along the path (its flight model's step is
 // replaced), so two versions stream the same ground; times depend on the machine, the counts do not:
 //   upload bytes per frame (textures, arrays, buffers) with the object they were for, programs linked in flight,
 //   bytes allocated per frame, main-thread work per frame and per part of the game loop.
 //   node tools/perf/stutter.mjs --map sf|ist|tr [--preset high] [--legs start,takeoff,city,cameras,approach] [--speed 250]
 //        [--agl 220] [--trace city] [--size 1600x900] [--extra '&x=y'] [--tag name] [--profile phone-cpu4]
+// --alloc <leg>: which lines allocate during that leg (V8's heap sampling, objects already collected included), without this tool's own
+//   records of every upload: their stack traces are most of the bytes it reports otherwise.
+// --quiet: without those records (frame times and collections as a player has them).
 // --trace <leg>: a Chrome trace of that leg with the V8 profiler: the functions and collections inside its long tasks.
 import { launch, openGame, attach, settle, sleep, arg, save, BASE } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
 
 const map = arg('--map', 'sf'), prof = arg('--profile', '') ? PROFILES[arg('--profile')] : null;
 const preset = prof ? prof.quality : arg('--preset', 'high'), legs = arg('--legs', 'start,takeoff,city,cameras,approach').split(',');
-const speed = Number(arg('--speed', 250)), agl = Number(arg('--agl', 220)), traced = arg('--trace', '');
+const speed = Number(arg('--speed', 250)), agl = Number(arg('--agl', 220)), traced = arg('--trace', ''), alloc = arg('--alloc', '');
 const [width, height] = prof ? [prof.width, prof.height] : arg('--size', '1600x900').split('x').map(Number);
 const tag = arg('--tag', `stutter-${map}-${prof ? arg('--profile') : preset}`);
 // paths: world x, z (m); the approach ends at the runway of the start
 const MAP = {
-  sf: { spawn: 'KSFO-28R', extra: '', city: [[1800, -6000], [-1800, -16500], [-4000, -21000], [-9250, -22240], [-3000, -17500], [7000, -17000]] },
-  ist: { spawn: 'LTFM-35L', extra: '&map=ist', city: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500]] },
+  sf: { spawn: 'KSFO-28R', extra: '', city: [[1800, -6000], [-1800, -16500], [-4000, -21000], [-9250, -22240], [-3000, -17500], [7000, -17000]],
+    tour: [[1800, -6000], [-1800, -16500], [-4000, -21000], [-9250, -22240], [-3000, -17500], [7000, -17000], [14000, -20000], [18000, -12000], [17000, -2000], [22000, 8000], [15000, 18000], [6000, 14000], [0, 2000]] },
+  ist: { spawn: 'LTFM-35L', extra: '&map=ist', city: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500]],
+    tour: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500], [20000, 9000], [26000, 14000], [18000, 16000], [9000, 9000], [0, 8000], [-9000, 9000], [-20000, 6000]] },
   tr: { spawn: 'TR-LTAC-03R', extra: '&map=tr', city: 'ANK' },
 }[map];
 
 const { browser, page, cdp, log } = await launch({ width, height, dpr: prof ? prof.dpr : 1, gl: 'light', heap: true, cpuThrottle: prof ? prof.cpu : 1, hasTouch: prof && prof.touch, isMobile: prof && prof.mobile });
 await openGame(page, { spawn: MAP.spawn, quality: preset, pr: prof ? prof.pr : 1, extra: `${prof ? prof.extra : ''}${MAP.extra}&telemetry=0${arg('--extra', '')}`, base: arg('--base', BASE) });
 await attach(page, { gpu: false, subs: true });
-await page.evaluate(() => {
+await page.evaluate((quiet) => {
   const g = window.__game, P = window.__perf, r = g.renderer, G = WebGL2RenderingContext.prototype;
   // what an upload is for: the object being drawn (textures bind there), else the calling line of the game
   let obj = null;
@@ -40,9 +46,9 @@ await page.evaluate(() => {
     const st = (new Error().stack || '').split('\n').filter((l) => /\/src\//.test(l)).slice(0, 2).map((l) => l.replace(/^\s*at /, '').replace(/https?:\/\/[^/]*\/src\//, '').replace(/\?[^:]*/, '').replace(/:\d+\)?$/, ''));
     return (init ? 'init ' + (init.name || '') + ' ' : '') + (obj ? `draw ${nm(obj)} [${(mat && mat.name) || (mat && mat.type)}] ` : '') + (st.length ? '< ' + st.join(' < ') : '');
   };
-  const note = (k, b, w) => { if (b < 32768) return; const f = P.cur; (f.ev ||= []).push([k, b, w || '', who()]); };
+  const note = (k, b, w) => { if (b < 32768 || quiet) return; const f = P.cur; (f.ev ||= []).push([k, b, w || '', who()]); };
   const size = (s) => (s && s.byteLength) || 0;
-  const wr = (n, f) => { const o = G[n]; G[n] = function (...a) { f(a, this); return o.apply(this, a); }; };
+  const wr = (n, f) => { if (quiet) return; const o = G[n]; G[n] = function (...a) { f(a, this); return o.apply(this, a); }; };
   wr('texSubImage3D', (a) => note('tex3D', size(a[10]) || (a[5] * a[6] * a[7] * 4), `${a[5]}x${a[6]}x${a[7]} L${a[1]}`));
   wr('texImage3D', (a) => note('tex3D', (a[3] || 0) * (a[4] || 0) * (a[5] || 1) * 4, `${a[3]}x${a[4]}x${a[5]}`));
   wr('compressedTexSubImage3D', (a) => { P.cur.upBytes += size(a[9]); note('ctex3D', size(a[9]), `${a[5]}x${a[6]}x${a[7]} L${a[1]}`); });
@@ -54,7 +60,7 @@ await page.evaluate(() => {
   wr('bufferData', (a) => note('buffer', typeof a[1] === 'number' ? a[1] : size(a[1])));
   wr('bufferSubData', (a) => note('bufferSub', a.length >= 5 && a[4] ? a[4] * (a[2].BYTES_PER_ELEMENT || 1) : size(a[2])));
   // every GL call that keeps the main thread longer than 4 ms, with the object it was for (a full command buffer, a wait for the driver)
-  for (const k of Object.getOwnPropertyNames(G)) { const d = Object.getOwnPropertyDescriptor(G, k), o = d && d.value; if (typeof o !== 'function') continue;
+  if (!quiet) for (const k of Object.getOwnPropertyNames(G)) { const d = Object.getOwnPropertyDescriptor(G, k), o = d && d.value; if (typeof o !== 'function') continue;
     G[k] = function () { const t0 = performance.now(), x = o.apply(this, arguments), t = performance.now() - t0; if (t > 4) (P.cur.gl ||= []).push(`${k} ${t.toFixed(0)} ms ${who()}`); return x; }; }
   // buffers are updated before their object is drawn: named by the attribute's own callback
   const named = new WeakSet(), hook = () => g.scene.traverse((o) => {
@@ -62,7 +68,7 @@ await page.evaluate(() => {
     for (const [k, a] of Object.entries(at)) { const b = a && (a.isInterleavedBufferAttribute ? a.data : a); if (!b || named.has(b)) continue; named.add(b); const n = `${nm(o)}.${k}`, f = b.onUploadCallback;
       b.onUploadCallback = function () { const ev = P.cur.ev; if (ev) for (let i = ev.length - 1; i >= 0 && !ev[i][3]; i--) if (/^buffer/.test(ev[i][0])) ev[i][3] = n; return f && f.call(this); }; }
   });
-  hook(); setInterval(hook, 400);
+  if (!quiet) { hook(); setInterval(hook, 400); }
   wr('generateMipmap', () => { P.cur.mm = (P.cur.mm || 0) + 1; });
   // tasks outside the frame callbacks (decoded files, promises): P.longTasks has their times
   window.__leg = (path, o) => {   // move the aircraft along `path` at o.v0 → o.v1 m/s, o.agl above the ground (o.climb: from the runway)
@@ -85,7 +91,7 @@ await page.evaluate(() => {
     void up;
     fl.step(0);
   };
-});
+}, !!alloc || process.argv.includes('--quiet'));
 const sp = await page.evaluate(() => { const s = window.__game.spawn, p = window.__game.flight.position; return { x: p.x, y: p.y, z: p.z, h: s.heading }; });
 const along = (d) => [sp.x + Math.sin(sp.h) * d, sp.z - Math.cos(sp.h) * d];
 let city = MAP.city;
@@ -99,14 +105,28 @@ async function record(name, secs, during) {
   await page.evaluate(() => { window.__perf.wrapPerAircraft?.(); window.__perf.mark(); performance.mark('leg'); window.__legT = performance.now(); });
   if (traced === name) await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8', 'disabled-by-default-v8.cpu_profiler', 'blink.user_timing', 'disabled-by-default-v8.gc'] });
   if (traced === name) await page.evaluate(() => performance.mark('leg'));
+  if (alloc === name) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }); }
   const t0 = Date.now(); if (during) await during(secs); await sleep(Math.max(0, secs * 1000 - (Date.now() - t0)));
   const r = await page.evaluate(() => {
     const P = window.__perf, fr = P.frames.slice(P.markIdx).filter((f) => f.dt > 0), i0 = P.markLT || 0, t0 = P.markT;
     return { t0, frames: fr.map((f) => ({ t: +(f.t - t0).toFixed(0), dt: +f.dt.toFixed(1), cpu: +f.cpu.toFixed(1), up: f.upBytes, links: f.linkCount, comp: +f.compileMs.toFixed(1), heap: f.heapDelta || 0, mm: f.mm || 0, sub: f.sub, gl: f.gl, ev: f.ev || [], draws: f.draws })),
-      links: P.links.filter((l) => l.t >= t0), long: P.longTasks.slice(i0).map((l) => ({ t: +(l.t - t0).toFixed(0), ms: l.ms })), programs: window.__game.renderer.info.programs.length, fps: P.summary().fps, km: window.__s ? +(window.__s[0] / 1000).toFixed(1) : 0 };
+      links: P.links.filter((l) => l.t >= t0), long: P.longTasks.slice(i0).map((l) => ({ t: +(l.t - t0).toFixed(0), ms: l.ms })), programs: window.__game.renderer.info.programs.length, nodes: window.__game.world?.terrain?.nodes?.size, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, fps: P.summary().fps, km: window.__s ? +(window.__s[0] / 1000).toFixed(1) : 0 };
   });
   if (traced === name) { const buf = await browser.stopTracing(); r.trace = readTrace(JSON.parse(buf.toString())); }
+  if (alloc === name) r.alloc = allocations((await cdp.send('HeapProfiler.stopSampling')).profile.head, r.frames.length);
   out.legs[name] = r; print(name, r);
+  if (r.alloc) for (const [t, m] of Object.entries(r.alloc)) { console.log(`   bellek ayırma, ${t}:`); for (const [k, v] of m) console.log(`   ${v.toFixed(1).padStart(8)} KB/kare  ${k}`); }
+}
+/** KB per frame by function, and by the game's nearest function on the stack with the one that allocated for it. */
+function allocations(head, frames) {
+  const self = new Map(), game = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v / 1024 / frames);
+  (function walk(n, near) {
+    const c = n.callFrame, f = (c.url || '').replace(/^.*\/(src|node_modules)\//, '$1/').replace(/\?.*$/, ''), l = `${c.functionName || '(anon)'} ${f}:${c.lineNumber + 1}`, g = /^src\//.test(f) ? l : near;
+    if (n.selfSize) { add(self, l, n.selfSize); add(game, g ? (g === l ? l : `${g} < ${c.functionName || '(anon)'}`) : `(oyun dışı) ${l}`, n.selfSize); }
+    for (const x of n.children || []) walk(x, g);
+  })(head, null);
+  const top = (m, c) => [...m].sort((a, b) => b[1] - a[1]).slice(0, c);
+  return { toplam: [['hepsi', [...self.values()].reduce((a, b) => a + b, 0)]], 'yapan işlev': top(self, 25), 'oyunun işlevi': top(game, 45) };
 }
 /** Long tasks of a trace leg: self time by function, collections, other events. */
 function readTrace(tr) {
@@ -156,6 +176,12 @@ for (const leg of legs) {
   if (leg === 'start') await record('start', 15);
   else if (leg === 'takeoff') { await fly([along(0), along(9000)], { v0: 0, v1: 130, accel: 22, roll: true, y0: sp.y, agl: 260 }); await record('takeoff', 45); }
   else if (leg === 'city') { await start(city, { v0: speed, v1: speed, agl }); await record('city', 75); }
+  else if (leg === 'tour') {
+    await start(MAP.tour || city, { v0: speed, v1: speed, agl });
+    await record('tour', 300, async () => { for (const m of ['chase', 'cockpit', 'chase', 'wing', 'cockpit', 'orbit', 'chase', 'cockpit', 'chase', 'cockpit']) { await page.evaluate((m) => { try { window.__game.cameraRig.setMode(m); } catch { /* not on this rig */ } }, m); await sleep(30000); } });
+    const F = out.legs.tour.frames, per = []; for (const f of F) { const k = per[Math.floor(f.t / 60000)] ||= { n: 0, 25: 0, 50: 0, 100: 0, max: 0 }; k.n++; for (const x of [25, 50, 100]) if (f.dt > x) k[x]++; k.max = Math.max(k.max, f.dt); }
+    per.forEach((k, i) => console.log(`   dakika ${i + 1}: ${k.n} kare, >25 ms ${k[25]}, >50 ms ${k[50]}, >100 ms ${k[100]}, en uzun ${k.max.toFixed(0)}`));
+  }
   else if (leg === 'cameras') {
     if (!legs.includes('city')) await start(city, { v0: speed, v1: speed, agl });
     await record('cameras', 24, async () => { for (const m of ['cockpit', 'chase', 'flyby', 'tower', 'cockpit', 'birdseye', 'wing', 'chase', 'cockpit']) { await page.evaluate((m) => { const c = window.__game.cameraRig; try { c.setMode(m); } catch { /* not on this rig */ } }, m); await sleep(m === 'cockpit' ? 4500 : 1500); } });

@@ -563,20 +563,23 @@ export function deviceNotice() { return Promise.resolve(); }
 const HINT_KEY = 'gokyuzu.qualityHintSeen';
 export function qualityHintSeen() { return !!safe(() => localStorage.getItem(HINT_KEY), null); }
 export function markQualityHintSeen() { safe(() => localStorage.setItem(HINT_KEY, '1'), null); }
+/** The hint's text, null where there is nothing lower to go to. */
 export function qualityHintText() {
-  const q = QUALITY[safe(() => loadSettings().quality, 'high')];
+  const q = shared.quality || QUALITY[safe(() => loadSettings().quality, 'high')];
+  if (q && q.id === QUALITY_ORDER[0]) return null;
   return `Oyun yavaş çalışırsa grafik kalitesini Ayarlar’dan düşürebilirsin (şu an: ${q ? q.label : 'otomatik'}).`;
 }
 /** Small callout with "Ayarlar" / "Tamam" buttons, shown once per browser. */
 export function showQualityHint(container, onSettings, extraClass = '') {
-  if (qualityHintSeen() || isTouchOnly()) return null;
+  const text = qualityHintText();
+  if (!text || qualityHintSeen() || isTouchOnly()) return null;
   inject();
   const box = el('div', `gkp-hint ${extraClass}`.trim(), container || document.body);
   box.setAttribute('role', 'status');
   box.setAttribute('lang', 'tr');
   const t = el('span', null, box);
   el('b', null, t, 'İpucu: ');
-  t.append(qualityHintText());
+  t.append(text);
   const btns = el('div', 'gkp-btns', box);
   const sb = el('button', 'gkp-btn', btns, 'Ayarlar');
   const ok = el('button', 'gkp-btn primary', btns, 'Tamam');

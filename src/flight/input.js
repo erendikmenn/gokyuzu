@@ -112,7 +112,7 @@ function deadzone(v) {
 export function createInput(target = globalThis.window) {
   const down = new Set();
   const handlers = {};
-  const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false };
+  const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false, synced: 0 };   // synced: how often the game moved the lever (syncFromModel)
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
   let gamepadConnected = false, padActions = true;
@@ -320,7 +320,7 @@ export function createInput(target = globalThis.window) {
     const g = globalThis.__game;
     const f = g && (g.view || g.flight);   // sim split: read from the FlightView, cleared with a command
     if (f && typeof f.pendingThrottle === 'number' && Number.isFinite(f.pendingThrottle)) {
-      setLever(f.pendingThrottle);
+      setLever(f.pendingThrottle); state.synced++;
       if (f.clearPendingThrottle) f.clearPendingThrottle(); else f.pendingThrottle = null;
     }
   }

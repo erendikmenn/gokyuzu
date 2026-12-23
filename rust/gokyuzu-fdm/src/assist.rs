@@ -63,6 +63,18 @@ pub fn is_landing_end(e: &RunwayEnd, min_length: f64) -> bool {
     !(e.length - or(e.displaced, 0.0) < min_length)
 }
 
+/// `finalClear(world, e)`: no hill in the end's own glide path on the last 10 km; true without a ground.
+pub fn final_clear(w: W, e: &RunwayEnd) -> bool {
+    let Some(ww) = w.as_mut() else { return true; };
+    if !ww.caps().ground { return true; }
+    let mut d = 1000.0;
+    while d <= 10000.0 {
+        if e.elevation + (d + AIM) * e.gs_tan - ww.ground_height(e.x - e.dx * d, e.z - e.dz * d) < 15.0 { return false; }
+        d += 250.0;
+    }
+    true
+}
+
 /// `runwayUnder(runways, x, z, psi)`: index of the runway end the point lies on, pointing within 35° of psi.
 pub fn runway_under(ends: &[RunwayEnd], x: f64, z: f64, psi: f64) -> Option<usize> {
     let mut best = None; let mut best_lat = f64::INFINITY;
@@ -76,24 +88,44 @@ pub fn runway_under(ends: &[RunwayEnd], x: f64, z: f64, psi: f64) -> Option<usiz
     best
 }
 
-/// `pickRunway(runways, x, z, psi, { gate, minLength })`: index of the end for "İnişe geç".
-pub fn pick_runway(ends: &[RunwayEnd], x: f64, z: f64, psi: f64, gate: f64, min_length: f64) -> Option<usize> {
+/// `pickRunway(runways, x, z, psi, { gate, minLength, world })` over the world's own ends: the end for "İnişe geç".
+pub fn pick_runway(w: W, x: f64, z: f64, psi: f64, gate: f64, min_length: f64) -> Option<RunwayEnd> {
+    let ends = w.as_ref()?.runway_ends(); let n = ends.len();
     if !ends.iter().any(|e| is_landing_end(e, min_length)) { return None; }
-    if let Some(i) = find_approach(ends, x, z, psi, gate + 6000.0, None) { if is_landing_end(&ends[i], min_length) { return Some(i); } }
+    if let Some(e) = find_approach(ends, x, z, psi, gate + 6000.0, None).map(|i| ends[i]) { if is_landing_end(&e, min_length) && final_clear(w, &e) { return Some(e); } }
     let mut best = None; let mut best_cost = f64::INFINITY;
-    for (i, e) in ends.iter().enumerate() {
-        if !is_landing_end(e, min_length) { continue; }
+    for i in 0..n {
+        let e = w.as_ref()?.runway_ends()[i];
+        if !is_landing_end(&e, min_length) { continue; }
         let (gx, gz) = (e.x - e.dx * gate, e.z - e.dz * gate);
         let d = m::hypot2(gx - x, gz - z);
         let brg = m::atan2(gx - x, -(gz - z));
         let (turn1, turn2) = (m::abs(wrap_pi(brg - psi)), m::abs(wrap_pi(e.course - brg)));
         let cost = d + ((turn1 + turn2) / (45.0 * DEG)) * 1000.0;
-        if cost < best_cost { best_cost = cost; best = Some(i); }
+        if cost < best_cost && final_clear(w, &e) { best_cost = cost; best = Some(e); }
     }
     best
 }
 
 #[inline]
+/// `_topAhead(world, track)`: the highest ground or roof on the next 6 km of the track.
+fn top_ahead(w: W, px: f64, pz: f64, track: f64) -> f64 {
+    let (sx, sz) = (m::sin(track), -m::cos(track));
+    let mut top = 0.0;
+    let Some(ww) = w.as_mut() else { return top; };
+    let caps = ww.caps();
+    let mut d = 0.0;
+    while d <= 6000.0 {
+        let (x, z) = (px + sx * d, pz + sz * d);
+        let g = if caps.ground { ww.ground_height(x, z) } else { 0.0 };
+        let o = if caps.obstacle_height { ww.obstacle_height(x, z) } else { 0.0 };
+        if g > top { top = g; }
+        if o > top { top = o; }
+        d += 100.0;
+    }
+    top
+}
+
 fn has_runways(w: &Option<&mut dyn crate::world::World>) -> bool { matches!(w, Some(ww) if ww.caps().runways) }
 
 // ------------------------------------------------------------------------------------------------ public enums
@@ -122,6 +154,7 @@ pub const STAGE_NAMES: [&str; 9] = ["gate", "in", "out", "final", "rollout", "sl
 #[derive(Clone, Copy, Debug)]
 pub struct FwApp {
     pub rw: RunwayEnd, pub via: Via, pub stage: Stage, pub gate_dist: f64, pub g_t: f64, pub phi_t: f64, pub track_cmd: f64,
+    pub look_t: f64, pub top: f64,
     pub along: f64, pub lateral: f64, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
     pub gear_set: bool, pub t: f64,
     /// undefined → false / 0 / NaN until written
@@ -224,8 +257,7 @@ impl FwAssist {
     pub fn request_approach(&mut self, m: &mut FixedWing, w: W) -> bool {
         if !self.on || m.crashed || m.wow || m.on_ground { Self::emit(m, AssistEv::NoRunway, &[0.0]); return false; }
         let rw = if has_runways(w) {
-            let ends = w.as_ref().unwrap().runway_ends();
-            pick_runway(ends, m.pos.x, m.pos.z, m.ad.psi, self.c.gate, self.c.min_runway).map(|i| ends[i])
+            pick_runway(w, m.pos.x, m.pos.z, m.ad.psi, self.c.gate, self.c.min_runway)
         } else { None };
         let Some(rw) = rw else { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; };
         self.manual_app = false;
@@ -235,7 +267,7 @@ impl FwAssist {
 
     fn start_approach(&mut self, m: &mut FixedWing, rw: RunwayEnd, via: Via) {
         self.app = Some(FwApp {
-            rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course,
+            rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0,
             along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, t: 0.0,
             go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
         });
@@ -433,8 +465,8 @@ impl FwAssist {
             if self.rw_t <= 0.0 {
                 self.rw_t = 1.0;
                 let ends = w.as_ref().unwrap().runway_ends();
-                if let Some(i) = find_approach(ends, m.pos.x, m.pos.z, ad.psi, 16000.0, None) {
-                    if is_landing_end(&ends[i], c.min_runway) { let rw = ends[i]; self.start_approach(m, rw, Via::Gear); }
+                if let Some(rw) = find_approach(ends, m.pos.x, m.pos.z, ad.psi, 16000.0, None).map(|i| ends[i]) {
+                    if is_landing_end(&rw, c.min_runway) && final_clear(w, &rw) { self.start_approach(m, rw, Via::Gear); }
                 }
             }
         }
@@ -527,7 +559,7 @@ impl FwAssist {
         self.app.is_some()
     }
 
-    fn approach_frame(&mut self, m: &mut FixedWing, dt: f64, _w: W) {
+    fn approach_frame(&mut self, m: &mut FixedWing, dt: f64, w: W) {
         let c = self.c; let ad = m.ad;
         let mut a = self.app.unwrap();
         let rw = a.rw;
@@ -585,6 +617,9 @@ impl FwAssist {
             let gate_alt = rw.elevation + (a.gate_dist + AIM) * tgs;
             let mut alt_t = m::max2(m::min2(gate_alt, g.gs_alt), rw.elevation + (if a.stage == Stage::Out { 250.0 } else { 150.0 }));
             if a.go_around { alt_t = m::max2(alt_t, gate_alt + 150.0); }
+            a.look_t -= dt;
+            if a.look_t <= 0.0 { a.look_t = 0.5; a.top = top_ahead(w, m.pos.x, m.pos.z, track); }
+            alt_t = m::max2(alt_t, a.top + 150.0);
             a.gs_alt = alt_t; a.vert = y - alt_t;
             vs_cmd = clamp((alt_t - y) * 0.08, if self.fighter { -15.0 } else { -8.0 }, if a.go_around { 10.0 } else { 6.0 });
             if a.go_around && y > alt_t - 30.0 { a.go_around = false; }

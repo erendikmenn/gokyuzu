@@ -1,7 +1,12 @@
 // Flight summary fields of the gameplay beacons (src/core/flight-stats.js) and the per-owner event extras of
 // src/core/telemetry.js (landing.js / assist-hud.js keep theirs next to the flight summary). Run: node tests/flight-stats.test.mjs
 import { execFileSync } from 'node:child_process';
-import { createFlightStats, phaseOf } from '../src/core/flight-stats.js';
+import { readFileSync } from 'node:fs';
+import { createFixedWingModel, createHelicopterModel } from './fdm.mjs';
+import { createInThreadHost } from '../src/sim/host.js';
+import { createInput } from '../src/flight/input.js';
+import { landingEnds } from '../src/flight/assist.js';
+import { APP_STAGES, createFlightStats, enginesOut, kmBucket, phaseOf } from '../src/core/flight-stats.js';
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -92,6 +97,108 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   B.start({ livery: '', fuel: 'real' });
   fly(B, 3, ground()); fly(B, 0.5, air({ agl: 1 })); fly(B, 3, air({ agl: 2, gear: 1, verticalSpeed: -1 }));
   check('a bounce without the model\'s take-off: not to', B.fields('crash').ph !== 'to', B.fields('crash').ph);
+}
+
+// 6. a crash on the assisted approach: its stage, how far the runway was, the player's own hands; engines that had stopped
+{
+  const go = (S, secs, fv, hands) => { for (let t = 0; t < secs; t += DT) S.step(DT, typeof fv === 'function' ? fv(t) : fv, 'chase', false, '', typeof hands === 'function' ? hands(t) : hands); };
+  const app = (stage, dist, on = true) => air({ assist: { on, app: { stage, dist } } }), still = { pitch: 0.02, roll: 0, throttle: 0.6 };
+  const make = (o = {}) => { const S = createFlightStats(); S.start({ fuel: 'real', ...o }); return S; };
+  const S = make();
+  go(S, 20, air(), still);
+  check('no assisted approach in the flight: no aa / rd / hn / eo', ['aa', 'rd', 'hn', 'eo'].every((k) => !(k in S.fields('crash'))), JSON.stringify(S.fields('crash')));
+  go(S, 20, app('final', 3200), still);
+  let c = S.fields('crash');
+  check('hands off on final, 3.2 km out: aa final, rd 2-5, hn 0', c.aa === 'final' && c.rd === '2-5' && c.hn === '0', JSON.stringify(c));
+  check('land: the hands only (its aa comes from tutorial.js); end and fly: nothing', S.fields('land').hn === '0' && !('aa' in S.fields('land')) && !('rd' in S.fields('land')) && ['end', 'fly'].every((t) => !('aa' in S.fields(t)) && !('hn' in S.fields(t))));
+  go(S, 1, app('final', 1500), { ...still, roll: -0.6 }); go(S, 5, app('final', 1200), still);
+  check('stick 5 s ago: hn s', S.fields('crash').hn === 's' && S.fields('crash').rd === '0-2');
+  go(S, 6, app('final', 900), still);
+  check('stick 11 s ago: hn 0 again', S.fields('crash').hn === '0');
+  go(S, 1, app('final', 800), (t) => ({ ...still, throttle: 0.6 + 0.3 * t })); go(S, 1, app('final', 700), { ...still, throttle: 0.9, pitch: 1 });
+  check('lever and stick: hn sl', S.fields('crash').hn === 'sl', S.fields('crash').hn);
+  go(S, 12, air(), { ...still, throttle: 0.9 });
+  check('the approach ended 12 s ago: aa off (a landing then: hn without aa)', S.fields('crash').aa === 'off' && S.fields('land').hn === '0');
+  go(S, 20, air(), still);
+  check('ended more than 30 s ago: not told', !('aa' in S.fields('crash')) && !('hn' in S.fields('land')));
+  go(S, 2, app('in', 9000), still); S.step(DT, air({ crashed: true }), 'chase', false, '', still);
+  check('the crashed frame (the approach already gone) does not turn it into off', S.fields('crash').aa === 'in' && S.fields('crash').rd === '5-15');
+  // the player ends it (the ✕, or assisted flight switched off): the event is sent a few frames after the approach was last seen
+  const D = make(); go(D, 3, app('in', 9000), still); go(D, .1, air(), still); const d0 = D.fields('assist'); go(D, 2, air(), still);
+  check('dropped by the player: its stage and distance; 2 s later or before any approach nothing', d0.aa === 'in' && d0.rd === '5-15' && !('aa' in D.fields('assist')) && !('aa' in make().fields('assist')), JSON.stringify(d0));
+  const DH = make({ helicopter: true }); go(DH, 3, app('slow', 0), still); check('helicopter: the stage only', DH.fields('assist').aa === 'slow' && !('rd' in DH.fields('assist')));
+  S.segment();
+  check('after a reset: nothing of the flight before', !('aa' in S.fields('assist')) && !('aa' in S.fields('crash')) && !('eo' in S.fields('crash')));
+  const A = make(); go(A, 3, app('final', 3000), { ...still, throttle: 0.9 });
+  check('where the lever stands when the flight starts is no use of it', A.fields('crash').hn === '0');
+  const B = make(); go(B, 3, app('final', 3000, false), still); check('the assisted flight switched off: no approach', !('aa' in B.fields('crash')));
+  const H = make({ helicopter: true }); go(H, 4, app('descend', 0), (t) => ({ ...still, throttle: 0.4 + 0.1 * t })); c = H.fields('crash');
+  check('helicopter: stage without a runway distance; the lever its hold moves is not the player', c.aa === 'descend' && !('rd' in c) && c.hn === '0', JSON.stringify(c));
+  const N = make(); go(N, 3, app('final', 3000)); check('no controls handed over: no hn (not "hands off")', N.fields('crash').aa === 'final' && !('hn' in N.fields('crash')));
+  // the game moves the lever too (the assist, the autopilot): input.js counts it in `synced`, and that is not the player
+  const L = make(); go(L, 3, app('final', 3000), { ...still, synced: 4 }); go(L, 2, app('rollout', 0), { ...still, throttle: 0, synced: 5 });
+  check('the lever moved by the game: hn 0', L.fields('crash').hn === '0', L.fields('crash').hn);
+  go(L, 1, app('rollout', 0), (t) => ({ ...still, throttle: 0.5 * t, synced: 5 })); check('… and by the player after it: hn l', L.fields('crash').hn === 'l');
+  const T = make(); go(T, 2, app('final', 3000), { ...still, synced: 1 }); go(T, 1, app('final', 2900), { ...still, throttle: 0.65, synced: 1 }); check('a small push of the lever (5 %) is the player\'s', T.fields('crash').hn === 'l');
+  const P = make(); go(P, 3, app('final', 3000), { ...still, pitch: 0.06 }); check('a stick the assist gives way to is a use of it (a pad pushed half way)', P.fields('crash').hn === 's');
+  const auto = { on: true, mode: 'LOC G/S', speed: 70, altitude: 900 };
+  const O = make(); go(O, 3, { ...app('final', 3000), autopilot: auto }, still); check('the autopilot switched on during the approach flies it: hn a', O.fields('crash').hn === 'a' && O.fields('land').hn === 'a');
+  const OH = make({ helicopter: true }); go(OH, 3, { ...app('slow', 0), autopilot: auto }, still); check('a helicopter\'s assist flies through its autopilot: not told', OH.fields('crash').hn === '0');
+  const G = make(); go(G, 3, air({ assist: { on: true, app: { stage: 'final', dist: 3000, via: 'gear' } } }), still); check('the gear started the approach: av g', G.fields('crash').av === 'g' && G.fields('land').av === 'g' && !('av' in O.fields('crash')));
+  const X = make(); go(X, 1, app('someName <b>', NaN), still); check('only the fixed stage codes leave the page', X.fields('crash').aa === 'other');
+  check('no distance yet: no rd (not 0-2)', !('rd' in X.fields('crash')));
+  const E = make(); go(E, 1, air({ engines: [{ out: true }, { out: false }] }), still);
+  const p1 = E.fields('crash').eo; go(E, 1, air({ engines: [{ out: true }, { failed: true }] }), still);
+  check('engines: one of two p, both a (crash and land); running again: gone', p1 === 'p' && E.fields('crash').eo === 'a' && E.fields('land').eo === 'a' && (go(E, 1, air({ engines: [{ out: false }] }), still), !('eo' in E.fields('land'))));
+  const F = make(), F2 = make({ fuel: 'unlimited' }), dry = air({ fuel: 0, engines: [{ out: false, failed: false }, { out: false, failed: false }] }); go(F, 1, dry, still); go(F2, 1, dry, still);
+  check('empty tanks: eo a with fo 1 (the models leave the engines unmarked); unlimited fuel: not', F.fields('crash').eo === 'a' && F.fields('crash').fo === 1 && F.fields('land').eo === 'a' && !('eo' in F2.fields('crash')));
+  check('enginesOut: no list, an empty one, all running → nothing', enginesOut(undefined) === '' && enginesOut([]) === '' && enginesOut([{ n1: 90 }]) === '');
+  check('kmBucket edges', [0, 1999, 2000, 4999, 5000, 14999, 15000].map(kmBucket).join() === '0-2,0-2,2-5,2-5,5-15,5-15,15+');
+  // the real models through the view the game reads: the fields are there under these names (the UH-60 has no `out`)
+  const world = { runways: JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8')), getGroundHeight: () => 4, isWater: () => false, isOnRunway: () => true, getObstacleHeight: () => -Infinity, hitTest: () => null };
+  for (const id of ['f16', 'a320neo', 'uh60']) {
+    const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, helicopter = spec.category === 'helicopter';
+    const host = createInThreadHost({ world }), v = host.attach(helicopter ? createHelicopterModel(spec, {}) : createFixedWingModel(spec, {})), M = make({ helicopter });
+    v.reset({ x: -9000, z: -12000, heading: 200, altitude: helicopter ? 150 : 900, speed: helicopter ? 30 : 125 }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    v.setAssist(true);
+    const st = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: v.pendingThrottle ?? 0.5 };
+    const run = (secs) => { for (let i = 0; i < secs * 30 && !v.crashed; i++) { host.step(1 / 30, st, world); host.frame(); M.step(1 / 30, v, 'exterior', false, '', st); } return M.fields('crash'); };
+    const c0 = run(3), asked = v.assist.requestApproach(world), c1 = run(4);
+    if (!helicopter) st.throttle = 1;
+    const c2 = run(1); v.failures.inject('engineAll'); const c3 = run(2);
+    // the ✕: its event takes the stage and the distance of the approach it ends; a new approach at once does not
+    const flying = !v.crashed && !!v.assist.app, stage = flying && v.assist.app.stage, drop = M.fields('assist', { st: 'drop' }); v.assist.cancelApproach(); run(.2);
+    const again = M.fields('assist', { st: 'app' }); run(3);
+    check(`${id}, real model: the ✕ is told with the stage it ended`, flying && drop.aa === stage && (helicopter ? !('rd' in drop) : !!drop.rd) && !('aa' in again) && !('aa' in M.fields('assist', { st: 'off' })), JSON.stringify([flying, stage, drop, again]));
+    check(`${id}, real model: engines and approach seen through the view`, !('aa' in c0) && !('eo' in c0) && asked && APP_STAGES.includes(c1.aa) && (helicopter ? !('rd' in c1) : c1.rd === '5-15') && c1.hn === '0'
+      && c2.hn === (helicopter ? '0' : 'l') && !('eo' in c2) && c3.eo === 'a', JSON.stringify([c0, c1, c2, c3]));
+  }
+  // hands off from the button to the end of the roll-out, with the page's own input module (it adopts the lever the assist
+  // moves): never the player's lever; and the autopilot switched on for the last part
+  for (const id of ['a320neo', 'f16']) {
+    const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, host = createInThreadHost({ world }), v = host.attach(createFixedWingModel(spec, {})), M = make();
+    const rw = landingEnds(world.runways, 3000)[0], d = 9000, was = globalThis.__game;
+    v.reset({ x: rw.x - rw.dx * d, z: rw.z - rw.dz * d, heading: rw.course, altitude: 450, speed: id === 'f16' ? 90 : 78 }, world, { approach: true, gearDown: true, flapIndex: 3 });
+    v.setAssist(true); globalThis.__game = { view: v };
+    const input = createInput(new EventTarget()), seen = new Set(); let landed = null, moved = 0;
+    v.on('touchdown', () => { landed ??= M.fields('land'); });
+    try {
+      input.update(1 / 30); host.step(1 / 30, input.state, world); host.frame(); v.assist.requestApproach(world);
+      for (let i = 0; i < 300 * 30 && !v.crashed && !(landed && v.groundSpeed < 5); i++) {
+        const before = input.state.throttle; input.update(1 / 30); if (input.state.throttle !== before) moved++;
+        host.step(1 / 30, input.state, world); host.frame(); M.step(1 / 30, v, 'exterior', false, '', input.state); const c = M.fields('crash'); if (c.hn) seen.add(c.hn);
+      }
+    } finally { globalThis.__game = was; }
+    check(`${id}, hands off to the end of the roll-out: the lever moved (${moved}×), never told as the player's`, landed && moved > 0 && landed.hn === '0' && [...seen].join() === '0', JSON.stringify([landed, moved, [...seen]]));
+  }
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), hudSrc = readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8');
+  check('main.js adds the flight\'s fields to the assist events; only the ✕ itself sends a drop, before it ends the approach', /for \(const t of \[[^\]]*'assist'[^\]]*\]\) setEventExtras\(t, \(d\) => flightStats\.fields\(t, d\), 'flight'\)/.test(main)
+    && hudSrc.split("st: 'drop'").length === 2 && /xBtn\.addEventListener\('click', [^\n]*if \(a && a\.app\) trackEvent\('assist', \{ st: 'drop'[^\n]*a\.cancelApproach\(\)/.test(hudSrc));
+  check('main.js hands the controls over', /flightStats\.step\(dt, fv, cameraRig\.view, simHost\.resetting, cameraRig\.mode, input\.state\)/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
+  // the codes are those of the module that flies it
+  const src = readFileSync(new URL('../src/flight/assist.js', import.meta.url), 'utf8');
+  const used = new Set([...src.matchAll(/\bstage(?: = |: | === | !== )'(\w+)'/g)].map((m) => m[1]));
+  check('every stage of src/flight/assist.js is in APP_STAGES', used.size > 6 && [...used].every((k) => APP_STAGES.includes(k)), [...used].join());
 }
 
 // 5. helicopters: no stw, hover instead of gear / flaps; phases

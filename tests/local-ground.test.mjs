@@ -85,4 +85,24 @@ const inside = (part) => {
 assert.deepEqual(inside('sfExpSample(uExpOv0'), [], 'read for every pixel');
 assert.deepEqual(inside('float onRoad ='), ['if (sfExpIn > 0.0)'], 'roads and parks');
 assert.deepEqual(inside('float shoreW ='), ['if (sfLandA < 1.0 || uDebug > 0.5)', 'if (sfExpIn > 0.0)'], 'the shore, over all water');
+// the picture is on the card before it is drawn (64 MB: not in the frame that draws it first), and one that comes too late is let go
+{
+  const real = [globalThis.fetch, globalThis.createImageBitmap], pictures = [], uploads = [], settle = async (n = 0) => { for (let i = 0; i < 300 && (i < 3 || uploads.length < n); i++) await new Promise((r) => setTimeout(r, 10)); };
+  globalThis.fetch = async (u) => new Response(String(u).includes('.json') ? JSON.stringify({ x0: 0, z0: 0, sizeX: 8192, sizeZ: 8192 }) : new Blob(['x']));
+  globalThis.createImageBitmap = async () => { const p = { width: 4096, height: 4096, closed: false, close() { p.closed = true; } }; pictures.push(p); return p; };
+  try {
+    const shared = {}, go = setupLocalGround(shared, 'http://localhost/daylight/', (picture, like) => new Promise((done) => uploads.push({ picture, like, done, t: { gone: false, dispose() { this.gone = true; } } })));
+    const empty = shared.uExpOv0.value;
+    go({ x: 2048, z: 0 }, true); await settle(1);
+    assert.equal(uploads.length, 1); assert.equal(uploads[0].picture, pictures[0]); assert.equal(uploads[0].like.anisotropy, 4);
+    assert.equal(shared.uExpOv0.value, empty, 'drawn before it is on the card');
+    go({ x: -21504, z: -24832 }, true); await settle(2);   // (a jump: another region while the first is on its way)
+    uploads[0].done(uploads[0].t); await settle();
+    assert.equal(uploads[0].t.gone, true, 'the late one stays on the card'); assert.equal(shared.uExpOv0.value, empty);
+    uploads[1].done(uploads[1].t); await settle();
+    assert.equal(shared.uExpOv0.value, uploads[1].t); assert.equal(shared.uExpOv0X.value.z, 1 / 8192);
+    go({ x: 60000, z: 60000 }, true); await settle();
+    assert.equal(uploads[1].t.gone, true); assert.equal(shared.uExpOv0.value, empty);
+  } finally { [globalThis.fetch, globalThis.createImageBitmap] = real; }
+}
 console.log('PASS streamed Istanbul detail zone, hysteresis, desktop gate and batched material');

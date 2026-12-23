@@ -42,6 +42,18 @@ assert.ok(key(13, 8191, 8191) < 2 ** 31);
   assert.equal(nodes.get(key(2, 0, 0)), undefined); assert.equal(nodes.get(key(3, 6, 4)), undefined);
   assert.equal(imageryUrl('a/', deep), 'a/img/1/3_2.webp', 'files keep their numbers under a new root');
   assert.equal([...nodes.values()].length, 9);
+  // a height query and the question whether a tile has children make no nodes; the answers are those of a tree that has them all
+  const { createHeightSampler, NS } = await import('../src/world-sf/terrain-sampler.js');
+  const plant = (lazy) => { const N = createNodes(t, (k) => ({ L: t.L[k], i: t.i[k], j: t.j[k], size: 1024 >> t.L[k], x0: t.i[k] * (1024 >> t.L[k]), z0: t.j[k] * (1024 >> t.L[k]), heights: null, hBase: t.L[k] * 100 + k, hScale: 0 }));
+    const give = (n) => { n.heights = new Uint16Array(NS * NS); }; give(N.root); if (!lazy) for (const c of N.root.children) for (const d of c.children || []) void d.L; return { N, give, s: createHeightSampler(N.root, 0, 0, 1024) }; };
+  const a = plant(true), b = plant(false), ask = (p) => [[10, 10], [600, 10], [600, 600], [1000, 1000]].map(([x, z]) => p.s.getHeight(x, z));
+  assert.deepEqual([a.N.size, a.N.root.splits, b.N.size], [1, true, 9]);
+  assert.deepEqual(ask(a), ask(b)); assert.equal(a.N.size, 1, 'a query makes no nodes');
+  for (const p of [a, b]) for (const c of p.N.root.children) p.give(c);
+  assert.deepEqual(ask(a), ask(b)); assert.deepEqual(ask(a), [101, 102, 104, 104]); assert.equal(a.N.size, 5);
+  assert.deepEqual(a.N.root.children.map((c) => c.splits), [false, false, false, true]);
+  for (const p of [a, b]) p.give(p.N.root.children[3].children[3]);
+  assert.deepEqual(ask(a), ask(b)); assert.equal(ask(a)[3], 208);
   console.log('PASS layout 2: order, bounds, file numbers and nodes on first use');
 }
 

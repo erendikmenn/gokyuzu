@@ -20,8 +20,9 @@ export function assetManifest(loader) {
   return manifestP;
 }
 
-/** again: the field may be unloaded and come back (its GLB is not kept in the loader's cache then). */
-export async function loadBuildings(meta, ctx, { again = false } = {}) {
+/** again: the field may be unloaded and come back (its GLB is not kept in the loader's cache then). pause: waits for the next frame: in one
+ *  go İstanbul's terminals took 46-69 ms, just after the start. */
+export async function loadBuildings(meta, ctx, { again = false, pause = async () => {} } = {}) {
   const icao = meta.icao.toLowerCase();
   const man = await assetManifest(ctx.loader);
   const file = man.buildings && man.buildings[icao];
@@ -33,7 +34,10 @@ export async function loadBuildings(meta, ctx, { again = false } = {}) {
   const drapeGroups = [], textures = new Set();
   if (file) {
     const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again });
-    const merged = groundAndMerge(gltf.scene, meta, ctx, { groups: drapeGroups });
+    const casters = [];
+    await pause();
+    const merged = groundAndMerge(gltf.scene, meta, ctx, { groups: drapeGroups, casters });
+    for (const p of casters) { await pause(); const cut = p.cut(); await pause(); p.recut(cut); }
     for (const m of merged) root.add(m);
     emissive = collectEmissive(merged.filter((m) => !m.userData.shadowProxy));
     if (again) {   // the merged meshes are copies: the parts go now, the file's own (not shared) pictures with the field
@@ -47,8 +51,9 @@ export async function loadBuildings(meta, ctx, { again = false } = {}) {
   return { object: root, emissive, lastDay: -1, drapeGroups, textures: [...textures] };
 }
 
-/** Drop every top-level node onto the terrain (its origin = footprint anchor), then merge meshes by material. */
-export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = null, proxy = shadowProxyOn() } = {}) {
+/** Drop every top-level node onto the terrain (its origin = footprint anchor), then merge meshes by material. casters: takes the shadow proxies
+ *  whose triangles the caller sorts (caster-batch.js recut); without it that is done here. */
+export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = null, casters = null, proxy = shadowProxyOn() } = {}) {
   const [ox, oz] = meta.origin;
   const byMat = new Map();
   scene.updateMatrixWorld(true);
@@ -107,7 +112,7 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
     const geo = proxyGeometry(list.map((c) => c.mesh.geometry));
     const p = casterProxy(ctx.renderer, geo, side);
     if (!p) break;   // (node path: the meshes keep casting)
-    p.recut?.();
+    if (p.recut) { if (casters) casters.push(p); else p.recut(); }
     let base = 0;
     for (const c of list) {
       c.mesh.castShadow = false;

@@ -434,7 +434,7 @@
       }
     } else if (gpu) {
       glc = g.backend && g.backend.isNode ? g.backend.gl() : r.getContext();
-      tq = glc && glc.getExtension('EXT_disjoint_timer_query_webgl2');
+      tq = glc && glc.getExtension('EXT_disjoint_timer_query_webgl2'); if (tq && g.card) g.card.hold = true;   // (one query at a time: the game's own waits)
       if (tq) {
         P.gpuEnabled = true;
         const render = r.render;

@@ -186,8 +186,9 @@ const RESTED = 20;   // m: the ground under a caster gets finer and moves its ve
  * shadowProxy (src/core/shadow-proxy.js) for a wide caster: an airport's buildings, a bridge. `geometry`: positions and
  * index in the frame of the object the result is added to; its position attribute is the one drawn, so writing to it
  * moves the caster. recut() sorts the triangles: once after the positions are in, and again when they have turned (not
- * merely risen or sunk); until then nothing is cast. Cells of `cell` m. A plain proxy (no recut) where there is no
- * multi-draw, null where there are no proxies (node path).
+ * merely risen or sunk); until then nothing is cast. cut() is the long half of it, for a caller that does the two in different
+ * frames: recut(cut()). Cells of `cell` m. A plain proxy (no recut) where there is no multi-draw, null where there are no
+ * proxies (node path).
  */
 export function casterProxy(renderer, geometry, side, cell = 250) {
   if (!proxiesSupported(renderer)) return null;
@@ -197,8 +198,9 @@ export function casterProxy(renderer, geometry, side, cell = 250) {
   const gid = mesh.addGeometry(geometry), iid = mesh.addInstance(gid);
   mesh.geometry.setAttribute('position', pos);
   mesh.setMatrixAt(iid, _to.identity());
-  mesh.recut = () => {
-    const { index, pieces } = cutCasters(pos.array, geometry.index.array, cell), to = mesh.geometry.index;
+  mesh.cut = () => cutCasters(pos.array, geometry.index.array, cell);
+  mesh.recut = ({ index, pieces } = mesh.cut()) => {
+    const to = mesh.geometry.index;
     to.array.fill(0); to.array.set(index); to.needsUpdate = true;
     for (let o = 5; o < pieces.length; o += N) pieces[o] += RESTED;
     mesh.setPieces(iid, gid, pieces);

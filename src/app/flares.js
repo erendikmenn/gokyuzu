@@ -80,16 +80,16 @@ export function createFlareLogic({ mode = 'limited', capacity = FLARE.capacity, 
 const HEAD_VS = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_vertex>
-  attribute vec4 aPos;            // xyz world, w brightness 0..1 (0: hidden)
+  attribute vec4 aPos;            // xyz from the mesh (smoke.js: 32-bit positions), w brightness 0..1 (0: hidden)
   uniform float uCore; uniform float uMinAng;
   varying vec2 vUv; varying float vI;
   void main() {
     vI = aPos.w;
     vec3 p = aPos.xyz;
-    float d = length(cameraPosition - p);
+    float d = length(cameraPosition - modelMatrix[3].xyz - p);
     // world size, but never below uMinAng (rad) on screen: a far flare stays a visible point of light
     float s = max(uCore, d * uMinAng) * step(0.001, aPos.w);
-    vec4 mv = viewMatrix * vec4(p, 1.0);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
     mv.xy += position.xy * s;
     vUv = position.xy;
     gl_Position = projectionMatrix * mv;
@@ -198,7 +198,8 @@ export function createFlares(scene, { preset = 'desktop', light = null } = {}) {
     }
     active = 0;
     let lx = 0, ly = 0, lz = 0, lw = 0;
-    const a = aPos.array;
+    const a = aPos.array, o = heads.position, lit = flares.find((f) => f.on);
+    if (lit) o.copy(lit.p);
     for (let i = 0; i < N; i++) {
       const f = flares[i];
       if (!f.on) { a[i * 4 + 3] = 0; continue; }
@@ -214,7 +215,7 @@ export function createFlares(scene, { preset = 'desktop', light = null } = {}) {
       // ignition flash, a steady burn with a magnesium flicker, then it dies down over the last 30 %
       const fl = 0.85 + 0.15 * Math.sin(f.t * 37 + f.seed) * Math.sin(f.t * 23.1 + f.seed * 2.3);
       const bright = Math.min(1, f.t / 0.06 + 0.05) * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1) * fl * (f.t < 0.25 ? 1.35 : 1);
-      a[i * 4] = f.p.x; a[i * 4 + 1] = f.p.y; a[i * 4 + 2] = f.p.z; a[i * 4 + 3] = bright;
+      a[i * 4] = f.p.x - o.x; a[i * 4 + 1] = f.p.y - o.y; a[i * 4 + 2] = f.p.z - o.z; a[i * 4 + 3] = bright;
       f.em.emit(f.p, k < 0.92);   // the smoke stops just before the flare goes out
       active++;
       lx += f.p.x * bright; ly += f.p.y * bright; lz += f.p.z * bright; lw += bright;

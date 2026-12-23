@@ -21,6 +21,8 @@
 // wrong, or one without the formats (FAMILIES), leaves encoder.ok false and every caller on
 // its uncompressed path.
 import * as THREE from 'three';
+import { detectDevice } from './gpu-device.js';
+import { switchedOff } from './switches.js';
 
 const VERT = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
@@ -471,19 +473,21 @@ const made = new WeakMap();
  *   job.copyTo(texture, layer = 0)   a compressedTexture of the same size and levels · job.free()
  */
 export function blockEncoder(renderer, family = 'bc') {
-  if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext) return NONE;
+  if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext || switchedOff('bc', detectDevice())) return NONE;
   let e = made.get(renderer);
   if (!e) { try { e = create(renderer, family); } catch (x) { console.warn('[bc]', x); e = NONE; } made.set(renderer, e); }
   return e;
 }
 /**
- * A decoded picture (ImageBitmap, closed here) on the card with its mip chain, as a source for the encoder. like: colorSpace, flipY.
+ * A decoded picture (ImageBitmap, closed here) on the card with its mip chain, as a source for the encoder or to be drawn as it is.
+ * like: colorSpace, flipY, anisotropy.
  * gentle: in flight, in strips over several frames (2048² in one piece: a frame of 25-30 ms, a 3584² atlas 90 ms).
  */
 export async function uploadPicture(renderer, image, like = {}, gentle = false) {
   const t = new THREE.Texture(image), { width: w, height: h } = image;
   t.colorSpace = like.colorSpace || THREE.NoColorSpace;
   t.flipY = !!like.flipY; t.premultiplyAlpha = !!like.premultiplyAlpha;
+  if (like.anisotropy > 1) t.anisotropy = like.anisotropy;   // (for a picture that is drawn as it is)
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.needsUpdate = true;
   if (!gentle || !image.close || t.flipY || t.premultiplyAlpha || w * h < 512 * 512) renderer.initTexture(t);
@@ -500,7 +504,7 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
       for (const [k, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 4]]) renderer.state.pixelStorei(k, v);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, strip.height, gl.RGBA, gl.UNSIGNED_BYTE, strip);
       strip.close();
-      await new Promise((r) => setTimeout(r, 16));
+      await nextFrame();
     }
     bind();
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -510,6 +514,9 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
   return t;
 }
 const STRIP = 512 * 1024;   // texels a frame
+// one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
+let frames = Promise.resolve();
+const nextFrame = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else

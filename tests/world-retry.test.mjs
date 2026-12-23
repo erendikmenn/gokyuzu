@@ -185,7 +185,7 @@ if (layer === 'visits') {   // a place seen again and again, each time one failu
 // ---- the ground's detail and wave textures, İstanbul's road and coast layer
 if (layer === 'late') {
   net.files.set('core_rgb.json', { x0: 0, z0: 0, sizeX: 4096, sizeZ: 4096 }); net.files.set('core_rgb.png', 'x');
-  const t = await makeTerrain(quality('high', 0)), shared = {}, ground = setupLocalGround(shared, 'http://localhost/l/'), cam = camera(2000, 500, 0);
+  const t = await makeTerrain(quality('high', 0)), shared = {}, ground = setupLocalGround(shared, 'http://localhost/l/', async (picture) => new THREE.Texture(picture)), cam = camera(2000, 500, 0);
   net.log.length = 0; net.down = true;
   const run = async (secs) => { for (let k = 0; k < secs * 2; k++) { ground(cam.position, true, 0.5); t.update(0.5, cam); await seconds(0.5); } };
   await run(60);

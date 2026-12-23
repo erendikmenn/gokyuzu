@@ -115,7 +115,7 @@ const world = { getGroundHeight: (x) => 10 + 0.1 * x, isWater: () => false, isOn
 const w = createWash({ phone: true }), hub = new THREE.Vector3(20, 18, 0), still = new THREE.Vector3();
 let up; for (let i = 0; i < 240; i++) up = w.update(1 / 60, world, hub, still, { rpm: 1, collective: 0.5, speed: 0 });
 const U = w.mesh.material.uniforms;
-check('it lies on the slope under the rotor', near(up, 6) && near(U.uC.value.y, 12) && near(U.uSlope.value.x, 0.1) && near(U.uSlope.value.y, 0) && w.mesh.visible, `${up} ${U.uC.value.y}`);
+check('it lies on the slope under the rotor', near(up, 6) && near(w.mesh.matrixWorld.elements[13], 12) && near(U.uSlope.value.x, 0.1) && near(U.uSlope.value.y, 0) && w.mesh.visible, `${up} ${w.mesh.matrixWorld.elements[13]}`);
 hub.y = 80; for (let i = 0; i < 600; i++) w.update(1 / 60, world, hub, still, { rpm: 1, collective: 0.5, speed: 0 });
 check('it is gone (and not drawn) after climbing away', !w.mesh.visible);
 check('phones draw fewer puffs', createWash({ phone: true }).mesh.geometry.instanceCount < createWash().mesh.geometry.instanceCount / 2);

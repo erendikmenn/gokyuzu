@@ -3,6 +3,7 @@ import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js';
 import { assetUrl, assetData } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
+import { lookedAt } from '../core/flight-log.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { hasFlares } from '../aircraft/display-options.js';
@@ -1000,7 +1001,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const dot = el('i', null, b);
         dot.style.background = `linear-gradient(135deg, ${o.swatch[0]} 50%, ${o.swatch[1]} 50%)`;
         el('span', null, b, o.name);
-        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); cardThumb(list.indexOf(a)); renderControls(); refresh(); });
+        b.addEventListener('click', () => { liveries[a.id] = o.id; lookedAt(a.id, o.id); storageSet(`${STORE_KEY}.liveries`, liveries); sync(); cardThumb(list.indexOf(a)); renderControls(); refresh(); });
         return b;
       });
       function sync() {

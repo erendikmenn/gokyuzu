@@ -10,6 +10,7 @@
 // per species and LOD: 56 MB at high, 23 MB on a phone drawing a few hundred trees).
 import * as THREE from 'three';
 import { textureEncoder, compressModel } from '../core/gpu-bc.js';
+import { nearFirst } from '../core/gpu-device.js';
 import { setAnisotropy } from './city_material.js';
 import { assetData, withRetry, reportLoadFailure, retryIn, AssetLoadError } from '../core/assets.js';
 
@@ -22,7 +23,7 @@ const DEF = { r0: 260, r1: 1900, rShrub: 650, tileRadius: 2300, maxPerSpecies: 4
 /** The runtime changes every tree material gets (also used for the shader pre-warm stand-ins, world index.js). */
 export function prepareTreeMaterial(mat, geo) {
   mat.vertexColors = !!geo.getAttribute('color');
-  if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
+  if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.depthWrite ||= nearFirst(); mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }   // (the file calls the leaf cards see-through: without their depth, whatever is drawn later paints over them)
   return mat;
 }
 

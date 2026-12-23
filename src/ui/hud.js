@@ -595,11 +595,11 @@ export function createHUD(container) {
     }
     toastTop = Math.max(6, toastTop);
     // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
-    if (!ti && !cinematic && visible) {
-      const y0 = root.getBoundingClientRect().top;
+    if (!ti && !cinematic) {   // (with the displays off as well: the assist's line stays)
+      const y0 = root.getBoundingClientRect().top, room = Math.max(70, toast.classList.contains('show') ? toast.offsetHeight + 8 : 0);   // (a long hint takes two or three lines)
       for (const e of root.querySelectorAll('.gka-col .gka-row, .gka-col .on')) {
         const r = e.getBoundingClientRect();
-        if (r.height > 0 && r.top - y0 < toastTop + 70 && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
+        if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
     toast.style.top = `${Math.round(toastTop)}px`;
@@ -1541,7 +1541,7 @@ export function createHUD(container) {
   }
 
   // ---------- messages ----------
-  let toastTimer = 0, chipTimer = 0;
+  let toastTimer = 0, chipTimer = 0, tipDue = 0;
   function showChip(label, value, ms = 1400) {
     chip.textContent = '';
     chip.append(label);
@@ -1582,10 +1582,11 @@ export function createHUD(container) {
         setTimeout(() => {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
-          if (qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
+          const text = qualityHintText();
+          if (!text || qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();
-          hud.showMessage(`${qualityHintText()} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
+          hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
           toast.classList.add('gkh-quality-tip');
         }, 7000);
       }
@@ -1633,6 +1634,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
+      if (now >= tipDue && toast.classList.contains('gkh-quality-tip') && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(); }   // (the assist's line may come up under it)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }

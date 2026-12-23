@@ -97,6 +97,7 @@ async function checkChart(openBeforeTip) {
   await page.evaluate(async open => {
     const { createHUD } = await import('/src/ui/hud.js');
     const { shared } = await import('/src/ui/shared.js');
+    shared.quality = { id: 'medium', label: 'Orta' };   // (the tip stays away on the lowest preset, which a browser without a card gets)
     const hud = createHUD(document.body);
     hud.setAircraft({ id: 'a320neo', spec: { category: 'airliner' } });
     window.chart = on => {
@@ -121,7 +122,60 @@ async function checkChart(openBeforeTip) {
   await page.close();
 }
 
+/** The "game runs slowly" tip: names the preset that is drawn (not the saved one), stays away on the lowest, and never lies on the assist's line. */
+async function checkTip(width, height, view, mode, cueFirst) {
+  const page = await fixture(width, height);
+  await page.clock.install();
+  const at = [engine, width, height, view, mode, cueFirst ? 'line first' : 'tip first'].join(' ');
+  await page.evaluate(async ({ view, mode, cueFirst }) => {
+    localStorage.setItem('gokyuzu.settings', JSON.stringify({ quality: 'ultra' }));
+    const { createHUD } = await import('/src/ui/hud.js');
+    const { shared } = await import('/src/ui/shared.js');
+    const { QUALITY } = await import('/src/core/quality.js');
+    shared.quality = QUALITY.medium;   // (a link: ?quality=medium)
+    const hud = createHUD(document.body), col = document.createElement('div');
+    col.className = 'gka-col'; col.style.cssText = `position:absolute;left:50%;top:${Math.max(58, innerHeight / 2 - 310)}px;transform:translateX(-50%)`;
+    col.innerHTML = '<div class="gka-row"><div class="gka-cue" style="padding:5px 14px">Kalkış: Shift ile gazı biraz artır</div></div>';
+    document.querySelector('.gkh').append(col);
+    window.cue = (on) => { col.firstChild.firstChild.classList.toggle('on', on); col.style.display = on ? '' : 'none'; };
+    window.cue(cueFirst);
+    hud.setAircraft({ id: 'kaan', spec: { category: 'fighter' } });
+    hud.setMode(mode, false);
+    window.frame = () => hud.update({ position: { x: 0, y: 0, z: 0 } }, { view });
+    window.frame();
+  }, { view, mode, cueFirst });
+  await page.clock.fastForward(7100);
+  const notice = page.locator('.gkh-toast.show');
+  assert.match(await notice.textContent(), /şu an: Orta/, at);
+  await page.evaluate(() => window.cue(true));
+  await page.clock.fastForward(300);
+  await page.evaluate(() => window.frame());
+  const [tip, line] = await page.evaluate(() => ['.gkh-toast', '.gka-cue'].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
+  assert.ok(tip.top >= line.bottom || tip.bottom <= line.top, `${at}: tip ${tip.top}–${tip.bottom}, line ${line.top}–${line.bottom}`);
+  await page.close();
+}
+async function checkTipLowest() {
+  const page = await fixture(1280, 720);
+  await page.clock.install();
+  await page.evaluate(async () => {
+    const { createHUD } = await import('/src/ui/hud.js');
+    const { shared } = await import('/src/ui/shared.js');
+    const { showQualityHint } = await import('/src/ui/panels.js');
+    const { QUALITY } = await import('/src/core/quality.js');
+    shared.quality = QUALITY.low;
+    createHUD(document.body).setAircraft({ id: 'kaan', spec: { category: 'fighter' } });
+    window.menuHint = showQualityHint(document.body);
+  });
+  await page.clock.fastForward(8000);
+  assert.equal(await page.locator('.gkh-toast.show').count(), 0, 'the tip shows on the lowest preset');
+  assert.equal(await page.evaluate(() => window.menuHint), null, 'the menu gives the tip on the lowest preset');
+  assert.equal(await page.evaluate(() => localStorage.getItem('gokyuzu.qualityHintSeen')), null);
+  await page.close();
+}
+
 try {
+  await checkTipLowest();
+  for (const [w, h] of [[900, 600], [1280, 720], [1920, 1080]]) for (const view of ['chase', 'cockpit']) for (const mode of ['full', 'compact']) for (const first of [true, false]) await checkTip(w, h, view, mode, first);
   await check(568, 320, 'b737');
   await check(844, 390, 'a320neo');
   await check(1360, 768, 'a320neo');

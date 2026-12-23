@@ -27,11 +27,12 @@
 //               power; overspeed → nose up + less power; terrain / obstacle look-ahead (PULL UP) and a sink floor near the
 //               ground → climb, wings level; gear down near the ground: sink rate limited (assisted flare).
 //   approach    "İnişe geç" or the gear lowered near a runway: the nearest runway end that takes landings (not
-//               departure-only, not a backup runway, long enough); a gate on the extended centreline, then the
-//               localizer and the glide path (3°, or the end's `glideslope`; the flight-director "magnet" acts
-//               when the stick is released: the player steers whenever they want), approach speed held (auto
-//               thrust; moving the lever gives the thrust back), gear / flaps / speedbrake automation, flare +
-//               retard, then idle, autobrake / wheel brakes and the centreline on the roll-out.
+//               departure-only, not a backup runway, long enough, no hill before it); a gate on the extended centreline
+//               (150 m over the ground and the roofs on the way), then the localizer and the glide path (3°, or the
+//               end's `glideslope`; the flight-director "magnet" acts when the stick is released: the player steers
+//               whenever they want), approach speed held (auto thrust; moving the lever gives the thrust back),
+//               gear / flaps / speedbrake automation, flare + retard, then idle, autobrake / wheel brakes and the
+//               centreline on the roll-out.
 // Helicopter: collective raised on the ground → assisted lift-off (the lever rises to the hover collective) and the
 // hover hold (AFCS) at ~8 m; pushing forward for a while hands over to forward flight; near the ground the sink rate is
 // limited (the lever comes up), attitude limits; "İnişe geç" = slow down, hover, coupled vertical descent (not onto water).
@@ -85,6 +86,14 @@ export function landingEnds(runways, minLength = 0) {
   return out;
 }
 
+/** No hill in the end's own glide path on the last 10 km (there is one 5 – 9 km before KSFO 01L / 01R); true without a ground. */
+export function finalClear(world, e) {
+  if (world && world.getGroundHeight) {
+    for (let d = 1000; d <= 10000; d += 250) if (e.elevation + (d + AIM) * e.gsTan - world.getGroundHeight(e.x - e.dx * d, e.z - e.dz * d) < 15) return false;
+  }
+  return true;
+}
+
 /** Runway (end) the point lies on, pointing within 35° of `psi` (take-off roll / roll-out), or null. */
 export function runwayUnder(runways, x, z, psi) {
   let best = null, bestLat = Infinity;
@@ -100,13 +109,13 @@ export function runwayUnder(runways, x, z, psi) {
 
 /**
  * Pick the runway end for "İnişe geç": an end whose final the aircraft is already on (findApproach), else the end with
- * the shortest way to its gate (distance + the turns on the way there, 1 km per 45°).
+ * the shortest way to its gate (distance + the turns on the way there, 1 km per 45°). With a `world`: finalClear only.
  */
-export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600 } = {}) {
+export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, world = null } = {}) {
   const ends = landingEnds(runways, minLength);
   if (!ends.length) return null;
   const onFinal = findApproach(runways, x, z, psi, gate + 6000);
-  if (onFinal && ends.includes(onFinal)) return onFinal;
+  if (onFinal && ends.includes(onFinal) && finalClear(world, onFinal)) return onFinal;
   let best = null, bestCost = Infinity;
   for (const e of ends) {
     const gx = e.x - e.dx * gate, gz = e.z - e.dz * gate;
@@ -114,7 +123,7 @@ export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600 }
     const brg = Math.atan2(gx - x, -(gz - z));
     const turn1 = Math.abs(wrapPi(brg - psi)), turn2 = Math.abs(wrapPi(e.course - brg));
     const cost = d + ((turn1 + turn2) / (45 * DEG)) * 1000;
-    if (cost < bestCost) { bestCost = cost; best = e; }
+    if (cost < bestCost && finalClear(world, e)) { bestCost = cost; best = e; }
   }
   return best;
 }
@@ -176,7 +185,7 @@ class FixedWingAssist {
     const m = this.m;
     if (!this.on || m.crashed || m.wow || m.onGround) { this._emit('noRunway', { why: 'ground' }); return false; }
     const runways = world && world.runways;
-    const rw = runways ? pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway }) : null;
+    const rw = runways ? pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world }) : null;
     if (!rw) { this._emit('noRunway', { why: 'none' }); return false; }
     this.manualApp = false;
     this._startApproach(rw, 'button');
@@ -186,7 +195,7 @@ class FixedWingAssist {
   _startApproach(rw, via) {
     const m = this.m;
     this.app = {
-      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course,
+      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0,
       along: 0, lateral: 0, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, t: 0,
     };
     this.climbout = false;
@@ -390,7 +399,7 @@ class FixedWingAssist {
     if (!this.app && !this.manualApp && sys.gearHandleDown && agl > 60 && world && world.runways && (this.rwT -= dt) <= 0) {
       this.rwT = 1;
       const rw = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 16000);
-      if (rw && landingEnds(world.runways, C.minRunway).includes(rw)) this._startApproach(rw, 'gear');
+      if (rw && landingEnds(world.runways, C.minRunway).includes(rw) && finalClear(world, rw)) this._startApproach(rw, 'gear');
     }
     // ---- targets when the stick is released
     this.relDelayP = 0.8; this.relDelayR = 1.5; this.levelRate = 4 * DEG; this.gSlew = 1 * DEG;
@@ -485,6 +494,20 @@ class FixedWingAssist {
     return false;
   }
 
+  /** The highest ground or roof on the next 6 km of the track. */
+  _topAhead(world, track) {
+    const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track);
+    let top = 0;
+    for (let d = 0; d <= 6000; d += 100) {
+      const x = p.x + sx * d, z = p.z + sz * d;
+      const g = world && world.getGroundHeight ? world.getGroundHeight(x, z) : 0;
+      const o = world && world.getObstacleHeight ? world.getObstacleHeight(x, z) : 0;
+      if (g > top) top = g;
+      if (o > top) top = o;
+    }
+    return top;
+  }
+
   /** Approach guidance (per frame): stage, lateral / vertical targets, speed target, configuration. */
   _approachFrame(dt, world) {
     const m = this.m, a = this.app, C = this.C, ad = m.ad, rw = a.rw;
@@ -544,10 +567,12 @@ class FixedWingAssist {
       vsCmd = -nominal + clamp((g.gsAlt - y) * 0.15, -4, nominal + 1);
     } else {
       // the gate altitude; inside the gate the glide path's height (the final then starts on it), never below 150 m
-      // (250 m outbound)
+      // (250 m outbound); and 150 m over the ground and the roofs ahead
       const gateAlt = rw.elevation + (a.gateDist + AIM) * rw.gsTan;
       let altT = Math.max(Math.min(gateAlt, g.gsAlt), rw.elevation + (a.stage === 'out' ? 250 : 150));
       if (a.goAround) altT = Math.max(altT, gateAlt + 150);
+      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = this._topAhead(world, track); }
+      altT = Math.max(altT, a.top + 150);
       a.gsAlt = altT; a.vert = y - altT;
       vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : 6);
       if (a.goAround && y > altT - 30) a.goAround = false;

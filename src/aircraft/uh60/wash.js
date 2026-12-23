@@ -9,7 +9,7 @@ const VS = /* glsl */`
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed;                         // azimuth, phase, two random numbers
-  uniform float uTime, uLife, uK, uR, uNear; uniform vec3 uC, uVel; uniform vec2 uSlope;
+  uniform float uTime, uLife, uK, uR, uNear; uniform vec3 uVel; uniform vec2 uSlope;
   varying vec2 vUv; varying float vA; varying float vSeed; varying float vUp;
   void main() {
     float rate = 0.8 + 0.4 * aSeed.z;
@@ -20,15 +20,15 @@ const VS = /* glsl */`
     vec2 o = vec2(cos(a), sin(a)) * r - uVel.xz * age * 0.85;
     float size = mix(0.9, 4.4, t) * (0.7 + 0.6 * aSeed.z);
     float up = size * 0.32 + t * t * 2.6 * (0.25 + aSeed.w);      // rolls up at the outer edge
-    vec3 p = vec3(uC.x + o.x, uC.y + dot(uSlope, o) + up, uC.z + o.y);
-    float dCam = length(cameraPosition - p);
+    vec3 p = vec3(o.x, dot(uSlope, o) + up, o.y);                  // (from the mesh, under the rotor: app/smoke.js)
+    float dCam = length(cameraPosition - modelMatrix[3].xyz - p);
     vA = uK * smoothstep(0.0, 0.14, t) * pow(1.0 - t, 1.4) * smoothstep(uNear, uNear * 3.5, dCam);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     vec3 upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     p += (right * position.x + upV * position.y) * size * step(0.004, vA);
     vUv = position.xy; vSeed = aSeed.y * 40.0 + t * 1.6;
     vUp = up + upV.y * position.y * size;                         // height over the ground: soft foot
-    vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
     #include <fog_vertex>
@@ -95,7 +95,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     uTime: { value: 0 }, uLife: { value: 2.3 }, uK: { value: 0 }, uR: { value: radius }, uNear: { value: phone ? 5 : 3 },
-    uC: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uSlope: { value: new THREE.Vector2() },
+    uVel: { value: new THREE.Vector3() }, uSlope: { value: new THREE.Vector2() },
     uCol: { value: new THREE.Vector3(...WASH_KINDS.soil.color) }, uSun: { value: new THREE.Vector3(2.6, 2.4, 2.1) },
     uAmb: { value: new THREE.Vector3(0.32, 0.36, 0.42) },
   }]);
@@ -108,7 +108,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
   mesh.renderOrder = 7;
   mesh.castShadow = mesh.receiveShadow = false;
   mesh.visible = false;
-  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;   // its points are world positions, whatever it hangs on
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;   // (placed in the world by update, whatever it hangs on)
   mesh.userData.ownGeometry = true;                             // (freed with the stand-in: disposeStandIn, src/app/main.js)
   const U = uniforms, col = new THREE.Vector3();
   let k = NaN, kind = 'soil', look = 0;
@@ -129,7 +129,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
       const K = WASH_KINDS[kind], s = first ? 1 : Math.min(1, dt * 1.5);
       U.uK.value += (k * K.amount - U.uK.value) * (first ? 1 : Math.min(1, dt * 3));
       U.uCol.value.lerp(col.set(...K.color), s);
-      U.uC.value.set(p.x, h0, p.z);
+      mesh.matrixWorld.makeTranslation(p.x, h0, p.z);
       U.uVel.value.copy(vel);
       const d = 9;
       U.uSlope.value.set((height(world, p.x + d, p.z) - height(world, p.x - d, p.z)) / (2 * d), (height(world, p.x, p.z + d) - height(world, p.x, p.z - d)) / (2 * d));

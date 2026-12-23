@@ -12,8 +12,9 @@ import { seaColours, seaLook } from './sea.js';
 import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile, streamPace } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
@@ -277,7 +278,7 @@ export async function createTerrain(ctx) {
   // (WebGL only: its patch has no node port)
   const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
-    ? setupLocalGround(shared, localRoot) : null;
+    ? setupLocalGround(shared, localRoot, (picture, like) => uploadPicture(renderer, picture, like, ctx.playable)) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
   let nightRings = null;
@@ -358,7 +359,7 @@ export async function createTerrain(ctx) {
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
   // full: linkTileMeshes() links its programs before that.)
-  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
+  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !switchedOff('terrain', detectDevice()) && !terrainMaterialState.exp
     ? createTerrainBatch({
       renderer, encoder, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
       smallAllocations: smallTerrainArrays(detectDevice()) ? () => ctx.playable === true : null,
@@ -634,7 +635,7 @@ export async function createTerrain(ctx) {
       pos[k * 3] = i * d; pos[k * 3 + 1] = h[s]; pos[k * 3 + 2] = j * d;
       const dx = h[s + 1] - h[s - 1], dz = h[s + NS] - h[s - NS];
       const nx = -dx, ny = 2 * d, nz = -dz;
-      const il = 127 / Math.hypot(nx, ny, nz);
+      const il = 127 / Math.sqrt(nx * nx + ny * ny + nz * nz);   // (hypot: slower, and garbage for every vertex)
       nor[k * 3] = Math.round(nx * il); nor[k * 3 + 1] = Math.round(ny * il); nor[k * 3 + 2] = Math.round(nz * il);
     }
     const low = fieldSink(n, onField), dry = (s) => !(n.wbits[s >> 3] >> (7 - (s & 7)) & 1);   // (the sea stays level)
@@ -808,7 +809,7 @@ export async function createTerrain(ctx) {
     n.lastUsed = frame;
     const d = distTo(n);
     let refine = false;
-    if (n.children) {
+    if (n.splits) {
       // (past 40 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
       const k = longView && d > 40000 ? K * (40000 / d) ** 2 : K;
       const sseG = n.err * k / d;
@@ -965,10 +966,12 @@ export async function createTerrain(ctx) {
   }
 
   const prof = { select: 0, pump: 0, build: 0, evict: 0 };
+  let pace = 1 / 60;
   function step(cam, omni, dt) {
     morphStep = Math.min(dt / 0.35, 1);
-    // per-update budgets scaled to the time since the last one: a frame cap (phones draw 30 fps) keeps the throughput
-    const rate = omni ? 1 : Math.min(3, Math.max(1, dt * 60));
+    // per-update budgets scaled to the usual time between two: a frame cap (phones draw 30 fps) keeps the throughput
+    pace = streamPace(pace, dt);
+    const rate = omni ? 1 : Math.min(3, Math.max(1, pace * 60));
     maxActivations = Math.round(MAX_ACTIVATIONS * rate);
     let t = performance.now(), t2;
     select(cam, omni);

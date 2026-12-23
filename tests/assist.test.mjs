@@ -397,6 +397,10 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     && approachEta({ stage: 'in', along: 5000, lateral: -2000 }, 90) === '≈2 dk' && approachEta({ stage: 'final', dist: 0 }, 0) === '≈20 sn',
   approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90));
   check('Runway choice: short runways (OAK 15/33, 1029 m) are left out for airliners', !sf.some((n) => /KOAK (15|33)$/.test(n)), sf.join(', '));
+  // a hill in the end's own way down (as the one before KSFO 01L / 01R): not picked, unless there is no ground to look at
+  const hill = endOf('sf', 'KSFO 01L'), high = { getGroundHeight: (x, z) => (Math.hypot(x - hill.x + hill.dx * 5500, z - hill.z + hill.dz * 5500) < 900 ? 350 : 4) };
+  const from = [hill.x - hill.dx * 9000, hill.z - hill.dz * 9000, hill.course, { gate: 7000, minLength: 1600 }], onto = (world) => pickRunway(RUNWAYS.sf, ...from.slice(0, 3), { ...from[3], world }).name;
+  check('Runway choice: an end with a hill in its way down is not picked', onto() === 'KSFO 01L' && !/KSFO 01/.test(onto(high)) && sf.includes('KSFO 01L'), `${onto()} → ${onto(high)}`);
 }
 
 // 7. pulling back too long: no stall, no crash (idle and full power)
@@ -835,6 +839,28 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   let a = Infinity, b = Infinity;   // (in turns, the quietest of six: what else runs on the machine hits both)
   for (let k = 0; k < 6; k++) { a = Math.min(a, time(true)); b = Math.min(b, time(false)); }
   check('Cost: 1500 assisted frames take < 2× the plain model (no per-frame allocation, a few trig calls per sub-step)', a < b * 2, `${a.toFixed(0)} ms vs ${b.toFixed(0)} ms`);
+}
+
+// ---- hills and roofs on the way to the final -----------------------------------------------------------------------------
+{
+  // from 9 km beside the final across a ridge (300 m over the runway) or a row of towers that high, hands off
+  const over = (id, kind, side) => {
+    const e = endOf('ist', 'LTFJ 06R'), flat = makeWorld('ist', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    const top = (x, z) => { const lat = Math.abs((x - e.x) * -e.dz + (z - e.z) * e.dx), al = (x - e.x) * -e.dx + (z - e.z) * -e.dz; return lat > 2500 && lat < (kind === 'ridge' ? 5000 : 2900) && al > -6000 && al < 12000 ? e.elevation + 300 : -Infinity; };
+    const world = kind === 'ridge' ? { ...flat, getGroundHeight: (x, z) => Math.max(e.elevation, top(x, z)) } : { ...flat, getObstacleHeight: top };
+    f.reset({ x: e.x - e.dx * 3000 - e.dz * side, z: e.z - e.dz * 3000 + e.dx * side, heading: e.course - Math.sign(side) * Math.PI / 2, altitude: e.elevation + 250 }, world, {});
+    f.setAssist(true);
+    let gap = Infinity;
+    for (let i = 0; i < 900 * 60 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 30) f.assist.requestApproach(world);
+      f.step(1 / 60, st, world);
+      gap = Math.min(gap, f.position.y - top(f.position.x, f.position.z));
+    }
+    return { ok: !f.crashed && f.onGround && gap > 40, say: `${id} ${kind} ${side}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}, ${gap.toFixed(0)} m over it` };
+  };
+  const rs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [over(id, 'ridge', 9000), over(id, 'towers', -9000)]);
+  check('"İnişe geç" across a ridge or a row of towers: over it with room, and down on the runway', rs.every((r) => r.ok), rs.map((r) => r.say).join('; '));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------

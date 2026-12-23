@@ -2,7 +2,7 @@
 // nothing may mark them for a new upload (three would make an empty texture: black trees, black walls).
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
+import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, uploadPicture, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
 
 let bad = 0;
@@ -107,6 +107,18 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
   const plain = compressInto(renderer, encoder, new THREE.Texture(), picture(512));
   await Promise.resolve(); jobs[2].end();
   check('without the question every picture is taken', (await plain).image.width === 512);
+}
+// 6. pictures that arrive together in flight share the frames: one strip at a time, every row of each once
+{
+  const real = globalThis.createImageBitmap, calls = [], gl = new Proxy({}, { get: (_, k) => k === 'texSubImage2D' ? (...a) => calls.push({ at: performance.now(), y: a[3], h: a[5], of: a[8].of }) : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : 1 });
+  globalThis.createImageBitmap = async (of, x, y, width, height) => ({ of, width, height, close() {} });
+  const renderer = { initTexture() {}, getContext: () => gl, properties: { get: () => ({ __webglTexture: {} }) }, state: { activeTexture() {}, bindTexture() {}, pixelStorei() {} } };
+  const pictures = [0, 1, 2].map((id) => ({ id, width: 2048, height: 1024, close() { this.closed = true; } }));
+  await Promise.all(pictures.map((p) => uploadPicture(renderer, p, {}, true)));
+  globalThis.createImageBitmap = real;
+  const later = calls.slice(3).map((c, i) => c.at - calls[i + 2].at), rows = pictures.map((p) => calls.filter((c) => c.of === p).reduce((n, c) => n + c.h, 0));
+  check('three pictures at once: after the first strips one every 16 ms', calls.length === 12 && later.every((d) => d > 12), later.map((d) => d.toFixed(1)).join(' '));
+  check('every row goes up, the pictures are closed', rows.every((n) => n === 1024) && pictures.every((p) => p.closed), rows.join(' '));
 }
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('gpu-bc: ok');

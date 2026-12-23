@@ -42,10 +42,13 @@ export const mapExpStats = { bytes: 0, gpuBytes: 0, files: [] };
 const EXP_ROOT = new URL('../../assets/ist/_exp/', import.meta.url).href;
 export const expUrl = (p) => EXP_ROOT + p;
 
-async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}) {
+async function bitmap(url) {
   const blob = await assetData(url, 'blob');
   mapExpStats.bytes += blob.size; mapExpStats.files.push([url.replace(/^.*\/assets\//, 'assets/'), blob.size]);
-  const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}) {
+  const bmp = await bitmap(url);
   const t = new THREE.Texture(bmp);
   t.flipY = false;
   t.colorSpace = THREE.NoColorSpace;
@@ -94,7 +97,11 @@ export function localGroundRegion({x,z}, current = '') {
 export function localGroundQuality(q) {
   return q?.deviceClass === 'desktop' && (q.id === 'high' || q.id === 'ultra');
 }
-export function setupLocalGround(shared, base) {
+/** upload(picture, like) → a promise of the texture, on the card and ready to draw. The picture is 4096²: 64 MB, 85 with its smaller sizes.
+ *  Left to the first draw it went up in one frame, at the start of a flight and at every change of region; in flight it goes in strips over
+ *  about half a second (gpu-bc.js uploadPicture). (Not in blocks like the other big pictures: its red channel holds two class numbers,
+ *  which must stay exact.) */
+export function setupLocalGround(shared, base, upload) {
   const empty = new THREE.DataTexture(new Uint8Array([0,128,255,0]), 1, 1);
   empty.needsUpdate = true;
   const tex = shared.uExpOv0 = { value: empty };
@@ -112,7 +119,9 @@ export function setupLocalGround(shared, base) {
       // near-zero alpha is lost there: the coast distance read 0 = open sea and Safari showed the city under water.
       const meta = await assetData(base + name + '_rgb.json', 'json');
       if (ticket !== generation) return;
-      const t = await bitmapTexture(base + name + '_rgb.png', { aniso: 4 });
+      const picture = await bitmap(base + name + '_rgb.png');
+      if (ticket !== generation) { picture.close(); return; }
+      const t = await upload(picture, { anisotropy: 4 });
       if (ticket !== generation) { release(t); return; }
       release(tex.value);   // the region flown out of stays on the ground until this one is ready
       tex.value = t;

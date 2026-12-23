@@ -435,7 +435,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     return ok;
   }
   btn.addEventListener('click', (e) => { e.preventDefault(); btn.blur(); requestApproach(); });
-  xBtn.addEventListener('click', (e) => { e.preventDefault(); xBtn.blur(); const a = assist(); if (a) a.cancelApproach(); });
+  xBtn.addEventListener('click', (e) => { e.preventDefault(); xBtn.blur(); const a = assist(); if (a && a.app) trackEvent('assist', { st: 'drop', ac: def && def.id }); if (a) a.cancelApproach(); });   // (its stage: src/core/flight-stats.js)
   tipX.addEventListener('click', (e) => { e.preventDefault(); tipX.blur(); tipOn = false; tip.classList.remove('on'); });
   // the chip: on → the question; off → on at once, but only from the player's own tap (a script's click is not one)
   chipMain.addEventListener('click', (e) => {

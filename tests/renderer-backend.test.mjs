@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCardTime } from '../src/core/card-time.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const B = await import('../src/core/renderer-backend.js');
@@ -189,18 +190,18 @@ check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' &
 {
   const canvas = { width: 1280, height: 720 };
   const r = { domElement: canvas, getPixelRatio: () => 1, shadowMap: { enabled: true }, info: { render: { calls: 1, drawCalls: 300, triangles: 1e6 }, memory: { programs: 90, geometries: 10, textures: 5 } } };
-  let begun = 0;
-  const timer = { kind: 'wg', busy: false, begin() { begun++; return true; }, end() {}, poll: () => -1, reset() {} };
+  let begun = 0, busy = false;
+  const timer = { kind: 'wg', get busy() { return busy; }, begin() { begun++; return busy = true; }, end() {}, poll() { busy = false; return 7; }, reset() {} };
   const nb = { isNode: true, gl: () => null, programCount: () => r.info.memory.programs, drawCalls: () => r.info.render.drawCalls, createGpuTimer: () => timer,
     devFields: () => ({ rb: 'wg', dz: 'r' }), maxTextureSize: () => 8192 };
   const st = { readyAt: 1, t0: 0, quality: { id: 'high', deviceClass: 'desktop' } };
-  const probe = createPerfProbe({ renderer: r, backend: nb, state: st, now: () => 0 });
+  const card = createCardTime(nb.createGpuTimer()), probe = createPerfProbe({ renderer: r, backend: nb, state: st, card, now: () => 0 });
   let ts = 1000;
-  for (let i = 0; i < 62; i++) { probe.gpuBegin('flight'); probe.gpuEnd(); ts += 16.7; probe.frame(ts, 'flight', ts, ts + 1, ts + 2); }
+  for (let i = 0; i < 70; i++) { card.begin(); card.end(); card.read(); ts += 16.7; probe.frame(ts, 'flight', ts, ts + 1, ts + 2); }
   const m = probe.minute();
   check('probe with a node backend: draw calls from backend.drawCalls(), programs from backend.programCount(), mpx from the canvas',
     m.dcl === 300 && m.prg === 90 && m.mpx === '1', `dcl ${m.dcl} prg ${m.prg} mpx ${m.mpx}`);
-  check('probe with a node backend: GPU timer from the backend (sampled 1 frame in 31), kind in pl', begun === 2 && probe.loadFields().gk === 'wg', `begun ${begun}`);
+  check('probe with a node backend: GPU timer from the backend (1 frame in 7, 1 in 35 counted), kind in pl', begun === 10 && m.hg.split('.').reduce((a, b) => a + +b, 0) === 2 && card.ms === 7 && probe.loadFields().gk === 'wg', `begun ${begun}`);
   const d = await probe.deviceFields();
   check('dev fields on WebGPU: rb / dz from the backend, max texture size without a GL context', d.rb === 'wg' && d.dz === 'r' && d.mt === '8' && d.gk === 'wg', JSON.stringify(d));
 }
@@ -223,6 +224,10 @@ check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' &
     }
   }
   check(`default pages: none of ${files.length} shared modules imports three/tsl, three/webgpu or a node-only module`, files.length > 100 && !bad.length, bad.join(' '));
+  // (a name that the shim lacks stops the whole page: `import { X } from 'three'` in any module it reaches)
+  const shim = fs.readFileSync(path.join(ROOT, 'src/core/three-node.js'), 'utf8'), names = new Set([...Object.keys(await import('three/webgpu')), ...[...shim.matchAll(/^export (?:const|function|class) (\w+)/gm)].map((m) => m[1])]), lacks = [];
+  for (const f of files) for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/^import\s*\{([^}]*)\}\s*from\s*'three'/gm)) for (const n of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean)) if (!names.has(n)) lacks.push(`${f} → ${n}`);
+  check('every name taken from three by itself is there on the node pages too', names.size > 300 && !lacks.length, lacks.join(' '));
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gpu = fs.readFileSync(path.join(ROOT, 'gpu.html'), 'utf8');
   check('index.html keeps three.module.js; gpu.html maps three → the node shim and never names three.module.js',
     /"three": "\.\/node_modules\/three\/build\/three\.module\.js"/.test(idx) && !/three\.module\.js/.test(gpu) && /"three": "\.\/src\/core\/three-node\.js"/.test(gpu));

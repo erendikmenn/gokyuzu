@@ -24,6 +24,7 @@ percentiles, long frames, GPU-bound share, simulate / render / GPU ms, draw call
 "Yeni özellikler": the flight summary fields (src/core/flight-stats.js: lv / fu / fm on `fly`, fs / smk / ck on land / crash /
 end, ph / stw / gx / fo on crash): aircraft × livery flights, crash rate and top causes, fuel mode, flares, smoke, crash
 context, cockpit share (snapshot tables feat_*, tab Toplam).
+"Boyalar ve yerler": which aircraft flew in which paint, from where to where, over what, how far and how long (src/core/flight-log.js).
 "Geri dönen oyuncular": retention from the identifier-free visit fields of `open` (d0 / vn / vd / vo,
 src/core/telemetry.js), by cohort day and device. --field KEY lists the values of any beacon field by event type
 (e.g. --field as: the assisted-flight flag).
@@ -227,10 +228,15 @@ def query(row):
     return {k: v[-1] for k, v in parse_qs(q).items()}
 
 
+def whole(s):
+    """A whole number as the game writes it (anybody can send a beacon: '²' is a digit to Python, and int() refuses it, as it does 5000 digits)."""
+    return len(s) < 16 and s.isascii() and s.isdigit()
+
+
 def num(v):
     try:
         x = float(v)
-        return x if x == x else None
+        return x if abs(x) < float('inf') else None   # (nor nan)
     except (TypeError, ValueError):
         return None
 
@@ -450,7 +456,7 @@ def report_landings(beacons, visitors, top):
             f = abs(num(q.get('vs'))) * 196.85
         if f is not None:
             fpm.append(abs(f))
-    stars = Counter(int(q['st']) for q in lands if q.get('st', '').isdigit())
+    stars = Counter(int(q['st']) for q in lands if whole(q.get('st', '')))
     edges = [(0, 120, '<120'), (120, 240, '120-240'), (240, 360, '240-360'), (360, 600, '360-600'), (600, 1e9, '600+')]
     dist = ' · '.join(f'{label} {sum(1 for f in fpm if lo <= f < hi)}' for lo, hi, label in edges)
     runway = sum(1 for q in lands if q.get('rw') == '1')
@@ -636,7 +642,7 @@ def fps_target(q):
     """Frame rate a heartbeat aims at: its `cap` (frame pacing: 30 on phones, 60 on tablets, the player's setting),
     60 for the display rate (cap 0) and for beacons from before the cap was sent (the old loop drew every refresh)."""
     c = q.get('cap') or ''
-    return int(c) if c.isdigit() and int(c) > 0 else 60
+    return int(c) if whole(c) and int(c) > 0 else 60
 
 
 def fps_rel(q):
@@ -692,7 +698,7 @@ def hourly_counts(beacons, visitors, requests, only=None):
                     ist[h].add(vid)
             elif t == 'hb':
                 c[h]['hb'] += 1
-                if (q.get('fps') or '').isdigit():
+                if whole(q.get('fps') or ''):
                     fps[h].append(int(q['fps']))
                     frel[h].append(fps_rel(q))
             elif t == 'takeoff':
@@ -789,7 +795,7 @@ def page_sessions(beacons, visitors):
             continue
         v = visitors[vid]
         fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
-        hbs = [q for _, q, _ in evs if q.get('t') == 'hb' and (q.get('fps') or '').isdigit()]
+        hbs = [q for _, q, _ in evs if q.get('t') == 'hb' and whole(q.get('fps') or '')]
         out.append((vid, f"{v['browser']}/{v['system']}", first, fly, hbs, [q for _, q, _ in evs]))
     return out
 
@@ -843,7 +849,7 @@ def report_platforms(beacons, visitors, requests, min_n=10):
               f"{' · '.join(f'{k} {v}' for k, v in mq.most_common(6))}")
     sw = [r for r in rows if gpu_family(r[2].get('gpu')).startswith('yazılım')]
     if sw:
-        act = [max([int(q.get('a', 0) or 0) for q in r[5] if (q.get('a') or '').isdigit()] + [0]) for r in sw if r[3]]
+        act = [max([int(q.get('a', 0) or 0) for q in r[5] if whole(q.get('a') or '')] + [0]) for r in sw if r[3]]
         print(f"  Yazılımla çizen sayfalar: {len(sw)} ({len({r[0] for r in sw})} kişi; {pct(len(sw), len(rows))} tüm sayfaların) · "
               f"aktif dk medyanı {med(act)} · bildirim gösterilen {sum(1 for r in sw for q in r[5] if q.get('t') == 'gfx' and q.get('ev') == 'sw')}")
     # visitors who loaded the page (/) after the first beacon but never sent one
@@ -917,7 +923,7 @@ def visit_cohorts(firsts):
     back = {k: defaultdict(Counter) for k in (1, 7)}  # D1 / D7: cohort day -> device -> returned that day
     within = defaultdict(Counter)                     # first return within 7 days
     for day, q, kind in firsts:
-        if q.get('vo') == '1' or not q['d0'].isdigit():
+        if q.get('vo') == '1' or not whole(q['d0']):
             continue
         d0 = int(q['d0'])
         cohort = day - dt.timedelta(days=d0)
@@ -1084,7 +1090,112 @@ def report_assist(beacons, visitors, top):
             by[f['dev']].append(f)
         print('    ' + ' · '.join(f"{d} {len(v)} uçuş: kalkış {pct(sum(1 for f in v if f['ground'] and f['to']), sum(1 for f in v if f['ground']))}, pist inişi/kalkış "
                                   f"{sum(f['rw'] for f in v) / max(sum(f['to'] for f in v), 1):.2f}" for d, v in sorted(by.items(), key=lambda kv: -len(kv[1]))))
+    report_approach_crashes(beacons, visitors)
+    report_approach_drops(beacons, visitors)
     report_assist_off(beacons, visitors, top)
+
+
+APP_STAGES = {'gate': 'yaklaşmaya giderken', 'out': 'uzaklaşırken', 'in': 'hizalanırken', 'final': 'son yaklaşmada', 'rollout': 'pistte',
+              'slow': 'yavaşlarken (helikopter)', 'descend': 'alçalırken (helikopter)', 'water': 'suyun üstünde (helikopter)',
+              'blocked': 'yer ararken (helikopter)', 'off': 'yardım bitmişti (son 30 sn)'}   # src/core/flight-stats.js APP_STAGES
+APP_HANDS = {'0': 'çubuğa ve gaza dokunulmamış', 's': 'çubuk', 'l': 'gaz kolu', 'sl': 'çubuk ve gaz kolu', 'a': 'otopilot', 'sa': 'otopilot ve çubuk',
+             'la': 'otopilot ve gaz kolu', 'sla': 'otopilot, çubuk ve gaz kolu'}
+APP_ROTOR = {'slow', 'descend', 'water', 'blocked'}   # the stages of a helicopter (its lever is not looked at: no hands line)
+APP_GAP, APP_HIT = dt.timedelta(seconds=60), dt.timedelta(seconds=3)   # a touchdown and its bounces, and a crash in the roll-out; a crash right at the touchdown
+
+
+def assisted_approaches(beacons, visitors):
+    """How each assisted approach ended: [(visitor, 'crash' | 'land', event)], players only, from the builds that say so
+    (`hn` of src/core/flight-stats.js; older ones send `land` aa=1 but nothing on a crash, and would make every rate look good).
+    Landings of a page within APP_GAP are one approach (bounces), and a crash while the help still brakes (roll-out; a helicopter's
+    let-down), or right at the touchdown, is its outcome. A crash always ends an approach, and any other crash is one of its own."""
+    out, last = [], {}
+    for at, vid, sid, q in sorted(real_events(beacons, visitors, {'crash', 'land'}), key=lambda e: (e[0], num(e[3].get('n')) or 0)):   # (the log's times are whole seconds)
+        if not q.get('hn'):
+            continue
+        kind, prev = q['t'], last.get(sid)
+        off = kind == 'crash' and q.get('aa') == 'off' and prev and out[prev[1]][2].get('aa') == '1'   # (a good landing, power up, and then)
+        gap = APP_GAP if kind == 'land' or q.get('aa') in ('rollout', 'descend') else APP_HIT
+        i = prev[1] if prev and at - prev[0] <= gap and not off else len(out)
+        if i == len(out):
+            out.append((vid, kind, q))
+        elif kind == 'crash':
+            out[i] = (vid, kind, q)
+        if kind == 'crash':
+            last.pop(sid, None)
+        else:
+            last[sid] = (at, i)
+    return out
+
+
+def by_people(pairs, min_people=5):
+    """[(name, count)] of (visitor, name) pairs, most first; names of fewer than `min_people` visitors together as "diğer",
+    and that left out when it is such a group itself (or the only one)."""
+    who, n = defaultdict(set), Counter()
+    for vid, name in pairs:
+        who[name].add(vid)
+        n[name] += 1
+    big = [(k, c) for k, c in n.most_common() if len(who[k]) >= min_people and k != 'diğer']
+    rest = [k for k in n if k not in dict(big)]
+    return big + ([('diğer', sum(n[k] for k in rest))] if big and rest and len(set().union(*(who[k] for k in rest))) >= min_people else [])
+
+
+def shares_by_people(pairs, min_people=5):
+    """by_people as percentages of the names shown ('' when only one is and there are others: the rest would give a small group away)."""
+    pairs = list(pairs)
+    rows = by_people(pairs, min_people)
+    if len({k for _, k in pairs}) == 1 and rows:
+        return f'{rows[0][0]} %100'
+    return ' · '.join(f'{k} %{share(c, sum(n for _, n in rows)):.0f}' for k, c in rows) if len(rows) > 1 else ''
+
+
+def share_of_people(yes, no, min_people=5):
+    """The share of `yes` in yes + no (lists with a visitor per case) as a text, or None when either side is 1 to
+    `min_people` - 1 visitors: the share would tell about them."""
+    a, b = len(set(yes)), len(set(no))
+    return None if 0 < a < min_people or 0 < b < min_people or not a + b else pct(len(yes), len(yes) + len(no))
+
+
+def report_approach_crashes(beacons, visitors, min_people=5):
+    """The assisted approach ("İnişe geç", the gear lowered near a runway, a helicopter's hover hold let down): how it ended by engines, and of the crashes `aa`
+    the stage, `rd` km to the runway, `hn` who had the controls in the last 10 s, next to the same of the landings. The help is to
+    be better than none with dead engines too. A crash after the help had ended (`off`) is told apart: landings after it are
+    counted there too. Nothing about fewer than `min_people` players."""
+    ap = assisted_approaches(beacons, visitors)
+    on = lambda kind, q: q.get('aa') == '1' if kind == 'land' else q.get('aa') != 'off'   # flying at the end
+    crashed = [(v, q) for v, k, q in ap if k == 'crash']
+    if len({v for v, _ in crashed}) < min_people:
+        return
+    line = lambda pairs: ' · '.join(f'{k} {n}' for k, n in by_people(pairs, min_people)) or '-'
+    print(f'\nYaklaşma yardımı ("İnişe geç", piste yakın tekerlek açma, helikopteri askıdan indirme): düşen yaklaşmalar')
+    print(f"  aşama: {line((v, APP_STAGES.get(q.get('aa'), 'diğer')) for v, q in crashed)}")
+    print(f"  piste km: {line((v, q['rd'] if q['rd'] in ('0-2', '2-5', '5-15', '15+') else 'diğer') for v, q in crashed if q.get('rd'))}")
+    rotor = lambda q: q.get('ac') == 'uh60' or q.get('aa') in APP_ROTOR
+    auto = lambda q: 'a' in q['hn'] and q['hn'] in APP_HANDS   # (the autopilot flew it)
+    for k, name in (('crash', 'düşenlerde'), ('land', 'inenlerde')):   # (fixed wing with the help flying: a helicopter's lever is not looked at)
+        rows = [(v, APP_HANDS.get(q['hn'], 'diğer')) for v, kind, q in ap if kind == k and on(k, q) and not rotor(q)]
+        if len({v for v, _ in rows}) >= min_people:
+            print(f'  son 10 sn kumanda, {name}: {line(rows)}')
+    help_ = lambda eo: lambda k, q: on(k, q) and not rotor(q) and not auto(q) and (q.get('eo') or '') == eo
+    for want, name in ((help_(''), 'yardım sürerken, motorlar çalışıyor'), (help_('p'), 'yardım sürerken, bir motor durmuş'), (help_('a'), 'yardım sürerken, bütün motorlar durmuş'),
+                       (lambda k, q: on(k, q) and not rotor(q) and auto(q), 'otopilot uçururken'), (lambda k, q: on(k, q) and rotor(q), 'helikopter (askıda alçalma da sayılır)'),
+                       (lambda k, q: not on(k, q), 'yardım biteli 30 sn olmamış')):
+        c, l = ([v for v, kind, q in ap if kind == k and want(kind, q)] for k in ('crash', 'land'))
+        if len({*c, *l}) >= min_people:
+            x = share_of_people(c, l, min_people)
+            print(f"  {name}: {len(c) + len(l)} yaklaşma, " + (f'{x} düştü' if x else f'düşen ya da inen {min_people} kişiden az'))
+
+
+def report_approach_drops(beacons, visitors, min_people=5):
+    """Assisted approaches the player ended: the ✕ (`assist` st=drop) or the whole assisted flight switched off in the middle of one
+    (st=off with `aa`): at what stage `aa` and how far from the runway `rd`. Nothing about fewer than `min_people` players."""
+    ev = [(vid, q) for _, vid, _, q in real_events(beacons, visitors, {'assist'}) if q.get('aa') and q.get('st') in ('drop', 'off')]
+    for st, name in (('drop', '✕ ile bırakılan yaklaşmalar'), ('off', 'yaklaşırken çipten kapatılan destekli uçuş')):   # (no totals: the rest would give a small group away)
+        X = [(v, q) for v, q in ev if q['st'] == st]
+        stage, km = (' · '.join(f'{k} {n}' for k, n in by_people(p, min_people)) for p in (
+            [(v, APP_STAGES.get(q['aa'], 'diğer')) for v, q in X], [(v, q['rd'] if q['rd'] in ('0-2', '2-5', '5-15', '15+') else 'diğer') for v, q in X if q.get('rd')]))
+        if stage or km:
+            print(f"  Yaklaşma yardımı, {name}: aşama: {stage or '-'} · piste km: {km or '-'}")
 
 
 def report_assist_off(beacons, visitors, top):
@@ -1190,12 +1301,52 @@ def report_comeback(beacons, visitors, top):
 # summary (fs, smk, ck) is read from the session's last land / crash / end (highest n: `end` may come twice after the
 # back-forward cache, or never when the page is killed). Pages without lv (older builds) are left out. Every value is
 # checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
+# places of src/core/flight-log.js by code (`vp`, `ub`, `ap`): airports, landmarks, cities; tests/flight-log.test.mjs holds this list to the maps
+VISIT_TR = {
+    'KSFO': 'San Francisco Havalimanı', 'KOAK': 'Oakland', 'KNGZ': 'Alameda Hava Üssü', 'LTFM': 'İstanbul Havalimanı', 'LTFJ': 'Sabiha Gökçen',
+    'LTBA': 'Atatürk Havalimanı', 'LTAC': 'Ankara Esenboğa', 'LTBJ': 'İzmir Adnan Menderes', 'LTBL': 'İzmir Çiğli', 'LCEN': 'Lefkoşa Ercan',
+    'LCGK': 'Geçitkale', 'LTAB': 'Ankara Güvercinlik', 'LTAD': 'Ankara Etimesgut', 'LTAE': 'Ankara Mürted', 'LTAF': 'Adana Şakirpaşa',
+    'LTAG': 'Adana İncirlik', 'LTAH': 'Afyon', 'LTAI': 'Antalya', 'LTAJ': 'Gaziantep', 'LTAL': 'Kastamonu', 'LTAN': 'Konya', 'LTAO': 'Malatya Tulga',
+    'LTAP': 'Amasya Merzifon', 'LTAR': 'Sivas Nuri Demirağ', 'LTAS': 'Zonguldak Çaycuma', 'LTAT': 'Malatya Erhaç', 'LTAU': 'Kayseri Erkilet',
+    'LTAV': 'Eskişehir Sivrihisar', 'LTAW': 'Tokat', 'LTAY': 'Denizli Çardak', 'LTAZ': 'Nevşehir Kapadokya', 'LTBD': 'Aydın Çıldır',
+    'LTBF': 'Balıkesir Merkez', 'LTBG': 'Balıkesir Bandırma', 'LTBH': 'Çanakkale', 'LTBI': 'Eskişehir', 'LTBN': 'Kütahya', 'LTBO': 'Uşak',
+    'LTBP': 'Yalova', 'LTBQ': 'Kocaeli Cengiz Topel', 'LTBR': 'Bursa Yenişehir', 'LTBS': 'Muğla Dalaman', 'LTBT': 'Manisa Akhisar',
+    'LTBU': 'Tekirdağ Çorlu', 'LTBV': 'Bodrum Imsık', 'LTBW': 'İstanbul Hezarfen', 'LTBX': 'İstanbul Samandıra', 'LTBY': 'Eskişehir Hasan Polatkan',
+    'LTBZ': 'Kütahya Zafer', 'LTCA': 'Elazığ', 'LTCB': 'Ordu-Giresun', 'LTCC': 'Diyarbakır', 'LTCD': 'Erzincan', 'LTCE': 'Erzurum', 'LTCF': 'Kars',
+    'LTCG': 'Trabzon', 'LTCI': 'Van', 'LTCJ': 'Batman', 'LTCK': 'Muş', 'LTCL': 'Siirt', 'LTCM': 'Sinop', 'LTCN': 'Kahramanmaraş', 'LTCO': 'Ağrı',
+    'LTCP': 'Adıyaman', 'LTCR': 'Mardin', 'LTCS': 'Şanlıurfa', 'LTCT': 'Iğdır', 'LTCU': 'Bingöl', 'LTCV': 'Şırnak', 'LTCW': 'Yüksekova',
+    'LTDA': 'Hatay', 'LTDB': 'Çukurova', 'LTFA': 'İzmir Kaklıç', 'LTFB': 'Selçuk Efes', 'LTFC': 'Isparta', 'LTFD': 'Balıkesir Koca Seyit',
+    'LTFE': 'Milas-Bodrum', 'LTFG': 'Gazipaşa-Alanya', 'LTFH': 'Samsun Çarşamba', 'LTFK': 'Gökçeada', 'LTFL': 'Keşan', 'LTFN': 'Isparta Kılıç',
+    'LTFO': 'Rize-Artvin', 'LTBK': 'İzmir Gaziemir',
+    'ggb': 'Golden Gate', 'baybr': 'Bay Bridge', 'sfmerkez': 'San Francisco merkezi', 'alcatraz': 'Alcatraz', 'sutro': 'Sutro Kulesi',
+    'oakliman': 'Oakland Limanı', 'treasure': 'Treasure Island', 'angel': 'Angel Adası', 'tarihiyar': 'Tarihî Yarımada', 'kizkulesi': 'Kız Kulesi',
+    'camlica': 'Çamlıca', 'levent': 'Levent', 'bogazici': '15 Temmuz Köprüsü', 'fsm': 'Fatih Sultan Mehmet Köprüsü',
+    'yss': 'Yavuz Sultan Selim Köprüsü', 'galatakop': 'Galata Köprüsü', 'ataturkko': 'Atatürk Köprüsü', 'halicmetr': 'Haliç Metro Köprüsü',
+    'halickop': 'Haliç Köprüsü', 'adalar': 'Adalar', 'anitkabir': 'Anıtkabir', 'osmangazi': 'Osmangazi Köprüsü', 'cank1915': '1915 Çanakkale Köprüsü',
+    'adana': 'Adana', 'adiyaman': 'Adıyaman', 'afyonkara': 'Afyonkarahisar', 'agri': 'Ağrı', 'amasya': 'Amasya', 'ankara': 'Ankara',
+    'antalya': 'Antalya', 'artvin': 'Artvin', 'aydin': 'Aydın', 'balikesir': 'Balıkesir', 'bilecik': 'Bilecik', 'bingol': 'Bingöl',
+    'bitlis': 'Bitlis', 'bolu': 'Bolu', 'burdur': 'Burdur', 'bursa': 'Bursa', 'canakkale': 'Çanakkale', 'cankiri': 'Çankırı', 'corum': 'Çorum',
+    'denizli': 'Denizli', 'diyarbaki': 'Diyarbakır', 'edirne': 'Edirne', 'elazig': 'Elazığ', 'erzincan': 'Erzincan', 'erzurum': 'Erzurum',
+    'eskisehir': 'Eskişehir', 'gaziantep': 'Gaziantep', 'giresun': 'Giresun', 'gumushane': 'Gümüşhane', 'hakkari': 'Hakkâri', 'antakya': 'Antakya',
+    'isparta': 'Isparta', 'mersin': 'Mersin', 'istanbul': 'İstanbul', 'izmir': 'İzmir', 'kars': 'Kars', 'kastamonu': 'Kastamonu',
+    'kayseri': 'Kayseri', 'kirklarel': 'Kırklareli', 'kirsehir': 'Kırşehir', 'izmit': 'İzmit', 'konya': 'Konya', 'kutahya': 'Kütahya',
+    'malatya': 'Malatya', 'manisa': 'Manisa', 'kahramanm': 'Kahramanmaraş', 'mardin': 'Mardin', 'mugla': 'Muğla', 'mus': 'Muş',
+    'nevsehir': 'Nevşehir', 'nigde': 'Niğde', 'ordu': 'Ordu', 'rize': 'Rize', 'adapazari': 'Adapazarı', 'samsun': 'Samsun', 'siirt': 'Siirt',
+    'sinop': 'Sinop', 'sivas': 'Sivas', 'tekirdag': 'Tekirdağ', 'tokat': 'Tokat', 'trabzon': 'Trabzon', 'tunceli': 'Tunceli',
+    'sanliurfa': 'Şanlıurfa', 'usak': 'Uşak', 'van': 'Van', 'yozgat': 'Yozgat', 'zonguldak': 'Zonguldak', 'aksaray': 'Aksaray', 'bayburt': 'Bayburt',
+    'karaman': 'Karaman', 'kirikkale': 'Kırıkkale', 'batman': 'Batman', 'sirnak': 'Şırnak', 'bartin': 'Bartın', 'ardahan': 'Ardahan',
+    'igdir': 'Iğdır', 'yalova': 'Yalova', 'karabuk': 'Karabük', 'kilis': 'Kilis', 'osmaniye': 'Osmaniye', 'duzce': 'Düzce', 'bodrum': 'Bodrum',
+    'marmaris': 'Marmaris', 'fethiye': 'Fethiye', 'alanya': 'Alanya', 'kusadasi': 'Kuşadası', 'cesme': 'Çeşme', 'lefkosa': 'Lefkoşa',
+    'girne': 'Girne', 'gazimagus': 'Gazimağusa', 'agridagi': 'Ağrı Dağı', 'suphandag': 'Süphan Dağı', 'kackardag': 'Kaçkar Dağı',
+    'erciyesda': 'Erciyes Dağı', 'hasandagi': 'Hasan Dağı', 'uludag': 'Uludağ', 'nemrutdag': 'Nemrut Dağı', 'munzurdag': 'Munzur Dağları',
+    'kapadokya': 'Kapadokya', 'pamukkale': 'Pamukkale', 'gokceada': 'Gökçeada', 'bozcaada': 'Bozcaada', 'marmaraad': 'Marmara Adası',
+}
 # livery ids of the aircraft's liveries.json (a new paint needs a line here, or it is counted as 'other')
 LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk Yıldızları',
              'panterler': 'Panterler', '50yil': '50. Yıl', 'ataturk': 'Atatürk', '60yil': '60. Yıl', 'nato70': 'NATO 70',
              'panter': 'Panter', 'kamuflaj': 'Kamuflaj',
              'kaplan2016': 'Kaplan 2016', 'ayyildiz': 'Ay yıldızlı kaplan', 'soloturkgri': 'SoloTürk, gri', 'gri': '192 Filo gri',
-             'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'other': 'diğer'}
+             'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'kkk': 'Kara Kuvvetleri', 'other': 'diğer'}
 CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolektif', 'gearup': 'takım kapalı', 'water': 'suya',
             'hard': 'sert iniş', 'wing': 'kanat yere', 'rollover': 'devrilme', 'inverted': 'ters dönme', 'nose': 'burun',
             'obstacle': 'engel', 'belly': 'gövde', 'tail': 'kuyruk', 'terrain': 'arazi', 'dive': 'dalış', 'num': 'sayısal hata',
@@ -1489,11 +1640,11 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
         first = next((q for _, q, _ in evs if q.get('t') == 'open'), {})
         hbs = [q for _, q, _ in evs if q.get('t') == 'hb']
         start, end = evs[0][0], evs[-1][0]
-        minutes = max(float(q.get('m', 0) or 0) for _, q, _ in evs)
-        active = max([int(q.get('a', 0) or 0) for _, q, _ in evs] + [0])
-        fps = [int(q['fps']) for q in hbs if q.get('fps', '').isdigit()]
-        rel = [fps_rel(q) for q in hbs if q.get('fps', '').isdigit()]
-        caps = Counter(int(q['cap']) if (q.get('cap') or '').isdigit() else None for q in hbs if q.get('fps', '').isdigit())
+        minutes = max(num(q.get('m')) or 0 for _, q, _ in evs)
+        active = max([int(q['a']) for _, q, _ in evs if whole(q.get('a') or '')] + [0])
+        fps = [int(q['fps']) for q in hbs if whole(q.get('fps', ''))]
+        rel = [fps_rel(q) for q in hbs if whole(q.get('fps', ''))]
+        caps = Counter(int(q['cap']) if whole(q.get('cap') or '') else None for q in hbs if whole(q.get('fps', '')))
         kinds = [q.get('t') for _, q, _ in evs]
         tut = [q for _, q, _ in evs if q.get('t') == 'tut']
         sessions.append({
@@ -1555,8 +1706,11 @@ VALUE_EDGES = {   # scalar fields binned by the report: hb (per minute) and pl (
     'gm': [128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096], 'hp': [64, 128, 192, 256, 384, 512, 768, 1024, 1536],
     'lw': LOAD_EDGES, 'la': LOAD_EDGES, 'lp': LOAD_EDGES, 'lt': LOAD_EDGES,
     'h30': [0, 1, 2, 3, 5, 10, 20, 50, 100], 'pg': [0, 1, 2, 5, 10, 20, 50, 100],
+    **{k: [*range(0, 200, 20), *range(200, 600, 50), 600, 700, 800, 1000, 1500, 2000, 3000] for k in ('gst', 'gsv', 'gsr')},   # (sent in steps of 10)
 }
 HB_VALUES, PL_VALUES = ('dcl', 'tri', 'gm', 'hp'), ('lw', 'la', 'lp', 'lt', 'h30', 'pg')
+# what `gm` is made of (`gs` = textures.vertices.targets, MB; `geo` and `tx` are counts)
+MEMORY_PARTS = (('gst', 'doku'), ('gsv', 'köşe verisi'), ('gsr', 'hedef'))
 WG_FLAGS = (('wg', 'navigator.gpu'), ('wa', 'adaptör'), ('wd', 'cihaz'), ('wfb', 'yedek'), ('t', 'timestamp-query'),
             ('b', 'BC'), ('e', 'ETC2'), ('a', 'ASTC'), ('h', 'shader-f16'), ('tq', 'WebGL zaman sorgusu'), ('cc', 'kırpma denetimi'))
 # causes of the ≥ 50 ms frames (`jc`, CAUSES of perf-telemetry.js); builds before 22 Dec 2026 sent the first three, their
@@ -1574,7 +1728,7 @@ def grid(s, n):
     """A grid field ('3.0.2', trailing zero bins left out) as n counts; anything malformed counts as empty."""
     out = [0] * n
     for i, x in enumerate(str(s or '').split('.')[:n]):
-        if x.isdigit():
+        if whole(x):
             out[i] = int(x)
     return out
 
@@ -1613,6 +1767,12 @@ def value_bin(key, v):
     return bisect.bisect_left(edges, x)
 
 
+def memory_parts(q):
+    """`gs` of a heartbeat as three numbers (MB: textures, vertices, targets); None when absent or malformed."""
+    m = re.fullmatch(r'([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})', str(q.get('gs') or ''))
+    return [int(x) for x in m.groups()] if m else None
+
+
 def perf_class(op, evs, visitor):
     """Performance group of a page: phone / tablet by system (WebKit vs the rest), desktops by the GPU tier of the
     `open` device class (dc kind/os/tier); without dc (old builds) the device kind and '?'."""
@@ -1643,7 +1803,7 @@ def wg_flags(q):
 
 def new_perf():
     return {'min': 0, 'fl': 0, 'lost': 0, 'j50': 0, 'j100': 0, 'gb': 0, 'g': {k: [] for k in GRIDS}, 'jc': [], 'cp': [], 'md': [],
-            'fz': 0, 'fzm': [], 'lks': 0, 'dof': [], 'sc': [], 'sl': [], 'il': [], 'v': {k: [] for k in VALUE_EDGES},
+            'fz': 0, 'fzm': [], 'fzc': [], 'lks': 0, 'dof': [], 'sc': [], 'sl': [], 'il': [], 'v': {k: [] for k in VALUE_EDGES},
             'pf': [], 'pj': [], 'jp': [], 'pm': [], 'p9': [], 'cpu': []}   # pm / p9: sums of the minutes' tenths of a ms, then the number of minutes
 
 
@@ -1654,8 +1814,9 @@ def perf_add_hb(p, q):
             add_into(p['g'][k], grid(q[k], len(GRIDS[k]) + 1))
     for k in ('j50', 'j100', 'gb', 'fz'):
         p[k] += int(num(q.get(k)) or 0)
-    if q.get('jc'):
-        add_into(p['jc'], grid(q['jc'], len(CAUSE_TR)))
+    for k in ('jc', 'fzc'):   # causes of the long frames, of the freezes (since 24 Dec 2026)
+        if q.get(k):
+            add_into(p[k], grid(q[k], len(CAUSE_TR)))
     for k, n in (('sc', len(SCENE_TR)), ('sl', len(SCENE_TR)), ('il', 3), ('pf', len(PLACE_TR)), ('pj', len(PLACE_TR)), ('jp', len(PART_TR))):
         if q.get(k):
             add_into(p[k], grid(q[k], n))
@@ -1673,8 +1834,8 @@ def perf_add_hb(p, q):
         add_into(p['cp'], grid(q['cp'], 4))
     if q.get('md'):
         add_into(p['md'], grid(q['md'], 3))
-    for k in HB_VALUES:
-        b = value_bin(k, q.get(k))
+    for k, x in [(k, q.get(k)) for k in HB_VALUES] + list(zip((k for k, _ in MEMORY_PARTS), memory_parts(q) or ())):
+        b = value_bin(k, x)
         if b is not None:
             add_into(p['v'][k], [0] * b + [1])
 
@@ -1694,7 +1855,7 @@ def perf_merge(dst, src):
         dst[k] += src.get(k, 0)
     for k in GRIDS:
         add_into(dst['g'][k], src.get('g', {}).get(k, []))
-    for k in ('jc', 'cp', 'md', 'fzm', 'dof', 'sc', 'sl', 'il', 'pf', 'pj', 'jp', 'pm', 'p9', 'cpu'):
+    for k in ('jc', 'fzc', 'cp', 'md', 'fzm', 'dof', 'sc', 'sl', 'il', 'pf', 'pj', 'jp', 'pm', 'p9', 'cpu'):
         add_into(dst[k], src.get(k, []))
     for k in VALUE_EDGES:
         add_into(dst['v'][k], src.get('v', {}).get(k, []))
@@ -1727,7 +1888,7 @@ def perf_tables(events):
             perf_add_hb(pf[cls], q)
         elif t == 'pl':
             perf_add_pl(pf[cls], q)
-            if q.get('bt'):
+            if whole(q.get('bt') or ''):
                 env[f"pil {q['bt']}–{int(q['bt']) + 25} %"] += 1
             if q.get('ch') in ('0', '1'):
                 env['şarjda' if q['ch'] == '1' else 'pilde'] += 1
@@ -1767,6 +1928,8 @@ def perf_row(p):
         'g50': q('hg', CPU_EDGES, .5, 10), 'g95': q('hg', CPU_EDGES, .95, 10), 'gn': sum(g['hg']),
         'dcl': grid_quantile(v['dcl'], VALUE_EDGES['dcl'], .5), 'tri': grid_quantile(v['tri'], VALUE_EDGES['tri'], .5),
         'gm50': grid_quantile(v['gm'], VALUE_EDGES['gm'], .5), 'gm95': grid_quantile(v['gm'], VALUE_EDGES['gm'], .95),
+        # the parts of the GPU memory (p50, p95), and the minutes that sent them (fewer than `min` while older builds are played)
+        **{name: [grid_quantile(v[k], VALUE_EDGES[k], pp) for k, _ in MEMORY_PARTS] for name, pp in (('gs', .5), ('gs95', .95))}, 'gsn': sum(v['gst']),
         'hp50': grid_quantile(v['hp'], VALUE_EDGES['hp'], .5),
         'press': share(cp[2] + cp[3], sum(cp)) if sum(cp) else None,
         'jc': [share(x, sum(jc)) for x in jc] if sum(jc) else [None] * len(CAUSE_TR),
@@ -1786,6 +1949,15 @@ def perf_row(p):
 
 def rnd(x, d=1):
     return None if x is None else round(x, d)
+
+
+def print_memory(rows, min_n, width):
+    """What the GPU memory is made of: one line per (label, perf_row) with at least min_n minutes that sent it."""
+    rows = [(k, r) for k, r in rows if r['gsn'] >= min_n]
+    if rows:
+        print('  GPU belleği nelerden oluşuyor (MB, her biri kendi medyanı; hedef = gölge haritaları, ara geçişler ve ekranın kendisi):')
+    for k, r in rows:
+        print(f"    {k[:width - 1]:<{width}}" + ' · '.join(f'{n} {x:.0f}' for (_, n), x in zip(MEMORY_PARTS, r['gs'])) + f" ({r['gsn']} dk)")
 
 
 def report_perf(beacons, visitors, min_n=5):
@@ -1812,6 +1984,7 @@ def report_perf(beacons, visitors, min_n=5):
               f"{f(r['tri'], 0):>7}{f(r['gm50'], 0):>7}{f(r['hp50'], 0):>6}{f(r['press'], 0):>6}{lost:>6}")
     print('  (geç% = hedef kare süresinin 1,35 katından uzun kareler; GPU% = kare döngüsünün işi kısayken geç kalan kareler (GPU / bileşimci ya da döngü dışı iş); '
           'ısı% = basınç ölçümünde serious / critical payı; kayıp = 100 uçuşta bağlam kaybı)')
+    print_memory([(perf_class_tr(k), perf_row(p)) for k, p in rows], min_n, 26)
     print('  Yükleme (pl, medyan sn) ve uzun kare nedenleri:')
     for k, p in rows:
         r = perf_row(p)
@@ -1826,7 +1999,8 @@ def report_perf(beacons, visitors, min_n=5):
         print('  Takılma ayrıntısı (saatte 1 sn+ donma, en uzunu; 30 fps kilidinde geçen süre; geç kare payı sahneye göre; 10 dk’da 100 ms+ geciken tuş):')
         for k, p, r in shown:
             worst = max((s for s, n in zip(FREEZE_S, p['fzm']) if n), default=None)
-            print(f"    {perf_class_tr(k)[:25]:<26}donma {f(r['fzh'], 1)}/sa{f' (en uzun {worst} sn+)' if worst else ''} · kilit {f(r['lk'], 0)} % · "
+            why = ', '.join(f'{n} {x}' for n, x in zip(CAUSE_TR, p['fzc']) if x)
+            print(f"    {perf_class_tr(k)[:25]:<26}donma {f(r['fzh'], 1)}/sa{f' (en uzun {worst} sn+' + (f'; {why}' if why else '') + ')' if worst else ''} · kilit {f(r['lk'], 0)} % · "
                   + ' · '.join(f'{n} {x:.0f} %' for n, x in zip(SCENE_TR, r['scl']) if x is not None)
                   + f" · geç tuş {f(r['il10'], 1)} · ölçek bırakıldı {f(r['dof'][0], 0)} % dk · hafif sahne {f(r['dof'][1], 0)} % dk")
     if wg:
@@ -1890,6 +2064,7 @@ SAFARI_TR = {'old': 'Safari 17 ve eskisi', 'c': 'başka tarayıcı', 'w': 'uygul
 STALL_TR = {'12': 'kart yanıt vermedi (12 sn+ donma)', '5': '5–12 sn donma', '2': '2–5 sn donma', '0': 'donma yok'}
 PROCESS_TR = {'1': 'tarayıcının grafik süreci kapandı', '0': 'yalnız oyunun bağlamı'}
 PROGRAMS_TR = {'0': '0', '1': '1–4', '5': '5–19', '20': '20+'}
+RELOAD_TR = {'1': 'tarayıcı görüntüyü geri vermişti', '0': '6 sn beklendi, geri vermemişti'}   # gfx ev=reload `bk`
 UPLOAD_TR = {'0': '< 10 MB', '10': '10–50 MB', '50': '50–200 MB', '200': '200+ MB'}
 
 
@@ -1955,6 +2130,7 @@ def report_phones(beacons, visitors, min_people=5, min_n=15):
             print(f"  {k[:47]:<48}{len(p['who']):>5}{r['min']:>6}{f(r['f50']):>6}{f(r['f95']):>6}{f(r['f99'], 0):>6}{f(r['late'], 0):>6}{f(r['j50m'], 1):>8}"
                   f"{f(r['s95']):>7}{f(r['r95']):>7}{f(r['dcl'], 0):>6}{f(r['tri'], 0):>7}{f(r['gm50'], 0):>7}{lost:>7}")
     rows = [(k, p, perf_row(p)) for (t, k), p in sorted(groups.items(), key=lambda kv: kv[0][1]) if t in ('Cihaz', 'Yonga × kalite')]
+    print_memory([(k, r) for k, _, r in rows], min_n, 48)
     if any(p['pm'] for _, p, _ in rows):
         print('  Benzetim adımının dökümü (ms: ortalama / dakikaların p95 ortalaması) · uzun karede en çok süren parça · 1000 karede 50 ms+ kare yere göre · işlemci sınıfı 1–5:')
         for k, p, r in rows:
@@ -1969,8 +2145,9 @@ def report_phones(beacons, visitors, min_people=5, min_n=15):
 
 def report_losses(beacons, visitors, min_people=5):
     """What happened in the ten seconds before a graphics loss (gfx lost: wb bits, wh, wu, wp), where the game was (wl) and
-    what came after (ev=back: s; ev=restored gp: the browser's whole graphics process had gone)."""
-    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'ws': Counter(), 'gp': Counter(), 'ip': Counter(), 'known': 0, 'back': []})
+    what came after (ev=back: s; ev=restored gp: the browser's whole graphics process had gone; ev=reload bk: the browser
+    had given the picture back when the page started again)."""
+    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'ws': Counter(), 'gp': Counter(), 'ip': Counter(), 'bk': [], 'known': 0, 'back': []})
     for evs in beacons.values():
         vid = evs[0][2]
         op = next((q for _, q, _ in evs if q.get('t') == 'open'), None)
@@ -1979,6 +2156,8 @@ def report_losses(beacons, visitors, min_people=5):
         for _, q, _ in evs:
             if q.get('t') == 'gfx' and q.get('ev') == 'restored' and q.get('gp') in PROCESS_TR:
                 seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['gp'][PROCESS_TR[q['gp']]] += 1
+            if q.get('t') == 'gfx' and q.get('ev') == 'reload' and q.get('bk') in RELOAD_TR:
+                seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['bk'].append((vid, RELOAD_TR[q['bk']]))
             # (a context that came back, or drawing that kept failing, ends in the same reload: they carry `wb` too)
             if q.get('t') != 'gfx' or not (q.get('ev') in ('lost', 'back') or q.get('ev') in ('restored', 'render') and q.get('wb') is not None):
                 continue
@@ -2012,8 +2191,60 @@ def report_losses(beacons, visitors, min_people=5):
                 print(f"    {'':<28}kayıptan hemen önce: {parts(g['ws'])}")
             if g['gp']:
                 print(f"    {'':<28}geri gelen bağlamda: {parts(g['gp'])}")
+            if len({v for v, _ in g['bk']}) >= min_people:
+                print(f"    {'':<28}sayfa yeniden başlarken ({len(g['bk'])}): {shares_by_people(g['bk'], min_people) or f'dağılım yazılmadı (bir yanı {min_people} kişiden az)'}")
             if g['ip']:
                 print(f"    {'':<28}tarayıcı ve ekran: {parts(g['ip'])}")
+
+
+GATE_TR = {'webgl2': 'WebGL 2 yok', 'memory': 'bellek az', 'gpu': 'zayıf ekran kartı', 'software': 'yazılımla çizim', 'iab': 'uygulama içi tarayıcı'}
+BACK_TR = {'0': '0–2 sn', '2': '2–5 sn', '5': '5–10 sn', '10': '10–20 sn', '20': '20–60 sn', '60': '1–5 dk', '300': '5 dk+'}   # `al` (bucketBack of loss-context.js)
+
+
+def gate_pages(beacons, visitors):
+    """One row per page of a player that showed the start gate (src/ui/touch-gate.js; such a page usually sends no `open`):
+    {'vid': visitor, 'r': reason, 'plat': browser/system, 'al': s since a graphics loss (a key of BACK_TR; None = no recent loss, or a build that did
+    not say), 'auto': None, or how long after the loss the page went on by itself (a key of BACK_TR; '?' = not known)}."""
+    out = []
+    for evs in beacons.values():
+        v = visitors[evs[0][2]]
+        gate = [q for _, q, _ in evs if q.get('t') == 'gate']
+        first = next((q for q in gate if not q.get('x')), None)
+        if v['who'] or not first or first.get('dev') == 'test':
+            continue
+        r = first.get('r') if first.get('r') in GATE_TR else 'other'
+        auto = next((q for q in gate if q.get('x') == 'auto'), None) if r == 'webgl2' else None
+        out.append({'vid': evs[0][2], 'r': r, 'plat': f"{v['browser']}/{v['system']}", 'al': first.get('al') if r == 'webgl2' and first.get('al') in BACK_TR else None,
+                    'auto': None if auto is None else auto['al'] if auto.get('al') in BACK_TR else '?'})
+    return out
+
+
+def report_gate(beacons, visitors, min_people=5):
+    """Açılış engeli: the pages stopped before the world was loaded, by reason; of those without WebGL 2 the share that came
+    within ten minutes of a graphics loss (the browser refuses for a while; "en az": older builds do not say, and this page
+    rarely knows its build) and the share of these that went on by themselves. Groups of fewer than min_people visitors are
+    folded into "diğer" or left out."""
+    pages = gate_pages(beacons, visitors)
+    many = lambda g: len({p['vid'] for p in g}) >= min_people
+    why = by_people(((p['vid'], GATE_TR.get(p['r'], 'diğer')) for p in pages), min_people)
+    if not why:
+        return
+    print('\nAçılış engeli (oyun yüklenmeden gösterilen ekran; sayfa): ' + ' · '.join(f'{k} {n}' for k, n in why))   # (no total: it would give a small rest away)
+    none = [p for p in pages if p['r'] == 'webgl2']
+    groups = defaultdict(list)
+    for p in none:
+        groups[p['plat']].append(p)
+    for k, g in [('hepsi', none)] + sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        lost = [p for p in g if p['al'] is not None]
+        if not many(g) or not many(lost):
+            continue
+        who = lambda g: [p['vid'] for p in g]
+        went, stayed = [p for p in lost if p['auto']], [p for p in lost if not p['auto']]
+        when = lambda key, g: shares_by_people(((p['vid'], BACK_TR.get(p[key], 'bilinmiyor')) for p in g), min_people)
+        some = lambda text: f' (kayıptan sonra: {text})' if text else ''
+        after, by_self = share_of_people(who(lost), who(p for p in g if p['al'] is None), min_people), share_of_people(who(went), who(stayed), min_people)
+        print(f"  WebGL 2 yok, {k:<20} {len(g)} sayfa · son 10 dk içinde görüntü kaybı " + (f'en az {after}' if after else 'var') + some(when('al', lost))
+              + (f" · bunlardan kendiliğinden devam eden {by_self}{some(when('auto', went))}" if by_self else ''))
 
 
 COMPARED = (('f50', 'p50', 1), ('f95', 'p95', 1), ('f99', 'p99', 0), ('late', 'geç%', 0), ('j50m', '50+/dk', 1), ('s95', 'sim95', 1), ('r95', 'rnd95', 1),
@@ -2117,7 +2348,7 @@ def health(beacons, visitors):
                 last = max(old, key=lambda e: num(e[1].get('n')) or 0)[1]
                 hb = max((e[1] for e in old if e[1].get('t') == 'hb'), key=lambda x: num(x.get('n')) or 0, default={})
                 oop = next((x for _, x, _ in old if x.get('t') == 'open'), op)
-                out['dead'].append({'cls': perf_class(oop, old, v), 'min': num(last.get('m')), 'last': last.get('t'), 'gm': num(hb.get('gm')),
+                out['dead'].append({'cls': perf_class(oop, old, v), 'min': num(last.get('m')), 'last': last.get('t'), 'gm': num(hb.get('gm')), 'gs': memory_parts(hb),
                                     'hp': num(hb.get('hp')), 'ac': hb.get('ac') or next((x.get('ac') for _, x, _ in old if x.get('ac')), None)})
     return out
 
@@ -2132,8 +2363,10 @@ def report_health(beacons, visitors, top):
     if h['dead'] or h['dead_lost']:
         mid = lambda k: med([d[k] for d in h['dead'] if d[k] is not None]) if any(d[k] is not None for d in h['dead']) else '-'
         print(f"  Uçuşta ölen sayfaların son hâli ({len(h['dead'])} eşleşti, {h['dead_lost']} kayıtta yok{', ' + str(h['dead_bg']) + ' tanesi arka plandayken' if h['dead_bg'] else ''}): sınıf {top(Counter(perf_class_tr(d['cls']) for d in h['dead']), 5)}")
+        made = [d['gs'] for d in h['dead'] if d['gs']]
         print(f"    uçak {top(Counter(ac_name(d['ac']) for d in h['dead'] if d['ac']), 5)} · son sinyal {top(Counter(d['last'] for d in h['dead']), 4)} · "
-              f"medyan: açılıştan {mid('min')} dk sonra, GPU {mid('gm')} MB, JS {mid('hp')} MB")
+              f"medyan: açılıştan {mid('min')} dk sonra, GPU {mid('gm')} MB, JS {mid('hp')} MB"
+              + (' · GPU belleğinde ' + ' · '.join(f'{n} {med(x)}' for (_, n), x in zip(MEMORY_PARTS, zip(*made))) + ' MB' if len(made) >= 5 else ''))
     rows = [(b, n, e, pg) for b, (n, e, pg) in sorted(h['err'].items(), key=lambda kv: -kv[1][0]) if n >= 20]
     if rows:
         print('  1000 uçuşta hata (sürüm): ' + ' · '.join(f'{b} {1000 * e / n:.0f} ({pg} sayfa, {n} uçuş)' for b, n, e, pg in rows[:5]))
@@ -2153,6 +2386,88 @@ def report_health(beacons, visitors, top):
         print(f"  Hiç kalkmayan uçuş: {len(h['gt'])} · yerde medyan {med([s for s, _ in h['gt']])} sn · gazı yarıya bile açmayan {pct(idle, len(h['gt']))}")
 
 
+def spread(rows, order, few=5):
+    """How often each value of `order` came, rows = [(visitor, value)]: a value of fewer than `few` people is not named, nor to be had by subtraction."""
+    n, who = Counter(k for _, k in rows), defaultdict(set)
+    for v, k in rows:
+        who[k].add(v)
+    shown = [k for k in order if len(who[k]) >= few]
+    rest = lambda: set().union(*(who[k] for k in n if k not in shown))
+    while shown and 0 < len(rest()) < few:
+        shown.remove(min(shown, key=lambda k: len(who[k])))
+    left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
+    return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
+
+
+def report_trips(beacons, visitors, few=5):
+    """Paints and places (src/core/flight-log.js, CONTRACTS-SF.md §11, since the third package of 24 Dec 2026): who flew which aircraft in which
+    paint, from where to where, over what, how far, high and long, and which paints were looked at in the menu only."""
+    ev = real_events(beacons, visitors, {'fly', 'takeoff', 'land', 'stop', 'crash', 'end'})
+    mark = lambda ac, lv: f"{ac_name(known_ac(ac) or 'other')} {LIVERY_TR.get(lv, LIVERY_TR['other'])}"
+    flew = [(vid, mark(q.get('ac'), q.get('lv'))) for _, vid, _, q in ev if q.get('t') == 'fly' and q.get('lv') and q.get('rs') != '1']
+    if not flew:
+        return
+
+    def table(title, rows, most=20, total=False):   # rows = [(visitor, name)]: people and times, the largest first; small ones are not named
+        n, who = Counter(k for _, k in rows), defaultdict(set)
+        for v, k in rows:
+            who[k].add(v)
+        shown = sorted((k for k in n if len(who[k]) >= few), key=lambda k: (-len(who[k]), -n[k], k))[:most]
+        while total and shown and 0 < len(set().union(*(who[k] for k in n if k not in shown))) < few:   # (the sum stands in another line: nothing by subtraction)
+            shown.pop()
+        if rows:
+            none = f'yazılmadı (gerisi {few} kişiden az)' if any(len(w) >= few for w in who.values()) else f'{few} kişiye ulaşan yok'
+            print(f"  {title}: {' · '.join(f'{k} {len(who[k])} kişi / {n[k]}' for k in shown) or none}")
+    print('\nBoyalar ve yerler (kişi / kez):')
+    table('Uçak ve boya', flew, 40)
+    looks = [(vid, x.split('.')) for _, vid, _, q in ev if q.get('lp') for x in q['lp'].split('_') if x.count('.') == 1]
+    looks = [(v, mark(*x)) for v, x in looks if x[0] in AIRCRAFT and x[1] in LIVERY_TR]
+    table('Menüde seçilip bakılan boya', looks)
+    took = Counter(k for _, k in set(looks) & set(flew))   # (fewer than `few` who did take it: not told, it would be the difference)
+    table('… bakıp o boyayla hiç uçmayan', [x for x in looks if x not in set(flew) and not 0 < took[x[1]] < few])
+    airport = lambda q: q['ap'] if q.get('ap') in VISIT_TR and q.get('ad') in (None, '0-2', '2-5') else 'meydan dışı' if q.get('ad') in ('5-15', '15+') else None
+    pages = defaultdict(list)
+    for at, vid, sid, q in ev:
+        pages[sid].append((at, num(q.get('n')) or 0, vid, q))
+    ways, stops, full, ends, places = [], [], [], [], []
+    for page in pages.values():
+        down, page = False, [(vid, q) for *_, vid, q in sorted(page, key=lambda e: e[:2])]
+        again = any(q.get('t') == 'fly' and q.get('rs') == '1' for _, q in page)   # (the second page of a flight: where it began is not known here)
+        for vid, q in page:
+            t = q.get('t')
+            if t == 'land' and airport(q):
+                start = {'air': None if again else 'havada başladı', 'x': 'meydan dışı'}.get(q.get('fr'), q.get('fr') if q.get('fr') in VISIT_TR else None)
+                down = True
+                if start:
+                    ways.append((vid, f'{start} → {airport(q)}'))
+            elif t == 'stop' and airport(q):
+                down = False
+                stops.append((vid, {'1': 'dokunup kalktı', '2': 'durmadan yeniden başlattı'}.get(q.get('go'), 'tam durdu')))
+                if q.get('go') not in ('1', '2'):
+                    full.append((vid, airport(q)))
+            elif t in ('crash', 'end') and down:
+                stops.append((vid, 'inişten sonra kaza' if t == 'crash' else 'durmadan bitti')); down = False
+        last = [(vid, q) for vid, q in page if q.get('t') == 'end' and q.get('km')][-1:]   # (a page taken back from the browser's cache ends twice, the later one has it all)
+        places += last
+        ends += [] if again else last
+    table('Kalkış → iniş', ways, total=True)
+    if stops:
+        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'durmadan yeniden başlattı', 'inişten sonra kaza', 'durmadan bitti'), few)}")
+    table('Tam durulan meydan (5 km yakını da)', full, total=True)
+    named = lambda key: [(v, VISIT_TR[x] + (f' ({x})' if x.isupper() else '')) for v, q in places for x in dict.fromkeys((q.get(key) or '').split('.')) if x in VISIT_TR]
+    table('En çok uğranan yerler', named('vp'))
+    table('Altından geçilen köprüler', named('ub'))
+    for title, key, order in (('Uçulan yol (km)', 'km', ('0', '1-5', '5-20', '20-50', '50-150', '150-500', '500+')), ('Havada geçen süre (dk)', 'air', ('0', '1-5', '5-15', '15-30', '30-60', '60+')),
+                              ('En yüksek (bin ft)', 'mxa', ('0', '1-5', '5-10', '10-20', '20-30', '30-40', '40+')), ('En hızlı (kt)', 'mxs', ('0', '50-150', '150-250', '250-400', '400-600', '600-1000', '1000+'))):
+        rows = [(v, q[key]) for v, q in ends if q.get(key) in order]
+        if rows:
+            print(f'  {title}: {spread(rows, order, few)}')
+    how = {'g': 'son başlangıçtan beri yerde', 'a': 'havadayken', 's': 'inip durduktan sonra', 'r': 'yerde giderken', 'c': 'kazada'}
+    if ends:
+        print(f"  Sayfa kapandığında: {spread([(v, how[q['fe']]) for v, q in ends if q.get('fe') in how], tuple(how.values()), few)}")
+        table('Uçuşun bittiği yer', [(v, airport(q)) for v, q in ends if airport(q)], 10, total=True)
+
+
 def report_refuel(beacons, visitors, top, few=5):
     """Air refuelling (`refuel`, CONTRACTS-SF.md §11): people and calls, how they ended, who asked in vain (`no`), and since 24 Dec 2026 the fuel
     left at the call, the distance and the fuel taken. Builds before that send none of these: their calls are only counted."""
@@ -2167,17 +2482,6 @@ def report_refuel(beacons, visitors, top, few=5):
     trials = f' ({len(trial) if len(set(trial)) >= few else str(few) + " kişiden azı"} sınırsız yakıtla, prova)' if trial else ''
     print(f"\nYakıt ikmali: {len({v for v, _ in calls})} kişi, {len(calls)} çağrı{trials}, bağlanan {pct(len(first), len(calls))} (medyan {med(first or [0])} sn)"
           f" · elle uçan {pct(sum(1 for _, q in ends if q.get('as') == '0'), len(ends))} · kopan bağlantı {sum(count(q.get('lo'), 999) for _, q in ends)}")
-
-    def spread(rows, order):   # calls per value; a value of fewer than `few` people is not named, nor to be had by subtraction
-        n, who = Counter(k for _, k in rows), defaultdict(set)
-        for v, k in rows:
-            who[k].add(v)
-        shown = [k for k in order if len(who[k]) >= few]
-        rest = lambda: set().union(*(who[k] for k in n if k not in shown))
-        while shown and 0 < len(rest()) < few:
-            shown.remove(min(shown, key=lambda k: len(who[k])))
-        left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
-        return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
     if ends:
         print(f"  Nasıl bitti: {spread([(v, names.get(q.get('why'), '?')) for v, q in ends], [*names.values(), '?'])}")
     steps = {str(i): i for i in range(0, 101, 10)}   # (exactly what the game sends: a forged value is not read)
@@ -2193,6 +2497,17 @@ def report_refuel(beacons, visitors, top, few=5):
     took = [(v, tens(q, 'tk')) for v, q in ends if tens(q, 'tk') is not None and num(q.get('cn'))]
     if took:
         print(f"  Bağlananın aldığı yakıt: {spread([(v, band(x)) for v, x in took], bands)}")
+    mine = [(v, q) for v, q in ends if q.get('as') == '0' and q.get('nr')]      # where those who flew themselves went wrong (third package)
+    steps_m, KT_STEPS = ('0-5', '5-20', '20-100', '100-500', '500-2000', '2000+'), ('0-10', '10-30', '30-60', '60+')
+    let_go = {'low': 'alçakta kaldı', 'high': 'fazla yükseldi', 'left': 'sola kaydı', 'right': 'sağa kaydı', 'far': 'geride kaldı', 'close': 'fazla yaklaştı', 'speed': 'hız farkı', 'touch': 'boma dokundu'}
+    for title, rows, order in (
+            ('Elle uçan, kumandayı aldığında uzaklık (m)', [(v, q.get('hr')) for v, q in mine if q.get('hr') in steps_m], steps_m),
+            ('Elle uçup bağlanamayanın en yakın geldiği yer (m)', [(v, q['nr']) for v, q in mine if not num(q.get('cn')) and q['nr'] in steps_m], steps_m),
+            ('Bom son kez neden ayrıldı', [(v, let_go[q['lr']]) for v, q in ends if q.get('lr') in let_go], tuple(let_go.values())),
+            ('Tankere çarpan', [(v, {'hull': 'gövdeye', 'boom': 'boma'}[q['hit']]) for v, q in ends if q.get('hit') in ('hull', 'boom')], ('gövdeye', 'boma')),
+            ('Tankere çarpanın hız farkı (kt)', [(v, q['vr']) for v, q in ends if q.get('hit') and q.get('vr') in KT_STEPS], KT_STEPS)):
+        if rows:
+            print(f'  {title}: {spread(rows, order)}')
     no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'wait': 'ikmal daha yükleniyordu', 'load': 'yüklenemedi'}
     vain = [(v, no.get(q.get('why'), 'diğer')) for v, q in of('no')]
     if vain:
@@ -2728,9 +3043,9 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
 
 
 def perf_dashboard(R, days, keys):
-    """The performance tables of the snapshot (Toplam: perf_device, perf_frames, perf_load, webgpu; Günlük: perf_daily)
-    from the day records' 'perf' / 'wg' (CONTRACTS-SF.md §11 "Performance fields"). Percentiles need PERF_MIN active minutes
-    (load stages: WG_MIN flights), else null; WebGPU groups with fewer than WG_MIN pages are folded into "diğer"."""
+    """The performance tables of the snapshot (Toplam: perf_device, perf_frames, perf_load, perf_stutter,
+    perf_memory, webgpu; Günlük: perf_daily) from the day records' 'perf' / 'wg' (CONTRACTS-SF.md §11 "Performance fields").
+    Percentiles need PERF_MIN active minutes (load stages: WG_MIN flights), else null; WebGPU groups with fewer than WG_MIN pages are folded into "diğer"."""
     P, WG, total, wg_all, daily = defaultdict(new_perf), defaultdict(Counter), new_perf(), Counter(), []
     for day in days:
         c = R[day]['c']
@@ -2781,6 +3096,11 @@ def perf_dashboard(R, days, keys):
         r = perf_row(p)
         if p['sc']:
             stutter_rows.append([label, r['min'], ok(r, r['fzh'], 2), ok(r, r['lk'])] + [ok(r, x) for x in r['scl']] + [ok(r, r['il10'])] + [ok(r, x) for x in r['dof']])
+    memory_rows = []   # (a table of its own: perf_device is wide enough, and nothing is shown before the first build that sends it)
+    for label, p in groups:
+        r = perf_row(p)
+        if r['gsn'] >= PERF_MIN:
+            memory_rows.append([label, r['gsn']] + [rnd(x, 0) for pair in zip(r['gs'], r['gs95']) for x in pair])
     flags = [k for k, _ in WG_FLAGS]
     wg_rows = []
     np_ = len(keys.get('wg:dev', ()))
@@ -2827,6 +3147,11 @@ def perf_dashboard(R, days, keys):
                  f'(tarayıcı ölçebiliyorsa). {PERF_MIN} dakikadan az veride boş.',
          'columns': ['Cihaz sınıfı', 'Aktif dk', 'Donma / saat', '30 fps kilidi (%)', *(f'Geç kare: {n} (%)' for n in SCENE_TR), 'Geç tuş / 10 dk',
                      'Ölçekleme bırakıldı (% dk)', 'Hafif sahne (% dk)'], 'rows': stutter_rows},
+        *([{'id': 'perf_memory', 'title': 'GPU belleği nelerden oluşuyor', 'tab': 'toplam',
+            'note': 'Bu alanı taşıyan sürümlerden beri; dakikada bir ölçüm, oyunun kendi hesabı. Her sayı o parçanın kendi yüzdeliği (toplamları GPU belleğinin '
+                    f'yüzdeliği değildir). Hedef = gölge haritaları, ara geçişler ve ekranın kendisi. {PERF_MIN} dakikadan az verisi olan sınıf yazılmaz.',
+            'columns': ['Cihaz sınıfı', 'Aktif dk', *(f'{n[0].upper()}{n[1:]} {pp} (MB)' for _, n in MEMORY_PARTS for pp in ('p50', 'p95'))],
+            'rows': memory_rows}] if memory_rows else []),
         {'id': 'webgpu', 'title': 'WebGPU hazırlığı', 'tab': 'toplam',
          'note': f'{since}; sayfa başına bir ölçüm (yükleme bittikten sonra). Adaptör = requestAdapter() bir adaptör verdi; cihaz = '
                  'requestDevice() açıldı (yalnız masaüstü; hemen kapatılır); yedek = yazılım adaptörü. İlk satır kişi sayısı. '
@@ -3006,7 +3331,7 @@ def main():
     if dead:
         plat = Counter(f"{visitors[s['vid']]['browser']}/{visitors[s['vid']]['system']}" for _, s in dead)
         vers = Counter((d.get('pv') or '?')[-7:] for d, _ in dead if d.get('pv'))
-        print(f"Uçuşta ölen sayfa (sonraki açılışta bildirilen): {len(dead)} · uçuştan sonra medyan {statistics.median(int(d.get('after', 0)) for d, _ in dead):.0f} sn · "
+        print(f"Uçuşta ölen sayfa (sonraki açılışta bildirilen): {len(dead)} · uçuştan sonra medyan {statistics.median(num(d.get('after')) or 0 for d, _ in dead):.0f} sn · "
               f"{top(plat, 5)}" + (f" · tarayıcı sekmeyi kapattı (wd) {sum(1 for d, _ in dead if d.get('wd') == '1')}" if any(d.get('wd') for d, _ in dead) else '')
               + (f" · ölen sayfanın sürümü: {top(vers, 4)}" if vers else ''))
     fails = Counter(f.get('ph', '?') + (' (ağ)' if f.get('net') == '1' else '') for s in real for f in s['fail'])
@@ -3019,6 +3344,7 @@ def main():
     report_perf(beacons, visitors)   # performance fields: frame times, CPU / GPU ms, memory, load stages, WebGPU readiness
     report_perf_by(beacons, visitors)
     report_phones(beacons, visitors)
+    report_gate(beacons, visitors)   # the start gate: why, and how the pages after a graphics loss went on
     report_health(beacons, visitors, top)
     report_places(beacons, visitors, top)
     report_mobile(beacons, visitors, top)   # social-app webviews: banner, hand-off to the browser; touch screens' pointer queries
@@ -3038,6 +3364,7 @@ def main():
     report_visit_retention(beacons, visitors)
     report_extras(beacons, visitors, top)
     report_assist(beacons, visitors, top)
+    report_trips(beacons, visitors)   # paints and places
     report_features(beacons, visitors, top)   # livery, fuel mode, flares, smoke, crash context, cockpit view
     report_comeback(beacons, visitors, top)   # retention: streak, weekly, challenge links, what's new, install, landing challenges
 

@@ -177,8 +177,8 @@ export async function createAirports(ctx) {
     let again = false;
     if (!apt.buildings) {
       try {
-        const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius });
-        if (b && ctx.precompile) await ctx.precompile(b.object);   // shaders before the first frame that draws them
+        const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius, pause: frame });
+        if (b && ctx.precompile) await ctx.precompile(b.object, true);   // shaders and textures before the first frame that draws them
         apt.buildings = b;
         if (b) apt.root.add(b.object);
       } catch (e) { again = isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
