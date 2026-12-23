@@ -199,6 +199,7 @@ function flameMaterial(colA, colB, gain, diamond, seed) {
     vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false,
   });
+  m.forceSinglePass = true;   // (light that adds up: far wall or near wall first is the same)
   m.customProgramCacheKey = () => 'f16-flame';
   return m;
 }

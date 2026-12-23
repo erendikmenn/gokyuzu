@@ -5,6 +5,8 @@
 // view from outside.
 import * as THREE from 'three';
 
+/** The material of a pane; of one with two walls (two-walls.js: [far, near]) the near one, which holds the values. */
+const own = (m) => (Array.isArray(m) ? m[m.length - 1] : m);
 /** Panes the crew looks through; HUD plates, gauges and visors are small and stay. */
 const PANES = /^(canopy_glass|canopy_glass_rt|canopy_glass_int|f22_canopy_rt)$/;
 
@@ -87,7 +89,7 @@ export function matchGlass(m, src, { env = null, envIntensity = 1, sun = null, s
  */
 export function installInnerGlass(rig, wanted, around) {
   const panes = [];
-  rig.object.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && o.material.transparent && PANES.test(o.material.name)) panes.push({ mesh: o, full: null, plain: null }); });
+  rig.object.traverse((o) => { if (o.isMesh && own(o.material)?.transparent && PANES.test(own(o.material).name)) panes.push({ mesh: o, full: null, plain: null }); });
   if (!panes.length || !rig.setView) return null;
   const setView = rig.setView, plain = new Map();
   const simple = (src) => { let m = plain.get(src); if (!m) plain.set(src, m = innerGlassMaterial(src)); return m; };
@@ -98,8 +100,8 @@ export function installInnerGlass(rig, wanted, around) {
       const o = p.mesh;
       if (o.material !== p.plain) { p.full = o.material; p.plain = null; }   // (the rig has set its own, or nothing is set yet)
       if (!on) { if (p.plain) { o.material = p.full; p.plain = null; } continue; }
-      o.material = p.plain = simple(p.full);
-      matchGlass(p.plain, p.full, light);
+      o.material = p.plain = simple(own(p.full));
+      matchGlass(p.plain, own(p.full), light);
     }
   };
   rig.setView = function (view) {
@@ -115,10 +117,10 @@ export function installInnerGlass(rig, wanted, around) {
     warm(compile) {
       const light = around();
       if (!wanted() || panes[0].plain || !light?.env?.isCubeTexture) return null;
-      const o = panes[0].mesh, own = o.material;
-      o.material = simple(own);
-      matchGlass(o.material, own, light);
-      try { return compile(o); } finally { o.material = own; }
+      const o = panes[0].mesh, full = o.material;
+      o.material = simple(own(full));
+      matchGlass(o.material, own(full), light);
+      try { return compile(o); } finally { o.material = full; }
     },
     dispose() { for (const m of plain.values()) m.dispose(); },
   };

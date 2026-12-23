@@ -21,7 +21,8 @@ const C_NEXT = new THREE.Color(0xffa24a), C_LATER = new THREE.Color(0xe8f2ff), C
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 function basic(color, opacity = 0.9, side = THREE.DoubleSide) {
-  return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side, fog: false, toneMapped: false });
+  // (one colour, unlit: which wall comes first does not show, and three need not turn the material around twice a frame)
+  return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side, forceSinglePass: true, fog: false, toneMapped: false });
 }
 
 /** Pad outline (unit radius, flat on XZ): ring + H. */
@@ -59,7 +60,7 @@ export function createMarkers(scene) {
   boxMat.polygonOffset = true; boxMat.polygonOffsetFactor = -4; boxMat.polygonOffsetUnits = -4;
   const box = new THREE.Mesh(boxGeometry(), boxMat);
   box.visible = false; box.renderOrder = 2;
-  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffb257, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, side: THREE.DoubleSide });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffb257, forceSinglePass: true, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, side: THREE.DoubleSide });
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), beaconMat);
   beacon.visible = false; beacon.renderOrder = 3;
   group.add(pad, box, beacon);

@@ -35,6 +35,7 @@ const onBeat = (s) => Math.abs(s * beat - Math.round(s * beat)) < 1e-6;
 const times = [...load.matchAll(/\$\{(?:steps|draw)\(([\d.]+)\)\}/g)].map((m) => +m[1]), delays = [...load.matchAll(/\.gg-[a-z]+ \{[^}]*animation-delay: ([\d.]+)s/g)].map((m) => +m[1]);
 check('loading screen: durations and delays fall on the beat (else the steps spread over every frame)', times.length >= 6 && delays.length >= 5 && [...times, ...delays].every(onBeat), [...times, ...delays].filter((s) => !onBeat(s)).join(' '));
 check('loading screen: the texts rise in steps as well', (load.match(/animation: gkl-up \.8s [^;]*;/g) || []).length === 4 && (load.match(/\$\{rise\}/g) || []).length === 4);
+check('loading screen: the bar has a layer of its own, and the screen fades without growing (either was painted again over the first frames of the flight)', /\.gkl-fill \{[^}]*will-change: transform;/.test(load) && /@keyframes gkl-out \{ to \{ opacity: 0; \} \}/.test(load));
 check('loading screen: the bar is written on a timer, not in every frame', !/requestAnimationFrame/.test(load));
 check('loading screen: the bar has a layer of its own (else the first second of the flight stops for 0.2 s on Windows)', /\.gkl-fill \{[^}]*will-change: transform/.test(load));
 

@@ -11,7 +11,7 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { zoomOf } from '../core/near-instances.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
-import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
+import { fenceSteps, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
@@ -121,7 +121,8 @@ export async function createAirports(ctx) {
     if (checkpoint) await checkpoint();
     if (apt.lights) { apt.root.add(apt.lights); lightMeshes.push(apt.lights); }
     try {
-      for (const f of [buildFence(meta, ctx), buildCables(meta, ctx)]) {
+      const fence = checkpoint ? await inSlices(fenceSteps(meta, ctx), frame, 3) : drain(fenceSteps(meta, ctx));
+      for (const f of [fence, buildCables(meta, ctx)]) {
         if (f) { apt.root.add(f); apt.fixtures.push(f); }
       }
       apt.pools = buildFloodPools(meta, ctx);

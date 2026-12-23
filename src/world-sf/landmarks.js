@@ -9,8 +9,9 @@ import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
 import { createFarBatch, farBatchSupported } from './landmark-batch.js';
-import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
+import { drain, inSlices, nextFrame } from '../core/slices.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -228,9 +229,12 @@ function applyShadows(root, cast, receive) {
 // (built with the first casting: on low it was a merged copy of every near landmark for nothing; later applyShadows turns the
 // proxy on or off with the LOD's casting)
 const _pm = new THREE.Matrix4();
+const BUILDING = new WeakMap();  // a model a landmark is made of right now → until then
 const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
 const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
-function buildProxy(obj, renderer, cast) {
+const buildProxy = (obj, renderer, cast) => drain(proxySteps(obj, renderer, cast));
+/** The same as a generator: a place to stop around the copy of the positions and every few thousand triangles of the sorting. */
+export function* proxySteps(obj, renderer, cast) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
@@ -243,10 +247,13 @@ function buildProxy(obj, renderer, cast) {
   let side = null, list = [];
   for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
   if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
-  const mesh = casterProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
+  const geometry = yield* proxyGeometrySteps(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
+  yield;
+  const mesh = casterProxy(renderer, geometry, side);
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
-  mesh.recut?.();
+  yield;
+  if (mesh.recut) { const cut = yield* mesh.cutSteps(); yield; mesh.recut(cut); yield; }
   obj.add(mesh);
   mesh.updateMatrixWorld(true);   // (nothing else does in a StandingGroup: it would cast at the world's origin)
   PROXIES.set(obj, { mesh, sources: list });
@@ -415,7 +422,9 @@ const _col = new THREE.Vector3();
 function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved.
  *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). */
-export function collapseLod(obj, bridgeMaterials, min = 2) {
+export const collapseLod = (obj, bridgeMaterials, min = 2) => drain(collapseSteps(obj, bridgeMaterials, min));
+/** The same as a generator: a place to stop every 4,096 vertices; the object changes between two of them only. */
+export function* collapseSteps(obj, bridgeMaterials, min = 2) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
@@ -458,11 +467,13 @@ export function collapseLod(obj, bridgeMaterials, min = 2) {
         pbr[k * 2] = r8; pbr[k * 2 + 1] = m8;
         const wash = m.userData.towerWash ? towerWash(p.y) * (0.35 + 0.65 * Math.abs(nv.x)) : 1;
         emit[k * 4] = er * wash; emit[k * 4 + 1] = eg * wash; emit[k * 4 + 2] = eb * wash; emit[k * 4 + 3] = lamp ? 1 : 0;
+        if ((i & 4095) === 4095) yield;
       }
       if (anc) {
         const A = g.attributes._anchor;
         for (let i = 0; i < P.count; i++) { const k = (v0 + i) * 3; if (A) { anc[k] = A.getX(i); anc[k + 1] = A.getY(i); anc[k + 2] = A.getZ(i); } else anc[k + 1] = -100; }
       }
+      yield;
       if (g.index) { const I = g.index; for (let j = 0; j < I.count; j++) idx[i0 + j] = I.getX(j) + v0; i0 += I.count; }
       else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
       v0 += P.count;
@@ -475,8 +486,11 @@ export function collapseLod(obj, bridgeMaterials, min = 2) {
     geo.setAttribute('aLmEmit', new THREE.BufferAttribute(emit, 4));
     if (anc) geo.setAttribute('_anchor', new THREE.BufferAttribute(anc, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    yield;
     geo.computeBoundingBox();
+    yield;
     geo.computeBoundingSphere();
+    yield;
     const far = new THREE.Mesh(geo, farMaterial(side));
     far.name = `${obj.name || 'lod'}_far`;
     far.userData.lmFar = true;
@@ -673,7 +687,8 @@ class Landmark {
     return { cast: on && i === 0, receive: on && i < 2 };
   }
 
-  castByProxy(obj, i) { if (i === 0 && !this.inst && PROXY.enabled) buildProxy(obj, this.ctx.renderer, true); }
+  castsByProxy(i) { return i === 0 && !this.inst && PROXY.enabled; }
+  castByProxy(obj, i) { if (this.castsByProxy(i)) buildProxy(obj, this.ctx.renderer, true); }
 
   setShadows(o, i) {
     const f = this.shadowFlags(i);
@@ -699,9 +714,12 @@ class Landmark {
     if (this.lods[i] || this.pending[i]) return this.pending[i] || Promise.resolve(this.lods[i]);
     if (this.retryAt[i] > performance.now()) return Promise.resolve(null);
     const url = this.def.lods[i].url;
-    let was = null, made = null;
-    this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
+    let was = null, made = null, ready = null;
+    this.pending[i] = this.ctx.loader.loadGLTF(url).then(async (gltf) => {
       let obj = gltf.scene;
+      while (BUILDING.has(obj)) await BUILDING.get(obj);   // (another landmark is making its own of the same model: one after the other)
+      BUILDING.set(gltf.scene, new Promise((done) => { ready = () => { BUILDING.delete(gltf.scene); ready = null; done(); }; }));
+      const run = (steps) => (this.ctx.playable ? inSlices(steps, nextFrame) : drain(steps));   // (a big one takes 50 ms or more: not in one frame of a flight)
       if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
         obj = obj.clone();
         const px = []; obj.traverse((o) => { if (o.userData.shadowProxy) px.push(o); });
@@ -711,11 +729,12 @@ class Landmark {
       was = { ...f, placements: this.placements };
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge, this.batches(i) ? 1 : 2); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(), n = await run(collapseSteps(obj, this.sink.bridge, this.batches(i) ? 1 : 2)); FAR.saved += n; FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
-      if (f.cast) this.castByProxy(obj, i);   // (before hiding)
+      if (f.cast && this.castsByProxy(i)) await run(proxySteps(obj, this.ctx.renderer, true));   // (before hiding)
       obj.visible = false;
       this.group.add(made = obj);
+      ready();
       obj.updateMatrixWorld(true);
       const batches = new Set();
       if (this.batches(i) && !this.inst) {   // the coarsest LOD: drawn with all the others in one call (landmark-batch.js)
@@ -733,6 +752,7 @@ class Landmark {
       if (obj) this.admit(obj, i, was);
       return obj;
     }).catch((e) => {
+      ready?.();
       if (made && this.lods[i] !== made) made.removeFromParent();   // (half ready: not left behind next to the next try's)
       const wait = retryIn(this.tries[i], e);
       if (wait !== null) {   // connection lost, no memory just now: the other LODs stay on screen, this one is requested again later

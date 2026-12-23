@@ -12,7 +12,7 @@ import { setColliderOff } from './colliders.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 import { LodBatch } from '../core/lod-batch.js';
 import { coarser, loadSimplifier } from '../core/simplify.js';
-import { inSlices } from '../core/slices.js';
+import { inSlices, nextFrame } from '../core/slices.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -228,7 +228,6 @@ export function* partsOf(id, scene, contact) {
   }
   return parts.length ? { parts, tris } : null;
 }
-const nextFrame = () => new Promise((r) => { if (globalThis.requestAnimationFrame) requestAnimationFrame(() => r()); else setTimeout(r, 0); });
 function loadAgentLod(id, ctx) {
   if (!agentCache.has(id)) {
     agentCache.set(id, (async () => {

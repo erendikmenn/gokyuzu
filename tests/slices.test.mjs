@@ -11,6 +11,9 @@ import { groundAndMerge, loadBuildings, mergeSteps } from '../src/world-sf/airpo
 import { packArrays, unpackArrays, unpackSteps } from '../src/world-sf/airport-pack.js';
 import { createClearZones } from '../src/world-sf/clear-zones.js';
 import { partsOf } from '../src/world-sf/airports_props.js';
+import { buildFence, fenceSteps } from '../src/world-sf/airports_extras.js';
+import { Draper, fenceJob, meshJob, rigidJob } from '../src/world-sf/airports_drape.js';
+import { collapseLod, collapseSteps } from '../src/world-sf/landmarks.js';
 
 globalThis.ProgressEvent ||= class { constructor(type, o) { Object.assign(this, { type }, o); } };   // (three's FileLoader; node has none)
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -52,6 +55,15 @@ test('the packed arrays of an airport: a place to stop at least every 65,536 val
   const { n: steps, value } = counted(unpackSteps(meta, packed));
   assert.ok(steps >= 2 + 1 + 2, `${steps} steps`);
   assert.deepEqual(new Uint8Array(value), new Uint8Array(bin)); assert.deepEqual(new Uint8Array(unpackArrays(meta, packed)), new Uint8Array(bin));
+});
+
+test('a landmark: a place to stop at least every 4,096 vertices, the same mesh, and the model whole at every stop', () => {
+  const make = () => { const g = new THREE.Group(); g.name = 'lm'; for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(5 + k, 120, 90), new THREE.MeshStandardMaterial({ color: 0x112233 * (k + 1), roughness: k / 4 })); m.position.set(k * 20, 3, k); g.add(m); } return g; };
+  const one = make(), two = make(), saved = collapseLod(one, null), it = collapseSteps(two, null); let n = 0, r;
+  for (;;) { r = it.next(); if (r.done) break; n++; assert.ok(two.children.length === 4 || (two.children.length === 1 && two.children[0].userData.lmFar), 'never half of it'); }
+  assert.equal(r.value, saved); assert.equal(saved, 3); assert.ok(n >= 4 * Math.floor(121 * 91 / 4096), `${n} steps`);
+  const a = one.children[0].geometry, b = two.children[0].geometry;
+  for (const name of Object.keys(a.attributes)) assert.deepEqual(b.attributes[name].array, a.attributes[name].array); assert.deepEqual(b.index.array, a.index.array);
 });
 
 test('a parked aircraft: a place to stop after every part, hidden parts and the cabin left out, every part on its nose wheel', () => {
@@ -119,4 +131,28 @@ test("an airport's buildings: their file is read with the pause of the flight", 
   const ctx = { terrain: { getHeight: () => 0 }, loader: { loadJSON: async () => ({ buildings: { test: 'test_buildings.glb' } }), loadGLTF: async (url, o) => { asked.push([url.split('/').pop(), o]); return { scene }; } } };
   const b = await loadBuildings({ icao: 'TEST', origin: [0, 0] }, ctx, { again: true, pause });
   assert.equal(asked[0][0], 'test_buildings.glb'); assert.equal(asked[0][1].pause, pause); assert.equal(asked[0][1].cache, false); assert.equal(b.object.children.length, 1);
+});
+
+test("a field's fence: a place to stop at least every 256 pieces, the same fence", () => {
+  const own = globalThis.document, pen = new Proxy({}, { get: () => () => {}, set: () => true }); globalThis.document = { createElement: () => ({ getContext: () => pen }) };
+  try {
+    const ring = [...Array(41).keys()].map((k) => [900 * Math.cos(k / 40 * 2 * Math.PI), 700 * Math.sin(k / 40 * 2 * Math.PI)]), meta = { icao: 'TEST', origin: [100, 200], fence: [ring], gate: [900, 0] }, ctx = { terrain: { getHeight: (x, z) => x * 0.01 + z * 0.02, isWater: (x) => x < -700 } };
+    const one = buildFence(meta, ctx), { n: steps, value: two } = counted(fenceSteps(meta, ctx)), posts = one.children[1].all.length / 32;
+    assert.ok(posts > 1200 && steps >= posts / 128 + 2 * posts / 256, `${steps} steps for ${posts} posts`);
+    assert.equal(two.children.length, one.children.length); assert.equal(two.userData.lodDist, 2500);
+    for (const name of ['position', 'uv', 'normal']) assert.deepEqual(two.children[0].geometry.attributes[name].array, one.children[0].geometry.attributes[name].array);
+    one.children.slice(1).forEach((im, k) => assert.deepEqual(two.children[k + 1].all, im.all));
+  } finally { globalThis.document = own; }
+});
+
+test('ground that moves under a field: its pavement, fence and buildings stay inside the ball they are drawn by', () => {
+  let lift = 0; const terrain = { getHeight: (x, z) => lift * Math.sin(x / 90 + z / 70) }, flat = (n) => { const g = new THREE.PlaneGeometry(600, 400, n, n).rotateX(-Math.PI / 2); g.computeBoundingSphere(); return new THREE.Mesh(g); };
+  const ground = flat(30), fence = flat(9), house = flat(6), count = house.geometry.attributes.position.count, groups = [0, 1].map((k) => ({ ax: k * 200, az: 50, g: 0, ranges: [[house.geometry, k * 20, 20]] })), dr = new Draper(terrain);
+  dr.add(meshJob(ground, [0, 0], 0.05)); dr.add(fenceJob(fence, [0, 0], 2.4)); dr.add(rigidJob(groups)); assert.ok(count >= 40);
+  const v = new THREE.Vector3();
+  for (const h of [3, -40, 12, 12, 0]) {
+    lift = h; for (let k = 0; !dr.step(500) && k < 50; k++);
+    for (const m of [ground, fence, house]) { const b = m.geometry.boundingSphere, p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) assert.ok(v.fromBufferAttribute(p, i).distanceTo(b.center) <= b.radius + 1e-3, `${h} m, vertex ${i}`); assert.ok(b.radius < 361 + 2 * 100); }
+  }
+  assert.ok(Math.abs(ground.geometry.attributes.position.array[1] - 0.05) < 0.01 && groups.every((g) => g.g === 0), 'and back on the ground');
 });

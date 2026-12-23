@@ -124,8 +124,9 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
   box-shadow: 0 6px 18px rgba(92, 242, 200, .28); white-space: nowrap; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .gka-btn.on { display: inline-flex; align-items: center; gap: 6px; }
 .gka-btn.ghost { color: var(--gk-fg); background: rgba(255, 255, 255, .1); box-shadow: none; border: 1px solid rgba(255, 255, 255, .2); }
-.gka-btn.pulse { animation: gka-pulse 1.3s ease-in-out infinite; }
-@keyframes gka-pulse { 0%, 100% { box-shadow: 0 6px 18px rgba(92, 242, 200, .28); } 50% { box-shadow: 0 0 0 6px rgba(92, 242, 200, .25), 0 6px 22px rgba(92, 242, 200, .5); } }
+.gka-btn.pulse { position: relative; }
+.gka-btn.pulse::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 6px rgba(92, 242, 200, .25), 0 6px 22px rgba(92, 242, 200, .31); animation: gka-hint 1.3s ease-in-out infinite; }   /* (over the button's own .28: .5 at the top) */
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 html.gk-touch .gka-btn { min-height: 40px; padding: 8px 18px; font-size: 13.5px; }
 html.gk-touch .gka-cue { max-width: 44vw; font-size: 12.5px; }
@@ -233,10 +234,13 @@ html:not(.gk-touch) .gka-chip.ask .gka-chip-main { display: none; }
 .gka-chip.ask .gka-chip-bar { animation: gka-timer 4s linear forwards; }
 @keyframes gka-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 /* the tip points here: the chip glows while it shows */
-.gka-chip.hint { animation: gka-hint 1.4s ease-in-out infinite; }
-@keyframes gka-hint { 0%, 100% { box-shadow: 0 10px 28px rgba(0, 0, 0, .3), 0 0 0 0 rgba(92, 242, 200, 0); }
-  50% { box-shadow: 0 10px 28px rgba(0, 0, 0, .3), 0 0 0 5px rgba(92, 242, 200, .35), 0 0 18px rgba(92, 242, 200, .55); } }
-html.gk-calm .gka-chip.hint { animation: none; box-shadow: 0 0 0 2px rgba(92, 242, 200, .7); }
+/* (the glow stands on a layer of its own and only its opacity moves: a shadow that grows is painted again for every frame, and on Windows each
+   width of its blur was one more program to compile, 15-35 ms each, in the first seconds of a new player's flight) */
+.gka-chip.hint::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 5px rgba(92, 242, 200, .35), 0 0 18px rgba(92, 242, 200, .55); animation: gka-hint 1.4s ease-in-out infinite; }
+@keyframes gka-hint { 50% { opacity: 1; } }
+html.gk-calm .gka-chip.hint { box-shadow: 0 0 0 2px rgba(92, 242, 200, .7); }
+html.gk-calm .gka-chip.hint::after { content: none; }
 .gka-chip.off.hint { color: var(--gk-fg); border-color: rgba(92, 242, 200, .45); }
 /* a callout under the chip, its caret pointing at it (placed and kept clear of toasts / cards / results in JS) */
 .gka-call { position: absolute; left: 0; top: 0; display: none; align-items: center; box-sizing: border-box; max-width: min(calc(100vw - 24px), calc(320px * var(--as)));

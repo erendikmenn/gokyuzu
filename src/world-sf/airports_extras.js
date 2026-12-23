@@ -1,6 +1,7 @@
 // W4 airports: perimeter fence (chain-link + barbed wire), arresting cables (BAK-12) and night floodlight pools.
 import * as THREE from 'three';
 import { NearInstances, standing } from '../core/near-instances.js';
+import { drain } from '../core/slices.js';
 import { depthBias } from './airports_ground.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -95,7 +96,10 @@ function lightFence(meta, ctx) {
 }
 
 /** Perimeter fence along meta.fence rings (local coords): 2.4 m chain-link + 45° outrigger with 3 barbed wires. */
-export function buildFence(meta, ctx) {
+export const buildFence = (meta, ctx) => drain(fenceSteps(meta, ctx));
+
+/** buildFence as a generator (src/core/slices.js): Oakland's took 17 ms in one go, in the flight. */
+export function* fenceSteps(meta, ctx) {
   const rings = meta.fence;
   if (!rings || !rings.length) return null;
   if (meta.fenceLite) return lightFence(meta, ctx);
@@ -116,6 +120,7 @@ export function buildFence(meta, ctx) {
     pts.push(ring[ring.length - 1]);
     let u = 0;
     for (let i = 0; i < pts.length - 1; i++) {
+      if (i % 128 === 127) yield;
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
       // leave an opening at the gate
       if (gate && Math.hypot((ax + bx) / 2 - gate[0], (az + bz) / 2 - gate[1]) < 14) { u += 3; continue; }
@@ -138,7 +143,9 @@ export function buildFence(meta, ctx) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
+  yield;
   geo.computeVertexNormals();
+  yield;
   geo.computeBoundingSphere();
   const mat = new THREE.MeshStandardMaterial({ map: chainLinkTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6, color: 0xd0d4d8 });
   mat.name = 'apt-fence';
@@ -153,6 +160,7 @@ export function buildFence(meta, ctx) {
   let k = 0;
   const e = new THREE.Euler();
   for (const [x, y, z, hdg] of posts) {
+    if (k % 512 === 510) yield;   // (k: two a post)
     far.setMatrixAt(k / 2, _m.compose(_p.set(x, y - 0.3, z), _q.identity(), _s.set(1, H + 0.3, 1)));
     im.setMatrixAt(k++, _m);
     // outrigger arm leaning outward 45 deg (0.6 m)
@@ -165,8 +173,10 @@ export function buildFence(meta, ctx) {
   group.add(im, far);
   const wireGeo = new THREE.BoxGeometry(0.02, 0.02, 1);
   const wim = new NearInstances(wireGeo, steel, wire.length * 3, 250);
+  yield;
   k = 0;
   for (const [ax, ya, az, bx, yb, bz] of wire) {
+    if (k % 768 === 765) yield;   // (three a post)
     const L = Math.hypot(bx - ax, bz - az);
     const hdg = Math.atan2(bx - ax, -(bz - az));
     _q.setFromAxisAngle(UP, -hdg);

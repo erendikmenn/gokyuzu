@@ -269,8 +269,14 @@ const LAND = /* glsl */`
   {
     float far = smoothstep(1500.0, 6000.0, sfDist);
     float gNear = 1.0 - smoothstep(40.0, 1200.0, sfDist);
-    float n1 = texture2D(uDetailTex, vSfWorld.xz / 7.0).r - 0.5;
-    float n2 = texture2D(uDetailTex, vSfWorld.xz / 29.0 + 0.17).g - 0.5;
+    float n1 = 0.0, n2 = 0.0;
+#ifdef SF_LOCAL_GROUND
+    if (sfExpIn > 0.0)   // (nothing outside the loaded square uses them)
+#endif
+    {
+      n1 = textureGrad(uDetailTex, vSfWorld.xz / 7.0, sfEgx / 7.0, sfEgy / 7.0).r - 0.5;
+      n2 = textureGrad(uDetailTex, vSfWorld.xz / 29.0 + 0.17, sfEgx / 29.0, sfEgy / 29.0).g - 0.5;
+    }
     // 16 m landclass everywhere in the core (outside the 2 m overlays): per-class grain so magnified 4 m photo pixels
     // read as canopy / roofs instead of beige blur
 #ifndef SF_LOCAL_GROUND

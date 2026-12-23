@@ -11,6 +11,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { detectDevice } from './gpu-device.js';
 import { paced } from './slices.js';
+import { basisuPlugin, smallBlocks } from './block-format.js';
 
 const ROOT = new URL('../../', import.meta.url);   // repo root = site root of the publish build (dist/)
 const LIBS = new URL('node_modules/three/examples/jsm/libs/', ROOT).href;
@@ -504,13 +505,16 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
   applyAssetUrls(manager);
   useMeshoptWorkers();
   const draco = new DRACOLoader(manager).setDecoderPath(LIBS + 'draco/gltf/');
-  const ktx2 = shareKTX2(new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/'));
+  const ktx2 = new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/');
   if (renderer) ktx2.detectSupport(renderer);
+  const sharp = renderer && shareKTX2(smallBlocks(ktx2, renderer));   // (before ktx2 is shared: it has its own files)
+  shareKTX2(ktx2);
   const gltf = new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
   // A file of many meshes read in flight (an airport's buildings: 1,089 pieces at KSFO, each a message to Draco's workers) stands still in one go
   // for 40-54 ms: with `pause` its meshes take turns, a few ms of them a frame. (three asks its plugins while parse() runs, not later.)
   let turns = null;
   gltf.register((parser) => { const run = turns; return { name: 'mesh_turns', loadMesh: (i) => (run ? run(() => parser.loadMesh(i)) : null) }; });
+  if (sharp) gltf.register(basisuPlugin(sharp));
   const texture = new THREE.TextureLoader(manager);
   const file = new THREE.FileLoader(manager).setResponseType('arraybuffer');
   const cache = new Map();
