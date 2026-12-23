@@ -43,6 +43,17 @@ export class NearInstances extends THREE.InstancedMesh {
   }
 }
 
+/** `width` m wide things cast no shadow into a cascade with texels four times as wide: that would be a row of loose dots. */
+export function thinCaster(mesh, width) {
+  let kept = 0;
+  mesh.onBeforeShadow = (renderer, object, camera, shadowCamera) => {
+    const target = renderer.getRenderTarget(), texels = width * shadowCamera.projectionMatrix.elements[5] * (target ? target.height : 2048) / 2;   // (the cascades lie side by side)
+    kept = mesh.count;
+    if (texels < 0.25) mesh.count = 0;   // (no instances: no draw call)
+  };
+  mesh.onAfterShadow = () => { mesh.count = kept; };
+}
+
 /** A cylinder standing on the ground: no lid at the bottom, nobody sees it (lid: one on top). */
 export function standing(rTop, rBottom, height, sides, lid = true) {
   const g = new THREE.CylinderGeometry(rTop, rBottom, height, sides).translate(0, height / 2, 0);

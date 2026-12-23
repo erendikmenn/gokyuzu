@@ -1,6 +1,6 @@
 // Small things drawn near the camera only (src/core/near-instances.js): light fixtures, fence posts and wires.
 import * as THREE from 'three';
-import { NearInstances, standing } from '../src/core/near-instances.js';
+import { NearInstances, standing, thinCaster } from '../src/core/near-instances.js';
 import { instancedJob } from '../src/world-sf/airports_drape.js';
 let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${ok ? '' : more}`); };
@@ -21,6 +21,10 @@ check('chosen again after a step only; none in reach: not drawn; the reach follo
 }
 const job = instancedJob(im, [100, 200], 0.05); let moved = 0; for (let i = 0; i < job.n; i++) { const s = job.sample(i); if (i === 250 && (s[0] !== 5100 || s[1] !== 200)) moved = -1e9; if (job.apply(i, 7)) moved++; } job.done(); im.near(5000, 3, 0, 0.5);
 check('the drape moves all of them, the drawn ones follow', job.n === 500 && moved === 500 && Math.abs(im.instanceMatrix.array[13] - 7.05) < 1e-5 && Math.abs(im.boundingSphere.center.y - 7.05) < 1e-3, `${job.n} ${moved} ${im.instanceMatrix.array[13]}`);
+{
+  const p = new THREE.InstancedMesh(new THREE.BoxGeometry(), im.material, 9), cascade = (side) => new THREE.OrthographicCamera(-side / 2, side / 2, side / 2, -side / 2, 0, 1000), r = { getRenderTarget: () => ({ height: 4096 }) }, drawn = (side) => { p.onBeforeShadow(r, p, null, cascade(side)); const n = p.count; p.onAfterShadow(); return n; };
+  thinCaster(p, 0.21); check('a thin pole casts its shadow into the near cascade only and keeps its instances', drawn(1007) === 9 && drawn(3751) === 0 && p.count === 9);
+}
 const s = standing(0.07, 0.09, 0.36, 6); s.computeBoundingBox(); const lids = (() => { let n = 0; const p = s.attributes.position.array, J = s.index.array; for (let t = 0; t < J.length; t += 3) if ([0, 1, 2].every((k) => Math.abs(p[J[t + k] * 3 + 1]) < 1e-6)) n++; return n; })();
 check('a standing cylinder has no lid on the ground', s.index.count / 3 === 18 && lids === 0 && Math.abs(s.boundingBox.min.y) < 1e-6 && Math.abs(s.boundingBox.max.y - 0.36) < 1e-6);
 console.log(`\nnear-instances: ${bad ? bad + ' failed' : 'all passed'}`); process.exit(bad ? 1 : 0);

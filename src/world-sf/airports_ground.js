@@ -2,7 +2,7 @@
 // Geometry comes from tools/geo/airports_build.py (<icao>.bin, x/z relative to the airport origin); heights are sampled
 // from ctx.terrain.getHeight per vertex. Log-depth aware depth bias keeps the layers ordered without z-fighting.
 import * as THREE from 'three';
-import { NearInstances, standing } from '../core/near-instances.js';
+import { NearInstances, standing, thinCaster } from '../core/near-instances.js';
 import { viewCells } from '../core/view-cells.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
@@ -467,7 +467,7 @@ export function buildStructures(meta, A, ctx) {
     const geo = new THREE.CylinderGeometry(0.09, 0.12, 1, 6).translate(0, 0.5, 0);
     const im = new THREE.InstancedMesh(geo, steel, poles.length);
     poles.forEach(([x, y, z, h], i) => { im.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.identity(), _s.set(1, h, 1))); });
-    im.castShadow = true; im.receiveShadow = true;
+    im.castShadow = true; im.receiveShadow = true; thinCaster(im, 0.21);
     im.computeBoundingSphere();
     group.add(im);
   }
@@ -475,7 +475,7 @@ export function buildStructures(meta, A, ctx) {
     const geo = new THREE.BoxGeometry(1, 0.14, 0.14);
     const im = new THREE.InstancedMesh(geo, orange, bars.length);
     bars.forEach(([x, y, z, w, h], i) => { _q.setFromAxisAngle(UP, -h); im.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(w, 1, 1))); });
-    im.castShadow = true;
+    im.castShadow = true; thinCaster(im, 0.14);
     im.computeBoundingSphere();
     group.add(im);
   }
