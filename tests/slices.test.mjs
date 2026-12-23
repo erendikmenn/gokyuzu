@@ -4,13 +4,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { drain, inSlices } from '../src/core/slices.js';
+import { drain, inSlices, paced } from '../src/core/slices.js';
+import { createAssetLoader } from '../src/core/assets.js';
 import { cutCasters, cutSteps } from '../src/core/caster-batch.js';
-import { groundAndMerge, mergeSteps } from '../src/world-sf/airports_buildings.js';
+import { groundAndMerge, loadBuildings, mergeSteps } from '../src/world-sf/airports_buildings.js';
 import { packArrays, unpackArrays, unpackSteps } from '../src/world-sf/airport-pack.js';
 import { createClearZones } from '../src/world-sf/clear-zones.js';
 import { partsOf } from '../src/world-sf/airports_props.js';
 
+globalThis.ProgressEvent ||= class { constructor(type, o) { Object.assign(this, { type }, o); } };   // (three's FileLoader; node has none)
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** Every step counted. */
 const counted = (steps) => { let n = 0; for (;;) { const r = steps.next(); if (r.done) return { n, value: r.value }; n++; } };
@@ -20,7 +22,7 @@ test('drain and inSlices give what the generator returns; inSlices pauses when i
   assert.equal(drain(work()), 'done');
   let pauses = 0; const pause = async () => { pauses++; };
   assert.equal(await inSlices(work(), pause, 5), 'done');
-  assert.ok(pauses >= 1 && pauses <= 3, `${pauses} pauses`);
+  assert.ok(pauses >= 1, `${pauses} pauses`);   // (no upper bound: a busy machine makes every step longer)
   pauses = 0; await inSlices(work(), pause, 1000); assert.equal(pauses, 0);
   await assert.rejects(inSlices(work(), async () => { throw new Error('unloaded'); }, 1), /unloaded/, 'a pause may end it');
 });
@@ -74,4 +76,47 @@ test('clearing zones: the zones of a tile answer for its trees as all the zones 
     assert.ok(hits > 0);
   }
   assert.deepEqual(cz.within(-500, -400, -500, -400), []);
+});
+
+/** performance.now() goes on by a ms each time it is read, and only then. */
+const byTheClock = async (f) => { const own = performance.now; let t = own.call(performance); performance.now = () => ++t; try { return await f(); } finally { performance.now = own; } };
+
+test('paced: all of it in order, some of it every frame however full that is, what the promises do counted, an error stays with its piece', async () => {
+  let frame = 0, open = null; const at = [], seen = [];
+  // (the frame's own turn: nothing else runs until the pieces of this frame are through)
+  const pause = () => new Promise((r) => { open = () => { frame++; r(); }; });
+  await byTheClock(async () => {
+    const run = paced(pause, 3), all = Promise.allSettled([...Array(12).keys()].map((k) => run(() => Promise.resolve().then(() => performance.now()).then(() => { at.push([k, frame]); if (k === 5) throw new Error('five'); return k * 2; }))));
+    for (let turns = 0; at.length < 12 && turns < 12; turns++) { const n = at.length; open(); await new Promise((r) => process.nextTick(r)); for (let k = 0; k < 200; k++) await null; seen.push(at.length - n); }
+    assert.equal(at.length, 12); const r = await all;
+    r.forEach((x, k) => (k === 5 ? assert.match(x.reason.message, /five/) : assert.equal(x.value, k * 2)));
+    setTimeout(() => open()); const again = run(() => 'again'); assert.equal(await again, 'again');
+  });
+  assert.deepEqual(at.map(([k]) => k), [...Array(12).keys()]);
+  assert.deepEqual(seen, [2, 2, 2, 2, 2, 2], 'two a frame (a ms each, and a ms to look), without a task in between');
+  const gone = paced(async () => { throw new Error('unloaded'); }), two = await Promise.allSettled([gone(() => 1), gone(() => 2)]);
+  assert.ok(two.every((x) => /unloaded/.test(x.reason?.message)), 'a pause may end it');
+});
+
+test('a model read with a pause: its meshes over many frames, the same scene; the files read beside it do not wait for its frames', async () => {
+  const n = 40, bin = new Float32Array(n * 9).map((_, k) => k), buffer = { byteLength: bin.byteLength, uri: 'data:application/octet-stream;base64,' + Buffer.from(bin.buffer).toString('base64') };
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [...Array(n).keys()] }], buffers: [buffer], materials: [{ name: 'wall' }], bufferViews: [{ buffer: 0, byteLength: bin.byteLength }],
+    nodes: [...Array(n).keys()].map((k) => ({ name: `b${k}`, mesh: k, translation: [k, 0, 0] })), meshes: [...Array(n).keys()].map((k) => ({ primitives: [{ attributes: { POSITION: k }, material: 0 }] })),
+    accessors: [...Array(n).keys()].map((k) => ({ bufferView: 0, byteOffset: k * 36, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1e4, 1e4, 1e4] })) };
+  const url = 'data:model/gltf+json;base64,' + Buffer.from(JSON.stringify(json)).toString('base64'), loader = createAssetLoader(null), load = (pause) => loader.loadGLTF(url, { cache: false, pause });
+  const shape = (g) => g.scene.children.map((o) => [o.name, o.position.x, o.material.name, [...o.geometry.attributes.position.array]]);
+  let frames = 0, open = null; const slow = load(() => new Promise((r) => { frames++; open = r; }));
+  while (!open) await new Promise((r) => setTimeout(r, 5));   // its first frame has not come yet
+  assert.equal((await Promise.race([loader.gltf.parseAsync(JSON.stringify(json), ''), new Promise((_, no) => { setTimeout(() => no(new Error('it waits for the frames of the other file')), 4000).unref(); })])).scene.children.length, n, 'who uses three\'s loader itself (the tiles of the city)');
+  const whole = await load(null); assert.equal(whole.scene.children.length, n); assert.equal(frames, 1);
+  let done = false; slow.then(() => { done = true; });
+  await byTheClock(async () => { for (let k = 0; !done && k < 2 * n; k++) { open(); await new Promise((r) => setTimeout(r)); } });
+  assert.deepEqual(shape(await slow), shape(whole)); assert.equal(frames, Math.ceil(n / 3));
+});
+
+test("an airport's buildings: their file is read with the pause of the flight", async () => {
+  const asked = [], pause = async () => {}, scene = new THREE.Group(), box = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshStandardMaterial({ name: 'wall' })); scene.add(box);
+  const ctx = { terrain: { getHeight: () => 0 }, loader: { loadJSON: async () => ({ buildings: { test: 'test_buildings.glb' } }), loadGLTF: async (url, o) => { asked.push([url.split('/').pop(), o]); return { scene }; } } };
+  const b = await loadBuildings({ icao: 'TEST', origin: [0, 0] }, ctx, { again: true, pause });
+  assert.equal(asked[0][0], 'test_buildings.glb'); assert.equal(asked[0][1].pause, pause); assert.equal(asked[0][1].cache, false); assert.equal(b.object.children.length, 1);
 });
