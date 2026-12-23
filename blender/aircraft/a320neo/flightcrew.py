@@ -19,7 +19,7 @@ from mathutils import Matrix, Vector
 
 import cockpit
 import cockpit_layout as CL
-from airline_crew import CAPTAIN, SHIN, SHOULDER, THIGH, TROUSERS, TRUNK, X, Body, lift, open_end, reach, shirt_sleeve, weave, woven, wrist_watch
+from airline_crew import CAPTAIN, SHIN, SHOULDER, THIGH, TROUSERS, TRUNK, X, Body, lift, loose_grip, open_end, reach, shirt_sleeve, weave, woven, wrist_watch
 
 HIP = dict(s=2.405, z=-0.050)
 POLE = {'L': (-0.45, -0.55, -0.75), 'R': (0.55, -0.25, -0.80)}      # where the elbows point (Blender axes)
@@ -65,6 +65,8 @@ def build(room):
             if side == 'L':
                 wrist_watch(hand, wrist, elbow)
             weave(hand)
+            if not pre and side == 'R':
+                loose_grip(control, side, at)
             seed = 3 + 2 * len(pre) + (side == 'R')
             shirt_sleeve(kit.sleeve(room, side, wrist, elbow, tag=pre + side), creases=(seed, ((.035, .05, 15, .0052, .11, .012), (.13, .05, 9, .0034, .12, .013), (.225, .03, 9, .0036, .10, .010))))
             upper = kit.upper_arm(room, side, elbow, shoulder)

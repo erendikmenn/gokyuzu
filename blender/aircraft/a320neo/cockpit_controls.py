@@ -232,4 +232,6 @@ def side_walls(col, mats, lining, off):
         turn = L * 2 * math.pi * 16
         core += .0052 * (np.outer(np.cos(turn), n) + np.outer(np.sin(turn), up))
         out.append(geo.tube('cord', core, .0017, n=3, col=col, mat=mats['knob']))
+        out.append(geo.cylinder('jack', wall(2.33, .02, -.004), wall(2.33, .02, .006), .017, .016, n=14, col=col, mat=mats['metal']))
+        out.append(geo.cylinder('plug', wall(2.33, .02, .004), wall(2.33, .02, .042), .0085, .0070, n=12, col=col, mat=mats['knob']))
     return out

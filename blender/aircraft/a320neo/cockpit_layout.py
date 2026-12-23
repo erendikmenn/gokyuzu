@@ -110,6 +110,7 @@ CONS_S0, CONS_S1 = 2.02, 3.00
 CONS_Z = -0.02
 STICK = dict(s=2.15, y=0.965)            # side-stick pivot on the console (mirrored for the captain)
 TILLER = dict(s=2.33, y=0.895)
+CUP = dict(s=2.285, y=1.170)              # cup holder, outboard behind the side stick
 PEDAL = dict(s=1.61, z=FLOOR_Z + 0.17, dy=0.115, tilt=28)       # pad centres left / right of the seat's middle; tilt from the vertical
 
 # Thrust quadrant: a drum about the axis of the levers. Lever angles from the A320 AMM (76-11-00): 65 degrees of travel, reverse
@@ -447,9 +448,8 @@ def mcdu_keys(p, x, y, w, h):
     for i, lab in enumerate(nums):
         r, c = divmod(i, 3)
         p.key(x + w * 0.060 + c * w * 0.112, ky + r * h * 0.050, w * 0.094, h * 0.040, lab, 'num')
-    p.text(x + w * 0.10, sy + sh * 0.5, 'FAIL', 0.0030)
-    p.text(x + w * 0.90, sy + sh * 0.5, 'BRT', 0.0030)
-    p.knob(x + w * 0.90, sy + sh * 0.70, 0.004, 'small', None, [])
+    p.text(x + w * 0.10, sy + sh * 0.02, 'FAIL', 0.0028)
+    p.text(x + w * 0.90, sy + sh * 0.02, 'BRT', 0.0028)
 
 
 def panel_ped_mcdu():
@@ -464,7 +464,7 @@ def panel_ped_mcdu():
     p.title(cx0 + 0.008, 0.012, cw - 0.016, 'SWITCHING', 0.0042)
     for k, lab in enumerate(('ATT HDG', 'AIR DATA', 'EIS DMC', 'ECAM/ND XFR')):
         x = cx0 + cw * (0.14 + 0.24 * k)
-        p.knob(x, 0.044, 0.0072, 'bar', lab, ['CAPT 3', 'NORM', 'F/O 3'] if k < 3 else ['CAPT', 'NORM', 'F/O'], lsize=0.0030)
+        p.knob(x, 0.044, 0.0072, 'bar', lab, ['CAPT 3', 'NORM', 'F/O 3'] if k < 3 else ['CAPT', 'NORM', 'F/O'], lsize=0.0024)
     p.plate(cx0, 0.075, cw, H - 0.077)
     p.title(cx0 + 0.008, 0.084, cw - 0.016, 'ECAM', 0.0042)
     p.knob(cx0 + 0.022, 0.104, 0.0062, 'round', 'UPPER\nDISPLAY', ['OFF', 'BRT'], lsize=0.0028)
@@ -759,8 +759,8 @@ def panel_overhead():
                                         [cell_pb('MODE SEL', F, ('MAN', 'white', False)), ('t', 'MAN V/S CTL', ['UP', '', 'DN'], 1),
                                          cell_pb('DITCHING', None, ('ON', 'white', False))]])]),
         (0.140, [(0.56, 'EXT LT', [[('t', 'STROBE', ['ON', 'AUTO', 'OFF'], 0), ('t', 'BEACON', ['ON', 'OFF'], 0),
-                                    ('t', 'WING', ['ON', 'OFF'], 1), ('t', 'NAV&LOGO', ['1', 'OFF', '2'], 0),
-                                    ('t', 'RWY TURN OFF', ['ON', 'OFF'], 0)],
+                                    ('t', 'WING', ['ON', 'OFF'], 1), ('t', 'NAV &\nLOGO', ['1', 'OFF', '2'], 0),
+                                    ('t', 'RWY\nTURN OFF', ['ON', 'OFF'], 0)],
                                    [('t', 'LAND L', ['ON', 'OFF', 'RETR'], 0), ('t', 'LAND R', ['ON', 'OFF', 'RETR'], 0),
                                     ('t', 'NOSE', ['T.O.', 'TAXI', 'OFF'], 0)]]),
                  (0.16, 'APU', [[cell_pb('MASTER SW', F, ('ON', 'blue', True))], [cell_pb('START', ('ON', 'blue', False), ('AVAIL', 'green', True))]]),
@@ -827,9 +827,9 @@ def panel_console(side):
     tx, tty = X(TILLER['y']), TILLER['s'] - CONS_S0
     p.plate(tx - 0.070, tty - 0.060, 0.140, 0.125)
     p.text(tx, tty + 0.056, 'STEERING', 0.0042)
-    p.plate(0.010, 0.010, W - 0.020 if side < 0 else W - 0.020, 0.060)
-    p.rect(0.030 if side < 0 else W - 0.130, 0.018, 0.100, 0.044, (36, 40, 46))
-    p.text(0.080 if side < 0 else W - 0.080, 0.070, 'CUP HOLDER', 0.0036)
+    cx, cy = X(CUP['y']), CUP['s'] - CONS_S0
+    p.plate(cx - 0.060, cy - 0.058, 0.120, 0.128)
+    p.text(cx, cy + 0.058, 'CUP HOLDER', 0.0036)
     ox = 0.020 if side < 0 else W - 0.220
     p.plate(ox, 0.560, 0.200, 0.200)
     p.text(ox + 0.100, 0.574, 'OXYGEN MASK', 0.0048)
@@ -899,8 +899,8 @@ def panel_wall(side):
     return p.d
 
 
-EFB = dict(s=1.932, y=1.050, z=0.046, w=0.262, h=0.188)      # tablet on its cradle on the desk ahead of the side stick
-EFB_NORMAL = (-0.42, 0.50, 0.76)                             # face: towards the middle, aft, up (right-hand side)
+EFB = dict(s=1.940, y=0.990, z=0.058, w=0.246, h=0.177)      # tablet on its cradle on the desk ahead of the side stick
+EFB_NORMAL = (-0.50, 0.42, 0.76)                             # face: towards the middle, aft, up (right-hand side)
 
 
 def panel_efb(side):

@@ -441,6 +441,9 @@ def bake(grp, samples=96):
     # shell texture
     f = light_factor(upsample(Es, SHELL_RES // IRR_RES), E_ref)
     col = wear(alb[..., :3], worn) * (f * lamp_reach(shell, SHELL_RES))[..., None]
+    # Nearly neutral paint becomes exactly neutral: ETC1S rounds each channel to 5 bits, which made pink and green patches of it
+    grey, spread = lum(col)[..., None], (col.max(-1) - col.min(-1)) / np.maximum(col.max(-1), 1e-4)
+    col += (grey - col) * (1 - np.clip((spread - .05) / .06, 0, 1))[..., None]
     mask = alb[..., 3] > 0.5
     col[~mask] = 0.08
     save_rgb(lin_to_srgb(col), os.path.join(OUT, 'ck_shell.jpg'), 88)

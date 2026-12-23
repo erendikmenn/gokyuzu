@@ -136,12 +136,13 @@ def tablet(t, pn, side):
         for b in (-.042, .042):
             t.stud(base + U * a + unit(np.cross(Z, U)) * b + Z * .0092, U, Z, .0045)
     t.rod('graphite', base + Z * .004, foot, .016, 10)
-    a = f.p(W if side < 0 else 0, H * .3, -.008)
-    out = U if side > 0 else -U                                  # (the lead leaves on the wall's side)
-    a = f.p(0 if side < 0 else W, H * .35, -.006)
-    way = [a, a + out * .018 - Z * .012, a + out * .030 - Z * .040 + AFT * .02, a + out * .034 - Z * .058 + AFT * .06, a + out * .030 - Z * .060 + AFT * .12]
+    out = U if side > 0 else -U                                  # lead: out of the edge on the wall's side, down into a grommet in the desk
+    a = f.p(0 if side < 0 else W, H * .42, -.006)
+    end = np.array([*(a + out * .012)[:2], CL.CONS_Z])
+    way = [a, a + out * .010 - Z * .003, a + out * .016 - Z * .014, end + out * .003 + Z * .020, end]
     for p, q in zip(way, way[1:]):
-        t.rod('seal', p, q, .0028, 5)
+        t.rod('seal', p, q, .0026, 6)
+    t.rod('graphite', end - Z * .001, end + Z * .0045, .0085, 12, 'trim')
 
 
 def ceiling(t, L):
@@ -153,15 +154,15 @@ def ceiling(t, L):
         joint(t, L, np.full(7, 2.225), np.linspace(side * .345, side * .800, 7))
         # loudspeaker: nested rings around a dark mesh
         c, n = L.roof(2.335, side * .575, .001)[0], L.up(2.335, side * .575)
-        for r, d0, d1, edge, cap in ((.062, 0, .006, 'graphite', 'trim'), (.052, .006, .0075, 'edge', 'gap')):
+        for r, d0, d1, edge, cap in ((.062, -.012, .013, 'graphite', 'trim'), (.052, .013, .0145, 'edge', 'gap')):
             t.rod(edge, c + n * d0, c + n * d1, r, 18, cap)
         u = unit(np.cross(n, AFT))
         w = np.cross(n, u)
         for k in np.arange(-.036, .037, .012):
             half = math.sqrt(.047 ** 2 - k * k)
-            t.box('graphite', c + n * .009 + w * k, u, w, 2 * half, .0050, .003, 'trim')
+            t.box('graphite', c + n * .016 + w * k, u, w, 2 * half, .0050, .003, 'trim')
         for a in np.arange(4) * math.pi / 2 + .785:
-            t.stud(c + n * .0062 + .057 * (math.cos(a) * u + math.sin(a) * w), u, n, .0036)
+            t.stud(c + n * .0132 + .057 * (math.cos(a) * u + math.sin(a) * w), u, n, .0036)
         # grab handle over the side window
         a, b = L.roof(2.36, side * .93, .034)[0], L.roof(2.60, side * .93, .034)[0]
         t.rod('charcoal', a, b, .0105, 10, 'graphite')
