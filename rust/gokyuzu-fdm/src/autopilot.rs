@@ -100,18 +100,48 @@ pub fn approach_geometry(rw: &RunwayEnd, x: f64, z: f64, out: &mut Geo) {
 /// (an id no world end has, e.g. a route approach's end outside the world: none).
 pub fn find_approach(ends: &[RunwayEnd], x: f64, z: f64, heading: f64, max_dist: f64, only: Option<u32>) -> Option<usize> {
     let mut best = None; let mut best_score = f64::INFINITY;
-    let mut g = Geo::default();
     for (i, rw) in ends.iter().enumerate() {
-        if !rw.landing { continue; }
         if let Some(o) = only { if rw.id != o { continue; } }
-        approach_geometry(rw, x, z, &mut g);
-        if g.along < 1500.0 || g.along > max_dist { continue; }
-        let ang = m::atan2(m::abs(g.lateral), g.along);
-        if ang > 35.0 * DEG { continue; }
-        let dh = m::abs(wrap180((heading - rw.course) / DEG)) * DEG;
-        if dh > 75.0 * DEG { continue; }
-        let score = ang * 2.0 + dh + g.along / 60000.0;
+        let Some((score, _)) = approach_score(rw, x, z, heading, max_dist) else { continue; };
         if score < best_score { best_score = score; best = Some(i); }
+    }
+    best
+}
+
+/// The score of one end in `findApproach` (lower is better) and the distance before its aim point; None = not a candidate.
+fn approach_score(rw: &RunwayEnd, x: f64, z: f64, heading: f64, max_dist: f64) -> Option<(f64, f64)> {
+    if !rw.landing { return None; }
+    let mut g = Geo::default();
+    approach_geometry(rw, x, z, &mut g);
+    if g.along < 1500.0 || g.along > max_dist { return None; }
+    let ang = m::atan2(m::abs(g.lateral), g.along);
+    if ang > 35.0 * DEG { return None; }
+    let dh = m::abs(wrap180((heading - rw.course) / DEG)) * DEG;
+    if dh > 75.0 * DEG { return None; }
+    Some((ang * 2.0 + dh + g.along / 60000.0, g.along))
+}
+
+/// `pathClear(world, e, along)`: no hill in the end's own glide path between the aircraft and 1 km before the threshold (last 10 km).
+fn path_clear(w: W, e: &RunwayEnd, along: f64) -> bool {
+    let Some(ww) = w.as_mut() else { return true; };
+    if !ww.caps().ground { return true; }
+    let far = m::min2(10000.0, along - AIM_DIST);
+    let mut d = 1000.0;
+    while d <= far {
+        if e.elevation + (d + AIM_DIST) * e.gs_tan - ww.ground_height(e.x - e.dx * d, e.z - e.dz * d) < 15.0 { return false; }
+        d += 250.0;
+    }
+    true
+}
+
+/// `findApproach(runways, x, z, heading, maxDist, null, world)`: the same choice among the ends whose path is clear.
+pub fn find_clear_approach(w: W, x: f64, z: f64, heading: f64, max_dist: f64) -> Option<usize> {
+    let n = w.as_ref()?.runway_ends().len();
+    let mut best = None; let mut best_score = f64::INFINITY;
+    for i in 0..n {
+        let rw = w.as_ref()?.runway_ends()[i];
+        let Some((score, along)) = approach_score(&rw, x, z, heading, max_dist) else { continue; };
+        if score < best_score && path_clear(w, &rw, along) { best_score = score; best = Some(i); }
     }
     best
 }
@@ -500,9 +530,13 @@ impl FixedWing {
             self.ap.search_t -= h;
             if self.ap.search_t <= 0.0 {
                 self.ap.search_t = 0.5;
-                let ends = w.as_ref().unwrap().runway_ends();
-                let found = find_approach(ends, self.pos.x, self.pos.z, ad.psi, 35000.0, self.autopilot.approach_runway);
-                if let Some(i) = found { self.ap.app_rw = ends[i]; }
+                // (a runway selected on the chart stays the pilot's; the autopilot's own choice has no hill in its path)
+                let (x, z) = (self.pos.x, self.pos.z);
+                let found = match self.autopilot.approach_runway {
+                    Some(o) => find_approach(w.as_ref().unwrap().runway_ends(), x, z, ad.psi, 35000.0, Some(o)),
+                    None => find_clear_approach(w, x, z, ad.psi, 35000.0),
+                };
+                if let Some(i) = found { self.ap.app_rw = w.as_ref().unwrap().runway_ends()[i]; }
                 self.ap.app = found;
             }
         }
