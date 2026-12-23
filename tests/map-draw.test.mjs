@@ -16,8 +16,8 @@ function chart(points, options) {
     fillText(t, x, y) { labels.push({ t, x, y }); },
     moveTo(x, y) { vertices.push([x, y]); },
   };
-  const route = Object.assign(createRoute(), { waypoints: points, active: 0, fromOrigin: true, origin: { x: 5, z: 82 }, altFor: () => 304.8 });
-  assert.ok(route.hasActive);
+  const route = Object.assign(createRoute(), { waypoints: points, active: 0, origin: { x: 5, z: 82 }, altFor: () => 304.8 });
+  assert.ok(route.hasActive && route.fromOrigin);
   drawRoute(ctx, route, axis, axis, { big: true, width: 160, height: 120, ...options });
   return { labels, vertices, text: labels.map(l => l.t) };
 }
