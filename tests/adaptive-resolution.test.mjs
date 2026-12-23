@@ -108,6 +108,11 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
     assert.ok(tries.length <= 5 && tries[0][1] && tries.slice(1).every((x) => !x[1]), JSON.stringify(tries)); assert.equal(stuck.length, 1, 'the lighter scene is asked for once'); assert.equal(r.pr, 1, 'no pixels are given up for it');
     for (let i = 0; i < 61; i++) step(r.a, { fps: 60, cpuMs: 9, cardMs: 7 }); const n = tries.length; for (let i = 0; i < 5; i++) step(r.a, { fps: 30, cpuMs: 9, cardMs: 7, target: 30, locked: true });
     assert.ok(tries.length === n + 1 && tries.at(-1)[1], '60 held for a minute: the card is believed again'); }
+  // the same, and the player picks a lighter preset that would hold 60: tried at once, not after the waits that the old one earned (before: 116 s)
+  { const tries = []; let t = 0, free = 0, stuck = 0; const r = make({ onFits: (first) => { tries.push([t, first]); free = 3; }, onStuck: () => { stuck++; } });
+    for (; t < 400; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
+    const n = tries.length; r.a.relimit(); free = 0; for (; t < 440; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
+    assert.ok(tries.length > n && tries[n][1] && tries[n][0] <= 410, JSON.stringify(tries)); assert.equal(stuck, 2, 'and the lighter scene may be asked for again'); }
   { let tries = 0; const r = make({ onFits: () => { tries++; } }); for (let i = 0; i < 20; i++) step(r.a, { fps: 30, cpuMs: 14, cardMs: 12, target: 30, locked: true }); assert.equal(tries, 0, 'the processor would not hold 60'); }
 }
 console.log('PASS adaptive resolution');

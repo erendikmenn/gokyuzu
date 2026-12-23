@@ -45,7 +45,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
     get pixelRatio() { return pr; },
     get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck }; },
     /** The preset changed: keep the ratio inside the new limits; what was learnt about the old one's cost is forgotten. */
-    relimit() { stuck = false; stuckSecs = 0; locks = 0; hold = RISE_HOLD_S; rose = false; sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
     step({ fps, span, cpuMs, cardMs = null, target, hitch = false, locked = false }) {
       const { min, max } = limits();
       if (max === min) return;
