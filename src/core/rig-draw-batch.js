@@ -25,7 +25,7 @@ export function rigBatchSupported(renderer, search = typeof location === 'undefi
 /** Can the material be drawn by a batch as by a mesh? (patched ones may read modelMatrix, see-through ones are sorted one by one) */
 const plainMaterial = (m) => !Array.isArray(m) && !m.transparent && !(m.transmission > 0) && m.blending === THREE.NormalBlending && m.onBeforeCompile === plainPatch
   && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial) && !m.isShaderMaterial;
-const plainMesh = (o) => o.frustumCulled && !o.isSkinnedMesh && !o.isInstancedMesh && !o.isBatchedMesh && o.onBeforeRender === plainHook && o.onAfterRender === plainAfter
+const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isSkinnedMesh && !o.isInstancedMesh && !o.isBatchedMesh && o.onBeforeRender === plainHook && o.onAfterRender === plainAfter
   && o.geometry.drawRange.count === Infinity && !Object.keys(o.geometry.morphAttributes).length && !o.geometry.isInstancedBufferGeometry;
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 const lit = (m) => m.emissiveIntensity > 0 && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
@@ -105,7 +105,7 @@ export function batchRigParts(root, renderer, search) {
   });
   const batches = [], paints = new Map();
   for (const [mat, all] of byMat) {
-    if (!mat || Array.isArray(all[0].material) || !isPaint(mat) || lit(mat)) continue;
+    if (!mat || !isPaint(mat) || lit(mat)) continue;
     for (const o of all) if (plainMesh(o) && o.geometry.attributes.normal) { const k = [mat.side, mat.fog, mat.toneMapped, o.receiveShadow, o.renderOrder, o.layers.mask].join(); if (!paints.has(k)) paints.set(k, []); paints.get(k).push(o); }
   }
   for (const parts of paints.values()) {
@@ -149,7 +149,8 @@ export function batchRigParts(root, renderer, search) {
     batch.off = false;
     const test = parts.map((o) => o.intersectsFrustum), geo = parts.map((o) => o.geometry), made = parts.map(versionOf), shown = parts.map(() => false);
     let seen = -1;
-    // once per render: which parts are shown, and where they are (null: drawn by itself, it has another shape, material or place in the scene now)
+    // once per render: which parts are shown, and where they are (null: drawn by itself, it has another shape, material or place in the scene now, or
+    // takes no shadows where the others do; deck-mask.js moves the draw order of all by thousands and a fraction for the time of a render)
     const look = () => {
       const n = renderer.info.render.frame;
       if (seen === n) return;
@@ -160,7 +161,8 @@ export function batchRigParts(root, renderer, search) {
       if (looks) for (const [m, was] of looks) as.set(m, !lit(m) && sameLook(m, was));
       for (let k = 0; k < parts.length; k++) {
         const o = parts[k];
-        shown[k] = o.geometry !== geo[k] || versionOf(o) !== made[k] || o.material !== mats[k] || (looks && !as.get(mats[k])) || (o.layers.mask !== batch.layers.mask && o.layers.mask !== 0) ? null : o.layers.mask === 0 ? false : (mats[k].visible && shownUnder(root, o));
+        shown[k] = o.geometry !== geo[k] || versionOf(o) !== made[k] || o.material !== mats[k] || (looks && !as.get(mats[k])) || o.receiveShadow !== batch.receiveShadow || Math.abs(o.renderOrder - batch.renderOrder) > 0.5
+          || (o.layers.mask !== batch.layers.mask && o.layers.mask !== 0) ? null : o.layers.mask === 0 ? false : (mats[k].visible && shownUnder(root, o));
         if (!shown[k]) continue;
         const e = place(k).elements, j = at[k] * 16;
         for (let i = 0; i < 16; i++) if (Math.abs(T[j + i] - e[i]) > EPS * (1 + Math.abs(e[i]))) { batch.setMatrixAt(at[k], _m); break; }

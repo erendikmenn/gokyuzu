@@ -25,8 +25,8 @@ const wheels = [-1, 0, 1].map((x) => part(`wheel_${x}`, tyre, wheel, [x, -2, 0])
 const blades = [0, 1, 2, 3].map((k) => part(`blade_${k}`, patched, new THREE.BoxGeometry(6, 0.02, 0.3), [k, 3, 0]));
 const eight = [0, 1, 2, 3].map((k) => part(`odd_${k}`, new THREE.MeshStandardMaterial({ map: picture }), new THREE.BoxGeometry(1, 1, 1), [k, 0, 0]));
 
-const triangles = (geo, m, start = 0, count = geo.index.count, base = 0) => {   // world positions of the corners, in winding order as the card sees them
-  const out = [], v = new THREE.Vector3(), flip = m.determinant() < 0;
+const triangles = (geo, m, start = 0, count = geo.index.count, base = 0, flip = m.determinant() < 0) => {   // world positions of the corners, in winding order as the card sees them (three turns the front around for a mirrored object, not for an instance)
+  const out = [], v = new THREE.Vector3();
   for (let i = start; i < start + count; i += 3) { const t = [0, 1, 2].map((k) => { v.fromBufferAttribute(geo.attributes.position, geo.index.getX(i + k) + base).applyMatrix4(m); return v.toArray().map((x) => Math.round(x * 500) / 500 + 0); }); if (flip) [t[1], t[2]] = [t[2], t[1]]; out.push(t); }
   // (each triangle from its smallest corner on: the same facing)
   return out.map((t) => { const s = t.map(String), k = s.indexOf([...s].sort()[0]); return [s[k], s[(k + 1) % 3], s[(k + 2) % 3]].join(' '); }).sort();
@@ -37,7 +37,7 @@ const all = () => { const l = []; rig.traverse((o) => { if (o.isMesh) l.push(o);
 function view(mats, frustum = wide) {
   gl.info.render.frame++; scene.updateMatrixWorld(); let draws = 0; const T = [];
   const see = (o) => { if (!o.visible) return; if (o.isMesh && o.layers.mask & 1 && o.intersectsFrustum(frustum) && mats.includes(o.material)) { draws++;
-    if (o.isBatchedMesh) { const M = new THREE.Matrix4(); o.onBeforeRender(gl, scene, new THREE.PerspectiveCamera(), o.geometry, o.material); for (let k = 0; k < o._multiDrawCount; k++) { const id = o._indirectTexture.image.data[k]; o.getMatrixAt(id, M); T.push(...triangles(o.geometry, M.premultiply(o.matrixWorld), o._multiDrawStarts[k] / o.geometry.index.array.BYTES_PER_ELEMENT, o._multiDrawCounts[k])); } }
+    if (o.isBatchedMesh) { const M = new THREE.Matrix4(); o.onBeforeRender(gl, scene, new THREE.PerspectiveCamera(), o.geometry, o.material); for (let k = 0; k < o._multiDrawCount; k++) { const id = o._indirectTexture.image.data[k]; o.getMatrixAt(id, M); T.push(...triangles(o.geometry, M.premultiply(o.matrixWorld), o._multiDrawStarts[k] / o.geometry.index.array.BYTES_PER_ELEMENT, o._multiDrawCounts[k], 0, o.matrixWorld.determinant() < 0)); } }
     else T.push(...triangles(o.geometry, o.matrixWorld)); } for (const c of o.children) see(c); };
   see(rig); return { draws, T: T.sort() };
 }
@@ -88,5 +88,52 @@ void pane; void blades; void eight; void fuselage;
   const by = () => { r.info.render.frame++; root.updateMatrixWorld(); return [p, a, b, c, d].map((o) => +o.intersectsFrustum(wide)).join(''); };
   assert.equal(by(), '10000'); lamp.emissiveIntensity = 2; assert.equal(by(), '10100', 'a lamp that is lit draws itself'); lamp.emissiveIntensity = 0; assert.equal(by(), '10000');
   strut.color.set(0xff0000); assert.equal(by(), '11001', 'so does a part whose colour was changed'); lamp.emissiveIntensity = 1; c.material.roughness = 0.2; assert.equal(by(), '01111'); strut.visible = false; strut.color.set(0x8090a0); assert.equal(by(), '00110', 'a hidden material is not drawn at all');
+}
+// a mirrored part's normals and tangents face with its triangles
+{
+  const root = new THREE.Group(), g = new THREE.PlaneGeometry(1, 1, 2, 1).rotateY(0.7); g.computeTangents(); const m = [1, -1, 1].map((x, k) => { const o = new THREE.Mesh(g, skin); o.scale.x = x; o.position.x = 3 * k; root.add(o); return o; });
+  const [b] = batchRigParts(root, make(), ''), A = b.geometry.attributes, I = b.geometry.index, v = (a, i) => new THREE.Vector3().fromBufferAttribute(a, i), M = new THREE.Matrix4();
+  for (let k = 0; k < 3; k++) {
+    const r = b.getGeometryRangeAt(b.getGeometryIdAt(k)), [i, j, l] = [0, 1, 2].map((n) => I.getX(r.indexStart + n)), out = v(A.position, j).sub(v(A.position, i)).cross(v(A.position, l).sub(v(A.position, i))).normalize();
+    assert.ok(out.dot(v(A.normal, i)) > 0.999, 'the normal is on the side the triangle is seen from'); b.getMatrixAt(k, M); assert.ok(M.determinant() > 0);
+    const n = v(A.normal, i).applyMatrix3(new THREE.Matrix3().getNormalMatrix(M)).normalize(), own = v(g.attributes.normal, i - r.vertexStart).applyMatrix3(new THREE.Matrix3().getNormalMatrix(m[k].matrix)).normalize(); assert.ok(n.distanceTo(own) < 1e-5);
+    const t = v(A.tangent, i).transformDirection(M), was = v(g.attributes.tangent, i - r.vertexStart).transformDirection(m[k].matrix); assert.ok(t.distanceTo(was) < 1e-5); assert.equal(A.tangent.getW(i), g.attributes.tangent.getW(i - r.vertexStart) * Math.sign(m[k].scale.x));
+  }
+}
+// what is drawn in another way goes into another draw, or into none
+{
+  const three = (root, mat, change = () => {}) => [0, 1, 2].map((k) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat); o.position.x = k * 2; change(o); root.add(o); return o; });
+  const pic = () => new THREE.MeshStandardMaterial({ map: picture }), plain = () => new THREE.MeshStandardMaterial();
+  const other = { 'draw order': (o) => { o.renderOrder = 5; }, layer: (o) => { o.layers.set(2); }, shadows: (o) => { o.receiveShadow = true; }, 'a second uv': (o) => { o.geometry.setAttribute('uv1', o.geometry.attributes.uv); }, 'uv as shorts': (o) => { o.geometry.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(48), 2)); } };
+  for (const [what, change] of Object.entries(other)) for (const make2 of [pic, plain]) {
+    if (make2 === plain && what.includes('uv')) continue;   // (paint has no use for uv)
+    const root = new THREE.Group(), mat = make2(); three(root, mat); const odd = three(root, mat, change), got = batchRigParts(root, make(), '');
+    assert.deepEqual(got.map((b) => b.instanceCount), [3, 3], `${what}: a draw of its own`); assert.ok(got.some((b) => b.renderOrder === odd[0].renderOrder && b.layers.mask === odd[0].layers.mask && b.receiveShadow === odd[0].receiveShadow));
+  }
+  const alone = {
+    'its own hook': (o) => { o.onBeforeRender = () => {}; }, 'a hook after': (o) => { o.onAfterRender = () => {}; }, 'a part of its shape': (o) => { o.geometry.setDrawRange(0, 6); }, 'never culled': (o) => { o.frustumCulled = false; },
+    'shapes to blend': (o) => { o.geometry.morphAttributes.position = [o.geometry.attributes.position]; }, 'two materials, this one first': (o) => { o.material = [o.material, glass]; o.geometry.addGroup(0, 36, 0); }, 'two materials, this one last': (o) => { o.material = [glass, o.material]; o.geometry.addGroup(0, 36, 1); },
+  };
+  const bones = (g, m) => { const o = new THREE.SkinnedMesh(g, m); return o; }, copies = (g, m) => new THREE.InstancedMesh(g, m, 2);
+  for (const [what, change] of [...Object.entries(alone), ['bones', bones], ['copies', copies]]) for (const make2 of [pic, plain]) {
+    const root = new THREE.Group(), mat = make2(), r = make(); let odd;
+    if (change === bones || change === copies) { odd = change(new THREE.BoxGeometry(1, 1, 1), mat); } else { odd = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat); change(odd); }
+    root.add(odd); const parts = three(root, mat), got = batchRigParts(root, r, ''); root.updateMatrixWorld(true);
+    assert.deepEqual(got.map((b) => b.instanceCount), make2 === pic ? [] : [3], `${what}: ${make2 === pic ? 'then the material is not batched at all' : 'only the others'}`);
+    assert.ok(!Object.hasOwn(odd, 'intersectsFrustum') || change === copies, what); void parts;
+  }
+  // later: a part that stops taking shadows (the F-22's formation lights) or is given another place in the order draws itself; a shift of all (deck-mask.js) changes nothing
+  const root = new THREE.Group(), r = make(), parts = three(root, pic()), [b] = batchRigParts(root, r, ''), drawn = () => { r.info.render.frame++; root.updateMatrixWorld(true); return [b, ...parts].map((o) => +o.intersectsFrustum(wide)).join(''); };
+  for (const o of [b, ...parts]) o.receiveShadow = true;   // (main.js setupShadows)
+  assert.equal(drawn(), '1000'); parts[1].receiveShadow = false; assert.equal(drawn(), '1010'); parts[1].receiveShadow = true; parts[2].renderOrder = 3; assert.equal(drawn(), '1001'); parts[2].renderOrder = 0;
+  b.renderOrder -= 2048; for (const o of parts) o.renderOrder -= 2048 + 900 / 65536; assert.equal(drawn(), '1000');
+  parts[0].material = [parts[0].material, glass]; assert.equal(drawn(), '1100', 'a canopy that is given two walls (two-walls.js)');
+}
+// paint: roughness and metalness come from the vertices
+{
+  const root = new THREE.Group(); for (let k = 0; k < 3; k++) root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.2 + k / 10, metalness: 0.5 + k / 10 })));
+  const [b] = batchRigParts(root, make(), ''), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; b.material.onBeforeCompile(sh);
+  assert.match(sh.fragmentShader, /float roughnessFactor = vPbr\.x;[^]*float metalnessFactor = vPbr\.y;/); assert.doesNotMatch(sh.fragmentShader, /#include <(roughness|metalness)map_fragment>/); assert.match(sh.vertexShader, /#include <begin_vertex>\s*vPbr = aPbr;/);
+  const P = b.geometry.attributes.aPbr; assert.deepEqual([0, 1, 2].map((k) => [P.getX(k * 24), P.getY(k * 24)].map((v) => +v.toFixed(3))), [[0.2, 0.5], [0.3, 0.6], [0.4, 0.7]]);
 }
 console.log('PASS rig draw batch: same triangles, moving, hidden, mirrored, changed and handed-on parts, shadow pass, parts without textures');
