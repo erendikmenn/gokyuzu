@@ -136,6 +136,15 @@ setQualityCap('medium');
 check('ceiling after a context loss caps later sessions', capQuality('ultra') === 'medium' && capQuality('low') === 'low');
 clearQualityCap();
 check('ceiling cleared', capQuality('ultra') === 'ultra');
+{
+  // a ceiling an older build left (no version): forgotten on phones and tablets, kept on a desktop; a new one holds everywhere
+  const { getQualityCap } = await import('../src/core/quality.js');
+  localStorage.setItem('gokyuzu.gpuCap', JSON.stringify({ q: 'low', t: 1, n: 3 }));
+  check('an older build\'s ceiling is forgotten on phones and tablets only', getQualityCap('tablet') === null && getQualityCap('phone') === null && getQualityCap('desktop').q === 'low');
+  clearQualityCap(); setQualityCap('low');
+  check('a new failure\'s ceiling stays', getQualityCap('tablet').q === 'low' && getQualityCap('desktop').q === 'low');
+  clearQualityCap();
+}
 
 // ---- resume snapshot round trip ---------------------------------------------------------------------------------
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
