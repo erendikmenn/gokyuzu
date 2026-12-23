@@ -85,17 +85,19 @@ const LINK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 // A browser that has just taken the game's graphics away may refuse every new context for a while. Players' logs of 9 Nov – 23 Dec
 // 2026: 201 of the 268 "no WebGL 2" screens came within three minutes of a loss in the same browser, none between three and
-// fifteen; Chromium keeps the block for about two minutes and lifts it early when the player reloads the page. The device can
-// run the game: the screen waits, asks again and goes back into the flight by itself.
+// fifteen. Chromium (checked with 153: graphics process ended twice) keeps the block for two minutes, also over location.reload(),
+// and lifts it at once for the browser's own reload button. The device can run the game: the screen says so, waits, asks again
+// and goes back into the flight by itself.
 const BLOCKED_S = 600;       // a loss older than this has nothing to do with the answer
 const PATIENCE_S = 150;      // still refused after this: the browser has to be closed and opened again
 const ASK_MS = 5000, ASK_LATER_MS = 20000;
-/** Pure: what the waiting screen says, s seconds after the loss (resuming: a saved flight is waiting). */
-export function blockedText(s, resuming) {
+const AWAY_S = 20;           // waited longer than this: the player may have left the screen, the flight comes back paused
+/** Pure: what the waiting screen says, s seconds after the loss (resuming: a saved flight is waiting; app: inside a social app, which has no reload button). */
+export function blockedText(s, resuming, app = false) {
   const left = Math.ceil(PATIENCE_S - s);
-  if (left <= 0) return { late: true, title: 'Tarayıcı ekran kartını hâlâ açmadı', line: 'Oyun denemeyi sürdürüyor', text: 'Beklemek yetmezse tarayıcıyı tamamen kapatıp yeniden aç, sonra oyuna gir.' };
+  if (left <= 0) return { late: true, title: 'Tarayıcı ekran kartını hâlâ açmadı', line: 'Oyun denemeyi sürdürüyor', text: app ? 'Beklemek yetmezse uygulamayı tamamen kapatıp yeniden aç.' : 'Tarayıcının kendi yenile düğmesine bas. O da yetmezse tarayıcıyı tamamen kapatıp yeniden aç.' };
   return { late: false, title: 'Tarayıcı ekran kartını kısa süreliğine kapattı', line: `Bekleniyor: en çok ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`,
-    text: `Görüntü kaybından sonra tarayıcı 3B çizimi iki dakika kadar açmayabilir. Açılınca ${resuming ? 'uçuşa kaldığın yerden dönülecek' : 'oyun kendiliğinden başlayacak'}.` };
+    text: `Görüntü kaybından sonra tarayıcı 3B çizimi iki dakika kadar açmayabilir. Açılınca ${resuming ? 'uçuşa kaldığın yerden dönülecek' : 'oyun kendiliğinden başlayacak'}.${app ? '' : ' Beklemek istemezsen tarayıcının kendi yenile düğmesine bas.'}` };
 }
 
 const TEXT = {
@@ -216,22 +218,24 @@ export function showInAppFailure(retry) {
 const resuming = () => new URLSearchParams(location.search).get('resume') === '1';
 /** Asks for the graphics every few seconds and starts the page again when the browser gives them back. */
 function waitForGraphics(root) {
-  const flight = resuming(), [title, text, line] = ['h2', 'p', '.gkg-wait'].map((q) => root.querySelector(q));
+  const flight = resuming(), app = !!inAppBrowser(), [title, text, line] = ['h2', 'p', '.gkg-wait'].map((q) => root.querySelector(q));
   const say = () => {
-    const s = sinceLoss(), t = blockedText(s < 0 ? PATIENCE_S : s, flight);
+    const s = sinceLoss(), t = blockedText(s < 0 ? PATIENCE_S : s, flight, app);
     if (title.textContent !== t.title) { title.textContent = t.title; text.textContent = t.text; }
     line.textContent = t.line;
     return t.late;
   };
-  let asked = performance.now();
+  const began = performance.now();
+  let asked = began;
   const timer = setInterval(() => {
     const late = say(), now = performance.now();
     if (document.hidden || now - asked < (late ? ASK_LATER_MS : ASK_MS)) return;
     asked = now;
-    if (flight) renewSnapshot();   // (a saved flight is good for ten minutes: the wait must not use them up)
+    if (flight) renewSnapshot(now - began > AWAY_S * 1000);   // (a saved flight is good for ten minutes: the wait must not use them up)
     if (!webgl2Now()) return;
     clearInterval(timer);
-    trackEvent('gate', { r: 'webgl2', x: 'auto', al: bucketBack(Math.max(0, sinceLoss())) });
+    const since = sinceLoss();   // (-1: the clock was set back, or the page slept for half an hour)
+    trackEvent('gate', { r: 'webgl2', x: 'auto', al: since < 0 ? undefined : bucketBack(since) });
     location.reload();
   }, 1000);
   say();
@@ -253,7 +257,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   el('h2', null, card, title);
   el('p', null, card, text.replace('{app}', iab ? iab.name : 'Bu'));
   if (reason === 'blocked') el('div', 'gkg-wait', card);
-  if (iab && reason === 'webgl2') el('p', null, card, `${iab.name} içindeki tarayıcıdasın: menüden «Tarayıcıda aç» seçip ${iab.os === 'ios' ? 'Safari' : 'Chrome'} ile de deneyebilirsin.`);
+  if (iab && (reason === 'webgl2' || reason === 'blocked')) el('p', null, card, `${iab.name} içindeki tarayıcıdasın: menüden «Tarayıcıda aç» seçip ${iab.os === 'ios' ? 'Safari' : 'Chrome'} ile de deneyebilirsin.`);
   // a desktop without WebGL 2 usually has graphics acceleration off or no working driver: how to turn it on
   if (reason === 'webgl2' && !iab) {
     let dev = null;
