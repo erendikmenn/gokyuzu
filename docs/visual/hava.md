@@ -126,7 +126,9 @@ A free flight with `?hava=` flies through the air of the clouds it shows. `cloud
 made of (`view.setWeather({ clouds })`, one line in `main.js` when an aircraft is set up); `src/flight/weather-field.js` answers from them for any place, and
 the three flight models ask it through `src/flight/weather.js`: aeroplanes, the helicopter, and the Rust/WASM core with its bit-exact twins
 (`weather_field.rs`, `cloud_field.rs`, `weather.rs`), in the page or in its worker. So one is shaken where one sees the cloud. How much of that air there
-is goes with it as `share`, 0 to 1 (`clouds-air.js`): a change takes three seconds, up or down, never a jolt. When a preset hides the clouds it is 0. Missions and duels stay calm: a score never depends on it. Without the address no sum in a flight is different, not by a bit
+is goes with it as `share`, 0 to 1 (`clouds-air.js`): a change takes three seconds, up or down, never a jolt. When a preset hides the clouds it is 0.
+
+Missions and duels stay calm: a score never depends on it. Without the address no sum in a flight is different, not by a bit
 (`tests/weather-off.test.mjs` holds sums taken before the models knew the clouds).
 
 ### What is in it
@@ -151,7 +153,7 @@ different moments); over mountains the draughts still fade within the last 450 m
 
 Airports keep their 14 km without low clouds. On the last 5 NM of a final approach the head wind changes by 8 kt at most, the air sinks with 3 m/s at most and
 it is hardly rough (EDR under 0.1): every runway end of the three maps, 4 to 25 seeds. Further out there are microbursts: up to 27 kt between 5 and 10 NM, up to
-50 kt between 10 and 15 NM, where an approach begins.
+nearly 60 kt between 10 and 15 NM, where an approach begins.
 
 ### How an aircraft takes it
 
@@ -180,9 +182,9 @@ a stall do. 192 crossings of microbursts at approach speed (eight types), 816 fl
 aircraft hit the ground. A B737 in the clean configuration at 210 kt has its stick shaker for a second or two in most storms, and a UH-60 at 120 kt its blade
 stall warning; the UH-60 is carried up or down by up to 370 m at 60 kt under a storm's rising air. That is what storms are flown around for.
 
-Beside a tanker (within 1,200 m) a seventh of the air is left. The tanker flies in still air and holds its track; with all of the air on the receiver alone the
-boom was lost in half of the joins whose contact fell into a storm, and one ended in the boom. With the seventh: 128 joins through storms, none lost, no touch
-(`tests/weather-refuel.test.mjs`). Real crews would fly around the storm; a player who called the tanker did not choose its track.
+Beside a tanker (within 1,200 m) about a seventh of the air is left (`share` 0.15). The tanker flies in still air and holds its track; with all of the air on the receiver alone
+63 of 128 joins through storms lost the boom, next to every one with its contact in the core, and one ended in the boom. With the seventh none of the same 128
+did, nor touched it; `tests/weather-refuel.test.mjs` flies 18 of them. A tanker that lands or is parked at its base changes nothing. Real crews would fly around the storm; a player who called the tanker did not choose its track.
 
 ### What it costs
 

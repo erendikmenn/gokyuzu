@@ -62,5 +62,5 @@ for (const id of IDS) {
 assert.ok(!('clouds' in (normalizeWeather(WIND) || {})), 'a weather without clouds is told nothing of them');
 if (write) { writeFileSync(FILE, JSON.stringify(out, null, 1) + '\n'); console.log(`written: ${Object.keys(out[arch]).length} types, ${arch}`); }
 else {
-  console.log(`PASS weather off: ${had ? `${compared} of ${IDS.length} types fly as before the clouds to the last bit` : `SKIPPED on ${arch}: no sums from before the clouds, the flights were compared with themselves only`}${old.length ? ` (SKIPPED ${old.join(', ')}: the aircraft's data changed, write the sums again)` : ''}`);
+  console.log(`${had ? 'PASS' : 'SKIPPED'} weather off: ${had ? `${compared} of ${IDS.length} types fly as before the clouds to the last bit` : `on ${arch} there are no sums from before the clouds, the flights were compared with themselves only`}${old.length ? ` (SKIPPED ${old.join(', ')}: the aircraft's data changed, write the sums again)` : ''}`);
 }
