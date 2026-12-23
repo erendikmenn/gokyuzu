@@ -4,6 +4,8 @@
 //   saves     whatever stands in the browser's storage (cut JSON, wrong types, foreign keys), every loader returns something
 //             usable and recording a result afterwards works and survives a reload
 //   settings  the same for the settings: valid quality, volumes 0..1, real switches; saving and loading give the same object
+//   calendar  every day of ten years, at random hours and round midnight: the game's week is the leaderboard service's week (53-week
+//             years, New Year), its board takes a score, there is a daily mission on every map and never yesterday's, the streak goes on
 // The flight models have their own random runs: tests/random-flights.test.mjs. Run: node tests/random-inputs.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +18,7 @@ if (!globalThis.dispatchEvent) { const et = new EventTarget(); for (const k of [
 const { scoreLanding, scoreDitch } = await import('../src/missions/landing-score.js');
 const { landingChallenges, landingChallengeStars, landingBoardStars, maxLandingChallengeScore, minLandingChallengeScore } = await import('../src/missions/landing-challenges.js');
 const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
-const { checkScore } = await import('../infra/leaderboard/lambda/validate.mjs');
+const { checkScore, missionRule } = await import('../infra/leaderboard/lambda/validate.mjs');
 const { SF_CATALOG } = await import('../src/missions/catalog.js');
 const { loadChallengeProgress, recordChallenge, submittableBest } = await import('../src/missions/challenges.js');
 const { readStreak, writeStreak, recordDay, recordLanding, streakView } = await import('../src/retention/streak.js');
@@ -92,4 +94,34 @@ for (let i = 0; i < 3000; i++) {
   } catch (e) { e.message = `${e.message}\n${at.slice(0, 900)}`; throw e; }
 }
 assert.equal({}.best, undefined, 'the shared prototype is untouched');
+
+// ---- calendar ----
+{
+  const { istanbulDay, secondsToNextDay } = await import('../src/missions/util.js');
+  const { currentWeek, weekMonday, addWeeks, parseWeek, weekIndex, weekWritable, secondsToNextWeek, weeklyPick, weekLabel } = await import('../src/retention/weekly.js');
+  const { istWeek, weekStartMs } = await import('../infra/leaderboard/lambda/validate.mjs');
+  const { dayDiff } = await import('../src/retention/streak.js');
+  const { loadMissionCatalog } = await import('../src/missions/catalog.js');
+  const CATALOGS = { sf: SF_CATALOG, ist: await loadMissionCatalog('ist') };
+  store.clear();
+  const r = rng(53), H = 3600e3; let streak = readStreak(), before = null; const last = {}, seen = new Set();
+  for (let t = Date.UTC(2025, 11, 20, 9); t < Date.UTC(2035, 11, 31); t += 24 * H) {
+    const day = istanbulDay(new Date(t)); n++;
+    for (const at of [t + Math.floor((r() - 0.5) * 20 * H), ...[-1, 0, 1].map((x) => Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6)) - 3 * H + x * 1000)]) {   // (Istanbul is UTC+3 all year)
+      const w = currentWeek(new Date(at)); assert.equal(w, istWeek(at), `the week at ${new Date(at).toISOString()}`); assert.equal(parseWeek(w), w); assert.ok(weekWritable(w, at));
+      assert.equal(Date.UTC(+weekMonday(w).slice(0, 4), +weekMonday(w).slice(4, 6) - 1, +weekMonday(w).slice(6)), weekStartMs(w), `the Monday of ${w}`);
+      const next = at - (at % 1000) + secondsToNextWeek(new Date(at)) * 1000; assert.equal(currentWeek(new Date(next)), addWeeks(w, 1), `the week after ${w}`); assert.equal(currentWeek(new Date(next - 1000)), w);
+      assert.equal(weekIndex(addWeeks(w, 1)), weekIndex(w) + 1); assert.notEqual(weeklyPick(w).board.slice(9), weeklyPick(addWeeks(w, 1)).board.slice(9), 'another challenge every week');
+      assert.notEqual(istanbulDay(new Date(at - (at % 1000) + secondsToNextDay(new Date(at)) * 1000)), istanbulDay(new Date(at)));
+      if (!seen.has(w)) {
+        seen.add(w); assert.match(weekLabel(w), /^\d+\. hafta · \d+ ?[^ ]*–|^\d+\. hafta · \d+ [^ ]+ – \d+ [^ ]+$/);
+        const { board } = weeklyPick(w), base = missionRule(rules, board, 'production'); assert.ok(base, `${board} is a board of the service`);
+      }
+    }
+    for (const [map, c] of Object.entries(CATALOGS)) { const m = c.dailyMission(day); assert.ok(m && m.id && m.title, `a daily mission on ${map}, ${day}`); assert.notEqual(m.id, last[map], `${map} ${day}: not yesterday's mission`); last[map] = m.id; }
+    if (before) assert.equal(dayDiff(before, day), 1); before = day;
+    recordDay(streak, day); if (r() < 0.02) { writeStreak(streak); streak = readStreak(); }
+  }
+  assert.ok(streakView(streak, before).current > 3600 && [...seen].includes('202653') && [...seen].includes('203253'), 'the streak never broke');
+}
 console.log(`random inputs: ${n} cases ok`);
