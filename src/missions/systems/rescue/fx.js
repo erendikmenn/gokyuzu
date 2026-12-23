@@ -47,13 +47,44 @@ const inst = (g, name, size, n) => { const a = new THREE.InstancedBufferAttribut
 const send = (a, lo, hi) => { a.clearUpdateRanges(); a.addUpdateRange(lo * a.itemSize, (hi - lo + 1) * a.itemSize); a.needsUpdate = true; };
 
 // ------------------------------------------------------------------------------------------------------------ smoke
+// A puff is one read of a picture made once: heaps of round lobes like a cauliflower, which way they face in rgb, how thick in a.
+// The light is turned into the picture's own frame at the corners, so a covered pixel costs one read and one dot product: smoke
+// lies in many layers over half the screen, and that is what it costs.
+let puffTex = null;
+function puffs4() {
+  if (puffTex) return puffTex;
+  const N = 128, S = N * 2, out = new Uint8Array(S * S * 4), r = rng(17), no = noise().image.data, H = new Float32Array(N * N), D = new Float32Array(N * N), W = new Float32Array(N * N);
+  const nz = (x, y, q, f, c) => no[(((y * f + q * 13) & 63) * 64 + ((x * f + q * 29) & 63)) * 4 + c] / 255 - 0.5, at = (x, y) => H[Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))];
+  for (let q = 0; q < 4; q++) {
+    H.fill(0); D.fill(0); W.fill(1e-6);
+    // lobes on a lumpy ball, big ones in its middle, small ones at its edge; each is drawn into its own square only
+    for (let i = 0; i < 64; i++) {
+      const f = (i + 0.5) / 64, a = i * 2.39996 + q * 1.7 + r() * 0.8, d = 0.70 * Math.sqrt(f) * (0.86 + 0.2 * r()), w = Math.min(0.97 - d, (0.34 - 0.15 * f) * (0.75 + 0.5 * r())), cx = Math.cos(a) * d, cy = Math.sin(a) * d * 0.94, cz = 0.62 * Math.sqrt(Math.max(0, 1 - d * d * 1.5)) * (0.75 + 0.35 * r());
+      const px = (cx * 0.92 + 1) * N / 2, py = (cy * 0.92 + 1) * N / 2, R = w * 0.92 * N / 2;
+      for (let y = Math.max(0, Math.floor(py - R)); y < Math.min(N, py + R); y++) for (let x = Math.max(0, Math.floor(px - R)); x < Math.min(N, px + R); x++) {
+        const dx = (x + 0.5 - px) / R, dy = (y + 0.5 - py) / R, h2 = 1 - dx * dx - dy * dy; if (h2 <= 0) continue;
+        const h = Math.sqrt(h2) * w, z = cz + h, e = Math.exp(z * 13) * h2, k = y * N + x; H[k] += z * e; W[k] += e; D[k] += h2 * w * 2.6;
+      }
+    }
+    for (let k = 0; k < H.length; k++) H[k] = H[k] / W[k] + nz(k % N, (k / N) | 0, q, 1.3, 1) * 0.022;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = ((x + 0.5) / N * 2 - 1) / 0.92, v = ((y + 0.5) / N * 2 - 1) / 0.92, o = (((q >> 1) * N + y) * S + (q & 1) * N + x) * 4, k = N * 0.46 / 2;
+      let a = -(at(x + 1, y) - at(x - 1, y)) * k * 0.8 + u * 0.4, b = -(at(x, y + 1) - at(x, y - 1)) * k * 0.8 + v * 0.4; const m = Math.sqrt(a * a + b * b), g = m > 1.6 ? 1.6 / m : 1, l = 1 / Math.sqrt((a * a + b * b) * g * g + 1); a *= g; b *= g;
+      const thick = 1 - Math.exp(-D[y * N + x] * 0.95), edge = Math.min(1, Math.max(0, 1 - u * u - v * v) * 3.2);
+      out[o] = 127.5 + 127.5 * a * l; out[o + 1] = 127.5 + 127.5 * b * l; out[o + 2] = 127.5 + 127.5 * l; out[o + 3] = 255 * Math.min(1, Math.max(0, thick * (0.55 + 0.45 * edge) * Math.sqrt(edge) + nz(x, y, q, 0.9, 1) * 0.34 * (1 - thick * 0.7)));
+      if (u * u + v * v > 1) out[o + 3] = 0;
+    }
+  }
+  puffTex = new THREE.DataTexture(out, S, S); puffTex.magFilter = THREE.LinearFilter; puffTex.minFilter = THREE.LinearMipmapLinearFilter; puffTex.generateMipmaps = true; puffTex.needsUpdate = true;
+  return puffTex;
+}
 const PUFF_VS = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed; attribute vec4 aBorn;             // phase and three random numbers; where it began, how thick
-  uniform float uTime, uLife, uRise, uS0, uS1, uNear, uLean; uniform vec3 uWind; uniform vec3 uSunDir;
-  varying vec2 vUv; varying float vA, vT, vSeed; varying vec3 vL;
+  uniform float uTime, uLife, uRise, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
+  varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA; varying float vThin;
   void main() {
     float t = fract(uTime / uLife + aSeed.x), age = t * uLife;
     float up = uRise * (1.0 - exp(-2.4 * t)) * 1.1 * (0.82 + 0.36 * aSeed.y);
@@ -62,12 +93,20 @@ const PUFF_VS = /* glsl */`
     float w = age * 0.11 + aSeed.w * 6.28;
     p += vec3(sin(w), 0.25 * sin(w * 1.7 + aSeed.z * 9.0), cos(w * 0.8)) * size * 0.32;
     float d = length(cameraPosition - modelMatrix[3].xyz - p);
-    vA = aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear, uNear * 4.0 + size * 0.7, d);
+    float a = aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear, uNear * 4.0 + size * 0.7, d) * uDense;
+    // turned its own way, slowly turning on; every other one mirrored
+    float g = aSeed.w * 6.28 + age * 0.05 * (aSeed.y - 0.5), c = cos(g), s = sin(g); vec2 q = position.xy, f = vec2(fract(aSeed.w * 37.0) < 0.5 ? -1.0 : 1.0, 1.0);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-    float a = aSeed.w * 6.28 + age * 0.02 * (aSeed.y - 0.5), c = cos(a), s = sin(a); vec2 q = position.xy;
-    p += (right * q.x + upV * q.y) * size * step(0.004, vA);
-    vUv = q; vT = t; vSeed = aSeed.w;
-    vL = (viewMatrix * vec4(uSunDir, 0.0)).xyz; vL.xy = vec2(vL.x, vL.y);
+    vec2 o = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
+    p += (right * o.x + upV * o.y) * size * step(0.004, a);
+    float k = floor(fract(aSeed.w * 91.7) * 4.0);
+    vUv = (q * f * 0.92 * 0.5 + 0.5 + vec2(mod(k, 2.0), floor(k * 0.5))) * 0.5;
+    vec3 l = (viewMatrix * vec4(uSunDir, 0.0)).xyz, h = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    vL = vec4(vec2(c * l.x + s * l.y, c * l.y - s * l.x) * f, l.z, pow(max(-l.z, 0.0), 4.0) * 0.5);    // (light in the picture's frame; the sun behind it: bright edges)
+    vThin = 0.05 + 0.30 * smoothstep(0.25, 1.0, t);                                            // (old smoke frays)
+    vec3 C = mix(uC0, uC1, smoothstep(0.0, 0.45, t));
+    vSun = C * uSun; vAmb = C * uAmb * (0.88 + 0.12 * h.y) + uGlow * exp(-t * uCool) * 0.7 * aBorn.w / (1.0 + 2.2 * uSun.g);   // (by day the sun outshines the flames' light on it)
+    vA = vec3(a, vec2(-s, c) * f * 0.35);                                                      // (how thick; which way is up in the picture)
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
@@ -77,27 +116,21 @@ const PUFF_FS = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
-  uniform vec3 uSun, uAmb, uC0, uC1, uGlow; uniform float uDense, uTime, uCool; uniform sampler2D tNoise;
-  varying vec2 vUv; varying float vA, vT, vSeed; varying vec3 vL;
+  uniform sampler2D tPuff;
+  varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA; varying float vThin;
   void main() {
+    vec4 t = texture2D(tPuff, vUv);
+    float a = clamp((t.a - vThin) * 1.35, 0.0, 1.0) * vA.x;
+    if (a < 0.006) discard;
     #include <logdepthbuf_fragment>
-    float r2 = dot(vUv, vUv);
-    if (r2 > 1.0 || vA < 0.004) discard;
-    vec2 q = vUv * 0.33 + vec2(vSeed * 7.13, vSeed * 3.7 - uTime * 0.012);
-    vec4 n = texture2D(tNoise, q); float m = n.r * 0.6 + texture2D(tNoise, q * 2.3 + 0.31).g * 0.4;
-    float body = 1.0 - sqrt(r2);
-    float a = smoothstep(0.0, 0.55, body + (m - 0.5) * 1.05) * vA * uDense;
-    if (a < 0.004) discard;
-    vec3 N = normalize(vec3(vUv + (n.gr - 0.5) * 1.1, sqrt(max(1.0 - r2, 0.0)) + 0.25));
-    float l = dot(N, vL), lit = 0.42 + 0.58 * smoothstep(-0.7, 0.9, l);
-    float back = pow(max(-vL.z, 0.0), 4.0) * (1.0 - body) * 0.5;               // the sun behind it: bright edges
-    vec3 col = mix(uC0, uC1, smoothstep(0.0, 0.45, vT)) * (uSun * (0.30 * lit * lit + 0.03 + back * 0.3) + uAmb * (0.75 + 0.35 * N.y));
-    col += uGlow * exp(-vT * uCool) * (0.35 + 0.65 * m) * vA / (1.0 + 2.2 * uSun.g);         // (by day the sun outshines the flames' light on it)
-    gl_FragColor = vec4(col, a);
+    vec3 N = t.rgb * 2.0 - 1.0; float lit = clamp(dot(N, vL.xyz) * 0.62 + 0.52, 0.12, 1.0);
+    gl_FragColor = vec4(vSun * (0.30 * lit * lit + 0.02 + vL.w * (1.0 - t.a) * 0.5) + vAmb * (0.86 + dot(N.xy, vA.yz)), a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
   }`;
+/** An eight-sided piece just round the picture: a fifth less to cover than a square. */
+const OCT = []; for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; OCT.push(Math.cos(a) * 1.0824, Math.sin(a) * 1.0824, 0); }
 
 /**
  * A column of smoke. o: { n, life (s), rise (m), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (how fast that goes, per life),
@@ -106,8 +139,9 @@ const PUFF_FS = /* glsl */`
  */
 export function createPuffs(o, birth) {
   const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
-    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tNoise: { value: noise() } };
+    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() } };
   const { g, m, mesh } = quads(n, 'rescue-puffs', U, PUFF_VS, PUFF_FS, { fog: true, order: 6 });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(OCT, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
   const seed = inst(g, 'aSeed', 4, n), born = inst(g, 'aBorn', 4, n), cycle = new Int32Array(n), v = new THREE.Vector4(), r = rng(o.seed || 3), START = 40;
   // (in the order they are drawn: old ones, high up and far, before the young: phases fall with the index)
   for (let i = 0; i < n; i++) seed.setXYZW(i, 1 - (i + 0.6 * r()) / n, r(), r(), r());

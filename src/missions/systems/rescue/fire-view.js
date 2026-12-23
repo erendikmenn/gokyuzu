@@ -8,9 +8,9 @@ import { rng, clamp } from '../../util.js';
 const TREES = 'assets/sf/city/packs/trees/species_lod1.glb';
 /** How much of it: phones and the low preset fewer pieces, each a little larger. */
 const SIZE = {
-  low: { smoke: 46, s1: 118, dense: 0.62, veil: 18, flames: 96, sparks: 20, pines: 620, clumps: 3, step: 16, steam: 14, sheet: 56 },
-  medium: { smoke: 84, s1: 98, dense: 0.52, veil: 34, flames: 190, sparks: 50, pines: 1300, clumps: 6, step: 12, steam: 26, sheet: 110 },
-  high: { smoke: 120, s1: 90, dense: 0.46, veil: 52, flames: 260, sparks: 80, pines: 2000, clumps: 6, step: 9, steam: 36, sheet: 170 },
+  low: { smoke: 30, s1: 132, dense: 0.74, veil: 10, flames: 96, sparks: 20, pines: 620, clumps: 3, near: 60, step: 16, steam: 14, sheet: 56 },
+  medium: { smoke: 46, s1: 116, dense: 0.68, veil: 16, flames: 190, sparks: 50, pines: 1300, clumps: 6, near: 85, step: 12, steam: 26, sheet: 110 },
+  high: { smoke: 84, s1: 100, dense: 0.56, veil: 32, flames: 260, sparks: 80, pines: 2000, clumps: 6, near: 130, step: 9, steam: 36, sheet: 170 },
 };
 
 export async function createFireView(o) {
@@ -30,7 +30,7 @@ export async function createFireView(o) {
   sum();
   const smoke = createPuffs({ n: Z.smoke, life: 92, rise: 640, s0: 13, s1: Z.s1, near: 16, lean: 0.42, dense: Z.dense, seed: 5, wind, from: [0.10, 0.086, 0.074], to: [0.42, 0.40, 0.38], glow: [1.9, 0.52, 0.08], cool: 60 }, birth);
   // the thick smoke low over the front, between the flames and the column
-  const veil = createPuffs({ n: Z.veil, life: 17, rise: 86, s0: 13, s1: 40, near: 14, lean: 0.75, dense: 0.38, seed: 6, wind, from: [0.075, 0.062, 0.052], to: [0.27, 0.25, 0.23], glow: [2.2, 0.60, 0.09], cool: 9 }, birth);
+  const veil = createPuffs({ n: Z.veil, life: 17, rise: 86, s0: 13, s1: 40, near: 14, lean: 0.75, dense: 0.46, seed: 6, wind, from: [0.075, 0.062, 0.052], to: [0.27, 0.25, 0.23], glow: [2.2, 0.60, 0.09], cool: 9 }, birth);
   // steam: where water came down, for a few seconds
   const spots = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0, sig: 0, t: 0 })); let last = -1, calm = 0;
   const steam = createPuffs({ n: Z.steam, life: 6, rise: 34, s0: 4.5, s1: 21, near: 8, lean: 0.6, dense: 0.5, seed: 9, wind, from: [0.78, 0.80, 0.82], to: [0.86, 0.88, 0.9] }, (i, v) => {
@@ -43,8 +43,8 @@ export async function createFireView(o) {
   sheet.uniforms.uWind.value.set(wind.x, 0, wind.z);
 
   const gltf = await loader.loadGLTF(TREES); let node = null; gltf.scene.traverse((q) => { if (q.name === 'pine_lod1') node = q; });
-  const forest = node ? createForest({ scene: node, fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, clumps: Z.clumps, shadows: quality.shadows && !touch }) : null;
-  if (forest) group.add(forest.group);
+  const forest = node ? createForest({ scene: node, fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, clumps: Z.clumps, near: Z.near, mid: Z.near * 3.6, shadows: quality.shadows && !touch, camera: o.camera }) : null;
+  if (forest) { group.add(forest.group); group.userData.trees = forest.list; }
   at.add(flames.mesh, smoke.mesh, veil.mesh, steam.mesh);
   group.add(burnt.mesh, sheet.mesh);
   scene.add(group);
