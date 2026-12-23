@@ -97,6 +97,11 @@ async function dims(bytes) {
   return { w: m.width, h: m.height };
 }
 
+const imagesOf = (src) => {
+  const { json, bin } = readGlb(src);
+  return (json.images || []).map((_, i) => sha1(imageBytes(json, bin, i) || '')).sort().join();
+};
+
 /** The conversion plan of one GLB source: which images become KTX2 and how. */
 async function planGlb(fam, file, src, phone = false) {
   const { json, bin } = readGlb(src);
@@ -336,7 +341,10 @@ async function main() {
       // phone variant: the same GLB with embedded KTX2 textures cut to PHONE_SIZE (only when one is larger), without
       // the maps its materials keep for desktops (glb.mjs dropPhoneMaps)
       const light = lightPath(e.file);
-      const ph = await planGlb(fam, e.file, fs.existsSync(light) ? fs.readFileSync(light) : e.src, true);
+      const lighter = fs.existsSync(light) ? fs.readFileSync(light) : null;
+      const sameExport = lighter && imagesOf(lighter) === imagesOf(e.src);
+      if (lighter && !sameExport) console.warn(`WARN ${path.relative(ROOT, light)} is from another export (its images differ): not used`);
+      const ph = await planGlb(fam, e.file, sameExport ? lighter : e.src, true);
       for (const it of ph.items) if (!it.keep) it.key = jobKey(it);
       guard(ph.items, results);
       const cut = new Map();
