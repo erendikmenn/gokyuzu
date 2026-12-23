@@ -1094,41 +1094,58 @@ APP_STAGES = {'gate': 'yaklaşmaya giderken', 'out': 'uzaklaşırken', 'in': 'hi
 APP_HANDS = {'0': 'çubuğa ve gaza dokunulmamış', 's': 'çubuk', 'l': 'gaz kolu', 'sl': 'çubuk ve gaz kolu', 'a': 'otopilot', 'sa': 'otopilot ve çubuk',
              'la': 'otopilot ve gaz kolu', 'sla': 'otopilot, çubuk ve gaz kolu'}
 APP_ROTOR = {'slow', 'descend', 'water', 'blocked'}   # the stages of a helicopter (its lever is not looked at: no hands line)
-APP_GAP = dt.timedelta(seconds=60)   # a touchdown, its bounces and a crash in the roll-out are one approach
+APP_GAP = dt.timedelta(seconds=60)   # a touchdown and its bounces, and a crash in the roll-out
 
 
 def assisted_approaches(beacons, visitors):
     """How each assisted approach ended: [(visitor, 'crash' | 'land', event)], players only, from the builds that say so
     (`hn` of src/core/flight-stats.js; older ones send `land` aa=1 but nothing on a crash, and would make every rate look good).
-    Events of a page within APP_GAP are one approach, a crash among them its outcome."""
+    Landings of a page within APP_GAP are one approach (bounces), and a crash that follows with the help still flying is its
+    outcome; a crash always ends it, and one after the help had ended (`off`) is its own."""
     out, last = [], {}
-    for at, vid, sid, q in real_events(beacons, visitors, {'crash', 'land'}):
+    for at, vid, sid, q in sorted(real_events(beacons, visitors, {'crash', 'land'}), key=lambda e: (e[0], num(e[3].get('n')) or 0)):   # (the log's times are whole seconds)
         if not q.get('hn'):
             continue
         kind, prev = q['t'], last.get(sid)
-        i = prev[1] if prev and at - prev[0] <= APP_GAP else len(out)
+        i = prev[1] if prev and at - prev[0] <= APP_GAP and not (kind == 'crash' and q.get('aa') == 'off' and out[prev[1]][2].get('aa') == '1') else len(out)
         if i == len(out):
             out.append((vid, kind, q))
         elif kind == 'crash':
             out[i] = (vid, kind, q)
-        last[sid] = (at, i)
+        if kind == 'crash':
+            last.pop(sid, None)
+        else:
+            last[sid] = (at, i)
     return out
 
 
 def by_people(pairs, min_people=5):
     """[(name, count)] of (visitor, name) pairs, most first; names of fewer than `min_people` visitors together as "diğer",
-    and that left out when it is such a group itself."""
+    and that left out when it is such a group itself (or the only one)."""
     who, n = defaultdict(set), Counter()
     for vid, name in pairs:
         who[name].add(vid)
         n[name] += 1
     big = [(k, c) for k, c in n.most_common() if len(who[k]) >= min_people and k != 'diğer']
     rest = [k for k in n if k not in dict(big)]
-    return big + ([('diğer', sum(n[k] for k in rest))] if rest and len(set().union(*(who[k] for k in rest))) >= min_people else [])
+    return big + ([('diğer', sum(n[k] for k in rest))] if big and rest and len(set().union(*(who[k] for k in rest))) >= min_people else [])
+
+
+def shares_by_people(pairs, min_people=5):
+    """by_people as percentages of the names shown ('' when there are not two: the rest would give a small group away)."""
+    rows = by_people(pairs, min_people)
+    return ' · '.join(f'{k} %{share(c, sum(n for _, n in rows)):.0f}' for k, c in rows) if len(rows) > 1 else ''
+
+
+def share_of_people(yes, no, min_people=5):
+    """The share of `yes` in yes + no (lists with a visitor per case) as a text, or None when either side is 1 to
+    `min_people` - 1 visitors: the share would tell about them."""
+    a, b = len(set(yes)), len(set(no))
+    return None if 0 < a < min_people or 0 < b < min_people or not a + b else pct(len(yes), len(yes) + len(no))
 
 
 def report_approach_crashes(beacons, visitors, min_people=5):
-    """The assisted approach ("İnişe geç", or the gear lowered near a runway): how it ended by engines, and of the crashes `aa`
+    """The assisted approach ("İnişe geç", the gear lowered near a runway, a helicopter's hover hold let down): how it ended by engines, and of the crashes `aa`
     the stage, `rd` km to the runway, `hn` who had the controls in the last 10 s, next to the same of the landings. The help is to
     be better than none with dead engines too. A crash after the help had ended (`off`) is told apart: landings after it are
     counted there too. Nothing about fewer than `min_people` players."""
@@ -1138,21 +1155,23 @@ def report_approach_crashes(beacons, visitors, min_people=5):
     if len({v for v, _ in crashed}) < min_people:
         return
     line = lambda pairs: ' · '.join(f'{k} {n}' for k, n in by_people(pairs, min_people)) or '-'
-    print(f'\nYaklaşma yardımı ("İnişe geç" ya da piste yakın tekerlek açma): düşen yaklaşma {len(crashed)}')
+    print(f'\nYaklaşma yardımı ("İnişe geç", piste yakın tekerlek açma, helikopteri askıdan indirme): düşen yaklaşmalar')
     print(f"  aşama: {line((v, APP_STAGES.get(q.get('aa'), 'diğer')) for v, q in crashed)}")
     print(f"  piste km: {line((v, q['rd'] if q['rd'] in ('0-2', '2-5', '5-15', '15+') else 'diğer') for v, q in crashed if q.get('rd'))}")
+    rotor = lambda q: q.get('ac') == 'uh60' or q.get('aa') in APP_ROTOR
+    auto = lambda q: 'a' in q['hn'] and q['hn'] in APP_HANDS   # (the autopilot flew it)
     for k, name in (('crash', 'düşenlerde'), ('land', 'inenlerde')):   # (fixed wing with the help flying: a helicopter's lever is not looked at)
-        rows = [(v, APP_HANDS.get(q['hn'], 'diğer')) for v, kind, q in ap if kind == k and on(k, q) and q.get('aa') not in APP_ROTOR and q.get('ac') != 'uh60']
+        rows = [(v, APP_HANDS.get(q['hn'], 'diğer')) for v, kind, q in ap if kind == k and on(k, q) and not rotor(q)]
         if len({v for v, _ in rows}) >= min_people:
             print(f'  son 10 sn kumanda, {name}: {line(rows)}')
-    for flying, eo, name in ((True, '', 'yardım sürerken, motorlar çalışıyor'), (True, 'p', 'yardım sürerken, bir motor durmuş'), (True, 'a', 'yardım sürerken, bütün motorlar durmuş'),
-                             (False, None, 'yardım biteli 30 sn olmamış')):
-        g = [(v, k) for v, k, q in ap if on(k, q) == flying and (eo is None or (q.get('eo') or '') == eo)]
-        c = {v for v, k in g if k == 'crash'}
-        if len({v for v, _ in g}) < min_people:
-            continue
-        n = sum(k == 'crash' for _, k in g)
-        print(f'  {name}: {len(g)} yaklaşma, ' + (f'{pct(n, len(g))} düştü' if not c or len(c) >= min_people else f'düşen {min_people} kişiden az'))
+    help_ = lambda eo: lambda k, q: on(k, q) and not rotor(q) and not auto(q) and (q.get('eo') or '') == eo
+    for want, name in ((help_(''), 'yardım sürerken, motorlar çalışıyor'), (help_('p'), 'yardım sürerken, bir motor durmuş'), (help_('a'), 'yardım sürerken, bütün motorlar durmuş'),
+                       (lambda k, q: on(k, q) and not rotor(q) and auto(q), 'otopilot uçururken'), (lambda k, q: on(k, q) and rotor(q), 'helikopter (askıda alçalma da sayılır)'),
+                       (lambda k, q: not on(k, q), 'yardım biteli 30 sn olmamış')):
+        c, l = ([v for v, kind, q in ap if kind == k and want(kind, q)] for k in ('crash', 'land'))
+        if len({*c, *l}) >= min_people:
+            x = share_of_people(c, l, min_people)
+            print(f"  {name}: {len(c) + len(l)} yaklaşma, " + (f'{x} düştü' if x else f'düşen ya da inen {min_people} kişiden az'))
 
 
 def report_assist_off(beacons, visitors, top):
@@ -2107,7 +2126,7 @@ def report_losses(beacons, visitors, min_people=5):
             if g['gp']:
                 print(f"    {'':<28}geri gelen bağlamda: {parts(g['gp'])}")
             if len({v for v, _ in g['bk']}) >= min_people:
-                print(f"    {'':<28}sayfa yeniden başlarken ({len(g['bk'])}): {parts(Counter(name for _, name in g['bk']))}")
+                print(f"    {'':<28}sayfa yeniden başlarken ({len(g['bk'])}): {shares_by_people(g['bk'], min_people) or f'dağılım yazılmadı (bir yanı {min_people} kişiden az)'}")
             if g['ip']:
                 print(f"    {'':<28}tarayıcı ve ekran: {parts(g['ip'])}")
 
@@ -2146,7 +2165,6 @@ def report_gate(beacons, visitors, min_people=5):
         return
     print('\nAçılış engeli (oyun yüklenmeden gösterilen ekran; sayfa): ' + ' · '.join(f'{k} {n}' for k, n in why))   # (no total: it would give a small rest away)
     none = [p for p in pages if p['r'] == 'webgl2']
-    after = lambda c: ' · '.join(f'{BACK_TR.get(k, "bilinmiyor")} %{share(c[k], sum(c.values())):.0f}' for k in (*BACK_TR, '?') if c[k])
     groups = defaultdict(list)
     for p in none:
         groups[p['plat']].append(p)
@@ -2154,10 +2172,13 @@ def report_gate(beacons, visitors, min_people=5):
         lost = [p for p in g if p['al'] is not None]
         if not many(g) or not many(lost):
             continue
-        went = [p for p in lost if p['auto']]
-        auto, n = Counter(p['auto'] for p in went), len(went)
-        print(f"  WebGL 2 yok, {k:<20} {len(g)} sayfa · son 10 dk içinde görüntü kaybı en az {pct(len(lost), len(g))} (kayıptan sonra: {after(Counter(p['al'] for p in lost))})"
-              f" · bunlardan kendiliğinden devam eden {pct(n, len(lost))}" + (f' (kayıptan sonra: {after(auto)})' if many(went) else ''))
+        who = lambda g: [p['vid'] for p in g]
+        went, stayed = [p for p in lost if p['auto']], [p for p in lost if not p['auto']]
+        when = lambda key, g: shares_by_people(((p['vid'], BACK_TR.get(p[key], 'bilinmiyor')) for p in g), min_people)
+        some = lambda text: f' (kayıptan sonra: {text})' if text else ''
+        after, by_self = share_of_people(who(lost), who(p for p in g if p['al'] is None), min_people), share_of_people(who(went), who(stayed), min_people)
+        print(f"  WebGL 2 yok, {k:<20} {len(g)} sayfa · son 10 dk içinde görüntü kaybı " + (f'en az {after}' if after else 'var') + some(when('al', lost))
+              + (f" · bunlardan kendiliğinden devam eden {by_self}{some(when('auto', went))}" if by_self else ''))
 
 
 COMPARED = (('f50', 'p50', 1), ('f95', 'p95', 1), ('f99', 'p99', 0), ('late', 'geç%', 0), ('j50m', '50+/dk', 1), ('s95', 'sim95', 1), ('r95', 'rnd95', 1),

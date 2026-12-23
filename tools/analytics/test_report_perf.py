@@ -293,12 +293,22 @@ with tempfile.TemporaryDirectory() as tmp:
           'doku 325 · köşe verisi 110 · hedef 30 (30 dk)' in line_of(out['perf'], 'tablet · android', 'doku')
           and line_of(out['phones'], 'Adreno 7xx · medium', 'doku 325') and 'doku 3000' in line_of(out['phones'], 'telefon · android · Adreno 6xx · low', 'doku'), out['perf'] + out['phones'])
     check('text report: the pages that died in flight, what their memory was made of', 'GPU 470 MB, JS 290 MB · GPU belleğinde doku 320 · köşe verisi 110 · hedef 40 MB' in out['health'], out['health'])
-    check('reload: the picture was back or not (values off the list and older builds not counted; four reloads not shown)',
-          'sayfa yeniden başlarken (5): tarayıcı görüntüyü geri vermişti %80 · 6 sn beklendi, geri vermemişti %20' in out['phones'] and out['phones'].count('sayfa yeniden başlarken') == 1, out['phones'])
+    check('reload: how many (values off the list and older builds not counted; four reloads not shown); one player on a side: no shares',
+          'sayfa yeniden başlarken (5): dağılım yazılmadı' in out['phones'] and out['phones'].count('sayfa yeniden başlarken') == 1, out['phones'])
     check('gate: reasons (test pages left out, four and an unknown one together), pages after a loss, those that went on by themselves',
           'WebGL 2 yok 20 · diğer 5' in out['gate'] and '25' not in out['gate'] and 'bellek' not in out['gate'] and '<b>' not in out['gate']
-          and '20 sayfa · son 10 dk içinde görüntü kaybı en az %50 (kayıptan sonra: 2–5 sn %10 · 1–5 dk %90) · bunlardan kendiliğinden devam eden %80 (kayıptan sonra: 1–5 dk %88 · bilinmiyor %12)'
-          in line_of(out['gate'], 'hepsi'), out['gate'])
+          and '20 sayfa · son 10 dk içinde görüntü kaybı en az %50' in line_of(out['gate'], 'hepsi')
+          and 'kendiliğinden' not in out['gate'] and '%10' not in out['gate'], out['gate'])   # (one page and two players: not told)
+    # enough players on both sides: the shares
+    def gates(n, **q):
+        return [[{'t': 'gate', 'r': 'webgl2', **q}] for _ in range(n)]
+    pages = [[*p, {'t': 'gate', 'r': 'webgl2', 'x': 'auto', 'al': '60' if i < 6 else '300'}] for i, p in enumerate(gates(12, al='60'))] + gates(8, al='2') + gates(20)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        R.report_gate({f'p{i}': [(at(12), q, f'p{i}') for q in evs] for i, evs in enumerate(pages)}, {f'p{i}': {'who': '', 'browser': 'Chrome', 'system': 'Windows'} for i in range(40)})
+    check('gate, enough players: after a loss, and those that went on by themselves', '40 sayfa · son 10 dk içinde görüntü kaybı en az %50 (kayıptan sonra: 1–5 dk %60 · 2–5 sn %40)'
+          ' · bunlardan kendiliğinden devam eden %60 (kayıptan sonra: 1–5 dk %50 · 5 dk+ %50)' in line_of(buf.getvalue(), 'hepsi'), buf.getvalue())
+    check('shares by people: both sides from 5 up, else nothing', R.shares_by_people([(i, 'a' if i < 15 else 'b') for i in range(20)]) == 'a %75 · b %25' and R.shares_by_people([(i, 'a' if i < 16 else 'b') for i in range(20)]) == '')
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         R.report_gate({k: v for k, v in d.beacons.items() if k in ('gate0', 'gate1', 'gate20', 'gate21')}, d.visitors)

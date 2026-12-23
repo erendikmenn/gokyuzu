@@ -135,6 +135,7 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   const L = make(); go(L, 3, app('final', 3000), { ...still, synced: 4 }); go(L, 2, app('rollout', 0), { ...still, throttle: 0, synced: 5 });
   check('the lever moved by the game: hn 0', L.fields('crash').hn === '0', L.fields('crash').hn);
   go(L, 1, app('rollout', 0), (t) => ({ ...still, throttle: 0.5 * t, synced: 5 })); check('… and by the player after it: hn l', L.fields('crash').hn === 'l');
+  const T = make(); go(T, 2, app('final', 3000), { ...still, synced: 1 }); go(T, 1, app('final', 2900), { ...still, throttle: 0.65, synced: 1 }); check('a small push of the lever (5 %) is the player\'s', T.fields('crash').hn === 'l');
   const P = make(); go(P, 3, app('final', 3000), { ...still, pitch: 0.06 }); check('a stick the assist gives way to is a use of it (a pad pushed half way)', P.fields('crash').hn === 's');
   const auto = { on: true, mode: 'LOC G/S', speed: 70, altitude: 900 };
   const O = make(); go(O, 3, { ...app('final', 3000), autopilot: auto }, still); check('the autopilot switched on during the approach flies it: hn a', O.fields('crash').hn === 'a' && O.fields('land').hn === 'a');
