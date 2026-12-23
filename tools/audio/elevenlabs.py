@@ -49,7 +49,7 @@ def _request(method, path, body=None, accept='application/json', retries=4):
         req = urllib.request.Request(API + path, data=data, method=method)
         req.add_header('xi-api-key', _key())
         req.add_header('Accept', accept)
-        req.add_header('User-Agent', 'GokyuzuSF-audio/1.0 (https://fs.erenailab.com)')   # generic, no personal data
+        req.add_header('User-Agent', 'audio-tool/1.0')          # (generic: nothing about who asks)
         if data is not None:
             req.add_header('Content-Type', 'application/json')
         try:
@@ -57,7 +57,7 @@ def _request(method, path, body=None, accept='application/json', retries=4):
                 return r.read()
         except urllib.error.HTTPError as e:
             msg = e.read()[:300].decode(errors='replace')
-            if e.code in (429, 500, 502, 503) and attempt < retries - 1:
+            if e.code in (409, 429, 500, 502, 503) and attempt < retries - 1:
                 time.sleep(2 * (attempt + 1))
                 continue
             raise RuntimeError(f'ElevenLabs {method} {path.split("?")[0]} → HTTP {e.code}: {msg}') from None
