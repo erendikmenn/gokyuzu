@@ -27,4 +27,13 @@ check('the drape moves all of them, the drawn ones follow', job.n === 500 && mov
 }
 const s = standing(0.07, 0.09, 0.36, 6); s.computeBoundingBox(); const lids = (() => { let n = 0; const p = s.attributes.position.array, J = s.index.array; for (let t = 0; t < J.length; t += 3) if ([0, 1, 2].every((k) => Math.abs(p[J[t + k] * 3 + 1]) < 1e-6)) n++; return n; })();
 check('a standing cylinder has no lid on the ground', s.index.count / 3 === 18 && lids === 0 && Math.abs(s.boundingBox.min.y) < 1e-6 && Math.abs(s.boundingBox.max.y - 0.36) < 1e-6);
+{
+  // three's constructor calls setMatrixAt before the mesh has its own array: Matrix4.toArray must never see a missing one
+  // (it would write into a plain array and stay slow for the whole game: the bridges' traffic took four times as long)
+  const own = THREE.Matrix4.prototype.toArray; let plain = 0, all = 0;
+  THREE.Matrix4.prototype.toArray = function (to, at) { all++; if (!ArrayBuffer.isView(to)) plain++; return own.call(this, to, at); };
+  const m = new NearInstances(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 50, 100); const made = plain; m.setMatrixAt(3, new THREE.Matrix4().makeTranslation(7, 8, 9));
+  THREE.Matrix4.prototype.toArray = own;
+  check('building the mesh writes no matrix anywhere else', made === 0 && plain === 0 && all === 1 && m.all[3 * 16 + 12] === 7, `${made} ${plain} ${all}`);
+}
 console.log(`\nnear-instances: ${bad ? bad + ' failed' : 'all passed'}`); process.exit(bad ? 1 : 0);

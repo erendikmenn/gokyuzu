@@ -16,7 +16,9 @@ export class NearInstances extends THREE.InstancedMesh {
     this._scale = 0;
     this.count = 0;
   }
-  setMatrixAt(i, matrix) { matrix.toArray(this.all, i * 16); this._scale = 0; }
+  // (three's constructor writes the identity `count` times, before `all` is there: toArray would then fill a plain array of its
+  // own, far from its start, and the engine keeps Matrix4.toArray slow for everything in the game from then on)
+  setMatrixAt(i, matrix) { if (this.all) { matrix.toArray(this.all, i * 16); this._scale = 0; } return this; }
   touched() { this._scale = 0; }
   computeBoundingSphere() {}   // (near() keeps it)
   /** x, y, z: the camera in the mesh's own frame (it is neither turned nor scaled); scale: of the reach (graphics preset). */
