@@ -12,7 +12,7 @@ const PASS = new WeakMap();   // renderer → { in: boolean, n: passes so far }
 let HOST = null;              // the game's renderer (setShadowRenderer), for proxies made where no renderer is at hand
 
 /** The game's WebGLRenderer (src/app/main.js; not on the node path): rigs build their proxies against it. */
-export function setShadowRenderer(renderer) { HOST = renderer && !renderer.isWebGPURenderer ? renderer : null; }
+export function setShadowRenderer(renderer) { HOST = renderer && !renderer.isWebGPURenderer ? renderer : null; if (HOST) keepDepthKinds(HOST); }
 /** Is the game drawing with WebGLRenderer (GLSL material patches apply)? false on the node path and in model previews. */
 export function webglHost() { return !!HOST; }
 
@@ -24,6 +24,30 @@ function passFlag(renderer) {
   sm.render = function (...a) { f.in = true; f.n++; try { return render.apply(this, a); } finally { f.in = false; } };
   PASS.set(renderer, f);
   return f;
+}
+
+// three draws every opaque caster with one depth material. Its program differs for plain, instanced and batched meshes, so each time the kind changes
+// from one caster to the next three looks the program up again: it lists some 100 parameters and joins them to a key, dozens of times a frame. Here
+// instanced and batched casters have a depth material of their own, seen in the shadow pass alone (elsewhere customDepthMaterial stays undefined).
+const kinds = new Map();
+/** Is its shadow only a matter of its triangles? (cut-outs and the like: three makes a depth material per material for them) */
+const solid = (m) => !!m && !Array.isArray(m) && !(m.alphaTest > 0) && m.alphaToCoverage !== true && !m.alphaMap && !(m.displacementMap && m.displacementScale !== 0) && !(m.clippingPlanes && m.clippingPlanes.length);
+export const depthKinds = { on: true };   // (A/B)
+function keepDepthKinds(renderer) {
+  const flag = passFlag(renderer);
+  const give = (Class, kind) => Object.defineProperty(Class.prototype, 'customDepthMaterial', {
+    configurable: true,
+    get() {
+      if (!flag.in || !depthKinds.on || !solid(this.material)) return undefined;
+      const k = kind(this);
+      let m = kinds.get(k);
+      if (!m) kinds.set(k, m = new THREE.MeshDepthMaterial());
+      return m;
+    },
+    set(v) { if (v !== undefined) Object.defineProperty(this, 'customDepthMaterial', { value: v, writable: true, configurable: true, enumerable: true }); },
+  });
+  give(THREE.InstancedMesh, (o) => (o.instanceColor ? 1 : 0) + (o.morphTexture ? 2 : 0));
+  give(THREE.BatchedMesh, (o) => (o._colorsTexture ? 5 : 4));
 }
 
 /** Can this mesh's shadow come from a proxy? (opaque, no alpha cut-out / displacement / custom depth material;
