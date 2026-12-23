@@ -98,7 +98,7 @@ export async function flyMission(id, o) {
       if (!mid && s.t > 25 && (s.cur >= n / 2 || s.t > 45)) { mid = true; R.shots.push(await L.shot(`${name}-3-mid`)); }
       if (!o['no-cost'] && s.t > 8 + costs * 40 && costs < 5) { costs++; R.cost.push(await page.evaluate(() => window.__fly.cost())); }
     } });
-    await sleep(400); R.shots.push(await L.shot(`${name}-4-card`)); s = { ...await L.now(), gaveUp: s.gaveUp };
+    await sleep(s.tribute ? 4200 : 400); R.shots.push(await L.shot(`${name}-4-card`));   // (a commemorative card comes up slowly) s = { ...await L.now(), gaveUp: s.gaveUp };
     R.card1 = await page.evaluate(cardFit);
     Object.assign(R, { result: s.result, tribute: s.tribute, card: s.card, gaveUp: s.gaveUp || null, notes: s.notes, missing: s.missing, last: { t: s.t, at: s.at, kt: s.kt, reason: s.reason } }, await page.evaluate(() => window.__fly.report()));
     R.hud = await page.evaluate(() => document.querySelector('.gkq-strip')?.innerText || null);
