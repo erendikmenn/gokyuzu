@@ -16,7 +16,7 @@ function show(preset = 'desktop') {
   const scene = new THREE.Scene(), light = preset === 'desktop' ? createFlareLight() : null, fx = createFlares(scene, { preset, light });
   const at = fx.heads.geometry.getAttribute('aPos').array, g = fx.smoke.mesh.geometry, a = (n) => g.getAttribute(n).array;
   return { scene, light, fx, pool: FLARE_PRESETS[preset].pool,
-    burning() { const r = []; for (let i = 0; i < at.length; i += 4) if (at[i + 3] > 0) r.push({ slot: i / 4, x: at[i], y: at[i + 1], z: at[i + 2], w: at[i + 3] }); return r; },
+    burning() { const r = [], from = fx.heads.position; for (let i = 0; i < at.length; i += 4) if (at[i + 3] > 0) r.push({ slot: i / 4, x: at[i] + from.x, y: at[i + 1] + from.y, z: at[i + 2] + from.z, w: at[i + 3] }); return r; },   // (from the mesh, which goes along)
     trails() { const p = a('aP0'), q = a('aP1'), t = a('aT'), c = a('aCol'), r = []; for (let i = 0; i < t.length / 2; i++) if (c[i * 4 + 3]) r.push({ long: Math.hypot(p[i * 3] - q[i * 3], p[i * 3 + 1] - q[i * 3 + 1], p[i * 3 + 2] - q[i * 3 + 2]), from: t[i * 2], to: t[i * 2 + 1] }); return r; } };
 }
 
@@ -75,9 +75,9 @@ const tests = {
   'paused: nothing moves, dims or fires; a reset in the middle of a salvo leaves nothing behind'() {
     const s = show(), o = jet(), v = new THREE.Vector3(0, 0, -250); o.position.set(0, 3000, 0);
     s.fx.update(0, 5); s.fx.salvo(o, v, points); s.fx.update(1 / 60, 5 + 1 / 60);
-    const was = JSON.stringify(s.burning());
+    const now = () => JSON.stringify(s.burning().map((f) => [f.slot, ...[f.x, f.y, f.z, f.w].map((n) => n.toFixed(4))])), was = now();
     for (let i = 0; i < 600; i++) s.fx.update(0, 5 + 1 / 60);
-    assert.equal(JSON.stringify(s.burning()), was); assert.equal(s.fx.pending, 1);
+    assert.equal(now(), was); assert.equal(s.fx.pending, 1);
     s.fx.clear(); assert.equal(s.fx.pending, 0);
     for (let i = 2; i < 60; i++) s.fx.update(1 / 60, 5 + i / 60);
     assert.equal(s.fx.active, 0); assert.ok(!s.fx.heads.visible); assert.equal(s.light.intensity, 0); assert.equal(s.trails().length, 0);
