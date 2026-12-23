@@ -37,7 +37,7 @@ def strip(ob):
 
 def build(material):
     M = Seat()
-    M.cushion((-0.1940, 0.1940), (0.3360, 0.7660), -0.034, 0.0630, BACK, across=(-0.082, 0.082), along=(0.655,), piping=PIPE, crown=0.003, thread=0.58)
+    M.cushion((-0.1940, 0.1940), (0.3360, 0.7660), -0.034, 0.0430, BACK, across=(-0.082, 0.082), along=(0.655,), piping=PIPE, crown=0.003, thread=0.58)
     M.cushion((-0.1335, 0.1335), (0.8265, 1.0135), 0.052, 0.0545, REST, across=(-0.045, 0.045), crown=0.003, thread=None)
     for s in (-1, 1):
         # the plate beside the cushion: a doubler with its rivets, a bracket under the headbox
@@ -50,10 +50,10 @@ def build(material):
         M.plain(M.tube, [Vector((s * 0.2185, PLATE + 0.012, z)) for z in (0.590, 0.782)], 0.0055, STEEL, 8)      # line to the handle of the reel
         M.plate((s * 0.2185, PLATE + 0.010, 0.690), (0.017, 0.018, 0.012), BLACK, 0.002)
         M.rivet((s * 0.178, BOX, 1.075), 0.0038)
-        M.plate((s * 0.0880, 0.0300, 0.5480), (0.062, 0.009, 0.013), STEEL)                    # guide of the harness, above its webbing
+        M.plate((s * 0.0880, 0.0125, 0.5480), (0.062, 0.009, 0.013), STEEL)                    # guide of the harness, above its webbing
     M.label((0.2030, 0.2200), (0.480, 0.545), PLATE + 0.004, RED, 2)
     M.stripes((-0.2200, -0.2030), (0.480, 0.545), PLATE + 0.004, 4)
     into = _frame().inverted()
     for s in (-1, 1):                                                    # the canopy's seal behind the rail (cksides.rails): without it the day shines in under the frame
-        M.plain(M.tube, [into @ sill(s, y, 0.034, 0.001) for y in np.linspace(5.13, 5.62, 4)], 0.0085, BLACK, 6)
+        M.plain(M.tube, [into @ sill(s, y, 0.034, 0.001) for y in np.linspace(5.13, 5.62, 3)], 0.0085, BLACK, 6)
     return M.build('crew_seat', material, _frame())
