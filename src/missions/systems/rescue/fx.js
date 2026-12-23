@@ -83,11 +83,11 @@ const PUFF_VS = /* glsl */`
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed; attribute vec4 aBorn;             // phase and three random numbers; where it began, how thick
-  uniform float uTime, uLife, uRise, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
+  uniform float uTime, uLife, uRise, uQuick, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
   varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA; varying float vThin;
   void main() {
     float t = fract(uTime / uLife + aSeed.x), age = t * uLife;
-    float up = uRise * (1.0 - exp(-2.4 * t)) * 1.1 * (0.82 + 0.36 * aSeed.y);
+    float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.82 + 0.36 * aSeed.y);
     float size = mix(uS0, uS1, pow(t, 0.72)) * (0.72 + 0.56 * aSeed.z);
     vec3 p = aBorn.xyz + vec3(0.0, up, 0.0) + uWind * age * (uLean + (1.0 - uLean) * t);
     float w = age * 0.11 + aSeed.w * 6.28;
@@ -133,12 +133,12 @@ const PUFF_FS = /* glsl */`
 const OCT = []; for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; OCT.push(Math.cos(a) * 1.0824, Math.sin(a) * 1.0824, 0); }
 
 /**
- * A column of smoke. o: { n, life (s), rise (m), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (how fast that goes, per life),
+ * A column of smoke. o: { n, life (s), rise (m), quick (1: fast at first, as over a fire; 0: evenly, a small source whose puffs must touch), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (how fast that goes, per life),
  * dense, wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
  * birth(i, out): out.set(x, y, z, strength 0..1) from the mesh, whenever a puff is born again
  */
 export function createPuffs(o, birth) {
-  const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
+  const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uQuick: { value: o.quick ?? 1 }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
     uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() } };
   const { g, m, mesh } = quads(n, 'rescue-puffs', U, PUFF_VS, PUFF_FS, { fog: true, order: 6 });
   g.setAttribute('position', new THREE.Float32BufferAttribute(OCT, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
@@ -291,7 +291,7 @@ export function createSheet(n) {
   const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, tNoise: { value: noise() } };
   const { g, m, mesh } = quads(n, 'rescue-sheet', U, SHEET_VS, SHEET_FS, { fog: true, order: 8 });
   const from = inst(g, 'aFrom', 4, n), vel = inst(g, 'aVel', 4, n), fall = inst(g, 'aFall', 2, n), r = rng(17), o = mesh.position;
-  let at = 0, last = -99, lo = n, hi = -1, warm = 3;
+  let at = 0, last = -99, lo = n, hi = -1;
   for (let i = 0; i < n; i++) from.setW(i, -999);
   return {
     mesh, uniforms: U,
@@ -302,11 +302,12 @@ export function createSheet(n) {
       vel.setXYZW(i, vx * (0.88 + 0.2 * r()) + (r() - 0.5) * 3, 0, vz * (0.88 + 0.2 * r()) + (r() - 0.5) * 3, r()); fall.setXY(i, tf, h);
       if (i < lo) lo = i; if (i > hi) hi = i;
     },
-    update(dt) {
-      U.uTime.value += dt; mesh.visible = U.uTime.value - last < 8 || warm-- > 0; if (mesh.visible) lights(U);
+    /** shown: drawn although nothing falls (behind the card, so that its first draw is not in the flight). */
+    update(dt, shown) {
+      U.uTime.value += dt; mesh.visible = !!shown || U.uTime.value - last < 8; if (mesh.visible) lights(U);
       if (hi >= 0) { send(from, lo, hi); send(vel, lo, hi); send(fall, lo, hi); lo = n; hi = -1; }
     },
-    reset() { for (let i = 0; i < n; i++) from.setW(i, -999); from.clearUpdateRanges(); from.needsUpdate = true; last = -99; warm = 3; },
+    reset() { for (let i = 0; i < n; i++) from.setW(i, -999); from.clearUpdateRanges(); from.needsUpdate = true; last = -99; },
     dispose() { g.dispose(); m.dispose(); },
   };
 }

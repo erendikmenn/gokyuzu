@@ -32,12 +32,12 @@ export function createPeopleView(o, mats) {
 
   // ---- the one they came for, and his things
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], crowd = null, chimneys = null;
-  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, s0: 0.9, s1: light ? 13 : 11, near: 7, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
+  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, quick: light ? 0 : 0.3, s0: 1.2, s1: light ? 13 : 11, near: 4, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
     raft = put(mesh(P.raftGeometry()), 0, 0, 0, 0.6);
     man = person('swimmer'); group.add(man.at);
-    smoke = orange({ x: 0.7, z: 0.4 }, 0.35, 44);
+    const W = Math.hypot(wind.x, wind.z) || 1; smoke = orange({ x: wind.x / W * 2.6, z: wind.z / W * 2.6 }, 0.2, 44);   // (floating in the lee of the raft: it does not hide him)
   } else if (S.kind === 'peak') {
     man = person('climber'); group.add(man.at);
     stand(put(mesh(P.campGeometry(), mats.cloth), 6.5, 0, 4.5, 0.7));
@@ -87,7 +87,7 @@ export function createPeopleView(o, mats) {
     // (finer ground under them as one comes near: one house a frame)
     let n = 0, moved = false;
     upd.push(() => { if (!used.length) return; const h = used[n], y = env.groundAt(site.x + h.x, site.z + h.z) - site.y; if (Math.abs(y - h.y) > 0.15) { h.y = y; moved = true; } if (++n === used.length) { n = 0; if (moved) { moved = false; ims.forEach((im, k) => set(im, kinds[k])); lay(); } } });
-    const pf = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, s0: 0.8, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 5))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
+    const pf = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, quick: 0.15, s0: 0.9, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 5))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
     group.add(pf.mesh);
     return pf;
   }
@@ -97,7 +97,7 @@ export function createPeopleView(o, mats) {
 
   // ---- what happens
   const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qy = new THREE.Quaternion();
-  const hk = { x: 0, z: 0, vx: 0, vz: 0, on: false };                   // the hook's swing, in the world
+  const hk = { x: 0, z: 0, vx: 0, vz: 0, far: 0, on: false };                   // the hook's swing, in the world
   const team = { x: 0, z: 0, a: 0, home: { x: 0, z: 0 } };               // the group on the ground that comes aboard, from the site
   const path = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
   let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, wp = 0, from0 = 0;
@@ -127,7 +127,9 @@ export function createPeopleView(o, mats) {
       const g = 9.81 / Math.max(2, len), f = o.flight(), wx = (f.velocity ? f.velocity.x : 0), wz = (f.velocity ? f.velocity.z : 0);
       hk.vx += dt * ((ax - hk.x) * g - 0.55 * (hk.vx - wx)); hk.vz += dt * ((az - hk.z) * g - 0.55 * (hk.vz - wz));
       hk.x += hk.vx * dt; hk.z += hk.vz * dt;
-      const m = Math.min(5, len * 0.35), ex = hk.x - ax, ez = hk.z - az, e = Math.hypot(ex, ez); if (e > m) { hk.x = ax + ex / e * m; hk.z = az + ez / e * m; }
+      // (he flew off with the man still below: the hook comes after him, it does not jump)
+      hk.far = st === 'work' ? Math.hypot(d.x - ax, d.z - az) : Math.max(0, hk.far - 14 * dt);
+      const m = Math.max(Math.min(5, len * 0.35), st === 'back' ? hk.far : 0), ex = hk.x - ax, ez = hk.z - az, e = Math.hypot(ex, ez); if (e > m) { hk.x = ax + ex / e * m; hk.z = az + ez / e * m; }
     }
     // down beside him, not on his head
     const side = S.kind === 'sea' ? 1.55 : 0.8, tx = d.x + side, tz = d.z + 0.35, hx = hk.x + (tx - hk.x) * pinned, hz = hk.z + (tz - hk.z) * pinned;
@@ -158,7 +160,8 @@ export function createPeopleView(o, mats) {
       if (!team.moving) team.a = turn(team.a, face(hx - team.x, hz - team.z), Math.min(1, dt * 3));
       path[0].x = team.x; path[0].z = team.z; path[1].x = bx; path[1].z = bz; path[2].x = dx; path[2].z = dz; wp = Math.hypot(bx - team.x, bz - team.z) + Math.hypot(dx - bx, dz - bz);
       sys.wayToDoor = clamp(wp, 8, run ? 45 : 30);
-    } else if (st === 'come') {
+    } else if (st === 'come' || st === 'load' && b.still > 0 && Math.hypot(path[2].x - dx, path[2].z - dz) > 3) {
+      b.state = 'come';
       if (b.still > 0 && Math.hypot(path[2].x - dx, path[2].z - dz) > 3) {      // he took off and came down again somewhere else: a new way from where they are
         path[0].x = team.x; path[0].z = team.z; path[1].x = bx; path[1].z = bz; path[2].x = dx; path[2].z = dz; wp = Math.hypot(bx - team.x, bz - team.z) + Math.hypot(dx - bx, dz - bz);
         from0 = b.gone; b.need = b.gone + clamp(wp, 4, 45); team.base = team.gone;

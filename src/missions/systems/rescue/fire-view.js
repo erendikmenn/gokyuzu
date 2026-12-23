@@ -38,12 +38,12 @@ export async function createFireView(o) {
     if (!s || s.t <= 0) { v.set(0, -500, 0, 0); return; }
     v.set(s.x + (r() - 0.5) * s.sig * 2, s.y + 1, s.z + (r() - 0.5) * s.sig * 2, 0.55 + 0.45 * r());
   });
-  const burnt = createBurnt({ fire, tex: flames.tex, origin, groundAt: env.groundAt, step: Z.step });
+  const burnt = createBurnt({ fire, tex: flames.tex, origin, groundAt: env.groundAt, step: Z.step, smooth: !!quality.antialias });
   const sheet = createSheet(Z.sheet);
   sheet.uniforms.uWind.value.set(wind.x, 0, wind.z);
 
   const gltf = await loader.loadGLTF(TREES); let node = null; gltf.scene.traverse((q) => { if (q.name === 'pine_lod1') node = q; });
-  const forest = node ? createForest({ scene: node, fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, clumps: Z.clumps, near: Z.near, mid: Z.near * 3.6, shadows: quality.shadows && !touch, camera: o.camera }) : null;
+  const forest = node ? createForest({ scene: node, fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, clumps: Z.clumps, near: Z.near, mid: Z.near * 3.6, shadows: quality.id === 'high' && quality.shadows && !touch, camera: o.camera }) : null;
   if (forest) { group.add(forest.group); group.userData.trees = forest.list; }
   at.add(flames.mesh, smoke.mesh, veil.mesh, steam.mesh);
   group.add(burnt.mesh, sheet.mesh);
@@ -56,10 +56,10 @@ export async function createFireView(o) {
       flames.cells(true); burnt.all(); if (forest) forest.reset(); smoke.reset(true); veil.reset(true);
       for (const s of spots) s.t = 0; last = -1; steam.reset(false); steam.mesh.visible = true; sheet.reset(); flames.mesh.visible = true;
     },
-    update(dt, s, wash) {
+    update(dt, s, wash, card) {
       if (dt > 0) sum();
       flames.update(dt); flames.mesh.visible = total > 0.05 || !(dt > 0);
-      smoke.update(dt); veil.update(dt); burnt.settle(24); burnt.update(dt); sheet.update(dt);
+      smoke.update(dt); veil.update(dt); burnt.settle(24); burnt.update(dt); sheet.update(dt, card);
       if (forest) { forest.settle(quality.id === 'low' || touch ? 6 : 12, dt); forest.wash(s.x, s.z, wash); }
       calm -= dt; for (const q of spots) q.t -= dt;
       if (calm > 0) steam.update(dt); else if (dt > 0) steam.mesh.visible = false;

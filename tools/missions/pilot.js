@@ -307,7 +307,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     if (heliCat) { const [ux, uz] = dir(h + (Math.abs(r - R) < R * 0.4 ? sgn * V / R / D * 1.1 : 0)); return heli(w, { vx: ux * V, vz: uz * V, alt: y, low: 12 }, dt); }
     // on the circle: the bank of its arc, corrected by how far out it is and how fast that grows; else the way in, a tangent
     if (Math.abs(r - R) < R * 0.5 && Math.abs(wrap(h - trackOf(w))) < 70) {
-      const out_ = (w.vx * dx + w.vz * dz) / r, om = S.soft < 1 ? 0.25 : 0.4, e = r - R,
+      const out_ = (w.vx * dx + w.vz * dz) / r, om = st.assist ? 0.1 : S.soft < 1 ? 0.25 : 0.4, e = r - R,
         // how fast to come nearer: from outside no steeper than the straight line that touches the circle, from inside no faster than a little more bank can stop
         to = e > 0 ? -Math.min(e * om / 1.6, V * Math.sqrt(1 - (R / r) ** 2)) : Math.min(-e * om / 1.6, Math.sqrt(-2 * e)), lat = V * V / R + 1.6 * om * (out_ - to);
       return wing(w, { bankIs: sgn * clamp(Math.atan(lat / G) / D, -20, 76), alt: y, kt, low: 40, tauG: 0.9, g: 6 }, dt);

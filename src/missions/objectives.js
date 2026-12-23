@@ -24,7 +24,7 @@
 //            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
 //            touchdown (each part 0..1 of the landing card × its weight)
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), rTol? (mean radius error worth no points; default half the band), near? (what to do when too far, default 'kuleye yaklaş'), shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), rTol? (mean radius error worth no points; default half the band), near? (what to do when too far, default 'kuleye yaklaş'), early? (say so when near enough but too low / too high for the circle to begin), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -337,6 +337,9 @@ class Orbit extends Objective {
       }
       this.outT = 0;
       this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt;
+    } else if (d.early && !this.began && inR && !s.onGround && this.warnT <= 0) {   // (near enough, but the circle has not begun: the height is why)
+      this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString('tr-TR');
+      this.say(s.y < d.ymin ? `Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : `Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
     } else if (this.began) {
       if (this.inside && this.warnT <= 0) {
         this.warnT = 3;

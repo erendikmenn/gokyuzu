@@ -1050,6 +1050,7 @@ export function createNavMap({ hud, route }) {
     // airports; "81 meydan" on the Türkiye map: ✓ for those landed on (a dot where the name has no room), counted in the title
     const landed = activeMap().id === 'tr' ? landedFields() : null, been = landed ? countFields({ airports: apts }, landed) : 0;
     setText(note, been ? `${been}/${apts.length} meydan` : 'rota planlama');
+    note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
     for (const a of apts) {
       const c = a.center; if (!c) continue;
       const x = X(c.x), y = Y(c.z);

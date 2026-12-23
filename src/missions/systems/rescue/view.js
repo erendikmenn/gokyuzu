@@ -37,7 +37,7 @@ export async function createRescueView(o) {
       wash = clamp((38 - s.agl) / 28, 0, 1) * clamp((26 - s.gs) / 16, 0, 1) * (s.onGround ? 0.45 : 1);
       if (people) people.update(dt, s, phase, cur, wash);
       if (!fire) return;
-      fire.update(dt, s, wash);
+      fire.update(dt, s, wash, phase === 'brief');
       if (rig && craft.parent !== rig) rig.add(craft);
       const l = sys.tank.litres / TANK.litres, k = 0.52 + 0.48 * l; tank.scale.y += (k - tank.scale.y) * Math.min(1, dt * 3 + (phase === 'brief' ? 1 : 0));   // (its sides are cloth: it hangs down as it fills)
       // the hose goes down on the way to the water and comes up after
@@ -51,11 +51,11 @@ export async function createRescueView(o) {
         hose.position.set(0.86, -1.05, -1.2); hose.scale.set(1, Math.max(0.05, L), 1); hose.quaternion.setFromUnitVectors(Y, down);
         pump.position.copy(hose.position).addScaledVector(down, -L); pump.quaternion.copy(hose.quaternion);
       }
-      const ringsOn = !!cur && cur.def.type === 'drop' && !sys.dropped && phase === 'run';
+      const ringsOn = phase === 'brief' || !!cur && cur.def.type === 'drop' && !sys.dropped && phase === 'run';
       if (ringsOn !== shown) { shown = ringsOn; if (!shown) marks.setActiveGate(-1); at = -1; }
       if (shown && at !== sys.ring) { at = sys.ring; marks.setActiveGate(at); }
       marks.update(dt, o.camera);
-      if (button) button.set(ringsOn && l > 0.05 ? 'on' : sys.tank.litres > 50 && !sys.tank.dropping ? 'dim' : '');
+      if (button) button.set(ringsOn && phase === 'run' && l > 0.05 ? 'on' : sys.tank.litres > 50 && !sys.tank.dropping ? 'dim' : '');
     },
     finish() { if (marks) marks.setActiveGate(-1); if (button) button.set(''); },
     setRings(rings, d) { if (marks) { marks.setGates('ring', rings.map((p) => ({ x: p.x, y: p.y, z: p.z, r: 17, nx: d.x, nz: d.z }))); marks.setActiveGate(shown ? sys.ring : -1); at = shown ? sys.ring : -1; } },

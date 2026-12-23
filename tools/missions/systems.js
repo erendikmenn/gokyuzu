@@ -8,17 +8,20 @@
 export function addSystems(P) {
   const G = 9.80665, KT = 0.514444, D = Math.PI / 180;
 
-  // ---- air combat without a shot: five seconds behind each of them
+  // ---- air combat without a shot: behind them and staying there
   const fight = (T, w, o, dt) => {
     const { chase, wing, clamp, st, skill } = T, C = w.sys?.combat, enc = C?.enc; if (!enc) return false;
     const me = enc.units.find((u) => u.player), foes = enc.units.filter((u) => u.side !== 'tr' && !u.out && u.craft.alive);
-    if (!me || !foes.length) return false;
+    if (!me) return false;
+    if (!foes.length) { const a = C.home || enc.area; wing(w, { hdg: T.bearing(w.x, w.z, a.x, a.z), alt: clamp(w.y, 2500, 6000), kt: 380, low: 600, bank: 60 }, dt); return; }      // all of them outside: on the way back already
     const F = st.fight ||= { tgt: null, back: 0, looks: skill.soft < 1 ? 1.6 : 0.7, g: skill.soft < 1 ? 5 : 7 }, V = Math.max(60, Math.hypot(w.vx, w.vy, w.vz)), ias = w.kt * KT / V;   // (indicated for true)
     const rel = (c) => { const dx = c.pos.x - w.x, dy = c.pos.y - w.y, dz = c.pos.z - w.z, r = Math.hypot(dx, dy, dz) || 1, cv = c.vel, v = Math.hypot(cv.x, cv.y, cv.z) || 1; return { r, off: Math.acos(clamp((dx * w.vx + dy * w.vy + dz * w.vz) / r / V, -1, 1)) / D, tail: Math.acos(clamp((dx * cv.x + dy * cv.y + dz * cv.z) / r / v, -1, 1)) / D, v }; };
     // the one the pointer shows, until he is gone or another is much easier
     if (!F.tgt || F.tgt.out || !foes.includes(F.tgt)) F.tgt = null;
     let best = F.tgt, k0 = F.tgt ? (() => { const q = rel(F.tgt.craft); return q.r + q.off * 40 - 2500; })() : 1e9;
     for (const u of foes) { const q = rel(u.craft), k = q.r + q.off * 40 + (o.def.type === 'guard' && C.ward ? Math.hypot(u.craft.pos.x - C.ward.unit.craft.pos.x, u.craft.pos.z - C.ward.unit.craft.pos.z) * 0.4 : 0); if (k < k0) { k0 = k; best = u; } }
+    if (enc.press && (F.see = (F.see || 0) - dt) <= 0) { F.see = skill.soft < 1 ? 2 : 1; const u = C.focus && foes.find((x) => x.craft.pos === C.focus); if (u && me.holds < 1) F.ptr = u; }      // (the one the arrow shows)
+    if (enc.press && F.ptr && foes.includes(F.ptr)) best = F.ptr;
     F.tgt = best; const c = best.craft, q = rel(c);
     F.back = me.held > 0.8 && me.holder ? F.back + dt : 0;
     // the edge of the area: "geri dön" is obeyed, by a beginner a little later
@@ -32,7 +35,9 @@ export function addSystems(P) {
     if (q.r > 9000) { wing(w, { hdg: T.bearing(w.x, w.z, p.x, p.z), gamma: clamp(Math.atan2(p.y - w.y, q.r) / D, -12, 14), kt: want * ias, low: 600, bank: 65 }, dt); if (want > 500 && w.kt < want * ias - 20) T.out.lever = 1; return; }
     chase(w, p, { g: F.g, kt: want * ias, low: 900, tau: q.r < 3000 && q.off < 25 ? 0.8 : 1.1 }, dt);
   };
-  P.more.chase = fight; P.more.guard = fight;
+  P.more.chase = fight; P.more.guard = fight; P.more.repel = fight;
+  // home: to the gate that stands on the way
+  P.more.home = (T, w, o, dt) => { const g = o.target, d = Math.hypot(g.x - w.x, g.z - w.z); T.wing(w, { hdg: T.bearing(w.x, w.z, g.x, g.z), gamma: T.clamp(Math.atan2(g.y - w.y, Math.max(d, 800)) / D, -14, 12), kt: 400, low: 500, bank: 60 }, dt); };
 
   // the lock's tone: full power, on the side, pull; a beginner hears it later and pulls less
   P.more.evade = (T, w, o, dt) => {

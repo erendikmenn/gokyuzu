@@ -5,6 +5,7 @@
 //   node tools/missions/fly.mjs --base http://localhost:5206/ --out <dir> [id …]      every mission of the map, good and clumsy
 //     --map tr|ist|sf  --skill good|clumsy  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
 //     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock)  --no-cost  --headed
+//     --view cockpit                               into the cockpit after "Başla", with the player's key or button
 //     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
 // Per run <dir>/<id>-<skill>.json and pictures (brief, start, middle, each objective, end, card); <dir>/tablo.md over all of them.
 // The clock: with --rate the game's time advances 1/30 s (rate 2 at 60 pictures a second) per drawn frame, so the flight does not depend on how busy the
@@ -16,7 +17,7 @@ import { launch, NETWORKS, sleep } from '../perf/lib.mjs';
 import { runwayEnds } from '../../src/flight/fixedwing-autopilot.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const av = process.argv.slice(2), VAL = new Set(['base', 'out', 'map', 'skill', 'hands', 'seed', 'day', 'quality', 'rate', 'device', 'net', 'query', 'limit', 'do', 'width', 'height', 'pr']);
+const av = process.argv.slice(2), VAL = new Set(['base', 'out', 'map', 'skill', 'hands', 'seed', 'day', 'quality', 'rate', 'device', 'net', 'query', 'limit', 'do', 'width', 'height', 'pr', 'view']);
 const O = { base: 'http://localhost:5206/', out: 'missions-out', map: 'tr', quality: 'high', rate: '2', limit: '900', seed: '1', width: '1280', height: '720' }, ids = [];
 for (let i = 0; i < av.length; i++) { const k = av[i].replace(/^--/, ''); if (!av[i].startsWith('--')) ids.push(av[i]); else if (VAL.has(k)) O[k] = av[++i]; else O[k] = true; }
 
@@ -35,6 +36,12 @@ export const DEVICES = {
   'phone-land': { width: 844, height: 390, dpr: 2, hasTouch: true, isMobile: true, q: '&device=phone&touch=1' },
   tablet: { width: 1180, height: 820, dpr: 1.5, hasTouch: true, isMobile: true, q: '&device=tablet&touch=1' },
 };
+/** What went wrong in a page, each named once: { errors in the console, http: downloads that failed } (the console's own line about a download has no address).
+ *  The aircraft's small pictures are made when the game is built: a plain checkout on this computer has none. */
+export function missed(L) {
+  const http = [...L.log.http, ...(L.failed || [])].filter((x) => !HARMLESS.test(x) && !/(localhost.*| )\/renders\/aircraft\/[^/]+\/thumb\.jpg/.test(x));
+  return { errors: [...new Set(L.log.errors.filter((x) => !/^Failed to load resource/.test(x)))].slice(0, 30), http: [...new Set(http)].slice(0, 30) };
+}
 const HARMLESS = /favicon|\/_e\b|\/api\/|telemetry|beacon/i;
 
 /** One browser page with the pilot in it, at the mission's briefing. */
@@ -42,6 +49,7 @@ export async function openMission(id, o = {}) {
   const dev = DEVICES[o.device] || { width: +(o.width || 1280), height: +(o.height || 720), dpr: 1, q: '' }, rate = +(o.rate ?? 2);
   const L = await launch({ ...dev, gl: 'light', network: o.net ? NETWORKS[o.net] : null, uncapped: rate !== 1, settings: { tutorial: false } });
   const { page } = L; L.failed = []; L.late = [];
+  page.on('pageerror', (e) => { const i = L.log.errors.findIndex((x) => x === `[pageerror] ${e.message}`), at = String(e.stack || '').split('\n').slice(1, 4).map((l) => l.trim().replace(/\(?https?:\/\/[^/]+/, '(')).join(' '), t = `[pageerror] ${e.message} ${at}`; if (i >= 0) L.log.errors[i] = t; else L.log.errors.push(t); });      // (with where it happened)
   page.on('requestfailed', (r) => { if (!HARMLESS.test(r.url()) && !/ABORTED/.test(r.failure()?.errorText || '')) L.failed.push(`${r.failure()?.errorText} ${new URL(r.url()).pathname}`); });
   page.on('request', (r) => { if (L.flying && !HARMLESS.test(r.url())) { const p = new URL(r.url()).pathname; if (!/terrain|city|imagery|trees|roads|\/map\//.test(p)) L.late.push(p); } });
   if (o.before) await o.before(page);   // (a probe's own routes)
@@ -97,6 +105,7 @@ export async function flyMission(id, o) {
     if (o.device === 'phone') { if (!await turn(L, true)) R.turn = 'turned on its side, the telephone still asks to be turned'; R.shots.push(await L.shot(`${name}-0-turned`)); R.card0 = await page.evaluate(cardFit); }
     await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr') });
     await page.waitForFunction(() => window.__fly.now().phase !== 'brief', null, { timeout: 20000 });
+    if (o.view === 'cockpit') R.view = await cockpit(L, !!DEVICES[o.device]);
     await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
     let cur = 0, mid = false, costs = 0, n = s.n || 1;
     s = await untilCard(L, { limit: +o.limit, each: async (s) => {
@@ -114,13 +123,19 @@ export async function flyMission(id, o) {
     Object.assign(R, { result: s.result, tribute: s.tribute, card: s.card, gaveUp: s.gaveUp || null, notes: s.notes, missing: s.missing, last: { t: s.t, at: s.at, kt: s.kt, reason: s.reason } }, await page.evaluate(() => window.__fly.report()));
     R.hud = await page.evaluate(() => document.querySelector('.gkq-strip')?.innerText || null);
   } catch (e) { R.error = String(e.stack || e).split('\n').slice(0, 4).join(' | '); if (L) R.shots.push(await L.shot(`${name}-error`)); }
-  if (L) { R.errors = [...new Set(L.log.errors)].slice(0, 30); R.warnings = [...new Set(L.log.warnings)].slice(0, 12); R.http = [...new Set([...L.log.http.filter((x) => !HARMLESS.test(x)), ...L.failed])].slice(0, 30); R.late = [...new Set(L.late)].slice(0, 40); await L.browser.close().catch(() => {}); }
+  if (L) { Object.assign(R, missed(L)); R.warnings = [...new Set(L.log.warnings)].slice(0, 12); R.late = [...new Set(L.late)].slice(0, 40); await L.browser.close().catch(() => {}); }
   fs.writeFileSync(path.join(o.out, `${name}.json`), JSON.stringify(R));
   return R;
 }
 
+/** Into the cockpit as a player goes there: the key T, on a telephone the button KOKPİT. */
+async function cockpit(L, touch) {
+  if (touch) await L.page.getByText('KOKPİT', { exact: true }).first().tap({ timeout: 8000 }).catch(() => {}); else await L.page.keyboard.press('KeyT');
+  return L.page.waitForFunction(() => /Kokpit/.test(document.querySelector('.gkc button.on')?.textContent || ''), null, { timeout: 6000, polling: 100 }).then(() => 'cockpit', () => 'not seen in the cockpit');
+}
+
 /** What sets a run apart from the plain one, in its files' names: telephone, night, quality, line, day, hands; or a tag of one's own. */
-export const tagOf = (o) => (o.tag ? [o.tag] : [o.device !== 'desktop' && o.device, o.night && 'night', o.quality !== 'high' && o.quality, o.net, o.day, o.hands]).filter((v) => v && v !== true).map((v) => `-${v}`).join('');
+export const tagOf = (o) => (o.tag ? [o.tag] : [o.device !== 'desktop' && o.device, o.night && 'night', o.quality !== 'high' && o.quality, o.net, o.day, o.hands, o.view]).filter((v) => v && v !== true).map((v) => `-${v}`).join('');
 
 /** In the page: does the open card fit the screen, is any of its texts cut off? */
 export function cardFit() {
@@ -131,9 +146,12 @@ export function cardFit() {
   return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), screen: [innerWidth, innerHeight], scrolls: c.scrollHeight > c.clientHeight + 1, cut: cut.slice(0, 6), buttons: b };
 }
 
-export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? 'ENDED' : R.result?.ok ? 'PASS ' : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
+/** A mission flown to its end with an error in the console, or with something lying over the picture, is not a success. */
+export const faults = (R) => [R.errors?.length && `${R.errors.length} console errors`, ...Object.entries(R.over || {}).map(([k, v]) => `${k} over the picture ${Math.round(v.from)}–${Math.round(v.to)} s${v.blur ? ', blurs it' : ''}`), /not seen/.test(R.view || '') && R.view].filter(Boolean).join('; ');
+
+export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? (faults(R) ? 'FAULT' : 'ENDED') : R.result?.ok ? (faults(R) ? 'FAULT' : 'PASS ') : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
   + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
-  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
+  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (faults(R) ? ` · ${faults(R)}` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
   + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '');
 
 // (a function of its own, not awaited here: scenes.mjs imports this file, and would wait for it for ever)
@@ -147,7 +165,7 @@ async function main() {
   let bad = 0; const scenes = O.do ? await import('./scenes.mjs') : null;
   for (const id of list) for (const skill of O.skill ? [O.skill] : ['good', 'clumsy']) {
     const R = scenes ? await scenes.play(String(O.do), id, { ...O, skill }) : await flyMission(id, { ...O, skill });
-    if (R.error || R.gaveUp || R.turn || (!R.tribute && !scenes && !R.result?.ok) || R.errors?.length || R.http?.length) bad++;
+    if (R.error || R.gaveUp || R.turn || (!R.tribute && !scenes && !R.result?.ok) || faults(R) || R.http?.length) bad++;
     console.log(R.line || line(R));
   }
   const { table } = await import('./table.mjs'); fs.writeFileSync(path.join(O.out, 'tablo.md'), table(O.out));
