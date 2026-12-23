@@ -7,6 +7,7 @@ import { buildMission, missionById } from '../src/missions/tr/catalog.js';
 import { createFire } from '../src/missions/systems/rescue/fire-sim.js';
 import { createTank, createFootprint, fallTime, TANK } from '../src/missions/systems/rescue/water.js';
 import { createWinch, HOIST } from '../src/missions/systems/rescue/winch.js';
+import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
 import * as THREE from 'three';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
@@ -96,18 +97,36 @@ if (!only || only === 'tr-orman-yangini') {
   check('no number is lost on the way to the card', nan === 0, `${nan}`);
 }
 
+/** What a flight asks of the sound system. → watch(f, rt, t) and what it heard */
+function ears() {
+  const heard = { once: {}, on: {}, calls: 0, secs: 0 }; let set = false;
+  const watch = (f, rt, t) => {
+    heard.secs = t; if (set) return; set = true; const y = rt.systems.sound, play = y.play, loop = y.loop;
+    y.play = (id, o) => { heard.once[id] = (heard.once[id] || 0) + 1; heard.calls++; play.call(y, id, o); };
+    y.loop = (id, k, o) => { heard.on[id] = Math.max(heard.on[id] || 0, k); (heard.now ||= {})[id] = k; heard.calls++; loop.call(y, id, k, o); };
+  };
+  return { watch, heard };
+}
+const NOISE = {
+  'tr-orman-yangini': ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'tank-drop', 'job-done'], 'tr-ege-arama': ['sea', 'whistle', 'smoke-hiss', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'],
+  'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-kaza-kirim': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
+};
+
 // ---- the flights
 for (const id of IDS) {
   if (only && only !== id) continue;
   const m = buildMission(id);
   const pic = id === 'tr-orman-yangini' ? null : await pictures();
-  const good = await flyMission(id, { world, pilot: heliPilot(world, { self: id === 'tr-orman-yangini' }), assist: true, secs: 700, watch: pic && pic.watch });
+  const ear = ears(), hands = heliPilot(world, { self: id === 'tr-orman-yangini' });
+  const good = await flyMission(id, { world, pilot(f, inp, rt, t) { ear.watch(f, rt, t); hands(f, inp, rt, t); }, assist: true, secs: 700, watch: pic && pic.watch });
   check(`${id}: a good pilot`, good.result.ok && good.result.stars >= 2 && good.result.time < 400 && m.limit > good.result.time * 1.3, brief(good));
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
     check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin`);
     check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
   }
+  const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');
+  check(`${id}: is heard`, !silent.length && !late.length && !stuck.length && E.once['job-done'] === 1 && E.calls / E.secs < 6, `${E.calls} calls in ${Math.round(E.secs)} s${silent.length ? `; never: ${silent}` : ''}${late.length ? `; not loaded: ${late}` : ''}${stuck.length ? `; still on at the end: ${stuck}` : ''}`);
   let won = 0; const times = [], why = [];
   for (let i = 0; i < 9; i++) {
     const r = await flyMission(id, { world, day: i ? day(i * 7) : null, pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 760 });

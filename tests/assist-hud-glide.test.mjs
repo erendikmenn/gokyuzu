@@ -48,4 +48,21 @@ assert.ok(b.seen.length && b.seen.every((x) => /(Sola dön|Sağa dön|Düz devam
 assert.ok(!c.auto, 'an airliner without engines: no OTO GAZ either');
 assert.ok(gusts.reduce((x, y) => x + y) / gusts.length < 40, `the words of a glide in gusts stand still long enough to be read: ${gusts.map((x) => x.toFixed(1))} changes a minute`);
 console.log('PASS the landing panel without engines');
+
+/** Is "İNİŞE GEÇ" offered two seconds into a level flight of this mission? */
+async function offered(mission) {
+  const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [];
+  m.reset({ x: 0, z: 0, altitude: 1500, heading: 0, speed: 150 }, world, { gearDown: false, flapIndex: 0 });
+  shared.camera = new PerspectiveCamera(60, 16 / 9, 1, 60000);
+  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
+  globalThis.__game = mission ? { mission: { mission } } : null;
+  const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
+  hud.attach(m, { id: 'f16', spec, name: 'f16' }); m.setAssist?.(true);
+  for (let i = 0; i < 120; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); }
+  globalThis.__game = null;
+  return find({ children: layers.length ? layers : page.document.body.children }, 'gka-btn')[0].classList.contains('on');
+}
+assert.ok(await offered(null) && await offered({ id: 'x' }), 'in free flight and in a mission the landing is offered');
+assert.ok(!await offered({ id: 'x', tribute: { line: '' } }), 'a commemorative flight invites to nothing');
+console.log('PASS no invitation in a commemorative flight');
 process.exit(0);

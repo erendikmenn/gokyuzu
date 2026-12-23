@@ -791,7 +791,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    // A commemorative flight invites to nothing.
+    const still = !!currentMission()?.tribute;
+    const showBtn = !ap && !still && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';
     if (target !== routeTarget) {
@@ -802,7 +804,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target) cueId = ''; }
+    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
     if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';

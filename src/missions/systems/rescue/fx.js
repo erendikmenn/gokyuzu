@@ -77,7 +77,7 @@ const PUFF_FS = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
-  uniform vec3 uSun, uAmb, uC0, uC1, uGlow; uniform float uDense, uTime; uniform sampler2D tNoise;
+  uniform vec3 uSun, uAmb, uC0, uC1, uGlow; uniform float uDense, uTime, uCool; uniform sampler2D tNoise;
   varying vec2 vUv; varying float vA, vT, vSeed; varying vec3 vL;
   void main() {
     #include <logdepthbuf_fragment>
@@ -92,7 +92,7 @@ const PUFF_FS = /* glsl */`
     float l = dot(N, vL), lit = 0.42 + 0.58 * smoothstep(-0.7, 0.9, l);
     float back = pow(max(-vL.z, 0.0), 4.0) * (1.0 - body) * 0.5;               // the sun behind it: bright edges
     vec3 col = mix(uC0, uC1, smoothstep(0.0, 0.45, vT)) * (uSun * (0.30 * lit * lit + 0.03 + back * 0.3) + uAmb * (0.75 + 0.35 * N.y));
-    col += uGlow * exp(-vT * 26.0) * (0.35 + 0.65 * m) * vA;
+    col += uGlow * exp(-vT * uCool) * (0.35 + 0.65 * m) * vA / (1.0 + 2.2 * uSun.g);         // (by day the sun outshines the flames' light on it)
     gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -100,13 +100,13 @@ const PUFF_FS = /* glsl */`
   }`;
 
 /**
- * A column of smoke. o: { n, life (s), rise (m), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow,
+ * A column of smoke. o: { n, life (s), rise (m), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (how fast that goes, per life),
  * dense, wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
  * birth(i, out): out.set(x, y, z, strength 0..1) from the mesh, whenever a puff is born again
  */
 export function createPuffs(o, birth) {
   const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
-    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, tNoise: { value: noise() } };
+    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tNoise: { value: noise() } };
   const { g, m, mesh } = quads(n, 'rescue-puffs', U, PUFF_VS, PUFF_FS, { fog: true, order: 6 });
   const seed = inst(g, 'aSeed', 4, n), born = inst(g, 'aBorn', 4, n), cycle = new Int32Array(n), v = new THREE.Vector4(), r = rng(o.seed || 3), START = 40;
   // (in the order they are drawn: old ones, high up and far, before the young: phases fall with the index)
@@ -146,7 +146,7 @@ const FLAME_VS = /* glsl */`
       p += up * (2.0 + t * (12.0 + 30.0 * aSeed.w)) + uWind * t * 3.4 + vec3(sin(uTime * 2.1 + aSeed.y * 40.0), 0.0, cos(uTime * 1.7 + aSeed.w * 40.0)) * (0.6 + 2.6 * t);
       size = vec2(max(0.10, far * 0.0011)); vHeat = (1.0 - t) * step(0.1, s);
     } else {
-      float w = mix(2.0, 3.6, aSeed.w) * (0.55 + 0.45 * s);
+      float w = mix(2.4, 5.4, aSeed.w) * (0.55 + 0.45 * s);
       p += up * (hgt * 0.42 + t * hgt * 0.55) + uWind * t * 0.55 * hgt * 0.12;
       size = vec2(w * (1.0 - 0.45 * t), hgt * (0.62 - 0.18 * t)); vHeat = smoothstep(0.0, 0.16, t) * (1.0 - t * t) * smoothstep(0.02, 0.2, s);
     }
@@ -173,7 +173,7 @@ const FLAME_FS = /* glsl */`
       float h = clamp(1.0 - abs(x) / max(wide, 0.05), 0.0, 1.0) * smoothstep(0.0, 0.14, y) + n.y * 0.95 * y;
       h = clamp(h * 1.25 - y * 0.42, 0.0, 1.0) * vHeat;
       if (h < 0.01) discard;
-      vec3 c = mix(vec3(1.5, 0.16, 0.012), vec3(4.6, 1.35, 0.13), smoothstep(0.08, 0.5, h)); c = mix(c, vec3(7.0, 4.2, 1.35), smoothstep(0.5, 0.95, h));
+      vec3 c = mix(vec3(1.5, 0.16, 0.012), vec3(4.6, 1.35, 0.13), smoothstep(0.08, 0.5, h)); c = mix(c, vec3(6.0, 3.1, 0.75), smoothstep(0.55, 1.0, h));
       float a = smoothstep(0.0, 0.35, h);
       gl_FragColor = vec4(c * a, a * 0.72);
     }
@@ -183,7 +183,7 @@ const FLAME_FS = /* glsl */`
 
 /** The burning front: flames and sparks over the cells of `fire` (fire-sim.js), read from one small texture: a row with place and
  *  heat, a row with where the front began, whether it burnt there and how wet it is. The burnt ground reads it too. */
-export function createFlames({ fire, flames, sparks, high = 13, origin }) {
+export function createFlames({ fire, flames, sparks, high = 24, origin }) {
   const n = flames + sparks, N = fire.n, data = new Float32Array(N * 8), tex = new THREE.DataTexture(data, N, 2, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
   const U = { tCells: { value: tex }, tNoise: { value: noise() }, uTime: { value: 0 }, uCells: { value: N }, uHigh: { value: high }, uBack: { value: new THREE.Vector3(-fire.V.dx, 0, -fire.V.dz) }, uWind: { value: new THREE.Vector3(fire.wind.x * fire.wind.speed, 0, fire.wind.z * fire.wind.speed) } };
@@ -209,22 +209,22 @@ const SHEET_VS = /* glsl */`
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aFrom, aVel; attribute vec2 aFall;        // place and time let go; velocity, a random number; fall time, share of the tank
   uniform float uTime; uniform vec3 uWind;
-  varying vec2 vUv; varying float vA, vSeed, vAge;
+  varying vec2 vUv; varying float vA, vSeed, vAge, vK;
   void main() {
     float age = uTime - aFrom.w, tf = aFall.x, k = age / max(tf, 0.1), on = step(0.0, age) * step(k, 1.55);
     float a = min(age, tf), carry = 1.15 * (1.0 - exp(-a / 1.15)), over = max(k - 1.0, 0.0);
     vec3 drop = vec3(0.0, -aVel.y, 0.0);
     float h = aFall.y;                                     // (height it falls)
     vec3 p = aFrom.xyz + vec3(aVel.x, 0.0, aVel.z) * carry + uWind * (a - carry) * 0.8 - vec3(0.0, h * pow(min(k, 1.0), 1.75), 0.0);
-    float wide = mix(1.1, 7.5, pow(min(k, 1.0), 0.7)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.6);
+    float wide = mix(0.9, 7.0, pow(min(k, 1.0), 0.8)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.8);
     vec3 dir = normalize(vec3(aVel.x, 0.0, aVel.z) * exp(-a / 1.15) - vec3(0.0, 4.0 + 9.0 * a, 0.0));
     vec3 eye = normalize(cameraPosition - modelMatrix[3].xyz - p), side = normalize(cross(dir, eye) + 1e-4);
-    float len = wide * mix(2.1, 1.0, min(over * 3.0, 1.0));
-    vA = on * smoothstep(0.0, 0.08, k) * (k < 1.0 ? mix(0.95, 0.55, k) : 0.5 * (1.0 - over / 0.55));
+    float len = wide * mix(1.7, 1.0, min(over * 3.0, 1.0));
+    vA = on * smoothstep(0.0, 0.08, k) * (k < 1.0 ? mix(0.95, 0.60, k) : 0.5 * (1.0 - over / 0.55));
     vec2 q = position.xy; float fl = aVel.w > 0.5 ? 1.0 : -1.0;
     p += (side * q.x * fl * wide + dir * q.y * len) * step(0.004, vA);
     p.y += over * 2.0;
-    vUv = q; vSeed = aVel.w; vAge = age;
+    vUv = q; vSeed = aVel.w; vAge = age; vK = min(k, 1.0);
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
@@ -235,16 +235,18 @@ const SHEET_FS = /* glsl */`
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
   uniform vec3 uSun, uAmb; uniform sampler2D tNoise;
-  varying vec2 vUv; varying float vA, vSeed, vAge;
+  varying vec2 vUv; varying float vA, vSeed, vAge, vK;
   void main() {
     #include <logdepthbuf_fragment>
     if (vA < 0.004) discard;
-    float n = texture2D(tNoise, vec2(vUv.x * 0.9 + vSeed * 5.0, vUv.y * 0.22 + vSeed * 3.0 + vAge * 0.25)).g, m = texture2D(tNoise, vUv * 0.35 + vSeed * 2.0).r;
-    float e = (1.0 - vUv.x * vUv.x) * (1.0 - vUv.y * vUv.y);
-    float a = vA * smoothstep(0.12, 0.75, e * 0.75 + (n - 0.5) * 1.0 + (m - 0.5) * 0.5);
+    // ropes of water at the doors, torn into drops and spray on the way down
+    vec2 q = vec2(vUv.x * mix(0.55, 0.95, vK) + vSeed * 5.0, vUv.y * mix(0.20, 0.62, vK) + vSeed * 3.0 + vAge * 0.35);
+    float n = texture2D(tNoise, q).g, f = texture2D(tNoise, q * 3.1 + 0.37).b, m = texture2D(tNoise, vUv * 0.30 + vSeed * 2.0).r;
+    float e = (1.0 - vUv.x * vUv.x) * (1.0 - vUv.y * vUv.y), body = e * 0.95 + (n - 0.5) * 1.15 + (m - 0.5) * 0.7 + (f - 0.5) * 0.45 * vK;
+    float a = vA * smoothstep(0.34, 1.05, body) * mix(0.85, 0.62, vK);
     if (a < 0.01) discard;
-    vec3 col = vec3(0.80, 0.86, 0.90) * (uSun * 0.27 + uAmb * 1.05) * (0.85 + 0.3 * n);
-    gl_FragColor = vec4(col, a * 0.8);
+    vec3 col = vec3(0.74, 0.80, 0.84) * (uSun * mix(0.12, 0.27, smoothstep(0.35, 0.95, body)) + uAmb * 0.95) * (0.72 + 0.5 * n);
+    gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>

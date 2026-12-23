@@ -6,7 +6,7 @@
 //   const mk = createMarkers(scene)
 //   mk.setGates(shape, gates)            // 'ring' [{ x, y, z, r, nx, nz }] | 'frame' [{ x, y, z, hw, hh, nx, nz }] (nx, nz: plane normal)
 //   mk.setActiveGate(i)                  // i = next gate (earlier ones hide); -1 hides all
-//   mk.setPad({ x, y, z, r } | null)     // landing pad outline (ring + H) at height y (just above the ground)
+//   mk.setPad({ x, y, z, r, open } | null)   // landing pad outline (ring + H; open: the ring alone, where nobody lands) at height y (just above the ground)
 //   mk.setRunwayBox({ x, z, y, course, from, to, width } | null)   // touchdown target box along a runway end, at height y
 //   mk.setBeacon({ x, y, z, h } | null)  // thin vertical light column to find a point target from afar
 //   mk.setProps([{ kind: 'boat', x, y, z, hdg }])  // mission props (the SAR boat): kept across clear(), gone with dispose()
@@ -24,6 +24,7 @@ function basic(color, opacity = 0.9, side = THREE.DoubleSide) {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side, fog: false, toneMapped: false });
 }
 
+const RING = 48 * 6;   // indices of the ring, the first part of the outline
 /** Pad outline (unit radius, flat on XZ): ring + H. */
 function padGeometry() {
   const ring = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
@@ -141,7 +142,7 @@ export function createMarkers(scene) {
     setActiveGate(i) { if (i === active) return; active = i; refresh(); },
     setPad(p) {
       pad.visible = !!p;
-      if (p) { pad.position.set(p.x, p.y, p.z); pad.scale.setScalar(p.r); }
+      if (p) { pad.position.set(p.x, p.y, p.z); pad.scale.setScalar(p.r); pad.geometry.setDrawRange(0, p.open ? RING : Infinity); }
     },
     setRunwayBox(b) {
       box.visible = !!b;

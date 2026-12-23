@@ -24,7 +24,7 @@
 //            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
 //            touchdown (each part 0..1 of the landing card × its weight)
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), near? (what to do when too far, default 'kuleye yaklaş'), shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), rTol? (mean radius error worth no points; default half the band), near? (what to do when too far, default 'kuleye yaklaş'), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -356,7 +356,7 @@ class Orbit extends Objective {
     if (idx !== this.lastIdx) { this.lastIdx = idx; this.aim(); }
     if (this.swept >= this.deg) {
       const t = this.n || 1;
-      const rAcc = 1 - clamp((this.sumR / t) / ((d.rmax - d.rmin) / 2), 0, 1);
+      const rAcc = 1 - clamp((this.sumR / t) / (d.rTol ?? (d.rmax - d.rmin) / 2), 0, 1);
       const yAcc = 1 - clamp((this.sumY / t) / ((d.ymax - d.ymin) / 2), 0, 1);
       const clean = this.exits === 0 ? 1 : this.exits === 1 ? 0.5 : 0;
       const pr = Math.round(400 * rAcc), py = Math.round(200 * yAcc), pc = Math.round(200 * clean);

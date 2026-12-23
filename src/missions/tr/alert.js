@@ -176,7 +176,7 @@ function scene(dice, k, { e, c, night, y }) {
   const start = { type: 'air-scramble', wait, good: 17, bad: 45, label: 'Alarm! Hemen kalk' }, climb = { type: 'altitude', min: Math.round((alt * 0.75) / FT / 500) * 500 * FT, label: 'Tırman, işarete dön' };
   if (kind === 'bos') {
     const home = from(e, c + 180, 0);
-    return { kind, name: 'Yanlış alarm', cast: [], steps: [start, climb, { type: 'air-point', ...from(e, brg, gap * 0.75), y: alt * 0.8, r: 2500, h: 400, good: 75, name: 'Temasın yerine varış', label: 'Temasın son görüldüğü yere git' },
+    return { kind, name: 'Yanlış alarm', cast: [], steps: [start, climb, { type: 'air-point', ...from(e, brg, gap * 0.75), y: alt * 0.8, r: 2500, h: 400, good: 75, name: 'Temasın yerine varış', play: 'false-alarm', label: 'Temasın son görüldüğü yere git' },
       { type: 'air-point', ...home, y: alt * 0.7, r: 4000, h: 300, good: 100, name: 'Meydana dönüş', label: 'Kimse yok: yanlış alarm. Meydana dön' }] };
   }
   if (kind === 'kim') {

@@ -13,7 +13,7 @@ export async function createRescueView(o) {
   const people = spec.scene && spec.scene.kind !== 'forest' ? (await import('./people-view.js')).createPeopleView(o, mats) : null;
   const line = o.mission.air && o.mission.air.snowLine;                    // (the rotor blows snow up where the ground is drawn white)
   if (line && o.world) o.world.snowAt = (x, z, h) => h > line + snowRise.at(x, z) + 60;
-  let craft = null, tank = null, hose = null, pump = null, marks = null, wash = 0, out = 0, button = null;
+  let craft = null, tank = null, hose = null, pump = null, marks = null, wash = 0, out = 0, button = null, shown = false, at = -1, stowed = true;
   if (fire) {
     craft = new THREE.Group(); craft.name = 'rescue_craft';
     tank = new THREE.Mesh(tankGeometry(), mats.body); tank.position.y = -0.95; hose = new THREE.Mesh(hoseGeometry(), new THREE.MeshStandardMaterial({ color: 0x23272b, roughness: 0.7 })); pump = new THREE.Mesh(pumpGeometry(), mats.body);
@@ -63,14 +63,22 @@ export async function createRescueView(o) {
     sheet(s, vx, vz, vy, l, tf) { if (fire) fire.sheet(s, vx, vz, l, tf); },
   };
 }
-let shown = false, at = -1, stowed = true;
 
-/** The phone's button for the water, over the lever's thumb (touch.js has none for it: only this mission does). */
+/** The phone's button for the water, in the look of the others and beside the brake (touch.js has none for it: only this
+ *  mission needs one). */
 function waterButton(press) {
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'rescue-water'; b.textContent = 'SU BIRAK'; b.setAttribute('aria-label', 'Suyu bırak');
-  b.style.cssText = 'position:fixed;z-index:30;right:calc(env(safe-area-inset-right,0px) + 118px);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);min-width:74px;height:52px;padding:0 12px;border-radius:14px;border:1.5px solid rgba(255,178,87,.85);background:rgba(14,20,28,.62);color:#ffe3bd;font:600 13px/1 system-ui,sans-serif;letter-spacing:.04em;touch-action:none;display:none';
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); });
-  document.body.appendChild(b);
+  const root = document.querySelector('.gkx') || document.body, b = document.createElement('button');
+  b.type = 'button'; b.className = 'gkx-btn gkx-glass hot'; b.setAttribute('aria-label', 'Suyu bırak'); b.style.display = 'none';
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.6 4.4 5.6 7.4 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 10.4 8.4 7.4 12 3z"/><path d="M12 16.2a2.8 2.8 0 0 0 2.8-2.8"/></svg><span>SU BIRAK</span>';
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); press(); });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => b.classList.remove('down'));
+  root.appendChild(b);
+  const lay = () => {
+    const t = document.querySelector('.gkx-thr'), p = document.querySelector('.gkx-ped'); if (!t || !p) return;
+    const u = parseFloat(getComputedStyle(root).getPropertyValue('--u')) || 1, B = parseFloat(getComputedStyle(root).getPropertyValue('--b')) || 48, w = Math.round(B * 1.5);
+    b.style.width = `${w}px`; b.style.left = `${Math.round(t.offsetLeft - 16 * u - B - w)}px`; b.style.top = `${Math.round(p.offsetTop - 8 * u - B)}px`;
+  };
+  window.addEventListener('resize', () => setTimeout(lay, 60));
   let now = null;
-  return { set(v) { if (v === now) return; now = v; b.style.display = v ? 'block' : 'none'; b.style.opacity = v === 'on' ? '1' : '.55'; } };
+  return { set(v) { if (v === now) return; now = v; if (v) lay(); b.style.display = v ? '' : 'none'; b.style.opacity = v === 'on' ? '1' : '.6'; } };
 }

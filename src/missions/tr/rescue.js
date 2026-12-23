@@ -62,7 +62,7 @@ export const MISSIONS = [
         rescue: { base: 7000, help: true, scene: { kind: 'sea', ...man, y: 0 } },
         objectives: [
           { type: 'find', ...datum, y: 0, r: 1000, man, spot: 750, label: 'Turuncu dumanı bul', found: 'Buldun! Salın üstüne gel' },
-          { type: 'hoist', ...man, y: 0, r: 14, hmin: 8, hmax: 20, aim: 13, maxKt: 5, engage: 70, work: 7, goodT: 52, label: 'Salın üstünde asılı kal', inMsg: 'İçeride! Dalaman\'a dön' },
+          { type: 'hoist', ...man, y: 0, r: 14, hmin: 8, hmax: 20, aim: 13, maxKt: 5, engage: 70, work: 7, goodT: 52, label: 'Salın üstünde dur', inMsg: 'İçeride! Dalaman\'a dön' },
           { type: 'deliver', ...APRON.dalaman, r: 35, label: 'Dalaman apronuna in' },
         ],
         limit: 600,
@@ -75,7 +75,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
-    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada hava, denizdekinin üçte ikisi kadar yoğun: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
+    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada havanın yoğunluğu deniz kıyısındakinin yaklaşık yüzde 70\'i: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
     build: (p) => {
@@ -84,10 +84,10 @@ export const MISSIONS = [
         start: inbound(man, hdg, 3300, 3330, 70),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 30, az: 150 }, sky: 'Sabah',
         air: { snowLine: 1700 },                                             // (white from 2,400 m up)
-        systems: ['rescue', 'sound'],
+        systems: ['rescue', 'sound'], sounds: ['whistle'],
         rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man } },
         objectives: [
-          { type: 'hoist', ...man, r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde asılı kal', inMsg: 'İçeride! Tekir\'e in' },
+          { type: 'hoist', ...man, r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde dur', inMsg: 'İçeride! Tekir\'e in' },
           { type: 'deliver', ...TEKIR, r: 30, label: 'Tekir Yaylası\'na in' },
         ],
         limit: 600,
@@ -112,7 +112,7 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7100, help: true, scene: { kind: 'village', ...pad } },
         objectives: [
-          { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor: yerde kal', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
+          { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
           { type: 'deliver', ...APRON.van, r: 35, label: 'Ambulansın yanına in' },
         ],
         limit: 660,
@@ -137,7 +137,7 @@ export const MISSIONS = [
         rescue: { base: 7000, help: true, scene: { kind: 'plain', ...man, y: 1003.2 } },
         objectives: [
           { type: 'find', ...datum, y: 1003.2, r: 1000, man, spot: 800, label: 'Turuncu dumanı bul', found: 'Buldun! Pilotun yanına in' },
-          { type: 'board', ...pad, y: 1003.2, r: 40, dist: 26, speed: 3.2, load: 3, engage: 50, aim: 9, comeText: 'Pilot koşuyor: yerde kal', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
+          { type: 'board', ...pad, y: 1003.2, r: 40, dist: 26, speed: 3.2, load: 3, engage: 50, aim: 9, comeText: 'Pilot koşuyor', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
           { type: 'deliver', ...APRON.konya, r: 35, label: 'Konya apronuna in' },
         ],
         limit: 600,
