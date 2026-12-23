@@ -3,6 +3,8 @@ by speech recognition, spoken again when it was not understood, and written as A
 
   gen_radio.py --list FILE            the script as a table (nothing is generated)
   gen_radio.py [--only EVENT,…|speaker/what,…] [--again FILE,…|bad] [--budget CREDITS]     make what is missing or has changed
+  gen_radio.py --bed DIR              the fight's own noise out of the renders of fight.mjs (--sc fight_bed, --only game and --only missions)
+  gen_radio.py --hear                 every pilot's take read back out of that noise; --again weak: three new attempts for those that are lost in it
   gen_radio.py --check                what is missing, what was not understood
   gen_radio.py --sentences            whole reports, joined of their takes as in the game, read back
   gen_radio.py --pack                 everything there is packed anew (another RATE); what nobody says any more is taken off the list
@@ -142,7 +144,18 @@ def credits():
     return r['character_limit'] - r['character_count']
 
 
-BED, BREATH = None, {}
+BED, BREATH, FIGHT = None, {}, []
+PARTS = (157.0, 259.0, 371.0, 46.0)      # s into that flight: tracked and nearly locked; our own lock; tracked with the burner on; on the way (for what is said calmly)
+
+
+def noisy(y, how):
+    """As it is heard in the cockpit, the engine stepped back as player.js does it (BED) and the voice where it puts it (RADIO, a lock on him: 0.8 of it)."""
+    for b in ([FIGHT[3]] if how == 'sakin' else FIGHT[:3]):
+        n = min(len(b), len(y) + 9600); z = b[:n].copy(); m = min(len(y), n - 4800); z[4800:4800 + m] += y[:m] * 10 ** ((4.4 if how == 'sakin' else 2.5) / 20); yield z
+
+
+def in_noise(y, t):
+    return float(np.mean([score(t['text'], heard(z)[0]) for z in noisy(y, t['how'])])) if FIGHT and WHO[t['who']][1] == PILOT else 1.0
 
 
 def speak(t, k, x=None):
@@ -190,21 +203,24 @@ def understood(v, part):
     return bool(v['air'] >= .85 or (v['raw'] >= .95 and v['air'] >= (0 if part else .8)))
 
 
-def make(t):
-    """Up to TRIES attempts; the first one that is understood through the radio, or the best."""
+def make(t, was=None):
+    """Up to TRIES attempts; the first one that is understood through the radio and in the cockpit's noise, or the best. was: what there is, to be beaten by three new ones."""
     best = None
-    for k in range(TRIES):
+    for k in range(TRIES) if was is None else range(was['tries'], was['tries'] + TRIES - 1):
         x, y, how = speak(t, k); f = pitch(x); long = len(x) / SR / (0.9 + 0.085 * len(t['text']))
         air = heard(y)[0]; a = score(t['text'], air); r = 1.0; raw = ''; cut = False
         if a < .9:
             raw, said = heard(x); r = score(t['text'], raw); z = once(x, t['text'], said) if r < .95 else None
             if z is not None:
                 x, y, how = speak(t, k, z); air = heard(y)[0]; a = score(t['text'], air); raw = heard(x)[0]; r = score(t['text'], raw); long = len(x) / SR / (0.9 + 0.085 * len(t['text'])); cut = True
-        fit = a + .5 * r - (.3 if f > how['top'] else 0) - (.3 if long > 1.7 else 0)
+        q = in_noise(y, t) if a >= .8 else 0
+        fit = a + .5 * r + q - (.3 if f > how['top'] else 0) - (.3 if long > 1.7 else 0)
         if best is None or fit > best[0]:
-            best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'heard': air, 'heard_raw': raw, 'cut': cut, 'f0': round(f), 'edge': t['edge']})
-        if a >= .85 and f <= how['top'] and long <= 1.7:
+            best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'noise': round(q, 2), 'heard': air, 'heard_raw': raw, 'cut': cut, 'f0': round(f), 'edge': t['edge']})
+        if a >= .85 and f <= how['top'] and long <= 1.7 and q >= (.9 if t['how'] == 'sakin' else .75):
             break
+    if was is not None and best[2]['noise'] <= was['noise'] + .03:
+        return t, None, {**was, 'tries': k + 1}
     best[2]['tries'] = k + 1; best[2]['ok'] = understood(best[2], bool(t.get('part')))
     return t, write(t['file'], best[1]), best[2]
 
@@ -245,10 +261,15 @@ def table(S, path):
 
 def main():
     global BED
-    ap = argparse.ArgumentParser(); [ap.add_argument('--' + a) for a in ('list', 'only', 'again', 'budget')]; [ap.add_argument('--' + n, action='store_true') for n in ('check', 'sentences', 'pack')]; a = ap.parse_args()
+    ap = argparse.ArgumentParser(); [ap.add_argument('--' + a) for a in ('list', 'only', 'again', 'budget')]; [ap.add_argument('--' + n, action='store_true') for n in ('check', 'sentences', 'pack', 'hear')]; ap.add_argument('--bed'); a = ap.parse_args()
     S = script(); T = S['takes']
     if a.list:
         return table(S, a.list)
+    if a.bed:
+        g, m = (wavfile.read(os.path.join(a.bed, f'f16_fight_bed_{k}.wav'))[1].astype(float).mean(axis=1) for k in ('game', 'missions'))
+        wavfile.write(os.path.join(WORK, 'dovus.wav'), SR, np.concatenate([(.42 * g + .8 * m)[int(t * SR):int((t + 7) * SR)] for t in PARTS]).astype('f4')); return
+    if os.path.exists(os.path.join(WORK, 'dovus.wav')):
+        x = recording(os.path.join(WORK, 'dovus.wav')); FIGHT.extend(x[i * 7 * SR:(i + 1) * 7 * SR] for i in range(4))
     if a.sentences:
         return sentences(T)
     done = json.load(open(STATE, encoding='utf8')) if os.path.exists(STATE) else {}
@@ -258,11 +279,20 @@ def main():
     if a.only:
         want = a.only.split(','); groups = {g for w in want for g in S['events'].get(w, [w])}; numbers = any(w in ('contact', 'contact-look', 'target', 'drone') for w in want)
         T = [t for t in T if (numbers if t.get('part') else t['group'] in groups or t['who'] in want)]
-    again = set((a.again or '').split(',')) | ({k[15:] for k, v in done.items() if not v['ok']} if a.again == 'bad' else set())
+    again = set((a.again or '').split(',')) | ({k[15:] for k, v in done.items() if not v['ok']} if a.again == 'bad' else {t['file'][15:] for t in S['takes'] if done.get(t['file'], {}).get('noise', 1) < (.8 if t['how'] == 'sakin' else .65)} if a.again == 'weak' else set())
     T = [t for t in T if t['file'][15:] in again or (not a.again and (t['file'] not in done or done[t['file']]['text'] != t['text'] or done[t['file']]['how'] != t['how'] or done[t['file']]['edge'] != t['edge'] or not done[t['file']]['said'].startswith(WHO[t['who']][4][t['how']][0])))]
     BED = recording(os.path.join(WORK, 'kokpit.wav'))
     for n in ('hard_in_1', 'hard_in_2', 'work_in_2', 'hard_out_1', 'hard_out_2'):
         BREATH[n] = recording(os.path.join(ASSETS, 'missions', n + '.wav'))
+    if a.hear:
+        P = [t for t in S['takes'] if WHO[t['who']][1] == PILOT and t['file'] in done]
+        with ThreadPoolExecutor(8) as ex:
+            for t, q in zip(P, ex.map(lambda t: in_noise(signal.resample_poly(recording(os.path.join(ASSETS, t['file'] + '.wav')), 3, 1), t), P)):
+                done[t['file']]['noise'] = round(q, 2)
+        json.dump(done, open(STATE + '.new', 'w', encoding='utf8'), ensure_ascii=False, indent=0, sort_keys=True); os.replace(STATE + '.new', STATE)
+        for h in ('sakin', 'telas', 'yuk'):
+            v = [done[t['file']]['noise'] for t in P if t['how'] == h]; print(f"{h}: {len(v)} takes, mean {np.mean(v):.2f}, below 0.6: {sum(x < .6 for x in v)}, below 0.75: {sum(x < .75 for x in v)}")
+        return
     if a.pack:
         man = json.load(open(os.path.join(ASSETS, 'manifest.json'))); have = {t['file'] for t in S['takes']}
         with ThreadPoolExecutor(6) as ex:
@@ -283,9 +313,11 @@ def main():
         if left - credits() > most:
             print('the budget is used up'); break
         with ThreadPoolExecutor(5) as ex:
-            for t, m, info in ex.map(make, T[i:i + 40]):
+            for t, m, info in ex.map(lambda t: make(t, done.get(t['file']) if a.again == 'weak' else None), T[i:i + 40]):
+                if m is None:
+                    done[t['file']] = info; print(f"=   {t['file'][15:]:28s} {info['tries']} {info['noise']:.2f} kept  {t['text']}", flush=True); continue
                 new[t['file']] = m; done[t['file']] = info
-                print(f"{'ok ' if info['ok'] else '?? '}{t['file'][15:]:28s} {info['tries']} {info['air']:.2f}/{info['raw']:.2f} {info['f0']:3d} Hz {m['dur']:.1f} s {m['m4a']:5.1f} KB  {t['text']}{'' if info['ok'] else '  →  ' + info['heard'] + '  |  ' + info['heard_raw']}", flush=True)
+                print(f"{'ok ' if info['ok'] else '?? '}{t['file'][15:]:28s} {info['tries']} {info['air']:.2f}/{info['raw']:.2f}/{info['noise']:.2f} {info['f0']:3d} Hz {m['dur']:.1f} s {m['m4a']:5.1f} KB  {t['text']}{'' if info['ok'] else '  →  ' + info['heard'] + '  |  ' + info['heard_raw']}", flush=True)
         save()
     print(f'{left - credits()} credits used, {credits()} left')
 

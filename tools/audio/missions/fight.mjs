@@ -38,6 +38,8 @@ async function record(id, seed, skill) {
 
 const L = typeof window === 'undefined' ? null : await fetch(`/${FILE}`).then((r) => (r.ok ? r.json() : null));
 export const SCENARIOS = {
+  /** The same without a voice on the radio: what the words have to be heard over (gen_radio.py --bed). */
+  fight_bed: (spec) => Object.assign(SCENARIOS.fight(spec), { voiced: false }),
   fight(spec) {
     const P = pilot(spec), { f, vis } = P, air = { crafts: [] }, M = 10, E = M + NUM.length, dur = Math.ceil(L.end + 1); let ci = 0, wi = 0, k = 0, time = 0;
     const sc = { flight: f, dur, segs: [], mission: L.mission, sound: null, air, combat: {}, voiced: true, captions: [], say: (text, how) => sc.captions.push([+time.toFixed(2), text, how]),
