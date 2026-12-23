@@ -39,7 +39,6 @@ export async function flyNode(id, { skill = 'good', hands = skill === 'good' ? '
     if (hand && spec.category === 'helicopter' && f.autopilot?.on) input.setThrottle(inp.throttle);   // (the hover hold moves the lever under the hand: main.js)
     if (hand) { hand.move(want); input.setFlares?.(!!rt.systems?.combat); input.setAirborne?.(!f.onGround); input.update(dt); Object.assign(inp, input.state); if (input.state.flare) { flares++; input.flareTaken?.(); } }
     else { inp.pitch = want.pitch; inp.roll = want.roll; inp.yaw = want.yaw; inp.brake = want.brake; if (want.lever != null) inp.throttle = want.lever; for (const p of want.press) f.command(p); }
-    if (rt.control) { const r = rt.control(inp, dt); if (r && r !== inp) Object.assign(inp, r); }
     if (trace && t >= next) {
       next = t + trace; const o = rt.objective, n = (v, k = 0) => (+v).toFixed(k);
       const e = head.st.land, al = e ? ` d ${n(-((w.x - e.x) * e.dx + (w.z - e.z) * e.dz))} xt ${n(-(w.x - e.x) * e.dz + (w.z - e.z) * e.dx, 1)} h ${n(w.y - e.elevation, 1)}` : '';
