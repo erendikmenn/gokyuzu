@@ -675,14 +675,15 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       const y = rw.elevation + along * rw.gsTan;            // the end's glide path (3° unless its data says otherwise)
       // a gate: 60 m wide, 30 m tall, square to the final
       const hw = 30, hh = 15;
-      let seg = '', ok = true;
+      let seg = '', ok = true, seen = false;
       for (let c = 0; c < 5; c++) {
         const sx = c === 1 || c === 2 ? 1 : -1, sy = c === 2 || c === 3 ? 1 : -1;
         P.set(x + -rw.dz * hw * sx, y + hh * sy, z + rw.dx * hw * sx).project(cam);
         if (P.z > 1 || P.z < (cam.reversedDepth ? 0 : -1)) { ok = false; break; }   // (?depth=rz: NDC z 1 at near, 0 at far)
         pts[c * 2] = (P.x * 0.5 + 0.5) * W; pts[c * 2 + 1] = (-P.y * 0.5 + 0.5) * H;
+        if (Math.abs(P.x) < 1 && Math.abs(P.y) < 1) seen = true;
       }
-      if (!ok) continue;
+      if (!ok || !seen) continue;   // (the gate being flown through has every corner off screen: its edge was a line across it)
       for (let c = 0; c < 5; c++) seg += `${c ? 'L' : 'M'}${pts[c * 2].toFixed(0)} ${pts[c * 2 + 1].toFixed(0)}`;
       d += seg;
       n++;
