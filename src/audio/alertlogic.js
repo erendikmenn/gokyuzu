@@ -88,7 +88,9 @@ export function egpws(dir, { mode6 = false, tad = 'v_terrain_pullup', callouts =
       // takeoff mode: from the ground until the terrain clearance exceeds the Mode 4A upper limit (500-1000 ft);
       // Mode 3 stays armed from lift-off (or a go-around) up to 1500 ft. An airborne (re)spawn that is climbing below
       // 1500 ft counts as just after take-off.
-      if (S.m3Armed === null) { S.m3Armed = ft < 1500 && fpm > 100; S.tom = S.m3Armed; }
+      // The altitude callouts are armed at once when it is not climbing: a flight that starts below 1000 ft on final, or
+      // whose sound comes back there, has not been above 1000 ft since the reset.
+      if (S.m3Armed === null) { S.m3Armed = ft < 1500 && fpm > 100; S.tom = S.m3Armed; S.coArmed = !S.tom; }
       if (S.tom && ft > m4upper(kt)) S.tom = false;
       if (ft > 1500) S.m3Armed = false;
       if (!S.m3Armed && ft < 245 && s.gear >= 0.98 && fpm > 300) { S.m3Armed = true; S.m3Max = null; }   // go-around
