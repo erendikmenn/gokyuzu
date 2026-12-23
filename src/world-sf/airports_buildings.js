@@ -34,7 +34,7 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
   let emissive = [];
   const drapeGroups = [], textures = new Set();
   if (file) {
-    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again });
+    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again, pause });
     const casters = [];
     await pause();
     const merged = await inSlices(mergeSteps(gltf.scene, meta, ctx, { groups: drapeGroups, casters }), pause);

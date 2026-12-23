@@ -4,13 +4,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { drain, inSlices } from '../src/core/slices.js';
+import { drain, inSlices, paced } from '../src/core/slices.js';
+import { createAssetLoader } from '../src/core/assets.js';
 import { cutCasters, cutSteps } from '../src/core/caster-batch.js';
 import { groundAndMerge, mergeSteps } from '../src/world-sf/airports_buildings.js';
 import { packArrays, unpackArrays, unpackSteps } from '../src/world-sf/airport-pack.js';
 import { createClearZones } from '../src/world-sf/clear-zones.js';
 import { partsOf } from '../src/world-sf/airports_props.js';
 
+globalThis.ProgressEvent ||= class { constructor(type, o) { Object.assign(this, { type }, o); } };   // (three's FileLoader; node has none)
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** Every step counted. */
 const counted = (steps) => { let n = 0; for (;;) { const r = steps.next(); if (r.done) return { n, value: r.value }; n++; } };
@@ -74,4 +76,30 @@ test('clearing zones: the zones of a tile answer for its trees as all the zones 
     assert.ok(hits > 0);
   }
   assert.deepEqual(cz.within(-500, -400, -500, -400), []);
+});
+
+test('paced: all of it in order, no more than its time a frame with what the promises do, and an error stays with its piece', async () => {
+  let frame = 0; const pause = async () => { frame++; }, spin = (ms) => { const t = performance.now(); while (performance.now() - t < ms); };
+  const at = [], run = paced(pause, 3), all = [...Array(12).keys()].map((k) => run(() => Promise.resolve().then(() => { spin(1); at.push([k, frame]); if (k === 5) throw new Error('five'); return k * 2; })));
+  const r = await Promise.allSettled(all);
+  assert.deepEqual(at.map(([k]) => k), [...Array(12).keys()]);
+  r.forEach((x, k) => (k === 5 ? assert.match(x.reason.message, /five/) : assert.equal(x.value, k * 2)));
+  for (let f = 1; f <= frame; f++) assert.ok(at.filter(([, g]) => g === f).length <= 4, `frame ${f}`);
+  assert.ok(frame >= 3, `${frame} frames`);
+  assert.equal(await run(() => 'again'), 'again');
+  const gone = paced(async () => { throw new Error('unloaded'); }), two = await Promise.allSettled([gone(() => 1), gone(() => 2)]);
+  assert.ok(two.every((x) => /unloaded/.test(x.reason?.message)), 'a pause may end it');
+});
+
+test('a model read with a pause: its meshes over several frames, the same scene; without one no pause is asked', async () => {
+  const n = 40, bin = new Float32Array(n * 9).map((_, k) => k), buffer = { byteLength: bin.byteLength, uri: 'data:application/octet-stream;base64,' + Buffer.from(bin.buffer).toString('base64') };
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [...Array(n).keys()] }], buffers: [buffer], materials: [{ name: 'wall' }], bufferViews: [{ buffer: 0, byteLength: bin.byteLength }],
+    nodes: [...Array(n).keys()].map((k) => ({ name: `b${k}`, mesh: k, translation: [k, 0, 0] })), meshes: [...Array(n).keys()].map((k) => ({ primitives: [{ attributes: { POSITION: k }, material: 0 }] })),
+    accessors: [...Array(n).keys()].map((k) => ({ bufferView: 0, byteOffset: k * 36, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1e4, 1e4, 1e4] })) };
+  const url = 'data:model/gltf+json;base64,' + Buffer.from(JSON.stringify(json)).toString('base64'), loader = createAssetLoader(null);
+  const shape = (g) => g.scene.children.map((o) => [o.name, o.position.x, o.material.name, [...o.geometry.attributes.position.array]]);
+  let frames = 0; const slow = async () => { frames++; const t = performance.now(); while (performance.now() - t < 1); };
+  const [whole, turns] = await Promise.all([loader.loadGLTF(url, { cache: false }), loader.loadGLTF(url, { cache: false, pause: slow })]);
+  assert.equal(whole.scene.children.length, n); assert.deepEqual(shape(turns), shape(whole)); assert.ok(frames >= 1, `${frames} frames`);
+  const before = frames; await loader.loadGLTF(url, { cache: false }); assert.equal(frames, before);
 });
