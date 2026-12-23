@@ -308,7 +308,7 @@ class Join extends Step {
 }
 
 class Fuel extends Step {
-  begin() { this.called = 0; this.wait = 1.5; this.hand = 0; this.linked = 0; this.told = false; }
+  begin() { this.called = 0; this.wait = 1.5; this.hand = 0; this.linked = 0; this.told = this.next = false; }
   fly(s) {
     const y = this.air.tanker, T = y && y.trip;
     if (!y) { this.show('none', () => 'Tanker yükleniyor'); return; }
@@ -326,11 +326,13 @@ class Fuel extends Step {
       return;
     }
     this.called = 1; this.target = T.range > 300 ? T.unit.frame.position : null;
-    const linked = T.unit.boom.stage === 'contact';
-    if (!this.told && T.range < 250) { this.told = true; this.air.radio('refuel-in'); }
+    const linked = T.unit.boom.stage === 'contact', lead = y.lead, waits = !!lead && lead.waits;      // (somebody may be on the boom before him: leader.js)
+    if (lead && lead.left && !this.next) { this.next = true; this.air.radio('refuel-next') || this.say('Liderin dolumu tamam: sıra sende'); }
+    if (!this.told && !waits && T.range < (lead ? 25 : 250)) { this.told = true; this.air.radio('refuel-in'); }
     if (linked) { this.linked += s.dt; this.hand += ((T.assisted ? 0 : 1) - this.hand) * Math.min(1, s.dt / this.linked); }
     const level = Math.floor(T.transfer.level * 100);
-    this.show(linked ? `c${level}` : `r${Math.round(T.range / 50)}`, () => (linked ? `Yakıt akıyor: ${pct(level / 100)}` : `Tanker ${fmtDist(T.range)}`));
+    const queue = waits && T.range < 600 ? (lead.left ? 'lider ayrılıyor' : 'sıra liderde') : T.full ? 'depo doldu' : '';
+    this.show(linked ? `c${level}` : queue || `r${Math.round(T.range / 50)}`, () => (linked ? `Yakıt akıyor: ${pct(level / 100)}` : queue || `Tanker ${fmtDist(T.range)}`));
   }
 }
 

@@ -110,12 +110,12 @@ export const MISSIONS = [
   },
   {
     id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Havada yakıt almak',
-    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, yakıt borusunun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
-    goal: 'Tankerden depoyu doldur, devriyeye devam et.', radio: ['refuel-in', 'refuel-done'],
+    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker önünde: önce liderin alır, sen solunda beklersin. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, borunun arkasından yavaşça öne gel. Sonra devriyeye dön.',
+    goal: 'Tankerden depoyu doldur, devriyeye devam et.', radio: ['refuel-next', 'refuel-in', 'refuel-done'],
     params: { hdg: 88, fuel: 0.45, alt: 6700 },
     build: (p) => ({
       start: { ...at(31.6, 41.75), hdg: p.hdg, alt: p.alt, kt: 440, fuel: Math.round(p.fuel * 3200) },
-      systems: AIR, fleet: [{ ...F16, n: 1 }], air: { refuel: true, cast: [{ id: 'kol', ...F16, wing: true, gap: 120 }] },
+      systems: AIR, fleet: [{ ...F16, n: 1 }], air: { refuel: 'lider', cast: [{ id: 'lider', ...F16, wing: true, gap: 120, ...from(at(31.6, 41.75), p.hdg, 5700), y: p.alt + 140 }] },      // (he is there already)
       objectives: [
         { type: 'air-fuel', label: 'Tankerden yakıt al' },
         { type: 'air-point', on: 9000, label: 'Devriyeye dön' },
