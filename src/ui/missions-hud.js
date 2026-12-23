@@ -245,7 +245,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const cls = phase === 'run' && rem != null ? (rem < 15 ? 'hot' : rem < 40 ? 'warn' : '') : '';
       if (cls !== timeCls) { setCls(time, 'warn', cls === 'warn'); setCls(time, 'hot', cls === 'hot'); timeCls = cls; }
       if (!o) { s3.classList.remove('on'); return; }
-      if (o !== lastObj) { lastObj = o; objEl.textContent = o.label; }
+      if (o !== lastObj || objEl.textContent !== o.label) { lastObj = o; objEl.textContent = o.label; }      // (a step's words may change on the way)
       if (progEl.textContent !== o.progress) progEl.textContent = o.progress;
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
@@ -306,6 +306,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     showTribute(r, { retry, next, nextTitle = '', menu, share }) {
       const m = r.mission, c = openCard('result tribute');
       el('h2', null, c, m.title);
+      if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       el('p', 'gkq-line', c, m.tribute.line);
       if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
       if (r.note) el('div', 'gkq-date', c, r.note);

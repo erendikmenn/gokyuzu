@@ -13,11 +13,14 @@ export function create({ mission, state, scene, camera, flight }) {
   sky.needsUpdate = true;
   const fall = createNearRain({ scene, sky, storm: stormUniforms(false), wind: { x: dx * blow, z: dz * blow } });
   const o = { rate: mission.snow ?? 0.5, snow: 1, cam: camera.position, v: new THREE.Vector3(), dt: 0, inside: false, width: 1, height: 1 };
+  const last = new THREE.Vector3().copy(camera.position), size = new THREE.Vector2((globalThis.innerWidth || 1280), (globalThis.innerHeight || 720)).multiplyScalar(globalThis.devicePixelRatio || 1);
+  fall.mesh.onBeforeRender = (r) => { r.getDrawingBufferSize(size); };   // (the picture is drawn smaller than the screen on many phones: flakes keep their width in its pixels)
   const draw = (dt) => {
-    const f = flight(), px = globalThis.devicePixelRatio || 1;
-    if (f && f.velocity) o.v.copy(f.velocity);
+    // how fast the eye moves through the flakes: with the aircraft, or not at all from the tower; a cut to another view is no movement
+    if (dt > 0) { o.v.subVectors(camera.position, last).divideScalar(dt); if (o.v.lengthSq() > 1e6) { const f = flight(); if (f && f.velocity) o.v.copy(f.velocity); else o.v.set(0, 0, 0); } }
+    last.copy(camera.position);
     o.dt = dt; o.inside = !!state.cameraRig && state.cameraRig.view === 'cockpit';
-    o.width = (globalThis.innerWidth || 1280) * px; o.height = (globalThis.innerHeight || 720) * px;
+    o.width = size.x; o.height = size.y;
     fall.update(o);
   };
   return {

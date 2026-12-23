@@ -157,5 +157,6 @@ export function resolveStart(start, ends) {
   const opts = {};
   if (start.gear != null) opts.gearDown = !!start.gear;
   if (start.flaps != null) opts.flapIndex = start.flaps;
+  if (start.fuel != null) opts.fuel = start.fuel;               // (kg)
   return { x: start.x, z: start.z, heading: start.hdg * DEG, altitude: start.alt, speed: start.kt * KT, opts };
 }

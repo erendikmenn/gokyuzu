@@ -98,7 +98,7 @@ export class Craft {
     if (groundAt && (this.lookT -= h) <= 0) this.look(groundAt);
     if (w.gear != null && w.gear !== this.gear) this.gear = toward(this.gear, w.gear, h / T.gearT);
     if (w.flaps != null && w.flaps !== this.flaps) { this.flaps = toward(this.flaps, w.flaps, h * 0.12); this.clm = T.clmax + (T.clflap - T.clmax) * this.flaps; }
-    if (this.rolling) return this.roll_(h, V, qS, M);
+    if (this.rolling) { if (groundAt) { const g = groundAt(this.pos.x, this.pos.z); if (Math.abs(g - this.deck) < 3) this.deck = g; } return this.roll_(h, V, qS, M); }
 
     // --- what it may pull and how steeply it can climb without running out of speed
     const nLim = this.limitG(qS), slow = Math.sqrt(2 * W / (rho * T.S * this.clm)) * 1.25;
