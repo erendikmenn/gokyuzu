@@ -27,11 +27,12 @@ export function pendingTextures(obj, properties) {
  * @param {() => boolean} o.textures  upload textures ahead too (not where GPU memory is short: they go up when drawn)
  * @param {(ms: number) => Promise} [o.wait]
  * @param {() => number} [o.now]
- * @returns {{ warm: (obj: THREE.Object3D, soon?: boolean) => Promise, sweep: () => void }} warm resolves when the object is
- *   ready; objects are served in order. soon: it is about to be drawn, its textures go up too (others may never need them). sweep: the same for every program linked by now and not used yet.
+ * @returns {{ warm: (obj: THREE.Object3D, soon?: boolean) => Promise, sweep: () => Promise }} warm resolves when the object is
+ *   ready; objects are served in order. soon: it is about to be drawn, its textures go up too (others may never need them). sweep: the same
+ *   for every program linked by now and not used yet, whenever no object waits.
  */
 export function createWarmQueue(renderer, { active, textures, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
-  let tail = Promise.resolve(), sweeping = false;
+  let tail = Promise.resolve(), waiting = 0, sweeping = null;
   const gl = () => renderer.getContext(), lost = () => gl().isContextLost();
   const usable = () => active() && renderer.isWebGLRenderer && !!renderer.properties;
   /** A program's first use. three's own check reads three logs back before the uniforms, each a wait of its own; it is off
@@ -41,10 +42,11 @@ export function createWarmQueue(renderer, { active, textures, wait = (ms) => new
     p.getUniforms();
     if (gl().getProgramParameter(p.program, gl().LINK_STATUS) === false && !lost()) console.error(`THREE.WebGLProgram: Shader Error ${p.type} ${p.name}: ${gl().getProgramInfoLog(p.program)}`);
   }
-  async function usePrograms(list) {
+  async function usePrograms(list, giveWay = false) {
     let end = -Infinity;
     for (const p of list) {
       if (p.__warm || !p.program || !p.isReady()) continue;   // (another object's, released, or still linking: a later sweep)
+      while (giveWay && waiting) await tail;   // (an object about to be shown goes first)
       if (now() >= end) { await wait(TICK_MS); if (lost()) return; end = now() + TICK_USE_MS; }   // (one that was drawn already costs nothing)
       if (!p.__warm && p.program) use(p);
     }
@@ -64,12 +66,13 @@ export function createWarmQueue(renderer, { active, textures, wait = (ms) => new
   return {
     warm(obj, soon = false) {
       if (!usable()) return Promise.resolve();
-      return (tail = tail.then(() => warm(obj, soon)).catch(() => {}));
+      waiting++;
+      return (tail = tail.then(() => warm(obj, soon)).catch(() => {}).then(() => { waiting--; }));
     },
     sweep() {
-      if (sweeping || !usable() || !renderer.info.programs.some((p) => !p.__warm)) return;
-      sweeping = true;
-      tail = tail.then(() => usePrograms([...renderer.info.programs])).catch(() => {}).then(() => { sweeping = false; });
+      if (sweeping) return sweeping;
+      if (!usable() || !renderer.info.programs.some((p) => !p.__warm)) return Promise.resolve();
+      return (sweeping = usePrograms([...renderer.info.programs], true).catch(() => {}).then(() => { sweeping = null; }));
     },
   };
 }

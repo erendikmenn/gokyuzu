@@ -66,9 +66,9 @@ const steps = (log) => log.map((s) => s.join('+')).filter(Boolean).join(' | ');
   console.error = (m) => errors.push(m);
   s.program('kirik', { broken: true });
   await s.warm(s.mesh(renderedBy(s, 'a')));
-  s.sweep(); s.sweep(); await s.warm(new THREE.Group());
+  s.sweep(); await s.sweep();
   check('sweep: every linked program once, one a tick, a program still linking later', steps(s.log) === 'a | b | kirik', steps(s.log));
-  late.finish(); s.sweep(); await s.warm(new THREE.Group());
+  late.finish(); await s.sweep();
   console.error = real;
   check('sweep again: only the late one', steps(s.log) === 'a | b | kirik | late', steps(s.log));
   check('a failed link is reported once', errors.length === 1 && /Shader Error T kirik: log/.test(errors[0]), errors.join());
@@ -77,7 +77,16 @@ const steps = (log) => log.map((s) => s.join('+')).filter(Boolean).join(' | ');
   const s = setup();
   for (const n of ['x', 'y', 'z']) s.program(n, { drawn: true });
   s.program('yeni');
-  s.sweep(); await s.warm(new THREE.Group());
+  await s.sweep();
   check('sweep: programs drawn already cost no tick', steps(s.log) === 'x+y+z+yeni', steps(s.log));
+}
+{
+  const s = setup(); for (const n of ['a', 'b', 'c', 'd']) s.program(n);
+  const p = s.program('kopru'), sweeping = s.sweep();
+  await Promise.resolve();
+  await s.warm(s.mesh(p, s.map('t', 512)), true);
+  const before = steps(s.log).split(' | ').indexOf('kopru');
+  await sweeping;
+  check('an object about to be shown goes before the rest of a sweep', before >= 0 && before <= 2 && ['a', 'b', 'c', 'd', 'kopru', 't'].every((n) => s.log.flat().filter((x) => x === n).length === 1), steps(s.log));
 }
 process.exit(failed ? 1 : 0);

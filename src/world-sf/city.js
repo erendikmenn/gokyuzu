@@ -750,8 +750,10 @@ export async function createCity(ctx, options = {}) {
     for (let fails = 1; ; fails++) {
       try {
         const t = await createCityTrees({ ...ctx, base, getH, indexUrl: base + index.trees });
-        if (lastQuality || q0) t.setQuality(lastQuality || q0);
+        const q = lastQuality || q0;
+        if (q) t.setQuality(q);
         if (started && ctx.precompile) await ctx.precompile(t.object);   // arrived after the start: compile first
+        if (lastQuality && lastQuality !== q) t.setQuality(lastQuality);   // (changed while it waited)
         trees = t;
         group.add(t.object);
         return;
