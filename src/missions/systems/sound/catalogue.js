@@ -18,11 +18,11 @@ const lerp = (a, b, k) => a + (b - a) * k;
 export const SOUNDS = {
   // ---- threat warning receiver, own weapons (cues.js puts the rwr-* loops together) ----
   'rwr-new': tone('rwr-air', -6), 'rwr-ground': tone('rwr-ground', 0),
-  'rwr-clear': tone('clear', -6),
-  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-search', -7, { loop: true, tau: 0.05 }),
-  'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', -4),
+  'rwr-clear': tone('clear', 2),
+  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-search', 5, { loop: true, tau: 0.05 }),
+  'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', 0),
   'lock-won': tone('won', -2), 'hit-self': tone('hit', -1), 'hit-other': tone('score', -2), regen: tone('regen', 1), 'job-done': tone('done', -3),
-  'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 2), low: tone('low', -4),
+  'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 6), low: tone('low', -4),
   // ---- combat ----
   chaff: one('missions/chaff', -4, { ext: -10 }),
   'jet-boom': out('common/sonic_boom', 3, 150, { inside: 6 }),
