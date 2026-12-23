@@ -400,13 +400,27 @@ def build_panel(parts, P):
     m = len(outline)
     F = [(k, (k + 1) % m, m) for k in range(m)]
     uvs = [[ctx.uv(Vf[i][0], Vf[i][1]) for i in f] for f in F]
-    parts.add(ctx.art, ctx.to_world(Vf), F, uvs, lite=ctx.lite)
+    plates = [i for i in P['items'] if i['k'] == 'box' and P['name'] != 'icp']
+    if plates:                                        # print only where no plate lies on it; a plain floor well below for the gaps (closer than `reach` it reads as a worn edge)
+        parts.add('m:' + P.get('base', 'panel'), ctx.to_world([(x, y, -0.0030) for x, y, _ in Vf]), F, None, lite=ctx.lite)
+        xs = sorted({round(x, 5) for x in (-w / 2, w / 2, *(b[k] for b in plates for k in ('u0', 'u1')))})
+        ys = sorted({round(y, 5) for y in (-h / 2, h / 2, *(b[k] for b in plates for k in ('v0', 'v1')))})
+        Vf, F, uvs = [], [], []
+        for (x0, x1), (y0, y1) in ((a, b) for a in zip(xs, xs[1:]) for b in zip(ys, ys[1:])):
+            x, y = (x0 + x1) / 2, (y0 + y1) / 2
+            if min(x1 - x0, y1 - y0) < 2e-4 or any(b['u0'] < x < b['u1'] and b['v0'] < y < b['v1'] for b in plates):
+                continue
+            q = [(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)]
+            F.append(tuple(range(len(Vf), len(Vf) + 4)))
+            uvs.append([ctx.uv(a, b) for a, b, _ in q])
+            Vf += q
+    if F:
+        parts.add(ctx.art, ctx.to_world(Vf), F, uvs, lite=ctx.lite)
     # back skirt (panel thickness) down to -depth
     d = P['depth']
     Vs = [(x, y, 0.0) for x, y in outline] + [(x, y, -d) for x, y in outline]
     Fs = [((k + 1) % m, k, m + k, m + (k + 1) % m) for k in range(m)]
     parts.add('m:' + P.get('base', 'panel'), ctx.to_world(Vs), Fs, None, lite=ctx.lite)
-    plates = [i for i in P['items'] if i['k'] == 'box' and P['name'] != 'icp']
     for it in P['items']:
         on = it['k'] != 'box' and any(b['u0'] <= it.get('u', 9) <= b['u1'] and b['v0'] <= it.get('v', 9) <= b['v1'] for b in plates)
         ctx.lift = PLATE if on else 0.0
@@ -964,9 +978,6 @@ def build_seat(parts):
             for dz in (-0.055, 0.085):
                 screw(parts, (hs + ds, sg * 0.2414, hz + dz), (0, sg, 0), 0.0042)
                 screw(parts, (hs + ds, sg * 0.2146, hz + dz), (0, -sg, 0), 0.0042)
-        # lap belt halves
-        obox('strap', (hs - 0.08, sg * 0.14, hz + 0.05), (0.05, 0.12, 0.006), ((1, 0, 0.3), (0, 1, 0), (-0.3, 0, 1)))
-    obox('metal', (hs - 0.09, 0, hz + 0.066), (0.06, 0.07, 0.014), ((1, 0, 0.3), (0, 1, 0), (-0.3, 0, 1)))
     # ejection handle: yellow/black striped loop at the front of the seat bucket
     pts = []
     R = 0.045

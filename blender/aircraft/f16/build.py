@@ -503,9 +503,9 @@ def _face_attr(me, name):
     return v
 
 
-def ck_uv1(obj, art_density=3.0):
+def ck_uv1(obj, art_density=4.6):
     """Unique lightmap-style UVs (UV1) for the bake: art faces get art_density x the texel density of the plain paint, which gets
-    half below the knees and behind the shoulders."""
+    half below the knees and behind the shoulders, and less where it faces away from the pilot."""
     import bmesh
     me = obj.data
     art = _face_attr(me, 'ck_art')
@@ -514,17 +514,25 @@ def ck_uv1(obj, art_density=3.0):
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
+    # without images: the unwrap and the packer squash an island by the aspect of the image its material shows
+    paint, plain = [s.material for s in obj.material_slots], bpy.data.materials.new('ck_unwrap')
+    for s in obj.material_slots:
+        s.material = plain
     bpy.context.scene.tool_settings.use_uv_select_sync = True
+    bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True)        # faces alone: a printed face shares its corners with its rim
     for grp in (1, 0):
         bpy.ops.object.mode_set(mode='EDIT')
         bm = bmesh.from_edit_mesh(me)
         bm.faces.ensure_lookup_table()
         for f in bm.faces:
-            f.select_set(art[f.index] == grp)
-        bm.select_flush(True)
+            f.select_set(False)
+        for f in bm.faces:
+            if art[f.index] == grp:
+                f.select_set(True)
         bmesh.update_edit_mesh(me)
         bpy.ops.uv.smart_project(angle_limit=math.radians(80), island_margin=0.0, area_weight=0.0, correct_aspect=True,
                                  scale_to_bounds=False)
+        bpy.ops.uv.average_islands_scale()
         bpy.ops.object.mode_set(mode='OBJECT')
     # texel density per group -> rescale so art faces get art_density x
     import numpy as np
@@ -545,16 +553,22 @@ def ck_uv1(obj, art_density=3.0):
         m = artv == grp
         d = math.sqrt(auv[m].sum() / max(area3[m].sum(), 1e-9))
         scale[m] = target / d
-    cz = np.array([(p.center.y, p.center.z) for p in me.polygons])
-    scale[(artv == 0) & ((cz[:, 1] < 2.10 - CG_Z) | (cz[:, 0] < CG_S - 4.62))] *= 0.5
+    at = np.array([p.center for p in me.polygons])
+    scale[(artv == 0) & ((at[:, 2] < 2.10 - CG_Z) | (at[:, 1] < CG_S - 4.62))] *= 0.5
+    # what turns its back on the pilot's eye
+    to_eye, nor = np.array((0.0, 4.475, 0.915)) - at, np.array([p.normal for p in me.polygons])
+    scale[(artv == 0) & ((to_eye * nor).sum(1) < -0.10 * np.linalg.norm(to_eye, axis=1))] *= 0.4
     for i in range(len(me.polygons)):
         uv[ls[i]:ls[i] + lt[i]] *= scale[i]
     me.uv_layers['UV1'].data.foreach_set('uv', uv.ravel())
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     print("[f16] packing", flush=True)
-    bpy.ops.uv.pack_islands(margin=0.0006, rotate=True, scale=True)
+    bpy.ops.uv.pack_islands(margin=0.0006, margin_method='FRACTION', rotate=True, scale=True)
     bpy.ops.object.mode_set(mode='OBJECT')
+    for s, m in zip(obj.material_slots, paint):
+        s.material = m
+    bpy.data.materials.remove(plain)
     me = obj.data
     uv = np.zeros(len(me.loops) * 2); me.uv_layers['UV1'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
     for grp, nm in ((1, 'art'), (0, 'other')):
@@ -774,7 +788,7 @@ def export(root, path):
 
 
 def export_cockpit(interior, path):
-    ck_finish.export(interior, path, phone_tris=45000)
+    ck_finish.export(interior, path, phone_tris=42500)
     tris = sum(tri_count(o) for o in interior.children_recursive if o.type == 'MESH')
     print(f'[f16] exported cockpit {path} {os.path.getsize(path) // 1024} KB, {tris} tris', flush=True)
 
