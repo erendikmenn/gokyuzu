@@ -395,8 +395,13 @@ export async function buildProps(meta, ctx, colliders) {
         const b = a[key];
         if (!b) continue;
         const [cx, cz] = at(b[0], 0);
-        const c = colliders.addBox(cx + ox, cz + oz, h, b[1], b[2], y + b[3], y + b[4], type === 'heli_uh60' ? 'park halindeki helikopter' : 'park halindeki uçak');
-        if (c) (it.coll || (it.coll = [])).push(c);
+        // its height goes with the ground under the aircraft, as the buildings' does (colliders.js addAirport): the field is
+        // built on coarse terrain, and the aircraft is set down again when the fine one is there, up to 9 m away
+        const c = colliders.addBox(cx + ox, cz + oz, h, b[1], b[2], b[3], b[4], type === 'heli_uh60' ? 'park halindeki helikopter' : 'park halindeki uçak');
+        if (c) {
+          c.ground = () => ground(s.x, s.z); c.anchor = [s.x + ox, s.z + oz];
+          (it.coll || (it.coll = [])).push(c);
+        }
       }
     }
     // service vehicles
