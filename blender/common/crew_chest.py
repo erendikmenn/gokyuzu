@@ -224,9 +224,9 @@ def build(material, matrix, lap, hose=1, nod=0.0):
     holds the head upright: the front of the collar goes down with the chin and stays clear of the near plane."""
     M = _Mesh()
     _upper(M, hose)
-    for v in M.bm.verts if nod else ():
-        k = max(0.0, min(1.0, (v.co.z + 0.03) / 0.075))
-        v.co.z -= nod * max(0.0, v.co.y + 0.061) * k * k * (3 - 2 * k)
+    step = lambda t: (lambda k: k * k * (3 - 2 * k))(max(0.0, min(1.0, t)))
+    for v in M.bm.verts if nod else ():                                  # (the harness on the shoulders stays where it is)
+        v.co.z -= nod * max(0.0, v.co.y + 0.061) * step((v.co.z + 0.03) / 0.075) * step((0.070 - abs(v.co.x)) / 0.025)
     _lap(M, matrix.inverted() @ lap)
     M.bm.normal_update()
     me = bpy.data.meshes.new('crew_chest')
