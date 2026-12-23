@@ -58,7 +58,7 @@ export function pilot(opts = {}) {
       if (type === 'air-point' && o.wide && Math.hypot(f.velocity.x, f.velocity.z) < 175) { fly(f, inp, f.heading, 0, 300); return; }      // (too near to turn to: a little straight on first)
       if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
       const gap = c.pos.distanceTo(f.position);
-      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 238 : 258, { maxBank: 22, gain: 1 }); return;
+      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 246 : 256, { maxBank: 22, gain: 1 }); return;
     }
     if (type === 'air-overfly') {
       const e = o.e; if (!geared) { geared = true; if (!f.gearHandleDown) f.command('gear'); }

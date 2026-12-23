@@ -195,7 +195,7 @@ class Lead extends Step {
     const d = this.def, away = Math.hypot(d.x - s.x, d.z - s.z); beside(c, p);
     this.told -= s.dt;
     if (R.range > 3500) { this.far += s.dt; if (this.told <= 0) { this.told = 9; this.air.radio('behind') || this.say('Yavaşla: arkada kalıyorlar'); } }
-    if (this.t > 30) { const kt = s.ias / KT; this.led += s.dt; if (kt > 235 && kt < 265) this.held += s.dt; }      // (250 kt, as the brief asks: they can only follow a steady one)
+    const kt = s.ias / KT, right = kt > 235 && kt < 265; if (this.led || right || this.t > 60) { this.led += s.dt; if (right) this.held += s.dt; }      // (250 kt, as the brief asks: they can only follow a steady one)
     if (R.range > 9000) { this.fail('Uçak seni gözden kaybetti', 'lost'); return; }
     this.show((R.ahead > 0 ? 1 : -1) * Math.round(R.range / (R.range > 995 ? 100 : 10)), () => `${fmtDist(R.range)} ${R.ahead > 0 ? 'arkanda' : 'önünde'}`);
     if (away > d.r) return;
