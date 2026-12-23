@@ -1,7 +1,7 @@
 // Moving parts of the real aircraft files: what hangs together stays together, and a lever goes the way it goes in the aircraft.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { build, have, place, settle } from './real-rigs.mjs';
+import { build, have, place, settle, skeleton } from './real-rigs.mjs';
 
 if (!have('a320neo')) { console.log('SKIP the aircraft files are not here'); process.exit(0); }
 const D = Math.PI / 180, cm = (m) => `${(m * 100).toFixed(1)} cm`;
@@ -32,4 +32,25 @@ for (const [id, name] of [['f16', 'cockpit_gear_handle'], ['f22', 'cockpit_gear'
   assert.ok(up - down > 0.03, `${id}: the lever moves ${cm(up - down)} up when the gear comes up`);
 }
 
-console.log('PASS torque links hold, gear levers go up with the wheels');
+// ---- the flight deck moves from the quick stand-in to the full model (src/app/main.js puts its nodes back as loaded first): the
+// pilot's hands are on the controls again
+for (const id of ['f16', 'f22', 'f35', 'f4', 'kaan', 'nf5', 'a320neo', 'b737', 'uh60']) {
+  const deck = await skeleton(id, '_cockpit'), nodes = [], sleeves = [];
+  deck.traverse((o) => { nodes.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); if (o.name.startsWith('sleeve_') && o.geometry) sleeves.push(o); });
+  if (!sleeves.length) continue;
+  const cuffs = () => { deck.updateMatrixWorld(true); return sleeves.map((o) => deck.worldToLocal(new THREE.Vector3(0, 0, o.geometry.boundingBox.min.z).applyMatrix4(o.matrixWorld))); };
+  const fly = async (throttle) => {
+    const rig = await build(id), e = { n1: throttle, throttle, afterburner: 0 };
+    rig.attachCockpit(deck); rig.setView('cockpit');
+    settle(rig, { onGround: false, gear: 0, airspeed: 150, engines: [e, e] }, 4);
+    return cuffs();
+  };
+  for (const throttle of [0, 1]) {
+    const before = await fly(throttle);
+    for (const [o, p, q, s] of nodes) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }
+    (await fly(throttle)).forEach((c, i) => assert.ok(c.distanceTo(before[i]) < 0.001, `${id}: ${sleeves[i].name} ends ${cm(c.distanceTo(before[i]))} from the hand after the change of model`));
+    for (const [o, p, q, s] of nodes) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }
+  }
+}
+
+console.log('PASS torque links hold, gear levers go up with the wheels, arms reach the hands after the change of model');

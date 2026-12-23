@@ -45,7 +45,8 @@ const known = new WeakMap();
 
 /** { screens, update(dt, v, chute) } of the loaded cockpit. */
 export function livingCockpit(cabin) {
-  if (!known.has(cabin)) known.set(cabin, bring(cabin));
+  if (known.has(cabin)) known.get(cabin).hold();          // (its nodes were put back where the file has them)
+  else known.set(cabin, bring(cabin));
   return known.get(cabin);
 }
 
@@ -59,12 +60,14 @@ function bring(cabin) {
     const node = cabin.getObjectByName(n);
     return node && { node, z: node.position.z, rest: node.quaternion.clone() };
   });
-  const arms = bindArms(cabin), parts = batchParts(cabin, movingParts(cabin, PARTS));
+  let arms = bindArms(cabin);
+  const parts = batchParts(cabin, movingParts(cabin, PARTS));
   const e = new THREE.Euler(), q = new THREE.Quaternion();
   const turn = (a, x, z = 0) => { if (a) a.node.quaternion.copy(a.rest).multiply(q.setFromEuler(e.set(x, 0, z))); };
   let was = null, want = 1, handle = 1, pull = 0;
   return {
     screens, parts,
+    hold() { arms = bindArms(cabin); },
     update(dt, v, chuteOut) {
       turn(stick, TRAVEL.pitch * clamp(v.elevator ?? 0, -1, 1), -TRAVEL.roll * clamp(v.aileron ?? 0, -1, 1));
       turn(lever, TRAVEL.throttle * (1 - 2 * clamp(v.engines?.[0]?.throttle ?? 0, 0, 1)));
