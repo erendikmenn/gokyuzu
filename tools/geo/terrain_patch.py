@@ -2,12 +2,19 @@
 not at hand, or everything else would change with it.
 
 Data : data/<region>/terrain_patches.json (tracked)
-  {"patches": [{"id": str, "why": str, "poly": [[x, z], ...] (local frame, m)}]}
+  {"patches": [{"id": str, "why": str, "poly": [[x, z], ...] (local frame, m), "field"?: str, "level"?: [[x, z, h], ...], "under"?: [str, ...]}]}
   Inside the polygon the ground becomes the membrane stretched over its edge (Laplace), so nothing outside moves and there is
   no step at the edge. Water samples never change.
+  With "level" the pavement of the field (assets/<region>/airports/<field>.bin) inside the polygon lies on the surface through
+  those points (thin plate) where it is more than 0.15 m off it, and pavement that is right stays. Around it the ground is cut
+  or filled only as far as a bank of BANK needs, so a hill beside an apron keeps its shape from where the bank meets it; the
+  polygon has to be wide enough for the banks (else the tool stops). "under": ids of buildings of the field whose ground is
+  levelled with the pavement (a building takes its height from the ground at one point of it, so it comes down with its apron;
+  afterwards: tools/geo/airport-footings.mjs).
 Changes, all from the same difference: hz/ (the finest level, then every coarser one through the pyramid's own filter, tile
 borders included), the baked sun visibility of the tiles, and pins.bin. The tiles keep their own height range and scale, so
-every sample outside stays bit for bit and index.json / index.bin stay valid (a patch that needs a wider range is refused).
+every sample outside stays bit for bit and index.json / index.bin stay valid (ground that would leave the range stops at it;
+more than ROOM is refused).
 San Francisco's raw level packs h/ (not published) get the same tiles where they are present, so hz/ and pins.bin rebuilt from
 them (terrain_heightfiles.py, terrain_pinpack.py) keep the patch. It can run any number of times; run it after every rebuild.
 Then: node tools/assets/packs.mjs --maps <region> --only pins
@@ -31,6 +38,7 @@ from terrain_common import CORE, DATA_DIR, MAX_CORE, OUT, ROOT_MIN_X, ROOT_MIN_Z
 NS, NV, WB = hf.NS, hf.NV, hf.WB
 Q = 0.1            # pins.bin (terrain_pinpack.py)
 SMALL = 1e-3       # m: a difference below this is the rounding of an earlier run
+ROOM = 0.2         # m the new ground may miss its height to stay in the range of its tile
 
 
 def publish(path, data):
@@ -163,19 +171,80 @@ def ground(tiles, L, i0, j0, w, h):
     return g, wet
 
 
-def membrane(poly, tiles):
+MARGIN = 12.0      # m of level ground beside levelled pavement: more than a sample, so no quad under it leans
+RIGHT = 0.15       # m: pavement nearer than this to its surface is left alone
+BANK = 0.4         # rise over run of the ground beside levelled pavement
+
+
+def pavement(field, bounds):
+    """The drawn pavement of a field that touches the bounds, as one shape in the local frame."""
+    from shapely import polygons
+    from shapely.ops import unary_union
+    base = os.path.join(os.path.dirname(OUT), 'airports', field)
+    meta, data = json.load(open(base + '.json')), open(base + '.bin', 'rb').read()
+    kind, out = {'f32': '<f4', 'u16': '<u2', 'u32': '<u4'}, []
+    for k in ('runway', 'blast', 'shoulder', 'taxiway', 'apron'):
+        if f'surf.{k}.p' not in meta['arrays']:
+            continue
+        p, i = (np.frombuffer(data, kind[t], n, o) for o, n, t in (meta['arrays'][f'surf.{k}.{q}'] for q in 'pi'))
+        t = (p.reshape(-1, 2) + np.array(meta['origin']))[i.reshape(-1, 3)]
+        t = t[(t[:, :, 0].max(1) > bounds[0]) & (t[:, :, 0].min(1) < bounds[2]) & (t[:, :, 1].max(1) > bounds[1]) & (t[:, :, 1].min(1) < bounds[3])]
+        out.extend(polygons(np.concatenate([t, t[:, :1]], 1)))
+    return unary_union(out)
+
+
+def footprints(field, ids):
+    """The ground plans of buildings of a field, as one shape in the local frame."""
+    from shapely import Polygon
+    from shapely.ops import unary_union
+    meta = json.load(open(os.path.join(os.path.dirname(OUT), 'airports', field + '.json')))
+    found = {b['id']: Polygon(np.array(b['poly']) + np.array(meta['origin'])) for b in meta['buildings'] if b['id'] in ids}
+    assert len(found) == len(set(ids)), f'{field}: buildings that are not there: {set(ids) - set(found)}'
+    return unary_union(list(found.values()))
+
+
+def level(patch, X, Z, now):
+    """(samples to level, their heights, samples to keep) of a patch with "level"."""
+    import shapely
+    from scipy.interpolate import RBFInterpolator
+    paved = pavement(patch['field'], (X.min(), Z.min(), X.max(), Z.max()))
+    if 'under' in patch:
+        paved = paved.union(footprints(patch['field'], patch['under']))
+    pts = np.array(patch['level'], float)
+    want = RBFInterpolator(pts[:, :2], pts[:, 2], kernel='thin_plate_spline', degree=1)(np.stack([X.ravel(), Z.ravel()], 1)).reshape(X.shape)
+    d = X[0, 1] - X[0, 0]
+    on = shapely.contains_xy(paved.buffer(d / 2), X, Z)
+    off = on & (np.abs(now - want) > RIGHT)
+    near = ndimage.distance_transform_edt(~off) * d <= MARGIN
+    return near, want, on & ~near
+
+
+def membrane(patch, tiles):
     """The difference the patch makes on the finest level."""
     import shapely
     from shapely.geometry import Polygon
     L, d = MAX_CORE, ROOT_SIZE / (1 << MAX_CORE) / 64
-    p = Polygon(poly)
+    p = Polygon(patch['poly'])
     x0, z0, x1, z1 = p.bounds
     i0, j0 = int((x0 - ROOT_MIN_X) // d) - 2, int((z0 - ROOT_MIN_Z) // d) - 2
     g, wet = ground(tiles, L, i0, j0, int((x1 - x0) // d) + 6, int((z1 - z0) // d) + 6)
     assert not np.isnan(g.a).any(), 'the patch reaches past the finest tiles'
     H, W = g.a.shape
     X, Z = np.meshgrid(ROOT_MIN_X + (i0 + np.arange(W)) * d, ROOT_MIN_Z + (j0 + np.arange(H)) * d)
-    free = shapely.contains_xy(p, X, Z) & ~wet
+    free, delta = shapely.contains_xy(p, X, Z) & ~wet, np.zeros((H, W))
+    if 'level' in patch:
+        flat, want, right = level(patch, X, Z, g.a)
+        flat &= free
+        if not flat.any():   # (level already: an earlier run)
+            return Window(L, i0, j0, delta)
+        away, at = ndimage.distance_transform_edt(~flat, return_indices=True)
+        foot, rise = want[at[0], at[1]], away * d * BANK
+        new = np.where(flat, want, np.clip(g.a, foot - rise, foot + rise))
+        new[right | wet] = g.a[right | wet]
+        delta = new - g.a
+        delta[np.abs(delta) < SMALL] = 0
+        assert not delta[~free].any(), f'{patch["id"]}: a bank leaves the polygon'
+        return Window(L, i0, j0, delta)
     num = np.full((H, W), -1)
     num[free] = np.arange(free.sum())
     rows, cols, rhs = [], [], np.zeros(free.sum())
@@ -187,7 +256,6 @@ def membrane(poly, tiles):
                 rhs[num[r, c]] += g.a[a, b]
     n = len(rhs)
     A = sparse.csc_matrix((np.full(len(rows), -1.), (rows, cols)), (n, n)) + 4 * sparse.eye(n, format='csc')
-    delta = np.zeros((H, W))
     delta[free] = spsolve(A, rhs) - g.a[free]
     delta[np.abs(delta) < SMALL] = 0
     return Window(L, i0, j0, delta)
@@ -195,12 +263,18 @@ def membrane(poly, tiles):
 
 def lower(tiles, win, pins):
     """Add the difference to the tiles of its level (and to the same tiles in pins.bin)."""
-    wet = np.zeros(win.a.shape, bool)
+    wet, now = np.zeros(win.a.shape, bool), np.zeros(win.a.shape)
+    low, high = np.full(win.a.shape, -np.inf), np.full(win.a.shape, np.inf)   # what every tile that holds a sample can say
     for i, j in win.tiles():
         s, t = win.slices(i, j, -1, NS), tiles.get(win.L, i, j)
         if s and t is not None:
             wet[s[0]] |= t['water'][s[1]]
+            now[s[0]] = tiles.height(t)[s[1]]
+            low[s[0]], high[s[0]] = np.maximum(low[s[0]], t['hmin']), np.minimum(high[s[0]], t['hmin'] + 65535 * t['scale'])
     win.a[wet] = 0
+    new = np.where(win.a != 0, np.clip(now + win.a, low, high), now)
+    assert np.abs(new - now - win.a).max() <= ROOM, f'level {win.L}: the new ground leaves the height range of its tile by {np.abs(new - now - win.a).max():.2f} m'
+    win.a = new - now
     for i, j in win.tiles():
         s = win.slices(i, j, -1, NS)
         if not s or not np.any(np.abs(win.a[s[0]]) >= SMALL):
@@ -211,7 +285,7 @@ def lower(tiles, win, pins):
             continue
         dv = win.a[s[0]] / t['scale']
         v = np.where(np.abs(win.a[s[0]]) >= SMALL, np.round(t['v'][s[1]] + dv), t['v'][s[1]]).astype(np.int64)
-        assert v.min() >= 0 and v.max() <= 65535, f'tile {win.L}/{i}/{j}: the new ground leaves its height range'
+        v = np.clip(v, 0, 65535)   # (the last bit)
         moved = v != t['v'][s[1]]
         if not moved.any():
             continue
@@ -295,7 +369,7 @@ def main(dry=False, log=print):
     tiles, (head, pins, water) = Tiles(), read_pins()
     pinned = {k: v.copy() for k, v in pins.items()}
     for patch in json.load(open(os.path.join(DATA_DIR, 'terrain_patches.json')))['patches']:
-        win = membrane(patch['poly'], tiles)
+        win = membrane(patch, tiles)
         d = ROOT_SIZE / (1 << MAX_CORE) / 64
         log(f'{patch["id"]}: {win.a.min():.2f} … {win.a.max():.2f} m, {np.abs(win.a).sum() * d * d:.0f} m3 on {(win.a != 0).sum() * d * d:.0f} m2')
         if os.path.isdir(os.path.join(OUT, 'h')):   # (raw_packs compares every tile the patch may have touched, also after an earlier run)
