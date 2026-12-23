@@ -10,6 +10,7 @@ from mathutils import Matrix, Vector
 
 import cklayout as L
 from ckgeo import W
+from cksides import sill
 from crew_seat import BLACK, FRAME, STEEL, Seat
 
 BACK, REST, PIPE, RED = (0.098, 0.100, 0.078), (0.074, 0.082, 0.072), (0.150, 0.152, 0.118), (0.40, 0.028, 0.020)
@@ -52,4 +53,7 @@ def build(material):
         M.plate((s * 0.0880, 0.0300, 0.5480), (0.062, 0.009, 0.013), STEEL)                    # guide of the harness, above its webbing
     M.label((0.2030, 0.2200), (0.480, 0.545), PLATE + 0.004, RED, 2)
     M.stripes((-0.2200, -0.2030), (0.480, 0.545), PLATE + 0.004, 4)
+    into = _frame().inverted()
+    for s in (-1, 1):                                                    # the canopy's seal behind the rail (cksides.rails): without it the day shines in under the frame
+        M.plain(M.tube, [into @ sill(s, y, 0.034, 0.001) for y in np.linspace(5.13, 5.62, 4)], 0.0085, BLACK, 6)
     return M.build('crew_seat', material, _frame())
