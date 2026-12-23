@@ -259,6 +259,14 @@ mixed.dispose();
   check('the box culls tiles that the sphere keeps', kept < bySphere - 20 && kept < shown * 1.05, `${kept} drawn, ${bySphere} by the sphere alone, ${shown} in view, ${all} tiles`);
 }
 
+// ---- the budget of a frame follows the usual frame time, not one long frame ----
+{
+  const { streamPace } = await import('../src/world-sf/terrain-batch.js'), run = (p, dt, n) => { while (n--) p = streamPace(p, dt); return p; }, tiles = (p) => Math.round(2 * Math.min(3, Math.max(1, p * 60)));
+  const smooth = run(1 / 60, 1 / 60, 60), hit = streamPace(smooth, 0.1), phone = run(1 / 60, 1 / 30, 60);
+  check('one long frame does not multiply the tiles of the next', tiles(smooth) === 2 && tiles(hit) <= 3 && tiles(streamPace(smooth, 0.05)) === 2, `60 Hz ${tiles(smooth)}, after 100 ms ${tiles(hit)}`);
+  check('a steady 30 fps keeps twice the tiles a frame', tiles(phone) === 4, `${(phone * 1000).toFixed(1)} ms`);
+}
+
 let fail = 0;
 for (const r of results) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? '  ' + r.detail : ''}`); }
 console.log(`\nterrain-batch: ${results.length - fail}/${results.length} passed`);

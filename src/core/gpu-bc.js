@@ -504,7 +504,7 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
       for (const [k, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 4]]) renderer.state.pixelStorei(k, v);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, strip.height, gl.RGBA, gl.UNSIGNED_BYTE, strip);
       strip.close();
-      await new Promise((r) => setTimeout(r, 16));
+      await nextFrame();
     }
     bind();
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -514,6 +514,9 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
   return t;
 }
 const STRIP = 512 * 1024;   // texels a frame
+// one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
+let frames = Promise.resolve();
+const nextFrame = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else

@@ -12,7 +12,7 @@ import { seaColours, seaLook } from './sea.js';
 import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile, streamPace } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
 import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
@@ -943,10 +943,12 @@ export async function createTerrain(ctx) {
   }
 
   const prof = { select: 0, pump: 0, build: 0, evict: 0 };
+  let pace = 1 / 60;
   function step(cam, omni, dt) {
     morphStep = Math.min(dt / 0.35, 1);
-    // per-update budgets scaled to the time since the last one: a frame cap (phones draw 30 fps) keeps the throughput
-    const rate = omni ? 1 : Math.min(3, Math.max(1, dt * 60));
+    // per-update budgets scaled to the usual time between two: a frame cap (phones draw 30 fps) keeps the throughput
+    pace = streamPace(pace, dt);
+    const rate = omni ? 1 : Math.min(3, Math.max(1, pace * 60));
     maxActivations = Math.round(MAX_ACTIVATIONS * rate);
     let t = performance.now(), t2;
     select(cam, omni);
