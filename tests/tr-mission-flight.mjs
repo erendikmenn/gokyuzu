@@ -116,7 +116,7 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
   const from = { x: f.position.x, z: f.position.z }, low = { free: Infinity };
   let t = 0, warned = 0, ended = 0;
   for (; t < secs && rt.phase !== 'result'; t += DT) {
-    if (rt.phase === 'run') pilot(f, inp, rt, t);
+    if (rt.phase === 'run') { const w = pilot(f, inp, rt, t); if (w && w.then) await w; }      // (a promise: something is being loaded)
     const own = rt.phase === 'run' ? rt.control(inp, DT) : inp;   // (a mission system's hand on the stick, as in src/app/main.js)
     f.step(DT, own, world);
     if (own !== inp) inp.throttle = own.throttle;
