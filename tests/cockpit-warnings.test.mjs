@@ -153,6 +153,13 @@ const tests = {
     assert.deepEqual([...r.ids, ...Object.keys(r.loops)], [], 'wheels out: silence');
     r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 720 }, (t, f) => { f.fuel = 720 - t * 8; }, 70);
     assert.equal(r.count('vms:bingo'), 1); assert.equal(r.count('vms:caution'), 1); assert.ok(r.has('vms:bingo').t < r.has('vms:caution').t);
+    for (const [id, kg] of [['nf5', 430], ['f4', 1380], ['f35', 1300]]) {   // BINGO with about a quarter of the flight's fuel left, CAUTION at about a tenth of the tanks
+      const { fuelTypical, fuelCapacity } = (await import(`../src/aircraft/${id}/spec.js`)).default.mass, left = (t) => kg - t * kg / 60;
+      r = await hear(id, { engines: [{ n1: 0.75 }, { n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: kg }, (t, f) => { f.fuel = Math.max(1, left(t)); }, 58);
+      const b = left(r.has('vms:bingo').t) / fuelTypical, c = left(r.has('vms:caution').t - 7) / fuelCapacity;
+      assert.ok(b > 0.2 && b < 0.25, `${id}: BINGO with ${(100 * b).toFixed(1)} % of the flight's fuel left`);
+      assert.ok(c > 0.09 && c < 0.12, `${id}: CAUTION at ${(100 * c).toFixed(1)} % of the tanks`);
+    }
     r = await hear('f22', { altitude: 1500 * FT, ias: 170 * KT, fuel: 7000, engines: [{ n1: 0.75 }, { n1: 0.75 }], position: { x: 9e4 } }, descend((t) => (t > 45 ? { engines: [{ n1: 0.75 }, { n1: 0 }] } : {})), 60);
     assert.ok(r.count('icaw:gear') >= 2, r.ids.join(' ')); assert.equal(r.count('icaw:eng1'), 1); assert.equal(r.count('icaw:eng0'), 0); assert.ok(!r.ids.some((x) => /vms/.test(x)));
   },
