@@ -652,6 +652,8 @@ export function createNavMap({ hud, route }) {
     const ap = flight && flight.autopilot;
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
+  let sum = null;   // the heading's distance and time to go: the panel is built rarely, these change all the time (updateStrip)
+  const sumText = () => `${route.waypoints.length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
   function buildPanel() {
     // Altitude edits and automatic leg changes rebuild the panel. Retain
     // the phone's position instead of dropping back to the first waypoint.
@@ -660,7 +662,7 @@ export function createNavMap({ hud, route }) {
     const sh = el('div', 'gkn-sh', side);
     const h3 = el('h3', null, sh, 'Rota');
     const n = route.waypoints.length;
-    if (n) el('span', null, h3, `${n} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`);
+    sum = n ? el('span', null, h3, sumText()) : null;
     const ap = flight && flight.autopilot;
     const onNav = !!(ap && ap.on && ap.lnav);
     const st = el('div', `gkn-status${onNav ? ' nav' : ap && ap.on ? ' on' : ''}`, sh);
@@ -779,6 +781,7 @@ export function createNavMap({ hud, route }) {
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (pointers.size > 1) return;   // (a third finger or the palm while two of them zoom)
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone (iOS cancel) or synthetic: keep going without capture */ }
     const [px, py] = localXY(e);
     pointers.set(e.pointerId, { x: px, y: py });
@@ -1137,6 +1140,7 @@ export function createNavMap({ hud, route }) {
     if (apCell.className !== cls) apCell.className = cls;
     setText(sAp, !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' '));
     if (on && live.isConnected) updateTargets(f, ap);
+    if (sum) setText(sum, sumText());
     const w = f.warnings || {};
     const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
     const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? 'ÖNDE ARAZİ' : '';
