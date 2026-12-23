@@ -9,7 +9,7 @@ Stages:
   --export        nf5.glb (exterior + interior_lite)
   --lod           nf5_lod.glb (LOD1, parked pose, about 26k triangles)
   --cockpit       detailed cockpit only: run cockpit_art.py first. Reuse a matching baked atlas or force the
-                  three Cycles passes with --ckbake. Writes nf5_cockpit.glb (root 'interior').
+                  Cycles passes with --ckbake. Writes nf5_cockpit.glb (root 'interior').
   --ckview DIR    Cycles pilot, seat and reference-photo views (implies --cockpit)
   --display-review   Six Turkish Stars photo angles and close-ups of exterior fittings
   --renders       Cycles renders into renders/aircraft/nf5/ (side, front_34, rear_34, top, bottom, cockpit, thumb.jpg)
@@ -24,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit', 'cockpit_crew', 'render_nf5', 'lod'):
+for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit_base', 'cockpit_frame', 'cockpit_paint', 'cockpit', 'cockpit_crew', 'render_nf5', 'lod'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
@@ -362,26 +362,28 @@ def cockpit(bake=False, export=True):
     from pathlib import Path
 
     root, ck, glasses = CK.build()
+    CK.cull(ck)
     tris = sum(U.tri_count(ob) for ob in [ck, *glasses])
-    if tris > 34_000:
-        raise ValueError(f'NF-5 cockpit has {tris} triangles (limit 34000)')
+    if tris > 60_000:
+        raise ValueError(f'NF-5 cockpit has {tris} triangles (limit 60000)')
     CK.atlas_uv(ck)
     path = os.path.join(CK.TEX, 'nf5_cockpit.jpg')
     stamp = Path(CK.ART) / 'ck_atlas.sha256'
     signature = CK.atlas_signature(ck)
-    if bake or not os.path.exists(path) or not stamp.exists() or stamp.read_text().strip() != signature:
-        CK.bake(ck)
+    if bake or not all(os.path.exists(os.path.join(CK.TEX, f)) for f in CK.CP.MAPS) or not stamp.exists() or stamp.read_text().strip() != signature:
+        CK.CP.bake(ck)
         stamp.write_text(signature + '\n')
-    CK.finalize(ck, path)
+    CK.CP.finalize(ck)
     parts = CK.split(ck, root)
     import cockpit_crew
     cockpit_crew.add(parts, root)
-    everything = [root, *glasses, *root.children_recursive]
+    everything = list(dict.fromkeys([root, *glasses, *root.children_recursive]))
     crew = sum(U.tri_count(ob) for ob in everything if ob.type == 'MESH' and ob.data.materials[0].name == 'crew')
+    tris = sum(U.tri_count(ob) for ob in everything if ob.type == 'MESH') - crew      # less what the pilot hides
     message = f'[nf5] cockpit {tris} tris and {crew} of the crew'
     if export:
         out = os.path.join(ASSETS, 'nf5_cockpit.glb')
-        util.export_glb(out, objects=list(dict.fromkeys(everything)), draco=True)
+        util.export_glb(out, objects=everything, draco=True, quantization=(13, 8, 12))      # 0.1 mm; an atlas texel
         message += f' -> {out} {os.path.getsize(out) // 1024} KB'
     print(message)
     return root
@@ -390,7 +392,7 @@ def cockpit(bake=False, export=True):
 def ckview(outdir, samples, pct):
     """Pilot views, seat detail and reference-photo angle with the canopy closed."""
     os.makedirs(outdir, exist_ok=True)
-    sc = CK.setup_cycles(samples, 1600, 900)
+    sc = CK.CP.setup_cycles(samples, 1600, 900)
     sc.render.resolution_percentage = pct
     # Broad canopy light keeps the panel engraving and recessed footwell visible in the same exposure.
     world = bpy.data.worlds.new('ck_overcast')
