@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LodBatch, levelFor } from '../src/core/lod-batch.js';
-import { coarser, loadSimplifier, lostVertices } from '../src/core/simplify.js';
+import { coarser, loadSimplifier, lostVertices, strays } from '../src/core/simplify.js';
 
 const S = await loadSimplifier();
 assert.ok(S, 'the simplifier runs here');
@@ -42,6 +42,23 @@ assert.ok((await coarser(S, mast, [0.4])).every(({ geo }) => { geo.computeBoundi
     }
   }
   assert.deepEqual(lostVertices(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0.2, 3, 0.2, 0.2, 0.1]), [3, 4], [0, 1, 2], 0.5), [[3, 3]]);
+}
+
+// ---- and nothing is filled in: no copy covers ground the original leaves free (a parked airliner's wing shadow grew by
+// 0.9 m where the root of the wing was filled in)
+{
+  const P = new Float32Array([0, 0, 0, 10, 0, 0, 10, 1, 0, 1, 1, 0, 1, 10, 0, 0, 10, 0]), L = [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5], twin = [0, 1, 2, 3, 4, 5];   // an L of two bars
+  assert.equal(await strays(P, L, L, twin, 0.2, 0.5), false);
+  assert.equal(await strays(P, [0, 1, 2, 0, 2, 4, 0, 4, 5], L, twin, 0.2, 0.5), true, 'the corner of the L filled in');
+  assert.equal(await strays(P, [0, 1, 2, 0, 2, 4, 0, 4, 5], L, twin, 5, 0.5), false, 'within the limit');
+  const wing = new THREE.Shape([[0, 0], [2, 0], [2.6, 3], [4, 5], [18, 9], [18, 11], [4, 9], [2, 10], [0, 10]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = coloured(new THREE.ExtrudeGeometry(wing, { depth: 0.4, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.1, bevelSegments: 6, curveSegments: 4 }), 1, 1, 1);
+  g.setIndex([...Array(g.attributes.position.count).keys()]);
+  const Q = g.attributes.position.array, same = S.generatePositionRemap(Q, 3), I = Array.from(g.index.array);
+  for (const { error, geo } of await coarser(S, g, [0.1, 0.25, 0.45], { shadow: true })) {
+    const n = Q.length / 3, all = new Float32Array(Q.length + geo.attributes.position.array.length); all.set(Q); all.set(geo.attributes.position.array, Q.length);
+    assert.equal(await strays(all, Array.from(geo.index.array, (i) => i + n), I, [...same, ...Array.from({ length: all.length / 3 - n }, (_, i) => n + i)], error * 1.5, error), false, `the ${error} m copy stays on the wing`);
+  }
 }
 
 // ---- the choice by error

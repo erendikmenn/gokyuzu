@@ -65,6 +65,33 @@ export function lostVertices(P, V, I, limit) {
   return out.sort((a, b) => b[1] - a[1]);
 }
 
+/** Does the copy (P, idx) cover space the surface (P, I) leaves empty: a point of it farther than `limit` from there?
+ *  Sampled every `step` metres, at most 8 to a side; a triangle of the surface itself needs no look. rest: awaited in between. */
+export async function strays(P, idx, I, twin, limit, step, rest = () => null) {
+  const name = (L, i) => { const a = twin[L[i]], b = twin[L[i + 1]], c = twin[L[i + 2]]; return a < b && a < c ? `${a},${b},${c}` : b < c ? `${b},${c},${a}` : `${c},${a},${b}`; };
+  const own = new Set(), n = I.length, near = limit * limit, x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) own.add(name(I, i));
+  let at = 0;
+  for (let j = 0; j < idx.length; j += 3) {
+    if (own.has(name(idx, j))) continue;
+    await rest();
+    x.fromArray(P, idx[j] * 3); y.fromArray(P, idx[j + 1] * 3); z.fromArray(P, idx[j + 2] * 3);
+    const m = Math.min(8, Math.max(2, Math.ceil(Math.max(x.distanceTo(y), y.distanceTo(z), z.distanceTo(x)) / step)));
+    for (let u = 0; u <= m; u++) for (let v = 0; v <= m - u; v++) {
+      if ((u === 0) + (v === 0) + (u + v === m) > 1) continue;   // (a corner is a vertex of the surface)
+      _p.set(0, 0, 0).addScaledVector(x, u / m).addScaledVector(y, v / m).addScaledVector(z, 1 - (u + v) / m);
+      let hit = false;
+      for (let k = 0; k < n && !hit; k += 3) {
+        const i = (at + k) % n;
+        _t.a.fromArray(P, I[i] * 3); _t.b.fromArray(P, I[i + 1] * 3); _t.c.fromArray(P, I[i + 2] * 3);
+        if (_t.closestPointToPoint(_p, _q).distanceToSquared(_p) <= near) { hit = true; at = i; }
+      }
+      if (!hit) return true;
+    }
+  }
+  return false;
+}
+
 /** For every vertex the lowest-numbered one of the connected piece it belongs to (`twin`: the vertices sharing a position). */
 function pieces(I, twin) {
   const up = Uint32Array.from(twin), root = (v) => { while (up[v] !== v) v = up[v] = up[up[v]]; return v; };
@@ -76,14 +103,16 @@ const FEW = 40;      // triangles: a part this simple (an airliner's coloured fi
 const KEEP = 0.72;   // a copy with less of the surface than this has lost something seen from afar (a mast, a wing)
 const FAR = { view: 1, shadow: 1.5 };   // times the error: no vertex lies farther than this from the copy (the quadric error
                      // is a mean over area: alone it lets go of a winglet, a tailplane or a tow bar whole, metres of outline)
-const ROUNDS = 8;
+const OVER = 1.5;    // times the error: no point of the copy lies farther than this from the original (a filled-in wing root)
+const ROUNDS = 12;
+const STINT = 4;     // ms of work between two pauses
 /**
  * Copies of `geo` (indexed, Float32 position / normal / colour, not interleaved) that differ from it by at most `errors`
  * metres each (a shadow by one and a half times that), coarser and coarser; one that saves less than a tenth of the
  * triangles of the one before, or loses more than a quarter of the surface, is left out. shadow: only the shape counts (the
  * depth pass reads positions). Otherwise colours and normals count too, and the copy keeps the mean colour: a car whose dark
  * windows are smaller than the error is a little darker all over instead of turning white in the distance. pause: awaited
- * between the steps, a few milliseconds each.
+ * after every few milliseconds of work.
  * @returns {Promise<{ error: number, geo: THREE.BufferGeometry }[]>}
  */
 export async function coarser(S, geo, errors, { shadow = false, pause = () => null } = {}) {
@@ -97,17 +126,19 @@ export async function coarser(S, geo, errors, { shadow = false, pause = () => nu
     A = new Float32Array(n * 6);
     for (let v = 0; v < n; v++) for (let c = 0; c < 3; c++) { A[v * 6 + c] = C ? C.getComponent(v, c) : 1; A[v * 6 + 3 + c] = N.getComponent(v, c); }
   }
+  let since = performance.now();
+  const rest = async () => { if (performance.now() - since > STINT) { await pause(); since = performance.now(); } };
   const flags = ['ErrorAbsolute', 'Permissive', 'Prune'];
   const twin = S.generatePositionRemap(P, 3), used = [...new Set(Array.from(I, (v) => twin[v]))], piece = pieces(I, twin);
   if (shadow) A = new Float32Array(n);   // (nothing to weigh; this entry point is the one that takes locked vertices)
   for (const error of errors) {
     const w = error * 4;   // (a colour step of a quarter weighs as much as the error in metres)
     const lock = new Uint8Array(n), whole = new Set();   // (pieces that stay as they are)
-    let idx, lost, round = 0, loose = I, fixed = [];
+    let idx, lost, over, round = 0, loose = I, fixed = [], aim = error;
     do {   // simplify, look what went missing, hold on to its ends, again
-      await pause();
+      await rest();
       idx = loose;
-      if (loose.length) [idx] = S.simplifyWithAttributes(loose, P, 3, A, shadow ? 1 : 6, shadow ? [0] : [w, w, w, 0.05, 0.05, 0.05], lock, 0, error, flags);
+      if (loose.length) [idx] = S.simplifyWithAttributes(loose, P, 3, A, shadow ? 1 : 6, shadow ? [0] : [w, w, w, 0.05, 0.05, 0.05], lock, 0, aim, flags);
       if (fixed.length) { const a = new Uint32Array(idx.length + fixed.length); a.set(idx); a.set(fixed, idx.length); idx = a; }
       lost = idx.length ? lostVertices(P, used, idx, error * FAR[shadow ? 'shadow' : 'view']) : used.map((v) => [v, Infinity]);
       // Its ends are enough for something that hangs on the rest. A piece of its own (a wheel, a bar) goes in spite of them:
@@ -125,9 +156,11 @@ export async function coarser(S, geo, errors, { shadow = false, pause = () => nu
         for (let i = 0; i < I.length; i += 3) (whole.has(piece[I[i]]) ? b : a).push(I[i], I[i + 1], I[i + 2]);
         loose = Uint32Array.from(a); fixed = b;
       }
-    } while (lost.length && ++round < ROUNDS);
+      over = !lost.length && await strays(P, idx, I, twin, error * OVER, error * 2, rest);
+      if (over) aim *= 0.75;   // (which vertex would have kept the gap open is not known: simplify less)
+    } while ((lost.length || over) && ++round < ROUNDS);
     const now = surface(P, shadow ? null : C, idx);
-    if (lost.length || idx.length > last * 0.9 || now.area < all.area * KEEP) continue;
+    if (lost.length || over || idx.length > last * 0.9 || now.area < all.area * KEEP) continue;
     last = idx.length;
     const g = compact(geo, idx), c = g.attributes.color;
     if (c && !shadow) for (let v = 0; v < c.count; v++) for (let k = 0; k < 3; k++) c.setComponent(v, k, Math.min(1, Math.max(0, c.getComponent(v, k) + all.colour[k] - now.colour[k])));
