@@ -142,21 +142,22 @@ export const MISSIONS = [
   },
   {
     id: 'tr-alcak-hedef', title: 'Alçak hedef avı', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Alçaktan geleni bulmak',
-    brief: 'Tatbikatın son günü. Üç hedef uçağı kuzeyden, yerden yalnız 90 metre yukarıda Konya\'ya geliyor. Üstlerinden dal, arkalarına yerleş, beş saniye kal.',
+    brief: 'Tatbikatın son günü. Üç hedef uçağı doğudan, ovanın yalnız 90 metre üstünden Konya\'ya geliyor. Üstlerinden dal, arkalarına yerleş, beş saniye kal.',
     goal: 'Üç hedefi de şehre varmadan yakala. Aşağı bakarken yere dikkat et.',
-    params: { a: [0, 36, -30], d: [33000, 47000, 63000] },
+    params: { a: [112, 138, 90], d: [33000, 47000, 63000] },
     build: (p) => {
+      // over the Konya plain only (bearings 85 to 150: nothing above 1,150 m on 65 km; to the north and west it is hills)
       const units = p.a.map((a, i) => { const far = from(KONYA, a, p.d[i]), mid = from(KONYA, a * 0.75 + 6, p.d[i] * 0.45); return { id: `h${i + 1}`, side: 'red', type: 'cruise', paint: '', low: true, agl: 90, x: far.x, y: 1300, z: far.z, hdg: (heading(far, mid) + 360) % 360, kt: 430, path: [mid, KONYA] }; });
       const me = from(KONYA, p.a[0] + 14, p.d[0] - 9000);
       return {
         start: { x: me.x, z: me.z, hdg: (p.a[0] + 360) % 360, alt: 3200, kt: 420 },
         systems: ['combat', 'sound'], fleet: [{ type: 'cruise', paint: '', n: 3 }],
-        combat: { area: { ...from(KONYA, 0, 32000), r: 48000 }, units },
+        combat: { area: { ...from(KONYA, 115, 32000), r: 48000 }, units },
         objectives: [{ type: 'stop', foes: 3, label: 'Şehre varmadan yakala' }],
         limit: 330, score: { base: 1000, par: 280, perSec: 5, held: 400, far: 600 }, stars: [1000, 3000, 3270],
       };
     },
-    daily: (r) => { const t = Math.round(r() * 60 - 30), s = r() < 0.5 ? 1 : -1; return { a: [t, t + 36 * s, t - 30 * s], d: [32000 + Math.round(r() * 3000), 46000 + Math.round(r() * 4000), 62000 + Math.round(r() * 4000)] }; },
+    daily: (r) => { const t = 106 + Math.round(r() * 18), s = r() < 0.5 ? 1 : -1; return { a: [t, t + (s > 0 ? 25 : -20), t - (s > 0 ? 20 : -25)], d: [32000 + Math.round(r() * 3000), 46000 + Math.round(r() * 4000), 62000 + Math.round(r() * 4000)] }; },
   },
   {
     id: 'tr-iha', title: 'Kontrolden çıkan İHA', aircraft: 'f16', minutes: 4, level: 1, teaches: 'Yavaş uçanın yanında kalmak',
