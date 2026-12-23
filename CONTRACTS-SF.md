@@ -393,6 +393,18 @@ Players keep files in their browser cache, so every asset URL carries a content 
     the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
     sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
+  - Where a flight went (src/core/flight-log.js, since the third package of 24 Dec 2026): names of places in the game and wide steps, **never a
+    coordinate**, nothing about where the player is. Looked at once a second, on the tick of the place kinds (`pf`); not at all where the
+    statistics are off. `takeoff`: `ap`, `ad` as on `crash`, `tg` = 1 touch and go (not stood since the touchdown). `land`: on a runway
+    `ap` and `rwy` (the end it came in over, 28R), elsewhere `ap` and `ad`. `stop` (new event): the first two seconds standing after a
+    landing, `ac` and that landing's `ap` `rwy` `ad`. `end` of a page that flew: `vp` the first twelve places reached, in that order
+    (airport codes, landmarks, islands, provinces' capitals as codes of up to nine letters, joined by a point: names in report.py
+    `VISIT_TR`; airports within 3.5 km and landmarks within 1–2.5 km below 3000 m above the ground, cities within 5–10 km at any height),
+    `ub` bridges flown under (a deck was above the straight way between two looks), `km` flown (0 · 1-5 · 5-20 · 20-50 · 50-150 · 150-500
+    · 500+), `air` minutes in the air (0 · 1-5 · 5-15 · 15-30 · 30-60 · 60+), `mxa` highest, thousand ft (0 · 1-5 · 5-10 · 10-20 · 20-30 ·
+    30-40 · 40+), `mxs` fastest, kt (0 · 50-150 · 150-250 · 250-400 · 400-600 · 600-1000 · 1000+), `ap` `ad` where it ended and `fe` how:
+    `g` never left the ground · `a` in the air · `s` standing after a flight · `r` still rolling · `c` a wreck (with `mo`, what the page
+    showed). Everything is of the page: a restart (R) goes on counting.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
     frame once the flight is ready (flight / cruise / parked count; other modes reset the interval, so does a hidden tab),
