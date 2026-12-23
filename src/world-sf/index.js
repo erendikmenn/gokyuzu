@@ -14,7 +14,7 @@ import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -27,7 +27,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least

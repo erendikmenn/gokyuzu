@@ -69,6 +69,12 @@ for (const map of ['sf', 'ist']) {
   // 2. sizes
   if (t.waterDepthSmall) check(`${map}: water depth 2048²`, pngSize(at(t.waterDepthSmall)).join() === '2048,2048', pngSize(at(t.waterDepthSmall)).join());
   if (t.waterDepthTiny) check(`${map}: water depth 1024²`, pngSize(at(t.waterDepthTiny)).join() === '1024,1024', pngSize(at(t.waterDepthTiny)).join());
+  if (t.depthWebp) {   // lossless WebP copies (tools/assets/depth_webp.py), made from this PNG?
+    check(`${map}: the depth map's WebP copies are current`, sha(path.join(dir, 'terrain', 'water_depth.png')) === t.depthWebp.source, 'run tools/assets/depth_webp.py');
+    // (lossless WebP: signature byte 0x2f, then 14 bits width - 1 and 14 bits height - 1)
+    const size = (p) => { const b = fs.readFileSync(p), v = b.readUInt32LE(21); return b.toString('latin1', 12, 16) === 'VP8L' && b[20] === 0x2f ? `${(v & 0x3fff) + 1},${((v >> 14) & 0x3fff) + 1}` : 'not lossless'; };
+    for (const [k, n] of [['full', 4096], ['small', 2048], ['tiny', 1024]]) check(`${map}: depth map ${k} ${n}²`, size(at(t.depthWebp[k])) === `${n},${n}`, size(at(t.depthWebp[k])));
+  }
   const orig = JSON.parse(fs.readFileSync(path.join(dir, 'city', 'atlas', 'atlas.json'), 'utf8'));
   for (const [k, div] of [['atlasSmall', 2], ['atlasTiny', 4]]) {
     if (!c[k]) continue;

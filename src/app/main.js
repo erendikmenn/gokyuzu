@@ -343,7 +343,7 @@ async function start() {
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine = slowLine() });
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
@@ -516,6 +516,13 @@ function lodStartWanted(def) {
   return !(mbps >= 50);
 }
 
+/** A measured line under 50 Mbit/s: the world starts with smaller copies and takes the rest in flight (ctx.slowLine; nothing
+ *  measured, i.e. everything came from the cache: not slow). ?line=slow / ?line=fast (tests). */
+function slowLine() {
+  const force = params.get('line'), mbps = measuredMbps();
+  return force ? force === 'slow' : mbps != null && mbps < 50;
+}
+
 async function buildStandIn(def, airborne) {
   // (the LOD load is cached: the airports' parked aircraft use the same file)
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
@@ -601,7 +608,7 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
   if (openDeck) cameraRig.select('cockpit');
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
-  audio.loadAircraft(def.id).catch((e) => console.warn('[audio]', e));
+  audio.loadAircraft(def.id, { slow: state.slowLine }).catch((e) => console.warn('[audio]', e));
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
   if (lazyCockpit) {
     const ready = setupCockpit(def, deck);
