@@ -231,7 +231,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     setMission(m) {
       mission = m;
       title.textContent = m.title;
-      tag.textContent = m.tribute ? 'Anma uçuşu' : m.day ? 'Günün görevi' : 'Görev';
+      tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
       document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
     },

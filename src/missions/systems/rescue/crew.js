@@ -2,22 +2,22 @@
 // own ("crew hover"): with the hover hold on he moves the helicopter the last metres himself, slowly, because he sees the
 // person below and the pilot does not. Here: a slow helicopter close to the point gets its hover hold switched on (with the
 // assistance layer on), and while the pilot's hands are still the crew brings it over the point and to the height they need.
-// Any stick wins at once; a held forward stick lets the hold go. Without the assistance layer nobody engages anything; a hold
-// the pilot switched on himself is trimmed all the same. No DOM, no three.js.
+// Any stick wins at once; a held forward stick lets the hold go. Without the assistance layer nobody engages anything: he is
+// told once a task that there is a hold, and one he switched on himself is trimmed all the same. No DOM, no three.js.
 import { clamp, DEG } from '../../util.js';
 
 const STILL = 0.06;
 /** o: { engage (m), far (m the crew can bring it from), v (m/s), help: true | 'side' (not the height) } */
 export function createCrewHover(o = {}) {
   const out = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
-  let goal = null, mine = false, still = 0, leverStill = 0, push = 0, wait = 0, done = false;
+  let goal = null, mine = false, still = 0, leverStill = 0, push = 0, wait = 0, done = false, slow = 0;
   const c = {
     active: false,          // trimming now
-    onEngage: null, onRelease: null,
+    onEngage: null, onRelease: null, onOffer: null,
     get engaged() { return mine; },
     /** p: { x, y (surface), z, h (wanted height over y), engage?, far?, side? (a landing: down to h, never up again) } | null (the job is done: a forward stick lets go). */
-    aim(p) { goal = p; done = !p; push = 0; if (p) wait = 0; },
-    reset() { goal = null; mine = false; still = 0; leverStill = 0; push = 0; wait = 0; done = false; c.active = false; },
+    aim(p) { goal = p; done = !p; push = 0; slow = 0; if (p) wait = 0; },
+    reset() { goal = null; mine = false; still = 0; leverStill = 0; push = 0; wait = 0; done = false; slow = 0; c.active = false; },
     control(inp, dt, f) {
       c.active = false;
       if (!(dt > 0) || !f || f.crashed) return inp;
@@ -42,7 +42,7 @@ export function createCrewHover(o = {}) {
         if (f.assist && f.assist.on && wait <= 0 && d < near && gs < 15 && closing && Math.abs(dh) < 45 && f.agl > 4 && Math.abs(f.verticalSpeed) < 6 && push === 0) {
           f.command('autopilot');
           if (f.autopilot.on) { mine = true; still = 0; if (c.onEngage) c.onEngage(); }
-        }
+        } else if (!(f.assist && f.assist.on) && slow >= 0 && d < near && gs < 12) { if ((slow += dt) > 1) { slow = -1; if (c.onOffer) c.onOffer(); } }
         return inp;
       }
       if (!hover || d > (goal.far ?? o.far ?? 130)) return inp;

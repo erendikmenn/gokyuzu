@@ -165,7 +165,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTBI 08', 'LTBI 26'], target: 'LTBI 08', label: 'Eskişehir\'e in' }],
-        dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
+        dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         memory: { line: 'Uçak 10 Şubat\'ta Eskişehir\'den kalktı; yol Afyon ve Konya üzerinden Toroslara uzanıyordu.', date: '10 Şubat 1914' },
       };
     },
@@ -217,7 +217,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTAF 05', 'LTAF 23'], target: 'LTAF 05', label: 'Adana\'ya in' }],
-        dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
+        dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         // (whoever leaves this card meets the end of the journey on one of its own, without points)
         memory: { line: 'Fethi ve Sadık Beyler 12 Şubat\'ta Tarsus\'tan Adana\'ya uçtu; yol buradan Halep\'e devam etti.', date: '12 Şubat 1914',
           after: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında, Nuri Bey 11 Mart\'ta Yafa\'da şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914' } },
@@ -225,7 +225,7 @@ const FLIGHTS = [
     },
   },
   {
-    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 4, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
+    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
     brief: 'Kocatepe\'den Zafertepe\'ye {dist} km. 26 Ağustos\'ta başlayan taarruzun yolunu havadan izle: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
     params: { kt: 350 },
@@ -238,7 +238,7 @@ const FLIGHTS = [
           { type: 'gates', shape: 'ring', gates: rings, tol: 80, label: 'Tepelerin üstünden geç' },
           { type: 'rock', ...ZAFERTEPE, y: 1200, r: 2000, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
-        dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
+        dist: distance(KOCATEPE, ZAFERTEPE), limit: 480,   // (at the speed it starts with the last ring comes after 285 s, the greeting 40 s later)
         score: { base: 1000, gate: 100, gateAcc: 300, par: 280, perSec: 2, rock: 300 }, stars: [1000, 2500, 3150],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
@@ -259,7 +259,7 @@ const FLIGHTS = [
           { type: 'land', runways: ['LTBL 35', 'LTBL 17'], target: 'LTBL 35', label: 'Çiğli\'ye in (pist 35)' },
         ],
         route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
-        dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
+        dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
     },
@@ -278,7 +278,7 @@ const FLIGHTS = [
           { type: 'land', runways: ['LTFH 13', 'LTFH 31'], target: 'LTFH 13', label: 'Çarşamba\'ya in (pist 13)' },
         ],
         route: [{ ...VAPUR, alt: 400 }, { ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
-        dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
+        dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal Paşa, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
       };
@@ -292,7 +292,7 @@ const FLIGHTS = [
     build: (p) => {
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 26, az: 176 },   // (noon in the last days of December; a lower sun makes the snow look like sand)
         air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
           { type: 'pass', soft: true, ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },

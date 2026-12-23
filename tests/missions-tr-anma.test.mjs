@@ -103,6 +103,12 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-1914-toros', 360, clear(320, 300));
   await flight('tr-1914-adana', 330);
   await flight('tr-zafer-yolu', 360, clear(320, 60));
+  // … and by somebody who never touches the lever: the clock still leaves a minute (not over the Toros: that climb needs the lever)
+  if (good) for (const id of ['tr-1914-afyon', 'tr-zafer-yolu']) await part(id, async () => {
+    const m = buildMission(id), fly = PILOTS[id](m, hands); let lever = null;
+    const r = await flyMission(id, { world, secs: m.limit + 20, pilot: (f, inp, rt, t) => { lever ??= f.throttle; fly(f, inp, rt, t); inp.throttle = lever; } });
+    check(`${id}, the lever left alone`, r.result.ok && r.result.stars >= 2 && r.result.time < m.limit - 60, `${seen(r)} · of ${m.limit} s`);
+  });
   await flight('tr-9-eylul', 420);
   await flight('tr-19-mayis', 420);
   await flight('tr-sarikamis', 420, clear(330, 40));
