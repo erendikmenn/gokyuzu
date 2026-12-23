@@ -1,6 +1,8 @@
 """Structure round the pilot of the NF-5A: windscreen arch, canopy frame, sills, side walls and what hangs on them.
 Shapes after photographs of a CF-5 cockpit (Balcer, CFB Borden, CC BY 2.5: CF-5_cockpit_CFB_Borden_1/2/3.jpg on Wikimedia
-Commons) and of the F-5A(G) flight deck (Gulosten, CC BY-SA 4.0). Sizes are read off the pictures: estimates.
+Commons) and of the F-5A(G) flight deck (Gulosten, CC BY-SA 4.0). Sizes are read off the pictures: estimates. Seen there: the
+arch with its bolts, longeron, wall panels, air outlet, canopy handle and CAUTION plate on the right. Not seen, drawn as usual for
+the type: hooks and push rod on the canopy rail, grab handle, chart pocket, junction box, elbow pads, the bulkhead behind the seat.
 fixed() stays with the airframe; canopy() is modelled closed and turns with the canopy (cockpit.py MOVING). It covers the
 bare inner side of the canopy frame of the exterior model, which stays as it is."""
 import math
@@ -10,7 +12,7 @@ import numpy as np
 import geom as G
 from geom import tube
 from cockpit_base import (
-    BEZEL, CK_S0, DARK, DS, DZ, LEATHER, METAL, OLIVE, PAD, RAIL, RED, RUBBER, SEAL, TUB, WHITE, WS_BOW, YELLOW,
+    BEZEL, CK_S0, DARK, DS, DZ, LEATHER, METAL, OLIVE, PAD, RAIL, RUBBER, SEAL, TUB, WHITE, WS_BOW, YELLOW,
     block, canopy_section, mirror, placed, rim, rounded_box, screw, sill, toward,
 )
 from cockpit_layout import CONSOLE_Z
@@ -105,7 +107,7 @@ def canopy():
     # rear bow, behind the pilot
     ends = (lambda k: G.glass_rear(k) - 0.006), (lambda k: G.canopy_rear(G.col_v(k)) - 0.020)
     aft = [_row(ends[0], 0.003), _row(ends[0], 0.014), _row(lambda k: ends[0](k) * 0.93 + ends[1](k) * 0.07, 0.018), _row(ends[1], 0.018)]
-    md.add(toward(G.grid(aft)), RAIL)
+    md.add(toward(G.grid(aft)), RUBBER)
     # lower members: a hollow rail between the glass and the rubber on the sill
     section = [(1.05, 0.001), (1.05, 0.010), (1.02, 0.013), (0.87, 0.014), (0.82, 0.023), (0.77, 0.026), (0.48, 0.027), (0.43, 0.024), (0.40, 0.017), (0.18, 0.0165)]
     lower = [(0.18, 0.0165), (0.155, 0.022), (0.02, 0.023), (-0.03, 0.018), (-0.03, 0.004)]
@@ -133,7 +135,7 @@ def canopy():
         side.add(block(_rail(s, 0.11, 0.0225), inward(s, 0.1), (0.016, 0.020, 0.0105), 0.003, 0.0015), RAIL)
     md.add(side)
     md.add(mirror(side))
-    # grab handle on the right, the locking lever with its red knob on the left
+    # grab handle on the right
     a, b = C0 + 0.235, C0 + 0.385
     n = inward(a, 0.62) / np.linalg.norm(inward(a, 0.62))
     P = [_rail(a, 0.62, 0.024), _rail(a + 0.004, 0.62, 0.024) + n * 0.026, _rail(a + 0.022, 0.62, 0.024) + n * 0.036,
@@ -142,13 +144,6 @@ def canopy():
     md.add(tube(ribbed(P[2], P[3], 9), 0.0098, n=10), PAD)
     for s in (a, b):
         md.add(block(_rail(s, 0.62, 0.0262), n, (0.026, 0.026, 0.004), 0.008, 0.0014), BEZEL)
-    lever = G.MD()
-    s = C0 + 0.300
-    lever.add(block(_rail(s, 0.60, 0.0262), n, (0.060, 0.030, 0.006), 0.012, 0.002), BEZEL)
-    lever.add(tube([_rail(s, 0.60, 0.028), _rail(s, 0.60, 0.028) + n * 0.014], 0.0105, n=14), METAL)
-    lever.add(tube([_rail(s, 0.60, 0.028) + n * 0.011, _rail(s + 0.045, 0.52, 0.028) + n * 0.017, _rail(s + 0.082, 0.44, 0.028) + n * 0.022], 0.0050, n=8), METAL)
-    lever.add(tube(ribbed(_rail(s + 0.070, 0.465, 0.028) + n * 0.0205, _rail(s + 0.100, 0.40, 0.028) + n * 0.026, 5), 0.0070, n=10), RED)
-    md.add(mirror(lever))
     return md
 
 
@@ -278,8 +273,8 @@ def side_wall(left):
         md.add(placed(knurled(0.013, 0.012), wall(s + 0.014, 0.72, lift + 0.004), wall_n(s)))
         # chart case: canvas pocket on a frame, two folded charts
         md.add(patch(d + gap, e - gap, 0.02, 0.96, 0.004, RAIL, 0.010, 0.0012))
-        for k, (mat, up) in enumerate(((WHITE, 0.012), (SEAL, 0.004), (WHITE, -0.003))):
-            md.add(rounded_box(wall((d + e) / 2 + 0.012 * k - 0.01, 0.10, 0.010 + 0.0055 * k) + [0, 0, up], (0.225 - 0.02 * k, 0.0035, 0.080), 0.0015, 0.0008), mat)
+        for k, up in enumerate((-0.004, -0.010, 0.000)):                         # only their upper edges stand out of the pocket
+            md.add(rounded_box(wall((d + e) / 2 + 0.010 * k - 0.01, 0.22, 0.0085 + 0.0045 * k) + [0, 0, up], (0.205 - 0.015 * k, 0.0025, 0.080), 0.0012, 0.0006), OLIVE if k == 1 else LEATHER)
         md.add(quilt_flat(d + 0.020, e - 0.020, 0.24, 0.95, 0.030))
     else:
         # junction box with a ribbed cooling grille and three connectors
@@ -368,15 +363,44 @@ def hose():
 def fixed():
     md = arch()
     right, left = side_wall(False), side_wall(True)
-    # emergency gear handle on the left, spring clip with a torch on the right trim
+    # map light on the left; on the right the oxygen hose and the canopy handle in its slot: grey lever, black grip
     left.add(lamp())
     right.add(hose())
-    s = 5.345
-    right.add(tube([wall(s - 0.055, 0.80, 0.021), wall(s + 0.055, 0.80, 0.021)], 0.0105, n=12), BEZEL)
-    right.add(tube([wall(s + 0.050, 0.80, 0.021), wall(s + 0.072, 0.80, 0.021)], 0.0135, n=12), METAL)
-    for ds in (-0.035, 0.022):
-        right.add(block(wall(s + ds, 0.80, 0.0064), wall_n(s), (0.012, 0.030, 0.018), 0.003, 0.0015), METAL)
+    s = 5.285
+    n = wall_n(s) / np.linalg.norm(wall_n(s))
+    right.add(block(wall(s + 0.060, 0.84, 0.0066), n, (0.150, 0.030, 0.0022), 0.010, 0.0008), DARK)
+    right.add(tube([wall(s, 0.84, 0.004), wall(s, 0.84, 0.030)], 0.0145, n=16), RAIL)
+    right.add(tube([wall(s, 0.84, 0.029), wall(s, 0.84, 0.0325)], 0.0085, n=6), METAL)
+    P = [wall(s, 0.84, 0.021), wall(s + 0.050, 0.80, 0.027), wall(s + 0.092, 0.76, 0.034), wall(s + 0.168, 0.70, 0.044)]
+    right.add(tube(P[:3], 0.0080, n=10), TUB)
+    right.add(tube(ribbed(P[2], P[3], 8), 0.0125, n=12), PAD)
     return md.add(right).add(mirror(left))
+
+
+def bulkhead():
+    """Closes the cockpit behind the seat, raked like it, from the floor of the canopy opening up to the glass."""
+    md = G.MD()
+    at = lambda z: 6.075 + 0.176 * (z - 1.63)                                                                     # noqa: E731
+
+    def half(z):
+        s = at(z)
+        if z <= sill(s)[1] + 0.004:
+            return sill(s)[0] - 0.014
+        bow = canopy_section(s, n=40, inset=0.016)
+        bow = bow[bow[:, 1] >= 0]
+        k = np.argsort(bow[:, 2])
+        return float(np.interp(z, bow[k, 2], bow[k, 1], right=0.0))
+    top = float(canopy_section(at(2.45), n=40, inset=0.016)[:, 2].max()) - 0.002
+    low = sill(at(1.95))[1] - 0.05
+    Z = np.r_[np.linspace(low, top - 0.05, 9), top - 0.026, top - 0.010, top]
+    md.add(toward(G.grid([[(at(z), w * half(z), z) for w in np.linspace(-1, 1, 9)] for z in Z])), DARK)
+    for z in (low + 0.12, low + 0.30):                                                        # stiffeners across, a rib up each side
+        md.add(block((at(z) - 0.004, 0, z), (-1, 0, 0.176), (0.030, 2 * half(z) - 0.03, 0.012), 0.004, 0.003), DARK)
+    for sd in (-1, 1):
+        md.add(rounded_box((6.115 - DS, sd * 0.298, 2.088 - DZ), (0.150, 0.066, 0.066), 0.020, 0.010), DARK)           # over the end of the hinge arm
+        for z in np.arange(low + 0.03, top - 0.14, 0.055):
+            md.add(screw((at(z) - 0.0005, sd * (half(z) - 0.017), z), (-1, 0, 0.176), 0.0036))
+    return md
 
 
 def mirrors():
@@ -404,4 +428,8 @@ def placards():
         n = np.cross(slope, up)
         n *= -np.sign(n[1]) / np.linalg.norm(n)
         out.append(('sill_' + side, 'cockpit_canopy', flip(_rail(s, 0.63, 0.0268) + n * 0.0012), sd * flip(slope) / np.linalg.norm(slope) * 0.112, flip(up) / np.linalg.norm(up) * 0.0205))
+    s = (5.752 + 6.085) / 2 - 0.004                                                           # the chart in front in the pocket on the left
+    left = np.array([1, -1, 1])
+    slope, up = wall(s + 0.09, 0.2) - wall(s - 0.09, 0.2), wall(s, 0) - wall(s, 1)
+    out.append(('chart', None, (wall(s, 0.20, 0.0215)) * left, -slope / np.linalg.norm(slope) * left * 0.170, up / np.linalg.norm(up) * left * 0.076))
     return out

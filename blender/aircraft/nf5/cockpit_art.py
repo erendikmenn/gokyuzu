@@ -404,6 +404,23 @@ def fittings():
             label(pen, (ww * 0.5, hh * 0.5), 'L/G DOWN' if name == 'EMER GEAR' else name, hh * 0.53, (27, 28, 25))
             if h > w:
                 tile = tile.transpose(Image.Transpose.ROTATE_270)
+        elif name == 'chart':
+            # folded flying chart: land, water, height lines, a grid and the pencilled route
+            tile = Image.new('RGB', (w, h), (112, 109, 92))
+            d = ImageDraw.Draw(tile)
+            d.polygon([(0, h), (0, h * .55), (w * .20, h * .42), (w * .38, h * .66), (w * .60, h * .58), (w * .72, h)], fill=(84, 103, 108))
+            for k in range(7):
+                x, y, r = rng.uniform(w * .3, w), rng.uniform(0, h * .6), rng.uniform(8, 24)
+                for q in (1.0, 0.66, 0.36):
+                    d.ellipse((x - 1.6 * r * q, y - r * q, x + 1.6 * r * q, y + r * q), outline=(96, 80, 60))
+            for x in range(20, w, 40):
+                d.line((x, 0, x, h), fill=(74, 76, 74))
+            for y in range(14, h, 36):
+                d.line((0, y, w, y), fill=(74, 76, 74))
+            d.line((14, h * .30, w * .45, h * .22, w - 20, h * .52), fill=(120, 36, 30), width=3)
+            for x in (w // 3, 2 * w // 3):                    # folds
+                d.line((x, 0, x, h), fill=(66, 64, 54), width=2)
+                d.line((x + 2, 0, x + 2, h), fill=(134, 131, 114), width=1)
         elif name.startswith('floor'):
             # Rolled, anti-slip metal. Heel scuffing follows the pedal travel.
             for y in range(-20, h + 16, 16):
@@ -498,14 +515,23 @@ def fittings():
                 )
                 label(d, (w * 0.49, h * 0.72), 'LOCK     |     INDEX     |     RELEASE', 21, DULL)
             else:
-                # white plate, red heading, black print
+                # white plate; on the right the warning of the photographs, shortened, with its two arrows; the left one is an estimate
+                red, ink = (150, 30, 25), (32, 34, 35)
                 d.rounded_rectangle((0, 0, w - 1, h - 1), 12, fill=(196, 194, 183), outline=(120, 120, 112), width=5)
-                label(d, (w / 2, h * 0.185), 'CAUTION', 62, (158, 30, 24))
-                d.line((60, h * 0.33, w - 60, h * 0.33), fill=(158, 30, 24), width=4)
-                ink = (32, 34, 35)
-                for k, text in enumerate(('CANOPY MUST BE CLOSED AND LOCKED', 'BEFORE ENGINE RUN-UP.  PUSH LEVER', 'FULLY FORWARD, CHECK HOOKS ENGAGED') if leftside else
-                                         ('PRESSURIZED LINE.  DO NOT OPEN', 'FITTINGS WITH SYSTEM UNDER LOAD.', 'RELEASE PRESSURE AT SERVICE VALVE')):
-                    label(d, (w / 2, h * (0.47 + 0.165 * k)), text, 34, ink)
+                label(d, (w / 2, h * 0.165), 'CAUTION', 58, red)
+                if leftside:
+                    for k, text in enumerate(('CANOPY MUST BE CLOSED AND LOCKED', 'BEFORE ENGINE RUN-UP')):
+                        label(d, (w / 2, h * (0.44 + 0.20 * k)), text, 36, ink)
+                else:
+                    for k, text in enumerate(('DO NOT MOVE CANOPY HANDLE AFT', 'ABOVE 50 KNOTS')):
+                        label(d, (w / 2, h * (0.38 + 0.165 * k)), text, 37, red)
+                    y0, y1 = h * 0.66, h * 0.93
+                    for x, sd, text in ((w * .34, -1, 'CLOSED'), (w * .66, 1, 'OPEN')):
+                        d.rectangle((x - 78, y0, x + 78, y1), outline=ink, width=5)
+                        label(d, (x, (y0 + y1) / 2), text, 33, ink)
+                        tip = x + sd * 150
+                        d.line((x + sd * 78, (y0 + y1) / 2, tip - sd * 20, (y0 + y1) / 2), fill=ink, width=8)
+                        d.polygon([(tip, (y0 + y1) / 2), (tip - sd * 30, y0 + 14), (tip - sd * 30, y1 - 14)], fill=ink)
                 for x in (23, w - 24):
                     for y in (24, h - 24):
                         screw(d, x, y, 8)

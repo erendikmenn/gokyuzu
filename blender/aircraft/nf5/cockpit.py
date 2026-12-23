@@ -406,7 +406,7 @@ def seat():
     back((5.954, 0, 2.354), (0.108, 0.296, 0.220), 0.033, 0.021, SEAT)
     back((5.896, 0, 2.349), (0.052, 0.256, 0.165), 0.021, 0.011, PAD)
     for sd in (-1, 1):
-        back((6.015, sd * 0.207, 2.011), (0.041, 0.028, 0.883), 0.010, 0.004, METAL)
+        back((6.015, sd * 0.207, 2.011), (0.041, 0.028, 0.883), 0.010, 0.004, DARK)
         back((5.895, sd * 0.088, 1.980), (0.014, 0.050, 0.523), 0.005, 0.003, WEBBING)
         back((5.881, sd * 0.088, 1.944), (0.012, 0.063, 0.045), 0.004, 0.002, METAL)
         md.add(rounded_box((5.782, sd * 0.205, 1.647), (0.422, 0.035, 0.145), 0.015, 0.009), SEAT)
@@ -638,7 +638,7 @@ def art_uv(obj, inserts):
 def build():
     root = U.empty('interior', (0, 0, 0), size=0.3)
     md, covers = instruments()
-    for part in (tub(), panel(), glareshield(), consoles(), seat(), stick_boot(), heel_boards(), FR.fixed()):
+    for part in (tub(), panel(), glareshield(), consoles(), seat(), stick_boot(), heel_boards(), FR.fixed(), FR.bulkhead()):
         md.add(part)
     body, combiner_glass = combiner()
     for part in (body, combiner_glass):
