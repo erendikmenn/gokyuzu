@@ -31,6 +31,10 @@ export const LIGHT_TYPES = [
   [...G, 0.7, 0.3, 0, 0],       // 19 HELI_G
   [...R, 1.8, 0.8, 0, 5],       // 20 OBS_FL
   [...W, 1.1, 0.18, 75, 0],     // 21 EDGE_WD (directional white)
+  // portable ones (portableLights below; put out at night only)
+  [...W, 0.7, 0, 0, 0],         // 22 EDGE_P
+  [...G, 0.7, 0, 75, 0],        // 23 THR_P
+  [...R, 0.7, 0, 75, 0],        // 24 END_P
 ];
 
 // Night model (docs/visual/gece.md "apt"): luminous intensity in the main beam (cd) per type, ICAO Annex 14 / FAA
@@ -39,7 +43,7 @@ export const LIGHT_TYPES = [
 // pixel radius and brightness follow log10(E) (the X-Plane / FlightGear approach: a disc that shrinks to a 1 px dot,
 // then only its alpha falls), instead of a fixed pixel floor that turns every far light into a 7 px blob.
 export const LIGHT_CD = [
-  3000, 3000, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 8, 30, 600, 32, 1500, 800, 250, 30, 30, 1500, 3000,
+  3000, 3000, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 8, 30, 600, 32, 1500, 800, 250, 30, 30, 1500, 3000, 200, 150, 60,
 ];
 
 const VS = /* glsl */`
@@ -155,11 +159,45 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/**
+ * Lamps for the runways that have none at night. Twelve runways of small fields are unlit in the published tables (closed after dark):
+ * whoever starts there at night saw nothing at all. Battery lamps are what such a field puts out for a night flight: white along the
+ * edges every 90 m, green at the threshold, red at the end, a fifteenth of a fixed runway light.
+ * @returns {{x, z, type, heading}[]} metres from the airport's origin
+ */
+export function portableLights(meta, A, runways) {
+  const [ox, oz] = meta.origin, P = A['lights.pos'], T = A['lights.type'], out = [];
+  for (const { ends, width } of runways?.airports?.find((a) => a.icao === meta.icao)?.runways || []) {
+    const [p, q] = ends, L = Math.hypot(q.x - p.x, q.z - p.z), ux = (q.x - p.x) / L, uz = (q.z - p.z) / L, half = width / 2;
+    if (!(L > 0)) continue;
+    let lit = false;
+    for (let i = 0; T && i < T.length && !lit; i++) {
+      if (T[i] !== 0 && T[i] !== 1 && T[i] !== 21) continue;
+      const x = P[3 * i] + ox - p.x, z = P[3 * i + 1] + oz - p.z, along = x * ux + z * uz;
+      lit = along > -80 && along < L + 80 && Math.abs(x * uz - z * ux) < half + 8;
+    }
+    if (lit) continue;
+    const at = (s, off, type, heading = -1) => out.push({ x: p.x + ux * s - uz * off - ox, z: p.z + uz * s + ux * off - oz, type, heading });
+    const n = Math.max(2, Math.round(L / 90)), there = (Math.atan2(ux, -uz) * 180 / Math.PI + 360) % 360, back = (there + 180) % 360;
+    for (let k = 0; k <= n; k++) for (const side of [-1, 1]) at(L * k / n, side * (half + 1), 22);
+    for (let k = 0; k < 6; k++) for (const [s, out_, in_] of [[-1, back, there], [L + 1, there, back]]) {   // (green for who comes in over this end, red for who rolls towards it)
+      at(s, (k / 5 - 0.5) * width, 23, out_); at(s - Math.sign(s) * 0.5, (k / 5 - 0.5) * width, 24, in_);
+    }
+  }
+  return out;
+}
+
 /** Create the light sprites of one airport. A = arrays from <icao>.bin. */
 export function buildLights(meta, A, ctx) {
   const { terrain } = ctx;
   const [ox, oz] = meta.origin;
-  const P = A['lights.pos'], T = A['lights.type'], H = A['lights.hdg'], PR = A['lights.param'], M = A['lights.mode'];
+  let P = A['lights.pos'], T = A['lights.type'], H = A['lights.hdg'], PR = A['lights.param'], M = A['lights.mode'];
+  const own = ctx.nightK > 0 ? portableLights(meta, A, ctx.runways) : [];
+  if (own.length) {
+    const more = (a, C, f) => { const b = new C((a ? a.length : 0) + f.length); if (a) b.set(a); b.set(f, b.length - f.length); return b; };
+    P = more(P, Float32Array, own.flatMap((l) => [l.x, l.z, 0.3])); T = more(T, Uint8Array, own.map((l) => l.type)); H = more(H, Float32Array, own.map((l) => l.heading));
+    PR = more(PR, Float32Array, own.map(() => 0)); M = more(M, Uint8Array, own.map(() => 0));
+  }
   if (!P) return null;
   const n = T.length;
   const iPos = new Float32Array(n * 3), iCol = new Float32Array(n * 4), iDir = new Float32Array(n * 4), iPar = new Float32Array(n * 4);

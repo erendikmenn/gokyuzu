@@ -7,7 +7,7 @@
 // Run: node tests/night.test.mjs (no framework: prints a PASS/FAIL table, exits 1 on failure).
 import * as THREE from 'three';
 import { NIGHTFX, parseNightFx } from '../src/world-sf/night.js';
-import { buildLights } from '../src/world-sf/airports_lights.js';
+import { buildLights, portableLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 import { nightPairError, loadNightGround } from '../src/world-sf/night_ground.js';
 import { materialKey } from '../src/core/node-ports.js';
@@ -34,6 +34,20 @@ check('apt: day → apt-lights', keyOf({ nightK: 0, renderer: {} }) === 'apt-lig
   // the day / nightfx=0 program keeps the staging beam expression (no epsilon outside APT_NIGHT)
   const legacy = day.vertexShader.split('#else').slice(1).join('#else');
   check('apt day: staging beam expression', /float c = dot\(normalize\(vec3\(toCam\.x, 0\.0, toCam\.z\)\), d\);/.test(legacy));
+}
+
+// ---- a runway whose field has no lights: battery lamps at night, none by day, none where fixed ones stand
+{
+  const ends = [{ x: 1000, z: 0 }, { x: 1000, z: -900 }], field = { origin: [900, 100], icao: 'DARK', radius: 100 }, runways = { airports: [{ icao: 'DARK', runways: [{ ends, width: 40 }] }] };   // (to the north)
+  const L = portableLights(field, {}, runways), of = (t) => L.filter((l) => l.type === t), world = (l) => [l.x + 900, l.z + 100];
+  check('dark runway: white along both edges, ends green and red', L.length === 46 && of(22).length === 22 && of(23).length === 12 && of(24).length === 12 && of(22).every((l) => Math.abs(Math.abs(world(l)[0] - 1000) - 21) < 1e-6), `${L.length}`);
+  const south = of(23).filter((l) => world(l)[1] > -450);
+  check('dark runway: green shines at who comes in over that end, red at who rolls towards it', south.length === 6 && south.every((l) => Math.abs(l.heading - 180) < 1e-6) && of(24).filter((l) => world(l)[1] > -450).every((l) => Math.min(l.heading, 360 - l.heading) < 1e-6));
+  const count = (nightK, arrays = {}, runs = runways) => buildLights(field, arrays, { terrain, nightK, renderer: {}, runways: runs })?.geometry.instanceCount ?? 0;
+  const edge = { ...A, 'lights.pos': new Float32Array([121, -400, 0, 10, 0, 0]) };
+  check('dark runway: at night only, on top of the other lamps of the field', count(1) === 46 && count(0) === 0 && count(1, A) === 48 && count(0, A) === 2 && count(1, edge) === 2, [count(1), count(0), count(1, A), count(1, edge)].join());
+  const g = buildLights(field, A, { terrain: { getHeight: () => 5 }, nightK: 1, renderer: {}, runways }).geometry.attributes;
+  check('dark runway: on the ground, dimmer than a fixed runway light, nothing by day', Math.abs(g.iPos.getY(5) - 5.3) < 1e-5 && g.iCd.getX(5) * 10 < g.iCd.getX(0) && g.iPar.getW(5) === 0);
 }
 
 // ---- terrain: 4 combinations of ground / water
