@@ -44,6 +44,7 @@ export async function openMission(id, o = {}) {
   const { page } = L; L.failed = []; L.late = [];
   page.on('requestfailed', (r) => { if (!HARMLESS.test(r.url()) && !/ABORTED/.test(r.failure()?.errorText || '')) L.failed.push(`${r.failure()?.errorText} ${new URL(r.url()).pathname}`); });
   page.on('request', (r) => { if (L.flying && !HARMLESS.test(r.url())) { const p = new URL(r.url()).pathname; if (!/terrain|city|imagery|trees|roads|\/map\//.test(p)) L.late.push(p); } });
+  if (o.before) await o.before(page);   // (a probe's own routes)
   await page.addInitScript(pilotScript({ dt: rate === 1 ? 0 : 1 / 30 }));
   const q = new URLSearchParams({ map: o.map || 'tr', mission: id, telemetry: '0' });
   if (o.quality) q.set('quality', o.quality); if (o.pr) q.set('pr', o.pr); if (o.day) q.set('daily', o.day); if (o.night) q.set('night', '1');
