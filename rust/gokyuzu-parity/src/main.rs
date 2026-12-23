@@ -16,7 +16,7 @@ mod world;
 use gokyuzu_fdm::failures::{FailCause, FailInput, Kind};
 use gokyuzu_fdm::fixedwing::{Action, FixedWing, Input, ResetOpts, Start};
 use gokyuzu_fdm::json::{self, Json};
-use gokyuzu_fdm::weather::WeatherCfg;
+use gokyuzu_fdm::weather::{CloudsCfg, WeatherCfg, CLOUD_KINDS};
 use std::path::{Path, PathBuf};
 
 fn action(s: &str) -> Option<Action> {
@@ -137,7 +137,7 @@ fn run(path: &Path, verbose: bool) -> Report {
                 fw.set_weather(if c.is_null() { None } else {
                     Some(WeatherCfg::normalized(c.f_or("windFromDeg", 0.0), c.f_or("windKt", 0.0), c.f_or("gustKt", 0.0),
                         c.f_or("turbulence", 0.0), c.f_or("oatDevC", 0.0), c.f_or("seed", 0.0)))
-                });
+                }, clouds(c));
             }
             // assisted flight
             "setAssist" => { fw.set_assist(op.get("on").truthy()); }
@@ -189,6 +189,16 @@ fn run(path: &Path, verbose: bool) -> Report {
     let last = rec.get("ops").as_arr().last().unwrap();
     rep.crashed = (jnum(last.get("s").at(ci)) != 0.0, fw.crashed);
     rep
+}
+
+/// The clouds of a recorded weather (weather.js `clouds`), None without them.
+pub fn clouds(c: &Json) -> Option<CloudsCfg> {
+    let k = c.get("clouds");
+    if k.is_null() { return None; }
+    let kind = CLOUD_KINDS.iter().position(|n| Some(*n) == k.s("kind"))? as i32 + 1;
+    let mut d = Vec::new();
+    if let Json::Arr(a) = k.get("keepClear") { for p in a { for f in ["x", "z", "r", "y"] { d.push(p.f_or(f, 0.0)); } } }
+    CloudsCfg::new(kind, k.f_or("seed", 0.0) as i32, CloudsCfg::places(&d))
 }
 
 fn main() {

@@ -129,7 +129,7 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
                 hm.set_weather(if c.is_null() { None } else {
                     Some(gokyuzu_fdm::weather::WeatherCfg::normalized(c.f_or("windFromDeg", 0.0), c.f_or("windKt", 0.0), c.f_or("gustKt", 0.0),
                         c.f_or("turbulence", 0.0), c.f_or("oatDevC", 0.0), c.f_or("seed", 0.0)))
-                });
+                }, crate::clouds(c));
             }
             "cmd" => { hm.command(action(op.s("a").unwrap())); }
             "inject" => {

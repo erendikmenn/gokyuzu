@@ -15,13 +15,14 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
 import { FW_ASSIST, fwAssistFields, assistEvent } from './assist-scenarios.mjs';
 import { FW_ROUTE, fwRouteFields, routeApi } from './route-scenarios.mjs';
+import { stormAhead } from './storms.mjs';
 import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 
 const ROOT = new URL('../../../', import.meta.url);
 const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FW = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f4'];
-const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures', 'ceiling', 'wind-takeoff', 'wind-climb', 'wind-landing'];
+const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures', 'ceiling', 'wind-takeoff', 'wind-climb', 'wind-landing', 'storm', 'rain-landing'];
 
 const args = process.argv.slice(2);
 const outDir = args.shift();
@@ -291,6 +292,25 @@ const S = {
     r.weather({ windFromDeg: 60, windKt: 15, turbulence: 'light', oatDevC: -10, seed: 7 });
     S.landing(r, spec);
   },
+  // the air of the clouds (weather.js `clouds`): through a thunderstorm at 21,000 ft on the autopilot, again low through its rain and its
+  // microburst by hand, the clouds off in the air
+  storm(r, spec) {
+    const s = stormAhead(1);
+    r.weather({ clouds: s.clouds });
+    r.reset({ ...s.start(9000), altitude: 6400 }, {});
+    const inp = input({ throttle: isFighter(spec) ? 0.6 : 0.85 });
+    r.command('autopilot');
+    r.fly(60, inp);
+    r.reset({ ...s.start(6000, true), altitude: 700 }, {});
+    r.fly(35, inp, (t, f, inp) => { inp.pitch = pitchStick(f, 4); inp.roll = rollStick(f, 0); });
+    r.weather(null);
+    r.fly(5, inp, (t, f, inp) => { inp.pitch = pitchStick(f, 4); inp.roll = rollStick(f, 0); });
+  },
+  // a day of rain with the airport under it: the 'landing' pilot, a wet runway
+  'rain-landing'(r, spec) {
+    r.weather({ clouds: { kind: 'yagmur', seed: 2, keepClear: [{ x: 0, z: -2000, r: 14000, y: ELEV }] } });
+    S.landing(r, spec);
+  },
   // airborne at 2000 m: engine failure, fire + emergency handle, hydraulic loss, gear failure + alternate extension,
   // relight attempt; a pilot holding wings level / altitude throughout
   failures(r, spec) {
@@ -329,6 +349,6 @@ for (const id of IDS) {
   for (const sc of SCS) {
     if (sc in FW_ROUTE) { if (pick.ac.length || ROUTE_AC[sc].includes(id)) record(id, sc, SF_RUNWAYS, FW_ROUTE[sc]); }
     else if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
-    else record(id, sc, sc === 'landing' || sc === 'wind-landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
+    else record(id, sc, sc === 'landing' || sc === 'wind-landing' || sc === 'rain-landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
   }
 }
