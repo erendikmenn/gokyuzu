@@ -96,7 +96,7 @@ async function trees({ answer = () => treeTile(100), low = null, raise = 0 }) {
   net.files.clear(); net.log.length = 0; net.delay = 2000;
   net.files.set('low/0_0.bin', () => treeTile(30)); net.files.set('trees/0_0.bin', answer);
   net.files.set('trees.json', { size: 1000, species: ['oak'], tiles: [{ i: 0, j: 0, n: 100 }], refHeight: { oak: 10 } });
-  const t = await createCityTrees({ quality: { id: 'low', deviceClass: 'phone', treeDensity: low || 1, treeDistance: 1 }, assets: 'http://localhost/a/', base: 'http://localhost/a/city/', getH: () => 0, indexUrl: 'http://localhost/a/city/trees.json',
+  const t = await createCityTrees({ quality: { id: 'low', deviceClass: 'software', treeDensity: low || 1, treeDistance: 1 }, assets: 'http://localhost/a/', base: 'http://localhost/a/city/', getH: () => 0, indexUrl: 'http://localhost/a/city/trees.json',
     packs: low ? { city: { treesLow: [{ dir: 'low', density: 0.3, tiles: 1, trees: 100 }] } } : {},
     loader: { gltf: { loadAsync: async () => { const s = new THREE.Group(); for (const l of [0, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()); m.name = `oak_lod${l}`; s.add(m); } return { scene: s }; } } } });
   const cam = new THREE.OrthographicCamera(-2000, 2000, 2000, -2000, 1, 5000); cam.position.set(200, 1000, 200); cam.lookAt(200, 0, 199.99); cam.updateMatrixWorld(true);
