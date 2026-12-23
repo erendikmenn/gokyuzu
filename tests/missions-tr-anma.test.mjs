@@ -63,7 +63,7 @@ const { from, heading, end, onFinal } = await import('../src/missions/tr/geo.js'
 const { clamp, KT } = await import('../src/missions/util.js');
 
 // ---- the flights -----------------------------------------------------------------------------------------------------
-const HANDS = { good: {}, beginner: { lag: 0.45, weave: 45 } };
+const HANDS = { good: {}, beginner: { lag: 0.7, weave: 150, drift: 30, land: { lag: 0.4, off: -2, weave: 22, feet: false } } };   // (late, coarse, off the line and off the speed)
 const PILOTS = createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal, heading, clamp, KT, heartLine });
 const world = trWorld({ fields: ['LTBA', 'LTBI', 'LTAF', 'LTBL', 'LTFH'] });
 const seen = (r) => `${brief(r)}${r.says.length > 1 ? ` · ${r.says.join(' / ')}` : ''}${r.result.score ? ` · ${JSON.stringify(r.rows)}` : ''}`;
@@ -72,11 +72,13 @@ for (const [who, hands] of Object.entries(HANDS)) {
   const good = who === 'good';
   /** One flight; `also(r, m)` → [what else must hold, what to say about it]. */
   const flight = (id, secs, also = () => [true, ''], watch = null) => part(id, async () => {
-    const m = buildMission(id), fly = PILOTS[id](m, hands), r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => fly(f, inp, rt, t), watch });
+    const m = buildMission(id), fly = PILOTS[id](m, hands); let red = 0;
+    const r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (f.warnings.stall) red += 1 / 60; }, watch });
     const [ok, say] = also(r, m);
-    // a tribute ends well for everyone, without points; a holiday's flight: three stars for good hands, one or two for late ones
-    const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (m.stars === 'landing' ? (good ? 2 : 1) : good ? 3 : 2);
-    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery, `${seen(r)}${say ? ` · ${say}` : ''}`);
+    // a tribute ends well for everyone, without points; a holiday's flight: three stars for good hands, at least one for late ones
+    const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (good ? 3 : 1);
+    // (and quietly: no red word on the screen in a tribute that is flown as it asks)
+    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery && (!m.tribute || !good || red < 0.5), `${seen(r)}${say ? ` · ${say}` : ''}${red ? ` · stall warning for ${red.toFixed(1)} s` : ''}`);
   });
   const clear = (secs, free) => (r) => [r.result.time < secs && r.low.free > free, ''];
   await flight('tr-sehitler-abidesi', 200, clear(120, 90));
