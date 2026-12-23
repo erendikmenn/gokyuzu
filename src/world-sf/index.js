@@ -190,7 +190,6 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       if (ctx.playable && prewarmGroup && prewarmGroup.visible) prewarmGroup.visible = false;
       if (ctx.playable && queue && (sweepIn -= dt) <= 0) {   // (programs linked behind the loading screen or by a layer itself, not drawn yet)
         sweepIn = 1;
-        if (renderer.isWebGLRenderer) renderer.debug.checkShaderErrors = false;   // (warm-queue.js reports a failed link)
         queue.sweep();
       }
       // remaining stand-ins: one at a time when the camera gets within 20 km of a landmark they stand in for

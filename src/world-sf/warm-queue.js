@@ -36,7 +36,7 @@ export function createWarmQueue(renderer, { active, textures, wait = (ms) => new
   const gl = () => renderer.getContext(), lost = () => gl().isContextLost();
   const usable = () => active() && renderer.isWebGLRenderer && !!renderer.properties;
   /** A program's first use. three's own check reads three logs back before the uniforms, each a wait of its own; it is off
-   *  in flight (world index.js), a link that failed is reported here. */
+   *  (main.js), a link that failed is reported here. */
   function use(p) {
     p.__warm = true;
     p.getUniforms();
