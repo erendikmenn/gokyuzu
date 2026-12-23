@@ -38,8 +38,11 @@ function createTilt() {
     // device → screen axes (screen x right, y up, z out of the glass) for the current screen rotation
     const a = screenAngle() * DEG, ca = Math.cos(a), sa = Math.sin(a);
     const sx = dx * ca - dy * sa, sy = dx * sa + dy * ca;
-    roll = Math.atan2(sx, -sy);                         // steering-wheel angle, + = rotated clockwise
-    pitch = Math.atan2(-dz, Math.hypot(sx, sy));        // + = screen facing further up (top edge away from you)
+    // The glass nearly flat (in the lap) or facing down (held over the head in bed) has no "down" of its own: there the steering-wheel angle
+    // jumped by half a turn and was the wrong way round. Below 60° from upright both are what they always were (up = 1, -sy > 0.5).
+    const plane = Math.hypot(sx, sy), up = Math.max(-1, Math.min(1, -sy / 0.35));
+    roll = Math.atan2(sx, Math.max(-sy, 0.5));                                     // steering-wheel angle, + = rotated clockwise
+    pitch = Math.atan2(-dz, up * plane - sy * (1 - Math.abs(up)));                 // + = screen facing further up (top edge away from you)
     have = true; lastAt = performance.now();
     if (calibrateNext) { calibrateNext = false; roll0 = roll; pitch0 = pitch; sRoll = 0; sPitch = 0; }
   }
