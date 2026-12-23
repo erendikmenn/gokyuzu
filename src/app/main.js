@@ -59,6 +59,7 @@ import { createTouchControls } from '../ui/touch.js';          // mobile hook: o
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
 import { compileShadows } from '../core/shadow-programs.js';
+import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
@@ -119,6 +120,7 @@ if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (th
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
+const lightsOnce = backend.isNode || params.get('once') === '0' || switchedOff('lights', detectDevice()) ? null : sendLightsOnce(renderer);   // (?once=0: three hands the lights over with every program change)
 // (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
 if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) textureEncoder(renderer, quality).catch(() => {});
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
@@ -250,6 +252,7 @@ const state = { world: null, def: null, rig: null, flight: null, displays: [], p
 state.input = input;
 state.onboarding = onboarding;   // test hook
 window.__game = state;
+state.lightsOnce = lightsOnce;   // (test hook: .on)
 state.simHost = simHost;   // test hook (sim split)
 // navigation hook: one route for the session (kept across resets and aircraft changes; the flight model flies it with
 // its autopilot), the big map over the running game (J or a click on the minimap), the route on the minimap
