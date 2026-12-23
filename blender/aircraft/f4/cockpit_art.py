@@ -550,9 +550,9 @@ def arch(p):
 
 
 def box(p):
-    S = Sheet(p, (50, 53, 55), 81)
-    S.box(-.140, -.108, .140, .108, None, (30, 31, 33), .0012, .004)
-    for x in (-.130, .130):
+    S = Sheet(p, (150, 155, 158), 81, .4)
+    S.box(-.136, -.108, .136, .108, None, (70, 73, 75), .0012, .004)
+    for x in (-.129, .129):
         for i in range(6):
             S.screw(x, -.095 + i * .038, .0030)
     for x in (-.119, .119):
@@ -583,19 +583,202 @@ def mirror(p):
 
 
 def pad(p):
-    S = Sheet(p, (92, 97, 76), 85, 3)
+    S = Sheet(p, (164, 166, 128), 85, .4)
     for i in range(5):
         x = -.078 + i * .039
         S.line([(x, -.068), (x, .068)], (40, 43, 32), .0022)
-        S.line([(x + .0018, -.068), (x + .0018, .068)], (92, 96, 76), .0008)
+        S.line([(x + .0018, -.068), (x + .0018, .068)], (184, 186, 146), .0008)
     S.box(-.095, -.067, .095, .067, None, (40, 43, 32), .0022, .010)
-    S.text(0, .054, 'MARTIN-BAKER  MK H7', .0070, (160, 156, 132))
+    S.text(0, .054, 'MARTIN-BAKER  MK H7', .0070, (52, 54, 42))
     S.scuff(87, 50, 18)
     return S.done()
 
 
+def stitch(S, pts, tone, step=.0042, w=.0009):
+    """A seam: the cloth drawn in along the line, the thread on it."""
+    S.line(pts, tuple(int(v * .42) for v in tone), w * 2.6)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(1, round(math.hypot(x1 - x0, y1 - y0) / step))
+        for i in range(n):
+            a, b = (i + .18) / n, (i + .80) / n
+            S.line([(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a), (x0 + (x1 - x0) * b, y0 + (y1 - y0) * b)], tuple(min(255, int(v * 1.30)) for v in tone), w)
+
+
+def box_side(p):
+    """Side of the head box: metal edge with its rivets, padded cover in ribs sewn on it, webbing with a buckle. Light colours: the
+    gun beam stands close beside it and keeps it in the shade."""
+    left = p.name == 'hs_L'
+    m = 1 if left else -1                                         # x runs aft on the left side, ahead on the right
+    S = Sheet(p, (170, 174, 177), 86, .4)
+    P = [(-.058, -.108), (.032, -.108), (.050, .080), (.022, .104), (-.044, .104), (-.058, .084)]
+    P = [(m * x, y) for x, y in P]
+    c = np.mean(P, 0)
+    grow = lambda e: [tuple(c + (np.array(q) - c) * (1 + e / np.linalg.norm(np.array(q) - c))) for q in P]
+    S.poly(grow(.0040), (30, 31, 32))
+    tone = np.array((172, 167, 130))
+    y0, y1, n = -.108, .104, 5
+    rows = 150
+    for i in range(rows):                                         # ribs: round, their upper halves lighter
+        a, b = y0 + (y1 - y0) * i / rows, y0 + (y1 - y0) * (i + 1.3) / rows
+        t = ((a - y0) / (y1 - y0) * n) % 1
+        f = .60 + .46 * math.sin(math.pi * min(1, t * .9 + .06)) ** .7 + .10 * (t - .5)
+        x0 = min(q for q, _ in P)
+        x1 = max(q for q, _ in P)
+        S.box(x0, a, x1, b, tuple(int(v * f) for v in tone))
+    # what stands over the cover's outline is painted metal again
+    k = Image.new('L', S.size, 255)
+    ImageDraw.Draw(k).polygon([S.xy(*q) for q in grow(.0005)], fill=0)
+    T = Sheet(p, (170, 174, 177), 86, .4)
+    T.poly(grow(.0040), (30, 31, 32))
+    S.im.paste(T.im, mask=k)
+    S.d = ImageDraw.Draw(S.im)
+    for i in range(1, n):
+        y = y0 + (y1 - y0) * i / n
+        x0, x1 = sorted((m * -.0555, m * (.032 + (y + .108) / .188 * .018 - .003)))
+        stitch(S, [(x0, y), (x1, y)], tone)
+    inner = grow(-.0050)
+    stitch(S, inner + inner[:1], tone)
+    x = m * -.018                                                 # webbing over the cover, buckle, press stud
+    S.box(x - .0135, -.112, x + .0135, .108, (84, 78, 58))
+    S.box(x - .0125, -.112, x + .0125, .108, (178, 167, 132))
+    for e in (-.0095, .0095):
+        stitch(S, [(x + e, -.110), (x + e, .106)], (164, 153, 120), .0038, .0007)
+    S.box(x - .0170, -.020, x + .0170, .004, (40, 41, 42), r=.002)
+    S.box(x - .0160, -.019, x + .0160, .003, (214, 217, 215), (120, 123, 122), .0008, .002)
+    S.box(x - .0115, -.0125, x + .0115, -.0035, (46, 45, 38))
+    S.bare(x, .000, .003, 180)
+    S.disc(x, .060, .0050, (52, 53, 52)); S.disc(x, .060, .0042, (150, 152, 150)); S.disc(x + .0006, .0608, .0022, (178, 180, 176))
+    S.box(m * .020 - .0125, .058, m * .020 + .0125, .071, (170, 34, 28), (214, 208, 196), .0007, .001)
+    S.text(m * .020, .0645, 'DİKKAT', .0062, (236, 232, 220), face=1)
+    edge = [(-.069, y) for y in np.linspace(-.118, .082, 9)] + [(x, -.120) for x in (-.045, -.020, .005, .030)] + [(.0425 + (y + .118) * .087, y) for y in np.linspace(-.105, .080, 7)] + [(x, .1155) for x in (-.040, -.012, .016)]
+    S.rivets([(m * x, y) for x, y in edge], .0022, (196, 200, 201))
+    S.grime(90 + left, .30)
+    return S.done()
+
+
+def ribs(S, x0, y0, x1, y1, n, tone, across=True):
+    """Padding between seams: each rib round, light above and dark in the seam."""
+    m = 40
+    for i in range(n * m):
+        t = (i + .5) / m % 1
+        f = .66 + .40 * math.sin(math.pi * min(1, t * .92 + .05)) ** .7 + (.08 * (t - .5) if across else 0)
+        c = tuple(min(255, int(v * f)) for v in tone)
+        a, b = i / (n * m), (i + 1.3) / (n * m)
+        S.box(*((x0, y0 + (y1 - y0) * a, x1, y0 + (y1 - y0) * b) if across else (x0 + (x1 - x0) * a, y0, x0 + (x1 - x0) * b, y1)), c)
+
+
+def studs(S, pts, r=.0043):
+    for x, y in pts:
+        S.disc(x, y, r * 1.2, (56, 56, 46))
+        S.disc(x, y, r, (138, 138, 130))
+        S.disc(x + r * .14, y + r * .18, r * .5, (172, 172, 164))
+        S.bare(x, y, r * .95, 170)
+
+
+def pack(p):
+    """Parachute pack: olive canvas, piped edge, flap with press studs, the shoulder straps that come out over it."""
+    tone = (164, 162, 122)
+    S = Sheet(p, tone, 92, .4)
+    w, h = p.w / 2, p.h / 2
+    K = L.SOFT['pack']
+    y1 = -h + K.n0                                                # where the front begins to curl over
+    rng = np.random.default_rng(93)
+    for _ in range(30):                                           # creases, across where the cloth turns the corners
+        x, y = rng.choice([-1, 1]) * rng.normal(K.f + .02, .035), rng.uniform(-h, h)
+        l, d = rng.uniform(.010, .034), rng.normal(0, .004)
+        S.line([(x - l / 2, y - d), (x, y), (x + l / 2, y + d)], tuple(int(v * .90) for v in tone), .0020)
+        S.line([(x - l / 2, y - d + .0016), (x, y + .0016), (x + l / 2, y + d + .0016)], tuple(int(v * 1.06) for v in tone), .0016)
+    for x in (-K.f - K.r * .8, K.f + K.r * .8):                   # seams up the corners
+        for e in (-.0042, .0042):
+            stitch(S, [(x + e, -h), (x + e, h)], tone)
+        S.line([(x, -h), (x, h)], (66, 66, 48), .0016)
+    for y in (y1 + .012, y1 + .021):                              # double seam round the upper edge, piping between
+        stitch(S, [(-w, y), (w, y)], tone)
+    S.line([(-w, y1 + .0165), (w, y1 + .0165)], (74, 72, 52), .0052)
+    S.line([(-w, y1 + .0172), (w, y1 + .0172)], (164, 160, 124), .0026)
+    S.line([(-w, y1 - .012), (w, y1 - .012)], (58, 58, 44), .0018)       # lower edge of the flap
+    stitch(S, [(-w, y1 - .006), (w, y1 - .006)], tone)
+    studs(S, [(x, y1 - .001) for x in (-.222, -.160, -.118, .118, .160, .222)])
+    straps(S, -h, h)
+    S.grime(95, .30)
+    v = (np.arange(S.size[1]) + .5) / S.size[1] * p.h             # the top lies in the sun, the front in the shade of the head box
+    k = np.interp(v, [0, K.top + K.n1 * .3, K.top + K.n1 * .9], [.64, .69, 1.0])
+    S.im = Image.fromarray(np.uint8(np.asarray(S.im, float) * k[:, None, None]))
+    return S.done()
+
+
+def straps(S, y0, y1):
+    for x in (-.076, .076):
+        S.box(x - .0245, y0, x + .0245, y1, (70, 67, 50))
+        S.box(x - .0225, y0, x + .0225, y1, (174, 164, 128))
+        for e in (-.0185, .0185):
+            stitch(S, [(x + e, y0), (x + e, y1)], (162, 152, 118), .0040, .0008)
+
+
+def back(p):
+    """Cushion of the back: ribs of canvas in a plain border, shoulder straps down over it with their adjusters."""
+    tone = (176, 173, 132)
+    S = Sheet(p, tone, 96, .4)
+    w, h = p.w / 2, p.h / 2
+    K = L.SOFT['back']
+    a, y0, y1 = K.f - .004, -h + .030, -h + K.n0 - .012
+    ribs(S, -a, y0, a, y1, 9, tone)
+    for i in range(10):
+        y = y0 + (y1 - y0) * i / 9
+        stitch(S, [(-a, y), (a, y)], tone, .0050, .0010)
+    for x in (-a, a):
+        S.line([(x, -h), (x, h)], (70, 69, 50), .0040)
+        S.line([(x + .0004, -h), (x + .0004, h)], (164, 160, 124), .0020)       # piping
+        stitch(S, [(x + math.copysign(.0065, x), -h), (x + math.copysign(.0065, x), h)], tone, .0050, .0010)
+    y = -h + K.n0 + K.n1 * .5
+    S.line([(-w, y), (w, y)], (70, 69, 50), .0050)
+    S.line([(-w, y + .0006), (w, y + .0006)], (164, 160, 124), .0026)
+    straps(S, -h + .060, h)
+    for x in (-.076, .076):                                       # adjusters, ends of the straps
+        for y in (.165, -h + .075):
+            S.box(x - .0290, y - .017, x + .0290, y + .017, (44, 45, 44), r=.004)
+            S.box(x - .0275, y - .0155, x + .0275, y + .0155, (160, 162, 160), (92, 94, 93), .0012, .004)
+            S.box(x - .0205, y - .0050, x + .0205, y + .0050, (56, 54, 44))
+            S.bare(x - .022, y + .010, .004, 180)
+            S.bare(x + .022, y - .010, .004, 180)
+    S.grime(98, .30)
+    return S.done()
+
+
+def rear(p):
+    """Bulkhead behind the seat: riveted sheet with stiffeners, an access door, clips of the pipes that run up it."""
+    S = Sheet(p, (104, 110, 114), 101, .4)
+    w, h = p.w / 2, p.h / 2
+    dark, light = (52, 55, 58), (142, 149, 153)
+    for x in (-.30, -.115, .155, .33):                            # upright stiffeners: hat sections
+        S.box(x - .017, -h, x + .017, h, (120, 127, 131))
+        S.box(x - .017, -h, x - .011, h, light)
+        S.box(x + .011, -h, x + .017, h, (74, 79, 82))
+        for e in (-.024, .024):
+            S.line([(x + e, -h), (x + e, h)], dark, .0012)
+            S.rivets([(x + e * .86, y) for y in np.arange(-h + .015, h, .030)], .0026, (128, 134, 138))
+    for y in (.150, -.040):                                       # cross member over them
+        S.box(-w, y - .017, w, y + .017, (124, 131, 135))
+        S.box(-w, y + .011, w, y + .017, light)
+        S.box(-w, y - .019, w, y - .012, (66, 70, 73))
+        S.rivets([(x, y) for x in np.arange(-w + .012, w, .028)], .0028, (134, 140, 144))
+    S.box(-.080, -.012, .118, .124, (112, 118, 122), dark, .0016, .010)      # door
+    for x in (-.068, .019, .106):
+        for y in (0, .112):
+            S.quarter(x, y, .0060)
+    S.box(-.020, .040, .058, .078, (196, 192, 176), (40, 40, 40), .0010, .002)
+    for i, l in enumerate((.060, .048, .056)):
+        S.box(-.012, .068 - i * .010, -.012 + l, .0705 - i * .010, (70, 70, 66))
+    for y in (h - .004, -h + .004):
+        S.box(-w, y - .004, w, y + .004, dark)
+    S.chips([(-w, .133), (0, .133), (w, .133)], 60, 102, .0030)
+    S.scuff(103, 24, 22)
+    S.grime(104, .28)
+    return S.done()
+
+
 DRAW = {'arch': arch, 'box': box, 'pad': pad, 'main': main_panel, 'mfd': mfd, 'ufc': ufc, 'slot': slot, 'sub_L': sub_l, 'sub_R': sub_r, 'ped': ped, 'con_L': console, 'con_R': console,
-        'wall_L': wall, 'wall_R': wall, 'sill_L': sill, 'sill_R': sill, 'beam_L': beam, 'beam_R': beam, 'pedal': pedal, 'mirror': mirror}
+        'wall_L': wall, 'wall_R': wall, 'sill_L': sill, 'sill_R': sill, 'beam_L': beam, 'beam_R': beam, 'pedal': pedal, 'mirror': mirror, 'hs_L': box_side, 'hs_R': box_side, 'pack': pack, 'back': back, 'rear': rear}
 
 
 def cloth(n=256):

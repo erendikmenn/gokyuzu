@@ -45,7 +45,7 @@ PAINT = {'grey': ((88, 91, 95), .80, 0, .9), 'case': ((27, 29, 31), .72, 0, .8),
          'red': ((148, 24, 20), .42, 0, .3), 'yellow': ((186, 140, 26), .62, 0, .9), 'amber': ((196, 122, 34), .4, 0, 0), 'green': ((48, 128, 66), .4, 0, 0),
          'rubber': ((24, 24, 24), .72, 0, 0), 'cable': ((58, 56, 50), .66, 0, 0), 'cord': ((150, 140, 116), .70, 0, 0), 'canvas': ((112, 112, 96), .92, 0, 0), 'thread': ((92, 92, 86), .9, 0, 0),
          'wall': ((72, 77, 81), .82, 0, .6), 'side': ((92, 98, 103), .74, 0, 1), 'beam': ((132, 139, 145), .70, 0, 1), 'strut': ((122, 128, 132), .52, .15, .5), 'floor': ((50, 53, 55), .7, 0, .5), 'trough': ((78, 82, 84), .75, .2, 1),
-         'seat': ((62, 65, 67), .78, 0, 0), 'cushion': ((62, 66, 50), .92, 0, 0), 'strap': ((124, 116, 90), .9, 0, 0), 'stripes': ((206, 164, 34), .70, 0, .2), 'console': ((62, 65, 68), .78, 0, .9), 'cockpit': ((84, 90, 95), .80, 0, .3),
+         'seat': ((62, 65, 67), .78, 0, 0), 'frame': ((86, 90, 92), .66, 0, 1), 'frame_f': ((158, 163, 166), .66, 0, 1), 'tube': ((62, 65, 67), .60, 0, .5), 'tube_f': ((110, 114, 116), .60, 0, .5), 'cushion': ((62, 66, 50), .92, 0, 0), 'strap': ((124, 116, 90), .9, 0, 0), 'stripes': ((206, 164, 34), .70, 0, .2), 'console': ((62, 65, 68), .78, 0, .9), 'cockpit': ((84, 90, 95), .80, 0, .3),
          'lens_r': ((92, 18, 15), .22, 0, 0), 'lens_g': ((22, 62, 36), .22, 0, 0), 'lens_a': ((108, 66, 18), .22, 0, 0),
          'dark': ((26, 27, 29), .85, 0, .2), 'glassdark': ((9, 11, 11), .12, 0, 0)}
 
@@ -323,29 +323,79 @@ def hud():
     return out, glass, [corner(a, t, .0010) for a, t in ((-w, 0), (w, 0), (w, 1), (-w, 1))]
 
 
-def seat():
+def seat(F):
+    """Mk H7 as it is seen from its own head rest. Pan and lower handle are the shared ones (aircrew.py); what stands beside and
+    behind the pilot is made here: frame with its bolts, cushion, parachute pack, head box with sewn covers, gun beams."""
     whole, out = aircrew.seat(L.EYE), MD()
     s, _, z = L.EYE
-    group = {m: sorted({i for f, k in zip(whole.faces, whole.mat) if k == m for i in f}) for m in ('red', 'metal', 'stripes')}
-    high = {i for i in group['stripes'] if whole.verts[i, 2] > z - .3}
-    drop = high | set(group['red']) | {i for i in group['metal'] if abs(whole.verts[i, 1]) > .18}
-    keep = [i for i, f in enumerate(whole.faces) if not drop.intersection(f)]
+    V = whole.verts - L.EYE
+    high = lambda f: V[list(f)][:, 2].max()
+    bad = {i for f, m in zip(whole.faces, whole.mat) if m == 'seat' and high(f) > -.60 for i in f}      # frame, head box, beams: whole bodies
+    keep = [i for i, (f, m) in enumerate(zip(whole.faces, whole.mat)) if m not in ('red', 'metal') and not bad.intersection(f) and high(f) < {'cushion': -.86, 'stripes': -.3}.get(m, 9)]
     out.add(MD(whole.verts, [whole.faces[i] for i in keep], [whole.mat[i] for i in keep]))
     low = [i for i, m in enumerate(out.mat) if m == 'stripes']      # the handle between the thighs is banded, ring by ring
     for n, i in enumerate(low):
         out.mat[i] = 'stripes' if n // 7 % 2 else 'black'
-    # what stands close to the eye here is made again, rounder; the rocket tubes behind the shoulders, not through them
+    out.add(G.outward(box_poly_extrude([(s + .240, z - .92), (s + .330, z - .92), (s + .345, z - .20), (s + .262, z - .20)], -.175, .175, axis='y'), lambda q: np.array([s + .295, 0, z - .55])), 'frame')
+    for n, q in L.SOFT.items():                                  # parachute pack, cushion of the back: the artwork laid round their corners
+        for cell in q.cells():
+            F.add(n, cell)
+    # head box: two halves, their sides sewn covers in a metal edge; front as before, inside the broken edges
+    prof = [(.235, -.130), (.360, -.130), (.385, .095), (.345, .125), (.265, .125), (.235, .090)]
+    for n, sg in (('hs_L', -1), ('hs_R', 1)):
+        p = L.PLATES[n]
+        poly = [(-sg * (a - .310), b + .0025) for a, b in prof]
+        half, top = C.slab(poly if sg < 0 else poly[::-1], -.1455, 0, .0075, 'frame')
+        half = on(n, half)
+        for i, q in enumerate(half.faces):                          # the lid is dull and dark
+            a = half.verts[list(q)]
+            if abs(L.unit(np.cross(a[1] - a[0], a[2] - a[0]))[2]) > .55 and a[:, 2].mean() > z:
+                half.mat[i] = 'case'
+        out.add(half)
+        F.add(n, top)
+    w, h = .1375, L.PLATES['box'].h / 2
+    F.add('box', [(-w, -h), (w, -h), (w, h), (-w, h)])
+    F.sheet('pad')
+    out.add(box((s + .228, 0, z - .015), (.035, .20, .145)), 'cushion')
     for sg in (-1, 1):
-        a, b = np.array([s + .335, sg * .228, z - .60]), np.array([s + .375, sg * .228, z - .035])
+        # side frame: its front leans with the back, round shoulder outside
+        p = L.Plate('bf', .030, .79, 1, c=(s + .2505, sg * .189, z - .525), right=(0, -1, 0), up=(.0175, 0, .79))
+        r = .020
+        q = [(.015, -.395), (.015, .395 - .006), (.009, .395)] + [(-.015 + r - r * math.sin(a), .395 - r + r * math.cos(a)) for a in np.linspace(0, math.pi / 2, 4)] + [(-.015, -.395)]
+        body, top = C.slab(q if sg > 0 else [(-a, b) for a, b in q[::-1]], -.085, 0, .004, 'frame')
+        body.add(MD(np.array([(*a, 0) for a in top]), [tuple(range(len(top)))], ['frame']))
+        out.add(MD(np.array([p.at(*v) for v in body.verts]), body.faces, list(body.mat)))
+        for y in (.345, .275, .190, .090):
+            out.add(C.dome(p.at(0, y), p.nrm, .0070, .0045, 6), 'bolt')
+        # gun beam behind it, clamped to the head box, and the rocket tube outside
+        a, b = np.array([s + .345, sg * .1885, z - .60]), np.array([s + .362, sg * .1885, z + .112])
+        w, t, l, g = .0155, .022, .0055, .012                        # a channel, open ahead
+        sec = [(-w, -t), (-w + l, -t), (-w + l + .001, -t + g), (w - l - .001, -t + g), (w - l, -t), (w, -t), (w, t), (-w, t)]
+        out.add(G.outward(grid(np.array([[q + [v, u, 0] for u, v in sec] for q in (a, b)]), wrap=True, cap1=True), lambda q: (a + b) / 2), 'tube')
+        at = lambda h: a + (b - a) * (h + .60) / .712
+        for h in (-.060, .058):
+            c0 = at(h) - [.024, 0, 0]
+            out.add(C.bar([c0[0], sg * .146, z + h], [c0[0], sg * .2045, z + h], .026, .006, (1, 0, 0), .0012), 'steel')
+            for y in (.158, .1885):
+                out.add(C.dome((c0[0] - .003, sg * y, z + h), (-1, 0, 0), .0052, .004, 6), 'bolt')
+        a, b = np.array([s + .335, sg * .230, z - .60]), np.array([s + .375, sg * .230, z - .035])
         t = np.linalg.norm(b - a)
-        out.add(revolve([(0, .020), (t - .050, .020), (t - .048, .0225), (t - .012, .0225), (t - .004, .0200), (t, .0140)], a, axis=b - a, n=18), 'case')
+        out.add(revolve([(0, .020), (t - .050, .020), (t - .048, .0225), (t - .012, .0225), (t - .004, .0200), (t, .0140)], a, axis=b - a, n=16), 'tube')
         if sg > 0:
-            out.add(revolve([(0, .0125), (.030, .0125), (.036, .0095)], b, axis=b - a, n=14), 'red')
+            out.add(revolve([(0, .0125), (.030, .0125), (.036, .0095)], b, axis=b - a, n=12), 'red')
+        o = a + (b - a) / t * .47                                  # strap that holds the tube to the frame
+        out.add(revolve([(-.007, .0205), (-.006, .0232), (.006, .0232), (.007, .0205)], o, axis=b - a, n=12, close0=False, close1=False), 'steel')
+        out.add(C.bar(o + [-.004, -sg * .012, 0], o + [-.004, -sg * .032, 0], .012, .010, (1, 0, 0), .0012), 'steel')
         p = np.array([s + .247, sg * .062, z + .078])              # face curtain handles: both ends in the box
         loop = [p + [-.050 * math.sin(a) ** .8, .042 * math.cos(a), .020 * math.sin(a)] for a in np.linspace(0, math.pi, 17)]
         ring = tube(loop, .0088, 10)
         ring.mat = ['stripes' if i // 10 // 2 % 2 else 'black' for i in range(len(ring.faces))]
         out.add(ring)
+    F.sheet('rear')
+    for i, f in enumerate(out.faces):                              # what faces ahead gets no sun and little sky: lighter paint, or it is a black hole
+        q = out.verts[list(f)]
+        if out.mat[i] in ('frame', 'tube') and L.unit(sum(np.cross(q[k] - q[0], q[k + 1] - q[0]) for k in range(1, len(q) - 1)))[0] < -.55:
+            out.mat[i] += '_f'
     return out
 
 
@@ -586,19 +636,19 @@ def bake(ob, full, free, dark):
     os.makedirs(CACHE, exist_ok=True)
     path, sig = os.path.join(CACHE, 'cockpit.npz'), signature([ob, dark])
     old = np.load(path) if os.path.exists(path) else None
+    sc = util.setup_cycles(samples=SAMPLES, width=64, height=64)      # (the crew's folds are baked with it too, also when the light is an old one)
+    sc.cycles.use_denoising = False
+    sc.cycles.diffuse_bounces = 4
+    if os.environ.get('F4_CPU'):
+        sc.cycles.device = 'CPU'
+    w = bpy.data.worlds.new('ck_sky')
+    w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
+    sc.world = w
     if old is not None and str(old['sig']) == sig:
         light, flat, surf = (old[k].astype(np.float32) for k in ('light', 'flat', 'surf'))
     else:
         t0 = time.time()
-        sc = util.setup_cycles(samples=SAMPLES, width=64, height=64)
-        sc.cycles.use_denoising = False
-        sc.cycles.diffuse_bounces = 4
-        if os.environ.get('F4_CPU'):
-            sc.cycles.device = 'CPU'
-        w = bpy.data.worlds.new('ck_sky')
-        w.use_nodes = True
-        w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
-        sc.world = w
         others = [o for o in sc.objects if o.type == 'MESH' and o not in (ob, dark) and not o.hide_render]
         for o in others:
             o.hide_render = True
@@ -968,10 +1018,9 @@ def build(path):
     md = MD()
     dials, covers = instruments(F)
     body, glass, corners = hud()
-    for part in (dials, panels(F), body, C.bow(), C.rails(), C.mirrors(F), C.compass(), C.beams(F), C.hood(), C.handles(), C.fittings(), controls_fixed(), seat()):
+    for part in (dials, panels(F), body, C.bow(), C.rails(), C.mirrors(F), C.compass(), C.beams(F), C.hood(), C.handles(), C.fittings(), controls_fixed(), seat(F)):
         md.add(part)
-    for n in ('arch', 'box', 'pad'):
-        F.sheet(n)
+    F.sheet('arch')
     md, rest = unseen(md, F.md)
     P = moving(F)
     ped = L.PLATES['pedal']

@@ -455,6 +455,7 @@ Fotoğraflar arası pozlama farkı büyük. Önerilen taban rengi ölçümlerin 
 - Ön cam çerçevesi siyahtır: sık cıvata, kablo demeti, dipte üçgen takviye ve cıvatalı plaka.
 - Siperlik deri kaplıdır ve panelin iki yanına iner. Yuvarlak göstergeler vidalı kare kutulardadır; cam kutunun içinde kalır.
 - Yan plakalar (iniş takımı, uyarı lambaları) arkaya yatıktır, konsolların önünü kapatır.
+- Koltuk (Mk H7), yana ve geriye bakınca: dikişli sırt minderi ve paraşüt çantası, omuz kayışları, iki yanda cıvatalı çerçeve, başlık kutusuna kelepçeli oluklu kirişler, roket boruları; arkada perçinli bölme. Parçaların varlığı T.O. şekil 1-47'dendir; ölçüleri, dikiş yerleri, başlığın yan örtüleri ve bölmenin kapağı tahmindir. Öne bakan yüzler gölgede kaldığı için açık boyanır.
 
 Oyuna özgü olanlar: aynalardaki gökyüzü ve koltuk çizimdir (canlı yansıma değil). Koltuğun roket boruları gerçekte omuz hizasındadır; burada kolların içinden geçmesin diye 10 cm geriye alındı (dış modeldeki koltuk değişmedi). Pilotun başı nereye dönerse dönsün göremeyeceği yüzler (`cockpit.py` `unseen`, `trim`) ışığı keser ama dosyaya girmez.
 
