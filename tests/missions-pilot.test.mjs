@@ -1,7 +1,9 @@
 // The test pilot (tools/missions/): it can fly at all. Its drills are flown in Node with the real flight models, ground, runtime and input code, by the
 // good pilot (gamepad) and the clumsy one (keys); the way it draws is a way an aircraft can fly; what its hands do is what the game reads.
 // So a mission that fails in tools/missions/ says something about the mission.   Run: node tests/missions-pilot.test.mjs
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { missing } from './tr-mission-flight.mjs';
 import { curve, unexpo } from '../tools/missions/pilot.js';
 import { createHands } from '../tools/missions/hands.js';
@@ -63,6 +65,12 @@ else {
     check(`${id}, ${skill} pilot (${r.hands})`, r.result.ok && !r.notes.length, r.result.ok ? `${Math.round(r.result.time)} s${r.card ? `, landing ${r.card.points}` : ''}` : r.result.reason);
   }
   MISSIONS.length = count;
+}
+
+// the browser tool gets as far as its scenes (fly.mjs and scenes.mjs import each other: once they waited for each other, and every scene ended without a word)
+{
+  const out = mkdtempSync(`${tmpdir()}/fly-`), r = spawnSync(process.execPath, [new URL('../tools/missions/fly.mjs', import.meta.url).pathname, '--out', out, '--do', 'menu', 'no such mission'], { encoding: 'utf8', timeout: 20000 });
+  check('fly.mjs --do loads its scenes', r.status === 0 && !r.stderr, r.stderr.trim().split('\n')[0]); rmSync(out, { recursive: true, force: true });
 }
 console.log(failed ? `${failed} of ${n} FAILED` : `all ${n} passed`);
 process.exit(failed ? 1 : 0);

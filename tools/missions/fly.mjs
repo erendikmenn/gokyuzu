@@ -122,7 +122,8 @@ export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute
   + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
   + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '');
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// (a function of its own, not awaited here: scenes.mjs imports this file, and would wait for it for ever)
+async function main() {
   fs.mkdirSync(O.out, { recursive: true });
   let list = ids;
   if (!ids.length || ids.some((i) => !/^[a-z]+-/.test(i))) {
@@ -138,3 +139,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { table } = await import('./table.mjs'); fs.writeFileSync(path.join(O.out, 'tablo.md'), table(O.out));
   process.exit(bad ? 1 : 0);
 }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.error(e); process.exit(2); });
