@@ -88,8 +88,8 @@ export function preferDeckFirst(d) {
 }
 
 /** Reversed z in a float depth buffer (float-depth-target.js) instead of log depth? Log depth writes gl_FragDepth, and a card
- *  that draws triangle by triangle then shades every hidden pixel too. Measured on Windows (Radeon, GeForce) and an M4; ?depth=rz tries
- *  it elsewhere: phones and tablets gain too in those profiles, but no real one has shown its pictures yet. */
+ *  that draws triangle by triangle then shades every hidden pixel too. Measured on Windows (Radeon, GeForce) and an M4;
+ *  Intel cards on Windows have it without a measurement (none at hand: watch `dz` in the records, ?depth=log is the way back). ?depth=rz tries it elsewhere: phones and tablets gain too in those profiles, but no real one has shown its pictures yet. */
 export function preferReversedDepth(d) { return hardwareD3D11(d) || appleDesktop(d); }
 
 /** Chrome or Safari on a Mac with an Apple chip (Chrome names it, Safari says "Apple GPU"; Intel Macs were not measured). */

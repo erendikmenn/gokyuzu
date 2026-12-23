@@ -166,10 +166,16 @@ is exact enough from 0.3 m to the horizon and leaves the test in front. Frames d
 +18 %, 1 % low +16 %), RTX high -14 % (fps +4 %, 1 % low +8 %), M4 high -26 % at 1080p and -36 % at 4K, ultra -25 %. The tablet and phone profiles
 gain 10 to 39 % as well; they keep log depth until a real device has shown its pictures.
 
+Intel cards on Windows get it too, without a measurement: none was at hand, and none will be. What wins on the Radeon and on a second kind of card is on
+for them as well; the `dz` field of the `dev` beacon tells the two depths apart in the players' records, and `?depth=log` brings the old one back.
+(The commit says that everything not measured keeps log depth. That holds for phones, tablets, Firefox and Intel Macs, not for these.) The own aircraft
+drawn first in the cockpit is for GeForce and Radeon on Windows only.
+
 Flicker is what a depth buffer can get wrong, and no still picture shows it. `tools/perf/flicker.mjs` reads 40 moving frames back: at seven of eight
 places as many pixels flicker as before (-6 to +1 %), a city 5 to 9 km away in 371 instead of 297 of a million. With one depth for all samples of a
 pixel, as log depth has it, that is 297 again: not a lack of precision, the antialiasing now tests each sample by itself.
-The RTX through Direct3D shows the same: -7 to +1 % at seven places, the far city 353 instead of 285.
+The RTX through Direct3D shows the same: -7 to +1 % at seven places, the far city 353 instead of 285. So does the Radeon: -9 to 0 %, the far city 288
+instead of 257.
 
 ### 14. A model's file is let go once it has been read (all browsers)
 
@@ -185,7 +191,8 @@ in flight 52 -> 11 (WebKit). Peak of page and graphics process at the start: Ist
 
 `c2e362cb`. Desktops have written their big pictures as BC7 on the card since the first of these rounds; phones and tablets have no such format and kept
 four bytes a texel: in the first count of a tablet's flight over Istanbul the terrain alone was 171 of 472 MB, on a phone 144 of 259. The same encoder now writes ASTC 4x4
-and EAC there, a quarter of the size, tested on the device before it is used. On real terrain tiles the loss is that of the desktop (43 to 45 dB); ten pictures from WebKit lie 0.2 to 0.7 of 255 apart.
+and EAC there, a quarter of the size, tested on the device before it is used. The loss on terrain colour is that of the desktop (43 to 45 dB), on made-up smooth
+blocks a little more: a facade's second map 37 dB against 44, two-channel pictures 34.5 against 36.4. Ten pictures from WebKit lie 0.2 to 0.7 of 255 apart.
 
 | | before | after |
 |---|---|---|
@@ -195,7 +202,10 @@ and EAC there, a quarter of the size, tested on the device before it is used. On
 | page and graphics process in flight (WebKit), Istanbul | 1591 MB | 1283 MB |
 | the same, San Francisco | 1810 MB | 1579 MB |
 
-Start on a phone's profile (processor 4x slower, three runs each): 3.0 / 2.4 / 2.5 s before, 2.3 / 2.5 / 2.7 s after, no difference.
+Start on a phone's profile (processor 4x slower, three runs each): 3.0 / 2.4 / 2.5 s before, 2.3 / 2.5 / 2.7 s after, no difference. Only the
+processor was slowed down: this says nothing about a phone's graphics chip. No real phone or tablet was at hand, so the encoder leaves a mark while a
+driver compiles and tests it, the pages after one that lost its picture over it do without, a flight waits four seconds for it at most, and `te` in the `pl`
+beacon tells how it went.
 
 ### 17. The version of 9 December was slower on integrated cards, this one is not
 
