@@ -14,7 +14,7 @@ function script(spec, dur, mission, steps, every, segs, init) {
   const P = pilot(spec), { f } = P; let i = 0;
   const sc = { flight: f, dur, segs, mission, sound: null, air: undefined,
     at(t, dt, cam, audio) {
-      if (t === 0) { audio.setAlertPrefs(QUIET); init?.(P, sc); }
+      if (t === 0) { audio.setAlertPrefs(QUIET); init?.(P, sc, audio); }
       while (i < steps.length && t >= steps[i][0]) steps[i++][1](P, sc.sound, sc);
       move(f, dt); if (sc.air) for (const c of sc.air.crafts) fly(c, dt);
       const v = every(t, dt, P, sc);
@@ -43,6 +43,11 @@ const HELI = [held('fire-roar', 4, 1, 200, 0), held('snorkel-pump', 4, 0.7), onc
   once('door-in', 1.3), once('stretcher-in', 2), once('whistle', 1.4, 0, 0, -20), held('smoke-hiss', 3, 1, 15, 0, -15), held('sea', 5, 1, 0, 0, -15), held('mountain-wind', 5, 0.8), held('snow-steps', 4, 1, 12, 0, -2), held('run-steps', 3, 1, 12, 0, -2), held('chute-flap', 3, 1, 15, 0, -2), once('job-done', 0.9), passing('f16', 100)];
 const cruise = (P) => { P.air(230, 4500, 0.8); P.power(0.72); }, combatBed = (P) => { P.air(260, 4500, 0.8); P.power(1, 0.4); };
 const hover = (P) => { P.air(0, 20); P.power(0.6); P.f.torque = 0.7; P.f.collective = 0.55; P.f.agl = 20; };
+
+const wingmen = (P) => { const p = P.f.position; return { crafts: [[-45, 0, 40], [45, 0, 40], [-90, 0, 80]].map(([x, y, z]) => craft('f16', p.x + x, p.y + y, p.z + z, 0, 0, P.f.velocity.z, 0.6)) }; };
+const pullup = (spec, voice, volumes) => script(spec, 11, { systems: ['air', 'show', 'sound'], fleet: [{ type: 'f16' }], sounds: [] }, [
+  [2, (P) => { P.f.warnings.pullUp = true; }], [4.5, (P, s) => { P.f.warnings.pullUp = false; s.quiet(1); }], [7.5, (P) => { P.f.warnings.pullUp = true; }],
+], () => 'cockpit', seg(['before', 2, 4.5], ['near a monument', 7.5, 11]), (P, sc, audio) => { P.air(130, 300, 0.95); P.power(0.5); sc.air = wingmen(P); audio.setAlertPrefs({ voice, chimes: false }); if (volumes) audio.setVolumes(volumes); });
 
 export const SCENARIOS = {
   bench_in: (spec) => bench(spec, cruise, 'cockpit', FIGHTER, ALL),
@@ -74,6 +79,12 @@ export const SCENARIOS = {
     [43, (P, s) => s.play('tank-drop')], [44.5, (P, s) => { s.play('fire-hiss', { x: 0, y: 5, z: -1700 }); s.loop('fire-roar', 0.4, { x: 0, y: 5, z: -1700 }); }], [50, (P, s) => s.play('job-done')],
   ], (t) => (t > 30 && t < 37 ? [150, 25] : 'cockpit'),
   seg(['filling', 3, 10], ['reel', 11, 13.3], ['1,500 m away', 16, 19], ['outside, 700 m', 31, 36.5], ['fire below', 40, 43], ['drop', 43, 47], ['steam', 46, 49]), (P) => { P.air(0, 60); P.power(0.6); P.f.torque = 0.75; P.f.collective = 0.6; P.f.velocity.z = 0; }),
+
+  // PULL UP in the quiet near a monument, three wingmen beside: with it, without it, it alone (mix.py --voice)
+  pullup: (spec) => pullup(spec, 'critical'), pullup_rest: (spec) => pullup(spec, 'off'), pullup_alone: (spec) => pullup(spec, 'critical', { engine: 0, ambient: 0, voice: 1 }),
+  // the city's sirens at 09.05 with nobody beside
+  kasim: (spec) => script(spec, 34, { systems: ['show', 'sound'], sounds: ['siren-0905'] }, [[2, (P, s) => s.quiet(1)], [5, (P, s) => s.play('siren-0905', at(P, 1500, -5200, -600))]],
+    () => 'cockpit', seg(['quiet', 4, 5], ['4 km', 13, 16], ['2 km', 24, 27], ['nearest', 29, 34]), (P) => { P.air(130, 700, 0.95); P.power(0.5); }),
 
   // near the monument: three wingmen, the city's sirens at 09.05, everything else falls silent
   tribute: (spec) => script(spec, 40, { systems: ['air', 'show', 'sound'], fleet: [{ type: 'f16' }], sounds: ['siren-0905', 'ship-horn'] }, [
