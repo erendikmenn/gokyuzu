@@ -1,4 +1,104 @@
-// Display flying: smoke figures, wing rock, over a point on time (interface: src/missions/systems/index.js).
-export const objectives = {};
-export const objectiveMax = {};
-export function create() { return {}; }
+// Commemorative and display flights (interface: src/missions/systems/index.js): silence near a monument, the display smoke
+// over it, a heart in the sky with its picture from above, a place in a formation. The objectives: objectives.js.
+//
+//   mission.show = {
+//     quiet  { x, z, r }        warnings and music fade within r m of a point (all the way at 60 % of it): aircraft and wind stay
+//     smoke  { x, z, r }        the livery's display smoke is on within r m of a point, unless the pilot has used his own switch
+//     siren  { x, z, due }      the sirens of 09.05, `due` s after the start
+//     horn   { x, z }           a ship answers the greeting
+//     flight { type, paint, path, alt, kt, over }     a formation of four, the player number three (formation.js; needs 'air')
+//   }
+//   A figure objective brings its long-lived trail (trail.js); picture() draws it from above for the result card and "Paylaş".
+import { clamp, fmtClock } from '../../util.js';
+import { objectives, objectiveMax } from './objectives.js';
+import { createTrail } from './trail.js';
+import { createFormation } from './formation.js';
+import { SMOKE_COLORS } from '../../../app/smoke.js';
+import { aerialParams } from '../../../world-sf/environment-atmosphere.js';
+
+export { objectives, objectiveMax };
+
+export function create(o) {
+  const { mission, env, state, scene, camera, audio } = o, show = mission.show || {};
+  if (show.flight && !env.sys.air) throw new Error(`${mission.id}: a formation needs the air system`);
+  const figureDef = mission.objectives.find((d) => d.type === 'figure');
+  const trail = figureDef ? createTrail(scene) : null;
+  const formation = show.flight ? createFormation(show.flight, { env, spec: state.def.spec, flight: o.flight }) : null;
+  let quiet = 0, voice = null, mine = -1, lit = false, count = 0, rung = false;
+
+  /** k 0..1: warnings and music down, by the mission's sounds if it has them, else on the voice channel. */
+  function hush(k) {
+    const S = env.sys.sound;
+    if (S && S.quiet) { S.quiet(k); return; }
+    const q = Math.round(k * 20) / 20;
+    if (q === quiet || !audio || !audio.setVolumes) { quiet = q; return; }
+    if (quiet === 0 || voice == null) voice = audio.volumes ? audio.volumes.voice : 1;
+    quiet = q;
+    audio.setVolumes({ voice: voice * (1 - 0.8 * q) });   // (a real warning is still there, from far away)
+  }
+  /** The livery's smoke; once the pilot has touched the switch it is his. */
+  function smoke(on) {
+    const s = state.smoke;
+    if (!s || s.on !== mine) return;
+    s.on = mine = on ? 0 : -1;
+  }
+  const near = (p, s) => Math.hypot(s.x - p.x, s.z - p.z);
+
+  const sys = {
+    formation, figure: null, over: null, greeted: false,
+    reset() {
+      mine = -1; count = 0; rung = false; sys.greeted = false;
+      if (state.smoke && (mission.tribute || trail)) state.smoke.hinted = true;   // (the mission says when there is smoke)
+      if (trail) { trail.clear(); trail.at(figureDef.x, figureDef.y, figureDef.z); }
+      if (formation) formation.reset();
+      hush(0);
+    },
+    update(dt, s, phase) {
+      const run = phase === 'run' && dt > 0;
+      if (show.quiet) hush(phase === 'run' || phase === 'ending' ? clamp((show.quiet.r - near(show.quiet, s)) / (0.4 * show.quiet.r), 0, 1) : quiet);
+      if (show.smoke && run) smoke(near(show.smoke, s) < show.smoke.r);
+      if (show.siren && run && !rung && s.t >= show.siren.due) { rung = true; env.sys.sound?.play?.('siren-0905', show.siren); }
+      if (show.horn && run && !rung && sys.greeted) { rung = true; env.sys.sound?.play?.('ship-horn', show.horn); }
+      if (formation) formation.update(dt);
+      const f = trail && sys.figure;
+      if (!f || !run) return;
+      if (!lit && aerialParams.sunColor) {
+        lit = true;
+        const c = aerialParams.sunColor, a = aerialParams.ambient;
+        trail.light([c.r ?? c.x, c.g ?? c.y, c.b ?? c.z].map((v, i) => Math.min(1.25, v * 0.32 + (a ? [a.r ?? a.x, a.g ?? a.y, a.b ?? a.z][i] : 0.35) * 0.9)));
+      }
+      if (f.count < count) trail.clear();                 // (he began again)
+      count = f.count;
+      if (f.drawing && f.status === 'active') {
+        smoke(true);
+        const m = state.smoke;
+        trail.add(s.x, s.y - 1, s.z, s.t, m && m.on >= 0 ? SMOKE_COLORS[m.colors[m.on]] || SMOKE_COLORS.white : m ? null : SMOKE_COLORS.white);
+      }
+    },
+    control(inp, dt) { return formation ? formation.control(inp, dt) : inp; },
+    finish() { if (show.quiet) hush(show.quiet.r ? 1 : 0); },
+    /** What the end card says below the date: when he was over the point, on the mission's own clock. */
+    note() { return sys.over && mission.clock && sys.over.time != null ? `Geçiş ${fmtClock(mission.clock + sys.over.time).replace(/:/g, '.')}` : ''; },
+    /** The figure from above, once it is drawn → a canvas, else null. render(): the scene through the camera, now. */
+    picture(render) {
+      const f = sys.figure;
+      if (!f || !f.shape || typeof document === 'undefined') return null;
+      const p = camera.position.clone(), q = camera.quaternion.clone(), fov = camera.fov, far = camera.far, W = 1200, H = 630;
+      const down = 66 * Math.PI / 180, high = f.line.h * 1.62, back = high / 2 / Math.tan(19 * Math.PI / 180);
+      trail.widen(2.4);
+      camera.position.set(figureDef.x - f.ax.dx * back * Math.cos(down), figureDef.y + back * Math.sin(down), figureDef.z - f.ax.dz * back * Math.cos(down));
+      camera.lookAt(figureDef.x, figureDef.y - 120, figureDef.z);
+      camera.fov = 38; camera.far = Math.max(far, 60000); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      try {
+        const g = render(), k = Math.max(W / g.width, H / g.height);
+        c.getContext('2d').drawImage(g, (g.width - W / k) / 2, (g.height - H / k) / 2, W / k, H / k, 0, 0, W, H);
+      } finally {
+        camera.position.copy(p); camera.quaternion.copy(q); camera.fov = fov; camera.far = far; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      }
+      return c;
+    },
+  };
+  return sys;
+}

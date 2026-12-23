@@ -117,6 +117,21 @@ export function renderCard(d) {
   return c;
 }
 
+/** A picture that speaks for itself (a figure in the sky): the whole image, its title and one line below. → canvas */
+export function renderPicture({ picture, title, line = '', link = '' }) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(picture, 0, 0, W, H);
+  const g = ctx.createLinearGradient(0, H - 210, 0, H);
+  g.addColorStop(0, 'rgba(4, 8, 16, 0)'); g.addColorStop(1, 'rgba(4, 8, 16, .82)');
+  ctx.fillStyle = g; ctx.fillRect(0, H - 210, W, 210);
+  ctx.fillStyle = '#ffffff'; fit(ctx, title, W - 128, 46); ctx.fillText(title, 48, H - 74);
+  ctx.fillStyle = 'rgba(240, 246, 255, .82)'; ctx.font = `600 22px ${FONT}`; ctx.fillText(line, 48, H - 36);
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255, 178, 87, .95)'; ctx.font = `700 20px ${FONT}`; ctx.fillText(link.replace(/^https?:\/\//, '').replace(/[?].*$/, ''), W - 48, H - 36);
+  return c;
+}
+
 const toBlob = (c) => new Promise((res) => { try { c.toBlob((b) => res(b), 'image/png'); } catch { res(null); } });
 
 async function copyText(text) {
@@ -231,6 +246,7 @@ export function missionShareData({ id, day, title, aircraft, ok, score, stars, t
 /** Prepared share of a mission result (see prepare). o = { id, day, title, aircraft, ok, score, stars, time, snapshot, map? } */
 export function prepareMission(o) {
   const d = missionShareData(o);
+  if (o.picture) return prepare({ id: o.id, text: d.text, url: d.url, canvas: renderPicture({ picture: o.picture, title: o.title, line: o.memory ? o.memory.date : '', link: d.url }), fileName: `gokyuzu-${o.id}.png` });
   const canvas = renderCard({ kicker: d.kicker, title: o.title, stars: o.ok ? o.stars : 0, big: d.big, bigSub: d.bigSub, lines: d.lines, link: d.url, snapshot: o.snapshot, subtitle: o.map && o.map.shareTitle, tag: streakTag() });
   return prepare({ id: o.id, text: d.text, url: d.url, canvas, fileName: `gokyuzu-${o.id}.png` });
 }
