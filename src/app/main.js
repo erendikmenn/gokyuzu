@@ -105,7 +105,8 @@ if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (th
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? rzMod.installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
-if (!backend.isNode) desktopEncoder(renderer, quality).catch(() => {});   // (its programs compile while the menu is read; the world's first pictures waited for them)
+// (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
+if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) desktopEncoder(renderer, quality).catch(() => {});
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
