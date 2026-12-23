@@ -45,6 +45,7 @@ import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } 
 import { lossPhase } from '../core/loss-context.js';
 import { goTo, goToMenu, guardUnload } from '../core/leave.js';
 import { writeChoice } from '../core/start-url.js';
+import { reopenWhenBack, siteAnswers } from '../core/reopen.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
@@ -1794,5 +1795,8 @@ function startFailed(e) {
   q.set('map', mapId);   // maps hook (always: a ?map= link the menu switched away from must not come back)
   writeChoice(q, state);
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
-  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => { state.leaving = true; location.replace(url); });   // (leaving: the aircraft may be there already, core/leave.js would ask)
+  let stop = null;
+  const again = () => { stop?.(); state.leaving = true; location.replace(url); };   // (leaving: the aircraft may be there already, core/leave.js would ask)
+  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, again);
+  if (net) stop = reopenWhenBack({ ask: siteAnswers, reopen: () => { loading.showError('Bağlantı geri geldi, yeniden açılıyor…', again); setTimeout(again, 900); } });
 }
