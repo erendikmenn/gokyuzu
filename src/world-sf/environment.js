@@ -26,7 +26,7 @@ export async function createEnvironment(ctx) {
   // that pass nothing keep ?night=1)
   const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
   const own = ctx.sun || {};   // a mission's own sun ({ el, az } in degrees: sunrise over Nemrut)
-  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', own.el ?? 20) <= 0);
+  const look = chooseDaylight(q, ctx.air ? 'staging' : stagingTarget(), night || num('sunEl', own.el ?? 20) <= 0);   // (a mission's winter air is made for the day look: without it no snow lies, and haze is brown)
   const sunElDeg = num('sunEl', night ? -10 : own.el ?? (look.golden ? 9 : 20));
   const sunEl = sunElDeg * D2R, sunAz = num('sunAz', own.az ?? (look.golden ? 312 : 255)) * D2R;
   ctx.daylight = look.enabled;

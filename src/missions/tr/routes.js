@@ -158,18 +158,18 @@ export const MISSIONS = [
     id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'b737', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
     brief: 'Palandöken\'in eteğindeki ova bembeyaz, kar yağıyor ve görüş düşük. Erzurum\'un pisti denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın her zamankinden yüksek. Pisti geç göreceksin, o zamana kadar ILS\'e güven.',
     goal: '{rw} pistine in.',
-    params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 9 },
+    params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 24 },
     build: (p) => ({
       start: { final: `LTCE ${p.rw}`, dist: p.dist },
       weather: { windFromDeg: p.windFrom, windKt: p.windKt, gustKt: 0, turbulence: 0.1, oatDevC: -14, seed: 38 },   // (−10 °C on the ground, a January day there)
-      sun: { el: p.el, az: Math.round(234 - 1.3 * p.el) },   // (a late December afternoon there, by the grid)
+      sun: { el: p.el, az: Math.round(257 - 2.7 * p.el) },   // (early afternoon in late December there, by the grid)
       air: { haze: 400, snowLine: 100 }, snow: 0.6, systems: ['snow'], sky: 'Kar yağışı, görüş düşük',
       objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
       limit: 360, manual: true,
       score: { base: 0, landing: 20 },
       stars: 'landing',
     }),
-    daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 8 + Math.round(r() * 6) }; },
+    daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 20 + Math.round(r() * 5) }; },
     dailyNote: (p) => `Pist ${p.rw}`,
   },
   {
