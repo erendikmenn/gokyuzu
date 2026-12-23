@@ -59,7 +59,7 @@ def tilted(name, c, w, h, tilt, px=2600, yaw=0.0):
 
 def deck(s):
     """Height of the console tops."""
-    return G.rim(s)[1] - .33
+    return G.rim(s)[1] - .24
 
 
 def _console(sg):
@@ -79,49 +79,77 @@ def _wall(sg):
     def f(x, y):
         s = sum(WALL) / 2 - sg * -x
         ry, rz = G.rim(s)
-        z0, z1 = deck(s), rz - .032
+        z0, z1 = deck(s), rz - beam_h(s) - .004
         z = z0 + (z1 - z0) * (y / .28 + .5)
-        lim = np.interp(z, [z0, rz - .14, rz - .032], [ry + .070, ry + .050, ry - .012])
+        lim = np.interp(z, [z0, z1], [ry + .070, ry + .040])
         return np.array([s, sg * min(wall_y(s, z), lim), z])
     return f
 
 
-SILL = (3.72, 5.22)
+SILL = (3.98, 5.22)
+
+
+def beam_h(s):
+    """Height of the riveted beam that carries the sill: it grows thinner ahead of the throttles."""
+    return float(np.interp(s, [3.98, 4.10, 4.36, 5.2], [.052, .060, .090, .098]))
+
+
+def _beam(sg):
+    """Inner face of the beam, seen from the seat."""
+    def f(x, y):
+        s = sum(SILL) / 2 - sg * -x
+        ry, rz = G.rim(s)
+        k = .5 - y / .10                                            # 0 at the upper edge, 1 at the lower
+        return np.array([s, sg * (ry - .0525 + .007 * k), rz - .006 - (beam_h(s) - .006) * k])
+    return f
+
+
+# on the beam: station and height on the plate (its holes, its big bolts, the joints of its pieces)
+BEAM_HOLES = [(4.335, -.004, .0095), (4.560, .006, .0105), (4.865, -.002, .0105), (5.090, .004, .0095)]
+BEAM_BOLTS = [(4.055, -.010), (4.150, -.012), (4.200, -.024), (4.262, .012), (4.292, -.026), (4.392, .016), (4.418, -.026), (4.480, .018), (4.506, -.022), (4.618, .022), (4.640, -.024), (4.800, .018), (4.815, -.026), (4.930, .020), (4.945, -.024), (5.020, .018), (5.035, -.026), (5.150, .012)]
+BEAM_JOINTS = (4.240, 4.590, 4.980)
+ARCH_SEAL = .012                                                   # the joint of windscreen and canopy above the middle of the plate
 
 
 def _sill(sg):
     def f(x, y):
         s = sum(SILL) / 2 - sg * -x
         ry, rz = G.rim(s)
-        return np.array([s, sg * (ry - .026 + y), rz + .0078])      # the picture's upper edge lies outboard
+        return np.array([s, sg * (ry - .0225 + y), rz + .0058])      # the picture's upper edge lies outboard
     return f
 
 
-def _arch(x, y):
-    """Inside of the windscreen arch and of the canopy's front bow behind it, which meet at one line."""
-    k = x / ARCH[0] * 2 * .94
+def bow(k, ds=0.0, lift=0.0):
+    """Point on the bow where windscreen and canopy meet: k = -1 (left sill) .. 1, ds aft of the joint, lift out of the glass."""
     (b, t), h = G.SEG['windscreen'][1], math.cos(k * math.pi / 2)
-    return G.canopy_point(b + (t - b) * h + y + .003, k, -.0150)
+    return G.canopy_point(b + (t - b) * h + ds, k, lift)
 
 
-ARCH = (1.36, .118)
+ARCH = (1.36, .150)
+BOW_IN = -.030                                                     # inner face of the bow, below the glass
+_arch = lambda x, y: bow(x / ARCH[0] * 2 * .965, y + .012, BOW_IN)
 TILT = 8.0
+MAIN_C = (3.935, 0, 2.530)
+_on_main = lambda x, y, h: np.array(MAIN_C) + np.array([-math.sin(math.radians(TILT)), 0, math.cos(math.radians(TILT))]) * y + np.array([math.cos(math.radians(TILT)), 0, math.sin(math.radians(TILT))]) * h + np.array([0, x, 0])
 PLATES = {p.name: p for p in (
-    tilted('main', (3.995, 0, 2.505), .70, .44, TILT),
-    tilted('mfd', (3.995 - .110 * math.sin(math.radians(TILT)) + .020, -.205, 2.505 + .110 * math.cos(math.radians(TILT)) + .003), .165, .185, TILT),
+    tilted('main', MAIN_C, .70, .44, TILT),
+    tilted('mfd', _on_main(-.205, .110, .024), .165, .185, TILT),
     tilted('ufc', (4.012, 0, 2.744), .166, .108, 14),
-    tilted('slot', (4.006, 0, 2.654), .172, .066, 32),
-    tilted('sub_L', (4.075, -.352, 2.395), .165, .20, 16, yaw=-30),
-    tilted('sub_R', (4.075, .352, 2.395), .165, .20, 16, yaw=30),
-    tilted('ped', (4.042, 0, 2.160), .172, .25, 12),
+    tilted('slot', (4.012, 0, 2.666), .172, .048, -10),
+    tilted('sub_L', (4.040, -.373, 2.458), .165, .20, 40, yaw=-20),
+    tilted('sub_R', (4.040, .373, 2.458), .165, .20, 40, yaw=20),
+    tilted('ped', (4.004, 0, 2.186), .172, .25, 10),
     Plate('con_L', CON_Y[1] - CON_Y[0], CON_S[1] - CON_S[0], 2400, at=_console(-1), n=9),
     Plate('con_R', CON_Y[1] - CON_Y[0], CON_S[1] - CON_S[0], 2400, at=_console(1), n=9),
-    Plate('wall_L', WALL[1] - WALL[0], .28, 1250, at=_wall(-1), n=8),
-    Plate('wall_R', WALL[1] - WALL[0], .28, 1250, at=_wall(1), n=8),
-    Plate('sill_L', SILL[1] - SILL[0], .044, 1700, at=_sill(-1), n=12),
-    Plate('sill_R', SILL[1] - SILL[0], .044, 1700, at=_sill(1), n=12),
+    Plate('wall_L', WALL[1] - WALL[0], .28, 900, at=_wall(-1), n=8),
+    Plate('wall_R', WALL[1] - WALL[0], .28, 900, at=_wall(1), n=8),
+    Plate('sill_L', SILL[1] - SILL[0], .036, 1700, at=_sill(-1), n=10),
+    Plate('sill_R', SILL[1] - SILL[0], .036, 1700, at=_sill(1), n=10),
+    Plate('beam_L', SILL[1] - SILL[0], .10, 1700, at=_beam(-1), n=12),
+    Plate('beam_R', SILL[1] - SILL[0], .10, 1700, at=_beam(1), n=12),
     tilted('pedal', (0, 0, 0), .130, .095, 20, px=1500),
-    Plate('arch', *ARCH, 1400, at=_arch, n=40),
+    tilted('mirror', (0, 0, 0), .088, .025, 0, px=3000),
+    Plate('arch', *ARCH, 1300, at=_arch, n=36),
     Plate('box', .286, .222, 1500, c=(EYE[0] + .2340, 0, EYE[2] - .012), right=(0, -1, 0), up=(0, 0, 1)),      # head box of the seat, seen on looking back
     Plate('pad', .196, .141, 1500, c=(EYE[0] + .2095, 0, EYE[2] - .015), right=(0, -1, 0), up=(0, 0, 1)),
 )}
@@ -130,41 +158,59 @@ TURNED = ('con_L', 'con_R')
 
 
 def pack():
-    """Rectangles (x, y, w, h, turned) of the plates at the top of the atlas, in pixels from the top left; and the height used."""
+    """Rectangles (x, y, w, h, turned) of the plates at the top of the atlas, in pixels from the top left; and the height used.
+    Each plate, the largest first, goes where the skyline is lowest."""
     items = []
     for p in PLATES.values():
         w, h = p.size()
         t = p.name in TURNED
         items.append((p.name, *((h, w) if t else (w, h)), t))
-    items.sort(key=lambda i: -i[2])
-    out, shelves, gap = {}, [], 6
+    items.sort(key=lambda i: (-i[2] * i[1], i[0]))
+    out, gap = {}, 6
+    sky = np.zeros(ATLAS // 2, int) + gap                             # height used in every second column
     for name, w, h, t in items:
-        for sh in shelves:                                        # [y, height, next x]
-            if h <= sh[1] and sh[2] + w + gap <= ATLAS:
-                out[name] = (sh[2], sh[0], w, h, t)
-                sh[2] += w + gap
-                break
-        else:
-            y = shelves[-1][0] + shelves[-1][1] + gap if shelves else gap
-            shelves.append([y, h, gap + w + gap])
-            out[name] = (gap, y, w, h, t)
-    return out, shelves[-1][0] + shelves[-1][1] + gap
+        n = (w + gap) // 2 + 1
+        x = min(range(gap // 2, len(sky) - n, 4), key=lambda i: (sky[i:i + n].max(), i))
+        y = int(sky[x:x + n].max())
+        sky[x:x + n] = y + h + gap
+        out[name] = (2 * x, y, w, h, t)
+    return out, int(sky.max())
 
 
 # ---------------------------------------------------------------------------------------------------------------------- main panel
-OUTLINE = [(-.285, -.207), (.285, -.207), (.303, -.190), (.338, -.03), (.338, .140), (.305, .212), (-.305, .216), (-.338, .180), (-.338, -.03), (-.303, -.190)]
+def _outline():
+    """Wide round shoulders under the glare shield, small corners below."""
+    out = []
+    for x, y, r, a0 in ((.323, -.194, .012, -90), (.335 - .085, .212 - .085, .085, 0), (-.335 + .085, .212 - .085, .085, 90), (-.323, -.194, .012, 180)):
+        for i in range(7 if r > .05 else 3):
+            a = math.radians(a0 + 90 * i / (6 if r > .05 else 2))
+            out.append((x + r * math.cos(a), y + r * math.sin(a)))
+    return out
+
+
+OUTLINE = _outline()
+# raised plates that stand on the main panel: x0, y0, x1, y1, height
+MODULES = [(-.327, -.199, -.156, -.062, .005), (-.327, -.059, -.152, .012, .0035), (.092, .160, .290, .187, .004), (.092, -.199, .172, -.137, .004)]
+
+
+def lift(x, y):
+    """Height of what lies on the main panel at x, y."""
+    return max([h for x0, y0, x1, y1, h in MODULES if x0 <= x <= x1 and y0 <= y <= y1], default=0.0)
+
+
+CASE_H = .0085                                                      # front of the instrument cases; the live dials lie behind it at .0018
 # live dials: kind -> x, y, radius of the face (kinds: src/aircraft/f4/instruments.js)
-DIALS = {'main': {'adi': (0, .040, .0515), 'hsi': (0, -.102, .0515), 'standby': (.137, .117, .0355), 'alt': (.126, .014, .0365), 'vvi': (.126, -.082, .0365),
-                  'asi': (-.115, -.108, .0365), 'aoa': (-.098, -.019, .0265),
-                  **{f'{k}_{c}': (x, y, .0255) for c, x in (('L', .209), ('R', .275)) for k, y in (('flow', .035), ('rpm', -.030), ('egt', -.095), ('nozzle', -.160))}},
+DIALS = {'main': {'adi': (0, .008, .0515), 'hsi': (0, -.119, .0515), 'standby': (.137, .112, .0355), 'alt': (.120, .018, .0365), 'vvi': (.120, -.076, .0365),
+                  'asi': (-.108, -.112, .0365), 'aoa': (-.105, -.022, .0265),
+                  **{f'{k}_{c}': (x, y, .0255) for c, x in (('L', .206), ('R', .271)) for k, y in (('flow', .035), ('rpm', -.030), ('egt', -.095), ('nozzle', -.160))}},
          'ped': {'g': (-.042, .068, .029)}}
-RWR = (.238, .117, .036)
+RWR = (.240, .112, .036)
 MFD = (0, 0, .118)                                                # screen: middle on the bezel plate, side
 MFD_KEYS = [((i - 2) * .0205, y) for y in (.0785, -.0785) for i in range(5)] + [(x, (i - 2.5) * .0185) for x in (-.0708, .0708) for i in range(6)]
 LAMPS = [('RDR', -.300), ('NAV', -.272), ('A/G', -.244), ('A/A', -.216), ('RDY', -.188)]
-MAIN = [('rotary', -.288, -.083, 'WPN'), ('rotary', -.226, -.083, 'STA'), ('knob', -.288, -.148, 'CHAN'), ('knob', -.240, -.148, 'VOL'),
-        ('toggle', -.195, -.148, 'BIT'), ('guard', -.178, -.048, ''), ('toggle', .100, -.165, 'STBY'), ('knob', .150, -.165, 'DIM'),
-        ('knob', .055, -.182, 'CRS'), ('knob', -.055, -.182, 'HDG')]
+MAIN = [('rotary', -.292, -.098, 'WPN'), ('rotary', -.226, -.098, 'STA'), ('knob', -.296, -.164, 'CHAN'), ('knob', -.252, -.164, 'VOL'),
+        ('toggle', -.212, -.162, 'BIT'), ('button', -.180, -.164, 'TEST'), ('guard', -.174, -.038, ''), ('toggle', .108, -.172, 'STBY'), ('knob', .150, -.172, 'DIM'),
+        ('knob', .0475, -.1665, ''), ('knob', -.0475, -.1665, '')]
 UFC_ROUND = [(x, .036) for x in (-.066, -.0396, -.0132, .0132, .0396, .066)]
 UFC_KEYS = [(x, y) for y in (.0125, -.0085, -.0295) for x in (-.056, -.028, 0, .028, .056)]
 # right sub-panel: warning lights, 4 columns by 11 rows
@@ -181,16 +227,16 @@ def warn_xy(row, col):
 FULL, OUT_L, IN_L = (-.084, .084), (-.084, -.002), (.002, .084)
 CONSOLES = {
     'con_L': [
-        ('OXYGEN', .345, .446, *FULL, [('gauge', -.046, .388, 'LITERS'), ('toggle', .004, .380, 'SUPPLY'), ('toggle', .034, .380, '100%'), ('toggle', .064, .380, 'EMER'), ('knob', .034, .420, 'FLOW')]),
-        ('ENGINE', .085, .335, -.084, -.046, [('toggle', -.065, .300, 'START L'), ('toggle', -.065, .255, 'START R'), ('toggle', -.065, .205, 'IGN'), ('guard', -.065, .150, 'MSTR'), ('toggle', -.065, .108, 'ANTI-ICE')]),
-        ('FLAPS', .085, .335, .060, .084, [('toggle', .072, .285, 'FLAP'), ('toggle', .072, .200, 'BOARD'), ('toggle', .072, .125, 'RUD')]),
-        ('FUEL', -.060, .075, *OUT_L, [('toggle', -.066, .035, 'BOOST'), ('toggle', -.043, .035, 'XFER'), ('toggle', -.020, .035, 'WING'), ('toggle', -.066, -.020, 'REFUEL'), ('guard', -.040, -.020, 'DUMP'), ('toggle', -.018, -.020, 'FEED')]),
-        ('AFCS', -.060, .075, *IN_L, [('toggle', .020, .035, 'PITCH'), ('toggle', .043, .035, 'ROLL'), ('toggle', .066, .035, 'YAW'), ('button', .020, -.020, 'ALT'), ('button', .043, -.020, 'AP'), ('knob', .066, -.020, 'TRIM')]),
-        ('SLATS', -.170, -.070, *OUT_L, [('guard', -.058, -.115, 'OVERRIDE'), ('lamp', -.026, -.108, 'OUT'), ('lamp', -.026, -.132, 'IN')]),
-        ('INTERCOM', -.170, -.070, *IN_L, [('knob', .022, -.108, 'VOL'), ('knob', .062, -.108, 'MIC'), ('toggle', .043, -.142, 'HOT')]),
-        ('AUX ARMAMENT', -.300, -.180, *OUT_L, [('rotary', -.052, -.222, 'SELECT'), ('toggle', -.020, -.215, 'NOSE'), ('toggle', -.064, -.272, 'GUN'), ('toggle', -.040, -.272, 'AUTO'), ('toggle', -.018, -.272, 'CLR')]),
-        ('ANTI-G', -.300, -.180, *IN_L, [('valve', .043, -.238, 'TEST')]),
-        ('', -.446, -.310, *OUT_L, []), ('', -.446, -.310, *IN_L, []),
+        ('ENGINE', .345, .446, -.084, -.002, [('toggle', -.066, .405, 'START L'), ('toggle', -.043, .405, 'START R'), ('toggle', -.020, .405, 'IGN'), ('guard', -.062, .368, 'MSTR'), ('toggle', -.030, .368, 'ICE')]),
+        ('FLAPS', .250, .340, -.084, -.002, [('toggle', -.062, .305, 'FLAP'), ('toggle', -.036, .305, 'BOARD'), ('lamp', -.014, .312, 'OUT'), ('lamp', -.014, .280, 'IN'), ('toggle', -.050, .272, 'RUD')]),
+        ('OXYGEN', .150, .244, *FULL, [('gauge', -.046, .200, 'LITERS'), ('toggle', .004, .194, 'SUPPLY'), ('toggle', .034, .194, '100%'), ('toggle', .064, .194, 'EMER'), ('knob', .034, .226, 'FLOW')]),
+        ('FUEL', .010, .144, *OUT_L, [('toggle', -.066, .105, 'BOOST'), ('toggle', -.043, .105, 'XFER'), ('toggle', -.020, .105, 'WING'), ('toggle', -.066, .050, 'REFUEL'), ('guard', -.040, .050, 'DUMP'), ('toggle', -.018, .050, 'FEED')]),
+        ('AFCS', .010, .144, *IN_L, [('toggle', .020, .105, 'PITCH'), ('toggle', .043, .105, 'ROLL'), ('toggle', .066, .105, 'YAW'), ('button', .020, .050, 'ALT'), ('button', .043, .050, 'AP'), ('knob', .066, .050, 'TRIM')]),
+        ('SLATS', -.095, .004, *OUT_L, [('guard', -.058, -.042, 'OVERRIDE'), ('lamp', -.026, -.035, 'OUT'), ('lamp', -.026, -.060, 'IN')]),
+        ('INTERCOM', -.095, .004, *IN_L, [('knob', .022, -.034, 'VOL'), ('knob', .062, -.034, 'MIC'), ('toggle', .043, -.068, 'HOT')]),
+        ('AUX ARMAMENT', -.225, -.101, *OUT_L, [('rotary', -.052, -.145, 'SELECT'), ('toggle', -.020, -.138, 'NOSE'), ('toggle', -.064, -.195, 'GUN'), ('toggle', -.040, -.195, 'AUTO'), ('toggle', -.018, -.195, 'CLR')]),
+        ('ANTI-G', -.225, -.101, *IN_L, [('valve', .043, -.160, 'TEST')]),
+        ('', -.446, -.231, *OUT_L, []), ('', -.446, -.231, *IN_L, []),
     ],
     'con_R': [
         ('GENERATORS', .345, .446, *FULL, [('toggle', -.060, .388, 'L GEN'), ('toggle', -.026, .388, 'R GEN'), ('lamp', -.060, .422, 'OUT'), ('lamp', -.026, .422, 'OUT'), ('knob', .018, .395, 'BRT'), ('gauge', .056, .395, 'VOLTS')]),
@@ -207,7 +253,7 @@ CONSOLES = {
         ('', -.446, -.345, *FULL, []),
     ],
 }
-QUADRANT = (-.040, .056, .085, .335)                               # x0, x1, y0, y1 of the throttle quadrant on con_L
+QUADRANT = (.002, .084, .250, .446)                               # x0, x1, y0, y1 of the throttle quadrant on con_L
 # static pressure gauges: plate, x, y, r, title, needle (degrees clockwise from the top)
 GAUGES = [('sub_L', -.045, -.045, .024, 'BRAKE', 40), ('sub_L', .008, -.045, .020, 'OXY', 60), ('ped', .042, .078, .019, 'OIL L', 30), ('ped', .042, .030, .019, 'OIL R', 34),
           ('ped', -.052, .008, .019, 'UTIL', 20), ('ped', -.008, .008, .019, 'PC-1', 24), ('ped', .042, -.018, .019, 'PC-2', 22), ('ped', -.045, -.050, .022, 'PNEU', 48)]
@@ -215,10 +261,10 @@ SUB_L = [('lamp', -.040, .070, 'NOSE'), ('lamp', -.012, .070, 'LEFT'), ('lamp', 
 PED = [('button', .020, -.052, 'RESET'), ('toggle', .055, -.056, 'STICK')]
 
 # ---------------------------------------------------------------------------------------------------------------------- controls
-STICK = dict(foot=(4.290, 0, 2.020), grip=(4.250, 0, 2.400))
-THROTTLE = dict(hinge=(4.355, -.318, 2.150), grip=(4.335, -.318, 2.490))
+STICK = dict(foot=(4.225, 0, 2.020), grip=(4.140, 0, 2.482))
+THROTTLE = dict(hinge=(4.195, -.300, 2.240), grip=(4.172, -.300, 2.548))
 PEDAL = dict(s=3.800, y=.132, z=2.110)
-GEAR = dict(hinge=(4.030, -.392, 2.470), knob=(4.120, -.380, 2.470))
-CHUTE = dict(hinge=(4.300, -.452, 2.440), end=(4.560, -.440, 2.490))
+GEAR = dict(hinge=(3.930, -.352, 2.515), knob=(4.032, -.352, 2.538))
+CHUTE = dict(hinge=(4.420, -.452, 2.500), end=(4.680, -.436, 2.545))
 HUD = dict(low=(3.862, 2.795), high=(4.072, 3.003), half=.100)     # combining glass: s, z of its lower and upper edge, half width
 HUD_VIEW = dict(top=1.2, height=16.9, width=19.27)                  # degrees at the pilot's eye the symbols' canvas covers, top: above the nose (instruments.js hudView)
