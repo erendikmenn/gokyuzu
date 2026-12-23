@@ -26,6 +26,16 @@ assert.equal(body.material, panel, 'the fixed cockpit is left alone');
 const drawn = []; cabin.traverseVisible((o) => { if (o.isMesh && o.material.visible) drawn.push(o.name); });
 assert.deepEqual(drawn.sort(), ['ck_main', 'moving_ck_baked', 'moving_crew']);
 
+{ // a material shared with the fixed cockpit: the batch has a twin with the same shader and, always, the same light
+  const twin = parts.meshes.find((m) => m.name === 'moving_ck_baked').material;
+  assert.notEqual(twin, panel, 'one material for a batch and for single meshes would change its program twice a frame');
+  assert.equal(parts.meshes.find((m) => m.name === 'moving_crew').material, crew, 'nothing else wears it: no twin');
+  assert.equal(twin.onBeforeCompile, panel.onBeforeCompile); assert.equal(twin.customProgramCacheKey(), panel.customProgramCacheKey());
+  panel.emissiveIntensity = .37; panel.color.setScalar(.2);
+  assert.equal(twin.emissiveIntensity, .37); assert.equal(twin.color.r, panel.color.r);
+  twin.emissiveIntensity = .5; assert.equal(panel.emissiveIntensity, .5);
+}
+
 const uploads = () => parts.meshes.map((m) => m._matricesTexture.version);
 const place = (o) => { cabin.updateMatrixWorld(true); return cabin.matrixWorld.clone().invert().multiply(o.matrixWorld); };
 for (const [pitch, throttle] of [[0, 0], [.2, .4], [-.15, 1.1]]) {

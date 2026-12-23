@@ -14,6 +14,18 @@ import * as THREE from 'three';
 // joined once: the second call finds the nodes empty and gets the slots of the first.
 const joined = new WeakMap();
 
+// What night lighting changes on a cockpit material: a twin reads these from the original.
+const LIT = ['color', 'emissive', 'emissiveIntensity', 'envMapIntensity', 'opacity'];
+
+/** The same material for a batch. One material drawn by a batch and by single meshes changes its program twice in every
+ *  frame, and three.js builds the whole program key each time (737: 14 times a frame, 6 % of the JS time of drawing). */
+function twinOf(source) {
+  const twin = source.clone();
+  twin.onBeforeCompile = source.onBeforeCompile; twin.customProgramCacheKey = source.customProgramCacheKey;      // (clone() leaves them out)
+  for (const k of LIT) if (k in source) Object.defineProperty(twin, k, { get: () => source[k], set: (v) => { source[k] = v; }, enumerable: true });
+  return twin;
+}
+
 const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.attributes[n]; return n + a.itemSize + a.array.constructor.name + a.normalized; }).join();
 
 /**
@@ -32,12 +44,16 @@ export function batchParts(cabin, nodes) {
     if (!lists.has(key)) lists.set(key, []);
     lists.get(key).push(o);
   });
+  const single = new Set(), twins = new Map();         // materials that meshes outside the batches go on using
+  cabin.traverse((o) => { if (o.isMesh && !o.isBatchedMesh && !seen.has(o)) for (const m of [].concat(o.material)) single.add(m); });
+  for (const list of lists.values()) if (list.length < 2) single.add(list[0].material);
+  const materialOf = (m) => { if (!single.has(m)) return m; if (!twins.has(m)) twins.set(m, twinOf(m)); return twins.get(m); };
   const slots = [], meshes = [], unseen = new THREE.MeshBasicMaterial({ visible: false }), empty = new THREE.BufferGeometry();
   for (const list of lists.values()) {
     if (list.length < 2) continue;
     let v = 0, i = 0;
     for (const o of list) { v += o.geometry.attributes.position.count; i += o.geometry.index.count; }
-    const batch = new THREE.BatchedMesh(list.length, v, i, list[0].material);
+    const batch = new THREE.BatchedMesh(list.length, v, i, materialOf(list[0].material));
     batch.name = 'moving_' + list[0].material.name;
     batch.sortObjects = batch.perObjectFrustumCulled = batch.frustumCulled = batch.matrixAutoUpdate = false;
     batch.castShadow = false; batch.receiveShadow = list[0].receiveShadow;
@@ -63,7 +79,7 @@ export function batchParts(cabin, nodes) {
     }
   }
   update(true);
-  const parts = { update, meshes, dispose() { joined.delete(cabin); for (const b of meshes) { b.removeFromParent(); b.dispose(); } } };
+  const parts = { update, meshes, dispose() { joined.delete(cabin); for (const b of meshes) { b.removeFromParent(); b.dispose(); } for (const t of twins.values()) t.dispose(); } };
   joined.set(cabin, parts);
   return parts;
 }
