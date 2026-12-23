@@ -2,7 +2,7 @@
 by speech recognition, spoken again when it was not understood, and written as AAC.
 
   gen_radio.py --list FILE            the script as a table (nothing is generated)
-  gen_radio.py [--only EVENT,…|speaker/what,…] [--again FILE,…] [--budget CREDITS]     make what is missing or has changed
+  gen_radio.py [--only EVENT,…|speaker/what,…] [--again FILE,…|bad] [--budget CREDITS]     make what is missing or has changed
   gen_radio.py --check                what there is, its sizes, what was not understood
 
 The voices are ready ones of the library, nobody's copy. Every take is spoken the way it is meant (calm, alarmed, straining): none is made
@@ -79,7 +79,7 @@ def score(want, got):
 
 
 def heard(x):
-    """What speech recognition makes of it."""
+    """What speech recognition makes of it → (the text, its words [(word, from s, to s)])."""
     b = io.BytesIO()
     with wave.open(b, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
@@ -92,11 +92,29 @@ def heard(x):
         for h, v in (('xi-api-key', e._key()), ('User-Agent', 'audio-tool/1.0'), ('Content-Type', 'multipart/form-data; boundary=' + B)):
             r.add_header(h, v)
         try:
-            return json.loads(urllib.request.urlopen(r, timeout=90).read())['text']
+            a = json.loads(urllib.request.urlopen(r, timeout=90).read())
+            return a['text'], [(w['text'], w['start'], w['end']) for w in a.get('words', []) if w.get('type') == 'word']
         except urllib.error.HTTPError as err:
             if err.code not in (429, 500, 502, 503) or k == 3:
                 raise RuntimeError(f'speech recognition: {err.code}') from None
             threading.Event().wait(3 * (k + 1))
+
+
+def once(x, text, said):
+    """A short cry the voice gave twice ("Sola kırdı, sola kırdı"): the one that was asked for, cut where it is quietest between the two; None: it is not that."""
+    w = [(q, a, b) for t, a, b in said for q in plain(t).split()]; want = plain(text).split(); n = len(want); have = [q for q, _, _ in w]
+    if len(have) <= n or (have[:n] != want and have[-n:] != want):
+        return None
+    first = have[:n] == want; i = n if first else len(have) - n; a, b = w[i - 1][2], w[i][1]
+    if b - a < 0.03:
+        return None
+    e = np.convolve(x * x, np.ones(480) / 480, 'same'); lo, hi = int(a * SR), int(b * SR); k = lo + int(np.argmin(e[lo:hi])); f = 480
+    y = (x[:k] if first else x[k:]).copy(); ramp = np.linspace(0, 1, f)
+    if first:
+        y[-f:] *= ramp[::-1]
+    else:
+        y[:f] *= ramp
+    return y
 
 
 def pitch(x):
@@ -125,12 +143,12 @@ def credits():
 BED, BREATH = None, {}
 
 
-def speak(t, k):
-    """One attempt → (raw, as it is received, what it was made of)."""
+def speak(t, k, x=None):
+    """One attempt → (raw, as it is received, what it was made of); x: the raw one, spoken already."""
     voice, kind, km, bed, hows = WHO[t['who']]; tag, stable, top, pause = hows[t['how']]
     seed = 1000 + 37 * k + int(hashlib.sha1(t['file'].encode()).hexdigest()[:4], 16) % 900
     said = f"{tag} {spelled(t['text'], k)}"
-    x = e.tts(said, voice, model='eleven_v4', stability=stable, similarity=.8, seed=seed)
+    x = x if x is not None else e.tts(said, voice, model='eleven_v4', stability=stable, similarity=.8, seed=seed)
     n = int(hashlib.sha1(t['file'].encode()).hexdigest()[4:10], 16)
     br = None
     if t['how'] == 'yuk':
@@ -170,12 +188,14 @@ def make(t):
     best = None
     for k in range(TRIES):
         x, y, how = speak(t, k); f = pitch(x); long = len(x) / SR / (0.9 + 0.085 * len(t['text']))
-        air = heard(y); a = score(t['text'], air); r = 1.0; raw = ''
+        air = heard(y)[0]; a = score(t['text'], air); r = 1.0; raw = ''; cut = False
         if a < .9:
-            raw = heard(x); r = score(t['text'], raw)
+            raw, said = heard(x); r = score(t['text'], raw); z = once(x, t['text'], said) if r < .95 else None
+            if z is not None:
+                x, y, how = speak(t, k, z); air = heard(y)[0]; a = score(t['text'], air); raw = heard(x)[0]; r = score(t['text'], raw); long = len(x) / SR / (0.9 + 0.085 * len(t['text'])); cut = True
         fit = a + .5 * r - (.3 if f > how['top'] else 0) - (.3 if long > 1.7 else 0)
         if best is None or fit > best[0]:
-            best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'heard': air, 'heard_raw': raw, 'f0': round(f), 'edge': t['edge']})
+            best = (fit, y, {'text': t['text'], 'how': t['how'], 'try': k + 1, 'seed': how['seed'], 'said': how['said'], 'air': round(a, 2), 'raw': round(r, 2), 'heard': air, 'heard_raw': raw, 'cut': cut, 'f0': round(f), 'edge': t['edge']})
         if a >= .85 and f <= how['top'] and long <= 1.7:
             break
     best[2]['tries'] = k + 1; best[2]['ok'] = bool(best[2]['air'] >= .85 or (best[2]['air'] >= .6 and best[2]['raw'] >= .95))
@@ -208,7 +228,7 @@ def main():
     if a.only:
         want = a.only.split(','); groups = {g for w in want for g in S['events'].get(w, [w])}; numbers = any(w in ('contact', 'contact-look', 'target', 'drone') for w in want)
         T = [t for t in T if (numbers if t.get('part') else t['group'] in groups or t['who'] in want)]
-    again = set((a.again or '').split(','))
+    again = set((a.again or '').split(',')) | ({k[15:] for k, v in done.items() if not v['ok']} if a.again == 'bad' else set())
     T = [t for t in T if t['file'][15:] in again or (not a.again and (t['file'] not in done or done[t['file']]['text'] != t['text'] or done[t['file']]['how'] != t['how'] or done[t['file']]['edge'] != t['edge'] or not done[t['file']]['said'].startswith(WHO[t['who']][4][t['how']][0])))]
     BED = recording(os.path.join(WORK, 'kokpit.wav'))
     for n in ('hard_in_1', 'hard_in_2', 'work_in_2', 'hard_out_1', 'hard_out_2'):
