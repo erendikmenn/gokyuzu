@@ -107,7 +107,7 @@ export async function flyMission(id, o) {
     await page.waitForFunction(() => window.__fly.now().phase !== 'brief', null, { timeout: 20000 });
     if (o.view === 'cockpit') R.view = await cockpit(L, !!DEVICES[o.device]);
     await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
-    let cur = 0, mid = false, costs = 0, n = s.n || 1;
+    let cur = 0, mid = false, costs = 0, n = s.n || 1; const field = new Set();
     const limit = +o.limit || Math.max(900, (s.limit || 0) + 60);
     s = await untilCard(L, { limit, real: Math.max(1500, limit), each: async (s) => {
       if (s.phase !== 'run') return;
@@ -116,6 +116,7 @@ export async function flyMission(id, o) {
         await turn(L, false); await sleep(500); const a = await L.now(); await sleep(1200); const b = await L.now(); const back = await turn(L, true); R.turned = { stood: b.t - a.t < 0.05, back };
         if (!R.turned.stood || !back) R.turn = R.turned.stood ? 'does not come back when turned back' : 'flies on behind "Telefonu yan çevir"';
       }
+      for (const m of [3000, 1000]) if (s.toField && s.toField < m && !field.has(m)) { field.add(m); if (s.toField > m - 700) R.shots.push(await L.shot(`${name}-3-field${m}`)); }      // (is the runway to be seen: snow, night, rain)
       if (!mid && s.t > 25 && (s.cur >= n / 2 || s.t > 45)) { mid = true; R.shots.push(await L.shot(`${name}-3-mid`)); }
       if (!o['no-cost'] && s.t > 8 + costs * 40 && costs < 5) { costs++; R.cost.push(await page.evaluate(() => window.__fly.cost())); }
     } });

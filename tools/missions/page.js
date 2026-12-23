@@ -53,7 +53,7 @@
   const text = (e) => (e ? e.innerText.replace(/\s*\n\s*/g, ' · ').trim() : null);
   F.now = () => {
     const g = G(), rt = g?.mission, f = g?.view, c = document.querySelector('.gkq-back.on .gkq-card'), d = rt?.debug();
-    return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, limit: rt?.mission?.limit ?? null, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute,
+    return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, limit: rt?.mission?.limit ?? null, toField: f && rt?.objective?.def.type === 'land' && rt.objective.target ? Math.round(Math.hypot(rt.objective.target.x - f.position.x, rt.objective.target.z - f.position.z)) : null, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute,
       at: f && [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], kt: f && Math.round(f.ias / 0.514444), crashed: !!f?.crashed, reason: f?.crashReason || '', notes: [...(F.head?.notes || [])], missing: [...(F.hand?.missing || [])], q: g?.quality?.name || g?.quality?.id };
   };
 
