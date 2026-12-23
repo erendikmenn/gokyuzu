@@ -38,7 +38,7 @@ const across = (name, side, kt, gust) => ({
 export const MISSIONS = [
   {
     id: 'tr-1915-kopru', title: '1915 Köprüsü\'nün altından geç', aircraft: 'f16', minutes: 2, level: 1, teaches: 'Alçak irtifada düz uçuş',
-    brief: 'Köprü {dist} km önünde. Ayakların arası 2.023 m: Cumhuriyet\'in 100. yılının simgesi. Ortadan, denizden 30–45 m yukarıdan geç.',
+    brief: 'Köprü {dist} km önünde. Ayakların arası 2.023 m: Cumhuriyet\'in 100. yılının simgesi. Ortadan, denizden 110–140 ft yukarıdan geç.',
     goal: 'Tabliyenin altından geç, sonra 1.500 ft\'e tırman.',
     params: { south: true, dist: 6000, alt: 130, kt: 300 },
     build: (p) => {
@@ -46,8 +46,8 @@ export const MISSIONS = [
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt },
         objectives: [
-          // (two frames over the water, 3 and 1.5 km before the deck: whoever misses one flies on, only the points are gone)
-          { type: 'gates', shape: 'frame', tol: 400, gates: [3000, 1500].map((d) => { const q = from(b, hdg + 180, d); return { x: q.x, z: q.z, y: 38, hw: 60, hh: 22 }; }), label: 'Alçal, iki kapıdan geç' },
+          // (two frames over the water, 3 and 1.5 km before the deck: whoever misses one flies on, only the points are gone, as far out as the towers)
+          { type: 'gates', shape: 'frame', tol: 950, gates: [3000, 1500].map((d) => { const q = from(b, hdg + 180, d); return { x: q.x, z: q.z, y: 38, hw: 60, hh: 22 }; }), label: 'Alçal, iki kapıdan geç' },
           { type: 'bridge', bridge: 'canakkale1915', label: 'Köprünün altından geç' },
           { type: 'altitude', min: 1500 * FT, label: '1.500 ft\'e tırman' },
         ],
@@ -79,7 +79,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 250 kt civarında, 5 km uzakta.',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft ve 250 kt civarında.',
     goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
@@ -88,8 +88,8 @@ export const MISSIONS = [
         start: { runway: 'LTCP 04' },
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
-        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 9000, rIdeal: 5000, rTol: 1500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        route: [{ x: nemrut.x + (p.dir === 'left' ? 5000 : -5000) * 0.8, z: nemrut.z + (p.dir === 'left' ? 5000 : -5000) * 0.6, alt: 9500 * FT }], routeKt: 450,
+        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 9000, rIdeal: 5000, rTol: 1500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', early: true, label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
+        route: [{ x: nemrut.x + (p.dir === 'left' ? 5000 : -5000) * 0.8, z: nemrut.z + (p.dir === 'left' ? 5000 : -5000) * 0.6, alt: 9500 * FT }], routeKt: 300,
         systems: ['sound'], sounds: [],
         limit: 600,
         score: { base: 1000 },
@@ -102,15 +102,14 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kapadokya', title: 'Kapadokya', aircraft: 'nf5', minutes: 6, level: 2, teaches: 'Halkalardan yaklaşmaya geçiş ve iniş',
-    brief: 'Peribacalarının ve balonların üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
+    brief: 'Peribacalarının ve balonların üstünde sabah uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
     goal: 'Beş halkadan geç, 29 pistine in.',
     params: { az: 100, el: 14 },
     build: (p) => {
       const f = onFinal('LTAZ 29', 9000);
       return {
         start: { x: 510900, z: 241400, hdg: 48.7, alt: 1720, kt: 260 },
-        text: { vakit: p.az < 180 ? 'sabah' : 'akşam' },
-        sun: { el: p.el, az: p.az }, sky: p.az < 180 ? 'Sabah' : 'Akşamüstü',
+        sun: { el: p.el, az: p.az }, sky: 'Sabah',
         objectives: [
           { type: 'gates', shape: 'ring', tol: 120, gates: KAPADOKYA.map(([x, z, y, name, r = RING]) => ({ x, z, y, name, r })), label: 'Beş halkadan geç' },
           { type: 'land', runways: ['LTAZ 29'], minStars: 1, target: 'LTAZ 29', label: '29 pistine in' },
@@ -122,8 +121,8 @@ export const MISSIONS = [
         stars: [500, 2900, 3100],
       };
     },
-    daily: (r) => (r() < 0.5 ? { az: 95 + Math.round(r() * 20), el: 11 + Math.round(r() * 8) } : { az: 248 + Math.round(r() * 14), el: 10 + Math.round(r() * 6) }),
-    dailyNote: (p) => (p.az < 180 ? 'Sabah güneşi' : 'Akşam güneşi'),
+    daily: (r) => ({ az: 78 + Math.round(r() * 37), el: 6 + Math.round(r() * 12) }),   // (always a morning: the balloons there fly at sunrise)
+    dailyNote: (p) => (p.el < 11 ? 'Güneş yeni doğdu' : 'Sabah güneşi'),
   },
   {
     id: 'tr-toros', title: 'Toros geçidi', aircraft: 'f4', minutes: 2, level: 2, teaches: 'Vadi içinde alçak uçuş',
@@ -137,14 +136,14 @@ export const MISSIONS = [
       systems: ['sound'], sounds: [],
       limit: 300, manual: true,
       score: { base: 1000, gate: 100, gateAcc: 200 },   // (no points for haste: how well the bends are flown)
-      stars: [1000, 3100, 3290],
+      stars: [1000, 3100, 3200],
     }),
     daily: (r) => ({ up: r() < 0.5, kt: 320 + Math.round(r() * 6) * 10 }),
     dailyNote: (p) => (p.up ? 'Çukurova\'dan kuzeye, yukarı' : 'Pozantı\'dan güneye, aşağı'),
   },
   {
     id: 'tr-rize-ruzgar', title: 'Rize-Artvin\'e yan rüzgârda iniş', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Yengeç yaklaşma ve yan rüzgârda iniş',
-    brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Rüzgâr {taraf} yandan esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş. Pistin üstünde burnu piste çevir, rüzgâra bakan kanadı hafifçe eğ ve in.',
+    brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş. Pistin üstünde burnu piste çevir, rüzgâra bakan kanadı hafifçe eğ ve in.',
     goal: '{rw} pistine merkez hattında in.',
     params: { rw: '24', side: 1, kt: 18, gust: 6, dist: 9000 },
     build: (p) => {
@@ -163,8 +162,8 @@ export const MISSIONS = [
     dailyNote: (p) => `Pist ${p.rw} · yan rüzgâr ${p.kt} kt, ${p.side > 0 ? 'sağdan' : 'soldan'}`,
   },
   {
-    id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'b737', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
-    brief: 'Palandöken\'in eteğindeki ova bembeyaz, kar yağıyor. Pist denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın yüksek. Pisti geç göreceksin; o zamana kadar kokpite geç ve ILS\'i izle.',
+    id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
+    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın yüksek. Önce ışıkları, sonra pisti göreceksin; o zamana kadar kokpitten ILS\'i izle.',
     goal: '{rw} pistine in.',
     params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 24 },
     build: (p) => ({
@@ -173,9 +172,9 @@ export const MISSIONS = [
       sun: { el: p.el, az: Math.round(257 - 2.7 * p.el) },   // (early afternoon in late December there, by the grid)
       air: { haze: 1200, snowLine: 100 }, snow: 0.6, systems: ['snow'], sky: 'Kar yağışı, görüş düşük',
       objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
-      limit: 360,
+      limit: 360, manual: true,   // (the assisted flight would land by itself; by hand the A320's flare forgives a keyboard, the 737's broke the gear)
       score: { base: 0, landing: 20 },
-      stars: [0, 1650, 1840],
+      stars: [0, 1480, 1600],
     }),
     daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 20 + Math.round(r() * 5) }; },
     dailyNote: (p) => `Pist ${p.rw}`,
