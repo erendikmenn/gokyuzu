@@ -4,11 +4,16 @@
 // exactly like the rendered buildings are placed: top = terrain(anchor) + topRel.
 
 import { createObstacleRaster, exportTile } from './obstacle-raster.js';
-import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer } from '../core/assets.js';
+import { assetData, reportLoadFailure, retryIn, releaseArrayBuffer } from '../core/assets.js';
 
 const HEADER = 4 + 4 + 4 + 4 + 4 + 2 + 2;
 
 async function gunzip(buf) {
+  if (typeof DecompressionStream === 'undefined') {   // Safari before 16.4: no buildings to hit otherwise
+    const { gunzipSync } = await import('three/addons/libs/fflate.module.js');
+    const u = gunzipSync(new Uint8Array(buf));
+    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
+  }
   const ds = new DecompressionStream('gzip');
   const out = await new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
   releaseArrayBuffer(buf);   // (the Blob took a copy)
@@ -22,7 +27,7 @@ export function createCityObstacles({ base, assetsAt, index, terrain, maxTiles =
   const available = new Set(index.tiles);
   const tiles = new Map();      // key -> { solids, raster, n, x0, z0, ground }
   const pending = new Map();
-  const retry = new Map();      // key -> { at, fails }: tiles whose download failed on a lost connection
+  const retry = new Map();      // key -> { at, fails, broken }: tiles that failed and are asked for again (retryIn)
   let useClock = 0;   // least recently queried tile goes first (it was the oldest loaded, even while still queried)
   const MAX = maxTiles;   // resident tiles (LRU): ~140 KB of JS heap each
   const getH = (x, z) => (terrain ? terrain.getHeight(x, z) : 0);
@@ -57,13 +62,13 @@ export function createCityObstacles({ base, assetsAt, index, terrain, maxTiles =
           for (const a of [old.solids, old.raster, old.ground]) releaseArrayBuffer(a.buffer);   // memory back now, not at a full GC
         }
         pending.delete(k);
-        retry.delete(k);
+        if (rt) rt.fails = 0;
       }).catch((e) => {
         pending.delete(k);
-        // connection lost: query again after a delay (buildings collide again once it is back); missing tile: give up
-        if (isNetworkError(e)) { const fails = (rt ? rt.fails : 0) + 1; retry.set(k, { at: performance.now() + retryDelay(fails), fails }); }
-        else available.delete(k);
-        reportLoadFailure('city', `obstacle tile ${k}`, e);
+        // connection lost, no memory just now: asked again after a delay (its buildings collide again then); missing: given up
+        const rec = rt || {}, wait = retryIn(rec, e);
+        if (wait === null) { available.delete(k); retry.delete(k); } else { rec.at = performance.now() + wait; retry.set(k, rec); }
+        reportLoadFailure('city', `obstacle tile ${k}`, e, wait !== null);
       });
     pending.set(k, p);
     return p;

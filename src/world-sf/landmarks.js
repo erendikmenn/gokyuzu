@@ -3,7 +3,7 @@
 // (placements, LOD distances, collision primitives, light positions). See CONTRACTS-SF.md §6.1 (Layer).
 import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
-import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { isNetworkError, reportLoadFailure, retryIn } from '../core/assets.js';
 import { createCollision, exportHeights, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
@@ -577,8 +577,8 @@ class Landmark {
     parent.add(this.group);
     this.lods = def.lods.map(() => null);     // loaded Object3D per LOD
     this.pending = def.lods.map(() => null);
-    this.retryAt = def.lods.map(() => 0);     // LOD downloads that failed on a lost connection are asked again after this
-    this.fails = 0;
+    this.retryAt = def.lods.map(() => 0);     // a LOD that failed (connection, memory) is asked for again after this
+    this.tries = def.lods.map(() => ({}));    // (its counts: core/assets.js retryIn)
     this.shown = -1;
     const b = def.bounds || { min: [-100, 0, -100], max: [100, 100, 100] };
     this.bmin = b.min; this.bmax = b.max;
@@ -699,7 +699,7 @@ class Landmark {
     if (this.lods[i] || this.pending[i]) return this.pending[i] || Promise.resolve(this.lods[i]);
     if (this.retryAt[i] > performance.now()) return Promise.resolve(null);
     const url = this.def.lods[i].url;
-    let was = null;
+    let was = null, made = null;
     this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
       let obj = gltf.scene;
       if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
@@ -715,7 +715,7 @@ class Landmark {
       if (this.def.anchored) this.applyAnchors(obj);
       if (f.cast) this.castByProxy(obj, i);   // (before hiding)
       obj.visible = false;
-      this.group.add(obj);
+      this.group.add(made = obj);
       obj.updateMatrixWorld(true);
       const batches = new Set();
       if (this.batches(i) && !this.inst) {   // the coarsest LOD: drawn with all the others in one call (landmark-batch.js)
@@ -733,13 +733,15 @@ class Landmark {
       if (obj) this.admit(obj, i, was);
       return obj;
     }).catch((e) => {
-      if (isNetworkError(e)) {   // connection lost: coarser/other LODs stay on screen, this one is requested again later
+      if (made && this.lods[i] !== made) made.removeFromParent();   // (half ready: not left behind next to the next try's)
+      const wait = retryIn(this.tries[i], e);
+      if (wait !== null) {   // connection lost, no memory just now: the other LODs stay on screen, this one is requested again later
         this.pending[i] = null;
-        this.retryAt[i] = performance.now() + retryDelay(++this.fails);
-        reportLoadFailure('landmarks', url, e);
+        this.retryAt[i] = performance.now() + wait;
+        reportLoadFailure('landmarks', url, e, true);
         return null;
       }
-      console.error(`[landmarks] ${url}`, e);   // missing / broken model: not retried
+      console.error(`[landmarks] ${url}`, e);   // missing or damaged model: not asked for again
       this.failed = true;
     });
     return this.pending[i];

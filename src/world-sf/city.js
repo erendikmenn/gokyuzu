@@ -4,7 +4,7 @@
 // once every tile of the new level is loaded (no holes), drops every building onto the live terrain
 // (ctx.terrain.getHeight) and answers heightAt / hitTest from 4 m building obstacle rasters (trees are not obstacles).
 import * as THREE from 'three';
-import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
+import { assetData, isNetworkError, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
 import { desktopEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
@@ -505,11 +505,11 @@ export async function createCity(ctx, options = {}) {
         rec.fails = 0;
       }).catch((e) => {
         if ((e && e.name === 'AbortError') || (ac && ac.signal.aborted)) { rec.state = 'none'; aborted++; return; }   // no longer wanted
-        // connection lost: asked again after a delay (select); missing/broken tile: stays failed (a hole, no retries)
-        rec.fails = (rec.fails || 0) + 1;
-        rec.retryAt = isNetworkError(e) ? clock + retryDelay(rec.fails) / 1000 : 0;
+        // connection lost, no memory for it just now: asked again after a delay (select); missing: stays failed (a hole)
+        const wait = retryIn(rec, e);
+        rec.retryAt = wait === null ? 0 : clock + wait / 1000;   // (seconds: the city's clock)
         rec.state = 'failed';
-        reportLoadFailure('city', `tile ${rec.dir}/${rec.i}_${rec.j}`, e);
+        reportLoadFailure('city', `tile ${rec.dir}/${rec.i}_${rec.j}`, e, wait !== null);
       }).finally(() => { active--; rec.abort = null; loading.delete(rec); });
     }
   }
@@ -723,7 +723,9 @@ export async function createCity(ctx, options = {}) {
       let allReady = true;
       for (const t of w.tiles) {
         t.lastUsed = now;
-        if (t.state === 'failed' && t.retryAt && now >= t.retryAt) { t.state = 'none'; t.retryAt = 0; }
+        // asked for again: the cell was shown with the hole, so it is composed once more when the tile is there (the same
+        // tiles are the same key: without this it was loaded and never drawn, until the level of detail changed)
+        if (t.state === 'failed' && t.retryAt && now >= t.retryAt) { t.state = 'none'; t.retryAt = 0; c.displayKey = ''; }
         if (t.state !== 'ready' && t.state !== 'failed') {
           allReady = false;
           if (t.state === 'processing' || t.state === 'loading') continue;

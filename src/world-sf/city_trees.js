@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { desktopEncoder, compressModel } from '../core/gpu-bc.js';
 import { setAnisotropy } from './city_material.js';
-import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay, AssetLoadError } from '../core/assets.js';
+import { assetData, withRetry, reportLoadFailure, retryIn, AssetLoadError } from '../core/assets.js';
 
 const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
 function hasInstances() { return this.count > 0; }
@@ -136,9 +136,9 @@ export async function createCityTrees(ctx) {
       for (let l = 0; l < 2; l++) addLod(s, l, lodNodes(g.scene, l).get(sp));
     }));
   }
-  let nearFails = 0;
+  const nearTries = {}; let nearAt = 0;   // (core/assets.js retryIn)
   function loadNear() {
-    if (nearState !== 'none') return;
+    if (nearState !== 'none' || performance.now() < nearAt) return;
     nearState = 'loading';
     const staging = new THREE.Group();
     const regs = [];
@@ -153,8 +153,10 @@ export async function createCityTrees(ctx) {
       nearState = 'loaded';
       dirty = true;
     }).catch((e) => {
-      reportLoadFailure('city', 'near tree models', e);
-      nearState = isNetworkError(e) && ++nearFails < 6 ? 'none' : 'failed';   // lost connection: asked again by rebuild
+      const wait = retryIn(nearTries, e);
+      nearState = wait === null ? 'failed' : 'none';   // (asked for again by update, not before nearAt)
+      nearAt = performance.now() + (wait || 0);
+      reportLoadFailure('city', 'near tree models', e, wait !== null);
     });
   }
   const eagerNear = !(ctx.quality && (ctx.quality.deviceClass === 'phone' || ctx.quality.deviceClass === 'tablet'));
@@ -176,7 +178,7 @@ export async function createCityTrees(ctx) {
   // update() under a per-frame time budget, so a forest tile never freezes a frame.
   const jobs = [];
 
-  const fails = new Map();   // tile key -> failed downloads on a lost connection (retried with growing delays)
+  const fails = new Map();   // tile key -> { fails, broken }: tiles that failed and are asked for again (retryIn)
   // thinned tiles (packs.json city.treesLow): a density of 0.3 / 0.5 downloads only the trees it draws (-70 / -50 %)
   // (only packs made from this trees.json: same tile and tree counts; a rebuilt city not packed yet uses the full tiles)
   const sig = { tiles: meta.tiles.length, trees: meta.tiles.reduce((a, t) => a + (t.n || 0), 0) };
@@ -199,13 +201,14 @@ export async function createCityTrees(ctx) {
       const buf = await assetData(src.url, 'arrayBuffer');
       if (!wholeTreeTile(buf)) throw new AssetLoadError(src.url);   // (cut off on the way: asked for again, like a lost connection)
       t.state = 'processing';
-      fails.delete(key);
+      if (fails.has(key)) fails.get(key).fails = 0;
       jobs.push({ t, it: processTile(t, buf) });
     } catch (e) {
       t.state = 'failed';
-      if (isNetworkError(e)) { const n = (fails.get(key) || 0) + 1; fails.set(key, n); t.retryAt = performance.now() + retryDelay(n); }
-      else avail.delete(key);   // missing tile: never asked again
-      reportLoadFailure('city', `tree tile ${key}`, e);
+      const rec = fails.get(key) || {}, wait = retryIn(rec, e);
+      if (wait === null) { avail.delete(key); fails.delete(key); }   // missing tile: never asked again
+      else { t.retryAt = performance.now() + wait; fails.set(key, rec); }
+      reportLoadFailure('city', `tree tile ${key}`, e, wait !== null);
     } finally {
       loading--;
     }
@@ -229,6 +232,13 @@ export async function createCityTrees(ctx) {
       if (!b) { b = { x: x0 + (ci + 0.5) * CELL, z: z0 + (cj + 0.5) * CELL, list: [] }; bins.set(bk, b); }
       b.list.push(x, z, s, h, r, c);
       if ((k & 8191) === 8191) yield;
+    }
+    // the density was raised while a thinned file was on its way: asked for again, now the file that has those trees
+    if (qual.density > (t.fileD || 1) + 1e-6) {
+      t.state = 'evicted';
+      if (tiles.get(t.key) === t) tiles.delete(t.key);
+      streamTimer = 1;
+      return;
     }
     t.density = qual.density;
     const frac = Math.min(1, qual.density / (t.fileD || 1));   // (a thinned file already holds its density's subset)

@@ -12,7 +12,7 @@
 // Prototype path: GLSL through onBeforeCompile like the rest of the terrain; the permanent version is meant to be
 // written in TSL (see the comparison report).
 import * as THREE from 'three';
-import { assetData } from '../core/assets.js';
+import { assetData, reportLoadFailure, retryIn } from '../core/assets.js';
 
 const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2, g0s: 2, g2s: 2, g2c: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
@@ -106,7 +106,7 @@ export function setupLocalGround(shared, base) {
     t.dispose();
     t.image?.close?.();
   }
-  async function load(name, ticket) {
+  async function load(name, ticket, tries = {}) {
     try {
       // <name>_rgb: opaque (tools/mapexp/pack_local_ground.py). WebKit decodes images premultiplied, so data under a
       // near-zero alpha is lost there: the coast distance read 0 = open sea and Safari showed the city under water.
@@ -117,7 +117,11 @@ export function setupLocalGround(shared, base) {
       release(tex.value);   // the region flown out of stays on the ground until this one is ready
       tex.value = t;
       area.value.set(meta.x0, meta.z0, 1/meta.sizeX, 1/meta.sizeZ);
-    } catch (e) { console.warn('[terrain] optional OSM detail unavailable', name, e); }
+    } catch (e) {   // connection lost: asked for again while it is still the region flown over (core/assets.js retryIn)
+      const wait = retryIn(tries, e);
+      reportLoadFailure('terrain', `road and coast layer ${name}`, e, wait !== null);
+      if (wait !== null) setTimeout(() => { if (ticket === generation) load(name, ticket, tries); }, wait);
+    }
   }
   return (position, active, dt = 0) => {
     held += dt;
