@@ -398,7 +398,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
     statistics or the performance probe (`?perftel=0`) are off. `takeoff`, `land`: on a runway `ap` and `rwy` (the end it came in over, 28R),
     elsewhere `ap` and `ad` as on `crash`; `land` also `fr` where this leg took off: an airport, `x` away from one, `air` = it began in the
     air; none after a hop. (`takeoff` comes half a second after the wheels leave the ground, for a hop as well.) `stop` (new event), once
-    after a landing: it stood for two seconds, or with `go` = 1 it was 20 m up again (touch and go); `ac` and that landing's `ap` `rwy`
+    after a landing: it stood for two seconds, or with `go` = 1 it was 20 m up again (touch and go), with `go` = 2 it was put back at a start
+    (R) before it stood; none after a crash; `ac` and that landing's `ap` `rwy`
     `ad`. `end` of a page that flew: `vp` the first twelve places reached, in that order
     (airport codes, landmarks, islands, provinces' capitals as codes of up to nine letters, joined by a point: names in report.py
     `VISIT_TR`; airports within 3.5 km or 500 m past their farthest runway end and landmarks within 0.8–2.5 km below 3000 m above the

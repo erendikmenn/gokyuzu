@@ -104,6 +104,8 @@ const at = (id, icao, i = 0) => { const r = worlds[id].runways.airports.find((a)
   check('put back at a start: the way between is not flown', g.log.fields('end').km === km);
   g.view.resets = 2; Object.assign(g.view.position, { x: 0, y: 0, z: 0 }); g.stand(4);
   check('a crash or R and back on the runway: that is no landing; the next leg begins in the air until it takes off', g.log.fields('end').fe === 'g' && g.log.fields('land').fr === 'air');
+  g.log.fields('land'); g.view.resets = 3; g.log.tick(9.02e5); g.log.fields('land'); g.log.fields('crash'); g.view.resets = 4; g.log.tick(9.03e5);
+  check('R before it stood: told as such, once; after a crash the crash says it', JSON.stringify(sent.map(([t, q]) => [t, q.go])) === '[["stop",2]]', JSON.stringify(sent));
   g.state.simHost = { resetting: true }; Object.assign(g.view.position, { x: 90000 }); g.log.tick(9.05e5); g.state.simHost.resetting = false; g.log.tick(9.06e5);
   check('a reset a worker has not answered yet: no way', g.log.fields('end').km === km);
   g.view.crashed = true; g.view.position.x = -60000; g.log.tick(9.1e5);

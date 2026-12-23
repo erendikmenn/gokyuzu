@@ -93,7 +93,10 @@ export function createFlightLog({ state, map, send }) {
     if (!p || v.crashed || state.simHost?.resetting) { on = false; return; }   // (a worker's answer to a reset is still on its way: the old place)
     places ||= placesOf(map(), state.world);
     const speed = Math.hypot(v.velocity.x, v.velocity.y, v.velocity.z);
-    if (v.resets !== resets) { resets = v.resets; on = flown = false; landed = null; from = 'air'; still = 0; }   // (put at a start: no way between, no landing)
+    if (v.resets !== resets) {   // (put at a start: no way between, no landing)
+      if (landed) send('stop', { ac: state.def?.id, ...landed, go: 2 });
+      resets = v.resets; on = flown = false; landed = null; from = 'air'; still = 0;
+    }
     for (const o of places) if (seen.length < MOST && v.agl < o.low && Math.hypot(o.x - p.x, o.z - p.z) < o.r && !seen.includes(o.code)) seen.push(o.code);
     if (on) {
       if (!v.onGround) passedUnder(p);
@@ -103,7 +106,7 @@ export function createFlightLog({ state, map, send }) {
     if (!v.onGround) flown = true;
     high = Math.max(high, v.altitude); fast = Math.max(fast, speed);
     still = v.onGround && speed < STILL ? still + 1 : 0;
-    if (landed && (still === 2 || (!v.onGround && v.agl > AWAY))) {   // (the model says `takeoff` half a second after a hop as well: only now it is clear)
+    if (landed && (still >= 2 || (!v.onGround && v.agl > AWAY))) {   // (the model says `takeoff` half a second after a hop as well: only now it is clear)
       if (!still) from = spot(landed);
       send('stop', { ac: state.def?.id, ...landed, go: still ? undefined : 1 }); landed = null;
     }
@@ -116,7 +119,7 @@ export function createFlightLog({ state, map, send }) {
     if (type === 'fly') return { lp: paints };
     if (type === 'end' && !places) return { lp: state.readyAt ? undefined : paints };   // (left before it flew)
     if (!v || !v.position) return null;
-    if (type === 'crash') return where(v);
+    if (type === 'crash') { landed = null; return where(v); }   // (told by the crash itself)
     const w = where(v, v.onGround || type !== 'end');
     if (type === 'takeoff') { if (!landed) from = spot(w); return w; }
     if (type === 'land') { landed = w; const fr = from; from = undefined; return { ...w, fr }; }
