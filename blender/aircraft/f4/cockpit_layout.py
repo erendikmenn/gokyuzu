@@ -131,6 +131,49 @@ _arch = lambda x, y: bow(x / ARCH[0] * 2 * .965, y + .012, BOW_IN)
 TILT = 8.0
 MAIN_C = (3.935, 0, 2.530)
 _on_main = lambda x, y, h: np.array(MAIN_C) + np.array([-math.sin(math.radians(TILT)), 0, math.cos(math.radians(TILT))]) * y + np.array([math.cos(math.radians(TILT)), 0, math.sin(math.radians(TILT))]) * h + np.array([0, x, 0])
+class Soft:
+    """Cushion with round corners: x round it from flank to flank as the pilot sees it on looking back, y up its front and over its
+    top edge. half: half its width, r: corners, curl: top edge, front: how far behind the eye at height z above the eye. Estimates
+    that fit the Mk H7 of T.O. 1F-4E-1 figure 1-47."""
+
+    def __init__(self, half, r, flank, z0, z1, curl, top, front):
+        self.half, self.r, self.flank, self.z0, self.z1, self.curl, self.top, self.front = half, r, flank, z0, z1, curl, top, front
+        self.f, self.c = half - r, r * math.pi / 2                  # along x: middle to corner, the corner
+        self.n0, self.n1 = z1 - z0, curl * math.pi / 2              # along y: front, the edge
+        self.w, self.h = 2 * (self.f + self.c + flank), self.n0 + self.n1 + top
+
+    def __call__(self, x, y):
+        a, v = abs(x), y + self.h / 2
+        if v < self.n0:
+            z, inset = self.z0 + v, 0.0
+        elif v < self.n0 + self.n1:
+            t = (v - self.n0) / self.curl
+            z, inset = self.z1 + self.curl * math.sin(t), self.curl * (1 - math.cos(t))
+        else:
+            z, inset = self.z1 + self.curl + (v - self.n0 - self.n1) * .12, self.curl + v - self.n0 - self.n1
+        if a < self.f:
+            out, back, n = a, 0.0, (0.0, -1.0)
+        elif a < self.f + self.c:
+            t = (a - self.f) / self.r
+            out, back, n = self.f + self.r * math.sin(t), self.r * (1 - math.cos(t)), (math.sin(t), -math.cos(t))
+        else:
+            out, back, n = self.half, self.r + a - self.f - self.c, (1.0, 0.0)
+        return EYE + [self.front(z) + back - inset * n[1], -math.copysign(out - inset * n[0], x), z]
+
+    def cells(self):
+        """Its faces on the plate."""
+        f, c = self.f, self.c
+        n = 3 if self.r > .03 else 2                               # faces round a corner
+        side = [f + c * i / n for i in range(n + 1)] + [self.w / 2]
+        X = [-x for x in side[::-1]] + [0] + side
+        Y = [v - self.h / 2 for v in (0, self.n0, self.n0 + self.n1 / 3, self.n0 + self.n1 * 2 / 3, self.n0 + self.n1, self.h)]
+        return [[(x0, y0), (x1, y0), (x1, y1), (x0, y1)] for x0, x1 in zip(X, X[1:]) for y0, y1 in zip(Y, Y[1:])]
+
+
+SOFT = {'pack': Soft(.172, .035, .070, -.300, -.165, .030, .025, lambda z: .236 + .045 * (z + .13)),      # parachute, behind the shoulders
+        'back': Soft(.162, .026, .018, -.840, -.268, .028, .020, lambda z: .195 + .050 * (z + .84))}         # cushion of the back
+
+
 PLATES = {p.name: p for p in (
     tilted('main', MAIN_C, .70, .44, TILT),
     tilted('mfd', _on_main(-.205, .110, .024), .165, .185, TILT),
@@ -150,11 +193,15 @@ PLATES = {p.name: p for p in (
     tilted('pedal', (0, 0, 0), .130, .095, 20, px=1500),
     tilted('mirror', (0, 0, 0), .088, .025, 0, px=3000),
     Plate('arch', *ARCH, 1300, at=_arch, n=36),
-    Plate('box', .286, .222, 1500, c=(EYE[0] + .2340, 0, EYE[2] - .012), right=(0, -1, 0), up=(0, 0, 1)),      # head box of the seat, seen on looking back
-    Plate('pad', .196, .141, 1500, c=(EYE[0] + .2095, 0, EYE[2] - .015), right=(0, -1, 0), up=(0, 0, 1)),
+    Plate('box', .286, .222, 1100, c=(EYE[0] + .2340, 0, EYE[2] - .012), right=(0, -1, 0), up=(0, 0, 1)),      # head box of the seat, seen on looking back
+    Plate('pad', .196, .141, 1100, c=(EYE[0] + .2095, 0, EYE[2] - .015), right=(0, -1, 0), up=(0, 0, 1)),
+    Plate('hs_L', .154, .260, 1000, c=(EYE[0] + .310, -.1455, EYE[2] - .0025), right=(1, 0, 0), up=(0, 0, 1)),        # its sides
+    Plate('hs_R', .154, .260, 1000, c=(EYE[0] + .310, .1455, EYE[2] - .0025), right=(-1, 0, 0), up=(0, 0, 1)),
+    *(Plate(n, q.w, q.h, px, at=q) for (n, q), px in zip(SOFT.items(), (950, 640))),
+    Plate('rear', .80, .44, 360, c=(5.297, 0, 2.678), right=(0, -1, 0), up=(0, 0, 1)),      # bulkhead behind the seat
 )}
 # long narrow plates lie on their side in the atlas
-TURNED = ('con_L', 'con_R')
+TURNED = ('con_L', 'con_R', 'rear', 'pack')
 
 
 def pack():
