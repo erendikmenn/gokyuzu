@@ -3,6 +3,9 @@
 // mission, the duel, the paint and the destination that had been chosen.
 import { savedFlight } from './gpu-resume.js';
 
+/** Is the flight on its way? Not while a mission's or duel's card is up or its countdown runs: that one starts again from its beginning. */
+export const underWay = (state) => !!(state.flight && state.readyAt) && !['brief', 'countdown'].includes(state.mission?.phase);
+
 const CHOSEN = ['aircraft', 'spawn', 'mission', 'daily', 'mode', 'difficulty', 'round', 'city', 'livery', 'to', 'night', 'fuel'];
 
 /**
@@ -13,7 +16,7 @@ const CHOSEN = ['aircraft', 'spawn', 'mission', 'daily', 'mode', 'difficulty', '
 export function writeChoice(q, state) {
   const c = state.choice;
   if (!c) return q;
-  const again = !(state.flight && state.readyAt && savedFlight());
+  const again = !(underWay(state) && savedFlight());
   for (const k of CHOSEN) q.delete(k);
   if (c.map) q.set('map', c.map);   // (the spawn's coordinates belong to it)
   if (state.fuelUnlimited) q.set('fuel', 'unlimited');

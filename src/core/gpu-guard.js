@@ -18,9 +18,9 @@
 //   4. `gfx` telemetry on loss / restore / reload / budget step / resume, with a memory snapshot.
 import { attachGpuMeter, createInfoMeter } from './gpu-meter.js';
 import { createTexturePolicy } from './gpu-textures.js';
-import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive, tabRemembers } from './gpu-resume.js';
+import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive, tabRemembers, clearResume } from './gpu-resume.js';
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
-import { writeChoice } from './start-url.js';
+import { writeChoice, underWay } from './start-url.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
 import { createLossContext, createProcessWitness, lossDevice, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
@@ -188,7 +188,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     }
     q.set('quality', nextQ); q.set('gfx', '1');   // (gfx: ours, main.js takes both out of the address once they have served)
     if (pr) q.set('pr', String(pr)); else q.delete('pr');
-    if (state.flight && state.readyAt) q.set('resume', '1'); else if (resuming()) q.set('resume', '1'); else q.delete('resume');   // (lost again while the saved flight was loading: it is still the one to come back to)
+    if (underWay(state) || resuming()) q.set('resume', '1'); else q.delete('resume');   // (lost again while the saved flight was loading: it is still the one to come back to)
     return `${location.pathname}?${q}`;
   }
 
@@ -198,7 +198,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
    * Until then the flight stays the kind a discarded tab resumes (src/core/gpu-resume.js: alive and hidden).
    */
   function comeBack(q, detail, idle) {
-    const flying = !!(state.flight && state.readyAt);
+    const flying = underWay(state);
     if (flying) saveSnapshot(state, { hidden: true });
     console.warn(`[gpu] lost ${idle ? 'with nothing loaded' : 'in the background'}${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
     report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
@@ -224,6 +224,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     if (failing) return;
     failing = true;
     try { onHalt(); } catch (e) { console.error(e); }
+    if (state.readyAt && !underWay(state)) clearResume();   // (tick keeps one under the card too, for a tab that dies: not wanted here)
     const q = getQuality() || QUALITY.high;
     const m = memory(), behind = before.behind(), idle = !behind && !state.t0 && !state.readyAt && !resuming() && m.tex + m.buf < IDLE_MB;
     const slow = reason === 'lost' && before.stalled();   // (the card did not answer: this flight goes on one step lower, the device's later ones as before)
@@ -237,7 +238,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     // Nothing left to lower is no reason to give up at once: most of these devices lose the picture once and fly on (a quarter of
     // Android's losses ended here, three in four of them the first in half an hour). Where nobody can count, it is.
     const canRetry = n < MAX_LOSSES && (lower || tabRemembers());
-    const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
+    const snap = underWay(state) ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
     if (!snap && resuming()) renewSnapshot();   // (it was not started yet: its time is now)
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
     report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });

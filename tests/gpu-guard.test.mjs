@@ -164,6 +164,19 @@ sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu
   const kept = sessionStorage; globalThis.sessionStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() {} };
   p = page('medium', { choice: { mission: { id: 'ist-bogaz' } } }); clock += 4000; p.canvas.fire('webglcontextlost'); run(); globalThis.sessionStorage = kept;
   assert.deepEqual(params(), { map: 'ist', mission: 'ist-bogaz', resume: '1' });
+  // the card before a mission or a duel is still up, or it counts down: that one again from its beginning, and no flight a refresh would bring back
+  for (const phase of ['brief', 'countdown']) {
+    const at = (choice, runtime = { phase, hold: true }) => { sessionStorage.setItem('gokyuzu.resume', JSON.stringify({ v: 1, t: Date.now(), alive: true, x: 1, z: 2, aircraft: 'f16' })); return lose(choice, { readyAt: 1, mission: runtime }); };
+    location.search = '';
+    assert.deepEqual(at({ mission: { id: 'ist-bogaz', daily: '20261223' } }), { map: 'ist', mission: 'ist-bogaz', daily: '20261223' }, phase);
+    assert.equal(readResume(new URLSearchParams(went[0].split('?')[1]), 'reload'), null, 'no flight kept beside it');
+    assert.deepEqual(at({ duel: 'zor', round: 2 }), { map: 'ist', aircraft: 'f16', spawn: 'IST', mode: 'dogfight', difficulty: 'zor', round: '2' }, phase);
+    assert.deepEqual(at({ mission: { id: 'ist-bogaz' } }, { phase: 'run', hold: false }), { map: 'ist', aircraft: 'f16', spawn: 'IST', resume: '1' }, 'on its way: the flight');
+    // in the background too, at the same quality
+    p = page('medium', { mission: { phase, hold: true }, choice: { mission: { id: 'ist-bogaz' } } }); clock += 60000; p.hide(true); clock += 5000; p.canvas.fire('webglcontextlost'); run(); assert.equal(went.length, 0);
+    p.hide(false); run(); assert.deepEqual([param('mission'), param('resume'), param('quality')], ['ist-bogaz', null, 'medium']);
+    sessionStorage.removeItem('gokyuzu.gpuLosses'); sessionStorage.removeItem('gokyuzu.gpuBehind'); sessionStorage.removeItem('gokyuzu.resume'); localStorage.removeItem('gokyuzu.gpuCap');
+  }
   // nothing chosen yet (the start failed before the menu): the link that was opened stays as it is
   const { writeChoice } = await import('../src/core/start-url.js'), link = 'aircraft=f16&spawn=X&night=1&fuel=unlimited&to=LTAC';
   assert.equal(String(writeChoice(new URLSearchParams(link), { fuelUnlimited: undefined })), link);
