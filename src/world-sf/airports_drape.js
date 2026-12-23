@@ -138,16 +138,16 @@ export function lightsJob(mesh, origin, heights, modes, isWater) {
 }
 
 const _m = new THREE.Matrix4();
-/** InstancedMesh whose instances sit on the ground (+dy): re-grounds the matrix translation. */
+/** InstancedMesh whose instances sit on the ground (+dy): re-grounds the matrix translation (NearInstances: of all of them). */
 export function instancedJob(im, origin, dy = 0) {
   const [ox, oz] = origin;
-  const arr = im.instanceMatrix.array;
+  const arr = im.all || im.instanceMatrix.array;
   const s = [0, 0];
   return {
-    n: im.count,
+    n: im.all ? im.all.length / 16 : im.count,
     sample(i) { s[0] = arr[16 * i + 12] + ox; s[1] = arr[16 * i + 14] + oz; return s; },
     apply(i, h) { const y = h + dy; if (Math.abs(arr[16 * i + 13] - y) > EPS) { arr[16 * i + 13] = y; return true; } return false; },
-    done() { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); },
+    done() { if (im.all) im.touched(); else { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); } },
   };
 }
 

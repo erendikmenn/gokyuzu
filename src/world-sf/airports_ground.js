@@ -2,6 +2,7 @@
 // Geometry comes from tools/geo/airports_build.py (<icao>.bin, x/z relative to the airport origin); heights are sampled
 // from ctx.terrain.getHeight per vertex. Log-depth aware depth bias keeps the layers ordered without z-fighting.
 import * as THREE from 'three';
+import { NearInstances, standing } from '../core/near-instances.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
@@ -490,16 +491,16 @@ export function buildStructures(meta, A, ctx) {
     const kinds = [[], [], []];
     for (let i = 0; i < F.length; i += 3) kinds[F[i + 2]].push([F[i], F[i + 1]]);
     const specs = [
-      [new THREE.CylinderGeometry(0.07, 0.09, 0.36, 6).translate(0, 0.18, 0), new THREE.MeshStandardMaterial({ color: 0xd8c23a, roughness: 0.5 })],
-      [new THREE.CylinderGeometry(0.05, 0.07, 0.36, 6).translate(0, 0.18, 0), new THREE.MeshStandardMaterial({ color: 0x2a4fb8, roughness: 0.4 })],
+      [standing(0.07, 0.09, 0.36, 6), new THREE.MeshStandardMaterial({ color: 0xd8c23a, roughness: 0.5 })],
+      [standing(0.05, 0.07, 0.36, 6), new THREE.MeshStandardMaterial({ color: 0x2a4fb8, roughness: 0.4 })],
       [new THREE.BoxGeometry(0.9, 0.45, 0.35).translate(0, 0.6, 0), new THREE.MeshStandardMaterial({ color: 0xe0b020, roughness: 0.5 })],
     ];
     kinds.forEach((list, k) => {
       if (!list.length) return;
-      const im = new THREE.InstancedMesh(specs[k][0], specs[k][1], list.length);
+      // (a lamp 36 cm high: past 900 m a twentieth of a pixel; its light is a sprite of its own, airports_lights.js)
+      const im = new NearInstances(specs[k][0], specs[k][1], list.length, k === 2 ? 2500 : 900);
       list.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, terrain.getHeight(x + ox, z + oz) + 0.05, z)));
-      im.computeBoundingSphere();
-      im.userData.lodDist = k === 2 ? 2500 : 1500;
+      im.userData.lodDist = im.reach;
       im.userData.drapeDy = 0.05;
       group.add(im);
     });
