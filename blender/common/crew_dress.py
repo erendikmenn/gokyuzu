@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 import ck_finish as F
 
 TILE = 0.17                                      # metres covered by the cloth tile
+PLAIN = (0.502, 0.627)                           # an even spot of it, as bright as its mean
 LIMB = ('sleeve', 'crew_upper', 'crew_thigh')    # these run along their own +Y
 
 
@@ -32,7 +33,7 @@ class _Skin:
         bm.from_mesh(me)
         self.tree = BVHTree.FromBMesh(bm)
         co = np.array([v.co for v in me.vertices])
-        self.y0, self.y1 = co[:, 1].min(), co[:, 1].max()
+        self.y0, self.y1 = co[:, 1].min(), me.get('end', co[:, 1].max())             # (the shoulder may have been cut: crew_chest.shoulders)
         self.axis = lambda y: self._axis(co, y)
         bm.free()
 
@@ -116,10 +117,13 @@ def _knee_board(add, ob, skin, y):
 
 def _uvs(o, limb):
     me = o.data
+    if 'cloth' in me.uv_layers:                                   # brings its own (crew_chest.shoulders)
+        return
     uv = me.uv_layers.new(name='cloth')
     co = np.array([v.co for v in me.vertices])
     out = np.empty((len(me.loops), 2), np.float32)
     shift = (sum(map(ord, o.name)) % 97) / 97
+    bare = me.attributes.get('plain')                             # faces without a weave (crew_seat.py)
     if limb:
         c = (co.min(0) + co.max(0)) / 2
         turns = max(1, round(math.pi * (np.ptp(co[:, 0]) + np.ptp(co[:, 2])) / 2 / TILE))
@@ -134,8 +138,10 @@ def _uvs(o, limb):
             n = np.abs(np.array(p.normal))
             ax = int(np.argmax(n * (1, 0.8, 1)))
             q = np.delete(co[vs], ax, 1) / (TILE * 0.62)
-        out[list(p.loop_indices)] = q + shift
+        out[list(p.loop_indices)] = PLAIN if bare is not None and bare.data[p.index].value else q + shift
     uv.data.foreach_set('uv', out.ravel())
+    if bare is not None:
+        me.attributes.remove(bare)
 
 
 def _shade(parts, occluders, reach):
@@ -187,7 +193,8 @@ def _shade(parts, occluders, reach):
         x = np.empty(n * 4, np.float32)
         col.data.foreach_get('color', x)
         x = x.reshape(n, 4)
-        low = 0.72 if o.name.startswith('crew_upper') else 0.30          # its first ring lies inside the sleeve: no smear out of it
+        # rings inside a sleeve and the bottoms of seams are black: no smear out of them
+        low = 0.72 if o.name.startswith(('crew_upper', 'crew_shoulders')) else 0.48 if o.name.startswith('crew_seat') else 0.30
         x[:, :3] *= (low + (1 - low) * np.clip(ao, 0, 1) ** 1.2)[:, None]
         col.data.foreach_set('color', x.ravel())
         me.color_attributes.active_color = col
@@ -265,6 +272,8 @@ def dress(root, occluders, cloth, tint=(0.5, 0.5, 0.5), knee_board='', reach=0.1
                     else:
                         _band(add, skin, y, 0.022, dark, 0.0022)
             add.done(me)
+            if 'end' in me:
+                del me['end']
         _uvs(o, limb or o.name == 'crew_chest')
     _shade(parts, list(occluders), reach)
     _material(parts[0].data.materials[0], cloth)

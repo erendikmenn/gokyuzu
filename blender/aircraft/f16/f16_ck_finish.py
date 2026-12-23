@@ -14,6 +14,8 @@ from mathutils import Matrix, Vector
 
 import ck_finish as F
 import f16_ck_controls as CC
+import f16_ck_seat as CS
+import f16_cockpit_layout as OLD                  # seat hip / back angle
 from f16_geom import to_blender
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -116,6 +118,18 @@ def _turn(rows):
     return Matrix((r[:3] - r[3]).T.tolist()).to_quaternion()
 
 
+def seat_frame():
+    """The axes of the seat's back in the world: x right, y out of it, z up along it, from the hip point."""
+    up, out = (math.sin(OLD.SEAT_BACK), 0.0, math.cos(OLD.SEAT_BACK)), (-math.cos(OLD.SEAT_BACK), 0.0, math.sin(OLD.SEAT_BACK))
+    return Matrix.Translation(V(OLD.SEAT_HIP)) @ _turn(np.array(((0.0, 1.0, 0.0), out, up))).to_matrix().to_4x4()
+
+
+def _place(o, interior):
+    """Below the cabin, where it is."""
+    m = o.matrix_world.copy()
+    o.parent, o.matrix_basis = interior, interior.matrix_world.inverted() @ m
+
+
 def crew(nodes, interior, baked):
     """The pilot from the neck down, hands on the controls (blender/common/crew_kit.py); reclined with the seat."""
     import crew_chest
@@ -127,19 +141,21 @@ def crew(nodes, interior, baked):
     grip = _turn(np.array((np.cross(ahead, CC.STICK_AXIS), ahead, CC.STICK_AXIS)))
     arms = (('R', 'cockpit_stick', 'stick', CC.GRIP + CC.STICK_AXIS * 0.073, grip, (4.262, 0.312, 2.366)),
             ('L', 'cockpit_throttle', 'throttle', CC.HEAD + CC.HEAD_AXES[2] * 0.016 - CC.HEAD_AXES[1] * 0.011, _turn(CC.HEAD_AXES), (4.280, -0.314, 2.384)))
+    joints = []
     for side, node, kind, at, turn, elbow in arms:
         wrist = c.hand(nodes[node], side, kind, at=V(at), turn=turn, elbow=V(elbow))
         c.sleeve(interior, side, wrist, V(elbow))
-        c.upper_arm(interior, side, V(elbow), V((4.445, 0.205 if side == 'R' else -0.205, 2.590)))
+        ends = V(elbow), V((4.445, 0.205 if side == 'R' else -0.205, 2.590))
+        joints.append((*ends, c.upper_arm(interior, side, *ends)))
     for side, sg in (('L', -1), ('R', 1)):
         knee = V((3.672, sg * 0.158, 2.200))
         c.thigh(interior, side, V((4.045, sg * 0.108, 2.162)), knee)
         ankle = c.boot(nodes['cockpit_pedal_' + side], side, at=V((3.219, sg * 0.120, 2.032)), turn=Matrix.Rotation(math.radians(68), 3, 'X').to_quaternion())
         c.shin(interior, side, knee, ankle)
-    chest = crew_chest.build(c.parts['thigh_flight_R'].materials[0], Matrix.Translation(V((4.435, 0.0, 2.592))) @ Matrix.Rotation(math.radians(28), 4, 'X'),
-                             Matrix.Translation(V((4.140, 0.0, 2.150))) @ Matrix.Rotation(math.radians(5), 4, 'X'))
-    m = chest.matrix_world.copy()
-    chest.parent, chest.matrix_basis = interior, interior.matrix_world.inverted() @ m
+    suit, spine = c.parts['thigh_flight_R'].materials[0], Matrix.Translation(V((4.435, 0.0, 2.592))) @ Matrix.Rotation(math.radians(28), 4, 'X')
+    _place(crew_chest.build(suit, spine, Matrix.Translation(V((4.140, 0.0, 2.150))) @ Matrix.Rotation(math.radians(5), 4, 'X'), nod=0.22), interior)
+    _place(crew_chest.shoulders(suit, spine, joints), interior)
+    _place(CS.build(suit, seat_frame()), interior)
     bpy.context.view_layer.update()
     crew_dress.dress(interior, baked, CLOTH, tint=(0.56, 0.55, 0.56), knee_board='R')
 
@@ -154,7 +170,7 @@ def _heads():
     for yaw in (0, 55, 100, 150):
         lean = 0.11 * min(1.0, max(0.0, (math.radians(yaw) - 1.3) / 1.3))
         for sg in (-1, 1) if yaw else (1,):
-            for pitch in (-70, -30, 25):
+            for pitch in (-80, -58, -25, 25, 80):
                 a, b = math.radians(yaw * sg), math.radians(pitch)
                 out.append(e + Vector((0.1 * math.sin(a) * math.cos(b) + sg * lean, 0.1 * math.cos(a) * math.cos(b) - 0.1, 0.1 * math.sin(b))))
     out += [e + Vector(d) for d in ((0.04, 0, 0), (-0.04, 0, 0), (0, 0.04, 0), (0, -0.05, 0), (0, 0, 0.04), (0, 0, -0.04))]
@@ -183,7 +199,7 @@ def cull(ob, interior):
     bm.verts.index_update()
     polys += [[v.index for v in f.verts] for f in bm.faces]
     for o in interior.children_recursive:
-        if o.name.startswith(('crew_chest', 'crew_thigh')):
+        if o.name.startswith(('crew_chest', 'crew_thigh', 'crew_seat', 'crew_shoulders')):
             n = len(pts)
             pts += [o.matrix_world @ v.co for v in o.data.vertices]
             polys += [[n + i for i in p.vertices] for p in o.data.polygons]
@@ -227,6 +243,7 @@ def cull(ob, interior):
 
 def living(ob, interior, pivots):
     nodes = split(ob, interior, pivots)
+    CS.strip(ob, seat_frame())
     crew(nodes, interior, [ob, *nodes.values()])
     cull(ob, interior)
     return nodes

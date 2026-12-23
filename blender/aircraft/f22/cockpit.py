@@ -312,6 +312,7 @@ def add_crew(objs):
     when the pilot looks down, never at the edges of the view ahead."""
     from crew_kit import Crew
     import crew_chest
+    import ckseat
     crew, room = Crew('flight'), objs['interior']
     sx, ss, sz = L.STICK
     lean = Matrix.Rotation(math.radians(12), 3, 'X') @ Matrix.Rotation(math.radians(-8), 3, 'Y')      # as the grip
@@ -319,15 +320,19 @@ def add_crew(objs):
     elbow = W(0.440, 4.512, 0.408)
     wrist = crew.hand(objs['cockpit_stick'], 'R', 'stick', at=at, turn=lean.to_quaternion(), elbow=elbow)
     crew.sleeve(room, 'R', wrist, elbow)
-    crew.upper_arm(room, 'R', elbow, W(0.215, 4.710, 0.625))
+    ends = elbow, W(0.215, 4.710, 0.625)
+    joints = [(*ends, crew.upper_arm(room, 'R', *ends))]
     tilt = Matrix.Rotation(math.radians(-10), 3, 'X')
     at = W(L.THROTTLE[0], L.THROTTLE[1], L.CON_Z - 0.10 + 0.214) + tilt @ Vector((0, -0.011, 0.008))
     elbow = W(-0.448, 4.530, 0.404)
     wrist = crew.hand(objs['cockpit_throttle'], 'L', 'throttle', at=at, turn=tilt.to_quaternion(), elbow=elbow)
     crew.sleeve(room, 'L', wrist, elbow)
-    crew.upper_arm(room, 'L', elbow, W(-0.215, 4.710, 0.625))
-    G.set_parent(crew_chest.build(crew.parts['thigh_flight_R'].materials[0],
-                                  Matrix.Translation(W(0, 4.690, 0.632)) @ Matrix.Rotation(math.radians(15), 4, 'X'), Matrix.Translation(W(0, 4.545, 0.200))), room)
+    ends = elbow, W(-0.215, 4.710, 0.625)
+    joints.append((*ends, crew.upper_arm(room, 'L', *ends)))
+    suit, spine = crew.parts['thigh_flight_R'].materials[0], Matrix.Translation(W(0, 4.690, 0.632)) @ Matrix.Rotation(math.radians(15), 4, 'X')
+    G.set_parent(crew_chest.build(suit, spine, Matrix.Translation(W(0, 4.545, 0.200))), room)
+    G.set_parent(crew_chest.shoulders(suit, spine, joints), room)
+    G.set_parent(ckseat.build(suit), room)
     for side, sign in (('L', -1), ('R', 1)):
         knee = W(sign * 0.226, 4.085, 0.205)
         crew.thigh(room, side, W(sign * 0.115, 4.500, 0.205), knee)
@@ -470,8 +475,8 @@ def _seat(P):
     uv_planar(bm, fs, W(-0.25, 4.7, 0), Vector((1, 0, 0)), Vector((0, -0.3, 0.95)).normalized(), 0.5, 0.5, 'seat')
     for sign in (-1, 1):
         # Webbing lies over both cushion sections, with the tongue and adjuster proud of the fabric.
-        centres = [SB(h, d, sign * x) for h, d, x in ((0.84, 0.01, 0.15), (0.77, 0.045, 0.12),
-                   (0.65, 0.05, 0.095), (0.51, 0.052, 0.083), (0.34, 0.056, 0.085),
+        # It begins behind the pilot's back: over the shoulders runs that of the vest (ckseat.py has the slots it comes out of).
+        centres = [SB(h, d, sign * x) for h, d, x in ((0.53, 0.050, 0.083), (0.51, 0.052, 0.083), (0.34, 0.056, 0.085),
                    (0.18, 0.060, 0.11), (0.075, 0.055, 0.13))]
         centres += [W(sign * x, st, h) for x, st, h in ((0.13, 4.57, 0.134), (0.12, 4.48, 0.126),
                                                           (0.085, 4.39, 0.13))]

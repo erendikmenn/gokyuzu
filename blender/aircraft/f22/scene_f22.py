@@ -243,6 +243,8 @@ def export_main(ctx):
 
 
 def export_cockpit(ctx):
+    import ckseat
+    ckseat.strip(ctx.cockpit['ck_main'])
     path = os.path.join(OUT_DIR, 'f22_cockpit.glb')
     ck_finish.export(ctx.cockpit['interior'], path, phone_tris=54000)
     print('[f22] exported', path, os.path.getsize(path) // 1024, 'KB')
