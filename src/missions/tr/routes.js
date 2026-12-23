@@ -133,11 +133,11 @@ export const MISSIONS = [
     build: (p) => ({
       start: p.up ? { x: 547400, z: 395500, hdg: 327, alt: 720, kt: p.kt } : { x: 535228, z: 375876, hdg: 178, alt: 1130, kt: p.kt },
       text: { yon: p.up ? 'Çukurova\'dan Pozantı\'ya: Çakıt Vadisi Toroslar\'ı boydan boya yarıyor.' : 'Pozantı\'dan Çukurova\'ya: Çakıt Vadisi Toroslar\'ı boydan boya yarıyor.' },
-      objectives: [{ type: 'gates', shape: 'frame', tol: 30, gates: torosGates(p.up), label: 'Sekiz kapıdan geç' }],
+      objectives: [{ type: 'gates', shape: 'frame', tol: 300, gates: torosGates(p.up), label: 'Sekiz kapıdan geç' }],   // (beside a gate counts, without its points: nobody turns round in this valley)
       systems: ['sound'], sounds: [],
       limit: 300, manual: true,
-      score: { base: 1000, gate: 100, gateAcc: 200, par: 180, perSec: 3 },
-      stars: [1000, 3200, 3330],
+      score: { base: 1000, gate: 100, gateAcc: 200 },   // (no points for haste: how well the bends are flown)
+      stars: [1000, 3100, 3290],
     }),
     daily: (r) => ({ up: r() < 0.5, kt: 320 + Math.round(r() * 6) * 10 }),
     dailyNote: (p) => (p.up ? 'Çukurova\'dan kuzeye, yukarı' : 'Pozantı\'dan güneye, aşağı'),
