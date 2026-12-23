@@ -30,7 +30,7 @@ import { AFCS } from './helicopter-afcs.js';
 import { createLnav } from '../nav/lnav.js';
 import { FailureManager } from './failures.js';
 import { createAssist } from './assist.js';
-import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt } from './weather.js';
+import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, airStart, airAdvance } from './weather.js';
 
 const H = 1 / 120;             // internal fixed step (s)
 const MAX_FRAME_DT = 0.25;
@@ -626,7 +626,13 @@ export class HelicopterModel {
       this._airframeEval();
       // advance rotor states (exact first-order updates)
       const kF = Math.exp(-h / o.tauF);
-      const tLon = o.tgtLon + o.tauF * q, tLat = o.tgtLat - o.tauF * p;
+      let tLon = o.tgtLon + o.tauF * q, tLat = o.tgtLat - o.tauF * p;
+      if (this._wx && this._wx.air) {
+        // air that rises more under one side of the disc lifts the blades there, and they are highest a quarter of a turn later: more on the
+        // right tilts the disc back, more ahead tilts it right
+        const A = this._wx.air, sp = Math.sin(this._sens.psi), cp = Math.cos(this._sens.psi), Om = Math.max(s.Om, 0.3 * this.P.Om0);
+        tLon -= (A.gx * cp + A.gz * sp) / Om; tLat += (A.gx * sp - A.gz * cp) / Om;
+      }
       s.aLon = tLon + (s.aLon - tLon) * kF;
       s.aLat = tLat + (s.aLat - tLat) * kF;
       s.aLon = clamp(s.aLon, -o.maxTilt, o.maxTilt); s.aLat = clamp(s.aLat, -o.maxTilt, o.maxTilt);
@@ -826,6 +832,7 @@ export class HelicopterModel {
         g = Math.max(g, this._surfaceAt(world, x + _v1.x, z + _v1.z, 1e9));
       }
       this._pos.set(x, g + this._hStatic, z);
+      if (this._wx && this._wx.air) airStart(this._wx, this._pos, 0);
       this._col = 0;
       // collective full down: ask the input lever to follow (and hold it down until the lever comes back)
       this._leverMode = 'pickup'; this._leverHeld = 0; this._syncLever = true; this.pendingThrottle = 0;
@@ -847,6 +854,7 @@ export class HelicopterModel {
       let hw = 0;
       if (this._wx) {
         this._wxAgl = alt - this._hStatic - ground;
+        if (this._wx.air) airStart(this._wx, _v1.set(x, alt, z), this._wxAgl);
         windAt(this._wx, this._wxAgl, _wv);
         hw = _wv.x * -Math.sin(heading) + _wv.z * Math.cos(heading);   // head-wind component (wind blowing at the nose)
       }
@@ -893,13 +901,13 @@ export class HelicopterModel {
 
   /** Assisted flight (src/flight/assist.js) on / off; returns the layer (null when never switched on). */
   /**
-   * Weather (src/flight/weather.js): { windFromDeg, windKt, gustKt, turbulence, oatDevC, seed }; null = off.
+   * Weather (src/flight/weather.js): { windFromDeg, windKt, gustKt, turbulence, oatDevC, seed, clouds }; null = off.
    * Kept across resets (a reset re-seeds the turbulence). Returns the normalized settings (null when off).
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
     const wasWindy = !!(this._wx && this._wx.windy);
-    this._wx = n ? makeWeather(n) : null;
+    this._wx = n ? makeWeather(n, 2 * this.P.R) : null;   // (the rotor takes the mean over its disc)
     this._oatK = n ? clamp(1 - 0.008 * n.oatDevC, 0.7, 1.05) : 1;   // turboshaft power available vs OAT
     // moving air on / off: an AP engaged before the next step captures through the new air (a calm setting changes no
     // sensor: the sample stays the substep's)
@@ -1159,6 +1167,7 @@ export class HelicopterModel {
     if (this._wx) {
       this._wxAgl = pos.y - this._hStatic - this._surfCG;
       weatherAdvance(this._wx, h, this._wxAgl, this._wxV, psi);
+      if (this._wx.air) airAdvance(this._wx, h, pos, vel, this._wxAgl, this._wxV);
       _vb.sub(windAt(this._wx, this._wxAgl, _wv));
     }
     _vb.applyQuaternion(_qInv);
