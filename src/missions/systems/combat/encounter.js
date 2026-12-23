@@ -2,7 +2,7 @@
 // keeps another one ahead of its nose, close and from behind, holds it; five seconds of that and the other one has lost the
 // round and leaves. The player and the other pilots live under the same rule.
 //
-//   const e = createEncounter({ area: { x, z, r }, on: { held(by, who), left(who) } })
+//   const e = createEncounter({ area: { x, z, r }, on: { held(by, who), left(who), back(who) } })
 //   const u = e.add({ id, side, craft, brain?, ward?, lives? })     craft: an aircraft of src/missions/systems/air or air.player
 //     safe: true   nobody can hold it (a teacher, a machine that is only watched)      idle: true   it holds nobody
 //   e.revive(u)  back in the round (the exercise's regeneration area)
@@ -43,7 +43,7 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
     alive(side) { let n = 0; for (const u of units) if (u.side === side && !u.out && !u.ward) n++; return n; },
     /** Out of the round: it leaves, and nobody can hold it any more. */
     retire(u) { u.out = true; u.held = u.holds = 0; u.holder = u.quarry = null; u.on.fill(0); for (const x of units) { x.on[u.index] = 0; if (x.quarry === u) { x.quarry = null; x.holds = 0; } } },
-    revive(u) { u.out = false; u.came = false; u.outside = 0; u.free = rule.grace; },
+    revive(u) { u.out = false; u.came = false; u.outside = 0; u.free = rule.grace; if (on.back) on.back(u); },
     step(dt) {
       if (!(dt > 0)) return;
       e.t += dt;
