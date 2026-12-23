@@ -421,7 +421,7 @@ export function createNavMap({ hud, route }) {
     const nu = route.user.length;
     for (let i = 0; i < Wp.length && i <= nu; i++) {
       if (i < route.active && route.hasActive) continue;
-      const a = i === 0 ? (route.hasActive && route.active === 0 ? route.origin : null) : Wp[i - 1];
+      const a = route.legStart(i);
       if (!a) continue;
       const x0 = X(a.x), y0 = Y(a.z), x1 = X(Wp[i].x), y1 = Y(Wp[i].z);
       const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy;
@@ -716,7 +716,7 @@ export function createNavMap({ hud, route }) {
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
       el('b', null, wl, w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
-      const prev = i > 0 ? W0[i - 1] : (route.hasActive && act === 0 ? route.origin : null);
+      const prev = route.legStart(i);
       const small = el('small', low[i] ? 'low' : null, wl, prev ? `${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${pad3(bearing(prev.x, prev.z, w.x, w.z))}°` : '');
       if (low[i]) { small.textContent += ' · alçak!'; }
       if (i >= act && w.kind !== 'thr') {
@@ -1009,8 +1009,8 @@ export function createNavMap({ hud, route }) {
     }
     // At country scale, reserve the symbols first. City names take priority
     // over altitude labels, which are also available in the waypoint list.
-    let prev = route.active === 0 && route.hasActive ? route.origin : null;
-    for (const w of route.waypoints) {
+    for (const [i, w] of route.waypoints.entries()) {
+      const prev = route.legStart(i);
       const x = X(w.x), y = Y(w.z);
       placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
       if (overview && prev) {
@@ -1022,7 +1022,6 @@ export function createNavMap({ hud, route }) {
           if (px > -5 && py > -5 && px < W + 5 && py < H + 5) placed.push(px - 5, py - 5, px + 5, py + 5);
         }
       }
-      prev = w;
     }
     if (hubs) for (const c of hubs) label(c.name, X(c.x), Y(c.z), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;

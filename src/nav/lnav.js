@@ -97,7 +97,8 @@ export function createLnav() {
       const lastHover = cat === 'helicopter' && !next;
       if (lastHover) break;
       const near = Math.abs(out.xtk) < 2.5 * R + 1500;
-      if ((toGo <= dTA && near) || toGo <= 0) {
+      // (legLength: two points on the same spot leave a leg without a direction, passed as soon as the aircraft is about there)
+      if ((toGo <= dTA && near) || toGo <= 0 || (out.legLength <= 1 && toGo <= R)) {
         route.sequence();
         if (!route.hasActive) break;
         B = computeLeg(route, S);

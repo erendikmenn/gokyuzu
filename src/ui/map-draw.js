@@ -61,9 +61,9 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   // legs: done (dim, dashed), active (thick), ahead
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < W.length; i++) {
-      let ax, az;
-      if (i === 0) { if (!(act === 0 && route.hasActive)) continue; ax = route.origin.x; az = route.origin.z; }
-      else { ax = W[i - 1].x; az = W[i - 1].z; }
+      const from = route.legStart(i);
+      if (!from) continue;
+      const ax = from.x, az = from.z;
       const done = i < act, active = i === act;
       ctx.beginPath(); ctx.moveTo(X(ax), Y(az)); ctx.lineTo(X(W[i].x), Y(W[i].z));
       const low = opts.low && opts.low[i];
