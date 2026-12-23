@@ -62,7 +62,17 @@ export function createMarkers(scene) {
   const lay = (p) => {
     const P = pad.geometry.attributes.position; if (!p.groundAt && !pad.userData.bent) return;
     for (let i = 0; i < RIM; i++) P.setY(i, p.groundAt ? (p.groundAt(p.x + P.getX(i) * p.r, p.z + P.getZ(i) * p.r) + 0.35 - p.y) / p.r : 0);
-    pad.userData.bent = !!p.groundAt; P.needsUpdate = true; pad.geometry.computeBoundingSphere();
+    pad.userData.bent = !!p.groundAt; P.needsUpdate = true; pad.geometry.computeBoundingSphere(); laid = p; at = 0; moved = false;
+  };
+  let laid = null, at = 0, moved = false;
+  /** Four corners a frame: the ground comes finer as one gets nearer, the ring goes with it. */
+  const settle = () => {
+    const P = pad.geometry.attributes.position, p = laid;
+    for (let k = 0; k < 4; k++) {
+      const y = (p.groundAt(p.x + P.getX(at) * p.r, p.z + P.getZ(at) * p.r) + 0.35 - p.y) / p.r;
+      if (Math.abs(y - P.getY(at)) * p.r > 0.1) { P.setY(at, y); moved = true; }
+      if (++at === RIM) { at = 0; if (moved) { moved = false; P.needsUpdate = true; pad.geometry.computeBoundingSphere(); } }
+    }
   };
   const boxMat = basic(C_BOX, 0.85);
   boxMat.polygonOffset = true; boxMat.polygonOffsetFactor = -4; boxMat.polygonOffsetUnits = -4;
@@ -191,6 +201,7 @@ export function createMarkers(scene) {
         const near = armed || (cam && Math.hypot(cam.position.x - p.obj.position.x, cam.position.z - p.obj.position.z) < STROBE_NEAR);
         p.strobe.visible = !!near && (f < 0.1 || (f > 0.2 && f < 0.3));
       }
+      if (pad.visible && pad.userData.bent) settle();
       if (beacon.visible) {   // a far-away finder: fades out within ~600 m of the camera (it would cover the aircraft)
         let k = 1;
         if (cam) { const d = Math.hypot(cam.position.x - beacon.position.x, cam.position.z - beacon.position.z); k = Math.min(1, Math.max(0, (d - 200) / 400)); }
