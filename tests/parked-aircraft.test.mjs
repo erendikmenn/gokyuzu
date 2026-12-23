@@ -2,6 +2,8 @@
 // the aircraft stand on, also after the field's exact heights have arrived: on the page and in the sim worker's mirror.
 //   node tests/parked-aircraft.test.mjs
 import fs from 'node:fs';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
 
 globalThis.location ??= { search: '', origin: 'http://localhost', pathname: '/', href: 'http://localhost/' };
@@ -35,4 +37,15 @@ for (const r of [0, 9, -6]) {
 const boxes = page.items.length;
 await buildProps(meta, ctx, fieldColliders(page, meta.icao));
 check('a second visit adds no boxes', page.items.length === boxes, boxes);
+// an airport left behind (the big map lets them go) keeps its boxes and nothing else
+setFlagsFromString('--expose-gc'); const gc = runInNewContext('gc');
+const left = [];
+const kept = new Colliders();
+for (let k = 0; k < 4; k++) await (async () => {
+  const p = await buildProps({ ...meta, icao: `Y${k}` }, ctx, fieldColliders(kept, `Y${k}`));
+  left.push(new WeakRef(p.items)); p.object.traverse((o) => { if (o.dispose) o.dispose(); });
+})();
+for (let k = 0; k < 5; k++) { await new Promise((r) => setTimeout(r, 10)); gc(); }
+const still = left.filter((r) => r.deref()).length;   // (one may be the last thing the engine looked at)
+check('airports left behind are let go although their boxes stay', kept.items.length > 200 && still <= 1, `${still} of 4 kept, ${kept.items.length} boxes`);
 process.exit(failed ? 1 : 0);

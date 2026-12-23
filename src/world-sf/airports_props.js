@@ -354,6 +354,9 @@ class NearSet {
 /** Start downloading props.glb now (createAirports: in parallel with the terrain of the start, see there). */
 export function prefetchProps(ctx) { loadLibrary(ctx).catch(() => {}); }
 
+// (out here: the boxes stay when their airport is let go, and a function written inside buildProps would keep all of it)
+function standOn(c, terrain, x, z) { c.ground = () => terrain.getHeight(x, z); c.anchor = [x, z]; }
+
 export async function buildProps(meta, ctx, colliders) {
   const L = await loadLibrary(ctx).catch((e) => { if (!loggedMissing) (isNetworkError(e) ? console.warn : console.info)('[airports] props.glb', e.message); loggedMissing = !isNetworkError(e); return null; });
   if (!L) return null;
@@ -399,7 +402,7 @@ export async function buildProps(meta, ctx, colliders) {
         // built on coarse terrain, and the aircraft is set down again when the fine one is there, up to 9 m away
         const c = colliders.addBox(cx + ox, cz + oz, h, b[1], b[2], b[3], b[4], type === 'heli_uh60' ? 'park halindeki helikopter' : 'park halindeki uçak');
         if (c) {
-          c.ground = () => ground(s.x, s.z); c.anchor = [s.x + ox, s.z + oz];
+          standOn(c, ctx.terrain, s.x + ox, s.z + oz);
           (it.coll || (it.coll = [])).push(c);
         }
       }
