@@ -1,7 +1,7 @@
 // Airbus A320neo displays: PFD, ND (ARC), E/WD, SD (WHEEL / DOOR / CRUISE auto-paging) and ISIS standby.
 // Virtual coordinates 1000×1000 for every unit (square DUs).
 import { font, text, line, poly, circle, stripes, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK } from './core.js';
-import { MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, drawCenterline, drawRouteND, routeIdent } from './nav.js';
+import { MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, apPitchBar, drawCenterline, drawRouteND, routeIdent } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
 export const AC = {
@@ -229,7 +229,7 @@ function a320Pfd(env) {
     if (!S.onGround || S.gs > 30) {
       const apCmd = S.ap.on;
       if (apCmd || S.throttle > 0.95) {
-        const pc = clamp((S.ap.on ? clamp((S.ap.alt - S.alt) / 150, -5, 8) : 12) - S.pitch, -15, 15);
+        const pc = S.ap.on ? apPitchBar(ctx.nav, S) : clamp(12 - S.pitch, -15, 15);
         const rc = clamp((S.ap.on ? clamp(wrap180(S.ap.hdg - S.hdg) * 1.5, -25, 25) : 0) - S.roll, -20, 20);
         g.strokeStyle = AC.green; g.lineWidth = 5;
         const fy = CY - pc * 8, fx = CX + rc * 4;

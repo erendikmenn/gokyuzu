@@ -1,6 +1,6 @@
 // Boeing 737-800 (NG) displays: PFD, ND (MAP mode), upper EICAS (primary engine display) and a CDU page.
 import { font, text, line, poly, circle, stripes, rrect, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK } from './core.js';
-import { navOrigin, MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, drawCenterline, drawRouteND, routeIdent } from './nav.js';
+import { navOrigin, MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, apPitchBar, drawCenterline, drawRouteND, routeIdent } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
@@ -126,7 +126,7 @@ function b737Pfd(env) {
     g.restore();
     // flight director
     if ((S.ap.on || S.throttle > 0.95) && (!S.onGround || S.gs > 40)) {
-      const pc = clamp((S.ap.on ? clamp((S.ap.alt - S.alt) / 150, -5, 8) : 15) - S.pitch, -15, 15);
+      const pc = S.ap.on ? apPitchBar(ctx.nav, S) : clamp(15 - S.pitch, -15, 15);
       const rc = clamp((S.ap.on ? clamp(wrap180(S.ap.hdg - S.hdg) * 1.5, -25, 25) : 0) - S.roll, -20, 20);
       g.strokeStyle = BC.magenta; g.lineWidth = 6;
       line(g, CX - 120, CY - pc * 7, CX + 120, CY - pc * 7);

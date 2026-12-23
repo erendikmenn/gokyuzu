@@ -422,6 +422,14 @@ export function drawCenterline(g, ils, view, color) {
   view.project(ils.thx, ils.thz); const x0 = view.px, y0 = view.py;
   view.project(ils.thx - ils.ux * 10 * NM, ils.thz - ils.uz * 10 * NM);
   g.strokeStyle = color; g.lineWidth = 2.5; g.setLineDash([18, 14]); line2(g, x0, y0, view.px, view.py); g.setLineDash([]);
+/** The flight director's pitch bar while the autopilot flies (degrees from the middle, + up): it flies its own command, so the bar
+ *  stands in the middle; on the glide slope it shows what is left of the deviation. */
+export function apPitchBar(nav, S) {
+  if (S.ap.vert !== 'G/S' && S.ap.vert !== 'LAND') return 0;
+  const ils = ilsFor(nav, S);
+  return ils.valid && ils.gsValid ? clamp(ils.gs * 2, -5, 5) : 0;
+}
+
 }
 function line2(g, a, b, c, d) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }
 
