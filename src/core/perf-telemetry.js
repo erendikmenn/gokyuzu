@@ -18,7 +18,7 @@ import { PLACES, placeOf } from './place-kind.js';
 export const FRAME_EDGES = [8, 12, 17, 20, 25, 30, 34, 40, 50, 67, 100, 150, 250, 500];   // frame interval ms (15 bins)
 export const CPU_EDGES = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 25, 33, 50, 100];               // sim / render / GPU ms (14 bins)
 export const RATIO_EDGES = [1.35, 1.75, 2.5, 4];   // interval / target interval (5 bins; 1.35: 144 Hz pacing's 20.8 / 16.7 ms = 1.25 stays on time)
-const LONG_MS = 50, LONG2_MS = 100, CARD_EVERY = 5, FIRST_S = 30, PL_AFTER_MS = 35000;
+const LONG_MS = 50, LONG2_MS = 100, CARD_EVERY = 5, FIRST_S = 30, START_S = 2, PL_AFTER_MS = 35000;
 const FREEZE_MS = 1000, FREEZE_MAX_MS = 60000;   // a longer gap is a sleeping computer, not a frozen page
 const LOW_M = 600;                               // scene grid: near the ground / high (m above it)
 /** Causes of a flight frame ≥ 50 ms (`jc`, in this order; the first three are the old ones, new ones only at the end). gap:
@@ -136,9 +136,9 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   const NP = PARTS.length, part = new Float64Array(NP), partSum = new Float64Array(NP), partGrid = new Uint32Array(NP * NC), jp = new Uint32Array(NP);
   // fractional / large running values live in a Float64Array: a double kept in a closure variable is boxed on every
   // write in V8 (a heap number per frame); small integer counters stay variables (Smis, no allocation)
-  const D = new Float64Array(19);
-  const SUM_SIM = 0, SUM_REN = 1, CALLS = 2, TRIS = 3, UB = 4, LAST_TS = 5, LAST_PR = 6, LAST_ALLOC = 7, PREV_CPU = 8, FIRST_AT = 9, M30 = 10,
-    PREV_SIM = 11, PREV_REN = 12, LOCK = 13, PR_MIN = 14, FZ_MAX = 15, PREV_END = 16, LAP = 17, PLACE_AT = 18;
+  const D = new Float64Array(21);
+  const SUM_SIM = 0, SUM_REN = 1, CALLS = 2, TRIS = 3, UB = 4, LAST_TS = 5, LAST_PR = 6, LAST_ALLOC = 7, PREV_CPU = 8, FIRST_AT = 9, M2 = 10,
+    PREV_SIM = 11, PREV_REN = 12, LOCK = 13, PR_MIN = 14, FZ_MAX = 15, PREV_END = 16, LAP = 17, PLACE_AT = 18, W2 = 19, MR = 20;
   D[LAST_PR] = -1; D[LAST_ALLOC] = -1; D[PR_MIN] = 99;
   let j50 = 0, j100 = 0, gb = 0, nCpu = 0, nSim = 0, nInfo = 0, prc = 0, fz = 0;
   let lastMode = -1, prevCompile = false, prevUpload = false, lastPrograms = -1, prevPart = NP - 1, place = PLACES.length - 1;
@@ -213,6 +213,12 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     }
     else grid[t0 - D[PREV_END] >= 0.5 * interval ? 7 : 2]++;
     return false;
+  }
+  /** The worst frame of the first two seconds, with the loop's own work in it (what the page still does as the loading screen
+   *  goes away), and the worst of the rest of the first 30 s. */
+  function first(interval, te, panelMs) {
+    if (te - D[FIRST_AT] >= START_S * 1000) { if (interval > D[MR]) D[MR] = interval; }
+    else if (interval > D[M2]) { D[M2] = interval; D[W2] = D[PREV_CPU] + panelMs; }
   }
   function scene() {
     const v = state.view, deck = !!state.cameraRig && state.cameraRig.view === 'cockpit';
@@ -306,7 +312,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
         // frame loop (GC, worker messages, decode callbacks): "not frame-loop bound"
         if (interval > 1.5 * tgt && D[PREV_CPU] + panelMs < 0.5 * tgt) gb++;
       }
-      if (te - D[FIRST_AT] < FIRST_S * 1000) { if (mi === 0) { if (interval >= LONG_MS) h30++; if (interval > D[M30]) D[M30] = interval; } }
+      if (te - D[FIRST_AT] < FIRST_S * 1000) { if (mi === 0) { if (interval >= LONG_MS) h30++; first(interval, te, panelMs); } }
       else if (pg < 0) pg = np - p0;
     } else if (interval >= FREEZE_MS && interval < FREEZE_MAX_MS && mi === 0) {   // the page stood still (left out of every grid above)
       fz++; count(fzc, interval, ts, t0, panelMs);
@@ -399,7 +405,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     const out = {
       js: r1(opened / 1000), mb: downloaded(),   // page opened → the game's script runs; MB from the network until now
       lw: s(t0, marks.world), la: s(marks.world, marks.aircraft), lp: state.prewarmMs >= 0 ? r1(state.prewarmMs / 1000) : undefined,
-      lt: s(t0, D[FIRST_AT]), h30, m30: Math.round(D[M30]), pg: pg >= 0 ? pg : programs() - p0, p0, q: q.id, gk: card ? card.kind : 'none',
+      lt: s(t0, D[FIRST_AT]), h30, m30: Math.round(Math.max(D[M2], D[MR])), m2: Math.round(D[M2]), w2: D[W2] < 1e9 ? Math.round(D[W2]) : undefined, mr: Math.round(D[MR]), pg: pg >= 0 ? pg : programs() - p0, p0, q: q.id, gk: card ? card.kind : 'none',
       te: state.encoder ? state.encoder() || undefined : undefined,   // the texture encoder (gpu-bc.js encoderReport)
       cpu: speed,   // how fast the main thread is, 1–5 (src/core/cpu-class.js)
     };

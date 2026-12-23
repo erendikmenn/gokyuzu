@@ -456,6 +456,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
+    | | `m2` `w2` `mr` | the same worst frame told apart: of the first 2 s (ms), the frame loop's own work in that frame (ms; far below `m2` = the browser or the graphics card held it up, not the game), of the rest of the first 30 s (ms). 0 = no frame measured there; like `m30` without freezes of 1 s and more (`fz`) |
     | | `cpu` | how fast the main thread is, 1–5: < 10 / 20 / 40 / 70 % of an Apple M4, else 5 (src/core/cpu-class.js; ~4 ms of fixed work behind the loading screen, once per page). Tells old iPhones from new ones: all of them call themselves "Apple GPU" |
     | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |
     | | `q` `gk` | preset, GPU timer kind `gl` (EXT_disjoint_timer_query_webgl2) / `wg` (WebGPU timestamp queries, node path) / `none` |
