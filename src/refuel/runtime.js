@@ -296,7 +296,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       if (dt && !flight.crashed) {
         const hit = u.hull.test(u.frame, flight, u.boom, dt);
         if (hit === 'hull' || hit === 'boom-hard') { if (trip?.unit === u && !trip.hit) { trip.hit = hit === 'hull' ? 'hull' : 'boom'; trip.hitKt = trip.speed.length() / KT; } crash(); }
-        else if (hit === 'boom') { if (!u.boom.disconnect('touch')) u.boom.shove(); if (scolded <= 0) { scolded = 4; say('Bomaya dokundun · Biraz geri çekil', 2600); } }
+        else if (hit === 'boom') { if (!u.boom.disconnect('touch')) u.boom.shove(); else if (trip?.unit === u) { trip.lost++; trip.why = 'touch'; } if (scolded <= 0) { scolded = 4; say('Bomaya dokundun · Biraz geri çekil', 2600); } }
       }
       pose(u, dt);
     }
