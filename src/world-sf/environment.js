@@ -25,9 +25,10 @@ export async function createEnvironment(ctx) {
   // (main.js passes the decided value: a mission, the menu's choice, a resumed flight, ?night=1 on İstanbul; pages
   // that pass nothing keep ?night=1)
   const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
-  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', 20) <= 0);
-  const sunElDeg = num('sunEl', night ? -10 : look.golden ? 9 : 20);
-  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', look.golden ? 312 : 255) * D2R;
+  const own = ctx.sun || {};   // a mission's own sun ({ el, az } in degrees: sunrise over Nemrut)
+  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', own.el ?? 20) <= 0);
+  const sunElDeg = num('sunEl', night ? -10 : own.el ?? (look.golden ? 9 : 20));
+  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', own.az ?? (look.golden ? 312 : 255)) * D2R;
   ctx.daylight = look.enabled;
   // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go
   // dark by themselves (sunTransmittance is 0 below ≈ −3°); the ambient (multiple scattering) term does not, so it is
