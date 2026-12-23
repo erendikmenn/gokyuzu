@@ -126,6 +126,10 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
     fly(3); const from = ts; fly(1, 3000); seen.longtask(Array.from({ length: 30 }, (_, i) => ({ startTime: from + i * 100, duration: 95 }))); fly(1);
     const mid = ts; fly(1, 3200); seen.longtask([{ startTime: mid + 50, duration: 3000 }]); for (let i = 0; i < 10; i++) seen.longtask([{ startTime: ts + i, duration: 60 }]); fly(1);
     const w = p.minute(); check('hb fzc: a freeze full of long tasks is work outside the loop, not the GPU', w.fz === 2 && w.fzc === '0.0.0.0.0.2', w.fzc);
+    fly(3); const late = []; for (let i = 0; i < 5; i++) { late.push({ startTime: ts + 5, duration: 90 }); fly(1, 120); } fly(3); seen.longtask(late); fly(40);
+    const y = p.minute(); check('hb jc: long tasks told some frames later (a burst of work) are still found', y.j50 === 5 && y.jc === '0.0.0.0.0.5', y.jc);
+    for (let i = 0; i < 12; i++) fly(1, 60); seen.longtask([{ startTime: ts - 55, duration: 50 }]); fly(40);
+    const v = p.minute(); check('hb jc: twelve late frames in a row, each decided once', v.j50 === 12 && v.jc === '0.0.0.0.0.1.11', v.jc);
     programs.push({}); fly(1); p.carry(ts += 500); fly(1, 2000); fly(1);
     const c = p.minute(); check('hb fzc: a freeze right after the map is unknown, whatever the frame before the map did', c.fz === 1 && c.fzc === '0.0.1', c.fzc);
   }

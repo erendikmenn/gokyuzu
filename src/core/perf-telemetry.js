@@ -136,9 +136,9 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   const NP = PARTS.length, part = new Float64Array(NP), partSum = new Float64Array(NP), partGrid = new Uint32Array(NP * NC), jp = new Uint32Array(NP);
   // fractional / large running values live in a Float64Array: a double kept in a closure variable is boxed on every
   // write in V8 (a heap number per frame); small integer counters stay variables (Smis, no allocation)
-  const D = new Float64Array(22);
+  const D = new Float64Array(19);
   const SUM_SIM = 0, SUM_REN = 1, CALLS = 2, TRIS = 3, UB = 4, LAST_TS = 5, LAST_PR = 6, LAST_ALLOC = 7, PREV_CPU = 8, FIRST_AT = 9, M30 = 10,
-    PREV_SIM = 11, PREV_REN = 12, LOCK = 13, PR_MIN = 14, FZ_MAX = 15, P_FROM = 16, P_TO = 17, P_LOOP = 18, PREV_END = 19, LAP = 20, PLACE_AT = 21;
+    PREV_SIM = 11, PREV_REN = 12, LOCK = 13, PR_MIN = 14, FZ_MAX = 15, PREV_END = 16, LAP = 17, PLACE_AT = 18;
   D[LAST_PR] = -1; D[LAST_ALLOC] = -1; D[PR_MIN] = 99;
   let j50 = 0, j100 = 0, gb = 0, nCpu = 0, nSim = 0, nInfo = 0, prc = 0, fz = 0;
   let lastMode = -1, prevCompile = false, prevUpload = false, lastPrograms = -1, prevPart = NP - 1, place = PLACES.length - 1;
@@ -162,9 +162,10 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     } catch { /* not allowed (permissions policy) */ }
   }
   // Long tasks (Chromium): work outside the frame loop (garbage collection, workers' messages, decode callbacks, the browser's
-  // own). Their entries arrive after the frame they delayed, so an unexplained long frame waits for the next one (settle()).
+  // own). Their entries arrive after the frame they delayed, behind other waiting tasks, so an unexplained long frame waits a moment (judge()).
   const TASKS = 64, tasks = new Float64Array(TASKS * 2);   // (a freeze of seconds can hold dozens)
-  let taskAt = 0, hasTasks = false, pending = null;   // pending: the grid (jc, fzc) the waiting frame goes to
+  const HELD = 20, WAIT_MS = 1000, held = new Float64Array(HELD * 4);   // waiting frames, oldest first: from, to, the loop's own ms, 1 = a freeze
+  let taskAt = 0, hasTasks = false, heldN = 0;
   const observe = (type, options, each) => {
     try {
       if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes(type)) return false;
@@ -178,13 +179,13 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   observe('event', { durationThreshold: 104 }, (e) => {
     if ((e.name === 'keydown' || e.name === 'pointerdown') && state.readyAt && !state.paused) il[gridIndex(INPUT_EDGES, e.duration)]++;
   });
-  /** The waiting long frame: long tasks beyond the loop's own work, or nothing on the main thread (GPU / compositor). */
-  function settle() {
-    if (!pending) return;
+  /** The oldest waiting frame: long tasks beyond the loop's own work, or nothing on the main thread (GPU / compositor). */
+  function judge() {
+    const from = held[0], to = held[1];
     let busy = 0;
-    for (let i = 0; i < tasks.length; i += 2) busy += Math.max(0, Math.min(tasks[i + 1], D[P_TO]) - Math.max(tasks[i], D[P_FROM]));
-    pending[busy - D[P_LOOP] > 0.4 * (D[P_TO] - D[P_FROM]) ? 5 : 6]++;
-    pending = null;
+    for (let i = 0; i < tasks.length; i += 2) busy += Math.max(0, Math.min(tasks[i + 1], to) - Math.max(tasks[i], from));
+    (held[3] ? fzc : jc)[busy - held[2] > 0.4 * (to - from) ? 5 : 6]++;
+    held.copyWithin(0, 4); heldN--;
   }
   /** The cause of a long interval that ends at ts into its grid; it is mostly the previous frame's work. true = the simulation's. */
   function count(grid, interval, ts, t0, panelMs) {
@@ -196,7 +197,11 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       const sim = D[PREV_SIM] + panelMs >= D[PREV_REN];
       grid[sim ? 3 : 4]++;
       return sim;
-    } else if (hasTasks) { pending = grid; D[P_FROM] = ts - interval; D[P_TO] = ts; D[P_LOOP] = loop; }
+    } else if (hasTasks) {
+      if (heldN === HELD) judge();
+      const i = 4 * heldN++;
+      held[i] = ts - interval; held[i + 1] = ts; held[i + 2] = loop; held[i + 3] = grid === fzc ? 1 : 0;
+    }
     else grid[t0 - D[PREV_END] >= 0.5 * interval ? 7 : 2]++;
     return false;
   }
@@ -243,7 +248,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
    */
   function frame(ts, mode, t0, tr, te, stepped = true, panelMs = 0) {
     const mi = MODE[mode];
-    settle();
+    while (heldN && ts - held[1] > WAIT_MS) judge();
     if (mi === undefined) { D[LAST_TS] = 0; part.fill(0); return; }
     if (card && card.count !== cardSeen) { cardSeen = card.count; if (cardSeen % CARD_EVERY === 0) hg[gridIndex(CPU_EDGES, card.last)]++; }
     if (mi === 0) {   // main-thread and draw statistics of flight frames only (cruise / parked draw other pictures, slower)
@@ -326,7 +331,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   function carry(ts) { part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; prevCompile = prevUpload = false; } }   // (gb: the frame before is not this one)
   /** hb fields of the minute (then the minute's counters start again). */
   function minute() {
-    settle();
+    while (heldN) judge();
     const q = state.quality || {};
     const dof = (state.resolution && state.resolution.dropsOff ? 1 : 0) + (state.lighter ? 2 : 0);
     const out = {
