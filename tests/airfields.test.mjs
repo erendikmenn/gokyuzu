@@ -84,5 +84,7 @@ const tag = () => document.querySelector('.gkls-tag').textContent;
   check('storage blocked: this page still counts', A.recordField('LTAC', blocked) && !A.recordField('LTAC', blocked) && A.countFields(runways) === 1);
   const mem = {}, two = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }; A.reload(); A.recordField('LTAC', two); mem[A.STORE] = JSON.stringify({ v: 1, on: { LTAC: '20261224', LTBJ: '20261224' } }); A.recordField('LTFM', two);
   check('two tabs: nothing is lost', Object.keys(JSON.parse(mem[A.STORE]).on).sort().join() === 'LTAC,LTBJ,LTFM');
+  mem[A.STORE] = JSON.stringify({ v: 1, on: { ...JSON.parse(mem[A.STORE]).on, LTAI: '20261220' } });
+  check('two tabs: an airfield the other one has is not new, its first day stays', !A.recordField('LTAI', two, '20261224') && JSON.parse(mem[A.STORE]).on.LTAI === '20261220');
 }
 console.log(failed ? `${failed} FAILED` : 'all passed'); process.exit(failed ? 1 : 0);
