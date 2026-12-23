@@ -24,8 +24,9 @@ const map = new THREE.Texture();
   check('cut-out: tested and textured', cut.alphaTest > 0 && !!cut.map);
 }
 {
-  const own = mesh(std()); own.customDepthMaterial = new THREE.MeshDepthMaterial();
-  check('no shadow, or a depth material of its own: nothing', depthStandIns(group(mesh(std(), { cast: false }), own)).length === 0);
+  const own = mesh(std({ map, alphaTest: 0.4, side: THREE.DoubleSide })); own.customDepthMaterial = new THREE.MeshDepthMaterial();
+  const list = depthStandIns(group(mesh(std(), { cast: false }), own)), d = own.customDepthMaterial;
+  check('no shadow: nothing; a depth material of its own: that one, set as three sets it', list.length === 1 && list[0].material === d && d.side === THREE.DoubleSide && d.alphaTest === 0.4 && d.map === map);
 }
 {
   const g = () => depthStandIns(group(mesh(std())))[0].material;
