@@ -177,6 +177,12 @@ const SCEN = [
       5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
       2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
+  // "İnişe geç" with every engine out (a fighter glides down onto a runway; an airliner keeps the rest of the help), the
+  // player's hand in between; then the same with the engines back halfway
+  ...[0, 1].map((back) => ({ name: back ? 'assist glide, engines back' : 'assist glide', opts: () => ({ gearDown: false }),
+    start: (id) => ({ ...along(11000, 4000), heading: rw28L.course + 0.6, altitude: 2600, speed: SPECS[id].spawnSpeed }),
+    cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.failures.inject('engineAll', { restartable: true }), 180: (m) => m.assist.requestApproach(), ...(back ? { 3600: (m) => m.command('engineRestart') } : {}) },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = i > 1500 && i < 1560 ? 0.5 : 0; inp.roll = i > 2400 && i < 2490 ? -0.6 : 0; }, secs: 170 })),
   { name: 'route LNAV', route: true, calm: true, secs: 75, start: routeStart,
     cmds: {
       1: (m) => { const r = routeOf(m), a = along(20000, 3000), b = along(15000); r.add(a.x, a.z); r.add(b.x, b.z, { alt: 900 });

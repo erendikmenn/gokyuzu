@@ -5,11 +5,11 @@ use gokyuzu_fdm::autopilot::{runway_ends_from_json, RunwayEnd};
 use gokyuzu_fdm::json::{self, Json};
 use gokyuzu_fdm::world::{World, WorldCaps};
 
-/// The map's runways, on no ground or among blocks of hills up to 198 m (whole numbers: the same in JS): pickRunway leaves out the ends behind one.
+/// The map's runways, on no ground or among scattered hills of 198 m (whole numbers: the same in JS): pickRunway leaves out the ends behind one.
 struct Ends { ends: Vec<RunwayEnd>, hills: bool }
 impl World for Ends {
     fn caps(&self) -> WorldCaps { WorldCaps { ground: self.hills, runways: true, ..Default::default() } }
-    fn ground_height(&mut self, x: f64, z: f64) -> f64 { ((((x / 1500.0).floor() * 31.0 + (z / 1500.0).floor() * 17.0) % 23.0 + 23.0) % 23.0) * 9.0 }
+    fn ground_height(&mut self, x: f64, z: f64) -> f64 { if (((x / 1500.0).floor() * 31.0 + (z / 1500.0).floor() * 17.0) % 23.0 + 23.0) % 23.0 < 2.0 { 198.0 } else { 0.0 } }
     fn runway_ends(&self) -> &[RunwayEnd] { &self.ends }
 }
 
@@ -17,7 +17,7 @@ const JS: &str = r#"
 import { readFileSync } from 'node:fs';
 import { landingEnds, pickRunway, runwayUnder } from './src/flight/assist.js';
 import { runwayEnds } from './src/flight/fixedwing-autopilot.js';
-const out = {}, hills = { getGroundHeight: (x, z) => ((((Math.floor(x / 1500) * 31 + Math.floor(z / 1500) * 17) % 23) + 23) % 23) * 9 };
+const out = {}, hills = { getGroundHeight: (x, z) => ((((Math.floor(x / 1500) * 31 + Math.floor(z / 1500) * 17) % 23) + 23) % 23) < 2 ? 198 : 0 };
 for (const map of ['sf', 'ist']) {
   const rw = JSON.parse(readFileSync(`./data/${map}/runways.json`, 'utf8'));
   const ends = runwayEnds(rw);
@@ -57,7 +57,7 @@ fn runway_choice_matches_js() {
             assert_eq!(got, want, "{map}: landingEnds(min {min})");
         }
         if map == "ist" { assert_eq!(ends.iter().filter(|e| e.backup).count(), 4, "ist: the four backup runway ends"); }
-        let mut differ = 0;
+        let (mut differ, mut used) = (0, std::collections::BTreeSet::new());
         for i in 0..400usize {
             let fi = i as f64;
             let (a, d) = (fi * 2.399963, (500 + (i * 997) % 30000) as f64);
@@ -73,12 +73,13 @@ fn runway_choice_matches_js() {
             assert_eq!(&p, r.get("pick").at(i), "{map}: pickRunway #{i}");
             assert_eq!(&q, r.get("hills").at(i), "{map}: pickRunway among hills #{i}");
             differ += (p != q) as usize;
+            if let Json::Str(s) = &q { used.insert(s.clone()); }
             let e = ends[i % ends.len()];
             let al = ((i * 37) as f64) % (e.length + 100.0) - 50.0;
             let lat = ((i * 13) % 60) as f64 - 30.0;
             let u = runway_under(&ends, e.px + e.dx * al - e.dz * lat, e.pz + e.dz * al + e.dx * lat, e.course + (((i % 7) as f64) - 3.0) * 0.2);
             assert_eq!(&name(&names, u), r.get("under").at(i), "{map}: runwayUnder #{i}");
         }
-        assert!(differ > 20, "{map}: the hills change the choice ({differ} of 400)");
+        assert!(differ > 10 && used.len() > 4, "{map}: the hills change the choice ({differ} of 400) and leave several ends ({})", used.len());
     }
 }

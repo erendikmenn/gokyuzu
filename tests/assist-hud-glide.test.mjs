@@ -27,7 +27,7 @@ async function landing(id, dead, s = 150, wind = null, start = {}) {
   const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
   hud.attach(m, { id, spec, name: id }); m.setAssist?.(true);
   for (let i = 0; i < 30; i++) m.step(DT, input.state, world);
-  if (dead) for (const e of m.engines) e.failed = true;
+  if (dead) m.failures.inject(m.engines.length > 1 ? 'engineAll' : 'engine', { index: 0, restartable: false });
   assert.ok(m.assist.requestApproach(), `${id}: a runway is taken`);
   const box = { children: layers.length ? layers : page.document.body.children }, seen = new Set(); let auto = false, gates = false, line = '', changes = 0, frames = 0;
   const t2 = find(box, 'gka-t2')[0], t3 = find(box, 'gka-t3')[0], tag = find(box, 'gka-at')[0]; assert.ok(t2 && t3 && tag, 'the panel is there');
