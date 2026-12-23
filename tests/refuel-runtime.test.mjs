@@ -14,7 +14,7 @@ globalThis.document = { createElement: node, head: node(), documentElement: node
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
 
 const { createRefuel, tens, kmBucket, nearBucket, ktBucket } = await import('../src/refuel/runtime.js');
-const { RECEIVERS, askedInVain, createRefusals, whyNone } = await import('../src/refuel/refusals.js');
+const { RECEIVERS, askedInVain, createRefusals, listens, onCall, whyNone } = await import('../src/refuel/refusals.js');
 const { receiverFor } = await import('../src/refuel/receivers.js');
 const { AIRCRAFT } = await import('../src/aircraft/registry.js');
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
@@ -200,6 +200,17 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   for (const quiet of [{ readyAt: 0 }, { paused: true }, { helpVisible: true }, { halted: true }, { leaving: true }, { mission: { hold: true } }, { view: { crashed: true } }]) askedInVain({ ...s, ...quiet }, false);
   askedInVain(s, true); assert.deepEqual(sent, []);
   askedInVain(s, false); askedInVain(s, false); s.noRefuelWhy = 'load'; askedInVain(s, false); askedInVain({ ...s, mission: { hold: false } }, false); assert.deepEqual(sent, ['wait', 'load'], 'a failure after a wait is told');
+}
+{ // ---- called before it is loaded (main.js loads it in a quiet moment)
+  const make = (load) => { const log = []; let n = 0, calls = 0; const c = onCall({ load: () => { n++; return load(n); }, say: (t) => log.push(t), failed: (e, called) => log.push(`${e.message}:${called}`) }); return { c, log, refuel: { toggle: () => calls++ }, get n() { return n; }, get calls() { return calls; } }; };
+  let w; w = make(async () => w.refuel); await w.c.begin(); await w.c.begin(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, []], 'nobody called: loaded once, nothing said');
+  let there; w = make(() => new Promise((r) => { there = r; })); w.c.call(); w.c.begin(); w.c.call(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, ['İkmal hazırlanıyor…']], 'loaded at once, said once, the quiet moment loads nothing more');
+  there(w.refuel); await new Promise((r) => setTimeout(r, 0)); assert.equal(w.calls, 1, 'however often it was pressed: one tanker, not called and sent away');
+  w = make(async () => null); await w.c.call(); assert.equal(w.calls, 0, 'the flight was over');
+  w = make(async (n) => { if (n < 2) throw new Error('down'); return w.refuel; }); await w.c.begin(); assert.deepEqual(w.log, ['down:false'], 'a silent failure nobody asked about');
+  await w.c.call(); assert.deepEqual([w.n, w.calls], [2, 1], 'the call tries again');
+  w = make(async () => { throw new Error('down'); }); await w.c.call(); assert.deepEqual(w.log, ['İkmal hazırlanıyor…', 'İkmal yüklenemedi', 'down:true']);
+  assert.ok(listens({ readyAt: 1 }, false) && !listens({ readyAt: 1 }, true) && !listens({ readyAt: 1, paused: true }, false) && !listens({}, false));
 }
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); assert.equal(g.r.shortcuts.length, 0); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
