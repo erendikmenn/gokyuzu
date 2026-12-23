@@ -15,10 +15,10 @@ function liftOff(f, inp, st, { power = 1, climb = 14 } = {}) {
   return !!st.up;
 }
 
-/** Hands: towards a heading, a climb rate and a speed. */
+/** Hands: towards a course over the ground, a climb rate and a speed. */
 export function fly(f, inp, hdg, vs, kt, { maxBank = 60, ab = false, gain = 2.2, lean = 0 } = {}) {
   if (f.agl < 500) maxBank = Math.min(maxBank, 25);
-  const V = Math.max(80, f.airspeed || f.ias), bank = clamp(lean + wrap180(hdg - (f.track ?? f.heading)) * gain, -maxBank, maxBank);
+  const V = Math.max(80, f.airspeed || f.ias), bank = clamp(lean + wrap180(hdg - (Math.hypot(f.velocity.x, f.velocity.z) > 40 ? bearing(0, 0, f.velocity.x, f.velocity.z) : f.heading)) * gain, -maxBank, maxBank);
   inp.roll = clamp((bank - f.roll) * 0.016, -0.6, 0.6);
   inp.pitch = clamp((vs - f.verticalSpeed) * 0.026 * Math.min(1, 130 / V) - (f.ad?.q || 0) * 0.5 + (Math.abs(f.roll) > 15 ? 0.12 * (1 / Math.max(0.35, Math.cos(f.roll * DEG)) - 1) : 0), -0.6, 0.9);
   const e = kt - (f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z)) / KT;      // (over the ground: the others are in the same wind)

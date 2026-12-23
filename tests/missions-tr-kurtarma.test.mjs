@@ -62,11 +62,11 @@ async function pictures() {
   const { createPeopleView } = await import('../src/missions/systems/rescue/people-view.js'), { materials } = await import('../src/missions/systems/rescue/props.js');
   const seen = { work: 9e9, sling: 9e9, load: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
   scene.add(rig);
-  let v = null, prev = 0;
+  let v = null, prev = 0; const cam = { position: new THREE.Vector3() };
   const watch = (f, rt, t) => {
     const sys = rt.systems.rescue, p = f.position, q = f.quaternion, s = { x: p.x, y: p.y, z: p.z, agl: p.y - H(p.x, p.z), gs: Math.hypot(f.velocity.x, f.velocity.z), onGround: f.onGround, hdg: f.heading, dt: DT };
-    rig.position.copy(p); rig.quaternion.copy(q);
-    if (!v) { v = createPeopleView({ sys, spec: rt.mission.rescue, mission: rt.mission, env: { groundAt: H }, scene, camera: { position: p.clone() }, state: { rig: { object: rig } }, quality: {}, touch: false, world, flight: () => f }, materials()); v.reset(); rig.traverse(() => seen.parts++); }
+    rig.position.copy(p); rig.quaternion.copy(q); cam.position.copy(p);
+    if (!v) { v = createPeopleView({ sys, spec: rt.mission.rescue, mission: rt.mission, env: { groundAt: H }, scene, camera: cam, state: { rig: { object: rig } }, quality: {}, touch: false, world, flight: () => f }, materials()); v.reset(); rig.traverse(() => seen.parts++); }
     const cur = sys.current && sys.current.status === 'active' ? sys.current : null, t0 = performance.now();
     v.update(DT, s, rt.phase, cur, s.agl < 30 && s.gs < 20 ? 0.8 : 0); seen.ms += performance.now() - t0; seen.n++;
     if (t - prev < 0.2) return; prev = t; scene.updateMatrixWorld();
@@ -87,10 +87,11 @@ if (!only || only === 'tr-orman-yangini') {
   const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, touch: false };
   const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue, loader: { loadGLTF: async () => ({ scene: tree }) } });
   sys.reset(); view.reset();
-  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, pines = () => scene.getObjectByName('fire_pine'), dark = () => { const c = pines().instanceColor.array; let n = 0; for (let i = 0; i < c.length; i += 3) if (c[i] < 0.4) n++; return n; };
+  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (o.name === 'fire_pine' && o.visible) m.push(o); }); return m; };
   const d0 = dark(); let ms = 0, most = 0, n = 0;
   for (let t = 0; t < 120; t += DT) { s.x = F.x + 200 * Math.sin(t / 9); rig.position.set(s.x, s.y, s.z); sys.update(DT, s, 'run'); const t0 = performance.now(); view.update(DT, s, 'run', null); const q = performance.now() - t0; ms += q; n++; if (t > 5) most = Math.max(most, q); }
-  check('pines stand on the slope and burn behind the front', pines().count > 700 && d0 > 60 && dark() > d0 + 25 && dark() < pines().count * 0.6, `${pines().count} pines, ${d0} black at the start, ${dark()} two minutes later`);
+  check('pines stand on the slope and burn behind the front', wood().length > 700 && d0 > 60 && dark() > d0 + 25 && dark() < wood().length * 0.6, `${wood().length} pines, ${d0} black at the start, ${dark()} two minutes later`);
+  { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = m.filter((o) => !/trunk|bark/i.test(o.material.name)).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once, few triangles', n >= wood().length && tris < 90000, `${n} crowns, ${Math.round(tris / 1000)} thousand triangles`); }
   check('the picture of the fire costs the processor little', ms / n < 0.35, `${(ms / n).toFixed(3)} ms a frame, ${most.toFixed(1)} at most`);
   for (let i = 0; i < 24; i++) view.sheet(s, 20, 5, 0, 100, 3); for (let i = 0; i < 10; i++) view.steam({ x: F.x + i, z: F.z, sig: 8 });
   view.update(DT, s, 'run', null); let nan = 0; scene.traverse((q) => { const g = q.geometry; if (g) for (const k in g.attributes) { const a = g.attributes[k].array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) nan++; } });
