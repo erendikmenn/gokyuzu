@@ -190,6 +190,25 @@ with tempfile.TemporaryDirectory() as tmp:
     text = buf.getvalue()
     check('text report: stutter, by aircraft / map / build, health, crash places and dogfight lines',
           all(x in text for x in ('Takılma ayrıntısı', '(en uzun 2 sn+; GPU 20)', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'Yakıt ikmali: 1 kişi, 1 çağrı, bağlanan %100 (medyan 95 sn) · elle uçan %100 · kopan bağlantı 1', 'Nasıl bitti: 5 kişiden az', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
+    # paints and places (src/core/flight-log.js): pairs, full stops and touch-and-goes, places in people, forged values, small groups
+    def trips(*pages):
+        out, now = io.StringIO(), dt.datetime(2026, 12, 25, tzinfo=dt.timezone.utc)
+        with contextlib.redirect_stdout(out):
+            R.report_trips({f's{i}': [(now, {'n': str(n), **q}, f'v{i}') for n, q in enumerate(evs)][::-1] for i, evs in enumerate(pages)}, defaultdict(lambda: {'who': ''}))
+        return out.getvalue()
+    fly = lambda lv='soloturk', **q: {'t': 'fly', 'ac': 'f16', 'lv': lv, **q}
+    end = {'t': 'end', 'km': '50-150', 'air': '5-15', 'mxa': '10-20', 'mxs': '400-600', 'fe': 's', 'ap': 'LTFJ', 'ad': '0-2', 'vp': 'LTFM.istanbul.bogazici', 'ub': 'bogazici'}
+    up, down, stop = {'t': 'takeoff', 'ap': 'LTFM', 'ad': '2-5'}, {'t': 'land', 'ap': 'LTFJ', 'rwy': '06'}, {'t': 'stop', 'ap': 'LTFJ', 'rwy': '06'}
+    x = trips(*[[fly(lp='f16.soloturk_f16.ataturk'), up, down, stop, end]] * 6, *[[fly('std'), up, down, {**up, 'ap': 'LTFJ', 'tg': '1'}, {**down, 'ap': 'LTBA', 'rwy': None, 'ad': '15+'}, {**end, 'fe': 'r', 'ub': ''}]] * 5,
+              *[[{'t': 'end', 'mo': 'menu', 'lp': 'f16.kaplan2014'}]] * 5, *[[fly('gri'), {**end, 'vp': 'KSFO', 'km': '0', 'fe': 'g'}]] * 4)
+    check('paints and places: aircraft and paint, looked at but never flown, from where to where, stops, places, bridges, steps', all(y in x for y in (
+        'Uçak ve boya: F-16 SoloTürk 6 kişi / 6 · F-16 Standart 5 kişi / 5\n', 'bakılan boya: F-16 Atatürk 6 kişi / 6 · F-16 SoloTürk 6 kişi / 6 · F-16 Kaplan 2014, kırmızı 5 kişi / 5\n', 'hiç uçmayan: F-16 Atatürk 6 kişi / 6 · F-16 Kaplan',
+        'iniş: LTFM → LTFJ 11 kişi / 11 · LTFJ → meydan dışı 5 kişi / 5\n', 'İnişten sonra: tam durdu 6 · dokunup kalktı 5 · durmadan bitti 5\n', 'durulan meydan: LTFJ 6 kişi / 6\n',
+        'yerler: 15 Temmuz Köprüsü 11 kişi / 11 · İstanbul 11 kişi / 11 · İstanbul Havalimanı (LTFM) 11 kişi / 11\n', 'köprüler: 15 Temmuz Köprüsü 10 kişi / 10\n', 'yol (km): kalanlar 15\n', 'bittiği yer: LTFJ 15 kişi / 15\n')) and 'KSFO' not in x and '192 Filo' not in x, x)
+    x = trips(*[[fly('<b>', lp='<b>.<i>_f16.²_x_._f16.std'), {'t': 'land', 'ap': '<b>', 'ad': '9'}, {'t': 'stop', 'ap': '<i>'}, {'t': 'takeoff', 'ap': 'LTFM', 'ad': '<b>'}, {**end, 'km': '7', 'vp': '<b>..LTFM.LTFM', 'fe': '<b>', 'ap': 'x', 'air': '²'}]] * 5)
+    check('paints and places: forged values are not shown and stop nothing', '<' not in x and '²' not in x and 'F-16 diğer 5 kişi' in x and '(LTFM) 5 kişi / 5\n' in x and 'None' not in x, x)
+    x = trips(*[[fly(lp='f16.soloturk'), end]] * 2, *[[fly('std', lp='f16.soloturk'), end]] * 5, [{'t': 'fly', 'ac': 'f16'}])
+    check('paints and places: who took the paint after all is no group to be had by subtraction', 'bakılan boya: F-16 SoloTürk 7 kişi / 7\n' in x and 'hiç uçmayan' not in x, x)
     # refuelling since 24 Dec 2026: fuel left, distance, fuel taken, asked in vain; next to an older build's call, forged values, a small group
     def refuel(*pages):
         out, now = io.StringIO(), dt.datetime(2026, 12, 25, tzinfo=dt.timezone.utc)

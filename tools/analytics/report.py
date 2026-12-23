@@ -24,6 +24,7 @@ percentiles, long frames, GPU-bound share, simulate / render / GPU ms, draw call
 "Yeni özellikler": the flight summary fields (src/core/flight-stats.js: lv / fu / fm on `fly`, fs / smk / ck on land / crash /
 end, ph / stw / gx / fo on crash): aircraft × livery flights, crash rate and top causes, fuel mode, flares, smoke, crash
 context, cockpit share (snapshot tables feat_*, tab Toplam).
+"Boyalar ve yerler": which aircraft flew in which paint, from where to where, over what, how far and how long (src/core/flight-log.js).
 "Geri dönen oyuncular": retention from the identifier-free visit fields of `open` (d0 / vn / vd / vo,
 src/core/telemetry.js), by cohort day and device. --field KEY lists the values of any beacon field by event type
 (e.g. --field as: the assisted-flight flag).
@@ -2385,6 +2386,82 @@ def report_health(beacons, visitors, top):
         print(f"  Hiç kalkmayan uçuş: {len(h['gt'])} · yerde medyan {med([s for s, _ in h['gt']])} sn · gazı yarıya bile açmayan {pct(idle, len(h['gt']))}")
 
 
+def spread(rows, order, few=5):
+    """How often each value of `order` came, rows = [(visitor, value)]: a value of fewer than `few` people is not named, nor to be had by subtraction."""
+    n, who = Counter(k for _, k in rows), defaultdict(set)
+    for v, k in rows:
+        who[k].add(v)
+    shown = [k for k in order if len(who[k]) >= few]
+    rest = lambda: set().union(*(who[k] for k in n if k not in shown))
+    while shown and 0 < len(rest()) < few:
+        shown.remove(min(shown, key=lambda k: len(who[k])))
+    left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
+    return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
+
+
+def report_trips(beacons, visitors, few=5):
+    """Paints and places (src/core/flight-log.js, CONTRACTS-SF.md §11, since the third package of 24 Dec 2026): who flew which aircraft in which
+    paint, from where to where, over what, how far, high and long, and which paints were looked at in the menu only."""
+    ev = real_events(beacons, visitors, {'fly', 'takeoff', 'land', 'stop', 'crash', 'end'})
+    mark = lambda ac, lv: f"{ac_name(known_ac(ac) or 'other')} {LIVERY_TR.get(lv, LIVERY_TR['other'])}"
+    flew = [(vid, mark(q.get('ac'), q.get('lv'))) for _, vid, _, q in ev if q.get('t') == 'fly' and q.get('lv') and q.get('rs') != '1']
+    if not flew:
+        return
+
+    def table(title, rows, most=20):   # rows = [(visitor, name)]: people and times, the largest first; small ones are not named
+        n, who = Counter(k for _, k in rows), defaultdict(set)
+        for v, k in rows:
+            who[k].add(v)
+        shown = sorted((k for k in n if len(who[k]) >= few), key=lambda k: (-len(who[k]), -n[k], k))[:most]
+        if rows:
+            print(f"  {title}: {' · '.join(f'{k} {len(who[k])} kişi / {n[k]}' for k in shown) or f'{few} kişiye ulaşan yok'}")
+    print('\nBoyalar ve yerler (kişi / kez):')
+    table('Uçak ve boya', flew, 40)
+    looks = [(vid, x.split('.')) for _, vid, _, q in ev if q.get('lp') for x in q['lp'].split('_') if x.count('.') == 1]
+    looks = [(v, mark(*x)) for v, x in looks if x[0] in AIRCRAFT and x[1] in LIVERY_TR]
+    table('Menüde seçilip bakılan boya', looks)
+    took = Counter(k for _, k in set(looks) & set(flew))   # (fewer than `few` who did take it: not told, it would be the difference)
+    table('… bakıp o boyayla hiç uçmayan', [x for x in looks if x not in set(flew) and not 0 < took[x[1]] < few])
+    airport = lambda q: q['ap'] if q.get('ap') in VISIT_TR and q.get('ad') in (None, '0-2', '2-5') else 'meydan dışı' if q.get('ad') in ('5-15', '15+') else None
+    pages = defaultdict(list)
+    for at, vid, sid, q in ev:
+        pages[sid].append((at, num(q.get('n')) or 0, vid, q))
+    ways, stops, full = [], [], []
+    for page in pages.values():
+        start, down = 'havada başladı', None   # (an airborne start sends no `takeoff`)
+        for *_, vid, q in sorted(page, key=lambda e: e[:2]):
+            t = q.get('t')
+            if t == 'takeoff':
+                if down:
+                    stops.append((vid, 'dokunup kalktı' if q.get('tg') == '1' else 'yeniden kalktı'))
+                start, down = airport(q), None
+            elif t == 'land' and airport(q):
+                if start:
+                    ways.append((vid, f'{start} → {airport(q)}'))
+                start, down = None, q
+            elif t == 'stop' and down:
+                stops.append((vid, 'tam durdu')); full.append((vid, airport(q) or '?')); down = None
+            elif t in ('crash', 'end') and down:
+                stops.append((vid, 'inişten sonra kaza' if t == 'crash' else 'durmadan bitti')); down = None
+    table('Kalkış → iniş', ways)
+    if stops:
+        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'inişten sonra kaza', 'durmadan bitti', 'yeniden kalktı'), few)}")
+    table('Tam durulan meydan', full)
+    ends = [(vid, q) for _, vid, _, q in ev if q.get('t') == 'end' and q.get('km')]
+    named = lambda key: [(v, VISIT_TR[x] + (f' ({x})' if x.isupper() else '')) for v, q in ends for x in dict.fromkeys((q.get(key) or '').split('.')) if x in VISIT_TR]
+    table('En çok uğranan yerler', named('vp'))
+    table('Altından geçilen köprüler', named('ub'))
+    for title, key, order in (('Uçulan yol (km)', 'km', ('0', '1-5', '5-20', '20-50', '50-150', '150-500', '500+')), ('Havada geçen süre (dk)', 'air', ('0', '1-5', '5-15', '15-30', '30-60', '60+')),
+                              ('En yüksek (bin ft)', 'mxa', ('0', '1-5', '5-10', '10-20', '20-30', '30-40', '40+')), ('En hızlı (kt)', 'mxs', ('0', '50-150', '150-250', '250-400', '400-600', '600-1000', '1000+'))):
+        rows = [(v, q[key]) for v, q in ends if q.get(key) in order]
+        if rows:
+            print(f'  {title}: {spread(rows, order, few)}')
+    how = {'g': 'yerden kalkmadan', 'a': 'havadayken', 's': 'inip durduktan sonra', 'r': 'yerde giderken', 'c': 'kazada'}
+    if ends:
+        print(f"  Sayfa kapandığında: {spread([(v, how[q['fe']]) for v, q in ends if q.get('fe') in how], tuple(how.values()), few)}")
+        table('Uçuşun bittiği yer', [(v, airport(q)) for v, q in ends if airport(q)], 10)
+
+
 def report_refuel(beacons, visitors, top, few=5):
     """Air refuelling (`refuel`, CONTRACTS-SF.md §11): people and calls, how they ended, who asked in vain (`no`), and since 24 Dec 2026 the fuel
     left at the call, the distance and the fuel taken. Builds before that send none of these: their calls are only counted."""
@@ -2399,17 +2476,6 @@ def report_refuel(beacons, visitors, top, few=5):
     trials = f' ({len(trial) if len(set(trial)) >= few else str(few) + " kişiden azı"} sınırsız yakıtla, prova)' if trial else ''
     print(f"\nYakıt ikmali: {len({v for v, _ in calls})} kişi, {len(calls)} çağrı{trials}, bağlanan {pct(len(first), len(calls))} (medyan {med(first or [0])} sn)"
           f" · elle uçan {pct(sum(1 for _, q in ends if q.get('as') == '0'), len(ends))} · kopan bağlantı {sum(count(q.get('lo'), 999) for _, q in ends)}")
-
-    def spread(rows, order):   # calls per value; a value of fewer than `few` people is not named, nor to be had by subtraction
-        n, who = Counter(k for _, k in rows), defaultdict(set)
-        for v, k in rows:
-            who[k].add(v)
-        shown = [k for k in order if len(who[k]) >= few]
-        rest = lambda: set().union(*(who[k] for k in n if k not in shown))
-        while shown and 0 < len(rest()) < few:
-            shown.remove(min(shown, key=lambda k: len(who[k])))
-        left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
-        return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
     if ends:
         print(f"  Nasıl bitti: {spread([(v, names.get(q.get('why'), '?')) for v, q in ends], [*names.values(), '?'])}")
     steps = {str(i): i for i in range(0, 101, 10)}   # (exactly what the game sends: a forged value is not read)
@@ -3292,6 +3358,7 @@ def main():
     report_visit_retention(beacons, visitors)
     report_extras(beacons, visitors, top)
     report_assist(beacons, visitors, top)
+    report_trips(beacons, visitors)   # paints and places
     report_features(beacons, visitors, top)   # livery, fuel mode, flares, smoke, crash context, cockpit view
     report_comeback(beacons, visitors, top)   # retention: streak, weekly, challenge links, what's new, install, landing challenges
 
