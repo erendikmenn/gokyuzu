@@ -8,7 +8,8 @@ const N = 7;                // numbers per piece: start, count, centre xyz, radi
 const NEAR = 2;             // m: paint of another kind this close counts as touching
 const RUN = 256;            // triangles per piece among those that keep their order
 const RESTED = 20;          // m: the ground gets finer and moves the vertices; the pieces' balls stay
-const YIELD = 8192;         // triangles between two pauses
+const YIELD = 256;          // triangles between two looks at the clock
+const STINT = 2;            // ms of work between two pauses
 
 /**
  * Sort an index: triangles that touch no other kind by squares of `cell` m and by width (`widths`: upper limits in metres,
@@ -19,7 +20,13 @@ const YIELD = 8192;         // triangles between two pauses
 export function* cutCells(P, I, kind, cell = 500, widths = [0.2, 0.4]) {
   const nT = I.length / 3, C = widths.length + 1, BITS = 18, seen = new Uint16Array(1 << BITS), key = new Int32Array(nT);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity;
-  for (let i = 0; i < I.length; i++) { const v = I[i] * 3, x = P[v], z = P[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; }
+  for (let i = 0; i < I.length; i++) {
+    const v = I[i] * 3, x = P[v], z = P[v + 2];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (z < z0) z0 = z;
+    if (i % 12288 === 12287) yield;
+  }
   yield;
   /** The squares of NEAR m a triangle touches: `mark` them, or tell whether a kind other than `bit` was there. (Two squares may
    *  share a place in the table: then a triangle keeps its order without need.) */
@@ -30,9 +37,13 @@ export function* cutCells(P, I, kind, cell = 500, widths = [0.2, 0.4]) {
       let from = Infinity, to = -Infinity;
       for (let e = 0; e < 3; e++) {
         const u = e === 0 ? a : e === 1 ? b : c, v = e === 0 ? b : e === 1 ? c : a, uz = P[u + 2], vz = P[v + 2];
-        if (Math.max(uz, vz) < r0 || Math.min(uz, vz) > r1) continue;
-        for (const z of [Math.min(Math.max(uz, r0), r1), Math.min(Math.max(vz, r0), r1)]) { const x = uz === vz ? (z === uz ? P[u] : P[v]) : P[u] + (P[v] - P[u]) * (z - uz) / (vz - uz); if (x < from) from = x; if (x > to) to = x; }
-        if (uz === vz) { if (P[u] < from) from = P[u]; if (P[u] > to) to = P[u]; if (P[v] < from) from = P[v]; if (P[v] > to) to = P[v]; }
+        if ((uz < r0 && vz < r0) || (uz > r1 && vz > r1)) continue;
+        // Where the edge enters and leaves the row; one that runs along it, whole.
+        const ux = P[u], vx = P[v], k = (vx - ux) / (vz - uz), s = uz === vz ? ux : ux + k * ((uz < r0 ? r0 : uz > r1 ? r1 : uz) - uz), t = uz === vz ? vx : ux + k * ((vz < r0 ? r0 : vz > r1 ? r1 : vz) - uz);
+        if (s < from) from = s;
+        if (s > to) to = s;
+        if (t < from) from = t;
+        if (t > to) to = t;
       }
       for (let q = Math.floor((from - x0) / NEAR), end = Math.floor((to - x0) / NEAR); q <= end; q++) {
         const h = (Math.imul(q, 73856093) ^ Math.imul(r, 19349663)) >>> (32 - BITS);
@@ -58,7 +69,8 @@ export function* cutCells(P, I, kind, cell = 500, widths = [0.2, 0.4]) {
     let r = runs.get(key[t]);
     if (!r) runs.set(key[t], r = { n: 0, at: 0, width: widths[k] || 0, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] });
     r.n++;
-    for (let j = 0; j < 3; j++) { r.box[j] = Math.min(r.box[j], P[a + j], P[b + j], P[c + j]); r.box[j + 3] = Math.max(r.box[j + 3], P[a + j], P[b + j], P[c + j]); }
+    const box = r.box;
+    for (let j = 0; j < 3; j++) for (let e = 0; e < 3; e++) { const v = P[(e === 0 ? a : e === 1 ? b : c) + j]; if (v < box[j]) box[j] = v; if (v > box[j + 3]) box[j + 3] = v; }
     if (t % YIELD === YIELD - 1) yield;
   }
   const index = new I.constructor(I.length), pieces = new Float32Array(runs.size * N);
@@ -69,7 +81,11 @@ export function* cutCells(P, I, kind, cell = 500, widths = [0.2, 0.4]) {
     r.at = at; at += r.n * 3; o += N;
   }
   yield;
-  for (let t = 0; t < nT; t++) { const r = runs.get(key[t]); for (let j = 0; j < 3; j++) index[r.at++] = I[t * 3 + j]; }
+  for (let t = 0; t < nT; t++) {
+    const r = runs.get(key[t]);
+    for (let j = 0; j < 3; j++) index[r.at++] = I[t * 3 + j];
+    if (t % YIELD === YIELD - 1) yield;
+  }
   return { index, pieces };
 }
 
@@ -90,11 +106,14 @@ export class ViewCells extends THREE.BatchedMesh {
     this.geometry.boundingSphere = this.boundingSphere = geometry.boundingSphere;   // (one object: whoever moves the vertices renews it)
   }
   computeBoundingSphere() { this.geometry.computeBoundingSphere(); this.boundingSphere = this.geometry.boundingSphere; }
-  /** Sort the triangles; kind: see cutCells; pause: () => Promise, between the parts of the work. */
-  async cut(kind, pause) {
+  /** Sort the triangles; kind: see cutCells; pause: () => Promise, after every `stint` ms of the work. */
+  async cut(kind, pause, stint = STINT) {
     const work = cutCells(this.geometry.attributes.position.array, this._source, kind);
-    let step = work.next();
-    while (!step.done) { if (pause) await pause(); step = work.next(); }
+    let step = work.next(), since = performance.now();
+    while (!step.done) {
+      if (pause && performance.now() - since >= stint) { await pause(); since = performance.now(); }
+      step = work.next();
+    }
     const { index, pieces } = step.value, to = this.geometry.index;
     if (pieces.length / N > ROOM || !to) return;
     for (let o = 5; o < pieces.length; o += N) pieces[o] += RESTED;

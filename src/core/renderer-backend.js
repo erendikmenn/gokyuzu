@@ -65,9 +65,39 @@ export function keepUnpackRecord(renderer) {
   record();
 }
 
+/**
+ * `flat` varyings (the terrain's tile and layer, a building's seed) take their value from the last corner of a triangle in OpenGL, from the
+ * first in Direct3D and Metal, and the browser makes up for it in every draw: a geometry shader on Windows (ANGLE, D3D11), index buffers
+ * written anew by a compute pass on Apple devices. All our flat values are the same at the three corners, so the first one will do. False:
+ * the browser cannot be told (Firefox).
+ */
+export function firstVertexFlat(gl) {
+  try {
+    const ext = gl.getExtension('WEBGL_provoking_vertex');
+    if (!ext) return false;
+    ext.provokingVertexWEBGL(ext.FIRST_VERTEX_CONVENTION_WEBGL);
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * make() → a renderer with a live context. Safari can hand out a context that is already lost, on a quick reload before its graphics
+ * process has let go of the last page's (gfx-rs/wgpu#11230, seen on iPads); three then throws while it asks for the limits and the game
+ * never started. Each try makes a new canvas, and so a new context. The last failure is thrown.
+ */
+export async function startRenderer(make, { tries = 4, wait = 250, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  for (let i = 1; ; i++) {
+    let renderer = null, error = null;
+    try { renderer = make(); if (!renderer.getContext().isContextLost()) return renderer; } catch (e) { error = e; }
+    if (i >= tries) { if (renderer) return renderer; throw error; }   // (lost all the same: the guard sees it and says so)
+    await sleep(wait * i);
+  }
+}
+
 /** The default WebGLRenderer, wrapped (every method reads what the callers read before). */
 export function wrapWebGL(renderer) {
   keepUnpackRecord(renderer);
+  if (new URLSearchParams(globalThis.location?.search).get('flat') !== 'last') firstVertexFlat(renderer.getContext());   // (?flat=last: as before, A/B)
   const logDepth = !!(renderer.capabilities && renderer.capabilities.logarithmicDepthBuffer);
   const reversed = !!(renderer.capabilities && renderer.capabilities.reversedDepthBuffer);   // (?depth=rz)
   return {

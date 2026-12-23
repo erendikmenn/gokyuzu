@@ -80,6 +80,19 @@ export function probeWebGL2() {
   } catch { return { ok: false, gpu: '', maxTex: 0 }; }
 }
 
+/** Does the browser hand out a WebGL 2 context right now? (Not memoized: after a graphics failure it may refuse for a while.) */
+export function webgl2Now(doc = document) {
+  try {
+    const c = doc.createElement('canvas');
+    c.width = c.height = 1;
+    const gl = c.getContext('webgl2');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();   // (given back at once: phones allow few contexts)
+    return true;
+  } catch { return false; }
+}
+
 /** Social-app webviews that lose the WebGL context on iOS (live telemetry, 23 Sep 2026: 79 of 98 iOS sessions were X). */
 export const BAD_IAB = new Set(['x', 'instagram', 'facebook']);
 /** This page runs in one of them (iPhone / iPad). */

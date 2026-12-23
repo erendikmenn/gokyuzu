@@ -38,22 +38,38 @@ export function rendererString(gl) {
   } catch { return ''; }
 }
 
+/** Can this context draw what float-depth-target.js needs: z from 0 to 1, and colour with 4 samples next to 32-bit float depth?
+ *  (asked with a tiny picture: a card without it would show a black screen) */
+export function reversedDepthWorks(gl) {
+  if (!gl.getExtension('EXT_clip_control')) return false;
+  const part = (format, at) => {
+    const r = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, format, 4, 4);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r);
+  };
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());   // (all of it goes with the throwaway context)
+  part(gl.RGBA8, gl.COLOR_ATTACHMENT0);
+  part(gl.DEPTH_COMPONENT32F, gl.DEPTH_ATTACHMENT);
+  return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
+}
+
 let probed = null;
 /**
- * One throwaway WebGL context (released right away), memoized for the page: { webgl2, gpu, maxTex }. Creating a context
+ * One throwaway WebGL context (released right away), memoized for the page: { webgl2, gpu, maxTex, clip }. Creating a context
  * is not free (Firefox on Windows creates a D3D11 device for each), so every caller shares this probe.
  */
 export function probeGpu() {
   if (probed) return probed;
   let gl = null, webgl2 = false;
-  probed = { webgl2: false, gpu: '', maxTex: 0 };
+  probed = { webgl2: false, gpu: '', maxTex: 0, clip: false };
   try {
     const c = document.createElement('canvas');
     c.width = c.height = 1;
     gl = c.getContext('webgl2');
     webgl2 = !!gl;
     if (!gl) gl = c.getContext('webgl');
-    if (gl) probed = { webgl2, gpu: rendererString(gl), maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0 };
+    if (gl) probed = { webgl2, gpu: rendererString(gl), maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0, clip: webgl2 && reversedDepthWorks(gl) };
   } catch { /* no WebGL */ } finally {
     // free the probe context now (iOS counts every live context against the page)
     try { const lose = gl && gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch { /* ignore */ }
@@ -70,6 +86,14 @@ export function preferDeckFirst(d) {
   return d.kind === 'desktop' && d.os === 'windows' && d.engine === 'blink' &&
     d.tier !== 'software' && /ANGLE.*(GeForce|Radeon).*Direct3D11/i.test(d.gpu);
 }
+
+/** Reversed z in a float depth buffer (float-depth-target.js) instead of log depth? Log depth writes gl_FragDepth, and a card
+ *  that draws triangle by triangle then shades every hidden pixel too. Measured on Windows (Radeon, GeForce) and an M4;
+ *  Intel cards on Windows have it without a measurement (none at hand: watch `dz` in the records, ?depth=log is the way back). ?depth=rz tries it elsewhere: phones and tablets gain too in those profiles, but no real one has shown its pictures yet. */
+export function preferReversedDepth(d) { return hardwareD3D11(d) || appleDesktop(d); }
+
+/** Chrome or Safari on a Mac with an Apple chip (Chrome names it, Safari says "Apple GPU"; Intel Macs were not measured). */
+export function appleDesktop(d) { return d.kind === 'desktop' && d.os === 'mac' && d.engine !== 'gecko' && /Apple M\d|^Apple GPU$/i.test(d.gpu); }
 
 /** Avoid large, synchronous texture-array allocations on the Windows D3D11 path. */
 export function smallTerrainArrays(d) { return hardwareD3D11(d); }

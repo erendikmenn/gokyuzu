@@ -164,20 +164,16 @@ export function createRig(gltfScene) {
   // ---------------- screens
   const screens = {};
   gltfScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) { screens[o.name] = o; o.castShadow = false; } });
-  const screenFlip = new Set();
+  const upright = new Map();   // screen → the row order its UVs stand for (as built: a glTF's, top row first)
   const fixScreenUV = () => {
-    // CanvasTexture uses flipY = true: flip the (glTF, top-left origin) UVs once so the canvas reads upright.
+    // The UVs follow the canvas on the screen: a display of another size (main.js refitDisplays) may come with its rows the other way round.
     for (const n in screens) {
-      if (screenFlip.has(n)) continue;
-      const m = screens[n];
-      const map = m.material && m.material.map;
-      if (!map) continue;
-      screenFlip.add(n);
-      if (map.flipY) {
-        const uv = m.geometry.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-        uv.needsUpdate = true;
-      }
+      const m = screens[n], map = m.material && m.material.map;
+      if (!map || (upright.get(n) || false) === !!map.flipY) continue;
+      upright.set(n, !!map.flipY);
+      const uv = m.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+      uv.needsUpdate = true;
     }
   };
 

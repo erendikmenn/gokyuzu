@@ -239,7 +239,7 @@ provides no contacts) plus `id`, `category: 'fighter'|'airliner'|'helicopter'`, 
 
 ### 6.4 Avionics (AV: `src/avionics/index.js`)
 ```js
-export function createDisplay(type: string, opts?: { size?: number }): Display
+export function createDisplay(type: string, opts?: { size?: number, maxSize?: number }): Display
 interface Display { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; update(dt, flight, world, urgent?): void; }
 // types: 'a320.pfd','a320.nd','a320.ewd','a320.sd','a320.isis', 'b737.pfd','b737.nd','b737.eicas','b737.cdu',
 //        'f16.hud','f16.mfd.left','f16.mfd.right','f16.ded','f16.rwr', 'f22.hud','f22.ufd','f22.pmfd','f22.smfd',
@@ -418,11 +418,13 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `prg` `pc` `geo` `tx` | programs, programs compiled since the last hb, geometries, textures (`renderer.info`) |
     | | `ub` | MB of net growth of the GPU allocations over the minute's frames (src/core/gpu-meter.js; a frame that frees as much as it uploads counts 0) |
     | | `gm` `hp` | GPU memory estimate (gpu-meter) / JS heap (`performance.memory`, Chromium) in MB, rounded to 10 |
+    | | `gs` | what `gm` is made of, `textures.vertices.targets` in MB, each rounded to 10 (targets: shadow maps, buffers of the passes, the canvas) |
     | | `sq` | streaming queues at the hb `terrain.city` (terrain pending + in flight, city queued + loading) |
     | | `cp` | compute pressure updates in the minute `nominal.fair.serious.critical` (PressureObserver 'cpu', 2 s; where available) |
     | | `prc` | pixel-ratio changes (dynamic resolution, quality) |
     | | `q` `sw` `mpx` `hz` | covariates: preset, shadows on, drawing buffer megapixels 1 / 2 / 4 / 8 / 8+ (coarse: with `pr` it must not give the window size), display refresh rounded to 30/48/60/75/90/100/120/144/165/240 |
     | `pl` | — | once per page, 35 s after its first flight frame (or at pagehide if shorter) |
+    | | `te` | the texture encoder (src/core/gpu-bc.js): family `b` (BC, desktops) / `a` (ASTC, phones and tablets), then `k` = works, `f` = failed its test, both with the ms until that was known (rounded to 100), `w` = the flight stopped waiting for its programs, `l` = left out because an earlier page of this tab lost its picture over it |
     | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
@@ -447,8 +449,14 @@ Players keep files in their browser cache, so every asset URL carries a content 
     Context losses are counted from `gfx` `ev=lost` (also `restored` / `render`), which carries what happened in the ten seconds before
     (src/core/loss-context.js): `wb` bits 1 page in the background or just back, 2 size or orientation, 4 quality, 8 pixel ratio;
     `wh` seconds it was in the background (0 / 10 / 60 / 600, floor; only with bit 1); `wu` MB newly allocated on the card (0 / 10 / 50 /
-    200, floor). A `lost` with `next` = its own `q` was taken in the
-    background: the page waits for the player and comes back at the same quality (nothing is lowered; the fourth within 30 min is). `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
+    200, floor); `wp` shader programs built (0 / 1 / 5 / 20, floor); `ws` seconds the page stood still right before (0 / 2 / 5 / 12, floor; Safari ends its graphics process after 15 s without an answer: 12 = a slow or busy card, no lasting quality limit then); `wl` where the game was: `menu`, loading `world` / `aircraft` / `warm`
+    (`load` with the performance fields off), `first` ten seconds of flight, `swap` the full aircraft replacing its stand-in, `fly`; iPhones and iPads: `sv` Safari's version (`27.2`; `old` before 18, `c` another browser,
+    `w` a page inside an app) and `sf` the long side of an iPad's screen (1024 / 1080 / 1112 / 1133 / 1180 / 1194 / 1210 / 1366 / 1376, 0 another). `up` minutes since
+    the page opened (0.01 steps in the first one). `ev=restored` `gp` 1 the browser's whole graphics process had gone (its 2D canvases are empty) / 0 only the game's context. A `lost` with `next` = its own `q` came
+    back at the same quality: taken in the background (`wb` bit 1; the page waits for the player) or in the menu with nothing loaded (`wl=menu`, no bit 1). Nothing is lowered then (the fourth within 30 min is; with
+    site data blocked, where nobody can count, every one is). The way back is in the address (`resume=1`, `gfx=1`, `quality`, `pr`; `gfx=1` marks them as ours) and leaves it once the flight is on; the lasting limit is
+    localStorage `gokyuzu.gpuCap` (`v: 2`, since 23 Dec 2026: on phones and tablets the older ones, set by losses in the background too, are not read).
+    The game's own page changes go through `goTo` (src/core/leave.js), which replaces the page: one left by a link is kept whole by Safari, with everything it has on the card. The page starts again once the browser has given the context back, or after six seconds in front of the player: `ev=reload` `bk` 1 = it was back, 0 = it was not. `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
     the loss (sessionStorage `gokyuzu.loss`, a time only, removed when read); a loss without one = the player did not come back.
     Beacon size in a real flight: hb 490 B, pl ≈ 135 B, dev ≈ 165 B;
     worst case hb 1029 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame
@@ -504,7 +512,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   | `assist` | app · tip · chip · off · keep · on · hint | assisted flight (src/ui/assist-hud.js), `ac`: app = an assisted approach ("İnişe geç") started, `via` (button, gear = the gear lowered near a runway); tip = the one-time tip after assisted landings shown (it points at the chip), `lc` (assisted landings so far); the "DESTEKLİ UÇUŞ" chip on the flight screen (every flight but a hand-flown mission) switches the setting as Ayarlar does (patchSettings; the `set` k=assist beacon follows, v2=0 off / 1 on): chip = tapped while on (the question "Destekli uçuşu kapat?" opens); off = "Kapat" confirmed, `via` = chip; keep = not turned off, `via` = cancel (Vazgeç) · tap (a second tap on the chip) · timeout (4 s) · hide (the chip hid: pause, map, a card) · off (turned off elsewhere meanwhile); on = tapped while off, turned on at once, `via` = chip; hint = a callout pointing at the chip shown, `k` = start (at a flight's start, a player's first 3 flights) · crash (once per browser, after two crashes in a page with the assist off; a suggestion only, nothing switches), `as` = the assist state then. Assisted-flight state on other beacons: `as` = 1 on / 0 off on `fly`, `end`, `takeoff`, `land`, `crash` (on = the assist was on at any moment since the last take-off); `land` also `aa`=1 when "İnişe geç" flew the approach |
   | `set` | — | a setting changed (src/ui/settings-live.js; one beacon per changed setting, sent when the values have settled 1.5 s after the last change, so a slider drag is one beacon): `k` = `master` · `engine` · `voice` · `atc` · `ambient` with `v2` 0 · 25 · 50 · 75 · 100 (volume bucket); `mute` · `assist` · `chime` · `hudwarn` · `calm` (reduced flashing) · `tut` · `inv` · `tilt` with `v2` 1 · 0; `radio` (the ATC radio) with `v2` 1 on · 2 low · 0 off (1 and 0 as the older on/off switch); `valert` (spoken alerts) with `v2` 2 all · 1 critical · 0 off; `quality` · `fps` · `fail` · `hud` with the choice. (`v2`, not `v`: `v` is the envelope's version.) |
   | `iab` | show · rot | social-app webviews (src/ui/touch-gate.js, src/ui/touch.js): `id` (the app); show: the menu's "Tarayıcıda aç" banner appeared; rot: the portrait prompt of a flight appeared inside the webview (with "Ekran dönmüyorsa … tarayıcıda aç"); `x` = browser (the intent link to the default browser, Android; builds before 28 Sep 2026: chrome, Chrome only) · copy / copyfail (link copied, iOS) · close (the banner); `via` = rot for the prompt's button |
-  | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share |
+  | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share · auto. r=webgl2 within ten minutes of a graphics loss in this tab: `al` = seconds since it (0, 2, 5, 10, 20, 60, 300; the rows of `bucketBack`), and the screen waits and asks the browser for WebGL again every 5 s; x=auto = it got it, `al` seconds after the loss (missing: not known, the clock was changed), and the page starts again by itself (into the saved flight with ?resume=1) |
   Existing: `takeoff`, `land` (`fpm`, `cl`, `tdz`, `st`), `crash`, `tut`, `share` (`id`, `via`), `failure`, `gfx`.
 - Flight summary fields (src/core/flight-stats.js, fed by main.js; added through `setEventExtras(type, fn, 'flight')`):
   `fly`: `lv` livery, the id in the aircraft's liveries.json (`std` = standard paint, `soloturk`, `turkishstars`; F-16C:

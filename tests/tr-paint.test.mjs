@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadRegionalTerrain } from './tr-data.mjs';
-import { LAYERS, SINK } from '../src/world-sf/airports_ground.js';
+import { LAYERS, SINK, liftOf } from '../src/world-sf/airports_ground.js';
 
 // Paint and pavement are cut into different triangles, and both follow the ground only at their corners. From a cockpit at
 // every runway end the paint has to stay above the pavement under it, as the shaders draw it (sinking close to the camera,
@@ -10,7 +10,7 @@ const { fly } = loadRegionalTerrain(), EYE = 4.5, FAR = 170, STEP = 1.5;
 const TYPES = { f32: Float32Array, u16: Uint16Array, u32: Uint32Array, i16: Int16Array, u8: Uint8Array };
 const sinking = d => { const t = Math.min(1, Math.max(0, (d-SINK.from)/(SINK.to-SINK.from))); return 1-t*t*(3-2*t); };
 
-function hidden(meta, arrays, runways) {
+function hidden(meta, arrays, runways, reversed = false) {
   const [ox, oz] = meta.origin, ground = (x, z) => fly(x+ox, z+oz), k = meta.e16Scale || [.01, .125, .2, .2];
   const q = arrays['marks.e'] || arrays['marks.e16'], unit = arrays['marks.e'] ? 1 : k[2];
   const onRunway = v => Math.max(q[4*v+2]*unit, q[4*v+3]*(arrays['marks.e'] ? 1 : k[3])) > -1000;
@@ -43,7 +43,8 @@ function hidden(meta, arrays, runways) {
           if (x < p.box[0] || x > p.box[1] || z < p.box[2] || z > p.box[3]) continue;
           const u = ((x-p.xs[0])*(p.zs[2]-p.zs[0])-(p.xs[2]-p.xs[0])*(z-p.zs[0]))/p.D, w = ((p.xs[1]-p.xs[0])*(z-p.zs[0])-(x-p.xs[0])*(p.zs[1]-p.zs[0]))/p.D;
           if (u < 0 || w < 0 || u+w > 1) continue;
-          if (y+(LAYERS.marks.layer-LAYERS[p.key].layer)*pull < (1-u-w)*p.ys[0]+u*p.ys[1]+w*p.ys[2]) { lost += area/(N*(N+1)/2); break; }
+          const up = LAYERS.marks.layer-LAYERS[p.key].layer;
+          if (y+(reversed ? liftOf(LAYERS.marks.layer)-liftOf(LAYERS[p.key].layer)+up*6e-5*d*EYE/Math.hypot(d, EYE) : up*pull) < (1-u-w)*p.ys[0]+u*p.ys[1]+w*p.ys[2]) { lost += area/(N*(N+1)/2); break; }
         }
       }
     }
@@ -52,12 +53,23 @@ function hidden(meta, arrays, runways) {
 }
 
 let fields = 0, worst = 0;
+const load = (base) => { const meta = JSON.parse(readFileSync(base+'.json')), b = readFileSync(base+'.bin'), buffer = b.buffer.slice(b.byteOffset, b.byteOffset+b.length); return [meta, Object.fromEntries(Object.entries(meta.arrays).map(([k, [o, n, t]]) => [k, new TYPES[t](buffer, o, n)]))]; };
 for (const a of JSON.parse(readFileSync('data/tr/runways.json')).airports) {
   const base = 'assets/tr/airports/'+a.icao.toLowerCase();
   if (!existsSync(base+'.json')) continue;                     // (İstanbul's three fields: another folder, coarser triangles)
-  const meta = JSON.parse(readFileSync(base+'.json')), b = readFileSync(base+'.bin'), buffer = b.buffer.slice(b.byteOffset, b.byteOffset+b.length);
-  const lost = hidden(meta, Object.fromEntries(Object.entries(meta.arrays).map(([k, [o, n, t]]) => [k, new TYPES[t](buffer, o, n)])), a.runways);
-  assert.ok(lost < 10, `${a.icao}: ${lost.toFixed(1)} m² of paint under the pavement`);
-  worst = Math.max(worst, lost); fields++;
+  const [meta, arrays] = load(base);
+  for (const reversed of [false, true]) {
+    const lost = hidden(meta, arrays, a.runways, reversed);
+    assert.ok(lost < 10, `${a.icao}: ${lost.toFixed(1)} m² of paint under the pavement${reversed ? ' (reversed depth)' : ''}`);
+    worst = Math.max(worst, lost);
+  }
+  fields++;
+}
+// İstanbul's fields: LTFM's paint has long triangles over uneven ground. 2,284 m² of it are hidden with log depth (all six ends, two places each), 254 were with
+// reversed depth and 128 are since paint is lifted 2 cm more (liftOf): finer triangles would bring the rest
+for (const a of JSON.parse(readFileSync('data/ist/runways.json')).airports) {
+  const [meta, arrays] = load('assets/ist/airports/'+a.icao.toLowerCase()), lost = hidden(meta, arrays, a.runways, true);
+  if (process.env.SHOW) console.log(a.icao, 'log', hidden(meta, arrays, a.runways).toFixed(1), 'reversed', lost.toFixed(1));
+  assert.ok(lost < 140, `${a.icao}: ${lost.toFixed(1)} m² of paint under the pavement`);
 }
 console.log(`PASS tr-paint: ${fields} fields, at most ${worst.toFixed(1)} m² of paint under the pavement`);

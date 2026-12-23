@@ -15,6 +15,8 @@ const r1 = (v) => Math.round(fin(v) * 10) / 10;
 
 function store(o) { try { sessionStorage.setItem(KEY, JSON.stringify(o)); return true; } catch { return false; } }
 function load() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { return null; } }
+/** Does anything last from one page of this tab to the next? With site data blocked only the address does. */
+export function tabRemembers() { try { sessionStorage.setItem(KEY + '.t', '1'); sessionStorage.removeItem(KEY + '.t'); return true; } catch { return false; } }
 export function clearResume() { try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
 function routeState(route) {
@@ -60,6 +62,8 @@ export function saveSnapshot(state, extra) {
   store(s);
   return s;
 }
+/** The stored flight as of now (it was not started yet when the graphics went again). waited: it comes back paused, nobody may be watching any more. */
+export function renewSnapshot(waited = false) { const s = load(); if (s) store({ ...s, t: Date.now(), alive: false, reason: 'gpu', ...(waited ? { waited: 1 } : {}) }); }
 /** The page is going away normally (navigation, close, bfcache): an unannounced restart must not resume. */
 export function markSnapshotClosed() { const s = load(); if (s && s.alive) { s.alive = false; store(s); } }
 export function markSnapshotAlive() { const s = load(); if (s && !s.alive && !s.reason) { s.alive = true; store(s); } }
@@ -84,6 +88,20 @@ export function readResume(params, navType = navigationType()) {
   if (s.alive && age < CRASH_AGE) return { ...s, crash: true };
   return null;
 }
+
+// The graphics guard reloads the page with the quality (and pixel ratio) of its way out in the address. That is for one start: the address
+// stays in the tab, and a tab opened again next week, or refreshed, came up on "low" at three quarters of the pixels for good.
+const OURS = ['resume', 'gfx', 'quality', 'pr'];
+/** The address without what the guard put there; null when there is nothing of it. */
+export function withoutRecovery(search) {
+  const q = new URLSearchParams(search);
+  if (q.get('resume') !== '1' && q.get('gfx') !== '1') return null;
+  for (const k of OURS) q.delete(k);
+  return String(q) ? `?${q}` : '';
+}
+/** Is this the address of a recovery long done (its flight is no longer to be had)? Not where nothing could be stored: there the lowered
+ *  quality in the address is all that keeps a card that fails every time from starting over for ever. */
+export const staleRecovery = (params, resume) => params.get('resume') === '1' && !resume && tabRemembers();
 
 /** Start definition for flight.reset / the world focus. */
 export function resumeStart(s) {

@@ -95,7 +95,7 @@ function fixture(stencil) {
   const base = draw();
   trace.enabled = true;
   for (const [owner, field, v] of [[state.cameraRig, 'view', 'exterior'], [state.rig, 'cockpitReady', false],
-    [interior, 'visible', false], [state.def, 'id', 'kaan'], [state.view, 'crashed', true],
+    [interior, 'visible', false], [state.view, 'crashed', true],
     [state.view, 'onGround', true], [state.view, 'agl', 12]]) {
     const prev = owner[field];
     owner[field] = v;
@@ -105,9 +105,21 @@ function fixture(stencil) {
   target = {};
   assert.deepEqual(draw(), base, 'offscreen render');
   target = null;
-  state.def.id = 'b737';
-  assert.notDeepEqual(draw(), base);
-  clean();
+  for (const id of ['b737', 'kaan', 'uh60']) {   // every aircraft: the fighters' cockpits fill half the picture too
+    state.def.id = id;
+    assert.notDeepEqual(draw(), base, id);
+    clean();
+  }
+  // a part that joined the aircraft while another view was shown is in the list again on the way back into the cockpit
+  const late = mesh(interior, 'late'), seen = [];
+  const onRender = renderer.renderBufferDirect;
+  state.cameraRig.view = 'exterior'; draw();
+  state.cameraRig.view = 'cockpit';
+  renderer.renderBufferDirect = function (cam, s, geometry, m, o) { seen.push(late.renderOrder); return onRender.apply(this, arguments); };
+  draw();
+  renderer.renderBufferDirect = onRender;
+  assert.ok(seen.includes(-2048), 'a part added later is drawn first as well');
+  assert.equal(late.renderOrder, 0);
 }
 
 fixture(true);

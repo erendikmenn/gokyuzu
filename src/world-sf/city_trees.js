@@ -9,9 +9,9 @@
 // packs, the per-species files as before. Instance buffers grow with what is drawn (they were sized for 40 000 trees
 // per species and LOD: 56 MB at high, 23 MB on a phone drawing a few hundred trees).
 import * as THREE from 'three';
-import { desktopEncoder, compressModel } from '../core/gpu-bc.js';
+import { textureEncoder, compressModel } from '../core/gpu-bc.js';
 import { setAnisotropy } from './city_material.js';
-import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay, AssetLoadError } from '../core/assets.js';
 
 const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
 function hasInstances() { return this.count > 0; }
@@ -25,6 +25,9 @@ export function prepareTreeMaterial(mat, geo) {
   if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
   return mat;
 }
+
+/** Does a tile's file (16 bytes, then 12 a tree) hold every tree it promises? */
+export const wholeTreeTile = (buf) => buf.byteLength >= 16 && buf.byteLength >= 16 + 12 * new DataView(buf).getUint32(12, true);
 
 export async function createCityTrees(ctx) {
   const opt = { ...DEF, ...(ctx.treeOptions || {}) };
@@ -120,7 +123,7 @@ export async function createCityTrees(ctx) {
   const pack = ctx.packs && ctx.packs.city && ctx.packs.city.trees && ctx.assets ? ctx.packs.city.trees : null;
   let nearState = pack ? 'none' : 'loaded';   // near LOD models: 'none' | 'loading' | 'loaded' | 'failed'
   let nearWanted = false;
-  const encoder = await desktopEncoder(ctx.renderer, ctx.quality);   // (desktop classes: the leaves as BC7, 1.3 instead of 5.3 MB a picture)
+  const encoder = await textureEncoder(ctx.renderer, ctx.quality);   // (the leaves in blocks: 1.3 instead of 5.3 MB a picture)
   if (pack) {
     const g = await loadGLB(ctx.assets + pack.lod1);
     if (encoder) await compressModel(ctx.renderer, encoder, g.scene, ctx.playable);
@@ -194,6 +197,7 @@ export async function createCityTrees(ctx) {
       const src = tileSource(key);
       t.fileD = src.d;
       const buf = await assetData(src.url, 'arrayBuffer');
+      if (!wholeTreeTile(buf)) throw new AssetLoadError(src.url);   // (cut off on the way: asked for again, like a lost connection)
       t.state = 'processing';
       fails.delete(key);
       jobs.push({ t, it: processTile(t, buf) });

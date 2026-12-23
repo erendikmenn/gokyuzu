@@ -135,10 +135,14 @@ function cause(f, long) {   // the names of a slow frame, the largest first
   const o = long.filter((l) => l.t + l.ms > f.t - f.dt && l.t < f.t).reduce((a, l) => a + l.ms, 0); if (o - f.cpu > 10) c.push(`kare dışı iş ${(o - f.cpu).toFixed(0)}`);
   return c.join(', ') || (f.cpu > 15 ? `JS ${f.cpu.toFixed(0)}` : 'bekleme (ekran kartı / sistem)');
 }
+/** Times between the frames that were drawn (ms). */
+function drawn(F) { const D = []; let t = 0; for (const f of F) { t += f.dt; if (f.draws > 5) { D.push(t); t = 0; } } return D; }
 function print(name, r) {
   const F = r.frames, n = F.length, mb = (b) => (b / 1048576).toFixed(2), q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))] || 0; };
   const slow = F.filter((f) => f.dt > 25 || f.cpu > 12), up = F.map((f) => f.up), al = F.map((f) => Math.max(0, f.heap));
   console.log(`\n== ${map} ${out.profile || preset} ${name}: ${n} kare, ${r.fps} fps, ${r.km} km | >25 ms ${slow.length}, >50 ms ${F.filter((f) => f.dt > 50).length}, en uzun ${Math.max(0, ...F.map((f) => f.dt)).toFixed(0)} | JS ort ${(F.reduce((a, f) => a + f.cpu, 0) / n).toFixed(1)} p95 ${q(F.map((f) => f.cpu), .95)} en çok ${Math.max(0, ...F.map((f) => f.cpu))}\n   yükleme ${mb(up.reduce((a, b) => a + b, 0))} MB (p99 ${mb(q(up, .99))}, en çok ${mb(Math.max(0, ...up))}; >2 MB kare ${up.filter((x) => x > 2097152).length}, >8 MB ${up.filter((x) => x > 8388608).length}) | program ${r.links.length} | bellek ayırma ${(al.reduce((a, b) => a + b, 0) / n / 1024).toFixed(0)} KB/kare, çöp ${F.filter((f) => f.heap < -4e6).length} kez | uzun iş ${r.long.length} (${r.long.reduce((a, l) => a + l.ms, 0)} ms)`);
+  const D = drawn(F), mid = q(D, .5);   // (F has every refresh of the screen, also those the frame limit lets pass)
+  if (D.length) console.log(`   çizilen ${(D.length / D.reduce((x, y) => x + y, 0) * 1000).toFixed(1)} fps, aralık orta ${mid.toFixed(1)} p95 ${q(D, .95).toFixed(1)} p99 ${q(D, .99).toFixed(1)} ms | >34 ms ${D.filter((x) => x > 34.5).length}, >50 ms ${D.filter((x) => x > 50).length}, >100 ms ${D.filter((x) => x > 100).length} | çizilen karede JS ort ${(F.filter((f) => f.draws > 5).reduce((x, f) => x + f.cpu, 0) / D.length).toFixed(1)}`);
   for (const f of [...slow].sort((a, b) => b.cpu * 3 + b.dt - a.cpu * 3 - a.dt).slice(0, 12)) console.log(`   ${String(f.t).padStart(6)} ms  ${f.dt.toFixed(0).padStart(4)} ms (JS ${f.cpu.toFixed(0)})  ${cause(f, r.long)}${f.gl ? ' || ' + f.gl.slice(0, 3).join(' ; ') : ''}`);
   const by = new Map(); for (const f of F) for (const [k, b, w, who] of f.ev) { const key = `${k} ${w} ${who}`.slice(0, 170); const e = by.get(key) || [0, 0, 0]; e[0] += b; e[1]++; e[2] = Math.max(e[2], b); by.set(key, e); }
   for (const [k, e] of [...by].sort((a, b) => b[1][0] - a[1][0]).slice(0, 9)) console.log(`   ${mb(e[0]).padStart(8)} MB ×${e[1]}  ${k}`);

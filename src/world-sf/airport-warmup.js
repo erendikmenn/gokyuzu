@@ -5,7 +5,7 @@ export function createAirportWarmup(ctx) {
   const { renderer, precompile } = ctx;
   if (!renderer?.isWebGLRenderer || !precompile || !renderer.extensions.has('KHR_parallel_shader_compile')) return null;
 
-  const meshes = [], maps = new Set();
+  const meshes = [], maps = new Set(), known = new Map();   // material → is a mesh of its kind already on the list (plain, instanced)
   let busy = false;
   // Ground textures are shared for the lifetime of the map. A cached 1024
   // preview can be replaced by a 2048 image after the first upload. Queue
@@ -36,6 +36,16 @@ export function createAirportWarmup(ctx) {
     if (ctx.nightK > 0 && apt.pools) meshes.push(apt.pools);
   }
 
+  /** Fence, signs, light fittings: drawn from a few hundred metres to a few kilometres only, so the first one to come near linked its
+   *  program in the middle of a flight (the fence: a frame of 170 ms on Direct3D). Every field's, also the one the flight began at. */
+  function small(apt) {
+    for (const f of apt.fixtures || []) f.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      const kinds = known.get(o.material) || known.set(o.material, {}).get(o.material), k = o.isInstancedMesh ? 'many' : 'one';
+      if (!kinds[k]) { kinds[k] = true; meshes.push(o); }
+    });
+  }
+
   function idle() { busy = false; }
   function step() {
     if (busy || (!meshes.length && !maps.size)) return;
@@ -59,5 +69,5 @@ export function createAirportWarmup(ctx) {
     if (!t.version || !t.image?.width || (t.isCompressedTexture && !t.mipmaps.length)) return;
     try { renderer.initTexture(t); } catch { /* the first draw can retry */ }
   }
-  return { enqueue, step };
+  return { enqueue, small, step };
 }

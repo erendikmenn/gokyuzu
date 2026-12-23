@@ -396,7 +396,13 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     minutePrograms = np;
     const mem = renderer.info && renderer.info.memory;
     if (mem) { out.geo = mem.geometries; out.tx = mem.textures; }
-    try { if (meter) out.gm = r10(meter.bytes / 1048576); } catch { /* ignore */ }
+    try {
+      if (meter) {
+        out.gm = r10(meter.bytes / 1048576);
+        const { textures, buffers } = meter.stats;   // (the rest: what is drawn into, the canvas with it)
+        out.gs = [textures, buffers, meter.bytes - textures - buffers].map((b) => r10(b / 1048576)).join('.');
+      }
+    } catch { /* ignore */ }
     if (typeof performance !== 'undefined' && performance.memory) out.hp = r10(performance.memory.usedJSHeapSize / 1048576);
     try { out.sq = streamingQueues(); } catch { /* ignore */ }
     if (press[0] + press[1] + press[2] + press[3]) out.cp = encodeGrid(press);
@@ -423,6 +429,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       js: r1(opened / 1000), mb: downloaded(),   // page opened → the game's script runs; MB from the network until now
       lw: s(t0, marks.world), la: s(marks.world, marks.aircraft), lp: state.prewarmMs >= 0 ? r1(state.prewarmMs / 1000) : undefined,
       lt: s(t0, D[FIRST_AT]), h30, m30: Math.round(D[M30]), pg: pg >= 0 ? pg : programs() - p0, p0, q: q.id, gk: timer ? timer.kind : 'none',
+      te: state.encoder ? state.encoder() || undefined : undefined,   // the texture encoder (gpu-bc.js encoderReport)
       cpu: speed,   // how fast the main thread is, 1–5 (src/core/cpu-class.js)
     };
     if (battery) { out.bt = bucketBattery(battery.level); out.ch = battery.charging ? 1 : 0; }

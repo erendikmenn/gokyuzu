@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
-import { desktopEncoder } from '../core/gpu-bc.js';
+import { textureEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
@@ -88,9 +88,9 @@ export async function createCity(ctx, options = {}) {
   const getH = (x, z) => (terrain ? terrain.getHeight(x, z) : 0);
   // facade atlas per device class (packs.json): tablets and the low preset 256² cells (the 512² cells' mip 1), phones
   // 128² (mip 2): a quarter / a sixteenth of the memory and of the decode work at start; loaded in parallel with the
-  // tile index. Desktop classes keep it in compressed arrays (city_material.js blockArrays: a quarter again); on a slow
-  // line (ctx.slowLine) they too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas)
-  const encoder = await desktopEncoder(ctx.renderer, q0);
+  // tile index. It is kept in compressed arrays (city_material.js blockArrays: a quarter again); desktop classes on a slow
+  // line (ctx.slowLine) too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas)
+  const encoder = await textureEncoder(ctx.renderer, q0);
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
   const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' || q0?.id === 'low' || (ctx.slowLine && encoder) ? cp.atlasSmall : null);
   const farUnload = FAR_UNLOAD_S[cls] || FAR_UNLOAD_S.default;

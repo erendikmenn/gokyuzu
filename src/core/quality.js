@@ -157,13 +157,15 @@ export const qualityRank = (id) => QUALITY_ORDER.indexOf(id);
 
 // ---- quality ceiling after a graphics-memory failure (localStorage 'gokyuzu.gpuCap') ----
 // A WebGL context loss on this device stores the preset the game was reloaded with; later sessions start no higher
-// until the player picks a quality themselves (settings.js clears it then).
-const CAP_KEY = 'gokyuzu.gpuCap';
-export function getQualityCap() {
-  try { const c = JSON.parse(localStorage.getItem(CAP_KEY) || 'null'); return c && isQuality(c.q) ? c : null; } catch { return null; }
+// until the player picks a quality themselves (settings.js clears it then). Phones and tablets forget the ceilings of
+// builds before CAP_V: those also came from pictures lost in the background or from the empty menu (gpu-guard.js), and with up
+// to half more memory in use (gpu-bc.js ASTC); half of the iPads flew on "low" with them. A real failure sets a new one.
+const CAP_KEY = 'gokyuzu.gpuCap', CAP_V = 2;
+export function getQualityCap(kind = detectDevice().kind) {
+  try { const c = JSON.parse(localStorage.getItem(CAP_KEY) || 'null'); return c && isQuality(c.q) && (c.v >= CAP_V || kind === 'desktop') ? c : null; } catch { return null; }
 }
 export function setQualityCap(q) {
-  try { const c = getQualityCap(); localStorage.setItem(CAP_KEY, JSON.stringify({ q, t: Date.now(), n: ((c && c.n) || 0) + 1 })); } catch { /* private mode */ }
+  try { const c = getQualityCap(); localStorage.setItem(CAP_KEY, JSON.stringify({ q, t: Date.now(), n: ((c && c.n) || 0) + 1, v: CAP_V })); } catch { /* private mode */ }
 }
 export function clearQualityCap() { try { localStorage.removeItem(CAP_KEY); } catch { /* ignore */ } }
 /** `id` limited by the stored ceiling. */

@@ -14,7 +14,7 @@ import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
-import { compressedTexture, desktopEncoder, uploadPicture } from '../core/gpu-bc.js';
+import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
@@ -82,7 +82,7 @@ export async function createTerrain(ctx) {
   const focus = ctx.focus || { x: 0, z: 0 };
   const q = new URLSearchParams(location.search);
   const other = ctx.map && ctx.map.id !== 'sf';   // another map (src/maps/index.js): its own terrain directory
-  const encoderP = desktopEncoder(renderer, ctx.quality);   // (compiles while the index loads)
+  const encoderP = textureEncoder(renderer, ctx.quality);   // (compiles while the index loads)
   if (ctx.map) BASE = new URL(`../../${ctx.map.assets}terrain/`, import.meta.url).href;
   terrainMaterialState.ocean = other ? ctx.map.oceanGLSL || null : null;
   let tree;
@@ -297,7 +297,7 @@ export async function createTerrain(ctx) {
     const write = async (kind, uniform, base) => {
       const size = { w: w >> base, h: h >> base, levels: levels - base }, job = encoder.start(kind, [t], { ...size, base, gentle });
       await job.done;
-      const c = compressedTexture(kind, size.w, size.h, size.levels), old = uniform.value;
+      const c = compressedTexture(kind, size.w, size.h, size.levels, 0, encoder.family), old = uniform.value;
       job.copyTo(c); job.free();
       uniform.value = c;
       if (old !== depthTex) old.dispose();
