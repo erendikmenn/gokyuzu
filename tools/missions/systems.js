@@ -169,6 +169,10 @@ export function addSystems(P) {
     const p = o.target; if (!p) return T.level(w, dt); const r = T.near(w, p), up = p.y + 60 - w.y;
     T.wing(w, { hdg: T.bearing(w.x, w.z, p.x, p.z), gamma: T.clamp(Math.atan2(up, Math.max(600, r * 0.6)) / D, -8, w.kt > 280 ? 24 : 10), kt: r > 7000 ? 520 : 380, low: 200, bank: 65 }, dt); if (up > 500) T.out.lever = 1;
   };
+  // up to a height first, turned towards the one to find
+  P.more['air-climb'] = (T, w, o, dt) => {
+    const c = craftOf(w, o, T), up = o.def.min + 60 - w.y; T.wing(w, { hdg: c ? T.bearing(w.x, w.z, c.pos.x, c.pos.z) : T.trackOf(w), gamma: T.clamp(8 + up / 60, 10, w.kt > 260 ? 32 : 14), kt: 400, low: 150, bank: 45 }, dt); if (up > 500) T.out.lever = 1;
+  };
   P.more['air-join'] = (T, w, o, dt) => { T.st.hold ??= { hdg: T.trackOf(w), alt: w.y }; T.wing(w, { ...T.st.hold, kt: 290, low: 200 }, dt); };
   const beside = (T, w, o, dt) => {
     const c = craftOf(w, o, T), { st, clamp } = T; if (!c) return T.level(w, dt);
@@ -204,7 +208,7 @@ export function addSystems(P) {
   P.more['air-fuel'] = (T, w, o, dt) => { const { st, out } = T, y = w.sys?.air?.tanker; st.nextSlip = st.t + 5; if (!y?.trip) return T.level(w, dt); st.hold = null; out.pitch = out.roll = out.yaw = 0; out.lever = null; };
   P.more['air-duty'] = (T, w, o, dt) => {
     const c = o.cur, { st } = T; if (!c) return T.level(w, dt); if (st.duty !== c) { st.duty = c; st.hold = null; st.way = null; }
-    const f = P.more[c.def.type]; if (f) return f(T, w, c, dt); if (c.def.type === 'altitude') return void T.climb(w, c, dt); T.level(w, dt);
+    const f = P.more[c.def.type]; if (f) return f(T, w, c, dt); if (c.def.type === 'altitude') return void T.climb(w, c, dt); T.notes?.add(`unknown objective ${c.def.type}`); T.level(w, dt);
   };
   void G;
 }
