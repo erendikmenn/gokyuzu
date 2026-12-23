@@ -10,7 +10,6 @@ import { NIGHTFX } from '../../world-sf/night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
 import { cacheRigidParts } from '../static-parts.js';
-import { hasDaylightFinish } from '../deck-daylight.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 import { matName, stowedParts } from '../stowed.js';
@@ -160,18 +159,17 @@ function deckLighting(nodes, interior) {
   const shell = nodes.get('ck_shell')?.material, dome = nodes.get('ck_static_ck_dome')?.material;
   const crew = (interior.getObjectByName('moving_crew') || nodes.get('crew_body'))?.material;      // (joined once the first rig has had the deck)
   if (!a || !b || !shell || !nodes.has('ck_switches')) return;
-  const cool = hasDaylightFinish(a);
-  const panelDay = new THREE.Color(...(cool ? [.62, .67, .72] : [.244, .33, .43]));
-  const shellDay = new THREE.Color(...(cool ? [.90, .93, .96] : [.31, .39, .50]));
-  const panelNight = new THREE.Color(.44, .51, .665), shellNight = new THREE.Color(.39, .46, .56);
-  const day = new THREE.Color(cool ? 0xe2ebf8 : 0xd5e2ff), night = new THREE.Color(0xffeadb);
-  const flood = new THREE.Vector3(-.30, .90, -13.875), downlight = new THREE.Vector3(-.27, .52, -14.35);
-  const intensity = cool ? 2.02 : 1.76;
+  // One neutral finish for every look of the game: a blue filter here made paint, cloth and leather the same navy.
+  const panelDay = new THREE.Color(.58, .585, .585), shellDay = new THREE.Color(.84, .805, .765);
+  const panelNight = new THREE.Color(.50, .525, .57), shellNight = new THREE.Color(.58, .59, .605);
+  const day = new THREE.Color(0xfff1e0), night = new THREE.Color(0xffeadb);
+  const flood = new THREE.Vector3(-.30, .90, -13.875), downlight = new THREE.Vector3(-.26, .76, -14.20);
+  const intensity = 1.9;
   let previousLight, previousLevel;
   return (light, darkness) => {
     if (!interior.visible) { light.intensity = 0; return; }
     const t = clamp01(darkness || 0);
-    light.intensity = intensity + (.61 - intensity) * t;
+    light.intensity = intensity + (.86 - intensity) * t;
     if (light === previousLight && t === previousLevel) return;
     previousLight = light; previousLevel = t;
     light.color.copy(day).lerp(night, t);
@@ -284,6 +282,7 @@ export function createRig(gltfScene) {
   const ck = { thr: [null, null], flap: null, sb: null, gearLever: null, stickC: null, trim: null, pedals: [] };
   function bindControls(lookup) {
     ck.thr = [hinge('ck_thr_1', X, lookup), hinge('ck_thr_2', X, lookup)];
+    ck.grip = hinge('grip_R', X, lookup);
     ck.flap = hinge('ck_flap_lever', X, lookup); ck.sb = hinge('ck_sb_lever', X, lookup);
     ck.gearLever = hinge('ck_gear_lever', X, lookup);
     ck.gearLights = lookup('light_gear_down');
@@ -676,6 +675,7 @@ export function createRig(gltfScene) {
         st.thr[i] = snap ? a : approach(st.thr[i], a, 12, dt);
         setHinge(ck.thr[i], st.thr[i] * D);
       }
+      setHinge(ck.grip, st.thr[0] * D * -.8);      // (the hand turns about the levers' knobs, else it is bent back into its cuff at full power)
       const k = flapStep(v.flaps, v.slats);
       st.flapLever = snap ? deck.flap[k] : approach(st.flapLever, deck.flap[k], 8, dt);
       setHinge(ck.flap, st.flapLever * D);

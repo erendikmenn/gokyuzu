@@ -112,6 +112,7 @@ GS_FACE_HALF = 0.70                         # planar part of the aft face (|Y|)
 # control stand
 TQ_X0, TQ_X1, TQ_HALF = 2.655, 3.235, 0.128
 TQ_PIVOT = np.array((2.955, 2.44))          # (X, Z) thrust-lever pivot (below the cover)
+THR_IDLE, THR_FULL = 2.0, -27.0              # thrust levers: degrees aft (+) and forward (-) of upright; src/aircraft/b737/model.js turns them 29
 TQ_R = 0.54                                 # cover radius about the pivot
 P8_X0, P8_X1, P8_HALF = 3.235, 3.935, 0.222
 P8_Z0, P8_Z1 = 2.935, 2.895                 # top surface height at the forward / aft end
@@ -122,8 +123,8 @@ OV_FWD_L = 0.94
 OV_W = 0.80
 OV_AFT_DIR = _n((math.cos(math.radians(9)), 0, math.sin(math.radians(9))))
 OV_AFT_L = 0.36
-SEAT_X = 3.19                               # seat pan centre station (seats slid a little aft, as parked)
-SEAT_Z = 3.09                               # seat pan top
+SEAT_X = 3.20                               # seat pan centre station, both pilots at the controls
+SEAT_Z = 2.99                               # seat pan top
 
 
 def mip_point(yy, zz):
@@ -149,6 +150,7 @@ def build_layout():
     _p8(panels)
     _overhead(panels)
     _side_consoles(panels)
+    _pilot_side(panels)
     _cb_panels(panels)
     return panels
 
@@ -760,6 +762,37 @@ TILLER_AT = (2.905, 0.950, 3.170)                          # nose wheel steering
 TILLER_X = _n((-1.0, 0.30, 0.0))                           # along the wall, forward (the hull narrows)
 
 
+EFB = dict(at=(2.800, 0.858, 3.466), n=(0.50, 0.55, 0.67), w=0.236, h=0.172)      # pilots' tablet beside the wheel (right-hand side)
+WALLP = dict(at=(3.045, 0.9990, 3.342), w=0.170, h=0.138)                            # audio panel on the dark band below the side window
+
+
+def _pilot_side(panels):
+    """Tablet and audio panel at each pilot's outboard hand."""
+    for side, tag in ((-1, 'L'), (1, 'R')):
+        n = _n((EFB['n'][0], -side * EFB['n'][1], EFB['n'][2]))
+        x = _n(np.cross((0, 0, 1.0), n))
+        y = np.cross(n, x)
+        w, h = EFB['w'], EFB['h']
+        c = np.array((EFB['at'][0], side * EFB['at'][1], EFB['at'][2]))
+        p = Panel('efb_' + tag, c - x * w / 2 - y * h / 2, x, y, w, h, density=2.4, bg='black', depth=0.012, lite=False)
+        p.add('efb', w / 2, h / 2, w=w - 0.022, h=h - 0.022, page='CAPT' if side < 0 else 'F/O')
+        panels[p.name] = p
+        x = _n((side, 0.33, 0.0))                       # along the wall, to the reader's right (the hull narrows ahead)
+        y = _n((0.0, -side * 0.10, 1.0))
+        y = _n(y - x * np.dot(x, y))
+        w, h = WALLP['w'], WALLP['h']
+        c = np.array((WALLP['at'][0], side * WALLP['at'][1], WALLP['at'][2])) + np.cross(x, y) * 0.012
+        p = Panel('wall_' + tag, c - x * w / 2 - y * h / 2, x, y, w, h, density=2.4, bg='gray', depth=0.016, lite=False)
+        p.plate(0.003, 0.003, w - 0.006, h - 0.006, 'AUDIO', style='gray')
+        for k, name in enumerate(('HEADSET', 'BOOM MIC', 'HAND MIC')):
+            p.add('jack', 0.036 + k * 0.034, 0.088, r=0.0062, label=name)
+        p.add('toggle', 0.143, 0.088, label='MASK MIC', pos=('MASK', 'BOOM'))
+        p.add('knob', 0.036, 0.036, r=0.0092, style='round', label='SPEAKER')
+        p.add('knob', 0.076, 0.036, r=0.0092, style='round', label='FOOT AIR')
+        p.add('lcd', 0.124, 0.040, w=0.046, h=0.018, text='1850', col='green', label='CREW OXYGEN PSI')
+        panels[p.name] = p
+
+
 def _side_consoles(panels):
     for side in (-1, 1):
         name = 'console_L' if side < 0 else 'console_R'
@@ -829,7 +862,7 @@ def pack_atlas(panels, size=ATLAS, pad=10):
         w = int(math.ceil(p.w * 1000 * p.density))
         h = int(math.ceil(p.h * 1000 * p.density))
         base.append((w, h, p))
-    manual = ['glareshield', 'mip', 'p8', 'ovh_fwd', 'p9', 'ovh_aft', 'tq_top', 'console_L', 'console_R', 'tiller_L', 'tq_side_L', 'tq_side_R', 'cb_L', 'cb_R', 'yoke_card']
+    manual = ['glareshield', 'mip', 'p8', 'ovh_fwd', 'p9', 'ovh_aft', 'tq_top', 'console_L', 'console_R', 'tiller_L', 'tq_side_L', 'tq_side_R', 'cb_L', 'cb_R', 'yoke_card', 'efb_L', 'efb_R', 'wall_L', 'wall_R']
     orders = [lambda t: (manual.index(t[2].name) if t[2].name in manual else 99, t[2].name),
               lambda t: (-t[0] * t[1], t[2].name), lambda t: (-t[0], t[2].name), lambda t: (-t[1], t[2].name)]
     for key in orders:
@@ -864,8 +897,8 @@ def _place(placed, w, h, size, pad):
 
 # source swatches for the structure (tex/fd_swatch.png, 1024^2): the bake step turns them into fd_body
 SWATCH_SRC = {          # 1024^2 image, (x0, y0, x1, y1)
-    'lining': (0, 0, 256, 256), 'black': (256, 0, 512, 256), 'grayp': (512, 0, 768, 256), 'floor': (768, 0, 1024, 256),
-    'leather': (0, 256, 256, 512), 'mesh': (256, 256, 512, 512), 'sheep': (512, 256, 768, 512), 'dark': (768, 256, 1024, 512),
+    'lining': (0, 0, 256, 160), 'bulkhead': (0, 168, 256, 256), 'black': (256, 0, 512, 256), 'grayp': (512, 0, 768, 256), 'floor': (768, 0, 1024, 256),
+    'leather': (0, 256, 256, 512), 'mesh': (256, 256, 512, 512), 'sheep': (512, 256, 640, 512), 'wall': (648, 256, 768, 512), 'dark': (768, 256, 1024, 512),
     'column': (0, 512, 256, 768), 'white': (256, 512, 512, 768), 'visor': (512, 512, 768, 768), 'metal': (768, 512, 1024, 768),
     'door': (0, 768, 512, 1024), 'frame': (512, 768, 768, 1024), 'kick': (768, 768, 1024, 1024),
 }

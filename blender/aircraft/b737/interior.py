@@ -6,7 +6,7 @@ standby compass, lining, floor, door. See fdlayout.py for the panel layout and t
 
 Objects created (all children of `interior`):
   flightdeck_panels  panel atlas material (fd_panel), ambient occlusion is baked into the atlas later
-  flightdeck_parts   knobs / toggles / guards / bezels (small constant-colour materials)
+  flightdeck_parts   knobs / toggles / guards / bezels and the fittings of fittings.py: one material, colour per vertex (paint())
   flightdeck_body    structure; built with UVs into tex/fd_swatch.png ("fd_src"), rebaked by bake_fd.py into a
                      unique-UV atlas with colour x ambient occlusion x soft interior light (fd_body)
   yoke_col_L/R, yoke_L/R, lever_thrust_1/2, lever_speedbrake, lever_flap   movable parts (pivot = hinge)
@@ -40,7 +40,8 @@ A = FL.ATLAS
 M_PANEL, M_DARK, M_METAL, M_RED, M_WHITE, M_TRIM, M_GLASS = range(7)
 # parts object slots
 P_BLACK, P_LIGHT, P_CHROME, P_TOGGLE, P_RED, P_GRAY, P_WHITE, P_GLASS, P_PANEL = range(9)
-PARTS_KEYS = ['knob_black', 'knob_light', 'chrome', 'toggle', 'guard_red', 'part_gray', 'white', 'lens']
+# Their colours (linear). All parts share one material and carry the colour per vertex: one draw for the fixed ones, one for the moving ones.
+PALETTE = [(.021, .022, .025), (.38, .37, .33), (.31, .32, .33), (.37, .36, .32), (.40, .020, .015), (.066, .071, .078), (.44, .44, .42), (.012, .012, .014)]
 
 
 def create_materials(textured=True):
@@ -54,22 +55,36 @@ def create_materials(textured=True):
     M['white'] = MAT.principled('fd_white', (0.8, 0.8, 0.8), 0.35, 0.0)
     M['trim'] = MAT.principled('fd_trim', (0.24, 0.25, 0.26), 0.72, 0.0)
     M['glass'] = MAT.principled('fd_glass', (0.02, 0.02, 0.02), 0.05, 0.0, alpha=0.25)
-    # parts
-    M['knob_black'] = MAT.principled('fd_knob_black', (0.016, 0.016, 0.018), 0.42, 0.0)
-    M['knob_light'] = MAT.principled('fd_knob_light', (0.62, 0.60, 0.53), 0.42, 0.0)
-    M['chrome'] = MAT.principled('fd_chrome', (0.80, 0.81, 0.82), 0.18, 1.0)
-    M['toggle'] = MAT.principled('fd_toggle', (0.78, 0.76, 0.68), 0.32, 0.0)
-    M['guard_red'] = MAT.principled('fd_guard_red2', (0.50, 0.025, 0.02), 0.32, 0.0)
-    M['part_gray'] = MAT.principled('fd_part_gray', (0.085, 0.10, 0.115), 0.5, 0.2)
-    M['lens'] = MAT.principled('fd_lens', (0.01, 0.01, 0.012), 0.06, 0.0)
+    # parts: colour per vertex
+    M['parts'] = MAT.principled('fd_parts', (1, 1, 1), 0.44, 0.04)
+    tree = M['parts'].node_tree
+    colour = tree.nodes.new('ShaderNodeVertexColor')
+    colour.layer_name = 'Color'
+    tree.links.new(colour.outputs['Color'], tree.nodes['Principled BSDF'].inputs['Base Color'])
     # structure source (swatch atlas) -- replaced by the baked fd_body material
     M['src'] = MAT.principled('fd_src', (0.5, 0.5, 0.5), 0.65, 0.0, base='fd_swatch' if T else None,
                               orm='fd_swatch_orm' if T else None)
     return M
 
 
-def parts_mats(imats):
-    return [imats[k] for k in PARTS_KEYS]
+def paint(o, imats, extra=()):
+    """The material slots of a part become colours per vertex; only faces in slot P_PANEL keep the panel atlas."""
+    me = o.data
+    slots = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('material_index', slots)
+    loops = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('loop_total', loops)
+    colours = np.array([(*c, 1) for c in [*PALETTE, (1, 1, 1), *extra]], np.float32)
+    lay = me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER')
+    lay.data.foreach_set('color', np.repeat(colours[slots], loops, 0).ravel())
+    panel = slots == P_PANEL
+    me.materials.clear()
+    me.materials.append(imats['parts'])
+    if panel.any():
+        me.materials.append(imats['panel'])
+    me.polygons.foreach_set('material_index', panel.astype(np.int32))
+    me.update()
+    return o
 
 
 # ------------------------------------------------------------------ small helpers (also used by cabin.py)
@@ -133,19 +148,25 @@ def frame3(z, xhint):
     return (x, y, z)
 
 
-def cushion(md, c, axes, w, h, d, r, mat, uvf, bulge=0.012, n=4, taper=0.94):
+def cushion(md, c, axes, w, h, d, r, mat, uvf, bulge=0.012, n=4, taper=0.94, soft=False):
     """Rounded cushion: rounded rectangle (w x h, corner radius r) in the axes[0]/axes[1] plane, depth d along
-    axes[2], front face domed. uvf(px, py) -> uv (px, py in metres from the centre)."""
+    axes[2], front face domed. uvf(px, py) -> uv (px, py in metres from the centre). soft: edges rounded in steps, for what is seen close up."""
     ax, ay, az = [np.asarray(a_, float) for a_ in axes]
     c = np.asarray(c, float)
-    poly = mk.rounded_rect(w, h, r, n)
+    poly = mk.rounded_rect(w, h, r, n + 3 * soft)
     m = len(poly)
     V = []
-    for zz, sc in ((-d / 2, taper), (-d / 2 + 0.3 * d, 1.0), (d / 2 - 0.25 * d, 1.0), (d / 2, taper - 0.02)):
+    rows = ((-d / 2, taper), (-d / 2 + 0.3 * d, 1.0), (d / 2 - 0.25 * d, 1.0), (d / 2, taper - 0.02))
+    if soft:
+        q, low = np.radians((0, 30, 55, 78)), taper - 0.04
+        side = [(d * (0.10 + 0.40 * math.sin(a)), low + (1 - low) * math.cos(a)) for a in q]
+        rows = [(-z, k) for z, k in side[::-1]] + side
+    for zz, sc in rows:
         V.extend([c + ax * px * sc + ay * py * sc + az * zz for px, py in poly])
     base = md.nv
     md.v = np.vstack([md.v, np.array(V)]) if md.nv else np.array(V)
-    for k in range(3):
+    last = len(rows) - 1
+    for k in range(last):
         for i in range(m):
             j = (i + 1) % m
             md.f.append([base + k * m + i, base + k * m + j, base + (k + 1) * m + j, base + (k + 1) * m + i])
@@ -156,7 +177,7 @@ def cushion(md, c, axes, w, h, d, r, mat, uvf, bulge=0.012, n=4, taper=0.94):
     md.v = np.vstack([md.v, cf[None], (c - az * d / 2)[None]])
     for i in range(m):
         j = (i + 1) % m
-        md.f.append([base + 3 * m + i, base + 3 * m + j, ci]); md.uv.extend([uvf(*poly[i]), uvf(*poly[j]), uvf(0, 0)])
+        md.f.append([base + last * m + i, base + last * m + j, ci]); md.uv.extend([uvf(*poly[i]), uvf(*poly[j]), uvf(0, 0)])
         md.mi.append(mat); md.sharp.append(False)
         md.f.append([base + j, base + i, ci + 1]); md.uv.extend([uvf(*poly[j]), uvf(*poly[i]), uvf(0, 0)])
         md.mi.append(mat); md.sharp.append(False)
@@ -438,10 +459,8 @@ class Builder:
             self.pbox(p, xx, yy, c.w / 4 * 0.78, c.h / 3 * 0.72, 0.004)
 
     def c_cb(self, p, c):
-        mk.lathe([(0.0068, 0.0), (0.0068, 0.0025), (0.0052, 0.0035), (0.0048, 0.0085), (0.0, 0.0090)], n=10,
-                 origin=p.P(c.x, c.y, 0.0), axis=p.n, ref=p.y, mat=P_BLACK, md=self.parts)
-        mk.lathe([(0.0053, 0.0026), (0.0062, 0.0026), (0.0062, 0.0036), (0.0053, 0.0036)], n=10,
-                 origin=p.P(c.x, c.y, 0.0), axis=p.n, ref=p.y, mat=P_WHITE, md=self.parts)
+        mk.lathe([(0.0062, 0.0), (0.0062, 0.0028)], n=6, origin=p.P(c.x, c.y, 0.0), axis=p.n, ref=p.y, mat=P_WHITE, md=self.parts)
+        mk.lathe([(0.0050, 0.0), (0.0048, 0.0088), (0.0, 0.0092)], n=6, origin=p.P(c.x, c.y, 0.0), axis=p.n, ref=p.y, mat=P_BLACK, md=self.parts)
 
     def c_tiller(self, p, c):
         md = MeshData()
@@ -661,6 +680,11 @@ def mip_surround(md):
         # outboard footwell side wall (between the back wall and the cheek)
         face(md, [(xb, s * 0.83, FL.FLOOR), (FL.MIP_O[0], s * 0.83, FL.FLOOR), (FL.MIP_O[0], s * 0.83, 2.97), (xb, s * 0.83, 2.97)],
              [src_uv('kick', 0.1, 0.1)] * 4, 0, direction=(0, -s, 0))
+    # what closes the slits round the knee panels: a dark plate behind the main panel, the back wall behind the pedestal
+    back = lambda y, t: np.array((FL.MIP_O[0], y, FL.MIP_O[2])) + FL.MIP_Y * t - FL.MIP_N * 0.030
+    face(md, [back(-0.84, 0.0), back(0.84, 0.0), back(0.84, 0.42), back(-0.84, 0.42)], [src_uv('black', 0.5, 0.5)] * 4, 0, direction=FL.MIP_N)
+    h = FL.P9_HALF + 0.03
+    face(md, [(xb, -h, FL.FLOOR - 0.01), (xb, h, FL.FLOOR - 0.01), (xb, h, 3.10), (xb, -h, 3.10)], [src_uv('black', 0.5, 0.5)] * 4, 0, direction=(1, 0, 0))
     # forward pedestal body under P9 (sides + aft face beside the throttle quadrant)
     o, yax = FL.p9_frame()
     top_aft = o + np.array((0, 0, 0))           # P9 aft edge (x = 0 side)
@@ -674,7 +698,7 @@ def mip_surround(md):
              direction=(0, s, 0))
     # aft face (visible beside the TQ); the TQ body covers its centre
     face(md, [(Xa, -hw, FL.FLOOR), (Xa, hw, FL.FLOOR), (Xa, hw, Za), (Xa, -hw, Za)],
-         [src_uv('lining', 0.1, 0.1), src_uv('lining', 0.9, 0.1), src_uv('lining', 0.9, 0.9), src_uv('lining', 0.1, 0.9)], 0,
+         [src_uv('wall', 0.1, 0.1), src_uv('wall', 0.9, 0.1), src_uv('wall', 0.9, 0.9), src_uv('wall', 0.1, 0.9)], 0,
          direction=(1, 0, 0))
 
 
@@ -683,7 +707,7 @@ def pedestal(md):
     x0, x1, hw = FL.TQ_X0, FL.TQ_X1, FL.TQ_HALF
     for s in (-1, 1):
         face(md, [(x0, s * hw, FL.FLOOR), (x1, s * hw, FL.FLOOR), (x1, s * hw, 2.72), (x0, s * hw, 2.72)],
-             [src_uv('lining', 0.1, 0.1), src_uv('lining', 0.9, 0.1), src_uv('lining', 0.9, 0.9), src_uv('lining', 0.1, 0.9)], 0,
+             [src_uv('wall', 0.1, 0.1), src_uv('wall', 0.9, 0.1), src_uv('wall', 0.9, 0.9), src_uv('wall', 0.1, 0.9)], 0,
              direction=(0, s, 0))
     # forward end is hidden against the forward pedestal; the aft end is covered by P8
     # P8 body: sides + aft face (top = atlas panel)
@@ -714,12 +738,15 @@ def wall_y(X, k):
     return half_width_at(X, z, 0.088) - off * t * t * (3 - 2 * t)
 
 
+CLIPS = []                                   # places of the pages on the chart clips: middle, along, up, towards the crew
+
+
 def consoles(md):
     """Side wall panel below the side windows (sill ledge, dark band, light lower part) and the low console beside the seat."""
     xs = np.linspace(2.42, 4.10, 15)
     for s in (-1, 1):
         rows = [[np.array((X, s * wall_y(X, k), WALL[k][0])) for X in xs] for k in range(len(WALL))]
-        for k, sw in enumerate(('grayp', 'grayp', 'dark', 'lining', 'lining')):
+        for k, sw in enumerate(('grayp', 'grayp', 'dark', 'wall', 'wall')):
             loft(md, rows[k:k + 2], sw, toward=np.array((3.3, 0.0, 3.60)))
         yi = s * FL.CONSOLE_Y_IN
         X0, X1, Zt = FL.CONSOLE_X0, FL.CONSOLE_X1, FL.CONSOLE_Z
@@ -743,7 +770,7 @@ def consoles(md):
         n = np.cross(al, up); n *= -s * np.sign(n[1]) or 1.0
         up = np.cross(n, al) if np.dot(np.cross(n, al), up) > 0 else np.cross(al, n)
         sbox(md, c + n * 0.006, (al, up, n), (0.240, 0.158, 0.008), 'dark')
-        sbox(md, c + n * 0.0115 - al * 0.012, (al, up, n), (0.200, 0.142, 0.002), 'white')
+        CLIPS.append((c + n * 0.0106 + al * s * 0.006, al * s, up, n))          # (the page: build_interior)
         sbox(md, c + n * 0.018 - al * 0.100, (al, up, n), (0.026, 0.110, 0.012), 'dark')
         # cup holder
         c = np.array((3.60, s * (wall_y(3.60, 1) - 0.040), 3.40))
@@ -766,11 +793,11 @@ def mk_ring(md, c, axis, ro, ri, h, sw, n=20):
 
 
 def floor(md):
-    xs = np.linspace(2.19, 4.72, 14)
+    xs = np.linspace(2.18, 4.74, 14)          # (under the back wall and the door)
     for i in range(len(xs) - 1):
         wa = half_width_at(xs[i], FL.FLOOR + 0.01, 0.09)
         wb = half_width_at(xs[i + 1], FL.FLOOR + 0.01, 0.09)
-        u0, u1 = (xs[i] - 2.19) / 2.53, (xs[i + 1] - 2.19) / 2.53
+        u0, u1 = (xs[i] - 2.18) / 2.56, (xs[i + 1] - 2.18) / 2.56
         face(md, [(xs[i], -wa, FL.FLOOR), (xs[i + 1], -wb, FL.FLOOR), (xs[i + 1], wb, FL.FLOOR), (xs[i], wa, FL.FLOOR)],
              [src_uv('floor', 0.02, u0), src_uv('floor', 0.02, u1), src_uv('floor', 0.98, u1), src_uv('floor', 0.98, u0)], 0,
              direction=(0, 0, 1))
@@ -818,22 +845,15 @@ def ceiling_z(X, Yabs, inset=0.09):
 def bulkhead(md):
     """Aft flight-deck bulkhead with the door (faces forward)."""
     X = 4.72
-    zs = np.linspace(FL.FLOOR, ceiling_z(X, 0.0), 16)
-    right = [(half_width_at(X, z, 0.09), z) for z in zs]
-    # outline split in two halves around the door opening
-    dw, dz = 0.42, 2.66 + 1.90
-    for s in (-1, 1):
-        pts = [(X, s * dw, FL.FLOOR)] + [(X, s * y, z) for y, z in right] + [(X, 0.0, zs[-1]), (X, 0.0, dz), (X, s * dw, dz)]
-        # fan triangulation from the door-side bottom corner (outline is convex enough)
-        P = np.array(pts)
-        c = P.mean(0)
-        for i in range(len(P)):
-            j = (i + 1) % len(P)
-            tri = [c, P[i], P[j]]
-            uvs = [src_uv('lining', 0.5, 0.5), src_uv('lining', 0.5 + 0.4 * P[i][1] / 1.8, (P[i][2] - 2.65) / 2.3),
-                   src_uv('lining', 0.5 + 0.4 * P[j][1] / 1.8, (P[j][2] - 2.65) / 2.3)]
-            if np.linalg.norm(newell(tri)) > 1e-9:
-                face(md, tri, uvs, 0, direction=(-1, 0, 0))
+    # strips from the door opening out to the lining (3 cm into it: no gap round the edge)
+    dw, dz, top = 0.42, 2.66 + 1.90, ceiling_z(X, 0.0, 0.06) - 0.001
+    uv = lambda p: src_uv('bulkhead', 0.5 + 0.4 * p[1] / 1.8, 0.04 + 0.92 * (p[2] - FL.FLOOR) / (top - FL.FLOOR))
+    for zs, inner in ((np.linspace(FL.FLOOR, dz, 12), dw), (np.linspace(dz, top, 7), 0.0)):
+        edge = [half_width_at(X, z, 0.06) for z in zs]
+        for z0, z1, y0, y1 in zip(zs, zs[1:], edge, edge[1:]):
+            for s in (-1, 1):
+                q = [(X, s * inner, z0), (X, s * y0, z0), (X, s * max(y1, inner + 0.001), z1), (X, s * inner, z1)]
+                face(md, q, [uv(p) for p in q], 0, direction=(-1, 0, 0))
     # door (slightly recessed)
     face(md, [(X + 0.012, -dw, FL.FLOOR), (X + 0.012, dw, FL.FLOOR), (X + 0.012, dw, dz), (X + 0.012, -dw, dz)],
          [src_uv('door', 0.0, 0.0), src_uv('door', 1.0, 0.0), src_uv('door', 1.0, 1.0), src_uv('door', 0.0, 1.0)], 0,
@@ -873,19 +893,19 @@ def seat(md, yc):
     up = np.array([math.sin(t), 0, math.cos(t)])
     fwd = np.array([-math.cos(t), 0, math.sin(t)])
     bc = np.array([cx + 0.25, yc, zt + 0.02]) + up * 0.34
-    cushion(md, bc, (-Y, up, fwd), 0.50, 0.68, 0.12, 0.10, 0, lea('leather'), bulge=0.012)
+    cushion(md, bc, (-Y, up, fwd), 0.50, 0.68, 0.12, 0.10, 0, lea('leather'), bulge=0.012, soft=True)
     cushion(md, bc + fwd * 0.066 - up * 0.04, (-Y, up, fwd), 0.30, 0.46, 0.016, 0.06, 0, lea('mesh'), bulge=0.006)
     for sy in (-1, 1):
-        cushion(md, bc + fwd * 0.05 + (-Y) * (sy * 0.205) - up * 0.02, (-Y, up, fwd), 0.075, 0.56, 0.08, 0.035, 0, lea('leather'), bulge=0.01)
+        cushion(md, bc + fwd * 0.05 + (-Y) * (sy * 0.205) - up * 0.02, (-Y, up, fwd), 0.075, 0.56, 0.08, 0.035, 0, lea('leather'), bulge=0.01, soft=True)
     # headrest
     hc = bc + up * 0.44 + fwd * 0.015
-    cushion(md, hc, (-Y, up, fwd), 0.30, 0.19, 0.10, 0.07, 0, lea('leather'), bulge=0.012)
+    cushion(md, hc, (-Y, up, fwd), 0.30, 0.19, 0.10, 0.07, 0, lea('leather'), bulge=0.012, soft=True)
     sbox(md, bc + up * 0.36 - fwd * 0.02, (-Y, up, fwd), (0.08, 0.10, 0.04), 'dark')
     # armrests (both lowered), on the backrest sides
     for sy in (-1, 1):
         piv = bc + (-Y) * (sy * 0.285) - up * 0.10 - fwd * 0.01
         arm_c = piv + fwd * 0.17 - up * 0.02
-        cushion(md, arm_c, (fwd, Y * sy, up), 0.32, 0.072, 0.055, 0.03, 0, lea('dark'), bulge=0.006)
+        cushion(md, arm_c, (fwd, Y * sy, up), 0.32, 0.072, 0.055, 0.03, 0, lea('dark'), bulge=0.006, soft=True)
         sbox(md, piv, (-Y, up, fwd), (0.05, 0.07, 0.05), 'dark')
 
 
@@ -1044,9 +1064,9 @@ def rudder_pedals(movers):
                 a, b = shaft + c + side * dy, foot + c + side * dy
                 oriented_box(arm, (a + b) / 2, frame3(b - a, side), (0.012, 0.026, float(np.linalg.norm(b - a))), P_GRAY, uvfun=grey)
             mk.tube(foot + c - side * 0.066, foot + c + side * 0.066, 0.009, n=10, mat=P_GRAY, md=arm)      # chrome caught the moon in the dark footwell
-            oriented_box(plate, foot + c + up * 0.105, (side, up, n), (0.104, 0.195, 0.014), P_BLACK, uvfun=grey)
+            oriented_box(plate, foot + c + up * 0.105, (side, up, n), (0.104, 0.195, 0.014), P_CHROME, uvfun=grey)
             for k in range(6):                                         # tread ribs
-                oriented_box(plate, foot + c + up * (0.035 + 0.028 * k) + n * 0.009, (side, up, n), (0.090, 0.010, 0.006), P_GRAY, uvfun=grey)
+                oriented_box(plate, foot + c + up * (0.035 + 0.028 * k) + n * 0.009, (side, up, n), (0.090, 0.011, 0.006), P_BLACK, uvfun=grey)
         movers.append(('rudder_pedal_' + sfx, arm, shaft, side, (0, 0, 1.0)))
 
 
@@ -1056,13 +1076,13 @@ def start_levers_etc(parts, L):
     Ltq = tq.h
     c = tq.w / 2
     for sx in (-0.034, 0.034):
-        b = FL.tq_point(c + sx, Ltq * 0.07, 0.0)
+        b = FL.tq_point(c + sx, Ltq * 0.185, 0.0)
         nrm = (b - np.array((FL.TQ_PIVOT[0], b[1], FL.TQ_PIVOT[1])))
         nrm /= np.linalg.norm(nrm)
         tip = b + nrm * 0.055 + np.array((0.012, 0, 0))
         mk.tube(b, tip, 0.004, n=8, mat=P_CHROME, md=parts)
-        sbox_p(parts, tip + nrm * 0.012, frame3(nrm, (0, 1, 0)), (0.020, 0.018, 0.028), P_BLACK)
-        sbox_p(parts, tip + nrm * 0.012 + np.array((0.0101, 0, 0)), frame3(nrm, (0, 1, 0)), (0.0004, 0.012, 0.018), P_WHITE)
+        cushion(parts, tip + nrm * 0.012, (np.array((0, 1.0, 0)), np.cross(nrm, (0, 1.0, 0)), nrm), 0.019, 0.021, 0.030, 0.0055, P_BLACK, lambda px, py: (0.5, 0.5), bulge=0.0015, n=3, taper=0.90)
+        sbox_p(parts, tip + nrm * 0.012 + np.array((0.0107, 0, 0)), frame3(nrm, (0, 1, 0)), (0.0004, 0.009, 0.014), P_WHITE)
     # parking brake handle (left aft)
     b = FL.tq_point(c - 0.090, Ltq * 0.12, 0.0)
     nrm = np.array((0, 0, 1.0))
@@ -1140,10 +1160,7 @@ def tube_path(md, path, radii, mat, n=12, flat=1.0, side=(0, 1, 0)):
         v = np.cross(t, u)
         r = radii[k]
         rings.append([p + u * r * math.cos(a) + v * r * flat * math.sin(a) for a in np.linspace(0, 2 * math.pi, n + 1)[:-1]])
-    for k in range(len(rings) - 1):
-        for j in range(n):
-            j1 = (j + 1) % n
-            md.add(np.array([rings[k][j], rings[k][j1], rings[k + 1][j1], rings[k + 1][j]]), [[0, 1, 2, 3]], [(0.5, 0.5)] * 4, mat=mat)
+    mk.grid(np.array(rings), wrap=True, mat=mat, md=md)          # (shared corners: the tube is shaded round)
     for k, sgn in ((0, -1), (len(rings) - 1, 1)):
         c = path[k]
         for j in range(n):
@@ -1154,6 +1171,7 @@ def tube_path(md, path, radii, mat, n=12, flat=1.0, side=(0, 1, 0)):
 
 YOKE_HUB = (2.738, 3.276)                    # (X, Z)
 YOKE_GRIP = (0.012, 0.1755, 0.058)           # middle of a horn from the hub: aft, outboard, up
+GRIP_TURN = 0                                # degrees the captain's hand is turned round the horn
 
 
 def yoke_parts(side, card):
@@ -1182,9 +1200,11 @@ def yoke_parts(side, card):
                hub + np.array([0.010, sy * 0.156, 0.122])]
         path = catmull(pts, 5)
         m = len(path)
-        radii = [0.015 + 0.004 * max(0.0, min(1.0, (k - m * 0.45) / (m * 0.2))) - 0.004 * max(0.0, (k - m * 0.85) / (m * 0.15)) for k in range(m)]
-        tube_path(wheel, path, radii, P_BLACK, n=12, flat=0.82, side=(1, 0, 0))
-        tip = path[-1]
+        radii = [0.0150 + 0.0036 * max(0.0, min(1.0, (k - m * 0.45) / (m * 0.2))) - 0.0020 * max(0.0, (k - m * 0.85) / (m * 0.15)) for k in range(m)]
+        tip, out = path[-1], (path[-1] - path[-2]) / np.linalg.norm(path[-1] - path[-2])
+        path += [tip + out * k for k in (0.0045, 0.0078, 0.0090)]                 # (a rounded end)
+        radii += [radii[-1] * k for k in (0.90, 0.62, 0.10)]
+        tube_path(wheel, path, radii, P_BLACK, n=14, flat=1.06, side=(1, 0, 0))
         # stab trim thumb switch on the top of the outboard grip / AP disconnect on the inboard face
         oriented_box(wheel, tip + np.array([0.006, 0, 0.012]), (np.array([0, 1.0, 0]), X, np.array([0, 0, 1.0])), (0.014, 0.012, 0.010), P_GRAY,
                      uvfun=lambda *a: (0.5, 0.5))
@@ -1208,7 +1228,7 @@ def thrust_lever(y):
     A/T disengage button on the outboard end, black piggy-back reverse thrust lever in front."""
     piv = np.array([FL.TQ_PIVOT[0], y, FL.TQ_PIVOT[1]])
     md = MeshData()
-    ang = math.radians(13.7)        # idle: leaning aft (IDLE mark on the cover); the rig rotates it 37 deg forward at full
+    ang = math.radians(FL.THR_IDLE)  # (the IDLE mark on the cover; the rig turns it forward from here)
     d = np.array([math.sin(ang), 0, math.cos(ang)])
     fwd_l = np.array([-d[2], 0, d[0]])          # perpendicular to the lever (forward/down)
     L = FL.TQ_R + 0.215
@@ -1239,13 +1259,16 @@ def side_lever(y, length, handle, neutral_deg):
     d = np.array([-math.sin(a), 0, math.cos(a)])
     L = FL.TQ_R + length
     tip = piv + d * L
-    mk.tube(piv + d * (FL.TQ_R - 0.03), tip, 0.006, 0.005, n=10, mat=P_CHROME, md=md)
+    across = np.array([0, 1.0, 0])
+    fore = np.cross(d, across)
+    mk.tube(piv + d * (FL.TQ_R - 0.03), tip, 0.006, 0.005, n=14, mat=P_CHROME, md=md)
     if handle == 'flap':
         # flap handle: white block (flap-section shape)
-        oriented_box(md, tip + d * 0.018, frame3(d, (0, 1, 0)), (0.050, 0.030, 0.036), P_TOGGLE, uvfun=lambda *a: (0.5, 0.5))
+        cushion(md, tip + d * 0.018, (across, fore, d), 0.032, 0.050, 0.036, 0.009, P_TOGGLE, lambda px, py: (0.5, 0.5), bulge=0.0025, n=4, taper=0.86)
     else:
         # speed brake: grey T handle
-        oriented_box(md, tip + d * 0.012, frame3(d, (0, 1, 0)), (0.036, 0.090, 0.022), P_LIGHT, uvfun=lambda *a: (0.5, 0.5))
+        cushion(md, tip + d * 0.012, (across, fore, d), 0.090, 0.036, 0.026, 0.0155, P_LIGHT, lambda px, py: (0.5, 0.5), bulge=0.003, n=5, taper=0.84)
+        mk.tube(tip - d * 0.030, tip + d * 0.002, 0.0085, 0.0105, n=14, mat=P_BLACK, md=md)              # (collar under the handle)
     return md, piv
 
 
@@ -1293,7 +1316,14 @@ def build_interior(imats, shell_obj=None):
     glareshield(body)
     mip_surround(body)
     pedestal(body)
+    CLIPS.clear()
     consoles(body)
+    card = L['yoke_card']
+    for c, al, up, n in CLIPS:               # a printed page and the edge of the ones below it
+        for k, (dx, w, h) in enumerate(((0.052, 0.106, 0.140), (-0.052, 0.106, 0.140))):
+            a, u = al * w / 2, up * h / 2
+            q = c + al * dx + n * (0.0012 + 0.0006 * k)
+            face(b.pan, [q - a - u, q + a - u, q + a + u, q - a + u], [card.uv(0, 0), card.uv(card.w, 0), card.uv(card.w, card.h), card.uv(0, card.h)], 0, direction=n)
     floor(body)
     overhead_housing(body)
     bulkhead(body)
@@ -1314,7 +1344,12 @@ def build_interior(imats, shell_obj=None):
     for md in (b.pan, b.parts, body, b.visor):
         md.v = TB(md.v[:, 0], md.v[:, 1], md.v[:, 2])
     o_pan = mk.obj('flightdeck_panels', b.pan, [imats['panel']], smooth=True, sharp_angle=30)
-    o_parts = mk.obj('flightdeck_parts', b.parts, parts_mats(imats), smooth=True, sharp_angle=40)
+    colours = []
+    if shell_obj is not None:
+        import fittings
+        fittings.build(fittings.Lining(shell_obj), L).pour(b.parts, len(PALETTE) + 1)
+        colours = list(fittings.COLOURS.values())
+    o_parts = paint(mk.obj('flightdeck_parts', b.parts, [], smooth=True, sharp_angle=40), imats, colours)
     o_body = mk.obj('flightdeck_body', body, [imats['src']], smooth=True, sharp_angle=40)
     vis_mat = MAT.principled('fd_visor', (0.035, 0.05, 0.045), 0.08, 0.0, alpha=0.55, double=True)
     o_vis = mk.obj('flightdeck_visors', b.visor, [vis_mat], smooth=False)
@@ -1331,28 +1366,27 @@ def build_interior(imats, shell_obj=None):
         o['interior'] = 1
         created.append(o)
     # ---- movables: yokes, levers
-    pm = parts_mats(imats) + [imats['panel']]
     for side, sfx in ((-1, 'L'), (1, 'R')):
         col, base, wheel, hub = yoke_parts(side, L['yoke_card'])
         for m in (col, wheel):
             m.v = TB(m.v[:, 0], m.v[:, 1], m.v[:, 2])
         Mc = mk.hinge_matrix(TB(*base), (1, 0, 0), (0, 0, 1))
-        co = mk.obj(f'yoke_col_{sfx}', col, pm, matrix=Mc, sharp_angle=40)
+        co = paint(mk.obj(f'yoke_col_{sfx}', col, [], matrix=Mc, sharp_angle=40), imats)
         Mw = mk.hinge_matrix(TB(*hub), (1, 0, 0), (0, 0, 1))
-        wo = mk.obj(f'yoke_{sfx}', wheel, pm, matrix=Mw, parent=co, sharp_angle=40)
+        wo = paint(mk.obj(f'yoke_{sfx}', wheel, [], matrix=Mw, parent=co, sharp_angle=40), imats)
         created += [co, wo]
     for i, y in ((1, -0.034), (2, 0.034)):
         m, piv = thrust_lever(y)
         m.v = TB(m.v[:, 0], m.v[:, 1], m.v[:, 2])
-        created.append(mk.obj(f'lever_thrust_{i}', m, pm, matrix=mk.hinge_matrix(TB(*piv), (1, 0, 0), (0, 0, 1)), sharp_angle=40))
+        created.append(paint(mk.obj(f'lever_thrust_{i}', m, [], matrix=mk.hinge_matrix(TB(*piv), (1, 0, 0), (0, 0, 1)), sharp_angle=40), imats))
     for name, y, length, h, nd in (('lever_speedbrake', -0.102, 0.11, 'sb', 21), ('lever_flap', 0.102, 0.12, 'flap', 22)):
         m, piv = side_lever(y, length, h, nd)
         m.v = TB(m.v[:, 0], m.v[:, 1], m.v[:, 2])
-        created.append(mk.obj(name, m, pm, matrix=mk.hinge_matrix(TB(*piv), (1, 0, 0), (0, 0, 1)), sharp_angle=40))
+        created.append(paint(mk.obj(name, m, [], matrix=mk.hinge_matrix(TB(*piv), (1, 0, 0), (0, 0, 1)), sharp_angle=40), imats))
     for name, m, piv, axis, zref in b.movers:
         m.v = TB(m.v[:, 0], m.v[:, 1], m.v[:, 2])
         turn = lambda d: (d[1], -d[0], d[2])                     # direction, deck -> Blender
-        created.append(mk.obj(name, m, pm, matrix=mk.hinge_matrix(TB(*piv), turn(axis), turn(zref)), sharp_angle=40))
+        created.append(paint(mk.obj(name, m, [], matrix=mk.hinge_matrix(TB(*piv), turn(axis), turn(zref)), sharp_angle=40), imats))
     # eye points (root level: exterior GLB)
     if 'eye_pilot' not in bpy.data.objects:
         mk.empty('eye_pilot', TB(*FL.EYE_CAPT))
@@ -1385,11 +1419,11 @@ def finish_shell(shell, imats, body):
         geom = list({x for f in near for x in [f, *f.edges, *f.verts]})
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
     uvl = bm.loops.layers.uv.active or bm.loops.layers.uv.new('UVMap')
-    grey, black = src_uv('lining', 0.5, 0.5), src_uv('black', 0.5, 0.5)
+    grey, black, wall = (src_uv(k, 0.5, 0.5) for k in ('lining', 'black', 'wall'))
     for f in bm.faces:
         X, Y, Z = from_b(np.array(f.calc_center_median()))
         for l in f.loops:
-            l[uvl].uv = black if X < XB and Z < ZB else grey
+            l[uvl].uv = black if X < XB and Z < ZB else wall if Z < 3.43 else grey
     bm.to_mesh(me)
     bm.free()
     me.materials.clear()

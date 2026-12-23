@@ -167,6 +167,7 @@ def sill_line(side, down=0.0):
     e = [LY.ck_window_edge(w, 0, 1, side, n) for w, n in (('slide', 12), ('fixed', 7))]
     p = np.vstack(e + [[[3.35, e[1][-1][1]]], [[4.40, e[1][-1][1]]]])
     p = p[np.argsort(p[:, 0])]
+    p[:, 1] = np.where(p[:, 1] > math.pi, p[:, 1] - 2 * math.pi, p[:, 1])      # (negative on the left, so that "down" has a sign)
     p[:, 1] += np.sign(p[:, 1]) * down / 1.93                          # (fuselage radius less the lining)
     return p
 
@@ -231,4 +232,6 @@ def side_walls(col, mats, lining, off):
         turn = L * 2 * math.pi * 16
         core += .0052 * (np.outer(np.cos(turn), n) + np.outer(np.sin(turn), up))
         out.append(geo.tube('cord', core, .0017, n=3, col=col, mat=mats['knob']))
+        out.append(geo.cylinder('jack', wall(2.33, .02, -.004), wall(2.33, .02, .006), .017, .016, n=14, col=col, mat=mats['metal']))
+        out.append(geo.cylinder('plug', wall(2.33, .02, .004), wall(2.33, .02, .042), .0085, .0070, n=12, col=col, mat=mats['knob']))
     return out

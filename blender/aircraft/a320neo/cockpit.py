@@ -31,6 +31,7 @@ import geo
 import layout as LY
 import cockpit_layout as CL
 import cockpit_trim as CT
+import cockpit_fit as CF
 import cockpit_controls as CC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,8 +52,10 @@ def materials():
                            emission=(1, 1, 1), emission_strength=1.0, emission_tex=_img(f'ck_emit{a}.png'))
     m['screen'] = P('ck_screen', color=(0.004, 0.005, 0.006), roughness=0.06)
     m['lining'] = P('ck_lining', color=(0.36, 0.37, 0.37), roughness=0.85, tex=_img('ck_lining.jpg'))
-    m['lining_dk'] = P('ck_lining_dk', color=(0.150, 0.172, 0.200), roughness=0.8)
-    m['bluegrey'] = P('ck_bluegrey', color=(0.165, 0.195, 0.23), roughness=0.6)
+    m['lining_dk'] = P('ck_lining_dk', color=(0.205, 0.212, 0.218), roughness=0.8)
+    m['bluegrey'] = P('ck_bluegrey', color=(0.150, 0.171, 0.194), roughness=0.6)
+    m['door'] = P('ck_door_paint', color=(0.215, 0.198, 0.178), roughness=0.6)
+    m['bulkhead'] = P('ck_bulkhead_paint', color=(0.300, 0.278, 0.250), roughness=0.8)
     m['dark'] = P('ck_dark', color=(0.030, 0.033, 0.038), roughness=0.55)
     m['frame'] = P('ck_frame', color=(0.06, 0.065, 0.07), roughness=0.5)
     m['glare'] = P('ck_glare', color=(0.016, 0.017, 0.019), roughness=0.9)
@@ -66,7 +69,7 @@ def materials():
     m['knob_lt'] = P('ck_knob_lt', color=(0.40, 0.42, 0.44), metallic=0.35, roughness=0.38)
     m['white'] = P('ck_white', color=(0.85, 0.86, 0.87), roughness=0.4)
     m['gloss'] = P('ck_gloss', color=(0.0075, 0.0078, 0.0085), roughness=0.25)      # levers and trim wheels
-    m['red'] = P('ck_red', color=(0.50, 0.035, 0.03), roughness=0.3)
+    m['red'] = P('ck_red', color=(0.27, 0.018, 0.016), roughness=0.42)
     m['yellow'] = P('ck_yellow', color=(0.75, 0.55, 0.02), roughness=0.4)
     m['placard'] = P('ck_placard', color=(0.22, 0.02, 0.02), roughness=0.55)
     m['visor'] = P('ck_visor', color=(0.035, 0.03, 0.02), roughness=0.15, alpha=0.78, double_sided=True)
@@ -216,7 +219,8 @@ def panel_base(pn, acc, atlas):
         acc.poly([fr.p(*p) for p in uv], [auv(name, *p) for p in uv], want=fr.N)
 
 
-def panel_rim(pn, acc, atlas, depth=0.03):
+def panel_rim(pn, acc, atlas):
+    depth = pn.get('rim', 0.03)
     fr, W, H = pn['frame'], pn['w'], pn['h']
     su = swatch_uv(atlas, SW_PANEL)
     c = fr.p(W / 2, H / 2, -depth / 2)
@@ -248,8 +252,9 @@ def panel_items(pn, acc, small, atlas):
             prism(acc, fr, name, x, y, w, h, 0.0022, 0.0062, SW_CAP, inset=0.0004, atlas=atlas)
             g = it.get('guard')
             if g == 'red':
-                gx, gy, gw, gh = x - 0.003, y - 0.004, w + 0.006, h + 0.007
-                prism(small['red'], fr, name, gx, gy, gw, gh, 0.0, 0.016, SW_RED, inset=0.0015, top_uv=False, atlas=atlas)
+                gx, gy, gw, gh = x - 0.0024, y - 0.0012, w + 0.0048, h + 0.0036
+                prism(small['red'], fr, name, gx, gy, gw, gh, 0.0, 0.0115, SW_RED, inset=0.0030, top_uv=False, atlas=atlas)
+                prism(small['frame'], fr, name, gx - .0012, gy - .0012, gw + .0024, .0034, 0.0, 0.0072, SW_BLACK, inset=.0006, top_uv=False, atlas=atlas)
             elif g in ('clear', 'fire'):
                 t = 0.0018
                 for (bx, by, bw, bh) in ((x - 0.004, y - 0.004, t, h + 0.008), (x + w + 0.004 - t, y - 0.004, t, h + 0.008),
@@ -285,6 +290,12 @@ def panel_items(pn, acc, small, atlas):
             turned(small['frame'], fr, it['x'], it['y'],
                    [(r + .002, 0), (r + .001, lip), (r - .002, lip), (r - .003, .001)],
                    swatch_uv(atlas, SW_BEZEL), n=28, cap=False)
+        elif k == 'jack':
+            r = it['r']
+            turned(small['knob_lt'], fr, it['x'], it['y'], [(r * 1.2, 0), (r * 1.1, .0035), (r * .72, .0035), (r * .66, .0005)],
+                   swatch_uv(atlas, SW_BEZEL), n=12, cap=False)
+        elif k == 'mask':
+            prism(acc, fr, name, it['x'], it['y'], it['w'], it['h'], 0.0, 0.009, SW_BEZEL, inset=0.002, atlas=atlas)
         elif k == 'master':
             master_switch(fr, it, small)
         elif k == 'parkbrk':
@@ -545,7 +556,7 @@ def floor_and_bulkhead(col, mats):
     verts = [tuple(cen)] + [tuple(p) for p in poly]
     faces = [(0, k + 1, (k + 1) % len(poly) + 1) for k in range(len(poly))]
     luv = [(0.5, 0.5)] * (3 * len(faces))
-    bh = geo.mesh_object('ck_bulkhead', np.array(verts), faces, col=col, mat=mats['lining'], smooth=False, loop_uvs=np.array(luv))
+    bh = geo.mesh_object('ck_bulkhead', np.array(verts), faces, col=col, mat=mats['bulkhead'], smooth=False, loop_uvs=np.array(luv))
     _face(bh, (0, 1, 0))
     objs.append(bh)
     dw, dh = 0.76, 1.88
@@ -559,7 +570,7 @@ def floor_and_bulkhead(col, mats):
         for h in (.07, 1.36):
             objs.append(geo.box('doorjoint', tuple(B(sb - .042, x, z + h)), (.040, .028, .055),
                                 col=col, mat=mats['shell']))
-    objs.append(geo.box('ck_door', tuple(B(sb - 0.02, 0.0, z + dh / 2 + 0.01)), (dw, 0.04, dh), col=col, mat=mats['bluegrey'],
+    objs.append(geo.box('ck_door', tuple(B(sb - 0.02, 0.0, z + dh / 2 + 0.01)), (dw, 0.04, dh), col=col, mat=mats['door'],
                         bevel=0.01))
     objs.append(geo.box('ck_door_h', tuple(B(sb - 0.055, 0.29, z + 1.02)), (0.13, 0.03, 0.028), col=col, mat=mats['metal'], bevel=0.006))
     objs.append(geo.cylinder('ck_peep', B(sb - 0.05, 0.0, z + 1.55), B(sb - 0.03, 0.0, z + 1.55), 0.014, n=12, col=col, mat=mats['metal']))
@@ -730,8 +741,10 @@ def console_body(col, mats):
         objs.append(geo.superellipsoid('oxy', B(2.68, ox, zt + 0.045), (0.16, 0.18, 0.09), n=(8, 5), seg=(20, 10), col=col,
                                        mat=mats['dark']))
         objs.append(geo.box('oxyflap', tuple(B(2.68, ox, zt + 0.092)), (0.13, 0.14, 0.006), col=col, mat=mats['frame']))
-        cup = B(2.05, side * (CL.CONS_Y1 - 0.08), zt)
-        objs.append(geo.cylinder('cup', cup, cup + np.array([0, 0, 0.02]), 0.042, 0.040, n=20, col=col, mat=mats['dark'], caps=False))
+        cup = B(CL.CUP['s'], side * CL.CUP['y'], zt)
+        a = np.linspace(0, 2 * math.pi, 28, endpoint=False)
+        ring = [[cup + np.array([r * math.cos(t), r * math.sin(t), h]) for t in a] for r, h in ((.046, .0), (.046, .009), (.044, .011), (.040, .011), (.038, .009), (.038, .0012))]
+        objs.append(geo.grid_mesh('cup', np.array(ring), closed=True, col=col, mat=mats['dark'], cap1=True))
     return objs
 
 
@@ -829,13 +842,14 @@ def seat(side, col, mats):
     parts.append(SE('shellrim', shc + back_n * 0.03 + back_dir * 0.29, (0.40, 0.05, 0.07), n=(4, 3), seg=(24, 8), rot=Rb, col=col,
                     mat=shell))
     # headrest: tall cushion directly on top of the shell, with its own hard back cover
-    hc = sp + back_dir * 0.80 + back_n * 0.02
-    parts.append(SE('head', hc, (0.29, 0.12, 0.22), n=(4.5, 3.4), seg=(32, 16), rot=Rb, col=col, mat=fab))
-    parts.append(SE('headsh', hc - back_n * 0.05, (0.31, 0.06, 0.225), n=(5, 4), seg=(32, 12), rot=Rb, col=col, mat=shell))
+    # (the head turns back to 2 cm ahead of its old face: it stands on slanted stays, well behind the camera's near plane)
+    hc = sp + back_dir * 0.80 - back_n * 0.048
+    parts.append(SE('head', hc, (0.29, 0.092, 0.22), n=(4.5, 3.4), seg=(32, 16), rot=Rb, col=col, mat=fab))
+    parts.append(SE('headsh', hc - back_n * 0.036, (0.31, 0.06, 0.225), n=(5, 4), seg=(32, 12), rot=Rb, col=col, mat=shell))
     for dx in (-.071, .071):
         rail = sp + back_dir * .625 - back_n * .016 + CT.X * dx
-        parts.append(geo.cylinder('headrail', rail, rail + .124 * back_dir, .010, n=8, col=col, mat=metal))
-        parts.append(geo.cylinder('headstay', rail, rail + .059 * back_dir, .018, n=10, col=col, mat=dark))
+        parts.append(geo.cylinder('headrail', rail, rail + .124 * back_dir - .056 * back_n, .010, n=8, col=col, mat=metal))
+        parts.append(geo.cylinder('headstay', rail, rail + .050 * back_dir - .023 * back_n, .018, n=10, col=col, mat=dark))
     parts.append(geo.box('beltguide', tuple(sp + .642 * back_dir + .054 * back_n), (.274, .107, .054),
                          col=col, mat=dark, rot=Rb, bevel=.006))
     # back of the shell: map pocket and the red LIFE VEST placard
@@ -955,12 +969,18 @@ def ceiling(col, mats):
         for s, kind in ((2.35, 'rl'), (2.55, 'gasp'), (2.85, 'rl')):
             y = side * 0.46
             zt = lining_top_at(s, y) - 0.012
+            u = B(s, y + .02, lining_top_at(s, y + .02)) - B(s, y - .02, lining_top_at(s, y - .02))
+            v = B(s + .02, y, lining_top_at(s + .02, y)) - B(s - .02, y, lining_top_at(s - .02, y))
+            u /= np.linalg.norm(u)
+            n = np.cross(u, v)
+            n *= -np.sign(n[2]) / np.linalg.norm(n)              # down into the room
+            tilt, at = np.stack([u, np.cross(-n, u), -n], 1), B(s, y, zt + .010)
             if kind == 'rl':      # map / reading light: flat bezel with a lens
-                objs.append(SE('rl', B(s, y, zt), (0.095, 0.095, 0.018), n=(2, 6), seg=(20, 6), col=col, mat=mats['frame']))
-                objs.append(SE('rll', B(s, y, zt - 0.009), (0.045, 0.045, 0.012), n=(2, 3), seg=(16, 6), col=col, mat=mats['dome']))
+                objs.append(SE('rl', at + n * .005, (0.095, 0.095, 0.024), n=(2, 6), seg=(28, 6), rot=tilt, col=col, mat=mats['frame']))
+                objs.append(SE('rll', at + n * .016, (0.050, 0.050, 0.012), n=(2, 3), seg=(20, 6), rot=tilt, col=col, mat=mats['dome']))
             else:                 # air outlet (gasper): ring + nozzle
-                objs.append(SE('gasp', B(s, y, zt), (0.070, 0.070, 0.016), n=(2, 6), seg=(20, 6), col=col, mat=mats['frame']))
-                objs.append(geo.cylinder('gnoz', B(s, y, zt - 0.006), B(s, y, zt - 0.03), 0.016, 0.012, n=14, col=col, mat=mats['metal']))
+                objs.append(SE('gasp', at + n * .004, (0.070, 0.070, 0.022), n=(2, 6), seg=(24, 6), rot=tilt, col=col, mat=mats['frame']))
+                objs.append(geo.cylinder('gnoz', at + n * .012, at + n * .036, 0.016, 0.012, n=14, col=col, mat=mats['metal']))
         a = B(3.1, side * 1.38, 0.98)
         b2 = B(3.45, side * 1.34, 0.98)
         objs.append(geo.cylinder('hdl', a, b2, 0.013, n=10, col=col, mat=mats['frame']))
@@ -1100,6 +1120,7 @@ def build(col, mats_ext):
     CT.brow(trim)
     for side in (-1, 1):
         CT.side_trim(trim, side)
+    CF.fittings(trim, lining_pts, LINING_OFF, PANELS)
     root['parkedWipers'] = True
     # lever angles of the painted marks (degrees, positive = aft; the levers are modelled upright): the game sets the levers by them
     root['thrustLever'] = [CL.tla_angle(CL.TLA[k]) for k in ('full', 'rev', 'idle', 'cl', 'mct', 'toga')]

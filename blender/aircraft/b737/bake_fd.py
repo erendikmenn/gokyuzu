@@ -10,6 +10,7 @@ Intermediate float maps are cached in tex/bake/ (never shipped).
 """
 import os
 import math
+import time
 import numpy as np
 import bpy
 import bmesh
@@ -17,6 +18,7 @@ import bmesh
 import shape as S
 import mk
 from mk import MeshData
+from deck_finish import wear, wear_material
 import fdlayout as FL
 import materials as MAT
 
@@ -160,8 +162,14 @@ def do_bake(kind, active, sources, margin=8, cage=0.0, ray=0.0, pass_filter=None
         kw['margin_type'] = 'EXTEND'
     except Exception:
         pass
-    t = bpy.context.scene.frame_current
-    bpy.ops.object.bake(**kw)
+    image = active.data.materials[0].node_tree.nodes.active.image
+    for attempt in range(4):                     # (a GPU out of memory only prints an error and leaves the image black)
+        bpy.ops.object.bake(**kw)
+        if (img_to_np(image)[..., :3].max(-1) == 0).mean() < (0.5 if image.generated_color[0] > 0 else 0.97):
+            return
+        log('empty result, again:', kind, image.name)
+        time.sleep(15)
+    raise RuntimeError(f'{kind} bake of {image.name} stays black: GPU memory?')
 
 
 # ------------------------------------------------------------------ proxies for the panel atlas
@@ -224,13 +232,13 @@ def lightmap_uv(obj, margin=0.0025):
 IRR_REF = 0.55      # irradiance (uniform white sky, strength 1) that maps to full brightness
 
 
-def shade_from(ao, irr, ao_pow=0.6, lo=0.56, gain=0.50):
+def shade_from(ao, irr, ao_pow=0.85, lo=0.40, gain=0.68):
     """Colour multiplier from ambient occlusion (short range) and irradiance (sky through the windows). Gentle on
     purpose: the game adds its own sun / sky light, the bake only supplies what three.js cannot (occlusion, the
     darker footwell and corners, contact shadows)."""
     li = np.clip(irr / IRR_REF, 0.0, 1.0) ** 0.42
     s = (np.clip(ao, 0, 1) ** ao_pow) * (lo + gain * li)
-    return np.clip(s, 0.30, 1.06)
+    return np.clip(s, 0.22, 1.08)
 
 
 def lin(c):
@@ -317,7 +325,8 @@ def bake_all(imats, res_panel=4096, res_body=4096, res_irr=2048, spp_ao=96, spp_
     for o in bpy.data.objects:
         if o.type != 'MESH':
             continue
-        if o.name in ('glass_cockpit', 'flightdeck_visors') or o.name.startswith('screen_') or o.name in ('cabin', 'cabin_lining'):
+        # ('_...': the lining's copy for the lite deck lies exactly in the lining: with it in the scene no light reached the ceiling)
+        if o.name in ('glass_cockpit', 'flightdeck_visors') or o.name.startswith(('screen_', '_')) or o.name in ('cabin', 'cabin_lining'):
             if not o.hide_render:
                 o.hide_render = True
                 hide.append(o)
@@ -366,6 +375,16 @@ def bake_all(imats, res_panel=4096, res_body=4096, res_irr=2048, spp_ao=96, spp_
         log('body irradiance', res_irr, spp_irr)
         do_bake('DIFFUSE', body, [], pass_filter={'DIRECT', 'INDIRECT'})
         irr = blur(img_to_np(irr_im)[..., 0], 3)
+        # marks of use: dark corners, worn edges, grain (deck_finish.py)
+        src, use = body.data.materials[0], wear_material()
+        body.data.materials[0] = use
+        wear_im = new_image('_wear_body', res_body)
+        bake_target(body, wear_im, 'Lightmap')
+        sc.cycles.samples = 4 if spp_ao < 64 else 16
+        log('body wear')
+        do_bake('EMIT', body, [])
+        col = wear(col, img_to_np(wear_im)[..., :3])
+        body.data.materials[0] = src
         rough_im = new_image('_rough_body', 1024)
         bake_target(body, rough_im, 'Lightmap')
         sc.cycles.samples = 1
@@ -401,7 +420,7 @@ def combine_panel(L, ao, irr, res):
     if base.shape[0] != res:
         base = np.stack([resize(base[..., i], res) for i in range(3)], -1)
     irr_r = resize(irr, res)
-    s = shade_from(ao, irr_r)
+    s = np.maximum(shade_from(ao, irr_r), 0.42)          # (the legends stay readable)
     mask = panel_mask(L, res)
     s = s * mask + (1 - mask)
     out = srgb(lin(base) * s[..., None])
@@ -416,6 +435,10 @@ def combine_panel(L, ao, irr, res):
 def combine_body(body, imats, col, ao, irr, res):
     irr_r = resize(irr, res)
     s = shade_from(ao, irr_r)
+    # Nearly neutral paint becomes exactly neutral: ETC1S rounds each channel to 5 bits, which made pink and green patches of it
+    grey, top = (col @ np.array((.2126, .7152, .0722), col.dtype))[..., None], col.max(-1)
+    spread = (top - col.min(-1)) / np.maximum(top, 1e-4)
+    col = col + (grey - col) * (1 - np.clip((spread - .05) / .06, 0, 1))[..., None]
     out = srgb(col * s[..., None])
     path = os.path.join(TEX, 'fd_body.jpg')
     write_jpg(path, out, 90)

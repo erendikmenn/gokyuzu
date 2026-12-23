@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { BoxGeometry, Group, Line3, Matrix4, Mesh, MeshStandardMaterial, Vector3, Quaternion } from 'three';
 import { createRig } from '../src/aircraft/b737/model.js';
 
 // The captain's arms on a small stand-in for the flight deck: the hand is part of the thrust lever, the forearm and the upper
@@ -19,17 +19,18 @@ function node(parent, name, at, mesh = true) {
 function deck() {
   const scene = new Group(), cabin = node(scene, 'interior', [0, 0, 0], false);
   const lever = node(cabin, 'lever_thrust_1', [0, 0, -0.5]);
-  node(lever, 'hand_R', [0, 0.3, 0]);
-  node(lever, 'wrist_R', [0, 0.3, 0.08], false);
+  const grip = node(lever, 'grip_R', [0, 0.3, 0], false);      // (the hand turns about the knob of the lever)
+  node(grip, 'hand_R', [0, 0, 0]);
+  node(grip, 'wrist_R', [0, 0, 0.08], false);
   const sleeve = node(cabin, 'sleeve_R', [0.1, 0.2, -0.16]), upper = node(cabin, 'crew_upper_R', [0.1, 0.2, -0.16]);
   const shoulder = node(cabin, 'shoulder_R', [0.1, 0.4, 0.03], false);
-  return { scene, cabin, lever, sleeve, upper, shoulder };
+  return { scene, cabin, lever, grip, sleeve, upper, shoulder };
 }
 const state = (throttle) => ({ onGround: true, gear: 1, aileron: 0, elevator: 0, rudder: 0, engines: [{ throttle }, { throttle }] });
 const at = (o) => new Vector3().setFromMatrixPosition(o.matrix);
 
 const place = (o) => [o.position.clone(), o.quaternion.clone(), o.scale.clone()];
-const d = deck(), loaded = [d.lever, d.sleeve, d.upper, d.shoulder].map((o) => [o, ...place(o)]);
+const d = deck(), loaded = [d.lever, d.grip, d.sleeve, d.upper, d.shoulder].map((o) => [o, ...place(o)]);
 const first = createRig(new Group()), second = createRig(new Group());
 const bent = [];
 for (const rig of [first, second]) {              // the stand-in hands the same deck to the final model, every node as loaded
@@ -39,7 +40,8 @@ for (const rig of [first, second]) {              // the stand-in hands the same
   const elbows = [];
   for (const throttle of [1, 0, 0.5, 1]) {        // (the second rig begins with the levers where the first one left them)
     rig.update(1 / 60, state(throttle));
-    const wrist = new Vector3(0, 0.3, 0.08).applyQuaternion(d.lever.quaternion).add(d.lever.position);
+    const wrist = new Vector3(0, 0, 0.08).applyQuaternion(d.grip.quaternion).add(d.grip.position).applyQuaternion(d.lever.quaternion).add(d.lever.position);
+    assert.ok(d.grip.quaternion.clone().premultiply(d.lever.quaternion).angleTo(new Quaternion()) < 0.13, 'the hand stays nearly level');
     assert.ok(at(d.sleeve).distanceTo(d.sleeve.position) < 1e-6, 'the forearm\'s matrix follows its place');
     assert.ok(at(d.upper).distanceTo(d.sleeve.position) < 1e-6, 'upper arm and forearm meet at the elbow');
     const cuff = new Vector3(0, 0, -1).applyQuaternion(d.sleeve.quaternion), way = wrist.clone().sub(d.sleeve.position).normalize();
@@ -56,6 +58,35 @@ assert.equal(joined.length, 1, 'lever, hand and arm are one draw');
 const m = new Matrix4(), places = [];
 for (let i = 0; i < 4; i++) { joined[0].getMatrixAt(i, m); places.push(new Vector3().setFromMatrixPosition(m)); }
 assert.ok(places.some((p) => p.distanceTo(d.sleeve.position) < 1e-5), 'the joined draw has the forearm where the elbow is');
+
+// The left hand on the wheel (places as in the cockpit GLB): it goes round with the horn, but neither it nor the forearm may end up
+// in the captain's thigh, a rod of 7 to 8 cm from the hip to the knee. Before the hand slid round the horn the forearm ran right through.
+{
+  const scene = new Group(), cabin = node(scene, 'interior', [0, 0, 0], false);
+  const col = node(cabin, 'yoke_col_L', [-0.53, -0.24, -15.88]), wheel = node(col, 'yoke_L', [0, 0.616, 0.138]);
+  const grip = node(wheel, 'grip_L', [-0.1755, 0.058, 0.012], false);
+  node(grip, 'hand_L', [0, 0, 0]);
+  const wrist = node(grip, 'wrist_L', [-0.0477, 0.0075, 0.0533], false);
+  const sleeve = node(cabin, 'sleeve_L', [-0.8091, 0.3965, -15.406]);
+  node(cabin, 'crew_upper_L', [-0.8091, 0.3965, -15.406]);
+  node(cabin, 'shoulder_L', [-0.716, 0.6051, -15.2115], false);
+  const thigh = new Line3(new Vector3(-0.625, 0.169, -15.29), new Vector3(-0.805, 0.18, -15.665));
+  const rig = createRig(new Group());
+  rig.attachCockpit(scene);
+  rig.setView('cockpit');
+  const near = new Vector3(), p = new Vector3(), cuff = new Vector3();
+  const gap = (aileron, elevator) => {
+    rig.update(1 / 60, { ...state(0.5), aileron, elevator });
+    cuff.copy(wrist.position);
+    for (let o = grip; o !== cabin; o = o.parent) cuff.applyQuaternion(o.quaternion).add(o.position);
+    let least = Infinity;
+    for (let k = 0; k <= 1; k += 0.05) { p.lerpVectors(sleeve.position, cuff, k); least = Math.min(least, p.distanceTo(thigh.closestPointToPoint(p, true, near))); }
+    return least;
+  };
+  gap(0, 0);
+  assert.ok(grip.quaternion.angleTo(new Quaternion()) < 1e-9, 'level: the hand as modelled');
+  for (let a = -1; a <= 1; a += 0.1) for (const e of [-1, 0, 0.5]) assert.ok(gap(a, e) > 0.118, `forearm clear of the thigh at aileron ${a.toFixed(1)}, elevator ${e}: ${gap(a, e).toFixed(3)} m`);
+}
 
 // Gear handle and trim wheels are worked out in the rig: a flight that begins with the gear up has the handle at OFF, the wheels
 // stand still without a load on the elevator and stop at the end of the range.

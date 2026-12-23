@@ -5,8 +5,9 @@ Lighting rig: daylight sky through the windows (fuselage skin, window glass hidd
     contact shadows are already painted by cockpit_tex.py) -> atlas colour x f(irradiance)
   * shell (lining, floor, bulkhead, glareshield, pedestal / overhead / console bodies, seats, window frames ...): new
     lightmap UVs ('bake', smart projection + packing), albedo and irradiance baked -> one 4096^2 colour texture
-f(E) = clamp((E / E_ref)^0.50, 0.32, 1.08): a normalised light factor, so the realtime lights (sky IBL + cockpit fill)
-still shade the result.  Results: build/bake/*.jpg (the GLB references them).
+f(E) = clamp((E / E_ref)^0.62, 0.25, 1.10): a normalised light factor, so the realtime lights (sky IBL + cockpit fill)
+still shade the result.  On top of it the shell gets what use leaves behind: dark corners, bright worn edges, grain
+(wear()), and the vertex-coloured parts get the shade of their surroundings (vertex_shade()).  Results: build/bake/*.jpg (the GLB references them).
 """
 import math
 import os
@@ -15,6 +16,8 @@ import numpy as np
 import bpy
 import geo
 import cockpit_layout as CL
+import deck_finish
+from deck_finish import drop_faces, split_large, vertex_shade, wear, wear_material
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'build', 'bake')
@@ -182,7 +185,7 @@ def upsample(a, f):
 
 
 def light_factor(E, E_ref):
-    return np.clip(np.power(np.maximum(E, 0) / E_ref, 0.50), 0.32, 1.08)
+    return np.clip(np.power(np.maximum(E, 0) / E_ref, 0.62), 0.25, 1.10)
 
 
 def save_rgb(arr_srgb, path, quality=90):
@@ -264,94 +267,7 @@ def eye_points():
 
 
 def seen_faces(objs, blockers, step=0.028, ring=False):
-    """{object: bool per face}: faces turned towards one of the eye points with a free line to it from any of the sample points. The
-    samples lie at most about `step` apart; large faces also stay when a neighbour is seen (a gap can be narrower than that). ring: every
-    face stays that touches a seen one, even at a corner: for a surface that shows through slits, from places between the eye points."""
-    from mathutils import Vector
-    from mathutils.bvhtree import BVHTree
-    verts, polys = [], []
-    for o in blockers:
-        k = len(verts)
-        verts.extend(o.matrix_world @ v.co for v in o.data.vertices)
-        polys.extend(tuple(k + i for i in f.vertices) for f in o.data.polygons)
-    tree = BVHTree.FromPolygons(verts, polys)
-    eyes = eye_points()
-    result = {}
-    for o in objs:
-        me, M = o.data, o.matrix_world
-        N = M.to_3x3()
-        co = [M @ v.co for v in me.vertices]
-        seen = np.zeros(len(me.polygons), bool)
-        large = np.zeros(len(me.polygons), bool)
-        for f in me.polygons:
-            n = (N @ f.normal).normalized()
-            pts = [co[i] for i in f.vertices]
-            c = sum(pts, Vector()) / len(pts)
-            size = max((p - c).length for p in pts)
-            large[f.index] = size > 0.03
-            samples = [c] + [c.lerp(p, 0.93) for p in pts]
-            if size > 0.012:
-                samples += [c.lerp((pts[i] + pts[i - 1]) / 2, 0.95) for i in range(len(pts))]
-            if size > min(0.03, step):
-                m = min(int(size / step) + 1, 14)
-                for i in range(len(pts)):
-                    a, b = pts[i - 1] - c, pts[i] - c
-                    samples += [c + a * (u / m) + b * (v / m) for u in range(1, m) for v in range(0, m - u + 1)]
-            for e in eyes:
-                if n.dot(e - c) <= 0 and size < 0.03:
-                    continue
-                for p in samples:
-                    w = e - p
-                    if n.dot(w) <= 0:
-                        continue
-                    d = w.length
-                    if tree.ray_cast(p + n * 0.0004, w / d, d)[0] is None:
-                        seen[f.index] = True
-                        break
-                if seen[f.index]:
-                    break
-        shared = {}
-        for f in me.polygons:
-            for k in f.vertices if ring else f.edge_keys:
-                shared.setdefault(tuple(co[k].to_tuple(5)) if ring else k, []).append(f.index)
-        near = seen.copy()
-        for faces in shared.values():
-            if any(seen[i] for i in faces):
-                for i in faces:
-                    near[i] |= ring or large[i]
-        result[o] = near
-    return result
-
-
-def split_large(o, length):
-    """Cuts large faces down to about `length`, so that the hidden part of one can go. Narrow strips stay: they cost little."""
-    import bmesh
-    bm = bmesh.new()
-    bm.from_mesh(o.data)
-    wide = lambda: [f for f in bm.faces if f.calc_area() > 0.6 * length ** 2]
-    if wide():
-        for _ in range(8):
-            faces = wide()
-            if not faces:
-                break
-            bmesh.ops.triangulate(bm, faces=faces)
-            edges = {max(f.edges, key=lambda e: e.calc_length()) for f in wide()}
-            bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
-            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-        bm.to_mesh(o.data)
-        o.data.update()
-    bm.free()
-
-
-def drop_faces(o, drop):
-    import bmesh
-    bm = bmesh.new()
-    bm.from_mesh(o.data)
-    bm.faces.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(drop)[0]], context='FACES')
-    bm.to_mesh(o.data)
-    bm.free()
-    o.data.update()
+    return deck_finish.seen_faces(objs, blockers, eye_points(), step, ring)
 
 
 def cull_unseen(grp):
@@ -496,6 +412,18 @@ def bake(grp, samples=96):
     _log('shell irradiance')
     do_bake([whole], 'irr', 'bake', margin=8)
     irr_s = pixels(irr_im)
+    clear_targets()
+    use = wear_material()
+    whole.data.materials.clear()
+    whole.data.materials.append(use)
+    whole.data.polygons.foreach_set('material_index', np.zeros(len(whole.data.polygons), np.int32))
+    wear_im = new_image('shell_wear', SHELL_RES)
+    set_target([use], wear_im)
+    sc.cycles.samples = 4 if samples < 100 else 16
+    _log('shell wear')
+    select_only([whole])
+    bpy.ops.object.bake(type='EMIT', margin=8, uv_layer='bake', target='IMAGE_TEXTURES', use_clear=True)
+    worn = pixels(wear_im)
     bpy.data.objects.remove(whole, do_unlink=True)
     for o in shell:
         o.hide_render = False
@@ -512,7 +440,10 @@ def bake(grp, samples=96):
     grp['bake'] = dict(E_ref=E_ref)
     # shell texture
     f = light_factor(upsample(Es, SHELL_RES // IRR_RES), E_ref)
-    col = alb[..., :3] * (f * lamp_reach(shell, SHELL_RES))[..., None]
+    col = wear(alb[..., :3], worn) * (f * lamp_reach(shell, SHELL_RES))[..., None]
+    # Nearly neutral paint becomes exactly neutral: ETC1S rounds each channel to 5 bits, which made pink and green patches of it
+    grey, spread = lum(col)[..., None], (col.max(-1) - col.min(-1)) / np.maximum(col.max(-1), 1e-4)
+    col += (grey - col) * (1 - np.clip((spread - .05) / .06, 0, 1))[..., None]
     mask = alb[..., 3] > 0.5
     col[~mask] = 0.08
     save_rgb(lin_to_srgb(col), os.path.join(OUT, 'ck_shell.jpg'), 88)
@@ -531,6 +462,10 @@ def bake(grp, samples=96):
         if a == 'B':            # the overhead looks down: the game's sky light reaches it off the ground and the sea, bluer than the same paint in front
             _, x, y, w, h = CL.regions()['overhead']
             lin[CL.ATLAS - y - h:CL.ATLAS - y, x:x + w] *= OVERHEAD_WARMTH
+            for name in ('wall_capt', 'wall_fo'):      # upright below the window sill, yet it must stay readable
+                _, x, y, w, h = CL.regions()[name]
+                part = fa[CL.ATLAS - y - h:CL.ATLAS - y, x:x + w]
+                part[:] = 0.45 + 0.65 * part
         save_rgb(lin_to_srgb(lin * fa[..., None]), os.path.join(OUT, f'ck_panel{a}.jpg'), 90)
         em = bpy.data.images.load(os.path.join(TEX, f'ck_emit{a}.png'), check_existing=True)
         save_rgb(pixels(em)[..., :3], os.path.join(OUT, f'ck_emit{a}.jpg'), 85)
