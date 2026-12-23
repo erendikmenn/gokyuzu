@@ -55,8 +55,8 @@ function loadInto(t, url, fails = 0, rank = 0) {
     if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (desktop classes: BC7, a quarter of the memory)
       if (from[0] !== image.width) t.userData.downscaledFrom = from;
       t.flipY = flipY;
-      await compressInto(texOpts.renderer, encoder, t, image, texOpts.inFlight());
-      t.dispatchEvent({ type: 'groundready' });
+      // (encoding takes a while: a small copy that ends after the full-size picture has come must not replace it)
+      if (await compressInto(texOpts.renderer, encoder, t, image, texOpts.inFlight(), () => t.userData.gkRank === rank)) t.dispatchEvent({ type: 'groundready' });
       return;
     }
     // a bigger image than the one on the GPU: three.js allocated the texture's storage for the old size once

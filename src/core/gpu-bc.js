@@ -300,14 +300,16 @@ const STRIP = 512 * 1024;   // texels a frame
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 instead of an upload: in place, so nobody else
  * has to know. t's own colour space, flipY and sampling stay; an earlier, smaller picture of it is dropped when the new
- * one is there. image: a decoded picture (closed here). Resolves once t is ready to draw.
+ * one is there. image: a decoded picture (closed here). wanted(): asked when the picture is encoded; false (a better one is
+ * on its way or already there) leaves t alone. Resolves with t once it is ready to draw, else with null.
  */
-export async function compressInto(renderer, encoder, t, image, gentle = false) {
+export async function compressInto(renderer, encoder, t, image, gentle = false, wanted = null) {
   const w = image.width, h = image.height, levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
   const kind = t.colorSpace === THREE.SRGBColorSpace ? 'bc7s' : 'bc7', whole = await uploadPicture(renderer, image, t, gentle);
   const job = encoder.start(kind, [whole], { w, h, levels, gentle });
   await job.done;
   whole.dispose();
+  if (wanted && !wanted()) { job.free(); return null; }
   t.dispose();   // (its storage has another format or size)
   const c = compressedTexture(kind, w, h, levels);
   t.isCompressedTexture = true;

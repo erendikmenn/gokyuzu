@@ -2,7 +2,7 @@
 // nothing may mark them for a new upload (three would make an empty texture: black trees, black walls).
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { chainLayout, compressedTexture, blockEncoder, desktopEncoder } from '../src/core/gpu-bc.js';
+import { chainLayout, compressedTexture, blockEncoder, desktopEncoder, compressInto } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
 
 let bad = 0;
@@ -40,6 +40,25 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
   check('neither is marked for an upload', t.version === v[0] && a.version === v[1] && t.anisotropy === 8);
   const trees = fs.readFileSync(new URL('../src/world-sf/city_trees.js', import.meta.url), 'utf8');
   check('the trees use it for pictures that exist only on the card', /isCompressedTexture && !map\.source\.dataReady\) packed\.add/.test(trees) && /setAnisotropy\(ctx\.renderer, packed/.test(trees));
+}
+// 5. a small copy that is still being encoded when the full-size picture comes does not replace it
+{
+  const jobs = [], renderer = { initTexture() {} };
+  const encoder = { start(kind, from, { w }) { let end; const j = { w, copied: 0, freed: 0, done: new Promise((r) => { end = r; }), end: () => end(), copyTo() { j.copied++; }, free() { j.freed++; } }; jobs.push(j); return j; } };
+  const picture = (n) => ({ width: n, height: n, close() {} }), t = new THREE.Texture();
+  let rank = 0;
+  const small = compressInto(renderer, encoder, t, picture(1024), false, () => rank === 0);
+  await Promise.resolve();
+  rank = 1;
+  const full = compressInto(renderer, encoder, t, picture(2048), false, () => rank === 1);
+  await Promise.resolve();
+  jobs[1].end(); const first = await full;
+  jobs[0].end(); const second = await small;
+  check('the full-size picture stays', first === t && second === null && t.image.width === 2048 && jobs[1].copied === 1 && jobs[0].copied === 0, JSON.stringify([t.image, jobs]));
+  check('both jobs give their memory back', jobs[0].freed === 1 && jobs[1].freed === 1);
+  const plain = compressInto(renderer, encoder, new THREE.Texture(), picture(512));
+  await Promise.resolve(); jobs[2].end();
+  check('without the question every picture is taken', (await plain).image.width === 512);
 }
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('gpu-bc: ok');
