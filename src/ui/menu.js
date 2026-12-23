@@ -52,7 +52,7 @@ function controlRows(category) {
         const hit = SHORT.find(([re]) => re.test(label));
         if (!hit || found.has(hit[1])) continue;
         let keys = String(b.keys || '').split('·')[0].trim();
-        if (hit[1] === 'Art yakıcı') keys = '2× Shift';
+        if (hit[1] === 'Art yakıcı') keys = MENU_CONTROLS.fighter.find((r) => r[1] === hit[1])[0];   // (the throttle key of the platform)
         if (hit[1] === 'Tüm kontroller') keys = keys.split('/')[0].trim();
         found.set(hit[1], [keys, hit[1]]);
       }
