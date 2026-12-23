@@ -378,9 +378,16 @@ Players keep files in their browser cache, so every asset URL carries a content 
   - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off), `ac`; `off` adds `why` (pilot ·
     limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
     `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).
-  - `refuel` (src/refuel/runtime.js): `st` start · contact (the first of a refuelling) · end, `ac`, `sec` since the call, `as` 1 =
+  - `refuel` (src/refuel/runtime.js): `st` start · contact (the first of a refuelling) · end · no, `ac`, `sec` since the call, `as` 1 =
     the assisted pilot flew (end: the whole way), end also `why` full · quit · far · crash · ground · restart · other, `cn`
-    contacts, `lo` contacts lost.
+    contacts, `lo` contacts lost. Since 24 Dec 2026: start has `fu` fuel mode r real · u unlimited (a rehearsal: no fuel flows),
+    with real fuel `fl` the fuel left in % of the tanks (0 · 10 … 100, rounded down), and `dk` km to the tanker (0-2 · 2-5 · 5-10 ·
+    10-20 · 20+); end has with real fuel `tk` the fuel taken in % of the tanks (as `fl`; 0 = less than 10). `no` = the player asked
+    and could not have it, `why` (src/refuel/refusals.js): ac the aircraft cannot take fuel · ground · low (below 80 m) ·
+    mission (a mission, a dogfight or a followed challenge) · wait (the refuelling itself is still loading) · load (it or its
+    tanker could not be loaded); each reason once a flight, however often it is asked for. ac, ground, low and wait come from the key (F2):
+    the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
+    sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
