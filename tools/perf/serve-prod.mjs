@@ -13,7 +13,7 @@
 // by every connection, `down` kbit/s paced in 5 ms slices round-robin over the responses in flight, each response's
 // headers delayed by `lat` ms (like DevTools' request latency). Set per run: GET /__shape?down=9000&lat=60 (down=0: off).
 // usage: node tools/perf/serve-prod.mjs --root <dist dir> [--port 5443] [--br-binary glb,bin] [--no-compress] [--revalidate]
-//          [--origin-ms 150] [--policy deploy|deploy0] [--expire]
+//          [--origin-ms 150] [--policy deploy|deploy0] [--expire] [--loopback: this computer only]
 import http2 from 'node:http2';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -182,5 +182,5 @@ function readRange(file, start, end) {
   return buf;
 }
 server.on('sessionError', () => {});
-server.listen(port, () => console.log(`serve-prod: https://localhost:${port}/ root ${root} (h2, brotli text${brBinary.size ? ' + ' + [...brBinary].join(',') : ''}, policy ${policy}${expire ? ' (expiring)' : ''}${originMs ? `, origin ${originMs} ms` : ''})`));
-process.on('SIGUSR2', () => console.log(JSON.stringify(stats)));
+server.listen(port, argv.includes('--loopback') ? 'localhost' : undefined, () => console.log(`serve-prod: https://localhost:${port}/ root ${root} (h2, brotli text${brBinary.size ? ' + ' + [...brBinary].join(',') : ''}, policy ${policy}${expire ? ' (expiring)' : ''}${originMs ? `, origin ${originMs} ms` : ''})`));
+if (process.platform !== 'win32') process.on('SIGUSR2', () => console.log(JSON.stringify(stats)));

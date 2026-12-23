@@ -9,7 +9,7 @@
 // usage: node tools/perf/load.mjs [--base https://localhost:5443/] [--nets none,4g,slow3g] [--runs cold,warm]
 //          [--size 1920x1080] [--after 8000] [--timeout 900000] [--trace] [--tag name] [--direct f16:KSFO-28R]
 //          [--engine chromium|firefox|webkit] [--shaper cdp|server] [--extra '&device=integrated'] [--cpu 2]
-//          [--quality high|auto] [--dpr 1] [--touch] [--repeat n]
+//          [--quality high|auto] [--dpr 1] [--touch] [--repeat n] [--serve <dist dir>: starts serve-prod.mjs itself]
 // --engine firefox / webkit: Playwright's builds (Firefox has no KHR_parallel_shader_compile and no WEBGL_multi_draw, like
 //   Firefox on Windows); their network is shaped by serve-prod.mjs itself (--shaper server, the default there: GET
 //   /__shape before each run), since CDP's emulation exists in Chromium only. Bytes then come from the server's counters.
@@ -19,7 +19,10 @@
 import { newSilentPage } from '../qa/silent-page.mjs';
 import { chromium, firefox, webkit } from 'playwright';
 import fs from 'node:fs';
-import { execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import { free } from './win/free.mjs';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { GPU_ARGS, NETWORKS, arg, flag, save, OUT, sleep } from './lib.mjs';
@@ -49,7 +52,7 @@ if (/^https:\/\/(localhost|127\.0\.0\.1)[:/]/.test(base)) process.env.NODE_TLS_R
 // Chrome keeps no HTTP cache for origins with certificate errors, so --ignore-certificate-errors would make every "warm"
 // run cold: trust serve-prod's self-signed key by its SPKI hash instead (as WebPageReplay does).
 const certDir = arg('--certs', path.join(os.tmpdir(), 'gokyuzu-perf', 'certs'));   // same default as serve-prod.mjs
-const spki = fs.existsSync(`${certDir}/cert.pem`) ? execSync(`openssl x509 -in ${certDir}/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`, { encoding: 'utf8' }).trim() : null;
+const spki = fs.existsSync(`${certDir}/cert.pem`) ? crypto.createHash('sha256').update(new crypto.X509Certificate(fs.readFileSync(`${certDir}/cert.pem`)).publicKey.export({ type: 'spki', format: 'der' })).digest('base64') : null;
 
 function classify(url, type) {
   const u = url.replace(/^https?:\/\/[^/]+\//, '').split('?')[0];
@@ -287,6 +290,10 @@ async function flow(context, net, label) {
   return res;
 }
 
+// --serve <dist dir>: serve-prod.mjs for the time of this run (Windows: loopback only, the key made elsewhere: --certs)
+const served = arg('--serve') ? spawn(process.execPath, [fileURLToPath(new URL('./serve-prod.mjs', import.meta.url)), '--root', arg('--serve'), '--port', new URL(base).port || '443', '--certs', certDir, '--br-binary', 'glb,bin', '--loopback'], { stdio: 'inherit', windowsHide: true }) : null;
+if (served) for (let i = 0; i < 100 && !(await serverStats()); i++) await sleep(200);
+await free();
 const results = [];
 // a persistent profile (disk cache like a real browser): Playwright's default contexts are off-the-record with a small
 // in-memory HTTP cache that the 75+ MB of a flight evicts, which would make every "warm" run cold
@@ -296,7 +303,7 @@ for (let rep = 0; rep < repeat; rep++) for (const net of nets) {
   const ctxOpts = { viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, ignoreHTTPSErrors: engine !== 'chromium' };
   const context = engine === 'firefox' ? await firefox.launchPersistentContext(dir, { ...ctxOpts, firefoxUserPrefs: { 'webgl.force-enabled': true } })
     : engine === 'webkit' ? await webkit.launchPersistentContext(dir, ctxOpts)
-    : await chromium.launchPersistentContext(dir, { ...ctxOpts, args: [...GPU_ARGS, spki ? `--ignore-certificate-errors-spki-list=${spki}` : '--ignore-certificate-errors'] });
+    : await chromium.launchPersistentContext(dir, { ...ctxOpts, ...(process.platform === 'win32' ? { channel: 'chrome', headless: false } : {}), args: [...GPU_ARGS, spki ? `--ignore-certificate-errors-spki-list=${spki}` : '--ignore-certificate-errors'] });
   try {
     for (const run of runs) {
       if (run === 'expired') await sleep(2500);   // serve-prod --expire: every 1 s copy is stale now
@@ -309,3 +316,4 @@ for (let rep = 0; rep < repeat; rep++) for (const net of nets) {
 }
 if (shaper === 'server') await setShape('none');
 console.log(`saved ${OUT}/load-${tag}.json`);
+if (served) served.kill();

@@ -3,7 +3,7 @@
 // Every condition is written to disk at once as one JSON line and is skipped when the plan is started again, so a cut costs one condition.
 //   node tools/perf/survey.mjs --plan <plan.json> --out <results.jsonl> [--shots <dir>] [--only <regexp>] [--again]
 // plan: { base, browser: { channel, headed, flags: [] , profile: <dir> }, gpu: 'default' | 'high' | 'low', label, pages: [ page ] }
-// page: { id, map, spawn, aircraft, quality ('auto': the game's own choice), w, h, dpr, pr (pins the pixel ratio), extra: '&night=1', cpu, touch, init (a page script, for an experiment; its window.__note() is kept), poses: [ pose ] }
+// page: { id, base (another version than the plan's), map, spawn, aircraft, quality ('auto': the game's own choice), w, h, dpr, pr (pins the pixel ratio), extra: '&night=1', cpu, touch, init (a page script, for an experiment; its window.__note() is kept), poses: [ pose ] }
 // pose: { id, x, z, hdg, agl | alt (none: on the ground), v (m/s), cam, ms, burst (frames), gpu (ms), layers (frames), profile (ms), shot }
 // Per condition: the aircraft flies straight along the same line (its model's step is replaced, everything else is the game), and
 //   play   frames as they are drawn in play (the game's pacing, vertical sync): rate, percentiles, slow frames with their causes, processor share per process
@@ -130,10 +130,10 @@ const write = (o) => fs.appendFileSync(out, JSON.stringify(o) + '\n'); let faile
 for (const pg of plan.pages) {
   const poses = pg.poses.filter((p) => !done.has(`${pg.id}/${p.id}`) && (!only || only.test(`${pg.id}/${p.id}`))); if (!poses.length) continue;
   await free(); const t0 = Date.now(); let o = null;
-  const base = { label: plan.label, gpu: plan.gpu || 'default', host: WIN ? 'windows' : 'macmini', page: pg.id, map: pg.map, aircraft: pg.aircraft, want: pg.quality, w: pg.w, h: pg.h, dpr: pg.dpr || 1, pin: pg.pr || null, extra: pg.extra || '', cpuX: pg.cpu || 1 };
+  const base = { label: plan.label, gpu: plan.gpu || 'default', host: WIN ? 'windows' : 'macmini', page: pg.id, map: pg.map, aircraft: pg.aircraft, want: pg.quality, w: pg.w, h: pg.h, dpr: pg.dpr || 1, pin: pg.pr || null, extra: pg.extra || '', cpuX: pg.cpu || 1, ...(pg.base ? { base: pg.base } : {}) };
   try {
     o = await open(pg); const { page, root, log } = o, q = new URLSearchParams({ aircraft: pg.aircraft, spawn: pg.spawn, map: pg.map, telemetry: '0' }); if (pg.quality && pg.quality !== 'auto') q.set('quality', pg.quality); if (pg.pr) q.set('pr', pg.pr);
-    const tl = Date.now(); await page.goto(`${plan.base}${pg.page || 'index.html'}?${q}${pg.extra || ''}`, { waitUntil: 'commit' });
+    const tl = Date.now(); await page.goto(`${pg.base || plan.base}${pg.page || 'index.html'}?${q}${pg.extra || ''}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__game?.readyAt && window.__game.flight, null, { timeout: pg.timeout || 180000, polling: 100 }); const loadMs = Date.now() - tl;
     const readyAt = await page.evaluate(() => window.__game.readyAt); await page.waitForFunction(() => !window.__game.standIn && !window.__game.upgrade, null, { timeout: 60000, polling: 200 }).catch(() => {}); await page.evaluate(inPage);
     const load = await page.evaluate((rd) => { const e = performance.getEntriesByType('resource'), b = e.filter((x) => x.responseEnd <= rd); return { readyMs: Math.round(rd), requests: b.length, MB: +(b.reduce((a, x) => a + (x.transferSize || x.encodedBodySize || 0), 0) / 1048576).toFixed(1), links: window.__perf.links.filter((l) => l.t <= rd).length, compileMs: Math.round(window.__perf.frames.filter((f) => f.t <= rd).reduce((a, f) => a + f.compileMs, 0)) }; }, readyAt);
