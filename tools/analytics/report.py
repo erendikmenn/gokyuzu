@@ -2020,32 +2020,37 @@ def report_perf(beacons, visitors, min_n=5):
 
 
 def start_group(visitor, gpu):
-    """Row of report_start(): Windows with Chrome / Edge / Opera by card family, every other device by its system."""
+    """Row of report_start(): Windows with Chrome / Edge / Opera by card family (Arc with the Intel ones: most are built in), every
+    other device by its system."""
     if visitor['system'] != 'Windows' or visitor['browser'] not in ('Chrome', 'Edge', 'Opera'):
         return visitor['system'] + (' (başka tarayıcı)' if visitor['system'] == 'Windows' else '')
     g = gpu_family(gpu)
-    return 'Windows · ' + (g if g in ('Intel UHD / HD', 'Intel Iris') else 'ayrı kart' if g.startswith('NVIDIA') or g in ('AMD Radeon RX', 'Intel Arc')
+    return 'Windows · ' + (g if g in ('Intel UHD / HD', 'Intel Iris') else 'ayrı kart' if g.startswith('NVIDIA') or g == 'AMD Radeon RX'
                            else 'Intel (diğer)' if g.startswith('Intel') else g)
 
 
 def report_start(beacons, visitors, min_n=5):
     """The worst frame of the first two seconds of a page's first flight apart from the rest of its first 30 s (pl `m2` `w2`
-    `mr`). A group of fewer than min_n people is named nowhere: they go together, and are left out when still too few."""
+    `mr`; 0 = no frame measured there). A group of fewer than min_n people is named nowhere: they go together, and are left
+    out when still too few; a column that fewer have a figure for stays empty."""
     groups = defaultdict(list)
     for evs in beacons.values():
         v = visitors[evs[0][2]]
         gpu = next((q.get('gpu') for _, q, _ in evs if q.get('t') == 'open'), None)
-        if not v['who']:
-            groups[start_group(v, gpu)] += [(evs[0][2], *x) for _, q, _ in evs if q.get('t') == 'pl' and None not in (x := [num(q.get(k)) for k in ('m2', 'mr')] + [num(q.get('w2')) or 0])]
+        for q in [] if v['who'] else [q for _, q, _ in evs if q.get('t') == 'pl']:
+            x = {k: y for k in ('m2', 'w2', 'mr') if (y := num(q.get(k))) is not None and 0 <= y <= 1000}   # (longer ones are freezes: `fz`)
+            if 'm2' in x and 'mr' in x:
+                groups[start_group(v, gpu)].append((evs[0][2], x))
     few = lambda rows: len({r[0] for r in rows}) < min_n
     rest = [r for k in [k for k, rows in groups.items() if few(rows)] for r in groups.pop(k)]
     if not few(rest):
         groups['diğer (küçük gruplar birlikte)'] = rest
     if groups:
-        print('\nUçuşun ilk 2 saniyesi (en uzun kare, ms; oyun = o karede oyunun kendi işi; sonra = 2.–30. saniyenin en uzun karesi):')
+        print('\nUçuşun ilk 2 saniyesi (en uzun kare, ms; oyun = o karede kare döngüsünün kendi işi; sonra = 2.–30. saniyenin en uzun karesi):')
         print(f"  {'':<34}{'kişi':>6}{'sayfa':>7}{'ortanca':>9}{'p90':>6}{'100+ %':>8}{'oyun':>6}{'sonra':>7}{'100+ %':>8}")
     for k, rows in sorted(groups.items(), key=lambda kv: -len(kv[1])):
-        first, own, later = [r[1] for r in rows if r[1]], [r[3] for r in rows if r[1]], [r[2] for r in rows if r[2]]   # (0: left before a frame was measured there)
+        some = lambda k, of: [] if few(seen := [r for r in rows if r[1][of] and k in r[1]]) else [r[1][k] for r in seen]
+        first, own, later = some('m2', 'm2'), some('w2', 'm2'), some('mr', 'mr')
         long = lambda xs: f'{share(sum(x >= 100 for x in xs), len(xs)):.0f}' if xs else '-'
         print(f"  {k[:33]:<34}{len({r[0] for r in rows}):>6}{len(rows):>7}{med(first):>9}{med([pctile(first, .9)]):>6}{long(first):>8}{med(own):>6}{med(later):>7}{long(later):>8}")
 

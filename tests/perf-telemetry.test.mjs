@@ -76,7 +76,10 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   const start = (frames) => {
     let c = 1000, t = 1000;
     const p = createPerfProbe({ renderer: fakeRenderer(), state: { ...state }, meter: null, pacing, now: () => c });
-    for (const [n, interval, work, mode = 'flight'] of frames) for (let i = 0; i < n; i++) { t += interval; c = t + work; p.frame(t, mode, t, t + work / 2, c); }
+    for (const [n, interval, work, mode = 'flight', panels = 0] of frames) for (let i = 0; i < n; i++) {
+      t += interval; if (mode === 'map') { p.carry(t); continue; }
+      c = t + work; p.frame(t, mode, t, t + work / 2, c, true, panels);
+    }
     const { h30, m30, m2: a, w2, mr } = p.loadFields();
     return [h30, m30, a, w2, mr].join(' ');
   };
@@ -84,6 +87,8 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   eq('a late frame there with a short loop (the browser\'s), a shorter one later', start([[20, 16, 4], [1, 210, 4], [200, 16, 4], [1, 90, 60], [100, 16, 4]]), '2 210 210 4 90');
   eq('the later one is the longer', start([[20, 16, 4], [1, 70, 66], [1, 16, 4], [200, 16, 4], [1, 130, 4], [20, 16, 4]]), '2 130 70 4 130');
   eq('the work is the one before the late frame', start([[20, 16, 4], [1, 16, 180], [1, 190, 4], [200, 16, 4]]), '1 190 190 180 16');
+  eq('displays drawn between the two frames are the loop\'s work', start([[20, 16, 4], [1, 120, 4, 'flight', 90], [200, 16, 4]]), '1 120 120 94 16');
+  eq('right after the big map the work is unknown', start([[20, 16, 4], [30, 16, 0, 'map'], [1, 120, 4], [200, 16, 4]]), '1 120 120  16');
   eq('the border lies at 2 s after the first frame', start([[1, 16, 4], [119, 16, 4], [1, 80, 4], [1, 90, 4]]), '2 90 80 4 90');
   eq('a page left within two seconds has no rest', start([[60, 20, 4]]), '0 20 20 4 0');
   eq('a freeze is no frame here (fz)', start([[20, 16, 4], [1, 1500, 4], [100, 16, 4]]), '0 16 16 4 16');

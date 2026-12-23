@@ -391,8 +391,8 @@ for k in range(6):
     first_seconds(k, 'Intel UHD Graphics 620', m2=str(100 + 40 * k), w2=str(10 + k), mr=('0', '40', '50', '60', '110', '120')[k], pages=2)
 for k in range(10, 15):
     first_seconds(k, 'NVIDIA GeForce RTX 3060' if k < 13 else 'AMD Radeon RX 6600', m2='90', w2='80', mr='120')
-for k in range(20, 24):
-    first_seconds(k, 'Intel Iris Xe Graphics')
+for k in range(20, 24):   # (four people, eight pages)
+    first_seconds(k, 'Intel Iris Xe Graphics', pages=2)
 first_seconds(30, 'Intel Iris Xe Graphics', m2=None)       # a build from before the field
 first_seconds(31, 'Intel UHD Graphics 620', ua=UA_TEST, m2='999')
 def start_text():
@@ -412,7 +412,21 @@ check('first two seconds: every discrete card in one row', row('ayrı kart') == 
 check('first two seconds: four people with Iris are not named, nor is the test browser', 'Iris' not in text and 'diğer' not in text and '999' not in text, text)
 first_seconds(40, 'AMD Radeon(TM) Graphics')
 text = start_text()
-check('first two seconds: small groups together once they are five people', row('diğer (küçük gruplar birlikte)') and row('diğer (küçük gruplar birlikte)')[:2] == ['5', '5'] and 'Iris' not in text and 'APU' not in text, text)
+check('first two seconds: small groups together once they are five people', row('diğer (küçük gruplar birlikte)') and row('diğer (küçük gruplar birlikte)')[:2] == ['5', '9'] and 'Iris' not in text and 'APU' not in text, text)
+rows_out.clear()
+for k in range(60, 66):   # six people, but one with a frame in the first seconds and one with a later one: their own figures are nobody's business
+    first_seconds(k, 'Intel UHD Graphics 620', m2='187' if k == 60 else '0', w2='23', mr='431' if k == 61 else '0')
+text = start_text()
+check('first two seconds: a column fewer than five people have a figure for stays empty', row('Intel UHD / HD') == ['6', '6'] + ['-'] * 6, text)
+rows_out.clear()
+for k in range(70, 75):   # Edge; Arc stands with Intel; no own work known; impossible values are no frames
+    first_seconds(k, 'Intel(R) Arc(TM) 140V GPU (16GB)', ua=UA_WIN + '%20Edg/131.0.0.0', m2='150', w2='', mr='70')
+for k, bad in enumerate(('1e30', '-50', 'abc', 'nan', '1001')):
+    first_seconds(80 + k, 'Intel(R) Arc(TM) 140V GPU (16GB)', m2=bad)
+text = start_text()
+check('first two seconds: Edge and Arc in the Intel row, own work unknown = empty, impossible values left out',
+      row('Intel (diğer)') == ['5', '5', '150', '150', '100', '-', '70', '0'], text)
+check('first two seconds: the report prints the table', 'report_start(beacons, visitors)' in Path(R.__file__).read_text(encoding='utf-8').split('def main')[1])
 rows_out.clear()
 first_seconds(50, 'Intel UHD Graphics 620', m2=None)
 check('first two seconds: builds before the field: no section', start_text() == '')
