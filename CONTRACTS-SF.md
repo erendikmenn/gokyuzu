@@ -455,7 +455,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     back at the same quality: taken in the background (`wb` bit 1; the page waits for the player) or in the menu with nothing loaded (`wl=menu`, no bit 1). Nothing is lowered then (the fourth within 30 min is; with
     site data blocked, where nobody can count, every one is). The way back is in the address (`resume=1`, `gfx=1`, `quality`, `pr`; `gfx=1` marks them as ours) and leaves it once the flight is on; the lasting limit is
     localStorage `gokyuzu.gpuCap` (`v: 2`, since 23 Dec 2026: on phones and tablets the older ones, set by losses in the background too, are not read).
-    The game's own page changes go through `goTo` (src/core/leave.js), which replaces the page: one left by a link is kept whole by Safari, with everything it has on the card. `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
+    The game's own page changes go through `goTo` (src/core/leave.js), which replaces the page: one left by a link is kept whole by Safari, with everything it has on the card. The page starts again once the browser has given the context back, or after six seconds in front of the player: `ev=reload` `bk` 1 = it was back, 0 = it was not. `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
     the loss (sessionStorage `gokyuzu.loss`, a time only, removed when read); a loss without one = the player did not come back.
     Beacon size in a real flight: hb 490 B, pl ≈ 135 B, dev ≈ 165 B;
     worst case hb 1029 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame
