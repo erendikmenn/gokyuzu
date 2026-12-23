@@ -171,4 +171,23 @@ export const MISSIONS = [
     daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 8 + Math.round(r() * 6) }; },
     dailyNote: (p) => `Pist ${p.rw}`,
   },
+  {
+    id: 'tr-baskent', title: 'Başkent seferi', aircraft: 'a320neo', minutes: 40, level: 2, teaches: 'Tam sefer: kalkış, otopilotla rota, yaklaşma ve iniş',
+    brief: 'İstanbul Havalimanı\'ndan Ankara Esenboğa\'ya tam bir sefer, kuş uçuşu {km} km. Rota ve yaklaşma hazır: kalk, takımı topla ve otopilotu aç. İnişi otopilota bırakabilir ya da son yaklaşmada elle alabilirsin. Uzun bir uçuş: yaklaşık 40 dakika.',
+    goal: 'İstanbul\'dan kalk, Esenboğa\'ya in.',
+    params: { rw: '16R' },
+    build: (p) => ({
+      start: { runway: `LTFM ${p.rw}` }, destination: 'LTAC',
+      text: { km: groundKm(end(`LTFM ${p.rw}`), end('LTAC 03R')) },
+      objectives: [
+        { type: 'altitude', min: 10000 * FT, label: 'Kalk ve 10.000 ft\'e tırman' },
+        { type: 'land', airports: ['LTAC'], minStars: 1, label: 'Esenboğa\'ya in' },
+      ],
+      limit: 4800,
+      score: { base: 1000, landing: 20 },
+      stars: 'landing',
+    }),
+    daily: (r) => ({ rw: ['16R', '34L', '35R'][Math.floor(r() * 3)] }),
+    dailyNote: (p) => `Kalkış pisti ${p.rw}`,
+  },
 ];

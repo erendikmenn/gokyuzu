@@ -91,6 +91,11 @@ export function createMissionRuntime(plan, ctx) {
     // route for the NAV autopilot (bay tour): the gates as waypoints, flown from the start position
     // (each point at the mission's routeKt: a helicopter's NAV would pick its cruise, too fast for the rings)
     setMissionRoute(ctx.navRoute, mission, st);
+    // a whole flight (`destination`): the map plans the way there with its climb, cruise and approach
+    if (mission.destination && ctx.navRoute && ctx.map?.module?.startRoute) {
+      const [airport, runway] = String(mission.start.runway || '').split(' ');
+      ctx.map.module.startRoute(ctx.navRoute, world.runways, { ...plan.spawn, airport, runway }, mission.destination, cat, world);
+    }
     startFlight(f, mission, st, world);
     // mission props (the SAR boat): on the water / ground under them, for the whole run (markers.clear keeps them)
     if (markers.setProps) markers.setProps((mission.props || []).map((p) => ({ ...p, y: Math.max(0, groundAt(p.x, p.z)) })));   // (sea level 0)

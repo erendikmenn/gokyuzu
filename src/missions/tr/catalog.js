@@ -3,6 +3,7 @@
 //   build(params) → { start, objectives, limit?, score, stars, route?, routeKt?, failures?, props?, weather?, sun?, systems?, … }
 //     sun      { el, az } degrees: the mission's own sun (sunrise, evening); without it the map's day
 //     air      { haze, snowLine }: its own air and snow (haze: times the day's; snowLine: metres, terrain-material.js)
+//     destination 'LTAC': a whole flight; the map plans the autopilot's route to that airfield with the approach
 //     systems  ['air', 'combat', 'rescue', 'show', 'snow', 'sound']: what it needs beyond objectives (src/missions/systems/index.js)
 //   night: true · livery: '<id>' the paint it is flown in ('' = the plain one) · noFlares: true
 //   tribute: { line, date, share? }   a commemorative flight: no score, stars, time limit or "başarısız"; the run ends with this

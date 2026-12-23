@@ -132,5 +132,15 @@ await part('erzurum', async () => {
 
 await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air and falling snow', m.air.haze > 100 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
 
+// 39 · İstanbul to Ankara on the autopilot's route
+await part('baskent', async () => {
+  const world = trWorld({ fields: ['LTFM', 'LTAC'] });
+  for (const rw of ['16R', '34L', '35R']) {
+    const st = {}; let on = false, top = 0;
+    const r = await flyMission('tr-baskent', { world, params: { rw }, secs: 4800, pilot: (f, inp) => { if (liftOff(f, inp, st, { climb: 13 }) && !on) { on = true; f.command('autopilot'); } top = Math.max(top, f.altitude); } });
+    check(`Başkent seferi from ${rw}: the autopilot flies the route to the end`, r.result.ok && r.result.stars >= 2 && r.card.runway.startsWith('LTAC') && buildMission('tr-baskent').limit > r.result.time * 1.4 && r.low.free > 100, `${brief(r)}, cruise ${Math.round(top)} m`);
+  }
+});
+
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);
