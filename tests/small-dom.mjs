@@ -100,6 +100,8 @@ class SmallNode extends Target {
       const w = on === void 0 ? !this.contains(c) : !!on;
       w ? this.add(c) : this.remove(c);
       return w;
+    }, [Symbol.iterator]() {
+      return this._g()[Symbol.iterator]();
     } };
   }
   get children() {
@@ -156,6 +158,17 @@ class SmallNode extends Target {
       this.parentNode = null;
     }
   }
+  replaceChildren(...a) {
+    this.textContent = "";
+    this.append(...a);
+  }
+  cloneNode(deep) {
+    const n = new SmallNode(this.tagName);
+    n.className = this.className; n._t = this._t; n._a = { ...this._a }; n.dataset = { ...this.dataset };
+    if (this.id) n.id = this.id;
+    if (deep) for (const c of this.childNodes) n.appendChild(c.cloneNode(true));
+    return n;
+  }
   get textContent() {
     return this._t + this.childNodes.map((n) => n.textContent).join("");
   }
@@ -190,6 +203,7 @@ class SmallNode extends Target {
   }
   removeAttribute(k) {
     delete this._a[k];
+    if (k === "class") this.className = "";
   }
   hasAttribute(k) {
     return k in this._a;
@@ -247,6 +261,10 @@ class SmallNode extends Target {
     return [];
   }
   scrollIntoView() {
+  }
+  scrollTo() {
+  }
+  scrollBy() {
   }
   focus() {
     document.activeElement = this;
