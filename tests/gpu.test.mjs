@@ -248,6 +248,15 @@ check('crashed flight is not snapshotted', (() => { const C = makeState(); C.fli
   check('UH-60 hold resumed with an unselected route (lnav off): cruise, route on the map, altitude ±5 m and heading ±2° for 30 s',
     h.mode === 'cruise' && h.pts === 2 && Math.abs(h.alt - 350) < 5 && h.dh < 2 && !h.crashed,
     `mode ${h.mode}, points ${h.pts}, alt ${h.alt.toFixed(1)} m, Δhdg ${h.dh.toFixed(1)}°`);
+  // standing in the air when the picture went: standing there again (it was sent off at 30 m/s)
+  for (const y of [16, 184]) for (const ap of [null, { lnav: false, altitude: y, heading: 0, speed: 0 }]) {
+    const f = createHelicopterModel(hspec, {}); const navRoute = createRoute(); f.setRoute(navRoute); f.reset({ x: 0, z: 0, heading: 0 }, flat);
+    applyResume({ flight: f, world: flat, navRoute }, { v: 1, x: 0, z: 0, y, heading: 0, speed: 0, onGround: false, spawn: 's', aircraft: 'uh60', throttle: NaN, ap, route: null }, {});
+    const v0 = f.airspeed, inp = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: f.pendingThrottle };
+    for (let i = 0; i < 10 * 60; i++) f.step(1 / 60, inp, flat);
+    const away = Math.hypot(f.position.x, f.position.z);
+    check(`UH-60 resumed in a hover at ${y - 4} m, ${ap ? 'held' : 'by hand'}: still there after 10 s`, v0 < 1 && away < 15 && !f.crashed, `${v0.toFixed(1)} m/s, ${away.toFixed(1)} m away`);
+  }
   check('UH-60 resumed with LNAV: nav', n.mode === 'nav' && n.pts === 2 && !n.crashed, `mode ${n.mode}, points ${n.pts}`);
 }
 

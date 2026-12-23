@@ -43,6 +43,7 @@ export function flightSnapshot(state) {
     ...(state.livery && state.livery.spec ? { livery: state.livery.spec.id } : {}),   // display liveries (src/aircraft/livery.js)
     ...(state.night ? { night: 1 } : {}),   // a night flight comes back at night (the menu's "Gece", a night mission)
     ...(state.fuelUnlimited ? { fuelUnlimited: 1 } : {}),   // the menu's "Sınırsız yakıt" stays on
+    ...(state.paused ? { paused: 1 } : {}),   // left paused, back paused
     ...(state.refuelUsed ? { refuelUsed: 1 } : {}),   // a resumed pickup flight stays unranked
     ...(state.mission || state.missionResumed ? { mi: 1 } : {}),   // a mission flight (it comes back as free flight; the statistics keep it a mission)
     x: r1(f.position.x), y: r1(f.position.y), z: r1(f.position.z),
@@ -105,12 +106,12 @@ export function withoutRecovery(search) {
  *  quality in the address is all that keeps a card that fails every time from starting over for ever. */
 export const staleRecovery = (params, resume) => params.get('resume') === '1' && !resume && tabRemembers();
 
-/** Start definition for flight.reset / the world focus. */
-export function resumeStart(s) {
+/** Start definition for flight.reset / the world focus. `hovers`: a helicopter, it may stand still in the air. */
+export function resumeStart(s, hovers = false) {
   const heading = fin(s.heading) * DEG;
   return s.onGround
     ? { id: s.spawn, x: s.x, z: s.z, heading }
-    : { id: s.spawn, x: s.x, z: s.z, heading, altitude: s.y, speed: Math.max(30, fin(s.speed, 80)) };
+    : { id: s.spawn, x: s.x, z: s.z, heading, altitude: s.y, speed: Math.max(hovers ? 0 : 30, fin(s.speed, hovers ? 0 : 80)) };
 }
 
 /**
@@ -119,7 +120,7 @@ export function resumeStart(s) {
  */
 export function applyResume(state, s, { input } = {}) {
   const f = state.view || state.flight, world = state.world;   // sim split: reset / autopilot through the FlightView's commands
-  const start = resumeStart(s);
+  const start = resumeStart(s, f.spec?.category === 'helicopter');
   const fixedWing = typeof f.command === 'function' && f.spec && f.spec.category !== 'helicopter';
   const opts = fixedWing && !s.onGround ? {
     approach: false, flapIndex: s.flaps, gearDown: !!s.gear,
