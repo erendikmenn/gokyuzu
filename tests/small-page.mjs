@@ -131,10 +131,12 @@ export async function openPage(search = '', { store = {}, session = {}, files = 
     if (!net.down && rel && !/^assets\//.test(rel) && ![...net.files.keys()].some((k) => rel.endsWith(k)) && fs.existsSync(new URL(rel, ROOT))) { net.log.push(u.href); await new Promise(setImmediate); return new Response(fs.readFileSync(new URL(rel, ROOT))); }
     return made(u.href, o);
   };
+  // (on a real page the window is the global object: what the game puts on one is on the other)
+  for (const k of ['__game']) Object.defineProperty(globalThis, k, { configurable: true, get: () => w[k], set: (v) => { w[k] = v; } });
   const page = {
     window: w, document: d, left, cards, frames: 0,
     get session() { return Object.fromEntries(tab); },
-    get game() { return w.__game || globalThis.__game; },
+    get game() { return w.__game; },
     /** `s` seconds of the page: `hz` frames in each. */
     async fly(s, hz = 30) { for (let k = Math.round(s * hz); k > 0; k--) await page.frame(1 / hz); },
     async frame(dt = 1 / 30) { await seconds(dt); const now = frames.splice(0); page.frames++; for (const f of now) f(performance.now()); },
