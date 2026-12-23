@@ -311,6 +311,7 @@ export async function createCity(ctx, options = {}) {
     g.setAttribute('position', index ? new THREE.BufferAttribute(new Float32Array(9), 3) : a);
     if (index) g.setIndex(a);
     g.setDrawRange(0, 3);
+    g.boundingSphere = new THREE.Sphere();   // (three would work it out for its draw order, from all of the buffer: 11-17 ms)
     warmDraw(new THREE.Mesh(g, material));
     if (index) g.index = null; else g.deleteAttribute('position');   // (the batch's own: not deleted with this geometry)
     g.dispose();
