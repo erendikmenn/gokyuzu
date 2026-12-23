@@ -67,6 +67,14 @@ else {
   MISSIONS.length = count;
 }
 
+// what spoils a flight that reached its end
+{
+  const { faults, line } = await import('../tools/missions/fly.mjs'), R = { id: 'x', skill: 'good', hands: 'pad', device: 'desktop', result: { ok: true, stars: 3, score: 1, time: 10 } };
+  check('a clean flight has no faults', !faults(R) && line(R).startsWith('PASS'));
+  check('an error in the console is a fault', line({ ...R, errors: ['[pageerror] x'] }).startsWith('FAULT'));
+  check('something over the picture is a fault', /gkl over the picture 0–9 s, blurs it/.test(line({ ...R, over: { 'div.gkl': { from: 0, to: 9, blur: true } } })));
+}
+
 // the browser tool gets as far as its scenes (fly.mjs and scenes.mjs import each other: once they waited for each other, and every scene ended without a word)
 {
   const out = mkdtempSync(`${tmpdir()}/fly-`), r = spawnSync(process.execPath, [new URL('../tools/missions/fly.mjs', import.meta.url).pathname, '--out', out, '--do', 'menu', 'no such mission'], { encoding: 'utf8', timeout: 20000 });
