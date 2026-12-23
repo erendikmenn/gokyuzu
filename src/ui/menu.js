@@ -611,13 +611,19 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const duelBtn = el('button', 'gkm-duel', topR);
     duelBtn.type = 'button';
     duelBtn.setAttribute('aria-haspopup', 'dialog');
-    duelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18Q11 18 13 10T21 4M16 2l5 2-1 5M3 6q4 0 7 4m4 6 7 5m-1-6 1 6-6 0"/></svg>Dogfight';
+    duelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18Q11 18 13 10T21 4M16 2l5 2-1 5M3 6q4 0 7 4m4 6 7 5m-1-6 1 6-6 0"/></svg>';
+    const duelText = el('span', null, duelBtn, 'Dogfight');
+    let duelComing = false;
     duelBtn.addEventListener('click', async () => {
-      if (closed || shared.modalOpen) return;
-      shared.modalOpen = true;
+      if (closed || shared.modalOpen || duelComing) return;
+      // (its code may take seconds on a bad connection: the menu goes on meanwhile, and whatever window is open by then stays alone)
+      duelComing = true; let opened = false, failed = false;
+      const wait = setTimeout(() => { duelText.textContent = 'Yükleniyor…'; }, 300);
       try {
         const { chooseMatch } = await loadCode(() => import('../duel/lobby.js'));
-        if (closed) return;
+        clearTimeout(wait); duelText.textContent = 'Dogfight';
+        if (closed || shared.modalOpen) return;
+        shared.modalOpen = opened = true;
         const selection = await chooseMatch({ map:mapId, city:currentSpawn()?.city, aircraft:currentAircraft()?.id, night, touch });
         if (!selection || closed) return;
         const jet = list.find(a => a.id === selection.aircraftId);
@@ -631,8 +637,11 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         resolve(result);
       } catch (e) {
         console.warn('[duel] menu',e);
-        duelBtn.textContent = 'Tekrar dene';
-      } finally { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
+        failed = true; duelText.textContent = 'Tekrar dene';
+      } finally {
+        clearTimeout(wait); duelComing = false; if (!failed) duelText.textContent = 'Dogfight';
+        if (opened) { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
+      }
     });
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
     ctrlBtn.type = 'button';
@@ -1227,14 +1236,16 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       setTimeout(() => root.remove(), 600);
       resolve(result);
     }
+    let mounting = 0;
     function mountMissionsFor(id) {
+      const n = ++mounting;
       if (shared.missionsMenu && shared.missionsMenu.destroy) shared.missionsMenu.destroy();
       shared.missionsMenu = null;
       loadCode(() => import(new URL('./missions-menu.js', import.meta.url).href))
         .then(async (m) => {
           const runways = await mapRunways();
           const catalog = await m.loadMenuMissions(id, runways);   // (a map without missions yet: no entry)
-          if (!closed && id === mapId && catalog) {
+          if (!closed && n === mounting && catalog) {   // (the last one asked for: a lost file may come late, after another map and back)
             shared.missionsMenu = m.mountMissions({ root, brand: strip, foot, container, touch, catalog, runways,
               start: (sel) => (sel && sel.free ? startFree(sel) : startMission(sel)) });   // (free: retention's free-flight challenges)
           }
