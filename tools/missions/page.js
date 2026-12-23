@@ -11,7 +11,7 @@
     performance.now = () => clock;
     window.requestAnimationFrame = (cb) => raf((ts) => { if (ts !== last) { last = ts; clock += cfg.dt * 1000; } cb(clock); });
   }
-  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], strip: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
+  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], strip: {}, over: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
   const G = () => window.__game;
 
   // what the mission puts into the scene, told from the caller's file
@@ -25,7 +25,7 @@
     F.stop?.(); F.samples.length = F.events.length = F.frames.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
     const head = F.head = P.createPilot({ skill, seed, spec, category: spec.category }); P.addSystems(head);
     const hand = F.hand = P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
-    let look = null, w = null, tick = 0;
+    let look = null, w = null, tick = 0, looks = 0;
     F.stop = () => { on = false; hand.letGo(); };
     const step = () => {
       if (!on) return; requestAnimationFrame(step);
@@ -42,7 +42,7 @@
         w = look(f, rt, dt); const want = head.step(w, dt); hand.move(want); hadHands = true;
         const pf = window.__perf?.frames; if (pf) { const q = pf[pf.length - 1]; if (q && q.i !== tick) { tick = q.i; F.frames.push([d.t, +q.cpu.toFixed(1), +q.dt.toFixed(1), q.linkCount || 0, Math.round((q.upBytes || 0) / 1024), q.draws || 0]); if (q.linkCount && F.made.length < 40) F.made.push([d.t, ...whose(g, q.linkCount)]); } }
         const s = F.samples, l = s[s.length - 1];
-        if (d.t - (F.stripAt ?? -9) >= 1) { F.stripAt = d.t; strip(); }
+        if (d.t - (F.stripAt ?? -9) >= 1) { F.stripAt = d.t; strip(); if (++looks % 3 === 1) over(d.t); }
         if (!l || d.t - l[0] >= 0.5) s.push([d.t, w.x, w.y, w.z, w.hdg, w.pitch, w.roll, w.kt, w.agl, w.vy, want.pitch, want.roll, want.lever ?? -1, rt.objectives.indexOf(rt.objective)].map((v) => +(+v).toFixed(2)));
       } else if (hadHands) { hand.letGo(); hadHands = false; }
     };
@@ -61,6 +61,21 @@
     const o = document.querySelector('.gkq-obj'), p = document.querySelector('.gkq-prog'); if (!o || !o.clientWidth) return;
     const lines = Math.round(o.clientHeight / (parseFloat(getComputedStyle(o).lineHeight) || 18)), over = o.scrollWidth > o.clientWidth + 1, a = o.textContent, box = o.closest('.gkq-strip')?.getBoundingClientRect(), r = p?.getBoundingClientRect(), out = r && r.width && box && (r.right > box.right + 1 || r.left < box.left - 1);
     if ((lines > 2 || over || out) && !(F.strip[a]?.lines >= lines)) F.strip[a] = { lines, over, out: !!out, with: p?.textContent || '' };
+  };
+  /** Layers over more than 80 % of the screen while flying that blur it or tint it: a loading screen left standing, a card nobody closed, a class name used twice.
+   *  A frame around the edges (the aircraft's own warning light) has a clear middle and does not count: a gradient is not a tint. */
+  const over = (t) => {
+    const W = innerWidth, H = innerHeight;
+    const go = (e) => {
+      const c = getComputedStyle(e); if (c.display === 'none' || +c.opacity < 0.03) return;
+      const r = e.getBoundingClientRect(), w = Math.min(r.right, W) - Math.max(r.left, 0), h = Math.min(r.bottom, H) - Math.max(r.top, 0);
+      if (w > 0 && h > 0 && w * h > 0.8 * W * H && c.visibility !== 'hidden' && e.tagName !== 'CANVAS' && e !== document.body) {
+        const blur = (c.backdropFilter || c.webkitBackdropFilter || 'none') !== 'none', a = c.backgroundColor.match(/rgba?\([^)]*?(?:[,/]\s*([\d.]+)\s*)?\)$/), k = a ? (/^rgb\(/.test(c.backgroundColor) && !c.backgroundColor.includes('/') ? 1 : +(c.backgroundColor.match(/[\d.]+(?=\)$)/) || [0])[0]) : 0;
+        if (blur || k > 0.03) { const n = `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}${typeof e.className === 'string' && e.className ? `.${e.className.trim().replace(/\s+/g, '.')}` : ''}`, o = F.over[n] ||= { from: t, blur, tint: +(k * c.opacity).toFixed(2), n: 0 }; o.to = t; o.n++; }
+      }
+      for (const x of e.children) go(x);
+    };
+    for (const e of document.body.children) if (!e.contains(G()?.renderer?.domElement) || e.tagName !== 'CANVAS') go(e);
   };
   /** The programs linked last and what is drawn with them: 'MeshStandardMaterial apron (airport/LTAC)'. */
   const whose = (g, n) => g.renderer.info.programs.slice(-n).map((p) => {
@@ -83,7 +98,7 @@
   F.report = () => {
     const q = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : null, c = F.frames.map((f) => f[1]).sort((a, b) => a - b), d = F.frames.map((f) => f[2]).sort((a, b) => a - b);
     const g = G(), mem = performance.memory;
-    return { events: F.events, says: F.says, strip: F.strip, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
+    return { events: F.events, says: F.says, strip: F.strip, over: F.over, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
       worst: F.frames.slice().sort((a, b) => b[1] - a[1]).slice(0, 8), links: F.frames.reduce((s, f) => s + f[3], 0), linkAt: F.frames.filter((f) => f[3]).slice(0, 12).map((f) => [f[0], f[3]]), made: F.made },
     mission: { cpu: F.cpu.n ? +(F.cpu.mission / F.cpu.n).toFixed(3) : 0, max: +F.cpu.max.toFixed(1) }, programs: g.renderer?.info?.programs?.length, geometries: g.renderer?.info?.memory?.geometries, textures: g.renderer?.info?.memory?.textures, heap: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, realSec: F.t0real ? +((real() - F.t0real) / 1000).toFixed(1) : null };
   };

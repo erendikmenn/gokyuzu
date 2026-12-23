@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch } from '../perf/lib.mjs';
-import { DEVICES } from './fly.mjs';
+import { DEVICES, missed } from './fly.mjs';
 
 const O = { base: 'http://localhost:5206/', out: 'missions-out', map: 'tr', device: 'desktop' }, what = [];
 for (let i = 2; i < process.argv.length; i++) { const a = process.argv[i]; if (a.startsWith('--')) O[a.slice(2)] = process.argv[++i]; else what.push(a); }
@@ -19,7 +19,9 @@ async function menu(day) {
   if (day) await page.addInitScript((to) => { const D = Date, off = to - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }, Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6), 9));
   await page.goto(`${O.base}?map=${O.map}&telemetry=0${dev.q}`, { waitUntil: 'load', timeout: 120000 });
   if (/just a moment|attention required|bir dakika/i.test(await page.title())) throw new Error('the site asks for a check (Cloudflare); not passed');
-  await page.locator('.gkmm-eb.daily').waitFor({ state: 'visible', timeout: 120000 }); return L;
+  await page.locator('.gkmm-eb.daily').waitFor({ state: 'visible', timeout: 120000 });
+  await page.waitForTimeout(700); const ok = page.locator('.gkr-news button', { hasText: 'Tamam' }).first(); if (await ok.isVisible()) { await ok[dev.hasTouch ? 'tap' : 'click'](); await page.locator('.gkr-news').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {}); }   // (what is new, read once)
+  return L;
 }
 const hit = (page, sel) => (dev.hasTouch ? page.locator(sel).first().tap() : page.locator(sel).first().click());
 const shot = (page, name) => page.screenshot({ path: path.join(O.out, `${name}${tag}.jpg`), type: 'jpeg', quality: 80 });
@@ -34,13 +36,13 @@ async function day(d) {
     const t = await page.evaluate(() => ({ title: document.querySelector('.gkmm-det h3').textContent, k: document.querySelector('.gkmm-det .k').textContent, card: document.querySelector('.gkmm-day').innerText.replace(/\n/g, ' · ') })), cut = await page.evaluate(cuts, '.gkmm-det'); await shot(page, `menu-${d}`);
     await hit(page, '.gkmm-go'); await page.waitForFunction(() => window.__game?.readyAt && document.querySelector('.gkq-back.on .gkq-card') && !document.querySelector('.gkl'), null, { timeout: 240000, polling: 200 }); await page.waitForTimeout(500);
     const b = await page.evaluate(() => ({ text: document.querySelector('.gkq-card').innerText, id: window.__game.mission.def?.id, day: window.__game.mission.def?.day })); await shot(page, `brief-${d}`);
-    const p = []; if (t.title !== m.title) p.push(`the menu says "${t.title}", not "${m.title}"`); if (!b.text.includes(m.title)) p.push('the briefing is another mission\'s'); if (b.id && b.id !== id) p.push(`runs ${b.id}`); if (cut.length) p.push(`cut off: ${cut.join(' | ')}`); if (!b.text.includes('Günün görevi') && !/GÜNÜN GÖREVİ/.test(b.text)) p.push('the briefing does not say "Günün görevi"'); p.push(...L.log.errors.slice(0, 3), ...L.log.http.filter((x) => !/\/api\/|_e\b|favicon/.test(x)).slice(0, 3));
+    const p = []; if (t.title !== m.title) p.push(`the menu says "${t.title}", not "${m.title}"`); if (!b.text.includes(m.title)) p.push('the briefing is another mission\'s'); if (b.id && b.id !== id) p.push(`runs ${b.id}`); if (cut.length) p.push(`cut off: ${cut.join(' | ')}`); if (!b.text.includes('Günün görevi') && !/GÜNÜN GÖREVİ/.test(b.text)) p.push('the briefing does not say "Günün görevi"'); p.push(...Object.values(missed(L)).flat());
     if (p.length) bad++; console.log(`${p.length ? 'FAIL ' : 'PASS '} ${d} ${id}${m.tribute ? ' (tribute)' : ''}: ${t.card}${p.length ? ` · ${p.join(' · ')}` : ''}`);
   } catch (e) { bad++; console.log(`ERROR ${d} ${id}: ${String(e.message).split('\n')[0]}`); } finally { await L?.browser.close().catch(() => {}); }
 }
 
 async function cards() {
-  const L = await menu(), { page } = L; await page.locator('.gkmm-eb').first()[dev.hasTouch ? 'tap' : 'click'](); await page.locator('.gkmm-grid').waitFor(); await shot(page, 'menu-list');
+  const L = await menu(), { page } = L; await page.locator('.gkmm-eb').first()[dev.hasTouch ? 'tap' : 'click'](); await page.locator('.gkmm-grid').waitFor(); await page.waitForTimeout(600); await shot(page, 'menu-list');
   const ids = await page.evaluate(() => [...document.querySelectorAll('.gkmm-grid [data-id]')].map((c) => c.dataset.id)), odd = await page.evaluate(cuts, '.gkmm-list'); let locked = 0; const p = odd.map((t) => `list: ${t}`);
   if (ids.length !== cat.MISSIONS.length) p.push(`${ids.length} cards for ${cat.MISSIONS.length} missions`);
   for (const id of ids) {
@@ -50,7 +52,7 @@ async function cards() {
     if (/eksik|baskent|orman/.test(id)) await shot(page, `menu-${id}`);
     if (await page.evaluate(() => document.querySelector('.gkmm').classList.contains('detail'))) await hit(page, '.gkmm-back');
   }
-  p.push(...L.log.errors.slice(0, 3)); await L.browser.close(); if (p.length) bad++;
+  p.push(...Object.values(missed(L)).flat()); await L.browser.close(); if (p.length) bad++;
   console.log(`${p.length ? 'FAIL ' : 'PASS '} ${O.device}: ${ids.length} cards, ${locked} locked for a new player${p.length ? `\n  ${p.slice(0, 40).join('\n  ')}` : ''}`);
 }
 

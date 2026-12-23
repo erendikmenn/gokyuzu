@@ -19,7 +19,7 @@ export const DIR = 'assets/missions/air/';
 export const PAINTS = {
   f16: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] }, gr: { nation: 'gr', marks: ['blue-white-blue roundels', 'blue-white-blue fin flash'] } },
   f4: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] } },
-  a320neo: { plain: { nation: '', marks: ['registration TC-İRT'] } },
+  a320neo: { plain: { nation: '', marks: ['registration TC-KUŞ'] } },
   prop: { plain: { nation: '', marks: ['registration TC-GÖK'] } },
   uav: { plain: { nation: '', marks: [] } },
   cruise: { target: { nation: '', marks: ['orange target bands'] } },
@@ -118,6 +118,20 @@ function chuteGeometry() {
   return g;
 }
 
+/** At night our own lights reach the aircraft beside us: faint, from where we look, gone at 450 m (an estimate: enough to tell its shape and
+ *  to read its tail from a hundred metres, as the crews of such flights do with a hand lamp or an identification light). */
+const ours = { value: 0.16 };
+function lampLit(mat) {
+  mat.emissive.set(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = 1;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uOurs = ours;
+    const at = '#include <emissivemap_fragment>'; if (!sh.fragmentShader.includes(at)) throw new Error('standard shader changed');
+    sh.fragmentShader = 'uniform float uOurs;\n' + sh.fragmentShader.replace(at, `${at}
+      totalEmissiveRadiance *= uOurs * smoothstep(450.0, 90.0, length(vViewPosition)) * (0.2 + 0.8 * max(dot(normal, normalize(vViewPosition)), 0.0));`);
+  };
+  mat.customProgramCacheKey = () => 'air-lamp';
+}
+
 export async function createFleet({ scene, loader, quality = {}, night = false, smoke = false, groundAt = null }, list) {
   const phone = quality.deviceClass === 'phone', root = new THREE.Group(); root.name = 'air_fleet';
   const byKey = new Map(), groups = [], owned = [];
@@ -133,7 +147,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     skin.scene.traverse((o) => { if (o.isMesh && o.material.map) map = o.material.map; });
     if (!part.body || !part.far || !map) throw new Error(`incomplete aircraft ${key}`);
     map.anisotropy = phone ? 2 : 8;
-    const mat = base.clone(); mat.map = map; mat.name = `air_${key}`; mat.envMapIntensity = 1; owned.push(mat);
+    const mat = base.clone(); mat.map = map; mat.name = `air_${key}`; mat.envMapIntensity = 1; if (night) lampLit(mat); owned.push(mat);
     const mesh = (geo, material, shadow) => {
       const k = new THREE.InstancedMesh(geo, material, n); k.name = `air_${key}`; k.frustumCulled = false; k.receiveShadow = !shadow && !phone; k.castShadow = !!shadow;
       k.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) k.setMatrixAt(i, ZERO); k.matrixAutoUpdate = false; root.add(k); return k;
@@ -178,7 +192,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
   const show = (mesh, n) => { mesh.count = n; mesh.visible = n > 0; if (n) mesh.instanceMatrix.needsUpdate = true; };
 
   const fleet = {
-    root, groups, paints: [...total.keys()],
+    root, groups, paints: [...total.keys()], lamp: ours,
     add(c) {
       const g = byKey.get(`${c.type}-${paintOf(c.type, c.paint)}`);
       if (!g) throw new Error(`${c.type} '${c.paint}' is not in the mission's fleet list`);

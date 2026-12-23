@@ -61,6 +61,8 @@ for (const [id, x] of Object.entries(BRIDGES)) {
 const ids = Array.from({ length: 400 }, (_, i) => dailyMissionId(day(i)));
 check('a mission for every day', ids.every((id) => MISSIONS.some((m) => m.id === id)));
 for (const m of MISSIONS.filter((x) => x.on)) for (const d of m.on) check(`${d.slice(2)}.${d.slice(0, 2)}: ${m.id}`, dailyMissionId(`2027${d}`) === m.id);
+{ const two = Array.from({ length: 732 }, (_, i) => dailyMissionId(day(i))), again = two.flatMap((id, i) => (i && id === two[i - 1] ? [`${day(i)} ${id}`] : []));
+  check('never the same mission two days running, in two years', !again.length, again.join(', ')); }
 check('a tribute only on its own day', ids.every((id, i) => { const m = MISSIONS.find((x) => x.id === id); return !m.tribute || (m.on || []).includes(day(i).slice(4)); }));
 
 console.log(bad ? `${bad} FAILED` : 'all passed');

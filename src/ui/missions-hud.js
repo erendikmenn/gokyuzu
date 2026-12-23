@@ -121,7 +121,7 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
 .gkq-memory { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, .1); }
 .gkq-memory .gkq-line { margin: 0 0 2px; font-size: 15px; line-height: 1.45; }
 .gkq-memory .gkq-date { font-size: 12.5px; }
-.gkq-pic { display: block; width: 100%; height: auto; max-height: 38vh; object-fit: cover; margin-top: 10px; border-radius: 12px; }
+.gkq-pic { display: block; max-width: 100%; max-height: 38vh; margin: 10px auto 0; border-radius: 12px; }   /* whole, also on a low screen: the figure's tip and the empty place are at its edges */
 @media (max-height: 520px) {
   .gkq-card.tribute { padding: 20px 22px 12px; } .gkq-card.tribute .gkq-line { font-size: 18px; margin: 12px 0 6px; }
   .gkq-card.tribute .gkq-btns { position: static; margin: 14px 0 0; padding: 0; background: none; }
@@ -231,7 +231,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     setMission(m) {
       mission = m;
       title.textContent = m.title;
-      tag.textContent = m.tribute ? 'Anma uçuşu' : m.day ? 'Günün görevi' : 'Görev';
+      tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
       document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
     },

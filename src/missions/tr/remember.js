@@ -14,6 +14,7 @@ const ANITKABIR = { x: 332966, z: 107697 }, YOL = 138.5; // the ceremonial squar
 const HAVA_SEHITLIGI = at(28.92605, 41.03557);           // Edirnekapı, İstanbul: 81 m
 const KOCATEPE = at(30.46864, 38.65551), TINAZTEPE = at(30.37067, 38.68039), CIGILTEPE = at(30.26392, 38.68145), ZAFERTEPE = at(30.06249, 38.91296);
 const SAAT_KULESI = at(27.12870, 38.41886), VAPUR = at(36.33894, 41.29290);
+const LIGHT = 6500;                                      // kg: the UH-60 with its crew and three quarters of its fuel, no cargo
 const ALLAHUEKBER = at(42.53171, 40.56888);              // the summit, 3,111 m on the map
 const BOGAZ = { x: -228247, z: 111019 };                 // the widest open water of the strait: 3.6 km to every shore
 const ring = (p, y, r = 160) => ({ x: p.x, z: p.z, y, r });
@@ -63,7 +64,7 @@ const FLIGHTS = [
     id: 'tr-conkbayiri', title: 'Conkbayırı\'nda şafak', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Sakin, düz helikopter uçuşu', on: ['0425'],
     brief: 'Sabahın ilk saati, güneş henüz alçakta. Şehitler Abidesi arkanda kaldı; yarımadanın üstünden kuzeye uç: solunda Ege ve Anzak Koyu, önünde Conkbayırı. Acele yok.',
     goal: 'Conkbayırı\'nın üstünden sessizce geç.',
-    params: { alt: 390, kt: 135 },            // (the height one passes at: a helicopter that climbs at this speed droops its rotor and warns)
+    params: { alt: 390, kt: 135 },            // (the height one passes at)
     build: (p) => {
       const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 5200);
       return {
@@ -73,7 +74,7 @@ const FLIGHTS = [
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
         ],
         route: [{ ...CONKBAYIRI, alt: 390 }], routeKt: 130,
-        show: { quiet: quietAt(CONKBAYIRI, 5000) },
+        show: { quiet: quietAt(CONKBAYIRI, 5000), mass: LIGHT },
       };
     },
     tribute: { line: '25 Nisan 1915 sabahı Conkbayırı\'na yetişen 57. Alay\'ın ve bütün Çanakkale\'nin şehitlerini saygıyla anıyoruz.', date: '25 Nisan 1915' },
@@ -165,7 +166,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTBI 08', 'LTBI 26'], target: 'LTBI 08', label: 'Eskişehir\'e in' }],
-        dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
+        dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         memory: { line: 'Uçak 10 Şubat\'ta Eskişehir\'den kalktı; yol Afyon ve Konya üzerinden Toroslara uzanıyordu.', date: '10 Şubat 1914' },
       };
     },
@@ -217,7 +218,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTAF 05', 'LTAF 23'], target: 'LTAF 05', label: 'Adana\'ya in' }],
-        dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
+        dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         // (whoever leaves this card meets the end of the journey on one of its own, without points)
         memory: { line: 'Fethi ve Sadık Beyler 12 Şubat\'ta Tarsus\'tan Adana\'ya uçtu; yol buradan Halep\'e devam etti.', date: '12 Şubat 1914',
           after: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında, Nuri Bey 11 Mart\'ta Yafa\'da şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914' } },
@@ -225,7 +226,7 @@ const FLIGHTS = [
     },
   },
   {
-    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 4, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
+    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
     brief: 'Kocatepe\'den Zafertepe\'ye {dist} km. 26 Ağustos\'ta başlayan taarruzun yolunu havadan izle: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
     params: { kt: 350 },
@@ -238,7 +239,7 @@ const FLIGHTS = [
           { type: 'gates', shape: 'ring', gates: rings, tol: 80, label: 'Tepelerin üstünden geç' },
           { type: 'rock', ...ZAFERTEPE, y: 1200, r: 2000, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
-        dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
+        dist: distance(KOCATEPE, ZAFERTEPE), limit: 480,   // (at the speed it starts with the last ring comes after 285 s, the greeting 40 s later)
         score: { base: 1000, gate: 100, gateAcc: 300, par: 280, perSec: 2, rock: 300 }, stars: [1000, 2500, 3150],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
@@ -259,7 +260,7 @@ const FLIGHTS = [
           { type: 'land', runways: ['LTBL 35', 'LTBL 17'], target: 'LTBL 35', label: 'Çiğli\'ye in (pist 35)' },
         ],
         route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
-        dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
+        dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
     },
@@ -278,7 +279,7 @@ const FLIGHTS = [
           { type: 'land', runways: ['LTFH 13', 'LTFH 31'], target: 'LTFH 13', label: 'Çarşamba\'ya in (pist 13)' },
         ],
         route: [{ ...VAPUR, alt: 400 }, { ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
-        dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
+        dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal Paşa, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
       };
@@ -288,18 +289,18 @@ const FLIGHTS = [
     id: 'tr-sarikamis', title: 'Sarıkamış', aircraft: 'uh60', minutes: 4, level: 2, teaches: 'Yüksek irtifada helikopter', on: ['1222', '1225'],
     brief: 'Kars yönünden Allahuekber Dağları\'na uçuyorsun. Önündeki sırt 3.000 metreyi aşıyor; 1914\'ün son günlerinde binlerce asker onu karda, yürüyerek geçmeye çalıştı.',
     goal: 'Sırtın üstünden sessizce geç.',
-    params: { dist: 13000, alt: 3310, kt: 115 },
+    params: { dist: 11000, alt: 3260, kt: 90 },   // (at 3,300 m the rotor has something to spare at this speed, also for a climb of 6 m/s)
     build: (p) => {
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 26, az: 176 },   // (noon in the last days of December; a lower sun makes the snow look like sand)
         air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
           { type: 'pass', soft: true, ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
-          { type: 'depart', climb: 400, t: 14, label: 'Sessizce uzaklaş' },
+          { type: 'depart', climb: 400, t: 14, label: 'Düz uç, sessizce uzaklaş' },
         ],
-        route: [{ ...ALLAHUEKBER, alt: 3300 }], routeKt: 100,
-        show: { quiet: quietAt(ALLAHUEKBER, 6000) },
+        route: [{ ...ALLAHUEKBER, alt: 3260 }], routeKt: 90,
+        show: { quiet: quietAt(ALLAHUEKBER, 6000), mass: LIGHT },
       };
     },
     tribute: { line: 'Sarıkamış\'ta şehit olan on binlerce askerimizi saygıyla anıyoruz.', date: 'Aralık 1914 – Ocak 1915' },

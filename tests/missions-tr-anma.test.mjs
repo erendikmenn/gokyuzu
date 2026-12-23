@@ -50,6 +50,8 @@ await part('kurallar', () => {
   o = make('pass', { ...band, due: 20 }); fly(o); check('pass on time: to the second', o.status === 'done' && Math.abs(o.time - 20) < 0.3 && o.progress === 'vaktinde', `${o.time} ${o.progress}`);
   o = make('pass', { ...band, due: 10 }); fly(o); check('pass on time: late still counts (the two minutes of silence)', o.status === 'done');
   o = make('pass', { ...band, guide: [{ x: 0, y: 300, z: 1500, r: 50 }] }); const first = o.target.z; said = fly(o, { side: 100 }); check('pass: its ring is a guide, missing it says nothing', o.status === 'done' && o.index === 1 && first === 1500 && o.target.z === 0 && !said.length, said.join());
+  o = make('pass', { ...band, guide: [{ x: -4000, y: 300, z: 6000, r: 300 }, { x: 0, y: 300, z: 6000, r: 300 }] });
+  check('pass: a ring before the turn faces the way there, the one in the turn half way round', Math.abs(o.gates[0].nx - 1) < 1e-9 && Math.abs(o.gates[1].nx - 0.555) < 0.01 && Math.abs(o.gates[1].nz + 0.832) < 0.01, JSON.stringify(o.gates.map((g) => [g.nx, g.nz])));
   o = make('rock', { r: 1500, n: 2 }, { rock: 300 }); fly(o, { roll: (s) => 25 * Math.sin(s.t * 1.5) }); check('rock: twice left and right near the place', o.status === 'done' && o.points > 200, `${o.points}`);
   o = make('rock', { r: 1500, n: 2 }); said = fly(o); check('rock: flown past without it: a word, not a failure', o.status === 'active' && said.length === 2, said.join(' | '));
   o = make('rock', { r: 1500, n: 2 }); fly(o, { side: 4000, roll: (s) => 25 * Math.sin(s.t * 1.5) }); check('rock: far away does not count', o.status === 'active' && o.k === 0);
@@ -78,12 +80,12 @@ for (const [who, hands] of Object.entries(HANDS)) {
   const RINGS = /1914-(yesil|afyon|toros)|zafer/;   // (three stars there are for a practised hand; a landing's come from the game's landing card, and the assisted flight lands well for everyone)
   const flight = (id, secs, also = () => [true, ''], watch = null) => part(id, async () => {
     const m = buildMission(id), fly = PILOTS[id](m, hands); let red = 0;
-    const r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (f.warnings.stall) red += 1 / 60; }, watch });
+    const r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); const w = f.warnings; if (f.stalled || w.stall || w.overspeed || w.pullUp || w.lowRotor) red += 1 / 60; }, watch });
     const [ok, say] = also(r, m);
     // a tribute ends well for everyone, without points; a holiday's flight: three stars for good hands, at least one for late ones
     const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (good ? 3 : 1) && (good || !RINGS.test(id) || r.result.stars < 3);
-    // (and quietly: no red word on the screen in a tribute that is flown as it asks)
-    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery && (!m.tribute || !good || red < 0.5), `${seen(r)}${say ? ` · ${say}` : ''}${red ? ` · stall warning for ${red.toFixed(1)} s` : ''}`);
+    // (and quietly: no red word on the screen and no rotor horn in a tribute, not for a moment, whoever flies)
+    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery && (!m.tribute || !red), `${seen(r)}${say ? ` · ${say}` : ''}${red ? ` · a warning for ${red.toFixed(1)} s` : ''}`);
   });
   const clear = (secs, free) => (r) => [r.result.time < secs && r.low.free > free, ''];
   await flight('tr-sehitler-abidesi', 200, clear(120, 90));
@@ -103,6 +105,12 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-1914-toros', 360, clear(320, 300));
   await flight('tr-1914-adana', 330);
   await flight('tr-zafer-yolu', 360, clear(320, 60));
+  // … and by somebody who never touches the lever: the clock still leaves a minute (not over the Toros: that climb needs the lever)
+  if (good) for (const id of ['tr-1914-afyon', 'tr-zafer-yolu']) await part(id, async () => {
+    const m = buildMission(id), fly = PILOTS[id](m, hands); let lever = null;
+    const r = await flyMission(id, { world, secs: m.limit + 20, pilot: (f, inp, rt, t) => { lever ??= f.throttle; fly(f, inp, rt, t); inp.throttle = lever; } });
+    check(`${id}, the lever left alone`, r.result.ok && r.result.stars >= 2 && r.result.time < m.limit - 60, `${seen(r)} · of ${m.limit} s`);
+  });
   await flight('tr-9-eylul', 420);
   await flight('tr-19-mayis', 420);
   await flight('tr-sarikamis', 420, clear(330, 40));

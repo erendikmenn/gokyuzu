@@ -88,12 +88,12 @@ export function fmtClock(sec) {
 }
 /** Turkish thousands separator. */
 export const fmtInt = (v) => { const n = Math.round(v); const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return n < 0 ? `−${s}` : s; };
-/** '1,2 km' / '850 m' */
+/** '1,2 km' / '850 m' (no-break space: the number and its unit never stand on two lines) */
 export function fmtDist(m) {
   if (!Number.isFinite(m)) return '—';
-  if (m >= 9950) return `${Math.round(m / 1000)} km`;
-  if (m >= 1000) return `${(m / 1000).toFixed(1).replace('.', ',')} km`;
-  return `${Math.round(m / 10) * 10} m`;
+  if (m >= 9950) return `${Math.round(m / 1000)}\u00a0km`;
+  if (m >= 1000) return `${(m / 1000).toFixed(1).replace('.', ',')}\u00a0km`;
+  return `${Math.round(m / 10) * 10}\u00a0m`;
 }
 
 /**
