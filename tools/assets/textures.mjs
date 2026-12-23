@@ -290,7 +290,9 @@ async function main() {
         src = fs.readFileSync(o); fromOrig = true;
         if (sha1(src).slice(0, 16) !== st.src) { console.warn(`! ${path.relative(ROOT, f)}: _orig does not match the converted file; left as is`); continue; }
       }
-      const upToDate = !!st && st.policy === policyKey;
+      // (the phone copy carries the same mark: one left over from an earlier export of the model is out of date too)
+      const copy = st && fs.existsSync(phonePath(f)) ? stateOf(readGlb(fs.readFileSync(phonePath(f))).json) : st;
+      const upToDate = !!st && st.policy === policyKey && !!copy && copy.src === st.src;
       entries.push({ file: f, cur, src, fromOrig, st, upToDate, plan: await planGlb(fam, f, src) });
     }
     const needs = entries.filter((e) => (FORCE || !e.upToDate) && e.plan.items.some((it) => !it.keep));
