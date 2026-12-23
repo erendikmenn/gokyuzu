@@ -53,7 +53,7 @@ assert.deepEqual(meshes.filter(({ m }) => b.getVisibleAt(batch.handle(m).id)).le
 // finer terrain: an anchored building moves its vertices, every building its base
 for (const { m, group } of meshes) {
   group.position.y += 3; group.updateMatrixWorld(true);
-  if (m.geometry.attributes._anchor) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) - 2); }
+  if (m.geometry.attributes._anchor) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) - 2); P.needsUpdate = true; }
   batch.refresh(m);
 }
 check();

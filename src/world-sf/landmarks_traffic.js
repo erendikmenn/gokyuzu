@@ -104,6 +104,8 @@ export async function createTraffic(ctx, items, prepare) {
     return true;
   }
 
+  function upload(attr, count) { attr.clearUpdateRanges(); attr.addUpdateRange(0, count * attr.itemSize); attr.needsUpdate = true; }
+
   const active = new Set();
   let density = 1;
   return {
@@ -134,8 +136,9 @@ export async function createTraffic(ctx, items, prepare) {
         if (!im) return;
         im.count = n[k];
         if (!n[k]) return;   // (nothing drawn: no upload; the next frame with cars writes and flags the buffer again)
-        im.instanceMatrix.needsUpdate = true;
-        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        // (only the cars drawn: the buffers hold every car of the map, 100 KB a frame over the city)
+        upload(im.instanceMatrix, n[k]);
+        if (im.instanceColor) upload(im.instanceColor, n[k]);
       });
     },
   };

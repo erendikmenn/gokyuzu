@@ -66,4 +66,24 @@ for (const o of [{ fixed: 9, perPx: 31 }, { fixed: 14, perPx: 20 }, { fixed: 18,
 }
 // a heavy place passed: full resolution returns
 { const r = fly({ cls: 'desktop', max: 1.5, fixed: 4, perPx: 6, scale: (t) => (t > 30 && t < 60 ? 2 : 1) }); assert.equal(+r.bySec.at(-1).pr.toFixed(2), 1.5); }
+// the scene's cost swings around what the device holds (districts and water in turn): the resolution does not follow every swing
+for (const [fixed, perPx] of [[9, 3], [8.5, 4]]) {
+  const r = fly({ cls: 'desktop', max: 1.25, fixed, perPx, secs: 600, scale: (t) => 1 + 0.27 * Math.sin(t / 40 * 2 * Math.PI) });
+  assert.ok(r.changes <= 20, `swinging scene: ${r.changes} resolution changes in 10 min`);
+}
+// rises that failed in one heavy district: full resolution soon after it, and soon again after a later, short drop
+{ const r = fly({ cls: 'desktop', max: 1.5, fixed: 4, perPx: 5.4, secs: 2600, scale: (t) => (t > 30 && t < 900 ? 1.75 : t > 2000 && t < 2010 ? 2.2 : 1) });
+  const full = (from) => (r.bySec.find((x) => x.t > from && x.pr > 1.49)?.t ?? Infinity) - from;
+  assert.ok(full(900) < 260, `full resolution ${full(900).toFixed()} s after the district (before: 9 minutes)`);
+  assert.ok(r.bySec.some((x) => x.t > 2000 && x.pr < 1.3) && full(2010) < 120, `full resolution ${full(2010).toFixed()} s after a short drop`); }
+// a preset chosen by the player starts anew: what was judged on the old one does not hold for it
+{ let pr = 1, lim = { min: 0.6, max: 1 }; const a = createAdaptiveResolution({ limits: () => lim, apply: (v) => { pr = v; } });
+  const run = (n, fps) => { for (let i = 0; i < n; i++) a.step({ fps: typeof fps === 'function' ? fps(pr) : fps, span: 1, cpuMs: 4, target: 60 }); };
+  run(60, 40); assert.equal(a.debug.dropsOff, true); lim = { min: 0.9, max: 1.5 }; a.relimit(); assert.equal(a.debug.dropsOff, false);
+  run(5, 40); assert.ok(pr < 1, 'pixels are given up again on the new preset'); }
+// a lower preset right after a rise: the ratio stays inside its limits
+{ let lim = { min: 1.2, max: 2 }, pr; const a = createAdaptiveResolution({ limits: () => lim, apply: (v) => { pr = v; } }), step = (fps) => a.step({ fps, span: 1, cpuMs: 4, target: 60 });
+  for (let i = 0; i < 5; i++) step(40);
+  const low = a.pixelRatio; for (let i = 0; i < 200 && a.pixelRatio <= low; i++) step(60);
+  assert.ok(a.pixelRatio > low); lim = { min: 0.6, max: 1 }; a.relimit(); step(50); assert.ok(pr <= 1, `ratio ${pr} above the new cap`); }
 console.log('PASS adaptive resolution');

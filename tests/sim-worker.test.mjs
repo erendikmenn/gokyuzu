@@ -181,7 +181,7 @@ async function makePageWorld(seed) {
   const { createHeightSampler, exportNode, dropNode } = await import('../src/world-sf/terrain-sampler.js');
   const { createObstacleRaster, exportTile, tileKey } = await import('../src/world-sf/obstacle-raster.js');
   const { Colliders } = await import('../src/world-sf/colliders.js');
-  const { createCollision, exportPrims } = await import('../src/world-sf/landmark-collision.js');
+  const { createCollision, exportHeights, exportPrims } = await import('../src/world-sf/landmark-collision.js');
   const { composeQueries } = await import('../src/sim/world-query.js');
   const r = rng(seed), T = makeTree(seed, 4, 0.25, -8000, -8000, 16384);
   const S = createHeightSampler(T.root, T.RX, T.RZ, T.ROOT);
@@ -228,7 +228,8 @@ async function makePageWorld(seed) {
     if (lq.sink) lq.sink({ t: 'lm', lazy: () => exportPrims(lc) });
   };
   buildLandmarks();
-  const landmarks = { heightAt: (x, z) => lc.heightAt(x, z), spanAt: (x, z, o) => lc.spanAt(x, z, o), hitTest: (x, y, z, rr) => lc.hitTest(x, y, z, rr), query: lq, rebuild: buildLandmarks };
+  const landmarks = { heightAt: (x, z) => lc.heightAt(x, z), spanAt: (x, z, o) => lc.spanAt(x, z, o), hitTest: (x, y, z, rr) => lc.hitTest(x, y, z, rr), query: lq, rebuild: buildLandmarks,
+    raise(by) { const moved = new Set(lc.prims.keys()); for (const p of lc.prims) { if (p.t === 0) lc.setBoxY(p, p.cy + by); else lc.setCapsuleY(p, p.ay + by, p.by + by); } if (lq.sink) lq.sink({ t: 'ly', lazy: () => exportHeights(lc, moved) }); } };
   const empty = { heightAt: () => -Infinity, spanAt: (x, z, out = {}) => Object.assign(out, { bottom: -Infinity, top: -Infinity }), hitTest: () => null, query: { kind: 'empty', snapshot: () => [] } };
   const runways = JSON.parse((await import('node:fs')).readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
   const layers = [airports, city, landmarks, empty];
@@ -298,6 +299,9 @@ function compareWorlds(a, b, seed, n = 6000) {
   const n1 = ship();
   const c1 = compareWorlds(page, mirror.world, 2);
   check('world mirror: terrain tiles out / in (coalesced), city tiles in / out, parked aircraft switched off / on, landmark rebuild, colliders added after the snapshot', c1.diff === 0, c1.first || `${n1} messages`);
+  page.layers[2].rebuild(); page.layers[2].raise(3); page.layers[2].raise(2);   // (heights after a rebuild in one flush, read when it leaves)
+  const n2 = ship(), c3 = compareWorlds(page, mirror.world, 4);
+  check('world mirror: landmarks at new heights (finer terrain) after a rebuild', n2 === 2 && c3.diff === 0, c3.first || `${n2} messages`);
   // query-driven streaming: the mirror's misses load on the page, its hits are reported for the LRU
   const before = page.loads.length;
   for (let k = 0; k < 2000; k++) mirror.world.getObstacleHeight(-6000 + k * 6, -5900 + k * 5.9);

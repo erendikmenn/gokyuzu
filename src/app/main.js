@@ -50,6 +50,7 @@ import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.j
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
+import { compileShadows } from '../core/shadow-programs.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 
 const params = new URLSearchParams(location.search);
@@ -652,11 +653,11 @@ function setupCockpit(def, firstLoad = null) {
     if (!rig || state.def !== def || rig.cockpitReady || g.scene.parent) return;   // (attached already / other aircraft)
     if (state.standIn && rig === state.standIn.rig) state.standIn.cockpit = { scene: g.scene, snap: snapshotNodes(g.scene) };
     attachCockpit(def, rig, g.scene);
-    if (airliner && !quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
+    if (!quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
       // The first T can beat every idle callback on D3D11. While the loading
       // screen is still compiling, use its existing one-upload-per-frame queue.
       // A later download must not miss the queue's final drain or hold up play.
-      if (!state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
+      if (airliner && !state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
         const atlases = texturesIn(g.scene);
         if (state.warming !== 'render' && !document.hidden && params.get('prewarm') !== '0') state.texQueue.push(...atlases);
         else {
@@ -667,7 +668,8 @@ function setupCockpit(def, firstLoad = null) {
         }
         return;
       }
-      // Other desktop paths and late arrivals use only spare idle slots.
+      // Other desktop paths and late arrivals use only spare idle slots (fighters too:
+      // 13-22 MB went up in the frame of the first T).
       if (!('requestIdleCallback' in window)) return;
       const pending = [...texturesIn(g.scene)];
       const prime = deadline => {
@@ -866,10 +868,11 @@ function texturesIn(root) {
  */
 function compileInScene(obj) {
   const parent = obj.parent, i = parent ? parent.children.indexOf(obj) : -1;
-  if (i < 0) return renderer.compileAsync(obj, camera, scene);
+  const shadows = compileShadows(renderer, obj, camera, scene);
+  if (i < 0) return Promise.all([renderer.compileAsync(obj, camera, scene), shadows]);
   parent.children.splice(i, 1);
   obj.parent = null;
-  try { return renderer.compileAsync(obj, camera, scene); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
+  try { return Promise.all([renderer.compileAsync(obj, camera, scene), shadows]); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
 }
 
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
@@ -896,7 +899,7 @@ async function prewarm() {
     // (again while the world keeps streaming during the wait: the second pass only finds what arrived meanwhile)
     for (let pass = 0, until = performance.now() + 5000; pass < 3 && performance.now() < until; pass++) {
       const n = backend.programCount();
-      const compile = () => renderer.compileAsync(scene, camera);
+      const compile = () => Promise.all([renderer.compileAsync(scene, camera), compileShadows(renderer, scene, camera, scene)]);
       await Promise.race([pass ? compile() : compileAircraftViews(state.rig, compile), sleep(until - performance.now())]);
       if (pass > 0 && backend.programCount() === n) break;
     }

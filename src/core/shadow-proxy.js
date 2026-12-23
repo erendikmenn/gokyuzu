@@ -84,20 +84,36 @@ export function proxiesSupported(renderer) {
   return !!r && !r.isWebGPURenderer && !!r.shadowMap;
 }
 
-/** Positions + indices of several geometries in one (each geometry's vertices keep their order, one after another). */
-export function proxyGeometry(geos) {
+const IDENTITY = new THREE.Matrix4();
+/** The positions of attribute P times the matrix M (affine) into `out` (xyz, floats) from vertex v0 on. A bridge has 200,000:
+ *  read from the array itself, vertex by vertex through three's accessors they took 35 ms. */
+export function bakePositions(out, v0, P, M = IDENTITY) {
+  const e = M.elements, inter = P.isInterleavedBufferAttribute, A = inter ? P.data.array : P.array;
+  const step = inter ? P.data.stride : P.itemSize, off = inter ? P.offset : 0, n = P.count;
+  // (three's denormalize: signed integers / their largest value, not below -1)
+  const k = !P.normalized || A instanceof Float32Array ? 1 : 1 / (2 ** (8 * A.BYTES_PER_ELEMENT - (/^Int/.test(A.constructor.name) ? 1 : 0)) - 1), low = k === 1 ? -Infinity : -1;
+  for (let i = 0, a = off, o = v0 * 3; i < n; i++, a += step, o += 3) {
+    const x = Math.max(A[a] * k, low), y = Math.max(A[a + 1] * k, low), z = Math.max(A[a + 2] * k, low);
+    out[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    out[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    out[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  }
+}
+
+/** Positions + indices of several geometries in one (each geometry's vertices keep their order, one after another), each
+ *  times its matrix if there are any. */
+export function proxyGeometry(geos, matrices = null) {
   let nV = 0, nI = 0;
   for (const g of geos) { nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
   const pos = new Float32Array(nV * 3), idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
   let v0 = 0, i0 = 0;
-  const p = new THREE.Vector3();
-  for (const g of geos) {
-    const P = g.attributes.position;
-    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); pos[(v0 + i) * 3] = p.x; pos[(v0 + i) * 3 + 1] = p.y; pos[(v0 + i) * 3 + 2] = p.z; }
-    if (g.index) { const I = g.index; for (let j = 0; j < I.count; j++) idx[i0 + j] = I.getX(j) + v0; i0 += I.count; }
+  geos.forEach((g, k) => {
+    const P = g.attributes.position, I = g.index;
+    bakePositions(pos, v0, P, matrices ? matrices[k] : IDENTITY);
+    if (I) { const A = I.array, n = I.count; for (let j = 0; j < n; j++) idx[i0 + j] = A[j] + v0; i0 += n; }
     else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
     v0 += P.count;
-  }
+  });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));

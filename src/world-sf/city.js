@@ -121,7 +121,7 @@ export async function createCity(ctx, options = {}) {
   buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
   const farBatch = createFarBatch();
-  let shadowBatch;   // (made with the first casting L0 tile, createShadowBatch)
+  let shadowBatch;   // (undefined until the first casting L0 tile: shadowRoom)
   // the shadow batch's depth program (compileAsync links object materials only): a 1-triangle shadow-only batch drawn by
   // the loading screen's frames (no per-instance culling: its zero-area triangle always goes to the depth pass), removed
   // at the start (update); the real batch then finds the program in three's cache (as world-sf/index.js's pre-warm)
@@ -271,71 +271,99 @@ export async function createCity(ctx, options = {}) {
     return true;
   }
   // ---- L0 shadow batch ------------------------------------------------------------------------------------------
-  // The L0 tiles cast (≈ 40 shown downtown: 57 shadow draws a frame over the two cascades): their shadows come from ONE
-  // shadow-only BatchedMesh of position + index copies instead (../core/shadow-proxy.js shadowOnly; per-cascade culling of
-  // its instances by three), the tiles themselves cast no more. A copy of the positions and indices stays on the CPU and
-  // on the GPU: a fixed capacity (desktop 3 M vertices, ≈ 60 MB each side; tablets 0.75 M), a tile that does not fit
-  // casts itself. WebGL with WEBGL_multi_draw only; made when the first casting tile arrives; ?cityshadowbatch=0 off.
+  // The L0 tiles cast (≈ 40 shown downtown: 57 shadow draws a frame over the two cascades): their shadows come from
+  // shadow-only BatchedMeshes of position + index copies instead (../core/shadow-proxy.js shadowOnly; per-cascade culling of
+  // the instances by three), the tiles themselves cast no more. A copy of the positions and indices stays on the CPU and
+  // on the GPU, in parts of a quarter million vertices (≈ 5 MB each side) added as the tiles need them, up to 3 M vertices
+  // (tablets 0.75 M). A new part's empty buffers go up over two frames before its first tile (shadowRoom): as one batch
+  // they were 60 MB in the frame of the first casting tile, 0.3 s. A tile that does not fit any more casts itself. WebGL
+  // with WEBGL_multi_draw only; ?cityshadowbatch=0 off.
   /** Can this session have the shadow batch at all (switch, renderer, multi-draw: not the live shadow setting)? */
   function shadowBatchPossible() {
     const r = ctx.renderer, q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cityshadowbatch') : null;
     return q !== '0' && !!r && !r.isWebGPURenderer && !!r.extensions && r.extensions.has('WEBGL_multi_draw');
   }
   function createShadowBatchOk() { return opt.shadows && shadowBatchPossible(); }
-  function createShadowBatch() {
-    const r = ctx.renderer;
-    const V = cls === 'phone' || cls === 'tablet' ? 786432 : 3145728;   // (a 6-min SF tour peaked at 1.9 M reserved downtown)
-    const b = new THREE.BatchedMesh(4096, V, V * 2, null);
+  function createShadowPart(V) {
+    const b = new THREE.BatchedMesh(1024, V, V * 2, null);
     b.name = 'city_shadow_batch';
     b.sortObjects = false;
     b.perObjectFrustumCulled = true;
     b.matrixAutoUpdate = false;
-    shadowOnly(b, r, shadowSideOf(material));
+    shadowOnly(b, ctx.renderer, shadowSideOf(material));
     b.visible = opt.shadows;
-    return { mesh: b, liveV: 0, liveI: 0, free: [], fallbacks: 0, optimizes: 0, lastRepack: -Infinity, warned: false };
+    const g = new THREE.BufferGeometry();   // (three allocates the arrays with the first geometry: one empty triangle)
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    g.setIndex([0, 0, 0]);
+    b.addGeometry(g);
+    return { mesh: b, liveV: 3, liveI: 3, free: [], fallbacks: 0, optimizes: 0, lastRepack: -Infinity, uploaded: opt.warmUpload && ctx.renderer ? 0 : 2 };
+  }
+  /** One of a new part's two big buffers onto the GPU (a zero-area triangle in the 1x1 target: positions, then indices). */
+  function uploadShadowPart(S) {
+    const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate, g = new THREE.BufferGeometry();
+    const big = S.mesh.geometry, index = S.uploaded === 1;
+    g.setAttribute('position', index ? new THREE.BufferAttribute(new Float32Array(9), 3) : big.attributes.position);
+    if (index) g.setIndex(big.index);
+    g.setDrawRange(0, 3);
+    const m = new THREE.Mesh(g, material);
+    m.frustumCulled = false;
+    warm.scene.add(m);
+    r.shadowMap.autoUpdate = false;
+    r.setRenderTarget(warm.target);
+    r.render(warm.scene, warm.camera);
+    r.setRenderTarget(prev);
+    r.shadowMap.autoUpdate = prevAuto;
+    warm.scene.remove(m);
+    if (index) g.index = null; else g.deleteAttribute('position');   // (the part's own now: not deleted with this geometry)
+    g.dispose();
+    if (++S.uploaded === 2) buildings.add(S.mesh);
+  }
+  const slotFits = (F, nv, ni) => F.free.some((f) => f.rv >= nv && f.ri >= ni && f.rv <= 1.5 * nv)
+    || (F.mesh.unusedVertexCount >= sizeClass(nv) && F.mesh.unusedIndexCount >= sizeClass(ni));
+  /** Is there a part ready for this casting tile (or no batch to wait for)? false: a new part is on its way up, one buffer
+   *  per frame; the tile waits. */
+  function shadowRoom(geo) {
+    if (shadowBatch === undefined) shadowBatch = shadowBatchPossible() ? { parts: [], fallbacks: 0, warned: false } : null;   // (shadows are on here)
+    if (!shadowBatch || !geo.index || !geo.attributes.position) return true;
+    const { parts } = shadowBatch, nv = geo.attributes.position.count, ni = geo.index.count, last = parts[parts.length - 1];
+    if (last && last.uploaded < 2) { uploadShadowPart(last); return false; }
+    if (parts.some((S) => slotFits(S, nv, ni))) return true;
+    const small = cls === 'phone' || cls === 'tablet', V = 262144;
+    if (parts.length >= (small ? 3 : 12) || sizeClass(nv) > V - 3 || sizeClass(ni) > 2 * V - 3) return true;   // (full, a 6-min SF tour peaked at 1.9 M vertices: the tile casts itself)
+    parts.push(createShadowPart(V));
+    if (parts[parts.length - 1].uploaded === 2) { buildings.add(parts[parts.length - 1].mesh); return true; }
+    return false;
   }
   /** A casting L0 tile's positions + indices into the shadow batch (before its arrays are freed); false: it casts itself. */
   function shadowTile(rec, mesh) {
-    if (shadowBatch === undefined) shadowBatch = shadowBatchPossible() ? createShadowBatch() : null;   // (shadows are on here)
-    const S = shadowBatch;
-    if (!S) return false;
-    const b = S.mesh, geo = mesh.geometry, pos = geo.attributes.position;
+    if (!shadowBatch) return false;
+    const geo = mesh.geometry, pos = geo.attributes.position;
     if (!pos || !pos.array || !geo.index || !geo.index.array || pos.isInterleavedBufferAttribute) return false;
     const nv = pos.count, ni = geo.index.count;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', pos);
     g.setIndex(geo.index);
     g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;   // (placeSlice's: not recomputed from the batch)
-    let slot = null;
-    try { slot = slotAdd(S, g, nv, ni); } catch (e) {
-      if (!S.warned) { S.warned = true; console.warn('[city] tile shadow not batched:', e && e.message); }
-    }
-    if (!slot) { S.fallbacks++; return false; }
-    rec.sbat = slot;
-    b.setMatrixAt(slot.iid, mesh.matrix);
-    if (!b.parent) {
-      buildings.add(b);
-      if (ctx.renderer && opt.warmUpload) {   // its buffers (the whole capacity) go up now, not in a shadow pass in flight
-        const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate;
-        warm.scene.add(b);
-        b.frustumCulled = false;
-        r.shadowMap.autoUpdate = false;
-        r.setRenderTarget(warm.target);
-        r.render(warm.scene, warm.camera);
-        r.setRenderTarget(prev);
-        r.shadowMap.autoUpdate = prevAuto;
-        b.frustumCulled = true;
-        buildings.add(b);
+    for (const S of shadowBatch.parts) {
+      let slot = null;
+      try { slot = slotAdd(S, g, nv, ni); } catch (e) {
+        if (!shadowBatch.warned) { shadowBatch.warned = true; console.warn('[city] tile shadow not batched:', e && e.message); }
       }
+      if (!slot) continue;
+      slot.part = S;
+      rec.sbat = slot;
+      S.mesh.setMatrixAt(slot.iid, mesh.matrix);
+      return true;
     }
-    return true;
+    shadowBatch.fallbacks++;
+    return false;
   }
   /** Show / hide a tile: a batched tile by its instance's visibility, a plain one by its place in the scene graph (and its
    *  shadow-batch instance with it). */
   function showTile(t, on) {
     if (t.bat) { if (t.shown !== on) { farBatch.mesh.setVisibleAt(t.bat.iid, on); t.shown = on; } }
     else if (t.mesh) { if (on) buildings.add(t.mesh); else t.mesh.removeFromParent(); }
-    if (t.sbat) shadowBatch.mesh.setVisibleAt(t.sbat.iid, on);
+    if (t.sbat) t.sbat.part.mesh.setVisibleAt(t.sbat.iid, on);
   }
 
   // ---- tile registry ------------------------------------------------------------------------------------------
@@ -538,8 +566,6 @@ export async function createCity(ctx, options = {}) {
     if (end < n) return false;
     if (anc) { job.bufs = [anc.array.buffer]; geo.deleteAttribute('uv1'); }
     pos.needsUpdate = true;
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
     return true;
   }
 
@@ -596,10 +622,17 @@ export async function createCity(ctx, options = {}) {
       if (job.rec.state !== 'processing') { jobs.splice(k, 1); continue; }
       if (job.phase === 'place') {
         if (waitsForPins(job) || v2Wait(job)) { k++; continue; }
-        if (placeSlice(job, 2048)) job.phase = 'upload';
+        if (placeSlice(job, 512)) job.phase = 'bounds';   // (a slice of 2048 took 4-9 ms on a fast Mac: past the budget)
+        continue;
+      }
+      if (job.phase === 'bounds') {
+        job.mesh.geometry.computeBoundingBox();
+        job.mesh.geometry.computeBoundingSphere();
+        job.phase = 'upload';
         continue;
       }
       if (uploads >= maxUploads) { k++; continue; }
+      if (job.rec.level === 0 && opt.shadows && !shadowRoom(job.mesh.geometry)) return;   // (a buffer of the shadow batch went up in this frame instead)
       finish(jobs.splice(k, 1)[0]);
       uploads++;
     }
@@ -622,7 +655,7 @@ export async function createCity(ctx, options = {}) {
       rec.mesh.geometry.dispose();
       rec.mesh = null;
     }
-    if (rec.sbat) { slotFree(shadowBatch, rec.sbat); rec.sbat = null; }
+    if (rec.sbat) { slotFree(rec.sbat.part, rec.sbat); rec.sbat = null; }
     if (rec.bat) { slotFree(farBatch, rec.bat); rec.bat = null; rec.shown = false; }
     rec.state = 'none';
     loadedTiles.delete(rec);
@@ -717,8 +750,10 @@ export async function createCity(ctx, options = {}) {
     for (let fails = 1; ; fails++) {
       try {
         const t = await createCityTrees({ ...ctx, base, getH, indexUrl: base + index.trees });
-        if (lastQuality || q0) t.setQuality(lastQuality || q0);
+        const q = lastQuality || q0;
+        if (q) t.setQuality(q);
         if (started && ctx.precompile) await ctx.precompile(t.object);   // arrived after the start: compile first
+        if (lastQuality && lastQuality !== q) t.setQuality(lastQuality);   // (changed while it waited)
         trees = t;
         group.add(t.object);
         return;
@@ -800,7 +835,8 @@ export async function createCity(ctx, options = {}) {
         if ((r.mesh && r.mesh.parent === buildings) || r.shown) { visible++; tris += r.tris; }
       }
       const fb = farBatch && { tiles: batched, vertices: farBatch.liveV, indices: farBatch.liveI, capacity: farBatch.mesh._maxVertexCount, indexCapacity: farBatch.mesh._maxIndexCount, fallbacks: farBatch.fallbacks, optimizes: farBatch.optimizes, freeSlots: farBatch.free.length };
-      const sb = shadowBatch && { vertices: shadowBatch.liveV, indices: shadowBatch.liveI, capacity: shadowBatch.mesh._maxVertexCount, fallbacks: shadowBatch.fallbacks, optimizes: shadowBatch.optimizes, freeSlots: shadowBatch.free.length, freeVertices: shadowBatch.free.reduce((a, f) => a + f.rv, 0) };
+      const sum = (f) => shadowBatch.parts.reduce((a, S) => a + f(S), 0);
+      const sb = shadowBatch && { parts: shadowBatch.parts.length, vertices: sum((S) => S.liveV), indices: sum((S) => S.liveI), capacity: sum((S) => S.mesh._maxVertexCount), fallbacks: shadowBatch.fallbacks, optimizes: sum((S) => S.optimizes), freeSlots: sum((S) => S.free.length), freeVertices: sum((S) => S.free.reduce((a, f) => a + f.rv, 0)) };
       return { loaded: loadedTiles.size, visible, tris, farBatch: fb, shadowBatch: sb, queued: queue.length, active, aborted, speed: Math.round(motion.speed), ringS: +motion.s.toFixed(2), trees: trees ? trees.stats : null };
     },
     setNight(v) { uniforms.uCityNight.value = v; },
@@ -815,7 +851,7 @@ export async function createCity(ctx, options = {}) {
       if (q.cityShadows != null) {
         opt.shadows = !!q.cityShadows;
         for (const r of loadedTiles) if (r.mesh) r.mesh.castShadow = r.level === 0 && opt.shadows && !r.sbat;
-        if (shadowBatch) shadowBatch.mesh.visible = opt.shadows;   // (tiles loaded while shadows were off cast themselves)
+        if (shadowBatch) for (const S of shadowBatch.parts) S.mesh.visible = opt.shadows;   // (tiles loaded while shadows were off cast themselves)
       }
       if (q.anisotropy != null) setAnisotropy(ctx.renderer, textures, q.anisotropy);
       if (trees) trees.setQuality(q);
