@@ -246,9 +246,9 @@ const FRAG_MAP = /* glsl */`
   vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
   // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
   float dfade = 1.0 - smoothstep(80.0, 600.0, sfDist);
-  if (SF_WATER >= 1 && dfade > 0.0) {
-    float g1 = texture2D(uDetailTex, vSfWorld.xz / 23.0).r;
-    float g2 = texture2D(uDetailTex, vSfWorld.xz / 97.0 + 0.31).g;
+  if (SF_WATER >= 1 && dfade > 0.0 && a > 0.0) {   // (open water: none of it would show)
+    float g1 = textureGrad(uDetailTex, vSfWorld.xz / 23.0, sfGx / 23.0, sfGy / 23.0).r;
+    float g2 = textureGrad(uDetailTex, vSfWorld.xz / 97.0 + 0.31, sfGx / 97.0, sfGy / 97.0).g;
     land *= 1.0 + ((g1 - 0.5) * 0.45 + (g2 - 0.5) * 0.35) * dfade;
   }
 #if defined(SF_GROUND_FAR) && SF_WATER >= 1
@@ -256,7 +256,7 @@ const FRAG_MAP = /* glsl */`
   // (clumps of 8 to 16 m, lit from the sun's side: the difference of two samples toward the sun), open land soft patches.
   // World xz at one scale, so nothing jumps when a finer tile arrives; mipmaps take it out where it is below a pixel
   float mfade = smoothstep(120.0, 500.0, sfDist) * (1.0 - smoothstep(4000.0, 7000.0, sfDist));
-  if (mfade > 0.0) {
+  if (mfade > 0.0 && a > 0.0) {
     vec2 mUv = SF_R1 * vSfWorld.xz / 430.0;
     vec3 m1 = textureGrad(uDetailTex, mUv, SF_R1 * sfGx / 430.0, SF_R1 * sfGy / 430.0).rgb - 0.5;
     float woods = smoothstep(0.10, 0.45, (2.0 * land.g - land.r - land.b) / max(2.0 * l, 1e-3)) * (1.0 - smoothstep(0.10, 0.22, l));

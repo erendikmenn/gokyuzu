@@ -157,14 +157,15 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #if defined(SF_NIGHT_LAND) || defined(SF_NIGHT_WATER)
 {
 #ifdef SF_NIGHT_LAND
-  vec2 nl = sfNightAt(vSfWorld.xz);
+  vec2 nGx = dFdx(vSfWorld.xz), nGy = dFdy(vSfWorld.xz);
+  if (sfLandA > 0.0) {   // (open water has no lamps: the map is not read there)
+  vec2 nl = sfNightAt(vSfWorld.xz, nGx, nGy);
   nl *= nl;
 #ifdef SF_NIGHT_STREETS
   // near: the same contrast. Where a pixel covers more than a street the mip levels have averaged lamps and dark blocks: the
   // threshold would put them out, and an even glow is no city either. There the light is broken up into points of about two
   // pixels: the detail texture's grain at the power of two next to the pixel's size on the ground, two octaves blended
   // (fixed to the ground, so the points stay where they are while the camera moves)
-  vec2 nGx = dFdx(vSfWorld.xz), nGy = dFdy(vSfWorld.xz);
   float nPx = max(sqrt(length(nGx) * length(nGy)), 0.25), nf = smoothstep(1.5, 7.0, nPx);
   nl = mix(smoothstep(0.10, 0.75, nl), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
   if (nf > 0.0 && nl.r + nl.g > 0.004) {
@@ -177,6 +178,7 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #endif
   vec3 lamp = nl.r * vec3(1.0, 0.62, 0.28) + nl.g * vec3(1.0, 0.90, 0.78) * 0.5;
   totalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.20)) + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;   // (pale shore albedo capped: no milky band)
+  }
 #endif
 #ifdef SF_NIGHT_WATER
   // water (docs/visual/gece.md "water" v2): the shore's lights mirrored in the waves. The light map is read where the
@@ -238,14 +240,14 @@ vec3 sfNightUV(vec2 xz) {
 #endif
   return vec3(uv, covered);
 }
-vec2 sfNightAt(vec2 xz) {
+vec2 sfNightAt(vec2 xz, vec2 gx, vec2 gy) {   // gx, gy: dFdx / dFdy of xz
   vec3 p = sfNightUV(xz);
 #ifdef SF_NIGHT_ATLAS
   // (the squares lie in other quarters of the picture: from the jump of the coordinate at their edges the card took the smallest level,
   // a line of one or two pixels across the lights. The size of a pixel comes from the ground)
-  return textureGrad(uNightTex, p.xy, sfNightTurn * dFdx(xz), sfNightTurn * dFdy(xz)).rg * p.z;
+  return textureGrad(uNightTex, p.xy, sfNightTurn * gx, sfNightTurn * gy).rg * p.z;
 #else
-  return texture2D(uNightTex, p.xy).rg * p.z;
+  return textureGrad(uNightTex, p.xy, gx * uNightXform.xy, gy * uNightXform.xy).rg * p.z;
 #endif
 }
 vec2 sfNightLod(vec2 xz, float lod) { vec3 p = sfNightUV(xz); return textureLod(uNightTex, p.xy, lod).rg * p.z; }
