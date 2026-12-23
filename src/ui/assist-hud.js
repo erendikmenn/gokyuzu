@@ -618,6 +618,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
+      if (globalThis.__game?.mission?.objective?.def.type === 'air-overfly') return;      // (wheels lowered over a runway as a signal: the mission calls the landing off)
       if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
