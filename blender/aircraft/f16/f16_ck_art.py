@@ -6,10 +6,11 @@ cockpit atlas that goes into f16_cockpit.glb. Lettering: Futura Condensed (close
 on dark gray panels; instrument faces black with white markings.
 """
 import os
+import subprocess
 import sys
 import math
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -23,7 +24,6 @@ DIN = '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf'
 HEL = '/System/Library/Fonts/Helvetica.ttc'
 
 PANEL = (44, 47, 50)
-PANEL_DK = (30, 32, 34)
 SEAM = (20, 21, 22)
 LBL = (214, 214, 206)
 FACE = (13, 13, 14)
@@ -322,7 +322,7 @@ def draw_item(p, it):
                            (it['u0'] + 0.0045, it['v1'] - 0.0045), (it['u1'] - 0.0045, it['v1'] - 0.0045)):
                 p.screw(a, b)
         if it.get('title'):
-            p.text((it['u0'] + it['u1']) / 2, it['v1'] - 0.0055, it['title'], 0.0034, LBL, kind='futb')
+            p.text((it['u0'] + it['u1']) / 2, it['v1'] - 0.0055, it['title'], 0.0042, LBL, kind='futb')
     elif k == 'label':
         col = COLS.get(it['color'], LBL) if it['color'] != 'white' else LBL
         p.text(u, v, it['text'], it['size'] * 0.8, col, anchor=it['anchor'])
@@ -388,7 +388,7 @@ def draw_item(p, it):
                 p.text(u + ro * math.sin(a), v + ro * math.cos(a), t, 0.0020, LBL)
         if it.get('label'):
             off = r * 1.35 + (0.0085 if marks else 0.004)
-            p.text(u, v - off, it['label'], 0.0026, LBL, kind='futb')
+            p.text(u, v - off, it['label'], 0.0031, LBL, kind='futb')
     elif k == 'toggle':
         s = it['size']
         p.circle(u, v, 0.0048 * s, fill=(26, 27, 28))
@@ -396,11 +396,11 @@ def draw_item(p, it):
             col = (150, 30, 25) if it['guard'] == 'red' else YEL
             p.rect(u - 0.0078 * s, v - 0.0135 * s, u + 0.0078 * s, v + 0.0135 * s, outline=col, width=0.0006)
         if it.get('label'):
-            p.text(u, v + 0.0178 * s, it['label'], 0.0027, LBL, kind='futb')
+            p.text(u, v + 0.0180 * s, it['label'], 0.0031, LBL, kind='futb')
         if it.get('up'):
-            p.text(u, v + 0.0098 * s, it['up'], 0.0021, LBL)
+            p.text(u, v + 0.0100 * s, it['up'], 0.0025, LBL)
         if it.get('dn'):
-            p.text(u, v - 0.0098 * s, it['dn'], 0.0021, LBL)
+            p.text(u, v - 0.0100 * s, it['dn'], 0.0025, LBL)
         if it.get('mid'):
             p.text(u + 0.0062 * s, v, it['mid'], 0.0019, LBL, anchor='lm')
     elif k == 'display':
@@ -431,7 +431,7 @@ def key_cap(p, it):
             p.text(u, v - w * 0.9, sub, 0.0022, LBL)
         return
     if st in ('keyw', 'keyb'):
-        fill = (205, 205, 198) if st == 'keyw' else (150, 168, 186)
+        fill = (148, 148, 140) if st == 'keyw' else (104, 121, 138)
         p.rrect(u, v, w, h, min(w, h) * 0.12, fill=fill)
         p.rrect(u, v, w, h, min(w, h) * 0.12, outline=(90, 90, 90), width=0.0004)
         ink = (20, 20, 22)
@@ -489,13 +489,13 @@ def display_face(p, it):
     p.rect(sx - sw / 2 - 0.002, sy - sh / 2 - 0.002, sx + sw / 2 + 0.002, sy + sh / 2 + 0.002, fill=(6, 6, 7))
     if kind == 'mfd':
         for bx, by, kw, kh in CL.osb_positions(it):
-            p.rrect(bx, by, kw, kh, 0.0012, fill=(150, 154, 158))
-            p.rrect(bx, by, kw, kh, 0.0012, outline=(70, 72, 74), width=0.0004)
+            p.rrect(bx, by, kw, kh, 0.0012, fill=(112, 115, 117))
+            p.rrect(bx, by, kw, kh, 0.0012, outline=(60, 62, 64), width=0.0004)
             if abs(bx - u) < 1e-6 or abs(by - v) < 1e-6:
                 p.line([(bx - kw * 0.25, by), (bx + kw * 0.25, by)], (40, 40, 42), 0.0005)
         for cx, cy, t in ((-1, 1, 'GAIN'), (1, 1, 'SYM'), (-1, -1, 'CON'), (1, -1, 'BRT')):
             bx, by = u + cx * (bw / 2 - 0.0095), v + cy * (bh / 2 - 0.0095)
-            p.rrect(bx, by, 0.0085, 0.0085, 0.002, fill=(120, 124, 128))
+            p.rrect(bx, by, 0.0085, 0.0085, 0.002, fill=(84, 87, 90))
             p.text(bx, by, '▲' if False else '', 0.002)
             p.text(bx, by + cy * 0.0072, t, 0.0020, LBL, kind='futb')
         for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
@@ -549,10 +549,7 @@ def a_fuelflow(p, it):
 
 def a_throttle_slot(p, it):
     u, v = it['u'], it['v']
-    p.rect(u - 0.006, v - 0.105, u + 0.006, v + 0.105, fill=(8, 8, 8))
-    p.rect(u - 0.018, v - 0.108, u + 0.018, v + 0.108, outline=SEAM, width=0.0008)
-    for dv in (-0.095, -0.045, 0.045, 0.080):
-        p.line([(u + 0.008, v + dv), (u + 0.016, v + dv)], LBL, 0.0006)
+    p.rect(u - 0.046, v - 0.110, u + 0.046, v + 0.110, fill=(24, 25, 26))       # (under the quadrant of f16_ck_controls.bases)
 
 
 def a_stick_base(p, it):
@@ -654,6 +651,7 @@ def main(names=None):
         p = paint_panel(P)
         p.save(os.path.join(OUT, name + '.png'))
         print('[ck art]', name, p.W // SS, 'x', p.H // SS)
+    subprocess.run([sys.executable, os.path.join(HERE, '..', '..', 'common', 'crew_cloth.py'), os.path.join(OUT, 'cloth.png')], check=True)
 
 
 if __name__ == '__main__':

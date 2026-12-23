@@ -108,11 +108,11 @@ const isImage = (d) => !!d && ((typeof ImageBitmap !== 'undefined' && d instance
 const MIN_PIXELS = 256 * 256;   // small images are not worth the bookkeeping
 
 /**
- * createTexturePolicy(renderer, getQuality) → { plugin, sweep(), stats }
+ * createTexturePolicy(renderer, getQuality, backend) → { plugin, sweep(), stats } (backend: src/core/renderer-backend.js)
  *   plugin   GLTFLoader plugin factory: loader.register(policy.plugin)
  *   sweep(scene)  releases the CPU images whose textures are all on the GPU (call every few seconds)
  */
-export function createTexturePolicy(renderer, getQuality) {
+export function createTexturePolicy(renderer, getQuality, backend = null) {
   const stats = { downscaled: 0, savedMB: 0, released: 0, releasedMB: 0 };
   const maxTex = () => Math.min((renderer && renderer.capabilities && renderer.capabilities.maxTextureSize) || 16384, (getQuality() || {}).textureMaxSize || 16384);
 
@@ -143,7 +143,9 @@ export function createTexturePolicy(renderer, getQuality) {
   function sweep(root) {
     const q = getQuality() || {};
     if (!q.releaseImages || !renderer || !root) return;
-    const props = renderer.properties;
+    // uploaded at its current version (src/core/renderer-backend.js; the WebGL renderer's own properties without one)
+    const props = backend ? null : renderer.properties;
+    const isReady = backend ? (t) => backend.textureReady(t) : (t) => { const p = props.get(t); return !!p.__webglTexture && p.__version === t.version; };
     const bySource = new Map();
     const visit = (t) => {
       if (!t || !t.isTexture || !t.source || t.isRenderTargetTexture || t.userData.keepData) return;
@@ -166,8 +168,7 @@ export function createTexturePolicy(renderer, getQuality) {
     for (const [source, set] of bySource) {
       let ready = true;
       for (const t of set) {
-        const p = props.get(t);
-        if (!p.__webglTexture || p.__version !== t.version) { ready = false; break; }
+        if (!isReady(t)) { ready = false; break; }
       }
       if (!ready) continue;
       const first = set.values().next().value;

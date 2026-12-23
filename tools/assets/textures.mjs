@@ -9,7 +9,8 @@
 //   - geometry and every other buffer (Draco, meshopt, animation) are copied byte for byte
 //   - airport textures used by several GLBs go to assets/sf/airports/shared/*.ktx2 (one download, one GPU copy)
 //   - GLBs with textures > 1024² also get <name>.phone.glb (top mip levels dropped, listed in assets/phone-variants.json)
-//     for phones, which cap textures at 1024² anyway (src/core/assets.js loads the variant on phones)
+//     for phones, which cap textures at 1024² anyway (src/core/assets.js loads the variant on phones). When the exporter left
+//     <dir>/_light/<name>.glb (same images, fewer triangles; blender/common/ck_finish.py) the phone copy takes its geometry
 //   - the exported original is kept as <dir>/_orig/<name>.glb (not published: build_dist skips `_` directories) so a
 //     policy change re-encodes from the source, and `--restore` puts it back (Blender re-imports, renders)
 // Encoded textures are cached by content + settings in tools/assets/.cache/, so a re-run after one export only encodes
@@ -27,7 +28,7 @@ import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { readGlb, writeGlb, imageBytes, relayoutBuffer, materialSlots, textureSource, writeFileAtomic } from './lib/glb.mjs';
+import { readGlb, writeGlb, imageBytes, relayoutBuffer, dropPhoneMaps, materialSlots, textureSource, writeFileAtomic } from './lib/glb.mjs';
 import { PIPELINE_VERSION, MAX_SIZE, MIN_TEXELS, FAMILIES, POLICY_FAMILIES, PROFILES, UASTC, ETC1S, ETC1S_GATE, GROWTH_GUARD, PHONE_SIZE, PHONE_MANIFEST, tooBig } from './lib/policy.mjs';
 import { dropLevels } from './lib/ktx2.mjs';
 import { KTX_BIN, ktxVersion } from './setup.mjs';
@@ -68,6 +69,7 @@ function listGlbs(fam) {
   return out.sort().filter((f) => !ONLY || path.relative(ROOT, f).includes(ONLY));
 }
 const origPath = (file) => path.join(path.dirname(file), '_orig', path.basename(file));
+const lightPath = (file) => path.join(path.dirname(file), '_light', path.basename(file));
 const phonePath = (file) => file.replace(/\.glb$/, '.phone.glb');
 const stateOf = (json) => (json.asset && json.asset.extras && json.asset.extras.gokyuzuKtx2) || null;
 
@@ -95,9 +97,15 @@ async function dims(bytes) {
   return { w: m.width, h: m.height };
 }
 
-/** The conversion plan of one GLB source: which images become KTX2 and how. */
-async function planGlb(fam, file, src) {
+const imagesOf = (src) => {
   const { json, bin } = readGlb(src);
+  return (json.images || []).map((_, i) => sha1(imageBytes(json, bin, i) || '')).sort().join();
+};
+
+/** The conversion plan of one GLB source: which images become KTX2 and how. */
+async function planGlb(fam, file, src, phone = false) {
+  const { json, bin } = readGlb(src);
+  const drop = phone ? dropPhoneMaps(json) : new Set();
   const use = imageUse(json);
   const items = [];
   for (let i = 0; i < (json.images || []).length; i++) {
@@ -118,10 +126,11 @@ async function planGlb(fam, file, src) {
     if (cw % 4 || ch % 4) { why(`size ${cw}x${ch} not a multiple of 4`); continue; }
     const kind = kinds.includes('normal') ? 'normal' : lin.length ? 'data' : 'color';
     const profile = fam.profile(path.basename(file));
-    const colour = kind === 'normal' ? 'uastc' : COLOUR || (kind === 'data' ? PROFILES[profile].data : PROFILES[profile].colour);
+    // (image.extras.colour: a codec the exporter asks for after its own look at the result, livery_glb.py --colour)
+    const colour = kind === 'normal' ? 'uastc' : COLOUR || im.extras?.colour || (kind === 'data' ? PROFILES[profile].data : PROFILES[profile].colour);
     items.push({ i, name: im.name || `image${i}`, bytes, hash: sha1(bytes), kind, colour, profile, wrap: !u.clamp, w, h, cw, ch, srcMime: im.mimeType });
   }
-  return { json, bin, items };
+  return { json, bin, items, drop };
 }
 
 // ---------------------------------------------------------------- encoding (worker pool + cache)
@@ -185,8 +194,8 @@ async function encodeAll(items) {
 
 // ---------------------------------------------------------------- GLB rewrite
 
-function rewrite(json, bin, items, results, sharedUri, pick = (r) => r.ktx2) {
-  const replace = new Map(), drop = new Set();
+function rewrite(json, bin, items, results, sharedUri, pick = (r) => r.ktx2, drop = new Set()) {
+  const replace = new Map();
   let converted = 0;
   for (const it of items) {
     if (it.keep) continue;
@@ -281,7 +290,9 @@ async function main() {
         src = fs.readFileSync(o); fromOrig = true;
         if (sha1(src).slice(0, 16) !== st.src) { console.warn(`! ${path.relative(ROOT, f)}: _orig does not match the converted file; left as is`); continue; }
       }
-      const upToDate = !!st && st.policy === policyKey;
+      // (the phone copy carries the same mark: one left over from an earlier export of the model is out of date too)
+      const copy = st && fs.existsSync(phonePath(f)) ? stateOf(readGlb(fs.readFileSync(phonePath(f))).json) : st;
+      const upToDate = !!st && st.policy === policyKey && !!copy && copy.src === st.src;
       entries.push({ file: f, cur, src, fromOrig, st, upToDate, plan: await planGlb(fam, f, src) });
     }
     const needs = entries.filter((e) => (FORCE || !e.upToDate) && e.plan.items.some((it) => !it.keep));
@@ -329,14 +340,19 @@ async function main() {
       json.asset = json.asset || { version: '2.0' };
       json.asset.extras = { ...(json.asset.extras || {}), gokyuzuKtx2: { v: PIPELINE_VERSION, policy: policyKey, src: sha1(e.src).slice(0, 16), converted, kept: its.length - converted } };
       const out = writeGlb(json, newBin);
-      // phone variant: the same GLB with embedded KTX2 textures cut to PHONE_SIZE (only when one is larger)
-      const ph = await planGlb(fam, e.file, e.src);
+      // phone variant: the same GLB with embedded KTX2 textures cut to PHONE_SIZE (only when one is larger), without
+      // the maps its materials keep for desktops (glb.mjs dropPhoneMaps)
+      const light = lightPath(e.file);
+      const lighter = fs.existsSync(light) ? fs.readFileSync(light) : null;
+      const sameExport = lighter && imagesOf(lighter) === imagesOf(e.src);
+      if (lighter && !sameExport) console.warn(`WARN ${path.relative(ROOT, light)} is from another export (its images differ): not used`);
+      const ph = await planGlb(fam, e.file, sameExport ? lighter : e.src, true);
       for (const it of ph.items) if (!it.keep) it.key = jobKey(it);
       guard(ph.items, results);
       const cut = new Map();
       const pick = (r) => { if (!cut.has(r)) cut.set(r, dropLevels(r.ktx2, PHONE_SIZE)); return cut.get(r); };
-      const phRw = rewrite(ph.json, ph.bin, ph.items, results, sharedUri, pick);
-      const phoneSmaller = [...cut.entries()].some(([r, b]) => b !== r.ktx2);
+      const phRw = rewrite(ph.json, ph.bin, ph.items, results, sharedUri, pick, ph.drop);
+      const phoneSmaller = ph.drop.size > 0 || [...cut.entries()].some(([r, b]) => b !== r.ktx2);
       ph.json.asset = json.asset;
       if (!e.fromOrig) { fs.mkdirSync(path.dirname(origPath(e.file)), { recursive: true }); writeFileAtomic(origPath(e.file), e.src); }
       writeFileAtomic(e.file, out);
@@ -362,6 +378,10 @@ async function main() {
     for (const fam of FAMILIES) for (const f of listGlbs(fam)) {
       const p = phonePath(f);
       if (fs.existsSync(p) && stateOf(readGlb(fs.readFileSync(f)).json)) map[path.relative(ROOT, f).split(path.sep).join('/')] = path.relative(ROOT, p).split(path.sep).join('/');
+    }
+    // The tanker is packed by its own builder (kc135/build.mjs), phone copies included: only listed here.
+    for (const name of fs.existsSync(path.join(ROOT, 'assets/refuel')) ? fs.readdirSync(path.join(ROOT, 'assets/refuel')) : []) {
+      if (name.endsWith('.phone.glb')) map[`assets/refuel/${name.replace('.phone.glb', '.glb')}`] = `assets/refuel/${name}`;
     }
     const file = path.join(ROOT, PHONE_MANIFEST);
     const text = `${JSON.stringify(map, null, 1)}\n`;

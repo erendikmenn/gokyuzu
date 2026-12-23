@@ -3,6 +3,7 @@
 // and a solids table (anchor x, anchor z, top above the anchor ground). Heights are resolved against the live terrain
 // exactly like the rendered buildings are placed: top = terrain(anchor) + topRel.
 
+import { createObstacleRaster, exportTile } from './obstacle-raster.js';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer } from '../core/assets.js';
 
 const HEADER = 4 + 4 + 4 + 4 + 4 + 2 + 2;
@@ -14,7 +15,9 @@ async function gunzip(buf) {
   return out;
 }
 
-export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
+export function createCityObstacles({ base, assetsAt, index, terrain, maxTiles = 160, adjust = null }) {
+  // adjust(x, z, h) -> h: a solid's height above ground as the city mesh shows it (?mapexp=d lowers the historic
+  // peninsula's buildings per ground anchor: collision follows), computed once per solid
   const size = index.size, cell = index.cell;
   const available = new Set(index.tiles);
   const tiles = new Map();      // key -> { solids, raster, n, x0, z0, ground }
@@ -31,19 +34,26 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
     if (tiles.has(k) || pending.has(k) || !available.has(k)) return pending.get(k) || Promise.resolve();
     const rt = retry.get(k);
     if (rt && performance.now() < rt.at) return Promise.resolve();
-    const p = assetData(`${base}${index.dir}/${k}.bin.gz`, 'arrayBuffer')
+    const shared = assetsAt?.(i * size, j * size);
+    const dir = shared ? shared + 'city/' : base;
+    const p = assetData(`${dir}${index.dir}/${k}.bin.gz`, 'arrayBuffer')
       .then(gunzip).then((buf) => {
         const dv = new DataView(buf);
         const n = dv.getUint32(12, true), w = dv.getUint16(20, true), h = dv.getUint16(22, true);
         const solids = new Float32Array(buf, HEADER, n * 3);
         const raster = new Uint16Array(buf.slice(HEADER + n * 12, HEADER + n * 12 + w * h * 2));
         const ground = new Float32Array(n).fill(NaN);
+        // ?mapexp=d: heights as drawn, written into the solids once at load, so the sim worker's mirror (exportTile)
+        // collides with the same lowered buildings
+        if (adjust) for (let s = 0; s < n; s++) solids[s * 3 + 2] = adjust(solids[s * 3], solids[s * 3 + 1], solids[s * 3 + 2]);
         tiles.set(k, { solids, raster, n, w, x0: i * size, z0: j * size, ground, used: ++useClock });
+        if (query.sink) query.sink(exportTile(k, tiles.get(k)));   // sim worker's world mirror
         while (tiles.size > MAX) {
           let oldK = null, oldU = Infinity;
           for (const [kk, tt] of tiles) if (tt.used < oldU) { oldU = tt.used; oldK = kk; }
           const old = tiles.get(oldK);
           tiles.delete(oldK);
+          if (query.sink) query.sink({ t: 'ct', k: oldK, drop: true });
           for (const a of [old.solids, old.raster, old.ground]) releaseArrayBuffer(a.buffer);   // memory back now, not at a full GC
         }
         pending.delete(k);
@@ -59,22 +69,22 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
     return p;
   }
 
-  function solidTop(t, s) {
-    let g = t.ground[s];
-    if (Number.isNaN(g)) g = t.ground[s] = getH(t.solids[s * 3], t.solids[s * 3 + 1]);
-    return g + t.solids[s * 3 + 2];
-  }
+  // the sim worker's world mirror (src/sim/world-query.js): resident tiles, then every tile in / out; the worker's
+  // queries come back as touch (LRU) and load (a miss), since here they drive the streaming
+  const query = {
+    kind: 'raster', size, cell, sink: null,
+    keys: () => [...available],   // (the tiles there are: the worker reports only misses the page can load)
+    snapshot: () => [...tiles].map(([k, t]) => exportTile(k, t)),
+    touch(k) { const t = tiles.get(k); if (t) t.used = ++useClock; },
+    load(i, j) { if (available.has(key(i, j))) load(i, j); },
+  };
 
-  function cellTop(x, z) {
-    const i = Math.floor(x / size), j = Math.floor(z / size);
-    const t = tiles.get(key(i, j));
-    if (t) t.used = ++useClock;
-    if (!t) { if (available.has(key(i, j))) load(i, j); return -Infinity; }
-    const c = Math.floor((x - t.x0) / cell), r = Math.floor((z - t.z0) / cell);
-    if (c < 0 || r < 0 || c >= t.w || r >= t.w) return -Infinity;
-    const v = t.raster[r * t.w + c];
-    return v ? solidTop(t, v - 1) : -Infinity;
-  }
+  // queries: src/world-sf/obstacle-raster.js (shared with the sim worker's world mirror); a miss loads the tile
+  const raster = createObstacleRaster(tiles, {
+    size, cell, getH,
+    touch: (t) => { t.used = ++useClock; },
+    miss: (i, j, k) => { if (available.has(k)) load(i, j); },
+  });
 
   return {
     load,
@@ -85,18 +95,9 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
         for (let j = Math.floor((z - r) / size); j <= Math.floor((z + r) / size); j++) ps.push(load(i, j));
       return Promise.all(ps);
     },
-    heightAt: cellTop,
-    hitTest(x, y, z, r) {
-      const rr = Math.max(r, 0.5);
-      const n = Math.ceil(rr / cell);
-      for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
-        const px = x + a * cell, pz = z + b * cell;
-        if ((a * cell) ** 2 + (b * cell) ** 2 > (rr + cell) ** 2) continue;
-        const top = cellTop(px, pz);
-        if (top > y - rr) return 'bina';
-      }
-      return null;
-    },
+    heightAt: raster.heightAt,
+    hitTest: raster.hitTest,
+    query,
     get loadedCount() { return tiles.size; },
   };
 }

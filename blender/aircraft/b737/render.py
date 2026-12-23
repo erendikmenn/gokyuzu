@@ -86,8 +86,11 @@ def pose(flaps=0.0, slats=None, gear=1.0, spoilers=0.0, speedbrake=0.0, aileron=
     legM = 1 - smooth(0.12, 0.92, gear)
     legN = 1 - smooth(0.2, 0.95, gear)
     for s in 'LR':
-        set_pose(f'gear_main_{s}', legM * 88 * D)
-        set_pose(f'gear_main_{s}_brace', legM * 55 * D)
+        set_pose(f'gear_main_{s}', legM * S.MG_FOLD * D)
+        for link in ('brace', 'brace_up'):          # the folded side strut lies in the wing root: model.js strutFold() moves it
+            o = ob(f'gear_main_{s}_{link}')
+            if o is not None:
+                o.hide_render = legM > 0
         set_pose(f'gear_door_nose_{s}', smooth(0, 0.18, gear) * 84 * D)
     set_pose('gear_nose', legN * 101 * D)
     set_pose('gear_nose_brace', legN * 57 * D)

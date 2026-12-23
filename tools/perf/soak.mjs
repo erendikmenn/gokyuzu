@@ -193,7 +193,7 @@ async function sample() {
     let lmHiddenMB = 0; const lmSeen = new Set();
     if (lm && lm.items) for (const it of lm.items) for (const o of it.lods || []) if (o && !o.visible) o.traverse((c) => { if (!c.geometry) return; for (const a of [...Object.values(c.geometry.attributes), c.geometry.index]) { const arr = a && (a.isInterleavedBufferAttribute ? a.data.array : a.array); if (arr && arr.buffer && !lmSeen.has(arr.buffer)) { lmSeen.add(arr.buffer); lmHiddenMB += arr.buffer.byteLength / 1048576; } } });
     const census = { objects, meshes, geos: geos.size, mats: mats.size, texs: texs.size, lmLods, arraysMB: Math.round(arraysMB), imagesMB: Math.round(imgMB), lmHiddenArraysMB: Math.round(lmHiddenMB), airportObjs: ap ? (() => { let n = 0; ap.object.traverse(() => n++); return n; })() : null };
-    return { ...sum, meter: m, census, quality: g.quality && g.quality.id, pos: [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], crashed: f.crashed, terrain: { ...(w.terrain.stats || {}) }, city: city && city.stats ? { loaded: city.stats.loaded, visible: city.stats.visible, queued: city.stats.queued, trees: city.stats.trees } : null };
+    return { ...sum, meter: m, census, quality: g.quality && g.quality.id, pos: [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], crashed: f.crashed, terrain: { ...(w.terrain.stats || {}) }, city: city && city.stats ? { loaded: city.stats.loaded, visible: city.stats.visible, queued: city.stats.queued, trees: city.stats.trees, farBatch: city.stats.farBatch, shadowBatch: city.stats.shadowBatch } : null };
   });
   let fp = null;
   if (ourPids) {

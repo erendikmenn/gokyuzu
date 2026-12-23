@@ -1,13 +1,15 @@
 """Boeing 737-800 builder (Blender 5.2, headless).
 
   Blender -b -P blender/aircraft/b737/build.py -- [--notex] [--noexport] [--nobake] [--bakeres 4096] [--preview out_dir] [--save]
+     [--skip-interior] [--cabin] [--out dir]
 
 Builds the complete aircraft from code (shape.py = shared analytic geometry) and exports
   assets/aircraft/b737/b737.glb          exterior + interior_lite (CONTRACTS-SF.md 6.2.1)
-  assets/aircraft/b737/b737_cockpit.glb  root `interior`: detailed flight deck (+ passenger cabin), all screen_* meshes
+  assets/aircraft/b737/b737_cockpit.glb  root `interior`: detailed flight deck, all screen_* meshes
   assets/aircraft/b737/b737_lod.glb      (--lod run) static low-poly copy
 optionally saves a .blend for the render script. The flight deck colour textures get ambient occlusion and soft
-interior light baked in (bake_fd.py, Cycles) unless --nobake.
+interior light baked in (bake_fd.py, Cycles) unless --nobake. --skip-interior builds the exterior alone, for a geometry fix
+carried over with tools/assets/graft-geometry.mjs (add --notex when the textures are not on the machine).
 """
 import os
 import sys
@@ -17,7 +19,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('shape', 'mk', 'exterior', 'materials', 'engine', 'gear', 'details', 'interior', 'cabin', 'lod', 'fdlayout', 'bake_fd', 'lite'):
+for m in ('shape', 'mk', 'exterior', 'materials', 'engine', 'gear', 'details', 'interior', 'cabin', 'lod', 'fdlayout', 'bake_fd', 'lite', 'flightcrew', 'fittings', 'crew_kit', 'airline_crew', 'deck_trim', 'deck_finish'):
     sys.modules.pop(m, None)
 
 import bpy
@@ -40,7 +42,8 @@ def argval(name, default=None):
     return default
 
 
-OUT_DIR = os.path.join(REPO, 'assets', 'aircraft', 'b737')
+OUT_DIR = argval('--out') or os.path.join(REPO, 'assets', 'aircraft', 'b737')
+os.makedirs(OUT_DIR, exist_ok=True)
 T0 = time.time()
 
 
@@ -49,6 +52,7 @@ def log(*a):
 
 
 LOD = '--lod' in ARG
+EXTERIOR = '--skip-interior' in ARG
 if LOD:
     S.Q = 0.30
 
@@ -75,12 +79,15 @@ def build_all():
     import details
     details.build_details(mats)
     log('details')
+    if EXTERIOR:
+        bpy.data.objects.remove(shell)
+        return dict(mats=mats)
     fd = INT.build_interior(imats, shell_obj=shell)
     log('flight deck', len(fd))
     body = bpy.data.objects['flightdeck_body']
     lite_src = INT.finish_shell(shell, imats, body)
     log('lining')
-    if '--nocabin' not in ARG:
+    if '--cabin' in ARG:                 # (for the renders: the game never shows the cabin and does not load it)
         import cabin
         cabin.build_cabin(imats, fus)
         log('cabin')
@@ -125,6 +132,9 @@ def export_all():
     inte = [o for o in objs if is_interior(o)]
     path = os.path.join(OUT_DIR, 'b737.glb')
     export_glb(path, objects=ext, draco=True)
+    if EXTERIOR:
+        log('EXPORT', path, 'exterior only, tris', mk.tri_count([o for o in ext if o.type == 'MESH']))
+        return
     cpath = os.path.join(OUT_DIR, 'b737_cockpit.glb')
     export_glb(cpath, objects=inte, draco=True)
     ext_m = [o for o in ext if o.type == 'MESH']
@@ -194,6 +204,37 @@ def preview(out_dir, views=None, color='MATERIAL'):
         bpy.data.objects.remove(cam)
 
 
+def eye_points():
+    """Where the camera can be in the cockpit view (src/ui/camera.js updateCockpit): the neck 10 cm behind the eyes, the head turned up to 150
+    degrees and leaning over when it looks back, plus the sway of the head."""
+    from mathutils import Vector
+    import fdlayout as FL
+    import interior as INT
+    e = Vector(INT.TB(FL.EYE_CAPT[0] + 0.10, FL.EYE_CAPT[1], FL.EYE_CAPT[2]))
+    out = []
+    for yaw in (0, 45, -45, 95, -95, 125, -125, 150, -150):
+        for pitch in (0, -35, -75, 40):
+            y, p = math.radians(yaw), math.radians(pitch)
+            lean = 0.11 * math.copysign(1, yaw) * min(max((abs(y) - 1.3) / 1.3, 0), 1)
+            out.append(e + 0.10 * Vector((-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p))) - Vector((lean, 0, 0)))
+    return out + [out[0] + Vector(d) for d in ((0.05, 0, 0.04), (-0.05, 0, -0.04), (0, -0.05, 0.05), (0, 0.04, -0.04))]
+
+
+def finish_deck(captain, mate):
+    """Drops the faces of the crew that no eye sees and lays soft shade into the corners of everything coloured per vertex."""
+    import deck_finish as DF
+    inter = bpy.data.objects['interior']
+    parts = [o for o in inter.children_recursive if o.type == 'MESH' and not o.name.startswith(('screen_', 'flightdeck_visors', 'cabin'))]
+    for objs, ring in ((mate, False), (captain, True)):      # (the captain's own chest and lap: a wider margin, the camera is close)
+        for o, keep in DF.seen_faces(objs, parts, eye_points(), ring=ring).items():
+            DF.drop_faces(o, ~keep)
+    log('crew')
+    named = lambda o, k: bool(o.data.materials) and o.data.materials[0].name.split('.')[0] == k
+    DF.vertex_shade([o for o in parts if named(o, 'fd_parts')], parts)
+    DF.vertex_shade([o for o in parts if named(o, 'crew')], parts, reach=.10, floor=.30, grain=.04)
+    log('corner shade')
+
+
 def main():
     parts = build_all()
     finalize()
@@ -212,13 +253,15 @@ def main():
             mn = [round(min(b[i] for b in bb), 2) for i in range(3)]
             mx = [round(max(b[i] for b in bb), 2) for i in range(3)]
             print('  M', o.name, mk.tri_count([o]), mn, mx, 'parent=' + (o.parent.name if o.parent else '-'))
-    if not LOD and '--nobake' not in ARG:
+    if not EXTERIOR and '--nobake' not in ARG:
         import bake_fd
         r = int(argval('--bakeres', 4096))
         bake_fd.bake_all(parts['imats'], res_panel=r, res_body=r, res_irr=min(2048, r // 2),
                          spp_ao=int(argval('--aospp', 96)), spp_irr=int(argval('--irrspp', 192)))
         log('baked')
-    if not LOD:
+    if not EXTERIOR:
+        import flightcrew
+        finish_deck(*flightcrew.build())
         import lite
         lite.build_lite(parts['lite_src'])
         bpy.data.objects.remove(parts['lite_src'])

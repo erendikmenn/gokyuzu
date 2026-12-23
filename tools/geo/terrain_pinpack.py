@@ -26,19 +26,22 @@ NS = 67
 WB = (NS * NS + 7) // 8
 
 
-def write_index_bin(d):
+def write_index_bin(d, out=OUT):
     hdr = {k: v for k, v in d.items() if k != 'nodes'}
     hdr['nodeCount'] = len(d['nodes'])
     hb = json.dumps(hdr, separators=(',', ':')).encode()
     rec = bytearray()
+    # Regional roots can include peaks above 3276 m. This only scales the culling
+    # bounds in index.bin. The underlying mesh and physics heights remain unchanged.
+    units = hdr.get('boundsPerMeter', 10)
     for L, i, j, kids, err, hmin, hmax, water, img in (r[:9] for r in d['nodes']):
         flags = (1 if kids else 0) | (2 if img else 0) | (int(water) << 2)
         rec += struct.pack('<BHHBHhh', L, i, j, flags, min(int(round(err * 100)), 65535),
-                           int(np.floor(hmin * 10)), int(np.ceil(hmax * 10)))
+                           int(np.floor(hmin * units)), int(np.ceil(hmax * units)))
     z = zlib.compress(struct.pack('<I', len(hb)) + hb + bytes(rec), 9)
-    tmp = os.path.join(OUT, 'index.bin.tmp')
+    tmp = os.path.join(out, 'index.bin.tmp')
     open(tmp, 'wb').write(z)
-    os.replace(tmp, os.path.join(OUT, 'index.bin'))
+    os.replace(tmp, os.path.join(out, 'index.bin'))
     print('index.bin', len(d['nodes']), 'nodes', round(len(z) / 1e6, 2), 'MB')
 
 

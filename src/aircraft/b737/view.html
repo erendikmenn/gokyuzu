@@ -10,7 +10,7 @@
 <script type="module">
 // b737 agent's own test viewer (not part of the game). Params:
 //   view=cockpit|exterior  yaw,pitch (deg, cockpit look)  cam=x,y,z tgt=x,y,z (exterior, metres, aircraft frame)
-//   fov  sun=elevDeg  night=1  gear flaps spoilers speedbrake aileron elevator rudder n1 rev lights=1 lod=1
+//   glb, deck (other GLB files, repo-relative)  fov  sun=elevDeg  night=1  gear flaps spoilers speedbrake aileron elevator rudder n1 rev lights=1 lod=1
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { createAssetLoader } from '../../core/assets.js';
@@ -57,14 +57,14 @@ for (let i = 0; i < 60; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(
 
 const loader = createAssetLoader(renderer);
 const useLod = q.get('lod') === '1';
-const gltf = await loader.loadGLTF(useLod ? model.lodUrl : model.url);
+const gltf = await loader.loadGLTF(q.has('glb') ? '../../../' + q.get('glb') : useLod ? model.lodUrl : model.url);
 let rig;
 if (useLod) {
   rig = { object: gltf.scene, eye: { pilot: new THREE.Vector3() }, contacts: [{ position: new THREE.Vector3(0, -2.9, 0) }], screens: {}, update() {}, setView() {} };
 } else {
   rig = createRig(gltf.scene);
   // detailed flight deck: second GLB (CONTRACTS-SF.md 6.2.1); ?cockpit=0 shows interior_lite only
-  if (model.cockpitUrl && q.get('cockpit') !== '0') rig.attachCockpit((await loader.loadGLTF(model.cockpitUrl)).scene);
+  if (model.cockpitUrl && q.get('cockpit') !== '0') rig.attachCockpit((await loader.loadGLTF(q.has('deck') ? '../../../' + q.get('deck') : model.cockpitUrl)).scene);
 }
 rig.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 const gy = -Math.min(...rig.contacts.map((c) => c.position.y));
@@ -113,7 +113,7 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
   acc += dt; frames++; if (acc > 1) { window.__fps = frames / acc; acc = 0; frames = 0; }
 });
-window.__rig = rig; window.__camera = camera; window.__scene = scene; window.__renderer = renderer;
+window.__vs = vs; window.__gy = gy; window.__sun = sun; window.__rig = rig; window.__camera = camera; window.__scene = scene; window.__renderer = renderer;
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 </script>
 </body>

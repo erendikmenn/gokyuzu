@@ -4,6 +4,9 @@ Writes into assets/aircraft/f22/src/ (build inputs, not shipped):
   cockpit_art.png   4096^2 art atlas (panel facets with display bezels + labels, ICP, consoles, side walls, seat,
                     placards, colour patches).  The Blender build bakes it (with ambient occlusion / soft interior
                     light) into the shipped cockpit texture.
+  cockpit_props.png wear, roughness and metal of the same atlas (blender/common/ck_finish.py)
+  key_light.png     backlight of the white keys, for the emission map
+  cloth.png         weave of the flight suit and the gloves (blender/common/crew_dress.py)
   disp_*.png        render-only display pages (Cycles renders; the game draws live avionics instead)
 Layout (positions of every display, control and label) comes from cklayout.py so art and geometry line up.
 """
@@ -12,6 +15,7 @@ import sys
 import math
 import json
 import random
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,9 +52,9 @@ def font(size, kind='n'):
 CONTROLS = []               # (region, u, v, kind) in region metres -> cockpit_controls.json (3-D knobs/toggles)
 LBL = (226, 228, 220)       # placard white (engraved, backlit look)
 LBL_DIM = (150, 152, 148)
-PANEL = (27, 29, 31)
-PANEL2 = (35, 37, 40)
-EDGE = (12, 12, 13)
+PANEL = (27, 30, 34)
+PANEL2 = (36, 40, 44)
+EDGE = (13, 14, 15)
 
 
 class Region:
@@ -63,13 +67,16 @@ class Region:
         (self.x0, self.y0, self.x1, self.y1), (self.wm, self.hm) = L.ART_REGIONS[name]
         self.sx = (self.x1 - self.x0) / self.wm
         self.sy = (self.y1 - self.y0) / self.hm
+        self.mirror = name == 'lcon'       # drawn front to back like the right one, stored back to front: its lettering is
+        # read from the seat, with the outboard side up
 
     def P(self, u, v):
-        return (self.x0 + u * self.sx, self.y1 - v * self.sy)
+        return (self.x0 + (self.wm - u if self.mirror else u) * self.sx, self.y1 - v * self.sy)
 
     def rect(self, u0, v0, u1, v1, fill=None, outline=None, width=1, radius=0):
         a, b = self.P(u0, v1)
         c, e = self.P(u1, v0)
+        a, c = min(a, c), max(a, c)
         if radius:
             self.d.rounded_rectangle((a, b, c, e), radius=radius * self.sx, fill=fill, outline=outline, width=width)
         else:
@@ -100,63 +107,40 @@ def fastener(R, u, v, r=0.0032):
 
 
 def subpanel(R, u0, v0, u1, v1, tone=PANEL2, fast=True):
-    R.rect(u0, v0, u1, v1, fill=tone, outline=EDGE, width=2)
+    R.rect(u0, v0, u1, v1, fill=tone, outline=EDGE, width=3)
+    R.rect(u0 + 0.0025, v0 + 0.0025, u1 - 0.0025, v1 - 0.0025, outline=(46, 49, 51), width=2)
     if fast:
         m = 0.008
         for (u, v) in ((u0 + m, v0 + m), (u1 - m, v0 + m), (u0 + m, v1 - m), (u1 - m, v1 - m)):
             fastener(R, u, v)
 
 
-def toggle(R, u, v, label, guard=False, pos=None):
+def toggle(R, u, v, label, guard=False, pos=None, size=0.0062):
     CONTROLS.append((R.name, u, v, 'toggle_g' if guard else 'toggle'))
-    R.circle(u, v, 0.0085, fill=(20, 20, 21), outline=(110, 112, 114), width=2)
-    R.circle(u, v, 0.0038, fill=(182, 184, 186))
+    R.circle(u, v, 0.0095, fill=(14, 14, 15), outline=(92, 94, 96), width=2)
     if guard:
-        R.rect(u - 0.014, v - 0.016, u + 0.014, v + 0.016, outline=(190, 40, 34), width=3, radius=0.004)
-    R.text(u, v + 0.019, label, 0.0055)
+        R.rect(u - 0.015, v - 0.017, u + 0.015, v + 0.017, fill=(120, 24, 20), outline=(168, 40, 34), width=3, radius=0.004)
+    R.text(u, v + 0.0225, label, size)
     if pos:
-        R.text(u, v - 0.017, pos, 0.0040, LBL_DIM)
+        R.text(u, v - 0.021, pos, size * 0.8, LBL_DIM)
 
 
-def knob(R, u, v, label, r=0.011, ticks=('OFF', '', 'ON')):
+def knob(R, u, v, label, r=0.011, ticks=('OFF', '', '', '', 'BRT'), size=0.0062):
     CONTROLS.append((R.name, u, v, 'knob' if r > 0.008 else 'knob_s'))
-    rnd = random.Random(hash((u, v)) & 0xffff)
     for k, t in enumerate(ticks):
-        a = math.radians(210 - k * 240 / max(1, len(ticks) - 1))
-        R.line([(u + r * 1.25 * math.cos(a), v + r * 1.25 * math.sin(a)),
-                (u + r * 1.5 * math.cos(a), v + r * 1.5 * math.sin(a))], LBL, 0.0012)
+        a = math.radians(225 - k * 270 / max(1, len(ticks) - 1))
+        R.line([(u + r * 1.22 * math.cos(a), v + r * 1.22 * math.sin(a)),
+                (u + r * 1.48 * math.cos(a), v + r * 1.48 * math.sin(a))], LBL, 0.0011)
         if t:
-            R.text(u + r * 2.2 * math.cos(a), v + r * 2.0 * math.sin(a), t, 0.0036, LBL_DIM)
-    R.circle(u, v, r, fill=(16, 16, 17), outline=(70, 72, 74), width=2)
-    a = math.radians(rnd.uniform(0, 360))
-    R.line([(u, v), (u + r * 0.85 * math.cos(a), v + r * 0.85 * math.sin(a))], (235, 235, 230), 0.0016)
-    R.text(u, v + r + 0.013, label, 0.0055)
+            R.text(u + r * 2.05 * math.cos(a), v + r * 1.75 * math.sin(a), t, size * 0.62, LBL_DIM)
+    R.circle(u, v, r * 1.08, fill=(12, 12, 13))
+    R.text(u, v + r + 0.0115, label, size)
 
 
-def button(R, u, v, label, col=(120, 205, 140), w=0.022, h=0.014):
+def button(R, u, v, label, col=(120, 205, 140), w=0.024, h=0.016):
     CONTROLS.append((R.name, u, v, 'button'))
-    R.rect(u - w / 2, v - h / 2, u + w / 2, v + h / 2, fill=(20, 21, 22), outline=(96, 98, 100), width=2)
-    R.text(u, v, label, h * 0.42, col)
-
-
-def mfd_bezel(R, u, v, aw, ah, m, osb=True, label=None):
-    """Display bezel (the screen itself is a separate mesh): dark frame, white square OSB pads drawn (3-D pads are
-    added by cockpit.py at the same positions), rocker switches in the corners."""
-    R.rect(u - aw / 2 - m, v - ah / 2 - m, u + aw / 2 + m, v + ah / 2 + m, fill=(20, 21, 22), outline=(52, 54, 56),
-           width=3, radius=0.006)
-    R.rect(u - aw / 2 - 0.003, v - ah / 2 - 0.003, u + aw / 2 + 0.003, v + ah / 2 + 0.003, fill=(6, 7, 8))
-    if osb:
-        n = L.OSB_N
-        for k in range(n):
-            t = (k + 0.5) / n - 0.5
-            for (cu, cv) in ((u + t * aw * 0.9, v + ah / 2 + m / 2), (u + t * aw * 0.9, v - ah / 2 - m / 2),
-                             (u - aw / 2 - m / 2, v + t * ah * 0.9), (u + aw / 2 + m / 2, v + t * ah * 0.9)):
-                R.rect(cu - 0.0065, cv - 0.0065, cu + 0.0065, cv + 0.0065, fill=(238, 238, 232), outline=(40, 40, 40))
-        for (cu, cv) in ((u - aw / 2 - m / 2, v + ah / 2 + m / 2), (u + aw / 2 + m / 2, v + ah / 2 + m / 2),
-                         (u - aw / 2 - m / 2, v - ah / 2 - m / 2), (u + aw / 2 + m / 2, v - ah / 2 - m / 2)):
-            R.circle(cu, cv, 0.006, fill=(210, 210, 204), outline=(30, 30, 30))
-    if label:
-        R.text(u, v - ah / 2 - m - 0.007, label, 0.0045, LBL_DIM)
+    R.rect(u - w / 2, v - h / 2, u + w / 2, v + h / 2, fill=(17, 18, 19), outline=(84, 86, 88), width=2)
+    R.text(u, v, label, h * 0.40, col)
 
 
 def facet_uv(facet, u, w):
@@ -168,257 +152,270 @@ def facet_uv(facet, u, w):
 
 
 # ------------------------------------------------------------------------------------------------ panel
+def dirt(R, amount, seed=1):
+    """Paint that has been cleaned for years: faint broad stains and rubbed streaks, laid over the finished region."""
+    rng = np.random.default_rng(seed)
+    w, h = R.x1 - R.x0, R.y1 - R.y0
+    box = (R.x0, R.y0, R.x1, R.y1)
+    low = Image.fromarray(np.uint8(rng.uniform(0, 255, (max(2, h // 60), max(2, w // 60))))).resize((w, h), Image.Resampling.BICUBIC)
+    k = 1 + amount * (np.asarray(low, np.float32) / 127.5 - 1)
+    a = np.asarray(R.img.crop(box), np.float32) * k[..., None]
+    R.img.paste(Image.fromarray(np.uint8(a.clip(0, 255))), box)
+    R.d = ImageDraw.Draw(R.img)
+
+
 def draw_panels(img):
     for facet, reg in (('C', 'pan_C'), ('L', 'pan_L'), ('R', 'pan_R'), ('K', 'pan_K')):
         R = Region(img, reg)
         R.fill(PANEL)
         u0, u1, w0, w1 = L.facet_range(facet)
-        # stress panel breaks + fasteners around the edges
         W, H = u1 - u0, w1 - w0
-        R.rect(0.004, 0.004, W - 0.004, H - 0.004, outline=(16, 17, 18), width=3)
-        for k in range(int(W / 0.05)):
-            fastener(R, 0.02 + k * 0.05, 0.009)
-            fastener(R, 0.02 + k * 0.05, H - 0.009)
         for name, (f, u, w, aw, ah) in L.DISPLAYS.items():
-            if f != facet:
-                continue
-            cu, cv = facet_uv(facet, u, w)
-            kind = 'pmfd' if 'pmfd' in name else 'ufd' if 'ufd' in name else 'smfd'
-            mfd_bezel(R, cu, cv, aw, ah, L.BEZEL[kind], osb=(kind != 'ufd'),
-                      label={'screen_ufd_L': 'UFD', 'screen_ufd_R': 'UFD'}.get(name))
-        if facet == 'C':
-            # ICP recess + master warning / caution lights beside it
-            f, u, w, iw, ih, idp = L.ICP
-            cu, cv = facet_uv('C', u, w)
-            R.rect(cu - iw / 2 - 0.006, cv - ih / 2 - 0.006, cu + iw / 2 + 0.006, cv + ih / 2 + 0.006, fill=(10, 10, 11))
-            for sx in (-1, 1):
-                bu = cu + sx * 0.118
-                bv = cv + 0.068
-                for k, (lab, col) in enumerate((('MASTER\nWARN', (190, 30, 26)), ('MASTER\nCAUT', (210, 140, 20)))):
-                    uu = bu + (k - 0.5) * 0.026
-                    R.rect(uu - 0.011, bv - 0.008, uu + 0.011, bv + 0.008, fill=col, outline=(10, 10, 10), width=2)
-                    R.text(uu, bv, lab.split('\n')[1], 0.0034, (250, 240, 230), 'b')
-            R.text(cu, cv - ih / 2 - 0.012, 'ICP', 0.004, LBL_DIM)
-        if facet == 'L':
-            # outboard of the UFD: master arm, fire / overheat, emergency jettison (art x = WING_W - u')
-            subpanel(R, 0.008, 0.30, 0.165, 0.468)
-            toggle(R, 0.04, 0.425, 'MASTER ARM', guard=True, pos='ARM SIM OFF')
-            toggle(R, 0.12, 0.425, 'ALT FLAPS', pos='EXT NORM')
-            button(R, 0.04, 0.365, 'FIRE', (240, 60, 50), 0.03, 0.018)
-            button(R, 0.085, 0.365, 'OVHT', (240, 160, 40), 0.03, 0.018)
-            button(R, 0.13, 0.365, 'APU', (240, 160, 40), 0.03, 0.018)
-            R.text(0.07, 0.335, 'EMER JETT', 0.0045)
-            R.rect(0.05, 0.305, 0.09, 0.325, fill=(170, 28, 24), outline=(8, 8, 8), width=2)
-            # landing gear panel: vertical strip outboard of the SMFD
-            subpanel(R, 0.004, 0.0, 0.078, 0.25)
-            R.text(0.041, 0.235, 'LDG GEAR', 0.0045)
-            R.text(0.041, 0.19, 'DN', 0.0045)
-            R.text(0.041, 0.015, 'UP', 0.0045)
-            for k, t in enumerate(('NOSE', 'LEFT', 'RIGHT')):
-                R.circle(0.02 + k * 0.02, 0.215, 0.0045, fill=(40, 170, 70), outline=(8, 8, 8))
+            if f == facet:
+                cu, cv = facet_uv(facet, u, w)
+                m = L.BEZEL['pmfd' if 'pmfd' in name else 'ufd' if 'ufd' in name else 'smfd']
+                R.rect(cu - aw / 2 - m, cv - ah / 2 - m, cu + aw / 2 + m, cv + ah / 2 + m, fill=(22, 23, 25))
+                if 'ufd' not in name:
+                    marks(R, cu, cv, aw, ah, m)
+        if facet == 'L':       # (art u = WING_W - u': left edge of the picture = outboard)
+            subpanel(R, 0.006, 0.300, 0.144, 0.372)
+            toggle(R, 0.032, 0.338, 'MASTER ARM', guard=True, pos='SIM', size=0.0048)
+            button(R, 0.072, 0.340, 'FIRE', (236, 70, 58), 0.026, 0.020)
+            button(R, 0.102, 0.340, 'OVHT', (236, 160, 46), 0.026, 0.020)
+            button(R, 0.129, 0.340, 'APU', (236, 160, 46), 0.022, 0.020)
+            R.text(0.100, 0.318, 'EXT      TEST', 0.0044, LBL_DIM)
+            # gear panel outboard of the SMFD: the handle's slot, three lamps, the horn button
+            subpanel(R, 0.004, 0.090, 0.088, 0.290)
+            R.text(0.046, 0.276, 'LDG GEAR', 0.0064)
+            for k in range(3):
+                R.circle(0.026 + k * 0.020, 0.258, 0.0060, fill=(30, 128, 58), outline=(8, 8, 8), width=2)
+            R.text(0.070, 0.222, 'UP', 0.0062)
+            R.text(0.070, 0.150, 'DN', 0.0062)
+            R.rect(0.030, 0.128, 0.052, 0.236, fill=(7, 7, 8), outline=(92, 94, 96), width=2, radius=0.004)
+            button(R, 0.046, 0.106, 'HORN', (200, 200, 190), 0.032, 0.015)
         if facet == 'R':
             f, u, w, aw, ah = L.SFD
             cu, cv = facet_uv('R', u, w)
-            R.rect(cu - aw / 2 - 0.012, cv - ah / 2 - 0.012, cu + aw / 2 + 0.012, cv + ah / 2 + 0.012, fill=(20, 21, 22),
-                   outline=(52, 54, 56), width=3, radius=0.005)
-            R.text(cu, cv - ah / 2 - 0.018, 'SFD', 0.0045, LBL_DIM)
-            subpanel(R, 0.135, 0.398, 0.295, 0.472)
-            knob(R, 0.17, 0.428, 'HUD', 0.008, ('OFF', 'NIGHT', 'DAY'))
-            knob(R, 0.26, 0.428, 'BRT', 0.008, ('', '', ''))
-            button(R, 0.215, 0.43, 'CLK', (200, 200, 190), 0.026, 0.014)
-            subpanel(R, 0.225, 0.0, 0.298, 0.235)
-            toggle(R, 0.262, 0.19, 'ANTI SKID', pos='ON OFF')
-            toggle(R, 0.262, 0.115, 'HOOK', guard=True)
-            toggle(R, 0.262, 0.04, 'LAND/TAXI', pos='LDG OFF TAXI')
-        if facet == 'K':
-            R.text(0.035, 0.02, 'CLOCK', 0.0045, LBL_DIM)
+            R.rect(cu - aw / 2 - 0.012, cv - ah / 2 - 0.012, cu + aw / 2 + 0.012, cv + ah / 2 + 0.012, fill=(20, 21, 22))
+            subpanel(R, 0.210, 0.090, 0.296, 0.310)
+            knob(R, 0.232, 0.274, 'HUD', 0.008, ('OFF', '', 'DAY'), 0.0050)
+            knob(R, 0.274, 0.274, 'BRT', 0.008, ('', '', ''), 0.0050)
+            toggle(R, 0.232, 0.212, 'ANTI SKID', pos='OFF', size=0.0046)
+            toggle(R, 0.274, 0.212, 'LDG LT', pos='TAXI', size=0.0046)
+            toggle(R, 0.253, 0.140, 'HOOK', guard=True, pos='DN', size=0.0054)
+        for (cu, cv) in ((0.010, 0.012), (W - 0.010, 0.012)):
+            fastener(R, cu, cv)
+        dirt(R, 0.10, ord(facet))
+
+
+def marks(R, u, v, aw, ah, m):
+    """Raised grey line round the glass and dashes between the keys (cockpit_ground.jpg)."""
+    n = L.OSB_N
+    for k in range(n - 1):
+        t = ((k + 1) / n - 0.5) * 0.9
+        for a, b in (((u + t * aw, v + ah / 2 + m * .35), (u + t * aw, v + ah / 2 + m * .65)), ((u + t * aw, v - ah / 2 - m * .35), (u + t * aw, v - ah / 2 - m * .65)),
+                     ((u - aw / 2 - m * .35, v + t * ah), (u - aw / 2 - m * .65, v + t * ah)), ((u + aw / 2 + m * .35, v + t * ah), (u + aw / 2 + m * .65, v + t * ah))):
+            R.line([a, b], (112, 114, 112), 0.0010)
 
 
 def draw_icp(img):
     R = Region(img, 'icp')
-    R.fill((22, 23, 25))
+    R.fill((24, 25, 27))
     W, H = L.ICP[3], L.ICP[4]
-    R.rect(0.002, 0.002, W - 0.002, H - 0.002, outline=(70, 72, 74), width=4, radius=0.006)
-    # top row: 9 function keys (COM1 COM2 NAV STPT A/P IFF MRK SWAP ...)
-    top = ['COM\n1', 'COM\n2', 'NAV', 'STPT', 'A/P', 'IFF', 'LIST', 'MRK', 'SWAP']
+    ink = (12, 12, 12)
+    top = ['COM\n1', 'COM\n2', 'NAV', 'STPT', 'ALT', 'IFF', 'LIST', 'MRK', 'SWAP']
     kw = 0.0165
     for k, t in enumerate(top):
-        u = 0.011 + k * (W - 0.022) / 8
-        v = H - 0.016
-        R.rect(u - kw / 2, v - kw / 2, u + kw / 2, v + kw / 2, fill=(236, 236, 228), outline=(30, 30, 30), width=2,
-               radius=0.0015)
+        u, v = 0.011 + k * (W - 0.022) / 8, H - 0.016
+        R.rect(u - 0.0095, v - 0.0095, u + 0.0095, v + 0.0095, fill=(9, 9, 10))
+        R.rect(u - kw / 2, v - kw / 2, u + kw / 2, v + kw / 2, fill=L.PATCHES['key'])
         for j, ln in enumerate(t.split('\n')):
-            R.text(u, v + (0.0035 if '\n' in t else 0) - j * 0.007, ln, 0.0033, (18, 18, 18), 'b')
-    # left: 3 x 4 keypad
-    keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'RCL', '0', 'ENT']
-    for k, t in enumerate(keys):
-        u = 0.018 + (k % 3) * 0.024
-        v = H - 0.043 - (k // 3) * 0.022
-        R.rect(u - kw / 2, v - kw / 2 + 0.001, u + kw / 2, v + kw / 2 - 0.001, fill=(236, 236, 228),
-               outline=(30, 30, 30), width=2, radius=0.0015)
-        R.text(u, v, t, 0.0055 if len(t) < 2 else 0.0035, (18, 18, 18), 'b')
-    # right: 5 rows of round select buttons + green data windows (scratchpad lines)
-    lines = ['UHF1  243.000', 'UHF2  251.250', 'TCN   35X  A/A', 'IFF M3  4211', 'ALT   11500']
-    for k, t in enumerate(lines):
-        v = H - 0.043 - k * 0.0175
-        R.circle(0.093, v, 0.0058, fill=(236, 236, 228), outline=(30, 30, 30), width=2)
-        R.rect(0.104, v - 0.0065, W - 0.012, v + 0.0065, fill=(20, 70, 34), outline=(10, 10, 10), width=2)
-        R.text(0.106, v, t, 0.0055, (140, 255, 150), 'd', anchor='lm')
-    # rocker + brightness knob
-    R.circle(W - 0.008, 0.012, 0.005, fill=(16, 16, 17), outline=(90, 90, 92))
+            R.text(u, v + (0.0035 if '\n' in t else 0) - j * 0.007, ln, 0.0050, ink, 'b')
+    for k, t in enumerate(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'RCL', '0', 'ENT']):
+        u, v = 0.018 + (k % 3) * 0.024, H - 0.043 - (k // 3) * 0.022
+        R.rect(u - 0.0095, v - 0.0095, u + 0.0095, v + 0.0095, fill=(9, 9, 10))
+        R.rect(u - kw / 2, v - kw / 2, u + kw / 2, v + kw / 2, fill=L.PATCHES['key'])
+        R.text(u, v, t, 0.0092 if len(t) < 2 else 0.0052, ink, 'b')
+    u0, u1, v0, v1 = L.ICP_WIN
+    R.rect(u0 - 0.002, v0 - 0.002, u1 + 0.002, v1 + 0.002, fill=(5, 6, 6))
+    dirt(R, 0.07, 5)
 
 
-def draw_sfd(img):
-    """Standby flight display face (static page: attitude ball, airspeed / altitude tapes)."""
-    R = Region(img, 'sfd')
-    W, H = L.SFD[3], L.SFD[4]
-    R.fill((6, 8, 10))
-    cx, cy = W / 2, H / 2 + 0.004
-    x0, y0 = R.P(0.008, H - 0.008)
-    x1, y1 = R.P(W - 0.008, 0.008)
-    hy = R.P(0, cy)[1]
-    R.d.rectangle((x0, y0, x1, hy), fill=(30, 110, 210))
-    R.d.rectangle((x0, hy, x1, y1), fill=(125, 80, 40))
-    R.line([(0.012, cy), (W - 0.012, cy)], (240, 240, 240), 0.0008)
-    for k in (-2, -1, 1, 2):
-        R.line([(cx - 0.006 * (2 if k % 2 == 0 else 1), cy + k * 0.006), (cx + 0.006 * (2 if k % 2 == 0 else 1), cy + k * 0.006)],
-               (240, 240, 240), 0.0005)
-    R.line([(cx - 0.016, cy), (cx - 0.006, cy), (cx - 0.004, cy - 0.003)], (255, 220, 40), 0.0012)
-    R.line([(cx + 0.016, cy), (cx + 0.006, cy), (cx + 0.004, cy - 0.003)], (255, 220, 40), 0.0012)
-    R.rect(0.002, cy - 0.005, 0.017, cy + 0.005, fill=(0, 0, 0), outline=(230, 230, 230))
-    R.text(0.0095, cy, '312', 0.0035, (240, 240, 240), 'd')
-    R.rect(W - 0.02, cy - 0.005, W - 0.002, cy + 0.005, fill=(0, 0, 0), outline=(230, 230, 230))
-    R.text(W - 0.011, cy, '11500', 0.003, (240, 240, 240), 'd')
-    R.text(cx, H - 0.006, '330  000  030', 0.0028, (240, 240, 240), 'd')
+def module(R, u0, w, title, items):
+    """One Dzus-fastened control module, its lettering read from the seat."""
+    Hm = R.hm
+    R.rect(u0, 0.010, u0 + w, Hm - 0.010, fill=PANEL2, outline=(12, 13, 14), width=3)
+    R.rect(u0 + 0.004, 0.014, u0 + w - 0.004, Hm - 0.014, outline=(48, 51, 53), width=2)
+    for u in (u0 + 0.010, u0 + w - 0.010):
+        for v in (0.021, Hm - 0.021):
+            fastener(R, u, v, 0.0042)
+    R.rect(u0 + 0.022, Hm - 0.031, u0 + w - 0.022, Hm - 0.015, fill=(12, 13, 14))
+    R.text(u0 + w / 2, Hm - 0.023, title, 0.0088)
+    for k, (kind, lab, pos) in enumerate(items):
+        uu, vv = u0 + w * (k % 2 * 0.48 + 0.26), Hm - 0.078 - (k // 2) * 0.074
+        if kind in 'tg':
+            toggle(R, uu, vv, lab, guard=kind == 'g', pos=pos)
+        elif kind == 'k':
+            knob(R, uu, vv, lab)
+        else:
+            button(R, uu, vv, lab, w=0.032, h=0.020)
 
 
 def draw_console(img, reg, side):
-    """Console top: u along s (front -> back), v across (inboard -> outboard for the right, mirrored for the left)."""
+    """Console top: u along s (front -> back), v across (inboard -> outboard)."""
     R = Region(img, reg)
-    R.fill((30, 32, 34))
-    Wm, Hm = R.wm, R.hm
-    rnd = random.Random(11 if side == 'L' else 23)
+    R.fill((20, 21, 23))
+    Hm = R.hm
     if side == 'L':
-        # left console: throttle quadrant forward, then COMM/AUDIO, ENG START / APU, FUEL, LIGHTS, OXY
-        s0 = L.THR_SLOT_S[0] - L.CON_S[0]
-        s1 = L.THR_SLOT_S[1] - L.CON_S[0]
-        v_thr = abs(L.THROTTLE[0]) - L.CON_X[0]
-        subpanel(R, s0 - 0.04, 0.01, s1 + 0.04, Hm - 0.01, (26, 27, 29))
-        R.rect(s0, v_thr - 0.022, s1, v_thr + 0.022, fill=(6, 6, 7), outline=(80, 82, 84), width=3)
-        for k in range(9):
-            uu = s0 + (s1 - s0) * k / 8
-            R.line([(uu, v_thr + 0.026), (uu, v_thr + 0.034)], LBL, 0.0012)
-        for uu, t in ((s0 + 0.01, 'MAX AB'), (s0 + (s1 - s0) * 0.35, 'MIL'), (s1 - 0.02, 'IDLE'), (s1 + 0.025, 'OFF')):
-            R.text(uu, v_thr + 0.045, t, 0.0055)
-        R.text((s0 + s1) / 2, 0.02, 'THROTTLES', 0.006)
-        panels = [
-            (s1 + 0.05, 'ENGINE', [('t', 'ENG 1', 'START'), ('t', 'ENG 2', 'START'), ('k', 'APU', None), ('t', 'JFS', 'ARM')]),
-            (s1 + 0.20, 'FUEL', [('t', 'BOOST', 'ON'), ('k', 'TANK SEL', None), ('t', 'AR DOOR', 'OPEN'), ('b', 'DUMP', None)]),
-            (s1 + 0.35, 'EXT LIGHTS', [('k', 'FORM', None), ('t', 'ANTI COLL', 'ON'), ('t', 'POS', 'STDY'), ('k', 'NVIS', None)]),
-            (s1 + 0.50, 'OXYGEN', [('t', 'OBOGS', 'ON'), ('b', 'BIT', None), ('k', 'CONC', None)]),
-        ]
+        s0, s1 = (s - L.CON_S[0] for s in L.THR_SLOT_S)
+        v = abs(L.THROTTLE[0]) - L.CON_X[0]
+        R.rect(0.004, 0.010, 0.334, Hm - 0.010, fill=(27, 29, 31), outline=(12, 13, 14), width=3)
+        R.rect(s0, v - 0.034, s1, v + 0.034, fill=(6, 6, 7))
+        for k in range(12):
+            uu = s0 + 0.008 + (s1 - s0 - 0.016) * k / 11
+            R.line([(uu, v + 0.041), (uu, v + (0.052 if k % 3 == 0 else 0.047))], LBL, 0.0012)
+        for uu, t in ((s0 + 0.018, 'MAX'), (s0 + 0.085, 'MIL'), (s1 - 0.075, 'IDLE'), (s1 - 0.012, 'OFF')):
+            R.text(uu, v + 0.061, t, 0.0078)
+        R.text(0.170, 0.031, 'THROTTLE FRICTION', 0.0066)
+        for u in (0.018, 0.318):
+            fastener(R, u, 0.022, 0.0042), fastener(R, u, Hm - 0.022, 0.0042)
+        R.text(0.170, Hm - 0.030, 'FLAPS  AUTO      SPD BRK', 0.0066, LBL_DIM)
     else:
-        v_st = L.STICK[0] - L.CON_X[0]
-        sc = L.STICK[1] - L.CON_S[0]
-        subpanel(R, sc - 0.09, 0.01, sc + 0.09, Hm - 0.01, (26, 27, 29))
-        R.circle(sc, v_st, 0.042, fill=(10, 10, 11), outline=(70, 72, 74), width=3)
-        R.text(sc, 0.02, 'SIDESTICK CONTROLLER', 0.005)
-        panels = [
-            (0.005, 'FLCS', [('t', 'FLCS', 'RESET'), ('b', 'BIT', None), ('t', 'MAN PITCH', 'OVRD')]),
-            (sc + 0.11, 'ECS', [('k', 'TEMP', None), ('t', 'DEFOG', 'ON'), ('k', 'CABIN', None), ('t', 'ANTI-ICE', 'ON')]),
-            (sc + 0.27, 'SENSORS', [('t', 'RADAR', 'OPR'), ('t', 'EW', 'OPR'), ('t', 'CNI', 'OPR'), ('k', 'IFF', None)]),
-            (sc + 0.43, 'INT LIGHTS', [('k', 'CONSOLE', None), ('k', 'FLOOD', None), ('k', 'INST', None)]),
-            (sc + 0.57, 'ELECT', [('t', 'MAIN PWR', 'BATT'), ('t', 'GEN 1', 'ON'), ('t', 'GEN 2', 'ON')]),
-        ]
-    for (u0, title, items) in panels:
-        w = 0.14
-        if u0 + w > Wm - 0.005:
-            continue
-        subpanel(R, u0, 0.012, u0 + w, Hm - 0.012)
-        R.text(u0 + w / 2, Hm - 0.022, title, 0.0065)
-        n = len(items)
-        for k, (kind, lab, pos) in enumerate(items):
-            uu = u0 + w * (k % 2 + 0.5) / 2
-            vv = Hm - 0.07 - (k // 2) * 0.075
-            if kind == 't':
-                toggle(R, uu, vv, lab, guard=(rnd.random() < 0.25), pos=pos)
-            elif kind == 'k':
-                knob(R, uu, vv, lab)
-            else:
-                button(R, uu, vv, lab)
+        v, sc = L.STICK[0] - L.CON_X[0], L.STICK[1] - L.CON_S[0]
+        R.rect(0.004, 0.010, 0.518, Hm - 0.010, fill=(27, 29, 31), outline=(12, 13, 14), width=3)
+        R.circle(sc, v, 0.058, fill=(10, 10, 11), outline=(78, 80, 82), width=3)
+        R.text(0.225, Hm - 0.034, 'TRIM', 0.0076)
+        R.text(0.225, Hm - 0.058, 'ROLL  L  R', 0.0056, LBL_DIM)
+        for u in (0.018, 0.196, 0.502):
+            fastener(R, u, 0.022, 0.0042), fastener(R, u, Hm - 0.022, 0.0042)
+    for u0, w, title, items in L.CONSOLES[side]:
+        module(R, u0, w, title, items)
+    dirt(R, 0.12, 31 if side == 'L' else 47)
 
 
 def draw_walls(img):
-    for reg in ('wall_L', 'wall_R'):
+    grey, ink = (70, 77, 82), (206, 208, 202)
+    R = Region(img, 'breakers')
+    R.fill((52, 57, 61))
+    R.text(0.165, 0.112, 'CIRCUIT BREAKERS', 0.0062)
+    names = ['FCS', 'CNI', 'IFF', 'ECS', 'HUD', 'LTS', 'GEN', 'OBOGS', 'TRIM', 'SMS', 'RDR', 'EW', 'INS', 'FUEL', 'GEAR', 'HYD', 'APU', 'ICAW', 'VMS', 'BATT', 'SEAT', 'CTR']
+    for row in range(3):
+        R.line([(0.012, 0.0785 - row * 0.032), (0.318, 0.0785 - row * 0.032)], (92, 96, 98), 0.0008)
+        for k in range(11):
+            cu, cv = 0.024 + k * 0.0282, 0.089 - row * 0.032
+            CONTROLS.append(('breakers', cu, cv, 'breaker'))
+            R.circle(cu, cv, 0.0070, fill=(12, 12, 13), outline=(104, 106, 108), width=2)
+            R.text(cu, cv - 0.0135, names[(row * 7 + k) % len(names)], 0.0048)
+    R = Region(img, 'service')
+    R.fill(grey)
+    R.rect(0.020, 0.080, 0.110, 0.108, fill=(150, 152, 147), outline=(20, 20, 20), width=2)
+    for k, t in enumerate(('G-SUIT / OBOGS', 'SERVICE PRESSURE 35 - 45 PSI', 'DISCONNECT BEFORE EGRESS')):
+        R.text(0.065, 0.1015 - k * 0.0080, t, 0.0048 if k == 0 else 0.0036, (26, 26, 28), 'b')
+    R.text(0.160, 0.100, 'GND TEST', 0.0052, ink)
+    for k in range(3):
+        R.circle(0.140 + k * 0.020, 0.084, 0.0062, fill=(16, 17, 18), outline=(120, 124, 126), width=2)
+    R.text(0.052, 0.046, 'CANOPY JETT', 0.0066, ink)
+    R.text(0.052, 0.036, 'PULL', 0.0060, (222, 178, 40), 'b')
+    R = Region(img, 'connect')
+    R.fill(grey)
+    for cu, t in ((0.040, 'OXYGEN'), (0.105, 'COMM'), (0.170, 'G-VALVE')):
+        R.text(cu, 0.103, t, 0.0056, ink)
+    R.text(0.214, 0.060, 'TEST', 0.0056, ink)
+    R.line([(0.006, 0.112), (0.234, 0.112)], (92, 96, 98), 0.0008)
+    for reg in ('breakers', 'service', 'connect'):
         R = Region(img, reg)
-        R.fill((42, 45, 48))
-        rnd = random.Random(7 if reg == 'wall_L' else 9)
-        u = 0.02
-        while u < R.wm - 0.1:
-            w = rnd.uniform(0.18, 0.34)
-            subpanel(R, u, 0.03, min(u + w, R.wm - 0.02), R.hm - 0.05, (46, 49, 52) if rnd.random() < 0.6 else (38, 40, 43))
-            if rnd.random() < 0.5:
-                R.text(u + w / 2, R.hm - 0.08, rnd.choice(['CIRCUIT BREAKERS', 'MAP CASE', 'DATA TRANSFER',
-                                                              'FLOOD LIGHT', 'BATTERY', 'G-SUIT']), 0.006)
-            u += w + 0.02
-        # circuit-breaker rows on some panels
-        u = 0.06
-        while u < R.wm - 0.3:
-            if rnd.random() < 0.45:
-                for row in range(3):
-                    for k in range(8):
-                        cu, cv = u + k * 0.022, 0.09 + row * 0.07
-                        R.circle(cu, cv, 0.0055, fill=(12, 12, 12), outline=(90, 92, 94))
-                        R.text(cu, cv + 0.014, rnd.choice(['FCS', 'CNI', 'IFF', 'ECS', 'HUD', 'LTS', 'GEN', 'OBOGS', 'TRIM']),
-                               0.0035)
-            u += 0.34
-        if reg == 'wall_R':
-            R.text(1.05, R.hm - 0.03, 'CANOPY', 0.007)
+        for u in (0.007, R.wm - 0.007):
+            for v in (0.007, R.hm - 0.007):
+                fastener(R, u, v, 0.0040)
+        dirt(R, 0.16, len(reg))
+    R = Region(img, 'rail_L')
+    R.fill(L.PATCHES['black'])
+    R.rect(0.002, 0.002, R.wm - 0.002, R.hm - 0.002, outline=(150, 152, 146), width=3)
+    R.text(0.0400, 0.0093, 'CANOPY RAIL', 0.0050, LBL, 'b')
+    R.text(0.0890, 0.0093, 'NO STEP', 0.0050, (214, 170, 48), 'b')
+    R = Region(img, 'rail_R')
+    R.fill(L.PATCHES['black'])
+    R.rect(0.0015, 0.0015, R.wm - 0.0015, R.hm - 0.0015, outline=(206, 206, 198), width=5)
+    R.text(0.022, 0.0205, 'CANOPY', 0.0050, LBL, 'b')
+    R.text(0.022, 0.0115, 'SWITCH', 0.0050, LBL, 'b')
+    R.text(0.074, 0.0240, 'UP', 0.0050)
+    R.text(0.074, 0.0080, 'DN', 0.0050)
+    R = Region(img, 'eject')
+    R.fill((206, 158, 22))
+    R.text(R.wm / 2, 0.0195, 'EMERGENCY', 0.0092, (20, 20, 20), 'b')
+    R.text(R.wm / 2, 0.0075, 'CANOPY RELEASE', 0.0074, (20, 20, 20), 'b')
+    R = Region(img, 'chart')
+    R.fill((150, 146, 128))
+    rnd = random.Random(6)
+    for k in range(9):
+        r = rnd.uniform(0.010, 0.030)
+        a, b = rnd.uniform(r, R.wm - r), rnd.uniform(r, R.hm - r)
+        R.circle(a, b, r, fill=[(178, 190, 150), (160, 186, 196), (206, 178, 132)][k % 3])
+    for k in range(7):
+        R.line([(0, k * 0.02), (R.wm, k * 0.02)], (120, 124, 130), 0.0006)
+        R.line([(k * 0.02, 0), (k * 0.02, R.hm)], (120, 124, 130), 0.0006)
+    R.line([(0.01, 0.02), (0.05, 0.07), (0.11, 0.10)], (176, 40, 92), 0.0016)
+    R.rect(0, R.hm - 0.046, R.wm, R.hm, fill=(26, 44, 74))                     # the cover, all that looks out of the pocket
+    R.rect(0, R.hm - 0.0475, R.wm, R.hm - 0.046, fill=(170, 40, 36))
+    R.text(R.wm / 2, R.hm - 0.013, 'TPC F-3C', 0.0125, (216, 214, 200), 'b')
+    R.text(R.wm / 2, R.hm - 0.029, 'TACTICAL PILOTAGE CHART', 0.0056, (190, 192, 186), 'b')
+    R.text(R.wm / 2, R.hm - 0.038, '1:500 000', 0.0050, (190, 192, 186))
+    R = Region(img, 'master')
+    R.fill((14, 14, 15))
+    for u0, col, t in ((0.0015, (98, 20, 17), 'WARN'), (0.0270, (118, 76, 16), 'CAUT')):       # unlit lenses behind a grid
+        R.rect(u0, 0.0015, u0 + 0.0235, 0.0219, fill=col)
+        for k in range(1, 6):
+            R.line([(u0 + k * 0.0039, 0.0015), (u0 + k * 0.0039, 0.0219)], tuple(int(c * .55) for c in col), 0.0006)
+        R.text(u0 + 0.01175, 0.0150, 'MASTER', 0.0036, (232, 214, 196), 'b')
+        R.text(u0 + 0.01175, 0.0080, t, 0.0044, (232, 214, 196), 'b')
 
 
 def draw_misc(img):
     R = Region(img, 'seat')
-    R.fill((66, 72, 58))
-    for k in range(0, 13):
-        R.line([(0, k * 0.04), (R.wm, k * 0.04)], (52, 57, 46), 0.004)
-    for k in range(0, 9):
-        R.line([(k * 0.06, 0), (k * 0.06, R.hm)], (58, 63, 50), 0.003)
+    R.fill((56, 60, 48))
+    for k in range(13):
+        R.line([(0, k * 0.04), (R.wm, k * 0.04)], (40, 43, 34), 0.004)
+        R.line([(0, k * 0.04 + 0.006), (R.wm, k * 0.04 + 0.006)], (74, 78, 64), 0.0012)
+    for k in range(9):
+        R.line([(k * 0.06, 0), (k * 0.06, R.hm)], (47, 51, 40), 0.002)
+    dirt(R, 0.18, 3)
     R = Region(img, 'headbox')
-    R.fill((60, 66, 54))
+    R.fill((25, 27, 26))
     R.rect(0.04, 0.16, R.wm - 0.04, 0.29, fill=(18, 18, 18))
     R.text(R.wm / 2, 0.26, 'WARNING', 0.018, (236, 190, 30), 'b')
     R.text(R.wm / 2, 0.225, 'EJECTION SEAT', 0.012, (230, 230, 220), 'b')
     R.text(R.wm / 2, 0.195, 'ACES II', 0.012, (230, 230, 220), 'b')
-    R.rect(0.01, 0.01, R.wm - 0.01, R.hm - 0.01, outline=(40, 44, 36), width=5)
-    # yellow / black stripes
+    R.rect(0.01, 0.01, R.wm - 0.01, R.hm - 0.01, outline=(14, 15, 15), width=5)
     x0, y0, x1, y1 = L.ART_REGIONS['stripe'][0]
     st = Image.new('RGB', (x1 - x0, y1 - y0), (18, 18, 18))
     sd = ImageDraw.Draw(st)
     for k in range(-80, x1 - x0 + 80, 64):
-        sd.polygon([(k, y1 - y0), (k + 32, y1 - y0), (k + 32 + 80, 0), (k + 80, 0)], fill=(230, 184, 26))
+        sd.polygon([(k, y1 - y0), (k + 32, y1 - y0), (k + 32 + 80, 0), (k + 80, 0)], fill=(214, 168, 24))
     img.paste(st, (x0, y0))
-    R = Region(img, 'canopy_sw')
-    R.fill((24, 25, 27))
-    R.rect(0.004, 0.004, R.wm - 0.004, R.hm - 0.004, outline=(220, 220, 214), width=4)
-    R.text(0.03, 0.07, 'CANOPY', 0.009, LBL, 'b')
-    R.text(0.03, 0.055, 'SWITCH', 0.009, LBL, 'b')
-    for k, t in enumerate(('UP', 'HOLD', 'DOWN')):
-        R.text(0.08, 0.08 - k * 0.025, t, 0.007)
-    R.line([(0.06, 0.03), (0.06, 0.085)], LBL, 0.001)
-    for reg, col, seed in (('glare', (16, 17, 18), 1), ('deck', (34, 36, 38), 2), ('floor', (40, 42, 44), 3),
-                           ('bulk', (44, 47, 50), 4)):
+    for reg, col, seed in (('deck', (30, 32, 34), 2), ('floor', (92, 101, 109), 3), ('bulk', (70, 77, 83), 4)):
         R = Region(img, reg)
         R.fill(col)
         rnd = random.Random(seed)
-        # crinkle / non-slip grain
         for k in range(1800):
             u, v = rnd.uniform(0, R.wm), rnd.uniform(0, R.hm)
-            c = max(0, min(255, col[0] + rnd.randint(-6, 6)))
-            R.circle(u, v, 0.002, fill=(c, c + 1, c + 2))
-        if reg in ('deck', 'bulk', 'floor'):
-            for k in range(4):
-                fastener(R, 0.05 + k * 0.12, 0.03)
-                fastener(R, 0.05 + k * 0.12, R.hm - 0.03)
+            c = rnd.randint(-6, 6)
+            R.circle(u, v, 0.002, fill=tuple(max(0, x + c) for x in col))
+        for k in range(4):
+            fastener(R, 0.05 + k * 0.12, 0.03)
+            fastener(R, 0.05 + k * 0.12, R.hm - 0.03)
+
+
+def draw_props():
+    """Wear, roughness, metal (0..255) for every region and patch of the atlas."""
+    size = L.ART // 4
+    img = Image.new('RGB', (size, size), tuple(round(255 * x) for x in L.FINISH_ART))
+    d = ImageDraw.Draw(img)
+    box = lambda r, m=0: tuple(round(x / 4) for x in (r[0] - m, r[1] - m, r[2] + m, r[3] + m))
+    for name, finish in L.FINISH_REGION.items():
+        d.rectangle(box(L.ART_REGIONS[name][0]), fill=tuple(round(255 * x) for x in finish))
+    for name, (_, wear, rough, metal) in L.FINISH.items():
+        d.rectangle(box(L.patch_rect(name), 8), fill=tuple(round(255 * x) for x in (wear, rough, metal)))
+    img.save(os.path.join(OUT, 'cockpit_props.png'))
 
 
 def make_cockpit_art():
@@ -426,7 +423,6 @@ def make_cockpit_art():
     img = Image.new('RGB', (L.ART, L.ART), (30, 32, 34))
     draw_panels(img)
     draw_icp(img)
-    draw_sfd(img)
     draw_console(img, 'lcon', 'L')
     draw_console(img, 'rcon', 'R')
     draw_walls(img)
@@ -437,8 +433,12 @@ def make_cockpit_art():
         d.rectangle((x0 - 8, y0 - 8, x1 + 8, y1 + 8), fill=col)
     img = img.filter(ImageFilter.GaussianBlur(0.5))
     img.save(os.path.join(OUT, 'cockpit_art.png'))
-    x0, y0, x1, y1 = L.ART_REGIONS['sfd'][0]
-    img.crop((x0, y0, x1, y1)).resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, 'disp_sfd.png'))
+    draw_props()
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(REPO, 'blender', 'common', 'crew_cloth.py'), os.path.join(OUT, 'cloth.png')], check=True)
+    light = Image.new('RGB', (L.KEYLIGHT, L.KEYLIGHT))
+    light.paste((132, 136, 128), (L.KEYLIGHT // 2, 0, L.KEYLIGHT, L.KEYLIGHT // 2))       # it shows at night only
+    light.save(os.path.join(OUT, 'key_light.png'))
     with open(os.path.join(OUT, 'cockpit_controls.json'), 'w') as f:
         json.dump(CONTROLS, f)
 

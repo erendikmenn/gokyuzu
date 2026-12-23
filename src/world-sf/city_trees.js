@@ -9,7 +9,12 @@
 // packs, the per-species files as before. Instance buffers grow with what is drawn (they were sized for 40 000 trees
 // per species and LOD: 56 MB at high, 23 MB on a phone drawing a few hundred trees).
 import * as THREE from 'three';
-import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { textureEncoder, compressModel } from '../core/gpu-bc.js';
+import { setAnisotropy } from './city_material.js';
+import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay, AssetLoadError } from '../core/assets.js';
+
+const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
+function hasInstances() { return this.count > 0; }
 
 const CELL = 250;
 const DEF = { r0: 260, r1: 1900, rShrub: 650, tileRadius: 2300, maxPerSpecies: 40000, maxNearPerSpecies: 4000, frameBudgetMs: 2 };
@@ -20,6 +25,9 @@ export function prepareTreeMaterial(mat, geo) {
   if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
   return mat;
 }
+
+/** Does a tile's file (16 bytes, then 12 a tree) hold every tree it promises? */
+export const wholeTreeTile = (buf) => buf.byteLength >= 16 && buf.byteLength >= 16 + 12 * new DataView(buf).getUint32(12, true);
 
 export async function createCityTrees(ctx) {
   const opt = { ...DEF, ...(ctx.treeOptions || {}) };
@@ -43,6 +51,9 @@ export async function createCityTrees(ctx) {
   const loadGLB = (url) => (ctx.loader && ctx.loader.loadGLTF ? ctx.loader.loadGLTF(url, { cache: false }) : withRetry(() => gltf.loadAsync(url), url));
   const group = new THREE.Group();
   group.name = 'city_trees';
+  // The trees stand relative to the group, and the group near the camera: 1,300 km from the map's origin (Türkiye) a 32-bit
+  // matrix has steps of 12 cm, and whole trees would jump against the picture. Within 32 km of the origin it stays there.
+  const origin = group.position, RASTER = 65536;
 
   // ---- species models ---------------------------------------------------------------------------------------------
   // models[s][lod] = InstancedMesh parts (one per material) sharing one instance matrix / colour buffer (inst[s][lod])
@@ -89,7 +100,11 @@ export async function createCityTrees(ctx) {
       im.instanceMatrix = sh.m;
       im.instanceColor = sh.c;
       im.count = 0;
-      im.frustumCulled = false;
+      // no frustum test (the instances cover the whole view), but a set with no instances is skipped by the view and
+      // shadow passes: every species × LOD × part is always in the scene, and the empty ones (all LOD0 parts beyond
+      // the near ring: 24 view + 48 shadow draw calls per frame over downtown) were drawn with 0 instances. Kept visible,
+      // so the shader pre-warm still compiles them. ?treeempty=1 draws them again (A/B).
+      if (SKIP_EMPTY) { im.frustumCulled = true; im.intersectsFrustum = hasInstances; } else im.frustumCulled = false;
       im.castShadow = l === 0 && qual.shadows;
       im.receiveShadow = true;
       im.name = `tree_${sp}_lod${l}`;
@@ -108,8 +123,10 @@ export async function createCityTrees(ctx) {
   const pack = ctx.packs && ctx.packs.city && ctx.packs.city.trees && ctx.assets ? ctx.packs.city.trees : null;
   let nearState = pack ? 'none' : 'loaded';   // near LOD models: 'none' | 'loading' | 'loaded' | 'failed'
   let nearWanted = false;
+  const encoder = await textureEncoder(ctx.renderer, ctx.quality);   // (the leaves in blocks: 1.3 instead of 5.3 MB a picture)
   if (pack) {
     const g = await loadGLB(ctx.assets + pack.lod1);
+    if (encoder) await compressModel(ctx.renderer, encoder, g.scene, ctx.playable);
     const nodes = lodNodes(g.scene, 1);
     species.forEach((sp, s) => addLod(s, 1, nodes.get(sp)));
   } else {
@@ -125,7 +142,8 @@ export async function createCityTrees(ctx) {
     nearState = 'loading';
     const staging = new THREE.Group();
     const regs = [];
-    loadGLB(ctx.assets + pack.lod0).then((g) => {
+    loadGLB(ctx.assets + pack.lod0).then(async (g) => {
+      if (encoder) await compressModel(ctx.renderer, encoder, g.scene, ctx.playable);
       const nodes = lodNodes(g.scene, 0);
       species.forEach((sp, s) => { const r = addLod(s, 0, nodes.get(sp), staging); if (r) regs.push(r); });
       return ctx.precompile ? ctx.precompile(staging) : null;   // shaders compiled before the meshes join the scene
@@ -144,6 +162,9 @@ export async function createCityTrees(ctx) {
 
   // ---- tiles ------------------------------------------------------------------------------------------------------
   const tiles = new Map();
+  // tree clearing zones (clear-zones.js, set by the landmark layer): no tree inside them; tiles loaded before a zone
+  // arrived (or that a moved zone left) are dropped and stream in again filtered
+  const clr = ctx.treeClear || null;   // (subscribed at the end, once everything it touches exists)
   const avail = new Map(meta.tiles.map((t) => [`${t.i}_${t.j}`, t]));
   const size = meta.size;
   const nS = species.length;
@@ -163,7 +184,10 @@ export async function createCityTrees(ctx) {
     .filter((p) => p && p.dir && p.density > 0 && p.density < 1 && p.tiles === sig.tiles && p.trees === sig.trees).sort((a, b) => a.density - b.density);
   function tileSource(key) {
     const p = ctx.assets ? lowPacks.find((e) => e.density >= qual.density - 1e-6) : null;
-    return p ? { url: `${ctx.assets}${p.dir}/${key}.bin`, d: p.density } : { url: `${base}trees/${key}.bin`, d: 1 };
+    const t = avail.get(key);
+    const shared = ctx.map?.assetsAt?.(t.i * meta.size, t.j * meta.size);
+    return p ? { url: `${shared || ctx.assets}${p.dir}/${key}.bin`, d: p.density }
+      : { url: `${shared ? shared + 'city/' : base}trees/${key}.bin`, d: 1 };
   }
   async function loadTile(key) {
     const t = { state: 'loading', cells: [], key, lastUsed: performance.now() };
@@ -173,6 +197,7 @@ export async function createCityTrees(ctx) {
       const src = tileSource(key);
       t.fileD = src.d;
       const buf = await assetData(src.url, 'arrayBuffer');
+      if (!wholeTreeTile(buf)) throw new AssetLoadError(src.url);   // (cut off on the way: asked for again, like a lost connection)
       t.state = 'processing';
       fails.delete(key);
       jobs.push({ t, it: processTile(t, buf) });
@@ -196,6 +221,7 @@ export async function createCityTrees(ctx) {
     for (let k = 0; k < n; k++) {
       const o = 16 + k * 12;
       const x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
+      if (clr && clr.zones.length && clr.contains(x, z)) continue;   // a landmark's tree clearing zone
       const s = dv.getUint8(o + 8), h = dv.getUint8(o + 9) / 4, r = dv.getUint8(o + 10), c = dv.getUint8(o + 11);
       const ci = Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL))), cj = Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
       const bk = ci * nc + cj;
@@ -219,13 +245,13 @@ export async function createCityTrees(ctx) {
       const mats = Array.from(counts, (c) => new Float32Array(c * 16));
       const cols = Array.from(counts, (c) => new Float32Array(c * 3));
       const pts = Array.from(counts, (c) => new Float32Array(c * 4));   // x, y, z, top
-      const fill = new Uint32Array(nS);
+      const fill = new Uint32Array(nS), ox = origin.x, oz = origin.z;
       let yMin = Infinity, yMax = -Infinity;
       for (let k = 0; k < cnt; k++) {
         const x = b.list[k * 6], z = b.list[k * 6 + 1], s = b.list[k * 6 + 2], h = b.list[k * 6 + 3], r = b.list[k * 6 + 4], c = b.list[k * 6 + 5];
         const y = getH(x, z) - 0.15;
         const sc = h / refH[species[s]];
-        pos.set(x, y, z);
+        pos.set(x - ox, y, z - oz);
         q.setFromAxisAngle(up, r / 255 * Math.PI * 2);
         const wobble = 0.9 + 0.2 * ((r * 7) % 13) / 13;
         scl.set(sc * wobble, sc, sc * (2 - wobble));
@@ -240,7 +266,7 @@ export async function createCityTrees(ctx) {
         if (y + h > yMax) yMax = y + h;
         if ((k & 2047) === 2047) yield;
       }
-      t.cells.push({ x: b.x, z: b.z, yMin, yMax, counts, mats, cols, pts, lvl: levelOf(b.x, b.z), sphere: new THREE.Sphere(new THREE.Vector3(b.x, (yMin + yMax) / 2, b.z), Math.hypot(CELL * 0.71, (yMax - yMin) / 2 + 5)) });
+      t.cells.push({ x: b.x, z: b.z, ox, oz, yMin, yMax, counts, mats, cols, pts, lvl: levelOf(b.x, b.z), sphere: new THREE.Sphere(new THREE.Vector3(b.x, (yMin + yMax) / 2, b.z), Math.hypot(CELL * 0.71, (yMax - yMin) / 2 + 5)) });
       yield;
     }
     t.state = 'ready';
@@ -269,6 +295,14 @@ export async function createCityTrees(ctx) {
     }
     if (yMin <= yMax) { c.yMin = yMin; c.yMax = yMax; c.sphere.center.y = (yMin + yMax) / 2; c.sphere.radius = Math.hypot(CELL * 0.71, (yMax - yMin) / 2 + 5); }
     dirty = true;
+  }
+  /** A cell's matrices from the origin they were made for to the group's. */
+  function moveCell(c) {
+    for (let s = 0; s < nS; s++) {
+      const P = c.pts[s], M = c.mats[s];
+      for (let k = 0; k < P.length / 4; k++) { M[k * 16 + 12] = P[k * 4] - origin.x; M[k * 16 + 14] = P[k * 4 + 2] - origin.z; }
+    }
+    c.ox = origin.x; c.oz = origin.z;
   }
   let resnapTimer = 0;
   function queueResnaps(cx, cz, R) {
@@ -299,9 +333,10 @@ export async function createCityTrees(ctx) {
 
   function rebuild(camera) {
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(pv);
+    frustum.setFromProjectionMatrix(pv, camera.coordinateSystem, camera.reversedDepth);   // (?depth=rz: reversed z)
     counts0.fill(0); counts1.fill(0);
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
+    origin.set(Math.round(cx / RASTER) * RASTER, 0, Math.round(cz / RASTER) * RASTER);
     const R0 = opt.r0 * qual.dist, R1 = opt.r1 * qual.dist, RS = opt.rShrub * qual.dist;
     const r0sq = R0 * R0;
     for (const t of tiles.values()) {
@@ -313,6 +348,7 @@ export async function createCityTrees(ctx) {
         if (d > R1) continue;
         if (!frustum.intersectsSphere(c.sphere)) continue;
         t.lastUsed = performance.now();
+        if (c.ox !== origin.x || c.oz !== origin.z) moveCell(c);
         for (let s = 0; s < nS; s++) {
           const rel = t.density ? Math.min(1, qual.density / t.density) : 1;
           const n = rel >= 1 ? c.counts[s] : Math.floor(c.counts[s] * rel + 0.5);
@@ -407,6 +443,17 @@ export async function createCityTrees(ctx) {
     return best;
   }
 
+  if (clr) clr.subscribe((changed) => {
+    for (const [key, t] of tiles) {
+      const [i, j] = key.split('_').map(Number);
+      // (a tile still loading is filtered with the current zones when it is processed; a failed one keeps its retry wait)
+      if (t.state !== 'ready' && t.state !== 'processing') continue;
+      if (clr.overlaps(i * size, (i + 1) * size, j * size, (j + 1) * size, changed)) { t.state = 'evicted'; tiles.delete(key); }
+    }
+    streamTimer = 1;
+    dirty = true;
+  });
+
   return {
     object: group,
     ready: Promise.resolve(),
@@ -446,10 +493,14 @@ export async function createCityTrees(ctx) {
       if (q.cityShadows != null) qual.shadows = !!q.cityShadows;
       for (const sp of models) for (const m of sp[0]) m.castShadow = qual.shadows;
       if (q.anisotropy != null) {
+        const packed = new Set();   // (pictures that exist only on the card: marked for an upload they would come back empty, i.e. black)
         for (const sp of models) for (const lod of sp) for (const m of lod) {
           const map = m.material.map;
-          if (map && map.anisotropy !== q.anisotropy) { map.anisotropy = q.anisotropy; map.needsUpdate = true; }
+          if (!map || map.anisotropy === q.anisotropy) continue;
+          if (map.isCompressedTexture && !map.source.dataReady) packed.add(map);
+          else { map.anisotropy = q.anisotropy; map.needsUpdate = true; }
         }
+        if (packed.size) setAnisotropy(ctx.renderer, packed, q.anisotropy);
       }
       dirty = true;
     },

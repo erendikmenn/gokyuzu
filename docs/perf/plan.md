@@ -214,7 +214,7 @@ All rows 60 fps (vsync). Cockpit views have a mean ≈ 2× the p10: the frames t
   float depth target) gave ×0.99–1.00 GPU at downtown / Golden Gate / cockpit (Apple's tile renderer hides most of
   it); drawing the sky last at the far plane: ×0.98–0.99. On NVIDIA/AMD/Intel (immediate-mode GPUs, 29 % of
   sessions are Windows) `gl_FragDepth` disables early-Z/Hi-Z entirely, so the 45–94 % hidden fragments may matter
-  there: measure on one Windows iGPU before deciding (`ab.mjs` with the shim).
+  there: measure on one Windows iGPU before deciding (`ab-parked.mjs` with the shim).
 - **Terrain land branch** (`patches.mjs terrainbranch`): ×0.90, ×0.92, ×0.90 of the whole GPU frame at
   downtown / cockpit / Golden Gate; exact output.
 
@@ -258,6 +258,12 @@ All rows 60 fps (vsync). Cockpit views have a mean ≈ 2× the p10: the frames t
 - **HUD / DOM**: 0.2 ms/frame (0.8 ms at 4× CPU); layout 0.4 ms/s, style 0.2 ms/s, paint 0.2 ms/s, compositor
   commit 12 ms/s (30 ms/s at 4×). The HUD only touches changed DOM nodes; no layout thrash was seen.
 - **Audio**: < 0.1 ms/frame main thread (0.16 at 4× CPU).
+- **Paired A/B status (2026-12-08; `ab.mjs`, docs/perf/webgpu-port.md "Results")**:
+  - Phone class (phone-cpu4: CDP 4× CPU throttle on the desktop GPU, not a device): the refresh narrowing `109ed11` → `aa4a861` is resolved at −0.22 ms (downtown-300) and
+    −0.36 ms (ggb-low) render per drawn frame; A/A passed at both poses.
+  - Desktop-high, partial session: A/A passed at downtown-300 and ggb-low. WebGL → WebGPU is +0.49 ms main-thread
+    CPU per drawn frame at downtown-300.
+  - Deferred: (c) ggb-low and sfo-ground, `?sim=worker` vs in-thread, and real devices.
 
 ### 4.5 Memory, streaming and a 10-minute flight
 
@@ -403,7 +409,7 @@ the gain.
 | Shadows: one real cascade on medium; the far cascade every 2nd frame on high/ultra; aircraft as one merged caster; city L0 only in the near cascade | 215–241 calls, CPU 0.75–1.1 ms, GPU 0.6–1.2 ms at high | −100–240 calls, CPU −0.4–1 ms (est.) | M / medium | `sfo-ground`, `downtown-300`, `cockpit` + a moving capture for lag | W1 (+ lead for the rig) |
 | Dynamic resolution from the GPU timer query (fps fallback), floor 0.5 on integrated GPUs | fps-only, blind for 6 s, cannot tell CPU- from GPU-bound | stable 60 on fill-bound GPUs; no pointless drops on CPU-bound ones | S / low | none at 60 fps | lead |
 | Fog bank: collapse fog-free vertices (conservative footprint test with the ring spacing as margin) or a mesh bounded to the fog footprint | 1.85–2.0 Mpx shaded for 0–0.03 Mpx visible; 0.1–0.15 ms on the M4 Max | fill-rate on weak GPUs (est.) | S / low | `golden-gate`, `free-ggb` (fog visible) at the noise floor | W1 |
-| Sky dome last, at the far plane, without `gl_FragDepth` | 3.69 Mpx shaded, 50 % hidden | 1–2 % on Apple (measured) | S / low | exact | W1 |
+| Sky dome after the ground, at the far plane, without `gl_FragDepth` (22 Dec 2026: done on WebGL, `GROUND_ORDER` in environment-atmosphere.js; last of all would paint over leaves and other parts that write no depth) | 3.69 Mpx shaded, 50 % hidden | 1–2 % on Apple (measured) | S / low | exact | W1 |
 | Early-Z on immediate-mode GPUs: reversed float depth instead of the log depth buffer, front-to-back opaque sort | 45–94 % of shaded fragments hidden; no gain on Apple (measured ×1.00) | unknown on Windows GPUs (29 % of sessions) | M / medium | all poses (depth precision far away) | lead |
 
 **CPU**
@@ -470,6 +476,13 @@ PERF_BASE=http://localhost:5196/ node tools/perf/capture.mjs --out cand --preset
   `free-ggb`, `free-sfo`). Add `--aircraft a320neo` etc. for aircraft-specific changes, `--preset low|medium|ultra` for
   preset changes, `--extra '&device=tablet'` for a device class (the preset each capture really ran is written to
   `capture.json`: the HUD is hidden with CSS only, see 4.7 item 4).
+- İstanbul (`--map ist`: opened at LTFM-35L with `&map=ist`; also `scenes.mjs --map ist` and the `ab.mjs` plan field
+  `"map": "ist"`, example `tools/perf/plans/ist-aa.json`): `ist-ltfm-apron`, `ist-ltfm-final-35l` (3 NM, 3° glide path),
+  `ist-ltfj-apron`, `ist-ltba-apron`, `ist-bogaz-low` (80 m, 1.2 km before 15 Temmuz Şehitler Köprüsü),
+  `ist-sultanahmet-300`, besides `ist-peninsula`, `ist-bogaz`, `ist-ltfm-ground`, the `ist-free-*` cameras.
+  `capture.json` records each pose's camera and aircraft height above the ground (nothing underground). Photo
+  comparison of the airports and the 12 landmarks: `tools/qa/ref_compare/ref_compare.mjs` (subjects.json; local
+  Wikimedia Commons references only).
 - Pass rule (`ssim.py`): SSIM ≥ min(0.995, noise SSIM − 0.002) and the worst 64 px tile ≥ noise tile-min − 0.02; the
   heat map (red = structural difference) is attached to the review. "Exact" changes (e.g. the terrain land branch)
   must stay at the noise floor; "approximate" changes (texture compression, resolution, LOD, shadow caching) need the
@@ -478,7 +491,7 @@ PERF_BASE=http://localhost:5196/ node tools/perf/capture.mjs --out cand --preset
   upload, GPU bytes) and a capture pair of a root with only the converted files swapped (as done for the F-16, KSFO and
   Golden Gate files in this study, `wt2` on :5196).
 - Performance is verified with the same numbers as this study: `scenes.mjs` (per preset, per pose),
-  `ab.mjs` (interleaved A/B for GPU changes on a shared GPU), `load.mjs` (network profiles), `soak.mjs` (10-minute
+  `ab-parked.mjs` (interleaved A/B for GPU changes on a shared GPU), `ab.mjs` (paired A/B with a pre-registered exclusion rule, docs/perf/webgpu-port.md "Paired A/B measurements"), `load.mjs` (network profiles), `soak.mjs` (10-minute
   flight). A change is only "done" when its measured gain is in the PR description with the command that produced it.
 
 
@@ -511,7 +524,8 @@ interleaved A/B (`ab.mjs`, variants on two servers), captures with a second prod
 | `probe.js` | in-page probe injected before any game code: rAF CPU time per frame, WebGL2 hooks (texture/buffer upload time and bytes, compile/link stalls, draw calls, mipmap generations, live GPU bytes per texture/buffer/renderbuffer incl. block-compressed formats), long tasks, per-frame heap deltas, `hold()` to park the game loop, virtual clock + `freeze()`; after start `attach()` wraps world layers, `renderer.render`, HUD, avionics, audio, camera, rig, flight and adds EXT_disjoint_timer_query_webgl2 GPU timing (shadow pass separately) |
 | `lib.mjs` | launch (GPU flags, CPU throttling, network emulation), start a flight, fixed poses, streaming settle, measurement summaries, per-layer draw calls / memory, paired GPU ablation, fragment (overdraw) report, GPU-busy / quiet wait |
 | `scenes.mjs` | scene × preset matrix (+ cockpit per aircraft), optional ablation, fragments, screenshots |
-| `ab.mjs` + `patches.mjs` | interleaved, randomised A/B of variants in one browser (URL/shim experiments and runtime patches) |
+| `ab-parked.mjs` + `patches.mjs` | interleaved, randomised A/B of variants in one browser with parked pages (URL/shim experiments and runtime patches; was `ab.mjs` until the paired harness, whose medians took the upper middle of an even count) |
+| `ab.mjs` + `ab-stats.mjs` + `ab-report.mjs` | paired A/B: one fresh browser per run, ABBA / BAAB blocks, two server roots (:5184 / :5185), per-run host covariates (throttled loop, background CPU, power, thermal), a pre-registered exclusion rule and verdict (docs/perf/webgpu-port.md "Paired A/B measurements") |
 | `overdraw.mjs` | shaded vs visible fragments per layer (contention-free GPU work metric) |
 | `soak.mjs` | 10-minute autopilot flight: series of frame/CPU/GPU/upload/alloc/heap/GPU-memory/streaming samples + a trace window (GC, layout), a CPU profile window (top functions, long-task attribution) and a heap-allocation sampling window |
 | `load.mjs` + `serve-prod.mjs` | cold/warm loads through the menu under network profiles against an HTTP/2 + Brotli server with the deploy cache policy (`--revalidate` = expired cache, `--br-binary` = Brotli for .bin/.glb); Chrome trace summary per thread |

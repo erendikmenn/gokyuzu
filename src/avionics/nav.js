@@ -1,10 +1,12 @@
 // Navigation data for the displays: airports/runways, a shared terrain height grid sampled progressively from
 // world.getGroundHeight (EGPWS terrain + relief maps), map projection, synthetic air traffic (TCAS/radar) and a
 // fighter steerpoint route. Everything is cached and budgeted so that no display update spends > ~0.4 ms here.
+import { uploadContext } from '../core/canvas-upload.js';
 import { DEG, NM, FT, clamp, wrap360, makeCanvas, touchCanvas, font } from './core.js';
 
 // ---------------------------------------------------------------- airports & runways
 import { activeMap } from '../maps/index.js';
+import { endGlideslopeDeg } from '../flight/fixedwing-autopilot.js';   // the per-end glide slope rule
 let fallbackJSON = null, fetching = false;
 const prepared = new WeakMap();
 const EMPTY = { airports: [], runways: [], decl: 12.9 };
@@ -29,12 +31,13 @@ function prepare(json) {
     }
     airports.push(ap);
   }
-  P = { airports, runways, decl: Number.isFinite(json.magneticDeclination) ? json.magneticDeclination : 12.9 };
+  const decl = Number.isFinite(json.magneticDeclination) ? json.magneticDeclination : 12.9;
+  P = { airports, runways, decl, variationAt: json.variationAt || (() => decl) };
   prepared.set(json, P);
   return P;
 }
 
-/** { airports, runways, decl } from world.runways (or the active map's runways.json fetched once when no world is given). */
+/** { airports, runways, decl, variationAt } from world.runways (or the active map's runways.json fetched once when no world is given). */
 export function navData(world) {
   const j = world && world.runways;
   if (j && Array.isArray(j.airports)) return prepare(j);
@@ -190,7 +193,7 @@ export function terrainGrid(world) {
 export class TerrainAlertImage {
   constructor() {
     this.canvas = makeCanvas(GN, GN);
-    this.g = this.canvas.getContext('2d');
+    this.g = uploadContext(this.canvas);
     this.img = this.g.createImageData(GN, GN);
     this.row = GN; this.alt = -1e9; this.ver = -1; this.floor = 0; this.pending = false; this.hasContent = false;
     this.peak = 0; this.low = 0;
@@ -243,7 +246,7 @@ const RN = 512;   // relief image resolution (bilinear from the 256² grid → s
 export class ReliefImage {
   constructor(palette = 'chart') {
     this.canvas = makeCanvas(RN, RN);
-    this.g = this.canvas.getContext('2d');
+    this.g = uploadContext(this.canvas);
     this.img = this.g.createImageData(RN, RN);
     this.pal = PALETTES[palette] || PALETTES.chart;
     this.row = RN; this.ver = -1; this.hasContent = false;
@@ -361,10 +364,12 @@ export function reliefFor(G, palette = 'chart') {
 
 // ---------------------------------------------------------------- ILS (computed from runway geometry)
 let ILS_FREQ = { KSFO: ['109.55', '111.70', '108.90', '109.30', '111.30', '108.50', '110.75', '109.90'], KOAK: ['111.90', '108.70', '109.90', '110.90', '111.50', '109.30', '108.10', '110.30'], KNGZ: ['110.10', '109.10'] };
-const ilsOut = { valid: false, ident: '', freq: '', course: 0, courseTrue: 0, dme: 0, loc: 0, gs: 0, gsValid: false, runway: '', airport: '', elev: 0, thx: 0, thz: 0, ux: 0, uz: 0 };
+const ilsOut = { valid: false, ident: '', freq: '', course: 0, courseTrue: 0, dme: 0, loc: 0, gs: 0, gsValid: false, gpAngle: 3, runway: '', airport: '', elev: 0, thx: 0, thz: 0, ux: 0, uz: 0 };
 /**
  * Best ILS for the aircraft: a runway end ahead of it (within 25 NM, ±35° of track, inside the ±10° localizer sector).
  * loc/gs deviations in dots (+loc = course is to the right, +gs = glide path is above). Returned object is reused.
+ * gpAngle = the glide path angle (degrees): the end's `glideslope` (2.5–4.5, runways.json) or 3; one dot = 0.35° at
+ * 3°, scaled in proportion to the angle (the glide slope sector widens with it).
  */
 export function ilsFor(nav, S) {
   const o = ilsOut; o.valid = false; o.gsValid = false;
@@ -392,11 +397,13 @@ export function ilsFor(nav, S) {
         if (score < best) {
           best = score;
           o.valid = true; o.airport = ap.icao; o.runway = th.ident || ''; o.elev = Number.isFinite(th.elevation) ? th.elevation : r.elev; o.thx = tx; o.thz = tz; o.ux = ux; o.uz = uz;   // (sloped runways: the threshold's own elevation)
-          o.courseTrue = crs; o.course = wrap360(crs - nav.decl);
+          o.courseTrue = crs; o.course = wrap360(crs - nav.variationAt(tx, tz));
           o.loc = clamp(-locAng / 1.0, -2.5, 2.5);
           const dGpi = Math.max(50, 300 - along);
           const gpa = Math.atan2(S.alt / FT - o.elev, dGpi) / DEG;
-          o.gs = clamp((3 - gpa) / 0.35, -2.5, 2.5);
+          const gp = endGlideslopeDeg(th) ?? 3;
+          o.gpAngle = gp;
+          o.gs = clamp((gp - gpa) / (0.35 * (gp / 3)), -2.5, 2.5);   // (at 3°: exactly (3 − gpa) / 0.35)
           o.gsValid = along < 0 && dGpi < 18 * NM;
           o.dme = Math.hypot(dx, dz) / NM;
           o.ident = 'I' + ap.icao.slice(1) ;
@@ -475,8 +482,8 @@ export class LocalRelief {
   constructor(n = 384, palette = 'chart') {
     this.n = n; this.pal = PALETTES[palette] || PALETTES.chart;
     this.h = new Float32Array(n * n); this.w = new Uint8Array(n * n);
-    this.canvas = makeCanvas(n, n); this.g = this.canvas.getContext('2d'); this.img = this.g.createImageData(n, n);
-    this.front = makeCanvas(n, n); this.fg = this.front.getContext('2d');
+    this.canvas = makeCanvas(n, n); this.g = uploadContext(this.canvas); this.img = this.g.createImageData(n, n);
+    this.front = makeCanvas(n, n); this.fg = uploadContext(this.front);
     this.cx = 0; this.cz = 0; this.half = 0; this.cursor = -1; this.row = 0; this.shown = null; this.world = null;
   }
   _start(world, x, z, half) { this.world = world; this.cx = x; this.cz = z; this.half = half; this.cursor = 0; this.row = 0; }

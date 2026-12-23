@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { shared, loadRunways } from './shared.js';
 import { clamp, damp, smoothstep, DEG, storageGet, storageSet } from './util.js';
 import { CAMERA_ORDER, CAMERA_NAMES, BIRDSEYE_ORIENT } from './camera-modes.js';
-import { CLOUD_H } from '../world-sf/environment-clouds.js';
 
 export { CAMERA_NAMES, CAMERA_ORDER } from './camera-modes.js';
 const ORDER = CAMERA_ORDER;
@@ -15,8 +14,9 @@ const NEAR_IN = 0.05, NEAR_OUT = 0.5;
 const HEAD_YAW_MAX = 150 * DEG, HEAD_PITCH_MAX = 80 * DEG;
 // bird's-eye: height above the aircraft (m). Measured on low and ultra over downtown and SFO: every height up to 5 km
 // costs less GPU time and fewer draw calls than the chase view at the same place (a high camera only coarsens the
-// terrain / city LODs), with a few dozen tile requests per zoom step. Higher, the 6.2 km cloud deck would cover the view.
+// terrain / city LODs), with a few dozen tile requests per zoom step.
 const BIRD_MIN = 150, BIRD_MAX = 5000, BIRD_FOV = 45;
+const COCKPIT_FOV_MIN = 22, COCKPIT_FOV_MAX = 100;     // [deg], vertical
 const BIRD_PAN = 0.8;              // the aircraft stays within 80 % of the half screen when the view is dragged
 const BIRD_KEY = 'gokyuzu.birdseye';   // localStorage: { trackUp }
 
@@ -54,11 +54,15 @@ export function createCameraRig(camera, dom, world) {
   const lag = new THREE.Vector3();
   let chaseDist = 30, chaseZoom = 1, chaseFov = 58;
   let cYaw = 0, cPitch = 0, cYawT = 0, cPitchT = 0, cIdle = 0;
+  let introOn = false;                             // the opening shot (intro()) is still swung round
+  const endIntro = () => { if (introOn) { introOn = false; cYaw = cYawT = 0; cPitch = cPitchT = 0; } };
 
   // cockpit / wing head look
   let hYaw = 0, hPitch = 0, hYawT = 0, hPitchT = 0, hIdle = 0;
-  let cockpitFov = 70, cockpitFovT = 70;
+  let cockpitFov = COCKPIT_FOV_MAX, cockpitFovT = COCKPIT_FOV_MAX;
   const headOff = new THREE.Vector3(), headVel = new THREE.Vector3(), headTarget = new THREE.Vector3();
+  const cockpitEyeOffset = new THREE.Vector3();  // final displacement from eye.pilot in aircraft coordinates, metres
+  let approachLift = 0, approachBlend = 0;
   let lookBackOn = false, lookBackT = 0;
 
   // orbit
@@ -137,7 +141,7 @@ export function createCameraRig(camera, dom, world) {
     dom.addEventListener('wheel', (e) => {
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       const z = Math.exp(clamp(dy, -200, 200) * 0.0012);
-      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, 22, 100);
+      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, COCKPIT_FOV_MIN, COCKPIT_FOV_MAX);
       else if (mode === 'orbit') oDistT = clamp(oDistT * z, bounds.radius * 1.25, 8000);
       else if (mode === 'chase') chaseZoom = clamp(chaseZoom * z, 0.55, 4);
       else if (mode === 'flyby') flyFovMul = clamp(flyFovMul * z, 0.35, 3);
@@ -154,7 +158,7 @@ export function createCameraRig(camera, dom, world) {
       const sc = e.scale || 1;
       const z = clamp(gScale / sc, 0.5, 2);
       gScale = sc;
-      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, 22, 100);
+      if (mode === 'cockpit') cockpitFovT = clamp(cockpitFovT * z, COCKPIT_FOV_MIN, COCKPIT_FOV_MAX);
       else if (mode === 'orbit') oDistT = clamp(oDistT * z, bounds.radius * 1.25, 8000);
       else if (mode === 'chase') chaseZoom = clamp(chaseZoom * z, 0.55, 4);
       else if (mode === 'flyby') flyFovMul = clamp(flyFovMul * z, 0.35, 3);
@@ -229,11 +233,19 @@ export function createCameraRig(camera, dom, world) {
   }
   // resting head pitch in the cockpit: airliner/helicopter pilots glance down enough to see the main displays
   function restPitch() {
+    // The airshow jets' panoramic screens extend below the standard narrow
+    // glareshield. A gentle downward glance keeps both sill and horizon in view.
+    if (def?.id === 'kaan') return -6.5 * DEG;
+    if (def?.id === 'f35') return -5.4 * DEG;
+    if (def?.id === 'f22') return -5 * DEG;             // hands on stick and throttle in sight
+    if (def?.id === 'f16') return -6 * DEG;             // the same, over lower consoles
+    if (def?.id === 'a320neo') return -19 * DEG;      // (both hands, side stick and thrust levers in the first view)
+    if (def?.id === 'b737') return -24 * DEG;         // (the same: wheel, tablet and thrust levers)
     return category === 'airliner' ? -12 * DEG : category === 'helicopter' ? -8 * DEG : -2 * DEG;
   }
-  function defaultCockpitFov() {
-    return category === 'fighter' ? 74 : category === 'helicopter' ? 76 : 70;
-  }
+  // The cockpit opens at its widest view, in every aircraft (owner's choice, 2026-12-22): sills, consoles and the pilot's
+  // hands are in sight. The wheel or a pinch moves in from there; the view reset comes back to it.
+  function defaultCockpitFov() { return COCKPIT_FOV_MAX; }
   // smooth pseudo-random shake: sum of incommensurate sines (a pure function of time → no frame-rate dependency)
   function noise(t, seed) {
     return Math.sin(t * 31.7 + seed) * 0.5 + Math.sin(t * 53.3 + seed * 2.1) * 0.3 + Math.sin(t * 89.9 + seed * 3.7) * 0.2;
@@ -261,7 +273,7 @@ export function createCameraRig(camera, dom, world) {
 
     if (havePrev) {
       const jump = P.distanceTo(prevPos);
-      if (jump > Math.max(40, vel.length() * dt * 4 + 15)) snap = true;
+      if (jump > Math.max(40, vel.length() * dt * 4 + 15)) { snap = true; endIntro(); }   // (a teleport, e.g. "Son yaklaşmaya git")
     }
     if (!havePrev || snap) {
       acc.set(0, 0, 0); moveSpeed = vel.length(); flyValid = false; towerLookInit = false;
@@ -327,6 +339,7 @@ export function createCameraRig(camera, dom, world) {
 
     // mouse look-around (springs back when idle) and look-back
     cIdle += dt;
+    if (introOn && (dragging || cIdle > 1.6)) introOn = false;
     if (!dragging && cIdle > 1.6 && !lookBackOn) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
     const yawGoal = cYawT + (lookBackOn ? Math.PI : 0);
     cYaw += (yawGoal - cYaw) * (snap ? 1 : damp(7, dt));
@@ -415,21 +428,41 @@ export function createCameraRig(camera, dom, world) {
     const g = Number.isFinite(f.gForce) ? f.gForce : 1;
     const gPitch = clamp(-(g - 1) * 0.0045, -0.03, 0.012);
 
-    // neck pivot 10 cm behind the eyes + lean to the side when looking far back
+    // The two deep airshow instrument hoods hide the runway on final. Sit
+    // higher and slightly back to keep the panel in view as well. Ease
+    // back to the normal eye position for a side or rearward glance.
     const ay = Math.abs(hYaw);
+    let raised = 0;
+    if (approachLift) {
+      let target = 0;
+      if (!f.onGround && !f.crashed && f.gear > 0.8) {
+        if (f.assist?.app?.stage === 'final') target = 1;
+        else if (f.agl < 750) {
+          target = smoothstep(0.1, 1.5, -vel.y) * (1 - smoothstep(550, 750, f.agl));
+          // Keep the view steady as a manual flare arrests the descent.
+          if (!snap && f.agl < 30 && vel.y < 1) target = Math.max(target, approachBlend);
+        }
+      }
+      approachBlend += (target - approachBlend) * (snap ? 1 : damp(target > approachBlend ? 3 : 1.4, dt));
+      raised = approachBlend * (1 - smoothstep(0.5, 1.3, Math.max(ay, Math.abs(hPitch))));
+    }
+    // neck pivot 10 cm behind the eyes + lean to the side when looking far back
+    const pitch = hPitch - raised * 3 * DEG;
     const lean = smoothstep(1.3, 2.6, ay) * 0.11 * Math.sign(hYaw);
     tmp.set(0, 0, -0.1);
-    eul.set(hPitch, hYaw, 0, 'YXZ');
+    eul.set(pitch, hYaw, 0, 'YXZ');
     qA.setFromEuler(eul);
     tmp.applyQuaternion(qA);
-    tmp.z += 0.1;
+    tmp.z += 0.1 + raised * 0.06;
     tmp.x -= lean;
     tmp.add(headOff);
+    tmp.y += raised * approachLift;
     tmp.x += noise(time, 9.2) * 0.003 * sh;
     tmp.y += noise(time, 2.6) * 0.004 * sh;
-    pos.copy(eye).add(tmp).applyQuaternion(Q).add(P);
+    cockpitEyeOffset.copy(tmp);
+    pos.copy(eye).add(cockpitEyeOffset).applyQuaternion(Q).add(P);
     camera.position.copy(pos);
-    eul.set(hPitch + gPitch + rx, hYaw + ry, rz, 'YXZ');
+    eul.set(pitch + gPitch + rx, hYaw + ry, rz, 'YXZ');
     qA.setFromEuler(eul);
     camera.quaternion.copy(Q).multiply(qA);
     setLens(NEAR_IN, cockpitFov);
@@ -673,8 +706,6 @@ export function createCameraRig(camera, dom, world) {
     pos.set(P.x + (bPanX * -uz + bPanY * ux) * half, bY + bH, P.z + (bPanX * ux + bPanY * uz) * half);
     const floor = groundAt(pos.x, pos.z) + 20;
     if (pos.y < floor) pos.y = floor;
-    // stay under the 6.2 km cloud deck while the aircraft is below it (the layer would hide it)
-    if (P.y < CLOUD_H - 400 && pos.y > CLOUD_H - 250) pos.y = Math.max(CLOUD_H - 250, P.y + BIRD_MIN * 0.5);
     tmp.set(pos.x, pos.y - 1, pos.z);
     hUp.set(ux, 0, uz);
     lookFrom(pos, tmp, hUp);
@@ -746,6 +777,7 @@ export function createCameraRig(camera, dom, world) {
     shared.cameraSub = null;
     if (m === 'cockpit' || m === 'wing') { hYaw = hYawT = 0; hPitch = hPitchT = m === 'cockpit' ? restPitch() : 0; }
     if (m === 'chase') { cYaw = cYawT = 0; cPitch = cPitchT = 0; }
+    introOn = false;
     if (mode !== 'cockpit') lastExterior = mode;
     mode = m;
     if (mode !== 'cockpit') lastExterior = mode;
@@ -756,6 +788,7 @@ export function createCameraRig(camera, dom, world) {
   }
 
   const api = {
+    cockpitEyeOffset,
     get mode() { return mode; },
     set mode(m) { setMode(m); },
     get modeName() { return CAMERA_NAMES[mode]; },
@@ -764,6 +797,8 @@ export function createCameraRig(camera, dom, world) {
     names: CAMERA_NAMES,
     setMode,
     setAircraft(r, d) {
+      approachLift = d?.id === 'kaan' ? 0.125 : d?.id === 'f35' ? 0.14 : 0;
+      approachBlend = 0;
       rig = r || null; def = d || null;
       category = (d && d.spec && d.spec.category) || (d && d.category) || 'airliner';
       const b = (r && r.bounds) || {};
@@ -801,6 +836,7 @@ export function createCameraRig(camera, dom, world) {
     /** lookBack(true) on press, lookBack(false) on release; repeated presses without a release toggle. */
     lookBack(on) {
       const now = performance.now();
+      endIntro();   // (look back from behind the aircraft, not from the opening shot's angle)
       if (on === false) lookBackOn = false;
       else if (lookBackOn && now - (api._lbT || 0) > 250) lookBackOn = false;
       else lookBackOn = true;
@@ -810,7 +846,19 @@ export function createCameraRig(camera, dom, world) {
     },
     get lookingBack() { return lookBackOn; },
     /** Snap the camera next frame (after a reset / teleport). */
-    reset() { snap = true; havePrev = false; },
+    reset() { snap = true; havePrev = false; endIntro(); },
+    /**
+     * Opening shot of the chase view (a display livery at the start of a flight): the camera starts swung round to a
+     * front three-quarter view and, after `hold` seconds, swings back behind the aircraft by the chase view's own
+     * look-around spring (any mouse look takes over). No effect in the other views.
+     */
+    intro({ yaw = 2.35, pitch = 0.12, hold = 3.5 } = {}) {
+      if (mode !== 'chase') return false;
+      cYaw = cYawT = yaw; cPitch = cPitchT = pitch;
+      cIdle = 1.6 - hold;
+      introOn = true;
+      return true;
+    },
     update(dt, f) {
       if (!f || (!rig && !f.position)) return;
       if (!(rig && rig.object) && !(f.position && f.quaternion)) return;

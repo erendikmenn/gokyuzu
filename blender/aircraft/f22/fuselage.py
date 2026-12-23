@@ -9,14 +9,16 @@ import numpy as np
 try:
     import bmesh
     from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
 except ImportError:     # plain python (texture scripts)
-    bmesh = Vector = None
+    bmesh = Vector = BVHTree = None
 
 import geom as G
 from geom import Y, lerp, smoothstep
 import oml as O
 
 M_SKIN, M_DARK, M_HOT, M_BAY, M_DUCT = 0, 1, 2, 3, 4
+NAC, UP = 9, 10                         # mark the nacelle faces and the upper skin while the body is assembled
 
 
 def _grid(bm, rows, mirror=False, mat=M_SKIN, closed_v=False):
@@ -75,12 +77,35 @@ def build_fuselage():
     up = upper_skin_rows(st)
     fst = [s for s in st if s <= O.S_NAC_MERGE + 0.05]
     lo = fore_lower_rows(fst)
-    na = nacelle_rows()
+    na = np.asarray(nacelle_rows(), float)
+    # The inner wall ends where the two nacelles meet: further aft it would cross the body, the ducts and the nozzles.
+    ji = sum(O.NAC_N[:2])
+    na_in = na[:int(np.argmax((Y(0) - na[:, ji:, 1]).min(axis=1) >= O.S_NAC_MERGE)) + 1, ji:]
+    na = na[:, :ji + 1]
     for mir in (False, True):
-        _grid(bm, up, mir)
+        _grid(bm, up, mir, mat=UP)
         _grid(bm, lo, not mir)
-        _grid(bm, na, not mir)
+        _grid(bm, na, not mir, mat=NAC)
+        _grid(bm, na_in, not mir, mat=NAC)
     G.weld(bm, 1.5e-4)
+
+    def nac_ref(c):
+        # away from the nacelle core: the inner wall faces the diverter gap
+        s = min(max(Y(0) - c.y, O.S_TI), O.S_END)
+        ti, n = O.nac_inner_top(s), O.nac_corner_out(s)
+        core_x, core_z = 0.5 * (O.x_chine(s) + ti[0]), 0.5 * (O.z_chine(s) + n[1])
+        return Vector(((abs(c.x) - core_x) * math.copysign(1, c.x), 0, c.z - core_z))
+    nac = [f for f in bm.faces if f.material_index == NAC]
+    _orient(bm, nac_ref, nac)
+    for f in nac:
+        f.material_index = M_SKIN
+    # The upper skin faces away from a point below the crown, also where it steps out over the diverter gap at the lip: by
+    # its height alone that strip was taken for the gap's roof and turned down, and the sky showed through.
+    top = [f for f in bm.faces if f.material_index == UP]
+    _orient(bm, lambda c: Vector((c.x, 0, c.z - (O.z_chine(min(max(Y(0) - c.y, 0.0), O.S_END)) - 0.35))), top)
+    for f in top:
+        f.material_index = M_SKIN
+    done = set(nac) | set(top)
 
     def ref(c):
         s = Y(0) - c.y
@@ -91,9 +116,6 @@ def build_fuselage():
         xf, zf = O.x_ch_fore(sc), O.z_ch_fore(sc)
         if O.S_TI - 0.35 < s < 7.6 and abs(z - zf) < 0.012 and xf - 0.004 < ax < xf + O.GAP + 0.004:
             return Vector((0, 0, -1))
-        if z >= zc - 0.004 and (ax < xc + 0.004):
-            # upper skin: away from a point below the crown
-            return Vector((c.x, 0, z - (zc - 0.35)))
         if s > O.S_TO - 0.1 and ax > O.nac_inner_top(sc)[0] - 0.02 and s > O.S_TI:
             # nacelle U: away from its core
             ti = O.nac_inner_top(sc)
@@ -104,19 +126,56 @@ def build_fuselage():
         # forebody lower: away from the forebody core
         zb = O.z_bot_fore(sc)
         return Vector((c.x, 0, z - 0.5 * (zf + zb) - 0.1))
-    _orient(bm, ref)
+    _orient(bm, ref, [f for f in bm.faces if f not in done])
     return bm, st
+
+
+S_BURIED = 7.3                          # behind this station the closed gap hides the forebody and nacelle inner walls
+
+
+def duct_inner_limit(s, z):
+    """Smallest |x| of the duct wall: 2 cm inside the diverter gap, released smoothly once the gap has closed."""
+    x = O.x_ch_fore(s) + max(0.0, O.gap_w(s)) - max(0.0, O.z_ch_fore(s) - z) * math.tan(O.CANT)
+    return x + 0.02 - max(0.0, s - S_BURIED - 0.27) ** 2
+
+
+def cut_skin_in_ducts(bm, ducts):
+    """Delete the buried skin faces that reach into a duct (they showed as grey shells through the intake).
+
+    Only sheets behind the closed diverter gap qualify; no outside view reaches them.
+    """
+    tube = ducts.copy()
+    bmesh.ops.holes_fill(tube, edges=[e for e in tube.edges if e.is_boundary], sides=0)      # cap the lips
+    bmesh.ops.triangulate(tube, faces=tube.faces[:])
+    wall = BVHTree.FromBMesh(tube)
+    ray = Vector((0.31, 0.12, 0.94)).normalized()
+
+    def inside(p):
+        n, hit = 0, wall.ray_cast(p, ray)[0]
+        while hit is not None:
+            n, hit = n + 1, wall.ray_cast(hit + ray * 1e-5, ray)[0]
+        return n % 2 == 1
+    bm.faces.ensure_lookup_table()
+    bm.faces.index_update()
+    cross = {i for i, _ in BVHTree.FromBMesh(bm).overlap(wall)}
+    cut = [f for f in bm.faces if f.material_index == M_SKIN and min(Y(0) - v.co.y for v in f.verts) > S_BURIED
+           and (f.index in cross or inside(f.calc_center_median()))]
+    print(f'[f22] cut {len(cut)} buried skin faces out of the intake ducts')
+    bmesh.ops.delete(bm, geom=cut, context='FACES')
+    tube.free()
 
 
 def build_ducts(stations):
     """Intake ducts (S-shaped, lip loop -> engine face) + engine faces (dark). Faces point into the duct."""
-    bm = bmesh.new()
+    bm, lip = bmesh.new(), bmesh.new()
     loop = lip_loop(stations)
-    n = 56
-    ts = G.arc_params(np.vstack([loop, loop[:1]]))[:-1]
-    # resample the closed loop by arc length
-    closed = np.vstack([loop, loop[:1]])
-    ring0 = G.resample_polyline(closed, n + 1)[:-1]
+    # Subdivide each lip segment separately so all four caret corners survive.
+    edges = []
+    for p, q in zip(loop, np.roll(loop, -1, axis=0)):
+        count = max(1, math.ceil(np.linalg.norm(q - p) / 0.075))
+        edges.extend(p + (q - p) * u for u in np.linspace(0, 1, count, endpoint=False))
+    ring0 = np.array(edges)
+    n = len(ring0)
     cen = ring0.mean(axis=0)
     ef_c = np.array([0.60, Y(10.3), -0.30])
     R = 0.47
@@ -124,9 +183,14 @@ def build_ducts(stations):
     ang = np.arctan2(ring0[:, 2] - cen[2], ring0[:, 0] - cen[0])
     ring_e = np.stack([ef_c[0] + R * np.cos(ang), np.full(n, ef_c[1]), ef_c[2] + R * np.sin(ang)], 1)
     rows = [ring0]
-    lip_in = ring0 + (cen - ring0) * 0.028
-    lip_in[:, 1] = ring0[:, 1] - 0.035
-    rows.append(lip_in)
+    # The lip is a flat band about 5 cm wide (estimate from the photograph); its outer edge keeps the four corners, the opening inside it has round ones
+    # (renders/ref/f22/front_close.jpg).
+    for inset, depth, soft in ((0.022, 0.002, 1), (0.044, 0.006, 3), (0.057, 0.024, 5), (0.068, 0.085, 7)):
+        lip_in = ring0 + (cen - ring0) * inset
+        for _ in range(soft):
+            lip_in = 0.5 * lip_in + 0.25 * (np.roll(lip_in, 1, axis=0) + np.roll(lip_in, -1, axis=0))
+        lip_in[:, 1] -= depth
+        rows.append(lip_in)
     steps = 18
     for k in range(1, steps + 1):
         t = k / steps
@@ -136,16 +200,22 @@ def build_ducts(stations):
         # serpentine: bulge outward/down in the middle so the engine face is hidden from the front
         r[:, 0] += 0.10 * math.sin(math.pi * t) ** 1.3
         r[:, 2] += -0.05 * math.sin(math.pi * t) ** 1.3
+        # stay outboard of the diverter gap: the forebody wall is outer skin until the gap has closed
+        r[:, 0] = [max(x, duct_inner_limit(Y(0) - y, z)) for x, y, z in r]
         rows.append(r)
     D = np.array(rows)
     for mir in (False, True):
         A = D.copy()
         if mir:
             A[..., 0] *= -1
-        G.bm_grid(bm, A, closed_v=True, flip=mir, mat=M_DUCT)
+        G.bm_grid(lip, A[:4], closed_v=True, flip=mir, mat=M_SKIN)
+        G.bm_grid(bm, A[3:], closed_v=True, flip=mir, mat=M_DUCT)
         ec = A[-1].mean(axis=0)
         G.bm_fan(bm, ec, list(A[-1]) + [A[-1][0]], mat=M_DARK)
+    # The lip stays unwelded from the duct: unwrapped as one piece, the band lay on top of the wall behind it in the atlas.
     G.weld(bm, 1e-5)
+    G.weld(lip, 1e-5)
+    G.join_bm(bm, lip)
 
     def ref(c):
         s = Y(0) - c.y
@@ -153,7 +223,12 @@ def build_ducts(stations):
         t = min(1.0, max(0.0, (s - 5.4) / (10.3 - 5.4)))
         ax = cen + (ef_c - cen) * t
         return Vector((sgn * ax[0] - c.x, 0, ax[2] - c.z))
+
+    def ahead(c):
+        # the lip's flat band faces forward; it is raked, so the duct's axis alone turned the outer and lower edges inside out
+        return ref(c).normalized() * 0.5 + Vector((0, 1, 0))
     _orient(bm, ref, [f for f in bm.faces if f.material_index == M_DUCT])
+    _orient(bm, ahead, [f for f in bm.faces if f.material_index == M_SKIN])
     for f in bm.faces:
         if f.material_index == M_DARK:
             f.normal_update()

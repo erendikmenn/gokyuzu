@@ -5,11 +5,24 @@
 //    imagery as WebP, a few uploads per frame
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
-import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
+import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
+import { NIGHTFX } from './night.js';
+import { LOOKFX } from './lookfx.js';
+import { seaColours, seaLook } from './sea.js';
+import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
+import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
+import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
+import { compressedTexture, textureEncoder, uploadPicture } from '../core/gpu-bc.js';
+import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { assetData, assetImage, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
+import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
+import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
+import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
+import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
+import { isFar, setAnchor } from './terrain-far.js';
 
 let BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
 const Q = 64, NV = 65, NS = 67;          // quads, vertices per edge, samples per edge (1 border)
@@ -34,19 +47,6 @@ function getSharedIndex() {
   sharedIndex = new THREE.BufferAttribute(new Uint16Array(idx), 1);
   return sharedIndex;
 }
-/** Inflate a deflate-compressed download (downloaded whole first, so a broken connection is retried by assetData).
- *  Browsers without DecompressionStream (Safari < 16.4) inflate with three's bundled fflate. */
-async function loadDeflated(url) {
-  const raw = await assetData(url, 'arrayBuffer');
-  if (typeof DecompressionStream === 'undefined') {
-    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
-    const u = unzlibSync(new Uint8Array(raw));
-    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
-  }
-  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
-  releaseArrayBuffer(raw);   // (the Blob took a copy)
-  return out;
-}
 /** Image file -> THREE.Texture (versioned URL, retried like every asset request). */
 async function loadTexture(url) {
   const t = new THREE.Texture(await assetImage(url));
@@ -54,29 +54,16 @@ async function loadTexture(url) {
   return t;
 }
 
-/** Compact index (tools/geo/terrain_pinpack.py): deflated header JSON + 12-byte node records -> index.json layout. */
-async function loadIndexBin() {
-  const buf = await loadDeflated(BASE + 'index.bin');
-  const dv = new DataView(buf);
-  const hl = dv.getUint32(0, true);
-  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
-  const nodes = new Array(index.nodeCount);
-  let o = 4 + hl;
-  for (let k = 0; k < nodes.length; k++, o += 12) {
-    const f = dv.getUint8(o + 5);
-    nodes[k] = [dv.getUint8(o), dv.getUint16(o + 1, true), dv.getUint16(o + 3, true), f & 1, dv.getUint16(o + 6, true) / 100,
-      dv.getInt16(o + 8, true) / 10, dv.getInt16(o + 10, true) / 10, (f >> 2) & 3, (f >> 1) & 1];
-  }
-  index.nodes = nodes;
-  return index;
-}
+/** Compact index (tools/geo/terrain_pinpack.py, tools/geo/tr/treeindex.py) -> the tree (terrain-tree.js). */
+const loadIndexBin = async () => parseTree(await loadDeflated(BASE + 'index.bin'));
+async function loadIndexJson() { const { nodes, ...header } = await assetData(BASE + 'index.json', 'json'); return treeFromRecords(header, nodes); }
 
 function flatPlaceholder({ region }) {
   const b = region.local;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.maxX - b.minX, b.maxZ - b.minZ).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6d7a5a, roughness: 1 }));
   mesh.position.set((b.minX + b.maxX) / 2, 4, (b.minZ + b.maxZ) / 2);
   mesh.receiveShadow = true;
-  return { object: mesh, getHeight: () => 4, isWater: () => false, getNormal: (x, z, o = new THREE.Vector3()) => o.set(0, 1, 0), update() {}, ready: Promise.resolve(), stats: {}, dispose() {} };
+  return { object: mesh, getHeight: () => 4, isWater: () => false, query: { kind: 'const', height: 4, water: false }, getNormal: (x, z, o = new THREE.Vector3()) => o.set(0, 1, 0), update() {}, ready: Promise.resolve(), stats: {}, dispose() {} };
 }
 let _perim = null;
 function perimeter() {
@@ -95,17 +82,19 @@ export async function createTerrain(ctx) {
   const focus = ctx.focus || { x: 0, z: 0 };
   const q = new URLSearchParams(location.search);
   const other = ctx.map && ctx.map.id !== 'sf';   // another map (src/maps/index.js): its own terrain directory
+  const encoderP = textureEncoder(renderer, ctx.quality);   // (compiles while the index loads)
   if (ctx.map) BASE = new URL(`../../${ctx.map.assets}terrain/`, import.meta.url).href;
   terrainMaterialState.ocean = other ? ctx.map.oceanGLSL || null : null;
-  let index;
+  let tree;
   try {
-    index = await loadIndexBin().catch((e) => { if (isNetworkError(e) || other) throw e; return assetData(BASE + 'index.json', 'json'); });
+    tree = await loadIndexBin().catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(); });
   } catch (e) {
     if (isNetworkError(e)) throw e;   // connection lost: the game shows its connection error screen (not a flat world)
     if (other) { console.info(`[terrain] no ${ctx.map.assets}terrain yet: sea level + flat airport grounds`); return (await import('./terrain-placeholder.js')).seaPlaceholder(ctx); }
     console.error('[terrain] assets/sf/terrain missing - run tools/geo/terrain_build.py + imagery_build.py. Using a flat placeholder.', e);
     return flatPlaceholder(ctx);
   }
+  const index = tree.header;
   const ROOT = index.rootSize, RX = index.rootMinX, RZ = index.rootMinZ;
   const TILE_BYTES = index.tileBytes;
   // heights: small cacheable files (tools/geo/terrain_heightfiles.py); an index without them reads the h/<L>.bin packs
@@ -113,35 +102,45 @@ export async function createTerrain(ctx) {
   const HF = index.heightFiles && index.heightFiles.format === 1 ? index.heightFiles : null;
 
   // ---------------- nodes ----------------
-  const key = (L, i, j) => L * 1048576 + i * 1024 + j;
-  const nodes = new Map();
-  const rankCounter = new Array(16).fill(0);
-  for (const r of index.nodes) {
-    const [L, i, j, hasKids, err, hmin, hmax, water, img] = r;
-    const size = ROOT / (1 << L);
-    nodes.set(key(L, i, j), {
-      L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err, hmin, hmax, water, img: !!img, hasKids: !!hasKids,
-      rank: rankCounter[L]++, parent: null, children: null, state: UNLOADED, heights: null, wbits: null,
-      mesh: null, tex: null, texNode: null, lastUsed: 0, selected: -1, prio: 0, childImg: false, retry: 0, retryAt: 0,
-    });
+  const inset = ctx.map?.terrainInset;
+  const levelOffset = Math.max(0, Math.round(Math.log2(ROOT / 131072)));
+  const IMG_DEEPEST = index.imgLevels?.budget != null ? index.imgLevels.budget - tree.base
+    : tree.L.reduce((level, L, k) => tree.img[k] ? Math.max(level, L) : level, 0);
+  const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
+  if (inset || index.imgLevels?.budget != null) setImageLevels(tree, IMG_DEEPEST, inset);
+  // imagery at the current quality (tree.img 2: a ?mapexp slice tile, below the region's deepest level)
+  const imgAt = (k) => tree.img[k] === 2 || (tree.img[k] === 1 && tree.imageLevel[k] <= qual.imgCap);
+  const hasImg = (n) => imgAt(n.k);
+  const childImg = (k) => { const f = tree.first[k]; return f >= 0 && (imgAt(f) || imgAt(f + 1) || imgAt(f + 2) || imgAt(f + 3)); };
+  // tiles inside the inset whose ground is this map's own (a field graded there): pictures stay shared, heights do not
+  const ownGround = new Set((index.ownGround || []).map(([L, i, j]) => key(L - tree.base, i, j)));
+  const nodes = createNodes(tree, (k) => {
+    const L = tree.L[k], i = tree.i[k], j = tree.j[k], size = ROOT / (1 << L);
+    return {
+      inset: insetTile(inset, L, i, j), imageLevel: tree.imageLevel[k], fileL: L + tree.base, ownGround: ownGround.has(key(L, i, j)),
+      L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err: tree.err[k], hmin: tree.hmin[k], hmax: tree.hmax[k], water: tree.water[k], img: !!tree.img[k],
+      rank: tree.rank[k], state: UNLOADED, heights: null, wbits: null,
+      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, field: undefined, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
+    };
+  });
+  const root = nodes.root;
+  let querySink = null;   // sim worker's world mirror: tiles in / out (see the height queries)
+  // map v2 vertical slice (?mapexp=g0s|g2s, mapexp.js SLICE): our own L8 imagery tiles (tools/mapexp/v2_slice.py) on the
+  // existing L8 nodes, below the region's deepest imagery level; loaded like any other imagery tile
+  if (SLICE && ctx.map && ctx.map.id === 'ist' && mapExpOn(ctx.map)) {
+    try {
+      const sl = await assetData(expUrl('v2/l8/slice.json'), 'json');
+      let k = 0;
+      for (const [i, j] of sl.tiles) { const n = nodes.get(key(8, i, j)); if (n) { tree.img[n.k] = 2; n.img = true; n.slice = true; k++; } }
+      console.info(`[mapexp] slice ${SLICE.style} ${SLICE.fmt}: ${k} L8 imagery tiles`);
+    } catch (e) { if (isNetworkError(e)) throw e; console.warn('[mapexp] slice.json', e && e.message); }
   }
-  for (const n of nodes.values()) {
-    if (n.L > 0) n.parent = nodes.get(key(n.L - 1, n.i >> 1, n.j >> 1)) || null;
-    if (n.hasKids) {
-      n.children = [];
-      for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) n.children.push(nodes.get(key(n.L + 1, 2 * n.i + di, 2 * n.j + dj)));
-      if (n.children.some((c) => !c)) n.children = null;
-    }
-  }
-  const root = nodes.get(key(0, 0, 0));
 
   // ---------------- quality (CONTRACTS-SF.md §8) ----------------
-  const IMG_DEEPEST = Math.max(...index.nodes.filter((r) => r[8]).map((r) => r[0]));   // 8 (1 m/px)
-  const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
-  const hasImg = (n) => n.img && n.L <= qual.imgCap;
-  function refreshChildImg() { for (const n of nodes.values()) if (n.children) n.childImg = n.children.some(hasImg); }
+  function refreshChildImg() { for (const n of nodes.values()) n.childImg = childImg(n.k); }
   function readQuality(q) {
     if (!q) return;
+    qual.id = q.id;
     const te = q.terrainError ?? 1;
     qual.geo = te; qual.tex = te;
     qual.imgCap = IMG_DEEPEST + Math.min(0, q.imageryMaxLevel ?? 0);
@@ -162,8 +161,9 @@ export async function createTerrain(ctx) {
   // 10 KB). Sampler settings as before, so the settled image is the same.
   // The bathymetry (depth + shore distance) is part of the start: its upload (a 4096² texture is 64 MB, 84-160 ms in
   // one call) happens behind the loading screen instead of in flight. Per device class (packs.json): desktops the
-  // 4096² original (32 m per texel), tablets its 2048² mip, phones its 1024² mip (85 / 21 / 5 MB of GPU memory;
-  // 1.4 / 0.3 / 0.1 MB to download); all smooth fields sampled with mip-mapping.
+  // 4096² original (32 m per texel), tablets and the low preset its 2048² mip, phones its 1024² mip (0.9 / 0.3 / 0.1 MB to
+  // download; 85 / 21 / 5 MB of GPU memory, with a block encoder a quarter); all smooth fields sampled with mip-mapping.
+  // On a slow line (ctx.slowLine) desktops start with the 2048² mip too, the original follows in flight (moreWater).
   const flat = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
   const depthTex = flat(150, 255, 0);   // ~20 m deep, far from shore
   const setupWaves = (t) => {
@@ -173,7 +173,8 @@ export async function createTerrain(ctx) {
     t.anisotropy = 8;   // as uploaded before (setQuality's later anisotropy change never reached the GPU copy)
     return t;
   };
-  let lateStarted = false;
+  let lateStarted = false, sinceStart = 0, waterFails = 0;
+  let waterAt = ctx.slowLine ? 12 : Infinity;   // (seconds of flight at which update() asks for the full depth map)
   const lateTextures = () => {
     lateStarted = true;
     loadTexture(BASE + 'waves.png').then((t) => {
@@ -188,10 +189,17 @@ export async function createTerrain(ctx) {
   };
   // bathymetry: decoded off the main thread (an <img> is decoded again at upload: ~110 ms vs ~15 ms, same texels)
   const wcls = ctx.quality && ctx.quality.deviceClass, wp = (ctx.packs && ctx.packs.terrain) || {};
-  const wvar = wcls === 'phone' ? wp.waterDepthTiny || wp.waterDepthSmall : wcls === 'tablet' ? wp.waterDepthSmall : null;
-  let waterDone = false;
-  const waterP = assetData(wvar && ctx.assets ? ctx.assets + wvar : BASE + 'water_depth.png', 'blob')
-    .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+  let wsize = wcls === 'phone' ? 'tiny' : wcls === 'tablet' || ctx.quality?.id === 'low' ? 'small' : 'full';
+  let waterDone = false, waterFull = wsize === 'full' || wcls === 'phone' || wcls === 'tablet';
+  const waterUrl = (size) => {   // (the lossless WebP copies of tools/assets/depth_webp.py; without them the PNGs)
+    const png = size === 'tiny' ? wp.waterDepthTiny || wp.waterDepthSmall : size === 'small' ? wp.waterDepthSmall : null;
+    const file = ctx.assets && (wp.depthWebp?.[size] || png);
+    return file ? ctx.assets + file : BASE + 'water_depth.png';
+  };
+  const waterImage = (size) => assetData(waterUrl(size), 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  // (a slow line starts with the small one where an encoder can take the full one in flight without a hitch)
+  const waterP = (ctx.slowLine && wsize === 'full' ? encoderP.then((e) => { if (e) { wsize = 'small'; waterFull = false; } }) : Promise.resolve())
+    .then(() => waterImage(wsize))
     .catch((e) => { if (isNetworkError(e)) throw e; console.warn('[terrain] water_depth', e); return null; });
   waterP.catch(() => {});
   let waveTex;
@@ -201,10 +209,105 @@ export async function createTerrain(ctx) {
   }
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
-  const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ });
-  waterP.then((bmp) => {
+  const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
+  const encoder = await encoderP;
+  if (encoder && (index.depthInset || index.depthInsets || /uDepthTex.*\.b\b/.test(terrainMaterialState.ocean || ''))) shared.uDepthB = { value: depthTex };   // (as flat as the depth until it is there)
+  if (isFar(ctx.map?.region)) shared.uSfAnchor = { value: new THREE.Vector2() };   // (before any material is made)
+  // Optional local shore inside an unused margin of the *same* depth atlas.
+  // Pixel-centre offsets stay aligned when the phone texture is downsampled.
+  // A country has several (index.depthInsets): the one nearest the camera is on. Its atlas also packs the whole-map view
+  // tighter than the square root tile (index.depthBase).
+  const depthPart = ({ box: [x, z, w, h], uv: [u, v, a, b], size }, xform) => xform.set(a/w/size, b/h/size, (u+.5-x*a/w)/size, (v+.5-z*b/h)/size);
+  const depthInsets = index.depthInsets || (index.depthInset ? [index.depthInset] : []);
+  let depthNear = null;
+  function nearShore(x, z) {
+    let best = null, d = Infinity;
+    for (const s of depthInsets) {
+      const [bx, bz, w, h] = s.box, r = Math.hypot(Math.max(bx - x, 0, x - bx - w), Math.max(bz - z, 0, z - bz - h));
+      if (r < d) { d = r; best = s; }
+    }
+    if (!best || best === depthNear) return;
+    depthNear = best;
+    const [bx, bz, w, h] = best.box;
+    shared.uShoreBox.value.set(bx+w/2, bz+h/2, w/2, h/2);
+    depthPart(best, shared.uShoreXform.value);
+    shared.uShoreSand.value = best.sand ?? 1;
+  }
+  if (index.depthBase) depthPart(index.depthBase, shared.uDepthXform.value);
+  if (depthInsets.length) {
+    shared.uShoreBox = { value: new THREE.Vector4() };
+    shared.uShoreXform = { value: new THREE.Vector4() };
+    shared.uShoreSand = { value: 1 };
+    nearShore(focus.x, focus.z);
+  }
+  if (ctx.daylight) {
+    shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
+    shared.uWaterOcean.value.setRGB(0.004, 0.024, 0.052);
+    shared.uWaterShallow.value.setRGB(0.012, 0.13, 0.122);
+    shared.uWaveScale.value = 0.68;
+    shared.uLand.value.set(0.90, 0.98, 1.01, 1.23);
+    shared.uLandSpec.value = 0.18;
+  }
+  // (sea.js: a colour for each sea instead of the one above, and what the water mirrors)
+  const sea = ctx.daylight && LOOKFX.water ? seaLook(aerialParams.grade) : null;
+  terrainMaterialState.sea = sea;
+  const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
+  terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
+  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' && !handheld ? SNOW_LINE : 0;
+  let seaZ = NaN, seaX = 0;
+  const colourSea = (z, x) => {
+    if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
+    seaZ = z; seaX = x;
+    const c = seaColours(ctx.map?.id || 'sf', z, x);
+    shared.uWaterDeep.value.setRGB(...c.deep); shared.uWaterOcean.value.setRGB(...c.ocean); shared.uWaterShallow.value.setRGB(...c.shallow);
+  };
+  colourSea(0, 0);
+  // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
+  terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
+  if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
+  // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
+  const localRoot = new URL('../daylight/', BASE).href;
+  let localActive = localGroundQuality(ctx.quality);
+  // (WebGL only: its patch has no node port)
+  const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
+    && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
+    ? setupLocalGround(shared, localRoot) : null;
+  // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
+  // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
+  let nightRings = null;
+  terrainMaterialState.night = ctx.nightK > 0 && !renderer.isWebGPURenderer ? (NIGHTFX.ground ? 1 : 0) | (NIGHTFX.water ? 2 : 0) : 0;
+  if (terrainMaterialState.night & 1 && NIGHTFX.streets) terrainMaterialState.night |= handheld ? 4 : 12;
+  if (terrainMaterialState.night) {
+    shared.uNightTex = { value: blackTexture() };
+    shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
+    if (ctx.map?.nightAtlas) shared.uNightInsets = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) };
+    const device = ctx.quality?.deviceClass;
+    const mobile = (device === 'phone' || device === 'tablet') && ctx.packs?.terrain?.nightSmall;
+    // The phone pack is already at the upload size. Decode it once without a
+    // further reduction. A missing optional pair falls back to the main pair.
+    const io = { inflated: loadDeflated, ringBase: BASE };
+    const lights = mobile
+      ? loadNightGround(ctx.assets + mobile, renderer, shared, null, io).then(t => t || loadNightGround(BASE, renderer, shared, device, io))
+      : loadNightGround(BASE, renderer, shared, device, io);
+    lights.then((t) => { nightRings = t?.userData.rings || null; }).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
+  }
+  /** The depth map in blocks: depth and shore distance (BC5), the blue channel at half the size in a second texture. */
+  async function compressDepth(t, gentle) {
+    const { width: w, height: h } = t.image, levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
+    const write = async (kind, uniform, base) => {
+      const size = { w: w >> base, h: h >> base, levels: levels - base }, job = encoder.start(kind, [t], { ...size, base, gentle });
+      await job.done;
+      const c = compressedTexture(kind, size.w, size.h, size.levels, 0, encoder.family), old = uniform.value;
+      job.copyTo(c); job.free();
+      uniform.value = c;
+      if (old !== depthTex) old.dispose();
+    };
+    try { await Promise.all([write('bc5', shared.uDepthTex, 0), shared.uDepthB && write('bc5blue', shared.uDepthB, 1)]); } finally { t.dispose(); }
+  }
+  const useWater = async (bmp) => {
     if (bmp && !disposed) {
-      const t = new THREE.Texture(bmp);
+      if (encoder) return compressDepth(await uploadPicture(renderer, bmp, {}, ctx.playable), ctx.playable);
+      const t = new THREE.Texture(bmp), old = shared.uDepthTex.value;
       t.flipY = false;   // row 0 = north (rootMinZ), like every other terrain texture
       t.colorSpace = THREE.NoColorSpace;
       t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -212,8 +315,20 @@ export async function createTerrain(ctx) {
       t.needsUpdate = true;
       try { renderer.initTexture(t); } catch { /* uploaded at first use */ }
       shared.uDepthTex.value = t;
+      if (old !== depthTex) old.dispose();
     }
-  }).catch(() => { /* connection lost: the start fails elsewhere; flat water depth meanwhile */ }).finally(() => { waterDone = true; });
+  };
+  waterP.then(useWater).catch(() => { /* connection lost: the start fails elsewhere; flat water depth meanwhile */ }).finally(() => { waterDone = true; });
+  /** The original after a start with its smaller mip: the player left the low preset, or a slow line's flight is under way. */
+  const moreWater = () => {
+    if (waterFull) return;
+    waterFull = true;
+    waterImage('full').then(useWater).catch((e) => {
+      console.warn('[terrain] water_depth', (e && e.message) || e);
+      if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
+      waterFull = false; waterAt = sinceStart + retryDelay(++waterFails) / 1000;
+    });
+  };
   // baked terrain shadows are valid only for the sun they were computed for
   if (index.bakedSun && ctx.sunDirection) {
     const el = index.bakedSun.elevationDeg * Math.PI / 180, az = index.bakedSun.azimuthDeg * Math.PI / 180;
@@ -229,14 +344,29 @@ export async function createTerrain(ctx) {
 
   const object = new THREE.Group();
   object.name = 'sf-terrain';
-  object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null }));
+  const groundOrder = renderer.isWebGPURenderer ? 0 : GROUND_ORDER;   // (its meshes, not the group: ?deckmask puts the cockpit before them)
+  const ring = createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null,
+    sea: sea && { ...sea, uWaterOcean: shared.uWaterOcean } });
+  ring.renderOrder = groundOrder;
+  object.add(ring);
+  // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
+  // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
+  // full: linkTileMeshes() links its programs before that.)
+  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
+    ? createTerrainBatch({
+      renderer, encoder, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
+      smallAllocations: smallTerrainArrays(detectDevice()) ? () => ctx.playable === true : null,
+      maxSlots: Math.floor(queryNumber(q, 'terrainslots', Infinity, 1, 1e6)),   // (test switch: a small atlas, tile meshes when it is full)
+      aniso: () => Math.min(qual.aniso, maxAniso), parent: object,
+      makeMaterial: (u, b) => createTerrainMaterial(shared, u, b),
+    }) : null;
 
   // ---------------- loading ----------------
   const MAX_INFLIGHT = 12;
   let inflight = 0;
   const pending = new Set();
   const built = [];                // loaded, waiting for GPU upload/build
-  let loadedCount = 0, texCount = 0;
+  let loadedCount = 0, texCount = 0, meshLayer = 0;
   const loadedSet = new Set();
 
   function request(n, prio) {
@@ -251,8 +381,8 @@ export async function createTerrain(ctx) {
     inflight++;
     try {
       const hp = n.heights && !n.packed ? Promise.resolve(null) : fetchHeights(n);
-      const ip = hasImg(n) ? assetData(`${BASE}img/${n.L}/${n.i}_${n.j}.webp`, 'blob')
-        .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })) : null;
+      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(imageryUrl(BASE, n), 'blob')
+        .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
       const [buf, bmp] = await Promise.all([hp, ip]);
       if (buf) decodeHeights(n, buf);
       n.bitmap = bmp;
@@ -272,6 +402,18 @@ export async function createTerrain(ctx) {
     }
   }
 
+  /** Slice tile (mapexp SLICE): WebP -> ImageBitmap, or KTX2 (ETC1S / UASTC) -> a GPU-ready CompressedTexture through the
+   *  game's shared KTX2 loader. Phones get the 512 px (1 m/px) files (UASTC has no 512 px file: ETC1S there). */
+  function sliceImage(n) {
+    const phone = ctx.quality && ctx.quality.deviceClass === 'phone';
+    const fmt = phone && SLICE.fmt === 'uastc' ? 'etc1s' : SLICE.fmt;
+    const base = expUrl(`v2/l8/${SLICE.style}/${n.i}_${n.j}${phone ? '.512' : ''}`);
+    if (fmt === 'webp') return assetData(`${base}.webp`, 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    // parse, not load: loader.ktx2.load is the page-lifetime shared cache (assets.js shareKTX2, keepData), which would
+    // keep every visited tile's mips in memory; this path also gets the same retry / network-error handling as WebP
+    return assetData(`${base}.${fmt}.ktx2`, 'arrayBuffer').then((buf) => new Promise((res, rej) => loader.ktx2.parse(buf, res, rej)));
+  }
+
   // Height files hold the 4 children of one node, which the selection always requests together: siblings share one
   // download (in flight or recently inflated; the browser's HTTP cache serves later revisits).
   const heightFiles = new Map();   // path -> Promise<{ bytes, tiles }>, least recently used first
@@ -279,7 +421,7 @@ export async function createTerrain(ctx) {
     let p = heightFiles.get(path);
     if (p) heightFiles.delete(path);
     else {
-      p = loadDeflated(BASE + path).then((buf) => ({ bytes: new Uint8Array(buf), tiles: parseHeightFile(buf) }));
+      p = loadDeflated(path).then((buf) => ({ bytes: new Uint8Array(buf), tiles: parseHeightFile(buf) }));
       p.catch(() => { if (heightFiles.get(path) === p) heightFiles.delete(path); });   // failed: the next request tries again
     }
     heightFiles.set(path, p);
@@ -292,8 +434,9 @@ export async function createTerrain(ctx) {
       const start = n.rank * TILE_BYTES;
       return assetData(`${BASE}h/${n.L}.bin`, 'arrayBuffer', { headers: { Range: `bytes=${start}-${start + TILE_BYTES - 1}` } });
     }
-    const { path, key } = heightFileOf(HF, n.L, n.i, n.j);
-    return heightFile(path).then((f) => {
+    const t = n.ownGround ? n : n.inset || n;
+    const { path, key } = heightFileOf(HF, fileLevel(t), t.i, t.j);
+    return heightFile((t.base || BASE) + path).then((f) => {
       const off = f.tiles.get(key);
       if (off === undefined) throw new Error(`tile ${n.L}/${n.i}_${n.j} missing in ${path}`);
       return decodeTile(f.bytes, off);
@@ -309,6 +452,7 @@ export async function createTerrain(ctx) {
     const wOff = 8 + NS * NS * 2, wLen = (NS * NS + 7) >> 3;
     n.wbits = new Uint8Array(ab, wOff, wLen);
     n.sunVis = ab.byteLength >= wOff + wLen + NV * NV ? new Uint8Array(ab, wOff + wLen, NV * NV) : null;
+    if (querySink) querySink(exportNode(n));   // sim worker's world mirror (src/sim/world-query.js)
   }
 
   /** Precomputed compressed height pack (tools/geo/terrain_pinpack.py): airports at full depth + landmarks.
@@ -322,7 +466,7 @@ export async function createTerrain(ctx) {
     let off = 4 + hl, count = 0;
     const acc = new Int32Array(NS * NS);
     for (const [L, i, j] of hdr.tiles) {
-      const n = nodes.get(key(L, i, j));
+      const n = nodes.get(key(L - tree.base, i, j));
       if (n) n.pinned = true;   // (also tiles streamed meanwhile: an ancestor of pinned data must keep its heights)
       if (n && !n.heights) {
         // undo the 2D delta: c[y][x] = d[y][x] + c[y-1][x] + c[y][x-1] - c[y-1][x-1]
@@ -340,6 +484,7 @@ export async function createTerrain(ctx) {
         n.heights = u; n.hBase = cmin * q; n.hScale = q;
         n.wbits = new Uint8Array(buf.slice(off + NS * NS * 2, off + TS));
         n.sunVis = null; n.packed = true; n.pinned = true;
+        if (querySink) querySink(exportNode(n));   // (sim worker's world mirror)
         count++;
       }
       off += TS;
@@ -406,19 +551,43 @@ export async function createTerrain(ctx) {
 
   function texSourceOf(n) {
     let s = n;
-    while (s && !(hasImg(s) && s.tex)) s = s.parent;
+    while (s && !(hasImg(s) && (s.tex || s.bimgOwn))) s = s.parent;
     return s;
+  }
+
+  /** BC7 imagery (terrain-batch.js): the tile's picture onto the card and into blocks; it is built once they are ready. */
+  function encodeTile(n) {
+    const b = n.bitmap, t = new THREE.Texture(b);
+    if (b.isTexture || b.width !== 512 || b.height !== 512) return false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.flipY = t.premultiplyAlpha = false;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    const tt = performance.now();
+    renderer.initTexture(t);
+    n.enc = batch.encodeImagery(t);
+    t.dispose();
+    if (n.enc) { n.bitmap = null; if (b.close) b.close(); }
+    prof.tex = Math.max(prof.tex || 0, performance.now() - tt);
+    return !!n.enc;
   }
 
   function buildNode(n) {
     if (n.bitmap && !hasImg(n)) { if (n.bitmap.close) n.bitmap.close(); n.bitmap = null; }   // level dropped by quality
+    if (n.enc && !hasImg(n)) { n.enc.free(); n.enc = null; }
     // texture
-    if (n.bitmap) {
-      const t = new THREE.Texture(n.bitmap);
+    if (n.enc) {   // (its picture was uploaded and written as blocks: encodeTile)
+      const pooled = batch.addImagery(n.enc);
+      if (pooled) n.bimgOwn = pooled; else n.tex = batch.ownTexture(n.enc);
+      n.enc.free(); n.enc = null;
+      texCount++;
+    } else if (n.bitmap) {
+      const ready = n.bitmap.isTexture;   // KTX2 slice tile: already a CompressedTexture with its mip chain
+      const t = ready ? n.bitmap : new THREE.Texture(n.bitmap);
       t.colorSpace = THREE.SRGBColorSpace;
       t.flipY = false;
       t.premultiplyAlpha = false;
-      t.generateMipmaps = true;
+      t.generateMipmaps = !ready;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
       t.anisotropy = Math.min(qual.aniso, maxAniso);
@@ -426,9 +595,14 @@ export async function createTerrain(ctx) {
       t.needsUpdate = true;
       const tt = performance.now();
       renderer.initTexture(t);
-      if (qual.release) { const b = t.image; t.image = null; if (b && b.close) b.close(); }   // robustness: keep only the GPU copy (never re-uploaded)
+      // batch: the imagery goes into a texture array layer (all 10 levels copied on the GPU), the 2D texture goes
+      const pooled = batch && !ready ? batch.addImagery(t) : null;
+      if (pooled) { const b = t.image; t.dispose(); if (b && b.close) b.close(); n.bimgOwn = pooled; }
+      else {
+        if (qual.release && !ready) { const b = t.image; t.image = null; if (b && b.close) b.close(); }   // robustness: keep only the GPU copy (never re-uploaded)
+        n.tex = t;
+      }
       prof.tex = Math.max(prof.tex || 0, performance.now() - tt);
-      n.tex = t;
       texCount++;
     }
     const src = texSourceOf(n);
@@ -449,6 +623,8 @@ export async function createTerrain(ctx) {
       const il = 127 / Math.hypot(nx, ny, nz);
       nor[k * 3] = Math.round(nx * il); nor[k * 3 + 1] = Math.round(ny * il); nor[k * 3 + 2] = Math.round(nz * il);
     }
+    const low = fieldSink(n, onField), dry = (s) => !(n.wbits[s >> 3] >> (7 - (s & 7)) & 1);   // (the sea stays level)
+    if (low) for (let k = 0; k < NV * NV; k++) if (dry((Math.floor(k / NV) + 1) * NS + k % NV + 1)) pos[k * 3 + 1] -= low;
     const perim = perimeter();
     const skirt = Math.max(2, n.err * 2.5 + n.size * 0.004);
     for (let k = 0; k < PERIM; k++) {
@@ -458,8 +634,41 @@ export async function createTerrain(ctx) {
     }
     // parent surface under each vertex (same triangle split) for geomorphing when this tile replaces its parent
     const py = new Float32Array(VERT_COUNT);
-    const par = n.parent && n.parent.heights ? n.parent : null;
-    for (let k = 0; k < VERT_COUNT; k++) py[k] = par ? sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0) : pos[k * 3 + 1];
+    const par = n.parent && n.parent.heights ? n.parent : null, parLow = fieldSink(par, onField);
+    for (let k = 0; k < VERT_COUNT; k++) {
+      const p = k < NV * NV ? k : perim[k - NV * NV];
+      py[k] = !par ? pos[k * 3 + 1] : sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0)
+        - (parLow && dry((Math.floor(p / NV) + 1) * NS + p % NV + 1) ? parLow : 0);
+    }
+    const xf = new THREE.Vector4(1, 1, 0, 0);
+    let tex = emptyTex;
+    if (src && (src.tex || src.bimgOwn)) {
+      tex = src.tex || emptyTex;   // (pooled source: batched, or with no free slot a mesh sampling that layer)
+      xf.set(1 / src.size, 1 / src.size, (n.x0 - src.x0) / src.size, (n.z0 - src.z0) / src.size);
+    }
+    const texel = (src ? src.size : n.size) / 512;
+    n.uMorph = { value: 1 };
+    const hmin = Math.min(n.hmin, n.hmax) - skirt - low, hmax = n.hmax;
+    // batch: a geometry slot + the imagery source's layer (none: layer 0) instead of a mesh; a tile whose imagery source
+    // kept a 2D texture (pool full) stays a mesh, and one that finds no free slot (atlas full) a mesh too, sampling its
+    // source's array layer (terrain-batch.js tilePlacement: the build queue never waits for a slot)
+    let place = tilePlacement(batch, src);
+    if (place === 'batch') {
+      const slot = batch.addGeometry(pos, py, nor, n.sunVis);
+      if (slot >= 0) {
+        n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel; n.bflat = flatTile(pos, py, n.sunVis); n.bhalf = n.bcoarse = n.bflat; n.berr = halfGridError(pos, (k) => dry((Math.floor(k / NV) + 1) * NS + k % NV + 1)); n.bsink = onPavement(n) ? fieldHalfSink(n.berr.over) : 0; n.bfine = false; n.bfold = 0;
+        n.bimg = src ? src.bimgOwn : null;   // (its chunk / layer may move: terrain-batch.js trim)
+        const dy = hmax - hmin;   // three's cull of a tile mesh: the bounding sphere of its bounding box
+        n.bsphere = [n.x0 + n.size / 2, (hmin + hmax) / 2, n.z0 + n.size / 2, 0.5 * Math.sqrt(2 * n.size * n.size + dy * dy)];
+        n.bshown = -1;
+        n.bitmap = null;
+        n.state = READY;
+        loadedCount++;
+        loadedSet.add(n);
+        return;
+      }
+      place = src && src.bimgOwn ? 'mesh-layer' : 'mesh';   // (not reached: a slot was free)
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('parentY', new THREE.BufferAttribute(py, 1));
@@ -472,18 +681,11 @@ export async function createTerrain(ctx) {
     g.setAttribute('sunVis', new THREE.BufferAttribute(sv, 1, true));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
     g.setIndex(getSharedIndex());
-    const hmin = Math.min(n.hmin, n.hmax) - skirt, hmax = n.hmax;
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, hmin, 0), new THREE.Vector3(n.size, hmax, n.size));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const xf = new THREE.Vector4(1, 1, 0, 0);
-    let tex = emptyTex;
-    if (src && src.tex) {
-      tex = src.tex;
-      xf.set(1 / src.size, 1 / src.size, (n.x0 - src.x0) / src.size, (n.z0 - src.z0) / src.size);
-    }
-    const texel = (src ? src.size : n.size) / 512;
-    n.uMorph = { value: 1 };
-    const mat = createTerrainMaterial(shared, { uImg: { value: tex }, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
+    if (place === 'mesh-layer') meshLayer++;
+    const img = place === 'mesh-layer' ? batch.layerUniforms(src.bimgOwn) : { uImg: { value: tex } };
+    const mat = createTerrainMaterial(shared, { ...img, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(n.x0, 0, n.z0);
     mesh.matrixAutoUpdate = false;
@@ -492,6 +694,7 @@ export async function createTerrain(ctx) {
     mesh.castShadow = false;
     mesh.visible = false;
     mesh.name = `terrain ${n.L}/${n.i}/${n.j}`;
+    mesh.renderOrder = groundOrder;
     mesh.userData.node = n;
     // only the selected tiles are in the scene graph (select()): three.js walks every child of the scene each frame
     // (matrix update, projection), and up to 950 hidden tiles were 7-13 % of the main thread with a slow CPU
@@ -502,8 +705,36 @@ export async function createTerrain(ctx) {
     loadedSet.add(n);
   }
 
+  // A tile that finds no array layer or no geometry slot becomes a mesh (above): two programs of their own, linked in the
+  // frame that first drew one (0.25 s each on a fast Mac, 0.9 s with a busy GPU). Linked ahead instead, off the main
+  // thread, once half the pool or the atlas is in use; never drawn and never disposed (that would release the programs).
+  let tileMeshes = null;
+  function linkTileMeshes() {
+    if (!tileMeshes) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+      g.setAttribute('parentY', new THREE.BufferAttribute(new Float32Array(3), 1));
+      g.setAttribute('sunVis', new THREE.BufferAttribute(new Uint8Array(3), 1, true));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
+      const one = () => ({ value: new THREE.Vector4(1, 1, 0, 0) });
+      tileMeshes = [{ uImg: { value: emptyTex } }, { uImgArr: { value: batch.anyArray() }, uImgLayer: { value: 0 } }].map((img) => {
+        const m = new THREE.Mesh(g, createTerrainMaterial(shared, { ...img, uImgXform: one(), uTile: one(), uMorph: { value: 1 } }));
+        m.receiveShadow = true;
+        return m;
+      });
+    }
+    for (const m of tileMeshes) ctx.precompile(m);
+  }
+  const wantTileMeshes = () => {
+    if (tileMeshes || !batch || !ctx.playable || !ctx.precompile || !renderer.extensions?.has('KHR_parallel_shader_compile')) return false;
+    const s = batch.stats();
+    return s.layers > qual.maxTex / 2 || s.slots > batch.slots / 2;
+  };
+
   function unloadNode(n) {
     loadedSet.delete(n);
+    if (n.bslot >= 0) { batch.freeGeometry(n.bslot); n.bslot = -1; n.bimg = null; }
+    if (n.bimgOwn) { batch.freeImagery(n.bimgOwn); n.bimgOwn = null; texCount--; }
     if (n.mesh) {
       object.remove(n.mesh);
       n.mesh.geometry.index = null;   // the index buffer is shared by all tiles: never delete it
@@ -518,6 +749,7 @@ export async function createTerrain(ctx) {
       n.tex = null;
       texCount--;
     }
+    if (!n.pinned && n.heights && querySink) querySink(dropNode(n));   // sim worker's world mirror
     if (!n.pinned) { if (n.heights) releaseArrayBuffer(n.heights.buffer); n.heights = null; n.wbits = null; }   // (one buffer per tile: heights, water bits, sun visibility)
     n.state = UNLOADED; n.retry = 0; n.retryAt = 0; n.drawn = false;
     loadedCount--;
@@ -525,7 +757,9 @@ export async function createTerrain(ctx) {
 
   // ---------------- LOD selection ----------------
   const GEO_PX = queryNumber(q, 'geoPx', 3, 0.5, 64);     // max geometric error on screen (px, at <= 1200 px viewport height)
+  const longView = LOOKFX.far && (ctx.daylight || ctx.nightK > 0);   // (environment.js: the far plane grows with height)
   const TEX_PX = queryNumber(q, 'texPx', 1.6, 0.25, 64);  // max imagery texel size on screen (px)
+  const HALF_PX = queryNumber(q, 'halfPx', 2, 0, 64);     // px a tile drawn with every second vertex may be off at its worst one (terrain-batch.js halfGridUnseen)
   // resident tiles: qual.maxTiles meshes (950 on desktop presets) + qual.maxTex imagery tiles (520 x 1.4 MB with mips at high)
   let frame = 0;
   const frustum = new THREE.Frustum();
@@ -534,6 +768,7 @@ export async function createTerrain(ctx) {
   const camPos = new THREE.Vector3();
   let K = 1000;
   const visibleNow = [];
+  const batchNow = [];
   let selectedCount = 0, pendingNear = 0;
   const stats = { selected: 0, loaded: 0, textures: 0, inflight: 0, pending: 0 };
 
@@ -549,15 +784,24 @@ export async function createTerrain(ctx) {
     return frustum.intersectsBox(box);
   }
 
+  // (the fields of San Francisco and İstanbul stand on ground flat enough for the coarse tiles; those of the big map do not)
+  const fields = levelOffset ? fieldBoxes(ctx.runways, 1000) : [];
+  const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
+  const paved = levelOffset ? fields : fieldBoxes(ctx.runways, 1000);   // (the half grid respects the pavement on every map)
+  const onPavement = (n) => n.paved ??= n.size < 5000 && paved.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
+
   function traverse(n, omni) {
     n.lastUsed = frame;
     const d = distTo(n);
     let refine = false;
     if (n.children) {
-      const sseG = n.err * K / d;
-      const sseT = n.childImg ? (n.size / 512) * K / d : 0;
+      // (past 40 km the haze has taken the detail: that ground, in view since the far plane reaches the horizon, stays coarse)
+      const k = longView && d > 40000 ? K * (40000 / d) ** 2 : K;
+      const sseG = n.err * k / d;
+      const sseT = n.childImg ? (n.size / 512) * k / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
-      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
+      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax
+        || !omni && fieldNeedsFiner(qual.geo, n.err, d) && onField(n);
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
     if (refine) {
@@ -582,6 +826,12 @@ export async function createTerrain(ctx) {
     n.selected = frame;
     selectedCount++;
     if (n.mesh) { visibleNow.push(n.mesh); n.drawn = true; }
+    else if (n.bslot >= 0) {
+      batchNow.push(n); n.drawn = true;
+      const p = n.parent;
+      n.bcoarse = halfGridEnough({ flat: n.bflat, geo: omni ? 1 : qual.geo, parentPx: p ? p.err * K / d : Infinity, limitPx: GEO_PX * qual.geo * (p && p.L >= 9 + levelOffset ? 2 : 1), was: n.bcoarse });
+      n.bfine = !omni && halfGridUnseen({ err: n.berr, pxPerM: K / d, d, px: HALF_PX * qual.geo, sink: n.bsink, skirt: n.bskirt, was: n.bfine });
+    }
   }
 
   const prevVisible = [];
@@ -597,8 +847,9 @@ export async function createTerrain(ctx) {
     const hPx = Math.min(renderer.domElement.clientHeight || renderer.domElement.height || 900, 1200);
     K = hPx / (2 * Math.tan((cam.fov || 60) * Math.PI / 360));
     projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(projScreen);
+    frustum.setFromProjectionMatrix(projScreen, cam.coordinateSystem, cam.reversedDepth);   // (?depth=rz: reversed z)
     visibleNow.length = 0;
+    batchNow.length = 0;
     selectedCount = 0; pendingNear = 0;
     if (root.state !== READY) { request(root, 0); return; }
     traverse(root, omni);
@@ -611,6 +862,14 @@ export async function createTerrain(ctx) {
       if (n.uMorph.value < 1) n.uMorph.value = Math.min(1, n.uMorph.value + morphStep);
     }
     for (const m of prevVisible) if (!m.visible && m.parent === object) object.remove(m);
+    if (batch) {
+      // (as the meshes above: a tile that refined its parent this frame rises from the parent surface)
+      for (const n of batchNow) {
+        blendTile(n, { appeared: n.bshown !== frame - 1, refined: !omni && !!n.parent && n.parent.selected === frame - 1, step: morphStep });
+        n.bshown = frame;
+      }
+      batch.fill(batchNow, omni ? null : frustum, camPos);
+    }
     prevVisible.length = 0;
     for (const m of visibleNow) prevVisible.push(m);
   }
@@ -622,7 +881,8 @@ export async function createTerrain(ctx) {
     let k = 0, tex = 0;
     while (k < built.length && performance.now() - t0 < budgetMs) {
       const n = built[k];
-      if (n.parent && n.parent.state !== READY) { k++; continue; }
+      if (batch && batch.compressed && n.bitmap && hasImg(n) && tex < maxTex && encodeTile(n)) tex++;
+      if (n.parent && n.parent.state !== READY || n.enc && !n.enc.ready()) { k++; continue; }
       if (n.bitmap && tex >= maxTex) { k++; continue; }
       if (n.bitmap) tex++;
       built.splice(k, 1);
@@ -631,12 +891,14 @@ export async function createTerrain(ctx) {
   }
 
   function evict() {
-    const MAX_TEX = qual.maxTex, MAX_TILES = qual.maxTiles;
+    // (batch: never more resident tiles than its geometry slots minus a margin; they are fixed at creation, a live
+    // quality change can raise maxTiles above them, and tiles beyond the slots are built as meshes: this keeps those few)
+    const MAX_TEX = qual.maxTex, MAX_TILES = batch ? Math.min(qual.maxTiles, Math.max(0, batch.slots - 32)) : qual.maxTiles;   // (>= 0: ?terrainslots under 32)
     if (loadedCount <= MAX_TILES && texCount <= MAX_TEX) return;
     const cands = [];
     for (const n of loadedSet) {
       if (n.state !== READY || n.L <= 3 || n.lastUsed >= frame - 90) continue;
-      if (n.children && n.children.some((c) => c.state !== UNLOADED && c.state !== FAILED)) continue;
+      if (n.kids && n.kids.some((c) => c.state !== UNLOADED && c.state !== FAILED)) continue;
       cands.push(n);
     }
     cands.sort((a, b) => a.lastUsed - b.lastUsed || b.L - a.L);
@@ -645,58 +907,19 @@ export async function createTerrain(ctx) {
     let budget = 12;   // spread disposal over frames
     for (const n of cands) {
       if ((over <= 0 && overTex <= 0) || budget-- <= 0) break;
-      if (n.tex) overTex--;
+      if (n.tex || n.bimgOwn) overTex--;
       unloadNode(n);
       over--;
     }
   }
 
   // ---------------- height queries ----------------
-  // deepest node whose height data is loaded: identical to the rendered surface near the camera (the rendered cut is
-  // the finest data there), and the full-resolution surface wherever finer data is cached or pinned
-  // Height data along any root path is a prefix (a tile is requested only below a ready parent, a parent is evicted only
-  // after its children, pins cover whole chains), so the answer is the deepest node with heights: the walk may start at
-  // the previous answer when it still has heights and contains the point (city placement, trees and draping query
-  // thousands of neighbouring points in a row: ~1 step instead of 8-10 from the root).
-  let lastNode = null;
-  function nodeAt(x, z) {
-    if (!root.heights) return null;
-    const lx = (x - RX) / ROOT, lz = (z - RZ) / ROOT;
-    if (lx < 0 || lz < 0 || lx >= 1 || lz >= 1) return null;
-    let n = lastNode;
-    if (!n || !n.heights || Math.floor(lx * (1 << n.L)) !== n.i || Math.floor(lz * (1 << n.L)) !== n.j) n = root;
-    while (n.children) {
-      const s = 1 << (n.L + 1);
-      const ci = Math.floor(lx * s) - 2 * n.i, cj = Math.floor(lz * s) - 2 * n.j;
-      const c = n.children[cj * 2 + ci];
-      if (!c || !c.heights) break;
-      n = c;
-    }
-    lastNode = n;
-    return n;
-  }
-  function sampleNode(n, x, z) {
-    const d = n.size / Q;
-    let fx = (x - n.x0) / d, fz = (z - n.z0) / d;
-    fx = Math.min(Math.max(fx, 0), Q); fz = Math.min(Math.max(fz, 0), Q);
-    const i = Math.min(Math.floor(fx), Q - 1), j = Math.min(Math.floor(fz), Q - 1);
-    const u = fx - i, v = fz - j;
-    const h = n.heights, s = (j + 1) * NS + (i + 1), b = n.hBase, k = n.hScale;
-    const h00 = b + h[s] * k, h10 = b + h[s + 1] * k, h01 = b + h[s + NS] * k, h11 = b + h[s + NS + 1] * k;
-    return v >= u ? h00 + v * (h01 - h00) + u * (h11 - h01) : h00 + u * (h10 - h00) + v * (h11 - h10);
-  }
-  function getHeight(x, z) {
-    const n = nodeAt(x, z);
-    return n ? sampleNode(n, x, z) : 0;
-  }
-  function isWater(x, z) {
-    const n = nodeAt(x, z);
-    if (!n) return true;
-    const d = n.size / Q;
-    const i = Math.min(Math.max(Math.round((x - n.x0) / d), 0), Q), j = Math.min(Math.max(Math.round((z - n.z0) / d), 0), Q);
-    const b = (j + 1) * NS + (i + 1);
-    return (n.wbits[b >> 3] >> (7 - (b & 7)) & 1) === 1;
-  }
+  // (src/world-sf/terrain-sampler.js: the same code samples the sim worker's mirror of these tiles)
+  const sampler = createHeightSampler(root, RX, RZ, ROOT);
+  const nodeAt = sampler.nodeAt, getHeight = sampler.getHeight, isWater = sampler.isWater;
+  // the same tiles for the sim worker's world mirror: a snapshot, then every tile in / out (copied at once: an evicted
+  // tile's buffer is released)
+  const query = { kind: 'tree', RX, RZ, ROOT, snapshot: () => [...nodes.values()].filter((n) => n.heights).map(exportNode), set sink(f) { querySink = f; }, get sink() { return querySink; } };
 
   // ---------------- update / ready ----------------
   let lastExternal = -1e9;
@@ -731,9 +954,10 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.pump = Math.max(prof.pump, t2 - t); t = t2;
     processBuilt(omni ? 12 : 3 * rate, omni ? 16 : Math.round(2 * rate));
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
-    if ((frame & 7) === 0) evict();
+    if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
     shared.uTime.value += dt;
+    if (shared.uSfAnchor) setAnchor(shared.uSfAnchor.value, cam.position.x, cam.position.z);
     stats.selected = selectedCount; stats.loaded = loadedCount; stats.textures = texCount;
     stats.inflight = inflight; stats.pending = built.length;
   }
@@ -755,13 +979,7 @@ export async function createTerrain(ctx) {
   }
   let disposed = false;
   // pin full-depth heights where other layers sample the terrain while they build (runways/aprons/taxiways, landmarks)
-  const pinAreas = [];
-  for (const apt of (ctx.runways && ctx.runways.airports) || []) {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const r of apt.runways) for (const e of r.ends) { x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x); z0 = Math.min(z0, e.z); z1 = Math.max(z1, e.z); }
-    const m = 1500;
-    pinAreas.push({ x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m });
-  }
+  const pinAreas = fieldBoxes(ctx.runways, 1500);
   for (const l of (ctx.landmarks && ctx.landmarks.landmarks) || []) {
     const m = l.kind === 'bridge' ? 1600 : 450;
     pinAreas.push({ x0: l.x - m, x1: l.x + m, z0: l.z - m, z1: l.z + m });
@@ -778,7 +996,6 @@ export async function createTerrain(ctx) {
   const pinIdx = ctx.packs && ctx.packs.terrain && ctx.packs.terrain.pins && ctx.assets ? ctx.assets + ctx.packs.terrain.pins : null;
   let pinGroups = null;
   const pinDir = pinIdx ? pinIdx.slice(0, pinIdx.lastIndexOf('/') + 1) : '';
-  const boxDist = (b, x, z) => Math.hypot(Math.max(b[0] - x, 0, x - b[0] - b[2]), Math.max(b[1] - z, 0, z - b[1] - b[2]));
   async function loadPinGroup(g) {
     g.state = 'loading';
     try { pinned += await loadPinPack(pinDir + g.file); g.state = 'done'; } catch (e) {
@@ -793,8 +1010,7 @@ export async function createTerrain(ctx) {
       pinGroups = idx.groups.map((g) => ({ ...g, state: 'none', fails: 0 }));
       // the spawn's surroundings (3 km) and every cell of a pinned area (airport / landmark) the spawn is in
       const home = pinAreas.filter((a) => focus.x > a.x0 - 2000 && focus.x < a.x1 + 2000 && focus.z > a.z0 - 2000 && focus.z < a.z1 + 2000);
-      const first = pinGroups.filter((g) => !g.box || boxDist(g.box, focus.x, focus.z) < 3000
-        || home.some((a) => g.box[0] < a.x1 && g.box[0] + g.box[2] > a.x0 && g.box[1] < a.z1 && g.box[1] + g.box[2] > a.z0));
+      const first = pinGroups.filter((g) => initialPin(g, focus, home));
       await Promise.all(first.map(loadPinGroup));
       const lost = first.find((g) => g.state === 'retry');
       if (lost) throw lost.error;   // connection lost before the start (a missing cell file only costs its exactness)
@@ -803,7 +1019,7 @@ export async function createTerrain(ctx) {
     if (isNetworkError(e)) { disposed = true; throw e; }   // connection lost before the start: connection error screen
     // fallback (no pack / no DecompressionStream): range-request the airport + landmark tiles
     console.warn('[terrain] pin pack unavailable, fetching tiles', e.message);
-    pinned = await pinHeights(pinAreas, ctx.quality && (ctx.quality.imageryMaxLevel ?? 0) < 0 ? 9 : 99);
+    pinned = await pinHeights(pinAreas, ctx.quality && (ctx.quality.imageryMaxLevel ?? 0) < 0 ? 9 + levelOffset : 99);
   }
   pinsDone = true;
   stats.pinned = pinned; stats.pinSeconds = +((performance.now() - tp) / 1000).toFixed(2);
@@ -811,12 +1027,16 @@ export async function createTerrain(ctx) {
   // background; phones / tablets: within 8 km, so a flight loads what it passes; city tiles and landmarks closer than
   // that ask for their own cells first)
   const pinMobile = !!(ctx.quality && (ctx.quality.deviceClass === 'phone' || ctx.quality.deviceClass === 'tablet'));
+  const pinRadius = pinMobile ? 8000 : ctx.map?.airportStreamRadius || Infinity;
   let pinTimer = 0, pinBusy = 0;
   function pinTick(dt, cam) {
     if (!pinGroups || (pinTimer -= dt) > 0) return;
     pinTimer = 1;
     const cx = cam.position.x, cz = cam.position.z, now = performance.now();
-    const todo = pinGroups.filter((g) => (g.state === 'none' || (g.state === 'retry' && now >= g.retryAt)) && g.box && (!pinMobile || boxDist(g.box, cx, cz) < 8000));
+    // Short-range scenery pins can be much closer together than airports.
+    // A local radius can only narrow the device's normal prefetch distance.
+    const todo = pinGroups.filter((g) => (g.state === 'none' || (g.state === 'retry' && now >= g.retryAt))
+      && g.box && boxDist(g.box, cx, cz) < Math.min(pinRadius, g.loadRadius ?? Infinity));
     if (!todo.length) { if (pinGroups.every((g) => g.state === 'done' || g.state === 'failed')) pinGroups = null; return; }
     todo.sort((a, b) => boxDist(a.box, cx, cz) - boxDist(b.box, cx, cz));
     for (const g of todo.slice(0, Math.max(0, (pinMobile ? 1 : 2) - pinBusy))) { pinBusy++; loadPinGroup(g).finally(() => { pinBusy--; }); }
@@ -826,16 +1046,31 @@ export async function createTerrain(ctx) {
     object,
     getHeight,
     isWater,
+    query,
     /** Level of the height data getHeight(x, z) samples (-1 outside / nothing loaded): tells placed objects whether
      *  finer terrain arrived since they were placed. */
-    levelAt(x, z) { const n = nodeAt(x, z); return n ? n.L : -1; },
+    levelAt(x, z) { const n = nodeAt(x, z); return n ? Math.max(0, n.L - levelOffset) : -1; },
+    /** The same in half levels: the pinned packs round heights to 10 cm, a tile's own file (one half more) does not. */
+    exactLevelAt(x, z) { const n = nodeAt(x, z); return n ? 2 * Math.max(0, n.L - levelOffset) + (n.packed ? 0 : 1) : -1; },
+    /** Loads the own files of the tiles under some points ([x, z]) that so far have a pack's rounded heights: pavement and
+     *  paint 2 cm apart must not lie on 10 cm steps. A file that fails comes when its tile is drawn. */
+    async exactHeights(points) {
+      const todo = new Set();
+      for (const [x, z] of points) { const n = nodeAt(x, z); if (n && n.packed) todo.add(n); }
+      const list = [...todo];
+      await Promise.all([0, 1, 2, 3].map(async () => {
+        for (let n = list.pop(); n && !disposed; n = list.pop()) {
+          const buf = await fetchHeights(n).catch(() => null);
+          if (buf && n.heights && n.packed) decodeHeights(n, buf);
+        }
+      }));
+    },
     /** True while pinned heights (packs) for a part of the box are still to come; asks for them first. */
-    pinsPending(x0, z0, x1, z1) {
+    pinsPending(x0, z0, x1, z1, purpose) {
       if (!pinGroups) return false;
       let pending = false;
       for (const g of pinGroups) {
-        if (!g.box || g.state === 'done' || g.state === 'failed') continue;
-        if (g.box[0] >= x1 || g.box[0] + g.box[2] <= x0 || g.box[1] >= z1 || g.box[1] + g.box[2] <= z0) continue;
+        if (g.state === 'done' || g.state === 'failed' || !pinCovers(g, x0, z0, x1, z1, purpose)) continue;
         pending = true;
         if (g.state === 'none' || (g.state === 'retry' && performance.now() >= g.retryAt)) loadPinGroup(g);
         else if (g.state === 'retry') return false;   // connection trouble: place on what is there rather than wait
@@ -845,7 +1080,8 @@ export async function createTerrain(ctx) {
     ready,
     stats,
     prof,
-    nodes,
+    nodes, tree,   // (tree: the whole index, for questions about ground that is not loaded, terrain-tree.js highGround)
+    pinHeights,
     shared,
     /** Local terrain normal (for placing objects), from the rendered surface. */
     getNormal(x, z, out = new THREE.Vector3()) {
@@ -854,12 +1090,17 @@ export async function createTerrain(ctx) {
       return out.set(-hx, 2 * e, -hz).normalize();
     },
     update(dt, camera) {
-      if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
+      if (ground && ctx.playable !== false) ground(camera.position, localActive, dt);
+      if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); sinceStart += dt; if (!waterFull && sinceStart > waterAt && qual.id !== 'low') moreWater(); }   // after the first playable frame (world index.js)
+      if (depthInsets.length > 1) nearShore(camera.position.x, camera.position.z);
+      if (nightRings) nightRings.update(camera.position.x, camera.position.z);
       lastExternal = performance.now();
+      colourSea(camera.position.z, camera.position.x);
       step(camera, false, dt);
     },
     /** Live quality change (CONTRACTS-SF.md §8): terrainError, imageryMaxLevel, water, anisotropy. */
     setQuality(q) {
+      localActive = localGroundQuality(q);
       const oldCap = qual.imgCap;
       const waterChanged = setTerrainWaterQuality(q.water || 'high');
       readQuality(q);
@@ -867,16 +1108,22 @@ export async function createTerrain(ctx) {
         // tiles finer than the lower cap reference / should reference different imagery: re-stream them
         refreshChildImg();
         const cut = Math.min(oldCap, qual.imgCap);
-        for (const n of [...loadedSet]) if (n.L > cut) unloadNode(n);
-        for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); n.bitmap = null; n.state = UNLOADED; }
+        for (const n of [...loadedSet]) if (n.imageLevel > cut) unloadNode(n);
+        for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); if (n.enc) n.enc.free(); n.bitmap = n.enc = null; n.state = UNLOADED; }
       }
-      if (waterChanged) for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material);
+      if (q.id !== 'low' && !ctx.slowLine) moreWater();   // (a slow line: update())
+      if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); if (tileMeshes) { for (const m of tileMeshes) applyWaterDefine(m.material); linkTileMeshes(); } }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);
+      if (batch) { batch.setAniso(Math.min(qual.aniso, maxAniso)); batch.trim(); }
     },
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
-      for (const n of nodes.values()) if (n.state === READY) unloadNode(n);
+      for (const n of nodes.values()) { if (n.state === READY) unloadNode(n); if (n.enc) { n.enc.free(); n.enc = null; } }
+      if (batch) batch.dispose();
     },
+    /** Instanced tiles (terrain-batch.js): null with ?terrainbatch=0 / WebGPU. */
+    batch: batch ? batch.stats : null,
+    batchMeshLayer: () => meshLayer,   // tiles built as meshes on an array layer (no free batch slot), cumulative
   };
 }

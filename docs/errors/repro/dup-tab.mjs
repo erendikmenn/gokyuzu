@@ -1,7 +1,8 @@
 import { chromium, webkit } from 'playwright';
+import { newSilentPage } from '../../../tools/qa/silent-page.mjs';
 for (const [name, bt, args] of [['chromium', chromium, { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }], ['webkit', webkit, {}]]) {
   const b = await bt.launch(args); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  const p = await ctx.newPage();
+  const p = await newSilentPage(ctx);
   await p.goto('http://localhost:5173/index.html?aircraft=f16&spawn=KNGZ-24&quality=high&telemetry=1');
   await p.waitForFunction(() => window.__game && window.__game.readyAt, null, { timeout: 120000 });
   await p.waitForTimeout(7000);   // > 5 s: at least one periodic snapshot saved

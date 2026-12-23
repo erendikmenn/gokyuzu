@@ -48,7 +48,7 @@ function snapshot(st) {
   const v = st.volumes || {}, a = st.alerts || {};
   if (!st.quality && autoQuality === null) { try { autoQuality = detectQuality(); } catch { autoQuality = 'auto'; } }
   return {
-    master: bucket(v.master), engine: bucket(v.engine), voice: bucket(v.voice), atc: bucket(v.atc), ambient: bucket(v.ambient),
+    master: bucket(v.master), engine: bucket(v.engine), voice: bucket(v.voice), ambient: bucket(v.ambient),
     mute: st.muted ? 1 : 0,
     assist: st.assist === false ? 0 : 1,
     valert: VOICE_CODE[a.voice] ?? 2,
@@ -62,7 +62,6 @@ function snapshot(st) {
     tut: st.tutorial === false ? 0 : 1,
     inv: st.invertPitch ? 1 : 0,
     tilt: st.tilt ? 1 : 0,
-    radio: st.atc === false ? 0 : 1,
   };
 }
 let sent = null, timer = 0;

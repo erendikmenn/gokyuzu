@@ -170,7 +170,13 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     }
     const rr = root.getBoundingClientRect(), pr = pill.getBoundingClientRect();
     pop.style.left = `${Math.round(pr.left - rr.left)}px`;
-    pop.style.top = `${Math.round(pr.bottom - rr.top + 8)}px`;
+    // below the pill, or above it when it sits low (the main menu keeps it at the bottom of the aircraft column)
+    const below = rr.bottom - pr.bottom - 12, above = pr.top - rr.top - 12;
+    if (below >= Math.min(pop.offsetHeight, 420) || below >= above) {
+      pop.style.top = `${Math.round(pr.bottom - rr.top + 8)}px`; pop.style.bottom = ''; pop.style.maxHeight = `${Math.max(160, Math.round(below))}px`;
+    } else {
+      pop.style.top = 'auto'; pop.style.bottom = `${Math.round(rr.bottom - pr.top + 8)}px`; pop.style.maxHeight = `${Math.max(160, Math.round(above))}px`;
+    }
   }
   function onKey(e) {
     if (!pop) return;

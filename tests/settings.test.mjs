@@ -37,8 +37,8 @@ store.clear();
 let s = storedSettings();
 check('defaults: muted false, assist true, alerts all / chimes / hud on / no reduced flashing',
   s.muted === false && s.assist === true && s.alerts.voice === 'all' && s.alerts.chimes === true && s.alerts.hud === true && s.alerts.reduceFlash === false);
-check('defaults: volumes as before (master .9, engine 1, voice 1, atc .8, ambient .8)',
-  JSON.stringify(s.volumes) === JSON.stringify({ master: 0.9, engine: 1, voice: 1, atc: 0.8, ambient: 0.8 }));
+check('defaults: volumes as before (master .9, engine 1, voice 1, ambient .8)',
+  JSON.stringify(s.volumes) === JSON.stringify({ master: 0.9, engine: 1, voice: 1, ambient: 0.8 }));
 check('loadSettings fills an auto quality, storedSettings leaves it null', typeof loadSettings().quality === 'string' && storedSettings().quality === null);
 
 // a stored quality that is not a preset (hand-edited, another tool, "constructor" / "__proto__") means auto
@@ -55,13 +55,13 @@ store.clear();
 // ---- old stored settings ----
 put({ quality: 'low', volumes: { master: 0.35, engine: 0.2 }, invertPitch: true, fps: 30 });
 s = loadSettings();
-check('old settings (no muted / alerts / assist key): levels kept', s.volumes.master === 0.35 && s.volumes.engine === 0.2 && s.volumes.voice === 1 && s.volumes.atc === 0.8);
+check('old settings (no muted / alerts / assist key): levels kept', s.volumes.master === 0.35 && s.volumes.engine === 0.2 && s.volumes.voice === 1);
 check('old settings: new keys get their defaults, other keys kept', s.muted === false && s.assist === true && s.alerts.voice === 'all' && s.invertPitch === true && s.fps === 30 && s.quality === 'low');
 
 // ---- invalid values ----
 put({ volumes: { master: 5, engine: -1, voice: 'x', atc: null }, muted: 'yes', assist: 0, alerts: { voice: 'loud', chimes: 'no', hud: false } });
 s = storedSettings();
-check('invalid volumes clamp / fall back', s.volumes.master === 1 && s.volumes.engine === 0 && s.volumes.voice === 1 && s.volumes.atc === 0.8, JSON.stringify(s.volumes));
+check('invalid volumes clamp / fall back', s.volumes.master === 1 && s.volumes.engine === 0 && s.volumes.voice === 1, JSON.stringify(s.volumes));
 check('invalid muted / assist / alert values → defaults, valid ones kept', s.muted === false && s.assist === true && s.alerts.voice === 'all' && s.alerts.chimes === true && s.alerts.hud === false);
 put({ volumes: 'loud', alerts: [1, 2] });
 s = storedSettings();

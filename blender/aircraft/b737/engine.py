@@ -108,7 +108,8 @@ def lathe_axis(profile_rs, side, n=None, mat=0, uv_v=(0, 1)):
 
 
 def pylon_md(side):
-    """Engine strut + aft pylon fairing, sections along X (ground frame)."""
+    """Engine strut, traced on the side photograph: it rises out of the cowl a metre behind the lip, runs level over the
+    leading edge into the wing's upper surface, and closes under the wing behind the nozzle."""
     o = _eng_frame(side)
     Yc = o[1]
     from exterior import wing_surface
@@ -118,33 +119,27 @@ def pylon_md(side):
 
     def wing_low(x):
         t = np.clip((x - st['X']) / st['c'], 0.0, 1.0)
-        p, _ = surf.pts(l, np.atleast_1d(t), False)
-        return float(p[0, 2])
-    xs = np.array([12.55, 12.75, 13.0, 13.4, 13.9, 14.5, 15.1, 15.6, 16.1, 16.6, 17.1, 17.6, 18.1, 18.6, 19.1, 19.45])
+        return float(surf.pts(l, np.atleast_1d(t), False)[0][0, 2])
+    top = S.Pchip([(13.98, 2.33), (14.10, 2.47), (14.30, 2.60), (14.56, 2.70), (15.06, 2.80), (15.8, 2.815), (16.5, 2.775), (17.1, 2.72), (17.6, 2.62)])
+    bot = S.Pchip([(17.0, 1.96), (17.58, 1.85), (17.95, 1.785), (18.47, 1.81), (19.04, 1.94), (19.6, 2.09), (20.2, 2.27), (20.75, 2.46)])
+    wid = S.Pchip([(13.98, 0.05), (14.2, 0.17), (14.7, 0.28), (15.4, 0.36), (16.6, 0.42), (18.0, 0.42), (19.0, 0.36), (19.8, 0.24), (20.4, 0.12), (20.75, 0.04)])
+    xs = np.array([13.98, 14.04, 14.12, 14.25, 14.45, 14.75, 15.1, 15.5, 15.9, 16.3, 16.6, 16.9, 17.0, 17.2, 17.45, 17.7, 18.0, 18.4, 18.8, 19.2,
+                   19.6, 20.0, 20.4, 20.75])
+    if S.Q < 1:
+        xs = xs[[0, 2, 5, 8, 10, 12, 14, 16, 18, 20, 23]]
     rings = []
-    n = 16
+    n = S.qn(18, 10)
     for x in xs:
         s_ = x - o[0]
-        if s_ <= S.NAC_LEN:
-            zb = o[2] + float(S.NAC_OUT(min(s_, S.NAC_LEN))) - 0.06
-        else:
-            rc = float(S.CORE(min(max(s_, 3.25), 4.42))) if s_ <= 4.42 else 0.3
-            zb = o[2] + rc + 0.10 + 0.55 * S.smoothstep(4.3, 7.6, s_)
-        zt = wing_low(x) + 0.25 if x > st['X'] + 0.05 else o[2] + 1.35
-        if x < st['X'] + 0.05:
-            # forward part rises to meet the wing leading edge
-            zt = max(zb + 0.12, wing_low(st['X'] + 0.06) + 0.25 - 0.22 * (st['X'] - x))
-        f_front = S.smoothstep(12.5, 13.6, x)
-        f_back = 1 - S.smoothstep(17.4, 19.5, x)
-        w = 0.40 * (0.35 + 0.65 * f_front) * (0.25 + 0.75 * f_back)
-        if x < 12.8:
-            zt = zb + 0.12
+        zb = o[2] + float(S.NAC_OUT(min(s_, S.NAC_LEN))) - 0.07 if x < 16.95 else float(bot(x))
+        zt = float(top(x)) if x < 17.6 else max(wing_low(x) + 0.16 * (1 - S.smoothstep(19.6, 20.75, x)), zb + 0.02)
+        w = float(wid(x))
         ring = []
         for k in range(n):
             a = 2 * math.pi * k / n
             cy = math.sin(a); cz = math.cos(a)
-            ey = np.sign(cy) * abs(cy) ** (2 / 3.0)
-            ez = np.sign(cz) * abs(cz) ** (2 / 3.0)
+            ey = np.sign(cy) * abs(cy) ** 0.62
+            ez = np.sign(cz) * abs(cz) ** 0.62
             ring.append((x, Yc + w / 2 * ey, (zt + zb) / 2 + (zt - zb) / 2 * ez))
         rings.append(np.array(ring))
     P = np.array([TB(r[:, 0], r[:, 1], r[:, 2]) for r in rings])
@@ -196,17 +191,17 @@ def build_engine(side, idx, mats):
     disc = lathe_axis([(1.0, 0.776), (1.02, 0.70), (1.05, 0.40), (1.06, 0.0)], side, mat=3)
     nac.merge(disc)
     # core cowl, core nozzle, plug
-    core = lathe_axis([(3.0, 0.60), (3.25, 0.63), (3.62, 0.595), (4.0, 0.52), (4.2, 0.46), (4.42, 0.41),
-                       (4.43, 0.375), (4.1, 0.37), (4.0, 0.0)], side, mat=4)
+    core = lathe_axis([(3.0, 0.62), (3.30, 0.645), (3.55, 0.63), (3.74, 0.605), (3.745, 0.590), (3.90, 0.572), (4.05, 0.535),
+                       (4.20, 0.49), (4.34, 0.44), (4.345, 0.408), (4.25, 0.402), (3.95, 0.40), (3.9, 0.0)], side, mat=4)
     nac.merge(core)
-    plug = lathe_axis([(4.15, 0.0), (4.16, 0.33), (4.42, 0.318), (4.7, 0.25), (4.95, 0.14), (5.10, 0.05), (5.14, 0.0)],
-                      side, mat=5)
+    plug = lathe_axis([(3.95, 0.0), (3.96, 0.345), (4.10, 0.345), (4.34, 0.325), (4.65, 0.262), (4.86, 0.195), (5.05, 0.13),
+                       (5.20, 0.07), (5.27, 0.03), (5.28, 0.0)], side, mat=5)
     nac.merge(plug)
     pyl = pylon_md(side)
     pyl.set_mat(6)
     nac.merge(pyl)
     ch = chine_md(side)
-    ch.set_mat(0)
+    ch.set_mat(6)
     nac.merge(ch)
     no = mk.obj(f'nacelle_{idx}', nac, [mats['nacelle'], mats['structure'], mats['metal_dark'], mats['metal_dark'],
                                         mats['core'], mats['exhaust'], mats['pylon']], sharp_angle=60)
@@ -231,5 +226,5 @@ def build_engine(side, idx, mats):
     objs.append(mk.obj(f'fan_{idx}', fan, [mats['fan'], mats['spinner']], matrix=M, sharp_angle=40))
     # empties
     mk.empty(f'engine_{idx}', TB(*(o + np.array([1.2, 0, 0]))))
-    mk.empty(f'nozzle_{idx}', TB(*(o + np.array([4.45, 0, 0]))))
+    mk.empty(f'nozzle_{idx}', TB(*(o + np.array([4.37, 0, 0]))))
     return objs

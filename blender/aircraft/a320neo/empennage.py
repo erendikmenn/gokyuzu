@@ -103,7 +103,7 @@ def build_ht(col, mats):
     for y in ys:
         fr = ht_frame(y)
         secs.append(ht_section(fr, 0.0, fr['xh']))
-    stab = geo.grid_mesh('htail_R', np.array(secs), closed=True, col=col, mat=mats['htail'], cap0=True, cap1=True)
+    stab = geo.grid_mesh('htail_R', np.array(secs), closed=True, col=col, mat=mats['htail'], cap0=True, cap1=True, sharp_cols=geo.corners(secs[0]))
     ht_uv(stab)
     # elevator
     ye = np.linspace(1.45, 6.05, geo.NS(12, 4))
@@ -112,7 +112,7 @@ def build_ht(col, mats):
         fr = ht_frame(y)
         secs.append(ht_section(fr, fr['xh'] + 0.004, 1.0, nose_front=True))
     elev = geo.grid_mesh('ctl_elevator_R', np.array(secs), closed=True, col=col, mat=mats['htail'], cap0=True,
-                         cap1=True, sharp_cols=(0,))
+                         cap1=True, sharp_cols=(0, *geo.corners(secs[0])))
     ht_uv(elev)
     fa, fb = ht_frame(ye[0]), ht_frame(ye[-1])
     p0, p1 = ht_pt(fa, fa['xh'], 0.0), ht_pt(fb, fb['xh'], 0.0)
@@ -124,7 +124,7 @@ def build_ht(col, mats):
 FIN = dict(z0=1.40, z_tip=8.10)
 
 
-from empennage_layout import fin_le, fin_te, fin_hinge  # noqa: E402
+from empennage_layout import fin_le, fin_le_straight, fin_te, fin_hinge  # noqa: E402
 
 
 def fin_tc(z):
@@ -136,12 +136,19 @@ def fin_frame(z):
     le = fin_le(z)
     te = fin_te(z)
     c = te - le
-    # the dorsal fillet section is thin in absolute terms: limit thickness to ~0.30 m there
-    tc = fin_tc(z)
-    tmax = 0.30 if z < 3.0 else 1.0
-    tc = min(tc, tmax / c * 0.95)
     xh = (fin_hinge(z) - le) / c
-    return dict(z=z, le=le, c=c, tc=tc, xh=xh)
+    return dict(z=z, le=le, c=c, tc=fin_tc(z), xh=xh, base=min(fin_le_straight(z), te - 1) if z < 3.36 else le)
+
+
+def fin_half(fr, x):
+    """Half thickness at chord fraction x, as a fraction of the chord. Below the fillet's top the section keeps the thickness of the straight
+    fin, and its nose is drawn out forwards into a thin edge."""
+    le, c, sb, tc = fr['le'], fr['c'], fr['base'], fr['tc']
+    cb = le + c - sb
+    s, sm = le + np.asarray(x, float) * c, sb + 0.3 * cb
+    top = sym_airfoil(0.3, tc)
+    nose = top * (sym_airfoil(0.3 * np.clip((s - le) / (sm - le), 0, 1), tc) / top) ** (1 + 0.9 * min(1.0, (sb - le) / 1.2))
+    return np.where(s < sm, nose, sym_airfoil((s - sb) / cb, tc)) * cb / c
 
 
 def fin_pt(fr, x, yn):
@@ -149,17 +156,16 @@ def fin_pt(fr, x, yn):
 
 
 def fin_section(fr, x0, x1, nose_front=False):
-    tc = fr['tc']
     xs = xs_between(x0, x1)
-    pts = [fin_pt(fr, x, sym_airfoil(x, tc)) for x in xs[::-1]]
+    pts = [fin_pt(fr, x, fin_half(fr, x)) for x in xs[::-1]]
     if x0 > 0:
-        t0 = sym_airfoil(x0, tc)
+        t0 = fin_half(fr, x0)
         for a in np.linspace(0, math.pi, 9)[1:-1]:
             pts.append(fin_pt(fr, x0 - (0.02 if nose_front else -0.01) * math.sin(a), t0 * math.cos(a)))
     lo = xs[1:] if x0 == 0 else xs
-    pts += [fin_pt(fr, x, -sym_airfoil(x, tc)) for x in lo]
+    pts += [fin_pt(fr, x, -fin_half(fr, x)) for x in lo]
     if x1 < 1:
-        t1 = sym_airfoil(x1, tc)
+        t1 = fin_half(fr, x1)
         for a in np.linspace(0, math.pi, 7)[1:-1]:
             pts.append(fin_pt(fr, x1 - 0.006 * math.sin(a), -t1 * math.cos(a)))
     return np.array(pts)
@@ -192,7 +198,7 @@ def fin_uv(obj):
 
 
 def build_fin(col, mats):
-    zs = np.r_[np.linspace(FIN['z0'], 3.36, geo.NS(9, 4)), np.linspace(3.36, 7.85, geo.NS(14, 4))[1:], np.linspace(7.85, FIN['z_tip'], geo.NS(6, 3))[1:]]
+    zs = np.r_[np.linspace(FIN['z0'], 3.36, geo.NS(9, 4)) if geo.NS(9, 4) < 9 else (1.40, 1.95, 2.10, 2.19, 2.29, 2.42, 2.55, 2.75, 3.00, 3.19, 3.36), np.linspace(3.36, 7.85, geo.NS(14, 4))[1:], np.linspace(7.85, FIN['z_tip'], geo.NS(6, 3))[1:]]
     secs = []
     for z in zs:
         fr = fin_frame(z)
@@ -203,13 +209,13 @@ def build_fin(col, mats):
     upper = [fin_section(fin_frame(z), 0.0, fin_frame(z)['xh']) for z in np.r_[2.38, zs[zs > 2.38]]]
     a = geo.grid_mesh('fin_a', np.array(lower), closed=True, col=col, mat=mats['tail'], cap0=True, cap1=True,
                       sharp_cols=(0,))
-    b = geo.grid_mesh('fin_b', np.array(upper), closed=True, col=col, mat=mats['tail'], cap0=False, cap1=True)
+    b = geo.grid_mesh('fin_b', np.array(upper), closed=True, col=col, mat=mats['tail'], cap0=False, cap1=True, sharp_cols=geo.corners(upper[0]))
     fin = geo.join([a, b], 'fin')
     fin_uv(fin)
-    zr = np.linspace(2.42, 8.02, geo.NS(16, 5))
+    zr = np.linspace(2.388, 8.02, geo.NS(16, 5))
     rsecs = [fin_section(fin_frame(z), fin_frame(z)['xh'] + 0.004, 1.0, nose_front=True) for z in zr]
     rud = geo.grid_mesh('ctl_rudder', np.array(rsecs), closed=True, col=col, mat=mats['tail'], cap0=True, cap1=True,
-                        sharp_cols=(0,))
+                        sharp_cols=(0, *geo.corners(rsecs[0])))
     fin_uv(rud)
     p0 = np.array([0.0, geo.S_CG - fin_hinge(zr[0]), zr[0]])
     p1 = np.array([0.0, geo.S_CG - fin_hinge(zr[-1]), zr[-1]])
@@ -224,13 +230,31 @@ def build_fin(col, mats):
     return fin, rud
 
 
+THS_PIVOT = (34.75, 0.95)        # station and height of the axis the trimmable stabilizer turns about (estimate: two thirds of the root chord)
+BLACK_TEXEL = (0.004, 0.004)     # corner of the tailplane sheet: the static dischargers
+
+
+def wicks(points, back, col, mat):
+    """Static dischargers: thin rods trailing from the points along `back`."""
+    b = np.asarray(back, float)
+    return [geo.flat_uv(geo.cylinder('wick', p - b * 0.02, p + b * 0.13, 0.0045, n=3, col=col, mat=mat), BLACK_TEXEL) for p in points]
+
+
 def build(col, mats):
     stab_R, elev_R = build_ht(col, mats)
+    if geo.DETAIL > 0.6:
+        tips = [ht_pt(ht_frame(y), 1.0, 0.0) for y in (3.4, 4.2, 4.9, 5.4, 5.8)]
+        elev_R = geo.join([elev_R] + wicks(tips, (0, -1, 0), col, mats['htail']), elev_R.name)
     import wing as WG
     stab_L = WG.mirror_with_pivot(stab_R, 'htail_L')
     elev_L = WG.mirror_with_pivot(elev_R, 'ctl_elevator_L')
-    ht_uv(stab_L)
-    ht_uv(elev_L)
+    if geo.DETAIL <= 0.6:
+        ht_uv(stab_L)
+        ht_uv(elev_L)
+    # both halves turn together about the trim axis, the elevators with them
+    stab = geo.join([stab_R, stab_L], 'htail')
+    geo.set_origin(stab, (0, geo.S_CG - THS_PIVOT[0], THS_PIVOT[1]))
+    for e in (elev_R, elev_L):
+        geo.parent_keep(e, stab)
     fin, rud = build_fin(col, mats)
-    return dict(htail_R=stab_R, htail_L=stab_L, ctl_elevator_R=elev_R, ctl_elevator_L=elev_L, fin=fin,
-                ctl_rudder=rud)
+    return dict(htail=stab, ctl_elevator_R=elev_R, ctl_elevator_L=elev_L, fin=fin, ctl_rudder=rud)

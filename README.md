@@ -1,4 +1,6 @@
-# Gökyüzü
+# İrtifa
+
+> Formerly **Gökyüzü**. The repository, the packages and the saved-game keys keep the old name.
 
 **A free flight simulator that runs in the browser, over the real San Francisco Bay Area and İstanbul.**
 Five aircraft with their own flight models and working cockpits, missions, and an online leaderboard. It is written in
@@ -7,6 +9,8 @@ and phones.
 
 ▶ **Play:** <https://fs.erenailab.com> · [Türkçe](#türkçe)
 
+This branch also contains a [staging preview](docs/flight/staging-ucuslari.md) with the Türkiye map, nine aircraft and GÖK-01. The public release is described below.
+
 | | |
 |---|---|
 | ![15 Temmuz Şehitler Köprüsü over the Bosphorus](docs/screenshots/istanbul-bogaz-15-temmuz.webp) | ![Sultanahmet and the historic peninsula](docs/screenshots/istanbul-sultanahmet.webp) |
@@ -14,7 +18,7 @@ and phones.
 | ![UH-60 over Galata](docs/screenshots/istanbul-uh60-galata.webp) | ![A320neo cockpit](docs/screenshots/cockpit-a320neo.webp) |
 | ![A320neo over the historic peninsula](docs/screenshots/istanbul-a320neo-historic-peninsula.webp) | ![Free-flight missions panel](docs/screenshots/missions.webp) |
 
-*Screenshots use the trademark-free asset pack (fictional liveries).*
+*Screenshots use the asset pack.*
 
 ## Features
 
@@ -65,7 +69,7 @@ npm install
 
 The game assets are not in git ([how assets work](#how-assets-work)). Choose one way to get them:
 
-**A. The asset pack** (recommended). Download the trademark-free asset pack from GitHub Releases, verify it, then serve:
+**A. The asset pack** (recommended). Download the asset pack from GitHub Releases, verify it, then serve:
 
 ```sh
 node tools/assets/fetch_pack.mjs
@@ -80,7 +84,7 @@ node tools/serve.mjs --assets-from https://fs.erenailab.com      # → http://lo
 ```
 
 Use it for normal play and testing only: please do not script bulk downloads. Files fetched from the live site are
-for developing and testing Gökyüzü, not for redistribution, and they may include brand liveries that are not part of
+for developing and testing İrtifa, not for redistribution, and they may include brand liveries that are not part of
 the repository or the asset pack.
 
 **Direct links** skip the menu: `?map=ist`, `?aircraft=f16&spawn=AIR-GGB`, `?mission=ist-halic`.
@@ -122,7 +126,8 @@ directory, written by `tools/deploy/build_dist.mjs`), so a changed file gets a n
 There are three ways to have them locally:
 
 1. **The asset pack** on GitHub Releases, fetched and verified by `node tools/assets/fetch_pack.mjs`. It is
-   trademark-free and licensed under CC BY-NC 4.0 ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
+   licensed under CC BY-NC 4.0 and carries no third-party trademarks except the SoloTürk and Türk Yıldızları
+   display-team liveries, which are not under that licence ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
 2. **The on-demand mode** of the dev server, `node tools/serve.mjs --assets-from [<URL>]` (default
    `https://fs.erenailab.com`): one file at a time, only when the page asks for it and it is missing locally, cached
    in `.cache/assets/`; local files always win, so you can rebuild one aircraft or map and keep the rest remote. A
@@ -130,9 +135,12 @@ There are three ways to have them locally:
    ([tools/README.md](tools/README.md) §1).
 3. **Build them yourself** from source (next section).
 
-The live game at <https://fs.erenailab.com> may show brand liveries (for example a real airline's) that are built
-locally by the maintainer and are **not** part of this repository or the asset pack. The repository's build scripts
-paint a fictional house livery and fictional military markings.
+The F-16C and the NF-5A fly in the SoloTürk and Türk Yıldızları display-team liveries by default: an unofficial fan
+depiction, built from `blender/aircraft/*/liveries/` and published with the game and the asset pack, outside CC BY-NC
+4.0 ([ASSETS-LICENSE.md](ASSETS-LICENSE.md#display-team-liveries)). Otherwise the build scripts paint a fictional
+house livery and fictional military markings; the live game at <https://fs.erenailab.com> may also show other brand
+liveries (for example a real airline's) that are built locally by the maintainer and are **not** part of this
+repository or the asset pack.
 
 ## Rebuilding the assets
 
@@ -158,7 +166,9 @@ about 30 GB of free disk and takes roughly a day of machine time.
   İstanbul; OpenStreetMap and Overture Maps for both. Downloads use a generic User-Agent.
 - **Brands stay local:** the scripts paint the fictional "Gökyüzü" livery and generic markings by default. Real
   liveries or insignia can only come from a local directory outside git (`blender/common/brand.py`) and must never be
-  committed or published.
+  committed or published. The one exception, by the owner's decision: the SoloTürk and Türk Yıldızları display-team
+  liveries in `blender/aircraft/*/liveries/`, published outside CC BY-NC 4.0
+  ([ASSETS-LICENSE.md](ASSETS-LICENSE.md#display-team-liveries)); `tools/assets/lib/public-liveries.mjs` lists them.
 - **Voices:** regenerating the ElevenLabs voices needs your own ElevenLabs API key; everything else is synthesised
   locally.
 
@@ -227,24 +237,24 @@ The older island prototype (a Cessna over a small island) is still in `ada.html`
 | What | Licence |
 |---|---|
 | Code (everything in this repository unless listed below) | [Apache License 2.0](LICENSE) |
-| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps and screenshots | [CC BY-NC 4.0](ASSETS-LICENSE.md), trademark-free |
+| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps and screenshots | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
 | Map data in `data/` and `blender/landmarks*/layout.json`; OSM-derived data inside the assets | [ODbL 1.0](data/README.md) |
 | FlightGear-derived sounds (`tools/audio/third_party/flightgear/` and the sounds made from them) | GPL-2.0 |
 | B612 fonts (`src/avionics/fonts/`) | SIL OFL 1.1 |
-| The names "Gökyüzü" / "Gökyüzü SF" and the logo | Not licensed |
+| The names "İrtifa" and "Gökyüzü" and the logo | Not licensed |
 
-[NOTICE](NOTICE) holds the full attributions. If you build on Gökyüzü, Apache-2.0 asks you to keep the NOTICE, and
-the author asks for a visible credit, such as "Based on Gökyüzü by Mehmet Eren Dikmen", in your credits screen.
+[NOTICE](NOTICE) holds the full attributions. If you build on İrtifa, Apache-2.0 asks you to keep the NOTICE, and
+the author asks for a visible credit, such as "Based on İrtifa by Mehmet Eren Dikmen", in your credits screen.
 Please give a modified public version its own name and logo.
 
 ## Credits
 
-Gökyüzü is made by **Mehmet Eren Dikmen** ([@erendikmenn](https://github.com/erendikmenn)) and
+İrtifa is made by **Mehmet Eren Dikmen** ([@erendikmenn](https://github.com/erendikmenn)) and
 [contributors](https://github.com/erendikmenn/gokyuzu/graphs/contributors). Much of the code, the Blender scripts
 and the pipelines were written with AI coding assistants; the commits say so.
 
 - **Map data** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL);
-  **Overture Maps Foundation** (İstanbul buildings, ODbL, including Microsoft building footprints).
+  **Overture Maps Foundation** (İstanbul and Türkiye buildings, ODbL, including Microsoft building footprints).
 - **Copernicus DEM:** produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
   2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - **Imagery:** contains modified Copernicus Sentinel data 2026.
@@ -268,7 +278,7 @@ The in-game **Künye** (credits) panel shows the same attributions.
 Airline, aircraft manufacturer, military and company names and insignia belong to their owners: for example Airbus,
 Boeing, Lockheed Martin (F-16 Fighting Falcon, F-22 Raptor), General Dynamics, Sikorsky (Black Hawk), Turkish
 Airlines, Turkish Technic, Star Alliance, the U.S. Air Force and the U.S. Army. They are used only to identify what
-is depicted, and no licence here grants any right to them. Gökyüzü is an unofficial fan project: none of these
+is depicted, and no licence here grants any right to them. İrtifa is an unofficial fan project: none of these
 organisations is affiliated with it or endorses it. The appearance of U.S. Department of Defense visual information
 does not imply or constitute DoD endorsement.
 
@@ -294,10 +304,12 @@ follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems priv
 
 ## Türkçe
 
-**Gökyüzü**, tarayıcıda çalışan ücretsiz bir uçuş simülatörüdür. San Francisco Körfezi'nin ve İstanbul'un gerçek
+**İrtifa** (eski adıyla Gökyüzü), tarayıcıda çalışan ücretsiz bir uçuş simülatörüdür. San Francisco Körfezi'nin ve İstanbul'un gerçek
 arazisi, uydu ve hava fotoğrafları üzerinde uçulur. Kurulum gerektirmez; bilgisayarda, tablette ve telefonda çalışır.
 
 ▶ **Oyna:** <https://fs.erenailab.com>
+
+Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türkiye haritası, dokuz uçak ve GÖK-01 anlatılıyor. Aşağıdaki tanıtım herkese açık sürüm içindir.
 
 ### Özellikler
 
@@ -322,7 +334,7 @@ npm install
 Oyun dosyaları (modeller, dokular, sesler, harita karoları) git'te tutulmaz. İki yol var:
 
 ```sh
-# A: markasız görsel/ses paketini GitHub Releases'tan indirip doğrular, sonra sunucuyu başlatır
+# A: görsel/ses paketini GitHub Releases'tan indirip doğrular, sonra sunucuyu başlatır
 node tools/assets/fetch_pack.mjs
 node tools/serve.mjs                                              # → http://localhost:5173/
 
@@ -332,16 +344,18 @@ node tools/serve.mjs --assets-from https://fs.erenailab.com      # → http://lo
 
 B yolunda dosyalar `.cache/assets/` altında saklanır. Bunlar yalnızca bu projeyi geliştirmek ve test etmek içindir;
 toplu indirme yapmayın, başka yerde yayımlamayın. Bütün dosyalar kaynaktan da üretilebilir
-([Rebuilding the assets](#rebuilding-the-assets), [tools/README.md](tools/README.md)). Canlı oyun, depoda ve pakette
-olmayan marka boyaları gösterebilir.
+([Rebuilding the assets](#rebuilding-the-assets), [tools/README.md](tools/README.md)). F-16C ve NF-5A varsayılan
+olarak SoloTürk ve Türk Yıldızları boyalarıyla uçar: resmî olmayan hayran tasviri, depoda ve pakette, CC BY-NC dışında
+([ASSETS-LICENSE.md](ASSETS-LICENSE.md#display-team-liveries)). Canlı oyun bunların dışında depoda ve pakette
+olmayan marka boyaları da gösterebilir.
 
 ### Lisans
 
 - **Kod:** Apache-2.0 ([LICENSE](LICENSE)).
-- **Görsel/ses paketi:** CC BY-NC 4.0, markasız ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
+- **Görsel/ses paketi:** CC BY-NC 4.0; SoloTürk ve Türk Yıldızları boyaları bu lisansın dışında ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
 - **Harita verisi** (`data/`): ODbL 1.0. **FlightGear kaynaklı sesler:** GPL-2.0. **B612 yazı tipi:** OFL.
-- **"Gökyüzü" adı ve logosu** lisansa dahil değildir. Değiştirilmiş bir sürümü yayımlarsanız lütfen başka bir ad ve
-  logo kullanın ve "Mehmet Eren Dikmen'in Gökyüzü projesine dayanır" gibi görünür bir teşekkür ekleyin.
+- **"İrtifa" ve "Gökyüzü" adları ve logo** lisansa dahil değildir. Değiştirilmiş bir sürümü yayımlarsanız lütfen başka bir ad ve
+  logo kullanın ve "Mehmet Eren Dikmen'in İrtifa projesine dayanır" gibi görünür bir teşekkür ekleyin.
 - Tüm kaynak gösterimleri [NOTICE](NOTICE) dosyasında ve oyundaki **Künye** panelindedir.
 
 ### Veri kaynakları ve sesler
@@ -355,7 +369,7 @@ ayırma sesleri FlightGear uçaklarından türetildi (GPL-2.0).
 ### Ticari markalar
 
 Havayolu, uçak üreticisi, askerî birlik ve şirket adları ile işaretleri sahiplerine aittir; yalnızca neyin
-gösterildiğini belirtmek için kullanılır ve hiçbir lisans bunlar üzerinde hak vermez. Gökyüzü resmî olmayan bir hayran
+gösterildiğini belirtmek için kullanılır ve hiçbir lisans bunlar üzerinde hak vermez. İrtifa resmî olmayan bir hayran
 projesidir; bu kuruluşların hiçbiriyle bağlantısı yoktur ve onlar tarafından desteklenmez. ABD Savunma Bakanlığı
 görsellerinin yer alması, Bakanlığın onayı anlamına gelmez.
 

@@ -3,7 +3,9 @@
 // is patched (onBeforeCompile) to sample albedo / (tint mask, roughness, window mask) / (normal xy, metalness) by the
 // per-vertex layer index, apply the per-building tint through the tint mask and light windows at night.
 import * as THREE from 'three';
-import { assetData } from '../core/assets.js';
+import { assetData, isNetworkError } from '../core/assets.js';
+import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
+import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
@@ -42,9 +44,13 @@ function toArrayTexture(pixels, meta, srgb, anisotropy) {
   return tex;
 }
 
-/** Change the anisotropic filtering of already-uploaded array textures without re-uploading them. */
+/** Change the anisotropic filtering of already-uploaded textures (arrays or plain) without re-uploading them. */
 export function setAnisotropy(renderer, textures, value) {
   if (!renderer) return;
+  // node path (WebGPURenderer): no raw GL. The value is stored, but three r187 applies a texture's anisotropy only when
+  // it (re)uploads it (Sampler.update reacts to texture.version), so a live change takes effect at the next upload only:
+  // a seam (docs/perf/webgpu-port.md)
+  if (renderer.isWebGPURenderer) { const v = Math.max(1, Math.min(value, renderer.getMaxAnisotropy())); for (const t of textures) t.anisotropy = v; return; }
   const gl = renderer.getContext();
   const ext = gl.getExtension('EXT_texture_filter_anisotropic');
   if (!ext) return;
@@ -53,21 +59,101 @@ export function setAnisotropy(renderer, textures, value) {
     t.anisotropy = v;
     const wt = renderer.properties.get(t).__webglTexture;
     if (!wt) continue;
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, wt);
-    gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, v);
+    const T = t.isDataArrayTexture || t.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+    gl.bindTexture(T, wt);
+    gl.texParameterf(T, ext.TEXTURE_MAX_ANISOTROPY_EXT, v);
   }
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
   renderer.state.reset();
 }
 
+/**
+ * ?tex=ktx2 (src/core/ktx2-textures.js): the atlas as a KTX2 array texture (one layer per cell, mips from the encoder,
+ * tools/textures/encode_ktx2.py), sampled exactly like the DataArrayTexture (same layer order, rows top-down, no
+ * flipY). null when not listed / not loadable, or when the file does not match atlas.json: the caller slices the WebP.
+ */
+async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
+  const entry = await ktx2EntryAsync(url);
+  if (!entry) return null;
+  const tex = await loadKTX2(entry, ktx2Loader, 'city');
+  if (!tex) return null;
+  if (!tex.isCompressedArrayTexture || tex.image.width !== meta.cell || tex.image.height !== meta.cell || tex.image.depth !== meta.layers.length || !!entry.srgb !== srgb) {
+    console.warn('[city] KTX2 atlas does not match atlas.json, using the WebP', url);
+    tex.dispose();
+    return null;
+  }
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;   // (KTX2Loader leaves clamp)
+  tex.minFilter = tex.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return releaseAfterUpload(tex);
+}
+
+/**
+ * The atlas as block-compressed arrays (src/core/gpu-bc.js): the pictures go onto the card whole, each
+ * cell with its mip chain becomes a layer there (cells are powers of two on their own grid, so no mip mixes two of
+ * them), and the uncompressed pictures are dropped: 59 instead of 235 MB for 44 cells, and no pixel passes through the page's
+ * memory. Six channels are used (BC names; phones and tablets: ASTC / EAC): albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
+ * the normal's x and y (BC5). null: not possible, the caller slices the pictures as before.
+ */
+async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = false) {
+  const { grid, cell, size, layers } = meta, n = layers.length, levels = Math.log2(cell) + 1;
+  if (!Number.isInteger(levels) || size > renderer.capabilities.maxTextureSize || (cell / 4) * n > renderer.capabilities.maxTextureSize) return null;
+  const at = layers.map((_, l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
+  const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const pictures = ['albedo', 'mat', 'nrm'].map(load);
+  for (const p of pictures) p.catch(() => {});
+  const whole = [], made = [];
+  const up = async (p, srgb) => {
+    const b = await p;
+    if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
+    const t = await uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, gentle);
+    whole.push(t);
+    return t;
+  };
+  const write = async (kind, from) => {
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle });
+    await job.done;
+    const t = compressedTexture(kind, cell, cell, levels, n, encoder.family);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = anisotropy;
+    made.push(t);
+    job.copyTo(t);
+    job.free();
+    return t;
+  };
+  try {
+    const albedo = await up(pictures[0], true), tAlbedo = await write('bc7s', [albedo]);
+    albedo.dispose();
+    const mat = await up(pictures[1], false), nrm = await up(pictures[2], false);
+    const [tMat, tNrm] = await Promise.all([write('bc7two', [mat, nrm]), write('bc5', [nrm])]);
+    return [tAlbedo, tMat, tNrm];
+  } catch (e) {   // (a later picture did not come: what the earlier ones became goes again)
+    for (const t of made) t.dispose();
+    throw e;
+  } finally {
+    for (const t of whole) t.dispose();
+    for (const p of pictures) p.then((b) => b.close(), () => {});
+  }
+}
+
+/** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
+/** litSpread (San Francisco: 150 office towers side by side): each building its own lit share (6-45 %, most of them dark),
+ *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */
+export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: false };
+
 /** Loads the atlas and returns { material, uniforms, meta }. */
-export async function createCityMaterial(renderer, base, anisotropy = null) {
+export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null) {
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
-  const [alb, mat, nrm] = await Promise.all(['albedo', 'mat', 'nrm'].map((k) => loadPixels(base + meta.images[k], meta.size)));
-  const tAlbedo = toArrayTexture(alb, meta, true, aniso);
-  const tMat = toArrayTexture(mat, meta, false, aniso);
-  const tNrm = toArrayTexture(nrm, meta, false, aniso);
+  const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
+  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
+  const slices = (from, m, a) => Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
+    const url = from + m.images[k], srgb = k === 'albedo';
+    return (await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a);
+  }));
+  const textures = packed || await slices(base, meta, aniso), [tAlbedo, tMat, tNrm] = textures;
   const uniforms = {
     tCityAlbedo: { value: tAlbedo },
     tCityMat: { value: tMat },
@@ -78,6 +164,10 @@ export async function createCityMaterial(renderer, base, anisotropy = null) {
   const make = (far) => {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, envMapIntensity: 1.0 });
   material.name = far ? 'city_atlas_far' : 'city_atlas';
+  const nightWin = cityMaterialState.nightWin;
+  const spread = nightWin && cityMaterialState.litSpread;
+  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
+  if (packed) material.defines = { ...material.defines, CITY_PACKED: 1 };   // (metalness: the material map's fourth channel)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -89,14 +179,24 @@ varying vec2 vFacade;
 varying float vLayer;
 varying float vSeed;
 varying vec3 vTint;
-varying vec3 vCityWorld;`)
+varying vec3 vCityWorld;
+#ifdef CITY_NIGHT_WIN
+flat varying uint vSeedU;
+#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef CITY_NIGHT_WIN
+vSeedU = floatBitsToUint(aLayer.y);
+#endif
 vFacade = aFacade;
 vLayer = aLayer.x;
 vSeed = aLayer.y;
 vTint = aTint.rgb;`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
-vCityWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+#ifdef USE_BATCHING
+vCityWorld = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).xyz;   // (a batched tile: its own matrix too)
+#else
+vCityWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
@@ -112,12 +212,32 @@ varying vec3 vTint;
 varying vec3 vCityWorld;
 vec4 cityMat;
 vec4 cityNrm;
-float cityHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
+#ifdef CITY_NIGHT_WIN
+flat varying uint vSeedU;
+#endif
+float cityHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+#ifdef CITY_NIGHT_WIN
+float cityHashU(uint a, uint b, uint c) {   // (lowbias32 of a mixed key -> [0,1))
+  uint h = a * 0x9e3779b9u ^ b * 0x85ebca6bu ^ c * 0xc2b2ae35u;
+  h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+  return float(h >> 8) * (1.0 / 16777216.0);
+}
+vec3 cityWinCells(vec2 cc, float lvl, uint bs, float litShare) {
+  uvec2 ci = uvec2(ivec2(floor(cc / exp2(lvl))) + 32768);
+  uint k = ci.x * 65536u + ci.y, l = uint(lvl) * 4u;
+  float h1 = cityHashU(bs, k, l + 1u), h2 = cityHashU(bs, k, l + 2u), h3 = cityHashU(bs, k, l + 3u);
+  vec3 wc = h2 < 0.70 ? vec3(1.0, 0.62, 0.32) : h2 < 0.90 ? vec3(1.0, 0.84, 0.64) : vec3(0.78, 0.86, 1.0);
+  return step(h1, litShare) * wc * mix(0.25, 1.6, h3 * h3);
+}
+#endif`)
       .replace('#include <map_fragment>', `
 vec3 cityUV = vec3(vFacade.x, -vFacade.y, floor(vLayer + 0.5));
 vec4 cityAlb = texture(tCityAlbedo, cityUV);
 cityMat = texture(tCityMat, cityUV);
 cityNrm = texture(tCityNrm, cityUV);
+#ifdef CITY_PACKED
+cityNrm.b = cityMat.a;
+#endif
 vec3 cityTint = mix(vec3(1.0), vTint, cityMat.r);
 diffuseColor.rgb *= cityAlb.rgb * cityTint;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(cityMat.g, 0.04, 1.0);`)
@@ -138,18 +258,59 @@ diffuseColor.rgb *= cityAlb.rgb * cityTint;`)
   if (fade > 0.001 && scale > 0.0) normal = normalize(mat3(T * scale, B * scale, N) * mapN);
 }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef CITY_NIGHT_WIN
+// night windows (docs/visual/gece.md "city"): per building a lit share of 25-35 %, per window cell ~70 % warm / 20 %
+// neutral / 10 % cool and a brightness spread; integer hash (no sin() banding on phones). Distance: where a window cell
+// gets smaller than a pixel the cells are merged 2x2 per level (log2 of the cell's pixel size, two levels blended) with
+// the same lit share, so the lit area and its energy stay the same while the dots stay ~1 px and stable, instead of
+// sparkling (a079b0f) or turning into an evenly lit beige facade (a pure average).
+if (uCityNight > 0.0) {
+  float win = smoothstep(0.05, 0.35, cityMat.b);
+  uint bs = vSeedU;   // (flat: bit-exact per building)
+  float litShare = 0.25 + 0.10 * cityHashU(bs, 0u, 7u);
+  vec2 cc = vFacade * vec2(2.0, 4.0);
+#ifdef CITY_LIT_SPREAD
+  float own = cityHashU(bs, 0u, 7u);
+  litShare = 0.06 + 0.39 * own * own;
+  float fl = cityHashU(bs, uint(int(floor(cc.y)) + 32768), 11u), seen = clamp(1.5 - fwidth(cc.y), 0.0, 1.0);   // (floors: while they can be told apart)
+  litShare *= mix(1.0, fl < 0.3 ? 0.15 : fl > 0.94 ? 2.6 : 1.18, seen);
+  win *= mix(0.55, 1.15, cityHashU(bs, 1u, 7u));
+#endif
+  float lv = max(log2(max(fwidth(cc.x), fwidth(cc.y)) * 1.5), 0.0);
+  float l0 = floor(lv);
+  vec3 e = mix(cityWinCells(cc, l0, bs, litShare), cityWinCells(cc, l0 + 1.0, bs, litShare), fract(lv));
+#ifdef CITY_LIT_SPREAD
+  e *= mix(vec3(1.08, 0.94, 0.78), vec3(0.86, 1.0, 1.16), cityHashU(bs, 2u, 7u));
+#endif
+  totalEmissiveRadiance += e * win * uCityNight * CITY_WIN_GAIN;
+}
+#else
 if (uCityNight > 0.0 && cityMat.b > 0.05) {
   float cell = cityHash(floor(vFacade * vec2(2.0, 4.0)) + vSeed * 91.7);
   float on = step(cell, cityMat.b * 0.7) * uCityNight;
   totalEmissiveRadiance += on * vec3(1.0, 0.78, 0.5) * 1.6 * cityAlb.rgb * 4.0;
-}`);
+}
+#endif`);
   };
-  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1');
+  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '') + (packed ? '_bc' : '');
+  material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };
   // near (L0): full shading incl. the atlas normal map; far (L1-L3, > 1.3 km): no normal-map TBN work
-  const material = make(false), materialFar = make(true);
-  return { material, materialFar, uniforms, meta, textures: [tAlbedo, tMat, tNrm] };
+  // (materialFarBatch: the far shading for the far-tile BatchedMesh, src/world-sf/city.js; its own instance, as one
+  // material drawn by batched and plain meshes alike would switch programs every object)
+  const material = make(false), materialFar = make(true), materialFarBatch = make(true);
+  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
+  const swap = async (from) => {
+    const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
+    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
+    if (!next) return;
+    if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
+    const old = textures.splice(0, 3, ...next);
+    [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
+    for (const t of old) t.dispose();
+  };
+  return { material, materialFar, materialFarBatch, uniforms, meta, textures, swap };
 }
 
 /** Rename the glTF attributes of a city tile geometry to the material's custom names. */

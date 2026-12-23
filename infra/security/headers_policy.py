@@ -39,8 +39,6 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import boto3
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools' / 'deploy'))
 import deploy_config  # noqa: E402
@@ -91,7 +89,8 @@ def policy_config(target, mode, hsts_max_age):
     if mode == 'enforce':
         security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': CSP}
     else:
-        custom.append({'Header': 'Content-Security-Policy-Report-Only', 'Value': CSP_REPORT_ONLY, 'Override': True})
+        custom.append({'Header': 'Content-Security-Policy-Report-Only',
+                       'Value': CSP_REPORT_ONLY, 'Override': True})
     return {
         'Name': f'gokyuzu-sf-headers-{target}',
         'Comment': f'Gokyuzu SF {target}: security headers (CSP {mode}); managed by infra/security/headers_policy.py',
@@ -104,6 +103,7 @@ def policy_config(target, mode, hsts_max_age):
 
 
 def session():
+    import boto3  # The offline policy check needs no SDK, credentials, or network.
     s = boto3.Session(profile_name=deploy_config.profile('AWS_PROFILE_ADMIN'), region_name='us-east-1')
     if s.client('sts').get_caller_identity()['Account'] != deploy_config.get('AWS_ACCOUNT_ID'):
         sys.exit('the admin profile is not in the account AWS_ACCOUNT_ID of the deploy config: stopping')

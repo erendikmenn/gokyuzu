@@ -626,4 +626,5 @@ def main():
         render_still(out)
 
 
-main()
+if __name__ == '__main__':
+    main()

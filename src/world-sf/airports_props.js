@@ -8,6 +8,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
+import { setColliderOff } from './colliders.js';
+import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { LodBatch } from '../core/lod-batch.js';
+import { coarser, loadSimplifier } from '../core/simplify.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -27,7 +31,7 @@ function stableRank(x, z, type) {
   return r();
 }
 
-// generic livery tail colours (sRGB hex) — no logos, only colour schemes
+// tail colours (sRGB hex) of the plain aircraft: colour schemes only. The names and marks of real airlines are part of the livery packages.
 const TAILS_NARROW = ['#1b3a78', '#0e2a5a', '#0b6f78', '#7a1422', '#1f4fb0', '#f0b21a', '#e9ecef', '#0d1d44', '#3b73c4', '#1a1a1d', '#7fa6cf', '#1e5c3a'];
 const TAILS_WIDE = ['#b3121c', '#0d1d44', '#e9ecef', '#1b3a78', '#006654', '#1a1a1d', '#8a1a2c', '#7fa6cf', '#c8102e', '#274b8c'];
 
@@ -38,10 +42,26 @@ const AC = {
   fighter_f16: { fus: [-2.5, 7.6, 4.8, 0.3, 4.9] },
   fighter_f22: { fus: [-3.85, 9.5, 6.8, 0.3, 5.1] },
   heli_uh60: { fus: [-2.2, 7.7, 1.3, 0.2, 4.0], rotor: [0, 8.2, 8.2, 3.0, 3.9] },
+  // propsExtra (blender/airports/build_props_tr.py)
+  ga_high: { fus: [-2.6, 3.7, 0.6, 0.3, 2.7], wing: [-1.3, 0.8, 5.5, 1.9, 2.4] },
+  ga_low: { fus: [-2.4, 3.3, 0.6, 0.3, 2.3], wing: [-1.6, 0.9, 5.3, 0.7, 1.4] },
+  bizjet: { fus: [-5.2, 7.4, 1.0, 0.6, 5.1], wing: [-6.0, 2.2, 7.9, 1.0, 2.4] },
+  trainer: { fus: [-2.9, 4.9, 0.7, 0.4, 3.6], wing: [-2.4, 1.1, 5.2, 1.0, 1.8] },
+  transport: { fus: [-9.5, 14.9, 2.3, 0.8, 7.0], wing: [-7.8, 2.4, 20.1, 4.6, 6.1] },
 };
+const LIGHT = { ga: 1, trainer: 1, transport: 1 };   // stand classes drawn from propsExtra, where the map has it
+/** A light aircraft for a stand of a flying club or a base; a business jet only where its wings have room. */
+function lightType(s, stands, r) {
+  if (s.cls !== 'ga') return s.cls;
+  if (r < 0.14 && stands.every((o) => o === s || Math.hypot(o.x - s.x, o.z - s.z) > 19)) return 'bizjet';
+  return r < 0.6 ? 'ga_high' : 'ga_low';
+}
 const AGENT_ID = { airliner_narrow: ['a320neo', 'b737'], fighter_f16: ['f16'], fighter_f22: ['f22'], heli_uh60: ['uh60'] };
 
 // ---------------------------------------------------------------- geometry helpers
+const CARS = [[.36, '#e6e7e6'], [.52, '#a9adb0'], [.7, '#54585c'], [.83, '#17191b'], [.9, '#7c1a1c'], [.97, '#23406b'], [1, '#6b5d48']];
+const carColor = (p) => { const k = stableRank(p.x, p.z, 'color'); return new THREE.Color(CARS.find((c) => k <= c[0])[1]); };
+
 function toFloat(a) {
   if (a.array instanceof Float32Array && !a.normalized) return a;
   const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
@@ -77,15 +97,14 @@ function normColorGeo(geo, fallback) {
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(g.index.array), 1));
   g.morphAttributes = {};
   g.clearGroups();
+  g.userData = {};   // (clone() hands on the source's object)
   return g;
 }
 
 // ---------------------------------------------------------------- props.glb library
-let libP = null, loggedMissing = false;
-function loadLibrary(ctx) {
-  if (!libP) {
-    libP = ctx.loader.loadGLTF(ROOT + airportFiles.props).then((gltf) => {
-      const lib = new Map();
+let libP = null, extraP = null, loggedMissing = false;
+/** Prop types of one GLB by name, into `lib`; returns the material most of them share. */
+function readLibrary(gltf, lib) {
       let shared = null;
       gltf.scene.updateMatrixWorld(true);
       for (const node of gltf.scene.children) {
@@ -98,10 +117,25 @@ function loadLibrary(ctx) {
           for (let p = o; p && p !== node; p = p.parent) if (/_tail|_lamp/.test(p.name)) name = p.name;
           const lamp = /_lamp/.test(name);
           if (!lamp && !o.material.map && !shared) shared = o.material;
+          geo.userData.shared = true;
           parts.push({ geo, mat: o.material, tail: /_tail/.test(name), lamp });
         });
         lib.set(node.name, parts);
       }
+      return shared;
+}
+/** The light and military aircraft of a country with many small fields: only downloaded by a field that parks one. */
+function loadExtra(ctx, lib) {
+  if (!extraP) {
+    extraP = ctx.loader.loadGLTF(ROOT + airportFiles.propsExtra).then((gltf) => { readLibrary(gltf, lib); });
+    extraP.catch((e) => { if (isNetworkError(e)) extraP = null; else console.info('[airports] propsExtra', e.message); });
+  }
+  return extraP;
+}
+function loadLibrary(ctx) {
+  if (!libP) {
+    libP = ctx.loader.loadGLTF(ROOT + airportFiles.props).then((gltf) => {
+      const lib = new Map(), shared = readLibrary(gltf, lib);
       // the batch material: vertex colours x per-instance colour
       const bmat = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
@@ -116,6 +150,23 @@ function loadLibrary(ctx) {
 
 // ---------------------------------------------------------------- agent LODs (optional)
 const agentCache = new Map();
+/** Where the nose wheel of an aircraft model touches the ground: its contact_nose node, or, for a model exported without one, the
+ *  place its flight data gives (a helicopter without a nose wheel: under its origin). */
+export function noseContact(scene, spec) {
+  scene.updateMatrixWorld(true);
+  const contact = new THREE.Vector3(), v = new THREE.Vector3();
+  let found = false, minY = Infinity;
+  scene.traverse((o) => {
+    if (!/^contact_/.test(o.name)) return;
+    o.getWorldPosition(v);
+    minY = Math.min(minY, v.y);
+    if (/^contact_nose_?$/.test(o.name)) { contact.copy(v); found = true; }
+  });
+  if (found) return contact;
+  if (!isFinite(minY)) minY = new THREE.Box3().setFromObject(scene).min.y;
+  const nose = spec?.contacts?.find?.((c) => c.kind === 'nose');
+  return contact.set(0, minY, nose ? nose.position.z : 0);
+}
 function loadAgentLod(id, ctx) {
   if (!agentCache.has(id)) {
     agentCache.set(id, (async () => {
@@ -129,18 +180,7 @@ function loadAgentLod(id, ctx) {
         const url = new URL(rel, ROOT).href;
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
-        const scene = gltf.scene;
-        scene.updateMatrixWorld(true);
-        const contact = new THREE.Vector3();
-        let found = false, minY = Infinity;
-        scene.traverse((o) => {
-          if (o.name === 'contact_nose') { o.getWorldPosition(contact); found = true; }
-          if (/^contact_/.test(o.name)) { const v = new THREE.Vector3(); o.getWorldPosition(v); minY = Math.min(minY, v.y); }
-        });
-        if (!found) {
-          if (!isFinite(minY)) { const b = new THREE.Box3().setFromObject(scene); minY = b.min.y; }
-          contact.set(0, minY, 0);
-        }
+        const scene = gltf.scene, contact = noseContact(scene, (await import(`../aircraft/${id}/spec.js`)).default);
         const textured = new Map();       // material -> [geo]   (maps / transparency kept as their own parts)
         const flat = [];                  // untextured opaque parts -> one vertex-coloured part
         let tris = 0, rough = 0, metal = 0, wsum = 0;
@@ -166,6 +206,7 @@ function loadAgentLod(id, ctx) {
           const merged = mergeGeometries(flat, false);
           if (merged) {
             merged.computeBoundingSphere();
+            merged.userData.shared = true;   // (all fields draw this one: unloading a field leaves it)
             const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: wsum ? rough / wsum : 0.6, metalness: wsum ? metal / wsum : 0.1 });
             m.name = `apt-${id}-flat`;
             parts.push({ geo: merged, mat: m });
@@ -184,6 +225,7 @@ function loadAgentLod(id, ctx) {
           const merged = mergeGeometries(norm, false);
           if (!merged) continue;
           merged.computeBoundingSphere();
+          merged.userData.shared = true;
           parts.push({ geo: merged, mat });
         }
         return parts.length ? { parts, tris } : null;
@@ -201,7 +243,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
- * The props batch where WebGL has no WEBGL_multi_draw (Firefox): three.js then draws a BatchedMesh one instance at a time,
+ * The props batch where WebGL has no WEBGL_multi_draw (Firefox; also WebGPU on the node path, which has no multi-draw):
+ * three.js then draws a BatchedMesh one instance at a time,
  * in the view and again in every shadow pass (SFO: 1,418 draw calls per frame against 360 in Chrome). This draws the
  * same instances as one InstancedMesh per part geometry, with the calls of the BatchedMesh used here (addGeometry,
  * addInstance, setMatrixAt, setColorAt, setVisibleAt, computeBoundingSphere). Hidden instances are left out of the
@@ -259,12 +302,14 @@ class InstancedBatch extends THREE.Group {
     this.dirty.clear();
   }
 }
+/** ?aptshadowproxy=0: every part casts itself again (A/B). */
+const proxiesOn = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('aptshadowproxy') !== '0';
 const noMultiDraw = (renderer) => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('multidraw') === '0')
   || !!(renderer && renderer.extensions && !renderer.extensions.has('WEBGL_multi_draw'));
 
 /** Instanced set for an agent LOD (one InstancedMesh per part). */
 class NearSet {
-  constructor(name, parts, capacity, group) {
+  constructor(name, parts, capacity, group, renderer) {
     this.meshes = parts.map((pt) => {
       const im = new THREE.InstancedMesh(pt.geo, pt.mat, Math.max(1, capacity));
       im.name = `apt-prop-${name}`;
@@ -275,6 +320,22 @@ class NearSet {
       group.add(im);
       return im;
     });
+    // every part is one shadow draw per cascade (9 per airliner type, both cascades: 36 at LTFM): the opaque parts cast
+    // through one shadow-only InstancedMesh per face side with the same instances (src/core/shadow-proxy.js)
+    const bySide = new Map();
+    if (proxiesOn()) for (const im of this.meshes) if (proxyCaster(im, { instanced: true })) { const k = shadowSideOf(im.material); if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(im); }
+    for (const [side, list] of bySide) {
+      if (list.length < 2) continue;
+      if (!proxiesSupported(renderer)) break;   // (node path: no proxy, no geometry copy)
+      const px = shadowProxy(renderer, proxyGeometry(list.map((im) => im.geometry)), side, Math.max(1, capacity));
+      if (!px) break;
+      px.name = `apt-prop-${name}-shadow`;
+      px.count = 0;
+      px.visible = false;
+      group.add(px);
+      for (const im of list) im.castShadow = false;
+      this.meshes.push(px);
+    }
   }
   set(list) {
     for (const im of this.meshes) {
@@ -308,6 +369,7 @@ export async function buildProps(meta, ctx, colliders) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch(() => {});
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
     const h = s.h * Math.PI / 180;
@@ -318,8 +380,9 @@ export async function buildProps(meta, ctx, colliders) {
     if (cls === 'wide' || cls === 'cargo_wide') type = 'airliner_wide';
     else if (cls === 'fighter' || cls === 'fighter_has') type = s.model === 'f22' ? 'fighter_f22' : 'fighter_f16';
     else if (cls === 'heli') type = 'heli_uh60';
+    else if (LIGHT[cls] && airportFiles.propsExtra) type = lightType(s, stands, stableRank(s.x, s.z, cls));
     else type = 'airliner_narrow';
-    if (s.occ) {
+    if (s.occ && lib.has(type)) {
       const tails = type === 'airliner_wide' ? TAILS_WIDE : TAILS_NARROW;
       const color = new THREE.Color().setStyle(tails[Math.floor(r() * tails.length)], THREE.SRGBColorSpace);
       const y = ground(s.x, s.z);
@@ -366,6 +429,10 @@ export async function buildProps(meta, ctx, colliders) {
     }
   });
   for (const p of meta.props || []) {
+    if (p.t === 'family_car') {      // the car parks: the usual mix of colours, always the same car in the same bay
+      if (lib.has(p.t)) items.push({ type: p.t, x: p.x, y: ground(p.x, p.z), z: p.z, h: (p.h || 0) * Math.PI / 180, color: carColor(p) });
+      continue;
+    }
     let hd = (p.h || 0) * Math.PI / 180;
     if (p.t === 'windsock' && !p.h) hd = 115 * Math.PI / 180;      // prevailing WNW wind -> sock points ESE
     addV(p.t, p.x, p.z, hd);
@@ -381,18 +448,17 @@ export async function buildProps(meta, ctx, colliders) {
       if (pt.lamp) { lampParts.push({ type, pt }); continue; }
       const g = normColorGeo(pt.geo, pt.mat.color || WHITE);
       batchGeos.push(g);
-      list.push({ g, tail: pt.tail });
+      list.push({ g, pt, tail: pt.tail });
     }
     geoIds.set(type, list);
   }
   let nV = 0, nI = 0, nInst = 0;
   for (const g of batchGeos) { nV += g.attributes.position.count; nI += g.index.count; }
   for (const it of items) nInst += geoIds.get(it.type).length;
-  const batch = noMultiDraw(ctx.renderer) ? new InstancedBatch(bmat) : new THREE.BatchedMesh(Math.max(1, nInst), Math.max(3, nV), Math.max(3, nI), bmat);
+  const batch = noMultiDraw(ctx.renderer) ? new InstancedBatch(bmat) : new LodBatch(Math.max(1, nInst), Math.max(3, nV), Math.max(3, nI), bmat);
   batch.name = `apt-props-batch-${meta.icao}`;
   batch.castShadow = true;
   batch.receiveShadow = true;
-  batch.sortObjects = false;   // opaque: no per-frame depth sort of every instance (11-15 MB/s of garbage at an airport)
   for (const list of geoIds.values()) for (const e of list) e.gid = batch.addGeometry(e.g);
   for (const it of items) {
     _q.setFromAxisAngle(UP, -it.h);
@@ -446,7 +512,7 @@ export async function buildProps(meta, ctx, colliders) {
   for (const group of [items.filter((it) => it.ac), items.filter((it) => !it.ac)]) {
     group.map((it) => [stableRank(it.x, it.z, it.type), it]).sort((a, b) => a[0] - b[0]).forEach(([, it], k, all) => { it.rank = (k + 0.5) / all.length; });
   }
-  return { object: group, batch, items, aircraft, nearSets, lamps, lampMeshes, drapeJob, timer: 0, origin: [ox, oz], lastDay: -1, aircraftCount: count };
+  return { object: group, batch, parts: [...geoIds.values()].flat(), items, aircraft, nearSets, lamps, lampMeshes, drapeJob, timer: 0, origin: [ox, oz], lastDay: -1, aircraftCount: count };
 }
 
 const _cam = new THREE.Vector3();
@@ -492,14 +558,32 @@ const ALWAYS = new Set(['floodlight', 'windsock']);
 export function setPropsDensity(p, acFrac, vehFrac, lodScale = 1) {
   if (!p) return;
   p.nearScale = lodScale;          // distance (and triangle budget) for the aircraft agents' detailed LODs
+  const k = lodScale < 1 ? lodScale * lodScale : lodScale;   // (pixels of error and smallest size: more on the lower presets)
+  p.batch.errorPx = 0.4 / k; p.batch.smallestPx = 0.7 / k; p.batch.errorTexels = 0.5 / Math.min(1, k);
   for (const it of p.items) {
     const keep = ALWAYS.has(it.type) || it.rank < (it.ac ? acFrac : vehFrac);
     it.hidden = !keep;
     for (const iid of it.ids) p.batch.setVisibleAt(iid, keep && !it.near);
-    if (it.coll) for (const c of it.coll) c.off = !keep;
+    if (it.coll) for (const c of it.coll) setColliderOff(c, !keep);   // (also tells the sim worker's world mirror)
   }
   for (const e of p.nearSets) for (const it of e.list) it.near = undefined;
   p.timer = 0;
+}
+
+/** Coarser copies of the props for the distance and for the shadow map (background, after the game has started). At SFO's
+ *  runway end every parked airliner stands 1.6 km away or farther: 461,000 triangles in the view and 404,000 in the shadow
+ *  map for what 60,000 and 50,000 show. Made once per prop type and shared by all fields. ?aptlod=0: never (A/B). */
+const VIEW_ERRORS = [0.05, 0.15, 0.4], SHADOW_ERRORS = [0.1, 0.25, 0.45];   // m
+export async function addPropLevels(p, pause = () => null) {
+  if (!p.batch.addLevels || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('aptlod') === '0')) return;
+  const S = await loadSimplifier();
+  if (!S) return;
+  for (const { g, pt } of p.parts) {
+    if (pt.levels) continue;
+    pt.levels = { view: await coarser(S, g, VIEW_ERRORS, { pause }), shadow: await coarser(S, g, SHADOW_ERRORS, { shadow: true, pause }) };
+  }
+  await pause();
+  p.batch.addLevels(p.parts.map(({ gid, pt }) => ({ gid, ...pt.levels })));
 }
 
 /** Load the aircraft agents' LOD models (background, after the game has started) and hook them into the near set. */
@@ -510,7 +594,7 @@ export async function addAgentLods(p, ctx) {
     for (const id of AGENT_ID[type] || []) {
       const lod = await loadAgentLod(id, ctx);
       if (!lod) continue;
-      const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object);
+      const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object, ctx.renderer);
       if (ctx.precompile) for (const im of set.meshes) await ctx.precompile(im);   // shaders before the first draw
       entry.near.push({ id, set, tris: lod.tris });
     }

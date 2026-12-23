@@ -134,7 +134,7 @@ def intl_terminal(mb, ring, holes, obb_local, h_top=40.0):
 
 
 # ================================================================== jet bridge
-def jetbridge(mb, pts, door=None, door_z=3.4, face=None, occupied=True):
+def jetbridge(mb, pts, door=None, door_z=3.4, face=None, occupied=True, fixed=False):
     """pts: polyline (local, blender XY) from the terminal to the OSM bridge end. door: target door point for the cab
     (local) when occupied; face: unit vector the cab faces (toward the fuselage)."""
     # rotunda = start of the straight tail
@@ -154,11 +154,15 @@ def jetbridge(mb, pts, door=None, door_z=3.4, face=None, occupied=True):
     floor0 = 4.6
     floor1 = door_z if occupied else 3.8
     # fixed link from the terminal door to the rotunda
+    if fixed:
+        k = n-1  # the rotunda and telescoping arm are separate objects in this survey
     for i in range(k):
         a, b = pts[i], pts[i + 1]
         _tube(mb, a, b, floor0, floor0, 2.6, 2.8, 'fac_jetbridge')
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         mb.box(mid[0], mid[1], -1.0, 0.5, 0.5, floor0 + 1.0, 'metal_grey')
+    if fixed:
+        return
     # rotunda
     mb.cylinder(R[0], R[1], floor0 - 0.3, floor0 + 3.2, 2.3, 2.3, 'metal_white', seg=12, top=True)
     mb.cylinder(R[0], R[1], -1.0, floor0 - 0.3, 0.55, 0.55, 'metal_grey', seg=8, top=False)

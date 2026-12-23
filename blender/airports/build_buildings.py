@@ -16,6 +16,7 @@ from util import reset_scene, export_glb, REPO
 from geom import MB, orient, ccw, point_in
 import materials as M
 import structures as S
+from building_manifest import register_buildings
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ICAO = (argv[0] if argv else 'ksfo').lower()
@@ -38,6 +39,8 @@ STYLE = {
     'hq': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='mil_tan', ptop=0.9, hvac=True),
     'office_mil': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='mil_tan', ptop=0.8, hvac=True),
     'ops': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='mil_tan', ptop=0.9, hvac=True),
+    'block': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='concrete', ptop=0.5),
+    'bureau': dict(wall='fac_office', roof='roof_gravel', parapet='concrete', ptop=0.5),
     'service_mil': dict(wall='fac_mil_concrete', roof='roof_gravel', parapet='concrete', ptop=0.4),
 }
 
@@ -274,7 +277,7 @@ def main():
             door = (sp[0] - fwd[0] * back + left[0] * r - a[0], sp[1] - fwd[1] * back + left[1] * r - a[1])
             face = (-left[0], -left[1])
         mb = MB()
-        S.jetbridge(mb, loc_pts, door, dz, face, jb['occ'] and door is not None)
+        S.jetbridge(mb, loc_pts, door, dz, face, jb['occ'] and door is not None, fixed=jb.get('fixed', False))
         make(mb, uniq(f'jetbridge_{i}'), a)
     # AirTrain guideway
     for i, line in enumerate(meta.get('airtrain', [])):
@@ -292,11 +295,8 @@ def main():
     print('exported', out, os.path.getsize(out) // 1024, 'KB')
     if '--blend' in argv:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{ICAO}_buildings.blend'))
-    # manifest
-    man_p = os.path.join(OUT, 'manifest.json')
-    man = json.load(open(man_p)) if os.path.exists(man_p) else {}
-    man.setdefault('buildings', {})[ICAO] = f'{ICAO}_buildings.glb'
-    json.dump(man, open(man_p, 'w'), indent=1)
+    register_buildings(OUT, ICAO)
 
 
-main()
+if __name__ == '__main__':
+    main()

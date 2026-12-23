@@ -29,9 +29,11 @@ export function createRunway(renderer, camera0) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
   });
+  mat.userData.nodeKey = 'ada-runway';   // (node path: src/ada/node/ports.js)
+  mat.userData.uniforms = { uNumbers: { value: numbers }, uRw: { value: new THREE.Vector2(W, L) } };
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uNumbers = { value: numbers };
-    shader.uniforms.uRw = { value: new THREE.Vector2(W, L) };
+    shader.uniforms.uNumbers = mat.userData.uniforms.uNumbers;
+    shader.uniforms.uRw = mat.userData.uniforms.uRw;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vRw;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRw = uv;');
@@ -179,6 +181,7 @@ export function createRunway(renderer, camera0) {
   glow.frustumCulled = false;
   glow.renderOrder = 5;
   glow.name = 'runwayGlow';
+  glow.userData.nodeObject = 'ada-runway-glow';   // (node path: an instanced sprite, src/ada/node/ports.js)
   group.add(glow);
 
   // ---- per-frame: PAPI colors by the camera's elevation angle -------------------------------

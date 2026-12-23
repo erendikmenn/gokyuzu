@@ -20,20 +20,20 @@ The original assets made for Gökyüzü by Mehmet Eren Dikmen:
   with ElevenLabs (see [below](#elevenlabs-sounds));
 - map tiles: terrain, water, city, tree and airport tiles, with the ODbL parts described [below](#what-is-not-covered).
 
-These files are not in git. They are built by the scripts in `tools/` and `blender/` and published as a separate,
-trademark-free **asset pack** on the repository's GitHub Releases. To get it:
+These files are not in git. They are built by the scripts in `tools/` and `blender/` and published as a separate
+**asset pack** on the repository's GitHub Releases. The pack carries no third-party trademarks except the two
+display-team liveries described [below](#display-team-liveries), which are not under this licence. To get it:
 
 ```sh
 node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases and verifies its checksums
 ```
 
 The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps) and
-`docs/screenshots/*.webp` (README screenshots, rendered from the trademark-free pack).
+`docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:
-use them only to develop and test Gökyüzü, and do not redistribute them. They may include brand liveries that the pack
-leaves out.
+use them only to develop and test Gökyüzü, and do not redistribute them.
 
 ## What you may do
 
@@ -65,22 +65,22 @@ This list is a summary. If it differs from the legal code, the legal code applie
 The asset pack contains, or is used together with, material that CC BY-NC 4.0 does **not** cover. It keeps its own
 terms:
 
-1. **Third-party trademarks.** The asset pack is trademark-free: it contains no real airline, manufacturer or
-   military marks (no logos, liveries, company lettering, national or unit insignia, or real registrations and
-   serials). The airliners wear the fictional Gökyüzü livery. Aircraft type names (A320neo, 737-800, F-16C, F-22A,
+1. **Third-party trademarks.** Apart from the two display-team liveries ([below](#display-team-liveries)), the asset
+   pack contains no real airline, manufacturer or military marks (no logos, liveries, company lettering, national or
+   unit insignia, or real registrations and serials). The airliners wear the fictional Gökyüzü livery. Aircraft type names (A320neo, 737-800, F-16C, F-22A,
    UH-60M) and the names of places and buildings are used only to describe what is depicted. No licence in this
    repository or the asset pack grants any right to use trade names, trademarks, service marks, logos, liveries or
    insignia of third parties, including Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo, Star
    Alliance, Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, the U.S. Air Force, the U.S. Army, X, or the
    owners of depicted buildings. They remain the property of their owners. Gökyüzü is an unofficial fan project, not
    affiliated with, sponsored or endorsed by any of them. The appearance of U.S. Department of Defense (DoD) visual
-   information does not imply or constitute DoD endorsement. The live game at <https://fs.erenailab.com> may show
-   brand liveries that are not part of this repository or of the asset pack; they are not licensed by anything here.
+   information does not imply or constitute DoD endorsement.
 2. **The Gökyüzü names and logo.** "Gökyüzü", "Gökyüzü SF" and the Gökyüzü logo are not licensed. Please give a modified
    public version its own name and logo.
 3. **Map data (ODbL 1.0).** Assets that hold data derived from OpenStreetMap or Overture Maps are Derivative Databases
    under the Open Database License 1.0: the city tiles (building footprints, heights, tree positions, obstacles), the
-   airport layouts, the landmark placement data, and the water, shore and land-class layers of the terrain. The
+   airport layouts, the landmark placement data, and the water, shore and land-class layers of the terrain, and the night light map
+   (`terrain/night_lights.png` + `.json`: road and building lights from OpenStreetMap). The
    database in these files is ODbL; textures and models embedded in them are CC BY-NC 4.0 as database contents. See
    [data/README.md](data/README.md).
 4. **FlightGear-derived sounds (GPL-2.0).** The autopilot-disconnect sounds of the A320neo and the 737 are derived from
@@ -88,16 +88,213 @@ terms:
    folder, `assets-gpl/`, with the GPL-2.0 licence text (`fetch_pack.mjs` installs them next to the others). Their originals and provenance are in `tools/audio/third_party/` of this
    repository.
 5. **Third-party data inside the terrain.** Elevation, imagery and bathymetry come from Copernicus DEM, Copernicus
-   Sentinel-2, EMODnet Bathymetry (CC BY 4.0), USGS 3DEP, USDA NAIP and NOAA NCEI. This licence covers only the
+   Sentinel-2, ESA WorldCover annual composites (CC BY 4.0), EMODnet Bathymetry (CC BY 4.0), SRTM, Natural Earth,
+   the World Magnetic Model, USGS 3DEP, USDA NAIP and NOAA NCEI. This licence covers only the
    project's own processing. Public-domain inputs stay public domain, and the notices in [NOTICE](NOTICE) must be
    kept.
 6. **Code.** Scripts, shaders and JavaScript are under the Apache License 2.0, not under this licence.
 
+## Display-team liveries
+
+The F-16C wears the **SoloTürk** livery and the NF-5A the **Türk Yıldızları** (Turkish Stars) livery by default, in
+the live game and in the asset pack:
+
+- `assets/aircraft/f16/f16_livery_soloturk.glb` (+ `.phone.glb`) and its entry in `assets/aircraft/f16/liveries.json`;
+- `assets/aircraft/nf5/nf5_livery_turkishstars.glb` (+ `.phone.glb`) and its entry in `assets/aircraft/nf5/liveries.json`;
+- the scripts that paint them: `blender/aircraft/f16/liveries/soloturk.py` and
+  `blender/aircraft/nf5/liveries/turkishstars.py` (the code is Apache-2.0; what it draws is covered by this section).
+
+These liveries are **not** under CC BY-NC 4.0, and no licence in this repository or the asset pack covers them. The names
+Türk Hava Kuvvetleri / Turkish Air Force, SoloTürk and Türk Yıldızları, their paint schemes, the crescent and star, the
+team emblems and the insignia belong to their owners. The liveries are an **unofficial fan depiction**, drawn by the
+project after public photographs: the lettering uses system fonts, and the emblems are simplified representative
+drawings, not copies of official artwork. Gökyüzü is not affiliated with, sponsored or endorsed by the Turkish Air
+Force or its display teams. When the livery package cannot be loaded, the game falls back to the aircraft's own paint
+(the F-16C's grey, the NF-5A's fictional red-white scheme).
+
+The game offers seven more Turkish Air Force paints for the F-16C, under the same terms and **not** in
+the asset pack: `assets/aircraft/f16/f16_livery_{kaplan2016,ayyildiz,kaplan2014,kaplan2014mavi,soloturkgri,gri,atmaca}.glb`
+(+ `.phone.glb`), their entries in `liveries.json`, and the scripts and outlines `blender/aircraft/f16/liveries/<name>.py` and
+`<name>.json`. The artwork on the fins (tigers, hawk, eagle) and the stripes are **outlines traced from the photographs listed
+below**, filled with a few flat tones; for four of the paints (kaplan2016, ayyildiz, kaplan2014, kaplan2014mavi) the traces are
+detailed, 7,000 to 12,500 points each, and follow the original artwork closely rather than simplifying it. No photograph's pixels
+are in the atlas; the lettering is drawn stroke by stroke. Each script says what no photograph showed and what was mirrored.
+Two sources deserve care: the right side of ayyildiz rests on one photograph under the GFDL 1.2 only (Aldo Bidini), and the three
+2014SchleswigJagel photographs are CC0 on Wikimedia Commons but carry the visible mark "© JimvandeBurgt.nl".
+
+The KC-135R refuelling tanker (`assets/refuel/kc135*.glb`) wears Turkish Air Force markings in its own texture, drawn the
+same way and under the same terms. It is **not** in the asset pack; without it the game shows a plain stand-in tanker.
+
+The F-4E 2020 (`assets/aircraft/f4/f4_livery_*.glb`, seven paints of the 111th Squadron) is an unofficial fan depiction under the
+same terms and is **not** in the asset pack; without these files the aircraft is plain two-tone grey. Unlike the others, part of
+its artwork is traced: `blender/aircraft/f4/trace.py` turns the photographs below into flat drawings (light, grain and background
+removed, some lettering set anew). The tracings from CC BY-SA photographs are under the same CC BY-SA licence; the authors do not
+endorse this project, and the emblems and paint schemes stay the property of their owners.
+
+- Panterler, fin of the left side (77-0286): [Phantom (54046936718)](<https://commons.wikimedia.org/wiki/File:Phantom_(54046936718).jpg>), Airwolfhound, CC BY-SA 2.0.
+- Shark mouth, eye, signature, stencils; 60. Yıl fin (77-0296): [2019 Royal International Air Tattoo 1P4A7481 (48382664702)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7481_(48382664702).jpg>), wallycacsabre, CC BY 2.0.
+- NATO 70 fin, lines of the brake parachute (77-0288): [2019 Royal International Air Tattoo 1P4A7496-001 (48382661727)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_1P4A7496-001_(48382661727).jpg>), wallycacsabre, CC BY 2.0.
+- 50. Yıl flag, signature and tank lettering; fin of 50. Yıl and Atatürk (77-0303): [F-4E Terminator 77-0303](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_77-0303.jpg>), Gerard van der Schaaf, CC BY 4.0.
+- Panter fin (73-1023): [77-0288 F-4E Phantom Turkish Air Force Konya AFB 30.6.22](<https://commons.wikimedia.org/wiki/File:77-0288_F-4E_Phantom_Turkish_Air_Force_Konya_AFB_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0.
+- Panter nose (73-1023): [RAF Fairford hosts Royal International Air Tattoo 2024 (8543012)](<https://commons.wikimedia.org/wiki/File:RAF_Fairford_hosts_Royal_International_Air_Tattoo_2024_(8543012).jpg>), U.S. Air Force, Tech. Sgt. Jessica Avallone, public domain.
+- Panter tank lettering (73-1023): [Phantom (53877372465)](<https://commons.wikimedia.org/wiki/File:Phantom_(53877372465).jpg>), Airwolfhound, CC BY-SA 2.0.
+- NATO 70 tank lettering (77-0288): the photograph of the NATO 70 fin above; the small Spook on it: [McDonnell Douglas F-4 Phantom II - Turkish Air Force - 77-0288 (48362650077)](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4_Phantom_II_-_Turkish_Air_Force_-_77-0288_(48362650077).jpg>), Steve Lynes, CC BY 2.0.
+
+Kamuflaj (67-0273): the outlines of the camouflage patches on the left side were picked by hand, point by point, on
+[McDonnell Douglas F-4E Phantom II, Turkey - Air Force JP6757861](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II,_Turkey_-_Air_Force_JP6757861.jpg>), Aldo Bidini, GFDL 1.2. No pixel of it is in the game.
+
+Looked at and measured only:
+
+- Close view of the shark mouth, right side (Istrana, December 2023): DVIDS image 8166107, U.S. Air Force, Airman 1st Class Zachary Jakel, public domain.
+- [F-4E Terminator 73-1046](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_73-1046.jpg>), Gerard van der Schaaf, CC BY 4.0.
+- [McDonnell F-4E 2020 Phantom II ‘77-0288’ (34176366242)](<https://commons.wikimedia.org/wiki/File:McDonnell_F-4E_2020_Phantom_II_%E2%80%9877-0288%E2%80%99_(34176366242).jpg>), Alan Wilson, CC BY-SA 2.0.
+- [2019 Royal International Air Tattoo - F-4E-2020 - 77-0288 & 77-0296 (48367848086)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_McDonnell_Douglas_F-4E-2020_Phantom_II_-_Turkish_Air_Force_-_77-0288_%26_77-0296_(48367848086).jpg>), Steve Lynes, CC BY 2.0.
+- Front cockpit (shapes, colours, wear; no pixel of them is in the game):
+  - [Phantom II Cockpit](<https://commons.wikimedia.org/wiki/File:Phantom_II_Cockpit.jpg>), Alexander Z., CC BY-SA 3.0.
+  - [Estonian Aviation Museum, cockpit of an F-4C, cube map](<https://commons.wikimedia.org/wiki/File:Eesti_Lennundusmuuseum._H%C3%A4vitaja_F-4C_Phantom_II_kabiin_(cubemap).jpg>), Lauri Veerde, CC BY-SA 4.0.
+  - McDonnell Douglas F-4D, National Museum of the U.S. Air Force, Valder137, CC BY 2.0: [front panel](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_FrontPanel_Wide_light_Cold_War_NMUSAF_26Sep09_(14599541992).jpg>), [left side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_LeftPanel_tall_Cold_War_NMUSAF_26Sep09_(14413750987).jpg>), [right side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_RightPanel_tall_Cold_War_NMUSAF_26Sep09_(14598206834).jpg>), [into the cockpit](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_IntoCockpit_Cold_War_NMUSAF_26Sep09_(14413563328).jpg>).
+  - F-4E 2020 front and rear cockpit, Cem Doğut, all rights reserved: looked at only, not kept in the repository.
+
+Reference photographs (looked at and measured; none of them is copied into the game, the repository or the pack), from
+Wikimedia Commons unless a line says otherwise:
+
+- NF-5A Türk Yıldızları:
+  - [Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen](<https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [2016 KLu Open Dagen - 71-4026 (28417215355)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-4026_%2828417215355%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [Turkish Stars 23-04-2017 Antalya](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_23-04-2017_Antalya.jpg>), ErdenizS, CC BY-SA 2.0.
+  - [Turkish Stars NF-5 (53713863074)](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_NF-5_%2853713863074%29.jpg>), Erdeniz Sanlav, CC BY 2.0.
+  - [NF-5 fighter jets in close formation, 2016 RNAF airshow](<https://commons.wikimedia.org/wiki/File:NF-5_fighter_jets_in_close_formation,_2016_RNAF_airshow.jpg>), Hnapel, CC BY-SA 4.0.
+  - [TurkishStars Teknofest2019 (12)](<https://commons.wikimedia.org/wiki/File:TurkishStars_Teknofest2019_%2812%29.jpg>), CeeGee, CC BY-SA 4.0.
+  - [Turkish Stars in Konya, 2025](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_in_Konya,_2025.jpg>), Jim van de Burgt, CC0.
+  - [Turkish Stars - NF-5 - Vliegbasis Leeuwarden (27568783281)](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_-_NF-5_-_Vliegbasis_Leeuwarden_%2827568783281%29.jpg>), Frans Berkelaar, CC BY 2.0.
+  - [2016 KLu Open Dagen - 71-3048 (28417216315)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3048_%2828417216315%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [2016 KLu Open Dagen - 71-3049 (28312169182)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3049_%2828312169182%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [Turkish Stars Aerobatic Team](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_Aerobatic_Team.jpg>), Ahmetmukara, CC BY-SA 4.0.
+  - [5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1](<https://commons.wikimedia.org/wiki/File:5._Islamic_Solidarity_Games_2021_Konya_opening_ceremony_Turkish_Stars_20220809_1.jpg>), Astro medya Org. Ltd. ŞTİ., CC BY 2.0.
+- F-16C, the seven further paints (some on Flickr):
+  - [F-16C 92-0014, left side](<https://www.flickr.com/photos/ajw1970/31099690980/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16C 92-0014, right side](<https://www.flickr.com/photos/ajw1970/31028862243/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16C 92-0014, front quarter](<https://www.flickr.com/photos/ajw1970/31324791702/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [General Dynamics F-16C ‘92-0014’ (31324853336)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31324853336).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [General Dynamics F-16C ‘92-0014’ (31335789900)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31335789900).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0; looked at only.
+  - [92-0014 General Dynamics F-16C Turkish Air Force Konya 30.6.22](<https://commons.wikimedia.org/wiki/File:92-0014_General_Dynamics_F-16C_Turkish_Air_Force_Konya_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0; looked at only.
+  - [F-16D 93-0696, left side](<https://www.flickr.com/photos/13722921@N06/5064869239/>), Jerry Gunner, CC BY 2.0.
+  - [General Dynamics F-16D Fighting Falcon, Turkey - Air Force JP7124865](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16D_Fighting_Falcon,_Turkey_-_Air_Force_JP7124865.jpg>), Aldo Bidini, GFDL 1.2.
+  - [F-16C 94-0090](<https://www.flickr.com/photos/ajw1970/14608217737/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16D 93-0691](<https://www.flickr.com/photos/ajw1970/14814599103/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [2014SchleswigJagel-8111](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8111.jpg>), Jim van de Burgt, CC0.
+  - [2014SchleswigJagel-8128](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8128.jpg>), Jim van de Burgt, CC0.
+  - [2014SchleswigJagel-8256](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8256.jpg>), Jim van de Burgt, CC0.
+  - [TAI F-16D-52 93-0691, 2014-06-17](<https://commons.wikimedia.org/wiki/File:TAI_F-16D-52_(c-n_HD-1,_s-n_93-0691)_2014-06-17_Andre_Gerwing_Collection_ID_008833.jpg>), André Gerwing, CC BY-SA 4.0; looked at only.
+  - [F-16C 93-0003](<https://www.flickr.com/photos/ajw1970/31671360506/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16D 91-0022](<https://www.flickr.com/photos/ajw1970/31465647910/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [Turkish Air Force - 52546046792](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52546046792.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52546047002](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52546047002.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52547238345](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52547238345.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52548833168](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52548833168.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52548863730](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52548863730.jpg>), slezo, CC BY-SA 2.0.
+  - [SoloTürk F-16C 0025](<https://commons.wikimedia.org/wiki/File:SoloT%C3%BCrk_F-16C_0025.jpg>), Emir GEÇİR, CC0.
+  - [92-0001 an F-16C Fighting Falcon of 182º Filo Turkish Air Force (4539689937)](<https://commons.wikimedia.org/wiki/File:92-0001_an_F-16C_Fighting_Falcon_of_182%C2%BA_Filo_Turkish_Air_Force_(4539689937).jpg>), Jerry Gunner, CC BY 2.0.
+  - [F-16C 92-0013](<https://www.flickr.com/photos/13722921@N06/4540322524/>), Jerry Gunner, CC BY 2.0.
+- F-22A, the cockpit:
+  - [Lockheed Martin F-22A Raptor cockpit](<https://commons.wikimedia.org/wiki/File:Lockheed_Martin_F-22A_Raptor_cockpit.jpg>), U.S. Air Force, National Museum of the U.S. Air Force, public domain.
+  - [F-22-raptor-16](<https://commons.wikimedia.org/wiki/File:F-22-raptor-16.jpg>), U.S. Department of Defense, Air Combat Command, public domain.
+  - [F-22 cockpit close-up](<https://commons.wikimedia.org/wiki/File:F-22_cockpit_close-up.jpg>), Lisa Carroll, U.S. Air Force, public domain.
+- F-16C, the cockpit:
+  - [F-16C cockpit m02006112700032](<https://commons.wikimedia.org/wiki/File:F-16C_cockpit_m02006112700032.jpg>), US Air Force, public domain.
+  - [F-16D cockpit at EFKA](<https://commons.wikimedia.org/wiki/File:F-16D_cockpit_at_EFKA.jpg>), Edvard Majakari, CC BY-SA 2.0.
+  - [F-16 Cockpit (J-513) (9685714751)](<https://commons.wikimedia.org/wiki/File:F-16_Cockpit_(J-513)_(9685714751).jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [F-16 Side Stick Controller](<https://commons.wikimedia.org/wiki/File:F-16_Side_Stick_Controller.jpg>), falcon4.wikidot.com, CC BY-SA 3.0.
+  - [F-16 Throttle](<https://commons.wikimedia.org/wiki/File:F-16_Throttle.jpg>), falcon4.wikidot.com, CC BY-SA 3.0.
+  - [F16 Cockpit, Asian Aerospace 2006](<https://commons.wikimedia.org/wiki/File:F16_Cockpit,_Asian_Aerospace_2006.JPG>), Nathaniel at English Wikipedia, public domain.
+  - [F-16 Jastrząb (23)](<https://commons.wikimedia.org/wiki/File:F-16_Jastrz%C4%85b_(23).jpg>), Ministerstwo Obrony Narodowej, free use with attribution.
+  - [F-16 Jastrząb (25)](<https://commons.wikimedia.org/wiki/File:F-16_Jastrz%C4%85b_(25).jpg>), Ministerstwo Obrony Narodowej, free use with attribution.
+  - [F-16 Jastrząb (45)](<https://commons.wikimedia.org/wiki/File:F-16_Jastrz%C4%85b_(45).jpg>), Ministerstwo Obrony Narodowej, free use with attribution.
+  - [A U.S. Air Force egress student with Detachment 202 of the 372nd Training Squadron …](<https://commons.wikimedia.org/wiki/File:A_U.S._Air_Force_egress_student_with_Detachment_202_of_the_372nd_Training_Squadron_works_on_the_pilot%27s_seat_of_an_F-16_Fighting_Falcon_aircraft_May_22,_2013,_at_Shaw_Air_Force_Base,_S.C_130522-F-CX352-084.jpg>), A1C Jonathan Bass, U.S. Air Force, public domain.
+  - [Chilled out 140123-Z-NI803-013](<https://commons.wikimedia.org/wiki/File:Chilled_out_140123-Z-NI803-013.jpg>), Tech. Sgt. Matt Hecht, U.S. Air Force, public domain.
+  - [June Readiness Exercise F-16 Fighting Falcon regeneration 130602-Z-WT236-002](<https://commons.wikimedia.org/wiki/File:June_Readiness_Exercise_F-16_Fighting_Falcon_regeneration_130602-Z-WT236-002.jpg>), Tech. Sgt. Caycee Watson, U.S. Air Force, public domain.
+  - [Maintenance before practice show at Cigli Air Base 110603-F-KA253-024](<https://commons.wikimedia.org/wiki/File:Maintenance_before_practice_show_at_Cigli_Air_Base_110603-F-KA253-024.jpg>), Staff Sgt. Larry Reid Jr., U.S. Air Force, public domain.
+  - [Egress Airmen continuously improve processes, plans (7372002)](<https://commons.wikimedia.org/wiki/File:Egress_Airmen_continuously_improve_processes,_plans_(7372002).jpg>), Senior Airman Brooke Keisler, U.S. Air Force, public domain.
+  - [Egress Airmen continuously improve processes, plans (7372003)](<https://commons.wikimedia.org/wiki/File:Egress_Airmen_continuously_improve_processes,_plans_(7372003).jpg>), Senior Airman Brooke Keisler, U.S. Air Force, public domain.
+  - [Staff Sgt. Garrett Faust cleans the heads up display while he prepares the F-16 for a …](<https://commons.wikimedia.org/wiki/File:Staff_Sgt._Garrett_Faust_cleans_the_heads_up_display_while_he_prepares_the_F-16_for_a_day_of_flying_against_various_Indian_Air_Force_aircraft.JPG>), U.S. Air Force, public domain.
+  - [F-16 Fighting Falcons DVIDS106888](<https://commons.wikimedia.org/wiki/File:F-16_Fighting_Falcons_DVIDS106888.jpg>), Senior Airman Jason Epley, U.S. Air Force, public domain.
+  - [From the Caribbean to New York, Thunderbirds Egress Specialist finds fulfillment in …](<https://commons.wikimedia.org/wiki/File:From_the_Caribbean_to_New_York,_Thunderbirds_Egress_Specialist_finds_fulfillment_in_joining_AF_130520-F-KA253-028.jpg>), Staff Sgt. Larry Reid Jr., U.S. Air Force, public domain.
+  - [From the Caribbean to New York, Thunderbirds Egress Specialist finds fulfillment in …](<https://commons.wikimedia.org/wiki/File:From_the_Caribbean_to_New_York,_Thunderbirds_Egress_Specialist_finds_fulfillment_in_joining_AF_130520-F-KA253-045.jpg>), Staff Sgt. Larry Reid Jr., U.S. Air Force, public domain.
+  - [Lt. Col. Josh Padgett, detachment commander, 457th Fighter Squadron, Campia Turzii, …](<https://commons.wikimedia.org/wiki/File:Lt._Col._Josh_Padgett,_detachment_commander,_457th_Fighter_Squadron,_Campia_Turzii,_Romania.jpg>), 1st Lt. Andrew Layton, U.S. Air Force, public domain.
+- NF-5A airframe (shape, gear, panel lines; measured only):
+  - Northrop F-5A Freedom Fighter 3-view line drawing, US Air Force, public domain.
+  - [2007, 3039, NF-5A Freedom Fighter, Turkish Stars, Volkel](<https://commons.wikimedia.org/wiki/File:2007,_3039,_NF-5A_Freedom_Fighter,_Turkish_Stars,_Volkel_-_1010236_(54042360320).jpg>), Jim van de Burgt, CC0.
+  - [NF-5A (53712011046)](<https://commons.wikimedia.org/wiki/File:NF-5A_(53712011046).jpg>), Erdeniz Sanlav, CC BY 2.0.
+  - [Istambul - NF-5A in Rahmi M. Koç Museum](<https://commons.wikimedia.org/wiki/File:Istambul_-_NF-5A_in_Rahmi_M._Ko%C3%A7_Museum_-_2026-03.jpg>), Александр Сигачёв, CC0.
+  - [Northrop NF-5A Freedomfighter K-3020 RNAF](<https://commons.wikimedia.org/wiki/File:Northrop_NF-5A_Freedomfighter_K-3020_RNAF.JPG>), Alf van Beem, CC0.
+  - [CF-5 Freedom Fighter gate guardian (underside)](<https://commons.wikimedia.org/wiki/File:CF-5_Freedom_Fighter_gate_guardian_(underside).jpg>), Robert Taylor, CC BY 2.0.
+  - [Northrop NF-5A Freedom Fighter at the Museum of Aviation in Košice 01–06](<https://commons.wikimedia.org/wiki/File:Northrop_NF-5A_Freedom_Fighter_at_the_Museum_of_Aviation_in_Ko%C5%A1ice_01.jpg>), ZemplinTemplar, CC BY-SA 4.0.
+  - [Canadair NF-5A 2007 and 2012, André Gerwing Collection](<https://commons.wikimedia.org/wiki/File:Canadair_NF-5A_2012-09-15_Andre_Gerwing_Collection_ID_013291.jpg>), André Gerwing, CC BY-SA 4.0.
+- NF-5A cockpit (layout, frame, side walls, fittings; measured only, the CF-5 is the same Canadair-built cockpit):
+  - [CF-5 cockpit CFB Borden 1](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_1.jpg>), [2](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_2.jpg>) and [3](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_3.jpg>), Balcer, CC BY 2.5.
+  - [Northrop F-5A(G) Freedom Fighter flight deck](<https://commons.wikimedia.org/wiki/File:Northrop_F-5A(G)_Freedom_Fighter_flight_deck.jpg>), Gulosten, CC BY-SA 4.0.
+- F-16C SoloTürk:
+  - [Solo Turk F16 Underside](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>), Melih Uçar, CC0.
+  - [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657)](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>), Bernardo Fernandez copado, CC BY 2.0.
+  - [91-0011 General Dynamics F-16CG Night Falcon Turkish Air Force (14663875452)](<https://commons.wikimedia.org/wiki/File:91-0011_General_Dynamics_F-16CG_Night_Falcon_Turkish_Air_Force_(14663875452).jpg>), aceebee, CC BY-SA 2.0.
+  - [F-16 Fighting Falcon at the 2014 Royal International Air Tattoo (14665731713)](<https://commons.wikimedia.org/wiki/File:F-16_Fighting_Falcon_at_the_2014_Royal_International_Air_Tattoo_(14665731713).jpg>), kevinmcgill, CC BY-SA 2.0.
+  - [F16 - RIAT 2014 (14787616135)](<https://commons.wikimedia.org/wiki/File:F16_-_RIAT_2014_(14787616135).jpg>), Tim Felce (Airwolfhound), CC BY-SA 2.0.
+  - [Solotürk kalkış için pistte](<https://commons.wikimedia.org/wiki/File:Solot%C3%BCrk_kalk%C4%B1%C5%9F_i%C3%A7in_pistte.jpg>), Erişim, CC BY-SA 4.0.
+  - [F16C Fighting Falcon - RIAT 2014 (14523196520)](<https://commons.wikimedia.org/wiki/File:F16C_Fighting_Falcon_-_RIAT_2014_(14523196520).jpg>), Tim Felce (Airwolfhound), CC BY-SA 2.0.
+  - [General Dynamics F-16C 91-0011 Solo Turk (9251201276)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251201276).jpg>), Alan Wilson, CC BY-SA 2.0.
+  - [Tail - F-16C Fighting Falcon 02 (14521373647)](<https://commons.wikimedia.org/wiki/File:Tail_-_F-16C_Fighting_Falcon_02_(14521373647).jpg>), Ronnie Macdonald, CC BY 2.0.
+  - [General Dynamics F-16C 91-0011 Solo Turk (9251212946)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251212946).jpg>), Alan Wilson, CC BY-SA 2.0.
+  - [General Dynamics F-16C ’91-0011’ (29448330126)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9991-0011%E2%80%99_(29448330126).jpg>), Alan Wilson, CC BY-SA 2.0.
+  - [SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava, 20260919 1237 0988](<https://commons.wikimedia.org/wiki/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava%2C_20260919_1237_0988.jpg>), Jakub Hałun, CC BY 4.0 ([Ostrava series](<https://commons.wikimedia.org/wiki/Special:PrefixIndex/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava>)).
+  - [Turkish Air Force F-16C Fighting Falcon Solo Turk (42750256434)](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_F-16C_Fighting_Falcon_Solo_Turk_(42750256434).jpg>), Dave_S., CC BY 2.0.
+  - [F-16C Turkish Solo (36153509541)](<https://commons.wikimedia.org/wiki/File:F-16C_Turkish_Solo_%2836153509541%29.jpg>), Ronnie Macdonald, CC BY 2.0.
+  - [Solo Turk F16 Sideview](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Sideview.JPG>), Melih Uçar, CC0.
+  - [Solo Türk 1](<https://commons.wikimedia.org/wiki/File:Solo_T%C3%BCrk_1.jpg>), Łukasz Golowanow, Attribution (Konflikty.pl).
+  - [SoloTürk F-16C 0021](<https://commons.wikimedia.org/wiki/File:SoloT%C3%BCrk_F-16C_0021.jpg>), Emir GEÇİR, CC0.
+
+## Bosphorus bridge references
+
+The three models and their textures are procedural. The local QA contact sheets pair a resized photograph with a Cycles render. Photographs retain their original licences.
+
+- Bosphorus Bridge in October 2023.jpg — Adem. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_in_October_2023.jpg>).
+- Bosphorus Bridge 20250825.jpg — mike. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_20250825.jpg>).
+- İstanbul - Boğaziçi Köprüsü 0855.jpg — Phyrexian. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:%C4%B0stanbul_-_Bo%C4%9Fazi%C3%A7i_K%C3%B6pr%C3%BCs%C3%BC_0855.jpg>).
+- 15 July Martyrs Bridge.jpg — Mohmmadgolammaola. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:15_July_Martyrs_Bridge.jpg>).
+- Bosphorus Bridge 20250709 (3).jpg — Zafer. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_20250709_(3).jpg>).
+- Fatih Sultan Mehmet Bridge in 2026 01.jpg — Joseolgon. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Fatih_Sultan_Mehmet_Bridge_in_2026_01.jpg>).
+- 20131206 Istanbul 102.jpg — Mark Ahsmann. [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:20131206_Istanbul_102.jpg>).
+- MotorwayO-2FSMBridge.JPG — CeeGee. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:MotorwayO-2FSMBridge.JPG>).
+- Istanbul PB096559raw (4118715561).jpg — Javier Losa. [CC BY 2.0](https://creativecommons.org/licenses/by/2.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Istanbul_PB096559raw_(4118715561).jpg>).
+- Fatih Sultan Mehmet Bridge Night.jpg — Karaahmet. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Fatih_Sultan_Mehmet_Bridge_Night.jpg>).
+- FSM Köprüsü,Ocak 2025.jpg — BEKOEC. [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:FSM_K%C3%B6pr%C3%BCs%C3%BC,Ocak_2025.jpg>).
+- Yavuz Sultan Selim Bridge 1.jpg — Joseolgon. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_1.jpg>).
+- Yavuz Sultan Selim Bridge 20210703 192210.jpg — Jelican9. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_192210.jpg>).
+- Yavuz sultan selim köprüsü.jpg — Ezzeldin.Elbaksawy. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_sultan_selim_k%C3%B6pr%C3%BCs%C3%BC.jpg>).
+- Yavuz Sultan Selim Bridge1.JPG — Glabb. [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge1.JPG>).
+- Yavuz Sultan Selim Bridge IMG 3026.jpg — VikiPicture. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3026.jpg>).
+- Yavuz Sultan Selim Bridge IMG 3036.jpg — VikiPicture. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3036.jpg>).
+- Yavuz Sultan Selim Bridge IMG 3024.jpg — VikiPicture. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3024.jpg>).
+- Yavuz Sultan Selim Bridge 20210703 210932.jpg — Jelican9. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_210932.jpg>).
+- Newistanbulbridge.jpg — Metuboy. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Newistanbulbridge.jpg>).
+
 ## ElevenLabs sounds
 
-Some voices and sound effects were generated with ElevenLabs (paid plan). No real person's voice was cloned. They are
-included in the asset pack under its licence, CC BY-NC 4.0. Generated audio is not unique: similar sounds may exist
-elsewhere, and this licence covers only the files of the asset pack.
+Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
+warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`) use ElevenLabs' premade stock voices, İstanbul's
+(`assets/audio/radio_ist/`: Turkish controllers and pilots speaking English with a Turkish accent) fictional voices made
+with ElevenLabs Voice Design from a written description (`tools/audio/design_voices.py`), not from anyone's recording; no
+real recording is copied or imitated. The radio uses the spoken radio call signs of real airlines (TURKISH, SUNTURK,
+ANATOLIA, UNITED, ALASKA, SOUTHWEST and a few others in the background traffic) as spoken words only: no logo, livery,
+trademark artwork or branding, and no affiliation with or endorsement by those airlines. Their flight numbers are
+invented and do not stand for real scheduled flights. The fighters', helicopters' and display-team call signs are
+fictional ("Yıldız Lider") or the team's public name (SOLOTÜRK), and every frequency is fictional. The files are included in the asset pack under its
+licence, CC BY-NC 4.0. Generated audio is not unique: similar sounds may exist elsewhere, and this licence covers only
+the files of the asset pack.
+
+The account generating them is on an ElevenLabs grant plan. ElevenLabs grants a commercial licence on paid plans; whether a
+grant plan counts as one is not stated in their terms, and the free plan requires the attribution "elevenlabs.io". The
+pack is non-commercial in any case, and this section is that attribution: voices and sounds partly generated with
+elevenlabs.io.
 
 ## Contributions
 

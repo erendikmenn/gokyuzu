@@ -6,11 +6,17 @@ import { createEnvironment } from './environment.js';
 import { createTerrain } from './terrain.js';
 import { createCity } from './city.js';
 import { prepareTreeMaterial } from './city_trees.js';
-import { createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
+import { bridgeNightEnabled, createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
+import { createClearZones } from './clear-zones.js';
 import { createAirports } from './airports.js';
-import { isNetworkError } from '../core/assets.js';
+import { inCache, isNetworkError } from '../core/assets.js';
+import { composeQueries } from '../sim/world-query.js';
+import { G3 } from './mapexp.js';
+import { LOOKFX } from './lookfx.js';
+import { createWarmQueue } from './warm-queue.js';
+import { compileShadows } from '../core/shadow-programs.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -20,15 +26,26 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const [runways, landmarks, region, packs] = await Promise.all([
     given || optional(loader.loadJSON(D + 'runways.json'), { airports: [] }), optional(loader.loadJSON(D + 'landmarks.json'), { landmarks: [] }), loader.loadJSON(D + 'region.json'), packsP,
   ]);
+  // Nothing measured: all of it came from the cache, a second visit. The first one may have ended before what follows in
+  // flight on a slow line had arrived (trees, full atlas, full depth map): without it this start leaves it for later, too.
+  if (slowLine === null) {
+    const t = packs?.terrain || {}, c = packs?.city || {};
+    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_albedo.webp'])];   // (low keeps the small two)
+    slowLine = !(await inCache(late.filter(Boolean).map((f) => A + f)));
+  }
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, packs: packs || {}, assets: A, playable: false };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
+  ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
-  // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU)
-  ctx.precompile = (obj) => {
-    try { return renderer && renderer.compileAsync && !renderer.getContext().isContextLost() ? renderer.compileAsync(obj, camera, scene).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
+  // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU); then
+  // what the first use still costs (uniform queries, texture uploads) is spread over ticks too (warm-queue.js)
+  const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
+  ctx.precompile = (obj, soon = false) => {
+    const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
+    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? Promise.all([renderer.compileAsync(obj, camera, scene), compileShadows(renderer, obj, camera, scene)]).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
   // Shader pre-warm stand-ins (packs.json prewarm, tools/assets/packs.mjs): one per shader variant of the materials
   // that only appear after the start (near tree LODs, airport buildings, parked-aircraft LODs, landmark LODs), on a
@@ -38,7 +55,14 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // release the programs).
   let prewarmGroup = null, prewarmMake = null, prewarmTimer = 0;
   const prewarmLater = [], PREWARM_R = 15000;
-  const prewarmP = packs && packs.prewarm ? loader.loadGLTF(A + packs.prewarm).then((g) => {
+  onProgress(0.05, 'Gökyüzü ve ışık');
+  // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages. Started
+  // here and awaited below, so the prewarm download still overlaps the environment; the stand-ins wait for it (the
+  // bridge night materials need ctx.nightK).
+  const environmentP = createEnvironment(ctx).then((e) => { ctx.nightK = e.night; return e; });
+  const prewarmP = packs && packs.prewarm ? loader.loadGLTF(A + packs.prewarm).then(async (g) => {
+    await environmentP;
+    const nightBridge = bridgeNightEnabled(ctx);
     const group = new THREE.Group();
     group.name = 'prewarm';
     // drawn (as zero-area triangles) only while the loading screen is up, so the pre-warm frame also links their
@@ -65,7 +89,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       else if (x.prewarm === 'agent') m = inst(o.geometry, o.material, false);                             // airports_props.js NearSet
       else if (x.prewarm === 'landmark') {
         m = x.instanced ? inst(o.geometry, o.material, false) : new THREE.Mesh(o.geometry, o.material);
-        prepareLandmarkStandIn(m, x.lod | 0, shadowsOn && !x.noShadow);
+        prepareLandmarkStandIn(m, x.lod | 0, shadowsOn && !x.noShadow, nightBridge);
       } else m = new THREE.Mesh(o.geometry, o.material);   // airport buildings: merged plain meshes
       if (x.prewarm !== 'landmark') { m.castShadow = true; m.receiveShadow = true; }
       m.frustumCulled = false;
@@ -86,8 +110,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     scene.add(group);
   }).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[world] prewarm stand-ins unavailable', e && e.message); }) : null;
   if (prewarmP) prewarmP.catch(() => {});
-  onProgress(0.05, 'Gökyüzü ve ışık');
-  const environment = await createEnvironment(ctx);
+  const environment = await environmentP;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
   const terrain = await createTerrain(ctx);
   scene.add(terrain.object);
@@ -96,6 +119,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // the three layers are independent once the terrain exists: their index / manifest / atlas downloads run in parallel
   // (they used to wait for each other); scene and hit-test order stay airports, city, landmarks
   const steps = [['Havalimanları', createAirports], ['Şehir', createCity], ['Simge yapılar', createLandmarks]];
+  // map experiment G3 (?map=ist&mapexp=g3): Google Photorealistic 3D Tiles, alone (mapexp_g3.js)
+  // (Google's terms: their content is never drawn together with another map, so G3 builds no other layer; the terrain
+  // stays loaded but hidden for the ground height)
+  if (G3 && map && map.id === 'ist') steps.splice(0, steps.length, ['Google 3D', (c) => import('./mapexp_g3.js').then((m) => m.createG3Tiles(c))]);
   let made = 0;
   const pendingLabel = () => (steps.find((st) => !st.done) || steps[steps.length - 1])[0];
   onProgress(0.3, steps.map((st) => st[0]).join(', '));
@@ -115,6 +142,16 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   }));
   const layers = built.filter(Boolean);
   for (const l of layers) scene.add(l.object);
+  // night (environment.js night factor), set explicitly: the city's window lights, the landmark lamps and glows, the
+  // airport lights (setDaylight). Not from a light search: at night the sun's intensity is 0 and the moon light would
+  // be taken for the sun (a +35° "sun": airport lights at half, landmark lamps off). Day: the layers' own automatic.
+  if (environment.night > 0) {
+    for (const l of layers) {
+      if (l.setNight) l.setNight(environment.night);
+      if (l.setDaylight) l.setDaylight(1 - environment.night);
+    }
+  }
+  for (const l of layers) if (l.hideOthers) l.hideOthers([terrain.object, ...layers.map((o) => o.object)]);
   // readiness of the start area: progress = parts done (terrain + each layer)
   const parts = [['Arazi', terrain.ready], ...layers.map((l, k) => [steps[built.indexOf(l)][0], l.ready])];
   let readyN = 0;
@@ -126,66 +163,20 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  // runway rectangles for isOnRunway
-  const rects = [];
-  for (const apt of runways.airports) for (const r of apt.runways) {
-    const [a, b] = r.ends;
-    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-    rects.push({ ax: a.x, az: a.z, ux: dx / len, uz: dz / len, len, half: r.width / 2, airport: apt.icao, id: r.id });
-  }
-
-  const spanScratch = { bottom: -Infinity, top: -Infinity };
-  let updateTime = 0;
+  let updateTime = 0, sweepIn = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
+  const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
+    slowLine: ctx.slowLine,
     runways, landmarks, region, environment, terrain, layers,
-    towers: layers.flatMap((l) => l.towers || []),   // control-tower cab eye points (airports layer) for the tower camera
+    towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
     sunDirection: environment.sunDirection,
     /** Apply a src/core/quality.js preset to every part that supports it (CONTRACTS-SF.md §8). */
     setQuality(q) {
       ctx.quality = q;
-      for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
+      for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
     },
-    getGroundHeight: (x, z) => terrain.getHeight(x, z),
-    isWater: (x, z) => terrain.isWater(x, z),
-    runwayAt(x, z) {
-      for (const r of rects) {
-        const px = x - r.ax, pz = z - r.az;
-        const along = px * r.ux + pz * r.uz;
-        if (along < 0 || along > r.len) continue;
-        if (Math.abs(px * -r.uz + pz * r.ux) <= r.half) return r;
-      }
-      return null;
-    },
-    isOnRunway(x, z) { return this.runwayAt(x, z) !== null; },
-    getObstacleHeight(x, z) {
-      let h = -Infinity;
-      for (const l of layers) { const v = l.heightAt(x, z); if (v > h) h = v; }
-      return h;
-    },
-    /**
-     * Vertical extent of the obstacles above (x, z): { bottom, top }. Solid obstacles (buildings, towers) have
-     * bottom = -Infinity; bridge decks report their underside as bottom so flying under them is not a pull-up.
-     */
-    getObstacleSpan(x, z, out = { bottom: -Infinity, top: -Infinity }) {
-      let solidTop = -Infinity, spanTop = -Infinity, spanBottom = Infinity;
-      for (const l of layers) {
-        if (l.spanAt) {
-          const s = l.spanAt(x, z, spanScratch);
-          if (Number.isFinite(s.bottom)) { if (s.top > spanTop) { spanTop = s.top; spanBottom = s.bottom; } }
-          else if (s.top > solidTop) solidTop = s.top;
-        } else {
-          const t = l.heightAt(x, z);
-          if (t > solidTop) solidTop = t;
-        }
-      }
-      if (spanTop === -Infinity || solidTop >= spanTop) { out.bottom = -Infinity; out.top = solidTop; }
-      else { out.bottom = Math.max(spanBottom, solidTop); out.top = spanTop; }
-      return out;
-    },
-    hitTest(x, y, z, r) {
-      for (const l of layers) { const hit = l.hitTest(x, y, z, r); if (hit) return hit; }
-      return null;
-    },
+    // the sim's queries (src/sim/world-query.js: the same composition answers in the sim worker's world mirror)
+    ...composeQueries(terrain, layers, runways),
     /** The first playable frame is on screen (main.js, after the loading screen): post-start streaming may begin, at once
      *  or `delayS` seconds later (main.js: WebKit phones / tablets, see there). */
     setPlayable(delayS = 0) { if (delayS > 0) ctx.playableAt = performance.now() + delayS * 1000; else ctx.playable = true; },
@@ -197,6 +188,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         else if ((typeof window !== 'undefined' && window.__game && window.__game.readyAt) || updateTime > 4) ctx.playable = true;
       }
       if (ctx.playable && prewarmGroup && prewarmGroup.visible) prewarmGroup.visible = false;
+      if (ctx.playable && queue && (sweepIn -= dt) <= 0) {   // (programs linked behind the loading screen or by a layer itself, not drawn yet)
+        sweepIn = 1;
+        queue.sweep();
+      }
       // remaining stand-ins: one at a time when the camera gets within 20 km of a landmark they stand in for
       if (ctx.playable && prewarmLater.length && (prewarmTimer -= dt) <= 0) {
         prewarmTimer = 2;
@@ -205,6 +200,9 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       }
       environment.update(dt, cam);
       terrain.update(dt, cam);
+      // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
+      if (ctx.playable && shipsWanted) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
+      if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },
   };

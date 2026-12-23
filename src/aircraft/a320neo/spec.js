@@ -4,16 +4,18 @@ const KT = 0.514444;
 
 const AIRLINER_THRUST = {
   // max (TOGA / MCT / climb) thrust lapse, fraction of SL static rated thrust; rows = altitude (m), cols = Mach
+  // From M 0.4 up the values are the max climb rating that gives the published climb table (FCOM all-engine rate of climb,
+  // 250 / 300 kt / M.78, 65 and 75 t); M 0 and 0.2 are take-off thrust.
   alt: [0, 1500, 3000, 6000, 9000, 11000, 12500],
   mach: [0, 0.2, 0.4, 0.6, 0.8, 0.9],
   v: [
-    [1.00, 0.87, 0.77, 0.70, 0.64, 0.61],
-    [0.90, 0.79, 0.70, 0.64, 0.59, 0.57],
-    [0.78, 0.69, 0.62, 0.57, 0.53, 0.51],
-    [0.60, 0.535, 0.485, 0.45, 0.42, 0.41],
-    [0.40, 0.355, 0.325, 0.30, 0.28, 0.27],
-    [0.31, 0.275, 0.25, 0.228, 0.215, 0.207],
-    [0.25, 0.22, 0.20, 0.185, 0.172, 0.168],
+    [1.00, 0.87, 0.57, 0.518, 0.474, 0.451],
+    [0.9, 0.79, 0.518, 0.474, 0.437, 0.422],
+    [0.78, 0.69, 0.459, 0.422, 0.392, 0.377],
+    [0.6, 0.535, 0.349, 0.324, 0.302, 0.295],
+    [0.4, 0.355, 0.26, 0.24, 0.224, 0.216],
+    [0.31, 0.275, 0.24, 0.219, 0.206, 0.199],
+    [0.25, 0.22, 0.194, 0.179, 0.167, 0.163],
   ],
 };
 
@@ -38,15 +40,15 @@ export default {
     CLmax: 1.52, CLmaxMach: { x: [0.25, 0.4, 0.55, 0.7, 0.8, 0.9], y: [1, 0.93, 0.8, 0.64, 0.55, 0.46] },
     stallRound: 2.0, postStallDrop: 2.5, CLmin: -0.75, CD90: 1.7,
     CD0: 0.019, oswald: 0.82, KMach: { x: [0.6, 0.78, 0.9], y: [1, 1.05, 1.15] }, mdd: 0.80,
-    gearCD: 0.018, spoilerCD: 0.10, spoilerCL: 0.9, groundEffectLift: 0.1,
+    gearCD: 0.018, spoilerCD: 0.10, spoilerCL: 0.9, groundEffectLift: 0.13,
     speedbrakeCD: 0,              // no separate board: the in-flight speedbrake drag is the spoilers' (see speedbrakeMax)
     Cm0: 0.05, Cmalpha: -1.1, Cmq: -22, Cmde: 0.5, CmStall: -0.6,
-    Clb: -0.12, Clp: -0.45, Clr: 0.12, Clda: 0.075, rollQref: 9000, Cldr: 0.008,
+    Clb: -0.12, Clp: -0.45, Clr: 0.12, Clda: 0.075, rollQref: 9000, Cldr: -0.008,   // < 0: right rudder (+) rolls left (fin above the CG)
     Cnb: 0.13, Cnr: -0.20, Cnp: -0.04, Cndr: 0.07, Cnda: -0.005,
     CYb: -0.9, CYdr: 0.18,
   },
 
-  // ---- high lift: real A320 detents (slats° / flaps°: 0/0, 18/0, 18/10, 22/15, 22/20, 27/35) ----
+  // ---- high lift: real A320 detents (slats° / flaps°: 0/0, 18/0, 18/10, 22/15, 22/20, 27/40: EASA TCDS A.064, LEAP-1A) ----
   flapDetents: [
     { label: '0', value: 0, slats: 0, dCL: 0, dCLmax: 0, dCD: 0, dCm: 0, vfe: 0, time: 0 },
     { label: '1', value: 0, slats: 0.67, dCL: 0.02, dCLmax: 0.33, dCD: 0.004, dCm: 0, vfe: 230 * KT, time: 7 },
@@ -74,6 +76,7 @@ export default {
   // ---- engines: 2 x CFM LEAP-1A26, 120.6 kN (27,120 lbf) ----
   engine: {
     thrust: 120600, dry: AIRLINER_THRUST,
+    mct: 1.13,        // one engine out: maximum continuous thrust instead of the climb rating (estimate: about 3 % more N1)
     idle: 0.05, idleMach: 0.6, idleFloor: 0.02, thrustExp: 1.5,
     n1Idle: 0.21, n1Max: 1.0, accel: [0.07, 0.30], decel: [0.12, 0.35],   // idle → 95 % thrust ≈ 5.6 s
     tsfc: 8.5e-6, tsfcMach: 1.22, ffIdle: 0.04,                          // 0.30 lb/lbf/h static, ~0.51 cruise
@@ -83,7 +86,7 @@ export default {
 
   // ---- landing gear (wheelbase 12.64 m, track 7.59 m) ----
   gear: {
-    staticCompression: 0.25, bumpStop: 0.35, stroke: 0.45, damping: 0.7, extendTime: 10, retractTime: 8,
+    staticCompression: 0.25, bumpStop: 0.35, stroke: 0.45, damping: 0.7, extendTime: 17, retractTime: 13,
     steerMax: 75, steerPedal: 6, rollingFriction: 0.015, rollingFrictionGrass: 0.05, brakeFriction: 0.4,
     lateralFriction: 0.7, breakaway: 0.015, maxSink: 4.0,
   },
@@ -118,7 +121,7 @@ export default {
     rudderLimiter: [160 * KT, 380 * KT, 0.14],
   },
   limits: { vmo: 350 * KT, mmo: 0.82, vle: 280 * KT, vlo: 250 * KT, nMax: 2.5 },
-  autopilot: { vsMax: 12, bankMax: 25, rollRate: 5, appFlap: 4, flareHeight: 15, flareSink: 0.45, flareTau: 3.2, retardHeight: 6 },
+  autopilot: { vsMax: 12, bankMax: 25, rollRate: 5, appFlap: 4, brakeFlap: 4, brakePlay: 0.3, flareHeight: 15, flareSink: 0.45, flareTau: 3.2, retardHeight: 6 },
   autobrake: { landing: 'MED', decel: { LO: 1.7, MED: 3.0 } },
 
   // ---- performance / reference speeds (IAS, m/s, at vSpeedMass) ----

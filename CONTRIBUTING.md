@@ -20,7 +20,7 @@ For anything bigger than a small fix, open an issue first so we can agree on the
 
 ## Setting up
 
-You need Node.js 22 or newer and git. The game code is plain ES modules served as they are: there is no build step for
+You need Node.js 22.15 or newer and git (tests/runtime-wiring.test.mjs needs `module.registerHooks`; older Node skips it). The game code is plain ES modules served as they are: there is no build step for
 development.
 
 ```sh
@@ -31,7 +31,7 @@ npm install
 
 The game assets (about 2.8 GB of models, textures, map tiles and sounds) are not in git. Get them in one of two ways:
 
-- **The asset pack** (recommended for regular work): `node tools/assets/fetch_pack.mjs` downloads the trademark-free
+- **The asset pack** (recommended for regular work): `node tools/assets/fetch_pack.mjs` downloads the
   asset pack from the repository's GitHub Releases and verifies it. Then run `node tools/serve.mjs`.
 - **On demand, for a fast start:** `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches each file the
   game asks for from the live site, once, and caches it in `.cache/assets/`. Please keep it to normal play and
@@ -146,7 +146,8 @@ with integrated graphics. A change that is fine on a desktop GPU can make the ga
   export PERF_BASE=http://localhost:5173/         # the tools default to :5195, a clean worktree of the baseline
   node tools/perf/matrix.mjs --profiles phone-cpu4,tablet-webkit,laptop-igpu --maps sf,ist   # device matrix
   node tools/perf/soak.mjs --map ist --profile phone-cpu4                                    # 10-minute flight
-  node tools/perf/ab.mjs --variants "…"           # interleaved A/B of two variants (see its header)
+  node tools/perf/ab.mjs --config plan.json     # paired, interleaved A/B with a pre-registered rule (see its header)
+  node tools/perf/ab-parked.mjs --variants "…"   # A/B of variants in one browser, parked pages (see its header)
   ```
 
   Compare against a baseline served from a clean worktree of the commit before your change (plan.md §9 shows how).
@@ -218,13 +219,13 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) repeats this:
 
 Katkın için teşekkürler! Kısaca:
 
-- **Kurulum:** Node.js 22+, sonra `npm install`. Oyun dosyaları git'te değildir: `node tools/assets/fetch_pack.mjs`
-  markasız varlık paketini GitHub Releases'tan indirip doğrular, ardından `node tools/serve.mjs` çalıştır. Hızlı
+- **Kurulum:** Node.js 22.15+ (tests/runtime-wiring.test.mjs `module.registerHooks` ister; eski Node bu dosyayı atlar), sonra `npm install`. Oyun dosyaları git'te değildir: `node tools/assets/fetch_pack.mjs`
+  varlık paketini GitHub Releases'tan indirip doğrular, ardından `node tools/serve.mjs` çalıştır. Hızlı
   başlangıç için `node tools/serve.mjs --assets-from https://fs.erenailab.com` yalnızca oyunun istediği dosyaları
   canlı siteden bir kez indirir; toplu indirme yapma lütfen. Adres: http://localhost:5173/.
 - **DCO:** Her commit'i `git commit -s` ile imzala. Böylece katkıyı proje lisanslarıyla gönderme hakkın olduğunu
   onaylarsın. E-posta adresini gizli tutmak için GitHub'ın noreply adresini kullanabilirsin.
-- **Lisans:** Kod Apache-2.0, kendi yaptığın varlık dosyaları CC BY 4.0 (proje bunları CC BY-NC 4.0 lisanslı, markasız
+- **Lisans:** Kod Apache-2.0, kendi yaptığın varlık dosyaları CC BY 4.0 (proje bunları CC BY-NC 4.0 lisanslı
   görsel/ses paketinde senin adınla dağıtır), `data/` altındaki harita verisi ODbL. Bir modeli ya da sesi değiştirmek
   için çoğu zaman onu üreten betiği değiştirmek yeterlidir.
 - **Kod stili:** Çevredeki koda uy. Oyuncunun gördüğü metinler doğru Türkçe karakterlerle (ç, ğ, ı, İ, ö, ş, ü)

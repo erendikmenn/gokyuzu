@@ -44,6 +44,17 @@ TR = {  # Turkish names used by collisions
 }
 
 
+def end_glideslope(end):
+    """Approach angle (deg) of a runways.json end: its optional `glideslope` when finite and 2.5-4.5, else 3.0 (the
+    rule of src/flight/fixedwing-autopilot.js endGlideslopeDeg and the Rust runway_ends_from_json). Only a JSON number
+    counts: a string such as "3.5" or a boolean is not a glide slope there (Number.isFinite / as_f64), so not here."""
+    g = end.get('glideslope')
+    if isinstance(g, bool) or not isinstance(g, (int, float)):
+        return 3.0
+    g = float(g)
+    return g if math.isfinite(g) and 2.5 <= g <= 4.5 else 3.0
+
+
 def nz_ident(ident, keep_zero):
     return ident if keep_zero else ident.lstrip('0')
 
@@ -57,8 +68,9 @@ class Airport:
         self.origin = (round(c['x']), round(c['z']))
         self.elev = self.apt['elevation']
         self.rf = [RunwayFrame(r) for r in self.apt['runways']]
-        self.surf = {k: Mesh(('e',) if k == 'runway' else ()) for k in ('runway', 'blast', 'shoulder', 'taxiway', 'apron', 'pad')}
+        self.surf = {k: Mesh(('e',) if k in ('runway', 'runway2') else ()) for k in ('runway', 'runway2', 'blast', 'shoulder', 'taxiway', 'apron', 'pad', 'road')}
         self.marks = Mesh(('c', 'e'))
+        self.white = []          # painted runway markings, as polygons
         self.lights = []
         self.als = []            # approach light stations (structures)
         self.buildings = []      # dicts
@@ -85,11 +97,19 @@ class Airport:
             s, t = rf.st(x, z)
             return (t, s, s - dispA, rf.L - s - dispB)
         self.marks.add_polygon(poly, c=cls, e=ef)
+        if cls == WHITE:
+            self.white += polys_of(poly)
 
     def light(self, x, z, h, typ, hdg=None, param=0.0, mode=M_GROUND):
         self.lights.append((float(x), float(z), float(h), typ, float('nan') if hdg is None else float(hdg), float(param), mode))
 
     def end_cfg(self, ident):
+        """Per-end lighting / marking config: disp (m), als ('ALSF2' | 'MALSR' | ICAO Annex 14 'CALVERT' | 'SIMPLE'),
+        als_len (m, cuts the ALS short), als_flash (sequenced flashers, default True), vasis (three-bar VASIS on both
+        sides instead of a PAPI), lit (False: a runway without any lights, either end counts for both), als_side_rows (ALSF-2 red side rows, default True), ils (LOC / GP masts, default = has an ALS), papi ('L' | 'R'),
+        papi_angle (deg, default the runways.json end's `glideslope` when finite and 2.5-4.5, else 3.0), papi_s (m past
+        the threshold, 330), gp_side ('L' | 'R', default opposite the PAPI), tdz, cl (centreline lights, default True;
+        False on either end drops them for the runway), thr_lights, designation, marking, blast."""
         return self.cfg['ends'].get(ident, {})
 
     # ------------------------------------------------------------ runways
@@ -113,11 +133,12 @@ class Airport:
             def ef(x, z, rf=rf, dA=dA, dB=dB):
                 s, t = rf.st(x, z)
                 return (t, s, s - dA, rf.L - s - dB)
-            add_draped(self.surf['runway'], surf, cell=cfg.get('cell', 30.0), e=ef)
+            add_draped(self.surf[cfg.get('runway_layer', {}).get(rf.id, 'runway')], surf, cell=cfg.get('cell', 30.0), e=ef)
             # --- markings (clip region for secondary runways: dominant runway rectangles + 1 m)
             mclip = clip.buffer(1.0) if clip is not None else None
             self._runway_markings(rf, cA, cB, dA, dB, keep0, mclip)
-            self._runway_lights(rf, A, B, cA, cB, dA, dB, clip)
+            if cA.get('lit', True) and cB.get('lit', True):
+                self._runway_lights(rf, A, B, cA, cB, dA, dB, clip)
             dominant.append(poly)
             all_rw.append(poly)
             # blast pads / stopways
@@ -280,9 +301,10 @@ class Airport:
                 self.light(x, z, 0.35, L_EDGE_Y if (L - s) < 610 and s > dA else L_EDGE_WD, hB)
                 self.light(x, z, 0.35, L_EDGE_Y if s < 610 and (L - s) > dB else L_EDGE_WD, hA)
                 self.fixtures.append((x, z, 0))
-        # centreline lights every 15 m (offset 0.6 m), colour coded by distance remaining
+        # centreline lights every 15 m (offset 0.6 m), colour coded by distance remaining; precision runways >= 44 m
+        # wide unless an end says `cl: False` (runway-level: the AIP lists RCL per runway, both ends agree)
         prec = self.cfg.get('marking', 'P') == 'P'
-        if prec and rf.w >= 44:
+        if prec and rf.w >= 44 and cA.get('cl', True) and cB.get('cl', True):
             n = int(L // 15.24)
             for k in range(1, n):
                 s = k * 15.24 + (L - n * 15.24) / 2
@@ -335,19 +357,38 @@ class Airport:
             if c.get('papi'):
                 side = -1 if c['papi'] == 'L' else 1
                 s = disp + c.get('papi_s', 330.0)
-                for j, ang in enumerate((3.5, 3.17, 2.83, 2.5)):
+                # unit angles around the approach angle (3.0 -> 3.5 / 3.17 / 2.83 / 2.5): the end's `papi_angle`, else
+                # its runways.json `glideslope` (same rule as JS endGlideslope / Rust: finite and 2.5-4.5), else 3.0
+                pa = float(c['papi_angle']) if 'papi_angle' in c else end_glideslope(end)
+                for j, ang in enumerate((pa + 0.5, pa + 0.17, pa - 0.17, pa - 0.5)):
                     x, z = ef.P(s, side * (hw + 15.0 + 9.0 * j))
                     self.light(x, z, 0.9, L_PAPI, facing, ang)
                     self.papi_units.append((x, z, facing))
+            if c.get('vasis'):
+                # VASIS: wing bars of three units on both sides; each bar is white above its own angle, red below it
+                # (between the two angles: red over white, on the slope)
+                pa = end_glideslope(end)
+                for s, ang in ((disp + 150.0, pa - 0.25), (disp + 360.0, pa + 0.25)):
+                    for sg in (1, -1):
+                        for j in range(3):
+                            x, z = ef.P(s, sg * (hw + 15.0 + 4.5 * j))
+                            self.light(x, z, 0.9, L_PAPI, facing, ang)
+                            self.papi_units.append((x, z, facing))
             als = c.get('als')
             if als:
-                self._als(ef, rf, disp, als, facing, end.get('elevation'))
+                self._als(ef, rf, disp, als, facing, end.get('elevation'), length=c.get('als_len'),
+                          side_rows=c.get('als_side_rows', True), flash=c.get('als_flash', True))
+            if c.get('ils', bool(als)):
                 # ILS: localizer array beyond the far (stop) end on the centreline, glideslope mast beside the TDZ
+                # (`ils`: default = the end has an ALS; False keeps the ALS without LOC / GP masts)
                 far = EndFrame(rf, 1 - which)
                 lx, lz = far.P(-(self.cfg.get('loc_dist', 300.0)), 0.0)
                 self.structures.append({'kind': 'localizer', 'x': round(lx - self.origin[0], 2), 'z': round(lz - self.origin[1], 2),
                                         'h': round(h_land % 360, 2), 'w': 42.0 if rf.w > 50 else 30.0})
-                side = 1 if c.get('papi', 'L') == 'L' else -1          # glideslope opposite the PAPI
+                if c.get('gp_side'):                                    # 'L' / 'R' (AIP GP antenna side)
+                    side = -1 if c['gp_side'] == 'L' else 1
+                else:
+                    side = 1 if c.get('papi', 'L') == 'L' else -1      # default: glideslope opposite the PAPI
                 gx, gz = ef.P(disp + 300.0, side * (hw + 120.0))
                 self.structures.append({'kind': 'glideslope', 'x': round(gx - self.origin[0], 2), 'z': round(gz - self.origin[1], 2),
                                         'h': round(h_land % 360, 2)})
@@ -356,17 +397,32 @@ class Airport:
     fixtures = []
     papi_units = []
 
-    def _als(self, ef, rf, disp, kind, facing, end_elev=None):
+    def _als(self, ef, rf, disp, kind, facing, end_elev=None, length=None, side_rows=True, flash=True):
         """Approach lighting system measured from the landing threshold (s = disp) outward (s decreasing).
-        end_elev: the runway end's own elevation where runways.json has one (sloped runways), else the airport's."""
+        end_elev: the runway end's own elevation where runways.json has one (sloped runways), else the airport's.
+        length (m, the end's `als_len`): stations and flashers farther out are left out (both layouts reach 2400 ft =
+        731.5 m; a longer value changes nothing). side_rows (`als_side_rows`): False drops the ALSF-2 red side rows
+        (barrette CAT I layouts). flash: False drops the sequenced flashers.
+        CALVERT (ICAO Annex 14 distance coded centre line): 30 m stations to 900 m with one, two, three lights in the
+        inner, middle and outer 300 m, crossbars at 150 / 300 / 450 / 600 / 750 m whose ends lie on two lines that meet
+        the centre line 300 m inside the threshold (30 m wide at 300 m). SIMPLE: 60 m stations to 420 m, one 30 m
+        crossbar at 300 m."""
         y = (self.elev if end_elev is None else end_elev) + 0.6
         st = []
+        if kind in ('CALVERT', 'SIMPLE'):
+            return self._als_icao(ef, disp, kind, facing, y, length, flash)
         if kind == 'ALSF2':
             stations = [k * 100 for k in range(1, 25)]
             flashers = [d for d in stations if d >= 1000]
         else:   # MALSR / SSALR
             stations = [k * 200 for k in range(1, 8)]
             flashers = [1600, 1800, 2000, 2200, 2400]
+        if length is not None:
+            stations = [d for d in stations if d * FT <= length]
+            flashers = [d for d in flashers if d * FT <= length]
+        if not flash:
+            flashers = []
+        rows = kind == 'ALSF2' and side_rows
         for d_ft in stations:
             s = disp - d_ft * FT
             ypos = y + max(0.0, d_ft * FT * 0.004)
@@ -382,7 +438,7 @@ class Airport:
                     for j in range(4):
                         lights.append((sg * (4.6 + 1.52 * j), L_APP_W))
                 width = 2 * (4.6 + 1.52 * 3) + 1
-            if kind == 'ALSF2' and d_ft <= 900:
+            if rows and d_ft <= 900:
                 for sg in (1, -1):
                     for j in range(3):
                         lights.append((sg * (10.97 + 1.52 * j), L_APP_R))
@@ -393,7 +449,7 @@ class Airport:
             on_pavement = s > 0
             st.append({'x': round(x - self.origin[0], 2), 'z': round(z - self.origin[1], 2), 'y': round(ypos, 2),
                        'w': round(width, 1), 'h': round(facing, 2), 'pave': on_pavement,
-                       'side': 1 if (kind == 'ALSF2' and d_ft <= 900) else 0})
+                       'side': 1 if (rows and d_ft <= 900) else 0})
         n = len(flashers)
         for i, d_ft in enumerate(sorted(flashers, reverse=True)):
             s = disp - d_ft * FT
@@ -404,9 +460,42 @@ class Airport:
                 st.append({'x': round(x - self.origin[0], 2), 'z': round(z - self.origin[1], 2), 'y': round(ypos, 2), 'w': 1.0,
                            'h': round(facing, 2), 'pave': False, 'side': 0})
         # catwalk from the runway end to the farthest station
-        far = max(stations + flashers) * FT
+        far = max(stations + flashers, default=0) * FT
         a = ef.P(-2.0, 0.0)
         b = ef.P(disp - far, 0.0)
+        self.als.append({'stations': st, 'walk': [round(a[0] - self.origin[0], 2), round(a[1] - self.origin[1], 2),
+                                                  round(b[0] - self.origin[0], 2), round(b[1] - self.origin[1], 2)],
+                         'y': round(y - 0.9, 2)})
+
+    def _als_icao(self, ef, disp, kind, facing, y, length, flash):
+        step, reach = (30.0, length or 900.0) if kind == 'CALVERT' else (60.0, length or 420.0)
+        st = []
+        for k in range(1, int(reach / step + 0.01) + 1):
+            d = k * step
+            if kind == 'CALVERT':
+                n = 1 if d <= 300 else 2 if d <= 600 else 3
+                bar = 30.0 * (d + 300.0) / 600.0 if d % 150 == 0 and d < 900 else 0.0
+            else:
+                n, bar = 1, 30.0 if d == 300 else 0.0
+            ts = [1.5 * (j - (n - 1) / 2) for j in range(n)]
+            if bar:
+                m = int(bar / 2 // 2.7)
+                ts += [sg * (bar / 2 - 2.7 * j) for sg in (1, -1) for j in range(m) if bar / 2 - 2.7 * j > 1.5 * n / 2 + 1]
+            ypos = y + d * 0.004
+            for t in ts:
+                x, z = ef.P(disp - d, t)
+                self.light(x, z, ypos, L_APP_W, facing, 0.0, M_MAX)
+            x, z = ef.P(disp - d, 0.0)
+            st.append({'x': round(x - self.origin[0], 2), 'z': round(z - self.origin[1], 2), 'y': round(ypos, 2),
+                       'w': round(bar or 1.5 * n, 1), 'h': round(facing, 2), 'pave': disp - d > 0, 'side': 0})
+        if not st:
+            return
+        if flash and kind == 'CALVERT':
+            far = [k * step for k in range(int(reach / step + 0.01), 0, -1) if k * step >= 300]
+            for i, d in enumerate(far):
+                x, z = ef.P(disp - d, 0.0)
+                self.light(x, z, y + d * 0.004 + 0.4, L_SFL, facing, i / len(far), M_MAX)
+        a, b = ef.P(-2.0, 0.0), ef.P(disp - len(st) * step, 0.0)
         self.als.append({'stations': st, 'walk': [round(a[0] - self.origin[0], 2), round(a[1] - self.origin[1], 2),
                                                   round(b[0] - self.origin[0], 2), round(b[1] - self.origin[1], 2)],
                          'y': round(y - 0.9, 2)})
@@ -436,6 +525,8 @@ class Airport:
         rw_sh = unary_union([rw, bl]).buffer(7.5, cap_style='flat', join_style='mitre')
         tw_sh = taxi_area.buffer(7.0, quad_segs=4)
         shoulder = unary_union([rw_sh, tw_sh]).difference(paved)
+        if self.cfg.get('city') is not None:                       # (houses of the city beside an old taxiway stand on the grass)
+            shoulder = shoulder.difference(self.cfg['city'].buffer(1.5))
         self.paved = paved
         self.taxi_area = taxi_area
         self.apron = apron
@@ -470,6 +561,8 @@ class Airport:
                     cl = LineString([tuple(rf.P(-50, 0)), tuple(rf.P(rf.L + 50, 0))])
                     if cut.distance(cl) < 3.5:
                         cut = cut.difference(cl.buffer(3.0, cap_style='flat'))
+                if self.cfg.get('line_gaps') and self.white:      # interrupted 0.9 m before the threshold bars, numbers, edge line
+                    cut = cut.difference(unary_union([p for p in self.white if p.distance(cut) < 1]).buffer(0.9))
                 for piece in lines_of(cut):
                     if piece.length > 3:
                         cl_polys.append(piece.buffer(0.15, cap_style='flat', join_style='round'))
@@ -482,7 +575,7 @@ class Airport:
                 cl_polys.append(part.buffer(0.15, cap_style='flat', join_style='round'))
         self.mark(unary_union(cl_polys), YELLOW)
         # taxiway centreline lights (green, 30 m) and edge lights (blue, ~50 m on the taxiway edge)
-        for part, w, ref in self.twy_cl:
+        for part, w, ref in self.twy_cl if self.cfg.get('taxi_cl_lights', True) else ():
             if part.intersects(apron) and part.difference(apron.buffer(-5)).length < 5:
                 continue      # taxilanes inside aprons: no centreline lights
             L = part.length
@@ -492,7 +585,7 @@ class Airport:
                 if rw.buffer(3).contains(p) or apron.buffer(-3).contains(p):
                     continue
                 self.light(p.x, p.y, 0.05, L_TWY_G)
-        for ring in lines_of(taxi_area.buffer(1.2).boundary):
+        for ring in lines_of(taxi_area.buffer(1.2).boundary) if self.cfg.get('taxi_lights', True) else ():
             seg = ring.difference(unary_union([apron.buffer(6), rw.buffer(10), bl.buffer(10)]))
             for part in lines_of(seg):
                 L = part.length
@@ -664,7 +757,9 @@ class Airport:
         self.mark(text.intersection(self.paved), WHITE)
 
     # ------------------------------------------------------------ stands, gates, jet bridges
-    def build_stands(self, stand_lines, jet_lines, terminals, occupancy=0.72, wide_refs=(), jb_boost=True):
+    def build_stands(self, stand_lines, jet_lines, terminals, occupancy=0.72, wide_refs=(), jb_boost=True, idle=None):
+        """idle: area (local m) whose stands stay empty (LTBA: the disused passenger terminals' aprons); decided after
+        the random draw, so every other stand keeps its occupancy."""
         term = unary_union(terminals) if terminals else Polygon()
         jet_ends = []
         for ln, tags, wid in jet_lines:
@@ -680,7 +775,7 @@ class Airport:
             p0, p1 = Point(c[0]), Point(c[-1])
             d0, d1 = p0.distance(term), p1.distance(term)
             # nearest jet bridge end
-            if d0 < d1:
+            if d0 < d1 and not tags.get('oriented'):
                 c = c[::-1]
             end = np.array(c[-1])
             lc = LineString(c)
@@ -709,7 +804,7 @@ class Airport:
             else:
                 nn = 99
             ref = s['ref']
-            wide = nn > 60 or any(ref.startswith(w) for w in wide_refs)
+            wide = nn > self.cfg.get('wide_min', 60) or any(ref.startswith(w) for w in wide_refs)
             s['cls'] = 'wide' if wide else 'narrow'
             if nn < 30 or s['dist_term'] > 120:
                 s['cls'] = 'remote' if nn >= 30 else 'small'
@@ -761,6 +856,10 @@ class Airport:
                 for k in ((a, b) if D[a, b] >= 36 else (a,)):
                     stops[members[k]]['occ'] = True
                     stops[members[k]]['cls'] = 'narrow'
+        if idle is not None and not idle.is_empty:
+            for s in stops:
+                if idle.contains(Point(*s['p'])):
+                    s['occ'] = False
         for i, s in enumerate(stops):
             has_jb = any(jb['stand'] is s for jb in jet_ends)
             hdg = (math.degrees(math.atan2(s['d'][0], -s['d'][1]))) % 360
@@ -817,7 +916,9 @@ class Airport:
                  'poly': [[round(x - self.origin[0], 2), round(z - self.origin[1], 2)] for x, z in list(p.exterior.coords)[:-1]],
                  'holes': [[[round(x - self.origin[0], 2), round(z - self.origin[1], 2)] for x, z in list(r.coords)[:-1]] for r in p.interiors]}
             # oriented bounding box: [cx, cz, L (long side), W, heading of the long axis (deg)]
-            mrr = p.minimum_rotated_rectangle
+            # Axis-aligned rectangles are already minimal. GEOS can emit
+            # divide-by-zero warnings for a vertical edge in oriented_envelope.
+            mrr = p if len(p.exterior.coords) == 5 and p.equals(p.envelope) else p.minimum_rotated_rectangle
             cc = list(mrr.exterior.coords)[:4]
             e0 = np.subtract(cc[1], cc[0]); e1 = np.subtract(cc[2], cc[1])
             if np.linalg.norm(e1) > np.linalg.norm(e0):
@@ -997,7 +1098,16 @@ def osm_airport(icao, cfg):
     jets = list(osm.lines(el, lambda t: t.get('aeroway') == 'jet_bridge'))
     if cfg.get('extra_jets'):          # İstanbul: bridges derived from the terminal's fixed links + stands
         jets += cfg['extra_jets'](el, terms, stands, jets)
-    ap.build_stands(stands, jets, terms, wide_refs=cfg.get('wide_refs', ()), jb_boost=cfg.get('jb_boost', True))
+    idle = None
+    if cfg.get('idle_areas'):
+        # aprons whose stands stay empty: idle_areas [(pred(tags, osm id), buffer m), ...] minus idle_keep (same form:
+        # parts of those aprons that keep their parked aircraft)
+        apr = [(g, t, i) for g, t, i, ty in osm.polygons(el, lambda t: t.get('aeroway') == 'apron')]
+        idle = unary_union([g.buffer(buf) for pred, buf in cfg['idle_areas'] for g, t, i in apr if pred(t, i)])
+        keep = [g.buffer(buf) for pred, buf in cfg.get('idle_keep', ()) for g, t, i in apr if pred(t, i)]
+        if keep:
+            idle = idle.difference(unary_union(keep))
+    ap.build_stands(stands, jets, terms, wide_refs=cfg.get('wide_refs', ()), jb_boost=cfg.get('jb_boost', True), idle=idle)
     return ap, el
 
 
@@ -1307,7 +1417,9 @@ def ist_tower_models(ap, design=None):
         else:
             fm, dims = IM.generic_tower(f'tower_ist_{len(out)}', c, st['top'])
         st.update({'cab0': dims['cab0'], 'top': dims['top'], 'r': dims['r'],
-                   'collide': [st['x'], st['z'], round(min(dims['r'], 9.0), 2), dims['top']]})
+                   'collide': [st['x'], st['z'], round(dims.get('collide_r', min(dims['r'], 9.0)), 2), dims['top']]})
+        if dims.get('collide_extra'):       # rings off the axis (a flared / leaning shaft, an offset tray): [dx, dz, r, base, top]
+            st['collide_extra'] = [[round(st['x'] + dx, 2), round(st['z'] + dz, 2), r, b0, b1] for dx, dz, r, b0, b1 in dims['collide_extra']]
         out.append(fm)
     return out
 
@@ -1352,6 +1464,15 @@ def build_ltfm():
         'taxi_width': 23.0, 'taxilane_width': 18.0,
         'radius': 5500,
     }
+    # the backup runways 16L/34R and 17R/35L (AIP AD 2.14 / 2.19): barrette CAT I 900 m approach lights without side
+    # rows, TDZ and RCL "-", no ILS -> no TDZ, no centreline lights, no red side rows, no LOC / GP masts (the ALS
+    # stays; its sequenced flashers are kept too). 18/36 are Calvert CAT III in the AIP (drawn as ALSF-2 until the
+    # runtime has a Calvert layout).
+    for e in ('16L', '34R', '17R', '35L'):
+        cfg['ends'][e].update(tdz=False, cl=False, als_side_rows=False, ils=False)
+    # AIP AD 2.19 GP antenna left of the centreline (the default puts the mast opposite the left PAPI, i.e. right)
+    for e in ('34L', '35R', '18'):
+        cfg['ends'][e]['gp_side'] = 'L'
     # RWY 09 (AIP AD 2.14 / ADC): departures only, no approach lights, no PAPI, no threshold lights ("THR LGT NIL");
     # centreline and edge lights, red end lights. The AIP has no "27": that end gets no designator.
     cfg['ends']['09'] = {'thr_lights': False}
@@ -1405,6 +1526,10 @@ def build_ltfm():
     cc = list(mrr.exterior.coords)[:4]
     e = max(((cc[k], cc[k + 1]) for k in range(3)), key=lambda ab: math.dist(*ab))
     rot = math.atan2(-(e[1][1] - e[0][1]), e[1][0] - e[0][0])          # long axis in Blender XY (y = -z)
+    # the outline fixes the axis only up to 180°, which decides the side the wing (and its dark slot) faces: take the
+    # turn that shows the slot rising to the right on the face seen from the south-east apron, as on the Commons photo
+    # 'Istanbul Airport "Lalekule"' (the ref_compare pose ltfm_tower)
+    rot = rot % math.pi
     L2, W2 = math.dist(*e) / 2, min(math.dist(cc[k], cc[k + 1]) for k in range(3)) / 2
     # its elliptical podium (OSM way 572703382, 85.5 x 35.2 m) is part of the model; the tower is centred on it
     pod = None
@@ -1417,9 +1542,11 @@ def build_ltfm():
                math.atan2(-(eb[1][1] - eb[0][1]), eb[1][0] - eb[0][0]),
                (base.centroid.x - twr1.centroid.x, -(base.centroid.y - twr1.centroid.y)))
         remove += [f'{b["kind"]}_{b["id"]}' for b in ap.buildings if b['id'] == 'w572703382']
+        t1 = next(st for st in ap.structures if st.get('name') == 'İstanbul Havalimanı kulesi')
         for b in ap.buildings:
             if b['id'] == 'w572703382':
-                b['h'] = 10.0
+                b['h'] = 12.0                     # = the tulip podium's roof (airports_ist_models.tulip_tower): mesh and collider
+                b['anchor'] = [t1['x'], t1['z']]  # ground from the tower's anchor, as the podium mesh and the rings
     twr2 = next((g for g, t, i, ty in osm.polygons(el, lambda t: t.get('man_made') == 'tower') if i == 596215849), None)
     if twr2 is not None:
         c2 = twr2.centroid
@@ -1443,8 +1570,13 @@ def build_ltfj():
     cfg = {
         'priority': ['06R/24L', '06L/24R'],
         'marking': 'P', 'leading_zero': True,
-        'ends': {'06R': {'als': 'ALSF2', 'papi': 'L', 'tdz': True}, '24L': {'als': 'MALSR', 'papi': 'L', 'tdz': True},
-                 '06L': {'als': 'ALSF2', 'papi': 'L', 'tdz': True}, '24R': {'als': 'MALSR', 'papi': 'L', 'tdz': True}},
+        # AIP AD 2.14: 06R barrette CAT II/III 720 m, 24L barrette CAT II/III 900 m (ALSF-2), 06L / 24R as drawn;
+        # 24R TDZ "-". AIP AD 2.19 GP antenna left on 24R (-144 m) and 24L (-120 m). PAPI angles (06L / 24R / 24L
+        # 3.5 deg) come from the runways.json `glideslope`.
+        'ends': {'06R': {'als': 'ALSF2', 'papi': 'L', 'tdz': True, 'als_len': 720.0},
+                 '24L': {'als': 'ALSF2', 'papi': 'L', 'tdz': True, 'gp_side': 'L'},
+                 '06L': {'als': 'ALSF2', 'papi': 'L', 'tdz': True},
+                 '24R': {'als': 'MALSR', 'papi': 'L', 'tdz': False, 'gp_side': 'L'}},
         'taxi_width': 23.0, 'taxilane_width': 16.0,
         'radius': 3500,
     }
@@ -1485,7 +1617,23 @@ def build_ltba():
         'radius': 3000,
     }
     cfg['ends']['05']['als'] = 'ALSF2'
-    cfg['ends']['23']['als'] = 'MALSR'
+    # today's Atatürk: no scheduled passenger traffic since 2019 (terminals disused, see below), so the passenger aprons
+    # stay empty -- domestic terminal N / R and the unnamed apron in front of it (OSM way 83147381), international
+    # terminal S and the remote aprons T / L south of it; 60 m around them, as the contact stands' stop points lie
+    # ~35 m beyond the apron outline at the international terminal's face. OSM way 83147381 is the main ~1.6 x 1.85 km
+    # apron and contains N, R and the MRO apron P (Turkish Technic / MNG) too, so P + 30 m is taken out of the idle
+    # area again. Parked aircraft stay on P (4 stands), the general-aviation apron V (16) and 2 single stands north.
+    cfg['idle_areas'] = [
+        (lambda t, i: t.get('ref') in ('N', 'R', 'S', 'T', 'L') or i == 83147381, 60.0),
+    ]
+    cfg['idle_keep'] = [(lambda t, i: t.get('ref') == 'P', 30.0)]
+    # AIP AD 2.14 / 2.19: 05 PAPI right (MEHT 65 ft), GP antenna right (+121 m), ALS barrette CAT III 780 m; 23 PAPI
+    # left 3.2 deg (runways.json `glideslope`), GP antenna left (THR + 293 m, -119 m), ALS "Precision APP barrette CAT
+    # II 420 m, of which 120 m flashing": ALSF-2 cut at 420 m -> stations to 1300 ft (396 m), flashers 1000-1300 ft
+    # (305-396 m). als_len is a cut, not rounded to the nearest station (1400 ft = 427 m would be closer here, but the
+    # same rule would bring back LTFJ 06R's 2400 ft = 731.5 m station for its 720 m).
+    cfg['ends']['05'].update(papi='R', gp_side='R', als_len=780.0)
+    cfg['ends']['23'].update(als='ALSF2', als_len=420.0, gp_side='L')
     # the old terminals stand disused (international: "Terminal İstanbul" technology hub since 2025, domestic: empty):
     # terminal buildings, not generic blocks (international 20 m, domestic 3 storeys)
     ov = {7400912: {'kind': 'terminal', 'h': 20.0}, 288197552: {'kind': 'terminal', 'h': 15.0},

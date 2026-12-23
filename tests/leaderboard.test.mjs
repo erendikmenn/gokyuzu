@@ -2,6 +2,7 @@
 // request handler end to end on the in-memory store (infra/leaderboard/lambda), and the browser client with a fake fetch.
 // Run: node tests/leaderboard.test.mjs   (no AWS, no network; prints a PASS/FAIL table, exits 1 on failure)
 import { createHash } from 'node:crypto';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { cleanName, NAME_MAX } from '../src/net/names.js';
 import { viewerIp, ipBucket, isCloudflare } from '../infra/leaderboard/lambda/net.mjs';
 import { checkScore, checkTop, dayMs, utcDay, rankKey, boardKey, missionRule, istWeek, weekStartMs, parseWeekly, parseAssisted } from '../infra/leaderboard/lambda/validate.mjs';
@@ -86,6 +87,7 @@ const RULES = {
     'time-trial': { lower: true, scoreMin: 30, scoreMax: 900 },
     'free-land': { daily: false },
   },
+  liveries: { f16: ['soloturk'] },
   test: ['selftest'],
 };
 const ctx = { rules: RULES, stage: 'staging', now: NOW };
@@ -93,6 +95,15 @@ const SID = 'AbCdEfGhIjKlMnOpQrSt12';
 const good = { mission: 'ggb-ring', score: 4200, stars: 3, ac: 'f16', sid: SID, v: '20260924-1', sec: 61.24 };
 const v = checkScore(good, ctx);
 check('score: valid payload', v.ok && v.value.score === 4200 && v.value.sec === 61.2 && v.value.day === null && v.value.name === null, JSON.stringify(v));
+{   // display livery (optional lv): kept when the rules list it for the aircraft, else dropped without refusing the score
+  const lv = (b, c = ctx) => { const x = checkScore({ ...good, ...b }, c); return x.ok ? x.value.lv : `refused:${x.error}`; };
+  check('score lv: listed livery kept', lv({ lv: 'soloturk' }) === 'soloturk');
+  check('score lv: none → null', lv({}) === null);
+  check('score lv: unknown livery dropped, score kept', lv({ lv: 'thunderbirds' }) === null);
+  check('score lv: another aircraft\'s livery dropped', lv({ ac: 'f22', lv: 'soloturk' }) === null);
+  check('score lv: not a string dropped', lv({ lv: ['soloturk'] }) === null && lv({ lv: 7 }) === null);
+  check('score lv: rules without liveries (the Lambda before this field) → dropped', lv({ lv: 'soloturk' }, { ...ctx, rules: { ...RULES, liveries: undefined } }) === null);
+}
 const bad = (patch, field) => { const r = checkScore({ ...good, ...patch }, ctx); check(`score rejected: ${JSON.stringify(patch)}`, !r.ok && r.error === field, JSON.stringify(r)); };
 bad({ mission: 'unknown-mission' }, 'mission');
 bad({ mission: 'GGB Ring' }, 'mission');
@@ -129,6 +140,12 @@ check('score: bad name → accepted anonymously', (() => { const r = checkScore(
 check('score: good name kept', checkScore({ ...good, name: ' Çağrı ' }, ctx).value.name === 'Çağrı');
 check('dayMs / utcDay', utcDay(NOW) === '20260924' && Number.isNaN(dayMs('20261301')) && dayMs('20260924') === Date.UTC(2026, 8, 24));
 check('top: valid', (() => { const r = checkTop({ mission: 'ggb-ring', day: '20260901', n: '20' }, ctx); return r.ok && r.value.n === 20 && r.value.day === '20260901'; })());
+{
+  const R = { strict: true, missions: { 'old-x': { aircraft: ['uh60'], scoreMin: 0, scoreMax: 5000, secMin: 1, secMax: 900, starsMin: 1, daily: true, archived: true } } };
+  const c2 = { ...ctx, rules: R };
+  check('archived board (a retuned mission\'s old board): top readable, submissions refused',
+    checkTop({ mission: 'old-x' }, c2).ok && checkScore({ mission: 'old-x', score: 100, stars: 1, ac: 'uh60', sid: SID, sec: 100 }, c2).error === 'archived');
+}
 check('top: default n = 10', checkTop({ mission: 'ggb-ring' }, ctx).value.n === 10);
 check('top: n outside 10/20/50 rejected', checkTop({ mission: 'ggb-ring', n: '7' }, ctx).error === 'n' && checkTop({ mission: 'ggb-ring', n: '1000' }, ctx).error === 'n');
 check('top: day older than 31 days rejected', checkTop({ mission: 'ggb-ring', day: '20260820' }, ctx).error === 'day' && checkTop({ mission: 'ggb-ring', day: '20260824' }, ctx).ok);
@@ -211,7 +228,7 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     for (const c of CHALLENGES) {
       const r = SHIPPED.missions[c.board];
       const ok = r && c.board === `ff-${c.id}` && r.daily === false && c.aircraft.every((a) => r.aircraft.includes(a)) && r.aircraft.length === c.aircraft.length
-        && r.scoreMax >= maxChallengeScore(c) && (!Array.isArray(c.stars) || JSON.stringify(r.stars) === JSON.stringify(c.stars));
+        && r.scoreMax >= maxChallengeScore(c) && (!Array.isArray(c.stars) || JSON.stringify(r.stars) === JSON.stringify(c.lower ? c.stars : [0, c.stars[1], c.stars[2]]));   // (1★ at 0: any completion)
       if (!ok) { ffOk = false; detail += `${c.board} `; }
     }
     ffOk = ffOk && CHALLENGES.length >= 8;
@@ -233,8 +250,9 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     const { MISSIONS: IM, buildMission: ib } = await import('../src/missions/ist/catalog.js');
     const { CHALLENGES: IC, maxChallengeScore: imax } = await import('../src/missions/ist/challenges.js');
     for (const m of IM) {
-      const r = SHIPPED.missions[m.id];
       const built = ib(m.id);
+      const r = SHIPPED.missions[built.board];   // (a retuned mission: its versioned board `<id>-v<n>`; the old id has no rule)
+      if (built.board !== m.id && !(SHIPPED.missions[m.id] && SHIPPED.missions[m.id].archived)) { ok = false; detail += `${m.id} (old board not archived) `; }
       if (!r || !/^ist-/.test(m.id) || r.aircraft.length !== 1 || r.aircraft[0] !== m.aircraft || r.daily !== true
         // the server's thresholds are the lowest of the mission's variants (a daily variation may scale them down), never stricter
         || (Array.isArray(built.stars) && !(Array.isArray(r.stars) && r.stars.length === 3 && r.stars.every((v, i) => v <= built.stars[i])))
@@ -243,7 +261,7 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     for (const c of IC) {
       const r = SHIPPED.missions[c.board];
       if (!r || !/^ff-ist-/.test(c.board) || r.daily !== false || r.aircraft.length !== c.aircraft.length || r.scoreMax < imax(c)
-        || (Array.isArray(c.stars) && JSON.stringify(r.stars) !== JSON.stringify(c.stars))) { ok = false; detail += `${c.board} `; }
+        || (Array.isArray(c.stars) && JSON.stringify(r.stars) !== JSON.stringify(c.lower ? c.stars : [0, c.stars[1], c.stars[2]]))) { ok = false; detail += `${c.board} `; }
     }
     ok = ok && IM.length >= 16 && IC.length >= 12;
     detail += `${IM.length} missions, ${IC.length} boards`;
@@ -252,9 +270,37 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
   check('shipped rules: the daily climb at 12,000 ft (stars [1000, 1750, 2350]) gets its 2 and 3 stars accepted (SF climb, İstanbul ist-tirmanis)',
     ['climb', 'ist-tirmanis'].every((id) => { const ac = SHIPPED.missions[id].aircraft[0];
       return checkScore({ mission: id, score: 1800, stars: 2, ac, sid: SID, sec: 120 }, sctx).ok && checkScore({ mission: id, score: 2400, stars: 3, ac, sid: SID, sec: 120 }, sctx).ok; }));
-  const heli = { mission: 'ist-heli-tur', score: 4400, stars: 3, ac: 'uh60', sid: SID, sec: 600 };
+  const heli = { mission: 'ist-heli-tur-v2', score: 4400, stars: 3, ac: 'uh60', sid: SID, sec: 600 };
   check('shipped rules ist-heli-tur: a 3-star UH-60 run accepted (also as daily), the F-16 refused, 3 stars for 3.500 refused',
     checkScore(heli, sctx).ok && checkScore({ ...heli, day: '20260924' }, sctx).ok && checkScore({ ...heli, ac: 'f16' }, sctx).error === 'ac' && checkScore({ ...heli, score: 3500 }, sctx).error === 'stars');
+  check('shipped rules ff boards: a low-score completion (1★, below the old 850 first threshold) accepted, 3★ claimed on 900 refused',
+    checkScore({ mission: 'ff-ist-kiz-kulesi-v2', score: 621, stars: 1, ac: 'uh60', sid: SID, sec: 120 }, sctx).ok
+    && checkScore({ mission: 'ff-ist-yarimada-v2', score: 900, stars: 1, ac: 'uh60', sid: SID, sec: 300 }, sctx).ok
+    && checkScore({ mission: 'ff-ist-yarimada-v2', score: 900, stars: 3, ac: 'uh60', sid: SID, sec: 300 }, sctx).error === 'stars');
+  // score floors (build_rules: minChallengeScore / minLandingChallengeScore, the points every completed run gets; landing
+  // missions: the 1★ / 2★ / 3★ card points × score.landing)
+  const sub = (mission, score, stars, ac = 'uh60') => checkScore({ mission, score, stars, ac, sid: SID, sec: 120 }, sctx);
+  check('shipped rules floors: ff-ist-bogazici 999 refused / 1000 accepted (the base), ff-ist-yarimada-v2 899 / 900 (6 rings × 150), ff-ist-kiz-kulesi-v2 425 accepted (an orbit: no floor)',
+    sub('ff-ist-bogazici', 999, 1, 'f16').error === 'score' && sub('ff-ist-bogazici', 1000, 1, 'f16').ok
+    && sub('ff-ist-yarimada-v2', 899, 1).error === 'score' && sub('ff-ist-yarimada-v2', 900, 1).ok
+    && sub('ff-ist-kiz-kulesi-v2', 425, 1).ok);
+  check('shipped rules landing missions: [800, 1400, 1800] (1★ / 2★ / 3★ card × 20); ist-gece-ils 1500 with 3★ refused, 2★ accepted, 799 refused',
+    ['ist-ltfm-inis', 'ist-saw-inis', 'ist-gece-ils', 'sfo-28r'].every((id) => JSON.stringify(SHIPPED.missions[id].stars) === '[800,1400,1800]')
+    && sub('ist-gece-ils', 1500, 3, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1500, 2, 'a320neo').ok
+    && sub('ist-gece-ils', 799, 1, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1860, 3, 'a320neo').ok);
+  // (Kız Kulesi v2: the theoretical maximum (0 s, every ring perfect) is the board's cap; a score the tracker really
+  // produces is checked in tests/missions-ist.test.mjs 5b; the daily landing with its day reaches the star check)
+  const subDay = (mission, score, stars) => checkScore({ mission, score, stars, ac: 'a320neo', sid: SID, sec: 120, day: '20260924' }, sctx);
+  check('shipped rules ff boards: the exact maximum (Kız Kulesi v2 cap 1250, 1251 / 1375 refused), card-based stars (ff-landing 800/3★, ff-land-series 1200/3★, ff-ist-daily-land 1500/3★ with its day refused; 1800 / 2700 / 1500/2★ accepted)',
+    SHIPPED.missions['ff-ist-kiz-kulesi-v2'].scoreMax === 1250 && sub('ff-ist-kiz-kulesi-v2', 1251, 3).error === 'score' && sub('ff-ist-kiz-kulesi-v2', 1375, 3).error === 'score'
+    && sub('ff-landing', 800, 3, 'a320neo').error === 'stars' && sub('ff-landing', 1800, 3, 'a320neo').ok && sub('ff-ist-daily-land', 1500, 3, 'a320neo').error === 'day'
+    && subDay('ff-ist-daily-land', 1500, 3).error === 'stars' && subDay('ff-ist-daily-land', 1500, 2).ok
+    && sub('ff-land-series', 1200, 3, 'a320neo').error === 'stars' && sub('ff-land-series', 2700, 3, 'a320neo').ok && sub('ff-ist-land-series', 2100, 2, 'a320neo').ok);
+  check('shipped rules emergency floors from the objective: ff-eng / ff-ist-motor 1479 refused, 1480 accepted (base + 40 × 12); flameout / autorotation 1400; ditch 1000 (a 0★ runway card completes it)',
+    ['ff-eng', 'ff-ist-motor'].every((b) => sub(b, 1479, 1, 'a320neo').error === 'score' && sub(b, 1480, 1, 'a320neo').ok)
+    && ['ff-flameout', 'ff-ist-alev'].every((b) => sub(b, 1399, 1, 'f16').error === 'score' && sub(b, 1400, 1, 'f16').ok)
+    && ['ff-autorot', 'ff-ist-otorotasyon'].every((b) => sub(b, 1399, 1).error === 'score' && sub(b, 1400, 1).ok)
+    && ['ff-ditch', 'ff-ist-denize-inis'].every((b) => sub(b, 1000, 1, 'a320neo').ok && sub(b, 999, 1, 'a320neo').error === 'score'));
   check('shipped rules ff-ist-bogazici / ff-ist-yenikapi-ped: any aircraft under the bridge, the pad only for the UH-60, no daily boards',
     checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID }, sctx).ok
     && checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID, day: '20260924' }, sctx).error === 'day'
@@ -263,6 +309,10 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
 }
 for (const id of ids) {
   const r = SHIPPED.missions[id];
+  if (r.archived) {   // a retuned mission's old board: readable, refused
+    check(`shipped rules ${id}: archived (top readable, submissions refused)`, checkTop({ mission: id }, sctx).ok && checkScore({ mission: id, score: 100, stars: 1, ac: r.aircraft[0], sid: SID, sec: 60 }, sctx).error === 'archived');
+    continue;
+  }
   const three = Array.isArray(r.stars) ? r.stars[2] : Math.min(r.scoreMax, 1500);
   const p = { mission: id, score: three, stars: 3, ac: r.aircraft[0], sid: SID, sec: Math.max(r.secMin, 30), ...(r.dailyOnly ? { day: '20260924' } : {}) };
   check(`shipped rules ${id}: a 3-star run accepted${r.daily === false ? '' : r.dailyOnly ? ' (daily only)' : ' (also as daily)'}`, checkScore(p, sctx).ok && (r.daily === false || checkScore({ ...p, day: '20260924' }, sctx).ok)
@@ -271,6 +321,10 @@ for (const id of ids) {
     && (r.aircraft.length === SHIPPED.aircraft.length || checkScore({ ...p, ac: SHIPPED.aircraft.find((a) => !r.aircraft.includes(a)) }, sctx).error === 'ac')
     && checkScore({ ...p, stars: 0 }, sctx).error === 'stars');
 }
+check('shipped rules: every floor fits (0 ≤ scoreMin ≤ scoreMax, scoreMin ≤ the 2★ threshold; thresholds ascending, 3★ ≤ scoreMax)',
+  ids.every((id) => { const r = SHIPPED.missions[id];
+    return r.scoreMin >= 0 && r.scoreMin <= r.scoreMax && (!Array.isArray(r.stars) || r.lower || (r.stars[0] <= r.stars[1] && r.stars[1] <= r.stars[2] && r.scoreMin <= r.stars[1] && r.stars[2] <= r.scoreMax)); }),
+  ids.filter((id) => { const r = SHIPPED.missions[id]; return !(r.scoreMin >= 0 && r.scoreMin <= r.scoreMax && (!Array.isArray(r.stars) || r.lower || (r.stars[0] <= r.stars[1] && r.stars[1] <= r.stars[2] && r.scoreMin <= r.stars[1] && r.stars[2] <= r.scoreMax))); }).join(' '));
 check('shipped rules: selftest refused in production, unknown ids refused', checkScore({ ...good, mission: 'selftest' }, sctx).error === 'mission'
   && checkScore({ ...good, mission: 'made-up' }, sctx).error === 'mission');
 // landing challenges (src/missions/landing-challenges.js) on both maps and the weekly boards over the shipped rules
@@ -281,7 +335,8 @@ check('shipped rules: selftest refused in production, unknown ids refused', chec
     for (const map of ['sf', 'ist']) {
       for (const c of landingChallenges(map)) {
         const r = SHIPPED.missions[c.board];
-        if (!r || r.aircraft.length !== 5 || r.scoreMax < maxLandingChallengeScore(c) || r.daily !== !!c.daily || !!r.dailyOnly !== !!c.daily) { ok = false; detail += `${c.board} `; }
+        const allAircraft = r && r.aircraft.length === AIRCRAFT.length && AIRCRAFT.every(a => r.aircraft.includes(a.id));
+        if (!allAircraft || r.scoreMax < maxLandingChallengeScore(c) || r.daily !== !!c.daily || !!r.dailyOnly !== !!c.daily) { ok = false; detail += `${c.board} `; }
       }
     }
   } catch (e) { ok = false; detail = e.message; }
@@ -505,6 +560,36 @@ const tp = await client.topScores({ mission: 'ggb-ring', n: 15 });
 check('client: top → entries, n rounded up to 20, fixed parameter order', tp && tp.entries.length >= 3 && calls[calls.length - 1].url === '/api/top?mission=ggb-ring&n=20', calls[calls.length - 1].url);
 await client.topScores({ mission: 'ggb-ring', day: '2026-09-24' });
 check('client: day normalized', calls[calls.length - 1].url === '/api/top?mission=ggb-ring&day=20260924&n=10');
+{   // display livery: the flight's livery rides along for its aircraft only, comes back on the board entry
+  client.setFlightLivery('f16', 'soloturk');
+  const a = await client.submitScore({ mission: 'ggb-ring', score: 4990, stars: 3, ac: 'f16' });
+  const body = JSON.parse(calls[calls.length - 1].init.body);
+  check('client lv: sent with the flight\'s aircraft', body.lv === 'soloturk', JSON.stringify(body));
+  check('client lv: stored and on the board entry + best', a && a.best.lv === 'soloturk' && a.top.some((e) => e.score === 4990 && e.lv === 'soloturk'), JSON.stringify(a));
+  await client.submitScore({ mission: 'ggb-ring', score: 10, stars: 0, ac: 'f22' });
+  check('client lv: not sent for another aircraft', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  client.setFlightLivery('f16', '');
+  await client.submitScore({ mission: 'ggb-ring', score: 10, stars: 0, ac: 'f16' });
+  check('client lv: standard paint → none', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  // a result kept from an earlier flight (a failed quiet submission offered again) sends its own livery, not the one
+  // flown now: null = the standard paint (Codex P2: a standard F-16 score retried on a SoloTürk flight)
+  client.setFlightLivery('f16', 'soloturk');
+  await client.submitScore({ mission: 'ggb-ring', score: 11, stars: 1, ac: 'f16', lv: null });
+  check('client lv: kept result with lv null → none even on a display-livery flight', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  client.setFlightLivery('f16', '');
+  await client.submitScore({ mission: 'ggb-ring', score: 12, stars: 1, ac: 'f16', lv: 'soloturk' });
+  check('client lv: kept result with its own lv → sent on a standard-paint flight', JSON.parse(calls[calls.length - 1].init.body).lv === 'soloturk');
+  const fl = await import('../src/net/flight-livery.js');
+  client.setFlightLivery('f16', 'soloturk');
+  check('flightLiveryFor: the flight\'s aircraft → its livery, another → null', fl.flightLiveryFor('f16') === 'soloturk' && fl.flightLiveryFor('nf5') === null);
+  client.setFlightLivery('f16', '');
+  check('flightLiveryFor: standard paint → null', fl.flightLiveryFor('f16') === null);
+  const t = await client.topScores({ mission: 'ggb-ring' });
+  check('client lv: old entries have no lv (shown as the aircraft)', t && t.entries.some((e) => !('lv' in e)) && t.entries.some((e) => e.lv === 'soloturk'), JSON.stringify(t && t.entries));
+  const { acLabel } = await import('../src/missions/catalog.js');
+  check('board label: livery team name, else the aircraft', acLabel('f16', 'soloturk') === 'SoloTürk' && acLabel('nf5', 'turkishstars') === 'Türk Yıldızları'
+    && acLabel('f16') === 'F-16C' && acLabel('nf5', 'nope') === 'NF-5A' && acLabel('kaan') === 'KAAN' && acLabel('f35') === 'F-35A' && acLabel('f4', 'panterler') === 'F-4E 2020' && acLabel('zz') === 'zz');
+}
 check('client: invalid submission → null', (await client.submitScore({ mission: 'ggb-ring', score: 1, stars: 3, ac: 'f16' })) === null);
 respond = async () => new Response('<html>404</html>', { status: 404, headers: { 'content-type': 'text/html' } });
 check('client: no service (404 page) → null', (await client.submitScore({ mission: 'ggb-ring', score: 1, stars: 0, ac: 'f16' })) === null && (await client.topScores({ mission: 'ggb-ring' })) === null);

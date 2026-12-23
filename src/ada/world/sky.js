@@ -59,6 +59,7 @@ function makeSkyMaterial(uniforms, sunDisc) {
     depthTest: true,
     fog: false,
     toneMapped: false,   // horizon must match the (un-tonemapped) fog color exactly
+    userData: { nodeKey: 'ada-sky', sunDisc: !!sunDisc },   // (node path: src/ada/node/ports.js)
   });
 }
 

@@ -4,6 +4,28 @@ import { IS_MAC, THROTTLE_KEYS } from '../core/platform.js';
 import { CAMERA_KEY_MOD } from './camera-modes.js';   // direct camera keys (loading tip)
 
 export const AIRCRAFT_INFO = {
+  f35: {
+    short: 'F-35A',
+    blurb: 'Ayaz 035, İrtifa için tasarlanan gri gösteri boyasıyla uçuyor. Panoramik ekranda araziyi ve uçuş bilgilerini yan yana izle.',
+    specs: [
+      ['Kokpit', 'Panoramik ekran'],
+      ['Motor', 'Tek jet'],
+      ['Görünüm', 'Ayaz 035'],
+    ],
+    extra: [['Göstergeler', 'Türkçe'], ['Kalkış', 'Pist'], ['Mürettebat', '1 pilot']],
+    tags: ['Geniş ekran', 'Ayaz 035'],
+  },
+  kaan: {
+    short: 'KAAN',
+    blurb: 'Türkiye’nin çift motorlu jeti. İlk uçuşun gri boyası, ay yıldızlı çift kuyruğu ve Türkçe göstergelerle İrtifa’da.',
+    specs: [
+      ['Kokpit', 'Tek kişilik · geniş ekran'],
+      ['Göstergeler', 'Uçuş, harita ve motor'],
+      ['Görünüm', 'İlk uçuş renkleri'],
+    ],
+    extra: [['Kumanda', 'Yan lövye'], ['Motor', '2 jet'], ['Mürettebat', '1 pilot']],
+    tags: ['Türkçe kokpit', 'Çift motor'],
+  },
   f16: {
     short: 'F-16C',
     blurb: 'Çevik, tek motorlu çok rollü savaş uçağı. Fly-by-wire kontrol, 9 G manevra kabiliyeti.',
@@ -25,6 +47,28 @@ export const AIRCRAFT_INFO = {
     ],
     extra: [['Uzunluk', '18,9 m'], ['Kanat açıklığı', '13,6 m'], ['Mürettebat', '1 pilot']],
     tags: ['İtki yönlendirme', 'Süper seyir'],
+  },
+  nf5: {
+    short: 'NF-5A',
+    blurb: 'Türk Yıldızları\'nın çift motorlu akrobasi jeti. Mekanik kumandalar, kırmızı-beyaz boya ve gösteri dumanı.',
+    specs: [
+      ['Azami hız', '1.489 km/sa · Mach 1,40'],
+      ['Tavan', '15.240 m · 50.000 ft'],
+      ['Motor', '2 × J85‑CAN‑15 · 2 × 19,1 kN'],
+    ],
+    extra: [['Uzunluk', '14,3 m'], ['Kanat açıklığı', '7,87 m'], ['Mürettebat', '1 pilot']],
+    tags: ['Gösteri dumanı', '+7,33 G'],
+  },
+  f4: {
+    short: 'F-4E 2020',
+    blurb: 'Panterler’in iki kişilik Phantom’u. Ağır gövde, güçlü çift motor, dönüşte kendiliğinden açılan slatlar.',
+    specs: [
+      ['Azami hız', '2.370 km/sa'],
+      ['Menzil', '3.185 km · feribot'],
+      ['Motor', '2 × GE J79‑GE‑17 · 2 × 79,6 kN (art yakıcılı)'],
+    ],
+    extra: [['Uzunluk', '19,2 m'], ['Kanat açıklığı', '11,7 m'], ['Mürettebat', '2 kişi']],
+    tags: ['Art yakıcı', '2 kişilik'],
   },
   a320neo: {
     short: 'A320neo',

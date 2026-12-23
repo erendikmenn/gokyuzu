@@ -4,8 +4,9 @@ Every function returns (verts, faces) in a local frame and is placed with frame(
 R = panel right, U = panel up, N = panel normal toward the crew. Sizes in metres.
 """
 import math
+import numpy as np
 from mathutils import Vector, Matrix
-from lib import prim_cylinder, prim_tube, prim_box, prim_sphere, prim_rbox, merge_parts, transform_verts
+from lib import prim_cylinder, prim_tube, prim_box, prim_sphere, prim_rbox, merge_parts, transform_verts, loft_rings
 
 
 def lathe_z(profile, n=16, z0=0.0):
@@ -38,15 +39,15 @@ def place(vf, M):
 
 
 # ------------------------------------------------------------------------------------------------ knobs
-def knob(r=0.009, h=0.014, style='fluted', n=14):
-    """Panel knob: skirt + body (+ pointer bar). style: fluted | round | concentric | small."""
+def knob(r=0.009, h=0.014, style='fluted', n=9):
+    """Panel knob: skirt + body (+ pointer bar). style: fluted | round | concentric | small. Open at the back."""
     if style == 'concentric':
-        prof = [(0, 0), (r * 1.35, 0), (r * 1.35, h * 0.35), (r * 1.25, h * 0.42), (r * 0.78, h * 0.45),
+        prof = [(r * 1.35, 0), (r * 1.35, h * 0.35), (r * 1.25, h * 0.42), (r * 0.78, h * 0.45),
                 (r * 0.75, h * 0.95), (r * 0.62, h), (0, h)]
     elif style == 'small':
-        prof = [(0, 0), (r, 0), (r, h * 0.85), (r * 0.8, h), (0, h)]
+        prof = [(r, 0), (r, h * 0.85), (r * 0.8, h), (0, h)]
     else:
-        prof = [(0, 0), (r * 1.25, 0), (r * 1.25, h * 0.18), (r, h * 0.26), (r * 0.96, h * 0.9), (r * 0.8, h), (0, h)]
+        prof = [(r * 1.25, 0), (r * 1.25, h * 0.18), (r, h * 0.26), (r * 0.96, h * 0.9), (r * 0.8, h), (0, h)]
     parts = [lathe_z(prof, n)]
     if style in ('fluted', 'concentric'):
         # pointer ridge across the top
@@ -64,12 +65,16 @@ def knob_bar(w=0.03, h=0.016, t=0.009):
 # ------------------------------------------------------------------------------------------------ switches
 def toggle(up=True, bat=0.018, n=8):
     """Toggle switch: hex nut + thin collar + bat lever tilted up (or down)."""
-    parts = [lathe_z([(0, 0), (0.0065, 0), (0.0065, 0.004), (0, 0.004)], 6)]
-    parts.append(lathe_z([(0, 0.004), (0.0042, 0.004), (0.0042, 0.007), (0, 0.007)], n))
+    ring = lambda q, z, m: np.array([(q * math.cos(2 * math.pi * i / m), q * math.sin(2 * math.pi * i / m), z) for i in range(m)])
+    parts = [loft_rings([ring(0.0065, 0, 6), ring(0.0062, 0.0036, 6), ring(0.0042, 0.0040, 6), ring(0.0038, 0.0070, 6)], cap_end='ngon')]
     s = 1 if up else -1
-    tip = Vector((0, s * bat * 0.42, 0.007 + bat * 0.9))
-    parts.append(prim_tube([Vector((0, 0, 0.006)), tip], [0.0022, 0.0028], n=6))
-    parts.append(prim_sphere(0.0032, n=8, m=5, center=tuple(tip)))
+    d = Vector((0, s * bat * 0.42, bat * 0.9)).normalized()
+    e = Vector((1, 0, 0)).cross(d)
+    L = (bat ** 2 * (0.42 ** 2 + 0.9 ** 2)) ** 0.5
+    rings = []
+    for h, q in ((0, 0.0017), (L * 0.62, 0.0022), (L * 0.86, 0.0035), (L * 1.03, 0.0021)):
+        rings.append(np.array([tuple(Vector((0, 0, 0.006)) + d * h + Vector((1, 0, 0)) * (q * math.cos(a)) + e * (q * math.sin(a))) for a in np.arange(6) * 2 * math.pi / 6]))
+    parts.append(loft_rings(rings, cap_end='ngon'))
     return merge_parts(parts)
 
 
@@ -89,13 +94,21 @@ def guard(w=0.028, h=0.03, depth=0.022, t=0.0025):
     return merge_parts(parts)
 
 
+def keycap(w, h, d, c=0.0014, r=0.0016):
+    """Key with cut corners and a chamfered top, open at the back: 38 triangles (there are hundreds)."""
+    def ring(x, y, k, z):
+        return np.array([(x, y - k, z), (x - k, y, z), (k - x, y, z), (-x, y - k, z), (-x, k - y, z), (k - x, -y, z), (x - k, -y, z), (x, k - y, z)])
+    x, y = w / 2, h / 2
+    return loft_rings([ring(x, y, r, 0), ring(x, y, r, d - c), ring(x - c, y - c, r * 0.6, d)], cap_end='ngon')
+
+
 def pushbutton(w=0.016, h=0.012, d=0.008, r=0.0015):
-    return prim_rbox((w, h, d), (0, 0, d / 2), r=r, n=2)
+    return keycap(w, h, d)
 
 
 def bezel_key(w=0.016, h=0.011, d=0.005):
     """MFD bezel key: low rounded rectangular key."""
-    return prim_rbox((w, h, d), (0, 0, d / 2), r=0.0022, n=2)
+    return keycap(w, h, d, 0.0012)
 
 
 def rocker(w=0.012, h=0.022, d=0.008):
@@ -107,9 +120,15 @@ def rocker(w=0.012, h=0.022, d=0.008):
     return merge_parts(parts)
 
 
+def pan_head(r, h, n=6):
+    """Fastener head without a back: rim, dome."""
+    ring = lambda q, z: np.array([(q * math.cos(2 * math.pi * i / n), q * math.sin(2 * math.pi * i / n), z) for i in range(n)])
+    return loft_rings([ring(r, 0), ring(r * 0.72, h)], cap_end='ngon')
+
+
 def dzus(r=0.0035):
-    """Quarter-turn Dzus fastener head (tiny dome)."""
-    return lathe_z([(0, 0), (r, 0), (r * 0.9, r * 0.35), (r * 0.5, r * 0.55), (0, r * 0.6)], 8)
+    """Quarter-turn Dzus fastener head."""
+    return pan_head(r, r * 0.55)
 
 
 def lamp_capsule(w=0.022, h=0.016, d=0.006):
@@ -125,14 +144,14 @@ def t_handle(w=0.075, h=0.026, reach=0.03):
 
 
 def circuit_breaker(r=0.0045, h=0.009):
-    """Pop-out circuit breaker: hex collar + white-banded button."""
-    parts = [lathe_z([(0, 0), (0.0065, 0), (0.0065, 0.0025), (0, 0.0025)], 6)]
-    parts.append(lathe_z([(0, 0.0025), (r, 0.0025), (r, h), (r * 0.85, h + 0.0012), (0, h + 0.0012)], 10))
-    return merge_parts(parts)
+    """Pop-out circuit breaker: hex collar + button."""
+    v, f = pan_head(0.0065, 0.0022, 6)
+    ring = lambda q, z: np.array([(q * math.cos(2 * math.pi * i / 7), q * math.sin(2 * math.pi * i / 7), z) for i in range(7)])
+    return merge_parts([(v, f), loft_rings([ring(r, 0.002), ring(r, h), ring(r * 0.8, h + 0.0012)], cap_end='ngon')])
 
 
 def screw(r=0.0022):
-    return lathe_z([(0, 0), (r, 0), (r * 0.85, r * 0.5), (0, r * 0.62)], 6)
+    return pan_head(r, r * 0.5)
 
 
 # ------------------------------------------------------------------------------------------------ levers & grips

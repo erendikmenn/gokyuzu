@@ -48,6 +48,8 @@ const ICON = {
   flapDn: '<path d="M4 9h11l4 5"/><path d="M12 15l3 3 3-3"/>',
   brake: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M3 12h1.5M19.5 12H21"/>',
   speedbrake: '<path d="M3 15h18"/><path d="M8 15l4-7 4 7"/>',
+  flare: '<circle cx="12" cy="9" r="2.6"/><path d="M12 2.5v2M5.5 9h-2M20.5 9h-2M7.4 4.4l1.4 1.4M16.6 4.4l-1.4 1.4"/><path d="M10.5 12c-1 3-3 5-6 7.5M13.5 12c1 3 3 5 6 7.5"/>',
+  smoke: '<path d="M3 16c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/><path d="M3 10c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/>',
   ap: '<circle cx="12" cy="12" r="8"/><path d="M4 12h5l3 4 3-4h5"/>',
   hover: '<path d="M3 7h18M12 7v4"/><path d="M7 14h10l-1.5 4h-7z"/><path d="M12 20.5v.5"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -172,9 +174,8 @@ html.gk-touch .gkt-kc { min-width: 0; max-width: var(--gkx-mid-w, 100vw); pointe
 html.gk-touch .gkt-kc-grid { grid-template-columns: repeat(2, auto); }
 html.gk-touch .gkt-skip { pointer-events: auto; padding: 6px 6px; }
 html.gk-touch .gkt-hint { max-width: var(--gkx-mid-w, 100vw); }
-html.gk-touch .gkt.gkt-cockpit .gkt-stack { top: auto; bottom: var(--gkx-mid-b, 12px); left: var(--gkx-mid-x, 50%); transform: translateX(-50%); align-items: center; flex-direction: column; }
-/* phones: tutorial / hints / key card as a banner at the top centre, HUD toasts and warnings below it */
-html.gk-touch.gkx-phone .gkt-stack, html.gk-touch.gkx-phone .gkt.gkt-cockpit .gkt-stack { top: var(--gkx-top, 60px); bottom: auto; left: 50%;
+/* Touch lessons use the top row. In cockpit view they sit beside the flight strip. */
+html.gk-touch .gkt-stack { top: var(--gkx-top, 60px); bottom: auto; left: 50%;
   transform: translateX(-50%); flex-direction: column-reverse; align-items: center; max-width: var(--gkx-top-w, calc(100vw - 32px)); }
 html.gk-touch.gkx-phone .gkt-card { width: min(calc(480px * var(--ts)), var(--gkx-top-w, 100vw)); }
 html.gk-touch.gkx-phone .gkt-kc, html.gk-touch.gkx-phone .gkt-hint { max-width: var(--gkx-top-w, 100vw); }
@@ -187,6 +188,35 @@ html.gk-touch.gkx-phone .gkt-body { margin-top: 4px; }
 html.gk-touch.gkx-phone .gkt-title { font-size: 14.5px; }
 html.gk-touch.gkx-phone .gkt-text { font-size: 12.5px; line-height: 1.4; }
 html.gk-touch.gkx-phone .gkt-prog i { width: 10px; }
+/* A collapsed lesson in the pilot's view leaves both the runway and the
+   full instrument strip readable. The lesson opens only when requested. */
+html.gk-touch .gkh-strip { width:max-content; max-width:min(438px,calc(100vw - 216px - env(safe-area-inset-left) - env(safe-area-inset-right))); gap:2px; box-sizing:border-box; }
+html.gk-touch .gkh-st { min-width:0; flex:1 1 auto; box-sizing:border-box; padding-inline:clamp(2px, .55vw, 7px); }
+html.gk-touch .gkh-st b { font-size:clamp(11px,1.65vw,15px) }
+html.gk-touch .gkh-st i { font-size:clamp(8px,1.1vw,10px); letter-spacing:.07em; }
+html.gk-touch .gkt-card.on > .gkt-summary { pointer-events:auto; cursor:pointer; touch-action:manipulation; width:100%; min-height:42px; display:flex; flex-direction:column;
+  align-items:flex-start; justify-content:center; border:0; padding:5px 24px 5px 10px; background:none; color:var(--gk-fg); font:650 12px/1.3 var(--gk-sans); min-width:0; box-sizing:border-box; }
+html.gk-touch .gkt-summary::after { content:""; width:6px; height:6px; border-right:2px solid; border-bottom:2px solid; position:absolute; top:15px; right:12px; transform:rotate(45deg) }
+html.gk-touch .gkt-summary[aria-expanded=true]::after { transform:rotate(225deg);top:19px }
+html.gk-touch .gkt-summary span { font-size:11px; white-space:nowrap; color:var(--gk-teal) }
+html.gk-touch .gkt-summary b { width:100%; overflow:hidden; text-overflow:ellipsis; text-align:left; white-space:nowrap }
+html.gk-touch .gkt-card:not(.gkt-expanded) :is(.gkt-head,.gkt-body),html.gk-touch .gkt-expanded .gkt-summary b { display:none }
+html.gk-touch .gkt .gkt-card.on { padding:0; width:min(256px,var(--gkx-top-w,70vw)); background:rgba(7,20,34,.89); }
+html.gk-touch .gkt .gkt-card.gkt-expanded { padding:0 10px 10px; width:min(370px,calc(100vw - 40px)); pointer-events:auto; max-height:calc(100dvh - var(--gkx-top,60px) - 12px); overflow-y:auto; touch-action:pan-y; }
+html.gk-touch .gkt-expanded .gkt-summary { min-height:36px;padding-left:0; }
+html.gk-touch .gkt-expanded .gkt-head :is(.gkt-tag,.gkt-step) { display:none; }
+html.gk-touch .gkt-expanded .gkt-skip { min-height:36px }
+html.gk-touch .gkt-expanded .gkt-prog { margin-left:0; margin-right:auto }
+html.gk-touch .gkt.gkt-cockpit .gkt-stack {
+  left:calc(8px + env(safe-area-inset-left)); top:var(--gkx-top,60px); bottom:auto; transform:none; align-items:flex-start; max-width:none }
+html.gk-touch .gkt.gkt-cockpit .gkt-card.on:not(.gkt-expanded) { width:clamp(92px,calc(50vw - 247px - env(safe-area-inset-left)),230px) }
+html.gk-touch .gkt.gkt-cockpit .gkt-hint.info { max-width:clamp(92px,calc(50vw - 247px - env(safe-area-inset-left)),238px); padding:7px 8px; font-size:11px; border-radius:11px; }
+html.gk-touch .gkt.gkt-cockpit .gkt-hint.info .gkt-hint-i { display:none }
+@media(max-width:720px){
+ html.gk-touch .gkt-cockpit .gkt-summary b { display:none; }
+ html.gk-touch .gkt-cockpit .gkt-summary span { font-size:10px; }
+}
+@media(prefers-reduced-motion:reduce){html.gk-touch .gkt-card.on{animation:none}}
 html.gk-touch .gkh-pause { gap: 12px; padding: 12px; }
 html.gk-touch.gkx-phone .gkh-pt { font-size: 30px; }
 html.gk-touch .gkh-pbtns { flex-wrap: wrap; justify-content: center; max-width: 560px; }
@@ -210,14 +240,36 @@ html.gk-touch .gkn-btn, html.gk-touch .gkn-step button { min-height: 34px; }
 
 const ROT_SVG = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="5" width="18" height="34" rx="3.5"/><path d="M22 34h4"/><path d="M38 20a14 14 0 0 1-4 12M36 33l-2.5-.8.6-2.6"/></svg>';
 
+/**
+ * Where the free-flight challenges tab (GÖREV) goes on a phone: the next free slot of the top-right row (xr), unless
+ * it would cover the middle half of the heading tape, where the heading reads (a 667 px landscape phone with DUMAN and
+ * FLARE showing; the tape's ends it may cover, as before FLARE): then after the top-left buttons (xl) when they leave
+ * room before the tape, else under the row's last shown button (xv), the top banner
+ * (topW, centred) narrowed to stay clear of it. tape: the heading tape's box { left, right } or null.
+ * → { x, y, topW }
+ */
+export function challengeSlot({ xr, xv, xl, T, B, gap, W, topW, tape }) {
+  const q = tape ? (tape.right - tape.left) / 4 : 0;
+  if (!tape || !(xr < tape.right - q && xr + B > tape.left + q)) return { x: xr, y: T, topW };
+  if (xl + B <= tape.left - gap) return { x: xl, y: T, topW };
+  // (at least half the narrowest banner, 240 px, plus a gap right of the centre: the banner is clamped to 240 at least)
+  const x = Math.max(xv, Math.ceil(W / 2 + 120 + gap));
+  return { x, y: T + B + gap, topW: Math.max(240, Math.min(topW, 2 * (x - W / 2) - 16)) };
+}
+
 export function createTouchControls(hudRoot, { input, hud, getState = () => ({}) } = {}) {
   let active = false, built = false;
+  // what main.js set before the controls were built (a hybrid's first touch comes mid-flight): applied on build
+  const pend = { smoke: [false, false], flares: false };
   const api = {
     get active() { return active; },
     enable() { if (!active) { active = true; build(); } },
     update() {},
     sample() {},
     debug() { return { active }; },
+    setSmoke(has, on = false) { pend.smoke = [!!has, !!on]; },
+    setFlares(has) { pend.flares = !!has; },
+    setFlareState() {},
   };
   if (touchMode()) api.enable();
   else if (typeof window !== 'undefined') {
@@ -255,6 +307,8 @@ export function createTouchControls(hudRoot, { input, hud, getState = () => ({})
     }, { passive: false });
     document.addEventListener('contextmenu', (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName || '')) e.preventDefault(); });
     Object.assign(api, createControls(hudRoot, { input, hud, getState, api }));
+    api.setSmoke(...pend.smoke);
+    api.setFlares(pend.flares);
   }
   return api;
 }
@@ -350,6 +404,13 @@ function createControls(hudRoot, { input, hud, getState }) {
   // failures hook (src/flight/failures.js): emergency procedure (fire handle, alternate gear, APU, relight), shown while a failure is active
   const bEmerg = button('emergency', null, 'ACİL', { onDown: act('emergency'), title: 'Acil durum prosedürü' });
   bEmerg.b.style.display = 'none';
+  // display liveries (src/app/smoke.js): DUMAN cycles the show smoke (the 'reverser' action of a smoke aircraft)
+  const bSmoke = button('smoke', 'smoke', 'DUMAN', { onDown: act('reverser'), title: 'Gösteri dumanı' });
+  let hasSmoke = false;
+  // display flares (fighters, src/app/flares.js): shown in the air only; held = the salvo repeats (unlimited mode)
+  const bFlare = button('flare', 'flare', 'FLARE', { onDown: () => { input.touch.flare = true; input.touch.flareTap = true; }, onUp: () => { input.touch.flare = false; }, title: 'Gösteri flare\'ı' });
+  let hasFlares = false, flareShown = false;
+  bFlare.b.style.display = 'none';
 
   // ---------- stick ----------
   const zone = el('div', 'gkx-zone', root);
@@ -365,9 +426,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     st.x = vx; st.y = vy;
     knob.style.transform = `translate(${(vx * R).toFixed(1)}px, ${(vy * R).toFixed(1)}px)`;
   }
-  zone.addEventListener('pointerdown', (e) => {
-    if (st.pid != null) return;
-    e.preventDefault();
+  function startStick(e) {
     st.pid = e.pointerId;
     try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     const r = zone.getBoundingClientRect();
@@ -378,9 +437,44 @@ function createControls(hudRoot, { input, hud, getState }) {
     stick.style.top = `${(st.oy - r.top).toFixed(1)}px`;
     stick.classList.add('live');
     stickSet(e.clientX - st.ox, e.clientY - st.oy);
+  }
+  zone.addEventListener('pointerdown', (e) => {
+    if (st.pid != null) return;
+    e.preventDefault();
+    startStick(e);
   });
-  const stickMove = (e) => { if (e.pointerId === st.pid) stickSet(e.clientX - st.ox, e.clientY - st.oy); };
+  // On the 737 these two buttons sit over the floating stick zone. Preserve
+  // taps, but let a deliberate drag steer from the original point of contact.
+  let landingPress = null, lastDrag = null;
+  hudRoot.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.target.matches?.('.gka-737 .gka-btn, .gka-737 .gka-app .gka-x')) return;
+    if (e.target === lastDrag?.target) lastDrag = null;
+    if (landingPress || st.pid != null) return;
+    const r = zone.getBoundingClientRect();
+    const { clientX, clientY, pointerId, target } = e;
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom)
+      landingPress = { clientX, clientY, pointerId, target };
+  });
+  // Some browsers still deliver a click to the original button after a
+  // capture change. Never swallow keyboard activation or the next press.
+  hudRoot.addEventListener('click', e => {
+    if (!lastDrag || e.target !== lastDrag.target || e.detail === 0 || e.timeStamp > lastDrag.until) return;
+    lastDrag = null;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  const stickMove = (e) => {
+    if (e.pointerId === landingPress?.pointerId &&
+        Math.hypot(e.clientX - landingPress.clientX, e.clientY - landingPress.clientY) >= 9) {
+      lastDrag = { target: landingPress.target, pointerId: e.pointerId, until: Infinity };
+      if (st.pid == null) startStick(landingPress);
+      landingPress = null;
+    }
+    if (e.pointerId === st.pid) stickSet(e.clientX - st.ox, e.clientY - st.oy);
+  };
   const stickUp = (e) => {
+    if (lastDrag?.pointerId === e.pointerId) lastDrag.until = e.timeStamp + 400;
+    if (landingPress?.pointerId === e.pointerId) landingPress = null;
     if (e.pointerId !== st.pid) return;
     st.pid = null;
     stickSet(0, 0);
@@ -420,7 +514,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     if (flightRef.hasRev) return p >= REV_ZONE ? (p - REV_ZONE) / (1 - REV_ZONE) : (REV_ZONE - p) / REV_ZONE;
     return p;
   }
-  const revCmd = () => { const f = flightRef.f; return !!(f && ((f.sys && f.sys.reverserCmd) || false)); };
+  const revCmd = () => { const f = flightRef.f; return !!(f && (f.reverserCmd !== undefined ? f.reverserCmd : f.sys && f.sys.reverserCmd)); };   // (FlightView: a root field)
   function buildMarks() {
     marks.textContent = '';
     const mark = (p, text, cls = '') => {
@@ -608,10 +702,14 @@ function createControls(hudRoot, { input, hud, getState }) {
     sl.top = 26 * u; sl.H = Math.max(60, (sBot - sTop) - sl.top - 10 * u);
     buildMarks();
     // top right: AP, H.FREN (fixed wing) / FREN (helicopter), tilt centre
-    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, bEmerg];
+    // (FLARE takes a slot only while it shows, in the air: a landscape phone's row has no room to spare)
+    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, ...(hasSmoke ? [bSmoke] : []), ...(flareShown ? [bFlare] : []), bEmerg];
+    bSmoke.b.style.display = hasSmoke && !heli ? '' : 'none';
     if (tiltOn) topR.push(bTilt);
     let xr = W - R - B;
-    for (const o of topR) { place(o.b, xr, T); xr -= B + gap; }
+    let xv = xr;   // (the row's last shown button: ACİL keeps its slot hidden)
+    for (const o of topR) { place(o.b, xr, T); if (o.b.style.display !== 'none') xv = xr; xr -= B + gap; }
+    const xl = x;   // (the next free slot of the top-left row)
     // next to the slider: FLAP ▲ / FLAP ▼ | TAKIM / FREN (fixed wing), pedal strip + FREN (helicopter)
     const colR = W - R - sw - gap - B, colL = colR - gap - B;
     const row2 = H - Bm - B, row1 = row2 - gap - B;
@@ -646,18 +744,26 @@ function createControls(hudRoot, { input, hud, getState }) {
     html.setProperty('--gkx-mid-b', `${Math.round(Bm)}px`);
     html.setProperty('--gkx-top', `${Math.round(T + B + gap)}px`);
     if (hud && hud.setTouchLayout) {
-      hud.setTouchLayout({ left: L, right: R + sw + gap, top: T + B + gap, bottom: H - Math.min(row1, st.hy + zTop - st.R) + gap });
+      hud.setTouchLayout({ left: L, right: R + sw + gap, top: T + B + gap, bottom: H - Math.min(row1, st.hy + zTop - st.R) + gap,
+        tape: Math.min(W / 2 - (xl - gap), xv - W / 2) - 4 });
     }
     // phones: the top banner fits between the HUD's speed and altitude columns
     const tapes = hudRoot.querySelectorAll('.gkh-layer .gkh-tape');
     const lt = tapes[0] && tapes[0].getBoundingClientRect(), rt = tapes[1] && tapes[1].getBoundingClientRect();
-    const topW = lt && rt && lt.width > 0 && rt.left > lt.right ? rt.left - lt.right - 16 : W - 2 * (L + 110);
-    html.setProperty('--gkx-top-w', `${Math.round(clamp(topW, 240, 560))}px`);
+    let topW = lt && rt && lt.width > 0 && rt.left > lt.right ? rt.left - lt.right - 16 : W - 2 * (L + 110);
     // free-flight challenges hook (src/ui/challenges-panel.js): the tab takes the next free slot of the top-right row;
     // the open panel uses the side area right of the stick's ring (preferably right of the stick zone), left of the
     // altitude column and of the buttons next to the lever, between the top row and the bottom controls
-    html.setProperty('--gkx-slot-l', `${Math.round(xr)}px`);
-    html.setProperty('--gkx-slot-t', `${Math.round(T)}px`);
+    // … unless it would sit on the heading tape (a 667 px landscape phone with DUMAN and FLARE): then after the top-left
+    // buttons when they leave room before the tape, else under the row's last button (the top banner narrows to stay
+    // clear of it)
+    const ht = tapes[2] && tapes[2].getBoundingClientRect();
+    const slot = challengeSlot({ xr, xv, xl, T, B, gap, W, topW, tape: ht && ht.width > 0 ? ht : null });
+    const slotX = slot.x, slotT = slot.y;
+    topW = slot.topW;
+    html.setProperty('--gkx-top-w', `${Math.round(clamp(topW, 240, 560))}px`);
+    html.setProperty('--gkx-slot-l', `${Math.round(slotX)}px`);
+    html.setProperty('--gkx-slot-t', `${Math.round(slotT)}px`);
     html.setProperty('--gkx-slot-s', `${B}px`);
     const colLeft = rt && rt.width > 0 ? rt.left : W - R - sw - gap - 70 * u;
     const sx1 = Math.min(colLeft, heli ? colR : colL) - gap;
@@ -684,12 +790,13 @@ function createControls(hudRoot, { input, hud, getState }) {
   }
   // leaving the page (app switch, notification, lock) pauses the flight and lets go of every control
   function releaseAll() {
+    landingPress = lastDrag = null;
     st.pid = null; stickSet(0, 0); stick.classList.remove('live');
     stick.style.left = `${st.hx}px`; stick.style.top = `${st.hy}px`;
     sl.pid = null; thr.classList.remove('live');
     pd.pid = null; pd.v = 0; pedKnob.style.transform = '';
     for (const o of Object.values(buttons)) o.release();
-    input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0;
+    input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0; input.touch.flare = false;
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
@@ -712,7 +819,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     const cat = spec.category === 'fighter' || spec.category === 'helicopter' ? spec.category : 'airliner';
     flightRef.cat = cat;
     flightRef.det = cat === 'fighter' && spec.abDetent ? spec.abDetent : null;
-    flightRef.hasRev = cat === 'airliner' && !!(f && f.pp ? f.pp.hasRev : true);
+    flightRef.hasRev = cat === 'airliner' && !!(f && f.hasReverser !== undefined ? f.hasReverser : f && f.pp ? f.pp.hasRev : true);   // (FlightView: a root field)
     releaseAll();
     layout();
   }
@@ -800,6 +907,21 @@ function createControls(hudRoot, { input, hud, getState }) {
     update,
     sample,
     layout,
+    /** Smoke aircraft: show DUMAN (has), lit while the smoke is on. */
+    setSmoke(has, on = false) {
+      if (hasSmoke !== !!has) { hasSmoke = !!has; layout(); }
+      setState(bSmoke, on ? 'on' : '');
+    },
+    /** Flares on this aircraft (a slot in the top-right row; the button shows in the air only). */
+    setFlares(has) {
+      if (hasFlares !== !!has) { hasFlares = !!has; if (!hasFlares) { bFlare.release(); flareShown = false; bFlare.b.style.display = 'none'; } layout(); }
+    },
+    /** Every frame from main.js: in the air, the count / refill text under the label, `low` = none left. */
+    setFlareState(airborne, sub = '', low = false) {
+      const show = hasFlares && !!airborne;
+      if (show !== flareShown) { flareShown = show; bFlare.b.style.display = show ? '' : 'none'; if (!show) bFlare.release(); layout(); }
+      if (show) { setSub(bFlare, sub); setState(bFlare, low ? 'amber' : input.touch.flare ? 'hot' : ''); }
+    },
     debug() {
       return {
         active: true, W, H, phone, u, B, stick: { x: st.x, y: st.y, live: st.pid != null }, slider: { live: sl.pid != null, pos: posOf(input.state.throttle, revCmd()) },

@@ -7,14 +7,17 @@ import { casFromTas, tasFromCas, isa } from '../src/flight/fixedwing-atmosphere.
 import { turkishDative } from '../src/flight/fixedwing-util.js';
 import { runwayEnds, approachGeometry } from '../src/flight/fixedwing-autopilot.js';
 import { createInput } from '../src/flight/input.js';
+import { makeWeather, normalizeWeather, weatherAdvance } from '../src/flight/weather.js';
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ALL = ['a320neo', 'b737', 'f16', 'f22'];
+const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35', 'f4'];
 const only = process.argv.slice(2).filter((a) => ALL.includes(a));
 const IDS = only.length ? only : ALL;
 const SPECS = {};
 for (const id of ALL) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+// one engine and no targets of its own (spec.published.test): the F-16's
+const singleJet = id => SPECS[id].category === 'fighter' && SPECS[id].engines === 1 && !SPECS[id].published.test;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
 
 // ---- fake worlds ---------------------------------------------------------------------------------
@@ -179,7 +182,7 @@ function autoland(id, opts = {}) {
   const rad = (d) => d * Math.PI / 180;
   const start = { x: 1464 + Math.sin(rad(117.4)) * 9000, z: 796 - Math.cos(rad(117.4)) * 9000, heading: rad(297.4), altitude: 480, speed: SPECS[id].spawnSpeed };
   f.reset(start, world);
-  const res = { td: null, crash: null, modes: [], stopped: false, lat: NaN, dist: NaN, warnings: [] };
+  const res = { td: null, crash: null, modes: [], stopped: false, lat: NaN, dist: NaN, warnings: [], flareMargin: Infinity };
   f.on('touchdown', (e) => { if (!res.td) res.td = e; });
   f.on('warning', (e) => { if (e.on && !res.td && ['pullUp', 'sinkRate', 'gear', 'stall', 'overspeed', 'bank', 'lowEnergy', 'alphaFloor', 'lowSpeed'].includes(e.type)) res.warnings.push(e.type); });
   f.on('crash', (e) => { res.crash = e.reason; });
@@ -188,6 +191,9 @@ function autoland(id, opts = {}) {
   const rw = runwayEnds(RUNWAYS).find((r) => r.name === 'KSFO 28L');
   fly(f, world, inp, 300, 1 / 60, (t, f, inp) => {
     if (f.autopilot.mode && res.modes[res.modes.length - 1] !== f.autopilot.mode) res.modes.push(f.autopilot.mode);
+    // flare: the commanded V/S never steeper than the glide path's descent (m/s; > 0 = shallower)
+    const st = f.ap.st;
+    if (st.phase === 'FLARE' && !res.td) res.flareMargin = Math.min(res.flareMargin, st.vsCmd + Math.hypot(f.velocity.x, f.velocity.z) * st.app.gsTan);
     if (res.td && !f.autopilot.on) { inp.throttle = 0; if (fighter(id)) inp.brake = 1; }  // idle after disconnect (fighters: no autobrake)
     if (res.td && isNaN(res.lat)) { const g = approachGeometry(rw, f.position.x, f.position.z); res.lat = g.lateral; res.dist = g.distThreshold * -1; }
     if (res.td && f.groundSpeed < 1) { res.stopped = true; return false; }
@@ -412,7 +418,7 @@ function keyboardLanding(id, high) {
   const key = (type, code, extra = {}) => { for (const cb of listeners[type] || []) cb({ code, key: '', repeat: false, preventDefault() {}, target: null, ...extra }); };
   const inp = createInput(target);
   const acts = [];
-  for (const a of ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'camera', 'cameraPrev', 'view', 'lookBack', 'reset', 'pause', 'hud', 'mute', 'help', 'menu', 'map', 'emergency']) inp.on(a, () => acts.push(a));
+  for (const a of ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'canopy', 'lights', 'autopilot', 'camera', 'cameraPrev', 'view', 'lookBack', 'reset', 'pause', 'hud', 'mute', 'help', 'menu', 'map', 'emergency']) inp.on(a, () => acts.push(a));
   inp.setAircraft(SPECS.a320neo);
   // pitch ramps: a short tap is a small input, a long hold reaches full deflection, release returns to 0
   key('keydown', 'KeyS'); inp.update(0.05); const tap = inp.state.pitch;
@@ -443,14 +449,14 @@ function keyboardLanding(id, high) {
   for (const c of ['KeyG', 'KeyF', 'KeyV', 'KeyN', 'KeyU', 'KeyL', 'KeyO', 'KeyC', 'Comma', 'KeyT', 'KeyY', 'KeyR', 'KeyP', 'KeyH', 'KeyM', 'F1', 'Tab', 'KeyJ', 'KeyI']) { key('keydown', c); key('keyup', c); }
   key('keydown', 'KeyK'); for (let i = 0; i < 40; i++) inp.update(1 / 60); key('keyup', 'KeyK');
   const all = ['gear', 'flapsDown', 'flapsUp', 'reverser', 'canopy', 'lights', 'autopilot', 'camera', 'cameraPrev', 'view', 'lookBack', 'reset', 'pause', 'hud', 'mute', 'help', 'menu', 'map', 'emergency'];
-  const sbCount = acts.filter((a) => a === 'speedbrake').length;
+  const speedbrake = acts.filter(a => a.startsWith('speedbrake')).join(',');
   globalThis.__game = { flight: { pendingThrottle: 0.37 } };
   inp.update(0.016);
   const synced = inp.state.throttle === 0.37 && globalThis.__game.flight.pendingThrottle === null;
   delete globalThis.__game;
   key('keydown', 'KeyS', { metaKey: true }); inp.update(0.1); const cmd = inp.state.pitch;
-  check('common', 'Input: every action bound, held K = momentary speedbrake, model throttle sync, Cmd ignored', all.every((a) => acts.includes(a)) && sbCount === 2 && synced && cmd === 0,
-    `missing ${all.filter((a) => !acts.includes(a)).join(',') || 'none'}, speedbrake ×${sbCount}, sync ${synced}`);
+  check('common', 'Input: every action bound, held K = momentary speedbrake, model throttle sync, Cmd ignored', all.every((a) => acts.includes(a)) && speedbrake === 'speedbrake,speedbrakeHold,speedbrakeRelease' && synced && cmd === 0,
+    `missing ${all.filter((a) => !acts.includes(a)).join(',') || 'none'}, ${speedbrake}, sync ${synced}`);
   inp.setAircraft((await import('../src/aircraft/uh60/spec.js')).default);
   check('common', 'Input: helicopter mode (collective labels, no AB detent)', inp.afterburnerDetent === null && inp.bindings.some((b) => /Kolektif/.test(b.label)) && inp.bindings.some((b) => /hover/.test(b.label)), `${inp.bindings.length} bindings`);
 }
@@ -459,6 +465,7 @@ for (const id of IDS) {
   const spec = SPECS[id];
   const isF = fighter(id);
   const world = flatWorld();
+  const TGT = (spec.published && spec.published.test) || null;   // per-aircraft targets (NF-5, F-4, F-35); F-16 / F-22 below
 
   // ---------------------------------------------------------------------------------------------- 1 parked
   {
@@ -490,14 +497,16 @@ for (const id of IDS) {
     note(id, isF ? 'Spool idle → 95 % MIL thrust' : 'Spool idle → 95 % TOGA thrust', `${t95?.toFixed(1)} s`, isF ? '~3–4 s' : '~5–7 s');
     check(id, `Engine spool-up idle → 95 % thrust in ${range[0]}–${range[1]} s`, t95 != null && t95 >= range[0] && t95 <= range[1], `${t95?.toFixed(2)} s, N1 ${f.engines[0].n1.toFixed(3)}`);
     const staticT = f.pp.st.thrust / spec.engines;
-    check(id, 'Static max dry thrust per engine = spec', Math.abs(staticT - spec.engine.thrust) / spec.engine.thrust < 0.03, `${(staticT / 1000).toFixed(1)} kN`);
+    // (× the lapse table's static entry: 1, below it where the table carries the installation losses, F-4)
+    const dry0 = spec.engine.thrust * spec.engine.dry.v[0][0];
+    check(id, 'Static max dry thrust per engine = spec', Math.abs(staticT - dry0) / dry0 < 0.03, `${(staticT / 1000).toFixed(1)} kN`);
     if (isF) {
       inp.throttle = 1;
       let abEv = false; f.on('afterburner', (e) => { if (e.on) abEv = true; });
       fly(f, world, inp, 4);
       const tAB = f.pp.st.thrust / spec.engines;
       note(id, 'Max AB static thrust / engine', `${(tAB / 1000).toFixed(1)} kN`, `${(spec.engine.thrustAB / 1000).toFixed(0)} kN`);
-      check(id, 'Afterburner above the detent: full AB thrust + event', abEv && Math.abs(tAB - spec.engine.thrustAB) / spec.engine.thrustAB < 0.03 && f.engines[0].afterburner > 0.99,
+      check(id, 'Afterburner above the detent: full AB thrust + event', abEv && Math.abs(tAB - spec.engine.thrustAB * spec.engine.wet.v[0][0]) / spec.engine.thrustAB < 0.03 && f.engines[0].afterburner > 0.99,
         `${(tAB / 1000).toFixed(1)} kN, ab ${f.engines[0].afterburner.toFixed(2)}, nozzle ${f.engines[0].nozzle.toFixed(2)}`);
     }
   }
@@ -520,9 +529,9 @@ for (const id of IDS) {
         check(id, `Takeoff ${label}: liftoff IAS VR+2…VR+20 kt, no tail strike`, ok && lofKt >= vrKt + 2 && lofKt <= vrKt + 20 && !r.tailStrike && r.maxPitchGround < spec.structure.tail.strikeDeg,
           `VR ${vrKt.toFixed(0)} kt, VLOF ${lofKt.toFixed(0)} kt, max pitch on ground ${r.maxPitchGround.toFixed(1)}°`);
       } else {
-        note(id, 'Takeoff (max AB): ground roll / to 35 ft', `${r.lof?.d.toFixed(0)} / ${r.d35?.d.toFixed(0)} m`, id === 'f16' ? 'roll ≈450–600 m' : 'roll ≈300–450 m');
-        note(id, 'Takeoff: VR / VLOF', `${vrKt.toFixed(0)} / ${lofKt.toFixed(0)} kt`, id === 'f16' ? '≈140 / 160–170' : '≈125 / 145–155');
-        const range = id === 'f16' ? [350, 600] : [250, 500];
+        note(id, 'Takeoff (max AB): ground roll / to 35 ft', `${r.lof?.d.toFixed(0)} / ${r.d35?.d.toFixed(0)} m`, TGT ? `roll ≈${(spec.published.takeoffRollAB ?? TGT.takeoffRoll).join('–')} m` : singleJet(id) ? 'roll ≈450–600 m' : 'roll ≈300–450 m');
+        note(id, 'Takeoff: VR / VLOF', `${vrKt.toFixed(0)} / ${lofKt.toFixed(0)} kt`, TGT ? TGT.vr : singleJet(id) ? '≈140 / 160–170' : '≈125 / 145–155');
+        const range = TGT ? TGT.takeoffRoll : singleJet(id) ? [350, 600] : [250, 500];
         check(id, `Takeoff with AB: ground roll ${range[0]}–${range[1]} m`, ok && r.lof.d >= range[0] && r.lof.d <= range[1], `${r.lof?.d.toFixed(0)} m, 35 ft at ${r.d35?.d.toFixed(0)} m ${r.crash || ''}`);
         check(id, 'Takeoff: liftoff IAS VR+5…VR+40 kt', ok && lofKt >= vrKt + 5 && lofKt <= vrKt + 40, `VR ${vrKt.toFixed(0)}, VLOF ${lofKt.toFixed(0)} kt`);
       }
@@ -555,8 +564,9 @@ for (const id of IDS) {
       const m = f.mass, V = f.airspeed;
       const T = f.pp.st.thrust, D = f.ad.qbar * spec.wingArea * f.cd.CD;
       const ps = ((T - D) * V) / (m * 9.80665);
-      note(id, 'Climb (Ps) SL 450 KIAS max AB', `${(ps / FPM).toFixed(0)} ft/min`, id === 'f16' ? '≈50,000 ft/min' : '> 50,000 ft/min');
-      check(id, 'Sea-level excess power (max AB, 450 kt) 40,000–75,000 ft/min', ps / FPM > 40000 && ps / FPM < 75000, `Ps ${ps.toFixed(0)} m/s`);
+      note(id, 'Climb (Ps) SL 450 KIAS max AB', `${(ps / FPM).toFixed(0)} ft/min`, TGT ? TGT.psNote : singleJet(id) ? '≈50,000 ft/min' : '> 50,000 ft/min');
+      const [p0, p1] = TGT ? TGT.psSL : [40000, 75000];
+      check(id, `Sea-level excess power (max AB, 450 kt) ${p0.toLocaleString('en')}–${p1.toLocaleString('en')} ft/min`, ps / FPM > p0 && ps / FPM < p1, `Ps ${ps.toFixed(0)} m/s`);
     }
   }
 
@@ -616,16 +626,19 @@ for (const id of IDS) {
       });
       return f;
     };
-    const hi = runMax(12000, 1, 1.4, 600);
-    note(id, 'Max Mach @ 12 km (max AB)', `M${hi.mach.toFixed(2)}`, id === 'f16' ? 'M2.05' : 'M2.25');
-    const target = id === 'f16' ? [1.9, 2.2] : [2.1, 2.4];
-    check(id, `Max Mach at 12 km with AB ${target[0]}–${target[1]} (level, stick free)`, hi.mach > target[0] && hi.mach < target[1] && Math.abs(hi.altitude - 12000) < 150, `M${hi.mach.toFixed(3)}, alt ${hi.altitude.toFixed(0)}`);
+    const hAlt = TGT ? 11000 : 12000;   // (the F-5's published figure: 36,000 ft)
+    const hi = runMax(hAlt, 1, TGT ? 1.2 : 1.4, 600);
+    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : singleJet(id) ? 'M2.05' : `M${spec.published?.maxMach ?? 2.25}`);
+    const top = spec.published?.maxMach;
+    const target = TGT ? TGT.maxMachHi : singleJet(id) ? [1.9, 2.2] : top ? [+(top - 0.15).toFixed(2), +(top + 0.15).toFixed(2)] : [2.1, 2.4];
+    check(id, `Max Mach at ${hAlt / 1000} km with AB ${target[0]}–${target[1]} (level, stick free)`, hi.mach > target[0] && hi.mach < target[1] && Math.abs(hi.altitude - hAlt) < 150, `M${hi.mach.toFixed(3)}, alt ${hi.altitude.toFixed(0)}`);
     const sl = runMax(300, 1, 0.95, 300);
-    note(id, 'Max Mach @ sea level (max AB)', `M${sl.mach.toFixed(2)} (${kt(sl.ias).toFixed(0)} KIAS)`, id === 'f16' ? '≈M1.2 (800 KIAS)' : '≈M1.2+');
-    check(id, `Max Mach at sea level 1.1–${id === 'f16' ? 1.35 : 1.4}`, sl.mach > 1.1 && sl.mach < (id === 'f16' ? 1.35 : 1.4), `M${sl.mach.toFixed(3)}`);
+    note(id, 'Max Mach @ sea level (max AB)', `M${sl.mach.toFixed(2)} (${kt(sl.ias).toFixed(0)} KIAS)`, TGT ? TGT.maxMachSLNote : singleJet(id) ? '≈M1.2 (800 KIAS)' : '≈M1.2+');
+    const slR = TGT ? TGT.maxMachSL : [1.1, singleJet(id) ? 1.35 : 1.4];
+    check(id, `Max Mach at sea level ${slR[0]}–${slR[1]}`, sl.mach > slR[0] && sl.mach < slR[1], `M${sl.mach.toFixed(3)}`);
     const sc = runMax(12000, spec.abDetent, 0.95, 900);
-    note(id, 'Max Mach @ 12 km in MIL (no AB)', `M${sc.mach.toFixed(2)}`, id === 'f22' ? 'supercruise M1.5–1.8' : '≈M1.1 (no supercruise)');
-    if (id === 'f22') check(id, 'Supercruise: from M0.95 accelerates to M ≥ 1.5 at 12 km without afterburner', sc.mach >= 1.5 && sc.engines[0].afterburner === 0, `M${sc.mach.toFixed(3)}`);
+    note(id, 'Max Mach @ 12 km in MIL (no AB)', `M${sc.mach.toFixed(2)}`, spec.supercruiseMach ? 'game target ≥ M1.5' : '≈M1.1 (no supercruise)');
+    if (spec.supercruiseMach) check(id, 'Supercruise: from M0.95 accelerates to M ≥ 1.5 at 12 km without afterburner', sc.mach >= 1.5 && sc.engines[0].afterburner === 0, `M${sc.mach.toFixed(3)}`);
     else check(id, 'No real supercruise: MIL power at 12 km from M0.95 stays below M1.15', sc.mach < 1.15, `M${sc.mach.toFixed(3)}`);
     // overspeed warning past VMO / MMO
     let ow = false;
@@ -692,9 +705,11 @@ for (const id of IDS) {
       return { gMax, gMin, aMax, f };
     };
     const up = gRun(1, 4), dn = gRun(-1, 3);
-    note(id, 'Full aft stick @450 KIAS: peak g', up.gMax.toFixed(2), '+9 g limit');
-    note(id, 'Full forward stick @450 KIAS: min g', dn.gMin.toFixed(2), '−3 g limit');
-    check(id, 'FLCS g limiter: full aft 8.5–9.4 g, full forward −2.6…−3.3 g', up.gMax > 8.5 && up.gMax < 9.4 && dn.gMin < -2.6 && dn.gMin > -3.3, `+${up.gMax.toFixed(2)} / ${dn.gMin.toFixed(2)} g`);
+    const nX = spec.fcs.nMax, gLo = nX - 0.5, gHi = nX + 0.4;
+    note(id, 'Full aft stick @450 KIAS: peak g', up.gMax.toFixed(2), `+${nX} g limit`);
+    note(id, 'Full forward stick @450 KIAS: min g', dn.gMin.toFixed(2), `−${-spec.fcs.nMin} g limit`);
+    const nN = spec.fcs.nMin;
+    check(id, `FLCS g limiter: full aft ${gLo}–${gHi} g, full forward ${(nN + 0.4).toFixed(1)}…${(nN - 0.3).toFixed(1)} g`, up.gMax > gLo && up.gMax < gHi && dn.gMin < nN + 0.4 && dn.gMin > nN - 0.3, `+${up.gMax.toFixed(2)} / ${dn.gMin.toFixed(2)} g`);
     // low speed, full aft
     const f = model(id);
     f.reset({ x: 0, z: 0, heading: 0, altitude: 5000, speed: tasFromCas(180 * KT, 5000) }, world, { throttle: 1 });
@@ -703,15 +718,96 @@ for (const id of IDS) {
     let rateMax = 0;
     fly(f, world, inp, 8, 1 / 60, (t, f, inp) => { inp.pitch = 1; aMax = Math.max(aMax, f.aoa); tvcMax = Math.max(tvcMax, Math.abs(f.tvc.pitch)); });
     // release: the FBW recovers (no departure / spin), the jet unloads and accelerates
-    fly(f, world, inp, id === 'f16' ? 4 : 15, 1 / 60, (t, f, inp) => { inp.pitch = 0; rateMax = Math.max(rateMax, Math.abs(f.ad.r) * DEG, Math.abs(f.ad.p) * DEG); });
+    fly(f, world, inp, TGT ? TGT.releaseSecs : singleJet(id) ? 4 : 15, 1 / 60, (t, f, inp) => { inp.pitch = 0; rateMax = Math.max(rateMax, Math.abs(f.ad.r) * DEG, Math.abs(f.ad.p) * DEG); });
     const aEnd = f.aoa;
-    if (id === 'f16') {
+    if (TGT) {
+      // no limiter in the real F-5, 50° in the F-35: past half stick the law drives the wing beyond the stall, up to alphaLimit
+      const aL = spec.fcs.alphaLimit;
+      note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, `stall ≈${(f.lp.alphaStall * DEG).toFixed(0)}°, cap ${aL}°`);
+      check(id, `Full aft at low speed: beyond the stall, ≤ ${aL + 1.5}°, no departure, recovers after release`, aMax > f.lp.alphaStall * DEG && aMax < aL + 1.5 && aEnd < 15 && rateMax < 60 && !f.crashed,
+        `max α ${aMax.toFixed(1)}°, ${TGT.releaseSecs} s after release ${aEnd.toFixed(1)}°, max yaw/roll rate ${rateMax.toFixed(1)}°/s`);
+    } else if (singleJet(id)) {
       note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, 'AoA limiter 25°');
       check(id, 'AoA limiter: full aft at low speed stays ≤ 26.5°, unloads when released', aMax > 20 && aMax < 26.5 && aEnd < 21 && !f.crashed, `max α ${aMax.toFixed(1)}°, 4 s after release ${aEnd.toFixed(1)}°`);
+    } else if (!spec.fcs.tvc) {
+      // twin jet without thrust vectoring: the limiter holds, and hands off the jet leaves the high-drag range
+      const aL = spec.fcs.alphaLimit, back = aL - spec.fcs.alphaHoldMargin;
+      note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, `limiter ${aL}°`);
+      check(id, `High AoA without thrust vectoring: ≥ ${aL - 8}° reached, ≤ ${aL}°, no departure, back to ${back}° after release`, aMax >= aL - 8 && aMax <= aL && tvcMax === 0 && aEnd < back + 1 && rateMax < 30 && !f.crashed,
+        `max α ${aMax.toFixed(1)}°, α 15 s after release ${aEnd.toFixed(1)}°, max yaw/roll rate ${rateMax.toFixed(1)}°/s`);
     } else {
       note(id, 'Full aft stick @180 KIAS: max AoA / TVC', `${aMax.toFixed(1)}° / ${(tvcMax * 20).toFixed(0)}°`, 'controllable to ~60°, TVC ±20°');
       check(id, 'High AoA with thrust vectoring: ≥ 45° reached, ≤ 62°, no departure, recovers after release', aMax >= 45 && aMax <= 62 && tvcMax > 0.3 && aEnd < 20 && rateMax < 30 && !f.crashed,
         `max α ${aMax.toFixed(1)}°, TVC ${(tvcMax * 20).toFixed(0)}°, α 15 s after release ${aEnd.toFixed(1)}°, max yaw/roll rate ${rateMax.toFixed(1)}°/s`);
+    }
+    // loaded turn at full throttle (staging report: bank right, pull fully, the jet stalls): 60° bank held, the stick
+    // ramped to `stick` over `ramp` s and held for 20 s. The g command alone (stick ≤ half) stays below the stall on
+    // every fighter; full aft: the F-16 limiter holds 25°, the NF-5 (no real limiter) stalls with the warning first
+    const turn = (stick, kts, ramp = 0, secs = 20, turbulence = null) => {
+      const f = model(id);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: tasFromCas(kts * KT, 3000) }, world, { throttle: 1, gearDown: false, flapIndex: 0, verticalSpeed: 0 });
+      if (turbulence) f.setWeather({ turbulence });
+      const inp = input({ throttle: 1 });
+      const o = { stalled: 0, warn: 0, warnT: null, stallT: null, rel: -99, flips: 0, bankLo: 999, bankHi: -999, f };
+      let was = false;
+      // the held bank and pull make a climbing turn (the speed bleeds); the run ends where the nose passes 75° (over
+      // the top the bank is no longer a 60° turn), the bank is checked over the run
+      fly(f, world, inp, 2 + secs, 1 / 60, (t, f, inp) => {
+        if (f.pitch > 75) return false;
+        if (t > 4) { o.bankLo = Math.min(o.bankLo, f.roll); o.bankHi = Math.max(o.bankHi, f.roll); }
+        inp.roll = clamp(0.05 * (60 - f.roll) - 0.02 * f.ad.p * DEG, -1, 1);
+        inp.pitch = t < 2 ? 0 : ramp ? Math.min(stick, ((t - 2) / ramp) * stick) : stick;
+        if (f.stalled) { o.stalled++; if (o.stallT == null) o.stallT = t; }
+        if (f.warnings.stall) { o.warn++; if (o.warnT == null) o.warnT = t; }
+        if (f.warnings.stall !== was) { o.flips++; was = f.warnings.stall; }
+        o.rel = Math.max(o.rel, (f.ad.alpha - f.lp.alphaStall) * DEG);
+      });
+      return o;
+    };
+    {
+      const runs = [[0.3, 160], [0.3, 250], [0.5, 160], [0.5, 250], [0.5, 300], [0.6, 250]].map(([s, k]) => ({ s, k, ...turn(s, k) }));
+      const bad = runs.filter((r) => r.stalled || r.warn || r.bankLo < 50 || r.bankHi > 85);
+      check(id, 'Loaded turn, full throttle, 60° bank (50–85° flown), stick 0.3 / 0.5 / 0.6 for 20 s @160–300 KIAS: never stalled, no stall warning',
+        !bad.length, runs.map((r) => `${r.s}@${r.k}: α−αs ${r.rel.toFixed(1)}°, bank ${r.bankLo.toFixed(0)}–${r.bankHi.toFixed(0)}°${r.stalled ? ' STALL' : ''}${r.warn ? ' WARN' : ''}`).join(', '));
+    }
+    if (singleJet(id)) {
+      const runs = [200, 250, 350].map((k) => ({ k, ...turn(1, k) }));
+      check(id, 'Loaded turn, full throttle, 60° bank, full aft for 20 s @200 / 250 / 350 KIAS: the limiter keeps it out of the stall',
+        runs.every((r) => !r.stalled && !r.warn && r.rel < -4), runs.map((r) => `${r.k}: α−αs ${r.rel.toFixed(1)}°`).join(', '));
+      // alternate flaps down at 13 km, M0.95 (the stall AoA drops to ≈ 28.8°): full aft still commands the 25° limiter
+      // (no cap below the stall without fcs.alphaCapMargin)
+      const fl = model(id);
+      fl.reset({ x: 0, z: 0, heading: 0, altitude: 13000, speed: tasFromCas(277 * KT, 13000) }, world, { throttle: 1, gearDown: false, flapIndex: 1, verticalSpeed: 0 });
+      fl.command('flapsDown');
+      const fi = input({ throttle: 1 });
+      let lo = Infinity, stall0 = 0;
+      fly(fl, world, fi, 1, 1 / 60, (t, f, inp) => { inp.pitch = 1; if (t > 0.33) { lo = Math.min(lo, f.fcs.st.aCmd * DEG); stall0 = f.lp.alphaStall * DEG; } });
+      check(id, 'Alternate flaps, 13 km, M0.95, full aft: the AoA command is the 25° limit (stall ≈ 28.8°, no cap below it)',
+        Math.abs(lo - 25) < 1e-9, `min AoA command ${lo.toFixed(3)}°, stall ${stall0.toFixed(2)}°`);
+    } else if (spec.fcs.stallWarner) {
+      // full aft over 1 s: stalls (no limiter), the warning comes first; 0.7 stick @300: the warning without the stall;
+      // light turbulence at the edge: the warning does not chatter (hysteresis)
+      const runs = [160, 250, 400].map((k) => ({ k, ...turn(1, k, 1) }));
+      const edge = turn(0.7, 300);
+      const gust = turn(0.7, 250, 0, 20, 'light');
+      // 400 KIAS, full aft over 1 s, pushed (−0.2) as soon as the warning lights: no stall, the warning goes out again
+      // (the hysteresis lets go), and the warning alone at speed is not a low-speed state (crash cause)
+      const ef = model(id), ei = input({ throttle: 1 });
+      ef.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: tasFromCas(400 * KT, 3000) }, world, { throttle: 1, gearDown: false, flapIndex: 0, verticalSpeed: 0 });
+      let litAt = null, efStalled = 0;
+      fly(ef, world, ei, 6, 1 / 60, (t, f, inp) => {
+        if (f.warnings.stall && litAt == null) litAt = t;
+        if (f.stalled) efStalled++;
+        inp.roll = clamp(0.05 * (60 - f.roll) - 0.02 * f.ad.p * DEG, -1, 1);
+        inp.pitch = t < 2 ? 0 : litAt != null ? -0.2 : Math.min(1, t - 2);
+      });
+      const lowSpeedAt = ef._lowSpeedAt;
+      const off = litAt != null && !ef.warnings.stall && !efStalled;
+      check(id, 'Loaded turn, full aft over 1 s @160 / 250 / 400 KIAS: stalls, the stall warning ≥ 0.3 s earlier; 0.7 stick @300: warning, no stall; light turbulence 0.7 @250: ≤ 3 warning changes',
+        runs.every((r) => r.stallT != null && r.warnT != null && r.stallT - r.warnT >= 0.3) && edge.warn > 0 && !edge.stalled && gust.flips <= 3,
+        runs.map((r) => `${r.k}: warning ${r.warnT?.toFixed(2)} s, stall ${r.stallT?.toFixed(2)} s`).join(', ') + `; 0.7: warn ${edge.warn} fr, stalled ${edge.stalled} fr; gusts: ${gust.flips} changes`);
+      check(id, '400 KIAS full aft, pushed at the warning: no stall, the warning goes out; not a low-speed state (crash cause)',
+        off && lowSpeedAt < -1e8, `warning at ${litAt?.toFixed(2)} s, at the end ${ef.warnings.stall}, stalled ${efStalled} fr, low-speed mark ${lowSpeedAt < -1e8 ? 'none' : lowSpeedAt.toFixed(2) + ' s'}`);
     }
     // roll rate
     const r = model(id);
@@ -772,6 +868,61 @@ for (const id of IDS) {
     check(id, 'Roll performance: full wheel 18–40°/s', pMax > 18 && pMax < 40, `${pMax.toFixed(1)}°/s`);
   }
 
+  // ---------------------------------------------------------------------------------------------- 7c envelope (NF-5)
+  // the published-data envelope of an aircraft with spec.published.test (NF-5A, sources in its spec.js): flaps-down
+  // stall, clean stall, best sea-level climb, service ceiling (max-AB excess power down to 100 ft/min)
+  // (F-35A: no published stall speed or climb rate; its envelope is in f35-flight.test.mjs)
+  if (TGT && spec.published.stallSpeedsKt) {
+    const pub = spec.published.stallSpeedsKt;
+    for (const [label, vsPub] of Object.entries({ ...pub, YUKARI: pub.YUKARI ?? null })) {
+      if (label === 'mass') continue;
+      const idx = spec.flapDetents.findIndex((d) => d.label === label);
+      const f = model(id);
+      const h0 = 3000;
+      const v0 = (vsPub || 145) * 1.35;
+      f.reset({ x: 0, z: 0, heading: 0, altitude: h0, speed: tasFromCas(v0 * KT, h0) }, world,
+        { flapIndex: idx, gearDown: idx > 0, throttle: 0, mass: pub.mass, approach: false });
+      const inp = input({ throttle: 0 });
+      // 1 g stall speed: the lowest IAS the pilot still holds the altitude at (±15 m) while the speed bleeds off at idle
+      // (past it the wing cannot give 1 g: CL max, the law's AoA hold just below it), or the stall itself if earlier
+      let stallIas = null, minIas = Infinity, lost = false, thetaBase = f.pitch;
+      fly(f, world, inp, 150, 1 / 60, (t, f, inp) => {
+        const vsT = clamp((h0 - f.altitude) * 0.1, -3, 3);
+        const e = vsT - f.verticalSpeed;
+        thetaBase = clamp(thetaBase + e * 0.3 / 60, -5, 30);
+        inp.pitch = pitchStick(f, thetaBase + clamp(e, -3, 3), 0.12, 0.1);
+        if (!stallIas && f.stalled) stallIas = f.ias;
+        if (Math.abs(f.altitude - h0) > 15 && t > 3) lost = true;
+        if (!lost && !stallIas) minIas = Math.min(minIas, f.ias);
+        if ((stallIas || lost) && t > 5) return false;
+      });
+      const v = kt(minIas);
+      // the clean figure has no source of its own: CLmax(clean) = the flaps-down CLmax − the full-flap ΔCLmax (spec.js)
+      const ref = vsPub ?? pub['İNİŞ'] * Math.sqrt((spec.aero.CLmax + spec.flapDetents[spec.landingFlapIndex].dCLmax) / spec.aero.CLmax);
+      note(id, `Stall flaps ${label} (${(pub.mass / 1000).toFixed(1)} t, idle, 1 g)`, `${v.toFixed(0)} kt`, vsPub ? `${vsPub} kt` : `≈${ref.toFixed(0)} kt (derived)`);
+      check(id, `Flaps ${label}: 1 g stall speed 0.93–1.07 × ${ref.toFixed(0)} kt`, Number.isFinite(v) && v / ref > 0.93 && v / ref < 1.07 && !f.crashed, `min level ${v.toFixed(1)} kt, stall flag ${stallIas ? kt(stallIas).toFixed(1) : '—'} kt`);
+    }
+    // excess power with max AB, wings level at 1 g, at a given altitude / Mach
+    const ps = (alt, M) => {
+      const f = model(id);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: alt, speed: M * isa(alt).a }, world, { throttle: 1 });
+      fly(f, world, input({ throttle: 1 }), 5);
+      const D = f.ad.qbar * spec.wingArea * f.cd.CD;
+      return ((f.pp.st.thrust - D) * f.airspeed) / (f.mass * 9.80665);
+    };
+    const best = (alt, machs) => Math.max(...machs.map((M) => ps(alt, M)));
+    const sl = best(300, [0.45, 0.55, 0.65, 0.75, 0.85, 0.95]);
+    note(id, `Best sea-level climb (Ps, max AB, ${(spec.mass.typical / 1000).toFixed(1)} t)`, `${(sl / FPM).toFixed(0)} ft/min`, `${spec.published.climbRateFpm.toLocaleString('en')} ft/min`);
+    const [c2, c3] = TGT.climb ?? [24000, 34000];
+    check(id, `Best sea-level climb ${c2.toLocaleString('en')}–${c3.toLocaleString('en')} ft/min`, sl / FPM > c2 && sl / FPM < c3, `${(sl / FPM).toFixed(0)} fpm`);
+    const MS = [0.85, 0.95, 1.05, 1.2, 1.35];
+    let lo = 11000, hi = 19000;
+    for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (best(mid, MS) > 100 * FPM) lo = mid; else hi = mid; }
+    const ceil = (lo + hi) / 2, [c0, c1] = spec.published.serviceCeiling;
+    note(id, 'Service ceiling (max AB, 100 ft/min)', `${ceil.toFixed(0)} m (${(ceil / FT).toFixed(0)} ft)`, `${c0}–${c1} m`);
+    check(id, `Service ceiling ${c0 - 300}–${c1 + 300} m`, ceil > c0 - 300 && ceil < c1 + 300, `${ceil.toFixed(0)} m`);
+  }
+
   // ---------------------------------------------------------------------------------------------- 7b approach pitch
   // the owner's report: the F-16 (and F-22) thrown up and down in pitch at low speed, landing impossible to control. Cause:
   // fixed FBW pitch gains; at approach dynamic pressure the NDI asked for more stabilator rate than the actuator has, the
@@ -779,23 +930,23 @@ for (const id of IDS) {
   // went on hands-off. fcs.cpRef schedules the pitch loop gains with the control power (fixedwing-fcs.js pitchLoopScale).
   if (isF) {
     const presses = [];
-    for (const k of [140, 155, 170]) for (const hold of [0.4, 0.7]) presses.push({ k, hold, ...approachKeyPress(id, k, hold) });
+    for (const k of TGT ? TGT.approachKts : [140, 155, 170]) for (const hold of [0.4, 0.7]) presses.push({ k, hold, ...approachKeyPress(id, k, hold) });
     const worst = presses.reduce((a, b) => (b.zeta < a.zeta ? b : a));
     const maxRev = Math.max(...presses.map((p) => p.rev));
-    note(id, 'Approach 140–170 KIAS, key held 0.4 / 0.7 s: min ζ / pitch bump', `${worst.zeta.toFixed(2)} (${worst.k} kt, ${worst.hold} s) / ${Math.max(...presses.map((p) => p.dTheta)).toFixed(1)}°`, 'well damped (ζ ≥ 0.5)');
-    check(id, 'Approach 140/155/170 KIAS (gear down, 3°): key held 0.4 / 0.7 s → pitch damped ζ ≥ 0.5, ≤ 2 reversals after',
+    note(id, `Approach ${TGT ? TGT.approachKts.join('/') : '140–170'} KIAS, key held 0.4 / 0.7 s: min ζ / pitch bump`, `${worst.zeta.toFixed(2)} (${worst.k} kt, ${worst.hold} s) / ${Math.max(...presses.map((p) => p.dTheta)).toFixed(1)}°`, 'well damped (ζ ≥ 0.5)');
+    check(id, `Approach ${TGT ? TGT.approachKts.join('/') : '140/155/170'} KIAS (gear down, 3°): key held 0.4 / 0.7 s → pitch damped ζ ≥ 0.5, ≤ 2 reversals after`,
       presses.every((p) => p.zeta >= 0.5 && p.rev <= 2 && !p.crashed),
       presses.map((p) => `${p.k}/${p.hold}: ζ ${p.zeta.toFixed(2)} rev ${p.rev}`).join(', '));
     const dg = pitchDoublet(id, 160, true), dc = pitchDoublet(id, 180, false);
     check(id, 'Full-stick doublet then hands off (160 KIAS gear down, 180 KIAS clean): no pitch limit cycle (≤ 2 reversals 8–22 s)',
       dg.rev <= 2 && dc.rev <= 2, `reversals ${dg.rev} / ${dc.rev}, max |q| 8–22 s ${dg.qMax.toFixed(1)} / ${dc.qMax.toFixed(1)}°/s`);
     {
-      const { f, world } = approachStart(id, 140);
+      const { f, world } = approachStart(id, TGT ? TGT.handsOffKt : 140);
       const inp = input({ throttle: f.throttle });
       const rec = [];
       fly(f, world, inp, 30, 1 / 60, (t, f) => { if (t > 5) rec.push({ q: f.ad.q * DEG, vs: f.verticalSpeed / FPM }); });
       const pp = (k) => Math.max(...rec.map((r) => r[k])) - Math.min(...rec.map((r) => r[k]));
-      check(id, 'Hands-off 30 s on a 3° approach at 140 KIAS: steady (q p-p < 0.2°/s, V/S p-p < 60 ft/min)', pp('q') < 0.2 && pp('vs') < 60,
+      check(id, `Hands-off 30 s on a 3° approach at ${TGT ? TGT.handsOffKt : 140} KIAS: steady (q p-p < 0.2°/s, V/S p-p < 60 ft/min)`, pp('q') < 0.2 && pp('vs') < 60,
         `q p-p ${pp('q').toFixed(2)}°/s, V/S p-p ${pp('vs').toFixed(0)} ft/min`);
     }
     const lands = [40, -20].map((high) => ({ high, ...keyboardLanding(id, high) }));
@@ -851,6 +1002,11 @@ for (const id of IDS) {
     note(id, 'Autoland (AIR-SFO-FINAL → 28L): touchdown', res.td ? `${(res.td.verticalSpeed / FPM).toFixed(0)} fpm, ${res.td.pitch.toFixed(1)}°, ${res.lat.toFixed(1)} m off CL, ${res.dist.toFixed(0)} m past thr.` : '—', isF ? 'no real autoland (bonus)' : 'CAT III autoland');
     check(id, `Autopilot APP: LOC/GS capture, flare, touchdown on 28L, ${isF ? 'hand-over at touchdown' : 'rollout to a stop (autobrake)'}`, res.td && res.td.onRunway && Math.abs(res.td.verticalSpeed) < 2.5 && Math.abs(res.lat) < 15 && res.stopped && !res.crash && res.modes.includes('G/S') && res.modes.includes('FLARE') && res.td.pitch < spec.structure.tail.strikeDeg - 1,
       res.crash || `modes ${[...new Set(res.modes)].join(' → ')}, V/S ${res.td?.verticalSpeed.toFixed(2)}, lateral ${res.lat?.toFixed(1)} m`);
+    check(id, 'Autoland flare: the commanded V/S never steeper than the glide path\'s descent (no nose-down at the flare entry)',
+      res.flareMargin > -0.05 && Number.isFinite(res.flareMargin), `min margin ${res.flareMargin.toFixed(2)} m/s`);
+    if (!isF) check(id, 'Autoland touchdown window (CAT III): 60–245 fpm, 150–800 m past the threshold, pitch ≥ 2° below tail strike',
+      res.td && Math.abs(res.td.verticalSpeed) > 0.3 && Math.abs(res.td.verticalSpeed) < 1.25 && res.dist > 150 && res.dist < 800 && res.td.pitch < spec.structure.tail.strikeDeg - 2,
+      res.td ? `${(res.td.verticalSpeed / FPM).toFixed(0)} fpm, ${res.dist.toFixed(0)} m, ${res.td.pitch.toFixed(1)}° (tail strike ${spec.structure.tail.strikeDeg}°)` : 'no touchdown');
   }
 
   // ---------------------------------------------------------------------------------------------- 10b ground ops
@@ -1028,10 +1184,10 @@ for (const id of IDS) {
     let gearEv = 0; a.on('gear', () => gearEv++);
     a.command('gear');                    // down
     let tDown = null, tUp = null;
-    fly(a, world, ai, 15, 1 / 60, (t, f) => { if (tDown == null && f.gear === 1) tDown = t; });
+    fly(a, world, ai, 20, 1 / 60, (t, f) => { if (tDown == null && f.gear === 1) tDown = t; });
     a.command('gear');                    // up
-    fly(a, world, ai, 15, 1 / 60, (t, f) => { if (tUp == null && f.gear === 0) tUp = t; });
-    const gRange = isF ? [4, 7] : [6, 11];
+    fly(a, world, ai, 20, 1 / 60, (t, f) => { if (tUp == null && f.gear === 0) tUp = t; });
+    const gRange = isF ? [4, 7] : id === 'a320neo' ? [12, 17.2] : [6, 11];      // (A320: published 17 s down, 10-15 s up)
     check(id, `Gear cycle in flight: down / up each in ${gRange[0]}–${gRange[1]} s, 'gear' events`, tUp > gRange[0] - 0.1 && tUp < gRange[1] && tDown > gRange[0] - 0.1 && tDown < gRange[1] + 1 && gearEv === 2,
       `down ${tDown?.toFixed(1)} s, up ${tUp?.toFixed(1)} s, events ${gearEv}`);
     if (isF) {
@@ -1104,8 +1260,8 @@ for (const id of IDS) {
       // fighters: drag-area estimates (F-16 split petals 1.38 m² at 60°, F-22 deflected control surfaces), see spec.js
       const l250 = lvl(3000, 250), l350 = lvl(3000, 350), l450 = lvl(3000, 450);
       note(id, 'Speedbrake: level idle deceleration 250 / 350 / 450 KIAS', `${l250.a.decel.toFixed(1)}→${l250.b.decel.toFixed(1)} / ${l350.a.decel.toFixed(1)}→${l350.b.decel.toFixed(1)} / ${l450.a.decel.toFixed(1)}→${l450.b.decel.toFixed(1)} kt/s`,
-        id === 'f16' ? 'ΔCD ≈ 0.055 (60° petals)' : 'ΔCD ≈ 0.03 (split surfaces)');
-      const r = id === 'f16' ? [3.3, 5.2] : [1.8, 3.6];
+        TGT ? TGT.speedbrakeNote : singleJet(id) ? 'ΔCD ≈ 0.055 (60° petals)' : 'ΔCD ≈ 0.03 (split surfaces)');
+      const r = TGT ? TGT.speedbrake : singleJet(id) ? [3.3, 5.2] : [1.8, 3.6];
       check(id, `Speedbrake at 350 KIAS idle (3 km): +${r[0]}…+${r[1]} kt/s of deceleration, grows with dynamic pressure`,
         held(l250, l350, l450) && l350.d > r[0] && l350.d < r[1] && l450.d > l350.d * 1.3 && l350.d > l250.d * 1.5, `${fmtL(l350)}; +${l250.d.toFixed(1)} / +${l350.d.toFixed(1)} / +${l450.d.toFixed(1)} kt/s at 250 / 350 / 450`);
     }
@@ -1247,8 +1403,10 @@ for (const id of IDS) {
     check(id, 'Engine failure at V1 → rudder keeps the heading (≤ 15°), OEI climb (> 400 fpm, > 700 ft), no crash; failure event + ENG FAIL flag',
       a.failed && !f.crashed && a.maxDev < 15 && f.verticalSpeed / FPM > 400 && f.agl / FT > 700 && !!ev && f.warnings.engineFail && f.engines[0].thrust < 0 && f.engines[1].thrust > 0,
       `max Δhdg ${a.maxDev.toFixed(1)}°, max β ${a.maxBeta.toFixed(1)}°, ${(f.agl / FT).toFixed(0)} ft at ${(f.verticalSpeed / FPM).toFixed(0)} fpm, ${kt(f.ias).toFixed(0)} kt, thrust ${(f.engines[0].thrust / 1000).toFixed(1)} / ${(f.engines[1].thrust / 1000).toFixed(1)} kN`);
-    check(id, 'Engine failure at V1 without rudder: the live engine yaws the aircraft toward the dead one (heading and sideslip far larger)',
-      b.maxDev > 3 * a.maxDev && b.maxBeta > 8 && wrap180(b.f.heading) < 0, `hands off pedals: max Δhdg ${b.maxDev.toFixed(0)}° (to the left), max β ${b.maxBeta.toFixed(1)}°`);
+    // (sideslip, not the heading: how far the heading drifts depends on whether the uncorrected aircraft can climb out
+    // at all, which it barely can with 13–16° of sideslip; docs/flight/fizik-denetimi.md fix 1)
+    check(id, 'Engine failure at V1 without rudder: the live engine yaws the aircraft toward the dead one (sideslip far larger, nose left)',
+      b.maxBeta > 3 * a.maxBeta && b.maxBeta > 8 && wrap180(b.f.heading) < 0, `hands off pedals: max Δhdg ${b.maxDev.toFixed(0)}° (to the left), max β ${b.maxBeta.toFixed(1)}° vs ${a.maxBeta.toFixed(1)}° with rudder`);
   }
   if (IDS.includes('f22')) {
     const f = model('f22');
@@ -1472,7 +1630,7 @@ for (const id of IDS) {
     const broken = f.fx.any && f.pp.degraded && f.warnings.engineFail && f.warnings.hydraulic && f.gear < 0.02;
     f.failures.clear();
     inp.throttle = 0.7;
-    fly(f, world0, inp, 15, 1 / 60, glidePilot(f.vSpeeds.vls + 40 * KT));
+    fly(f, world0, inp, 20, 1 / 60, glidePilot(f.vSpeeds.vls + 40 * KT));
     const off = ev.filter((x) => x.e === 'failure' && !x.on).map((x) => x.kind);
     const w = f.warnings;
     check(id, 'clear(): every failure off (events), engines symmetric again, normal law, flags off, gear extends, controls / flaps back',
@@ -1519,6 +1677,286 @@ for (const id of IDS) {
     check('common', `Random failures on a real ${id}: settings "rare" from window.__game, none while the tutorial runs, one within an hour (random: true event)`,
       duringTut === 0 && !!rnd && t0 > 60, `tutorial: ${duringTut}, then ${rnd ? rnd.kind : 'none'} after ${t0?.toFixed(0)} s (${f.failures.random.last?.phase})`);
   }
+}
+
+// ======================================================================================================
+// physics audit regressions (docs/flight/fizik-denetimi.md)
+for (const id of IDS) {
+  const spec = SPECS[id];
+  // thrust keeps falling with the air density above the lapse table's top altitude (was held at the top-row value)
+  {
+    const f = model(id);
+    const E = spec.engine, top = E.dry.alt[E.dry.alt.length - 1], M = fighter(id) ? 1.4 : 0.78;
+    const at = (h) => { f.pp.limits(h, M, isa(h).sigma); return { dry: f.pp.st.tmil, wet: f.pp.st.twet }; };
+    const a = at(top), b = at(top + 3000), want = isa(top + 3000).sigma / isa(top).sigma;
+    const rd = b.dry / a.dry, rw = b.wet / a.wet;
+    check(id, `Thrust above the lapse table (${(top / 1000).toFixed(1)} → ${((top + 3000) / 1000).toFixed(1)} km) falls with σ`, Math.abs(rd - want) < 0.01 && Math.abs(rw - want) < 0.01,
+      `dry ×${rd.toFixed(3)}, wet ×${rw.toFixed(3)}, σ ratio ${want.toFixed(3)}`);
+  }
+  // ground effect: induced-drag factor φ vs FAA PHAK (−47.6 % at h = b/10, −23.5 % at b/4, −1.4 % at b)
+  {
+    const f = model(id), b = spec.span;
+    const phi = [0.1, 0.25, 1].map((hb) => f.aero.groundEffect(hb * b)), ref = [0.524, 0.765, 0.986];
+    check(id, 'Ground effect: induced-drag factor at h/b 0.1 / 0.25 / 1 within ±0.05 of FAA PHAK', phi.every((v, i) => Math.abs(v - ref[i]) <= 0.05),
+      `${phi.map((v) => v.toFixed(2)).join(' / ')} vs ${ref.join(' / ')}`);
+  }
+  // sideslip drag: smooth and small at small β (the side force along body x already gives |CYb|·sin²β along −v)
+  {
+    const f = model(id);
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 150 }, flatWorld());
+    const st = { ...f._aeroSt }, out = {};
+    const cd = (b) => { st.beta = b * RAD; return f.aero.drag(st, out); };
+    const d1 = cd(1) - cd(0), d10 = cd(10) - cd(0);
+    check(id, 'Sideslip drag: ΔCD(1°) < 0.0005 (no kink at β = 0), ΔCD(10°) 0.005–0.03', d1 < 0.0005 && d10 > 0.005 && d10 < 0.03, `ΔCD 1° ${d1.toFixed(5)}, 10° ${d10.toFixed(4)}`);
+  }
+  // afterburner fuel flow, sea level static, max AB: F110-GE-129 29,000 lbf × SFC ≈ 1.9 ≈ 25 t/h; F119 (estimate) ≈ 2 × 26 t/h
+  if (fighter(id)) {
+    const f = model(id);
+    f.reset({ x: 0, z: 0, heading: 0 }, flatWorld(), {});
+    const inp = input({ throttle: 1, brake: 1 });
+    fly(f, flatWorld(), inp, 15);
+    const ff = f.pp.st.fuelFlow * 3600, lbPerLbfH = (f.pp.st.fuelFlow * 3600 / 0.4536) / (f.pp.st.thrust / 4.44822);
+    const [lo, hi] = SPECS[id].published.test ? SPECS[id].published.test.abFuel : singleJet(id) ? [23000, 27500] : [48000, 62000];
+    check(id, `Max-AB fuel flow SL static ${lo / 1000}–${hi / 1000} t/h (overall SFC ≈ 1.7–2.0 lb/lbf/h)`, ff > lo && ff < hi, `${ff.toFixed(0)} kg/h, SFC ${lbPerLbfH.toFixed(2)} lb/lbf/h`);
+  }
+  // tail-first touchdown: the tail skid touches first, then the mains come down. The touchdown event and the
+  // hard-landing checks key on the first WHEEL contact (they keyed on any contact, so a tail-first landing skipped both).
+  // Set-up: pitched 3° past the tail-strike angle, tail 2 cm into the ground, mains above it, tail velocity ≈ 0;
+  // nose-down rate w rotates the mains onto the runway at ≈ w × (tail-to-main arm).
+  {
+    const world = flatWorld();
+    const tailFirst = (w) => {
+      const f = model(id);
+      f.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 30, speed: 45 }, world, { approach: true, throttle: 0 });
+      const tail = f._structure.find((s) => s.kind === 'tail');
+      const th = (f.tailStrikeDeg + 3) * RAD, c = Math.cos(th), sn = Math.sin(th);
+      f._quat.set(Math.sin(th / 2), 0, 0, Math.cos(th / 2));
+      const yTail = tail.r.y * c - tail.r.z * sn;
+      f._pos.y = ELEV - 0.02 - yTail;
+      f._omega.set(-w, 0, 0);
+      // CG velocity so the tail point is about still vertically: ω × r_tail (world) has y = w·(r.y·sn + r.z·c)
+      f.velocity.set(0, -0.2 - w * (tail.r.y * sn + tail.r.z * c), -45);
+      f._airTime = 5;
+      let td = 0, vs = null, tailFirst = false;
+      f.on('touchdown', (e) => { td++; vs = e.verticalSpeed; });
+      fly(f, world, input({ throttle: 0 }), 6, 1 / 60, (t, f) => { if (td === 0 && f.tailStrike) tailFirst = true; });
+      return { f, td, vs, tailFirst };
+    };
+    const soft = tailFirst(0.05), hard = tailFirst(1.2);
+    check(id, 'Tail-first touchdown: the mains coming down give one touchdown event; slammed down → hard-landing crash',
+      soft.tailFirst && !soft.f.crashed && soft.td === 1 && soft.vs < 0 && hard.tailFirst && hard.f.crashed && /çok sert iniş|uçak yere çakıldı/i.test(hard.f.crashReason),
+      `soft: tail first ${soft.tailFirst}, ${soft.td} event(s) at ${soft.vs?.toFixed(2)} m/s, crash ${soft.f.crashed ? soft.f.crashReason : 'no'}; hard: ${hard.f.crashReason || 'no crash'}`);
+  }
+}
+
+// 737 full rudder, landing configuration, 160 KIAS: static balance from the model's own coefficients. Steady sideslip
+// where the yawing moment of full rudder is cancelled (Cn = 0), and the wheel needed to cancel the rolling moment
+// (dihedral + rudder roll) there: β ≈ 15–22°, wheel < 100 % (the 737's lateral control beats full rudder at landing
+// speeds; the rudder-hardover crossover ≈ 187 kt was flaps 1). Was β 32° (Cnb 0.13 / Cndr 0.07) and Cldr had the wrong sign
+// (rudder roll added to the dihedral roll): wheel > 100 %.
+if (IDS.includes('b737')) {
+  const spec = SPECS.b737, f = model('b737'), world = flatWorld();
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 1000, speed: tasFromCas(160 * KT, 1000) }, world, { flapIndex: spec.landingFlapIndex, gearDown: true });
+  const st = { ...f._aeroSt, phat: 0, qhat: 0, rhat: 0 }, co = {};
+  const mom = (b) => { st.beta = b * RAD; return f.aero.moments(st, co); };
+  // right rudder (+) yaws the nose right: the sideslip settles at β < 0 (wind from the left), Cnβ·sin β = −Cnδr
+  let lo = -60, hi = 0;
+  for (let k = 0; k < 50; k++) { const b = (lo + hi) / 2; mom(b); if (co.Cn + co.Cndr > 0) hi = b; else lo = b; }
+  mom(hi);
+  const beta = -hi;
+  const wheel = Math.abs(co.Cl + co.Cldr) / co.Clda;
+  check('b737', 'Full rudder at 160 KIAS (flaps 40): steady sideslip β 15–22°, wheel to hold the wings < 85 %', beta > 15 && beta < 22 && wheel < 0.85,
+    `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`);
+  note('b737', 'Full rudder steady sideslip 160 KIAS flaps 40 (static)', `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`, '≈15–20° (estimate), lateral control > rudder');
+}
+
+// ======================================================================================================
+// weather (src/flight/weather.js): wind + boundary-layer shear, Dryden turbulence, ISA temperature deviation
+const stateKey = (f) => [f.position.x, f.position.y, f.position.z, f.velocity.x, f.velocity.y, f.velocity.z, f.ias, f.fuel].join(',');
+for (const id of IDS) {
+  const spec = SPECS[id], F = fighter(id), world = flatWorld();
+  // weather switched off again = the model that never had any (no new arithmetic on the default path)
+  {
+    const a = model(id), b = model(id);
+    b.setWeather({ windKt: 30, turbulence: 'severe', oatDevC: 20 }); b.setWeather(null);
+    for (const f of [a, b]) { f.reset({ x: 0, z: 0, heading: 20, altitude: 1500, speed: F ? 200 : 140 }, world); fly(f, world, input({ throttle: f.throttle, roll: 0.2 }), 10); }
+    check(id, 'Weather: setWeather(null) flies bit-identical to a model that never had weather', stateKey(a) === stateKey(b));
+  }
+  // Galilean invariance: uniform wind (above the 300 m boundary layer), no turbulence → the still-air flight carried along
+  {
+    const a = model(id), b = model(id);
+    b.setWeather({ windFromDeg: 250, windKt: 25 });
+    const start = { x: 0, z: 0, heading: 30, altitude: 3000, speed: F ? 220 : 140 };
+    a.reset(start, world); b.reset(start, world);
+    const W = b.windAt(), i = input({ throttle: a.throttle, pitch: 0.05, roll: 0.25 });
+    fly(a, world, i, 20); fly(b, world, { ...i }, 20);
+    const t = b._time;
+    const dx = b._pos.x - W.x * t - a._pos.x, dz = b._pos.z - W.z * t - a._pos.z, dy = b._pos.y - a._pos.y;   // (_pos: the integrated state; position is render-interpolated)
+    const ok = Math.hypot(dx, dy, dz) < 1e-6 * (1 + Math.hypot(W.x, W.z) * t) && Math.abs(b.ias - a.ias) < 1e-9 && Math.abs(b.fuel - a.fuel) < 1e-9 && a._time === b._time;
+    check(id, 'Weather: uniform wind = the still-air flight + W·t (Galilean); IAS, fuel identical', ok,
+      `Δpos ${Math.hypot(dx, dy, dz).toExponential(1)} m after ${t.toFixed(1)} s in ${(Math.hypot(W.x, W.z) / KT).toFixed(1)} kt, ΔIAS ${(b.ias - a.ias).toExponential(1)}`);
+  }
+  // airborne reset in a crosswind: the speed is through the air, the nose on the requested heading, the track drifts
+  {
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 1000, speed: tasFromCas((F ? 250 : 160) * KT, 1000) }, world);
+    const w = f.windAt(), track = Math.atan2(f.velocity.x, -f.velocity.z) / RAD, want = Math.atan2(w.x, f.airspeed) / RAD;
+    check(id, 'Weather: reset in a 20 kt crosswind: IAS as requested, heading as requested, track drifts by atan(W/TAS)',
+      Math.abs(f.ias / KT - (F ? 250 : 160)) < 0.05 && Math.abs(((f.heading + 540) % 360) - 180) < 0.01 && Math.abs(track - want) < 0.2,
+      `IAS ${(f.ias / KT).toFixed(2)} kt, heading ${f.heading.toFixed(2)}°, track ${track.toFixed(2)}° (want ${want.toFixed(2)}°)`);
+  }
+  // takeoff roll to a fixed IAS: shorter into the wind, longer with it
+  {
+    const roll = (cfg) => {
+      const f = model(id); f.setWeather(cfg);
+      f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: false });
+      const vr = F ? 150 * KT : 140 * KT, inp = input({ throttle: 1 });
+      fly(f, world, inp, 90, 1 / 60, (t, f) => { inp.yaw = clamp(-f.position.x * 0.05, -1, 1); if (f.ias >= vr) return false; });
+      return -f.position.z;
+    };
+    const d0 = roll(null), dh = roll({ windFromDeg: 0, windKt: 20 }), dt = roll({ windFromDeg: 180, windKt: 10 });
+    const rh = dh / d0 - 1, rt = dt / d0 - 1;
+    check(id, 'Weather: ground roll to rotation IAS: 20 kt headwind −15…−32 %, 10 kt tailwind +7…+25 %', rh > -0.32 && rh < -0.15 && rt > 0.07 && rt < 0.25,
+      `still ${d0.toFixed(0)} m, headwind ${(rh * 100).toFixed(1)} %, tailwind ${(rt * 100).toFixed(1)} %`);
+  }
+  // crosswind on the runway, brakes set, full power run-up: the aircraft stays upright and on its wheels
+  {
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: 30, gustKt: 42, turbulence: 'moderate', seed: 3 });
+    f.reset({ x: 0, z: 0, heading: 0 }, world);
+    fly(f, world, input({ throttle: F ? spec.abDetent : 0.6, brake: 1 }), 20);
+    check(id, 'Weather: parked in a 30 kt crosswind gusting 42, brakes set, run-up: no crash, stays upright', !f.crashed && Math.abs(f.roll) < 3,
+      f.crashed ? f.crashReason : `roll ${f.roll.toFixed(2)}°`);
+  }
+  // parked, idle, brakes set, steady 30 kt crosswind for 120 s: the static friction holds it (over the ground: the
+  // airspeed never falls to 0 in wind); braking to a stop in a 10 kt tail wind: no snap to 0 at airspeed 0
+  {
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: 30 });
+    f.reset({ x: 0, z: 0, heading: 0 }, world);
+    const h0 = f.heading;
+    fly(f, world, input({ throttle: 0, brake: 1 }), 120);
+    const moved = Math.hypot(f.position.x, f.position.z), turned = Math.abs(((f.heading - h0 + 540) % 360) - 180);
+    const g = model(id);
+    g.setWeather({ windFromDeg: 180, windKt: 10 });
+    g.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: false });
+    const inp = input({ throttle: 1 });
+    let maxJump = 0, prev = null;
+    fly(g, world, inp, 90, 1 / 60, (t, g, inp) => {
+      if (g.groundSpeed > 15) { inp.throttle = 0; inp.brake = 1; }
+      if (prev != null && inp.brake) maxJump = Math.max(maxJump, prev - g.groundSpeed);
+      prev = g.groundSpeed;
+      if (inp.brake && g.groundSpeed < 0.01) return false;
+    });
+    check(id, 'Weather: parked 120 s in a 30 kt crosswind, brakes set: holds (< 0.05 m, < 0.1°); braking in a 10 kt tail wind: no speed snap (< 0.2 m/s per frame)',
+      moved < 0.05 && turned < 0.1 && maxJump < 0.2 && !f.crashed && !g.crashed, `moved ${moved.toFixed(3)} m, turned ${turned.toFixed(2)}°, max drop ${maxJump.toFixed(2)} m/s/frame`);
+  }
+  // turbulence: the same seed flies the same flight, another seed another; nz RMS at cruise in moderate turbulence
+  {
+    const run = (seed) => {
+      const f = model(id);
+      f.setWeather({ turbulence: 'moderate', seed });
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: F ? 220 : 140 }, world);
+      const inp = input({ throttle: f.throttle });
+      let s2 = 0, n = 0;
+      fly(f, world, inp, 120, 1 / 60, (t, f, inp) => { inp.pitch = clamp(-f.verticalSpeed * 0.02, -0.3, 0.3); inp.roll = clamp(-f.roll * 0.03, -0.3, 0.3); if (t > 10) { s2 += (f.gForce - 1) ** 2; n++; } });
+      return { key: stateKey(f), nz: Math.sqrt(s2 / n), crashed: f.crashed };
+    };
+    const a = run(11), b = run(11), c = run(12);
+    check(id, 'Weather: turbulence repeats with the seed (same seed → same flight, other seed → other); moderate nz RMS 0.03–0.3 g',
+      a.key === b.key && a.key !== c.key && !a.crashed && a.nz > 0.03 && a.nz < 0.3, `nz RMS ${a.nz.toFixed(3)} g`);
+    note(id, 'Moderate turbulence at 3 km: nz RMS (gentle attitude-holding pilot)', `${a.nz.toFixed(3)} g`, '≈0.1–0.2 g (airliner, MIL-F-8785C moderate)');
+  }
+  // windy climb through the boundary layer: power up, a fixed climb attitude from 150 to 600 m AGL; a 25 kt head wind
+  // (growing with height: shear) leaves the climb time (air mass) about the same and shortens the distance over the ground
+  {
+    const climb = (cfg) => {
+      const f = model(id); f.setWeather(cfg);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: ELEV + 150, speed: (F ? 300 : 180) * KT }, world);
+      const inp = input({ throttle: f.throttle }), th = F ? 15 : 8;
+      const t = fly(f, world, inp, 240, 1 / 60, (t, f, inp) => {
+        inp.throttle = Math.min(1, inp.throttle + 0.5 / 60);   // (the lever picks up from its present position)
+        inp.pitch = clamp(0.06 * (th - f.pitch), -0.5, 0.5); inp.roll = clamp(-f.roll * 0.03, -0.3, 0.3);
+        if (f.agl >= 600) return false;
+      });
+      return { t, d: -f.position.z, crashed: f.crashed, crashReason: f.crashReason, agl: f.agl };
+    };
+    const a = climb(null), b = climb({ windFromDeg: 0, windKt: 25 });
+    const rt = b.t / a.t - 1, rd = b.d / a.d - 1;
+    check(id, 'Weather: windy climb 150→600 m AGL at a fixed climb attitude: time within ±15 % of still air, 25 kt head wind −10…−45 % ground distance',
+      !a.crashed && !b.crashed && a.agl >= 600 && b.agl >= 600 && Math.abs(rt) < 0.15 && rd < -0.1 && rd > -0.45, `${a.crashed || b.crashed ? `crash ${a.crashReason ?? ""} ${b.crashReason ?? ""} ` : ""}still ${a.t.toFixed(1)} s / ${a.d.toFixed(0)} m, head wind ${(rt * 100).toFixed(1)} % time, ${(rd * 100).toFixed(1)} % distance`);
+  }
+  // crosswind autoland (airliners): the localizer crabs into the wind (drift correction), the flare decrabs (rudder) with
+  // a wing-low bank; touchdown on the centerline, nose on the runway course, inside the CAT III sink window
+  if (!F) for (const kt of [15, 25]) {
+    const w = flatWorld({ runways: TEST_RUNWAYS, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050 });
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: kt });
+    const d = 8000;
+    f.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 * RAD) }, w, {});
+    const inp = input({ throttle: f.throttle });
+    f.step(0, inp, w); f.command('autopilot');
+    let td = null, crab = 0;
+    f.on('touchdown', (e) => { if (!td) td = { x: f.position.x, vs: e.verticalSpeed, hdg: ((f.heading + 540) % 360) - 180, roll: e.roll }; });
+    fly(f, w, inp, 200, 1 / 60, (t, f) => { if (f.agl > 100 && f.agl < 300) crab = ((f.heading + 540) % 360) - 180; if (td && f.groundSpeed < 20) return false; });
+    check(id, `Weather: ${kt} kt crosswind autoland: crabbed on the final, touchdown within ±5 m of the centerline, decrabbed (|hdg| < 2°), wings ≤ 6°, sink 0.3–1.25 m/s`,
+      td && !f.crashed && crab > 3 && Math.abs(td.x) < 5 && Math.abs(td.hdg) < 2 && Math.abs(td.roll) < 6 && -td.vs > 0.3 && -td.vs < 1.25 && Math.abs(f.position.x) < 5,
+      td ? `final crab ${crab.toFixed(1)}°, touchdown x ${td.x.toFixed(1)} m, heading ${td.hdg.toFixed(1)}°, roll ${td.roll.toFixed(1)}°, sink ${(-td.vs).toFixed(2)} m/s, stop x ${f.position.x.toFixed(1)} m` : f.crashReason ?? 'no touchdown');
+  }
+  // calm weather (seed only / zero wind): the wind laws stay off (no LOC drift term, no flare decrab), the autoland
+  // trajectory is bit-identical to no weather through touchdown
+  if (!F) {
+    const run = (wx) => {
+      const w = flatWorld({ runways: TEST_RUNWAYS, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050 });
+      const f = model(id);
+      if (wx) f.setWeather(wx);
+      const d = 6000;
+      f.reset({ x: 40, z: d - 300, heading: 3 * RAD, altitude: ELEV + d * Math.tan(3 * RAD) }, w, {});
+      const inp = input({ throttle: f.throttle });
+      f.step(0, inp, w); f.command('autopilot');
+      const tr = []; let td = false, dc = false;
+      f.on('touchdown', () => { td = true; });
+      fly(f, w, inp, 150, 1 / 60, (t, f) => { tr.push(f.position.x, f.position.y, f.heading); if (f.ap.st.decrab) dc = true; if (td && f.groundSpeed < 30) return false; });
+      return { tr, td, dc, crashed: f.crashed };
+    };
+    const a = run(null), b = run({ seed: 7 }), c = run({ windFromDeg: 90, windKt: 0, oatDevC: 0, seed: 3 });
+    const same = (u) => u.tr.length === a.tr.length && u.tr.every((v, i) => Object.is(v, a.tr[i]));
+    check(id, 'Weather: calm settings (seed only, zero wind): LOC drift / flare decrab off, autoland trajectory bit-identical to no weather',
+      a.td && !a.crashed && same(b) && same(c) && !b.dc && !c.dc, `touchdown ${a.td}, seed-only ${same(b) ? 'identical' : 'differs'}, zero wind ${same(c) ? 'identical' : 'differs'}, decrab ${b.dc || c.dc}`);
+  }
+  // OAT: a hot day lengthens the ground roll (lower density, and above ISA+15 less thrust for the airliners)
+  {
+    const roll = (dT) => {
+      const f = model(id); f.setWeather(dT ? { oatDevC: dT } : null);
+      f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: false });
+      const vr = F ? 150 * KT : 140 * KT, inp = input({ throttle: 1 });
+      fly(f, world, inp, 90, 1 / 60, (t, f) => { if (f.ias >= vr) return false; });
+      return -f.position.z;
+    };
+    const d0 = roll(0), d30 = roll(30), r = d30 / d0 - 1;
+    check(id, 'Weather: ISA+30 lengthens the ground roll to rotation IAS by 10–45 %', r > 0.1 && r < 0.45, `ISA ${d0.toFixed(0)} m, ISA+30 ${d30.toFixed(0)} m (${(r * 100).toFixed(1)} %)`);
+  }
+}
+// ISA deviation: density and TAS at a fixed IAS (sea level, ISA+20: ρ −6.5 %, TAS +3.4 %)
+{
+  const a = isa(0, {}), b = isa(0, {}, 20);
+  const dr = b.rho / a.rho - 1, dv = tasFromCas(150 * KT, 0, 20) / tasFromCas(150 * KT, 0) - 1;
+  check('common', 'ISA+20 at sea level: ρ −6.5 % (±0.3), TAS at 150 KIAS +3.4 % (±0.3), pressure unchanged, standard-day σ kept',
+    Math.abs(dr + 0.065) < 0.003 && Math.abs(dv - 0.034) < 0.003 && a.p === b.p && b.sigmaIsa === a.sigma, `ρ ${(dr * 100).toFixed(2)} %, TAS ${(dv * 100).toFixed(2)} %`);
+}
+// Dryden statistics from the weather module (10 min, cruise, moderate): mean ≈ 0, σ ±12 %, correlation time ≈ L/V ±25 %
+{
+  const w = makeWeather(normalizeWeather({ turbulence: 'moderate', seed: 5 }));
+  const dt = 1 / 240, V = 140, N = 240 * 600, us = new Float64Array(N);
+  for (let k = 0; k < N; k++) { weatherAdvance(w, dt, 3000, V, 0); us[k] = w.gu; }
+  let m = 0; for (const u of us) m += u; m /= N;
+  let v = 0; for (const u of us) v += (u - m) ** 2; v /= N;
+  const lag = Math.round((533 / V) / dt);
+  let c = 0; for (let k = 0; k + lag < N; k++) c += (us[k] - m) * (us[k + lag] - m); c /= (N - lag) * v;
+  const sd = Math.sqrt(v);
+  check('common', 'Dryden u-gust at cruise, moderate: |mean| < 0.6 m/s, σ 3.0 m/s ±12 %, autocorrelation at L/V ≈ e⁻¹ (0.25–0.5)',
+    Math.abs(m) < 0.6 && Math.abs(sd - 3) < 0.36 && c > 0.25 && c < 0.5, `mean ${m.toFixed(2)}, σ ${sd.toFixed(2)}, ρ(L/V) ${c.toFixed(2)}`);
 }
 
 // ======================================================================================================

@@ -40,6 +40,13 @@ Outputs besides the GLBs:
   textures cut to 1024² (top mip levels dropped, no re-encoding). Phones cap textures at 1024² anyway, so they load
   the variant (`src/core/assets.js`), e.g. the F-16 exterior 5.1 → 1.7 MB.
 
+## Geometry fixes without the texture sources (`graft-geometry.mjs`)
+
+`graft-geometry.mjs` carries named nodes (or single materials of a node) from a Blender build without textures over to
+the GLBs that ship, byte for byte: their KTX2 textures, livery and every other mesh stay as they are. Use it when only
+geometry changed and the livery or the generated textures are not on the machine; the full, phone and stand-in GLBs are
+each patched. The commands are in the head of the file.
+
 ## Policy (`lib/policy.mjs`), measured in the game
 
 - **No build-time downscale.** A 2048² cap was visible in the game's own wing camera (F-16 panel lines) and on a
@@ -48,6 +55,9 @@ Outputs besides the GLBs:
   ETC1S at full size kept cockpit labels sharper than UASTC at half size, and is about JPEG-sized; UASTC at 4096² would
   make aircraft files 3–4× larger. Data maps need a clean worst tile (an ETC1S metal/roughness map at 33 dB changed a
   wing's sheen).
+- A GLB can ask for the codec of one image (`image.extras.colour`, written by `blender/common/livery_glb.py --colour etc1s`)
+  after its author compared both by eye. The gate's PSNR is hard on saturated reds and small coloured pictures: four of the
+  F-4's paints missed 37 dB by 0.1–1.5 dB without a visible difference and would have been 6–11 MB instead of 2 MB.
 - **UASTC** (+ zstd 19, mild RDO only while it stays above a quality floor) for normal maps and whatever fails the gate.
 - Box-filtered mips (what the GPU's `generateMipmap` did for the originals), sRGB transfer for colour, linear for data.
 - World textures whose KTX2 would be > 4× the source and > 256 KB larger stay as they are (noisy landmark normal maps).
@@ -97,8 +107,10 @@ tiles) or new airport ground textures.
 
 # Public asset pack: `pack_public.mjs`, `fetch_pack.mjs`
 
-The built game assets are not in git. They are published separately, as a trademark-free asset pack (CC BY-NC 4.0,
-`ASSETS-LICENSE.md`) in versioned ZIP parts on a GitHub release (`assets-v<version>`).
+The built game assets are not in git. They are published separately, as an asset pack (CC BY-NC 4.0,
+`ASSETS-LICENSE.md`; no third-party trademarks except the SoloTürk / Türk Yıldızları display-team liveries, which
+`lib/public-liveries.mjs` lets in, builds afresh from `blender/aircraft/*/liveries/` and checks, and which are not
+under that licence) in versioned ZIP parts on a GitHub release (`assets-v<version>`).
 
 ```sh
 node tools/assets/fetch_pack.mjs                 # download, check every SHA-256 against the manifest, unpack into assets/

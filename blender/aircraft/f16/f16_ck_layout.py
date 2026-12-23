@@ -347,8 +347,9 @@ CONS_S0, CONS_S1 = 3.845, 4.74
 CONS_YI, CONS_YO = 0.236, 0.404          # inner / outer |y|
 CONS_W = CONS_YO - CONS_YI
 CONS_L = CONS_S1 - CONS_S0
-THROTTLE = dict(s=3.985, y=-0.290, slot=(3.90, 4.10))
-STICK = dict(s=3.955, y=0.300)
+# as far ahead as the panels allow: the hands stay in the view straight ahead
+THROTTLE = dict(s=3.965, y=-0.290, slot=(3.872, 4.058))
+STICK = dict(s=3.915, y=0.300)
 
 
 def _console_frame(side):
@@ -378,11 +379,9 @@ def _lcons_items():
     tu = THROTTLE['y'] + (CONS_YI + CONS_YO) / 2               # throttle lateral position in panel coords
     # throttle quadrant (inboard) + TEST panel (outboard strip) at the front
     it.append(box(tu - 0.045, L - front, W - 0.004, L - 0.004, None, screws=False))
-    it.append(special('throttle_slot', tu, L - 0.155))
-    it.append(label(tu + 0.030, L - 0.030, 'IDLE', 0.0036))
-    it.append(label(tu + 0.030, L - 0.250, 'OFF', 0.0036))
-    it.append(label(tu + 0.030, L - 0.110, 'MIL', 0.0036))
-    it.append(label(tu + 0.030, L - 0.058, 'AB', 0.0036))
+    it.append(special('throttle_slot', tu, L - (sum(THROTTLE['slot']) / 2 - CONS_S0)))
+    it.append(label(tu, L - 0.240, 'THROTTLE', 0.0050))
+    it.append(label(tu - 0.032, L - 0.240, 'OFF', 0.0040))
     x0, x1 = -W + 0.004, tu - 0.049
     it.append(box(x0, L - 0.130, x1, L - 0.004, 'TEST'))
     xa, xb = x0 + 0.015, x1 - 0.015
@@ -490,6 +489,17 @@ def _rcons_items():
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+def _lrail_items():
+    return [box(-0.074, -0.0128, 0.074, 0.0128, None, screws=False),
+            label(-0.066, 0.0050, 'CANOPY', 0.0086, anchor='lm'), label(-0.066, -0.0058, 'OPEN - HOLD - CLOSE', 0.0044, color='amber', anchor='lm'),
+            toggle(0.052, 0.0, None, pos='mid', guard='yb', size=0.72)]
+
+
+def _rrail_items():
+    return [box(-0.074, -0.0128, 0.074, 0.0128, None, screws=False),
+            label(-0.066, 0.0050, 'CANOPY HANDLE', 0.0076, anchor='lm'), label(-0.066, -0.0058, 'LIFT TO ROTATE', 0.0044, color='amber', anchor='lm')]
+
+
 def build_layout():
     PANELS.clear()
     t = math.radians(10)
@@ -519,6 +529,9 @@ def build_layout():
         L = math.sqrt(sum(x * x for x in ud))
         n = (0.93, -sg * 0.30, 0.20)
         panel(side.lower() + 'eyebrow', Frame(c, n=n, u=ud), L + 0.004, 0.046, items, ppm=4000, depth=0.02)
+    # placards on the leaning face of the canopy rails (f16_ck_sides.RAIL), read from the seat
+    panel('lrail', Frame((4.19, -0.3655, 2.4085), n=(0.0, 0.943, 0.332), u=(-1.0, -0.07, -0.145)), 0.150, 0.0275, _lrail_items(), depth=0.004, base='plate')
+    panel('rrail', Frame((4.19, 0.3655, 2.4085), n=(0.0, -0.943, 0.332), u=(1.0, -0.07, 0.145)), 0.150, 0.0275, _rrail_items(), depth=0.004, base='plate')
     # consoles
     fr, _ = _console_frame('L')
     panel('lcons', fr, CONS_W, CONS_L, _lcons_items(), ppm=3000, depth=0.35, base='wall')

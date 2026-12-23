@@ -31,6 +31,7 @@ export function createTerrainMesh(terrain, renderer) {
     metalness: 0.0,
   });
   const farmTex = makeMaskTexture(farm, V);
+  material.userData.nodeKey = 'ada-terrain';   // (node path: src/ada/node/ports.js)
   material.userData.uniforms = {
     uDetail: { value: detail },
     uFarm: { value: farmTex },

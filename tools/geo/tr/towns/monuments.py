@@ -1,0 +1,514 @@
+"""Historic monuments for the city tiles: more kinds for kit.py, attached to mapped outlines in data/tr/city-overrides.json.
+
+Dimensions come from the rows (with their source); proportions not measured anywhere follow photographs and are estimates.
+Local axes as in kit.py: u along the bearing (front at +u where a building has a front), v to its right, y up.
+"""
+import math
+
+import numpy as np
+
+from shapely import Point, Polygon, box
+
+from kit import CONCRETE, METAL, PLAIN, STONE, STONEWORK, WHITE, kind
+
+LEAD, TILE, PLASTER, TURQUOISE = (.52, .56, .6), 'roof_tile', 'blank_stucco', (.12, .62, .6)
+GOLD, MARBLE, TUFF = (.95, .76, .3), (1.25, 1.27, 1.3), (1.12, 1.08, 1.02)
+
+
+def circle(u, v, r, n, phase=0.):
+    return [(u + r*math.cos(phase + 2*math.pi*i/n), v + r*math.sin(phase + 2*math.pi*i/n)) for i in range(n)]
+
+
+def dome(k, u, v, r, y, rise, color=LEAD, n=12, steps=3, style=METAL):
+    a = [math.pi/2*i/steps for i in range(steps+1)]
+    for p, q in zip(a, a[1:]):
+        k.drum(u, v, r*math.cos(p), max(.04, r*math.cos(q)), y + rise*math.sin(p), y + rise*math.sin(q), color, n, style)
+
+
+def half_dome(k, u, v, r, y, rise, face, color=LEAD, n=8, steps=3):
+    """Quarter sphere leaning on a wall, looking towards the angle `face`."""
+    ang = [face - math.pi/2 + math.pi*i/n for i in range(n+1)]
+    lat = [math.pi/2*i/steps for i in range(steps+1)]
+    at = lambda t, p: (u + r*math.cos(p)*math.cos(t), v + r*math.cos(p)*math.sin(t), y + rise*math.sin(p))
+    for p, q in zip(lat, lat[1:]):
+        for a, b in zip(ang, ang[1:]):
+            k.face([at(b, p), at(a, p), at(a, q), at(b, q)] if q < math.pi/2 - .01 else [at(b, p), at(a, p), at(a, q)], color, METAL)
+
+
+def minaret(k, u, v, r, h, color=(.97, .96, .93), balconies=2, cap=LEAD):
+    n = 8 if k.near else 4
+    top, foot = h*.86, h*.12
+    k.box(u-r*1.35, v-r*1.35, u+r*1.35, v+r*1.35, 0, foot, color, STONEWORK if r > 1.7 else PLAIN)
+    k.drum(u, v, r, r*.86, foot, top, color, n)
+    for i in range(balconies if k.near else 1):
+        y = h*(.79 - .17*i)
+        k.drum(u, v, r*.95, r*1.6, y-1.6, y, color, n)
+        k.drum(u, v, r*1.6, r*1.6, y, y+1.1, color, n, top=color)
+    k.drum(u, v, r*.98, .05, top, h, cap, n, METAL)
+
+
+# ----------------------------------------------------------------------------------------------------- Ottoman mosques
+def grand_solids(r):
+    a, w, y = r['hall']/2, r['wide']/2, r['h']
+    R = r['r']
+    out = [(y, box(-a, -w, a, w)), (r['top'] - R*.35, Point(0, 0).buffer(R*.8, 6)), (y + (r['top']-y)*.45, Point(0, 0).buffer(R*1.35, 6))]
+    if r.get('court'):
+        out.append((r.get('court_h', 9), box(-a-r['court'], -w, -a, w)))
+    return out + [(h, Point(u, v).buffer(m+1, 4)) for u, v, m, h in r['minarets']]
+
+
+@kind('grand', grand_solids)
+def grand(k, r):
+    """Domed mosque: prayer hall under one great dome (radius r, crown `top`), half domes, arcaded court, minarets."""
+    a, w, y, R, top = r['hall']/2, r['wide']/2, r['h'], r['r'], r['top']
+    c, lead = tuple(r.get('c', WHITE)), tuple(r.get('lead', LEAD))
+    skin = r.get('skin', 'civic_stone')
+    n = 16 if k.near else 10
+    k.box(-a, -w, a, w, 0, y*.62, c, skin, lead, METAL)
+    k.box(-a*.86, -w*.86, a*.86, w*.86, y*.62, y, c, skin, lead, METAL)
+    spring = top - R*.92                              # where the dome sits on its drum
+    lift = spring - y
+    s = R*1.02
+    k.loft(circle(0, 0, R*1.34, 8, math.pi/8), circle(0, 0, R*1.22, 8, math.pi/8), y, y + lift*.5, c, skin, lead, METAL)
+    k.drum(0, 0, R*1.04, R*1.04, y + lift*.5, spring, c, n, skin)
+    dome(k, 0, 0, R*1.02, spring, top-spring, lead, n, 5 if k.near else 3)
+    k.drum(0, 0, .35, .05, top-.2, top+R*.16, GOLD, 4, METAL)
+    halves = r.get('halves', 4)
+    for i in range(halves):
+        t = 2*math.pi*i/halves + (math.pi/4 if r.get('diagonal') else 0)
+        half_dome(k, s*.98*math.cos(t), s*.98*math.sin(t), R*(.8 if halves == 4 else .5), y*.98, lift*.72, t, lead, 8 if k.near else 5, 3 if k.near else 2)
+    if k.near:                                        # weight towers round the drum, small domes on the corners
+        for i in range(8 if r.get('diagonal') else 4):
+            t = math.pi/4*(i if r.get('diagonal') else 2*i+1) + (math.pi/8 if r.get('diagonal') else 0)
+            u, v = R*1.24*math.cos(t), R*1.24*math.sin(t)
+            k.drum(u, v, R*.09, R*.09, y, spring, c, 6)
+            dome(k, u, v, R*.1, spring, R*.13, lead, 6, 2)
+        for su in (-1, 1):
+            for sv in (-1, 1):
+                rr = min(a, w)*.17
+                k.drum(su*a*.68, sv*w*.68, rr*1.05, rr*1.05, y, y+rr*.35, c, 8)
+                dome(k, su*a*.68, sv*w*.68, rr, y+rr*.35, rr*.8, lead, 8, 2)
+    C = r.get('court', 0)
+    if C:
+        q, H = r.get('gallery', 6.5), r.get('court_h', 9)
+        u0, u1 = -a-C, -a
+        for x in ((u0, -w, u1, -w+q), (u0, w-q, u1, w), (u0, -w+q, u0+q, w-q)):
+            k.box(*x, 0, H, c, skin, lead, METAL)
+        k.cap([(u0+q, -w+q), (u1, -w+q), (u1, w-q), (u0+q, w-q)], .3, (.95, .94, .9), PLAIN)
+        if k.near:
+            spots = [(u0+q/2, v) for v in np.linspace(-w+q/2, w-q/2, max(3, round(2*w/q)))]
+            for u in np.linspace(u0+q*1.5, u1-q/2, max(2, round(C/q)-1)):
+                spots += [(u, -w+q/2), (u, w-q/2)]
+            for u, v in spots:
+                dome(k, u, v, q*.42, H, q*.36, lead, 8, 2)
+            k.drum((u0+u1)/2, 0, 2.6, 2.6, .3, 3.4, c, 8)
+            k.drum((u0+u1)/2, 0, 3.2, .1, 3.4, 5.6, lead, 8, METAL)
+    for u, v, m, h in r['minarets']:
+        minaret(k, u, v, m, h, c if r.get('stone') else (.97, .96, .93), r.get('balconies', 3))
+
+
+def many_domes_solids(r):
+    a, b, h, (nu, nv) = r['len']/2, r['wide']/2, r['h'], r['domes']
+    R = min(a/nu, b/nv)*.86
+    return [(h, box(-a, -b, a, b))] + [(h + (1.5 if j == nv//2 else .8) + R*.82, Point(-a+2*a*(i+.5)/nu, -b+2*b*(j+.5)/nv).buffer(R*.6, 4))
+                                       for i in range(nu) for j in range(nv)] \
+        + [(y, Point(u, v).buffer(m+1, 4)) for u, v, m, y in r['minarets']]
+
+
+@kind('many_domes', many_domes_solids)
+def many_domes(k, r):
+    """Early Ottoman great mosque: a hall under rows of equal domes (Bursa Ulu Cami: 5 × 4)."""
+    a, b, h, c = r['len']/2, r['wide']/2, r['h'], tuple(r.get('c', WHITE))
+    nu, nv = r['domes']
+    k.box(-a, -b, a, b, 0, h, c, 'civic_stone', LEAD, METAL)
+    R = min(a/nu, b/nv)*.86
+    for i in range(nu):
+        for j in range(nv):
+            u, v = -a + 2*a*(i+.5)/nu, -b + 2*b*(j+.5)/nv
+            up = 1.5 if j == nv//2 else .8
+            if k.near:
+                k.drum(u, v, R*1.03, R*1.03, h, h+up, c, 8)
+            dome(k, u, v, R, h+up, R*.82, LEAD, 10 if k.near else 6, 3 if k.near else 2)
+    for u, v, m, y in r['minarets']:
+        minaret(k, u, v, m, y, c, 1)
+
+
+@kind('tomb', lambda r: [(r['h']*.62, Point(0, 0).buffer(r['r'], 6)), (r['h']*.85, Point(0, 0).buffer(r['r']*.5, 4)), (r['h']*.97, Point(0, 0).buffer(r['r']*.2, 4))])
+def tomb(k, r):
+    """Seljuk tomb tower: polygonal or fluted body under a cone or pyramid; `r['wall']` = share of the body."""
+    n, R, h = r.get('n', 8), r['r'], r['h']
+    y, c, roof = h*r.get('wall', .55), tuple(r.get('c', STONE)), tuple(r.get('roof', STONE))
+    skin = r.get('skin', STONEWORK)
+    if r.get('flutes') and k.near:
+        m = n*2
+        star = lambda s: [(R*s*(1.0 if i % 2 else .88)*math.cos(math.pi*2*i/m), R*s*(1.0 if i % 2 else .88)*math.sin(math.pi*2*i/m)) for i in range(m)]
+        k.loft(star(1), star(1), 0 if not r.get('base') else r['base'], y, c, skin)
+        k.loft(star(1.05), [(p[0]*.01, p[1]*.01) for p in star(1)], y, h, roof, r.get('cover', PLAIN))
+    else:
+        k.drum(0, 0, R, R, 0 if not r.get('base') else r['base'], y, c, n, skin)
+        k.drum(0, 0, R*1.07, .06, y, h, roof, n, r.get('cover', STONEWORK))
+    if r.get('base'):
+        s = R*1.15
+        k.box(-s, -s, s, s, 0, r['base'], c, skin, LEAD)
+
+
+@kind('fluted', lambda r: [(r['h'], Point(0, 0).buffer(r['r']+1, 4))])
+def fluted(k, r):
+    """Yivli Minare: square stone foot, eight half-round flutes of brick, balcony and cone."""
+    h, R, c = r['h'], r['r'], tuple(r.get('c', (1.05, .62, .44)))
+    k.box(-R*1.02, -R*1.02, R*1.02, R*1.02, 0, h*.17, STONE, STONEWORK)
+    y = h*.78
+    if k.near:
+        m = 32
+        ring = [(R*(.78+.2*abs(math.sin(math.pi*8*i/m)))*math.cos(2*math.pi*i/m), R*(.78+.2*abs(math.sin(math.pi*8*i/m)))*math.sin(2*math.pi*i/m)) for i in range(m)]
+        k.loft(ring, ring, h*.17, y, c, PLAIN)
+    else:
+        k.drum(0, 0, R*.92, R*.92, h*.17, y, c, 8)
+    k.drum(0, 0, R*1.15, R*1.15, y, y+1.2, STONE, 12 if k.near else 6, PLAIN, STONE)
+    k.drum(0, 0, R*.5, R*.5, y+1.2, h*.92, c, 8)
+    k.drum(0, 0, R*.58, .05, h*.92, h, LEAD, 8, METAL)
+
+
+# ------------------------------------------------------------------------------------------------------------ churches
+@kind('church', lambda r: [(r['eaves']+r.get('pitch', 2.5)*.5, box(-r['len']/2, -r['arm']/2, r['len']/2, r['arm']/2)),
+                           (r['eaves']+r.get('pitch', 2.5)*.5, box(-r['arm']/2, -r['wide']/2, r['arm']/2, r['wide']/2)),
+                           (r['h']-(r['h']-r['drum_top'])*.4, Point(0, 0).buffer(r['r']*.8, 4))])
+def church(k, r):
+    """Armenian cross church: arms under gables, tall drum, pyramid roof. h = tip of the roof."""
+    c, roof, e = tuple(r.get('c', TUFF)), tuple(r.get('roof', TUFF)), r['eaves']
+    low = r.get('corners')
+    if low:                                           # rooms between the arms
+        k.box(-r['len']/2*.98, -r['wide']/2*.98, r['len']/2*.98, r['wide']/2*.98, 0, low, c, STONEWORK, roof, STONEWORK)
+    gable(k, -r['len']/2, -r['arm']/2, r['len']/2, r['arm']/2, e, r.get('pitch', 2.5), c, roof, STONEWORK, STONEWORK)
+    gable(k, -r['arm']/2, -r['wide']/2, r['arm']/2, r['wide']/2, e, r.get('pitch', 2.5), c, roof, STONEWORK, STONEWORK, across=True)
+    if r['h'] > e+3:
+        n = r.get('n', 16) if k.near else 8
+        k.drum(0, 0, r['r'], r['r'], e, r['drum_top'], c, n, STONEWORK, top=(.3, .28, .26))
+        if not r.get('open'):
+            k.drum(0, 0, r['r']*1.1, .05, r['drum_top'], r['h'], roof, n, STONEWORK)
+
+
+def gable(k, u0, v0, u1, v1, eaves, pitch, c, roof, skin, cover, across=False):
+    """Walls and a pitched roof; the ridge runs along u, or along v when `across`."""
+    ring = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+    k.loft(ring, ring, 0, eaves, c, skin)
+    o, y = .5, eaves + pitch
+    at = (lambda u, v, h: (u, v, h)) if not across else (lambda u, v, h: (v, u, h))
+    if across:
+        u0, v0, u1, v1 = v0, u0, v1, u1
+    m = (v0+v1)/2
+    for v, s in ((v0-o, -1), (v1+o, 1)):
+        k.facing([at(u0-o*.4, v, eaves), at(u1+o*.4, v, eaves), at(u1+o*.4, m, y), at(u0-o*.4, m, y)], at(0, s, 2.), roof, cover)
+    for u, s in ((u0, -1), (u1, 1)):
+        k.facing([at(u, v0, eaves), at(u, v1, eaves), at(u, m, y)], at(s, 0, 0), c, skin)
+
+
+@kind('hall', lambda r: [(r['h']+r.get('pitch', 2.5)*.5, box(-r['len']/2, -r['wide']/2, r['len']/2, r['wide']/2))])
+def hall(k, r):
+    """Plain building with a pitched roof (`across`: ridge along v); battered foot for walls on a cliff."""
+    a, b = r['len']/2, r['wide']/2
+    gable(k, -a, -b, a, b, r['h'], r.get('pitch', 2.5), tuple(r.get('c', WHITE)), tuple(r.get('roof', WHITE)), r.get('skin', PLASTER),
+          r.get('cover', TILE), r.get('across', False))
+
+
+@kind('gothic', lambda r: [(r['h'], box(-r['len']/2, -r['nave']/2, r['len']/2, r['nave']/2)),
+                           (r['aisle'], box(-r['len']/2, -r['wide']/2, r['len']/2, r['wide']/2)),
+                           (r['towers'], box(-r['len']/2, -r['wide']/2, -r['len']/2+r['square'], r['wide']/2))]
+      + [(h, Point(u, v).buffer(m+1, 4)) for u, v, m, h in r['minarets']])
+def gothic(k, r):
+    """French cathedral of Cyprus: flat terrace roofs, flying buttresses, polygonal apse (+u), two unfinished west towers."""
+    a, n, w, h, s, c = r['len']/2, r['nave']/2, r['wide']/2, r['h'], r['square'], tuple(r.get('c', STONE))
+    apse = [(a-n, -n)] + [(a-n+n*math.cos(t), n*math.sin(t)) for t in np.linspace(-math.pi/2, math.pi/2, 7)][1:-1] + [(a-n, n)]
+    k.loft([(-a, -n)]+apse+[(-a, n)], [(-a, -n)]+apse+[(-a, n)], 0, h, c, STONEWORK, STONE, CONCRETE)
+    for sv in (-1, 1):
+        k.box(-a, min(sv*n, sv*w), a-n*1.1, max(sv*n, sv*w), 0, r['aisle'], c, STONEWORK, STONE, CONCRETE)
+        k.box(-a-.6, min(sv*(w-s), sv*(w+.6)), -a+s, max(sv*(w-s), sv*(w+.6)), 0, r['towers'], c, STONEWORK, STONE, CONCRETE)
+        bays = r.get('bays', 6)
+        for i in range(1, bays+1):
+            u = -a+s + (2*a-s-n*1.3)*i/(bays+.4)
+            k.box(u-.7, min(sv*w, sv*(w+2.2)), u+.7, max(sv*w, sv*(w+2.2)), 0, r['aisle']+3.4, c, STONEWORK)
+            if k.near:
+                k.beam((u, sv*(w+.8), r['aisle']+2.4), (u, sv*n, h-2.6), 1., c, STONEWORK)
+                k.face([(u+2.6, sv*(w+.05), r['aisle']*.3), (u+4.6, sv*(w+.05), r['aisle']*.3), (u+4.6, sv*(w+.05), r['aisle']*.86), (u+2.6, sv*(w+.05), r['aisle']*.86)][::1 if sv > 0 else -1],
+                       (.2, .22, .26), PLAIN)
+                k.face([(u+2.4, sv*(n+.05), r['aisle']+1.2), (u+4.8, sv*(n+.05), r['aisle']+1.2), (u+4.8, sv*(n+.05), h-1.6), (u+2.4, sv*(n+.05), h-1.6)][::1 if sv > 0 else -1],
+                       (.2, .22, .26), PLAIN)
+    if k.near:                                        # west front: three gabled porches, great window
+        for v, half, y in ((0, n*.72, h*.5), (-(n+w)/2, (w-n)*.42, h*.42), ((n+w)/2, (w-n)*.42, h*.42)):
+            k.face([(-a-.7, v-half, 0), (-a-.7, v+half, 0), (-a-.7, v+half*.8, y*.62), (-a-.7, v-half*.8, y*.62)][::-1], (.3, .27, .24), PLAIN)
+            k.face([(-a-.75, v-half*1.1, y*.62), (-a-.75, v+half*1.1, y*.62), (-a-.75, v, y)][::-1], c, STONEWORK)
+        k.face([(-a-.1, -n*.5, h*.52), (-a-.1, n*.5, h*.52), (-a-.1, n*.34, h*.9), (-a-.1, -n*.34, h*.9)][::-1], (.2, .22, .28), PLAIN)
+    for u, v, m, y in r['minarets']:
+        k.drum(u, v, m, m*.85, r['towers'], y*.88, (.95, .93, .88), 8 if k.near else 4)
+        k.drum(u, v, m*1.6, m*1.6, y*.74, y*.74+1.1, (.95, .93, .88), 8 if k.near else 4, top=WHITE)
+        k.drum(u, v, m, .05, y*.88, y, LEAD, 8 if k.near else 4, METAL)
+
+
+# ----------------------------------------------------------------------------------------------------------- antiquity
+def theatre_profile(r):
+    """(radius, height) along the seats, from the edge of the orchestra to the top row."""
+    R, q, h = r['r'], r['orchestra'], r['h']
+    tiers = r.get('tiers', 2)
+    out = [(q, r.get('podium', 1.2))]
+    for i in range(tiers):
+        a, b = i/tiers, (i+1)/tiers
+        y0 = out[-1][1] + (1.6 if i else 0)
+        if i:
+            out.append((q + (R*.96-q)*a + 1.6, out[-1][1]))
+        out += [(q + (R*.96-q)*a + (1.6 if i else 0), y0), (q + (R*.96-q)*b, r.get('podium', 1.2) + (h-r.get('podium', 1.2))*b)]
+    return out
+
+
+@kind('theatre', lambda r: [(r['h']*.55, sector(r, 1.).difference(sector(r, .55))), (r['h']*.9, sector(r, 1.).difference(sector(r, .8)))]
+      + ([(r['stage'][2], box(-r['stage'][1]-r['gap'], -r['stage'][0]/2, -r['gap'], r['stage'][0]/2))] if r.get('stage') else []))
+def theatre(k, r):
+    """Roman theatre, seats rising towards +u, stage building [length, depth, height] at `gap` behind the centre.
+    `lift` = [[terrain above the anchor per ring] per ray] from structures.drape keeps the seats out of the hillside."""
+    prof, span = theatre_profile(r), math.radians(r.get('span', 200))
+    n = 28 if k.near else 12
+    c = tuple(r.get('c', MARBLE))
+    lift = r.get('lift')
+    def at(i, m):
+        t = -span/2 + span*i/n
+        rad, y = prof[m]
+        if lift:                                      # rows: rays × profile points, interpolated along the rays
+            s = i/n*(len(lift)-1)
+            a = min(int(s), len(lift)-2)
+            y = max(y, lift[a][m]*(1-s+a) + lift[a+1][m]*(s-a))
+        return rad*math.cos(t), rad*math.sin(t), y
+    flat = lambda p, y: (p[0], p[1], y)
+    for i in range(n):
+        t = -span/2 + span*(i+.5)/n
+        away, back = (math.cos(t), math.sin(t), 0), (-math.cos(t), -math.sin(t), .5)
+        tint = tuple(x*(1. if i % 4 else .86) for x in c)          # stairways between the wedges
+        for m in range(len(prof)-1):
+            k.facing([at(i, m), at(i+1, m), at(i+1, m+1), at(i, m+1)], back, tint, STONEWORK)
+        k.facing([flat(at(i, 0), .1), flat(at(i+1, 0), .1), at(i+1, 0), at(i, 0)], back, c, STONEWORK)
+        a, b = at(i, len(prof)-1), at(i+1, len(prof)-1)            # rim and outer wall
+        out = lambda p, y: (p[0]/prof[-1][0]*r['r'], p[1]/prof[-1][0]*r['r'], y)
+        k.facing([a, b, out(b, b[2]), out(a, a[2])], (0, 0, 1), c, STONEWORK)
+        k.facing([out(a, 0), out(b, 0), out(b, b[2]), out(a, a[2])], away, c, STONEWORK)
+    for i, s in ((0, -1), (n, 1)):                                  # flank walls of the two wings
+        t = -span/2 + span*i/n
+        ring = [at(i, m) for m in range(len(prof))]
+        for p, q in zip(ring, ring[1:]):
+            if math.dist(p[:2], q[:2]) > .1:
+                k.facing([flat(p, 0), flat(q, 0), q, p], (-s*math.sin(t), s*math.cos(t), 0), c, STONEWORK)
+    k.cap(circle(0, 0, r['orchestra'], 16), .3, (1.1, 1.08, 1.02), STONEWORK)
+    if r.get('stage'):
+        L, D, H = r['stage']
+        g = r['gap']
+        k.box(-g-D, -L/2, -g, L/2, 0, H, c, STONEWORK, STONE, CONCRETE)
+        if k.near:
+            for i in range(3):                        # rows of openings on both long sides
+                for j in range(int(L//7)):
+                    v, y = -L/2 + 3.5 + j*7, H*(.16 + .28*i)
+                    for u, s in ((-g+.06, 1), (-g-D-.06, -1)):
+                        k.face([(u, v-1, y), (u, v+1, y), (u, v+1, y+H*.13), (u, v-1, y+H*.13)][::s], (.2, .18, .16), PLAIN)
+
+
+def sector(r, s):
+    t = np.linspace(-math.radians(r.get('span', 200))/2, math.radians(r.get('span', 200))/2, 17)
+    return Polygon([(0, 0)] + [(r['r']*s*math.cos(a), r['r']*s*math.sin(a)) for a in t]).buffer(0)
+
+
+@kind('columns', lambda r: [(r['h'], box(-r['len']/2, -r['wide']/2, r['len']/2, r['wide']/2))])
+def columns(k, r):
+    """Temple or colonnade: steps, columns round the edge (`only`: how many still stand), entablature, gable."""
+    a, b, h, c = r['len']/2, r['wide']/2, r['h'], tuple(r.get('c', MARBLE))
+    base = r.get('base', 1.5)
+    for i in range(3 if k.near else 1):
+        k.box(-a-1.5+i*.5, -b-1.5+i*.5, a+1.5-i*.5, b+1.5-i*.5, base*i/3, base*(i+1)/3 if k.near else base, c, STONEWORK, c, PLAIN)
+    nu, nv = r['n']
+    spots = [(-a + 2*a*i/(nu-1), s*b) for i in range(nu) for s in (-1, 1)] + [(s*a, -b + 2*b*j/(nv-1)) for j in range(1, nv-1) for s in (-1, 1)]
+    spots.sort(key=lambda p: (-p[0], p[1]))
+    standing = spots[:r['only']] if 'only' in r else spots
+    top = h - r.get('gable', 0) - 1.8
+    rad = r.get('r', .8)
+    for u, v in standing:
+        k.drum(u, v, rad, rad*.86, base, top, c, 8 if k.near else 4)
+        if k.near:
+            k.box(u-rad*1.25, v-rad*1.25, u+rad*1.25, v+rad*1.25, top-.9, top, c)
+    us, vs = [p[0] for p in standing], [p[1] for p in standing]
+    u0, u1, v0, v1 = min(us)-rad, max(us)+rad, min(vs)-rad, max(vs)+rad
+    k.box(u0, v0, u1, v1, top, top+1.8, c, STONEWORK, c, PLAIN, bottom=True)
+    if r.get('gable'):
+        m = (v0+v1)/2
+        f = [(u1, v0, top+1.8), (u1, v1, top+1.8), (u1, m, h)]
+        g = [(u0, *p[1:]) for p in f]
+        k.face(f, c, STONEWORK)
+        k.face(g[::-1], c, STONEWORK)
+        k.face([g[0], f[0], f[2], g[2]][::-1], c, STONEWORK)
+        k.face([f[1], g[1], g[2], f[2]][::-1], c, STONEWORK)
+
+
+@kind('front', lambda r: [(r['h'], box(-r['deep'], -r['wide']/2, 0, r['wide']/2))])
+def front(k, r):
+    """Two-storey columned façade (Library of Celsus): wall behind pairs of columns, looks towards +u."""
+    w, h, d, c = r['wide']/2, r['h'], r['deep'], tuple(r.get('c', MARBLE))
+    for i in range(3):
+        k.box(-d*.2, -w-1, 4.2-i*.8, w+1, i*.7, (i+1)*.7, c, STONEWORK, c, PLAIN)
+    k.box(-1.6, -w, 0, w, 2.1, h*.93, c, STONEWORK, c, PLAIN)
+    for y0, y1, shift, r0 in ((2.1, h*.52, 0, .55), (h*.58, h*.9, 1, .45)):
+        pairs = 4 if not shift else 3
+        for i in range(pairs):
+            v = -w + 2*w*(i+.5)/pairs
+            for s in (-1.4, 1.4):
+                k.drum(2., v+s, r0, r0*.86, y0, y1, c, 8 if k.near else 4)
+            k.box(-.1, v-2.2, 2.8, v+2.2, y1, y1+h*.06, c, PLAIN, c, PLAIN, bottom=True)
+        if k.near:
+            for i in range(3):
+                v = -w + 2*w*(i+1)/4
+                k.face([(.05, v-1.1, y0+.6), (.05, v+1.1, y0+.6), (.05, v+1.1, y1-1.6), (.05, v-1.1, y1-1.6)], (.16, .16, .18), PLAIN)
+    for sv in (-1, 1):
+        k.box(-d, min(sv*w, sv*(w-1.2)), -1.6, max(sv*w, sv*(w-1.2)), 0, h*.45, c, STONEWORK)
+    k.box(-d, -w, -d+1.2, w, 0, h*.45, c, STONEWORK)
+
+
+@kind('colossi', lambda r: [(r['h'], box(-2, -r['gap']*r['n']/2, 3, r['gap']*r['n']/2))])
+def colossi(k, r):
+    """Row of seated gods (Nemrut): stone blocks in layers, heads standing on the terrace in front (+u)."""
+    n, h, c = r['n'], r['h'], tuple(r.get('c', (1.12, 1.08, 1.)))
+    for i in range(n):
+        v, f = (i-(n-1)/2)*r['gap'], 1 - .05*abs(i-(n-1)/2)
+        H = h*f
+        k.box(-2.4, v-2.6, 1.2, v+2.6, 0, H*.42, c, STONEWORK, c, STONEWORK)        # throne
+        k.box(1.2, v-2.1, 3., v+2.1, 0, H*.4, c, STONEWORK, c, STONEWORK)          # legs
+        k.loft([(-2.2, v-2.3), (.7, v-2.3), (.7, v+2.3), (-2.2, v+2.3)], [(-1.9, v-1.6), (.2, v-1.6), (.2, v+1.6), (-1.9, v+1.6)], H*.42, H, c, STONEWORK, c, STONEWORK)
+        y = r['heads'][i] if 'heads' in r else 0         # ground under the head, from structures.seated
+        k.drum(9., v, 1.05, .95, y-3 if 'heads' in r else 0, y+1.7, c, 8, PLAIN)
+        k.drum(9., v, 1.0, .25 if i % 2 else .7, y+1.7, y+2.9, c, 8, PLAIN, top=c)
+
+
+def slope_of(r, s):
+    """Height of the cone at the share s of its radius."""
+    return r['h'] + (r['base']-r['h'])*max(0., s*r['r']-r['top'])/(r['r']-r['top'])
+
+
+@kind('mound', lambda r: [(slope_of(r, s-.1), Point(0, 0).buffer(r['r']*s, 6)) for s in (1, .8, .6, .4, .2)])
+def mound(k, r):
+    """Heap of gravel on a summit (Nemrut): a cone that lies on the ground wherever that is higher; `lift` from structures.heap."""
+    c, lift = tuple(r['c']), r['lift']
+    rings, n = [i/(len(lift[0])-1) for i in range(len(lift[0]))], len(lift)
+    at = lambda i, j: (r['r']*rings[j]*math.cos(2*math.pi*i/n), r['r']*rings[j]*math.sin(2*math.pi*i/n), lift[i % n][j])
+    for i in range(n):
+        k.facing([at(i, 0), at(i, 1), at(i+1, 1)], (0, 0, 1), c, 'roof_gravel')
+        for j in range(1, len(rings)-1):
+            for q in ([at(i, j), at(i, j+1), at(i+1, j+1)], [at(i, j), at(i+1, j+1), at(i+1, j)]):
+                k.facing(q, (0, 0, 1), c, 'roof_gravel')
+
+
+# ------------------------------------------------------------------------------------------------- castles, memorials
+@kind('turret', lambda r: [(r['h'], box(-r['r'], -r['r'], r['r'], r['r']) if r.get('square') else Point(0, 0).buffer(r['r'], 6))])
+def turret(k, r):
+    """Castle tower with battlements, square or round; optional cone roof and flag."""
+    R, h, c = r['r'], r['h'], tuple(r.get('c', STONE))
+    n = 4 if r.get('square') else (14 if k.near else 8)
+    rr, ph = (R*math.sqrt(2), math.pi/4) if r.get('square') else (R, 0.)
+    k.drum(0, 0, rr*1.05, rr, 0, h-1.2, c, n, STONEWORK, phase=ph)
+    k.drum(0, 0, rr*1.06, rr*1.06, h-1.2, h, c, n, STONEWORK, top=(.66, .62, .54), phase=ph, top_style=CONCRETE)
+    if r.get('cone'):
+        k.drum(0, 0, rr*1.12, .05, h, h+r['cone'], tuple(r.get('roof', LEAD)), n, r.get('cover', METAL), phase=ph)
+    elif k.near:
+        ring = circle(0, 0, rr*1.05, n, ph)
+        m = max(1, round(math.dist(ring[0], ring[1])/2.8))
+        for i in range(n):
+            a, b = ring[i], ring[(i+1) % n]
+            for j in range(m):
+                p, q = [(a[0]+(b[0]-a[0])*s, a[1]+(b[1]-a[1])*s) for s in ((j+.2)/m, (j+.75)/m)]
+                for A, B in ((p, q), (q, p)):
+                    k.face([(*A, h), (*B, h), (*B, h+1.4), (*A, h+1.4)], c, STONEWORK)
+
+
+@kind('abide', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
+def abide(k, r):
+    """Çanakkale Martyrs' Memorial: four battered piers, slab, flag mosaic on its underside."""
+    s, h, p, t = r['s']/2, r['h'], r['pier'], r['slab']
+    c = tuple(r.get('c', (1.08, 1.04, .98)))
+    k.box(-s*1.8, -s*1.8, s*1.8, s*1.8, 0, .7, (.95, .93, .9), PLAIN, (1, .98, .94), PLAIN)
+    for su in (-1, 1):
+        for sv in (-1, 1):
+            foot = [(su*s, sv*s), (su*(s-p), sv*s), (su*(s-p), sv*(s-p)), (su*s, sv*(s-p))]
+            head = [(su*s*.94, sv*s*.94), (su*(s-p), sv*s*.94), (su*(s-p), sv*(s-p)), (su*s*.94, sv*(s-p))]
+            k.loft(foot, head, .7, h-t, c, STONEWORK)
+    q = s*.94
+    k.box(-q, -q, q, q, h-t, h, (.95, .94, .92), PLAIN, (.92, .92, .9), CONCRETE, bottom=True)
+    m = s-p
+    k.cap([(-m, -m), (m, -m), (m, m), (-m, m)], h-t-.1, (.86, .06, .08), PLAIN, down=True)
+    if k.near:                                        # crescent and star, seen from below
+        moon = [(-m*.25+m*.5*math.cos(a), m*.5*math.sin(a)) for a in np.linspace(.6, 2*math.pi-.6, 13)]
+        inner = [(-m*.12+m*.4*math.cos(a), m*.4*math.sin(a)) for a in np.linspace(.8, 2*math.pi-.8, 13)]
+        for a, b, d, e in zip(moon, moon[1:], inner[1:], inner):
+            k.cap([a, b, d, e], h-t-.16, WHITE, PLAIN, down=True)
+        star = [(m*.42+m*(.24 if i % 2 == 0 else .1)*math.cos(math.pi+math.pi*i/5), m*(.24 if i % 2 == 0 else .1)*math.sin(math.pi+math.pi*i/5)) for i in range(10)]
+        for i in range(10):
+            k.cap([(m*.42, 0), star[i], star[(i+1) % 10]], h-t-.16, WHITE, PLAIN, down=True)
+
+
+# --------------------------------------------------------------------------------------------------------- Cappadocia
+@kind('fairy', lambda r: [(r['h']*.55, Point(0, 0).buffer(r['r']*.75, 4))])
+def fairy(k, r):
+    """Fairy chimney: tuff cone, some with a dark basalt cap; the shape comes from its seed."""
+    q, h, R = r.get('seed', .5), r['h'], r['r']
+    n = 8 if k.near else 5
+    c = tuple(x*(.94+.12*q) for x in (.58, .46, .33))
+    prof = [(1.05, -.5), (.86, .22), (.62, .5), (.5, .74), (.3, .93), (.05, 1.)] if k.near else [(1.05, -.5), (.6, .5), (.05, 1.)]
+    bend = lambda i, y: 1 + .16*math.sin(i*2.4 + q*20 + y*3)
+    rings = [([(R*s*bend(i, y)*math.cos(2*math.pi*i/n) + R*.2*y*math.sin(q*40), R*s*bend(i, y)*math.sin(2*math.pi*i/n)) for i in range(n)], y*h) for s, y in prof]
+    capped = q > .6
+    for (a, y0), (b, y1) in list(zip(rings, rings[1:]))[:-1 if capped and k.near else None]:
+        k.loft(a, b, y0, y1, c, 'panel')
+    if capped:
+        u = R*.2*math.sin(q*40)
+        k.drum(u, 0, R*.5, R*.62, h*.9, h*.96, (.4, .36, .34), n)
+        k.drum(u, 0, R*.62, R*.2, h*.96, h*1.08, (.45, .41, .38), n, top=(.45, .41, .38))
+
+
+@kind('crag', lambda r: [(r['h']*.5, Polygon(r['p']).buffer(0).buffer(-r['r']*.12)), (r['h']*.85, Point(*r.get('peak', (0, 0))).buffer(r['r']*.35, 5))])
+def crag(k, r):
+    """Rock castle (Uçhisar, Ortahisar): stepped, noisy tower of tuff over an outline, pierced by dark rooms."""
+    ring, h, (pu, pv) = [tuple(p) for p in r['p']], r['h'], r.get('peak', (0, 0))
+    n = len(ring)
+    prof = [(1., -1.5), (.86, .2*h), (.68, .42*h), (.5, .66*h), (.36, .86*h), (.2, h)]
+    noise = lambda i, m: 1 + .14*math.sin(i*2.3+m*1.7) + .1*math.sin(i*5.1+m*3.3)
+    rings = [([(pu+(u-pu)*s*noise(i, m), pv+(v-pv)*s*noise(i, m)) for i, (u, v) in enumerate(ring)], y) for m, (s, y) in enumerate(prof)]
+    c = (.56, .45, .32)
+    for m, ((a, y0), (b, y1)) in enumerate(zip(rings, rings[1:])):
+        k.loft(a, b, y0, y1, tuple(x*(1-.03*(m % 2)) for x in c), 'panel')
+        if k.near and m:
+            for i in range(n):
+                if (i*7+m*3) % 5 > 1:
+                    continue
+                A, B, C, D = a[i], a[(i+1) % n], b[(i+1) % n], b[i]
+                mix = lambda s, t: tuple((A[q]*(1-s)+B[q]*s)*(1-t) + (D[q]*(1-s)+C[q]*s)*t for q in (0, 1))
+                out = lambda p: (pu+(p[0]-pu)*1.015, pv+(p[1]-pv)*1.015)
+                q = [(*out(mix(s, t)), y0+(y1-y0)*t) for s, t in ((.4, .35), (.58, .35), (.58, .62), (.4, .62))]
+                area = sum(ring[j-1][0]*ring[j][1]-ring[j][0]*ring[j-1][1] for j in range(n))
+                k.face(q[::-1] if area > 0 else q, (.16, .14, .13), PLAIN)
+    k.cap(rings[-1][0], h, c, 'panel')
+
+
+BALLOONS = [((.9, .14, .12), (.98, .8, .2)), ((.12, .32, .72), (.98, .98, .98)), ((.98, .6, .12), (.75, .1, .12)), ((.15, .5, .3), (.98, .85, .25)),
+            ((.55, .2, .55), (.98, .75, .3)), ((.95, .95, .95), (.85, .12, .14)), ((.1, .55, .7), (.98, .5, .15)), ((.98, .82, .18), (.12, .2, .5))]
+
+
+@kind('balloon')                                      # no collision: a column down to the ground would be a wall in the air
+def balloon(k, r):
+    """Hot-air balloon with its basket `up` metres above the ground; envelope about 20 m across (typical, 16–20 people)."""
+    R, y = r.get('r', 9.5), r['up']
+    a, b = BALLOONS[int(r.get('seed', 0)*997) % len(BALLOONS)]
+    n = 16 if k.near else 8
+    prof = [(.16, 0), (.42, .55), (.74, 1.05), (.97, 1.6), (1., 1.95), (.9, 2.4), (.62, 2.75), (.03, 2.92)]
+    if not k.near:
+        prof = [prof[0], prof[2], prof[4], prof[5], prof[7]]
+    foot = y + 6
+    for (s0, t0), (s1, t1) in zip(prof, prof[1:]):
+        for i in range(n):
+            t = [2*math.pi*(i+m)/n for m in (0, 1)]
+            p = lambda s, q, z: (R*s*math.cos(q), R*s*math.sin(q), foot+R*z)
+            k.face([p(s0, t[1], t0), p(s0, t[0], t0), p(s1, t[0], t1), p(s1, t[1], t1)], a if (i//2) % 2 else b, PLAIN)
+    if k.near:
+        k.box(-2.2, -1.3, 2.2, 1.3, y, y+1.3, (.62, .42, .24), PLAIN, (.3, .2, .14), PLAIN, bottom=True)
+        for su in (-1, 1):
+            for sv in (-1, 1):
+                k.beam((su*2, sv*1.2, y+1.3), (su*R*.14, sv*R*.14, foot), .14, (.3, .3, .32))

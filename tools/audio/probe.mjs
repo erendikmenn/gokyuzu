@@ -5,13 +5,14 @@
 // --seq: ';'-separated steps "k=v,k=v:seconds" applied in order (k = dev page slider/checkbox id). Prints a JSON timeline
 //        of audio.debug() snapshots (RMS/peak) per step.
 import { chromium } from 'playwright';
+import { newAudioProbePage } from '../qa/silent-page.mjs';
 import fs from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const ac = opt('ac', 'f16'), out = opt('out', 'rec.wav'), cam = opt('cam', 'chase');
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const browser = await chromium.launch({ args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+const page = await newAudioProbePage(browser, { viewport: { width: 1400, height: 900 } });
 const problems = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}`));

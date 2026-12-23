@@ -19,7 +19,6 @@ export const NM = 1852;
 const FT = 0.3048;
 const KT = 0.514444;
 const DEG = Math.PI / 180;
-const GS_TAN = Math.tan(3 * DEG);
 const AIM = 300;                  // glide path origin past the threshold (fixedwing-autopilot.js AIM_DIST)
 
 /**
@@ -40,6 +39,9 @@ let nextId = 1;
 const round100ft = (m) => Math.round(m / (100 * FT)) * 100 * FT;
 const floor100ft = (m) => Math.floor(m / (100 * FT) + 1e-6) * 100 * FT;
 const ceil100ft = (m) => Math.ceil(m / (100 * FT) - 1e-6) * 100 * FT;
+// an altitude / speed argument: null stays null, NaN becomes null (as the Rust core's route ABI reads NaN), the rest
+// max(0, v) (±Infinity kept: both sides agree on them)
+const orNull = (v) => { if (v == null) return null; v = Math.max(0, v); return v === v ? v : null; };
 const wrapPi = (a) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
 
 /** True course (rad, 0 = north, clockwise) from (x0,z0) to (x1,z1). */
@@ -117,7 +119,7 @@ export class Route {
 
   /** Append (or insert at `index` of the user list) a user waypoint; returns it. */
   add(x, z, { index = this.user.length, alt = null } = {}) {
-    const w = { id: nextId++, x, z, alt, spd: null, mach: null, kind: 'wpt', name: '' };
+    const w = { id: nextId++, x, z, alt: alt === alt ? alt : null, spd: null, mach: null, kind: 'wpt', name: '' };   // (NaN = none; no clamp here)
     const wasEmpty = !this.hasActive;
     index = Math.max(0, Math.min(this.user.length, index));
     this.user.splice(index, 0, w);
@@ -154,13 +156,13 @@ export class Route {
   setAlt(id, alt) {
     const w = this.waypoints.find((p) => p.id === id);
     if (!w || w.fixedAlt) return false;
-    w.alt = alt == null ? null : Math.max(0, alt);
+    w.alt = orNull(alt);
     this._changed('alt');
     return true;
   }
 
   setDefaultAlt(alt) {
-    this.defaultAlt = alt == null ? null : Math.max(0, alt);
+    this.defaultAlt = orNull(alt);
     this._changed('alt');
   }
 
@@ -168,16 +170,16 @@ export class Route {
   setSpeed(id, { ias = null, mach = null } = {}) {
     const w = this.waypoints.find((p) => p.id === id);
     if (!w || w.fixedSpd) return false;
-    w.spd = ias == null ? null : Math.max(0, ias);
-    w.mach = ias == null && mach != null ? Math.max(0, mach) : null;
+    w.spd = orNull(ias);
+    w.mach = w.spd == null ? orNull(mach) : null;   // (a NaN ias counts as none: the Mach then applies)
     this._changed('spd');
     return true;
   }
 
   /** Route default speed for points without their own: { ias } or { mach }; both null = automatic per category. */
   setDefaultSpeed({ ias = null, mach = null } = {}) {
-    this.defaultSpd = ias == null ? null : Math.max(0, ias);
-    this.defaultMach = ias == null && mach != null ? Math.max(0, mach) : null;
+    this.defaultSpd = orNull(ias);
+    this.defaultMach = this.defaultSpd == null ? orNull(mach) : null;
     this._changed('spd');
   }
 
@@ -241,9 +243,12 @@ export class Route {
     if (env) this.env = env;
     this.category = category || this.category;
     this.approach = { rw, category: this.category, name: rw.name, points: [] };
-    const wasIdle = !this.hasActive;
-    this._rebuildApproach(true);
-    if (wasIdle) { this.active = this.user.length; this.finished = false; this._resetOrigin(); }
+    // idle (nothing to fly, or flown to the end) or flying the old approach: fly the new one from its first point, built
+    // from and flown from the present position. A kept active would point past a shorter approach (LNAV invalid for
+    // good) or into the middle of a longer one; the user points are behind the aircraft then
+    const restart = !this.hasActive || this.active >= this.user.length;
+    if (restart) { this.active = this.user.length; this.finished = false; this._resetOrigin(); }
+    this._rebuildApproach(true, restart);
     this._compile();
     this._changed('approach');
     return this.approach;
@@ -259,14 +264,15 @@ export class Route {
     this._changed('approach');
   }
 
-  /** Recompute the approach points from the point before them (only while the approach is not being flown yet). */
-  _rebuildApproach(force = false) {
+  /** Recompute the approach points from the point before them (only while the approach is not being flown yet);
+   *  `here`: from the present position (setApproach's restart: the user points are behind the aircraft). */
+  _rebuildApproach(force = false, here = false) {
     const A = this.approach;
     if (!A) return;
     const nu = this.user.length;
     if (!force && this.active >= nu && A.points.length && this.hasActive) return;
     let from;
-    if (nu) {
+    if (nu && !here) {
       const last = this.user[nu - 1], prev = nu > 1 ? this.user[nu - 2] : (this.active < nu ? this.origin : null);
       from = { x: last.x, z: last.z, track: prev ? courseTo(prev.x, prev.z, last.x, last.z) : NaN };
     } else from = { x: this.px, z: this.pz, track: this.pValid ? this.ptrack : NaN };
@@ -331,8 +337,9 @@ export class Route {
 function approachPoint(rw, along, lateral = 0) {
   return { x: rw.x - rw.dx * along - rw.dz * lateral, z: rw.z - rw.dz * along + rw.dx * lateral };
 }
-// glide path height at dThr m before the threshold (its origin is AIM m past the threshold, as in approachGeometry)
-const gsAltAt = (rw, dThr) => rw.elevation + Math.max(dThr + AIM, 0) * GS_TAN;
+// glide path height at dThr m before the threshold (its origin is AIM m past the threshold, as in approachGeometry; the
+// end's own glide slope: runwayEnds gsTan)
+const gsAltAt = (rw, dThr) => rw.elevation + Math.max(dThr + AIM, 0) * rw.gsTan;
 // procedure points may lie a little outside the map area: the 3D world (terrain, water) continues ~10 km beyond it
 function inBounds(p, b, margin = -3000) {
   if (!b) return true;
@@ -414,7 +421,13 @@ export function buildApproach(rw, category, from, env) {
         const B2 = approachPoint(rw, dIf + L, -s * L);
         if (inBounds(B2, bounds)) { s = -s; B = B2; }
         else {
-          for (let k = 0.85; k >= 0.5 && !inBounds(B, bounds); k -= 0.05) { L = P.base * k; B = approachPoint(rw, dIf + L, s * L); }
+          // shorter base legs, 0.85 … 0.50 of the full length (exact factors: an accumulated k -= 0.05 skipped 0.5).
+          // If 0.50 does not fit either, B stays outside at 0.50 on this side: at most 0.5·base·√2 past the IF, which
+          // the IF search kept within the map bounds + 3000 m (margin -3000 widens them; not checked for the dIfMin
+          // fallback, when no candidate passed), so B normally lies in the world beyond the map. No clamp: the 45°
+          // intercept matters more (a clamped or dropped base point turns onto the final at up to 90° / 180°), and a
+          // shorter leg would be tighter than the turn radius.
+          for (let i = 17; i >= 10 && !inBounds(B, bounds); i--) { L = P.base * (i / 20); B = approachPoint(rw, dIf + L, s * L); }
         }
       }
       let altB = altIf + P.baseAbove;
@@ -424,7 +437,7 @@ export function buildApproach(rw, category, from, env) {
     }
     pts.push({ ...IF, kind: 'if', name: 'IF', alt: altIf });
     if (!heli) {
-      let dFaf = (altIf - elev) / GS_TAN - AIM;
+      let dFaf = (altIf - elev) / rw.gsTan - AIM;
       dFaf = Math.min(dFaf, dIf - 0.5 * NM);
       const F = approachPoint(rw, dFaf);
       pts.push({ ...F, kind: 'faf', name: 'FAF', alt: altIf });

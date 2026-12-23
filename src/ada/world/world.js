@@ -1,4 +1,4 @@
-// The world: island terrain, ocean + lake, sky / fog / lights, runway, trees, town, clouds.
+// The world: island terrain, ocean + lake, sky / fog / lights, runway, trees, town.
 // See CONTRACTS.md (Agent B) for the public interface.
 import { WORLD, RUNWAY } from '../config.js';
 import { generateTerrain, lakeMetric, GRID_N } from './terrain.js';
@@ -8,7 +8,6 @@ import { createWater } from './water.js';
 import { createRunway } from './runway.js';
 import { createTrees } from './trees.js';
 import { createTown } from './town.js';
-import { createClouds } from './clouds.js';
 
 export function createWorld(scene, renderer) {
   const t0 = performance.now();
@@ -26,8 +25,6 @@ export function createWorld(scene, renderer) {
   scene.add(town.group);
   const trees = createTrees(terrain, [town.excluder]);
   scene.add(trees.group);
-  const clouds = createClouds(sky);
-  scene.add(clouds.mesh);
 
   // ---- queries -------------------------------------------------------------------------
   const H = terrain.heights;
@@ -83,11 +80,10 @@ export function createWorld(scene, renderer) {
     water.update(dt, camera);
     runway.update(dt, camera);
     trees.update(camera);
-    clouds.update(dt, camera);
   }
 
   const tEnd = performance.now();
-  console.info(`world: terrain ${(tGen - t0).toFixed(0)} ms, total ${(tEnd - t0).toFixed(0)} ms, ${trees.count} trees, ${clouds.count} cloud puffs`);
+  console.info(`world: terrain ${(tGen - t0).toFixed(0)} ms, total ${(tEnd - t0).toFixed(0)} ms, ${trees.count} trees`);
 
   return {
     getGroundHeight,

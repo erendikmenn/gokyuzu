@@ -16,7 +16,7 @@ import interior as INT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex')
-TB = S.to_b
+TB = INT.TB
 LITE_RES = 1024
 
 
@@ -140,7 +140,7 @@ def structure(md):
         fb = FL.GS_FACE_BOT + np.array((sx, 0))
         xf = min(INT.x_of_halfwidth(max(a, 0.02), 3.575, inset=0.095) + 0.004, ft[0] - 0.04)
         prof = [(xf, 3.40), (xf, 3.575), (ft[0] - 0.02, 3.575), (ft[0], ft[1]), (fb[0], fb[1]), (2.408 + sx, 3.418)]
-        rings.append([np.array((x, Yv, z)) for x, z in prof])
+        rings.append([np.array((x, math.copysign(min(a, INT.half_width_at(x, z, 0.065)), Yv), z)) for x, z in prof])
     for i in range(len(rings) - 1):
         for j in range(len(rings[0]) - 1):
             pts = [rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]]
@@ -152,10 +152,16 @@ def structure(md):
     box(md, (2.55, 0, (FL.FLOOR + 2.86) / 2), (X, Y, Z), (0.16, 0.58, 2.86 - FL.FLOOR), 'seat')
     # side consoles
     for s in (-1, 1):
-        box(md, ((FL.CONSOLE_X0 + FL.CONSOLE_X1) / 2, s * 1.10, (FL.FLOOR + FL.CONSOLE_Z) / 2), (X, Y, Z),
-            (FL.CONSOLE_X1 - FL.CONSOLE_X0, 0.40, FL.CONSOLE_Z - FL.FLOOR), 'lining')
+        xs = np.linspace(2.42, 4.10, 6)
+        rows = [[np.array((x, s * INT.wall_y(x, k), INT.WALL[k][0])) for x in xs] for k in (0, 1, 2, 4, 5)]
+        for k, sw in enumerate(('seat', 'seat', 'lining', 'lining')):
+            for i in range(len(xs) - 1):
+                INT.face(md, [rows[k][i], rows[k][i + 1], rows[k + 1][i + 1], rows[k + 1][i]], [luv(sw)] * 4, 0, toward=np.array((3.3, 0, 3.6)))
+        box(md, ((FL.CONSOLE_X0 + FL.CONSOLE_X1) / 2, s * (FL.CONSOLE_Y_IN + FL.CONSOLE_W / 2), (FL.FLOOR + FL.CONSOLE_Z) / 2), (X, Y, Z),
+            (FL.CONSOLE_X1 - FL.CONSOLE_X0, FL.CONSOLE_W, FL.CONSOLE_Z - FL.FLOOR), 'seat')
     # floor + bulkhead
-    INT.face(md, [(2.24, -1.3, FL.FLOOR), (4.72, -1.3, FL.FLOOR), (4.72, 1.3, FL.FLOOR), (2.24, 1.3, FL.FLOOR)], [luv('black')] * 4, 0,
+    w0, w1 = (INT.half_width_at(x, FL.FLOOR + 0.01, 0.09) for x in (2.24, 4.72))
+    INT.face(md, [(2.24, -w0, FL.FLOOR), (4.72, -w1, FL.FLOOR), (4.72, w1, FL.FLOOR), (2.24, w0, FL.FLOOR)], [luv('black')] * 4, 0,
              direction=(0, 0, 1))
     Xb = 4.72
     zc = INT.ceiling_z(Xb, 0.0)

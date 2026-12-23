@@ -16,6 +16,10 @@ import numpy as np
 
 ATLAS = 4096
 FLOOR = 2.65
+# The flight deck is one block in its own frame ("deck frame"): every X in this file, interior.py, lite.py and bake_fd.py is
+# a deck X; station aft of the nose tip = X + DX. The block was moved as a whole when the cockpit windows were put where
+# side photographs show them (the pilot's eye now stands at 2.51 m).
+DX = -0.58
 
 
 def _n(v):
@@ -85,9 +89,9 @@ class Panel:
         self.lines.append((pts, width, col))
 
 
-# ================================================================== geometry anchors (ground frame)
-EYE_CAPT = (3.13, -0.53, 3.86)
-EYE_FO = (3.13, 0.53, 3.86)
+# ================================================================== geometry anchors (deck frame, see DX)
+EYE_CAPT = (3.09, -0.53, 3.80)               # Boeing D6-58325-7 Rev C, 4.4: 2.49 m aft of the nose
+EYE_FO = (3.09, 0.53, 3.80)
 
 # main instrument panel: flat, 1.66 m wide, top leaning 7 deg forward
 MIP_W, MIP_H = 1.66, 0.450
@@ -108,6 +112,7 @@ GS_FACE_HALF = 0.70                         # planar part of the aft face (|Y|)
 # control stand
 TQ_X0, TQ_X1, TQ_HALF = 2.655, 3.235, 0.128
 TQ_PIVOT = np.array((2.955, 2.44))          # (X, Z) thrust-lever pivot (below the cover)
+THR_IDLE, THR_FULL = 2.0, -27.0              # thrust levers: degrees aft (+) and forward (-) of upright; src/aircraft/b737/model.js turns them 29
 TQ_R = 0.54                                 # cover radius about the pivot
 P8_X0, P8_X1, P8_HALF = 3.235, 3.935, 0.222
 P8_Z0, P8_Z1 = 2.935, 2.895                 # top surface height at the forward / aft end
@@ -118,8 +123,8 @@ OV_FWD_L = 0.94
 OV_W = 0.80
 OV_AFT_DIR = _n((math.cos(math.radians(9)), 0, math.sin(math.radians(9))))
 OV_AFT_L = 0.36
-SEAT_X = 3.19                               # seat pan centre station (seats slid a little aft, as parked)
-SEAT_Z = 3.13                               # seat pan top
+SEAT_X = 3.20                               # seat pan centre station, both pilots at the controls
+SEAT_Z = 2.99                               # seat pan top
 
 
 def mip_point(yy, zz):
@@ -145,6 +150,7 @@ def build_layout():
     _p8(panels)
     _overhead(panels)
     _side_consoles(panels)
+    _pilot_side(panels)
     _cb_panels(panels)
     return panels
 
@@ -750,47 +756,81 @@ def _ovh_aft(p):
 
 
 # ------------------------------------------------------------------ side consoles (outboard, below the side windows)
-CONSOLE_X0, CONSOLE_X1, CONSOLE_Z = 2.72, 3.86, 3.30
-CONSOLE_Y_IN = 0.905
+CONSOLE_X0, CONSOLE_X1, CONSOLE_Z = 3.10, 3.98, 3.02      # low console between the seat and the side wall
+CONSOLE_Y_IN, CONSOLE_W = 0.862, 0.17
+TILLER_AT = (2.905, 0.950, 3.170)                          # nose wheel steering, on the captain's side wall
+TILLER_X = _n((-1.0, 0.30, 0.0))                           # along the wall, forward (the hull narrows)
+
+
+EFB = dict(at=(2.800, 0.858, 3.466), n=(0.50, 0.55, 0.67), w=0.236, h=0.172)      # pilots' tablet beside the wheel (right-hand side)
+WALLP = dict(at=(3.045, 0.9990, 3.342), w=0.170, h=0.138)                            # audio panel on the dark band below the side window
+
+
+def _pilot_side(panels):
+    """Tablet and audio panel at each pilot's outboard hand."""
+    for side, tag in ((-1, 'L'), (1, 'R')):
+        n = _n((EFB['n'][0], -side * EFB['n'][1], EFB['n'][2]))
+        x = _n(np.cross((0, 0, 1.0), n))
+        y = np.cross(n, x)
+        w, h = EFB['w'], EFB['h']
+        c = np.array((EFB['at'][0], side * EFB['at'][1], EFB['at'][2]))
+        p = Panel('efb_' + tag, c - x * w / 2 - y * h / 2, x, y, w, h, density=2.4, bg='black', depth=0.012, lite=False)
+        p.add('efb', w / 2, h / 2, w=w - 0.022, h=h - 0.022, page='CAPT' if side < 0 else 'F/O')
+        panels[p.name] = p
+        x = _n((side, 0.33, 0.0))                       # along the wall, to the reader's right (the hull narrows ahead)
+        y = _n((0.0, -side * 0.10, 1.0))
+        y = _n(y - x * np.dot(x, y))
+        w, h = WALLP['w'], WALLP['h']
+        c = np.array((WALLP['at'][0], side * WALLP['at'][1], WALLP['at'][2])) + np.cross(x, y) * 0.012
+        p = Panel('wall_' + tag, c - x * w / 2 - y * h / 2, x, y, w, h, density=2.4, bg='gray', depth=0.016, lite=False)
+        p.plate(0.003, 0.003, w - 0.006, h - 0.006, 'AUDIO', style='gray')
+        for k, name in enumerate(('HEADSET', 'BOOM MIC', 'HAND MIC')):
+            p.add('jack', 0.036 + k * 0.034, 0.088, r=0.0062, label=name)
+        p.add('toggle', 0.143, 0.088, label='MASK MIC', pos=('MASK', 'BOOM'))
+        p.add('knob', 0.036, 0.036, r=0.0092, style='round', label='SPEAKER')
+        p.add('knob', 0.076, 0.036, r=0.0092, style='round', label='FOOT AIR')
+        p.add('lcd', 0.124, 0.040, w=0.046, h=0.018, text='1850', col='green', label='CREW OXYGEN PSI')
+        panels[p.name] = p
 
 
 def _side_consoles(panels):
     for side in (-1, 1):
         name = 'console_L' if side < 0 else 'console_R'
-        w = 0.24
+        w = CONSOLE_W
         L = CONSOLE_X1 - CONSOLE_X0
-        if side < 0:
-            o = (CONSOLE_X1, -CONSOLE_Y_IN - w, CONSOLE_Z)
-            p = Panel(name, o, (0, 1, 0), (-1, 0, 0), w, L, density=1.0, bg='light')
-        else:
-            o = (CONSOLE_X1, CONSOLE_Y_IN, CONSOLE_Z)
-            p = Panel(name, o, (0, 1, 0), (-1, 0, 0), w, L, density=1.0, bg='light')
+        o = (CONSOLE_X1, -CONSOLE_Y_IN - w if side < 0 else CONSOLE_Y_IN, CONSOLE_Z)
+        p = Panel(name, o, (0, 1, 0), (-1, 0, 0), w, L, density=1.0, bg='gray')
         panels[name] = p
-        inboard = w if side < 0 else 0.0
-        # oxygen mask stowage box (aft) + test/reset
-        ox = w / 2
-        p.plate(ox - 0.075, 0.12, 0.15, 0.20, 'OXYGEN', style='gray')
-        p.add('pbtn', ox - 0.035, 0.17, w=0.040, h=0.025, text='RESET/\nTEST', col='white')
-        p.add('annun', ox + 0.035, 0.17, w=0.030, h=0.014, text='YELLOW\nFLOW', col='amber')
-        p.add('toggle', ox, 0.26, label='EMERGENCY', pos=('TEST', 'NORMAL'))
-        p.plate(ox - 0.08, 0.36, 0.16, 0.12, 'MIC SELECTOR', style='gray')
-        p.add('toggle', ox, 0.41, label='BOOM/MASK', pos=('BOOM', 'MASK'))
-        if side < 0:
-            p.add('tiller', w * 0.42, L - 0.20)
-            p.text(w * 0.42, L - 0.33, 'NOSE WHEEL STEERING', 0.006, col='white')
-        p.plate(ox - 0.08, L - 0.47, 0.16, 0.10, None, style='gray')
-        p.add('knob', ox - 0.04, L - 0.42, r=0.010, style='round', label='MAP LIGHT')
-        p.add('knob', ox + 0.04, L - 0.42, r=0.010, style='round', label='PANEL')
+        ox = w / 2 - side * 0.008
+        # oxygen mask stowage box (aft, interior.ceiling_details) + test/reset
+        p.plate(ox - 0.072, 0.25, 0.144, 0.19, 'OXYGEN', style='gray')
+        p.add('pbtn', ox - 0.035, 0.30, w=0.040, h=0.025, text='RESET/\nTEST', col='white')
+        p.add('annun', ox + 0.035, 0.30, w=0.030, h=0.014, text='YELLOW\nFLOW', col='amber')
+        p.add('toggle', ox, 0.38, label='EMERGENCY', pos=('TEST', 'NORMAL'))
+        p.plate(ox - 0.072, 0.46, 0.144, 0.11, 'MIC SELECTOR', style='gray')
+        p.add('toggle', ox, 0.505, label='BOOM/MASK', pos=('BOOM', 'MASK'))
+        p.plate(ox - 0.072, 0.59, 0.144, 0.10, None, style='gray')
+        p.add('knob', ox - 0.036, 0.64, r=0.010, style='round', label='MAP LIGHT')
+        p.add('knob', ox + 0.036, 0.64, r=0.010, style='round', label='PANEL')
+    # nose wheel steering tiller on the captain's side wall, facing him
+    w = h = 0.26
+    y = _n((0, 0.10, 1.0))
+    x = _n(TILLER_X - y * np.dot(TILLER_X, y))
+    t = Panel('tiller_L', np.array((TILLER_AT[0], -TILLER_AT[1], TILLER_AT[2])) - x * w / 2 - y * h / 2, x, y, w, h, density=1.0, bg='light',
+              depth=0.02, lite=False)
+    t.add('tiller', w / 2, h / 2)
+    t.text(w / 2, 0.018, 'NOSE WHEEL STEERING', 0.0075, col=(34, 36, 38))
+    panels['tiller_L'] = t
 
 
 # ------------------------------------------------------------------ circuit breaker panels (P18 / P6, aft side walls)
 def _cb_panels(panels):
     for side in (-1, 1):
-        yw = -1.465 if side < 0 else 1.465
+        up = (0, -side * 0.31, 0.95)                    # they lean in with the hull
         if side < 0:
-            cb = Panel('cb_L', (4.62, yw, 3.30), (-1, 0, 0), (0, 0, 1), 0.52, 0.72, density=0.8, bg='gray', lite=False)
+            cb = Panel('cb_L', (4.62, -1.335, 3.25), (-1, 0, 0), up, 0.52, 0.72, density=0.8, bg='gray', lite=False)
         else:
-            cb = Panel('cb_R', (4.10, yw, 3.30), (1, 0, 0), (0, 0, 1), 0.52, 0.72, density=0.8, bg='gray', lite=False)
+            cb = Panel('cb_R', (4.10, 1.335, 3.25), (1, 0, 0), up, 0.52, 0.72, density=0.8, bg='gray', lite=False)
         panels[cb.name] = cb
         for r in range(8):
             cb.plate(0.01, 0.02 + r * 0.087, 0.50, 0.08, ('P18' if side < 0 else 'P6') + '-%d' % (r + 1), style='gray', title_at='top')
@@ -804,7 +844,7 @@ RESERVED = [(0, 2900, 2390, 3424), (1300, 2096, 1564, 2624), (2396, 3436, 2880, 
 # solid colour patches used by interior_lite (painted into the panel atlas, sampled from its 1024 copy)
 LITE_SW = {k: (2400 + 68 * i, 3440, 2460 + 68 * i, 3500) for i, k in enumerate(('skin', 'shirt', 'navy', 'hair', 'seat', 'lining', 'black'))}
 LITE_COL = {'skin': (196, 156, 128), 'shirt': (236, 237, 239), 'navy': (32, 36, 50), 'hair': (40, 33, 28), 'seat': (78, 82, 86),
-            'lining': (186, 190, 192), 'black': (26, 27, 29)}
+            'lining': (160, 157, 147), 'black': (26, 27, 29)}
 SWATCH = {
     'cab_fabric': (0, 2900, 512, 3412), 'cab_head': (520, 2900, 776, 3156), 'cab_carpet': (800, 2900, 1312, 3412),
     'cab_wall': (1320, 2900, 1576, 3156), 'cab_bin': (1320, 3164, 1576, 3420), 'cab_ceiling': (1584, 2900, 1840, 3156),
@@ -822,7 +862,7 @@ def pack_atlas(panels, size=ATLAS, pad=10):
         w = int(math.ceil(p.w * 1000 * p.density))
         h = int(math.ceil(p.h * 1000 * p.density))
         base.append((w, h, p))
-    manual = ['glareshield', 'mip', 'p8', 'ovh_fwd', 'p9', 'ovh_aft', 'tq_top', 'console_L', 'console_R', 'tq_side_L', 'tq_side_R', 'cb_L', 'cb_R', 'yoke_card']
+    manual = ['glareshield', 'mip', 'p8', 'ovh_fwd', 'p9', 'ovh_aft', 'tq_top', 'console_L', 'console_R', 'tiller_L', 'tq_side_L', 'tq_side_R', 'cb_L', 'cb_R', 'yoke_card', 'efb_L', 'efb_R', 'wall_L', 'wall_R']
     orders = [lambda t: (manual.index(t[2].name) if t[2].name in manual else 99, t[2].name),
               lambda t: (-t[0] * t[1], t[2].name), lambda t: (-t[0], t[2].name), lambda t: (-t[1], t[2].name)]
     for key in orders:
@@ -857,8 +897,8 @@ def _place(placed, w, h, size, pad):
 
 # source swatches for the structure (tex/fd_swatch.png, 1024^2): the bake step turns them into fd_body
 SWATCH_SRC = {          # 1024^2 image, (x0, y0, x1, y1)
-    'lining': (0, 0, 256, 256), 'black': (256, 0, 512, 256), 'grayp': (512, 0, 768, 256), 'floor': (768, 0, 1024, 256),
-    'leather': (0, 256, 256, 512), 'mesh': (256, 256, 512, 512), 'sheep': (512, 256, 768, 512), 'dark': (768, 256, 1024, 512),
+    'lining': (0, 0, 256, 160), 'bulkhead': (0, 168, 256, 256), 'black': (256, 0, 512, 256), 'grayp': (512, 0, 768, 256), 'floor': (768, 0, 1024, 256),
+    'leather': (0, 256, 256, 512), 'mesh': (256, 256, 512, 512), 'sheep': (512, 256, 640, 512), 'wall': (648, 256, 768, 512), 'dark': (768, 256, 1024, 512),
     'column': (0, 512, 256, 768), 'white': (256, 512, 512, 768), 'visor': (512, 512, 768, 768), 'metal': (768, 512, 1024, 768),
     'door': (0, 768, 512, 1024), 'frame': (512, 768, 768, 1024), 'kick': (768, 768, 1024, 1024),
 }

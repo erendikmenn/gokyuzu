@@ -4,7 +4,11 @@
 // rest quaternion. Signs: positive rotation about local +X moves a trailing edge DOWN (surfaces aft of the hinge).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
-import { stowedParts, matName } from '../stowed.js';
+import { stowedParts } from '../stowed.js';
+import { gearLinks } from './gear-links.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
+import { livingCockpit } from './cockpit.js';
+import spec from './spec.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -21,6 +25,9 @@ export const model = {
     screen_rwr: 'f16.rwr',
   },
   thumbnail: ROOT + 'renders/aircraft/f16/thumb.jpg',
+  // display liveries (src/aircraft/livery.js): an index the asset build writes when local brand liveries exist
+  // (blender/aircraft/f16/textures.py --livery <id>); absent → the standard paint only
+  liveriesUrl: ROOT + 'assets/aircraft/f16/liveries.json',
 };
 
 const D2R = Math.PI / 180;
@@ -97,7 +104,7 @@ const FLAME_FS = /* glsl */`
   }`;
 
 function flameMaterial(colA, colB, gain, diamond, seed) {
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uAB: { value: 0 }, uLen: { value: 1 }, uColA: { value: new THREE.Color(colA) }, uColB: { value: new THREE.Color(colB) },
       uGain: { value: gain }, uDiamond: { value: diamond }, uSeed: { value: seed },
@@ -105,6 +112,8 @@ function flameMaterial(colA, colB, gain, diamond, seed) {
     vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false,
   });
+  m.customProgramCacheKey = () => 'f16-flame';   // (the node path's port key, docs/perf/webgpu-port.md)
+  return m;
 }
 
 function flameCone(r0, r1, len, mat) {
@@ -141,7 +150,10 @@ function createAfterburner() {
   const outer = flameMaterial(0xff8a3a, 0xb03a10, 0.75, 0, 1.3);
   const mid = flameMaterial(0xffc070, 0xff6a20, 1.05, 0, 4.1);
   const core = flameMaterial(0xfff0d8, 0xffb070, 1.4, 0.58, 7.7);
-  const diamond = flameMaterial(0xfffae0, 0xffd090, 2.2, 0, 2.2);
+  // shock diamonds: white at the nozzle, each one further out dimmer and more orange, so that the last ones sink into the
+  // flame instead of flying behind it as separate dots (airshow-rig.js has the same table)
+  const shocks = [[1.9, 0xfffae0, 0xffd090], [1.25, 0xffeec4, 0xffbc70], [0.75, 0xffd89a, 0xffa050], [0.42, 0xffbe74, 0xff8438], [0.22, 0xffa558, 0xff6c28]]
+    .map(([gain, a, b]) => flameMaterial(a, b, gain, 0, 2.2));
   const layers = [
     { mesh: flameCone(0.42, 0.16, 1, outer), len: 4.4 },
     { mesh: flameCone(0.34, 0.08, 1, mid), len: 3.0 },
@@ -150,7 +162,7 @@ function createAfterburner() {
   for (const l of layers) group.add(l.mesh);
   const diamonds = [];
   for (let i = 0; i < 5; i++) {
-    const d = diamondMesh(0.15 - i * 0.017, 0.42 - i * 0.03, diamond);
+    const d = diamondMesh(0.15 - i * 0.017, 0.42 - i * 0.03, shocks[i]);
     d.position.z = 0.36 + i * 0.55;
     group.add(d);
     diamonds.push(d);
@@ -161,7 +173,7 @@ function createAfterburner() {
   glow.position.z = -0.35;
   glow.renderOrder = 10;
   group.add(glow);
-  const mats = [outer, mid, core, diamond];
+  const mats = [outer, mid, core, ...shocks];
   return {
     group, layers, diamonds, mats, glow, glowMat,
     update(time, ab, n1, nozzleR) {
@@ -178,7 +190,7 @@ function createAfterburner() {
         d.scale.set(s, s, 1);
       }
       for (const m of mats) { m.uniforms.uTime.value = time; m.uniforms.uAB.value = ab; }
-      diamond.uniforms.uAB.value = ab * (0.85 + 0.15 * Math.sin(time * 71));
+      for (const m of shocks) m.uniforms.uAB.value = ab * (0.85 + 0.15 * Math.sin(time * 71));
       // glow: faint in dry thrust, bright with AB
       glowMat.uniforms.uTime.value = time;
       glowMat.uniforms.uAB.value = clamp(0.08 + 0.35 * n1 * n1 + 1.2 * ab, 0, 1.5);
@@ -191,6 +203,7 @@ function createAfterburner() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Canopy glass: cheap premultiplied-alpha glass with a gold ITO reflection tint (avoids the transmission render pass,
 // which would re-render the whole city every frame).
+const GLASS = { outside: .26, inside: .035 };   // opacity (estimates, chosen by eye)
 function canopyGlassMaterial(src) {
   const m = new THREE.MeshPhysicalMaterial({
     name: 'canopy_glass_rt',
@@ -198,7 +211,7 @@ function canopyGlassMaterial(src) {
     metalness: 0.0,
     roughness: 0.035,
     transparent: true,
-    opacity: 0.26,
+    opacity: GLASS.outside,
     depthWrite: false,
     side: THREE.DoubleSide,
     specularColor: new THREE.Color(1.0, 0.80, 0.42),
@@ -220,6 +233,64 @@ function canopyGlassMaterial(src) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+/**
+ * One InstancedMesh for sibling meshes that move one by one and share a material and a geometry up to a constant U
+ * offset of their texture coordinates (the petals take strips i/14 of one texture): the offset becomes a per-instance
+ * attribute added in the material's vertex shader (a GLSL patch: WebGL only; null on the node path, in previews or when
+ * the meshes differ otherwise).
+ */
+function instancePetals(meshes) {
+  if (!webglHost() || meshes.length < 2) return null;
+  if (!meshes.every((m) => m.isMesh && !m.userData.placeholder && m.material === meshes[0].material && m.parent === meshes[0].parent && !Array.isArray(m.material))) return null;
+  const g0 = meshes[0].geometry, mat = meshes[0].material;
+  // (the patch offsets the colour map's coordinates only: any other UV-mapped texture would sample petal 0's strip)
+  if (['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
+    'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'iridescenceMap',
+    'iridescenceThicknessMap', 'anisotropyMap', 'transmissionMap', 'thicknessMap', 'specularIntensityMap', 'specularColorMap'].some((k) => mat[k])) return null;
+  // (exporter round-off: the copies' positions differ by < 1 µm)
+  const same = (a, b) => { if (!a || !b || a.count !== b.count || a.itemSize !== b.itemSize) return false; for (let i = 0; i < a.array.length; i++) if (Math.abs(a.array[i] - b.array[i]) > 1e-5) return false; return true; };
+  const uOff = new Float32Array(meshes.length);
+  for (const [k, m] of meshes.entries()) {
+    const g = m.geometry;
+    if (m.matrix.determinant() < 0) return null;   // (one mirrored copy: three flips its faces per object, not per instance)
+    if (g === g0) continue;
+    if (!same(g.index, g0.index) || Object.keys(g.attributes).length !== Object.keys(g0.attributes).length) return null;
+    for (const a of Object.keys(g0.attributes)) if (a !== 'uv' && !same(g.attributes[a], g0.attributes[a])) return null;
+    const u = g.attributes.uv, u0 = g0.attributes.uv;
+    if (!u || !u0 || u.count !== u0.count) return null;
+    const d = u.getX(0) - u0.getX(0);
+    for (let i = 0; i < u.count; i++) if (u.getY(i) !== u0.getY(i) || Math.abs(u.getX(i) - u0.getX(i) - d) > 1e-6) return null;
+    uOff[k] = d;
+  }
+  const geo = g0.clone();   // (petal 0's geometry stays as it was for its own mesh)
+  geo.setAttribute('aUvOff', new THREE.InstancedBufferAttribute(uOff, 1));
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = 'attribute float aUvOff;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+#ifdef USE_MAP
+  vMapUv += ( mapTransform * vec3( aUvOff, 0.0, 0.0 ) ).xy;
+#endif`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ''}|uvoff`;
+  mat.needsUpdate = true;
+  const im = new THREE.InstancedMesh(geo, mat, meshes.length);
+  im.name = `${meshes[0].parent.name || 'parts'}_instanced`;
+  im.renderOrder = meshes[0].renderOrder;
+  meshes[0].parent.add(im);
+  for (const m of meshes) m.layers.disableAll();   // never drawn (view, shadow passes), still in the graph
+  let last = null;
+  const sync = (key) => {   // (key: the petals' pose; the same as last time: nothing to upload)
+    if (key !== undefined && key === last) return;
+    last = key;
+    meshes.forEach((m, i) => { m.updateMatrix(); im.setMatrixAt(i, m.matrix); });
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+  };
+  sync();
+  return { mesh: im, sync };
+}
+
 export function createRig(gltfScene) {
   const object = new THREE.Group();
   object.name = 'F16_rig';
@@ -249,7 +320,7 @@ export function createRig(gltfScene) {
     canopy: anim('canopy'),
   };
   const legs = ['gear_nose', 'gear_main_L', 'gear_main_R'].map(anim).filter(Boolean);
-  const braces = ['gear_brace_L', 'gear_brace_R'].map((n) => nodes[n]).filter(Boolean);   // fixed braces: hidden in transit
+  const links = gearLinks(nodes);           // folding braces and the nose strut, driven by the legs
   const twists = ['gear_nose_twist', 'gear_main_L_twist', 'gear_main_R_twist'].map(anim);
   const doors = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('gear_door_')) doors.push(anim(n));
@@ -260,12 +331,11 @@ export function createRig(gltfScene) {
   ].filter((w) => w.a);
   const petals = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('nozzle_petal_')) petals.push(anim(n));
-  // hidden while nothing outside can see them (../stowed.js): the retracted legs, wheels and pistons behind the shut doors
-  // (not the main legs' outer strut: it shows between the doors), and the well lining on the inside of the shut main doors
-  // (shut with the gear down too)
-  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R'],
-    (m, leg) => !(leg !== 'gear_nose' && m.parent && m.parent.name === leg && matName(m) === 'gear_strut'));
-  const doorLining = stowedParts(gltfScene, ['gear_door_main_L', 'gear_door_main_R'], (m) => matName(m) === 'gear_well');
+  // hidden while nothing outside can see them (../stowed.js): the retracted legs, wheels and links behind the shut doors, the
+  // wells and the inside of the doors (tools/assets/f16/gear.mjs: the doors close the whole opening)
+  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R', ...links.nodes.map((n) => n.name)]);
+  const doorLining = stowedParts(gltfScene, ['bay_wells', 'lining_main_L', 'lining_main_R', 'lining_nose']);
+  const brakeLining = stowedParts(gltfScene, ['trim_brake_L_upper', 'trim_brake_L_lower', 'trim_brake_R_upper', 'trim_brake_R_lower']);   // (shut speedbrakes)
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
@@ -291,7 +361,7 @@ export function createRig(gltfScene) {
   const bounds = { length: size.z, span: size.x, height: size.y, radius: size.length() / 2 };
 
   // ---- materials: canopy glass replacement; lamp lens; formation lights
-  const glassMeshes = [];
+  const glassMeshes = [], glass = [];
   const navLensMats = [];
   let lensMat = null;
   const exteriorGlass = [];   // HUD rear plate: never casts shadows
@@ -304,7 +374,7 @@ export function createRig(gltfScene) {
       if (m.name === 'canopy_glass') {
         const g = canopyGlassMaterial(m);
         if (Array.isArray(o.material)) o.material[i] = g; else o.material = g;
-        glassMeshes.push(o);
+        glassMeshes.push(o); glass.push(g);
         o.renderOrder = 5;
       }
       if (m.name === 'lamp_lens') { lensMat = m; m.emissive = new THREE.Color(1, 0.95, 0.85); m.emissiveIntensity = 0; }
@@ -372,8 +442,8 @@ export function createRig(gltfScene) {
     // stabilators: nose-up -> TE up (negative); differential for roll
     setRot(S.stabR, clamp(-ele * 25 - ail * 5, -25, 25) * D2R);
     setRot(S.stabL, clamp(-ele * 25 + ail * 5, -25, 25) * D2R);
-    // rudder: yaw right -> TE right (negative about the up-pointing hinge)
-    setRot(S.rudder, -rud * 30 * D2R);
+    // rudder: yaw right -> TE right (positive about the up-pointing hinge)
+    setRot(S.rudder, rud * 30 * D2R);
     // leading-edge flaps: scheduled droop (slats if provided, else AoA / gear schedule)
     // the fixed-wing model provides the F-16 LEF schedule in v.slats (0..1 of 25 deg); fallback: AoA (rad) schedule
     const aoaDeg = (v.aoa ?? 0) * (180 / Math.PI);
@@ -383,15 +453,16 @@ export function createRig(gltfScene) {
     setRot(S.lefL, -st.lef * 25 * D2R);
     // speedbrakes
     const sb = clamp(v.speedbrake ?? 0, 0, 1) * ((v.gear ?? 0) > 0.5 ? 43 / 58 : 1);
+    brakeLining.set(sb <= 0);
     for (const a of speedbrakes) if (a) setRot(a, sb * (a.data.open_angle ?? 1));
     // canopy
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.66));
 
-    // --- landing gear sequence: doors open (0..0.2) -> legs swing (0.15..0.85) -> doors close (0.8..1)
+    // --- landing gear sequence: doors open (0..0.2) -> legs swing (0.15..0.85); the doors stay open while the gear is down
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
-    for (const b of braces) b.visible = retract < 0.02;
+    links.update();
     const comp = v.gearCompression || null;
     const steer = clamp(v.steer ?? 0, -1.3, 1.3) * (1 - retract);      // nose-wheel angle (rad, + = right)
     for (let i = 0; i < twists.length; i++) {
@@ -405,7 +476,7 @@ export function createRig(gltfScene) {
       a.node.position.copy(a.restPos);
       a.node.position.addScaledVector(tmpV.set(1, 0, 0).applyQuaternion(a.rest), (0.35 - c) * travel * (1 - retract));
     }
-    const doorOpen = smooth(0.0, 0.2, g) - smooth(0.8, 1.0, g) + (g <= 0 ? 0 : 0);
+    const doorOpen = smooth(0.0, 0.2, g);
     for (const a of doors) {
       if (!a) continue;
       const seq = a.data.sequence || 'cycle';
@@ -430,6 +501,7 @@ export function createRig(gltfScene) {
       : (abv > 0.01 ? 0.3 + 0.7 * abv : clamp(0.85 - n1, 0, 1) * 0.85);
     st.nozzleOpen = approach(st.nozzleOpen, nozTarget, 1.2, dt);
     for (const a of petals) setRot(a, (a.data.open_angle ?? 0.13) * st.nozzleOpen);
+    if (petalSet) petalSet.sync(st.nozzleOpen);
     const nozR = 0.44 + 0.09 * st.nozzleOpen;
     ab.update(t, abv, n1, nozR);
 
@@ -451,6 +523,8 @@ export function createRig(gltfScene) {
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
 
+    if (living && st.view === 'cockpit') living.update(dt, v);
+
     // shadows: glass & effects must never cast (the host enables castShadow on every mesh after createRig)
     for (const m of glassMeshes) if (m.castShadow) m.castShadow = false;
     for (const m of exteriorGlass) if (m.castShadow) m.castShadow = false;
@@ -460,20 +534,31 @@ export function createRig(gltfScene) {
   // ---- detailed cockpit (second GLB, root node 'interior', same frame as the exterior) + light stand-in
   let interior = nodes.interior || null;            // wave-5 GLBs carried the interior inside the exterior file
   const interiorLite = nodes.interior_lite || null;
-  let cockpitReady = !!interior && !interiorLite;
+  let cockpitReady = !!interior && !interiorLite, living = null;   // (living: the moving controls and the pilot's hands)
   function applyView() {
     const cockpit = st.view === 'cockpit';
-    // the pilot's head and torso would enclose the camera: hide them in the cockpit view (hands/knees stay visible)
-    if (nodes.pilot_helmet) nodes.pilot_helmet.visible = !cockpit;
     if (nodes.interior_lod) nodes.interior_lod.visible = false;
     const detailed = cockpit && cockpitReady && !!interior;
+    // the pilot's head and torso would enclose the camera: hide them in the cockpit view. The detailed cockpit has its own
+    // hands and legs (cockpit.js), so the whole figure goes; until it is there the knees stay in sight
+    if (nodes.pilot_helmet) nodes.pilot_helmet.visible = !cockpit;
+    if (nodes.pilot) nodes.pilot.visible = !(detailed && living);
     if (interior) interior.visible = detailed;
     if (interiorLite) interiorLite.visible = !detailed;
+    // the gold is a reflection for those outside; through it the pilot sees the colours of the world almost unchanged
+    for (const g of glass) { g.opacity = cockpit ? GLASS.inside : GLASS.outside; g.specularIntensity = cockpit ? .3 : 1; }
   }
   function setView(view) {
     if (view === st.view) return;
     st.view = view;
     applyView();
+  }
+  /** The host's cabin light (app/main.js): daylight through the canopy, at night the blue-green flood light of the instruments. */
+  const DAY = new THREE.Color(0xfff0dc), NIGHT = new THREE.Color(0x8fd0d2);
+  function illuminateCockpit(light, night) {
+    const inside = st.view === 'cockpit', t = clamp(night || 0, 0, 1);
+    light.intensity = inside ? 2.5 - 1.2 * t : 0;
+    if (inside) light.color.copy(DAY).lerp(NIGHT, t);
   }
   function attachCockpit(cockpitScene) {
     if (!cockpitScene) return;
@@ -490,15 +575,42 @@ export function createRig(gltfScene) {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material)) if (m && m.name === 'hud_glass') exteriorGlass.push(o);
     });
+    living = livingCockpit(root, spec.abDetent ?? 0.9);
     cockpitReady = true;
     rig.cockpitReady = true;
     applyView();
   }
 
+  // nozzle petals: 14 copies of one geometry, each turned by its own node: drawn as ONE InstancedMesh (its instance i =
+  // petal i's node matrix, written after the petals move) instead of 14 meshes (14 view + 28 shadow draws). The petal
+  // meshes stay in the graph (names, nodes) but are never drawn (layers cleared, as ../merge-static.js); ?acmerge=0 keeps
+  // them (A/B). Exact: the same geometry, material and matrices.
+  const mergeOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('acmerge') === '0';
+  const petalSet = mergeOff ? null : instancePetals(petals.map((a) => a.node));
+  if (!petalSet && !mergeOff && webglHost() && petals.length > 1 && petals[0].node.isMesh && !petals[0].node.userData.placeholder) console.warn('[f16] nozzle petals not instanced (geometry / UVs / material differ): 14 draws each pass');
+
+  // shadow casters: 82 meshes, each one draw per cascade (164 of a desktop's ~550 calls per frame). Each rigid group (the
+  // airframe, every moving node's own parts, every part the rig shows and hides) casts through one shadow-only proxy
+  // (../../core/shadow-proxy.js); ?acshadow=0 keeps every mesh casting (A/B). Built by the host once it has set the
+  // meshes' shadow flags (src/app/main.js setupShadows → rig.shadowProxies(); once, none while shadows are off)
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node).concat(links.nodes));
+    // (a group stands down while one of its meshes is hidden: the wells hang on the airframe itself and would take its proxy
+    // away for the whole flight with the gear up, the missiles' bands under every paint that hides them, SoloTürk's first of all;
+    // stowed legs and linings hang on moving nodes and need no group of their own)
+    const toggles = new Set([nodes.pilot, nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod,
+      nodes.bay_wells, nodes.static_band_yellow, nodes.static_band_brown].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   // initial pose: gear down, everything neutral
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining] };   // (stowed: test hook)
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }

@@ -20,6 +20,7 @@ Dolmabahçe Saat Kulesi 27 m. Skyscrapers: skyline.py (named towers with their o
 Topkapı: palace buildings + Adalet Kulesi / Babüsselam / kitchens / Harem roofscape / courtyard trees + the Sur-ı Sultani
 land wall, its towers, Bâb-ı Hümâyûn and the sea wall to Sarayburnu (OSM).
 """
+import json
 import math
 import os
 import sys
@@ -132,6 +133,104 @@ def build_kiz(lod):
     return b
 
 
+def rail_band(mb, pts, z0, z1, closed=True, ts=2.0):
+    """See-through railing (alpha-clipped 'rail' texture, double sided) along a 2D polyline."""
+    n = len(pts)
+    u = 0.0
+    for i in range(n if closed else n - 1):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        mb.quad((x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1),
+                uv=[(u / ts, 0.0), ((u + L) / ts, 0.0), ((u + L) / ts, 1.0), (u / ts, 1.0)])
+        u += L
+
+
+# the _ty rebuild (group 'ty'): proportions measured on the Commons photo "Kız Kulesi Mars 2013" (Arild Vågen,
+# CC BY-SA 3.0), scaled to the flagpole top (~31 m above the sea; balcony ~11.7 m, dome base ~17 m): a ~6.7 m square
+# ashlar shaft to the balcony, a gallery with a railing, a white octagonal storey with small windows, a bell-shaped
+# lead dome, a small railed lantern, a tall flagpole with the flag; low white annexes (eave 2.4-4.3 m) under red-tile hipped
+# roofs on a railed stone quay ~1 m above the water. The OSM heights of the annex parts (10-15 m) are building:part
+# guesses and would hide the shaft; w398303494 (8 x 8 m, 18 m) is the tower's own base block, built here as the shaft.
+KIZ_TOWER_IDS = ('w398219280', 'w398210643', 'w398303494')
+KIZ_DOME = [(3.15, 17.7), (3.25, 18.3), (3.05, 19.2), (2.8, 20.1), (2.0, 20.85), (1.2, 21.35)]   # bell: flared foot, waist
+
+
+def build_kiz_ty(lod):
+    s, o, h = site('kiz_kulesi')
+    b = Build('kiz_kulesi_ty', 'Kız Kulesi', lod)
+    rails = lod < 2
+    quay = 1.0
+    isl = s['islet']
+    if isl:
+        P = ccw([tuple(p) for p in isl])
+        extrude(b['stone_plain'], P, -3.0, quay, 4, 4, top=True)
+        if rails:
+            rail_band(b['rail'], P, quay, quay + 1.1)
+        if b.meta:
+            x0, y0 = np.min(np.array(isl), axis=0)
+            x1, y1 = np.max(np.array(isl), axis=0)
+            b.cbox((x0, y0, -3.0), (x1, y1, quay))
+    for bl in s['buildings']:
+        if bl['id'] in KIZ_TOWER_IDS:
+            continue
+        P = [tuple(p) for p in bl['poly']]
+        H = bl['height'] or 6.0
+        eave = quay + (4.3 if H >= 12 else 3.2 if H >= 8 else 2.4)          # white plaster, one window row per band
+        extrude(b['annex'], P, quay - 0.2, eave, 4, eave - quay, top=False, v0=quay)
+        cx, cy, ang, hl, hs = obb(P)
+        gable_hip(b['tile_red'], cx, cy, ang, hl + 0.45, hs + 0.45, eave, min(1.5, hs * 0.62))
+        b.cbox((cx - hl, cy - hs, quay), (cx + hl, cy + hs, eave + 1.5), yaw=ang)
+    a = 3.35
+    n = 8 if lod < 2 else 6
+    z_bal, z_drum, z_dome = 13.75, 14.05, 17.7          # photo: balcony ~13 m over the quay, dome springing ~16.5 m
+    base = next((bl for bl in s['buildings'] if bl['id'] == 'w398210643'), None)
+    yaw = obb([tuple(p) for p in base['poly']])[2] if base else 0.0                     # the shaft follows its OSM base
+    cy_, sy_ = math.cos(yaw), math.sin(yaw)
+
+    def sq(r):
+        return [(x * cy_ - y * sy_, x * sy_ + y * cy_) for x, y in ((-r, -r), (r, -r), (r, r), (-r, r))]
+    extrude(b['kiz_stone'], sq(a), 0.0, z_bal - 0.5, 4, 4, top=False)
+    extrude(b['white'], sq(a + 0.3), z_bal - 0.5, z_bal - 0.2, 4, 4, top=False, bottom=True)        # cornice
+    # the gallery: a square balcony slab 1.1 m out from the shaft on stone corbels, dark iron railing
+    extrude(b['stone_plain'], sq(a + 1.1), z_bal - 0.2, z_drum, 4, 4, top=True, bottom=True)
+    if lod == 0:
+        for i in range(4):
+            for f in (-0.6, 0.0, 0.6):
+                cx, cy = (a + 0.55) * math.cos(i * math.pi / 2), (a + 0.55) * math.sin(i * math.pi / 2)
+                tx_, ty_ = -math.sin(i * math.pi / 2) * f * a, math.cos(i * math.pi / 2) * f * a
+                x, y = cx * cy_ - cy * sy_ + tx_ * cy_ - ty_ * sy_, cx * sy_ + cy * cy_ + tx_ * sy_ + ty_ * cy_
+                b['stone_plain'].box((x - 0.3, y - 0.3, z_bal - 1.2), (x + 0.3, y + 0.3, z_bal - 0.2))
+    if rails:
+        rail_band(b['rail_dark'], sq(a + 1.0), z_drum, z_drum + 1.1)
+    drum = ring(3.05, n, math.pi / n + yaw)
+    loft(b['drum_w'], [drum, drum], [z_drum, z_dome - 0.45], u_turns=n, ts_v=z_dome - 0.45 - z_drum,
+         v0=z_drum)
+    lip = ring(3.45, n, math.pi / n + yaw)
+    loft(b['white'], [lip, lip], [z_dome - 0.45, z_dome], cap_top=True, cap_bottom=True)
+    seg = 16 if lod == 0 else 10 if lod == 1 else 6
+    loft(b['lead'], [ring(r, seg) for r, _ in KIZ_DOME], [z for _, z in KIZ_DOME], u_turns=8, ts_v=2.0, cap_top=True,
+         smooth=lod < 2)
+    z_lan = KIZ_DOME[-1][1]
+    if lod < 2:
+        lan = ring(0.95, 8)
+        loft(b['white'], [lan, lan], [z_lan, z_lan + 1.1], cap_top=True)
+        rail_band(b['rail_dark'], ring(1.45, 12), z_lan, z_lan + 0.8)
+        cone(b['lead'], (0, 0, z_lan + 1.1), 1.15, 0.9, n=8)
+    pole0, pole1 = (z_lan + 1.8 if lod < 2 else z_lan), 33.5                  # photo: pole top ~32.5 m over the quay
+    b['paint_w'].cylinder((0, 0, pole0), 0.13 if lod < 2 else 0.2, pole1 - pole0, sides=6 if lod < 2 else 4, r_top=0.07)
+    if lod < 2:
+        b['gold'].cylinder((0, 0, pole1), 0.18, 0.5, sides=6, r_top=0.0)
+        fa, fb, fz0, fz1 = (-0.1, 0.0), (-3.3, 0.0), 28.4, 30.5
+        b['red'].quad((fa[0], fa[1], fz0), (fb[0], fb[1], fz0), (fb[0], fb[1], fz1), (fa[0], fa[1], fz1))
+        b['red'].quad((fb[0], fb[1], fz0), (fa[0], fa[1], fz0), (fa[0], fa[1], fz1), (fb[0], fb[1], fz1))
+    b.cbox((-a, -a, 0.0), (a, a, z_dome), yaw=yaw)
+    b.cbox((-(a + 1.1), -(a + 1.1), z_bal - 1.2), (a + 1.1, a + 1.1, z_drum + 1.1), yaw=yaw)   # gallery slab + railing
+    b.ccap((0, 0, z_dome), (0, 0, z_lan + 1.8), 3.0, solid=True)
+    b.ccap((0, 0, z_lan + 1.8), (0, 0, pole1), 0.3, solid=True)
+    b.light((0, 0, z_lan + 2.3), '#fff4d6', size=3.0, period=3.0, duty=0.3, kind='nav')   # above the lantern cone
+    return b
+
+
 # ================================================================================================ Çamlıca Kulesi
 # Küçük Çamlıca TV-Radyo Kulesi (Melike Altınışık Architects, 2020). Official table (camlicakule.istanbul via TR Wikipedia):
 # 203.5 m concrete + 165.5 m steel antenna = 369 m (587 m ASL), 45 floors at 4.5 m, observation 148.5 / 153 m, restaurant
@@ -240,7 +339,7 @@ def minaret_specs(s, r_tall=2.3, r_short=2.1):
     return out
 
 
-def spec_camlica():
+def spec_camlica(tymp=False):
     s, o, h = site('camlica_camii')
     M = minaret_specs(s, 2.6, 2.4)
     tall = [m for m in M if m[2] > 100]
@@ -257,6 +356,10 @@ def spec_camlica():
         'corner_domes': [[sx * (hx - 9), sy * (hy - 9), 12.0, 30.5] for sx in (-1, 1) for sy in (-1, 1)],
         'court': [cw, abs(court_near - court_far), (court_near + court_far) / 2, 10.0, 7, 5],
         'minarets': M,
+        # ?lm=ty variant: with exedra_fit the middle +y (qibla) exedra passes ~1.9 m beyond the hall wall and its skirt
+        # would run down to the ground as a windowless tower over the qibla facade; stop it on the hall roof (30 m).
+        # The live model has no tympana, so it is unchanged
+        **({'skirt_floor': {'+y': 30.0}} if tymp else {}),
     }
 
 
@@ -300,89 +403,181 @@ def spec_suleymaniye():
     }
 
 
-def spec_yeni_cami():
+def spec_yeni_cami(tymp=False):
     s, o, h = site('yeni_cami')
     L, Wd = s['length'], s['width']
     hall = 41.0
     court_far = -(L - 26.0) + 1.0
+    cx, cd = (17.5, 6.0) if tymp else (14.0, 7.0)
     return s, o, h, {
         'hall': [min(Wd, 42.0), hall, 20.0, 26.0 - hall / 2 - 0.5], 'dome': [17.5, 25.0, 3.5, 36.0],
         'semis': ['+y', '-y', '+x', '-x'], 'exedrae': {'+y': 2}, 'turrets': True, 'turret_r': 1.8,
-        'corner_domes': [[sx * 14.0, 26.0 - hall / 2 + sy * 14.0, 7.0, 20.5] for sx in (-1, 1) for sy in (-1, 1)],
+        # with tympana (?lm=ty variant) the corner domes move clear of the ±x semi-dome tympana (istkit.semi_skirt):
+        # x 14 -> 17.5, Ø 7 -> 6; the live model keeps 14 / 7
+        'corner_domes': [[sx * cx, 26.0 - hall / 2 + sy * 14.0, cd, 20.5] for sx in (-1, 1) for sy in (-1, 1)],
         'court': [min(Wd, 40.0), abs(court_far - (26.0 - hall)), (court_far + 26.0 - hall) / 2, 8.0, 5, 4],
         'minarets': [[sx * (min(Wd, 40.0) / 2 - 1.5), 26.0 - hall - 1.5, 52.0, 3, 1.7] for sx in (-1, 1)],
     }
 
 
-def build_mosque(lid, name, spec_fn):
+def build_mosque(lid, name, spec_fn, tymp=False):
     def fn(lod):
         s, o, h, spec = spec_fn()
-        b = Build(lid, name, lod)
+        if tymp:
+            spec = dict(spec, tympana=True, exedra_fit=True)
+        b = Build(f'{lid}_ty' if tymp else lid, name, lod)
         mosque(b, spec)
         return b
     return fn
 
 
-def export_mosque(lid, name, spec_fn, dists=(2200, 9000)):
+def export_mosque(lid, name, spec_fn, dists=(2200, 9000), tymp=False):
+    """tymp=True exports the semi-dome tympanum variant as <lid>_ty (group 'ty', replaces <lid>; the
+    game's default on İstanbul, ?lm=old shows <lid>)."""
     s, o, h, spec = spec_fn()
     w, d, hh, cy = spec['hall']
     fp = [(-w / 2, cy - d / 2), (w / 2, cy - d / 2), (w / 2, cy + d / 2), (-w / 2, cy + d / 2), (0.0, 0.0)]
-    export_landmark(lid, name, build_mosque(lid, name, spec_fn), o, h, base='terrain', footprint=fp, dists=dists)
+    if tymp:
+        export_landmark(f'{lid}_ty', name, build_mosque(lid, name, spec_fn, tymp=True), o, h, base='terrain', footprint=fp,
+                        dists=dists, extra={'group': 'ty', 'replaces': lid})
+    else:
+        export_landmark(lid, name, build_mosque(lid, name, spec_fn), o, h, base='terrain', footprint=fp, dists=dists)
 
 
-# ---- Ayasofya (Hagia Sophia): ochre plaster, shallow ribbed dome on a low windowed drum, two great semi-domes along the
-# axis, exedrae, apse, massive north / south buttresses, four minarets of different styles
+# ---- Ayasofya (Hagia Sophia). Plan and heights: the building parts of OpenStreetMap (w776020481 to w776211441: body 25 m, nave
+# core 31 m, central square 41 m, buttress towers 36 m, drum r 19 m, semi-domes r 16.5 m, tombs 17 / 23 m); dome 55.6 m, minarets
+# about 60 m. Shape and colour from four photographs (Wikimedia Commons: Hagia Sophia Mars 2013, Aya Sofya, Hagia Sophia (228968325),
+# Aya Sophia (7144824757)): faded rose plaster (median sRGB of the sunlit walls 193-211, 149-181, 121-162), pale dome on a dark
+# drum of 40 windows between buttresses, round-headed towers beside a red arch north and south, one brick minaret.
+# +X = south, +Y = east (apse).
 def build_ayasofya(lod):
     s, o, h = site('ayasofya')
     b = Build('ayasofya', 'Ayasofya-i Kebir Camii', lod)
-    Oc = b['ochre']
-    L = b['lead']
-    out = [tuple(p) for p in s['outline']]
-    extrude(Oc, out, -4.0, 14.0, 6, 6, top=False)
-    L.polygon([(p[0], p[1], 14.0) for p in ccw(out)])
-    b.cbox(tuple(np.min(np.array(out), axis=0)) + (-4.0,), tuple(np.max(np.array(out), axis=0)) + (14.5,))
-    # main block (nave) 70 × 75 m to 26 m, central square to the dome springing
+    W, P, L = b['ayaw'], b['aya'], b['aya_lead']      # walls with windows, plain walls, lead
     seg = {0: 40, 1: 20, 2: 12}[lod]
-    extrude(Oc, [(-33, -38), (33, -38), (33, 38), (-33, 38)], 14.0, 22.0, 6, 6, top=False)
-    L.polygon([(-33, -38, 22.0), (33, -38, 22.0), (33, 38, 22.0), (-33, 38, 22.0)])
-    b.cbox((-33, -38, 14.0), (33, 38, 22.5))
-    R = 15.6
-    extrude(Oc, [(-R - 1, -R - 1), (R + 1, -R - 1), (R + 1, R + 1), (-R - 1, R + 1)], 22.0, 40.5, 5, 5, top=False)
-    L.polygon([(-R - 1, -R - 1, 40.5), (R + 1, -R - 1, 40.5), (R + 1, R + 1, 40.5), (-R - 1, R + 1, 40.5)])
-    # north / south buttress towers (4 massive piers)
+
+    def tint(mb, i0, col):
+        mb.col[i0:] = [col] * (len(mb.v) - i0)
+
+    def block(mb, x0, x1, y0, y1, z0, z1, tv=6.0, roof=True):
+        extrude(mb, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, 6, tv, top=False, v0=z0)
+        if roof:
+            L.polygon([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+        b.cbox((x0, y0, z0), (x1, y1, z1 + 0.3))
+
+    # annexes (madrasa, library, treasury, outer narthex) round the body
+    out = [tuple(p) for p in s['outline']]
+    extrude(P, out, -6.0, 8.5, 6, 6, top=False)
+    L.polygon([(p[0], p[1], 8.5) for p in ccw(out)])
+    b.cbox(tuple(np.min(np.array(out), axis=0)) + (-6.0,), tuple(np.max(np.array(out), axis=0)) + (8.8,))
+    # aisles and galleries in two rows of windows, narthex with its lean-to roof, nave core, central square
+    block(W, -37.5, 37.5, -38.6, 38.6, 8.5, 24.0, 7.75)
+    x, y0, y1 = 37.0, -49.6, -38.6
+    W.quad_facing((-x, y0, 8.5), (x, y0, 8.5), (x, y0, 16.0), (-x, y0, 16.0), V(0, -1, 0), uv=[(0, 0), (12, 0), (12, 1), (0, 1)])
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            x0, x1 = sorted((sx * (R + 1), sx * (R + 9)))
-            y0, y1 = sorted((sy * 6.0, sy * 17.0))
-            extrude(Oc, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 20.0, 36.0, 5, 5, top=False)
-            L.polygon([(x0, y0, 36.0), (x1, y0, 36.0), (x1, y1, 36.0), (x0, y1, 36.0)])
-            b.cbox((x0, y0, 20.0), (x1, y1, 36.5))
-    # drum with 40 windows (low) + shallow ribbed dome
-    loft(b['drum'], [ring(R, seg), ring(R, seg)], [40.5, 43.0], u_turns=40 if lod < 2 else 20, ts_v=2.5, v0=40.5)
+        P.quad_facing((sx * x, y0, 8.5), (sx * x, y1, 8.5), (sx * x, y1, 22.0), (sx * x, y0, 16.0), V(sx, 0, 0), 6)
+    L.quad_facing((-x, y0, 16.0), (x, y0, 16.0), (x, y1, 22.0), (-x, y1, 22.0), V(0, 0, 1))
+    b.cbox((-x, y0, 8.5), (x, y1, 20.0))
+    block(W, -22.7, 22.7, -38.5, 38.5, 24.0, 30.5, 6.5)
+    block(P, -22.5, 22.5, -20.2, 20.2, 24.0, 40.5)
+    # the arch north and south: a red wall set back between the towers
+    R, zc, yc, red = 10.3, 27.5, -0.15, (0.95, 0.38, 0.20)
+    na = {0: 16, 1: 10, 2: 6}[lod]
+    arc = [math.pi * k / na for k in range(na + 1)]
+    for sx in (-1, 1):
+        f = sx * 22.65
+        i0 = len(P.v)
+        pts = [V(f, yc + R * math.cos(t), zc + R * math.sin(t)) for t in arc]
+        foot = V(f, yc, 24.0)
+        for p, q in zip([V(f, yc + R, 24.0)] + pts, pts + [V(f, yc - R, 24.0)]):
+            P.tri_facing(foot, p, q, V(sx, 0, 0), 6)
+        tint(P, i0, red)
+        if lod < 2:                                    # the arch itself stands 1.6 m in front of it
+            g = f + sx * 1.6
+            for t0, t1 in zip(arc[:-1], arc[1:]):
+                e = [(yc + r * math.cos(t), zc + r * math.sin(t)) for r in (R, R + 1.1) for t in (t0, t1)]
+                m = V(0, math.cos((t0 + t1) / 2), math.sin((t0 + t1) / 2))
+                P.quad_facing((g, *e[0]), (g, *e[1]), (g, *e[3]), (g, *e[2]), V(sx, 0, 0), 6)
+                P.quad_facing((f, *e[0]), (f, *e[1]), (g, *e[1]), (g, *e[0]), -m, 6)
+                L.quad_facing((f, *e[2]), (f, *e[3]), (g, *e[3]), (g, *e[2]), m)
+        if lod == 0:                                   # 7 and 5 windows
+            for n, z, w in ((7, 28.2, 2.5), (5, 32.6, 2.3)):
+                for k in range(n):
+                    yy = yc + (k - (n - 1) / 2) * w
+                    b['dark'].quad_facing((f + sx * 0.1, yy - 0.55, z - 1.3), (f + sx * 0.1, yy + 0.55, z - 1.3),
+                                          (f + sx * 0.1, yy + 0.55, z + 1.3), (f + sx * 0.1, yy - 0.55, z + 1.3), V(sx, 0, 0))
+    # four buttress towers, round-headed
+    nb = {0: 10, 1: 6, 2: 3}[lod]
+    for sx in (-1, 1):
+        for y0, y1 in ((11.1, 18.6), (-18.8, -11.4)):
+            x0, x1 = sorted((sx * 22.5, sx * 37.4))
+            block(P, x0, x1, y0, y1, 24.0, 33.4, roof=False)
+            r, ym = (y1 - y0) / 2, (y0 + y1) / 2
+            cs = [(ym + r * math.cos(math.pi * k / nb), 33.4 + r * math.sin(math.pi * k / nb)) for k in range(nb + 1)]
+            for (ya, za), (yb, zb) in zip(cs[:-1], cs[1:]):
+                L.quad_facing((x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb), V(0, (ya + yb) / 2 - ym, (za + zb) / 2 - 33.4))
+                P.tri_facing((sx * 37.4, ym, 33.4), (sx * 37.4, ya, za), (sx * 37.4, yb, zb), V(sx, 0, 0), 6)
+            b.cbox((x0, y0, 33.4), (x1, y1, 36.8))
+    # drum: dark lead between and over 40 buttresses, then the shallow pale dome
+    dark = (0.27, 0.30, 0.33)
+    i0 = len(L.v)
     if lod == 0:
+        loft(b['dark'], [ring(16.7, seg), ring(16.7, seg)], [40.5, 45.6])
         for k in range(40):
             t = 2 * math.pi * (k + 0.5) / 40
-            p = V(math.cos(t), math.sin(t), 0) * (R + 0.5)
-            Oc.obox(p + V(0, 0, 41.8), V(math.cos(t), math.sin(t), 0), V(-math.sin(t), math.cos(t), 0), V(0, 0, 1), 0.7, 0.5, 1.3)
-    dome(L, (0, 0, 43.0), R + 0.3, 55.6 - 43.0, seg=seg, rings_n={0: 6, 1: 4, 2: 3}[lod], ribs=40 if lod == 0 else None)
+            d = V(math.cos(t), math.sin(t), 0)
+            L.obox(d * 17.6 + V(0, 0, 42.9), d, V(-d[1], d[0], 0), V(0, 0, 1), 1.2, 0.75, 2.4)
+        loft(L, [ring(17.5, seg), ring(17.0, seg)], [45.0, 46.0])
+    else:
+        loft(L, [ring(18.3, seg), ring(17.0, seg)], [40.5, 45.8])
+    tint(L, i0, dark)
+    dome(L, (0, 0, 45.7), 16.9, 55.6 - 45.7, seg=seg, rings_n={0: 6, 1: 4, 2: 3}[lod], ribs=40 if lod == 0 else None)
     alem(b, 0, 0, 55.4, h=3.5, r=0.3)
-    b.cbox((-R - 1, -R - 1, 26.0), (R + 1, R + 1, 55.8))
-    # two great semi-domes along the axis, with exedrae; the apse beyond the eastern one
+    b.cbox((-17, -17, 40.5), (17, 17, 55.8))
+    # semi-domes east and west, exedrae, apse, two stair turrets
     for sgn in (1, -1):
-        a = math.pi / 2 if sgn > 0 else -math.pi / 2
-        c = V(0, sgn * (R + 1), 27.0)
-        half_dome(L, c, R + 0.5, 14.5, a, seg=seg // 2, rings_n=3 if lod < 2 else 2)
-        b.cbox((-R, min(c[1], c[1] + sgn * R), 22.0), (R, max(c[1], c[1] + sgn * R), 41.5))
+        a = sgn * math.pi / 2
+        half_dome(L, V(0.4, sgn * 19.6, 24.0), 16.4, 15.0, a, seg=seg // 2, rings_n=5 if lod == 0 else 3, cap=False)
+        b.cbox((-14, min(sgn * 19.6, sgn * 34), 30.0), (14, max(sgn * 19.6, sgn * 34), 37.5))
         if lod < 2:
-            for t in (-0.9, 0.9):
-                cc = c + V(math.sin(t) * R * 0.78, sgn * math.cos(t) * R * 0.55, -5.0)
-                half_dome(L, cc, 6.0, 5.5, a + (t if sgn > 0 else -t), seg=6, rings_n=2)
+            for sx in (-1, 1):
+                dome(L, (sx * 14.4, sgn * 27.5, 30.0), 6.2, 3.6, seg=seg // 2, rings_n=3)
+            block(P, -26.7 if sgn < 0 else 22.3, -25.3 if sgn < 0 else 24.7, -61.0, -49.6, 0.0, 11.5)
+    loft(W, [ring(7.2, 8, math.pi / 8, (0, 37.6)), ring(7.2, 8, math.pi / 8, (0, 37.6))], [8.5, 27.0], 6, 9.25, v0=8.5)
+    dome(L, (0, 37.6, 27.0), 7.3, 3.8, seg=8 if lod else 16, rings_n=2 if lod else 4)
+    b.cbox((-7, 38.5, 8.5), (7, 44.5, 30.0))
     if lod < 2:
-        half_dome(L, V(0, R + 1 + R * 0.95, 20.0), 6.5, 6.5, math.pi / 2, seg=6, rings_n=2)
-    # minarets (the two western Sinan minarets are taller; the south-eastern one is brick red)
-    for x, y, H, sh in s['minarets']:
-        red = y > 0 and x > 0
-        minaret(b, x, y, 0.0, H, r=1.9 if H >= 60 else 1.7, sherefe=2 if H >= 60 else 1, stone='red' if red else 'stone_plain')
+        for sx in (-1, 1):
+            P.cylinder((sx * 10.3, -35.3, 30.5), 1.7, 2.4, sides=8)
+            dome(L, (sx * 10.3, -35.3, 32.9), 1.9, 1.5, seg=8, rings_n=2)
+        for xx in (-12.0, -4.7, 2.6, 9.7):
+            block(P, xx - 1.2, xx + 1.2, -61.0, -49.6, 0.0, 11.5)
+    # minarets: three of stone on tall square bases, the south-eastern one of brick
+    for x, y, H, _sh in s['minarets']:
+        brick = y > 0 and x > 0
+        zb, w = (19.0, 3.4) if brick else (21.0, 3.7)
+        S, r = b['stone_plain'], 1.75 if brick else 2.05
+        sq = lambda q: [(x - q, y - q), (x + q, y - q), (x + q, y + q), (x - q, y + q)]      # noqa: E731, B023
+        loft(S, [sq(w), sq(w), sq(r * 1.35)], [-5.0, zb, zb + 6.5])
+        b.cbox((x - w, y - w, -5.0), (x + w, y + w, zb + 4.0))
+        i0 = len(P.v)
+        minaret(b, x, y, 0.0, H, r=r, sherefe=1, base_h=zb + 6.0, stone='aya' if brick else 'stone_plain')
+        if brick:
+            tint(P, i0, (0.74, 0.52, 0.40))
+    # the sultans' tombs in the south garden: Mehmed III, Selim II, Murad III, the princes (white, lead domes)
+    A = b['annex']
+    for x, y, r, zw, top, porch in ((81.9, 33.4, 9.3, 15.5, 22.8, (64.0, 74.0, 27.0, 42.0)), (75.3, 12.4, 9.3, 15.0, 21.5, (57.0, 67.0, 4.0, 20.0)),
+                                    (88.8, -5.6, 9.3, 15.5, 22.8, (72.6, 81.0, -12.5, 2.0)), (77.8, -15.9, 4.7, 8.5, 12.0, None)):
+        rg = ring(r, 8, math.pi / 8, (x, y))
+        loft(A, [rg, rg], [-6.0, zw], ts_v=zw / 2, u_turns=8, v0=0.0)
+        L.polygon([(p[0], p[1], zw) for p in rg])
+        dome(L, (x, y, zw), r * 0.9, top - zw, seg=max(8, seg // 2), rings_n=2 if lod == 2 else 4)
+        b.cbox((x - r * 0.85, y - r * 0.85, -6.0), (x + r * 0.85, y + r * 0.85, top - 1.0))
+        if porch:
+            x0, x1, y0, y1 = porch
+            extrude(A, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], -6.0, 7.5, 5, 7.5, top=False, v0=0.0)
+            L.polygon([(x0, y0, 7.5), (x1, y0, 7.5), (x1, y1, 7.5), (x0, y1, 7.5)])
+            b.cbox((x0, y0, -6.0), (x1, y1, 7.8))
     return b
 
 
@@ -475,12 +670,12 @@ def build_rumeli(lod):
 
 
 # ================================================================================================ palace sites (Topkapı, Dolmabahçe)
-def palace_building(b, bl, H, wall='white', roof='lead', roof_h=None, dome_d=None, dome_h=None):
+def palace_building(b, bl, H, wall='white', roof='lead', roof_h=None, dome_d=None, dome_h=None, ts=(6, 6)):
     P = [tuple(p) for p in bl['poly']]
     g = bl['g']
     cx, cy, ang, hl, hs = obb(P)
     set_anchor(b, cx, cy, g)
-    extrude(anchored(b, wall), P, g - 4.0, g + H, 6, 6, top=False, v0=g)
+    extrude(anchored(b, wall), P, g - 4.0, g + H, ts[0], ts[1], top=False, v0=g)
     rh = roof_h if roof_h is not None else min(5.0, hs * 0.45)
     if rh > 0.2 and hl < 60:
         gable_hip(anchored(b, roof), cx, cy, ang, hl + 0.4, hs + 0.4, g + H, rh)
@@ -836,9 +1031,14 @@ def build_topkapi(lod):
     return b
 
 
-def build_dolmabahce(lod):
+def build_dolmabahce(lod, ty=False):
+    """ty: the _ty rebuild (group 'ty', replaces dolmabahce) after the Commons photo "Dolmabahçe Palace from the
+    Bosphorus" (Radosław Botev, CC BY 3.0 pl): no dome on the Muayede hall (from the water it reads as a tall block,
+    ~27 m to the cornice, under a grey hipped roof), two-storey wings ~15-16 m, and the white quay along the shore."""
     s, o, h = site('dolmabahce')
-    b = Build('dolmabahce', 'Dolmabahçe Sarayı', lod)
+    b = Build('dolmabahce_ty' if ty else 'dolmabahce', 'Dolmabahçe Sarayı', lod)
+    # ty: the wings' eaves level with each other ~19 m (abs.) whatever their own design ground, the Muayede ~11 m above
+    g_mu = next(bl['g'] for bl in s['buildings'] if bl['id'] == s['muayede'])
     for bl in s['buildings']:
         nm = bl['name']
         if bl['id'] == s['clock']:
@@ -854,6 +1054,9 @@ def build_dolmabahce(lod):
                 alem(b, cx, cy, bl['g'] + 26.8, h=1.5, r=0.1)
             b.ccap((cx, cy, bl['g'] - 2.0), (cx, cy, bl['g'] + 27.5), 5.5, solid=True)
             continue
+        if bl['id'] == s['muayede'] and ty:
+            muayede_ty(b, bl, lod)
+            continue
         if bl['id'] == s['muayede']:
             cx, cy, ang, hl, hs, g = palace_building(b, bl, 26.0, wall='palace', roof_h=2.0)
             # the ceremonial hall's great dome (crown ≈ 36 m) rising over the roof
@@ -863,28 +1066,205 @@ def build_dolmabahce(lod):
             b.ccap((cx, cy, g + 26.0), (cx, cy, g + 36.5), 17.0)
             continue
         if 'Selamlık' in nm:
-            H = 22.0
+            H = 16.0 - (bl['g'] - g_mu) if ty else 22.0
         elif 'Harem' in nm:
-            H = 19.0
+            H = 16.0 - (bl['g'] - g_mu) if ty else 19.0
         elif 'Resim' in nm:
             H = 18.0
         elif 'Kapı' in nm:
             H = 14.0
         else:
             H = bl['height'] or (bl['levels'] * 5.0 if bl['levels'] else 10.0)
+        if ty:
+            # the long white wings: whole storeys of window bays (~6.5 m a storey, bays 1.6 x narrower) whatever the
+            # wing's height over its own ground, so the façade rhythm runs on without a plain wall
+            nst = max(1, round(H / 6.5))
+            palace_building(b, bl, H, wall='palace_ty', roof_h=min(3.0, H * 0.15), ts=(H / nst / 1.6, H / nst))
+            continue
         palace_building(b, bl, H, wall='palace' if H >= 14 else 'white', roof_h=min(3.0, H * 0.15))
+    if ty:
+        dolmabahce_quay(b, lod)
     return b
 
 
+# the shore in front of the palace (OSM natural=coastline way 4512609, ODbL; model frame), south-west -> north-east
+DOLMA_SHORE = [(-318.38, -193.57), (-312.32, -186.74), (158.91, 3.65), (189.88, 16.35), (245.52, 37.95), (284.37, 53.27),
+               (342.42, 76.18), (381.71, 91.56)]
+DOLMA_GATES = (-235.0, -120.0, -40.0, 60.0, 200.0, 320.0)      # sea gates along the quay (x, model frame)
+
+
+def muayede_ty(b, bl, lod):
+    """The Muayede block as the photo reads it from the water: the footprint at the wings' eave (16 m over its ground,
+    so the long white front runs on unbroken), and a central pavilion only a little higher (+6 m), projecting 0.6 m
+    from the front, with two tall storeys of bays, a white cornice, an attic parapet with urns and a low hipped roof."""
+    cx, cy, ang, hl, hs, g = palace_building(b, bl, 16.0, wall='palace_ty', roof_h=0.0, ts=(5.0, 8.0))
+    ca, sa = math.cos(ang), math.sin(ang)
+    rect = lambda a_, b_: [(cx + ca * u - sa * v, cy + sa * u + ca * v) for u, v in ((-a_, -b_), (a_, -b_), (a_, b_), (-a_, b_))]
+    A, B, H = 21.0, hs + 0.6, 22.0
+    extrude(anchored(b, 'palace_ty'), rect(A, B), g - 4.0, g + H, 6.25, 10.0, top=False, v0=g)
+    extrude(anchored(b, 'white'), rect(A + 0.5, B + 0.5), g + H, g + H + 0.7, 4, 1, top=True, bottom=True)    # cornice (capped ledge)
+    extrude(anchored(b, 'white'), rect(A + 0.2, B + 0.2), g + H + 0.7, g + H + 2.0, 4, 2, top=True)        # attic
+    # the ridge along the longer side (gable_hip takes the long half axis first, along `ang`)
+    if A >= B:
+        gable_hip(anchored(b, 'lead'), cx, cy, ang, A - 0.5, B - 0.5, g + H + 2.0, 3.5)
+    else:
+        gable_hip(anchored(b, 'lead'), cx, cy, ang + math.pi / 2, B - 0.5, A - 0.5, g + H + 2.0, 3.5)
+    if lod == 0:                                                     # urns on the attic, every ~5 m along the front
+        for sgn in (-1, 1):
+            for k in range(-4, 5):
+                u, v = k * 5.0, sgn * (B + 0.2)
+                x, y = cx + ca * u - sa * v, cy + sa * u + ca * v
+                anchored(b, 'white').box((x - 0.35, y - 0.35, g + H + 2.0), (x + 0.35, y + 0.35, g + H + 2.9))
+    if b.meta:
+        b.meta.box((cx - A, cy - B, g - 4.0), (cx + A, cy + B, g + H + 5.5), b.name, ang)
+
+
+def dolmabahce_quay(b, lod):
+    """The quay: a level stone edge along the water's line (absolute +1.2 m, NOT re-snapped to the terrain: the runtime
+    shifts only anchors on land, so an anchored edge on the shoreline would zigzag between water and land), a white
+    parapet with piers, ornate sea gates; behind it a paved apron sloping to a row 16 m inland that is anchored to its
+    own design ground (0 m) and follows the terrain, covering its beach / tree strip in front of the façade."""
+    Z = 1.2
+    step = {0: 10.0, 1: 30.0, 2: 80.0}[lod]               # LOD0: a pier every ~10 m (photo)
+    P = []
+    for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
+        n = max(1, int(math.ceil(math.hypot(xc - xa, yc - ya) / step)))
+        P += [(xa + (xc - xa) * k / n, ya + (yc - ya) * k / n) for k in range(n)]
+    P.append(DOLMA_SHORE[-1])
+    nrm = []
+    for i in range(len(P)):
+        a, c = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        d = np.array(c) - np.array(a)
+        d = d / max(np.hypot(*d), 1e-6)
+        nrm.append(np.array([-d[1], d[0]]))                         # landward (left of travel: OSM coastline)
+    for mb in b.mb.values():
+        mb.anchor = None
+    b._anchor = None
+    if b.meta:
+        b.meta.anchor = None
+    mb = b['stone_plain']
+    rows = []
+    offs = ((0.0, Z, False), (7.0, Z, False), (16.0, 0.35, True), (32.0, 0.35, True)) if lod < 2 else ((0.0, Z, False), (16.0, 0.35, True))
+    # LOD0/1: the bands 7 -> 16 -> 32 m inland are the palace's garden lawn (photo), not paving; it covers the sandy
+    # DSM bump in front of the wings. Visual only (no collision).
+    # TODO(terrain grade zone 'dolmabahce_garden', data/ist/terrain_grade.json): once the baked terrain drops the DSM
+    # bump here (~8 m -> ~2 m) and the model is re-anchored, the lawn can lie flat again.
+    gm = b['garden'] if lod < 2 else mb
+    grows = []
+    for (x, y), nv in zip(P, nrm):
+        row, grow = [], []
+        for off, z, anc in offs:
+            q = (x + nv[0] * off, y + nv[1] * off)
+            mb.anchor = gm.anchor = (float(q[0]), 0.0, float(-q[1])) if anc else None
+            row.append(mb.add_verts([(q[0], q[1], z)]))
+            if lod < 2 and off > 0:
+                grow.append(gm.add_verts([(q[0], q[1], z)]))
+        mb.anchor = gm.anchor = None
+        row.append(mb.add_verts([(x, y, -2.5)]))                    # quay face down into the water
+        rows.append(row)
+        grows.append(grow)
+    k = len(offs)
+    for A, C, GA, GC in zip(rows[:-1], rows[1:], grows[:-1], grows[1:]):
+        for j in range(k - 1):                                      # apron (up)
+            if lod < 2 and j >= 1:
+                gm.face((GA[j - 1], GC[j - 1], GC[j], GA[j]), [(0, 0), (4, 0), (4, 4), (0, 4)])
+                continue
+            mb.face((A[j], C[j], C[j + 1], A[j + 1]), [(0, 0), (4, 0), (4, 4), (0, 4)])
+        mb.face((A[k], C[k], C[0], A[0]), [(0, 0), (4, 0), (4, 1), (0, 1)])   # quay face (seaward)
+    # no city trees on the quay and the garden front: the tree data plants a belt along the shore the photo has not
+    if b.meta:
+        b.meta.clear([(x - nv[0] * 4.0, y - nv[1] * 4.0) for (x, y), nv in zip(P, nrm)]
+                     + [(x + nv[0] * 40.0, y + nv[1] * 40.0) for (x, y), nv in reversed(list(zip(P, nrm)))])
+    # gate centres: interpolated on the shore polyline at x = gx (rigid, the same at every LOD)
+    gates = []
+    for gx in DOLMA_GATES:
+        for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
+            if xa <= gx <= xc:
+                t = (gx - xa) / (xc - xa)
+                d = np.array([xc - xa, yc - ya]) / math.hypot(xc - xa, yc - ya)
+                gates.append((np.array([xa + (xc - xa) * t, ya + (yc - ya) * t]), d))
+                break
+    # the sea railing (photo): a low white plinth Z..Z+0.7 at 0.4 m inland (outer / inner / top faces), a see-through
+    # iron railing over it to Z+2.3 and tall white piers with lead caps at the stations; one collision box per segment
+    w = b['white']
+    zw, zr = Z + 0.7, Z + 2.3
+    R = [(np.array(p_) + nv * 0.4, nv) for p_, nv in zip(P, nrm)]
+    for (pa, na), (pc, nc) in zip(R[:-1], R[1:]):
+        ao, ai, co, ci = pa - na * 0.22, pa + na * 0.22, pc - nc * 0.22, pc + nc * 0.22
+        w.quad((ao[0], ao[1], Z), (co[0], co[1], Z), (co[0], co[1], zw), (ao[0], ao[1], zw), 2.0)   # sea side
+        w.quad((ci[0], ci[1], Z), (ai[0], ai[1], Z), (ai[0], ai[1], zw), (ci[0], ci[1], zw), 2.0)   # land side
+        w.quad((ao[0], ao[1], zw), (co[0], co[1], zw), (ci[0], ci[1], zw), (ai[0], ai[1], zw), 2.0)
+        if b.meta:
+            m_, d = (pa + pc) / 2, pc - pa
+            b.meta.obox((m_[0], m_[1], Z - 1.0), (d[0], d[1]), 0.3, float(np.hypot(*d)) / 2 + 0.1, 3.3, b.name)
+    if lod < 2:
+        rail_band(b['rail'], [tuple(q) for q, _ in R], zw, zr, closed=False, ts=1.6)
+        for (q, nv) in R:                                           # piers at the stations, not in a gateway
+            if any(np.hypot(*(q - gc)) < 5.5 for gc, _ in gates):
+                continue
+            ang = math.atan2(nv[1], nv[0])
+            ca, sa = math.cos(ang), math.sin(ang)
+            sq = lambda r: [(q[0] + ca * u - sa * v, q[1] + sa * u + ca * v) for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
+            extrude(w, sq(0.6), Z, Z + 3.0, 2, 2, top=False)
+            extrude(w, sq(0.75), Z + 3.0, Z + 3.3, 2, 1, top=True, bottom=True)
+            if lod == 0:
+                b['dark'].box((q[0] - 0.22, q[1] - 0.22, Z + 3.3), (q[0] + 0.22, q[1] + 0.22, Z + 4.0))     # lantern
+    # sea gates: a white pier pair with lead caps and a 'palace' lintel panel over the opening
+    for gc, d in gates:
+        nv = np.array([-d[1], d[0]])
+        c = gc + nv * 0.4
+        ang = math.atan2(d[1], d[0])
+        for sgn in (-1, 1):
+            q = c + d * (sgn * 4.2)
+            sq = lambda r: [(q[0] + math.cos(ang) * u - math.sin(ang) * v, q[1] + math.sin(ang) * u + math.cos(ang) * v)
+                            for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
+            extrude(w, sq(1.1), Z, Z + 7.2, 2, 4, top=lod >= 2)
+            if lod < 2:
+                extrude(b['lead'], sq(1.3), Z + 7.2, Z + 7.8, 2, 1, top=True)
+        if lod < 2:
+            quad = [c - d * 3.1 - nv * 0.3, c + d * 3.1 - nv * 0.3, c + d * 3.1 + nv * 0.3, c - d * 3.1 + nv * 0.3]
+            extrude(b['palace'], [tuple(p_) for p_ in quad], Z + 5.0, Z + 7.0, 6, 2.0, top=True, bottom=True)
+        b.cbox((c[0] - 5.3, c[1] - 1.2, Z), (c[0] + 5.3, c[1] + 1.2, Z + 7.8), yaw=ang)
+
+
 # ================================================================================================ skyscrapers
+def skyline_buildings(key):
+    """Apply city footprint ownership in map X/Z, before creating any mesh, light or collider."""
+    with open(os.path.join(HERE, '../../data/ist/landmarks-exclude.json')) as src:
+        owners = json.load(src)['landmarks']
+    other = [v for k, v in owners.items() if k != key]
+    ids = {osm for owner in other for osm in owner['osmIds']}
+    zones = [zone for owner in other for zone in owner['zones']]
+    group = SKY[key]
+
+    def owned_elsewhere(part):
+        if part['id'] in ids:
+            return True
+        p = np.asarray(part['poly'])
+        q = np.roll(p, -1, axis=0)
+        cross = p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]
+        twice_area = cross.sum()
+        if abs(twice_area) > 1e-6:
+            cx, cy = ((p + q) * cross[:, None]).sum(axis=0) / (3 * twice_area)
+        else:
+            cx, cy = p.mean(axis=0)
+        x, z = group['origin']['x'] + cx, group['origin']['z'] - cy
+        return any(point_in(zone, x, z) for zone in zones)
+
+    for index, building in enumerate(group['buildings']):
+        if not owned_elsewhere(building):
+            yield index, {**building, 'parts': [p for p in building['parts'] if not owned_elsewhere(p)]}
+
+
 def build_skyline(key):
     """A district's skyscrapers merged into two meshes per LOD (skyline.py): shared tinted curtain-wall glass + solid."""
     import skyline as SK
     s = SKY[key]
+    buildings = list(skyline_buildings(key))
 
     def fn(lod):
         b = Build(key, s['name'], lod)
-        for i, bl in enumerate(s['buildings']):
+        for i, bl in buildings:
             P = [tuple(p) for p in bl['poly']]
             H = float(bl['height'])
             g = bl['g']
@@ -939,6 +1319,14 @@ LANDMARKS = {
     'sultanahmet': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet),
     'suleymaniye': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye),
     'yeni_cami': lambda: export_mosque('yeni_cami', 'Yeni Cami', spec_yeni_cami, dists=(1800, 8000)),
+    # semi-dome tympanum variants (group 'ty', the game's default; ?lm=old = the live ids above): built only when named
+    'camlica_camii_ty': lambda: export_mosque('camlica_camii', 'Çamlıca Camii', lambda: spec_camlica(tymp=True), dists=(2600, 11000),
+                                                tymp=True),
+    'sultanahmet_ty': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet, tymp=True),
+    'suleymaniye_ty': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye, tymp=True),
+    'yeni_cami_ty': lambda: export_mosque('yeni_cami', 'Yeni Cami', lambda: spec_yeni_cami(tymp=True), dists=(1800, 8000), tymp=True),
+    'kiz_kulesi_ty': lambda: export_landmark('kiz_kulesi_ty', 'Kız Kulesi', build_kiz_ty, site('kiz_kulesi')[1], 0.0,
+                                             base='absolute', dists=(1500, 7000), extra={'group': 'ty', 'replaces': 'kiz_kulesi'}),
     'ayasofya': lambda: export_landmark('ayasofya', 'Ayasofya-i Kebir Camii', build_ayasofya, site('ayasofya')[1], site('ayasofya')[2],
                                         base='terrain', footprint=[(-33, -38), (33, -38), (33, 38), (-33, 38), (0, 0)], dists=(2200, 9000)),
     'haydarpasa': lambda: export_landmark('haydarpasa', 'Haydarpaşa Garı', build_haydarpasa, site('haydarpasa')[1], site('haydarpasa')[2],
@@ -950,6 +1338,9 @@ LANDMARKS = {
                                        dists=(1800, 8000), extra={'anchored': True}),
     'dolmabahce': lambda: export_landmark('dolmabahce', 'Dolmabahçe Sarayı', build_dolmabahce, site('dolmabahce')[1], 0.0,
                                           base='absolute', dists=(1800, 8000), extra={'anchored': True}),
+    'dolmabahce_ty': lambda: export_landmark('dolmabahce_ty', 'Dolmabahçe Sarayı', lambda lod: build_dolmabahce(lod, ty=True),
+                                             site('dolmabahce')[1], 0.0, base='absolute', dists=(1800, 8000),
+                                             extra={'anchored': True, 'group': 'ty', 'replaces': 'dolmabahce'}),
 }
 for _k in SKY:
     LANDMARKS[_k] = (lambda k: (lambda: build_skyline(k)))(_k)
@@ -958,7 +1349,7 @@ for _k in SKY:
 def main():
     reset_scene()
     palace_mats()
-    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else list(LANDMARKS)
+    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [k for k in LANDMARKS if not k.endswith('_ty')]
     for n in names:
         LANDMARKS[n]()
 

@@ -58,60 +58,6 @@ export function makeWaterNormalTexture() {
   return dataTex(data, S);
 }
 
-/** Soft cumulus puff atlas: 2×2 variants, white RGB with alpha. */
-export function makeCloudTexture() {
-  const S = 256, cells = 2, C = S / cells;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, S, S);
-  const rand = mulberry32(4242);
-  for (let cy = 0; cy < cells; cy++) {
-    for (let cx = 0; cx < cells; cx++) {
-      const ox = cx * C, oy = cy * C;
-      // Many overlapping soft blobs clustered around the center → fluffy, irregular silhouette.
-      const n = 26;
-      for (let k = 0; k < n; k++) {
-        const ang = rand() * Math.PI * 2;
-        const rad = Math.pow(rand(), 0.8) * C * 0.22;
-        const px = ox + C / 2 + Math.cos(ang) * rad;
-        const py = oy + C / 2 + Math.sin(ang) * rad * 0.85;
-        const r = C * (0.1 + rand() * 0.16);
-        const g = ctx.createRadialGradient(px, py, 0, px, py, r);
-        const a = 0.18 + rand() * 0.14;
-        g.addColorStop(0, `rgba(255,255,255,${a})`);
-        g.addColorStop(0.35, `rgba(255,255,255,${a * 0.8})`);
-        g.addColorStop(0.65, `rgba(255,255,255,${a * 0.35})`);
-        g.addColorStop(0.85, `rgba(255,255,255,${a * 0.1})`);
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-  // Fade to zero at the cell borders so neighbors never bleed.
-  const img = ctx.getImageData(0, 0, S, S);
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const lx = (x % C) / C - 0.5, ly = (y % C) / C - 0.5;
-      const d = Math.hypot(lx, ly) * 2;
-      const f = Math.max(0, Math.min(1, (1 - d) / 0.25));
-      const i = (y * S + x) * 4;
-      img.data[i + 3] = Math.min(255, img.data[i + 3] * 1.35 * f);
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.premultiplyAlpha = false;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return tex;
-}
-
 /** Asphalt grain (sRGB color map, tiles every few meters). */
 export function makeAsphaltTexture(renderer) {
   const S = 256;

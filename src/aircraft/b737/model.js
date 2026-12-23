@@ -4,10 +4,111 @@
 // and gear legs towards RETRACTED. Fans spin about their local Z (engine axis).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
-import { stowedParts, matName } from '../stowed.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { cacheRigidParts } from '../static-parts.js';
+import { stowedParts } from '../stowed.js';
+import { bindArms } from '../cockpit-arms.js';
+import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
+
+// Flight deck: everything the pilots move, and the captain's arms (blender/aircraft/b737/flightcrew.py).
+const DECK_PARTS = ['yoke_col_L', 'yoke_col_R', 'lever_thrust_1', 'lever_thrust_2', 'lever_speedbrake', 'lever_flap', 'lever_gear',
+  'trim_wheel_L', 'trim_wheel_R', 'rudder_pedal_L', 'rudder_pedal_R', 'tiller'];
+const UPPER_ARM = 0.30, AHEAD = new THREE.Vector3(0, 0, -1);
+const POLE = { L: new THREE.Vector3(-0.45, -0.70, 0.55), R: new THREE.Vector3(0.10, -0.60, 0.80) };   // where the elbows point
+const ELBOW_OUT = new THREE.Vector3(-1, 0, 0.30);        // the left one with the wheel turned
+
+/**
+ * The captain's left hand on a turned wheel. It keeps its hold but slides round the horn (`turn`, radians about grip_L), else the
+ * forearm would come up through the thigh when that horn goes down; the elbow swings outboard (`out`, 0..1), sooner with the column pulled.
+ */
+export function leftHand(ail, elev, to) {
+  const left = -ail, pull = Math.max(elev, 0), step = THREE.MathUtils.smoothstep;
+  to.turn = step(left, 0.35, 0.75) * (40 + 30 * elev) * Math.PI / 180;
+  to.out = Math.max(step(left, 0.5 - 0.3 * pull, 0.9 - 0.4 * pull), 0.4 * pull * step(ail, 0.3, 0.9));
+  return to;
+}
+
+/**
+ * One arm with fixed lengths: the hand sits on its control, the shoulder in the seat, the elbow goes where the two bones meet
+ * (reach() in flightcrew.py, the same solution). Farther than the arm is long (thrust levers forward of half way): a longer sleeve.
+ * The upper arm always ends in the shoulder, which is the body's and stays: moved ahead of it, it was an open tube in the pilot's view.
+ * Moves the forearm's elbow and the upper arm; bindArms() then points the forearm at the cuff.
+ */
+function bindReach(cabin, side, hold) {
+  const [fore, upper, wrist, shoulder] = ['sleeve_', 'crew_upper_', 'wrist_', 'shoulder_'].map((n) => cabin.getObjectByName(n + side));
+  if (!fore || !upper || !wrist || !shoulder) return null;
+  const chain = [];
+  for (let o = wrist; o && o !== fore.parent; o = o.parent) chain.push(o);
+  const hand = (out) => {
+    out.copy(chain[0].position);
+    for (let i = 1; i < chain.length; i++) out.applyQuaternion(chain[i].quaternion).add(chain[i].position);
+    return out;
+  };
+  const w = new THREE.Vector3(), last = new THREE.Vector3(), from = new THREE.Vector3(), way = new THREE.Vector3(), out = new THREE.Vector3();
+  const lower = hand(w).distanceTo(fore.position), far = 0.985 * (UPPER_ARM + lower), pole = POLE[side].clone();
+  return () => {
+    hand(w);
+    if (w.equals(last)) return;
+    last.copy(w);
+    from.copy(shoulder.position);
+    way.subVectors(w, from);
+    let d = way.length();
+    way.divideScalar(d);
+    if (d > far) { from.copy(w).addScaledVector(way, -far); d = far; }
+    const a = (UPPER_ARM ** 2 - lower ** 2 + d * d) / (2 * d);
+    if (hold) pole.lerpVectors(POLE[side], ELBOW_OUT, hold.out);
+    out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(Math.sqrt(Math.max(UPPER_ARM ** 2 - a * a, 0)));
+    fore.position.copy(from).addScaledVector(way, a).add(out);
+    upper.position.copy(fore.position);
+    out.copy(shoulder.position).sub(fore.position);
+    upper.scale.z = out.length() / UPPER_ARM;
+    upper.quaternion.setFromUnitVectors(AHEAD, out.normalize());
+  };
+}
+
+// A deck is handed from the stand-in's rig to the final one: its moving parts are joined once, by whichever has it first. The arms
+// are bound again: the app puts every node back as loaded in between, also when the hands stay where they were.
+const JOINED = new WeakMap();
+function deckMotion(cabin, hold) {
+  const reach = [bindReach(cabin, 'L', hold), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
+  if (!JOINED.has(cabin)) JOINED.set(cabin, batchParts(cabin, crewAnd(cabin, DECK_PARTS)));
+  const parts = JOINED.get(cabin);
+  return () => { for (const f of reach) f(); arms?.(); parts?.update(); };
+}
+
+/**
+ * The flight deck's own light: the host's one cockpit lamp as a flood under the ceiling by day and a low lamp over the controls at night,
+ * with one neutral finish for every look of the game. Absolute values, so a deck handed from the stand-in to the final rig is the same.
+ */
+function deckLighting(interior, eye) {
+  const mats = {};
+  interior.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) mats[o.material.name] ??= o.material; });
+  const panel = mats.fd_panel, body = mats.fd_body, parts = mats.fd_parts, crew = mats.crew;
+  if (!panel || !body || !parts) return undefined;                  // (a deck without the parts in one material: the host's own light)
+  const panelDay = new THREE.Color(1.42, 1.43, 1.42), bodyDay = new THREE.Color(1.44, 1.45, 1.43);
+  const panelNight = new THREE.Color(.80, .84, .91), bodyNight = new THREE.Color(.62, .64, .67);
+  const day = new THREE.Color(0xfff1e0), night = new THREE.Color(0xffeadb);
+  const flood = new THREE.Vector3(.53, -.08, .02).add(eye), lamp = new THREE.Vector3(.26, -.10, -.24).add(eye);
+  let lastLight = null, lastNight = -1;
+  return (light, darkness) => {
+    if (!interior.visible) { light.intensity = 0; return; }
+    const t = clamp01(darkness || 0);
+    light.intensity = 1.7 - 1.1 * t;
+    if (light === lastLight && t === lastNight) return;
+    lastLight = light; lastNight = t;
+    light.color.copy(day).lerp(night, t);
+    light.position.copy(flood).lerp(lamp, t);
+    panel.color.copy(panelDay).lerp(panelNight, t);
+    panel.roughness = .60;
+    panel.emissiveIntensity = .80 + .80 * t;
+    body.color.copy(bodyDay).lerp(bodyNight, t);
+    parts.color.setScalar(1 - .30 * t);
+    if (crew) crew.color.setScalar(.84 - .40 * t);                 // (white shirts close to the lamp)
+  };
+}
 
 export const model = {
   url: repo('assets/aircraft/b737/b737.glb'),
@@ -83,6 +184,10 @@ function blurTexture() {
   return t;
 }
 
+// Main gear, as built by blender/aircraft/b737/gear.py: swing of the leg, the lower link's share of the side strut, and how far
+// the belly's part of the strut door hangs folded against the leg with the gear down.
+const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
+
 export function createRig(gltfScene) {
   const root = gltfScene || new THREE.Group();
   root.name = root.name || 'b737';
@@ -107,13 +212,36 @@ export function createRig(gltfScene) {
     return { o, q0: o.quaternion.clone(), p0: o.position.clone() };
   }
   function setRot(p, angle, axis = X_AXIS) {
-    if (!p) return;
+    if (!p || (p.angle === angle && p.axis === axis)) return;
+    p.angle = angle; p.axis = axis;
     p.o.quaternion.copy(p.q0).multiply(tmpQ.setFromAxisAngle(axis, angle));
   }
   function setOffset(p, x, y, z) {
-    if (!p) return;
+    if (!p || (p.x === x && p.y === y && p.z === z)) return;
+    p.x = x; p.y = y; p.z = z;
     // offset expressed in the node's own (neutral) local frame
     p.o.position.copy(p.p0).add(tmpV.set(x, y, z).applyQuaternion(p.q0));
+  }
+
+  /** Side strut of a main leg: two links between the leg and the wing root, straight with the gear down, the elbow folding
+   *  upwards as the leg swings in. Returns (leg angle) → [lower link's angle on the leg, upper link's angle], or null when
+   *  the model has no upper link. All in the hinge frame shared by the three nodes: Y up, Z across. */
+  function strutFold(s) {
+    const leg = get(`gear_main_${s}`), low = get(`gear_main_${s}_brace`), up = get(`gear_main_${s}_brace_up`);
+    if (!leg || !low || !up) return null;
+    const flat = (o) => { const v = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyQuaternion(up.getWorldQuaternion(new THREE.Quaternion()).invert()); return [v.y, v.z]; };
+    const [ty, tz] = flat(leg), [ay, az] = flat(low), [fy, fz] = flat(up);
+    const len = Math.hypot(fy - ay, fz - az), a1 = len * STRUT_SHARE, a2 = len - a1, dir0 = Math.atan2(fz - az, fy - ay), out = [0, 0];
+    return (angle) => {
+      const c = Math.cos(angle), n = Math.sin(angle), y = ay - ty, z = az - tz;
+      const py = ty + y * c - z * n, pz = tz + y * n + z * c;                   // the lug on the leg
+      const dy = fy - py, dz = fz - pz, d = Math.hypot(dy, dz), x = (d * d + a1 * a1 - a2 * a2) / (2 * d), h = Math.sqrt(Math.max(0, a1 * a1 - x * x));
+      const k = (dz > 0 ? -1 : 1) * h / d;                                      // the elbow's side: up
+      const ey = py + dy * x / d - k * dz, ez = pz + dz * x / d + k * dy;
+      out[0] = Math.atan2(ez - pz, ey - py) - dir0 - angle;
+      out[1] = Math.atan2(fz - ez, fy - ey) - dir0;
+      return out;
+    };
   }
 
   const P = {};
@@ -131,6 +259,8 @@ export function createRig(gltfScene) {
     for (let i = 1; i <= 3; i++) P[`canoe${s}${i}`] = pivot(`canoe_${s}_${i}`);
     P['mg' + s] = pivot(`gear_main_${s}`);
     P['mgBrace' + s] = pivot(`gear_main_${s}_brace`);
+    P['mgStrut' + s] = pivot(`gear_main_${s}_brace_up`);
+    P['mgInner' + s] = pivot(`gear_door_main_${s}_in`);
     P['mgPiston' + s] = pivot(`gear_main_${s}_piston`);
     P['ngDoor' + s] = pivot(`gear_door_nose_${s}`);
   }
@@ -151,13 +281,10 @@ export function createRig(gltfScene) {
     for (const k of ['K1', 'K2']) if (P[`kr${s}${k}`]) kruegerList.push(P[`kr${s}${k}`]);
     for (let i = 1; i <= 6; i++) if (P[`spl${s}${i}`]) spoilerList.push({ p: P[`spl${s}${i}`], right: s === 'R', flight: i >= 2 && i <= 5 });
   }
-  const mainGear = SIDES.map((s) => ({ leg: P['mg' + s], brace: P['mgBrace' + s], door: P['ngDoor' + s] }));
-  // hidden while nothing outside can see them (../stowed.js): the retracted nose leg, brace, pistons and hubs behind the
-  // shut nose doors (not the tyres: they show at the door seam; a 737's main wheels stay open to the air), and the inner
-  // sleeve of the main pistons, which the strut encloses in every position
-  const bayGear = stowedParts(root, ['gear_nose'], (m) => matName(m) !== 'tire');
-  const sleeves = stowedParts(root, ['gear_main_L_piston', 'gear_main_R_piston'], (m) => /_piston$/.test(m.parent ? m.parent.name : '') && matName(m) === 'metal_dark');
-  sleeves.set(true);
+  const mainGear = SIDES.map((s) => ({ leg: P['mg' + s], brace: P['mgBrace' + s], strut: P['mgStrut' + s], fold: strutFold(s), inner: P['mgInner' + s], door: P['ngDoor' + s] }));
+  // The closed nose bay covers both tyres. The outer main wheels remain
+  // visible in the circular cut-outs under the fuselage.
+  const bayGear = stowedParts(root, ['gear_nose']);
   const wheels = [];
   for (const n of ['wheel_nose_L', 'wheel_nose_R']) { const p = pivot(n); if (p) wheels.push({ p, r: 0.343, a: 0 }); }
   for (const s of ['L', 'R']) for (const i of [1, 2]) { const p = pivot(`wheel_main_${s}_${i}`); if (p) wheels.push({ p, r: 0.565, a: 0 }); }
@@ -271,8 +398,8 @@ export function createRig(gltfScene) {
 
   // ---------------------------------------------------------------- geometry info
   const eye = {
-    pilot: localPos('eye_pilot', new THREE.Vector3(-0.53, 0.9, -14.85)),
-    copilot: localPos('eye_copilot', new THREE.Vector3(0.53, 0.9, -14.85)),
+    pilot: localPos('eye_pilot', new THREE.Vector3(-0.53, 0.9, -15.39)),
+    copilot: localPos('eye_copilot', new THREE.Vector3(0.53, 0.9, -15.39)),
   };
   const contacts = [
     { name: 'contact_nose', position: localPos('contact_nose', new THREE.Vector3(0, -2.9, -13.85)), kind: 'nose' },
@@ -285,10 +412,15 @@ export function createRig(gltfScene) {
   // yokes and levers live in the cockpit GLB: (re)bound in attachCockpit
   const yokes = [];
   const levers = {};
+  let deck = null;                                         // arms and joined parts of the detailed flight deck
+  const hold = { turn: 0, out: 0 };                             // the captain's left hand on the wheel
+  const hand = { gear: null, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
-    Object.assign(levers, { thr1: pivot('lever_thrust_1'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap') });
+    Object.assign(levers, { thr1: pivot('lever_thrust_1'), grip: pivot('grip_R'), gripL: pivot('grip_L'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap'),
+      gear: pivot('lever_gear'), trimL: pivot('trim_wheel_L'), trimR: pivot('trim_wheel_R'), pedalL: pivot('rudder_pedal_L'), pedalR: pivot('rudder_pedal_R'),
+      tiller: pivot('tiller') });
   }
   bindControls();
 
@@ -341,17 +473,21 @@ export function createRig(gltfScene) {
     const legNose = 1 - smooth(0.2, 0.95, g);
     const doorN = smooth(0.0, 0.18, g);             // nose doors open whenever the gear is not up & locked
     for (const m of mainGear) {
-      setRot(m.leg, legMain * 88 * D);
-      setRot(m.brace, legMain * 55 * D);
+      setRot(m.leg, legMain * MAIN_FOLD * D);
+      if (m.fold && m.at !== legMain) { const f = m.fold(legMain * MAIN_FOLD * D); setRot(m.brace, f[0]); setRot(m.strut, f[1]); m.at = legMain; }
+      setRot(m.inner, (1 - legMain) * INNER_DOOR * D);
       setRot(m.door, doorN * 84 * D);
     }
-    setRot(P.ng, legNose * 101 * D);
+    setRot(P.ng, legNose * 109 * D);
     setRot(P.ngBrace, legNose * 57 * D);
     bayGear.set(g <= 0);              // back on the first frame of an extension (the nose doors open from g > 0)
     // strut compression (0 = extended; ~0.35 at static load where the model sits)
     const comp = v.gearCompression || [];
     const cN = g > 0.99 ? clamp01(comp[0] ?? 0.35) : 0, cL = g > 0.99 ? clamp01(comp[1] ?? 0.35) : 0, cR = g > 0.99 ? clamp01(comp[2] ?? 0.35) : 0;
-    setOffset(P.ngPiston, 0, (cN - 0.35) * 0.30, 0);
+    // Follow the bays of the shipped model: with the airborne extension carried through the fold the nose tyres
+    // swept past the front lip. The main legs stay at full length; their wells are where that puts the wheels.
+    const foldN = smooth(0.20, 0.78, legNose);
+    setOffset(P.ngPiston, 0, (cN - 0.35 + 0.72 * foldN) * 0.30, 0);
     // nose-wheel steering (VisualState.steer, rad, + = right): lower strut + wheels turn about the strut axis
     const steer = g > 0.98 ? Math.max(-1.3, Math.min(1.3, v.steer || 0)) : 0;
     setRot(P.ngPiston, -steer, Y_AXIS);
@@ -406,19 +542,36 @@ export function createRig(gltfScene) {
     // ---- flight deck controls
     for (const y of yokes) {
       setRot(y.col, elev * 9 * D);
-      if (y.wheel) y.wheel.o.quaternion.copy(y.wheel.q0).multiply(tmpQ.setFromAxisAngle(Z_AXIS, -ail * 70 * D));
+      setRot(y.wheel, -ail * 70 * D, Z_AXIS);
     }
+    setRot(levers.gripL, leftHand(ail, elev, hold).turn, Y_AXIS);
     const e0 = eng[0] || IDLE_ENGINE, e1 = eng[1] || e0;
-    // travel matches the quadrant slots: thrust idle -> full 37 deg, speed brake DOWN -> UP 31 deg, flaps UP -> 40 over 40 deg
-    if (levers.thr1) setRot(levers.thr1, -clamp01(e0.throttle ?? e0.n1 ?? 0) * 37 * D);
-    if (levers.thr2) setRot(levers.thr2, -clamp01(e1.throttle ?? e1.n1 ?? 0) * 37 * D);
+    // travel matches the quadrant slots: thrust idle -> full 29 deg, speed brake DOWN -> UP 31 deg, flaps UP -> 40 over 40 deg
+    if (levers.thr1) setRot(levers.thr1, -clamp01(e0.throttle ?? e0.n1 ?? 0) * 29 * D);
+    setRot(levers.grip, clamp01(e0.throttle ?? e0.n1 ?? 0) * 22 * D);      // (the hand turns about the lever's knob and stays nearly level)
+    if (levers.thr2) setRot(levers.thr2, -clamp01(e1.throttle ?? e1.n1 ?? 0) * 29 * D);
     if (levers.sb) setRot(levers.sb, Math.max(sb, ground) * 31 * D);
     if (levers.flap) setRot(levers.flap, (fdeg / 40) * 40 * D);
+    // gear handle: down, up while the gear travels, then OFF; there from the start when the flight begins with the gear up
+    if (hand.gear === null) { if (dt > 0) { hand.gear = g; if (g <= 0) hand.up = hand.at = 0.5; } }
+    else if (g !== hand.gear) { hand.up = g < hand.gear ? 1 : 0; hand.off = 0; hand.gear = g; }
+    if (g <= 0 && (hand.off += dt) > 6) hand.up = 0.5;
+    hand.at += Math.max(-3 * dt, Math.min(3 * dt, hand.up - hand.at));
+    setRot(levers.gear, -hand.at * 90 * D);
+    // Trim wheels. VisualState has no trim, so they follow what trimming answers to, the load on the elevator: as fast as the load
+    // is large, at most the 0.06 a second of assistTrimRate (spec.js), and only to the ends of the range (-1..1). Four turns to
+    // either end (an estimate).
+    if (!v.onGround && Math.abs(elev) > 0.02) hand.trim = Math.max(-1, Math.min(1, hand.trim + Math.max(-0.06, Math.min(0.06, elev * 0.2)) * dt));
+    setRot(levers.trimL, hand.trim * 8 * Math.PI); setRot(levers.trimR, hand.trim * 8 * Math.PI);
+    setRot(levers.pedalL, -rud * 13 * D); setRot(levers.pedalR, rud * 13 * D);
+    setRot(levers.tiller, -steer * 1.2);
+    if (deck && st.view === 'cockpit') deck();
   }
 
   function setView(view) {
     if (!st.flagsApplied) {
-      // interior never casts shadows (the lead enables shadows on every mesh after createRig)
+      // The shell bundled with a model is distinct from the detailed deck.
+      // The host sets the latter's shadow flags after attachCockpit().
       if (interior) interior.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
       root.traverse((o) => { if (o.isMesh && (o.material === glassMat || o.name.startsWith('screen_'))) { o.castShadow = false; } });
       for (const e of engines) if (e.blur) { e.blur.castShadow = false; e.blur.receiveShadow = false; }
@@ -450,14 +603,64 @@ export function createRig(gltfScene) {
     cabin = byName.get('interior_cabin') || null;
     gltfScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     tuneInteriorMaterials(interior);
+    rig.illuminateCockpit = deckLighting(interior, eye.pilot);
     bindControls();
+    deck = deckMotion(interior, hold);
+    cacheRigidParts(gltfScene, movingParts());
     rig.cockpitReady = true;
     const v = st.view || 'exterior';
     st.view = null;
     setView(v);
   }
 
+  // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
+  // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
+  // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
+  // rig.shadowProxies(); once, none while shadows are off). The gear hidden in
+  // the bay stands its group down while stowed.
+  function movingParts() {
+    const moving = new Set([...Object.values(P), ...wheels.map(w => w.p), ...engines.flatMap(e => [e.fan, e.rev]),
+      ...yokes.flatMap(y => [y.col, y.wheel]), ...Object.values(levers)].filter(Boolean).map(p => p.o));
+    for (const e of engines) if (e.blur) moving.add(e.blur);
+    interior?.traverse(o => { if (/^(sleeve_|crew_upper_)/.test(o.name)) moving.add(o); });       // the captain's limbs
+    return moving;
+  }
+  cacheRigidParts(root, movingParts());
+  // ?deckshadow=0 compares only the new deck pass. ?acshadow=0 leaves
+  // both the airframe and the flight deck with their original casters.
+  const flags = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+  const deckShadows = flags.get('acshadow') !== '0' && flags.get('deckshadow') !== '0' && flags.get('shadows') !== '0';
+  let shadowProxies = null, deckDone = false;
+  if (flags.get('acshadow') !== '0') shadowProxies = () => {
+    const moving = movingParts();
+    // Low → High can be the first shadow pass, with the deck already in
+    // the aircraft. Keep that subtree out of this airframe-only batch.
+    interior?.traverse(o => { if (o.isMesh) moving.add(o); });
+    const toggles = new Set([lite].filter(Boolean));
+    const made = rigidShadowProxies(root, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+  function cockpitShadowProxies() {
+    if (!deckShadows || deckDone || !interior) return [];
+    const moving = movingParts();
+    // Batch only the nine opaque display faces. The controls and the
+    // captain are joined already (deckMotion) and cast as they are drawn.
+    // Copying all the static fittings would cost another 1.9 MiB.
+    // As in the airframe batch, a mesh marked as its own pivot casts alone.
+    interior.traverse(o => {
+      if (!o.isMesh || o.name.startsWith('screen_')) return;
+      for (let p = o.parent; p && p !== interior; p = p.parent) if (moving.has(p)) return;
+      moving.add(o);
+    });
+    const made = rigidShadowProxies(interior, { moving });
+    if (made.length) deckDone = true;
+    return made;
+  }
+
   const rig = {
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []),
+    cockpitShadowProxies,
     object: root,
     eye,
     contacts,
@@ -467,7 +670,7 @@ export function createRig(gltfScene) {
     setView,
     attachCockpit,
     cockpitReady: !!interior,
-    stowed: [bayGear, sleeves],   // (test hook)
+    stowed: [bayGear],   // (test hook)
   };
   update(0, { aileron: 0, elevator: 0, rudder: 0, flaps: 0, slats: 0, spoilers: 0, speedbrake: 0, gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {} });
   setView('exterior');

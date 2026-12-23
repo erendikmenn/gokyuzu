@@ -9,6 +9,8 @@
 //   6. shader pre-warm stand-ins: every kind present, 1-triangle meshes, placeholder textures
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { unpackArrays } from '../src/world-sf/airport-pack.js';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -61,7 +63,9 @@ for (const map of ['sf', 'ist']) {
   const packs = JSON.parse(fs.readFileSync(pj, 'utf8'));
   const at = (rel) => path.join(dir, rel);
   // 1. freshness + files
-  const stale = Object.entries(packs.sources || {}).filter(([r, h]) => !fs.existsSync(path.join(ROOT, r)) || sha(path.join(ROOT, r)) !== h).map(([r]) => r);
+  // per part when packs.json has them (tools/assets/packs.mjs sourceParts: a file two parts read, each part's own record)
+  const entries = packs.sourceParts ? Object.values(packs.sourceParts).flatMap((s) => Object.entries(s || {})) : Object.entries(packs.sources || {});
+  const stale = [...new Set(entries.filter(([r, h]) => !fs.existsSync(path.join(ROOT, r)) || sha(path.join(ROOT, r)) !== h).map(([r]) => r))];
   check(`${map}: pack sources unchanged`, !stale.length, stale.slice(0, 5).join(', '));
   const t = packs.terrain || {}, c = packs.city || {};
   // 2. sizes
@@ -128,6 +132,31 @@ for (const map of ['sf', 'ist']) {
       });
       check(`${map}: meshopt ${L.dir} (${L.tiles.length} tiles)`, !missing && !notMeshopt && !triDiff, `missing ${missing}, not meshopt ${notMeshopt}, triangle counts differ ${triDiff}`);
     }
+  }
+}
+
+// lossless copies, all three maps
+for (const map of ['sf', 'ist', 'tr']) {
+  const dir = path.join(ROOT, 'assets', map), pj = path.join(dir, 'packs.json');
+  if (!fs.existsSync(pj)) continue;
+  const packs = JSON.parse(fs.readFileSync(pj, 'utf8')), t = packs.terrain || {}, at = (rel) => path.join(dir, rel);
+  if (t.depthWebp) {   // lossless WebP copies (tools/assets/depth_webp.py), made from this PNG?
+    check(`${map}: the depth map's WebP copies are current`, sha(path.join(dir, 'terrain', 'water_depth.png')) === t.depthWebp.source, 'run tools/assets/depth_webp.py');
+    // (lossless WebP: signature byte 0x2f, then 14 bits width - 1 and 14 bits height - 1)
+    const size = (p) => { const b = fs.readFileSync(p), v = b.readUInt32LE(21); return b.toString('latin1', 12, 16) === 'VP8L' && b[20] === 0x2f ? `${(v & 0x3fff) + 1},${((v >> 14) & 0x3fff) + 1}` : 'not lossless'; };
+    for (const [k, n] of [['full', 4096], ['small', 2048], ['tiny', 1024]]) check(`${map}: depth map ${k} ${n}²`, size(at(t.depthWebp[k])) === `${n},${n}`, size(at(t.depthWebp[k])));
+  }
+  // airport geometry (tools/assets/airport_pack.mjs): made from these files, and the same bytes again
+  const geo = packs.airports && packs.airports.geo;
+  if (geo) {
+    let stale = 0, differ = 0;
+    for (const e of Object.values(geo)) {
+      const file = at(e.file), dirOf = path.dirname(path.dirname(file)), icao = path.basename(file, '.bin'), raw = fs.readFileSync(path.join(dirOf, `${icao}.bin`));
+      if (crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16) !== e.source) { stale++; continue; }
+      const u = zlib.inflateSync(fs.readFileSync(file)), meta = JSON.parse(fs.readFileSync(path.join(dirOf, `${icao}.json`), 'utf8'));
+      if (!Buffer.from(unpackArrays(meta, u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength))).equals(raw)) differ++;
+    }
+    check(`${map}: ${Object.keys(geo).length} packed airports are the originals byte for byte`, !stale && !differ, `${stale} stale (run tools/assets/airport_pack.mjs), ${differ} differ`);
   }
 }
 

@@ -386,7 +386,7 @@ export function createChallengesPanel(hud, o = {}) {
         const rw = el('div', 'gkf-rows', resView);
         for (const [label, value, pts] of r.rows) {
           const row = el('div', 'gkq-row', rw);
-          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `+${fmtInt(pts)}` : '');
+          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `${pts > 0 ? '+' : ''}${fmtInt(pts)}` : '');   // (a penalty row: no '+')
         }
       }
     }
@@ -420,7 +420,7 @@ export function createChallengesPanel(hud, o = {}) {
     }
     const lb = el('div', 'gkq-lb', resView);
     const sub = x.submit || null;   // { score, stars, sec, ac } to submit (a finished run, or the personal best)
-    showLeaderboard(lb, { board: r.board, day: r.day || '', ok: !!sub, score: sub ? sub.score : 0, stars: sub ? sub.stars : 0, sec: sub ? sub.sec : undefined, ac: sub ? sub.ac : r.ac,
+    showLeaderboard(lb, { board: r.board, day: r.day || '', ok: !!sub, score: sub ? sub.score : 0, stars: sub ? sub.stars : 0, sec: sub ? sub.sec : undefined, ac: sub ? sub.ac : r.ac, lv: sub ? sub.lv || null : null,
       title: r.day ? 'Günün sıralaması' : 'Sıralama', showAc: true, onSubmitted: x.onSubmitted, assisted: !!(sub && sub.assisted) }).catch(() => {});
     const acts = el('div', 'gkf-acts', resView);
     if (x.onPlay) {

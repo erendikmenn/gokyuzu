@@ -50,7 +50,7 @@ def build_details(mats):
     created = []
     md = MeshData()      # slots: 0 antenna paint, 1 metal, 2 black, 3 lens_red, 4 lens_green, 5 lens_clear, 6 lens_beacon
     # ------------------------------------------------ antennas (top)
-    for X, kind in ((7.2, 'tcas'), (11.6, 'vhf'), (14.6, 'gps'), (21.8, 'vhf'), (26.5, 'sat')):
+    for X, kind in ((6.47, 'gps'), (7.63, 'tcas'), (12.46, 'gps'), (17.69, 'vhf'), (19.35, 'adf'), (27.41, 'sat')):
         z = fus_top_z(X)
         if kind == 'vhf':
             blade(md, (X, 0, z), 0.34, 0.14, 0.34, 32, 0.022)
@@ -58,10 +58,12 @@ def build_details(mats):
             blade(md, (X, 0, z), 0.42, 0.34, 0.06, 5, 0.05)
         elif kind == 'gps':
             dome(md, (X, 0, z - 0.005), 0.07, 0.035)
+        elif kind == 'adf':
+            dome(md, (X, 0, z - 0.01), 0.30, 0.055, n=20)
         else:
             blade(md, (X, 0, z), 0.22, 0.10, 0.12, 25, 0.02)
     # (bottom)
-    for X, kind in ((5.9, 'atc'), (6.6, 'tcas'), (8.6, 'vhf'), (10.3, 'dme'), (12.3, 'adf'), (24.8, 'ra')):
+    for X, kind in ((5.6, 'atc'), (6.6, 'tcas'), (8.62, 'vhf'), (10.3, 'dme'), (24.6, 'ra')):
         z = fus_bot_z(X)
         if kind == 'vhf':
             blade(md, (X, 0, z), 0.34, 0.14, 0.30, 32, 0.022, up=(0, 0, -1))
@@ -77,15 +79,21 @@ def build_details(mats):
             for y in (-0.3, 0.3):
                 dome(md, (X, y, z + 0.01), 0.09, 0.015, axis=(0, 0, -1))
     # drain masts on the belly
-    for X in (9.6, 23.0):
-        blade(md, (X, 0.0, fus_bot_z(X)), 0.12, 0.06, 0.10, 40, 0.018, up=(0, 0, -1))
+    blade(md, (22.55, 0.0, fus_bot_z(22.55)), 0.34, 0.20, 0.46, 22, 0.035, up=(0, 0, -1))
+    blade(md, (9.9, 0.0, fus_bot_z(9.9)), 0.12, 0.06, 0.10, 40, 0.018, up=(0, 0, -1))
     # tail skid
-    X = 33.55
-    z = fus_bot_z(X)
-    blade(md, (X, 0, z + 0.05), 0.75, 0.40, 0.16, -10, 0.12, up=(0, 0, -1))
+    rings = []
+    for X, d, w in ((33.15, 0.0, 0.03), (33.5, 0.05, 0.08), (33.95, 0.12, 0.11), (34.35, 0.24, 0.12), (34.62, 0.38, 0.12), (34.80, 0.37, 0.12),
+                    (35.10, 0.33, 0.11), (35.40, 0.20, 0.09), (35.75, 0.02, 0.03)):
+        z = fus_bot_z(X) + 0.05
+        rings.append(TB(np.full(6, X), np.array([-w, -w, -w * 0.6, w * 0.6, w, w]) / 1.0, z - np.array([0, d * 0.75, d + 0.05, d + 0.05, d * 0.75, 0])))
+    P = np.array(rings)
+    m = mk.grid(P, np.zeros((P.shape[0], P.shape[1] + 1, 2)) + 0.5, wrap=True, mat=0)
+    mk.orient_outward(m)
+    md.merge(m)
     # ------------------------------------------------ pitot probes, AOA vanes, TAT probe
     for side in (-1, 1):
-        for X, Z in ((2.18, 2.92), (2.46, 2.76)):
+        for X, Z in ((1.537, 3.07), (1.537, 2.77)):
             th = S.fus_theta_at(X, side, Z)
             Y, Zs = S.fus_point(X, th)
             nrm = np.array([0, np.sign(Y), 0.0])
@@ -96,24 +104,27 @@ def build_details(mats):
             md.merge(m)
             md.merge(mk.tube(TB(*p1), TB(*p2), 0.008, 0.006, n=8, mat=1))
         # AOA vane
-        X, Z = 3.05, 3.02
+        X, Z = 1.55, 2.53
         th = S.fus_theta_at(X, side, Z)
         Y, Zs = S.fus_point(X, th)
         base = np.array([X, float(Y), float(Zs)])
         md.merge(mk.tube(TB(*base), TB(*(base + np.array([0, 0.02 * side, 0]))), 0.03, n=12, mat=1))
         blade(md, base + np.array([0, 0.02 * side, 0]), 0.10, 0.06, 0.09, 30, 0.008, up=(0, side, 0), mat=2)
     # TAT probe (left, below the window line)
-    X, Z = 5.0, 2.55
+    X, Z = 3.6, 2.45
     th = S.fus_theta_at(X, -1, Z)
     Y, Zs = S.fus_point(X, th)
     blade(md, (X, float(Y), float(Zs)), 0.10, 0.07, 0.08, 20, 0.02, up=(0, -1, 0), mat=1)
     # ------------------------------------------------ windshield wipers (parked along the lower frame)
     for side in (-1, 1):
-        p0 = np.array([2.36, side * 0.80, 3.60])
-        p1 = np.array([2.27, side * 0.20, 3.65])
+        a, b, c = S.PANES[0][2] if S.PANES else S._fit_panes()[0][2]
+        pane = lambda y, z: np.array([(z - b * y - c) / a - 0.012, side * y, z + 0.012])     # on the windshield pane
+        p0, p1 = pane(0.77, 3.625), pane(0.13, 3.652)
         md.merge(mk.tube(TB(*p0), TB(*p1), 0.009, 0.007, n=6, mat=2))
         md.merge(mk.tube(TB(*(p0 + np.array([0.005, 0, 0.012]))), TB(*(p1 + np.array([0.005, 0, 0.012]))), 0.005, n=6, mat=2))
         md.merge(mk.tube(TB(*(p0 - np.array([0, 0, 0.0]))), TB(*(p0 + np.array([0.03, 0, 0.03]))), 0.018, n=10, mat=2))
+    import exterior
+    md.merge(exterior.build_fuselage.frames)
     # ------------------------------------------------ light lenses + empties
     sts = S.wing_station(np.array([S.W_LA - 0.05]))
     Xle, Yt, Zt, c = float(sts['X'][0]), float(sts['Y'][0]), float(sts['Z'][0]), float(sts['c'][0])
@@ -143,7 +154,7 @@ def build_details(mats):
         dome(md, p - np.array([0, 0, 0.005]), 0.04, 0.03, mat=5, n=10)
         mk.empty(f'light_logo_{sfx}', TB(*(p + np.array([0, 0, 0.04]))))
     # beacons
-    Xb = 19.2
+    Xb = 16.19
     dome(md, (Xb, 0, fus_top_z(Xb) - 0.01), 0.075, 0.09, mat=6)
     mk.empty('light_beacon_top', TB(Xb, 0, fus_top_z(Xb) + 0.08))
     Xb2 = 16.6
@@ -152,9 +163,9 @@ def build_details(mats):
     mk.empty('light_beacon_bottom', TB(Xb2, 0, zb - 0.08))
     # tail cone strobe (+ contract name `light_tail`; the NG's white aft position lights are the wingtip
     # light_tail_L/R, so the rig draws no glow on this one)
-    mk.empty('light_strobe_tail', TB(39.30, 0, 4.30))
-    mk.empty('light_tail', TB(39.35, 0, 4.12))
-    dome(md, (39.25, 0, 4.30), 0.03, 0.04, axis=(0, 0, 1), mat=5, n=10)
+    mk.empty('light_strobe_tail', TB(37.94, 0, 4.76))
+    mk.empty('light_tail', TB(38.06, 0, 4.50))
+    dome(md, (37.86, 0, 4.70), 0.035, 0.045, axis=(0.5, 0, 1), mat=5, n=10)
     mk.orient_outward(md) if False else None
     o = mk.obj('details', md, [mats['antenna'], mats['metal'], mats['black'], mats['lens_red'], mats['lens_green'],
                                mats['lens_clear'], mats['lens_beacon']], sharp_angle=50)

@@ -327,7 +327,8 @@ export function fwcA320(dir, { dh = 200, heights = [2500, 1000, 500, 400, 300, 2
         const thr = ft > 50 ? 11 : 4;
         if (now - S.lastCallout >= thr && now - S.lastInter >= 4 && !io.speaking(null)) {
           const h = Math.round(ft / 10) * 10;
-          const file = h % 100 === 0 || h <= 50 ? (heights.includes(h) ? `v_${h}` : null) : `v_i${h}`;
+          // (between 405 and 410 ft the rounding gives 410, a height without a recording: nothing is said there)
+          const file = h % 100 === 0 || h <= 50 ? (heights.includes(h) ? `v_${h}` : null) : INTER.includes(h) ? `v_i${h}` : null;
           if (file) { sayF(io, 'inter', file, PRIO.inter, { maxAge: 0.6 }); S.lastInter = now; }
         }
       }
@@ -477,6 +478,35 @@ export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {
       if (hornCond) { if (S.hornT === null) S.hornT = now; } else S.hornT = null;
       io.loop('lowSpeed', lowSpeed && !vms);
       io.loop('lgHorn', hornCond && now - S.hornT >= 0.5 && !lowSpeed && !vms);
+    },
+  };
+}
+
+// ================================================================================================ F-4 angle of attack
+/** Angle of attack in the F-4's units (as src/avionics/f4.js: 19 units = 11.7°, 0.95° a unit). */
+export const f4Units = (deg) => 19 + (deg - 11.7) / 0.95;
+/** F-4 aural tone system and rudder pedal shaker (F-4 flight manual as given in the Heatblur manual; MIL-STD-411 names the
+ *  same tones). The tone says how the aircraft flies without a look at the gauge: slow low pulses that quicken when fast,
+ *  a steady tone on speed (19.2 units), high pulses when slow, a 20 Hz rattle at 22.3 units and above. It starts at 15
+ *  units with the gear down, at 21 with the gear up. The pulse steps between the published ends are estimates. */
+export function f4Aoa(dir) {
+  const v = (n) => `${dir}/${n}`;
+  const loops = Object.fromEntries(['aoa_fast1', 'aoa_fast2', 'aoa_fast3', 'aoa_on', 'aoa_slow1', 'aoa_slow2', 'aoa_stall'].map((n) => [n, { file: v(n), db: -5 }]));
+  loops.shaker = { file: v('pedal_shaker'), db: -3 };
+  const steps = [[15, 'aoa_fast1'], [16.5, 'aoa_fast2'], [17.8, 'aoa_fast3'], [18.7, 'aoa_on'], [19.7, 'aoa_slow1'], [20.6, 'aoa_slow2'], [22.3, 'aoa_stall']];
+  let now;
+  const reset = () => { now = null; };
+  reset();
+  return {
+    name: 'f4aoa', files: [], loops, reset,
+    update(s, io) {
+      const u = f4Units(s.aoa), on = !s.onGround && !s.dead && s.kt > 60 && u >= (s.gear > 0.5 ? 15 : 21);
+      let next = null;
+      // a step holds 0.15 units beyond its edge, so the tone does not flutter between two
+      if (on) for (const [from, id] of steps) if (u >= from + (now && steps.findIndex((x) => x[1] === now) >= steps.findIndex((x) => x[1] === id) ? -0.15 : 0)) next = id;
+      now = next;
+      if (now) io.loop(now, true);
+      io.loop('shaker', !s.onGround && !!s.w.stall);   // (the flight model's stall warning, just ahead of the stall)
     },
   };
 }

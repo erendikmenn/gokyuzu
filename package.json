@@ -1,7 +1,7 @@
 {
   "name": "ucus-simulatoru",
   "version": "1.0.0",
-  "description": "Gökyüzü: a free flight simulator for the browser over San Francisco and İstanbul (three.js)",
+  "description": "İrtifa: a free flight simulator for the browser over San Francisco and İstanbul (three.js)",
   "homepage": "https://fs.erenailab.com",
   "repository": {
     "type": "git",
@@ -14,7 +14,8 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "dev": "node tools/serve.mjs --assets-from",
-    "test": "for f in tests/*.test.mjs; do node \"$f\" || exit 1; done"
+    "test": "for f in tests/*.test.mjs; do node \"$f\" || exit 1; done",
+    "test:wasm": "for f in tests/sim-wasm.test.mjs tests/sim-parity.test.mjs tests/sim-view.test.mjs tests/sim-worker.test.mjs; do GK_FDM=wasm node \"$f\" || exit 1; done"
   },
   "keywords": [],
   "author": "Mehmet Eren Dikmen (https://github.com/erendikmenn)",
@@ -22,10 +23,11 @@
   "type": "module",
   "private": "true",
   "dependencies": {
-    "three": "^0.186.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "playwright": "^1.63.0"
+    "playwright": "^1.63.0",
+    "3d-tiles-renderer": "^0.5.4"
   }
 }

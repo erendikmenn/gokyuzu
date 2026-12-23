@@ -43,7 +43,7 @@
   const cur = () => P.cur || (P.cur = newFrame());
   // drawn: the game's main render() ran in this rAF callback (frame pacing skips most callbacks on capped devices: per-refresh
   // averages understate the cost of a drawn frame, per-second sums are the energy proxies); tris: triangles drawn
-  function newFrame() { return { cpu: 0, sub: {}, up: {}, upBytes: 0, upCount: 0, compileMs: 0, linkCount: 0, draws: 0, instDraws: 0, mips: 0, gpu: null, gpuShadow: null, gpuParts: 0, drawn: false, tris: 0 }; }
+  function newFrame() { return { cpu: 0, sub: {}, up: {}, upBytes: 0, upCount: 0, compileMs: 0, linkCount: 0, draws: 0, drawsMain: 0, drawsShadow: 0, instDraws: 0, mips: 0, gpu: null, gpuShadow: null, gpuParts: 0, drawn: false, tris: 0 }; }
   P.addSub = (name, ms) => { const f = cur(); f.sub[name] = (f.sub[name] || 0) + ms; };
 
   // ------------------------------------------------------------------ rAF wrapper
@@ -63,7 +63,7 @@
     f.t = rn;
     f.i = frameIdx++;
     P.frames.push(f);
-    if (P.frames.length > 20000) P.frames.splice(0, 5000);
+    if (P.frames.length > 60000) { P.frames.splice(0, 5000); P.markIdx = Math.max(0, (P.markIdx || 0) - 5000); }   // (a mark is a place in this list)
     P.cur = newFrame();
     P.cur.i = frameIdx;
     if (P.onFrame) try { P.onFrame(f); } catch { /* ignore */ }
@@ -348,6 +348,7 @@
     glc.endQuery(tq.TIME_ELAPSED_EXT); pending.push(activeQ); activeQ = null;
   }
   function pollQueries() {
+    if (P.pollWgpu) P.pollWgpu();
     if (!tq) return;
     const disjoint = glc.getParameter(tq.GPU_DISJOINT_EXT);
     while (pending.length) {
@@ -379,11 +380,20 @@
       w.__perfWrapped = true; w.__orig = f;
       obj[name] = w;
     };
-    {   // drawn frames + triangles (independent of subs / gpu)
+    {   // drawn frames + triangles (independent of subs / gpu); drawsMain: GL draws of the main render() minus its shadow
+        // pass (the game redraws the shadow casters only every few seconds while still, so total draws per frame jump)
+      const sm = r.shadowMap, smr0 = sm.render;
+      sm.render = function (...a) { const f = cur(), d0 = f.draws; try { return smr0.apply(this, a); } finally { f.drawsShadow += f.draws - d0; } };
       const render0 = r.render;
+      // WebGPU (node path, docs/perf/webgpu-port.md): no GL calls to count; draws come from three's info after the
+      // render (info resets per render() call, and the shadow node's nested renders reset it too: ~ the main pass)
+      const be = g.backend, wgpu = !!(be && be.isNode && be.api === 'webgpu');
       r.render = function (scene, camera) {
-        const main = !r.getRenderTarget();
-        try { return render0.call(this, scene, camera); } finally { if (main) { const f = cur(); f.drawn = true; f.tris += r.info.render.triangles; } }
+        const main = !r.getRenderTarget(), f0 = cur(), d0 = f0.draws, s0 = f0.drawsShadow;
+        try { return render0.call(this, scene, camera); } finally {
+          if (wgpu) { const n = be.drawCalls(); f0.draws += n; if (main) f0.drawsMain += n; }
+          if (main) { const f = cur(); f.drawn = true; f.tris += r.info.render.triangles; if (f === f0 && !wgpu) f.drawsMain += (f.draws - d0) - (f.drawsShadow - s0); }
+        }
       };
     }
     if (subs) {
@@ -407,9 +417,24 @@
       };
       P.wrapPerAircraft();
     }
-    if (gpu) {
-      glc = r.getContext();
-      tq = glc.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (gpu && g.backend && g.backend.isNode && g.backend.api === 'webgpu') {
+      // WebGPU timestamp queries through the game's own timer (node-backend.js createWgpuTimer: the summed passes of
+      // the frame, shadow passes included; needs ?gputime=1 or telemetry on, else null). One query in flight.
+      const wt = g.backend.createGpuTimer(null);
+      if (wt) {
+        P.gpuEnabled = true;
+        let qf = null;
+        const render = r.render;
+        r.render = function (scene, camera) {
+          const main = !r.getRenderTarget(), began = main && wt.begin();
+          if (began) qf = cur();
+          try { return render.call(this, scene, camera); } finally { if (began) wt.end(); }
+        };
+        P.pollWgpu = () => { const ms = wt.poll(); if (ms >= 0 && qf) { qf.gpu = (qf.gpu || 0) + ms; qf.gpuParts++; qf = null; } };
+      }
+    } else if (gpu) {
+      glc = g.backend && g.backend.isNode ? g.backend.gl() : r.getContext();
+      tq = glc && glc.getExtension('EXT_disjoint_timer_query_webgl2');
       if (tq) {
         P.gpuEnabled = true;
         const render = r.render;
@@ -471,7 +496,7 @@
           drawnFps: r2(dr.length / S), cpuMs: r2(fr.reduce((a, f) => a + f.cpu, 0) / S), gpuMs: gpuF.length ? r2(gpuF.reduce((a, f) => a + f.gpu, 0) / S) : null,
           draws: Math.round(fr.reduce((a, f) => a + f.draws, 0) / S), mtris: r2(fr.reduce((a, f) => a + f.tris, 0) / 1e6 / S),
           uploadMB: r2(fr.reduce((a, f) => a + f.upBytes, 0) / 1048576 / S), sub: subSec,
-          perDrawn: dr.length ? { cpuMs: r2(mean(dr.map((f) => f.cpu))), draws: r2(mean(dr.map((f) => f.draws))), ktris: r2(mean(dr.map((f) => f.tris)) / 1000), gpuMs: r2(mean(dr.filter((f) => f.gpu != null && !f.gpuDisjoint).map((f) => f.gpu))) } : null,
+          perDrawn: dr.length ? { cpuMs: r2(mean(dr.map((f) => f.cpu))), draws: r2(mean(dr.map((f) => f.draws))), drawsMain: r2(pct(dr.map((f) => f.drawsMain), 0.5)), ktris: r2(mean(dr.map((f) => f.tris)) / 1000), gpuMs: r2(mean(dr.filter((f) => f.gpu != null && !f.gpuDisjoint).map((f) => f.gpu))) } : null,
         };
       })(),
       longTasks: { count: lts.length, totalMs: Math.round(lts.reduce((a, l) => a + l.ms, 0)), max: Math.round(Math.max(0, ...lts.map((l) => l.ms))) },

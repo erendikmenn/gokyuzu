@@ -11,6 +11,7 @@
 //   const h = prepareMission({ id, day, title, aircraft, ok, score, stars, time, snapshot })   // when the result shows
 //   h.run(anchorButton)                                                                      // on the tap
 //   prepareLanding(card, { aircraft }).run(anchor)
+import '../core/canvas-compat.js';
 import { injectCSS } from './styles.js';
 import { el } from './util.js';
 import { trackEvent } from '../core/telemetry.js';
@@ -85,8 +86,8 @@ export function renderCard(d) {
   shade.addColorStop(0, 'rgba(4, 8, 16, .88)'); shade.addColorStop(0.62, 'rgba(4, 8, 16, .55)'); shade.addColorStop(1, 'rgba(4, 8, 16, .15)');
   ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
   // brand
-  ctx.fillStyle = '#ffa24a'; ctx.font = `800 26px ${FONT}`; ctx.fillText('GÖKYÜZÜ', 64, 84);
-  ctx.fillStyle = 'rgba(240, 246, 255, .7)'; ctx.font = `600 22px ${FONT}`; ctx.fillText(d.subtitle || 'San Francisco Körfezi uçuş simülatörü', 210, 84);
+  ctx.fillStyle = '#ffa24a'; ctx.font = `800 26px ${FONT}`; ctx.fillText('İRTİFA', 64, 84); const subX = 80 + ctx.measureText('İRTİFA').width;
+  ctx.fillStyle = 'rgba(240, 246, 255, .7)'; ctx.font = `600 22px ${FONT}`; ctx.fillText(d.subtitle || 'San Francisco Körfezi uçuş simülatörü', subX, 84);
   // kicker + title
   ctx.fillStyle = '#5cf2c8'; ctx.font = `800 24px ${FONT}`; ctx.fillText(String(d.kicker || '').toLocaleUpperCase('tr'), 64, 170);
   ctx.fillStyle = '#ffffff'; fit(ctx, d.title || '', W - 128, 66); ctx.fillText(d.title || '', 64, 244);
@@ -110,7 +111,7 @@ export function renderCard(d) {
     ctx.font = `750 22px ${FONT}`;
     const tw = ctx.measureText(d.tag).width;
     ctx.fillStyle = 'rgba(255, 162, 74, .16)';
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(W - 64 - tw - 32, 54, tw + 32, 42, 21); else ctx.rect(W - 64 - tw - 32, 54, tw + 32, 42); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(W - 64 - tw - 32, 54, tw + 32, 42, 21); ctx.fill();
     ctx.fillStyle = '#ffc27a'; ctx.fillText(d.tag, W - 64 - tw - 16, 83);
   }
   return c;
@@ -153,7 +154,7 @@ export function prepare({ id, text, url, canvas, fileName }) {
       let files = null;
       try { files = h.file && navigator.canShare && navigator.canShare({ files: [h.file] }) ? [h.file] : null; } catch { files = null; }
       let p;
-      try { p = navigator.share(files ? { files, text: `${text} ${url}`, title: 'Gökyüzü' } : { text, url, title: 'Gökyüzü' }); } catch (e) { p = Promise.reject(e); }
+      try { p = navigator.share(files ? { files, text: `${text} ${url}`, title: 'İrtifa' } : { text, url, title: 'İrtifa' }); } catch (e) { p = Promise.reject(e); }
       return p.then(() => { trackEvent('share', { id, via: files ? 'file' : 'web' }); return files ? 'file' : 'web'; }, (e) => {
         if (e && e.name === 'AbortError') { trackEvent('share', { id, via: 'cancel' }); return 'cancel'; }
         return h.ready.then(() => popover(h, { id, text, url, fileName, anchor }));   // refused / unsupported
@@ -219,9 +220,9 @@ export function missionShareData({ id, day, title, aircraft, ok, score, stars, t
   const ch = typeof location !== 'undefined' ? parseChallenge(location.search) : null;
   const beat = ch && ch.id === id && challengeOutcome(ch, { ok, score }) === 'beat';
   const kicker = day ? `Günün görevi · ${aircraft}` : `Görev · ${aircraft}`;
-  const text = !ok ? `Gökyüzü'nde "${title}" görevini denedim. Sen yapabilir misin?`
-    : beat ? `Gökyüzü'nde "${title}" görevinde arkadaşımın ${fmtInt(ch.score)} puanını ${fmtInt(score)} puanla geçtim! Sıra sende: beni geçebilir misin?`
-      : `Gökyüzü'nde "${title}" görevini ${stars} yıldızla bitirdim: ${fmtInt(score)} puan, ${fmtT(time)}. Beni geçebilir misin?`;
+  const text = !ok ? `İrtifa'da "${title}" görevini denedim. Sen yapabilir misin?`
+    : beat ? `İrtifa'da "${title}" görevinde arkadaşımın ${fmtInt(ch.score)} puanını ${fmtInt(score)} puanla geçtim! Sıra sende: beni geçebilir misin?`
+      : `İrtifa'da "${title}" görevini ${stars} yıldızla bitirdim: ${fmtInt(score)} puan, ${fmtT(time)}. Beni geçebilir misin?`;
   const lines = ok ? [['Süre', fmtT(time)], ['Uçak', aircraft]] : [['Uçak', aircraft]];
   if (beat) lines.unshift(['Geçilen skor', fmtInt(ch.score)]);
   return { url, kicker, text, big: ok ? fmtInt(score) : '—', bigSub: ok ? 'puan' : '', lines, beat };
@@ -238,7 +239,7 @@ export function prepareMission(o) {
 export function prepareLanding(card, { aircraft = '', map = null } = {}) {
   const url = missionLink(null, null, map);
   const rw = card.runway ? card.runway.replace(/^K/, '') : '';
-  const text = `Gökyüzü'nde ${aircraft ? `${aircraft} ile ` : ''}${rw ? `${rw} pistine ` : ''}"${card.label}" iniş: ${card.fpm} ft/dk, ${card.stars} yıldız. Sen daha yumuşak koyabilir misin?`;
+  const text = `İrtifa'da ${aircraft ? `${aircraft} ile ` : ''}${rw ? `${rw} pistine ` : ''}"${card.label}" iniş: ${card.fpm} ft/dk, ${card.stars} yıldız. Sen daha yumuşak koyabilir misin?`;
   const lines = [['Dikey hız', `${card.fpm} ft/dk`]];
   if (card.cl != null) lines.push(['Merkez çizgi', `${String(card.cl).replace('.', ',')} m`]);
   if (card.tdz != null) lines.push(['Eşikten', `${card.tdz} m`]);

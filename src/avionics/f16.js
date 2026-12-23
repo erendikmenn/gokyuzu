@@ -91,47 +91,49 @@ function f16Fcr(env) {
 }
 
 // ---------------------------------------------------------------- HSD (heading-up, depressed)
-function f16Hsd(env) {
+const HSD_LABELS = { top: ['DEP', 'DCPL', 'NORM', '', 'CNTL'], bottom: ['SWAP', 'HSD', 'FCR', 'WPN', 'SMS'], left: ['▲', '', '▼', '', ''], right: ['', '', '', 'FRZ', ''] };
+/** Also the F-4E 2020's map page, in one colour and with its own key labels: `colors` = a palette like FC. */
+export function f16Hsd(env, { colors: C = FC, labels = HSD_LABELS, title = 'HSD' } = {}) {
   const OX = 500, OY = 640, R1 = 390;
   const view = new MapView();
   const frame = env.layer((g) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, 1000, 1000);
-    drawOsb(g, { top: ['DEP', 'DCPL', 'NORM', '', 'CNTL'], bottom: ['SWAP', 'HSD', 'FCR', 'WPN', 'SMS'], left: ['▲', '', '▼', '', ''], right: ['', '', '', 'FRZ', ''] }, 'HSD');
+    drawOsb(g, labels, title, C.green);
   });
   return (g, S, ctx) => {
     frame.blit(g);
     const range = S.alt > 20000 ? 40 : 20;
-    text(g, String(range), 14, 358, FC.green, 'left', font(34));
+    text(g, String(range), 14, 358, C.green, 'left', font(34));
     const k = R1 / (range * NM);
     view.set(OX, OY, S.x, S.z, S.hdg, k);
     g.save(); g.beginPath(); g.rect(70, 80, 860, 850); g.clip();
     // rings + compass
-    g.strokeStyle = FC.cyan; g.lineWidth = 2.5;
+    g.strokeStyle = C.cyan; g.lineWidth = 2.5;
     for (const r of [R1 / 3, R1 * 2 / 3, R1]) { circle(g, OX, OY, r); g.stroke(); }
     g.lineWidth = 3;
     for (let d = 0; d < 360; d += 30) {
       const a = (d - S.hdg) * DEG, s = Math.sin(a), c = Math.cos(a);
       line(g, OX + s * R1, OY - c * R1, OX + s * (R1 - 22), OY - c * (R1 - 22));
-      if (d === 0) { g.fillStyle = FC.cyan; poly(g, [OX + s * (R1 + 4), OY - c * (R1 + 4), OX + s * (R1 + 30) - c * 10, OY - c * (R1 + 30) - s * 10, OX + s * (R1 + 30) + c * 10, OY - c * (R1 + 30) + s * 10]); g.fill(); }
+      if (d === 0) { g.fillStyle = C.cyan; poly(g, [OX + s * (R1 + 4), OY - c * (R1 + 4), OX + s * (R1 + 30) - c * 10, OY - c * (R1 + 30) - s * 10, OX + s * (R1 + 30) + c * 10, OY - c * (R1 + 30) + s * 10]); g.fill(); }
     }
     // runways + airports
-    drawRunways(g, ctx.nav, view, FC.green, 4);
-    for (const a of ctx.nav.airports) { view.project(a.x, a.z); text(g, a.icao, view.px + 26, view.py - 20, FC.green, 'left', font(24)); }
+    drawRunways(g, ctx.nav, view, C.green, 4);
+    for (const a of ctx.nav.airports) { view.project(a.x, a.z); text(g, a.icao, view.px + 26, view.py - 20, C.green, 'left', font(24)); }
     // route
     const sp = steerpoint(ctx.flight, S.x, S.z);
-    g.strokeStyle = FC.white; g.lineWidth = 3; g.beginPath();
+    g.strokeStyle = C.white; g.lineWidth = 3; g.beginPath();
     STEERPOINTS.forEach((p, i) => { view.project(p.x, p.z); if (i) g.lineTo(view.px, view.py); else g.moveTo(view.px, view.py); });
     view.project(STEERPOINTS[0].x, STEERPOINTS[0].z); g.lineTo(view.px, view.py); g.stroke();
     STEERPOINTS.forEach((p, i) => {
       view.project(p.x, p.z);
       g.fillStyle = '#000'; circle(g, view.px, view.py, 11); g.fill(); g.stroke();
-      if (i === sp.i) { g.fillStyle = FC.white; circle(g, view.px, view.py, 6); g.fill(); }
+      if (i === sp.i) { g.fillStyle = C.white; circle(g, view.px, view.py, 6); g.fill(); }
     });
     // tracks
     for (const o of traffic(clockSeconds())) {
       view.project(o.x, o.z); const x = view.px, y = view.py;
       const hostile = o.kind === 'hostile';
-      g.strokeStyle = hostile ? FC.red : o.kind === 'fighter' ? FC.green : FC.yellow; g.lineWidth = 3;
+      g.strokeStyle = hostile ? C.red : o.kind === 'fighter' ? C.green : C.yellow; g.lineWidth = 3;
       if (hostile) { poly(g, [x, y - 13, x + 12, y + 9, x - 12, y + 9]); g.stroke(); }
       else if (o.kind === 'fighter') { circle(g, x, y, 11); g.stroke(); }
       else g.strokeRect(x - 9, y - 9, 18, 18);
@@ -139,12 +141,12 @@ function f16Hsd(env) {
     }
     g.restore();
     // ownship
-    g.strokeStyle = FC.cyan; g.fillStyle = FC.cyan; g.lineWidth = 4;
+    g.strokeStyle = C.cyan; g.fillStyle = C.cyan; g.lineWidth = 4;
     line(g, OX, OY - 26, OX, OY + 22); line(g, OX - 22, OY - 4, OX + 22, OY - 4); line(g, OX - 10, OY + 20, OX + 10, OY + 20);
     // steerpoint readout
     const p = STEERPOINTS[sp.i];
-    text(g, `${pad(Math.round(wrap360(bearingTo(S.x, S.z, p.x, p.z) - S.decl)), 3)}° ${(distTo(S.x, S.z, p.x, p.z) / NM).toFixed(0)}`, 880, 130, FC.green, 'right', font(28));
-    text(g, 'STPT ' + p.n, 120, 130, FC.green, 'left', font(28));
+    text(g, `${pad(Math.round(wrap360(bearingTo(S.x, S.z, p.x, p.z) - S.decl)), 3)}° ${(distTo(S.x, S.z, p.x, p.z) / NM).toFixed(0)}`, 880, 130, C.green, 'right', font(28));
+    text(g, 'STPT ' + p.n, 120, 130, C.green, 'left', font(28));
   };
 }
 
@@ -191,20 +193,21 @@ const EMITTERS = [
   { sym: 'U', x: -5900, z: -17300, lethal: 1 },    // Sutro tower
   { sym: 'A', x: -10300, z: -24400, lethal: 2 },   // headlands (exercise AAA)
 ];
-function f16Rwr(env) {
-  const C = 500, RO = 440;
+/** Also the F-4E 2020's threat ring, all green and without the F-16's button legends. */
+export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
+  const O = 500, RO = 440;
   const frame = env.layer((g) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, 1000, 1000);
-    g.strokeStyle = FC.dim; g.lineWidth = 3;
-    circle(g, C, C, RO); g.stroke();
-    circle(g, C, C, RO * 0.5); g.stroke();
-    g.setLineDash([10, 14]); circle(g, C, C, RO * 0.75); g.stroke(); g.setLineDash([]);
-    g.strokeStyle = FC.green;
+    g.strokeStyle = C.dim; g.lineWidth = 3;
+    circle(g, O, O, RO); g.stroke();
+    circle(g, O, O, RO * 0.5); g.stroke();
+    g.setLineDash([10, 14]); circle(g, O, O, RO * 0.75); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = C.green;
     for (let a = 0; a < 360; a += 30) {
       const s = Math.sin(a * DEG), c = Math.cos(a * DEG), l = a % 90 === 0 ? 34 : 20;
-      line(g, C + s * RO, C - c * RO, C + s * (RO - l), C - c * (RO - l));
+      line(g, O + s * RO, O - c * RO, O + s * (RO - l), O - c * (RO - l));
     }
-    line(g, C - 18, C, C + 18, C); line(g, C, C - 18, C, C + 18);
+    line(g, O - 18, O, O + 18, O); line(g, O, O - 18, O, O + 18);
   });
   return (g, S) => {
     frame.blit(g);
@@ -220,26 +223,27 @@ function f16Rwr(env) {
       if (e.d > 60) continue;
       const rel = wrap180(bearingTo(S.x, S.z, e.x, e.z) - S.hdg) * DEG;
       let r = clamp(RO * (e.lethal >= 2 ? 0.3 : 0.55) + e.d * 5, 60, RO - 40);
-      let x = C + Math.sin(rel) * r, y = C - Math.cos(rel) * r;
+      let x = O + Math.sin(rel) * r, y = O - Math.cos(rel) * r;
       for (let k = 0; k < 6 && placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 70); k++) {
-        r = r > 200 ? r - 70 : r + 70; x = C + Math.sin(rel) * r; y = C - Math.cos(rel) * r;
+        r = r > 200 ? r - 70 : r + 70; x = O + Math.sin(rel) * r; y = O - Math.cos(rel) * r;
       }
       placed.push([x, y]);
-      const col = e.lethal >= 3 ? FC.red : FC.green;
+      const col = e.lethal >= 3 ? C.red : C.green;
       text(g, e.sym, x, y + 16, col, 'center', font(48));
       g.strokeStyle = col; g.lineWidth = 3.5;
       if (e.air) poly(g, [x - 24, y - 26, x, y - 44, x + 24, y - 26], false), g.stroke();
       if (e === pri && (reducedFlash() || Math.floor(t * 2) % 2 === 0)) { poly(g, [x, y - 50, x + 44, y, x, y + 50, x - 44, y]); g.stroke(); }
     }
-    text(g, 'PRI', 70, 970, FC.green, 'left', font(34));
-    text(g, 'SEARCH', 930, 970, FC.green, 'right', font(34));
+    if (!legends) return;
+    text(g, 'PRI', 70, 970, C.green, 'left', font(34));
+    text(g, 'SEARCH', 930, 970, C.green, 'right', font(34));
   };
 }
 
 export const F16 = {
   'f16.hud': { vw: 1140, vh: 1000, size: 1024, transparent: true, create: (env) => createHud(env, 'f16') },
   'f16.mfd.left': { vw: 1000, vh: 1000, size: 512, create: f16Fcr },
-  'f16.mfd.right': { vw: 1000, vh: 1000, size: 512, hz: 10, create: f16Hsd },
+  'f16.mfd.right': { vw: 1000, vh: 1000, size: 512, hz: 10, create: (env) => f16Hsd(env) },
   'f16.ded': { vw: 1000, vh: 372, size: 512, hz: 4, create: f16Ded },
-  'f16.rwr': { vw: 1000, vh: 1000, size: 512, hz: 10, create: f16Rwr },
+  'f16.rwr': { vw: 1000, vh: 1000, size: 512, hz: 10, create: (env) => f16Rwr(env) },
 };

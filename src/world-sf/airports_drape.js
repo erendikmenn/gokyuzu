@@ -52,19 +52,47 @@ export class Draper {
 }
 
 const EPS = 0.03;
+const CLOSE = 0.004;   // m; pavement and paint: the paint lies 2 cm above the runway (airports_ground.js LAYERS)
 
-/** Finest terrain height level seen so far on a 6×6 grid over a square (centre cx, cz, half size r), as a string that
- *  changes only when finer heights than ever before arrive under a grid point (`seen`: the per-point maxima, updated);
+/** Room for levelSignature's maxima: grid points at most 400 m apart, so that none of the finest tiles (512 m) lies between
+ *  them (with 6×6 points one that came last went unseen, and paint and runway kept its old heights). */
+export const levelsSeen = (r) => new Int8Array(Math.max(6, Math.ceil((2 * r) / 400)) ** 2).fill(-1);
+
+/** Finest terrain height level seen so far on a grid over a square (centre cx, cz, half size r), as a string that
+ *  changes only when finer heights than ever before arrive under a grid point (`seen`: levelsSeen(r), updated);
  *  '' when the terrain cannot tell (then the caller re-drapes on its timer as before). */
 export function levelSignature(terrain, cx, cz, r, seen) {
-  if (!terrain || !terrain.levelAt) return '';
+  if (!terrain || !terrain.exactLevelAt) return '';
+  const n = Math.sqrt(seen.length);
   let sig = '';
-  for (let j = 0, k = 0; j < 6; j++) for (let i = 0; i < 6; i++, k++) {
-    const lv = terrain.levelAt(cx - r + (2 * r * (i + 0.5)) / 6, cz - r + (2 * r * (j + 0.5)) / 6);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+    const lv = terrain.exactLevelAt(cx - r + (2 * r * (i + 0.5)) / n, cz - r + (2 * r * (j + 0.5)) / n);
     if (lv > seen[k]) seen[k] = lv;
     sig += String.fromCharCode(66 + seen[k]);
   }
   return sig;
+}
+
+/** The airport whose pavement gets this frame's height samples: the nearest one in range with something to do. A quiet one
+ *  passes its turn on: at two runway ends (LTBJ 16L, LTFC 05) the middle of the neighbouring field is the nearer one. */
+export function nextToDrape(airports, x, z, dt, terrain) {
+  const near = [];
+  for (const apt of airports) {
+    if (!apt.draper) continue;
+    const r = apt.meta.radius || 3000, d = Math.hypot(x - apt.meta.origin[0], z - apt.meta.origin[1]);
+    if (d < r + 7000) { near.push([d, apt, r]); apt.drapeDue -= dt; }
+  }
+  if (near.length > 1) near.sort((a, b) => a[0] - b[0]);
+  for (const [, apt, r] of near) {
+    if (apt.draper.busy) return apt;
+    if (apt.drapeDue > 0) continue;
+    // a new pass only when the terrain under the airport changed level since the last quiet pass (it used to re-drape every
+    // 6 s forever), or the last pass still moved something
+    const sig = levelSignature(terrain, apt.meta.origin[0], apt.meta.origin[1], r, apt.drapeSeen ||= levelsSeen(r));
+    if (!sig || sig !== apt.drapeSig || apt.drapeMoved) { apt.drapeSigNext = sig; return apt; }
+    apt.drapeDue = 1.0;
+  }
+  return null;
 }
 
 /** Pavement / paint mesh: positions x,z are relative to `origin`, y = ground + off. */
@@ -76,9 +104,16 @@ export function meshJob(mesh, origin, off) {
   return {
     n: pos.count,
     sample(i) { s[0] = a[3 * i] + ox; s[1] = a[3 * i + 2] + oz; return s; },
-    apply(i, h) { const y = h + off; if (Math.abs(a[3 * i + 1] - y) > EPS) { a[3 * i + 1] = y; return true; } return false; },
+    apply(i, h) { const y = h + off; if (Math.abs(a[3 * i + 1] - y) > CLOSE) { a[3 * i + 1] = y; return true; } return false; },
     done() { pos.needsUpdate = true; mesh.geometry.computeBoundingSphere(); },
   };
+}
+
+/** Fence strip: bottom and top vertices in turn. */
+export function fenceJob(mesh, origin, height) {
+  const job = meshJob(mesh, origin, 0), a = mesh.geometry.attributes.position.array;
+  job.apply = (i, h) => { const y = h + (i & 1 ? height : 0); if (Math.abs(a[3 * i + 1] - y) > EPS) { a[3 * i + 1] = y; return true; } return false; };
+  return job;
 }
 
 /** Instanced light sprites: iPos (x, y, z) with per-light height rule. */
@@ -103,16 +138,16 @@ export function lightsJob(mesh, origin, heights, modes, isWater) {
 }
 
 const _m = new THREE.Matrix4();
-/** InstancedMesh whose instances sit on the ground (+dy): re-grounds the matrix translation. */
+/** InstancedMesh whose instances sit on the ground (+dy): re-grounds the matrix translation (NearInstances: of all of them). */
 export function instancedJob(im, origin, dy = 0) {
   const [ox, oz] = origin;
-  const arr = im.instanceMatrix.array;
+  const arr = im.all || im.instanceMatrix.array;
   const s = [0, 0];
   return {
-    n: im.count,
+    n: im.all ? im.all.length / 16 : im.count,
     sample(i) { s[0] = arr[16 * i + 12] + ox; s[1] = arr[16 * i + 14] + oz; return s; },
     apply(i, h) { const y = h + dy; if (Math.abs(arr[16 * i + 13] - y) > EPS) { arr[16 * i + 13] = y; return true; } return false; },
-    done() { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); },
+    done() { if (im.all) im.touched(); else { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); } },
   };
 }
 

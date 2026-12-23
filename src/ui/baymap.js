@@ -39,7 +39,7 @@ const CSS_PLANE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v
  * Menu map card. opts: { spawns, onSelect(id), onHover(id|null), map (another map's registry entry), runways (Promise) }.
  * Returns { el, setSelected(id), setHover(id) }.
  */
-export function createSpawnMap({ spawns = [], onSelect = () => {}, map = null, runways = null } = {}) {
+export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map = null, runways = null } = {}) {
   const other = map && map.id !== 'sf';
   const root = el('div', 'gkm-map');
   const inner = el('div', 'gkm-map-in', root);
@@ -56,6 +56,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, map = null, r
   const capT = el('span', null, cap, '');
   el('span', 'gkm-map-n', cap, 'K ↑');
   let meta = null, selected = null, hover = null;
+  let destination = '', routeLine;
   const mk = new Map();
 
   const pct = (x, z) => [((x - meta.minX) / (meta.maxX - meta.minX)) * 100, ((z - meta.minZ) / (meta.maxZ - meta.minZ)) * 100];
@@ -66,10 +67,32 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, map = null, r
     l.setAttribute('class', cls);
     l.setAttribute('vector-effect', 'non-scaling-stroke');
     svg.appendChild(l);
+    return l;
   }
 
   function build(rw) {
     svg.setAttribute('viewBox', `${meta.minX} ${meta.minZ} ${meta.maxX - meta.minX} ${meta.maxZ - meta.minZ}`);
+    if (map?.cities && onCity) {
+      // At regional scale a runway would cover less than two pixels. One selectable
+      // marker per city keeps every entry reachable and the route direction legible.
+      routeLine = line([0, 0], [0, 0], 'gkm-route-line');
+      for (const city of map.cities) {
+        const [px, py] = pct(city.x, city.z);
+        const b = el('button', 'gkm-region-point', markers);
+        b.type = 'button';
+        b.title = city.name + ' kalkış noktaları';
+        b.setAttribute('aria-label', b.title);
+        b.style.left = px+'%';
+        b.style.top = py+'%';
+        b.classList.toggle('east', px > 70);
+        b.classList.toggle('minor', !!city.minor);   // (named when chosen or pointed at: eighty names do not fit)
+        el('span', null, b, city.name);
+        b.addEventListener('click', () => onCity(city.id));
+        mk.set(city.id, b);
+      }
+      refresh();
+      return;
+    }
     for (const b of other ? map.bridges || [] : BRIDGES) line(b.a, b.b, 'gkm-map-bridge');
     for (const a of (rw && rw.airports) || []) {
       for (const r of a.runways || []) {
@@ -122,6 +145,20 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, map = null, r
   }
 
   function refresh() {
+    if (routeLine) {
+      const start = spawns.find(s => s.id === selected);
+      const from = map.cities.find(c => c.id === start?.city);
+      const to = map.cities.find(c => c.id === destination);
+      routeLine.style.display = from && to ? '' : 'none';
+      if (from && to) {
+        for (const [k, v] of Object.entries({ x1: from.x, y1: from.z, x2: to.x, y2: to.z })) routeLine.setAttribute(k, v);
+      }
+      for (const [id, b] of mk) {
+        b.setAttribute('aria-pressed', String(id === from?.id));
+        b.classList.toggle('arrival', id === destination);
+      }
+      return;
+    }
     for (const [id, b] of mk) {
       b.classList.toggle('sel', id === selected);
       b.classList.toggle('hov', id === hover && id !== selected);
@@ -141,12 +178,30 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, map = null, r
 
   return {
     el: root,
-    setSelected(id) { selected = id; refresh(); },
+    setSelected(id, target = '') { selected = id; destination = target; refresh(); },
     setHover(id) { hover = id; refresh(); },
   };
 }
 
 export const SPAWN_MAP_CSS = `
+.gkm-route-line { stroke: #ffcb89; stroke-width: 1.8; stroke-dasharray: 5 3; stroke-linecap: round; }
+.gkm .gkm-region-point { position: absolute; z-index: 1; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 25px; height: 25px; padding: 0; border: 0; background: none; cursor: pointer; color: white; }
+.gkm-region-point::before { content: ''; width: 7px; height: 7px; background: #c8d5e6; border: 2px solid #111e32; border-radius: 50%; }
+.gkm-region-point span { position: absolute; left: 23px; top: 50%; transform: translateY(-50%); white-space: nowrap;
+  background: rgba(6,16,29,.85); border-radius: 4px; padding: 2px 4px; font: 700 max(10px, calc(12 * var(--u1))) var(--gk-sans); }
+.gkm-region-point.east span { left: auto; right: 23px; }
+.gkm .gkm-region-point.minor { width: 14px; height: 14px; z-index: 0; }
+.gkm-region-point.minor::before { width: 5px; height: 5px; border-width: 1px; }
+.gkm-region-point.minor span { display: none; left: 15px; }
+.gkm-region-point.minor.east span { left: auto; right: 15px; }
+.gkm-region-point.minor:hover, .gkm-region-point.minor:focus-visible, .gkm-region-point.minor.arrival, .gkm-region-point.minor[aria-pressed=true] { z-index: 2; }
+.gkm-region-point.minor:hover span, .gkm-region-point.minor:focus-visible span, .gkm-region-point.minor.arrival span, .gkm-region-point.minor[aria-pressed=true] span { display: block; }
+.gkm-region-point[aria-pressed=true]::before { background: #ff9b59; box-shadow: 0 0 0 2px #ff9b59; }
+.gkm-region-point[aria-pressed=true] span { color: #ffb47d; }
+.gkm-region-point.arrival::before { background: #5cf2c8; box-shadow: 0 0 0 2px #5cf2c8; }
+.gkm-region-point.arrival span { color: #5cf2c8; }
+.gkm-region-point:hover span { background: #202e46; }
 .gkm-map { position: relative; width: min(100%, calc(360 * var(--u1))); border-radius: calc(18 * var(--u1)); overflow: hidden;
   background: rgba(6, 12, 24, .82); border: 1px solid rgba(170, 205, 255, .16);
   -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);

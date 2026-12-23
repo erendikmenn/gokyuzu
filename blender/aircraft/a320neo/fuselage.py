@@ -18,7 +18,7 @@ def station_grid():
         np.arange(3.6, 6.4, 0.10 / D),
         np.arange(6.4, 26.0, 0.32 / D),
         np.arange(26.0, 37.2, 0.14 / D),
-        [4.40, 37.28, 37.36, 37.43, LY.S_END],
+        [4.40, LY.FUS_SPLIT, 37.28, 37.36, 37.43, LY.S_END],
     ]
     return np.unique(np.round(s, 4))
 
@@ -42,15 +42,12 @@ def build_skin(s_lo, s_hi, name, col, mat, pole=False):
     P = skin_points(s_arr, th)
     N, M, _ = P.shape
     verts = P.reshape(-1, 3).tolist()
-    faces, luv = [], []
-    u = s_arr / LY.L_FUS
-    v = np.linspace(0, 1, M + 1)
+    faces = []
     for i in range(N - 1):
         for j in range(M):
             j2 = (j + 1) % M
             a, b, c, d = i * M + j, i * M + j2, (i + 1) * M + j2, (i + 1) * M + j
             faces.append((a, b, c, d))
-            luv += [(u[i], v[j]), (u[i], v[j + 1]), (u[i + 1], v[j + 1]), (u[i + 1], v[j])]
     if pole:
         top, bot, hw = LY.prof(0.0)
         tip = [0.0, geo.S_CG - 0.0, float(0.5 * (top + bot))]
@@ -59,33 +56,45 @@ def build_skin(s_lo, s_hi, name, col, mat, pole=False):
         for j in range(M):
             j2 = (j + 1) % M
             faces.append((pi, j2, j))
-            luv += [(0.0, (v[j] + v[j + 1]) / 2), (u[0], v[j + 1]), (u[0], v[j])]
-    obj = geo.mesh_object(name, np.array(verts), faces, col=col, mat=mat, loop_uvs=np.array(luv))
+    obj = geo.mesh_object(name, np.array(verts), faces, col=col, mat=mat, loop_uvs=np.zeros((sum(map(len, faces)), 2)))   # (fuselage_uv)
     geo.orient_outward(obj, P)
     return obj
 
 
-def window_cutter(name, params, col, depth=0.12, expand=0.0, samples=24):
-    """Closed prism around a window polygon given in (s, th) parameter space."""
-    pts = []
-    n = len(params)
-    for k in range(n):
-        s0, t0 = params[k]
-        s1, t1 = params[(k + 1) % n]
-        for t in np.linspace(0, 1, samples, endpoint=False):
-            pts.append((s0 + (s1 - s0) * t, t0 + (t1 - t0) * t))
-    pts = np.array(pts)
-    if expand:
-        c = pts.mean(0)
-        d = pts - c
-        # expand in metric-ish units: s in meters, th scaled by local radius
-        pts = c + d * (1 + expand)
-    y, z = LY.surface(pts[:, 0], pts[:, 1])
-    P = np.stack([y, geo.S_CG - pts[:, 0], z], -1)
-    Nrm = LY.normal(pts[:, 0], pts[:, 1])
-    outer = P + Nrm * depth
-    inner = P - Nrm * depth
-    m = len(P)
+def skin_at(prm, lift=0.0):
+    """Points on the fuselage surface for (n, 2) parameters (s, theta), `lift` metres outward."""
+    y, z = LY.surface(prm[:, 0], prm[:, 1])
+    return np.stack([y, geo.S_CG - prm[:, 0], z], 1) + LY.normal(prm[:, 0], prm[:, 1]) * np.reshape(lift, (-1, 1))
+
+
+def face_outward(o):
+    """Turn the faces of a strip or patch lying on the fuselage outward."""
+    me = o.data
+    me.update()
+    nrm, cen = np.zeros(len(me.polygons) * 3), np.zeros(len(me.polygons) * 3)
+    me.polygons.foreach_get('normal', nrm)
+    me.polygons.foreach_get('center', cen)
+    s, th = param_of_points(cen.reshape(-1, 3))
+    if np.sum(nrm.reshape(-1, 3) * LY.normal(s, th)) < 0:
+        geo.flip_normals(o)
+    return o
+
+
+def surface_normals(obj):
+    """Analytic normals for the skin: the cuts leave long thin triangles, which averaged face normals would show as dents."""
+    me = obj.data
+    co = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get('co', co)
+    s, th = param_of_points(co.reshape(-1, 3))
+    n = LY.normal(np.clip(s, 0.004, LY.S_END - 0.002), th)
+    n[s < 0.004] = (0, 1, 0)
+    me.normals_split_custom_set_from_vertices(n.tolist())
+
+
+def window_cutter(name, outline, col, depth=0.12):
+    """Closed prism around a window outline given in (s, th) parameter space."""
+    outer, inner = skin_at(outline, depth), skin_at(outline, -depth)
+    m = len(outer)
     verts = np.vstack([outer, inner, outer.mean(0, keepdims=True), inner.mean(0, keepdims=True)])
     co, ci = 2 * m, 2 * m + 1
     faces = []
@@ -105,40 +114,59 @@ def window_cutter(name, params, col, depth=0.12, expand=0.0, samples=24):
     return o
 
 
-def window_pane(name, params, col, mat, inset=0.012, grow=0.018, nu=10, nv=10):
-    """Glass pane following the fuselage surface, slightly inside the skin, a little larger than the hole."""
-    q = np.array(params, float)
-    if len(q) != 4:
-        raise ValueError('pane needs 4 corners')
-    c = q.mean(0)
-    # grow the quad in parameter space (convert th to meters with the local radius ~1.5 m)
-    scale = np.array([1.0, 1.0 / 1.5])
-    d = (q - c) / scale
-    dn = d / np.linalg.norm(d, axis=1, keepdims=True)
-    q = c + (d + dn * grow) * scale
-    uu, vv = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv), indexing='ij')
-    # bilinear: corners 0,1,2,3 in order
-    p = ((1 - uu)[..., None] * (1 - vv)[..., None] * q[0] + uu[..., None] * (1 - vv)[..., None] * q[1]
-         + uu[..., None] * vv[..., None] * q[2] + (1 - uu)[..., None] * vv[..., None] * q[3])
-    y, z = LY.surface(p[..., 0], p[..., 1])
-    P = np.stack([y, geo.S_CG - p[..., 0], z], -1)
-    Nrm = LY.normal(p[..., 0], p[..., 1])
-    P = P - Nrm * inset
-    verts = P.reshape(-1, 3)
-    faces, luv = [], []
-    for i in range(nu - 1):
-        for j in range(nv - 1):
-            a, b, cc, d_ = i * nv + j, (i + 1) * nv + j, (i + 1) * nv + j + 1, i * nv + j + 1
-            faces.append((a, b, cc, d_))
-            luv += [(uu[i, j], vv[i, j]), (uu[i + 1, j], vv[i + 1, j]), (uu[i + 1, j + 1], vv[i + 1, j + 1]), (uu[i, j + 1], vv[i, j + 1])]
-    o = geo.mesh_object(name, verts, faces, col=col, mat=mat, loop_uvs=np.array(luv))
-    # orient outward: compare with surface normal
-    o.data.update()
-    nrm = np.zeros(len(o.data.polygons) * 3)
-    o.data.polygons.foreach_get('normal', nrm)
-    if np.einsum('ij,ij->i', nrm.reshape(-1, 3), Nrm[:-1, :-1].reshape(-1, 3)).sum() < 0:
-        geo.flip_normals(o)
+def window_patch(name, outline, col, mat, lift, rings=(1.0, 0.62, 0.3)):
+    """Surface patch inside an outline: rings shrinking to the middle, following the fuselage."""
+    mid = outline.mean(0)
+    m = len(outline)
+    P = [skin_at(mid + (outline - mid) * k, lift) for k in rings] + [skin_at(mid[None], lift)]
+    faces = [(i * m + k, i * m + (k + 1) % m, (i + 1) * m + (k + 1) % m, (i + 1) * m + k)
+             for i in range(len(rings) - 1) for k in range(m)]
+    faces += [((len(rings) - 1) * m + k, (len(rings) - 1) * m + (k + 1) % m, len(rings) * m) for k in range(m)]
+    n = sum(len(f) for f in faces)
+    return face_outward(geo.mesh_object(name, np.vstack(P), faces, col=col, mat=mat, loop_uvs=np.zeros((n, 2))))
+
+
+def cabin_glow(col):
+    """The lit cabin behind the windows at night: the open part of every pane, a little above the painted one. Each has its own
+    brightness (reading lights, screens), the lower edge is darker. Drawn by night only (src/aircraft/a320neo/model.js)."""
+    rnd = np.random.default_rng(7)
+    V, F, C = [], [], []
+    for (s, side), shut in LY.BLINDS.items():
+        if shut > 0.9:
+            continue
+        h = (LY.WIN_H - 0.05) * (1 - shut)
+        z = LY.WIN_Z - (LY.WIN_H - 0.05) / 2 + h / 2
+        t = np.linspace(0, 2 * math.pi, 12, endpoint=False) + math.pi / 12
+        c, k = np.cos(t), np.sin(t)
+        r = (np.abs(c) ** 3 + np.abs(k) ** 3) ** (-1 / 3)
+        out = np.array([(s + (LY.WIN_W / 2 - 0.022) * a, LY.theta_at(s, z + h / 2 * b, side)) for a, b in zip(c * r, k * r)])
+        P = np.vstack([skin_at(out, 0.004), skin_at(out.mean(0)[None], 0.004)])
+        level = float(rnd.choice([0.45, 0.7, 0.85, 1.0]))
+        n = len(V)
+        V.extend(P)
+        F.extend((n + i, n + (i + 1) % 12, n + 12) for i in range(12))
+        C.extend([level * (0.72 + 0.28 * b) for b in np.r_[k * r, 0]])
+    o = face_outward(geo.mesh_object('cabin_glow', np.array(V), F, col=col, mat=geo.principled('cabin_glow', color=(1, 1, 1), vc=True),
+                                     loop_uvs=np.zeros((3 * len(F), 2))))
+    lay = o.data.color_attributes.new('Color', 'BYTE_COLOR', 'POINT')
+    lay.data.foreach_set('color', np.repeat(np.array(C, np.float32), 4) * np.tile((1.0, 0.80, 0.52, 0.0), len(C)) + np.tile((0.0, 0.0, 0.0, 1.0), len(C)))
     return o
+
+
+PANE_DEPTH = 0.014         # glass behind the skin
+
+
+def flat_pane_normals(glass, ranges, flat=0.75):
+    """Each pane is nearly flat glass: bend its normals towards their mean, so that it mirrors one piece of sky."""
+    me = glass.data
+    co = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get('co', co)
+    n = LY.normal(*param_of_points(co.reshape(-1, 3)))
+    for a, b in ranges:
+        mean = n[a:b].mean(0)
+        n[a:b] = n[a:b] * (1 - flat) + mean / np.linalg.norm(mean) * flat
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    me.normals_split_custom_set_from_vertices(n.tolist())
 
 
 def build(col, mat_skin, mat_glass, cut_windows=True):
@@ -149,15 +177,10 @@ def build(col, mat_skin, mat_glass, cut_windows=True):
     if cut_windows:
         cutters = []
         for side in (1, -1):
-            for wname in ('ws', 'slide', 'fixed'):
-                prm = LY.ck_window_params(wname, side)
-                if side < 0:
-                    prm = prm[::-1]
-                cutters.append(window_cutter(f'cut_{wname}_{side}', prm, col))
-                pp = LY.ck_window_params(wname, side)
-                if side < 0:
-                    pp = [pp[1], pp[0], pp[3], pp[2]]
-                panes.append(window_pane(f'glass_{wname}_{"R" if side > 0 else "L"}', pp, col, mat_glass))
+            for wname in LY.CK_WINDOWS:
+                cutters.append(window_cutter(f'cut_{wname}_{side}', LY.ck_window_outline(wname, side), col))
+                panes.append(window_patch(f'glass_{wname}_{"R" if side > 0 else "L"}', LY.ck_window_outline(wname, side, 0.003),
+                                          col, mat_glass, -PANE_DEPTH))
         cut = geo.join(cutters, 'cutters')
         geo.boolean(nose, cut, 'DIFFERENCE', 'EXACT')
         bpy.data.objects.remove(cut, do_unlink=True)
@@ -171,55 +194,20 @@ def build(col, mat_skin, mat_glass, cut_windows=True):
     bm.free()
     skin.data.polygons.foreach_set('use_smooth', np.ones(len(skin.data.polygons), dtype=bool))
     skin.data.update()
+    ends = np.r_[0, np.cumsum([len(p.data.vertices) for p in panes])].astype(int)
     glass = geo.join(panes, 'cockpit_glass') if panes else None
+    if glass:
+        flat_pane_normals(glass, list(zip(ends[:-1], ends[1:])))
     return skin, glass
 
 
 # ------------------------------------------------------------------------------------------------ belly fairing
 
-BF_S0, BF_S1 = 10.6, 23.9
-BF_N = 40
-
-
-def bf_n():
-    return geo.NS(BF_N, 12)
-
-
-def _bf_env(s):
-    t = (np.asarray(s, float) - BF_S0) / (BF_S1 - BF_S0)
-    return geo.smoothstep(0.0, 0.22, t) * (1 - geo.smoothstep(0.62, 1.0, t))
+BF_S0, BF_S1 = LY.BF_S0, LY.BF_S1
 
 
 def belly_half(s):
-    """Half cross-section of the belly fairing at station s: (y, z) from the upper join to the bottom centre."""
-    top, bot, hw = LY.prof(s)
-    ek = float(_bf_env(s))
-    wmax = hw + 0.24 * ek                 # max half width (~2.2 m at the wing root, AC front view)
-    zb = -2.07 - 0.13 * ek                # flat bottom ~0.13 m below the fuselage
-    zj = -0.62                            # upper join on the fuselage side
-    th_j = math.acos(np.clip(zj / 2.07, -1, 1))
-    yj = float(LY.surface(s, th_j)[0]) - 0.03
-    pts = []
-    n_ = bf_n()
-    for u in np.linspace(0, 1, n_):
-        if u < 0.5:
-            a = u / 0.5 * (math.pi / 2)
-            y = yj + (wmax - yj) * math.sin(a)
-            z = zj - (zj + 1.35) * (1 - math.cos(a))
-        else:
-            a = (u - 0.5) / 0.5 * (math.pi / 2)
-            y = wmax * math.cos(a) ** 0.55
-            z = -1.35 + (zb + 1.35) * math.sin(a)
-        pts.append((y, z))
-    pts = np.array(pts)
-    th = np.linspace(th_j, math.pi, n_)
-    fy, fz = LY.surface(np.full(n_, s), th)
-    zc = 0.5 * (top + bot)
-    fy = fy * 0.985                                # fallback shape just inside the skin (ends dive under it)
-    fz = zc + (fz - zc) * 0.985
-    y = fy + (pts[:, 0] - fy) * ek
-    z = fz + (pts[:, 1] - fz) * ek
-    return y, z
+    return LY.belly_half(s, geo.NS(LY.BF_N, 12))
 
 
 def belly_z(s, y):
@@ -252,21 +240,23 @@ def belly_fairing(col, mat):
 
 
 def apu_exhaust(col, mat_dark, mat_metal):
+    """Exhaust duct in the open end of the tail cone: metal lip from the skin edge inwards, duct, dark end."""
     s = LY.S_END
     top, bot, hw = LY.prof(s)
     zc = 0.5 * (top + bot)
     a = 0.5 * (top - bot)
-    prof = [(0.0, 1.0), (-0.25, 0.9), (-0.5, 0.8)]
     th = np.linspace(0, 2 * math.pi, 32, endpoint=False)
-    rings = []
-    for t, k in prof:
-        ss = s + t   # t negative -> forward (inside)
-        ring = np.stack([hw * k * np.sin(th) * 0.97, np.full_like(th, geo.S_CG - ss), zc + a * k * np.cos(th) * 0.97], 1)
-        rings.append(ring)
-    P = np.array(rings)
-    tube = geo.grid_mesh('apu_exhaust', P, closed=True, col=col, mat=mat_metal, cap1=True, auto_orient=False)
-    geo.flip_normals(tube)   # visible from inside the opening
-    return tube
+
+    def ring(t, k):          # t < 0: forward, inside the cone
+        return np.stack([hw * k * np.sin(th), np.full_like(th, geo.S_CG - (s + t)), zc + a * k * np.cos(th)], 1)
+    P = np.array([ring(t, k) for t, k in [(0.0, 1.0), (0.0, 0.90), (-0.25, 0.86), (-0.5, 0.78)]])
+    tube = geo.grid_mesh('apu_duct', P, closed=True, col=col, mat=mat_metal, sharp_rows=(1,), auto_orient=False)
+    end = geo.mesh_object('apu_end', P[-1], [tuple(range(len(th)))], col=col, smooth=False, mat=mat_dark)
+    if end.data.polygons[0].normal.y > 0:        # faces aft (-Y)
+        geo.flip_normals(end)
+    rows = np.repeat(np.array([0.33, 0.14, 0.06]), len(th))[:, None] * (1.0, 0.94, 0.88)      # bare metal at the lip, soot inside
+    geo.tint(tube, rows)
+    return geo.join([tube, end], 'apu_exhaust')
 
 
 def param_of_points(co):
@@ -285,99 +275,50 @@ def param_of_points(co):
 
 
 def fuselage_uv(obj):
-    """Recompute the skin UVs analytically after booleans (u = s / L, v = theta / 2pi, seam-safe per face)."""
+    """UVs in the two rows of the fuselage sheet (layout.fus_uv), computed from the points after the booleans."""
     me = obj.data
     co = np.zeros(len(me.vertices) * 3)
     me.vertices.foreach_get('co', co)
-    co = co.reshape(-1, 3)
     M = np.array(obj.matrix_world)
-    co = co @ M[:3, :3].T + M[:3, 3]
-    s, th = param_of_points(co)
-    u = s / LY.L_FUS
-    v = th / (2 * math.pi)
-    li = np.zeros(len(me.loops), dtype=np.int32)
-    me.loops.foreach_get('vertex_index', li)
-    ls = np.zeros(len(me.polygons), dtype=np.int32)
-    lt = np.zeros(len(me.polygons), dtype=np.int32)
-    me.polygons.foreach_get('loop_start', ls)
+    s, th = param_of_points(co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3])
+    phi = np.where(th > math.pi, th - 2 * math.pi, th)
+    vi, lt = np.zeros(len(me.loops), dtype=np.int32), np.zeros(len(me.polygons), dtype=np.int32)
+    me.loops.foreach_get('vertex_index', vi)
     me.polygons.foreach_get('loop_total', lt)
-    uv = np.stack([u[li], v[li]], 1)
-    # seam: faces with loops on both sides of v = 0/1 -> lift the small ones by +1
-    for f in range(len(ls)):
-        a, n = ls[f], lt[f]
-        vv = uv[a:a + n, 1]
-        if vv.max() - vv.min() > 0.5:
-            vv[vv < 0.5] += 1.0
-            uv[a:a + n, 1] = vv
-    # nose pole: the tip vertex has undefined theta -> use the face's mean v
-    tip = s < 0.004
-    if tip.any():
-        for f in range(len(ls)):
-            a, n = ls[f], lt[f]
-            idx = li[a:a + n]
-            if tip[idx].any():
-                others = uv[a:a + n, 1][~tip[idx]]
-                if len(others):
-                    uv[a:a + n, 1][tip[idx]] = others.mean()
-    me.uv_layers[0].data.foreach_set('uv', uv.astype(np.float32).ravel())
+    face = np.repeat(np.arange(len(lt)), lt)
+    mean = lambda q: (np.bincount(face, q) / lt)[face]
+    s, phi, tip = s[vi], phi[vi], s[vi] < 0.004
+    # a vertex on the bottom centre line belongs to the side its face is on; the nose tip has no angle of its own
+    edge = np.abs(phi) > math.pi - 1e-3
+    side = np.sign(np.bincount(face, np.where(edge | tip, 0.0, phi)))[face]
+    phi = np.where(edge, side * math.pi, phi)
+    n = np.maximum(np.bincount(face, ~tip), 1)
+    phi = np.where(tip, (np.bincount(face, np.where(tip, 0.0, phi)) / n)[face], phi)
+    u, v = LY.fus_uv(s, phi, mean(s) > LY.FUS_SPLIT)
+    me.uv_layers[0].data.foreach_set('uv', np.stack([u, v], 1).astype(np.float32).ravel())
 
 
-def _offset_polygon(P, d):
-    """Outward offset of a convex polygon P (n,2) by d (counter-clockwise or clockwise handled)."""
-    n = len(P)
-    area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
-    sgn = 1.0 if area > 0 else -1.0
-    lines = []
-    for k in range(n):
-        a, b = P[k], P[(k + 1) % n]
-        e = (b - a) / np.linalg.norm(b - a)
-        nrm = np.array([e[1], -e[0]]) * sgn          # outward normal
-        lines.append((a + nrm * d, e))
-    out = []
-    for k in range(n):
-        (p1, e1), (p2, e2) = lines[k - 1], lines[k]
-        A = np.array([e1, -e2]).T
-        t = np.linalg.solve(A, p2 - p1)
-        out.append(p1 + e1 * t[0])
-    return np.array(out)
+# section through the edge of a cockpit window: (metres outside the opening, lift off the skin). Windscreens sit in a bare metal
+# retainer, the side windows in a rubber seal; then the wall down to the pane and the black border printed on the glass.
+WINDOW_EDGE = {
+    'ws': (('retainer', ((0.030, 0.0010), (0.028, 0.0030), (0.004, 0.0034))),
+           ('seal', ((0.004, 0.0034), (-0.003, -0.0100), (-0.020, -0.0125)))),
+    'side': (('seal', ((0.011, 0.0010), (0.003, 0.0034), (-0.003, -0.0100), (-0.030, -0.0125))),),
+}
 
 
-def window_frames(col, mat, width=0.028, lift=0.0025, samples=18):
-    """Dark painted frame rings around the cockpit openings as real geometry (crisp at any distance)."""
-    rings = []
+def window_frames(col, mat_seal, mat_retainer):
+    """Edges of the six cockpit windows as geometry (crisp at any distance). In the stand-in, whose skin is not cut, the windows are
+    plain dark panes 2 cm above the coarse skin."""
+    parts = []
     for side in (1, -1):
-        for wn in ('ws', 'slide', 'fixed'):
-            prm = np.array(LY.ck_window_params(wn, side))
-            R = float(np.mean([np.hypot(*LY.surface(s, t)) for s, t in prm]))
-            Q = np.stack([prm[:, 0], prm[:, 1] * R], 1)
-            Qo = _offset_polygon(Q, width)
-            outer = np.stack([Qo[:, 0], Qo[:, 1] / R], 1)
-            inner_d, outer_d = [], []
-            n = len(prm)
-            for k in range(n):
-                for t in np.linspace(0, 1, samples, endpoint=False):
-                    inner_d.append(prm[k] + (prm[(k + 1) % n] - prm[k]) * t)
-                    outer_d.append(outer[k] + (outer[(k + 1) % n] - outer[k]) * t)
-            inner_d, outer_d = np.array(inner_d), np.array(outer_d)
-            pts = []
-            for arr in (inner_d, outer_d):
-                y, z = LY.surface(arr[:, 0], arr[:, 1])
-                Nn = LY.normal(arr[:, 0], arr[:, 1])
-                pts.append(np.stack([y, geo.S_CG - arr[:, 0], z], 1) + Nn * lift)
-            m = len(inner_d)
-            verts = np.vstack(pts)
-            faces = [(k, (k + 1) % m, m + (k + 1) % m, m + k) for k in range(m)]
-            luv = []
-            for _ in faces:
-                luv += [(0, 0), (1, 0), (1, 1), (0, 1)]
-            o = geo.mesh_object('wframe', verts, faces, col=col, mat=mat, loop_uvs=np.array(luv))
-            # face outward
-            o.data.update()
-            nrm = np.zeros(len(o.data.polygons) * 3)
-            o.data.polygons.foreach_get('normal', nrm)
-            c = verts.mean(0)
-            Nc = LY.normal(np.array([prm[:, 0].mean()]), np.array([prm[:, 1].mean()]))[0]
-            if np.dot(nrm.reshape(-1, 3).sum(0), Nc) < 0:
-                geo.flip_normals(o)
-            rings.append(o)
-    return geo.join(rings, 'cockpit_frames')
+        for wn in LY.CK_WINDOWS:
+            if geo.DETAIL < 0.6:
+                parts.append(window_patch('wframe', LY.ck_window_outline(wn, side, per_edge=3, per_corner=2), col, mat_seal, 0.02,
+                                          rings=(1.0, 0.5)))
+                continue
+            for part, section in WINDOW_EDGE['ws' if wn == 'ws' else 'side']:
+                P = np.array([skin_at(LY.ck_window_outline(wn, side, grow), lift) for grow, lift in section])
+                parts.append(face_outward(geo.grid_mesh('wframe', P, col=col, mat=mat_seal if part == 'seal' else mat_retainer,
+                                                        auto_orient=False)))
+    return geo.join(parts, 'cockpit_frames')

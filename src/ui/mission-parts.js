@@ -10,7 +10,7 @@
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el } from './util.js';
 import { fmtInt } from '../missions/util.js';
-import { AIRCRAFT_SHORT } from '../missions/catalog.js';
+import { acLabel } from '../missions/catalog.js';
 import { trackEvent } from '../core/telemetry.js';
 
 export const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.3l-5.8 3.1 1.2-6.5L2.6 9.4l6.5-.8z"/></svg>';
@@ -187,7 +187,7 @@ export async function showLeaderboard(lb, o) {
       const li = el('li', side === mine && x.rank === meRank ? 'me' : '', list);
       el('i', null, li, String(x.rank));
       el('span', null, li, x.name || 'İsimsiz pilot');
-      if (o.showAc && x.ac) el('u', null, li, AIRCRAFT_SHORT[x.ac] || x.ac);
+      if (o.showAc && x.ac) el('u', null, li, acLabel(x.ac, x.lv));
       el('b', null, li, fmtInt(x.score));
     }
   };
@@ -226,7 +226,7 @@ export async function showLeaderboard(lb, o) {
   const key = `${board}|${day}|${o.score}|${o.stars}|${sec}|${o.ac}`;
   let first = submitted.get(key);
   const fresh = !first;
-  if (fresh) { first = mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, name: saved || undefined, sec }); submitted.set(key, first); }
+  if (fresh) { first = mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, lv: o.lv, name: saved || undefined, sec }); submitted.set(key, first); }
   const res = await first;
   if (fresh && submitted.size > 50) submitted.delete(submitted.keys().next().value);
   if (!res) {   // not accepted / unreachable: the table if it answers, and a manual retry
@@ -265,7 +265,7 @@ export async function showLeaderboard(lb, o) {
     const chk = mod.cleanName ? mod.cleanName(input.value.trim()) : { ok: true, name: input.value.trim() };
     if (!chk.ok || !chk.name) { hint.textContent = 'Bu takma ad kullanılamıyor: harf, rakam, boşluk, _ ve - (en çok 16).'; hint.className = 'bad'; return; }
     send.disabled = true; send.textContent = 'Kaydediliyor…';
-    const r2 = await mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, name: chk.name, sec });
+    const r2 = await mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, lv: o.lv, name: chk.name, sec });
     if (!r2) { send.disabled = false; send.textContent = 'Tekrar dene'; hint.textContent = 'Sıralama şu an ulaşılamıyor.'; hint.className = 'bad'; return; }
     trackEvent('lb', { st: 'name', b: board, d: day ? 1 : undefined, ok: r2.name ? 1 : 0, as: asF });
     submitted.set(key, Promise.resolve(r2));

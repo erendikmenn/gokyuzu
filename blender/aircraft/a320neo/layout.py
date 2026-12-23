@@ -45,8 +45,9 @@ def section_params(s):
     zc = mid
     a_up = top - zc
     a_dn = zc - bot
-    # slightly fuller lower lobe in the nose (radome / nose gear bay) and the belly
-    n_up = 2.0 + 0.30 * np.exp(-((s - 2.4) / 1.5) ** 2)      # fuller cockpit shoulders
+    # slightly fuller lower lobe in the nose (radome / nose gear bay) and the belly; above the widest line a plain ellipse puts
+    # the cockpit window corners within 5 cm of a front-view photograph (A320neo, half width of each corner)
+    n_up = np.full(np.shape(s), 2.0)
     n_dn = 2.0 + 0.22 * np.exp(-((s - 2.5) / 2.0) ** 2)
     return zc, a_up, a_dn, hw, n_up, n_dn
 
@@ -125,6 +126,9 @@ _ws = [6.16, 6.68, 7.21, 7.74, 8.30, 8.84, 9.37, 9.91, 10.45, 10.99, 11.53, 12.0
        24.02, 24.54, 25.06, 25.59, 26.12, 26.64, 27.17, 27.70]
 CABIN_WINDOWS = _ws
 EXIT_WINDOWS = [14.46, 15.31]          # windows in the overwing exit hatches
+_rnd = np.random.default_rng(41)
+# part of each window that its blind covers: painted by textures.py, dark at night (fuselage.cabin_glow)
+BLINDS = {(s, side): float(_rnd.choice([0, 0, 0, 0, 0.3, 0.55, 1.0])) for s in CABIN_WINDOWS + EXIT_WINDOWS for side in (-1, 1)}
 
 # doors: (name, s_center, width, z_bottom, z_top, sides, corner_radius)
 DOORS = [
@@ -137,33 +141,75 @@ DOORS = [
     ('cargo_bulk', 26.29, 0.95, -1.45, -0.55, (1,), 0.08),
 ]
 
-# cockpit windows: corners as ('S', s, z) = side-view point (right side) or ('F', y, z) = front-view point.
-# Polygons listed for the right side; the left side is mirrored.
+# cockpit windows: six separate panes, corners measured on photographs (side: Turkish Airlines TC-LSH, front: A320neo front view;
+# renders/ref/a320neo/SOURCES.md), laid over the profile above (rms 2.4 cm). Windscreens in the front view (y, z), the others in the
+# side view (s, z), each with its corner radius (m); straight edges are straight in that view. The first four corners are the main
+# ones (forward or inner lower, aft or outer lower, upper two back); WINDOW_KINK adds the sliding window's bent lower edge and
+# the cut upper corner of the aft window after the corner of that index.
 CK_WINDOWS = {
-    # windshield: front-view corners (y, z); the outboard edge leans back like the real post
-    'ws': [('F', 0.050, 0.445), ('F', 0.93, 0.415), ('F', 0.745, 0.905), ('F', 0.050, 0.925)],
-    # side windows: side-view corners (s, z) on the right side (AC side view: band z +0.35..+0.90);
-    # ('W', k, dth, ds) = windshield corner k shifted by dth (rad) / ds (m) -> ~9 cm post
-    'slide': [('W', 1, 0.075, 0.015), ('S', 2.62, 0.355), ('S', 2.62, 0.895), ('W', 2, 0.068, 0.02)],
-    'fixed': [('S', 2.69, 0.355), ('S', 3.30, 0.375), ('S', 3.16, 0.895), ('S', 2.69, 0.895)],
+    'ws': [(0.060, 0.402, 0.035), (0.905, 0.408, 0.045), (0.785, 0.880, 0.030), (0.055, 0.848, 0.030)],
+    'slide': [(1.842, 0.408, 0.045), (2.491, 0.322, 0.055), (2.506, 0.880, 0.030), (2.180, 0.878, 0.045)],
+    'fixed': [(2.614, 0.314, 0.040), (3.064, 0.318, 0.060), (2.940, 0.880, 0.040), (2.614, 0.880, 0.045)],
 }
+WINDOW_KINK = {('slide', 0): (2.250, 0.322, 0.16), ('fixed', 1): (3.066, 0.735, 0.050)}
+VIEW_SLOPE = {'ws': 1.36, 'slide': 1.16, 'fixed': 1.16}     # length on the glass per metre of height
 
 
-def ck_corner_param(c, side=1):
-    if c[0] == 'W':
-        s, th = ck_corner_param(CK_WINDOWS['ws'][c[1]], 1)
-        s, th = s + c[3], th + c[2]
-        return s, (th if side > 0 else 2 * math.pi - th)
-    if c[0] == 'S':
-        s, z = c[1], c[2]
-        return s, theta_at(s, z, side)
-    y, z = c[1], c[2]
-    s, th = s_at_front(abs(y), z)
+def _window_param(name, a, z, side=1):
+    s, th = s_at_front(a, z) if name == 'ws' else (a, theta_at(a, z))
     return s, (th if side > 0 else 2 * math.pi - th)
 
 
 def ck_window_params(name, side=1):
-    return [ck_corner_param(c, side) for c in CK_WINDOWS[name]]
+    """The four main corners as (s, theta), sharp."""
+    return [_window_param(name, a, z, side) for a, z, _ in CK_WINDOWS[name]]
+
+
+def ck_window_edge(name, j, k, side=1, count=14):
+    """(count, 2) points (s, theta) along the straight edge from main corner j to k (through a kink between them)."""
+    q = CK_WINDOWS[name]
+    pts = [q[j], q[k]]
+    for (w, i), extra in WINDOW_KINK.items():
+        if w == name and {i, i + 1} == {j, k}:
+            pts.insert(1, extra)
+    pts = np.array([p[:2] for p in pts])
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    t = np.linspace(0, d[-1], count)
+    return np.array([_window_param(name, np.interp(u, d, pts[:, 0]), np.interp(u, d, pts[:, 1]), side) for u in t])
+
+
+def ck_window_outline(name, side=1, grow=0.0, per_edge=5, per_corner=4, seam=None):
+    """Rounded outline as (n, 2) points (s, theta), `grow` metres larger; the same point count whatever `grow` is, so outlines of
+    different size make strips. seam: smallest |y| of a grown windscreen (keeps the pair apart on the centre line)."""
+    q = []
+    for i, c in enumerate(CK_WINDOWS[name]):
+        q.append(c)
+        if (name, i) in WINDOW_KINK:
+            q.append(WINDOW_KINK[name, i])
+    k = VIEW_SLOPE[name]
+    P, R = np.array([(a, z * k) for a, z, _ in q]), np.array([r for _, _, r in q])
+    n = len(P)
+    area = np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+    E = np.roll(P, -1, 0) - P
+    E /= np.linalg.norm(E, axis=1, keepdims=True)
+    N = np.stack([E[:, 1], -E[:, 0]], 1) * np.sign(area)     # outward
+    arcs = []
+    for i in range(n):
+        n0, n1, r = N[i - 1], N[i], max(R[i], 0.004 - grow)
+        c = P[i] - (n0 + n1) * r / (1 + n0 @ n1)              # centre of the corner arc, common to all sizes
+        a0, a1 = math.atan2(n0[1], n0[0]), math.atan2(n1[1], n1[0])
+        turn = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+        a = a0 + turn * np.linspace(0, 1, per_corner)
+        arcs.append(c + (r + grow) * np.stack([np.cos(a), np.sin(a)], 1))
+    out = []
+    for i in range(n):
+        a, b = arcs[i][-1], arcs[(i + 1) % n][0]
+        out += [arcs[i], a + (b - a) * np.linspace(0, 1, per_edge + 1)[1:-1, None]]
+    out = np.concatenate(out)
+    out[:, 1] /= k
+    if seam is not None:
+        out[:, 0] = np.maximum(out[:, 0], seam)
+    return np.array([_window_param(name, a, z, side) for a, z in out])
 
 
 # ------------------------------------------------------------------------------------------------ wing
@@ -226,6 +272,76 @@ EYE_Y = 0.53
 EYE_Z = 4.56 - Z_GROUND
 
 
-def uv_of(s, th):
-    """Fuselage texture coordinates (Blender convention, v up)."""
-    return np.asarray(s, float) / L_FUS, np.asarray(th, float) / (2 * math.pi)
+# ---- fuselage sheet: two rows, so that a square sheet has the same detail along the aircraft and around it. The front part is
+# in the upper row, the rear part below; each runs once around from the bottom centre line over the left side, the top and the
+# right side. Angles here are signed from the top (phi: left negative), so that nothing but the bottom centre line is a seam.
+FUS_SPLIT = 18.88          # station where the rows part (one of the skin's own stations)
+FUS_MARGIN = 0.10          # metres of the other part repeated at each end of a row
+FUS_SPAN = FUS_SPLIT + 2 * FUS_MARGIN
+FUS_PAD = 0.006            # empty edge of a row (fraction of the sheet)
+
+
+def fus_uv(s, phi, rear):
+    """Sheet coordinates (v up) of station s and signed angle phi in the front (rear = 0) or rear (1) row."""
+    s, phi, rear = np.asarray(s, float), np.asarray(phi, float), np.asarray(rear, float)
+    return (s - rear * FUS_SPLIT + FUS_MARGIN) / FUS_SPAN, 0.5 * (1 - rear) + FUS_PAD + (phi / (2 * math.pi) + 0.5) * (0.5 - 2 * FUS_PAD)
+
+
+def fus_sp(u, v, rear):
+    """Inverse of fus_uv: (s, phi)."""
+    return u * FUS_SPAN - FUS_MARGIN + rear * FUS_SPLIT, ((v - 0.5 * (1 - rear) - FUS_PAD) / (0.5 - 2 * FUS_PAD) - 0.5) * 2 * math.pi
+
+
+def phi_at(s, z, side=1):
+    """Signed angle where the section at s reaches height z on the right (+1) or left (-1) side; arrays welcome."""
+    zc, a_up, a_dn, hw, n_up, n_dn = section_params(s)
+    dz = np.asarray(z, float) - zc
+    up = dz >= 0
+    c = np.clip(np.abs(dz) / np.where(up, a_up, a_dn), 0, 1) ** (np.where(up, n_up, n_dn) / 2)
+    return side * np.arccos(np.where(up, c, -c))
+
+
+# ------------------------------------------------------------------------------------------------ belly fairing
+BF_S0, BF_S1 = 10.6, 23.9
+BF_N = 40                  # points of half a section
+
+
+def _step(a, b, x):
+    t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def belly_half(s, n=BF_N):
+    """Half cross-section of the belly fairing at station s: (y, z) from the upper join to the bottom centre."""
+    top, bot, hw = prof(s)
+    t = (float(s) - BF_S0) / (BF_S1 - BF_S0)
+    ek = float(_step(0.0, 0.22, t) * (1 - _step(0.62, 1.0, t)))
+    wmax = hw + 0.24 * ek                 # max half width (~2.2 m at the wing root, AC front view)
+    zb = -2.07 - 0.13 * ek                # flat bottom ~0.13 m below the fuselage
+    zj = -0.62                            # upper join on the fuselage side
+    th_j = math.acos(np.clip(zj / 2.07, -1, 1))
+    yj = float(surface(s, th_j)[0]) - 0.03
+    pts = []
+    for u in np.linspace(0, 1, n):
+        if u < 0.5:
+            a = u / 0.5 * (math.pi / 2)
+            pts.append((yj + (wmax - yj) * math.sin(a), zj - (zj + 1.35) * (1 - math.cos(a))))
+        else:
+            a = (u - 0.5) / 0.5 * (math.pi / 2)
+            pts.append((wmax * math.cos(a) ** 0.55, -1.35 + (zb + 1.35) * math.sin(a)))
+    pts = np.array(pts)
+    fy, fz = surface(np.full(n, s), np.linspace(th_j, math.pi, n))
+    zc = 0.5 * (top + bot)
+    fy, fz = fy * 0.985, zc + (fz - zc) * 0.985        # fallback shape just inside the skin (ends dive under it)
+    return fy + (pts[:, 0] - fy) * ek, fz + (pts[:, 1] - fz) * ek
+
+
+def belly_uv(s, y):
+    """Place of the point (s, y) of the lower surface on the belly sheet: u along the fairing, v around it (right side < 0.5)."""
+    by, _ = belly_half(s)
+    k = int(np.argmax(by))
+    v = float(np.interp(abs(y), by[k:][::-1], np.arange(k, len(by))[::-1])) / (2 * (len(by) - 1))
+    return (s - BF_S0) / (BF_S1 - BF_S0), v if y > 0 else 1 - v
+
+
+MAIN_DOOR = dict(s0=16.36, s1=18.19, y_hinge=0.49, y_out=2.02)

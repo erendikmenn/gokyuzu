@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// Offline light tag, from briefing to replay. The player controls are exercised
+// through the browser. Only the end of the timer is advanced by the harness.
+// node tools/qa/duel.mjs http://127.0.0.1:5173/ [--webkit] [--shots <dir>]
+import { newSilentPage } from './silent-page.mjs';
+import {chromium,webkit} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+
+const args=process.argv.slice(2), base=new URL(args[0]||'http://127.0.0.1:5173/');
+const useWebkit=args.includes('--webkit'),shots=args.includes('--shots')?args[args.indexOf('--shots')+1]:null;
+if(shots) mkdirSync(shots,{recursive:true});
+const browser=useWebkit?await webkit.launch():await chromium.launch({args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist']});
+const errors=[];
+const pages=async (touch,width,height)=>{
+  const page=await newSilentPage(browser, {viewport:{width,height},hasTouch:touch,isMobile:touch});
+  page.setDefaultTimeout(30000);
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname);});
+  page.on('dialog',d=>d.accept());
+  return page;
+};
+const snap=(p,name)=>shots?p.screenshot({path:join(shots,name+'.png')}):undefined;
+async function open(page,query){
+  const url=new URL(base);
+  url.search='map=ist&telemetry=0&quality=low&'+query;
+  await page.goto(url.href,{waitUntil:'domcontentloaded'});
+}
+function collisions() {
+  const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
+  const controls=Array.from(document.querySelectorAll('.gd-auto,.gd-guard,.gd-light,.gd-status,.gd-score,.gkx-btn,.gkx-stick')).filter(visible);
+  const issues=[];
+  for(const el of controls.filter(e=>e.className.startsWith('gd-'))){
+    const box=el.getBoundingClientRect();
+    if(box.left<0 || box.top<0 || box.bottom>innerHeight || box.right>innerWidth)issues.push(el.className+' offscreen');
+    if(el.tagName==='BUTTON') {
+      if(Math.min(box.width,box.height)<40) issues.push(el.className+' too small');
+      if(!el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)))issues.push(el.className+' covered');
+    }
+    for(const other of controls) {
+      if(el===other)continue;
+      const b=other.getBoundingClientRect();
+      if(Math.min(box.bottom,b.bottom)-Math.max(box.top,b.top)>1 && Math.min(box.right,b.right)-Math.max(box.left,b.left)>1) {
+        issues.push(el.className+' overlaps '+other.className+' '+other.textContent);
+      }
+    }
+  }
+  return issues;
+}
+async function exercise() {
+  const p=await pages(true,844,390);
+  const run=()=>p.waitForFunction(()=>window.__game?.duel?.phase==='run');
+  const current=()=>p.evaluate(()=>window.__game.duel.status());
+  await open(p,'device=phone&touch=1&mode=dogfight&aircraft=kaan&round=369&difficulty=easy');
+  await p.locator('.gd-play').waitFor({timeout:120000});
+  await p.waitForFunction(()=>window.__game?.readyAt);
+  await p.waitForTimeout(550);
+  await snap(p,'brief');
+  assert.equal((await current()).seed,369);
+  await p.locator('.gd-option').tap();
+  assert.ok(!(await current()).auto);
+  await p.locator('.gd-play').tap();
+  await run();
+  const hold=await p.locator('.gd-light').boundingBox();
+  await p.mouse.move(hold.x+hold.width/2,hold.y+hold.height/2);
+  await p.mouse.down();
+  await p.waitForFunction(()=>window.__game.duel.match.score===1,null,{timeout:3000});
+  await p.mouse.move(3,3);
+  await p.mouse.up();
+  assert.ok(!(await current()).held,'release outside button');
+  await snap(p,'point');
+  const layout=[];
+  for(const [width,height] of [[568,320],[640,360],[667,375],[844,390],[932,430],[1024,768]]){
+    await p.setViewportSize({width,height});
+    await p.waitForTimeout(320);
+    await snap(p,'phone-'+width);
+    const issues=await p.evaluate(collisions);
+    if(issues.length)layout.push({width,issues});
+  }
+  await p.locator('.gd-auto').tap();
+  assert.ok((await current()).auto);
+  await p.locator('.gd-guard').tap();
+  assert.ok(await p.evaluate(()=>window.__game.duel.match.shield>0));
+  await p.evaluate(()=>{window.__game.duel.match.elapsed=119.99;});
+  await p.waitForFunction(()=>window.__game.duel.phase==='result');
+  await snap(p,'result');
+  assert.equal(await p.locator('#gd-title').textContent(),'Düelloyu kazandın');
+  await p.locator('.gd-play').tap();
+  await run();
+  assert.equal((await current()).seed,369);
+  assert.equal((await current()).score,0);
+  await p.evaluate(()=>{Object.assign(window.__game.duel.match,{elapsed:119.99,rivalScore:2});});
+  await p.locator('.gd-new').tap();
+  await run();
+  assert.notEqual((await current()).seed,369);
+  await p.close();
+  const d=await pages(false,1280,720);
+  await open(d,'mode=dogfight&aircraft=f35&difficulty=hard');
+  await d.locator('.gd-play').waitFor({timeout:120000});
+  await d.waitForTimeout(600);
+  await d.locator('.gd-play').focus();
+  for(const expected of ['gd-exit','gd-option','gd-play']){
+    await d.keyboard.press('Tab');
+    assert.equal(await d.evaluate(()=>document.activeElement.className),expected);
+  }
+  await d.keyboard.press('Enter');
+  await d.waitForFunction(()=>window.__game.duel.phase==='run');
+  await d.keyboard.press('p');
+  await d.waitForTimeout(350);
+  const t=await d.evaluate(()=>window.__game.duel.match.elapsed);
+  await d.waitForTimeout(320);
+  assert.equal(await d.evaluate(()=>window.__game.duel.match.elapsed),t);
+  await d.keyboard.press('p');
+  await d.waitForTimeout(500);
+  assert.ok(await d.evaluate(t=>window.__game.duel.match.elapsed>t,t));
+  await d.close();
+  assert.deepEqual(layout,[]);
+  assert.deepEqual(errors,[]);
+}
+try {
+  await exercise();
+  console.log('PASS offline replay, new round, hold/release, shield, focus loop, pause and six touch sizes');
+} finally {await browser.close();}

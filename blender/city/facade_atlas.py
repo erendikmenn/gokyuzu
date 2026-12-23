@@ -35,8 +35,8 @@ def pick(lst, rnd):
 # ================================================================================================== facade builders
 def f_glass_blue():
     W, H = Cell.W, Cell.H
-    vis = glass_set('gv', 8, 1, style='curtainwall', tint_color=(0.035, 0.075, 0.09), rough=0.04, metal=0.55)
-    span = m_plain('span', (0.05, 0.07, 0.085), rough=0.15, metal=0.5, noise=0.03)
+    vis = glass_set('gv', 8, 1, style='curtainwall', tint_color=(0.13, 0.22, 0.28), rough=0.04, metal=0.65)
+    span = m_plain('span', (0.15, 0.21, 0.25), rough=0.15, metal=0.6, noise=0.03)
     mull = m_plain('mull', (0.50, 0.53, 0.56), rough=0.3, metal=0.9, noise=0.0)
     fh = H / 2
     def b(ox, oz):
@@ -55,8 +55,8 @@ def f_glass_blue():
 
 def f_glass_dark():
     W, H = Cell.W, Cell.H
-    vis = glass_set('gd', 8, 2, style='curtainwall', tint_color=(0.025, 0.03, 0.035), rough=0.05, metal=0.6)
-    span = m_plain('span', (0.03, 0.032, 0.035), rough=0.25, metal=0.4, noise=0.02)
+    vis = glass_set('gd', 8, 2, style='curtainwall', tint_color=(0.095, 0.115, 0.135), rough=0.05, metal=0.65)   # (dark glass still mirrors the sky)
+    span = m_plain('span', (0.075, 0.085, 0.095), rough=0.2, metal=0.5, noise=0.02)
     fin = m_plain('fin', (0.07, 0.07, 0.075), rough=0.35, metal=0.8, noise=0.0)
     fh = H / 2
     def b(ox, oz):
@@ -838,6 +838,154 @@ def f_hvac():
     periodic(b)
 
 
+# ---- San Francisco's high-rises (tools/geo/city_towers_sf.mjs): light, fully tinted walls (tint 1.0: the tower's colour
+#      comes from its vertex tint), measured by eye from photographs of the named buildings
+def f_piers_light():
+    """Full-height light piers with dark window slots (44 Montgomery, First Market Tower, 50 California, Hilton)."""
+    W, H = Cell.W, Cell.H
+    pier = m_plain('pier', (0.80, 0.79, 0.77), rough=0.62, tint=1.0, noise=0.05)
+    span = m_plain('span', (0.10, 0.105, 0.11), rough=0.3, metal=0.5, noise=0.03)
+    gl = glass_set('g', 8, 41, style='curtainwall', tint_color=(0.03, 0.04, 0.05), rough=0.05, metal=0.5)
+    fh = H / 2
+    def b(ox, oz):
+        rnd = random.Random(41)
+        for f in range(2):
+            z0 = oz + f * fh
+            for p in range(4):
+                x0 = ox + p * 1.5
+                quad((x0, 0.12, z0), (x0 + 1.5, 0.12, z0), (x0 + 1.5, 0.12, z0 + 1.1), (x0, 0.12, z0 + 1.1), span)
+                quad((x0, 0.12, z0 + 1.1), (x0 + 1.5, 0.12, z0 + 1.1), (x0 + 1.5, 0.12, z0 + fh), (x0, 0.12, z0 + fh), pick(gl, rnd))
+        for p in range(4):
+            x0 = ox + p * 1.5
+            box(x0 - 0.31, x0 + 0.31, -0.32, 0.12, oz, oz + H, pier)
+    periodic(b)
+
+
+def f_grid_precast():
+    """Deep square windows in a light precast grid (650 California, One Montgomery, 50 Fremont, 345 California)."""
+    W, H = Cell.W, Cell.H
+    wall = m_concrete('wall', (214, 211, 204), tint=1.0, joints=(3.0, 3.8), stains=0.08)
+    frame = m_plain('frame', (44, 46, 48), rough=0.35, metal=0.7, noise=0.0)
+    gl = glass_set('g', 8, 42, rough=0.05, metal=0.35, tint_color=(0.035, 0.045, 0.055))
+    fh = H / 2
+    def b(ox, oz):
+        rnd = random.Random(42)
+        holes = []
+        for f in range(2):
+            for bay in range(2):
+                x0, z0 = ox + bay * 3.0 + 0.5, oz + f * fh + 0.8
+                holes.append((x0, x0 + 2.0, z0, z0 + 2.2))
+        wall_with_holes(ox, ox + W, oz, oz + H, holes, wall)
+        for (x0, x1, z0, z1) in holes:
+            punched(x0, x1, z0, z1, wall, pick(gl, rnd), frame, depth=0.5, mullions=(2, 1))
+    periodic(b)
+
+
+def f_ribbon_light():
+    """Smooth light spandrels and unbroken window bands (101 Montgomery, 595 Market, One Front, 100 Pine)."""
+    W, H = Cell.W, Cell.H
+    span = m_plain('span', (0.80, 0.80, 0.78), rough=0.45, tint=1.0, noise=0.03)
+    mull = m_plain('mull', (0.10, 0.11, 0.12), rough=0.3, metal=0.8, noise=0.0)
+    gl = glass_set('g', 8, 43, style='curtainwall', tint_color=(0.03, 0.045, 0.055), rough=0.04, metal=0.5)
+    fh = H / 2
+    def b(ox, oz):
+        rnd = random.Random(43)
+        for f in range(2):
+            z0 = oz + f * fh
+            box(ox, ox + W, -0.12, 0.05, z0, z0 + 1.65, span)
+            for p in range(4):
+                x0 = ox + p * 1.5
+                quad((x0, 0.05, z0 + 1.65), (x0 + 1.5, 0.05, z0 + 1.65), (x0 + 1.5, 0.05, z0 + fh), (x0, 0.05, z0 + fh), pick(gl, rnd))
+                box(x0 - 0.03, x0 + 0.03, 0.0, 0.05, z0 + 1.65, z0 + fh, mull)
+    periodic(b)
+
+
+def f_glass_sky():
+    """Pale blue all-glass curtain wall (Millennium, 181 Fremont, The Avery, Park Tower, 555 Mission, 101 California)."""
+    W, H = Cell.W, Cell.H
+    vis = glass_set('gs', 8, 44, style='curtainwall', tint_color=(0.27, 0.40, 0.50), rough=0.05, metal=0.7)   # (coated glass: it shows the sky)
+    span = m_plain('span', (0.33, 0.45, 0.54), rough=0.12, metal=0.7, noise=0.03)
+    mull = m_plain('mull', (0.62, 0.66, 0.69), rough=0.3, metal=0.8, noise=0.0, tint=0.6)
+    fh = H / 2
+    def b(ox, oz):
+        rnd = random.Random(44)
+        for f in range(2):
+            z0 = oz + f * fh
+            for p in range(4):
+                x0 = ox + p * 1.5
+                quad((x0, 0.05, z0), (x0 + 1.5, 0.05, z0), (x0 + 1.5, 0.05, z0 + 0.7), (x0, 0.05, z0 + 0.7), span)
+                quad((x0, 0.05, z0 + 0.7), (x0 + 1.5, 0.05, z0 + 0.7), (x0 + 1.5, 0.05, z0 + fh), (x0, 0.05, z0 + fh), pick(vis, rnd))
+                box(x0 - 0.03, x0 + 0.03, -0.08, 0.05, z0, z0 + fh, mull)
+            box(ox, ox + W, -0.10, 0.05, z0 - 0.05, z0 + 0.05, mull)
+    periodic(b)
+
+
+def f_glass_res():
+    """Residential towers: green-blue floor-to-ceiling glass, white slab edges, a balcony bay (One Rincon Hill, Infinity, Lumina)."""
+    W, H = Cell.W, Cell.H
+    vis = glass_set('gr', 8, 45, style='curtainwall', tint_color=(0.21, 0.37, 0.39), rough=0.05, metal=0.65)
+    slab = m_plain('slab', (0.80, 0.81, 0.80), rough=0.6, tint=1.0, noise=0.03)
+    mull = m_plain('mull', (0.55, 0.58, 0.58), rough=0.35, metal=0.7, noise=0.0)
+    rail = m_plain('rail', (0.30, 0.42, 0.43), rough=0.1, metal=0.5, noise=0.02)
+    fh = H / 2
+    def b(ox, oz):
+        rnd = random.Random(45)
+        for f in range(2):
+            z0 = oz + f * fh
+            for p in range(5):
+                x0 = ox + p * 1.6
+                quad((x0, 0.05, z0 + 0.28), (x0 + 1.6, 0.05, z0 + 0.28), (x0 + 1.6, 0.05, z0 + fh), (x0, 0.05, z0 + fh), pick(vis, rnd))
+                box(x0 - 0.03, x0 + 0.03, -0.03, 0.05, z0 + 0.28, z0 + fh, mull)
+            box(ox, ox + W, -0.12, 0.05, z0, z0 + 0.28, slab)
+            box(ox + 4.9, ox + 7.9, -1.1, 0.05, z0 + 0.02, z0 + 0.26, slab)       # balcony slab and glass rail
+            box(ox + 4.9, ox + 7.9, -1.1, -1.06, z0 + 0.26, z0 + 1.3, rail)
+    periodic(b)
+
+
+def f_deco_stone():
+    """1920s towers: continuous stone piers, paired sashes, recessed spandrels (Russ, Shell, 140 New Montgomery, Tribune)."""
+    W, H = Cell.W, Cell.H
+    wall = m_stone('wall', (214, 208, 194), tint=1.0, block=(1.5, 0.62), var=0.04)
+    span = m_plain('span', (0.50, 0.48, 0.44), rough=0.8, tint=1.0, noise=0.10)
+    frame = m_plain('frame', (52, 50, 46), rough=0.5, metal=0.3, noise=0.0)
+    gl = glass_set('g', 8, 46, rough=0.08, metal=0.15)
+    fh = H / 2
+    def b(ox, oz):
+        rnd = random.Random(46)
+        holes = [(ox + bay * 3.0 + 0.55 + k * 1.0, ox + bay * 3.0 + 0.55 + k * 1.0 + 0.85, oz + f * fh, oz + (f + 1) * fh)
+                 for f in range(2) for bay in range(2) for k in range(2)]
+        xs = sorted({(h[0], h[1]) for h in holes})
+        wall_with_holes(ox, ox + W, oz, oz + H, [(a, c, oz, oz + H) for a, c in xs], wall)
+        for (x0, x1, z0, z1) in holes:
+            reveal(x0, x1, z0, z1, 0.32, wall)
+            quad((x0, 0.2, z0), (x1, 0.2, z0), (x1, 0.2, z0 + 1.15), (x0, 0.2, z0 + 1.15), span)
+            box(x0, x1, 0.02, 0.2, z0 + 1.05, z0 + 1.17, wall)
+            window(x0, x1, z0 + 1.15, z1, pick(gl, rnd), frame, depth=0.32, mullions=(1, 2))
+        for bay in range(2):
+            x = ox + bay * 3.0
+            box(x - 0.28, x + 0.28, -0.22, 0.0, oz, oz + H, wall)
+    periodic(b)
+
+
+def f_pier_shed():
+    """Embarcadero pier sheds: light stucco, a steel sash strip under the eaves and a cargo door per bay."""
+    W, H = Cell.W, Cell.H
+    wall = m_stucco('wall', (226, 222, 210), tint=1.0, dirt=0.16)
+    frame = m_plain('frame', (70, 78, 78), rough=0.5, metal=0.5, noise=0.0)
+    door = m_corrugated('door', (150, 160, 160), period=0.22, tint=0.2, rough=0.6, metal=0.2, axis='v')
+    gl = glass_set('g', 6, 47, rough=0.12, metal=0.1, tint_color=(0.09, 0.11, 0.11))
+    def b(ox, oz):
+        rnd = random.Random(47)
+        door_h, win = (ox + 2.4, ox + 6.6, oz, oz + 4.6), (ox + 0.7, ox + 8.3, oz + 5.6, oz + 7.6)
+        wall_with_holes(ox, ox + W, oz, oz + H, [door_h, win], wall)
+        reveal(*door_h, 0.25, wall)
+        quad((door_h[0], 0.25, oz), (door_h[1], 0.25, oz), (door_h[1], 0.25, oz + 4.6), (door_h[0], 0.25, oz + 4.6), door)
+        punched(*win, wall, pick(gl, rnd), frame, depth=0.18, mullions=(8, 3))
+        box(ox - 0.25, ox + 0.25, -0.12, 0.0, oz, oz + H, wall)
+        box(ox, ox + W, -0.2, 0.0, oz + H - 0.5, oz + H - 0.2, wall)
+    periodic(b)
+
+
 # kind: facade | ground | roof. W,H meters per texture repeat; floors: storeys per cell (facade), 0 = stretch
 STYLES = [
     # name,              builder,               kind,     W,    H,   floors
@@ -876,6 +1024,14 @@ STYLES = [
     ('roof_metal',        r_metal,               'roof',   8.0,  8.0, 0),
     ('roof_concrete',     r_concrete,            'roof',  12.0, 12.0, 0),
     ('rear_stucco',       f_rear_stucco,         'facade', 7.6,  6.0, 2),
+    # appended (the finished tiles store layer numbers: never insert above)
+    ('piers_light',       f_piers_light,         'facade', 6.0,  8.0, 2),
+    ('grid_precast',      f_grid_precast,        'facade', 6.0,  7.6, 2),
+    ('ribbon_light',      f_ribbon_light,        'facade', 6.0,  7.6, 2),
+    ('glass_sky',         f_glass_sky,           'facade', 6.0,  8.0, 2),
+    ('glass_res',         f_glass_res,           'facade', 8.0,  6.2, 2),
+    ('deco_stone',        f_deco_stone,          'facade', 6.0,  7.4, 2),
+    ('pier_shed',         f_pier_shed,           'facade', 9.0,  9.0, 0),
 ]
 
 

@@ -17,7 +17,7 @@ BUDGET = [  # (category, name predicates, triangle budget)
     ('lights', ('light_fixtures',), 600),
 ]
 SKIP = ('antennas', 'wipers', 'gear_wells', 'ck_', 'interior', 'screen_')
-TEX_MAX = {'fuselage_color.jpg': (2048, 1024), 'fuselage_normal.png': None, 'fuselage_orm.png': None,
+TEX_MAX = {'fuselage_color.jpg': (1024, 1024), 'fuselage_normal.png': None, 'fuselage_orm.png': None,
            'wing_color.jpg': (1024, 1024), 'wing_orm.png': None, 'wing_normal.png': None, 'tail_color.jpg': (1024, 512),
            'tail_orm.png': None, 'htail_color.jpg': (512, 512), 'nacelle_color.jpg': (512, 256)}
 

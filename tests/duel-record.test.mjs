@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {readRecord,finishRecord} from '../src/duel/record.js';
+const key='duel';
+const saved=readRecord(key);
+assert.deepEqual(saved,{played:0,wins:0,best:0,honours:0});
+const r={winner:'you',rivalScore:0,bestCombo:5,saves:2,evades:1,reason:'points'};
+const honours=finishRecord(saved,r);
+assert.equal(honours.length,5);
+assert.ok(honours.every(a=>a.fresh));
+assert.equal(saved.played,1);
+assert.equal(saved.best,5);
+assert.equal(finishRecord(saved,r).filter(a=>a.fresh).length,0);
+assert.equal(finishRecord(saved,{...r,winner:'bot',bestCombo:1,saves:0,evades:0}).length,0);
+assert.equal(saved.wins,2);
+assert.equal(saved.played,3);
+globalThis.window={localStorage:{getItem:k=>k===key?
+  '{"played":8,"wins":2,"best":4}':'{not JSON'}};
+assert.deepEqual(readRecord(key),{played:8,wins:2,best:4,honours:3});
+assert.equal(readRecord('corrupt').played,0);
+delete globalThis.window;
+console.log('PASS private browsing, local record migration and one-time honours');

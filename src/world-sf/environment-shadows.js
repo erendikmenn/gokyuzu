@@ -16,12 +16,23 @@
 // ?shadowfar=1 renders the far cascade every frame again (A/B), ?shadowcolor=1 keeps the colour attachment.
 import * as THREE from 'three';
 
+const CUT_TURN = THREE.MathUtils.degToRad(12), CUT_MOVE = 25;   // (inside caster-batch.js WIDER and SLACK)
+/** Has the camera turned or moved farther since (position, quaternion) than a kept far cascade allows for? */
+export const cameraCut = (at, turn, camera) => turn.angleTo(camera.quaternion) > CUT_TURN || at.distanceTo(camera.position) > CUT_MOVE;
+
 export function createShadowEconomy(renderer, sun) {
+  // node path (WebGPURenderer): its own economy (src/world-sf/node/shadows.js: depth-only cascade targets, the far one
+  // every second frame), provided by the SF node ports; the inert stand-in where none is registered
+  if (renderer.isWebGPURenderer) {
+    const make = renderer.nodeEnv && renderer.nodeEnv.shadowEconomy;
+    return make ? make(renderer, sun) : inertEconomy();
+  }
   const q = new URLSearchParams(location.search);
   const shadow = sun.shadow;
   const origUpdate = shadow.updateMatrices.bind(shadow);
   const origCount = shadow.getViewportCount.bind(shadow);
   const keepFar = new THREE.Matrix4();
+  const farAt = new THREE.Vector3(), farTurn = new THREE.Quaternion();   // the camera the far cascade was last drawn for
   let cascades = 2, alternate = q.get('shadowfar') !== '1', skipFar = false, frame = 0, strippedFb = null, farValid = false;
 
   // Inside the shadow pass the cascades to draw; everywhere else (WebGLLights fills the shader's two cascade matrices /
@@ -70,12 +81,15 @@ export function createShadowEconomy(renderer, sun) {
       shadow._frameExtents.set(c, 1);   // WebGLShadowMap resizes the atlas to mapSize × extents on the next pass
       farValid = false;
     },
-    /** Before each render: which cascades this frame draws (the far one every second frame). */
-    beforeRender() {
+    /** Before each render: which cascades this frame draws (the far one every second frame, and at once after a cut:
+     *  it holds only the shadows its own view could see, a little wider, caster-batch.js). */
+    beforeRender(camera) {
       stripColour();
       const rt = shadow.map;
       // (only while the map is re-rendered every frame: a frozen map's refreshes draw every cascade)
-      skipFar = cascades === 2 && alternate && farValid && renderer.shadowMap.autoUpdate && (frame++ & 1) === 1 && !!rt;
+      skipFar = cascades === 2 && alternate && farValid && renderer.shadowMap.autoUpdate && (frame++ & 1) === 1 && !!rt
+        && !(camera && cameraCut(farAt, farTurn, camera));
+      if (!skipFar && camera) { farAt.copy(camera.position); farTurn.copy(camera.quaternion); }
       if (rt) {
         rt.scissorTest = skipFar;   // the atlas clear at the start of the pass must not wipe the far cascade
         if (skipFar) rt.scissor.set(0, 0, shadow.mapSize.x, shadow.mapSize.y);
@@ -85,9 +99,17 @@ export function createShadowEconomy(renderer, sun) {
     setAlternate(on) { alternate = !!on && q.get('shadowfar') !== '1'; if (!alternate) skipFar = false; },
     get skipFar() { return skipFar; },
     get cascades() { return cascades; },
-    /** A new map (size change / quality): nothing to keep. */
-    reset() { farValid = false; strippedFb = null; },
+    /** A new map size (quality): the map is reallocated on the next shadow pass, nothing to keep. */
+    reset() {
+      if (shadow.map) { shadow.map.dispose(); shadow.map = null; }
+      farValid = false; strippedFb = null;
+    },
     /** The next pass must draw every cascade (e.g. after a pass was skipped: frozen shadow map). */
     invalidate() { farValid = false; },
   };
+}
+
+/** Stand-in where no node economy is registered (same interface, does nothing). */
+function inertEconomy() {
+  return { setCascades() {}, beforeRender() {}, setAlternate() {}, get skipFar() { return false; }, get cascades() { return 2; }, reset() {}, invalidate() {} };
 }

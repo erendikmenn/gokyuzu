@@ -4,11 +4,14 @@ Gökyüzü is a free flight simulator for the browser, created by Mehmet Eren Di
 (https://github.com/erendikmenn) and developed with the Gökyüzü contributors.
 Source: https://github.com/erendikmenn/gokyuzu
 
-Code: Apache-2.0 · Asset pack (visuals and sounds): CC BY-NC 4.0, trademark-free.
+Code: Apache-2.0 · Asset pack (visuals and sounds): CC BY-NC 4.0, except the SoloTürk and Türk Yıldızları
+display-team liveries (not licensed; see ASSETS-LICENSE.md, "Display-team liveries").
 
 The code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE). The files listed in
 section 3 below are under other licences. The game assets (3D models, textures, sounds, map tiles) are published
-separately, as a trademark-free asset pack on GitHub Releases, under CC BY-NC 4.0 (see ASSETS-LICENSE.md).
+separately, as an asset pack on GitHub Releases, under CC BY-NC 4.0 (see ASSETS-LICENSE.md). The pack carries no
+third-party trademarks except the SoloTürk and Türk Yıldızları liveries: an unofficial fan depiction whose names,
+paint schemes and insignia belong to their owners, outside CC BY-NC 4.0.
 
 
 1. Attribution
@@ -78,7 +81,7 @@ Python packages the asset pipeline uses.
 4. Map, elevation and imagery data
 ----------------------------------
 
-OpenStreetMap (both maps)
+OpenStreetMap (all maps)
   Map data © OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0.
   https://www.openstreetmap.org/copyright
   The committed files in data/ and blender/landmarks*/layout.json are extracts of OpenStreetMap or Derivative
@@ -87,22 +90,46 @@ OpenStreetMap (both maps)
   ODbL 1.0 as well. The rendered world and the minimaps are Produced Works. The scripts that make these databases from
   OpenStreetMap are in tools/geo/ and blender/.
 
-Overture Maps Foundation (İstanbul buildings)
-  Contains data from Overture Maps Foundation (https://overturemaps.org), release 2026-09-23.0, buildings theme,
+Overture Maps Foundation (İstanbul and Türkiye buildings)
+  Contains data from Overture Maps Foundation (https://overturemaps.org), releases 2026-09-23.0 (İstanbul) and
+  2026-12-16.0 (62 towns of the Türkiye map), buildings theme,
   licensed under ODbL 1.0: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft (ML building footprints).
 
-Copernicus DEM GLO-30 (İstanbul terrain, runway profiles, minimap relief)
+Copernicus DEM GLO-30 (İstanbul and Türkiye terrain, runway profiles, minimap relief)
   produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
   under COPERNICUS by the European Union and ESA; all rights reserved
   The data were resampled, the airports were flattened and buildings and tree canopy were removed from the surface
   model.
+
+Copernicus DEM GLO-90 (Türkiye regional terrain)
+  produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
+  under COPERNICUS by the European Union and ESA; all rights reserved
+  Reprojected, resampled and blended with GLO-30 near the cities.
+  https://doi.org/10.5270/ESA-c5d3d65
+  The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use
+  of the Copernicus WorldDEM-30 and WorldDEM-90.
+
+SRTM (Türkiye terrain along the Armenian border, where GLO-30 publishes no tiles)
+  NASA Shuttle Radar Topography Mission. Public domain. Courtesy of NASA and the U.S. Geological Survey.
+
+Natural Earth (names and outlines of Türkiye's neighbours)
+  https://www.naturalearthdata.com. Public domain.
+
+World Magnetic Model 2025 (compass variation across Türkiye and Northern Cyprus)
+  NOAA National Centers for Environmental Information and British Geological Survey. Public domain.
+
+ESA WorldCover Sentinel-2 10m Annual Composites (Türkiye regional imagery)
+  Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
+  The RGBNIR composite was accessed on 15 December 2026 via https://registry.opendata.aws/esa-worldcover-vito-composites/
+  under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The game uses colour-graded, resampled imagery,
+  derived vegetation coverage and a relief chart. The regional build is documented in tools/geo/tr/README.md.
 
 Copernicus Sentinel-2 (İstanbul imagery)
   Contains modified Copernicus Sentinel data 2026.
   Level-2A scenes of July and August 2026, accessed through Earth Search (Element 84) on the Registry of Open Data on
   AWS. Legal notice: https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice
 
-EMODnet Bathymetry (İstanbul water depth)
+EMODnet Bathymetry (İstanbul and Türkiye water depth)
   EMODnet Bathymetry Consortium (2024): EMODnet Digital Bathymetry (DTM 2024).
   https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1
   Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: resampled to the game's grid,
@@ -118,8 +145,9 @@ San Francisco (US public domain and open data)
 
 Airports
   - OurAirports (https://ourairports.com/data/): runway and airport data. Public domain.
-  - DHMİ AIP Türkiye, AD 2: runway threshold coordinates and elevations of LTFM, LTFJ and LTBA, transcribed from the
-    published AIP. © DHMİ.
+  - DHMİ AIP Türkiye, AD 2: runway threshold coordinates and elevations of LTFM, LTFJ and LTBA, and runway
+    elevation checks at LTAC and LTBJ. © DHMİ.
+  - AIP of the Turkish Republic of Northern Cyprus: published runway data of Ercan and Geçitkale.
 
 Not for navigation: the terrain, depths, runways, charts and procedures in this game must not be used for real-world
 navigation.
@@ -168,13 +196,18 @@ reference only and are not distributed.
 Airline, aircraft manufacturer, military and company names, logos, liveries and insignia shown or named in this
 project belong to their owners, including Airbus, A320neo, Boeing, 737, Lockheed Martin, F-16 Fighting Falcon, F-22
 Raptor, General Dynamics, Sikorsky, Black Hawk, Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo,
-Star Alliance, the U.S. Air Force, the U.S. Army, X, and the names of buildings, bridges and companies in the world.
+Star Alliance, the U.S. Air Force, the U.S. Army, the Turkish Air Force / Türk Hava Kuvvetleri, SoloTürk, Türk
+Yıldızları (Turkish Stars), X, and the names of buildings, bridges and companies in the world.
 They are used only to identify what is depicted. Gökyüzü is an unofficial fan project: none of these organisations
 is affiliated with it, sponsors it or endorses it. The licences in this repository and in the asset pack grant no
-right to use any of these names, trademarks, logos, liveries or insignia. The asset pack contains no real airline,
-manufacturer or military marks; aircraft type names are used only to describe what is depicted. The live game at
-https://fs.erenailab.com may show brand liveries that are not part of this repository or of the asset pack.
+right to use any of these names, trademarks, logos, liveries or insignia. Apart from the SoloTürk (F-16C) and Türk
+Yıldızları (NF-5A) display-team liveries, the asset pack contains no real airline, manufacturer or military marks;
+aircraft type names are used only to describe what is depicted. Those two liveries and their scripts
+(blender/aircraft/*/liveries/) are an unofficial fan depiction after public photographs, published by the owner's
+decision outside CC BY-NC 4.0 and not licensed by anything here (ASSETS-LICENSE.md, "Display-team liveries"). The live
+game at https://fs.erenailab.com may also show other brand liveries that are not part of this repository or of the
+asset pack.
 
-The repository and the asset pack paint fictional military markings. Where the live game shows U.S. Air Force or
-U.S. Army markings, they are depicted for realism only. The appearance of U.S. Department of Defense (DoD) visual
-information does not imply or constitute DoD endorsement.
+Apart from those two liveries, the repository and the asset pack paint fictional military markings. Where the live
+game shows U.S. Air Force or U.S. Army markings, they are depicted for realism only. The appearance of U.S.
+Department of Defense (DoD) visual information does not imply or constitute DoD endorsement.

@@ -97,9 +97,54 @@ export function fmtDist(m) {
 }
 
 /**
+ * Whether a mission's props (the SAR boat's strobe) show from any distance at objective `cur`: during a hover objective
+ * over a prop (past the search ring, as the briefing promises). Otherwise markers show them within 2.5 km only.
+ */
+export function propsArmed(mission, cur) {
+  const d = mission && mission.objectives && mission.objectives[cur];
+  if (!d || d.type !== 'hover') return false;
+  return (mission.props || []).some((p) => Math.hypot(p.x - d.x, p.z - d.z) <= Math.max(d.r || 0, 30));
+}
+/** Markers for a mission phase (runtime.js): the objective markers cleared (the props stay) and the props' strobe armed
+ *  as `armed` says — false on the result screen, so a far camera no longer sees a finished (or failed) search's boat. */
+export function resetMarkers(markers, armed = false) {
+  markers.clear();
+  if (markers.armProps) markers.armProps(armed);
+}
+
+/**
+ * A mission's flight start: the mission's weather first (src/flight/weather.js settings; none = calm air: a score never
+ * depends on the weather the player had set in free flight), then the reset — reset() trims the aircraft and primes the
+ * autopilot's sensors in the air it is given: the other way round a windy mission started on a calm trim and a calm
+ * one after it on the wind's. Models without weather ignore it (an error if the mission has weather).
+ */
+export function startFlight(f, mission, st, world) {
+  if (f.setWeather) { try { f.setWeather(mission.weather || null); } catch (e) { console.warn('[missions] weather', e); } }
+  else if (mission.weather) console.error('[missions] this flight model has no setWeather: the mission flies in calm air', mission.id);
+  f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: st.speed }, world, st.opts);
+}
+
+/**
+ * The NAV route of a mission (route.js): cleared, then the mission's points flown from the start; a mission's routeKt
+ * goes on each of its points (not the route default: that one is the player's, survives clear() and the GPU-resume
+ * snapshot, and carried 80 kt into free flight). No route: the route is just cleared.
+ */
+export function setMissionRoute(nr, mission, st) {
+  if (!nr) return;
+  nr.clear();
+  if (!mission.route) return;
+  if (nr.setPosition) nr.setPosition(st.x, st.z, st.heading);
+  const ias = mission.routeKt ? mission.routeKt * KT : null;
+  for (const p of mission.route) {
+    const w = nr.add(p.x, p.z, { alt: p.alt });
+    if (ias && w && nr.setSpeed) nr.setSpeed(w.id, { ias });
+  }
+}
+
+/**
  * Mission start spec (catalog) → { x, z, heading (rad), altitude?, speed? (m/s), opts }. ends = runwayEnds(runways):
  * a take-off start stands 45 m down the runway from the pavement end (px / pz), a final start `dist` m before the landing
- * threshold (x / z: displaced thresholds included) on the 3° path aimed 300 m past it.
+ * threshold (x / z: displaced thresholds included) on the end's glide path (gsTan, 3° by default) aimed 300 m past it.
  */
 export function resolveStart(start, ends) {
   if (start.runway || start.final) {
@@ -107,7 +152,7 @@ export function resolveStart(start, ends) {
     if (!e) throw new Error(`mission start: runway ${start.runway || start.final} not found`);
     if (start.runway) return { x: (e.px ?? e.x) + e.dx * 45, z: (e.pz ?? e.z) + e.dz * 45, heading: e.course, opts: {} };
     const d = start.dist || 8000;
-    return { x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * Math.tan(3 * DEG), opts: {} };
+    return { x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * e.gsTan, opts: {} };
   }
   const opts = {};
   if (start.gear != null) opts.gearDown = !!start.gear;

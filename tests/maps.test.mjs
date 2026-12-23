@@ -2,6 +2,7 @@
 // mission catalogs / challenge sets / progress per map, telemetry `mp` tag. Run: node tests/maps.test.mjs
 // No framework: prints a PASS/FAIL table, exits 1 on failure.
 import { readFileSync, existsSync } from 'node:fs';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 
 // ---- browser stand-ins (localStorage, location, beacons) before the modules load ----
 const store = new Map();
@@ -48,6 +49,8 @@ check('pickMap / storedMap / isMapId: prototype names are not maps', ['construct
 }) && M.isMapId('ist') && M.isMapId('sf') && !M.isMapId(null));
 check('mapOfId', M.mapOfId('LTFJ-06L') === 'ist' && M.mapOfId('ist-x') === 'ist' && M.mapOfId('KSFO-28R') === 'sf' && M.mapOfId(null) === 'sf');
 check('registry: paths per map', M.MAPS.sf.assets === 'assets/sf/' && M.MAPS.ist.assets === 'assets/ist/' && M.MAPS.ist.data === 'data/ist/' && M.MAPS.sf.fogBank && !M.MAPS.ist.fogBank);
+const { wantsFogBank } = await import('../src/world-sf/environment-fogbank.js'), fog = (search, clear) => wantsFogBank(new URLSearchParams(search), clear);
+check('Golden Gate fog bank: none in the day look and at night, as before in the classic day, ?fogbank decides', !fog('', true) && fog('', false) && fog('?fogbank=1', true) && !fog('?fogbank=0', false));
 
 // ---- İstanbul start points ----
 const REG = JSON.parse(readFileSync(new URL('../data/ist/region.json', import.meta.url), 'utf8'));
@@ -70,11 +73,16 @@ if (existsSync(RW_PATH)) {
     worst = Math.max(worst, Math.abs(Math.hypot(s.x - e.x, s.z - e.z) - 45), Math.abs(s.heading - e.headingTrue * Math.PI / 180));
   }
   check('runway starts 45 m past the threshold, runway heading', worst < 1e-6, worst);
-  const fin = sp.find((s) => s.id === 'IST-AIR-LTFM-FINAL');
-  const r35 = rw.airports.find((a) => a.icao === 'LTFM').runways.find((r) => r.ends.some((x) => x.ident === '35L')), e = r35.ends.find((x) => x.ident === '35L');
-  const elev = e.elevation ?? r35.elevation;
-  const d = Math.hypot(fin.x - e.x, fin.z - e.z), along = ((e.x - fin.x) * Math.sin(fin.heading) - (e.z - fin.z) * Math.cos(fin.heading));
-  check('LTFM final: 9 km out on the centre line, 3° path', Math.abs(d - 9000) < 1 && Math.abs(along - 9000) < 1 && Math.abs(fin.altitude - (elev + 9000 * Math.tan(3 * Math.PI / 180))) < 1 && fin.final, `${d.toFixed(1)} m, ${fin.altitude} m`);
+  // finals: 9 km before the landing threshold (displaced included) on the centre line, on the end's own glide path
+  // (glideslope, else 3°) through the aim point 300 m past it, so the ILS starts centred (src/missions/util.js resolveStart)
+  for (const [id, icao, ident] of [['IST-AIR-LTFM-FINAL', 'LTFM', '35L'], ['IST-AIR-LTFJ-FINAL', 'LTFJ', '06L']]) {
+    const fin = sp.find((s) => s.id === id);
+    const e = runwayEnds(rw).find((x) => x.name === `${icao} ${ident}`), gs = e.gsDeg;   // the engine's own end (threshold, glide path)
+    const along = (e.x - fin.x) * e.dx + (e.z - fin.z) * e.dz, off = Math.abs((e.x - fin.x) * -e.dz + (e.z - fin.z) * e.dx);
+    const want = e.elevation + 9300 * e.gsTan;
+    check(`${icao} ${ident} final: 9 km before the threshold on the centre line, ${gs}° path through the aim point`,
+      Math.abs(along - 9000) < 1 && off < 1 && Math.abs(fin.altitude - want) <= 0.5 && fin.final, `${along.toFixed(1)} m, ${fin.altitude} m (want ${want.toFixed(1)})`);
+  }
   check('every ist spawn inside the map', sp.every(inside));
   check('default spawns exist when the runways do', Object.values(IST.MAP.defaultSpawns).every((id) => ids.includes(id)));
 } else check('ist runway starts (data/ist/runways.json not built: skipped)', true);

@@ -2,7 +2,7 @@
 // Static dev server for the repo root with correct MIME types, byte ranges and no caching.
 // Handles many parallel requests (several agents screenshot at once).
 //
-//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]]
+//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate]
 //
 //   port                 default 5173
 //   --root <dir>         default: the repo; e.g. --root dist to test the publish build
@@ -13,6 +13,10 @@
 //                        flight, no prefetching or mirroring. Upstream URLs carry the file's ?v=<directory hash> from the
 //                        site's assets/versions.json (or the request's own ?v=), so a changed file is fetched again
 //                        once and the CDN answers from the same cached objects the players get.
+//   --loopback           serve only on this machine
+//   --isolate            cross-origin isolation (COOP same-origin + COEP require-corp, CORP same-origin on every file):
+//                        SharedArrayBuffer for the worker SimHost (?sim=worker, docs/arch/sim-split.md). Local only:
+//                        the published site sends none of these (the production changes are listed in that doc).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,12 +149,28 @@ if (remoteBase) {
   }, 10000).unref();
 }
 
+// ------------------------------------------------------------------------------------------- local KTX2 overlay (opt-in)
+// tools/textures/encode_ktx2.py writes KTX2 copies of standalone textures into .cache/ktx2/assets/ (git-ignored, never
+// published), with assets/ktx2-manifest.json. They are served at their /assets/ URLs when no real file exists there,
+// before any --assets-from lookup (the game requests only files the manifest lists, and only with ?tex=ktx2).
+const KTX2_OVERLAY = path.join(repo, '.cache', 'ktx2');
+function ktx2Overlay(urlPath) {
+  if (!/^\/assets\/.+\.ktx2$|^\/assets\/ktx2-manifest\.json$/.test(urlPath)) return null;
+  const rel = path.posix.normalize(urlPath).slice(1);
+  if (rel.split('/').includes('..')) return null;
+  const file = path.join(KTX2_OVERLAY, rel);
+  return fs.existsSync(file) ? file : null;
+}
+
 // ------------------------------------------------------------------------------------------------------------ server
+const ISOLATE = argv.includes('--isolate') ? {
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin',
+} : {};
 function sendFile(req, res, file) {
   const stat = fs.statSync(file);
   const headers = {
     'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-    'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', ...ISOLATE,
   };
   const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
   if (range) {
@@ -166,19 +186,29 @@ function sendFile(req, res, file) {
   }
 }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const urlPath = decodeURIComponent(url.pathname);
     let file = path.join(root, urlPath);
     // inside the root only (a bare prefix test let /../<root name>-other/… reach a sibling directory)
     if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+    // never serve local secrets or the repository itself (.local/: the Google Maps key of ?mapexp=g3; .git, .env*)
+    if (/(^|\/)(\.local|\.git|\.env[^/]*)(\/|$)/.test(urlPath)) { res.writeHead(403).end(); return; }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     // usage beacons (src/core/telemetry.js, only sent here with ?telemetry=1): answered like the CloudFront Function, printed for checks
     if (urlPath === '/_e') { console.log(`[beacon] ${url.search}`); res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return; }
     // the publish build writes build.json into dist/; the repo root answers with a local stamp instead of a console-visible 404
     if (urlPath === '/build.json' && !fs.existsSync(file)) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"version":"dev","target":"local"}');
+      return;
+    }
+    if (!fs.existsSync(file)) file = ktx2Overlay(urlPath) || file;
+    // the worker SimHost's entry (?sim=worker), bundled on request: module workers have no import map for "three"
+    if (urlPath === '/src/sim/worker.bundle.js' && !fs.existsSync(file)) {
+      const { build } = await import('esbuild');
+      const out = await build({ entryPoints: [path.join(root, 'src/sim/worker.js')], bundle: true, format: 'esm', write: false, sourcemap: 'inline', logLevel: 'silent', absWorkingDir: root });
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store', ...ISOLATE }).end(out.outputFiles[0].contents);
       return;
     }
     if (!fs.existsSync(file) && remoteBase && REMOTE_PATH.test(urlPath)) {
@@ -196,8 +226,10 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500);
     res.end(String(e));
   }
-}).listen(port, () => {
-  console.log(`serving ${root} on http://localhost:${port}/`);
+});
+const host = argv.includes('--loopback') ? '127.0.0.1' : undefined;
+server.listen(port, host, () => {
+  console.log(`serving ${root} on http://${host || 'localhost'}:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);
   if (remoteBase) console.log(`missing /assets/ and /renders/ files: fetched on demand from ${remoteBase}, cached in ${path.relative(repo, CACHE)}/`);
   else if (!fs.existsSync(path.join(root, 'assets'))) console.log('no assets/ here: add --assets-from to fetch the game files on demand from the published site (tools/README.md)');
 });

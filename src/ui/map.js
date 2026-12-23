@@ -16,6 +16,7 @@ import { el, clamp, fmtInt, fmtDec } from './util.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
 import { AIRPORTS, LANDMARK_NAMES } from './data.js';
 import { shared } from './shared.js';
+import { touchMode } from './touch-env.js';
 import { REGION } from '../geo.js';
 import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
@@ -23,6 +24,7 @@ import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
 import { drawRoute, drawAircraft, drawTrail, fmtFt } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
+import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 
 const FT = 0.3048, KT = 0.514444, DEG = Math.PI / 180;
@@ -30,6 +32,13 @@ const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue"
 const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 const TRAIL_CAP = 480;                       // track trail points (one per ~60 m / 2 s)
 const S_MAX = 1.1;                           // max zoom (CSS px per meter)
+// Candidate anchor offsets (CSS px). Negative X aligns the right edge,
+// positive X the left. Outlying airports may need more room than a marker.
+const CENTER = [[0, 0]], SIDES = [[7, 0], [-7, 0]];
+const HUB_SLOTS = [
+  ...[0, -26, 26, -44, 44].flatMap(dy => [[0, dy], [-20, dy], [20, dy]]),
+  ...[0, -26, 26].flatMap(dy => [[-36, dy], [36, dy]]),
+];
 const MAJOR_LANDMARKS = ['golden_gate_bridge', 'alcatraz', 'salesforce_tower', 'sutro_tower', 'coit_tower', 'bay_bridge_west'];
 const ICON = {
   map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>',
@@ -51,8 +60,9 @@ const CSS = `
 .gkn-scrim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(3, 8, 16, .34), rgba(2, 6, 12, .6)); }
 .gkn-win { position: absolute; left: max(16px, 2.2vw); right: max(16px, 2.2vw); top: max(14px, 2.6vh); bottom: max(14px, 2.6vh);
   max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; pointer-events: auto; overflow: hidden;
-  border-radius: 18px; border: 1px solid rgba(170, 205, 255, .16); background: rgba(7, 13, 24, .86);
-  -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
+  border-radius: 18px; border: 1px solid rgba(170, 205, 255, .16); background: rgba(7, 13, 24, .94);
+  /* no backdrop blur: over (nearly) the whole screen it cost more GPU than the 3D view itself (desktop GPU busy ~35 % in
+     flight -> ~55 % with the map open); the 3D view under it is not drawn while the map is open (frame-pacing.js) */
   box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06); transform: scale(.985); transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
 .gkn.open .gkn-win { transform: none; }
 .gkn-head { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 18px; border-bottom: 1px solid rgba(255, 255, 255, .07); min-height: 50px; box-sizing: border-box; }
@@ -69,6 +79,12 @@ const CSS = `
 .gkn-strip .gkn-wn { display: none; justify-content: center; padding: 4px 12px; font: 850 12.5px var(--gk-sans); letter-spacing: .14em; border-radius: 8px; border: 2px solid currentColor; }
 .gkn-strip .gkn-wn.red { display: flex; color: var(--gk-warn); background: rgba(40, 6, 8, .7); animation: gkn-flash .6s steps(1, end) infinite; }
 .gkn-strip .gkn-wn.amber { display: flex; color: var(--gk-caution); background: rgba(30, 20, 2, .7); }
+/* The map covers the HUD. Reserve the title's space for the warning on
+   narrow screens, including phones with the map controls in the header. */
+@media (max-width: 1060px) {
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-title small,
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-strip > span:nth-child(4) { display: none; }
+}
 @keyframes gkn-flash { 50% { opacity: .35; } }
 .gkn-x { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12);
   background: rgba(255, 255, 255, .05); color: var(--gk-dim); font: 650 12px var(--gk-sans); cursor: pointer; transition: background .15s, color .15s; }
@@ -138,6 +154,12 @@ const CSS = `
 .gkn-status.nav i { background: var(--gkn-mag); box-shadow: 0 0 10px var(--gkn-mag); }
 .gkn-status.nav { color: #ffd4f8; }
 .gkn-status.on i { background: #4be37a; }
+.gkn-live { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 16px; align-items: baseline;
+  margin: 8px 0 10px; font-size: 12px; font-weight: 650; line-height: 1.25; color: var(--gk-dim); }
+.gkn-live b { font: 700 12px var(--gk-mono); white-space: nowrap; text-align: right; color: var(--gk-fg); }
+.gkn-live > :nth-child(3n) { padding-left: 10px; border-left: 1px solid rgba(180, 210, 240, .16); }
+.gkn-live > :nth-child(n + 4) { color: #79dbff; }
+@media (max-height: 560px) { .gkn-live { gap: 3px 9px; margin: 5px 0 7px; font-size: 11px; } .gkn-live b { font-size: 11px; } }
 .gkn-fly { width: 100%; padding: 10px 12px; font-size: 13.5px; }
 .gkn-defs { border-bottom: 1px solid rgba(255, 255, 255, .06); padding: 4px 0; }
 .gkn-def { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 16px;
@@ -178,9 +200,48 @@ const CSS = `
   .gkn-body { flex-direction: column; }
   .gkn-side { flex: 0 0 auto; max-height: 42%; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .08); }
   .gkn-strip { display: none; }
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-title,
+  .gkn-head.has-warning .gkn-strip > span:not(.gkn-wn) { display: none; }
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-strip { display: flex; justify-content: flex-start; }
+  .gkn-head.has-warning .gkn-wn { min-width: 0; padding: 3px 6px; text-align: center; font-size: 11.5px; line-height: 13px; letter-spacing: .035em; }
   .gkn-hint { display: none; }
 }
 @media (max-height: 560px) { .gkn-hint { display: none; } }
+/* The phone panel has one scroll surface. On short screens the header,
+   defaults and actions alone can be taller than the entire available space. */
+@media (max-width: 860px), (max-height: 560px) {
+  .gkn-head { justify-content: space-between; }
+  .gkn-side { display: block; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+    scrollbar-width: thin; scrollbar-color: rgba(177,208,246,.5) transparent; }
+  .gkn-sh { padding: 9px 10px; }
+  .gkn-sh h3 { gap: 5px; font-size: 12px; }
+  .gkn-sh h3 span { font-size: 10.5px; text-align: right; }
+  .gkn-status { margin: 6px 0; font-size: 12px; }
+  .gkn-def { padding: 2px 10px; gap: 5px; }
+  .gkn-list { overflow: visible; padding-inline: 4px; }
+  .gkn-wc .gkn-alt { white-space: normal; overflow-wrap: anywhere; }
+  .gkn-ic { width: 32px; height: 34px; }
+  .gkn-step button { width: 30px; }
+  .gkn-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; }
+  .gkn-foot .gkn-btn { white-space: normal; min-width: 0; padding: 7px 4px; gap: 4px; }
+  .gkn-foot svg { flex-shrink: 0; }
+  .gkn-pop { box-sizing: border-box; min-width: min(214px, 100% - 16px); max-width: min(290px, 100% - 16px);
+    max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; }
+  .gkn-pop .gkn-row, .gkn-pop .gkn-altrow { flex-wrap: wrap; }
+  .gkn-head .gkn-ctl { position: static; display: flex; align-items: center; flex-direction: row; }
+  .gkn-head .gkn-ctl hr { width: 1px; height: 20px; margin: 0 3px; background: rgba(255,255,255,.2); }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .gkn-body { flex-direction: row; }
+  .gkn-body > .gkn-side, html.gk-touch.gkx-phone .gkn-body > .gkn-side {
+    flex: 0 0 clamp(218px, 39vw, 296px); max-height: none;
+    border-top: 0; border-left: 1px solid rgba(255, 255, 255, .09); }
+  .gkn-ctl { right: 8px; top: 8px; gap: 5px; }
+}
+@media (orientation: landscape) and (max-height: 282px) {
+  .gkn-map > .gkn-ctl { display: grid; grid-template-columns: auto auto; }
+  .gkn-map > .gkn-ctl hr { display: none; }
+}
 `;
 
 function nmStr(m) { const nm = m / NM; return nm < 10 ? `${fmtDec(nm, 1)} NM` : `${fmtInt(nm)} NM`; }
@@ -213,6 +274,15 @@ export function createNavMap({ hud, route }) {
   const apCell = el('span', 'gkn-ap off', strip); el('i', null, apCell, 'OTOPİLOT'); const sAp = el('b', null, apCell, 'KAPALI');
   // the HUD's warnings sit under the map: the most urgent one is repeated here
   const wCell = el('span', 'gkn-wn', strip);
+  // Only attach the two live rows in airliner altitude modes. These values
+  // must not be part of panelKey: rebuilding a leg loses editing focus.
+  const live = document.createElement('div');
+  live.className = 'gkn-live';
+  el('span', null, live, 'Anlık');
+  const nowAlt = el('b', null, live), nowSpeed = el('b', null, live);
+  el('span', null, live, 'AP hedefi');
+  const targetAlt = el('b', 'gkn-target-alt', live), targetSpeed = el('b', 'gkn-target-speed', live);
+  targetSpeed.title = 'Otopilotun şu anda uyguladığı hız. Rota seçimin ve uçağın sınırları birlikte hesaba katılır.';
   const closeBtn = el('button', 'gkn-x', head);
   closeBtn.type = 'button';
   closeBtn.innerHTML = ICON.close;
@@ -230,20 +300,27 @@ export function createNavMap({ hud, route }) {
   const bFollow = mkCtl(ICON.target, 'Uçağı ortala ve takip et'), bFit = mkCtl(ICON.fit, 'Tüm harita / rota');
   const cur = el('div', 'gkn-cur', mapEl);
   const hint = el('div', 'gkn-hint', mapEl);
-  hint.innerHTML = '<span><b>Tıkla</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>Tekerlek</b> yakınlaştır</span><span><b>Pist ucuna tıkla</b> yaklaşma</span><span><b>J / Esc</b> kapat</span>';
+  const touch = touchMode;   // (this map is made before the on-screen controls set html.gk-touch)
+  const TAP = touch() ? 'Dokun' : 'Tıkla', tap = touch() ? 'dokun' : 'tıkla';
+  hint.innerHTML = `<span><b>${TAP}</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>${touch() ? 'İki parmak' : 'Tekerlek'}</b> yakınlaştır</span><span><b>Pist ucuna ${tap}</b> yaklaşma</span>${touch() ? '' : '<span><b>J / Esc</b> kapat</span>'}`;
   const pop = el('div', 'gkn-pop', mapEl);
   const side = el('aside', 'gkn-side', body);
+  side.setAttribute('aria-label', 'Rota ayarları ve noktalar');
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
+  let refuel = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
-  let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, loadingTiles = false;
+  let fitted = null, headerControls = false;
+  let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   let base = null, baseName = '';                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
-  function loadBase(name) { baseName = name; base = null; loadBayMap(name).then((m) => { if (baseName === name) { base = m; dirty = true; } }); }
-  loadBase(bakeOf());
-  const tiles = createDetailTiles();
+  function loadBase(name) {
+    baseName = name; base = null; chartRevision++;
+    loadBayMap(name).then((m) => { if (baseName === name) { base = m; chartRevision++; dirty = true; } });
+  }   // (first asked for by setFlight: the flight's map is known then)
+  const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
   let sel = null, hover = null;                   // { type: 'wpt' | 'rw' | 'leg', id?, rw?, index? }
@@ -273,8 +350,15 @@ export function createNavMap({ hud, route }) {
   }
   function fit(x0, z0, x1, z1, pad = 90) {
     const w = Math.max(x1 - x0, 1500), h = Math.max(z1 - z0, 1500);
-    view.s = clamp(Math.min((W - pad * 2) / w, (H - pad * 2) / h), sMin(), 0.25);
-    view.cx = (x0 + x1) / 2; view.cz = (z0 + z1) / 2;
+    // The desktop margin can consume almost the whole phone canvas. Leave
+    // space for the plane, the scale and any controls still over the map.
+    const compact = W < 640 || H < 420;
+    const margin = compact ? Math.min(pad, Math.max(24, Math.min(W, H) * .16)) : pad;
+    const right = compact && !headerControls ? Math.max(margin, 64) : margin;
+    const bottom = compact && route.waypoints.length ? Math.max(margin, headerControls ? 58 : 80) : margin;
+    view.s = clamp(Math.min((W - margin - right) / w, (H - margin - bottom) / h), sMin(), 0.25);
+    view.cx = (x0 + x1) / 2 + (right - margin) / (2 * view.s);
+    view.cz = (z0 + z1) / 2 + (bottom - margin) / (2 * view.s);
     clampView();
     dirty = true;
   }
@@ -284,14 +368,24 @@ export function createNavMap({ hud, route }) {
     for (const w of route.waypoints) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
     if (route.waypoints.length) fit(x0, z0, x1, z1);
     else fit(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, 20);
+    fitted = { ...view };
   }
 
   function layout() {
-    const r = mapEl.getBoundingClientRect();
-    W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
+    // The narrow layout hides the telemetry row, freeing room for touch
+    // controls above the chart. Keep the original buttons and listeners.
+    headerControls = window.innerWidth <= 860 && window.innerHeight <= 560 &&
+      head.clientWidth >= (document.documentElement.classList.contains('gkx-phone') ? 400 : 520);
+    if (headerControls && ctl.parentElement !== head) head.insertBefore(ctl, closeBtn);
+    if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
+    W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    clampView();
+    const width = Math.round(W * dpr), height = Math.round(H * dpr);
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
+    // Rotate a fitted chart around its route. Preserve a pilot's manual zoom.
+    if (fitted && !follow && fitted.s === view.s && fitted.cx === view.cx && fitted.cz === view.cz) fitRoute();
+    else clampView();
     dirty = true;
   }
   window.addEventListener('resize', () => { if (isOpen) layout(); });
@@ -558,6 +652,9 @@ export function createNavMap({ hud, route }) {
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
   function buildPanel() {
+    // Altitude edits and automatic leg changes rebuild the panel. Retain
+    // the phone's position instead of dropping back to the first waypoint.
+    const scroll = side.scrollTop;
     side.textContent = '';
     const sh = el('div', 'gkn-sh', side);
     const h3 = el('h3', null, sh, 'Rota');
@@ -568,7 +665,7 @@ export function createNavMap({ hud, route }) {
     const st = el('div', `gkn-status${onNav ? ' nav' : ap && ap.on ? ' on' : ''}`, sh);
     el('i', null, st);
     let txt;
-    if (!n) txt = 'Rota yok: haritaya tıklayarak nokta ekle.';
+    if (!n) txt = `Rota yok: haritaya ${touch() ? 'dokunarak' : 'tıklayarak'} nokta ekle.`;
     else if (!route.hasActive) txt = 'Rota tamamlandı.';
     else if (onNav && ap.athr === false) txt = 'Otopilot rotada, gaz sende (A/THR kapalı). «A/THR aç» ile hız yeniden tutulur.';
     else if (onNav) txt = heli() ? 'AFCS rotayı uçuyor (NAV).' : `Otopilot rotayı uçuyor (${String(ap.mode || 'NAV').split(' ')[0]}${category === 'fighter' ? ', A/THR' : ''}).`;
@@ -576,6 +673,10 @@ export function createNavMap({ hud, route }) {
     else if (!airborne()) txt = 'Yerde: kalkıştan sonra otopilot rotaya bağlanır.';
     else txt = 'Otopilot kapalı: rota rehber olarak gösteriliyor.';
     el('span', null, st, txt);
+    if (category === 'airliner' && ap?.on && /^(NAV|HDG) (ALT|CLB|DES)$/.test(ap.mode)) {
+      sh.append(live);
+      updateTargets(flight, ap);
+    }
     const manThr = onNav && ap.athr === false;
     const fly = btn(sh, 'primary gkn-fly', `${ICON.plane}${manThr ? 'A/THR aç' : onNav ? 'Rotada' : 'Rotayı uç'}`, () => flyRoute('fly'));
     fly.disabled = !route.hasActive || (onNav && !manThr) || !airborne();
@@ -594,7 +695,7 @@ export function createNavMap({ hud, route }) {
     const list = el('ol', 'gkn-list', side);
     if (!n) {
       const e = el('div', 'gkn-empty', side);
-      e.innerHTML = '<b>Nasıl kullanılır</b><ul><li>Haritaya tıkla: nokta ekle, sürükle: taşı.</li><li>Bir noktaya tıkla: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna tıkla: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar' + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li><li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>';
+      e.innerHTML = `<b>Nasıl kullanılır</b><ul><li>Haritaya ${tap}: nokta ekle, sürükle: taşı.</li><li>Bir noktaya ${tap}: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna ${tap}: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar` + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li>' + (touch() ? '<li><b>Rotayı uç</b>: otopilot rotayı izler; çubukla dönmek yön moduna geçirir.</li></ul>' : '<li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>');
       list.remove();
     }
     const W0 = route.waypoints, act = route.hasActive ? route.active : n;
@@ -647,6 +748,7 @@ export function createNavMap({ hud, route }) {
     clr.disabled = !n;
     const fitB = btn(foot, 'ghost', `${ICON.fit}Rotayı göster`, () => { follow = false; bFollow.classList.remove('on'); fitRoute(); });
     fitB.disabled = !n;
+    if (scroll && n) side.scrollTop = scroll;
   }
   function gsEta() {
     const gs = flight && flight.velocity ? Math.hypot(flight.velocity.x, flight.velocity.z) : 0;
@@ -791,9 +893,13 @@ export function createNavMap({ hud, route }) {
   function label(str, x, y, color, font, prefer = 'right', halo = 'rgba(4,9,18,0.8)') {
     ctx.font = font;
     const w = ctx.measureText(str).width, h = 13;
-    const cands = prefer === 'center' ? [[x - w / 2, y]] : [[x + 7, y], [x - 7 - w, y]];
-    for (const [x0, cy] of cands) {
-      const y0 = cy - h / 2;
+    const hub = prefer === 'hub';
+    if (hub && (x < 0 || y < 0 || x > W || y > H)) return false;
+    const slots = hub ? HUB_SLOTS : prefer === 'center' ? CENTER : SIDES;
+    for (const [dx, dy] of slots) {
+      const cy = y + dy, y0 = cy - h / 2;
+      let x0 = dx < 0 ? x + dx - w : dx > 0 ? x + dx : x - w / 2;
+      if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < 210 ? 65 : 5));
       if (x0 < 4 || x0 + w > W - 4 || y0 < 4 || y0 + h > H - 4) continue;
       let hit = false;
       for (let k = 0; k < placed.length; k += 4) if (x0 < placed[k + 2] && x0 + w > placed[k] && y0 < placed[k + 3] && y0 + h > placed[k + 1]) { hit = true; break; }
@@ -807,21 +913,55 @@ export function createNavMap({ hud, route }) {
     return false;
   }
 
-  function draw() {
-    if (baseName !== bakeOf()) loadBase(bakeOf());
-    const s = view.s;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#0a1729';
-    ctx.fillRect(0, 0, W, H);
-    const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
-    // coarse imagery under the baked map: the land goes on past the map's edges
-    const under = tiles.draw(ctx, x0, z0, x1, z1, X, Y, s, 1 / (s * dpr), 4);
+  // Paint imagery at its final resolution. During a drag or while following,
+  // keep a small border so whole-pixel movement needs just one canvas copy.
+  const sheet = document.createElement('canvas');
+  const background = sheet.getContext('2d');
+  let savedRevision = -1, anchorX = 0, anchorZ = 0, lastScale, lastDpr;
+  function chart(c, x0, z0, x1, z1, s, pad) {
+    const mpp = 1 / (s * dpr);
+    c.setTransform(dpr, 0, 0, dpr, pad, pad);
+    c.fillStyle = '#0a1729';
+    c.fillRect(-pad / dpr, -pad / dpr, W + 2 * pad / dpr, H + 2 * pad / dpr);
+    x0 -= pad * mpp; x1 += pad * mpp;
+    z0 -= pad * mpp; z1 += pad * mpp;
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
     if (base) {
       const m = base.meta;
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
+      c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }
-    loadingTiles = tiles.draw(ctx, x0, z0, x1, z1, X, Y, s, 1 / (s * dpr)) || under;
+    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+  }
+
+  function draw() {
+    if (baseName !== bakeOf()) loadBase(bakeOf());
+    if (!tiles.available && world) tiles.setWorld(world);
+    const s = view.s;
+    const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
+    const changingScale = lastScale !== s || lastDpr !== dpr;
+    lastScale = s; lastDpr = dpr;
+    if (changingScale || !background || gesture?.mode === 'pinch') {
+      savedRevision = -1;
+      chart(ctx, x0, z0, x1, z1, s, 0);
+    } else {
+      const pad = follow || gesture?.mode === 'pan' ? mapBacking(cv.width, cv.height) : 0;
+      if (sheet.width !== cv.width + 2 * pad || sheet.height !== cv.height + 2 * pad) {
+        sheet.width = cv.width + 2 * pad; sheet.height = cv.height + 2 * pad;
+        savedRevision = -1;
+      }
+      let left = chartOffset(view.cx, anchorX, s * dpr, pad);
+      let top = chartOffset(view.cz, anchorZ, s * dpr, pad);
+      if (savedRevision !== chartRevision || left < 0 || top < 0) {
+        chart(background, x0, z0, x1, z1, s, pad);
+        anchorX = view.cx; anchorZ = view.cz;
+        left = top = pad;
+        savedRevision = chartRevision;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(sheet, -left, -top);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     const tilesOn = tiles.available && 1 / (s * dpr) < 15;
     // grid (km)
     const grid = s > 0.25 ? 500 : s > 0.08 ? 1000 : s > 0.03 ? 2000 : 5000;
@@ -857,10 +997,34 @@ export function createNavMap({ hud, route }) {
       }
     }
     placed.length = 0;
+    const overview = s < .0025 && (W < 640 || H < 420);
+    const hubs = overview ? activeMap().cities?.filter(c => !c.minor) : null;
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
-    placed.push(W - 58, 0, W, 190, 0, H - 80, 240, H);
-    // route waypoints and their labels (right side) win the label space over landmark / airport names
-    for (const w of route.waypoints) { const x = X(w.x), y = Y(w.z); placed.push(x - 14, y - 14, x + 86, y + 16); }
+    placed.push(W - (headerControls ? 34 : 58), 0, W, headerControls ? 44 : 202,
+      0, H - (headerControls ? 46 : 80), overview ? 68 + 20 * NM * s : 240, H);
+    if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
+    if (overview && flight?.position) {
+      const x = X(flight.position.x), y = Y(flight.position.z);
+      placed.push(x - 16, y - 16, x + 16, y + 16);
+    }
+    // At country scale, reserve the symbols first. City names take priority
+    // over altitude labels, which are also available in the waypoint list.
+    let prev = route.active === 0 && route.hasActive ? route.origin : null;
+    for (const w of route.waypoints) {
+      const x = X(w.x), y = Y(w.z);
+      placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
+      if (overview && prev) {
+        // Protect the route line too, especially on diagonal city pairs.
+        const dx = X(prev.x) - x, dy = Y(prev.z) - y;
+        const n = Math.min(256, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 8));
+        for (let i = 1; i < n; i++) {
+          const px = x + dx * i / n, py = y + dy * i / n;
+          if (px > -5 && py > -5 && px < W + 5 && py < H + 5) placed.push(px - 5, py - 5, px + 5, py + 5);
+        }
+      }
+      prev = w;
+    }
+    if (hubs) for (const c of hubs) label(c.name, X(c.x), Y(c.z), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
     if (s > 0.018) {
@@ -901,13 +1065,19 @@ export function createNavMap({ hud, route }) {
       if (major || s > 0.06) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
     }
     const places = activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
-    if (places) places(ctx, X, Y, (t, x, y, color, font) => label(t, x, y, color, font, 'center'), s / 0.012, true);
+    if (places) places(ctx, X, Y, (t, x, y, color, font) => {
+      if (!hubs?.some(c => c.name === t)) return label(t, x, y, color, font, 'center');
+    }, s / 0.012, true);
     // track trail, route, aircraft
     const f = flight;
     drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, X, Y, 2.6);
-    drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null, hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText, width: W - 52, height: H - 70 });
+    drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
+      hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
+      occupied: overview ? placed : null, player: f?.position,
+      width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     if (f && f.position) {
       const px = X(f.position.x), py = Y(f.position.z);
+      if (refuel) refuel(ctx, X, Y, W, H);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
@@ -919,12 +1089,14 @@ export function createNavMap({ hud, route }) {
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', W - 80, 22);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', W - 80, 22);
-    ctx.beginPath(); ctx.moveTo(W - 80, 30); ctx.lineTo(W - 84, 40); ctx.lineTo(W - 80, 37); ctx.lineTo(W - 76, 40); ctx.closePath();
+    const nx = W - (headerControls ? 20 : 80);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', nx, 22);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, 22);
+    ctx.beginPath(); ctx.moveTo(nx, 30); ctx.lineTo(nx - 4, 40); ctx.lineTo(nx, 37); ctx.lineTo(nx + 4, 40); ctx.closePath();
     ctx.fillStyle = '#ff9a6a'; ctx.fill();
-    scaleBar(16, H - 62, s, 1000, 'km');
-    scaleBar(16, H - 42, s, NM, 'NM');
+    const edge = headerControls ? 16 : 42;
+    scaleBar(16, H - edge - 20, s, 1000, 'km');
+    scaleBar(16, H - edge, s, NM, 'NM');
   }
   function scaleBar(x, y, s, unit, name) {
     const nice = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20];
@@ -941,22 +1113,39 @@ export function createNavMap({ hud, route }) {
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(t, x + w + 8, y);
   }
 
+  function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+  }
+
+  function updateTargets(f, ap) {
+    setText(nowAlt, fmtInt(f.altitude / FT) + ' ft');
+    setText(nowSpeed, Math.round(f.ias / KT) + ' kt');
+    setText(targetAlt, fmtInt(ap.altitude / FT) + ' ft');
+    setText(targetSpeed, Math.round(ap.speed / KT) + ' kt');
+  }
+
   function updateStrip() {
     const f = flight;
     if (!f) return;
-    sIas.textContent = String(Math.round(Math.max(0, f.ias || 0) / KT));
-    sAlt.textContent = fmtInt(Math.round((f.altitude || 0) / FT / 10) * 10);
-    sHdg.textContent = `${pad3(f.heading || 0)}°`;
-    sGs.textContent = String(Math.round(Math.hypot(f.velocity.x, f.velocity.z) / KT));
+    setText(sIas, String(Math.round(Math.max(0, f.ias || 0) / KT)));
+    setText(sAlt, category === 'airliner' ? fmtInt((f.altitude || 0) / FT) : fmtFt(f.altitude || 0));
+    setText(sHdg, `${pad3(f.heading || 0)}°`);
+    setText(sGs, String(Math.round(Math.hypot(f.velocity.x, f.velocity.z) / KT)));
     const ap = f.autopilot;
     const on = !!(ap && ap.on), nav = on && !!ap.lnav;
-    apCell.className = `gkn-ap${on ? (nav ? ' nav' : '') : ' off'}`;
-    sAp.textContent = !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' ');
+    const cls = `gkn-ap${on ? (nav ? ' nav' : '') : ' off'}`;
+    if (apCell.className !== cls) apCell.className = cls;
+    setText(sAp, !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' '));
+    if (on && live.isConnected) updateTargets(f, ap);
     const w = f.warnings || {};
     const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
-    const amber = red ? '' : w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : '';
-    wCell.className = `gkn-wn${red ? ' red' : amber ? ' amber' : ''}`;
-    wCell.textContent = red || amber;
+    const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? 'ÖNDE ARAZİ' : '';
+    const warning = red || amber;
+    if (wCell.textContent !== warning) {
+      head.classList.toggle('has-warning', !!warning);
+      wCell.className = `gkn-wn${red ? ' red' : amber ? ' amber' : ''}`;
+      wCell.textContent = warning;
+    }
   }
 
   // ---------------------------------------------------------------- public
@@ -976,7 +1165,7 @@ export function createNavMap({ hud, route }) {
       } else if (follow && flight) { view.cx = flight.position.x; view.cz = flight.position.z; }
       bFollow.classList.toggle('on', follow);
       clampView();
-      clearDirty = true; clearT = 0;
+      clearDirty = true; clearT = stripT = 0;
       lastPanelKey = ''; dirty = true;
       trackEvent('map', { ac: acId(), src });
     },
@@ -994,6 +1183,7 @@ export function createNavMap({ hud, route }) {
     /** The flight model changed (aircraft loaded): route messages, category. */
     setFlight(f, d) {
       flight = f; def = d || def;
+      if (baseName !== bakeOf()) loadBase(bakeOf());
       category = (f && f.spec && f.spec.category) || 'airliner';
       // another aircraft category: its own approach procedure to the same runway (airliner ILS ↔ helicopter hover)
       if (route.approach && route.approach.category !== category) route.setApproach(route.approach.rw, category);
@@ -1003,6 +1193,7 @@ export function createNavMap({ hud, route }) {
           if (e.type === 'hdg') say('Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön', 2600);
           else if (e.type === 'end') say('Rota tamamlandı: otopilot yönü koruyor', 2200);
           else if (e.type === 'athr') say('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç', 2600);
+          else if (e.type === 'unstable') say('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç', 4200);
         });
       }
       lastPanelKey = '';
@@ -1010,7 +1201,7 @@ export function createNavMap({ hud, route }) {
     /** Every frame: trail sampling (always), redraw (open, ≤ 30 Hz or on interaction). */
     update(dt, f, w) {
       if (f && f !== flight) api.setFlight(f);
-      if (w && w !== world) { world = w; tiles.setWorld(w); if (!route.env) route.env = envForRoute(); }
+      if (w && w !== world) { world = w; chartRevision++; tiles.setWorld(w); if (!route.env) route.env = envForRoute(); }
       if (f && f.position && !f.crashed) {
         trailT += dt;
         const p = f.position;
@@ -1024,7 +1215,13 @@ export function createNavMap({ hud, route }) {
       }
       if (!isOpen) return;
       if (f && f.crashed) { api.close(); return; }          // the crash card (under the map) takes over
-      if (follow && f && !gesture) { view.cx = f.position.x; view.cz = f.position.z; clampView(); }
+      if (follow && f && !gesture) {
+        view.cx = followCentre(f.position.x, view.s * dpr);
+        view.cz = followCentre(f.position.z, view.s * dpr);
+        clampView();
+      }
+      clearT -= dt;
+      if (clearDirty && clearT <= 0 && !(gesture && gesture.mode === 'drag')) { clearDirty = false; clearT = 0.3; updateClearance(); lastPanelKey = ''; }
       redrawT += dt; stripT -= dt;
       if (stripT <= 0) {
         stripT = 0.25;
@@ -1037,9 +1234,7 @@ export function createNavMap({ hud, route }) {
         lastRouteVersion = route.version; dirty = true;
         if (popFor && !(gesture && gesture.mode === 'drag')) popStale = true;
       }
-      clearT -= dt;
-      if (clearDirty && clearT <= 0 && !(gesture && gesture.mode === 'drag')) { clearDirty = false; clearT = 0.3; updateClearance(); lastPanelKey = ''; }
-      if (dirty || loadingTiles || redrawT > 1 / 30) {
+      if (dirty || redrawT > 1 / 30) {
         dirty = false; redrawT = 0;
         draw();
         placePop();
@@ -1050,7 +1245,11 @@ export function createNavMap({ hud, route }) {
     /** Test hook: client (page) coordinates of a world point on the open map. */
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + X(x), y: r.top + Y(z) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
-    drawMinimapOverlay(c, PX, PY) { if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false }); },
+    setRefuelOverlay(draw) { refuel = draw; dirty = true; },
+    drawMinimapOverlay(c, PX, PY) {
+      if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
+      if (refuel) refuel(c, PX, PY);
+    },
   };
   if (hud && hud.mountMap) hud.mountMap(root);
   else if (hud && hud.mountLayer) hud.mountLayer(root);

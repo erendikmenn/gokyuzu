@@ -8,7 +8,8 @@
 // when released. The throttle lever moves at a constant rate while a throttle key is held; fighters have an
 // afterburner detent at spec.abDetent: the lever stops at MIL and a fresh press of the throttle-up key goes into
 // afterburner (and a fresh press of throttle-down leaves it). Digit keys are lever presets.
-// Brakes are analog: B / Space ramp the pressure up while held.
+// Brakes are analog: B / Space ramp the pressure up while held. Fighters in the air: Space (and the pad's A) is the
+// flare key instead (state.flare while held, a press that began in the air; src/app/flares.js), B stays the brake.
 // Map: J opens / closes the navigation map (src/ui/map.js; M = mute, H = HUD are taken; J sits between them on the
 // home row and has the same label on the US and Turkish Q layouts). Esc closes the map before it can pause.
 // Direct cameras: Alt / Option + 1 … 7 fire on('cameraSelect', (id) => …) with the camera id (src/ui/camera-modes.js).
@@ -59,7 +60,7 @@ const ACTION_KEYS = {
   KeyL: 'lights', KeyO: 'autopilot', KeyJ: 'map', KeyI: 'emergency',
   KeyC: 'camera', Period: 'camera', Comma: 'cameraPrev', KeyT: 'view', KeyY: 'lookBack',
   KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyH: 'hud', KeyM: 'mute', F1: 'help', Slash: 'help', IntlRo: 'help',
-  Tab: 'menu',
+  Tab: 'menu', F2: 'refuel', F3: 'refuelPilot', F4: 'refuelFilm',
 };
 
 // standard gamepad
@@ -111,7 +112,7 @@ function deadzone(v) {
 export function createInput(target = globalThis.window) {
   const down = new Set();
   const handlers = {};
-  const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
+  const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false };
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
   let gamepadConnected = false;
@@ -120,16 +121,18 @@ export function createInput(target = globalThis.window) {
   let detent = null;                // afterburner detent (fighters)
   let abArmed = false;              // fresh throttle-up press at the detent → allowed into AB
   let milArmed = false;             // fresh throttle-down press at the detent → allowed out of AB
-  let speedbrakeDownAt = -1, clock = 0;
+  let speedbrakeDownAt = -1, brakeHeld = false, clock = 0;
   let gpTriggerIdle = true;
-  const touch = { pitch: 0, roll: 0, yaw: 0, brake: 0 };   // touch source: absolute axes (src/ui/touch.js)
+  const touch = { pitch: 0, roll: 0, yaw: 0, brake: 0, flare: false };   // touch source: absolute axes (src/ui/touch.js)
+  let flaresOn = false, airborne = false, spaceFlare = false, padFlare = false, flareTap = false;   // flareTap: a press shorter than a frame still counts   // flare key (fighters, in the air)
+  const flareKey = () => flaresOn && airborne;
   let touchMode = false;
   let lastKind = 'kb';
 
   const fire = (action, arg) => {
     for (const cb of handlers[action] || []) { try { cb(arg); } catch (e) { console.error(e); } }
     if (action === 'emergency') {
-      const f = globalThis.__game && globalThis.__game.flight;
+      const f = globalThis.__game && (globalThis.__game.view || globalThis.__game.flight);   // (sim split: a command through the FlightView)
       if (f && f.command) { try { f.command('emergency'); } catch (e) { console.error(e); } }
     }
   };
@@ -154,6 +157,7 @@ export function createInput(target = globalThis.window) {
   const pressedAs = new Map();   // physical code → the code it pressed (logicalCode): its keyup releases the same one
   function onKeyDown(e) {
     if (e.metaKey) return;          // leave Cmd shortcuts to the browser / OS
+    if (e.code === 'F4' && (e.altKey || e.ctrlKey)) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
     const code = pressedAs.get(e.code) || logicalCode(e);
@@ -163,6 +167,7 @@ export function createInput(target = globalThis.window) {
     down.add(code);
     pressedAs.set(e.code, code);
     if (e.repeat || !fresh) return;
+    if (code === 'Space') { spaceFlare = flareKey(); if (spaceFlare) flareTap = true; }   // (a press that began on the runway stays the brake)
     if (e.isTrusted !== false) lastKind = 'kb';   // (synthetic presses from on-screen buttons do not count)
     // afterburner detent: a new press at the detent passes through it
     if (detent != null && Math.abs(state.throttle - detent) < 1e-6) {
@@ -189,16 +194,20 @@ export function createInput(target = globalThis.window) {
     const code = pressedAs.get(e.code) || logicalCode(e);
     pressedAs.delete(e.code);
     down.delete(code);
+    if (code === 'Space') spaceFlare = false;
     // macOS does not send keyup for keys released while Cmd is held
-    if (e.code === 'MetaLeft' || e.code === 'MetaRight') { down.clear(); pressedAs.clear(); }
+    if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseAll();   // (Cmd + Space: the flare key too)
     if (HANDLED.has(code)) e.preventDefault();
-    // speedbrake held longer than LONG_PRESS behaves as a momentary switch: retract on release
-    if (ACTION_KEYS[code] === 'speedbrake' && speedbrakeDownAt >= 0) {
-      if (clock - speedbrakeDownAt > LONG_PRESS) fire('speedbrake');
-      speedbrakeDownAt = -1;
-    }
+    if (ACTION_KEYS[code] === 'speedbrake') releaseSpeedbrake(false);
   }
-  const releaseAll = () => { down.clear(); pressedAs.clear(); };
+  function releaseSpeedbrake(interrupted) {
+    if (speedbrakeDownAt < 0) return;
+    speedbrakeDownAt = -1;
+    const stow = brakeHeld || interrupted;
+    brakeHeld = false;
+    if (stow) fire('speedbrakeRelease');
+  }
+  const releaseAll = () => { down.clear(); pressedAs.clear(); spaceFlare = false; releaseSpeedbrake(true); };
 
   if (target && target.addEventListener) {
     target.addEventListener('gamepadconnected', () => { padSeen = true; });
@@ -249,31 +258,42 @@ export function createInput(target = globalThis.window) {
     if (Math.abs(thr) > 0.05) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * 1.5 * dt);
 
     for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { fire(action); lastKind = 'pad'; }
+    // A: the brake on the ground, the flare key in the air (fighters; a press that began in the air). (Read before
+    // gpPrev takes this refresh's buttons.)
+    if (edge(GP.A)) { padFlare = flareKey(); if (padFlare) flareTap = true; lastKind = 'pad'; }
+    if (!pressed(GP.A)) padFlare = false;
     const bs = pad.buttons;
     gpPrev.length = bs.length;
     for (let i = 0; i < bs.length; i++) gpPrev[i] = bs[i].pressed;
     if (Math.abs(ax(0)) + Math.abs(ax(1)) + rt + lt > 0.3) lastKind = 'pad';
     return {
+      flare: padFlare,
       pitch: ax(1),                       // stick back (+) = nose up
       roll: ax(0),
       yaw: ax(2) + (pressed(GP.RB) ? 1 : 0) - (pressed(GP.LB) ? 1 : 0),
-      brake: btn(GP.A).value || (pressed(GP.A) ? 1 : 0),
+      brake: padFlare ? 0 : btn(GP.A).value || (pressed(GP.A) ? 1 : 0),
     };
   }
 
   function syncFromModel() {
     // the flight model asks the lever to follow it after a reset / autopilot disconnect
     const g = globalThis.__game;
-    const f = g && g.flight;
+    const f = g && (g.view || g.flight);   // sim split: read from the FlightView, cleared with a command
     if (f && typeof f.pendingThrottle === 'number' && Number.isFinite(f.pendingThrottle)) {
       setLever(f.pendingThrottle);
-      f.pendingThrottle = null;
+      if (f.clearPendingThrottle) f.clearPendingThrottle(); else f.pendingThrottle = null;
     }
   }
 
   function update(dt) {
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
     clock += dt;
+    // Tap toggles immediately. A long press applies until released even
+    // when its first edge retracted a previously deployed speedbrake.
+    if (speedbrakeDownAt >= 0 && !brakeHeld && clock - speedbrakeDownAt > LONG_PRESS) {
+      brakeHeld = true;
+      fire('speedbrakeHold');
+    }
     syncFromModel();
     const k = (codes) => (any(codes) ? 1 : 0);
     const rate = PRESS_RATES[mode];
@@ -283,7 +303,7 @@ export function createInput(target = globalThis.window) {
     const thr = k(AXES.throttleUp) - k(AXES.throttleDown);
     if (thr) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * dt);
     if (detent != null && Math.abs(state.throttle - detent) > 0.02) { abArmed = false; milArmed = false; }
-    const b = k(AXES.brake);
+    const b = spaceFlare ? k(['KeyB']) : k(AXES.brake);
     kb.brake = b ? Math.min(1, kb.brake + BRAKE_RATE * dt) : Math.max(0, kb.brake - BRAKE_RELEASE * dt);
 
     const gp = readGamepad(dt);
@@ -292,12 +312,24 @@ export function createInput(target = globalThis.window) {
     state.roll = clamp(kb.roll + (gp ? gp.roll : 0) + touch.roll, -1, 1);
     state.yaw = clamp(kb.yaw + (gp ? gp.yaw : 0) + touch.yaw, -1, 1);
     state.brake = clamp(Math.max(kb.brake, gp ? gp.brake : 0, touch.brake), 0, 1);
+    // (a Space / A press that began in the air stays the flare key after touchdown, never the brake, until released)
+    // a tap shorter than a frame stays in state.flare until the game takes it (flareTaken(), each simulation step: the
+    // pacer may draw refreshes without a step)
+    if (touch.flareTap) { flareTap = true; touch.flareTap = false; }
+    if (!flareKey()) flareTap = false;
+    state.flare = flareKey() && (spaceFlare || flareTap || !!(gp && gp.flare) || !!touch.flare);
   }
 
   const bindings = [];
   // rows other modules add to the F1 help: [{ keys, touch, label }] (free-flight challenges: Enter / GÖREV)
-  let extraBindings = [];
-  const addExtras = (add, touchRows) => { for (const b of extraBindings) { const k = touchRows ? b.touch : b.keys; if (k) add(k, b.label); } };
+  // Free-flight activities load independently.
+  const extraBindings = new Map();
+  const addExtras = (add, touchRows) => {
+    for (const rows of extraBindings.values()) for (const b of rows) {
+      const k = touchRows ? b.touch : b.keys;
+      if (k) add(k, b.label);
+    }
+  };
   /** F1 help rows for the on-screen controls (labels match the buttons of src/ui/touch.js). */
   function buildTouchBindings(add, heli, ftr) {
     if (heli) {
@@ -323,6 +355,7 @@ export function createInput(target = globalThis.window) {
       add('İNİŞE GEÇ', 'Destekli iniş (Ayarlar → Destekli uçuş): en yakın piste yaklaşır; takım, flap ve hız otomatik, sen yönlendirebilirsin');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('FREN', 'Tekerlek freni (basılı tut)');
+      if (ftr && flaresOn) add('FLARE', 'Havada: gösteri flare\'ı at (sınırsız modda basılı tut)');
       add('ACİL', 'Arıza varken görünür: yangında motoru kapat + söndür, takım inmezse alternatif indirme, APU, motoru yeniden çalıştır');
     }
     add('KAMERA', 'Kamera değiştir');
@@ -343,8 +376,8 @@ export function createInput(target = globalThis.window) {
       add('A / D  ·  ← / →', 'Cyclic sola / sağa');
       add('Q / E', 'Pedal (kuyruk rotoru) sola / sağa');
       if (IS_MAC) {
-        add('Shift / Ctrl', 'Kolektif artır / azalt');
-        add('X / Z  ·  + / −', 'Kolektif artır / azalt (Ctrl+ok tuşları masaüstü değiştirdiği için bunlar önerilir)');
+        add('Shift / Z  ·  + / −', 'Kolektif artır / azalt');
+        add('X / Ctrl', 'Kolektif artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)');
       } else {
         add('X / Z  ·  + / −', 'Kolektif artır / azalt');
         add('Shift', 'Kolektif artır');
@@ -359,8 +392,8 @@ export function createInput(target = globalThis.window) {
       add('A / D  ·  ← / →', 'Sola / sağa yatış');
       add('Q / E', 'Dümen sola / sağa (yerde burun tekerleği)');
       if (IS_MAC) {
-        add('Shift / Ctrl', 'Gaz artır / azalt');
-        add('X / Z  ·  + / −', 'Gaz artır / azalt (Ctrl+ok tuşları masaüstü değiştirdiği için bunlar önerilir)');
+        add('Shift / Z  ·  + / −', 'Gaz artır / azalt');
+        add('X / Ctrl', 'Gaz artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)');
       } else {
         add('X / Z  ·  + / −', 'Gaz artır / azalt');
         add('Shift', 'Gaz artır');
@@ -381,7 +414,7 @@ export function createInput(target = globalThis.window) {
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('I', 'Acil durum: yangında motoru kapat + söndür · takım inmezse alternatif indirme · APU · motoru yeniden çalıştır');
     }
-    add('B / Boşluk', heli ? 'Tekerlek freni' : 'Fren (basılı tut)');
+    add('B / Boşluk', heli ? 'Tekerlek freni' : flaresOn ? 'Fren (basılı tut) · havada Boşluk: flare' : 'Fren (basılı tut)');
     add('L', 'Işıklar');
     add('C  ·  , / .', 'Kamera değiştir (önceki / sonraki)');
     add(`${CAMERA_KEY_MOD} + 1 … ${CAMERA_ORDER.length}`, `Kameraya doğrudan geç: ${CAMERA_ORDER.map((id, i) => `${i + 1} ${CAMERA_NAMES[id]}`).join(' · ')}`);
@@ -397,7 +430,7 @@ export function createInput(target = globalThis.window) {
     add('F1 / ?', 'Yardım');
     add('Tab', 'Ana menü');
     add('Oyun kolu', `Sol çubuk: ${heli ? 'cyclic' : 'burun / yatış'} · Sağ çubuk: pedal / ${heli ? 'kolektif' : 'gaz'} · RT / LT: ${heli ? 'kolektif' : 'gaz'} · LB / RB: dümen`);
-    add('Oyun kolu', 'A: fren · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD · L3: ters itki · R3: görünüm · Start: duraklat · Back: yeniden başla');
+    add('Oyun kolu', `A: fren${flaresOn ? ' (havada: flare)' : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD · L3: ters itki · R3: görünüm · Start: duraklat · Back: yeniden başla`);
   }
   buildBindings();
 
@@ -408,6 +441,7 @@ export function createInput(target = globalThis.window) {
     bindings,
     /** Adapt to the aircraft: fighter AB detent, helicopter collective. */
     setAircraft(spec) {
+      speedbrakeDownAt = -1; brakeHeld = false;
       const cat = spec && spec.category;
       mode = cat === 'helicopter' ? 'helicopter' : cat === 'fighter' ? 'fighter' : 'airliner';
       detent = mode === 'fighter' && spec.abDetent ? spec.abDetent : null;
@@ -415,6 +449,12 @@ export function createInput(target = globalThis.window) {
       kb.pitch = kb.roll = kb.yaw = 0;
       buildBindings();
     },
+    /** Flares on this aircraft (fighters, src/app/flares.js hasFlares): Space / A in the air is the flare key. */
+    setFlares(on) { const v = !!on; if (v !== flaresOn) { flaresOn = v; if (!v) { spaceFlare = false; padFlare = false; } buildBindings(); } },
+    /** A simulation step has read state.flare: a latched short tap is used up. */
+    flareTaken() { flareTap = false; },
+    /** In the air (main.js, every frame): the flare key works there only. */
+    setAirborne(v) { airborne = !!v; },
     /** Put the lever at v (0..1), e.g. to match the flight model after a reset. */
     setThrottle(v) { setLever(v); },
     get gamepadConnected() { return gamepadConnected; },
@@ -431,6 +471,10 @@ export function createInput(target = globalThis.window) {
     /** Input device used last: 'kb' | 'pad' | 'touch'. */
     get kind() { return lastKind; },
     /** Extra F1 help rows [{ keys, touch, label }] from other modules (the key handling stays theirs). */
-    setExtraBindings(list) { extraBindings = Array.isArray(list) ? list : []; buildBindings(); },
+    setExtraBindings(list, group = 'flight') {
+      if (Array.isArray(list) && list.length) extraBindings.set(group, list);
+      else extraBindings.delete(group);
+      buildBindings();
+    },
   };
 }

@@ -3,6 +3,7 @@
 // reposition stand in for the player). The in-game runtime / UI is covered by the Playwright scripts.
 // Run: node tests/missions.test.mjs   (no framework: PASS/FAIL table, exit 1 on failure)
 import { readFileSync } from 'node:fs';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
@@ -17,7 +18,7 @@ const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', impor
 const REGION = JSON.parse(readFileSync(new URL('../data/sf/region.json', import.meta.url), 'utf8'));
 const ENDS = runwayEnds(RUNWAYS);
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const { id } of AIRCRAFT) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }

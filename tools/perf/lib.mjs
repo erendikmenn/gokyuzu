@@ -4,6 +4,8 @@
 //
 // Environment: PERF_BASE (default http://localhost:5195/ = a clean worktree served by tools/serve.mjs; the shared dev
 // server is http://localhost:5173/), PERF_OUT (results; default <tmpdir>/gokyuzu-perf).
+import { newSilentPage } from '../qa/silent-page.mjs';
+import { free } from './win/free.mjs';
 import { chromium, webkit } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,8 +24,10 @@ export function arg(name, def) { const i = process.argv.indexOf(name); return i 
 export const flag = (name) => process.argv.includes(name);
 export function save(name, obj) { const p = path.join(OUT, name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(obj, null, 1)); return p; }
 
-/** Chromium flags: ANGLE on Metal (the real Apple GPU), GPU blocklist off, precise heap numbers. */
-export const GPU_ARGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'];
+/** Chromium flags: ANGLE on Metal (the real Apple GPU) or Windows' own D3D11, GPU blocklist off, precise heap numbers.
+ *  Windows: the installed Chrome with a window, in the signed-in desktop (win/agent.mjs); PERF_CARD=high|low: which card of a two-card computer. */
+const WIN = process.platform === 'win32', CARD = process.env.PERF_CARD;
+export const GPU_ARGS = ['--mute-audio', ...(WIN ? (CARD === 'high' ? ['--force_high_performance_gpu'] : CARD === 'low' ? ['--force_low_power_gpu'] : []) : ['--use-angle=metal']), '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', ...(process.env.PERF_ARGS || '').split(' ').filter(Boolean)];   // (PERF_ARGS: more browser switches, the last one of a kind wins)
 /** Extra flags to lift the 60 Hz cap (throughput / headroom measurements). */
 export const UNCAPPED_ARGS = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
 
@@ -36,16 +40,17 @@ export const UNCAPPED_ARGS = ['--disable-gpu-vsync', '--disable-frame-rate-limit
  */
 export async function launch(opts = {}) {
   const { engine = 'chromium', width = 1920, height = 1080, dpr = 1, gl = 'light', clock = 'real', uncapped = false } = opts;
+  await free();   // (Windows: nobody is at the computer)
   const browser = engine === 'webkit'
     ? await webkit.launch()
-    : await chromium.launch({ args: [...GPU_ARGS, ...(uncapped ? UNCAPPED_ARGS : []), ...(opts.extraArgs || [])] });
+    : await chromium.launch({ ...(WIN ? { channel: 'chrome', headless: false } : {}), args: [...GPU_ARGS, ...(uncapped ? UNCAPPED_ARGS : []), ...(opts.extraArgs || [])] });
   // touch devices (tools/perf/matrix.mjs tablet / phone profiles): hasTouch → (pointer: coarse), maxTouchPoints > 0
   const ctxOpts = { viewport: { width, height }, deviceScaleFactor: dpr, ignoreHTTPSErrors: true };
   if (opts.hasTouch) ctxOpts.hasTouch = true;
   if (opts.isMobile && engine === 'chromium') ctxOpts.isMobile = true;
   if (opts.userAgent) ctxOpts.userAgent = opts.userAgent;
   const context = await browser.newContext(ctxOpts);
-  const page = await context.newPage();
+  const page = await newSilentPage(context);
   const log = { errors: [], warnings: [], console: [], ready: null, http: [] };
   page.on('console', (m) => {
     const t = m.text();
@@ -56,8 +61,9 @@ export async function launch(opts = {}) {
     if (log.console.length < 400) log.console.push(`[${m.type()}] ${t}`);
   });
   page.on('pageerror', (e) => log.errors.push(`[pageerror] ${e.message}`));
-  page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${r.url()}`); });
-  const settings = { tutorial: false, ...(opts.settings || {}) };
+  // URLs are redacted at the source: a Google Maps tile URL carries the API key / session token (map experiment G3)
+  page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${r.url().replace(/([?&](key|session)=)[^&]+/gi, '$1…')}`); });
+  const settings = { tutorial: false, ...(opts.settings || {}), muted: true, radio: 'off' };
   await page.addInitScript(({ cfg, settings, probe }) => {
     window.__PERF_CFG = cfg;
     try {
@@ -85,6 +91,7 @@ export async function launch(opts = {}) {
 export const NETWORKS = {
   none: null,
   '4g': { latency: 60, down: 9000, up: 3000 },
+  '20m': { latency: 30, down: 20000, up: 5000 },   // a home line of 20 Mbit/s
   fast3g: { latency: 150, down: 1600, up: 750 },   // DevTools "Fast 3G" (1.6 Mbit/s / 562.5 ms incl. overhead)
   slow3g: { latency: 400, down: 400, up: 400 },    // DevTools "Slow 3G" (400 kbit/s / 2 s incl. overhead)
   fast4g: { latency: 60, down: 9000, up: 1500 },   // DevTools "Fast 4G" (9 Mbit/s, 60 ms before its overhead factor; = '4g')
@@ -138,6 +145,24 @@ export const POSES = {
   'ist-free-15temmuz':   { map: 'ist', ac: { x: 5000, z: 5000, alt: 2000, hdg: 0 }, free: { pos: [4380, 95, -1880], look: [4999, 80, -2344], fov: 60 }, label: 'Free camera: 15 Temmuz Şehitler Köprüsü from the Boğaz' },
   'ist-free-sultanahmet': { map: 'ist', ac: { x: 5000, z: 5000, alt: 2000, hdg: 0 }, free: { pos: [720, 160, 2850], look: [400, 35, 2050], fov: 50 }, label: 'Free camera: Sultanahmet and Ayasofya from the Marmara' },
   'ist-free-ltfm':       { map: 'ist', ac: { x: 5000, z: 5000, alt: 2000, hdg: 0 }, free: { pos: [-21000, 170, -24600], look: [-19901, 105, -25905], fov: 55 }, label: 'Free camera: LTFM terminal and runways' },
+  // İstanbul airport / landmark realism poses (any spawn; positions from data/ist/runways.json, landmarks.json,
+  // bridges.json and the airports' stand / terminal layout, local frame of data/ist/region.json). Apron poses: parked
+  // (no alt = on the ground) on a taxilane clear of the stands, chase view toward the terminal.
+  'ist-ltfm-apron':      { map: 'ist', ac: { x: -20700, z: -25900, hdg: 90 }, cam: 'chase', label: 'LTFM apron west of the main terminal\'s west pier, facing east (ground, chase view)' },
+  // 3° glide path aimed 300 m past the 35L threshold (-21447, -25794; 94.5 m), 3 NM (5556 m) out on the extended centreline
+  'ist-ltfm-final-35l':  { map: 'ist', ac: { x: -21254, z: -20241, alt: 401, hdg: 358.02 }, cam: 'chase', label: 'LTFM 35L final, 3 NM out on the 3° glide path (401 m), chase view' },
+  'ist-ltfj-apron':      { map: 'ist', ac: { x: 28720, z: 12965, hdg: 0 }, cam: 'chase', label: 'LTFJ apron south of the terminal, facing north (ground, chase view)' },
+  'ist-ltba-apron':      { map: 'ist', ac: { x: -12520, z: 5845, hdg: 340 }, cam: 'chase', label: 'LTBA apron taxilane behind the international terminal\'s stands, facing NNW (ground, chase view)' },
+  // on the Boğaz centre line 1.2 km south-west of 15 Temmuz Şehitler Köprüsü (deck axis 140.5°: the strait runs 50.5°)
+  'ist-bogaz-low':       { map: 'ist', ac: { x: 4073, z: -1581, alt: 80, hdg: 50.5 }, cam: 'chase', label: 'Boğaz at 80 m, 1.2 km before 15 Temmuz Şehitler Köprüsü (above the deck, under the tower tops)' },
+  // over the Marmara off Kumkapı, 1.3 km south-west of Sultanahmet Camii, heading 45° (Sultanahmet, Ayasofya and Topkapı right of the aircraft, the Boğaz mouth ahead)
+  'ist-sultanahmet-300': { map: 'ist', ac: { x: -847, z: 2899, alt: 300, hdg: 45 }, cam: 'chase', label: 'Sultanahmet at 300 m from off Kumkapı (1.3 km south-west), chase view' },
+  // night look (docs/visual/gece.md; open with &night=1): LTFJ 06L (threshold 27211.9, 14099.1, 89 m; grid heading 62.6°: runways.json headingTrue, the 64.1° geographic bearing is off the local grid),
+  // 3.5° glide path aimed 300 m past the threshold, 3 NM (chase) and 1.5 NM (cockpit, open with --aircraft a320neo)
+  'ist-ltfj-final-06l':    { map: 'ist', ac: { x: 22546, z: 16518, alt: 429, hdg: 62.6 }, cam: 'chase', label: 'LTFJ 06L final, 3 NM out on the 3.5° glide path (429 m), chase view' },
+  'ist-ltfj-final-06l-ck': { map: 'ist', ac: { x: 25012, z: 15239, alt: 259, hdg: 62.6 }, cam: 'cockpit', label: 'LTFJ 06L final, 1.5 NM out on the 3.5° glide path (259 m), cockpit view' },
+  'ist-free-bogaz-high':   { map: 'ist', ac: { x: -5000, z: 9000, alt: 2000, hdg: 0 }, free: { pos: [1200, 650, 4600], look: [5200, 0, -3200], fov: 60 }, label: 'Free camera: the Boğaz from 650 m over the Marmara, looking north-east (city, bridges, water)' },
+  'ist-free-moon': { map: 'ist', ac: { x: -5000, z: 9000, alt: 2000, hdg: 0 }, free: { pos: [1200, 650, 4600], look: [7240, 4070, 11798], fov: 60 }, label: 'Free camera: 650 m over the Marmara toward the night moon (az 140°, el 35°), stars, the Asian shore below' },
 };
 /** Map of a pose ('sf' unless the pose says otherwise). */
 export const poseMap = (name) => (POSES[name] && POSES[name].map) || 'sf';
@@ -162,7 +187,7 @@ export async function setPose(page, poseName, { hold = 'pause' } = {}) {
     } else {
       let alt = p.ac.alt;
       if (p.ac.agl && g.world && g.world.getGroundHeight) alt += Math.max(0, g.world.getGroundHeight(p.ac.x, p.ac.z) || 0);   // (coarse until the heights stream in: ±10 m)
-      start = { x: p.ac.x, z: p.ac.z, heading: rad(p.ac.hdg), altitude: alt, speed: g.def.spec.spawnSpeed };
+      start = { x: p.ac.x, z: p.ac.z, heading: rad(p.ac.hdg), altitude: alt, speed: alt != null ? g.def.spec.spawnSpeed : undefined };   // (no alt: on the ground)
     }
     const fl = g.flight;
     if (fl.__perfStep) { fl.step = fl.__perfStep; delete fl.__perfStep; }
@@ -184,8 +209,14 @@ export async function setPose(page, poseName, { hold = 'pause' } = {}) {
         c.position.set(o.position.x + (e[0] * rx + e[4] * ry + e[8] * rz) * L, o.position.y + (e[1] * rx + e[5] * ry + e[9] * rz) * L, o.position.z + (e[2] * rx + e[6] * ry + e[10] * rz) * L);
         c.lookAt(o.position.x, o.position.y, o.position.z);
       } else {
-        c.position.set(...p.free.pos);
-        c.lookAt(...p.free.look);
+        // pos[1]: m MSL, or with free.agl m above the ground under the camera (getGroundHeight: the sea surface over water)
+        const y = p.free.pos[1] + (p.free.agl && g.world.getGroundHeight ? Math.max(0, g.world.getGroundHeight(p.free.pos[0], p.free.pos[2]) || 0) : 0);
+        c.position.set(p.free.pos[0], y, p.free.pos[2]);
+        if (p.free.look) c.lookAt(...p.free.look);
+        else {   // free.hdg (deg, 0 = north = -Z, clockwise) and free.pitch (deg, + = up)
+          const h = rad(p.free.hdg || 0), pt = rad(p.free.pitch || 0);
+          c.lookAt(c.position.x + Math.sin(h) * Math.cos(pt), y + Math.sin(pt), c.position.z - Math.cos(h) * Math.cos(pt));
+        }
       }
       c.fov = p.free.fov || 60;
       c.updateProjectionMatrix();
@@ -205,25 +236,75 @@ export async function setPose(page, poseName, { hold = 'pause' } = {}) {
 /**
  * Wait until streaming is idle around the current camera (terrain nothing in flight / pending, city queue empty, no
  * new textures or geometries for a while) or maxMs. Returns { ms, idle, stats }.
+ * drawsMs > 0 (--settle-draws MS in matrix.mjs / ab.mjs): also wait until the main-pass draw calls (probe.js drawsMain:
+ * the main render() without its shadow pass, which the game redraws only every few seconds while still) of the drawn
+ * frames of the last drawsMs, all since settle began, agree: at least 90 % within drawsTol of their median, at least
+ * 3 frames (a parked page draws 5 fps: use >= 1000 ms; with probe gl off drawsMain stays 0 and the check passes
+ * vacuously). The cockpit's displays and the LOD / culling of a fresh pose can keep changing the draw count after the
+ * streaming counters are quiet.
  */
-export async function settle(page, { minMs = 3000, maxMs = 30000, quietMs = 1500 } = {}) {
+export async function settle(page, { minMs = 3000, maxMs = 30000, quietMs = 1500, drawsMs = 0, drawsTol = 0.02 } = {}) {
   const t0 = Date.now();
+  const pt0 = drawsMs > 0 ? await page.evaluate(() => window.__perf.realNow()) : 0;
   let lastSig = '', quietSince = Date.now(), st = null;
   while (Date.now() - t0 < maxMs) {
-    st = await page.evaluate(() => {
+    st = await page.evaluate(([win, tol, start]) => {
       const g = window.__game, w = g.world, ts = w.terrain.stats || {};
       const city = (w.layers || []).find((l) => l.object && l.object.name === 'city');
       const cs = city && city.stats ? city.stats : {};
       const i = g.renderer.info.memory;
-      return { tIn: ts.inflight || 0, tPend: ts.pending || 0, tLoaded: ts.loaded, tTex: ts.textures, cQ: cs.queued || 0, cA: cs.active || 0, cLoaded: cs.loaded, trees: JSON.stringify(cs.trees || null), tex: i.textures, geo: i.geometries };
-    });
+      let draws = null;
+      if (win > 0 && window.__perf && window.__perf.frames) {
+        const now = window.__perf.realNow(), fr = window.__perf.frames;
+        const d = [];
+        for (let k = fr.length - 1; k >= 0 && fr[k].t >= now - win; k--) if (fr[k].drawn && fr[k].t >= start) d.push(fr[k].drawsMain);
+        const med = d.length ? [...d].sort((a, b) => a - b)[d.length >> 1] : 0;
+        const inTol = d.filter((x) => Math.abs(x - med) <= tol * med).length;
+        draws = { ok: d.length >= 3 && inTol >= 0.9 * d.length, n: d.length, median: med, min: d.length ? Math.min(...d) : null, max: d.length ? Math.max(...d) : null };
+      }
+      return { tIn: ts.inflight || 0, tPend: ts.pending || 0, tLoaded: ts.loaded, tTex: ts.textures, cQ: cs.queued || 0, cA: cs.active || 0, cLoaded: cs.loaded, trees: JSON.stringify(cs.trees || null), tex: i.textures, geo: i.geometries, draws };
+    }, [drawsMs, drawsTol, pt0]);
     const sig = `${st.tLoaded}|${st.tTex}|${st.cLoaded}|${st.trees}|${st.tex}|${st.geo}`;   // trees: instance counts per species/tile
-    const busy = st.tIn + st.tPend + st.cQ + st.cA > 0;
+    const busy = st.tIn + st.tPend + st.cQ + st.cA > 0 || (st.draws && !st.draws.ok);
     if (sig !== lastSig || busy) { lastSig = sig; quietSince = Date.now(); }
     if (Date.now() - t0 >= minMs && Date.now() - quietSince >= quietMs) return { ms: Date.now() - t0, idle: true, stats: st };
     await sleep(250);
   }
   return { ms: Date.now() - t0, idle: false, stats: st };
+}
+
+/**
+ * Screenshot of the current pose with time frozen (the quality harness's step; launch with clock 'virtual'): settle,
+ * a fixed number of frames with time running, then time stops at a fixed animation phase (water, clouds, fog) and the
+ * frame is saved. Returns { settled, ms, quality, meterMB, url, cam: { pos, groundY, agl }, ac: { pos, agl, onGround } }
+ * (pose validation: neither the camera nor the aircraft below the ground).
+ */
+export async function frozenShot(page, file, { minMs = 5000, maxMs = 45000, quietMs = 2500, shot = {} } = {}) {
+  const st = await settle(page, { minMs, maxMs, quietMs });
+  // a fixed number of frames with time running (same animation phase in every capture), then time stops
+  await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 30 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+  await page.evaluate(() => {
+    window.__perf.freeze(true);
+    // animation time → a fixed value, so water waves, clouds and the fog bank are in the same phase in every capture
+    // (the virtual clock runs during loading/settling for a varying number of frames)
+    const w = window.__game.world, T = 1000;
+    if (w.terrain && w.terrain.shared && w.terrain.shared.uTime) w.terrain.shared.uTime.value = T;
+    const e = w.environment;
+    if (e && e.skyUniforms && e.skyUniforms.uTime) e.update(T - e.skyUniforms.uTime.value, window.__game.camera);
+  });
+  await sleep(1200);
+  await page.screenshot({ path: file, ...shot });
+  // the preset actually running (the GPU budget monitor or a context-loss reload may have stepped it down)
+  const q = await page.evaluate(() => {
+    const g = window.__game, c = g.camera.position, f = g.flight.position, gh = (x, z) => g.world.getGroundHeight(x, z);
+    const r1 = (x) => Math.round(x * 10) / 10;
+    return {
+      quality: g.quality && g.quality.id, meterMB: g.gpu && g.gpu.meter ? Math.round(g.gpu.meter.bytes / 1048576) : null, url: location.search,
+      cam: { pos: [r1(c.x), r1(c.y), r1(c.z)], groundY: r1(gh(c.x, c.z)), agl: r1(c.y - gh(c.x, c.z)) },
+      ac: { pos: [r1(f.x), r1(f.y), r1(f.z)], agl: r1(f.y - gh(f.x, f.z)), onGround: !!g.flight.onGround },
+    };
+  });
+  return { settled: st.idle, ms: st.ms, ...q };
 }
 
 /** Measure for `ms`: frame/CPU/GPU statistics from the probe. */

@@ -11,7 +11,7 @@ import { detectQuality, capQuality, getQualityCap, clearQualityCap, qualityRank,
 const KEY = 'gokyuzu.settings';
 export const DEFAULT_SETTINGS = {
   quality: null,            // 'low' | 'medium' | 'high' | 'ultra'; null = auto-detect from the GPU
-  volumes: { master: 0.9, engine: 1, voice: 1, atc: 0.8, ambient: 0.8 },   // 0..1 (the audio applies them squared)
+  volumes: { master: 0.9, engine: 1, voice: 1, ambient: 0.8 },   // 0..1 (the audio applies them squared)
   muted: false,             // "Sesi kapat" / M key: everything silent, the levels above are kept; the AudioContext sleeps
   alerts: {
     voice: 'all',           // spoken alerts: 'all' | 'critical' (PULL UP / TERRAIN, SINK RATE, STALL, SPEED, engine, fire)
@@ -25,7 +25,6 @@ export const DEFAULT_SETTINGS = {
                             // it back to true (the settings panel's "Varsayılanlara dön" leaves it alone).
   invertPitch: false,
   hudMode: null,            // owned by the HUD (full/compact/off); null = HUD default
-  atc: true,                // automatic ATC radio in solo mode
   tutorial: true,           // first-flight tutorial, opening key card and contextual hints (src/ui/tutorial.js)
   units: 'aviation',        // kt / ft (the only option for now)
   failures: 'off',          // random failures in free flight: 'off' | 'rare' | 'realistic' (src/flight/failures.js)
@@ -67,9 +66,10 @@ export function storedSettings() {
   const v = isObj(raw.volumes) ? raw.volumes : {};
   const a = isObj(raw.alerts) ? raw.alerts : {};
   const volumes = {};
-  for (const k of new Set([...Object.keys(D.volumes), ...Object.keys(v)])) volumes[k] = unit(v[k], D.volumes[k] ?? 1);
+  for (const k of Object.keys(D.volumes)) volumes[k] = unit(v[k], D.volumes[k]);
+  const { atc, radio, ...kept } = raw;   // (keys of the removed ATC radio in older stored settings)
   return {
-    ...D, ...raw,
+    ...D, ...kept,
     quality: isQuality(raw.quality) ? raw.quality : null,   // a hand-edited / corrupt value is "auto", never a lookup key
     volumes,
     muted: bool(raw.muted, D.muted),

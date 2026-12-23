@@ -1,0 +1,25 @@
+// F-35A (F135-PW-100) sound profile: one very large engine. The deepest jet of the set with the strongest crackle (skewness
+// of dp/dt up to 11 at 38 m in the ground run-ups: Gee et al. 2016), a low fan hidden behind the split S-shaped inlets.
+import { airframeLayers, BOOM_SHOTS, FIGHTER_SHOTS } from './common.js';
+import { f16Vms } from '../alertlogic.js';
+import { fighterEngineLayers, WHINE_REFS } from './fighter.js';
+
+export default {
+  id: 'f35', category: 'fighter', engines: 1, idleN1: 0.25, idleRef: WHINE_REFS[0],
+  emitters: {
+    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [0, 0.2, 6.6], ref: 42, intPan: 0, aftDb: 8 },
+    air: { offset: [0, 0, 0], ref: 25 },
+  },
+  interior: { lp: 1250, q: 0.5, engineDb: 1, canopyOpenDb: 10 },
+  exteriorDb: 3.5,
+  layers: [
+    ...fighterEngineLayers('f35', { abeamDb: 3, inlet: { front: 0.6, side: 0.55, rear: 0.5 }, cabin: 'f22', ecsRate: 0.93, abDb: 7, milDb: -0.5,
+      whineDb: -1, whineIntDb: -11, rumbleIntDb: -7, ecsDb: -13 }),
+    ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -11, windLp: 2200, windLpSlope: 28, flapMotor: 'flap_fighter',
+      flapMotorDb: -21, gearMotorRate: 1, refuel: true, canopy: { rate: 0.66, intDb: -17 }, transonicBuffet: 0.4, gBuffet: 0.45, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
+  ],
+  shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f35/ab_lightoff', abOut: 'f35/ab_out' },
+  // no public word list for its voice messages: the F-16's set stands in
+  alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 }, systems: [() => f16Vms('f16')] },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, panel: false, gate: 0.9, gearSteps: { open: 0.17, lock: 0.93, bay: 0.9, shut: true } },
+};

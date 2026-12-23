@@ -31,6 +31,7 @@ DEFS = {
     # constants
     'glass_dark': (None, None, (0.035, 0.05, 0.065), 0.06, 0.6),
     'glass_cab': (None, None, (0.05, 0.09, 0.1), 0.04, 0.5),
+    'glass_cab_ist': (None, None, (0.2, 0.27, 0.32), 0.05, 0.5),   # İstanbul Havalimanı TWR-1 cabs: sky-reflecting blue-grey
     'metal_white': (None, None, (0.72, 0.73, 0.74), 0.35, 0.6),
     'metal_grey': (None, None, (0.32, 0.33, 0.34), 0.45, 0.7),
     'steel_dark': (None, None, (0.06, 0.065, 0.07), 0.5, 0.6),
@@ -83,7 +84,7 @@ def get(name):
         n.image = img
         nt.links.new(n.outputs['Color'], bsdf.inputs['Emission Color'])
         bsdf.inputs['Emission Strength'].default_value = 1.0
-    elif name in ('glass_cab', 'lamp_warm'):
+    elif name in ('glass_cab', 'glass_cab_ist', 'lamp_warm'):
         bsdf.inputs['Emission Color'].default_value = (0.9, 0.85, 0.7, 1.0) if name == 'lamp_warm' else (0.35, 0.45, 0.4, 1.0)
         bsdf.inputs['Emission Strength'].default_value = 1.0
     _cache[name] = m

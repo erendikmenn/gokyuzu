@@ -20,11 +20,12 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS } from '../src/flight/assist.js';
+import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
+import { approachEta } from '../src/ui/util.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
-const FIXED = ['a320neo', 'b737', 'f16', 'f22'];
+const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35', 'f4'];
 const SPECS = {};
 for (const id of [...FIXED, 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = {
@@ -168,10 +169,11 @@ function takeoffRun({ id, map, rwName, seed, assist, secs = 110 }) {
 }
 /** Approach start `dist` m before the threshold, `lat` m right of the centreline, heading / altitude offsets; the gear up.
  *  Success = a touchdown on a runway and 25 s without a crash after it (or stopped). */
-function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assist, pilot = null, request = true, maxT = 300 }) {
+function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assist, pilot = null, request = true, maxT = 300, weather = null }) {
   const rw = endOf(map, rwName), world = makeWorld(map, rw.elevation);
   const f = model(id), kb = keyboard();
   globalThis.__game = { flight: f };
+  if (weather) f.setWeather(weather);
   const x = rw.x - rw.dx * dist - rw.dz * lat, z = rw.z - rw.dz * dist + rw.dx * lat;
   const alt = rw.elevation + (dist + 300) * Math.tan(3 * DEG) + altOff;
   f.reset({ x, z, heading: rw.course + hdgOff * DEG, altitude: alt, speed: (f.spec.category === 'fighter' ? 250 : 200) * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
@@ -359,6 +361,21 @@ const summary = {};
   }
 }
 
+// The parity recorder's unassisted crosswind run releases roll before landing.
+// Check the actual player assist separately, including both directions of drift
+// and the rollout after the first contact.
+for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KNGZ 24'], ['sf', 'KSFO 28R']]) {
+  for (const offset of [-60, 60]) {
+    const windFromDeg = (endOf(map, rwName).course / DEG + offset + 360) % 360;
+    const weather = { windFromDeg, windKt: 15, turbulence: 'light', oatDevC: -10, seed: 7 };
+    for (const id of ['kaan', 'f35']) {
+      const r = landRun({ id, map, rwName, dist: 8000, weather, assist: true, maxT: 480 });
+      check(`${id}: assisted landing and rollout in a crosswind at ${rwName} (${offset}°)`,
+        r.ok && Math.abs(r.td.vs) < 2, r.reason || r.td?.vs || 'no touchdown');
+    }
+  }
+}
+
 // 6. runway choice: never a departure-only or backup runway, never too short
 {
   const ends = landingEnds(RUNWAYS.ist, 1600);
@@ -375,6 +392,10 @@ const summary = {};
   }
   check('Runway choice: 300 random positions pick a landing end, long enough, never a backup runway', bad === 0, `${bad} bad`);
   const sf = landingEnds(RUNWAYS.sf, 1600).map((e) => e.name);
+  check('Approach strip: time left in half minutes, then in tens of seconds', approachEta({ stage: 'final', dist: 8600 }, 80) === '≈2 dk'
+    && approachEta({ stage: 'final', dist: 2000 }, 70) === '≈50 sn' && approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90) === '≈4 dk'
+    && approachEta({ stage: 'in', along: 5000, lateral: -2000 }, 90) === '≈2 dk' && approachEta({ stage: 'final', dist: 0 }, 0) === '≈20 sn',
+  approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90));
   check('Runway choice: short runways (OAK 15/33, 1029 m) are left out for airliners', !sf.some((n) => /KOAK (15|33)$/.test(n)), sf.join(', '));
 }
 
@@ -724,6 +745,78 @@ const summary = {};
   check('Chip on mid-flight, hands off (parked, climb, cruise, hand-flown final; all fixed-wing types and the UH-60): no crash, no jolt (≤ 0.35 g, ≤ 3°/s), same heading, no climb-out, no thrust jump but the approach\'s auto thrust',
     !badOn.length, badOn.length ? badOn.join('; ') : `final: auto thrust ${notes.join(', ')}`);
   check('Chip on mid-flight with a stick held through the switch (pull + roll, push): never rougher than the same flight without it (+0.25 g, +4°/s pitch, +5°/s roll)', !rough.length, rough.join('; '));
+}
+
+// 8c. power off, low: the relaxed limit is for the nose-up flare only; a nose-down attitude is still pulled back at the
+//     powered limit (a full forward stick at −12° / −16° below 15 m gives no nose-down command), the flare passes
+{
+  const stub = (agl, pitch, powered) => ({
+    spec: { category: 'helicopter' }, crashed: false, onGround: false, _wow: 0, afcs: { ap: { on: false }, hoverTrim: { collective: 0.5 } },
+    agl, verticalSpeed: -1, velocity: { x: 10, y: 0, z: 0 }, _pos: { x: 0, z: 0 }, fuel: 100, engines: [{ running: powered }, { running: powered }],
+    torque: 0.5, rotorRPM: 1, collective: 0.3, pitch, roll: 0, command() {}, _emit() {},
+  });
+  const out = []; let ok = true;
+  for (const agl of [3, 6, 10]) for (const th of [-12, -16]) for (const powered of [false, true]) {
+    const a = createAssist(stub(agl, th, powered)); a.setEnabled(true);
+    const o = a.input(1 / 60, { pitch: -1, roll: 0, yaw: 0, throttle: 0.3 }, null);
+    if (!(o.pitch >= 0)) ok = false;
+    out.push(`${agl} m ${th}° ${powered ? 'on' : 'off'} → ${o.pitch.toFixed(2)}`);
+  }
+  const flare = createAssist(stub(10, 12, false)); flare.setEnabled(true);
+  const of = flare.input(1 / 60, { pitch: 1, roll: 0, yaw: 0, throttle: 0.3 }, null).pitch;
+  check('8c. power off below 15 m: nose down still limited at 10° (full forward stick → no nose-down command), the nose-up flare to 20° passes',
+    ok && of > 0.9, `${out.join(' | ')} | flare +12° at 10 m → ${of.toFixed(2)}`);
+}
+
+// 8d. both engines fail while the sink protection holds the lever up (colRaised): the lever is the player's again at
+//     once — with the lever still on the raised value (no move that would end it) and sinking, the flag clears and the
+//     lever stays where it is (the `colRaised && !powered` branch; powered, the same frame keeps the flag)
+{
+  const stub = (powered) => ({
+    spec: { category: 'helicopter' }, crashed: false, onGround: false, _wow: 0, afcs: { ap: { on: false }, hoverTrim: { collective: 0.618 } },
+    agl: 29, verticalSpeed: -0.5, velocity: { x: 10, y: 0, z: 0 }, _pos: { x: 0, z: 0 }, fuel: 100, engines: [{ running: powered }, { running: powered }],
+    torque: 0.5, rotorRPM: 1, collective: 0.7, pitch: 0, roll: 0, command() {}, _emit() {},
+  });
+  const run = (powered) => {
+    const a = createAssist(stub(powered)); a.setEnabled(true);
+    a.colRaised = true; a.lastLever = 0.702;
+    const o = a.input(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: 0.702 }, null);
+    return { flag: a.colRaised, lever: o.throttle };
+  };
+  const off = run(false), on = run(true);
+  check('8d. power lost after a sink save (lever on the raised 0.702, sinking): the flag clears and the lever stays (powered: the flag stays)',
+    off.flag === false && off.lever === 0.702 && on.flag === true, JSON.stringify({ off, on }));
+}
+
+// 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
+//     ends the same with the layer on as without it — the sink floor never raises the lever power-off (it bled the rotor
+//     speed in the flare: every assisted autorotation crashed), the nose-up flare is not cut at 15 m
+{
+  const world = makeWorld('sf', 4);
+  const run = (assist) => {
+    const f = model('uh60');
+    f.reset({ x: 0, z: -3000, heading: 0, altitude: 4 + 450, speed: 80 * KT }, world);
+    if (assist) f.setAssist(true);
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? f.collective, brake: 0 };
+    let t = 0, td = null, sink = 0, cush = 0.3;
+    f.on('touchdown', (i) => { if (!td) td = { vs: i.verticalSpeed ?? f.verticalSpeed }; });
+    const stick = (pT) => { inp.pitch = Math.max(-1, Math.min(1, (pT - f.pitch) * 0.12 - (f.angularVelocity ? f.angularVelocity.x * 0.8 : 0))); inp.roll = Math.max(-1, Math.min(1, -f.roll * 0.05)); };
+    for (; t < 120 && !td && !f.crashed; t += 1 / 60) {
+      if (t > 2 && !f.failures.has('engineAll')) f.failures.inject('engineAll', {});
+      const kt = f.ias / KT, agl = f.agl;
+      if (t <= 2) stick(2);
+      else if (agl > 25) { inp.throttle = 0.1; stick(Math.max(-6, Math.min(12, 2 + (kt - 60) * 0.4))); }
+      else if (agl > 8 && kt > 12) { inp.throttle = 0.1; stick(18); }
+      else { cush = Math.max(0.1, Math.min(1, cush + (-0.8 - f.verticalSpeed) * 0.02)); inp.throttle = cush; stick(5); }
+      f.step(1 / 60, inp, world);
+      if (f.assist && f.assist.prot === 'sink' && t > 2) sink++;
+    }
+    return { crashed: f.crashed, why: f.crashReason, fpm: td ? Math.round(-td.vs * 196.85) : null, sink };
+  };
+  const off = run(false), on = run(true);
+  check('UH-60 autorotation with the layer on: no sink protection power-off, a survivable touchdown like without the layer (±150 ft/min)',
+    !on.crashed && !off.crashed && on.sink === 0 && on.fpm != null && Math.abs(on.fpm - off.fpm) <= 150,
+    `on: ${on.crashed ? `crash ${on.why}` : `${on.fpm} ft/min`}, sink frames ${on.sink} | off: ${off.crashed ? `crash ${off.why}` : `${off.fpm} ft/min`}`);
 }
 
 // 9. cost per frame (phones): the layer's own work is a small fraction of the model step

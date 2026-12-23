@@ -186,6 +186,43 @@ def plaster_tex(lod, name, base, seed=341, bands=True):
     return texture(f'{name}{lod}', f, 'jpg')
 
 
+def palace_facade_tex(lod, name='ist_palacebay', seed=383, aspect=1.6):
+    """Dolmabahçe (_ty) baroque bay: one window bay x one storey per tile (aspect = tile height / width): cream
+    plaster between light pilasters on the tile edges, a round-headed tall window with a moulded frame and a hood
+    over it, a sill band, the storey cornice (shadow line under a light band) at the top."""
+    size = 512 if lod == 0 else 128
+
+    def f():
+        h = w = size
+        yy, xx = np.mgrid[0:h, 0:w]
+        u = xx / w                                       # 0..1 across the bay
+        v = 1 - yy / h                                   # 0 bottom .. 1 top
+        base = srgb('#E6E0D2')[None, None, :] * (1 + 0.04 * fbm(h, w, seed, 4, 4) + 0.02 * fbm(h, w, seed + 1, 3, 24))[:, :, None]
+        img = base.copy()
+        light, shade = srgb('#F4F0E7'), srgb('#B9B1A0')
+        pil = (u < 0.1) | (u > 0.9)
+        img = np.where(pil[:, :, None], light[None, None, :] * (1 + 0.03 * fbm(h, w, seed + 2, 3, 8))[:, :, None], img)
+        img = np.where(((np.abs(u - 0.1) < 0.008) | (np.abs(u - 0.9) < 0.008))[:, :, None], shade[None, None, :], img)
+        # sill band and storey cornice
+        img = np.where(((v > 0.10) & (v < 0.13))[:, :, None], light[None, None, :], img)
+        img = np.where(((v > 0.86) & (v < 0.89))[:, :, None], shade[None, None, :], img)
+        img = np.where((v >= 0.89)[:, :, None], light[None, None, :], img)
+        # round-headed window (arch round in metres: the tile is `aspect` times as tall as wide)
+        ww, y0, y1 = 0.36, 0.17, 0.66                    # width (u), sill, springing (v)
+        r = ww / 2
+        ay = (v - y1) * aspect                           # metric-ish, in bay widths
+        win = (np.abs(u - 0.5) < r) & (v > y0) & ((v <= y1) | (np.hypot(u - 0.5, ay) < r))
+        fr_out = (np.abs(u - 0.5) < r + 0.035) & (v > y0 - 0.015) & ((v <= y1) | (np.hypot(u - 0.5, ay) < r + 0.035))
+        img = np.where((fr_out & ~win)[:, :, None], srgb('#CEC5B1')[None, None, :], img)
+        hood = (np.abs(u - 0.5) < r + 0.07) & (np.abs(v - (y1 + (r + 0.05) / aspect)) < 0.012)
+        img = np.where(hood[:, :, None], shade[None, None, :], img)
+        g = srgb('#2A3137')[None, None, :] * (1 + 0.12 * fbm(h, w, seed + 5, 3, 6))[:, :, None]
+        bar = (np.abs(u - 0.5) < 0.006) | (np.abs(v - (y0 + y1) / 2) < 0.006 * aspect)
+        img = np.where(win[:, :, None], np.where(bar[:, :, None], srgb('#D8D0BE')[None, None, :], g), img)
+        return img
+    return texture(f'{name}{lod}', f, 'jpg')
+
+
 def slate_tex(lod, name='ist_slate', base='#4E555C', seed=351):
     size = 256 if lod == 0 else 64
 
@@ -196,6 +233,39 @@ def slate_tex(lod, name='ist_slate', base='#4E555C', seed=351):
             y = int(k * h / 16)
             img[y:y + max(1, h // 128)] *= 0.75
         return img
+    return texture(f'{name}{lod}', f, 'jpg')
+
+
+def shop_tex(lod, name='ist_shop', seed=393):
+    """Galata Köprüsü lower level (_ty): one tile = 3 restaurant fronts (12 m) over the ~4.2 m storey. From the bottom:
+    dark plinth, glazed fronts with mullions and warm-lit bays, a coloured sign board per shop, the white awning band."""
+    size = 256 if lod == 0 else 64
+
+    def f():
+        h = w = size
+        r = rng(seed)
+        yy, xx = np.mgrid[0:h, 0:w]
+        u, v = xx / w, 1 - yy / h
+        img = np.zeros((h, w, 3)) + srgb('#2B3136')[None, None, :]
+        shop = np.minimum((u * 3).astype(int), 2)
+        bay = (u * 12).astype(int)
+        lit = r.random(12) < 0.55
+        warm = np.where(lit[bay][:, :, None], srgb('#B88E58')[None, None, :], srgb('#2B3136')[None, None, :])
+        front = (v > 0.08) & (v < 0.62)
+        img = np.where((front & (v > 0.14) & (v < 0.56))[:, :, None], warm * (0.85 + 0.15 * fbm(h, w, seed, 2, 4))[:, :, None], img)
+        mull = (np.abs((u * 12) % 1 - 0.5) > 0.44) | (np.abs((u * 3) % 1 - 0.5) > 0.47)
+        img = np.where((front & mull)[:, :, None], srgb('#D6D6D0')[None, None, :], img)
+        img = np.where((v <= 0.08)[:, :, None], srgb('#3A3936')[None, None, :], img)
+        pal = [srgb(c) for c in ('#B8322A', '#E0B43A', '#2E5E9A', '#F2F0EA', '#3F7A4A', '#C8502E')]
+        cols = np.array([pal[int(i)] for i in r.integers(0, len(pal), 3)])
+        sign = (v >= 0.62) & (v < 0.78)
+        img = np.where(sign[:, :, None], cols[shop], img)
+        txt = sign & (v > 0.66) & (v < 0.74) & ((u * 3) % 1 > 0.2) & ((u * 3) % 1 < 0.8) & ((xx // 3) % 3 != 0)
+        img = np.where(txt[:, :, None], srgb('#F4F1E8')[None, None, :] * 0.9 + cols[shop] * 0.1, img)
+        awn = v >= 0.78
+        stripe = 0.93 + 0.07 * (((v - 0.78) * 40).astype(int) % 2)
+        img = np.where(awn[:, :, None], srgb('#ECEAE3')[None, None, :] * stripe[:, :, None], img)
+        return np.clip(img, 0, 1)
     return texture(f'{name}{lod}', f, 'jpg')
 
 
@@ -251,11 +321,21 @@ def mats(lod):
             'drum': flat('drum_emit', '#B8AE9A', emissive=lin('#FFD9A8'), emissive_strength=0.25),
             'lead': flat('lead', '#737C82', rough=0.55, metal=0.12),
             'rubble': flat('rubble', '#8F8676'),
-            'ochre': flat('ochre_emit', '#D09A6E', emissive=lin('#FFC890'), emissive_strength=0.2),
+            # Ayasofya: faded rose plaster (plain, with windows), pale lead
+            'aya': flat('aya_emit', '#C9AE9B', emissive=lin('#FFC890'), emissive_strength=0.2),
+            'ayaw': flat('ayaw_emit', '#B39A89', emissive=lin('#FFC890'), emissive_strength=0.2),
+            'aya_lead': flat('ayalead', '#A4ABAE', rough=0.6, metal=0.1),
             'sand': flat('sand', '#CDBB93'),
             'white': flat('white', '#EFEBE2'),
             'slate': flat('slate', '#4E555C', rough=0.6),
             'tile': flat('tile', '#9C5B42'),
+            'tile_red': flat('tile_red', '#B9573A'),
+            'drum_w': flat('drumw_emit', '#E6E1D6', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'annex': flat('annex_emit', '#E9E4D9', emissive=lin('#FFD9A8'), emissive_strength=0.2),
+            'kiz_stone': flat('kizstone_emit', '#B8AD96', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'palace_ty': flat('palacety_emit', '#DED8CA', emissive=lin('#FFE2B8'), emissive_strength=0.2),
+            'garden': flat('garden', '#6F8550', rough=0.95),
+            'rail_dark': flat('rail_dark', '#2C3034', rough=0.5),
             'dark': flat('dark', '#1B1F23', rough=0.5),
             'gold': flat('gold', '#C9A447', rough=0.35, metal=0.9),
             'paint': flat('paint', '#C4C8CA', rough=0.55),
@@ -273,6 +353,8 @@ def mats(lod):
             'sky_glass': flat('sky_glass', '#B2BCC3', rough=0.2, metal=0.3),
             'steel': flat('steel', '#4C5358', rough=0.45, metal=0.5),
             'tvbud': flat('tvbud', '#C9CCCC', rough=0.6),
+            'shop': flat('shop_emit', '#5A4C42', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'rail_teal': flat('rail_teal', '#9FBDB8', rough=0.55),
             'sky_solid': flat('sky_solid', '#E6E6E4', rough=0.6),
         }
         _M[lod] = M
@@ -280,9 +362,21 @@ def mats(lod):
     st = stone_tex(lod)
     wall = arched_window_tex(lod, 'ist_wallwin', cols=1, rows=1, win_w=0.30, win_h=0.62, y_center=0.48)
     drum = arched_window_tex(lod, 'ist_drumwin', base='#CFC5AF', cols=1, rows=1, win_w=0.42, win_h=0.78, y_center=0.5)
+    # Kız Kulesi (_ty): white-plastered storey / annexes with small windows
+    drum_w = arched_window_tex(lod, 'ist_drumwin_w', base='#EDE8DC', seed=333, cols=1, rows=1, win_w=0.22, win_h=0.42,
+                               y_center=0.55)
+    annex = arched_window_tex(lod, 'ist_annexwin', base='#EFEBE2', seed=335, cols=1, rows=1, win_w=0.3, win_h=0.58,
+                              y_center=0.47, frame='#8E8676')
+    # Kız Kulesi (_ty) shaft: weathered rubble-and-ashlar with a small arched window per 4 x 4 m tile
+    kiz = arched_window_tex(lod, 'ist_kizstone', base='#C0B59E', seed=337, cols=1, rows=1, win_w=0.16, win_h=0.3,
+                            y_center=0.55, frame='#7E7464')
+    # Dolmabahçe (_ty): one baroque window bay per storey tile
+    pal = palace_facade_tex(lod)
     ld = lead_tex(lod)
     rb = rubble_tex(lod)
-    oc = plaster_tex(lod, 'ist_ochre', '#D39A6C', seed=343)
+    ay = plaster_tex(lod, 'ist_aya', '#C9AE9B', seed=343)
+    ayw = arched_window_tex(lod, 'ist_ayawin', base='#C9AE9B', seed=344, win_w=0.24, win_h=0.5, y_center=0.5, frame='#B1988A')
+    ayl = lead_tex(lod, 'ist_ayalead', base='#A4ABAE', seed=346)
     sd = plaster_tex(lod, 'ist_sand', '#CDB891', seed=345)
     wh = plaster_tex(lod, 'ist_white', '#F0ECE3', seed=347, bands=False)
     sl = slate_tex(lod)
@@ -306,11 +400,21 @@ def mats(lod):
         'drum': material(p + 'drum_emit', albedo=drum, rough=0.85, emissive_img=drum, emissive_strength=0.28),
         'lead': material(p + 'lead', albedo=ld, rough=0.55, metal=0.12),
         'rubble': material(p + 'rubble', albedo=rb, rough=0.9),
-        'ochre': material(p + 'ochre_emit', albedo=oc, rough=0.85, emissive_img=oc, emissive_strength=0.22),
+        'aya': material(p + 'aya_emit', albedo=ay, rough=0.85, emissive_img=ay, emissive_strength=0.22),
+        'ayaw': material(p + 'ayaw_emit', albedo=ayw, rough=0.85, emissive_img=ayw, emissive_strength=0.22),
+        'aya_lead': material(p + 'ayalead', albedo=ayl, rough=0.6, metal=0.1),
         'sand': material(p + 'sand', albedo=sd, rough=0.85),
         'white': material(p + 'white', albedo=wh, rough=0.8),
         'slate': material(p + 'slate', albedo=sl, rough=0.6),
         'tile': material(p + 'tile', color=lin('#9C5B42'), rough=0.8),
+        'tile_red': material(p + 'tile_red', color=lin('#B9573A'), rough=0.8),
+        'drum_w': material(p + 'drumw_emit', albedo=drum_w, rough=0.85, emissive_img=drum_w, emissive_strength=0.28),
+        'annex': material(p + 'annex_emit', albedo=annex, rough=0.85, emissive_img=annex, emissive_strength=0.22),
+        'kiz_stone': material(p + 'kizstone_emit', albedo=kiz, rough=0.9, emissive_img=kiz, emissive_strength=0.25),
+        'palace_ty': material(p + 'palacety_emit', albedo=pal, rough=0.75, emissive_img=pal, emissive_strength=0.22),
+        'garden': material(p + 'garden', albedo=plaster_tex(lod, 'ist_lawn', '#6F8550', seed=385, bands=False), rough=0.95),
+        'rail_dark': material(p + 'raildark_clip', albedo=tx.railing_texture(f'ist_raildark{lod}', color='#2C3034', w=64, h=64),
+                              alpha_img=True, rough=0.5, double_sided=True),
         'dark': material(p + 'dark', color=lin('#1B1F23'), rough=0.5),
         'gold': material(p + 'gold', color=lin('#C9A447'), rough=0.35, metal=0.9),
         'paint': material(p + 'paint', albedo=pa, rough=0.5),
@@ -318,6 +422,10 @@ def mats(lod):
         'concrete': material(p + 'concrete', albedo=ca, rough=0.9),
         'road': material(p + 'road', albedo=road, rough=0.9),
         'rail': material(p + 'rail_clip', albedo=rail, alpha_img=True, rough=0.55, double_sided=True),
+        # Galata Köprüsü (_ty): pale teal railings, restaurant fronts on the lower level (night-lit)
+        'rail_teal': material(p + 'railteal_clip', albedo=tx.railing_texture(f'ist_railteal{lod}', color='#9FBDB8', w=64, h=64),
+                              alpha_img=True, rough=0.55, double_sided=True),
+        'shop': material(p + 'shop_emit', albedo=shop_tex(lod), rough=0.6, emissive_img=shop_tex(lod), emissive_strength=0.35),
         'cable': material(p + 'steel_cable', color=lin('#A3A9AC'), rough=0.45, metal=0.5),
         'glass': material(p + 'glass_emit', albedo=ga, rough_img=go, emissive_img=ge, emissive_strength=0.9),
         'glass2': material(p + 'glass2_emit', albedo=g2a, rough=0.2, emissive_img=g2e, emissive_strength=0.9),
@@ -495,8 +603,8 @@ def half_dome(mb, c, r, h, ang, seg=8, rings_n=4, ts=4.0, cap=True, ribs=None):
             if k == rings_n - 1:
                 mb.face((grid[k] + i, grid[k] + i + 1, grid[k + 1] + i), [(ua, va), (ub, va), (ua, vb)], smooth=True)
             else:
-                mb.face((grid[k] + i + 1, grid[k + 1] + i + 1, grid[k + 1] + i, grid[k] + i)[::-1],
-                        [(ua, va), (ua, vb), (ub, vb), (ub, va)][::-1], smooth=True)
+                mb.face((grid[k] + i, grid[k] + i + 1, grid[k + 1] + i + 1, grid[k + 1] + i),
+                        [(ua, va), (ub, va), (ub, vb), (ua, vb)], smooth=True)
     return d, s
 
 
@@ -604,9 +712,10 @@ def alem(b, x, y, z, h=3.0, r=0.18):
         g.cylinder((x, y, z + h * zz - rr), rr, 2 * rr, sides=6, r_top=rr * 0.6, cap_top=True)
 
 
-def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0.18, sides=None, stone='stone'):
+def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0.18, sides=None, stone='stone', balcony=None):
     """Ottoman pencil minaret standing at (x, y) on ground z0, total height H (to the tip of the cone, alem excluded).
-    Square base (kürsü) -> transition -> polygonal shaft with `sherefe` balconies -> petek -> lead cone (külah)."""
+    Square base (kürsü) -> transition -> polygonal shaft with `sherefe` balconies -> petek -> lead cone (külah).
+    balcony: şerefe overhang (m; default 1.05, 0.8 at LOD2), smaller for the slender 19th-century minarets."""
     lod = b.lod if lod is None else lod
     n = sides or {0: 12, 1: 8, 2: 6}[lod]
     S = b[stone]
@@ -637,7 +746,7 @@ def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0
         loft(S, [ring(rk, n, c=(x, y)), ring(rk * 0.985, n, c=(x, y))], [za, zb], 4, 4, smooth=lod < 2)
     for k, z in enumerate(lv):
         rk = r * (1 - 0.04 * (2 * k + 1))
-        rb = rk + (1.05 if lod < 2 else 0.8)
+        rb = rk + (balcony if balcony is not None else (1.05 if lod < 2 else 0.8))
         if lod == 2:
             S.cylinder((x, y, z - 0.6), rb, 1.2, sides=n, cap_top=True, cap_bottom=True)
             continue
@@ -660,6 +769,33 @@ def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0
     return z0 + H
 
 
+def semi_skirt(mb, c, r, ang, z_bot, z_top, seg, rect=None, ts_u=8.0, n_v=None, z_out=-4.0):
+    """Half-cylinder wall (tympanum / skirt) under a semi-dome or exedra from half_dome(c, r, .., ang, seg): closes the
+    gap between the roof (z_bot) and the springing (z_top) on the curved side, its top ring on half_dome's rim vertices.
+    rect (x0, x1, y0, y1): roof outline; skirt segments with an end more than 0.5 m outside it run down to z_out
+    (ground, or a court portico roof) so there is no open underside. UV: u = arc / ts_u; n_v window rows over the gap
+    (wall texture), or metric v = z / ts_u when n_v is None (stone)."""
+    c = V(c)
+    d = V(math.cos(ang), math.sin(ang), 0.0)
+    s = V(-math.sin(ang), math.cos(ang), 0.0)
+    hgt = max(z_top - z_bot, 1e-3)
+    pts = []
+    for i in range(seg + 1):
+        a = -math.pi / 2 + math.pi * i / seg
+        p = c + d * (r * math.cos(a)) + s * (r * math.sin(a))
+        out = False
+        if rect is not None:
+            x0, x1, y0, y1 = rect
+            out = p[0] < x0 - 0.5 or p[0] > x1 + 0.5 or p[1] < y0 - 0.5 or p[1] > y1 + 0.5
+        pts.append((p, out, r * math.pi * i / seg / ts_u))
+    vz = (lambda z: (z - z_bot) / hgt * n_v) if n_v else (lambda z: (z - z_bot) / ts_u)
+    for (p0, o0, u0), (p1, o1, u1) in zip(pts[:-1], pts[1:]):
+        zb = z_out if (o0 or o1) else z_bot             # per quad: rectangular, no wedge against the hall wall
+        mid = (p0 + p1) / 2 - c
+        mb.quad_facing((p0[0], p0[1], zb), (p1[0], p1[1], zb), (p1[0], p1[1], z_top), (p0[0], p0[1], z_top),
+                       V(mid[0], mid[1], 0.0), uv=[(u0, vz(zb)), (u1, vz(zb)), (u1, vz(z_top)), (u0, vz(z_top))])
+
+
 def mosque(b, spec):
     """Classical Ottoman mosque from a spec (frame: +Y toward the qibla wall, origin at the central dome centre on
     the ground). Units m. Keys:
@@ -672,7 +808,19 @@ def mosque(b, spec):
       court: [w, d, cy, h, n_domes_long, n_domes_short]   courtyard with portico domes
       minarets: [[x, y, H, sherefe, r]...]
       side_galleries: [[x0, x1, y0, y1, h, n]] low domed galleries (revak) along the hall
-      stone: material key ('stone' / 'ochre')
+      stone: material key (default 'stone')
+      drum_buttresses: bool      buttresses around the drum below LOD2 (default True; off for small 19th-c. domes)
+      seg / rings: int           dome segments / meridian rings (default per LOD: 24/16/10, 6/4/3)
+      skirt_floor: {dir: z}      where a semi-dome's tympanum passes beyond the hall it runs down to z (default:
+                                 the court portico roof for '-y' when there is a court, else the ground)
+      tympana: bool (default False)   build the tympanum walls (semi_skirt) under semi-domes and exedrae that spring
+                                 above the hall roof; off by default so the live mosques keep their geometry (the A-group
+                                 lod_spec and the *_ty monument variants turn it on)
+      exedra_fit: bool (default False)   exedrae sit on the semi-dome rim instead of the old R*0.78 offset: centre at
+                                 sqrt(R² - rr²) from the semi-dome centre, springing at z_semi - rr*0.9 - 0.3, finer
+                                 mesh (seg max(6, seg//3), 3 rings); 3 exedrae use rr 0.36R and a π/3 step (else 0.42R,
+                                 π/2.6). Off by default so the A group and live mosques keep their geometry (only the
+                                 *_ty monument variants turn it on)
     """
     lod = b.lod
     st = spec.get('stone', 'stone')
@@ -681,8 +829,9 @@ def mosque(b, spec):
     w, d, hh, cy = spec['hall']
     D, zb, dh, crown = spec['dome']
     R = D / 2
-    seg = {0: 24, 1: 16, 2: 10}[lod]
-    rn = {0: 6, 1: 4, 2: 3}[lod]
+    seg = spec.get('seg', {0: 24, 1: 16, 2: 10}[lod])
+    rn = spec.get('rings', {0: 6, 1: 4, 2: 3}[lod])
+    tymp = spec.get('tympana', False)
     # --- prayer hall block (walls with windows) + flat lead-covered roof slab
     hx, hy = w / 2, d / 2
     hall = [(-hx, cy - hy), (hx, cy - hy), (hx, cy + hy), (-hx, cy + hy)]
@@ -707,14 +856,37 @@ def mosque(b, spec):
         dvec = V(math.cos(a), math.sin(a), 0)
         c = dvec * sq + V(0, 0, z_semi)
         half_dome(L, c, R, semi_h + R * 0.25, a, seg=seg // 2, rings_n=max(2, rn - 1))
+        # tympanum under the semi-dome: the springing sits above the hall roof (gap up to ~14 m), else open underneath
+        hall_rect = (-hx, hx, cy - hy, cy + hy)
+        gap = z_semi - hh
+        # where the skirt passes beyond the hall front it stops on the adjoining court portico roof, not the ground
+        z_out = spec.get('skirt_floor', {}).get(key)
+        if z_out is None and key == '-y' and spec.get('court'):
+            z_out = spec['court'][3]
+        z_out = -4.0 if z_out is None else z_out
+        if tymp and gap > 0.05:
+            semi_skirt(W if gap >= 3.0 else S, c, R, a, hh, z_semi, seg // 2, rect=hall_rect, z_out=z_out,
+                       n_v=max(1, round(gap / 4.5)) if gap >= 3.0 else None, ts_u=8.0 if gap >= 3.0 else 4.0)
         ex = spec.get('exedrae', {}).get(key, 0)
         if ex and lod < 2:
-            rr = R * 0.42
+            fit = spec.get('exedra_fit', False)
+            if fit:
+                # exedrae on the semi-dome rim (centre where the exedra circle meets the semi-dome circle)
+                rr = R * (0.36 if ex >= 3 else 0.42)
+                step = math.pi / 3 if ex >= 3 else math.pi / 2.6
+                dist = math.sqrt(R * R - rr * rr)
+                ex_seg, ex_rn = max(6, seg // 3), 3
+            else:
+                rr, step, dist = R * 0.42, math.pi / 2.6, R * 0.78
+                ex_seg, ex_rn = max(4, seg // 4), 2
             for k in range(ex):
-                t = (k - (ex - 1) / 2) * (math.pi / 2.6)
-                cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * (R * 0.78)
-                cc[2] = z_semi - R * 0.35
-                half_dome(L, cc, rr, rr * 0.9, a + t, seg=max(4, seg // 4), rings_n=2)
+                t = (k - (ex - 1) / 2) * step
+                cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * dist
+                cc[2] = z_semi - rr * 0.9 - 0.3 if fit else z_semi - R * 0.35
+                half_dome(L, cc, rr, rr * 0.9, a + t, seg=ex_seg, rings_n=ex_rn)
+                if tymp and cc[2] - hh > 0.05:
+                    semi_skirt(S, V(cc[0], cc[1], 0.0), rr, a + t, hh, cc[2], ex_seg if fit else max(4, seg // 4),
+                               rect=hall_rect, z_out=z_out, ts_u=4.0)
         # collision: a box over the semi-dome footprint
         lo = V(min(c[0], c[0] + dvec[0] * R) - R * abs(dvec[1]), min(c[1], c[1] + dvec[1] * R) - R * abs(dvec[0]), hh)
         hi = V(max(c[0], c[0] + dvec[0] * R) + R * abs(dvec[1]), max(c[1], c[1] + dvec[1] * R) + R * abs(dvec[0]), z_semi + semi_h + R * 0.25)
@@ -722,7 +894,7 @@ def mosque(b, spec):
     # --- drum with windows + dome + alem
     nwin = spec.get('drum_windows', max(12, int(D * 1.2) // 2 * 2))
     loft(Dr, [ring(R * 0.98, seg), ring(R * 0.98, seg)], [zb, zb + dh], u_turns=nwin, ts_v=dh, v0=zb)
-    if lod < 2:
+    if lod < 2 and spec.get('drum_buttresses', True):
         # buttresses around the drum
         nb = min(nwin, 24) if lod == 0 else 8
         for k in range(nb):

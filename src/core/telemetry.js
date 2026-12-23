@@ -16,12 +16,19 @@ const params = new URLSearchParams(hasDom ? location.search : '');
 const local = hasDom && /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const optedOut = hasDom && (navigator.doNotTrack === '1' || (typeof window !== 'undefined' && window.doNotTrack === '1') || navigator.globalPrivacyControl === true);
 const enabled = hasDom && !optedOut && (local ? params.get('telemetry') === '1' : params.get('telemetry') !== '0');
+/** The statistics are on for this page (the performance probe, src/core/perf-telemetry.js, exists only then). */
+export const telemetryEnabled = () => enabled;
 
 const sid = typeof crypto !== 'undefined' && crypto.getRandomValues
   ? Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('') : '';
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const t0 = now();
 let seq = 0, version = '', errors = 0, active = 0, getState = null;
+// performance fields of the heartbeat (src/core/perf-telemetry.js): fn() → { key: value } | null, called once per hb
+let heartbeatExtras = null;
+export function setHeartbeatExtras(fn) { heartbeatExtras = typeof fn === 'function' ? fn : null; }
+// seconds the page was hidden (`hid` on `end`): background time of a flight left open
+let hiddenMs = 0, hiddenAt = 0;
 
 const minutes = () => ((now() - t0) / 60000).toFixed(1);
 
@@ -123,8 +130,8 @@ function visitFields() {
 /** Why the page runs its start preset (`mq`): url | reload | user | auto | cap | resume (src/core/quality.js qualitySource). */
 function qualityReason(running) {
   try {
-    const urlQ = params.get('quality');
-    if (isQuality(urlQ)) return params.get('resume') === '1' ? 'reload' : 'url';
+    const params = new URLSearchParams(location.search), urlQ = params.get('quality');   // (as it is now: main.js takes a stale recovery out)
+    if (isQuality(urlQ)) return params.get('resume') === '1' || params.get('gfx') === '1' ? 'reload' : 'url';
     let stored = null;
     try { const s = JSON.parse(localStorage.getItem('gokyuzu.settings') || 'null'); stored = s && isQuality(s.quality) ? s.quality : null; } catch { /* ignore */ }
     const auto = detectQuality();
@@ -165,10 +172,19 @@ export function startTelemetry({ build, renderer, quality, state, extra = {} }) 
     // lp = 1: the browser throttles requestAnimationFrame to ~30 Hz (Low Power Mode / thermal, frame-pacing.js lowPower);
     // zm = 1: the page is zoomed in (a pinch / double tap got through on a phone or tablet)
     const vv = typeof visualViewport !== 'undefined' && visualViewport ? visualViewport.scale : 1;
-    send('hb', { a: active, ac: s.aircraft, fps: Math.round(s.fps || 0), cap, pr: s.pixelRatio && s.pixelRatio.toFixed(2), vw: s.view === 'cockpit' ? 'c' : 'e',
+    let perf = null;
+    if (heartbeatExtras) { try { perf = heartbeatExtras(); } catch { perf = null; } }
+    send('hb', { ...perf, a: active, ac: s.aircraft, fps: Math.round(s.fps || 0), cap, pr: s.pixelRatio && s.pixelRatio.toFixed(2), vw: s.view === 'cockpit' ? 'c' : 'e',
       lp: pacing && pacing.lowPower ? 1 : undefined, zm: vv > 1.01 ? 1 : undefined });
   }, 60000);
-  addEventListener('pagehide', () => send('end', withExtras('end', { a: active })));
+  if (document.addEventListener) document.addEventListener('visibilitychange', () => {
+    const t = now();
+    if (document.hidden) hiddenAt = t; else if (hiddenAt) { hiddenMs += t - hiddenAt; hiddenAt = 0; }
+  });
+  addEventListener('pagehide', () => {
+    const hid = Math.round((hiddenMs + (hiddenAt ? now() - hiddenAt : 0)) / 1000);
+    send('end', withExtras('end', { a: active, hid: hid || undefined }));
+  });
 }
 
 // Errors are caught from the moment this module loads (not only after startTelemetry): failures while loading used to
@@ -176,8 +192,8 @@ export function startTelemetry({ build, renderer, quality, state, extra = {} }) 
 if (hasDom && typeof addEventListener === 'function') {
   addEventListener('error', (e) => reportError(e.message, e.filename, e.lineno));
   addEventListener('unhandledrejection', (e) => {
-    const r = e.reason, src = rejectionSource(r);
-    reportError(r && (r.message || r), src.file, src.line);
+    const src = rejectionSource(e.reason);
+    reportError(rejectionText(e.reason), src.file, src.line, 'rej');
   });
   addEventListener('pagehide', flushEarly);   // (registered before the handlers below: early events leave first)
 }
@@ -196,19 +212,24 @@ export function trackFail(phase, message, net) {
 // Dead-page marker: a page that dies while flying (e.g. iOS kills it for memory) sends nothing. The marker lives in
 // sessionStorage from `fly` until a normal `pagehide`; if the next page of this tab still finds it, the previous one died.
 // `dead` carries the dead page's build (pv) and preset (pq), this page's device class (dc) and version (v), and wd = 1
-// when the browser itself discarded the tab (Chrome's memory saver: not a crash).
+// when the browser itself discarded the tab (Chrome's memory saver: not a crash). bg = 1: it died in the background (iOS
+// closes the tabs of an app that is not in front: nobody saw a crash).
 const LIVE_KEY = 'gokyuzu.live';
 function markLive(q) {
   try { sessionStorage.setItem(LIVE_KEY, JSON.stringify({ sid, t: Date.now(), v: version, q })); } catch { /* ignore */ }
 }
+function markBehind() {
+  try { const m = JSON.parse(sessionStorage.getItem(LIVE_KEY) || 'null'); if (m && m.sid === sid) sessionStorage.setItem(LIVE_KEY, JSON.stringify({ ...m, b: document.hidden ? 1 : 0 })); } catch { /* ignore */ }
+}
 if (hasDom && typeof addEventListener === 'function') {
   addEventListener('pagehide', () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* ignore */ } });
+  document.addEventListener?.('visibilitychange', markBehind);
   try {
     const prev = JSON.parse(sessionStorage.getItem(LIVE_KEY) || 'null');
     if (prev && prev.sid && prev.sid !== sid) {
       sessionStorage.removeItem(LIVE_KEY);
       const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type || '';
-      send('dead', { prev: prev.sid, after: Math.round((Date.now() - prev.t) / 1000), nav, pv: prev.v, pq: prev.q, wd: document.wasDiscarded ? 1 : undefined });
+      send('dead', { prev: prev.sid, after: Math.round((Date.now() - prev.t) / 1000), nav, pv: prev.v, pq: prev.q, wd: document.wasDiscarded ? 1 : undefined, bg: prev.b ? 1 : undefined });
     }
   } catch { /* ignore */ }
 }
@@ -219,14 +240,28 @@ const EVENT_CAP = 40;
 const eventCount = {};
 // missions hook (CONTRACTS-SF.md §12): a module may add fields to every event of a type, e.g. the landing score
 // (src/ui/landing.js) adds fpm / cl / tdz / st to `land`; fn(data) → { key: value } | null, never throws into the caller
+// owner: one fn per type and owner (a second call replaces it in place, null removes it), so modules add fields side by
+// side (landing.js and assist-hud.js: 'default'; src/core/flight-stats.js: 'flight'). Each fn gets the event's own data;
+// their fields merge in registration order and never replace the event's own keys; a fn that throws adds nothing.
 const eventExtras = {};
-export function setEventExtras(type, fn) { eventExtras[type] = typeof fn === 'function' ? fn : null; }
+export function setEventExtras(type, fn, owner = 'default') {
+  const m = eventExtras[type] || (eventExtras[type] = new Map());
+  if (typeof fn === 'function') m.set(owner, fn); else m.delete(owner);
+}
 function withExtras(t, data) {   // (fly and end use the hook too, e.g. assisted flight's `as`)
-  if (eventExtras[t]) { try { const x = eventExtras[t](data); if (x) return { ...data, ...x }; } catch { /* ignore */ } }
-  return data;
+  const m = eventExtras[t];
+  if (!m || !m.size) return data;
+  let extra = null;
+  for (const fn of m.values()) { try { const x = fn(data); if (x) extra = { ...extra, ...x }; } catch { /* ignore */ } }
+  if (!extra) return data;
+  // the event's own values win, but only those send() would send (an undefined base key, e.g. fly's mi outside a
+  // mission, must not hide an extra's value)
+  for (const [k, v] of Object.entries(data)) if (v !== undefined && v !== null && v !== '') extra[k] = v;
+  return extra;
 }
 /** Generic gameplay event, e.g. trackEvent('land', { ac: 'a320neo', vs: -1.2, rw: 1 }). */
 export function trackEvent(type, data = {}) {
+  if (!enabled) return;   // (statistics off: not even the extras are computed)
   const t = String(type || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 16);
   if (!t) return;
   eventCount[t] = (eventCount[t] || 0) + 1;
@@ -245,19 +280,31 @@ export function rejectionSource(reason) {
   const m = /([^\s(@]+):(\d+):\d+\)?\s*$/.exec(frame);
   return m ? { file: m[1], line: Number(m[2]) } : { file: '', line: 0 };
 }
+/** Pure: what an unhandled rejection says, with the error's kind in front ("AbortError: signal is aborted …"): an error
+ *  without a message left only its class name, a word nobody could look up ("Ma"). */
+export function rejectionText(reason) {
+  if (!reason || typeof reason !== 'object') return String(reason || 'unknown');
+  const name = String(reason.name || ''), text = String(reason.message || '');
+  if (!text) return `${name || 'object'} (no message)`;
+  return name && name !== 'Error' && !text.startsWith(name) ? `${name}: ${text}` : text;
+}
 /**
  * Pure: an error from a script not served by `origin` (other sites; browser extensions, chrome-extension://…, e.g. an
  * injected "200.js" throwing "reading 'M_ID'" on one Windows Chrome; in-app browsers' injected code). The game's own
- * blob: workers count as its own.
+ * blob: workers count as its own. Code an in-app browser runs inside the page carries the page's own address ("Can't
+ * find variable: gmo", the Google app on iOS); the page has no inline code, so an error there is never the game's.
  */
 export function isForeignError(message, file, origin) {
   const f = String(file || '');
-  return message === 'Script error.' || (!!f && !f.startsWith(origin) && !f.startsWith(`blob:${origin}`));
+  if (message === 'Script error.') return true;
+  if (!f || f.startsWith(`blob:${origin}`)) return false;
+  return !f.startsWith(origin) || !/\.m?js$/i.test(f.split(/[?#]/)[0]);
 }
 
-function reportError(message, file, line) {
+function reportError(message, file, line, kind) {
   if (errors++ >= 5) return;   // a broken frame loop must not flood the log
   const msg = String(message || 'unknown');
   const foreign = isForeignError(msg, file, location.origin);
-  send('err', { e: msg, f: file ? `${String(file).split('/').pop()}:${line}` : '', x: foreign ? 'foreign' : '' });
+  // (the file's name only: a page address can carry an ad click's id, e.g. ?fbclid=)
+  send('err', { e: msg, f: file ? `${String(file).split(/[?#]/)[0].split('/').pop() || 'page'}:${line}` : '', x: foreign ? 'foreign' : '', k: kind });
 }

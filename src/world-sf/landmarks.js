@@ -4,15 +4,21 @@
 import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { createCollision, exportHeights, exportPrims } from './landmark-collision.js';
+import { MAPEXP, mapExpOn } from './mapexp.js';
+import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
+import { NIGHTFX } from './night.js';
+import { createFarBatch, farBatchSupported } from './landmark-batch.js';
+import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { casterProxy } from '../core/caster-batch.js';
 
 const BASE = 'assets/sf/landmarks/';
-const CELL = 128;                     // collision grid cell (m)
 const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 
 // ---------------------------------------------------------------------------------------------- glow lights
 // Additive point sprites with a minimum on-screen size so aviation lights stay visible from far away.
-function createGlow(maxCount) {
+export function createGlow(maxCount, night = false) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(maxCount * 3);
   const col = new Float32Array(maxCount * 3);
@@ -20,26 +26,54 @@ function createGlow(maxCount) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  if (night) geo.setAttribute('aBridge', new THREE.BufferAttribute(new Float32Array(maxCount), 1));
   geo.setDrawRange(0, 0);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uScale: { value: 800 }, uMinPx: { value: 2.2 } },
     vertexShader: /* glsl */`
       attribute vec3 aColor; attribute float aSize;
+#ifdef LM_NIGHT
+      attribute float aBridge;
+      varying float vBridge, vBridgeReach, vCrowd;
+#endif
       uniform float uScale; uniform float uMinPx;
       varying vec3 vColor; varying float vFade;
       #include <common>
       #include <logdepthbuf_pars_vertex>
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mv;
         float px = aSize * uScale / max(-mv.z, 0.1);
+        float minPx = uMinPx;
+#ifdef LM_NIGHT
+        vBridge = aBridge;
+        vBridgeReach = 1.0; vCrowd = 1.0;
+        if (aBridge > 0.5 && mv.z < -0.1) {
+          // The fixture lies inside a luminaire or a rope widened by half a pixel.
+          // Move its depth to the near skin along the sightline, preserving screen XY and terrain occlusion.
+          vBridgeReach = 1.0 - smoothstep(2200.0, 10000.0, length(mv.xyz));
+          float lift = min(0.9 + (-mv.z) / uScale, 4.0);
+          mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
+          minPx = mix(1.0, 3.5, vBridgeReach);
+          // aBridge: metres between neighbouring lamps. Lamps whose smallest discs share pixels split the light, so a
+          // bridge full of LEDs goes from single points to a soft glow and never to a white sheet (once no lamp can be told
+          // from the next, the glow stays below the city's lights: 0.35 instead of 0.9).
+          float apart = aBridge * uScale / (-mv.z * max(px, minPx));
+          vCrowd = min(1.0, mix(0.35, 0.9, smoothstep(0.4, 1.0, apart)) * apart * apart);
+        }
+        vFade = clamp(px / minPx, step(0.5, aBridge) * 0.62, 1.0);
+#else
         vFade = clamp(px / uMinPx, 0.35, 1.0);
-        gl_PointSize = clamp(px, uMinPx, 256.0);
+#endif
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(px, minPx, 256.0);
         vColor = aColor;
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vColor; varying float vFade;
+#ifdef LM_NIGHT
+      varying float vBridge, vBridgeReach, vCrowd;
+#endif
       #include <common>
       #include <logdepthbuf_pars_fragment>
       void main() {
@@ -48,25 +82,44 @@ function createGlow(maxCount) {
         float r = length(d) * 2.0;
         if (r > 1.0) discard;
         float halo = exp(-r * r * 5.0);
-        float core = smoothstep(0.32, 0.0, r);
+        float core = 1.0 - smoothstep(0.0, 0.32, r);
+#ifdef LM_NIGHT
+        if (vBridge > 0.5) {
+          halo *= 1.0 - smoothstep(0.78, 1.0, r);
+          core = 1.0 - smoothstep(0.12, 0.55, r);
+        }
+#endif
         gl_FragColor = vec4(vColor * (halo * 0.9 + core * 1.6) * vFade, 1.0);
+#ifdef LM_NIGHT
+        #include <colorspace_fragment>
+        // SRC_ALPHA, ONE blending: dim even overlapping sRGB cores at long range.
+        gl_FragColor.a *= vBridgeReach * vBridgeReach * vCrowd;
+#endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
+  // night (docs/visual/gece.md "bridge"): aColor is linear (THREE.Color converts the hex colours) but was written to
+  // the sRGB framebuffer as is, too dark and too saturated; the night program converts it.
+  if (night) { mat.defines = { LM_NIGHT: 1 }; mat.customProgramCacheKey = () => 'lm-glow-night'; }
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
   points.renderOrder = 10;
   points.name = 'landmark_lights';
+  points.userData.nodeObject = 'sf-landmark-lights';   // (node path: an instanced sprite, src/world-sf/node/ports.js)
   const lights = [];
-  let lastT = -1, lastNight = -1, lastCount = -1, boundsDirty = false;
+  let lastT = -1, lastNight = -1, lastCount = -1, boundsDirty = false, blinking = [];
   return {
     points, lights,
-    clear() { lights.length = 0; geo.setDrawRange(0, 0); },
-    add(worldPos, color, sizeM, period, duty, phase, intensity, kind) {
+    clear() { lights.length = 0; lastCount = -1; geo.setDrawRange(0, 0); },
+    add(worldPos, color, sizeM, period, duty, phase, intensity, kind, bridgeFixture) {
       if (lights.length >= maxCount) return;
       const i = lights.length;
       pos.set([worldPos.x, worldPos.y, worldPos.z], i * 3);
       size[i] = sizeM;
+      if (night) {
+        geo.attributes.aBridge.setX(i, bridgeFixture || 0);   // (metres between lamps, 0: not a bridge's)
+        geo.attributes.aBridge.needsUpdate = true;
+      }
       const c = new THREE.Color(color);
       lights.push({ r: c.r, g: c.g, b: c.b, period, duty, phase, intensity, kind });
       geo.setDrawRange(0, lights.length);
@@ -76,211 +129,235 @@ function createGlow(maxCount) {
       // ~1000 lights at every world-data rebuild, 0.7 s with a 4x slower CPU)
       boundsDirty = true;
     },
+    /** Light i (in the order they were added) at another height. */
+    setY(i, y) {
+      if (i >= lights.length || pos[i * 3 + 1] === Math.fround(y)) return;
+      pos[i * 3 + 1] = y;
+      geo.attributes.position.needsUpdate = true;
+      boundsDirty = true;
+    },
     update(t, camera, renderer, night) {
       if (boundsDirty) { boundsDirty = false; geo.computeBoundingSphere(); }
       const h = renderer ? renderer.domElement.height : 900;
       mat.uniforms.uScale.value = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-      // colors only change with blinking (>= 0.75 s periods) and the day/night factor: refresh at ~20 Hz
-      if (t - lastT < 0.05 && Math.abs(night - lastNight) < 0.01 && lights.length === lastCount) return;
-      lastT = t; lastNight = night; lastCount = lights.length;
-      for (let i = 0; i < lights.length; i++) {
-        const L = lights[i];
-        let on = 1;
-        if (L.period > 0) on = ((t / L.period + L.phase) % 1) < L.duty ? 1 : 0.04;
+      // colours change with the day / night factor (all of them) and as a light blinks (that one: periods of 0.75 s and more, looked at 20 times a second)
+      const all = Math.abs(night - lastNight) >= 0.01 || lights.length !== lastCount;
+      if (!all && t - lastT < 0.05 && t >= lastT) return;
+      lastT = t;
+      if (all) { lastNight = night; lastCount = lights.length; blinking = []; }
+      const A = geo.attributes.aColor;
+      let from = -1, to = -1;
+      for (let j = 0, n = all ? lights.length : blinking.length; j < n; j++) {
+        const i = all ? j : blinking[j], L = lights[i];
+        const on = !(L.period > 0) || ((t / L.period + L.phase) % 1) < L.duty;
+        if (all) { if (L.period > 0) blinking.push(i); } else if (on === L.on) continue;
+        L.on = on;
         // aviation lights are dimmer by day; navigation/street lights only at night
-        const k = (L.kind === 'warn' ? 0.7 + 1.3 * night : L.kind === 'lamp' ? night * 1.2 : 0.25 + 0.9 * night) * L.intensity * on;
+        const k = (L.kind === 'warn' ? 0.7 + 1.3 * night : L.kind === 'lamp' ? night * 1.2 : 0.25 + 0.9 * night) * L.intensity * (on ? 1 : 0.04);
         col[i * 3] = L.r * k; col[i * 3 + 1] = L.g * k; col[i * 3 + 2] = L.b * k;
+        // (one upload for neighbours; what is far apart goes on its own)
+        if (from >= 0 && !all && i - to > 64) { A.addUpdateRange(from * 3, (to - from + 1) * 3); from = i; }
+        if (from < 0) from = i;
+        to = i;
       }
-      geo.attributes.aColor.needsUpdate = true;
+      if (to < 0) return;
+      // (only what changed: it was 38 KB 20 times a second over San Francisco, by day too. three empties the list as it uploads; while nothing is
+      // drawn it would grow)
+      A.addUpdateRange(from * 3, (to - from + 1) * 3);
+      if (all || A.updateRanges.length > 64) { A.clearUpdateRanges(); A.addUpdateRange(0, lights.length * 3); }
+      A.needsUpdate = true;
     },
   };
 }
 
-// ---------------------------------------------------------------------------------------------- collision grid
-// Each primitive stores its vertical extent at build time: `top` and `bot`. `bot` is -Infinity for grounded obstacles
-// (towers, piers, buildings: their bottom is at/below the terrain) and the real underside for floating ones (bridge
-// decks, portal struts, cables, crane booms) so that flying *under* them is not treated as an obstacle.
-const FLOAT_CLEARANCE = 3.0;   // m: a primitive whose bottom is this far above the ground under it is "floating"
-
-function createCollision(groundAt = () => 0) {
-  const cells = new Map();
-  const key = (ix, iz) => (ix + 32768) * 65536 + (iz + 32768);
-  const prims = [];
-  let stamp = 0;
-  const ground = (x, z) => { const g = groundAt(x, z); return Number.isFinite(g) ? g : 0; };
-  function insert(p, minX, minZ, maxX, maxZ) {
-    p.stamp = 0;
-    prims.push(p);
-    for (let ix = Math.floor(minX / CELL); ix <= Math.floor(maxX / CELL); ix++) {
-      for (let iz = Math.floor(minZ / CELL); iz <= Math.floor(maxZ / CELL); iz++) {
-        const k = key(ix, iz);
-        let a = cells.get(k);
-        if (!a) cells.set(k, a = []);
-        a.push(p);
-      }
+// ---------------------------------------------------------------------------------------------- bridge necklaces
+// Night (docs/visual/gece.md "bridge"): the LED "necklace" along the main cables of the Bosphorus suspension bridges,
+// as glow points on each main cable between the towers (landmark-local frame: x across, y up = m MSL, z along the
+// span). The cable is a parabola from the tower saddle (the towers' top obstruction lights: x, y, ±half) down to just
+// above the deck at mid-span; x narrows from the saddle to the deck edge. Cool white, ~10 m apart.
+const NECKLACE = {
+  bogazici: { half: 537, saddleX: 16.5, saddleY: 164, midX: 15.3, midY: 71, step: 10 },
+  fsm: { half: 545, saddleX: 19.4, saddleY: 164, midX: 17.6, midY: 70.5, step: 10 },
+};
+function necklaceLights(n) {
+  const out = [], cnt = Math.round(2 * n.half / n.step);
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < cnt; i++) {
+      const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
+      // FSM: saturated violet / blue pearls (pastels clip to white under the core gain and read as the white tower wash)
+      const lilac = n === NECKLACE.fsm && i % 3 !== 0;
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: lilac ? '#7a3cff' : n === NECKLACE.fsm ? '#2f6bff' : '#dbe8ff', s: n === NECKLACE.fsm ? 3.0 : 2.6, i: n === NECKLACE.fsm ? 1.45 : 1.25, k: 'lamp' });
     }
   }
-  // vertical extent [bot, top] of primitive p over the ground point (x, z), or null if p does not cover it
-  function column(p, x, z, out) {
-    if (p.t === 0) {
-      const dx = x - p.cx, dz = z - p.cz;
-      const lx = dx * p.c - dz * p.s, lz = dx * p.s + dz * p.c;
-      if (Math.abs(lx) > p.hx || Math.abs(lz) > p.hz) return null;
-      out.top = p.cy + p.hy;
-      out.bot = p.bot;
-      return out;
-    }
-    // capsule: interval of the segment parameter t whose horizontal distance to (x, z) is <= r
-    const ux = p.bx - p.ax, uz = p.bz - p.az, wx = x - p.ax, wz = z - p.az;
-    const L2 = ux * ux + uz * uz, r2 = p.r * p.r, ww = wx * wx + wz * wz;
-    let t0, t1;
-    if (L2 < 1e-6) {                               // vertical capsule (mast, leg segment)
-      if (ww > r2) return null;
-      t0 = 0; t1 = 1;
-    } else {
-      const wu = wx * ux + wz * uz;
-      const disc = wu * wu - L2 * (ww - r2);
-      if (disc < 0) return null;
-      const sq = Math.sqrt(disc);
-      t0 = Math.max(0, (wu - sq) / L2); t1 = Math.min(1, (wu + sq) / L2);
-      if (t0 > t1) {                               // only the end spheres can cover the point
-        const e = Math.min((x - p.ax) ** 2 + (z - p.az) ** 2, (x - p.bx) ** 2 + (z - p.bz) ** 2);
-        if (e > r2) return null;
-        t0 = t1 = (x - p.ax) ** 2 + (z - p.az) ** 2 < (x - p.bx) ** 2 + (z - p.bz) ** 2 ? 0 : 1;
-      }
-    }
-    const y0 = p.ay + (p.by - p.ay) * t0, y1 = p.ay + (p.by - p.ay) * t1;
-    out.top = Math.max(y0, y1) + p.r;
-    out.bot = p.grounded ? -Infinity : Math.min(y0, y1) - p.r;
-    return out;
-  }
-  const tmp = { top: 0, bot: 0 };
-  return {
-    prims,
-    addBox(cx, cy, cz, hx, hy, hz, yaw, name) {
-      const c = Math.cos(yaw), s = Math.sin(yaw);
-      const ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c);
-      // highest ground under the footprint (center + corners)
-      let g = ground(cx, cz);
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const lx = sx * hx, lz = sz * hz;
-        g = Math.max(g, ground(cx + lx * c + lz * s, cz - lx * s + lz * c));
-      }
-      const bottom = cy - hy;
-      insert({ t: 0, cx, cy, cz, hx, hy, hz, c, s, name, bot: bottom > g + FLOAT_CLEARANCE ? bottom : -Infinity },
-        cx - ex, cz - ez, cx + ex, cz + ez);
-    },
-    addCapsule(ax, ay, az, bx, by, bz, r, name, solid = false) {
-      const g = Math.max(ground(ax, az), ground(bx, bz), ground((ax + bx) / 2, (az + bz) / 2));
-      const grounded = solid || Math.min(ay, by) - r <= g + FLOAT_CLEARANCE;
-      insert({ t: 1, ax, ay, az, bx, by, bz, r, name, grounded },
-        Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r);
-    },
-    /** Top of the tallest primitive (box or capsule: towers, masts, cables, decks) covering (x, z), or -Infinity. */
-    heightAt(x, z) {
-      const a = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-      let h = -Infinity;
-      if (!a) return h;
-      for (const p of a) {
-        if (column(p, x, z, tmp) && tmp.top > h) h = tmp.top;
-      }
-      return h;
-    },
-    /** Vertical span of the obstacles covering (x, z): { bottom, top }. bottom = -Infinity when a grounded obstacle
-     * covers the point; for bridge decks/cables/struts it is the underside of the lowest floating part. Nothing
-     * there: { bottom: -Infinity, top: -Infinity }. Writes into `out` when given (no allocation). */
-    spanAt(x, z, out = { bottom: -Infinity, top: -Infinity }) {
-      out.bottom = Infinity; out.top = -Infinity;
-      const a = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-      if (a) {
-        for (const p of a) {
-          if (!column(p, x, z, tmp)) continue;
-          if (tmp.top > out.top) out.top = tmp.top;
-          if (tmp.bot < out.bottom) out.bottom = tmp.bot;
-        }
-      }
-      if (out.top === -Infinity) out.bottom = -Infinity;
-      return out;
-    },
-    hitTest(x, y, z, r) {
-      stamp++;
-      const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL);
-      const k0 = Math.floor((z - r) / CELL), k1 = Math.floor((z + r) / CELL);
-      for (let ix = i0; ix <= i1; ix++) for (let iz = k0; iz <= k1; iz++) {
-        const a = cells.get(key(ix, iz));
-        if (!a) continue;
-        for (const p of a) {
-          if (p.stamp === stamp) continue;
-          p.stamp = stamp;
-          if (p.t === 0) {
-            const dx = x - p.cx, dz = z - p.cz, dy = y - p.cy;
-            const lx = dx * p.c - dz * p.s, lz = dx * p.s + dz * p.c;
-            const qx = lx - Math.max(-p.hx, Math.min(p.hx, lx));
-            const qy = dy - Math.max(-p.hy, Math.min(p.hy, dy));
-            const qz = lz - Math.max(-p.hz, Math.min(p.hz, lz));
-            if (qx * qx + qy * qy + qz * qz <= r * r) return p.name;
-          } else {
-            const ux = p.bx - p.ax, uy = p.by - p.ay, uz = p.bz - p.az;
-            const wx = x - p.ax, wy = y - p.ay, wz = z - p.az;
-            const L2 = ux * ux + uy * uy + uz * uz;
-            const t = L2 > 0 ? Math.max(0, Math.min(1, (wx * ux + wy * uy + wz * uz) / L2)) : 0;
-            const qx = wx - ux * t, qy = wy - uy * t, qz = wz - uz * t;
-            const rr = r + p.r;
-            if (qx * qx + qy * qy + qz * qz <= rr * rr) return p.name;
-          }
-        }
-      }
-      return null;
-    },
-  };
+  return out;
 }
+
+// collision grid: src/world-sf/landmark-collision.js (no three.js: the sim worker's world mirror uses it too)
 
 // ---------------------------------------------------------------------------------------------- materials
 // Thin ropes (suspenders, hand ropes) are centimetres wide: without MSAA they break into dashes at a distance.
-// *_cable materials push their vertices out along the normal so that a rope stays about 1 px wide (fades out at 4 km).
+// *_cable materials push their vertices out along the normal by up to one pixel across the rope.
 const ROPE = { uLmPixel: { value: 0.001 } };
 function widenRopes(m) {
+  // The Bosphorus cards keep their physical diameters through LOD1 (4.2 km).
+  const fadeScale = { value: m.name.startsWith('bs_') ? 0.5 : 1 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLmPixel = ROPE.uLmPixel;
-    sh.vertexShader = 'uniform float uLmPixel;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uLmFadeScale = fadeScale;
+    sh.vertexShader = 'uniform float uLmPixel, uLmFadeScale;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
         vec4 lmView = modelViewMatrix * vec4(transformed, 1.0);
         float lmDist = max(-lmView.z, 0.0);
-        transformed += normalize(objectNormal) * (lmDist * uLmPixel * 0.5) * (1.0 - smoothstep(2500.0, 4000.0, lmDist));
+        transformed += normalize(objectNormal) * (lmDist * uLmPixel * 0.5) * (1.0 - smoothstep(2500.0, 4000.0, lmDist * uLmFadeScale));
       }`);
   };
   m.customProgramCacheKey = () => 'lm-rope';
+  m.userData.uniforms = { uLmPixel: ROPE.uLmPixel, uLmFadeScale: fadeScale };
 }
 
 function applyShadows(root, cast, receive) {
+  const px = PROXIES.get(root);
   root.traverse((o) => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = receive; } });
+  if (px) { for (const o of px.sources) o.castShadow = false; px.mesh.castShadow = cast; px.mesh.receiveShadow = false; }
+}
+
+// ------------------------------------------------------------------------------------- one shadow draw per near LOD
+// The casting LOD (LOD0) draws one shadow call per mesh and cascade (Oracle Park 10 meshes: 20 calls). Its opaque meshes
+// cast through one shadow-only proxy per face side instead (src/core/shadow-proxy.js: the same shadow map); cut-out and
+// see-through ones keep casting themselves. Terrain anchors move the sources' vertices: the proxy follows (refreshProxy).
+// (built with the first casting: on low it was a merged copy of every near landmark for nothing; later applyShadows turns the
+// proxy on or off with the LOD's casting)
+const _pm = new THREE.Matrix4();
+const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
+const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
+function buildProxy(obj, renderer, cast) {
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const bySide = new Map();
+  obj.traverse((o) => {
+    if (!proxyCaster(o) || o.userData.shadowProxy || !shown(o, obj)) return;
+    if (_pm.multiplyMatrices(inv, o.matrixWorld).determinant() < 0) return;   // mirrored: three flips its faces, a baked copy would not
+    const k = shadowSideOf(o.material); if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
+  });
+  // one proxy per LOD, for the face side with the most casters (the others keep casting themselves)
+  let side = null, list = [];
+  for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
+  if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
+  const mesh = casterProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
+  if (!mesh) return;
+  mesh.name = `${obj.name || 'lod'}_shadow`;
+  mesh.recut?.();
+  obj.add(mesh);
+  mesh.updateMatrixWorld(true);   // (nothing else does in a StandingGroup: it would cast at the world's origin)
+  PROXIES.set(obj, { mesh, sources: list });
+  for (const o of list) o.castShadow = false;
+  mesh.castShadow = cast;
+}
+/** Proxy vertices = the sources' vertices in the LOD object's frame (after placement / anchors). */
+function refreshProxy(obj) {
+  const px = PROXIES.get(obj);
+  if (!px) return;
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const out = px.mesh.geometry.attributes.position;
+  let v0 = 0;
+  for (const o of px.sources) {
+    const P = o.geometry.attributes.position;
+    bakePositions(out.array, v0, P, _pm.multiplyMatrices(inv, o.matrixWorld));
+    v0 += P.count;
+  }
+  out.needsUpdate = true;
+  px.mesh.geometry.computeBoundingSphere();
+  px.mesh.recut?.();
 }
 
 /** Shader pre-warm stand-in (world index.js): the material / shadow processing a landmark LOD `lod` gets. */
-export function prepareLandmarkStandIn(obj, lod, shadowsOn) {
-  prepareMaterials(obj, { warn: [], lamp: [] }, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
+export function prepareLandmarkStandIn(obj, lod, shadowsOn, nightBridge = false) {
+  const sink = { warn: [], lamp: [], bridge: nightBridge ? new Map() : null };
+  prepareMaterials(obj, sink, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
 }
 
-function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
+/** Golden Gate towers at night: lit from below, the light fades with the height (y: m above the water). */
+const TOWER_WASH = { lo: 25, hi: 215, foot: 1.15, top: 0.2 };
+const towerWash = (y) => THREE.MathUtils.lerp(TOWER_WASH.foot, TOWER_WASH.top, THREE.MathUtils.smoothstep(y, TOWER_WASH.lo, TOWER_WASH.hi));
+function washTower(m) {
+  m.userData.towerWash = true;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vTowerWash;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vTowerWash = mix(${TOWER_WASH.foot}, ${TOWER_WASH.top}, smoothstep(${TOWER_WASH.lo}.0, ${TOWER_WASH.hi}.0, (modelMatrix * vec4(position, 1.0)).y))
+        * (0.35 + 0.65 * abs(normalize(mat3(modelMatrix) * normal).x));`);   // (the faces along the road brighter than those across it: edges and set-backs read)
+    sh.fragmentShader = 'varying float vTowerWash;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vTowerWash;');
+  };
+  m.customProgramCacheKey = () => 'lm-ggb-wash';
+  m.needsUpdate = true;
+}
+
+export function bridgeNightEnabled(ctx) {
+  return ctx.nightK > 0 && NIGHTFX.bridge && !ctx.renderer?.isWebGPURenderer;
+}
+
+export function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = cast;
     o.receiveShadow = shadows;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
+      const n = m.name || '';
+      if (n.includes('_emit')) {
+        m.userData.baseEmissive ??= m.emissiveIntensity;
+        const emitters = n.includes('warn') ? sink.warn : sink.lamp;
+        if (!emitters.includes(m)) emitters.push(m);
+      }
+      if (sink.bridge && !m.userData.towerWash && /^ggb\d?_tower_emit$/.test(n)) washTower(m);
+      // A prewarmed or shared material may already be prepared when the live night sink sees it.
+      if (sink.bridge && !sink.bridge.has(m) &&
+          (n.endsWith('_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_cable')))) {
+        // Tower flood colour per bridge (docs/visual/gece.md "bridge"): the three must read apart at night, so only YSS
+        // keeps red towers; 15 Temmuz is washed warm white, FSM cool white (red stays on the blinking obstruction lights).
+        const towerColor = n.startsWith('bs_bogazici_') ? 0xffd2a0 : n.startsWith('bs_fsm_') ? 0xd6e2ff : 0xfa2534;
+        const whiteTower = n.endsWith('tower_bridgeled') && towerColor !== 0xfa2534;
+        let color = towerColor;
+        if (n.endsWith('_edge_bridgeled')) color = n.startsWith('bs_fsm_') ? 0xd4bbff : 0xff2921;
+        if (n.endsWith('_suspender_cable')) color = 0x383842;
+        const day = m.userData.bridgeDay ??= m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
+        // (a white wash adds to a light albedo: weaker than the red so the panels and portals still read)
+        const night = new THREE.Color(color).multiplyScalar(n.endsWith('_edge_bridgeled') ? 1.35 : whiteTower ? 0.42 : 0.82);
+        m.emissive.fromArray(day);
+        m.emissiveIntensity = 1;
+        let towerNight;
+        if (n.endsWith('_tower_bridgeled')) {
+          towerNight = m.userData.towerNight ??= { value: 0 };
+          const panels = n.startsWith('bs_bogazici_');
+          const base = n.startsWith('bs_fsm_') ? 63 : 4;
+          const top = n.startsWith('bs_yss_') ? 330 : 165;
+          m.onBeforeCompile = sh => {
+            sh.uniforms.uTowerNight = towerNight;
+            sh.vertexShader = 'varying float vTowerWash;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+              `#include <begin_vertex>
+               float h = (modelMatrix * vec4(position, 1.0)).y;
+               vTowerWash = mix(1.32, 0.48, smoothstep(${base}.0, ${top}.0, h));
+               ${panels ? 'vTowerWash *= 0.55 + 0.45 * abs(dot(normalize(mat3(modelMatrix) * normal), normalize(vec3(0.70, 0.16, -0.67))));' : ''}`);
+            sh.fragmentShader = 'varying float vTowerWash; uniform float uTowerNight;\n' + sh.fragmentShader.replace(
+              '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+               float wash = vTowerWash;
+               ${panels ? 'wash *= clamp(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * 1.35, 0.22, 1.0);' : ''}
+               totalEmissiveRadiance *= mix(1.0, wash, uTowerNight);`);
+          };
+          m.customProgramCacheKey = () => `lm-tower-wash-${base}-${top}-${panels}`;
+          m.needsUpdate = true;
+        }
+        sink.bridge.set(m, { day: new THREE.Color().fromArray(day), night, towerNight });
+      }
       if (m.userData.__lmPrepared) continue;
       m.userData.__lmPrepared = true;
-      const n = m.name || '';
       if (n.endsWith('_clip')) {
         m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.depthWrite = true;
         m.alphaToCoverage = true;
       }
       if (n.endsWith('_blend')) { m.transparent = true; m.depthWrite = false; }
-      if (n.includes('_emit')) {
-        m.userData.baseEmissive = m.emissiveIntensity;
-        if (n.includes('warn')) sink.warn.push(m); else sink.lamp.push(m);
-      }
       if (n.includes('_glass')) { m.envMapIntensity = 1.4; }
+      if (n.startsWith('bs_') && n.endsWith('_road') && m.map) m.map.anisotropy = 8;
       if (n.endsWith('_cable')) widenRopes(m);
     }
   });
@@ -295,10 +372,12 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
 // draw call. Meshes with textures, see-through / cut-out / rope-widened / blinking / polygon-offset materials, a render
 // order, or terrain anchors (re-snapped per vertex after placement) keep their own mesh; face sides are merged apart.
 const FAR = { lamp: { value: 0.02 }, mats: new Map() };
+const PROXY = { enabled: true };
 const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 /** The shared far material for a face side (lamp emission follows FAR.lamp, set by the layer's update like the lamps). */
-function farMaterial(side) {
-  let m = FAR.mats.get(side);
+function farMaterial(side, batched = false) {
+  const key = batched ? `batch${side}` : side;   // (a batch is its own program variant: one material each, no switching)
+  let m = FAR.mats.get(key);
   if (m) return m;
   m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side });
   m.name = 'lm_far';
@@ -313,40 +392,55 @@ function farMaterial(side) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLmPbr.y;');
   };
   m.customProgramCacheKey = () => 'lm-far';
-  FAR.mats.set(side, m);
+  m.userData.uniforms = { uLmLamp: FAR.lamp };   // (node path: read by src/world-sf/node/ports.js)
+  FAR.mats.set(key, m);
   return m;
 }
 /** Can this mesh join its LOD's merged far mesh? (see above) */
-function farMergeable(o) {
+function farMergeable(o, bridgeMaterials) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
-  if (n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
+  if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
   if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   for (const k of TEX_SLOTS) if (m[k]) return false;
-  if (!g.attributes.position || !g.attributes.normal || g.attributes._anchor || Object.keys(g.morphAttributes || {}).length) return false;
+  if (!g.attributes.position || !g.attributes.normal || Object.keys(g.morphAttributes || {}).length) return false;
+  if (g.attributes._anchor && g.attributes._anchor.itemSize !== 3) return false;
   return true;
 }
-/** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
-function collapseLod(obj) {
+const _col = new THREE.Vector3();
+/** Anchored meshes re-snap by shifting their own Y (applyAnchors): merged, the shift is applied along the LOD's Y, the same
+ *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
+function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
+/** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved.
+ *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). */
+export function collapseLod(obj, bridgeMaterials, min = 2) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
-  obj.traverse((o) => { if (farMergeable(o)) { const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o); } });
-  let saved = 0;
   const M = new THREE.Matrix4(), N = new THREE.Matrix3(), p = new THREE.Vector3(), nv = new THREE.Vector3(), c = new THREE.Color();
+  obj.traverse((o) => {
+    if (!farMergeable(o, bridgeMaterials) || o.userData.shadowProxy) return;
+    if (o.geometry.attributes._anchor && !anchorKeepsY(M.multiplyMatrices(inv, o.matrixWorld))) return;
+    const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
+  });
+  let saved = 0;
   for (const [side, list] of bySide) {
-    if (list.length < 2) continue;
+    if (list.length < min) continue;
     let nV = 0, nI = 0;
     for (const o of list) { const g = o.geometry; nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), col = new Float32Array(nV * 3);
     const pbr = new Uint8Array(nV * 2), emit = new Float32Array(nV * 4);
+    // terrain anchors travel with their vertices (a source without them: ground -100 = never re-snapped, anchorShift)
+    const anchored = list.some((o) => o.geometry.attributes._anchor);
+    const anc = anchored ? new Float32Array(nV * 3) : null;
     const idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
     let v0 = 0, i0 = 0;
     for (const o of list) {
       const g = o.geometry, m = o.material, P = g.attributes.position, Nn = g.attributes.normal;
       const C = m.vertexColors ? g.attributes.color : null;
+      const y0 = g.attributes._anchor && g.userData.y0 ? g.userData.y0 : null;
       M.multiplyMatrices(inv, o.matrixWorld);
       N.getNormalMatrix(M);
       const lamp = m.userData.baseEmissive !== undefined;
@@ -355,12 +449,19 @@ function collapseLod(obj) {
       const r8 = Math.round(THREE.MathUtils.clamp(m.roughness, 0, 1) * 255), m8 = Math.round(THREE.MathUtils.clamp(m.metalness, 0, 1) * 255);
       for (let i = 0; i < P.count; i++) {
         const k = v0 + i;
-        p.fromBufferAttribute(P, i).applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
+        p.fromBufferAttribute(P, i);
+        if (y0) p.y = y0[i];   // (a shared geometry an earlier copy already re-snapped: its design heights)
+        p.applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
         nv.fromBufferAttribute(Nn, i).applyMatrix3(N).normalize(); nor[k * 3] = nv.x; nor[k * 3 + 1] = nv.y; nor[k * 3 + 2] = nv.z;
         if (C) c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); else c.setRGB(1, 1, 1);
         col[k * 3] = c.r * m.color.r; col[k * 3 + 1] = c.g * m.color.g; col[k * 3 + 2] = c.b * m.color.b;
         pbr[k * 2] = r8; pbr[k * 2 + 1] = m8;
-        emit[k * 4] = er; emit[k * 4 + 1] = eg; emit[k * 4 + 2] = eb; emit[k * 4 + 3] = lamp ? 1 : 0;
+        const wash = m.userData.towerWash ? towerWash(p.y) * (0.35 + 0.65 * Math.abs(nv.x)) : 1;
+        emit[k * 4] = er * wash; emit[k * 4 + 1] = eg * wash; emit[k * 4 + 2] = eb * wash; emit[k * 4 + 3] = lamp ? 1 : 0;
+      }
+      if (anc) {
+        const A = g.attributes._anchor;
+        for (let i = 0; i < P.count; i++) { const k = (v0 + i) * 3; if (A) { anc[k] = A.getX(i); anc[k + 1] = A.getY(i); anc[k + 2] = A.getZ(i); } else anc[k + 1] = -100; }
       }
       if (g.index) { const I = g.index; for (let j = 0; j < I.count; j++) idx[i0 + j] = I.getX(j) + v0; i0 += I.count; }
       else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
@@ -372,6 +473,7 @@ function collapseLod(obj) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aLmPbr', new THREE.BufferAttribute(pbr, 2, true));
     geo.setAttribute('aLmEmit', new THREE.BufferAttribute(emit, 4));
+    if (anc) geo.setAttribute('_anchor', new THREE.BufferAttribute(anc, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
@@ -421,13 +523,53 @@ function anchorShift(ctx, group, ax, g, az, cache) {
   return s;
 }
 
+/**
+ * Puts the anchored buildings of a geometry on their ground: y = y as modelled + shift(ax, ground, az). A building's vertices
+ * stand together, so each run of one anchor asks once, and only runs whose shift changed are written (asking per vertex took
+ * 0.17 s on SF's piers, and every buffer went up again although nothing had moved). False: nothing moved.
+ */
+const RUNS = new WeakMap();   // geometry → its runs (not userData: BufferGeometry.clone shares that)
+export function shiftAnchors(geo, shift) {
+  const pos = geo.attributes.position, an = geo.attributes._anchor;
+  if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
+  let runs = RUNS.get(geo);
+  if (!runs) {
+    RUNS.set(geo, runs = []);
+    let r = null;
+    for (let i = 0; i < pos.count; i++) {
+      const x = an.getX(i), g = an.getY(i), z = an.getZ(i);
+      if (r && r.x === x && r.g === g && r.z === z) r.end = i + 1; else runs.push(r = { from: i, end: i + 1, x, g, z, s: null });
+    }
+  }
+  const y0 = geo.userData.y0;
+  let moved = false;
+  for (const r of runs) {
+    const s = shift(r.x, r.g, r.z);
+    if (s === r.s) continue;
+    r.s = s; moved = true;
+    for (let i = r.from; i < r.end; i++) pos.setY(i, y0[i] + s);
+  }
+  if (!moved) return false;
+  pos.needsUpdate = true;
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return true;
+}
+
+/** A landmark stands still: its matrices change in place() and when an LOD is added, never per frame. three recomposed every
+ *  node of every loaded LOD, hidden ones too, in each render (İstanbul: 470 nodes, 0.2 ms). settle() is the update. */
+export class StandingGroup extends THREE.Group {
+  updateMatrixWorld() {}
+  settle() { super.updateMatrixWorld(true); }
+}
+
 class Landmark {
   constructor(def, ctx, parent, sink, qs) {
     this.def = def;
     this.ctx = ctx;
     this.sink = sink;
     this.qs = qs;                 // shared quality state { lodScale, shadows }
-    this.group = new THREE.Group();
+    this.group = new StandingGroup();
     this.group.name = `landmark_${def.id}`;
     this.inst = def.instances || null;
     this.group.rotation.y = -def.heading;
@@ -463,7 +605,7 @@ class Landmark {
     if (this.bmin) this.placedLevel = Math.max(this.placedLevel ?? -1, this.terrainLevel());
     this.baseY = this.def.instances && def.base === 'terrain' ? 0 : placementY(def, ctx.terrain);
     this.group.position.set(def.origin.x, this.baseY, def.origin.z);
-    this.group.updateMatrixWorld(true);
+    this.group.settle();
     this.inv = this.group.matrixWorld.clone().invert();
     if (def.instances && def.base === 'terrain' && ctx.terrain) {
       // every copy sits on the ground under it
@@ -473,29 +615,22 @@ class Landmark {
         return [p[0], (Number.isFinite(g) ? Math.max(g, def.minY ?? -Infinity) : 0) + (p[1] || 0), p[2], p[3] || 0, p[4] || 1];
       });
     }
-    // refresh already-built instanced meshes / anchored buildings
+    // refresh already-built instanced meshes / anchored buildings (one still waiting for its programs: admit)
+    this.placements = (this.placements || 0) + 1;
     this.anchorCache = new Map();
     for (const holder of this.lods || []) {
       if (!holder) continue;
       if (holder.userData.instanced) this.writeInstances(holder);
       this.applyAnchors(holder);
     }
+    if (this.far) for (const m of this.far) this.ctx.farBatch.refresh(m);
   }
 
   applyAnchors(obj) {
-    obj.traverse((o) => {
-      if (!o.isMesh || !o.geometry.attributes._anchor) return;
-      const geo = o.geometry;
-      const pos = geo.attributes.position, an = geo.attributes._anchor;
-      if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
-      const y0 = geo.userData.y0;
-      for (let i = 0; i < pos.count; i++) {
-        pos.setY(i, y0[i] + anchorShift(this.ctx, this.group, an.getX(i), an.getY(i), an.getZ(i), this.anchorCache));
-      }
-      pos.needsUpdate = true;
-      geo.computeBoundingSphere();
-      geo.computeBoundingBox();
-    });
+    let moved = false;
+    const shift = (ax, g, az) => anchorShift(this.ctx, this.group, ax, g, az, this.anchorCache);
+    obj.traverse((o) => { if (o.isMesh && o.geometry.attributes._anchor && shiftAnchors(o.geometry, shift)) moved = true; });
+    if (moved) refreshProxy(obj);
   }
 
   writeInstances(holder) {
@@ -522,6 +657,10 @@ class Landmark {
     return Math.hypot(dx, dy, dz);
   }
 
+  /** Farther than this the model is neither drawn nor downloaded: the map's streaming radius, and the landmark's own
+   *  `hide` distance (small things: a pixel or two there), scaled like the LOD distances. */
+  reach() { return Math.min(this.ctx.map?.landmarkStreamRadius || Infinity, (this.def.hide || Infinity) * this.qs.lodScale); }
+
   wantedLod(dist) {
     const L = this.def.lods, k = this.qs.lodScale;
     for (let i = 0; i < L.length; i++) if (dist < L[i].dist * k) return i;
@@ -534,29 +673,64 @@ class Landmark {
     return { cast: on && i === 0, receive: on && i < 2 };
   }
 
-  applyQuality() {
-    this.lods.forEach((o, i) => { if (o) { const f = this.shadowFlags(i); applyShadows(o, f.cast, f.receive); } });
+  castByProxy(obj, i) { if (i === 0 && !this.inst && PROXY.enabled) buildProxy(obj, this.ctx.renderer, true); }
+
+  setShadows(o, i) {
+    const f = this.shadowFlags(i);
+    applyShadows(o, f.cast, f.receive);
+    if (f.cast && !PROXIES.has(o)) this.castByProxy(o, i);   // (loaded while shadows were off)
+  }
+  applyQuality() { this.lods.forEach((o, i) => { if (o) this.setShadows(o, i); }); }
+
+  /** An LOD that waited for its programs and textures is ready. place() and applyQuality() only know the ready ones, so
+   *  what they did meanwhile is done for it now (`was`: as it was when it was built). */
+  admit(obj, i, was) {
+    if (this.placements !== was.placements) {
+      if (obj.userData.instanced) this.writeInstances(obj);
+      this.applyAnchors(obj);
+      if (this.far && this.batches(i)) for (const m of this.far) this.ctx.farBatch.refresh(m);
+    }
+    const f = this.shadowFlags(i);
+    if (f.cast !== was.cast || f.receive !== was.receive) this.setShadows(obj, i);
+    this.lods[i] = obj;
   }
 
   load(i) {
     if (this.lods[i] || this.pending[i]) return this.pending[i] || Promise.resolve(this.lods[i]);
     if (this.retryAt[i] > performance.now()) return Promise.resolve(null);
     const url = this.def.lods[i].url;
+    let was = null;
     this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
       let obj = gltf.scene;
-      if (obj.parent) obj = obj.clone();
+      if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
+        obj = obj.clone();
+        const px = []; obj.traverse((o) => { if (o.userData.shadowProxy) px.push(o); });
+        for (const o of px) o.removeFromParent();
+      }
       const f = this.shadowFlags(i);
+      was = { ...f, placements: this.placements };
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (!this.def.anchored && FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge, this.batches(i) ? 1 : 2); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
+      if (f.cast) this.castByProxy(obj, i);   // (before hiding)
       obj.visible = false;
       this.group.add(obj);
       obj.updateMatrixWorld(true);
+      const batches = new Set();
+      if (this.batches(i) && !this.inst) {   // the coarsest LOD: drawn with all the others in one call (landmark-batch.js)
+        const far = [];
+        obj.traverse((o) => { if (o.userData.lmFar) far.push(o); });
+        for (const o of far) batches.add(this.ctx.farBatch.add(o));
+        if (far.length) this.far = far;
+      }
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
-      return this.ctx.precompile ? this.ctx.precompile(obj) : obj;
+      if (!this.ctx.precompile) return obj;
+      const wait = [this.ctx.precompile(obj, true)];   // (its textures too: it was asked for because it is about to show)
+      for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
+      return Promise.all(wait).then(() => obj);
     }).then((obj) => {
-      if (obj) this.lods[i] = obj;
+      if (obj) this.admit(obj, i, was);
       return obj;
     }).catch((e) => {
       if (isNetworkError(e)) {   // connection lost: coarser/other LODs stay on screen, this one is requested again later
@@ -570,6 +744,10 @@ class Landmark {
     });
     return this.pending[i];
   }
+
+  /** Is LOD i drawn by the far batch? Only the coarsest one, and only where it neither casts nor receives shadows. */
+  batches(i) { return !!this.ctx.farBatch && i >= 2 && i === this.def.lods.length - 1; }
+  showFar(on) { if (this.far && on !== this.farOn) { this.farOn = on; for (const m of this.far) this.ctx.farBatch.show(m, on); } }
 
   // many copies of the same model (cranes, ...): one InstancedMesh per mesh
   instantiate(obj) {
@@ -589,6 +767,8 @@ class Landmark {
 
   update(camPos) {
     const d = this.distanceTo(camPos);
+    this.group.visible = d <= this.reach();
+    if (!this.group.visible) { this.showFar(false); return; }
     const want = this.wantedLod(d);
     // prefetch the next finer LOD a bit early
     const pre = this.wantedLod(Math.max(0, d - 800));
@@ -605,14 +785,21 @@ class Landmark {
       this.lods.forEach((o, k) => { if (o) o.visible = k === show; });
       this.shown = show;
     }
+    this.showFar(show === this.lods.length - 1);
   }
 }
 
+
+/** Mean distance between neighbouring lamps (m): lamps per occupied 30 m cube, as if each cube held one sheet of them. */
+export function lampSpacing(lights, cell = 30) {
+  const cells = new Set(lights.map((L) => L.p.map((v) => Math.floor(v / cell)).join()));
+  return Math.max(1, cell / Math.sqrt(Math.max(1, lights.length / Math.max(1, cells.size))));
+}
 export async function createLandmarks(ctx) {
   const base = ctx.map ? `${ctx.map.assets}landmarks/` : BASE;   // the active map's (src/maps/index.js)
   const root = new THREE.Group();
   root.name = 'landmarks';
-  const empty = { object: root, update() {}, heightAt: () => -Infinity, spanAt: (x, z, out = {}) => Object.assign(out, { bottom: -Infinity, top: -Infinity }), hitTest: () => null, ready: Promise.resolve() };
+  const empty = { object: root, update() {}, heightAt: () => -Infinity, spanAt: (x, z, out = {}) => Object.assign(out, { bottom: -Infinity, top: -Infinity }), hitTest: () => null, query: { kind: 'empty', snapshot: () => [] }, ready: Promise.resolve() };
   let index;
   try {
     index = await ctx.loader.loadJSON(`${base}index.json`);
@@ -621,10 +808,38 @@ export async function createLandmarks(ctx) {
     (ctx.map && ctx.map.id !== 'sf' ? console.info : console.warn)(`[landmarks] no ${base}index.json yet`, e.message);
     return empty;
   }
+  // ?mapexp=e+ (İstanbul comparison prototype): re-modelled Galata Kulesi from assets/ist/_exp/landmarks/
+  if (mapExpOn(ctx.map) && MAPEXP >= 4) {
+    for (const d of index.landmarks || []) {
+      if (d.id !== 'galata_kulesi') continue;
+      d.lods = d.lods.map((l) => ({ ...l, url: l.url.replace('assets/ist/landmarks/', 'assets/ist/_exp/landmarks/') }));
+      console.info('[mapexp] galata_kulesi from assets/ist/_exp/landmarks/');
+    }
+  }
+  // Landmark groups (İstanbul, landmark-groups.js): also load <base>index_<group>.json for the map's default groups
+  // (ist: 'ty', the mosque kit: sultanahmet_ty ... "replaces" the live sultanahmet ...) and every group listed in ?lm=
+  // (comma separated, e.g. ?lm=a). ?lm=old: none of the default groups (the old mosque models). Ids already in index.json
+  // are kept from index.json; an added entry with "replaces": "<id>" takes the place of that live landmark.
+  const mapId = ctx.map ? ctx.map.id : null;
+  const lmGroups = typeof location === 'undefined' ? [] : landmarkGroups(new URLSearchParams(location.search), mapId);
+  const lmDefaults = (mapId && LM_DEFAULT[mapId]) || [];
+  for (const g of lmGroups) {
+    const tag = lmDefaults.includes(g) ? `lm ${g} (default)` : `?lm=${g}`;
+    try {
+      const extra = await ctx.loader.loadJSON(`${base}index_${g}.json`);
+      const { added, removed } = mergeLandmarkGroup(index, extra);
+      console.info(`[landmarks] ${tag}: +${added.length} from index_${g}.json${removed.length ? `, replacing ${removed.join(', ')}` : ''}`);
+    } catch (e) {
+      if (isNetworkError(e)) throw e;
+      console.info(`[landmarks] ${tag}: no ${base}index_${g}.json`, e.message);
+    }
+  }
   const sink = { warn: [], lamp: [] };
   // ?lmfar=0: every far-LOD mesh keeps its own material (A/B)
   FAR.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmfar') !== '0';
   FAR.saved = 0; FAR.ms = 0;
+  // ?lmshadowproxy=0: every LOD0 mesh casts itself again (A/B)
+  PROXY.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmshadowproxy') !== '0';
   // graphics quality (CONTRACTS-SF.md §8): LOD distance scale + shadow policy, shared by every landmark
   const qs = { lodScale: 1, shadows: true, traffic: 1 };
   const readQuality = (q) => {
@@ -634,17 +849,33 @@ export async function createLandmarks(ctx) {
     qs.traffic = q.id === 'low' ? 0.35 : q.id === 'medium' ? 0.7 : 1;
   };
   readQuality(ctx.quality);
-  const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
+  const nightBridge = bridgeNightEnabled(ctx);
+  if (nightBridge) {
+    sink.bridge = new Map();
+    for (const def of index.landmarks) {
+      const necklace = NECKLACE[def.id];
+      if (necklace || def.bridgeLights) def.lights = [
+        ...(def.lights || []), ...(def.bridgeLights || []), ...(necklace ? necklaceLights(necklace) : []),
+      ];
+    }
+  }
+  const lctx = FAR.enabled && farBatchSupported(ctx.renderer) ? Object.create(ctx, { farBatch: { value: createFarBatch(root, (side) => farMaterial(side, true)) } }) : ctx;
+  const items = index.landmarks.map((def) => new Landmark(def, lctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
-  const glow = createGlow(8192);
+  const query = { kind: 'prims', sink: null, snapshot: () => [exportPrims(collision)] };   // (sim worker's world mirror)
+  const glow = createGlow(8192, nightBridge);
   root.add(glow.points);
 
-  // world-space collision primitives and lights (rebuilt when the terrain placement changes)
-  function buildWorldData() {
-    collision = createCollision(groundAt);
-    glow.clear();
-    const q = new THREE.Vector3();
+  // World-space collision primitives and lights. build: the whole grid from nothing (start, replace()). Otherwise the same
+  // primitives and lights in the same order at the heights the terrain gives now, a few at a time (each yield is a place
+  // to stop for this frame): on the ground a landmark only moves up or down, so grid, order and tree zones stay.
+  const moved = new Set();   // primitives whose height changed since the worker's mirror was last told
+  function* worldData(build) {
+    if (build) { collision = createCollision(groundAt); glow.clear(); moved.clear(); }
+    const q = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    const clear = [];   // tree clearing zones (world x, z) of the placed models -> ctx.treeClear (clear-zones.js)
+    let n = 0, lights = 0, steps = 0;
     for (const it of items) {
       const { def, group } = it;
       const yawW = -def.heading;
@@ -658,24 +889,39 @@ export async function createLandmarks(ctx) {
         if (!it.anchorCache) it.anchorCache = new Map();
         const dy = (p) => (p.ga ? anchorShift(ctx, group, p.ga[0], p.ga[1], p.ga[2], it.anchorCache) : 0);
         for (const p of def.collision || []) {
+          if ((++steps & 31) === 0) yield;
           const nm = p.n || def.name;
           if (p.t === 'box') {
             q.set(p.c[0], p.c[1] + dy(p), p.c[2]).applyMatrix4(world);
-            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm);
+            if (build) collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
+            else if (collision.setBoxY(collision.prims[n], q.y)) moved.add(n);
+            n++;
           } else if (p.t === 'cap') {
             const s = dy(p);
-            const a = new THREE.Vector3(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
-            const b = new THREE.Vector3(p.b[0], p.b[1] + s, p.b[2]).applyMatrix4(world);
-            collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
+            a.set(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
+            b.set(p.b[0], p.b[1] + s, p.b[2]).applyMatrix4(world);
+            if (build) collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
+            else if (collision.setCapsuleY(collision.prims[n], a.y, b.y, !!p.g)) moved.add(n);
+            n++;
           }
         }
+        const apart = build && def.bridgeLights ? lampSpacing(def.bridgeLights) * sc : 0;
         for (const L of def.lights || []) {
+          if ((++steps & 31) === 0) yield;
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn');
+          if (build) glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', apart && L.k === 'lamp' && !L.far ? apart : 0);   // (far: a lamp that does not fade)
+          else glow.setY(lights, q.y);
+          lights++;
         }
+        if (build) for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
     }
+    if (!build) return;
+    if (ctx.treeClear) ctx.treeClear.set('landmarks', clear);
+    if (query.sink) query.sink({ t: 'lm', lazy: () => exportPrims(collision) });   // the sim worker's world mirror rebuilds too
   }
+  let pass = null;   // (a height pass under way: refine())
+  function buildWorldData() { pass = null; for (const _ of worldData(true)); }
   buildWorldData();
   // the terrain may still be streaming: re-place terrain-based landmarks once it is ready
   if (ctx.terrain && ctx.terrain.ready && typeof ctx.terrain.ready.then === 'function') {
@@ -687,15 +933,21 @@ export async function createLandmarks(ctx) {
   }
 
   // moving traffic on the bridges (loaded in the background; never blocks the layer)
-  let traffic = null;
-  createTraffic(ctx, items, (obj) => prepareMaterials(obj, sink, { shadows: false }))
-    .then((tr) => { if (tr) { traffic = tr; tr.setDensity(qs.traffic); root.add(tr.object); } })
-    .catch((e) => console.warn('[landmarks] traffic', e));
+  let traffic = null, trafficStarted = false;
+  function startTraffic() {
+    trafficStarted = true;
+    createTraffic(ctx, items, (obj) => prepareMaterials(obj, sink, { shadows: false }))
+      .then((tr) => { if (tr) { traffic = tr; tr.setDensity(qs.traffic); root.add(tr.object); } })
+      .catch((e) => console.warn('[landmarks] traffic', e));
+  }
+  if (!ctx.map?.landmarkStreamRadius) startTraffic();
 
-  // initial loads: coarsest LOD everywhere, the LOD needed at the focus point for nearby landmarks
+  // On a regional map adjacent cities can be hundreds of kilometres apart.
+  // Keep distant metadata for collision and navigation, fetch those meshes on approach.
   const focus = new THREE.Vector3(ctx.focus?.x ?? 0, 300, ctx.focus?.z ?? 0);
   const initial = [];
   for (const it of items) {
+    if (it.distanceTo(focus) > it.reach()) continue;
     const last = it.def.lods.length - 1;
     initial.push(it.load(last));
     const w = it.wantedLod(it.distanceTo(focus));
@@ -704,29 +956,35 @@ export async function createLandmarks(ctx) {
   const ready = Promise.all(initial).then(() => { for (const it of items) it.update(focus); });
   // Landmarks on the ground are placed on the terrain loaded at the time; where finer heights arrive later (streaming,
   // the pinned cells that follow the start) a landmark within REFINE_R of the camera is placed again and the collision /
-  // light data rebuilt (at most every 3 s: rebuilding is ~0.2-0.7 s with a 4x slower CPU; levels only count upward).
-  const REFINE_R = 6000;
+  // light heights follow (levels only count upward). At most every 3 s, and REFINE_MS a frame: in one go it was 13-24 ms on
+  // a fast Mac (İstanbul: 10,000 primitives), several times that on a slow CPU.
+  const REFINE_R = ctx.map?.landmarkStreamRadius ? 12000 : 6000, REFINE_MS = 1;
   let refineTimer = 3;
+  const finer = [];   // landmarks to place again
   const refine = (dt, cam) => {
-    if ((refineTimer -= dt) > 0) return;
-    refineTimer = 3;
-    let changed = false;
-    for (const it of items) {
-      if (!it.onTerrain || it.distanceTo(cam) > REFINE_R) continue;
-      const lv = it.terrainLevel();
-      if (lv > (it.placedLevel ?? -1)) { it.place(); changed = true; }
+    if (!pass && (refineTimer -= dt) <= 0) {
+      refineTimer = 3;
+      for (const it of items) if (it.onTerrain && it.distanceTo(cam) <= REFINE_R && it.terrainLevel() > (it.placedLevel ?? -1)) finer.push(it);
+      if (finer.length) pass = (function* () { while (finer.length) { finer.pop().place(); yield; } yield* worldData(false); })();
     }
-    if (changed) buildWorldData();
+    if (!pass) return;
+    const t0 = performance.now();
+    do { if (pass.next().done) pass = null; } while (pass && performance.now() - t0 < REFINE_MS);
+    if (!query.sink) moved.clear();   // (no mirror: a new one starts from a snapshot)
+    else if (moved.size) query.sink({ t: 'ly', lazy: () => { const m = exportHeights(collision, moved); moved.clear(); return m; } });
   };
 
-  // day/night from the scene's sun (directional light elevation)
+  // day/night from the scene's sun (SunLight / directional light elevation)
   let sunLight = null;
-  let night = 0;
+  let sunCheck = 0;   // s until the next scene search for the sun (a full traverse: not every frame)
+  let night = 0, nightOverride = null;   // (setNight: the environment's night factor wins over the light search)
   let t = 0;
   const camPos = new THREE.Vector3();
   function findSun() {
     let best = null;
-    ctx.scene.traverse((o) => { if (o.isDirectionalLight && (!best || o.intensity > best.intensity)) best = o; });
+    // the environment's sun is a three.js SunLight (isSunLight, direction from its position, no target); a
+    // DirectionalLight elsewhere (as src/world-sf/airports.js findSun)
+    ctx.scene.traverse((o) => { if ((o.isDirectionalLight || o.isSunLight) && (!best || o.intensity > best.intensity)) best = o; });
     return best;
   }
 
@@ -736,17 +994,26 @@ export async function createLandmarks(ctx) {
     update(dt, camera) {
       t += dt;
       camera.getWorldPosition(camPos);
-      for (const it of items) it.update(camPos);
+      for (const it of items) {
+        it.update(camPos);
+        if (!trafficStarted && it.group.visible && it.def.traffic?.length) startTraffic();
+      }
       refine(dt, camPos);
       if (traffic) traffic.update(dt, camPos);
-      if (!sunLight || !sunLight.parent) sunLight = findSun();
-      if (sunLight) {
+      sunCheck -= dt;
+      if (nightOverride != null) night = nightOverride;
+      else if ((!sunLight || !sunLight.parent) && sunCheck <= 0) { sunLight = findSun(); sunCheck = sunLight ? 0 : 2; }
+      if (nightOverride == null && sunLight) {
         _v.copy(sunLight.position);
         if (sunLight.target) _v.sub(sunLight.target.position);
         const el = _v.normalize().y;
         night = THREE.MathUtils.clamp((0.12 - el) / 0.2, 0, 1);
       }
       for (const m of sink.lamp) m.emissiveIntensity = m.userData.baseEmissive * (0.02 + night);
+      if (nightBridge) for (const [m, colors] of sink.bridge) {
+        m.emissive.lerpColors(colors.day, colors.night, night);
+        if (colors.towerNight) colors.towerNight.value = night;
+      }
       FAR.lamp.value = 0.02 + night;   // (merged far LODs: the same lamp factor)
       const blinkOn = ((t / 1.5) % 1) < 0.5;
       for (const m of sink.warn) m.emissiveIntensity = m.userData.baseEmissive * (blinkOn ? 1 : 0.05);
@@ -754,11 +1021,14 @@ export async function createLandmarks(ctx) {
       const hpx = ctx.renderer ? ctx.renderer.domElement.height : 900;
       ROPE.uLmPixel.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, hpx);
     },
+    /** Night factor 0..1 from the environment (src/world-sf/environment.js `night`); null: from the sun light again. */
+    setNight(v) { nightOverride = v; },
     heightAt: (x, z) => collision.heightAt(x, z),
     // { bottom, top } of the obstacles at (x, z); bottom is the deck/cable underside for bridges, -Infinity for grounded
     // obstacles (see createCollision). Pass `out` to avoid allocating.
     spanAt: (x, z, out) => collision.spanAt(x, z, out),
     hitTest: (x, y, z, r) => collision.hitTest(x, y, z, r),
+    query,
     replace() { for (const it of items) it.place(); buildWorldData(); },
     /** Live quality change (CONTRACTS-SF.md §8): q.landmarkLodScale scales the LOD switch distances, q.shadows
      * (false = no landmark shadows; otherwise only the nearest LOD casts), traffic density 35 % / 70 % / 100 %. */

@@ -237,6 +237,18 @@ export async function assetData(path, as = 'arrayBuffer', init) {
   return fetchWithRetry(assetUrl(path), init, (r) => r[as]());
 }
 
+/** Are all of these files in the browser's cache? (asks the cache alone: nothing is downloaded. The browser logs a console
+ *  error for each one that is not, so this is for a rare question that must be exact; compare modelSeen, aircraft-lod.js) */
+export async function inCache(paths) {
+  await versionsSettled();
+  const has = async (path) => {
+    const r = await fetch(assetUrl(path), { cache: 'only-if-cached', mode: 'same-origin' });
+    r.body?.cancel().catch(() => {});
+    return r.ok;
+  };
+  try { return (await Promise.all(paths.map(has))).every(Boolean); } catch { return false; }
+}
+
 /**
  * True when createImageBitmap honours its options (imageOrientation / resize): the same rule as three's GLTFLoader
  * (Safari and iOS web views before 17 and Firefox before 98 ignore them and would upload images upside down).
@@ -333,6 +345,20 @@ export function releaseArrayBuffer(buf) {
     if (typeof buf.transfer === 'function') buf.transfer(0);
     else if (typeof structuredClone === 'function') structuredClone(buf, { transfer: [buf] });
   } catch { /* not transferable (e.g. a WebAssembly memory): left to the collector */ }
+}
+
+/** Inflate a deflate-compressed download (downloaded whole first, so a broken connection is retried by assetData).
+ *  Browsers without DecompressionStream (Safari < 16.4) inflate with three's bundled fflate. */
+export async function loadDeflated(url) {
+  const raw = await assetData(url, 'arrayBuffer');
+  if (typeof DecompressionStream === 'undefined') {
+    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
+    const u = unzlibSync(new Uint8Array(raw));
+    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
+  }
+  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  releaseArrayBuffer(raw);   // (the Blob took a copy)
+  return out;
 }
 
 /** releaseArrayBuffer for every vertex / index array of a geometry that is being dropped (its buffers shared with nothing
@@ -439,6 +465,24 @@ function useMeshoptWorkers() {
   } catch (e) { console.warn('[assets] meshopt workers unavailable', e && e.message); } finally { URL.revokeObjectURL = revoke; }
 }
 
+/**
+ * A model that is built needs its file no more, but its parser (gltf.parser, kept with every cached model) holds the file's whole binary
+ * chunk, each buffer view cut from it and the packed pictures among them. Nothing of ours reads a parser after the load.
+ */
+export async function leanModel(gltf) {
+  const p = gltf && gltf.parser;
+  if (!p) return gltf;
+  // (every buffer view is a copy of its part of the chunk or was decoded from it; a picture's went on into a Blob)
+  const packed = await Promise.all((p.json?.images || []).filter((i) => i.bufferView !== undefined).map((i) => p.cache.get('bufferView:' + i.bufferView))).catch(() => []);
+  for (const b of packed) releaseArrayBuffer(b);
+  const bin = p.extensions?.KHR_binary_glTF;
+  if (bin) { releaseArrayBuffer(bin.body); bin.body = null; }
+  p.cache.removeAll();
+  p.associations.clear();
+  p.sourceCache = {}; p.textureCache = {}; p.primitiveCache = {}; p.nodeCache = {};
+  return gltf;
+}
+
 export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManager) {
   applyAssetUrls(manager);
   useMeshoptWorkers();
@@ -449,7 +493,22 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
   const texture = new THREE.TextureLoader(manager);
   const file = new THREE.FileLoader(manager).setResponseType('arraybuffer');
   const cache = new Map();
-  const loadOnce = (url) => versionsSettled().then(() => phoneVariant(url)).then((u) => withRetry(() => gltf.loadAsync(u), u));
+  // Downloaded here rather than in gltf.load(), which keeps the download to itself: it can go the moment the model is built. (three's
+  // FileLoader hands one download to everyone who asks for the URL meanwhile: then it is left to the collector.)
+  const flying = new Map(), shared = new WeakSet();
+  const download = async (u) => {
+    flying.set(u, (flying.get(u) || 0) + 1);
+    let raw = null;
+    try {
+      raw = await file.loadAsync(u);
+      return await gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u));
+    } finally {
+      const others = flying.get(u) - 1;
+      if (others) flying.set(u, others); else flying.delete(u);
+      if (raw && !others && !shared.has(raw)) releaseArrayBuffer(raw); else if (raw) shared.add(raw);
+    }
+  };
+  const loadOnce = (url) => versionsSettled().then(() => phoneVariant(url)).then((u) => withRetry(() => download(u), u)).then(leanModel);
   return {
     gltf, ktx2, draco, texture, file, manager,
     /**

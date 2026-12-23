@@ -2,6 +2,9 @@
 
     Blender -b -P blender/aircraft/uh60/render.py -- <shot> [--samples N] [--scale 0.5] [--out path]
 
+or an exported model: --glb assets/aircraft/uh60/_orig/uh60.glb (thumb needs nothing else). --livery <name>: the colour maps of a
+display livery (<dir>/hull_base_<name>.jpg, parts_base_<name>.jpg; --maps <dir>) on it.
+
 shots: hero (hovering over the bay at golden hour, motion-blurred rotor, 2560x1440), helipad (3/4 front on a
 helipad), side (side view, cabin doors open), cockpit (interior), lookdev (quick check), all, thumb.
 """
@@ -749,6 +752,46 @@ def shot_cockpit_ref():
     render(arg('--out', os.path.join(OUT, 'cockpit_ref.png')))
 
 
+def shot_thumb():
+    """Menu thumbnail (800 x 450): thumb.jpg, or thumb_<livery>.jpg."""
+    sc = setup(int(arg('--samples', 128)), 800, 450)
+    sc.render.image_settings.file_format = 'JPEG'
+    sc.render.image_settings.quality = 88
+    base_setup()
+    blades(4.0, 9.0)
+    stabilator(12)
+    rig_empty((0, 0, 14.0), pitch=-3.0 * DEG, roll=2.0 * DEG, heading=0.0)
+    spin_rotors(1.0, fps=24, shutter=0.35)
+    world_sky(float(arg('--sunel', 22.0)), float(arg('--sunaz', 300)), strength=float(arg('--sky', 0.26)), exposure=float(arg('--exp', -1.55)))
+    ground_plane(20000, mat_water((0, 0), 0.0), z=0.0)
+    terrain_hills(5200, 14000, 315, 170, 280, 4, 'terrain_far', dry=(0.13, 0.105, 0.07), green=(0.025, 0.036, 0.022))
+    haze_box(density=0.00006, color=(0.55, 0.68, 0.95))
+    c = [float(v) for v in arg('--cam', '-21.5,17.5,16.2').split(',')]
+    t = [float(v) for v in arg('--look', '0.4,-1.1,14.5').split(',')]
+    camera(c, t, float(arg('--lens', 60)))
+    liv = arg('--livery')
+    render(arg('--out', os.path.join(OUT, f'thumb_{liv}.jpg' if liv else 'thumb.jpg')))
+
+
+def load_glb(path):
+    """The exported model instead of the build scene: same node and material names."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
+    for o in bpy.context.scene.objects:
+        o.rotation_mode = 'XYZ'
+
+
+def paint(name, maps):
+    for mat in ('hull', 'parts'):
+        img = bpy.data.images.load(os.path.join(os.path.abspath(maps), f'{mat}_base_{name}.jpg'))
+        m = bpy.data.materials[mat]
+        link = m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].links[0]
+        n = link.from_node
+        while n.type != 'TEX_IMAGE':
+            n = next(i for i in n.inputs if i.type == 'RGBA' and i.links).links[0].from_node
+        n.image = img
+
+
 def shot_front():
     """Head-on at standing height (reference: exterior_front_01)."""
     sc = setup(int(arg('--samples', 192)), 1920, 1080)
@@ -766,9 +809,14 @@ def shot_front():
 
 
 def main():
-    bpy.ops.wm.open_mainfile(filepath=arg('--blend', BLEND))
+    if arg('--glb'):
+        load_glb(arg('--glb'))
+    else:
+        bpy.ops.wm.open_mainfile(filepath=arg('--blend', BLEND))
+    if arg('--livery'):
+        paint(arg('--livery'), arg('--maps', os.path.join(REPO, 'assets', 'aircraft', 'uh60', 'tex')))
     shots = {'lookdev': shot_lookdev, 'hero': shot_hero, 'helipad': shot_helipad, 'side': shot_side, 'cockpit': shot_cockpit,
-             'rotorhead': shot_rotorhead, 'cabin': shot_cabin, 'cockpit_ref': shot_cockpit_ref, 'front': shot_front}
+             'rotorhead': shot_rotorhead, 'cabin': shot_cabin, 'cockpit_ref': shot_cockpit_ref, 'front': shot_front, 'thumb': shot_thumb}
     shots.get(SHOT, shot_lookdev)()
 
 

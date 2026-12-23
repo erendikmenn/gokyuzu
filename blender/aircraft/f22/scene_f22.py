@@ -5,11 +5,13 @@ Cockpit GLB   (f22_cockpit.glb)  : root `interior` (detailed cockpit + all scree
 LOD GLB       (f22_lod.glb)      : one merged, decimated parked copy
 """
 import os
+from pathlib import Path
 import math
 import bpy
 import bmesh
 from mathutils import Vector
 
+import ck_finish
 import geom as G
 from geom import Y
 import oml as O
@@ -60,7 +62,7 @@ def build_all(bake=False, cockpit_bake=None):
     M = {m.name: m for m in bpy.data.materials}
     ctx.mats = M
     # ---------------- small details
-    fm = mat_simple('f22_formation', (0.50, 0.53, 0.46), 0.0, 0.45, emission=(0.6, 1.0, 0.45, 0.0))
+    fm = mat_simple('f22_formation', (0.23, 0.27, 0.12), 0.0, 0.66, emission=(0.46, 0.55, 0.19, 0.20))
     ctx.objects['formation_lights'] = G.new_object('formation_lights', X.build_formation_strips(), [fm])
     lens = [mat_simple('f22_lens_red', (0.55, 0.02, 0.02), 0.0, 0.08), mat_simple('f22_lens_green', (0.02, 0.45, 0.08), 0.0, 0.08),
             mat_simple('f22_lens_clear', (0.8, 0.82, 0.85), 0.0, 0.05)]
@@ -79,12 +81,19 @@ def build_all(bake=False, cockpit_bake=None):
     import materials as MT
     ctx.atlas_objs = MT.atlas_objects()
     MT.unwrap(ctx.atlas_objs)
-    if bake:
-        MT.bake_passes(ctx.atlas_objs)
-        MT.composite()
+    MT.ensure_atlas(ctx.atlas_objs, force=bake)
     if os.path.exists(os.path.join(MT.TEX, 'f22_basecolor.jpg')):
         ctx.mats['skin_baked'] = MT.skin_material()
         MT.apply_skin(ctx.atlas_objs, ctx.mats['skin_baked'])
+    return ctx
+
+
+def build_cockpit_only(cockpit_bake=None):
+    """The interior alone; the bare airframe stands round it while its light is baked. f22.glb and the LOD stay as they are."""
+    import exterior
+    ctx = Ctx()
+    ctx.objects, ctx.mats = exterior.build(), {}
+    build_cockpit(ctx, cockpit_bake, lite=False)
     return ctx
 
 
@@ -117,7 +126,7 @@ def add_empties(ctx):
     ctx.empties = E
 
 
-def build_cockpit(ctx, cockpit_bake):
+def build_cockpit(ctx, cockpit_bake, lite=True):
     import cockpit as CK
     import cklayout as L
     import pilot as PL
@@ -128,26 +137,34 @@ def build_cockpit(ctx, cockpit_bake):
     m['screen'] = mat_simple('f22_screen', (0.01, 0.012, 0.012), 0.0, 0.25)
     m['hud'] = mat_simple('f22_hud', (0.0, 0.0, 0.0), 0.0, 0.2, alpha=0.0)
     m['hudglass'] = mat_simple('f22_hud_glass', (0.45, 0.6, 0.5), 0.0, 0.05, alpha=0.12)
-    m['sfd'] = mat_image('f22_sfd', os.path.join(SRC, 'disp_sfd.png'), 0.3, emission=1.0)
     objs = CK.build_cockpit(m)
     ctx.cockpit = objs
-    baked = [objs['cockpit_shell'], objs['cockpit_stick'], objs['cockpit_throttle']]
-    tex_path = os.path.join(TEX, 'f22_cockpit.jpg')
+    props = os.path.join(SRC, 'cockpit_props.png')
+    baked = [objs[n] for n in ('ck_main', 'cockpit_stick', 'cockpit_throttle', 'cockpit_pedal_L', 'cockpit_pedal_R', 'cockpit_gear')]
+    tex_path, orm_path = os.path.join(TEX, 'f22_cockpit.jpg'), os.path.join(TEX, 'f22_cockpit_orm.png')
+    ck_finish.soften(baked)
     KB.make_bake_uv(baked)
-    do_bake = cockpit_bake if cockpit_bake is not None else not os.path.exists(tex_path)
-    if do_bake:
+    stamp = Path(tex_path).with_suffix('.sha256')
+    signature = KB.bake_signature(baked, art, props)
+    if cockpit_bake or not os.path.exists(tex_path) or not os.path.exists(orm_path) or not stamp.is_file() or stamp.read_text() != signature:
         os.makedirs(TEX, exist_ok=True)
         occl = [o for o in bpy.data.objects if o.type == 'MESH' and o.name in ('airframe', 'cockpit_tub')]
-        # canopy frame as occluder: frame material faces only (glass would black out the sky)
-        col, lt = KB.bake(baked, art, occluders=occl, size=4096, light_size=2048, samples=96)
-        KB.composite(col, lt, tex_path)
-    fm = KB.final_material(tex_path)
+        KB.bake(baked, art, props, occluders=occl, size=4096, light_size=2048, samples=64)
+        KB.composite(tex_path, orm_path)
+        stamp.write_text(signature)
+    fm = KB.final_material(tex_path, orm_path, os.path.join(SRC, 'key_light.png'))
     KB.apply(baked, fm)
     ctx.mats['cockpit'] = fm
-    # ---------------- interior_lite: decimated copy of the shell + seat, pilot, combiner glass
-    lite = G.empty('interior_lite', (0, 0, 0), size=0.4)
-    src = objs['cockpit_shell']
+    CK.add_crew(objs)
+    import crew_dress
+    crew_dress.dress(objs['interior'], baked, os.path.join(SRC, 'cloth.png'), tint=(0.56, 0.55, 0.56), knee_board='R')
+    if not lite:
+        return
+    # ---------------- interior_lite: decimated copy of the shell + seat, pilot
+    stand_in = G.empty('interior_lite', (0, 0, 0), size=0.4)
+    src = objs['ck_main']
     me = src.data.copy()
+    me.uv_layers.remove(me.uv_layers['key_light'])
     ob = bpy.data.objects.new('cockpit_lite', me)
     bpy.context.scene.collection.objects.link(ob)
     ob.matrix_world = src.matrix_world.copy()
@@ -158,27 +175,25 @@ def build_cockpit(ctx, cockpit_bake):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.ops.object.modifier_apply(modifier='dec')
+    # Collapsing the thin panel rims can leave degenerate faces in the stand-in.
+    ob.data.validate()
     small = os.path.join(TEX, 'f22_cockpit_lite.jpg')
-    img = bpy.data.images.load(tex_path)
-    img.scale(512, 512)
-    img.filepath_raw = small
-    img.file_format = 'JPEG'
-    img.save()
-    lm = KB.final_material(small, 'f22_cockpit_lite')
+    # The stand-in is a downsample of the signed full-resolution artwork and UV layout.
+    lite_stamp = Path(small).with_suffix('.sha256')
+    if not os.path.exists(small) or not lite_stamp.is_file() or lite_stamp.read_text() != signature:
+        img = bpy.data.images.load(tex_path)
+        img.scale(512, 512)
+        img.filepath_raw = small
+        img.file_format = 'JPEG'
+        img.save()
+        lite_stamp.write_text(signature)
+    lm = KB.lite_material(small)
     ob.data.materials.clear()
     ob.data.materials.append(lm)
-    G.set_parent(ob, lite)
-    pm = [mat_simple('f22_pilot_suit', (0.20, 0.22, 0.15), 0.0, 0.8), mat_simple('f22_pilot_vest', (0.10, 0.12, 0.08), 0.0, 0.8),
-          mat_simple('f22_pilot_black', (0.02, 0.02, 0.02), 0.0, 0.6), mat_simple('f22_pilot_helmet', (0.30, 0.32, 0.31), 0.1, 0.5),
-          mat_simple('f22_pilot_visor', (0.02, 0.02, 0.03), 0.6, 0.08), mat_simple('f22_pilot_mask', (0.04, 0.04, 0.045), 0.0, 0.6)]
-    pl = PL.build_pilot(pm)
-    G.set_parent(pl, lite)
-    hg = objs['hud_glass']
-    hl = bpy.data.objects.new('hud_glass_lite', hg.data.copy())
-    bpy.context.scene.collection.objects.link(hl)
-    hl.matrix_world = hg.matrix_world.copy()
-    G.set_parent(hl, lite)
-    ctx.lite = lite
+    G.set_parent(ob, stand_in)
+    pl = PL.build_pilot()
+    G.set_parent(pl, stand_in)
+    ctx.lite = stand_in
     ctx.pilot = pl
 
 
@@ -228,8 +243,10 @@ def export_main(ctx):
 
 
 def export_cockpit(ctx):
+    import ckseat
+    ckseat.strip(ctx.cockpit['ck_main'])
     path = os.path.join(OUT_DIR, 'f22_cockpit.glb')
-    export_glb(path, objects=_select_export('interior'))
+    ck_finish.export(ctx.cockpit['interior'], path, phone_tris=54000)
     print('[f22] exported', path, os.path.getsize(path) // 1024, 'KB')
 
 
@@ -242,15 +259,18 @@ def export_lod(ctx, target=36000):
 
     def small(name, size):
         src = os.path.join(MT.TEX, name)
-        dst = os.path.join(MT.TEX, name.replace('.jpg', '_lod.jpg'))
+        base, ext = os.path.splitext(name)
+        dst = os.path.join(MT.TEX, base + '_lod' + ext)
         img = bpy.data.images.load(src)
+        if ext == '.png':
+            img.colorspace_settings.name = 'Non-Color'
         img.scale(size, size)
         img.filepath_raw = dst
-        img.file_format = 'JPEG'
+        img.file_format = 'PNG' if ext == '.png' else 'JPEG'
         img.save()
         return dst
     bc = small('f22_basecolor.jpg', 2048)
-    mr = small('f22_metalrough.jpg', 1024)
+    mr = small('f22_metalrough.png', 1024)
     lod_skin = bpy.data.materials.new('f22_skin_lod')
     lod_skin.use_nodes = True
     lod_skin.use_backface_culling = True
@@ -262,11 +282,9 @@ def export_lod(ctx, target=36000):
     t2 = nt.nodes.new('ShaderNodeTexImage')
     t2.image = bpy.data.images.load(mr)
     t2.image.colorspace_settings.name = 'Non-Color'
-    sep = nt.nodes.new('ShaderNodeSeparateColor')
-    nt.links.new(t2.outputs['Color'], sep.inputs['Color'])
-    nt.links.new(sep.outputs['Green'], p.inputs['Roughness'])
-    nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
-    canopy_lod = mat_simple('f22_canopy_lod', (0.36, 0.28, 0.13), 0.7, 0.08)
+    MT.connect_orm(nt, t2, p)
+    from exterior import canopy_material
+    canopy_lod = canopy_material('f22_canopy_lod', alpha=None)
     parts = []
     deps = bpy.context.evaluated_depsgraph_get()
     for ob in list(bpy.data.objects):
@@ -300,6 +318,7 @@ def export_lod(ctx, target=36000):
         mod.ratio = target / n0
         mod.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier='dec')
+    lod.data.validate()
     n1 = G.tri_count(lod)
     print(f'[f22] LOD triangles {n0} -> {n1}')
     ctx.lod_tris = n1
@@ -315,6 +334,7 @@ def export_lod(ctx, target=36000):
         names[o] = orig
         o.name = orig
     export_glb(path, objects=keep)
+    lod.hide_render = True
     for o, orig in names.items():
         o.name = 'lod_' + orig
         bpy.data.objects[orig + '_main'].name = orig

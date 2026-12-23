@@ -1,0 +1,769 @@
+//! src/flight/fixedwing-autopilot.js: autopilot + autothrust, ILS approach and autoland, and route following (NAV
+//! lateral mode over src/nav LNAV: leg altitude / speed targets, HDG on a roll input, the route approach arming the ILS
+//! of the selected runway, the pilot-monitoring `frame()` that configures gear / flaps on a route approach).
+use crate::aero::LiftParams;
+use crate::atmosphere::{cas_from_tas, tas_from_mach};
+use crate::events::{b, Ev, NavEv};
+use crate::fixedwing::{Action, FixedWing, Input, W};
+use crate::json::Json;
+use crate::jsmath as m;
+use crate::nav::{clamp_fixed_wing, WpKind};
+use crate::util::{clamp, move_toward, wrap180, wrap360, DEG, FT, G0, KT};
+use alloc::vec::Vec;
+
+const GS_DEFAULT: f64 = 3.0;     // glide slope (deg) of an end without its own `glideslope`
+const AIM_DIST: f64 = 300.0;
+const NM: f64 = 1852.0;
+const NAV_KHDG_FIGHTER: f64 = 3.5;
+const DECRAB_H: f64 = 5.0;   // m AGL: the airliner autoland decrab starts (flare)
+const MAX_PATH: f64 = 0.3;           // sine of the steepest descent flown (17.5°; the autopilot disconnects at 25° nose down)
+const SPD_TOL: f64 = 3.0;            // m/s above the target speed: a descent keeps its rate …
+const SPD_BAND: f64 = 5.0;           // … and over the next 5 m/s goes over to the rate that holds the speed
+const SPD_TAU: f64 = 12.0;           // s, correction of the gust-free airspeed by the measured one
+const BRAKE_PLAY: f64 = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
+const HIGH_APP: f64 = 100.0;         // m above the glide path of the route's approach: configure early
+const MISSED_H: f64 = 900.0;         // m above the runway: level-off of a broken-off approach
+const SETTLE_H: f64 = 200.0;         // m, height of the glide path where the approach speed should be reached (airliners)
+
+/// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
+/// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
+/// needle's scale (fixedwing-autopilot.js glideslopeDots; there the end's gsDeg / gs / gsTan). No Rust consumer yet
+/// (GPWS Mode 5 and the ILS needle are JS): RunwayEnd carries no gs_deg until one needs it (route_load RW 18).
+pub fn glideslope_dots(gs_deg: f64, h: f64, along: f64) -> f64 {
+    let theta = m::atan2(h, along) * 57.2958;
+    let gp = if gs_deg.is_finite() { gs_deg } else { GS_DEFAULT };
+    (theta - gp) / (0.35 * (gp / 3.0))
+}
+
+/// One runway end of `runwayEnds(world.runways)`. Strings (airport, ident, name) stay with the host: `id` is the
+/// position in the list, which the host maps to `name`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RunwayEnd {
+    pub id: u32,
+    pub x: f64, pub z: f64, pub course: f64, pub dx: f64, pub dz: f64, pub elevation: f64, pub length: f64, pub width: f64,
+    pub aim_x: f64, pub aim_z: f64, pub landing: bool, pub px: f64, pub pz: f64, pub displaced: f64,
+    /// one of assist.js BACKUP_RUNWAYS (by name: never an assisted approach target)
+    pub backup: bool,
+    /// tan of the end's glide slope (runwayEnds gsTan): the end's `glideslope` (deg) when a number in 2.5..4.5, else 3°
+    pub gs_tan: f64,
+    /// rise per metre of the landing run (runwayEnds slope); 0 where the ends have no elevation of their own
+    pub slope: f64,
+}
+
+/// `runwayEnds(runways)` from the JSON data (airports → runways → ends). Also returns the names (for tests / tools).
+pub fn runway_ends_from_json(runways: &Json) -> (Vec<RunwayEnd>, Vec<alloc::string::String>) {
+    let mut list = Vec::new();
+    let mut names = Vec::new();
+    for apt in runways.get("airports").as_arr() {
+        for r in apt.get("runways").as_arr() {
+            let ends = r.get("ends");
+            let (a, bb) = (ends.at(0), ends.at(1));
+            if !a.truthy() || !bb.truthy() { continue; }
+            let top = |e: &Json| e.f("endElevation").or(e.f("elevation")).or(r.f("elevation")).unwrap_or(f64::NAN);   // of the pavement's end
+            for (e, o) in [(a, bb), (bb, a)] {
+                let crs = e.f_or("headingTrue", 0.0) * DEG;
+                let (dx, dz) = (m::sin(crs), -m::cos(crs));
+                let disp = match e.f("displaced") { Some(d) if d > 0.0 => d, _ => 0.0 };
+                let (ex, ez) = (e.f_or("x", f64::NAN), e.f_or("z", f64::NAN));
+                let (x, z) = if disp != 0.0 { (ex + dx * disp, ez + dz * disp) } else { (ex, ez) };
+                let elevation = e.f("elevation").or(r.f("elevation")).or(apt.f("elevation")).unwrap_or(0.0);
+                let landing = !matches!(e.get("landing"), Json::Bool(false)) && !r.get("departureOnly").truthy();
+                let gs = (match e.f("glideslope") { Some(g) if g >= 2.5 && g <= 4.5 => g, _ => GS_DEFAULT }) * DEG;
+                list.push(RunwayEnd {
+                    id: list.len() as u32, x, z, course: crs, dx, dz, elevation,
+                    length: m::hypot2(o.f_or("x", f64::NAN) - ex, o.f_or("z", f64::NAN) - ez), width: r.f_or("width", 45.0),
+                    aim_x: x + dx * AIM_DIST, aim_z: z + dz * AIM_DIST, landing, px: ex, pz: ez, displaced: disp, backup: false,
+                    gs_tan: m::tan(gs), slope: (top(o) - top(e)) / m::hypot2(o.f_or("x", f64::NAN) - ex, o.f_or("z", f64::NAN) - ez),
+                });
+                if !list.last().unwrap().slope.is_finite() { list.last_mut().unwrap().slope = 0.0; }
+                let name = alloc::format!("{} {}", apt.s("icao").unwrap_or("undefined"), e.s("ident").unwrap_or("undefined"));
+                list.last_mut().unwrap().backup = crate::assist::BACKUP_RUNWAYS.contains(&name.as_str());
+                names.push(name);
+            }
+        }
+    }
+    (list, names)
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Geo { pub along: f64, pub lateral: f64, pub dist_threshold: f64, pub gs_alt: f64 }
+
+pub fn approach_geometry(rw: &RunwayEnd, x: f64, z: f64, out: &mut Geo) {
+    let (vx, vz) = (x - rw.aim_x, z - rw.aim_z);
+    out.along = -(vx * rw.dx + vz * rw.dz);
+    out.lateral = vx * -rw.dz + vz * rw.dx;
+    out.dist_threshold = out.along - AIM_DIST;
+    out.gs_alt = rw.elevation + m::max2(out.along, 0.0) * rw.gs_tan;
+}
+
+/// Index of the best runway end for an approach, or None. `only`: the end id the approach is restricted to
+/// (an id no world end has, e.g. a route approach's end outside the world: none).
+pub fn find_approach(ends: &[RunwayEnd], x: f64, z: f64, heading: f64, max_dist: f64, only: Option<u32>) -> Option<usize> {
+    let mut best = None; let mut best_score = f64::INFINITY;
+    let mut g = Geo::default();
+    for (i, rw) in ends.iter().enumerate() {
+        if !rw.landing { continue; }
+        if let Some(o) = only { if rw.id != o { continue; } }
+        approach_geometry(rw, x, z, &mut g);
+        if g.along < 1500.0 || g.along > max_dist { continue; }
+        let ang = m::atan2(m::abs(g.lateral), g.along);
+        if ang > 35.0 * DEG { continue; }
+        let dh = m::abs(wrap180((heading - rw.course) / DEG)) * DEG;
+        if dh > 75.0 * DEG { continue; }
+        let score = ang * 2.0 + dh + g.along / 60000.0;
+        if score < best_score { best_score = score; best = Some(i); }
+    }
+    best
+}
+
+/// `m.apOut`: demands for the FCS / engines (None = null).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ApOut { pub active: bool, pub n_cmd: Option<f64>, pub p_cmd: Option<f64>, pub power: Option<f64>, pub pedal: Option<f64>, pub ground_pitch: Option<f64> }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ApPhase { #[default] None, Gs, Land, Flare, Rollout }
+
+/// `A.mode` as a code: 0 = '', 100 LAND, 101 FLARE, 102 ROLLOUT, otherwise 1 + lateral * 8 + vertical * 2 + app with
+/// lateral 0 HDG / 1 NAV / 2 LOC and vertical 0 ALT / 1 CLB / 2 DES / 3 G/S (the host formats the string).
+pub type ApMode = u16;
+
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApReason { None = 0, Pilot, Limit, Ground, Stick, Touchdown, Rollout, Failure, Ditch, Assist }
+
+/// `m.autopilot` (public).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Autopilot {
+    pub on: bool, pub altitude: f64, pub heading: f64, pub speed: f64, pub mode: ApMode, pub athr: bool, pub lnav: bool,
+    /// approachRunway: None = null; Some(id) restricts the approach arming to that end (an id >= len, e.g. an off-world
+    /// end's from the host or u32::MAX: a name no end has)
+    pub approach_runway: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ApState {
+    pub athr_i: f64, pub ias_prev: f64, pub ias_rate: f64, pub last_lever: Option<f64>,
+    /// st.app: the armed end's id (an index into world.runway_ends() when searched; a route approach's end id, which a
+    /// host may set >= the world's ends for an end outside it: compared with rw.id, never used as an index; a world end's id is its index, so the two agree)
+    pub app: Option<usize>, pub app_rw: RunwayEnd,
+    pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub gust: f64, pub stall_t: f64, pub retard: bool, pub rollout_t: f64,
+    pub decrab: bool, pub dc_i: f64,
+    pub route_app: bool, pub inhibit_search: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
+    pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
+    pub lift_t: f64, pub lift_speed: f64,
+    pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
+    /// automatic speedbrake: in use, time not needed (s), position after the backlash
+    pub brake: bool, pub brake_t: f64, pub brake_set: f64,
+    /// gust-free airspeed (TAS, IAS and its trend; ap_track_speed)
+    pub tas: f64, pub v: f64, pub v_rate: f64,
+    /// approach gates passed (ap_stabilised)
+    pub gate: u8,
+}
+
+/// spec.autopilot numbers.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ApSpec {
+    pub app_flap_arm: f64, pub app_flap_speed: f64, pub flare_height: f64, pub flare_sink: f64, pub flare_tau: f64,
+    pub retard_height: f64, pub vs_max: f64, pub bank_max: f64, pub khdg: f64, pub roll_rate: f64, pub kgamma: f64,
+    pub athr_max: f64, pub athr_ki: f64, pub athr_kp: f64, pub athr_kd: f64, pub service_ceiling: f64, pub vmo: f64,
+    pub brake_flap: f64, pub brake_play: Option<f64>, pub vlo: Option<f64>,
+}
+
+impl FixedWing {
+    pub(crate) fn ap_init(&mut self) {
+        let p = self.spec_json.get("autopilot");
+        let f = self.fighter;
+        self.aps = ApSpec {
+            app_flap_arm: p.f_or("appFlap", 99.0), app_flap_speed: p.f_or("appFlap", 0.0),
+            flare_height: p.f_or("flareHeight", 15.0), flare_sink: p.f_or("flareSink", 0.45), flare_tau: p.f_or("flareTau", 3.2),
+            retard_height: p.f_or("retardHeight", 6.0), vs_max: p.f_or("vsMax", if f { 60.0 } else { 12.0 }),
+            bank_max: p.f_or("bankMax", if f { 45.0 } else { 25.0 }), khdg: p.f_or("Khdg", 2.0),
+            roll_rate: p.f_or("rollRate", if f { 30.0 } else { 5.0 }), kgamma: p.f_or("Kgamma", if f { 1.2 } else { 0.8 }),
+            athr_max: p.f_or("athrMax", 1.0), athr_ki: p.f_or("athrKi", 0.012), athr_kp: p.f_or("athrKp", 0.05), athr_kd: p.f_or("athrKd", 0.25),
+            service_ceiling: self.spec_json.f_or("serviceCeiling", 12500.0),
+            vmo: self.spec_json.get("limits").f_or("vmo", 180.0),
+            brake_flap: p.f_or("brakeFlap", 0.0), brake_play: p.f("brakePlay").filter(|v| *v > 0.0), vlo: self.spec_json.get("limits").f("vlo"),
+        };
+        self.autopilot.lnav = false;
+        self.ap = ApState { nav_seq: -1.0, nav_ver: -1.0, nav_speed: f64::NAN, ..Default::default() };
+    }
+
+    fn ap_lateral(&self) -> u16 {
+        if self.ap.phase != ApPhase::None || (self.ap.app.is_some() && self.ap.route_app) { 2 } else if self.autopilot.lnav { 1 } else { 0 }
+    }
+
+    fn ap_set_mode(&mut self) {
+        let a = &self.autopilot;
+        if !a.on { self.autopilot.mode = 0; return; }
+        match self.ap.phase {
+            ApPhase::Land => { self.autopilot.mode = 100; return; }
+            ApPhase::Flare => { self.autopilot.mode = 101; return; }
+            ApPhase::Rollout => { self.autopilot.mode = 102; return; }
+            _ => {}
+        }
+        let vert = if self.ap.phase == ApPhase::Gs { 3 } else {
+            let err = a.altitude - self.altitude;
+            let holding = if self.s.airliner { m::abs(err) < 25.0 * FT && m::abs(self.velocity.y) < 1.5 } else { m::abs(err) < 60.0 };
+            if holding { 0 } else if err > 0.0 { 1 } else { 2 }
+        };
+        let app = if self.ap.app.is_some() && self.ap.phase == ApPhase::None { 1 } else { 0 };
+        self.autopilot.mode = 1 + self.ap_lateral() * 8 + vert * 2 + app;
+    }
+
+    fn ap_reset_nav(&mut self) {
+        let s = &mut self.ap;
+        s.route_app = false; s.inhibit_search = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
+        s.nav_speed = f64::NAN; s.nav_mach = 0.0; s.nav_auto = false; s.speed_selected = false; s.speed_request = None; s.cfg_t = 0.0;
+        s.lift_t = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
+        s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
+    }
+
+    // Match limitCruiseTurn: solve on the Mach-dependent lift curve at
+    // 2 Hz, then restrict bank while the new speed is being acquired.
+    fn ap_limit_cruise_turn(&mut self, h: f64, bank: f64) -> f64 {
+        let ad = self.ad;
+        let cp = self.fs.cl_alpha_prot;
+        if self.ap.app.is_some() || self.ap.phase != ApPhase::None || self.sys.gear >= 0.02 ||
+            self.sys.flap_pos >= 0.02 || ad.qbar <= 1.0 {
+            self.ap.lift_t = 0.0;
+            return bank;
+        }
+        self.ap.lift_t -= h;
+        if self.ap.lift_t <= 0.0 {
+            self.ap.lift_t = 0.5;
+            let load = m::max2(1.04, self.n_level(0.0, bank, true) + 0.03);
+            let need = (2.0 * self.mass * G0 * load) / (ad.rho * ad.a * ad.a * self.s.wing_area * cp);
+            let (mut lo, mut hi) = (0.0, self.s.mmo);
+            let mut lift = LiftParams::default();
+            for _ in 0..13 {
+                let mid = 0.5 * (lo + hi);
+                self.aero.lift_params(mid, &self.cfg, &mut lift);
+                if mid * mid * lift.clmax < need { lo = mid; } else { hi = mid; }
+            }
+            self.ap.lift_speed = cas_from_tas(tas_from_mach(hi, ad.h), ad.h);
+        }
+        if self.autopilot.speed < self.ap.lift_speed {
+            self.autopilot.speed = clamp_fixed_wing(self, self.ap.lift_speed);
+        }
+        if m::abs(bank) <= 4.0 * DEG { return bank; }
+        let available = self.n_for_alpha(self.fcs.alpha_prot_a);
+        if available >= 1.20 { return bank; }
+        let limit = if available > 1.01 { m::max2(4.0 * DEG, m::acos(1.01 / available)) } else { 4.0 * DEG };
+        clamp(bank, -limit, limit)
+    }
+
+    fn ap_disarm_approach(&mut self) {
+        self.ap.route_app = false;
+        self.ap.app = None;
+        self.ap.inhibit_search = self.s.airliner;
+    }
+
+    /// breakOff(): the approach cannot be stabilised. Level flight ahead on the final course up to a missed-approach
+    /// height; the host tells the pilot ('nav' event). The search stays off until the aircraft is cleaned up.
+    fn ap_break_off(&mut self) {
+        let rw = self.ap.app_rw;
+        self.ap.phase = ApPhase::None; self.ap.gate = 0;
+        self.autopilot.lnav = false; self.autopilot.heading = wrap360(rw.course / DEG);
+        self.autopilot.altitude = m::ceil(m::max2(self.altitude, rw.elevation + MISSED_H) / (100.0 * FT)) * 100.0 * FT;
+        self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed); self.ap.speed_request = Some(self.autopilot.speed);
+        self.ap_disarm_approach();
+        self.ap.inhibit_search = true;
+        self.emit(Ev::Nav, NavEv::Unstable as u16, &[]);
+    }
+
+    /// stabilised(): the approach gates, placed on the glide path (300 m: recoverable, 150 m: stabilised), once each.
+    fn ap_stabilised(&mut self) -> bool {
+        let g = self.ap.geo;
+        let h_path = g.gs_alt - self.ap.app_rw.elevation;
+        let dev = self.altitude - g.gs_alt;
+        let fast = self.ias - crate::js::or(self.v_speeds.vapp, 0.0);
+        if self.ap.gate < 1 && h_path < 300.0 { self.ap.gate = 1; if dev > 120.0 || fast > 80.0 * KT { return false; } }
+        if self.ap.gate < 2 && h_path < 150.0 { self.ap.gate = 2; if dev > 20.0 || fast > 25.0 * KT || self.sys.gear < 0.98 { return false; } }
+        true
+    }
+
+    /// idleSink(): rate of descent (m/s) that the drag sustains at a constant airspeed with idle thrust.
+    fn ap_idle_sink(&self) -> f64 {
+        (self.ad.qbar * self.s.wing_area * self.cd.cd * self.ad.v) / (self.mass * G0)
+    }
+
+    /// trackSpeed(): airspeed without the gusts (force balance along the path, corrected slowly by the measurement).
+    fn ap_track_speed(&mut self, h: f64) {
+        let ad = self.ad;
+        let v = m::max2(ad.v, 30.0);
+        // in the clouds' draughts: the climb through the air
+        let vs = match self.wx.as_ref().and_then(|w| w.air.as_ref()) { Some(a) => ad.vs - a.y, None => ad.vs };
+        let acc = (self.pp.st.thrust - ad.qbar * self.s.wing_area * self.cd.cd) / self.mass - (G0 * vs) / v;
+        let st = &mut self.ap;
+        st.tas += acc * h + (ad.v - st.tas) * m::min2(1.0, h / SPD_TAU);
+        let ias = st.tas * (ad.ias / v);
+        st.v_rate += ((ias - st.v) / m::max2(h, 1e-4) - st.v_rate) * m::min2(1.0, h / 1.0);
+        st.v = ias;
+    }
+
+    /// descentRate(): the wanted rate without the part the drag cannot absorb when too fast; never zero.
+    fn ap_descent_rate(&self, want: f64, excess: f64) -> f64 {
+        if excess <= SPD_TOL { return want; }
+        let over = excess - SPD_TOL;
+        let keep = self.ap_idle_sink() * (1.0 - 0.5 * clamp((over - SPD_BAND) / 15.0, 0.0, 1.0));
+        if keep >= want { want } else { want + (keep - want) * clamp(over / SPD_BAND, 0.0, 1.0) }
+    }
+
+    pub fn ap_engage(&mut self) -> bool {
+        if self.crashed || self.wow || self.agl < 30.0 { return false; }
+        let lp = self.lever_power();
+        let a = &mut self.autopilot;
+        a.on = true; a.athr = true;
+        a.altitude = m::round(self.altitude / (100.0 * FT)) * 100.0 * FT;
+        a.heading = wrap360(self.heading);
+        a.speed = m::max2(self.ias, crate::js::or(self.v_speeds.vls, 0.0));
+        let st = &mut self.ap;
+        st.athr_i = lp;
+        st.ias_prev = self.ias; st.ias_rate = 0.0;
+        st.tas = self.ad.v; st.v = self.ad.ias; st.v_rate = 0.0;
+        st.last_lever = None;
+        st.app = None; st.phase = ApPhase::None; st.retard = false; st.search_t = 0.0; st.gust = 0.0; st.stall_t = 0.0;
+        self.ap_reset_nav();
+        // a route with a leg to fly: NAV, the first leg from the present position
+        self.autopilot.lnav = self.route.as_ref().is_some_and(|r| r.has_active());
+        if self.autopilot.lnav { self.route.as_mut().unwrap().restart_leg(); }
+        self.fcs.holding = false;
+        self.ap_set_mode();
+        let mode = self.autopilot.mode as f64;
+        self.emit(Ev::Autopilot, 0, &[1.0, mode]);
+        true
+    }
+
+    /// engageNav() (map "Rotayı uç"): engage in NAV, or switch an engaged autopilot from HDG to NAV.
+    pub(crate) fn ap_engage_nav(&mut self) -> bool {
+        if !self.route.as_ref().is_some_and(|r| r.has_active()) { return false; }
+        if !self.autopilot.on { return self.ap_engage(); }
+        if self.ap.phase != ApPhase::None { return false; }   // LOC / G/S captured: the approach stays
+        self.autopilot.lnav = true;
+        if !self.autopilot.athr {   // re-arms a fighter's route A/THR
+            self.autopilot.athr = true; self.ap.athr_i = self.lever_power(); self.ap.last_lever = None;
+        }
+        self.ap_reset_nav();
+        if self.ap.app.is_some() { self.ap.app = None; }
+        self.route.as_mut().unwrap().restart_leg();
+        self.ap_set_mode();
+        true
+    }
+
+    /// Autothrottle off, autopilot on (fighter route + throttle input): the lever takes the present thrust.
+    fn ap_athr_off(&mut self) {
+        self.autopilot.athr = false;
+        let el = self.effective_lever();
+        self.pending_throttle = Some(el);
+        self.lever_target = el;
+        self.lever_latched = true; self.lever_ref = None;
+        self.lever = Some(self.lever_target);
+        self.emit(Ev::Nav, NavEv::Athr as u16, &[0.0]);
+    }
+
+    pub fn ap_disengage(&mut self, reason: ApReason) {
+        if !self.autopilot.on { return; }
+        let a = &mut self.autopilot;
+        a.on = false; a.athr = false; a.lnav = false;
+        self.ap_out.active = false; self.ap.drag = 0.0; self.ap.brake = false; self.ap.brake_set = 0.0;
+        self.ap.phase = ApPhase::None; self.ap.app = None; self.ap.route_app = false;
+        let el = self.effective_lever();
+        self.pending_throttle = Some(el);
+        self.lever_target = el;
+        self.lever_latched = true; self.lever_ref = None;
+        self.lever = Some(self.lever_target);
+        self.fcs.holding = false;
+        self.autopilot.mode = 0;
+        self.emit(Ev::Autopilot, reason as u16, &[0.0]);
+    }
+
+    pub(crate) fn ap_toggle(&mut self) { if self.autopilot.on { self.ap_disengage(ApReason::Pilot); } else { self.ap_engage(); } }
+
+    pub(crate) fn ap_reset(&mut self) {
+        let a = &mut self.autopilot;
+        a.on = false; a.athr = false; a.mode = 0; a.lnav = false; self.ap_out.active = false;
+        self.ap.phase = ApPhase::None; self.ap.app = None; self.ap.retard = false;
+        self.ap.drag = 0.0; self.ap.brake = false; self.ap.brake_set = 0.0;
+        self.ap_reset_nav();
+    }
+
+    pub(crate) fn ap_update(&mut self, h: f64, inp: &Input, w: W) {
+        let out = &mut self.ap_out;
+        out.active = self.autopilot.on;
+        out.n_cmd = None; out.p_cmd = None; out.power = None; out.pedal = None; out.ground_pitch = None;
+        if !self.autopilot.on {
+            // assisted flight (src/flight/assist.js)
+            if self.assist.as_ref().is_some_and(|a| a.on) { self.assist_law(h, inp); }
+            return;
+        }
+        let ad = self.ad;
+        let fighter = self.fighter;
+        let p = self.aps;
+        // the clouds' air: up to 3 s of a stall are a gust
+        let mut stalled = self.stalled;
+        if stalled && self.wx.as_ref().is_some_and(|w| w.air.is_some()) { self.ap.stall_t += h; stalled = self.ap.stall_t > 3.0; } else { self.ap.stall_t = 0.0; }
+        if self.crashed || (!self.wow && (m::abs(ad.phi) > 50.0 * DEG || ad.theta > 30.0 * DEG || ad.theta < -25.0 * DEG || stalled)) { self.ap_disengage(ApReason::Limit); return; }
+        let phase = self.ap.phase;
+        if self.wow && phase != ApPhase::Rollout && phase != ApPhase::Flare { self.ap_disengage(ApReason::Ground); return; }
+        self.ap_track_speed(h);
+        let captured = matches!(phase, ApPhase::Gs | ApPhase::Land | ApPhase::Flare | ApPhase::Rollout);
+        let stick = m::max2(m::abs(inp.pitch), m::abs(inp.roll));
+        if captured && stick > 0.3 { self.ap_disengage(ApReason::Stick); return; }
+
+        if !captured {
+            let a = &mut self.autopilot;
+            a.altitude = clamp(a.altitude + inp.pitch * (if fighter { 40.0 } else { 10.0 }) * h, 0.0, p.service_ceiling);
+            a.heading = wrap360(a.heading + inp.roll * (if fighter { 15.0 } else { 6.0 }) * h);
+        }
+        let lever = inp.throttle;
+        if let Some(last) = self.ap.last_lever { if !self.ap.retard {
+            let d = lever - last;
+            // route: a fighter's throttle movement takes the thrust back (A/THR off, AP stays); otherwise it moves the target
+            if d != 0.0 && fighter && self.autopilot.lnav && self.autopilot.athr { self.ap_athr_off(); }
+            else if d != 0.0 {
+                self.autopilot.speed = clamp(self.autopilot.speed + d * (if fighter { 120.0 } else { 60.0 }), crate::js::or(self.v_speeds.vls, 50.0), p.vmo - 3.0);
+                self.ap.speed_selected = true;
+                self.ap.speed_request = Some(self.autopilot.speed);
+            }
+        } }
+        self.ap.last_lever = Some(lever);
+
+        // ---- LNAV (route): altitude / speed targets per leg, approach arming for the selected runway
+        // (route present: JS cannot have `nav` without `route`; here a host may have taken the route without set_route(None))
+        let mut nav_ok = self.autopilot.lnav && self.nav_present && self.lnav.out.valid && self.route.is_some();
+        // A sequenced threshold still has the runway. A chart removal does not.
+        if self.ap.route_app && !nav_ok {
+            let app_id = self.route.as_ref().and_then(|r| r.approach.as_ref()).map(|a| a.rw.id as usize);
+            if !self.autopilot.lnav || app_id.is_none() || app_id != self.ap.app {
+                if self.s.airliner && self.ap.phase == ApPhase::Gs {
+                    self.ap.phase = ApPhase::None;
+                    self.autopilot.altitude = self.altitude;
+                    self.autopilot.heading = wrap360(ad.psi / DEG);
+                    self.ap.speed_request = Some(self.autopilot.speed);
+                }
+                if self.ap.phase == ApPhase::None { self.ap_disarm_approach(); }
+            }
+        }
+        if self.autopilot.lnav && !nav_ok && self.ap.phase == ApPhase::None && !self.ap.route_app {
+            // route flown to its end (or cleared): hold the present heading
+            self.autopilot.lnav = false; self.autopilot.heading = wrap360(ad.psi / DEG);
+            self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);   // keep a safe speed
+            self.emit(Ev::Nav, NavEv::End as u16, &[]);
+        }
+        if (self.autopilot.lnav || (self.s.airliner && self.ap.app.is_some())) && !captured && m::abs(inp.roll) > 0.3 {
+            // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
+            self.autopilot.lnav = false; nav_ok = false; self.autopilot.heading = wrap360(ad.psi / DEG);
+            self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);
+            if self.ap.route_app || self.s.airliner { self.ap_disarm_approach(); }
+            self.emit(Ev::Nav, NavEv::Hdg as u16, &[]);
+        }
+        if nav_ok {
+            let nav = self.lnav.out;
+            // Route edits can concern a different point or just the speed.
+            let route = self.route.as_ref().unwrap();
+            let id = Some(route.wp(nav.index).id);
+            let new_leg = nav.seq as f64 != self.ap.nav_seq || id != self.ap.nav_id;
+            if new_leg || route.version as f64 != self.ap.nav_ver {
+                let changed = new_leg || nav.alt != self.ap.nav_alt || !self.s.airliner;
+                self.ap.nav_seq = nav.seq as f64; self.ap.nav_ver = route.version as f64;
+                self.ap.nav_id = id; self.ap.nav_alt = nav.alt;
+                if changed && crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }
+            }
+            if crate::js::is_finite(nav.speed) {
+                // A changing IAS on the same Mach leg is not a new selection.
+                let mach = if crate::js::is_finite(nav.spd_mach) { nav.spd_mach } else { 0.0 };
+                let changed = if fighter { nav.speed != self.ap.nav_speed } else {
+                    new_leg || nav.spd_auto != self.ap.nav_auto ||
+                    (!nav.spd_auto && (mach != self.ap.nav_mach || (mach == 0.0 && nav.speed != self.ap.nav_speed)))
+                };
+                self.ap.nav_speed = nav.speed; self.ap.nav_mach = mach; self.ap.nav_auto = nav.spd_auto;
+                if changed { self.ap.speed_selected = false; }
+                if self.ap.phase == ApPhase::None && (changed || !fighter) {
+                    if !self.ap.speed_selected { self.ap.speed_request = Some(nav.speed); }
+                    self.autopilot.speed = clamp_fixed_wing(self, self.ap.speed_request.unwrap_or(nav.speed));
+                }
+            }
+            if self.ap.phase == ApPhase::None {
+                if let (true, Some(rw)) = (nav.app_arm, nav.rw) {
+                    if self.s.airliner || self.ap.app != Some(rw.id as usize) { self.ap.app = Some(rw.id as usize); self.ap.app_rw = rw; self.ap.route_app = true; }
+                } else if self.ap.route_app { self.ap_disarm_approach(); }
+            }
+        }
+
+        // ---- approach arming / guidance
+        if self.ap.phase == ApPhase::Gs && !self.ap_stabilised() { self.ap_break_off(); nav_ok = false; }
+        let configured = self.sys.gear_handle_down || self.flap_index_target >= p.app_flap_arm;
+        if !configured { self.ap.inhibit_search = false; }
+        let want_app = self.ap.route_app || (configured && !self.ap.inhibit_search);
+        let has_rw = matches!(w, Some(ww) if ww.caps().runways);
+        if want_app && self.ap.app.is_none() && has_rw {
+            self.ap.search_t -= h;
+            if self.ap.search_t <= 0.0 {
+                self.ap.search_t = 0.5;
+                let ends = w.as_ref().unwrap().runway_ends();
+                let found = find_approach(ends, self.pos.x, self.pos.z, ad.psi, 35000.0, self.autopilot.approach_runway);
+                if let Some(i) = found { self.ap.app_rw = ends[i]; }
+                self.ap.app = found;
+            }
+        }
+        if !want_app && self.ap.app.is_some() && self.ap.phase == ApPhase::None { self.ap.app = None; }
+        let mut hdg_cmd = self.autopilot.heading * DEG;
+        if nav_ok && self.ap.app.is_none() {
+            // commanded track → heading (drift correction: heading − track)
+            let (vx, vz) = (self.velocity.x, self.velocity.z);
+            let drift = if m::hypot2(vx, vz) > 20.0 { wrap180((ad.psi - m::atan2(vx, -vz)) / DEG) * DEG } else { 0.0 };
+            hdg_cmd = self.lnav.out.track_cmd + clamp(drift, -0.3, 0.3);
+            self.autopilot.heading = wrap360(hdg_cmd / DEG);
+        }
+        let mut vs_cmd: Option<f64> = None;
+        let mut flare_ff = 0.0;
+        let v = m::max2(ad.v, 30.0);
+        if self.ap.app.is_some() {
+            let rw = self.ap.app_rw;
+            let mut g = Geo::default();
+            approach_geometry(&rw, self.pos.x, self.pos.z, &mut g);
+            self.ap.geo = g;
+            let gs_speed = m::hypot2(self.velocity.x, self.velocity.z);
+            let v_lat_des = clamp(-g.lateral / 18.0, -gs_speed * 0.5, gs_speed * 0.5);
+            let track_cmd = rw.course + m::asin(clamp(v_lat_des / m::max2(gs_speed, 30.0), -0.5, 0.5));
+            // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed
+            // (weather only: without it the old law, bit for bit)
+            if self.wx.as_ref().map_or(false, |w| w.windy) {
+                let drift_l = if gs_speed > 20.0 { wrap180((ad.psi - m::atan2(self.velocity.x, -self.velocity.z)) / DEG) * DEG } else { 0.0 };
+                hdg_cmd = track_cmd + clamp(drift_l, -0.3, 0.3);
+            } else { hdg_cmd = track_cmd; }
+            self.autopilot.heading = wrap360(hdg_cmd / DEG);
+            let st = &mut self.ap;
+            if st.phase == ApPhase::None && m::abs(g.lateral) < 250.0 && self.altitude > g.gs_alt - 40.0 && g.along > 800.0 { st.phase = ApPhase::Gs; st.gate = 0; }
+            if st.phase == ApPhase::Gs && self.agl < 120.0 { st.phase = ApPhase::Land; }
+            if (st.phase == ApPhase::Land || st.phase == ApPhase::Gs) && self.agl < p.flare_height { st.phase = ApPhase::Flare; }
+            if st.phase == ApPhase::Flare && self.wow {
+                // a light wheel brake runs the aircraft to a stop until the pilot brakes or adds thrust (systems())
+                if fighter { self.sys.autobrake = self.s.ab_landing; self.ap_disengage(ApReason::Touchdown); return; }
+                st.phase = ApPhase::Rollout; st.rollout_t = 0.0;
+            }
+            if self.ap.phase != ApPhase::None {
+                self.autopilot.altitude = rw.elevation;
+                let vapp = self.v_speeds.vapp;
+                if crate::js::truthy(vapp) && self.flap_index_target >= p.app_flap_speed { self.autopilot.speed = move_toward(self.autopilot.speed, vapp, 1.0 * h); }
+            }
+            match self.ap.phase {
+                ApPhase::Gs | ApPhase::Land => {
+                    // ±3 m/s around the path's rate; captured from above: steeper down to 300 m above the ground, as far
+                    // as the drag allows when it is also fast
+                    let path = gs_speed * rw.gs_tan;
+                    let dev = self.altitude - g.gs_alt;
+                    let extra = (if fighter { 14.0 } else { 5.0 }) * clamp((self.agl - 300.0) / 150.0, 0.0, 1.0) * clamp((dev - 20.0) / 40.0, 0.0, 1.0);
+                    let mut dn = 3.0 + extra;
+                    if dev > 20.0 { dn = m::min2(dn, m::max2(1.0, self.ap_descent_rate(path + dn, self.ap.v - self.autopilot.speed) - path)); }
+                    vs_cmd = Some(-path + clamp(-dev * 0.15, -dn, 3.0));
+                }
+                ApPhase::Flare => {
+                    // exponential flare, never steeper than the glide path; airliners: its rate fed forward
+                    // (fixedwing-autopilot.js; an airliner holds the path rate down to ~10 m, the round-out starts there)
+                    let hw = m::max2(self.agl, 0.0);
+                    let vs_path = -gs_speed * rw.gs_tan;
+                    let rise = gs_speed * rw.slope;   // the sink is measured against the runway's surface
+                    let c = m::max2(rise - (p.flare_sink + hw / p.flare_tau), vs_path);
+                    vs_cmd = Some(c);
+                    flare_ff = if !fighter && c > vs_path { (rise - ad.vs) / p.flare_tau } else { 0.0 };
+                    if hw < p.retard_height { self.ap.retard = true; }
+                }
+                _ => {}
+            }
+        }
+        // HDG carries the selected speed across changing limits without
+        // losing the request as the aircraft changes its configuration.
+        if self.s.airliner && !self.autopilot.lnav && self.ap.app.is_none() && self.ap.phase == ApPhase::None {
+            let request = *self.ap.speed_request.get_or_insert(self.autopilot.speed);
+            self.autopilot.speed = clamp_fixed_wing(self, request);
+        }
+
+        let bank_max = p.bank_max * DEG;
+        let hdg_err = wrap180((hdg_cmd - ad.psi) / DEG) * DEG;
+        // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
+        let nav_hdg = (nav_ok && self.ap.app.is_none()) || (self.ap.route_app && self.ap.phase == ApPhase::None);
+        let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
+        let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
+        if self.s.airliner { bank_cmd = self.ap_limit_cruise_turn(h, bank_cmd); }
+        // The vertical controller and A/THR share the current speed limits.
+        let mut spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
+        // the clouds' air: a fighter near its slowest speed adds half of the wind and the gusts, 20 kt at most
+        let rough = self.wx.as_ref().and_then(|w| w.air.as_ref()).map(|a| (a.x, a.z, a.shake));
+        match rough {
+            Some((x, z, shake)) if fighter => {
+                let want = m::min2(20.0 * KT, 0.5 * m::hypot2(x, z) + 1.5 * shake);
+                let g = self.ap.gust;
+                self.ap.gust = move_toward(g, if self.ap.phase == ApPhase::Flare { 0.0 } else { want }, (if want > g { 2.0 } else { 0.3 }) * h);
+                spd += self.ap.gust * clamp((1.5 * crate::js::or(self.v_speeds.vls, 0.0) - spd) / 10.0, 0.0, 1.0);
+            }
+            _ => self.ap.gust = 0.0,
+        }
+        let vs_cmd = match vs_cmd {
+            Some(v) => v,
+            None => {
+                let err = self.autopilot.altitude - self.altitude;
+                let mut vs = clamp(err * 0.12, -m::min2(p.vs_max, v * MAX_PATH), p.vs_max);
+                // a climb waits for the target speed, a descent gives up rate but never stops; with A/THR off only the
+                // aircraft's limits count
+                let athr = self.autopilot.athr;
+                let s_ref = if fighter { self.autopilot.speed } else { spd };
+                let s_low = if athr { s_ref } else { m::min2(s_ref, crate::js::or(self.v_speeds.vls, 0.0) * 1.3) };
+                let s_high = if athr { s_ref } else { clamp_fixed_wing(self, 999.0) };
+                if vs > 0.0 && s_low - self.ias > 3.0 { vs = m::max2(0.0, vs - (s_low - self.ias - 3.0) * 1.2); }
+                if vs < 0.0 { vs = -self.ap_descent_rate(-vs, self.ap.v - s_high); }
+                // Waypoint climb transition, as in fixedwing-autopilot.js.
+                let nav = &self.lnav.out;
+                if nav_ok && self.ap.app.is_none() && nav.kind == Some(WpKind::Wpt) && self.autopilot.altitude == nav.alt {
+                    vs = m::min2(vs, v * 0.25);
+                }
+                vs
+            }
+        };
+        self.ap.vs_cmd = vs_cmd;
+
+        if self.ap.phase == ApPhase::Flare || self.ap.phase == ApPhase::Land { bank_cmd = clamp(bank_cmd, -8.0 * DEG, 8.0 * DEG); }
+        // decrab (airliners, below DECRAB_H in the flare): the rudder (sideslip command) yaws the nose onto the runway
+        // course, a wing-low bank (<= 5°) holds the centerline track against the sideslip
+        // (weather only: without it the old flare, bit for bit)
+        if self.wx.as_ref().map_or(false, |w| w.windy) && self.ap.phase == ApPhase::Flare && !fighter && self.agl < DECRAB_H {
+            let c = self.ap.app_rw.course;
+            let crab = wrap180((ad.psi - c) / DEG) * DEG;
+            self.ap_out.pedal = Some(clamp((ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));
+            let v_right = self.velocity.x * m::cos(c) + self.velocity.z * m::sin(c);
+            let e_v = clamp(-self.ap.geo.lateral / 18.0, -3.0, 3.0) - v_right;
+            if !self.ap.decrab { self.ap.decrab = true; self.ap.dc_i = ad.phi; }
+            self.ap.dc_i = clamp(self.ap.dc_i + 0.04 * e_v * h, -5.0 * DEG, 5.0 * DEG);
+            bank_cmd = clamp(self.ap.dc_i + 0.06 * e_v, -5.0 * DEG, 5.0 * DEG);
+        } else { self.ap.decrab = false; }
+        let p_max = p.roll_rate * DEG;
+        self.ap_out.p_cmd = Some(clamp((bank_cmd - ad.phi) * 0.8, -p_max, p_max));
+
+        let g_cmd = m::asin(clamp(vs_cmd / v, -0.6, 0.6));
+        let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
+        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else if self.ap.phase != ApPhase::None { 0.5 } else { 0.8 }, if fighter { 2.5 } else { 1.6 }));
+
+        if self.ap.phase == ApPhase::Rollout {
+            self.ap_out.n_cmd = None; self.ap_out.p_cmd = None;
+            self.ap.rollout_t += h;
+            self.ap_out.ground_pitch = Some(-0.25);
+            let g = self.ap.geo;
+            let hdg_e = wrap180((ad.psi - self.ap.app_rw.course) / DEG);
+            self.ap_out.pedal = Some(clamp(-(g.lateral * 0.04 + hdg_e * 0.12), -1.0, 1.0));
+            self.ap.retard = true;
+            if self.ground_speed < 10.0 { self.ap_disengage(ApReason::Rollout); return; }
+        }
+
+        let ias = self.ias;
+        let rate = (ias - self.ap.ias_prev) / m::max2(h, 1e-4);
+        self.ap.ias_prev = ias;
+        self.ap.ias_rate += (rate - self.ap.ias_rate) * m::min2(1.0, h / 0.6);
+        let p_max_t = p.athr_max;
+        if self.ap.retard { self.ap_out.power = Some(0.0); self.ap.athr_i = 0.0; }
+        else if !self.autopilot.athr { self.ap_out.power = None; self.ap.athr_i = self.lever_power(); }
+        else {
+            let e = spd - ias;
+            self.ap.athr_i = clamp(self.ap.athr_i + p.athr_ki * e * h, 0.0, p_max_t);
+            self.ap_out.power = Some(clamp(self.ap.athr_i + p.athr_kp * e - p.athr_kd * self.ap.ias_rate, 0.0, p_max_t));
+        }
+        // ---- automatic speedbrake (fixedwing-autopilot.js): proportional to the excess speed with a trend lead, latched
+        // while needed, the autothrust idle meanwhile; never against the pilot, near VLS, low or with too much flap; on the
+        // glide slope of an airliner's route approach also for the deceleration needed to be at VAPP + 10 kt by SETTLE_H;
+        // with spec.autopilot.brakePlay the lever rests in a descent instead of following the gusts
+        let can_brake = !self.ap.manual_drag && !self.sys.speedbrake_cmd && !self.wow &&
+            (self.ap.phase == ApPhase::None || self.ap.phase == ApPhase::Gs) && self.agl > (if fighter { 150.0 } else { 320.0 }) &&
+            (fighter || (self.sys.flap_index <= p.brake_flap && self.sys.flap_pos < p.brake_flap + 0.02));
+        let (mut demand, mut high, mut rest) = (0.0, false, 0.0);
+        if can_brake {
+            let gs = self.ap.phase == ApPhase::Gs;
+            let excess = self.ap.v - spd;
+            let lead = excess + clamp(self.ap.v_rate, -5.0, 1.5) * 3.0;
+            high = self.altitude - (if gs { self.ap.geo.gs_alt } else { self.autopilot.altitude }) > (if gs { 30.0 } else { 60.0 });
+            let athr = self.autopilot.athr;
+            let idle = athr || self.lever_power() < (if self.ap.brake { 0.15 } else { 0.05 });
+            let mut need = 0.0;
+            if gs && !fighter && self.autopilot.lnav && self.route.as_ref().is_some_and(|r| r.approach.is_some()) {
+                let vt = crate::js::or(self.v_speeds.vapp, f64::INFINITY) + 10.0 * KT;
+                if self.ap.v > vt {
+                    need = ((self.ap.v * self.ap.v - vt * vt) / 2.0 + G0 * m::max2(self.altitude - self.ap.geo.gs_alt, 0.0)) /
+                        m::max2(self.ap.geo.along - SETTLE_H / self.ap.app_rw.gs_tan, SETTLE_H);
+                }
+            }
+            let room = clamp((ias - crate::js::or(self.v_speeds.vls, 0.0) - 6.0 * KT) / (5.0 * KT), 0.0, 1.0);
+            if idle { demand = m::max2(clamp((lead - 0.75) / 5.0, 0.0, 1.0), clamp((need - 0.14) / 0.08, 0.0, 1.0)) * room; }
+            if let Some(play) = p.brake_play {
+                if self.ap.brake && high && idle && room > 0.0 && excess > -1.0 { rest = m::max2(BRAKE_PLAY / 2.0, play + (lead - 0.75) / 5.0); }
+            }
+            if self.ap.brake {
+                self.ap.brake_t = if demand > 0.0 || rest > 0.0 { 0.0 } else { self.ap.brake_t + h };
+                if self.ap.brake_t > 2.0 || !idle { self.ap.brake = false; }
+            } else if demand > 0.0 && (need > 0.22 || (if high { lead > 4.0 } else { excess > (if gs || !fighter { 12.0 } else { 8.0 }) })) {
+                self.ap.brake = true; self.ap.brake_t = 0.0;
+            }
+            if !self.ap.brake { demand = 0.0; }
+            else if (excess > 0.0 || rest > 0.0 || need > 0.14) && athr && !self.ap.retard { self.ap_out.power = Some(0.0); }
+        } else { self.ap.brake = false; }
+        let play = p.brake_play.unwrap_or(BRAKE_PLAY);
+        if demand == 0.0 { self.ap.brake_set = m::min2(self.ap.brake_set, rest); }
+        else { self.ap.brake_set = if demand == 1.0 { 1.0 } else { clamp(self.ap.brake_set, demand - play, demand + play) }; }
+        self.ap.drag = if can_brake { move_toward(self.ap.drag, self.ap.brake_set, h * (if fighter || high { 0.65 } else { 0.2 })) } else { 0.0 };
+        self.ap_set_mode();
+        let _ = b;
+    }
+
+    /// `ap.frame(dt)`, once per frame when a route is attached: on a route approach flown by the autopilot the
+    /// pilot-monitoring assist configures the aircraft when the pilot has not (gear at the glide-slope capture or inside
+    /// 7.5 NM on the final legs; airliners also extend the flaps one detent at a time).
+    pub(crate) fn ap_frame(&mut self, dt: f64) {
+        if !self.autopilot.on || !self.autopilot.lnav || self.wow { return; }
+        let Some(route) = self.route.as_ref() else { return; };
+        if route.approach.is_none() || !(route.on_approach() || self.ap.phase != ApPhase::None) {
+            let k = self.sys.flap_index;
+            if self.ap.departure_flaps == 0.0 { return; }
+            if k == 0.0 || k > self.ap.departure_flaps || k > self.s.takeoff_flap_index.unwrap_or(0.0) || self.air_time >= 180.0 {
+                self.ap.departure_flaps = 0.0;
+                return;
+            }
+            let min_speed = m::max2((if k == 1.0 { 205.0 } else { 190.0 }) * KT, crate::js::or(self.v_speeds.vls, 0.0) + 15.0 * KT);
+            if !self.sys.gear_handle_down && self.agl > 150.0 && self.velocity.y > 0.0 &&
+               self.sys.flap_pos == k && self.ias >= min_speed && self.autopilot.altitude > self.altitude && self.autopilot.speed >= min_speed {
+                self.command(Action::FlapsUp);
+                self.ap.departure_flaps = k - 1.0;
+            }
+            return;
+        }
+        self.ap.departure_flaps = 0.0;
+        let (v, ias) = (self.v_speeds, self.ias);
+        let on_gs = self.ap.phase == ApPhase::Gs || self.ap.phase == ApPhase::Land;
+        let d_thr = if self.ap.app.is_some() {
+            let mut g = Geo::default();
+            approach_geometry(&self.ap.app_rw, self.pos.x, self.pos.z, &mut g);
+            g.dist_threshold
+        } else { f64::INFINITY };
+        // high on the way in: the drag of the gear and the flaps early, as soon as the speed allows them
+        let rw_a = self.route.as_ref().unwrap().approach.as_ref().unwrap().rw;
+        let mut g_a = Geo::default();
+        approach_geometry(&rw_a, self.pos.x, self.pos.z, &mut g_a);
+        let d_a = g_a.dist_threshold;
+        let high = d_a > 0.0 && d_a < 15.0 * NM && m::abs(g_a.lateral) < d_a * 0.5 && self.altitude - g_a.gs_alt > HIGH_APP &&
+            m::abs(wrap180((self.ad.psi - rw_a.course) / DEG)) < 60.0;
+        let v_gear = m::min2(crate::js::or(v.vle, f64::INFINITY), self.aps.vlo.unwrap_or(f64::INFINITY));
+        if !self.sys.gear_handle_down && (on_gs || high || (self.ap.route_app && d_thr < 7.5 * NM)) && ias < v_gear - 5.0 * KT {
+            self.command(Action::Gear);
+        }
+        self.ap.cfg_t -= dt;
+        if self.fighter || self.ap.cfg_t > 0.0 || self.ap.phase == ApPhase::Flare { return; }
+        let n = self.det.len();
+        let k = self.sys.flap_index;
+        let k_l = self.s.landing_flap_index.unwrap_or((n - 1) as f64);
+        if k >= k_l { return; }
+        let vfe_next = match self.det[(k + 1.0) as usize].vfe { Some(x) if crate::js::truthy(x) => x, _ => f64::INFINITY };
+        let vls = crate::js::or(self.v_speeds.vls, 0.0);
+        let want;
+        if on_gs {
+            want = true;
+            if self.autopilot.speed > vfe_next - 8.0 * KT { self.autopilot.speed = m::max2(vfe_next - 8.0 * KT, vls + 5.0 * KT); }
+        } else { want = high || self.autopilot.speed < vls + 12.0 * KT; }
+        if want && self.ias < vfe_next - 4.0 * KT { self.command(Action::FlapsDown); self.ap.cfg_t = 4.0; }
+    }
+}

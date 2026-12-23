@@ -1,6 +1,6 @@
 """Light flight-deck stand-in `interior_lite` for the exterior GLB (CONTRACTS-SF.md 6.2.1, <= 15k triangles): what is
 seen through the windows from outside -- lining with the window openings, floor and bulkhead, glareshield, the panel
-faces (baked atlas downsampled to 1024^2 / 512^2, display images painted in and self-lit), pedestal / overhead /
+faces (baked atlas downsampled to 256^2, the display images in its glow at 512^2), pedestal / overhead /
 console bodies, two low-poly seats and two pilots with headsets.  Built after cockpit.py in the same Blender session."""
 import math
 import os
@@ -46,9 +46,9 @@ def _scaled(path, res):
 
 
 def lite_textures(src):
-    """Downsample the baked panel atlases; paste the display images (self-lit) into the A atlas."""
+    """Downsample the baked panel atlases; paste the display images into the glow of the A atlas."""
     os.makedirs(OUT, exist_ok=True)
-    res = 1024
+    res = 512                                 # behind the glass, seen from metres away
     col = _scaled(src['panelA'], res)
     emi = _scaled(src['emitA'], res) * 1.0
     k = res / CL.ATLAS
@@ -72,9 +72,10 @@ def lite_textures(src):
             # Blender pixel rows start at the bottom
             r0 = res - int(py0) - ph
             c0 = int(px0)
-            col[r0:r0 + ph, c0:c0 + pw, :3] = d
+            col[r0:r0 + ph, c0:c0 + pw, :3] = 0.01        # (the picture is in the glow)
             emi[r0:r0 + ph, c0:c0 + pw, :3] = d
-    pa = _save(col, os.path.join(OUT, 'lite_panelA.jpg'), 85)
+    # half the size again: at 512 the lettering fails the ETC1S gate and phones would load 180 kB for what nobody can read
+    pa = _save(col.reshape(res // 2, 2, res // 2, 2, 4).mean((1, 3)), os.path.join(OUT, 'lite_panelA.jpg'), 88)
     pe = _save(emi, os.path.join(OUT, 'lite_emitA.jpg'), 80)
     srcB = src['panelA'].replace('panelA', 'panelB').replace('atlasA', 'atlasB')
     pb = _save(_scaled(srcB, 512), os.path.join(OUT, 'lite_panelB.jpg'), 82)
@@ -91,10 +92,8 @@ def lite_lining(col, mat):
     cutters = []
     for side in (1, -1):
         for wn in ('ws', 'slide', 'fixed'):
-            prm = LY.ck_window_params(wn, side)
-            if side < 0:
-                prm = prm[::-1]
-            cutters.append(CK.radial_prism(CK.densify(prm, 6), col))
+            prm = LY.ck_window_outline(wn, side, per_edge=3, per_corner=3)
+            cutters.append(CK.radial_prism(prm[::side], col))
     cut = geo.join(cutters, 'litecut')
     geo.boolean(o, cut, 'DIFFERENCE', 'EXACT')
     bpy.data.objects.remove(cut, do_unlink=True)
@@ -138,8 +137,10 @@ def pilot(side, col, M):
     for a, b in zip(arc, arc[1:]):
         parts.append(cyl('pband', a, b, 0.009, n=6, col=col, mat=M['black']))
     torso = B(2.56, y0, 0.28)
-    parts.append(SE('ptorso', torso, (0.40, 0.24, 0.56), n=(2.6, 2.4), seg=(14, 10), col=col, mat=M['shirt'],
+    parts.append(SE('ptorso', torso, (0.40, 0.24, 0.56), n=(2.6, 2.4), seg=(14, 10), col=col, mat=M['jacket'],
                     rot=np.array(Matrix.Rotation(math.radians(-8), 3, 'X'))))
+    parts.append(SE('pshirt', torso + np.array([0, 0.082, 0.16]), (0.13, 0.09, 0.26), n=(2.2, 2.2), seg=(10, 6), col=col, mat=M['shirt'],
+                    taper=lambda z: 1 + 0.6 * z))
     parts.append(SE('phips', B(2.50, y0, -0.02), (0.38, 0.28, 0.16), n=(2.6, 2.6), seg=(12, 6), col=col, mat=M['trousers']))
     for sgn in (-1, 1):
         sh = B(2.55, y0 + sgn * 0.20, 0.48)
@@ -150,8 +151,8 @@ def pilot(side, col, M):
         else:               # hand resting on the thigh
             el = B(2.40, y0 + sgn * 0.22, 0.16)
             hand = B(2.20, y0 + sgn * 0.12, 0.05)
-        parts.append(cyl('puarm', sh, el, 0.055, 0.048, n=8, col=col, mat=M['shirt']))
-        parts.append(cyl('pfarm', el, hand, 0.042, 0.035, n=8, col=col, mat=M['skin']))
+        parts.append(cyl('puarm', sh, el, 0.055, 0.048, n=8, col=col, mat=M['jacket']))
+        parts.append(cyl('pfarm', el, hand, 0.045, 0.040, n=8, col=col, mat=M['jacket']))
         parts.append(SE('phand', hand, (0.07, 0.09, 0.05), n=(2.2, 2.2), seg=(8, 5), col=col, mat=M['skin']))
         hip = B(2.48, y0 + sgn * 0.10, -0.04)
         knee = B(2.02, y0 + sgn * 0.12, 0.03)
@@ -173,6 +174,7 @@ def build(col, src):
         body=P('lite_body', color=(0.12, 0.145, 0.18), roughness=0.65),
         fab=P('lite_fabric', color=(0.05, 0.06, 0.08), roughness=0.95),
         shirt=P('lite_shirt', color=(0.80, 0.82, 0.85), roughness=0.8),
+        jacket=P('lite_jacket', color=(0.022, 0.028, 0.055), roughness=0.75),      # (as flightcrew.py)
         skin=P('lite_skin', color=(0.55, 0.38, 0.29), roughness=0.6),
         hair=P('lite_hair', color=(0.04, 0.03, 0.025), roughness=0.7),
         trousers=P('lite_trousers', color=(0.02, 0.025, 0.04), roughness=0.8),

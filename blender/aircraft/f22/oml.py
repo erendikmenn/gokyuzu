@@ -199,7 +199,7 @@ def gap_w(s):
 # ============================================================================================ upper-skin section
 # The upper skin is one smooth arch (top centre A -> M1 -> M2 -> chine C) at every station.  Under the canopy the
 # arch's crown is virtual (solved so that the surface passes through the canopy sill); the skin is trimmed at the sill.
-NU = 22                                  # columns of the upper skin (sill/centre -> chine)
+NU = 30                                  # columns of the upper skin (sill/centre -> chine)
 # key fractions: M = (a * xc, zc + b * (za - zc))
 arch_a1 = P((0.0, 0.62), (2.4, 0.60), (3.2, 0.50), (5.0, 0.46), (5.9, 0.14), (6.6, 0.16), (8.6, 0.30), (13.0, 0.30),
             (16.3, 0.30))
@@ -262,11 +262,18 @@ def upper_profile(s, n=NU):
     za = crown_z(s)
     pts = _arch(s, za, 60)
     x0 = can_x(s) if S_CAN0 < s < S_CAN1 else 0.0
-    return _resample_from(pts, x0, n)
+    profile = _resample_from(pts, x0, n)
+    if W_LE_ROOT < s < w_te(X_ROOT):
+        # Ease the upper shoulder into the wing thickness without moving the chine or planform.
+        edge = profile[-1, 0]
+        u = np.clip((profile[:, 0] - edge + 0.46) / 0.46, 0, 1)
+        v = (s - W_LE_ROOT) / (w_te(X_ROOT) - W_LE_ROOT)
+        profile[:, 1] -= 0.052 * np.sin(math.pi * u)**2 * math.sin(math.pi * v)
+    return profile
 
 
 # ============================================================================================ forebody lower section
-NL = 14                                  # columns of the forebody lower skin (gap roof edge -> keel centre)
+NL = 20                                  # columns of the forebody lower skin (gap roof edge -> keel centre)
 
 
 def fore_lower_profile(s, n=NL):

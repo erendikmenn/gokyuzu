@@ -501,6 +501,18 @@ def gen_vms(rng):
     }
     for k, y in out.items():
         write_wav(f'f16/{k}.wav', headset_chain(y, rng, drive=1.8, hiss_db=-38))
+    gen_vms_counter(rng)
+
+
+def gen_vms_counter(rng):
+    """F-16 VMS countermeasure messages (display flares, limited mode): COUNTER at the bingo quantity, CHAFF FLARE
+    when the dispensers are empty. --only vmscounter renders just these two (no other voice is re-rendered)."""
+    print('[voices] F-16 VMS countermeasures')
+    w = {k: words('vms', t, 175) for k, t in {'counter': 'Counter', 'chaffflare': 'Chaff, flare'}.items()}
+    g = 0.12
+    out = {'v_counter': seq(w['counter'], g, w['counter']), 'v_chaffflare': seq(w['chaffflare'], g, w['chaffflare'])}
+    for k, y in out.items():
+        write_wav(f'f16/{k}.wav', headset_chain(y, rng, drive=1.8, hiss_db=-38))
 
 
 # ---- F-22A ICAWS (no public word list: cautions are an aural tone (DoD IG 2013, 2010 AIB); warnings reach the
@@ -557,6 +569,8 @@ def main_voices(systems=None):
     fwc_t = R['systems'].get('airbus_fwc', {}).get('ltas')
     egp_t = R['systems'].get('honeywell_egpws', {}).get('ltas')
     todo = systems or ['fwc', 'egpws', 'vms', 'icaws', 'uh60']
+    if 'vmscounter' in todo and 'vms' not in todo:
+        gen_vms_counter(np.random.default_rng(98))
     if 'fwc' in todo:
         gen_fwc(rng, fwc_t)
     if 'egpws' in todo:

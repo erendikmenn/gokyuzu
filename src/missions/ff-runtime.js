@@ -24,15 +24,16 @@
 //   ffc.onReset()                main.js resetFlight()
 //   ffc.toggle()
 // ctx = { state, scene, camera, hud, landing, touch, aircraft, set, leave(url), compile(object3d) → Promise, canToggle() }
-import { createChallengeTracker, loadChallengeProgress, recordChallenge, loadChallengeSet, CHALLENGES } from './challenges.js';
+import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, createSubmissions, submissionStore, utcDay, boardScoreRange, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
 import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart } from './util.js';
 import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
-import { weeklyFor } from '../retention/weekly.js';
+import { weeklyFor, weekWritable } from '../retention/weekly.js';
 import { submitQuiet } from '../retention/lb.js';
+import { flightLiveryFor } from '../net/flight-livery.js';
 import { boardFor } from '../retention/boards.js';
 import { suggestInstall } from '../retention/install.js';
 import { resultOpen } from '../retention/result-flag.js';
@@ -51,10 +52,19 @@ const SHOW_ORDER = { emergency: 0, series: 1, 'daily-land': 2, alcatraz: 3, land
 export function createFreeFlightChallenges(ctx) {
   const { state, camera, hud, landing, touch = false } = ctx;
   const world = state.world;
-  const f = state.flight;
+  const f = state.view || state.flight;   // sim split: the FlightView (inject / clear / suspend / reset are commands)
   const spec = (state.def && state.def.spec) || f.spec || {};
   const cat = spec.category === 'fighter' || spec.category === 'helicopter' ? spec.category : 'airliner';
   const ac = ctx.aircraft || (state.def && state.def.id) || 'f16';
+  // the menu's "Sınırsız yakıt" (state.fuelUnlimited): no challenge runs at all, so no personal bests and nothing for a
+  // leaderboard (they are flown with real fuel; scored entries from the menu force it: src/ui/menu.js startFree). The
+  // streak still counts the flight.
+  const scoring = () => !state.fuelUnlimited && !state.refuelUsed && !state.refuel?.practice;
+  const noScore = () => state.fuelUnlimited ? 'Sınırsız yakıt: skor kaydedilmez' : 'İkmal uçuşunda skor kaydedilmez';
+  // ...but a pass under a Boğaz / Golden Gate bridge is still celebrated on screen (points and stars, nothing recorded or
+  // sent): unlimited fuel is a remembered menu choice, and a player flying under a bridge got no word at all
+  const CHEER = new Set(['bridge']);
+  const starsText = (n) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n));
   const ends = runwayEnds(world.runways);
   const spanScratch = { bottom: -Infinity, top: -Infinity };
   const groundAt = (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; };
@@ -63,11 +73,11 @@ export function createFreeFlightChallenges(ctx) {
   const s = { t: 0, dt: 0, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, agl: 0, ias: 0, gs: 0, vs: 0, hdg: 0, pitch: 0, roll: 0, onGround: true, first: true };
   const lastAir = { vs: 0, pitch: 0, roll: 0, ias: 0, gear: 0, flaps: 0 };
   const session = [];
-  let tracked = null, crashing = false, pendingSession = false, dirty = true, uiT = 0, hudT = 0, distLabel = '';
+  let tracked = null, crashing = false, pendingSession = false, dirty = true, uiT = 0, wasShown = true, distLabel = '';
   let sessionShown = 0;   // session results already shown in a crash view (a crash reopens it only for something new)
   const set = ctx.set || { map: 'sf' };   // (loadChallengeSet)
   let progress = loadChallengeProgress(set.map);
-  const submitted = new Set();
+  const submitted = createSubmissions(submissionStore(set.map));   // (confirmed, in flight, failed quiet ones kept for "Sıralama"; across reloads)
   applyAccent();   // retention: the picked badge's HUD accent
   // progress key: a daily challenge keeps its best per day (id@YYYYMMDD)
   const pkey = (e) => (e.def.daily ? `${e.id}@${e.day}` : e.id);
@@ -177,6 +187,7 @@ export function createFreeFlightChallenges(ctx) {
 
   // ---- actions ----
   function startEmergency(id) {
+    if (!scoring()) { if (hud) hud.showMessage(noScore(), 2200); return; }
     const r = tracker.start(id, s, f);
     if (!r.ok) { if (r.reason && hud) hud.showMessage(r.reason, 2200); dirty = true; return; }
     if (touch) panel.close();   // (desktop: the panel stays beside the view)
@@ -195,29 +206,50 @@ export function createFreeFlightChallenges(ctx) {
   }
   function resultExtras(e, r, prog = null) {
     return {
-      newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[pkey(e)] || null,
-      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted } : null,
+      newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[resultKey(e, r)] || null,
+      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
-      onSubmitted: () => { r.submitted = true; submitted.add(pkey(e)); },
+      // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
+      onSubmitted: (res) => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
       weekly: r.weekly || null,
     };
   }
   function showBoard(id) {
     const e = byId[id];
     if (!e) return;
-    const best = progress[pkey(e)];
-    const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day: e.def.daily ? e.day : undefined };
+    // (the store read again: another tab may have flown a better run since this page loaded)
+    progress = loadChallengeProgress(set.map);
+    // (the day read once: the record looked up, the submission's day and its acknowledgement all of the same day)
+    const today = e.def.daily ? e.day : undefined, key = resultKey(e, { day: today });
+    const best = progress[key];
+    // the stored best (never an older record to a versioned board, none outside the board's score rules; with its run's
+    // time), else a quiet submission that failed (this page's or an earlier one's: e.g. an assisted run under a better
+    // manual one, not the stored best; the same record: the payload with more stars, the stored one on a tie); a daily
+    // challenge with nothing to send for today: a failed one of an earlier day, offered for that day (the days the server
+    // takes: UTC yesterday … tomorrow)
+    const range = boardScoreRange(set, e.def), stored = boardOffer(set.map, key, e.def, e.board, submitted, range);
+    // (a failed payload only for this board — one kept across reloads may be a retuned challenge's old board's — and
+    // inside its score rules)
+    const mine = (x) => x.k.split('|')[1] === e.board && (!range || (x.o.score >= range[0] && x.o.score <= range[1]));
+    const sk = stored ? submissionKey(key, e.board, stored.assisted, stored.score) : null, failedOne = submitted.retry(key, mine);
+    let again = failedOne && (!stored || (failedOne.k === sk && !((stored.stars || 0) > (failedOne.o.stars || 0)))) ? failedOne : null;
+    if (!stored && !again && e.def.daily) { const now = Date.now(); again = submitted.retryDaily(e.id, utcDay(now - 86400e3), utcDay(now + 86400e3), mine); }
+    const offer = again ? again.o : stored;
+    const k = again ? again.k : sk;
+    const day = again && again.day ? again.day : today;
+    const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day };
     panel.showResult(r, {
-      best, onPlay: () => playMission(id), onSubmitted: () => submitted.add(pkey(e)),
-      submit: best && best.done && !submitted.has(pkey(e)) ? { score: best.best, stars: best.stars, ac: best.ac || ac, assisted: !!best.as } : null,
+      best, onPlay: () => playMission(id), onSubmitted: (res) => { if (k) submitted.add(k, res && res.best ? res.best.score : null); },
+      submit: offer,
     });
   }
   /**
-   * How far out a final approach can start: the longest of the usual distances whose 3° path (aimed 300 m past the
-   * threshold, as src/missions/util.js resolveStart) stays 25 m over the terrain and the obstacles all the way in; 0: none.
+   * How far out a final approach can start: the longest of the usual distances whose glide path (the end's gsTan: 3°
+   * unless runways.json gives a `glideslope`; aimed 300 m past the threshold, as src/missions/util.js resolveStart)
+   * stays 25 m over the terrain and the obstacles all the way in; 0: none.
    */
   function finalDist(end, heli) {
-    const T = Math.tan(3 * Math.PI / 180);
+    const T = end.gsTan;
     const top = (x, z) => { const o = world.getObstacleHeight ? world.getObstacleHeight(x, z) : -Infinity; return Math.max(groundAt(x, z), Number.isFinite(o) ? o : -Infinity); };
     for (const D of heli ? [1500, 1000] : cat === 'fighter' ? [7000, 4500, 3000, 2000] : [6000, 4500, 3000, 2000]) {
       let ok = true;
@@ -291,8 +323,13 @@ export function createFreeFlightChallenges(ctx) {
     }
     // done / fail
     const r = data;
+    if (!scoring()) {   // practice: the toast alone, no progress, board, streak or telemetry
+      if (r.ok && hud && !crashing) hud.showMessage(`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)} · ${noScore()}`, 3600);
+      return;
+    }
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(pkey(e), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted }, set.map);
+    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted, board: e.board,
+      sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
     if (session.length > 20) session.shift();
@@ -303,10 +340,11 @@ export function createFreeFlightChallenges(ctx) {
     if (r.ok) {   // retention: the day joins the streak; this week's free-flight pick also goes to its weekly board
       const st = noteActivity('ffc');
       if (st && st.newDay) streakToast(st);
-      // (the week the run started in: one begun on Sunday evening and finished after Monday 00:00 still counts for it;
-      // an assisted result: the weekly board's "Destekli" list)
-      const wk = weeklyFor({ ff: e.id }, new Date(Date.now() - 1000 * (Number.isFinite(r.time) ? r.time : 0)));
-      if (wk) r.weekly = { pick: wk, p: submitQuiet({ board: boardFor(wk.board, r.assisted), score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, weekly: wk.key, assisted: !!r.assisted }) };
+      // (the week the run started in: one begun on Sunday evening and finished after Monday 00:00 still counts for it —
+      // a series from its first landing; an assisted result: the weekly board's "Destekli" list)
+      // (a week whose board no longer takes scores — the series outlasted its day of grace — is not sent)
+      const wk = weeklyFor({ ff: e.id }, runStart(r));
+      if (wk && weekWritable(wk.week)) r.weekly = { pick: wk, p: submitQuiet({ board: boardFor(wk.board, r.assisted), score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, weekly: wk.key, assisted: !!r.assisted }) };
     }
     if (crashing) return;   // the crash handler shows the flight's results
     if (batch) { batch.push({ e, r, prog }); return; }   // a landing's results: flushBatch() picks the one to show
@@ -330,17 +368,22 @@ export function createFreeFlightChallenges(ctx) {
     else if (hud) lines.forEach((t, i) => setTimeout(() => { if (!crashing) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i));
     for (const x of list) {
       if (x === primary) continue;
-      const worth = x.r.ok && (x.prog.newBest || x.e.def.kind === 'series');
+      // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
+      const worth = x.r.ok && (x.prog.newListBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) {
-        x.r.submitted = true; submitted.add(pkey(x.e));
-        submitQuiet({ board: boardFor(x.e.board, x.r.assisted), day: x.r.day || '', score: x.r.score, stars: x.r.stars, sec: x.r.time == null ? undefined : x.r.time, ac, assisted: !!x.r.assisted });
+        // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
+        const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
+        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
+        r.submitted = true;
+        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
+          .then((res) => { if (!res) r.submitted = false; });
       }
     }
   }
   function toastText({ e, r, prog }) {
     if (!r.ok) return `${r.title}: ${r.reason || 'başarısız'}`;
     const best = e.def.daily ? 'bugünkü en iyin' : 'en iyin';
-    return `${e.def.kind === 'landing' ? 'İniş' : r.title}: ${fmtInt(r.score)} puan${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : prog.prevBest > 0 && !prog.newBest ? ` · ${best} ${fmtInt(prog.prevBest)}` : ''}`;
+    return `${e.def.kind === 'landing' ? 'İniş' : r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : prog.prevBest > 0 && !prog.newBest ? ` · ${best} ${fmtInt(prog.prevBest)}` : ''}`;
   }
   function streakToast(st) {
     if (batchNotes) { batchNotes.push(streakLine(st)); return; }   // (a landing: folded into its result)
@@ -352,7 +395,7 @@ export function createFreeFlightChallenges(ctx) {
     // touch: the compact card at the top centre says it (a tap opens the result + top 10); desktop: a toast, then the
     // panel opens beside the view with the result
     if (touch) { panel.notify(r, () => panel.showResult(r, x)); return; }
-    if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
+    if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
     setTimeout(() => panel.showResult(r, x), r.ok ? 1200 : 600);
   }
 
@@ -365,7 +408,7 @@ export function createFreeFlightChallenges(ctx) {
       const card = card0 && !card0.assisted && apAtTouchdown ? { ...card0, assisted: true } : card0;
       const list = batch = [], notes = batchNotes = [];
       try {
-        tracker.onLanding(card, td);
+        if (scoring()) tracker.onLanding(card, td);
         // retention: a landing finishes a flight (streak); runway landings in a row (badge)
         const lr = noteLanding(!!(card && card.onRunway && card.stars >= 1));
         const st = noteActivity('landing');
@@ -444,6 +487,8 @@ export function createFreeFlightChallenges(ctx) {
       dirty = true;
     },
     update(dt, { paused = false } = {}) {
+      const shown = shared.hudVisible !== false && !shared.mapOpen;   // (the chart's route panel is under the tab; also while paused)
+      if (shown !== wasShown) panel.setVisible(wasShown = shown);
       if (paused) return;
       const p = f.position, v = f.velocity;
       s.px = s.x; s.py = s.y; s.pz = s.z;
@@ -457,7 +502,8 @@ export function createFreeFlightChallenges(ctx) {
       s.hdg = Number(f.heading) || 0; s.pitch = Number(f.pitch) || 0; s.roll = Number(f.roll) || 0; s.onGround = !!f.onGround;
       if (!f.crashed) {
         lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0;
-        tracker.update(s);
+        if (scoring()) tracker.update(s);
+        else for (let i = 0; i < entries.length; i++) if (CHEER.has(entries[i].def.kind)) entries[i].update(s);
         // retention: 2 minutes in the air finish a flight for the daily streak (once per page)
         if (!airNoted && !s.onGround && (airT += dt) >= AIR_DAY_S) { airNoted = true; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
       }
@@ -475,7 +521,6 @@ export function createFreeFlightChallenges(ctx) {
         syncMarkers();
         distLabel = tg ? fmtDist(Math.hypot(tg.x - s.x, tg.z - s.z)) : '';
       }
-      if ((hudT -= 0.1) <= 0) { hudT = 0.5; panel.setVisible(shared.hudVisible !== false); }
       if (panel.isOpen || dirty) renderViews();
       dirty = false;
     },
@@ -492,6 +537,12 @@ export function createFreeFlightChallenges(ctx) {
       const pr = progress[pkey(e)];
       v.status = e.status; v.done = !!(pr && pr.done); v.stars = pr ? pr.stars || 0 : 0;
       v.subWarn = false;
+      if (!scoring()) {
+        v.sub = state.fuelUnlimited && CHEER.has(e.def.kind) ? 'Sınırsız yakıt: geçiş kutlanır, skor kaydedilmez' : noScore();
+        v.subWarn = true;
+        if (v.emergency) v.canStart = { ok: false, reason: noScore() };
+        continue;
+      }
       if (v.emergency) v.canStart = tracker.canStart(e.id, s, f);
       if (e.status === 'run' || e.status === 'armed') v.sub = e.progress(s) || 'Sürüyor';
       else if (v.emergency) { const c = v.canStart; v.sub = c.ok ? (pr && pr.done ? `Hazır · en iyin ${fmtInt(pr.best)}` : 'Hazır: Başlat ile arızayı şimdi başlat') : c.reason; v.subWarn = !c.ok; }

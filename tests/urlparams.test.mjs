@@ -1,6 +1,8 @@
-// Hostile links: the query-string number reader every debug / test switch goes through (src/core/url-params.js), and
+// Hostile links: the query-string number reader every debug / test switch goes through (src/core/url-params.js), the
+// ?lm= landmark group list (src/world-sf/landmark-groups.js, it names files to fetch; tests/landmark-groups.test.mjs), and
 // the dev server's root check (tools/serve.mjs). Run: node tests/urlparams.test.mjs (no browser, no network)
 import { queryNumber } from '../src/core/url-params.js';
+import { landmarkGroups } from '../src/world-sf/landmark-groups.js';
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -13,6 +15,11 @@ check('queryNumber: clamped to the range', queryNumber(q('pr=0'), 'pr', 1, 0.25,
   && queryNumber(q('pr=100'), 'pr', 1, 0.25, 3) === 3 && queryNumber(q('pr=1.25'), 'pr', 1, 0.25, 3) === 1.25);
 check('queryNumber: plain numbers, exponent and hex forms read like Number()', queryNumber(q('far=2e4'), 'far', 0) === 20000 && queryNumber(q('far=0x10'), 'far', 0) === 16
   && queryNumber(q('d=%2B5'), 'd', 0) === 5);
+
+// ?lm=<g>[,<g>…] becomes index_<g>.json / landmarks-exclude-<g>.json: only [a-z0-9_] names; ?lm=old drops the defaults
+check('?lm=: only [a-z0-9_] group names reach a file name; default ty on ist, ?lm=old falls back', JSON.stringify(landmarkGroups(q('lm=../../x,a%2Fb,%00,A,ty,old2'), 'ist')) === '["ty","old2"]'
+  && JSON.stringify(landmarkGroups(q('lm=old'), 'ist')) === '[]' && JSON.stringify(landmarkGroups(q('lm=ty'), 'ist')) === '["ty"]'
+  && JSON.stringify(landmarkGroups(q(''), 'sf')) === '[]');
 
 // dev server (tools/serve.mjs): a path must stay inside the served root, also against a sibling sharing its name prefix
 {

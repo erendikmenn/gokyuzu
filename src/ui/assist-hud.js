@@ -29,7 +29,7 @@
 // per browser).
 import * as THREE from 'three';
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el, richText, clamp, storageGet, storageSet, fmtDist, KT } from './util.js';
+import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, KT } from './util.js';
 import { keySet } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { AIRPORTS } from './data.js';
@@ -107,7 +107,8 @@ const CSS = `
 .gka { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; --as: 1; }
 .gka-col { position: absolute; left: 50%; top: max(calc(58px * var(--as)), calc(50% - 310px * var(--as))); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
   gap: calc(6px * var(--as)); max-width: calc(100vw - 32px); }
-html.gk-touch .gka-col { top: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); flex-direction: column-reverse; }
+html.gk-touch .gka-col { top: auto; bottom: max(8px, var(--gkx-mid-b, 10px), env(safe-area-inset-bottom, 0px)); flex-direction: column-reverse;
+  left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w,55vw); }
 .gka-glass { background: linear-gradient(180deg, rgba(16, 26, 42, .78), rgba(6, 11, 20, .74)); border: 1px solid rgba(255, 255, 255, .13);
   box-shadow: 0 10px 28px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(8, 14, 24, .86); }
@@ -128,7 +129,42 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 html.gk-touch .gka-btn { min-height: 40px; padding: 8px 18px; font-size: 13.5px; }
 html.gk-touch .gka-cue { max-width: 44vw; font-size: 12.5px; }
-html.gk-touch .gka-app { max-width: 64vw; }
+html.gk-touch .gka-cue.route { padding-inline: 8px; font-size: 11.5px; }
+html.gk-touch .gka-cue.route b { display: none; }
+html.gk-touch .gka-app { max-width:var(--gkx-mid-w,55vw); box-sizing:border-box; gap:5px; padding-inline:6px; }
+html.gk-touch .gka-t1 { overflow:hidden; text-overflow:ellipsis; }
+html.gk-touch .gka-row { max-width:100%; }
+html.gk-touch .gka-row .gka-btn,html.gk-touch .gka-x { flex-shrink:0; }
+/* On the 737 the captain's screens reach the bottom of a landscape touch screen. Use the
+   free space next to the stick and keep the same tap target as the hint fades. */
+@media (orientation:landscape) {
+  html.gk-touch .gka-737 { width:var(--gkx-mid-w);
+    --side:clamp(96px, calc(42vw - var(--gkx-mid-x) + var(--gkx-mid-w) / 2), 158px); }
+  html.gk-touch .gka-737 .gka-row { align-self:flex-start; flex-direction:column; gap:4px; width:var(--side); }
+  html.gk-touch .gka-737 .gka-row .gka-btn {
+    box-sizing:border-box; max-width:100%; min-height:44px; padding:6px 12px;
+    white-space:normal; justify-content:center; font-size:12px; line-height:1.25; text-wrap:balance;
+  }
+  html.gk-touch .gka-737 .gka-row .gka-cue { box-sizing:border-box; max-width:100%; padding:5px 8px; border-radius:12px; }
+  html.gk-touch .gka-737 .gka-row .gka-cue b { display:none; }
+  html.gk-touch .gka-737 .gka-app.on {
+    align-self:flex-start; width:var(--side); display:grid; grid-template-columns:1fr 8px 1fr 40px;
+    gap:4px 2px; padding:4px; text-align:center; background:rgba(8,14,24,.9);
+  }
+  html.gk-touch .gka-737 .gka-txt { grid-column:1/-1; grid-row:1; line-height:1.2; gap:3px; }
+  html.gk-touch .gka-737 .gka-txt > div { white-space:normal; text-wrap:balance; }
+  html.gk-touch .gka-737 .gka-t1 { letter-spacing:.04em; }
+  html.gk-touch .gka-737 .gka-t2 { font-size:12px; }
+  html.gk-touch .gka-737 .gka-app .gka-arrow { width:17px; height:17px; justify-self:center; }
+  html.gk-touch .gka-737 .gka-app .gka-at { font-size:8px; white-space:normal; letter-spacing:0; padding:2px 0; }
+  html.gk-touch .gka-737 .gka-x { grid-column:4; width:40px; height:40px; }
+  html.gk-touch .gka-737 :is(.gka-btn,.gka-app .gka-x) { touch-action:none; }
+}
+@media(max-width:680px) and (orientation:landscape) {
+  html.gk-touch .gka-app .gka-arrow { width:18px; height:18px }
+  html.gk-touch .gka-app .gka-at { font-size:8px; letter-spacing:0; padding:3px; white-space:normal; text-align:center; max-width:24px }
+  html.gk-touch .gka-row .gka-btn { padding-inline:10px;font-size:12px }
+}
 html.gk-touch .gka-txt { min-width: 0; }
 html.gk-touch .gka-t2, html.gk-touch .gka-t3 { overflow: hidden; text-overflow: ellipsis; }
 .gka-app { display: none; align-items: center; gap: calc(10px * var(--as)); padding: calc(6px * var(--as)) calc(12px * var(--as)); border-radius: calc(14px * var(--as)); }
@@ -164,7 +200,9 @@ html.gk-touch .gka-tip { left: var(--gkx-mid-x, 50%); translate: -50% 0; width: 
 .gka-chip { position: absolute; left: 0; top: 0; display: none; align-items: center; pointer-events: auto; border-radius: 999px;
   border-color: rgba(92, 242, 200, .38); font: 750 calc(11px * var(--as)) var(--gk-sans); letter-spacing: .1em; white-space: nowrap; color: var(--gk-fg); }
 .gka-chip.show { display: flex; }
-html:not(.gk-touch) .gka-chip { left: calc(50% + max(214px * var(--ps, 1), 172px * var(--s, 1)) + 10px); top: calc(10px * var(--ps, 1)); }
+html:not(.gk-touch) .gka-chip { left: calc(50% + max(214px * var(--ps, 1), 172px * var(--s, 1), var(--strip-half, 0px)) + 10px); top: calc(10px * var(--ps, 1)); }
+html:not(.gk-touch) .gka-chip.below { left: auto; right: calc(14px * var(--ps, 1)); top: max(72px, calc(104px * var(--ps, 1))); }
+html:not(.gk-touch) .gka-chip.below.ask { top: max(96px, calc(126px * var(--ps, 1))); }
 .gka-chip button { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .gka-chip button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .gka-chip-main { display: flex; align-items: center; gap: calc(7px * var(--as)); background: none; border: 0; border-radius: 999px;
@@ -220,6 +258,12 @@ html.gk-touch .gka-chip-ask { position: absolute; top: calc(100% + 6px); left: 5
   background: linear-gradient(180deg, rgba(16, 26, 42, .94), rgba(6, 11, 20, .92)); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 10px 28px rgba(0, 0, 0, .35); }
 html.gk-touch .gka-chip-q { flex: 0 0 100%; text-align: center; }
 html.gk-touch .gka-chip-yes, html.gk-touch .gka-chip-no { min-height: 36px; min-width: 88px; padding: 6px 16px; font-size: 13.5px; }
+@media (max-width: 640px) and (orientation: landscape) {
+  html.gk-touch .gka-chip-main { gap: 5px; padding-inline: 8px 4px; letter-spacing: .06em; }
+  html.gk-touch .gka-chip.off .gka-chip-dot { display: none; }
+  html.gk-touch .gka-chip.off .gka-chip-main { font-size: 10px; }
+  html.gk-touch .gka-chip.off .gka-chip-st { padding-inline: 3px; font-size: 9px; letter-spacing: .04em; }
+}
 `;
 
 const ARROW = '<svg class="gka-arrow" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0 -15 L11 1 L4 1 L4 14 L-4 14 L-4 1 L-11 1 Z"/></svg>';
@@ -228,6 +272,7 @@ const CUES = {
   rotate: (k) => (k.touch ? 'Burnu kaldır: çubuğu geri çekip tut' : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
   gearUp: (k) => (k.touch ? 'Tırmanıyorsun: TAKIM ile iniş takımını topla' : `Tırmanıyorsun: ${k.chip('gear')} ile iniş takımını topla`),
   approach: () => 'İnmek istediğinde: İNİŞE GEÇ',
+  route: (k, target) => k.touch ? `${k.chip('autopilot')} ile rotayı izle` : `${k.chip('autopilot')} ile ${rwLabel(target)} rotasını izle`,
   lift: (k) => (k.touch ? 'Kalkış: kolektif sürgüsünü biraz yukarı it' : `Kalkış: ${k.chip('thrUp')} ile kolektifi biraz artır`),
 };
 const PROT = {
@@ -297,7 +342,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const row = el('div', 'gka-row', col);
   const cue = el('div', 'gka-cue gka-glass', row);
   cue.setAttribute('role', 'status');
-  el('b', null, cue, 'DESTEK');
+  const cueBadge = el('b', null, cue, 'DESTEK');
   const cueTxt = el('span', null, cue);
   const btn = el('button', 'gka-btn', row, 'İNİŞE GEÇ');
   btn.type = 'button'; btn.title = 'Destekli iniş: en yakın uygun piste yaklaş';
@@ -328,6 +373,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
 
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
   let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
+  let routeTarget = '', routeCueT = 0;
+  let sideDock = false;
   let tipPending = false, tipCheckT = 0, startT = 0;
   let appOn = false, btnOn = false, btnPulse = false, tipOn = false, tipT = 0, hideOn = false, pathOn = false;
   let tdAt = -1, tdOk = false, now = 0, device = 'kb', k = keySet('kb');
@@ -358,14 +405,16 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   window.addEventListener('resize', layout);
 
   /** On / off from the setting and the mission (never writes the setting). */
-  function apply(s) {
+  function apply(s, attaching = false) {
     settings = s || settings || loadSettings();
     const want = assistWanted(settings, currentMission());
     const f = flight();
     const was = !!(f && f.assist && f.assist.on);
     wanted = want;
     if (f && f.setAssist) f.setAssist(want);
-    if (f && was !== want && hud && hud.showMessage && f.assist) {
+    // On initial touch attach the persistent chip already announces this
+    // state. Keep the runway clear and retain feedback for user changes.
+    if (f && was !== want && hud && hud.showMessage && f.assist && !(attaching && input?.touchMode)) {
       const tap = device === 'touch' ? 'dokun' : 'tıkla';
       if (byChip && !want) hud.showMessage(`Destekli uçuş kapatıldı · açmak için tekrar ${tap}`, 3600);
       else if (byChip && want) hud.showMessage(`Destekli uçuş açıldı · kapatmak için tekrar ${tap}`, 3600);
@@ -428,6 +477,21 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   }
   chipState(true);
 
+  // The cockpit strip changes width with the aircraft, route and viewport. Observe size changes, never measure per frame.
+  const strip = hud?.element?.querySelector('.gkh-strip');
+  let stripWidth = 0, chipWidth = 0;
+  if (strip && typeof ResizeObserver !== 'undefined') {
+    const sizes = new ResizeObserver((entries) => {
+      if (document.documentElement.classList.contains('gk-touch')) return;
+      for (const e of entries) {
+        const width = e.borderBoxSize?.[0]?.inlineSize ?? e.target.offsetWidth;
+        if (e.target === strip) stripWidth = width; else chipWidth = width;
+      }
+      placeT = 0;
+    });
+    sizes.observe(strip); sizes.observe(chip);
+  }
+
   // touch: the chip sits in the top row between the button groups (under the heading tape in the chase views), clear of
   // the buttons, the GÖREV tab and what starts below the row (tutorial card, mission strip, toasts); measured when the
   // layout may have changed (resize, view, every 2 s), not every frame. Desktop: CSS (right of the tape / cockpit strip).
@@ -441,6 +505,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const touchUI = document.documentElement.classList.contains('gk-touch');
     if (!touchUI) {
       if (placeKey) { placeKey = ''; chip.style.left = ''; chip.style.top = ''; chip.style.maxWidth = ''; }
+      const active = strip && !strip.parentElement.classList.contains('gkh-off');
+      const half = active ? Math.ceil((stripWidth || strip.offsetWidth) / 2) : 0;
+      // Leave room for the F1 control. A wide confirmation can use the row beneath the camera controls.
+      const helpRoom = 150 * (parseFloat(root.style.getPropertyValue('--as')) || 1);
+      chip.style.setProperty('--strip-half', `${half}px`);
+      toggle(chip, 'below', !!active && half + 10 + (chipWidth || chip.offsetWidth) + helpRoom > window.innerWidth / 2);
       return;
     }
     const W = window.innerWidth;
@@ -452,7 +522,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       if (r.left + r.width / 2 < W / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
     }
     if (!rowBot) rowBot = 52;
-    const cw = chip.offsetWidth || 150, ch = chip.offsetHeight || 28;
+    // Use the button's intrinsic width. The chip can still carry the previous viewport's width cap after rotation.
+    const maxWidth = Math.max(120, Math.round(hi - lo - 12));
+    const cw = Math.min(chipMain.offsetWidth || 148, maxWidth) + 2, ch = chip.offsetHeight || 28;
     const below = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gkx-top')) || rowBot + 8;   // cards start here
     const tapes = document.querySelectorAll('.gkh-tape'), tape = tapes[2];
     let top = rowTop + (rowBot - rowTop - ch) / 2;
@@ -466,7 +538,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (key === placeKey) return;
     placeKey = key;
     chip.style.left = `${Math.round(left)}px`; chip.style.top = `${Math.round(top)}px`;
-    chip.style.maxWidth = `${Math.max(120, Math.round(hi - lo - 12))}px`;
+    chip.style.maxWidth = `${maxWidth}px`;
   }
   window.addEventListener('resize', () => { placeT = 0; });
 
@@ -474,7 +546,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // HUD's panels and warnings, the tutorial / key cards and hints, the mission strip and cards, the landing card, the
   // free-flight panels, the touch controls, this layer's own panel / button / tip) and while no result is open
   const CALL_CLEAR = '.gkh-toast, .gkh-panel, .gkh-tape, .gkh-warn > *, .gkh-info, .gkh-map, .gkh-sys, .gkh-chip, .gkc, .gkt-card, .gkt-kc, .gkt-hint, .gkt-f1, .gkq-strip, '
-    + '.gkq-back, .gkls-card, .gkf-panel, .gkf-note, .gkf-tab, .gkx-btn, .gkx-thr, .gkx-ped, .gkx-stick, .gka-col > .on, .gka-tip.on';
+    + '.gkq-back, .gkls-card, .gkf-panel, .gkf-note, .gkf-tab, .gkx-btn, .gkx-thr, .gkx-ped, .gkx-stick, .gka-col > .on, .gka-row, .gka-tip.on';
   let callBlock = '', tipBlock = '';
   function placeCall() {
     const cr = chip.getBoundingClientRect();
@@ -543,9 +615,13 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
-      if (e.off) hud.showMessage('Destekli iniş bırakıldı', 1500);
+      if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
-        hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · ${device === 'touch' ? 'okları izle ya da çubuğu bırak' : 'okları izle ya da tuşları bırak'}`, 3200);
+        // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
+        if (!input?.touchMode) {
+          if (routeTarget && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
+          else hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
+        }
         if (e.via === 'gear') trackEvent('assist', { st: 'app', ac: def && def.id, via: 'gear' });
       } else hud.showMessage(e.via === 'lever' ? 'Destek: yere iniliyor' : 'Destek: yavaşlanıyor, sonra dikey iniş', 2600);
       return;
@@ -556,7 +632,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
 
   function attach(f, d) {
     if (d) def = d;   // (the per-frame update may attach the flight before the onboarding hands over its definition)
-    if (!f || !f.on || f === flightRef) { apply(); return; }
+    if (!f || !f.on || f === flightRef) { apply(undefined, true); return; }
     flightRef = f; def = d || def;
     startT = 20;   // a new flight: a waiting tip and the start callout may show in its first seconds
     startCalled = false; callStartT = CALL_START_WINDOW;
@@ -570,7 +646,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     });
     // crashes with the assist off (the setting, not a hand-flown mission) → the suggestion after CRASH_CALL_AFTER
     f.on('crash', () => { tdAt = -1; if (!settingOn() && !manualMission()) crashes++; });
-    apply();
+    apply(undefined, true);
   }
 
   function setText(node, value, key) {
@@ -593,14 +669,14 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     for (let s = from; s >= 0 && n < 18; s -= 500) {
       const along = s + 300;                                  // metres before the aim point
       const x = rw.aimX - rw.dx * along, z = rw.aimZ - rw.dz * along;
-      const y = rw.elevation + along * Math.tan(3 * Math.PI / 180);
+      const y = rw.elevation + along * rw.gsTan;            // the end's glide path (3° unless its data says otherwise)
       // a gate: 60 m wide, 30 m tall, square to the final
       const hw = 30, hh = 15;
       let seg = '', ok = true;
       for (let c = 0; c < 5; c++) {
         const sx = c === 1 || c === 2 ? 1 : -1, sy = c === 2 || c === 3 ? 1 : -1;
         P.set(x + -rw.dz * hw * sx, y + hh * sy, z + rw.dx * hw * sx).project(cam);
-        if (P.z > 1 || P.z < -1) { ok = false; break; }
+        if (P.z > 1 || P.z < (cam.reversedDepth ? 0 : -1)) { ok = false; break; }   // (?depth=rz: NDC z 1 at near, 0 at far)
         pts[c * 2] = (P.x * 0.5 + 0.5) * W; pts[c * 2 + 1] = (-P.y * 0.5 + 0.5) * H;
       }
       if (!ok) continue;
@@ -666,7 +742,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     chipT = showChip ? chipT + dt : 0;
     if (!callKind && chipT > 1.5 && !tipOn && !chipAsk && (callCheckT -= dt) <= 0) {
       callCheckT = 0.5;
-      if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial) {
+      if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial && !(input?.touchMode && info.view === 'cockpit')) {
         openCall('start', setOn ? 'Destekli uçuşu buradan açıp kapatabilirsin' : 'Zorlanırsan destekli uçuşu buradan açabilirsin', START_CALL_S);
       } else if (!setOn && crashes >= CRASH_CALL_AFTER && !stats.hc && !f.crashed) {
         openCall('crash', `Destekli uçuş kalkış ve inişte yardım eder, açmak için ${device === 'touch' ? 'dokun' : 'tıkla'}`, CRASH_CALL_S);
@@ -705,22 +781,39 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       return;
     }
     if (hide) return;
+    const dock = info.view === 'cockpit' && f.spec?.id === 'b737';
+    if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
+    // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
+    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    const route = !heli && !info.tutorial && f.nav?.route;
+    const target = route?.hasActive ? route.approach?.name || '' : '';
+    if (target !== routeTarget) {
+      routeTarget = target; routeCueT = 0; lastCue = null;
+      btn.textContent = target ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
+    }
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep) cueId = ''; }
+    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target) cueId = ''; }
+    if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
+      routeCueT += dt;
+      cueId = 'route';
+    }
     if (cueId !== lastCue) {
       lastCue = cueId;
-      if (cueId && CUES[cueId]) { richText(cueTxt, CUES[cueId](k)); cue.classList.add('on'); } else cue.classList.remove('on');
+      if (cueId && CUES[cueId]) {
+        cueBadge.textContent = cueId === 'route' ? 'ROTA' : 'DESTEK';
+        toggle(cue, 'route', cueId === 'route');
+        richText(cueTxt, CUES[cueId](k, target));
+        cue.classList.add('on');
+      } else cue.classList.remove('on');
     }
     // ---- protection line
     const pr = a.prot && PROT[a.prot] ? PROT[a.prot] : '';
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
-    // ---- "İNİŞE GEÇ" button: airborne, no approach, not the autopilot
-    // (helicopter: also over the hover hold, which the assisted landing uses itself)
-    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
     if (showBtn !== btnOn) { btnOn = showBtn; toggle(btn, 'on', showBtn); }
     const pulse = showBtn && (info.tutorialStep === 'app' || lastCue === 'approach');
     if (pulse !== btnPulse) { btnPulse = pulse; toggle(btn, 'pulse', pulse); }
@@ -740,7 +833,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
@@ -762,7 +855,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
 
   return {
     attach, update, requestApproach,
-    reset() { tdAt = -1; lastCue = null; appCueT = 0; },
+    reset() { tdAt = -1; lastCue = null; appCueT = routeCueT = 0; },
     get on() { const a = assist(); return !!(a && a.on); },
     get wanted() { return wanted; },
     debug() {

@@ -7,13 +7,14 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { GPU_ARGS, arg, save, BASE } from './lib.mjs';
+import { newSilentPage } from '../qa/silent-page.mjs';
 const files = process.argv.slice(2).filter((a) => a.endsWith('.glb'));
 const base = arg('--base', BASE);
 const reps = Number(arg('--reps', 5));
 const cpu = Number(arg('--cpu', 1));
 const probe = fs.readFileSync(new URL('./probe.js', import.meta.url), 'utf8');
 const browser = await chromium.launch({ args: GPU_ARGS });
-const page = await browser.newPage();
+const page = await newSilentPage(browser);
 await page.addInitScript(({ probe }) => { window.__PERF_CFG = { gl: 'mem' }; (0, eval)(probe); }, { probe });
 if (cpu > 1) { const c = await page.context().newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: cpu }); }
 page.on('pageerror', (e) => console.error('pageerror', e.message));

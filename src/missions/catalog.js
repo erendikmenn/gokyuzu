@@ -398,7 +398,8 @@ const catalogs = {};
  */
 export function loadMissionCatalog(map = 'sf', runways = null) {
   if (map === 'sf') return Promise.resolve(SF_CATALOG);
-  if (!/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
+  // Türkiye uses the free-flight route planner. No separate scored missions to request.
+  if (map === 'tr' || !/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
     catalogs[map] = import(`./${map}/catalog.js`)
       .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))
@@ -407,5 +408,10 @@ export function loadMissionCatalog(map = 'sf', runways = null) {
   return runways ? catalogs[map].then((c) => { if (c && c.useRunways) c.useRunways(runways); return c; }) : catalogs[map];
 }
 
-export const AIRCRAFT_SHORT = { f16: 'F-16C', f22: 'F-22A', a320neo: 'A320neo', b737: '737-800', uh60: 'UH-60M' };
+export const AIRCRAFT_SHORT = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', a320neo: 'A320neo', b737: '737-800', uh60: 'UH-60M', kaan: 'KAAN', f35: 'F-35A', f4: 'F-4E 2020' };
+// display liveries on the boards (a score's optional `lv`, infra/leaderboard rules.liveries): the team's name instead of
+// the aircraft's
+export const LIVERY_SHORT = { soloturk: 'SoloTürk', turkishstars: 'Türk Yıldızları' };
+/** Board label of a score's aircraft: its display livery's team name (SoloTürk), else the aircraft's short name. */
+export const acLabel = (ac, lv) => (lv && LIVERY_SHORT[lv]) || AIRCRAFT_SHORT[ac] || ac || '';
 export const LEVEL_LABEL = ['', 'Kolay', 'Orta', 'Zor'];

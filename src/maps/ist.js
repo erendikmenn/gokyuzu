@@ -11,7 +11,10 @@ import { sceneSVG, lineSVG } from './ist-art.js';
 export const utm = createUtm('EPSG:32635');
 
 const rad = (d) => d * Math.PI / 180;
-const TAN3 = Math.tan(rad(3));
+/** Glide path of a runways.json end (deg): its `glideslope` when a number in 2.5..4.5, else 3°. The rule of
+ *  src/flight/fixedwing-autopilot.js endGlideslopeDeg, repeated here (this chunk takes no engine imports). */
+const endGsDeg = (e) => (e && Number.isFinite(e.glideslope) && e.glideslope >= 2.5 && e.glideslope <= 4.5 ? e.glideslope : 3);
+const AIM = 300;   // m past the landing threshold: the aim point of runwayEnds() / src/missions/util.js resolveStart
 
 /** Runway spawns: the first ident found per entry (data/ist/runways.json names, e.g. "LTFM 35L"). */
 const RUNWAY_STARTS = [
@@ -50,9 +53,12 @@ export function buildSpawns(runways) {
   for (const f of FINALS) {
     const ident = f.idents.find((i) => ends.has(`${f.icao} ${i}`));
     const e = ident ? ends.get(`${f.icao} ${ident}`) : null;
-    const t = e ? { ident, x: e.x, z: e.z, h: e.headingTrue, elev: e.elev } : f.fb;
-    const h = rad(t.h), d = 9000;
-    list.push({ id: f.id, name: f.name.replace('{rw}', t.ident), x: t.x - Math.sin(h) * d, z: t.z + Math.cos(h) * d, heading: h, altitude: Math.round(t.elev + d * TAN3), airborne: true, final: true });
+    const t = e ? { ident, x: e.x, z: e.z, h: e.headingTrue, elev: e.elev, disp: e.displaced > 0 ? e.displaced : 0, gs: endGsDeg(e) } : { ...f.fb, disp: 0, gs: 3 };
+    // d m before the landing threshold (displaced included), on the end's own glide path through the aim point 300 m
+    // past it: the ILS starts centred (as src/missions/util.js resolveStart)
+    const h = rad(t.h), d = 9000, before = d - t.disp;
+    list.push({ id: f.id, name: f.name.replace('{rw}', t.ident), x: t.x - Math.sin(h) * before, z: t.z + Math.cos(h) * before, heading: h,
+      altitude: Math.round(t.elev + (d + AIM) * Math.tan(rad(t.gs))), airborne: true, final: true });
   }
   // helicopters start in a hover (speed 0; fixed wing aircraft fly it at their airborne start speed)
   list.push({ id: 'IST-HOVER-GALATA', name: 'Havada · Galata Kulesi önünde askıda (helikopter, 180 m)', x: -150, z: 750, heading: rad(10), altitude: 180, airborne: true, hover: true });
@@ -117,7 +123,7 @@ export const MAP = {
   sceneSVG, lineSVG,            // menu background / loading-screen art (src/maps/ist-art.js)
   mapImage: 'ist-map',         // src/ui/assets/ist-map.jpg + .json (src/ui/tools/bake_ist_map.py)
   declination: 6.2,            // magnetic declination (° E), when runways.json has none
-  defaultSpawns: { f16: 'LTBA-05', f22: 'LTBA-05', a320neo: 'LTFM-35L', b737: 'LTFM-34L', uh60: 'IST-HOVER-GALATA' },
+  defaultSpawns: { f16: 'LTBA-05', f22: 'LTBA-05', nf5: 'IST-AIR-BOGAZ', a320neo: 'LTFM-35L', b737: 'LTFM-34L', uh60: 'IST-HOVER-GALATA', kaan: 'LTBA-05', f35: 'LTBA-05', f4: 'LTBA-05' },
   shareTitle: 'İstanbul uçuş simülatörü',
   // Künye rows (src/ui/panels.js openCredits); the Copernicus DEM and Sentinel notices are the licences' own wording
   creditsLine: 'Harita verisi © OpenStreetMap katkıcıları (ODbL) · Overture Maps Foundation · Copernicus Sentinel verisi (2026) · Copernicus DEM © DLR e.V. / Airbus DS · EMODnet Batimetri (CC BY 4.0) · Three.js (MIT) · B612 font (OFL)',

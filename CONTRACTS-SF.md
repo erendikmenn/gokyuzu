@@ -228,6 +228,9 @@ type Action = 'gear' | 'flapsDown' | 'flapsUp' | 'speedbrake' | 'reverser' | 'ca
 ```
 The lead routes actions: aircraft-system actions (`gear` … `autopilot`) go to `flight.command(action)` (implement this
 method too), UI actions go to the UI. Fighters: afterburner = throttle above `spec.abDetent` (e.g. 0.9).
+Model-only action `unlimitedFuel` (JS and the Rust core: `Action::UnlimitedFuel` / `HAction::UnlimitedFuel`, appended):
+no fuel burn until the next `reset` (fuel and mass stay; fuel flow is still reported); returns `true`. main.js sends it
+through `FlightView.setUnlimitedFuel(on)` (src/sim/view.js), which sends it again after every reset.
 
 Specs (`spec.js`, default export) carry everything the physics needs — real published data where available (masses,
 wing area, span, thrust incl. AB, max speeds, stall speeds per flap setting, gear geometry defaults used when the rig
@@ -236,7 +239,7 @@ provides no contacts) plus `id`, `category: 'fighter'|'airliner'|'helicopter'`, 
 
 ### 6.4 Avionics (AV: `src/avionics/index.js`)
 ```js
-export function createDisplay(type: string, opts?: { size?: number }): Display
+export function createDisplay(type: string, opts?: { size?: number, maxSize?: number }): Display
 interface Display { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; update(dt, flight, world, urgent?): void; }
 // types: 'a320.pfd','a320.nd','a320.ewd','a320.sd','a320.isis', 'b737.pfd','b737.nd','b737.eicas','b737.cdu',
 //        'f16.hud','f16.mfd.left','f16.mfd.right','f16.ded','f16.rwr', 'f22.hud','f22.ufd','f22.pmfd','f22.smfd',
@@ -263,6 +266,10 @@ All sounds are generated offline by scripts in `tools/audio/` (numpy synthesis �
 ### 6.6 UI (UI: `src/ui/*`; `src/ui/index.js` must export all four factories — split into more files as you like)
 ```js
 export function createMenu(container, { aircraft /* registry entries */, spawns /* src/app/spawns.js list */ }): Promise<{ aircraftId, spawnId }>
+// (free flight also returns map, livery, night and fuel: 'real' | 'unlimited' — the "Yakıt" setting, gokyuzu-sf.menu.fuel;
+//  a mission result carries mission instead and always flies with real fuel, so does a challenge start from the menu
+//  (Günün inişi, Haftanın görevi); with unlimited fuel src/missions/ff-runtime.js runs no challenge: no personal best,
+//  nothing submitted, its panel says "Sınırsız yakıt: skor kaydedilmez")
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
 export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
 // (the HUD is created before the world exists: take the world from info.world on update; build the minimap lazily)
@@ -337,7 +344,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
 
 - `src/core/telemetry.js` sends GET beacons to `_e?t=<type>&s=<random page session id>&…` on the game's own origin: `open`
   (page opened: screen, quality, GPU name, language), `fly` (aircraft, spawn, load seconds `lt`, pre-warm seconds `pw` = the shader links / first uploads behind the loading screen), `hb` (one per active flight
-  minute: fps, pixel ratio, view; `lp` = 1 while the browser runs requestAnimationFrame at ~30 Hz: Low Power Mode / thermal; `zm` = 1 when the page is zoomed in), `err` (≤ 5 per page), `end`. No cookies, no stored id, nothing personal. Off on localhost
+  minute: fps, pixel ratio, view; `lp` = 1 while the browser runs requestAnimationFrame at ~30 Hz: Low Power Mode / thermal; `zm` = 1 when the page is zoomed in), `err` (≤ 5 per page; `e` text, `f` file:line, `x=foreign` for code that is not the game's: another origin, an extension, or an in-app browser's code inside the page, which has no inline code of its own; `k=rej` for an unhandled rejection), `end`. No cookies, no stored id, nothing personal. Off on localhost
   (unless `?telemetry=1`), with `?telemetry=0` and under Do Not Track / Global Privacy Control.
   - Every beacon carries the build version `v`. Events raised before `startTelemetry()` knows it (the dead-page report at
     module load, the start gate `gate`, the software-renderer notice) are queued and sent with it (after 15 s or at
@@ -359,8 +366,102 @@ Players keep files in their browser cache, so every asset URL carries a content 
     read nor written under DNT / GPC. The report builds cohorts from `d0=0, vd=1` (D1: `d0=1, vd=1`; D7: `d0=7, vd=1`;
     first return within 7 days: `vn=2, d0` 1–7).
   - `dead` (the previous page of this tab died in flight): `prev`, `after` (s), `nav`, `pv` / `pq` (the dead page's
-    version / preset), `wd` = 1 when the browser discarded the tab itself, `dc`, and `v` (this page's version).
+    version / preset), `wd` = 1 when the browser discarded the tab itself, `bg` = 1 when the page was in the background, `dc`, and `v` (this page's version).
   - `gfx` `ev=sw`: the software-renderer notice was shown (src/core/gpu-guard.js).
+  - `end` also carries `hid` (seconds the page was hidden), `cam` (the camera used longest) and, for a flight that began on
+    the ground and never left it, `gt` (seconds there) and `thr` (the highest throttle it saw, 0 / 25 / 50 / 75 / 100 %).
+    `ts` / `tsec` = the tutorial step the page was left at and the seconds spent on it.
+    `mo` = what the page was doing: menu · load · card (briefing / result) · fly · pause · map · crash.
+  - `ld`: the page was left while a flight loaded: `ph` world · aircraft · warm, `sec` waited, `hid` = 1 in the background.
+  - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
+    (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart.
+  - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off), `ac`; `off` adds `why` (pilot ·
+    limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
+    `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).
+  - `refuel` (src/refuel/runtime.js): `st` start · contact (the first of a refuelling) · end, `ac`, `sec` since the call, `as` 1 =
+    the assisted pilot flew (end: the whole way), end also `why` full · quit · far · crash · ground · restart · other, `cn`
+    contacts, `lo` contacts lost.
+  - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
+  - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
+    switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
+    frame once the flight is ready (flight / cruise / parked count; other modes reset the interval, so does a hidden tab),
+    `perf.gpuBegin(mode)` / `perf.gpuEnd()` around `renderer.render`, and `perf.mark('world' | 'aircraft')` while loading.
+    No allocation per frame (typed-array grids, doubles in a Float64Array, integer counters). GPU ms:
+    EXT_disjoint_timer_query_webgl2 on 1 flight frame in 31 (odd: the far shadow cascade is drawn every second frame), at
+    most one query in flight, read back on later frames, never waited for, dropped after 120 polls; the timer is a
+    small interface (`begin / end / poll / busy / kind`) that a WebGPU timestamp-query timer can implement (step 4).
+    Histograms are fixed grids sent as dot-separated bin counts with the trailing empty bins left out (`fh=0.0.3453.0.0.0.3`);
+    the report sums them (frame-weighted, additive in the day records) and interpolates percentiles. Grid upper edges
+    (the last bin is everything above; the report has the same lists): frame interval `FRAME_EDGES` 8 12 17 20 25 30 34 40
+    50 67 100 150 250 500 ms; CPU / GPU `CPU_EDGES` 0.5 1 2 3 4 6 8 12 16 25 33 50 100 ms; interval / target `RATIO_EDGES`
+    1.35 1.75 2.5 4 (1.35: 144 Hz pacing alternates 20.8 / 16.7 ms = 1.25, on time). Every value is bucketed or rounded; no raw strings beyond `open`'s GPU label, no limits, no screen size.
+
+    | beacon | key | meaning |
+    |---|---|---|
+    | `hb` | `fh` | frame interval grid, drawn frames in **flight** mode (cruise and parked draw slower on purpose) |
+    | | `fr` | interval / target grid (target = the pacer's frame rate for the mode, else the display interval), flight + cruise |
+    | | `hs` `hr` `hg` | flight frames: grids of simulate ms (frame start → render start, frames with a simulation step), render-submit ms (`renderer.render` on the main thread), GPU ms (timer query; absent without the extension) |
+    | | `sm` `rm` | mean simulate / render-submit ms (2 decimals) |
+    | | `j50` `j100` | flight frames ≥ 50 / ≥ 100 ms (< 1 s) |
+    | | `fz` `fzm` | freezes: flight intervals of 1–60 s (in no grid; longer = a sleeping computer), the longest as 1 / 2 / 5 / 10 s |
+    | | `sc` `sl` | flight frames / late ones (> 1.35 × target) by scene `ground.low.high.deckGround.deckAir`: outside view on the ground, below 600 m, above; cockpit on the ground, airborne |
+    | | `lk` | % of the flight time the pacer held 30 fps because 60 failed |
+    | | `prn` `dof` | lowest pixel ratio of the minute when it is below `pr`; bits: 1 = fewer pixels did not help (scaling given up), 2 = the lighter scene is on |
+    | | `il` | key / button presses in flight whose first picture came late: 100–200 · 200–500 · > 500 ms (Event Timing; absent where unsupported or none) |
+    | | `jc` | causes of the ≥ 50 ms frames `compile.upload.unknown.sim.render.task.gpu`: the frame before compiled a program / uploaded ≥ 1 MB / unknown / its simulation or its render took half the interval / a long task outside the loop / nothing on the main thread (GPU, compositor). The last two need Long Tasks (Chromium); an eighth, `gap`, stands for both in browsers without them (Safari, Firefox): the frame loop had ended and the next frame came late. A long frame whose loop took half the interval counts for the larger of simulation and render. Builds before 22 Dec 2026 send the first three only (third = neither), those before 23 Dec no `gap` (third there) |
+    | | `pm` `p9` | where the simulate time goes: mean and 95th percentile, tenths of a ms, of `physics.world.panels.ui.rest`: flight model and its snapshot; terrain, city, airports, sky; cockpit displays (also those drawn between two frames); HUD, map, mission, touch controls, sound; the rest (camera, aircraft parts, effects). main.js calls `perf.lap(k)` between them |
+    | | `jp` | the ≥ 50 ms frames of cause `sim` by the part that took longest (same order) |
+    | | `pf` `pj` | flight frames / those ≥ 50 ms by the place under the aircraft, `city.water.airport.country` (src/core/place-kind.js, asked once a second): dense city (a km² with 700 buildings or one of 100 m), water within 800 m, below 1000 m within 3 km of a runway; no coordinate, no name |
+    | | `gb` | not frame-loop bound: interval > 1.5 × target while the previous frame's loop work was < 0.5 × target (GPU / compositor, or main-thread work outside the loop: GC, workers' messages) |
+    | | `md` | seconds of drawn frames per mode `flight.cruise.parked` |
+    | | `dcl` `tri` | mean draw calls / triangles (thousands) per drawn flight frame (`renderer.info.render`) |
+    | | `prg` `pc` `geo` `tx` | programs, programs compiled since the last hb, geometries, textures (`renderer.info`) |
+    | | `ub` | MB of net growth of the GPU allocations over the minute's frames (src/core/gpu-meter.js; a frame that frees as much as it uploads counts 0) |
+    | | `gm` `hp` | GPU memory estimate (gpu-meter) / JS heap (`performance.memory`, Chromium) in MB, rounded to 10 |
+    | | `gs` | what `gm` is made of, `textures.vertices.targets` in MB, each rounded to 10 (targets: shadow maps, buffers of the passes, the canvas) |
+    | | `sq` | streaming queues at the hb `terrain.city` (terrain pending + in flight, city queued + loading) |
+    | | `cp` | compute pressure updates in the minute `nominal.fair.serious.critical` (PressureObserver 'cpu', 2 s; where available) |
+    | | `prc` | pixel-ratio changes (dynamic resolution, quality) |
+    | | `q` `sw` `mpx` `hz` | covariates: preset, shadows on, drawing buffer megapixels 1 / 2 / 4 / 8 / 8+ (coarse: with `pr` it must not give the window size), display refresh rounded to 30/48/60/75/90/100/120/144/165/240 |
+    | `pl` | — | once per page, 35 s after its first flight frame (or at pagehide if shorter) |
+    | | `te` | the texture encoder (src/core/gpu-bc.js): family `b` (BC, desktops) / `a` (ASTC, phones and tablets), then `k` = works, `f` = failed its test, both with the ms until that was known (rounded to 100), `w` = the flight stopped waiting for its programs, `l` = left out because an earlier page of this tab lost its picture over it |
+    | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
+    | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
+    | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
+    | | `cpu` | how fast the main thread is, 1–5: < 10 / 20 / 40 / 70 % of an Apple M4, else 5 (src/core/cpu-class.js; ~4 ms of fixed work behind the loading screen, once per page). Tells old iPhones from new ones: all of them call themselves "Apple GPU" |
+    | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |
+    | | `q` `gk` | preset, GPU timer kind `gl` (EXT_disjoint_timer_query_webgl2) / `wg` (WebGPU timestamp queries, node path) / `none` |
+    | `dev` | — | once per page after loading (menu: 15 s after opening; flight: after `pl`, outside the first-30-s window; flights shorter than 35 s send none), in an idle callback |
+    | | `wg` | `navigator.gpu` present 1 / 0 |
+    | | `wa` `wfl` | `requestAdapter()` (no powerPreference: must not wake a hybrid laptop's discrete GPU): 1 adapter, 0 none, `e` threw / > 2 s; `wfl` = 1 only a `featureLevel: 'compatibility'` adapter |
+    | | `wv` `war` | adapter vendor from a fixed list (amd, nvidia, intel, apple, qualcomm, arm, imagination, microsoft, google, mesa, samsung, broadcom; else `other`), architecture if a known family name (rdna-3, ampere, gen-12lp, metal-3 …; else `other`) |
+    | | `wfb` | fallback (software) adapter |
+    | | `wf` | features: `t` timestamp-query, `b` texture-compression-bc, `e` -etc2, `a` -astc, `h` shader-f16, `f` float32-filterable, `s` subgroups, `d` dual-source-blending, `r` rg11b10ufloat-renderable |
+    | | `wcf` | preferred canvas format `b` bgra8unorm / `r` rgba8unorm |
+    | | `wd` | desktops only: `requestDevice()` succeeded within 3 s 1 / 0 (destroyed at once) |
+    | | `mt` `ct` | WebGL max texture size 4 / 8 / 16 (k), compressed formats `b` s3tc `p` bptc `r` rgtc `e` etc `a` astc `v` pvrtc |
+    | | `tq` `psc` `cbf` `cc` | EXT_disjoint_timer_query_webgl2, KHR_parallel_shader_compile, EXT_color_buffer_float, EXT_clip_control (reversed z, src/core/float-depth-target.js, needs it) (1 / 0) |
+    | | `hc` `dm` | hardwareConcurrency 2 / 4 / 8 / 9+, deviceMemory 2 / 4 / 8 (GB) |
+    | | `net` `sd` `dl` | connection effectiveType, saveData 1, downlink `<1` / `1-10` / `10+` Mbit/s |
+    | | `coi` `pso` `gk` | crossOriginIsolated 1, PressureObserver available 1 / 0, GPU timer kind |
+    | | `rb` `dz` | renderer backend `gl` WebGLRenderer (index.html) / `wg` WebGPURenderer on WebGPU / `wl` WebGPURenderer on its WebGL2 backend (node path, gpu.html); depth buffer `l` logarithmic / `r` reversed-Z / `s` standard (src/core/renderer-backend.js). On the node path the program counts (`prg` `pc` `pg` `p0`) count shader modules (vertex and fragment apart), not linked programs; with `rb=wg` there are no `ct` `tq` `psc` `cbf` `cc`, `mt` comes from the device limits, `gm` / `ub` from three's own allocation counters (not comparable with the WebGL meter) and `hg` is the sum of the frame's render-pass durations |
+
+    Context losses are counted from `gfx` `ev=lost` (also `restored` / `render`), which carries what happened in the ten seconds before
+    (src/core/loss-context.js): `wb` bits 1 page in the background or just back, 2 size or orientation, 4 quality, 8 pixel ratio;
+    `wh` seconds it was in the background (0 / 10 / 60 / 600, floor; only with bit 1); `wu` MB newly allocated on the card (0 / 10 / 50 /
+    200, floor); `wp` shader programs built (0 / 1 / 5 / 20, floor); `ws` seconds the page stood still right before (0 / 2 / 5 / 12, floor; Safari ends its graphics process after 15 s without an answer: 12 = a slow or busy card, no lasting quality limit then); `wl` where the game was: `menu`, loading `world` / `aircraft` / `warm`
+    (`load` with the performance fields off), `first` ten seconds of flight, `swap` the full aircraft replacing its stand-in, `fly`; iPhones and iPads: `sv` Safari's version (`27.2`; `old` before 18, `c` another browser,
+    `w` a page inside an app) and `sf` the long side of an iPad's screen (1024 / 1080 / 1112 / 1133 / 1180 / 1194 / 1210 / 1366 / 1376, 0 another). `up` minutes since
+    the page opened (0.01 steps in the first one). `ev=restored` `gp` 1 the browser's whole graphics process had gone (its 2D canvases are empty) / 0 only the game's context. A `lost` with `next` = its own `q` came
+    back at the same quality: taken in the background (`wb` bit 1; the page waits for the player) or in the menu with nothing loaded (`wl=menu`, no bit 1). Nothing is lowered then (the fourth within 30 min is; with
+    site data blocked, where nobody can count, every one is). The way back is in the address (`resume=1`, `gfx=1`, `quality`, `pr`; `gfx=1` marks them as ours) and leaves it once the flight is on; the lasting limit is
+    localStorage `gokyuzu.gpuCap` (`v: 2`, since 23 Dec 2026: on phones and tablets the older ones, set by losses in the background too, are not read).
+    The game's own page changes go through `goTo` (src/core/leave.js), which replaces the page: one left by a link is kept whole by Safari, with everything it has on the card. The page starts again once the browser has given the context back, or after six seconds in front of the player: `ev=reload` `bk` 1 = it was back, 0 = it was not. `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
+    the loss (sessionStorage `gokyuzu.loss`, a time only, removed when read); a loss without one = the player did not come back.
+    Beacon size in a real flight: hb 490 B, pl ≈ 135 B, dev ≈ 165 B;
+    worst case hb 1029 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame
+    (Apple M4 Max, Chromium, an upper bound incl. the measuring wrapper; target 50 µs); the GPU side of the timer query
+    and the one-off adapter / device request are not in that figure; Safari / Firefox and low-end phones unmeasured.
 - CloudFront: the `/_e` behaviour runs the CloudFront Function `gokyuzu-beacon` (204 at the edge, uncached); standard access
   logs of both distributions go to `s3://<S3_BUCKET_LOGS>/<target>/` (deleted after 30 days; bucket and distribution ids
   come from the local deploy config, `tools/deploy/deploy.env.example`).
@@ -371,6 +472,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   "Görevler (görev modu)", "Serbest uçuş görevleri", "Sıralama tablosu", a funnel (flew → opened the panel or the menu
   tab → tried ≥ 1 → completed ≥ 1, the landing entry left out); `--hourly` prints the hour-by-hour table (Türkiye time)
   with the columns görev / ffc / tamam (people who started a mission / opened the panel / completed one).
+  "Telefon ve tablet": chip family × preset, minute of the flight, parts of the step, processor class, long frames by place, what
+  came before a graphics loss (groups of fewer than 5 people are left out). `--compare OLD NEW` (parts of two versions, e.g. commits):
+  the same figures of both builds side by side per device class · GPU family · preset, and over all of them with equal weights.
   "Platformlar": per browser / system and per system · GPU family: share of pages reaching a flight, load time p50 / p90,
   heartbeat fps against the cap, pixel ratio p50, dead pages, graphics events, own errors, and the visitors whose browser
   sends no beacon. "Uygulama içi tarayıcı": pages opened in each app's webview and the share that flew, the banner's
@@ -380,7 +484,14 @@ Players keep files in their browser cache, so every asset URL carries a content 
   take-off / landing / crash funnel per assist state and device; "Açma / kapatma (çip)": the chip tapped while on →
   "Kapat" / kept (why), tapped while off → on, and the people who switched it in Ayarlar instead; "Hatırlatmalar": the
   start callouts (seen with the assist on / off) and the suggestion after two crashes → the same page's chip switches.
-  `--field KEY` lists any beacon field's values per event type (e.g. `as`). "Ayarlar" (from `set`): people who mute, lower a
+  `--field KEY` lists any beacon field's values per event type (e.g. `as`). "Performans" (performance fields): per device
+  class (`open` dc: phones / tablets by system, desktops by GPU tier) frame interval p50 / p95 / p99, late frames against
+  the target, ≥ 50 / ≥ 100 ms frames per minute, GPU-bound share, simulate / render / GPU ms, draw calls, triangles, GPU
+  and heap MB, pressure, context losses per 100 flights; load stages and long-frame causes; WebGPU readiness by system ·
+  GPU family; battery / network / device facts. Dashboard (`--json`): Toplam `perf_device`, `perf_frames`, `perf_load`,
+  `webgpu`, Günlük `perf_daily`, from the day records' `perf` (per class: summed grids, counters, scalar fields binned on
+  the report's `VALUE_EDGES`) and `wg` (WebGPU flag counts per system · GPU family); records written before the fields
+  have neither (the tables start with the first build that sends them). "Ayarlar" (from `set`): people who mute, lower a
   volume (below its default bucket), zero the master volume, turn off assisted flight, reduce or turn off the spoken
   alerts, the alert chimes or the HUD warning texts, reduce flashing, and the settings changed most.
 - Gameplay events (`trackEvent(type, data)`, ≤ 40 per type and page; data keys never `t s n m v`, values short codes and
@@ -388,7 +499,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   the outcomes:
   | type | st | fields |
   |---|---|---|
-  | `mission` | brief · start · done · fail · quit · retry · next · menu | `id`; brief: `via` (menu, daily, link, ff = "Görev olarak oyna", next = "Sonraki görev"), `ac`, `d`=1 daily; start: `ac`, `run` (attempt on the page), `d`; done/fail: `stars`, `score`, `sec`, `why`; quit: `sec`, `why`; retry: `ok`; next: `to`; menu: `ph` (brief, result) |
+  | `mission` | brief · start · done · fail · quit · retry · next · menu | `id`; brief: `via` (menu, daily, link, ff = "Görev olarak oyna", next = "Sonraki görev"), `ac`, `d`=1 daily; start: `ac`, `run` (attempt on the page), `d`; done/fail: `stars`, `score`, `sec`, `as`=1 an assisted run; fail: `why` (time, bounds, crash, water, offrw, wrongrw, hard, padout, ground, deponly, ditch, corridor, obj = other; passed by the objective, not read from the message), `oi` (index of the objective active at the fail); quit: `sec`, `why`; retry: `ok`; next: `to`; menu: `ph` (brief, result) |
   | `mmenu` | open · daily · weekly · dland · detail | open: `via` (tab, daily, weekly); daily: `id` (the day's mission); weekly: `id` (the week's pick); dland (the day's landing card); detail: `id` (once per mission and page) |
   | `ffp` | open · track · untrack · play · final | open: `src` (key, tab, card = the compact result card, auto = a result / crash opened it); track, untrack, play: `id`; final: `id` ("Son yaklaşmaya git" on lseries / dland) |
   | `ffc` | start · done · fail · cancel · drop | `id` (bridge, lowpass, baytour, climb, alcatraz, land, eng, flameout, ditch, autorot, lseries = İniş serisi, dland = Günün inişi; other maps: their ids, `mp` tells the map), `ac`; done: `score`, `stars`, `sec`, `as`=1 a landing with assisted flight or on the autopilot (its entries go to the "Destekli" lists); cancel/drop: `sec`; drop: `why` (time, gap, far, landed, broken = a landing series broken) |
@@ -399,10 +510,35 @@ Players keep files in their browser cache, so every asset URL carries a content 
   | `news` | show · close | the "Yenilikler" card: show: `id` (newest changelog entry), `c` (entries shown) |
   | `inst` | show · accept · dismiss · later · installed · app | "Ana ekrana ekle": show: `p` (android = the browser's install prompt, ios = the how-to, which also says that the iOS home-screen app starts with its own empty storage), `via` (mission, land); accept / dismiss: the browser dialog's answer; later: "Şimdi değil" / "Tamam"; installed: the browser's appinstalled event; app: a phone / tablet page opened from the home screen (`p` ios / android, `first` = 1 on the app's first page; iOS has no appinstalled) |
   | `assist` | app · tip · chip · off · keep · on · hint | assisted flight (src/ui/assist-hud.js), `ac`: app = an assisted approach ("İnişe geç") started, `via` (button, gear = the gear lowered near a runway); tip = the one-time tip after assisted landings shown (it points at the chip), `lc` (assisted landings so far); the "DESTEKLİ UÇUŞ" chip on the flight screen (every flight but a hand-flown mission) switches the setting as Ayarlar does (patchSettings; the `set` k=assist beacon follows, v2=0 off / 1 on): chip = tapped while on (the question "Destekli uçuşu kapat?" opens); off = "Kapat" confirmed, `via` = chip; keep = not turned off, `via` = cancel (Vazgeç) · tap (a second tap on the chip) · timeout (4 s) · hide (the chip hid: pause, map, a card) · off (turned off elsewhere meanwhile); on = tapped while off, turned on at once, `via` = chip; hint = a callout pointing at the chip shown, `k` = start (at a flight's start, a player's first 3 flights) · crash (once per browser, after two crashes in a page with the assist off; a suggestion only, nothing switches), `as` = the assist state then. Assisted-flight state on other beacons: `as` = 1 on / 0 off on `fly`, `end`, `takeoff`, `land`, `crash` (on = the assist was on at any moment since the last take-off); `land` also `aa`=1 when "İnişe geç" flew the approach |
-  | `set` | — | a setting changed (src/ui/settings-live.js; one beacon per changed setting, sent when the values have settled 1.5 s after the last change, so a slider drag is one beacon): `k` = `master` · `engine` · `voice` · `atc` · `ambient` with `v2` 0 · 25 · 50 · 75 · 100 (volume bucket); `mute` · `assist` · `chime` · `hudwarn` · `calm` (reduced flashing) · `tut` · `inv` · `tilt` · `radio` with `v2` 1 · 0; `valert` (spoken alerts) with `v2` 2 all · 1 critical · 0 off; `quality` · `fps` · `fail` · `hud` with the choice. (`v2`, not `v`: `v` is the envelope's version.) |
+  | `set` | — | a setting changed (src/ui/settings-live.js; one beacon per changed setting, sent when the values have settled 1.5 s after the last change, so a slider drag is one beacon): `k` = `master` · `engine` · `voice` · `atc` · `ambient` with `v2` 0 · 25 · 50 · 75 · 100 (volume bucket); `mute` · `assist` · `chime` · `hudwarn` · `calm` (reduced flashing) · `tut` · `inv` · `tilt` with `v2` 1 · 0; `radio` (the ATC radio) with `v2` 1 on · 2 low · 0 off (1 and 0 as the older on/off switch); `valert` (spoken alerts) with `v2` 2 all · 1 critical · 0 off; `quality` · `fps` · `fail` · `hud` with the choice. (`v2`, not `v`: `v` is the envelope's version.) |
   | `iab` | show · rot | social-app webviews (src/ui/touch-gate.js, src/ui/touch.js): `id` (the app); show: the menu's "Tarayıcıda aç" banner appeared; rot: the portrait prompt of a flight appeared inside the webview (with "Ekran dönmüyorsa … tarayıcıda aç"); `x` = browser (the intent link to the default browser, Android; builds before 28 Sep 2026: chrome, Chrome only) · copy / copyfail (link copied, iOS) · close (the banner); `via` = rot for the prompt's button |
-  | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share |
+  | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share · auto. r=webgl2 within ten minutes of a graphics loss in this tab: `al` = seconds since it (0, 2, 5, 10, 20, 60, 300; the rows of `bucketBack`), and the screen waits and asks the browser for WebGL again every 5 s; x=auto = it got it, `al` seconds after the loss (missing: not known, the clock was changed), and the page starts again by itself (into the saved flight with ?resume=1) |
   Existing: `takeoff`, `land` (`fpm`, `cl`, `tdz`, `st`), `crash`, `tut`, `share` (`id`, `via`), `failure`, `gfx`.
+- Flight summary fields (src/core/flight-stats.js, fed by main.js; added through `setEventExtras(type, fn, 'flight')`):
+  `fly`: `lv` livery, the id in the aircraft's liveries.json (`std` = standard paint, `soloturk`, `turkishstars`; F-16C:
+  `kaplan2016`, `ayyildiz`, `soloturkgri`, `gri`, `kaplan2014`, `kaplan2014mavi`, `atmaca`; F-4E 2020: `panterler`, `50yil`,
+  `ataturk`, `60yil`, `nato70`, `panter`, `kamuflaj`; the report counts an id missing from its `LIVERY_TR` as `other`),
+  `fu` fuel mode `r` real · `u` unlimited, `fm`
+  flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (its take-off /
+  landing / crash beacons are bound there too, tutorial.js track(); the report counts its outcomes, not a second
+  flight, crashed flight, assisted-flight funnel row or hourly flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a
+  mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
+  flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
+  `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
+  cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `crash`: `ph` phase ~2 s
+  before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
+  `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
+  below 60 m descending, or on the ground after a take-off · `app` below 600 m descending with gear or flaps · `clb`
+  > 3 m/s · `crz`), `stw` stall warning in the last 15 s 1 · 0 (fixed wing), `gx` max |g| in the last 15 s while
+  airborne (the helicopter hover from the velocity). A segment (phase, stall, g) starts again at every FlightView reset
+  (`view.resets`: R, the automatic reset, a mission retry, "Son yaklaşmaya git"); the worker host's `resetting` holds the
+  sampling until it has answered. Nothing is measured where the statistics are off. Unknown aircraft ids are folded into
+  `other` in every report table (also records stored before).
+  The report (feature_flights) joins them to the page's `fly`, folds unknown values to fixed lists and clamps numbers;
+  snapshot tables `feat_ac`, `feat_fuel`, `feat_flare`, `feat_smoke`, `feat_crash`, `feat_cockpit` (tab Toplam).
+- Event extras: `setEventExtras(type, fn, owner = 'default')`, one fn per type and owner (a second call replaces it,
+  null removes it); each fn gets the event's own data, the results merge in registration order, the event's own keys
+  always win and a fn that throws adds nothing.
 - Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
   (the last 60 Istanbul days with a finished flight or mission), run0? (the first day of the current run when it began before the kept days), best, land: { cur, best } (runway landings in a row), badges:
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen
@@ -473,9 +609,56 @@ aircraft). Mission mode is unchanged and never builds any of this.
   the reset). The landing entry opens its result only for a new personal best.
 - **Leaderboards**: boards `ff-<id>` (not comparable to missions), all fitting aircraft (entries carry `ac`, shown in the
   table), no daily boards (Günün inişi: daily only); `infra/leaderboard/build_rules.mjs` derives score / time / star
-  rules from `CHALLENGES`. Assisted results go to `as-ff-<id>` (§12 board ids).
-- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac } } }` (`gokyuzu.missions`
-  untouched). **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
+  rules from `CHALLENGES` (scoreMin: the points every completed run gets, `minChallengeScore`). Assisted results go to
+  `as-ff-<id>` (§12 board ids). A retuned challenge (`v: n`) gets the board `ff-<id>-v<n>`; the old board stays
+  readable, archived (no new entries).
+- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, bb?, sb?, lb? } } }`
+  (`gokyuzu.missions` untouched; another map: `gokyuzu.ffc.<map>`). `best` / `ac` / `as`: the lifetime best (every run,
+  any board; older clients write only these and `stars`, the most stars ever). `bb = { best, stars, ac, as? }`: the
+  best run as flown, written with the first completion too (0 points included); stale when an older client raised
+  `best` since (then the record's stars are unknown). `sb = { b, best, stars, ac, as? }`: the best flown for board `b`.
+  "Sıralama" reads the store again and offers `boardOffer` (`submittableBest`): a versioned board `…-v<n>` only its own
+  `sb` (never an older record); an unversioned board the higher of `sb` and the stored best (a tie keeps `sb`; a noted
+  best behind the stored one is replaced by it before the next run, which then must beat it); `sb` noted for another
+  board: nothing; a record without its aircraft: nothing (an older client's 0-point completion kept no `ac`; it is not
+  sent under the aircraft flown now, which may not be the one that flew it — the next completion offers its own run);
+  stars unknown: the fewer of `stars` (the most any run earned) and what the score proves on the board's thresholds
+  (`boardStarsFor`: a threshold board's, a landing-rated board's card thresholds `landingBoardStars`, the same as the
+  shipped rules), a board that rates no score 1★. Both are upper bounds, so this can rate a legacy record above the run
+  that flew it (an older tab's 1820/2★ after a 1800/3★: offered 1820/3★, which the score supports on the card
+  thresholds) — a product decision: the old 1★ undersold every legacy record, and only records an older client wrote
+  are affected. A record outside the board's score rules (`boardScoreRange`, the same formulas as `build_rules.mjs`
+  scoreMin / scoreMax; e.g. a bridge run flown under a looser older formula) is not offered: the server would refuse it.
+  A submission is remembered (`createSubmissions`) by progress key, board, list and score (a better run from
+  another tab is offered again): confirmed ones and those in flight count as sent; a confirmation that names a better
+  server best (`improved: false`, `best.score`) confirms that score too. Confirmed scores and failed payloads are kept
+  across reloads in the store (`submissionStore`: per progress key `sent = { 'board|list': score }` and `unsent =
+  { 'board|list': { k, o, day } }`), so a failed record its list can no longer beat (a tie, the maximum) is still offered; a landing's results that do not
+  open their card go out quietly (`flushBatch`, `quiet`) when they are their own list's best (`lb = { m?, as? }`:
+  `newListBest`, so an assisted landing under a better manual one still goes to the "Destekli" list), and a failed one
+  keeps its payload — and a daily one its day — for "Sıralama" (offered when the stored best is already sent, or when
+  it is that record — the stored one on a tie with more stars; a daily board with nothing to send for today offers an
+  earlier day's failed result for that day, while the leaderboard takes the day: UTC yesterday … tomorrow, as
+  `validate.mjs` checkDay). The lifetime best counts for its own list even when `lb` exists (an older tab raised it). Of two failed runs with the same
+  score the one with more stars is kept; a failed run a confirmed one of its list beats or ties is not. A failure never
+  clears another submission's confirmation. `bb` / `sb` keep the run's time (`sec`): the board's offer and that run's
+  own result are one submission. The board record is the best one the board can take: a record without its aircraft
+  gives way to a tie that has it, one outside the board's rules to a run inside them. A daily challenge's key is its run's day (`resultKey`: `r.day`, the day of the landing's
+  first contact, `card.at`, so a touchdown at 23:59:59 rated after midnight counts for its own day); "Sıralama" reads
+  the day once. A weekly pick is the week the run began in (`runStart`): a series counts for the week of its first
+  touchdown (`r.startedAt`) — begun on Sunday and finished after Monday 00:00 it is Sunday's week's, never Monday's —
+  else its end − its time; a week whose board no longer takes scores (`weekWritable`: the leaderboard writes a week
+  within a day of it) gets no weekly POST, the run's own result stays. The first noted run of an unversioned board seeds `sb` from a stored completion at least as
+  high.
+- **Deploy order** (rules vs client): the leaderboard Lambda's rules (`build_rules.mjs` → `lambda/rules.json`) ship
+  before the client or with it. The rules are strict: a client that submits to a board the live rules lack (a new
+  `ff-<id>-v<n>`, a new challenge) gets `mission` and the result is lost from the board. Archived boards (a retuned
+  challenge's old `ff-<id>`, e.g. ff-ist-kiz-kulesi, ff-ist-yarimada; retuned missions ist-kiz-kulesi, ist-yarimada,
+  ist-heli-tur) stay readable; a tab still open on the old client submitting to them gets `archived` (accepted: the
+  record stays local and goes to the new board only when flown there). The new rules are narrower than the live ones on
+  some boards (e.g. ff-bridge scoreMin 0 → 1000, scoreMax 1981 → 1800): a stored completion outside them is not offered
+  by the new client (`boardScoreRange`); an old client still open would get `score` for it (its record stays local).
+  **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
   climb, Alcatraz (after the hover) and emergencies send `start` first; the bridge and the landing entry are instant
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
   without an event; a rejected take-off re-arms the climb without an event. "Görev olarak oyna" opens

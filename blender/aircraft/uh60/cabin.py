@@ -37,22 +37,22 @@ def troop_seat(A, base, yaw, strut_top=2.12, legs=True):
     """Crashworthy troop seat: tube frame, canvas pan + back, lap belt; two energy-absorbing straps to the ceiling."""
     M = Matrix.Translation(base) @ Matrix.Rotation(yaw, 4, 'Z')
     zp = 0.44
-    A.add('int_canvas', xf(prim_rbox((0.40, 0.38, 0.035), (0, 0.03, zp), r=0.014, n=2), M))
-    A.add('int_canvas', xf(prim_rbox((0.40, 0.035, 0.62), (0, -0.17, zp + 0.37), r=0.014, n=2), M))
-    A.add('int_canvas', xf(prim_rbox((0.30, 0.05, 0.10), (0, -0.15, zp + 0.62), r=0.02, n=2), M))       # head pad
+    A.add('int_canvas', xf(prim_rbox((0.40, 0.38, 0.035), (0, 0.03, zp), r=0.014, n=1), M))
+    A.add('int_canvas', xf(prim_rbox((0.40, 0.035, 0.62), (0, -0.17, zp + 0.37), r=0.014, n=1), M))
+    A.add('int_canvas', xf(prim_rbox((0.30, 0.05, 0.10), (0, -0.15, zp + 0.62), r=0.02, n=1), M))       # head pad
     for sx in (-0.21, 0.21):
-        A.add('int_tube', xf(prim_tube([(sx, 0.23, zp - 0.01), (sx, -0.17, zp - 0.01), (sx, -0.19, zp + 0.72)], 0.012, n=6, cap=False), M))
+        A.add('int_frame', xf(prim_tube([(sx, 0.23, zp - 0.01), (sx, -0.17, zp - 0.01), (sx, -0.19, zp + 0.72)], 0.012, n=6, cap=False), M))
         # black energy-attenuating frame post from the floor track up to the ceiling rail
         A.add('int_frame', xf(prim_tube([(sx, -0.215, 0.0), (sx, -0.215, strut_top - base.z)], 0.017, n=8), M))
         if legs:
-            A.add('int_tube', xf(prim_tube([(sx, 0.18, zp - 0.02), (sx, 0.12, 0.01)], 0.011, n=6, cap=False), M))
-            A.add('int_tube', xf(prim_tube([(sx, -0.15, zp - 0.02), (sx, -0.20, 0.01)], 0.011, n=6, cap=False), M))
+            A.add('int_frame', xf(prim_tube([(sx, 0.18, zp - 0.02), (sx, 0.12, 0.01)], 0.011, n=6, cap=False), M))
+            A.add('int_frame', xf(prim_tube([(sx, -0.15, zp - 0.02), (sx, -0.20, 0.01)], 0.011, n=6, cap=False), M))
         # ceiling strap (webbing) with the energy attenuator buckle
         top = strut_top - base.z
         A.add('int_strap', xf(prim_box((0.035, 0.004, top - zp - 0.72), center=(sx, -0.19, (top + zp + 0.72) / 2)), M))
         A.add('int_metal', xf(prim_box((0.045, 0.012, 0.05), center=(sx, -0.19, zp + 0.90)), M))
-    A.add('int_tube', xf(prim_tube([(-0.21, 0.23, zp - 0.01), (0.21, 0.23, zp - 0.01)], 0.012, n=6), M))
-    A.add('int_tube', xf(prim_tube([(-0.21, -0.19, zp + 0.72), (0.21, -0.19, zp + 0.72)], 0.012, n=6), M))
+    A.add('int_frame', xf(prim_tube([(-0.21, 0.23, zp - 0.01), (0.21, 0.23, zp - 0.01)], 0.012, n=6), M))
+    A.add('int_frame', xf(prim_tube([(-0.21, -0.19, zp + 0.72), (0.21, -0.19, zp + 0.72)], 0.012, n=6), M))
     # lap belt halves + buckle, shoulder strap
     for sx in (-1, 1):
         A.add('int_strap', xf(prim_box((0.17, 0.04, 0.004), center=(sx * 0.10, 0.07, zp + 0.022)), M))
@@ -88,8 +88,9 @@ def band_pts(y, inset, z0, z1, n, z_min=FLOOR_CB + 0.02):
 
 
 # cabin openings (both sides): sliding-door opening and gunner window, with a margin for the blanket edges
-DOOR_Y, DOOR_Z1 = (-0.84, 1.38), 1.97
-GUN_Y, GUN_Z = (1.79, 2.37), (1.23, 1.95)
+DOOR_Y, DOOR_Z1 = (-0.83, 0.79), 1.95
+GUN_Y, GUN_Z = (1.335, 1.965), (1.215, 1.925)
+Y_GUNNER, Y_BENCH_F, Y_BENCH_A = 1.65, 1.06, -1.50        # outboard-facing gunners' seats, aft- and forward-facing benches
 
 
 def _loft_band(A, key, y0, y1, z0, z1, side, n=10, inset=0.075, roof=False):
@@ -113,8 +114,9 @@ def quilt_blankets(A, key='int_quiltpad'):
     """Soundproofing blankets: quilted pads just inside the skin between the frames (walls + ceiling), leaving the
     sliding-door openings and the gunner windows free. Tiling quilt texture via box projection (material)."""
     zf = FLOOR_CB + 0.03
-    bays = [((1.80, 2.315), [(zf, GUN_Z[0])], GUN_Z[1]),        # gunner window bay: wall below the window + roof
-            ((1.455, 1.80), [(zf, 1.93)], 1.93),                # between gunner window and door
+    bays = [((2.01, 2.375), [(zf, 1.95)], 1.95),                # behind the crew door
+            ((1.29, 2.01), [(zf, GUN_Z[0] - 0.02)], 1.95),      # gunner window bay: wall below the windows + roof
+            ((0.865, 1.29), [(zf, 1.95)], 1.95),                # between gunner window and door
             ((DOOR_Y[0] + 0.04, DOOR_Y[1]), [], DOOR_Z1),       # door opening: roof only
             ((-1.745, -0.875), [(zf, 1.95)], 1.95)]             # aft bay: full walls
     for (y0, y1), walls, zroof in bays:
@@ -125,7 +127,7 @@ def quilt_blankets(A, key='int_quiltpad'):
 
 
 def frames_and_stringers(A):
-    for y, full in ((2.35, True), (1.42, True), (0.40, False), (-0.86, True)):
+    for y, full in ((2.39, True), (2.01, True), (1.29, True), (0.83, True), (0.0, False), (-0.86, True)):
         z0 = FLOOR_CB + 0.03 if full else DOOR_Z1
         xr, zr = band_pts(y, 0.05, z0, None, 14)
         path = [Vector((a, y, b)) for a, b in zip(xr, zr)] + [Vector((-a, y, b)) for a, b in zip(xr[::-1][1:], zr[::-1][1:])]
@@ -152,7 +154,7 @@ def build_cabin(A, Ak):
     for yy in (2.0, 1.25, 0.5, -0.25, -1.0):
         for xx in (-0.72, 0.0, 0.72):
             A.add('int_track', prim_cylinder(0.045, 0.045, 0.004, n=14, center=(xx, yy, FLOOR_CB)))
-            A.add('int_metal', prim_torus(0.03, 0.006, n=12, m=5, center=(xx, yy, FLOOR_CB + 0.008)))
+            A.add('int_metal', prim_torus(0.03, 0.006, n=8, m=4, center=(xx, yy, FLOOR_CB + 0.008)))
     # cargo hook access hatch (centre of the cabin floor) with its hinged cover outline and latch
     A.add('int_hatch', prim_box((0.62, 0.72, 0.012), center=(0, 0.02, FLOOR_CB + 0.006)))
     A.add('int_black', prim_box((0.14, 0.04, 0.012), center=(0, 0.32, FLOOR_CB + 0.014)))
@@ -171,35 +173,35 @@ def build_cabin(A, Ak):
     faces = [((i + 1) % n, i, n) for i in range(n)]            # facing forward, into the cabin
     A.add('int_quiltpad', (verts, faces), keep=True)
     # troop seats: 4 forward-facing at the aft bulkhead, 3 aft-facing against the cockpit, 2 outboard-facing gunners
-    troop_bench(A, -1.50, 4, 0.0, (-0.69, -0.23, 0.23, 0.69))
-    troop_bench(A, 1.98, 4, math.pi, (-0.69, -0.23, 0.23, 0.69))
+    troop_bench(A, Y_BENCH_A, 4, 0.0, (-0.69, -0.23, 0.23, 0.69))
+    troop_bench(A, Y_BENCH_F, 4, math.pi, (-0.69, -0.23, 0.23, 0.69))
     for s in (-1, 1):
-        troop_seat(A, Vector((s * 0.60, 1.50, FLOOR_CB)), -s * math.pi / 2)
+        troop_seat(A, Vector((s * 0.60, Y_GUNNER, FLOOR_CB)), -s * math.pi / 2)
     # M240 gunner mounts at the gunner windows (post + swing arm + pintle, gun not fitted)
     for s in (-1, 1):
-        xw = inner_hw(2.08, 1.15, 0.08)
-        base = Vector((s * xw, 2.08, 1.02))
+        xw = inner_hw(Y_GUNNER, 1.15, 0.08)
+        base = Vector((s * xw, Y_GUNNER, 1.02))
         A.add('int_frame', prim_tube([base - Vector((0, 0, 0.40)), base + Vector((0, 0, 0.12))], 0.022, n=10))
         arm = base + Vector((-s * 0.18, 0.0, 0.12))
         A.add('int_frame', prim_tube([base + Vector((0, 0, 0.12)), arm], 0.018, n=8))
         A.add('int_metal', prim_cylinder(0.025, 0.02, 0.09, n=10, center=tuple(arm)))
         A.add('int_black', prim_box((0.06, 0.12, 0.05), center=tuple(arm + Vector((0, 0, 0.11)))))
         # ammunition can bracket
-        A.add('int_kit', prim_box((0.14, 0.26, 0.20), center=(s * (xw - 0.12), 2.18, FLOOR_CB + 0.10)))
+        A.add('int_kit', prim_box((0.14, 0.26, 0.20), center=(s * (xw - 0.12), 2.12, FLOOR_CB + 0.10)))
     # aft bulkhead equipment: fire extinguisher, first-aid kits, crash axe, intercom box, cable bundles
     A.add('int_red', prim_cylinder(0.065, 0.065, 0.40, n=16, center=(0.86, -1.72, 1.24)))
     A.add('int_black', prim_cylinder(0.025, 0.02, 0.06, n=10, center=(0.86, -1.72, 1.64)))
     A.add('int_metal', prim_box((0.05, 0.03, 0.5), center=(0.95, -1.74, 1.40)))
     for xx in (-0.95, -0.62):
-        A.add('int_kit', prim_rbox((0.28, 0.10, 0.20), (xx, -1.71, 1.60), r=0.02, n=2))
+        A.add('int_kit', prim_rbox((0.28, 0.10, 0.20), (xx, -1.71, 1.60), r=0.02, n=1))
     A.add('int_black', prim_box((0.10, 0.06, 0.14), center=(0.45, -1.73, 1.55)))
     for zz in (1.96, 2.03):
         A.add('int_black', prim_tube([(-0.9, -1.73, zz), (0.9, -1.73, zz)], 0.016, n=6))
     # interior cabin door handles and hand holds along the door frames
     for s in (-1, 1):
-        xw = inner_hw(1.5, 1.2, 0.07)
-        A.add('int_metal', prim_tube([(s * xw, 1.40, 1.02), (s * (xw - 0.05), 1.40, 1.05), (s * (xw - 0.05), 1.40, 1.30),
-                                      (s * xw, 1.40, 1.33)], 0.012, n=6))
+        xw = inner_hw(0.86, 1.2, 0.07)
+        A.add('int_metal', prim_tube([(s * xw, 0.86, 1.02), (s * (xw - 0.05), 0.86, 1.05), (s * (xw - 0.05), 0.86, 1.30),
+                                      (s * xw, 0.86, 1.33)], 0.012, n=6))
         A.add('int_metal', prim_tube([(s * (inner_hw(-0.8, 1.9, 0.07)), -0.84, 1.20), (s * (inner_hw(-0.8, 1.9, 0.12)), -0.84, 1.24),
                                       (s * (inner_hw(-0.8, 1.9, 0.12)), -0.84, 1.80), (s * (inner_hw(-0.8, 1.9, 0.07)), -0.84, 1.84)], 0.012, n=6))
     # dome lights (white/NVG) and the ceiling grab handles

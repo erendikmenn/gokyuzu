@@ -133,7 +133,10 @@ export default {
     rollingFrictionRough: 0.05,
     brakeFriction: 0.5,
     lateralFriction: 0.6,
-    hardLanding: 3.6,     // m/s sink rate → crash (landing gear design limit ≈ 10–12 ft/s)
+    // m/s sink rate → crash. 10–12 ft/s is the gear's normal design limit (a hard-landing inspection); its two-stage
+    // energy-absorbing struts take more before anything else touches the ground. 16 ft/s = 950 ft/min: the end of the
+    // autorotation scoring bands (src/missions/landing-score.js), which a crash at 710 used to cut off
+    hardLanding: 4.85,
   },
 
   lengthFt: 64.83 * FT,   // overall length with rotors turning (m)

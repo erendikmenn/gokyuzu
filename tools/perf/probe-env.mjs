@@ -1,9 +1,10 @@
 // WebGL extensions, GPU name, scene graph (top-level children), renderer.info and failed requests of a running flight.
 // usage: node tools/perf/probe-env.mjs   (PERF_BASE selects the server, default http://localhost:5195/)
 import { chromium } from 'playwright';
+import { newSilentPage } from '../qa/silent-page.mjs';
 import { BASE } from './lib.mjs';
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+const page = await newSilentPage(browser, { viewport: { width: 1920, height: 1080 } });
 page.on('console', (m) => { if (m.type() === 'error') console.log('[err]', m.text()); });
 page.on('response', (r) => { if (r.status() >= 400) console.log('[http]', r.status(), r.url()); });
 const t0 = Date.now();

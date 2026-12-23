@@ -531,6 +531,11 @@ class Meta:
         self.d = {'id': lid, 'name': name, 'collision': [], 'lights': [], 'lods': [], 'tris': {}}
         self.anchor = None      # current ground anchor (x, g, z) for the next primitives
 
+    def clear(self, pts):
+        """Tree clearing zone: a 2D polygon [(x, y), ...] in the landmark frame where the city tree layer places no
+        tree (src/world-sf/clear-zones.js). Stored in Three local coords [x, z]."""
+        self.d.setdefault('clear', []).append([[round(float(x), 2), round(float(-y), 2)] for x, y in pts])
+
     def box(self, lo, hi, name=None, yaw=0.0):
         """Axis-aligned (in the landmark frame, optionally yawed about Z by `yaw` rad around its center) box."""
         lo, hi = V(lo), V(hi)
@@ -545,10 +550,13 @@ class Meta:
             e['ga'] = [round(float(v), 2) for v in self.anchor]
         self.d['collision'].append(e)
 
-    def obox(self, c, fwd2, hx, hy, hz, name=None):
+    def obox(self, c, fwd2, hx, hy, hz, name=None, grade=0.0):
         """Box centered at c with its local +Y along the 2D direction fwd2 (x, y) in the frame; hy = half-length."""
         yaw = math.atan2(fwd2[1], fwd2[0]) - math.pi / 2
         self.box(V(c) - V(hx, hy, hz), V(c) + V(hx, hy, hz), name, yaw)
+        if grade:
+            # A rise along Blender local +Y is a fall along Three local +Z.
+            self.d['collision'][-1]['grade'] = round(float(-grade), 7)
 
     def capsule(self, a, b, r, name=None, solid=False):
         """solid=True: part of a structure standing on the ground (mast legs): never 'flown under' (spanAt)."""
@@ -576,7 +584,9 @@ class Meta:
     def save(self, path=None):
         path = path or os.path.join(OUT, f"{self.d['id']}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        json.dump(self.d, open(path, 'w'), separators=(',', ':'))
+        with open(path + '.new', 'w') as f:                                  # (never in place: a reader may have it open)
+            json.dump(self.d, f, separators=(',', ':'))
+        os.replace(path + '.new', path)
         return path
 
 

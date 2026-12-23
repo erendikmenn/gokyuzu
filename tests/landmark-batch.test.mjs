@@ -1,0 +1,90 @@
+// The far batch of the landmarks (src/world-sf/landmark-batch.js): every far mesh keeps its own data, place and visibility in
+// the shared draw, also after the buffers have grown and after a terrain re-snap; no batch without WEBGL_multi_draw.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createFarBatch, farBatchSupported } from '../src/world-sf/landmark-batch.js';
+import { collapseLod, StandingGroup } from '../src/world-sf/landmarks.js';
+
+const gl = { extensions: { has: (n) => n === 'WEBGL_multi_draw' } };
+assert.equal(farBatchSupported(gl, ''), true);
+assert.equal(farBatchSupported(gl, '?lmbatch=0'), false);
+assert.equal(farBatchSupported({ extensions: { has: () => false } }, ''), false, 'no multi-draw: one call per building as before');
+assert.equal(farBatchSupported({ ...gl, isWebGPURenderer: true }, ''), false);
+assert.equal(farBatchSupported(null, ''), false);
+
+const building = (k, anchored) => {
+  const holder = new THREE.Group();
+  const g = new THREE.BoxGeometry(10 + k, 20 + k, 8, 1 + (k % 3), 2, 1);
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.2 + k / 100), 3));
+  if (anchored) g.setAttribute('_anchor', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
+  holder.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, name: 'flat' })));
+  collapseLod(holder, null, 1);
+  return holder.children[0];
+};
+const root = new THREE.Group();
+let made = 0;
+const batch = createFarBatch(root, (side) => { made++; return new THREE.MeshStandardMaterial({ side }); }, { vertices: 64, instances: 2 });
+const N = 40, meshes = [];
+for (let k = 0; k < N; k++) {
+  const m = building(k, k % 2 === 0), group = new THREE.Group();
+  assert.ok(m.userData.lmFar, 'a single untextured mesh joins too');
+  group.position.set(k * 100, k, -k * 50); group.rotation.y = k / 7;
+  group.add(m); group.updateMatrixWorld(true);
+  batch.add(m); meshes.push({ m, group });
+}
+assert.equal(root.children.length, 1); assert.equal(made, 1, 'one mesh, one material');
+const b = root.children[0];
+const heights = (h) => { const r = b.getGeometryRangeAt(h.geo), P = b.geometry.attributes.position; return Array.from({ length: r.vertexCount }, (_, i) => P.getY(r.vertexStart + i)); };
+const check = () => meshes.forEach(({ m, group }) => {
+  const h = batch.handle(m), P = m.geometry.attributes.position, r = b.getGeometryRangeAt(h.geo);
+  assert.equal(m.visible, false, 'never drawn twice');
+  assert.equal(r.vertexCount, P.count);
+  assert.deepEqual(heights(h), Array.from({ length: P.count }, (_, i) => P.getY(i)));
+  for (let i = 0; i < r.indexCount; i++) assert.equal(b.geometry.index.getX(r.indexStart + i), m.geometry.index.getX(i) + r.vertexStart);
+  const M = new THREE.Matrix4(); b.getMatrixAt(h.id, M);
+  M.elements.forEach((v, i) => assert.ok(Math.abs(v - group.matrixWorld.elements[i]) < 1e-4));
+});
+check();
+assert.ok(!('_anchor' in b.geometry.attributes));
+assert.ok(JSON.stringify(meshes[0].m.userData).length < 200, 'a copy of a far mesh does not serialise the batch (Object3D.clone)');
+assert.ok(meshes.every(({ m }) => !b.getVisibleAt(batch.handle(m).id)), 'hidden until shown');
+batch.show(meshes[3].m, true);
+assert.deepEqual(meshes.filter(({ m }) => b.getVisibleAt(batch.handle(m).id)).length, 1);
+// finer terrain: an anchored building moves its vertices, every building its base
+for (const { m, group } of meshes) {
+  group.position.y += 3; group.updateMatrixWorld(true);
+  if (m.geometry.attributes._anchor) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) - 2); P.needsUpdate = true; }
+  batch.refresh(m);
+}
+check();
+// only what the camera sees is drawn, and the draw list is uploaded only when that changes (not in every render)
+{
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 1, 1e5), at = (m) => new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
+  const look = (m) => { cam.position.copy(at(m)).add(new THREE.Vector3(0, 40, 300)); cam.lookAt(at(m)); cam.updateMatrixWorld(true); };
+  const draw = () => { b.onBeforeRender({ isWebGPURenderer: false }, null, cam, b.geometry, b.material); return b._indirectTexture.version; };
+  look(meshes[3].m);
+  const v = draw();
+  assert.equal(b._multiDrawCount, 1);
+  cam.rotation.y += 0.05; cam.updateMatrixWorld(true);
+  assert.equal(draw(), v, 'still in the view: no upload when the camera turns a little');
+  cam.rotation.y += Math.PI; cam.updateMatrixWorld(true);
+  assert.ok(draw() > v); assert.equal(b._multiDrawCount, 0, 'behind the camera: not drawn');
+  const w = draw();
+  assert.equal(draw(), w);
+  batch.show(meshes[3].m, false); batch.show(meshes[4].m, true); look(meshes[4].m); draw();
+  assert.equal(b._multiDrawCount, 1, 'hidden stays hidden in the view');
+  batch.show(meshes[3].m, true); draw();
+  assert.equal(b._multiDrawCount, 2, 'shown again while it is in the view');
+}
+// a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
+{
+  const scene = new THREE.Scene(), g = new StandingGroup(), holder = new THREE.Group(), m = new THREE.Object3D();
+  g.position.set(10, 0, 0); g.settle(); scene.add(g);
+  holder.position.y = 2; holder.add(m); g.add(holder); holder.updateMatrixWorld(true);   // (as load() adds an LOD)
+  const at = () => new THREE.Vector3().setFromMatrixPosition(m.matrixWorld).toArray();
+  assert.deepEqual(at(), [10, 2, 0]);
+  let walked = 0; const own = m.updateMatrixWorld; m.updateMatrixWorld = function (f) { walked++; own.call(this, f); };
+  scene.updateMatrixWorld(); assert.equal(walked, 0); assert.deepEqual(at(), [10, 2, 0]);
+  g.position.x = 25; g.settle(); assert.equal(walked, 1); assert.deepEqual(at(), [25, 2, 0]);
+}
+console.log(`PASS far batch: ${N} buildings, 1 mesh, ${b.geometry.attributes.position.count} vertices reserved`);

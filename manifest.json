@@ -1,6 +1,6 @@
 {
-  "name": "Gökyüzü SF · San Francisco Körfezi uçuş simülatörü",
-  "short_name": "Gökyüzü SF",
+  "name": "İrtifa · Uçuş simülatörü",
+  "short_name": "İrtifa",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",

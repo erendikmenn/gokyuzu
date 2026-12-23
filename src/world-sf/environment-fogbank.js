@@ -5,7 +5,22 @@
 // (CPU evaluates the layer at the camera once per frame).
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { NOISE_GLSL } from './environment-clouds.js';
+const NOISE_GLSL = /* glsl */`
+float sfHash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float sfVNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sfHash2(i), sfHash2(i + vec2(1.0, 0.0)), u.x), mix(sfHash2(i + vec2(0.0, 1.0)), sfHash2(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float sfFbm3(vec2 p) { return 0.5 * sfVNoise(p) + 0.25 * sfVNoise(p * 2.07 + 5.3) + 0.125 * sfVNoise(p * 4.13 + 9.1); }
+// value noise with analytic gradient: (value, d/dx, d/dy)
+vec3 sfVNoiseD(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = sfHash2(i), b = sfHash2(i + vec2(1.0, 0.0)), c = sfHash2(i + vec2(0.0, 1.0)), d = sfHash2(i + vec2(1.0, 1.0));
+  float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
+  return vec3(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y, du * vec2(k1 + k4 * u.y, k2 + k4 * u.x));
+}
+`;
 
 export const BANK_GLSL = /* glsl */`
 // cheap analytic footprint (no noise): offshore marine layer west of the coast + tongue through the Golden Gate
@@ -128,7 +143,7 @@ function neutralGroundMap() {
 }
 
 /**
- * The camera-centred polar grid (outer radius ~81 km). step 1: 150 rings × 288 segments (86 k triangles); step 2 (clouds
+ * The camera-centred polar grid (outer radius ~81 km). step 1: 150 rings × 288 segments (86 k triangles); step 2 (fog detail
  * 'low': phones, integrated / software GPUs): every second ring and segment of the same grid, 22 k triangles — the fog
  * top keeps its broad swells, the shading (per-fragment billows) is unchanged.
  */
@@ -155,6 +170,12 @@ function bankGeometry(step) {
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);   // (frustumCulled is off; no bounds from zeroed positions)
   return geo;
 }
+
+/**
+ * The bank is a white lid over the strait: from low in the west it hides the bridge. The owner wants no clouds at all (16 December
+ * 2026), so the day look and the night (clear) fly without it; the classic day keeps it. ?fogbank=1 / 0 decide otherwise.
+ */
+export const wantsFogBank = (q, clear) => (q.has('fogbank') ? q.get('fogbank') !== '0' : !clear);
 
 export function createFogBank({ sunDir, sunE, amb, ground }) {
   const geos = { 1: bankGeometry(1), 2: null };
@@ -196,7 +217,11 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
         float tt = clamp(dot(xz - ta, tab) / dot(tab, tab), 0.0, 1.0);
         bool maybe = (xz.x < -10100.0 + mg || length(xz - ta - tab * tt) < 2050.0 + mg) && xz.x > -62000.0 - mg && xz.y > -54000.0 - mg && xz.y < 18000.0 + mg;
         vCull = maybe ? 0.0 : 1.0;
+#ifdef USE_REVERSED_DEPTH_BUFFER
+        if (!maybe) { vWorld = vec3(xz.x, -80.0, xz.y); gl_Position = vec4(0.0, 0.0, -1.0, 1.0); return; }   // (clip z 0..w: outside)
+#else
         if (!maybe) { vWorld = vec3(xz.x, -80.0, xz.y); gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+#endif
         float f = sfBankFoot(xz);
         float h = f > 0.001 ? sfBankTopD(xz, f, uTime, 0.0).x : -80.0;
         vWorld = vec3(xz.x, h, xz.y);
@@ -240,6 +265,8 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
         #include <colorspace_fragment>
       }`,
   });
+  // (defines are part of WebGL's program key; the node path's graph cache key has none: the variant is in this key)
+  mat.customProgramCacheKey = () => `sf-fogbank-d${mat.defines.SF_BANK_DETAIL}-m${mat.defines.SF_BANK_MG}`;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sf-fogbank';
   mesh.frustumCulled = false;
@@ -253,7 +280,7 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
       if (!g) return;
       uniforms.uGround.value = g.tex; uniforms.uGroundXf.value.copy(g.xform);
     },
-    /** clouds quality 'low' drops the finest billow octave and draws the coarser grid (bankGeometry) */
+    /** Fog quality 'low' drops the finest billow octave and draws the coarser grid (bankGeometry) */
     setQuality(c) {
       const v = c === 'low' ? '0.0' : '1.0';
       if (mat.defines.SF_BANK_DETAIL !== v) { mat.defines.SF_BANK_DETAIL = v; mat.needsUpdate = true; }

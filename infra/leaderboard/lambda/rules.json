@@ -1,13 +1,44 @@
 {
- "source": "San Francisco: 10 missions + 12 free-flight boards; İstanbul: 19 missions + 18 free-flight boards (src/missions/catalog.js, challenges.js, landing-challenges.js, ist/catalog.js, ist/challenges.js) via infra/leaderboard/build_rules.mjs",
+ "source": "San Francisco: 10 missions + 12 free-flight boards; İstanbul: 26 missions + 18 free-flight boards (src/missions/catalog.js, challenges.js, landing-challenges.js, ist/catalog.js, ist/challenges.js) via infra/leaderboard/build_rules.mjs",
  "strict": true,
  "aircraft": [
   "f16",
   "f22",
+  "nf5",
+  "kaan",
+  "f35",
+  "f4",
   "a320neo",
   "b737",
   "uh60"
  ],
+ "liveries": {
+  "f16": [
+   "atmaca",
+   "ayyildiz",
+   "gri",
+   "kaplan2014",
+   "kaplan2014mavi",
+   "kaplan2016",
+   "soloturk",
+   "soloturkgri"
+  ],
+  "nf5": [
+   "turkishstars"
+  ],
+  "f4": [
+   "50yil",
+   "60yil",
+   "ataturk",
+   "kamuflaj",
+   "nato70",
+   "panter",
+   "panterler"
+  ],
+  "uh60": [
+   "kkk"
+  ]
+ },
  "default": {
   "scoreMin": 0,
   "scoreMax": 100000,
@@ -61,6 +92,11 @@
    "secMin": 3,
    "secMax": 300,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true
   },
   "alcatraz": {
@@ -174,17 +210,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 1981,
+   "scoreMin": 1000,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1450,
     1650
    ],
@@ -194,17 +234,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 3301,
+   "scoreMin": 1000,
+   "scoreMax": 3000,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1500,
     1800
    ],
@@ -214,17 +258,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2228,
+   "scoreMin": 900,
+   "scoreMax": 2025,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
    "stars": [
-    900,
+    0,
     1250,
     1500
    ],
@@ -234,16 +282,20 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
-   "scoreMax": 4400,
+   "scoreMin": 1000,
+   "scoreMax": 4000,
    "secMin": 1,
    "secMax": 360,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     2125,
     2625
    ],
@@ -253,13 +305,13 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2750,
+   "scoreMin": 1320,
+   "scoreMax": 2500,
    "secMin": 1,
    "secMax": 300,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1650,
     2050
    ],
@@ -269,15 +321,24 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 800,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": false
   },
   "ff-eng": {
@@ -285,22 +346,32 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2420,
+   "scoreMin": 1480,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1480,
+    1840,
+    2080
+   ],
    "daily": false
   },
   "ff-flameout": {
    "aircraft": [
     "f16"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 1400,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-ditch": {
@@ -308,8 +379,8 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 1000,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -319,41 +390,64 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2420,
+   "scoreMin": 1400,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-land-series": {
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 3301,
+   "scoreMin": 1200,
+   "scoreMax": 3000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    1200,
+    2100,
+    2700
+   ],
    "daily": false
   },
   "ff-daily-land": {
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 800,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true,
    "dailyOnly": true
   },
@@ -398,6 +492,27 @@
    "secMin": 3,
    "secMax": 300,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
+   "daily": true
+  },
+  "ist-kiz-kulesi-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 3059,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1750,
+    2200
+   ],
    "daily": true
   },
   "ist-kiz-kulesi": {
@@ -414,7 +529,8 @@
     1750,
     2200
    ],
-   "daily": true
+   "daily": true,
+   "archived": true
   },
   "ist-tirmanis": {
    "aircraft": [
@@ -457,6 +573,59 @@
    "secMin": 3,
    "secMax": 300,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
+   "daily": true
+  },
+  "ist-heli-asili": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2828,
+   "secMin": 3,
+   "secMax": 300,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1900,
+    2350
+   ],
+   "daily": true
+  },
+  "ist-heli-ileri": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 3466,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2050,
+    2450
+   ],
+   "daily": true
+  },
+  "ist-yarimada-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 5500,
+   "secMin": 3,
+   "secMax": 600,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2900,
+    3550
+   ],
    "daily": true
   },
   "ist-yarimada": {
@@ -472,6 +641,23 @@
     1000,
     2900,
     3550
+   ],
+   "daily": true,
+   "archived": true
+  },
+  "ist-heli-tur-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 6249,
+   "secMin": 3,
+   "secMax": 960,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    3600,
+    4400
    ],
    "daily": true
   },
@@ -489,7 +675,8 @@
     3600,
     4400
    ],
-   "daily": true
+   "daily": true,
+   "archived": true
   },
   "ist-kiz-kulesi-jet": {
    "aircraft": [
@@ -568,6 +755,86 @@
     1000,
     2200,
     2700
+   ],
+   "daily": true
+  },
+  "ist-heli-inis": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2927,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2000,
+    2450
+   ],
+   "daily": true
+  },
+  "ist-arama-kurtarma": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2640,
+   "secMin": 3,
+   "secMax": 1260,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1800,
+    2150
+   ],
+   "daily": true
+  },
+  "ist-gece-ils": {
+   "aircraft": [
+    "a320neo"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2200,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
+   "daily": true
+  },
+  "ist-gece-bogaz": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 3477,
+   "secMin": 3,
+   "secMax": 660,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2350,
+    2700
+   ],
+   "daily": true
+  },
+  "ist-gece-kopru": {
+   "aircraft": [
+    "f16"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2971,
+   "secMin": 3,
+   "secMax": 210,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1750,
+    2250
    ],
    "daily": true
   },
@@ -650,17 +917,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 1981,
+   "scoreMin": 1000,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1450,
     1650
    ],
@@ -670,17 +941,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 1981,
+   "scoreMin": 1000,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1450,
     1650
    ],
@@ -690,19 +965,39 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 1981,
+   "scoreMin": 1000,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1450,
     1650
+   ],
+   "daily": false
+  },
+  "ff-ist-kiz-kulesi-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 1250,
+   "secMin": 1,
+   "secMax": 660,
+   "starsMin": 1,
+   "stars": [
+    0,
+    1000,
+    1120
    ],
    "daily": false
   },
@@ -711,31 +1006,36 @@
     "uh60"
    ],
    "scoreMin": 0,
-   "scoreMax": 1375,
+   "scoreMax": 1250,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
    "stars": [
-    850,
+    0,
     1000,
     1120
    ],
-   "daily": false
+   "daily": false,
+   "archived": true
   },
   "ff-ist-kiz-kulesi-jet": {
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737"
    ],
    "scoreMin": 0,
-   "scoreMax": 1541,
+   "scoreMax": 1400,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
    "stars": [
-    850,
+    0,
     1000,
     1120
    ],
@@ -745,17 +1045,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 4125,
+   "scoreMin": 1200,
+   "scoreMax": 3750,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     2300,
     2800
    ],
@@ -765,17 +1069,21 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 3631,
+   "scoreMin": 1200,
+   "scoreMax": 3300,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1800,
     2200
    ],
@@ -785,18 +1093,38 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2971,
+   "scoreMin": 1200,
+   "scoreMax": 2700,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
    "stars": [
-    1150,
+    0,
     1700,
+    2050
+   ],
+   "daily": false
+  },
+  "ff-ist-yarimada-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 900,
+   "scoreMax": 2700,
+   "secMin": 1,
+   "secMax": 960,
+   "starsMin": 1,
+   "stars": [
+    0,
+    1750,
     2050
    ],
    "daily": false
@@ -805,32 +1133,37 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2971,
+   "scoreMin": 900,
+   "scoreMax": 2700,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
    "stars": [
-    1300,
+    0,
     1750,
     2050
    ],
-   "daily": false
+   "daily": false,
+   "archived": true
   },
   "ff-ist-tirmanis": {
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
-   "scoreMax": 4400,
+   "scoreMin": 1000,
+   "scoreMax": 4000,
    "secMin": 1,
    "secMax": 360,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     2125,
     2625
    ],
@@ -840,13 +1173,13 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2750,
+   "scoreMin": 1320,
+   "scoreMax": 2500,
    "secMin": 1,
    "secMax": 300,
    "starsMin": 1,
    "stars": [
-    1000,
+    0,
     1650,
     2050
    ],
@@ -856,15 +1189,24 @@
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 800,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": false
   },
   "ff-ist-motor": {
@@ -872,22 +1214,32 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2420,
+   "scoreMin": 1480,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1480,
+    1840,
+    2080
+   ],
    "daily": false
   },
   "ff-ist-alev": {
    "aircraft": [
     "f16"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 1400,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-ist-denize-inis": {
@@ -895,8 +1247,8 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 1000,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -906,41 +1258,64 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2420,
+   "scoreMin": 1400,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-ist-land-series": {
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 3301,
+   "scoreMin": 1200,
+   "scoreMax": 3000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    1200,
+    2100,
+    2700
+   ],
    "daily": false
   },
   "ff-ist-daily-land": {
    "aircraft": [
     "f16",
     "f22",
+    "nf5",
+    "kaan",
+    "f35",
+    "f4",
     "a320neo",
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
-   "scoreMax": 2200,
+   "scoreMin": 800,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true,
    "dailyOnly": true
   }

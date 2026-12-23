@@ -1,5 +1,6 @@
 // W4 airports: perimeter fence (chain-link + barbed wire), arresting cables (BAK-12) and night floodlight pools.
 import * as THREE from 'three';
+import { NearInstances, standing } from '../core/near-instances.js';
 import { depthBias } from './airports_ground.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -28,10 +29,76 @@ function chainLinkTexture() {
   return t;
 }
 
+let fenceMat = null;
+/** Mesh, posts, arms and barbed wire of three metres of fence in one picture. */
+function fenceMaterial() {
+  if (fenceMat) return fenceMat;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d'), top = 44;   // (the wires take the upper 0.5 m of 3 m)
+  g.strokeStyle = 'rgb(178,184,188)';
+  g.lineWidth = 3;
+  g.save();
+  g.beginPath(); g.rect(0, top, 256, 256 - top); g.clip();
+  for (let k = -256; k <= 512; k += 32) {
+    g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.moveTo(k + 256, 0); g.lineTo(k, 256); g.stroke();
+  }
+  g.restore();
+  g.fillStyle = 'rgb(150,156,160)';
+  g.fillRect(0, top, 256, 6); g.fillRect(0, 249, 256, 7);
+  for (const y of [4, 17, 30]) g.fillRect(0, y, 256, 3);
+  g.fillStyle = 'rgb(120,126,130)';
+  g.fillRect(0, 0, 9, 256);
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  fenceMat = new THREE.MeshStandardMaterial({ name: 'apt-fence', map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 });
+  return fenceMat;
+}
+
+/** The same fence for fields with kilometres of it: one mesh, one material for all fields, no posts of its own. */
+function lightFence(meta, ctx) {
+  const [ox, oz] = meta.origin, T = ctx.terrain, H = 2.9;
+  const pos = [], uv = [], idx = [];
+  const wet = (x, z) => T.isWater && T.isWater(x + ox, z + oz);
+  for (const ring of meta.fence) {
+    let u = 0, open = true;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[i + 1];
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 12));
+      for (let k = i && !open ? 1 : 0; k <= n; k++) {
+        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+        if (wet(x, z)) { open = true; continue; }
+        const y = T.getHeight(x + ox, z + oz), b = pos.length / 3, s = (u + L * k / n) / 3;
+        pos.push(x, y, z, x, y + H, z);
+        uv.push(s, 0, s, 1);
+        if (!open) idx.push(b - 2, b, b + 1, b - 2, b + 1, b - 1);
+        open = false;
+      }
+      u += L;
+    }
+  }
+  if (!idx.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, fenceMaterial());
+  mesh.name = `apt-fence-${meta.icao}`;
+  mesh.position.set(ox, 0, oz);
+  mesh.userData.lodDist = 1800;
+  mesh.userData.fence = H;   // (re-draped with the pavement)
+  return mesh;
+}
+
 /** Perimeter fence along meta.fence rings (local coords): 2.4 m chain-link + 45° outrigger with 3 barbed wires. */
 export function buildFence(meta, ctx) {
   const rings = meta.fence;
   if (!rings || !rings.length) return null;
+  if (meta.fenceLite) return lightFence(meta, ctx);
   const [ox, oz] = meta.origin;
   const H = 2.4;
   const pos = [], uv = [], idx = [], wire = [];
@@ -79,13 +146,15 @@ export function buildFence(meta, ctx) {
   mesh.castShadow = false;
   group.add(mesh);
   // posts + outriggers (instanced), barbed wire as thin boxes
-  const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0);
+  // (past 450 m a post is a line a tenth of a pixel wide: three sides of the same mean width, without its arm; the 2 cm wires go at 250 m)
+  const postGeo = standing(0.035, 0.035, 1, 5);
   const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.5, metalness: 0.7 });
-  const im = new THREE.InstancedMesh(postGeo, steel, posts.length * 2);
+  const im = new NearInstances(postGeo, steel, posts.length * 2, 450), far = new NearInstances(standing(0.04, 0.04, 1, 3, false), steel, posts.length, 2500, 450);
   let k = 0;
   const e = new THREE.Euler();
   for (const [x, y, z, hdg] of posts) {
-    im.setMatrixAt(k++, _m.compose(_p.set(x, y - 0.3, z), _q.identity(), _s.set(1, H + 0.3, 1)));
+    far.setMatrixAt(k / 2, _m.compose(_p.set(x, y - 0.3, z), _q.identity(), _s.set(1, H + 0.3, 1)));
+    im.setMatrixAt(k++, _m);
     // outrigger arm leaning outward 45 deg (0.6 m)
     e.set(0, -hdg, 0);
     _q.setFromEuler(e);
@@ -93,11 +162,9 @@ export function buildFence(meta, ctx) {
     _q.multiply(arm);
     im.setMatrixAt(k++, _m.compose(_p.set(x, y + H, z), _q, _s.set(1, 0.6, 1)));
   }
-  im.count = k;
-  im.computeBoundingSphere();
-  group.add(im);
+  group.add(im, far);
   const wireGeo = new THREE.BoxGeometry(0.02, 0.02, 1);
-  const wim = new THREE.InstancedMesh(wireGeo, steel, wire.length * 3);
+  const wim = new NearInstances(wireGeo, steel, wire.length * 3, 250);
   k = 0;
   for (const [ax, ya, az, bx, yb, bz] of wire) {
     const L = Math.hypot(bx - ax, bz - az);
@@ -111,8 +178,6 @@ export function buildFence(meta, ctx) {
       wim.setMatrixAt(k++, _m.compose(_p, _q, _s.set(1, 1, L)));
     }
   }
-  wim.count = k;
-  wim.computeBoundingSphere();
   group.add(wim);
   group.userData.lodDist = 2500;
   return group;
@@ -193,7 +258,12 @@ export function buildFloodPools(meta, ctx) {
   depthBias(mat, 6);
   mat.name = 'apt-floodpool';
   const im = new THREE.InstancedMesh(geo, mat, floods.length);
-  floods.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, ctx.terrain.getHeight(x + ox, z + oz) + 0.12, z)));
+  // each pool leans with the ground: a level one is cut off along a straight line where the apron slopes
+  floods.forEach(([x, z], i) => {
+    const at = (dx, dz) => ctx.terrain.getHeight(x + ox + dx, z + oz + dz), r = R / 2;
+    const [e, w, s, n] = [at(r, 0), at(-r, 0), at(0, r), at(0, -r)];
+    im.setMatrixAt(i, _m.set(1, 0, 0, x, (e - w) / R, 1, (s - n) / R, Math.max(at(0, 0), (e + w + s + n) / 4) + 0.12, 0, 0, 1, z, 0, 0, 0, 1));
+  });
   im.computeBoundingSphere();
   im.position.set(ox, 0, oz);
   im.renderOrder = 5;

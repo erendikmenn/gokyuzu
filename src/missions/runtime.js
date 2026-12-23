@@ -15,7 +15,7 @@
 // players' choices on the cards: retry, next (to), menu (ph = brief | result).
 import { loadMissionCatalog, AIRCRAFT_SHORT } from './catalog.js';
 import { createObjective } from './objectives.js';
-import { DEG, KT, FPM, clamp, dirOf, resolveStart } from './util.js';
+import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight, propsArmed, resetMarkers } from './util.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
@@ -55,11 +55,13 @@ export function createMissionRuntime(plan, ctx) {
   const groundAt = (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; };
   const markers = createMarkers(ctx.scene);
   const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused });
-  const ret = createMissionRetention({ mission, touch: !!ctx.touch, flight: () => state.flight });
+  const ret = createMissionRetention({ mission, touch: !!ctx.touch, flight: () => state.view || state.flight });   // (sim split: the FlightView)
   const idx = MISSIONS.findIndex((m) => m.id === mission.id);
-  /** The next mission in the list that is unlocked (progress after this run), wrapping around. */
+  /** The next mission: the definition's `next` (a training chain) when unlocked, else the next unlocked one in the list. */
   function nextMission() {
     const prog = loadProgress();
+    const chained = mission.def && mission.def.next ? MISSIONS.find((m) => m.id === mission.def.next) : null;
+    if (chained && isUnlocked(chained, prog)) return chained;
     for (let k = 1; k < MISSIONS.length; k++) { const m = MISSIONS[(idx + k) % MISSIONS.length]; if (isUnlocked(m, prog)) return m; }
     return null;
   }
@@ -70,26 +72,24 @@ export function createMissionRuntime(plan, ctx) {
   let phase = 'brief';        // brief | run | ending | result
   let cur = 0, endT = 0, result = null, failures = [], started = false, holdAudio = false, uiT = 0, runs = 0, gearT = 0, gearHinted = false;
   let assistRun = false;      // the assisted-flight layer was on at some moment of this run (its result goes to the "Destekli" lists)
-  const flight = () => state.flight;
+  const flight = () => state.view || state.flight;   // sim split: the FlightView (reset / failures / commands go to the host; a plain model in tests)
 
   function applyStart() {
     const f = flight();
     const st = plan.start;
     // route for the NAV autopilot (bay tour): the gates as waypoints, flown from the start position
-    const nr = ctx.navRoute;
-    if (nr) {
-      nr.clear();
-      if (mission.route) {
-        if (nr.setPosition) nr.setPosition(st.x, st.z, st.heading);
-        for (const p of mission.route) nr.add(p.x, p.z, { alt: p.alt });
-      }
-    }
-    f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: st.speed }, world, st.opts);
+    // (each point at the mission's routeKt: a helicopter's NAV would pick its cruise, too fast for the rings)
+    setMissionRoute(ctx.navRoute, mission, st);
+    startFlight(f, mission, st, world);
+    // mission props (the SAR boat): on the water / ground under them, for the whole run (markers.clear keeps them)
+    if (markers.setProps) markers.setProps((mission.props || []).map((p) => ({ ...p, y: Math.max(0, groundAt(p.x, p.z)) })));   // (sea level 0)
     if (f.failures) { try { f.failures.clear(); if (f.failures.random) f.failures.random.suspended = true; } catch (e) { console.warn('[missions] failures', e); } }
     stub.clear();
   }
 
   // ---- failures (src/flight/failures.js; a minimal stand-in until a model has flight.failures) ----
+  // (sim split: every aircraft has failures, so the FlightView never reaches the stand-in; its direct writes, f.fuel = 0,
+  // would be lost at the next sync on a view: a plain-model path only)
   const stub = {
     fuel: null,
     inject(kind, opts) {
@@ -126,8 +126,9 @@ export function createMissionRuntime(plan, ctx) {
   // ---- markers of the current objective ----
   let orbitA0;
   function showMarkers() {
-    markers.clear();
     const o = objectives[cur];
+    // (the SAR boat's strobe: from afar only during the hover over it, i.e. past the search ring; else within 2.5 km)
+    resetMarkers(markers, propsArmed(mission, cur));
     if (!o) return;
     const d = o.def;
     if (d.type === 'gates' || d.type === 'orbit') {   // (orbit: checkpoint rings on its circle + a beacon at the centre)
@@ -182,7 +183,8 @@ export function createMissionRuntime(plan, ctx) {
     ui.flash(objectives[0] ? objectives[0].label : mission.goal, 'go');
   }
 
-  function finish(ok, reason = '') {
+  /** code: the telemetry `why` (an anonymous enum; objectives pass their own, see objectives.js fail()). */
+  function finish(ok, reason = '', code = 'obj') {
     if (phase !== 'run') return;
     phase = 'ending';
     endT = ok ? (objectives.some((o) => o.def.type === 'land' || o.def.type === 'pad') ? 1.2 : 1.6) : 2.6;
@@ -210,23 +212,16 @@ export function createMissionRuntime(plan, ctx) {
     // (sticky: an assisted run stays assisted when the player turns the assist off just before the end)
     if (assistRun) result.assisted = true;
     ret.finish(result);   // retention hook
-    trackEvent('mission', { id: mission.id, st: ok ? 'done' : 'fail', stars: ok ? stars : 0, score: ok ? score : 0, sec: t.toFixed(1), d: mission.day ? 1 : undefined, why: ok ? undefined : failCode(reason) });
+    // why: the fail code (time, bounds, crash, water, offrw, wrongrw, hard, padout, ground, deponly, ditch, corridor, obj),
+    // oi: the objective active at the end, as: an assisted run (all anonymous enums / numbers)
+    trackEvent('mission', { id: mission.id, st: ok ? 'done' : 'fail', stars: ok ? stars : 0, score: ok ? score : 0, sec: t.toFixed(1), d: mission.day ? 1 : undefined, why: ok ? undefined : code, oi: ok ? undefined : cur, as: result.assisted ? 1 : undefined });
     if (!ok) ui.flash(reason, 'warn');
-  }
-
-  function failCode(r) {
-    if (/Süre/.test(r)) return 'time';
-    if (/alan/.test(r)) return 'bounds';
-    if (/Pist dışı/.test(r)) return 'offrw';
-    if (/Yanlış/.test(r)) return 'wrongrw';
-    if (/sert|Sert/.test(r)) return 'hard';
-    return flight() && flight().crashed ? 'crash' : 'obj';
   }
 
   function showResult() {
     phase = 'result';
     setHold(true);
-    markers.clear();
+    resetMarkers(markers, false);   // (the strobe too: a search failed at the hover must not keep flashing from afar)
     prepareShare();
     const next = nextMission();
     const act = (st, extra) => trackEvent('mission', { id: mission.id, st, d: mission.day ? 1 : undefined, ...extra });
@@ -281,7 +276,7 @@ export function createMissionRuntime(plan, ctx) {
       }
       d.gear = 0; d.survived = true;
       if (o && o.def.type === 'ditch') o.onDitch(d);
-      else finish(false, 'Suya indin');
+      else finish(false, 'Suya indin', 'water');
     });
   }
   if (ctx.landing) {
@@ -366,7 +361,7 @@ export function createMissionRuntime(plan, ctx) {
         if (o && o.status === 'active' && !f.crashed) o.update(s);
         s.first = false;
         if (o && o.message) { ui.flash(o.message, o.status === 'done' ? 'go' : 'info'); o.message = null; }
-        if (o && o.status === 'fail') finish(false, o.failReason);
+        if (o && o.status === 'fail') finish(false, o.failReason, o.failCode || 'obj');
         else if (o && o.status === 'done') {
           cur++;
           if (cur >= objectives.length) finish(true);
@@ -376,10 +371,10 @@ export function createMissionRuntime(plan, ctx) {
           markers.setActiveGate(o.index);
         }
         if (phase === 'run') {
-          if (f.crashed) finish(false, f.crashReason ? `Kaza: ${f.crashReason}` : 'Kaza');
-          else if (f.ditched) finish(false, 'Suya indin');
-          else if (s.x < bounds.minX || s.x > bounds.maxX || s.z < bounds.minZ || s.z > bounds.maxZ) finish(false, 'Görev alanının dışına çıktın');
-          else if (mission.limit && s.t > mission.limit) finish(false, 'Süre doldu');
+          if (f.crashed) finish(false, f.crashReason ? `Kaza: ${f.crashReason}` : 'Kaza', 'crash');
+          else if (f.ditched) finish(false, 'Suya indin', 'water');
+          else if (s.x < bounds.minX || s.x > bounds.maxX || s.z < bounds.minZ || s.z > bounds.maxZ) finish(false, 'Görev alanının dışına çıktın', 'bounds');
+          else if (mission.limit && s.t > mission.limit) finish(false, 'Süre doldu', 'time');
         }
       } else if (phase === 'ending' && !paused) {
         s.t += 0;   // the clock stops at the finish

@@ -28,11 +28,11 @@ export default {
     // profile drag ΔCd ≈ 0.9 (cf/c)^1.38 sin²δ on the flapped areas, DATCOM / Roskam) ≈ 0.022 wing + 0.006 split rudders
     // → ΔCD ≈ 0.03 on 78 m² (JSBSim f22.xml uses 0.024). Model, 29.3 t idle, level at 3 km: 250 KIAS 1.8 → 3.2 kt/s,
     // 350 KIAS 2.3 → 5.0 kt/s, 450 KIAS 3.4 → 7.8 kt/s (was 0.05: 4.1 / 6.8 / 10.7 kt/s).
-    gearCD: 0.02, speedbrakeCD: 0.03, groundEffectLift: 0.08,
+    gearCD: 0.02, speedbrakeCD: 0.03, groundEffectLift: 0.14,
     Cm0: 0, CmalphaMach: { x: [0, 0.9, 1.1, 1.5, 2.0], y: [-0.05, -0.07, -0.35, -0.45, -0.4] }, Cmalpha: -0.05,
     Cmq: -4.5, CmdeMach: { x: [0, 1.0, 1.3, 2.0], y: [0.38, 0.4, 0.28, 0.22] }, Cmde: 0.38,
     CmStall: -0.15, CmHighAlpha: { alpha: 55, k: -0.8 },
-    Clb: -0.05, Clp: -0.30, Clr: 0.08, Clda: 0.07, CldaMach: { x: [0, 1.0, 1.5, 2.0], y: [1, 0.85, 0.6, 0.45] }, Cldr: 0.01, ClpStallLoss: 0.4,
+    Clb: -0.05, Clp: -0.30, Clr: 0.08, Clda: 0.07, CldaMach: { x: [0, 1.0, 1.5, 2.0], y: [1, 0.85, 0.6, 0.45] }, Cldr: -0.01, ClpStallLoss: 0.4,
     Cnb: 0.14, CnbAlpha: 30, CnbHighAlphaLoss: 0.6, Cnr: -0.30, Cnp: -0.02, Cndr: 0.06, Cnda: -0.003,
     CYb: -0.9, CYdr: 0.12,
   },
@@ -77,7 +77,7 @@ export default {
     idle: 0.07, idleMach: 0.4, idleFloor: 0.15, thrustExp: 1.6,
     n1Idle: 0.68, n1Max: 1.0, accel: [0.15, 0.5], decel: [0.2, 0.5],
     abDelay: 0.5, abRate: 0.5,
-    tsfc: 2.0e-5, tsfcMach: 0.35, tsfcAB: 5.0e-5, ffIdle: 0.12,
+    tsfc: 2.0e-5, tsfcMach: 0.35, tsfcAB: 1.2e-4, ffIdle: 0.12,
     thrustLineY: 0,
   },
 
@@ -104,6 +104,7 @@ export default {
     law: 'fighter',
     nMax: 9, nMin: -3, nMaxFlaps: 5, nMinFlaps: -1,
     alphaLimit: 60, alphaMin: -10, alphaHoldMargin: 8,
+    alphaCapMargin: 4,             // the g command stays 4° below the stall; post-stall only with the stick past half travel (fixedwing-fcs.js aG)
     Ka: 2.0, KaBoost: 2.2, Kq: 7, Kg: 0.8, qMax: 0.7, pitchExpo: 0.6,
     rollRateMax: 240, rollRateGear: 100, rollExpo: 0.65, Kp: 7,
     betaMax: 6, Kb: 2.0, Kr: 3.5,
@@ -117,10 +118,13 @@ export default {
     cpRef: 5,
   },
   limits: { vmo: 800 * KT, mmo: 2.25, vle: 250 * KT, vfeAuto: 250 * KT, nMax: 9 },
-  autopilot: { vsMax: 60, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
+  // vsMax 50 (was 60): with full speedbrake the aircraft holds about 9,800 ft/min at the selected speed; at 11,800 ft/min it
+  // ran up to 21 kt over on the way down. It takes 13 s longer from FL250 to 5,000 ft (tests/f22.test.mjs)
+  autopilot: { vsMax: 50, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
+  autobrake: { landing: 'LO', decel: { LO: 2.5 } },   // no such system in the aircraft: the light braking of the autopilot after its landing
 
   vSpeedMass: 29300,
-  vRotate: 125 * KT, v2: 145 * KT, vRef: 140 * KT,
+  vRotate: 125 * KT, v2: 145 * KT, vRef: 140 * KT, vlsFactor: 1.26,   // VAPP ≈ 140 kt = vRef (was 1.2 → 134 kt; with the corrected ground effect the flare tail-struck)
   cruiseSpeed: 255, cruiseMach: 0.86, cruiseAltitude: 11000,
   supercruiseMach: 1.5, maxMach: 2.25,
   serviceCeiling: 19800,

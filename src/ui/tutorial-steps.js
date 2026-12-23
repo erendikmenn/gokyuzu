@@ -3,7 +3,7 @@
 // A step:
 //   id         short id for telemetry ('tut' events)
 //   topics     contextual hints about these topics stay quiet while the step is shown (src/ui/hints.js)
-//   keys(k, c) chip labels for the card ("X · 9", "Shift / Ctrl"); k = key set (src/ui/tutorial-keys.js)
+//   keys(k, c) chip labels for the card ("X · 9", "Shift / Z"); k = key set (src/ui/tutorial-keys.js)
 //   title(k, c, phase), text(k, c, phase), explicit(k, c, phase)   Turkish; {Label} renders an inline key chip
 //   phase(c)   optional small integer (text variant: e.g. 0 = accelerating, 1 = at rotation speed); re-rendered on change
 //   ripe(c)    optional: the ~12 s "more explicit" timer only runs while this is true (default: always)
@@ -14,6 +14,8 @@
 //   optional   shown as "isteğe bağlı" (completes by itself when the player moves on)
 //   final      last card ("Serbestsin"): closes by itself after `hold` seconds
 // The context c is filled once per frame by the controller (numbers only, no allocations): see tutorial.js.
+
+import { approachEta } from './util.js';
 
 const pct = (v) => `%${Math.round(v * 100)}`;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -338,9 +340,9 @@ const assistLandStep = {
   title: (k, c, p) => (p ? 'Piste yaklaşıyorsun' : 'Destek seni piste götürüyor'),
   text: (k, c, p) => (p
     ? `Ok ve kapılar pisti gösteriyor. İstersen ${k.touch ? 'çubukla' : `${k.chip('roll')} ile`} yönlendir, istersen bırak: destek süzülür, pist başında burnu kaldırır.`
-    : `Takım, flap ve hız otomatik. Ekrandaki oku izle ya da ${k.touch ? 'çubuğu' : 'tuşları'} bırak.`),
+    : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
   explicit: null,
-  meter(c, m) { const a = appOf(c); m.label = 'Piste'; m.value = a ? km(a.dist) : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
+  meter(c, m) { const a = appOf(c); m.label = 'İnişe'; m.value = a ? `${approachEta(a, c.gsKt / 1.943844)} · ${km(a.dist)}` : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
   done: (c) => c.ev.touchdown || (c.f.onGround && c.f.agl < 1 && c.stepT > 2),
 };
 function assistFinal(heli) {

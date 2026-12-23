@@ -51,6 +51,9 @@ therefore gets a record in the feed's state (`gokyuzu/state.json.gz`): additive 
 aircraft / map / platform, events, assisted-flight funnel, visit cohorts, score API) and, per anonymous id (6 hex
 characters of a salted hash: no IP, no browser string), the few facts that distinct counts need (flights, aircraft,
 maps, platforms, event keys). Since-launch visitors / players / "2+ flights" / "2+ days" are unions over the records.
+Performance (CONTRACTS-SF.md §11 "Performance fields") is kept per day as additive aggregates too: `perf` per device
+class (summed frame / CPU / GPU histogram grids, counters, scalar fields as bin counts) and `wg` (WebGPU flag counts per
+system · GPU family): no per-person data beyond the event keys `wg:*`. A few KB per day.
 
 A run reads the logs from the oldest day without a final record (and at least the last 48 h, for the hourly table),
 rewrites those days and leaves older ones alone. A record becomes final 26 h after its day ends. After an outage the
@@ -68,7 +71,9 @@ Seeding / refilling from the local cache (it has every log since launch):
 
 Cards and tables are built by `build_payload` in `tools/analytics/report.py` from the day records (`day_records`);
 the definitions are those of the text report (see the comment above `FEED_LAUNCH`). Preview locally with
-`report.py production --no-sync --json - --days 400`, then `deploy.py --code`. A new per-day quantity needs a field in
+`report.py production --no-sync --json - --days 400`, then `deploy.py --code`. (The performance tables `perf_device`,
+`perf_frames`, `perf_load`, `webgpu`, `perf_daily` need that `--code` deploy once; they fill from the first game build
+that sends the fields, so no reseed is needed for them.) A new per-day quantity needs a field in
 `day_records`: days already final keep their old records, so reseed from the local cache (`--seed … --replace`) if the
 new column must cover the whole history.
 

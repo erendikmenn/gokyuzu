@@ -44,3 +44,5 @@ assets/**/_cache/
 # internal open-source preparation notes: never committed (only the drafts that become LICENSE / NOTICE / README etc.)
 /docs/opensource/*
 !/docs/opensource/*.draft.md
+# local secrets (Google Maps API key for ?mapexp=g3, …): never committed
+/.local/

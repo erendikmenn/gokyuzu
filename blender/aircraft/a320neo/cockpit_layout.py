@@ -24,6 +24,7 @@ dicts with a kind 'k':
   ann     flat annunciator  x y w h text colour lit    rect  filled rectangle  x y w h colour
   placard white placard     x y w h lines          grille speaker grille  x y r
   clock   digital clock     x y w h                gauge  brake pressure triple indicator  x y r
+  jack    audio socket      x y r  label           mask   mask release flap  x y w h     efb  tablet page  x y w h  page
   slot    lever slot        x y w h                mcdu/dcdu screen  x y w h  (painted page)
 """
 import math
@@ -33,18 +34,21 @@ import numpy as np
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'common'))
 import brand  # noqa: E402
+import layout as LY  # noqa: E402
 
 S_CG = 16.47
 # registration plate on the centre panel: the fictional livery's registration (textures.py) and a SELCAL code, or a
-# local livery module's REG_PLATE (LIVERY=<name>, blender/common/brand.py)
-REG_PLATE = getattr(brand.livery_module('a320neo', 'A320_LIVERY'), 'REG_PLATE', ('TC-GKA', 'SELCAL CODE  GK-AB'))
+# local livery module's REG_PLATE (LIVERY=<name>, blender/common/brand.py), or A320_REG_PLATE='<registration>|<SELCAL line>' when only
+# the deck is painted anew under an outside that carries another registration
+REG_PLATE = tuple(filter(None, os.environ.get('A320_REG_PLATE', '').split('|'))) or \
+    getattr(brand.livery_module('a320neo', 'A320_LIVERY'), 'REG_PLATE', ('TC-GKA', 'SELCAL CODE  GK-AB'))
 FLOOR_Z = -0.55
 EYE = dict(s=2.41, y=0.53, z=0.66)
 SRP = dict(s=2.54, z=-0.14)          # seat reference point (captain / F/O at y = -/+0.53)
 
 # Airbus flight-deck blue-grey ("Airbus grey" panels), a slightly darker tone for recesses, legend white
-PANEL_BG = (104, 118, 134)
-PANEL_DK = (84, 96, 110)
+PANEL_BG = (112, 128, 144)
+PANEL_DK = (84, 99, 114)
 CAP_BG = (22, 24, 27)
 WHITE = (232, 234, 236)
 COL = dict(white=(236, 238, 240), amber=(255, 158, 24), green=(60, 255, 120), blue=(70, 175, 255),
@@ -106,6 +110,30 @@ CONS_S0, CONS_S1 = 2.02, 3.00
 CONS_Z = -0.02
 STICK = dict(s=2.15, y=0.965)            # side-stick pivot on the console (mirrored for the captain)
 TILLER = dict(s=2.33, y=0.895)
+CUP = dict(s=2.285, y=1.170)              # cup holder, outboard behind the side stick
+PEDAL = dict(s=1.61, z=FLOOR_Z + 0.17, dy=0.115, tilt=28)       # pad centres left / right of the seat's middle; tilt from the vertical
+
+# Thrust quadrant: a drum about the axis of the levers. Lever angles from the A320 AMM (76-11-00): 65 degrees of travel, reverse
+# stop -20, reverse idle -6, forward stop (idle) 0, CL 25, FLX/MCT 35, TO/GA 45. The panel's normal is lever angle QUAD['tla0'].
+QUAD = dict(R=0.165, depth=0.095, yc=0.145, half_w=0.070, tla0=10.0)
+QUAD['a_max'] = math.acos(QUAD['depth'] / QUAD['R'])
+TLA = dict(full=-20.0, rev=-6.0, idle=0.0, cl=25.0, mct=35.0, toga=45.0)
+
+
+def tla_angle(tla):
+    """Angle of a thrust lever from the panel normal in degrees, positive = aft."""
+    return QUAD['tla0'] - tla
+
+
+# Flap and speedbrake levers: pivots below the panel, slots with a mark every step (panel metres)
+FLAP_LEVER = dict(x=0.011, y0=0.312, step=0.038, n=5, rest=0.383, below=0.166)      # x: from the edge of the centre column
+SB_LEVER = dict(x=0.011, y0=0.312, step=0.064, n=3, rest=0.358, below=0.160)
+
+
+def lever_steps(lv):
+    """Lever angle at each mark, degrees, positive = aft."""
+    return [math.degrees(math.atan2(lv['y0'] + k * lv['step'] - lv['rest'], lv['below'])) for k in range(lv['n'])]
+
 
 
 def mip_point(v):
@@ -123,6 +151,20 @@ def gs_frame(y_left):
     O = B(GS_FRONT_S + 0.010, y_left, FCU_TOP_Z)
     V = B(GS_FRONT_S + 0.024, y_left, FCU_BOT_Z) - O
     return Frame(O, (1, 0, 0), V), float(np.linalg.norm(V))
+
+
+def shoulder(y):
+    """Start the return just outside the warning switches."""
+    return max(0., (abs(y) - .548) / (MIP_Y - .548))
+
+
+class ShoulderFrame(Frame):
+    def p(self, x, y, h=0.0):
+        p = super().p(x, y, h)
+        k = shoulder(p[0])
+        p[1] -= .044 * k
+        p[2] -= .036 * k * (1 - y / .090)
+        return p
 
 
 # ================================================================================================ panel builder
@@ -201,10 +243,10 @@ def panel_mip_side(side):
     p.plate(0.004, 0.004, W - 0.008, MIP_H_SIDE - 0.008, screws=False)
     du(p, f'screen_pfd_{tag}', X(pfd_y), DU_CY)
     du(p, f'screen_nd_{tag}', X(nd_y), DU_CY)
-    # outboard strip: AUTO LAND light, PFD/ND brightness, PFD/ND XFR, LOUDSPEAKER, CONSOLE/FLOOR, FOOT WARMER
+    # Outboard strip below the annunciators on the glareshield.
     ox = 0.0 if side < 0 else W - 0.176
     p.plate(ox + 0.012, 0.018, 0.150, 0.118)
-    p.add('sq', x=ox + 0.020, y=0.028, w=0.022, h=0.018, text=['AUTO', 'LAND'], colour='red', lit=False)
+    p.title(ox + .03, .037, .115, 'DISPLAY', .0044)
     p.knob(ox + 0.040, 0.070, 0.0075, 'round', 'PFD', ['OFF', 'BRT'])
     p.pbc(ox + 0.087, 0.070, w=0.016, h=0.016, lo=('ND', 'white', False), label='PFD/ND XFR')
     p.knob(ox + 0.134, 0.070, 0.0075, 'round', 'ND', ['OFF', 'BRT'])
@@ -217,6 +259,13 @@ def panel_mip_side(side):
         p.knob(X(yw) + side * 0.080, DU_CY + DU / 2 + 0.014, 0.0055, 'small', None, [])
     p.text(W / 2 if side > 0 else W / 2, MIP_H_SIDE - 0.012, '', 0.004)
     return p.d
+
+
+def gear_triangle(it):
+    """One marking, shared by the dim lens and the visible-when-down insert."""
+    w, h = it['w'], it['h']
+    x, y = it['x'] + w / 2, it['y'] + h / 2
+    return [(x - w * .22, y - h * .28), (x + w * .22, y - h * .28), (x, y + h * .30)]
 
 
 def panel_mip_center():
@@ -245,7 +294,7 @@ def panel_mip_center():
     p.title(rx + 0.010, 0.016, 0.110, 'LDG GEAR', 0.0048)
     for k in range(3):
         p.ann(rx + 0.012 + k * 0.036, 0.024, 0.032, 0.014, 'UNLK', 'red', False)
-        p.ann(rx + 0.012 + k * 0.036, 0.039, 0.032, 0.012, 'v', 'green', True)
+        p.ann(rx + 0.012 + k * 0.036, 0.039, 0.032, 0.012, 'v', 'green', False)
     p.pbc(rx + 0.158, 0.040, w=0.017, h=0.017, up=('HOT', 'amber', False), lo=('ON', 'blue', False), label='BRK FAN')
     p.title(rx + 0.010, 0.066, 0.110, 'AUTO/BRK', 0.0048)
     for k, lab in enumerate(('LO', 'MED', 'MAX')):
@@ -273,19 +322,11 @@ EFIS_W, FCU_W = 0.195, 0.330
 def panel_fcu():
     W = FCU_W
     fr, H = gs_frame(-W / 2)
-    p = Panel('fcu', fr, W, H, bg=(96, 110, 126))
+    p = Panel('fcu', fr, W, H, bg=(67, 79, 93))
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
-    # continuous LCD strip + labels above the windows
+    # one long window; digits and their labels are live (screen_fcu, src/avionics/airbus.js a320.fcu)
     p.rect(0.022, 0.012, W - 0.044, 0.020, (14, 12, 10))
-    for x, lab in ((0.040, 'SPD'), (0.078, 'MACH'), (0.118, 'HDG'), (0.146, 'TRK'), (0.166, 'LAT'), (0.212, 'ALT'),
-                   (0.244, 'LVL/CH'), (0.282, 'V/S'), (0.300, 'FPA')):
-        p.text(x, 0.008, lab, 0.0036)
-    p.lcd(0.026, 0.015, 0.052, 0.014, '---*', 'amber')
-    p.lcd(0.104, 0.015, 0.048, 0.014, '280', 'amber', label='HDG')
-    p.lcd(0.156, 0.015, 0.024, 0.014, 'HDG', 'amber')
-    p.lcd(0.184, 0.015, 0.018, 0.014, 'V/S', 'amber')
-    p.lcd(0.204, 0.015, 0.060, 0.014, '05000', 'amber')
-    p.lcd(0.268, 0.015, 0.042, 0.014, '-----', 'amber')
+    p.add('live', x=0.022, y=0.012, w=W - 0.044, h=0.020, uv=(0.0, 0.0, 1.0, 0.5))
     # big knobs
     for x in (0.058, 0.128, 0.226, 0.290):
         p.knob(x, 0.058, 0.0118, 'big', None, [])
@@ -300,10 +341,13 @@ def panel_fcu():
     # AP / A/THR / LOC / EXPED / APPR
     p.pbc(0.185 - 0.013, 0.060, w=0.020, h=0.013, lo=('AP1', 'white', False), bars=True)
     p.pbc(0.185 + 0.013, 0.060, w=0.020, h=0.013, lo=('AP2', 'white', False), bars=True)
-    p.pbc(0.185, 0.078, w=0.020, h=0.012, lo=('A/THR', 'white', True), bars=True)
+    p.pbc(0.185, 0.078, w=0.020, h=0.012, lo=('A/THR', 'white', False), bars=True)
     p.pbc(0.100, 0.078, w=0.020, h=0.012, lo=('LOC', 'white', False), bars=True)
     p.pbc(0.258, 0.078, w=0.020, h=0.012, lo=('EXPED', 'white', False), bars=True)
     p.pbc(0.310, 0.078, w=0.018, h=0.012, lo=('APPR', 'white', False), bars=True)
+    # the green bars of the buttons that the simulator drives
+    for k, (x, y) in enumerate(((0.172, 0.060), (0.198, 0.060), (0.185, 0.078), (0.100, 0.078), (0.310, 0.078))):
+        p.add('live', x=x - 0.0065, y=y - 0.0052, w=0.013, h=0.0034, z=0.0064, uv=(0.5 + k * 0.1, 0.5, 0.1, 0.25))
     return p.d
 
 
@@ -312,12 +356,13 @@ def panel_efis(side):
     y_left = -(FCU_W / 2 + W) if side < 0 else FCU_W / 2
     fr, H = gs_frame(y_left)
     tag = 'capt' if side < 0 else 'fo'
-    p = Panel(f'efis_{tag}', fr, W, H, bg=(96, 110, 126))
+    p = Panel(f'efis_{tag}', fr, W, H, bg=(67, 79, 93))
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
     m = (lambda x: x) if side < 0 else (lambda x: W - x)
     # QNH window + baro knob
     p.text(m(0.034), 0.009, 'QNH', 0.0038)
-    p.lcd(m(0.034) - 0.019, 0.013, 0.038, 0.013, '1013', 'amber')
+    p.rect(m(0.034) - 0.020, 0.012, 0.040, 0.015, (14, 12, 10))
+    p.add('live', x=m(0.034) - 0.019, y=0.013, w=0.038, h=0.013, uv=(0.0, 0.5, 0.25, 0.5))
     p.knob(m(0.034), 0.048, 0.0085, 'dual', None, [])
     p.text(m(0.034) - 0.015, 0.036, 'in Hg', 0.0030)
     p.text(m(0.034) + 0.015, 0.036, 'hPa', 0.0030)
@@ -353,16 +398,24 @@ def panel_gs_side(side):
     y_left = -MIP_Y if side < 0 else y0
     fr, H = gs_frame(y_left)
     tag = 'capt' if side < 0 else 'fo'
-    p = Panel(f'gs_{tag}', fr, W, H, bg=(96, 110, 126))
+    p = Panel(f'gs_{tag}', ShoulderFrame(fr.O, fr.U, fr.V), W, H, bg=(78, 91, 106))
+    p.d['cuts'] = sorted([side * x - y_left for x in (.548, .644, .736)])
     inner = (lambda d: W - d) if side < 0 else (lambda d: d)
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
-    p.text(inner(0.045), 0.012, 'CHRONO', 0.0038)
+    # The outboard padded brow wraps around the warning cassette. Separate
+    # the inserts so the slotted fasteners land on the individual plates.
+    for start, width in ((.007, .076), (.089, .094), (.190, .184), (.381, .112)):
+        p.plate(min(inner(start), inner(start + width)), .007, width, H - .014)
+    p.text(inner(0.045), 0.012, 'CHRONO', 0.0044)
     p.knob(inner(0.045), 0.026, 0.0062, 'round', None, [])
-    p.text(inner(0.045), 0.043, 'SIDE STICK PRIORITY', 0.0032)
+    p.text(inner(0.045), 0.043, 'SIDE STICK PRIORITY', 0.0039)
     p.add('sq', x=inner(0.045) - 0.010, y=0.051, w=0.020, h=0.020, text=['', ''], colour='red', lit=False,
           split=True, colours=('red', 'green'), texts=('CAPT' if side < 0 else 'F/O', 'ARROW'))
     for k, (t, c) in enumerate((('MASTER\nWARN', 'red'), ('MASTER\nCAUT', 'amber'))):
-        p.add('sq', x=inner(0.150) - 0.012, y=0.014 + k * 0.032, w=0.024, h=0.024, text=t.split('\n'), colour=c, lit=False)
+        p.add('sq', x=inner(0.132) - 0.016, y=0.014 + k * 0.032, w=0.032, h=0.027, text=t.split('\n'), colour=c, lit=False)
+        p.add('live', x=inner(0.132) - 0.0154, y=0.0146 + k * 0.032, w=0.0308, h=0.0258, z=0.0088, uv=(0.262 + k * 0.122, 72 / 140, 0.114, 66 / 140))
+    p.add('sq', x=inner(.230) - .014, y=.021, w=.028, h=.031, text=['AUTO', 'LAND'], colour='red', lit=False)
+    p.add('sq', x=inner(.427) - .012, y=.032, w=.024, h=.026, text=[''], colour='white', lit=False)
     return p.d
 
 
@@ -395,9 +448,8 @@ def mcdu_keys(p, x, y, w, h):
     for i, lab in enumerate(nums):
         r, c = divmod(i, 3)
         p.key(x + w * 0.060 + c * w * 0.112, ky + r * h * 0.050, w * 0.094, h * 0.040, lab, 'num')
-    p.text(x + w * 0.10, sy + sh * 0.5, 'FAIL', 0.0030)
-    p.text(x + w * 0.90, sy + sh * 0.5, 'BRT', 0.0030)
-    p.knob(x + w * 0.90, sy + sh * 0.70, 0.004, 'small', None, [])
+    p.text(x + w * 0.10, sy + sh * 0.02, 'FAIL', 0.0028)
+    p.text(x + w * 0.90, sy + sh * 0.02, 'BRT', 0.0028)
 
 
 def panel_ped_mcdu():
@@ -412,7 +464,7 @@ def panel_ped_mcdu():
     p.title(cx0 + 0.008, 0.012, cw - 0.016, 'SWITCHING', 0.0042)
     for k, lab in enumerate(('ATT HDG', 'AIR DATA', 'EIS DMC', 'ECAM/ND XFR')):
         x = cx0 + cw * (0.14 + 0.24 * k)
-        p.knob(x, 0.044, 0.0072, 'bar', lab, ['CAPT 3', 'NORM', 'F/O 3'] if k < 3 else ['CAPT', 'NORM', 'F/O'], lsize=0.0030)
+        p.knob(x, 0.044, 0.0072, 'bar', lab, ['CAPT 3', 'NORM', 'F/O 3'] if k < 3 else ['CAPT', 'NORM', 'F/O'], lsize=0.0024)
     p.plate(cx0, 0.075, cw, H - 0.077)
     p.title(cx0 + 0.008, 0.084, cw - 0.016, 'ECAM', 0.0042)
     p.knob(cx0 + 0.022, 0.104, 0.0062, 'round', 'UPPER\nDISPLAY', ['OFF', 'BRT'], lsize=0.0028)
@@ -554,12 +606,12 @@ def panel_ped_main():
     p.rect(cw1 - 0.036, 0.300, 0.036, H - 0.300, (80, 92, 106))
     p.add('slot', x=cw0 + 0.006, y=0.302, w=0.010, h=0.150)
     for k, lab in enumerate(('RET', '1/2', 'FULL')):
-        p.text(cw0 + 0.027, 0.312 + k * 0.064, lab, 0.0032)
+        p.text(cw0 + 0.027, SB_LEVER['y0'] + k * SB_LEVER['step'], lab, 0.0032)
     p.text(cw0 + 0.018, 0.466, 'SPEED', 0.0028)
     p.text(cw0 + 0.018, 0.472, 'BRAKE', 0.0028)
     p.add('slot', x=cw1 - 0.016, y=0.302, w=0.010, h=0.170)
     for k, lab in enumerate(('0', '1', '2', '3', 'FULL')):
-        p.text(cw1 - 0.027, 0.312 + k * 0.038, lab, 0.0034)
+        p.text(cw1 - 0.027, FLAP_LEVER['y0'] + k * FLAP_LEVER['step'], lab, 0.0034)
     p.text(cw1 - 0.018, 0.486, 'FLAPS', 0.0030)
     return p.d
 
@@ -707,8 +759,8 @@ def panel_overhead():
                                         [cell_pb('MODE SEL', F, ('MAN', 'white', False)), ('t', 'MAN V/S CTL', ['UP', '', 'DN'], 1),
                                          cell_pb('DITCHING', None, ('ON', 'white', False))]])]),
         (0.140, [(0.56, 'EXT LT', [[('t', 'STROBE', ['ON', 'AUTO', 'OFF'], 0), ('t', 'BEACON', ['ON', 'OFF'], 0),
-                                    ('t', 'WING', ['ON', 'OFF'], 1), ('t', 'NAV&LOGO', ['1', 'OFF', '2'], 0),
-                                    ('t', 'RWY TURN OFF', ['ON', 'OFF'], 0)],
+                                    ('t', 'WING', ['ON', 'OFF'], 1), ('t', 'NAV &\nLOGO', ['1', 'OFF', '2'], 0),
+                                    ('t', 'RWY\nTURN OFF', ['ON', 'OFF'], 0)],
                                    [('t', 'LAND L', ['ON', 'OFF', 'RETR'], 0), ('t', 'LAND R', ['ON', 'OFF', 'RETR'], 0),
                                     ('t', 'NOSE', ['T.O.', 'TAXI', 'OFF'], 0)]]),
                  (0.16, 'APU', [[cell_pb('MASTER SW', F, ('ON', 'blue', True))], [cell_pb('START', ('ON', 'blue', False), ('AVAIL', 'green', True))]]),
@@ -775,9 +827,9 @@ def panel_console(side):
     tx, tty = X(TILLER['y']), TILLER['s'] - CONS_S0
     p.plate(tx - 0.070, tty - 0.060, 0.140, 0.125)
     p.text(tx, tty + 0.056, 'STEERING', 0.0042)
-    p.plate(0.010, 0.010, W - 0.020 if side < 0 else W - 0.020, 0.060)
-    p.rect(0.030 if side < 0 else W - 0.130, 0.018, 0.100, 0.044, (36, 40, 46))
-    p.text(0.080 if side < 0 else W - 0.080, 0.070, 'CUP HOLDER', 0.0036)
+    cx, cy = X(CUP['y']), CUP['s'] - CONS_S0
+    p.plate(cx - 0.060, cy - 0.058, 0.120, 0.128)
+    p.text(cx, cy + 0.058, 'CUP HOLDER', 0.0036)
     ox = 0.020 if side < 0 else W - 0.220
     p.plate(ox, 0.560, 0.200, 0.200)
     p.text(ox + 0.100, 0.574, 'OXYGEN MASK', 0.0048)
@@ -789,10 +841,87 @@ def panel_console(side):
     return p.d
 
 
+RETURN_SHAPE = [(.858, -.004), (.91, -.004), (.958, .075), (1.063, .207),
+                (1.110, .29), (1.106, .327), (.858, .327)]
+
+
+def panel_return(side):
+    """A lacquered return to the window sill, sharing atlas B with the console."""
+    f = mip_frame(0)
+    left = -1.114 if side < 0 else .854
+    fr = Frame(f.p(left, -.004, .032), f.U, f.V)
+    tag = 'capt' if side < 0 else 'fo'
+    p = Panel('return_' + tag, fr, .260, .340, atlas='B', appm=2250, bg=(100, 117, 135))
+    def x(v):
+        return v * side - left
+    p.d['outline'] = [(x(.97 + (u - .97) * .94), .194 + (v - .19) * .94) for u, v in RETURN_SHAPE]
+    p.plate(x(.971) - .085, .198, .17, .092)
+    p.plate(x(.906) - .025, .034, .05, .052, screws=False)
+    p.text(x(.906), .082, 'PULL', .004)
+    p.add('grille', x=x(.931), y=.141, r=.047)
+    return p.d
+
+
+# ================================================================================================ side walls and tablets
+def wall_point(s, z, side, inside=0.0):
+    """Point on the lining beside the pilot, `inside` metres into the room (as lining_pts of cockpit.py, LINING_OFF 45 mm)."""
+    y, zz = LY.surface(s, LY.theta_at(s, z, side))
+    zc = LY.section_params(s)[0]
+    r = math.hypot(y, zz - zc)
+    k = 1 - (0.045 + inside) / r
+    return B(s, float(y * k), float(zc + (zz - zc) * k))
+
+
+WALL = dict(s0=1.905, s1=2.185, z0=0.050, z1=0.182)      # service panel on the wall below the side window
+
+
+def panel_wall(side):
+    """Lights, audio jacks and the mask release beside each pilot, on a plate that stands off the lining."""
+    tag = 'capt' if side < 0 else 'fo'
+    a, b = (WALL['s1'], WALL['s0']) if side < 0 else (WALL['s0'], WALL['s1'])      # (left and right edge as the pilot sees them)
+    off = 0.016
+    O, R, D = wall_point(a, WALL['z1'], side, off), wall_point(b, WALL['z1'], side, off), wall_point(a, WALL['z0'], side, off)
+    W, H = float(np.linalg.norm(R - O)), float(np.linalg.norm(D - O))
+    p = Panel('wall_' + tag, Frame(O, R - O, D - O), W, H, atlas='B', appm=2500, bg=(104, 116, 128))
+    m = (lambda x: x) if side < 0 else (lambda x: W - x)      # (mirrored: the forward end lies ahead on both sides)
+    p.plate(0.004, 0.004, W - 0.008, H - 0.008)
+    p.title(m(0.196) - 0.066, 0.017, 0.132, 'LIGHTS', 0.0050)
+    for x, name in ((0.150, 'MAP'), (0.196, 'CONSOLE'), (0.242, 'READING')):
+        p.knob(m(x), 0.045, 0.0088, 'bar' if name == 'MAP' else 'round', name, ['OFF', 'BRT'], lsize=0.0044)
+    p.title(m(0.196) - 0.066, 0.083, 0.132, 'AUDIO', 0.0050)
+    for x, name in ((0.140, 'HEAD SET'), (0.170, 'BOOM'), (0.200, 'HAND MIC')):
+        p.add('jack', x=m(x), y=0.103, r=0.0062, label=name)
+    p.tog(m(0.236), 0.105, 'MASK MIC', ('ON', 'OFF'), 1, lsize=0.0040)
+    p.add('mask', x=m(0.062) - 0.050, y=0.018, w=0.100, h=0.058)
+    p.pbc(m(0.034), 0.103, w=0.018, h=0.018, lo=('TEST', 'white', False))
+    p.lcd(m(0.080) - 0.018, 0.094, 0.036, 0.017, '1850', 'green')
+    p.text(m(0.080), 0.119, 'OXY PSI', 0.0036)
+    return p.d
+
+
+EFB = dict(s=1.940, y=0.990, z=0.058, w=0.246, h=0.177)      # tablet on its cradle on the desk ahead of the side stick
+EFB_NORMAL = (-0.50, 0.42, 0.76)                             # face: towards the middle, aft, up (right-hand side)
+
+
+def panel_efb(side):
+    tag = 'capt' if side < 0 else 'fo'
+    n = unit(np.array([EFB_NORMAL[0] * side, -EFB_NORMAL[1], EFB_NORMAL[2]]))
+    U = unit(np.cross((0, 0, 1.0), n))          # level, to the reader's right
+    V = np.cross(U, n)
+    V = V if V[2] < 0 else -V
+    W, H = EFB['w'], EFB['h']
+    O = B(EFB['s'], side * EFB['y'], EFB['z']) - U * W / 2 - V * H / 2
+    p = Panel('efb_' + tag, Frame(O, U, V), W, H, atlas='B', appm=2600, bg=(19, 20, 22))
+    p.d['rim'] = 0.009
+    p.add('efb', x=0.012, y=0.012, w=W - 0.024, h=H - 0.024, page=tag)
+    return p.d
+
+
 def all_panels():
     return [panel_mip_side(-1), panel_mip_center(), panel_mip_side(1), panel_fcu(), panel_efis(-1), panel_efis(1),
             panel_gs_side(-1), panel_gs_side(1), panel_ped_mcdu(), panel_ped_main(), panel_ped_aft(), panel_overhead(),
-            panel_console(-1), panel_console(1)]
+            panel_console(-1), panel_console(1), panel_return(-1), panel_return(1),
+            panel_wall(-1), panel_wall(1), panel_efb(-1), panel_efb(1)]
 
 
 # ================================================================================================ atlas packing
@@ -828,26 +957,27 @@ def pack(panels, extra=None):
 # extra atlas regions: circuit-breaker panels (rear side walls), button/knob side colours
 CB_W, CB_H = 0.80, 0.66
 EXTRA = [('cb', 'B', int(CB_W * 900), int(CB_H * 900)), ('swatch', 'A', 64, 64), ('swatchB', 'B', 64, 64),
-         ('quadrant', 'A', 330, 900)]
+         ('quadrant', 'A', 420, 950)]
 
 
 def regions():
     return pack(all_panels(), EXTRA)
 
 
+# Static artwork must not show a conflicting flight plan over another map.
 MCDU_PAGE = [
-    ('         F-PLN      TK1234', 'w'),
-    (' FROM             SPD/ALT', 'w'),
-    ('KSFO28R  1302    ---/   13', 'g'),
-    (' C284°', 'w'),
-    ('SFO01    1304    160/ 1200', 'g'),
-    ('          (SPD)', 'c'),
-    ('SEPDO    1306    250/ 4000', 'g'),
-    (' TRK286', 'w'),
-    ('PORTE    1311    250/FL100', 'g'),
-    ('       (DECEL)', 'c'),
-    (' DEST    UTC   DIST  EFOB', 'w'),
-    ('KOAK28R  1341    412   6.8', 'w'),
+    ('        A/C STATUS', 'w'),
+    (' TYPE               REG', 'w'),
+    (' A320-NEO        ' + REG_PLATE[0], 'g'),
+    (' ENGINES', 'w'),
+    (' LEAP-1A', 'g'),
+    (' NAV DATA', 'w'),
+    (' ACTIVE          GLOBAL', 'c'),
+    ('', 'w'),
+    (' SECONDARY          ----', 'c'),
+    ('', 'w'),
+    ('------------------------', 'w'),
+    ('<INDEX              MENU>', 'c'),
 ]
 
 if __name__ == '__main__':

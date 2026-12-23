@@ -42,7 +42,7 @@ def wing_vs(x, v0, v1, n):
 def wing_x_stations(x0, x1):
     xs = [X_WROOT, X_LEF0, O.FLAPERON_X[0], O.FLAPERON_X[1], 4.52, O.AILERON_X[0], O.AILERON_X[1],
           O.W_CLIP[1], O.X_TIP]
-    xs += list(np.linspace(X_WROOT, O.X_TIP, 34))
+    xs += list(np.linspace(X_WROOT, O.X_TIP, 43))
     xs = sorted(set(round(v, 5) for v in xs))
     out = []
     for v in xs:
@@ -52,6 +52,9 @@ def wing_x_stations(x0, x1):
             else:
                 out.append(v)
     return [v for v in out if x0 - 1e-6 <= v <= x1 + 1e-6]
+
+
+UPPER, LOWER = 30, 31            # mark the two skins while a piece is oriented
 
 
 def wing_region(x0, x1, vfn0, vfn1, n, sign, closes=(), xs=None):
@@ -76,8 +79,8 @@ def wing_region(x0, x1, vfn0, vfn1, n, sign, closes=(), xs=None):
         return B
     U, L = w(U), w(L)
     bm = bmesh.new()
-    G.bm_grid(bm, U, mat=M_SKIN)
-    G.bm_grid(bm, L, mat=M_SKIN)
+    G.bm_grid(bm, U, mat=UPPER)
+    G.bm_grid(bm, L, mat=LOWER)
     if 'front' in closes:
         G.bm_grid(bm, np.stack([U[:, 0], L[:, 0]]))
     if 'back' in closes:
@@ -88,12 +91,19 @@ def wing_region(x0, x1, vfn0, vfn1, n, sign, closes=(), xs=None):
         G.bm_grid(bm, np.stack([U[-1], L[-1]]))
     G.weld(bm, 1e-6)
 
+    # The two skins are known by their grid; near the root's thin trailing edge the chord line lies outside both of them.
+    for mark, up in ((UPPER, 1), (LOWER, -1)):
+        skin = [f for f in bm.faces if f.material_index == mark]
+        G.orient_faces(bm, lambda c: Vector((0, 1.0 if Y(0) - c.y < O.w_le(abs(c.x)) + 0.05 * O.w_chord(abs(c.x)) else 0, up)), skin)
+
     def ref(c):
         x = abs(c.x)
         s = Y(0) - c.y
         le, te = O.w_le(x), O.w_te(x)
         v = (s - le) / max(te - le, 1e-6)
         d = Vector((0, 0, c.z - O.w_zc(min(max(x, O.X_ROOT), O.X_TIP))))
+        if v < 0.05:                    # the nose of the section: its height above the chord line alone is too small a guide
+            d += Vector((0, 0.05, 0))
         if v < vfn0(x) + 0.01 and 'front' in closes:
             d += Vector((0, 0.05, 0))
         if v > vfn1(x) - 0.01 and 'back' in closes:
@@ -103,7 +113,9 @@ def wing_region(x0, x1, vfn0, vfn1, n, sign, closes=(), xs=None):
         if 'in' in closes and x < x0 + 0.004:
             d += Vector((-sign * 0.05, 0, 0))
         return d if d.length > 1e-8 else None
-    G.orient_faces(bm, ref)
+    G.orient_faces(bm, ref, [f for f in bm.faces if f.material_index not in (UPPER, LOWER)])
+    for f in bm.faces:
+        f.material_index = M_SKIN
     return bm
 
 
@@ -113,6 +125,46 @@ def hinge_pts(x0, x1, vfn, sign):
     A = Vector((a[0] * sign, Y(a[1]), a[2]))
     B = Vector((b[0] * sign, Y(b[1]), b[2]))
     return A, B
+
+
+# Actuator fairings under the hinge line, two per wing (ref/under_avalon.jpg, ref/under_ab_vertical.jpg): at the inboard end
+# of the flaperon and at the middle of the aileron. (x, length ahead of the hinge, behind it, half width, depth)
+FAIRINGS = {'flaperon': (2.80, 0.86, 0.50, 0.27, 0.105), 'aileron': (5.20, 1.02, 0.36, 0.20, 0.085)}
+
+
+def fairing(bm, sign, name, aft):
+    """One part of a fairing: a low blister on the lower wing skin, split at the hinge line. The aft part belongs to the
+    control surface and turns with it."""
+    xc, la, lb, hw, depth = FAIRINGS[name]
+    sh = O.w_le(xc) + v_hinge(xc) * O.w_chord(xc)
+    s0, s1 = sh - la, sh + lb
+    peak = la / (la + lb) * 0.86                    # deepest a little ahead of the hinge
+
+    def width(a):
+        return hw * math.sin(math.pi * 0.5 * min(1.0, (a / peak if a < peak else (1 - a) / (1 - peak)))) ** 0.75
+    span = np.linspace(la / (la + lb), 1, 7) if aft else np.linspace(0, la / (la + lb), 12)
+    rows = []
+    for a in span:
+        w, row = max(width(a), 1e-4), []
+        for b in np.linspace(-1, 1, 11):
+            x = xc + b * w
+            s = s0 + a * (s1 - s0)
+            z = O.wing_pt(x, min(0.995, max(0.0, (s - O.w_le(x)) / O.w_chord(x))), False)[2]
+            row.append((sign * x, Y(s), z + 0.004 - (depth * (w / hw) ** 1.3 + 0.004) * (1 - b * b) ** 1.15))
+        rows.append(row)
+    A = np.array(rows)
+    end = A[0] if aft else A[-1]
+
+    def blister():
+        G.bm_grid(bm, A, mat=M_SKIN)
+        G.bm_fan(bm, end.mean(axis=0), list(end) + [end[0]], mat=M_SKIN)
+    for f in G.added(bm, blister):
+        f.normal_update()
+        c = f.calc_center_median()
+        flat = abs(f.normal.y) > 0.95
+        want = Vector((0, 1 if aft else -1, 0)) if flat else Vector((0, 0, -1))
+        if f.normal.dot(want) < 0:
+            f.normal_flip()
 
 
 def build_wing(sign, mats):
@@ -132,10 +184,14 @@ def build_wing(sign, mats):
                          (O.AILERON_X[1], O.X_TIP, ('in', 'out'))):
         G.join_bm(fixed, wing_region(x0, x1, v_hinge, one, 6, sign, cl))
     G.weld(fixed, 1e-5)
+    for name in FAIRINGS:
+        fairing(fixed, sign, name, False)
     out = {'fixed': fixed}
 
     def surf(name, x0, x1, v0fn, v1fn, hfn, n, closes):
         bm = wing_region(x0, x1, v0fn, v1fn, n, sign, closes)
+        if name[4:-2] in FAIRINGS:
+            fairing(bm, sign, name[4:-2], True)
         A, B = hinge_pts(x0, x1, hfn, sign)
         axis = (B - A) if sign > 0 else (A - B)
         return G.pivot_object(name, bm, A if sign > 0 else B, axis, (0, 0, 1), materials=mats)
@@ -184,7 +240,9 @@ def fin_pt(h, v, outer, sign):
     s = le + v * c
     t = O.airfoil_half(v, FIN_TC * lerp(1.0, 0.8, max(0.0, h) / FIN_H)) * c
     base = Vector((sign * FIN_X0, Y(s), FIN_Z0)) + d * h
-    return base + n * (t if outer else -t)
+    p = base + n * (t if outer else -t)
+    p.z = min(p.z, FIN_Z0 + FIN_H * math.cos(FIN_CANT))
+    return p
 
 
 def fin_region(h0, h1, vf0, vf1, sign, nh, nv, closes=()):
@@ -234,9 +292,10 @@ def build_fin(sign, mats):
     sfx = 'R' if sign > 0 else 'L'
     zero, one = (lambda h: 0.0), (lambda h: 1.0)
     fixed = bmesh.new()
-    G.join_bm(fixed, fin_region(-0.35, RUD_H0, zero, one, sign, 4, 24, ('bottom',)))
+    # (root and tip pieces are closed: the slots under and over the rudder show their ends)
+    G.join_bm(fixed, fin_region(-0.35, RUD_H0, zero, one, sign, 4, 24, ('bottom', 'top')))
     G.join_bm(fixed, fin_region(RUD_H0, RUD_H1, zero, rud_v, sign, 16, 22, ('back',)))
-    G.join_bm(fixed, fin_region(RUD_H1, FIN_H, zero, one, sign, 4, 24, ('top',)))
+    G.join_bm(fixed, fin_region(RUD_H1, FIN_H, zero, one, sign, 4, 24, ('bottom', 'top')))
     G.weld(fixed, 1e-5)
     bm = fin_region(RUD_H0 + 0.008, RUD_H1 - 0.008, rud_v, one, sign, 16, 6, ('front', 'top', 'bottom'))
     a = (fin_pt(RUD_H0, rud_v(RUD_H0), True, sign) + fin_pt(RUD_H0, rud_v(RUD_H0), False, sign)) / 2
@@ -263,8 +322,8 @@ def stab_le(x):
 
 def stab_te(x):
     if x >= STAB_XK:
-        return 18.91 - (x - STAB_XK) * 0.294
-    return 18.91 - (STAB_XK - x) * 0.877
+        return O.LENGTH - (x - STAB_XK) * 0.294
+    return O.LENGTH - (STAB_XK - x) * 0.877
 
 
 def stab_pt(x, v, upper):

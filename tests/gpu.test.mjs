@@ -72,13 +72,15 @@ const qp = resolveQuality('low', phone);
 check('phone budget below tablet budget below desktop "low"', qp.gpuBudgetMB < resolveQuality('low', ipad).gpuBudgetMB && resolveQuality('low', ipad).gpuBudgetMB <= QUALITY.low.gpuBudgetMB, `${qp.gpuBudgetMB} / ${resolveQuality('low', ipad).gpuBudgetMB} / ${QUALITY.low.gpuBudgetMB}`);
 check('resolveQuality is memoized (identity stable for main.js)', resolveQuality('medium', ipad) === resolveQuality('medium', ipad));
 // phones keep the "low" pixel ratio, terrain, imagery, shadows and antialiasing whatever preset the player picks (live data:
-// iPhone page deaths on ultra 6/25 flights against low 9/238); the presets still differ in clouds, water and traffic
+// iPhone page deaths on ultra 6/25 flights against low 9/238). The presets still differ in water and traffic.
 const phonePresets = ['low', 'medium', 'high', 'ultra'].map((id) => resolveQuality(id, phone));
 check('phone caps on every preset: pixel ratio 1, no shadows / MSAA, low terrain error and imagery depth',
   phonePresets.every((q) => q.pixelRatioMax === 1 && q.shadows === false && q.cityShadows === false && q.antialias === false && q.terrainError >= QUALITY.low.terrainError && q.imageryMaxLevel <= QUALITY.low.imageryMaxLevel),
   phonePresets.map((q) => `${q.id}: pr ${q.pixelRatioMax} sh ${q.shadows} aa ${q.antialias} te ${q.terrainError} img ${q.imageryMaxLevel}`).join(' · '));
-const look = (q) => `${q.clouds}/${q.water}`;
-check('phone presets still change something: clouds / water differ between low, medium and high',
+check('the sky stays clear on phones and desktops regardless of preset',
+  [...phonePresets, ...Object.values(QUALITY)].every(q => !('clouds' in q)));
+const look = (q) => q.water;
+check('phone water detail still differs between low, medium and high',
   new Set(phonePresets.slice(0, 3).map(look)).size === 3, phonePresets.map(look).join(' '));
 const qt = resolveQuality('high', ipad);
 check('tablet caps unchanged by the phone caps: shadows, MSAA and the preset terrain stay', qt.shadows === true && qt.antialias === true && qt.terrainError === QUALITY.high.terrainError && qt.imageryMaxLevel === QUALITY.high.imageryMaxLevel);
@@ -98,7 +100,7 @@ check('default preset per Windows class (software / entry → low, midrange / fa
   presets.map(([n]) => `${n}: ${detectQuality(dev(n))}`).join(', '));
 const sw = resolveQuality('high', dev('Chrome on WARP (no GPU driver)'));
 check('software renderer: fewer pixels (0.6, floor 0.5), no MSAA / shadows, coarser terrain, even on a chosen "high"',
-  sw.pixelRatioMax === 0.6 && sw.pixelRatioMin === 0.5 && sw.antialias === false && sw.shadows === false && sw.terrainError >= 3.5 && sw.clouds === 'low' && sw.water === 'simple' && sw.deviceClass === 'software',
+  sw.pixelRatioMax === 0.6 && sw.pixelRatioMin === 0.5 && sw.antialias === false && sw.shadows === false && sw.terrainError >= 3.5 && !('clouds' in sw) && sw.water === 'simple' && sw.deviceClass === 'software',
   `pr ${sw.pixelRatioMax}/${sw.pixelRatioMin} aa ${sw.antialias} shadows ${sw.shadows} terrain ${sw.terrainError} budget ${sw.gpuBudgetMB}`);
 check('software renderer budget above what "low" uses there (the monitor fired at 805–921 MB with nothing to lower)', resolveQuality('low', dev('Chrome on SwiftShader')).gpuBudgetMB >= 1100);
 const entry = resolveQuality('high', dev('GT 730')), fast = resolveQuality('medium', dev('Radeon 780M (fast iGPU)'));
@@ -134,6 +136,15 @@ setQualityCap('medium');
 check('ceiling after a context loss caps later sessions', capQuality('ultra') === 'medium' && capQuality('low') === 'low');
 clearQualityCap();
 check('ceiling cleared', capQuality('ultra') === 'ultra');
+{
+  // a ceiling an older build left (no version): forgotten on phones and tablets, kept on a desktop; a new one holds everywhere
+  const { getQualityCap } = await import('../src/core/quality.js');
+  localStorage.setItem('gokyuzu.gpuCap', JSON.stringify({ q: 'low', t: 1, n: 3 }));
+  check('an older build\'s ceiling is forgotten on phones and tablets only', getQualityCap('tablet') === null && getQualityCap('phone') === null && getQualityCap('desktop').q === 'low');
+  clearQualityCap(); setQualityCap('low');
+  check('a new failure\'s ceiling stays', getQualityCap('tablet').q === 'low' && getQualityCap('desktop').q === 'low');
+  clearQualityCap();
+}
 
 // ---- resume snapshot round trip ---------------------------------------------------------------------------------
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
@@ -175,8 +186,56 @@ check('resumed with autopilot in NAV, route and camera', fb.autopilot.on && fb.a
 check('resumed gear / flaps as saved', fb.gearHandleDown === snap.gear && fb.flapsIndex === snap.flaps, `gear ${fb.gearHandleDown} flaps ${fb.flapsIndex}`);
 for (let i = 0; i < 300; i++) fb.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: fb.throttle, brake: 0 }, world);
 check('resumed flight keeps flying (no crash, altitude held)', !fb.crashed && Math.abs(fb.position.y - snap.y) < 30, `alt ${fb.position.y.toFixed(0)} m after 5 s`);
+// a mission's routeKt (src/missions/util.js setMissionRoute) is on its points, never the route default: after the mission
+// a resumed flight's cleared route takes new points at the automatic speed (it carried 80 kt into free flight)
+{
+  const { setMissionRoute } = await import('../src/missions/util.js');
+  const M = makeState();
+  M.flight.reset({ x: -3000, z: -9000, heading: 200 / 180 * Math.PI, altitude: 677, speed: 105 }, world);
+  setMissionRoute(M.navRoute, { route: [{ x: -4000, z: -12000, alt: 300 }, { x: -5000, z: -4500, alt: 300 }], routeKt: 80 }, { x: -3000, z: -9000, heading: 200 / 180 * Math.PI });
+  const pts = M.navRoute.user.map((w) => w.spd);
+  M.flight.engageNav();
+  for (let i = 0; i < 60; i++) M.flight.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: M.flight.throttle, brake: 0 }, world);
+  const ms = saveSnapshot(M);
+  const R = makeState();
+  R.flight.reset({ x: 0, z: 0, heading: 0 }, world);
+  applyResume(R, readResume(new URLSearchParams('resume=1')), {});
+  const kept = R.navRoute.user.map((w) => w.spd);
+  R.navRoute.clear();
+  const w = R.navRoute.add(0, 5000);
+  check('mission routeKt: on each point (80 kt), not the route default; resumed, cleared, a new point → automatic speed',
+    pts.length === 2 && pts.every((v) => Math.abs(v - 80 * 0.514444) < 1e-9) && ms && ms.route && ms.route.defaultSpd == null
+    && kept.length && kept.every((v) => Math.abs(v - 80 * 0.514444) < 1e-9) && R.navRoute.defaultSpd == null && w.spd == null,
+    JSON.stringify({ pts, def: ms && ms.route && ms.route.defaultSpd, kept, after: R.navRoute.defaultSpd, w: w.spd }));
+}
 check('ground start resumes on the ground', resumeStart({ ...snap, onGround: true }).altitude === undefined);
 check('crashed flight is not snapshotted', (() => { const C = makeState(); C.flight.crashed = true; return flightSnapshot(C) === null; })());
+
+// UH-60: a hold that did not fly the route (lnav off) with route points on the map resumes as that hold (cruise at
+// the saved altitude and heading), the route back on the map unselected; a saved LNAV resumes in nav
+{
+  const { createHelicopterModel } = await import('../src/flight/helicopter.js');
+  const hspec = (await import('../src/aircraft/uh60/spec.js')).default;
+  const flat = { getGroundHeight: () => 4, isWater: () => false, isOnRunway: () => true, getObstacleHeight: () => -Infinity, hitTest: () => null };
+  const resumeHeli = (lnav) => {
+    const f = createHelicopterModel(hspec, {});
+    const navRoute = createRoute(); f.setRoute(navRoute);
+    f.reset({ x: 0, z: 0, heading: 0 }, flat);   // page load: parked
+    const hs = { v: 1, x: 0, z: 0, y: 350, heading: 0, speed: 40, onGround: false, spawn: 's', aircraft: 'uh60', throttle: NaN,
+      ap: { lnav, altitude: 350, heading: 0, speed: 40 },
+      route: { user: [{ x: 3000, z: -5000, alt: 650 }, { x: 3000, z: -12000, alt: 650 }], defaultAlt: null, approach: null, approachActive: -1 } };
+    applyResume({ flight: f, world: flat, navRoute }, hs, {});
+    const mode = f.afcs.ap.mode, h0 = f.heading;
+    const inp = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: f.pendingThrottle };
+    for (let i = 0; i < 30 * 60; i++) f.step(1 / 60, inp, flat);
+    return { mode, pts: navRoute.user.length, alt: f.position.y, dh: Math.abs(((f.heading - h0 + 540) % 360) - 180), crashed: f.crashed };
+  };
+  const h = resumeHeli(false), n = resumeHeli(true);
+  check('UH-60 hold resumed with an unselected route (lnav off): cruise, route on the map, altitude ±5 m and heading ±2° for 30 s',
+    h.mode === 'cruise' && h.pts === 2 && Math.abs(h.alt - 350) < 5 && h.dh < 2 && !h.crashed,
+    `mode ${h.mode}, points ${h.pts}, alt ${h.alt.toFixed(1)} m, Δhdg ${h.dh.toFixed(1)}°`);
+  check('UH-60 resumed with LNAV: nav', n.mode === 'nav' && n.pts === 2 && !n.crashed, `mode ${n.mode}, points ${n.pts}`);
+}
 
 // ======================================================================================================================
 let failed = 0;

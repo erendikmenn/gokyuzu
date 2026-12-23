@@ -23,8 +23,12 @@ S_HINGE_U = 15.55        # upper flap hinge (under the sawtooth deck edge)
 S_HINGE_L = 15.62        # lower flap hinge
 Z_HINGE_U = 0.30         # inner surface of the upper flap at the hinge
 Z_HINGE_L = -0.34        # inner surface of the lower flap at the hinge
-UF_LEN = 1.30            # upper flap length at the centre (chevron apex, Lockheed 3-view s = 16.85)
-LF_LEN = 1.05
+FLAP_PIVOT_U = Z_HINGE_U + 0.05     # hinge axes (exterior.build puts the flaps' pivots here)
+FLAP_PIVOT_L = Z_HINGE_L - 0.06
+UF_LEN, UF_SIDE = 1.30, 0.90     # upper flap: length at the point (Lockheed 3-view s = 16.85) and along its sides
+LF_LEN, LF_SIDE = 1.12, 0.72
+FLAP_T = 0.072           # thickness of the plates at their rim (measured against the flap width in rear_nozzles_siaf.jpg)
+S_LINER = 16.50          # the perforated liner of the side walls ends here (dark seal), painted fairings follow
 EXIT_S = S_HINGE_U + 1.10       # nominal exhaust exit (nozzle_1/2 empties)
 BOOM_S0, BOOM_S1 = 14.4, 17.55
 
@@ -102,6 +106,12 @@ def build_booms():
 
 
 # ============================================================================================ aft bulkhead
+def _tunnel_roof(s, x0, x1, z):
+    """Roof line of a nozzle channel, x0 -> x1: level, and 2 cm below the deck where that falls off to the outer corner."""
+    up = O.upper_profile(min(s, O.S_END))
+    return [(x, min(z, float(np.interp(abs(x), [p[0] for p in up], [p[1] for p in up])) - 0.020)) for x in np.linspace(x0, x1, 7)]
+
+
 def build_bulkhead():
     """Closes the fuselage skin at S_END around the two nozzle channels (dark), incl. the channel tunnels."""
     bm = bmesh.new()
@@ -115,11 +125,11 @@ def build_bulkhead():
     verts = [bm.verts.new((x, y, z)) for (x, z) in ring]
     edges = [bm.edges.new((verts[i], verts[(i + 1) % len(verts)])) for i in range(len(verts))]
     for sign in (1, -1):
-        x0, x1 = NOZ_XC - NOZ_HW - 0.03, NOZ_XC + NOZ_HW + 0.03
-        rect = [(x0, Z_HINGE_L - 0.03), (x1, Z_HINGE_L - 0.03), (x1, Z_HINGE_U + 0.03), (x0, Z_HINGE_U + 0.03)]
+        x0, x1 = NOZ_XC - NOZ_HW, NOZ_XC + NOZ_HW          # exactly the tunnel's mouth below: no ring to look through
+        rect = [(x0, Z_HINGE_L), (x1, Z_HINGE_L)] + _tunnel_roof(s, x0, x1, Z_HINGE_U)[::-1]
         hv = [bm.verts.new((sign * x, y, z)) for (x, z) in rect]
-        for i in range(4):
-            edges.append(bm.edges.new((hv[i], hv[(i + 1) % 4])))
+        for i in range(len(hv)):
+            edges.append(bm.edges.new((hv[i], hv[(i + 1) % len(hv)])))
     bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=edges, normal=Vector((0, -1, 0)))
     for f in bm.faces:
         f.material_index = M_DARK
@@ -133,11 +143,11 @@ def build_bulkhead():
         for (ss, k) in ((s + 0.001, 0.0), (s - 0.45, 0.04), (s - 1.05, 0.10)):
             x0, x1 = xc - NOZ_HW + k, xc + NOZ_HW - k
             zb, zt = Z_HINGE_L + k * 0.8, Z_HINGE_U - k * 0.8
-            rows.append([(x0, Y(ss), zb), (x1, Y(ss), zb), (x1, Y(ss), zt), (x0, Y(ss), zt)])
+            rows.append([(x0, Y(ss), zb), (x1, Y(ss), zb)] + [(x, Y(ss), z) for x, z in _tunnel_roof(ss, x0, x1, zt)[::-1]])
         T = np.array(rows)
-        n0 = len(bm.faces)
-        G.bm_grid(bm, T, closed_v=True, mat=M_HOT)
-        for f in list(bm.faces)[n0:]:
+        old = set(bm.faces)             # (not a count: a new face can take a slot triangle_fill freed, in the middle)
+        G.bm_grid(bm, T, closed_v=True, mat=M_DARK)
+        for f in [f for f in bm.faces if f not in old]:
             f.normal_update()
             c = f.calc_center_median()
             r = Vector((xc - c.x, 0, -0.03 - c.z))
@@ -151,7 +161,7 @@ def build_bulkhead():
                            (xc - w / 2, Y(ss), zc + h / 2)], mat=M_GLOW)
         if f:
             f.normal_update()
-            if f.normal.y < 0:
+            if f.normal.y > 0:          # it shines aft
                 f.normal_flip()
         for k in range(7):
             gx = xc - w / 2 + w * (k + 0.5) / 7
@@ -174,55 +184,61 @@ def _belly_z(x):
 
 
 def build_flap(sign, upper):
-    """One nozzle flap as a thick plate; world coordinates (pivot applied by the caller). Chevron trailing edge."""
+    """One nozzle flap: a thick five-sided plate of flat facets (ref/rear_nozzles_siaf.jpg, ref/rear_top_477.jpg), world
+    coordinates (pivot applied by the caller). The outer face is painted skin, the inner face and the bevelled rim are the
+    heat-stained liner. The two edges of the point are straight and lie at the angle of the aft deck's sawtooth."""
     xc = sign * NOZ_XC
-    x0, x1 = xc - NOZ_HW - 0.02, xc + NOZ_HW + 0.02
-    nx, nt = 15, 9
-    xs = np.linspace(x0, x1, nx)
-    rows_o, rows_i = [], []
+    hw = NOZ_HW + 0.02
+    us = np.linspace(-1, 1, 13)
+    side, apex = (UF_SIDE, UF_LEN) if upper else (LF_SIDE, LF_LEN)
     s0 = S_HINGE_U if upper else S_HINGE_L
-    for k in range(nt):
-        t = k / (nt - 1)
+    up = 1 if upper else -1
+    # (share of the length, share of the plate's full thickness)
+    outer = ((0.0, None), (0.10, None), (0.45, None), (0.80, None), (0.925, 1.0), (1.0, 0.30))
+    rows_o, rows_i = [], []
+    for t, _ in outer:
         ro, ri = [], []
-        for x in xs:
-            u = (x - xc) / (NOZ_HW + 0.02)             # -1 .. 1 across the flap
-            if upper:
-                ln = UF_LEN - 0.42 * abs(u) ** 1.0      # chevron pointing aft
-            else:
-                ln = LF_LEN - 0.20 * abs(u) ** 1.2
+        for u in us:
+            x = xc + u * hw
+            ln = side + (apex - side) * (1 - abs(u))
             s = s0 + t * ln
+            tl = (s - s0) / apex                        # one plane for the whole inner face
             if upper:
-                zo = lerp(_deck_z(x) - 0.012, 0.215, t ** 0.9)
-                zi = lerp(Z_HINGE_U, 0.195, t)
-                zi = min(zi, zo - 0.014)
+                zi = lerp(Z_HINGE_U, 0.195, tl)
+                front = _deck_z(x) - 0.012
             else:
-                zo = lerp(_belly_z(x) + 0.03, -0.30, t ** 0.9)
-                zi = lerp(Z_HINGE_L, -0.285, t)
-                zi = max(zi, zo + 0.014)
-            ro.append((x, Y(s), zo))
+                zi = lerp(Z_HINGE_L, -0.285, tl)
+                front = _belly_z(x) + 0.03
+            rim = zi + up * FLAP_T
+            if t <= 0.925:
+                zo = lerp(front, rim, t / 0.925)
+            else:
+                zo = zi + up * FLAP_T * 0.30
+            if (zo - zi) * up < 0.014:
+                zi = zo - up * 0.014
+            edge = 0.014 if abs(u) > 0.999 and t > 0.05 else 0.0        # the outer face is a little narrower: bevelled sides
+            ro.append((x - math.copysign(edge, u), Y(s), zo))
             ri.append((x, Y(s), zi))
         rows_o.append(ro)
         rows_i.append(ri)
     Go, Gi = np.array(rows_o), np.array(rows_i)
     bm = bmesh.new()
-    up = 1 if upper else -1
-    grid_dir(bm, Go, Vector((0, 0, up)), mat=M_SKIN)         # outer skin (coated like the airframe)
-    grid_dir(bm, Gi, Vector((0, 0, -up)))                    # channel side
-    grid_dir(bm, np.stack([Go[-1], Gi[-1]]), Vector((0, -1, 0)))
-    grid_dir(bm, np.stack([Go[:, 0], Gi[:, 0]]), Vector((-1, 0, 0)))
-    grid_dir(bm, np.stack([Go[:, -1], Gi[:, -1]]), Vector((1, 0, 0)))
-    grid_dir(bm, np.stack([Go[0], Gi[0]]), Vector((0, 1, 0)))
+    grid_dir(bm, Go[:-1], Vector((0, 0, up)), mat=M_SKIN)
+    grid_dir(bm, Go[-2:], Vector((0, -0.3, up)), mat=M_HOT)
+    grid_dir(bm, Gi, Vector((0, 0, -up)), mat=M_HOT)
+    grid_dir(bm, np.stack([Go[-1], Gi[-1]]), Vector((0, -1, 0)), mat=M_HOT)
+    grid_dir(bm, np.stack([Go[:, 0], Gi[:, 0]]), Vector((-1, 0, 0)), mat=M_SKIN)
+    grid_dir(bm, np.stack([Go[:, -1], Gi[:, -1]]), Vector((1, 0, 0)), mat=M_SKIN)
+    grid_dir(bm, np.stack([Go[0], Gi[0]]), Vector((0, 1, 0)), mat=M_DARK)
+    # the liner is a separate sheet: a dark gap runs round it, 2 cm inside the rim
     G.weld(bm, 1e-6)
-    G.smooth_sharp(bm, 30)
+    G.smooth_sharp(bm, 20)
     return bm
 
 
 def grid_dir(bm, A, want, mat=M_HOT):
     """Add a grid and flip it as a whole so that its mean normal points along `want`."""
-    n0 = len(bm.faces)
-    G.bm_grid(bm, A, mat=mat)
-    bm.faces.ensure_lookup_table()
-    fs = list(bm.faces)[n0:]
+    fs = G.added(bm, lambda: G.bm_grid(bm, A, mat=mat))
     tot = Vector((0, 0, 0))
     for f in fs:
         f.normal_update()
@@ -233,43 +249,109 @@ def grid_dir(bm, A, want, mat=M_HOT):
     return fs
 
 
-def build_nozzle_static(sign):
-    """Faceted sidewalls (inner + outer, pointed aft) for one nozzle; returns bmesh (hot metal)."""
+def _cap(bm, pts, want, mat):
+    """Flat closing face over a ring of points, facing `want`."""
+    f = G.bm_poly(bm, [tuple(p) for p in pts], mat=mat)
+    if f:
+        f.normal_update()
+        if f.normal.dot(Vector(want)) < 0:
+            f.normal_flip()
+
+
+def build_hinges(sign):
+    """Dark knuckles on the flaps' hinge lines. A round bar about the pivot stays tangent to the flap's inner surface at any
+    angle, so the wedge between the bulkhead and the flap's front edge is closed through the whole travel (+-29 deg).
+    The deck falls off towards the outer corner: the upper bar gets thinner there and dips with it, below the skin.
+    The lower flap hangs 7 cm aft of the bulkhead, a block fills that floor."""
     bm = bmesh.new()
     xc = sign * NOZ_XC
-    for side in (-1, 1):
-        xw = xc + side * (NOZ_HW + 0.035)
-        s0, s1 = O.S_END - 0.05, 17.45 if side * sign > 0 else 17.25
-        prof = [(s0, Z_HINGE_U + 0.10), (16.15, Z_HINGE_U + 0.0), (s1 - 0.5, 0.19), (s1, -0.02), (s1 - 0.5, -0.24),
-                (16.15, Z_HINGE_L - 0.03), (s0, Z_HINGE_L - 0.12)]
-        rows = []
-        for dx, k in ((-0.045, 0.93), (0.0, 1.0), (0.045, 0.93)):
-            rows.append([(xw + dx, Y(s), z * k) for (s, z) in prof])
-        A = np.array(rows)
-        n0 = len(bm.faces)
-        G.bm_grid(bm, A, closed_v=True, mat=M_SKIN)
-        cxw = xw
-        for f in list(bm.faces)[n0:]:
+    x0, x1 = xc - NOZ_HW - 0.02, xc + NOZ_HW + 0.02
+    ang = np.linspace(0, 2 * math.pi, 14, endpoint=False)
+
+    def bar(s, line):
+        A = np.array([[(x, Y(s) + r * math.cos(t), z + r * math.sin(t)) for t in ang] for x, z, r in line])
+        for f in G.added(bm, lambda: G.bm_grid(bm, A, closed_v=True, mat=M_DARK)):
             f.normal_update()
             c = f.calc_center_median()
-            r = c - Vector((cxw, Y(16.3), -0.02))
-            if f.normal.dot(r) < 0:
+            z = np.interp(c.x, [p[0] for p in line], [p[1] for p in line])
+            if f.normal.dot(Vector((0, c.y - Y(s), c.z - z))) < 0:
                 f.normal_flip()
+    upper = []
+    for x in np.linspace(x0, x1, 13):
+        top = _deck_z(x) - 0.014
+        r = float(np.interp(top, (Z_HINGE_U, FLAP_PIVOT_U + 0.048), (0.026, FLAP_PIVOT_U - Z_HINGE_U - 0.002)))
+        upper.append((x, min(FLAP_PIVOT_U, top - r), r))
+    bar(S_HINGE_U, upper)
+    bar(S_HINGE_L, [(x, FLAP_PIVOT_L, Z_HINGE_L - FLAP_PIVOT_L - 0.002) for x in (x0, x1)])
+    zb, zt = _belly_z(xc) + 0.05, Z_HINGE_L - 0.003
+    sa, sb = O.S_END - 0.01, S_HINGE_L
+    G.bm_box(bm, (xc, Y((sa + sb) / 2), (zb + zt) / 2), (x1 - x0, sb - sa, zt - zb), mat=M_DARK)
+    return bm
+
+
+def _faceted(bm, sections, liner, closed=True):
+    """Loft of flat facets through rings of (x, z) at stations; `liner` = facets (by index) of perforated liner up to
+    S_LINER, the rest is skin. A narrow dark seal is set into the joint behind the liner."""
+    rows = []
+    for s, ring in sections:
+        rows.append([(x, Y(s), z) for x, z in ring])
+    A = np.array(rows)
+    n = A.shape[1]
+    made = []
+    for i in range(len(A) - 1):
+        s0, s1 = sections[i][0], sections[i + 1][0]
+        for j in range(n):
+            k = (j + 1) % n
+            if s1 <= S_LINER + 1e-6 and j in liner:
+                m = M_HOT
+            elif s0 >= S_LINER - 1e-6 and s1 <= S_LINER + 0.03:
+                m = M_DARK
+            else:
+                m = M_SKIN
+            made.append(G.bm_poly(bm, [tuple(p) for p in (A[i, j], A[i, k], A[i + 1, k], A[i + 1, j])], mat=m))
+    for A0, d in ((A[0], 1), (A[-1], -1)):
+        _cap(bm, A0, (0, d, 0), M_SKIN)
+    for f in [f for f in made if f]:
+        f.normal_update()
+        c = f.calc_center_median()
+        s = Y(0) - c.y
+        i = max(0, min(len(A) - 2, int(np.searchsorted([q[0] for q in sections], s) - 1)))
+        mid = 0.5 * (A[i].mean(axis=0) + A[i + 1].mean(axis=0))
+        if f.normal.dot(Vector((c.x - mid[0], 0, c.z - mid[2]))) < 0:
+            f.normal_flip()
+
+
+def _sections(front, shoulder, tip):
+    """Stations of a wall: constant facets to the liner's end, a seal 6 mm deep, then flat facets to the tip."""
+    c = np.mean(shoulder, axis=0)
+    inset = [tuple(np.array(p) + (c - p) * min(1.0, 0.008 / max(np.linalg.norm(c - p), 1e-6))) for p in np.array(shoulder)]
+    return [(O.S_END - 0.05, front), (S_LINER, shoulder), (S_LINER + 0.004, inset), (S_LINER + 0.022, inset),
+            (S_LINER + 0.026, shoulder), tip]
+
+
+def build_nozzle_static(sign):
+    """Outer side wall of one nozzle (the liner is folded along a ridge at mid-height, the fairing behind it runs out to a
+    point beside the boom) + the flap hinge knuckles; returns bmesh."""
+    bm = bmesh.new()
+
+    def ring(xi, xe, xo, zt, zb, zm=-0.02):
+        return [(sign * x, z) for x, z in ((xi, zm), (xe, zt), (xo, zt), (xo, zb), (xe, zb))]
+    r = NOZ_XC + NOZ_HW + 0.03
+    _faceted(bm, _sections(ring(r, r + 0.085, r + 0.18, 0.36, -0.44), ring(r, r + 0.085, r + 0.18, 0.27, -0.33),
+                           (17.46, ring(r + 0.235, r + 0.25, r + 0.265, 0.004, -0.034))), {0, 4})
     G.weld(bm, 1e-6)
+    G.join_bm(bm, build_hinges(sign))
     return bm
 
 
 def build_stinger():
-    """Centre stinger between the nozzles (faceted, pointed)."""
+    """Centre fairing between the nozzles: a hexagon with its ridges at mid-height, flat facets tapering to a blunt blade
+    (ref/rear_nozzles_siaf.jpg, ref/rear_top_477.jpg)."""
     bm = bmesh.new()
-    prof = [(O.S_END - 0.05, 0.40), (16.2, 0.30), (17.15, 0.14), (17.70, 0.0), (17.15, -0.15), (16.2, -0.33),
-            (O.S_END - 0.05, -0.44)]
-    rows = []
-    for x in (-0.16, -0.10, 0.0, 0.10, 0.16):
-        k = 1.0 if abs(x) < 0.12 else 0.82
-        rows.append([(x * (0.25 if s > 17.5 else 1.0), Y(s), z * k) for (s, z) in prof])
-    A = np.array(rows)
-    G.bm_grid(bm, A, closed_v=True, mat=M_SKIN)
+
+    def ring(wm, wt, zt, zb, zm=-0.02):
+        return [(wm, zm), (wt, zt), (-wt, zt), (-wm, zm), (-wt, zb), (wt, zb)]
+    _faceted(bm, _sections(ring(0.215, 0.125, 0.40, -0.44), ring(0.215, 0.125, 0.29, -0.33),
+                           (17.70, ring(0.052, 0.045, 0.006, -0.046))), {0, 2, 3, 5})
     G.weld(bm, 1e-6)
-    _orient_convex(bm, lambda c: Vector((0, Y(16.4), -0.02)))
     return bm

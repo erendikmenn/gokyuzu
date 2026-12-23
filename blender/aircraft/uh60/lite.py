@@ -7,6 +7,7 @@ import math
 import numpy as np
 from mathutils import Vector, Matrix
 from lib import (new_mesh_obj, prim_cylinder, prim_tube, prim_box, prim_rbox, merge_parts, transform_verts, loft_rings)
+import hull
 import interior as I
 import cabin as C
 import crew
@@ -22,6 +23,25 @@ class LAcc:
         self.parts.setdefault(key, []).append(vf)
 
 
+def overhead_block(h=0.26, skin=0.05, n=5):
+    """Overhead console seen from outside: the detailed one's underside (interior.overhead_frame), but the body above it
+    ends below the roof. The detailed block is 0.26 m tall and its front edge lies above the sloping windscreen frame:
+    only the crew see it, from below; here it would stand on the roof as a box."""
+    def top(y):
+        return float(hull.fuse_params(y)[2]) - skin                    # inside of the roof crown
+
+    def under(y):
+        return I.OVH_F.z + (I.OVH_A.z - I.OVH_F.z) * (y - I.OVH_F.y) / (I.OVH_A.y - I.OVH_F.y)
+    ys = np.linspace(I.OVH_F.y, I.OVH_A.y, 60)
+    front = next(y for y in ys if top(y) - under(y) > 0.02)            # first station with room under the roof
+    w = I.OVH_W / 2
+    rings = []
+    for y in np.linspace(front, I.OVH_A.y, n):
+        z0, z1 = under(y), min(under(y) + h, top(y))
+        rings.append(np.array([(-w, y, z0), (w, y, z0), (w, y, z1), (-w, y, z1)]))
+    return loft_rings(rings, cap_start='ngon', cap_end='ngon', closed=True)
+
+
 def build_lite(M, parent):
     A = LAcc()
     # instrument panel: face grid + body + glare shield hood (same outline as the detailed one)
@@ -30,7 +50,7 @@ def build_lite(M, parent):
     A.add('int_structure', I.glareshield_mesh(n=7, lite=True))
     # centre console and overhead console blocks
     A.add('int_panelpaint', I.console_block())
-    A.add('int_panelpaint', I.overhead_block())
+    A.add('int_panelpaint', overhead_block())
     for s in (-1, 1):
         sx = s * I.SEAT_X
         y0, zp = I.SEAT_Y0, I.SEAT_ZP
@@ -78,11 +98,11 @@ def build_lite(M, parent):
             vf = prim_box((0.03, 0.03, 2.12 - base.z), center=(sx_, -0.215, (2.12 - base.z) / 2))
             A.add('int_frame', (transform_verts(vf[0], Mx), vf[1]))
     for x in (-0.69, -0.23, 0.23, 0.69):
-        seat(Vector((x, -1.50, C.FLOOR_CB)), 0.0)
+        seat(Vector((x, C.Y_BENCH_A, C.FLOOR_CB)), 0.0)
     for x in (-0.69, -0.23, 0.23, 0.69):
-        seat(Vector((x, 1.98, C.FLOOR_CB)), math.pi)
+        seat(Vector((x, C.Y_BENCH_F, C.FLOOR_CB)), math.pi)
     for s in (-1, 1):
-        seat(Vector((s * 0.60, 1.50, C.FLOOR_CB)), -s * math.pi / 2)
+        seat(Vector((s * 0.60, C.Y_GUNNER, C.FLOOR_CB)), -s * math.pi / 2)
     # aft bulkhead panel
     pts = C.section(C.Y_AFT, 0.04, C.FLOOR_CB, n=16)
     verts = [(a, C.Y_AFT + 0.02, b) for a, b in pts] + [(0.0, C.Y_AFT + 0.02, 1.4)]

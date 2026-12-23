@@ -307,6 +307,7 @@ def _cams():
 
 
 RES = None       # (w, h) override for quick renders
+LIVERY = ''          # display livery of the renders (build.py --livery): the thumbnail becomes thumb_<LIVERY>.jpg
 PILOT_IN_COCKPIT = 1   # --set PILOT_IN_COCKPIT=0 renders the cockpit shots without the pilot's arms/legs
 
 
@@ -449,7 +450,7 @@ def render_all(outdir, which=None, samples=256, fast=False):
         if shot == 'thumb':
             sc.render.image_settings.file_format = 'JPEG'
             sc.render.image_settings.quality = 90
-            path = os.path.join(outdir, 'thumb.jpg')
+            path = os.path.join(outdir, f'thumb_{LIVERY}.jpg' if LIVERY else 'thumb.jpg')
         util.render_still(path)
         sc.render.image_settings.file_format = 'PNG'
         res[shot] = path

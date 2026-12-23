@@ -7,6 +7,7 @@
 //   delayed  : like nodispatch, but a (synthetic) webglcontextlost reaches the page 2 s later
 //   device   : 'iphone' → iPhone 15 emulation (WebKit), otherwise desktop 1440x900
 import { chromium, webkit, devices } from 'playwright';
+import { newSilentPage } from '../../../tools/qa/silent-page.mjs';
 import { execFileSync } from 'node:child_process';
 
 const [engine = 'chromium', rev = 'current', mode = 'restore', ac = 'f16', spawn = 'KNGZ-24', device = 'desktop'] = process.argv.slice(2);
@@ -18,7 +19,7 @@ const browser = engine === 'webkit' ? await webkit.launch()
   : await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const ctxOpts = device === 'iphone' ? { ...devices['iPhone 15'] } : { viewport: { width: 1440, height: 900 } };
 const context = await browser.newContext(ctxOpts);
-const page = await context.newPage();
+const page = await newSilentPage(context);
 const t0 = Date.now();
 const ts = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6);
 const errors = [];

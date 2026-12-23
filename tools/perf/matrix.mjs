@@ -3,7 +3,11 @@
 //
 //   node tools/perf/matrix.mjs [--profiles desktop-high,desktop-ultra,laptop-igpu,tablet-chromium,tablet-webkit,phone-cpu4,phone-cpu6]
 //        [--maps sf,ist] [--aircraft f16,a320neo] [--ms 6000] [--startup 30] [--fly 60] [--poses sf:a,b;ist:c,d]
-//        [--lanes 1] [--rounds 1] [--tag name] [--base URL] [--no-profile] [--settle-max 25000] [--pose-pause]
+//        [--lanes 1] [--rounds 1] [--tag name] [--base URL] [--page index.html] [--no-profile] [--settle-max 25000] [--settle-draws N] [--pose-pause]
+//        [--extra '&renderer=webgpu&refreshstats=1']   (node path: per pose also the refresh tally, FULL / SHARED / NONE;
+//        the tally costs CPU per draw: do not compare timings of such a run with a normal one)
+//   --page: the page to open under --base (e.g. an untracked copy of index.html whose import map points at another
+//   three.js build, to compare two library versions served by one server)
 //   profiles also: phone-webkit (the phone class in WebKit, i.e. an iPhone's engine), phone-portrait
 //   node tools/perf/matrix.mjs --report <matrix-json> [--report <second-json> …]   (markdown only, merges rounds → noise)
 //
@@ -248,20 +252,44 @@ function netSum(reqs, t0, t1) {
   return { requests: sel.length, MB: MB(sel.reduce((s, r) => s + r.bytes, 0)), byFamily: Object.fromEntries(Object.entries(fam).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, MB(v)])) };
 }
 
+// ------------------------------------------------------------------------------------------ CPU throttle check
+// The effective CPU throttle of a throttled profile (phone-cpu4 …): a fixed JS loop timed in the game page against the
+// same loop in an unthrottled page (once per process). Some Chromium builds drop the CDP throttle on navigation: the
+// rate is sent again after the page has loaded, measured before the poses and after them; below 60 % of the requested
+// rate the run fails instead of measuring an unthrottled page (res.throttle / res.throttleAfter).
+const LOOP = () => { const t0 = performance.now(); let x = 0; for (let i = 0; i < 2e7; i++) x = (x + i * 7) % 1000003; return { ms: performance.now() - t0, x }; };
+async function loopMs(page) { const r = []; for (let k = 0; k < 3; k++) r.push((await page.evaluate(LOOP)).ms); return r.sort((a, b) => a - b)[1]; }
+let calMs = null;
+async function calibrate(base) {
+  if (calMs != null) return calMs;
+  const { browser, page } = await launch({ width: 400, height: 300 });
+  try { await page.goto(`${base}robots.txt`); calMs = await loopMs(page); } finally { await browser.close(); }
+  return calMs;
+}
+async function checkThrottle(page, cdp, P, base, again) {
+  if (!(P.cpu > 1) || !cdp) return null;
+  const cal = await calibrate(base);
+  if (again) await cdp.send('Emulation.setCPUThrottlingRate', { rate: P.cpu });
+  const t = +((await loopMs(page)) / cal).toFixed(2);
+  if (t < 0.6 * P.cpu) throw new Error(`CPU throttle not in effect: ${t}x measured, ${P.cpu}x requested`);
+  return t;
+}
+
 // ------------------------------------------------------------------------------------------ one run
-export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS, poses, base, doProfile, settleMax, log = console.log }) {
+export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS, poses, base, doProfile, settleMax, settleDraws = 0, log = console.log }) {
   const P = PROFILES[profile], M = MAPS[map];
   const res = { profile, map, aircraft, label: P.label, engine: P.engine, cpu: P.cpu, date: new Date().toISOString(), poses: {} };
   const { browser, page, cdp, log: plog } = await launch({ engine: P.engine, width: P.width, height: P.height, dpr: P.dpr, gl: 'light', heap: P.engine === 'chromium', cpuThrottle: P.cpu, hasTouch: P.touch, isMobile: P.mobile });
   const reqs = netLog(page);
   const tNav = Date.now();
   try {
-    const loadWall = await openGame(page, { aircraft, spawn: M.spawn, quality: P.quality, pr: flag('--dynres') ? 0 : P.pr, extra: `${P.extra}${M.extra}&telemetry=0`, base, timeout: 300000 });
+    const loadWall = await openGame(page, { aircraft, spawn: M.spawn, quality: P.quality, pr: flag('--dynres') ? 0 : P.pr, extra: `${P.extra}${M.extra}&telemetry=0${arg('--extra', '')}`, base, pageName: arg('--page', 'index.html'), timeout: 300000 });
     const t = await page.evaluate(() => ({ readyAt: window.__game.readyAt, t0: window.__game.t0, origin: performance.timeOrigin, prewarm: window.__game.prewarmInfo || null, now: performance.now() }));
     const readyEpoch = t.origin + t.readyAt;
     res.load = { ttfpS: +(t.readyAt / 1000).toFixed(2), loadingS: +((t.readyAt - t.t0) / 1000).toFixed(2), wallS: loadWall, prewarm: t.prewarm, net: netSum(reqs, 0, readyEpoch) };
     await attach(page, { gpu: P.engine === 'chromium', subs: true });
     await wrapExtras(page);
+    res.throttle = await checkThrottle(page, cdp, P, base, true);
     const programsAtReady = t.prewarm ? t.prewarm.programs2 : null;
     // 2. start-up window on the runway
     const left = startupS * 1000 - (t.now - t.readyAt);
@@ -306,18 +334,23 @@ export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS,
     for (const pose of list) {
       await setPose(page, pose, { hold: flag('--pose-pause') ? 'pause' : 'step' });   // flight pacing (30 fps phones), not the 5 fps pause
       await wrapExtras(page);
-      const s = await settle(page, { minMs: 3000, maxMs: settleMax, quietMs: 1500 });
+      const s = await settle(page, { minMs: 3000, maxMs: settleMax, quietMs: 1500, drawsMs: settleDraws });
       await sleep(400);
-      const a = await page.evaluate(() => { window.__perf.mark(); return performance.now(); });
+      const a = await page.evaluate(() => { window.__perf.mark(); if (window.__nodeRefresh) window.__nodeRefresh.reset(); return performance.now(); });
       let prof = null;
       if (doProfile && cdp) { await profileStart(cdp, 1000); await sleep(ms); prof = await profileStop(cdp); } else await sleep(ms);
       const b = await page.evaluate(() => performance.now());
-      const row = { settled: s.idle, settleMs: s.ms, ...(await windowStats(page, a, b)), probe: await probeSummary(page), state: await gameState(page), profile: prof, gpuBusy: gpuBusy() };
+      // ?refreshstats=1 (--extra): the node path's refresh tally over the window (src/core/node-backend.js)
+      const refresh = await page.evaluate(() => (window.__nodeRefresh ? window.__nodeRefresh.read() : null));
+      const row = { settled: s.idle, settleMs: s.ms, settleDraws: s.stats && s.stats.draws, ...(await windowStats(page, a, b)), probe: await probeSummary(page), state: await gameState(page), profile: prof, gpuBusy: gpuBusy(), ...(refresh ? { refresh } : {}) };
       res.poses[pose] = row;
       const sub = row.probe.subMean || {};
       const ps = row.probe.perSec || {}, pd = ps.perDrawn || {}, pss = ps.sub || {};
       log(`    ${pose.padEnd(16)} ${row.state.pacing ? row.state.pacing.mode : '?'} drawn ${ps.drawnFps} fps | per s: CPU ${ps.cpuMs} ms (render ${pss.render}, world ${pss.world}, hud ${pss.hud}, avi ${pss.avionics ?? 0}), GPU ${ps.gpuMs} ms, draws ${ps.draws}, ${ps.mtris} Mtris | per drawn: CPU ${pd.cpuMs} ms, ${pd.draws} draws, ${pd.ktris} ktris, GPU ${pd.gpuMs} ms | busy ${prof ? prof.busyPct : row.rafBusyPct}% | tex ${row.state.info.textures} geo ${row.state.info.geometries} prog ${row.state.info.programs} | gpu ${row.state.gpuMB} MB heap ${row.state.heapMB} alloc ${row.probe.alloc ? row.probe.alloc.MBperSec : '-'} MB/s | ${row.state.quality} pr ${row.state.pr} [gpu busy ${row.gpuBusy}%]`);
+      if (refresh) log(`      refresh: FULL share of main-pass draws ${refresh.fullShareMain} (${JSON.stringify(refresh.main)} over ${refresh.renders} renders; rt ${JSON.stringify(refresh.rt)})`);
     }
+    res.throttleAfter = await checkThrottle(page, cdp, P, base, false);
+    if (res.throttle != null) log(`  CPU throttle in effect: ${res.throttle}x after load, ${res.throttleAfter}x after the poses (${P.cpu}x requested)`);
     res.totalNet = netSum(reqs, 0, Date.now());
   } catch (e) {
     res.error = String(e && e.stack || e);
@@ -400,6 +433,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   const ms = Number(arg('--ms', 6000)), startupS = Number(arg('--startup', 30)), flyS = Number(arg('--fly', 60));
   const lanes = Number(arg('--lanes', 1)), rounds = Number(arg('--rounds', 1));
   const settleMax = Number(arg('--settle-max', 25000));
+  const settleDraws = Number(arg('--settle-draws', 0));
+  if (!Number.isFinite(settleDraws)) throw new Error('--settle-draws needs a window in ms (e.g. 1000)');
   const base = arg('--base', BASE);
   const doProfile = !flag('--no-profile');
   const tag = arg('--tag', `matrix-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}`);
@@ -423,7 +458,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     while (next < jobs.length) {
       const j = jobs[next++];
       log(`[lane ${id}] ${j.profile} ${j.map} ${j.aircraft} (round ${j.round + 1}/${rounds}, job ${next}/${jobs.length})`);
-      const r = await runOne({ ...j, ms, startupS, flyS, poses: poseOverride[j.map] || MAPS[j.map].poses, base, doProfile, settleMax, log });
+      const r = await runOne({ ...j, ms, startupS, flyS, poses: poseOverride[j.map] || MAPS[j.map].poses, base, doProfile, settleMax, settleDraws, log });
       r.round = j.round;
       out.runs.push(r);
       save(file, out);

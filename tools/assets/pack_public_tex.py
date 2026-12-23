@@ -31,6 +31,7 @@ from scipy import ndimage
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 PY = sys.executable
 TMP_UH60 = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'uh60_build_cache')     # blender/aircraft/uh60/build.py
+F22_CACHE = os.path.abspath(os.environ.get('F22_BAKE_CACHE') or os.path.join(REPO, 'assets/aircraft/f22/_bake'))
 A320_BUILD = os.path.join(REPO, 'blender', 'aircraft', 'a320neo', 'build')
 
 # regen: commands run with GOKYUZU_TEX_OUT=<work>/tex/<id> ('{out}' is replaced by that directory); glbs: exported GLB ->
@@ -61,7 +62,7 @@ SPEC = {
         }),
     'f22': dict(
         regen=[['blender/aircraft/f22/textures_ext.py', '{out}/src'],
-               ['blender/aircraft/f22/composite.py', 'assets/aircraft/f22/_bake', '{out}/src', '{out}']],
+               ['blender/aircraft/f22/composite.py', F22_CACHE, '{out}/src', '{out}']],
         glbs={
             'assets/aircraft/f22/f22.glb': dict(dirs=['.']),
             'assets/aircraft/f22/f22_lod.glb': dict(dirs=['.'], derive={'f22_basecolor_lod': 'f22_basecolor',
@@ -80,7 +81,7 @@ SPEC = {
 }
 # build caches the regeneration reads besides the repository (from one full build of that aircraft; never published)
 NEEDS = {'f16': [os.path.join(REPO, 'assets/aircraft/f16/tex/skin_ao.png')],
-         'f22': [os.path.join(REPO, 'assets/aircraft/f22/_bake/pos.npy')], 'uh60': [os.path.join(TMP_UH60, 'pos.npy')],
+         'f22': [os.path.join(F22_CACHE, 'pos.npy')], 'uh60': [os.path.join(TMP_UH60, 'pos.npy')],
          'a320neo': [os.path.join(A320_BUILD, 'tex', 'ck_atlasA.png'), os.path.join(A320_BUILD, 'bake', 'ck_panelA.jpg')]}
 EXT = {'image/jpeg': ('.jpg', '.jpeg'), 'image/png': ('.png',)}
 

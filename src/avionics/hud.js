@@ -4,46 +4,67 @@
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT } from './core.js';
 import { STEERPOINTS, steerpoint, bearingTo, distTo, ilsFor } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
+import { Quaternion, Euler, Vector3 } from 'three';
 
 export const HUD_GREEN = '#2bff55';
 
-function drawFpm(g, x, y, r) {
+const FPM_RADIUS = 14, FPM_STEM = 14;
+function drawFpm(g, x, y) {
+  const r = FPM_RADIUS;
+  const prevWidth = g.lineWidth;
+  g.lineWidth = 3.8;
   circle(g, x, y, r); g.stroke();
-  line(g, x - r, y, x - r - 22, y); line(g, x + r, y, x + r + 22, y); line(g, x, y - r, x, y - r - 14);
+  line(g, x - r, y, x - r - 22, y); line(g, x + r, y, x + r + 22, y); line(g, x, y - r, x, y - r - FPM_STEM);
+  g.lineWidth = prevWidth;
 }
 
 /** Pitch ladder rotated around (ox, oy), rung positions relative to the flight-path angle. style: 'f16' | 'f22'. */
-function drawLadder(g, S, ox, oy, ppd, style) {
+// Pitch ladder in the rolled frame centred on (ox, oy): rung `a` is the line at local y = (ref - a) * ppd - off.
+//   F-16: FPM-referenced, ref = flight-path angle, off = 0 (the ladder hangs on the marker, as before).
+//   F-22: conformal to the nose, ref = pitch, off = the marker's own local y from the boresight, so each rung is the
+//   true screen line whatever the bank, alpha or a past-vertical (inverted) attitude; the origin is the displayed (on the
+//   glass) marker, so the rungs never swing out of the clip around a far-off point.
+function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0) {
   g.save();
   g.translate(ox, oy); g.rotate(-S.roll * DEG);
-  const fpa = S.fpa;
   g.font = font(26); g.textAlign = 'center';
-  const lo = Math.ceil((fpa - 16) / 5), hi = Math.floor((fpa + 16) / 5);
+  // Rungs around the angle seen at the centre of the visible (clipped) area, in the rolled ladder frame.
+  const cxClip = 500, cyClip = style === 'f22' ? 475 : 430, r = S.roll * DEG;
+  const ly = Math.sin(r) * (cxClip - ox) + Math.cos(r) * (cyClip - oy);
+  // F-16: the rung window stays fpa +-16 around its marker, exactly as before (its output must not change);
+  // F-22: around the angle seen at the clip centre.
+  const mid = style === 'f22' ? ref - (ly + off) / ppd : ref;
+  const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
-    const a = i * 5; if (Math.abs(a) > 90) continue;
-    const y = (fpa - a) * ppd;
-    if (a === 0) {
+    const a = i * 5;
+    // F-22: the ladder runs on past the poles (extended angle, the far side of the sphere: a = 95 is the 85 deg line
+    // beyond the zenith), so nothing drops out the frame the Euler pitch flips at the vertical. F-16: |a| <= 90 as before.
+    if (Math.abs(a) > (style === 'f22' ? 180 : 90)) continue;
+    const far = Math.abs(a) > 90, e = far ? Math.sign(a) * 180 - a : a, dir = far ? -1 : 1;   // real elevation; ticks flip
+    const y = (ref - a) * ppd - off;
+    if (e === 0) {
       line(g, -440, y, -70, y); line(g, 70, y, 440, y);
       continue;
     }
-    const gap = 60, len = 110, tick = a > 0 ? 18 : -18;
+    const gap = 60, len = 110, tick = (e > 0 ? 18 : -18) * dir;
     for (const s of [-1, 1]) {
       const x0 = s * gap, x1 = s * (gap + len);
-      if (a > 0) { line(g, x0, y, x1, y); }
+      if (e > 0) { line(g, x0, y, x1, y); }
       else {
         // negative: dashed; F-22 bars also slant toward the horizon
-        const slant = style === 'f22' ? Math.min(40, -a * 0.8) : 0;
+        const slant = (style === 'f22' ? Math.min(40, -e * 0.8) : 0) * dir;
         g.setLineDash([22, 12]); line(g, x0, y, x1, y - slant); g.setLineDash([]);
       }
-      const ty = a > 0 ? y : y - (style === 'f22' ? Math.min(40, -a * 0.8) : 0);
+      const ty = e > 0 ? y : y - (style === 'f22' ? Math.min(40, -e * 0.8) : 0) * dir;
       line(g, x1, ty, x1, ty + tick);
-      g.fillText(String(Math.abs(a)), s * (gap + len + 30), ty + (a > 0 ? 10 : 2));
+      g.fillText(String(Math.abs(e)), s * (gap + len + 30), ty + (e > 0 ? 10 : 2) * dir);
     }
   }
   g.restore();
 }
 
-export function createHud(env, style = 'f16') {
+/** onSpeed: the approach angle of attack the bracket is centred on, degrees. */
+export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
   // defaults measured by ray casting eye_pilot through screen_hud (dev/avionics.html?mode=cockpit): the F-22 combiner is
   // conformal with 17.6° over the canvas height, boresight 22.3 % from the top; the F-16 combiner currently lies entirely
   // below the eye line (−5.7°…−18.2°) so it gets a compressed, non-conformal scale. createDisplay(type, { mesh, eye })
@@ -52,6 +73,10 @@ export function createHud(env, style = 'f16') {
   const ppd = 1000 / fov;
   // boresight / gun cross: opts.boresight = fraction of the canvas height from the top (conformal calibration)
   const BX = 500, BY = Number.isFinite(env.opts.boresight) ? env.opts.boresight * 1000 : style === 'f22' ? 223 : 300;
+  const HY = style === 'f22' ? 104 : 850;
+  // The F-22 heading box ends at HY + 10. Leave room for the marker's stem and both strokes.
+  const fq = new Quaternion(), fe = new Euler(), fv = new Vector3();
+  const minFpmY = style === 'f22' ? HY + 10 + FPM_RADIUS + FPM_STEM + 5 : 120;
   const col = HUD_GREEN;
   const st = { maxG: 1, flash: 0 };
   const ox = (env.vw - 1000) / 2;
@@ -66,18 +91,40 @@ export function createHud(env, style = 'f16') {
     // gun cross / waterline
     if (style === 'f16') { line(g, BX - 20, BY, BX - 7, BY); line(g, BX + 7, BY, BX + 20, BY); line(g, BX, BY - 20, BX, BY - 7); line(g, BX, BY + 7, BX, BY + 20); }
     else { poly(g, [BX - 44, BY + 6, BX - 22, BY + 6, BX - 11, BY - 12, BX, BY + 6, BX + 11, BY - 12, BX + 22, BY + 6, BX + 44, BY + 6], false); g.stroke(); }
-    // flight path marker
-    const fx = clamp(BX + S.drift * ppd, 230, 770);
-    const fy = clamp(BY + (S.pitch - S.fpa) * ppd, 120, 780);
-    // ladder (clipped to the central area)
+    // flight path marker. F-22: from the velocity in body axes (alpha / beta as the HUD sees them, right through a loop
+    // or a hard turn); F-16, and below 0.5 m/s or without a velocity: the earlier pitch - path / drift estimate.
+    let fxRaw = BX + S.drift * ppd, rawFy = BY + (S.pitch - S.fpa) * ppd;
+    if (style === 'f22') {
+      if (ctx.flight && ctx.flight.quaternion) fq.copy(ctx.flight.quaternion);
+      else fq.setFromEuler(fe.set(S.pitch * DEG, -S.hdg * DEG, -S.roll * DEG, 'YXZ'));
+      fv.set(S.vx, S.vy, S.vz).applyQuaternion(fq.invert());
+      if (fv.lengthSq() >= 0.25 && -fv.z > 0.5) {
+        fxRaw = BX + Math.atan2(fv.x, -fv.z) / DEG * ppd;
+        rawFy = BY + Math.atan2(-fv.y, -fv.z) / DEG * ppd;
+      }
+    }
+    const fx = clamp(fxRaw, 230, 770);
+    const fy = clamp(rawFy, minFpmY, 780);
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
-    drawLadder(g, S, fx, fy, ppd, style);
+    if (style === 'f22') {
+      // Ladder centre: the displayed marker, slid along the rolled rung axis toward the glass centre when the rung arms
+      // (reaching ~210 px with the numbers) would leave the clip, e.g. the marker on its side stop in a sideslipping
+      // turn. Sliding along the rung axis keeps every rung on the same screen line; eased in over 100 px of overflow.
+      const rr = S.roll * DEG, ux = Math.cos(rr), uy = -Math.sin(rr), reach = 210;
+      const outside = (x, y) => Math.max(225 - x, x - 775, 130 - y, y - 820, 0);
+      const over = Math.max(outside(fx + reach * ux, fy + reach * uy), outside(fx - reach * ux, fy - reach * uy));
+      const t = Math.min(1, over / 100) * ((500 - fx) * ux + (475 - fy) * uy);
+      const ox = fx + t * ux, oy = fy + t * uy;
+      drawLadder(g, S, ox, oy, ppd, style, S.pitch, Math.sin(rr) * (ox - BX) + Math.cos(rr) * (oy - BY));
+    } else drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
     g.restore();
-    g.lineWidth = 3.8; drawFpm(g, fx, fy, 14); g.lineWidth = 3.4;
+    if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
     const az = wrap180(brg - S.hdg);
     const cx = fx + clamp(az, -10, 10) * ppd * 0.5;
-    circle(g, cx, fy - 44, 7); g.stroke(); line(g, cx, fy - 51, cx, fy - 70);
+    // (on its own 120 stop as before, not the F-22 marker's lower stop under the heading box: its tail stays visible)
+    const cueY = clamp(rawFy, 120, 780);
+    circle(g, cx, cueY - 44, 7); g.stroke(); line(g, cx, cueY - 51, cx, cueY - 70);
     const el = Math.atan2(stpt.elev - S.alt / FT, Math.max(dist, 1)) / DEG;
     {
       const dx = az * ppd, dy = -(el - S.pitch) * ppd, c = Math.cos(-S.roll * DEG), s = Math.sin(-S.roll * DEG);
@@ -96,7 +143,7 @@ export function createHud(env, style = 'f16') {
     }
     // AoA bracket (gear down)
     if (S.gearHandleDown && !S.onGround) {
-      const bx = fx - 60, by = fy + (S.aoa - 13) * 9;
+      const bx = fx - 60, by = fy + (S.aoa - onSpeed) * 9;
       line(g, bx, by - 18, bx, by + 18); line(g, bx, by - 18, bx + 12, by - 18); line(g, bx, by + 18, bx + 12, by + 18); line(g, bx, by, bx + 8, by);
     }
     // ------------------------------------------------ airspeed / altitude
@@ -140,13 +187,18 @@ export function createHud(env, style = 'f16') {
       text(g, (S.vs >= 0 ? '+' : '-') + pad(Math.abs(Math.round(S.vs / 10) * 10), 4), 780, TY - 50, col, 'left', font(26));
     }
     // ------------------------------------------------ heading scale
-    const HY = style === 'f22' ? 70 : 850, hd = S.hdgMag;
-    g.save(); g.beginPath(); g.rect(330, HY - 50, 340, 100); g.clip();
+    const hd = S.hdgMag;
+    const halfTape = style === 'f22' ? 175 : 170;
+    g.save(); g.beginPath(); g.rect(BX - halfTape, HY - 50, 2 * halfTape, 100); g.clip();
     g.font = font(26); g.textAlign = 'center';
     for (let d = Math.ceil((hd - 18) / 5) * 5; d <= hd + 18; d += 5) {
       const x = 500 + (d - hd) * 9, dd = wrap360(d);
-      if (style === 'f22') { line(g, x, HY + 22, x, HY + (dd % 10 === 0 ? 8 : 14)); if (dd % 10 === 0) g.fillText(pad(dd / 10, 2), x, HY); }
-      else { line(g, x, HY - 18, x, HY - (dd % 10 === 0 ? 2 : 10)); if (dd % 10 === 0) g.fillText(pad(dd / 10, 2), x, HY + 26); }
+      if (style === 'f22') {
+        line(g, x, HY + 22, x, HY + (dd % 10 === 0 ? 8 : 14));
+        // Leave room for both digits between the central readout and the clipped ends of the tape.
+        const offset = Math.abs(x - BX);
+        if (dd % 10 === 0 && offset >= 62 && offset <= 154) g.fillText(pad(dd / 10, 2), x, HY);
+      } else { line(g, x, HY - 18, x, HY - (dd % 10 === 0 ? 2 : 10)); if (dd % 10 === 0) g.fillText(pad(dd / 10, 2), x, HY + 26); }
     }
     // steerpoint bearing marker
     const sb = wrap180(wrap360(brg - S.decl) - hd);
@@ -155,6 +207,7 @@ export function createHud(env, style = 'f16') {
     if (style === 'f22') {
       g.fillStyle = '#000'; g.fillRect(462, HY - 32, 76, 42);
       g.fillStyle = col; g.strokeRect(462, HY - 32, 76, 42); text(g, pad(Math.round(hd) % 360, 3), 500, HY, col, 'center', font(30));
+      drawFpm(g, fx, fy);
     } else { poly(g, [500, HY - 20, 490, HY - 36, 510, HY - 36]); g.stroke(); }
     // ------------------------------------------------ bank scale (gear down on the F-16, always on the F-22)
     if (style === 'f22' || (S.gearHandleDown && !S.onGround)) {
@@ -185,7 +238,8 @@ export function createHud(env, style = 'f16') {
     }
     // ------------------------------------------------ warnings
     if (S.warn.pullUp) { g.lineWidth = 6; line(g, 320, 220, 680, 580); line(g, 680, 220, 320, 580); }
-    if ((S.warn.stall || S.aoa > 25) && (reducedFlash() || Math.floor(S.t * 3) % 2 === 0)) text(g, 'STALL', 500, 700, col, 'center', font(40));
+    // STALL from the flight model's warning only (the F-16 limiter holds 25° at full aft stick without a stall)
+    if (S.warn.stall && (reducedFlash() || Math.floor(S.t * 3) % 2 === 0)) text(g, 'STALL', 500, 700, col, 'center', font(40));
     if (S.warn.gear && !S.gearDown && (reducedFlash() || Math.floor(S.t * 2) % 2 === 0)) text(g, 'GEAR', 500, 740, col, 'center', font(36));
     g.lineCap = 'butt';
   };

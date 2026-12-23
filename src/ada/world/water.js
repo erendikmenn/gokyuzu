@@ -131,6 +131,7 @@ export function createWater(terrain, sky) {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -4,
+      userData: { nodeKey: 'ada-water' },   // (node path: src/ada/node/ports.js)
     });
   }
 

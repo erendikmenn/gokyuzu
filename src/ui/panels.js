@@ -5,7 +5,7 @@
 // quality + volumes + fps live, the audio muted + alerts, the HUD hudMode, src/ui/settings-live.js the warning display
 // classes and the `set` telemetry).
 //
-// Ayarlar sections: Grafik kalitesi · Kare hızı · Ses (Sesi kapat, Genel ses, Motor, Uyarılar, Telsiz, Ortam) · Uyarılar
+// Ayarlar sections: Grafik kalitesi · Kare hızı · Ses (Sesi kapat, Genel ses, Motor, Uyarılar, Ortam) · Uyarılar
 // (Sesli uyarılar Hepsi / Sadece kritik / Kapalı, Uyarı sesleri (çan), Ekrandaki uyarı yazıları, Yanıp sönme efektlerini
 // azalt) · Kontroller (Destekli uçuş, …) · Göstergeler · sections added by other modules. A speaker button next to × mutes
 // everything (= M key).
@@ -30,7 +30,7 @@ import { el, clamp } from './util.js';
 import { shared } from './shared.js';
 import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '../core/settings.js';
 import { QUALITY, QUALITY_ORDER, detectQuality, resolveQuality } from '../core/quality.js';
-import { detectDevice, integratedGpuAdvice, softwareRenderAdvice } from '../core/gpu-device.js';
+import { detectDevice, integratedGpuAdvice, softwareRenderAdvice, preferReversedDepth, probeGpu } from '../core/gpu-device.js';
 import { resetTutorials } from './tutorial.js';
 import { isTouchOnly, touchMode, inAppBrowser, mobileOS } from './touch-env.js';
 import { requestTiltSetting } from './touch.js';
@@ -41,7 +41,7 @@ export { isTouchOnly };
 // The public source repository (NOTICE, README.md): the only place the game names it.
 export const SOURCE_REPO = 'github.com/erendikmenn/gokyuzu';
 export const CREDITS_LINE = 'Harita verisi © OpenStreetMap katkıcıları (ODbL) · Arazi ve hava fotoğrafları: USGS 3DEP, USDA NAIP · Batimetri: NOAA · Bina ve ağaç verisi: DataSF · Three.js (MIT) · B612 font (OFL)';
-export const DISCLAIMER = 'Bu ücretsiz ve resmî olmayan bir hayran projesidir. Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, Turkish Airlines, Turkish Technic, Star Alliance ile oyunda görünen bina ve şirket adları sahiplerinin ticari markalarıdır; yalnızca neyin gösterildiğini belirtmek için kullanılmıştır. Bu kuruluşların hiçbiri projeyle bağlantılı değildir ve projeyi desteklemez. ABD Hava Kuvvetleri ve ABD Kara Kuvvetleri işaretleri, gösterildikleri yerde yalnızca gerçekçilik içindir; ABD Savunma Bakanlığı (DoD) görsellerinin yer alması DoD onayı anlamına gelmez.';
+export const DISCLAIMER = 'Bu ücretsiz ve resmî olmayan bir hayran projesidir. Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, Turkish Airlines, Turkish Technic, Star Alliance ile oyunda görünen bina ve şirket adları sahiplerinin ticari markalarıdır; yalnızca neyin gösterildiğini belirtmek için kullanılmıştır. Bu kuruluşların hiçbiri projeyle bağlantılı değildir ve projeyi desteklemez. ABD Hava Kuvvetleri ve ABD Kara Kuvvetleri işaretleri ile Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adları ve işaretleri, gösterildikleri yerde yalnızca gerçekçilik içindir. SoloTürk ve Türk Yıldızları boyaları resmî olmayan bir hayran tasviridir, sahiplerine aittir ve oyunun varlık lisansına dahil değildir; ABD Savunma Bakanlığı (DoD) görsellerinin yer alması DoD onayı anlamına gelmez.';
 
 // antialias is fixed when the renderer is created: remember the preset the page started with
 const STARTUP_QUALITY = safe(() => loadSettings().quality, 'high');
@@ -50,12 +50,11 @@ function detected_() { if (!detected) detected = safe(() => detectQuality(), 'me
 function safe(fn, d) { try { return fn(); } catch { return d; } }
 
 // volume sliders (settings.volumes, src/audio/index.js categories): master · engines and rotors · spoken alerts and
-// alert tones · ATC radio · wind, gear, wheels, switches
+// alert tones · wind, gear, wheels, switches
 const VOLUMES = [
   ['master', 'Genel ses'],
   ['engine', 'Motor'],
   ['voice', 'Uyarılar'],
-  ['atc', 'Telsiz (ATC)'],
   ['ambient', 'Ortam'],
 ];
 // spoken alerts (settings.alerts.voice, src/audio/alert-prefs.js)
@@ -66,7 +65,6 @@ const VOICE_NOTES = {
   off: 'Hiçbir sesli uyarı duyulmaz. Uyarı çanları ve ekrandaki yazılar ayrı ayarlanır.',
 };
 const ON_OFF = [['on', 'Açık'], ['off', 'Kapalı']];
-
 // sections added by other modules (registerSettingsSection)
 const extraSections = new Map();
 let extraSeq = 0;
@@ -304,7 +302,8 @@ export function openSettings(container) {
   // antialiasing as this device runs each preset (device caps: phones and software renderers never use it, so there the
   // presets do not change it and the note leaves the restart sentence out)
   const aaOf = (id) => safe(() => !!resolveQuality(id).antialias, !!(QUALITY[id] && QUALITY[id].antialias));
-  const aaVaries = new Set(QUALITY_ORDER.filter((id) => QUALITY[id]).map(aaOf)).size > 1;
+  const aaVaries = !safe(() => preferReversedDepth(detectDevice()) && probeGpu().clip, false)   // (there it changes in flight: float-depth-target.js)
+    && new Set(QUALITY_ORDER.filter((id) => QUALITY[id]).map(aaOf)).size > 1;
   const updateNote = () => {
     const aaChange = aaVaries && !!QUALITY[s.quality] && !!QUALITY[STARTUP_QUALITY] && aaOf(s.quality) !== aaOf(STARTUP_QUALITY);
     note.textContent = `Bu ${touch ? 'cihaz' : 'bilgisayar'} için önerilen: ${QUALITY[auto] ? QUALITY[auto].label : auto}.${aaVaries ? ' Kenar yumuşatma değişikliği yeniden başlatınca geçerli.' : ''}`;
@@ -370,7 +369,9 @@ export function openSettings(container) {
     sliders[key] = { read };
   }
   if (mobileOS() === 'ios') el('div', 'gkp-note', a, 'iPhone ve iPad’de sessiz mod açıkken (yan tuş ya da Denetim Merkezi) oyunun sesi duyulmaz.');
-  refreshers.push(() => { muteSw.set(!!s.muted); vols.classList.toggle('muted', !!s.muted); for (const k in sliders) sliders[k].read(); });
+  refreshers.push(() => {
+    muteSw.set(!!s.muted); vols.classList.toggle('muted', !!s.muted); for (const k in sliders) sliders[k].read();
+  });
 
   // warnings: spoken alerts, alert tones, on-screen texts, flashing (src/audio/alert-prefs.js, src/ui/settings-live.js)
   const w = el('div', 'gkp-sec', m.card);
@@ -394,7 +395,6 @@ export function openSettings(container) {
   const assist = choice(c, 'Destekli uçuş', 'Yeni başlayanlar için kalkış, uçuş ve inişte yardım (varsayılan: açık)', ON_OFF, s.assist === false ? 'off' : 'on',
     (id) => { s.assist = id === 'on'; commit(); });
   const inv = toggle(c, 'Burun kontrolünü ters çevir', touch ? 'Çubuğu ileri itmek burnu kaldırır' : 'Yukarı ok / W burnu kaldırır', s.invertPitch, (v) => { s.invertPitch = v; commit(); });
-  const atc = 'atc' in s ? toggle(c, 'Otomatik ATC telsizi', 'Kule ve yaklaşma anonsları', s.atc, (v) => { s.atc = v; commit(); }) : null;
   // onboarding (src/ui/tutorial.js): first-flight tutorial per aircraft category, opening key card, contextual hints
   const tut = toggle(c, 'Eğitim ve ipuçları', 'İlk uçuşta adım adım eğitim, tuş kartı ve durumsal ipuçları', s.tutorial !== false, (v) => { s.tutorial = v; commit(); });
   // touch hook (src/ui/touch.js, touch-tilt.js): tilt steering; iOS asks for the motion-sensor permission inside this tap
@@ -424,7 +424,7 @@ export function openSettings(container) {
   tutReset.type = 'button';
   tutReset.addEventListener('click', () => { resetTutorials(); tutReset.textContent = 'Sıfırlandı: her uçak türünün eğitimi bir sonraki uçuşta yeniden başlar.'; tutReset.disabled = true; });
   refreshers.push(() => {
-    assist.set(s.assist === false ? 'off' : 'on'); inv.set(s.invertPitch); if (atc) atc.set(s.atc); tut.set(s.tutorial !== false);
+    assist.set(s.assist === false ? 'off' : 'on'); inv.set(s.invertPitch); tut.set(s.tutorial !== false);
     fails.set(s.failures || 'off'); if (tiltSw) tiltSw.set(!!s.tilt);
   });
 
@@ -486,7 +486,7 @@ export function openSettings(container) {
   reset.addEventListener('click', () => {
     // (assist is not reset: once turned off it comes back only through its own switch; registered sections keep theirs)
     const D = DEFAULT_SETTINGS;
-    s = { ...s, quality: auto, volumes: { ...D.volumes }, muted: D.muted, alerts: { ...D.alerts }, invertPitch: D.invertPitch, atc: D.atc,
+    s = { ...s, quality: auto, volumes: { ...D.volumes }, muted: D.muted, alerts: { ...D.alerts }, invertPitch: D.invertPitch,
       tutorial: D.tutorial, hudMode: null, failures: D.failures, fps: D.fps };
     if (tiltSw && s.tilt) { s.tilt = false; requestTiltSetting(false); }
     commit();
@@ -511,7 +511,7 @@ export function openSettings(container) {
 /** Künye (credits + disclaimer); map: another map's registry entry (src/maps/index.js: title, credits). Resolves when closed. */
 export function openCredits(container, map = null) {
   const own = map && map.credits;
-  const m = modal(container, 'Künye', own ? `Gökyüzü · ${map.title} uçuş simülatörü` : 'Gökyüzü SF · San Francisco Körfezi uçuş simülatörü');
+  const m = modal(container, 'Künye', own ? `İrtifa · ${map.title} uçuş simülatörü` : 'İrtifa · San Francisco Körfezi uçuş simülatörü');
   const box = el('div', 'gkp-credits', m.card);
   const ul = el('ul', null, box);
   const repo = `https://${SOURCE_REPO}`;
@@ -532,7 +532,7 @@ export function openCredits(container, map = null) {
     ['Sesli uyarılar', 'Sesli uyarılar ve bazı ses efektleri ElevenLabs ile üretildi; gerçek bir kişinin sesi klonlanmadı'],
     ['Otopilot ayırma sesleri', 'FlightGear A320-family (legoboyvdlp, Octal450 ve katkıda bulunanlar) ve Boeing 737-800YV (YV3399 ve katkıda bulunanlar) projelerinden türetilmiştir · GNU GPL-2.0 · A320 "cavalry charge" bir kayıt değil, Airbus dalga şemasından yeniden sentezlenmiştir'],
     ['Ses referans kayıtları', 'Yalnız ölçüm için: Sygoletto (Air France A319, CC BY-SA 3.0) ve jan tisler (Adria Airways A319, CC BY 3.0), Wikimedia Commons; ABD Donanması (P-8A, DVIDS) ve ABD Hava Kuvvetleri (F-16), kamu malı'],
-    ['Lisans', 'Kod: Apache-2.0 · Görsel/ses paketi: CC BY-NC 4.0 (markasız) · Harita verisi: ODbL · FlightGear sesleri: GPL-2.0'],
+    ['Lisans', 'Kod: Apache-2.0 · Görsel/ses paketi: CC BY-NC 4.0 (SoloTürk ve Türk Yıldızları boyaları hariç) · Harita verisi: ODbL · FlightGear sesleri: GPL-2.0'],
     ['Açık kaynak', SOURCE_REPO, repo],
     ['Katkıda bulunanlar', 'Mehmet Eren Dikmen ve GitHub’daki tüm katkıda bulunanlar', `${repo}/graphs/contributors`],
   ];

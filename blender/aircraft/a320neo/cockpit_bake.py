@@ -5,15 +5,19 @@ Lighting rig: daylight sky through the windows (fuselage skin, window glass hidd
     contact shadows are already painted by cockpit_tex.py) -> atlas colour x f(irradiance)
   * shell (lining, floor, bulkhead, glareshield, pedestal / overhead / console bodies, seats, window frames ...): new
     lightmap UVs ('bake', smart projection + packing), albedo and irradiance baked -> one 4096^2 colour texture
-f(E) = clamp((E / E_ref)^0.55, 0.28, 1.08): a normalised light factor, so the realtime lights (sky IBL + cockpit fill)
-still shade the result.  Results: build/bake/*.jpg (the GLB references them).
+f(E) = clamp((E / E_ref)^0.62, 0.25, 1.10): a normalised light factor, so the realtime lights (sky IBL + cockpit fill)
+still shade the result.  On top of it the shell gets what use leaves behind: dark corners, bright worn edges, grain
+(wear()), and the vertex-coloured parts get the shade of their surroundings (vertex_shade()).  Results: build/bake/*.jpg (the GLB references them).
 """
 import math
 import os
+import time
 import numpy as np
 import bpy
 import geo
 import cockpit_layout as CL
+import deck_finish
+from deck_finish import drop_faces, split_large, vertex_shade, wear, wear_material
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'build', 'bake')
@@ -25,8 +29,11 @@ DENSITY = (('ck_seat', 1.7), ('ck_static_ck_glare', 1.3), ('ck_static_ck_bluegre
            ('ck_static_ck_carpet', 0.5))
 
 
+T0 = time.time()
+
+
 def _log(*a):
-    print('[bake]', *a, flush=True)
+    print(f'[bake {time.time() - T0:6.1f}s]', *a, flush=True)
 
 
 def srgb_to_lin(c):
@@ -178,7 +185,7 @@ def upsample(a, f):
 
 
 def light_factor(E, E_ref):
-    return np.clip(np.power(np.maximum(E, 0) / E_ref, 0.55), 0.28, 1.08)
+    return np.clip(np.power(np.maximum(E, 0) / E_ref, 0.62), 0.25, 1.10)
 
 
 def save_rgb(arr_srgb, path, quality=90):
@@ -242,6 +249,97 @@ def shell_uvs(objs):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+# ================================================================================================ faces nobody can see
+
+def eye_points():
+    """Where the camera can be in the cockpit view (src/ui/camera.js updateCockpit): the neck 10 cm behind the eyes, the head turned
+    up to 150 degrees and leaning over when it looks back, plus the sway of the head."""
+    from mathutils import Vector
+    e = Vector(CL.B(CL.EYE['s'] + 0.10, -CL.EYE['y'], CL.EYE['z']))
+    out = []
+    for yaw in (0, 45, -45, 95, -95, 125, -125, 150, -150):
+        for pitch in (0, -35, -75, 40):
+            y, p = math.radians(yaw), math.radians(pitch)
+            lean = 0.11 * math.copysign(1, yaw) * min(max((abs(y) - 1.3) / 1.3, 0), 1)
+            out.append(e + 0.10 * Vector((-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p))) - Vector((lean, 0, 0)))
+    out += [out[0] + Vector(d) for d in ((0.05, 0, 0.04), (-0.05, 0, -0.04), (0, -0.05, 0.05), (0, 0.04, -0.04))]
+    return out
+
+
+def seen_faces(objs, blockers, step=0.028, ring=False):
+    return deck_finish.seen_faces(objs, blockers, eye_points(), step, ring)
+
+
+def cull_unseen(grp):
+    """Removes what the pilot can never see. The renderer writes its own depth, so a face hidden behind another is still shaded in
+    full: this is what makes the deck cheaper. The removed shell faces stay for the bake as `unseen`, so that no light leaks in."""
+    solid = [o for o in shell_objects(grp) + list(grp['base'].values()) + list(grp['items'].values()) + grp['smalls'] if o is not None]
+    shell = shell_objects(grp)
+    todo = shell + [o for o in list(grp['items'].values()) + grp['smalls'] if o is not None and o.name != 'ck_trimwheels']
+    unseen, before, after = [], 0, 0
+    for o in todo:
+        before += geo.tri_count(o)
+        split_large(o, 0.12)
+    for o, keep in seen_faces(todo, solid).items():
+        if not keep.all():
+            if o in shell:
+                d = o.copy()
+                d.data = o.data.copy()
+                d.name = 'unseen_' + o.name
+                o.users_collection[0].objects.link(d)
+                drop_faces(d, keep)
+                unseen.append(d)
+            drop_faces(o, ~keep)
+        after += geo.tri_count(o)
+    grp['unseen'] = unseen
+    _log('faces nobody sees: triangles', before, '->', after)
+
+
+OVERHEAD_WARMTH = np.array((1.17, 1.03, 0.95), np.float32)
+FLOOD = dict(s=2.595, x=-0.30, z=0.90)      # deckLighting() of src/aircraft/a320neo/model.js, by day
+
+
+def lamp_reach(shell, res):
+    """Factor map (res x res) for the shell texture. The realtime flood light stands in for the windows, but hangs a hand's breadth from
+    the captain's headrest, which it would burn out, and leaves the wall behind the seats in the dark: takes the inverse square
+    back within 0.75 m on that seat and lifts what lies aft of the seats."""
+    lamp = np.array(CL.B(FLOOD['s'], FLOOD['x'], FLOOD['z']))
+    front = CL.B(0, 0, 0)[1]
+    out = np.ones((res, res), np.float32)
+    for o in shell:
+        me = o.data
+        co = np.array([o.matrix_world @ v.co for v in me.vertices])
+        if o.name.startswith('ck_seat_capt'):
+            k = np.clip(((co - lamp) ** 2).sum(1) / 0.56, 0.12, 1)
+        elif not o.name.startswith('ck_seat'):
+            k = 1 + 2.2 * geo.smoothstep(3.2, 4.2, front - co[:, 1])
+        else:
+            continue
+        me.calc_loop_triangles()
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers['bake'].data.foreach_get('uv', uv)
+        uv = uv.reshape(-1, 2) * res - 0.5
+        for tri in me.loop_triangles:
+            w = k[list(tri.vertices)]
+            if np.all(w == 1):
+                continue
+            (ax, ay), (bx, by), (cx, cy) = uv[list(tri.loops)]
+            det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+            if abs(det) < 1e-9:
+                continue
+            x0, x1 = max(int(min(ax, bx, cx)) - 4, 0), min(int(max(ax, bx, cx)) + 6, res)
+            y0, y1 = max(int(min(ay, by, cy)) - 4, 0), min(int(max(ay, by, cy)) + 6, res)
+            X, Y = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
+            u = ((X - ax) * (cy - ay) - (cx - ax) * (Y - ay)) / det
+            v = ((bx - ax) * (Y - ay) - (X - ax) * (by - ay)) / det
+            pad = 2 * max(math.hypot(bx - ax, by - ay), math.hypot(cx - ax, cy - ay), math.hypot(cx - bx, cy - by)) / abs(det)
+            value = np.clip(w[0] + (w[1] - w[0]) * u + (w[2] - w[0]) * v, w.min(), w.max())
+            view = out[y0:y1, x0:x1]
+            put = (u > -pad) & (v > -pad) & (u + v < 1 + pad) & (np.abs(value - 1) > np.abs(view - 1))      # (with a margin around the island)
+            view[put] = value[put]
+    return out
+
+
 # ================================================================================================ main entry
 
 def shell_objects(grp):
@@ -272,6 +370,8 @@ def bake(grp, samples=96):
     grp['shell'] = keep
     shell = keep
 
+    cull_unseen(grp)
+
     # ---------------------------------------------------------------- panels: irradiance on the atlas faces
     items = [o for o in list(grp['items'].values()) + grp['smalls'] + grp['anim'] if o is not None]
     for o in items:
@@ -293,16 +393,40 @@ def bake(grp, samples=96):
     mats = sorted({m for o in shell for m in o.data.materials if m}, key=lambda m: m.name)
     alb_im = new_image('shell_albedo', SHELL_RES)
     set_target(mats, alb_im)
+    # one joined copy stands in for the parts: Cycles prepares the whole scene again for every object it bakes
+    copies = []
+    for o in shell:
+        c = o.copy()
+        c.data = o.data.copy()
+        o.users_collection[0].objects.link(c)
+        o.hide_render = True
+        copies.append(c)
     _log('shell albedo', len(shell), 'objects', len(mats), 'materials')
+    whole = geo.join(copies, 'bake_shell')
     sc.cycles.samples = 4
-    do_bake(shell, 'alb', 'bake', margin=8)
+    do_bake([whole], 'alb', 'bake', margin=8)
     alb = pixels(alb_im)
     irr_im = new_image('shell_irr', IRR_RES)
     set_target(mats, irr_im)
     sc.cycles.samples = samples
     _log('shell irradiance')
-    do_bake(shell, 'irr', 'bake', margin=8)
+    do_bake([whole], 'irr', 'bake', margin=8)
     irr_s = pixels(irr_im)
+    clear_targets()
+    use = wear_material()
+    whole.data.materials.clear()
+    whole.data.materials.append(use)
+    whole.data.polygons.foreach_set('material_index', np.zeros(len(whole.data.polygons), np.int32))
+    wear_im = new_image('shell_wear', SHELL_RES)
+    set_target([use], wear_im)
+    sc.cycles.samples = 4 if samples < 100 else 16
+    _log('shell wear')
+    select_only([whole])
+    bpy.ops.object.bake(type='EMIT', margin=8, uv_layer='bake', target='IMAGE_TEXTURES', use_clear=True)
+    worn = pixels(wear_im)
+    bpy.data.objects.remove(whole, do_unlink=True)
+    for o in shell:
+        o.hide_render = False
     clear_targets()
 
     # ---------------------------------------------------------------- compose
@@ -316,7 +440,10 @@ def bake(grp, samples=96):
     grp['bake'] = dict(E_ref=E_ref)
     # shell texture
     f = light_factor(upsample(Es, SHELL_RES // IRR_RES), E_ref)
-    col = alb[..., :3] * f[..., None]
+    col = wear(alb[..., :3], worn) * (f * lamp_reach(shell, SHELL_RES))[..., None]
+    # Nearly neutral paint becomes exactly neutral: ETC1S rounds each channel to 5 bits, which made pink and green patches of it
+    grey, spread = lum(col)[..., None], (col.max(-1) - col.min(-1)) / np.maximum(col.max(-1), 1e-4)
+    col += (grey - col) * (1 - np.clip((spread - .05) / .06, 0, 1))[..., None]
     mask = alb[..., 3] > 0.5
     col[~mask] = 0.08
     save_rgb(lin_to_srgb(col), os.path.join(OUT, 'ck_shell.jpg'), 88)
@@ -332,11 +459,29 @@ def bake(grp, samples=96):
         fa = np.where(valid_a[a], fa, 0.85)
         _log('panel', a, 'E_ref', E_a)
         fa = upsample(fa, CL.ATLAS // PANEL_IRR_RES)
+        if a == 'B':            # the overhead looks down: the game's sky light reaches it off the ground and the sea, bluer than the same paint in front
+            _, x, y, w, h = CL.regions()['overhead']
+            lin[CL.ATLAS - y - h:CL.ATLAS - y, x:x + w] *= OVERHEAD_WARMTH
+            for name in ('wall_capt', 'wall_fo'):      # upright below the window sill, yet it must stay readable
+                _, x, y, w, h = CL.regions()[name]
+                part = fa[CL.ATLAS - y - h:CL.ATLAS - y, x:x + w]
+                part[:] = 0.45 + 0.65 * part
         save_rgb(lin_to_srgb(lin * fa[..., None]), os.path.join(OUT, f'ck_panel{a}.jpg'), 90)
         em = bpy.data.images.load(os.path.join(TEX, f'ck_emit{a}.png'), check_existing=True)
         save_rgb(pixels(em)[..., :3], os.path.join(OUT, f'ck_emit{a}.jpg'), 85)
     for o in hidden:
         o.hide_render = False
+    # the main panel's plate under the screens (only now: the irradiance needs the whole plate)
+    plates = [grp['base']['A']]
+    n = sum(map(geo.tri_count, plates))
+    for o in plates:
+        split_large(o, 0.032)
+    cover = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('screen_')]
+    for o, keep in seen_faces(plates, plates + cover + shell + [o for o in list(grp['items'].values()) + grp['smalls'] if o is not None], step=0.005, ring=True).items():
+        drop_faces(o, ~keep)
+    _log('panel plate: triangles', n, '->', sum(map(geo.tri_count, plates)))
+    for o in grp.pop('unseen'):
+        bpy.data.objects.remove(o, do_unlink=True)
     for o in lights:
         bpy.data.objects.remove(o, do_unlink=True)
     grp['baked'] = True
@@ -344,12 +489,46 @@ def bake(grp, samples=96):
 
 # ================================================================================================ materials after baking
 
+def moulded_controls(grp):
+    """A single colour stream per hinge keeps the levers, grips and pedals
+    independent without redrawing a whole part for every paint colour."""
+    polymer = geo.principled('ck_controls', color=(1, 1, 1), metallic=0.08, roughness=0.36)
+    rubber = geo.principled('ck_grips', color=(1, 1, 1), roughness=0.66)
+    for material in polymer, rubber:
+        tree = material.node_tree
+        colours = tree.nodes.new('ShaderNodeVertexColor')
+        colours.layer_name = 'Paint'
+        tree.links.new(colours.outputs['Color'], tree.nodes['Principled BSDF'].inputs['Base Color'])
+
+    # Keep chrome, lens glass and illuminated materials separate. The other
+    # fixed switches have no animation and already share the cabin frame.
+    fixed = [o for o in grp['smalls'] if o.name.startswith('ck_small') and not o.name.endswith('metal')]
+    grp['smalls'] = [o for o in grp['smalls'] if o not in fixed]
+    switches = geo.join(fixed, 'ck_switches')
+    grp['smalls'].append(switches)
+    wheels = next(o for o in grp['smalls'] if o.name == 'ck_trimwheels')
+    for obj in [switches, wheels, *grp['anim']]:
+        mesh = obj.data
+        palette = np.array([m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value[:]
+                            for m in mesh.materials], np.float32)
+        faces = np.empty(len(mesh.polygons), np.int32)
+        mesh.polygons.foreach_get('material_index', faces)
+        counts = np.empty(len(faces), np.int32)
+        mesh.polygons.foreach_get('loop_total', counts)
+        paint = mesh.color_attributes.new(name='Paint', type='BYTE_COLOR', domain='CORNER')
+        paint.data.foreach_set('color', np.repeat(palette[faces], counts, axis=0).ravel())
+        mesh.materials.clear()
+        mesh.materials.append(rubber if obj.name.startswith(('ck_stick', 'ck_pedal')) else polymer)
+        mesh.update()
+
+
 def finalize(grp):
     """Swap in the baked materials, merge by material, drop the helper UVs. Without a bake the painted atlases and the
     original materials are exported as they are."""
     P = geo.principled
     interior = grp['root']
     if grp.get('baked'):
+        moulded_controls(grp)
         for a in 'AB':
             m = P(f'ck_panel{a}_baked', color=(1, 1, 1), roughness=0.55,
                   tex=os.path.join(OUT, f'ck_panel{a}.jpg'), emission=(1, 1, 1), emission_strength=1.0,
