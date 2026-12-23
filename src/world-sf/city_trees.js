@@ -479,8 +479,7 @@ export async function createCityTrees(ctx) {
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
       if (streamTimer > 0.4) { stream(camPos.x, camPos.z); streamTimer = 0; }
-      const ms = ctx.purse ? ctx.purse.ask('trees', opt.frameBudgetMs, jobs.length > 0) : opt.frameBudgetMs * Math.min(3, Math.max(1, dt * 60));   // (per second, not per update: frame caps)
-      if (ms > 0) processJobs(ms);
+      processJobs(opt.frameBudgetMs * Math.min(3, Math.max(1, dt * 60)));   // (per second, not per update: frame caps)
       if ((resnapTimer += dt) > 0.5) { resnapTimer = 0; queueResnaps(camPos.x, camPos.z, opt.r1 * qual.dist + CELL); }
       if (nearState === 'none' && (nearWanted || (eagerNear && (nearTimer -= dt) <= 0))) loadNear();
       const moved = camPos.distanceToSquared(lastPos) > 12 * 12 || camDir.dot(lastDir) < 0.995;

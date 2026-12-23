@@ -977,8 +977,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.select = Math.max(prof.select, t2 - t); t = t2;
     pump();
     t2 = performance.now(); prof.pump = Math.max(prof.pump, t2 - t); t = t2;
-    const ms = omni ? 12 : ctx.purse ? ctx.purse.ask('ground', 3, built.length > 0) : 3 * rate;   // (one purse with the city and the trees, core/work-purse.js)
-    if (ms > 0) processBuilt(ms, omni ? 16 : Math.round(2 * rate));
+    processBuilt(omni ? 12 : 3 * rate, omni ? 16 : Math.round(2 * rate));
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
     if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
