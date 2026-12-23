@@ -34,7 +34,7 @@ import { SOUNDS, CUES, CRAFT, filesOf, tonesOf, soundsOf } from './catalogue.js'
 import { createPlayer } from './player.js';
 import { createRwr, createTicks, createSirens, createMask } from './cues.js';
 import { createRadio } from './radio.js';
-import { eventsOf, RECORDED } from './radio-lines.js';
+import { castOf, eventsOf, RECORDED } from './radio-lines.js';
 
 export const objectives = {};
 export const objectiveMax = {};
@@ -52,7 +52,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   const ticks = { 'lock-hold': createTicks(player, 'beep'), 'lock-held': createTicks(player, 'rasp'), scan: createTicks(player, 'tick', 0.62, 0.3), 'too-close': createTicks(player, 'low', 0.55, 0.55) };
   const warned = new Set(), here = { x: 0, y: 0, z: 0 };
   const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, lock: 0, still: false };
-  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
+  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, cast: castOf(mission), show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
   const locks = [0, 0];                       // how far the one on us is, how far ours
   let over = false, ms = 0;
   let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;

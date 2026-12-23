@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRadio } from '../src/missions/systems/sound/radio.js';
-import { EVENTS, GROUPS, SPEAKERS, BEARINGS, RECORDED, takes, turnsOf, eventsOf, words } from '../src/missions/systems/sound/radio-lines.js';
+import { EVENTS, GROUPS, SPEAKERS, BEARINGS, HOW, RECORDED, castOf, fileOf, groupsOf, takes, turnsOf, eventsOf, words } from '../src/missions/systems/sound/radio-lines.js';
 import { MISSIONS, buildMission, useRunways } from '../src/missions/tr/catalog.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,15 +16,17 @@ const TAKES = takes(), BY = new Map(TAKES.map((t) => [t.file, t]));
 // ---- the words ---------------------------------------------------------------------------------------------------------------------------
 check('every take has a file of its own', BY.size === TAKES.length, `${TAKES.length} takes`);
 { const seen = new Set(), twice = TAKES.filter((t) => { const k = `${t.who} ${t.text}`; const had = seen.has(k); seen.add(k); return had; }); check('nobody has the same words for two things', !twice.length, twice.map((t) => t.text).join(' | ')); }
+{ const few = Object.entries(GROUPS).filter(([, by]) => Math.max(...Object.values(by).map((l) => l.length)) < 3).map(([g]) => g); check('three ways to say everything', !few.length, few.join(' '));
+  const often = ['iki/kilit', 'lider/kilit', 'iki/kacti', 'lider/kir-sag', 'lider/kir-sol', 'iki/kirdi-sag', 'iki/kirdi-sol', 'iki/kirdi-asagi', 'iki/kirdi-yukari'].filter((g) => Object.values(GROUPS[g]).flat().length < 6); check('six for what is heard often', !often.length, often.join(' ')); }
 check('everybody who speaks has a name on the screen', TAKES.every((t) => SPEAKERS[t.who]));
 { const lone = Object.entries(GROUPS).filter(([, by]) => Object.values(by).some((l) => l.length < 2)).map(([g]) => g); check('nothing has only one way to be said', !lone.length, lone.join(' ')); }
-{ const thin = []; for (const [name, E] of Object.entries(EVENTS)) for (const turns of Array.isArray(E.turns) ? [E.turns] : Object.values(E.turns)) { let n = 1; for (const p of turns.filter((x) => !x.endsWith('?'))) for (const q of p.split('+')) { const g = q.replace('{who}', 'lider').replace('{dir}', 'sag').replace('{clock}', 2).replace('{n}', 'iki'); if (GROUPS[g]) n *= Object.values(GROUPS[g]).reduce((k, l) => k + l.length, 0); } if (n < 2) thin.push(name); } check('every event has more than one course', !thin.length, thin.join(' ')); }
+{ const thin = []; for (const [name, E] of Object.entries(EVENTS)) for (const turns of Array.isArray(E.turns) ? [E.turns] : Object.values(E.turns)) { let n = 1; for (const p of turns.filter((x) => !x.endsWith('?'))) for (const q of p.split('+')) { const g = q.replace('mate/', 'uc/').replace('{dir}', 'sag').replace('{clock}', 2).replace('{n}', 'iki'); if (GROUPS[g]) n *= Object.values(GROUPS[g]).reduce((k, l) => k + l.length, 0); } if (n < 2) thin.push(name); } check('every event has more than one course', !thin.length, thin.join(' ')); }
 { const no = /füze|missile|fox|ateş|atış|vur(?!g)|düşür|öldür|yunan|türk|düşman|(?<!\p{L})lan(?!\p{L})|aptal|salak/iu, bad = TAKES.filter((t) => no.test(t.text)); check('no missile, no launch, no shot at anybody, no nation, no insult', !bad.length, bad.map((t) => t.text).join(' | ')); }
 { const long = TAKES.filter((t) => t.text.length > (t.who === 'bhm' ? 92 : t.who === 'f4' ? 66 : 52)); check('short sentences, as on a real channel', !long.length, long.map((t) => t.text).join(' | ')); }
 { const strain = TAKES.filter((t) => t.how === 'yuk' && t.text.length > 34); check('under load: a few words at a time', !strain.length, strain.map((t) => t.text).join(' | ')); }
 
 // ---- events and their values ----------------------------------------------------------------------------------------------------------------
-{ const mute = Object.keys(EVENTS).filter((e) => !turnsOf(e, D, () => 0)); check('every event can be said', !mute.length, mute.join(' ')); }
+{ const mute = Object.keys(EVENTS).filter((e) => ![D, { ...D, who: 'iki' }, { ...D, who: 'mavi' }].some((d) => turnsOf(e, d, () => 0))); check('every event can be said', !mute.length, mute.join(' ')); }
 for (const dir of ['sag', 'sol']) check(`check-six ${dir}: he is told to break to that side`, turnsOf('check-six', { dir }, () => 0)[0][0] === `lider/kir-${dir}` && GROUPS[`lider/kir-${dir}`].telas.every((t) => (dir === 'sag' ? /sağa/i : /sola/i).test(t) && !(dir === 'sag' ? /sola/i : /sağa/i).test(t)));
 { const wrong = []; for (let h = 1; h <= 12; h++) { const g = turnsOf('visual', { clock: h }, () => 0)[0][0]; if (!GROUPS[g] || !GROUPS[g].telas.every((t) => t.includes(`Saat ${words(h)}!`))) wrong.push(h); } check('a clock position is the one that was seen', !wrong.length, wrong.join(' ')); }
 { const text = (d) => turnsOf('contact', d, () => 0)[0].map((p) => (typeof p === 'string' ? GROUPS[p].sakin[0] : p.text)).join(' ');
@@ -77,12 +79,23 @@ function booth({ here = () => true, recorded = true, seed = 3, sec = 2 } = {}) {
   check('two never speak at once', over === 0, `${n} sentences`); check('nobody begins over the aircraft\'s own warning', warned === 0, warned); check('no words twice running', same === 0 && found > 900, `${same} of ${found}`); check('only takes there are', long === 0);
   check('there is quiet on the channel', busy / total < 0.62, `${Math.round(100 * busy / total)} % of a test that never stops asking`); check('few takes are kept in memory at a time', Math.max(...kept) < 130, Math.max(...kept)); }
 
+// ---- who is there ------------------------------------------------------------------------------------------------------------------------------
+{ const lead = { combat: { press: true, units: [{ id: 'lider', side: 'tr', lead: true }] } }, alone = { systems: ['air'], air: {} }, mate = { systems: ['air'], air: { cast: [{ wing: true }] } }, sober = { systems: ['air'], air: { refuel: true, cast: [{ wing: true }] } }, match = { combat: { shots: true, first: 2, units: [{ side: 'red' }] } };
+  const who = (m, e, d = {}) => (turnsOf(e, d, () => 0, castOf(m)) || []).map((t) => t[0]).join();
+  check('too close: the second man says it, or the centre, or the leader', who(mate, 'too-close') === 'uc/yakin' && who(sober, 'too-close') === 'dort/yakin' && who(alone, 'too-close') === 'bhm/yakin' && who(lead, 'too-close') === 'bhm/yakin');
+  check('nobody says "komutanım" where there is none', who(alone, 'recall') === 'bhm/geri-don,iki/anlasildi' && who(alone, 'home') === 'bhm/eve' && who(mate, 'home') === 'uc/eve' && who(lead, 'home') === 'lider/eve,iki/sag-olun', who(alone, 'recall'));
+  check('one against one: the referee sees to height and area', who(match, 'low') === 'hakem/topla' && who(match, 'edge').startsWith('hakem/saha') && who(match, 'back') === '' && who(match, 'check-six', { dir: 'sag' }) === '');
+  const reach = new Set(), seen = (m, ev) => { for (const g of groupsOf(ev, castOf(m))) for (const how in GROUPS[g]) GROUPS[g][how].forEach((x, i) => { if (!(how === 'telas' && GROUPS[g].sakin) && !(how === 'sakin' && GROUPS[g].telas)) reach.add(fileOf(g, how, i)); }); };
+  for (const m of [lead, alone, mate, sober, match, { combat: { steps: [1], units: [] } }]) seen(m, Object.keys(EVENTS));
+  const never = TAKES.filter((t) => !t.part && !reach.has(t.file)); check('nothing is spoken for the drawer: every take can be heard somewhere', !never.length, never.slice(0, 8).map((t) => t.file).join(' ')); }
+
 // ---- the missions --------------------------------------------------------------------------------------------------------------------------------
 useRunways(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/tr/runways.json'), 'utf8')));
-{ const talk = [], wrong = [], man = fs.existsSync(path.join(ROOT, 'assets/audio/manifest.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/manifest.json'), 'utf8')) : {}; let most = 0;
+{ const talk = [], wrong = [], man = fs.existsSync(path.join(ROOT, 'assets/audio/manifest.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/manifest.json'), 'utf8')) : {}; let most = 0, which = '';
   for (const m of MISSIONS) { const b = buildMission(m.id), ev = eventsOf(b); if (ev.length) talk.push(m.id); if ((b.tribute || m.tribute) && ev.length) wrong.push(m.id); if (ev.some((e) => !EVENTS[e])) wrong.push(m.id);
-    if (ev.length) { const whos = new Set(ev.flatMap((e) => (Array.isArray(EVENTS[e].turns) ? [EVENTS[e].turns] : Object.values(EVENTS[e].turns)).flat()).map((t) => t.split('/')[0])); const kb = TAKES.filter((t) => whos.has(t.who) || t.part).reduce((k, t) => k + (man[t.file] ? man[t.file].m4a : 0), 0); most = Math.max(most, kb); } }
-  check('nobody speaks on a commemorative flight', !wrong.length, wrong.join(' ')); check('the alert force has a radio', talk.includes('tr-alarm'), talk.join(' ')); check('a mission\'s voices stay under 3 MB', most < 3072, `${Math.round(most)} KB`);
+    if (ev.length) { const by = castOf(b), groups = groupsOf(ev, by), kb = TAKES.filter((t) => t.part ? ev.some((e) => /contact|target|drone$/.test(e)) : groups.has(t.group)).reduce((k, t) => k + (man[t.file] ? man[t.file].m4a : 0), 0); if (kb > most) { most = kb; which = m.id; }
+      for (const e of ev) { const T = EVENTS[e].turns; if (!['wing-up', 'join'].includes(e) && !(Array.isArray(T) ? ['lider'] : Object.keys(T)).some((who) => turnsOf(e, { ...D, who }, () => 0, by))) wrong.push(`${m.id}: ${e}`); } } }
+  check('nobody speaks on a commemorative flight', !wrong.length, wrong.join(' ')); check('the eight fights and the alert force have a radio', ['tr-ege-onleme', 'tr-ege-it-dalasi', 'tr-ege-kesif', 'tr-kilitten-kurtul', 'tr-kartal-1e1', 'tr-kartal-2ye2', 'tr-alcak-hedef', 'tr-iha', 'tr-alarm', 'tr-nobet'].filter((x) => !talk.includes(x)).every((x) => /^tr-ege/.test(x)), talk.join(' ')); check('a mission\'s voices stay under 3 MB', most < 3072, `${which} ${Math.round(most)} KB`);
   if (RECORDED) { const gone = TAKES.filter((t) => !man[t.file]); check('every take is there', !gone.length, gone.slice(0, 5).map((t) => t.file).join(' ')); } }
 
 const bad = rows.filter((r) => !r.ok);

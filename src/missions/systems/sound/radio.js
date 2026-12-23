@@ -12,14 +12,14 @@
 // dropped; if the player has to know it (tell), its words are still shown. Nobody starts over a warning; one that comes up while somebody
 // speaks is heard over him. Between two exchanges there is quiet, the longer the less there is to say. Without sound (muted, not recorded,
 // not here yet) the captions run just the same, as long as it would take to say them.
-import { EVENTS, GROUPS, SPEAKERS, fileOf, turnsOf } from './radio-lines.js';
+import { EVENTS, GROUPS, SPEAKERS, fileOf, groupsOf, turnsOf } from './radio-lines.js';
 
 const URGENT = 8, LOAD = 4.5;                  // prio that cuts others short; g from which the pilot strains
 const REPLY = 0.35, GAP = 0.9, QUIET = 4;      // s: before an answer, between exchanges, before something that need not be said at all
 const PAGE = 62;                               // characters the message line holds at a time
 const spoken = (text) => 0.5 + text.length * 0.062;      // s it takes to say it
 
-export function createRadio({ voice = null, show = () => {}, random = Math.random, recorded = true } = {}) {
+export function createRadio({ voice = null, show = () => {}, random = Math.random, recorded = true, cast = undefined } = {}) {
   const queue = [], last = new Map(), next = new Map(), said = new Map();
   let cur = null, gap = 0, idle = 99, clock = 0, over = false;
 
@@ -35,15 +35,16 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   }
   const wanted = (file) => { for (const [key, i] of next) { const k = key.lastIndexOf('/'); if (fileOf(key.slice(0, k), key.slice(k + 1), i) === file) return true; } return false; };
   const hows = (g) => Object.keys(GROUPS[g]);
-  /** How he says it: straining under load if there is a take for that, alarmed in a hurry, else calm. */
-  function howOf(g, load, urgent) {
+  /** How he says it: straining if there is a take for that and he pulls (the others: now and then), alarmed in a hurry, else calm. */
+  function howOf(g, load, q) {
+    const urgent = q.prio >= URGENT;
     const by = GROUPS[g];
-    if (load && by.yuk) return 'yuk';
+    if (by.yuk && (g.startsWith('iki/') ? load : q.hard)) return 'yuk';
     if (by.telas && (urgent || !by.sakin)) return 'telas';
     return by.sakin ? 'sakin' : by.telas ? 'telas' : 'yuk';
   }
   const fetch = (g) => { if (recorded && voice) for (const how of hows(g)) voice.load(fileOf(g, how, choose(g, how))); };
-  const filesOfTurn = (turn, load, urgent) => turn.map((p) => (typeof p === 'string' ? fileOf(p, howOf(p, load, urgent), choose(p, howOf(p, load, urgent))) : p.file));
+  const here = (q, load) => q.turns[q.at].every((p) => { if (typeof p !== 'string') return voice.ready(p.file); const how = howOf(p, load, q); return voice.ready(fileOf(p, how, choose(p, how))); });
 
   /** The caption in pages of what fits, each as long as its share of the sentence. */
   function pages(who, texts, sec) {
@@ -57,11 +58,11 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
 
   /** The next sentence of an exchange on the air. */
   function start(item, load) {
-    const turn = item.turns[item.at], first = turn[0], who = (typeof first === 'string' ? first : 'bhm/').split('/')[0], urgent = item.prio >= URGENT;
+    const turn = item.turns[item.at], first = turn[0], who = (typeof first === 'string' ? first : 'bhm/').split('/')[0];
     const files = [], texts = [];
     for (const p of turn) {
       if (typeof p !== 'string') { files.push(p.file); texts.push(p.text); continue; }
-      const how = howOf(p, load && who === 'iki', urgent), i = choose(p, how), key = `${p}/${how}`;
+      const how = howOf(p, load, item), i = choose(p, how), key = `${p}/${how}`;
       files.push(fileOf(p, how, i)); texts.push(GROUPS[p][how][i]); last.set(key, i); next.delete(key);
     }
     const sec = (!item.mute && recorded && voice && files.every((f) => voice.ready(f)) && voice.start(files)) || 0;
@@ -86,22 +87,21 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   }
   const rank = (q) => q.prio + (q.reply ? 1.5 : 0);
   /** Its files are here, or will not be waited for any longer. */
-  const loaded = (q, load) => q.mute || !recorded || !voice || q.reply || q.waited > 0.7 || filesOfTurn(q.turns[q.at], load, q.prio >= URGENT).every((f) => voice.ready(f));
+  const loaded = (q, load) => q.mute || !recorded || !voice || q.reply || q.waited > 0.7 || here(q, load);
 
   return {
     /** The first words of these events into memory; the less there is room, the fewer. */
     prepare(events, least = 0) {
-      const all = new Set();
-      for (const e of events) { const E = EVENTS[e]; if (!E || E.prio < least) continue; for (const l of Array.isArray(E.turns) ? [E.turns] : Object.values(E.turns)) for (const t of l) for (const g of Object.keys(GROUPS)) if (t.replace('?', '').split('+').some((p) => p === g || (/\{(dir|who)\}/.test(p) && new RegExp(`^${p.replace(/\{\w+\}/, '[a-z]+')}$`).test(g)))) all.add(g); }
+      const all = groupsOf(events.filter((e) => EVENTS[e] && EVENTS[e].prio >= least), cast);
       for (const g of all) fetch(g);
       return all.size;
     },
     say(name, d) {
       const E = EVENTS[name]; if (!E || over) return false;
-      const turns = turnsOf(name, d || {}, random); if (!turns) return false;
+      const turns = turnsOf(name, d || {}, random, cast); if (!turns) return false;
       if (E.rest && clock - (said.get(name) ?? -1e9) < E.rest) return true;                    // (just said; nothing to add)
       for (let i = queue.length - 1; i >= 0; i--) if (queue[i].name === name && !queue[i].reply) queue.splice(i, 1);      // the newer news
-      queue.push({ name, prio: E.prio, keep: E.keep ?? 2, tell: !!E.tell, turns, at: 0, age: 0, waited: 0, reply: false, mute: false });
+      queue.push({ name, prio: E.prio, keep: E.keep ?? 2, tell: !!E.tell, turns, at: 0, age: 0, waited: 0, reply: false, mute: false, hard: random() < 0.5 });
       said.set(name, clock);
       if (recorded && voice) for (const turn of turns) for (const p of turn) if (typeof p === 'string') fetch(p); else voice.load(p.file);      // (the answers too)
       return true;
