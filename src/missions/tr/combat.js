@@ -62,8 +62,8 @@ export const MISSIONS = [
   },
   {
     id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Başkasını korumak',
-    brief: 'Bir F-4 fotoğraf rotasında düz uçuyor. Üç F-16 arkasına geçmek istiyor: ikisi hemen, üçüncüsü sonradan. Arkalarına geçersen onu bırakıp seninle uğraşırlar.',
-    goal: 'F-4 rotasını bitirene kadar önleyenleri ondan uzak tut.',
+    brief: 'Bir F-16 fotoğraf rotasında, dümdüz uçmak zorunda. Üç F-16 arkasına geçmek istiyor: ikisi hemen, üçüncüsü sonradan. Arkalarına geçersen onu bırakıp seninle uğraşırlar.',
+    goal: 'Keşif uçağı rotasını bitirene kadar önleyenleri ondan uzak tut.',
     params: { level: 'orta', dir: 20, side: 1, gap: 17000 },
     build: (p) => {
       const a = from(AREA, p.dir + 180, 14000), b = from(AREA, p.dir, 13000), c = from(b, p.dir + 90, 5000), d = from(c, p.dir + 180, 16000);
@@ -71,14 +71,14 @@ export const MISSIONS = [
       const r1 = place(AREA, away, p.gap, away + 180, -700), r2 = place(AREA, away, p.gap + 700, away + 180, 900), r3 = place(b, away, p.gap + 21000, away + 180, 0);
       return {
         start: { x: me.x, z: me.z, hdg: p.dir, alt: 5000, kt: 400 },
-        systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'gr', n: 3 }, { type: 'f4', paint: 'tr', n: 1 }],
+        systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'gr', n: 3 }, { type: 'f16', paint: 'tr', n: 1 }],
         combat: { area: AREA, lives: 2, units: [
-          { id: 'f4', side: 'tr', type: 'f4', paint: 'tr', ward: true, lives: 2, x: a.x, y: 4600, z: a.z, hdg: p.dir, kt: 400, route: [b, c, d] },
-          { id: 'r1', side: 'gr', paint: 'gr', level: p.level, prey: 'f4', y: 5400, kt: 420, ...r1 },
-          { id: 'r2', side: 'gr', paint: 'gr', level: 'kolay', prey: 'f4', y: 5000, kt: 420, ...r2 },
-          { id: 'r3', side: 'gr', paint: 'gr', level: p.level, prey: 'f4', y: 5600, kt: 430, ...r3 },
+          { id: 'kesif', side: 'tr', paint: 'tr', ward: true, lives: 2, x: a.x, y: 4600, z: a.z, hdg: p.dir, kt: 400, route: [b, c, d] },
+          { id: 'r1', side: 'gr', paint: 'gr', level: p.level, prey: 'kesif', y: 5400, kt: 420, ...r1 },
+          { id: 'r2', side: 'gr', paint: 'gr', level: 'kolay', prey: 'kesif', y: 5000, kt: 420, ...r2 },
+          { id: 'r3', side: 'gr', paint: 'gr', level: p.level, prey: 'kesif', y: 5600, kt: 430, ...r3 },
         ] },
-        objectives: [{ type: 'guard', ward: 'f4', foes: 3, label: 'Keşif uçağını koru' }],
+        objectives: [{ type: 'guard', ward: 'kesif', foes: 3, label: 'Keşif uçağını koru' }],
         limit: 330, score: { base: 1000, par: 170, perSec: 5, ward: 600, held: 300, clean: 300 }, stars: [1000, 2500, 2950],
       };
     },
