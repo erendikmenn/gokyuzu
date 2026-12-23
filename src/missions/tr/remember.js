@@ -67,7 +67,7 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 5200);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 8, az: 78 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 84 },
         objectives: [
           { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 345, hmax: 600, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
@@ -247,9 +247,9 @@ export const MISSIONS = [
     id: 'tr-9-eylul', title: '9 Eylül: İzmir', aircraft: 'f16', livery: 'soloturk', minutes: 5, level: 2, teaches: 'Selam geçişi ve iniş', on: ['0909'],
     brief: 'İzmir Körfezi\'nden giriyorsun, Konak {dist} km önünde. Saat Kulesi\'ni kanat sallayarak selamla, körfezin üstünde sağa dön ve Çiğli\'ye in.',
     goal: 'Saat Kulesi\'ni selamla, Çiğli\'ye in.',
-    params: { dist: 9500, alt: 420, kt: 280 },
+    params: { dist: 8000, alt: 420, kt: 280 },
     build: (p) => {
-      const hdg = 98, s = from(SAAT_KULESI, hdg + 180, p.dist), f = onFinal('LTBL 35', 7500), t = from(SAAT_KULESI, 215, 3200);
+      const hdg = 98, s = from(SAAT_KULESI, hdg + 180, p.dist), f = onFinal('LTBL 35', 6500), t = from(SAAT_KULESI, 215, 3200);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show'],
         objectives: [

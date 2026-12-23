@@ -71,7 +71,7 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
     'tr-1914-toros': (m, hands) => { const G = m.objectives[1].gates; return pathPilot([up(m.start, 2500), up(m.route[0], 3560), ...G, up(from(G[1], m.start.hdg, 9000), 3300)], { kt: 320, ...hands, up: 40 }); },
     'tr-1914-adana': lander('LTAF 05'),
     'tr-zafer-yolu': (m, hands) => { const G = m.objectives[0].gates, Z = m.objectives[1]; return greeter(pathPilot([up(m.start, 2070), ...G, up(Z, 1430), up(from(Z, 324, 9000), 1500)], { kt: 430, ...hands, look: 1400, up: 40, down: 40 })); },
-    'tr-9-eylul': visitor('LTBL 35', 7500),
+    'tr-9-eylul': visitor('LTBL 35', 6500),
     'tr-19-mayis': visitor('LTFH 13', 8000),
     'tr-sarikamis': (m, hands) => { const o = m.objectives[0]; return heliAlong([up(m.start, 3310), up(o, 3310), up(from(o, o.hdg, 8000), 3310)], { kt: 100, ...hands }); },
   };
