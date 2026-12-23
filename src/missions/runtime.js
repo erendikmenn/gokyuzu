@@ -155,7 +155,7 @@ export function createMissionRuntime(plan, ctx) {
       markers.setGates('frame', [{ x: b.x, y: 33, z: b.z, hw: b.half - 70, hh: 27, nx: -ax.dz, nz: ax.dx }]);
     } else if (d.type === 'hover' || d.type === 'pad') {
       const y = Math.max(d.y, groundAt(d.x, d.z));
-      markers.setPad({ x: d.x, y: y + 0.15, z: d.z, r: d.r });
+      markers.setPad({ x: d.x, y: y + 0.15, z: d.z, r: d.r, open: d.open });
       markers.setBeacon({ x: d.x, y, z: d.z, h: 250, w: 2.5 });
     } else if (d.type === 'land' && o.targetEnd) {
       const e = o.targetEnd;
