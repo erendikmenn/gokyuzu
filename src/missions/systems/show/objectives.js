@@ -57,7 +57,7 @@ export class Pass extends Objective {
     if (!hit) return;
     const off = ((hit.z - d.z) * n.dx - (hit.x - d.x) * n.dz) * hit.dir;
     if (Math.abs(off) > 6000) return;                                             // (the line continues for ever; the place does not)
-    if (Math.abs(off) > this.half) { this.say(`${d.name} ${m10(off)} m ${off > 0 ? 'solunda' : 'sağında'} kaldı. Geniş dön, yeniden gel`); return; }
+    if (Math.abs(off) > this.half) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
     if (hit.y > d.hmax || hit.y < d.hmin) { this.say(`${hit.y > d.hmax ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
     if (roll > this.maxRoll) { this.say('Kanatlar yatıktı. Geniş dön, düz geç'); return; }
     if (d.due != null && s.t < d.due - (d.early ?? 10)) { this.say('Erken geldin. Geniş dön, vaktinde üstünde ol'); return; }

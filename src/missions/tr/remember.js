@@ -3,6 +3,7 @@
 // failure: it ends with a sentence and a date. A holiday's flight (the heart, Zafer Yolu, 9 Eylül, 19 Mayıs, Fethi Bey's way)
 // is scored, and its result card says what the day is (`memory`). Every date, name and number shown has two independent sources;
 // where the sources differ, the text leaves the number out.
+import { heartLine } from '../systems/show/heart.js';
 import { FT } from '../util.js';
 import { at, from, heading, distance, onFinal, end } from './geo.js';
 import { beside, PLACES } from '../systems/show/places.js';
@@ -25,15 +26,17 @@ const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 export const MISSIONS = [
   {
     id: 'tr-sehitler-abidesi', title: 'Şehitler Abidesi saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 1, teaches: 'Kanatlar düz geçiş', on: ['0318'],
-    brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtın üstünden kanatların düz, tek geçiş. Duman anıta gelirken kendiliğinden açılır.',
-    goal: 'Abide\'nin üstünden 600–1.400 ft\'te düz geç, sonra tırmanarak ayrıl.',
-    params: { dist: 12000, alt: 270, kt: 300 },
+    brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtı soluna al, önünden kanatların düz, tek geçiş yap. Duman anıta gelirken kendiliğinden açılır.',
+    goal: 'Abide solunda kalsın: önünden 500–1.200 ft\'te düz geç, sonra tırmanarak ayrıl.',
+    params: { dist: 12000, alt: 200, kt: 300 },
     build: (p) => {
-      const hdg = 66, s = from(ABIDE, hdg + 180, p.dist);   // (square to the monument's face: from the open sea over Morto Koyu)
+      // square to the monument's face, from the open sea over Morto Koyu; 170 m to its right: straight above it nobody sees it, neither
+      // from the cockpit nor from behind the aircraft
+      const hdg = 66, line = from(ABIDE, hdg + 90, 170), s = from(line, hdg + 180, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
         objectives: [
-          { type: 'pass', ...ABIDE, y: 75, hdg, half: 170, hmin: 600 * FT, hmax: 1400 * FT, name: 'Abide', label: 'Abide\'nin üstünden düz geç' },
+          { type: 'pass', ...line, y: p.alt, hdg, half: 150, hmin: 500 * FT, hmax: 1200 * FT, name: 'Abide', label: 'Abide\'nin önünden düz geç' },
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ABIDE), smoke: { ...ABIDE, r: 1500 } },
@@ -44,14 +47,14 @@ export const MISSIONS = [
   {
     id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 3, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
-    goal: 'Dumanla 5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
+    goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
     params: { alt: 900, kt: 275, dist: 4200 },
     build: (p) => {
-      const tip = { x: BOGAZ.x, z: BOGAZ.z + 2163 }, s = from(tip, 140, p.dist);
+      const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show'], manual: true,
-        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 120, label: 'Kalbi çiz' }],
-        limit: 260, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
+        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
+        limit: 300, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };
     },
@@ -64,7 +67,7 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 3600);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 1.6, az: 74 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 8, az: 78 },
         objectives: [
           { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 295, hmax: 560, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
@@ -113,7 +116,7 @@ export const MISSIONS = [
     tribute: { line: 'Atatürk\'ü saygı ve özlemle anıyoruz.', date: '10 Kasım 1938, 09.05' },
   },
   {
-    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
+    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', livery: '', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
     brief: 'Dört uçaklık kolda 3 numarasın: liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
     goal: 'Kolda kal. Şehitliğin üstünde gazı aç, çek ve tırman.',
     params: { alt: 640, kt: 310 },
@@ -274,7 +277,7 @@ export const MISSIONS = [
         ],
         route: [{ ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }],
         dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
-        show: { ship: { ...VAPUR, hdg: 329 }, horn: VAPUR },
+        show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
       };
     },
@@ -287,7 +290,8 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 150 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
+        air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
           { type: 'pass', ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
           { type: 'depart', climb: 400, t: 14, label: 'Sessizce uzaklaş' },
