@@ -8,7 +8,7 @@
 //           prio   0 … 9: the higher one goes first; from 8 on it cuts a lesser one short
 //           keep   seconds it may wait for the channel (2: afterwards it is old news); what stays true may wait longer
 //           rest   seconds before the same event is worth another word
-//           tell   the player has to know it: its words are shown even when nobody had the time to say them
+//           tell   the player has to know it: its words are shown even when nobody had the time to say them (not a warning: a late one is wrong)
 //           turns  who speaks one after the other: groups; {dir} {clock} {n} from the event; 'a+b' one sentence of several takes, joined
 //                  where a speaker breathes; '?' at the end: not every time
 /** false: nobody has spoken them yet, the radio only writes. */
@@ -39,19 +39,21 @@ export const GROUPS = {
   'lider/kol': s('Seni gördüm İki. Yanımda kal.', 'Tamam İki, koldayız. Yakın dur.', 'Hoş geldin İki. Gözünü dört aç.', 'Güzel. Böyle kal İki.'),
   'lider/goruyorum': s('Gördüm.', 'Ben de gördüm.', 'Görüyorum onları.'),
   'lider/bolus': s('Kilidim bir numarada.', 'Bir numara benim. İki senin.', 'Bölüşüyoruz. Bir numarayı ben aldım.', 'Bir numaraya giriyorum. Öteki sende.'),
-  'lider/kilit': s('Kilidim üstünde.', 'Arkasındayım. Bırakmıyorum.', 'Kilit bende. Baskıdayım.', 'Yakaladım. Tutuyorum.', 'Tam arkasındayım.', 'Kilitledim. Sen ötekine bak.'),
-  'lider/kir-sag': t('İki, arkanda! Sağa kır, sağa kır!', 'Arkanda biri var! Sağa, sağa!', 'Saat altında! Sağa kır!', 'Bakma, kır! Sağa kır!', 'Arkana girdi! Sağa çek!', 'Sağa kır İki! Hemen!'),
-  'lider/kir-sol': t('İki, arkanda! Sola kır, sola kır!', 'Arkanda biri var! Sola, sola!', 'Saat altında! Sola kır!', 'Bakma, kır! Sola kır!', 'Arkana girdi! Sola çek!', 'Sola kır İki! Hemen!'),
+  'lider/kilit': s('Kilidim üstünde.', 'Arkasındayım. Bırakmıyorum.', 'Kilit bende. Baskıdayım.', 'Yakaladım. Tutuyorum.', 'Tam arkasındayım.', 'Kilitledim. Bu bende.'),
+  'lider/kir-sag': t('İki, arkanda! Sağa kır, sağa kır!', 'Arkanda biri var! Sağa, sağa!', 'Kuyruğunda! Sağa kır!', 'Bakma, kır! Sağa kır!', 'Arkana geçti! Sağa kır!', 'Sağa kır İki! Hemen!'),
+  'lider/kir-sol': t('İki, arkanda! Sola kır, sola kır!', 'Arkanda biri var! Sola, sola!', 'Kuyruğunda! Sola kır!', 'Bakma, kır! Sola kır!', 'Arkana geçti! Sola kır!', 'Sola kır İki! Hemen!'),
+  'lider/alti-sag': t('Saat altında! Sağa kır!', 'İki, saat altı! Sağa, sağa!', 'Tam arkanda, saat altı! Sağa kır!'),
+  'lider/alti-sol': t('Saat altında! Sola kır!', 'İki, saat altı! Sola, sola!', 'Tam arkanda, saat altı! Sola kır!'),
   'lider/yardim': { ...t('İki, arkamda biri var! Al şunu üstümden!', 'Sıkıştım! İki, yetiş!', 'Arkamdan ayrılmıyor! İki, neredesin?'), ...y('Üstümdeler! Yardım, yardım!', 'Tutamıyorum! İki, çabuk!', 'Arkamda! Hâlâ arkamda!') },
-  'lider/kurtuldum': s('Bıraktı beni. Eline sağlık İki.', 'Kurtuldum. Sağ ol İki.', 'Arkam temiz. Devam ediyoruz.', 'Gitti. Borcum olsun İki.'),
+  'lider/kurtuldum': s('Bıraktı beni. İyiyim.', 'Kurtuldum İki. Devam.', 'Arkam temiz. Devam ediyoruz.', 'Gitti. Üstümde kimse yok.'),
   'lider/temizledim': t('Aldım onu arkandan! Toparlan.', 'Bıraktı seni. Düzelt, düzelt.', 'Arkan temiz İki. Nefes al.', 'Üstünden aldım! Topla kendini.'),
-  'lider/donuyor': t('Dönüyor, hatta kaçıyor! Bırakma peşini.', 'Vazgeçiyor! Üstüne git İki.', 'Çekiliyor! Baskıyı kesme.', 'Pes ediyor! Hatta kadar it.'),
+  'lider/donuyor': t('Sınıra dönüyor! Bırakma peşini.', 'Vazgeçiyor! Üstüne git İki.', 'Çekiliyor! Baskıyı kesme.', 'Pes ediyor! Sınıra kadar sür.'),
   'lider/geri': t('Geri geliyor! Karşıla.', 'Pes etmedi, dönüyor! Dikkat.', 'Yine geliyor! Hazır ol İki.', 'Döndü, içeri giriyor! Önünü kes.'),
   'lider/gecti-var': s('Biri hattı geçti. İçeride biri daha var.', 'Biri çıktı. Öteki hâlâ içeride.', 'Bir tane gitti. Devam İki.'),
   'lider/gecti-son': s('Hattı geçti. Saha temiz.', 'Son uçak da çıktı. Gözün açık olsun.', 'Hepsi dışarıda. Bekliyoruz.'),
-  'lider/gazi-kis': s('Duydum. Art yakıcıyı kapat.', 'Anlaşıldı. Gazı kıs, idareli git.', 'Tamam İki. Kalanı eve sakla.'),
+  'lider/gazi-kis': s('Duydum. Yakıtına dikkat et.', 'Anlaşıldı. Gazı kıs, idareli git.', 'Tamam İki. Kalanı eve sakla.'),
   'lider/topla': t('İki, alçaksın! Çek, çek!', 'Topla, topla! Çok alçaksın!', 'Yere bak! Çek İki!', 'İrtifa! Topla İki!'),
-  'lider/eve': s('Güzel işti İki. Eve gidiyoruz.', 'Üs göründü. İyi iş çıkardın.', 'Bugün iyiydin İki. Aferin.', 'Geldik İki. Eline sağlık.'),
+  'lider/eve': s('Güzel işti İki. Eve gidiyoruz.', 'İyi iş çıkardın. Dönüyoruz.', 'Bugün iyiydin İki. Aferin.', 'Eline sağlık İki. Yolumuz eve.'),
   'lider/ayriliyor': s('Poyraz Bir ayrılıyor. Saha sende İki.', 'Benden bu kadar. Dikkat et kendine İki.', 'Ayrılmam lazım. Devam et İki.'),
   // the lesson: he is the one behind
   'lider/ders-basla': s('Arkandayım İki. Kurtul bakalım.', 'Ders başladı. Kilitliyorum İki.', 'Hazır ol İki. Üstüne geliyorum.'),
@@ -69,14 +71,14 @@ export const GROUPS = {
   'iki/yaninda': s('Yanındayım komutanım.', 'Buradayım komutanım.', 'Koldayım komutanım.'),
   ...Object.fromEntries(HOURS.map((h, i) => [`iki/temas-${i + 1}`, t(`Temas! Saat ${h}!`, `Gördüm! Saat ${h}!`, `Saat ${h}! Gördüm onu!`)])),
   'iki/iki-bende': s('Tamamdır komutanım, iki bende.', 'İki numara bende.', 'Anlaşıldı, ötekini alıyorum.', 'İki numaraya giriyorum komutanım.'),
-  'iki/kilit': { ...t('Kilitledim!', 'Kilidim üstünde!', 'Arkasındayım, tutuyorum!', 'Tam önümde!', 'Kilit bende! Bırakmıyorum!', 'Yakaladım onu!'), ...y('Tutuyorum! Tutuyorum!', 'Kilit bende!', 'Önümde! Tutuyorum!') },
+  'iki/kilit': { ...t('Kilitledim!', 'Kilidim üstünde!', 'Arkasındayım, tutuyorum!', 'Tam önümde!', 'Kilit bende! Bırakmıyorum!', 'Yakaladım, yakaladım!'), ...y('Tutuyorum! Tutuyorum!', 'Kilit bende!', 'Önümde! Tutuyorum!') },
   'iki/kacti': { ...t('Kaçırdım! Dönüyorum.', 'Kilit gitti. Yeniden giriyorum.', 'Kurtuldu elimden!', 'Kaybettim! Tekrar deniyorum.', 'Kilit koptu!', 'Kaçtı! Peşindeyim.'), ...y('Kaçtı! Kaçtı!', 'Kaybettim onu!', 'Kilit gitti!') },
   'iki/kirdi-sag': { ...t('Sağa kırdı!', 'Sağa dönüyor, peşindeyim!', 'Sağa, sağa gidiyor!', 'Sağa kaçıyor!'), ...y('Sağa kırdı! Bırakmam!', 'Sağa! Peşindeyim!', 'Sağa çekiyor!') },
   'iki/kirdi-sol': { ...t('Sola kırdı!', 'Sola dönüyor, peşindeyim!', 'Sola, sola gidiyor!', 'Sola kaçıyor!'), ...y('Sola kırdı! Bırakmam!', 'Sola! Peşindeyim!', 'Sola çekiyor!') },
   'iki/kirdi-asagi': { ...t('Aşağı daldı!', 'Dalıyor, iniyorum!', 'Alçağa kaçıyor!', 'Aşağı gidiyor, peşindeyim!'), ...y('Dalıyor! Peşindeyim!', 'Aşağı! Aşağı gidiyor!', 'Aşağı çekiyor!') },
   'iki/kirdi-yukari': { ...t('Yukarı çekti!', 'Tırmanıyor, çıkıyorum!', 'Tepeye çıkıyor!', 'Yukarı gidiyor, peşindeyim!'), ...y('Tırmanıyor! Peşindeyim!', 'Yukarı! Yukarı gidiyor!', 'Yukarı çekiyor!') },
-  'iki/kiriyorum': { ...t('Kırıyorum!', 'Kırdım! Dönüyorum!', 'Nerede? Göremiyorum!', 'Gördüm! Kırıyorum!'), ...y('Kırıyorum! Arkamda, arkamda!', 'Dönüyorum! Bırakmıyor!', 'Hâlâ arkamda! Hâlâ arkamda!', 'Çekiyorum! Çekiyorum!') },
-  'iki/geliyorum': { ...t('Geliyorum komutanım!', 'Dayan komutanım, geliyorum!', 'Yoldayım! Dayan!'), ...y('Geliyorum! Dayan!', 'Dönüyorum sana! Dayan!', 'Geliyorum! Geliyorum!') },
+  'iki/kiriyorum': { ...t('Kırıyorum!', 'Kırdım, kırdım! Dönüyorum!', 'Nerede? Göremiyorum!', 'Gördüm, gördüm! Kırıyorum!'), ...y('Kırıyorum! Arkamda, arkamda!', 'Dönüyorum! Bırakmıyor!', 'Hâlâ arkamda! Hâlâ arkamda!', 'Çekiyorum! Çekiyorum!') },
+  'iki/geliyorum': { ...t('Geliyorum komutanım!', 'Dayan komutanım, geliyorum!', 'Yoldayım! Dayan!'), ...y('Geliyorum! Dayan!', 'Yanına dönüyorum! Dayan!', 'Geliyorum! Geliyorum!') },
   'iki/kurtuldum': { ...t('Kurtuldum. Sağ ol komutanım.', 'Temizim. Sağ olun komutanım.', 'Oh… Gitti. Sağ ol komutanım.'), ...y('Gitti! Kurtuldum!', 'Bıraktı! Bıraktı beni!') },
   'iki/bingo': s('Bingo. Yakıtım azaldı.', 'Komutanım, bingo.', 'Poyraz İki, bingo yakıt.'),
   'iki/sag-olun': s('Sağ olun komutanım.', 'Sayenizde komutanım.', 'Teşekkür ederim komutanım.'),
@@ -86,7 +88,7 @@ export const GROUPS = {
   'iki/gormediler': s('Görmediler. Yeniden sallıyorum.', 'Bizi görmedi. Biraz öne geçiyorum.', 'Cevap yok. Bir daha deniyorum.'),
   'iki/cevap': s('Cevap verdi. Kanat sallıyor.', 'Kanat salladılar. Bizi gördüler.', 'Tamam, anladılar.'),
   'iki/izliyor': s('Arkamdan geliyorlar.', 'Bizi izliyorlar.', 'Peşimdeler, getiriyorum.'),
-  'iki/yanasti': s('Tankerin arkasındayım.', 'Yaklaşıyorum. Bağlanmaya hazırım.', 'Hortumu gördüm. Giriyorum.'),
+  'iki/yanasti': s('Tankerin arkasındayım.', 'Yaklaşıyorum. Bağlanmaya hazırım.', 'Boruyu gördüm. Yanaşıyorum.'),
   'iki/yakit-tamam': s('Yakıt tamam. Ayrılıyorum.', 'Depo dolu. Sağ olun.', 'Doldum. Ayrılıyorum.'),
   'iki/iha-gordum': s('Gördüm. İnsansız uçak, çok yavaş.', 'Yanındayım. İçinde kimse yok.', 'Görüyorum. Kendi başına uçuyor.'),
   'iki/iha-indi': s('Düştü. Boş araziye indi.', 'Yerde. Çevresinde kimse yok.', 'İndi. Etrafı boş.'),
@@ -98,7 +100,9 @@ export const GROUPS = {
   'bhm/temas-iki': s('Poyraz, BHM. İki tanımsız uçak.', 'Poyraz, BHM. İki temas, tanımsız.', 'Poyraz, BHM. Tanımsız uçaklar, iki.'),
   'bhm/temas-uc': s('Poyraz, BHM. Üç tanımsız uçak.', 'Poyraz, BHM. Üç temas, tanımsız.', 'Poyraz, BHM. Tanımsız uçaklar, üç.'),
   'bhm/temas-cok': s('Poyraz, BHM. Üçten çok tanımsız uçak.', 'Poyraz, BHM. Çok sayıda tanımsız temas.', 'Poyraz, BHM. Tanımsız uçaklar, üçten fazla.'),
-  'bhm/hatta': s('Hatta yaklaşıyorlar.', 'Sınıra geliyorlar.', 'Önleyin.'),
+  'bhm/temas-var': s('Poyraz, BHM. Tanımsız temas.', 'Poyraz, BHM. Tanımsız uçak teması.', 'Poyraz, BHM. Kimliği belirsiz temas.'),
+  'bhm/hatta': s('Sınıra yaklaşıyorlar.', 'Sınıra geliyorlar.', 'Önlerini kesin.'),
+  'bhm/hatta-tek': s('Sınıra yaklaşıyor.', 'Sınıra geliyor.', 'Önünü kesin.'),
   'bhm/bakin': s('Kim olduğuna bakın.', 'Cevap vermiyor. Yanına gidin.', 'Tanıyın ve bildirin.'),
   'bhm/anlasildi': s('BHM, anlaşıldı.', 'Anlaşıldı Poyraz.', 'BHM, alındı.'),
   'bhm/hassas': s('Poyraz, BHM. Bir numara hassas bölgeye yaklaşıyor. Önünü kesin.', 'Poyraz, BHM. Hassas bölgeye az kaldı. Önünü kesin.', 'Poyraz, BHM. Hassas bölgeye giriyorlar. Durdurun.'),
@@ -120,7 +124,7 @@ export const GROUPS = {
   // ---- the base's tower: another day at work ----
   'kule/kalkis': s('Poyraz İki, kule. Kalkış serbest.', 'Poyraz İki, pist senin. Kalkış serbest.', 'Kalkış serbest Poyraz İki. Kolay gelsin.'),
   'kule/inis': s('Poyraz İki, kule. İniş serbest. Hoş geldiniz.', 'Poyraz İki, pist senin. İniş serbest.', 'İniş serbest Poyraz İki. Pist boş.'),
-  'kule/yerde': s('Hoş geldin Poyraz İki. Pisti boşalt.', 'Geçmiş olsun Poyraz İki.', 'Güzel iniş. Hoş geldin.'),
+  'kule/yerde': s('Hoş geldin Poyraz İki.', 'Geçmiş olsun Poyraz İki.', 'Poyraz İki, indiğini gördüm. Hoş geldin.'),
 
   // ---- the exercise's referee: official, brief ----
   'hakem/tur': s('Tur başladı. Serbestsiniz.', 'Yeni tur. Başlayın.', 'Mavi, kırmızı: başlayın.', 'Hazır. Tur başladı.'),
@@ -149,7 +153,7 @@ export const EVENTS = {
   'takeoff-lead': { prio: 6, keep: 4, turns: ['lider/kalk', 'iki/kalkiyorum'] },
   'wing-up': { prio: 5, keep: 5, turns: ['mate/havada'] },
   join: { prio: 4, keep: 4, turns: ['lider/kol', 'iki/yaninda'] },
-  contact: { prio: 7, keep: 6, tell: 1, turns: ['bhm/temas-{n}+{brg}+{nm}+{kft}+bhm/hatta', 'lider/anlasildi'] },
+  contact: { prio: 7, keep: 6, tell: 1, turns: ['bhm/temas-{n}+{brg}+{nm}+{kft}+bhm/hatta{er}', 'lider/anlasildi'] },
   'contact-look': { prio: 7, keep: 6, tell: 1, turns: ['bhm/temas-tek+{brg}+{nm}+{kft}+bhm/bakin', 'iki/anlasildi'] },
   visual: { prio: 6, turns: ['iki/temas-{clock}', 'lider/goruyorum?'] },
   sort: { prio: 6, keep: 4, turns: ['lider/bolus', 'iki/iki-bende'] },
@@ -157,13 +161,13 @@ export const EVENTS = {
   lock: { prio: 5, rest: 9, turns: { lider: ['lider/kilit'], iki: ['iki/kilit'] } },
   'lock-lost': { prio: 5, rest: 9, turns: { iki: ['iki/kacti'] } },
   breaks: { prio: 4, keep: 1, rest: 12, turns: ['iki/kirdi-{dir}'] },
-  'check-six': { prio: 9, rest: 6, tell: 1, turns: ['lider/kir-{dir}', 'iki/kiriyorum?'] },
+  'check-six': { prio: 9, rest: 6, turns: ['lider/{six}-{dir}', 'iki/kiriyorum?'] },
   help: { prio: 8, rest: 12, tell: 1, turns: ['lider/yardim', 'iki/geliyorum'] },
   saved: { prio: 7, keep: 3, tell: 1, turns: { lider: ['lider/kurtuldum'], iki: ['lider/temizledim', 'iki/kurtuldum'] } },
   turning: { prio: 7, keep: 3, rest: 6, tell: 1, turns: ['lider/donuyor'] },
   back: { prio: 8, keep: 3, rest: 6, tell: 1, turns: ['lider/geri'] },
   crossed: { prio: 7, keep: 4, tell: 1, turns: { more: ['lider/gecti-var', 'iki/komutanim?'], last: ['lider/gecti-son'] } },
-  low: { prio: 9, rest: 8, tell: 1, turns: ['lider/topla'] },
+  low: { prio: 9, rest: 8, turns: ['lider/topla'] },
   bingo: { prio: 7, keep: 12, tell: 1, turns: ['iki/bingo', 'lider/gazi-kis'] },
   'key-near': { prio: 8, keep: 4, rest: 15, tell: 1, turns: ['bhm/hassas', 'iki/anlasildi?'] },
   edge: { prio: 7, keep: 4, rest: 12, tell: 1, turns: ['bhm/saha', 'iki/anlasildi?'] },
@@ -223,8 +227,9 @@ const NUMBERS = {
 };
 /** The take of a number: { file, text }; null when there is no number. */
 function number(kind, v) {
-  if (!Number.isFinite(v)) return null;
-  const n = nearest(NUMBERS[kind].list, v), key = kind === 'yon' ? pad(n) : n;
+  const L = NUMBERS[kind].list;
+  if (!Number.isFinite(v) || v < 0.7 * L[0] || v > 1.15 * L[L.length - 1]) return null;      // (what there is no take for is not said)
+  const n = nearest(L, v), key = kind === 'yon' ? pad(n) : n;
   return { file: `missions/radio/bhm/${kind}-${key}`, text: NUMBERS[kind].show(n) };
 }
 const wrap = (deg) => { const b = Math.round((((deg % 360) + 360) % 360) / 10) * 10; return b || 360; };
@@ -263,7 +268,7 @@ export function turnsOf(name, d = {}, random = Math.random, by = FULL) {
   let turns = E.turns;
   if (!Array.isArray(turns)) turns = name === 'crossed' ? (d.n > 0 ? turns.more : turns.last) : turns[d.who];
   if (!turns) return null;
-  const out = [];
+  const out = [], six = d.clock === 6 && random() < 0.6 ? 'alti' : 'kir';
   for (let turn of turns) {
     if (turn.endsWith('?')) { if (random() > 0.6) continue; turn = turn.slice(0, -1); }
     const parts = [];
@@ -271,7 +276,7 @@ export function turnsOf(name, d = {}, random = Math.random, by = FULL) {
       if (p === '{brg}') { const n = Number.isFinite(d.brg) ? number('yon', wrap(d.brg)) : null; if (n) parts.push(n); continue; }
       if (p === '{nm}') { const n = d.km > 0 ? number('mil', d.km / 1.852) : null; if (n) parts.push(n); continue; }
       if (p === '{kft}') { const n = d.ft > 0 ? number('irtifa', d.ft / 1000) : null; if (n) parts.push(n); continue; }
-      const g = stand(p.replace('{dir}', d.dir).replace('{clock}', d.clock).replace('{n}', d.n > 3 ? 'cok' : d.n === 3 ? 'uc' : d.n === 2 ? 'iki' : 'tek'), by);
+      const g = stand(p.replace('{dir}', d.dir).replace('{clock}', d.clock).replace('{n}', d.n > 3 ? 'cok' : d.n === 3 ? 'uc' : d.n === 2 ? 'iki' : d.n === 1 ? 'tek' : 'var').replace('{er}', d.n > 1 ? '' : '-tek').replace('{six}', six), by);
       if (g) parts.push(g); else { parts.length = 0; break; }
     }
     if (parts.length) out.push(parts); else if (!out.length) return null;
@@ -279,11 +284,14 @@ export function turnsOf(name, d = {}, random = Math.random, by = FULL) {
   return out.length ? out : null;
 }
 
-/** Every take there is, for the generator and the tests → [{ file, who, how, text }] */
+/** Where a take stands in a joined sentence: only its first one has the key's click before it, only its last one the end of the carrier. */
+const EDGE = new Map();
+for (const E of Object.values(EVENTS)) for (const l of Array.isArray(E.turns) ? [E.turns] : Object.values(E.turns)) for (const t of l) { const p = t.split('+'); if (p.length < 2) continue; for (const x of [p[0], p[p.length - 1]]) for (const n of x.includes('{n}') ? ['tek', 'iki', 'uc', 'cok', 'var'] : x.includes('{er}') ? ['', '-tek'] : ['']) EDGE.set(x.replace(/\{n\}|\{er\}/, n), x === p[0] ? 'first' : 'last'); }
+/** Every take there is, for the generator and the tests → [{ file, group, who, how, text, edge: '' | 'first' | 'mid' | 'last' }] */
 export function takes() {
   const all = [];
-  for (const [g, by] of Object.entries(GROUPS)) for (const how in by) by[how].forEach((text, i) => all.push({ file: fileOf(g, how, i), group: g, who: g.split('/')[0], how, text }));
-  for (const [kind, N] of Object.entries(NUMBERS)) for (const n of N.list) all.push({ file: number(kind, n).file, who: 'bhm', how: 'sakin', text: N.say(n), part: kind });
+  for (const [g, by] of Object.entries(GROUPS)) for (const how in by) by[how].forEach((text, i) => all.push({ file: fileOf(g, how, i), group: g, who: g.split('/')[0], how, text, edge: EDGE.get(g) || '' }));
+  for (const [kind, N] of Object.entries(NUMBERS)) for (const n of N.list) all.push({ file: number(kind, n).file, who: 'bhm', how: 'sakin', text: N.say(n), part: kind, edge: 'mid' });
   return all;
 }
 
@@ -312,7 +320,7 @@ export function groupsOf(events, by = FULL) {
   for (const e of events) { const E = EVENTS[e]; if (!E) continue;
     for (const l of Array.isArray(E.turns) ? [E.turns] : Object.values(E.turns)) for (const t of l) for (const p of t.replace('?', '').split('+')) {
       if (/^\{/.test(p)) continue;
-      const many = p.includes('{dir}') ? ['sag', 'sol', 'asagi', 'yukari'].map((x) => p.replace('{dir}', x)) : p.includes('{clock}') ? HOURS.map((h, i) => p.replace('{clock}', i + 1)) : p.includes('{n}') ? ['tek', 'iki', 'uc', 'cok'].map((x) => p.replace('{n}', x)) : [p];
+      const many = p.includes('{six}') ? ['kir-sag', 'kir-sol', 'alti-sag', 'alti-sol'].map((x) => p.replace('{six}-{dir}', x)) : p.includes('{er}') ? ['', '-tek'].map((x) => p.replace('{er}', x)) : p.includes('{dir}') ? ['sag', 'sol', 'asagi', 'yukari'].map((x) => p.replace('{dir}', x)) : p.includes('{clock}') ? HOURS.map((h, i) => p.replace('{clock}', i + 1)) : p.includes('{n}') ? ['tek', 'iki', 'uc', 'cok', 'var'].map((x) => p.replace('{n}', x)) : [p];
       for (const g of many) { const h = stand(g, by); if (h) all.add(h); }
     } }
   return all;

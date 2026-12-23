@@ -52,9 +52,8 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   const ticks = { 'lock-hold': createTicks(player, 'beep'), 'lock-held': createTicks(player, 'rasp'), scan: createTicks(player, 'tick', 0.62, 0.3), 'too-close': createTicks(player, 'low', 0.55, 0.55) };
   const warned = new Set(), here = { x: 0, y: 0, z: 0 };
   const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, lock: 0, still: false };
-  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, cast: castOf(mission), show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
+  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, cast: castOf(mission), only: Array.isArray(mission.radio) ? events : null, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
   const locks = [0, 0];                       // how far the one on us is, how far ours
-  let over = false, ms = 0;
   let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;
 
   const unknown = (id) => { if (!warned.has(id)) { warned.add(id); console.warn(`[missions] no sound called ${id}`); } };
@@ -92,12 +91,12 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
       const crafts = air ? [...new Set((mission.fleet || [{ type: 'f16' }]).map((c) => c.sound || c.type))] : [];
       const breaths = fighter ? filesOf(['breath']).filter((f) => !phone || !/_3$/.test(f)) : [];
       const files = [...new Set([...filesOf(names, crafts), ...breaths])];
-      if (radio) radio.prepare(events, phone ? 8 : 6);                    // (behind the loading screen or a little later: who has no voice yet is written)
+      if (radio) radio.prepare(events, phone ? 7 : 5);                    // (behind the loading screen or a little later: who has no voice yet is written)
       const all = player.load(files, tonesOf(names)).then(() => { masked = fighter && player.has(breaths[0]); silence(hush); }, () => {});
       await Promise.race([all, new Promise((r) => setTimeout(r, WAIT))]);
     },
     reset(at) {
-      start = at || start; stopThreats(); sirens.stop(); mask.reset(); if (radio) radio.reset(); player.reset(); rwr.reset(); hush = hushTo = 0; own = 0; over = false; silence(0);
+      start = at || start; stopThreats(); sirens.stop(); mask.reset(); if (radio) radio.reset(); player.reset(); rwr.reset(); hush = hushTo = 0; own = 0; silence(0);
     },
     play(id, o) {
       if (id === 'scramble') sirens.base(mast(o));
@@ -132,13 +131,16 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
         for (const k in ticks) ticks[k].step(dt, close && k !== 'too-close');                        // (one warning at a time)
         if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit ? 1 - hush : 0);
       }
-      if (radio) {
-        const t = performance.now(), real = dt > 0 ? dt : over ? Math.min(0.1, Math.max(0, (t - ms) / 1000)) : 0; ms = t;      // (behind the result card the last words are still said)
-        if (real > 0) { heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.lock = Math.max(locks[0], locks[1]); heard.still = hushTo > 0.5; radio.step(real, heard); }
+      if (radio && dt > 0) {
+        heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.still = hushTo > 0.5;
+        heard.lock = Math.max(locks[0], locks[1] < 0.98 ? locks[1] : 0);      // (ours once complete goes on and on: that says nothing new)
+        radio.step(dt, heard);
       }
       player.frame(dt, camera, f, cockpit, env.sys.air && env.sys.air.crafts);
     },
-    finish() { stopThreats(); over = true; if (radio) radio.finish(); },
+    finish(ok) { stopThreats(); if (radio) radio.finish(ok); },
+    /** The last words of a run are being said (the result waits for them a moment). */
+    busy: () => !!radio && (!!radio.speaking || radio.waiting > 0),
     names: () => [...Object.keys(SOUNDS), ...Object.keys(CUES), ...NOTHING],
     debug: () => ({ ...player.debug(), quiet: +hush.toFixed(2), drive: +mask.breath.drive.toFixed(2), strain: mask.breath.strain, sirens: sirens.on, radio: radio && { speaking: radio.speaking, heard: radio.heard, waiting: radio.waiting, under: player.radio.level }, types: Object.keys(CRAFT) }),
   };

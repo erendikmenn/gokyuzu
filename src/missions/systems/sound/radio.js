@@ -5,21 +5,22 @@
 //   r.say(event, d) → true: the radio sees to it, words and caption (the caller writes nothing about it) · false: nobody here says that
 //   r.step(dt, o)      every frame. o: { g the pilot's load, alarm: the aircraft itself is speaking or sounding an alert, tone: s a short
 //                      warning tone still lasts, still: silence near a monument }
-//   voice   { load(file) · ready(file) · drop(file) · start(files) → s, 0 when it cannot sound · cut() · under(k) · talk(who) }
+//   voice   { load(file) · ready(file) · drop(file) · start(files) → s, 0 when it cannot sound · cut() · on: he is still to be heard · under(k) · talk(who) }
 //   show(text, s)      the message line
 //
-// One sentence at a time. The more important one goes first, from prio 8 on it cuts a lesser one short. What waited longer than `keep` is
-// dropped; if the player has to know it (tell), its words are still shown. Nobody starts over a warning; one that comes up while somebody
-// speaks is heard over him. Between two exchanges there is quiet, the longer the less there is to say. Without sound (muted, not recorded,
+// One sentence at a time. The more important one goes first, from prio 8 on it cuts any lesser one short. What waited longer than `keep` is
+// dropped; if the player has to know it (tell), its words are still shown, also those of one who was cut short before he had said much.
+// Nobody starts over a warning; one that comes up while somebody speaks is heard over him. Between two exchanges there is quiet, the longer the less there is to say. Without sound (muted, not recorded,
 // not here yet) the captions run just the same, as long as it would take to say them.
 import { EVENTS, GROUPS, SPEAKERS, fileOf, groupsOf, turnsOf } from './radio-lines.js';
 
 const URGENT = 8, LOAD = 4.5;                  // prio that cuts others short; g from which the pilot strains
-const REPLY = 0.35, GAP = 0.9, QUIET = 4;      // s: before an answer, between exchanges, before something that need not be said at all
+const REPLY = 0.35, SOON = 0.25, GAP = 0.9, QUIET = 4;      // s: before an answer, before a warning, between exchanges, before something that need not be said at all
+const LAST = new Set(['landed', 'home', 'over', 'time-up', 'recall', 'released', 'refuel-done', 'lesson-done', 'targets-done', 'drone-down', 'f4-done']);      // said also when the run is over
 const PAGE = 62;                               // characters the message line holds at a time
 const spoken = (text) => 0.5 + text.length * 0.062;      // s it takes to say it
 
-export function createRadio({ voice = null, show = () => {}, random = Math.random, recorded = true, cast = undefined } = {}) {
+export function createRadio({ voice = null, show = () => {}, random = Math.random, recorded = true, cast = undefined, only = null } = {}) {
   const queue = [], last = new Map(), next = new Map(), said = new Map();
   let cur = null, gap = 0, idle = 99, clock = 0, over = false;
 
@@ -44,7 +45,11 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     return by.sakin ? 'sakin' : by.telas ? 'telas' : 'yuk';
   }
   const fetch = (g) => { if (recorded && voice) for (const how of hows(g)) voice.load(fileOf(g, how, choose(g, how))); };
-  const here = (q, load) => q.turns[q.at].every((p) => { if (typeof p !== 'string') return voice.ready(p.file); const how = howOf(p, load, q); return voice.ready(fileOf(p, how, choose(p, how))); });
+  function here(q, load) {
+    if (!q.files || q.load !== load) { q.load = load; q.files = q.turns[q.at].map((p) => { if (typeof p !== 'string') return p.file; const how = howOf(p, load, q); return fileOf(p, how, choose(p, how)); }); }      // (looked up once, not every frame)
+    for (let i = 0; i < q.files.length; i++) if (!voice.ready(q.files[i])) return false;
+    return true;
+  }
 
   /** The caption in pages of what fits, each as long as its share of the sentence. */
   function pages(who, texts, sec) {
@@ -54,7 +59,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     const all = list.reduce((n, p) => n + p.length, 0);
     return list.map((p) => ({ text: `${SPEAKERS[who]}: ${p}`, sec: sec * p.length / all }));
   }
-  function write() { const p = cur.pages[cur.page++]; cur.pageLeft = p.sec; show(p.text, p.sec + (cur.page < cur.pages.length ? 0.2 : 0.7)); }
+  function write() { const p = cur.pages[cur.page++]; cur.pageLeft = p.sec; show(p.text, Math.max(1.6, p.sec + (cur.page < cur.pages.length ? 0.2 : 0.7))); }
 
   /** The next sentence of an exchange on the air. */
   function start(item, load) {
@@ -66,18 +71,20 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       files.push(fileOf(p, how, i)); texts.push(GROUPS[p][how][i]); last.set(key, i); next.delete(key);
     }
     const sec = (!item.mute && recorded && voice && files.every((f) => voice.ready(f)) && voice.start(files)) || 0;
-    cur = { item, who, left: sec || spoken(texts.join(' ')), heard: sec > 0, files, pages: null, page: 0, pageLeft: 0 };
-    cur.pages = pages(who, texts, cur.left); write();
+    cur = { item, who, sec: 0, left: sec || spoken(texts.join(' ')), heard: sec > 0, files, pages: null, page: 0, pageLeft: 0 };
+    cur.sec = cur.left; cur.pages = pages(who, texts, cur.left); write(); said.set(item.key, clock);
+    for (const q of queue) q.files = null;                                        // (the choice of this one's group is another now)
     if (voice) voice.talk(sec > 0 ? who : null);
     for (const p of turn) if (typeof p === 'string') fetch(p);                  // (what will be said the next time)
     item.at++;
   }
   function end(cut) {
-    if (cut && cur.heard) voice.cut();
-    const it = cur.item, more = !cut && it.at < it.turns.length && !queue.some((q) => q.prio >= it.prio + 2);
+    if (cur.heard && (cut || voice.on)) voice.cut();
+    const it = cur.item, more = !cut && it.at < it.turns.length && !queue.some((q) => q.prio > it.prio);
+    if (cut && it.tell && !over && cur.left > 0.6 * cur.sec) { it.at--; it.turns = [it.turns[it.at]]; it.at = 0; it.mute = true; it.reply = false; it.age = 0; queue.push(it); }      // (too little of it was heard)
     if (voice && voice.drop) for (const f of cur.files) if (!wanted(f)) voice.drop(f);      // (a mission's hundred sentences are not kept in memory, only the next ones)
     cur = null; idle = 0; if (voice) voice.talk(null);
-    if (more) { it.age = 0; it.reply = true; queue.push(it); gap = REPLY * (0.8 + 0.6 * random()); } else gap = cut ? 0.12 : GAP;
+    if (more) { it.age = it.waited = 0; it.files = null; it.reply = true; queue.push(it); gap = REPLY * (0.8 + 0.6 * random()); } else gap = cut ? 0.12 : queue.some((q) => q.prio > URGENT && !q.reply) ? SOON : GAP;
   }
   /** Who is next: the answer to what was just said unless something urgent waits, then the more important, then the one waiting longer. */
   function pick() {
@@ -85,9 +92,9 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     for (const q of queue) if (!best || rank(q) > rank(best) || (rank(q) === rank(best) && q.age > best.age)) best = q;
     return best;
   }
-  const rank = (q) => q.prio + (q.reply ? 1.5 : 0);
+  const rank = (q) => (q.reply ? Math.min(q.prio + 1.5, 8.5) : q.prio);
   /** Its files are here, or will not be waited for any longer. */
-  const loaded = (q, load) => q.mute || !recorded || !voice || q.reply || q.waited > 0.7 || here(q, load);
+  const loaded = (q, load) => q.mute || !recorded || !voice || q.waited > (q.prio > 8 ? 0.4 : q.reply ? 0.7 : Math.max(0.7, 0.6 * q.keep)) || here(q, load);
 
   return {
     /** The first words of these events into memory; the less there is room, the fewer. */
@@ -97,12 +104,13 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       return all.size;
     },
     say(name, d) {
-      const E = EVENTS[name]; if (!E || over) return false;
+      const E = EVENTS[name]; if (!E || over || (only && !only.includes(name))) return false;
       const turns = turnsOf(name, d || {}, random, cast); if (!turns) return false;
-      if (E.rest && clock - (said.get(name) ?? -1e9) < E.rest) return true;                    // (just said; nothing to add)
-      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].name === name && !queue[i].reply) queue.splice(i, 1);      // the newer news
-      queue.push({ name, prio: E.prio, keep: E.keep ?? 2, tell: !!E.tell, turns, at: 0, age: 0, waited: 0, reply: false, mute: false, hard: random() < 0.5 });
-      said.set(name, clock);
+      const key = d && d.who ? `${name} ${d.who}` : name;
+      if (E.rest && clock - (said.get(key) ?? -1e9) < E.rest) return true;                     // (just said; nothing to add)
+      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].key === key && !queue[i].reply) queue.splice(i, 1);      // the newer news
+      queue.push({ name, key, prio: E.prio, keep: E.keep ?? 2, tell: !!E.tell, turns, at: 0, age: 0, waited: 0, reply: false, mute: false, hard: random() < 0.5 });
+      if (E.prio > URGENT) gap = Math.min(gap, SOON);
       if (recorded && voice) for (const turn of turns) for (const p of turn) if (typeof p === 'string') fetch(p); else voice.load(p.file);      // (the answers too)
       return true;
     },
@@ -111,11 +119,12 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       clock += dt; idle += dt; gap -= dt;
       if (cur) {
         cur.left -= dt; cur.pageLeft -= dt;
+        if (cur.heard && !voice.on) { voice.cut(); voice.talk(null); cur.heard = false; }      // (silenced in the middle of a word: it is written on, and does not come back)
         if (voice && cur.heard) voice.under(o.alarm ? 0.22 : o.tone > 0 || o.lock > 0.4 ? 0.5 : 1);             // (a lock that is nearly there is heard over him, his own or the one on him)
         if (cur.left <= 0) end(false);
         else {
           if (cur.pageLeft <= 0 && cur.page < cur.pages.length) write();
-          if (cur.left > 0.8) for (let i = 0; i < queue.length; i++) if (queue[i].prio >= URGENT && queue[i].prio >= cur.item.prio + 3 && !o.alarm) { end(true); break; }
+          if (cur.left > 0.6) for (let i = 0; i < queue.length; i++) { const q = queue[i]; if (q.prio >= URGENT && !q.reply && !q.mute && q.prio > cur.item.prio) { end(true); break; } }
         }
       }
       if (!queue.length) return;
@@ -126,13 +135,19 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       }
       if (cur || gap > 0 || o.still || !queue.length) return;
       const q = pick(), load = o.g > LOAD;
+      if (o.alarm && q.prio > 8) q.mute = true;                                  // (the aircraft speaks itself, and this cannot wait: written at once)
       if (!q.mute && (o.alarm || o.tone > 0)) return;
-      if (q.prio < 5 && !q.reply && idle < QUIET) return;
+      if (q.prio < 5 && !q.reply && !over && idle < QUIET) return;
       if (!loaded(q, load)) return;
       queue.splice(queue.indexOf(q), 1); start(q, load);
     },
-    /** The run is over: who speaks may finish, what is waiting goes as far as it belongs to the end. */
-    finish() { for (let i = queue.length - 1; i >= 0; i--) if (!/^(landed|home|over|time-up|recall|released|refuel-done)$/.test(queue[i].name)) queue.splice(i, 1); over = true; },
+    /** The run is over. Won: who speaks may finish, of what waits the last words are said, one sentence each. Lost: nobody has any more to say. */
+    finish(ok = true) {
+      over = true;
+      if (!ok) { queue.length = 0; if (cur) { cur.item.turns.length = cur.item.at; if (cur.heard) voice.cut(); if (voice) voice.talk(null); cur = null; } return; }
+      for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if (LAST.has(q.name) && !q.reply) { q.turns.length = 1; q.keep = 9; } else queue.splice(i, 1); }
+      if (cur) cur.item.turns.length = cur.item.at;
+    },
     /** A new start: nobody speaks, everything may be said again. */
     reset() { if (cur && cur.heard) voice.cut(); if (voice) voice.talk(null); queue.length = 0; cur = null; said.clear(); gap = 0; idle = 99; over = false; },
     get speaking() { return cur ? cur.who : null; }, get heard() { return !!(cur && cur.heard); }, get waiting() { return queue.length; },

@@ -267,6 +267,8 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       v.out = v.g; v.g.connect(bus.radio); v.until = t + 0.1; radio.cut(); air.live = v;
       return t - now;
     },
+    /** Is he still to be heard? (the page may have been silenced in the middle of a word) */
+    get on() { return !!air.live && ready() && vol.radio > 0; },
     /** Off the air in the middle of a word. */
     cut() { const v = air.live; if (!v) return; air.live = null; v.g.gain.setTargetAtTime(0, now, 0.012); v.until = now + 0.12; end(v, v.until); v.long = false; v.def = SOUNDS['step-done']; live.push(v); },
     /** 0 .. 1: a warning is heard over him. */
@@ -275,7 +277,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     /** Who speaks (null: nobody). The pilot's own breath is in his words. */
     talk(who) { talks = who === 'iki'; if (who) air.hold = 1e9; else { air.under = 1; if (air.hold > 1e8) air.hold = 0.5; } },
     /** Not needed again soon. */
-    drop(file) { bank.delete(file); lost.delete(file); if (audio.forget) audio.forget(file); },
+    drop(file) { bank.delete(file); lost.delete(file); waits.delete(file); if (audio.forget) audio.forget(file); },
   };
 
   // ------------------------------------------------------------------------------------------------ what the others call
