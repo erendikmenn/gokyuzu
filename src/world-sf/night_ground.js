@@ -103,6 +103,9 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
   }
   // R / G packed in slices of rows, yielding once a slice has taken 4 ms: a map that arrives during the flight costs a
   // few short tasks on a slow phone instead of one long one (a fast machine packs it in one go)
+  // San Francisco's map is finer (18 m a texel, İstanbul 31): its blocks are not smeared over by the streets around them and fell under the contrast step of
+  // the shader, so the same city light looked half as bright from 1 km up. More light on that map (the channels are square roots)
+  const k = Math.sqrt(meta.gain || (/\/sf\//.test(base) ? 1.4 : 1)), lit = Uint8Array.from({ length: 256 }, (_, v) => Math.min(255, Math.round(v * k)));
   const rg = new Uint8Array(w * h * 2);
   const ROWS = 64, box = half && !scaled;
   let tY = performance.now();
@@ -112,11 +115,11 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
       for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
         const i0 = ((2 * y) * W + 2 * x) * 4, i1 = i0 + W * 4, o = (y * w + x) * 2;
         // (box filter in the stored sqrt domain: fine for a glow map)
-        rg[o] = (src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2;
-        rg[o + 1] = (src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2;
+        rg[o] = lit[(src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2];
+        rg[o + 1] = lit[(src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2];
       }
     } else {
-      for (let i = y0 * w, n = y1 * w; i < n; i++) { rg[i * 2] = src[i * 4]; rg[i * 2 + 1] = src[i * 4 + 1]; }
+      for (let i = y0 * w, n = y1 * w; i < n; i++) { rg[i * 2] = lit[src[i * 4]]; rg[i * 2 + 1] = lit[src[i * 4 + 1]]; }
     }
     if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
   }
