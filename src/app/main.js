@@ -56,6 +56,7 @@ import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.j
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
+import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
 import { compileShadows } from '../core/shadow-programs.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
@@ -893,7 +894,7 @@ function disposeStandIn(from, standIn, keep) {
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
   for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
   for (const geometry of standIn?.lodParts?.geometries || []) geometry.dispose();
-  from.object.traverse((o) => { if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
+  from.object.traverse((o) => { if (o.isBatchedMesh && o.userData.shadowProxy) o.dispose(); else if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
   'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap',
@@ -1023,10 +1024,12 @@ function rigShadowProxies(rig, cockpitOnly = false) {
   if (!cockpitOnly) rig.shadowProxies?.();
   // A stand-in hands the very same deck meshes to the final rig. Wrap their
   // frustum tests only once, after the handoff, with the final rig's pivots.
+  unbatchRigCasters(rig.object);
   if (!state.night && !mobileShadows && rig !== state.standIn?.rig) rig.cockpitShadowProxies?.();
 }
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);
+  if (params.get('acshadow') !== 'parts' && params.get('acshadow') !== '0') batchRigCasters(rig.object);   // (?acshadow=parts: a draw per moving part, as before)
   root.traverse((o) => {
     if (!o.isMesh) return;
     // glass, plumes and other see-through materials neither cast shadows nor darken the cockpit

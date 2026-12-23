@@ -1,0 +1,90 @@
+// All of an aircraft's shadow casters in one draw per cascade. rigidShadowProxies (shadow-proxy.js) leaves one caster for every part that moves on
+// its own: 22 of the F-16's, in both cascades 44 draws, nine of ten in the whole shadow pass over a city. On a slow processor a draw is 40-50 µs of
+// three's bookkeeping. Here the parts are the instances of a shadow-only BatchedMesh in the frame of the aircraft: each has its place in a small texture
+// that is written when it has moved, and is drawn where its own frustum test (the phones' rule for the far cascade included) lets it. The parts
+// stay as they are for everybody else; in the shadow pass they say no.
+import * as THREE from 'three';
+import { casterPass, isGrouped, proxiesSupported, proxyCaster, proxyGeometry, shadowOnly, shadowSideOf } from './shadow-proxy.js';
+
+const FEW = 3;   // casters that are not worth a batch
+const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4();
+const EPS = 2e-6;   // (what the inversion of the aircraft's place leaves behind: not a movement)
+const built = new WeakMap();   // root → undo
+
+/** Take the batches of `root` away and give the parts their own tests back (before others wrap those: rigShadowProxies in main.js). */
+export function unbatchRigCasters(root) { built.get(root)?.(); }
+
+/** Is this mesh shown all the way up to root, and does the camera see its layers? null: it is not under root any more. */
+function shownUnder(root, o, camera) {
+  if (!o.castShadow || !o.visible || !(camera ? o.layers.test(camera.layers) : o.layers.mask !== 0)) return false;
+  for (let p = o.parent; p !== root; p = p.parent) { if (!p) return null; if (!p.visible) return false; }
+  return true;
+}
+
+/**
+ * Collect the casters under `root` (again: call it once more when parts were added). Returns the batches, one per shadow side; none on the node path,
+ * with shadows off, or for a handful of parts. Mirrored parts, cut-outs, skins and the like keep casting by themselves (proxyCaster).
+ */
+export function batchRigCasters(root, renderer = null) {
+  unbatchRigCasters(root);
+  const pass = proxiesSupported(renderer) ? casterPass(renderer) : null;
+  if (!pass || !pass.renderer.shadowMap.enabled) return [];
+  root.updateMatrixWorld(true);
+  _inv.copy(root.matrixWorld).invert();
+  const bySide = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || !o.frustumCulled || o.layers.mask === 0 || o.isBatchedMesh || isGrouped(o) || o.userData.placeholder) return;
+    if (!o.geometry?.attributes.position || !proxyCaster(o) || o.geometry.drawRange.count !== Infinity) return;
+    if (_m.multiplyMatrices(_inv, o.matrixWorld).determinant() <= 0) return;
+    const side = shadowSideOf(o.material);
+    if (!bySide.has(side)) bySide.set(side, []);
+    bySide.get(side).push(o);
+  });
+  const batches = [], undo = [];
+  for (const [side, parts] of bySide) {
+    if (parts.length < FEW) continue;
+    const geos = new Map();   // (wheels, doors: several parts with one geometry)
+    let nV = 0, nI = 0;
+    for (const o of parts) if (!geos.has(o.geometry)) { const g = proxyGeometry([o.geometry]); geos.set(o.geometry, g); nV += g.attributes.position.count; nI += g.index.count; }
+    const batch = new THREE.BatchedMesh(parts.length, nV, nI, null);
+    batch.sortObjects = false; batch.perObjectFrustumCulled = false;   // (each part's own test, below)
+    batch.name = 'rig_shadow_batch';
+    shadowOnly(batch, pass.renderer, side);
+    const ids = new Map();
+    for (const [g, copy] of geos) { ids.set(g, batch.addGeometry(copy)); copy.dispose(); }
+    const at = parts.map((o) => { const i = batch.addInstance(ids.get(o.geometry)); batch.setMatrixAt(i, _m.multiplyMatrices(_inv, o.matrixWorld)); return i; });
+    const own = parts.map((o) => o.intersectsFrustum), was = parts.map((o) => Object.prototype.hasOwnProperty.call(o, 'intersectsFrustum')), shown = parts.map(() => false), geo = parts.map((o) => o.geometry);
+    let seen = -1;
+    // once per shadow pass: which parts are shown, and where they are
+    const look = () => {
+      if (seen === pass.n) return;
+      seen = pass.n;
+      _inv.copy(root.matrixWorld).invert();
+      const T = batch._matricesTexture.image.data;
+      for (let k = 0; k < parts.length; k++) {
+        shown[k] = parts[k].geometry === geo[k] ? shownUnder(root, parts[k], pass.camera) : null;   // (null: not this batch's any more)
+        if (!shown[k]) continue;
+        const e = _m.multiplyMatrices(_inv, parts[k].matrixWorld).elements, o = at[k] * 16;
+        for (let i = 0; i < 16; i++) if (Math.abs(T[o + i] - e[i]) > EPS * (1 + Math.abs(e[i]))) { batch.setMatrixAt(at[k], _m); break; }
+      }
+    };
+    batch.intersectsFrustum = (frustum) => {
+      if (!pass.in) return false;
+      look();
+      let any = false;
+      for (let k = 0; k < parts.length; k++) { const on = shown[k] === true && own[k].call(parts[k], frustum); batch.setVisibleAt(at[k], on); any ||= on; }
+      return any;
+    };
+    // (a part handed on to another rig, the stand-in's cockpit, or with another shape casts by its own rule again)
+    parts.forEach((o, k) => { o.intersectsFrustum = function (frustum) { if (pass.in) { look(); if (shown[k] !== null) return false; } return own[k].call(this, frustum); }; });
+    undo.push(() => {
+      parts.forEach((o, k) => { if (was[k]) o.intersectsFrustum = own[k]; else delete o.intersectsFrustum; });
+      batch.removeFromParent(); batch.dispose();
+    });
+    batches.push(batch);
+  }
+  if (!batches.length) return batches;
+  for (const b of batches) root.add(b);
+  built.set(root, () => { built.delete(root); for (const f of undo) f(); });
+  return batches;
+}
