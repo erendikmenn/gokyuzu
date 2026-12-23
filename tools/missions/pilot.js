@@ -228,9 +228,19 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     return d;
   }
 
+  /** The speed at which 31° of bank still takes the sharpest bend of a row of gates, with half of the shorter leg for it. */
+  function bendKt(o) {
+    if (st.bendOf === o) return st.bend; let v = 999;
+    for (let k = 1; k < o.gates.length - 1; k++) {
+      const a = o.gates[k - 1], b = o.gates[k], c = o.gates[k + 1], turn = Math.abs(wrap(bearing(b.x, b.z, c.x, c.z) - bearing(a.x, a.z, b.x, b.z)));
+      if (turn > 4) v = Math.min(v, Math.sqrt(Math.min(near(a, b), near(b, c)) * 0.4 / Math.tan(Math.min(80, turn / 2) * D) * G * Math.tan(31 * D)) / KT / (st.tas || 1));
+    }
+    st.bendOf = o; return (st.bend = v * 0.9);
+  }
+
   function gates(w, o, dt) {
     const i = o.index, g = o.gates[i]; if (!g) return level(w, dt);
-    const ring = o.def.shape === 'ring' || g.r != null, half = (q) => (ring ? q.r : Math.min(q.hw, 60)), asked = g.kt ?? o.def.kt ?? w.startKt ?? (heliCat ? 90 : Math.min(K.fast, 330)), kt = st.assist && o.gates.length > 1 && (S.soft >= 1 || st.missed) ? Math.min(asked, SLOW) : asked, V = Math.max(20, kt * KT);   // (35° of bank: slower, so it still turns; a beginner finds that out)
+    const ring = o.def.shape === 'ring' || g.r != null, half = (q) => (ring ? q.r : Math.min(q.hw, 60)), asked = g.kt ?? o.def.kt ?? w.startKt ?? (heliCat ? 90 : Math.min(K.fast, 330)), kt = st.assist && o.gates.length > 1 && (S.soft >= 1 || st.missed) ? Math.min(asked, Math.max(SLOW, st.missed ? 0 : bendKt(o))) : asked, V = Math.max(20, kt * KT);   // (35° of bank: as slow as the sharpest bend of the row asks for; a beginner finds that out)
     const yOf = (q) => q.y + st.off[1] * (ring ? q.r : q.hh) * 0.8, low = o.def.low ?? (heliCat ? 12 : 22), s = (w.x - g.x) * g.nx + (w.z - g.z) * g.nz, y = yOf(g);
     if (heliCat) {
       const lx = -g.nz, lz = g.nx, a = st.off[0] * half(g), d = near(w, g), lat = (w.x - g.x) * lx + (w.z - g.z) * lz;
