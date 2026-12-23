@@ -67,7 +67,9 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
 
   const say = (text, ms = 2800) => hud.showFlightStatus(text, ms);
   const blocked = () => state.mission || state.duel || state.paused || state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
-  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' || e.status === 'armed');
+  /** One he chose himself. The others start by themselves (the climb at every take-off, the landing series after a good landing):
+   *  they do not stand in the way, a refuelling only ends their clocks (missions/ff-runtime.js). */
+  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' && e.def?.kind === 'emergency');
   const airborne = () => !flight.onGround && !flight.crashed && flight.agl > 80;
 
   // ------------------------------------------------------------------------------------------------ the tankers
