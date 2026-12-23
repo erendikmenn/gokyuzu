@@ -448,7 +448,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
     (src/core/loss-context.js): `wb` bits 1 page in the background or just back, 2 size or orientation, 4 quality, 8 pixel ratio;
     `wh` seconds it was in the background (0 / 10 / 60 / 600, floor; only with bit 1); `wu` MB newly allocated on the card (0 / 10 / 50 /
     200, floor); `wp` shader programs built (0 / 1 / 5 / 20, floor); `wl` where the game was: `menu`, loading `world` / `aircraft` / `warm`
-    (`load` with the performance fields off), `first` ten seconds of flight, `swap` the full aircraft replacing its stand-in, `fly`. A `lost` with `next` = its own `q` was taken in the
+    (`load` with the performance fields off), `first` ten seconds of flight, `swap` the full aircraft replacing its stand-in, `fly`; iPhones and iPads: `sv` Safari's version (`27.2`; `old` before 18, `c` another browser,
+    `w` a page inside an app) and `sf` the long side of an iPad's screen (1024 / 1080 / 1112 / 1133 / 1180 / 1194 / 1210 / 1366 / 1376, 0 another). `up` minutes since
+    the page opened (0.01 steps in the first one). `ev=restored` `gp` 1 the browser's whole graphics process had gone (its 2D canvases are empty) / 0 only the game's context. A `lost` with `next` = its own `q` was taken in the
     background: the page waits for the player and comes back at the same quality (nothing is lowered; the fourth within 30 min is). `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
     the loss (sessionStorage `gokyuzu.loss`, a time only, removed when read); a loss without one = the player did not come back.
     Beacon size in a real flight: hb 490 B, pl ≈ 135 B, dev ≈ 165 B;

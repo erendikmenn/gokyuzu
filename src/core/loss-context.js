@@ -19,6 +19,30 @@ export function lossPhase(state, loading = '', now = performance.now()) {
   return state.upgrade ? 'swap' : now - state.readyAt < WINDOW_MS ? 'first' : 'fly';
 }
 
+/** Long side of the screens of the iPad families (points): enough to tell a small tablet from one with plenty of memory. */
+const IPAD_SCREENS = [1024, 1080, 1112, 1133, 1180, 1194, 1210, 1366, 1376];
+/**
+ * iPhones and iPads: the class of Safari (`sv`: "27.2"; "old" before 18, "c" another browser, "w" a page inside an app) and on an iPad
+ * the family of its screen (`sf`, 0: another size). Losses cluster by them (28 days: 9 % of the 11-inch iPads' pages, 0.4 % of the Pros').
+ */
+export function lossDevice({ os = '', ua = '', screenW = 0, screenH = 0 } = {}) {
+  if (os !== 'ios' && os !== 'ipados') return {};
+  const v = /Version\/(\d+)\.(\d+)/.exec(ua), long = Math.max(screenW, screenH);
+  return { sv: /CriOS|FxiOS|EdgiOS|OPiOS|OPT\//.test(ua) ? 'c' : !v ? 'w' : +v[1] < 18 ? 'old' : `${+v[1]}.${+v[2]}`,
+    sf: os === 'ipados' ? (IPAD_SCREENS.includes(long) ? long : 0) : undefined };
+}
+
+/**
+ * Did the browser's whole graphics process go (`gp` 1: it crashed, or the system closed it for its memory), or only the game's context
+ * (0)? The process keeps the 2D canvases too, and a new one starts them empty (checked in WebKit and Chromium): one painted pixel
+ * tells. Ask once the context is back; before that the answer waits for the new process.
+ */
+export function createProcessWitness(doc = typeof document === 'undefined' ? null : document) {
+  let g = null;
+  try { const c = doc.createElement('canvas'); c.width = c.height = 1; g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); } catch { g = null; }
+  return () => { try { return g ? (g.getImageData(0, 0, 1, 1).data[3] ? 0 : 1) : undefined; } catch { return undefined; } };
+}
+
 export function createLossContext(now = () => performance.now()) {
   const at = { hidden: -Infinity, size: -Infinity, quality: -Infinity, pixels: -Infinity };
   // (numbers of every refresh in a typed array: no allocation)

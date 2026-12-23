@@ -21,12 +21,13 @@ import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive } fr
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
-import { createLossContext, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
+import { createLossContext, createProcessWitness, lossDevice, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
 
 const LOSS_KEY = 'gokyuzu.gpuLosses';
 const BEHIND_KEY = 'gokyuzu.gpuBehind';   // losses in the background, counted apart
 const LOSS_WINDOW = 30 * 60 * 1000;
 const MAX_LOSSES = 3;
+const minutes = (m) => m.toFixed(m < 1 ? 2 : 1);   // (the first losses come within seconds)
 const SAFE_PR = 0.75;       // last resort below 'low': pixel ratio
 
 function losses(key = LOSS_KEY) { try { return (JSON.parse(sessionStorage.getItem(key) || '[]') || []).filter((t) => Date.now() - t < LOSS_WINDOW); } catch { return []; } }
@@ -141,6 +142,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
 
   const before = createLossContext();   // the ten seconds before a loss (telemetry `gfx` wb / wh / wu)
   if (typeof document !== 'undefined' && document.hidden) before.visibility(true);   // (opened out of sight: no event tells)
+  const processDied = createProcessWitness();
+  const device = () => { const s = typeof screen === 'undefined' ? {} : screen; return lossDevice({ os: detectDevice().os, ua: navigator.userAgent, screenW: s.width, screenH: s.height }); };
   let backAfter = recoveredAfter();     // seconds from the loss this page recovers from to its start (-1: none)
   let atLoss = null;   // what was resident when the context was lost (the meter restarts at zero then)
   const lost = () => { atLoss = meter.snapshot(); meter.reset(); };
@@ -163,7 +166,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     trackEvent('gfx', {
       ev, q: q.id, pr: renderer.getPixelRatio().toFixed(2), gpu: gpuName, dev: deviceLabel(),
       mem: m.gpu, tex: m.tex, buf: m.buf, fb: m.fb, pk: m.peak, nt: m.nt, tt: m.tt, cl: m.cl, heap: m.heap, rel: m.rel,
-      vw: state.cameraRig ? (state.cameraRig.view === 'cockpit' ? 'c' : 'e') : '', up: ((performance.now() - t0) / 60000).toFixed(1),
+      vw: state.cameraRig ? (state.cameraRig.view === 'cockpit' ? 'c' : 'e') : '', up: minutes((performance.now() - t0) / 60000),
       ...extra,
     });
   }
@@ -197,7 +200,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     const flying = !!(state.flight && state.readyAt);
     if (flying) saveSnapshot(state, { hidden: true });
     console.warn(`[gpu] lost in the background${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
-    report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...before.fields() });
+    report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
     showGpuNotice(flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
     const back = () => {
       if (document.hidden) return;
@@ -229,7 +232,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     const canRetry = n < MAX_LOSSES && (q.id !== 'low' || nextPr);
     const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
-    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, wl: phase() || undefined, ...before.fields() });
+    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
     rememberLoss();
     // mobile hook (docs/errors/audit.md #2): inside the X / Instagram webview a reload fails the same way — the caller
     // offers the real browser instead (src/ui/touch-gate.js) and keeps the reload as the small "Yeniden dene"
@@ -257,7 +260,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   if (backend && backend.isNode) backend.onLost((info) => { lost(); fail('lost', `${info.api}${info.reason ? ' ' + info.reason : ''}${info.message ? ': ' + info.message : ''}`); });
   canvas.addEventListener('webglcontextrestored', () => {
     restored = true;
-    report('restored');
+    report('restored', { gp: processDied(), ...device() });
     if (!failing) fail('restored');   // restored before our handler ran (should not happen): the content is gone anyway
   }, false);
 

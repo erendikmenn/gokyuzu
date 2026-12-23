@@ -186,6 +186,13 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   check('graphics loss: seven programs built in the last ten seconds, none after', built === 5 && c.fields().wp === 0, String(built));
   check('graphics loss: where the game was', JSON.stringify([{}, { t0: 5 }, { t0: 5, readyAt: 1000 }, { t0: 5, readyAt: 1000, upgrade: {} }, { t0: 5, readyAt: 1000 }].map((s, i) => L.lossPhase(s, i === 1 ? 'aircraft' : 'warm', i < 4 ? 5000 : 12000)))
     === '["menu","aircraft","first","swap","fly"]');
+  const iPad = (ua, w = 820, h = 1180, os = 'ipados') => JSON.stringify(L.lossDevice({ os, ua, screenW: w, screenH: h }));
+  check('graphics loss: Safari version and screen family of an iPad, nothing of other devices', iPad('Version/27.2 Safari/605.1.15') === '{"sv":"27.2","sf":1180}' && iPad('Version/17.14 Safari/605', 768, 1024) === '{"sv":"old","sf":1024}'
+    && iPad('CriOS/159.0 Mobile Safari/604', 500, 700) === '{"sv":"c","sf":0}' && iPad('Mobile/15E148') === '{"sv":"w","sf":1180}' && iPad('Version/27.2 Safari/604', 390, 844, 'ios') === '{"sv":"27.2"}' && iPad('Version/27.2 Safari', 1, 1, 'mac') === '{}' && JSON.stringify(L.lossDevice()) === '{}');
+  let alpha = 255; const canvas = { getContext: () => ({ fillRect() {}, getImageData: () => { if (alpha < 0) throw new Error('blocked'); return { data: [255, 255, 255, alpha] }; } }) };
+  const died = L.createProcessWitness({ createElement: () => canvas }), only = died(); alpha = 0; const all2 = died(); alpha = -1;
+  check('graphics loss: the painted pixel is gone when the graphics process went, there when only the context did; no answer is none', only === 0 && all2 === 1 && died() === undefined && L.createProcessWitness(null)() === undefined
+    && L.createProcessWitness({ createElement: () => ({ getContext: () => null }) })() === undefined, `${only} ${all2}`);
   t += 60000; c.visibility(true); t += 90000; const behind = c.fields(); c.visibility(false); t += 3000; const back = c.fields(); t += 20000;
   check('graphics loss: the page in the background for 90 s, just back, back for long', behind.wb === 1 && behind.wh === 60 && back.wb === 1 && back.wh === 60 && c.fields().wb === 0, JSON.stringify([behind, back]));
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('SecurityError'); } });   // "block all cookies"

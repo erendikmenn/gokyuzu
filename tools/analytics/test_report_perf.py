@@ -215,7 +215,7 @@ def phone(ip, build, hb, minutes, opn=PHONE, gfx=()):
 
 
 for i in range(5):
-    phone(f'10.2.0.{i}', '2026-12-20-aaa1111', SLOW, 6, gfx=({'ev': 'lost', 'wb': '3', 'wh': '60', 'wu': '10', 'wl': 'world' if i else 'fly', 'wp': '5'},))
+    phone(f'10.2.0.{i}', '2026-12-20-aaa1111', SLOW, 6, gfx=({'ev': 'lost', 'wb': '3', 'wh': '60', 'wu': '10', 'wl': 'world' if i else 'fly', 'wp': '5', 'sv': '27.2', 'sf': '1180'}, {'ev': 'restored', 'gp': '1' if i else '0'}))
     phone(f'10.2.1.{i}', '2026-12-24-bbb2222', FAST, 12, gfx=({'ev': 'back', 'sec': '5'},) if i < 2 else ())
 for i in range(4):   # four people: too few to be shown
     phone(f'10.2.2.{i}', '2026-12-24-bbb2222', FAST, 12, {**PHONE, 'gpu': 'Mali-G57 MC2'})
@@ -237,6 +237,7 @@ with tempfile.TemporaryDirectory() as tmp:
           and 'şehir 50.0' in text and 'işlemci 0.10' in text, text)
     check('phones: what happened before a graphics loss, and the flights that came back', '5 kayıp · arkadaydı %100 · boyut / yön %100 · yüklenen 10–50 MB %100 · geri gelen uçuş 2 (medyan 5 sn+)' in text, text)
     check('phones: where the game was at the loss, and the programs built before it', 'nerede: yükleme: dünya %80 · uçuş %20 · derlenen gölgelendirici 5–19 %100' in text, text)
+    check('phones: whether the whole graphics process went, and the Safari and iPad families', 'geri gelen bağlamda: tarayıcının grafik süreci kapandı %80 · yalnız oyunun bağlamı %20' in text and 'tarayıcı ve ekran: Safari 27.2 ekran 1180 %100' in text, text)
     rows, total = R.compare_builds(d.beacons, d.visitors, 'aaa1111', 'bbb2222')
     check('two builds side by side: one group, 30 and 60 minutes, fewer long frames, no loss after', len(rows) == 1 and rows[0][1]['min'] == 30 and rows[0][2]['min'] == 60
           and (rows[0][1]['j50m'], rows[0][2]['j50m']) == (60.0, 6.0) and (rows[0][1]['loss'], rows[0][2]['loss']) == (100.0, 0.0) and total['j50m'] == (60.0, 6.0), json.dumps(rows, default=str))
