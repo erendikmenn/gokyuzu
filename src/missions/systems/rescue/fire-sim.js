@@ -20,7 +20,7 @@ export function createFire(o) {
   const n = CELLS;
   const s = new Float32Array(n), v = new Float32Array(n), wet = new Float32Array(n), v0 = new Float32Array(n), rough = new Float32Array(n);
   const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n);
-  let total0 = 1, slopeK = 1, windK = 0, t = 0, peak = 1;
+  let total0 = 1, slopeK = 1, windK = 0, t = 0, peak = 1, turn = 0;
   const feed = 0.6 + 0.1 * (o.windKt || 0) * KT;                          // the wind feeds the flames, whichever way it blows: 1 at 8 kt, twice that at 27 (estimate)
 
   const uOf = (i) => (i + 0.5) * CELL - HALF;
@@ -72,6 +72,13 @@ export function createFire(o) {
         } else s[i] = 0;
       }
       peak = Math.max(peak, f.strength);
+    },
+    /** `k` cells a frame, burning or not, down onto the ground as it is now: it comes finer while the card is up and on the way
+     *  there, and a flame is drawn between two cells. True when one of them moved. */
+    settle(k) {
+      let moved = false;
+      for (; k > 0; k--) { const h = ground(x[turn], z[turn]); if (Math.abs(h - y[turn]) > 0.05) { y[turn] = h; moved = true; } turn = (turn + 1) % n; }
+      return moved;
     },
     /** How much of the fire (share of the start) a drop with this footprint (water.js) would put out. */
     wouldDouse(foot) {
