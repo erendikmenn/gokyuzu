@@ -7,12 +7,13 @@
 // how large the lobes on it are. Sheets (decks) have no cells: a base, a thickness and how much of the sky they cover.
 // Rain is part of the same list: shafts { x, z, r, rate, base, top } under the clouds that rain, and the wide rain of a sheet (rainAt).
 
-/** Integer hash of a lattice place -> 0 .. 1. */
-export function hash(i, j, k, seed) {
+/** Integer hash of a lattice place: 32 bits (signed), and the same as a number 0 .. 1. */
+export function bits(i, j, k, seed) {
   let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1274126177) ^ Math.imul(seed, 1103515245);
-  h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 2246822519); h ^= h >>> 15;
-  return (h >>> 0) / 4294967296;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 16), 2246822519);
+  return h ^ (h >>> 15);
 }
+export const hash = (i, j, k, seed) => (bits(i, j, k, seed) >>> 0) / 4294967296;
 const mix = (a, b, t) => a + (b - a) * t, smooth = (t) => t * t * (3 - 2 * t), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Smooth noise over the ground, 0 .. 1, one lattice step = `size` m. */
 export function patch(x, z, size, k, seed) {
@@ -141,7 +142,7 @@ export function clearPlaces(airports = [], cities = []) {
  * them too (a day of rain has no holes in it), but at least CEILING over the highest of the airports (their `y`): there is room for a circuit under it.
  * Single low clouds rise with the country instead: by 1.5 of what its airports lie above HIGHLAND (they lie in the valleys), the same 70 km around them,
  * less and less out to 220 km.
- * cells(x0, z0, x1, z1): every cell that can reach into that rectangle, in a fixed order.
+ * cells(x0, z0, x1, z1, storms): every cell that can reach into that rectangle, in a fixed order; `storms` true: only storms, false: all but storms.
  */
 export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 3000 }) {
   let recipe = RECIPES[kind] || RECIPES.parcali;
@@ -153,7 +154,7 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
   const highs = recipe.rain && recipe.rain.deck ? [] : keepClear.filter((c) => c.y > HIGHLAND);
   const rise = (x, z) => { let h = 0; for (const c of highs) { const dx = x - c.x, dz = z - c.z; h = Math.max(h, 1.5 * (c.y - HIGHLAND) * smooth(clamp((220000 - Math.sqrt(dx * dx + dz * dz)) / 150000, 0, 1))); } return h; };
   const cellAt = (l, n, i, j) => {
-    const key = `${n}|${i}|${j}`;
+    const key = ((i + 40000) * 80000 + j + 40000) * 4 + n;   // (a number: this is asked thousands of times a second)
     let cell = known.get(key);
     if (cell !== undefined) return cell;
     let k = 0; const rnd = () => hash(i, j, 100 + n * 97 + k++, seed);
@@ -208,9 +209,10 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
       const r = this.rainAt(x, z, shafts); if (!recipe.rain) return r;
       const h = Math.max(0, (r.base || 1700) - y) * SLANT; return h > 0 ? this.rainAt(x - wind.x * h, z - wind.z * h, shafts) : r;
     },
-    cells(x0, z0, x1, z1) {
+    cells(x0, z0, x1, z1, storms) {
       const out = [];
       recipe.lattices.forEach((l, n) => {
+        if (storms !== undefined && (l.kind === 'storm') !== storms) return;
         const m = REACH[l.kind];
         for (let i = Math.floor((x0 - m) / l.step); i <= Math.floor((x1 + m) / l.step); i++) for (let j = Math.floor((z0 - m) / l.step); j <= Math.floor((z1 + m) / l.step); j++) {
           const c = cellAt(l, n, i, j);

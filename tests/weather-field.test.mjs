@@ -11,7 +11,7 @@ for (const line of read('../rust/gokyuzu-fdm/tests/weather_field.txt').trim().sp
   const [kind, seed, y, want] = line.split(' '), f = createWeatherField({ kind, seed: +seed, keepClear: keep(+y) }); let h = 2166136261;
   const add = (v) => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619); h = Math.imul(h ^ u32[1], 16777619); };
   for (let i = 0; i < 12000; i++) {
-    const x = -90000 + i * 15, z = 60000 - i * 11; f.airAt(x, 150 + i * 37 % 12900, z, 100, o); for (const v of [o.x, o.y, o.z, o.shake, o.cloud, o.rain, o.snow, o.ice]) add(v);
+    const x = -90000 + i * 15, z = 60000 - i * 11; f.airAt(x, 150 + i * 37 % 12900, z, 100, o, i * 0.05); for (const v of [o.x, o.y, o.z, o.gx, o.gz, o.shake, o.cloud, o.rain, o.snow, o.ice]) add(v);
     const w = f.wetAt(x, z, 100); add(w); add(gripOf(w));
   }
   assert.equal(h >>> 0, +want, `${kind} ${seed} ${y}: the air has changed; if that was meant, write the new sum and run cargo test`);

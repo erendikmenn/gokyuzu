@@ -9,8 +9,8 @@ fn sum(kind: &str, seed: i32, y: f64) -> u32 {
     for i in 0..12000 {
         let t = i as f64;
         let (x, z, y) = (-90000.0 + t * 15.0, 60000.0 - t * 11.0, 150.0 + (i * 37 % 12900) as f64);
-        let a = f.air_at(x, y, z, 100.0);
-        for v in [a.x, a.y, a.z, a.shake, a.cloud, a.rain, a.snow, a.ice] { add(v); }
+        let a = f.air_at(x, y, z, 100.0, t * 0.05);
+        for v in [a.x, a.y, a.z, a.gx, a.gz, a.shake, a.cloud, a.rain, a.snow, a.ice] { add(v); }
         let w = f.wet_at(x, z, 100.0);
         add(w);
         add(grip_of(w));
