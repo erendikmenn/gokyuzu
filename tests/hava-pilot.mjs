@@ -17,9 +17,11 @@ function liftOff(f, inp, st, { power = 1, climb = 14 } = {}) {
 
 /** Hands: towards a course over the ground, a climb rate and a speed. */
 export function fly(f, inp, hdg, vs, kt, { maxBank = 60, ab = false, gain = 2.2, lean = 0 } = {}) {
+  const helped = !!(f.assist && f.assist.on);      // (the assisted flight: 35° at most, a stick near its middle is a released one)
+  if (helped) { maxBank = Math.min(maxBank, 34); if (Math.abs(wrap180(hdg - f.heading)) > 70) kt = Math.min(kt, 300); }
   if (f.agl < 500) maxBank = Math.min(maxBank, 25);
   const V = Math.max(80, f.airspeed || f.ias), bank = clamp(lean + wrap180(hdg - (Math.hypot(f.velocity.x, f.velocity.z) > 40 ? bearing(0, 0, f.velocity.x, f.velocity.z) : f.heading)) * gain, -maxBank, maxBank);
-  inp.roll = clamp((bank - f.roll) * 0.016, -0.6, 0.6);
+  inp.roll = clamp((bank - f.roll) * (helped ? 0.035 : 0.016), -0.6, 0.6);
   inp.pitch = clamp((vs - f.verticalSpeed) * 0.026 * Math.min(1, 130 / V) - (f.ad?.q || 0) * 0.5 + (Math.abs(f.roll) > 15 ? 0.12 * (1 / Math.max(0.35, Math.cos(f.roll * DEG)) - 1) : 0), -0.6, 0.9);
   const e = kt - (f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z)) / KT;      // (over the ground: the others are in the same wind)
   inp.integ = clamp((inp.integ || 0) + e * 0.0004, -0.4, 0.4);
@@ -29,7 +31,7 @@ export function fly(f, inp, hdg, vs, kt, { maxBank = 60, ab = false, gain = 2.2,
 /** To a place that moves at `v` (m/s vector), overtaking less the nearer it is. */
 export function to(f, inp, p, v, { ab = false, over = 160, lag = 9, turn = null } = {}) {
   const dx = p.x - f.position.x, dy = p.y - f.position.y, dz = p.z - f.position.z, d = Math.hypot(dx, dz) || 1, vx = v ? v.x : 0, vz = v ? v.z : 0;
-  const k = Math.min(over / d, 1 / lag, Math.sqrt(4 * d) / d), wx = vx + dx * k, wz = vz + dz * k;
+  const k = Math.min(over / d, 1 / lag, Math.sqrt(2.2 * d) / d), wx = vx + dx * k, wz = vz + dz * k;
   fly(f, inp, bearing(0, 0, wx, wz), clamp(dy / Math.max(6, Math.min(d / 120, 30)), -45, ab ? 120 : 45) + (v ? v.y : 0), Math.hypot(wx, wz) / KT, { ab, gain: d < 400 && v ? 1.6 : 2.2, maxBank: d < 400 && v ? 30 : 60, lean: d < 400 && turn ? Math.atan((turn.x * -v.z + turn.z * v.x) / Math.hypot(v.x, v.z) / 9.8) / DEG : 0 });
 }
 
@@ -46,12 +48,13 @@ export function pilot(opts = {}) {
       if (type === 'air-scramble' && o.left > 0) { inp.brake = 1; inp.throttle = 0.1; return; }
       if (f.onGround || !st.up) { inp.roll = clamp(-f.roll * 0.016, -0.3, 0.3); liftOff(f, inp, st); return; }
     }
-    if (type === 'altitude') {
+    if (type === 'altitude' || type === 'air-climb') {
       const next = duty ? rt.systems.air.crafts[0] : rt.systems.air.crafts[0], h = next ? bearing(f.position.x, f.position.z, next.pos.x, next.pos.z) : f.heading;
       fly(f, inp, h, f.ias > 170 ? 70 : 20, 480, { ab: true }); return;
     }
     if (type === 'air-point' || type === 'air-lead') {
       const p = o.target, d = Math.hypot(p.x - f.position.x, p.z - f.position.z);
+      if (type === 'air-point' && o.wide && Math.hypot(f.velocity.x, f.velocity.z) < 175) { fly(f, inp, f.heading, 0, 300); return; }      // (too near to turn to: a little straight on first)
       if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
       const gap = c.pos.distanceTo(f.position);
       fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 235 : 262, { maxBank: 22, gain: 1 }); return;

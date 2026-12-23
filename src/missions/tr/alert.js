@@ -14,7 +14,7 @@ const left = (p, hdg, side) => from(p, hdg - 90, side);
 
 // --- the steps, with their words
 // (beside and a little behind: from there the whole aircraft and the way ahead are in one picture; ahead of its wing only for the signal)
-const BESIDE = { ahead: [-110, 10], left: [40, 160], up: [-30, 60] }, WIDE = { ahead: [-260, 160], left: [300, 620], up: [-40, 180] }, ESCORT = { ahead: [-130, 30], left: [55, 215], up: [-40, 70] };
+const BESIDE = { ahead: [-130, 40], left: [40, 160], up: [-30, 60] }, WIDE = { ahead: [-260, 160], left: [300, 620], up: [-40, 180] }, ESCORT = { ahead: [-150, 50], left: [55, 215], up: [-40, 70] };
 const find = (id, range, label) => ({ type: 'air-find', id, range, label });
 const identify = (id, gone, t = 5) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
 const rock = (id, follow = false) => ({ type: 'air-rock', id, follow, label: 'Hafif öne geç, kanat salla' });
@@ -53,7 +53,7 @@ export const MISSIONS = [
         start: { ...me, hdg: p.hdg, alt: p.alt + 200, kt: 400 },
         systems: AIR, fleet: [{ ...PROP, n: 1 }], air: { cast: [{ id: 'kim', ...PROP, crew: 'unknown', ...it, y: p.alt, hdg: p.hdg + p.off, kt: p.kt }] },
         objectives: [find('kim', 1200, 'Uçağa arkadan yaklaş'), identify('kim', TWIN), rock('kim'), leave('kim')],
-        limit: 330, score: { base: 1000, par: 200, perSec: 4 }, stars: [1000, 1700, 2200],
+        limit: 330, score: { base: 1000, par: 200, perSec: 4 }, stars: [1000, 1650, 2100],
       };
     },
     daily: (r) => ({ hdg: Math.round(r() * 35) * 10, gap: 6000 + Math.round(r() * 3000), alt: 3400 + Math.round(r() * 1200), off: Math.round(-40 + r() * 80), kt: 245 + Math.round(r() * 25) }),
@@ -61,7 +61,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-telsiz', title: 'Telsizi susan yolcu uçağı', aircraft: 'f16', livery: 'gri', minutes: 5, level: 2, teaches: 'Yolcu uçağına yol göstermek',
-    brief: 'Bir yolcu uçağının telsizi bozuldu. Soluna geç ama 300 m\'den fazla yaklaşma: içeride yolcular var. Kanat salla, cevap verince önüne geç ve onu Çorlu\'ya götür. Pistin üstünden takımların açık geç: "buraya in" demektir.',
+    brief: 'Bir yolcu uçağının telsizi bozuldu. Soluna geç ama 300 m\'den fazla yaklaşma: içeride yolcular var. Kanat salla, cevap verince önüne geç ve onu 250 kt ile Çorlu\'ya götür. Pistin üstünden takımların açık geç: "buraya in" demektir.',
     goal: 'Yolcu uçağını Çorlu\'ya getir.',
     params: { off: 24, gap: 3000, side: 1200, dist: 33000 },
     build: (p) => {
@@ -72,8 +72,8 @@ export const MISSIONS = [
         objectives: [
           { type: 'air-place', id: 'yolcu', ...WIDE, t: 5, near: 300, label: 'Soluna geç: 300 m açık dur' },
           rock('yolcu', true),
-          { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Yavaşça öne geç, Çorlu\'ya götür (250 kt)' },
-          { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Takımlar açık, pistin üstünden geç' },
+          { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Öne geç, Çorlu\'ya götür' },
+          { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Alçaktan pistin üstünden geç' },
         ],
         limit: 480, score: { base: 1000, par: 330, perSec: 2 }, stars: [1000, 1850, 2230],
       };
@@ -93,13 +93,13 @@ export const MISSIONS = [
         systems: AIR, fleet: [{ ...PROP, n: 1 }], air: { cast: [{ id: 'karanlik', ...PROP, crew: 'dark', ...it, y: 2900, hdg: c + 10, kt: p.kt }] },
         objectives: [
           { type: 'air-scramble', good: 17, bad: 45, label: 'Alarm! Hemen kalk' },
-          { type: 'altitude', min: 7000 * FT, label: '7.000 ft\'e tırman' },
+          { type: 'air-climb', id: 'karanlik', min: 7000 * FT, label: '7.000 ft\'e tırman, işarete dön' },
           find('karanlik', 1000, 'İşarete git, 4 km kala yavaşla'),
           identify('karanlik', TWIN, 4),
           { ...rock('karanlik'), label: 'Hafif öne geç, kanat salla' },
           leave('karanlik'),
         ],
-        limit: 480, score: { base: 1000, par: 330, perSec: 3 }, stars: [1000, 1800, 2400],
+        limit: 480, score: { base: 1000, par: 330, perSec: 3 }, stars: [1000, 1750, 2300],
       };
     },
     daily: (r) => ({ brg: Math.round(-20 + r() * 45), gap: 15000 + Math.round(r() * 4000), kt: 235 + Math.round(r() * 25), from: 40 + Math.round(r() * 80), wind: 10 + Math.round(r() * 9), gust: 22 + Math.round(r() * 8) }),
@@ -139,7 +139,7 @@ export const MISSIONS = [
           { type: 'air-place', id: 'yolcu', ...ESCORT, t: p.t, near: 45, label: 'Yolcu uçağının solunda kal' },
           rock('yolcu'), leave('yolcu'),
         ],
-        limit: 330, score: { base: 1000, place: 700, calm: 300, par: 170, perSec: 3 }, stars: [1000, 1900, 2450],
+        limit: 330, score: { base: 1000, place: 700, calm: 300, par: 170, perSec: 3 }, stars: [1000, 1750, 2200],
       };
     },
     daily: (r) => ({ hdg: 195 + Math.round(r() * 30), turn: r() < 0.5 ? -30 : 30, t: 40 + Math.round(r() * 4) * 5, alt: 3800 + Math.round(r() * 1500) }),
@@ -174,11 +174,11 @@ function scene(dice, k, { e, c, night, y }) {
   const others = Object.keys(SCENES).filter((s) => !k || s !== last); let x = dice() * others.reduce((a, s) => a + SCENES[s], 0), kind = others.find((s) => (x -= SCENES[s]) < 0) || others[0];
   last = kind;
   const brg = c - 35 + dice() * 70, gap = 12000 + dice() * 5000, it = from(e, brg, gap), alt = y + dice() * 900, off = -45 + dice() * 90, wait = 4 + dice() * 12, deaf = dice() < 0.3 ? 1 : 0;
-  const start = { type: 'air-scramble', wait, good: 17, bad: 45, label: 'Alarm! Hemen kalk' }, climb = { type: 'altitude', min: Math.round((alt * 0.75) / FT / 500) * 500 * FT, label: 'Tırman, işarete dön' };
+  const start = { type: 'air-scramble', wait, good: 17, bad: 45, label: 'Alarm! Hemen kalk' }, climb = { type: 'air-climb', id: 'temas', min: Math.round((alt * 0.75) / FT / 500) * 500 * FT, label: 'Tırman, işarete dön' };
   if (kind === 'bos') {
     const home = from(e, c + 180, 0);
-    return { kind, name: 'Yanlış alarm', cast: [], steps: [start, climb, { type: 'air-point', ...from(e, brg, gap * 0.75), y: alt * 0.8, r: 2500, h: 400, good: 75, name: 'Temasın yerine varış', play: 'false-alarm', label: 'Temasın son görüldüğü yere git' },
-      { type: 'air-point', ...home, y: alt * 0.7, r: 4000, h: 300, good: 100, name: 'Meydana dönüş', label: 'Kimse yok: yanlış alarm. Meydana dön' }] };
+    return { kind, name: 'Yanlış alarm', cast: [], steps: [start, { type: 'air-point', ...from(e, brg, gap * 0.75), y: alt * 0.8, r: 2500, h: 400, good: 100, name: 'Temasın yerine varış', play: 'false-alarm', label: 'Temasın son görüldüğü yere tırman' },
+      { type: 'air-point', ...home, y: alt * 0.7, r: 4500, h: 300, good: 100, name: 'Meydana dönüş', label: 'Kimse yok: yanlış alarm. Meydana dön' }] };
   }
   if (kind === 'kim') {
     const dark = night && dice() < 0.6;
