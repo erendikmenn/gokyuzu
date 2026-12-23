@@ -58,6 +58,7 @@ export async function createFireView(o) {
     },
     update(dt, s, wash, card) {
       if (dt > 0) sum();
+      if (fire.settle(4)) flames.cells();
       flames.update(dt); flames.mesh.visible = total > 0.05 || !(dt > 0);
       smoke.update(dt); veil.update(dt); burnt.settle(24); burnt.update(dt); sheet.update(dt, card);
       if (forest) { forest.settle(quality.id === 'low' || touch ? 6 : 12, dt); forest.wash(s.x, s.z, wash); }
