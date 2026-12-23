@@ -8,9 +8,6 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { gearLinks } from '../src/aircraft/f16/gear-links.js';
 import { links, elbow, armOf } from '../tools/assets/f16/gear-parts.mjs';
-import { landingGear, surface } from '../tools/assets/f16/gear.mjs';
-import { ERROR } from '../tools/assets/f16/lighten.mjs';
-import { decodePrimitive } from '../tools/assets/lib/draco-edit.mjs';
 import { readGlb } from '../tools/assets/lib/glb.mjs';
 
 const X = new THREE.Vector3(1, 0, 0), smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -44,8 +41,11 @@ test('links hold both ends while the leg swings, and rest without work', () => {
   }
 });
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/aircraft/f16');
-for (const name of ['f16.glb', 'f16.phone.glb']) test(`${name}: the retracted gear is inside, the doors close the wells`, { skip: !fs.existsSync(path.join(dir, name)) }, async () => {
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/aircraft/f16'), missing = (name) => !fs.existsSync(path.join(dir, name)) && 'asset not here';
+// (these need the packages of the workshop, npm ci --prefix tools/assets: read where a built file is, the links above fly without them)
+const workshop = async () => ({ ...await import('../tools/assets/f16/gear.mjs'), ...await import('../tools/assets/f16/lighten.mjs'), ...await import('../tools/assets/lib/draco-edit.mjs') });
+for (const name of ['f16.glb', 'f16.phone.glb']) test(`${name}: the retracted gear is inside, the doors close the wells`, { skip: missing(name) }, async () => {
+  const { surface, decodePrimitive } = await workshop();
   const glb = readGlb(fs.readFileSync(path.join(dir, name))), { json } = glb, at = (n) => json.nodes.findIndex((q) => q.name === n), parts = new Map();
   json.nodes.forEach((n) => { const o = new THREE.Object3D(); o.name = n.name; if (n.translation) o.position.set(...n.translation); if (n.rotation) o.quaternion.set(...n.rotation); o.userData = n.extras || {}; parts.set(n.name, o); });
   json.nodes.forEach((n) => n.children?.forEach((c) => parts.get(n.name).add(parts.get(json.nodes[c].name))));
@@ -92,7 +92,8 @@ for (const name of ['f16.glb', 'f16.phone.glb']) test(`${name}: the retracted ge
   }
 });
 
-test('the gear step runs a second time and puts the same parts back', { skip: !fs.existsSync(path.join(dir, 'f16.phone.glb')) }, async () => {
+test('the gear step runs a second time and puts the same parts back', { skip: missing('f16.phone.glb') }, async () => {
+  const { landingGear, ERROR } = await workshop();
   const shipped = fs.readFileSync(path.join(dir, 'f16.phone.glb')), was = readGlb(shipped).json, glb = readGlb(shipped);
   const { moved } = await landingGear(glb, ERROR.phone), names = (json) => json.nodes.map((n) => n.name).sort();
   const corners = (json) => json.meshes.flatMap((m) => m.primitives).reduce((sum, p) => sum + json.accessors[p.indices].count, 0);
