@@ -238,6 +238,8 @@ export function createCameraRig(camera, dom, world) {
     // glareshield. A gentle downward glance keeps both sill and horizon in view.
     if (def?.id === 'kaan') return -6.5 * DEG;
     if (def?.id === 'f35') return -5.4 * DEG;
+    if (def?.id === 'f22') return -5 * DEG;             // hands on stick and throttle in sight
+    if (def?.id === 'f16') return -6 * DEG;             // the same, over lower consoles
     if (daylightDeck) return (def.id === 'b737' ? -15.5 : -12.8) * DEG;
     return category === 'airliner' ? -12 * DEG : category === 'helicopter' ? -8 * DEG : -2 * DEG;
   }
