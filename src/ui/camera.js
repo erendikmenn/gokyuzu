@@ -32,7 +32,6 @@ export const TOWERS = {
 export function createCameraRig(camera, dom, world) {
   // ---------- aircraft ----------
   let rig = null, def = null, category = 'airliner';
-  let daylightDeck = false;
   const bounds = { length: 15, span: 12, height: 4, radius: 8 };
   const eye = new THREE.Vector3(0, 1, -3);
 
@@ -239,7 +238,7 @@ export function createCameraRig(camera, dom, world) {
     if (def?.id === 'kaan') return -6.5 * DEG;
     if (def?.id === 'f35') return -5.4 * DEG;
     if (def?.id === 'a320neo') return -19 * DEG;      // (both hands, side stick and thrust levers in the first view)
-    if (daylightDeck) return (def.id === 'b737' ? -15.5 : -12.8) * DEG;
+    if (def?.id === 'b737') return -24 * DEG;         // (the same: wheel, tablet and thrust levers)
     return category === 'airliner' ? -12 * DEG : category === 'helicopter' ? -8 * DEG : -2 * DEG;
   }
   // The cockpit opens at its widest view, in every aircraft (owner's choice, 2026-12-22): sills, consoles and the pilot's
@@ -795,10 +794,9 @@ export function createCameraRig(camera, dom, world) {
     modes: ORDER.slice(),
     names: CAMERA_NAMES,
     setMode,
-    setAircraft(r, d, daylight = false) {
+    setAircraft(r, d) {
       approachLift = d?.id === 'kaan' ? 0.125 : d?.id === 'f35' ? 0.14 : 0;
       approachBlend = 0;
-      daylightDeck = daylight && (d?.id === 'a320neo' || d?.id === 'b737');
       rig = r || null; def = d || null;
       category = (d && d.spec && d.spec.category) || (d && d.category) || 'airliner';
       const b = (r && r.bounds) || {};
