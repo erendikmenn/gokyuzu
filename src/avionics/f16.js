@@ -171,8 +171,8 @@ function f16Ded(env) {
       const ll = localToLonLat(p.x, p.z);
       const dm = (v, w) => { const a = Math.abs(v), d = Math.floor(a); return pad(d, w) + '°' + ((a - d) * 60).toFixed(3).padStart(6, '0') + "'"; };
       put(g, 0, 4, 'STPT'); put(g, 0, 9, '↕'); put(g, 0, 10, pad(p.n, 3), true); put(g, 0, 16, 'AUTO ↕');
-      put(g, 1, 5, 'LAT  N ' + dm(ll.lat, 2));
-      put(g, 2, 5, 'LNG  W' + dm(ll.lon, 3));
+      put(g, 1, 5, `LAT  ${ll.lat < 0 ? 'S' : 'N'} ` + dm(ll.lat, 2));
+      put(g, 2, 5, `LNG  ${ll.lon < 0 ? 'W' : 'E'}` + dm(ll.lon, 3));
       put(g, 3, 4, 'ELEV    ' + String(Math.round(p.elev * FT)).padStart(5) + 'FT');
       const tos = new Date(Date.now() + (S.gs > 30 ? distTo(S.x, S.z, p.x, p.z) / NM / S.gs * 3600e3 : 0));
       put(g, 4, 5, 'TOS  ' + pad(tos.getUTCHours(), 2) + ':' + pad(tos.getUTCMinutes(), 2) + ':' + pad(tos.getUTCSeconds(), 2));
