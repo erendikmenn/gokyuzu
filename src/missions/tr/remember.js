@@ -274,7 +274,7 @@ export const MISSIONS = [
         ],
         route: [{ ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }],
         dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
-        show: { ship: { ...VAPUR, hdg: 329 }, horn: VAPUR },
+        show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
       };
     },
@@ -287,7 +287,8 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 150 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
+        air: { haze: 6, snowLine: 1200 }, snow: 0.15,          // (the last days of December: white from the plateau up, a little snow in the air)
         objectives: [
           { type: 'pass', ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
           { type: 'depart', climb: 400, t: 14, label: 'Sessizce uzaklaş' },
