@@ -448,6 +448,18 @@ Fotoğraflar arası pozlama farkı büyük. Önerilen taban rengi ölçümlerin 
 
 **Ön cam göstergesinin ölçüsü.** Resim, cama pilotun gözünden derece derece yerleşir (`instruments.js` `hudView`, `cockpit_layout.py` `HUD_VIEW`): üst kenar burun ekseninin 1.2° üstünde, 16.9° yüksek, 19.27° geniş. Ölçek, uçuş yolu işaretinin 19.2 birimlik yaklaşma açısında (11.9°) hâlâ serbest kaldığı en büyük ölçektir. Gerçek göstergenin görüş alanı yayımlanmamış; bu değerler camın modeldeki boyundan gelir (tahmin). Denetim: `node tools/assets/f4/hud.mjs` göz ışınını her açıda camla kesiştirir, 0.2°'den büyük sapmada ve baş aşağı ekranda hata verir.
 
+**Kokpitin yapısı (23 Aralık 2026'da yeniden kuruldu).** Biçim, renk ve yıpranma şu fotoğraflara bakılarak yapıldı (dokuya alınmadı, lisansları `ASSETS-LICENSE.md`): Estonya Havacılık Müzesi F-4C kokpitinin küp görüntüsü (oyunun kamera açısına çevrilip yan yana kondu), ABD Hava Kuvvetleri Müzesi F-4D, Oberschleißheim F-4E ve [K22]. Onlardan alınanlar:
+
+- Lövye uzundur; başı düz bakışta gösterge panelinin alt sırasının önüne gelir ve HSI'nin alt yarısını örter. Eller bu yüzden kadrajdadır.
+- Eşiklerin altında açık gri, iri cıvatalı ve delikli birer kiriş uzanır; ön uçlarında kırmızı "EMERGENCY CANOPY" ve "CANOPY UNLOCK" yazıları, altlarında kanopiyi taşıyan kollar vardır.
+- Ön cam çerçevesi siyahtır: sık cıvata, kablo demeti, dipte üçgen takviye ve cıvatalı plaka.
+- Siperlik deri kaplıdır ve panelin iki yanına iner. Yuvarlak göstergeler vidalı kare kutulardadır; cam kutunun içinde kalır.
+- Yan plakalar (iniş takımı, uyarı lambaları) arkaya yatıktır, konsolların önünü kapatır.
+
+Oyuna özgü olanlar: aynalardaki gökyüzü ve koltuk çizimdir (canlı yansıma değil). Koltuğun roket boruları gerçekte omuz hizasındadır; burada kolların içinden geçmesin diye 10 cm geriye alındı (dış modeldeki koltuk değişmedi). Pilotun başı nereye dönerse dönsün göremeyeceği yüzler (`cockpit.py` `unseen`, `trim`) ışığı keser ama dosyaya girmez.
+
+Tahmin olanlar: bütün bu parçaların santimetre ölçüleri (dış gövdenin iç boşluğuna göre seçildi), konsol yüksekliği (eşiğin 24 cm altı), lövye ve gaz kolunun duruş yeri, konsol birimlerinin arka yarıdaki sırası, sağdaki sarmal kablo (F-4C'de var, 2020 fotoğrafında seçilemiyor).
+
 ## 13. Hazır modeller
 
 Hiçbir model indirilmedi, yalnız herkese açık sayfa bilgisi ve küçük resimler görüldü. **F-4E 2020'nin hazır özgür modeli bulunamadı. Hiçbiri doğrudan kullanıma uygun değil; kendi betiğimizle yapılması önerilir.**

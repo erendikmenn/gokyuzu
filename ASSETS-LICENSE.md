@@ -149,6 +149,11 @@ Looked at and measured only:
 - [F-4E Terminator 73-1046](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_73-1046.jpg>), Gerard van der Schaaf, CC BY 4.0.
 - [McDonnell F-4E 2020 Phantom II ‘77-0288’ (34176366242)](<https://commons.wikimedia.org/wiki/File:McDonnell_F-4E_2020_Phantom_II_%E2%80%9877-0288%E2%80%99_(34176366242).jpg>), Alan Wilson, CC BY-SA 2.0.
 - [2019 Royal International Air Tattoo - F-4E-2020 - 77-0288 & 77-0296 (48367848086)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_McDonnell_Douglas_F-4E-2020_Phantom_II_-_Turkish_Air_Force_-_77-0288_%26_77-0296_(48367848086).jpg>), Steve Lynes, CC BY 2.0.
+- Front cockpit (shapes, colours, wear; no pixel of them is in the game):
+  - [Phantom II Cockpit](<https://commons.wikimedia.org/wiki/File:Phantom_II_Cockpit.jpg>), Alexander Z., CC BY-SA 3.0.
+  - [Estonian Aviation Museum, cockpit of an F-4C, cube map](<https://commons.wikimedia.org/wiki/File:Eesti_Lennundusmuuseum._H%C3%A4vitaja_F-4C_Phantom_II_kabiin_(cubemap).jpg>), Lauri Veerde, CC BY-SA 4.0.
+  - McDonnell Douglas F-4D, National Museum of the U.S. Air Force, Valder137, CC BY 2.0: [front panel](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_FrontPanel_Wide_light_Cold_War_NMUSAF_26Sep09_(14599541992).jpg>), [left side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_LeftPanel_tall_Cold_War_NMUSAF_26Sep09_(14413750987).jpg>), [right side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_RightPanel_tall_Cold_War_NMUSAF_26Sep09_(14598206834).jpg>), [into the cockpit](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_IntoCockpit_Cold_War_NMUSAF_26Sep09_(14413563328).jpg>).
+  - F-4E 2020 front and rear cockpit, Cem Doğut, all rights reserved: looked at only, not kept in the repository.
 
 Reference photographs (looked at and measured; none of them is copied into the game, the repository or the pack), from
 Wikimedia Commons unless a line says otherwise:
