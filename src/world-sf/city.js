@@ -917,7 +917,7 @@ export async function createCity(ctx, options = {}) {
       // budgets per second, not per update: a frame cap (phones draw 30 fps) must not halve the streaming throughput
       const purse = ctx.purse, rate = purse ? purse.rate : Math.min(3, Math.max(1, dt * 60));
       uploadCredit = Math.min(purse ? Math.max(1, Math.round(rate)) : 4, uploadCredit + (mobile && flightT < STAGGER_S ? 0.5 : opt.uploadsPerFrame) * rate);
-      const ms = purse ? purse.ask('city', opt.frameBudgetMs, jobs.length > 0) : opt.frameBudgetMs * rate;   // (one purse with the ground and the trees)
+      const ms = purse ? purse.ask('city', opt.frameBudgetMs, jobs.length > 0 || !!farBatch?.up) : opt.frameBudgetMs * rate;   // (one purse with the ground and the trees)
       if (ms > 0) {
         const ups = Math.floor(uploadCredit);
         uploadCredit -= ups;
