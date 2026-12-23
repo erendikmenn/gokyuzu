@@ -1,7 +1,8 @@
 // Telemetry without identifiers (src/core/telemetry.js, CONTRACTS-SF.md §11): the visit record behind the retention
 // fields of `open` (d0 = days since the first visit, vn = visit days, vd = first page of the day, vo = played before the
 // record existed) and their buckets. Run: node tests/telemetry.test.mjs (no browser: the module sends nothing in Node).
-const { updateVisits, bucketD0, bucketVn, localDay, rejectionSource, isForeignError } = await import('../src/core/telemetry.js');
+import { readFileSync } from 'node:fs';
+const { updateVisits, bucketD0, bucketVn, localDay, rejectionSource, rejectionText, isForeignError } = await import('../src/core/telemetry.js');
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -70,6 +71,15 @@ check('rejection source: Chrome anonymous frame and Safari "f@url:l:c"', s2.file
 check('rejection source: no stack / no frame / a string reason', rejectionSource(null).file === '' && rejectionSource({ stack: 'AbortError: x' }).file === '' && rejectionSource('boom').file === '');
 check('own rejections are not foreign; extensions and other origins are', !isForeignError(chrome.message, s1.file, O) && !isForeignError('x', s3.file, O) && isForeignError('x', s4.file, O) && isForeignError('x', 'https://other.example/a.js', O));
 check('"Script error." is foreign, an error without a file is not, the game\'s blob: workers are its own', isForeignError('Script error.', '', O) && !isForeignError('x', '', O) && !isForeignError('x', `blob:${O}/1234-abcd`, O));
+// in-app browsers run their own code inside the page ("Can't find variable: gmo", the Google app on iOS): such an error
+// carries the page's address. That is only safe to call foreign while the page itself has no inline code.
+check('an error at the page\'s own address is injected code; the game\'s modules and workers are not', [`${O}/`, `${O}/?map=ist#x`, `${O}/ada.html`].every((f) => isForeignError('ReferenceError: x', f, O))
+  && ![`${O}/js/app-A.js`, `${O}/src/app/main.js?v=2`, `${O}/w.mjs`].some((f) => isForeignError('ReferenceError: x', f, O)));
+const inline = [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((a) => !/\bsrc=|type="(importmap|application\/json)"/.test(a));
+check('the page has no inline code of its own', inline.length === 0 && !/\son[a-z]+=/i.test(readFileSync(new URL('../index.html', import.meta.url), 'utf8')), JSON.stringify(inline));
+class Ma extends Error { constructor() { super(); this.name = 'Ma'; } }
+check('a rejection names its error', rejectionText(new Ma()) === 'Ma (no message)' && rejectionText(new TypeError('x is null')) === 'TypeError: x is null' && rejectionText(new Error('boom')) === 'boom'
+  && rejectionText('text') === 'text' && rejectionText(null) === 'unknown' && rejectionText({}) === 'object (no message)', rejectionText(new Ma()));
 
 let failed = 0;
 console.log('\n=== telemetry (retention without identifiers) ' + '='.repeat(40));

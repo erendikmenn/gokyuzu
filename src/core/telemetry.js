@@ -192,8 +192,8 @@ export function startTelemetry({ build, renderer, quality, state, extra = {} }) 
 if (hasDom && typeof addEventListener === 'function') {
   addEventListener('error', (e) => reportError(e.message, e.filename, e.lineno));
   addEventListener('unhandledrejection', (e) => {
-    const r = e.reason, src = rejectionSource(r);
-    reportError(r && (r.message || r), src.file, src.line);
+    const src = rejectionSource(e.reason);
+    reportError(rejectionText(e.reason), src.file, src.line, 'rej');
   });
   addEventListener('pagehide', flushEarly);   // (registered before the handlers below: early events leave first)
 }
@@ -275,19 +275,31 @@ export function rejectionSource(reason) {
   const m = /([^\s(@]+):(\d+):\d+\)?\s*$/.exec(frame);
   return m ? { file: m[1], line: Number(m[2]) } : { file: '', line: 0 };
 }
+/** Pure: what an unhandled rejection says, with the error's kind in front ("AbortError: signal is aborted …"): an error
+ *  without a message left only its class name, a word nobody could look up ("Ma"). */
+export function rejectionText(reason) {
+  if (!reason || typeof reason !== 'object') return String(reason || 'unknown');
+  const name = String(reason.name || ''), text = String(reason.message || '');
+  if (!text) return `${name || 'object'} (no message)`;
+  return name && name !== 'Error' && !text.startsWith(name) ? `${name}: ${text}` : text;
+}
 /**
  * Pure: an error from a script not served by `origin` (other sites; browser extensions, chrome-extension://…, e.g. an
  * injected "200.js" throwing "reading 'M_ID'" on one Windows Chrome; in-app browsers' injected code). The game's own
- * blob: workers count as its own.
+ * blob: workers count as its own. Code an in-app browser runs inside the page carries the page's own address ("Can't
+ * find variable: gmo", the Google app on iOS); the page has no inline code, so an error there is never the game's.
  */
 export function isForeignError(message, file, origin) {
   const f = String(file || '');
-  return message === 'Script error.' || (!!f && !f.startsWith(origin) && !f.startsWith(`blob:${origin}`));
+  if (message === 'Script error.') return true;
+  if (!f || f.startsWith(`blob:${origin}`)) return false;
+  return !f.startsWith(origin) || !/\.m?js$/i.test(f.split(/[?#]/)[0]);
 }
 
-function reportError(message, file, line) {
+function reportError(message, file, line, kind) {
   if (errors++ >= 5) return;   // a broken frame loop must not flood the log
   const msg = String(message || 'unknown');
   const foreign = isForeignError(msg, file, location.origin);
-  send('err', { e: msg, f: file ? `${String(file).split('/').pop()}:${line}` : '', x: foreign ? 'foreign' : '' });
+  // (the file's name only: a page address can carry an ad click's id, e.g. ?fbclid=)
+  send('err', { e: msg, f: file ? `${String(file).split(/[?#]/)[0].split('/').pop() || 'page'}:${line}` : '', x: foreign ? 'foreign' : '', k: kind });
 }
