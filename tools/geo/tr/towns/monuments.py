@@ -422,17 +422,32 @@ def turret(k, r):
 
 @kind('abide', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
 def abide(k, r):
-    """Çanakkale Martyrs' Memorial: four battered piers, slab, flag mosaic on its underside."""
+    """Çanakkale Martyrs' Memorial: four battered piers of grey stone on a terrace, a concrete slab with a raised rim, the flag as a
+    mosaic on its underside. Photographs: Wikimedia Commons, category Çanakkale Martyrs' Memorial (looked at, not used)."""
     s, h, p, t = r['s']/2, r['h'], r['pier'], r['slab']
-    c = tuple(r.get('c', (1.08, 1.04, .98)))
-    k.box(-s*1.8, -s*1.8, s*1.8, s*1.8, 0, .7, (.95, .93, .9), PLAIN, (1, .98, .94), PLAIN)
+    c, slab = tuple(r.get('c', (1.06, 1.04, 1.02))), (.8, .82, .82)
+    base, wide = 1.6, s*2.2
+    k.box(-wide, -wide, wide, wide, 0, base, c, STONEWORK, (.98, .95, .9), PLAIN)
+    if k.near:
+        for i in range(1, 4):                       # steps up to the terrace on the side of the square
+            k.box(wide+.9*(i-1), -s, wide+.9*i, s, 0, base-.4*i, (.96, .94, .9), PLAIN, (.98, .95, .9), PLAIN)
+        for u0, v0, u1, v1 in ((-wide, wide-.5, wide, wide), (-wide, -wide, wide, -wide+.5), (-wide, -wide+.5, -wide+.5, wide-.5), (wide-.5, -wide+.5, wide, -s), (wide-.5, s, wide, wide-.5)):
+            k.box(u0, v0, u1, v1, base, base+.8, c, STONEWORK, (.98, .95, .9), PLAIN)
     for su in (-1, 1):
         for sv in (-1, 1):
             foot = [(su*s, sv*s), (su*(s-p), sv*s), (su*(s-p), sv*(s-p)), (su*s, sv*(s-p))]
             head = [(su*s*.94, sv*s*.94), (su*(s-p), sv*s*.94), (su*(s-p), sv*(s-p)), (su*s*.94, sv*(s-p))]
-            k.loft(foot, head, .7, h-t, c, STONEWORK)
-    q = s*.94
-    k.box(-q, -q, q, q, h-t, h, (.95, .94, .92), PLAIN, (.92, .92, .9), CONCRETE, bottom=True)
+            k.loft(foot, head, base, h-t, c, STONEWORK)
+            if k.near:                              # the reliefs at the feet
+                m = s-p/2
+                k.box(su*m-2.6, sv*(s+.02)-.12, su*m+2.6, sv*(s+.02)+.12, base+1.2, base+4.6, (.99, .97, .92), PLAIN)
+                k.box(su*(s+.02)-.12, sv*m-2.6, su*(s+.02)+.12, sv*m+2.6, base+1.2, base+4.6, (.99, .97, .92), PLAIN)
+    q = s*.96
+    k.box(-q, -q, q, q, h-t, h-(.9 if k.near else 0), slab, PLAIN, (.93, .93, .9), CONCRETE, bottom=True)
+    if k.near:                                      # the rim round the roof
+        w = q-1.3
+        for u0, v0, u1, v1 in ((-q, -q, q, -w), (-q, w, q, q), (-q, -w, -w, w), (w, -w, q, w)):
+            k.box(u0, v0, u1, v1, h-.9, h, slab, PLAIN, (.86, .87, .87), PLAIN)
     m = s-p
     k.cap([(-m, -m), (m, -m), (m, m), (-m, m)], h-t-.1, (.86, .06, .08), PLAIN, down=True)
     if k.near:                                        # crescent and star, seen from below
