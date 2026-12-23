@@ -106,7 +106,7 @@ b.dispose();
 
 // ---- half grids: tiles whose shape needs no 2 m .. 32 km / 64 grid are drawn with every second vertex ----
 {
-  const { halfGridIndex, flatTile, halfGridEnough, blendTile } = await import('../src/world-sf/terrain-batch.js');
+  const { halfGridIndex, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } = await import('../src/world-sf/terrain-batch.js');
   const NV = 65, Q = 64, ring = [];   // terrain.js perimeter(): once around the tile
   for (let i = 0; i < Q; i++) ring.push(i); for (let j = 0; j < Q; j++) ring.push(j * NV + Q); for (let i = Q; i > 0; i--) ring.push(Q * NV + i); for (let j = Q; j > 0; j--) ring.push(j * NV);
   const I = halfGridIndex(ring).array, xy = (v) => [v % NV, Math.floor(v / NV)];
@@ -136,10 +136,31 @@ b.dispose();
     blendTile(f, { appeared: true, refined: true, step: 0.25 });
     check('flat water always, a refined tile rises from its parent, an old one stays', w.bhalf && w.uMorph.value === 1 && plain && f.uMorph.value === 0.25 && !f.bhalf);
   }
+  {
+    // the half grid of a tile's own surface: its error, and when nobody can see it
+    const P = (f) => { const p = new Float32Array(NV * NV * 3); for (let k = 0; k < NV * NV; k++) p[k * 3 + 1] = f(k % NV, Math.floor(k / NV)); return p; };
+    const plane = halfGridError(P((i, j) => 3 * i - 2 * j)), one = halfGridError(P((i, j) => (i === 31 && j === 20 ? 4 : 0))), pit = halfGridError(P((i, j) => (i === 31 && j === 20 ? -4 : 0))), kept = halfGridError(P((i, j) => (i === 32 && j === 20 ? 4 : 0)));
+    const saw = halfGridError(P((i) => (i % 2 ? 1 : 0)));
+    check('the error of the half grid: none on a slope, the peak it leaves out, the ground it spans', plane.max < 1e-4 && one.max === 4 && one.most < 0.1 && one.over === 0 && pit.max === 4 && pit.over === 4 && kept.max === 2 && saw.max === 1 && saw.most === 1, JSON.stringify([plane, one, pit, kept, saw]));
+    const u = (o) => halfGridUnseen({ err: { max: 1, most: 0.4 }, pxPerM: 1.4, px: 1.5, ...o });
+    check('unseen: the worst vertex within the limit, nearly all within half of it, and never above a field\'s pavement', u({}) && !u({ pxPerM: 1.6 }) && u({ pxPerM: 1.6, was: true }) && !u({ err: { max: 1, most: 0.6 } }) && !u({ px: 0 }) && u({ sink: 0.05 }) && !u({ sink: 0.2 }) && !u({ sink: Infinity })
+      && fieldHalfSink(0.01) === 0 && fieldHalfSink(0.2) === 0.2 && fieldHalfSink(3) === Infinity);
+    const n = { bfine: true, bcoarse: true, bflat: false, uMorph: { value: 0 } }; blendTile(n, { appeared: true, refined: true, step: 0.25 }); const up = n.bhalf && n.uMorph.value === 0.25;
+    n.bfine = false; blendTile(n, { appeared: false, refined: false, step: 0.25 });
+    check('such a tile rises to its own surface with the half grid', up && n.bhalf && n.uMorph.value === 0, JSON.stringify(n));
+  }
+  {
+    // the shader of a half grid: normal and sunlight per pixel, from the tile's own texels only, in every place that reads them
+    const { createTerrainMaterial, createTerrainShared } = await import('../src/world-sf/terrain-material.js');
+    const shared = createTerrainShared({ depthTex: null, waveTex: null, detailTex: null, rootMinX: 0, rootMinZ: 0 }), sh = (batch) => { const m = createTerrainMaterial(shared, {}, batch), o = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(o); return o; };
+    const f = sh({ row: 31 }).fragmentShader, main = f.slice(f.indexOf('void main() {')), own = f.slice(f.indexOf('vec3 sfVertexN = vNormal;')), rest = own.slice(own.indexOf('sfVertexSun = g.a;'));
+    check('half grid shader: per pixel inside the tile, nothing reads the vertex values past it, tile meshes keep theirs', main.includes('clamp(vSfGrid, 0.0, 64.0)') && !/\bvNormal\b|\bvSunVis\b/.test(rest) && /normalize\( sfVertexN \)/.test(rest) && /sfVertexSun, uSunVisOn/.test(rest) && !sh(null).fragmentShader.includes('sfVertexN'));
+  }
   const hb = createTerrainBatch({ renderer, perim: ring, index, maxTiles: 40, maxLayers: () => 20, aniso: () => 4, parent: new THREE.Group(), makeMaterial: () => new THREE.MeshBasicMaterial() });
   const node = (k, bhalf) => ({ x0: k * 100, z0: 0, size: 100, hmin: 0, hmax: 1, bskirt: 2, bslot: k, bxf: new THREE.Vector4(), btexel: 1, bimg: null, bhalf, uMorph: { value: 1 }, bsphere: [k * 100, 0, 0, 80] });
-  hb.fill([node(0, false), node(1, true), node(2, true)], null, cam);
-  check('each tile is drawn once, in the draw of its grid', hb.stats().drawn === 3 && hb.stats().half === 2, JSON.stringify(hb.stats()));
+  const tiles = (full, half) => Array.from({ length: full + half }, (_, k) => node(k, k >= full)), seen = (l) => { hb.fill(l, null, cam); return hb.stats(); };
+  const many = seen(tiles(2, 5)), few = seen(tiles(5, 2)), only = seen(tiles(0, 2));
+  check('each tile is drawn once, in the draw of its grid; a few half grids share the draw of the full ones', many.drawn === 7 && many.half === 5 && few.drawn === 7 && few.half === 0 && only.drawn === 2 && only.half === 2, JSON.stringify([many, few, only]));
   hb.dispose();
 }
 

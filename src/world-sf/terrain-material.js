@@ -111,19 +111,20 @@ vSfWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 // Every value is the one the tile mesh uses (normal: int8 + 128, decoded like a normalized Int8 attribute).
 const VERT_PARS_B = /* glsl */`
 attribute vec3 aIJ;    // grid vertex (i, j) the vertex copies; z = 1 on the skirt
-attribute vec4 iTile;  // x = vertex spacing (m), y = skirt depth (m), z = morph, w = geometry slot
+attribute vec4 iTile;  // x = vertex spacing (m), y = skirt depth (m), z = morph, w = geometry slot (below 0: -1 - slot, a half grid)
 attribute vec4 iImg;   // uImgXform
 attribute vec2 iTex;   // x = imagery texel size (m), y = imagery layer
 uniform highp sampler2D uGeoH;   // RG32F: height, parent surface height
 uniform highp sampler2D uGeoN;   // RGBA8: normal, sun visibility
 flat varying vec4 vSfTile;
 flat varying float vSfLayer;
+varying vec2 vSfGrid;
 varying float vSunVis;
 varying vec2 vSfUv;
 varying vec3 vSfWorld;
 `;
 const NORMAL_B = /* glsl */`
-int sfSlot = int(iTile.w + 0.5);
+int sfSlot = int((iTile.w < 0.0 ? -1.0 - iTile.w : iTile.w) + 0.5);
 ivec2 sfTexel = ivec2((sfSlot % SF_GEO_ROW) * 65 + int(aIJ.x), (sfSlot / SF_GEO_ROW) * 65 + int(aIJ.y));
 vec4 sfGeoN = texelFetch(uGeoN, sfTexel, 0);
 vec3 objectNormal = max((floor(sfGeoN.xyz * 255.0 + 0.5) - 128.0) / 127.0, -1.0);
@@ -136,8 +137,22 @@ const VERT_MAIN_B = /* glsl */`
 vSunVis = sfGeoN.a;
 vSfUv = transformed.xz * iImg.xy + iImg.zw;
 vSfWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
-vSfTile = vec4(iTile.x, iTex.x, 0.0, 0.0);
+vSfTile = vec4(iTile.x, iTex.x, iTile.w, 0.0);
 vSfLayer = iTex.y;
+vSfGrid = aIJ.xy;
+`;
+// A half grid (every second vertex: terrain-batch.js halfGridUnseen) takes its normal and baked sunlight from the atlas at every
+// pixel: the light on the ground keeps the detail of the full grid. (clamp: at a tile's edge a multisampled pixel's centre may lie
+// outside the tile, and the atlas holds another one there.)
+const LIGHT_B = /* glsl */`
+vec3 sfVertexN = vNormal;
+float sfVertexSun = vSunVis;
+if (vSfTile.z < 0.0) {
+  int sfSlot = int(-0.5 - vSfTile.z);
+  vec4 g = textureLod(uGeoN, (vec2(ivec2(sfSlot % SF_GEO_ROW, sfSlot / SF_GEO_ROW) * 65) + clamp(vSfGrid, 0.0, 64.0) + 0.5) / vec2(textureSize(uGeoN, 0)), 0.0);
+  sfVertexN = (viewMatrix * vec4(g.xyz * 255.0 - 128.0, 0.0)).xyz;
+  sfVertexSun = g.a;
+}
 `;
 
 const FRAG_PARS = /* glsl */`
@@ -432,8 +447,11 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       const f = sh.fragmentShader;
       sh.fragmentShader = f
         .replace('uniform sampler2D uImg;', 'uniform highp sampler2DArray uImgArr;\nflat varying float vSfLayer;')
-        .replace('uniform vec4 uTile;', 'flat varying vec4 vSfTile;\n#define uTile vSfTile')
-        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, vSfLayer))');
+        .replace('uniform vec4 uTile;', 'flat varying vec4 vSfTile;\n#define uTile vSfTile\nvarying vec2 vSfGrid;\nuniform highp sampler2D uGeoN;')
+        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, vSfLayer))')
+        .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin)
+        .replace(/void main\(\) \{([^]*)$/, (_, body) => 'void main() {' + LIGHT_B + body.replace(/\bvNormal\b/g, 'sfVertexN').replace(/\bvSunVis\b/g, 'sfVertexSun'));
+      if (!sh.fragmentShader.includes(LIGHT_B)) throw new Error('terrain batch: no main() in the fragment shader');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain batch: uImg left in the fragment shader');
     }
     if (shared.uSfAnchor) farGround(sh, !!batch);
