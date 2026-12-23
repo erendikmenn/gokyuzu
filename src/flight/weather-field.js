@@ -115,12 +115,13 @@ export function createWeatherField({ kind, seed = 1, keepClear = [] }) {
           const out0 = a.down * 0.9 * (1 - step(120, 700, agl)) * step(0, a.downR, sd) * (1 - step(a.downR, a.downR * 2.4, sd)); if (out0 > 0 && sd > 1) { vx += out0 * sx / sd; vz += out0 * sz / sd; }
         }
         // the microburst: air falls into a layer near the ground and leaves it sideways. The two are one flow (nothing is lost between them), so an aircraft
-        // that crosses it meets a head wind, a sink and a tail wind
-        if (a.burst > 0) {
+        // that crosses it meets a head wind, a sink and a tail wind. It comes out of the cloud: nothing of it above, to the last bit, or the flight up
+        // there would hang on how finely the ground below is drawn
+        if (a.burst > 0 && y < c.base + 1500) {
           const bx = x - a.burstX, bz = z - a.burstZ, q = (bx * bx + bz * bz) / (a.burstR * a.burstR);
           if (q < 25) {
-            const s = a.burst * (1 - step(9, 25, q)) / a.burstR, w = 1 / (1 + q), t = agl / LAYER, n = 1 / (1 + t * t), o = s * 6.1584 * w * t * n * n;
-            vx += o * bx; vz += o * bz; vy -= s * 6.1584 * w * w * LAYER * t * t * n * (1 - step(c.base, c.base + 1500, y));
+            const s = a.burst * (1 - step(9, 25, q)) * (1 - step(c.base, c.base + 1500, y)) / a.burstR, w = 1 / (1 + q), t = agl / LAYER, n = 1 / (1 + t * t), o = s * 6.1584 * w * t * n * n;
+            vx += o * bx; vz += o * bz; vy -= s * 6.1584 * w * w * LAYER * t * t * n;
           }
         }
         // rough air: in the cloud, in its draughts, and around a storm for 20 NM, more under and behind its anvil

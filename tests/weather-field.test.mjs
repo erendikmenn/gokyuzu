@@ -25,6 +25,11 @@ for (const kind of ['firtina', 'yagmur']) {
   for (let i = 0; i < 700; i++) { const x = (i * 7919) % 160000 - 80000, z = (i * 6131) % 160000 - 80000, y = i % 3 ? 200 + (i * 331) % 12000 : 60; b.airAt(x + 5000 * (i % 7) - 900, y, z - 700, 0, o); assert.deepEqual({ ...b.airAt(x, y, z, 0, {}) }, { ...a.airAt(x, y, z, 0, {}) }); }
 }
 
+// ---- high up nothing hangs on the ground below, which a page and its worker may know in different detail ----
+for (const kind of ['firtina', 'yagmur', 'kapali']) {
+  const f = createWeatherField({ kind, seed: 2 }); for (let i = 0; i < 1500; i++) { const x = (i * 7919) % 160000 - 80000, z = (i * 6131) % 160000 - 80000, y = 4300 + (i * 331) % 8000; assert.deepEqual({ ...f.airAt(x, y, z, 0, {}) }, { ...f.airAt(x, y, z, 371.7, {}) }); }
+}
+
 // ---- the slopes are those of the rising air ----
 {
   const f = createWeatherField({ kind: 'firtina', seed: 1 }), q = {}, at = (x, y, z) => f.airAt(x, y, z, 0, q).y; let worst = 0, big = 0, n = 0;

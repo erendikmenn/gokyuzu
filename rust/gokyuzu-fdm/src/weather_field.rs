@@ -191,18 +191,18 @@ impl WeatherField {
                 let out = a.down * 0.9 * (1.0 - step(120.0, 700.0, agl)) * step(0.0, a.down_r, sd) * (1.0 - step(a.down_r, a.down_r * 2.4, sd));
                 if out > 0.0 && sd > 1.0 { vx += out * sx / sd; vz += out * sz / sd; }
             }
-            if a.burst > 0.0 {
+            if a.burst > 0.0 && y < c.base + 1500.0 {
                 let (bx, bz) = (x - a.burst_x, z - a.burst_z);
                 let q = (bx * bx + bz * bz) / (a.burst_r * a.burst_r);
                 if q < 25.0 {
-                    let s = a.burst * (1.0 - step(9.0, 25.0, q)) / a.burst_r;
+                    let s = a.burst * (1.0 - step(9.0, 25.0, q)) * (1.0 - step(c.base, c.base + 1500.0, y)) / a.burst_r;
                     let w = 1.0 / (1.0 + q);
                     let t = agl / LAYER;
                     let n = 1.0 / (1.0 + t * t);
                     let o = s * 6.1584 * w * t * n * n;
                     vx += o * bx;
                     vz += o * bz;
-                    vy -= s * 6.1584 * w * w * LAYER * t * t * n * (1.0 - step(c.base, c.base + 1500.0, y));
+                    vy -= s * 6.1584 * w * w * LAYER * t * t * n;
                 }
             }
             let deep = if d < c.reach && y > c.base - 200.0 && y < c.top + 200.0 { inside(near, x, y, z) } else { 0.0 };
