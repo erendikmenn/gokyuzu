@@ -15,7 +15,7 @@ export const HOLD = {
   tail: 50,                  // deg off the other one's tail
   drain: 0.8,                // s lost per second outside the cone: a short slip costs little
   grace: 6,                  // s nobody can hold an aircraft that was just caught (lives)
-  edge: 6,                   // s outside the area before an aircraft counts as gone
+  edge: 6,                   // s outside the area before an aircraft that has been in it counts as gone
 };
 
 const g = { range: 0, off: 0, aspect: 0, closure: 0 };
@@ -65,7 +65,7 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
           continue;
         }
         if (area && !b.ward) {
-          b.outside = e.margin(b.craft) < 0 ? b.outside + dt : 0;
+          if (e.margin(b.craft) >= 0) { b.outside = 0; b.came = true; } else if (b.came) b.outside += dt;   // (not on his way in)
           if (b.outside > rule.edge && !b.player) { e.retire(b); if (on.left) on.left(b); }
         }
       }

@@ -13,9 +13,9 @@ import { geometry } from '../air/pilots.js';
 // strays · notice s until he sees somebody behind him · tire share of the g gone after 12 s of hard turning · lead how
 // well he cuts the corner, 0..1 · low m above the ground he does not go under (all e: set by tests/missions-tr-savas.test.mjs)
 export const LEVELS = {
-  kolay: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 900 },
-  orta: { react: 0.7, g: 5.8, breakG: 6.6, kt: 430, wander: 3.5, notice: 1.3, tire: 0.28, lead: 0.55, low: 700 },
-  zor: { react: 0.4, g: 7, breakG: 8.2, kt: 460, wander: 1.6, notice: 0.7, tire: 0.15, lead: 0.85, low: 600 },
+  kolay: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 1500 },
+  orta: { react: 0.95, g: 5, breakG: 5.4, kt: 415, wander: 4.5, notice: 1.7, tire: 0.32, lead: 0.42, low: 1300 },
+  zor: { react: 0.4, g: 7, breakG: 8.2, kt: 460, wander: 1.6, notice: 0.7, tire: 0.15, lead: 0.85, low: 900 },
 };
 const ease = (dt, t) => 1 - Math.exp(-dt / t);
 const los = new Vector3(), dir = new Vector3(), v = new Vector3(), gap = new Vector3(), A = { range: 0, off: 0, aspect: 0, closure: 0 }, B = { range: 0, off: 0, aspect: 0, closure: 0 };
