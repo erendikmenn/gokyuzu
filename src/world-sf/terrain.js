@@ -259,7 +259,7 @@ export async function createTerrain(ctx) {
   terrainMaterialState.sea = sea;
   const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
-  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' && !handheld ? SNOW_LINE : 0;
+  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' ? ctx.air?.snowLine ?? (handheld ? 0 : SNOW_LINE) : 0;   // (a winter mission's line, on phones too)
   let seaZ = NaN, seaX = 0;
   const colourSea = (z, x) => {
     if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;

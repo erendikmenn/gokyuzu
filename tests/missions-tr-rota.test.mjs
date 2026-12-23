@@ -96,5 +96,51 @@ await part('kapadokya', async () => {
   }
 });
 
+/** A landing mission flown by hand from its start; `seen`: the most the nose stood off the way over the ground on final (deg). */
+async function byHand(id, world, params, hands) {
+  const rw = params.rw, m0 = missionById(id), icao = id === 'tr-rize-ruzgar' ? 'LTFO' : 'LTCE', land = landPilot(end(`${icao} ${rw}`), hands); let seen = 0;
+  const r = await flyMission(id, { world, params: { ...m0.params, ...params }, secs: 400, pilot: land, watch(f, rt, t) { if (t > 20 && !f.onGround && f.agl > 60) { const off = ((f.heading - Math.atan2(f.velocity.x, -f.velocity.z) * 180 / Math.PI + 540) % 360) - 180; if (Math.abs(off) > Math.abs(seen)) seen = off; } } });
+  return { ...r, seen };
+}
+/** Whether something stands or rises into the glide path of a runway end over the last `d` m. */
+const pathFree = (world, e, d) => { let w = Infinity; for (let s = 700; s <= d; s += 50) for (let u = -60; u <= 60; u += 30) { const x = e.x - e.dx * s - e.dz * u, z = e.z - e.dz * s + e.dx * u; w = Math.min(w, e.elevation + (s + 300) * e.gsTan - Math.max(world.getGroundHeight(x, z), world.getObstacleHeight(x, z))); } return Math.round(w); };
+
+// 37 · Rize-Artvin across the wind: every runway, side and strength of the daily variations
+await part('rize', async () => {
+  const world = trWorld({ fields: ['LTFO'] });
+  for (const rw of ['24', '06']) check(`Rize-Artvin ${rw}: the glide path is free`, pathFree(world, end(`LTFO ${rw}`), 10000) > 15, `${pathFree(world, end(`LTFO ${rw}`), 10000)} m`);
+  const flown = [];
+  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 18, 23]) for (const [who, hands] of [['good', {}], ['late', { lag: 0.3, off: -3 }]]) flown.push([rw, side, kt, who, await byHand('tr-rize-ruzgar', world, { rw, side, kt, gust: 6 }, hands)]);
+  const text = ([rw, side, kt, who, r]) => `${rw} ${side > 0 ? 'right' : 'left'} ${kt} kt ${who}: ${r.result.ok ? `${r.result.stars}★ ${r.result.score}` : r.result.reason}, crab ${r.seen.toFixed(0)}°, ${r.card?.fpm} ft/min`;
+  check('Rize-Artvin: the nose stands into the wind on every final (the wind blows in the flight model)', flown.every(([, side, kt, , r]) => r.seen * side > kt * 0.3), flown.map(([rw, side, kt, , r]) => `${side > 0 ? '+' : '−'}${kt}: ${r.seen.toFixed(0)}°`).join(' '));
+  check('Rize-Artvin: a good hand gets 2★ or more every time', flown.filter((x) => x[3] === 'good').every((x) => x[4].result.ok && x[4].result.stars >= 2), flown.filter((x) => x[3] === 'good').map(text).join(' | '));
+  check('Rize-Artvin: a late hand lands in most of them', flown.filter((x) => x[3] === 'late' && x[4].result.ok).length >= 8, flown.filter((x) => x[3] === 'late').map(text).join(' | '));
+  const m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: time enough', flown.every((x) => !x[4].result.ok || x[4].result.time * 1.4 < m.limit), `${Math.max(...flown.map((x) => x[4].result.time))} s of ${m.limit}`);
+});
+
+// 38 · Erzurum in the snow, 1 757 m up
+await part('erzurum', async () => {
+  const world = trWorld({ fields: ['LTCE'] });
+  for (const [rw, windFrom] of [['26R', 230], ['08L', 90]]) {
+    check(`Erzurum ${rw}: the glide path is free`, pathFree(world, end(`LTCE ${rw}`), 12000) > 15, `${pathFree(world, end(`LTCE ${rw}`), 12000)} m`);
+    for (const [who, hands] of [['good', {}], ['late', { lag: 0.3, off: -3 }]]) {
+      const r = await byHand('tr-erzurum-kar', world, { rw, windFrom, windKt: 8 }, hands), m = buildMission('tr-erzurum-kar');
+      check(`Erzurum ${rw}, ${who}`, r.result.ok && r.result.stars >= (who === 'good' ? 2 : 1) && m.limit > r.result.time * 1.4, brief(r));
+    }
+  }
+});
+
+await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air and falling snow', m.air.haze > 100 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
+
+// 39 · İstanbul to Ankara on the autopilot's route
+await part('baskent', async () => {
+  const world = trWorld({ fields: ['LTFM', 'LTAC'] });
+  for (const rw of ['16R', '34L', '35R']) {
+    const st = {}; let on = false, top = 0;
+    const r = await flyMission('tr-baskent', { world, params: { rw }, secs: 4800, pilot: (f, inp) => { if (liftOff(f, inp, st, { climb: 13 }) && !on) { on = true; f.command('autopilot'); } top = Math.max(top, f.altitude); } });
+    check(`Başkent seferi from ${rw}: the autopilot flies the route to the end`, r.result.ok && r.result.stars >= 2 && r.card.runway.startsWith('LTAC') && buildMission('tr-baskent').limit > r.result.time * 1.4 && r.low.free > 100, `${brief(r)}, cruise ${Math.round(top)} m`);
+  }
+});
+
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);

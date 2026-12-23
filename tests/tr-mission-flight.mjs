@@ -34,7 +34,7 @@ if (!missing) {
 const { createFixedWingModel, createHelicopterModel } = await import('./fdm.mjs');
 const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { createRoute } = await import('../src/nav/route.js');
-const { MAP, buildSpawns } = await import('../src/maps/tr.js');
+const { MAP, buildSpawns, startRoute } = await import('../src/maps/tr.js');
 const { createObstacleRaster } = await import('../src/world-sf/obstacle-raster.js');
 const { Colliders } = await import('../src/world-sf/colliders.js');
 const { createCollision } = await import('../src/world-sf/landmark-collision.js');
@@ -106,7 +106,7 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
   });
   const landing = { onResult(cb) { done = cb; }, reset() { pend = null; }, setMissionMode() {}, setProfile(p) { profile = p; } };
   const state = { world, flight: f, def: { spec } };
-  const rt = createMissionRuntime(plan, { state, scene: { add() {}, remove() {} }, camera: { position: f.position }, hud: null, landing, navRoute: route, touch: false, map: { id: 'tr', module: { startRoute: null } },
+  const rt = createMissionRuntime(plan, { state, scene: { add() {}, remove() {} }, camera: { position: f.position }, hud: null, landing, navRoute: route, touch: false, map: { id: 'tr', module: { startRoute } },
     resetFlight() { rt.resetFlight(); }, goToMenu() {}, leave() {}, snapshot() {} });
   rt.resetFlight();
   if (assist && f.setAssist) f.setAssist(true);
@@ -194,13 +194,23 @@ export function liftOff(f, inp, st, { power = 1, climb = 12 } = {}) {
   return !!st.up;
 }
 
+/** Which way this aircraft's nose goes in the air on a right pedal (+1 right, −1 left): a pilot sees it and presses the other one. */
+const PEDAL = {};
+function pedal(spec) {
+  if (PEDAL[spec.id]) return PEDAL[spec.id];
+  const flat = { getHeight: () => 0, getGroundHeight: () => 0, getObstacleHeight: () => 0, isWater: () => false }, f = createFixedWingModel(spec, {}), inp = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: 0.5 };
+  f.reset({ x: 0, z: 0, heading: 1, altitude: 900, speed: 90 }, flat, { gearDown: true });
+  for (let i = 0; i < 90; i++) { if (i === 30) inp.yaw = 0.5; f.step(1 / 60, inp, flat); }
+  return PEDAL[spec.id] = wrap180(f.heading - 180 / Math.PI) < 0 ? -1 : 1;
+}
+
 /**
  * By hand onto a runway end: gear and flaps on the way in, the glide path and the centreline by track (so the nose stands into
  * the wind), VAPP, a flare, the nose turned straight over the runway, the brakes. `lag` s: late hands (a beginner), `off` m:
  * how high above the wanted height he starts the flare too late (negative) or too early. → steer(f, inp)
  */
 export function landPilot(e, { lag = 0, off = 0, kt = 260 } = {}) {
-  let pitch = 0, roll = 0, cfg = 0, down = false;
+  let pitch = 0, roll = 0, cfg = 0, down = false, att = null;
   const crs = e.course / DEG;
   return (f, inp) => {
     const dx = f.position.x - e.x, dz = f.position.z - e.z, along = dx * e.dx + dz * e.dz, lat = dz * e.dx - dx * e.dz, fighter = f.spec.category === 'fighter';
@@ -217,16 +227,19 @@ export function landPilot(e, { lag = 0, off = 0, kt = 260 } = {}) {
       if (!f.gearHandleDown && -along < 9000 && (!S.vle || f.ias < S.vle - 5 * KT)) f.command('gear');
       else if (-along < 11000 && f.flapsIndex < land && (!S.vfeNext || f.ias < S.vfeNext - 4 * KT)) { f.command('flapsDown'); cfg = 4; }
     }
-    const set = f.gearHandleDown && f.gear > 0.9, path = e.elevation + Math.max(0, 300 - along) * e.gsTan, FL = (fighter ? 9 : 12) + off;
+    const set = f.gearHandleDown && f.gear > 0.9, path = e.elevation + Math.max(0, 300 - along) * e.gsTan, FL = (fighter ? 9 : 14) + off;
     const want = set || -along < 6000 ? Math.max(S.vapp, 60) : Math.min(kt * KT, (170 + Math.max(0, -along - 9000) * 0.02) * KT);
     let vs = -v * e.gsTan + clamp((path - f.altitude + 3) * 0.15, -4, 5), trk = crs - clamp(lat * (Math.abs(lat) < 60 ? 0.12 : 0.05), -35, 35), bankMax = 25;
-    if (h < FL) vs = -Math.max(fighter ? 0.9 : 0.7, h * (fighter ? 0.32 : 0.26));
+    if (h < FL) vs = -Math.max(fighter ? 0.9 : 0.6, h * (fighter ? 0.32 : 0.24));
     inp.yaw = 0;
-    if (h < FL * 0.55) { inp.yaw = clamp(wrap180(crs - f.heading) * 0.14, -0.7, 0.7); bankMax = 4; }
+    if (h < FL * 0.6) { inp.yaw = pedal(f.spec) * clamp(wrap180(crs - f.heading) * (f.spec.fcs?.law === 'conventional' ? 0.05 : 0.16), -1, 1); bankMax = 5; }
     const bank = clamp(wrap180(trk - trackOf(f)) * 2, -bankMax, bankMax), g = lag > 0 ? 1 - Math.exp(-1 / 60 / lag) : 1;
-    pitch += (clamp((vs - f.verticalSpeed) * (h < FL ? 0.14 : 0.08), -0.5, 0.8) - pitch) * g; roll += (clamp((bank - f.roll) * 0.025, -0.5, 0.5) - roll) * g;
+    if (h >= FL) att = f.pitch;
+    const flare = att + (fighter ? 3 : 3.6) * Math.min(1, (1 - h / FL) * 1.5) + clamp((vs - f.verticalSpeed) * 1.1, -1.2, 2.5);   // (a flare is an attitude: a few degrees up, a little more or less by the sink)
+    const stick = h < FL ? (flare - f.pitch) * 0.12 - f.angularVelocity.x * 0.8 : (vs - f.verticalSpeed) * 0.08;
+    pitch += (clamp(stick, -0.5, 0.9) - pitch) * g; roll += (clamp((bank - f.roll) * 0.025, -0.5, 0.5) - roll) * g;
     inp.pitch = pitch; inp.roll = roll;
-    inp.throttle = h < FL * 0.6 ? 0 : clamp(inp.throttle + ((want - f.ias) * 0.004 - (f.ias - (inp._v ?? f.ias)) * 1.2) / 6, 0, 0.89);
+    inp.throttle = h < FL * 0.4 ? 0 : clamp(inp.throttle + ((want - f.ias) * 0.004 - (f.ias - (inp._v ?? f.ias)) * 1.2) / 6, 0, 0.89);
     inp._v = f.ias;
   };
 }
