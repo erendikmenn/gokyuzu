@@ -1,0 +1,137 @@
+// Flies missions in the real game: a headless Chrome opens ?map=tr&mission=<id>, presses "Başla" with the mouse, and the test pilot (pilot.js) flies
+// with a player's own inputs (gamepad, keys or fingers on the screen) until the result card. Never by moving the aircraft.
+//
+//   node tools/serve.mjs 5206 --loopback &
+//   node tools/missions/fly.mjs --base http://localhost:5206/ --out <dir> [id …]      every mission of the map, good and clumsy
+//     --map tr|ist|sf  --skill good|clumsy  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
+//     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock)  --no-cost  --headed
+//     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
+// Per run <dir>/<id>-<skill>.json and pictures (brief, start, middle, each objective, end, card); <dir>/tablo.md over all of them.
+// The clock: with --rate the game's time advances 1/30 s (rate 2 at 60 pictures a second) per drawn frame, so the flight does not depend on how busy the
+// computer is; frame times are then the CPU time of each frame, and cost() compares drawing with and without the mission's own things.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch, NETWORKS, sleep } from '../perf/lib.mjs';
+import { runwayEnds } from '../../src/flight/fixedwing-autopilot.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const av = process.argv.slice(2), VAL = new Set(['base', 'out', 'map', 'skill', 'hands', 'seed', 'day', 'quality', 'rate', 'device', 'net', 'query', 'limit', 'do', 'width', 'height', 'pr']);
+const O = { base: 'http://localhost:5206/', out: 'missions-out', map: 'tr', quality: 'high', rate: '2', limit: '900', seed: '1', width: '1280', height: '720' }, ids = [];
+for (let i = 0; i < av.length; i++) { const k = av[i].replace(/^--/, ''); if (!av[i].startsWith('--')) ids.push(av[i]); else if (VAL.has(k)) O[k] = av[++i]; else O[k] = true; }
+
+/** The pilot as one plain script: the modules without their exports, then page.js. */
+export function pilotScript(cfg) {
+  const strip = (f) => read(`tools/missions/${f}`).replace(/^export /gm, '');
+  const mods = [['pilot.js', 'createPilot, curve, wrap, bearing'], ['hands.js', 'createHands'], ['look.js', 'createLook'], ['systems.js', 'addSystems']];
+  return `window.__FLY_CFG = ${JSON.stringify(cfg)}; window.__pilot = {};\n${mods.map(([f, names]) => `{ ${strip(f)}\n Object.assign(window.__pilot, { ${names} }); }`).join('\n')}\n${read('tools/missions/page.js')}`;
+}
+export function endsFor(map) {
+  const e = runwayEnds(JSON.parse(read(`data/${map}/runways.json`)));
+  return e.map((x) => ({ name: x.name, x: x.x, z: x.z, dx: x.dx, dz: x.dz, course: x.course, elevation: x.elevation, length: x.length, gsTan: x.gsTan, landing: x.landing }));
+}
+const DEVICES = {
+  phone: { width: 390, height: 844, dpr: 2, hasTouch: true, isMobile: true, q: '&device=phone&touch=1' },
+  'phone-land': { width: 844, height: 390, dpr: 2, hasTouch: true, isMobile: true, q: '&device=phone&touch=1' },
+  tablet: { width: 1180, height: 820, dpr: 1.5, hasTouch: true, isMobile: true, q: '&device=tablet&touch=1' },
+};
+const HARMLESS = /favicon|\/_e\b|\/api\/|telemetry|beacon/i;
+
+/** One browser page with the pilot in it, at the mission's briefing. */
+export async function openMission(id, o = {}) {
+  const dev = DEVICES[o.device] || { width: +(o.width || 1280), height: +(o.height || 720), dpr: 1, q: '' }, rate = +(o.rate ?? 2);
+  const L = await launch({ ...dev, gl: 'light', network: o.net ? NETWORKS[o.net] : null, uncapped: rate !== 1, settings: { tutorial: false } });
+  const { page } = L; L.failed = []; L.late = [];
+  page.on('requestfailed', (r) => { if (!HARMLESS.test(r.url()) && !/ABORTED/.test(r.failure()?.errorText || '')) L.failed.push(`${r.failure()?.errorText} ${new URL(r.url()).pathname}`); });
+  page.on('request', (r) => { if (L.flying && !HARMLESS.test(r.url())) { const p = new URL(r.url()).pathname; if (!/terrain|city|imagery|trees|roads|\/map\//.test(p)) L.late.push(p); } });
+  await page.addInitScript(pilotScript({ dt: rate === 1 ? 0 : 1 / 30 }));
+  const q = new URLSearchParams({ map: o.map || 'tr', mission: id, telemetry: '0' });
+  if (o.quality) q.set('quality', o.quality); if (o.pr) q.set('pr', o.pr); if (o.day) q.set('daily', o.day); if (o.night) q.set('night', '1');
+  L.url = `${o.base}?${q}${dev.q}${o.query || ''}`; const t0 = Date.now();
+  await page.goto(L.url, { waitUntil: 'load', timeout: 120000 });
+  const first = await page.title(); if (/just a moment|attention required|bir dakika/i.test(first)) throw new Error(`the site asks for a check (Cloudflare): "${first}"; not passed`);
+  await page.waitForFunction(() => window.__game?.readyAt && window.__game.mission && window.__fly?.now().phase, null, { timeout: o.net ? 600000 : 240000, polling: 200 });
+  L.loadSec = +((Date.now() - t0) / 1000).toFixed(1);
+  L.shot = async (name) => { try { await page.screenshot({ path: path.join(o.out, `${name}.jpg`), type: 'jpeg', quality: 78, timeout: 60000 }); return `${name}.jpg`; } catch (e) { return `(${e.message.split('\n')[0]})`; } };
+  L.now = () => page.evaluate(() => window.__fly.now());
+  /** A button of the card that is open, pressed where it is with the mouse (a finger on a phone). */
+  L.press = async (label) => {
+    const b = page.locator('.gkq-back.on .gkq-card button', { hasText: label }).first(); await b.waitFor({ state: 'visible', timeout: 20000 });
+    const r = await b.boundingBox(), v = page.viewportSize(); if (r && (r.y + r.height > v.height + 1 || r.y < -1)) await b.scrollIntoViewIfNeeded();
+    if (dev.hasTouch) await b.tap(); else await b.click();
+  };
+  L.start = (p) => page.evaluate((p) => window.__fly.start(p), p);
+  return L;
+}
+
+/** Until the card with the result (or a tribute's sentence) stands there. each(state): called about four times a second. */
+export async function untilCard(L, { limit = 900, each = null, real = 1500 } = {}) {
+  const t0 = Date.now(); let s, stuck = 0, last = -1;
+  for (;;) {
+    s = await L.now();
+    if (s.phase === 'result' && s.card) return s;
+    if (each) await each(s);
+    if (s.t > limit) return { ...s, gaveUp: `still flying after ${limit} s` };
+    if (s.phase === 'run' && !s.paused) { stuck = s.t === last ? stuck + 1 : 0; last = s.t; if (stuck > 240) return { ...s, gaveUp: 'the clock stands still' }; }
+    if ((Date.now() - t0) / 1000 > real) return { ...s, gaveUp: `${real} s of real time over` };
+    await sleep(250);
+  }
+}
+
+export async function flyMission(id, o) {
+  const skill = o.skill || 'good', hands = o.hands || (DEVICES[o.device] ? 'touch' : skill === 'good' ? 'pad' : 'keys'), name = `${id}-${skill}${o.tag ? `-${o.tag}` : ''}`;
+  const R = { id, skill, hands, seed: +o.seed, day: o.day || null, quality: o.quality, device: o.device || 'desktop', rate: +o.rate, shots: [], cost: [], when: new Date().toISOString() };
+  let L;
+  try {
+    L = await openMission(id, o); const { page } = L;
+    R.loadSec = L.loadSec; let s = await L.now(); R.brief = s.card; R.shots.push(await L.shot(`${name}-0-brief`));
+    R.card0 = await page.evaluate(cardFit);
+    await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr') });
+    await page.waitForFunction(() => window.__fly.now().phase !== 'brief', null, { timeout: 20000 });
+    await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
+    let cur = 0, mid = false, costs = 0, n = s.n || 1;
+    s = await untilCard(L, { limit: +o.limit, each: async (s) => {
+      if (s.phase !== 'run') return;
+      if (s.cur !== cur) { cur = s.cur; R.shots.push(await L.shot(`${name}-2-obj${cur}`)); if (!o['no-cost']) R.cost.push(await page.evaluate(() => window.__fly.cost())); }
+      if (!mid && s.t > 25 && (s.cur >= n / 2 || s.t > 45)) { mid = true; R.shots.push(await L.shot(`${name}-3-mid`)); }
+      if (!o['no-cost'] && s.t > 8 + costs * 40 && costs < 5) { costs++; R.cost.push(await page.evaluate(() => window.__fly.cost())); }
+    } });
+    await sleep(400); R.shots.push(await L.shot(`${name}-4-card`)); s = { ...await L.now(), gaveUp: s.gaveUp };
+    R.card1 = await page.evaluate(cardFit);
+    Object.assign(R, { result: s.result, tribute: s.tribute, card: s.card, gaveUp: s.gaveUp || null, notes: s.notes, missing: s.missing, last: { t: s.t, at: s.at, kt: s.kt, reason: s.reason } }, await page.evaluate(() => window.__fly.report()));
+    R.hud = await page.evaluate(() => document.querySelector('.gkq-strip')?.innerText || null);
+  } catch (e) { R.error = String(e.stack || e).split('\n').slice(0, 4).join(' | '); if (L) R.shots.push(await L.shot(`${name}-error`)); }
+  if (L) { R.errors = [...new Set(L.log.errors)].slice(0, 30); R.warnings = [...new Set(L.log.warnings)].slice(0, 12); R.http = [...new Set([...L.log.http.filter((x) => !HARMLESS.test(x)), ...L.failed])].slice(0, 30); R.late = [...new Set(L.late)].slice(0, 40); await L.browser.close().catch(() => {}); }
+  fs.writeFileSync(path.join(o.out, `${name}.json`), JSON.stringify(R));
+  return R;
+}
+
+/** In the page: does the open card fit the screen, is any of its texts cut off? */
+export function cardFit() {
+  const c = document.querySelector('.gkq-back.on .gkq-card'); if (!c) return null;
+  const r = c.getBoundingClientRect(), cut = [];
+  for (const e of c.querySelectorAll('*')) { if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && e.clientWidth) cut.push(`${e.className || e.tagName}: ${e.textContent.slice(0, 40)}`); const q = e.getBoundingClientRect(); if (q.width && (q.left < -1 || q.right > innerWidth + 1)) cut.push(`beside the screen: ${e.textContent.slice(0, 40)}`); }
+  const b = [...c.querySelectorAll('button')].map((x) => { const q = x.getBoundingClientRect(); return { t: x.textContent, in: q.top >= 0 && q.bottom <= innerHeight + 1, h: Math.round(q.height) }; });
+  return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), screen: [innerWidth, innerHeight], scrolls: c.scrollHeight > c.clientHeight + 1, cut: cut.slice(0, 6), buttons: b };
+}
+
+export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? 'ENDED' : R.result?.ok ? 'PASS ' : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
+  + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
+  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '');
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  fs.mkdirSync(O.out, { recursive: true });
+  let list = ids;
+  if (!ids.length || ids.some((i) => !/^[a-z]+-/.test(i))) {
+    const { loadMissionCatalog } = await import('../../src/missions/catalog.js'), cat = await loadMissionCatalog(O.map, JSON.parse(read(`data/${O.map}/runways.json`)));
+    list = cat.MISSIONS.map((m) => m.id).filter((id) => !ids.length || ids.some((i) => id.includes(i)));
+  }
+  let bad = 0; const scenes = O.do ? await import('./scenes.mjs') : null;
+  for (const id of list) for (const skill of O.skill ? [O.skill] : ['good', 'clumsy']) {
+    const R = scenes ? await scenes.play(String(O.do), id, { ...O, skill }) : await flyMission(id, { ...O, skill });
+    if (R.error || R.gaveUp || (!R.tribute && !scenes && !R.result?.ok) || R.errors?.length || R.http?.length) bad++;
+    console.log(R.line || line(R));
+  }
+  const { table } = await import('./table.mjs'); fs.writeFileSync(path.join(O.out, 'tablo.md'), table(O.out));
+  process.exit(bad ? 1 : 0);
+}
