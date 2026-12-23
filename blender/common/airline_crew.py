@@ -382,6 +382,20 @@ class Body:
             self.collar()
         self.harness()
 
+    def elbow(self, at, *sleeves):
+        """Round of cloth over the bend of an arm that never moves: the ends of its two sleeves cut through each other there."""
+        near = sorted(math.hypot(v.co.x, v.co.z) for o in sleeves for v in o.data.vertices if abs(v.co.y) < .020)      # (a limb runs along its y from the elbow)
+        r = min(max(near[int(len(near) * .85)] + .002, .045), .070) if near else .055
+        print('crew: elbow %.3f' % r)
+        ball = geo.superellipsoid('elbow', at, (2 * r,) * 3, n=(2, 2), seg=(28, 18))
+        pull, tones = folds(41, ((.030, .05, 12, .0036, .12, .011),)), []
+        for v in ball.data.vertices:
+            d = Vector(v.co) - at
+            f = pull(math.atan2(d.y, d.z) / (2 * math.pi), d.x)
+            v.co = at + d * (1 + f / r)
+            tones.append(tuple(np.array(linear(SHIRT)[:3]) * min(max(.95 + f * 62, .52), 1.14)))
+        self.add(ball, tones, tile=CLOTH[SHIRT])
+
     def collar(self):
         """Shirt collar, folded over the tie."""
         rows = []

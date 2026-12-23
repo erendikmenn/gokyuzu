@@ -68,11 +68,14 @@ def build(room):
             if not pre and side == 'R':
                 loose_grip(control, side, at)
             seed = 3 + 2 * len(pre) + (side == 'R')
-            shirt_sleeve(kit.sleeve(room, side, wrist, elbow, tag=pre + side), creases=(seed, ((.035, .05, 15, .0052, .11, .012), (.13, .05, 9, .0034, .12, .013), (.225, .03, 9, .0036, .10, .010))))
+            fore = kit.sleeve(room, side, wrist, elbow, tag=pre + side)
+            shirt_sleeve(fore, creases=(seed, ((.035, .05, 15, .0052, .11, .012), (.13, .05, 9, .0034, .12, .013), (.225, .03, 9, .0036, .10, .010))))
             upper = kit.upper_arm(room, side, elbow, shoulder)
             open_end(upper, (shoulder - elbow).length)
             shirt_sleeve(upper, creases=(seed + 10, ((.05, .05, 13, .0050, .11, .013), (.17, .07, 9, .0034, .12, .014))))
-            if not pre:
+            if pre:
+                me.elbow(elbow, fore, upper)
+            else:
                 kit._empty('shoulder_' + side, room, joint)
             print('crew %s%s: shoulder moved %.3f, elbow s %.2f y %.2f z %.2f' % (pre, side, (joint - shoulder).length, CL.S_CG - elbow.y, elbow.x, elbow.z))
         for side, s in (('L', -1), ('R', 1)):
