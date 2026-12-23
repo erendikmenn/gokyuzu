@@ -67,20 +67,20 @@ fn draughts(c: &Cloud, wind: (f64, f64), seed: i32, rains: bool) -> Draughts {
     match c.kind {
         Kind::Storm => Draughts {
             burst: 10.0 + 6.0 * p, burst_r: 700.0 + 400.0 * q, burst_x, burst_z,
-            up: 14.0 + 8.0 * u, up_r: c.r * 0.42, up_x: c.x - wx * c.r * 0.3, up_z: c.z - wz * c.r * 0.3,
-            down: 7.0 + 6.0 * v, down_r: c.r * 0.45, down_x: c.x + wx * c.r * 0.35, down_z: c.z + wz * c.r * 0.35, rough: 4.4 + 1.2 * u,
+            up: 14.0 + 8.0 * u, up_r: c.r * 0.33, up_x: c.x - wx * c.r * 0.1, up_z: c.z - wz * c.r * 0.1,
+            down: 7.0 + 6.0 * v, down_r: c.r * 0.3, down_x: c.x + wx * c.r * 0.66, down_z: c.z + wz * c.r * 0.66, rough: 4.4 + 1.2 * u,
         },
         Kind::Tower => {
             let g = clamp((high - 2200.0) / 3600.0, 0.0, 1.0);
             Draughts {
                 burst: if rains && g > 0.5 { 5.0 + 3.0 * p } else { 0.0 }, burst_r: 600.0 + 300.0 * q, burst_x, burst_z,
-                up: 5.0 + 6.0 * g + 2.0 * u, up_r: c.r * 0.5, up_x: c.x, up_z: c.z,
+                up: 5.0 + 6.0 * g + 2.0 * u, up_r: c.r * 0.4, up_x: c.x + wx * c.r * 0.06, up_z: c.z + wz * c.r * 0.06,
                 down: g * (2.0 + 3.0 * v), down_r: c.r * 0.35, down_x: c.x + wx * c.r * 0.75, down_z: c.z + wz * c.r * 0.75, rough: 2.3 + 1.2 * g,
             }
         }
         Kind::Heap => {
             let g = clamp((c.r - 650.0) / 1850.0, 0.0, 1.0);
-            Draughts { burst: 0.0, burst_r: 1.0, burst_x: 0.0, burst_z: 0.0, up: 2.0 + 3.5 * g + 1.5 * u, up_r: c.r * 0.6, up_x: c.x, up_z: c.z, down: 0.0, down_r: 0.0, down_x: 0.0, down_z: 0.0, rough: 1.3 + g }
+            Draughts { burst: 0.0, burst_r: 1.0, burst_x: 0.0, burst_z: 0.0, up: 2.0 + 3.5 * g + 1.5 * u, up_r: c.r * 0.4, up_x: c.x, up_z: c.z, down: 0.0, down_r: 0.0, down_x: 0.0, down_z: 0.0, rough: 1.3 + g }
         }
     }
 }
@@ -214,7 +214,7 @@ impl WeatherField {
             if storm {
                 let t = clamp(1.0 - (d - c.r) / ROUGH, 0.0, 1.0);
                 let ahead = if d > 1.0 { (dx * wind.0 + dz * wind.1) / d } else { 0.0 };
-                let e = 1.5 * t * t * t * (1.0 + 0.35 * ahead) * step(0.0, 1200.0, agl) * (1.0 - step(c.top + 500.0, c.top + 2500.0, y));
+                let e = 1.2 * t * t * t * (1.0 + 0.35 * ahead) * step(0.0, 1200.0, agl) * (1.0 - step(c.top + 500.0, c.top + 2500.0, y));
                 if e > s { s = e; }
             }
             if s > shake { shake = s; }

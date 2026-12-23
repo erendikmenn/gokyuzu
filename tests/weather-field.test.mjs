@@ -53,7 +53,7 @@ for (const kind of ['firtina', 'yagmur', 'kapali']) {
   assert.ok(mean('heap') > 0.1 && mean('heap') < 0.33 && mean('tower') > mean('heap') && mean('tower') < 0.45 && mean('storm') > 0.45 && mean('storm') < 0.8, `EDR ${['heap', 'tower', 'storm'].map((k) => `${k} ${mean(k).toFixed(2)}`).join(', ')}`);
 }
 
-// ---- a microburst (FAA AC 00-54: 45 kt of head wind lost on the mean, strongest below 300 ft): one flow, nothing lost in it, gone with the height ----
+// ---- a microburst (FAA AC 00-54: 45 kt of head wind lost on the mean; AIM 7-1-24: strongest within a few hundred feet of the ground): one flow, nothing lost in it, gone with the height ----
 {
   const f = createWeatherField({ kind: 'yagmur', seed: 1 }), p = {}, q = {}; let n = 0;
   for (const c of f.field.cells(-90000, -90000, 90000, 90000)) {

@@ -16,7 +16,7 @@ fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
 fn smooth(t: f64) -> f64 { t * t * (3.0 - 2.0 * t) }
 fn clamp(v: f64, a: f64, b: f64) -> f64 { if v < a { a } else if v > b { b } else { v } }
 
-/// Integer hash of a lattice place -> 0 .. 1.
+/// Integer hash of a lattice place.
 #[inline(always)]
 pub fn bits(i: i32, j: i32, k: i32, seed: i32) -> u32 {
     let mut h = i.wrapping_mul(374761393) ^ j.wrapping_mul(668265263) ^ k.wrapping_mul(1274126177) ^ seed.wrapping_mul(1103515245);
@@ -25,6 +25,7 @@ pub fn bits(i: i32, j: i32, k: i32, seed: i32) -> u32 {
     let h = h as u32;
     h ^ (h >> 15)
 }
+/// The same -> 0 .. 1.
 pub fn hash(i: i32, j: i32, k: i32, seed: i32) -> f64 { bits(i, j, k, seed) as f64 / 4294967296.0 }
 
 /// Smooth noise over the ground, 0 .. 1, one lattice step = `size` m.

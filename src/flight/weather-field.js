@@ -21,7 +21,7 @@ const ROUGH = 37000, AHEAD = 1000, SMALL = 10000;
 const EDDY = [420, 160, 60, 23], SHARE = [0.661, 0.531, 0.421, 0.331], UNIT = 2.75;
 /** The gusts drift with the wind (m/s): a helicopter that stands still feels them too. */
 const DRIFT = 8;
-/** A microburst blows outwards most at LAYER / sqrt(3) = 60 m over the ground (FAA AC 00-54: strongest in the lowest 300 ft). */
+/** A microburst blows outwards most at LAYER / sqrt(3) = 60 m over the ground (FAA AIM 7-1-24: strongest within a few hundred feet of the ground). */
 const LAYER = 104;
 
 /** Smooth noise in space, three independent values -1 .. 1 at once in `G` (one hash per corner of the lattice, ten bits for each), and how the second
@@ -60,12 +60,14 @@ function draughts(c, wind, seed, rains) {
   a.far = Math.max(c.reach, c.kind === 'storm' ? ROUGH + c.r : 0, a.own);
   return a;
 }
+/** Its rising air stands where the picture has its trunk (measured over the puffs of many clouds: next to none of it outside), its falling air downwind, in the rain, with half a
+ * kilometre and more between the two: side by side they were a wall of 40 m/s. */
 function airOf(c, wind, seed, rains) {
   const i = Math.floor(c.x / 50), j = Math.floor(c.z / 50), u = hash(i, j, 1300, seed), v = hash(i, j, 1301, seed), high = c.top - c.base;
   const p = hash(i, j, 1302, seed), q = hash(i, j, 1303, seed), on = c.r * 0.1 + SLANT * 0.8 * c.base, burstX = c.x + wind.x * on, burstZ = c.z + wind.z * on;
-  if (c.kind === 'storm') return { burst: 10 + 6 * p, burstR: 700 + 400 * q, burstX, burstZ, up: 14 + 8 * u, upR: c.r * 0.42, upX: c.x - wind.x * c.r * 0.3, upZ: c.z - wind.z * c.r * 0.3, down: 7 + 6 * v, downR: c.r * 0.45, downX: c.x + wind.x * c.r * 0.35, downZ: c.z + wind.z * c.r * 0.35, rough: 4.4 + 1.2 * u };
-  if (c.kind === 'tower') { const g = clamp((high - 2200) / 3600, 0, 1); return { burst: rains && g > 0.5 ? 5 + 3 * p : 0, burstR: 600 + 300 * q, burstX, burstZ, up: 5 + 6 * g + 2 * u, upR: c.r * 0.5, upX: c.x, upZ: c.z, down: g * (2 + 3 * v), downR: c.r * 0.35, downX: c.x + wind.x * c.r * 0.75, downZ: c.z + wind.z * c.r * 0.75, rough: 2.3 + 1.2 * g }; }
-  const g = clamp((c.r - 650) / 1850, 0, 1); return { burst: 0, burstR: 1, burstX: 0, burstZ: 0, up: 2 + 3.5 * g + 1.5 * u, upR: c.r * 0.6, upX: c.x, upZ: c.z, down: 0, downR: 0, downX: 0, downZ: 0, rough: 1.3 + g };
+  if (c.kind === 'storm') return { burst: 10 + 6 * p, burstR: 700 + 400 * q, burstX, burstZ, up: 14 + 8 * u, upR: c.r * 0.33, upX: c.x - wind.x * c.r * 0.1, upZ: c.z - wind.z * c.r * 0.1, down: 7 + 6 * v, downR: c.r * 0.3, downX: c.x + wind.x * c.r * 0.66, downZ: c.z + wind.z * c.r * 0.66, rough: 4.4 + 1.2 * u };
+  if (c.kind === 'tower') { const g = clamp((high - 2200) / 3600, 0, 1); return { burst: rains && g > 0.5 ? 5 + 3 * p : 0, burstR: 600 + 300 * q, burstX, burstZ, up: 5 + 6 * g + 2 * u, upR: c.r * 0.4, upX: c.x + wind.x * c.r * 0.06, upZ: c.z + wind.z * c.r * 0.06, down: g * (2 + 3 * v), downR: c.r * 0.35, downX: c.x + wind.x * c.r * 0.75, downZ: c.z + wind.z * c.r * 0.75, rough: 2.3 + 1.2 * g }; }
+  const g = clamp((c.r - 650) / 1850, 0, 1); return { burst: 0, burstR: 1, burstX: 0, burstZ: 0, up: 2 + 3.5 * g + 1.5 * u, upR: c.r * 0.4, upX: c.x, upZ: c.z, down: 0, downR: 0, downX: 0, downZ: 0, rough: 1.3 + g };
 }
 
 /**
@@ -141,7 +143,7 @@ export function createWeatherField({ kind, seed = 1, keepClear = [] }) {
         // rough air: in the cloud, in its draughts, and around a storm for 20 NM, more under and behind its anvil
         const deep = d < c.reach && y > c.base - 200 && y < c.top + 200 ? inside(c, x, y, z) : 0; if (deep > cloud) cloud = deep;
         let s = a.rough * Math.max(deep, up > 0 ? 0.6 * up * floor * (1 - step(c.top, c.top + 600, y)) : 0);
-        if (storm) { const t = clamp(1 - (d - c.r) / ROUGH, 0, 1), ahead = d > 1 ? (dx * wind.x + dz * wind.z) / d : 0, e = 1.5 * t * t * t * (1 + 0.35 * ahead) * step(0, 1200, agl) * (1 - step(c.top + 500, c.top + 2500, y)); if (e > s) s = e; }
+        if (storm) { const t = clamp(1 - (d - c.r) / ROUGH, 0, 1), ahead = d > 1 ? (dx * wind.x + dz * wind.z) / d : 0, e = 1.2 * t * t * t * (1 + 0.35 * ahead) * step(0, 1200, agl) * (1 - step(c.top + 500, c.top + 2500, y)); if (e > s) s = e; }
         if (s > shake) shake = s;
       }
       for (const s of recipe.decks) if (y > s.base && y < s.base + s.thick) { const e = 0.45 * s.cover; if (e > shake) shake = e; }
