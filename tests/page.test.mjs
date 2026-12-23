@@ -1,13 +1,13 @@
 // The whole page, played: src/app/main.js with everything it starts (menu, aircraft, world, displays, sound) on a made-up browser
 // (tests/small-page.mjs). A start and a flight with every aircraft, a player who presses anything, the menu, a mission, a lost connection,
 // a lost picture and the flight that comes back. Nothing may fail, no number may be broken, no "NaN" or "undefined" may be on the screen.
-//   node tests/page.test.mjs [case]        a case: fly:f16:sf, anything:7 (seed; :120 = seconds), menu, mission, offline, picture
+//   node tests/page.test.mjs [case]        a case: fly:f16:sf, anything:7 (seed; :120 = seconds), fingers:7 (a phone), choices:7 (the menu), mission:gg-under …
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
 const PLANES = ['f16', 'f22', 'a320neo', 'b737', 'nf5', 'uh60', 'kaan', 'f35', 'f4'], MAPS = ['sf', 'ist', 'tr'];
-const CASES = [...PLANES.map((id, k) => `fly:${id}:${MAPS[k % 3]}`), 'anything:3', 'anything:19', 'anything:26', 'anything:41', 'menu', 'choices:2', 'choices:33', 'choices:81', 'mission', 'duel', 'offline', 'picture'];
+const CASES = [...PLANES.map((id, k) => `fly:${id}:${MAPS[k % 3]}`), 'anything:3', 'anything:19', 'anything:26', 'anything:41', 'fingers:1', 'fingers:2', 'fingers:3', 'menu', 'choices:2', 'choices:33', 'choices:81', 'mission', 'duel', 'offline', 'picture'];
 const which = process.argv[2];
 if (!which) { // each in its own process: the modules of a page live as long as it does
   const left = [...CASES]; let failed = 0;
@@ -108,6 +108,27 @@ if (kind === 'anything') {
     }
   } catch (e) { console.log(`seed ${s0}, ${id} over ${map}${extra}, the last steps: ${did.slice(-14).join(' | ')}`); throw e; }
   pass(`${id} over ${map}${extra}, ${did.length} steps${page.left.length ? `, left with ${did.at(-1)}` : ''}`);
+}
+
+if (kind === 'fingers') {
+  // a phone in the hands of a player with up to three fingers anywhere on the controls, turned upright and back now and then
+  let seed = +a; const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, pick = (l) => l[Math.floor(rnd() * l.length)], SEC = +(b || 45);
+  for (let k = 0; k < 2; k++) rnd();
+  const id = process.env.AC || pick(PLANES), map = process.env.MAP || pick(MAPS), phone = pick(['android', 'iphone']), did = [], down = new Map();
+  const page = await start(`map=${map}&aircraft=${id}`, { files: await glb(id), phone, store: rnd() < 0.5 ? seen : {} });
+  const nodes = () => page.document.body.querySelectorAll('div, button, canvas').filter((x) => !AWAY.test(x.textContent) || x.children.length > 3);
+  try {
+    for (let t = 0; t < SEC && !page.left.length; t += 0.3) {
+      const r = rnd(), n = 1 + Math.floor(rnd() * 3);
+      if (r < 0.3 && !down.has(n)) { const at = [pick(nodes()), rnd() * 844, rnd() * 390]; down.set(n, at); did.push(`finger ${n} on ${at[0].className || at[0].tagName}`); page.finger(n, at[0], 'down', at[1], at[2]); }
+      else if (r < 0.6 && down.size) { const [k, at] = pick([...down]); at[1] += (rnd() - 0.5) * 200; at[2] += (rnd() - 0.5) * 200; did.push(`${k} moves`); page.finger(k, at[0], 'move', at[1], at[2]); }
+      else if (r < 0.8 && down.size) { const [k, at] = pick([...down]); down.delete(k); did.push(`${k} up`); page.finger(k, at[0], rnd() < 0.1 ? 'cancel' : 'up', at[1], at[2]); }
+      else if (r < 0.95) { const l = page.buttons().filter((x) => !AWAY.test(x.textContent)); if (l.length) { const x = pick(l); did.push(`"${x.textContent.slice(0, 30) || x.className}"`); page.finger(1, x, 'down'); page.finger(1, x, 'up'); x.click(); } }
+      else { const [w, h] = globalThis.innerWidth > globalThis.innerHeight ? [390, 844] : [844, 390]; did.push(`turned to ${w}x${h}`); page.window.innerWidth = globalThis.innerWidth = w; page.window.innerHeight = globalThis.innerHeight = h; for (const e of ['orientationchange', 'resize']) page.window.dispatchEvent(new Ev(e, { bubbles: false })); }
+      await page.fly(0.3); look(page, did.at(-1));
+    }
+  } catch (e) { console.log(`seed ${a}, ${id} over ${map}, ${phone}, the last steps: ${did.slice(-14).join(' | ')}`); throw e; }
+  pass(`${id} over ${map}, ${phone}, ${did.length} steps${page.left.length ? `, left with ${did.at(-1)}` : ''}`);
 }
 
 if (kind === 'menu') {

@@ -104,16 +104,19 @@ export function boxGlb(contacts) {
 }
 
 // ---------------------------------------------------------------- the page
+const AGENT = { '': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/153.0.0.0', android: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' };
 /** Opens the page (one a process: its modules live as long as the page does). */
-export async function openPage(search = '', { store = {}, session = {}, files = {} } = {}) {
+export async function openPage(search = '', { store = {}, session = {}, files = {}, phone = '' } = {}) {   // phone: 'android' | 'iphone'
   readMarkup();
-  const { window: w, document: d } = setupPage({ search, store }), frames = [], tab = new Map(Object.entries(session)), left = [];
+  const { window: w, document: d } = setupPage({ search, store, coarse: !!phone }), frames = [], tab = new Map(Object.entries(session)), left = [];
   globalThis.sessionStorage = w.sessionStorage = { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, String(v)), removeItem: (k) => tab.delete(k) };
   Object.assign(globalThis.location, { replace: (u) => left.push(String(u)), assign: (u) => left.push(String(u)), reload: () => left.push('reload') });
   w.history = globalThis.history = { state: null, replaceState(s, _, u) { this.state = s; if (u) { globalThis.location.search = new URL(u, `${HOST}/`).search; } }, pushState(s) { this.state = s; }, back() {} };
   globalThis.requestAnimationFrame = w.requestAnimationFrame = (f) => { frames.push(f); return frames.length; }; globalThis.cancelAnimationFrame = w.cancelAnimationFrame = () => {};
-  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/153.0.0.0', platform: 'Linux x86_64', language: 'tr', languages: ['tr'], hardwareConcurrency: 8, deviceMemory: 8, maxTouchPoints: 0, onLine: true, userActivation: { hasBeenActive: true }, getGamepads: () => [], sendBeacon: () => true }, configurable: true, writable: true });
-  w.AudioContext = globalThis.AudioContext; globalThis.screen = w.screen = { width: 1280, height: 720 }; globalThis.self = globalThis; w.devicePixelRatio = globalThis.devicePixelRatio = 1; globalThis.innerWidth = 1280; globalThis.innerHeight = 720; w.focus = () => {};
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: AGENT[phone], platform: phone === 'iphone' ? 'iPhone' : 'Linux x86_64', language: 'tr', languages: ['tr'], hardwareConcurrency: 8, ...(phone !== 'iphone' && { deviceMemory: 8 }), maxTouchPoints: phone ? 5 : 0, onLine: true, userActivation: { hasBeenActive: true }, getGamepads: () => [], sendBeacon: () => true }, configurable: true, writable: true });
+  w.AudioContext = globalThis.AudioContext; globalThis.self = globalThis; w.devicePixelRatio = globalThis.devicePixelRatio = phone ? 3 : 1;
+  const [W, H] = phone ? [844, 390] : [1280, 720]; globalThis.screen = w.screen = { width: W, height: H }; w.innerWidth = globalThis.innerWidth = W; w.innerHeight = globalThis.innerHeight = H; if (phone) { w.ontouchstart = null; } w.focus = () => {};
   for (const id of ['app', 'hud', 'ui']) { const e = d.createElement('div'); e.id = id; d.body.appendChild(e); }
   d.getElementById = (id) => { const find = (n) => { for (const c of n.children) { if (c.id === id) return c; const r = find(c); if (r) return r; } return null; }; return find(d.body); };
   d.createDocumentFragment = () => new SmallNode('#fragment'); d.exitPointerLock = () => {}; d.fonts = { ready: Promise.resolve(), load: async () => [], check: () => true };
@@ -144,6 +147,8 @@ export async function openPage(search = '', { store = {}, session = {}, files = 
     /** The open modal <dialog>: nothing outside of it can be pressed. */
     get modal() { return d.body.querySelectorAll('dialog').filter((x) => x.open && x.modal).at(-1); },
     buttons: () => (page.modal || d.body).querySelectorAll('button').filter((b) => !b.disabled),
+    /** A finger on a node: `finger(id, node, 'down' | 'move' | 'up' | 'cancel', x, y)`. */
+    finger(id, node, what, x = 0, y = 0) { node.dispatchEvent(new Ev(`pointer${what}`, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, offsetX: x, offsetY: y, button: what === 'move' ? -1 : 0, buttons: what === 'up' ? 0 : 1, width: 20, height: 20, pressure: 0.5 })); },
     find: (text) => page.buttons().find((b) => b.textContent.includes(text)),
   };
   page.module = import('../src/app/main.js');
