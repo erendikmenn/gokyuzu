@@ -19,7 +19,7 @@ export const DIR = 'assets/missions/air/';
 export const PAINTS = {
   f16: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] }, gr: { nation: 'gr', marks: ['blue-white-blue roundels', 'blue-white-blue fin flash'] } },
   f4: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] } },
-  a320neo: { plain: { nation: '', marks: ['registration TC-İRT'] } },
+  a320neo: { plain: { nation: '', marks: ['registration TC-KUŞ'] } },
   prop: { plain: { nation: '', marks: ['registration TC-GÖK'] } },
   uav: { plain: { nation: '', marks: [] } },
   cruise: { target: { nation: '', marks: ['orange target bands'] } },

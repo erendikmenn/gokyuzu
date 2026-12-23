@@ -83,11 +83,11 @@ export function addSystems(P) {
     // the way: through the ring that shows the line, along the line, over the point; again from far out when it did not count
     const line = (m, up = 0) => ({ x: d.x - nx * m - nz * st.off[0] * d.half * 0.4, z: d.z - nz * m + nx * st.off[0] * d.half * 0.4, h, y: y + up }), n = o.gates?.length || 0;
     if (!st.way || st.way.s > st.wayEnd + V * 1.5 || Math.abs(st.way.off) > V * 5) {
-      const legs = []; if (st.way) { st.missed = (st.missed || 0) + 1; legs.push(line(9000)); } else if (n) { const g = o.gates[o.index || 0] || o.gates[n - 1]; legs.push({ x: g.x, z: g.z, h, y: g.y }); } else if (Math.abs(side) > 400 && ahead > 4500) legs.push(line(ahead * 0.5));
+      const legs = []; if (st.way) { st.missed = (st.missed || 0) + 1; legs.push(line(9000)); } else if ((o.index || 0) < n) for (const g of o.gates.slice(o.index || 0)) legs.push({ x: g.x, z: g.z, h: g.nx == null ? h : bearing(0, 0, g.nx, g.nz), y: g.y }); else if (Math.abs(side) > 400 && ahead > 4500) legs.push(line(ahead * 0.5));
       legs.push(line(Math.min(2500, Math.max(300, ahead * 0.4))), line(0), line(-V * 14)); st.way = route(w, legs, radius(kt0, skill(T) ? 60 : 45)); st.wayEnd = st.way.marks[legs.length - 2];
     }
     let kt = kt0; if (d.due != null) { const left = d.due - w.rt.debug().t, go = st.wayEnd - st.way.s; if (left > 1.5 && go > 0) kt = clamp(w.kt * go / left / V, 200, 430); }
-    follow(w, st.way, { kt, low: 60, bank: 60, noAb: true }, dt); void bearing; void wrap; void wing; void near;
+    follow(w, st.way, { kt, low: 60, bank: 60, noAb: true }, dt); void wrap; void wing; void near;
   };
   const skill = (T) => T.skill.soft >= 1;
   P.more.depart = (T, w, o, dt) => {
@@ -187,7 +187,12 @@ export function addSystems(P) {
     joinUp(T, w, F.at((back ? -back : 0) + (back ? 0 : mid(A, 0)), mid(L, 1), mid(U, 2)), c.vel, dt);
     if (d > 9000) T.out.lever = 1;
   };
-  P.more['air-find'] = beside; P.more['air-place'] = beside;
+  P.more['air-find'] = beside; P.more['air-place'] = beside; P.more['air-stay'] = beside;
+  // home: turned towards the base; with `land` on over the field, wheels up
+  P.more['air-home'] = (T, w, o, dt) => {
+    const h = o.target; if (!h) return T.level(w, dt); const d = Math.hypot(h.x - w.x, h.z - w.z);
+    T.wing(w, { hdg: T.bearing(w.x, w.z, h.x, h.z), gamma: T.clamp(Math.atan2(h.y + 100 - w.y, Math.max(1500, d * 0.8)) / D, -9, 10), kt: d > 15000 ? 450 : 330, low: 250, bank: 50 }, dt);
+  };
   P.more['air-rock'] = (T, w, o, dt) => {
     const c = craftOf(w, o, T), { st } = T; if (!c) return T.level(w, dt);
     const F = frame(c), l = o.def.follow ? 420 : 130, ahead = (w.x - c.pos.x) * F.fx + (w.z - c.pos.z) * F.fz, R = st.rockAt === o ? st.rk : (st.rockAt = o, st.rk = { to: 1 });

@@ -74,12 +74,20 @@ for p in list(out):
     if p['node'] == 'f4_lod': c = pos.mean(1); hit |= (np.abs(c[:, 0]) < .3) & (c[:, 1] > 1.5) & (np.ptp(pos, 1).max(1) < .35) & (c[:, 2] > 4) & (c[:, 2] < 6.4)   # (the probes before the fin)
     print(p['node'], 'shared', hit.sum())
     if hit.any(): out.append({**p, 'idx': p['idx'][hit], 'mat': 'plain'}); p['idx'] = p['idx'][~hit]
+# the wells of the wheels are cream inside and have no doors here: with the wheels up they take the grey around them
+WELL = [np.array(b) for b in ((-3.0, -1.2, .7, 2.3), (1.2, 3.0, .7, 2.3), (-.45, .45, -7.0, -5.0))]
+for p in list(out):
+    if p['mat'] != 'skin_lod' or p['node'] != 'f4_lod': continue
+    q = p['pos'][p['idx']]; c = q.mean(1); n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12; u = p['uv'][p['idx']].mean(1) % 1 * S
+    t = rgb[np.clip(u[:, 1].astype(int), 0, S - 1), np.clip(u[:, 0].astype(int), 0, S - 1)]
+    hit = (n[:, 1] < -.3) & (t[:, 0] - t[:, 2] > .03) & np.any([(c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) for b in WELL], 0) & (c[:, 1] < .1) & ~MARK[np.clip(u[:, 1].astype(int), 0, S - 1), np.clip(u[:, 0].astype(int), 0, S - 1)]
+    print('wells', hit.sum()); out.append({**p, 'idx': p['idx'][hit], 'mat': 'well'}); p['idx'] = p['idx'][~hit]
 # a free strip for the plain colours (8 squares of 16 in a row)
 from scipy.ndimage import binary_dilation, uniform_filter
 u = uniform_filter((~binary_dilation(C, iterations=4)).astype(np.float32), (20, 136), mode='constant'); y, x = np.argwhere(u > .9999)[0]
 at = A.Atlas(S, (int(x) - 64, int(y) - 8)); at.rgb = rgb; at._orm(0, 0, S, S, .5, 0); A.SW = 16
 moved = {'skin_lod': (np.zeros(2), np.ones(2)), 'gear': (np.zeros(2), np.ones(2))}
-colour = lambda m: {'canopy_glass': (np.array([.03, .034, .036]), .12, .3), 'plain': (np.array([.36, .39, .42]), .5, 0)}.get(m)
+colour = lambda m: {'canopy_glass': (np.array([.03, .034, .036]), .12, .3), 'plain': (np.array([.36, .39, .42]), .5, 0), 'well': (np.array([.112, .130, .153]), .5, 0)}.get(m)
 body = A.bake(at, [p for p in out if p['mat'] not in ('gear', 'lamp_lens')], moved, colour); gear = A.bake(at, [p for p in out if p['mat'] in ('gear', 'lamp_lens')], moved, colour)
 A.save(str(W / 'out_f4'), body, gear, None, at.orm)
 Image.fromarray((np.clip(at.rgb, 0, 1) * 255 + .5).astype(np.uint8)).save(W / 'out_f4-tr_rgb.png')

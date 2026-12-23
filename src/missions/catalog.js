@@ -45,7 +45,7 @@ function ggApproach(d, eastbound) {
 
 // ------------------------------------------------------------------------------------------------------------ missions
 // Every mission: id, title, aircraft, minutes (typical), level (1–3), teaches, brief (1–3 sentences), goal (one line),
-// params (defaults) → build(p) → { start, objectives, failures, limit, manual (no autopilot), score, stars, route? },
+// params (defaults) → build(p) → { start, objectives, failures, limit, manual (no autopilot, no assisted flight), autopilot: false (only no autopilot), score, stars, route? },
 // daily(r) → params, dailyNote(p).
 export const MISSIONS = [
   {

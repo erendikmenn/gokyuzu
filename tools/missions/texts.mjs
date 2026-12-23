@@ -36,13 +36,15 @@ export async function texts(map = 'tr', days = 366) {
   }
   return out;
 }
+/** A template with 8 for what is put in; one with a template inside it (the pattern ends at the inner one) is read as far as that. */
+const plain = (t) => t.replace(/\$\{[^{}]*\}/g, '8').replace(/\$\{.*$/, '').trim();
 /** What the systems and the objectives say in flight: string literals with a Turkish or a capital start next to the calls that show them. */
 export function spoken() {
   const out = [], walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith('.js') ? [`${d}/${e.name}`] : []));
   for (const f of [...walk('src/missions/systems'), 'src/missions/objectives.js', 'src/missions/runtime.js']) {
     read(f).split('\n').forEach((l, i) => {
       const code = l.replace(/^\s*(\/\/|\*|\/\*).*$/, '').replace(/\s\/\/ .*$/, '');
-      for (const m of code.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) { const t = (m[1] ?? m[2]).replace(/\\'/g, '\''); if (/[A-ZÇĞİÖŞÜ][\p{L}]{2,}.* |[çğıöşü]/u.test(t) && !/^<svg|#define|\b(attribute|varying|uniform) /.test(t) && !/^[\w./-]+$/.test(t) && !/[{};]\s*$|=>|var\(|^\.|rgba|px/.test(t)) out.push({ id: `${f}:${i + 1}`, kind: 'line', text: t.replace(/\$\{[^}]*\}/g, '8') }); }
+      for (const m of code.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) { const t = (m[1] ?? m[2]).replace(/\\'/g, '\''); if (/[A-ZÇĞİÖŞÜ][\p{L}]{2,}.* |[çğıöşü]/u.test(t) && !/^<svg|#define|\b(attribute|varying|uniform) /.test(t) && !/^[\w./-]+$/.test(t) && !/[{};]\s*$|=>|var\(|^\.|rgba|px/.test(t)) out.push({ id: `${f}:${i + 1}`, kind: 'line', text: plain(t) }); }
     });
   }
   return out;
