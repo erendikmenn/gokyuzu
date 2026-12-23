@@ -154,9 +154,10 @@ export function hold(f, inp, pitch, bank) {
 
 /**
  * Along a line of points [{ x, z, y }] at `kt`: aims `look` m ahead on it, banks up to `maxBank`, climbs and descends to the
- * line's height (with the assisted flight, 33°: it allows 35). A point may have a `kt` of its own, flown toward it. `lag` s: the hands follow late (a beginner), `weave` m: he sways about the line. → steer(f, inp), .left m
+ * line's height (with the assisted flight, 33°: it allows 35). A point may have a `kt` of its own, flown toward it. `lag` s: the hands follow late (a beginner), `weave` m: he sways about the line,
+ * `drift` kt: he lets the speed wander. → steer(f, inp), .left m
  */
-export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null, up = 25, down = 15, lag = 0, weave = 0 } = {}) {
+export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null, up = 25, down = 15, lag = 0, weave = 0, drift = 0 } = {}) {
   let k = 0, pitch = 0, roll = 0, time = 0;
   const steer = (f, inp) => {
     const { x, z } = f.position, most = maxBank ?? (f.assist?.on ? 33 : 60); let t = 0;
@@ -177,7 +178,7 @@ export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null,
     const vs = clamp((py - f.altitude) * v / ahead, -down, up), bank = clamp(wrap180(bearing(x, z, px, pz) - trackOf(f)) * 2.4, -most, most);
     const wantP = clamp((vs - f.verticalSpeed) * 0.07 + (Math.abs(f.roll) > 20 ? 0.12 * (1 / Math.max(0.35, Math.cos(f.roll * DEG)) - 1) : 0), -0.6, 0.9), wantR = clamp((bank - f.roll) * 0.02, -0.5, 0.5), g = lag > 0 ? 1 - Math.exp(-1 / 60 / lag) : 1;
     pitch += (wantP - pitch) * g; roll += (wantR - roll) * g;
-    inp.pitch = pitch; inp.roll = roll; inp.throttle = clamp(0.5 + ((b.kt ?? kt) - f.ias / KT) * 0.02, 0, ab ? 1 : 0.89);
+    inp.pitch = pitch; inp.roll = roll; inp.throttle = clamp(0.5 + ((b.kt ?? kt) + drift * Math.sin(time / 9) - f.ias / KT) * 0.02, 0, ab ? 1 : 0.89);
     steer.k = k;
   };
   steer.k = 0;
@@ -211,13 +212,14 @@ function pedal(spec) {
 /**
  * By hand onto a runway end: gear and flaps on the way in, the glide path and the centreline by track (so the nose stands into
  * the wind), VAPP, a flare, the nose turned straight over the runway, the brakes. `lag` s: late hands (a beginner), `off` m:
- * how high above the wanted height he starts the flare too late (negative) or too early. → steer(f, inp)
+ * how high above the wanted height he starts the flare too late (negative) or too early, `weave` m: he sways about the centreline,
+ * `feet` false: he leaves the pedals alone (as on a phone).
  */
-export function landPilot(e, { lag = 0, off = 0, kt = 260 } = {}) {
-  let pitch = 0, roll = 0, cfg = 0, down = false, att = null;
+export function landPilot(e, { lag = 0, off = 0, kt = 260, weave = 0, feet = true } = {}) {
+  let time = 0, pitch = 0, roll = 0, cfg = 0, down = false, att = null;
   const crs = e.course / DEG;
   return (f, inp) => {
-    const dx = f.position.x - e.x, dz = f.position.z - e.z, along = dx * e.dx + dz * e.dz, lat = dz * e.dx - dx * e.dz, fighter = f.spec.category === 'fighter';
+    const dx = f.position.x - e.x, dz = f.position.z - e.z, along = dx * e.dx + dz * e.dz, lat = dz * e.dx - dx * e.dz + (weave && !down ? weave * Math.sin((time += 1 / 60) / 3) : 0), fighter = f.spec.category === 'fighter';
     const v = Math.max(50, f.groundSpeed), h = f.agl, S = f.vSpeeds, land = f.spec.landingFlapIndex ?? 9;
     if (f.onGround) down = true;
     if (down) {   // rolling out (or a bounce: the same attitude is held)
@@ -236,7 +238,7 @@ export function landPilot(e, { lag = 0, off = 0, kt = 260 } = {}) {
     let vs = -v * e.gsTan + clamp((path - f.altitude + 3) * 0.15, -4, 5), trk = crs - clamp(lat * (Math.abs(lat) < 60 ? 0.12 : 0.05), -35, 35), bankMax = 25;
     if (h < FL) vs = -Math.max(fighter ? 0.9 : 0.6, h * (fighter ? 0.32 : 0.24));
     inp.yaw = 0;
-    if (h < FL * 0.6) { inp.yaw = pedal(f.spec) * clamp(wrap180(crs - f.heading) * (f.spec.fcs?.law === 'conventional' ? 0.05 : 0.16), -1, 1); bankMax = 5; }
+    if (h < FL * 0.6) { inp.yaw = (feet ? 1 : 0) * pedal(f.spec) * clamp(wrap180(crs - f.heading) * (f.spec.fcs?.law === 'conventional' ? 0.05 : 0.16), -1, 1); bankMax = 5; }
     const bank = clamp(wrap180(trk - trackOf(f)) * 2, -bankMax, bankMax), g = lag > 0 ? 1 - Math.exp(-1 / 60 / lag) : 1;
     if (h >= FL) att = f.pitch;
     const flare = att + (fighter ? 3 : 3.6) * Math.min(1, (1 - h / FL) * 1.5) + clamp((vs - f.verticalSpeed) * 1.1, -1.2, 2.5);   // (a flare is an attitude: a few degrees up, a little more or less by the sink)
