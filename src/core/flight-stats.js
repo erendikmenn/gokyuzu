@@ -25,6 +25,8 @@
 //             the last 15 s (airborne, before the impact)
 //             aa stage of the assisted approach (APP_STAGES) that was flying, 'off' = it had ended within the last 30 s; with it
 //             rd km to its runway when it was last flying (kmBucket; not for a helicopter, it lands where it is)
+//   assist    aa, rd as for a crash, while an assisted approach is flying: where the player dropped it (st=drop, the ✕) or switched
+//             assisted flight off (st=off)
 //   ap        apOff(reason): one engagement of the autopilot when it ends. why pilot | limit | stick | ground | touchdown |
 //             rollout | failure | ditch | assist | other, md hdg | nav | app | hov, sec engaged, dv / dh how far the speed (kt)
 //             and the height (ft) still were from the selected ones: b below, 0 there, 1 over, 2 far over (10 / 40 kt, 300 /
@@ -46,6 +48,7 @@ const G_MAX = 15;
 const KT = 1.943844, FT = 3.28084;
 const FUEL_OUT = 0.5;         // kg: empty (the WASM model may stop just above 0)
 const APP_WINDOW = 30;        // s: an assisted approach that ended this short before the impact is still told
+const APP_NOW = 1;            // s: the player's tap that ends it comes a few frames after it was last seen (the worker host)
 const HAND_WINDOW = 10;       // s: the player's own stick and lever
 const STICK = 0.04, LEVER = 0.03;   // what counts as use (the stick: as src/flight/assist.js, which gives way from here on)
 /** src/flight/assist.js `app.stage`, the only values that are sent (anything else: 'other'). */
@@ -178,6 +181,7 @@ export function createFlightStats() {
       if (handed) out.hn = `${sinceStick <= HAND_WINDOW ? 's' : ''}${sinceLever <= HAND_WINDOW ? 'l' : ''}${autoOn ? 'a' : ''}` || '0';
       if (appGear) out.av = 'g';
     }
+    if (type === 'assist' && sinceApp <= APP_NOW) { out.aa = appStage; if (!ctx.heli && appDist > 0) out.rd = kmBucket(appDist); }
     if (type === 'end') { let most = 0; for (const k in cams) if (cams[k] > most) { most = cams[k]; out.cam = k; } }
     if (type === 'end' && groundStart === 1 && !everFlew && waited > 0) { out.gt = Math.round(waited); out.thr = Math.min(100, Math.floor(power * 4) * 25); }
     if (type === 'crash') {

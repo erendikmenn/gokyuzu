@@ -115,10 +115,10 @@ with tempfile.TemporaryDirectory() as tmp:
     V = {**{f'v{i}': {'who': ''} for i in range(40)}, 'me': {'who': 'sen'}}
     crash, land = (lambda **q: {'t': 'crash', 'ac': 'f16', 'hn': '0', 'aa': 'final', 'rd': '0-2', **q}), (lambda **q: {'t': 'land', 'ac': 'f16', 'hn': '0', 'aa': '1', **q})
     minute = dt.timedelta(minutes=1)
-    def said(pages):
+    def said(pages, report=R.report_approach_crashes):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            R.report_approach_crashes({f's{i}': [(now + k * minute * 2 if not isinstance(q, tuple) else now + q[0] * minute, q[1] if isinstance(q, tuple) else q, vid)
+            report({f's{i}': [(now + k * minute * 2 if not isinstance(q, tuple) else now + q[0] * minute, q[1] if isinstance(q, tuple) else q, vid)
                                                  for k, q in enumerate(evs)] for i, (vid, evs) in enumerate(pages)}, V)
         return out.getvalue()
     each = lambda first, n, *evs: [(f'v{first + i}', list(evs)) for i in range(n)]
@@ -153,6 +153,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check('hover landings of the helicopter do not make the aeroplanes look good', 'motorlar çalışıyor: 6 yaklaşma, %100 düştü' in y and 'helikopter (askıda alçalma da sayılır): 34 yaklaşma, %0 düştü' in y, y)
     y = said(each(0, 6, crash(hn='sa')) + each(6, 6, land(hn='a')) + each(12, 6, land()))
     check('approaches the autopilot flew: apart', 'otopilot uçururken: 12 yaklaşma, %50 düştü' in y and 'motorlar çalışıyor: 6 yaklaşma, %0 düştü' in y, y)
+    drops = lambda pages: said(pages, R.report_approach_drops)
+    ev = lambda st, **q: {'t': 'assist', 'st': st, 'ac': 'f16', **q}
+    y = drops(each(0, 6, ev('app', via='button'), ev('drop', aa='in', rd='5-15')) + each(6, 5, ev('off', via='chip', aa='final', rd='2-5')) + each(12, 6, ev('off', via='chip')) + each(20, 4, ev('drop', aa='out', rd='15+')))
+    check('dropped approaches: the ✕ and the switch apart, with stage and distance; the switch outside an approach not', 'bırakan: 10 kişi, 10 kez · aşama: hizalanırken 6' in y and '5-15 6' in y and 'kapatan: 5 kişi, 5 kez · aşama: son yaklaşmada 5' in y and '15+' not in y and 'uzaklaşırken' not in y, y)
+    check('dropped approaches: fewer than 5 players, forged codes', not drops(each(0, 4, ev('drop', aa='in'), ev('drop', aa='in'))) and 'x<b>' not in drops(each(0, 6, ev('drop', aa='x<b>', rd='x<b>'))))
     y = said(each(0, 9, crash()) + each(20, 1, land()))
     check('one player on the other side of a share: no share', '10 yaklaşma, düşen ya da inen 5 kişiden az' in y and '%' not in y, y)
     check('nothing: one player with nine crashes, crashes without the help, our own flights', not said([('v1', [crash()] * 9)])

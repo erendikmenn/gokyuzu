@@ -615,7 +615,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
-      if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
+      if (e.off) {
+        hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
+        trackEvent('assist', { st: 'drop', ac: def && def.id });   // (the player's ✕; its stage: src/core/flight-stats.js)
+      }
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
         if (!input?.touchMode) {

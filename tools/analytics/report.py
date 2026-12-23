@@ -1085,6 +1085,7 @@ def report_assist(beacons, visitors, top):
         print('    ' + ' · '.join(f"{d} {len(v)} uçuş: kalkış {pct(sum(1 for f in v if f['ground'] and f['to']), sum(1 for f in v if f['ground']))}, pist inişi/kalkış "
                                   f"{sum(f['rw'] for f in v) / max(sum(f['to'] for f in v), 1):.2f}" for d, v in sorted(by.items(), key=lambda kv: -len(kv[1]))))
     report_approach_crashes(beacons, visitors)
+    report_approach_drops(beacons, visitors)
     report_assist_off(beacons, visitors, top)
 
 
@@ -1177,6 +1178,19 @@ def report_approach_crashes(beacons, visitors, min_people=5):
         if len({*c, *l}) >= min_people:
             x = share_of_people(c, l, min_people)
             print(f"  {name}: {len(c) + len(l)} yaklaşma, " + (f'{x} düştü' if x else f'düşen ya da inen {min_people} kişiden az'))
+
+
+def report_approach_drops(beacons, visitors, min_people=5):
+    """Assisted approaches the player ended: the ✕ (`assist` st=drop) or the whole assisted flight switched off in the middle of one
+    (st=off with `aa`): at what stage `aa` and how far from the runway `rd`. Nothing about fewer than `min_people` players."""
+    ev = [(vid, q) for _, vid, _, q in real_events(beacons, visitors, {'assist'}) if q.get('aa') and q.get('st') in ('drop', 'off')]
+    for st, name in (('drop', 'yaklaşmayı ✕ ile bırakan'), ('off', 'yaklaşırken destekli uçuşu kapatan')):
+        X = [(v, q) for v, q in ev if q['st'] == st]
+        if len({v for v, _ in X}) < min_people:
+            continue
+        line = lambda pairs: ' · '.join(f'{k} {n}' for k, n in by_people(pairs, min_people)) or '-'
+        print(f"  {name}: {len({v for v, _ in X})} kişi, {len(X)} kez · aşama: {line((v, APP_STAGES.get(q['aa'], 'diğer')) for v, q in X)}"
+              f" · piste km: {line((v, q['rd'] if q['rd'] in ('0-2', '2-5', '5-15', '15+') else 'diğer') for v, q in X if q.get('rd'))}")
 
 
 def report_assist_off(beacons, visitors, top):

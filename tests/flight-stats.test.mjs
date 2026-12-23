@@ -123,8 +123,12 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('ended more than 30 s ago: not told', !('aa' in S.fields('crash')) && !('hn' in S.fields('land')));
   go(S, 2, app('in', 9000), still); S.step(DT, air({ crashed: true }), 'chase', false, '', still);
   check('the crashed frame (the approach already gone) does not turn it into off', S.fields('crash').aa === 'in' && S.fields('crash').rd === '5-15');
+  // the player ends it (the ✕, or assisted flight switched off): the event is sent a few frames after the approach was last seen
+  const D = make(); go(D, 3, app('in', 9000), still); go(D, .1, air(), still); const d0 = D.fields('assist'); go(D, 2, air(), still);
+  check('dropped by the player: its stage and distance; 2 s later or before any approach nothing', d0.aa === 'in' && d0.rd === '5-15' && !('aa' in D.fields('assist')) && !('aa' in make().fields('assist')), JSON.stringify(d0));
+  const DH = make({ helicopter: true }); go(DH, 3, app('slow', 0), still); check('helicopter: the stage only', DH.fields('assist').aa === 'slow' && !('rd' in DH.fields('assist')));
   S.segment();
-  check('after a reset: nothing of the flight before', !('aa' in S.fields('crash')) && !('eo' in S.fields('crash')));
+  check('after a reset: nothing of the flight before', !('aa' in S.fields('assist')) && !('aa' in S.fields('crash')) && !('eo' in S.fields('crash')));
   const A = make(); go(A, 3, app('final', 3000), { ...still, throttle: 0.9 });
   check('where the lever stands when the flight starts is no use of it', A.fields('crash').hn === '0');
   const B = make(); go(B, 3, app('final', 3000, false), still); check('the assisted flight switched off: no approach', !('aa' in B.fields('crash')));
@@ -162,6 +166,10 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
     const c0 = run(3), asked = v.assist.requestApproach(world), c1 = run(4);
     if (!helicopter) st.throttle = 1;
     const c2 = run(1); v.failures.inject('engineAll'); const c3 = run(2);
+    // the ✕: the event the panel sends its `drop` with comes after the approach is gone, its stage is still told
+    const drop = []; v.on('assist', (e) => { if (e && e.type === 'approach' && e.off) drop.push(M.fields('assist')); });
+    const flying = !v.crashed && !!v.assist.app, stage = flying && v.assist.app.stage; v.assist.cancelApproach(); run(.2); run(3);
+    check(`${id}, real model: the player's ✕ is one event with its stage`, flying && drop.length === 1 && drop[0].aa === stage && (helicopter ? !('rd' in drop[0]) : !!drop[0].rd) && !('aa' in M.fields('assist')), JSON.stringify([flying, stage, drop]));
     check(`${id}, real model: engines and approach seen through the view`, !('aa' in c0) && !('eo' in c0) && asked && APP_STAGES.includes(c1.aa) && (helicopter ? !('rd' in c1) : c1.rd === '5-15') && c1.hn === '0'
       && c2.hn === (helicopter ? '0' : 'l') && !('eo' in c2) && c3.eo === 'a', JSON.stringify([c0, c1, c2, c3]));
   }
@@ -183,6 +191,8 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
     } finally { globalThis.__game = was; }
     check(`${id}, hands off to the end of the roll-out: the lever moved (${moved}×), never told as the player's`, landed && moved > 0 && landed.hn === '0' && [...seen].join() === '0', JSON.stringify([landed, moved, [...seen]]));
   }
+  check('main.js adds the flight\'s fields to the assist events, the panel tells the ✕', /for \(const t of \[[^\]]*'assist'[^\]]*\]\) setEventExtras\(t, \(\) => flightStats\.fields\(t\), 'flight'\)/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'))
+    && /if \(e\.off\) \{[^}]*trackEvent\('assist', \{ st: 'drop'/.test(readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8')));
   check('main.js hands the controls over', /flightStats\.step\(dt, fv, cameraRig\.view, simHost\.resetting, cameraRig\.mode, input\.state\)/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
   // the codes are those of the module that flies it
   const src = readFileSync(new URL('../src/flight/assist.js', import.meta.url), 'utf8');
