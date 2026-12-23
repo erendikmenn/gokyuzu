@@ -117,7 +117,9 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
   let t = 0, warned = 0, ended = 0;
   for (; t < secs && rt.phase !== 'result'; t += DT) {
     if (rt.phase === 'run') pilot(f, inp, rt, t);
-    f.step(DT, inp, world);
+    const own = rt.phase === 'run' ? rt.control(inp, DT) : inp;   // (a mission system's hand on the stick, as in src/app/main.js)
+    f.step(DT, own, world);
+    if (own !== inp) inp.throttle = own.throttle;
     if (pend) { if (f.onGround) pend.t += DT; if (pend.t >= 2.5) { const p = pend; pend = null; last = scoreLanding(p.td, { category: spec.category, ends: ENDS, bounces: p.n, profile }); done?.(last, p.td); } }
     rt.update(DT);
     if (rt.phase === 'run') {
