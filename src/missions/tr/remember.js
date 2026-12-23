@@ -165,7 +165,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTBI 08', 'LTBI 26'], target: 'LTBI 08', label: 'Eskişehir\'e in' }],
-        dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
+        dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         memory: { line: 'Uçak 10 Şubat\'ta Eskişehir\'den kalktı; yol Afyon ve Konya üzerinden Toroslara uzanıyordu.', date: '10 Şubat 1914' },
       };
     },
@@ -217,7 +217,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTAF 05', 'LTAF 23'], target: 'LTAF 05', label: 'Adana\'ya in' }],
-        dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
+        dist: p.dist, limit: 480, score: { base: 0, landing: 10 }, stars: 'landing',
         // (whoever leaves this card meets the end of the journey on one of its own, without points)
         memory: { line: 'Fethi ve Sadık Beyler 12 Şubat\'ta Tarsus\'tan Adana\'ya uçtu; yol buradan Halep\'e devam etti.', date: '12 Şubat 1914',
           after: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında, Nuri Bey 11 Mart\'ta Yafa\'da şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914' } },
@@ -259,7 +259,7 @@ const FLIGHTS = [
           { type: 'land', runways: ['LTBL 35', 'LTBL 17'], target: 'LTBL 35', label: 'Çiğli\'ye in (pist 35)' },
         ],
         route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
-        dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
+        dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
     },
@@ -278,7 +278,7 @@ const FLIGHTS = [
           { type: 'land', runways: ['LTFH 13', 'LTFH 31'], target: 'LTFH 13', label: 'Çarşamba\'ya in (pist 13)' },
         ],
         route: [{ ...VAPUR, alt: 400 }, { ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
-        dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
+        dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal Paşa, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
       };
