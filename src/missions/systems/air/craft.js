@@ -55,7 +55,7 @@ export class Craft {
     w.x = w.y = w.z = w.at = w.av = w.aa = w.g = w.climb = w.rate = w.fix = null; w.bank = w.p = 0; w.ab = true; w.hand = 1; w.floor = true;
     w.hdg = hdg; w.alt = y; w.kt = kt; w.gear = gear; w.flaps = flaps; w.land = false;
     this.rolling = on; this.course = hdg; this.deck = on ? ground : 0; this.nose = 0;
-    this.n = this.ng = 1; this.p = 0; this.push = false; this.brake = 0; this.burner = 0; this.gear = gear; this.flaps = flaps; this.smoke = 0;
+    this.n = this.ng = 1; this.p = 0; this.push = false; this.brake = 0; this.burner = 0; this.gear = gear; this.flaps = flaps; this.clm = this.T.clmax + (this.T.clflap - this.T.clmax) * flaps; this.smoke = 0;
     this.t = 0; this.alive = true; this.visible = true; this.hitT = -1; this.ground = 0; this.high = 0; this.lookT = 0; this.air = profile(y);
     const qS = 0.5 * density(y) * v * v * this.T.S, CL = this.T.mass * G / Math.max(1, qS);
     this.throttle = clamp((this.T.cd0 + this.T.k * CL * CL) * qS / thrustOf(this.T, false, y, v / soundSpeed(y)), 0.05, 1);
@@ -86,8 +86,7 @@ export class Craft {
   }
 
   /** The most g it can pull now: wing, structure, and what the pilot was asked to keep to. */
-  limitG(qS) { const T = this.T, w = this.want.g; return Math.max(0.2, Math.min(w == null ? T.g : w, T.gmax, 0.95 * this.most() * qS / (T.mass * G))); }
-  most() { return this.T.clmax + (this.T.clflap - this.T.clmax) * this.flaps; }
+  limitG(qS) { const T = this.T, w = this.want.g; return Math.max(0.2, Math.min(w == null ? T.g : w, T.gmax, 0.95 * this.clm * qS / (T.mass * G))); }
 
   /** One step of h seconds (≤ 1/30). groundAt(x, z): the terrain, looked at four times a second. */
   step(h, groundAt) {
@@ -97,11 +96,12 @@ export class Craft {
     const y = this.pos.y, V = Math.max(this.va.length(), 15), rho = density(y), M = V / soundSpeed(y), qS = 0.5 * rho * V * V * T.S;
     f.copy(this.va).multiplyScalar(1 / V);
     if (groundAt && (this.lookT -= h) <= 0) this.look(groundAt);
-    this.gear = toward(this.gear, w.gear ?? this.gear, h / T.gearT); this.flaps = toward(this.flaps, w.flaps ?? this.flaps, h * 0.12);
+    if (w.gear != null && w.gear !== this.gear) this.gear = toward(this.gear, w.gear, h / T.gearT);
+    if (w.flaps != null && w.flaps !== this.flaps) { this.flaps = toward(this.flaps, w.flaps, h * 0.12); this.clm = T.clmax + (T.clflap - T.clmax) * this.flaps; }
     if (this.rolling) return this.roll_(h, V, qS, M);
 
     // --- what it may pull and how steeply it can climb without running out of speed
-    const nLim = this.limitG(qS), slow = Math.sqrt(2 * W / (rho * T.S * this.most())) * 1.25;
+    const nLim = this.limitG(qS), slow = Math.sqrt(2 * W / (rho * T.S * this.clm)) * 1.25;
     const full = thrustOf(T, T.ab > 0 && w.ab !== false, y, M), CLn = this.n * W / qS;
     let CD = T.cd0 + T.k * CLn * CLn + this.gear * 0.02 + this.flaps * 0.035;
     if (M > T.mcr) CD += T.cdw * Math.min(1, ((M - T.mcr) / 0.2) ** 2 * (3 - 2 * Math.min(1, (M - T.mcr) / 0.2)));
@@ -200,10 +200,10 @@ export class Craft {
     const T = this.T, w = this.want, y = this.pos.y, W = T.mass * G, go = w.kt > 0 && !w.land, v0 = this.va.length();
     this.throttle += ((go ? 1 : 0.1) - this.throttle) * ease(h, T.spool * 1.5);
     this.burner = clamp(this.burner + ((go && T.ab && w.ab !== false && this.throttle > 0.85 ? 1 : 0) - this.burner) * ease(h, 0.7), 0, 1);
-    const dry = thrustOf(T, false, y, M), wet = T.ab ? thrustOf(T, true, y, M) : dry, off = Math.sqrt(2 * W / (density(y) * T.S * this.most())) * 1.13;
+    const dry = thrustOf(T, false, y, M), wet = T.ab ? thrustOf(T, true, y, M) : dry, off = Math.sqrt(2 * W / (density(y) * T.S * this.clm)) * 1.13;
     const up = go ? v0 > off * 0.88 : T.ab > 0 && v0 > off * 0.7;
     this.nose = toward(this.nose, up ? T.nose * (go ? 1 : 0.6) : 0, h * (up ? 4.5 : 3));
-    const drag = (T.cd0 + 0.045 + T.k * 0.3 + (this.nose / 10) ** 2 * 0.05) * qS * (v0 > 1 ? 1 : 0), roll = go ? 0.02 : this.nose > 1 ? 0.03 : 0.26;
+    const drag = (T.cd0 + 0.045 + T.k * 0.3 + (this.nose / 10) ** 2 * 0.05) * qS * (v0 > 1 ? 1 : 0), roll = go ? 0.02 : this.nose > 1 ? 0.14 : 0.27;
     const a = (this.throttle * dry + this.burner * (wet - dry) - drag) / T.mass - (v0 > 0.05 || go ? roll * G : 0);
     const v = go ? v0 + a * h : Math.max(0, v0 + Math.min(a, 0) * h);
     this.course += clamp(wrap180(w.hdg - this.course), -3 * h, 3 * h) * Math.min(1, v / 20);
