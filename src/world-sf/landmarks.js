@@ -228,6 +228,7 @@ function buildProxy(obj, renderer, cast) {
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
   obj.add(mesh);
+  mesh.updateMatrixWorld(true);   // (nothing else does in a StandingGroup: it would cast at the world's origin)
   PROXIES.set(obj, { mesh, sources: list });
   for (const o of list) o.castShadow = false;
   mesh.castShadow = cast;
@@ -593,7 +594,8 @@ class Landmark {
         return [p[0], (Number.isFinite(g) ? Math.max(g, def.minY ?? -Infinity) : 0) + (p[1] || 0), p[2], p[3] || 0, p[4] || 1];
       });
     }
-    // refresh already-built instanced meshes / anchored buildings
+    // refresh already-built instanced meshes / anchored buildings (one still waiting for its programs: admit)
+    this.placements = (this.placements || 0) + 1;
     this.anchorCache = new Map();
     for (const holder of this.lods || []) {
       if (!holder) continue;
@@ -652,19 +654,31 @@ class Landmark {
 
   castByProxy(obj, i) { if (i === 0 && !this.inst && PROXY.enabled) buildProxy(obj, this.ctx.renderer, true); }
 
-  applyQuality() {
-    this.lods.forEach((o, i) => {
-      if (!o) return;
-      const f = this.shadowFlags(i);
-      applyShadows(o, f.cast, f.receive);
-      if (f.cast && !PROXIES.has(o)) this.castByProxy(o, i);   // (loaded while shadows were off)
-    });
+  setShadows(o, i) {
+    const f = this.shadowFlags(i);
+    applyShadows(o, f.cast, f.receive);
+    if (f.cast && !PROXIES.has(o)) this.castByProxy(o, i);   // (loaded while shadows were off)
+  }
+  applyQuality() { this.lods.forEach((o, i) => { if (o) this.setShadows(o, i); }); }
+
+  /** An LOD that waited for its programs and textures is ready. place() and applyQuality() only know the ready ones, so
+   *  what they did meanwhile is done for it now (`was`: as it was when it was built). */
+  admit(obj, i, was) {
+    if (this.placements !== was.placements) {
+      if (obj.userData.instanced) this.writeInstances(obj);
+      this.applyAnchors(obj);
+      if (this.far && this.batches(i)) for (const m of this.far) this.ctx.farBatch.refresh(m);
+    }
+    const f = this.shadowFlags(i);
+    if (f.cast !== was.cast || f.receive !== was.receive) this.setShadows(obj, i);
+    this.lods[i] = obj;
   }
 
   load(i) {
     if (this.lods[i] || this.pending[i]) return this.pending[i] || Promise.resolve(this.lods[i]);
     if (this.retryAt[i] > performance.now()) return Promise.resolve(null);
     const url = this.def.lods[i].url;
+    let was = null;
     this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
       let obj = gltf.scene;
       if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
@@ -673,6 +687,7 @@ class Landmark {
         for (const o of px) o.removeFromParent();
       }
       const f = this.shadowFlags(i);
+      was = { ...f, placements: this.placements };
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
       else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge, this.batches(i) ? 1 : 2); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
@@ -694,7 +709,7 @@ class Landmark {
       for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
       return Promise.all(wait).then(() => obj);
     }).then((obj) => {
-      if (obj) this.lods[i] = obj;
+      if (obj) this.admit(obj, i, was);
       return obj;
     }).catch((e) => {
       if (isNetworkError(e)) {   // connection lost: coarser/other LODs stay on screen, this one is requested again later
