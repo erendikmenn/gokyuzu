@@ -81,6 +81,14 @@ assert.ok(feel['a320neo storm'].hi - 1 > 1 && feel['a320neo storm'].lo > -1 && f
     m.reset(at, world); w = speed(); assert.equal(w, 0, 'a reset without the clouds'); m.step(1 / 60, s, world); m.command('autopilot'); worst = 0; go(1, 60); assert.ok(w > 0 && worst < 1.2 && m.autopilot.on, `${id}: ${worst.toFixed(2)} m/s in one frame`);
   }
 }
+{ // a microburst at approach speed: the air sinks under it, the thrust stays on (the autopilot's speed was a guess that took the sinking air for a dive) and
+  // the fighters' autopilot does not let go at the stall
+  for (const id of ['f16', 'f22', 'f4']) for (const c of cells.filter((q) => q.kind === 'storm').slice(0, 4)) {
+    const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, m = createFixedWingModel(spec, {}); field.airAt(c.x, 100, c.z, 0, {}); m.setWeather({ clouds }); m.reset({ x: c.air.burstX, z: c.air.burstZ + 5000, heading: 0, altitude: 303 }, world, { approach: true }); const s = stick(m); m.step(1 / 60, s, world); m.command('autopilot');
+    let low = 1e9, sink = 0; for (let i = 0; i < 6600; i++) { m.step(1 / 60, s, world); low = Math.min(low, m.position.y); sink = Math.min(sink, m.windAt().y); assert.ok(m.autopilot.on, `${id}: let go at ${(m.ias / KT).toFixed(0)} kt after ${(i / 60).toFixed(0)} s`); }
+    assert.ok(sink < -6 && low > 290, `${id}: down to ${low.toFixed(0)} m in air that sinks with ${-sink.toFixed(0)} m/s`);
+  }
+}
 { // away from the clouds the air is still: the flight is the one in no weather, but for the wind laws of the autopilot
   const far = createWeatherField({ kind: 'parcali', seed: 4 }), o = {}; let at = null;
   for (let i = 0; !at && i < 4000; i++) { const x = (i * 7919) % 200000 - 100000, z = (i * 6131) % 200000 - 100000; let still = true; for (let k = -2; still && k <= 14; k++) { far.airAt(x, 6000, z - k * 250, 0, o); still = o.x === 0 && o.y === 0 && o.z === 0 && o.shake === 0; } if (still) at = { x, z }; }

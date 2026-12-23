@@ -146,7 +146,7 @@ pub struct ApState {
     /// st.app: the armed end's id (an index into world.runway_ends() when searched; a route approach's end id, which a
     /// host may set >= the world's ends for an end outside it: compared with rw.id, never used as an index; a world end's id is its index, so the two agree)
     pub app: Option<usize>, pub app_rw: RunwayEnd,
-    pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
+    pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub gust: f64, pub stall_t: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
     pub route_app: bool, pub inhibit_search: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
@@ -291,7 +291,9 @@ impl FixedWing {
     fn ap_track_speed(&mut self, h: f64) {
         let ad = self.ad;
         let v = m::max2(ad.v, 30.0);
-        let acc = (self.pp.st.thrust - ad.qbar * self.s.wing_area * self.cd.cd) / self.mass - (G0 * ad.vs) / v;
+        // in the clouds' draughts: the climb through the air
+        let vs = match self.wx.as_ref().and_then(|w| w.air.as_ref()) { Some(a) => ad.vs - a.y, None => ad.vs };
+        let acc = (self.pp.st.thrust - ad.qbar * self.s.wing_area * self.cd.cd) / self.mass - (G0 * vs) / v;
         let st = &mut self.ap;
         st.tas += acc * h + (ad.v - st.tas) * m::min2(1.0, h / SPD_TAU);
         let ias = st.tas * (ad.ias / v);
@@ -320,7 +322,7 @@ impl FixedWing {
         st.ias_prev = self.ias; st.ias_rate = 0.0;
         st.tas = self.ad.v; st.v = self.ad.ias; st.v_rate = 0.0;
         st.last_lever = None;
-        st.app = None; st.phase = ApPhase::None; st.retard = false; st.search_t = 0.0;
+        st.app = None; st.phase = ApPhase::None; st.retard = false; st.search_t = 0.0; st.gust = 0.0; st.stall_t = 0.0;
         self.ap_reset_nav();
         // a route with a leg to fly: NAV, the first leg from the present position
         self.autopilot.lnav = self.route.as_ref().is_some_and(|r| r.has_active());
@@ -397,7 +399,10 @@ impl FixedWing {
         let ad = self.ad;
         let fighter = self.fighter;
         let p = self.aps;
-        if self.crashed || (!self.wow && (m::abs(ad.phi) > 50.0 * DEG || ad.theta > 30.0 * DEG || ad.theta < -25.0 * DEG || self.stalled)) { self.ap_disengage(ApReason::Limit); return; }
+        // the clouds' air: up to 3 s of a stall are a gust
+        let mut stalled = self.stalled;
+        if stalled && self.wx.as_ref().is_some_and(|w| w.air.is_some()) { self.ap.stall_t += h; stalled = self.ap.stall_t > 3.0; } else { self.ap.stall_t = 0.0; }
+        if self.crashed || (!self.wow && (m::abs(ad.phi) > 50.0 * DEG || ad.theta > 30.0 * DEG || ad.theta < -25.0 * DEG || stalled)) { self.ap_disengage(ApReason::Limit); return; }
         let phase = self.ap.phase;
         if self.wow && phase != ApPhase::Rollout && phase != ApPhase::Flare { self.ap_disengage(ApReason::Ground); return; }
         self.ap_track_speed(h);
@@ -582,7 +587,18 @@ impl FixedWing {
         let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
         if self.s.airliner { bank_cmd = self.ap_limit_cruise_turn(h, bank_cmd); }
         // The vertical controller and A/THR share the current speed limits.
-        let spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
+        let mut spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
+        // the clouds' air: a fighter near its slowest speed adds half of the wind and the gusts, 20 kt at most
+        let rough = self.wx.as_ref().and_then(|w| w.air.as_ref()).map(|a| (a.x, a.z, a.shake));
+        match rough {
+            Some((x, z, shake)) if fighter => {
+                let want = m::min2(20.0 * KT, 0.5 * m::hypot2(x, z) + 1.5 * shake);
+                let g = self.ap.gust;
+                self.ap.gust = move_toward(g, if self.ap.phase == ApPhase::Flare { 0.0 } else { want }, (if want > g { 2.0 } else { 0.3 }) * h);
+                spd += self.ap.gust * clamp((1.5 * crate::js::or(self.v_speeds.vls, 0.0) - spd) / 10.0, 0.0, 1.0);
+            }
+            _ => self.ap.gust = 0.0,
+        }
         let vs_cmd = match vs_cmd {
             Some(v) => v,
             None => {
