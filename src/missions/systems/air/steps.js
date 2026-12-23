@@ -5,6 +5,7 @@
 //   air-scramble { wait?, good, bad }         [wait s of readiness,] the alarm, off the ground; score.scramble (300) for good s or less
 //   air-point   { x, z, y, r?, h? }           there (r 2500 m) and at least y − h high; { on: m } instead: that far straight on.
 //               good s, name: a time to beat; score.point (200) · play: another sound than 'step-done'
+//   air-climb   { id, min }                   towards an aircraft, up to min m first
 //   air-find    { id, range }                 up to an aircraft
 //   air-place   { id, ahead, left, up, t, near?, gone? }   beside it: metres [from, to] in its own frame, held for t s.
 //               near: closer than this frightens them. score.place (300) for a steady hand, score.calm (200) for the distance
@@ -17,7 +18,7 @@
 //   air-duty    { max }                       a watch: the steps of the scene that was drawn (scenes.js), score.duty (1500)
 import { Vector3 } from 'three';
 import { Objective, createObjective } from '../../objectives.js';
-import { KT, band, clamp, fmtDist, fmtTime, wrap180 } from '../../util.js';
+import { KT, band, clamp, fmtDist, fmtInt, fmtTime, wrap180 } from '../../util.js';
 
 const R = { ahead: 0, left: 0, up: 0, range: 0, fx: 0, fz: 0, closure: 0 };
 /** Where the player is in the level frame of aircraft c. */
@@ -71,12 +72,25 @@ class Point extends Step {
     if (!this.target) { const b = s.hdg * Math.PI / 180; at.set(s.x + Math.sin(b) * d.on, d.y ?? s.y - 300, s.z - Math.cos(b) * d.on); this.target = at; }      // (from where he is now: steps are reset together)
     const away = Math.hypot(at.x - s.x, at.z - s.z), low = at.y - s.y;
     const k = Math.round(away / (away > 9950 ? 1000 : 100)) * 100 + clamp(Math.ceil(low / 100), 0, 99);
-    this.show(k, () => (low > (d.h ?? 150) ? `${fmtDist(away)} · ${ten(low / 0.3048 / 10) * 10} ft daha tırman` : fmtDist(away)));
+    // (inside the circle he flies with the 35° of bank the assisted flight allows: he would go round it for ever)
+    const b = wrap180(Math.atan2(at.x - s.x, s.z - at.z) * 180 / Math.PI - s.hdg) * Math.PI / 180, turn = s.gs * s.gs / 6.9;
+    this.wide = Math.hypot(Math.cos(b) * away, Math.abs(Math.sin(b)) * away - turn) < turn - (d.r ?? 2500) * 0.8;
+    this.show(this.wide ? (s.gs > 175 ? -1 : -2) - k : k, () => (this.wide ? (s.gs > 175 ? 'Yavaşla, dar dön' : 'Düz uç, sonra dön') : low > (d.h ?? 150) ? `${fmtInt(ten(low / 0.3048 / 10) * 10)} ft tırman` : fmtDist(away)));
     if (away >= (d.r ?? 2500) || low >= (d.h ?? 150)) return;
     const P = d.good ? (this.sc.point ?? 200) * band(this.t, d.good, d.good * 2) : 0;
     if (d.good) this.parts = [[d.name, fmtTime(this.t), Math.round(P)]];
     this.air.play(d.play || 'step-done');
     this.done(P);
+  }
+}
+
+class Climb extends Step {
+  get showDv() { return true; }
+  fly(s) {
+    const c = this.craft(); if (!c) return;
+    this.target = c.pos; const ft = Math.round(s.y / 0.3048 / 50) * 50, to = Math.round(this.def.min / 0.3048 / 10) * 10;
+    this.show(ft, () => `${fmtInt(ft)} / ${fmtInt(to)} ft`);
+    if (s.y >= this.def.min) this.done(0);
   }
 }
 
@@ -86,7 +100,7 @@ class Find extends Step {
     const c = this.craft(); if (!c) return;
     beside(c, p); this.target = c.pos;
     const kt = Math.round(R.closure / KT / 10) * 10, fast = hot(this.def.range * 0.4);
-    this.show(Math.round(R.range / (R.range > 9950 ? 1000 : 100)) * 1000 + kt + (fast ? 0.5 : 0), () => `${fmtDist(R.range)} · ${fast ? 'yavaşla' : kt > 0 ? `kapanma ${kt} kt` : 'uzaklaşıyor'}`);
+    this.show(fast ? 'v' : kt, () => (fast ? 'Yavaşla' : kt > 0 ? `Kapanma ${kt} kt` : 'Uzaklaşıyor'));
     if (R.range < this.def.range) { this.air.play('step-done'); this.done(0); }
   }
 }
@@ -138,7 +152,7 @@ class Rock extends Step {
       this.done(P); return;
     }
     const seen = R.range < 1000 && R.ahead > -80;
-    if (!seen) { this.n = 0; this.show('far', () => (R.range >= 1000 ? 'Yaklaş: seni görmüyorlar' : 'Öne geç: seni görmüyorlar')); return; }
+    if (!seen) { this.n = 0; this.show('far', () => (R.range >= 1000 ? 'Yaklaş: görmüyorlar' : 'Öne geç: görmüyorlar')); return; }
     const side = s.roll > SWING ? 1 : s.roll < -SWING ? -1 : 0;
     if (side && side !== this.side) { this.n = this.t - this.last < 4 ? this.n + 1 : 1; this.last = this.t; this.side = side; }
     else if (this.t - this.last > 5) { this.n = 0; this.side = 0; }
@@ -158,7 +172,7 @@ class Lead extends Step {
     this.told -= s.dt;
     if (R.range > 3500) { this.far += s.dt; if (this.told <= 0) { this.told = 9; this.say('Yavaşla: arkada kalıyorlar'); } }
     if (R.range > 9000) { this.fail('Uçak seni gözden kaybetti', 'lost'); return; }
-    this.show(Math.round(away / 100) * 1000 + Math.round(R.range / 100), () => `${fmtDist(away)} · uçak ${fmtDist(R.range)} ${R.ahead > 0 ? 'arkanda' : 'önünde'}`);
+    this.show((R.ahead > 0 ? 1 : -1) * Math.round(R.range / (R.range > 995 ? 100 : 10)), () => `${fmtDist(R.range)} ${R.ahead > 0 ? 'arkanda' : 'önünde'}`);
     if (away > d.r) return;
     const P = (this.sc.lead ?? 300) * band(this.far, 2, 40);
     this.parts = [['Önden götürme', this.far < 2 ? 'hep arkandaydı' : `${Math.round(this.far)} sn geride kaldı`, Math.round(P)]];
@@ -176,7 +190,7 @@ class Overfly extends Step {
     const e = this.e, dx = s.x - e.x, dz = s.z - e.z, along = dx * e.dx + dz * e.dz, off = Math.abs(dx * -e.dz + dz * e.dx), f = this.air.flight(), gear = Number(f && f.gear) || 0, h = s.y - e.elevation;
     this.told -= s.dt;
     if (gear > 0.9 && !this.shown && Math.hypot(dx, dz) < 9000) { this.shown = 1; c.brain.signal('land'); }
-    this.show(`${gear > 0.9 ? 1 : 0}${Math.round(along / 100)}`, () => (gear > 0.9 ? `Pist ${fmtDist(Math.hypot(dx, dz))}` : `Takımları indir · ${fmtDist(Math.hypot(dx, dz))}`));
+    this.show(gear > 0.9, () => (gear > 0.9 ? 'Takımlar açık' : 'Takımları indir'));
     const L = e.length || 3000;
     if (along < L * 0.15 || along > L || off > 250) return;
     if (h > 500 || gear < 0.9) { if (this.told <= 0) { this.told = 8; this.say(gear < 0.9 ? 'Takımların kapalı: indir ve pistin üstünden yeniden geç' : 'Yüksekten geçtin: 500 m\'nin altında yeniden dene'); } return; }
@@ -196,7 +210,7 @@ class Break extends Step {
     const turned = Math.abs(wrap180(s.hdg - this.h0)), side = Math.sign(R.left);
     if (!this.cross && side !== this.s0 && R.ahead > 0 && R.ahead < 1500 && turned < 120) this.cross = 1;
     this.show(`${Math.floor(turned / 5)}`, () => `Dönüş ${Math.round(turned / 5) * 5}°/90°`);
-    if ((turned < 85 && !(turned > 45 && R.range > 2000)) || R.range < 350) return;      // (or simply far away already)
+    if ((turned < 85 && !(turned > 45 && R.range > 1200)) || R.range < 350) return;      // (or far enough away already)
     c.brain.signal('go');
     const up = s.y - this.y0, P = (this.sc.break ?? 200) * (this.cross ? 0.3 : 1) * (up > 20 ? 1 : 0.6);
     this.parts = [['Ayrılış', this.cross ? 'önünden geçtin' : up > 20 ? 'tırmanarak, temiz' : 'tırmanmadan', Math.round(P)]];
@@ -210,7 +224,7 @@ class Join extends Step {
     const c = this.craft(); if (!c) return;
     const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; this.target = c.pos;
     if (there) { this.hold += s.dt; this.air.look(c); } else this.hold = Math.max(0, this.hold - s.dt);
-    this.show(there ? `h${Math.floor(this.hold)}` : Math.round(gap / 50), () => (there ? `Kol yanında: ${Math.floor(this.hold)}/${d.t} sn` : `Düz uç · kol ${gap > 1e6 ? 'kalkıyor' : `${fmtDist(gap)} ötede`}`));
+    this.show(there ? `h${Math.floor(this.hold)}` : gap > 1e6, () => (there ? `Kol yanında: ${Math.floor(this.hold)}/${d.t} sn` : gap > 1e6 ? 'Kol kalkıyor' : 'Kol geliyor'));
     if (this.hold < d.t) return;
     this.air.play('step-done'); this.done(0);
   }
@@ -229,7 +243,7 @@ class Fuel extends Step {
         this.air.play('step-done'); this.done(F + H); return;
       }
       if (y.active) { this.show('load', () => 'Tanker çağrılıyor'); return; }
-      this.show('call', () => (this.called > 1 ? 'Tankeri yeniden çağır (F2)' : 'Tanker çağrılıyor'));
+      this.show('call', () => (this.called > 1 ? 'Yeniden çağır: F2' : 'Tanker çağrılıyor'));
       if (!this.called && (this.wait -= s.dt) <= 0) { this.called = 1; y.call(); }
       return;
     }
@@ -268,9 +282,9 @@ class Duty extends Step {
   onLanding(...a) { this.cur.onLanding(...a); }
 }
 
-export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-find': Find, 'air-place': Place, 'air-rock': Rock, 'air-lead': Lead, 'air-overfly': Overfly, 'air-break': Break, 'air-join': Join, 'air-fuel': Fuel, 'air-duty': Duty };
+export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-climb': Climb, 'air-find': Find, 'air-place': Place, 'air-rock': Rock, 'air-lead': Lead, 'air-overfly': Overfly, 'air-break': Break, 'air-join': Join, 'air-fuel': Fuel, 'air-duty': Duty };
 export const objectiveMax = {
-  'air-scramble': (o, sc) => sc.scramble ?? 300, 'air-point': (o, sc) => (o.good ? sc.point ?? 200 : 0), 'air-find': () => 0, 'air-join': () => 0,
+  'air-scramble': (o, sc) => sc.scramble ?? 300, 'air-point': (o, sc) => (o.good ? sc.point ?? 200 : 0), 'air-climb': () => 0, 'air-find': () => 0, 'air-join': () => 0,
   'air-place': (o, sc) => (sc.place ?? 300) + (sc.calm ?? 200), 'air-rock': (o, sc) => sc.signal ?? 200, 'air-lead': (o, sc) => sc.lead ?? 300,
   'air-overfly': (o, sc) => sc.pass ?? 200, 'air-break': (o, sc) => sc.break ?? 200, 'air-fuel': (o, sc) => (sc.fuel ?? 400) + (sc.hand ?? 300), 'air-duty': (o, sc) => sc.duty ?? 1500,
 };

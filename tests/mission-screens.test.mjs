@@ -252,6 +252,15 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   check('elsewhere a crash into the water is one', h.rt.claimCrash({ crashReason: 'Suya çarptı' }) === false);
 }
 
+// ---- what is said under a sentence about the dead ----------------------------------------------------------------------------------------------
+{
+  const kept = localStorage.getItem('gokyuzu.streak');
+  const card = async (memory) => { localStorage.removeItem('gokyuzu.streak'); const g = await open('sf', 'climb', { search: '' }); if (memory) g.rt.mission.memory = memory; g.rt.begin(); g.frame(); g.key('Enter'); g.frame(); fly(g); toResult(g); return { streak: g.text('.gkr-line.st') || '', line: g.text('.gkq-memory .gkq-line') || '' }; };
+  const plain = await card(), feast = await card({ line: 'Bayram', date: '19 Mayıs 1919' }), still = await card({ line: 'Yas', date: '27 Şubat 1914', still: true });
+  check('the streak: on a mission\'s card and on a holiday\'s, not under a sentence about the dead', /gün seri/.test(plain.streak) && /gün seri/.test(feast.streak) && still.line === 'Yas' && !still.streak, JSON.stringify([plain, feast, still]));
+  if (kept) localStorage.setItem('gokyuzu.streak', kept);
+}
+
 // ---- a friend's challenge ---------------------------------------------------------------------------------------------------------------------
 {
   const q = (n, day) => `?mission=climb&challenge=${n}${day ? `&daily=${day}` : ''}`;

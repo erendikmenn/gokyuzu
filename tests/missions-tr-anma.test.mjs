@@ -63,6 +63,10 @@ const { from, heading, end, onFinal } = await import('../src/missions/tr/geo.js'
 const { clamp, KT } = await import('../src/missions/util.js');
 
 // ---- the flights -----------------------------------------------------------------------------------------------------
+{
+  const { MISSIONS } = await import('../src/missions/tr/remember.js');
+  check('no flares on any commemorative flight, scored or not', MISSIONS.length === 15 && MISSIONS.every((m) => buildMission(m.id).noFlares));
+}
 const HANDS = { good: {}, beginner: { lag: 0.7, weave: 150, drift: 30, land: { lag: 0.4, off: -2, weave: 22, feet: false } } };   // (late, coarse, off the line and off the speed)
 const PILOTS = createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal, heading, clamp, KT, heartLine });
 const world = trWorld({ fields: ['LTBA', 'LTBI', 'LTAF', 'LTBL', 'LTFH'] });
@@ -102,6 +106,16 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-19-mayis', 420);
   await flight('tr-sarikamis', 420, clear(330, 40));
 }
+
+// the heart is steep for a first try: a pad's soft middle, a late hand, and one who never banks past 35° all bring it to an end
+await part('tr-bogaza-kalp', async () => {
+  const id = 'tr-bogaza-kalp', soft = (v) => Math.sign(v) * (0.35 * Math.abs(v) + 0.65 * Math.abs(v) ** 3);   // (src/flight/input.js)
+  for (const [who, hands, pad, least] of [['a pad', {}, true, 3], ['a pad, late and coarse', { ...HANDS.beginner, maxBank: 58 }, true, 1], ['35° of bank and no more', { maxBank: 35 }, false, 1]]) {
+    const fly = PILOTS[id](buildMission(id), hands);
+    const r = await flyMission(id, { world, secs: 430, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (pad) { inp.pitch = soft(inp.pitch); inp.roll = soft(inp.roll); } } });
+    check(`${id}, ${who}`, r.result.ok && r.result.stars >= least, seen(r));
+  }
+});
 
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);
