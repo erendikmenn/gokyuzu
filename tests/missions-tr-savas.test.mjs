@@ -16,6 +16,7 @@ import { buildMission, useRunways } from '../src/missions/tr/catalog.js';
 import { createCombat, objectives as TYPES } from '../src/missions/systems/combat/index.js';
 import { createObjective } from '../src/missions/objectives.js';
 import { Craft } from '../src/missions/systems/air/craft.js';
+import { PAINTS, paintOf } from '../src/missions/systems/air/fleet.js';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i < 0 ? null : process.argv[i + 1]; };
 const N = Number(arg('--n')) || 40, PART = arg('--part');
@@ -136,6 +137,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     check('two against two, level 1: a first-timer wins two of three', T['kolay/acemi'].won >= 0.67);
   }
   if (!PART || PART === 'gorev') {
+    // whose marks: every aircraft of every mission on every day of a year, and everything the loading screen prepares
+    const wrong = new Set(), days = [null, ...Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10).replace(/-/g, ''))];
+    const FLAG = { tr: 'tr', red: 'tr', gr: 'gr' };      // (the exercise's red side is Turkish too)
+    for (const def of MISSIONS) for (const day of days) {
+      const m = buildMission(def.id, day), room = {}, say = (t) => wrong.add(`${def.id}: ${t}`);
+      for (const f of m.fleet) room[`${f.type} ${paintOf(f.type, f.paint)}`] = f.n;
+      for (const u of m.combat.units) {
+        const type = u.type || 'f16', paint = paintOf(type, u.paint), nation = PAINTS[type][paint].nation;
+        if (type === 'f16' || type === 'f4' ? nation !== FLAG[u.side] : nation !== '') say(`${u.id} of side ${u.side} in ${type} ${paint}`);
+        if (!(room[`${type} ${paint}`]-- > 0)) say(`${type} ${paint} is not prepared`);
+      }
+      if (m.combat.units.length > 4) say(`${m.combat.units.length} other aircraft`);
+      const greek = m.combat.units.some((u) => u.side === 'gr');
+      if (greek !== def.id.startsWith('tr-ege-')) say('Greek aircraft belong over the Aegean only');
+    }
+    check('Greek aircraft carry Greek marks, Turkish ones Turkish marks, the rest none; all are prepared, four at most, on every day of a year', wrong.size === 0, [...wrong].join(' · '));
     for (const def of MISSIONS.filter((m) => /^tr-(ege|kartal)-/.test(m.id))) {   // (the lesson, the low targets and the unmanned aircraft: missions-tr-savas-ucus.test.mjs)
       const res = {};
       for (const hands of ['acemi', 'normal']) {
