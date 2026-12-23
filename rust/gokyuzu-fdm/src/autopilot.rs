@@ -480,11 +480,13 @@ impl FixedWing {
             self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);   // keep a safe speed
             self.emit(Ev::Nav, NavEv::End as u16, &[]);
         }
-        if (self.autopilot.lnav || (self.s.airliner && self.ap.app.is_some())) && !captured && m::abs(inp.roll) > 0.3 {
+        if (self.autopilot.lnav || self.ap.app.is_some()) && !captured && m::abs(inp.roll) > 0.3 {
             // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
             self.autopilot.lnav = false; nav_ok = false; self.autopilot.heading = wrap360(ad.psi / DEG);
             self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);
-            if self.ap.route_app || self.s.airliner { self.ap_disarm_approach(); }
+            let armed = self.ap.app.is_some();
+            if armed || self.ap.route_app || self.s.airliner { self.ap_disarm_approach(); }
+            if armed { self.ap.inhibit_search = true; }   // (a fighter's too: with the gear down the search would find the same runway again)
             self.emit(Ev::Nav, NavEv::Hdg as u16, &[]);
         }
         if nav_ok {

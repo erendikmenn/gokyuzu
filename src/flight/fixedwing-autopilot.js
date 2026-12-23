@@ -435,10 +435,12 @@ export function createAutopilot(m) {
       A.lnav = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);   // keep a safe speed
       m._emit('nav', { type: 'end' });
     }
-    if ((A.lnav || (spec.category === 'airliner' && st.app)) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
+    if ((A.lnav || st.app) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
       // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
       A.lnav = false; navOk = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);
-      if (st.routeApp || spec.category === 'airliner') disarmApproach();
+      const armed = !!st.app;
+      if (armed || st.routeApp || spec.category === 'airliner') disarmApproach();
+      if (armed) st.inhibitSearch = true;   // (a fighter's too: with the gear down the search would find the same runway again)
       m._emit('nav', { type: 'hdg' });
     }
     if (navOk) {
