@@ -87,7 +87,7 @@ export function createPeopleView(o, mats) {
     // (finer ground under them as one comes near: one house a frame)
     let n = 0, moved = false;
     upd.push(() => { if (!used.length) return; const h = used[n], y = env.groundAt(site.x + h.x, site.z + h.z) - site.y; if (Math.abs(y - h.y) > 0.15) { h.y = y; moved = true; } if (++n === used.length) { n = 0; if (moved) { moved = false; ims.forEach((im, k) => set(im, kinds[k])); lay(); } } });
-    const pf = createPuffs({ n: light ? 24 : 60, life: 16, rise: 26, s0: 0.7, s1: 7, near: 6, lean: 0.75, dense: 0.34, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 9))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
+    const pf = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, s0: 0.8, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 5))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
     group.add(pf.mesh);
     return pf;
   }
