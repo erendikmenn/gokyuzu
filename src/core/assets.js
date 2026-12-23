@@ -237,7 +237,8 @@ export async function assetData(path, as = 'arrayBuffer', init) {
   return fetchWithRetry(assetUrl(path), init, (r) => r[as]());
 }
 
-/** Are all of these files in the browser's cache? (asks the cache alone: nothing is downloaded) */
+/** Are all of these files in the browser's cache? (asks the cache alone: nothing is downloaded. The browser logs a console
+ *  error for each one that is not, so this is for a rare question that must be exact; compare modelSeen, aircraft-lod.js) */
 export async function inCache(paths) {
   await versionsSettled();
   const has = async (path) => {

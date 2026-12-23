@@ -30,7 +30,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // flight on a slow line had arrived (trees, full atlas, full depth map): without it this start leaves it for later, too.
   if (slowLine === null) {
     const t = packs?.terrain || {}, c = packs?.city || {};
-    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_mat.webp'])];   // (low keeps the small two)
+    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_albedo.webp'])];   // (low keeps the small two)
     slowLine = !(await inCache(late.filter(Boolean).map((f) => A + f)));
   }
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
@@ -166,6 +166,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   let updateTime = 0, sweepIn = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
   const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
+    slowLine: ctx.slowLine,
     runways, landmarks, region, environment, terrain, layers,
     towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
     sunDirection: environment.sunDirection,

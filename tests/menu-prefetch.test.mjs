@@ -26,7 +26,9 @@ check('a slow line reads the small atlas', /ctx\.slowLine && encoder\) \? cp\.at
   check('full copies in the cache: all of them, or small first', both === true && one === false);
   check('the question never reaches the network', asked.filter((c) => c === 'only-if-cached').length === 4, asked.join());
   const index = src('world-sf/index.js');
-  check('asked for what comes late: trees, depth map, atlas', /slowLine === null/.test(index) && ['c.trees?.lod1', 't.depthWebp?.full', "'city/atlas/atlas_mat.webp'"].every((f) => index.includes(f)));
+  check('asked for what comes late: trees, depth map, atlas', /slowLine === null/.test(index) && ['c.trees?.lod1', 't.depthWebp?.full', "'city/atlas/atlas_albedo.webp'"].every((f) => index.includes(f)));
+  check('a line that was fast stays fast when nothing is measured', /if \(mbps == null\) return Number\(localStorage\.getItem\(LINE_KEY\)\) >= 50 \? false : null/.test(src('app/main.js')));
+  check('sounds get the same answer', /state\.slowLine = state\.world\.slowLine/.test(src('app/main.js')) && /slowLine: ctx\.slowLine/.test(index));
   check('nothing measured is not "fast"', /mbps == null \? null : mbps < 50/.test(src('app/main.js')));
 }
 // a picture that does not come in flight is asked for again later and later, and not at all when it is missing

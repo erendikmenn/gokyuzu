@@ -354,6 +354,7 @@ async function start() {
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine() });
+    state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
@@ -530,9 +531,16 @@ function lodStartWanted(def) {
  *  measured, i.e. everything came from the cache: null, createSFWorld looks whether the full copies are there).
  *  ?line=slow / ?line=fast (tests). */
 function slowLine() {
+  const LINE_KEY = 'gokyuzu.mbps';   // the last measured speed
   if (['phone', 'tablet', 'software'].includes(quality.deviceClass)) return false;   // (these have their own small files)
   const force = params.get('line'), mbps = measuredMbps();
-  return force ? force === 'slow' : mbps == null ? null : mbps < 50;
+  if (force) return force === 'slow';
+  // (a returning player on a line that was fast gets the full copies on a map not flown yet, too)
+  try {
+    if (mbps == null) return Number(localStorage.getItem(LINE_KEY)) >= 50 ? false : null;
+    localStorage.setItem(LINE_KEY, String(Math.round(mbps)));
+  } catch { /* storage unavailable */ }
+  return mbps == null ? null : mbps < 50;
 }
 
 async function buildStandIn(def, airborne) {
