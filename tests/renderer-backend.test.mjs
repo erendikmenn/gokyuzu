@@ -41,6 +41,15 @@ check('WebGL wrapper: GL context, GPU timer through the given GL timer factory, 
   be.gl() === gl && be.createGpuTimer((g) => ({ kind: 'gl', g })).g === gl && be.createGpuTimer(null) === null
   && JSON.stringify(be.devFields()) === '{"rb":"gl","dz":"l"}');
 
+// a browser that hands out a lost context, or none, at first
+{
+  const slept = [], sleep = async (ms) => { slept.push(ms); }, made = (states) => { let i = 0; return () => { const s = states[Math.min(i++, states.length - 1)]; if (s === 'throws') throw new TypeError('precision'); return { n: i, getContext: () => ({ isContextLost: () => s === 'lost' }) }; }; };
+  const now1 = await B.startRenderer(made(['ok']), { sleep }), none = slept.length;
+  const later = await B.startRenderer(made(['throws', 'lost', 'ok']), { sleep }), waits = slept.join(), never = await B.startRenderer(made(['lost']), { sleep });
+  let err = ''; try { await B.startRenderer(made(['throws']), { sleep }); } catch (e) { err = e.message; }
+  check('start: a live context at once, no wait; else a new canvas after a pause, at most four; then the renderer as it is, or its error', now1.n === 1 && none === 0 && later.n === 3 && waits === '250,500' && never.n === 4 && err === 'precision', JSON.stringify([now1.n, none, later.n, waits, never.n, err]));
+}
+
 // after state.reset() three must know the five unpack values again without asking the context (an answer costs whole frames)
 {
   const names = ['UNPACK_ROW_LENGTH', 'UNPACK_IMAGE_HEIGHT', 'UNPACK_SKIP_PIXELS', 'UNPACK_SKIP_ROWS', 'UNPACK_SKIP_IMAGES'];

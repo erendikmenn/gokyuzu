@@ -46,7 +46,7 @@ import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
-import { rendererRequest, wrapWebGL, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
+import { rendererRequest, wrapWebGL, startRenderer, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
 import { createNavMap } from '../ui/map.js';       // navigation hook: big map (J / minimap click)
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
@@ -100,9 +100,9 @@ const reversedZ = !!rzMod && rzMod.clipControlSupported();
 const maskMode = rendererKind === 'webgl' ? params.get('deckmask') : null;
 if (rzMod && !reversedZ) console.info('[app] depth=rz: EXT_clip_control missing, log depth');
 const backend = rendererKind === 'webgl'
-  ? wrapWebGL(reversedZ
+  ? wrapWebGL(await startRenderer(() => reversedZ
     ? new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, reversedDepthBuffer: true, powerPreference: 'high-performance' })
-    : new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, stencil: maskMode === '1', powerPreference: 'high-performance' }))
+    : new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, stencil: maskMode === '1', powerPreference: 'high-performance' })))
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
