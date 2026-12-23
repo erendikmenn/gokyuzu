@@ -908,8 +908,10 @@ export function createHUD(container) {
     ctx.font = F(600, 13, 1); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (let i = 0; i < nl; i++) { const y = LAB[i * 2 + 1]; if (Math.abs(y) > 19 && Math.abs(y) < h / 2 - 7) text(ctx, numStr(LAB[i * 2]), x1 - 8, y, C.fg); }
     const ap = f.autopilot;
-    if (ap && ap.on && Number.isFinite(ap.altitude)) {
-      const tft = ap.altitude * FT;
+    // (a helicopter's hold keeps a height above the ground: this tape is above the sea)
+    const target = ap && ap.on ? (ap.radar && aglM != null ? ap.altitude + num(f.altitude) - aglM : ap.altitude) : NaN;
+    if (Number.isFinite(target)) {
+      const tft = target * FT;
       const ty = clamp(-(tft - ft) * ppf, -h / 2 + 2, h / 2 - 2);
       ctx.beginPath();
       ctx.moveTo(x0 - 1, ty - 9); ctx.lineTo(x0 + 7, ty - 9); ctx.lineTo(x0 + 7, ty - 4); ctx.lineTo(x0 + 2, ty);
@@ -917,9 +919,9 @@ export function createHUD(container) {
       ctx.fillStyle = C.cyan; ctx.fill();
     }
     ctx.restore();
-    if (ap && ap.on && Number.isFinite(ap.altitude)) {
+    if (Number.isFinite(target)) {
       ctx.font = F(700, 13, 1); ctx.textAlign = 'right';
-      text(ctx, String(Math.round(ap.altitude * FT / 10) * 10), x1, top - 13, C.cyan);
+      text(ctx, String(Math.round(target * FT / 10) * 10), x1, top - 13, C.cyan);
     } else {
       ctx.font = F(650, 11, 0);
       ctx.textAlign = 'left'; text(ctx, 'İRTİFA', x0 + 2, top - 13, C.dim);
