@@ -1,10 +1,11 @@
 // The show system's objectives (src/missions/systems/show/index.js): commemorative passes, greetings, figures. No DOM, no
 // three.js (tests/missions-tr-anma.test.mjs drives them with scripted samples and with the real flight models).
 //
-//   pass    { x, z, y, hdg, half?, hmin, hmax, maxRoll?, due?, early?, late?, name }
+//   pass    { x, z, y, hdg, half?, hmin, hmax, maxRoll?, due?, early?, name, guide? }
 //           over a point along a line, wings level: within `half` m of the line (either way along it), between hmin and hmax
-//           (m MSL). `due` s after the start: be there then, from `early` s before it to `late` s after it. A pass beside the
-//           line is no failure: it says what was off, and the aircraft may come round again
+//           (m MSL). `due` s after the start: be there then, not earlier than `early` s before it; later counts. A pass beside the
+//           line is no failure: it says what was off, and the aircraft may come round again. `guide`: rings { x, z, y, r } that
+//           show the way onto the line; flown through or not, the next one comes when it is behind
 //   rock    { x, z, r, n?, deg?, hmin?, name }   the greeting: n times left and right past ± deg of bank within r m of a point
 //   depart  { climb, t }      the way out: `climb` m higher, or t s later, whatever comes first (never before 5 s)
 //   figure  { x, z, y, hdg, rings?, r? }         the heart (heart.js), its axis on hdg, along guiding rings; judged by its shape
@@ -23,23 +24,28 @@ export class Pass extends Objective {
     this.n = dirOf(def.hdg); this.p = { x: 0, y: 0, z: 0, dir: 0 };
     this.target = { x: def.x, y: def.y, z: def.z };
     this.half = def.half ?? 150; this.maxRoll = def.maxRoll ?? 20;
+    if (def.guide) this.gates = def.guide.map((g) => ({ ...g, nx: this.n.dx, nz: this.n.dz }));
     if (def.due != null && env.sys && env.sys.show) env.sys.show.over = this;   // (its time on the end card)
   }
-  start() { super.start(); this.word = -1; this.time = null; this.side = 0; }
+  start() { super.start(); this.word = -1; this.time = null; this.side = 0; this.index = 0; this.aim(); }
+  aim() { const g = (this.gates && this.gates[this.index]) || this.def; this.target.x = g.x; this.target.y = g.y; this.target.z = g.z; }
   /** What to correct, the most important thing first; a new string only when it changed. */
   tell(kind, v) {
     const w = kind * 1e5 + v;
     if (w === this.word) return;
     this.word = w;
     this.progress = kind === 0 ? 'geniş dön' : kind === 1 ? `◀ ${fmtInt(v * 10)} m` : kind === 2 ? `▶ ${fmtInt(v * 10)} m` : kind === 3 ? `▲ ${fmtInt(v * 50)} ft` : kind === 4 ? `▼ ${fmtInt(v * 50)} ft`
-      : kind === 5 ? 'kanatlar düz' : kind === 6 ? `${v} sn erken` : kind === 7 ? `${v} sn geç` : kind === 8 ? 'vaktinde' : 'hattasın';
+      : kind === 5 ? 'kanatlar düz' : kind === 6 ? `${v} sn erken` : kind === 7 ? `${v} sn geç` : kind === 8 ? 'vaktinde' : kind === 10 ? 'halkadan hatta gir' : 'hattasın';
   }
   update(s) {
     const d = this.def, n = this.n, rx = s.x - d.x, rz = s.z - d.z;
     const way = (s.x - s.px) * n.dx + (s.z - s.pz) * n.dz >= 0 ? 1 : -1;         // which way along the line he flies
     const ahead = -(rx * n.dx + rz * n.dz) * way, side = (rz * n.dx - rx * n.dz) * way;   // m to go; m right of the line
+    const G = this.gates && this.gates[this.index];
+    if (G && (s.x - G.x) * n.dx + (s.z - G.z) * n.dz > 0) { this.index++; this.aim(); }
     const roll = Math.abs(s.roll), e = d.due != null && s.gs > 20 ? Math.round(d.due - s.t - ahead / s.gs) : null;
-    if (ahead < 0) this.tell(0, 0);
+    if (G) this.tell(10, 0);
+    else if (ahead < 0) this.tell(0, 0);
     else if (Math.abs(side) > this.half * 0.5) this.tell(side > 0 ? 1 : 2, Math.round(Math.abs(side) / 10));
     else if (s.y < d.hmin) this.tell(3, Math.max(1, Math.round((d.hmin - s.y) / FT / 50)));
     else if (s.y > d.hmax) this.tell(4, Math.max(1, Math.round((s.y - d.hmax) / FT / 50)));

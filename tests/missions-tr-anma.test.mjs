@@ -3,7 +3,7 @@
 // ground (tests/tr-mission-flight.mjs), by a good pilot and by a beginner. One flight: node tests/missions-tr-anma.test.mjs kalp
 import { heartLine, judge } from '../src/missions/systems/show/heart.js';
 import { objectives } from '../src/missions/systems/show/objectives.js';
-import { missing, trWorld, flyMission, brief, pathPilot, hold, liftOff } from './tr-mission-flight.mjs';
+import { missing, trWorld, flyMission, brief, pathPilot, landPilot, liftOff, RUNWAYS } from './tr-mission-flight.mjs';
 
 const only = process.argv[2];
 let bad = 0, ran = 0;
@@ -45,6 +45,7 @@ await part('kurallar', () => {
   o = make('pass', { ...band, due: 40 }); let said = fly(o); check('pass on time: 20 s early is early', o.status === 'active' && said[0].startsWith('Erken'));
   o = make('pass', { ...band, due: 20 }); fly(o); check('pass on time: to the second', o.status === 'done' && Math.abs(o.time - 20) < 0.3 && o.progress === 'vaktinde', `${o.time} ${o.progress}`);
   o = make('pass', { ...band, due: 10 }); fly(o); check('pass on time: late still counts (the two minutes of silence)', o.status === 'done');
+  o = make('pass', { ...band, guide: [{ x: 0, y: 300, z: 1500, r: 50 }] }); const first = o.target.z; said = fly(o, { side: 100 }); check('pass: its ring is a guide, missing it says nothing', o.status === 'done' && o.index === 1 && first === 1500 && o.target.z === 0 && !said.length, said.join());
   o = make('rock', { r: 1500, n: 2 }, { rock: 300 }); fly(o, { roll: (s) => 25 * Math.sin(s.t * 1.5) }); check('rock: twice left and right near the place', o.status === 'done' && o.points > 200, `${o.points}`);
   o = make('rock', { r: 1500, n: 2 }); said = fly(o); check('rock: flown past without it: a word, not a failure', o.status === 'active' && said.length === 2, said.join(' | '));
   o = make('rock', { r: 1500, n: 2 }); fly(o, { side: 4000, roll: (s) => 25 * Math.sin(s.t * 1.5) }); check('rock: far away does not count', o.status === 'active' && o.k === 0);
@@ -52,8 +53,9 @@ await part('kurallar', () => {
 });
 
 if (missing) { console.log(`SKIP missions-tr-anma flights: ${missing}`); console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0); }
-const { buildMission, MISSIONS } = await import('../src/missions/tr/catalog.js');
-const { from, heading } = await import('../src/missions/tr/geo.js');
+const { buildMission, useRunways } = await import('../src/missions/tr/catalog.js');
+useRunways(RUNWAYS);
+const { from, heading, end, onFinal } = await import('../src/missions/tr/geo.js');
 const { clamp, KT } = await import('../src/missions/util.js');
 
 // ---- the flights -----------------------------------------------------------------------------------------------------
@@ -103,9 +105,9 @@ for (const [who, hands] of Object.entries(HANDS)) {
     check(`Conkbayırı, ${who}`, tribute(r) && r.result.time < 345 && r.low.free > 40, seen(r));
   });
   await part('tr-anitkabir', async () => {
-    const m = buildMission('tr-anitkabir'), g = m.objectives[0].gates[0], o = m.objectives[1], P = [up(m.start, 1240), up(from(g, 73 + 180, 700), 1240), up(from(g, o.hdg, 900), 1240), up(o, 1240), up(from(o, o.hdg, 1500), 1300), up(from(o, o.hdg, 9000), 2600)];
+    const m = buildMission('tr-anitkabir'), o = m.objectives[0], g = o.guide[0], P = [up(m.start, 1240), up(g, 1240), up(o, 1240), up(from(o, o.hdg, 1500), 1300), up(from(o, o.hdg, 9000), 2600)];
     const r = await flyMission(m.id, { world, pilot: pathPilot(P, { kt: 300, ...hands, up: 45 }), secs: 240 });
-    check(`Anıtkabir, ${who}`, tribute(r) && r.result.time < 150 && r.low.free > 150, seen(r));
+    check(`Anıtkabir, ${who}`, tribute(r) && r.says.length < 2 && r.result.time < 150 && r.low.free > 150, seen(r));
   });
   await part('tr-10-kasim', async () => {
     const m = buildMission('tr-10-kasim'), o = m.objectives[0], P = [up(m.start, 1300), up(o, 1270), up(from(o, o.hdg, 20000), 1400)];
@@ -145,6 +147,20 @@ for (const [who, hands] of Object.entries(HANDS)) {
     const m = buildMission('tr-zafer-yolu'), G = m.objectives[0].gates, Z = m.objectives[1], P = [up(m.start, 2070), ...G, up(Z, 1430), up(from(Z, 324, 9000), 1500)];
     const r = await flyMission(m.id, { world, secs: 360, pilot: greeter(pathPilot(P, { kt: 430, ...hands, look: 1400, up: 40, down: 40 })) });
     check(`Zafer Yolu, ${who}`, r.result.ok && r.result.stars >= (good ? 3 : 2) && r.low.free > 60, `${seen(r)} · ${JSON.stringify(r.rows)}`);
+  });
+  for (const [id, name, e] of [['tr-1914-eskisehir', '1914 Eskişehir', 'LTBI 08'], ['tr-1914-adana', '1914 Adana', 'LTAF 05']]) await part(id, async () => {
+    const r = await flyMission(id, { world, secs: 330, pilot: landPilot(end(e), { lag: hands.lag }) });
+    check(`${name}, ${who}`, r.result.ok && r.result.stars >= (good ? 2 : 1), `${seen(r)} · ${JSON.stringify(r.rows)}`);
+  });
+  for (const [id, name, e, dist] of [['tr-9-eylul', '9 Eylül', 'LTBL 35', 7500], ['tr-19-mayis', '19 Mayıs', 'LTFH 13', 8000]]) await part(id, async () => {
+    const m = buildMission(id), o = m.objectives[0], F = onFinal(e, dist), way = from(o, m.start.hdg, 900), E = end(e);
+    const steer = greeter(pathPilot([up(m.start, m.start.alt), up(way, m.start.alt), ...m.route.map((q) => up(q, q.alt)), up(E, E.elevation + 60)], { kt: 260, ...hands, maxBank: 45 })), land = landPilot(E, { lag: hands.lag });
+    let final = false;
+    const r = await flyMission(id, { world, secs: 420, pilot: (f, inp, rt, t) => {
+      final ||= rt.objective?.def.type === 'land' && Math.hypot(f.position.x - F.x, f.position.z - F.z) < 1500;
+      (final ? land : steer)(f, inp, rt, t);
+    } });
+    check(`${name}, ${who}`, r.result.ok && r.result.stars >= (good ? 2 : 1), `${seen(r)} · ${JSON.stringify(r.rows)}`);
   });
   await part('tr-sarikamis', async () => {
     const m = buildMission('tr-sarikamis'), o = m.objectives[0], P = [up(m.start, 3150), up(o, 3300), up(from(o, o.hdg, 8000), 3500)];

@@ -77,16 +77,15 @@ export const MISSIONS = [
   },
   {
     id: 'tr-anitkabir', title: 'Anıtkabir saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 2, teaches: 'Verilen hatta girmek', on: ['1029'],
-    brief: 'Etimesgut\'un üstündesin. Halkada sağa dönüp Aslanlı Yol\'un hizasına gir. Anıtkabir\'in üstünden kanatların düz, yüksekten ve sakin geç.',
+    brief: 'Etimesgut\'un üstündesin. Sağa dön, halkadan geçip Aslanlı Yol\'un hizasına gir. Anıtkabir\'in üstünden kanatların düz, yüksekten ve sakin geç.',
     goal: 'Aslanlı Yol hizasında 3.600–4.700 ft\'te düz geç, sonra tırmanarak ayrıl.',
     params: { dist: 7000, alt: 1240, kt: 300 },
     build: (p) => {
-      const gate = from(ANITKABIR, YOL + 180, 7600), s = from(gate, 73 + 180, p.dist);
+      const turn = from(ANITKABIR, YOL + 180, 8200), gate = from(ANITKABIR, YOL + 180, 6400), s = from(turn, 73 + 180, p.dist);   // (the ring stands on the line, after the turn: whoever flies straight to it still has 6 km to line up)
       return {
         start: { x: s.x, z: s.z, hdg: 73, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true, sun: { el: 9, az: 238 },
         objectives: [
-          { type: 'gates', shape: 'ring', gates: [ring(gate, p.alt, 260)], tol: 60, label: 'Halkada sağa, hatta gir' },
-          overAnitkabir({}),
+          overAnitkabir({ guide: [ring(gate, p.alt, 300)] }),
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ANITKABIR), smoke: { ...ANITKABIR, r: 1500 } },
