@@ -4,6 +4,7 @@
 //   chase, guard      get behind an opponent and stay there; turn into the one behind you      (combat)
 //   evade, stop, shadow      out of a lock; down behind a low flier; round and round a slow one   (combat)
 //   find, drop, fill, hoist, board, deliver      the smoke, the water on the fire, the hover, the landings   (rescue)
+//   air-scramble, -point, -find, -place, -rock, -lead, -overfly, -break, -join, -fuel, -duty      the alert force beside another aircraft   (air)
 export function addSystems(P) {
   const G = 9.80665, KT = 0.514444, D = Math.PI / 180;
 
@@ -148,6 +149,62 @@ export function addSystems(P) {
     }
     const drift = w.vx * u.z - w.vz * u.x, k = clamp((side + st.off[0] * (skill(T) ? 3 : 12)) * 0.022 + drift * (skill(T) ? 0.045 : 0.03), -0.5, 0.5);
     heli(w, { vx: (u.x - u.z * k) * v, vz: (u.z + u.x * k) * v, alt: along < L ? p0.y + (p1.y - p0.y) * clamp(along / L, 0, 1) : p2.y, low: 22, vs: 5 }, dt);
+  };
+
+  // ---- the alert force: up to another aircraft from behind, beside it, a sign with the wings
+  const craftOf = (w, o, T) => {      // (a beginner sees it as late as he sees himself)
+    const c = o.def.id ? w.sys?.air?.find(o.def.id) : null, l = T.skill.late || 0; if (!c || !l) return c;
+    return { pos: { x: c.pos.x - c.vel.x * l, y: c.pos.y - c.vel.y * l, z: c.pos.z - c.vel.z * l }, vel: c.vel };
+  };
+  const iasK = (w) => w.kt * KT / Math.max(60, Math.hypot(w.vx, w.vy, w.vz));       // (the scale shows less than it flies over the ground, up high)
+  /** To a place that moves at `v`: overtaking less the nearer it is; close by in small corrections. */
+  const joinUp = (T, w, p, v, dt, { over = 150 } = {}) => {
+    const { wing, clamp, bearing } = T, g = skill(T), dx = p.x - w.x, dy = p.y - w.y, dz = p.z - w.z, d = Math.hypot(dx, dz) || 1, V = Math.max(60, Math.hypot(w.vx, w.vy, w.vz));
+    const k = Math.min(over / d, 1 / (g ? 9 : 12), Math.sqrt((g ? 4 : 2.6) * d) / d), wx = v.x + dx * k, wz = v.z + dz * k, vy = clamp(dy / Math.max(6, Math.min(d / 120, 30)), -45, 45) + (v.y || 0);
+    wing(w, { hdg: bearing(0, 0, wx, wz), gamma: clamp(Math.asin(clamp(vy / V, -0.5, 0.5)) / D, -14, 16), kt: Math.hypot(wx, wz) / KT * iasK(w), low: 200, bank: d < 400 ? 30 : 60, tau: d < 400 ? 2.2 : 1.4, brake: true, noAb: d < 6000 }, dt);
+  };
+  const frame = (c) => { const v = Math.hypot(c.vel.x, c.vel.z) || 1, fx = c.vel.x / v, fz = c.vel.z / v; return { fx, fz, at: (ahead, left, up) => ({ x: c.pos.x + fx * ahead + fz * left, y: c.pos.y + up, z: c.pos.z + fz * ahead - fx * left }) }; };
+  P.more['air-scramble'] = (T, w, o, dt) => { T.wing(w, { hdg: T.st.heading0 ?? w.hdg, gamma: 12, kt: 350, low: 60, bank: 20 }, dt); T.out.lever = 1; };
+  P.more['air-point'] = (T, w, o, dt) => {
+    const p = o.target; if (!p) return T.level(w, dt); const r = T.near(w, p), up = p.y + 60 - w.y;
+    T.wing(w, { hdg: T.bearing(w.x, w.z, p.x, p.z), gamma: T.clamp(Math.atan2(up, Math.max(600, r * 0.6)) / D, -8, w.kt > 280 ? 24 : 10), kt: r > 7000 ? 520 : 380, low: 200, bank: 65 }, dt); if (up > 500) T.out.lever = 1;
+  };
+  P.more['air-join'] = (T, w, o, dt) => { T.st.hold ??= { hdg: T.trackOf(w), alt: w.y }; T.wing(w, { ...T.st.hold, kt: 290, low: 200 }, dt); };
+  const beside = (T, w, o, dt) => {
+    const c = craftOf(w, o, T), { st, clamp } = T; if (!c) return T.level(w, dt);
+    const F = frame(c), d = Math.hypot(c.pos.x - w.x, c.pos.z - w.z), L = o.def.left || [200, 300], A = o.def.ahead || [0, 0], U = o.def.up || [0, 20], mid = (a, i) => (a[0] + a[1]) / 2 + st.off[i] * (a[1] - a[0]) * 0.22;
+    // from behind and wide first, never through it; then into the place
+    const back = o.def.type === 'air-find' ? 500 : clamp(d - 700, 0, 900);
+    joinUp(T, w, F.at((back ? -back : 0) + (back ? 0 : mid(A, 0)), mid(L, 1), mid(U, 2)), c.vel, dt);
+    if (d > 9000) T.out.lever = 1;
+  };
+  P.more['air-find'] = beside; P.more['air-place'] = beside;
+  P.more['air-rock'] = (T, w, o, dt) => {
+    const c = craftOf(w, o, T), { st } = T; if (!c) return T.level(w, dt);
+    const F = frame(c), l = o.def.follow ? 420 : 130, ahead = (w.x - c.pos.x) * F.fx + (w.z - c.pos.z) * F.fz, R = st.rockAt === o ? st.rk : (st.rockAt = o, st.rk = { to: 1 });
+    if (!o.asked && ahead > -40 && Math.hypot(w.x - c.pos.x, w.z - c.pos.z) < 950) {
+      // the stick from side to side, a little longer towards the way it flies
+      const lean = T.clamp(T.wrap(T.bearing(0, 0, c.vel.x, c.vel.z) - T.trackOf(w)) * 1.2, -6, 6);
+      if ((w.roll - lean) * R.to > 17) R.to = -R.to;
+      T.wing(w, { bankIs: R.to * 24 + lean, alt: c.pos.y + 30, kt: Math.hypot(c.vel.x, c.vel.z) / KT * iasK(w), low: 200 }, dt); T.out.roll = R.to * (skill(T) ? 0.5 : 0.42); return;
+    }
+    joinUp(T, w, F.at(90, l, 30), c.vel, dt);
+  };
+  P.more['air-lead'] = (T, w, o, dt) => {
+    const c = craftOf(w, o, T), p = o.target, r = T.near(w, p), gap = c ? Math.hypot(c.pos.x - w.x, c.pos.z - w.z) : 0, k = iasK(w), v = c ? Math.hypot(c.vel.x, c.vel.z) / KT : 250;
+    T.wing(w, { hdg: T.bearing(w.x, w.z, p.x, p.z), gamma: T.clamp(Math.atan2(p.y - w.y, Math.max(1500, r)) / D, -5, 5), kt: (gap > (skill(T) ? 1500 : 2400) ? v - 18 : v + 12) * k, low: 200, bank: 24, tau: 2.5, noAb: true, brake: true }, dt);
+  };
+  P.more['air-overfly'] = (T, w, o, dt) => {
+    const e = o.e; if (!e) return T.level(w, dt); if (!w.gearDown && w.kt < 290) T.press('gear', 3);
+    const along = (w.x - e.x) * e.dx + (w.z - e.z) * e.dz, V = Math.max(60, Math.hypot(w.vx, w.vz)), late = along > (e.length || 3000), q = late ? -7000 : along + Math.max(1400, V * 12);
+    T.wing(w, { hdg: T.bearing(w.x, w.z, e.x + e.dx * q, e.z + e.dz * q), alt: e.elevation + (along < -3000 ? 260 : 170), kt: w.gearDown ? 220 : 240, low: 90, bank: 28, tau: 2, noAb: true, brake: true }, dt);
+  };
+  P.more['air-break'] = (T, w, o, dt) => { const h = T.st.brk?.o === o ? T.st.brk.h : (T.st.brk = { o, h: (T.trackOf(w) + 260) % 360 }).h; T.wing(w, { hdg: h, gamma: 9, kt: 340, low: 200, bank: 65 }, dt); };
+  // the tanker's own pilot flies the approach while the stick is left alone
+  P.more['air-fuel'] = (T, w, o, dt) => { const { st, out } = T, y = w.sys?.air?.tanker; st.nextSlip = st.t + 5; if (!y?.trip) return T.level(w, dt); st.hold = null; out.pitch = out.roll = out.yaw = 0; out.lever = null; };
+  P.more['air-duty'] = (T, w, o, dt) => {
+    const c = o.cur, { st } = T; if (!c) return T.level(w, dt); if (st.duty !== c) { st.duty = c; st.hold = null; st.way = null; }
+    const f = P.more[c.def.type]; if (f) return f(T, w, c, dt); if (c.def.type === 'altitude') return void T.climb(w, c, dt); T.level(w, dt);
   };
   void G;
 }

@@ -430,7 +430,8 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     }
     st.objT += dt; st.assist = w.assist && !heliCat; st.tas = st.assist ? clamp(speedOf(w) / Math.max(50, w.kt * KT), 1, 1.6) : 1;
     if (!o) return level(w, dt);
-    if (st.takeoff) return takeoff(w, dt);
+    if (st.takeoff && (o.cur || o).left > 0) { out.pitch = out.roll = out.yaw = 0; out.lever = 0.05; out.brake = 1; return; }   // (on alert: the brakes until the bell)
+    if (st.takeoff) { takeoff(w, dt); if (/scramble/.test((o.cur || o).def.type)) out.lever = 1; return; }
     const mine = more[o.def.type];
     if (mine && mine(tools, w, o, dt) !== false) return;
     const f = DO[o.def.type];
