@@ -190,7 +190,8 @@ def _save(name, rgb, colour, kind='JPEG', quality=92):
 
 
 def bake(obj, size=int(os.environ.get('CK_SIZE', 4096)), samples=48):
-    """Four passes in UV1: colour, corner shadow and skylight joined to one colour map; normals at half size, roughness and metal at an eighth (without loss in KTX2, 0.2 MB)."""
+    """Five passes in UV1: colour, corner shadow and skylight joined to one colour map; normals at half size; roughness and metal
+    together at an eighth (without loss in KTX2, 0.2 MB)."""
     sc = setup_cycles(samples, 64, 64)
     sc.cycles.use_denoising = False
     sc.cycles.max_bounces, sc.cycles.diffuse_bounces = 4, 3
@@ -274,6 +275,12 @@ def bake(obj, size=int(os.environ.get('CK_SIZE', 4096)), samples=48):
     ref = float(np.percentile(lb[mask > 0.5], 96))
     f = np.clip(0.24 + 0.88 * np.power(np.clip(lb / ref, 0, 4), 0.78), 0.24, 1.10)
     out = np.clip(lin * (f * (0.66 + 0.34 * ao))[..., None], 0, None)
+    # Paint that is grey for the eye becomes truly grey: ETC1S rounds each channel to 5 bits, and a slight tint comes back as
+    # green and violet blotches.
+    grey = out @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    tint = (out.max(-1) - out.min(-1)) / np.maximum(out.max(-1), 1e-5)
+    t = np.clip((tint - 0.16) / 0.14, 0, 1)[..., None]
+    out = grey[..., None] + (out - grey[..., None]) * (t * t * (3 - 2 * t))
     srgb = np.where(out <= 0.0031308, out * 12.92, 1.055 * np.power(out, 1 / 2.4) - 0.055)
     os.makedirs(TEX, exist_ok=True)
     _save('nf5_cockpit', srgb, True)
