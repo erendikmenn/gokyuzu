@@ -72,11 +72,13 @@ for (const [who, hands] of Object.entries(HANDS)) {
   const good = who === 'good';
   /** One flight; `also(r, m)` → [what else must hold, what to say about it]. */
   const flight = (id, secs, also = () => [true, ''], watch = null) => part(id, async () => {
-    const m = buildMission(id), fly = PILOTS[id](m, hands), r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => fly(f, inp, rt, t), watch });
+    const m = buildMission(id), fly = PILOTS[id](m, hands); let red = 0;
+    const r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (f.warnings.stall) red += 1 / 60; }, watch });
     const [ok, say] = also(r, m);
     // a tribute ends well for everyone, without points; a holiday's flight: three stars for good hands, at least one for late ones
     const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (good ? 3 : 1);
-    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery, `${seen(r)}${say ? ` · ${say}` : ''}`);
+    // (and quietly: no red word on the screen in a tribute that is flown as it asks)
+    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery && (!m.tribute || !good || red < 0.5), `${seen(r)}${say ? ` · ${say}` : ''}${red ? ` · stall warning for ${red.toFixed(1)} s` : ''}`);
   });
   const clear = (secs, free) => (r) => [r.result.time < secs && r.low.free > free, ''];
   await flight('tr-sehitler-abidesi', 200, clear(120, 90));
