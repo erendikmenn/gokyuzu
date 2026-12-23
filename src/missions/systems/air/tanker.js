@@ -20,6 +20,7 @@ export async function createTanker(o) {
   const door = receiverFor(state.def.id), spray = createSpray(!!o.mission.night);      // (the open receptacle and the puff of fuel: their programs too)
   if (door) door.openDoor(warm.root, 1);
   warm.root.add(spray.object);
+  warm.setLod(100); warm.setBoom({ pitch: 0, yaw: 0, extend: 0, stowed: 0 });      // (as when somebody comes near: the operator's station is fetched now)
   scene.add(warm.root);                    // (in the frame drawn before the start; kept, so its programs and maps stay)
   if (o.compile) await o.compile(warm.root);
   const r = createRefuel({ state: free, scene, loader, hud, camera, input, navMap: { isOpen: false, setRefuelOverlay() {} }, track() {}, refused() {} });
