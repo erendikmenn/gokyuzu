@@ -1024,15 +1024,15 @@ function farCascadeTest(frustum) {
  *  shadow flags; none while shadows are off (made when the quality switch turns them on). */
 function rigShadowProxies(rig, cockpitOnly = false) {
   if (!rig || !renderer.shadowMap.enabled || backend.isNode) return;
+  unbatchRigCasters(rig.object);
   if (!cockpitOnly) rig.shadowProxies?.();
   // A stand-in hands the very same deck meshes to the final rig. Wrap their
   // frustum tests only once, after the handoff, with the final rig's pivots.
-  unbatchRigCasters(rig.object);
   if (!state.night && !mobileShadows && rig !== state.standIn?.rig) rig.cockpitShadowProxies?.();
+  if (params.get('acshadow') !== 'parts' && params.get('acshadow') !== '0') batchRigCasters(rig.object);   // (?acshadow=parts: a draw per moving part, as before)
 }
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);
-  if (params.get('acshadow') !== 'parts' && params.get('acshadow') !== '0') batchRigCasters(rig.object);   // (?acshadow=parts: a draw per moving part, as before)
   root.traverse((o) => {
     if (!o.isMesh) return;
     // glass, plumes and other see-through materials neither cast shadows nor darken the cockpit
