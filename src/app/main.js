@@ -527,11 +527,12 @@ function lodStartWanted(def) {
 }
 
 /** A measured line under 50 Mbit/s: the world starts with smaller copies and takes the rest in flight (ctx.slowLine; nothing
- *  measured, i.e. everything came from the cache: not slow). ?line=slow / ?line=fast (tests). */
+ *  measured, i.e. everything came from the cache: null, createSFWorld looks whether the full copies are there).
+ *  ?line=slow / ?line=fast (tests). */
 function slowLine() {
   if (['phone', 'tablet', 'software'].includes(quality.deviceClass)) return false;   // (these have their own small files)
   const force = params.get('line'), mbps = measuredMbps();
-  return force ? force === 'slow' : mbps != null && mbps < 50;
+  return force ? force === 'slow' : mbps == null ? null : mbps < 50;
 }
 
 async function buildStandIn(def, airborne) {

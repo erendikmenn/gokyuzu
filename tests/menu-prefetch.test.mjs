@@ -16,6 +16,19 @@ for (const map of ['sf', 'ist', 'tr']) {
 const terrain = src('world-sf/terrain.js'), city = src('world-sf/city.js');
 check('a slow line reads the small depth map', /ctx\.slowLine && wsize === 'full' \? encoderP\.then\(\(e\) => \{ if \(e\) \{ wsize = 'small'/.test(terrain) && /wp\.depthWebp\?\.\[size\] \|\| png/.test(terrain));
 check('a slow line reads the small atlas', /ctx\.slowLine && encoder\) \? cp\.atlasSmall/.test(city));
+// a second visit measures nothing: whether the full copies are there is asked of the cache alone
+{
+  const { inCache } = await import('../src/core/assets.js');
+  const before = globalThis.fetch, asked = [], there = new Set(['a', 'b']);
+  globalThis.fetch = async (u, o) => { asked.push(o?.cache); if (/versions\.json/.test(String(u))) return new Response('{}'); if (!there.has(String(u))) throw new TypeError('Failed to fetch'); return new Response('x'); };
+  const both = await inCache(['a', 'b']), one = await inCache(['a', 'c']);
+  globalThis.fetch = before;
+  check('full copies in the cache: all of them, or small first', both === true && one === false);
+  check('the question never reaches the network', asked.filter((c) => c === 'only-if-cached').length === 4, asked.join());
+  const index = src('world-sf/index.js');
+  check('asked for what comes late: trees, depth map, atlas', /slowLine === null/.test(index) && ['c.trees?.lod1', 't.depthWebp?.full', "'city/atlas/atlas_mat.webp'"].every((f) => index.includes(f)));
+  check('nothing measured is not "fast"', /mbps == null \? null : mbps < 50/.test(src('app/main.js')));
+}
 // a picture that does not come in flight is asked for again later and later, and not at all when it is missing
 for (const [name, text, at] of [['atlas', city, 'atlasAt = flightT'], ['depth map', terrain, 'waterAt = sinceStart']]) check(`the late ${name}: growing delays, no repeat of a 404`, text.includes(`${at} + retryDelay(++`) && /if \(!isNetworkError\(e\)\) return;   \/\/ \(missing or broken: the small one stays\)/.test(text));
 {

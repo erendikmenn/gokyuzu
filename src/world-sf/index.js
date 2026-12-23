@@ -9,7 +9,7 @@ import { prepareTreeMaterial } from './city_trees.js';
 import { bridgeNightEnabled, createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
 import { createClearZones } from './clear-zones.js';
 import { createAirports } from './airports.js';
-import { isNetworkError } from '../core/assets.js';
+import { inCache, isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
@@ -26,6 +26,13 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const [runways, landmarks, region, packs] = await Promise.all([
     given || optional(loader.loadJSON(D + 'runways.json'), { airports: [] }), optional(loader.loadJSON(D + 'landmarks.json'), { landmarks: [] }), loader.loadJSON(D + 'region.json'), packsP,
   ]);
+  // Nothing measured: all of it came from the cache, a second visit. The first one may have ended before what follows in
+  // flight on a slow line had arrived (trees, full atlas, full depth map): without it this start leaves it for later, too.
+  if (slowLine === null) {
+    const t = packs?.terrain || {}, c = packs?.city || {};
+    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_mat.webp'])];   // (low keeps the small two)
+    slowLine = !(await inCache(late.filter(Boolean).map((f) => A + f)));
+  }
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.

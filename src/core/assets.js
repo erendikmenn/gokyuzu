@@ -237,6 +237,17 @@ export async function assetData(path, as = 'arrayBuffer', init) {
   return fetchWithRetry(assetUrl(path), init, (r) => r[as]());
 }
 
+/** Are all of these files in the browser's cache? (asks the cache alone: nothing is downloaded) */
+export async function inCache(paths) {
+  await versionsSettled();
+  const has = async (path) => {
+    const r = await fetch(assetUrl(path), { cache: 'only-if-cached', mode: 'same-origin' });
+    r.body?.cancel().catch(() => {});
+    return r.ok;
+  };
+  try { return (await Promise.all(paths.map(has))).every(Boolean); } catch { return false; }
+}
+
 /**
  * True when createImageBitmap honours its options (imageOrientation / resize): the same rule as three's GLTFLoader
  * (Safari and iOS web views before 17 and Firefox before 98 ignore them and would upload images upside down).
