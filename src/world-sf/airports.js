@@ -183,18 +183,27 @@ export async function createAirports(ctx) {
       } catch (e) { again = isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
     }
     await frame();
-    if (apt.props && !apt.props.levels) {
-      apt.props.levels = true;
-      try { await addPropLevels(apt.props, frame); } catch (e) { console.warn('[airports] prop levels', apt.meta.icao, e); }
-    }
-    try { await apt.ground.getObjectByName('apt-marks')?.userData.cut?.(frame); } catch (e) { console.warn('[airports] paint', apt.meta.icao, e); }
     if (!apt.lodsDone) {
       try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { console.warn('[airports] lods', apt.meta.icao, e); }
     }
     setupDrape(apt);
     applyQuality(apt);
     group.updateMatrixWorld(true);
+    refine(apt);
     return again;
+  }
+
+  /** What only saves work (coarser copies of the props, the paint sorted by place) takes seconds: field after field behind
+   *  the loading, which does not wait for it. */
+  let refining = Promise.resolve();
+  function refine(apt) {
+    if (apt.refined) return;
+    apt.refined = true;
+    const here = () => airports.includes(apt);
+    const pause = async () => { await frame(); if (!here()) throw new Error('unloaded'); };
+    for (const step of [() => apt.props && addPropLevels(apt.props, pause), () => apt.ground.getObjectByName('apt-marks')?.userData.cut?.(pause)]) {
+      refining = refining.then(() => here() && step()).catch((e) => { if (here()) console.warn('[airports] refine', apt.meta.icao, e); });
+    }
   }
 
   /** Points every 100 m along the runways of a field. */

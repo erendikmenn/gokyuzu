@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LodBatch, levelFor } from '../src/core/lod-batch.js';
 import { coarser, loadSimplifier, lostVertices, strays } from '../src/core/simplify.js';
+import { addPropLevels } from '../src/world-sf/airports_props.js';
 
 const S = await loadSimplifier();
 assert.ok(S, 'the simplifier runs here');
@@ -94,4 +95,15 @@ b.setVisibleAt(ids[1], true);
 assert.deepEqual(cast(sun(512, -400)), [tris(fine.geo)], 'a fine cascade: the finer copy, and only what lies in it');
 renderer.target = null;
 assert.deepEqual(look(), [tris(hull), tris(view.at(-1).geo), tris(view.at(-1).geo)], 'the view has its own again');
+// ---- a field unloaded while its copies are made: its batch gets nothing more; the copies already there serve the next field
+{
+  const part = { g: hull, gid: 0, pt: {} }, got = [], props = () => ({ batch: { addLevels: (sets) => got.push(sets) }, parts: [part] });
+  let gone = false;
+  const pause = async () => { if (gone) throw new Error('unloaded'); };
+  await addPropLevels(props(), pause);
+  assert.equal(got.length, 1); assert.ok(got[0][0].view.length && got[0][0].shadow.length);
+  gone = true;
+  await assert.rejects(addPropLevels(props(), pause), /unloaded/);
+  assert.equal(got.length, 1);
+}
 console.log('lod-batch: tamam');

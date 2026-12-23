@@ -582,6 +582,7 @@ export async function addPropLevels(p, pause = () => null) {
     if (pt.levels) continue;
     pt.levels = { view: await coarser(S, g, VIEW_ERRORS, { pause }), shadow: await coarser(S, g, SHADOW_ERRORS, { shadow: true, pause }) };
   }
+  await pause();
   p.batch.addLevels(p.parts.map(({ gid, pt }) => ({ gid, ...pt.levels })));
 }
 
