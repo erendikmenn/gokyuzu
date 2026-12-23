@@ -249,15 +249,17 @@ for (const id of ['a320neo', 'b737']) {
 }
 
 {
-  // 737: the trim wheels turn with the load on the elevator, in the air; the speedbrake lever runs back at touchdown
+  // 737: the trim wheels run in short bursts after the stabilizer, in the air; the speedbrake lever runs back at touchdown
   const { default: p } = await import('../src/audio/profiles/b737.js');
   const { I, events, sample, s } = recorder(p.mech);
   I.profile.shots = p.shots;
-  sample({ onGround: 0, elevator: 0, brakePanel: 0 }); assert.equal(s.trimMoving, 0);
-  sample({ elevator: -.05 }); assert.equal(s.trimMoving, 1);
-  sample({ elevator: 0 }, .15); assert.equal(s.trimMoving, 0, 'stops at once');
+  const fly = (secs, trim) => { let on = 0, bursts = 0; for (let i = 0; i < secs * 60; i++) { const was = s.trimMoving; sample({ onGround: 0, elevator: .05, trim: trim(i / 60) }); on += s.trimMoving / 60; if (s.trimMoving && !was) bursts++; } return [bursts, on]; };
+  sample({ onGround: 1, trim: .2, brakePanel: 0 }); assert.equal(s.trimMoving, 0);
+  assert.deepEqual(fly(60, (t) => .2 + .015 * Math.sin(3 * t)), [0, 0], 'a stabilizer that only trembles, or a load on the elevator, turns nothing');
+  const [bursts, on] = fly(60, (t) => .2 + .13 * t / 60);
+  assert.ok(bursts === 3 && on > 1.5 && on < 2.5, `slowing down: three bursts of two thirds of a second, ${bursts} in ${on.toFixed(1)} s`);
   events.length = 0;
-  sample({ onGround: 1, elevator: .2 }, .2); assert.equal(s.trimMoving, 0, 'not on the ground');
+  sample({ onGround: 1, trim: .4 }, .2); assert.equal(s.trimMoving, 0, 'not on the ground');
   sample({ brakePanel: .2 }); sample({ brakePanel: 1 });
   assert.deepEqual(events, ['spoiler', 'brakeLever']);
 }

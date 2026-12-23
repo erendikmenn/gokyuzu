@@ -9,6 +9,7 @@ import { cacheRigidParts } from '../static-parts.js';
 import { stowedParts } from '../stowed.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
+import { newWheels, trimWheels, TURNS } from './trim-wheels.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -414,7 +415,7 @@ export function createRig(gltfScene) {
   const levers = {};
   let deck = null;                                         // arms and joined parts of the detailed flight deck
   const hold = { turn: 0, out: 0 };                             // the captain's left hand on the wheel
-  const hand = { gear: null, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
+  const hand = { gear: null, up: 0, at: 0, off: 0, trim: newWheels() };   // gear handle and trim wheels, worked out from what they move
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
@@ -562,11 +563,8 @@ export function createRig(gltfScene) {
     if (g <= 0 && (hand.off += dt) > 6) hand.up = 0.5;
     hand.at += Math.max(-3 * dt, Math.min(3 * dt, hand.up - hand.at));
     setRot(levers.gear, -hand.at * 90 * D);
-    // Trim wheels. VisualState has no trim, so they follow what trimming answers to, the load on the elevator: as fast as the load
-    // is large, at most the 0.06 a second of assistTrimRate (spec.js), and only to the ends of the range (-1..1). Four turns to
-    // either end (an estimate).
-    if (!v.onGround && Math.abs(elev) > 0.02) hand.trim = Math.max(-1, Math.min(1, hand.trim + Math.max(-0.06, Math.min(0.06, elev * 0.2)) * dt));
-    setRot(levers.trimL, hand.trim * 8 * Math.PI); setRot(levers.trimR, hand.trim * 8 * Math.PI);
+    const turned = trimWheels(hand.trim, v.trim || 0, dt, v.onGround).at * TURNS * 2 * Math.PI;
+    setRot(levers.trimL, turned); setRot(levers.trimR, turned);
     setRot(levers.pedalL, -rud * 13 * D); setRot(levers.pedalR, rud * 13 * D);
     setRot(levers.tiller, -steer * 1.2);
     if (deck && st.view === 'cockpit') deck();

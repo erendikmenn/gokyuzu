@@ -2,6 +2,7 @@
 // repeat between worker ticks. A brief tail bridges those gaps without leaving
 // a timer that could fire after a reversal, pause or new flight.
 import { clamp } from './util.js';
+import { newWheels, trimWheels } from '../aircraft/b737/trim-wheels.js';
 
 const STILL = -Infinity;
 
@@ -15,13 +16,14 @@ export function clearMechanics(I) {
   I.noseDone = true;
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
-  I.trimT = I.ptuT = STILL;
+  I.ptuT = STILL;
   I.notch = undefined;
 }
 
 /** What the aircraft carries over a pause (its model does, too), but not into a new flight. */
 export function newFlight(I) {
   I.slatsOut = false;
+  I.wheels = undefined;
   I.slat = undefined;
   I.chute = I.chuteT = I.flown = 0;
 }
@@ -203,12 +205,8 @@ export function updateMotion(I, s, P, shot) {
     s.chute = I.chute === 1 ? clamp((s.t - I.chuteT - .8) / .8) : 0;
   }
 
-  // 737: the big stabilizer trim wheels beside the thrust levers, turning for as long as the elevator carries a load (the
-  // rule of the wheels in its model)
-  if (mech?.trimWheel) {
-    if (!s.onGround && Math.abs(s.elevator) > .004) I.trimT = s.t;
-    s.trimMoving = s.t - I.trimT < .1 ? 1 : 0;
-  }
+  // 737: the big stabilizer trim wheels beside the thrust levers, for as long as those of its model turn
+  if (mech?.trimWheel) s.trimMoving = trimWheels(I.wheels ??= newWheels(), s.trim, s.dt, s.onGround).on ? 1 : 0;
 
   // A320 power transfer unit: one engine's hydraulics carry the other's. It barks while something moves or, on the ground,
   // for as long as one engine is stopped.

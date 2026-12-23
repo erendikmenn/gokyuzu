@@ -684,7 +684,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       I.stabT = I.visT;
     }
     s.stabMoving += ((I.stabRuns || 0) - s.stabMoving) * (1 - Math.exp(-dt / 0.15));
-    s.elevator = num(f.elevator);
+    s.trim = num(f.trim);
     s.refuel += ((I.fuelFlow ? 1 : 0) - s.refuel) * (1 - Math.exp(-dt / 0.4));
     let rot = f.rotorRPM;
     if (rot == null && vis && vis.rotor) rot = vis.rotor.rpm;
