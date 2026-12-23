@@ -58,6 +58,29 @@ check('local day format YYYYMMDD', /^\d{8}$/.test(localDay()) && localDay(new Da
     && beaconsFor({ host: 'localhost', search: '' }) === 0 && beaconsFor({ host: 'localhost', search: '?telemetry=1' }) > 0);
 }
 
+// errors: at most five of the game's own per page and two of others (extensions, in-app browsers), counted apart: an extension that throws
+// all the time came first and used up the five
+{
+  const { execFileSync } = await import('node:child_process');
+  const mod = new URL('../src/core/telemetry.js', import.meta.url).href;
+  const errorsFor = (foreignFirst) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
+    const sent = [], on = {}, O = 'https://game.example';
+    globalThis.location = { search: '', hostname: 'game.example', origin: O, pathname: '/' };
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'tr', userAgent: '' }, configurable: true });
+    globalThis.document = { referrer: '', hidden: false }; globalThis.window = globalThis; globalThis.addEventListener = (t, f) => { on[t] = f; };
+    globalThis.innerWidth = 800; globalThis.innerHeight = 600; globalThis.devicePixelRatio = 1; globalThis.setInterval = () => 0;
+    globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; globalThis.sessionStorage = globalThis.localStorage;
+    globalThis.fetch = (url) => { sent.push(String(url)); return Promise.resolve({ ok: true }); };
+    const T = await import(${JSON.stringify(mod)});
+    try { T.startTelemetry({ build: { version: 't' }, renderer: null, quality: 'low', state: () => null }); } catch { /* the errors are what matters */ }
+    const foreign = () => { for (let i = 0; i < 9; i++) on.error({ message: 'M_ID', filename: 'chrome-extension://abcdef/200.js', lineno: 1 }); };
+    const own = () => { for (let i = 0; i < 9; i++) on.error({ message: 'boom', filename: O + '/app-A.js', lineno: 7 }); };
+    if (${foreignFirst}) foreign(); own(); foreign();
+    console.log(JSON.stringify([sent.filter((u) => /[?&]e=boom/.test(u)).length, sent.filter((u) => /[?&]e=M_ID/.test(u)).length, sent.filter((u) => /[?&]x=foreign/.test(u)).length]));`], { encoding: 'utf8' }).trim());
+  const first = errorsFor(true), after = errorsFor(false);
+  check('errors: five of the game and two of others per page, whichever comes first', String(first) === '5,2,2' && String(after) === '5,2,2', JSON.stringify([first, after]));
+}
+
 // unhandled rejections: the frame's whole URL, so the game's own rejections are not tagged foreign (they all were:
 // only the file name was kept, which never starts with the origin; e.g. "signal is aborted without reason" at app-….js)
 const O = 'https://fs.example.test';
