@@ -117,7 +117,7 @@ export function createInput(target = globalThis.window) {
   const gpPrev = [];
   let gamepadConnected = false;
   const padKnown = [];              // by index: what each pad was last seen doing (choosePad); wait: a stick axis that rests at an end (readGamepad)
-  let padUsed = null;               // the one of them that flies
+  let padStd = true, padUsed = null;   // whether the pads with the standard layout fly, or the others / the one of them that does
   let padSeen = false, padPollT = 0;   // a pad has been seen (per-frame polling) / seconds to the next probe
   let mode = 'airliner';            // 'airliner' | 'fighter' | 'helicopter'
   let detent = null;                // afterburner detent (fighters)
@@ -228,28 +228,29 @@ export function createInput(target = globalThis.window) {
     return d / 10;
   }
 
-  /** Which of the connected ones flies: the one moved last (a joystick beside a pad that lies there, or a pad beside the ghost of one that
-   *  some keyboards show); until one is moved, the first with the browser's standard layout. */
+  /** Which of the connected ones flies. Pads with the browser's standard layout and the others (joysticks) take turns: the kind moved last
+   *  (a joystick beside a pad that lies there, or a pad beside the ghost of one that some keyboards show), standard until one is moved.
+   *  Of one kind it is always the first: a throttle or pedals of their own beside a stick must not take the aircraft from it. */
   function choosePad(pads, dt) {
-    let first = null, now = null, other = null, keep = false;
+    let std = null, plain = null, stdMoved = false, plainMoved = false;
     for (const p of pads) {
       if (!p || !p.connected) continue;
-      const a = p.axes;
+      const a = p.axes, isStd = p.mapping === 'standard';
       let held = 0, k = padKnown[p.index];
       for (const b of p.buttons) if (b.pressed) held++;
-      if (!k || k.id !== p.id) k = padKnown[p.index] = { id: p.id, held, at: [a[0] || 0, a[1] || 0], wait: [Math.abs(a[0] || 0) > 0.5 ? 1 : 0, Math.abs(a[1] || 0) > 0.5 ? 1 : 0] };
+      if (!k || k.id !== p.id) k = padKnown[p.index] = { id: p.id, held, at: [a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0], wait: [Math.abs(a[0] || 0) > 0.5 ? 1 : 0, Math.abs(a[1] || 0) > 0.5 ? 1 : 0] };
       let moved = held !== k.held;
       k.held = held;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < (isStd ? 4 : 2); i++) {
         const v = a[i] || 0;
         if (Math.abs(v - k.at[i]) > 0.3) moved = true;
         k.at[i] += (v - k.at[i]) * Math.min(1, dt);                 // where it stands, a second or two later
-        if (k.wait[i] > 0) k.wait[i] = Math.abs(v) < 0.1 ? k.wait[i] - dt : 1;
+        if (i < 2 && k.wait[i] > 0) k.wait[i] = Math.abs(v) < 0.1 ? k.wait[i] - dt : 1;
       }
-      if (k === padUsed) { now = p; keep = moved; } else if (moved) other ||= p;
-      if (!first || p.mapping === 'standard' && first.mapping !== 'standard') first = p;
+      if (isStd) { std ||= p; stdMoved ||= moved; } else { plain ||= p; plainMoved ||= moved; }
     }
-    const pad = !keep && other || now || first;
+    if (padStd ? plainMoved && !stdMoved : stdMoved && !plainMoved) padStd = !padStd;
+    const pad = padStd ? std || plain : plain || std;
     if (pad && padKnown[pad.index] !== padUsed) {
       if (padUsed) { gpPrev.length = 0; for (const b of pad.buttons) gpPrev.push(b.pressed); }      // (the button that chose it does nothing else)
       padUsed = padKnown[pad.index];

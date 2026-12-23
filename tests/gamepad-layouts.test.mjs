@@ -37,5 +37,17 @@ stick.axes[1] = 1; s = fly([stick], (run) => { for (let k = 0; k < 5; k++) { sti
   for (let b = 0; b < 17; b++) { xbox.buttons[b].pressed = true; run(0.1); xbox.buttons[b].pressed = false; run(0.1); if (b === 0) { gear = 0; stick.axes[0] = -0.7; run(0.5); stick.axes[0] = 0; run(3); } }
   assert.ok(gear <= 1, `${gear} times the gear`);
 }
-console.log('PASS standard and other pads, resting axes, two at once');
+// a stick with its throttle and pedals as devices of their own: moving those does not take the aircraft from the stick
+{
+  const stick = pad('', [0, 0], 0, 'stick'), throttle = pad('', [0, 0, -1], 1, 'throttle');
+  pads = [stick, throttle];
+  const i = createInput(null); i.setAircraft({ category: 'airliner' });
+  const run = (s) => { for (let k = 0; k < s * 60; k++) i.update(1 / 60); return i.state; };
+  run(1); stick.axes[0] = 0.4; const roll = run(3).roll; assert.ok(roll > 0.05);
+  throttle.axes[0] = 1; assert.equal(run(1).roll, roll, 'the throttle pushed'); throttle.axes[0] = -1; run(1);
+  throttle.buttons[2].pressed = true; assert.equal(run(1).roll, roll, 'a switch on it');
+  const xbox = pad('standard', [0, 0, 0, 0], 2, 'xbox'); pads.push(xbox); run(2);
+  xbox.axes[2] = 0.8; const yaw = run(1).yaw; assert.ok(Math.abs(yaw) > 0.3 && Math.abs(i.state.roll) < 1e-6, 'a pad taken up by its right stick');
+}
+console.log('PASS standard and other pads, resting axes, two at once, stick and throttle apart');
 process.exit(0);
