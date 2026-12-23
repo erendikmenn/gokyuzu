@@ -586,19 +586,19 @@ def bake(ob, full, free, dark):
     os.makedirs(CACHE, exist_ok=True)
     path, sig = os.path.join(CACHE, 'cockpit.npz'), signature([ob, dark])
     old = np.load(path) if os.path.exists(path) else None
+    sc = util.setup_cycles(samples=SAMPLES, width=64, height=64)      # (the crew's folds are baked with it too, also when the light is an old one)
+    sc.cycles.use_denoising = False
+    sc.cycles.diffuse_bounces = 4
+    if os.environ.get('F4_CPU'):
+        sc.cycles.device = 'CPU'
+    w = bpy.data.worlds.new('ck_sky')
+    w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
+    sc.world = w
     if old is not None and str(old['sig']) == sig:
         light, flat, surf = (old[k].astype(np.float32) for k in ('light', 'flat', 'surf'))
     else:
         t0 = time.time()
-        sc = util.setup_cycles(samples=SAMPLES, width=64, height=64)
-        sc.cycles.use_denoising = False
-        sc.cycles.diffuse_bounces = 4
-        if os.environ.get('F4_CPU'):
-            sc.cycles.device = 'CPU'
-        w = bpy.data.worlds.new('ck_sky')
-        w.use_nodes = True
-        w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
-        sc.world = w
         others = [o for o in sc.objects if o.type == 'MESH' and o not in (ob, dark) and not o.hide_render]
         for o in others:
             o.hide_render = True
