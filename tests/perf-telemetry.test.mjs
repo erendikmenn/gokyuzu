@@ -104,7 +104,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
 // freezes, lock at 30, pixel-ratio floor, scenes, late input, long tasks (a stand-in PerformanceObserver: Node has no 'longtask')
 {
   const seen = {}, real = globalThis.PerformanceObserver;
-  globalThis.PerformanceObserver = class { static supportedEntryTypes = ['longtask', 'event']; constructor(cb) { this.cb = cb; } observe(o) { seen[o.type] = (entries) => this.cb({ getEntries: () => entries }); } };
+  globalThis.PerformanceObserver = class { static supportedEntryTypes = ['longtask', 'event', 'long-animation-frame']; constructor(cb) { this.cb = cb; } observe(o) { seen[o.type] = (entries) => this.cb({ getEntries: () => entries }); } };
   let pr = 1;
   const pc = { target: 60, vsync: 16.7, locked30: false }, st = { readyAt: 1, view: { onGround: true, agl: 0 }, cameraRig: { view: 'exterior' } };
   const programs = [], p = createPerfProbe({ renderer: { info: { render: { calls: 1, triangles: 1 }, programs }, getPixelRatio: () => pr }, state: st, pacing: pc, now: () => 0 });
@@ -130,6 +130,10 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
     const y = p.minute(); check('hb jc: long tasks told some frames later (a burst of work) are still found', y.j50 === 5 && y.jc === '0.0.0.0.0.5', y.jc);
     for (let i = 0; i < 12; i++) fly(1, 60); seen.longtask([{ startTime: ts - 55, duration: 50 }]); fly(40);
     const v = p.minute(); check('hb jc: twelve late frames in a row, each decided once', v.j50 === 12 && v.jc === '0.0.0.0.0.1.11', v.jc);
+    fly(1, 120); seen['long-animation-frame']([{ startTime: ts - 120, duration: 121, scripts: [0, 1, 2, 3].map((i) => ({ startTime: ts - 118 + i * 29, duration: 28 })) }]);
+    fly(1, 90); seen['long-animation-frame']([{ startTime: ts - 90, duration: 90, scripts: [{ startTime: ts - 8, duration: 5 }] }]);
+    fly(1, 100); seen.longtask([{ startTime: ts - 60, duration: 35 }]); seen['long-animation-frame']([{ startTime: ts - 60, duration: 60, scripts: [{ startTime: ts - 60, duration: 35 }] }, { startTime: ts, duration: 60 }]); fly(3);
+    const u = p.minute(); check('hb jc: a row of short tasks is work outside the loop; a late frame with hardly a script is not; one task told twice counts once', u.j50 === 3 && u.jc === '0.0.0.0.0.1.2', u.jc);
     programs.push({}); fly(1); p.carry(ts += 500); fly(1, 2000); fly(1);
     const c = p.minute(); check('hb fzc: a freeze right after the map is unknown, whatever the frame before the map did', c.fz === 1 && c.fzc === '0.0.1', c.fzc);
   }

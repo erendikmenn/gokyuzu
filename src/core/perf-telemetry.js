@@ -163,9 +163,10 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   }
   // Long tasks (Chromium): work outside the frame loop (garbage collection, workers' messages, decode callbacks, the browser's
   // own). Their entries arrive after the frame they delayed, behind other waiting tasks, so an unexplained long frame waits a moment (judge()).
-  const TASKS = 64, tasks = new Float64Array(TASKS * 2);   // (a freeze of seconds can hold dozens)
+  // Tasks under 50 ms are none, though a row of them holds a frame up as well: newer Chromium tells the scripts of a late frame.
+  const TASKS = 64, tasks = new Float64Array(TASKS * 2), scripts = new Float64Array(TASKS * 2);   // (a freeze of seconds can hold dozens)
   const HELD = 20, WAIT_MS = 1000, held = new Float64Array(HELD * 4);   // waiting frames, oldest first: from, to, the loop's own ms, 1 = a freeze
-  let taskAt = 0, hasTasks = false, heldN = 0;
+  let taskAt = 0, scriptAt = 0, hasTasks = false, heldN = 0;
   const observe = (type, options, each) => {
     try {
       if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes(type)) return false;
@@ -175,6 +176,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   };
   const addTask = (from, ms) => { tasks[taskAt] = from; tasks[taskAt + 1] = from + ms; taskAt = (taskAt + 2) % tasks.length; };
   hasTasks = observe('longtask', {}, (e) => addTask(e.startTime, e.duration));
+  observe('long-animation-frame', {}, (e) => { for (const x of e.scripts || []) { scripts[scriptAt] = x.startTime; scripts[scriptAt + 1] = x.startTime + x.duration; scriptAt = (scriptAt + 2) % scripts.length; } });
   // a key or button in flight whose first picture came late (Event Timing: from the press to the next frame on the screen)
   observe('event', { durationThreshold: 104 }, (e) => {
     if ((e.name === 'keydown' || e.name === 'pointerdown') && state.readyAt && !state.paused) il[gridIndex(INPUT_EDGES, e.duration)]++;
@@ -182,8 +184,8 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   /** The oldest waiting frame: long tasks beyond the loop's own work, or nothing on the main thread (GPU / compositor). */
   function judge() {
     const from = held[0], to = held[1];
-    let busy = 0;
-    for (let i = 0; i < tasks.length; i += 2) busy += Math.max(0, Math.min(tasks[i + 1], to) - Math.max(tasks[i], from));
+    const within = (list) => { let ms = 0; for (let i = 0; i < list.length; i += 2) ms += Math.max(0, Math.min(list[i + 1], to) - Math.max(list[i], from)); return ms; };
+    const busy = Math.max(within(tasks), within(scripts));   // (a script may be a long task too: never both)
     (held[3] ? fzc : jc)[busy - held[2] > 0.4 * (to - from) ? 5 : 6]++;
     held.copyWithin(0, 4); heldN--;
   }
