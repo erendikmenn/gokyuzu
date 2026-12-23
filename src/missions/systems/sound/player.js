@@ -9,7 +9,7 @@ const lin = (d) => Math.pow(10, d / 20), clamp = (v, a, b) => (v < a ? a : v > b
 const SILENT = 4e-4, SLEEP = 1.5, AGAIN = 6, EARLY = 1.2, BOOM = 4;      // s: a file that did not come is asked for again; a sound asked for before the page may sound waits; between two shock waves
 /** What a canopy or a cabin leaves of the world outside: dB and cut-off; open: with the canopy or the door open. */
 const WALL = { fighter: { db: -15, lp: 1500, open: -3 }, helicopter: { db: -9, lp: 2600, open: -2 }, airliner: { db: -21, lp: 900, open: -21 } };
-const RADIO = 2, BED = 0.5;       // how far a voice on the radio stands above its file (they are mastered at −19 dBFS); what is left of the engine and the wind while one speaks
+const RADIO = 1.12, BED = 0.5;       // how far a voice on the radio stands above its file (they are mastered at −19 dBFS); what is left of the engine and the wind while one speaks
 const REF = 42, FALL = 0.72;      // (as the player's own aircraft from outside: src/audio/index.js)
 
 /** @param {{ audio: object, category?: string, phone?: boolean }} o  audio: src/audio/index.js createAudioSystem() */

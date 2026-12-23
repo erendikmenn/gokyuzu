@@ -54,7 +54,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   /** The caption in pages of what fits, each as long as its share of the sentence. */
   function pages(who, texts, sec) {
     const list = []; let page = '';
-    for (const t of texts.join(' ').split(/(?<=[.!?…,]) /)) { if (page && page.length + t.length + 1 > PAGE) { list.push(page); page = t; } else page = page ? `${page} ${t}` : t; }
+    for (const t of texts.join(' ').replace(/([.!?…,]) /g, '$1\n').split('\n')) { if (page && page.length + t.length + 1 > PAGE) { list.push(page); page = t; } else page = page ? `${page} ${t}` : t; }
     list.push(page);
     const all = list.reduce((n, p) => n + p.length, 0);
     return list.map((p) => ({ text: `${SPEAKERS[who]}: ${p}`, sec: sec * p.length / all }));

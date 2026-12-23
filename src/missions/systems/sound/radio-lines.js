@@ -12,7 +12,7 @@
 //           turns  who speaks one after the other: groups; {dir} {clock} {n} from the event; 'a+b' one sentence of several takes, joined
 //                  where a speaker breathes; '?' at the end: not every time
 /** false: nobody has spoken them yet, the radio only writes. */
-export const RECORDED = false;
+export const RECORDED = true;
 export const SPEAKERS = { lider: 'Lider', iki: 'Sen', uc: 'Üç', dort: 'Dört', bhm: 'BHM', kule: 'Kule', hakem: 'Hakem', f4: 'Keşif' };
 /** Who wears a mask (the others sit at a desk). */
 export const MASKED = new Set(['lider', 'iki', 'uc', 'dort', 'f4']);
@@ -24,9 +24,10 @@ const HOURS = ['bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 
 /** The second man in the air, where the player leads: one quick, one sober (the same words, two people: radio.js never mixes them). */
 const MATE = (n, w) => ({
   havada: s(`Poyraz ${n} havada. Arkandayım.`, `${n} havada. Geliyorum.`, `Kalktım. ${w} yetişirim.`),
-  kol: s('Yanındayım İki.', `${n} kolda.`, 'Koldayım. Seni izliyorum.', `Poyraz ${n}, yanında.`),
-  goruyorum: s('Gördüm.', 'Ben de gördüm.', 'Görüyorum onu.'),
+  kol: s('Yanındayım İki.', `${n} kolda, hazırım.`, 'Koldayım. Seni izliyorum.', `Poyraz ${n}, yanında.`),
+  goruyorum: s('Gördüm.', 'Ben de gördüm.', 'Evet, görüyorum.'),
   yakin: s('Çok yakınsın İki. Biraz aç.', 'Mesafe İki, mesafe.', 'Aç biraz İki. Dibine girdin.'),
+  'yakin-300': s('Çok yakınsın İki. Üç yüz metre aç.', 'Mesafe İki. Üç yüz metreden uzak dur.', 'Dibine girdin İki. En az üç yüz metre.'),
   yavas: s('Yavaşla İki. Arkada kalıyorlar.', 'Hızlısın İki. Gazı kıs.', 'Bekle İki. Yetişemiyorlar.'),
   eve: s('Güzel işti İki. Dönelim.', 'Bitti. Eve gidelim İki.', 'Temiz iş. Arkandayım, dönüyoruz.'),
 });
@@ -34,12 +35,12 @@ const cast = (who, by) => Object.fromEntries(Object.entries(by).map(([what, how]
 
 export const GROUPS = {
   // ---- the flight's leader: full, calm, few words ----
-  'lider/anlasildi': s('Poyraz Bir, anlaşıldı.', 'Anlaşıldı.', 'Poyraz, anlaşıldı.', 'Poyraz Bir, alındı.'),
+  'lider/anlasildi': s('Poyraz Bir, anlaşıldı.', 'Anlaşıldı.', 'Poyraz Bir, tamamdır.', 'Poyraz Bir, alındı.'),
   'lider/kalk': s('İki, ben havadayım. Kalk, arkama gel.', 'Bekliyorum İki. Kalk, yanıma gel.', 'Hadi İki. Yukarıda bekliyorum.'),
   'lider/kol': s('Seni gördüm İki. Yanımda kal.', 'Tamam İki, koldayız. Yakın dur.', 'Hoş geldin İki. Gözünü dört aç.', 'Güzel. Böyle kal İki.'),
-  'lider/goruyorum': s('Gördüm.', 'Ben de gördüm.', 'Görüyorum onları.'),
+  'lider/goruyorum': s('Gördüm onları.', 'Ben de gördüm.', 'Görüyorum onları.'),
   'lider/bolus': s('Kilidim bir numarada.', 'Bir numara benim. İki senin.', 'Bölüşüyoruz. Bir numarayı ben aldım.', 'Bir numaraya giriyorum. Öteki sende.'),
-  'lider/kilit': s('Kilidim üstünde.', 'Arkasındayım. Bırakmıyorum.', 'Kilit bende. Baskıdayım.', 'Yakaladım. Tutuyorum.', 'Tam arkasındayım.', 'Kilitledim. Bu bende.'),
+  'lider/kilit': s('Kilidim onun üstünde.', 'Arkasındayım. Bırakmıyorum.', 'Kilit bende. Baskıdayım.', 'Yakaladım. Tutuyorum.', 'Tam arkasındayım.', 'Kilitledim. Bu bende.'),
   'lider/kir-sag': t('İki, arkanda! Sağa kır, sağa kır!', 'Arkanda biri var! Sağa, sağa!', 'Kuyruğunda! Sağa kır!', 'Bakma, kır! Sağa kır!', 'Arkana geçti! Sağa kır!', 'Sağa kır İki! Hemen!'),
   'lider/kir-sol': t('İki, arkanda! Sola kır, sola kır!', 'Arkanda biri var! Sola, sola!', 'Kuyruğunda! Sola kır!', 'Bakma, kır! Sola kır!', 'Arkana geçti! Sola kır!', 'Sola kır İki! Hemen!'),
   'lider/alti-sag': t('Saat altında! Sağa kır!', 'İki, saat altı! Sağa, sağa!', 'Tam arkanda, saat altı! Sağa kır!'),
@@ -65,7 +66,7 @@ export const GROUPS = {
   ...cast('uc', MATE('Üç', 'Hemen')), ...cast('dort', MATE('Dört', 'Birazdan')),
 
   // ---- the player's own pilot: young, careful; short of breath under load ----
-  'iki/anlasildi': s('Anlaşıldı.', 'Poyraz İki, anlaşıldı.', 'Tamamdır.', 'Anlaşıldı, uyguluyorum.'),
+  'iki/anlasildi': s('Alındı, Poyraz İki.', 'Poyraz İki, anlaşıldı.', 'Tamamdır.', 'Anlaşıldı, uyguluyorum.'),
   'iki/komutanim': s('Anlaşıldı komutanım.', 'Tamamdır komutanım.', 'Emredersiniz komutanım.'),
   'iki/kalkiyorum': s('Serbest. Poyraz İki kalkıyor.', 'Anlaşıldı, kalkıyorum.', 'Poyraz İki kalkışta.'),
   'iki/yaninda': s('Yanındayım komutanım.', 'Buradayım komutanım.', 'Koldayım komutanım.'),
@@ -110,6 +111,8 @@ export const GROUPS = {
   'bhm/geri-don': s('Tanımsız uçakların sınır ihlal riski kalkmıştır. BHM talimatı: geri dönün.', 'Poyraz, BHM. Saha temiz. Sınır ihlal riski kalkmıştır. Geri dönün.', 'Poyraz, BHM. Tanımsız uçaklar ayrıldı. Göreviniz bitti, geri dönün.'),
   'bhm/getirin': s('Anlaşıldı Poyraz. Piste kadar getirin.', 'BHM, alındı. Önüne geçin, piste getirin.', 'Anlaşıldı. Meydan bekliyor, getirin.'),
   'bhm/ayrilin': s('Gerisi kulede. Ayrılabilirsiniz.', 'Teşekkürler Poyraz. Ayrılabilirsiniz.', 'BHM, tamam. Serbestsiniz Poyraz.'),
+  'bhm/kal': s('Poyraz İki, BHM. Uçağın yanında kal.', 'Poyraz İki, BHM. Ayrılma, ona eşlik et.', 'Poyraz İki, BHM. Talimat gelene kadar yanında kal.'),
+  'bhm/yakin-300': s('Poyraz İki, BHM. Çok yakınsın. Üç yüz metreden uzak dur.', 'Poyraz İki, BHM. Mesafeni aç, en az üç yüz metre.', 'Poyraz İki, BHM. Fazla yaklaştın. Üç yüz metre bırak.'),
   'bhm/yakin': s('Poyraz İki, BHM. Fazla yaklaştın. Mesafe bırak.', 'Poyraz İki, BHM. Çok yakınsın. Açıl.', 'Poyraz İki, BHM. Mesafeni aç.'),
   'bhm/yavas': s('Poyraz İki, BHM. Hızlısın. Arkanda kalıyorlar.', 'Poyraz İki, BHM. Yavaşla. Yetişemiyorlar.', 'Poyraz İki, BHM. Ara açılıyor. Hız kes.'),
   'bhm/topla': s('Poyraz İki, BHM. Alçaksın. Yüksel.', 'Poyraz İki, BHM. İrtifan düşük. Tırman.', 'Poyraz İki, BHM. Yere yaklaştın. Yüksel.'),
@@ -205,7 +208,8 @@ export const EVENTS = {
   answer: { prio: 6, keep: 5, tell: 1, turns: ['iki/cevap', 'bhm/anlasildi?'] },
   'lead-in': { prio: 6, keep: 8, tell: 1, turns: ['iki/izliyor', 'bhm/getirin'] },
   released: { prio: 6, keep: 10, tell: 1, turns: ['bhm/ayrilin', 'iki/anlasildi'] },
-  'too-close': { prio: 7, rest: 8, tell: 1, turns: ['mate/yakin'] },
+  stay: { prio: 6, keep: 6, tell: 1, turns: ['bhm/kal', 'iki/anlasildi?'] },
+  'too-close': { prio: 7, rest: 8, tell: 1, turns: ['mate/yakin{far}'] },
   behind: { prio: 5, rest: 9, tell: 1, turns: ['mate/yavas'] },
   'refuel-in': { prio: 5, keep: 5, turns: ['iki/yanasti'] },
   'refuel-done': { prio: 6, keep: 6, turns: ['iki/yakit-tamam'] },
@@ -276,7 +280,7 @@ export function turnsOf(name, d = {}, random = Math.random, by = FULL) {
       if (p === '{brg}') { const n = Number.isFinite(d.brg) ? number('yon', wrap(d.brg)) : null; if (n) parts.push(n); continue; }
       if (p === '{nm}') { const n = d.km > 0 ? number('mil', d.km / 1.852) : null; if (n) parts.push(n); continue; }
       if (p === '{kft}') { const n = d.ft > 0 ? number('irtifa', d.ft / 1000) : null; if (n) parts.push(n); continue; }
-      const g = stand(p.replace('{dir}', d.dir).replace('{clock}', d.clock).replace('{n}', d.n > 3 ? 'cok' : d.n === 3 ? 'uc' : d.n === 2 ? 'iki' : d.n === 1 ? 'tek' : 'var').replace('{er}', d.n > 1 ? '' : '-tek').replace('{six}', six), by);
+      const g = stand(p.replace('{dir}', d.dir).replace('{clock}', d.clock).replace('{n}', d.n > 3 ? 'cok' : d.n === 3 ? 'uc' : d.n === 2 ? 'iki' : d.n === 1 ? 'tek' : 'var').replace('{er}', d.n > 1 ? '' : '-tek').replace('{six}', six).replace('{far}', d.n >= 200 ? '-300' : ''), by);
       if (g) parts.push(g); else { parts.length = 0; break; }
     }
     if (parts.length) out.push(parts); else if (!out.length) return null;
@@ -301,7 +305,7 @@ const MATCH = ['fight-on', 'hit', 'regen', 'over', 'time-up', 'lock', 'lock-lost
 const LESSON = ['lesson', 'lesson-held', 'lesson-free', 'lesson-done', 'low'];
 const TARGETS = ['target', 'targets-done', 'lock', 'lock-lost', 'low', 'edge'];
 const DRONE = ['drone', 'drone-seen', 'drone-far', 'drone-down', 'low'];
-const ALERT = ['alarm', 'false-alarm', 'takeoff', 'wing-up', 'join', 'contact-look', 'identified', 'no-answer', 'answer', 'lead-in', 'released', 'too-close', 'behind', 'refuel-in', 'refuel-done', 'recall', 'home', 'cleared', 'landed'];
+const ALERT = ['alarm', 'false-alarm', 'takeoff', 'wing-up', 'join', 'contact-look', 'identified', 'no-answer', 'answer', 'lead-in', 'released', 'stay', 'too-close', 'behind', 'refuel-in', 'refuel-done', 'recall', 'home', 'cleared', 'landed'];
 /** What may be said in a mission (its first words are fetched behind the loading screen). mission.radio: a list of its own, or false. */
 export function eventsOf(mission) {
   if (!mission || mission.tribute || mission.radio === false) return [];
@@ -320,7 +324,7 @@ export function groupsOf(events, by = FULL) {
   for (const e of events) { const E = EVENTS[e]; if (!E) continue;
     for (const l of Array.isArray(E.turns) ? [E.turns] : Object.values(E.turns)) for (const t of l) for (const p of t.replace('?', '').split('+')) {
       if (/^\{/.test(p)) continue;
-      const many = p.includes('{six}') ? ['kir-sag', 'kir-sol', 'alti-sag', 'alti-sol'].map((x) => p.replace('{six}-{dir}', x)) : p.includes('{er}') ? ['', '-tek'].map((x) => p.replace('{er}', x)) : p.includes('{dir}') ? ['sag', 'sol', 'asagi', 'yukari'].map((x) => p.replace('{dir}', x)) : p.includes('{clock}') ? HOURS.map((h, i) => p.replace('{clock}', i + 1)) : p.includes('{n}') ? ['tek', 'iki', 'uc', 'cok', 'var'].map((x) => p.replace('{n}', x)) : [p];
+      const many = p.includes('{six}') ? ['kir-sag', 'kir-sol', 'alti-sag', 'alti-sol'].map((x) => p.replace('{six}-{dir}', x)) : p.includes('{er}') ? ['', '-tek'].map((x) => p.replace('{er}', x)) : p.includes('{far}') ? ['', '-300'].map((x) => p.replace('{far}', x)) : p.includes('{dir}') ? ['sag', 'sol', 'asagi', 'yukari'].map((x) => p.replace('{dir}', x)) : p.includes('{clock}') ? HOURS.map((h, i) => p.replace('{clock}', i + 1)) : p.includes('{n}') ? ['tek', 'iki', 'uc', 'cok', 'var'].map((x) => p.replace('{n}', x)) : [p];
       for (const g of many) { const h = stand(g, by); if (h) all.add(h); }
     } }
   return all;
