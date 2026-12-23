@@ -237,6 +237,9 @@ const FRAG_MAP = /* glsl */`
   float faceSlope = length(fn.xz) / max(abs(fn.y), 1e-3);
   float maxSlope = 0.2 + uTile.x * 0.035;
   a = max(a, smoothstep(maxSlope, maxSlope * 1.8, faceSlope));
+  // the foot of a seawall: 4 m down over one 5 m step, and where the shore runs across the grid every second triangle lies too flat for that rule and was
+  // water up the wall, a row of teeth (KSFO, before 28R). On the finest tiles what is above the sea and not level is land
+  if (uTile.x < 4.5 && vSfWorld.y < 6.0) a = max(a, smoothstep(0.03, 0.08, faceSlope) * smoothstep(0.05, 0.25, vSfWorld.y));
   }
   sfLandA = a;
   vec3 land = img.rgb * uLand.rgb;
