@@ -1574,6 +1574,18 @@ function frame(ts) {
   }
   if (sim && state.upgrade) stepUpgrade(state.upgrade);
 }
+/**
+ * An error in the streaming, a display, the HUD, a mission or the sound leaves the others and the picture alone: thrown out of the step it
+ * kept the frame from being drawn, and one that came every frame stood the picture still for good (a canvas without roundRect, Chrome 92).
+ * Told once per message, as an uncaught error: the statistics and the WASM model's way out (above) listen for those.
+ */
+const partErrors = new Set();
+function partFailed(e) {
+  const text = String((e && e.message) || e);
+  if (partErrors.has(text) || partErrors.size >= 20) return;
+  partErrors.add(text);
+  if (typeof reportError === 'function') reportError(e); else setTimeout(() => { throw e; });
+}
 /** One simulation step (flight, rig, camera, world streaming, instruments, HUD, audio); t0 = this refresh's time. */
 function simulate(dt, t0) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
@@ -1650,7 +1662,7 @@ function simulate(dt, t0) {
       }
     }
     perf.lap(4);
-    world.update(dt, camera);
+    try { world.update(dt, camera); } catch (e) { partFailed(e); }
     perf.lap(1);
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
@@ -1665,22 +1677,28 @@ function simulate(dt, t0) {
     }
     const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
-      state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);
+      try { state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0); } catch (e) { partFailed(e); }
       displayAcc = 0;
     } else if (displayAcc > panelInterval || warnNow || fresh) {
-      for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
+      for (const d of state.displays) try { d.display.update(displayAcc, fv, world, warnNow || fresh); } catch (e) { partFailed(e); }
       displayAcc = 0;
     }
     perf.lap(2);
-    state.refuel?.update();
-    hud.update(fv, { world, spawn: state.spawn, view });
-    navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
-    if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
-    if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
-    if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
-    else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
-    touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
-    audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    try {
+      state.refuel?.update();
+      hud.update(fv, { world, spawn: state.spawn, view });
+      navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
+    } catch (e) { partFailed(e); }
+    try {
+      if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+      if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
+      if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
+      else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
+    } catch (e) { partFailed(e); }
+    try {
+      touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
+      audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    } catch (e) { partFailed(e); }
     perf.lap(3);
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
