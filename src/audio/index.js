@@ -85,7 +85,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   const vol = { master: 1, engine: 1, voice: 1, ambient: 1 };
   // what a mission holds back (quiet near a monument) or plays itself (the mask's breath): factors, 1 = as always; info false: no
   // callouts, advisories and chimes
-  const hush = { alerts: 1, info: true, clicks: 1, layers: {} };
+  const hush = { alerts: 1, info: true, clicks: 1, bed: 1, layers: {} };                 // (bed: every layer, while somebody speaks on a mission's radio)
   let alertPrefs = { ...DEFAULT_ALERT_PREFS };                // settings.alerts (voice filter, alert tones on / off)
   const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
   const ENGINE_SHOT = /^(abLightoff|abOut|reverser|engineOut|engineLight)$/;
@@ -1518,7 +1518,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       // Retain the phone's staged preload except for the sound needed now.
       if (def.onDemand && !L.requested && g > 0 && volA) attachLoopNow(I, L);
       const tau = def.tau ?? 0.07;
-      loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA) * (hush.layers[def.id] ?? 1), tau);
+      loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * (hush.layers[def.id] ?? 1), tau);
       if (L.asleep || (g <= 0 && L.last.g === 0)) continue;
       if (L.src && (def.rate || L.ei > 0)) {
         let r = 1;
@@ -1665,6 +1665,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     get input() { return G ? G.mix : null; },
     /** For players made elsewhere: one sound of assets/audio, decoded (loop points in `__loop`), or null; it may be asked for before the first tap. */
     buffer: getBuffer,
+    forget(rel) { bufCache.delete(rel); },              // (one of them is not needed again soon)
     hush,                                               // (the missions' sounds: src/missions/systems/sound/index.js)
     get output() { return G ? G.out : null; },          // post-limiter master (dev tools tap this for recording)
     /** true while an autopilot-disconnect alert sounds (cheap: the onboarding hints poll it; debug() builds a report) */
