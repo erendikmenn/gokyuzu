@@ -155,7 +155,9 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
 
   /** Nose on a point in the air with everything the wing gives: lift vector towards it, then pull (air combat). lead: it flies on. */
   function chase(w, p, c, dt) {
-    const dx = p.x - w.x, dy = p.y - w.y, dz = p.z - w.z, r = Math.hypot(dx, dy, dz) || 1, V = Math.max(60, speedOf(w));
+    const dx = p.x - w.x, dz = p.z - w.z, V = Math.max(60, speedOf(w)), flat = Math.hypot(dx, dz) || 1;
+    // no steeper than a person's fight, and the nose down when the speed is gone: height is speed
+    const slow = clamp((330 - w.kt) / 110, 0, 1), steep = (28 - 34 * slow) * (S.soft < 1 ? 0.7 : 1), dy = clamp(p.y - w.y, -flat * 0.7, flat * Math.tan(steep * D)), r = Math.hypot(dx, dy, dz) || 1;
     const hu = Math.max(1, Math.hypot(w.vx, w.vz)), fx = w.vx / V, fy = w.vy / V, fz = w.vz / V;
     const rx = -w.vz / hu, rz = w.vx / hu;                    // right of the path, level
     const ux = -fy * w.vx / hu, uy = hu / V, uz = -fy * w.vz / hu;   // up, square to the path
@@ -164,13 +166,14 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     // how much the path must turn: g for the angle in tau, plus the weight
     const n = V * clamp(off, 0, 60) * D / (c.tau ?? 1.1) / G, up = b / Math.max(1e-3, Math.hypot(a, b)) * n + Math.cos(Math.asin(fy)), right = a / Math.max(1e-3, Math.hypot(a, b)) * n;
     let phi = Math.atan2(right, up) / D, g = Math.hypot(right, up);
-    const floor = ahead(w, 4) + (c.low ?? 250);
-    if (w.y < floor || (w.vy < 0 && w.y + w.vy * 5 < floor)) { phi = clamp(phi, -50, 50); g = Math.max(g, 3.5 + (floor - w.y) / 200); }
+    const floor = ahead(w, 4) + (c.low ?? 250), soon = S.soft < 1 ? 9 : 6;
+    g = Math.min(g, (c.g ?? 7) - slow * ((c.g ?? 7) - 1.8));   // (what the wing and the engine give at this speed)
+    if (w.y < floor || (w.vy < 0 && w.y + w.vy * soon < floor)) { phi = clamp(phi, -45, 45); g = Math.max(g, 3.5 + (floor - w.y) / 200); }
     g = clamp(g, 0, c.g ?? 7);
     const de = wrap(phi - w.roll);
     if (Math.abs(de) > 70) g = Math.min(g, 1.5);
     const pMax = F.rollRateMax || 200;
-    out.roll = Math.abs(de) < 1 ? 0 : unexpo(clamp(de * 2.6 - (w.p || 0) * 0.15, -pMax * 0.9, pMax * 0.9) / pMax, F.rollExpo ?? 0);
+    out.roll = Math.abs(de) < 1 ? 0 : unexpo(clamp(de * 2.6 * (S.soft < 1 ? 0.6 : 1) - (w.p || 0) * 0.15, -pMax * 0.9, pMax * 0.9) / pMax, F.rollExpo ?? 0);
     // the law adds the level g of the bank by itself: the stick gives the rest
     const own = clamp(Math.cos(Math.asin(fy)) * Math.cos(w.roll * D) / Math.max(Math.cos(w.roll * D) ** 2, 0.25), -1.5, 3), dn = g - own;
     out.pitch = dn >= 0 ? unexpo(clamp(dn / ((F.nMax ?? 7) - 1), 0, 1), F.pitchExpo ?? 0) : unexpo(clamp(dn / 4, -0.5, 0), F.pitchExpo ?? 0);

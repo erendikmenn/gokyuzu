@@ -3,6 +3,7 @@
 // and every mission is flown before the browser flies it with its picture (fly.mjs).
 //
 //   node tools/missions/rig.mjs                       every mission, both pilots
+//   node tools/missions/rig.mjs [id] --many 12         twelve attempts each, on other days (the daily variations) and with other luck: how often it works
 //   node tools/missions/rig.mjs tr-1915-kopru [--skill good|clumsy] [--hands pad|keys|none] [--seed 1] [--day 20270318] [--trace 2] [--params '{"south":true}']
 import { createPilot } from './pilot.js';
 import { createHands } from './hands.js';
@@ -51,9 +52,22 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
   const { MISSIONS } = await import('../../src/missions/tr/catalog.js');
   const av = process.argv.slice(2), opt = (n, d) => { const i = av.indexOf(`--${n}`); return i < 0 ? d : av[i + 1]; };
   const ids = av.filter((a, i) => !a.startsWith('--') && !(av[i - 1] || '').startsWith('--')), skill = opt('skill', null), P = opt('params', null);
-  let bad = 0;
+  let bad = 0; const many = +opt('many', 0);
   for (const m of MISSIONS) {
     if (ids.length && !ids.some((i) => m.id.includes(i))) continue;
+    if (many) {
+      for (const s of skill ? [skill] : ['good', 'clumsy']) {
+        const why = {}, runs = [];
+        for (let k = 0; k < many; k++) {
+          const day = k ? new Date(Date.UTC(2026, 11, 24 + k)).toISOString().slice(0, 10).replace(/-/g, '') : null;
+          let r; try { r = await flyNode(m.id, { skill: s, seed: k + 1, day, hands: opt('hands', undefined) }); } catch (e) { r = { result: { ok: false, reason: `ERROR ${e.message}` } }; }
+          runs.push(r); const w = r.result.ok ? '' : `${r.result.reason}${day ? ` (${day})` : ''}`; if (w) why[w] = (why[w] || 0) + 1;
+        }
+        const ok = runs.filter((r) => r.result.ok), t = ok.map((r) => r.result.time).sort((a, b) => a - b); if (s === 'good' && ok.length < many * 0.8) bad++;
+        console.log(`${m.id} ${s}: ${ok.length}/${many} · ${ok.length ? `${Math.round(t[0])}–${Math.round(t[t.length - 1])} s of ${m.build ? (await import('../../src/missions/tr/catalog.js')).buildMission(m.id).limit ?? '∞' : ''} · stars ${ok.map((r) => r.result.stars).join('')}` : ''}${Object.keys(why).length ? ` · ${Object.entries(why).map(([k, n]) => (n > 1 ? `${n}× ${k}` : k)).join(' · ')}` : ''}`);
+      }
+      continue;
+    }
     for (const s of skill ? [skill] : ['good', 'clumsy']) {
       const t0 = Date.now();
       let r; try { r = await flyNode(m.id, { skill: s, hands: opt('hands', undefined), seed: +opt('seed', 1), day: opt('day', null), trace: +opt('trace', 0), params: P ? JSON.parse(P) : null, secs: +opt('secs', 1500) }); } catch (e) { console.log(`ERROR ${m.id} ${s}: ${e.stack}`); bad++; continue; }
