@@ -88,7 +88,7 @@ export const MISSIONS = [
         rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man } },
         objectives: [
           { type: 'hoist', ...man, r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde dur', inMsg: 'İçeride! Tekir\'e in' },
-          { type: 'deliver', ...TEKIR, r: 30, label: 'Tekir Yaylası\'na in' },
+          { type: 'deliver', ...TEKIR, r: 30, open: true, label: 'Tekir Yaylası\'na in' },
         ],
         limit: 600,
         score: { base: 1000, par: 340, perSec: 3, landing: 4 },

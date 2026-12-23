@@ -36,7 +36,11 @@ const BURNT = /* glsl */`
     float in_ = (k.r - 0.5) * 64.0 + (n.r - 0.5) * 11.0 + (m.g - 0.5) * 6.0, mask = smoothstep(-2.0, 6.0, in_);
     // the edge runs where the noise says, sharp and smoothed over one pixel: solid inside, so the terrain under it is never shaded
     float c = min(max(min(k.g + (n.r - 0.5) * 0.9 + (m.g - 0.5) * 0.35 - 0.56, (k.g - 0.2) * 2.0), (in_ - 1.0) * 0.12), vM.z - 0.5), a = c / max(fwidth(c), 1e-4) + 0.5;
-    if (a < 0.25) discard;
+    #ifdef SMOOTH
+      if (a < 0.25) discard;
+    #else
+      if (a < 0.5) discard; a = 1.0;                        // (no samples to spread it over)
+    #endif
     #include <logdepthbuf_fragment>
     float hot = max(k.b * 2.0 - 1.0, 0.0), dry = min(k.b * 2.0, 1.0), spot = n.b * 0.45 + m.b * 0.35 + m.g * 0.2;
     vec3 ash = mix(vec3(0.022, 0.020, 0.019), vec3(0.13, 0.125, 0.118), smoothstep(0.42, 0.80, m.g * 0.4 + n.g * 0.6) * 0.75 * dry);
@@ -73,7 +77,7 @@ function drape({ x, z, base, w, d, step, rot = 0, groundAt, material, name, keep
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const decal = (name, fs, uniforms, extra = {}) => { const m = new THREE.ShaderMaterial({ name, vertexShader: VS, fragmentShader: fs, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), tNoise: { value: noiseTexture() }, ...uniforms }, transparent: true, depthWrite: false, fog: true, ...extra }); m.customProgramCacheKey = () => name; return m; };
 
-export function createBurnt({ fire, tex, origin, groundAt, step }) {
+export function createBurnt({ fire, tex, origin, groundAt, step, smooth }) {
   const w = (fire.half + 170) * 2, back = -(fire.behind + 90), dep = 350 - back, mid = (350 + back) / 2, cx = origin.x + fire.V.dx * mid, cz = origin.z + fire.V.dz * mid;
   const N = 128, px = new Uint8Array(N * N * 4), map = new THREE.DataTexture(px, N, N), T = tex.image.data, n = fire.n; map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const f = farOf(((i + 0.5) / N - 0.5) * w, back + (j + 0.5) / N * dep, fire.half); px[(i * N + j) * 4 + 1] = 255 * Math.exp(-f * f * 1.3); }
@@ -89,7 +93,7 @@ export function createBurnt({ fire, tex, origin, groundAt, step }) {
     }
   };
   const material = decal('rescue-burnt', BURNT, { tMap: { value: map }, uU: { value: new THREE.Vector2(fire.U.dx, fire.U.dz) }, uV: { value: new THREE.Vector2(fire.V.dx, fire.V.dz) }, uBox: { value: new THREE.Vector4(-w / 2, w, back, dep) }, uSea: { value: 1.5 - origin.y }, uTime: { value: 0 }, uDay: { value: 0.3 } },
-    { transparent: false, depthWrite: true, alphaToCoverage: true });                              // (drawn before the terrain, which comes last: environment-atmosphere.js)
+    { transparent: false, depthWrite: true, alphaToCoverage: smooth, defines: smooth ? { SMOOTH: 1 } : {} });                              // (drawn before the terrain, which comes last: environment-atmosphere.js)
   const c = drape({ x: cx, z: cz, base: origin, w, d: dep, step, rot: Math.atan2(-fire.U.dz, fire.U.dx), groundAt, material, name: 'burnt_ground', keep: (a, b) => farOf(a * fire.U.dx + b * fire.U.dz, a * fire.V.dx + b * fire.V.dz, fire.half) < 1.34 });
   let at = 0;
   return {

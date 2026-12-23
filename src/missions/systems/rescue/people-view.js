@@ -97,7 +97,7 @@ export function createPeopleView(o, mats) {
 
   // ---- what happens
   const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qy = new THREE.Quaternion();
-  const hk = { x: 0, z: 0, vx: 0, vz: 0, on: false };                   // the hook's swing, in the world
+  const hk = { x: 0, z: 0, vx: 0, vz: 0, far: 0, on: false };                   // the hook's swing, in the world
   const team = { x: 0, z: 0, a: 0, home: { x: 0, z: 0 } };               // the group on the ground that comes aboard, from the site
   const path = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
   let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, wp = 0, from0 = 0;
@@ -127,7 +127,9 @@ export function createPeopleView(o, mats) {
       const g = 9.81 / Math.max(2, len), f = o.flight(), wx = (f.velocity ? f.velocity.x : 0), wz = (f.velocity ? f.velocity.z : 0);
       hk.vx += dt * ((ax - hk.x) * g - 0.55 * (hk.vx - wx)); hk.vz += dt * ((az - hk.z) * g - 0.55 * (hk.vz - wz));
       hk.x += hk.vx * dt; hk.z += hk.vz * dt;
-      const m = Math.min(5, len * 0.35), ex = hk.x - ax, ez = hk.z - az, e = Math.hypot(ex, ez); if (e > m) { hk.x = ax + ex / e * m; hk.z = az + ez / e * m; }
+      // (he flew off with the man still below: the hook comes after him, it does not jump)
+      hk.far = st === 'work' ? Math.hypot(d.x - ax, d.z - az) : Math.max(0, hk.far - 14 * dt);
+      const m = Math.max(Math.min(5, len * 0.35), st === 'back' ? hk.far : 0), ex = hk.x - ax, ez = hk.z - az, e = Math.hypot(ex, ez); if (e > m) { hk.x = ax + ex / e * m; hk.z = az + ez / e * m; }
     }
     // down beside him, not on his head
     const side = S.kind === 'sea' ? 1.55 : 0.8, tx = d.x + side, tz = d.z + 0.35, hx = hk.x + (tx - hk.x) * pinned, hz = hk.z + (tz - hk.z) * pinned;
@@ -158,7 +160,8 @@ export function createPeopleView(o, mats) {
       if (!team.moving) team.a = turn(team.a, face(hx - team.x, hz - team.z), Math.min(1, dt * 3));
       path[0].x = team.x; path[0].z = team.z; path[1].x = bx; path[1].z = bz; path[2].x = dx; path[2].z = dz; wp = Math.hypot(bx - team.x, bz - team.z) + Math.hypot(dx - bx, dz - bz);
       sys.wayToDoor = clamp(wp, 8, run ? 45 : 30);
-    } else if (st === 'come') {
+    } else if (st === 'come' || st === 'load' && b.still > 0 && Math.hypot(path[2].x - dx, path[2].z - dz) > 3) {
+      b.state = 'come';
       if (b.still > 0 && Math.hypot(path[2].x - dx, path[2].z - dz) > 3) {      // he took off and came down again somewhere else: a new way from where they are
         path[0].x = team.x; path[0].z = team.z; path[1].x = bx; path[1].z = bz; path[2].x = dx; path[2].z = dz; wp = Math.hypot(bx - team.x, bz - team.z) + Math.hypot(dx - bx, dz - bz);
         from0 = b.gone; b.need = b.gone + clamp(wp, 4, 45); team.base = team.gone;

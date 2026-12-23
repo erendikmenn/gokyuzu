@@ -87,7 +87,7 @@ export function create(o) {
         weigh(false);
       }
       // (after the last objective the flight goes on for a moment with the mission's clock standing: the picture keeps moving)
-      const now = performance.now(), real = Math.min(0.05, (now - clock) / 1000); clock = now;
+      const now = performance.now(), real = o.state && (o.state.paused || o.state.helpVisible) ? 0 : Math.min(0.05, (now - clock) / 1000); clock = now;
       if (view) view.update(phase === 'ending' && !(dt > 0) ? real : dt, s, phase, cur);
     },
     finish() { for (const id in loops) if (id !== 'fire-roar') loop(id, 0); if (view) view.finish(); },
@@ -156,10 +156,11 @@ export function create(o) {
   let carried = 0, clock = 0;
   const flying = (p) => p.on;
   function packet(s, agl, vx, vz, l) {
-    const p = packets.find((q) => !q.on); if (!p || l <= 0) return;
+    let p = null; for (let i = 0; i < packets.length && !p; i++) if (!packets[i].on) p = packets[i];
+    if (!p || l <= 0) return;
     landing(s.x, s.z, agl, vx, vz, wind.x, wind.z, hit);
     p.on = true; p.t = Math.min(hit.t, 14); p.x = hit.x; p.z = hit.z; p.sig = hit.sig; p.l = l * hit.part;
-    if (view) view.sheet(s, vx, vz, f.velocity.y, l, hit.t);
+    if (view) view.sheet(s, vx, vz, f.velocity.y, l, p.t);
   }
   function release(s, byHand, agl) {
     const T = tank.open(s.gs); if (!T) return;

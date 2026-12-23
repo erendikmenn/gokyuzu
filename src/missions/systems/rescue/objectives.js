@@ -88,7 +88,7 @@ class Hoist extends Objective {
     this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
     this.winch = createWinch(def); this.zero();
   }
-  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; }
+  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; }
   start() { super.start(); this.zero(); this.progress = ''; }
   update(s) {
     const c = hoverCheck(this.def, s), w = this.winch, R = this.env.sys && this.env.sys.rescue;
@@ -98,6 +98,7 @@ class Hoist extends Objective {
     const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22);
     if (w.state === 'back' && had !== 'back') this.say('Uzaklaştın, vinç toplanıyor: yeniden üstüne gel');
     const m = Math.max(0, Math.round(w.state === 'down' ? w.need - w.len : w.len));
+    if (w.state === this.said && m === this.saidM) { if (w.state !== 'in') return; } this.said = w.state; this.saidM = m;   // (a new text only when it changes)
     const word = w.state === 'idle' ? '' : w.state === 'down' ? `İniyor · ${m} m` : w.state === 'back' ? 'Vinç toplanıyor' : w.state === 'work' ? 'Hazırlıyor' : w.state === 'up' ? `Çekiliyor · ${m} m` : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
     if (w.state === 'in') {
