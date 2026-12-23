@@ -54,7 +54,7 @@ class Drop extends Objective {
     this.hit = R.dropped.gone; this.byHand = R.dropped.byHand; R.dropped = null;
     const left = R.fire.strength, pts = Math.round(350 * clamp(this.hit / 0.5, 0, 1)) + (this.byHand && this.hit > 0.2 ? 50 : 0);
     this.parts = [[this.byHand ? 'Atış (sen bıraktın)' : 'Atış', `ateşin ${pct(this.hit)} kadarı`, pts]];
-    if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `${pct(Math.max(0, 1 - left))} söndü`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
+    if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `${pct(Math.max(0, 1 - left))} söndü`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); R.play('job-done'); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
     if (this.def.last) { this.fail('Yangın büyüdü, ekipler devralıyor'); return; }
     this.say(this.hit > 0.12 ? `Güzel atış! Ateşin ${pct(left)} kadarı sürüyor: su al` : 'Su ateşi ıskaladı: yeniden su al');
     this.done(pts);
@@ -150,6 +150,7 @@ const Pad = createObjective({ type: 'pad', x: 0, y: 0, z: 0, r: 1 }, {}).constru
 class Deliver extends Pad {
   constructor(def, env) { super({ ...def, type: 'pad' }, env); this.hold = { x: def.x, y: def.y, z: def.z, h: 9, engage: 45, side: true, slack: def.r * 0.3 }; }
   update(s) { const R = this.env.sys && this.env.sys.rescue; if (R) R.current = this; super.update(s); }
+  done(pts) { const R = this.env.sys && this.env.sys.rescue; if (R) R.play('job-done'); super.done(pts); }
 }
 
 export const objectives = { find: Find, fill: Fill, drop: Drop, hoist: Hoist, board: Board, deliver: Deliver };

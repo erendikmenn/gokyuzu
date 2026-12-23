@@ -75,7 +75,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
-    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada hava, denizdekinin üçte ikisi kadar yoğun: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
+    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada havanın yoğunluğu deniz kıyısındakinin yaklaşık yüzde 70\'i: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
     build: (p) => {
@@ -84,7 +84,7 @@ export const MISSIONS = [
         start: inbound(man, hdg, 3300, 3330, 70),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 30, az: 150 }, sky: 'Sabah',
         air: { snowLine: 1700 },                                             // (white from 2,400 m up)
-        systems: ['rescue', 'sound'],
+        systems: ['rescue', 'sound'], sounds: ['whistle'],
         rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man } },
         objectives: [
           { type: 'hoist', ...man, r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde asılı kal', inMsg: 'İçeride! Tekir\'e in' },

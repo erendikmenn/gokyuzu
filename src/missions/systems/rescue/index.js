@@ -32,8 +32,13 @@ export function create(o) {
   let view = null, kg = 0, f = null, held = null, best = 0, seen = 0, gap = 0, passes = 0, packT = 0, before = 0, fanT = 0, runT = 0, flareT = 0, winchWas = '', told = false, ring = 0, left = false, aimed = false, out = false;
   const S = () => env.sys && env.sys.sound;
   const play = (id, at, gain) => { const y = S(); if (y && y.play) y.play(id, at ? { x: at.x, y: at.y, z: at.z, gain } : undefined); };
-  const loops = {};
-  const loop = (id, k, at) => { k = Math.round(k * 20) / 20; if (loops[id] === k) return; loops[id] = k; const y = S(); if (y && y.loop) y.loop(id, k, at); };
+  const loops = {};                                       // id → { k, x, z } as last told: the sound system hears of changes, not of frames
+  const loop = (id, k, at) => {
+    const l = loops[id] || (loops[id] = { k: 0, x: 0, z: 0 }); k = Math.round(k * 20) / 20;
+    if (l.k === k && !(k > 0 && at && Math.abs(at.x - l.x) + Math.abs(at.z - l.z) > 4)) return;
+    l.k = k; if (at) { l.x = at.x; l.z = at.z; } const y = S(); if (y && y.loop) y.loop(id, k, at);
+  };
+  const swell = P();
 
   crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : 'Askı tutucu açık (O): mürettebat ince ayar yapıyor', 'info');
   crew.onRelease = () => say('Askı tutucu kapalı: uçuş sende', 'info');
@@ -165,9 +170,10 @@ export function create(o) {
       loop('snorkel-pump', sys.pumping > 0 ? 0.5 + 0.5 * tank.litres / TANK.litres : 0);
     }
     const wn = cur && cur.winch, st = wn ? wn.state : '';
-    if (wn || loops.hoist) loop('hoist', wn ? wn.moving : 0);
+    if (wn || (loops.hoist && loops.hoist.k)) loop('hoist', wn ? wn.moving : 0);
     if (st !== winchWas) { if (st === 'work' || st === 'in') play('hoist-stop'); if (st === 'up') play('hook-on'); winchWas = st; }
     if (M.scene && M.scene.kind === 'peak') loop('mountain-wind', s.y > 2800 ? clamp(wv / 12.9, 0.2, 1) : 0);
+    if (M.scene && M.scene.kind === 'sea') { swell.x = s.x; swell.z = s.z; loop('sea', sys.overWater ? clamp(1.2 - s.agl / 70, 0, 1) : 0, swell); }
   }
   return sys;
 }
