@@ -7,31 +7,34 @@
 import * as THREE from 'three';
 
 const NAMES = ['position', 'normal', 'color', 'aLmPbr', 'aLmEmit'];
+/** The middle models' draw too: aLmPbr has their pictures' layers in z and w, uv where on them. */
+export const MID_NAMES = [...NAMES, 'uv'];
 
 export function farBatchSupported(renderer, search = typeof location === 'undefined' ? '' : location.search) {
   return new URLSearchParams(search).get('lmbatch') !== '0' && !!renderer && !renderer.isWebGPURenderer
     && !!renderer.extensions && renderer.extensions.has('WEBGL_multi_draw');
 }
 
-/** @param {THREE.Object3D} parent @param {(side: number) => THREE.Material} material its own instance for the batches */
-export function createFarBatch(parent, material, { vertices = 1 << 15, instances = 64 } = {}) {
-  const sides = new Map();      // face side -> its batches, all with one material
+/** @param {THREE.Object3D} parent @param {(side: number) => THREE.Material} material its own instance for the batches
+ *  (keyOf: what goes into one draw, the face side; prepare: a new batch, before it is first drawn; vertices: the room of a batch, or a function of its key) */
+export function createFarBatch(parent, material, { vertices = 1 << 15, instances = 64, names = NAMES, name = 'lm_far_batch', keyOf = (mesh) => mesh.material.side, prepare = null } = {}) {
+  const sides = new Map();      // face side (key) -> its batches, all with one material
   // (not in userData: Object3D.clone() turns that into JSON, the whole BatchedMesh with it)
   const held = new WeakMap();   // far mesh -> { b, geo, id, ball: bounding sphere in the world, on: shown, seen: in the view }
   const drawn = new Map();      // batch -> its handles
-  const frustum = new THREE.Frustum(), M = new THREE.Matrix4();
-  function cull(b, camera) {
-    M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(b.matrixWorld);
-    frustum.setFromProjectionMatrix(M, camera.coordinateSystem, camera.reversedDepth);
+  function cull(b, frustum) {
+    let any = false;
     for (const h of drawn.get(b)) {
       if (!h.on) continue;
       const seen = frustum.intersectsSphere(h.ball);
       if (seen !== h.seen) { h.seen = seen; b.setVisibleAt(h.id, seen); }
+      any ||= seen;
     }
+    return any;
   }
   const view = (geo) => {   // the drawn attributes only (no _anchor), shared arrays
     const g = new THREE.BufferGeometry();
-    for (const n of NAMES) g.setAttribute(n, geo.attributes[n]);
+    for (const n of names) g.setAttribute(n, geo.attributes[n]);
     g.setIndex(geo.index);
     g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;
     return g;
@@ -41,17 +44,15 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     if (!parts) sides.set(side, (parts = []));
     let b = parts.find((p) => p.unusedVertexCount >= nV && p.unusedIndexCount >= nI);
     if (!b) {
-      b = new THREE.BatchedMesh(instances, Math.max(vertices, nV), Math.max(vertices * 2, nI), parts.length ? parts[0].material : material(side));
-      b.name = 'lm_far_batch';
-      b.frustumCulled = false;
+      const room = typeof vertices === 'function' ? vertices(side) : vertices;
+      b = new THREE.BatchedMesh(instances, Math.max(room, nV), Math.max(room * 2, nI), parts.length ? parts[0].material : material(side));
+      b.name = name;
+      b.intersectsFrustum = (frustum) => cull(b, frustum);   // (looking out over the sea: no draw at all)
       // three's own culling per object uploads the draw list as a texture in every render, in the middle of the pass, also
       // when nothing has changed. cull() does the same test and touches the list only when a building enters or leaves the view.
       b.perObjectFrustumCulled = false;
       b.sortObjects = false;
-      b.onBeforeRender = function (renderer, scene, camera, ...rest) {
-        cull(b, camera);
-        THREE.BatchedMesh.prototype.onBeforeRender.call(this, renderer, scene, camera, ...rest);
-      };
+      prepare?.(b, side);
       parts.push(b);
       drawn.set(b, []);
       b.visible = false;   // (until it shows something)
@@ -62,11 +63,14 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
   }
   return {
     sides,
+    batches: () => drawn.keys(),
+    /** The (hidden, empty) batch of a key, so that its program is linked with the first ones. */
+    open: (key) => batchFor(key, 0, 0),
     handle: (mesh) => held.get(mesh),
     /** Take over the drawing of a far mesh (hidden until show()). */
     add(mesh) {
       const g = view(mesh.geometry);
-      const b = batchFor(mesh.material.side, g.attributes.position.count, g.index.count);
+      const b = batchFor(keyOf(mesh), g.attributes.position.count, g.index.count);
       const geo = b.addGeometry(g), id = b.addInstance(geo);
       b.setVisibleAt(id, false);
       mesh.visible = false;
