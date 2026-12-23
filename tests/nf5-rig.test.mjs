@@ -208,6 +208,15 @@ test('from the seat, the lining of the canopy frame (bow, rails, handles, mirror
   assert.ok(Math.abs(lining.rotation.x) < 1e-4, 'closed again');
 });
 
+test('the cockpit file: lining on the hinge of the canopy, one atlas and one cloth, small enough for a phone', { skip: !fs.existsSync(glb('nf5_cockpit')) || !fs.existsSync(glb('nf5_cockpit.phone')) }, () => {
+  const node = (j, n) => j.nodes.find((o) => o.name === n);
+  const full = gltf('nf5_cockpit'), out = gltf('nf5'), phone = gltf('nf5_cockpit.phone');
+  node(out, 'canopy').translation.forEach((v, i) => assert.ok(Math.abs(v - node(full, 'cockpit_canopy').translation[i]) < 1e-3, `hinge ${'xyz'[i]}`));
+  assert.deepEqual(full.materials.map((m) => m.name).sort(), ['ck_baked', 'crew', 'gauge_glass', 'hud_glass']);
+  assert.equal(phone.textures.length, 2, 'no relief or gloss map on phones');
+  assert.ok(fs.statSync(glb('nf5_cockpit.phone')).size < 655_000);
+});
+
 test('the start-up stand-in has the legs, doors and pilot on the same nodes as the full model', { skip: !fs.existsSync(glb('nf5_lod')) }, () => {
   const nodes = (name) => new Map(gltf(name).nodes.map((n) => [n.name, n]));
   const full = nodes('nf5'), lod = nodes('nf5_lod');

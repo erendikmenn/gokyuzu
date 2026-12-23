@@ -24,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit_base', 'cockpit_frame', 'cockpit_paint', 'cockpit', 'cockpit_crew', 'render_nf5', 'lod'):
+for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit_base', 'cockpit_frame', 'cockpit_paint', 'cockpit', 'cockpit_cloth', 'cockpit_crew', 'render_nf5', 'lod'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
