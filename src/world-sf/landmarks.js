@@ -661,7 +661,7 @@ class Landmark {
       }
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
       if (!this.ctx.precompile) return obj;
-      const wait = [this.ctx.precompile(obj)];
+      const wait = [this.ctx.precompile(obj, true)];   // (its textures too: it was asked for because it is about to show)
       for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
       return Promise.all(wait).then(() => obj);
     }).then((obj) => {

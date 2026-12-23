@@ -50,6 +50,7 @@ import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.j
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
+import { compileShadows } from '../core/shadow-programs.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 
 const params = new URLSearchParams(location.search);
@@ -866,10 +867,11 @@ function texturesIn(root) {
  */
 function compileInScene(obj) {
   const parent = obj.parent, i = parent ? parent.children.indexOf(obj) : -1;
-  if (i < 0) return renderer.compileAsync(obj, camera, scene);
+  const shadows = compileShadows(renderer, obj, camera, scene);
+  if (i < 0) return Promise.all([renderer.compileAsync(obj, camera, scene), shadows]);
   parent.children.splice(i, 1);
   obj.parent = null;
-  try { return renderer.compileAsync(obj, camera, scene); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
+  try { return Promise.all([renderer.compileAsync(obj, camera, scene), shadows]); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
 }
 
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
@@ -896,7 +898,7 @@ async function prewarm() {
     // (again while the world keeps streaming during the wait: the second pass only finds what arrived meanwhile)
     for (let pass = 0, until = performance.now() + 5000; pass < 3 && performance.now() < until; pass++) {
       const n = backend.programCount();
-      const compile = () => renderer.compileAsync(scene, camera);
+      const compile = () => Promise.all([renderer.compileAsync(scene, camera), compileShadows(renderer, scene, camera, scene)]);
       await Promise.race([pass ? compile() : compileAircraftViews(state.rig, compile), sleep(until - performance.now())]);
       if (pass > 0 && backend.programCount() === n) break;
     }

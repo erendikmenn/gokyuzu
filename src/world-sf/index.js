@@ -13,6 +13,8 @@ import { isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
+import { createWarmQueue } from './warm-queue.js';
+import { compileShadows } from '../core/shadow-programs.js';
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
@@ -31,10 +33,12 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
-  // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU)
-  ctx.precompile = (obj) => {
+  // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU); then
+  // what the first use still costs (uniform queries, texture uploads) is spread over ticks too (warm-queue.js)
+  const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
+  ctx.precompile = (obj, soon = false) => {
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
-    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? renderer.compileAsync(obj, camera, scene).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
+    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? Promise.all([renderer.compileAsync(obj, camera, scene), compileShadows(renderer, obj, camera, scene)]).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
   // Shader pre-warm stand-ins (packs.json prewarm, tools/assets/packs.mjs): one per shader variant of the materials
   // that only appear after the start (near tree LODs, airport buildings, parked-aircraft LODs, landmark LODs), on a
@@ -152,7 +156,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  let updateTime = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
+  let updateTime = 0, sweepIn = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
   const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
     runways, landmarks, region, environment, terrain, layers,
@@ -176,6 +180,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         else if ((typeof window !== 'undefined' && window.__game && window.__game.readyAt) || updateTime > 4) ctx.playable = true;
       }
       if (ctx.playable && prewarmGroup && prewarmGroup.visible) prewarmGroup.visible = false;
+      if (ctx.playable && queue && (sweepIn -= dt) <= 0) {   // (programs linked behind the loading screen or by a layer itself, not drawn yet)
+        sweepIn = 1;
+        if (renderer.isWebGLRenderer) renderer.debug.checkShaderErrors = false;   // (warm-queue.js reports a failed link)
+        queue.sweep();
+      }
       // remaining stand-ins: one at a time when the camera gets within 20 km of a landmark they stand in for
       if (ctx.playable && prewarmLater.length && (prewarmTimer -= dt) <= 0) {
         prewarmTimer = 2;

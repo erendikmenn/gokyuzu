@@ -1,0 +1,51 @@
+// The shadow pass draws casters with three's own depth material, whose program differs by face side, cut-out, texture and
+// kind of mesh. renderer.compileAsync links the materials of the view only, so a caster of a kind not seen before linked its
+// depth program in the frame that first cast it: 25-30 ms each on a fast Mac. This links those programs ahead as well.
+// (WebGLRenderer; the variants follow WebGLShadowMap getDepthMaterial and WebGLPrograms getParameters of three r187.)
+import * as THREE from 'three';
+import { shadowSideOf } from './shadow-proxy.js';
+
+const DEPTH = new Map();   // variant → depth material (never disposed: that would release its programs)
+let target = null;
+
+function depthMaterial(m) {
+  const cut = m.alphaToCoverage === true || m.alphaTest > 0, side = shadowSideOf(m), ch = m.map ? m.map.channel : -1;
+  const key = `${side} ${cut} ${ch}`;
+  let d = DEPTH.get(key);
+  if (!d) {
+    d = new THREE.MeshDepthMaterial({ side, alphaTest: cut ? 0.5 : 0 });
+    if (m.map) { d.map = new THREE.Texture(); d.map.channel = ch; }   // (never drawn: only that there is one, and its uv set)
+    DEPTH.set(key, d);
+  }
+  return d;
+}
+
+/** The casting meshes of `obj` with their depth materials, as something renderer.compile can walk. */
+export function depthStandIns(obj) {
+  const out = [], seen = new Set();
+  obj.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || o.customDepthMaterial || !o.geometry) return;
+    for (const m of [].concat(o.material)) {
+      if (!m || m.visible === false || m.alphaMap || m.wireframe || (m.displacementMap && m.displacementScale !== 0)) continue;
+      const d = depthMaterial(m);
+      const kind = `${d.uuid} ${!!o.isInstancedMesh} ${!!o.isInstancedMesh && !!o.instanceColor} ${!!o.isBatchedMesh} ${!!o.isSkinnedMesh} ${!!o.geometry.attributes.normal} ${Object.keys(o.geometry.morphAttributes).length}`;
+      if (seen.has(kind)) continue;
+      seen.add(kind);
+      out.push(Object.create(o, { material: { value: d } }));   // (the mesh itself, seen with another material)
+    }
+  });
+  return out;
+}
+
+/** Links the depth programs `obj` casts its shadows with (off the main thread where the browser can). */
+export function compileShadows(renderer, obj, camera, scene) {
+  if (!renderer.isWebGLRenderer || !renderer.shadowMap.enabled) return Promise.resolve();
+  const list = depthStandIns(obj);
+  if (!list.length) return Promise.resolve();
+  target ??= new THREE.WebGLRenderTarget(1, 1);   // (a program for a render target: no colour conversion)
+  const casters = { traverse: (fn) => list.forEach(fn), traverseVisible() {} };
+  const lit = { traverseVisible: (fn) => scene.traverseVisible(fn) };   // (the scene's lights without its fog, as in the shadow pass)
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  try { return renderer.compileAsync(casters, camera, lit).then(() => {}, () => {}); } finally { renderer.setRenderTarget(prev); }
+}
