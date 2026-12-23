@@ -98,6 +98,123 @@ That is within the difference between two runs: kept because the timers are fewe
 6.26 -> 5.80 / 5.82 s, RTX 5.44 / 5.26 -> 5.27 / 4.94 (on the RTX hardly more than two runs differ). Later starts: no difference.
 Only where the browser has KHR_parallel_shader_compile: without it (Firefox) asking for the result would hold the empty page up.
 
+### 8. Flat values of a triangle: the first corner (Windows and Mac)
+
+`c3d1367a`. WebGL gives a `flat` value from the last corner of a triangle, Direct3D and Metal take it from the first. The browser makes up for it in
+every draw: a geometry shader on Windows, index buffers written anew on Apple devices. `WEBGL_provoking_vertex` says the first corner will do; every
+flat value here is the same at all three. Radeon, 1080p, mean fps: low +21 %, medium +33 % (1 % low +28 %). RTX at high: no change beyond the
+noise. The pictures are equal. Firefox cannot be told and draws as before.
+
+### 9. Large cockpit displays at half the size while the screen shows them smaller still (Windows)
+
+`294d8b88`. At the cockpit's own view a flight display covers about 110 px of a 1080p screen and was drawn at 1024. It is made at 512 now and gets its
+full size once the wheel zooms in or the window grows. Cockpit over Istanbul, Radeon: UH-60 95 % of frames under 26 -> 19 ms, A320neo
+20.5 -> 15 ms. RTX, high, 1 % low: UH-60 64 -> 89 fps, A320neo 68 -> 84, F-16 86 -> 88. The displays of the F-35 and the KAAN keep their size.
+
+### 10. A flight that was left stayed in memory (Safari, iPad)
+
+`d2637f1b`. The way back to the menu was a link like any other, and Safari keeps a page it leaves whole for the back button: the world, the
+context, everything on the card. The second flight then loaded on top of the first. Playwright's WebKit has that page cache switched off, so its
+runs never showed it; `tools/perf/page-change.mjs` drives the system's own WebKit in a window of its own.
+
+Istanbul, tablet profile, low, all processes of the page together:
+
+| | before | after |
+|---|---|---|
+| menu after a flight | 1284 MB | 538 MB |
+| peak of the second flight | 2115 MB | 1319 MB |
+| page left through a link, graphics process | 197 MB | 58 MB |
+
+The same in Safari on iPadOS 27 (simulator, iPad A16, the game's own buttons, low): first flight 902 -> 706 MB, menu 858 -> 615, second flight
+1363 -> 842. On medium: menu 899 -> 420, second flight 1455 -> 888. (The newer build also has sections 14 and 15.)
+
+In the players' records the second flight of a visit does not lose its picture clearly more often than the first: devices that lost it once lose it
+again. This was a waste of memory, not the main cause of the losses.
+
+The game now replaces the page when it leaves a flight itself. A page left any other way gives its context up on phones and tablets, and comes back
+into the same flight when the player returns.
+
+### 11. A card that did not answer (Safari)
+
+`bb8a6361`. WebKit ends its graphics process when that has not answered for 15 s (`gpuProcessTimeoutDuration` in `WebProcess.cpp`). A page sees
+the same "context lost" as when memory ran out, but the frames before it tell: they stood still for seconds. Such a loss no longer lowers the
+quality for good, and the telemetry says how long the page stood still (`ws`).
+
+### 12. Counting stutter: drawn frames, not refreshes
+
+`3e9dc815`. The laptop's display refreshes 165 times a second while the game holds 60 or 30. `tools/perf/stutter.mjs` counted a refresh without a
+drawn frame as a frame of its own, so its numbers were better than the flight. It now measures from one drawn frame to the next. Older results in
+notes that do not say "drawn" are not comparable with these.
+
+Radeon, medium, Istanbul, 1080p, one flight each, baseline -> the version of 23 December with sections 13 and 14:
+
+| leg | mean fps | 99 % of frames under | frames over 34 ms per minute | over 50 ms |
+|---|---|---|---|---|
+| start | 37.4 -> 45.5 | 83 -> 53 ms | 407 -> 338 | 84 -> 28 |
+| take-off | 53.7 -> 59.9 | 23 -> 24 ms | 2.7 -> 1.3 | 1.3 -> 0 |
+| low over the city | 32.1 -> 58.8 | 42 -> 28 ms | 768 -> 10 | 4.8 -> 1.4 |
+| changing cameras | 27.2 -> 54.9 | 73 -> 35 ms | 907 -> 40 | 168 -> 7.5 |
+| approach | 29.9 -> 60.0 | 38 -> 21 ms | 929 -> 0 | 0 -> 0 |
+
+On low both versions hold 60 in the air (start 45.8 -> 47.2, about 105 -> 70 draw calls). San Francisco, medium, the new version alone: start 42.7, take-off
+58.4, over the city 46.5, cameras 50.1, approach 59.7.
+
+### 13. The depth buffer runs backwards, in floating point (Windows, Apple Macs)
+
+`8e911326`. Log depth is written by the shader, so a card has to shade a pixel before it knows that it is hidden. Reversed z in a 32-bit float buffer
+is exact enough from 0.3 m to the horizon and leaves the test in front. Frames driven by hand, milliseconds: Radeon low and medium -17 % (fps
++18 %, 1 % low +16 %), RTX high -14 % (fps +4 %, 1 % low +8 %), M4 high -26 % at 1080p and -36 % at 4K, ultra -25 %. The tablet and phone profiles
+gain 10 to 39 % as well; they keep log depth until a real device has shown its pictures.
+
+Flicker is what a depth buffer can get wrong, and no still picture shows it. `tools/perf/flicker.mjs` reads 40 moving frames back: at seven of eight
+places as many pixels flicker as before (-6 to +1 %), a city 5 to 9 km away in 371 instead of 297 of a million. With one depth for all samples of a
+pixel, as log depth has it, that is 297 again: not a lack of precision, the antialiasing now tests each sample by itself.
+The RTX through Direct3D shows the same: -7 to +1 % at seven places, the far city 353 instead of 285.
+
+### 14. A model's file is let go once it has been read (all browsers)
+
+`a14a4c51`. The parser, the packed pictures and the file itself stayed with every clone of a model. Raw data the page holds 20 s into a flight over
+Istanbul (Chrome, tablet, low, after a collection): F-16 193.5 -> 168.4 MB, A320neo 185.8 -> 161.1.
+
+### 15. Layers of the page (phones, tablets)
+
+`8c989945`. The flight's display is hidden while the game loads; tablets on low and medium fly without the blur behind the panels, as phones do. Layers
+in flight 52 -> 11 (WebKit). Peak of page and graphics process at the start: Istanbul 1370 -> 1337 MB, San Francisco 1331 -> 1284 MB.
+
+### 16. Pictures in blocks on phones and tablets too
+
+`c2e362cb`. Desktops have written their big pictures as BC7 on the card since the first of these rounds; phones and tablets have no such format and kept
+four bytes a texel: in the first count of a tablet's flight over Istanbul the terrain alone was 171 of 472 MB, on a phone 144 of 259. The same encoder now writes ASTC 4x4
+and EAC there, a quarter of the size, tested on the device before it is used. On real terrain tiles the loss is that of the desktop (43 to 45 dB); ten pictures from WebKit lie 0.2 to 0.7 of 255 apart.
+
+| | before | after |
+|---|---|---|
+| allocated on the card, tablet, medium, a minute over San Francisco | 627 MB | 426 MB |
+| the same, Istanbul | 498 MB | 333 MB |
+| phone, low, San Francisco cockpit / Istanbul | 281 / 226 MB | 179 / 123 MB |
+| page and graphics process in flight (WebKit), Istanbul | 1591 MB | 1283 MB |
+| the same, San Francisco | 1810 MB | 1579 MB |
+
+Start on a phone's profile (processor 4x slower, three runs each): 3.0 / 2.4 / 2.5 s before, 2.3 / 2.5 / 2.7 s after, no difference.
+
+### 17. The version of 9 December was slower on integrated cards, this one is not
+
+The players' records said it (minutes under 27 fps on Windows with an integrated card: 19 -> 26 %). Radeon, 1080p, F-16, no frame limit, mean fps:
+
+| | before it (`f40cdb1a`) | 9 December (`79f26cd7`) | now |
+|---|---|---|---|
+| medium, Istanbul outside | 48 | 26 | 61 |
+| medium, Istanbul cockpit | 36 | 21 | 57 |
+| medium, San Francisco | 40 | 19 | 53 |
+| low, Istanbul outside | 70 | 49 | 101 |
+| low, Istanbul cockpit | 50 | 37 | 92 |
+
+It needed fewer draw calls (463 -> 299) and nearly twice the time on the card (17.8 -> 31.7 ms). The live version with single features switched off, medium: with the
+terrain drawn tile by tile again (`?terrainbatch=0`) 26 -> 45, 21 -> 32 and 19 -> 33 fps; without the shadow stand-ins 26, 21, no change. The terrain in one
+draw had brought `flat` values, which Direct3D 11 serves through an extra stage for every triangle; `c3d1367a` (above) keeps the one draw and
+takes the values from the corner Direct3D wants, so that the stage is not needed.
+Two rounds, at most 1 fps apart. No Intel card was at hand; most of the players' integrated cards are Intel.
+
 ### Direct3D 11: what writing one layer of a texture array costs
 
 Read in ANGLE's source (`TextureD3D.cpp`, `d3d11/Image11.cpp`, `d3d11/TextureStorage11.cpp`, December 2026) and measured:
@@ -115,9 +232,18 @@ and none passed 50. So the pool of terrain textures stays as it is.
 
 ## Tried and not taken
 
+- **An aircraft's parts of one material in one draw** (a `BatchedMesh` that asks each part whether it is in the picture): 173 -> 108 draw calls around an A320
+  on a phone's profile (processor 6x slower), and no gain: 81 fps with single parts, 78 joined, over four pairs in two places. The batch's own work, its
+  matrices and the upload of them take what the draws give back.
 - **A model's pictures packed all at once at the start** instead of one after the other: first start on the RTX 5.62 s one by one, 5.86 s
   together (three runs each); second start and the Radeon: no difference. The packing of the map's tiles then waits behind them.
 - **All tiles of the first view asked for at once**, instead of level by level: over a simulated line of 50 Mbit/s and 40 ms the first start
   on the RTX took 7.5 / 7.0 s before and 6.7 / 6.9 s with it, but three more runs with it gave 7.0 / 6.6 / 7.0. Not more than the noise.
 - **Compiling the world's programs while its files still arrive**: first start on the RTX 5.8 -> 5.5 s from a local server, 6.9 -> 6.9 over
   the simulated line; Radeon 5.2 -> 5.2 and 6.35 -> 6.2. The work is the same 56 programs and the processor is busy either way.
+- **Giving the processor's copy of uploaded vertex arrays back**: counted first (tablet profile, Istanbul). Of about 100 MB only 26 were on the card
+  and 8 of those are never read again; the rest belongs to far airports and hidden levels of detail that were not drawn yet. Loading those later
+  would be worth more than dropping copies.
+- **Flat values as the cause of the iPad losses**: the losses do not follow the browser versions that have the slow path. The change stays for its speed.
+- **Safari 27.2 as the cause of the iPad losses**: the first count said so, the cross table with device sizes took it back. Losses go with memory:
+  large-memory iPads lose the picture far less often than small ones.
