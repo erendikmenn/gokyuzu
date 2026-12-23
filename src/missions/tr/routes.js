@@ -13,10 +13,10 @@ const { agri, nemrut } = SUMMITS;
 /** Rings over the Göreme valleys and along the Kızılırmak: [x, z, y, name]. Each stands clear of the ground by more than its
  *  own radius (tests/missions-tr-rota.test.mjs). */
 const KAPADOKYA = [
-  [513894, 238775, 1640, 'Uçhisar Kalesi'], [515781, 237113, 1480, 'Göreme'], [516344, 233547, 1380, 'Çavuşin'],
+  [513894, 238775, 1660, 'Uçhisar Kalesi'], [515781, 237113, 1480, 'Göreme'], [516344, 233547, 1380, 'Çavuşin'],
   [516671, 228982, 1300, 'Avanos'], [507300, 229300, 1330, 'Kızılırmak'],
 ];
-const RING = 160;
+const RING = 200;   // (and 120 m beside it still counts: the second ring comes 16 s after the first)
 
 /** The Çakıt valley from Pozantı down to the Çukurova: gates [x, z, y, grid heading of the frame]. Every turn from leg to leg
  *  fits a 3 km radius that starts before the gate (340 kt, 45° of bank); the ground stays 55 m under every frame and 50 m
@@ -84,7 +84,7 @@ export const MISSIONS = [
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
         objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 5000, rIdeal: 2800, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        route: [{ x: nemrut.x + (p.dir === 'left' ? 2800 : -2800) * 0.8, z: nemrut.z + (p.dir === 'left' ? 2800 : -2800) * 0.6, alt: 9500 * FT }], routeKt: 350,
+        route: [{ x: nemrut.x + (p.dir === 'left' ? 2800 : -2800) * 0.8, z: nemrut.z + (p.dir === 'left' ? 2800 : -2800) * 0.6, alt: 9500 * FT }], routeKt: 450,
         limit: 600,
         score: { base: 1000, par: 360, perSec: 3 },
         stars: [1000, 1550, 1800],
@@ -96,20 +96,21 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kapadokya', title: 'Kapadokya', aircraft: 'nf5', minutes: 5, level: 2, teaches: 'Halkalardan yaklaşmaya geçiş ve iniş',
-    brief: 'Peribacalarının üstünde sabah uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
+    brief: 'Peribacalarının üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
     goal: 'Beş halkadan geç, 29 pistine in.',
     params: { az: 100, el: 14 },
     build: (p) => {
       const f = onFinal('LTAZ 29', 9000);
       return {
-        start: { x: 510900, z: 241400, hdg: 48.7, alt: 1720, kt: 320 },
+        start: { x: 510900, z: 241400, hdg: 48.7, alt: 1720, kt: 290 },
+        text: { vakit: p.az < 180 ? 'sabah' : 'akşam' },
         sun: { el: p.el, az: p.az }, sky: p.az < 180 ? 'Sabah' : 'Akşamüstü',
         objectives: [
-          { type: 'gates', shape: 'ring', tol: 20, gates: KAPADOKYA.map(([x, z, y, name]) => ({ x, z, y, name, r: RING })), label: 'Beş halkadan geç' },
+          { type: 'gates', shape: 'ring', tol: 120, gates: KAPADOKYA.map(([x, z, y, name]) => ({ x, z, y, name, r: RING })), label: 'Beş halkadan geç' },
           { type: 'land', runways: ['LTAZ 29'], minStars: 1, target: 'LTAZ 29', label: '29 pistine in' },
         ],
-        route: [...KAPADOKYA.map(([x, z, y]) => ({ x, z, alt: y })), { x: f.x, z: f.z, alt: f.y }], routeKt: 320,
-        limit: 600,
+        route: [...KAPADOKYA.map(([x, z, y]) => ({ x, z, alt: y })), { x: f.x, z: f.z, alt: f.y }], routeKt: 300,
+        limit: 720,   // (one ring flown again costs a beginner three minutes)
         score: { base: 500, gate: 100, gateAcc: 100, landing: 15 },
         stars: 'landing',
       };
@@ -155,20 +156,20 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'b737', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
-    brief: 'Palandöken\'in altındaki ova bembeyaz, kar yağıyor ve görüş düşük. Erzurum\'un pisti denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın her zamankinden yüksek. Pisti geç göreceksin, o zamana kadar ILS\'e güven.',
+    brief: 'Palandöken\'in eteğindeki ova bembeyaz, kar yağıyor ve görüş düşük. Erzurum\'un pisti denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın her zamankinden yüksek. Pisti geç göreceksin, o zamana kadar ILS\'e güven.',
     goal: '{rw} pistine in.',
-    params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 9 },
+    params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 24 },
     build: (p) => ({
       start: { final: `LTCE ${p.rw}`, dist: p.dist },
       weather: { windFromDeg: p.windFrom, windKt: p.windKt, gustKt: 0, turbulence: 0.1, oatDevC: -14, seed: 38 },   // (−10 °C on the ground, a January day there)
-      sun: { el: p.el, az: Math.round(234 - 1.3 * p.el) },   // (a late December afternoon there, by the grid)
+      sun: { el: p.el, az: Math.round(257 - 2.7 * p.el) },   // (early afternoon in late December there, by the grid)
       air: { haze: 400, snowLine: 100 }, snow: 0.6, systems: ['snow'], sky: 'Kar yağışı, görüş düşük',
       objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
       limit: 360, manual: true,
       score: { base: 0, landing: 20 },
       stars: 'landing',
     }),
-    daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 8 + Math.round(r() * 6) }; },
+    daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 20 + Math.round(r() * 5) }; },
     dailyNote: (p) => `Pist ${p.rw}`,
   },
   {
