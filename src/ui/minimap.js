@@ -30,8 +30,7 @@ export function createMinimap() {
   function bake(name) {
     bakeName = name;
     loadBayMap(name).then((m) => { if (m && bakeName === name) { img = m.img; bounds = { minX: m.meta.minX, maxX: m.meta.maxX, minZ: m.meta.minZ, maxZ: m.meta.maxZ }; baked = true; version++; } });
-  }
-  bake(bakeOf());
+  }   // (asked for by the first draw: before that the flight's map is not known, and San Francisco's picture came for nothing)
 
   function regionBounds(world) {
     const r = (world && world.region && world.region.local) || REGION.bounds;

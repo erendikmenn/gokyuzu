@@ -2,8 +2,9 @@
 // Data: assets/sf/airports/<icao>.json + .bin (tools/geo/airports_build.py), buildings/props GLBs (blender/airports/*).
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
-import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { readArrays, buildGround, buildStructures, airportFiles } from './airports_ground.js';
+import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { unpackArrays } from './airport-pack.js';
+import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
@@ -65,7 +66,13 @@ export async function createAirports(ctx) {
       metaP[icao] = (async () => {
         const base = ctx.map?.airportBases?.[icao] || BASE;
         const meta = await ctx.loader.loadJSON(base + icao + '.json');
-        const buf = await ctx.loader.loadBinary(base + meta.bin);
+        // the packed copy of packs.json (tools/assets/airport_pack.mjs, 40 % smaller), else the file itself
+        const geo = ctx.assets && ctx.packs?.airports?.geo?.[icao];
+        let buf = null;
+        if (geo && geo.file.split('/').pop() === meta.bin) {
+          try { buf = unpackArrays(meta, await loadDeflated(ctx.assets + geo.file)); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
+        }
+        buf ||= await ctx.loader.loadBinary(base + meta.bin);
         return { meta, A: readArrays(meta, buf) };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });
@@ -303,7 +310,7 @@ export async function createAirports(ctx) {
     timing,
     colliders,
     /** Apply a src/core/quality.js preset live (airportLodScale, shadows). */
-    setQuality(q) { setQ(q); for (const apt of airports) applyQuality(apt); },
+    setQuality(q) { setQ(q); fullGround(q); for (const apt of airports) applyQuality(apt); },
     /** Force the light/day factor (0 = night … 1 = day); null returns to automatic (sun elevation). */
     setDaylight(v) { state.dayOverride = v; },
     update(dt, camera) {

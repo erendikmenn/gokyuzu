@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
+import { desktopEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
@@ -83,11 +84,13 @@ export async function createCity(ctx, options = {}) {
   const base = options.base || (ctx.map ? `${ctx.map.assets}city/` : BASE);   // the active map's (src/maps/index.js)
   const { terrain, focus = { x: 0, z: 0 } } = ctx;
   const getH = (x, z) => (terrain ? terrain.getHeight(x, z) : 0);
-  // facade atlas per device class (packs.json): tablets 256² cells (the 512² cells' mip 1), phones 128² (mip 2):
-  // 3 × 49 → 3 × 12 / 3 × 3 MB of GPU memory, a quarter / a sixteenth of the decode work at start; loaded in parallel
-  // with the tile index
+  // facade atlas per device class (packs.json): tablets and the low preset 256² cells (the 512² cells' mip 1), phones
+  // 128² (mip 2): a quarter / a sixteenth of the memory and of the decode work at start; loaded in parallel with the
+  // tile index. Desktop classes keep it in compressed arrays (city_material.js blockArrays: a quarter again); on a slow
+  // line (ctx.slowLine) they too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas)
+  const encoder = await desktopEncoder(ctx.renderer, q0);
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
-  const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' ? cp.atlasSmall : null);
+  const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' || q0?.id === 'low' || (ctx.slowLine && encoder) ? cp.atlasSmall : null);
   const farUnload = FAR_UNLOAD_S[cls] || FAR_UNLOAD_S.default;
   const liveAtlas = atlasVar ? ctx.assets + atlasVar : base + 'atlas/';
   // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
@@ -99,13 +102,24 @@ export async function createCity(ctx, options = {}) {
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
-    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2);
+    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2, encoder);
   materialP.catch(() => {});
   // ?lm=a (landmark groups in preview): city buildings inside the group's exclusion zones (data/<map>/landmarks-exclude-
   // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them
   const lmZones = await loadLmZones(ctx.map);
   const index = await assetData(base + 'index.json', 'json');
-  const { material, materialFar, materialFarBatch, uniforms, textures } = await materialP;
+  const { material, materialFar, materialFarBatch, uniforms, textures, swap } = await materialP;
+  let fullAtlas = atlasVar && cls !== 'phone' && cls !== 'tablet' ? base + 'atlas/' : null;   // (still to come)
+  let atlasAt = ctx.slowLine ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
+  const moreAtlas = () => {
+    const from = fullAtlas;
+    fullAtlas = null;
+    if (from) swap(from).catch((e) => {
+      console.warn('[city] atlas', (e && e.message) || e);
+      if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
+      fullAtlas = from; atlasAt = flightT + retryDelay(++atlasFails) / 1000;
+    });
+  };
   if (ctx.daylight) {
     for (const m of [material, materialFar, materialFarBatch]) {
       m.color.setRGB(0.83, 0.9, 1.02);
@@ -764,7 +778,10 @@ export async function createCity(ctx, options = {}) {
       }
     }
   };
-  const treesP = loadTrees();
+  // On a slow line the tree models (0.9 MB) come after the start: no tree stands before its tiles stream in anyway. Only
+  // where shaders compile beside the page (the reason they are loaded here at all)
+  const treesLater = !!ctx.slowLine && !!ctx.renderer?.extensions?.has?.('KHR_parallel_shader_compile');
+  const treesP = treesLater ? null : loadTrees();
 
   // ---- initial load around the focus --------------------------------------------------------------------------------
   // `ready` = the obstacle grid around the spawn + the building tiles of the cells within opt.readyRadius at the LOD a
@@ -810,7 +827,7 @@ export async function createCity(ctx, options = {}) {
     // the facade atlas uploads here, behind the loading screen, one array texture per task (at the first draw the
     // three uploads came in one frame: 111 MB of texImage3D, 160 ms on a phone)
     if (ctx.renderer) for (const t of textures) { try { ctx.renderer.initTexture(t); } catch { /* at first use */ } await new Promise((r) => setTimeout(r, 0)); }
-    await Promise.race([treesP, new Promise((r) => setTimeout(r, 10000))]);   // (slow link: start without, compile on arrival)
+    if (treesP) await Promise.race([treesP, new Promise((r) => setTimeout(r, 10000))]);   // (slow link: start without, compile on arrival)
     // the rest (farther tiles, tree tiles) starts after the first playable frame, so it doesn't compete with the other
     // layers / the aircraft for bandwidth before it
   })();
@@ -854,15 +871,18 @@ export async function createCity(ctx, options = {}) {
         if (shadowBatch) for (const S of shadowBatch.parts) S.mesh.visible = opt.shadows;   // (tiles loaded while shadows were off cast themselves)
       }
       if (q.anisotropy != null) setAnisotropy(ctx.renderer, textures, q.anisotropy);
+      if (q.id !== 'low' && !ctx.slowLine) moreAtlas();   // (a slow line: update())
       if (trees) trees.setQuality(q);
     },
     update(dt, camera) {
       const playable = ctx.playable !== false;   // (world index.js: after the first playable frame)
       if (!started && playable) {
         started = true; preloadRadius = Infinity;
+        if (treesLater) loadTrees();
         if (shadowPrewarm) { shadowPrewarm.removeFromParent(); shadowPrewarm.dispose(); shadowPrewarm = null; }   // (geometry only: the material and its programs stay)
       }
       if (started) { flightT += dt; frameN++; }
+      if (fullAtlas && flightT > atlasAt && (lastQuality || q0)?.id !== 'low') moreAtlas();
       if (!treesStarted && started && (!mobile || flightT >= STAGGER_S)) treesStarted = true;
       clock += dt;
       camera.getWorldPosition(camPos);

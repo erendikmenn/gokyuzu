@@ -5,7 +5,9 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 
 let entries = [];
 globalThis.performance.getEntriesByType = (t) => (t === 'resource' ? entries : []);
-const { measuredMbps } = await import('../src/app/aircraft-lod.js');
+const { measuredMbps, graftLod } = await import('../src/app/aircraft-lod.js');
+const THREE = await import('three');
+const { readFileSync } = await import('node:fs');
 // a response body: bytes over [responseStart, responseEnd] ms; transferSize = body + ~300 B of headers
 const net = (bytes, start, end) => ({ transferSize: bytes + 300, encodedBodySize: bytes, responseStart: start, responseEnd: end });
 
@@ -20,6 +22,36 @@ entries = [{ transferSize: 310, encodedBodySize: 800e3, responseStart: 100, resp
 check('304 revalidations are not a download (was ~3000 Mbit/s: full model on a slow line)', measuredMbps() === null, measuredMbps());
 entries = [net(1e6, 0, 1000), { transferSize: 310, encodedBodySize: 5e6, responseStart: 1000, responseEnd: 1002 }];
 check('a real download next to 304s keeps its own rate', Math.abs(measuredMbps() - 8) < 0.01, measuredMbps());
+
+// a LOD whose legs are part of its one mesh (F-16, F-22, F-4), started in the air: the legs become a part of their own
+const triangle = (y) => [0, y, 0, 1, y, 0, 0, y, 1];
+function lodScene(own) {
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...triangle(5), ...triangle(-2)], 3)).setIndex([0, 1, 2, 3, 4, 5]);
+  const scene = new THREE.Group();
+  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'skin' })));
+  if (own) { const n = new THREE.Group(); n.name = 'gear_nose'; scene.add(n); }
+  return scene;
+}
+function skeleton() {
+  const root = new THREE.Group(), leg = new THREE.Group(), g = new THREE.BufferGeometry();
+  leg.name = 'gear_main_L';
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.1, -2.1, -0.1), new THREE.Vector3(1.1, -1.9, 1.1));
+  const m = new THREE.Mesh(g); m.userData.placeholder = true;
+  leg.add(m); root.add(leg);
+  return root;
+}
+const parts = (root) => { const a = []; root.traverse((o) => { if (o.userData.lod) a.push(o); }); return a; };
+const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array[0]);
+{
+  const root = skeleton(), { legs, geometries } = graftLod(root, lodScene(false), { airborne: true }), all = parts(root);
+  check('air start: the legs are a part of their own', legs.length === 1 && legs[0].geometry.index.count === 3 && height(legs[0]) === -2, legs.length);
+  check('air start: the body keeps the rest', all.length === 2 && all.filter((m) => !legs.includes(m)).every((m) => m.geometry.index.count === 3 && height(m) === 5), all.length);
+  check('air start: both temporary geometries are disposed after the swap', geometries.length === 2 && all.every((m) => geometries.includes(m.geometry)));
+  const ground = skeleton(), g = graftLod(ground, lodScene(false));
+  check('ground start: one mesh, no legs of its own', g.legs.length === 0 && parts(ground).length === 1);
+  check('a LOD with its own gear nodes is left to the rig', graftLod(skeleton(), lodScene(true), { airborne: true }).legs.length === 0);
+  check('the legs follow the gear', /for \(const m of legs\) m\.visible = v\.gear > /.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
+}
 
 let pass = 0;
 for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : `  (${r.detail})`}`); if (r.ok) pass++; }

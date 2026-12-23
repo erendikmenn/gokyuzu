@@ -359,7 +359,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return [...s];
   }
 
-  async function loadAircraft(id) {
+  async function loadAircraft(id, { slow = false } = {}) {
     const seq = ++loadSeq;
     if (typeof window === 'undefined' || !(window.AudioContext || window.webkitAudioContext)) return;
     ensureContext();
@@ -383,9 +383,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // shared layers (wind, gear, brakes…) 5 s later and alerts / callouts / one-shots from 10 s on, one at a time
     // (they are also fetched on demand when played), so the decoded PCM does not land in the post-ready memory peak
     let loads;
-    if (!isMobile()) loads = files.map(getBuffer);
-    else {
-      const layerFiles = new Set((profile.layers || []).map((l) => l.file));
+    const layerFiles = new Set((profile.layers || []).map((l) => l.file));
+    if (!isMobile()) {
+      // a slow line (main.js): first what is heard all the time; alerts, callouts and one-shots 3 s later (or when played)
+      loads = files.filter((f) => !slow || layerFiles.has(f)).map(getBuffer);
+      if (slow) setTimeout(() => { if (seq === loadSeq) files.forEach(getBuffer); }, 3000);
+    } else {
       const own = files.filter((f) => layerFiles.has(f) && !/^common\//.test(f));
       const shared = files.filter((f) => layerFiles.has(f) && /^common\//.test(f));
       const rest = files.filter((f) => !layerFiles.has(f));

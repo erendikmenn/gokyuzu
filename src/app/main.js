@@ -6,6 +6,7 @@ import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
+import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { preparePanels, prepareAtlases, panelClock, panelFactory } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
@@ -312,7 +313,15 @@ async function start() {
     choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
   }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
-  else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
+  else {
+    let stop = null;
+    const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
+    const menu = createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load } });
+    // (what every start on this map needs comes while the menu is read: slow desktop lines only)
+    if (!navigator.connection?.saveData && slowLine()) { state.slowLine = true; stop = prefetchStart(map); }
+    choice = await menu;
+    if (stop && choice.map && choice.map !== mapId) stop();   // (a challenge on another map comes without that look)
+  }
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
   setTelemetryMap(mapId);
@@ -337,14 +346,15 @@ async function start() {
   const t0 = performance.now();
   state.t0 = t0;
   // the aircraft is built while the world loads (its lights and materials are then part of the scene the loading frames
-  // compile): the full model, or on a cold start on the ground its LOD stand-in with the full model after the first frame
+  // compile): the full model, or on a cold start its LOD stand-in with the full model after the first frame
   // A direct flight-deck link must open on the real panels, even on a cold runway start.
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine() });
+    state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
@@ -441,11 +451,11 @@ const PLAY_DELAY_WEBKIT = 3;
 /**
  * Definition + rig of the chosen aircraft, built while the world loads, and added to the scene with its shadow flags and
  * the cockpit fill light right away (the light count is final before the world's materials are compiled).
- * LOD start (docs/perf/plan.md #2; src/app/aircraft-lod.js): on a cold start on the ground in the chase view the rig is a
+ * LOD start (docs/perf/plan.md #2; src/app/aircraft-lod.js): on a cold start in the chase view the rig is a
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
-async function prepareAircraft(id, { lodOk, livery = null }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const def = await loadAircraftDefinition(id);
   // A measured desktop fast path. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight or load it for other planes.
@@ -460,7 +470,7 @@ async function prepareAircraft(id, { lodOk, livery = null }) {
   const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
-    try { prepared = await buildStandIn(def); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
+    try { prepared = await buildStandIn(def, airborne); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
   }
   if (!prepared) {
     const body = def.model.url ? loader.loadGLTF(def.model.url) : null;
@@ -517,12 +527,30 @@ function lodStartWanted(def) {
   return !(mbps >= 50);
 }
 
-async function buildStandIn(def) {
+/** A measured line under 50 Mbit/s: the world starts with smaller copies and takes the rest in flight (ctx.slowLine; nothing
+ *  measured, i.e. everything came from the cache: null, createSFWorld looks whether the full copies are there).
+ *  ?line=slow / ?line=fast (tests). */
+function slowLine() {
+  const LINE_KEY = 'gokyuzu.mbps';   // the last measured speed
+  if (['phone', 'tablet', 'software'].includes(quality.deviceClass)) return false;   // (these have their own small files)
+  const force = params.get('line'), mbps = measuredMbps();
+  if (force) return force === 'slow';
+  // (a returning player on a line that was fast gets the full copies on a map not flown yet, too)
+  try {
+    if (mbps == null) return Number(localStorage.getItem(LINE_KEY)) >= 50 ? false : null;
+    localStorage.setItem(LINE_KEY, String(Math.round(mbps)));
+  } catch { /* storage unavailable */ }
+  return mbps == null ? null : mbps < 50;
+}
+
+async function buildStandIn(def, airborne) {
   // (the LOD load is cached: the airports' parked aircraft use the same file)
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
   const skeleton = await parseSkeleton(json, loader.draco);
-  const lodParts = graftLod(skeleton, lod.scene);
+  const lodParts = graftLod(skeleton, lod.scene, { airborne });
   const rig = def.createRig(skeleton);
+  const { legs } = lodParts, update = rig.update;
+  if (legs.length) rig.update = (dt, v, ...rest) => { for (const m of legs) m.visible = v.gear > 0.02; return update.call(rig, dt, v, ...rest); };
   return { def, rig, standIn: { rig, lodParts, cockpit: null } };
 }
 
@@ -603,7 +631,7 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
   if (openDeck) cameraRig.select('cockpit');
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
-  audio.loadAircraft(def.id).catch((e) => console.warn('[audio]', e));
+  audio.loadAircraft(def.id, { slow: state.slowLine }).catch((e) => console.warn('[audio]', e));
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
   if (lazyCockpit) {
     const ready = setupCockpit(def, deck);
