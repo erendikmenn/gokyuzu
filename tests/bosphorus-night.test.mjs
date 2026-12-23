@@ -205,8 +205,9 @@ test('crowded bridge lamps share the light of the pixels they share', () => {
   // The sum over one pixel stays under full white from any distance once the smallest discs (3.5 px) overlap.
   const spacing = lampSpacing(rope(1000));
   for (const d of [1500, 3000, 6000]) {
-    const apart = spacing * 800 / (d * 3.5), crowd = Math.min(1, 0.9 * apart * apart), sum = 0.55 * (Math.PI / 4) / (apart * apart) * crowd;
-    assert.ok(sum < 0.6, `${d} m: ${sum.toFixed(2)}`);
+    const apart = spacing * 800 / (d * 3.5), t = Math.min(1, Math.max(0, (apart - 0.4) / 0.6)),
+      crowd = Math.min(1, (0.35 + 0.55 * t * t * (3 - 2 * t)) * apart * apart), sum = 0.55 * (Math.PI / 4) / (apart * apart) * crowd;
+    assert.ok(sum < (d > 2900 ? 0.3 : 0.6), `${d} m: ${sum.toFixed(2)}`);      // (far away: below the lights of the city)
   }
-  assert.match(fs.readFileSync(new URL('../src/world-sf/landmarks.js', import.meta.url), 'utf8'), /vCrowd = min\(1\.0, 0\.9 \* apart \* apart\)/);
+  assert.match(fs.readFileSync(new URL('../src/world-sf/landmarks.js', import.meta.url), 'utf8'), /vCrowd = min\(1\.0, mix\(0\.35, 0\.9, smoothstep\(0\.4, 1\.0, apart\)\) \* apart \* apart\)/);
 });

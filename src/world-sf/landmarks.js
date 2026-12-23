@@ -54,9 +54,10 @@ function createGlow(maxCount, night = false) {
           mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
           minPx = mix(1.0, 3.5, vBridgeReach);
           // aBridge: metres between neighbouring lamps. Lamps whose smallest discs share pixels split the light, so a
-          // bridge full of LEDs goes from single points to a soft glow and never to a white sheet.
+          // bridge full of LEDs goes from single points to a soft glow and never to a white sheet (once no lamp can be told
+          // from the next, the glow stays below the city's lights: 0.35 instead of 0.9).
           float apart = aBridge * uScale / (-mv.z * max(px, minPx));
-          vCrowd = min(1.0, 0.9 * apart * apart);
+          vCrowd = min(1.0, mix(0.35, 0.9, smoothstep(0.4, 1.0, apart)) * apart * apart);
         }
         vFade = clamp(px / minPx, step(0.5, aBridge) * 0.62, 1.0);
 #else
