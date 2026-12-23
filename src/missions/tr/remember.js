@@ -3,6 +3,7 @@
 // failure: it ends with a sentence and a date. A holiday's flight (the heart, Zafer Yolu, 9 Eylül, 19 Mayıs, Fethi Bey's way)
 // is scored, and its result card says what the day is (`memory`). Every date, name and number shown has two independent sources;
 // where the sources differ, the text leaves the number out.
+import { heartLine } from '../systems/show/heart.js';
 import { FT } from '../util.js';
 import { at, from, heading, distance, onFinal, end } from './geo.js';
 import { beside, PLACES } from '../systems/show/places.js';
@@ -46,14 +47,14 @@ export const MISSIONS = [
   {
     id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 3, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
-    goal: 'Dumanla 5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
+    goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
     params: { alt: 900, kt: 275, dist: 4200 },
     build: (p) => {
-      const tip = { x: BOGAZ.x, z: BOGAZ.z + 2163 }, s = from(tip, 140, p.dist);
+      const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show'], manual: true,
-        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 120, label: 'Kalbi çiz' }],
-        limit: 260, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
+        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
+        limit: 300, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };
     },
@@ -66,7 +67,7 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 3600);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 5, az: 76 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 8, az: 78 },
         objectives: [
           { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 295, hmax: 560, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
@@ -290,7 +291,7 @@ export const MISSIONS = [
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
-        air: { haze: 6, snowLine: 1200 }, snow: 0.15,          // (the last days of December: white from the plateau up, a little snow in the air)
+        air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
           { type: 'pass', ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
           { type: 'depart', climb: 400, t: 14, label: 'Sessizce uzaklaş' },

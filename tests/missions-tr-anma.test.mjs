@@ -3,6 +3,7 @@
 // ground (tests/tr-mission-flight.mjs), by a good pilot and by a beginner. One flight: node tests/missions-tr-anma.test.mjs kalp
 import { heartLine, judge } from '../src/missions/systems/show/heart.js';
 import { objectives } from '../src/missions/systems/show/objectives.js';
+import { smokeLight } from '../src/missions/systems/show/index.js';
 import { createPilots } from './tr-anma-pilots.mjs';
 import { missing, trWorld, flyMission, brief, pathPilot, landPilot, liftOff, RUNWAYS } from './tr-mission-flight.mjs';
 
@@ -20,6 +21,8 @@ await part('kalp sekli', () => {
   const wobble = of(flat((p) => [p.x + 130 * Math.sin(p.s / 700), p.y + 130 * Math.cos(p.s / 500)]));
   check('130 m of swaying is still a fine heart', wobble.shape > 0.85, wobble.shape.toFixed(2));
   const r = H.len / 2 / Math.PI, circle = of(P.flatMap((p, i) => { const t = i / (P.length - 1) * 2 * Math.PI; return [-Math.sin(t) * r, -Math.cos(t) * r]; })), line = of(P.flatMap((p, i) => [i, 2 * i]));
+  const light = smokeLight([2.1, 1.7, 1.2], [0.3, 0.34, 0.4]);
+  check('its smoke is bright in daylight (environment-atmosphere.js keeps the light as [r, g, b])', light.length === 3 && light.every((v) => v > 0.6 && v <= 1.25), light.map((v) => v.toFixed(2)).join());
   check('a circle is no heart, a straight line nothing at all', circle.shape < 0.65 && line.shape === 0 && line.close === 0, `${circle.shape.toFixed(2)}, ${line.shape}`);
 });
 

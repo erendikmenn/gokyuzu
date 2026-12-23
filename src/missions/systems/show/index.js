@@ -18,6 +18,9 @@ import { aerialParams } from '../../../world-sf/environment-atmosphere.js';
 
 export { objectives, objectiveMax };
 
+/** The colour of a figure's smoke in the light of the day: sun and air as environment-atmosphere.js keeps them ([r, g, b]). */
+export const smokeLight = (sun, air) => sun.map((v, i) => Math.min(1.25, v * 0.32 + (air ? air[i] : 0.35) * 0.9));
+
 export function create(o) {
   const { mission, env, state, scene, camera, audio } = o, show = mission.show || {};
   if (show.flight && !env.sys.air) throw new Error(`${mission.id}: a formation needs the air system`);
@@ -65,7 +68,7 @@ export function create(o) {
       if (!lit && aerialParams.sunColor) {
         lit = true;
         const c = aerialParams.sunColor, a = aerialParams.ambient;
-        trail.light([c.r ?? c.x, c.g ?? c.y, c.b ?? c.z].map((v, i) => Math.min(1.25, v * 0.32 + (a ? [a.r ?? a.x, a.g ?? a.y, a.b ?? a.z][i] : 0.35) * 0.9)));
+        trail.light(smokeLight(c, a));
       }
       if (f.count < count) trail.clear();                 // (he began again)
       count = f.count;
@@ -95,6 +98,9 @@ export function create(o) {
       }
       look(H);
       camera.fov = L ? 28 : 38; camera.far = Math.max(far, 60000); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      // (the ground is chosen for the place one looks from and brings only a few new tiles into each frame)
+      const ground = !L && state.world && state.world.terrain;
+      if (ground && ground.update) for (let i = 0; i < 12; i++) ground.update(0.05, camera);
       const c = document.createElement('canvas');
       c.width = W; c.height = H;
       try {
