@@ -1558,7 +1558,7 @@ VALUE_EDGES = {   # scalar fields binned by the report: hb (per minute) and pl (
 }
 HB_VALUES, PL_VALUES = ('dcl', 'tri', 'gm', 'hp'), ('lw', 'la', 'lp', 'lt', 'h30', 'pg')
 WG_FLAGS = (('wg', 'navigator.gpu'), ('wa', 'adaptör'), ('wd', 'cihaz'), ('wfb', 'yedek'), ('t', 'timestamp-query'),
-            ('b', 'BC'), ('e', 'ETC2'), ('a', 'ASTC'), ('h', 'shader-f16'), ('tq', 'WebGL zaman sorgusu'))
+            ('b', 'BC'), ('e', 'ETC2'), ('a', 'ASTC'), ('h', 'shader-f16'), ('tq', 'WebGL zaman sorgusu'), ('cc', 'kırpma denetimi'))
 # causes of the ≥ 50 ms frames (`jc`, CAUSES of perf-telemetry.js); builds before 22 Dec 2026 sent the first three, their
 # third being "neither compile nor upload"
 CAUSE_TR = ('derleme', 'yükleme', 'bilinmeyen', 'simülasyon', 'çizim', 'döngü dışı iş', 'GPU', 'döngü dışı (iş ya da GPU)')
@@ -1635,7 +1635,7 @@ def wg_flags(q):
     """The WebGPU / capability flags of one `dev` beacon (1 each)."""
     wf = q.get('wf') or ''
     f = {'n': 1, 'wg': q.get('wg') == '1', 'wa': q.get('wa') == '1', 'wd': q.get('wd') == '1', 'wfb': q.get('wfb') == '1',
-         'tq': q.get('tq') == '1'}
+         'tq': q.get('tq') == '1', 'cc': q.get('cc') == '1'}
     for c in 'tbeah':
         f[c] = c in wf
     return {k: int(v) for k, v in f.items()}
@@ -2747,9 +2747,9 @@ def perf_dashboard(R, days, keys):
         {'id': 'webgpu', 'title': 'WebGPU hazırlığı', 'tab': 'toplam',
          'note': f'{since}; sayfa başına bir ölçüm (yükleme bittikten sonra). Adaptör = requestAdapter() bir adaptör verdi; cihaz = '
                  'requestDevice() açıldı (yalnız masaüstü; hemen kapatılır); yedek = yazılım adaptörü. İlk satır kişi sayısı. '
-                 f'{WG_MIN} sayfadan küçük gruplar "diğer" satırında.',
+                 f'{WG_MIN} sayfadan küçük gruplar "diğer" satırında. Kırpma denetimini 23 Aralık 2026’dan önceki sürümler göndermez (0 sayılır).',
          'columns': ['Sistem · GPU ailesi', 'Sayfa', 'navigator.gpu (%)', 'Adaptör (%)', 'Cihaz açıldı (%)', 'Yedek adaptör (%)',
-                     'timestamp-query (%)', 'BC (%)', 'ETC2 (%)', 'ASTC (%)', 'shader-f16 (%)', 'WebGL zaman sorgusu (%)'], 'rows': wg_rows},
+                     'timestamp-query (%)', 'BC (%)', 'ETC2 (%)', 'ASTC (%)', 'shader-f16 (%)', 'WebGL zaman sorgusu (%)', 'Kırpma denetimi (%)'], 'rows': wg_rows},
         {'id': 'perf_daily', 'title': 'Performans (günlük)', 'tab': 'gunluk',
          'note': f'Türkiye günleri; bütün cihazlar birlikte, aktif uçuş dakikalarının kareleri. {PERF_MIN} dakikadan az veride boş.',
          'columns': ['Gün', 'Aktif dk', 'Kare p50 (ms)', 'Kare p95 (ms)', 'Kare p99 (ms)', '50 ms+ kare / dk', "GPU'ya bağlı kare (%)",

@@ -438,11 +438,11 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `wcf` | preferred canvas format `b` bgra8unorm / `r` rgba8unorm |
     | | `wd` | desktops only: `requestDevice()` succeeded within 3 s 1 / 0 (destroyed at once) |
     | | `mt` `ct` | WebGL max texture size 4 / 8 / 16 (k), compressed formats `b` s3tc `p` bptc `r` rgtc `e` etc `a` astc `v` pvrtc |
-    | | `tq` `psc` `cbf` | EXT_disjoint_timer_query_webgl2, KHR_parallel_shader_compile, EXT_color_buffer_float (1 / 0) |
+    | | `tq` `psc` `cbf` `cc` | EXT_disjoint_timer_query_webgl2, KHR_parallel_shader_compile, EXT_color_buffer_float, EXT_clip_control (reversed z, src/core/float-depth-target.js, needs it) (1 / 0) |
     | | `hc` `dm` | hardwareConcurrency 2 / 4 / 8 / 9+, deviceMemory 2 / 4 / 8 (GB) |
     | | `net` `sd` `dl` | connection effectiveType, saveData 1, downlink `<1` / `1-10` / `10+` Mbit/s |
     | | `coi` `pso` `gk` | crossOriginIsolated 1, PressureObserver available 1 / 0, GPU timer kind |
-    | | `rb` `dz` | renderer backend `gl` WebGLRenderer (index.html) / `wg` WebGPURenderer on WebGPU / `wl` WebGPURenderer on its WebGL2 backend (node path, gpu.html); depth buffer `l` logarithmic / `r` reversed-Z / `s` standard (src/core/renderer-backend.js). On the node path the program counts (`prg` `pc` `pg` `p0`) count shader modules (vertex and fragment apart), not linked programs; with `rb=wg` there are no `ct` `tq` `psc` `cbf`, `mt` comes from the device limits, `gm` / `ub` from three's own allocation counters (not comparable with the WebGL meter) and `hg` is the sum of the frame's render-pass durations |
+    | | `rb` `dz` | renderer backend `gl` WebGLRenderer (index.html) / `wg` WebGPURenderer on WebGPU / `wl` WebGPURenderer on its WebGL2 backend (node path, gpu.html); depth buffer `l` logarithmic / `r` reversed-Z / `s` standard (src/core/renderer-backend.js). On the node path the program counts (`prg` `pc` `pg` `p0`) count shader modules (vertex and fragment apart), not linked programs; with `rb=wg` there are no `ct` `tq` `psc` `cbf` `cc`, `mt` comes from the device limits, `gm` / `ub` from three's own allocation counters (not comparable with the WebGL meter) and `hg` is the sum of the frame's render-pass durations |
 
     Context losses are counted from `gfx` `ev=lost` (also `restored` / `render`), which carries what happened in the ten seconds before
     (src/core/loss-context.js): `wb` bits 1 page in the background or just back, 2 size or orientation, 4 quality, 8 pixel ratio;

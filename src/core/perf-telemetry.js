@@ -439,6 +439,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       out.tq = ext.includes('EXT_disjoint_timer_query_webgl2') ? 1 : 0;
       out.psc = ext.includes('KHR_parallel_shader_compile') ? 1 : 0;
       out.cbf = ext.includes('EXT_color_buffer_float') ? 1 : 0;
+      out.cc = ext.includes('EXT_clip_control') ? 1 : 0;
     } catch { /* lost context */ }
     out.hc = bucketCores(nav.hardwareConcurrency);
     out.dm = bucketMemory(nav.deviceMemory);
