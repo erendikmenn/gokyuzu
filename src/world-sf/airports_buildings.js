@@ -193,8 +193,8 @@ function fallbackExtrusions(meta, ctx) {
   const [ox, oz] = meta.origin;
   const groups = new Map();
   for (const b of meta.buildings || []) {
-    const g = ctx.terrain.getHeight(b.anchor[0] + ox, b.anchor[1] + oz);
-    const geo = extrude(b.poly, b.holes || [], g + (b.minh || 0) - (b.minh ? 0 : 2), g + b.h);
+    const g = ctx.terrain.getHeight(b.anchor[0] + ox, b.anchor[1] + oz) + (b.lift || 0);
+    const geo = extrude(b.poly, b.holes || [], g + (b.minh || 0) - (b.minh ? 0 : 2 + (b.lift || 0)), g + b.h);
     if (!geo) continue;
     const col = COLORS[b.kind] || 0xbbbbbb;
     if (!groups.has(col)) groups.set(col, []);
