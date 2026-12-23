@@ -11,6 +11,7 @@ import sys
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'aircraft', 'a320neo'))
 import geo                                  # (mesh helpers, kept with the A320)
@@ -172,7 +173,7 @@ def wrist_watch(hand, wrist, elbow):
     a, b = (max(X_) - min(X_)) / 2 + .0012, (max(Z_) - min(Z_)) / 2 + .0012
     ring = lambda w, k: [c + ahead * w + side * ((a + k) * math.cos(t)) + top * ((b + k) * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
     parts = [(geo.grid_mesh('strap', np.array([ring(-.0085, 0), ring(-.0075, .0018), ring(.0075, .0018), ring(.0085, 0)]), closed=True), STEEL)]
-    q = c + top * (b + .0005)
+    q = c + top * (b + .0036)                                  # (the back of the hand rises behind it: the case stands clear of the skin)
     for h0, h1, r0, r1, colour in ((0, .0062, .0195, .0190, STEEL), (.0062, .0082, .0190, .0172, '#c4c7c8'), (.0080, .0084, .0165, .0163, '#0e1420')):
         parts.append((geo.cylinder('case', tuple(q + top * h0), tuple(q + top * h1), r0, r1, n=20), colour))
     face = q + top * .0088
@@ -208,6 +209,19 @@ def wrist_watch(hand, wrist, elbow):
     bpy.ops.object.join()
     assert hand.name == name and hand.parent is parent, 'the watch must not rename the hand'
     return hand
+
+
+def loose_grip(control, tag, at):
+    """The hand turns about what it holds: grip_<tag> at the grip, below the moving `control`, carries hand_<tag> and wrist_<tag>. The game
+    turns it against the lever, else a hand that lay on the lever at idle is bent back into its cuff at full power."""
+    grip = bpy.data.objects.new('grip_' + tag, None)
+    (control.users_collection or [bpy.context.scene.collection])[0].objects.link(grip)
+    grip.matrix_world = Matrix.Translation(at)
+    geo.parent_keep(grip, control)
+    bpy.context.view_layer.update()
+    for name in ('hand_', 'wrist_'):
+        geo.parent_keep(bpy.data.objects[name + tag], grip)
+    bpy.context.view_layer.update()
 
 
 def reach(shoulder, wrist, pole, upper=UPPER, fore=FORE):
@@ -339,21 +353,30 @@ class Body:
                 tones.append(tuple(np.array(linear(SHIRT)[:3]) * min(max(.95 + f * 62, .52), 1.14)))
             self.add(ball, tones, tile=CLOTH[SHIRT])
 
-            def on(x, t, off):                                        # point on the round of the shoulder, t radians off its top
+            shirt = BVHTree.FromPolygons([body.matrix_world @ v.co for v in body.data.vertices] + [ball.matrix_world @ v.co for v in ball.data.vertices],
+                                         [tuple(p.vertices) for p in body.data.polygons] + [tuple(i + len(body.data.vertices) for i in p.vertices) for p in ball.data.polygons])
+
+            def out(x, t):                                            # how far the shirt, creases and all, stands off the middle of the arm
                 k = max(1 - (abs(x) / .071) ** 2.1, 0) ** (1 / 2.1)
-                return self.at(SHOULDER[1] + (.073 * k + off) * math.cos(t), s * (SHOULDER[0] + x), (.075 * k + off) * math.sin(t))
+                way = UP * math.cos(t) + FW * math.sin(t)
+                hit = shirt.ray_cast(self.at(SHOULDER[1], s * (SHOULDER[0] + x)) + way * .16, -way, .16)
+                return max(.16 - hit[3] if hit[0] else 0, .074 * k)
+
+            def on(x, t, off, wide=0.0):                              # point above it, t radians off the top; wide: clear of the creases beside it too
+                k = max(out(x + a, t + b) for a in (-wide, 0, wide) for b in (-wide * 11, 0, wide * 11)) if wide else out(x, t)
+                return self.at(SHOULDER[1] + (k + off) * math.cos(t), s * (SHOULDER[0] + x), (k + off) * math.sin(t))
             ring = [on(-.012 + .016 * math.cos(t), t, .0008) for t in np.linspace(0, 2 * math.pi, 41)]                      # seam of the sleeve
             self.add(geo.tube('seam', [tuple(p) for p in ring], .0014, n=4, caps=False), '#8c949c')
             # epaulette: dark cloth from the seam towards the neck, one gold bar more for the captain
             def slab(x0, x1, half, low, high, colour, n=4):
                 xs = np.linspace(x0, x1, n)
-                rows = [[on(x, t, o) for t, o in ((-half, low), (-half * .96, high), (0, high + .0006), (half * .96, high), (half, low))] for x in xs]
+                rows = [[on(x, t, o, .005) for t, o in ((-half, low), *((half * k, high + .0008 * (1 - k * k)) for k in (-.96, -.64, -.32, 0, .32, .64, .96)), (half, low))] for x in xs]
                 o = geo.grid_mesh('epaulette', np.array(rows), closed=True, cap0=True, cap1=True)
                 self.add(o, colour)
-            slab(-.062, .030, .32, -.002, .0062, '#151a28', 9)
+            slab(-.062, .030, .32, -.006, .0036, '#151a28', 13)
             for k in range(3 if self.neck else 4):
-                slab(.018 - .0130 * k, .0108 - .0130 * k, .31, .004, .0080, GOLD, 3)
-            b = on(-.050, 0, .0078)
+                slab(.018 - .0130 * k, .0108 - .0130 * k, .31, .0015, .0056, GOLD, 3)
+            b = on(-.050, 0, .0056, .005)
             self.add(geo.superellipsoid('button', b, (.010, .010, .005), n=(2, 2), seg=(10, 6)), GOLD)
         if self.neck:
             self.collar()
