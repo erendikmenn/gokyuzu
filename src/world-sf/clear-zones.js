@@ -32,9 +32,11 @@ export function createClearZones() {
       for (const fn of subs) fn(changed);
     },
     get zones() { return all; },
-    /** True when (x, z) lies in a zone. */
-    contains(x, z) {
-      for (const q of all) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inPoly(q.poly, x, z)) return true;
+    /** The zones a rectangle touches: for contains() of many points in it. */
+    within(x0, x1, z0, z1) { return all.filter((q) => q.x1 >= x0 && q.x0 <= x1 && q.z1 >= z0 && q.z0 <= z1); },
+    /** True when (x, z) lies in a zone (of `list`, default all zones). */
+    contains(x, z, list = all) {
+      for (const q of list) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inPoly(q.poly, x, z)) return true;
       return false;
     },
     /** True when the rectangle [x0, x1] x [z0, z1] overlaps a zone's bounds (of `list`, default all zones). */
