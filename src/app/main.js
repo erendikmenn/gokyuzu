@@ -278,7 +278,7 @@ function prepareRefuel() {
     if (view !== state.view || state.leaving || state.halted) return;
     state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
     flightShortcuts();
-  }).catch(e => { state.noRefuelWhy = 'load'; if (!isNetworkError(e)) console.warn('[refuel]',e); });
+  }).catch(e => { if (state.noRefuelWhy === 'wait') state.noRefuelWhy = 'load'; if (!isNetworkError(e)) console.warn('[refuel]',e); });
 }
 
 function loadChallenges() {

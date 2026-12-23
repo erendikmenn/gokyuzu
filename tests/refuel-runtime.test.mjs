@@ -177,7 +177,7 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   g = await game('nf5'); g.r.toggle(); g.r.toggle(); assert.deepEqual(g.sent, [{ st: 'no', ac: 'nf5', why: 'ac' }]);
   // two contacts: what both gave
   g = await game('f16', { fuel: 0.3 }); await g.call(); const until = (f) => { for (let t = 0; t < 420 && g.r.trip && !f(); t += DT) g.frame(); assert.ok(g.r.trip && f()); }, had = () => g.r.trip.transfer.delivered / g.r.trip.transfer.capacity;
-  until(() => had() > 0.12); g.r.trip.unit.boom.disconnect('fault'); const first = had(); until(() => had() > first + 0.12); const all = tens(had()); g.r.toggle();
+  until(() => had() > 0.12); g.r.trip.unit.boom.disconnect('fault'); const first = had(); until(() => g.r.trip.contacts === 2); assert.ok(had() >= first, 'the first contact is kept'); until(() => had() > first + 0.12); const all = tens(had()); g.r.toggle();
   { const [e] = only(g, 'end'); assert.ok(e.cn === 2 && e.tk === all && all >= 20 && e.why === 'quit', JSON.stringify([e, all])); }
   assert.deepEqual([0, 1999, 2000, 4999, 5000, 9999, 10000, 19999, 20000, 90000].map(kmBucket), ['0-2', '0-2', '2-5', '2-5', '5-10', '5-10', '10-20', '10-20', '20+', '20+']);
   assert.deepEqual([-0.1, 0, 0.0999, 0.1, 0.3, 0.7, 0.999, 1, 1.2].map(tens), [0, 0, 0, 10, 30, 70, 90, 100, 100]);
