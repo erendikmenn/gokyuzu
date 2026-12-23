@@ -7,6 +7,7 @@
 //   full         the tank starts full
 //   scene        what view.js puts there: { kind: 'forest' | 'sea' | 'peak' | 'village' | 'plain', x, y, z }
 // The objectives (objectives.js) run the show: each tells this system it is the current one, and what it needs.
+import { keySet } from '../../../ui/tutorial-keys.js';
 import { clamp, dirOf } from '../../util.js';
 import { createFire } from './fire-sim.js';
 import { createTank, createFootprint, landing, fallTime, TANK } from './water.js';
@@ -32,10 +33,16 @@ export function create(o) {
   let view = null, kg = 0, f = null, held = null, best = 0, seen = 0, gap = 0, passes = 0, packT = 0, before = 0, fanT = 0, runT = 0, flareT = 0, winchWas = '', told = false, ring = 0, left = false, aimed = false, out = false;
   const S = () => env.sys && env.sys.sound;
   const play = (id, at, gain) => { const y = S(); if (y && y.play) y.play(id, at ? { x: at.x, y: at.y, z: at.z, gain } : undefined); };
-  const loops = {};
-  const loop = (id, k, at) => { k = Math.round(k * 20) / 20; if (loops[id] === k) return; loops[id] = k; const y = S(); if (y && y.loop) y.loop(id, k, at); };
+  const loops = {};                                       // id → { k, x, z } as last told: the sound system hears of changes, not of frames
+  const loop = (id, k, at) => {
+    const l = loops[id] || (loops[id] = { k: 0, x: 0, z: 0 }); k = Math.round(k * 20) / 20;
+    if (l.k === k && !(k > 0 && at && Math.abs(at.x - l.x) + Math.abs(at.z - l.z) > 4)) return;
+    l.k = k; if (at) { l.x = at.x; l.z = at.z; } const y = S(); if (y && y.loop) y.loop(id, k, at);
+  };
+  const swell = P();
 
-  crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : 'Askı tutucu açık (O): mürettebat ince ayar yapıyor', 'info');
+  const key = (a) => keySet(o.input && o.input.gamepadConnected ? 'pad' : 'kb', 'helicopter').label(a);
+  crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : `Askı tutucu açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
   crew.onRelease = () => say('Askı tutucu kapalı: uçuş sende', 'info');
 
   const sys = {
@@ -114,7 +121,7 @@ export function create(o) {
     const agl = s.y - env.groundAt(s.x, s.z), vx = f.velocity.x, vz = f.velocity.z;
     if (dropNow && !tank.dropping) {
       if (!aimed) { aimed = true; out = false; ring = 0; runT = 6; lineUp(s); } else if ((runT -= dt) <= 0) { runT = 6; if (!ring) lineUp(); }
-      if (!told && ring === 1) { told = true; say(o.touch ? 'Hat boyunca geç: SU BIRAK sende, basmazsan mürettebat bırakır' : 'Hat boyunca geç: G suyu bırakır, basmazsan mürettebat bırakır', 'info'); }
+      if (!told && ring === 1) { told = true; say(`Hat boyunca geç: suyu ${o.touch ? 'SU BIRAK' : key('gear')} bırakır, basmazsan mürettebat`, 'info'); }
       let along = (s.x - rings[1].x) * rdir.x + (s.z - rings[1].z) * rdir.z; const L = Math.hypot(rings[2].x - rings[1].x, rings[2].z - rings[1].z), side = Math.abs((s.x - rings[1].x) * rdir.z - (s.z - rings[1].z) * rdir.x);
       if (along > L + 30 && ring === 2) { left = !left; lineUp(); along = L - along; out = true; }      // past it with the water: on to the far ring, turn there, back
       if (out) { ring = 0; if (along < -LINE_UP + 40) { out = false; ring = 1; } } else ring = along > -10 && side < 90 ? 2 : along > -LINE_UP + 60 && side < 220 ? 1 : ring === 2 ? 1 : ring;
@@ -165,9 +172,10 @@ export function create(o) {
       loop('snorkel-pump', sys.pumping > 0 ? 0.5 + 0.5 * tank.litres / TANK.litres : 0);
     }
     const wn = cur && cur.winch, st = wn ? wn.state : '';
-    if (wn || loops.hoist) loop('hoist', wn ? wn.moving : 0);
+    if (wn || (loops.hoist && loops.hoist.k)) loop('hoist', wn ? wn.moving : 0);
     if (st !== winchWas) { if (st === 'work' || st === 'in') play('hoist-stop'); if (st === 'up') play('hook-on'); winchWas = st; }
     if (M.scene && M.scene.kind === 'peak') loop('mountain-wind', s.y > 2800 ? clamp(wv / 12.9, 0.2, 1) : 0);
+    if (M.scene && M.scene.kind === 'sea') { swell.x = s.x; swell.z = s.z; loop('sea', sys.overWater ? clamp(1.2 - s.agl / 70, 0, 1) : 0, swell); }
   }
   return sys;
 }

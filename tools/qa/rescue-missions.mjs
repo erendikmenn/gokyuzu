@@ -31,7 +31,7 @@ const change = `
 async function sit({ by, hands, view }) {
   const { heliPilot } = await import('/tests/tr-heli-pilot.mjs');
   const HANDS = { '': {}, beginner: { lag: 0.35, keys: true, late: 1.7, wander: 5, think: 1.6, kt: 75, noise: 0.25 } };
-  const g = window.__game, rt = g.mission, S = rt.systems.rescue, orig = rt.control.bind(rt), pilot = heliPilot(g.world, HANDS[hands]), qa = window.__rescue = { frames: [], tag: '', t: 0, says: [] };
+  const g = window.__game, rt = g.mission, S = rt.systems.rescue, orig = rt.control.bind(rt), pilot = heliPilot(g.world, HANDS[hands]), qa = window.__rescue = { frames: [], tag: '', t: 0, says: [], had: new Set(g.renderer.info.programs.map((p) => p.cacheKey)), late: () => g.renderer.info.programs.filter((p) => !qa.had.has(p.cacheKey)).map((p) => p.name || p.cacheKey.slice(0, 40)) };
   const key = (code, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code, bubbles: true, cancelable: true })), down = new Set();
   const press = (code, on) => { if (on !== down.has(code)) { on ? down.add(code) : down.delete(code); key(code, on); } };
   const wish = { pitch: 0, roll: 0, yaw: 0, throttle: g.input.state.throttle, brake: 0 }, flight = () => g.view || g.flight;
@@ -89,7 +89,7 @@ async function one(id) {
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`http ${r.status()} ${new URL(r.url()).pathname}`); });
   if (near || last || sun !== '') await page.route(/\/src\/missions\/tr\/rescue\.js/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: `${await a.text()}${change}` }); });
   const name = `${id.replace('tr-', '')}-${by}${view ? `-${view}` : ''}${sun !== '' ? '-gece' : ''}${last ? '-son' : ''}`; let n = 0; const shot = (k) => page.screenshot({ path: `${out}/${name}-${String(n++).padStart(2, '0')}-${k}.jpg`, type: 'jpeg', quality: 86 });
-  const u = new URL(`index.html?map=tr&mission=${id}&telemetry=0&quality=${quality}${touch ? '&touch=1' : ''}${query ? `&${query}` : ''}`, base), t0 = Date.now(); let r = null;
+  const u = new URL(`index.html?map=tr&mission=${id}&telemetry=0&look=cinema&quality=${quality}${touch ? '&touch=1' : ''}${query ? `&${query}` : ''}`, base), t0 = Date.now(); let r = null;
   try {
     await page.goto(u.href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__game?.mission && window.__game.flight && window.__game.readyAt, null, { timeout: 150000, polling: 250 });
@@ -107,10 +107,10 @@ async function one(id) {
     }
     await page.waitForTimeout(1500); await shot('kart2');
     r = await page.evaluate(() => { const m = window.__game.mission, f = window.__rescue.frames.slice(30).sort((a, b) => a - b), x = m.result; return { ok: !!x?.ok, stars: x?.stars, score: x?.score, reason: x?.reason || (x ? '' : 'bitmedi'), time: Math.round(x?.time || window.__rescue.t), p50: f[f.length >> 1], p95: f[Math.floor(f.length * 0.95)], max: f[f.length - 1], long: f.filter((q) => q > 50).length }; });
-    r.load = load;
+    r.load = load; r.late = await page.evaluate(() => window.__rescue.late());
   } catch (e) { r = { ok: false, reason: `araç: ${e.message.split('\n')[0]}` }; await shot('hata').catch(() => {}); }
   if (!r.ok || errors.length) bad++;
-  console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${name}  ${r.ok ? `${r.stars}★ ${r.score}` : r.reason} · ${r.time ?? '-'} sn · yükleme ${r.load?.toFixed(1)} sn · kare ${r.p50?.toFixed(1)}/${r.p95?.toFixed(1)} ms, en uzun ${r.max?.toFixed(0)}, 50 ms üstü ${r.long}${errors.length ? `\n   ${[...new Set(errors)].slice(0, 6).join('\n   ')}` : ''}`);
+  console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${name}  ${r.ok ? `${r.stars}★ ${r.score}` : r.reason} · ${r.time ?? '-'} sn · yükleme ${r.load?.toFixed(1)} sn · kare ${r.p50?.toFixed(1)}/${r.p95?.toFixed(1)} ms, en uzun ${r.max?.toFixed(0)}, 50 ms üstü ${r.long}${r.late?.length ? `, uçuşta derlenen: ${r.late.join(', ')}` : ''}${errors.length ? `\n   ${[...new Set(errors)].slice(0, 6).join('\n   ')}` : ''}`);
   writeFileSync(`${out}/${name}.json`, JSON.stringify({ ...r, errors }, null, 1));
   await page.context().close();
 }
