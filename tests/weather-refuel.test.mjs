@@ -18,11 +18,15 @@ import { airShare } from '../src/world-sf/clouds-air.js';
 import { clearPlaces } from '../src/world-sf/cloud-field.js';
 
 // ---- how much of the air there is
+const unit = (near, phase = 'track') => ({ near, flight: { phase } });
 assert.equal(airShare(true, [], 1), 1);
 assert.equal(airShare(true, [], null), 1);
-assert.equal(airShare(false, [{ near: 50 }], 1), 0, 'no clouds in the picture, none in the air');
-const beside = airShare(true, [{ near: 9000 }, { near: 800 }], 1); assert.ok(beside > 0 && beside < 0.2);
-assert.equal(airShare(true, [{ near: 1400 }], 1), 1); assert.equal(airShare(true, [{ near: 1400 }], beside), beside, 'it does not come and go at one distance'); assert.equal(airShare(true, [{ near: 1700 }], beside), 1);
+assert.equal(airShare(false, [unit(50)], 1), 0, 'no clouds in the picture, none in the air');
+const beside = airShare(true, [unit(9000), unit(800)], 1); assert.ok(beside > 0 && beside < 0.2);
+assert.equal(airShare(true, [unit(1400)], 1), 1); assert.equal(airShare(true, [unit(1400)], beside), beside, 'it does not come and go at one distance'); assert.equal(airShare(true, [unit(1700)], beside), 1);
+for (const phase of ['approach', 'landing', 'taxi', 'parked']) assert.equal(airShare(true, [unit(300, phase)], 1), 1, `a tanker with the phase ${phase} dries no runway`);
+assert.equal(airShare(true, [unit(300, 'parked'), unit(300, 'leaving')], 1), beside);
+const flight = readFileSync(new URL('../src/refuel/tanker-flight.js', import.meta.url), 'utf8'); for (const phase of ['track', 'leaving', 'return', 'approach', 'landing', 'taxi', 'parked']) assert.ok(flight.includes(`'${phase}'`), phase);
 const clouds = readFileSync(new URL('../src/world-sf/clouds.js', import.meta.url), 'utf8'), runtime = readFileSync(new URL('../src/refuel/runtime.js', import.meta.url), 'utf8');
 assert.ok(clouds.includes('airShare(shown, state.refuel ? state.refuel.fleet : [], share)') && clouds.includes('if (blow) blow(rays > 0);') && runtime.includes('get fleet() { return fleet; }') && runtime.includes('u.near = '));
 
@@ -43,7 +47,7 @@ async function join(id, seed, tank, back, behind) {
   let share = 1, brake = false; boom.lower(true); pilot.engage(m.throttle);
   for (let time = 0; time < 360 && !r.away; time += dt) {
     t.step(dt); frame.update(t, dt);
-    const now = airShare(true, [{ near: frame.position.distanceTo(m.position) }], share); if (now !== share) { share = now; m.setWeather({ clouds: { ...wx, share } }); }
+    const now = airShare(true, [{ near: frame.position.distanceTo(m.position), flight: t }], share); if (now !== share) { share = now; m.setWeather({ clouds: { ...wx, share } }); }
     p.copy(port).applyQuaternion(m.quaternion).add(m.position); frame.local(p, q); frame.relative(q, m.velocity, v); way.update(dt, q, v, boom);
     const was = boom.stage; boom.step(dt, q, v); if (was === 'contact' && boom.stage === 'clear' && boom.reason !== 'full') r.lost++;
     if (boom.stage === 'contact') { r.contact ||= time; r.held += dt; r.shake = Math.max(r.shake, F.airAt(m.position.x, m.position.y, m.position.z, 0, air).shake); if (r.held > 80) { boom.allow(false); boom.disconnect('full'); way.leave(); } }
