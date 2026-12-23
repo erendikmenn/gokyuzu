@@ -2,13 +2,15 @@
 not at hand, or everything else would change with it.
 
 Data : data/<region>/terrain_patches.json (tracked)
-  {"patches": [{"id": str, "why": str, "poly": [[x, z], ...] (local frame, m), "field"?: str, "level"?: [[x, z, h], ...]}]}
+  {"patches": [{"id": str, "why": str, "poly": [[x, z], ...] (local frame, m), "field"?: str, "level"?: [[x, z, h], ...], "under"?: [str, ...]}]}
   Inside the polygon the ground becomes the membrane stretched over its edge (Laplace), so nothing outside moves and there is
   no step at the edge. Water samples never change.
   With "level" the pavement of the field (assets/<region>/airports/<field>.bin) inside the polygon lies on the surface through
   those points (thin plate) where it is more than 0.15 m off it, and pavement that is right stays. Around it the ground is cut
   or filled only as far as a bank of BANK needs, so a hill beside an apron keeps its shape from where the bank meets it; the
-  polygon has to be wide enough for the banks (else the tool stops).
+  polygon has to be wide enough for the banks (else the tool stops). "under": ids of buildings of the field whose ground is
+  levelled with the pavement (a building takes its height from the ground at one point of it, so it comes down with its apron;
+  afterwards: tools/geo/airport-footings.mjs).
 Changes, all from the same difference: hz/ (the finest level, then every coarser one through the pyramid's own filter, tile
 borders included), the baked sun visibility of the tiles, and pins.bin. The tiles keep their own height range and scale, so
 every sample outside stays bit for bit and index.json / index.bin stay valid (ground that would leave the range stops at it;
@@ -191,11 +193,23 @@ def pavement(field, bounds):
     return unary_union(out)
 
 
+def footprints(field, ids):
+    """The ground plans of buildings of a field, as one shape in the local frame."""
+    from shapely import Polygon
+    from shapely.ops import unary_union
+    meta = json.load(open(os.path.join(os.path.dirname(OUT), 'airports', field + '.json')))
+    found = {b['id']: Polygon(np.array(b['poly']) + np.array(meta['origin'])) for b in meta['buildings'] if b['id'] in ids}
+    assert len(found) == len(set(ids)), f'{field}: buildings that are not there: {set(ids) - set(found)}'
+    return unary_union(list(found.values()))
+
+
 def level(patch, X, Z, now):
     """(samples to level, their heights, samples to keep) of a patch with "level"."""
     import shapely
     from scipy.interpolate import RBFInterpolator
     paved = pavement(patch['field'], (X.min(), Z.min(), X.max(), Z.max()))
+    if 'under' in patch:
+        paved = paved.union(footprints(patch['field'], patch['under']))
     pts = np.array(patch['level'], float)
     want = RBFInterpolator(pts[:, :2], pts[:, 2], kernel='thin_plate_spline', degree=1)(np.stack([X.ravel(), Z.ravel()], 1)).reshape(X.shape)
     d = X[0, 1] - X[0, 0]

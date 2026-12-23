@@ -10,8 +10,8 @@ import { decodeTile, heightFileOf, NS, NV, parseHeightFile, WB } from '../src/wo
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
 // everything the tiles around a patch hold outside it, from the terrain before the patch (September 2026); a rebuilt terrain needs new ones:
-//   TERRAIN_DIR=<terrain without the patch> REGION=sf node tests/terrain-patch.test.mjs   prints them
-const OUTSIDE = { kngz_taxiway_b_mound: 'cbb894186c529a16', ltfm_taxiway_south_of_09_27: 'cafe2dcafc500bdd', ltfm_stubs_north_of_09_27: '933196f45d31b90a' };
+//   TERRAIN_DIR=<terrain without any patch> REGION=sf node tests/terrain-patch.test.mjs   prints them (all of a region: a coarse tile sees several patches)
+const OUTSIDE = { kngz_taxiway_b_mound: 'cbb894186c529a16', ltfm_taxiway_south_of_09_27: '5c33784391aa6718', ltfm_stubs_north_of_09_27: '7cf97e53a729fc05', ltba_apron_of_the_west_hangar: '6290fa52d4939f18' };
 
 for (const region of process.env.REGION ? [process.env.REGION] : ['sf', 'ist']) {
 const dir = process.env.TERRAIN_DIR || path.join(root, 'assets', region, 'terrain'), skip = !fs.existsSync(path.join(dir, 'hz')) && 'no terrain here', { patches } = read(`data/${region}/terrain_patches.json`);
