@@ -122,7 +122,7 @@ def render_still(path):
 
 def export_glb(path, objects=None, draco=True, image_format='AUTO', extras=True, quantization=(16, 12, 14)):
     """Export to GLB (+Y up). objects=None exports every visible object in the scene.
-    quantization: Draco bits for positions, normals and texture coordinates."""
+    quantization: Draco bits for positions, normals and texture coordinates, and for vertex colours when there is a fourth."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     if objects is not None:
         bpy.ops.object.select_all(action='DESELECT')
@@ -138,6 +138,8 @@ def export_glb(path, objects=None, draco=True, image_format='AUTO', extras=True,
         kwargs.update(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,
                       export_draco_position_quantization=quantization[0],
                       export_draco_normal_quantization=quantization[1], export_draco_texcoord_quantization=quantization[2])
+        if len(quantization) > 3:
+            kwargs['export_draco_color_quantization'] = quantization[3]
     try:
         bpy.ops.export_scene.gltf(**kwargs)
     except TypeError:
