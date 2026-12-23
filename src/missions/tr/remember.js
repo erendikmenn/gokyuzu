@@ -1,6 +1,6 @@
 // Commemorative and holiday flights (format: src/missions/tr/catalog.js; what they are made of: src/missions/systems/show/).
 // Two kinds. A tribute (Şehitler Abidesi, Conkbayırı, Anıtkabir, 10 Kasım, 15 Mayıs, Sarıkamış) has no score, no stars and no
-// failure: it ends with a sentence and a date. A holiday's flight (the heart, Zafer Yolu, 9 Eylül, 19 Mayıs, Fethi Bey's way)
+// failure: it ends with a sentence and a date. A holiday's flight (the heart, Kocatepe to Zafertepe, 9 Eylül, 19 Mayıs, Fethi Bey's way)
 // is scored, and its result card says what the day is (`memory`). Every date, name and number shown has two independent sources;
 // where the sources differ, the text leaves the number out.
 import { heartLine } from '../systems/show/heart.js';
@@ -58,13 +58,13 @@ const FLIGHTS = [
         start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
         objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
         limit: 420, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1600, 1850],
-        memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
+        memory: { line: 'Türk pilotları 15 Mart 2025\'te, 18 Mart Şehitleri Anma Günü ve zaferin 110. yılı için Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };
     },
   },
   {
-    id: 'tr-conkbayiri', title: 'Conkbayırı\'nda şafak', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Sakin, düz helikopter uçuşu', on: ['0425'],
-    brief: 'Sabahın ilk saati, güneş henüz alçakta. Şehitler Abidesi arkanda kaldı; yarımadanın üstünden kuzeye uç: solunda Ege ve Anzak Koyu, önünde Conkbayırı. Acele yok.',
+    id: 'tr-conkbayiri', title: 'Conkbayırı\'nda sabah', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Sakin, düz helikopter uçuşu', on: ['0425'],
+    brief: 'Sabah, güneş henüz alçakta. Şehitler Abidesi arkanda kaldı; yarımadanın üstünden kuzeye uç: solunda Ege ve Anzak Koyu, önünde Conkbayırı. Acele yok.',
     goal: 'Conkbayırı\'nın üstünden sessizce geç.',
     params: { alt: 390, kt: 135 },            // (the height one passes at)
     build: (p) => {
@@ -120,7 +120,7 @@ const FLIGHTS = [
   },
   {
     id: 'tr-eksik-adam', title: 'Boş kalan yer', aircraft: 'f16', livery: 'gri', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
-    brief: 'Eksik adam geçişi: dört uçaklık kolda 3 numarasın, liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
+    brief: 'Hava şehitleri için saygı geçişi. Dört uçaklık kolda 3 numarasın: liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
     goal: 'Kolda kal. Şehitliğin üstünde gazı aç, çek ve tırman.',
     params: { alt: 640, kt: 310 },
     build: (p) => {
@@ -193,7 +193,7 @@ const FLIGHTS = [
   },
   {
     id: 'tr-1914-toros', title: '1914: Torosları aş', aircraft: 'nf5', minutes: 3, level: 2, teaches: 'Yüksek dağda irtifa', next: 'tr-1914-adana',
-    brief: '11 Şubat 1914. Konya\'dan kalkan uçağın önünde artık Toroslar vardı. Altındaki Karaman ovası burada bitiyor: tırman, sırtı geç, karşına Akdeniz çıkacak.',
+    brief: '11 Şubat 1914. Konya\'dan kalkan uçağın önünde artık Toroslar vardı. Altındaki ova burada bitiyor: tırman, sırtı geç, karşına Akdeniz çıkacak.',
     goal: '11.500 ft\'e tırman, Torosların üstünden Akdeniz\'e çık.',
     params: { alt: 2500, kt: 340 },
     build: (p) => {
@@ -228,8 +228,8 @@ const FLIGHTS = [
     },
   },
   {
-    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
-    brief: 'Kocatepe\'den Zafertepe\'ye {dist} km. 26 Ağustos\'ta başlayan taarruzun yolunu havadan izle: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
+    id: 'tr-zafer-yolu', title: 'Kocatepe\'den Zafertepe\'ye', aircraft: 'f4', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
+    brief: '26 Ağustos 1922\'de başlayan Büyük Taarruz\'un yolunu havadan izle, {dist} km: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
     params: { kt: 350 },
     build: (p) => {
@@ -263,13 +263,13 @@ const FLIGHTS = [
         ],
         route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
         dist: p.dist, limit: 600, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
-        memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
+        memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey ve arkadaşları İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
     },
   },
   {
     id: 'tr-19-mayis', title: '19 Mayıs: Samsun', aircraft: 'kaan', minutes: 5, level: 2, teaches: 'Selam geçişi ve iniş', on: ['0519'],
-    brief: 'Karadeniz\'den Samsun\'a geliyorsun. Kıyıda Bandırma Vapuru\'nun müze gemisi duruyor: üstünden kanat sallayarak geç, sonra kıyıyı izleyip Çarşamba\'ya in.',
+    brief: 'Karadeniz\'den Samsun\'a geliyorsun. Kıyıda Bandırma Vapuru\'nun birebir benzeri duruyor. Bu müze geminin üstünden kanat sallayarak geç, sonra kıyıyı izleyip Çarşamba\'ya in.',
     goal: 'Bandırma Vapuru\'nu selamla, Çarşamba\'ya in.',
     params: { dist: 9500, alt: 380, kt: 280 },
     build: (p) => {
