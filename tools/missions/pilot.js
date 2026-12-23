@@ -8,7 +8,7 @@
 //
 // clumsy: decides four or five times a second on what it saw 0.3 s ago, half as firmly, aims beside the middle, now and then pushes the wrong
 // way for a second.
-const D = Math.PI / 180, KT = 0.514444, G = 9.80665;
+const D = Math.PI / 180, KT = 0.514444, G = 9.80665, SLOW = 230;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const wrap = (d) => ((d % 360) + 540) % 360 - 180;
 export const bearing = (ax, az, bx, bz) => ((Math.atan2(bx - ax, -(bz - az)) / D) + 360) % 360;
@@ -151,7 +151,8 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     wing(w, { bankIs: clamp(phi, -bank, bank), gamma: g, kt: c.kt, low: null, tauG: c.tauG ?? (fighter ? 0.7 : undefined), noAb: c.noAb, g: c.g ?? (fighter ? 7 : undefined), brake: c.brake }, dt);
     return R.len - R.s;
   }
-  const radius = (kt, bank) => (kt * KT) ** 2 / (G * Math.tan(bank * D));
+  /** The turn's radius; the assisted flight stops the bank at 35°: turns are planned for that (true speed is above the indicated one up high). */
+  const radius = (kt, bank) => (kt * KT * (st.tas || 1)) ** 2 / (G * Math.tan((st.assist ? Math.min(bank, 31) : bank) * D));
 
   /** Nose on a point in the air with everything the wing gives: lift vector towards it, then pull (air combat). lead: it flies on. */
   function chase(w, p, c, dt) {
@@ -229,7 +230,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
 
   function gates(w, o, dt) {
     const i = o.index, g = o.gates[i]; if (!g) return level(w, dt);
-    const ring = o.def.shape === 'ring' || g.r != null, half = (q) => (ring ? q.r : Math.min(q.hw, 60)), kt = g.kt ?? o.def.kt ?? w.startKt ?? (heliCat ? 90 : Math.min(K.fast, 330)), V = Math.max(20, kt * KT);
+    const ring = o.def.shape === 'ring' || g.r != null, half = (q) => (ring ? q.r : Math.min(q.hw, 60)), asked = g.kt ?? o.def.kt ?? w.startKt ?? (heliCat ? 90 : Math.min(K.fast, 330)), kt = st.assist && o.gates.length > 1 && (S.soft >= 1 || st.missed) ? Math.min(asked, SLOW) : asked, V = Math.max(20, kt * KT);   // (35° of bank: slower, so it still turns; a beginner finds that out)
     const yOf = (q) => q.y + st.off[1] * (ring ? q.r : q.hh) * 0.8, low = o.def.low ?? (heliCat ? 12 : 22), s = (w.x - g.x) * g.nx + (w.z - g.z) * g.nz, y = yOf(g);
     if (heliCat) {
       const lx = -g.nz, lz = g.nx, a = st.off[0] * half(g), d = near(w, g), lat = (w.x - g.x) * lx + (w.z - g.z) * lz;
@@ -291,7 +292,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
 
   function orbit(w, o, dt) {
     const d = o.def, dx = w.x - d.x, dz = w.z - d.z, r = Math.hypot(dx, dz) || 1, sgn = d.dir === 'left' ? -1 : 1, R = (d.rIdeal ?? (d.rmin + d.rmax) / 2) + st.off[0] * (d.rmax - d.rmin) * 0.3, V = Math.max(15, heliCat ? (d.kt ?? 60) * KT : Math.hypot(w.vx, w.vz));
-    const y = (d.ymin + d.ymax) / 2 + st.off[1] * (d.ymax - d.ymin) * 0.3, kt = Math.min(d.kt ?? w.startKt ?? (heliCat ? 60 : 280), heliCat ? 1e3 : Math.sqrt(G * R * Math.tan((S.soft < 1 ? 48 : 64) * D)) / KT);   // (no faster than the circle allows)
+    const y = (d.ymin + d.ymax) / 2 + st.off[1] * (d.ymax - d.ymin) * 0.3, kt = Math.min(d.kt ?? w.startKt ?? (heliCat ? 60 : 280), heliCat ? 1e3 : Math.sqrt(G * R * Math.tan((st.assist ? 30 : S.soft < 1 ? 48 : 64) * D)) / KT / (st.assist ? st.tas : 1));   // (no faster than the circle allows)
     const a = bearing(d.x, d.z, w.x, w.z), h = a + sgn * (90 - clamp((R - r) / Math.max(40, R * 0.35) * 55, -80, 80));
     if (heliCat) { const [ux, uz] = dir(h + (Math.abs(r - R) < R * 0.4 ? sgn * V / R / D * 1.1 : 0)); return heli(w, { vx: ux * V, vz: uz * V, alt: y, low: 12 }, dt); }
     // on the circle: the bank of its arc, corrected by how far out it is and how fast that grows; else the way in, a tangent
@@ -427,7 +428,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
       st.obj = o; st.objT = 0; st.hold = null; st.holdAt = null; st.back = null; st.side0 = null; st.way = null; st.leg = null; st.landFor = null; st.touched = false; st.down = false; st.off = [0, 1, 2].map(() => (rnd() * 2 - 1) * S.off);
       if (w.onGround) { st.takeoff = true; st.heading0 = null; st.line = null; st.y0 = null; }
     }
-    st.objT += dt;
+    st.objT += dt; st.assist = w.assist && !heliCat; st.tas = st.assist ? clamp(speedOf(w) / Math.max(50, w.kt * KT), 1, 1.6) : 1;
     if (!o) return level(w, dt);
     if (st.takeoff) return takeoff(w, dt);
     const mine = more[o.def.type];
