@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { refine, refineAirport, packArrays, samplePoints, surfaceIndex, terrainSurface, OFF } from '../tools/geo/airport_refine.mjs';
+import { refine, refineAirport, packArrays, samplePoints, surfaceIndex, terrainSurface, waterMask, OFF } from '../tools/geo/airport_refine.mjs';
 
 const area = (V, T) => T.reduce((s, [a, b, c]) => s + ((V[b][0] - V[a][0]) * (V[c][1] - V[a][1]) - (V[c][0] - V[a][0]) * (V[b][1] - V[a][1])) / 2, 0);
 const square = { verts: [[0, 0, 0], [64, 0, 64], [64, 64, 128], [0, 64, 64]], tris: [[0, 1, 2], [0, 2, 3]] };   // third value: x + z
@@ -49,4 +49,22 @@ test('San Francisco: no ground through runways, taxiways and aprons', { skip: !f
       assert.ok(bad <= n * 0.002, `${id} ${s}: ${bad} of ${n}`);
     }
   }
+});
+
+test("Alameda's pavement ends before the bay and its fence goes round it", { skip: !fs.existsSync(new URL('airports/kngz.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
+  const wet = waterMask(new URL('terrain', dir).pathname), meta = JSON.parse(fs.readFileSync(new URL('airports/kngz.json', dir))), raw = fs.readFileSync(new URL('airports/kngz.bin', dir));
+  const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), [ox, oz] = meta.origin, paved = surfaceIndex();
+  const arr = (k) => { const [o, n, t] = meta.arrays[k]; return new ({ f32: Float32Array, u16: Uint16Array, u32: Uint32Array })[t](buf, o, n); };
+  for (const s of ['shoulder', 'blast', 'taxiway', 'apron', 'runway']) {
+    const p = arr(`surf.${s}.p`), i = arr(`surf.${s}.i`), at = (k) => [p[2 * k], p[2 * k + 1]];
+    let n = 0; for (let k = 0; k < p.length / 2; k++) if (wet(p[2 * k] + ox, p[2 * k + 1] + oz)) n++;
+    assert.equal(n, 0, `${s}: corners in the water`);
+    for (let k = 0; k < i.length; k += 3) paved.add(at(i[k]), at(i[k + 1]), at(i[k + 2]), 0, 0, 0);
+  }
+  let over = 0;
+  for (const ring of meta.fence) for (let k = 1; k < ring.length; k++) {
+    const [a, b] = [ring[k - 1], ring[k]], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let d = 0; d < L; d += 1) if (paved.at(a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L) === 0) over++;
+  }
+  assert.equal(over, 0, 'metres of fence on the pavement');
 });
