@@ -1215,7 +1215,7 @@ let flareFx = null, flareT = 0;
 // takeoff and ffc to the page's `fly` by the session)
 const flightStats = createFlightStats();
 const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
-for (const t of ['fly', 'land', 'crash', 'end', 'assist']) setEventExtras(t, () => flightStats.fields(t), 'flight');
+for (const t of ['fly', 'land', 'crash', 'end', 'assist']) setEventExtras(t, (d) => flightStats.fields(t, d), 'flight');
 // where a crash happened, coarsely: the nearest airport and how far it is (km); what the page was doing when it was left
 setEventExtras('crash', () => {
   const p = state.view && state.view.position, list = state.world && state.world.runways && state.world.runways.airports;

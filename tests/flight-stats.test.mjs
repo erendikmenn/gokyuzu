@@ -166,10 +166,10 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
     const c0 = run(3), asked = v.assist.requestApproach(world), c1 = run(4);
     if (!helicopter) st.throttle = 1;
     const c2 = run(1); v.failures.inject('engineAll'); const c3 = run(2);
-    // the ✕: the event the panel sends its `drop` with comes after the approach is gone, its stage is still told
-    const drop = []; v.on('assist', (e) => { if (e && e.type === 'approach' && e.off) drop.push(M.fields('assist')); });
-    const flying = !v.crashed && !!v.assist.app, stage = flying && v.assist.app.stage; v.assist.cancelApproach(); run(.2); run(3);
-    check(`${id}, real model: the player's ✕ is one event with its stage`, flying && drop.length === 1 && drop[0].aa === stage && (helicopter ? !('rd' in drop[0]) : !!drop[0].rd) && !('aa' in M.fields('assist')), JSON.stringify([flying, stage, drop]));
+    // the ✕: its event takes the stage and the distance of the approach it ends; a new approach at once does not
+    const flying = !v.crashed && !!v.assist.app, stage = flying && v.assist.app.stage, drop = M.fields('assist', { st: 'drop' }); v.assist.cancelApproach(); run(.2);
+    const again = M.fields('assist', { st: 'app' }); run(3);
+    check(`${id}, real model: the ✕ is told with the stage it ended`, flying && drop.aa === stage && (helicopter ? !('rd' in drop) : !!drop.rd) && !('aa' in again) && !('aa' in M.fields('assist', { st: 'off' })), JSON.stringify([flying, stage, drop, again]));
     check(`${id}, real model: engines and approach seen through the view`, !('aa' in c0) && !('eo' in c0) && asked && APP_STAGES.includes(c1.aa) && (helicopter ? !('rd' in c1) : c1.rd === '5-15') && c1.hn === '0'
       && c2.hn === (helicopter ? '0' : 'l') && !('eo' in c2) && c3.eo === 'a', JSON.stringify([c0, c1, c2, c3]));
   }
@@ -191,8 +191,9 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
     } finally { globalThis.__game = was; }
     check(`${id}, hands off to the end of the roll-out: the lever moved (${moved}×), never told as the player's`, landed && moved > 0 && landed.hn === '0' && [...seen].join() === '0', JSON.stringify([landed, moved, [...seen]]));
   }
-  check('main.js adds the flight\'s fields to the assist events, the panel tells the ✕', /for \(const t of \[[^\]]*'assist'[^\]]*\]\) setEventExtras\(t, \(\) => flightStats\.fields\(t\), 'flight'\)/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'))
-    && /if \(e\.off\) \{[^}]*trackEvent\('assist', \{ st: 'drop'/.test(readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8')));
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), hudSrc = readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8');
+  check('main.js adds the flight\'s fields to the assist events; only the ✕ itself sends a drop, before it ends the approach', /for \(const t of \[[^\]]*'assist'[^\]]*\]\) setEventExtras\(t, \(d\) => flightStats\.fields\(t, d\), 'flight'\)/.test(main)
+    && hudSrc.split("st: 'drop'").length === 2 && /xBtn\.addEventListener\('click', [^\n]*if \(a && a\.app\) trackEvent\('assist', \{ st: 'drop'[^\n]*a\.cancelApproach\(\)/.test(hudSrc));
   check('main.js hands the controls over', /flightStats\.step\(dt, fv, cameraRig\.view, simHost\.resetting, cameraRig\.mode, input\.state\)/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
   // the codes are those of the module that flies it
   const src = readFileSync(new URL('../src/flight/assist.js', import.meta.url), 'utf8');

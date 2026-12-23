@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory() as tmp:
     drops = lambda pages: said(pages, R.report_approach_drops)
     ev = lambda st, **q: {'t': 'assist', 'st': st, 'ac': 'f16', **q}
     y = drops(each(0, 6, ev('app', via='button'), ev('drop', aa='in', rd='5-15')) + each(6, 5, ev('off', via='chip', aa='final', rd='2-5')) + each(12, 6, ev('off', via='chip')) + each(20, 4, ev('drop', aa='out', rd='15+')))
-    check('dropped approaches: the ✕ and the switch apart, with stage and distance; the switch outside an approach not', 'bırakan: 10 kişi, 10 kez · aşama: hizalanırken 6' in y and '5-15 6' in y and 'kapatan: 5 kişi, 5 kez · aşama: son yaklaşmada 5' in y and '15+' not in y and 'uzaklaşırken' not in y, y)
+    check('dropped approaches: the ✕ and the switch apart, with stage and distance; the switch outside an approach not', 'bırakılan yaklaşmalar: aşama: hizalanırken 6 · piste km: 5-15 6\n' in y and 'destekli uçuş: aşama: son yaklaşmada 5 · piste km: 2-5 5\n' in y and '10' not in y and '15+' not in y and 'uzaklaşırken' not in y, y)
     check('dropped approaches: fewer than 5 players, forged codes', not drops(each(0, 4, ev('drop', aa='in'), ev('drop', aa='in'))) and 'x<b>' not in drops(each(0, 6, ev('drop', aa='x<b>', rd='x<b>'))))
     y = said(each(0, 9, crash()) + each(20, 1, land()))
     check('one player on the other side of a share: no share', '10 yaklaşma, düşen ya da inen 5 kişiden az' in y and '%' not in y, y)

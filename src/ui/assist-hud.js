@@ -432,7 +432,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     return ok;
   }
   btn.addEventListener('click', (e) => { e.preventDefault(); btn.blur(); requestApproach(); });
-  xBtn.addEventListener('click', (e) => { e.preventDefault(); xBtn.blur(); const a = assist(); if (a) a.cancelApproach(); });
+  xBtn.addEventListener('click', (e) => { e.preventDefault(); xBtn.blur(); const a = assist(); if (a && a.app) trackEvent('assist', { st: 'drop', ac: def && def.id }); if (a) a.cancelApproach(); });   // (its stage: src/core/flight-stats.js)
   tipX.addEventListener('click', (e) => { e.preventDefault(); tipX.blur(); tipOn = false; tip.classList.remove('on'); });
   // the chip: on → the question; off → on at once, but only from the player's own tap (a script's click is not one)
   chipMain.addEventListener('click', (e) => {
@@ -615,10 +615,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
-      if (e.off) {
-        hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
-        trackEvent('assist', { st: 'drop', ac: def && def.id });   // (the player's ✕; its stage: src/core/flight-stats.js)
-      }
+      if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
         if (!input?.touchMode) {
