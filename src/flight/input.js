@@ -75,6 +75,9 @@ const GP_ACTION_LIST = Object.entries(GP_ACTIONS).map(([b, a]) => [Number(b), a]
 const DIGITS = {};
 for (let i = 0; i <= 9; i++) { DIGITS[`Digit${i}`] = i; DIGITS[`Numpad${i}`] = i; }
 
+// Windows / Linux: with Ctrl these are the browser's (reload, page zoom). Not the others: a player who takes Ctrl for the throttle holds it while
+// flying (src/ui/hints.js), and Ctrl + F / P / 1 … 9 / W / S / D would open the find bar, the printer, another tab, … over the flight.
+const BROWSER_KEYS = new Set(['KeyR', 'Digit0', 'Numpad0', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract']);
 const HANDLED = new Set([...Object.values(AXES).flat(), ...Object.keys(ACTION_KEYS), ...Object.keys(DIGITS)]);
 // Punctuation keys go by the character they type, not by their position (letters, digits, arrows and modifiers stay
 // layout independent, by e.code): on the Turkish Q layout "." is the Slash key (it opened the help instead of the next
@@ -163,6 +166,7 @@ export function createInput(target = globalThis.window) {
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
     const code = pressedAs.get(e.code) || logicalCode(e);
+    if (!IS_MAC && e.ctrlKey && !e.altKey && BROWSER_KEYS.has(code) && !down.has(code)) return;   // (Ctrl + Alt: AltGr; a key held before Ctrl stays the game's)
     const isHelpKey = e.key === '?';
     if (HANDLED.has(code) || isHelpKey) e.preventDefault();
     const fresh = !down.has(code);
