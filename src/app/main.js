@@ -434,6 +434,7 @@ async function start() {
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
     hud.showMessage(`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
+    if (resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); }   // (a long wait at the start gate: the flight waits for the player)
     loadChallenges();
     return;
   }
