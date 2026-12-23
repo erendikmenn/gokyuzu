@@ -1126,7 +1126,7 @@ impl FixedWing {
             sys.spoilers = move_toward(sys.spoilers, tgt, h / (if sys.ground_spoilers { 0.8 } else { 2.0 }));
             sys.speedbrake = lever_sb;
             if !on_ground && sys.gear_handle_down && sys.autobrake == AB_OFF { sys.autobrake = self.s.ab_landing; }
-            if on_ground && lever > 0.7 && gs < 30.0 { sys.rto_armed = true; sys.autobrake = AB_RTO; }
+            if on_ground && lever > 0.7 && !sys.reverser_cmd && gs < 30.0 { sys.rto_armed = true; sys.autobrake = AB_RTO; }
             if !on_ground && self.air_time > 5.0 { sys.rto_armed = false; if sys.autobrake == AB_RTO { sys.autobrake = AB_OFF; } }
         } else {
             let sys = &mut self.sys;
@@ -1151,7 +1151,7 @@ impl FixedWing {
             if pedal > 0.6 || (!rto && lever > 0.2 && !self.sys.reverser_cmd) { self.sys.autobrake = AB_OFF; self.ab_latched = false; }
             else {
                 if !self.ab_latched { self.ab_latched = if rto { idle && gs > 36.0 } else { self.sys.ground_spoilers || self.fighter }; }
-                if rto && lever > 0.2 { self.ab_latched = false; }
+                if rto && lever > 0.2 && !self.sys.reverser_cmd { self.ab_latched = false; }
                 if self.ab_latched {
                     self.sys.autobrake_active = true;
                     let decel = if rto { 20.0 } else { self.ab_decel_of(self.sys.autobrake).unwrap_or(3.0) };
