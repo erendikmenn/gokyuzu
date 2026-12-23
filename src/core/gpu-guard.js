@@ -31,6 +31,7 @@ const LOSS_WINDOW = 30 * 60 * 1000;
 const MAX_LOSSES = 3;
 const minutes = (m) => m.toFixed(m < 1 ? 2 : 1);   // (the first losses come within seconds)
 const SAFE_PR = 0.75;       // last resort below 'low': pixel ratio
+const BACK_MS = 6000, LOOK_MS = 200;   // (onceBack)
 
 function losses(key = LOSS_KEY) { try { return (JSON.parse(sessionStorage.getItem(key) || '[]') || []).filter((t) => Date.now() - t < LOSS_WINDOW); } catch { return []; } }
 /** Count a graphics failure of this tab (also used by main.js for a tab that died mid-flight); returns the count in 30 min. */
@@ -196,6 +197,24 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   }
 
   /**
+   * Calls go once the browser has given the context back: `least` ms from now at the earliest, BACK_MS at the latest. Chromium gives a page
+   * that opens before that no WebGL at all for a while. Players' logs, 9 Nov to 23 Dec 2026: 82 of 90 reloads made too early ended at the
+   * start gate ("3B grafikler başlatılamadı"), of the 265 made in flight after the return none; it takes nought to three seconds. Only time
+   * in front of the player counts: a page out of sight neither waits nor reloads.
+   */
+  function onceBack(least, go) {
+    let seen = 0, last = performance.now();
+    const look = () => {
+      const now = performance.now();
+      if (!document.hidden) seen += Math.min(now - last, 2 * LOOK_MS);   // (a computer that slept comes back with a jump)
+      last = now;
+      if (document.hidden || seen < least || (contextGone() && seen < BACK_MS)) setTimeout(look, LOOK_MS); else go();
+    };
+    setTimeout(look, LOOK_MS);
+  }
+  const contextGone = () => { try { return !!gl && gl.isContextLost(); } catch { return false; } };
+
+  /**
    * The context went while the page was in the background (or, `idle`, in the menu with nothing loaded): reload into the same flight at the same quality, when the
    * player is back (a page loading out of sight would have its new context taken too). Nothing is lowered or remembered.
    * Until then the flight stays the kind a discarded tab resumes (src/core/gpu-resume.js: alive and hidden).
@@ -206,20 +225,13 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     console.warn(`[gpu] lost ${idle ? 'with nothing loaded' : 'in the background'}${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
     report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
     showGpuNotice(idle ? 'Tarayıcı görüntüyü kapattı. Yeniden açılıyor…' : flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
-    const back = () => {
-      if (document.hidden) return;
-      document.removeEventListener('visibilitychange', back);
-      setTimeout(() => {
-        if (document.hidden) { document.addEventListener('visibilitychange', back); return; }   // (gone again already)
-        // (its time is now: the resume takes ten minutes, the player may have been away longer)
-        if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' }); else if (resuming()) renewSnapshot();
-        rememberLoss();   // (likewise: the time until the flight is back, without the time away)
-        report('reload', { next: q.id });
-        location.replace(reloadUrl(q.id, askedPr));
-      }, 700);
-    };
-    document.addEventListener('visibilitychange', back);
-    back();
+    onceBack(700, () => {
+      // (its time is now: the resume takes ten minutes, the player may have been away longer)
+      if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' }); else if (resuming()) renewSnapshot();
+      rememberLoss();   // (likewise: the time until the flight is back, without the time away)
+      report('reload', { next: q.id, bk: contextGone() ? 0 : 1 });
+      location.replace(reloadUrl(q.id, askedPr));
+    });
   }
 
   /** Graphics failure: save the flight and reload one step lower (or offer buttons when that cannot help). */
@@ -252,7 +264,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
       if (!slow) setQualityCap(nextQ);   // later sessions on this device start no higher (cleared when the player raises it)
       showGpuNotice(`${slow ? 'Ekran kartı uzun süre yanıt vermedi' : 'Tarayıcı oyunun görüntüsünü kapattı'}, ${lower ? 'kalite düşürülerek devam ediliyor…' : 'oyun yeniden açılıyor…'}`);
       const url = reloadUrl(nextQ, nextPr);
-      setTimeout(() => { report('reload', { next: nextQ }); location.replace(url); }, 1400);
+      onceBack(1400, () => { report('reload', { next: nextQ, bk: contextGone() ? 0 : 1 }); location.replace(url); });
     } else {
       showGpuNotice(slow ? 'Ekran kartı yine uzun süre yanıt vermedi. Ağır başka program ya da sekme açıksa kapatıp yeniden deneyebilirsin.'
         : 'Tarayıcı oyunun görüntüsünü yine kapattı. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.', [
