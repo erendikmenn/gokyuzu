@@ -280,6 +280,7 @@ export function createFreeFlightChallenges(ctx) {
     let st;
     try { st = resolveStart({ final: end.name, dist }, ends); } catch { return; }
     tracker.onReset();   // (timed runs end; the landing series goes on)
+    updateCount(null);
     f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: heli ? 25 : undefined }, world);
     const inp = state.input;
     if (inp && inp.setThrottle) inp.setThrottle(f.throttle ?? 0);   // the lever follows the trimmed approach thrust
@@ -482,6 +483,7 @@ export function createFreeFlightChallenges(ctx) {
     },
     onReset() {
       tracker.onReset();
+      updateCount(null);   // (a run that ends here says nothing: the tab's sign of a run goes)
       s.first = true;
       if (landing && landing.setProfile) landing.setProfile(null);
       if (pendingSession) { pendingSession = false; showSession(); }

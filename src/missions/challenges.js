@@ -45,6 +45,7 @@ const CLIMB_FT = 10000;
 const NEAR_BRIDGE = 3000;          // m: the bridge objective runs only this close to the bridge
 const GATE_GAP = 150;              // s between two gates before a started run is dropped (a helicopter needs ~70 s per bay-tour leg)
 const GATE_FAR = 10000;            // m from the next gate before a started run is dropped
+const LEG_SPEED = 50, LEG_ROOM = 5000;   // a leg too long for these two (Boğaz turu's last: 13 km) has its time at 50 m/s and its length + 5 km
 const PAD_NEAR = 800, PAD_FAR = 1500;
 
 const fmtFt = (ft) => fmtInt(Math.round(ft));
@@ -509,10 +510,11 @@ export function createChallengeTracker(o = {}) {
       }
       const el = s.t - e.t0;
       e.lastT = el;
-      const g = obj.gates[obj.index], dx = s.x - g.x, dz = s.z - g.z;
+      const g = obj.gates[obj.index], g0 = obj.gates[obj.index - 1] || g, dx = s.x - g.x, dz = s.z - g.z;   // (a circle left and begun again: at its first gate)
+      const leg = Math.hypot(g.x - g0.x, g.z - g0.z), far = Math.max(GATE_FAR, leg + LEG_ROOM);
       if (el > def.limit) { drop('time'); return; }
-      if (s.t - lastT > GATE_GAP) { drop('gap'); return; }
-      if (dx * dx + dz * dz > GATE_FAR * GATE_FAR) { drop('far'); return; }
+      if (s.t - lastT > Math.max(GATE_GAP, leg / LEG_SPEED)) { drop('gap'); return; }
+      if (dx * dx + dz * dz > far * far) { drop('far'); return; }
       const i0 = obj.index;
       obj.update(s);
       if (obj.index !== i0) lastT = s.t;
