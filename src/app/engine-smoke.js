@@ -33,7 +33,7 @@ export function createEngineSmoke(scene, id, { phone = false } = {}) {
         object = rigNow.object; nodes = points.map((_, i) => object.getObjectByName(`nozzle_${i + 1}`) || null);
       }
       if (light?.sunColor) smoke.setLighting(light);
-      object.updateMatrixWorld();
+      object.updateWorldMatrix(true, false);   // (getWorldPosition brings a nozzle's own parents up to date)
       points.forEach((p, i) => {
         const d = flight.crashed ? 0 : sootDensity(flight.engines?.[i], flight.airspeed);
         if (nodes[i]) nodes[i].getWorldPosition(at); else at.set(...p).applyMatrix4(object.matrixWorld);

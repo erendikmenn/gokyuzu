@@ -1196,7 +1196,7 @@ function updateSmoke(rig, fv, dt) {
   // no smoke on the ground or after a crash (the pilots switch it on in the air)
   const on = s.on >= 0 && !fv.crashed && !fv.onGround;
   const rgb = on ? SMOKE_COLORS[s.colors[s.on]] || SMOKE_COLORS.white : null;
-  rig.object.updateMatrixWorld();
+  rig.object.updateWorldMatrix(true, false);   // (its own matrix alone: the walk through every part is the renderer's)
   for (let i = 0; i < s.emitters.length; i++) {
     const p = s.points[i];
     if (!p) { s.emitters[i].emit(smokeP, false); continue; }
