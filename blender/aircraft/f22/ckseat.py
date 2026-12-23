@@ -54,6 +54,8 @@ def build(material):
     M.label((0.2030, 0.2200), (0.480, 0.545), PLATE + 0.004, RED, 2)
     M.stripes((-0.2200, -0.2030), (0.480, 0.545), PLATE + 0.004, 4)
     into = _frame().inverted()
-    for s in (-1, 1):                                                    # the canopy's seal behind the rail (cksides.rails): without it the day shines in under the frame
-        M.plain(M.tube, [into @ sill(s, y, 0.034, 0.001) for y in np.linspace(5.13, 5.62, 3)], 0.0085, BLACK, 6)
+    # the canopy's seal before and behind the rail (cksides.rails): without it the day shines in under the frame
+    for s in (-1, 1):
+        for way in ((2.50, 2.62, 2.75, 2.90, 3.10, 3.35, 3.60, 3.80), (5.13, 5.38, 5.62)):
+            M.plain(M.tube, [into @ sill(s, y, 0.034, 0.001) for y in way], 0.0085, BLACK, 6)
     return M.build('crew_seat', material, _frame())
