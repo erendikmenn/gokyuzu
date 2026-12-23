@@ -84,7 +84,7 @@ export const MISSIONS = [
   {
     id: 'tr-gece-alarm', title: 'Gece alarmı', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, night: true, teaches: 'Gece, yalnız aletlerle yaklaşmak',
     brief: 'Merzifon, gece yarısı. {wind}, hava sarsıntılı. Işıkları sönük bir uçak kuzeydoğuya gidiyor. Kalk, ekrandaki işarete göre arkasından yaklaş ve yavaşla: onu en son anda göreceksin.',
-    goal: 'Işıksız uçağı bul, tanı, ona yardım et.',
+    goal: 'Işıksız uçağı bul, kim olduğunu öğren, selam ver.',
     params: { brg: 12, gap: 17000, kt: 245, from: 80, wind: 16, gust: 26 },
     build: (p) => {
       const e = end('LTAP 05L'), c = course(e), it = from(e, c + p.brg, p.gap);
@@ -106,7 +106,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Havada yakıt almak',
-    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, bomun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
+    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, yakıt borusunun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
     goal: 'Tankerden depoyu doldur, devriyeye devam et.',
     params: { hdg: 88, fuel: 0.45, alt: 6700 },
     build: (p) => ({

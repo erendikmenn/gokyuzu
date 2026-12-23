@@ -116,6 +116,15 @@ function createTones(env) {
   };
 }
 
+/** Do they touch? Our middle against its hull (as long as it is), its wings (as wide as they are, swept back) and its fin, each a little wider for our own size. */
+export function touches(c, p, d) {
+  if (d < 6) return true;
+  const h = c.hdg * DEG, sx = Math.sin(h), cx = Math.cos(h), dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, front = dx * sx - dz * cx, along = Math.abs(front), side = Math.abs(dx * cx + dz * sx), up = p.pos.y - c.pos.y, big = c.T.span > 25;
+  if (front < c.T.length * -0.32 && along < c.T.length / 2 + 6 && side < 4 && up > 0 && up < c.T.length * 0.22 + 2) return true;
+  if (Math.abs(up) > (big ? 5.5 : 3)) return false;
+  return (along < c.T.length / 2 + 6 && side < (big ? 7 : 6)) || (Math.abs(front + side * 0.25) < (big ? 9 : 6) && side < c.T.span / 2 + 4);
+}
+
 /** The aircraft a mission's text names, and what they mean to the player. Without pictures: the tests fly this. */
 export function createAlert(air, { mission, env, say = null }) {
   const A = mission.air || {}, tones = createTones(env), contacts = [], home = new Vector3();
@@ -134,7 +143,7 @@ export function createAlert(air, { mission, env, say = null }) {
         const c = o.wing ? beside(o, st) : air.spawn({ ...o, brain: crew(o, air, { groundAt: env.groundAt, on: said }) });
         contacts.push({ craft: c, id: o.id, kind: o.wing ? 'fighter' : 'airliner', sym: '', x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0, sees: false, track: false, at: -99 });
       }
-      if (contacts.length) setContacts(contacts);
+      setContacts(contacts);                 // (nobody, on a false alarm: the displays stay empty)
     },
     watch(dt, s) {
       if (bell > 0 && (bell -= dt) <= 0) siren = true;
@@ -147,7 +156,7 @@ export function createAlert(air, { mission, env, say = null }) {
       for (const c of air.crafts) {
         if (!c.alive) continue;
         const d = c.pos.distanceTo(p.pos);
-        if (d < (c.T.span + p.T.span) * 0.3 && !p.onGround) air.crash = true;
+        if (!p.onGround && d < c.T.span + c.T.length && touches(c, p, d)) air.crash = true;
         if (d < 60 && wake <= 0 && c.T.mass > 20000 && p.pos.y < c.pos.y) { wake = 6; tones.play('wake'); }
       }
       if ((tick -= dt) > 0) return;
@@ -178,7 +187,7 @@ export function create(o) {
   const air = createAir({ groundAt: o.env.groundAt, flight: o.flight, playerType: o.mission.aircraft, wind: k ? { x: dx * k, z: dz * k } : null });
   air.flight = o.flight;
   const own = !!o.mission.air; if (own) createAlert(air, o);
-  const rig = o.state && o.state.cameraRig, gaze = own && rig && rig.glance ? createGaze(rig, o.camera) : null;
+  const rig = o.state && o.state.cameraRig, gaze = own && rig && rig.glance ? createGaze(rig, o.camera, o.quality?.deviceClass === 'phone' ? 0.38 : undefined) : null;
   if (gaze) air.look = gaze.on;
   const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
   air.prepare = async () => {

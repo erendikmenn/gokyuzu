@@ -6,6 +6,8 @@
 //   t = await createTanker(o)     t.call()   t.trip   t.active   t.full: a refuelling has ended with full tanks   t.reset()
 import { createRefuel } from '../../../refuel/runtime.js';
 import { loadTanker } from '../../../refuel/kc135-rig.js';
+import { receiverFor } from '../../../refuel/receivers.js';
+import { createSpray } from '../../../refuel/spray.js';
 
 export async function createTanker(o) {
   const { state, scene, loader, hud, camera, input } = o;
@@ -15,6 +17,9 @@ export async function createTanker(o) {
   });
   const warm = await loadTanker(loader, { night: !!o.mission.night });
   const st = o.plan.start; warm.root.position.set(st.x + Math.sin(st.heading) * 120, (st.altitude || 0) + 2, st.z - Math.cos(st.heading) * 120); warm.root.rotation.y = -st.heading;
+  const door = receiverFor(state.def.id), spray = createSpray(!!o.mission.night);      // (the open receptacle and the puff of fuel: their programs too)
+  if (door) door.openDoor(warm.root, 1);
+  warm.root.add(spray.object);
   scene.add(warm.root);                    // (in the frame drawn before the start; kept, so its programs and maps stay)
   if (o.compile) await o.compile(warm.root);
   const r = createRefuel({ state: free, scene, loader, hud, camera, input, navMap: { isOpen: false, setRefuelOverlay() {} }, track() {}, refused() {} });
@@ -23,6 +28,8 @@ export async function createTanker(o) {
   let was = null, full = false;
   return {
     call() { if (!r.active) r.toggle(); },
+    /** What calls it by hand: the key, or the button on a touch screen. */
+    get key() { return typeof document !== 'undefined' && document.documentElement?.classList?.contains('gk-touch') ? 'İKMAL' : 'F2'; },
     get trip() { return r.trip; },
     get active() { return r.active; },
     get full() { return full; },
