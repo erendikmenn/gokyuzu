@@ -67,6 +67,20 @@ else {
   MISSIONS.length = count;
 }
 
+// the pilot has a way for every step a mission may ask for (one it does not know it flies past: the mission looks broken)
+{
+  const { createPilot } = await import('../tools/missions/pilot.js'), { addSystems } = await import('../tools/missions/systems.js'), P = createPilot({}), read = (f) => readFileSync(new URL(`../src/missions/${f}`, import.meta.url), 'utf8');
+  addSystems(P); const strange = new Set(), asked = new Set();
+  for (const f of ['systems/air/steps.js', 'systems/combat/aims.js', 'systems/rescue/objectives.js', 'systems/show/objectives.js']) {
+    const src = read(f), all = /export const objectives = \{([^;]*)\};/.exec(src)?.[1]; if (!all) { strange.add(`${f}: no list found`); continue; }
+    for (const [, type, cls] of all.matchAll(/'?([a-z][\w-]*)'?\s*:\s*([A-Z]\w*)/g)) {
+      const as = new RegExp(`class ${cls} [\\s\\S]*?super\\(\\{[^}]*type: '([\\w-]+)'`).exec(src.slice(src.indexOf(`class ${cls} `)).split(/\n(?:export )?class /)[0])?.[1] || type;      // (a pick-up in the hover says that it is a hover)
+      asked.add(type); if (!P.knows(as)) strange.add(type);
+    }
+  }
+  check('the pilot knows every step of the mission systems', !strange.size && asked.size > 20, strange.size ? [...strange].join(', ') : `${asked.size} steps`);
+}
+
 // what spoils a flight that reached its end
 {
   const { faults, line } = await import('../tools/missions/fly.mjs'), R = { id: 'x', skill: 'good', hands: 'pad', device: 'desktop', result: { ok: true, stars: 3, score: 1, time: 10 } };
