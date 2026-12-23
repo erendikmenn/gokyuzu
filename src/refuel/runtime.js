@@ -192,7 +192,10 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (flight.autopilot?.on) flight.command('autopilot');
     t.layer = !!flight.assist?.on;
     if (t.layer) flight.setAssist(false);      // the assisted-flight layer reads the stick its own way
-    out.throttle = clamp(input.state.throttle, 0, 1);
+    // the lever where the engines are: an autopilot or the landing aid that worked them left the player's own elsewhere
+    out.throttle = clamp(flight.throttle ?? input.state.throttle, 0, 1);
+    input.setThrottle(out.throttle);
+    t.settle = 1.5;
     t.pilot.engage(out.throttle);
   }
   function letGo() {
@@ -205,7 +208,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     const t = trip;
     if (!t || t.assisted) return;
     if (t.place.on) { t.place.release(); letGo(); }
-    t.assisted = true; t.settle = 1.5; t.hand = null;
+    t.assisted = true; t.hand = null;
     grab();
     if (flight.gearHandleDown) flight.command('gear');
     for (let i = flight.flapsIndex || 0; i > 0; i--) flight.command('flapsUp');
@@ -239,16 +242,18 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     const t = trip;
     if (!t || !(dt > 0) || flight.crashed) return inp;
     const f = t.unit.frame;
+    // the autopilot switched on meanwhile (O, "Rotayı uç" on the map): it has the controls, not both at once; F3 gives them back
+    if (t.settle > 0) t.settle -= dt;
+    else if ((t.assisted || t.place.on) && flight.autopilot?.on) { handBack(); say('Kumanda sende · Otopilot açık', 3400); return inp; }
     if (t.assisted) {
       if (touched(inp, dt)) { handBack(); say(YOURS, 3400); return inp; }
-      t.settle -= dt;
       const w = t.way;
       f.world(w.point, goal.position); f.pointVelocity(w.point, goal.velocity);
       goal.close = w.close; goal.brake = w.brake; goal.tight = w.tight;
     } else {
       // with "Destekli uçuş" on, stick and lever move the place in the formation once he is alongside
       if (!t.place.on) {
-        if (!flight.assist?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
+        if (!flight.assist?.on || flight.autopilot?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
         grab(); t.place.take(t.port, t.speed);
         if (!t.told) { t.told = true; say('Çubukla kay, gazla yaklaş', 4200); }
         return inp;
@@ -279,7 +284,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     last = now;
     if (!fleet.length) return;
     if (wire && (flight.crashed || (wire.left -= dt) < 0)) unwire();
-    if (trip && (flight.crashed || flight.onGround || challenge() || state.mission || state.duel)) finish(null, flight.crashed ? 'crash' : flight.onGround ? 'ground' : 'other');
+    if (trip && (flight.crashed || flight.onGround || state.mission || state.duel)) finish(null, flight.crashed ? 'crash' : flight.onGround ? 'ground' : 'other');
+    else if (trip && challenge()) finish(`Görev takibi başladı · İkmal bitti${trip.assisted ? ' · Kumanda sende' : ''}`, 'other');
     for (const u of fleet) {
       u.flight.step(dt); u.frame.update(u.flight, dt);
       u.near = u.frame.position.distanceTo(flight.position);
