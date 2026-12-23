@@ -6,6 +6,7 @@ import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
+import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { preparePanels, prepareAtlases, panelClock, panelFactory } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
@@ -311,7 +312,13 @@ async function start() {
     choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
   }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
-  else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
+  else {
+    const menu = createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
+    // (what every start on this map needs comes while the menu is read: slow desktop lines only)
+    const stop = quality.deviceClass === 'desktop' && !navigator.connection?.saveData && slowLine() ? (state.slowLine = true, prefetchStart(map)) : null;
+    choice = await menu;
+    if (stop && choice.map && choice.map !== mapId) stop();
+  }
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
   setTelemetryMap(mapId);
@@ -343,7 +350,7 @@ async function start() {
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine = slowLine() });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine() });
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });

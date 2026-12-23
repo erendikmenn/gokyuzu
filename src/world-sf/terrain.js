@@ -1083,7 +1083,7 @@ export async function createTerrain(ctx) {
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
-      for (const n of nodes.values()) if (n.state === READY) unloadNode(n);
+      for (const n of nodes.values()) { if (n.state === READY) unloadNode(n); if (n.enc) { n.enc.free(); n.enc = null; } }
       if (batch) batch.dispose();
     },
     /** Instanced tiles (terrain-batch.js): null with ?terrainbatch=0 / WebGPU. */
