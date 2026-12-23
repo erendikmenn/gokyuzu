@@ -61,10 +61,17 @@ part('ab_glow_1', [0, 0, 0], scene, true); part('ab_glow_2', [0, 0, 0], scene, t
 for (const n of ['nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', 'canopy', 'interior_lite', 'pilot']) part(n);
 for (const n of ['gear_nose', 'gear_door_nose_L', 'gear_door_nose_R']) part(n + '_mesh', [0, 0, 0], part(n), true);
 part('gear_nose_brace', [0, -.4, 0], scene.getObjectByName('gear_nose'));
+part('screen_ufd_R', [0, 0, 0], scene, true);
 const rig = createRig(scene), get = (n) => rig.object.getObjectByName(n);
 const run = (v, n = 60) => { for (let i = 0; i < n; i++) rig.update(.05, v); };
 const tip = (n, local) => get(n).localToWorld(new THREE.Vector3(...local)).sub(get(n).getWorldPosition(new THREE.Vector3()));
 const aftOf = (n) => new THREE.Vector3(0, 0, 1).applyQuaternion(UP.clone().invert()).toArray();     // a point aft of the hinge
+
+// a screen stays upright whichever way round the rows of its canvas come: a display of another size may take over in flight (src/app/main.js refitDisplays)
+{
+  const m = get('screen_ufd_R'), uv = m.geometry.attributes.uv, built = [...uv.array], v = (i) => uv.getY(i), rows = (flipY) => { m.material = new THREE.MeshBasicMaterial({ map: Object.assign(new THREE.Texture(), { flipY }) }); run({}, 2); };
+  for (const flipY of [false, true, true, false, true]) { rows(flipY); for (let i = 0; i < uv.count; i++) assert.ok(Math.abs(v(i) - (flipY ? 1 - built[i * 2 + 1] : built[i * 2 + 1])) < 1e-6, `rows ${flipY ? 'bottom' : 'top'} first`); }
+}
 
 run({ rudder: 1 });
 for (const s of ['L', 'R']) assert.ok(tip('ctl_rudder_' + s, aftOf()).x > .3, 'right pedal: both trailing edges to the right');

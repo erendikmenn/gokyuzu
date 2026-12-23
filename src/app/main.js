@@ -1044,9 +1044,8 @@ function deckFactory(module, def) {
   return (type, options) => make(type, { ...options, maxSize });
 }
 /** The zoom, the window or the resolution changed what the screen shows of a display: the same screens with displays of the other size, one a frame. */
-async function refitDisplays() {
-  const size = displayLimit(renderer.domElement.height, camera.fov, displaySize), list = state.displays, { def, rig } = state, old = [];
-  if (size === displaySize) return;
+async function refitDisplays(size) {
+  const list = state.displays, { def, rig } = state, old = [];
   displaySize = size; refitting = true;
   try {
     const createDisplay = deckFactory(await avionics(), def);
@@ -1062,8 +1061,10 @@ async function refitDisplays() {
     }
     state.panelClock = panelClock(list);
     await nextFrame(); await nextFrame();   // (the new materials hold the programs now)
-    for (const [display, material] of old) { material.dispose(); if (!list.some((s) => s.display === display)) display.dispose(); }
-  } catch (e) { console.warn('[app] displays', e); } finally { refitting = false; }
+  } catch (e) { console.warn('[app] displays', e); } finally {
+    refitting = false;   // (the replaced ones go in any case, also when another aircraft came in between)
+    for (const [display, material] of old) { material.dispose(); if (![...list, ...state.displays].some((s) => s.display === display)) display.dispose(); }
+  }
 }
 // mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
 const screenOptions = (mesh, rig) => ({ mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
@@ -1644,7 +1645,10 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
-    if (DISPLAYS_BY_CPU && !refitting && cameraRig.view === 'cockpit' && state.displays.length) refitDisplays();
+    if (DISPLAYS_BY_CPU && !refitting && cameraRig.view === 'cockpit' && state.displays.length) {
+      const size = displayLimit(renderer.domElement.height, camera.fov, displaySize);
+      if (size !== displaySize) refitDisplays(size);
+    }
     const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
       state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);
