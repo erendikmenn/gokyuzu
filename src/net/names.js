@@ -96,7 +96,9 @@ export function cleanName(raw) {
     || words.some((w) => RESERVED_WORDS_I.has(lToI(w)))) return { ok: false, name: null, reason: 'reserved' };
   if (LINK_WORDS.has(joined) || [...LINK_WORDS].some((l) => l.length >= 5 && joined.includes(l))) return { ok: false, name: null, reason: 'link' };
   // (in one word anywhere; over several words only from the start of one: "Adil Doğan" and "Işık Erim" are names, "oros pu" is none)
-  const tails = words.map((_, i) => collapse(words.slice(i).join('')));
+  // (a word's leading digits hide nothing: "1o rospu" is read without its 1 as well)
+  const bare = skeleton(name.replace(/(^|[ _-])\d+(?=\p{L})/gu, '$1')).split(/[ _-]+/).filter(Boolean);
+  const tails = [words, bare].flatMap((w) => w.map((_, i) => collapse(w.slice(i).join(''))));
   const bad = ANYWHERE.some((b) => cwords.some((w) => w.includes(b)) || tails.some((t) => t.startsWith(b)))
     || FROM_START.some((b) => tails.some((t) => t.startsWith(b)))
     || WORDS.has(joined) || words.some((w) => WORDS.has(w) || WORDS.has(collapse(w)))
