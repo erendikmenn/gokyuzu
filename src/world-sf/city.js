@@ -265,17 +265,10 @@ export async function createCity(ctx, options = {}) {
     rec.bat = slot;
     mesh.updateMatrix();
     b.setMatrixAt(slot.iid, mesh.matrix);
-    const first = !b.parent;
-    if (first) buildings.add(b);
-    if (first && ctx.renderer && opt.warmUpload) {   // the batch's buffers (its whole capacity) go up now, not in a later frame
-      const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate, parent = b.parent;
-      warm.scene.add(b);
-      r.shadowMap.autoUpdate = false;
-      r.setRenderTarget(warm.target);
-      r.render(warm.scene, warm.camera);
-      r.setRenderTarget(prev);
-      r.shadowMap.autoUpdate = prevAuto;
-      parent.add(b);
+    const first = !b.parent;   // (its buffers are made)
+    if (first && !F.up) {
+      if (ctx.renderer && opt.warmUpload) F.up = [...Object.values(b.geometry.attributes), b.geometry.index];   // (uploadFarPart)
+      else buildings.add(b);
     }
     // the tile's own arrays are copied: released now (it never gets GPU buffers of its own)
     for (const buf of job.bufs || []) releaseArrayBuffer(buf);
@@ -312,24 +305,29 @@ export async function createCity(ctx, options = {}) {
     b.addGeometry(g);
     return { mesh: b, liveV: 3, liveI: 3, free: [], fallbacks: 0, optimizes: 0, lastRepack: -Infinity, uploaded: opt.warmUpload && ctx.renderer ? 0 : 2 };
   }
-  /** One of a new part's two big buffers onto the GPU (a zero-area triangle in the 1x1 target: positions, then indices). */
-  function uploadShadowPart(S) {
-    const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate, g = new THREE.BufferGeometry();
-    const big = S.mesh.geometry, index = S.uploaded === 1;
-    g.setAttribute('position', index ? new THREE.BufferAttribute(new Float32Array(9), 3) : big.attributes.position);
-    if (index) g.setIndex(big.index);
+  /** One buffer of a batch onto the GPU (a triangle of it in the 1x1 target). */
+  function uploadBuffer(a, index) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', index ? new THREE.BufferAttribute(new Float32Array(9), 3) : a);
+    if (index) g.setIndex(a);
     g.setDrawRange(0, 3);
-    const m = new THREE.Mesh(g, material);
-    m.frustumCulled = false;
-    warm.scene.add(m);
-    r.shadowMap.autoUpdate = false;
-    r.setRenderTarget(warm.target);
-    r.render(warm.scene, warm.camera);
-    r.setRenderTarget(prev);
-    r.shadowMap.autoUpdate = prevAuto;
-    warm.scene.remove(m);
-    if (index) g.index = null; else g.deleteAttribute('position');   // (the part's own now: not deleted with this geometry)
+    warmDraw(new THREE.Mesh(g, material));
+    if (index) g.index = null; else g.deleteAttribute('position');   // (the batch's own: not deleted with this geometry)
     g.dispose();
+  }
+  /** The far batch's buffers (its whole capacity, 16-25 MB) go up one a frame before it is drawn: together, in the frame of its first
+   *  tile, they took 40 ms on an M4 at 4K. true: one went up now. */
+  function uploadFarPart() {
+    const F = farBatch, a = F && F.up && F.up.shift();
+    if (!a) return false;
+    uploadBuffer(a, a === F.mesh.geometry.index);
+    if (!F.up.length) { F.up = null; buildings.add(F.mesh); }
+    return true;
+  }
+  /** One of a new part's two big buffers onto the GPU (positions, then indices). */
+  function uploadShadowPart(S) {
+    const big = S.mesh.geometry;
+    uploadBuffer(S.uploaded === 1 ? big.index : big.attributes.position, S.uploaded === 1);
     if (++S.uploaded === 2) buildings.add(S.mesh);
   }
   const slotFits = (F, nv, ni) => F.free.some((f) => f.rv >= nv && f.ri >= ni && f.rv <= 1.5 * nv)
@@ -456,6 +454,15 @@ export async function createCity(ctx, options = {}) {
   // material instead of the city shader, whose render-target variant (linear output, no tone mapping) was a second
   // program per material, compiled synchronously in flight (~150 ms with a 4x slower CPU)
   warm.scene.overrideMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
+  /** What these objects need on the GPU goes there now. */
+  function warmDraw(...list) {
+    const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate;
+    for (const o of list) { o.frustumCulled = false; warm.scene.add(o); }
+    try { r.shadowMap.autoUpdate = false; r.setRenderTarget(warm.target); r.render(warm.scene, warm.camera); } finally {
+      r.setRenderTarget(prev); r.shadowMap.autoUpdate = prevAuto;
+      for (const o of list) warm.scene.remove(o);
+    }
+  }
   // the city shaders for the screen, compiled in the background before the first tile shows (not in the frame that
   // first draws a near / far tile)
   if (ctx.precompile) {
@@ -606,15 +613,7 @@ export async function createCity(ctx, options = {}) {
     for (const a of parts) a.onUpload(uploaded);
     // GPU upload now (1x1 target, frustum culling off) instead of in the frame where the LOD swap reveals the tile
     if (ctx.renderer && opt.warmUpload) {
-      const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate;
-      mesh.frustumCulled = false;
-      warm.scene.add(mesh);
-      r.shadowMap.autoUpdate = false;
-      r.setRenderTarget(warm.target);
-      r.render(warm.scene, warm.camera);
-      r.setRenderTarget(prev);
-      r.shadowMap.autoUpdate = prevAuto;
-      warm.scene.remove(mesh);
+      warmDraw(mesh);
       mesh.frustumCulled = true;
     }
     // node path: a draw uploads only the attributes its material reads (WebGLRenderer: all of them), so every part goes
@@ -631,6 +630,7 @@ export async function createCity(ctx, options = {}) {
   // pinned cells stream after the start), the tile waits for them (terrain.pinsPending also moves them up the queue).
   const waitsForPins = (job) => job.v === 0 && terrain && terrain.pinsPending && terrain.pinsPending(job.rec.minX, job.rec.minZ, job.rec.maxX, job.rec.maxZ);
   function processJobs(budgetMs, maxUploads = opt.uploadsPerFrame) {
+    if (uploadFarPart()) return;
     const t0 = performance.now();
     let uploads = 0, k = 0;
     while (k < jobs.length && performance.now() - t0 < budgetMs) {
@@ -811,20 +811,19 @@ export async function createCity(ctx, options = {}) {
       select(focusCam);
     }
     await obst;
-    // the warm-up material's program for the 1x1 target (a first tile upload in flight would link it)
+    // the warm-up material's programs for the 1x1 target (a first tile upload in flight would link them: 150-200 ms on a fast Mac
+    // at 4K). three makes one for meshes with normals (tiles, the far batch) and one without (the shadow batch's parts), but asks for
+    // the right one only when a batch follows a mesh or the reverse: the first kind twice, or it may keep what a part has left behind
     if (ctx.renderer && opt.warmUpload) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-      const m = new THREE.Mesh(g, material);
-      m.frustumCulled = false;
-      warm.scene.add(m);
-      let mb = null;   // (and its batched variant: the far batch's first upload, batchTile)
-      if (farBatch || createShadowBatchOk()) { mb = new THREE.BatchedMesh(1, 3, 3, material); mb.addInstance(mb.addGeometry(g)); mb.frustumCulled = false; warm.scene.add(mb); }
-      const r = ctx.renderer, prev = r.getRenderTarget(), prevAuto = r.shadowMap.autoUpdate;
-      try { r.shadowMap.autoUpdate = false; r.setRenderTarget(warm.target); r.render(warm.scene, warm.camera); } catch { /* at the first tile */ }
-      r.setRenderTarget(prev); r.shadowMap.autoUpdate = prevAuto;
-      warm.scene.remove(m); g.dispose();
-      if (mb) { warm.scene.remove(mb); mb.dispose(); }
+      const made = [];
+      for (const names of [['position', 'normal'], ['position'], ['position', 'normal']]) {
+        const g = new THREE.BufferGeometry();
+        for (const n of names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(9), 3));
+        made.push(new THREE.Mesh(g, material));
+        if (farBatch || createShadowBatchOk()) { const b = new THREE.BatchedMesh(1, 3, 3, material); b.addInstance(b.addGeometry(g)); made.push(b); }
+      }
+      try { warmDraw(...made); } catch { /* at the first tile */ }
+      for (const m of made) { if (m.isBatchedMesh) m.dispose(); else m.geometry.dispose(); }
     }
     // the facade atlas uploads here, behind the loading screen, one array texture per task (at the first draw the
     // three uploads came in one frame: 111 MB of texImage3D, 160 ms on a phone)
