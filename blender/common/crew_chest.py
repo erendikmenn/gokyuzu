@@ -262,17 +262,17 @@ def shoulders(material, matrix, arms):
         bm.free()
         seam, inner = a + d * (end - BAND), Vector((s * 0.085, 0.004, -0.066))
         # a short round bend from the arm's direction to that of the vest, then straight in
-        p, goal = seam + d * 0.012, (inner - seam - d * 0.026).normalized()
+        p, goal = seam + d * 0.012, (inner - seam - d * 0.024).normalized()
         about, angle = d.cross(goal).normalized(), d.angle(goal)
         path = [(seam - d * 0.022, d, 0.0735, 0.0), (seam - d * 0.004, d, 0.0766, 0.0), (p, d, 0.0770, 0.0)]          # (place, direction, radius, turn); level where it leaves the sleeve: a slope there faces ahead, away from the light
         for i in range(1, 9):
             t = Matrix.Rotation(angle * (i - 0.5) / 8, 3, about) @ d
-            p = p + t * 0.026 * angle / 8
-            path.append((p, Matrix.Rotation(angle * i / 8, 3, about) @ d, 0.0770 - 0.0100 * (i / 8) ** 1.3, angle / 8))
+            p = p + t * 0.021 * angle / 8
+            path.append((p, Matrix.Rotation(angle * i / 8, 3, about) @ d, 0.0770 - 0.0165 * (i / 8) ** 1.1, angle / 8))
         t = (inner - p).normalized()
         c = p.lerp(inner, 0.42)
-        path.append((c, t, 0.0615, 0.0))
-        path.append((inner, t, 0.050, 0.0))
+        path.append((c, t, 0.0550, 0.0))
+        path.append((inner, t, 0.046, 0.0))
         rows, skirt, u, far, last = [], [], d.orthogonal(), [], 0.0
         for i, (p, t, r, turn) in enumerate(path):
             u = (u - t * u.dot(t)).normalized()
@@ -283,7 +283,7 @@ def shoulders(material, matrix, arms):
         # the shoulder is thinner than the arm: on the inside of the bend the arm's end closes over it
         p, t, r, _ = path[2]
         hinge = about.cross(d)
-        for ahead, k in ((0.013, 0.0755), (0.024, 0.0680), (0.029, 0.0540)):
+        for ahead, k in ((0.013, 0.0745), (0.023, 0.0650), (0.028, 0.0500)):
             ring = []
             for q in rows[2]:
                 side = (q - p) / r
