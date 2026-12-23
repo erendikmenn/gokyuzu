@@ -2,10 +2,10 @@
 // (encounter.js), the pilots (fighters.js), the target box and the warning (sight.js), the contacts on the cockpit's displays.
 //
 //   mission.combat = { area: { x, z, r }, lives, units: [{ id, side: 'tr' | 'gr' | 'red', type, paint, x, y, z, hdg, kt,
-//                      level?, prey?, wing?, ward?, route?, lives?, low?, drift?, safe? }], first?, regen?, leak?, skills? }
+//                      level?, prey?, wing?, ward?, route?, lives?, low?, drift?, safe? }], first?, regen?, clock?, skills? }
 //     wing: true   the player's wingman: overhead until he is up, beside him until an opponent is near
 //     ward: true   the aircraft the player looks after; route [{ x, z }] is what it flies
-//     low: true    a low flier along its route to a town: caught like everybody, lost when it gets there (`leak`: so many may)
+//     low: true    a low flier along its route to a town: caught like everybody, lost when it gets there
 //     drift: { alt, run, sink }   an unmanned aircraft nobody steers, down at its route's end
 //     first: n     rounds: whoever is caught flies to `regen` { x, z, r } and is back; the first side with n has won, or the
 //                  one that leads after `clock` s
@@ -32,7 +32,7 @@ export { objectives, objectiveMax };
 /** Without pictures: what the tests fly. */
 export function createCombat({ mission, env, say = () => {}, sight = null, camera = null }) {
   const C = mission.combat, area = C.area;
-  const enc = createEncounter({ area, on: { held, left } });
+  const enc = createEncounter({ area, on: { held, left, back } });
   const contacts = [];
   let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null;
   const sound = () => env.sys.sound;
@@ -40,10 +40,10 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   const play = (id, p) => { if (sound()?.play) sound().play(id, p); };
 
   const sys = {
-    enc, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, hits: 0, broken: 0, through: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null,
+    enc, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, hits: 0, broken: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null,
     reset() {
       const air = env.sys.air;
-      enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.hits = sys.broken = sys.through = sys.heldTime = sys.time = 0; sys.over = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
+      enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
       entered = warned = locked = heard = false; outT = tick = farT = 0;
       me = enc.add({ id: 'player', side: 'tr', craft: air.player, player: true, lives: C.first ? 99 : C.lives || 1 });
       const pairs = []; teacher = null;
@@ -130,11 +130,11 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     if (d < SEE * 1.6 || s.t > 0) s.t += dt;              // (it counts from the first time he is there)
     if (d < SEE) s.near += dt;
     if (d < s.closest) s.closest = d;
-    if (!s.known && d < KNOW) { s.known = true; play('answer'); say('Teşhis: pilotu yok, kimse yönetmiyor', 'go'); }
+    if (!s.known && d < KNOW) { s.known = true; play('step-done'); say('Teşhis: pilotu yok, kimse yönetmiyor', 'go'); }
     farT = s.t > 0 && d > LOSE ? farT + dt : 0;
     if (farT > GONE) { sys.lost = { text: 'İHA gözden kayboldu', code: 'far' }; return; }
     if (s.phase === 'glide' && !locked) { locked = true; say('Motoru durdu, süzülüyor: yanından ayrılma', 'warn'); }
-    if (s.phase === 'down') { s.down = true; env.sys.air.remove(c); say('Boş araziye düştü', 'go'); }
+    if (s.phase === 'down') { s.down = true; enc.retire(s.unit); env.sys.air.remove(c); say('Boş araziye düştü', 'go'); }
   }
 
   function held(by, who) {
@@ -150,7 +150,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     }
     if (who.low) {
       sys.beaten++; sys.nearest = Math.min(sys.nearest, who.craft.brain.rest); play('lock-won');
-      say(sys.beaten + sys.through < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
+      say(sys.beaten < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
     }
     if (who.player) {
       if (who.out) { sys.lost = { text: 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }
@@ -161,6 +161,8 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     else { sys.beaten++; play('lock-won'); say(by && by.player ? 'Kilit tamam: rakip ayrılıyor' : 'Kol arkadaşın kilitledi: rakip ayrılıyor', 'go'); }
   }
   function left(u) { if (u.side !== 'tr') { sys.beaten++; say('Rakip görev sahasından çıktı', 'go'); } }
+
+  function back(u) { if (u.side !== 'tr') { play('regen'); say('Rakip geri döndü', 'warn'); } }
 
   function edge(dt, p) {
     const m = enc.margin(p);
@@ -174,7 +176,6 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   /** Ten times a second: whom the pointer shows, whose radar sees the player, the contacts for the displays. */
   function scan(p) {
     let best = 1e9, f = null, track = 0;
-    if (sys.shadow) sys.focus = sys.shadow.down ? null : sys.shadow.unit.craft.pos;
     for (const o of contacts) {
       const u = o.unit, c = u.craft;
       o.x = c.pos.x; o.z = c.pos.z; o.alt = c.pos.y; o.hdg = c.hdg; o.gs = c.kt * KT; o.vs = c.vel.y;
@@ -185,8 +186,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       o.sees = sees; o.track = sees && ((G.off < 12 && G.range < 12000) || (u.on[me.index] || 0) > 0);
       if (o.track) track = 1;
       if (u.low && !u.out && c.brain.done) {
-        enc.retire(u); sys.through++; sys.nearest = 0;
-        if (sys.through > (C.leak || 0)) sys.lost = { text: 'Hedef şehre ulaştı', code: 'through' }; else say('Bir hedef şehre ulaştı', 'warn');
+        enc.retire(u); sys.lost = { text: 'Hedef şehre ulaştı', code: 'through' };
       }
       if (u.out) continue;
       geometry(p, c, G);
