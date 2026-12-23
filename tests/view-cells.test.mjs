@@ -28,7 +28,7 @@ check('every triangle once, in pieces without gaps', [...was].sort().join() === 
     const v = index[i] * 3; if (Math.hypot(pos[v] - pieces[o + 2], pos[v + 1] - pieces[o + 3], pos[v + 2] - pieces[o + 4]) > pieces[o + 5] + 1e-3) loose++;
     if (pieces[o + 6] && Math.abs(pieces[o + 6] - 0.2) < 1e-6 && K[index[i]] !== 1) wrong++;
   }
-  check('the ball of a piece holds it, narrow pieces hold only narrow paint', loose === 0 && wrong === 0 && yields >= 2, `${loose} ${wrong} ${yields}`);
+  check('the ball of a piece holds it, narrow pieces hold only narrow paint; a look at the clock every 256 triangles', loose === 0 && wrong === 0 && yields >= 3 * was.length / 256 - 3, `${loose} ${wrong} ${yields}`);
 }
 // the mesh: whole until cut, then what the camera needs
 const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3)); geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1)); geo.computeBoundingSphere();
@@ -37,10 +37,10 @@ const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 80000);
 const drawn = (x, y, z, tx, ty, tz) => { cam.position.set(x, y, z); cam.lookAt(tx, ty, tz); cam.updateMatrixWorld(); m.updateMatrixWorld(); m.onBeforeRender(renderer, null, cam); const l = []; for (let i = 0; i < m._multiDrawCount; i++) l.push([m._multiDrawStarts[i] / 2, m._multiDrawCounts[i]]); return l; };
 const sum = (l) => l.reduce((a, r) => a + r[1], 0) / 3;
 check('drawn whole before the cut, the attributes are the ones given', sum(drawn(1000, 5, 1200, 1000, 0, 3000)) === was.length && m.geometry.attributes.position === geo.attributes.position && m.boundingSphere === geo.boundingSphere);
-let pauses = 0; await m.cut(kind, async () => { pauses++; });
+let pauses = 0; await m.cut(kind, async () => { pauses++; }, 0);
 { const fresh = new ViewCells(geo.clone(), m.material); await fresh.cut(kind); check('cut before its first frame: the table of instances still reaches the GPU', fresh._indirectTexture.version > 0 && fresh._matricesTexture.version > 0 && fresh._indirectTexture.image.data.every((v) => v === 0)); }
 const all = drawn(1000, 1500, 1200, 1001, 0, 1200), ahead = drawn(1000, 5, 1200, 1000, 0, 3000), far = drawn(1000, 3500, 1200, 1001, 0, 1200), away = drawn(1000, 5, -5000, 1000, 0, -9000);
-check('after it: all from above, half looking along the field, no narrow line from afar, nothing looking away', pauses >= 2 && sum(all) === was.length && sum(ahead) < was.length * 0.62 && sum(ahead) > was.length * 0.3 && sum(far) < was.length * 0.2 && sum(far) >= 100 && away.length === 0, JSON.stringify([pauses, was.length, sum(all), sum(ahead), sum(far), away.length]));
+check('after it: all from above, half looking along the field, no narrow line from afar, nothing looking away', pauses >= 3 * was.length / 256 - 3 && sum(all) === was.length && sum(ahead) < was.length * 0.62 && sum(ahead) > was.length * 0.3 && sum(far) < was.length * 0.2 && sum(far) >= 100 && away.length === 0, JSON.stringify([pauses, was.length, sum(all), sum(ahead), sum(far), away.length]));
 {
   // no triangle in view is missing, whatever the camera
   let lost = 0; const pv = new THREE.Matrix4(), f = new THREE.Frustum(), q = new THREE.Vector3(); m.faintPx = 1e-9;
