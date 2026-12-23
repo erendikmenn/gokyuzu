@@ -366,7 +366,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     read nor written under DNT / GPC. The report builds cohorts from `d0=0, vd=1` (D1: `d0=1, vd=1`; D7: `d0=7, vd=1`;
     first return within 7 days: `vn=2, d0` 1–7).
   - `dead` (the previous page of this tab died in flight): `prev`, `after` (s), `nav`, `pv` / `pq` (the dead page's
-    version / preset), `wd` = 1 when the browser discarded the tab itself, `dc`, and `v` (this page's version).
+    version / preset), `wd` = 1 when the browser discarded the tab itself, `bg` = 1 when the page was in the background, `dc`, and `v` (this page's version).
   - `gfx` `ev=sw`: the software-renderer notice was shown (src/core/gpu-guard.js).
   - `end` also carries `hid` (seconds the page was hidden), `cam` (the camera used longest) and, for a flight that began on
     the ground and never left it, `gt` (seconds there) and `thr` (the highest throttle it saw, 0 / 25 / 50 / 75 / 100 %).

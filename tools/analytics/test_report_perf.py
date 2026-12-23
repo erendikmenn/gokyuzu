@@ -153,7 +153,7 @@ NEW = {**HB, 'jc': '2.0.1.4.1.6.6', 'fz': '1', 'fzm': '2', 'sc': '600.1200.1200.
 session('10.1.0.1', UA_WIN, 'new1', at(10), OPEN_WIN, 20, NEW, {**PL, 'js': '0.8', 'mb': '60'})
 session('10.1.0.2', UA_WIN, 'mid1', at(11), OPEN_WIN, 20, HB, PL)
 UA, IP = UA_WIN, '10.1.0.1'
-for i, q in enumerate(({'t': 'open', **OPEN_WIN}, {'t': 'dead', 'prev': 'new1', 'after': '900', 'pv': 'test'}, {'t': 'dead', 'prev': 'gone', 'after': '9'},
+for i, q in enumerate(({'t': 'open', **OPEN_WIN}, {'t': 'dead', 'prev': 'new1', 'after': '900', 'pv': 'test'}, {'t': 'dead', 'prev': 'gone', 'after': '9', 'bg': '1'},
                        {'t': 'err', 'e': 'x is undefined'}, {'t': 'err', 'e': 'y', 'x': 'foreign'}, {'t': 'ld', 'ph': 'world', 'sec': '12'},
                        {'t': 'crash', 'ac': 'f16', 'r': 'dive', 'ap': 'LTFJ', 'ad': '15+'}, {'t': 'duel', 'st': 'start', 'lv': 'easy', 'ar': 'ist'},
                        {'t': 'ap', 'st': 'off', 'why': 'pilot', 'md': 'hdg', 'sec': '42', 'dv': '2', 'dh': '1'}, {'t': 'ap', 'st': 'unstable'},
@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory() as tmp:
                                       ({'cap': '30'}, 'integrated', {'30', '60'}), ({'cap': '30'}, 'integrated', {'30'}))] == ['held', 'chosen', 'chosen', 'held', '?'])
     h = R.health(d.beacons, d.visitors)
     check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
-          h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['err']['test'] == [2, 1, 1]
+          h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['dead_bg'] == 1 and h['err']['test'] == [2, 1, 1]
           and h['ld'] == [('world', 12.0)] and h['cap'] == [40, 20] and h['cap30'] == {'held': 20} and h['gt'] == [(40.0, 25)] and h['mo'] == {'load': 1} and h['ts'] == {'throttle': 1}, json.dumps(h, default=str))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

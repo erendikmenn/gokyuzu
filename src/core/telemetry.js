@@ -212,19 +212,24 @@ export function trackFail(phase, message, net) {
 // Dead-page marker: a page that dies while flying (e.g. iOS kills it for memory) sends nothing. The marker lives in
 // sessionStorage from `fly` until a normal `pagehide`; if the next page of this tab still finds it, the previous one died.
 // `dead` carries the dead page's build (pv) and preset (pq), this page's device class (dc) and version (v), and wd = 1
-// when the browser itself discarded the tab (Chrome's memory saver: not a crash).
+// when the browser itself discarded the tab (Chrome's memory saver: not a crash). bg = 1: it died in the background (iOS
+// closes the tabs of an app that is not in front: nobody saw a crash).
 const LIVE_KEY = 'gokyuzu.live';
 function markLive(q) {
   try { sessionStorage.setItem(LIVE_KEY, JSON.stringify({ sid, t: Date.now(), v: version, q })); } catch { /* ignore */ }
 }
+function markBehind() {
+  try { const m = JSON.parse(sessionStorage.getItem(LIVE_KEY) || 'null'); if (m && m.sid === sid) sessionStorage.setItem(LIVE_KEY, JSON.stringify({ ...m, b: document.hidden ? 1 : 0 })); } catch { /* ignore */ }
+}
 if (hasDom && typeof addEventListener === 'function') {
   addEventListener('pagehide', () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* ignore */ } });
+  document.addEventListener?.('visibilitychange', markBehind);
   try {
     const prev = JSON.parse(sessionStorage.getItem(LIVE_KEY) || 'null');
     if (prev && prev.sid && prev.sid !== sid) {
       sessionStorage.removeItem(LIVE_KEY);
       const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type || '';
-      send('dead', { prev: prev.sid, after: Math.round((Date.now() - prev.t) / 1000), nav, pv: prev.v, pq: prev.q, wd: document.wasDiscarded ? 1 : undefined });
+      send('dead', { prev: prev.sid, after: Math.round((Date.now() - prev.t) / 1000), nav, pv: prev.v, pq: prev.q, wd: document.wasDiscarded ? 1 : undefined, bg: prev.b ? 1 : undefined });
     }
   } catch { /* ignore */ }
 }

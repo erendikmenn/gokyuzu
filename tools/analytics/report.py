@@ -2051,9 +2051,9 @@ def cap_reason(q, tier, caps):
 
 def health(beacons, visitors):
     """Numbers behind report_health: {'dead': [the last heartbeat, last event and class of each page that died in flight],
-    'dead_lost': deaths whose page is not in the logs read, 'err': {build: [flights, errors, pages with one]},
+    'dead_lost': deaths whose page is not in the logs read, 'dead_bg': those in the background (all of them are counted above), 'err': {build: [flights, errors, pages with one]},
     'cap': [desktop active minutes, those at a cap of 30], 'cap30': why those were at 30 (cap_reason), 'ld': [(phase, s)], 'mo', 'ts', 'gt': [(s, throttle)], 'fly': flights}."""
-    out = {'dead': [], 'dead_lost': 0, 'err': defaultdict(lambda: [0, 0, 0]), 'cap': [0, 0], 'cap30': Counter(), 'ld': [], 'mo': Counter(), 'ts': Counter(),
+    out = {'dead': [], 'dead_lost': 0, 'dead_bg': 0, 'err': defaultdict(lambda: [0, 0, 0]), 'cap': [0, 0], 'cap30': Counter(), 'ld': [], 'mo': Counter(), 'ts': Counter(),
            'gt': [], 'fly': 0}
     for evs in beacons.values():
         v = visitors[evs[0][2]]
@@ -2087,6 +2087,7 @@ def health(beacons, visitors):
                 if num(q.get('gt')) is not None:
                     out['gt'].append((num(q['gt']), int(num(q.get('thr')) or 0)))
             elif t == 'dead' and q.get('wd') != '1':
+                out['dead_bg'] += q.get('bg') == '1'
                 old = beacons.get(q.get('prev'))
                 if not old:
                     out['dead_lost'] += 1
@@ -2108,7 +2109,7 @@ def report_health(beacons, visitors, top):
     print('\nSayfa sağlığı:')
     if h['dead'] or h['dead_lost']:
         mid = lambda k: med([d[k] for d in h['dead'] if d[k] is not None]) if any(d[k] is not None for d in h['dead']) else '-'
-        print(f"  Uçuşta ölen sayfaların son hâli ({len(h['dead'])} eşleşti, {h['dead_lost']} kayıtta yok): sınıf {top(Counter(perf_class_tr(d['cls']) for d in h['dead']), 5)}")
+        print(f"  Uçuşta ölen sayfaların son hâli ({len(h['dead'])} eşleşti, {h['dead_lost']} kayıtta yok{', ' + str(h['dead_bg']) + ' tanesi arka plandayken' if h['dead_bg'] else ''}): sınıf {top(Counter(perf_class_tr(d['cls']) for d in h['dead']), 5)}")
         print(f"    uçak {top(Counter(ac_name(d['ac']) for d in h['dead'] if d['ac']), 5)} · son sinyal {top(Counter(d['last'] for d in h['dead']), 4)} · "
               f"medyan: açılıştan {mid('min')} dk sonra, GPU {mid('gm')} MB, JS {mid('hp')} MB")
     rows = [(b, n, e, pg) for b, (n, e, pg) in sorted(h['err'].items(), key=lambda kv: -kv[1][0]) if n >= 20]
