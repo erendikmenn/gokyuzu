@@ -17,6 +17,7 @@ const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
 const ROW = 31;                    // geometry slots per atlas row (31 x 65 = 2015 texels)
 const IMG = 512, LEVELS = 10;      // imagery tiles: 512², 10 mip levels
 const CHUNK = 128;                 // texture array layers per chunk (incl. the empty layer 0): 128 x 1.4 MB
+const FEW = 4;                     // fewer half grids than this in a chunk are drawn with its full ones (6,400 triangles more each)
 const STREAM_TILES = 16;           // usable layers, plus one empty layer per texture
 
 /** Where a built tile goes (terrain.js buildNode): 'batch' (a geometry slot), 'mesh-layer' (a mesh sampling its
@@ -52,14 +53,49 @@ export function halfGridEnough({ flat, geo, parentPx, limitPx, was }) {
   return flat || (geo >= 2 && parentPx <= limitPx * (was ? 0.74 : 0.67));
 }
 
+/** How far the every-second-vertex grid of a tile lies from the tile's own surface (m): the worst vertex, the one that 99 of
+ *  100 stay under, and the highest it stands above dry ground. pos: xyz per vertex, y in metres; dry(k): is vertex k on land? */
+const EB = 64, bins = new Uint16Array(EB), errs = new Float32Array(NV * NV);
+export function halfGridError(pos, dry = () => true) {
+  const y = (i, j) => pos[(j * NV + i) * 3 + 1];
+  let max = 0, over = 0;
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) {
+    const a = i & 1, b = j & 1;   // (an odd vertex lies in the middle of an edge of the half grid, or of its diagonal)
+    const e = a || b ? (y(i - a, j - b) + y(i + a, j + b)) / 2 - y(i, j) : 0;
+    if (e > over && dry(j * NV + i)) over = e;
+    if ((errs[j * NV + i] = Math.abs(e)) > max) max = errs[j * NV + i];
+  }
+  if (!(max > 0)) return { max: 0, most: 0, over: 0 };
+  bins.fill(0);
+  for (let k = 0; k < NV * NV; k++) bins[Math.min(EB - 1, Math.floor(errs[k] / max * EB))]++;
+  let k = EB - 1, left = NV * NV * 0.01;
+  while (k > 0 && (left -= bins[k]) >= 0) k--;
+  return { max, most: (k + 1) / EB * max, over };
+}
+
+/** May a tile be drawn with the half grid of its own surface, because nobody can see the difference? err: halfGridError; pxPerM:
+ *  pixels per metre at distance d (m); px: pixels its worst vertex may be off, 99 of 100 half of that; past 8 km up to half as
+ *  much again (haze). sink: what the tile is lowered by (fieldHalfSink); skirt: its depth (m), it closes the seam to a full
+ *  grid. was: drawn that way last frame. */
+export function halfGridUnseen({ err, pxPerM, d = 0, px, sink = 0, skirt = Infinity, was }) {
+  const k = pxPerM / (px * (1 + 0.5 * Math.min(1, Math.max(0, (d - 8000) / 12000))) * (was ? 1.1 : 1));
+  return (err.max + sink) * k <= 1 && (err.most + sink) * k <= 0.5 && err.max + sink <= skirt;
+}
+/** A field's pavement lies a few centimetres above its ground: the half grid must not stand above the full one there, so it is
+ *  drawn lower by what it would (m). Not where that is much (the sea in the tile sinks too): Infinity, no half grid. */
+export const fieldHalfSink = (over) => (over <= 0.015 ? 0 : over <= 0.35 ? over : Infinity);
+
 /** One frame of a batched tile's blend. A tile that needs its own shape rises from its parent's surface; one that does not
  *  (n.bcoarse: halfGridEnough) sinks back to it and is drawn with the half grid once it lies on it, where both grids are
- *  the same surface: neither change shows. appeared: not drawn last frame; refined: its parent was drawn then. */
+ *  the same surface: neither change shows. n.bfine: the half grid of its own surface will do (halfGridUnseen): the vertices
+ *  between first fold onto that surface (n.bfold 0 → 1, in the vertex shader), then the grid changes. appeared: not drawn last frame; refined: its parent was drawn then. */
 export function blendTile(n, { appeared, refined, step }) {
-  const m = n.uMorph, sink = n.bcoarse && !n.bflat;
+  const m = n.uMorph, sink = n.bcoarse && !n.bflat && !n.bfine;
   if (appeared && (refined || sink)) m.value = 0;
   m.value = sink ? Math.max(0, m.value - step) : Math.min(1, m.value + step);
-  n.bhalf = n.bflat || (sink && m.value === 0);
+  const fold = n.bfine && !n.bflat ? 1 : 0;
+  n.bfold = appeared ? fold : fold ? Math.min(1, (n.bfold || 0) + step) : Math.max(0, (n.bfold || 0) - step);
+  n.bhalf = n.bflat || n.bfold === 1 || (sink && m.value === 0);
 }
 
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
@@ -102,9 +138,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const maxRows = Math.floor(((renderer.capabilities && renderer.capabilities.maxTextureSize) || 4096) / NV);
   const slots = Math.max(1, Math.min(Math.round(Math.max(1, maxTiles) * 1.1) + 32, ROW * maxRows, maxSlots));
   const rows = Math.ceil(slots / ROW);
-  const atlas = (format, type) => {
+  const atlas = (format, type, filter) => {
     const t = new THREE.DataTexture(null, ROW * NV, rows * NV, format, type);
-    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.minFilter = t.magFilter = filter;
     t.generateMipmaps = false;
     t.flipY = false;
     t.unpackAlignment = 4;
@@ -112,8 +148,8 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     t.needsUpdate = true;
     return t;
   };
-  const geoH = atlas(THREE.RGFormat, THREE.FloatType);
-  const geoN = atlas(THREE.RGBAFormat, THREE.UnsignedByteType);
+  const geoH = atlas(THREE.RGFormat, THREE.FloatType, THREE.NearestFilter);
+  const geoN = atlas(THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);   // (the half grids read it per pixel: terrain-material.js LIGHT_B)
   const tmpH = new THREE.DataTexture(new Float32Array(NV * NV * 2), NV, NV, THREE.RGFormat, THREE.FloatType);
   const tmpN = new THREE.DataTexture(new Uint8Array(NV * NV * 4), NV, NV, THREE.RGBAFormat, THREE.UnsignedByteType);
   const freeSlots = [];
@@ -167,7 +203,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     const attrs = {
       iTile: new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4),
       iImg: new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4),
-      iTex: new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2),
+      iTex: new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3),
     };
     for (const k in attrs) { attrs[k].setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, attrs[k]); }
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);   // (culled per tile in fill())
@@ -398,15 +434,18 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       }
       (n.bimg ? n.bimg.chunk : chunk0()).sets[n.bhalf ? 1 : 0].tiles.push(n);
     }
+    // a handful of half grids is not worth a draw of its own: they join the full ones (the same surface)
+    for (const { sets: [full, half] } of chunks) if (full.tiles.length && half.tiles.length < FEW) { full.tiles.push(...half.tiles); half.tiles.length = 0; }
     for (const chunk of chunks) for (const c of chunk.sets) {
+      const half = c === chunk.sets[1];
       if (c.tiles.length > 1) c.tiles.sort(byDistance);   // front to back, as three sorted the tile meshes (early z)
       const { mesh, attrs } = c, mi = mesh.instanceMatrix.array, T = attrs.iTile.array, I = attrs.iImg.array, X = attrs.iTex.array;
       let k = 0;
       for (const n of c.tiles) {
-        m4.makeTranslation(n.x0 - anchorX, 0, n.z0 - anchorZ).toArray(mi, k * 16);
-        T[k * 4] = n.size / Q; T[k * 4 + 1] = n.bskirt; T[k * 4 + 2] = n.uMorph.value; T[k * 4 + 3] = n.bslot;
+        m4.makeTranslation(n.x0 - anchorX, n.bfold ? -n.bsink * n.bfold : 0, n.z0 - anchorZ).toArray(mi, k * 16);
+        T[k * 4] = n.size / Q; T[k * 4 + 1] = n.bskirt; T[k * 4 + 2] = n.uMorph.value; T[k * 4 + 3] = half && !n.bflat ? -n.bslot - 1 : n.bslot;   // (below 0: normals and sunlight per pixel)
         const xf = n.bxf; I[k * 4] = xf.x; I[k * 4 + 1] = xf.y; I[k * 4 + 2] = xf.z; I[k * 4 + 3] = xf.w;
-        X[k * 2] = n.btexel; X[k * 2 + 1] = n.bimg ? n.bimg.layer : 0;   // (read through img: trim() may move it)
+        X[k * 3] = n.btexel; X[k * 3 + 2] = n.bfold || 0; X[k * 3 + 1] = n.bimg ? n.bimg.layer : 0;   // (read through img: trim() may move it)
         k++;
       }
       mesh.count = k;
@@ -415,7 +454,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       mesh.updateMatrix();
       if (k) {
         mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true;
-        for (const [a, w] of [[attrs.iTile, 4], [attrs.iImg, 4], [attrs.iTex, 2]]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
+        for (const [a, w] of [[attrs.iTile, 4], [attrs.iImg, 4], [attrs.iTex, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
       }
       if (mesh.parent !== parent) parent.add(mesh);
     }

@@ -1,5 +1,6 @@
 // W4 airports: perimeter fence (chain-link + barbed wire), arresting cables (BAK-12) and night floodlight pools.
 import * as THREE from 'three';
+import { NearInstances, standing } from '../core/near-instances.js';
 import { depthBias } from './airports_ground.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -145,13 +146,15 @@ export function buildFence(meta, ctx) {
   mesh.castShadow = false;
   group.add(mesh);
   // posts + outriggers (instanced), barbed wire as thin boxes
-  const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0);
+  // (past 450 m a post is a line a tenth of a pixel wide: three sides of the same mean width, without its arm; the 2 cm wires go at 250 m)
+  const postGeo = standing(0.035, 0.035, 1, 5);
   const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.5, metalness: 0.7 });
-  const im = new THREE.InstancedMesh(postGeo, steel, posts.length * 2);
+  const im = new NearInstances(postGeo, steel, posts.length * 2, 450), far = new NearInstances(standing(0.04, 0.04, 1, 3, false), steel, posts.length, 2500, 450);
   let k = 0;
   const e = new THREE.Euler();
   for (const [x, y, z, hdg] of posts) {
-    im.setMatrixAt(k++, _m.compose(_p.set(x, y - 0.3, z), _q.identity(), _s.set(1, H + 0.3, 1)));
+    far.setMatrixAt(k / 2, _m.compose(_p.set(x, y - 0.3, z), _q.identity(), _s.set(1, H + 0.3, 1)));
+    im.setMatrixAt(k++, _m);
     // outrigger arm leaning outward 45 deg (0.6 m)
     e.set(0, -hdg, 0);
     _q.setFromEuler(e);
@@ -159,11 +162,9 @@ export function buildFence(meta, ctx) {
     _q.multiply(arm);
     im.setMatrixAt(k++, _m.compose(_p.set(x, y + H, z), _q, _s.set(1, 0.6, 1)));
   }
-  im.count = k;
-  im.computeBoundingSphere();
-  group.add(im);
+  group.add(im, far);
   const wireGeo = new THREE.BoxGeometry(0.02, 0.02, 1);
-  const wim = new THREE.InstancedMesh(wireGeo, steel, wire.length * 3);
+  const wim = new NearInstances(wireGeo, steel, wire.length * 3, 250);
   k = 0;
   for (const [ax, ya, az, bx, yb, bz] of wire) {
     const L = Math.hypot(bx - ax, bz - az);
@@ -177,8 +178,6 @@ export function buildFence(meta, ctx) {
       wim.setMatrixAt(k++, _m.compose(_p, _q, _s.set(1, 1, L)));
     }
   }
-  wim.count = k;
-  wim.computeBoundingSphere();
   group.add(wim);
   group.userData.lodDist = 2500;
   return group;

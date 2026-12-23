@@ -9,7 +9,8 @@ import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
 import { createFarBatch, farBatchSupported } from './landmark-batch.js';
-import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { casterProxy } from '../core/caster-batch.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -229,9 +230,10 @@ function buildProxy(obj, renderer, cast) {
   let side = null, list = [];
   for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
   if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
-  const mesh = shadowProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
+  const mesh = casterProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
+  mesh.recut?.();
   obj.add(mesh);
   mesh.updateMatrixWorld(true);   // (nothing else does in a StandingGroup: it would cast at the world's origin)
   PROXIES.set(obj, { mesh, sources: list });
@@ -253,6 +255,7 @@ function refreshProxy(obj) {
   }
   out.needsUpdate = true;
   px.mesh.geometry.computeBoundingSphere();
+  px.mesh.recut?.();
 }
 
 /** Shader pre-warm stand-in (world index.js): the material / shadow processing a landmark LOD `lod` gets. */

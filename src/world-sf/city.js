@@ -10,6 +10,7 @@ import { desktopEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
+import { CasterBatch, cutCasters } from '../core/caster-batch.js';
 import { createCityTrees } from './city_trees.js';
 import { landmarkGroups } from './landmark-groups.js';
 import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, v2Rect, createV2Buildings } from './mapexp.js';
@@ -286,12 +287,12 @@ export async function createCity(ctx, options = {}) {
   }
   // ---- L0 shadow batch ------------------------------------------------------------------------------------------
   // The L0 tiles cast (≈ 40 shown downtown: 57 shadow draws a frame over the two cascades): their shadows come from
-  // shadow-only BatchedMeshes of position + index copies instead (../core/shadow-proxy.js shadowOnly; per-cascade culling of
-  // the instances by three), the tiles themselves cast no more. A copy of the positions and indices stays on the CPU and
-  // on the GPU, in parts of a quarter million vertices (≈ 5 MB each side) added as the tiles need them, up to 3 M vertices
-  // (tablets 0.75 M). A new part's empty buffers go up over two frames before its first tile (shadowRoom): as one batch
-  // they were 60 MB in the frame of the first casting tile, 0.3 s. A tile that does not fit any more casts itself. WebGL
-  // with WEBGL_multi_draw only; ?cityshadowbatch=0 off.
+  // shadow-only BatchedMeshes of position + index copies instead (../core/caster-batch.js: per cascade only the walls turned
+  // from the sun, of the tiles whose shadow can reach the view; a part without any is not drawn), the tiles themselves cast
+  // no more. A copy of the positions and indices stays on the CPU and on the GPU, in parts of a quarter million vertices
+  // (≈ 5 MB each side) added as the tiles need them, up to 3 M vertices (tablets 0.75 M). A new part's empty buffers go up
+  // over two frames before its first tile (shadowRoom): as one batch they were 60 MB in the frame of the first casting
+  // tile, 0.3 s. A tile that does not fit any more casts itself. WebGL with WEBGL_multi_draw only; ?cityshadowbatch=0 off.
   /** Can this session have the shadow batch at all (switch, renderer, multi-draw: not the live shadow setting)? */
   function shadowBatchPossible() {
     const r = ctx.renderer, q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cityshadowbatch') : null;
@@ -299,12 +300,9 @@ export async function createCity(ctx, options = {}) {
   }
   function createShadowBatchOk() { return opt.shadows && shadowBatchPossible(); }
   function createShadowPart(V) {
-    const b = new THREE.BatchedMesh(1024, V, V * 2, null);
+    const b = new CasterBatch(1024, V, V * 2, ctx.renderer, shadowSideOf(material));
     b.name = 'city_shadow_batch';
-    b.sortObjects = false;
-    b.perObjectFrustumCulled = true;
     b.matrixAutoUpdate = false;
-    shadowOnly(b, ctx.renderer, shadowSideOf(material));
     b.visible = opt.shadows;
     const g = new THREE.BufferGeometry();   // (three allocates the arrays with the first geometry: one empty triangle)
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
@@ -353,10 +351,11 @@ export async function createCity(ctx, options = {}) {
     if (!shadowBatch) return false;
     const geo = mesh.geometry, pos = geo.attributes.position;
     if (!pos || !pos.array || !geo.index || !geo.index.array || pos.isInterleavedBufferAttribute) return false;
-    const nv = pos.count, ni = geo.index.count;
+    const { index, pieces } = cutCasters(pos.array, geo.index.array);
+    const nv = pos.count, ni = index.length;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', pos);
-    g.setIndex(geo.index);
+    g.setIndex(new THREE.BufferAttribute(index, 1));
     g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;   // (placeSlice's: not recomputed from the batch)
     for (const S of shadowBatch.parts) {
       let slot = null;
@@ -367,6 +366,7 @@ export async function createCity(ctx, options = {}) {
       slot.part = S;
       rec.sbat = slot;
       S.mesh.setMatrixAt(slot.iid, mesh.matrix);
+      S.mesh.setPieces(slot.iid, slot.gid, pieces);
       return true;
     }
     shadowBatch.fallbacks++;

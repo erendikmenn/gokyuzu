@@ -8,7 +8,7 @@ import { readArrays, buildGround, buildStructures, airportFiles, fullGround } fr
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
-import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods } from './airports_props.js';
+import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
 import { Colliders, fieldColliders } from './colliders.js';
@@ -48,6 +48,8 @@ export async function createAirports(ctx) {
       o.castShadow = o.userData.castOrig && Q.shadows;
     });
     if (apt.props) setPropsDensity(apt.props, Q.acFrac, Q.vehFrac, Q.lod);
+    const paint = apt.ground.getObjectByName('apt-marks');
+    if (paint?.isBatchedMesh) paint.faintPx = 0.06 / (Q.lod < 1 ? Q.lod * Q.lod : Q.lod);
     if (apt.lights) apt.lights.material.uniforms.uFarFade.value = 30000 * Math.max(0.6, Q.lod);
   };
   const setQ = (q) => {
@@ -187,7 +189,21 @@ export async function createAirports(ctx) {
     setupDrape(apt);
     applyQuality(apt);
     group.updateMatrixWorld(true);
+    refine(apt);
     return again;
+  }
+
+  /** What only saves work (coarser copies of the props, the paint sorted by place) takes seconds: field after field behind
+   *  the loading, which does not wait for it. */
+  let refining = Promise.resolve();
+  function refine(apt) {
+    if (apt.refined) return;
+    apt.refined = true;
+    const here = () => airports.includes(apt);
+    const pause = async () => { await frame(); if (!here()) throw new Error('unloaded'); };
+    for (const step of [() => apt.props && addPropLevels(apt.props, pause), () => apt.ground.getObjectByName('apt-marks')?.userData.cut?.(pause)]) {
+      refining = refining.then(() => here() && step()).catch((e) => { if (here()) console.warn('[airports] refine', apt.meta.icao, e); });
+    }
   }
 
   /** Points every 100 m along the runways of a field. */
@@ -353,6 +369,7 @@ export async function createAirports(ctx) {
         for (const f of apt.fixtures) {
           // fixture meshes are small: show them only when the camera is close to (some part of) the field
           f.visible = d < R + f.userData.lodDist * Q.lod;
+          if (f.visible) for (const o of f.all ? [f] : f.children) if (o.all) o.near(_cam.x - ox, _cam.y, _cam.z - oz, Q.lod);
         }
         if (apt.buildings) apt.buildings.object.visible = d < R + 22000 * Q.lod;
         if (apt.buildings) updateBuildingLights(apt.buildings, day, d, _cam);

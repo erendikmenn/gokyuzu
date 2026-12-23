@@ -12,7 +12,7 @@ import { seaColours, seaLook } from './sea.js';
 import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, blendTile } from './terrain-batch.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, halfGridError, halfGridUnseen, fieldHalfSink, blendTile } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { compressedTexture, desktopEncoder, uploadPicture } from '../core/gpu-bc.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
@@ -656,7 +656,7 @@ export async function createTerrain(ctx) {
     if (place === 'batch') {
       const slot = batch.addGeometry(pos, py, nor, n.sunVis);
       if (slot >= 0) {
-        n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel; n.bflat = flatTile(pos, py, n.sunVis); n.bhalf = n.bcoarse = n.bflat;
+        n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel; n.bflat = flatTile(pos, py, n.sunVis); n.bhalf = n.bcoarse = n.bflat; n.berr = halfGridError(pos, (k) => dry((Math.floor(k / NV) + 1) * NS + k % NV + 1)); n.bsink = onPavement(n) ? fieldHalfSink(n.berr.over) : 0; n.bfine = false; n.bfold = 0;
         n.bimg = src ? src.bimgOwn : null;   // (its chunk / layer may move: terrain-batch.js trim)
         const dy = hmax - hmin;   // three's cull of a tile mesh: the bounding sphere of its bounding box
         n.bsphere = [n.x0 + n.size / 2, (hmin + hmax) / 2, n.z0 + n.size / 2, 0.5 * Math.sqrt(2 * n.size * n.size + dy * dy)];
@@ -759,6 +759,7 @@ export async function createTerrain(ctx) {
   const GEO_PX = queryNumber(q, 'geoPx', 3, 0.5, 64);     // max geometric error on screen (px, at <= 1200 px viewport height)
   const longView = LOOKFX.far && (ctx.daylight || ctx.nightK > 0);   // (environment.js: the far plane grows with height)
   const TEX_PX = queryNumber(q, 'texPx', 1.6, 0.25, 64);  // max imagery texel size on screen (px)
+  const HALF_PX = queryNumber(q, 'halfPx', 2, 0, 64);     // px a tile drawn with every second vertex may be off at its worst one (terrain-batch.js halfGridUnseen)
   // resident tiles: qual.maxTiles meshes (950 on desktop presets) + qual.maxTex imagery tiles (520 x 1.4 MB with mips at high)
   let frame = 0;
   const frustum = new THREE.Frustum();
@@ -786,6 +787,8 @@ export async function createTerrain(ctx) {
   // (the fields of San Francisco and İstanbul stand on ground flat enough for the coarse tiles; those of the big map do not)
   const fields = levelOffset ? fieldBoxes(ctx.runways, 1000) : [];
   const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
+  const paved = levelOffset ? fields : fieldBoxes(ctx.runways, 1000);   // (the half grid respects the pavement on every map)
+  const onPavement = (n) => n.paved ??= n.size < 5000 && paved.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
 
   function traverse(n, omni) {
     n.lastUsed = frame;
@@ -827,6 +830,7 @@ export async function createTerrain(ctx) {
       batchNow.push(n); n.drawn = true;
       const p = n.parent;
       n.bcoarse = halfGridEnough({ flat: n.bflat, geo: omni ? 1 : qual.geo, parentPx: p ? p.err * K / d : Infinity, limitPx: GEO_PX * qual.geo * (p && p.L >= 9 + levelOffset ? 2 : 1), was: n.bcoarse });
+      n.bfine = !omni && halfGridUnseen({ err: n.berr, pxPerM: K / d, d, px: HALF_PX * qual.geo, sink: n.bsink, skirt: n.bskirt, was: n.bfine });
     }
   }
 
