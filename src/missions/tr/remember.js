@@ -20,7 +20,7 @@ const ring = (p, y, r = 160) => ({ x: p.x, z: p.z, y, r });
 const mid = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k });
 
 /** The pass over Anıtkabir, wings level along Aslanlı Yol: the mausoleum lies 116 m left of the line. */
-const overAnitkabir = (more) => ({ type: 'pass', ...ANITKABIR, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Aslanlı Yol hizasında düz geç', ...more });
+const overAnitkabir = (more) => ({ type: 'pass', soft: true, ...ANITKABIR, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Aslanlı Yol hizasında düz geç', ...more });
 const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 
 const FLIGHTS = [
@@ -36,7 +36,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [],
         objectives: [
-          { type: 'pass', ...line, y: p.alt, hdg, half: 150, hmin: 500 * FT, hmax: 1200 * FT, name: 'Abide', label: 'Abide\'nin önünden düz geç' },
+          { type: 'pass', soft: true, ...line, y: p.alt, hdg, half: 150, hmin: 500 * FT, hmax: 1200 * FT, name: 'Abide', label: 'Abide\'nin önünden düz geç' },
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ABIDE), smoke: { ...ABIDE, r: 1500 } },
@@ -48,7 +48,7 @@ const FLIGHTS = [
     id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 4, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
     goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
-    params: { alt: 1100, kt: 230, dist: 3600 },
+    params: { alt: 1100, kt: 240, dist: 3600 },
     build: (p) => {
       const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
@@ -69,7 +69,7 @@ const FLIGHTS = [
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 84 },
         objectives: [
-          { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 345, hmax: 600, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
+          { type: 'pass', soft: true, ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 345, hmax: 600, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
         ],
         route: [{ ...CONKBAYIRI, alt: 390 }], routeKt: 130,
@@ -107,7 +107,7 @@ const FLIGHTS = [
         start: { x: s.x, z: s.z, hdg: YOL, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: ['siren-0905'], sun: { el: 15, az: 125 },
         clock: 9 * 3600 + 5 * 60 - p.lead,
         objectives: [
-          overAnitkabir({ due: p.lead, early: 10, label: '09.05\'te Anıtkabir\'in üstünde ol' }),
+          overAnitkabir({ due: p.lead, early: 15, label: '09.05\'te Anıtkabir\'in üstünde ol' }),
           { type: 'depart', climb: 600, t: 20, label: 'Düz uç, sessizce uzaklaş' },
         ],
         show: { quiet: quietAt(ANITKABIR, 7000), siren: { ...ANITKABIR, due: p.lead } },
@@ -150,7 +150,7 @@ const FLIGHTS = [
           { type: 'gates', shape: 'ring', gates: [ring(a, p.alt, 260), ring(b, p.alt + 150, 220), ring(c, p.alt + 300, 220)], tol: 60, label: 'Güneydoğuya dön' },
         ],
         route: [out, a, b, c].map((q) => ({ x: q.x, z: q.z, alt: p.alt })),
-        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 225, perSec: 2 }, stars: [700, 1400, 1650],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 225, perSec: 2 }, stars: [700, 1400, 1690],
         memory: { line: 'Yolculuk Yeşilköy\'de başladı: iki kişi, tek motorlu bir Blériot ve Kahire\'ye kadar uzanan bir yol.', date: '8 Şubat 1914' },
       };
     },
@@ -183,7 +183,7 @@ const FLIGHTS = [
           { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 200)], tol: 80, label: 'Kaleyi bul, üstünden geç' },
           { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 260), ring(b, 1650, 240), ring(c, 1800, 240)], tol: 90, label: 'Konya yoluna dön' },
         ],
-        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 200, perSec: 2 }, stars: [700, 1500, 1850],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 200, perSec: 2 }, stars: [700, 1500, 1980],
         memory: { line: 'Eskişehir\'den kalkan uçak aynı gün Afyon\'a, oradan da Konya\'ya vardı.', date: '10 Şubat 1914' },
       };
     },
@@ -293,7 +293,7 @@ const FLIGHTS = [
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
         air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
-          { type: 'pass', ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
+          { type: 'pass', soft: true, ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
           { type: 'depart', climb: 400, t: 14, label: 'Sessizce uzaklaş' },
         ],
         route: [{ ...ALLAHUEKBER, alt: 3300 }], routeKt: 100,

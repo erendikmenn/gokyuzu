@@ -24,6 +24,9 @@ export class Pass extends Objective {
     this.n = dirOf(def.hdg); this.p = { x: 0, y: 0, z: 0, dir: 0 };
     this.target = { x: def.x, y: def.y, z: def.z };
     this.half = def.half ?? 150; this.maxRoll = def.maxRoll ?? 20;
+    // a tribute (`soft`): what to correct is said on the way, but who came past with a wing down or a little beside the line has
+    // paid his respects; nobody is sent round again for it
+    this.wide = this.half * (def.soft ? 2 : 1); this.bank = def.soft ? 45 : this.maxRoll; this.top = def.hmax + (def.soft ? 250 : 0);
     if (def.guide) this.gates = def.guide.map((g) => ({ ...g, nx: this.n.dx, nz: this.n.dz }));
     if (def.due != null && env.sys && env.sys.show) env.sys.show.over = this;   // (its time on the end card)
   }
@@ -57,9 +60,9 @@ export class Pass extends Objective {
     if (!hit) return;
     const off = ((hit.z - d.z) * n.dx - (hit.x - d.x) * n.dz) * hit.dir;
     if (Math.abs(off) > 6000) return;                                             // (the line continues for ever; the place does not)
-    if (Math.abs(off) > this.half) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (hit.y > d.hmax || hit.y < d.hmin) { this.say(`${hit.y > d.hmax ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (roll > this.maxRoll) { this.say('Kanatlar yatıktı. Geniş dön, düz geç'); return; }
+    if (Math.abs(off) > this.wide) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
+    if (hit.y > this.top || hit.y < d.hmin) { this.say(`${hit.y > this.top ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
+    if (roll > this.bank) { this.say('Kanatlar yatıktı. Geniş dön, düz geç'); return; }
     if (d.due != null && s.t < d.due - (d.early ?? 10)) { this.say('Erken geldin. Geniş dön, vaktinde üstünde ol'); return; }
     this.time = s.t; this.side = off;
     const max = this.env.score.pass || 0, pts = Math.round(max * (0.7 * band(Math.abs(off), this.half * 0.15, this.half) + 0.3 * band(roll, 4, this.maxRoll)));
@@ -128,14 +131,14 @@ export class Figure extends Objective {
     // line is found again up to a quarter of the heart further on (from farther off after a while): a wide turn costs likeness,
     // not the whole drawing
     let best = this.i, near = this.far(best, s);
-    if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < (this.lost > 15 ? 1000 : 400) && f < near) { near = f; best = j; } }
+    if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < 400 + 60 * Math.max(0, this.lost - 8) && f < near) { near = f; best = j; } }
     for (let j = this.i + 1; j <= Math.min(last, this.i + 24); j++) { const f = this.far(j, s); if (f < near) { near = f; best = j; } }
     if (!this.drawing) {
       if (near > 260 && best < 8) return;
       this.drawing = true; this.index = 1; this.aim();
     }
     if (near < 1100) this.i = best;
-    this.lost = near > 700 ? this.lost + s.dt : 0;
+    this.lost = near > 700 ? this.lost + s.dt : Math.max(0, this.lost - s.dt);   // (slowly back: who circles comes near again and again)
     if (near > 3500 && this.i < last / 5) { this.restart(); this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }   // (later on nothing drawn is taken away)
     if (this.lost > this.told) { this.told += 15; this.say('Sıradaki halkaya dön'); }
     if (!this.lost) this.told = 5;
