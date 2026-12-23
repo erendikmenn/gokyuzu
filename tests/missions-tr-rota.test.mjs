@@ -61,7 +61,7 @@ await part('nemrut', async () => {
   let top = 0; for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) top = Math.max(top, world.getGroundHeight(n.x + i * 30, n.z + j * 30));
   check('Nemrut: the summit is where the ground has it', Math.abs(top - n.y) < 6, `ground ${top.toFixed(0)} m`);
   for (const dir of ['left', 'right']) for (const [who, hands] of Object.entries(HANDS)) {
-    const e = end('LTCP 04'), st = {}, m = buildMission('tr-nemrut'), o = m.objectives[0], y = 2880, R = who === 'good' ? 4500 : 5600, sg = dir === 'left' ? 1 : -1;
+    const e = end('LTCP 04'), st = {}, m = buildMission('tr-nemrut'), o = m.objectives[0], y = 2880, R = who === 'good' ? 5000 : 6000, sg = dir === 'left' ? 1 : -1;
     const P = [{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1300)], b0 = headingTo(n, P[1]) - sg * 60;
     P.push({ ...beyond(n, headingTo(n, P[1]), 12000, 2700), kt: 450 });
     for (let k = 0; k <= 44; k++) P.push({ ...beyond(n, b0 - sg * k * 10, R, y), kt: 235 });

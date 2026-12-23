@@ -78,7 +78,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 250 kt civarında, 4–5 km uzakta.',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 250 kt civarında, 5 km uzakta.',
     goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
@@ -87,12 +87,12 @@ export const MISSIONS = [
         start: { runway: 'LTCP 04' },
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
-        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 8000, rIdeal: 4500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        route: [{ x: nemrut.x + (p.dir === 'left' ? 4500 : -4500) * 0.8, z: nemrut.z + (p.dir === 'left' ? 4500 : -4500) * 0.6, alt: 9500 * FT }], routeKt: 450,
+        objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 9000, rIdeal: 5000, rTol: 1500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
+        route: [{ x: nemrut.x + (p.dir === 'left' ? 5000 : -5000) * 0.8, z: nemrut.z + (p.dir === 'left' ? 5000 : -5000) * 0.6, alt: 9500 * FT }], routeKt: 450,
         systems: ['sound'], sounds: [],
         limit: 600,
-        score: { base: 1000, par: 360, perSec: 3 },
-        stars: [1000, 1750, 1850],
+        score: { base: 1000 },
+        stars: [1000, 1500, 1630],
       };
     },
     // (sunrise over the summit from midsummer to the equinox: 59° … 90° true, less the grid's 7° there)
