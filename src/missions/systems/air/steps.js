@@ -209,7 +209,7 @@ class Overfly extends Step {
 }
 
 class Break extends Step {
-  begin() { this.h0 = null; this.y0 = 0; this.cross = 0; }
+  begin() { this.h0 = null; this.y0 = 0; this.cross = 0; this.bye = false; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     beside(c, p);
@@ -217,8 +217,9 @@ class Break extends Step {
     const turned = Math.abs(wrap180(s.hdg - this.h0)), side = Math.sign(R.left);
     if (!this.cross && side !== this.s0 && R.ahead > 0 && R.ahead < 1500 && turned < 120) this.cross = 1;
     this.show(`${Math.floor(turned / 5)}`, () => `Dönüş ${Math.round(turned / 5) * 5}°/90°`);
+    if (turned > 30 && !this.bye) { this.bye = true; c.brain.signal('go'); }      // (they answer while he can still see it)
     if ((turned < 85 && !(turned > 45 && R.range > 1200)) || R.range < 350) return;      // (or far enough away already)
-    c.brain.signal('go');
+    if (!this.bye) { this.bye = true; c.brain.signal('go'); }
     const up = s.y - this.y0, P = (this.sc.break ?? 200) * (this.cross ? 0.3 : 1) * (up > 20 ? 1 : 0.6);
     this.parts = [['Ayrılış', this.cross ? 'önünden geçtin' : up > 20 ? 'tırmanarak, temiz' : 'tırmanmadan', Math.round(P)]];
     this.done(P);

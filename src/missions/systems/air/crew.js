@@ -5,7 +5,7 @@
 //   brain = crew({ crew, hdg, y, kt, deaf?, turn? }, air)
 //   brain.signal('ask')     he rocked his wings: after 3 to 6 s they rock theirs and flash their lights; brain.answered
 //           'follow'        the same, and from then on they follow him
-//           'go'            he broke away: they rock once and fly on
+//           'go'            he broke away: they rock once, at once, and fly on
 //           'land'          his wheels are down over the runway: theirs too, landing lights on
 //   deaf: n      the first n signals are not seen      turn: { t, by }: after t s they turn by degrees, as planned (on('turn') says so 5 s before)
 // kinds: airliner (late, gentle) · unknown (holds no steady course until somebody is beside it) · dark (its lights are off
@@ -59,7 +59,7 @@ export function crew({ crew: kind = 'airliner', hdg, y: alt, kt, deaf = 0, turn 
     w.alt = alt + K.sway * loose * Math.sin(c.t * 0.09 + f2); w.kt = kt;
   };
   b.answered = false; b.lowered = false; b.missed = 0; b.kind = kind;
-  b.signal = (what) => { if (what === 'land' && (b.lowered || next === 'land')) return; next = what; b.answered = false; wait = K.delay[0] + (K.delay[1] - K.delay[0]) * (b.dice || Math.random)(); };
+  b.signal = (what) => { if (what === 'land' && (b.lowered || next === 'land')) return; next = what; b.answered = false; wait = what === 'go' ? 0.8 : K.delay[0] + (K.delay[1] - K.delay[0]) * (b.dice || Math.random)(); };
   /** What they are doing: 'own' | 'follow' (tests, sounds). */
   Object.defineProperty(b, 'mode', { get: () => mode });
   return b;

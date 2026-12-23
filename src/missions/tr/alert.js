@@ -65,7 +65,7 @@ export const MISSIONS = [
     goal: 'Yolcu uçağını Çorlu\'ya getir.',
     params: { off: 24, gap: 3000, side: 1200, dist: 33000 },
     build: (p) => {
-      const e = end('LTBU 04'), c = course(e), it = left(from(e, c + 180, p.dist), c, -p.side), hdg = c + p.off, me = left(from(it, hdg + 180, p.gap), hdg, 500), gate = from(e, c + 180, 4500);
+      const e = end('LTBU 04'), c = course(e), it = left(from(e, c + 180, p.dist), c, -p.side), hdg = c + p.off, me = from(it, hdg + 180, p.gap), gate = from(e, c + 180, 4500);
       return {
         start: { ...me, hdg, alt: 1750, kt: 330 },
         systems: AIR, fleet: [{ ...LINER, n: 1 }], air: { cast: [{ id: 'yolcu', ...LINER, crew: 'airliner', ...it, y: 1650, hdg, kt: 262 }] },
