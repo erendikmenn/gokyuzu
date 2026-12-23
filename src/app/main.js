@@ -885,6 +885,7 @@ function swapAircraft(up) {
   state.rig = rig;
   if (rig.contacts.some((c, i) => !from.contacts[i] || c.position.distanceTo(from.contacts[i].position) > 1e-9)) console.warn('[app] stand-in contacts differ from the full model');
   const standIn = state.standIn, ck = standIn && standIn.cockpit;
+  unbatchRigCasters(from.object);   // (its parts are free before some of them move over)
   if (ck) { restoreNodes(ck.snap); attachCockpit(def, rig, ck.scene); }   // the stand-in's cockpit moves over, as loaded
   disposeStandIn(from, standIn, rig);
   state.standIn = null;

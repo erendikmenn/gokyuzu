@@ -89,6 +89,18 @@ const A2 = new THREE.Group(), B2 = new THREE.Group(); A.root.add(A2); B.root.add
 { const S = new THREE.Scene(), a = new THREE.Group(), b = new THREE.Group(); S.add(a, b); a.attach(A.parts.leg); b.attach(B.parts.leg);
   same('what is left', scene, A.root, B.root, [wide], false); same('what was handed on', S, a, b, [wide], false);
   batchRigCasters(b); same('and collected again', S, a, b, [wide], false); }
+// the stand-in's cockpit: its parts sit in the batch of the first aircraft, move to the second and are collected there; the first one's batch is given
+// back or simply disposed with its aircraft, before or after. Nothing throws, nothing is lost, and the second one's batch keeps them in one draw
+for (const end of ['given back', 'disposed']) for (const early of [true, false]) {
+  const S = new THREE.Scene(), a = new THREE.Group(), b = new THREE.Group(), from = new THREE.Group(), made = (seed) => { let r = seed; return Array.from({ length: 5 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3 + (r = (r * 7) % 11) / 20, 0.4, 0.5), new THREE.MeshStandardMaterial()); m.castShadow = true; m.position.set(r / 5, 1, r / 9); return m; }); };
+  const P = made(3), Q = made(3); S.add(a, b, from); a.add(...P); from.add(...Q); S.updateMatrixWorld(true);
+  const [first] = batchRigCasters(from), stop = () => { if (end === 'given back') unbatchRigCasters(from); else first.dispose(); };
+  if (early) stop();
+  for (const o of Q) b.attach(o);
+  same(`${end}, ${early}: moved over`, S, a, b, [wide], false);
+  batchRigCasters(b); if (!early) stop(); S.remove(from);
+  assert.equal(same(`${end}, ${early}: collected`, S, a, b, [wide])[1][0].draws, 1);
+}
 
 // taken away: every part casts by itself again; collected twice: once; outside the pass nothing of it is seen
 unbatchRigCasters(B.root); let left = 0; B.root.traverse((o) => { if (o.isBatchedMesh) left++; }); assert.equal(left, 0);

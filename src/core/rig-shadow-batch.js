@@ -60,6 +60,7 @@ export function batchRigCasters(root, renderer = null) {
     const look = () => {
       if (seen === pass.n) return;
       seen = pass.n;
+      if (!batch._matricesTexture) { shown.fill(null); return; }   // (disposed with its aircraft while a part lives on in another one)
       _inv.copy(root.matrixWorld).invert();
       const T = batch._matricesTexture.image.data;
       for (let k = 0; k < parts.length; k++) {
@@ -78,9 +79,9 @@ export function batchRigCasters(root, renderer = null) {
     };
     // (a part handed on to another rig, the stand-in's cockpit, or with another shape casts by its own rule again: so do KAAN's nozzle flaps, bent on
     // the processor, from the first time they move)
-    parts.forEach((o, k) => { o.intersectsFrustum = function (frustum) { if (pass.in) { look(); if (shown[k] !== null) return false; } return own[k].call(this, frustum); }; });
+    const test = parts.map((o, k) => o.intersectsFrustum = function (frustum) { if (pass.in) { look(); if (shown[k] !== null) return false; } return own[k].call(this, frustum); });
     undo.push(() => {
-      parts.forEach((o, k) => { if (was[k]) o.intersectsFrustum = own[k]; else delete o.intersectsFrustum; });
+      parts.forEach((o, k) => { if (o.intersectsFrustum !== test[k]) return; if (was[k]) o.intersectsFrustum = own[k]; else delete o.intersectsFrustum; });   // (else another aircraft's batch has it now)
       batch.removeFromParent(); batch.dispose();
     });
     batches.push(batch);
