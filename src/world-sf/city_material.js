@@ -91,10 +91,10 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
 }
 
 /**
- * The atlas as block-compressed arrays (src/core/gpu-bc.js; desktop classes): the pictures go onto the card whole, each
+ * The atlas as block-compressed arrays (src/core/gpu-bc.js): the pictures go onto the card whole, each
  * cell with its mip chain becomes a layer there (cells are powers of two on their own grid, so no mip mixes two of
  * them), and the uncompressed pictures are dropped: 59 instead of 235 MB for 44 cells, and no pixel passes through the page's
- * memory. Six channels are used: albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
+ * memory. Six channels are used (BC names; phones and tablets: ASTC / EAC): albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
  * the normal's x and y (BC5). null: not possible, the caller slices the pictures as before.
  */
 async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = false) {
@@ -115,7 +115,7 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
   const write = async (kind, from) => {
     const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle });
     await job.done;
-    const t = compressedTexture(kind, cell, cell, levels, n);
+    const t = compressedTexture(kind, cell, cell, levels, n, encoder.family);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = anisotropy;
     made.push(t);
@@ -147,7 +147,7 @@ export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: fal
 export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null) {
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
-  const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js desktopEncoder)
+  const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
   const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
   const slices = (from, m, a) => Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
     const url = from + m.images[k], srgb = k === 'albedo';

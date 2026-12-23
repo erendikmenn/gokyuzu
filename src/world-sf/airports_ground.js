@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { NearInstances, standing, thinCaster } from '../core/near-instances.js';
 import { viewCells } from '../core/view-cells.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { compressInto, desktopEncoder } from '../core/gpu-bc.js';
+import { compressInto, textureEncoder } from '../core/gpu-bc.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
 /** The active map's airport files (createAirports sets them): base = <assets>/airports/, tex = ground textures, props = props GLB. */
@@ -56,7 +56,7 @@ function loadInto(t, url, fails = 0, rank = 0) {
   return Promise.all([assetBitmap(url, { maxSize: texOpts.maxSize }), texOpts.encoder]).then(async ([{ image, flipY, from }, encoder]) => {
     if ((t.userData.gkRank ?? -1) > rank) { if (image.close) image.close(); return; }   // the full-size image came first
     t.userData.gkRank = rank;
-    if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (desktop classes: BC7, a quarter of the memory)
+    if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (in blocks: a quarter of the memory)
       if (from[0] !== image.width) t.userData.downscaledFrom = from;
       t.flipY = flipY;
       // (encoding takes a while: a small copy that ends after the full-size picture has come must not replace it)
@@ -143,7 +143,7 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
   // the files' 2048² unless their texture cap is lower (software rendering)
   const cls = quality && quality.deviceClass, cap = quality && quality.textureMaxSize;
   const max = cls === 'phone' || cls === 'tablet' || (quality && quality.id === 'low' && !(cap < 1024)) ? 1024 : cap && cap < 2048 ? cap : 0;
-  texOpts = { renderer, encoder: desktopEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max, inFlight: () => !!(ctx && ctx.playable) };
+  texOpts = { renderer, encoder: textureEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max, inFlight: () => !!(ctx && ctx.playable) };
   // phones / tablets download the 1024² copies of packs.json (tools/assets/packs.mjs) where the originals are larger
   const pack = ctx && ctx.assets && ctx.packs && ctx.packs.airports && ctx.packs.airports.groundMobile;
   const gm = max === 1024 && pack;

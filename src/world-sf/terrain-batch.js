@@ -6,11 +6,11 @@
 // chunk. Layer 0 of every chunk is transparent (a tile without imagery, like the per-tile meshes' empty texture).
 // The imagery tile is uploaded as before (2D texture, mips generated on the GPU), then its 10 levels are copied into
 // the layer (same texels) and the 2D texture is released. A tile that finds no slot or layer keeps its mesh.
-// With a block encoder (src/core/gpu-bc.js, desktop classes) the arrays are BC7: 43 instead of 171 MB per 128 layers. A
+// With a block encoder (src/core/gpu-bc.js) the arrays are BC7 or ASTC: 43 instead of 171 MB per 128 layers. A
 // tile's 2D texture is then written as blocks at once and released (encodeImagery); the blocks go into the layer when the
 // tile is built, a frame or two later (addImagery with the job).
 import * as THREE from 'three';
-import { compressedTexture, FORMAT } from '../core/gpu-bc.js';
+import { compressedTexture, FAMILIES, glFormat } from '../core/gpu-bc.js';
 import { GROUND_ORDER } from './environment-atmosphere.js';
 
 const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
@@ -162,18 +162,18 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const dst3 = new THREE.Vector3();
 
   const bc = encoder && encoder.ok ? encoder : null;
-  /** Layer 0 of a BC7 array: clear black blocks (mode 6, every end and step 0). */
+  /** Layer 0 of a compressed array: clear black blocks. */
   function clearLayer(tex) {
     renderer.initTexture(tex);
-    const gl = renderer.getContext(), fmt = FORMAT.srgb;
+    const gl = renderer.getContext(), fmt = glFormat('bc7s', bc.family);
     const none = new Uint8Array((IMG / 4) ** 2 * 16);
-    for (let k = 0; k < none.length; k += 16) none[k] = 64;
+    for (let k = 0; k < none.length; k += 16) none.set(FAMILIES[bc.family].none, k);
     renderer.state.activeTexture(gl.TEXTURE0);
     renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(tex).__webglTexture);
     for (let l = 0; l < LEVELS; l++) { const s = IMG >> l; gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, 0, s, s, 1, fmt, none.subarray(0, Math.ceil(s / 4) ** 2 * 16)); }
   }
   function makeChunk(size) {
-    const tex = bc ? compressedTexture('bc7s', IMG, IMG, LEVELS, size) : new THREE.DataArrayTexture(null, IMG, IMG, size);
+    const tex = bc ? compressedTexture('bc7s', IMG, IMG, LEVELS, size, bc.family) : new THREE.DataArrayTexture(null, IMG, IMG, size);
     if (!bc) { tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType; }
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
@@ -247,7 +247,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   }
   /** A tile's own BC7 texture from its blocks (the pool is full). */
   function ownTexture(job) {
-    const t = compressedTexture('bc7s', IMG, IMG, LEVELS);
+    const t = compressedTexture('bc7s', IMG, IMG, LEVELS, 0, bc.family);
     t.anisotropy = aniso();
     job.copyTo(t);
     return t;

@@ -1,4 +1,4 @@
-// Block compression on the graphics card, while the game runs (WebGL 2, desktop classes; ?bc=0 turns it off).
+// Block compression on the graphics card, while the game runs (WebGL 2; ?bc=0 turns it off).
 //
 // The big standalone textures (terrain imagery, the city's facade atlas, the airport pavements, the water depth map) come
 // as WebP / JPEG / PNG: small to download, but 4 bytes per texel on the card. A KTX2 copy would be 1 byte per texel and
@@ -8,6 +8,9 @@
 // the page's memory; the uncompressed copy is deleted. A quarter of the memory and of the texture bandwidth, no extra
 // download. BC7: mode 6 (one line through colour and alpha, 16 steps) or, where that fits badly, mode 5 (alpha, or one
 // other channel, on a line of its own). BC5: 8 steps between two 8-bit ends per channel, for data that changes smoothly.
+// Phones and tablets have neither: they get ASTC 4x4 and EAC RG11, of the same size and with the same two ways to fit a
+// block. There the uncompressed terrain alone was 171 of a tablet's 470 MB and 144 of a phone's 260, and a page that
+// grows too large is ended by the system (docs/perf/windows-ve-mini-2026-12.md).
 //
 // Direct3D 11 (Windows) keeps pixel buffers in system memory and would wait for the card if they were used at once: a job
 // therefore carries a fence, and its blocks are copied when ready() says so (a frame or two later). A second read into the
@@ -15,7 +18,7 @@
 // block as the buffer wants them, and read with one call (bandsOf). One call per level cost ten waits a terrain tile and
 // 1300 for the city's atlas: 1.6 s of the start on an integrated card.
 // Nothing here is trusted blindly: a test picture goes through the whole path first (selfTest); a driver that gets it
-// wrong, or one without the formats (EXT_texture_compression_bptc / _rgtc), leaves encoder.ok false and every caller on
+// wrong, or one without the formats (FAMILIES), leaves encoder.ok false and every caller on
 // its uncompressed path.
 import * as THREE from 'three';
 
@@ -88,9 +91,7 @@ uvec2 channel(int k) {
 }
 void main() { load(); o = uvec4(channel(0), channel(1)); }`;
 
-const BC7 = /* glsl */`
-float gErr;
-uvec4 gOut;
+const LINE_FIT = /* glsl */`
 // the direction the 16 colours spread along (their covariance matrix's main axis), with the channels of m only
 void line(vec4 m, out vec4 e0, out vec4 e1) {
   vec4 mean = vec4(0.0), lo = vec4(255.0), hi = vec4(0.0);
@@ -109,6 +110,11 @@ void line(vec4 m, out vec4 e0, out vec4 e1) {
   for (int i = 0; i < uN.x; i++) { float t = dot(P[i] * m - mean, a); t0 = min(t0, t); t1 = max(t1, t); }
   e0 = clamp(mean + a * t0, 0.0, 255.0); e1 = clamp(mean + a * t1, 0.0, 255.0);
 }
+`;
+
+const BC7 = LINE_FIT + /* glsl */`
+float gErr;
+uvec4 gOut;
 float weight4(int i) { return float((i * 64 + 7) / 15); }     // 0 4 9 13 17 21 26 30 34 38 43 47 51 55 60 64
 float weight2(int i) { return i == 0 ? 0.0 : i == 1 ? 21.0 : i == 2 ? 43.0 : 64.0; }
 // 7 bits per channel and one shared low bit; fully opaque (and fully clear) ends stay exact
@@ -213,20 +219,193 @@ void main() {
   o = gOut;
 }`;
 
-/** What to write: format, defines, body. bc7: rgba; bc7s: the same from an sRGB texture; bc7two: the first texture's rgb
- *  and the second's blue; bc7layer: a layer of an sRGB array (compiled when first asked for); bc5: red and green;
- *  bc5blue: blue, in both channels. */
+/** ASTC 4x4, what phones and tablets have instead of BC7 (as many bytes). One line through the colours: 16 steps for an opaque block (three
+ *  channels), else 8; where that fits badly, alpha or one other channel on a line of its own, 4 steps each. The ends have 192 (48) levels: 6 (4)
+ *  bits and a trit; the weights fill the block from its last bit downwards. */
+const ASTC = LINE_FIT + /* glsl */`
+float gErr;
+uvec4 gOut;
+uint cA[4], cB[4];     // the ends as they are written: their bits, and the trit from bit 6 on
+// the nearest of the 192 levels (fine) or 48
+float level(float f, bool fine, out uint code) {
+  int v = int(clamp(f + 0.5, 0.0, 255.0)), d = v > 127 ? 255 - v : v, e, t;
+  if (fine) { e = d >> 2; t = min(d & 3, 2); d = e * 4 + t; }
+  else { int j = min((d * 3 + 8) >> 4, 23); e = j / 3; t = j - e * 3; d = (22 * t + 65 * e) >> 2; }
+  code = uint(e << 1) | (v > 127 ? 1u : 0u) | uint(t << 6);
+  return float(v > 127 ? 255 - d : d);
+}
+void put(inout uvec4 b, inout int at, uint v, int n) {
+  int w = at >> 5, k = at & 31;
+  b[w] |= v << k;
+  if (k + n > 32) b[w + 1] |= v >> (32 - k);
+  at += n;
+}
+uint endAt(int i) { return (i & 1) == 0 ? cA[i >> 1] : cB[i >> 1]; }
+// n (up to five) ends from the first on: their bits, and between them the pieces of the 8 bits their trits make together
+void five(inout uvec4 b, inout int at, int first, int n, int bits) {
+  uint t[5];
+  for (int i = 0; i < 5; i++) t[i] = i < n ? endAt(first + i) >> 6 : 0u;
+  uint lo = t[2] == 2u ? (t[1] == 2u ? 12u | t[0] : 3u | (t[1] << 4) | (t[0] << 2)) : (t[2] << 4) | (t[1] << 2) | t[0];
+  uint all = t[4] == 2u ? (t[3] == 2u ? 28u | (lo & 3u) | ((lo >> 2) << 5) : lo | 96u | (t[3] << 7)) : lo | (t[3] << 5) | (t[4] << 7);
+  for (int i = 0; i < n; i++) {
+    int w = i == 2 || i == 4 ? 1 : 2;
+    put(b, at, endAt(first + i) & 63u, bits);
+    put(b, at, all & (w == 1 ? 1u : 3u), w);
+    all >>= w;
+  }
+}
+uint back(uint v, int n) { return n == 2 ? ((v & 1u) << 1) | (v >> 1) : n == 3 ? ((v & 1u) << 2) | (v & 2u) | (v >> 2) : ((v & 1u) << 3) | ((v & 2u) << 1) | ((v & 4u) >> 1) | (v >> 3); }
+// the end with the larger sum of red, green and blue has to come second
+bool turned(vec4 v0, vec4 v1) { return v0.r + v0.g + v0.b > v1.r + v1.g + v1.b; }
+void turn(int i) { uint t = cA[i]; cA[i] = cB[i]; cB[i] = t; }
+
+void one(bool opaque) {
+  float top = opaque ? 15.0 : 7.0;
+  vec4 e0, e1;
+  line(vec4(1.0), e0, e1);
+  int K[16];
+  for (int pass = 0; pass < uN.y; pass++) {
+    vec4 v0, v1, x = vec4(0.0), y = vec4(0.0);
+    for (int i = 0; i < 4; i++) { v0[i] = level(e0[i], true, cA[i]); v1[i] = level(e1[i], true, cB[i]); }
+    vec4 d = v1 - v0;
+    float dd = max(dot(d, d), 0.0001), err = 0.0, aa = 0.0, ab = 0.0, bb = 0.0;
+    for (int i = 0; i < uN.x; i++) {
+      float k = clamp(floor(dot(P[i] - v0, d) / dd * top + 0.5), 0.0, top), w = opaque ? k * 4.0 + floor(k / 4.0) : k * 9.0;
+      if (w > 32.0) w += 1.0;
+      vec4 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i];
+      err += dot(r, r);
+      w /= 64.0;
+      aa += (1.0 - w) * (1.0 - w); ab += w * (1.0 - w); bb += w * w;
+      x += P[i] * (1.0 - w); y += P[i] * w;
+      K[i] = int(k);
+    }
+    if (err < gErr) {
+      gErr = err;
+      bool other = turned(v0, v1);
+      if (other) for (int i = 0; i < 4; i++) turn(i);
+      uvec4 b = uvec4(opaque ? 0x10242u : 0x18053u, 0u, 0u, 0u);   // 4 x 4 weights of 4 (3) bits, one part, ends of three (four) channels
+      int at = 17, n = opaque ? 4 : 3;
+      five(b, at, 0, 5, 6);
+      five(b, at, 5, opaque ? 1 : 3, 6);
+      for (int i = 0; i < uN.x; i++) { at = 128 - n * (i + 1); put(b, at, back(uint(other ? int(top) - K[i] : K[i]), n), n); }
+      gOut = b;
+    }
+    float det = aa * bb - ab * ab;     // least squares: the best ends for these steps
+    if (err < 0.5 || abs(det) < 0.0001) break;
+    e0 = clamp((x * bb - y * ab) / det, 0.0, 255.0); e1 = clamp((y * aa - x * ab) / det, 0.0, 255.0);
+  }
+}
+// channel s on a line of its own
+void two(int s) {
+  vec4 e0, e1, own = vec4(s == 0, s == 1, s == 2, s == 3), m = 1.0 - own;
+  line(m, e0, e1);
+  float a0 = 255.0, a1 = 0.0;
+  for (int i = 0; i < uN.x; i++) { float v = dot(P[i], own); a0 = min(a0, v); a1 = max(a1, v); }
+  e0 = e0 * m + own * a0; e1 = e1 * m + own * a1;
+  int K[16], G[16];
+  for (int pass = 0; pass < uN.z; pass++) {
+    vec4 v0, v1, x = vec4(0.0), y = vec4(0.0);
+    for (int i = 0; i < 4; i++) { v0[i] = level(e0[i], false, cA[i]); v1[i] = level(e1[i], false, cB[i]); }
+    vec4 d = (v1 - v0) * m, aa = vec4(0.0), ab = vec4(0.0), bb = vec4(0.0);
+    float dd = max(dot(d, d), 0.0001), from = dot(v0, own), da = dot(v1, own) - from, err = 0.0;
+    for (int i = 0; i < uN.x; i++) {
+      float k = clamp(floor(dot(P[i] - v0, d) / dd * 3.0 + 0.5), 0.0, 3.0), g = abs(da) < 0.5 ? 0.0 : clamp(floor((dot(P[i], own) - from) / da * 3.0 + 0.5), 0.0, 3.0);
+      vec4 w = m * (k * 21.0 + (k > 1.5 ? 1.0 : 0.0)) + own * (g * 21.0 + (g > 1.5 ? 1.0 : 0.0));
+      vec4 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i];
+      err += dot(r, r);
+      w /= 64.0;
+      aa += (1.0 - w) * (1.0 - w); ab += w * (1.0 - w); bb += w * w;
+      x += P[i] * (1.0 - w); y += P[i] * w;
+      K[i] = int(k); G[i] = int(g);
+    }
+    if (err < gErr) {
+      gErr = err;
+      bool other = turned(v0, v1);
+      if (other) for (int i = 0; i < 4; i++) turn(i);
+      uvec4 b = uvec4(0x18442u, uint(s) << 30, 0u, 0u);   // 4 x 4 pairs of weights of 2 bits, one part, ends of four channels; which one is alone
+      int at = 17;
+      five(b, at, 0, 5, 4);
+      five(b, at, 5, 3, 4);
+      for (int i = 0; i < uN.x; i++) {
+        at = 126 - 4 * i; put(b, at, back(uint(other ? 3 - K[i] : K[i]), 2), 2);
+        at = 124 - 4 * i; put(b, at, back(uint(other ? 3 - G[i] : G[i]), 2), 2);
+      }
+      gOut = b;
+    }
+    vec4 det = aa * bb - ab * ab;
+    for (int i = 0; i < 4; i++) if (abs(det[i]) > 0.0001) { e0[i] = clamp((x[i] * bb[i] - y[i] * ab[i]) / det[i], 0.0, 255.0); e1[i] = clamp((y[i] * aa[i] - x[i] * ab[i]) / det[i], 0.0, 255.0); }
+  }
+}
+void main() {
+  load();
+  gErr = 1e12; gOut = uvec4(0u);
+  float lo = 255.0, hi = 0.0;
+  for (int i = 0; i < uN.x; i++) { lo = min(lo, P[i].a); hi = max(hi, P[i].a); }
+  one(lo > 254.5);
+  if (gErr > 24.0) {
+#ifdef TWO
+    for (int s = 0; s < uN.w; s++) two(s);
+#else
+    if (hi - lo > 1.5) two(3);
+#endif
+  }
+  o = gOut;
+}`;
+
+/** EAC, two channels (the BC5 of phones and tablets): a middle value of 8 bits and 8 steps around it, in eighths of an 8-bit step for smooth
+ *  data. The most even of the format's step tables: -9 -7 -5 -3 2 4 6 8. Its bytes run the other way round, its texels down the columns. */
+const EAC = /* glsl */`
+uvec2 channel(int k) {
+  float hi = 0.0, lo = 255.0;
+  for (int i = 0; i < uN.x; i++) { P[i][k] *= 2047.0 / 2040.0; hi = max(hi, P[i][k]); lo = min(lo, P[i][k]); }   // (its values: eighths, 2047 is full)
+  float best = 1e12;
+  uvec2 b = uvec2(0u);
+  float m0 = floor((hi - lo) / 17.0);
+  for (int pass = 0; pass < uN.y; pass++) {
+    // steps of m (0: an eighth), as few as reach both ends; then one more, and the finest that may just do
+    float m = min(m0 + float(pass), 15.0), s = m < 0.5 ? 0.125 : m, base = clamp(floor((hi + lo) * 0.5 + 0.5 * s), 0.0, 255.0), err = 0.0;
+    uint a = 0u, c = 0u;      // the 48 bits of the steps: the upper 16, the lower 32
+    for (int i = 0; i < uN.x; i++) {
+      float f = (P[i][k] - base - 0.5) / s;
+      int q = f < -0.5 ? int(clamp(floor((-f - 3.0) * 0.5 + 0.5), 0.0, 3.0)) : 4 + int(clamp(floor((f - 2.0) * 0.5 + 0.5), 0.0, 3.0));
+      float r = clamp(base + 0.5 + s * (q < 4 ? -3.0 - 2.0 * float(q) : 2.0 + 2.0 * float(q - 4)), 0.0, 255.875) - P[i][k];
+      err += r * r;
+      int at = 45 - 3 * ((i & 3) * 4 + (i >> 2));
+      if (at >= 32) a |= uint(q) << (at - 32); else { c |= uint(q) << at; if (at > 29) a |= uint(q) >> (32 - at); }
+    }
+    if (err < best) { best = err; b = uvec2((uint(base) << 24) | (uint(m) << 20) | (15u << 16) | a, c); }
+  }
+  return b;
+}
+uvec2 bytesBack(uvec2 v) { return (v >> 24) | ((v >> 8) & 0xff00u) | ((v << 8) & 0xff0000u) | (v << 24); }
+void main() { load(); o = uvec4(bytesBack(channel(0)), bytesBack(channel(1))); }`;
+
+/** What to write. bc7: rgba; bc7s: the same from an sRGB texture; bc7two: the first texture's rgb and the second's blue; bc7layer: a
+ *  layer of an sRGB array (compiled when first asked for); bc5: red and green; bc5blue: blue, in both channels. The names are the desktop
+ *  formats'; phones and tablets write ASTC 4x4 and EAC RG11 for them (FAMILIES). */
 const KINDS = {
-  bc7: { three: THREE.RGBA_BPTC_Format, defines: '', body: BC7 },
-  bc7s: { three: THREE.RGBA_BPTC_Format, defines: '#define SRGB\n', body: BC7, srgb: true },
-  bc7two: { three: THREE.RGBA_BPTC_Format, defines: '#define TWO\n#define PICK vec4(c.rgb, d.b)\n', body: BC7 },
-  bc5: { three: THREE.RED_GREEN_RGTC2_Format, defines: '', body: BC5 },
-  bc5blue: { three: THREE.RED_GREEN_RGTC2_Format, defines: '#define BLUE\n', body: BC5 },
-  bc7layer: { three: THREE.RGBA_BPTC_Format, defines: '#define SRGB\n#define LAYER\n', body: BC7, srgb: true, rare: true },
+  bc7: { defines: '' },
+  bc7s: { defines: '#define SRGB\n', srgb: true },
+  bc7two: { defines: '#define TWO\n#define PICK vec4(c.rgb, d.b)\n' },
+  bc5: { defines: '', two: true },
+  bc5blue: { defines: '#define BLUE\n', two: true },
+  bc7layer: { defines: '#define SRGB\n#define LAYER\n', srgb: true, rare: true },
 };
-const BLOCK = 16;   // bytes, both formats
-/** The GL names (EXT_texture_compression_bptc / _rgtc; constants, so that a lost context cannot take them away). */
-export const FORMAT = { rgba: 0x8E8C, srgb: 0x8E8D, rg: 0x8DBD };
+/** three's format, the GL names (constants, so that a lost context cannot take them away), the shader; none: a clear black block. */
+export const FAMILIES = {
+  bc: {
+    needs: ['EXT_texture_compression_bptc', 'EXT_texture_compression_rgtc'], none: [64],
+    colour: { three: THREE.RGBA_BPTC_Format, gl: 0x8E8C, srgb: 0x8E8D, body: BC7 }, two: { three: THREE.RED_GREEN_RGTC2_Format, gl: 0x8DBD, body: BC5 },
+  },
+  astc: {
+    needs: ['WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_etc'], none: [0xFC, 0xFD, 255, 255, 255, 255, 255, 255],
+    colour: { three: THREE.RGBA_ASTC_4x4_Format, gl: 0x93B0, srgb: 0x93D0, body: ASTC }, two: { three: THREE.RG11_EAC_Format, gl: 0x9272, body: EAC },
+  },
+};
+const formatOf = (kind, family) => FAMILIES[family][KINDS[kind].two ? 'two' : 'colour'];
+/** The GL name of a kind's format. */
+export const glFormat = (kind, family = 'bc') => formatOf(kind, family)[KINDS[kind].srgb ? 'srgb' : 'gl'];
+const BLOCK = 16;   // bytes, all formats
 const LINE = [256, 1024], KEEP = 128;   // blocks in a row of the drawing: of a small job (KEEP rows: one drawing, kept), of a large one …
 const ROWS = 1024, BAND = 64;           // … and the rows it has at most (16 MB), or a gentle job draws in one frame (1024 x 1024 texels)
 const side = (n, l) => Math.max(1, n >> l), blocks = (n) => Math.ceil(n / 4);
@@ -266,9 +445,9 @@ export function bandsOf(parts, count, line, rows) {
 }
 
 /** An empty compressed texture (storage only, filled by a job's copyTo): 2D, or an array with `depth` layers. */
-export function compressedTexture(kind, w, h, levels, depth = 0) {
+export function compressedTexture(kind, w, h, levels, depth = 0, family = 'bc') {
   const mips = Array.from({ length: levels }, (_, l) => ({ data: null, width: side(w, l), height: side(h, l) }));
-  const t = depth ? new THREE.CompressedArrayTexture(mips, w, h, depth, KINDS[kind].three) : new THREE.CompressedTexture(mips, w, h, KINDS[kind].three);
+  const format = formatOf(kind, family).three, t = depth ? new THREE.CompressedArrayTexture(mips, w, h, depth, format) : new THREE.CompressedTexture(mips, w, h, format);
   t.colorSpace = KINDS[kind].srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.minFilter = levels > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   t.magFilter = THREE.LinearFilter;
@@ -281,7 +460,7 @@ export function compressedTexture(kind, w, h, levels, depth = 0) {
 const off = (() => { try { return typeof location !== 'undefined' && new URLSearchParams(location.search).get('bc') === '0'; } catch { return false; } })();
 const made = new WeakMap();
 /**
- * The page's encoder for this renderer (made on the first call: its shaders compile in the background).
+ * The page's encoder for this renderer (made on the first call: its shaders compile in the background). family: FAMILIES.
  *   ready            Promise<boolean>: tested and usable
  *   ok               the same once known (false until then)
  *   start(kind, sources, { w, h, levels, at })  → job. sources: uploaded THREE textures with their mip chain (one, or two
@@ -291,10 +470,10 @@ const made = new WeakMap();
  *   job.ready()      may its blocks be copied without waiting? · job.done: the same as a promise
  *   job.copyTo(texture, layer = 0)   a compressedTexture of the same size and levels · job.free()
  */
-export function blockEncoder(renderer) {
+export function blockEncoder(renderer, family = 'bc') {
   if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext) return NONE;
   let e = made.get(renderer);
-  if (!e) { try { e = create(renderer); } catch (x) { console.warn('[bc]', x); e = NONE; } made.set(renderer, e); }
+  if (!e) { try { e = create(renderer, family); } catch (x) { console.warn('[bc]', x); e = NONE; } made.set(renderer, e); }
   return e;
 }
 /**
@@ -333,7 +512,7 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
 const STRIP = 512 * 1024;   // texels a frame
 
 /**
- * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 instead of an upload: in place, so nobody else
+ * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else
  * has to know. t's own colour space, flipY and sampling stay; an earlier, smaller picture of it is dropped when the new
  * one is there. image: a decoded picture (closed here). wanted(): asked when the picture is encoded; false (a better one is
  * on its way or already there) leaves t alone. Resolves with t once it is ready to draw, else with null.
@@ -346,7 +525,7 @@ export async function compressInto(renderer, encoder, t, image, gentle = false, 
   whole.dispose();
   if (wanted && !wanted()) { job.free(); return null; }
   t.dispose();   // (its storage has another format or size)
-  const c = compressedTexture(kind, w, h, levels);
+  const c = compressedTexture(kind, w, h, levels, 0, encoder.family);
   t.isCompressedTexture = true;
   t.source = c.source; t.mipmaps = c.mipmaps; t.format = c.format;
   t.minFilter = c.minFilter; t.generateMipmaps = false;
@@ -356,7 +535,7 @@ export async function compressInto(renderer, encoder, t, image, gentle = false, 
   return t;
 }
 
-/** The colour pictures of a loaded model's materials as BC7, one after the other (GLTFLoader's ImageBitmaps; a picture that
+/** The colour pictures of a loaded model's materials as BC7 (ASTC), one after the other (GLTFLoader's ImageBitmaps; a picture that
  *  two textures share, that is small or not on the 4 texel grid stays as it is). */
 export async function compressModel(renderer, encoder, root, gentle = false) {
   const users = new Map();
@@ -368,20 +547,21 @@ export async function compressModel(renderer, encoder, root, gentle = false) {
   }
 }
 
-/** The encoder where it is worth it and tested, else null: desktop classes with a real graphics card (phones and tablets have
- *  no BC formats and get smaller files instead; a software renderer would encode on the processor). */
-export async function desktopEncoder(renderer, quality) {
-  if (['phone', 'tablet', 'software'].includes(quality && quality.deviceClass)) return null;
-  const e = blockEncoder(renderer);
+/** The encoder where it is worth it and tested, else null: desktop classes with a real graphics card write BC7 / BC5, phones and tablets
+ *  ASTC / EAC. (A software renderer would encode on the processor.) */
+export async function textureEncoder(renderer, quality) {
+  const cls = quality && quality.deviceClass;
+  if (cls === 'software') return null;
+  const e = blockEncoder(renderer, cls === 'phone' || cls === 'tablet' ? 'astc' : 'bc');
   return (await e.ready) ? e : null;
 }
 const NONE = { ok: false, ready: Promise.resolve(false), stats: { jobs: 0 } };
 
-function create(renderer) {
+function create(renderer, family) {
   const gl = renderer.getContext();
   if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) return NONE;
   // (asked through three, which then knows them too)
-  if (!renderer.extensions.has('EXT_texture_compression_bptc') || !renderer.extensions.has('EXT_texture_compression_rgtc')) return NONE;
+  if (!FAMILIES[family].needs.every((x) => renderer.extensions.has(x))) return NONE;
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const programs = {};
   const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -390,7 +570,7 @@ function create(renderer) {
     gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
     return { p, v, f, u: null };
   };
-  const make = (k) => program(HEAD.replace('precision', KINDS[k].defines + 'precision') + KINDS[k].body);
+  const make = (k) => program(HEAD.replace('precision', KINDS[k].defines + 'precision') + formatOf(k, family).body);
   for (const k in KINDS) if (!KINDS[k].rare) programs[k] = make(k);
   const checker = program(`#version 300 es
 precision highp float; uniform sampler2D uA; uniform int uTop; out vec4 o;
@@ -504,7 +684,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
         const t1 = performance.now(), n = at.length;
         renderer.initTexture(texture);
         const arr = !!texture.isCompressedArrayTexture, T = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
-        const fmt = kind.startsWith('bc5') ? FORMAT.rg : KINDS[kind].srgb ? FORMAT.srgb : FORMAT.rgba;
+        const fmt = glFormat(kind, family);
         renderer.state.activeTexture(gl.TEXTURE0);
         renderer.state.bindTexture(T, glTexture(texture));
         gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
@@ -543,8 +723,8 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     while (gl.getError() !== gl.NO_ERROR) { /* (errors of others) */ }
     const kinds = ['bc7', 'bc7s', 'bc7two', 'bc5'], jobs = kinds.map((k) => start(k, k === 'bc7s' ? [srgb] : k === 'bc7two' ? [plain, plain] : [plain], { w: N, h: N, levels: 3 }));
     await Promise.all(jobs.map((j) => j.done));
-    const texs = kinds.map((k, i) => { const t = compressedTexture(k, N, N, 3); jobs[i].copyTo(t); if (i) jobs[i].free(); used.push(t); return t; });
-    const array = compressedTexture('bc7', N, N, 3, 3);   // (the way of terrain and atlas: a layer of an array, with its small levels)
+    const texs = kinds.map((k, i) => { const t = compressedTexture(k, N, N, 3, 0, family); jobs[i].copyTo(t); if (i) jobs[i].free(); used.push(t); return t; });
+    const array = compressedTexture('bc7', N, N, 3, 3, family);   // (the way of terrain and atlas: a layer of an array, with its small levels)
     jobs[0].copyTo(array, 1); jobs[0].free(); used.push(array);
     gl.bindVertexArray(vao); gl.useProgram(checker.p); gl.uniform1i(checker.u.uA, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -602,7 +782,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     return err === gl.NO_ERROR && got.every(([kind, worst, mean]) => worst <= 40 && mean <= (kind === 'array' ? 6 : 4));
   }
 
-  const enc = { ok: false, ready: null, start, has, stats };
+  const enc = { ok: false, ready: null, family, start, has, stats };
   enc.ready = (async () => {
     const all = [...Object.values(programs), checker, layerChecker];
     while (!all.every(compiled) && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 5));
