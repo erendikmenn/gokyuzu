@@ -6,26 +6,27 @@
 //     prey  a unit it goes for first (the escorted aircraft) · home { x, z } where it turns to when it leaves
 //     regen { x, z, r }   beaten, it flies there and is back in the round (the exercise's regeneration area)
 //   brain.skill(level)    from now on he flies like that · unit.pause s, unit.away craft: he lets go and opens the distance from it
-//   brain.mode   'join' | 'chase' | 'defend' | 'rest' | 'leave'   (tests, tools)
+//   brain.mode   'join' | 'chase' | 'defend' | 'rest' | 'lapse' | 'leave'   (tests, tools)
 import { Vector3 } from 'three';
 import { DEG, KT, clamp } from '../../util.js';
 import { geometry } from '../air/pilots.js';
 
 // react s behind what happens · g, breakG what he pulls in a chase, in a break · kt his fighting speed · wander deg his aim
 // strays · notice s until he sees somebody behind him · tire share of the g gone after 12 s of hard turning · lead how
-// well he cuts the corner, 0..1 · low m above the ground he does not go under (all e: set by tests/missions-tr-savas.test.mjs)
+// well he cuts the corner, 0..1 · low m above the ground he does not go under · slip s of hard turning between two mistakes,
+// lapse s how long one lasts (all e: set by tests/missions-tr-savas.test.mjs)
 export const LEVELS = {
-  ders: { react: 1.3, g: 3.3, breakG: 4.5, kt: 400, wander: 6, notice: 3, tire: 0.4, lead: 0.1, low: 1500 },     // a teacher who lets go of a good turn
-  kolay: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 1500 },
-  orta: { react: 0.95, g: 5, breakG: 5.4, kt: 415, wander: 4.5, notice: 1.7, tire: 0.32, lead: 0.42, low: 1300 },
-  zor: { react: 0.4, g: 7, breakG: 8.2, kt: 460, wander: 1.6, notice: 0.7, tire: 0.15, lead: 0.85, low: 900 },
+  ders: { react: 1.3, g: 3.3, breakG: 4.5, kt: 400, wander: 6, notice: 3, tire: 0.4, lead: 0.1, low: 1500, slip: 9, lapse: 2.5 },     // a teacher who lets go of a good turn
+  kolay: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 1500, slip: 9, lapse: 3 },
+  orta: { react: 0.87, g: 5.3, breakG: 5.8, kt: 422, wander: 4.5, notice: 1.5, tire: 0.29, lead: 0.42, low: 1300, slip: 17, lapse: 2.25 },
+  zor: { react: 0.5, g: 6.6, breakG: 7.6, kt: 450, wander: 2, notice: 0.8, tire: 0.17, lead: 0.75, low: 900, slip: 14, lapse: 2 },
 };
 const ease = (dt, t) => 1 - Math.exp(-dt / t);
 const los = new Vector3(), dir = new Vector3(), v = new Vector3(), gap = new Vector3(), A = { range: 0, off: 0, aspect: 0, closure: 0 }, B = { range: 0, off: 0, aspect: 0, closure: 0 };
 
 export function fighter(unit, enc, { level = 'orta', prey = null, home = null, regen = null } = {}) {
   let L = LEVELS[level]; const seen = new Vector3();
-  let target = null, fresh = true, think = 0, threat = null, alarm = 0, hard = 0, rest = 0, side = 1, last = -1, p1 = 0, p2 = 0;
+  let target = null, fresh = true, think = 0, threat = null, alarm = 0, hard = 0, rest = 0, slip = 0, lapse = 0, side = 1, last = -1, p1 = 0, p2 = 0;
 
   /** Somebody behind me, near enough to matter. */
   function danger(c) {
@@ -94,7 +95,7 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
   }
 
   const brain = (c, dt) => {
-    if (fresh || c.t < last) { fresh = false; p1 = c.random() * 6.3; p2 = c.random() * 6.3; side = c.random() < 0.5 ? -1 : 1; think = 0; threat = null; alarm = hard = rest = 0; target = null; unit.aim = null; seen.copy(c.vel); }
+    if (fresh || c.t < last) { fresh = false; p1 = c.random() * 6.3; p2 = c.random() * 6.3; side = c.random() < 0.5 ? -1 : 1; think = 0; threat = null; alarm = hard = rest = lapse = 0; slip = L.slip; target = null; unit.aim = null; seen.copy(c.vel); }
     last = c.t;
     const V = Math.max(60, c.vel.length());
 
@@ -129,6 +130,14 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
     if (threat) alarm += dt;
     hard = c.g > 3.5 ? Math.min(14, hard + dt) : Math.max(0, hard - 1.5 * dt);
     const tired = 1 - L.tire * clamp(hard / 12, 0, 1);
+
+    // his mistakes: now and then he lets go of a hard turn to look round, the oftener the less he has flown (not a teacher)
+    if (lapse > 0) {
+      lapse -= dt; brain.mode = 'lapse';
+      dir.copy(c.vel).multiplyScalar(1 / V); dir.y = clamp(dir.y, -0.12, 0.12);
+      go(c, 1.6, L.kt); return;
+    }
+    if (!unit.safe && c.g > 2.5 && (slip -= dt) <= 0) { lapse = L.lapse * (0.7 + 0.6 * c.random()); slip = L.slip * (0.6 + 0.8 * c.random()); }
 
     if (threat && alarm > L.notice) {   // break into him; too slow for it: nose down and gather speed
       brain.mode = 'defend';

@@ -5,7 +5,7 @@
 //   const e = createEncounter({ area: { x, z, r }, on: { held(by, who), left(who), back(who) } })
 //   const u = e.add({ id, side, craft, brain?, ward?, lives? })     craft: an aircraft of src/missions/systems/air or air.player
 //     safe: true   nobody can hold it (a teacher, a machine that is only watched)      idle: true   it holds nobody
-//   e.revive(u)  back in the round (the exercise's regeneration area)
+//   e.revive(u)  back in the round (the exercise's regeneration area)      e.ease(u, s)  s seconds taken off what anybody has on it
 //   e.step(dt)   u.held s (the longest anybody has it) · u.holder · u.holds s (what it has on its own quarry) · u.quarry · u.out
 import { clamp } from '../../util.js';
 import { geometry } from '../air/pilots.js';
@@ -44,6 +44,8 @@ export function createEncounter({ area = null, on = {}, rule = HOLD } = {}) {
     /** Out of the round: it leaves, and nobody can hold it any more. */
     retire(u) { u.out = true; u.held = u.holds = 0; u.holder = u.quarry = null; u.on.fill(0); for (const x of units) { x.on[u.index] = 0; if (x.quarry === u) { x.quarry = null; x.holds = 0; } } },
     revive(u) { u.out = false; u.came = false; u.outside = 0; u.free = rule.grace; if (on.back) on.back(u); },
+    /** Time won, not the lock broken: half a second of it always stays. */
+    ease(u, s) { for (const a of units) { const t = a.on[u.index] || 0; if (t > 0.5) a.on[u.index] = Math.max(0.5, t - s); } },
     step(dt) {
       if (!(dt > 0)) return;
       e.t += dt;

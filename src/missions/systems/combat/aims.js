@@ -11,7 +11,9 @@ import { clamp } from '../../util.js';
 
 /** The points of a clean fight: how little of it somebody sat behind the player. */
 const clean = (sys, sc) => Math.round((sc.clean ?? 300) * clamp(1 - sys.heldTime / 12, 0, 1));
-const cleanRow = (y, sc) => ['Temiz uçuş', `${Math.round(y.heldTime)} sn arkandaydılar`, clean(y, sc)];
+/** The opponents out of the way: the player's own locks count whole, a friend's or one who left by himself half. */
+const beaten = (y, sc, most) => Math.round((y.own + (y.beaten - y.own) / 2) * (sc.held ?? most));
+const cleanRow = (y, sc) => ['Temiz uçuş', y.heldTime < 0.5 ? 'hiç arkana geçemediler' : `${Math.round(y.heldTime)} sn arkandaydılar`, clean(y, sc)];
 
 /** One line of parts, their sum, and the end when the system says it is lost. */
 class Aim extends Objective {
@@ -31,7 +33,7 @@ class Chase extends Aim {
   look(y, sc) {
     if (this.fresh(y.beaten * 100 + y.hits)) this.progress = y.first ? `Sen ${y.beaten} · Kırmızı ${y.hits}` : `${y.beaten}/${y.foes}`;
     if (y.beaten < y.foes && !(y.over && y.beaten > y.hits)) return null;
-    return [[y.first ? 'Sayılar' : 'Rakipler', y.first ? `${y.beaten}–${y.hits}` : `${y.beaten} uçak ayrıldı`, y.beaten * (sc.held ?? 500)], cleanRow(y, sc)];
+    return [[y.first ? 'Sayılar' : 'Rakipler', y.first ? `${y.beaten}–${y.hits}, senin ${y.own}` : `${y.beaten} uçak, ${y.own} kilit senin`, beaten(y, sc, 500)], cleanRow(y, sc)];
   }
 }
 class Guard extends Aim {
@@ -39,8 +41,8 @@ class Guard extends Aim {
     const w = y.ward, k = w ? Math.floor(w.done * 20) * 5 : 0;
     if (this.fresh(k)) this.progress = `Rota %${k}`;
     if (!w || (w.done < 1 && y.beaten < y.foes)) return null;
-    return [['Keşif uçağı', w.unit.lives === w.lives ? 'hiç kilitlenmedi' : 'bir kez kilitlendi', Math.round((sc.ward ?? 600) * (w.unit.lives / w.lives))],
-      ['Rakipler', `${y.beaten} uçak ayrıldı`, y.beaten * (sc.held ?? 300)], cleanRow(y, sc)];
+    return [['Keşif uçağı', w.unit.lives === w.lives ? 'hiç kilitlenmedi' : 'bir kez kilitlendi', Math.round((sc.ward ?? 600) * (w.unit.lives / w.lives) * clamp(1.1 - y.wardHeld / 30, 0.3, 1))],
+      ['Rakipler', `${y.beaten} uçak, ${y.own} kilit senin`, beaten(y, sc, 300)], cleanRow(y, sc)];
   }
 }
 class Evade extends Aim {

@@ -20,7 +20,8 @@ import { geometry, route, wing, circle, slotOf } from '../air/pilots.js';
 import { setContacts } from '../../../avionics/nav.js';
 import { createSight } from './sight.js';
 
-const EDGE = 12;       // s the player may be outside the area
+const EDGE = 22;       // s the player may be outside the area: a gentle half turn at 370 kt takes 20
+const FLARE = 2;       // s a salvo of flares takes off a lock, once each time somebody is behind (a rule of the game, e)
 const APART = 11;      // s the other one keeps away after a round (e)
 const AGAIN = 10;      // s before the teacher comes again (e)
 const LOCKED = 0.8;    // s in a lock before getting out of it counts as shaken off (e)
@@ -34,17 +35,17 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   const C = mission.combat, area = C.area;
   const enc = createEncounter({ area, on: { held, left, back }, rule: { ...HOLD, ...C.rule } }), NEED = enc.rule.need;
   const contacts = [];
-  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null;
+  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false;
   const sound = () => env.sys.sound;
   const loop = (id, k, was) => { const q = Math.round(k * 20) / 20; if (q !== was && sound()?.loop) sound().loop(id, q); return q; };
   const play = (id, p) => { if (sound()?.play) sound().play(id, p); };
 
   const sys = {
-    enc, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, hits: 0, broken: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null,
+    enc, first: C.first || 0, time: 0, over: false, foes: 0, beaten: 0, own: 0, hits: 0, wardHeld: 0, broken: 0, nearest: 0, heldTime: 0, lost: null, focus: null, ward: null, shadow: null,
     reset() {
       const air = env.sys.air;
-      enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
-      entered = warned = locked = heard = false; outT = tick = farT = 0;
+      enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.own = sys.wardHeld = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
+      entered = warned = locked = heard = pressed = spent = false; outT = tick = farT = 0;
       me = enc.add({ id: 'player', side: 'tr', craft: air.player, player: true, lives: C.first ? 99 : C.lives || 1 });
       const pairs = []; teacher = null;
       for (const o of C.units) {
@@ -96,6 +97,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
           if (sys.beaten <= sys.hits) sys.lost = { text: sys.beaten === sys.hits ? 'Süre bitti: berabere' : 'Süre bitti: kırmızı kuvvet önde', code: 'time' };
         }
         if (me.held > 0) sys.heldTime += dt;
+        if (sys.ward && sys.ward.unit.held > 0) sys.wardHeld += dt;
         if (teacher) lesson();
         if (sys.shadow) watch(dt, p, sys.shadow);
         edge(dt, p);
@@ -105,6 +107,14 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       const q = phase === 'run' && boxed ? boxed : null;
       sight.box(camera, q ? q.craft.pos : null, q && q === me.quarry ? me.holds / NEED : 0);
       sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', me.held / NEED);
+    },
+    /** The flare key, on its way past: the turn breaks a lock, the flares give a moment more for it. */
+    control(inp) {
+      const f = !!inp.flare;
+      if (!me || me.held === 0) spent = false;
+      if (f && !pressed && !spent && me && me.held > LOCKED) { spent = true; enc.ease(me, FLARE); play('chaff'); say('Isı fişeği: 2 saniye kazandın', 'go'); }
+      pressed = f;
+      return inp;
     },
     finish() { quiet(); if (sight) sight.clear(); },
   };
@@ -145,6 +155,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   }
 
   function held(by, who) {
+    if (by && by.player) sys.own++;
     if (who.player) { locked = false; if (teacher) { by.pause = by.free = AGAIN; by.away = null; } }
     if (sys.first) {
       if (who.side === 'tr') {
