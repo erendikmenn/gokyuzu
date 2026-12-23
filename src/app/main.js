@@ -42,7 +42,7 @@ import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush, 
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
 import { lossPhase } from '../core/loss-context.js';
-import { goToMenu, guardUnload } from '../core/leave.js';
+import { goTo, goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
@@ -282,7 +282,7 @@ function loadChallenges() {
     if (state.mission || ffc || !state.flight || !set) return;
     ffc = m.createFreeFlightChallenges({
       state, scene, camera, hud, landing, touch: touchUI.active, aircraft: state.aircraftId, set,
-      leave: (url) => { state.leaving = true; clearResume(); location.href = url; },   // (no "leave the page?" prompt)
+      leave: (url) => { state.leaving = true; clearResume(); goTo(url); },   // (no "leave the page?" prompt)
       compile: (obj) => renderer.compileAsync(obj, camera, scene),
       canToggle: () => !state.paused && !state.helpVisible && !navMap.isOpen,
     });
@@ -389,7 +389,7 @@ async function start() {
       state, scene, camera, hud, input, audio, navRoute, landing, touch: touchUI.active, resetFlight, goToMenu, map,
       // where the player came from (telemetry `mission` brief): the menu / its daily card, a link, or "Görev olarak oyna"
       via: missionReq ? (['ff', 'next'].includes(params.get('from')) ? params.get('from') : 'link') : choice.mission && choice.mission.daily ? 'daily' : 'menu',
-      leave: (url) => { state.leaving = true; location.href = url; },
+      leave: (url) => { state.leaving = true; goTo(url); },
       snapshot: () => { renderer.render(scene, camera); return renderer.domElement; },   // share card image (same task as the render)
     });
   }

@@ -251,7 +251,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
       showGpuNotice(slow ? 'Ekran kartı yine uzun süre yanıt vermedi. Ağır başka program ya da sekme açıksa kapatıp yeniden deneyebilirsin.'
         : 'Tarayıcı oyunun görüntüsünü yine kapattı. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.', [
         ['Yeniden dene', () => location.replace(reloadUrl('low', SAFE_PR))],
-        ['Menüye dön', () => { location.href = location.pathname; }],
+        ['Menüye dön', () => location.replace(location.pathname)],
       ]);
     }
   }
@@ -275,7 +275,22 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   // (e.g. "Ana menü") browsers fire visibilitychange AFTER pagehide; re-saving there made the menu page resume the flight.
   let closing = false;
   addEventListener('pagehide', () => { closing = true; if (!failing) markSnapshotClosed(); });
-  addEventListener('pageshow', (e) => { if (e.persisted) { closing = false; markSnapshotAlive(); } });
+  // Phones and tablets: a page left by a link or the back button may be kept whole by the browser (core/leave.js: the game's own page
+  // changes are not). What it holds on the card goes at once; should the player come back, it starts anew, into the same flight.
+  const { kind } = detectDevice(), handheld = kind === 'phone' || kind === 'tablet';
+  let emptied = false;
+  addEventListener('pagehide', (e) => {
+    if (!e.persisted || !handheld || failing || !gl) return;
+    emptied = failing = true;
+    try { onHalt(); } catch (err) { console.error(err); }
+    try { gl.getExtension('WEBGL_lose_context')?.loseContext(); canvas.width = canvas.height = 1; } catch { /* gone already */ }
+  });
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    if (!emptied) { closing = false; markSnapshotAlive(); return; }
+    if (state.flight && state.readyAt) saveSnapshot(state, { alive: false, reason: 'gpu' });
+    if (state.t0) location.replace(reloadUrl((getQuality() || QUALITY.high).id, new URLSearchParams(location.search).get('pr'))); else location.reload();
+  });
   // a flight left in a background tab may be discarded by the browser: keep it resumable for longer
   document.addEventListener('visibilitychange', () => { before.visibility(document.hidden); if (!failing && !closing && state.flight && state.readyAt) saveSnapshot(state, { hidden: document.hidden }); });
 

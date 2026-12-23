@@ -24,13 +24,13 @@ const run = () => { const t = timers; timers = []; for (const f of t) f(); };
 let resuming = false;
 function page(quality, { hidden = false, readyAt = 1, t0 = 1 } = {}) {
   went = []; timers = []; beats = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
-  const canvas = { ...target(), width: 800, height: 600 };
-  const gl = new Proxy({ canvas, isContextLost: () => false, getExtension: () => null, getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
+  let lostBy = 0; const canvas = { ...target(), width: 800, height: 600 };
+  const gl = new Proxy({ canvas, isContextLost: () => false, getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext: () => { lostBy++; } } : null), getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
   const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => 1, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
   const state = { t0, readyAt, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist' }, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
   let halted = 0;
   createGpuGuard({ renderer, state, getQuality: () => resolveQuality(quality), resuming: () => resuming, onHalt: () => { halted++; } });
-  return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; } };
+  return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; }, get lostBy() { return lostBy; } };
 }
 const param = (k) => new URLSearchParams(went[0].split('?')[1]).get(k);
 
@@ -67,6 +67,15 @@ p = page('medium'); beat(); clock += 4000; beat(); clock += 200; p.canvas.fire('
 sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu.gpuCap');
 p = page('medium'); beat(); p.hide(true); clock += 60000; p.hide(false); clock += 1000; beat(); clock += 11000; for (let i = 0; i < 11; i++) beat(); p.canvas.fire('webglcontextlost'); run();
 assert.equal(getQualityCap().q, 'low', 'a clock that slept in the background is no standstill');
+
+// left by a link while the browser keeps the page for "back" (Safari, a tablet): the card is let go at once, and back again the same flight starts anew at the same quality
+sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu.gpuCap'); for (const k of ['pagehide', 'pageshow']) win.on[k]?.clear();
+p = page('medium'); clock += 60000; win.fire('pagehide', { persisted: false }); assert.deepEqual([p.lostBy, p.canvas.width, p.halted], [0, 800, 0], 'a page that is thrown away needs no help');
+for (const k of ['pagehide', 'pageshow']) win.on[k].clear();
+p = page('medium'); clock += 60000; win.fire('pagehide', { persisted: true }); assert.deepEqual([p.lostBy, p.canvas.width, p.halted, went.length], [1, 1, 1, 0]);
+p.canvas.fire('webglcontextlost'); run(); assert.equal(went.length, 0, 'our own loss is no failure'); assert.equal(getQualityCap(), null);
+clock += 3600000; win.fire('pageshow', { persisted: true }); assert.equal(went.length, 1); assert.equal(param('quality'), 'medium'); assert.equal(param('resume'), '1'); assert.ok(readResume(new URLSearchParams('resume=1')));
+for (const k of ['pagehide', 'pageshow']) win.on[k].clear();
 
 // again and again in the background within half an hour: lower after the third
 sessionStorage.removeItem('gokyuzu.gpuBehind'); const got = [];

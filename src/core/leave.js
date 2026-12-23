@@ -5,13 +5,20 @@ import { activeMap, rememberMap } from '../maps/index.js';
 
 let intentional = false;
 
+/**
+ * Every page change of the game's own (menu, next mission, a challenge flown as a mission) puts the new page in the place of the old one.
+ * With an entry in the history Safari also kept the whole old page for "back": its world, its context and everything on the card, under
+ * the next flight (Istanbul, tablet, low: the second flight's peak 2115 MB after 1418, tools/perf/page-change.mjs). iPads close the page or take
+ * its picture for less. "Back" from the menu leaves the game, as it does before the first flight.
+ */
+export function goTo(url) { intentional = true; location.replace(url); }
+
 export function goToMenu() {
-  intentional = true;
   clearResume();   // an intentional exit is never resumed as if the tab had crashed (src/core/gpu-resume.js)
   // the menu opens on the map just flown: a deep link (?mission=ist-…, a challenge link) chooses the map without the
   // menu's stored choice, and "Menü" used to come back to the San Francisco menu
   try { rememberMap(activeMap().id); } catch { /* ignore */ }
-  location.href = location.pathname;
+  goTo(location.pathname);
 }
 
 export function guardUnload(isFlying) {
