@@ -30,9 +30,9 @@ export const MISSIONS = [
     goal: 'Abide solunda kalsın: önünden 500–1.200 ft\'te düz geç, sonra tırmanarak ayrıl.',
     params: { dist: 12000, alt: 200, kt: 300 },
     build: (p) => {
-      // square to the monument's face, from the open sea over Morto Koyu; 170 m to its right: straight above it nobody sees it, neither
-      // from the cockpit nor from behind the aircraft
-      const hdg = 66, line = from(ABIDE, hdg + 90, 170), s = from(line, hdg + 180, p.dist);
+      // square to the monument's face, from the open sea over Morto Koyu; 300 m to its right: straight above it nobody
+      // sees it, and closer than this the F-16's panel hides it from the pilot in the last kilometre
+      const hdg = 66, line = from(ABIDE, hdg + 90, 300), s = from(line, hdg + 180, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [],
         objectives: [
