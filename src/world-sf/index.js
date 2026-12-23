@@ -82,6 +82,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     const near = (at, r) => !at || at.some(([ax, az]) => Math.hypot(ax - focus.x, az - focus.z) < r);
     for (const o of stand) {
       const x = o.userData && o.userData.prewarm ? o.userData : (o.parent && o.parent.userData) || {};
+      if (x.only && x.only !== map?.id) continue;   // (İstanbul's file serves the Türkiye map too: a few are that map's alone)
       // landmark variants of landmarks far from the spawn: compiled later, when the camera comes within 20 km
       if (x.prewarm === 'landmark' && !near(x.at, PREWARM_R)) { prewarmLater.push([o, x]); continue; }
       group.add(makeStandIn(o, x));

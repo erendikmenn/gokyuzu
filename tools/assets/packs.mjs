@@ -338,6 +338,14 @@ async function packPrewarm(m, sources) {
     // parked aircraft near LODs (airports_props.js loadAgentLod: the aircraft's <id>_lod.glb)
     for (const [id, on] of Object.entries(j.lods || {})) { const p = path.join(ROOT, 'assets', 'aircraft', id, `${id}_lod.glb`); if (on && fs.existsSync(p)) files.push([p, 'agent']); }
   }
+  // The Türkiye map takes this file from İstanbul's: what its own airports have besides (all of them load the parked aircraft's models) is
+  // in it too, marked with the map (index.js)
+  const tr = m === 'ist' ? path.join(mapDir('tr'), 'airports', 'manifest.json') : '';
+  if (tr && fs.existsSync(tr)) {
+    const j = JSON.parse(fs.readFileSync(tr, 'utf8')), own = JSON.parse(fs.readFileSync(man, 'utf8')).lods || {};
+    for (const f of Object.values(j.buildings || {})) { const p = path.join(mapDir('tr'), 'airports', f); if (fs.existsSync(p)) files.push([p, 'building', { only: 'tr' }]); }
+    for (const id of Object.keys(own)) { const p = path.join(ROOT, 'assets', 'aircraft', id, `${id}_lod.glb`); if (!own[id] && (j.lods || {})[id] !== false && fs.existsSync(p)) files.push([p, 'agent', { only: 'tr' }]); }
+  }
   const lmIndex = path.join(mapDir(m), 'landmarks', 'index.json');
   if (fs.existsSync(lmIndex)) {
     for (const l of JSON.parse(fs.readFileSync(lmIndex, 'utf8')).landmarks || []) {
@@ -399,7 +407,7 @@ async function packPrewarm(m, sources) {
         const nameRule = kind === 'landmark' ? ['_clip', '_blend', '_emit', '_glass', '_cable'].filter(r => name.includes(r)).join('') : '';
         // The three tower shaders have different height ranges and only 15 Temmuz shades its panels.
         const tower = kind === 'landmark' && name.endsWith('_tower_bridgeled') ? name.split('_')[1] : '';
-        const sig = [kind, JSON.stringify(extra), nameRule, tower, slots, mat.getAlphaMode(), mat.getDoubleSided(), mat.listExtensions().map((e) => e.extensionName).sort().join('+'),
+        const sig = [kind, JSON.stringify({ ...extra, only: undefined }), nameRule, tower, slots, mat.getAlphaMode(), mat.getDoubleSided(), mat.listExtensions().map((e) => e.extensionName).sort().join('+'),
           sems.map((sm) => { const a = prim.getAttribute(sm); return a ? `${sm}:${a.getType()}:${a.getComponentType()}:${a.getNormalized()}` : sm; }).join(',')].join('|');
         if (seen.has(sig)) {
           const n = seen.get(sig);
@@ -441,8 +449,9 @@ async function packPrewarm(m, sources) {
   await doc.transform(dedupP({ propertyTypes: [PT.TEXTURE, PT.ACCESSOR] }), prune({ keepAttributes: true, keepSolidTextures: true }));
   root.getAsset().generator = 'gokyuzu tools/assets/packs.mjs (shader pre-warm stand-ins)';
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, Buffer.from(await io.writeBinary(doc)));
-  fs.writeFileSync(stamp, JSON.stringify({ key, stand: count, note: 'tools/assets/packs.mjs (not loaded by the game)' }, null, 1));
+  for (const [f, data] of [[out, Buffer.from(await io.writeBinary(doc))], [stamp, JSON.stringify({ key, stand: count, note: 'tools/assets/packs.mjs (not loaded by the game)' }, null, 1)]]) {
+    fs.writeFileSync(`${f}.part`, data); fs.renameSync(`${f}.part`, f);   // (other copies of the game may hold the old file by a link)
+  }
   console.log(`[${m}] prewarm ${count} material stand-ins, ${(fs.statSync(out).size / 1024).toFixed(0)} KB (${rel(out)})`);
   return { prewarm: 'packs/prewarm.glb' };
 }
