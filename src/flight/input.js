@@ -287,14 +287,14 @@ export function createInput(target = globalThis.window) {
     const pressed = (i) => btn(i).pressed;
     const edge = (i) => pressed(i) && !gpPrev[i];
 
-    // throttle: triggers (analog) and right stick Y; the AB detent needs the trigger released and pulled again
+    // throttle: triggers (analog) and right stick Y; the AB detent needs them released and moved again
     const rt = btn(GP.RT).value || 0, lt = btn(GP.LT).value || 0;
     const thr = rt - lt - ax(3);
-    if (detent != null && Math.abs(state.throttle - detent) < 1e-6) {
-      if (gpTriggerIdle && rt > 0.2) abArmed = true;
-      if (gpTriggerIdle && lt > 0.2) milArmed = true;
-    }
-    gpTriggerIdle = rt < 0.1 && lt < 0.1 && Math.abs(ax(3)) < 0.1;
+    const at = detent != null && Math.abs(state.throttle - detent) < 1e-6;
+    if (at && gpTriggerIdle) { if (thr > 0.2) abArmed = true; else if (thr < -0.2) milArmed = true; }
+    // new again once let go below 0.1; used up when it has passed the detent, or when it is what brings the lever there. (A slow pull stands between
+    // 0.1 and 0.2 for some frames: that alone does not use it up.)
+    if (Math.max(rt, lt, Math.abs(ax(3))) < 0.1) gpTriggerIdle = true; else if (!at || Math.abs(thr) > 0.2) gpTriggerIdle = false;
     if (Math.abs(thr) > 0.05) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * 1.5 * dt);
 
     for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { if (padActions) fire(action); lastKind = 'pad'; }
