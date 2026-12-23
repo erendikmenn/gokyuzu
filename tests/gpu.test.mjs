@@ -54,12 +54,24 @@ const cases = [
   ['Intel Arc iGPU (Core Ultra)', { ua: WIN, gpu: 'ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated-fast'],
   ['Intel UHD 620', { ua: WIN, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
   ['Radeon 610M', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon 610M (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
+  // an iPhone with "Request Desktop Website" says it is a Mac, like an iPad: the screen tells them apart, upright or on its side
+  ['iPhone asking for desktop pages', { ua: SAFARI_MAC, platform: 'MacIntel', maxTouchPoints: 5, gpu: 'Apple GPU', screenW: 393, screenH: 852 }, 'phone'],
+  ['iPhone asking for desktop pages, on its side', { ua: SAFARI_MAC, platform: 'MacIntel', maxTouchPoints: 5, gpu: 'Apple GPU', screenW: 956, screenH: 440 }, 'phone'],
+  ['the smallest iPad stays a tablet', { ua: SAFARI_MAC, platform: 'MacIntel', maxTouchPoints: 5, gpu: 'Apple GPU', screenW: 744, screenH: 1133 }, 'tablet'],
+  // the marks as drivers write them (page logs, Nov and Dec 2026)
+  ['Radeon (TM) Graphics, a space before the mark', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon (TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
+  ['Radeon™ Graphics', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon™ Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
+  ['Radeon (TM) RX 580', { ua: WIN, gpu: 'ANGLE (AMD, Radeon (TM) RX 580 Series (0x000067DF) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],
+  ['Radeon(TM) RX 6550M', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon(TM) RX 6550M (0x0000743F) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],
+  ['RadeonT 660M', { ua: WIN, gpu: 'ANGLE (AMD, AMD RadeonT 660M (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated-fast'],
+  ['Radeon(TM) R4 Graphics', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon(TM) R4 Graphics (0x000098E4) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
 ];
 for (const [name, input, want] of cases) {
   const d = classifyDevice(input);
   const got = d.kind === 'desktop' ? `desktop/${d.tier}` : d.kind;
   check(`device class: ${name}`, got === want, got);
 }
+check('the card keeps the name the driver gave (reports, advice)', classifyDevice({ ua: WIN, gpu: 'AMD Radeon™ Graphics' }).gpu === 'AMD Radeon™ Graphics');
 
 // ---- presets with device caps -------------------------------------------------------------------------------------
 const ipad = classifyDevice(cases[0][1]), mac = classifyDevice(cases[1][1]), phone = classifyDevice(cases[3][1]);
