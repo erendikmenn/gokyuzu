@@ -292,6 +292,7 @@ ${NIGHT_SKY_DITHER}
   // only where it is wanted (useBank); missions switch it off at runtime (setFogBank). Other maps (src/maps/index.js) have none
   const bank = ctx.map && !ctx.map.fogBank || !useBank ? null : createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });   // ground map loads after start
   let bankGroundRequested = !bank;
+  let viewer = null;   // the camera of the last update (the shadow cascades' schedule)
   if (bank) scene.add(bank.mesh);
 
   const farGrows = longView && !q.has('far');
@@ -331,13 +332,14 @@ ${NIGHT_SKY_DITHER}
     get quality() { return quality; },
     /** Right before the frame is drawn (main.js): shadow-map cascades for this frame. */
     beforeRender() {
-      shadowEco.beforeRender();
+      shadowEco.beforeRender(viewer);
     },
     shadowEco,
     /** Show/hide the Golden Gate fog bank (also removes the in-fog visibility effect). */
     setFogBank(on) { if (bank) bank.mesh.visible = !!on; },
     get fogBankEnabled() { return !!bank && bank.mesh.visible; },
     update(dt, camera) {
+      viewer = camera;
       if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
