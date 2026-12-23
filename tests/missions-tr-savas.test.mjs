@@ -3,7 +3,7 @@
 // late, pulls less than the aircraft can; it shares no code with the pilots it meets. Prints the win rates.
 // Then every mission is flown from start to end, on many days, through its own system and objectives.
 // Run: node tests/missions-tr-savas.test.mjs [--n 100] [--part tek|cift|gorev]   (the parts do not need each other)
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { setContacts, ownContacts, traffic } from '../src/avionics/nav.js';
 import { createAir } from '../src/missions/systems/air/index.js';
 import { createEncounter, HOLD } from '../src/missions/systems/combat/encounter.js';
@@ -147,10 +147,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   if (!PART || PART === 'gorev') {
     {   // a salvo of flares gives two seconds and breaks nothing
-      const c = (id, z) => ({ id, alive: true, pos: new Vector3(0, 3000, z), vel: new Vector3(0, 0, -200) }), e = createEncounter();
+      const c = (id, z) => ({ id, alive: true, pos: new Vector3(0, 3000, z), vel: new Vector3(0, 0, -200), quat: new Quaternion() }), e = createEncounter();
       const me = e.add({ id: 'player', side: 'tr', craft: c('a', 0), player: true }), he = e.add({ id: 'r', side: 'gr', craft: c('b', 900) });
       he.on[me.index] = 4; e.ease(me, 2); const once = he.on[me.index]; e.ease(me, 2); e.ease(me, 2);
       check('flares take two seconds off a lock and never break it', once === 2 && he.on[me.index] === 0.5, `${once} ${he.on[me.index]}`);
+      const f = createEncounter({ area: { x: 0, z: 0, r: 5000 } }), you = f.add({ id: 'player', side: 'tr', craft: c('p', 60000), player: true }), it = f.add({ id: 'r', side: 'gr', craft: c('q', 0) });
+      f.step(0.1); it.craft.pos.z = 6000; for (let i = 0; i < 600; i++) f.step(0.1); const early = it.out;
+      you.craft.pos.z = 0; f.step(0.1); for (let i = 0; i < 80; i++) f.step(0.1);
+      check('an opponent outside the area is gone only once the player has been in it', !early && it.out);
+      const h = createEncounter(), I = h.add({ id: 'player', side: 'tr', craft: c('p', 900), player: true }), B = h.add({ id: 'r', side: 'red', craft: c('q', 0) }); h.retire(B); h.revive(B);
+      let t = 0; while (!B.held && t < 60) { h.step(0.1); t += 0.1; } const wait = t;
+      B.held = 0; I.on.fill(0); h.revive(B); I.craft.pos.x = 9000; t = 0; while (B.free > 0 && t < 60) { h.step(0.1); t += 0.1; }
+      check('one who came back is not held by somebody who waited behind him', wait > 24 && wait < 33 && t < 7, `${wait.toFixed(1)} ${t.toFixed(1)}`);
       setContacts([]); const own = ownContacts() && traffic(0).length === 0; setContacts(null);
       check('a mission with nobody left in the air has an empty receiver, free flight its made-up traffic', own && !ownContacts() && traffic(0).length > 0);
     }

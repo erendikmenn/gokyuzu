@@ -18,7 +18,7 @@ const LESSON = [{ level: 'ders', tail: 34 }, { level: 'ders', tail: 34 }, { leve
 
 export const MISSIONS = [
   {
-    id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Kalkıştan önlemeye',
+    id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 5, level: 1, teaches: 'Kalkıştan önlemeye',
     brief: 'Çiğli\'den iki F-16\'yla kalkıyorsunuz. Batıda iki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasına geç, beş saniye orada kal, ayrılsın.',
     goal: 'Tırman, görev sahasına git, iki rakibi de kilitle ya da sahadan çıkar.',
     params: { level: 'kolay', alt: 4900, brg: 300 },
@@ -41,7 +41,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.level === 'orta' ? 'rakipler daha usta' : 'rakipler sakin'),
   },
   {
-    id: 'tr-ege-it-dalasi', title: 'Ege: it dalaşı', aircraft: 'f16', minutes: 3, level: 2, teaches: 'Arkaya geçmek ve orada kalmak',
+    id: 'tr-ege-it-dalasi', title: 'Ege: it dalaşı', aircraft: 'f16', livery: 'gri', minutes: 3, level: 2, teaches: 'Arkaya geçmek ve orada kalmak',
     brief: 'İkiye iki, görev sahasının ortasında. Karşındakiler işini bilir. Kuyruğunda beş saniye kalan turu kazanır; aynısı sana da yapılır.',
     goal: 'İki rakibi de beş saniye arkadan tut ya da sahadan çıkar.',
     params: { level: 'orta', gap: 14000, hdg: 290, alt: 5200 },
@@ -64,7 +64,7 @@ export const MISSIONS = [
     dailyNote: (p) => ({ kolay: 'rakipler sakin', orta: 'rakipler usta', zor: 'biri çok usta' })[p.level],
   },
   {
-    id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Başkasını korumak',
+    id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Başkasını korumak',
     brief: 'Bir F-4 fotoğraf rotasında, dümdüz uçmak zorunda. Üç F-16 arkasına geçmek istiyor: ikisi hemen, üçüncüsü sonradan. Arkalarına geçersen onu bırakıp seninle uğraşırlar.',
     goal: 'F-4 rotasını bitirene kadar önleyenleri ondan uzak tut.',
     params: { level: 'orta', dir: 20, side: 1, gap: 17000 },
@@ -89,8 +89,8 @@ export const MISSIONS = [
     dailyNote: (p) => (p.side > 0 ? 'sağdan geliyorlar' : 'soldan geliyorlar'),
   },
   {
-    id: 'tr-kilitten-kurtul', title: 'Kilitten kurtulma dersi', aircraft: 'f16', minutes: 2, level: 1, teaches: 'İkazı duymak, sert dönmek',
-    brief: 'Anadolu Kartalı\'ndan önce son ders. Öğretmenin arkanda, seni radarıyla kilitleyecek. Kilit sesini duyunca gazı aç, yana yat, sert çek. Isı fişeği iki saniye kazandırır, kilidi dönüş kırar.',
+    id: 'tr-kilitten-kurtul', title: 'Kilitten kurtulma dersi', aircraft: 'f16', livery: 'gri', minutes: 2, level: 1, teaches: 'İkazı duymak, sert dönmek',
+    brief: 'Anadolu Kartalı\'ndan önce son ders. Öğretmenin arkanda, seni radarıyla kilitleyecek. Kilit sesini duyunca gazı aç, yana yat, sert çek. Fişek tuşu radarı şaşırtır, zaman kazandırır; kilidi dönüş kırar.',
     goal: 'Beş kilidi kır. Sekiz saniye kilitte kalırsan bir hakkın gider.',
     params: { hdg: 20, side: 1, last: 'orta' },
     build: (p) => {
@@ -107,7 +107,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.last === 'orta' ? 'son kilit daha sıkı' : 'öğretmen sakin'),
   },
   {
-    id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Teke tek it dalaşı',
+    id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Teke tek it dalaşı',
     brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Karşından kırmızı kuvvetin F-16\'sı geliyor. Arkasında beş saniye kalan sayıyı alır; yakalanan yeniden doğuş bölgesine gidip döner.',
     goal: 'Kırmızıdan önce iki sayı al. Süre dolunca önde olan kazanır.',
     params: { level: 'orta', gap: 12000, hdg: 40 },
@@ -125,7 +125,7 @@ export const MISSIONS = [
     dailyNote: (p) => ({ kolay: 'rakip acemi', orta: 'rakip usta', zor: 'rakip çok usta' })[p.level],
   },
   {
-    id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
+    id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
     brief: 'Tatbikatta iki mavi, iki kırmızı F-16 karşılaşıyor. Yakalanan yeniden doğuş bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
     goal: 'Takım olarak önce üç sayı alın. Süre dolunca önde olan kazanır.',
     params: { level: 'orta', n: 2, gap: 15000, hdg: 130 },
@@ -144,7 +144,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.n > 2 ? 'kırmızılar üç uçak' : ''),
   },
   {
-    id: 'tr-alcak-hedef', title: 'Alçak hedef avı', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Alçaktan geleni bulmak',
+    id: 'tr-alcak-hedef', title: 'Alçak hedef avı', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Alçaktan geleni bulmak',
     brief: 'Tatbikatın son günü. Üç hedef uçağı doğudan, ovanın yalnız 90 metre üstünden Konya\'ya geliyor. Üstlerinden dal, arkalarına yerleş, beş saniye kal.',
     goal: 'Üç hedefi de şehre varmadan yakala. Aşağı bakarken yere dikkat et.',
     params: { a: [112, 138, 90], d: [33000, 47000, 63000] },
@@ -163,7 +163,7 @@ export const MISSIONS = [
     daily: (r) => { const t = 106 + Math.round(r() * 18), s = r() < 0.5 ? 1 : -1; return { a: [t, t + (s > 0 ? 25 : -20), t - (s > 0 ? 20 : -25)], d: [32000 + Math.round(r() * 3000), 46000 + Math.round(r() * 4000), 62000 + Math.round(r() * 4000)] }; },
   },
   {
-    id: 'tr-iha', title: 'Kontrolden çıkan İHA', aircraft: 'f16', minutes: 4, level: 1, teaches: 'Yavaş uçanın yanında kalmak',
+    id: 'tr-iha', title: 'Kontrolden çıkan İHA', aircraft: 'f16', livery: 'gri', minutes: 4, level: 1, teaches: 'Yavaş uçanın yanında kalmak',
     brief: 'Karadeniz\'den gelen bir insansız uçak kıyıyı geçti, kimse onu yönetmiyor. Merzifon\'dan kalktın. Senden çok yavaş: gazı kıs, etrafında daire çiz. Boş araziye inene kadar yanından ayrılma.',
     goal: 'Yakınından geçip ne olduğuna bak, sonra düşene kadar 3 km içinde kal.',
     params: { side: 1, brg: 0 },
@@ -180,6 +180,6 @@ export const MISSIONS = [
       };
     },
     daily: (r) => ({ side: r() < 0.5 ? 1 : -1, brg: Math.round(r() * 50 - 25) }),
-    dailyNote: (p) => (p.side > 0 ? 'sağ önünde' : 'sol önünde'),
+    dailyNote: (p) => (p.side > 0 ? 'sola kayıyor' : 'sağa kayıyor'),
   },
 ];

@@ -106,8 +106,8 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
         if (d < regen.r) { enc.revive(unit); think = 0; threat = target = null; alarm = hard = rest = 0; return; }
         dir.set(dx / d, clamp((5200 - c.pos.y) / 6000, -0.15, 0.15), dz / d); go(c, 4, 480, false); return;
       }
-      const h = home || (enc.area ? { x: 2 * c.pos.x - enc.area.x, z: 2 * c.pos.z - enc.area.z } : null);
-      if (h) dir.set(h.x - c.pos.x, 0, h.z - c.pos.z).normalize(); else dir.copy(c.vel).setY(0).normalize();
+      if (home) dir.set(home.x - c.pos.x, 0, home.z - c.pos.z); else if (enc.area) dir.set(c.pos.x - enc.area.x, 0, c.pos.z - enc.area.z); else dir.copy(c.vel).setY(0);
+      dir.normalize();
       dir.y = 0.06;
       go(c, 4, 480, false);
       return;

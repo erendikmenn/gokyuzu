@@ -68,7 +68,7 @@ class Shadow extends Aim {
     if (this.fresh(Math.round(s.k * 20) + (s.known ? 100 : 0))) this.progress = !s.known ? 'Yakınından geç, ne olduğuna bak' : s.k > 0 ? `İniyor: %${Math.round(s.k * 20) * 5}` : 'Yanından ayrılma';
     if (!s.down) return null;
     const share = clamp(s.near / Math.max(1, s.t), 0, 1);
-    return [['İzleme', `sürenin %${Math.round(share * 100)}'inde yanındaydın`, Math.round((sc.near ?? 1200) * clamp((share - 0.4) / 0.55, 0, 1))], ['Teşhis', s.known ? `${Math.round(s.closest)} m'den baktın` : 'yakından bakmadın', s.known ? sc.known ?? 500 : 0]];
+    return [['İzleme', `yanındaydın: %${Math.round(share * 100)}`, Math.round((sc.near ?? 1200) * clamp((share - 0.4) / 0.55, 0, 1))], ['Teşhis', s.known ? `${Math.round(s.closest)} m'den baktın` : 'yakından bakmadın', s.known ? sc.known ?? 500 : 0]];
   }
 }
 export const objectives = { chase: Chase, guard: Guard, evade: Evade, stop: Stop, shadow: Shadow };
