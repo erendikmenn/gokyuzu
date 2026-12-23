@@ -77,10 +77,11 @@ class Lining:
     def roof_line(self, xs, ys, d):
         return np.array([self.roof(x, y, d) for x, y in zip(xs, ys)])
 
-    def edge(self, name, a, b, off, d, n=14):
+    def edge(self, name, a, b, off, d, n=14, clear=False):
         """Points along the edge a -> b (corners of the window as drawn in shape.py), `off` metres outside the opening and `d` above the
-        lining, measured into the room."""
+        lining, measured into the room. clear: above its highest spots, not above its mean."""
         fr = self.panes[name]
+        n, stations = (4 * n - 3 if clear else n), n
         a, b = np.array(a, float), np.array(b, float)
         e = unit(b - a)
         out = np.array([e[1], -e[0]])
@@ -92,6 +93,9 @@ class Lining:
         way = np.abs(fr.w.axis) if fr.w.kind == 'front' else fr.w.axis
         flat = o + way * (((fr.p0 - o) @ fr.n) / (way @ fr.n))[:, None]
         h = fr.height(self.tree, flat, -S.LINING_RIM)
+        if clear:
+            h = np.array([h[max(4 * i - 5, 0):4 * i + 6].min() for i in range(stations)])
+            flat, n = flat[::4], stations
         k = np.exp(-.5 * (np.subtract.outer(np.arange(n), np.arange(n)) / 1.2) ** 2)       # (smoothed: the lining is faceted)
         h = (k / k.sum(1, keepdims=True)) @ h
         return flat + fr.n * (h - d)[:, None]
@@ -134,17 +138,34 @@ def window_posts(t, L):
 
 
 def defog(t, L, tag, side):
-    """Slotted air outlet along the upper edge of the windshield."""
+    """Moulded air outlet along the upper edge of the windshield: a cove from the glass up to a raised band with a row of slots. The lining
+    is uneven there (a corner of the cut skin lies 5 mm from the glass), so every edge of the moulding is a smooth curve over its highest spot."""
     n = 26
-    row = lambda o, d: L.edge('W1' + tag, S.WIN_W1[3], S.WIN_W1[2], o, d, n)
-    look = W(3.05, 0, 3.6) - row(.05, .004)[n // 2]
-    t.ribbon('seal', row(.036, .001), row(.040, .0075), look)
-    t.ribbon('graphite', row(.040, .0075), row(.078, .0075), look)
-    t.ribbon('charcoal', row(.078, .0075), row(.082, .001), look)
-    lo, hi = row(.047, .0082), row(.070, .0082)
-    at = lambda P, u: np.array([np.interp(u, np.arange(n), P[:, k]) for k in range(3)])
-    for u in np.arange(1.0, n - 2.0, .62):
-        t.face('gap', [at(lo, u), at(lo, u + .26), at(hi, u + .26), at(hi, u)], look)
+    u = np.linspace(-1, 1, n)
+    row = lambda o, d, clear=False: L.edge('W1' + tag, S.WIN_W1[3], S.WIN_W1[2], o, d, n, clear)
+    lo, hi = row(.036, 0), row(.080, 0)
+    out = np.cross(lo[-1] - lo[0], hi[n // 2] - lo[n // 2])
+    out = unit(out if out @ (W(3.05, 0, 3.6) - lo[n // 2]) > 0 else -out)
+
+    def mould(o, d):
+        q = row(o, 0, True)
+        curve = np.stack([np.polyval(np.polyfit(u, q[:, k], 3), u) for k in range(3)], 1)
+        high = float(((q - curve) @ out)[2:-2].max())
+        print('fittings: outlet %s, %.0f mm from the glass: raised %.1f mm' % (tag, 1000 * o, 1000 * high))
+        return curve + out * (max(high, 0) + d)
+    offs = (.010, .016, .023, .031, .036, .080, .084)
+    lo, hi = mould(.036, .0085), mould(.080, .0085)
+    rows = [row(.010, -.006), mould(.016, .003), mould(.023, .003), lo - out * .0035 + (lo - hi) * .08, lo, hi, row(.084, -.006)]
+    for c, p, q in zip(('charcoal', 'graphite', 'graphite', 'edge', 'graphite', 'charcoal'), rows, rows[1:]):
+        t.ribbon(c, p, q, out)
+    floor = [row(o, -.010) for o in offs]
+    for k, way in ((0, -1), (n - 1, 1)):                       # (its ends)
+        for p, q, e, f in zip(rows, rows[1:], floor, floor[1:]):
+            t.face('charcoal', [p[k], q[k], f[k], e[k]], unit(lo[-1] - lo[0]) * way)
+    at = lambda x, v, d: np.array([np.interp(x, np.arange(n), (lo + (hi - lo) * v)[:, k]) for k in range(3)]) + out * d
+    for x in np.arange(1.0, n - 2.0, .62):
+        t.face('gap', [at(x, .16, .0014), at(x + .30, .16, .0014), at(x + .30, .84, .0014), at(x, .84, .0014)], out)
+        t.face('trim', [at(x + .30, .16, .0014), at(x + .345, .16, .0014), at(x + .345, .84, .0014), at(x + .30, .84, .0014)], out)
 
 
 def ceiling(t, L):
