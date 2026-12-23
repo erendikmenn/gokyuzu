@@ -17,7 +17,10 @@
 //                          { id, type, paint, wing: true, side?: 1 | -1, gap? }],     the player's wingman: beside him, or behind him
 //                          on the runway when the mission starts there       of: '<id>', slot: { … }: beside another aircraft
 //                   scene: (random, k) => ({ name, cast, steps }), dice?     instead: drawn anew for attempt k (steps.js, air-duty)
-//                   refuel: true }                                  the free flight's tanker (src/refuel/) may be called
+//                   refuel: true, home?: { x, z, y, name } }        the free flight's tanker (src/refuel/) may be called; home: where he goes
+//                                                                   back to (without it: where he started)
+//   air.radio(event, d) → true: it is said and written (src/missions/systems/sound/radio-lines.js), false: whoever tells it writes it
+//   air.later(s, event, d, text, on)  the same in s seconds; on() false by then: nothing.  air.contact(at): what the control centre sees of it
 //   What the player has to do with them: steps.js.
 import { Vector3, Quaternion } from 'three';
 import { Craft } from './craft.js';
@@ -27,7 +30,7 @@ import { objectives, objectiveMax } from './steps.js';
 import { slotOf, takeoff, wing } from './pilots.js';
 import { createGaze } from './gaze.js';
 import { setContacts } from '../../../avionics/nav.js';
-import { DEG, KT, dirOf } from '../../util.js';
+import { DEG, FT, KT, bearing, dirOf } from '../../util.js';
 
 export { TYPES, objectives, objectiveMax };
 
@@ -128,16 +131,25 @@ export function touches(c, p, d) {
 /** The aircraft a mission's text names, and what they mean to the player. Without pictures: the tests fly this. */
 export function createAlert(air, { mission, env, say = null }) {
   const A = mission.air || {}, tones = createTones(env), contacts = [], home = new Vector3();
-  let bell = -1, siren = false, lifted = false, tick = 0, wake = 0, runs = 0;
+  let bell = -1, siren = false, lifted = false, tick = 0, wake = 0, runs = 0, told = false; const soon = [];
   const dice = A.dice || Math.random;      // (the daily watch brings its own: the same for everybody, attempt by attempt)
   Object.assign(air, tones, {
     scene: null, crash: false, random: () => dice(),
     /** The bell, then the siren of the base; it fades as the player leaves. */
     look() {},      // (the view turns to an aircraft beside us: gaze.js, only where there is a camera)
-    alarm() { tones.play('alarm-bell'); bell = 0.3; },
+    alarm() {
+      tones.play('alarm-bell'); bell = 0.3;
+      air.later(1, 'alarm'); air.later(4.5, 'takeoff', null, '', () => air.player.onGround);      // (the tower clears whoever is still there)
+    },
+    home, heard: null,
+    radio(event, d = null) { if (air.heard) air.heard(event, d); return !!env.sys.sound?.radio?.(event, d || undefined); },
+    later(t, event, d = null, text = '', on = null) { soon.push({ t, event, d, text, on }); },
+    /** Once a flight: where it is, how far and how high, as it is at that moment. at: { x, y, z } */
+    contact(at, after = 1.5) { if (told) return; told = true; air.later(after, 'contact-look', at, 'contact'); },
     enter(st) {
-      air.scene = A.scene ? A.scene(dice, runs++) : null; air.crash = false; bell = -1; siren = lifted = false; tick = wake = 0; tones.tone('alarm-siren', 0); tones.quiet();
+      air.scene = A.scene ? A.scene(dice, runs++) : null; air.crash = told = false; soon.length = 0; bell = -1; siren = lifted = false; tick = wake = 0; tones.tone('alarm-siren', 0); tones.quiet();
       home.set(st.x, st.altitude ?? env.groundAt?.(st.x, st.z) ?? 0, st.z);
+      if (A.home) home.set(A.home.x, A.home.y, A.home.z);
       contacts.length = 0;
       for (const o of [...(A.cast || []), ...((air.scene && air.scene.cast) || [])]) {
         const c = o.wing ? beside(o, st) : air.spawn({ ...o, brain: crew(o, air, { groundAt: env.groundAt, on: said }) });
@@ -153,6 +165,13 @@ export function createAlert(air, { mission, env, say = null }) {
         if (lifted && d > 3000) siren = false;
       }
       const p = air.player; wake -= dt;
+      for (let i = 0; i < soon.length; i++) {
+        const w = soon[i]; if ((w.t -= dt) > 0) continue;
+        soon.splice(i--, 1); if (w.on && !w.on()) continue;
+        if (w.text !== 'contact') { if (!air.radio(w.event, w.d) && w.text && say) say(w.text, 'info'); continue; }
+        const at = w.d, brg = (bearing(p.pos.x, p.pos.z, at.x, at.z) + 360) % 360, km = Math.hypot(at.x - p.pos.x, at.z - p.pos.z) / 1000, ft = at.y / FT;
+        if (!air.radio(w.event, { brg, km, ft }) && say) say(`BHM: tanımsız uçak, ${String(Math.round(brg / 10) * 10 || 360).padStart(3, '0')}°, ${Math.round(km)} km, ${(Math.round(ft / 1000) * 1000).toLocaleString('tr-TR')} ft`, 'info');
+      }
       for (const c of air.crafts) {
         if (!c.alive) continue;
         const d = c.pos.distanceTo(p.pos);
@@ -174,7 +193,7 @@ export function createAlert(air, { mission, env, say = null }) {
     const lead = o.of ? air.find(o.of) : p, place = wing(lead, o.slot || slotOf('route', side > 0 ? 1 : 0, p, TYPES[o.type], o.gap ?? 40), { delay: 0.7, close: 95 });      // (he hurries: nobody likes to wait for him)
     if (st.altitude != null) return air.spawn({ ...o, x: o.x ?? st.x - fx * 60 - fz * side * 70, z: o.z ?? st.z - fz * 60 + fx * side * 70, y: o.y ?? st.altitude, hdg: o.hdg ?? h / DEG, kt: o.kt ?? st.speed / KT, brain: place });
     const x = st.x - fx * 27 - fz * side * 14, z = st.z - fz * 27 + fx * side * 14, hdg = h / DEG;
-    const off = takeoff((c) => { if (p.onGround || !lifted && p.pos.y - home.y < 8) return false; tones.play('wing-takeoff', c.pos); return true; }, place, { hdg });
+    const off = takeoff((c) => { if (p.onGround || !lifted && p.pos.y - home.y < 8) return false; tones.play('wing-takeoff', c.pos); air.later(2, 'wing-up'); return true; }, place, { hdg });
     const brain = (c, dt, s) => { off(c, dt, s); brain.gap = off.up ? place.gap : c.pos.distanceTo(p.pos); };
     brain.gap = 1e9;
     return air.spawn({ ...o, x, z, hdg, ground: env.groundAt?.(x, z) ?? home.y, brain });
