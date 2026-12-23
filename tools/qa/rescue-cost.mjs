@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // What the pictures of a rescue mission cost a frame: the same still frame with and without them, in one page, by the wall clock
 // (render, then readPixels waits for the card), short bursts in a random order, paired.
-//   node tools/qa/rescue-cost.mjs http://127.0.0.1:5203/ [mission …] [--quality medium] [--size 1600x900] [--rounds 24] [--split 1]
+//   node tools/qa/rescue-cost.mjs http://127.0.0.1:5203/ [mission …] [--quality medium] [--size 1600x900] [--rounds 24] [--split 1] [--phone 1]
+// --phone 1: a telephone on its side (844x390 at 2x, touch).
 // --shots <dir>: a picture of each place as well; --sun -12: at that height of the sun (night).
 // --split 1: one line for each of their meshes, from the first and the last place (what the frame saves without it).
 import { mkdirSync } from 'node:fs';
@@ -10,13 +11,13 @@ import { newSilentPage } from './silent-page.mjs';
 import { MISSIONS } from '../../src/missions/tr/rescue.js';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args.splice(i, 2)[1]; };
-const quality = opt('quality', 'medium'), [W, H] = opt('size', '1600x900').split('x').map(Number), rounds = Number(opt('rounds', 24)), split = !!opt('split', ''), shots = opt('shots', ''), sun = opt('sun', ''), [base, ...only] = args;
+const quality = opt('quality', 'medium'), [W, H] = opt('size', '1600x900').split('x').map(Number), rounds = Number(opt('rounds', 24)), split = !!opt('split', ''), phone = !!opt('phone', ''), shots = opt('shots', ''), sun = opt('sun', ''), [base, ...only] = args;
 /** Where to look from: [distance m, height m over the place] */
 const FROM = [['yanında', 90, 45], ['içinde', 30, 60], ['1,5 km', 1500, 260]];
 if (shots) mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 for (const m of MISSIONS.filter((x) => !only.length || only.some((q) => x.id.includes(q)))) {
-  const page = await newSilentPage(browser, { viewport: { width: W, height: H } });
+  const page = await newSilentPage(browser, phone ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: W, height: H } });
   // (a mission brings its own sun: another one goes in where it is read)
   if (sun) await page.route(/\/src\/missions\/tr\/rescue\.js/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: `${await a.text()}\nfor (const m of MISSIONS) { const b = m.build; m.build = (p) => { const x = b(p); x.sun = { ...x.sun, el: ${Number(sun)} }; return x; }; }` }); });
   await page.goto(new URL(`index.html?map=tr&mission=${m.id}&telemetry=0&look=cinema&quality=${quality}`, base).href, { waitUntil: 'load' });
