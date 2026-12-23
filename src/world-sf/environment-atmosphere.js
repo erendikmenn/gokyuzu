@@ -289,7 +289,8 @@ export const dayAirGLSL = (haze, G = DAY_GRADE) => /* glsl */`
  * this needs every opaque part to write depth (city_trees.js prepareTreeMaterial). groundDepth: the log depth of a grazing triangle's edge can come out past 1, where the sky would take the pixel.
  */
 export const GROUND_LAST = nearFirst(), GROUND_ORDER = GROUND_LAST ? 1000 : -1001, SKY_ORDER = GROUND_ORDER + 1;
-export const groundPass = (m) => { if (GROUND_LAST) m.depthFunc = THREE.LessDepth; return m; };
+export const groundRule = { on: GROUND_LAST };   // (environment.js: not on the node path, where the sky and the ground keep the old order)
+export const groundPass = (m) => { if (groundRule.on) m.depthFunc = THREE.LessDepth; return m; };
 export const groundDepth = (glsl) => glsl.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
   #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
     gl_FragDepth = min(gl_FragDepth, 0.9999998);

@@ -487,10 +487,10 @@ const PLAY_DELAY_WEBKIT = 3;
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const def = await loadAircraftDefinition(id);
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
-  // change to AA or depth. Don't delay the flight for it.
-  if (rendererKind === 'webgl' && maskMode === null && nearFirst() && hardwareD3D11(detectDevice())) {
+  // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
+  if (rendererKind === 'webgl' && maskMode === null && hardwareD3D11(detectDevice()) && (nearFirst() || /GeForce|Radeon/i.test(detectDevice().gpu))) {
     import('../core/deck-mask.js').then(({installDeckMask}) => {
-      if (!state.deckMask && !state.halted) state.deckMask = installDeckMask(renderer, state, false);
+      if (!state.deckMask && !state.halted) state.deckMask = installDeckMask(renderer, state, false, !nearFirst());
     }).catch(() => {});   // an optional optimisation, normal draw order still works
   }
   // the livery package downloads with the model (a failed one: the standard paint, the flight goes on)
