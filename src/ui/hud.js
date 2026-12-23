@@ -754,8 +754,8 @@ export function createHUD(container) {
     ctx.beginPath(); ctx.moveTo(0, -R + 3); ctx.lineTo(-8, -R + 16); ctx.lineTo(8, -R + 16); ctx.closePath();
     const bankLim = category === 'airliner' ? 35 : category === 'helicopter' ? 45 : 80;
     fill(ctx, Math.abs(att.roll) > bankLim ? C.caution : C.fg);
-    // slip/skid brick
-    const slip = clamp(-att.beta * 1.6, -14, 14);
+    // slip/skid brick: on the side of the pedal that takes the slip away (sideslip + = the wind from the right), as on the flight decks' displays
+    const slip = clamp(att.beta * 1.6, -14, 14);
     ctx.beginPath(); ctx.roundRect(-9 + slip, -R + 19, 18, 5, 1.5);
     fill(ctx, C.fg);
     ctx.restore();
