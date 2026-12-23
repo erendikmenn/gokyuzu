@@ -1,0 +1,3 @@
+// What the pilot does for the objectives the mission systems bring (src/missions/systems/*): formation, interception, lock, water, smoke …
+// addSystems(pilot) puts a handler per objective type into pilot.more. Filled as the systems arrive.
+export function addSystems(P) { void P; }
