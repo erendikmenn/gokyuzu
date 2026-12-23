@@ -1,7 +1,7 @@
 // Scenery, routes and landings on the Türkiye map (src/missions/tr/routes.js), each flown from "Başla" to the result card by
 // the real flight models over the real ground (tests/tr-mission-flight.mjs): by a good pilot, by a beginner (late hands,
 // swaying), in every variation that changes the way. One mission: node tests/missions-tr-rota.test.mjs kopru
-import { missing, trWorld, flyMission, brief, pathPilot, landPilot, liftOff, ENDS, RUNWAYS } from './tr-mission-flight.mjs';
+import { missing, trWorld, flyMission, brief, pathPilot, smoothWay, landPilot, liftOff, ENDS, RUNWAYS } from './tr-mission-flight.mjs';
 
 if (missing) { console.log(`SKIP missions-tr-rota: ${missing}`); process.exit(0); }
 const { missionById, buildMission, BRIDGES, useRunways } = await import('../src/missions/tr/catalog.js');
@@ -31,6 +31,10 @@ await part('kopru', async () => {
     const r = await flyMission('tr-1915-kopru', { world, params: { south }, pilot: pathPilot(P, { kt: 300, ...hands, weave: hands.weave ? 60 : 0, up: 60 }), secs: 200 });
     check(`1915 Köprüsü, ${south ? 'southbound' : 'northbound'}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 10 && m.limit > r.result.time * 1.5, brief(r));
   }
+  // far beside both frames, still between the towers: the points are gone, the mission is not
+  const hdg = b.axis + 90, side = (d, y) => beyond(beyond(b, hdg, d, y), b.axis, 700, y);
+  const r = await flyMission('tr-1915-kopru', { world, params: { south: true }, pilot: pathPilot([beyond(b, hdg, -7000, 45), side(-4200, 40), side(700, 40), side(1500, 200), side(9000, 1500)], { kt: 300, up: 60 }), secs: 200 });
+  check('1915 Köprüsü: 700 m beside the frames, but under the deck: finished, one star', r.result.ok && r.result.stars === 1, brief(r));
 });
 
 /** The ground under a gate: a square frame or a ring, with its tolerance, 100 m to both sides of its plane. */
@@ -69,20 +73,25 @@ await part('nemrut', async () => {
     const r = await flyMission('tr-nemrut', { world, params: { dir }, secs: 620, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
     check(`Nemrut, ${dir}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
+  // near enough but too low for the circle to begin: the message line says so
+  const e = end('LTCP 04'), st = {}, steer = pathPilot([{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1300), beyond(n, headingTo(n, e), 5000, 2210)], { kt: 400, ab: true, up: 40, look: 900 });
+  const r = await flyMission('tr-nemrut', { world, secs: 260, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
+  check('Nemrut: too low for the circle, and the player is told', r.says.some((t) => /Tur 7\.500 ft'in üstünde başlar/.test(t)) && !r.says.some((t) => /Tur başladı/.test(t)), r.says.join(' | '));
 });
 
 // 35 · down and up the Çakıt valley
 await part('toros', async () => {
   const world = trWorld();
   for (const up of [false, true]) {
-    const params = { up }, plan = (await flyMission('tr-toros', { world, params, secs: 0, pilot() {} })).plan.mission, o = plan.objectives[0], free = o.gates.map((g) => Math.round(g.y - g.hh - o.tol - under(world, g, g.hw + o.tol, headingTo({ x: g.from[0], z: g.from[1] }, g))));
+    const params = { up }, plan = (await flyMission('tr-toros', { world, params, secs: 0, pilot() {} })).plan.mission, o = plan.objectives[0], free = o.gates.map((g) => Math.round(g.y - g.hh - 30 - under(world, g, g.hw + 30, headingTo({ x: g.from[0], z: g.from[1] }, g))));
     check(`Toros, ${up ? 'up' : 'down'}: every gate stands clear of the slopes`, Math.min(...free) >= 25, `${free.join(' ')} m under the frames`);
     const legs = [{ x: plan.start.x, z: plan.start.z, y: plan.start.alt }, ...o.gates].slice(0, -1).map((a, i) => { const b = o.gates[i], hdg = headingTo(a, b), L = Math.hypot(b.x - a.x, b.z - a.z); let w = Infinity; for (let s = 0; s <= L; s += 50) { const q = beyond(a, hdg, s); w = Math.min(w, a.y + (b.y - a.y) * s / L - under(world, q, 400, hdg)); } return Math.round(w); });
     check(`Toros, ${up ? 'up' : 'down'}: the straight way from gate to gate is open, 400 m to both sides`, Math.min(...legs) > 35, `${legs.join(' ')} m`);
     for (const [who, hands] of Object.entries(HANDS)) {
       const P = [{ x: plan.start.x, z: plan.start.z, y: plan.start.alt }, ...o.gates]; P.push(beyond(P.at(-1), headingTo(P.at(-2), P.at(-1)), 4000, P.at(-1).y + 100));
-      const r = await flyMission('tr-toros', { world, params, pilot: pathPilot(P, { kt: who === 'good' ? 350 : 340, up: 60, down: 40, look: who === 'good' ? 450 : 900, maxBank: who === 'good' ? 65 : 50, ...hands }), secs: 340 });
-      check(`Toros, ${up ? 'up' : 'down'}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 40 && plan.limit > r.result.time * 1.4, brief(r));
+      const r = await flyMission('tr-toros', { world, params, pilot: who === 'good' ? pathPilot(smoothWay(P), { kt: 350, up: 60, down: 40, look: 350, maxBank: 65, hold: 1.2 }) : pathPilot(P, { kt: 340, up: 60, down: 40, look: 900, maxBank: 50, ...hands }), secs: 340 });
+      check(`Toros, ${up ? 'up' : 'down'}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars >= 2 : r.result.stars < 3) &&   // (the third star asks for more than this pilot has: tools/missions/ flies for it)
+        r.low.free > 40 && plan.limit > r.result.time * 1.4, brief(r));
     }
   }
 });
@@ -151,13 +160,19 @@ await part('erzurum', async () => {
   const world = trWorld({ fields: ['LTCE'] });
   for (const [rw, windFrom] of [['26R', 230], ['08L', 90]]) {
     check(`Erzurum ${rw}: the glide path is free`, pathFree(world, end(`LTCE ${rw}`), 12000) > 15, `${pathFree(world, end(`LTCE ${rw}`), 12000)} m`);
-    for (const [who, hands] of [['good', {}], ['late', LATE]]) {
+    for (const [who, hands] of [['good', {}], ['late', { ...LATE, weave: 18 }]]) {   // (22 m of weave leaves a runway 45 m wide)
       const r = await byHand('tr-erzurum-kar', world, { rw, windFrom, windKt: 8 }, hands), m = buildMission('tr-erzurum-kar');
-      check(`Erzurum ${rw}, ${who}`, r.result.ok && r.result.stars >= (who === 'good' ? 2 : 1) && m.limit > r.result.time * 1.4, brief(r));
+      check(`Erzurum ${rw}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars === 3 : r.result.stars < 3) && m.limit > r.result.time * 1.4, brief(r));
     }
   }
 });
 
+// a landing is the player's: with nobody at the controls it is not won (the assisted flight lands by itself, so these two are `manual`)
+for (const [name, id, field] of [['rize', 'tr-rize-ruzgar', 'LTFO'], ['erzurum', 'tr-erzurum-kar', 'LTCE']]) await part(name, async () => {
+  const world = trWorld({ fields: [field] }), won = [];
+  for (const day of [null, '20261226', '20270115']) { const r = await flyMission(id, { world, day, secs: 380, pilot() {} }); if (r.result?.ok) won.push(`${day || 'default'} ${brief(r)}`); }
+  check(`${id}: nobody touches the controls, nobody wins`, !won.length, won.join('; '));
+});
 await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air and falling snow', m.air.haze > 100 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
 
 // 39 · İstanbul to Ankara on the autopilot's route

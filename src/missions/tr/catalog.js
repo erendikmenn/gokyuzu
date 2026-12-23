@@ -62,11 +62,16 @@ function order(cycle) {
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   return ids;
 }
-export function dailyMissionId(day = istanbulDay()) {
-  const d = parseDay(day) || istanbulDay();
-  const own = MISSIONS.find((m) => m.on && m.on.includes(d.slice(4)));
-  if (own) return own.id;
-  const n = pool.length, i = dayIndex(d), cycle = Math.floor(i / n), o = order(cycle);
+/** The memorial day's own flight, else null (day: index from DAY0). */
+const ownFlight = (i) => { const md = new Date(DAY0 + i * 86400e3).toISOString().slice(5, 10).replace('-', ''); return MISSIONS.find((m) => m.on && m.on.includes(md))?.id ?? null; };
+function inOrder(i) {
+  const n = pool.length, cycle = Math.floor(i / n), o = order(cycle);
   if (n > 2 && o[0] === order(cycle - 1)[n - 1]) [o[0], o[1]] = [o[1], o[0]];   // never the same one two days running
   return o[((i % n) + n) % n];
+}
+/** Its turn falls beside the memorial day it belongs to: it changes places with the day after. */
+const beside = (i) => { const id = inOrder(i); return id === ownFlight(i - 1) || id === ownFlight(i + 1); };
+export function dailyMissionId(day = istanbulDay()) {
+  const i = dayIndex(parseDay(day) || istanbulDay());
+  return ownFlight(i) ?? (beside(i) ? inOrder(i + 1) : beside(i - 1) ? inOrder(i - 1) : inOrder(i));
 }

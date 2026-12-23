@@ -23,9 +23,9 @@ const inbound = (p, hdg, d, alt, kt) => { const s = back(p, hdg, d); return { x:
 export const MISSIONS = [
   {
     id: 'tr-orman-yangini', title: 'Muğla\'da orman yangını', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak askıda su alma, hat boyunca atış',
-    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Depoda 2.500 litre su var. Halkalardan alçak geç, suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, hortum depoyu yeniden doldursun.',
+    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, depodaki 2.500 litre suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, hortum depoyu doldursun.',
     goal: 'Üç atışta yangını kontrol altına al.',
-    params: { windKt: 8, windFromDeg: 225 },
+    params: { windKt: 8, windFromDeg: 205 },
     build: (p) => {
       const a = from(FIRE, FIRE.up + 90, 1900);
       return {
@@ -45,7 +45,7 @@ export const MISSIONS = [
         stars: [1000, 2000, 2450],
       };
     },
-    daily: (r) => ({ windKt: 6 + Math.round(r() * 4), windFromDeg: 205 + Math.round(r() * 5) * 10, seed: 1 + Math.floor(r() * 900) }),
+    daily: (r) => ({ windKt: 6 + Math.round(r() * 4), windFromDeg: 185 + Math.round(r() * 4) * 10, seed: 1 + Math.floor(r() * 900) }),
     dailyNote: (p) => `Deniz meltemi ${p.windKt} kt`,
   },
   {
@@ -54,9 +54,9 @@ export const MISSIONS = [
     goal: 'Kazazedeyi bul, vinçle al, Dalaman\'a götür.',
     params: { brg: 205, off: 420, windKt: 8, windFromDeg: 300 },
     build: (p) => {
-      const datum = { x: -7400, z: 484400 }, man = from(datum, p.brg, p.off);
+      const datum = { x: -7500, z: 483000 }, man = from(datum, p.brg, p.off);
       return {
-        start: inbound(datum, 205, 3600, 150, 90),
+        start: inbound(datum, 205, 2600, 150, 90),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 32, az: 235 }, sky: 'Öğleden sonra',
         systems: ['rescue', 'sound'],
         rescue: { base: 7000, help: true, scene: { kind: 'sea', ...man, y: 0 } },
@@ -66,7 +66,7 @@ export const MISSIONS = [
           { type: 'deliver', ...APRON.dalaman, r: 35, label: 'Dalaman apronuna in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 400, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 350, perSec: 3, landing: 4 },
         stars: [1000, 2250, 2560],
       };
     },
@@ -75,23 +75,23 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
-    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada havanın yoğunluğu deniz kıyısındakinin yaklaşık yüzde 70\'i: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
+    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal; sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
     build: (p) => {
       const man = { x: 572260, z: 243860, y: 3339.8 }, hdg = heading({ x: 575600, z: 243000 }, man);
       return {
-        start: inbound(man, hdg, 3300, 3330, 70),
+        start: inbound(man, hdg, 1700, 3410, 65),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 30, az: 150 }, sky: 'Sabah',
         air: { snowLine: 1700 },                                             // (white from 2,400 m up)
         systems: ['rescue', 'sound'], sounds: ['whistle'],
         rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man } },
         objectives: [
           { type: 'hoist', ...man, r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde dur', inMsg: 'İçeride! Tekir\'e in' },
-          { type: 'deliver', ...TEKIR, r: 30, label: 'Tekir Yaylası\'na in' },
+          { type: 'deliver', ...TEKIR, r: 30, open: true, label: 'Tekir Yaylası\'na in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 360, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 340, perSec: 3, landing: 4 },
         stars: [1000, 2100, 2300],
       };
     },
@@ -104,9 +104,9 @@ export const MISSIONS = [
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
     build: (p) => {
-      const pad = { x: 1269838, z: 163155, y: 2213.6 }, hdg = heading({ x: 1267600, z: 160300 }, pad);
+      const pad = { x: 1266076, z: 161244, y: 1949.8 }, hdg = heading(APRON.van, pad);
       return {
-        start: inbound(pad, hdg, 2800, 2330, 85),
+        start: inbound(pad, hdg, 2100, 2080, 85),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt, oatDevC: -9 }, sun: { el: 26, az: 140 }, sky: 'Kar sonrası açık sabah',
         air: { haze: 1.3, snowLine: 500 },                                    // (all the east white: the line lies 950 m higher there, terrain-material.js)
         systems: ['rescue', 'sound'],
@@ -116,7 +116,7 @@ export const MISSIONS = [
           { type: 'deliver', ...APRON.van, r: 35, label: 'Ambulansın yanına in' },
         ],
         limit: 660,
-        score: { base: 1000, par: 420, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 320, perSec: 3, landing: 4 },
         stars: [1000, 2200, 2480],
       };
     },
@@ -131,7 +131,7 @@ export const MISSIONS = [
     build: (p) => {
       const datum = { x: 326800, z: 320400 }, man = from(datum, p.brg, p.off), pad = from(man, p.windFromDeg + 90, 26), hdg = 60;
       return {
-        start: inbound(datum, hdg, 3800, 1130, 100),
+        start: inbound(datum, hdg, 2200, 1130, 95),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 28, az: 245 }, sky: 'Öğleden sonra',
         systems: ['rescue', 'sound'],
         rescue: { base: 7000, help: true, scene: { kind: 'plain', ...man, y: 1003.2 } },
@@ -141,7 +141,7 @@ export const MISSIONS = [
           { type: 'deliver', ...APRON.konya, r: 35, label: 'Konya apronuna in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 380, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 360, perSec: 3, landing: 4 },
         stars: [1000, 2300, 2680],
       };
     },

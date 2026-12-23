@@ -21,6 +21,7 @@ export function createFire(o) {
   const s = new Float32Array(n), v = new Float32Array(n), wet = new Float32Array(n), v0 = new Float32Array(n), rough = new Float32Array(n);
   const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n);
   let total0 = 1, slopeK = 1, windK = 0, t = 0, peak = 1;
+  const feed = 0.6 + 0.1 * (o.windKt || 0) * KT;                          // the wind feeds the flames, whichever way it blows: 1 at 8 kt, twice that at 27 (estimate)
 
   const uOf = (i) => (i + 0.5) * CELL - HALF;
   const place = (i) => {
@@ -62,11 +63,11 @@ export function createFire(o) {
         if (wet[i] > 0) wet[i] = Math.max(0, wet[i] - dt / 180);
         const near = Math.max(i ? s[i - 1] : 0, i < n - 1 ? s[i + 1] : 0);
         if (s[i] > 0.02) {
-          s[i] = clamp(s[i] + dt * s[i] * (1 - s[i]) * 0.003 * rough[i] * (1 - Math.min(1, wet[i] * 1.6)), 0, 1);
+          s[i] = clamp(s[i] + dt * s[i] * (1 - s[i]) * 0.003 * feed * rough[i] * (1 - Math.min(1, wet[i] * 1.6)), 0, 1);
           v[i] += climb * rough[i] * s[i] * dt;
           place(i);
         } else if (near > 0.7 && wet[i] < 0.12) {                          // the neighbour sets it alight: slowly, sideways
-          s[i] += dt * 0.00035 * near;
+          s[i] += dt * 0.00035 * feed * near;
           if (s[i] > 0.02) { v[i] = Math.max(v[i], (i && s[i - 1] > 0.5 ? v[i - 1] : v[Math.min(n - 1, i + 1)]) - 6); place(i); }
         } else s[i] = 0;
       }
