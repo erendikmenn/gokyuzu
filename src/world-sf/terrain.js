@@ -324,7 +324,7 @@ export async function createTerrain(ctx) {
   object.add(ring);
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
-  // full: its program is not prewarmed then and compiles at that moment.)
+  // full: linkTileMeshes() links its programs before that.)
   const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
     ? createTerrainBatch({
       renderer, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
@@ -655,6 +655,32 @@ export async function createTerrain(ctx) {
     loadedSet.add(n);
   }
 
+  // A tile that finds no array layer or no geometry slot becomes a mesh (above): two programs of their own, linked in the
+  // frame that first drew one (0.25 s each on a fast Mac, 0.9 s with a busy GPU). Linked ahead instead, off the main
+  // thread, once half the pool or the atlas is in use; never drawn and never disposed (that would release the programs).
+  let tileMeshes = null;
+  function linkTileMeshes() {
+    if (!tileMeshes) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+      g.setAttribute('parentY', new THREE.BufferAttribute(new Float32Array(3), 1));
+      g.setAttribute('sunVis', new THREE.BufferAttribute(new Uint8Array(3), 1, true));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
+      const one = () => ({ value: new THREE.Vector4(1, 1, 0, 0) });
+      tileMeshes = [{ uImg: { value: emptyTex } }, { uImgArr: { value: batch.anyArray() }, uImgLayer: { value: 0 } }].map((img) => {
+        const m = new THREE.Mesh(g, createTerrainMaterial(shared, { ...img, uImgXform: one(), uTile: one(), uMorph: { value: 1 } }));
+        m.receiveShadow = true;
+        return m;
+      });
+    }
+    for (const m of tileMeshes) ctx.precompile(m);
+  }
+  const wantTileMeshes = () => {
+    if (tileMeshes || !batch || !ctx.playable || !ctx.precompile || !renderer.extensions?.has('KHR_parallel_shader_compile')) return false;
+    const s = batch.stats();
+    return s.layers > qual.maxTex / 2 || s.slots > batch.slots / 2;
+  };
+
   function unloadNode(n) {
     loadedSet.delete(n);
     if (n.bslot >= 0) { batch.freeGeometry(n.bslot); n.bslot = -1; n.bimg = null; }
@@ -873,7 +899,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.pump = Math.max(prof.pump, t2 - t); t = t2;
     processBuilt(omni ? 12 : 3 * rate, omni ? 16 : Math.round(2 * rate));
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
-    if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); }   // (trim: imagery chunks beyond a lowered budget)
+    if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); if (wantTileMeshes()) linkTileMeshes(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
     shared.uTime.value += dt;
     if (shared.uSfAnchor) setAnchor(shared.uSfAnchor.value, cam.position.x, cam.position.z);
@@ -1030,7 +1056,7 @@ export async function createTerrain(ctx) {
         for (const n of [...loadedSet]) if (n.imageLevel > cut) unloadNode(n);
         for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); n.bitmap = null; n.state = UNLOADED; }
       }
-      if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); }
+      if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); if (tileMeshes) { for (const m of tileMeshes) applyWaterDefine(m.material); linkTileMeshes(); } }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);
       if (batch) { batch.setAniso(Math.min(qual.aniso, maxAniso)); batch.trim(); }
     },
