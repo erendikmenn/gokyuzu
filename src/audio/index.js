@@ -1307,7 +1307,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (typeof flight.on === 'function') {
         try {
           flight.on('autopilot', (e) => {
-            if (inst !== I || I.flightRef !== flight || !e) return;
+            if (inst !== I || I.flightRef !== flight || !e || e.refused) return;
             if (e.on) stopApDisc(I);
             // pilot push / autoland rollout hand-over (the crew presses the take-over pb) = intentional
             else apDisconnect(I, !(e.reason === 'pilot' || e.reason === 'rollout'));
