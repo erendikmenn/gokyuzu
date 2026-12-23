@@ -26,9 +26,8 @@ export class Pass extends Objective {
     this.half = def.half ?? 150; this.maxRoll = def.maxRoll ?? 20;
     // a tribute (`soft`): what to correct is said on the way, but who came past with a wing down or a little beside the line has
     // paid his respects; nobody is sent round again for it
-    this.wide = this.half * (def.soft ? 2 : 1); this.bank = def.soft ? 45 : this.maxRoll; this.top = def.hmax + (def.soft ? 250 : 0);
+    this.wide = def.wide ?? this.half * (def.soft ? 2 : 1); this.bank = def.soft ? 45 : this.maxRoll; this.top = def.hmax + (def.soft ? 250 : 0);
     if (def.guide) this.gates = def.guide.map((g) => ({ ...g, nx: this.n.dx, nz: this.n.dz }));
-    if (def.due != null && env.sys && env.sys.show) env.sys.show.over = this;   // (its time on the end card)
   }
   start() { super.start(); this.word = -1; this.time = null; this.side = 0; this.index = 0; this.aim(); }
   aim() { const g = (this.gates && this.gates[this.index]) || this.def; this.target.x = g.x; this.target.y = g.y; this.target.z = g.z; }
@@ -72,7 +71,7 @@ export class Pass extends Objective {
 }
 
 export class Rock extends Objective {
-  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y, z: def.z }; this.n = def.n ?? 2; this.deg = def.deg ?? 15; }
+  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 60, z: def.z }; this.n = def.n ?? 2; this.deg = def.deg ?? 15; }   // (the pointer above what is greeted, not on it)
   start() { super.start(); this.side = 0; this.k = 0; this.was = false; this.progress = `0/${this.n}`; }
   update(s) {
     const d = this.def, off = Math.hypot(s.x - d.x, s.z - d.z), near = off <= d.r && !s.onGround;
@@ -119,7 +118,7 @@ export class Figure extends Objective {
     // where the next turn is announced: two seconds before it begins
     this.turns = CUES.map(([leg, text]) => { let j = 0, k = 0; for (let i = 1; i < P.length; i++) if (P[i].k !== P[i - 1].k && ++k === leg) { j = i; break; } return { j: Math.max(0, j - 14), text }; });
     if (env.sys && env.sys.show) env.sys.show.figure = this;   // (its smoke: index.js)
-    this.flown = new Float32Array(1200); this.target = { x: 0, y: def.y, z: 0 }; this.showDv = true;
+    this.flown = new Float32Array(2200); this.target = { x: 0, y: def.y, z: 0 }; this.showDv = true;
   }
   start() { super.start(); this.restart(); this.shape = null; }
   restart() { this.i = 0; this.index = 0; this.count = 0; this.cue = 0; this.lost = 0; this.told = 5; this.drawing = false; this.progress = ''; this.aim(); }
@@ -144,7 +143,7 @@ export class Figure extends Objective {
     if (!this.lost) this.told = 5;
     // what was drawn, on the heart's own axes
     const rx = s.x - this.def.x, rz = s.z - this.def.z, x = rz * this.ax.dx - rx * this.ax.dz, y = rx * this.ax.dx + rz * this.ax.dz, F = this.flown, c = this.count;
-    if (!c || Math.hypot(x - F[2 * c - 2], y - F[2 * c - 1]) > 40) { if (c < 600) { F[2 * c] = x; F[2 * c + 1] = y; this.count++; } }
+    if (!c || Math.hypot(x - F[2 * c - 2], y - F[2 * c - 1]) > 40) { if (c < 1100) { F[2 * c] = x; F[2 * c + 1] = y; this.count++; } }
     while (this.cue < this.turns.length && this.i >= this.turns[this.cue].j) this.say(this.turns[this.cue++].text);
     while (this.index < this.gates.length - 1 && this.i >= this.gates[this.index].j - 1) { this.index++; this.aim(); this.progress = `%${Math.round(this.i / last * 100)}`; }
     if (this.i < last - 1) return;

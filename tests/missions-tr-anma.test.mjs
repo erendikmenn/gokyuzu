@@ -111,10 +111,16 @@ for (const [who, hands] of Object.entries(HANDS)) {
 // the heart is steep for a first try: a pad's soft middle, a late hand, and one who never banks past 35° all bring it to an end
 await part('tr-bogaza-kalp', async () => {
   const id = 'tr-bogaza-kalp', soft = (v) => Math.sign(v) * (0.35 * Math.abs(v) + 0.65 * Math.abs(v) ** 3);   // (src/flight/input.js)
-  for (const [who, hands, pad, least] of [['a pad', {}, true, 3], ['a pad, late and coarse', { lag: 0.7, weave: 150, drift: 30, maxBank: 58 }, true, 1], ['35° of bank and no more', { maxBank: 35 }, false, 1]]) {
+  for (const [who, hands, pad, least] of [['a practised hand', {}, false, 3], ['a pad', {}, true, 3], ['a pad, late and coarse', { lag: 0.7, weave: 150, drift: 30, maxBank: 58 }, true, 1], ['35° of bank and no more', { maxBank: 35 }, false, 1]]) {
     const fly = PILOTS[id](buildMission(id), hands);
-    const r = await flyMission(id, { world, secs: 430, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (pad) { inp.pitch = soft(inp.pitch); inp.roll = soft(inp.roll); } } });
-    check(`${id}, ${who}`, r.result.ok && r.result.stars >= least, seen(r));
+    let gap = 0;   // m from the aircraft to the last smoke while it draws
+    const r = await flyMission(id, { world, secs: 430, pilot: (f, inp, rt, t) => {
+      fly(f, inp, rt, t);
+      const o = rt.objectives[0], q = o.env.sys.show.trail, k = 12 * (q.count - 1), a = q.mesh.geometry.attributes.position.array, m = q.mesh.position;
+      if (q.count && o.status === 'active' && o.drawing) gap = Math.hypot(f.position.x - m.x - (a[k] + a[k + 3]) / 2, f.position.z - m.z - (a[k + 2] + a[k + 5]) / 2);
+      if (pad) { inp.pitch = soft(inp.pitch); inp.roll = soft(inp.roll); }
+    } });
+    check(`${id}, ${who}: brought to an end, the smoke all the way`, r.result.ok && r.result.stars >= least && gap < 80, `${gap.toFixed(0)} m · ${seen(r)}`);
   }
 });
 
