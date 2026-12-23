@@ -163,7 +163,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   }
   // Long tasks (Chromium): work outside the frame loop (garbage collection, workers' messages, decode callbacks, the browser's
   // own). Their entries arrive after the frame they delayed, so an unexplained long frame waits for the next one (settle()).
-  const TASKS = 8, tasks = new Float64Array(TASKS * 2);
+  const TASKS = 64, tasks = new Float64Array(TASKS * 2);   // (a freeze of seconds can hold dozens)
   let taskAt = 0, hasTasks = false, pending = null;   // pending: the grid (jc, fzc) the waiting frame goes to
   const observe = (type, options, each) => {
     try {
@@ -323,7 +323,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
    * frame's interval counts from here, so a hitch right after the map closes is measured, and the time under the map
    * is not (nothing happens when no flight interval is running).
    */
-  function carry(ts) { part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; } }   // (gb: the frame before is not this one)
+  function carry(ts) { part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; prevCompile = prevUpload = false; } }   // (gb: the frame before is not this one)
   /** hb fields of the minute (then the minute's counters start again). */
   function minute() {
     settle();

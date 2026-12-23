@@ -403,7 +403,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `hs` `hr` `hg` | flight frames: grids of simulate ms (frame start → render start, frames with a simulation step), render-submit ms (`renderer.render` on the main thread), GPU ms (timer query; absent without the extension) |
     | | `sm` `rm` | mean simulate / render-submit ms (2 decimals) |
     | | `j50` `j100` | flight frames ≥ 50 / ≥ 100 ms (< 1 s) |
-    | | `fz` `fzm` `fzc` | freezes: flight intervals of 1–60 s (in no other grid; longer = a sleeping computer), the longest as 1 / 2 / 5 / 10 s, their causes in the order of `jc` (since 24 Dec 2026) |
+    | | `fz` `fzm` `fzc` | freezes: flight intervals of 1–60 s (in no other grid; longer = a sleeping computer), the longest as 1 / 2 / 5 / 10 s, their causes in the order of `jc` (since 24 Dec 2026; compile / upload = the frame before did one, which need not explain seconds) |
     | | `sc` `sl` | flight frames / late ones (> 1.35 × target) by scene `ground.low.high.deckGround.deckAir`: outside view on the ground, below 600 m, above; cockpit on the ground, airborne |
     | | `lk` | % of the flight time the pacer held 30 fps because 60 failed |
     | | `prn` `dof` | lowest pixel ratio of the minute when it is below `pr`; bits: 1 = fewer pixels did not help (scaling given up), 2 = the lighter scene is on |

@@ -122,6 +122,13 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   programs.push({}); fly(1); fly(1, 1500); fly(1, 1200); seen.longtask([{ startTime: ts - 1100, duration: 1000 }]); fly(1); fly(1, 16.7, 1300); fly(1, 1400); fly(1, 80); fly(1);
   const z = p.minute();
   check('hb fzc: a compile, a long task, a simulation step of 1.3 s; the long frame after them in jc, no part of the simulation told', z.fz === 3 && z.fzm === 1 && z.fzc === '1.0.0.1.0.1' && z.j50 === 1 && z.jc === '0.0.0.0.0.0.1' && z.jp === undefined, JSON.stringify(z));
+  { // many tasks in one freeze, a big one with small ones after it; the first frame after the map, whose last one before it compiled
+    fly(3); const from = ts; fly(1, 3000); seen.longtask(Array.from({ length: 30 }, (_, i) => ({ startTime: from + i * 100, duration: 95 }))); fly(1);
+    const mid = ts; fly(1, 3200); seen.longtask([{ startTime: mid + 50, duration: 3000 }]); for (let i = 0; i < 10; i++) seen.longtask([{ startTime: ts + i, duration: 60 }]); fly(1);
+    const w = p.minute(); check('hb fzc: a freeze full of long tasks is work outside the loop, not the GPU', w.fz === 2 && w.fzc === '0.0.0.0.0.2', w.fzc);
+    programs.push({}); fly(1); p.carry(ts += 500); fly(1, 2000); fly(1);
+    const c = p.minute(); check('hb fzc: a freeze right after the map is unknown, whatever the frame before the map did', c.fz === 1 && c.fzc === '0.0.1', c.fzc);
+  }
   check('hb fzc: the next minute starts empty', (() => { fly(3); const n = p.minute(); return n.fz === undefined && n.fzc === undefined; })());
   pc.locked30 = true; pr = 0.6; fly(30, 33.4); pc.locked30 = false; pr = 0.9; fly(60); st.resolution = { dropsOff: true }; st.lighter = true;
   const l = p.minute();
