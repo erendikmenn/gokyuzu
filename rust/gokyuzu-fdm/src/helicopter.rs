@@ -592,7 +592,7 @@ impl HelicopterModel {
         let b4 = b2 * b2;
         let sa2 = 0.5 * pp.sigma * pp.a_lift;
         let mut ct = sa2 * (th0 * (b3 / 3.0 + (bt * mu2) / 2.0) + pp.twist * (b4 / 4.0 + (b2 * mu2) / 4.0) - (lam * b2) / 2.0);
-        let onset = pp.stall_c0 - pp.stall_c2 * mu2 - pp.stall_c4 * mu2 * mu2;
+        let onset = m::max2(0.0, pp.stall_c0 - pp.stall_c2 * mu2 - pp.stall_c4 * mu2 * mu2);   // (max2: a NaN stays one, as in JS)
         let cts = ct / pp.sigma;
         let mut sev = 0.0;
         if cts > onset {
