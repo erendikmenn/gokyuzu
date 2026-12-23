@@ -7,8 +7,8 @@
 // 'array.byteLength')" before anything was drawn: the canvas stayed transparent (the page's navy background) while
 // the HUD, sound and flight kept running. Restoring in place is not reliable with streamed, CPU-freed content, so:
 //   1. context lost (or rendering keeps throwing) → halt, save the flight, short Turkish notice, reload one quality
-//      step lower with ?resume=1 into the same flight (src/core/gpu-resume.js); never loops (3 failures in 30 min or
-//      nothing left to lower → the notice offers buttons instead of reloading). A context taken while the page is in
+//      step lower with ?resume=1 into the same flight (src/core/gpu-resume.js); never loops (3 failures in 30 min → the
+//      notice offers buttons instead of reloading; with nothing left to lower the same again until then). A context taken while the page is in
 //      the background is not a memory failure of this preset (Safari does it when the player switches apps or locks the
 //      screen: WebKit bugs 261331, 262628, 263103): the same quality comes back, once the player does. Likewise one taken from
 //      the menu, before the game has put anything on the card: a lower preset would not have kept it
@@ -235,8 +235,11 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     const n = addLoss();
     const pr = renderer.getPixelRatio();
     let nextQ = lowerQuality(q.id), nextPr = null;
-    if (!nextQ) { nextQ = 'low'; nextPr = pr > SAFE_PR + 0.05 ? SAFE_PR : null; }
-    const canRetry = n < MAX_LOSSES && (q.id !== 'low' || nextPr);
+    if (!nextQ) { nextQ = 'low'; nextPr = SAFE_PR; }
+    const lower = nextQ !== q.id || pr > SAFE_PR + 0.05;
+    // Nothing left to lower is no reason to give up at once: most of these devices lose the picture once and fly on (a quarter of
+    // Android's losses ended here, three in four of them the first in half an hour). Where nobody can count, it is.
+    const canRetry = n < MAX_LOSSES && (lower || tabRemembers());
     const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
     if (!snap && resuming()) renewSnapshot();   // (it was not started yet: its time is now)
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
@@ -247,7 +250,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     if (onInAppFailure && onInAppFailure(() => { report('reload', { next: nextQ }); location.replace(reloadUrl(nextQ, nextPr)); })) return;
     if (canRetry) {
       if (!slow) setQualityCap(nextQ);   // later sessions on this device start no higher (cleared when the player raises it)
-      showGpuNotice(slow ? 'Ekran kartı uzun süre yanıt vermedi, kalite düşürülerek devam ediliyor…' : 'Tarayıcı oyunun görüntüsünü kapattı, kalite düşürülerek devam ediliyor…');
+      showGpuNotice(`${slow ? 'Ekran kartı uzun süre yanıt vermedi' : 'Tarayıcı oyunun görüntüsünü kapattı'}, ${lower ? 'kalite düşürülerek devam ediliyor…' : 'oyun yeniden açılıyor…'}`);
       const url = reloadUrl(nextQ, nextPr);
       setTimeout(() => { report('reload', { next: nextQ }); location.replace(url); }, 1400);
     } else {

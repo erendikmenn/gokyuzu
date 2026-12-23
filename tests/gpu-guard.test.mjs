@@ -127,6 +127,12 @@ for (const k of ['pagehide', 'pageshow']) win.on[k]?.clear();
 p = page('medium', { mission: {} }); clock += 60000; win.fire('pagehide', { persisted: true }); assert.deepEqual([p.lostBy, p.canvas.width, p.halted], [0, 800, 0]);
 clock += 60000; win.fire('pageshow', { persisted: true }); assert.equal(went.length, 0); for (const k of ['pagehide', 'pageshow']) win.on[k].clear();
 
+// already on the last resort: the same again, twice within half an hour, then buttons
+sessionStorage.removeItem('gokyuzu.gpuLosses'); sessionStorage.removeItem('gokyuzu.gpuBehind'); location.search = '?map=ist'; const last = [];
+for (let i = 0; i < 3; i++) { p = page('low', { pr: 0.75 }); clock += 60000; p.canvas.fire('webglcontextlost'); run(); last.push(went.length && [param('quality'), param('pr'), param('resume')].join()); }
+assert.deepEqual(last, ['low,0.75,1', 'low,0.75,1', 0]);
+sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu.gpuCap');
+
 // site data blocked and a card that fails every time, in flight and in the menu: every page starts lower, and the last one stops and asks
 {
   const { staleRecovery } = await import('../src/core/gpu-resume.js'), kept = [sessionStorage, localStorage], closed = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
