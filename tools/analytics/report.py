@@ -24,6 +24,7 @@ percentiles, long frames, GPU-bound share, simulate / render / GPU ms, draw call
 "Yeni özellikler": the flight summary fields (src/core/flight-stats.js: lv / fu / fm on `fly`, fs / smk / ck on land / crash /
 end, ph / stw / gx / fo on crash): aircraft × livery flights, crash rate and top causes, fuel mode, flares, smoke, crash
 context, cockpit share (snapshot tables feat_*, tab Toplam).
+"Boyalar ve yerler": which aircraft flew in which paint, from where to where, over what, how far and how long (src/core/flight-log.js).
 "Geri dönen oyuncular": retention from the identifier-free visit fields of `open` (d0 / vn / vd / vo,
 src/core/telemetry.js), by cohort day and device. --field KEY lists the values of any beacon field by event type
 (e.g. --field as: the assisted-flight flag).
@@ -1300,12 +1301,52 @@ def report_comeback(beacons, visitors, top):
 # summary (fs, smk, ck) is read from the session's last land / crash / end (highest n: `end` may come twice after the
 # back-forward cache, or never when the page is killed). Pages without lv (older builds) are left out. Every value is
 # checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
+# places of src/core/flight-log.js by code (`vp`, `ub`, `ap`): airports, landmarks, cities; tests/flight-log.test.mjs holds this list to the maps
+VISIT_TR = {
+    'KSFO': 'San Francisco Havalimanı', 'KOAK': 'Oakland', 'KNGZ': 'Alameda Hava Üssü', 'LTFM': 'İstanbul Havalimanı', 'LTFJ': 'Sabiha Gökçen',
+    'LTBA': 'Atatürk Havalimanı', 'LTAC': 'Ankara Esenboğa', 'LTBJ': 'İzmir Adnan Menderes', 'LTBL': 'İzmir Çiğli', 'LCEN': 'Lefkoşa Ercan',
+    'LCGK': 'Geçitkale', 'LTAB': 'Ankara Güvercinlik', 'LTAD': 'Ankara Etimesgut', 'LTAE': 'Ankara Mürted', 'LTAF': 'Adana Şakirpaşa',
+    'LTAG': 'Adana İncirlik', 'LTAH': 'Afyon', 'LTAI': 'Antalya', 'LTAJ': 'Gaziantep', 'LTAL': 'Kastamonu', 'LTAN': 'Konya', 'LTAO': 'Malatya Tulga',
+    'LTAP': 'Amasya Merzifon', 'LTAR': 'Sivas Nuri Demirağ', 'LTAS': 'Zonguldak Çaycuma', 'LTAT': 'Malatya Erhaç', 'LTAU': 'Kayseri Erkilet',
+    'LTAV': 'Eskişehir Sivrihisar', 'LTAW': 'Tokat', 'LTAY': 'Denizli Çardak', 'LTAZ': 'Nevşehir Kapadokya', 'LTBD': 'Aydın Çıldır',
+    'LTBF': 'Balıkesir Merkez', 'LTBG': 'Balıkesir Bandırma', 'LTBH': 'Çanakkale', 'LTBI': 'Eskişehir', 'LTBN': 'Kütahya', 'LTBO': 'Uşak',
+    'LTBP': 'Yalova', 'LTBQ': 'Kocaeli Cengiz Topel', 'LTBR': 'Bursa Yenişehir', 'LTBS': 'Muğla Dalaman', 'LTBT': 'Manisa Akhisar',
+    'LTBU': 'Tekirdağ Çorlu', 'LTBV': 'Bodrum Imsık', 'LTBW': 'İstanbul Hezarfen', 'LTBX': 'İstanbul Samandıra', 'LTBY': 'Eskişehir Hasan Polatkan',
+    'LTBZ': 'Kütahya Zafer', 'LTCA': 'Elazığ', 'LTCB': 'Ordu-Giresun', 'LTCC': 'Diyarbakır', 'LTCD': 'Erzincan', 'LTCE': 'Erzurum', 'LTCF': 'Kars',
+    'LTCG': 'Trabzon', 'LTCI': 'Van', 'LTCJ': 'Batman', 'LTCK': 'Muş', 'LTCL': 'Siirt', 'LTCM': 'Sinop', 'LTCN': 'Kahramanmaraş', 'LTCO': 'Ağrı',
+    'LTCP': 'Adıyaman', 'LTCR': 'Mardin', 'LTCS': 'Şanlıurfa', 'LTCT': 'Iğdır', 'LTCU': 'Bingöl', 'LTCV': 'Şırnak', 'LTCW': 'Yüksekova',
+    'LTDA': 'Hatay', 'LTDB': 'Çukurova', 'LTFA': 'İzmir Kaklıç', 'LTFB': 'Selçuk Efes', 'LTFC': 'Isparta', 'LTFD': 'Balıkesir Koca Seyit',
+    'LTFE': 'Milas-Bodrum', 'LTFG': 'Gazipaşa-Alanya', 'LTFH': 'Samsun Çarşamba', 'LTFK': 'Gökçeada', 'LTFL': 'Keşan', 'LTFN': 'Isparta Kılıç',
+    'LTFO': 'Rize-Artvin', 'LTBK': 'İzmir Gaziemir',
+    'ggb': 'Golden Gate', 'baybr': 'Bay Bridge', 'sfmerkez': 'San Francisco merkezi', 'alcatraz': 'Alcatraz', 'sutro': 'Sutro Kulesi',
+    'oakliman': 'Oakland Limanı', 'treasure': 'Treasure Island', 'angel': 'Angel Adası', 'tarihiyar': 'Tarihî Yarımada', 'kizkulesi': 'Kız Kulesi',
+    'camlica': 'Çamlıca', 'levent': 'Levent', 'bogazici': '15 Temmuz Köprüsü', 'fsm': 'Fatih Sultan Mehmet Köprüsü',
+    'yss': 'Yavuz Sultan Selim Köprüsü', 'galatakop': 'Galata Köprüsü', 'ataturkko': 'Atatürk Köprüsü', 'halicmetr': 'Haliç Metro Köprüsü',
+    'halickop': 'Haliç Köprüsü', 'adalar': 'Adalar', 'anitkabir': 'Anıtkabir', 'osmangazi': 'Osmangazi Köprüsü', 'cank1915': '1915 Çanakkale Köprüsü',
+    'adana': 'Adana', 'adiyaman': 'Adıyaman', 'afyonkara': 'Afyonkarahisar', 'agri': 'Ağrı', 'amasya': 'Amasya', 'ankara': 'Ankara',
+    'antalya': 'Antalya', 'artvin': 'Artvin', 'aydin': 'Aydın', 'balikesir': 'Balıkesir', 'bilecik': 'Bilecik', 'bingol': 'Bingöl',
+    'bitlis': 'Bitlis', 'bolu': 'Bolu', 'burdur': 'Burdur', 'bursa': 'Bursa', 'canakkale': 'Çanakkale', 'cankiri': 'Çankırı', 'corum': 'Çorum',
+    'denizli': 'Denizli', 'diyarbaki': 'Diyarbakır', 'edirne': 'Edirne', 'elazig': 'Elazığ', 'erzincan': 'Erzincan', 'erzurum': 'Erzurum',
+    'eskisehir': 'Eskişehir', 'gaziantep': 'Gaziantep', 'giresun': 'Giresun', 'gumushane': 'Gümüşhane', 'hakkari': 'Hakkâri', 'antakya': 'Antakya',
+    'isparta': 'Isparta', 'mersin': 'Mersin', 'istanbul': 'İstanbul', 'izmir': 'İzmir', 'kars': 'Kars', 'kastamonu': 'Kastamonu',
+    'kayseri': 'Kayseri', 'kirklarel': 'Kırklareli', 'kirsehir': 'Kırşehir', 'izmit': 'İzmit', 'konya': 'Konya', 'kutahya': 'Kütahya',
+    'malatya': 'Malatya', 'manisa': 'Manisa', 'kahramanm': 'Kahramanmaraş', 'mardin': 'Mardin', 'mugla': 'Muğla', 'mus': 'Muş',
+    'nevsehir': 'Nevşehir', 'nigde': 'Niğde', 'ordu': 'Ordu', 'rize': 'Rize', 'adapazari': 'Adapazarı', 'samsun': 'Samsun', 'siirt': 'Siirt',
+    'sinop': 'Sinop', 'sivas': 'Sivas', 'tekirdag': 'Tekirdağ', 'tokat': 'Tokat', 'trabzon': 'Trabzon', 'tunceli': 'Tunceli',
+    'sanliurfa': 'Şanlıurfa', 'usak': 'Uşak', 'van': 'Van', 'yozgat': 'Yozgat', 'zonguldak': 'Zonguldak', 'aksaray': 'Aksaray', 'bayburt': 'Bayburt',
+    'karaman': 'Karaman', 'kirikkale': 'Kırıkkale', 'batman': 'Batman', 'sirnak': 'Şırnak', 'bartin': 'Bartın', 'ardahan': 'Ardahan',
+    'igdir': 'Iğdır', 'yalova': 'Yalova', 'karabuk': 'Karabük', 'kilis': 'Kilis', 'osmaniye': 'Osmaniye', 'duzce': 'Düzce', 'bodrum': 'Bodrum',
+    'marmaris': 'Marmaris', 'fethiye': 'Fethiye', 'alanya': 'Alanya', 'kusadasi': 'Kuşadası', 'cesme': 'Çeşme', 'lefkosa': 'Lefkoşa',
+    'girne': 'Girne', 'gazimagus': 'Gazimağusa', 'agridagi': 'Ağrı Dağı', 'suphandag': 'Süphan Dağı', 'kackardag': 'Kaçkar Dağı',
+    'erciyesda': 'Erciyes Dağı', 'hasandagi': 'Hasan Dağı', 'uludag': 'Uludağ', 'nemrutdag': 'Nemrut Dağı', 'munzurdag': 'Munzur Dağları',
+    'kapadokya': 'Kapadokya', 'pamukkale': 'Pamukkale', 'gokceada': 'Gökçeada', 'bozcaada': 'Bozcaada', 'marmaraad': 'Marmara Adası',
+}
 # livery ids of the aircraft's liveries.json (a new paint needs a line here, or it is counted as 'other')
 LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk Yıldızları',
              'panterler': 'Panterler', '50yil': '50. Yıl', 'ataturk': 'Atatürk', '60yil': '60. Yıl', 'nato70': 'NATO 70',
              'panter': 'Panter', 'kamuflaj': 'Kamuflaj',
              'kaplan2016': 'Kaplan 2016', 'ayyildiz': 'Ay yıldızlı kaplan', 'soloturkgri': 'SoloTürk, gri', 'gri': '192 Filo gri',
-             'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'other': 'diğer'}
+             'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'kkk': 'Kara Kuvvetleri', 'other': 'diğer'}
 CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolektif', 'gearup': 'takım kapalı', 'water': 'suya',
             'hard': 'sert iniş', 'wing': 'kanat yere', 'rollover': 'devrilme', 'inverted': 'ters dönme', 'nose': 'burun',
             'obstacle': 'engel', 'belly': 'gövde', 'tail': 'kuyruk', 'terrain': 'arazi', 'dive': 'dalış', 'num': 'sayısal hata',
@@ -2345,6 +2386,88 @@ def report_health(beacons, visitors, top):
         print(f"  Hiç kalkmayan uçuş: {len(h['gt'])} · yerde medyan {med([s for s, _ in h['gt']])} sn · gazı yarıya bile açmayan {pct(idle, len(h['gt']))}")
 
 
+def spread(rows, order, few=5):
+    """How often each value of `order` came, rows = [(visitor, value)]: a value of fewer than `few` people is not named, nor to be had by subtraction."""
+    n, who = Counter(k for _, k in rows), defaultdict(set)
+    for v, k in rows:
+        who[k].add(v)
+    shown = [k for k in order if len(who[k]) >= few]
+    rest = lambda: set().union(*(who[k] for k in n if k not in shown))
+    while shown and 0 < len(rest()) < few:
+        shown.remove(min(shown, key=lambda k: len(who[k])))
+    left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
+    return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
+
+
+def report_trips(beacons, visitors, few=5):
+    """Paints and places (src/core/flight-log.js, CONTRACTS-SF.md §11, since the third package of 24 Dec 2026): who flew which aircraft in which
+    paint, from where to where, over what, how far, high and long, and which paints were looked at in the menu only."""
+    ev = real_events(beacons, visitors, {'fly', 'takeoff', 'land', 'stop', 'crash', 'end'})
+    mark = lambda ac, lv: f"{ac_name(known_ac(ac) or 'other')} {LIVERY_TR.get(lv, LIVERY_TR['other'])}"
+    flew = [(vid, mark(q.get('ac'), q.get('lv'))) for _, vid, _, q in ev if q.get('t') == 'fly' and q.get('lv') and q.get('rs') != '1']
+    if not flew:
+        return
+
+    def table(title, rows, most=20, total=False):   # rows = [(visitor, name)]: people and times, the largest first; small ones are not named
+        n, who = Counter(k for _, k in rows), defaultdict(set)
+        for v, k in rows:
+            who[k].add(v)
+        shown = sorted((k for k in n if len(who[k]) >= few), key=lambda k: (-len(who[k]), -n[k], k))[:most]
+        while total and shown and 0 < len(set().union(*(who[k] for k in n if k not in shown))) < few:   # (the sum stands in another line: nothing by subtraction)
+            shown.pop()
+        if rows:
+            none = f'yazılmadı (gerisi {few} kişiden az)' if any(len(w) >= few for w in who.values()) else f'{few} kişiye ulaşan yok'
+            print(f"  {title}: {' · '.join(f'{k} {len(who[k])} kişi / {n[k]}' for k in shown) or none}")
+    print('\nBoyalar ve yerler (kişi / kez):')
+    table('Uçak ve boya', flew, 40)
+    looks = [(vid, x.split('.')) for _, vid, _, q in ev if q.get('lp') for x in q['lp'].split('_') if x.count('.') == 1]
+    looks = [(v, mark(*x)) for v, x in looks if x[0] in AIRCRAFT and x[1] in LIVERY_TR]
+    table('Menüde seçilip bakılan boya', looks)
+    took = Counter(k for _, k in set(looks) & set(flew))   # (fewer than `few` who did take it: not told, it would be the difference)
+    table('… bakıp o boyayla hiç uçmayan', [x for x in looks if x not in set(flew) and not 0 < took[x[1]] < few])
+    airport = lambda q: q['ap'] if q.get('ap') in VISIT_TR and q.get('ad') in (None, '0-2', '2-5') else 'meydan dışı' if q.get('ad') in ('5-15', '15+') else None
+    pages = defaultdict(list)
+    for at, vid, sid, q in ev:
+        pages[sid].append((at, num(q.get('n')) or 0, vid, q))
+    ways, stops, full, ends, places = [], [], [], [], []
+    for page in pages.values():
+        down, page = False, [(vid, q) for *_, vid, q in sorted(page, key=lambda e: e[:2])]
+        again = any(q.get('t') == 'fly' and q.get('rs') == '1' for _, q in page)   # (the second page of a flight: where it began is not known here)
+        for vid, q in page:
+            t = q.get('t')
+            if t == 'land' and airport(q):
+                start = {'air': None if again else 'havada başladı', 'x': 'meydan dışı'}.get(q.get('fr'), q.get('fr') if q.get('fr') in VISIT_TR else None)
+                down = True
+                if start:
+                    ways.append((vid, f'{start} → {airport(q)}'))
+            elif t == 'stop' and airport(q):
+                down = False
+                stops.append((vid, {'1': 'dokunup kalktı', '2': 'durmadan yeniden başlattı'}.get(q.get('go'), 'tam durdu')))
+                if q.get('go') not in ('1', '2'):
+                    full.append((vid, airport(q)))
+            elif t in ('crash', 'end') and down:
+                stops.append((vid, 'inişten sonra kaza' if t == 'crash' else 'durmadan bitti')); down = False
+        last = [(vid, q) for vid, q in page if q.get('t') == 'end' and q.get('km')][-1:]   # (a page taken back from the browser's cache ends twice, the later one has it all)
+        places += last
+        ends += [] if again else last
+    table('Kalkış → iniş', ways, total=True)
+    if stops:
+        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'durmadan yeniden başlattı', 'inişten sonra kaza', 'durmadan bitti'), few)}")
+    table('Tam durulan meydan (5 km yakını da)', full, total=True)
+    named = lambda key: [(v, VISIT_TR[x] + (f' ({x})' if x.isupper() else '')) for v, q in places for x in dict.fromkeys((q.get(key) or '').split('.')) if x in VISIT_TR]
+    table('En çok uğranan yerler', named('vp'))
+    table('Altından geçilen köprüler', named('ub'))
+    for title, key, order in (('Uçulan yol (km)', 'km', ('0', '1-5', '5-20', '20-50', '50-150', '150-500', '500+')), ('Havada geçen süre (dk)', 'air', ('0', '1-5', '5-15', '15-30', '30-60', '60+')),
+                              ('En yüksek (bin ft)', 'mxa', ('0', '1-5', '5-10', '10-20', '20-30', '30-40', '40+')), ('En hızlı (kt)', 'mxs', ('0', '50-150', '150-250', '250-400', '400-600', '600-1000', '1000+'))):
+        rows = [(v, q[key]) for v, q in ends if q.get(key) in order]
+        if rows:
+            print(f'  {title}: {spread(rows, order, few)}')
+    how = {'g': 'son başlangıçtan beri yerde', 'a': 'havadayken', 's': 'inip durduktan sonra', 'r': 'yerde giderken', 'c': 'kazada'}
+    if ends:
+        print(f"  Sayfa kapandığında: {spread([(v, how[q['fe']]) for v, q in ends if q.get('fe') in how], tuple(how.values()), few)}")
+        table('Uçuşun bittiği yer', [(v, airport(q)) for v, q in ends if airport(q)], 10, total=True)
+
+
 def report_refuel(beacons, visitors, top, few=5):
     """Air refuelling (`refuel`, CONTRACTS-SF.md §11): people and calls, how they ended, who asked in vain (`no`), and since 24 Dec 2026 the fuel
     left at the call, the distance and the fuel taken. Builds before that send none of these: their calls are only counted."""
@@ -2359,17 +2482,6 @@ def report_refuel(beacons, visitors, top, few=5):
     trials = f' ({len(trial) if len(set(trial)) >= few else str(few) + " kişiden azı"} sınırsız yakıtla, prova)' if trial else ''
     print(f"\nYakıt ikmali: {len({v for v, _ in calls})} kişi, {len(calls)} çağrı{trials}, bağlanan {pct(len(first), len(calls))} (medyan {med(first or [0])} sn)"
           f" · elle uçan {pct(sum(1 for _, q in ends if q.get('as') == '0'), len(ends))} · kopan bağlantı {sum(count(q.get('lo'), 999) for _, q in ends)}")
-
-    def spread(rows, order):   # calls per value; a value of fewer than `few` people is not named, nor to be had by subtraction
-        n, who = Counter(k for _, k in rows), defaultdict(set)
-        for v, k in rows:
-            who[k].add(v)
-        shown = [k for k in order if len(who[k]) >= few]
-        rest = lambda: set().union(*(who[k] for k in n if k not in shown))
-        while shown and 0 < len(rest()) < few:
-            shown.remove(min(shown, key=lambda k: len(who[k])))
-        left = f'kalanlar {sum(n[k] for k in n if k not in shown)}' if len(rest()) >= few else f'{few} kişiden az' if rest() else ''
-        return ' · '.join([f'{k} {n[k]}' for k in shown] + [left] * bool(left))
     if ends:
         print(f"  Nasıl bitti: {spread([(v, names.get(q.get('why'), '?')) for v, q in ends], [*names.values(), '?'])}")
     steps = {str(i): i for i in range(0, 101, 10)}   # (exactly what the game sends: a forged value is not read)
@@ -2385,6 +2497,17 @@ def report_refuel(beacons, visitors, top, few=5):
     took = [(v, tens(q, 'tk')) for v, q in ends if tens(q, 'tk') is not None and num(q.get('cn'))]
     if took:
         print(f"  Bağlananın aldığı yakıt: {spread([(v, band(x)) for v, x in took], bands)}")
+    mine = [(v, q) for v, q in ends if q.get('as') == '0' and q.get('nr')]      # where those who flew themselves went wrong (third package)
+    steps_m, KT_STEPS = ('0-5', '5-20', '20-100', '100-500', '500-2000', '2000+'), ('0-10', '10-30', '30-60', '60+')
+    let_go = {'low': 'alçakta kaldı', 'high': 'fazla yükseldi', 'left': 'sola kaydı', 'right': 'sağa kaydı', 'far': 'geride kaldı', 'close': 'fazla yaklaştı', 'speed': 'hız farkı', 'touch': 'boma dokundu'}
+    for title, rows, order in (
+            ('Elle uçan, kumandayı aldığında uzaklık (m)', [(v, q.get('hr')) for v, q in mine if q.get('hr') in steps_m], steps_m),
+            ('Elle uçup bağlanamayanın en yakın geldiği yer (m)', [(v, q['nr']) for v, q in mine if not num(q.get('cn')) and q['nr'] in steps_m], steps_m),
+            ('Bom son kez neden ayrıldı', [(v, let_go[q['lr']]) for v, q in ends if q.get('lr') in let_go], tuple(let_go.values())),
+            ('Tankere çarpan', [(v, {'hull': 'gövdeye', 'boom': 'boma'}[q['hit']]) for v, q in ends if q.get('hit') in ('hull', 'boom')], ('gövdeye', 'boma')),
+            ('Tankere çarpanın hız farkı (kt)', [(v, q['vr']) for v, q in ends if q.get('hit') and q.get('vr') in KT_STEPS], KT_STEPS)):
+        if rows:
+            print(f'  {title}: {spread(rows, order)}')
     no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'wait': 'ikmal daha yükleniyordu', 'load': 'yüklenemedi'}
     vain = [(v, no.get(q.get('why'), 'diğer')) for v, q in of('no')]
     if vain:
@@ -3241,6 +3364,7 @@ def main():
     report_visit_retention(beacons, visitors)
     report_extras(beacons, visitors, top)
     report_assist(beacons, visitors, top)
+    report_trips(beacons, visitors)   # paints and places
     report_features(beacons, visitors, top)   # livery, fuel mode, flares, smoke, crash context, cockpit view
     report_comeback(beacons, visitors, top)   # retention: streak, weekly, challenge links, what's new, install, landing challenges
 

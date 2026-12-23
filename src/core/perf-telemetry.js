@@ -123,9 +123,9 @@ const MODE = { flight: 0, cruise: 1, parked: 2 };
  * The probe. renderer: THREE.WebGLRenderer or WebGPURenderer; backend: src/core/renderer-backend.js (optional: without it
  * the WebGL renderer is read directly); state: main.js state (t0 = load start, readyAt, prewarmMs, quality, world);
  * meter: gpu-meter.js (allocation bytes); card: card-time.js; pacing: frame-pacing stats ({ target, vsync }). `send(type, data)` sends a beacon,
- * `onMinute(fn)` registers the hb fields (telemetry.js). force: the unit tests (no DOM).
+ * `onMinute(fn)` registers the hb fields (telemetry.js), `eachSecond(ts)` is called with the place kinds (flight-log.js). force: the unit tests (no DOM).
  */
-export function createPerfProbe({ renderer, backend = null, state = {}, meter = null, card = null, pacing = null, enabled = true, send = null, onMinute = null, now = () => performance.now() } = {}) {
+export function createPerfProbe({ renderer, backend = null, state = {}, meter = null, card = null, pacing = null, enabled = true, send = null, onMinute = null, eachSecond = null, now = () => performance.now() } = {}) {
   if (!enabled || !renderer) return NOOP;
   const gl = backend ? backend.gl() : renderer.getContext ? renderer.getContext() : null;   // (null on WebGPU)
   const NF = FRAME_EDGES.length + 1, NC = CPU_EDGES.length + 1, NR = RATIO_EDGES.length + 1;
@@ -242,7 +242,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     const v = state.view, w = state.world;
     if (ts - D[PLACE_AT] < PLACE_MS || !v || !v.position || !w) return;
     D[PLACE_AT] = ts;
-    try { place = placeOf(w, v.position.x, v.position.z, v.onGround ? 0 : v.agl); } catch { /* a world without the queries */ }
+    try { place = placeOf(w, v.position.x, v.position.z, v.onGround ? 0 : v.agl); if (eachSecond) eachSecond(ts); } catch { /* a world without the queries */ }
   }
 
   // rAF stops while the tab is hidden: the interval across a hidden period is not a frame
@@ -259,6 +259,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     const mi = MODE[mode];
     while (heldN && ts - held[1] > WAIT_MS) judge();
     if (mi === undefined) { D[LAST_TS] = 0; part.fill(0); return; }
+    placeNow(ts);
     if (card && card.count !== cardSeen) { cardSeen = card.count; if (cardSeen % CARD_EVERY === 0) hg[gridIndex(CPU_EDGES, card.last)]++; }
     if (mi === 0) {   // main-thread and draw statistics of flight frames only (cruise / parked draw other pictures, slower)
       const sim = tr - t0 + panelMs, ren = te - tr;
@@ -289,7 +290,6 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       if (mi === 0) {
         const si = scene();
         sc[si]++;
-        placeNow(ts);
         pf[place]++;
         if (interval > RATIO_EDGES[0] * tgt) sl[si]++;
         if (pacing && pacing.locked30) D[LOCK] += interval;
@@ -337,7 +337,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
    * frame's interval counts from here, so a hitch right after the map closes is measured, and the time under the map
    * is not (nothing happens when no flight interval is running).
    */
-  function carry(ts) { while (heldN && ts - held[1] > WAIT_MS) judge(); part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; prevCompile = prevUpload = false; } }   // (gb: the frame before is not this one)
+  function carry(ts) { placeNow(ts); while (heldN && ts - held[1] > WAIT_MS) judge(); part.fill(0); if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; prevCompile = prevUpload = false; } }   // (gb: the frame before is not this one)
   /** hb fields of the minute (then the minute's counters start again). */
   function minute() {
     while (heldN) judge();

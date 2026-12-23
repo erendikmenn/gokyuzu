@@ -382,13 +382,34 @@ Players keep files in their browser cache, so every asset URL carries a content 
     the assisted pilot flew (end: the whole way), end also `why` full · quit · far · crash · ground · restart · other, `cn`
     contacts, `lo` contacts lost. Since 24 Dec 2026: start has `fu` fuel mode r real · u unlimited (a rehearsal: no fuel flows),
     with real fuel `fl` the fuel left in % of the tanks (0 · 10 … 100, rounded down), and `dk` km to the tanker (0-2 · 2-5 · 5-10 ·
-    10-20 · 20+); end has with real fuel `tk` the fuel taken in % of the tanks (as `fl`; 0 = less than 10). `no` = the player asked
+    10-20 · 20+); end has with real fuel `tk` the fuel taken in % of the tanks (as `fl`; 0 = less than 10).
+    Since the third package of 24 Dec 2026 end also has where it went wrong: `nr` the nearest the receptacle came to the boom's
+    contact point and `hr` how far it was when the player first took over, m (0-5 · 5-20 · 20-100 · 100-500 · 500-2000 · 2000+; no
+    `hr` = never), `lr` why the boom last let go (low · high · left · right · far · close · speed · touch), and after a crash into
+    the tanker `hit` hull · boom with `vr` the speed relative to it, kt (0-10 · 10-30 · 30-60 · 60+). `no` = the player asked
     and could not have it, `why` (src/refuel/refusals.js): ac the aircraft cannot take fuel · ground · low (below 80 m) ·
     mission (a mission, a dogfight or a followed challenge) · wait (the refuelling itself is still loading) · load (it or its
     tanker could not be loaded); each reason once a flight, however often it is asked for. ac, ground, low and wait come from the key (F2):
     the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
     sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
+  - Where a flight went (src/core/flight-log.js, since the third package of 24 Dec 2026): names of places in the game and wide steps, **never a
+    coordinate**, nothing about where the player is. Looked at once a second, on the tick of the place kinds (`pf`); not at all where the
+    statistics or the performance probe (`?perftel=0`) are off. `takeoff`, `land`: on a runway `ap` and `rwy` (the end it came in over, 28R),
+    elsewhere `ap` and `ad` as on `crash`; `land` also `fr` where this leg took off: an airport, `x` away from one, `air` = it began in the
+    air; none after a hop. (`takeoff` comes half a second after the wheels leave the ground, for a hop as well.) `stop` (new event), once
+    after a landing: it stood for two seconds, or with `go` = 1 it was 20 m up again (touch and go), with `go` = 2 it was put back at a start
+    (R) before it stood; none after a crash; `ac` and that landing's `ap` `rwy`
+    `ad`. `end` of a page that flew: `vp` the first twelve places reached, in that order
+    (airport codes, landmarks, islands, provinces' capitals as codes of up to nine letters, joined by a point: names in report.py
+    `VISIT_TR`; airports within 3.5 km or 500 m past their farthest runway end and landmarks within 0.8–2.5 km below 3000 m above the
+    ground, cities, mountains and islands within 3–10 km at any height),
+    `ub` bridges flown under (a deck was above the straight way between two looks), `km` flown (0 · 1-5 · 5-20 · 20-50 · 50-150 · 150-500
+    · 500+), `air` minutes in the air (0 · 1-5 · 5-15 · 15-30 · 30-60 · 60+), `mxa` highest, thousand ft (0 · 1-5 · 5-10 · 10-20 · 20-30 ·
+    30-40 · 40+), `mxs` fastest, kt (0 · 50-150 · 150-250 · 250-400 · 400-600 · 600-1000 · 1000+), `ap` `rwy` `ad` where it ended and `fe` how:
+    `g` on the ground since the last start (a restart after a crash too) · `a` in the air · `s` standing after a flight · `r` still rolling · `c` a wreck (with `mo`, what the page
+    showed). Everything is of the page: a restart (R) goes on counting. `lp` on `fly`, or on the `end` of a page left in the menu or while loading: the
+    paints chosen there, first first, at most six (`f16.soloturk_f16.std`): the one flown is `lv`, the others were looked at.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
     frame once the flight is ready (flight / cruise / parked count; other modes reset the interval, so does a hidden tab),

@@ -29,7 +29,7 @@ import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the f
 // (avionics, the cockpit displays: a chunk of its own, loaded when a cockpit's displays are bound; see avionics())
 import { createAudioSystem } from '../audio/index.js';
 import { createMenu, createLoadingScreen, createHUD, createCameraRig, createOnboarding } from '../ui/index.js';
-import { MAPS, pickMap, loadMap, useMap, mapHooks } from '../maps/index.js';   // maps: San Francisco, İstanbul
+import { activeMap, MAPS, pickMap, loadMap, useMap, mapHooks } from '../maps/index.js';   // maps: San Francisco, İstanbul
 import { BRIDGES } from '../ui/baymap.js';
 import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
@@ -49,7 +49,8 @@ import { goTo, goToMenu, guardUnload } from '../core/leave.js';
 import { writeChoice } from '../core/start-url.js';
 import { reopenWhenBack, siteAnswers } from '../core/reopen.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
-import { createFlightStats, kmBucket } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
+import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
+import { createFlightLog } from '../core/flight-log.js';   // (places flown to, how far and how long)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { rendererRequest, wrapWebGL, startRenderer, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
@@ -1238,13 +1239,9 @@ let flareFx = null, flareT = 0;
 const flightStats = createFlightStats();
 const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
 for (const t of ['fly', 'land', 'crash', 'end', 'assist']) setEventExtras(t, (d) => flightStats.fields(t, d), 'flight');
-// where a crash happened, coarsely: the nearest airport and how far it is (km); what the page was doing when it was left
-setEventExtras('crash', () => {
-  const p = state.view && state.view.position, list = state.world && state.world.runways && state.world.runways.airports;
-  let ap = '', d = Infinity;
-  if (p && Array.isArray(list)) for (const a of list) { const c = a.center, x = c ? Math.hypot(c.x - p.x, c.z - p.z) : Infinity; if (x < d) { d = x; ap = a.icao; } }
-  return ap ? { ap, ad: kmBucket(d) } : null;
-}, 'place');
+// where the flight went, coarsely; what the page was doing when it was left
+const flightLog = createFlightLog({ state, map: activeMap, send: trackEvent });
+for (const t of ['fly', 'takeoff', 'land', 'crash', 'end']) setEventExtras(t, () => flightLog.fields(t), 'log');
 setEventExtras('end', () => ({ mo: !state.t0 ? 'menu' : !state.readyAt ? 'load' : state.mission && state.mission.hold ? 'card' : state.view && state.view.crashed ? 'crash'
   : navMap.isOpen ? 'map' : state.paused ? 'pause' : 'fly' }), 'place');
 addEventListener('pagehide', () => {   // left before the flight began: how long the player waited, and for what
@@ -1414,7 +1411,7 @@ const pacer = createFramePacer({ deviceClass: quality.deviceClass, setting: para
 state.pacing = pacer.stats; state.card = card;   // test hooks
 state.encoder = encoderReport;   // (statistics)
 // performance telemetry (src/core/perf-telemetry.js): only where the statistics are on; ?perftel=0 switches it off (A/B)
-const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, card, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
+const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, card, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras, eachSecond: flightLog.tick });
 state.perf = perf;   // test hook
 state.backend = backend;   // test hook (renderer backend: kind, api, depth)
 let loadFailed = false, lastInteraction = -1e9, lastMoveAt = 0, shadowAt = 0;
