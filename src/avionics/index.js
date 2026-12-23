@@ -139,7 +139,7 @@ function createCore(type, def, w, h, opts, shareable) {
   let draw;
   try { draw = def.create(env); } catch (e) { console.warn('[avionics] create failed', type, e); draw = NODATA.create(env); }
   const ctx = { world: null, flight: null, nav: null, dt: 0, now: 0 };
-  let lastDraw = -1, lastFlight = undefined, errors = 0, pendingDt = 0;
+  let lastDraw = -1, lastFlight = undefined, errors = 0, pendingDt = 0, lastTime = NaN;
   const hz = def.hz || (isMobileClass() && !type.endsWith('.hud') ? MOBILE_HZ : 0);
   const minInterval = hz ? 1000 / hz - 4 : 0;
 
@@ -158,7 +158,10 @@ function createCore(type, def, w, h, opts, shareable) {
       if (display.watched && lastDraw >= 0 && now - display.lastSeen > 400 && now - lastDraw < 2000) return;   // not on screen
       lastDraw = now; lastFlight = flight;
       const step = Math.min(pendingDt, 0.5);
-      S.span = Math.min(pendingDt, 5);        // the whole time since the last picture, for what is added up
+      // the whole time since the last picture, for what is added up: the flight's own time (paused, it stands still and the displays are drawn on)
+      const time = flight?.simTime ?? NaN;
+      S.span = Number.isFinite(time) ? Math.min(Math.max(time - lastTime || 0, 0), 5) : Math.min(pendingDt, 5);
+      lastTime = time;
       pendingDt = 0;
       let changed = true;
       try {
