@@ -48,11 +48,11 @@ const FLIGHTS = [
     id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 4, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
     goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
-    params: { alt: 900, kt: 230, dist: 3600 },
+    params: { alt: 1100, kt: 230, dist: 3600 },
     build: (p) => {
       const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show'], manual: true,
+        start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
         objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
         limit: 420, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
@@ -144,7 +144,7 @@ const FLIGHTS = [
     build: (p) => {
       const e = end('LTBA 23'), out = from(e, 232, 5000), a = from(out, 205, 6500), b = from(a, 170, 7000), c = from(b, 138, 8000);   // (turns of 35°: the assisted flight banks no more than that)
       return {
-        start: { runway: 'LTBA 23' },
+        start: { runway: 'LTBA 23' }, systems: ['sound'], sounds: [],
         objectives: [
           { type: 'altitude', min: 1000 * FT, label: 'Kalk ve 1.000 ft\'e tırman' },
           { type: 'gates', shape: 'ring', gates: [ring(a, p.alt, 260), ring(b, p.alt + 150, 220), ring(c, p.alt + 300, 220)], tol: 60, label: 'Güneydoğuya dön' },
@@ -163,7 +163,7 @@ const FLIGHTS = [
     build: (p) => {
       const s = onFinal('LTBI 08', p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 },
+        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTBI 08', 'LTBI 26'], target: 'LTBI 08', label: 'Eskişehir\'e in' }],
         dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
         memory: { line: 'Uçak 10 Şubat\'ta Eskişehir\'den kalktı; yol Afyon ve Konya üzerinden Toroslara uzanıyordu.', date: '10 Şubat 1914' },
@@ -178,7 +178,7 @@ const FLIGHTS = [
     build: (p) => {
       const k = at(30.53250, 38.75640), s = from(k, 340, p.dist), a = from(k, 125, 7000), b = from(a, 105, 8000), c = from(b, 105, 8000);
       return {
-        start: { x: s.x, z: s.z, hdg: 160, alt: p.alt, kt: p.kt },
+        start: { x: s.x, z: s.z, hdg: 160, alt: p.alt, kt: p.kt }, systems: ['sound'], sounds: [],
         objectives: [
           { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 200)], tol: 80, label: 'Kaleyi bul, üstünden geç' },
           { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 260), ring(b, 1650, 240), ring(c, 1800, 240)], tol: 90, label: 'Konya yoluna dön' },
@@ -196,7 +196,7 @@ const FLIGHTS = [
     build: (p) => {
       const A = at(33.9000, 37.0750), B = at(34.8950, 36.9165), hdg = heading(A, B), s = A, y = 3500, a = from(s, hdg, 14000), b = from(s, hdg, 26000), c = from(s, hdg, 40000);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['sound'], sounds: [],
         objectives: [
           { type: 'altitude', min: 11500 * FT, label: '11.500 ft\'e tırman' },
           { type: 'gates', shape: 'ring', gates: [ring(b, y + 60, 260), ring(c, y - 100, 260)], tol: 80, label: 'Sırtı geç, denize çık' },
@@ -215,10 +215,10 @@ const FLIGHTS = [
     build: (p) => {
       const s = onFinal('LTAF 05', p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 },
+        start: { x: s.x, z: s.z, hdg: s.hdg, alt: s.y, kt: p.kt, gear: true, flaps: 1 }, systems: ['sound'], sounds: [],
         objectives: [{ type: 'land', runways: ['LTAF 05', 'LTAF 23'], target: 'LTAF 05', label: 'Adana\'ya in' }],
         dist: p.dist, limit: 330, score: { base: 0, landing: 10 }, stars: 'landing',
-        memory: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914', still: true },
+        memory: { line: 'Fethi ve Sadık Beyler 27 Şubat 1914\'te Taberiye Gölü yakınında, Nuri Bey 11 Mart\'ta Yafa\'da şehit düştü. Yolu Salim ve Kemal Beyler tamamladı: 9 Mayıs\'ta Kahire\'ye vardılar.', date: '27 Şubat – 9 Mayıs 1914', still: true },
       };
     },
   },
@@ -251,7 +251,7 @@ const FLIGHTS = [
     build: (p) => {
       const hdg = 98, s = from(SAAT_KULESI, hdg + 180, p.dist), f = onFinal('LTBL 35', 6500), t = from(SAAT_KULESI, 215, 3200);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show'],
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [],
         objectives: [
           { type: 'rock', ...SAAT_KULESI, y: 30, r: 1600, n: 2, name: 'Saat Kulesi', label: 'Saat Kulesi\'ni selamla: kanat salla' },
           { type: 'land', runways: ['LTBL 35', 'LTBL 17'], target: 'LTBL 35', label: 'Çiğli\'ye in (pist 35)' },
