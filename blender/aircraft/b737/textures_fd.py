@@ -16,7 +16,9 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.join(HERE, '..', '..', 'common'))
 import fdlayout as FL
+from cloth import cloth
 
 TEX = os.path.join(HERE, 'tex')
 A = FL.ATLAS
@@ -342,10 +344,47 @@ def dial(pa, p, x, y, r, kind):
 
 
 # ------------------------------------------------------------------ controls
+def paint_efb(pa, p, c):
+    """Start page of the pilots' tablet: names of its sections only, nothing that would have to follow the flight."""
+    x0, y1, w, h = c.x - c.w / 2, c.y + c.h / 2, c.w, c.h             # (left and upper edge; y runs up)
+    ppm = p.ppm()
+    L = lambda m: max(1, int(m * ppm))
+
+    def both(fn, col, **kw):
+        for d, k in ((pa.db, 1.0), (pa.de, .52)):
+            getattr(d, fn[0])(fn[1], fill=scale(col, k), **{a: (scale(b, k) if a == 'outline' else b) for a, b in kw.items()})
+    box = lambda x, y, a, b: rect_px(p, x0 + x + a / 2, y1 - y - b / 2, a, b)
+    both(('rectangle', box(0, 0, w, h)), (22, 30, 42))
+    both(('rectangle', box(0, 0, w, .017)), (38, 74, 112))
+    text(pa, p, x0 + .006, y1 - .0087, 'FLIGHT BAG', .0052, (238, 242, 246), anchor='lm', emit=.75)
+    text(pa, p, x0 + w - .006, y1 - .0087, c.page, .0048, (168, 206, 240), anchor='rm', emit=.75)
+    tiles = (('CHARTS', (52, 128, 172)), ('PERFORMANCE', (62, 140, 98)), ('WEATHER', (76, 104, 172)),
+             ('CHECKLISTS', (176, 122, 48)), ('MANUALS', (120, 100, 158)), ('NOTES', (92, 104, 116)))
+    marks = {0: [((-.6, .5), (-.2, -.5)), ((-.2, -.5), (.2, .3)), ((.2, .3), (.6, -.6))], 1: [((-.55, .5), (-.55, 0)), ((-.05, .5), (-.05, -.35)), ((.45, .5), (.45, -.6))],
+             2: [((-.55, .1), (.55, .1)), ((-.35, -.3), (.35, -.3)), ((-.35, .5), (.35, .5))], 3: [((-.5, .05), (-.15, .45)), ((-.15, .45), (.55, -.5))],
+             4: [((-.45, -.5), (.45, -.5)), ((-.45, 0), (.45, 0)), ((-.45, .5), (.45, .5))], 5: [((-.45, .5), (.35, -.4)), ((-.45, .5), (.1, .5))]}
+    tw, th = (w - .030) / 3, (h - .017 - .024) / 2
+    for i, (name, col) in enumerate(tiles):
+        tx, ty = .0075 + (i % 3) * (tw + .0075), .0245 + (i // 3) * (th + .0075)
+        both(('rounded_rectangle', box(tx, ty, tw, th)), (35, 46, 61), radius=L(.003), outline=(70, 88, 108), width=L(.0006))
+        cx, cy, q = tx + tw / 2, ty + th * .38, .0105
+        both(('rounded_rectangle', box(cx - q, cy - q, 2 * q, 2 * q)), col, radius=L(.0035))
+        for a, b in marks[i]:
+            both(('line', [p.px(x0 + cx + a[0] * q, y1 - cy - a[1] * q), p.px(x0 + cx + b[0] * q, y1 - cy - b[1] * q)]), (240, 244, 246), width=L(.0015))
+        fit_text(pa, p, x0 + cx, y1 - ty - th + .0085, name, tw, .0085, (222, 228, 234), emit=.7, max_size=.0040)
+
+
 def paint_control(pa, p, c):
     ppm = p.ppm()
     k = c.kind
-    if k == 'du':
+    if k == 'efb':
+        paint_efb(pa, p, c)
+    elif k == 'jack':
+        disk(pa, p, c.x, c.y, c.r * 1.5, (26, 28, 31))
+        disk(pa, p, c.x, c.y, c.r * 1.2, (120, 124, 127))
+        disk(pa, p, c.x, c.y, c.r * .72, (9, 9, 10))
+        text(pa, p, c.x, c.y + c.r * 1.5 + .0050, c.label, .0026)
+    elif k == 'du':
         hw, hh = c.w + 0.030, c.h + 0.042
         r = rect_px(p, c.x, c.y - 0.004, hw, hh)
         pa.db.rounded_rectangle(r, radius=int(0.006 * ppm), fill=(40, 42, 46))
@@ -591,7 +630,7 @@ def paint_tq(pa, p):
     c = W / 2
     # thrust lever slots (y = arc length from the aft end)
     for sx in (-0.034, 0.034):
-        pa.db.rounded_rectangle(rect_px(p, c + sx, L * 0.55, 0.012, L * 0.62), radius=int(0.004 * ppm), fill=(8, 8, 9))
+        pa.db.rounded_rectangle(rect_px(p, c + sx, L * 0.640, 0.012, L * 0.56), radius=int(0.004 * ppm), fill=(8, 8, 9))
     # speed brake (left) and flap (right) slots
     pa.db.rounded_rectangle(rect_px(p, c - 0.102, L * 0.56, 0.010, L * 0.58), radius=int(0.004 * ppm), fill=(8, 8, 9))
     pa.db.rounded_rectangle(rect_px(p, c + 0.102, L * 0.50, 0.010, L * 0.66), radius=int(0.004 * ppm), fill=(8, 8, 9))
@@ -618,17 +657,17 @@ def paint_tq(pa, p):
     text(pa, p, c + 0.090, L * 0.90, 'FLAP', 0.0038, WHITE)
     text(pa, p, c + 0.080, L * 0.12, 'FLAP\nDOWN', 0.0032, WHITE)
     # thrust lever labels
-    text(pa, p, c, L * 0.88, 'FWD', 0.0038, WHITE)
-    text(pa, p, c, L * 0.27, 'IDLE', 0.0040, WHITE)
-    text(pa, p, c, L * 0.20, 'REV', 0.0034, WHITE)
+    text(pa, p, c, L * 0.905, 'FWD', 0.0038, WHITE)
+    text(pa, p, c, L * 0.450, 'IDLE', 0.0040, WHITE)
+    text(pa, p, c, L * 0.385, 'REV', 0.0034, WHITE)
     for i, t in enumerate(('1', '2')):
         text(pa, p, c + (i * 2 - 1) * 0.034, L * 0.96, t, 0.0045, WHITE)
     # aft part: start levers + parking brake + stab trim cutout
-    text(pa, p, c, L * 0.105, 'START LEVERS', 0.0030, WHITE)
+    text(pa, p, c, L * 0.285, 'START LEVERS', 0.0030, WHITE)
     for sx in (-0.034, 0.034):
-        pa.db.rounded_rectangle(rect_px(p, c + sx, L * 0.055, 0.010, 0.045), radius=int(0.003 * ppm), fill=(8, 8, 9))
-    text(pa, p, c, L * 0.085, 'IDLE', 0.0030, WHITE)
-    text(pa, p, c, L * 0.022, 'CUTOFF', 0.0030, WHITE)
+        pa.db.rounded_rectangle(rect_px(p, c + sx, L * 0.185, 0.010, 0.060), radius=int(0.003 * ppm), fill=(8, 8, 9))
+    text(pa, p, c, L * 0.225, 'IDLE', 0.0030, WHITE)
+    text(pa, p, c, L * 0.140, 'CUTOFF', 0.0030, WHITE)
     # parking brake (left aft) + red light
     pa.db.rounded_rectangle(rect_px(p, c - 0.090, L * 0.12, 0.050, 0.070), radius=int(0.003 * ppm), fill=(58, 62, 67))
     text(pa, p, c - 0.090, L * 0.155, 'PARKING\nBRAKE', 0.0030, WHITE)
@@ -785,18 +824,20 @@ def paint_swatches():
             n += noise(w, h, (cc, cc), seed + i) / len(cells)
         col = np.array(c, np.float32)[None, None] * (1 - amp + 2 * amp * n[..., None])
         im.paste(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)), (x0, y0))
-    fill('lining', (160, 157, 147), 0.025, (8, 64), 1)       # flight deck lining: light warm grey (photographs: wall about 123, 119, 104 in shade)
+    fill('lining', (114, 113, 111), 0.03, (8, 64), 1)        # ceiling: nearly neutral grey (combine_body in bake_fd.py), the lamp warms it
+    fill('bulkhead', (112, 104, 94), 0.03, (8, 64), 15)      # warm against the sky that lights it through the windows
+    fill('wall', (92, 93, 92), 0.03, (8, 64), 14)            # side walls below the windows, stand of the levers
     fill('black', (26, 27, 29), 0.08, (16, 128), 2)          # glareshield anti-glare (textured)
-    fill('grayp', (81, 83, 81), 0.03, (8, 32), 3)          # Boeing grey structure
-    fill('floor', (46, 50, 56), 0.10, (32, 128, 256), 4)     # floor covering
-    fill('leather', (64, 67, 71), 0.05, (16, 96), 5)         # seat leather (grey)
+    fill('grayp', (76, 78, 78), 0.03, (8, 32), 3)          # Boeing grey structure
+    fill('floor', (48, 49, 52), 0.10, (32, 128, 256), 4)     # floor covering
+    fill('leather', (58, 59, 61), 0.05, (16, 96), 5)         # seat leather (grey)
     fill('dark', (38, 40, 44), 0.04, (8, 32), 7)             # dark grey trim
     fill('column', (90, 93, 92), 0.03, (8, 32), 8)        # control column paint (blue grey)
     fill('white', (220, 221, 218), 0.02, (8, 32), 9)
     fill('visor', (34, 44, 40), 0.03, (8, 32), 10)           # tinted sun visor
     fill('metal', (150, 154, 158), 0.05, (8, 64), 11)
-    fill('frame', (121, 120, 113), 0.03, (8, 32), 12)        # window frame mouldings
-    fill('kick', (58, 63, 69), 0.05, (8, 64), 13)            # kick panels / footwell
+    fill('frame', (70, 72, 74), 0.04, (8, 32), 12)           # window frame mouldings
+    fill('kick', (52, 54, 57), 0.05, (8, 64), 13)            # kick panels / footwell
     # seat mesh fabric: dark woven
     x0, y0, x1, y1 = FL.SWATCH_SRC['mesh']
     w, h = x1 - x0, y1 - y0
@@ -812,8 +853,8 @@ def paint_swatches():
     im.paste(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)), (x0, y0))
     # flight deck door
     x0, y0, x1, y1 = FL.SWATCH_SRC['door']
-    d.rectangle(FL.SWATCH_SRC['door'], fill=(156, 153, 144))
-    d.rectangle([x0 + 18, y0 + 18, x1 - 18, y1 - 18], outline=(140, 144, 146), width=5)
+    d.rectangle(FL.SWATCH_SRC['door'], fill=(138, 129, 117))
+    d.rectangle([x0 + 18, y0 + 18, x1 - 18, y1 - 18], outline=(122, 115, 105), width=5)
     cx = (x0 + x1) // 2
     d.ellipse([cx - 10, y0 + 170, cx + 10, y0 + 190], fill=(20, 20, 20))
     d.rectangle([x1 - 80, y0 + 250, x1 - 44, y0 + 290], fill=(90, 92, 94))
@@ -821,7 +862,7 @@ def paint_swatches():
     d.text((x0 + 130, y0 + 375), 'FLIGHT DECK', font=F(18), fill=(50, 50, 50), anchor='mm')
     im.save(os.path.join(TEX, 'fd_swatch.png'))
     # roughness per swatch (ORM: R = 1, G = roughness, B = metallic)
-    rough = {'lining': 0.62, 'black': 0.97, 'grayp': 0.58, 'floor': 0.92, 'leather': 0.52, 'mesh': 0.88, 'sheep': 1.0,
+    rough = {'lining': 0.70, 'bulkhead': 0.74, 'wall': 0.66, 'black': 0.97, 'grayp': 0.58, 'floor': 0.92, 'leather': 0.52, 'mesh': 0.88, 'sheep': 1.0,
              'dark': 0.62, 'column': 0.5, 'white': 0.5, 'visor': 0.18, 'metal': 0.35, 'door': 0.62, 'frame': 0.6, 'kick': 0.85}
     orm = Image.new('RGB', (1024, 1024), (255, 160, 0))
     do = ImageDraw.Draw(orm)
@@ -946,6 +987,7 @@ def main():
     em = pa.emit.filter(ImageFilter.GaussianBlur(1.2)).resize((A // 2, A // 2), Image.LANCZOS)
     em.save(os.path.join(TEX, 'fd_emit.jpg'), quality=88)
     paint_swatches()
+    cloth().save(os.path.join(TEX, 'ck_cloth.png'))          # the crew's clothes (flightcrew.py)
     if '--screens' in sys.argv:          # static fallbacks; capture_displays.py grabs the real avionics pages
         render_screens()
     print('wrote fd atlas')
