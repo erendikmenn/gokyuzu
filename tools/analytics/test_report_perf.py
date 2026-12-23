@@ -171,10 +171,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check('stutter details: 20 new + 20 old minutes → causes, freezes per hour, lock, late frames by scene, late keys',
           r['jc'] == [R.share(x, 700) for x in (80, 20, 260, 80, 20, 120, 120, 0)] and round(r['fzh'], 1) == 30.5 and 25 <= r['lk'] <= 26
           and r['scl'] == [1.0, 20.0, 1.0, None, 10.0] and r['dof'] == [50.0, 50.0] and 20 <= r['il10'] <= 21, json.dumps({k: r[k] for k in ('jc', 'fzh', 'lk', 'scl', 'dof', 'il10')}))
+    check('30 fps minutes: held by the game (lock share, or the page also flew at 60), chosen by the player, or unknown in old builds',
+          [R.cap_reason(*x) for x in (({'cap': '30', 'sc': '1', 'lk': '80'}, 'integrated', {'30'}), ({'cap': '30', 'sc': '1'}, 'integrated', {'30'}), ({'cap': '30'}, 'low', {'30'}),
+                                      ({'cap': '30'}, 'integrated', {'30', '60'}), ({'cap': '30'}, 'integrated', {'30'}))] == ['held', 'chosen', 'chosen', 'held', '?'])
     h = R.health(d.beacons, d.visitors)
     check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
           h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['err']['test'] == [2, 1, 1]
-          and h['ld'] == [('world', 12.0)] and h['cap'] == [40, 20] and h['gt'] == [(40.0, 25)] and h['mo'] == {'load': 1} and h['ts'] == {'throttle': 1}, json.dumps(h, default=str))
+          and h['ld'] == [('world', 12.0)] and h['cap'] == [40, 20] and h['cap30'] == {'held': 20} and h['gt'] == [(40.0, 25)] and h['mo'] == {'load': 1} and h['ts'] == {'throttle': 1}, json.dumps(h, default=str))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         R.report_perf(d.beacons, d.visitors); R.report_perf_by(d.beacons, d.visitors); R.report_health(d.beacons, d.visitors, top); R.report_places(d.beacons, d.visitors, top)

@@ -2033,11 +2033,26 @@ MODE_TR = {'menu': 'menüde', 'load': 'yüklenirken', 'card': 'görev kartında'
 LOAD_TR = {'world': 'dünya', 'aircraft': 'uçak', 'warm': 'ön ısıtma'}
 
 
+CAP30_TR = {'held': '60 tutmadığı için', 'chosen': 'oyuncu seçtiği için', '?': 'nedeni belli değil (eski sürüm)'}
+LOCKABLE = {'integrated', 'entry', 'software'}   # desktop tiers that fall back to 30 when 60 is not held (frame-pacing.js FALLBACK_30)
+
+
+def cap_reason(q, tier, caps):
+    """Why a desktop minute ran at 30 fps: 'held' = the game fell back because 60 was not held, 'chosen' = the player's
+    setting, '?' = cannot be told. Builds since 22 Dec 2026 send the locked share (`lk`; `sc` marks them); before that
+    only the GPU tier (others never fall back) and the page's other minutes (`caps`: 60 as well as 30 = the game moved it) help."""
+    if (num(q.get('lk')) or 0) > 0:
+        return 'held'
+    if q.get('sc') or tier not in LOCKABLE | {'?'}:
+        return 'chosen'
+    return 'held' if '60' in caps else '?'
+
+
 def health(beacons, visitors):
     """Numbers behind report_health: {'dead': [the last heartbeat, last event and class of each page that died in flight],
     'dead_lost': deaths whose page is not in the logs read, 'err': {build: [flights, errors, pages with one]},
-    'cap': [desktop active minutes, those at a cap of 30], 'ld': [(phase, s)], 'mo', 'ts', 'gt': [(s, throttle)], 'fly': flights}."""
-    out = {'dead': [], 'dead_lost': 0, 'err': defaultdict(lambda: [0, 0, 0]), 'cap': [0, 0], 'ld': [], 'mo': Counter(), 'ts': Counter(),
+    'cap': [desktop active minutes, those at a cap of 30], 'cap30': why those were at 30 (cap_reason), 'ld': [(phase, s)], 'mo', 'ts', 'gt': [(s, throttle)], 'fly': flights}."""
+    out = {'dead': [], 'dead_lost': 0, 'err': defaultdict(lambda: [0, 0, 0]), 'cap': [0, 0], 'cap30': Counter(), 'ld': [], 'mo': Counter(), 'ts': Counter(),
            'gt': [], 'fly': 0}
     for evs in beacons.values():
         v = visitors[evs[0][2]]
@@ -2045,6 +2060,7 @@ def health(beacons, visitors):
             continue
         op = next((q for _, q, _ in evs if q.get('t') == 'open'), {})
         desktop, erred = flight_device(evs, v) == 'desktop', set()
+        tier, caps = perf_class(op, evs, v).split('/', 1)[1], {q.get('cap') for _, q, _ in evs if q.get('t') == 'hb'}
         for _, q, _ in evs:
             t, build = q.get('t'), (q.get('v') or '?')[-20:]
             if t == 'fly':
@@ -2056,7 +2072,10 @@ def health(beacons, visitors):
                 erred.add(build)
             elif t == 'hb' and desktop:
                 out['cap'][0] += 1
-                out['cap'][1] += q.get('cap') == '30' or (num(q.get('lk')) or 0) >= 50
+                at30 = q.get('cap') == '30' or (num(q.get('lk')) or 0) >= 50
+                if at30:
+                    out['cap'][1] += 1
+                    out['cap30'][cap_reason(q, tier, caps)] += 1
             elif t == 'ld':
                 out['ld'].append((q.get('ph') if q.get('ph') in LOAD_TR else '?', num(q.get('sec')) or 0))
             elif t == 'end':
@@ -2095,7 +2114,8 @@ def report_health(beacons, visitors, top):
     if rows:
         print('  1000 uçuşta hata (sürüm): ' + ' · '.join(f'{b} {1000 * e / n:.0f} ({pg} sayfa, {n} uçuş)' for b, n, e, pg in rows[:5]))
     if h['cap'][0]:
-        print(f"  30 fps’te geçen masaüstü dakikası: {pct(h['cap'][1], h['cap'][0])} ({h['cap'][1]} / {h['cap'][0]})")
+        print(f"  30 fps’te geçen masaüstü dakikası: {pct(h['cap'][1], h['cap'][0])} ({h['cap'][1]} / {h['cap'][0]})"
+              + (' · ' + ' · '.join(f'{CAP30_TR[k]} {pct(c, h["cap"][1])}' for k, c in h['cap30'].most_common() if c) if h['cap'][1] else ''))
     if h['ld']:
         print(f"  Yüklenirken bırakılan sayfa: {len(h['ld'])} (100 uçuşta {100 * len(h['ld']) / h['fly']:.0f}) · beklenen süre medyan {med([s for _, s in h['ld']])} sn · "
               f"aşama {top(Counter(LOAD_TR.get(p, p) for p, _ in h['ld']), 4)}")
