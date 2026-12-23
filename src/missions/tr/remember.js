@@ -226,18 +226,18 @@ export const MISSIONS = [
     id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 4, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
     brief: 'Kocatepe\'den Zafertepe\'ye {dist} km. 26 Ağustos\'ta başlayan taarruzun yolunu havadan izle: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
-    params: { kt: 400 },
+    params: { kt: 350 },
     build: (p) => {
-      const h0 = heading(KOCATEPE, TINAZTEPE), s = from(KOCATEPE, h0 + 180, 4200), o1 = mid(CIGILTEPE, ZAFERTEPE, 0.33), o2 = mid(CIGILTEPE, ZAFERTEPE, 0.66);
-      const rings = [ring(KOCATEPE, 2060, 170), ring(TINAZTEPE, 1840, 170), ring(CIGILTEPE, 1790, 170), ring(o1, 1500, 190), ring(o2, 1480, 190)];
+      const h0 = heading(KOCATEPE, TINAZTEPE), s = from(KOCATEPE, h0 + 180, 4200), o1 = mid(CIGILTEPE, ZAFERTEPE, 0.42), o2 = mid(CIGILTEPE, ZAFERTEPE, 0.7), turn = from(CIGILTEPE, 298, 4800);   // (a ring in the turn of 55° after Çiğiltepe: the assisted flight banks 35°)
+      const rings = [ring(KOCATEPE, 2060, 160), ring(TINAZTEPE, 1840, 160), ring(CIGILTEPE, 1790, 160), ring(turn, 1660, 220), ring(o1, 1500, 200), ring(o2, 1480, 180)];
       return {
-        start: { x: s.x, z: s.z, hdg: h0, alt: 2080, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
+        start: { x: s.x, z: s.z, hdg: h0, alt: 2080, kt: p.kt }, systems: ['show', 'sound'], sounds: [],
         objectives: [
-          { type: 'gates', shape: 'ring', gates: rings, tol: 40, label: 'Tepelerin üstünden geç' },
-          { type: 'rock', ...ZAFERTEPE, y: 1200, r: 1700, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
+          { type: 'gates', shape: 'ring', gates: rings, tol: 80, label: 'Tepelerin üstünden geç' },
+          { type: 'rock', ...ZAFERTEPE, y: 1200, r: 2000, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
         dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
-        score: { base: 1000, gate: 100, gateAcc: 300, par: 260, perSec: 2, rock: 300 }, stars: [1000, 2300, 2850],
+        score: { base: 1000, gate: 100, gateAcc: 300, par: 280, perSec: 2, rock: 300 }, stars: [1000, 2500, 3150],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
       };
