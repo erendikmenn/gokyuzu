@@ -60,5 +60,14 @@ stick.axes[1] = 1; s = fly([stick], (run) => { for (let k = 0; k < 5; k++) { sti
   const own = pad('', [0, 0], 0, 'own'), other = pad('', [-1, 0], 1, 'other');
   assert.ok(Math.abs(two(own, other, (run) => { other.axes[0] = 1; return run(2).roll; })) < 1e-6, 'a throttle pushed before the stick was touched does not roll the aircraft');
 }
+// in the menu a pad's buttons do nothing to the flight to come; one held while it opens does not count, the next press does
+{
+  const xbox = pad('standard', [0, 0, 0, 0]); pads = [xbox]; const done = [];
+  const i = createInput(null); i.setAircraft({ category: 'fighter' }); i.setPadActions(false);
+  for (const a of ['pause', 'camera', 'view', 'hud', 'help', 'reset', 'gear', 'autopilot']) i.on(a, () => done.push(a));
+  const run = (n) => { for (let k = 0; k < n; k++) i.update(1 / 60); }, press = (b, on) => { xbox.buttons[b] = { pressed: on, value: +on }; run(6); };
+  run(30); for (let b = 0; b < 17; b++) { press(b, true); press(b, false); } assert.deepEqual(done, []); assert.equal(i.kind, 'pad', 'still seen');
+  press(9, true); i.setPadActions(true); run(10); assert.deepEqual(done, []); press(9, false); press(9, true); press(9, false); assert.deepEqual(done, ['pause']);
+}
 console.log('PASS standard and other pads, resting axes, two at once, two of one kind, stick and throttle apart');
 process.exit(0);

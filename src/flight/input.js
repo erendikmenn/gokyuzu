@@ -115,7 +115,7 @@ export function createInput(target = globalThis.window) {
   const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false };
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
-  let gamepadConnected = false;
+  let gamepadConnected = false, padActions = true;
   const padKnown = [];              // by index: what each pad was last seen doing (choosePad); wait: a stick axis that rests at an end (readGamepad)
   let padStd = true, padUsed = null;   // whether the pads with the standard layout fly, or the others / the one of them that does
   let padSeen = false, padPollT = 0;   // a pad has been seen (per-frame polling) / seconds to the next probe
@@ -297,7 +297,7 @@ export function createInput(target = globalThis.window) {
     gpTriggerIdle = rt < 0.1 && lt < 0.1 && Math.abs(ax(3)) < 0.1;
     if (Math.abs(thr) > 0.05) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * 1.5 * dt);
 
-    for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { fire(action); lastKind = 'pad'; }
+    for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { if (padActions) fire(action); lastKind = 'pad'; }
     // A: the brake on the ground, the flare key in the air (fighters; a press that began in the air). (Read before
     // gpPrev takes this refresh's buttons.)
     if (edge(GP.A)) { padFlare = flareKey(); if (padFlare) flareTap = true; lastKind = 'pad'; }
@@ -498,6 +498,8 @@ export function createInput(target = globalThis.window) {
     /** Put the lever at v (0..1), e.g. to match the flight model after a reset. */
     setThrottle(v) { setLever(v); },
     get gamepadConnected() { return gamepadConnected; },
+    /** Do the pad's buttons act? (main.js: once the flight is on; the axes and `kind` are read all the same) */
+    setPadActions(on) { padActions = !!on; },
     get afterburnerDetent() { return detent; },
     /** Touch source (src/ui/touch.js): absolute axes −1..1 (brake 0..1), added to the keyboard / gamepad axes. */
     touch,
