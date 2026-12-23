@@ -20,8 +20,10 @@ const BOGAZ = { x: -228247, z: 111019 };                 // the widest open wate
 const ring = (p, y, r = 160) => ({ x: p.x, z: p.z, y, r });
 const mid = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k });
 
-/** The pass over Anıtkabir, wings level along Aslanlı Yol: the mausoleum lies 116 m left of the line. */
-const overAnitkabir = (more) => ({ type: 'pass', soft: true, ...ANITKABIR, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Aslanlı Yol hizasında düz geç', ...more });
+/** The pass beside Anıtkabir, wings level, parallel to Aslanlı Yol and 600 m to its left: there the pilot sees the mausoleum, the square and the
+    road through the right front of the canopy (straight above them, and up to 450 m beside, the F-16's own nose hides them). */
+const HAT = from(ANITKABIR, YOL - 90, 600);
+const besideAnitkabir = (more) => ({ type: 'pass', soft: true, ...HAT, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Anıtkabir sağında: düz geç', ...more });
 const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 
 const FLIGHTS = [
@@ -81,15 +83,15 @@ const FLIGHTS = [
   },
   {
     id: 'tr-anitkabir', title: 'Anıtkabir saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 2, teaches: 'Verilen hatta girmek', on: ['1029'],
-    brief: 'Etimesgut\'un üstündesin. İki halkadan geçerek sağa dön, Aslanlı Yol\'un hizasına gir. Anıtkabir\'in üstünden kanatların düz, yüksekten ve sakin geç.',
-    goal: 'Aslanlı Yol hizasında 3.600–4.700 ft\'te düz geç, sonra tırmanarak ayrıl.',
+    brief: 'Etimesgut\'un üstündesin. İki halkadan geçerek sağa dön, Aslanlı Yol\'a paralel hatta gir. Anıtkabir sağında kalsın: kanatların düz, yüksekten ve sakin geç.',
+    goal: 'Anıtkabir\'i sağına al, 3.600–4.700 ft\'te düz geç, sonra tırmanarak ayrıl.',
     params: { dist: 7000, alt: 1240, kt: 280 },
     build: (p) => {
-      const turn = from(ANITKABIR, YOL + 180, 10500), begin = from(turn, 75 + 180, 2400), gate = from(ANITKABIR, YOL + 180, 7600), s = from(turn, 75 + 180, p.dist);   // (one ring where the turn begins, one on the line after it: then 7 km to line up, enough with the assisted flight)
+      const turn = from(HAT, YOL + 180, 10500), begin = from(turn, 75 + 180, 2400), gate = from(HAT, YOL + 180, 7600), s = from(turn, 75 + 180, p.dist);   // (one ring where the turn begins, one on the line after it: then 7 km to line up, enough with the assisted flight)
       return {
         start: { x: s.x, z: s.z, hdg: 75, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 9, az: 238 },
         objectives: [
-          overAnitkabir({ guide: [ring(begin, p.alt, 300), ring(gate, p.alt, 300)] }),
+          besideAnitkabir({ guide: [ring(begin, p.alt, 300), ring(gate, p.alt, 300)] }),
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ANITKABIR), smoke: { ...ANITKABIR, r: 1500 } },
@@ -99,16 +101,16 @@ const FLIGHTS = [
   },
   {
     id: 'tr-10-kasim', title: '10 Kasım, 09.05', aircraft: 'f16', livery: 'gri', minutes: 2, level: 2, teaches: 'Saniyesinde varmak', on: ['1110'],
-    brief: 'Saat 09.03\'ü geçiyor. Aslanlı Yol\'un hizasındasın, 09.05\'te Anıtkabir\'in üstünde olmalısın. Göstergede kaç saniye erken ya da geç kaldığın yazar: gazla ayarla.',
-    goal: 'Tam 09.05\'te Anıtkabir\'in üstünden düz geç.',
+    brief: 'Saat 09.03\'ü geçiyor. Aslanlı Yol\'a paralel uçuyorsun; 09.05\'te Anıtkabir tam sağında olmalı. Göstergede kaç saniye erken ya da geç kaldığın yazar: gazla ayarla.',
+    goal: 'Tam 09.05\'te Anıtkabir\'in yanından düz geç.',
     params: { dist: 13200, alt: 1300, kt: 300, lead: 80 },
     build: (p) => {
-      const s = from(ANITKABIR, YOL + 180, p.dist);
+      const s = from(HAT, YOL + 180, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg: YOL, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: ['siren-0905'], sun: { el: 15, az: 125 },
         clock: 9 * 3600 + 5 * 60 - p.lead,
         objectives: [
-          overAnitkabir({ due: p.lead, early: 15, label: '09.05\'te Anıtkabir\'in üstünde ol' }),
+          besideAnitkabir({ due: p.lead, early: 15, label: '09.05\'te Anıtkabir\'in yanında ol' }),
           { type: 'depart', climb: 600, t: 20, label: 'Düz uç, sessizce uzaklaş' },
         ],
         show: { quiet: quietAt(ANITKABIR, 7000), siren: { ...ANITKABIR, due: p.lead } },
