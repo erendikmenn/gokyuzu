@@ -106,8 +106,8 @@ for (const persisted of [true, false]) {
 {
   const until = async (talks) => {
     const plan = await planMission({ id: 'gg-under' }, RW.sf, 'sf'), f = fakeFlight({ position: { x: plan.mission.start.x, y: 300, z: plan.mission.start.z } });
-    let t = 0;
-    plan.systems = [...(plan.systems || []), { id: 'talk', mod: { create: () => ({ busy: () => t < talks }) } }];
+    let t = 0, said = 0, over = false;
+    plan.systems = [...(plan.systems || []), { id: 'talk', mod: { create: () => ({ busy: () => said < talks, finish() { over = true; }, update(dt) { if (over) said += dt; } }) } }];      // (his words only go on when time does)
     const rt = createMissionRuntime(plan, { state: { world: world(RW.sf), flight: f, def: { spec: { category: 'fighter' } } }, scene: { add() {}, remove() {} }, camera: f, hud: null, touch: false, goToMenu() {}, resetFlight() {}, leave() {} });
     rt.resetFlight(); rt.begin(); for (let i = 0; i < 60; i++) rt.update(1 / 60);
     f.crashed = true; for (; rt.phase !== 'result' && t < 20; t += 0.05) rt.update(0.05);
