@@ -59,6 +59,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       const out = near && Math.hypot(at.x, at.z) >= REACH, room = (typeof vertices === 'function' ? vertices(side) : vertices) >> (out ? 2 : 0);   // (a town with three landmarks)
       b = new THREE.BatchedMesh(instances, Math.max(room, nV), Math.max(room * 2, nI), parts.length ? parts[0].material : material(side));
       b.name = name;
+      for (const n of ['position', 'normal']) b.geometry.setAttribute(n, new THREE.BufferAttribute(new Float32Array(0), 3));   // (its arrays come with the first building; linked before that without normals, its program would be the one for flat shading: another than it draws with)
       b.intersectsFrustum = (frustum) => cull(b, frustum) || asked.has(b);   // (looking out over the sea: no draw at all)
       b.onAfterRender = () => { sent.add(b); const f = asked.get(b); if (f) { asked.delete(b); b.visible = drawn.get(b).some((h) => h.on); f(); } };
       // three's own culling per object uploads the draw list as a texture in every render, in the middle of the pass, also
@@ -86,7 +87,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
      * lists a visible object. At once if they are there; after `most` ms at the latest (a page nobody looks at draws no frames).
      */
     send(b, most = 400) {
-      if (sent.has(b) || asked.has(b) || !b.geometry.attributes.position) return Promise.resolve();
+      if (sent.has(b) || asked.has(b) || !b.geometry.attributes.position.count) return Promise.resolve();
       return new Promise((done) => { const t = setTimeout(() => { if (asked.delete(b)) b.visible = drawn.get(b).some((h) => h.on); done(); }, most); asked.set(b, () => { clearTimeout(t); done(); }); b.visible = true; });
     },
     /** Take over the drawing of a far mesh (hidden until show()). keep: its vertices stay with it too (another landmark is a copy of it). */
