@@ -262,26 +262,38 @@ def shoulders(material, matrix, arms):
         bm.free()
         seam, inner = a + d * (end - BAND), Vector((s * 0.085, 0.004, -0.066))
         # a short round bend from the arm's direction to that of the vest, then straight in
-        p, goal = seam + d * 0.010, (inner - seam - d * 0.024).normalized()
+        p, goal = seam + d * 0.012, (inner - seam - d * 0.026).normalized()
         about, angle = d.cross(goal).normalized(), d.angle(goal)
-        path = [(seam - d * 0.006, d, 0.0740, 0.0), (seam + d * 0.0020, d, 0.0812, 0.0), (p, d, 0.0832, 0.0)]          # (place, direction, radius, turn)
+        path = [(seam - d * 0.022, d, 0.0735, 0.0), (seam - d * 0.004, d, 0.0766, 0.0), (p, d, 0.0770, 0.0)]          # (place, direction, radius, turn); level where it leaves the sleeve: a slope there faces ahead, away from the light
         for i in range(1, 9):
             t = Matrix.Rotation(angle * (i - 0.5) / 8, 3, about) @ d
             p = p + t * 0.026 * angle / 8
-            path.append((p, Matrix.Rotation(angle * i / 8, 3, about) @ d, 0.0832 - 0.0155 * (i / 8) ** 1.3, angle / 8))
+            path.append((p, Matrix.Rotation(angle * i / 8, 3, about) @ d, 0.0770 - 0.0100 * (i / 8) ** 1.3, angle / 8))
         t = (inner - p).normalized()
         c = p.lerp(inner, 0.42)
-        path += [(c + t * off, t, 0.0615 + bump, 0.0) for off, bump in ((-0.0036, -0.0002), (-0.0018, 0.0034), (0.0018, 0.0034), (0.0036, -0.0002))]      # a seam, piped as those of the arms
+        path.append((c, t, 0.0615, 0.0))
         path.append((inner, t, 0.050, 0.0))
-        rows, u, far, last = [], d.orthogonal(), [], 0.0
+        rows, skirt, u, far, last = [], [], d.orthogonal(), [], 0.0
         for i, (p, t, r, turn) in enumerate(path):
             u = (u - t * u.dot(t)).normalized()
             v = t.cross(u)
             last += (p - path[i - 1][0]).length + 0.6 * r * turn if i else 0.0             # (the outside of the bend is the side one sees)
             rows.append([p + (u * math.cos(x) + v * math.sin(x)) * r for x in np.arange(seg) * math.tau / seg])
             far.append(last)
+        # the shoulder is thinner than the arm: on the inside of the bend the arm's end closes over it
+        p, t, r, _ = path[2]
+        hinge = about.cross(d)
+        for ahead, k in ((0.013, 0.0755), (0.024, 0.0680), (0.029, 0.0540)):
+            ring = []
+            for q in rows[2]:
+                side = (q - p) / r
+                w = max(0.0, min(1.0, side.dot(hinge) * 2.2 + 0.3))
+                ring.append(q + (d * ahead + side * (k - r)) * w)
+            skirt.append(ring)
         n0, f0 = len(M.bm.verts), len(M.bm.faces)
         M.grid(rows, SUIT, True, out=path[6][0])
+        M.grid([rows[2], *skirt], SUIT, True, out=path[2][0])
+        far += [far[2] + ahead for ahead in (0.0, 0.013, 0.025, 0.041)]
         M.bm.verts.index_update()
         M.bm.faces.ensure_lookup_table()
         for f in M.bm.faces[f0:]:
@@ -289,6 +301,7 @@ def shoulders(material, matrix, arms):
             wrap = max(q for _, q in at) - min(q for _, q in at) > 1
             for l, (row, q) in zip(f.loops, at):
                 l[cloth].uv = ((q + seg if wrap and q == 0 else q) / seg * 3, far[row] / 0.17 + 0.31 * s)
+    bmesh.ops.delete(M.bm, geom=[f for f in M.bm.faces if f.calc_area() < 1e-8], context='FACES')
     M.bm.normal_update()
     me = bpy.data.meshes.new('crew_shoulders')
     M.bm.to_mesh(me)
