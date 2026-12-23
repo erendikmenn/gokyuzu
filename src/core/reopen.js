@@ -1,7 +1,7 @@
 // The start failed because the connection did (src/app/main.js startFailed): the error screen stays, and once the site answers again the page opens
-// again by itself, on the chosen flight. The page itself cannot go on: Chrome keeps the failed import() of a page file for as long as the page
-// lives, so asking again for the same file fails without a request (core/load-code.js did ask at other addresses, for some 16 s; the files a
-// late file imports itself have only the one). Once in ten minutes per tab: a start that fails with the connection there
+// again by itself, on the chosen flight. The page itself cannot go on: its start is over, and Chrome up to 155 keeps the failed import() of a page
+// file for as long as the page lives, so asking again for the same file fails without a request (core/load-code.js did ask at other addresses,
+// for some 16 s; the files a late file imports itself have only the one). Once in ten minutes per tab: a start that fails with the connection there
 // (one file blocked, a broken copy) is left to the player's own "Tekrar dene".
 
 const KEY = 'gokyuzu.reopen', PAUSE = 10 * 60e3;
