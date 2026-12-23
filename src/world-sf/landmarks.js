@@ -500,6 +500,39 @@ function anchorShift(ctx, group, ax, g, az, cache) {
   return s;
 }
 
+/**
+ * Puts the anchored buildings of a geometry on their ground: y = y as modelled + shift(ax, ground, az). A building's vertices
+ * stand together, so each run of one anchor asks once, and only runs whose shift changed are written (asking per vertex took
+ * 0.17 s on SF's piers, and every buffer went up again although nothing had moved). False: nothing moved.
+ */
+const RUNS = new WeakMap();   // geometry → its runs (not userData: BufferGeometry.clone shares that)
+export function shiftAnchors(geo, shift) {
+  const pos = geo.attributes.position, an = geo.attributes._anchor;
+  if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
+  let runs = RUNS.get(geo);
+  if (!runs) {
+    RUNS.set(geo, runs = []);
+    let r = null;
+    for (let i = 0; i < pos.count; i++) {
+      const x = an.getX(i), g = an.getY(i), z = an.getZ(i);
+      if (r && r.x === x && r.g === g && r.z === z) r.end = i + 1; else runs.push(r = { from: i, end: i + 1, x, g, z, s: null });
+    }
+  }
+  const y0 = geo.userData.y0;
+  let moved = false;
+  for (const r of runs) {
+    const s = shift(r.x, r.g, r.z);
+    if (s === r.s) continue;
+    r.s = s; moved = true;
+    for (let i = r.from; i < r.end; i++) pos.setY(i, y0[i] + s);
+  }
+  if (!moved) return false;
+  pos.needsUpdate = true;
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return true;
+}
+
 /** A landmark stands still: its matrices change in place() and when an LOD is added, never per frame. three recomposed every
  *  node of every loaded LOD, hidden ones too, in each render (İstanbul: 470 nodes, 0.2 ms). settle() is the update. */
 export class StandingGroup extends THREE.Group {
@@ -571,20 +604,8 @@ class Landmark {
 
   applyAnchors(obj) {
     let moved = false;
-    obj.traverse((o) => {
-      if (!o.isMesh || !o.geometry.attributes._anchor) return;
-      moved = true;
-      const geo = o.geometry;
-      const pos = geo.attributes.position, an = geo.attributes._anchor;
-      if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
-      const y0 = geo.userData.y0;
-      for (let i = 0; i < pos.count; i++) {
-        pos.setY(i, y0[i] + anchorShift(this.ctx, this.group, an.getX(i), an.getY(i), an.getZ(i), this.anchorCache));
-      }
-      pos.needsUpdate = true;
-      geo.computeBoundingSphere();
-      geo.computeBoundingBox();
-    });
+    const shift = (ax, g, az) => anchorShift(this.ctx, this.group, ax, g, az, this.anchorCache);
+    obj.traverse((o) => { if (o.isMesh && o.geometry.attributes._anchor && shiftAnchors(o.geometry, shift)) moved = true; });
     if (moved) refreshProxy(obj);
   }
 

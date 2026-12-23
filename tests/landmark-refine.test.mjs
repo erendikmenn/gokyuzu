@@ -2,6 +2,8 @@
 // heights in place, a few per frame. Same answers as a grid built from nothing on that terrain, on the page and in the sim
 // worker's mirror (which gets the moved heights only).
 //   node tests/landmark-refine.test.mjs
+import * as THREE from 'three';
+import { shiftAnchors } from '../src/world-sf/landmarks.js';
 import { applyHeights, createCollision, exportHeights, exportPrims } from '../src/world-sf/landmark-collision.js';
 
 let failed = 0;
@@ -50,4 +52,22 @@ check('only what moved is told: nothing in the west', moved.size > 100 && [...mo
 applyHeights(mirror, structuredClone(exportHeights(page, moved)));
 check('the mirror follows', differences(mirror, fresh) === 0);
 check('a second pass over the same terrain moves nothing', !defs.some((d, k) => { const p = page.prims[k], y = height(d); return d.box ? page.setBoxY(p, y) : page.setCapsuleY(p, y, y + 12, d.solid); }));
+// anchored buildings (a pier's sheds in one mesh): each stands on its own ground, only the ones that move are written
+{
+  const N = 60, V = 24, geo = new THREE.BufferGeometry(), P = new Float32Array(N * V * 3), A = new Float32Array(N * V * 3);
+  for (let i = 0; i < N * V; i++) { const b = Math.floor(i / V); P.set([b * 30 + r() * 9, r() * 12, r() * 9], i * 3); A.set([b * 30, b === 5 ? -100 : 2, 4], i * 3); }
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('_anchor', new THREE.BufferAttribute(A, 3));
+  const design = P.slice();
+  let asked = 0, level = (x) => x * 0.01;
+  const shift = (x, g) => { asked++; return g <= -99 ? 0 : level(x) - g; };
+  const right = () => { for (let i = 0; i < N * V; i++) { const b = Math.floor(i / V); if (P[i * 3 + 1] !== Math.fround(design[i * 3 + 1] + (b === 5 ? 0 : level(b * 30) - 2))) return false; } return true; };
+  check('anchored buildings: on their ground, asked once each', shiftAnchors(geo, shift) && right() && asked === N, `${asked} soru, ${N * V} köşe`);
+  const v = geo.attributes.position.version;
+  check('same ground: nothing written, nothing to upload', !shiftAnchors(geo, shift) && geo.attributes.position.version === v);
+  level = (x) => x * 0.01 + (x > 900 ? 1.5 : 0);
+  check('finer ground under some: these move', shiftAnchors(geo, shift) && right() && geo.attributes.position.version === v + 1);
+  check('the bounds follow', geo.boundingBox.max.y === new THREE.Box3().setFromBufferAttribute(geo.attributes.position).max.y);
+  const twin = geo.clone(); twin.attributes.position.array.set(design);
+  check('a copy of the geometry is shifted on its own', shiftAnchors(twin, shift) && twin.attributes.position.array.every((y, i) => y === P[i]));
+}
 process.exit(failed ? 1 : 0);
