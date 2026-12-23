@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CasterBatch, cutCasters, facesAway, shadowReaches, widerSides } from '../src/core/caster-batch.js';
+import { CasterBatch, casterProxy, cutCasters, facesAway, shadowReaches, widerSides } from '../src/core/caster-batch.js';
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 // a town: boxes turned any way, some with a gabled roof (a squashed cone of four sides), one ball (every direction)
@@ -87,4 +87,24 @@ assert.deepEqual(ranges(), first);
 const both = new CasterBatch(1, geo.attributes.position.count, I.length, renderer, THREE.DoubleSide), gb = both.addGeometry(g), ib = both.addInstance(gb);
 both.setMatrixAt(ib, new THREE.Matrix4().makeTranslation(-140, 0, -900)); both.setPieces(ib, gb, pieces); both.onBeforeShadow(renderer, both, cam, sun);
 assert.equal(both._multiDrawCounts[0], index.length, 'two-sided casters: every triangle, in one range');
+
+// ---- a wide caster: its own cells, positions shared with whoever moves it
+renderer.extensions = { has: (n) => n === 'WEBGL_multi_draw' };
+const wide = new THREE.BufferGeometry(); wide.setAttribute('position', geo.attributes.position.clone()); wide.setIndex(geo.index.clone()); wide.computeBoundingSphere();
+const px = casterProxy(renderer, wide, THREE.DoubleSide, 120), at = wide.attributes.position;
+assert.equal(px.geometry.attributes.position, at, 'the buildings are moved by writing to the source');
+px.recut();
+const close = new THREE.OrthographicCamera(-60, 60, 60, -60, 1, 9000);
+close.position.set(240, 4000, 240); close.lookAt(240, 0, 240); close.updateMatrixWorld(); close.updateProjectionMatrix();
+const over = new THREE.PerspectiveCamera(60, 1, 0.5, 5000); over.position.set(240, 900, 240); over.lookAt(240, 0, 240); over.updateMatrixWorld(); over.updateProjectionMatrix();
+px.onBeforeShadow(renderer, px, over, close);
+assert.ok(px.stats.drawn > 0 && px.stats.drawn < px.stats.all * 0.8, `a narrow cascade: the cells it touches (${px.stats.drawn} of ${px.stats.all})`);
+const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(close.projectionMatrix, close.matrixWorldInverse));
+assert.equal(px.intersectsFrustum(f), false, 'outside the shadow pass: never');
+let seen = null;
+{ const r2 = { shadowMap: { render() { seen = [p2.intersectsFrustum(f), (wide.boundingSphere.center.x += 9000, p2.intersectsFrustum(f))]; } }, extensions: renderer.extensions }; const p2 = casterProxy(r2, wide, THREE.DoubleSide); r2.shadowMap.render(); }
+assert.deepEqual(seen, [true, false], 'in it: where the caster is now');
+assert.ok(new THREE.Group().add(px).clone().children[0].userData.shadowProxy, 'a copied model gets a stand-in, not a second set of buffers');
+assert.equal(casterProxy({ shadowMap: { render() {} }, extensions: { has: () => false } }, wide, THREE.BackSide).isBatchedMesh, undefined, 'no multi-draw: the plain proxy');
+assert.equal(casterProxy({ isWebGPURenderer: true, shadowMap: {} }, wide, THREE.BackSide), null);
 console.log('caster-batch: tamam');

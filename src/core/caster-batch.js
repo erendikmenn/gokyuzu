@@ -7,7 +7,7 @@
 //   - whose shadow can reach the view (widened: the far cascade is redrawn every second frame, the camera turns).
 // The shadow map is the same, texel for texel, wherever the view reads it. One multi-draw call per cascade, as before.
 import * as THREE from 'three';
-import { shadowOnly } from './shadow-proxy.js';
+import { proxiesSupported, shadowOnly, shadowProxy } from './shadow-proxy.js';
 
 const WALLS = 16, SLOPES = 8, FACES = 1 + SLOPES + 1 + WALLS;   // up · slopes by azimuth · down and the rest · walls by azimuth
 const N = 12;   // numbers per piece: start, count, centre xyz, radius, height, axis xyz, sine of the widest deviation, cell
@@ -120,6 +120,8 @@ export class CasterBatch extends THREE.BatchedMesh {
   /** The pieces of an instance whose geometry was added with the index of the same cutCasters call. */
   setPieces(iid, gid, pieces) { this.cuts.set(iid, { gid, pieces }); }
   deleteInstance(iid) { this.cuts.delete(iid); return super.deleteInstance(iid); }
+  /** (a copy of a model that carries a proxy: a stand-in to throw away, as the copies' users do) */
+  clone() { const o = new THREE.Object3D(); o.userData.shadowProxy = true; return o; }
 
   onBeforeShadow(renderer, object, camera, shadowCamera) {
     const list = this._multiDrawStarts, counts = this._multiDrawCounts, which = this._indirectTexture.image.data, room = list.length;
@@ -160,4 +162,36 @@ export class CasterBatch extends THREE.BatchedMesh {
     this._visibilityChanged = true;   // (a view pass, if any, builds its own list)
     this.stats.drawn = drawn / 3; this.stats.all = all / 3;
   }
+}
+
+const RANGES = 512;
+const RESTED = 20;   // m: the ground under a caster gets finer and moves its vertices, the pieces' balls stay
+/**
+ * shadowProxy (src/core/shadow-proxy.js) for a wide caster: an airport's buildings, a bridge. `geometry`: positions and
+ * index in the frame of the object the result is added to; its position attribute is the one drawn, so writing to it
+ * moves the caster. recut() sorts the triangles: once after the positions are in, and again when they have turned (not
+ * merely risen or sunk); until then nothing is cast. Cells of `cell` m. A plain proxy (no recut) where there is no
+ * multi-draw, null where there are no proxies (node path).
+ */
+export function casterProxy(renderer, geometry, side, cell = 250) {
+  if (!proxiesSupported(renderer)) return null;
+  const pos = geometry.attributes.position;
+  if (!renderer || !renderer.extensions || !renderer.extensions.has('WEBGL_multi_draw')) return shadowProxy(renderer, geometry, side);
+  const mesh = new CasterBatch(1, pos.count, geometry.index.count, renderer, side, RANGES);
+  const gid = mesh.addGeometry(geometry), iid = mesh.addInstance(gid);
+  mesh.geometry.setAttribute('position', pos);
+  mesh.setMatrixAt(iid, _to.identity());
+  mesh.recut = () => {
+    const { index, pieces } = cutCasters(pos.array, geometry.index.array, cell), to = mesh.geometry.index;
+    to.array.fill(0); to.array.set(index); to.needsUpdate = true;
+    for (let o = 5; o < pieces.length; o += N) pieces[o] += RESTED;
+    mesh.setPieces(iid, gid, pieces);
+  };
+  const inPass = mesh.intersectsFrustum, ball = new THREE.Sphere();
+  mesh.intersectsFrustum = (frustum) => {
+    if (!inPass()) return false;
+    const own = mesh.geometry.boundingSphere || geometry.boundingSphere || (geometry.computeBoundingSphere(), geometry.boundingSphere);
+    return frustum.intersectsSphere(ball.copy(own).applyMatrix4(mesh.matrixWorld));
+  };
+  return mesh;
 }

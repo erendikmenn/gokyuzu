@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
-import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { casterProxy } from '../core/caster-batch.js';
 
 let manifestP = null;
 export function assetManifest(loader) {
@@ -104,8 +105,9 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
     if (list.length < 2) continue;
     if (!proxiesSupported(ctx.renderer)) break;   // (node path: the meshes keep casting, no geometry copy)
     const geo = proxyGeometry(list.map((c) => c.mesh.geometry));
-    const p = shadowProxy(ctx.renderer, geo, side);
+    const p = casterProxy(ctx.renderer, geo, side);
     if (!p) break;   // (node path: the meshes keep casting)
+    p.recut?.();
     let base = 0;
     for (const c of list) {
       c.mesh.castShadow = false;
