@@ -2,8 +2,10 @@
 // in the cockpit the interior before the airframe (three orders opaque objects by material, so the skin of the nose, a third of
 // the picture, was shaded first and then covered by the panels: 1 % of it can be seen). The actual opaque interior is the
 // occluder. A fixed screen rectangle would be wrong when looking down, leaning, zooming or rotating the phone. No extra
-// geometry or depth pass. The picture stays the same: at equal depth the last part drawn used to win, so the parts that now
-// come after the interior are drawn in the opposite order and only where they are nearer.
+// geometry or depth pass. At equal depth the last part drawn used to win, so the parts that three drew before the whole interior
+// and that now come after it are drawn in the opposite order and only where they are nearer: the same picture. Not covered: two
+// such parts with one material, and airframe materials made between the interior's (a cockpit that arrives before the body).
+// They would differ only where the two lie in one plane; none was seen in nine aircraft.
 import { AlwaysStencilFunc, EqualStencilFunc, KeepStencilOp, LessDepth, LessEqualDepth, ReplaceStencilOp } from 'three';
 
 const opaque = m => m && m.visible && !m.transparent && !m.transmission &&
@@ -20,8 +22,9 @@ function scenery(object, scene) {
 /** ?deckmask=order forces this order everywhere.
  * ?deckmask=0 bypasses the automatic Windows path. ?deckmask=1 additionally
  * tests the stencil of the normal MSAA canvas for controlled comparisons.
- * The reversed-depth target has no stencil attachment. It can still sort. */
-export function installDeckMask(renderer, state, stencil) {
+ * The reversed-depth target has no stencil attachment. It can still sort.
+ * old: the rule of before 23 December 2026 (?order=0): only from the cockpit, in the air, the aircraft in its own order. */
+export function installDeckMask(renderer, state, stencil, old = false) {
   const stats = { enabled: true, stencil, active: false, written: 0, tested: 0 };
   const render = renderer.render;
   const aircraft = [], moved = [], stricter = [];
@@ -60,7 +63,7 @@ export function installDeckMask(renderer, state, stencil) {
     const { view, rig, cameraRig } = state;
     if (!stats.enabled || !rig?.object || view?.crashed) return render.call(this, scene, camera);
     const inCockpit = cameraRig?.view === 'cockpit' && !!rig.cockpitReady;
-    if (stencil && !(inCockpit && !view?.onGround && view?.agl > 30)) { root = null; return render.call(this, scene, camera); }
+    if ((stencil || old) && !(inCockpit && !view?.onGround && view?.agl > 30)) { root = null; return render.call(this, scene, camera); }
 
     // the parts are listed again now and then: some join later (the cockpit, a display, a pod)
     if (root !== rig.object || inCockpit !== wasInside || ++age > 90) {
@@ -71,7 +74,7 @@ export function installDeckMask(renderer, state, stencil) {
       deck?.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) members.add(o); });
     }
     const inside = inCockpit && members.size > 0 && deck.visible;
-    if (stencil && !inside) return render.call(this, scene, camera);
+    if ((stencil && !inside) || (old && deck?.visible === false)) return render.call(this, scene, camera);
 
     stats.active = true;
     // The interior in its own order, then the rest. A part of the airframe that three draws before the whole interior (lower
@@ -81,7 +84,7 @@ export function installDeckMask(renderer, state, stencil) {
     for (const o of aircraft) if (o.visible && opaque(o.material)) {
       const m = o.material;
       moved.push(o, o.renderOrder);
-      if (!inside || stencil) { o.renderOrder -= 2048; continue; }
+      if (!inside || stencil || old) { o.renderOrder -= 2048; continue; }
       if (members.has(o)) { o.renderOrder -= 4096; continue; }
       o.renderOrder -= 2048;
       if (m.id < first && (m.depthFunc === LessEqualDepth || stricter.includes(m))) {

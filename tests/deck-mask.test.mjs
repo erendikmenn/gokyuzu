@@ -1,5 +1,6 @@
 // Windows draw order and opt-in stencil diagnostic, including state restoration.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { installDeckMask } from '../src/core/deck-mask.js';
 import { classifyDevice, hardwareD3D11, nearFirst, preferPairedPanels, preferCockpitFlush } from '../src/core/gpu-device.js';
@@ -155,4 +156,31 @@ function fixture(stencil) {
 
 fixture(true);
 fixture(false);
+
+// a part of the airframe that three drew after the first part of the interior, and before the last, stays in front of the first at equal depth
+{
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), root = new THREE.Group(), deck = new THREE.Group(); deck.name = 'interior'; root.add(deck); scene.add(root);
+  const part = (to) => { const o = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()); to.add(o); return o; };
+  part(deck); const body = part(root); part(deck);
+  const state = { scene, camera, rig: { object: root, cockpitReady: true }, cameraRig: { view: 'cockpit' }, view: { onGround: false, agl: 120 } };
+  let func = 0, order = 0;
+  const renderer = { getRenderTarget: () => null, render() { func = body.material.depthFunc; order = body.renderOrder; } };
+  installDeckMask(renderer, state, false); renderer.render(scene, camera);
+  assert.deepEqual([func, order], [THREE.LessEqualDepth, -2048]);
+  // ?order=0: the released rule, the aircraft first from the cockpit in the air and nothing else
+  const old = { getRenderTarget: () => null, render() { func = body.material.depthFunc; order = body.renderOrder; } }, lead = () => { old.render(scene, camera); return order; };
+  installDeckMask(old, state, false, true);
+  assert.equal(lead(), -2048); assert.equal(func, THREE.LessEqualDepth);
+  for (const [o, k, v] of [[state.cameraRig, 'view', 'exterior'], [state.view, 'onGround', true], [state.view, 'agl', 12], [state.rig, 'cockpitReady', false], [deck, 'visible', false]]) { const was = o[k]; o[k] = v; assert.equal(lead(), 0, k); o[k] = was; }
+  assert.equal(lead(), -2048);
+}
+// what the order rests on elsewhere: leaves with a depth, and the switch that reaches every part of it
+{
+  const { prepareTreeMaterial } = await import('../src/world-sf/city_trees.js'), leaf = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false });
+  prepareTreeMaterial(leaf, new THREE.BufferGeometry()); assert.ok(leaf.depthWrite && !leaf.transparent);
+  globalThis.location = { search: '?order=0' };
+  const was = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false }); prepareTreeMaterial(was, new THREE.BufferGeometry()); assert.ok(!was.depthWrite); delete globalThis.location;
+  const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+  assert.match(main, /hardwareD3D11\(detectDevice\(\)\) && \(nearFirst\(\) \|\| \/GeForce\|Radeon\/i\.test\(detectDevice\(\)\.gpu\)\)/); assert.match(main, /installDeckMask\(renderer, state, false, !nearFirst\(\)\)/);
+}
 console.log('PASS deck mask scope, rendering order, state restoration and fault recovery');

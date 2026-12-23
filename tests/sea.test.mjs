@@ -43,7 +43,7 @@ assert.ok(GROUND_ORDER < SKY_ORDER && GROUND_ORDER > 100, 'after every other opa
 for (const m of [old, now, far, ring(null)]) assert.equal(m.depthFunc, THREE.LessDepth, 'at equal depth the ground gives way');
 for (const m of [old, now, far, ring(null)]) assert.match(compile(m), /#include <logdepthbuf_fragment>\s+#ifdef USE_LOGARITHMIC_DEPTH_BUFFER\s+gl_FragDepth = min\(gl_FragDepth, 0\.9999998\);/);
 const src = (f) => fs.readFileSync(new URL('../src/world-sf/' + f, import.meta.url), 'utf8');
-assert.match(src('environment.js'), /dome\.renderOrder = SKY_ORDER;/); assert.match(src('environment.js'), /if \(!renderer\.isWebGPURenderer\) skyMat\.defines = \{ \.\.\.skyMat\.defines, SF_SKY_FAR: 1 \};/);
+assert.match(src('environment.js'), /dome\.renderOrder = renderer\.isWebGPURenderer \? -1000 : SKY_ORDER;/); assert.match(src('environment.js'), /if \(!renderer\.isWebGPURenderer\) skyMat\.defines = \{ \.\.\.skyMat\.defines, SF_SKY_FAR: 1 \};/);
 assert.match(src('terrain.js'), /groundOrder = renderer\.isWebGPURenderer \? 0 : GROUND_ORDER;/);
 for (const [f, line] of [['terrain.js', 'ring.renderOrder = groundOrder;'], ['terrain.js', 'mesh.renderOrder = groundOrder;'], ['terrain-batch.js', 'mesh.renderOrder = GROUND_ORDER;']]) assert.ok(src(f).includes(line), f + ': ' + line);
 terrainMaterialState.sea = null;
