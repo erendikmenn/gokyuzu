@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { addAirportDetail, Part } from './airport-detail.mjs';
 
-export const STEP = 2, OUT = 0.06, LAP = 0.4, DEEP = 0.3, CLEAR = 1;   // m: along the wall, proud of it, over its lower edge, into the ground; roof over the ground
+export const STEP = 2, OUT = 0.06, LAP = 0.4, DEEP = 0.3, CLEAR = 1, MOST = 5;   // m: along the wall, proud of it, over its lower edge, into the ground; roof over the ground; most a building is lifted (a blank wall under it higher than that looks worse than a roof in the slope)
 
 /** The ring moved outwards by d (corners mitred, at most three times d). */
 export function widen(ring, d) {
@@ -33,7 +33,8 @@ export function liftOf(ring, ground, height) {
     const b = ring[(i+1)%ring.length], n = Math.max(1, Math.ceil(Math.hypot(b[0]-a[0], b[1]-a[1])/STEP));
     for (let j = 0; j < n; j++) high = Math.max(high, ground(a[0]+(b[0]-a[0])*j/n, a[1]+(b[1]-a[1])*j/n));
   });
-  return high > height-.5 ? Math.ceil((high+CLEAR-height)*10)/10 : 0;
+  const up = high > height-.5 ? Math.ceil((high+CLEAR-height)*10)/10 : 0;
+  return up > MOST ? 0 : up;
 }
 
 /** Faces of one building's footing: ground(x, z) = metres above its anchor, skirt = how far its walls reach below that (both in

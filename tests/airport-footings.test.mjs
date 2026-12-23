@@ -30,6 +30,7 @@ test('a building is lifted out of the slope, and only one whose roof is under it
   assert.equal(liftOf(box, () => 9.4, 10), 0);
   assert.equal(liftOf(box, (x) => x, 10), 1);
   assert.equal(liftOf(box, (x) => x * 1.2, 10), 3);
+  assert.equal(liftOf(box, (x) => x * 1.7, 10), 0, 'a wall of 8 m under it would look worse');
 });
 
 test('the collision box of a lifted building rises with it and still begins at the ground', () => {
@@ -68,6 +69,6 @@ test('Istanbul: every building reaches the ground all around', { skip: !fs.exist
       for (const [x, z] of s.poly) assert.ok(g(x + ox, z + oz) > base - 0.1, `${id} ${s.id}: ${(base - g(x + ox, z + oz)).toFixed(1)} m in the air`);
     }
     assert.ok(seen > 100, `${id}: ${seen} buildings`);
-    assert.equal(lifted, { ltfm: 6, ltfj: 0, ltba: 1 }[id]);
+    assert.equal(lifted, { ltfm: 5, ltfj: 0, ltba: 1 }[id]);
   }
 });
