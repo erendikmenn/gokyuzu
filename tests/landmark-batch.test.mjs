@@ -98,6 +98,26 @@ check();
   await few.send(p); assert.ok(!p.visible, 'once');
   const q = parts[0]; const t0 = performance.now(); await few.send(q, 30); assert.ok(!q.visible && performance.now() - t0 >= 25, 'no frame comes: not waited for');
 }
+// far from the middle of the map a batch stands among its buildings: a float has steps of 3 cm at Ankara (the middle models' batch asks for it)
+{
+  const at = (k, x, z) => { const m = building(k, false); m.position.set(x, 900.25, z); m.rotation.y = 0.4; m.updateMatrixWorld(true); return m; };
+  const root = new THREE.Group(), b = createFarBatch(root, (side) => new THREE.MeshStandardMaterial({ side }), { vertices: 1 << 13, near: true }), plain = createFarBatch(new THREE.Group(), (side) => new THREE.MeshStandardMaterial({ side }), { vertices: 1 << 13 });
+  const spots = [[5000, -2300], [334571.337, 109823.771], [335120.113, 108400.219], [-155300.41, 291004.87], [46000, 29000]], meshes = spots.map(([x, z], k) => at(k, x, z)), M = new THREE.Matrix4(), I = new THREE.Matrix4();
+  const worst = (batch, m, b0) => {   // the shader's sums in 32 bits, for a camera 300 m away: the building's place from the camera
+    const h = b0.handle(m), P = m.matrixWorld.elements, cam = [P[12] + 211.37, P[13] + 80.11, P[14] - 190.53]; batch.getMatrixAt(h.id, I); const e = I.elements, O = batch.position, f = Math.fround;
+    return Math.max(...[0, 1, 2].map((i) => { const o = O.getComponent(i), from = O.lengthSq() ? f(o - cam[i]) : -f(cam[i]); return Math.abs(f(f(e[12 + i]) + from) - (P[12 + i] - cam[i])); }));
+  };
+  const own = meshes.map((m) => b.add(m)), other = at(1, ...spots[1]), old = plain.add(other);
+  assert.deepEqual(own[0].position.toArray(), [0, 0, 0], 'the middle of the map as before'); assert.equal(own[4], own[0], 'and 54 km around it');
+  assert.ok(own[1] === own[2] && own[1] !== own[0] && own[3] !== own[1], 'a place per town'); assert.equal(new Set(own.map((p) => p.material)).size, 1);
+  assert.ok(own[1].geometry.attributes.position.count < own[0].geometry.attributes.position.count, 'with less room: few buildings stand there');
+  for (const [k, m] of meshes.entries()) {
+    const h = b.handle(m); own[k].getMatrixAt(h.id, M); M.premultiply(own[k].matrixWorld); assert.ok(M.elements.every((v, i) => Math.abs(v - m.matrixWorld.elements[i]) < 5e-3), 'it stands where it stood');
+    assert.ok(worst(own[k], m, b) < 5e-3 && h.ball.center.distanceTo(m.geometry.boundingSphere?.center.clone().applyMatrix4(m.matrixWorld) ?? h.ball.center) < 1e-6);
+  }
+  { const [was, now] = [worst(old, other, plain), worst(own[1], meshes[1], b)]; assert.ok(was > 5e-3 && now < 1e-4, `${was} m before, ${now} m now`); console.log(`place of a building at Ankara: ${(was * 1000).toFixed(2)} mm off → ${(now * 1000).toFixed(3)} mm`); }
+  meshes[1].position.y += 4; meshes[1].updateMatrixWorld(true); b.refresh(meshes[1]); own[1].getMatrixAt(b.handle(meshes[1]).id, M); assert.ok(Math.abs(M.elements[13] - 904.25) < 1e-3 && Math.abs(M.elements[12]) < 1024, 'placed again on new ground');
+}
 // a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
 {
   const scene = new THREE.Scene(), g = new StandingGroup(), holder = new THREE.Group(), m = new THREE.Object3D();

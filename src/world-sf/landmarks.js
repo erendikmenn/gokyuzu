@@ -420,7 +420,8 @@ function midMaterial(key, pictures) {
       // (the building's place relative to the camera first, then its own metres: one after the other in world coordinates they lose half a millimetre, and
       // surfaces that share a plane, a cornice on its wall, would break up)
       .replace('#include <project_vertex>', `#ifdef USE_BATCHING
-  vec4 mvPosition = vec4(mat3(viewMatrix) * (mat3(batchingMatrix) * transformed + (batchingMatrix[3].xyz - cameraPosition)), 1.0);
+  vec3 lmAt = modelMatrix[3].xyz == vec3(0.0) ? -cameraPosition : (vec4(modelViewMatrix[3].xyz, 0.0) * viewMatrix).xyz;   // (the batch's place seen from the camera)
+  vec4 mvPosition = vec4(mat3(viewMatrix) * (mat3(batchingMatrix) * transformed + (batchingMatrix[3].xyz + lmAt)), 1.0);
   gl_Position = projectionMatrix * mvPosition;
 #else
   #include <project_vertex>
@@ -989,7 +990,7 @@ export async function createLandmarks(ctx) {
   const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
   const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
     vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)
-    names: MID_NAMES, name: 'lm_mid_batch', keyOf: (mesh) => mesh.userData.lmKey, prepare: (b, key) => { b.userData.receives = key.split('|')[1] === '1'; b.receiveShadow = qs.shadows && b.userData.receives; },
+    names: MID_NAMES, name: 'lm_mid_batch', near: true, keyOf: (mesh) => mesh.userData.lmKey, prepare: (b, key) => { b.userData.receives = key.split('|')[1] === '1'; b.receiveShadow = qs.shadows && b.userData.receives; },
   });
   if (midBatch) { midBatch.pictures = pictures; midBatch.open(midKey(THREE.FrontSide, true, '')); }   // (its program is linked behind the loading screen)
   const urls = index.landmarks.flatMap((d) => d.lods.map((l) => l.url)), copied = new Set(urls.filter((u, i) => urls.indexOf(u) !== i));   // (models of several landmarks: the later ones are copies)

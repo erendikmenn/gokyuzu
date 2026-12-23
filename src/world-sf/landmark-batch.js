@@ -9,6 +9,8 @@ import * as THREE from 'three';
 const NAMES = ['position', 'normal', 'color', 'aLmPbr', 'aLmEmit'];
 /** The middle models' draw too: aLmPbr has their pictures' layers in z and w, uv where on them. */
 export const MID_NAMES = [...NAMES, 'uv'];
+const REACH = 6e4, STEP = 1024;   // m: how far from its batch's place a building may stand (a float there has steps of 4 mm); places on whole kilometres
+const _at = new THREE.Vector3(), _m = new THREE.Matrix4();
 
 export function farBatchSupported(renderer, search = typeof location === 'undefined' ? '' : location.search) {
   return new URLSearchParams(search).get('lmbatch') !== '0' && !!renderer && !renderer.isWebGPURenderer
@@ -16,8 +18,9 @@ export function farBatchSupported(renderer, search = typeof location === 'undefi
 }
 
 /** @param {THREE.Object3D} parent @param {(side: number) => THREE.Material} material its own instance for the batches
- *  (keyOf: what goes into one draw, the face side; prepare: a new batch, before it is first drawn; vertices: the room of a batch, or a function of its key) */
-export function createFarBatch(parent, material, { vertices = 1 << 15, instances = 64, names = NAMES, name = 'lm_far_batch', keyOf = (mesh) => mesh.material.side, prepare = null } = {}) {
+ *  (keyOf: what goes into one draw, the face side; prepare: a new batch, before it is first drawn; vertices: the room of a batch, or a function of its key;
+ *  near: far from the middle of the map a batch stands among its buildings. At Ankara, 335 km out, places in the world have steps of 3 cm) */
+export function createFarBatch(parent, material, { vertices = 1 << 15, instances = 64, names = NAMES, name = 'lm_far_batch', keyOf = (mesh) => mesh.material.side, prepare = null, near = false } = {}) {
   const sides = new Map();      // face side (key) -> its batches, all with one material
   // (not in userData: Object3D.clone() turns that into JSON, the whole BatchedMesh with it)
   const held = new WeakMap();   // far mesh -> { b, geo, id, ball: bounding sphere in the world, on: shown, seen: in the view }
@@ -46,12 +49,12 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     if (!g.attributes.position) g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setIndex(null);
   }
-  function batchFor(side, nV, nI) {
+  function batchFor(side, nV, nI, at = _at.set(0, 0, 0)) {
     let parts = sides.get(side);
     if (!parts) sides.set(side, (parts = []));
-    let b = parts.find((p) => p.unusedVertexCount >= nV && p.unusedIndexCount >= nI);
+    let b = parts.find((p) => p.unusedVertexCount >= nV && p.unusedIndexCount >= nI && (!near || Math.hypot(at.x - p.position.x, at.z - p.position.z) < REACH));
     if (!b) {
-      const room = typeof vertices === 'function' ? vertices(side) : vertices;
+      const out = near && Math.hypot(at.x, at.z) >= REACH, room = (typeof vertices === 'function' ? vertices(side) : vertices) >> (out ? 2 : 0);   // (a town with three landmarks)
       b = new THREE.BatchedMesh(instances, Math.max(room, nV), Math.max(room * 2, nI), parts.length ? parts[0].material : material(side));
       b.name = name;
       b.intersectsFrustum = (frustum) => cull(b, frustum) || asked.has(b);   // (looking out over the sea: no draw at all)
@@ -65,6 +68,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       drawn.set(b, []);
       b.visible = false;   // (until it shows something)
       parent.add(b);
+      if (out) { b.position.set(Math.round(at.x / STEP) * STEP, 0, Math.round(at.z / STEP) * STEP); b.updateWorldMatrix(false, false); }   // (it stands still: nothing else does it)
     }
     if (b.instanceCount >= b.maxInstanceCount) b.setInstanceCount(b.maxInstanceCount * 2);
     return b;
@@ -87,7 +91,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     add(mesh, keep = false) {
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       const g = view(mesh.geometry);
-      const b = batchFor(keyOf(mesh), g.attributes.position.count, g.index.count);
+      const b = batchFor(keyOf(mesh), g.attributes.position.count, g.index.count, _at.setFromMatrixPosition(mesh.matrixWorld));
       const geo = b.addGeometry(g), id = b.addInstance(geo);
       b.setVisibleAt(id, false);
       mesh.visible = false;
@@ -107,7 +111,9 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
         const to = h.b.geometry.attributes.position, at = h.b.getGeometryRangeAt(h.geo).vertexStart * 3;
         to.array.set(position.array, at); to.addUpdateRange(at, position.array.length); to.needsUpdate = true;
       }
-      h.b.setMatrixAt(h.id, mesh.matrixWorld);
+      const e = _m.copy(mesh.matrixWorld).elements, o = h.b.position;
+      e[12] -= o.x; e[13] -= o.y; e[14] -= o.z;
+      h.b.setMatrixAt(h.id, _m);
       h.ball.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
       h.ball.radius += 20;   // m: a terrain re-snap moves vertices, the sphere stays
     },
