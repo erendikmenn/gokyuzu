@@ -45,4 +45,22 @@ for (const [cat, V, bank] of [['airliner', 130, 25], ['fighter', 200, 45]]) for 
   }
   assert.ok(r.finished && t < 8000 / V + 5, `${cat}, ${gap} m apart: ${t.toFixed(0)} s`);
 }
+// in a worker (?sim=worker): the page hears of the route when it changes, not every step after the first point (whose leg has no start of its own: NaN)
+{ const { createSimWorker, routeData } = await import('../src/sim/worker-core.js'), { makeWorld } = await import('./sim-worker-world.mjs');
+  const out = [], core = createSimWorker((m) => out.push(m), { loadSpec: (id) => import(`../src/aircraft/${id}/spec.js`).then((m) => m.default), loadWorld: async () => makeWorld('sf', 0) });
+  let id = 0, active = 0, told = 0, steps = 0;
+  const send = async (m) => { await core.onMessage({ id: ++id, ...m }); return out.at(-1); };
+  await send({ t: 'init', world: {} }); await send({ t: 'create', aircraft: 'a320neo', contacts: [] });
+  await send({ t: 'cmd', name: 'reset', args: [{ x: 0, z: 0, heading: 0, altitude: 1500, speed: 130 }] });
+  const r = createRoute(); r.setPosition(0, 0, 0); r.add(0, -2500); r.add(0, -40000);
+  await send({ t: 'route', data: routeData(r) }); await send({ t: 'cmd', name: 'setRoute', args: [true] }); await send({ t: 'cmd', name: 'autopilot', args: [] });
+  while (steps < 200) {
+    const m = await send({ t: 'step', dt: 1 / 60, input: { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 } });
+    assert.notEqual(m.t, 'error', m.message);
+    if (m.route) { active = m.route.active; told++; }
+    if (active) steps++;
+    assert.ok(id < 3000, 'the first point is reached');
+  }
+  assert.ok(told <= 3, `${told} route messages in ${id} steps`);
+}
 console.log('PASS a leg starts where it was begun, a deleted point behind changes nothing, two points on one spot are flown');
