@@ -39,8 +39,9 @@ export { scoreDitch };
 
 const fmtFt = (m) => String(Math.round(m / FT / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-/** Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
-function crossPlane(s, cx, cz, nx, nz, out) {
+/** (exported for the mission systems' objective types, src/missions/systems/index.js)
+ *  Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
+export function crossPlane(s, cx, cz, nx, nz, out) {
   if (s.first) return null;
   const d0 = (s.px - cx) * nx + (s.pz - cz) * nz, d1 = (s.x - cx) * nx + (s.z - cz) * nz;
   if ((d0 < 0) === (d1 < 0) || d0 === d1) return null;
@@ -50,7 +51,7 @@ function crossPlane(s, cx, cz, nx, nz, out) {
   return out;
 }
 
-class Objective {
+export class Objective {
   constructor(def, env) {
     this.def = def; this.env = env; this.label = def.label || '';
     this.status = 'active'; this.failReason = ''; this.points = 0; this.parts = []; this.progress = ''; this.message = null;
@@ -520,8 +521,9 @@ function landingRows(c) {
 
 const TYPES = { altitude: Altitude, bridge: Bridge, gates: Gates, hover: Hover, pad: Pad, land: Land, ditch: Ditch, orbit: Orbit, goaround: GoAround };
 
-export function createObjective(def, env) {
-  const T = TYPES[def.type];
+/** extra: { type: class extends Objective }, the objective types of the mission's systems (src/missions/systems/index.js). */
+export function createObjective(def, env, extra = null) {
+  const T = TYPES[def.type] || (extra && extra[def.type]);
   if (!T) throw new Error(`unknown objective type ${def.type}`);
   return new T(def, env);
 }

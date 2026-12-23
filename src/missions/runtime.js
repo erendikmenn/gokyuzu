@@ -20,6 +20,7 @@ import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
 import { createMissionUI } from '../ui/missions-hud.js';
+import { loadSystems, objectiveTypes } from './systems/index.js';
 import { trackEvent } from '../core/telemetry.js';
 import { createMissionRetention } from '../retention/mission-hooks.js';   // retention hook: challenge links, weekly board, streak
 
@@ -33,7 +34,8 @@ export async function planMission(req, runways, map = 'sf') {
   if (!mission) return null;
   const s = resolveStart(mission.start, runwayEnds(runways));
   const spawn = { id: `M-${mission.id}`, name: mission.title, x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, airborne: s.altitude != null, mission: true };
-  return { mission, spawn, start: s, aircraft: mission.aircraft, catalog };
+  const systems = await loadSystems(mission.systems);   // (other aircraft, warnings, fire …: only what this mission names)
+  return { mission, spawn, start: s, aircraft: mission.aircraft, catalog, systems };
 }
 
 export function createMissionRuntime(plan, ctx) {
@@ -51,10 +53,19 @@ export function createMissionRuntime(plan, ctx) {
     ends, bridges: BRIDGES, score: mission.score || {}, cat,
     spanAt: world.getObstacleSpan ? (x, z, out) => world.getObstacleSpan(x, z, out || spanScratch) : null,
   };
-  const objectives = mission.objectives.map((d) => createObjective(d, env));
+  const extraTypes = objectiveTypes(plan.systems);
   const groundAt = (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; };
+  // the mission's systems (src/missions/systems/index.js), then the objectives: theirs read env.sys
+  env.groundAt = groundAt; env.sys = {};
   const markers = createMarkers(ctx.scene);
   const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused });
+  const systems = (plan.systems || []).map(({ id, mod }) => {
+    const sys = mod.create({ mission, plan, env, state, scene: ctx.scene, camera: ctx.camera, hud: ctx.hud, input: ctx.input, audio: ctx.audio, world, touch: !!ctx.touch, flight: () => state.view || state.flight, say: (text, kind) => ui.flash(text, kind) }) || {};
+    env.sys[id] = sys;
+    return sys;
+  });
+  const each = (name, ...a) => { for (const y of systems) if (y[name]) y[name](...a); };
+  const objectives = mission.objectives.map((d) => createObjective(d, env, extraTypes));
   const ret = createMissionRetention({ mission, touch: !!ctx.touch, flight: () => state.view || state.flight });   // (sim split: the FlightView)
   const idx = MISSIONS.findIndex((m) => m.id === mission.id);
   /** The next mission: the definition's `next` (a training chain) when unlocked, else the next unlocked one in the list. */
@@ -85,6 +96,7 @@ export function createMissionRuntime(plan, ctx) {
     if (markers.setProps) markers.setProps((mission.props || []).map((p) => ({ ...p, y: Math.max(0, groundAt(p.x, p.z)) })));   // (sea level 0)
     if (f.failures) { try { f.failures.clear(); if (f.failures.random) f.failures.random.suspended = true; } catch (e) { console.warn('[missions] failures', e); } }
     stub.clear();
+    each('reset', st);
   }
 
   // ---- failures (src/flight/failures.js; a minimal stand-in until a model has flight.failures) ----
@@ -174,6 +186,7 @@ export function createMissionRuntime(plan, ctx) {
     runs++;
     started = true;
     s.first = true;   // no gate / bridge crossing against a stale previous position
+    each('begin');
     trackEvent('mission', { id: mission.id, st: 'start', ac: mission.aircraft, d: mission.day ? 1 : undefined, run: runs });   // (run: the attempt on this page; `n` is the envelope's sequence)
     ui.flash(objectives[0] ? objectives[0].label : mission.goal, 'go');
   }
@@ -202,18 +215,22 @@ export function createMissionRuntime(plan, ctx) {
       else stars = mission.stars.filter((th) => score >= th).length;
       stars = clamp(stars, 1, 3);
     }
+    if (mission.tribute) { score = 0; stars = 0; }   // (a commemorative flight: no score, no stars, no failure)
     const prog = recordResult(mission.id, { ok, score, stars, day: mission.day });
     result = { ok, reason, score, stars, time: t, rows, newBest: prog.newBest, prevBest: prog.prevBest, mission };
+    each('finish', ok);
     // (sticky: an assisted run stays assisted when the player turns the assist off just before the end)
     if (assistRun) result.assisted = true;
     ret.finish(result);   // retention hook
     // why: the fail code (time, bounds, crash, water, offrw, wrongrw, hard, padout, ground, deponly, ditch, corridor, obj),
     // oi: the objective active at the end, as: an assisted run (all anonymous enums / numbers)
     trackEvent('mission', { id: mission.id, st: ok ? 'done' : 'fail', stars: ok ? stars : 0, score: ok ? score : 0, sec: t.toFixed(1), d: mission.day ? 1 : undefined, why: ok ? undefined : code, oi: ok ? undefined : cur, as: result.assisted ? 1 : undefined });
-    if (!ok) ui.flash(reason, 'warn');
+    if (!ok && !mission.tribute) ui.flash(reason, 'warn');
+    else if (!ok) ui.fade(true);
   }
 
   function showResult() {
+    if (mission.tribute && !result.ok) { ctx.resetFlight(); return; }   // (from the dark back to the start: nothing is said)
     phase = 'result';
     setHold(true);
     resetMarkers(markers, false);   // (the strobe too: a search failed at the hover must not keep flashing from afar)
@@ -299,6 +316,7 @@ export function createMissionRuntime(plan, ctx) {
     resetFlight() {
       applyStart();
       resetMission();
+      if (mission.tribute) ui.fade(false);
       if (phase === 'result' || phase === 'ending' || phase === 'run') {
         if (phase === 'run') trackEvent('mission', { id: mission.id, st: 'quit', sec: s.t.toFixed(1), why: 'restart' });
         phase = 'brief';
@@ -321,6 +339,8 @@ export function createMissionRuntime(plan, ctx) {
     /** A crash the mission rates itself (water contact during the ditching objective): true = no crash card / reset. */
     claimCrash(f) {
       if (phase !== 'run') return false;
+      if (mission.tribute) { finish(false, '', 'crash'); return true; }   // (no crash sound, card or explosion)
+      for (const y of systems) if (y.claimCrash && y.claimCrash(f)) return true;
       const o = objectives[cur];
       if (!o || o.def.type !== 'ditch' || !/su/i.test(f.crashReason || '')) return false;
       // a model with ditching ('ditched' in flight) already judged this contact unsurvivable: the objective says why
@@ -341,8 +361,10 @@ export function createMissionRuntime(plan, ctx) {
         s.gs = v ? Math.hypot(v.x, v.z) : 0; s.vs = Number(f.verticalSpeed) || 0;
         s.hdg = Number(f.heading) || 0; s.pitch = Number(f.pitch) || 0; s.roll = Number(f.roll) || 0; s.onGround = !!f.onGround;
       }
-      if (phase === 'run' && !paused) {
-        s.dt = dt; s.t += dt;
+      const fly = phase === 'run' && !paused;
+      if (fly) { s.dt = dt; s.t += dt; }
+      for (const y of systems) if (y.update) y.update(fly ? dt : 0, s, phase);
+      if (fly) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
         if (!f.crashed) checkFailures();
@@ -382,6 +404,11 @@ export function createMissionRuntime(plan, ctx) {
       if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, objectives[cur] && objectives[cur].status === 'active' ? objectives[cur].target : null, s);
       else ui.pointer(null, null, s);
     },
+    /** Before the pre-warm frames: the systems' models and programs. A failed download ends the start like a missing aircraft. */
+    prepare: () => Promise.all(systems.map((y) => (y.prepare ? y.prepare() : null))),
+    systems: env.sys,
+    /** The stick and the lever on their way to the flight model (src/app/main.js): a system may hold or fly them. */
+    control(inp, dt) { for (const y of systems) if (y.control) inp = y.control(inp, dt) || inp; return inp; },
     /** Page hide / menu: a running mission is reported as quit. */
     quit(why = 'menu') {
       if (phase === 'run') trackEvent('mission', { id: mission.id, st: 'quit', sec: s.t.toFixed(1), why });

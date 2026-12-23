@@ -103,6 +103,10 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
   .gkq-rows { margin-top: 6px; } .gkq-row { padding: 3px 0; font-size: 12.5px; }
   .gkq-card.again .gkq-keys, .gkq-card.again .gkq-brief { display: none; }
 }
+.gkq-fade { position: fixed; inset: 0; background: #000; opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s; z-index: 5; }
+.gkq-fade.on { opacity: 1; visibility: visible; transition: opacity .9s; }
+.gkq-line { margin: 14px 0 4px; font-size: 19px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
+.gkq-date { font-size: 14px; opacity: .75; }
 `;
 
 export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false } = {}) {
@@ -177,7 +181,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let mission = null, lastObj = null, dist = '', lastTime = '', timeCls = '';
+  let dark = null, mission = null, lastObj = null, dist = '', lastTime = '', timeCls = '';
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
 
   function kicker(parent, m) {
@@ -190,6 +194,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     return k;
   }
   function criteria(parent, m) {
+    if (m.tribute) return;   // (nothing to win: no stars, no time limit)
     const c = el('div', 'gkq-crit', parent);
     if (m.stars === 'landing') { const s = el('span', null, c); s.append(starRow(3)); s.append(' iniş puanın kadar yıldız'); }
     else if (m.stars === 'ditch') { const s = el('span', null, c); s.append(starRow(3)); s.append(' suya iniş kalitesine göre'); }
@@ -269,7 +274,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
       for (const [k, label] of essentialKeys(category, device())) { const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
-      if (best && best.done) {
+      if (best && best.done && !m.tribute) {
         const b = el('div', 'gkq-best', c, `En iyin: ${fmtInt(best.best)} puan · `);
         b.append(starRow(best.stars || 0));
       }
@@ -279,8 +284,27 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       onEnter = start;
       if (!touch) requestAnimationFrame(() => { try { go.focus({ preventScroll: true }); go.blur(); } catch { /* ignore */ } });
     },
+    /** A commemorative flight's end: its sentence and date, no score. */
+    showTribute(r, { retry, next, nextTitle = '', menu, share }) {
+      const m = r.mission, c = openCard('result');
+      el('h2', null, c, m.title);
+      el('p', 'gkq-line', c, m.tribute.line);
+      if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
+      const bs = el('div', 'gkq-btns', c);
+      btn(bs, 'Yeniden uç', next ? '' : 'primary', retry, next ? '' : 'Enter');
+      if (next) { const b = btn(bs, 'Sonraki görev', 'primary', next, 'Enter'); b.title = nextTitle; }
+      if (m.tribute.share) { const b = btn(bs, 'Paylaş', 'teal', () => share({ anchor: b })); }
+      btn(bs, 'Menü', 'ghost', menu);
+      onEnter = next || retry;
+    },
+    /** The screen goes dark (a commemorative flight that ended in the ground) and comes back. */
+    fade(on) {
+      if (!dark) { if (!on) return; dark = el('div', 'gkq-fade', root); void dark.offsetWidth; }
+      dark.classList.toggle('on', on);
+    },
     showResult(r, { retry, next, nextTitle = '', menu, share }) {
       const m = r.mission;
+      if (m.tribute) return api.showTribute(r, { retry, next, nextTitle, menu, share });
       const c = openCard('result');
       const k = el('div', 'gkq-kick', c);
       el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? 'Görev tamamlandı' : 'Görev başarısız');
@@ -310,6 +334,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       btn(bs, 'Menü', 'ghost', menu);
       onEnter = primary;
       // leaderboard (src/net/leaderboard.js): shown only when the service answers
+      if (m.board === null) return;   // (no board for this mission yet)
       const lb = el('div', 'gkq-lb', c);
       showLeaderboard(lb, { board: m.board || m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
         assisted: !!r.assisted }).catch(() => {});   // (r.assisted: src/retention/mission-hooks.js → the "Destekli" list)
