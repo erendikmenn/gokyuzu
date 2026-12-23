@@ -1,5 +1,5 @@
 """Faces of the front cockpit (cockpit_layout.py) as one image: assets/aircraft/f4/_art/cockpit.png, the top of the cockpit's
-atlas. Drawn here from the layout tables; nothing is copied from a photograph. Run in the project venv before build.py --cockpit:
+atlas, and beside it cockpit_metal.png: where the metal lies bare (screws, rivets, chipped paint). Drawn here from the layout tables; nothing is copied from a photograph. Run in the project venv before build.py --cockpit:
 
     .venv/bin/python blender/aircraft/f4/cockpit_art.py"""
 import math
@@ -13,7 +13,8 @@ import cockpit_layout as L
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'assets', 'aircraft', 'f4', '_art', 'cockpit.png')
 SS = 2                                                            # drawn at twice the size, then reduced
-GREY, DECK, BLACK, CASE, SILL, WALL = (120, 126, 131), (52, 55, 58), (27, 28, 30), (34, 36, 38), (78, 85, 90), (92, 98, 103)
+GREY, DECK, BLACK, CASE, SILL, WALL = (92, 96, 100), (41, 43, 46), (24, 25, 27), (28, 30, 32), (62, 66, 70), (70, 75, 79)
+PLATE, SIDE, BEAM = (42, 44, 47), (33, 35, 37), (126, 133, 139)                       # black sub-plates of the panel; the light grey beams under the sills
 INK, DULL, AMBER, RED, GREEN, YELLOW = (226, 226, 216), (165, 168, 166), (214, 150, 48), (168, 36, 30), (70, 150, 84), (214, 178, 44)
 FACES = ('/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf', 'DejaVuSansCondensed-Bold.ttf')
 
@@ -31,7 +32,7 @@ def font(px, face=0):
 class Sheet:
     """Drawing surface of one plate in its own metres (x right, y up, zero in the middle)."""
 
-    def __init__(self, plate, base, seed=1, grain=3.0):
+    def __init__(self, plate, base, seed=1, grain=1.4):
         self.p = plate
         self.k = plate.px * SS
         w, h = plate.size()
@@ -41,6 +42,11 @@ class Sheet:
         cloud = np.asarray(Image.fromarray(np.uint8(rng.uniform(90, 166, (6, 6)))).resize(self.size, Image.BICUBIC), float)[..., None] / 128
         self.im = Image.fromarray(np.uint8(np.clip(np.array(base, float) * (.93 + .07 * cloud) + n, 0, 255)))
         self.d = ImageDraw.Draw(self.im)
+        self.m = Image.new('L', self.size, 0)                     # bare metal
+        self.dm = ImageDraw.Draw(self.m)
+
+    def bare(self, x, y, r, v=255):
+        self.dm.ellipse((*self.xy(x - r, y + r), *self.xy(x + r, y - r)), fill=v)
 
     def xy(self, x, y):
         return self.size[0] / 2 + x * self.k, self.size[1] / 2 - y * self.k
@@ -64,16 +70,20 @@ class Sheet:
             self.d.text(self.xy(x, y), s, font=font(max(8, round(h * self.k * 1.28)), face), fill=fill, anchor=anchor)
 
     def screw(self, x, y, r=.0026):
-        self.disc(x, y, r * 1.18, (22, 23, 24))
-        self.disc(x, y, r, (118, 120, 120))
+        self.disc(x, y, r * 1.22, (18, 19, 20))
+        self.disc(x, y, r, (112, 113, 112))
+        self.disc(x + r * .12, y + r * .16, r * .62, (138, 139, 137))
+        self.bare(x, y, r, 215)
         a = (x * 7919 + y * 104729) % math.pi
         c, s = math.cos(a) * r * .8, math.sin(a) * r * .8
         self.line([(x - c, y - s), (x + c, y + s)], (40, 41, 42), .0007)
 
     def quarter(self, x, y, r=.0036):
         """Quarter-turn fastener of the console panels."""
-        self.disc(x, y, r, (24, 25, 26))
-        self.disc(x, y, r * .78, (96, 99, 100))
+        self.disc(x, y, r, (20, 21, 22))
+        self.disc(x, y, r * .78, (92, 94, 94))
+        self.disc(x + r * .1, y + r * .13, r * .48, (122, 124, 122))
+        self.bare(x, y, r * .78, 200)
         self.line([(x - r * .6, y), (x + r * .6, y)], (25, 25, 26), .0009)
 
     def hazard(self, x0, y0, x1, y1, a=YELLOW, b=(24, 24, 24), step=.005):
@@ -89,23 +99,68 @@ class Sheet:
         self.im.paste(Image.new('RGB', self.size, b), mask=Image.fromarray(np.minimum(np.asarray(m), np.asarray(s))))
         self.d = ImageDraw.Draw(self.im)
 
+    def plate(self, x0, y0, x1, y1, base=PLATE, r=.004, seed=0, chip=26):
+        """A plate of its own on top of the panel: colour, lit upper edge, dark joint, paint chipped along the edges."""
+        self.box(x0 - .0012, y0 - .0012, x1 + .0012, y1 + .0012, (17, 18, 19), r=r)
+        self.box(x0, y0, x1, y1, base, r=r)
+        self.box(x0 + .0003, y0 + .0003, x1 - .0003, y1 - .0003, None, tuple(min(255, v + 26) for v in base), .0005, r)
+        self.chips([(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)], chip, seed + 7)
+
+    def chips(self, pts, n, seed=0, size=.0016, tone=(128, 130, 129)):
+        """Bare spots where the paint is rubbed off, along a line and thickest near its corners."""
+        rng = np.random.default_rng(seed)
+        P = np.array(pts, float)
+        for _ in range(n):
+            i = int(rng.integers(0, len(P) - 1))
+            u = rng.beta(.5, .5)
+            q = P[i] + (P[i + 1] - P[i]) * u + rng.normal(0, .0005, 2)
+            d = (P[i + 1] - P[i]) / max(np.linalg.norm(P[i + 1] - P[i]), 1e-9)
+            a, b = size * rng.uniform(.4, 2.6), size * rng.uniform(.15, .45)
+            m = np.array([-d[1], d[0]])
+            poly = [q + d * a * math.cos(w) * rng.uniform(.6, 1) + m * b * math.sin(w) * rng.uniform(.6, 1) for w in np.linspace(0, 2 * math.pi, 8, endpoint=False)]
+            k = rng.uniform(.75, 1.05)
+            self.poly(poly, tuple(int(v * k) for v in tone))
+            self.dm.polygon([self.xy(*v) for v in poly], fill=int(rng.uniform(120, 220)))
+
+    def grime(self, seed, k=.20):
+        """Dirt in soft clouds, denser towards the plate's edges."""
+        rng = np.random.default_rng(seed)
+        w, h = self.size
+        n = sum(np.asarray(Image.fromarray(np.uint8(rng.uniform(0, 255, (max(2, h * c // max(w, h)), max(2, w * c // max(w, h)))))).resize((w // 4, h // 4), Image.BICUBIC), float) / 255 * a for c, a in ((9, .5), (28, .3), (90, .2)))
+        y, x = np.mgrid[0:h // 4, 0:w // 4]
+        e = np.minimum(np.minimum(x, w // 4 - 1 - x), np.minimum(y, h // 4 - 1 - y)) / (.012 * self.k / 4)
+        f = 1 - k * (np.clip((n - .35) * 2.2, 0, 1) * .7 + .5 * np.exp(-e))
+        f = np.asarray(Image.fromarray(np.uint8(np.clip(f, 0, 1) * 255)).resize(self.size, Image.BICUBIC), float)[..., None] / 255
+        self.im = Image.fromarray(np.uint8(np.asarray(self.im, float) * f))
+        self.d = ImageDraw.Draw(self.im)
+
+    def rivets(self, pts, r=.0024, base=(120, 126, 130)):
+        for x, y in pts:
+            self.disc(x + .0003, y - .0005, r * 1.25, tuple(int(v * .55) for v in base))
+            self.disc(x, y, r, base)
+            self.disc(x - r * .1, y + r * .3, r * .5, tuple(min(255, int(v * 1.18)) for v in base))
+
     def scuff(self, seed, n=60, tone=26):
-        """Paint worn to a lighter grey along edges and round the controls."""
+        """Fine scratches."""
         rng = np.random.default_rng(seed)
         o = Image.new('L', self.size, 0)
         d = ImageDraw.Draw(o)
         for _ in range(n):
             x, y, a, q = rng.uniform(0, self.size[0]), rng.uniform(0, self.size[1]), rng.uniform(0, math.pi), rng.uniform(4, 40)
-            d.line((x, y, x + q * math.cos(a), y + q * math.sin(a)), fill=int(rng.uniform(20, 90)), width=int(rng.integers(1, 3)))
+            l = (x, y, x + q * math.cos(a), y + q * math.sin(a))
+            v = int(rng.uniform(20, 90))
+            d.line(l, fill=v, width=int(rng.integers(1, 3)))
+            self.dm.line(l, fill=v, width=1)
         self.im = Image.composite(Image.fromarray(np.uint8(np.clip(np.asarray(self.im, int) + tone, 0, 255))), self.im, o)
         self.d = ImageDraw.Draw(self.im)
 
     def done(self):
-        return self.im.resize(self.p.size(), Image.LANCZOS)
+        return self.im.resize(self.p.size(), Image.LANCZOS), self.m.resize(self.p.size(), Image.BOX)
 
 
 # what is printed under and beside a control; the control itself is geometry (cockpit.py)
-def control(S, kind, x, y, label, ground=DECK):
+def control(S, kind, x, y, label, ground=DECK, big=1.0):
+    """big: size of the lettering; on the panels it is larger than life, or it could not be read at the game's resolution."""
     if kind == 'gauge':
         gauge(S, x, y, .021, label, 35)
         return
@@ -125,19 +180,19 @@ def control(S, kind, x, y, label, ground=DECK):
             a = math.radians(-120 + 40 * i)
             c, s = math.sin(a), math.cos(a)
             S.line([(x + .0165 * c, y + .0165 * s), (x + .0195 * c, y + .0195 * s)], INK, .0008)
-        S.text(x, y + .0245, label, .0032)
+        S.text(x, y + .0215 + .0032 * big, label, .0034 * big)
         return
     if kind == 'knob':
         for i in range(9):
             a = math.radians(-140 + 35 * i)
             c, s = math.sin(a), math.cos(a)
             S.line([(x + .0112 * c, y + .0112 * s), (x + .0132 * c, y + .0132 * s)], INK, .0006)
-        S.text(x, y + .0172, label, .0029)
+        S.text(x, y + .0150 + .0024 * big, label, .0031 * big)
         return
     if kind == 'toggle':
         S.disc(x, y, .0068, tuple(int(v * .8) for v in ground))
-        S.text(x, y + .0125, label, .0029)
-        S.text(x, y - .0118, 'OFF', .0024, DULL)
+        S.text(x, y + .0100 + .0025 * big, label, .0031 * big)
+        S.text(x, y - .0118, 'OFF', .0024 * min(big, 1.3), DULL)
         return
     if kind == 'guard':
         S.hazard(x - .012, y - .014, x + .012, y + .014, YELLOW if 'ARM' in label or 'JETT' in label else (150, 30, 26))
@@ -145,11 +200,11 @@ def control(S, kind, x, y, label, ground=DECK):
         return
     if kind == 'lamp':
         S.disc(x, y, .0060, (30, 31, 32))
-        S.text(x, y - .0098, label, .0026)
+        S.text(x, y - .0074 - .0024 * big, label, .0027 * big)
         return
     if kind == 'button':
         S.box(x - .0075, y - .0075, x + .0075, y + .0075, (30, 31, 33), r=.001)
-        S.text(x, y + .0115, label, .0028)
+        S.text(x, y + .0092 + .0024 * big, label, .0030 * big)
 
 
 def gauge(S, x, y, r, title, angle):
@@ -168,150 +223,186 @@ def gauge(S, x, y, r, title, angle):
 
 
 def case(S, x, y, r, square=True, k=1.0):
-    """Mounting flange of a round instrument."""
+    """Front of an instrument case: black, screws in its corners, the ring round the glass."""
     h = r * 1.20
     if square:
-        S.box(x - h - .001, y - h - .001, x + h + .001, y + h + .001, (60, 63, 66), r=.006)
-        S.box(x - h, y - h, x + h, y + h, CASE, (18, 19, 20), .0006, .005)
+        S.box(x - h - .0035, y - h - .0035, x + h + .0035, y + h + .0035, (20, 21, 22), r=.009)
+        S.box(x - h, y - h, x + h, y + h, CASE, (62, 65, 67), .0005, .006)
         for a in (-1, 1):
             for b in (-1, 1):
-                S.screw(x + a * h * .86, y + b * h * .86, .0024)
+                S.screw(x + a * h * .84, y + b * h * .84, .0026)
+        S.chips([(x - h, y - h), (x + h, y - h), (x + h, y + h), (x - h, y + h), (x - h, y - h)], 14, int((x + 1) * 9973 + (y + 1) * 7919), .0011)
     else:
-        S.disc(x, y, h + .001, (60, 63, 66))
-        S.disc(x, y, h, CASE, (18, 19, 20))
+        S.disc(x, y, h * 1.05, (30, 31, 33))
+        for i in range(3):
+            a = math.radians(45 + 120 * i)
+            S.screw(x + h * 1.13 * math.cos(a), y + h * 1.13 * math.sin(a), .0016)
+    S.disc(x, y, r * 1.10, (19, 20, 21), (74, 77, 79), .0006)
 
 
 def main_panel(p):
     S = Sheet(p, GREY, 11)
     P = L.OUTLINE
-    for i, a in enumerate(P):                                     # fasteners round the edge
-        b = P[(i + 1) % len(P)]
-        n = max(1, round(math.dist(a, b) / .09))
-        for j in range(n):
-            t = (j + .5) / n
-            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-            S.quarter(x * (1 - .011 / max(abs(x), .1)), y * (1 - .011 / max(abs(y), .1)), .0034)
-    for x0, y0, x1, y1 in ((-.330, -.196, -.160, .010), (.178, -.196, .307, .068), (-.074, -.172, .074, .110), (.090, .072, .285, .160)):
-        S.box(x0, y0, x1, y1, None, (62, 66, 69), .0009, .004)    # joints of the sub-plates
+    S.chips(P + P[:1], 90, 3, .0020)
+    # joints of the panel's own plates and the plates that stand on it
+    for x0, y0, x1, y1 in ((-.330, -.203, -.148, .016), (.171, -.203, .326, .074), (-.073, -.203, .073, .078), (.078, -.134, .166, .070), (.086, .066, .330, .190), (-.146, -.203, -.078, .070)):
+        S.box(x0, y0, x1, y1, None, (34, 36, 38), .0010, .004)
+        S.box(x0 + .001, y0 - .001, x1 + .001, y1 - .001, None, (112, 115, 119), .0005, .004)
+    for i, (x0, y0, x1, y1, _) in enumerate(L.MODULES):
+        S.plate(x0, y0, x1, y1, PLATE, .003, i)
+        for a in (x0 + .0065, x1 - .0065):
+            for b in (y0 + .0065, y1 - .0065):
+                S.screw(a, b, .0024)
+    for x, y in ((-.318, .150), (-.318, .060), (.318, .150), (.322, .090), (-.150, .200), (.150, .203), (.262, .203), (.245, -.199), (.319, -.090), (.319, -.199), (.319, .010), (.177, -.199), (.177, .010), (-.086, .058), (.086, .062), (-.140, .062)):
+        S.quarter(x, y, .0038)
     for k, (x, y, r) in L.DIALS['main'].items():
         case(S, x, y, r, not k.startswith(('flow', 'rpm', 'egt', 'nozzle')))
     case(S, L.RWR[0], L.RWR[1], L.RWR[2])
-    for x, s in ((.209, 'L'), (.275, 'R')):
-        S.text(x, .0755 - .006, s, .0042)
-    S.box(.196, .163, .280, .184, (24, 25, 26), (74, 77, 80), .0008, .002)
+    for x, s in ((.206, 'L'), (.271, 'R')):
+        S.text(x, .0690, s, .0064)
+    for y, s in ((.035, 'FUEL'), (-.030, 'RPM'), (-.095, 'EGT'), (-.160, 'NOZ')):
+        S.text(.2385, y - .001, s, .0042, DULL)
     for i, s in enumerate(('FIRE', 'OVHT', 'FIRE', 'OVHT')):
-        S.box(.199 + i * .0198, .166, .2168 + i * .0198, .181, (96, 24, 20), r=.001)
-        S.text(.2079 + i * .0198, .1735, s, .0036, (232, 190, 176))
-    S.box(.112, .163, .162, .184, (24, 25, 26), (74, 77, 80), .0008, .002)
-    S.box(.115, .166, .159, .181, (128, 84, 22), r=.001)
-    S.text(.137, .1735, 'MASTER CAUTION', .0036, (252, 226, 170))
+        S.box(.199 + i * .0198, .166, .2168 + i * .0198, .181, (74, 20, 17), (12, 12, 12), .0008, .001)
+        S.text(.2079 + i * .0198, .1735, s, .0062, (216, 150, 134))
+    S.box(.115, .166, .159, .181, (92, 60, 18), (12, 12, 12), .0008, .001)
+    S.text(.137, .1735, 'MASTER CAUTION', .0060, (240, 200, 128))
     for s, x in L.LAMPS:
-        S.box(x - .0125, -.0125, x + .0125, .0045, (24, 25, 26), r=.0015)
-        S.text(x, -.019, s, .0030)
-    S.box(-.300, -.055, -.216, -.030, (24, 25, 26), (74, 77, 80), .0008, .002)
-    S.text(-.258, -.0425, 'CH 07', .0125, (226, 92, 30))
+        S.box(x - .0125, -.0125, x + .0125, .0045, (16, 17, 18), r=.0015)
+        S.text(x, -.0185, s, .0062)
+    S.box(-.300, -.0555, -.216, -.0265, (15, 16, 17), (74, 77, 80), .0008, .002)
+    S.text(-.258, -.0410, 'CH 07', .0140, (226, 92, 30))
+    S.text(-.313, -.0410, 'UHF', .0056, DULL)
     for k, x, y, s in L.MAIN:
-        control(S, k, x, y, s, GREY)
-    S.hazard(-.196, -.072, -.160, -.027)
-    S.text(-.178, -.078, 'MASTER ARM', .0034)
-    S.text(0, -.200, 'F-4E 2020', .0040, DULL)
+        control(S, k, x, y, s, PLATE if L.lift(x, y) else CASE, 2.0)
+    S.hazard(-.194, -.056, -.155, -.0235)
+    S.line([(-.322, -.131), (-.161, -.131)], (96, 99, 102), .0006)
+    S.text(-.180, -.124, 'WEAPON', .0050, DULL)
+    S.text(-.180, -.138, 'RADAR', .0050, DULL)
+    S.text(-.112, -.1595, 'F-4E 2020', .0056, DULL)
+    S.box(-.142, -.196, -.088, -.166, (22, 23, 24), (92, 95, 98), .0006, .0015)
+    for i, s in enumerate(('LIMITS', 'MAX 750 KCAS', 'GEAR 250', 'FLAPS 250')):
+        S.text(-.115, -.1705 - i * .0072, s, .0050, DULL)
     S.scuff(5, 160, 20)
+    S.grime(6, .22)
     return S.done()
 
 
 def mfd(p):
-    S = Sheet(p, (38, 40, 42), 12, 2)
+    S = Sheet(p, (33, 35, 37), 12, 1.2)
     h = L.MFD[2] / 2
     S.box(-h - .004, -h - .004, h + .004, h + .004, (12, 13, 14), (72, 75, 78), .0008, .003)
     for x, y in L.MFD_KEYS:
-        S.box(x - .0072, y - .0050, x + .0072, y + .0050, (78, 81, 84), (16, 17, 18), .0006, .001)
+        S.box(x - .0072, y - .0050, x + .0072, y + .0050, (62, 65, 68), (14, 15, 16), .0006, .001)
+        S.line([(x - .0030, y), (x + .0030, y)], (176, 178, 170), .0008)
     for x, y, s in ((-.069, .081, 'BRT'), (.069, .081, 'CON'), (-.069, -.081, 'SYM'), (.069, -.081, 'PWR')):
         S.disc(x, y, .0068, (20, 21, 22))
-        S.text(x, y - .0098 if y > 0 else y + .0098, s, .0028)
+        S.text(x, y - .0105 if y > 0 else y + .0105, s, .0046)
     for a in (-1, 1):
         for b in (-1, 1):
             S.screw(a * .0785, b * .066, .0022)
+    S.chips([(-.082, -.092), (.082, -.092), (.082, .092), (-.082, .092), (-.082, -.092)], 40, 5, .0014)
+    S.grime(8, .16)
     return S.done()
 
 
 def ufc(p):
-    S = Sheet(p, (44, 46, 49), 13, 2)
-    S.box(-.080, -.051, .080, .051, None, (84, 88, 91), .0008, .003)
+    S = Sheet(p, (32, 34, 36), 13, 1.2)
+    S.box(-.080, -.051, .080, .051, None, (92, 95, 98), .0007, .003)
+    S.box(-.0665, -.0400, .0665, .0230, (30, 32, 34), (64, 67, 70), .0005, .002)
     for (x, y), s in zip(L.UFC_ROUND, ('COM', 'NAV', 'ILS', 'IFF', 'A/P', 'HUD')):
-        S.disc(x, y, .0098, (18, 19, 20))
-        S.disc(x, y, .0082, (206, 204, 192))
-        S.text(x, y, s, .0036, (28, 28, 28))
+        S.disc(x, y, .0100, (14, 15, 16))
+        S.disc(x, y, .0082, (134, 134, 124))
+        S.text(x, y, s, .0046, (12, 12, 12))
     for (x, y), s in zip(L.UFC_KEYS, ('1', '2 N', '3', 'CLR', 'A/A', '4 W', '5', '6 E', 'ENT', 'A/G', '7', '8 S', '9', '0', 'NAV')):
-        S.box(x - .0118, y - .0084, x + .0118, y + .0084, (18, 19, 20), r=.001)
-        S.box(x - .0102, y - .0070, x + .0102, y + .0070, (208, 206, 194), r=.001)
-        S.text(x, y, s, .0052, (26, 26, 26))
-    for x in (-.060, -.030, .0, .030, .060):
-        S.disc(x, -.0455, .0042, (20, 21, 22))
+        S.box(x - .0118, y - .0084, x + .0118, y + .0084, (13, 14, 15), r=.001)
+        S.box(x - .0102, y - .0070, x + .0102, y + .0070, (134, 134, 124), r=.001)
+        S.text(x, y, s, .0078 if len(s) < 3 else .0064, (12, 12, 12))
+    for x, s in zip((-.060, -.030, .0, .030, .060), ('SYM', 'BRT', 'DRIFT', 'TEST', 'PWR')):
+        S.disc(x, -.0455, .0048, (14, 15, 16))
+        S.text(x + .0062, -.0455, s, .0026, DULL, 'lm')
+    for x in (-.0765, .0765):
+        for y in (-.047, .047):
+            S.screw(x, y, .0024)
+        S.box(x - .0032, -.030, x + .0032, .022, (22, 23, 24), (74, 77, 80), .0005, .001)
+    S.chips([(-.082, -.053), (.082, -.053), (.082, .053), (-.082, .053), (-.082, -.053)], 34, 9, .0014)
+    S.grime(9, .16)
     return S.done()
 
 
 def slot(p):
-    S = Sheet(p, BLACK, 14, 1.5)
-    S.box(-.083, -.030, .083, .030, None, (58, 60, 62), .0008, .003)
-    for i in range(4):
-        y = .018 - i * .012
-        S.box(-.060, y - .0026, .060, y + .0026, (6, 6, 7), (48, 50, 52), .0006, .002)
+    S = Sheet(p, (30, 31, 33), 14, 1.2)
+    S.box(-.083, -.021, .083, .021, None, (66, 68, 70), .0007, .003)
+    S.box(-.062, -.016, .062, -.004, (5, 5, 6), (70, 72, 74), .0008, .002)
+    S.line([(-.060, -.0045), (.060, -.0045)], (112, 114, 114), .0009)
+    S.text(0, .008, 'VIDEO TAPE', .0068, DULL)
     for x in (-.074, .074):
-        for y in (-.022, .022):
+        for y in (-.015, .015):
             S.screw(x, y)
+    S.chips([(-.086, -.024), (.086, -.024), (.086, .024), (-.086, .024), (-.086, -.024)], 26, 10, .0015)
+    S.grime(10, .16)
     return S.done()
 
 
 def sub_l(p):
-    S = Sheet(p, GREY, 15)
-    S.box(-.078, -.095, .078, .095, None, (62, 66, 69), .0009, .004)
-    S.text(-.012, .089, 'LANDING GEAR', .0036)
+    S = Sheet(p, SIDE, 15)
+    S.box(-.0795, -.097, .0795, .097, None, (98, 101, 104), .0006, .003)
+    S.text(-.012, .0885, 'LANDING GEAR', .0066)
+    S.line([(-.074, .0335), (.074, .0335)], (90, 93, 96), .0006)
     for *_, x, y, r, s, a in [g for g in L.GAUGES if g[0] == 'sub_L']:
         gauge(S, x, y, r, s, a)
     for k, x, y, s in L.SUB_L:
-        control(S, k, x, y, s, GREY)
+        control(S, k, x, y, s, SIDE, 1.9)
     S.hazard(.040, -.090, .074, -.012)
-    S.text(.057, -.004, 'EMER BRAKE', .0034)
-    S.text(-.02, -.086, 'BRAKE PRESS 1000 PSI', .0030, DULL)
-    for x in (-.072, .072):
-        for y in (-.089, .089):
-            S.quarter(x, y)
+    S.text(.054, -.0055, 'EMER BRAKE', .0056)
+    S.text(-.02, -.084, 'BRAKE 1000 PSI', .0056, DULL)
+    for x in (-.073, .073):
+        for y in (-.090, .090):
+            S.screw(x, y, .0028)
+    S.chips([(-.082, -.1), (.082, -.1), (.082, .1), (-.082, .1), (-.082, -.1)], 60, 11, .0018)
     S.scuff(6, 50, 20)
+    S.grime(11, .20)
     return S.done()
 
 
 def sub_r(p):
-    S = Sheet(p, GREY, 16)
-    S.box(-.078, -.095, .078, .080, (26, 27, 28), (70, 73, 76), .0009, .003)
-    S.text(-.004, .088, 'WARNING LIGHTS', .0036)
-    for i, row in enumerate(L.WARN):
+    S = Sheet(p, SIDE, 16)
+    S.box(-.078, -.095, .078, .080, (14, 15, 16), (84, 87, 90), .0008, .003)
+    S.text(-.004, .0875, 'WARNING LIGHTS', .0064)
+    for i, row in enumerate(L.WARN):                              # unlit: brown-grey glass with its lettering just readable
         for j, s in enumerate(row):
             x, y = L.warn_xy(i, j)
-            c = (74, 22, 19) if i == 0 else (64, 50, 22) if (i + j) % 5 else (28, 56, 34)
-            S.box(x - .0168, y - .0060, x + .0168, y + .0060, c, (10, 10, 11), .0005, .001)
-            S.text(x, y, s, .0042, (196, 176, 150) if i else (222, 170, 156))
-    for y in (-.089, .089):
-        S.quarter(-.072, y)
-        S.quarter(.072, y)
+            c = (36, 14, 12) if i == 0 else (27, 25, 22) if (i + j) % 5 else (21, 27, 23)
+            S.box(x - .0168, y - .0060, x + .0168, y + .0060, c, (9, 9, 10), .0005, .001)
+            S.box(x - .0158, y + .0030, x + .0158, y + .0050, tuple(v + 6 for v in c))
+            S.text(x, y - .0006, s, .0074, (178, 166, 146) if i else (206, 150, 134))
+    for y in (-.090, .090):
+        S.screw(-.073, y, .0028)
+        S.screw(.073, y, .0028)
+    S.chips([(-.082, -.1), (.082, -.1), (.082, .1), (-.082, .1), (-.082, -.1)], 60, 12, .0018)
+    S.grime(12, .16)
     return S.done()
 
 
 def ped(p):
     S = Sheet(p, GREY, 17)
-    S.box(-.080, -.120, .080, .118, None, (62, 66, 69), .0009, .004)
+    S.plate(-.081, -.075, .081, .118, PLATE, .004, 20)
     for k, (x, y, r) in L.DIALS['ped'].items():
         case(S, x, y, r)
     for *_, x, y, r, s, a in [g for g in L.GAUGES if g[0] == 'ped']:
         gauge(S, x, y, r, s, a)
-    S.box(-.030, -.108, .030, -.084, (12, 13, 13), (80, 84, 86), .0008, .002)
-    S.text(0, -.096, '6 3 9', .0165, INK)
-    S.text(0, -.0785, 'ROUNDS REMAINING', .0032)
+    S.plate(-.034, -.115, .034, -.078, (30, 32, 34), .003, 21, 10)
+    S.box(-.030, -.110, .030, -.090, (9, 10, 10), (80, 84, 86), .0008, .002)
+    S.text(0, -.100, '6 3 9', .0165, INK)
+    S.text(0, -.0840, 'ROUNDS REMAINING', .0050)
     for k, x, y, s in L.PED:
-        control(S, k, x, y, s, GREY)
-    for x in (-.074, .074):
-        for y in (-.114, .112):
-            S.quarter(x, y)
+        control(S, k, x, y, s, PLATE, 1.6)
+    for x in (-.075, .075):
+        for y in (-.114, -.068, .111):
+            S.screw(x, y, .0028)
+    S.chips([(-.086, -.125), (.086, -.125), (.086, .125), (-.086, .125), (-.086, -.125)], 70, 13, .0020)
     S.scuff(7, 60, 20)
+    S.grime(13, .22)
     return S.done()
 
 
@@ -319,101 +410,142 @@ def console(p):
     S = Sheet(p, GREY, 21 if p.name == 'con_L' else 22)
     if p.name == 'con_L':
         x0, x1, y0, y1 = L.QUADRANT
-        S.box(x0, y0, x1, y1, (36, 38, 40), (74, 77, 80), .0008, .003)
-        for y, s in ((.318, 'MIL'), (.332, 'MAX'), (.100, 'OFF'), (.140, 'IDLE')):
-            S.text(x0 + .008, y - .004, s, .0036)
+        S.box(x0, y0, x1, y1, (30, 32, 34), (74, 77, 80), .0008, .003)
+        for y, s in ((.418, 'MIL'), (.434, 'MAX'), (.262, 'OFF'), (.300, 'IDLE')):
+            S.text(x0 + .008, y - .004, s, .0038)
     for i, (title, y0, y1, x0, x1, items) in enumerate(L.CONSOLES[p.name]):
         blank = not items
-        S.box(x0, y0, x1, y1, (66, 70, 73) if blank else DECK, (26, 27, 29), .0010, .003)
-        S.box(x0 + .0012, y0 + .0012, x1 - .0012, y1 - .0012, None, (84, 88, 91), .0004, .002)
-        S.text((x0 + x1) / 2, y0 + .0042, title, .0036 if x1 - x0 > .05 else .0030)
+        S.plate(x0, y0, x1, y1, (62, 65, 68) if blank else DECK, .003, 40 + i, 22)
+        S.text((x0 + x1) / 2, y0 + .0058, title, .0056 if x1 - x0 > .05 else .0040)
         if x1 - x0 > .03:
-            for a in (x0 + .0055, x1 - .0055):
-                for b in (y0 + .0055, y1 - .0055):
-                    S.quarter(a, b, .0030)
+            for a in (x0 + .0060, x1 - .0060):
+                for b in (y0 + .0060, y1 - .0060):
+                    S.quarter(a, b, .0034)
         for k, x, y, s in items:
-            control(S, k, x, y, s)
+            control(S, k, x, y, s, DECK, 1.35)
     S.scuff(31, 220, 24)
+    S.grime(14 if p.name == 'con_L' else 15, .26)
     return S.done()
 
 
 def wall(p):
-    """Side wall between sill and console: painted sheet with stiffeners, rivets, placards."""
+    """Side wall between beam and console: painted sheet with stiffeners, rivets, placards. It lies in the shade."""
     S = Sheet(p, WALL, 41 if p.name == 'wall_L' else 42)
     w, h = p.w / 2, p.h / 2
+    up = tuple(v + 10 for v in WALL)
     for i in range(6):
         x = -w + (i + .5) * p.w / 6
-        S.box(x - .012, -h, x + .012, h, (99, 105, 110), (66, 70, 74), .001)
-        for j in range(12):
-            S.disc(x, -h + .012 + j * .0235, .0026, (74, 78, 82), (120, 126, 130), .0008)
+        S.box(x - .013, -h, x + .013, h, up, (40, 43, 46), .0014)
+        S.rivets([(x + a * .008, -h + .012 + j * .0235) for j in range(12) for a in (-1, 1)], .0021, (92, 97, 101))
     for y in (-.06, .055):
-        S.box(-w, y - .007, w, y + .007, (99, 105, 110), (70, 74, 78), .001)
-        for j in range(44):
-            S.disc(-w + .012 + j * .024, y, .0024, (74, 78, 82), (120, 126, 130), .0008)
+        S.box(-w, y - .008, w, y + .008, up, (40, 43, 46), .0014)
+        S.rivets([(-w + .012 + j * .024, y) for j in range(44)], .0022, (92, 97, 101))
     if p.name == 'wall_L':
-        S.box(-.06, -.03, .10, .035, (30, 31, 33), (120, 124, 126), .001, .003)
+        S.plate(-.06, -.03, .10, .035, (30, 31, 33), .003, 70)
         S.text(.02, .018, 'CANOPY', .009)
         S.text(-.02, -.012, 'OPEN   CLOSE', .007)
-        S.box(-.34, -.03, -.22, .03, (196, 190, 160), (40, 40, 40), .001, .002)
+        S.plate(-.34, -.03, -.22, .03, (182, 176, 148), .002, 71)
         for i in range(5):
             S.text(-.28, .020 - i * .010, ('TAKE-OFF', 'FLAPS 1/2', 'SLATS OUT', 'TRIM SET', 'CANOPY LOCK')[i], .0068, (30, 30, 30))
     else:
-        S.box(-.36, -.045, .02, .045, (40, 42, 44), (110, 114, 118), .001, .003)
+        S.plate(-.36, -.045, .02, .045, (40, 42, 44), .003, 72)
         for i in range(3):
             for j in range(16):
                 S.disc(-.345 + j * .0235, .028 - i * .028, .0055, (18, 18, 19), (120, 122, 122), .0008)
         S.text(-.17, .040, 'CIRCUIT BREAKERS', .006)
-        S.box(.12, -.03, .25, .03, (196, 190, 160), (40, 40, 40), .001, .002)
+        S.plate(.12, -.03, .25, .03, (182, 176, 148), .002, 73)
         for i in range(5):
             S.text(.185, .020 - i * .010, ('LANDING', 'GEAR DOWN', 'HOOK UP', 'AOA 19.2', 'CHUTE')[i], .0068, (30, 30, 30))
     S.scuff(43, 160, 22)
+    S.grime(44, .42)
     return S.done()
 
 
 def sill(p):
-    """Canopy sill: grey ledge with its screw rows, the black pressure seal of the canopy along the outer half."""
-    S = Sheet(p, SILL, 51, 2)
+    """Ledge on top of the beam with its screw row; outboard the black pressure seal of the canopy."""
+    S = Sheet(p, SILL, 51, 1.2)
     w, h = p.w / 2, p.h / 2
-    S.box(-w, -h, w, -h + .003, (58, 63, 67))
-    S.box(-w, h - .003, w, h, (40, 42, 44))
-    a, b = .002, .014                                           # the picture's upper edge lies outboard
-    S.box(-w, a, w, b, (24, 25, 26), (44, 46, 48), .001)
-    S.box(-w, (a + b) / 2 - .0012, w, (a + b) / 2 + .0012, (38, 39, 41))
-    n = 38
+    S.chips([(-w, -h + .001), (w, -h + .001)], 190, 54, .0030)
+    S.box(-w, .004, w, h, (24, 25, 26), (44, 46, 48), .001)
+    S.box(-w, .0098, w, .0122, (44, 46, 48))
+    n = 30
     for i in range(n):
-        x, y = -w + (i + .5) * p.w / n, -.010
-        S.disc(x + .0004, y - .0004, .0036, (52, 57, 61))
-        S.disc(x, y, .0031, (104, 112, 118), (66, 72, 77), .0005)
+        S.screw(-w + (i + .5) * p.w / n, -.0070, .0030)
     S.scuff(53, 220, 16)
+    S.grime(52, .25)
+    return S.done()
+
+
+def beam(p):
+    """Light grey beam under the sill: lightening holes, rivets, rubbed edges, the canopy's red placards. Its big bolts are geometry."""
+    left = p.name == 'beam_L'
+    S = Sheet(p, BEAM, 55 if left else 56)
+    w, h, f = p.w / 2, p.h / 2, 1 if left else -1                 # f: where forward is in the picture
+    at = lambda s: f * (sum(L.SILL) / 2 - s)
+    S.line([(-w, h - .012), (w, h - .012)], (78, 83, 88), .0010)
+    S.line([(-w, h - .0132), (w, h - .0132)], (168, 175, 180), .0006)
+    S.rivets([(-w + .010 + i * .0205, h - .0062) for i in range(int(p.w / .0205))], .0019, (146, 152, 157))
+    S.rivets([(-w + .010 + i * .0205, -h + .0065) for i in range(int(p.w / .0205))], .0019, (146, 152, 157))
+    for s in L.BEAM_JOINTS:
+        S.line([(at(s), -h), (at(s), h)], (52, 56, 60), .0012)
+        S.line([(at(s) + .0012, -h), (at(s) + .0012, h)], (170, 176, 181), .0006)
+        S.rivets([(at(s) + a * .007, -.034 + .011 * j) for a in (-1, 1) for j in range(7)], .0018, (146, 152, 157))
+    for s, y, r in L.BEAM_HOLES:
+        S.disc(at(s), y, r * 1.24, (106, 112, 118), (92, 98, 103), .0006)
+        S.disc(at(s), y, r, (13, 13, 14))
+        S.d.arc((*S.xy(at(s) - r, y + r), *S.xy(at(s) + r, y - r)), 20, 160, fill=(172, 178, 182), width=max(1, round(.0011 * S.k)))
+    for s, y in L.BEAM_BOLTS:                                     # dirt ring round each bolt
+        S.disc(at(s), y, .0118, (96, 101, 106))
+    a, b = at(4.112), at(4.225)
+    S.box(min(a, b), .017, max(a, b), .031, (164, 34, 28), (92, 20, 17), .0006, .001)
+    S.text((a + b) / 2, .024, 'EMERGENCY CANOPY' if left else 'CANOPY UNLOCK', .0088, (236, 230, 218))
+    a, b = at(4.62), at(4.81)
+    S.box(min(a, b), -.034, max(a, b), -.004, (28, 29, 31), (150, 152, 150), .0006, .001)
+    for i, s in enumerate(('RESCUE', 'TURN HANDLE 90 DEG') if left else ('OXYGEN', 'CHECK BEFORE FLIGHT')):
+        S.text((a + b) / 2, -.0120 - i * .0135, s, .0120 if i == 0 else .0092)
+    S.chips([(-w, h - .001), (w, h - .001)], 200, 57, .0034, (170, 173, 172))
+    S.chips([(-w, -h + .001), (w, -h + .001)], 260, 58, .0034, (170, 173, 172))
+    S.scuff(59, 320, -26)
+    S.scuff(60, 200, 22)
+    S.grime(59 if left else 61, .34)
     return S.done()
 
 
 def pedal(p):
-    S = Sheet(p, (84, 86, 87), 61)
+    S = Sheet(p, (74, 76, 77), 61)
     for i in range(6):
         y = -.036 + i * .0145
-        S.box(-.056, y - .0035, .056, y + .0035, (30, 31, 32), (120, 122, 122), .0006, .001)
+        S.box(-.056, y - .0035, .056, y + .0035, (26, 27, 28), (112, 114, 114), .0006, .001)
     S.text(0, .0425, 'McDONNELL', .008, (150, 152, 152))
-    S.scuff(63, 60, 40)
+    S.scuff(63, 90, 44)
+    S.grime(64, .35)
     return S.done()
 
 
 def arch(p):
-    S = Sheet(p, (58, 61, 64), 71)
+    """Inner face of the bow: black, dense bolts (the big ones are geometry), the seal between windscreen and canopy."""
+    S = Sheet(p, (38, 40, 42), 71)
     w, h = p.w / 2, p.h / 2
-    S.box(-w, -.0035, w, .0035, (16, 17, 18))                     # rubber seal between windscreen and canopy
-    for y in (-.0555, .0555):
-        S.box(-w, y - .0035, w, y + .0035, (34, 36, 38))
-    n = 52
-    for i in range(n):
-        for y in (-.034, .034):
-            x = -w + (i + .5) * p.w / n
-            S.disc(x, y, .0058, (34, 36, 38))
-            S.disc(x, y, .0044, (112, 116, 118), (70, 73, 75), .0007)
-    for x in (-.30, .30):
-        S.box(x - .045, .012, x + .045, .026, (206, 202, 188), (30, 30, 30), .0008, .001)
-        S.text(x, .019, 'CANOPY LOCKED' if x < 0 else 'KANOPİ KİLİTLİ', .0085, (30, 30, 30), face=1)
-    S.scuff(73, 200, 22)
+    y0 = -L.ARCH_SEAL
+    S.box(-w, y0 - .0045, w, y0 + .0045, (11, 11, 12))
+    for a in (-.0055, .0055):
+        S.line([(-w, y0 + a), (w, y0 + a)], (86, 89, 91), .0008)
+    for y in (-h + .0045, h - .0045):
+        S.box(-w, y - .0045, w, y + .0045, (36, 38, 40), (74, 76, 78), .0006)
+    for y, n in ((-.050, 58), (.048, 58)):
+        for i in range(n):
+            S.screw(-w + (i + .5) * p.w / n, y, .0030)
+    for i in range(9):                                            # joints of the forged pieces
+        x = -w + (i + .5) * p.w / 9
+        S.line([(x, -h), (x, y0 - .006)], (14, 15, 16), .0011)
+        S.line([(x + .0012, -h), (x + .0012, y0 - .006)], (80, 83, 85), .0005)
+    for x in (-.47, .47):
+        S.box(x - .050, .016, x + .050, .031, (190, 186, 170), (24, 24, 24), .0008, .001)
+        S.text(x, .0235, 'CANOPY LOCKED' if x < 0 else 'KANOPİ KİLİTLİ', .0088, (30, 30, 30), face=1)
+    for y in (-h + .001, y0 - .006, y0 + .006, h - .001):
+        S.chips([(-w, y), (-w / 2, y), (0, y), (w / 2, y), (w, y)], 110, int(1000 + y * 9000), .0028, (112, 113, 110))
+    S.scuff(73, 240, 22)
+    S.grime(74, .3)
     return S.done()
 
 
@@ -432,8 +564,26 @@ def box(p):
     return S.done()
 
 
+def mirror(p):
+    """What the three mirrors show: sky, haze on the horizon, ground; the seat's head box and the rear frame dark in front of it."""
+    S = Sheet(p, (120, 130, 138), 91, 1)
+    w, h = p.w / 2, p.h / 2
+    stops = [(-h, (92, 92, 84)), (-.0045, (126, 128, 122)), (-.0025, (188, 194, 194)), (.002, (166, 182, 194)), (h, (84, 112, 146))]
+    n = 40
+    for i in range(n):
+        y = -h + p.h * i / n
+        (a, c), (b, d) = next((q, r) for q, r in zip(stops, stops[1:]) if y <= r[0] + 1e-9)
+        k = (y - a) / (b - a)
+        S.box(-w, y, w, y + p.h / n * 1.3, tuple(round(u + (v - u) * k) for u, v in zip(c, d)))
+    S.poly([(-.017, -h), (-.015, .0015), (-.011, .0040), (.011, .0040), (.015, .0015), (.017, -h)], (38, 41, 43))
+    S.box(-w, .0088, w, h, (34, 36, 38))
+    S.box(-w, -h, w, -h + .0022, (52, 55, 57))
+    S.scuff(92, 14, 14)
+    return S.done()
+
+
 def pad(p):
-    S = Sheet(p, (66, 70, 54), 85, 5)
+    S = Sheet(p, (92, 97, 76), 85, 3)
     for i in range(5):
         x = -.078 + i * .039
         S.line([(x, -.068), (x, .068)], (40, 43, 32), .0022)
@@ -445,17 +595,36 @@ def pad(p):
 
 
 DRAW = {'arch': arch, 'box': box, 'pad': pad, 'main': main_panel, 'mfd': mfd, 'ufc': ufc, 'slot': slot, 'sub_L': sub_l, 'sub_R': sub_r, 'ped': ped, 'con_L': console, 'con_R': console,
-        'wall_L': wall, 'wall_R': wall, 'sill_L': sill, 'sill_R': sill, 'pedal': pedal}
+        'wall_L': wall, 'wall_R': wall, 'sill_L': sill, 'sill_R': sill, 'beam_L': beam, 'beam_R': beam, 'pedal': pedal, 'mirror': mirror}
+
+
+def cloth(n=256):
+    """Flight suit and gloves, .14 m of it, grey (it is multiplied into the crew's colours). Repeats without a seam: noise shaped in
+    its frequencies is periodic. Fibres and creases run along x, which cockpit.py lays along the limb's girth."""
+    rng = np.random.default_rng(5)
+    fy, fx = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n, indexing='ij')
+    def noise(sx, sy, low=0):
+        k = np.exp(-(fx / sx) ** 2 - (fy / sy) ** 2) * (np.hypot(fx, fy) > low)
+        a = np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n))) * k).real
+        return a / a.std()
+    fibre, mottle = noise(8, 26, 6), noise(7, 7)
+    crease = np.exp(-np.abs(noise(1.6, 9, 2)) * 5) * np.clip(noise(3, 5) * .9, 0, 1)      # short folds that fade out at both ends
+    crease -= crease.mean()
+    weave = np.sin(np.arange(n) * 2 * math.pi * 64 / n)
+    v = .80 + .034 * fibre + .034 * mottle - .26 * crease + .14 * np.roll(crease, 4, 0) + .018 * (weave[:, None] + weave[None, :])
+    return Image.fromarray((np.clip(v, .25, 1) * 255).astype(np.uint8)).convert('RGB')
 
 
 def main():
     rects, height = L.pack()
-    A = Image.new('RGB', (L.ATLAS, height), GREY)
+    cloth().save(os.path.join(os.path.dirname(OUT), '..', 'tex', 'f4_cockpit_cloth.jpg'), quality=88)
+    A, B = Image.new('RGB', (L.ATLAS, height), GREY), Image.new('L', (L.ATLAS, height), 0)
     for name, (x, y, w, h, turned) in rects.items():
-        im = DRAW[name](L.PLATES[name])
-        A.paste(im.transpose(Image.ROTATE_90) if turned else im, (x, y))      # turned: the plate's up points left
+        for to, im in zip((A, B), DRAW[name](L.PLATES[name])):
+            to.paste(im.transpose(Image.ROTATE_90) if turned else im, (x, y))      # turned: the plate's up points left
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     A.save(OUT)
+    B.save(OUT.replace('.png', '_metal.png'))
     print('[f4 cockpit] art', A.size, os.path.getsize(OUT), 'B')
 
 

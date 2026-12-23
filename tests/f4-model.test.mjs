@@ -169,6 +169,11 @@ if (fs.existsSync(cockpit)) {
   assert.ok(above(max[1], max[2]) > hudView.top + .5, 'the nose is well inside the upper edge of the glass');
   assert.ok(above(min[1], min[2]) < hudView.top - .87 * hudView.height, 'the heading scale is on the glass');
   assert.ok(.78 * hudView.height - hudView.top > 11.9, 'the flight path marker is free at the approach angle of attack');
+  for (const name of ['hand_L', 'hand_R']) {                   // looking straight ahead at 16:9 the picture ends 1.23 below the eye per metre ahead
+    const box = json.accessors[json.meshes[json.nodes.find((o) => o.name === name).mesh].primitives[0].attributes.POSITION];
+    const q = tip(name, ...box.min.map((v, i) => (v + box.max[i]) / 2)).sub(eye);
+    assert.ok(q.z < 0 && q.y / q.z < 1.12 && Math.abs(q.x / q.z) < 1.5, `${name} is in the picture: ${(q.y / q.z).toFixed(2)} below, ${(q.x / -q.z).toFixed(2)} aside`);
+  }
   const grip = () => tip('cockpit_stick', 0, .3, 0), lever = () => tip('cockpit_throttle', 0, .3, 0), knob = () => tip('cockpit_gear', 0, 0, .1);
   const power = (k) => ({ engines: [{ throttle: k }, { throttle: k }] });
   go({}); let was = grip();
