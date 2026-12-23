@@ -259,7 +259,7 @@ def ignatius(lod):
     gable(m, -23.5, 23.5, -24, -8, -4, 21, 26, wall, roof, 'x')
     for s in (-1, 1):                                                       # the front towers
         x0, x1 = sorted((s * 12, s * 23))
-        m.prism(rect(x0, x1, 28, 39), -4, 34, col=wall)
+        m.prism(rect(x0, x1, 28, 39), -4, 34, top=lod == 2, col=wall)        # (near, the white cornice below is the roof: two in one plane flicker)
         c = (s * 17.5, 33.5)
         m.prism(ngon(*c, 4.9, 8, math.pi / 8), 34, 46, col=wall)
         m.prism(ngon(*c, 3.6, 8, math.pi / 8), 46, 51, col=wall)
@@ -854,7 +854,7 @@ def city_hall(lod):
     m.prism(p, -2, 17, col=g)
     sides(m, p, 1, 16, 5, 3, lod, g, 6, fw=0.45, fh=0.62)
     q = rect(-11.5, 11.5, -19, 19)                                            # ten office floors
-    m.prism(q, 17, 58, col=g)
+    m.prism(q, 17, 58, top=False, col=g)                                     # (the cornice is the roof: two in one plane flicker)
     sides(m, q, 18, 55, 3.4, 10, lod, g, fw=0.5, fh=0.6)
     m.prism(rect(-12.4, 12.4, -19.9, 19.9), 56.2, 58, bottom=True, col=t)
     m.prism(rect(-7.6, 7.6, -7.6, 7.6), 58, 66, col=g)
