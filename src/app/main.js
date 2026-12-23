@@ -16,6 +16,7 @@ import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
+import { splitWalls } from '../aircraft/two-walls.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
@@ -966,6 +967,7 @@ function compileAircraftViews(rig, compile) {
 /** The canopy from inside, on the presets with plainGlass (src/aircraft/inner-glass.js). */
 function simpleInnerGlass(rig) {
   if (rendererKind !== 'webgl') return;
+  if (params.get('walls') !== '1') splitWalls(rig.object, (m) => m.name === 'canopy_glass_rt');   // (?walls=1: three turns the one material around, as before)
   const sun = new THREE.Color(), light = { env: null, envIntensity: 1, sun, sunDir: null };
   rig.innerGlass = installInnerGlass(rig, () => !!quality.plainGlass, () => {
     const e = state.world && state.world.environment;
