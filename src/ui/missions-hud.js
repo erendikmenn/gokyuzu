@@ -306,6 +306,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     showTribute(r, { retry, next, nextTitle = '', menu, share }) {
       const m = r.mission, c = openCard('result tribute');
       el('h2', null, c, m.title);
+      if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       el('p', 'gkq-line', c, m.tribute.line);
       if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
       if (r.note) el('div', 'gkq-date', c, r.note);
