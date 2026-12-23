@@ -10,7 +10,7 @@
 //   kturn 1/s heading error → turn rate · kh 1/s height error → climb · kvs 1/s · kv 1/s speed error → acceleration
 //   cg m the wheels hang below the centre of gravity · liftf lift the flaps add at the same attitude · gearT s the gear takes · nose deg raised for take-off
 //   level g kept for levelling off · climb steepest path, deg (a brain may ask for more) · spool s · kt an everyday true airspeed · agl m kept above the ground
-const FIGHTER = { lapse: 0.7, ram: -0.12, mcr: 0.88, cdw: 0.024, brake: 0.05, gon: 4.5, bank: 0, kphi: 3, tp: 0.12, pacc: 700, tn: 0.14, kturn: 0.55, kh: 0.3, kvs: 0.9, kv: 0.35, level: 0.45, climb: 35, spool: 0.6, agl: 150, a0: 0.5, liftf: 0.45, gearT: 5, nose: 11, cg: 1.93 };
+const FIGHTER = { lapse: 0.7, ram: -0.12, mcr: 0.88, cdw: 0.024, brake: 0.08, gon: 4.5, bank: 0, kphi: 3, tp: 0.12, pacc: 700, tn: 0.14, kturn: 0.55, kh: 0.3, kvs: 0.9, kv: 0.35, level: 0.45, climb: 35, spool: 0.6, agl: 150, a0: 0.5, liftf: 0.45, gearT: 5, nose: 11, cg: 1.93 };
 const AIRLINER = { lapse: 0.9, ram: 0.36, mcr: 0.8, cdw: 0.12, brake: 0.03, gon: 0.25, bank: 27, kphi: 0.6, tp: 0.55, pacc: 12, tn: 0.45, kturn: 0.11, kh: 0.09, kvs: 0.4, kv: 0.1, level: 0.08, climb: 6, spool: 2.2, agl: 500, a0: -1, liftf: 0.9, gearT: 10, nose: 9, cg: 3.92 };
 
 export const TYPES = {

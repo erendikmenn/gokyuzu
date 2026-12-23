@@ -170,7 +170,7 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
     const k = L.wander * DEG;
     v.set(-dir.z, 0, dir.x);
     dir.addScaledVector(v, k * Math.sin(c.t * 0.53 + p1)); dir.y += k * 0.6 * Math.sin(c.t * 0.41 + p2);
-    const tk = target.craft.kt, kt = A.range < 4000 && A.aspect < 90 ? clamp(tk + (A.range - 900) * 0.06, 250, 520) : A.range > 4000 && A.aspect < 90 ? clamp(tk + 90, L.kt + 40, 560) : A.range > 5000 ? L.kt + 40 : L.kt;   // (nobody runs away from him in a straight line)
+    const tk = target.craft.kt, kt = A.range < 4000 && A.aspect < 90 ? clamp(tk + (A.range - 900) * 0.06, 250, clamp(tk + 50, 520, 620)) : A.range > 4000 && A.aspect < 90 ? clamp(tk + 90, L.kt + 40, 560) : A.range > 5000 ? L.kt + 40 : L.kt;   // (nobody runs away from him in a straight line)
     go(c, (c.kt < 320 ? 0.75 : 1) * L.g * tired, kt);
   };
   brain.mode = 'join';

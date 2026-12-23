@@ -14,6 +14,14 @@ const a = u.uAt.value.clone(); for (let i = 0; i < 60; i++) s.update(1 / 60); co
 const to = (mission.weather.windFromDeg + 180) * Math.PI / 180, kt = mission.weather.windKt * 0.514444, wrap = (v) => ((v % 46) + 69) % 46 - 23;
 check('snow: it falls and goes with the wind', Math.abs(wrap(a.x - b.x) - Math.sin(to) * kt) < 0.05 && Math.abs(wrap(a.z - b.z) + Math.cos(to) * kt) < 0.05 && wrap(a.y - b.y) < -1, `${wrap(a.x - b.x).toFixed(1)}, ${wrap(a.y - b.y).toFixed(1)}, ${wrap(a.z - b.z).toFixed(1)} m in 1 s`);
 check('snow: none inside the cockpit', u.uNear.value > 3 && (state.cameraRig.view = 'chase', s.update(0), u.uNear.value < 1));
+// the streaks: as long as the eye moves through the flakes, short for a camera that stands (the tower), no jump at a cut
+const run = (v) => { for (let i = 0; i < 5; i++) { camera.position.addScaledVector(v, 1 / 60); s.update(1 / 60); } return u.uStreak.value.length(); };
+const fast = run(f.velocity), still = run(new THREE.Vector3()); camera.position.x += 5000; s.update(1 / 60); const cut = u.uStreak.value.length();
+check('snow: long streaks in flight, flakes for a standing camera, none across a cut', fast > still * 8 && cut < fast * 1.2, `${fast.toFixed(2)} m, ${still.toFixed(2)} m, ${cut.toFixed(2)} m`);
+mesh.onBeforeRender({ getDrawingBufferSize: (q) => q.set(640, 360) }); s.update(1 / 60); check('snow: flakes are sized in the pixels that are really drawn', u.uView.value.x === 640);
+// a mission's air reaches the sky and the ground
+const { readFileSync } = await import('node:fs'), src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+check('a mission\'s air goes from the plan to the haze, the day look and the snow line', /air: plan\?\.mission\.air/.test(src('app/main.js')) && /\bair\b/.test(src('world-sf/index.js')) && /ctx\.air\?\.haze/.test(src('world-sf/environment.js')) && /ctx\.air\?\.snowLine/.test(src('world-sf/terrain.js')));
 const at = u.uAt.value.clone(); s.update(0); check('snow: it stands still while the game is paused', at.equals(u.uAt.value));
 { const calm = create({ mission: { snow: 0 }, state, scene, camera, flight: () => f }); calm.prepare(); check('snow: a rate of 0 draws nothing', !calm.falling); }
 console.log(bad ? `${bad} FAILED` : 'all passed');

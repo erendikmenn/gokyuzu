@@ -1,4 +1,4 @@
-// Rotor downwash near the ground: a ring of dust (soil), faint haze (paved ground) or spray (water) rolling outward from
+// Rotor downwash near the ground: a ring of dust (soil), powder (snow), faint haze (paved ground) or spray (water) rolling outward from
 // under the disc. One instanced draw; the puffs move in the vertex shader from their own phase, so the CPU writes a few
 // uniforms and nothing is uploaded. Drawn only while the rotor turns low over the ground.
 import * as THREE from 'three';
@@ -59,6 +59,7 @@ export const WASH_KINDS = {
   soil: { color: [0.50, 0.40, 0.27], amount: 0.5 },
   paved: { color: [0.46, 0.45, 0.42], amount: 0.13 },
   water: { color: [0.80, 0.86, 0.88], amount: 0.34 },
+  snow: { color: [0.86, 0.90, 0.96], amount: 0.62 },
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -67,6 +68,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const APRON = 280, STREET = 45, AROUND = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
 export function groundKind(world, x, z, ground = 0) {
   if (world.isWater && world.isWater(x, z) && ground <= 0.5) return 'water';
+  if (world.snowAt && world.snowAt(x, z, ground)) return 'snow';      // (a mission with its own snow line says where it lies)
   const runway = (px, pz) => !!world.isOnRunway && world.isOnRunway(px, pz);
   if (runway(x, z)) return 'paved';
   for (const [dx, dz] of AROUND) {
