@@ -465,10 +465,10 @@ function numbers(a) {
   return out;
 }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved.
- *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). `pictures`: a middle model, for the middle batch (per array of pictures; `receives`: shadows fall on it). */
+ *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). `undo`: far mesh → puts its sources back. `pictures`: a middle model, for the middle batch (per array of pictures; `receives`: shadows fall on it). */
 export const collapseLod = (...a) => drain(collapseSteps(...a));
 /** The same as a generator: a place to stop every 4,096 vertices; the object changes between two of them only. */
-export function* collapseSteps(obj, bridgeMaterials, min = 2, pictures = null, receives = true) {
+export function* collapseSteps(obj, bridgeMaterials, min = 2, pictures = null, receives = true, undo = null) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
@@ -569,6 +569,7 @@ export function* collapseSteps(obj, bridgeMaterials, min = 2, pictures = null, r
     far.castShadow = list.some((o) => o.castShadow);
     far.receiveShadow = list.some((o) => o.receiveShadow);
     obj.add(far);
+    if (undo) { const from = list.map((o) => o.parent); undo.set(far, () => { far.removeFromParent(); list.forEach((o, i) => from[i].add(o)); }); }
     for (const o of list) o.removeFromParent();
     saved += list.length - 1;
   }
@@ -802,7 +803,12 @@ class Landmark {
       was = { ...f, placements: this.placements };
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (FAR.enabled) { const t0 = performance.now(), into = this.batchOf(i), n = await run(collapseSteps(obj, this.sink.bridge, into ? 1 : 2, into?.pictures, i < 2 && this.def.shadows !== false)); FAR.saved += n; FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      const undo = new Map();
+      if (!this.inst && FAR.enabled) {   // one draw call for the untextured materials
+        const t0 = performance.now(), to = this.batchOf(i);
+        try { const n = await run(collapseSteps(obj, this.sink.bridge, to ? 1 : 2, to?.pictures, i < 2 && this.def.shadows !== false, undo)); FAR.saved += n; } catch (e) { console.warn(`[landmarks] ${url} not merged:`, e); }   // (what was not merged draws itself)
+        FAR.ms += performance.now() - t0;
+      }
       if (this.def.anchored) this.applyAnchors(obj);
       if (f.cast && this.castsByProxy(i)) await run(proxySteps(obj, this.ctx.renderer, true));   // (before hiding)
       obj.visible = false;
@@ -812,10 +818,14 @@ class Landmark {
       const batches = new Set();
       const into = this.inst ? null : this.batchOf(i);
       if (into) {   // drawn with all the others in one call (landmark-batch.js)
-        const far = [];
+        const far = [], taken = []; let undone = false;
         obj.traverse((o) => { if (o.userData.lmFar) far.push(o); });
-        for (const o of far) batches.add(into.add(o));
-        if (far.length) this.joined[i] = far;
+        for (const o of far) {
+          try { batches.add(into.add(o)); taken.push(o); } catch (e) { console.warn(`[landmarks] ${url} not in the batch:`, e); undo.get(o)?.(); undone = true; }   // (no memory for another batch: its sources draw themselves)
+        }
+        if (undone && this.def.anchored) this.applyAnchors(obj);
+        if (taken.length) this.joined[i] = taken;
+        obj.updateMatrixWorld(true);
       }
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
       if (!this.ctx.precompile) return obj;

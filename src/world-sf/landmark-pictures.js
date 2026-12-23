@@ -20,11 +20,13 @@ export function fits(t) {
 }
 
 let pad = null;
+/** A 2D canvas to read from (Safari before 16.4 has none off the page). */
+const canvas = () => (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }) : null) || document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 /** The texels of a plain picture (the decoder's own: they are opaque and in the picture's colours, a 2D canvas gives them back as they are). */
 function texels(t) {
   const { image: im } = t, { width: w, height: h } = im;
   if (im.data) return im.data;
-  pad ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+  pad ??= canvas();
   pad.canvas.width = w; pad.canvas.height = h;
   pad.drawImage(im, 0, 0);
   return pad.getImageData(0, 0, w, h).data;
@@ -44,13 +46,14 @@ export function createPictures() {
     sets,
     keyOf,
     texture: (key) => sets.get(key)?.texture ?? null,
-    /** The layer of a picture, taken in if it is new; -1: the array is full. */
+    /** The layer of a picture, taken in if it is new; -1: the array is full, or the picture cannot be read (it keeps its own texture). */
     layer(t) {
       const key = keyOf(t);
       let s = sets.get(key);
       const known = layers.get(t.source);
       if (known && known.key === key) return known.k;
-      const plain = image(t), levels = plain ? [texels(t)] : t.mipmaps.map((m) => bytesOf(m.data));
+      const plain = image(t); let levels;
+      try { levels = plain ? [texels(t)] : t.mipmaps.map((m) => bytesOf(m.data)); } catch { layers.set(t.source, { key, k: -1 }); return -1; }
       if (!s) {
         const w = plain ? t.image.width : t.mipmaps[0].width, depth = DEPTH[w];
         const tex = plain ? new THREE.DataArrayTexture(new N(w * w * 4 * depth), w, w, depth)
