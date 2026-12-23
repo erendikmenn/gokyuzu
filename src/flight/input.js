@@ -230,24 +230,26 @@ export function createInput(target = globalThis.window) {
 
   /** Which of the connected ones flies. Pads with the browser's standard layout and the others (joysticks) take turns: the kind moved last
    *  (a joystick beside a pad that lies there, or a pad beside the ghost of one that some keyboards show), standard until one is moved.
-   *  Of one kind it is always the first: a throttle or pedals of their own beside a stick must not take the aircraft from it. */
+   *  Of one kind it is the first whose stick was ever moved out of the middle (a second pad, a joystick behind a keyboard's ghost), and stays
+   *  that one: a throttle or pedals of their own beside a stick, which rest at an end, must not take the aircraft from it. */
   function choosePad(pads, dt) {
     let std = null, plain = null, stdMoved = false, plainMoved = false;
     for (const p of pads) {
       if (!p || !p.connected) continue;
       const a = p.axes, isStd = p.mapping === 'standard';
-      let held = 0, k = padKnown[p.index];
+      let held = 0, k = padKnown[p.index], first = isStd ? std : plain;
       for (const b of p.buttons) if (b.pressed) held++;
       if (!k || k.id !== p.id) k = padKnown[p.index] = { id: p.id, held, at: [a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0], wait: [Math.abs(a[0] || 0) > 0.5 ? 1 : 0, Math.abs(a[1] || 0) > 0.5 ? 1 : 0] };
       let moved = held !== k.held;
       k.held = held;
       for (let i = 0; i < (isStd ? 4 : 2); i++) {
         const v = a[i] || 0;
-        if (Math.abs(v - k.at[i]) > 0.3) moved = true;
+        if (Math.abs(v - k.at[i]) > 0.3) { moved = true; if (i > 1 || !(k.wait[i] > 0)) k.used = true; }
         k.at[i] += (v - k.at[i]) * Math.min(1, dt);                 // where it stands, a second or two later
         if (i < 2 && k.wait[i] > 0) k.wait[i] = Math.abs(v) < 0.1 ? k.wait[i] - dt : 1;
       }
-      if (isStd) { std ||= p; stdMoved ||= moved; } else { plain ||= p; plainMoved ||= moved; }
+      if (!first || k.used && !padKnown[first.index].used) first = p;
+      if (isStd) { std = first; stdMoved ||= moved; } else { plain = first; plainMoved ||= moved; }
     }
     if (padStd ? plainMoved && !stdMoved : stdMoved && !plainMoved) padStd = !padStd;
     const pad = padStd ? std || plain : plain || std;

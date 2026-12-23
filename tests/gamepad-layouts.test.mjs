@@ -49,5 +49,16 @@ stick.axes[1] = 1; s = fly([stick], (run) => { for (let k = 0; k < 5; k++) { sti
   const xbox = pad('standard', [0, 0, 0, 0], 2, 'xbox'); pads.push(xbox); run(2);
   xbox.axes[2] = 0.8; const yaw = run(1).yaw; assert.ok(Math.abs(yaw) > 0.3 && Math.abs(i.state.roll) < 1e-6, 'a pad taken up by its right stick');
 }
-console.log('PASS standard and other pads, resting axes, two at once, stick and throttle apart');
+// two of one kind: the one whose stick is moved flies, the other was never touched; a throttle pushed first is no stick
+{
+  const two = (a, b, then) => { pads = [a, b]; const i = createInput(null); i.setAircraft({ category: 'airliner' }); const run = (s) => { for (let k = 0; k < s * 60; k++) i.update(1 / 60); return i.state; }; run(1); return then(run); };
+  const stick = pad('', [0, 0], 1, 'stick'), second = pad('standard', [0, 0, 0, 0], 1, 'second');
+  assert.ok(two(pad('', [0, 0], 0, 'ghost'), stick, (run) => { stick.axes[0] = 0.8; return run(1).roll; }) > 0.4, 'a joystick behind the ghost of one');
+  assert.ok(two(pad('standard', [0, 0, 0, 0], 0, 'first'), second, (run) => { second.axes[0] = 0.8; return run(1).roll; }) > 0.4, 'the second of two pads');
+  const lever = pad('', [-1, 0], 0, 'lever'), late = pad('', [0, 0], 1, 'late');
+  assert.ok(two(lever, late, (run) => { lever.axes[0] = 1; run(2); late.axes[0] = 0.8; return run(1).roll; }) > 0.4, 'the throttle is the first device, the stick the second');
+  const own = pad('', [0, 0], 0, 'own'), other = pad('', [-1, 0], 1, 'other');
+  assert.ok(Math.abs(two(own, other, (run) => { other.axes[0] = 1; return run(2).roll; })) < 1e-6, 'a throttle pushed before the stick was touched does not roll the aircraft');
+}
+console.log('PASS standard and other pads, resting axes, two at once, two of one kind, stick and throttle apart');
 process.exit(0);
