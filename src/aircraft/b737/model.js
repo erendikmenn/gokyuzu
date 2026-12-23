@@ -67,6 +67,37 @@ function deckMotion(cabin) {
   return () => { for (const f of reach) f(); arms?.(); parts?.update(); };
 }
 
+/**
+ * The flight deck's own light: the host's one cockpit lamp as a flood under the ceiling by day and a low lamp over the controls at night,
+ * with one neutral finish for every look of the game. Absolute values, so a deck handed from the stand-in to the final rig is the same.
+ */
+function deckLighting(interior, eye) {
+  const mats = {};
+  interior.traverse((o) => { if (o.isMesh && !Array.isArray(o.material)) mats[o.material.name] ??= o.material; });
+  const panel = mats.fd_panel, body = mats.fd_body, parts = mats.fd_parts, crew = mats.crew;
+  if (!panel || !body || !parts) return undefined;                  // (a deck without the parts in one material: the host's own light)
+  const panelDay = new THREE.Color(1.42, 1.43, 1.42), bodyDay = new THREE.Color(1.44, 1.45, 1.43);
+  const panelNight = new THREE.Color(.80, .84, .91), bodyNight = new THREE.Color(.62, .64, .67);
+  const day = new THREE.Color(0xfff1e0), night = new THREE.Color(0xffeadb);
+  const flood = new THREE.Vector3(.53, -.08, .02).add(eye), lamp = new THREE.Vector3(.26, -.10, -.24).add(eye);
+  let lastLight = null, lastNight = -1;
+  return (light, darkness) => {
+    if (!interior.visible) { light.intensity = 0; return; }
+    const t = clamp01(darkness || 0);
+    light.intensity = 1.7 - 1.1 * t;
+    if (light === lastLight && t === lastNight) return;
+    lastLight = light; lastNight = t;
+    light.color.copy(day).lerp(night, t);
+    light.position.copy(flood).lerp(lamp, t);
+    panel.color.copy(panelDay).lerp(panelNight, t);
+    panel.roughness = .60;
+    panel.emissiveIntensity = .80 + .80 * t;
+    body.color.copy(bodyDay).lerp(bodyNight, t);
+    parts.color.setScalar(1 - .30 * t);
+    if (crew) crew.color.setScalar(.84 - .40 * t);                 // (white shirts close to the lamp)
+  };
+}
+
 export const model = {
   url: repo('assets/aircraft/b737/b737.glb'),
   lodUrl: repo('assets/aircraft/b737/b737_lod.glb'),
@@ -374,7 +405,7 @@ export function createRig(gltfScene) {
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
-    Object.assign(levers, { thr1: pivot('lever_thrust_1'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap'),
+    Object.assign(levers, { thr1: pivot('lever_thrust_1'), grip: pivot('grip_R'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap'),
       gear: pivot('lever_gear'), trimL: pivot('trim_wheel_L'), trimR: pivot('trim_wheel_R'), pedalL: pivot('rudder_pedal_L'), pedalR: pivot('rudder_pedal_R'),
       tiller: pivot('tiller') });
   }
@@ -501,9 +532,10 @@ export function createRig(gltfScene) {
       setRot(y.wheel, -ail * 70 * D, Z_AXIS);
     }
     const e0 = eng[0] || IDLE_ENGINE, e1 = eng[1] || e0;
-    // travel matches the quadrant slots: thrust idle -> full 37 deg, speed brake DOWN -> UP 31 deg, flaps UP -> 40 over 40 deg
-    if (levers.thr1) setRot(levers.thr1, -clamp01(e0.throttle ?? e0.n1 ?? 0) * 37 * D);
-    if (levers.thr2) setRot(levers.thr2, -clamp01(e1.throttle ?? e1.n1 ?? 0) * 37 * D);
+    // travel matches the quadrant slots: thrust idle -> full 29 deg, speed brake DOWN -> UP 31 deg, flaps UP -> 40 over 40 deg
+    if (levers.thr1) setRot(levers.thr1, -clamp01(e0.throttle ?? e0.n1 ?? 0) * 29 * D);
+    setRot(levers.grip, clamp01(e0.throttle ?? e0.n1 ?? 0) * 22 * D);      // (the hand turns about the lever's knob and stays nearly level)
+    if (levers.thr2) setRot(levers.thr2, -clamp01(e1.throttle ?? e1.n1 ?? 0) * 29 * D);
     if (levers.sb) setRot(levers.sb, Math.max(sb, ground) * 31 * D);
     if (levers.flap) setRot(levers.flap, (fdeg / 40) * 40 * D);
     // gear handle: down, up while the gear travels, then OFF; there from the start when the flight begins with the gear up
@@ -557,6 +589,7 @@ export function createRig(gltfScene) {
     cabin = byName.get('interior_cabin') || null;
     gltfScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     tuneInteriorMaterials(interior);
+    rig.illuminateCockpit = deckLighting(interior, eye.pilot);
     bindControls();
     deck = deckMotion(interior);
     cacheRigidParts(gltfScene, movingParts());
