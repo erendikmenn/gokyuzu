@@ -67,7 +67,7 @@ const { clamp, KT } = await import('../src/missions/util.js');
   const { MISSIONS } = await import('../src/missions/tr/remember.js');
   check('no flares on any commemorative flight, scored or not', MISSIONS.length === 15 && MISSIONS.every((m) => buildMission(m.id).noFlares));
 }
-const HANDS = { good: {}, beginner: { lag: 0.7, weave: 150, drift: 30, land: { lag: 0.4, off: -2, weave: 22, feet: false } } };   // (late, coarse, off the line and off the speed)
+const HANDS = { good: {}, beginner: { lag: 0.9, weave: 220, drift: 40, land: { lag: 0.7, off: -4, weave: 40, feet: false } } };   // (very late, coarse, far off the line and off the speed)
 const PILOTS = createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal, heading, clamp, KT, heartLine });
 const world = trWorld({ fields: ['LTBA', 'LTBI', 'LTAF', 'LTBL', 'LTFH'] });
 const seen = (r) => `${brief(r)}${r.says.length > 1 ? ` · ${r.says.join(' / ')}` : ''}${r.result.score ? ` · ${JSON.stringify(r.rows)}` : ''}`;
@@ -75,12 +75,13 @@ const seen = (r) => `${brief(r)}${r.says.length > 1 ? ` · ${r.says.join(' / ')}
 for (const [who, hands] of Object.entries(HANDS)) {
   const good = who === 'good';
   /** One flight; `also(r, m)` → [what else must hold, what to say about it]. */
+  const RINGS = /1914-(yesil|afyon|toros)|zafer/;   // (three stars there are for a practised hand; a landing's come from the game's landing card, and the assisted flight lands well for everyone)
   const flight = (id, secs, also = () => [true, ''], watch = null) => part(id, async () => {
     const m = buildMission(id), fly = PILOTS[id](m, hands); let red = 0;
     const r = await flyMission(id, { world, secs, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (f.warnings.stall) red += 1 / 60; }, watch });
     const [ok, say] = also(r, m);
     // a tribute ends well for everyone, without points; a holiday's flight: three stars for good hands, at least one for late ones
-    const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (good ? 3 : 1);
+    const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (good ? 3 : 1) && (good || !RINGS.test(id) || r.result.stars < 3);
     // (and quietly: no red word on the screen in a tribute that is flown as it asks)
     check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery && (!m.tribute || !good || red < 0.5), `${seen(r)}${say ? ` · ${say}` : ''}${red ? ` · stall warning for ${red.toFixed(1)} s` : ''}`);
   });
@@ -102,6 +103,12 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-1914-toros', 360, clear(320, 300));
   await flight('tr-1914-adana', 330);
   await flight('tr-zafer-yolu', 360, clear(320, 60));
+  // … and by somebody who never touches the lever: the clock still leaves a minute (not over the Toros: that climb needs the lever)
+  if (good) for (const id of ['tr-1914-afyon', 'tr-zafer-yolu']) await part(id, async () => {
+    const m = buildMission(id), fly = PILOTS[id](m, hands); let lever = null;
+    const r = await flyMission(id, { world, secs: m.limit + 20, pilot: (f, inp, rt, t) => { lever ??= f.throttle; fly(f, inp, rt, t); inp.throttle = lever; } });
+    check(`${id}, the lever left alone`, r.result.ok && r.result.stars >= 2 && r.result.time < m.limit - 60, `${seen(r)} · of ${m.limit} s`);
+  });
   await flight('tr-9-eylul', 420);
   await flight('tr-19-mayis', 420);
   await flight('tr-sarikamis', 420, clear(330, 40));
@@ -110,10 +117,16 @@ for (const [who, hands] of Object.entries(HANDS)) {
 // the heart is steep for a first try: a pad's soft middle, a late hand, and one who never banks past 35° all bring it to an end
 await part('tr-bogaza-kalp', async () => {
   const id = 'tr-bogaza-kalp', soft = (v) => Math.sign(v) * (0.35 * Math.abs(v) + 0.65 * Math.abs(v) ** 3);   // (src/flight/input.js)
-  for (const [who, hands, pad, least] of [['a pad', {}, true, 3], ['a pad, late and coarse', { ...HANDS.beginner, maxBank: 58 }, true, 1], ['35° of bank and no more', { maxBank: 35 }, false, 1]]) {
+  for (const [who, hands, pad, least] of [['a practised hand', {}, false, 3], ['a pad', {}, true, 3], ['a pad, late and coarse', { lag: 0.7, weave: 150, drift: 30, maxBank: 58 }, true, 1], ['35° of bank and no more', { maxBank: 35 }, false, 1]]) {
     const fly = PILOTS[id](buildMission(id), hands);
-    const r = await flyMission(id, { world, secs: 430, pilot: (f, inp, rt, t) => { fly(f, inp, rt, t); if (pad) { inp.pitch = soft(inp.pitch); inp.roll = soft(inp.roll); } } });
-    check(`${id}, ${who}`, r.result.ok && r.result.stars >= least, seen(r));
+    let gap = 0;   // m from the aircraft to the last smoke while it draws
+    const r = await flyMission(id, { world, secs: 430, pilot: (f, inp, rt, t) => {
+      fly(f, inp, rt, t);
+      const o = rt.objectives[0], q = o.env.sys.show.trail, k = 12 * (q.count - 1), a = q.mesh.geometry.attributes.position.array, m = q.mesh.position;
+      if (q.count && o.status === 'active' && o.drawing) gap = Math.hypot(f.position.x - m.x - (a[k] + a[k + 3]) / 2, f.position.z - m.z - (a[k + 2] + a[k + 5]) / 2);
+      if (pad) { inp.pitch = soft(inp.pitch); inp.roll = soft(inp.roll); }
+    } });
+    check(`${id}, ${who}: brought to an end, the smoke all the way`, r.result.ok && r.result.stars >= least && gap < 80, `${gap.toFixed(0)} m · ${seen(r)}`);
   }
 });
 

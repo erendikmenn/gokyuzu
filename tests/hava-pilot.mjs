@@ -53,7 +53,8 @@ export function pilot(opts = {}) {
       fly(f, inp, h, f.ias > 170 ? 70 : 20, 480, { ab: true }); return;
     }
     if (type === 'air-point' || type === 'air-lead') {
-      const p = o.target, d = Math.hypot(p.x - f.position.x, p.z - f.position.z);
+      const p = o.target; if (!p) return;                       // (its first frame)
+      const d = Math.hypot(p.x - f.position.x, p.z - f.position.z);
       if (type === 'air-point' && o.wide && Math.hypot(f.velocity.x, f.velocity.z) < 175) { fly(f, inp, f.heading, 0, 300); return; }      // (too near to turn to: a little straight on first)
       if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
       const gap = c.pos.distanceTo(f.position);
@@ -93,5 +94,25 @@ export function clumsy(fly, seed = 1) {
     o.pitch += (inp.pitch + 0.035 * Math.sin(t * 0.9 + seed) - o.pitch) * k; o.roll += (inp.roll + 0.05 * Math.sin(t * 0.63 + seed * 2.1) - o.roll) * k;
     o.throttle += (inp.throttle + 0.10 * Math.sin(t * 0.37 + seed * 3.3) - o.throttle) * k * 0.5;
     inp.pitch = o.pitch; inp.roll = o.roll; inp.throttle = clamp(o.throttle, 0, 1);
+  };
+}
+
+/** Somebody's very first flights: he does what he decided half a second ago, every now and then he looks at something else and holds
+ *  the stick as it is, he is too fast or too slow for a while, pulls and rolls more than he should, and judges a distance by eye: an
+ *  eighth of it wrong, now too near, now too far. */
+export function novice(fly, seed = 1) {
+  const LAG = 28, Q = Array.from({ length: LAG }, () => ({ pitch: 0, roll: 0, throttle: 0.8 })), last = { pitch: 0, roll: 0, throttle: 0.8 }, want = { throttle: 0.8 };
+  let eye = null, i = 0, away = 0, next = 6, r = (seed * 7919) % 233280; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  return (f, inp, rt, t) => {
+    const o = rt.objective, id = o && (o.cur || o).def.id, c = id && rt.systems.air.find(id), d = c ? Math.min(2500, c.pos.distanceTo(f.position)) : 0, e = d * 0.13 + (d ? 12 : 0);
+    if (!eye) { eye = Object.create(f); Object.defineProperty(eye, 'position', { value: { x: 0, y: 0, z: 0 } }); eye.command = (x) => f.command(x); }
+    eye.position.x = f.position.x + e * Math.sin(t * 0.13 + seed * 1.7); eye.position.y = f.position.y + e * 0.25 * Math.sin(t * 0.21 + seed); eye.position.z = f.position.z + e * Math.cos(t * 0.11 + seed * 2.3);
+    inp.throttle = want.throttle; fly(eye, inp, rt, t); want.throttle = inp.throttle;
+    const q = Q[i]; i = (i + 1) % LAG; const now = { ...q }; q.pitch = inp.pitch; q.roll = inp.roll; q.throttle = inp.throttle;
+    if (f.onGround || f.position.y < 400) return;
+    if (away > 0) away -= 1 / 60; else if ((next -= 1 / 60) <= 0) { away = 1 + 2 * rnd(); next = 5 + 9 * rnd(); }
+    if (away <= 0) { const k = 1 - Math.exp(-1 / 60 / 0.18); last.pitch += (now.pitch * 1.15 + 0.05 * Math.sin(t * 0.8 + seed) - last.pitch) * k; last.roll += (now.roll * 1.15 + 0.08 * Math.sin(t * 0.57 + seed * 2) - last.roll) * k; last.throttle += (now.throttle + 0.22 * Math.sin(t * 0.21 + seed * 3) - last.throttle) * k * 0.4; }
+    else { last.pitch *= 0.97; last.roll *= 0.97; }
+    inp.pitch = clamp(last.pitch, -1, 1); inp.roll = clamp(last.roll, -1, 1); inp.throttle = clamp(last.throttle, 0, 1);
   };
 }

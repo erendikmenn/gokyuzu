@@ -302,8 +302,9 @@ export function createSheet(n) {
       vel.setXYZW(i, vx * (0.88 + 0.2 * r()) + (r() - 0.5) * 3, 0, vz * (0.88 + 0.2 * r()) + (r() - 0.5) * 3, r()); fall.setXY(i, tf, h);
       if (i < lo) lo = i; if (i > hi) hi = i;
     },
-    update(dt) {
-      U.uTime.value += dt; mesh.visible = U.uTime.value - last < 8; if (mesh.visible) lights(U);
+    /** shown: drawn although nothing falls (behind the card, so that its first draw is not in the flight). */
+    update(dt, shown) {
+      U.uTime.value += dt; mesh.visible = !!shown || U.uTime.value - last < 8; if (mesh.visible) lights(U);
       if (hi >= 0) { send(from, lo, hi); send(vel, lo, hi); send(fall, lo, hi); lo = n; hi = -1; }
     },
     reset() { for (let i = 0; i < n; i++) from.setW(i, -999); from.clearUpdateRanges(); from.needsUpdate = true; last = -99; },

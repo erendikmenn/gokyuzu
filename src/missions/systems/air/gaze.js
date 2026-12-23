@@ -2,24 +2,25 @@
 // be inside the picture, and back when it is ahead again (src/ui/camera.js, glance()). The player's own look-around adds to it.
 import { DEG, clamp, wrap180 } from '../../util.js';
 
-const FAR = 1000, NEAR = 750, MOST = 60 * DEG, INSIDE = 0.6, SOFT = 0.9, FAST = 1.1;   // m, m, rad, share of the half picture, s, rad/s
+const FAR = 1000, NEAR = 750, MOST = 60 * DEG, WIDE = 115 * DEG, INSIDE = 0.6, SOFT = 0.9, FAST = 1.1;   // m, m, rad, rad, share of the half picture, s, rad/s
 
 /** rad to the left the view has to turn for an aircraft `ahead` and `left` m from us; back: m the camera stands behind us, half: rad. */
-export function turnFor(ahead, left, back, half) {
-  const side = left < 0 ? -1 : 1, l = Math.abs(left), edge = half * INSIDE, off = (y) => Math.atan2(l + back * Math.sin(y), ahead + back * Math.cos(y)) - y;
+export function turnFor(ahead, left, back, half, most = MOST, inside = INSIDE) {
+  const side = left < 0 ? -1 : 1, l = Math.abs(left), edge = half * inside, off = (y) => Math.atan2(l + back * Math.sin(y), ahead + back * Math.cos(y)) - y;
   if (off(0) <= edge) return 0;
-  let a = 0, b = MOST;
-  if (off(b) > edge) return side * MOST;
+  let a = 0, b = most;
+  if (off(b) > edge) return side * most;
   for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (off(m) > edge) a = m; else b = m; }
   return side * b;
 }
 
-export function createGaze(rig, camera) {
-  let yaw = 0, at = null;
+/** inside: how far from the middle of the picture it may stand (less where thumbs and buttons cover its sides). */
+export function createGaze(rig, camera, inside = INSIDE) {
+  let yaw = 0, at = null, most = MOST;
   return {
     get yaw() { return yaw; },
-    /** Each frame while a step wants it seen. */
-    on(craft) { at = craft; },
+    /** Each frame while a step wants it seen; wide: even when it is behind our wing (their answer to a signal given from before it). */
+    on(craft, wide = false) { at = craft; most = wide ? WIDE : MOST; },
     update(dt, p) {
       const c = at; at = null;
       const mode = rig.mode; let want = 0;
@@ -27,7 +28,7 @@ export function createGaze(rig, camera) {
         const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z, d = Math.hypot(dx, dz);
         if (d < FAR && d > 5) {
           const b = wrap180(Math.atan2(dx, -dz) / DEG - p.hdg) * DEG, half = Math.atan(Math.tan((camera.fov || 60) * DEG / 2) * (camera.aspect || 1.6));
-          want = turnFor(Math.cos(b) * d, -Math.sin(b) * d, mode === 'chase' ? 22 : 0, half) * clamp((FAR - d) / (FAR - NEAR), 0, 1);
+          want = turnFor(Math.cos(b) * d, -Math.sin(b) * d, mode === 'chase' ? 22 : 0, half, most, inside) * clamp((FAR - d) / (FAR - NEAR), 0, 1);
         }
       }
       if (!yaw && !want) return;

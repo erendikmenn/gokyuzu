@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { Quaternion, Vector3 } from 'three';
-import { createAir, TYPES } from '../src/missions/systems/air/index.js';
+import { createAir, touches, TYPES } from '../src/missions/systems/air/index.js';
 import { G, density, soundSpeed, thrustOf } from '../src/missions/systems/air/craft.js';
 import { level, wing, slotOf, circle, route, gentle, geometry, takeoff, land } from '../src/missions/systems/air/pilots.js';
 import { createFleet, filesOf, DIR, PAINTS } from '../src/missions/systems/air/fleet.js';
@@ -13,6 +13,12 @@ let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  [${detail}]` : ''}`); };
 const fly = (air, s, each = null, hz = 60) => { for (let i = 0; i < Math.round(s * hz); i++) { air.step(1 / hz); if (each) each(i / hz); } };
 const n1 = (v) => v.toFixed(1);
+{ // what counts as a collision: the airliner's own shape, not a ball round it (heading east: ahead is +x, its left -z)
+  const c = { T: TYPES.a320neo, hdg: 90, pos: new Vector3(0, 5000, 0) }, hit = (ahead, left, up, o = c) => { const p = { T: TYPES.f16, pos: new Vector3(ahead, 5000 + up, -left) }; return touches(o, p, p.pos.distanceTo(o.pos)); };
+  check('a collision: nose, tail, both wings, fin', hit(20, 0, 0) && hit(-20, 0, 0) && hit(-3, 14, 1) && hit(-4, -17, -1) && hit(-15, 0, 7) && hit(0, 0, 4));
+  check('no collision: 9 m above or below the middle, beside the nose, 25 m off the wing, ahead of the wing tip', !hit(0, 0, 9) && !hit(0, 0, -9) && !hit(16, 12, 0) && !hit(0, 43, 0) && !hit(12, 16, 0) && !hit(15, 0, 7));
+  const w = { T: TYPES.f16, hdg: 90, pos: c.pos }; check('two fighters: wing tips two metres apart do not touch', !hit(0, 12, 0, w) && hit(-1, 7, 0, w) && hit(8, 1, 0, w));
+}
 /** Largest change of the turning speed (deg/s per step) and of the acceleration (m/s² per step) of a craft while `run` flies it. */
 function smooth(c) {
   const q = new Quaternion().copy(c.quat), w = new Vector3(), was = new Vector3(), a = c.acc.clone(), d = new Quaternion();
@@ -186,6 +192,10 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   const g = air.fleet.groups.find((x) => x.key === 'f16-tr'), m = new THREE.Matrix4(), at = new THREE.Vector3();
   g.near.getMatrixAt(1, m); m.premultiply(air.fleet.root.matrix); at.setFromMatrixPosition(m);
   check('three aircraft of a paint in one draw, each in its place', g.near.count === 3 && at.distanceTo(flown[1].pos) < 0.05 && g.far.count === 0 && !g.far.visible);
+  { // at night our own lights fall on whoever is beside us: the patch of the standard shader still fits, and every aircraft has it
+    const dark = await createFleet({ scene: new THREE.Scene(), loader, quality: { deviceClass: 'desktop' }, night: true, smoke: false }, [{ type: 'prop', n: 1 }]), mat = dark.groups[0].near.material, sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    mat.onBeforeCompile(sh); check('at night the one beside us is not black', mat.emissiveMap === mat.map && sh.uniforms.uOurs.value > 0.05 && /totalEmissiveRadiance \*= uOurs/.test(sh.fragmentShader) && !g.near.material.emissiveMap); dark.dispose();
+  }
   let threw = ''; try { air.spawn({ type: 'f16', paint: 'us', x: 0, y: 1000, z: 0, hdg: 0 }); } catch (e) { threw = e.message; }
   check('no aircraft in a paint that does not exist', /paint/.test(threw), threw);
   for (let i = 0; i < 1200; i++) frame();
@@ -203,6 +213,8 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   check('ahead: the view stays ahead', turnFor(400, 60, 22, half) === 0 && turnFor(400, -60, 22, half) === 0);
   let y = turnFor(50, -100, 22, half); check('beside, on the right: inside the picture, the way ahead too', y < 0 && y * D > -45 && seen(50, -100, y) < 28, `${(y * D).toFixed(0)}°`);
   y = turnFor(0, 135, 22, half); check('level with its wing: inside the picture', y * D <= 60 && seen(0, 135, y) < 40, `${(y * D).toFixed(0)}°`);
+  y = turnFor(-90, -130, 22, half, 115 / D); check('behind our wing while they answer: inside the picture', y * D > -115 && seen(-90, -130, y) < 30, `${(y * D).toFixed(0)}°`);
+  y = turnFor(0, -90, 22, half, 60 / D, 0.38); check('a phone: clear of the buttons at the side', seen(0, -90, y) < 32, `${(y * D).toFixed(0)}°, ${seen(0, -90, y).toFixed(0)}° from the middle`);
   y = turnFor(50, -100, 22, 15 / D); check('a phone held upright: inside the picture', seen(50, -100, y) < 14, `${(y * D).toFixed(0)}°`);
   const rig = { mode: 'chase', y: 0, glance(v) { this.y = v; } }, g = createGaze(rig, { fov: 60, aspect: 16 / 9 }), p = { pos: new THREE.Vector3(), hdg: 90 }, c = { visible: true, pos: new THREE.Vector3(50, 0, 100) };
   let most = 0, was = 0; const run = (s, on) => { for (let i = 0; i < s * 60; i++) { if (on) g.on(c); g.update(1 / 60, p); most = Math.max(most, Math.abs(rig.y - was)); was = rig.y; } };

@@ -302,12 +302,14 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
 
   function orbit(w, o, dt) {
     const d = o.def, dx = w.x - d.x, dz = w.z - d.z, r = Math.hypot(dx, dz) || 1, sgn = d.dir === 'left' ? -1 : 1, R = (d.rIdeal ?? (d.rmin + d.rmax) / 2) + st.off[0] * (d.rmax - d.rmin) * 0.3, V = Math.max(15, heliCat ? (d.kt ?? 60) * KT : Math.hypot(w.vx, w.vz));
-    const y = (d.ymin + d.ymax) / 2 + st.off[1] * (d.ymax - d.ymin) * 0.3, kt = Math.min(d.kt ?? w.startKt ?? (heliCat ? 60 : 280), heliCat ? 1e3 : Math.sqrt(G * R * Math.tan((st.assist ? 30 : S.soft < 1 ? 48 : 64) * D)) / KT / (st.assist ? st.tas : 1));   // (no faster than the circle allows)
+    const y = (d.ymin + d.ymax) / 2 + st.off[1] * (d.ymax - d.ymin) * 0.3, kt = Math.min(d.kt ?? w.startKt ?? (heliCat ? 60 : 280), heliCat ? 1e3 : Math.sqrt(G * R * Math.tan((st.assist ? 27 : S.soft < 1 ? 48 : 64) * D)) / KT / (st.assist ? st.tas : 1));   // (no faster than the circle allows, with a little bank left to correct)
     const a = bearing(d.x, d.z, w.x, w.z), h = a + sgn * (90 - clamp((R - r) / Math.max(40, R * 0.35) * 55, -80, 80));
     if (heliCat) { const [ux, uz] = dir(h + (Math.abs(r - R) < R * 0.4 ? sgn * V / R / D * 1.1 : 0)); return heli(w, { vx: ux * V, vz: uz * V, alt: y, low: 12 }, dt); }
     // on the circle: the bank of its arc, corrected by how far out it is and how fast that grows; else the way in, a tangent
     if (Math.abs(r - R) < R * 0.5 && Math.abs(wrap(h - trackOf(w))) < 70) {
-      const out_ = (w.vx * dx + w.vz * dz) / r, om = S.soft < 1 ? 0.25 : 0.4, lat = V * V / R + om * om * (r - R) + 1.6 * om * out_;
+      const out_ = (w.vx * dx + w.vz * dz) / r, om = S.soft < 1 ? 0.25 : 0.4, e = r - R,
+        // how fast to come nearer: from outside no steeper than the straight line that touches the circle, from inside no faster than a little more bank can stop
+        to = e > 0 ? -Math.min(e * om / 1.6, V * Math.sqrt(1 - (R / r) ** 2)) : Math.min(-e * om / 1.6, Math.sqrt(-2 * e)), lat = V * V / R + 1.6 * om * (out_ - to);
       return wing(w, { bankIs: sgn * clamp(Math.atan(lat / G) / D, -20, 76), alt: y, kt, low: 40, tauG: 0.9, g: 6 }, dt);
     }
     if (r > R * 1.5) { const t = Math.asin(clamp(R / r, 0, 1)) / D; return wing(w, { hdg: (bearing(w.x, w.z, d.x, d.z) - sgn * t + 360) % 360, alt: y, kt, low: 40, tau: 1.8, bank: 60 }, dt); }
@@ -448,7 +450,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     if (mine && mine(tools, w, o, dt) !== false) return;
     const f = DO[o.def.type];
     if (f) return f(w, o, dt);
-    notes.add(`unknown objective ${o.def.type}`);
+    if (!mine) notes.add(`unknown objective ${o.def.type}`);      // (its own way has nothing to do yet: on the way to it)
     if (o.target) return void goTo(w, { x: o.target.x, y: Math.max(o.target.y ?? 0, w.ground(o.target.x, o.target.z) + 60), z: o.target.z }, {}, dt);
     level(w, dt);
   }

@@ -6,6 +6,7 @@ import { heliPilot } from './tr-heli-pilot.mjs';
 import { buildMission, missionById } from '../src/missions/tr/catalog.js';
 import { createFire } from '../src/missions/systems/rescue/fire-sim.js';
 import { createTank, createFootprint, fallTime, TANK } from '../src/missions/systems/rescue/water.js';
+import { createMarkers } from '../src/world-sf/markers.js';
 import { createWinch, HOIST } from '../src/missions/systems/rescue/winch.js';
 import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
 import * as THREE from 'three';
@@ -38,6 +39,20 @@ if (!only) {
   check('water falls faster from low', fallTime(20) < fallTime(40) && fallTime(40) > 2.8 && fallTime(40) < 4);
   const w = createWinch({ y: 0, work: 7 }), timed = (up) => { let s = 0; w.reset(); for (; w.state !== 'in' && s < 200; s += DT) w.update(DT, true, up + HOIST.y); return s; }, a = timed(10), b = timed(20);
   check('the hoist: half a minute from 10 m, longer from higher up', a > 22 && a < 45 && b > a + 12, `${a.toFixed(0)} s, ${b.toFixed(0)} s`);
+}
+
+// ---- what once went wrong
+if (!only) {
+  const M = buildMission('tr-orman-yangini').rescue.fire, grown = (kt, from) => { const f = createFire({ ...M, groundAt: H, windFromDeg: from, windKt: kt }); for (let t = 0; t < 300; t += DT) f.update(DT); return f.strength; };
+  check('more wind, more fire, from wherever it blows', grown(20, 168) > grown(4, 168) + 0.01 && grown(20, 258) > grown(4, 258) + 0.01, [grown(4, 168), grown(20, 168), grown(20, 258)].map((x) => x.toFixed(3)).join(' '));
+  const w = createWinch({ y: 0, work: 7 }), run = (s, ok, gone, up = 13) => { for (let t = 0; t < s; t += DT) w.update(DT, ok, up + HOIST.y, gone); };
+  run(14, true, false); const there = w.state; run(0.1, false, true, 60); const leaving = w.state, L = w.len; run(30, false, true, 60); const home = w.state; run(60, true, false); check('the helicopter leaves: the winchman is taken in, and it begins again when it is back', there === 'work' && leaving === 'back' && L < 14 && home === 'idle' && w.state === 'in', `${there}, ${leaving}, ${home}, ${w.state}`);
+  const scene = new THREE.Scene(), mk = createMarkers(scene), hill = (x, z) => 100 + x * 0.2 - z * 0.1; let pad = null; const off = () => { const P = pad.geometry.attributes.position; let most = 0; for (let i = 0; i < 98; i++) { const x = pad.position.x + P.getX(i) * pad.scale.x, z = pad.position.z + P.getZ(i) * pad.scale.x; most = Math.max(most, Math.abs(pad.position.y + P.getY(i) * pad.scale.y - hill(x, z) - 0.35)); } return most; };
+  mk.setPad({ x: 10, y: 102, z: 20, r: 35, open: true, groundAt: hill }); scene.traverse((o) => { if (o.isMesh && o.visible && o.scale.x === 35) pad = o; }); const lies = off(); let up = 0; mk.setPad({ x: 10, y: 102, z: 20, r: 35, open: true, groundAt: (x, z) => hill(x, z) - up }); up = 3; for (let i = 0; i < 60; i++) mk.update(DT); up = 0; const late = off() - 3; mk.setPad({ x: 10, y: 102, z: 20, r: 35 });
+  check('the ring lies on the slope, also when finer ground comes later; the plain one stays flat', lies < 1e-3 && Math.abs(late) < 0.11 && Array.from({ length: 98 }, (_, i) => pad.geometry.attributes.position.getY(i)).every((y) => Math.abs(y) < 1e-6), lies.toFixed(4)); mk.dispose();
+  for (let k = 0; k < 40; k++) { const m = buildMission('tr-orman-yangini', k ? day(k) : null), to = m.weather.windFromDeg + 180; if (Math.cos((to - m.rescue.fire.up) * Math.PI / 180) < 0.5) { check('the wind drives the fire up the slope, as the card says', false, `${m.weather.windFromDeg}`); break; } if (k === 39) check('the wind drives the fire up the slope, as the card says', true); }
+  let kept = 0; await flyMission('tr-orman-yangini', { world, secs: 3, pilot: (f, inp, rt, t) => { const R = rt.systems.rescue; if (t > 1 && !kept) { R.drop(); R.update(0, {}, 'brief'); kept = R.wantDrop ? -1 : 1; } if (t > 1 && R.tank.dropping) kept = -2; } });
+  check('the water key on the card or in a pause drops nothing', kept === 1, `${kept}`);
 }
 
 // ---- the places
@@ -113,6 +128,19 @@ const NOISE = {
   'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-kaza-kirim': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
 };
 
+// ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
+for (const [id, what] of [['tr-orman-yangini', 'the tank empty'], ['tr-ege-arama', 'one aboard']]) {
+  if (only && only !== id) continue;
+  let start = 0, before = 0;
+  const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
+    const R = rt.systems.rescue; if (!start) start = f.mass;
+    if (t > 1 && !before) { if (R.tank && R.tank.litres > 0) R.drop(); else { if (!R.tank) R.take(1); before = -1; } }
+    if (before) { before = f.mass; inp.pitch = -1; inp.throttle = 0; }
+  } });
+  const base = buildMission(id).rescue.base; r.rt.update(0); const after = r.f.mass; r.rt.resetFlight(); const again = r.f.mass, R = r.rt.systems.rescue;
+  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg`);
+}
+
 // ---- the flights
 for (const id of IDS) {
   if (only && only !== id) continue;
@@ -121,6 +149,8 @@ for (const id of IDS) {
   const ear = ears(), hands = heliPilot(world, { self: id === 'tr-orman-yangini' });
   const good = await flyMission(id, { world, pilot(f, inp, rt, t) { ear.watch(f, rt, t); hands(f, inp, rt, t); }, assist: true, secs: 700, watch: pic && pic.watch });
   check(`${id}: a good pilot`, good.result.ok && good.result.stars >= 2 && good.result.time < 400 && m.limit > good.result.time * 1.3, brief(good));
+  const bare = await flyMission(id, { world, pilot: heliPilot(world, { self: id === 'tr-orman-yangini' }), assist: false, secs: 700 });
+  check(`${id}: the same pilot without the assisted flight`, bare.result.ok && bare.result.stars >= 2, brief(bare));
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
     check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin`);

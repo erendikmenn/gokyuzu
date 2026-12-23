@@ -42,6 +42,7 @@ export function create(o) {
   const swell = P();
 
   const key = (a) => keySet(o.input && o.input.gamepadConnected ? 'pad' : 'kb', 'helicopter').label(a);
+  crew.onOffer = () => say(o.touch ? 'Askı tutucuyu aç: mürettebat seni üstüne getirir' : `Askı tutucuyu aç (${key('autopilot')}): mürettebat seni üstüne getirir`, 'info');
   crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : `Askı tutucu açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
   crew.onRelease = () => say('Askı tutucu kapalı: uçuş sende', 'info');
 
@@ -64,7 +65,7 @@ export function create(o) {
     reset() {
       f = o.flight();
       sys.current = null; sys.controlled = false; sys.dropped = null; sys.pumping = 0; sys.aboard = 0; sys.wayToDoor = undefined; sys.wantDrop = false;
-      crew.reset(); held = null; best = 0; seen = 0; gap = 0; passes = 0; packT = 0; fanT = 0; runT = 0; flareT = 0; winchWas = ''; aimed = false; ring = 0;
+      crew.reset(); held = null; best = 0; seen = 0; gap = 0; passes = 0; packT = 0; fanT = 0; runT = 0; flareT = 0; winchWas = ''; aimed = false; told = false; ring = 0;
       for (const p of packets) p.on = false;
       if (fire) { fire.reset(); tank.reset(M.full ? TANK.litres : 0); lineUp(); }
       weigh(true);
@@ -79,17 +80,21 @@ export function create(o) {
       const cur = sys.current && sys.current.status === 'active' ? sys.current : null;
       const hold = cur && cur.hold && dt > 0 ? cur.hold : dt > 0 ? null : held;
       if (hold !== held) { held = hold; crew.aim(hold); }
+      if (!(dt > 0)) sys.wantDrop = false;                                  // (the key pressed on the card or in a pause drops nothing)
       if (dt > 0) {
         sys.overWater = !!(world.isWater && world.isWater(s.x, s.z));
         if (fire) burn(dt, s, cur);
         sounds(dt, s, cur);
         weigh(false);
       }
-      if (view) view.update(dt, s, phase, cur);
+      if (phase === 'result' && M.base && kg !== M.base) { kg = M.base; f.setMass(kg); }   // (behind the result: the water and the people are off)
+      // (after the last objective the flight goes on for a moment with the mission's clock standing: the picture keeps moving)
+      const now = performance.now(), real = o.state && (o.state.paused || o.state.helpVisible) ? 0 : Math.min(0.05, (now - clock) / 1000); clock = now;
+      if (view) view.update(phase === 'ending' && !(dt > 0) ? real : dt, s, phase, cur);
     },
     finish() { for (const id in loops) if (id !== 'fire-roar') loop(id, 0); if (view) view.finish(); },
     /** The hoist or the cabin has another one (the objectives call it). */
-    take(n = 1) { sys.aboard += n; weigh(false); play('door-in'); },
+    take(n = 1) { sys.aboard += n; weigh(true); play('door-in'); },
     play, loop,
   };
   if (o.input && o.input.on && fire) o.input.on('gear', () => sys.drop());
@@ -121,7 +126,7 @@ export function create(o) {
     const agl = s.y - env.groundAt(s.x, s.z), vx = f.velocity.x, vz = f.velocity.z;
     if (dropNow && !tank.dropping) {
       if (!aimed) { aimed = true; out = false; ring = 0; runT = 6; lineUp(s); } else if ((runT -= dt) <= 0) { runT = 6; if (!ring) lineUp(); }
-      if (!told && ring === 1) { told = true; say(`Hat boyunca geç: suyu ${o.touch ? 'SU BIRAK' : key('gear')} bırakır, basmazsan mürettebat`, 'info'); }
+      if (!told && ring === 1) { told = true; say(o.touch ? 'Hat boyunca geç: SU BIRAK\'a bas' : `Hat boyunca geç: suyu ${key('gear')} bırakır`, 'info'); }
       let along = (s.x - rings[1].x) * rdir.x + (s.z - rings[1].z) * rdir.z; const L = Math.hypot(rings[2].x - rings[1].x, rings[2].z - rings[1].z), side = Math.abs((s.x - rings[1].x) * rdir.z - (s.z - rings[1].z) * rdir.x);
       if (along > L + 30 && ring === 2) { left = !left; lineUp(); along = L - along; out = true; }      // past it with the water: on to the far ring, turn there, back
       if (out) { ring = 0; if (along < -LINE_UP + 40) { out = false; ring = 1; } } else ring = along > -10 && side < 90 ? 2 : along > -LINE_UP + 60 && side < 220 ? 1 : ring === 2 ? 1 : ring;
@@ -150,13 +155,14 @@ export function create(o) {
     fanT -= dt;
     if (fire.fan(s.x, s.z, agl, s.gs, dt) && fanT <= 0) { fanT = 12; say('Rotor rüzgârı alevi körüklüyor: daha hızlı ya da yüksek geç', 'warn'); }
   }
-  let carried = 0;
+  let carried = 0, clock = 0;
   const flying = (p) => p.on;
   function packet(s, agl, vx, vz, l) {
-    const p = packets.find((q) => !q.on); if (!p || l <= 0) return;
+    let p = null; for (let i = 0; i < packets.length && !p; i++) if (!packets[i].on) p = packets[i];
+    if (!p || l <= 0) return;
     landing(s.x, s.z, agl, vx, vz, wind.x, wind.z, hit);
-    p.on = true; p.t = hit.t; p.x = hit.x; p.z = hit.z; p.sig = hit.sig; p.l = l * hit.part;
-    if (view) view.sheet(s, vx, vz, f.velocity.y, l, hit.t);
+    p.on = true; p.t = Math.min(hit.t, 14); p.x = hit.x; p.z = hit.z; p.sig = hit.sig; p.l = l * hit.part;
+    if (view) view.sheet(s, vx, vz, f.velocity.y, l, p.t);
   }
   function release(s, byHand, agl) {
     const T = tank.open(s.gs); if (!T) return;

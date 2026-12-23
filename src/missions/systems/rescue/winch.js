@@ -12,10 +12,13 @@ export function createWinch(def) {
   const w = {
     state: 'idle', len: 0, t: 0, need: 0, moving: 0,
     reset() { w.state = 'idle'; w.len = 0; w.t = 0; w.moving = 0; },
-    /** ok: the helicopter stands where it should. hook: height of the arm over the sea, m. */
-    update(dt, ok, hook) {
+    /** ok: the helicopter stands where it should. hook: height of the arm over the sea, m. gone: it has left the place (the
+     *  winchman is taken in without the other one, and it all begins again). */
+    update(dt, ok, hook, gone) {
       w.moving = 0;
       w.need = Math.max(2, hook - def.y - 1.0);                            // (the hook ends at the chest of a man on the ground)
+      if (gone && (w.state === 'down' || w.state === 'work')) w.state = 'back';
+      if (w.state === 'back') { w.len -= HOIST.up * dt; w.moving = 1; if (w.len <= 0.15) { w.len = 0; w.moving = 0; w.state = 'idle'; } return; }
       if (w.state === 'idle') { if (!ok) return; w.state = 'down'; }
       if (w.state === 'down') {
         if (ok) { w.len = Math.min(w.need, w.len + HOIST.down * dt); w.moving = 0.6; }
@@ -33,7 +36,7 @@ export function createWinch(def) {
     /** 0..1 of the whole job, by time. */
     get share() {
       const td = w.need / HOIST.down, tu = w.need / HOIST.up, T = td + def.work + tu;
-      if (w.state === 'idle') return 0;
+      if (w.state === 'idle' || w.state === 'back') return 0;
       if (w.state === 'down') return (w.len / HOIST.down) / T;
       if (w.state === 'work') return (td + w.t) / T;
       if (w.state === 'up') return clamp((td + def.work + (w.need - w.len) / HOIST.up) / T, 0, 0.99);
