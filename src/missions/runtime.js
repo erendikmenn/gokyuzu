@@ -92,6 +92,11 @@ export function createMissionRuntime(plan, ctx) {
     // route for the NAV autopilot (bay tour): the gates as waypoints, flown from the start position
     // (each point at the mission's routeKt: a helicopter's NAV would pick its cruise, too fast for the rings)
     setMissionRoute(ctx.navRoute, mission, st);
+    // a whole flight (`destination`): the map plans the way there with its climb, cruise and approach
+    if (mission.destination && ctx.navRoute && ctx.map?.module?.startRoute) {
+      const [airport, runway] = String(mission.start.runway || '').split(' ');
+      ctx.map.module.startRoute(ctx.navRoute, world.runways, { ...plan.spawn, airport, runway }, mission.destination, cat, world);
+    }
     startFlight(f, mission, st, world);
     // mission props (the SAR boat): on the water / ground under them, for the whole run (markers.clear keeps them)
     if (markers.setProps) markers.setProps((mission.props || []).map((p) => ({ ...p, y: Math.max(0, groundAt(p.x, p.z)) })));   // (sea level 0)
@@ -139,7 +144,7 @@ export function createMissionRuntime(plan, ctx) {
     resetMarkers(markers, propsArmed(mission, cur));
     if (!o) return;
     const d = o.def;
-    if (d.type === 'gates' || d.type === 'orbit') {   // (orbit: checkpoint rings on its circle + a beacon at the centre)
+    if (o.gates) {   // (orbit: checkpoint rings on its circle + a beacon at the centre; a system's figure brings its own)
       if (!o.gates[0].nx && !o.gates[0].nz) o.orient(plan.start.x, plan.start.z);
       markers.setGates(d.shape || 'ring', o.gates);
       markers.setActiveGate(o.index);
@@ -235,7 +240,11 @@ export function createMissionRuntime(plan, ctx) {
     phase = 'result';
     setHold(true);
     resetMarkers(markers, false);   // (the strobe too: a search failed at the hover must not keep flashing from afar)
-    prepareShare();
+    if (result.ok) for (const y of systems) {   // (a figure in the sky, from above; when he was over the place)
+      if (y.picture) result.picture = y.picture(ctx.snapshot);
+      if (y.note) result.note = y.note();
+    }
+    if (!mission.tribute || mission.tribute.share) prepareShare();
     const next = nextMission();
     const act = (st, extra) => trackEvent('mission', { id: mission.id, st, d: mission.day ? 1 : undefined, ...extra });
     ui.showResult(result, {
@@ -263,7 +272,7 @@ export function createMissionRuntime(plan, ctx) {
     const r = result;
     shareP = import('../ui/share.js').then((mod) => mod.prepareMission({
       id: mission.id, day: mission.day, title: mission.title, aircraft: AIRCRAFT_SHORT[mission.aircraft] || mission.aircraft,
-      ok: r && r.ok, score: r ? r.score : 0, stars: r ? r.stars : 0, time: r ? r.time : 0, snapshot: ctx.snapshot, map: ctx.map,
+      ok: r && r.ok, score: r ? r.score : 0, stars: r ? r.stars : 0, time: r ? r.time : 0, snapshot: ctx.snapshot, map: ctx.map, picture: r && r.picture, memory: mission.memory,
     })).then((h) => { shareH = h; return h; });
     shareP.catch((e) => console.warn('[missions] share', e));
   }
@@ -384,7 +393,7 @@ export function createMissionRuntime(plan, ctx) {
           cur++;
           if (cur >= objectives.length) finish(true);
           else { ui.setObjective(objectives[cur], cur, objectives.length); showMarkers(); }
-        } else if (o && (o.def.type === 'gates' || o.def.type === 'orbit')) {
+        } else if (o && o.gates) {
           if (o.a0 !== orbitA0) { orbitA0 = o.a0; markers.setGates(o.def.shape || 'ring', o.gates); }   // an orbit started on another side
           markers.setActiveGate(o.index);
         }

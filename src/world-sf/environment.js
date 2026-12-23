@@ -37,7 +37,7 @@ export async function createEnvironment(ctx) {
   // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
-  const haze = num('haze', look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85);
+  const haze = num('haze', ctx.air?.haze ?? (look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85));   // (ctx.air: a mission's own air and snow, { haze, snowLine })
   const useBank = wantsFogBank(q, look.enabled || nightK > 0);
 
   // heading convention: azimuth clockwise from north (-Z); +X = east
