@@ -1,6 +1,6 @@
 """The light A320neo for missions, in a paint of no airline: the model's own skin names a real one, so the title, the flags, the
 city name, the bird, the tulip and the registration are painted over and the tail gets a plain blue sweep. The registration
-has a letter no real one can have (İ).      python3 tools/assets/air/a320neo.py <work dir>"""
+has a letter no real one can have (Ş).      python3 tools/assets/air/a320neo.py <work dir>"""
 import sys
 from pathlib import Path
 import numpy as np
@@ -41,9 +41,9 @@ white = A.fill(f, bad, 8, lum > .9)
 P, N, C = M.uv_map(of('fuselage'), 1024)
 white = np.where(C[..., None], sweep(white, P), white)
 font = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial Bold.ttf', 30)
-t = Image.new('L', (90, 34)); ImageDraw.Draw(t).text((45, 17), 'TC-İRT', 255, font=font, anchor='mm')
+t = Image.new('L', (120, 44)); ImageDraw.Draw(t).text((60, 19), 'TC-KUŞ', 255, font=font, anchor='mm')
 for img, x, y in ((t, 614, 512 + 306), (t.rotate(180), 614, 512 + 172)):
-    k = np.asarray(img.resize((84, 32), Image.LANCZOS))[..., None] / 255.; white[y:y + 32, x:x + 84] = white[y:y + 32, x:x + 84] * (1 - k) + HEX('#eef2f5') * k
+    k = np.asarray(img.resize((88, 32), Image.LANCZOS))[..., None] / 255.; white[y:y + 32, x:x + 88] = white[y:y + 32, x:x + 88] * (1 - k) + HEX('#eef2f5') * k
 
 # --- fin and wing tips
 Pt, _, Ct = M.uv_map(of('tail'), 1024)          # (a square map of the 2:1 sheet)
