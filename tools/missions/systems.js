@@ -83,11 +83,11 @@ export function addSystems(P) {
     // the way: through the ring that shows the line, along the line, over the point; again from far out when it did not count
     const line = (m, up = 0) => ({ x: d.x - nx * m - nz * st.off[0] * d.half * 0.4, z: d.z - nz * m + nx * st.off[0] * d.half * 0.4, h, y: y + up }), n = o.gates?.length || 0;
     if (!st.way || st.way.s > st.wayEnd + V * 1.5 || Math.abs(st.way.off) > V * 5) {
-      const legs = []; if (st.way) { st.missed = (st.missed || 0) + 1; legs.push(line(9000)); } else if (n) { const g = o.gates[o.index || 0] || o.gates[n - 1]; legs.push({ x: g.x, z: g.z, h, y: g.y }); } else if (Math.abs(side) > 400 && ahead > 4500) legs.push(line(ahead * 0.5));
+      const legs = []; if (st.way) { st.missed = (st.missed || 0) + 1; legs.push(line(9000)); } else if ((o.index || 0) < n) for (const g of o.gates.slice(o.index || 0)) legs.push({ x: g.x, z: g.z, h: g.nx == null ? h : bearing(0, 0, g.nx, g.nz), y: g.y }); else if (Math.abs(side) > 400 && ahead > 4500) legs.push(line(ahead * 0.5));
       legs.push(line(Math.min(2500, Math.max(300, ahead * 0.4))), line(0), line(-V * 14)); st.way = route(w, legs, radius(kt0, skill(T) ? 60 : 45)); st.wayEnd = st.way.marks[legs.length - 2];
     }
     let kt = kt0; if (d.due != null) { const left = d.due - w.rt.debug().t, go = st.wayEnd - st.way.s; if (left > 1.5 && go > 0) kt = clamp(w.kt * go / left / V, 200, 430); }
-    follow(w, st.way, { kt, low: 60, bank: 60, noAb: true }, dt); void bearing; void wrap; void wing; void near;
+    follow(w, st.way, { kt, low: 60, bank: 60, noAb: true }, dt); void wrap; void wing; void near;
   };
   const skill = (T) => T.skill.soft >= 1;
   P.more.depart = (T, w, o, dt) => {
