@@ -38,7 +38,7 @@ async function world(o = {}) {
     p.on('console', (m) => { if (m.type() === 'error' && !/net::ERR_(ABORTED|FAILED|INTERNET_DISCONNECTED|NETWORK_CHANGED)/.test(m.text())) W.errors.push(m.text().slice(0, 300)); });
     p.on('response', (r) => { if (r.status() >= 400) W.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     p.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
-    await p.addInitScript((s) => { try { const k = 'gokyuzu.settings'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(s)); } catch { /* blocked */ } addEventListener('webglcontextlost', () => { window.__lost = (window.__lost || 0) + 1; }, true); }, W.settings);
+    await p.addInitScript((s) => { try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...s, ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ } addEventListener('webglcontextlost', () => { window.__lost = (window.__lost || 0) + 1; }, true); }, W.settings);
     if (o.init) await p.addInitScript(o.init);
     if (!wk) { p.cdp = await ctx.newCDPSession(p); if (cpu > 1) await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu }); }
     return p;
