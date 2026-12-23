@@ -136,7 +136,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     check('two against two, level 1: a first-timer wins two of three', T['kolay/acemi'].won >= 0.67);
   }
   if (!PART || PART === 'gorev') {
-    for (const def of MISSIONS) {
+    for (const def of MISSIONS.filter((m) => /^tr-(ege|kartal)-/.test(m.id))) {   // (the lesson, the low targets and the unmanned aircraft: missions-tr-savas-ucus.test.mjs)
       const res = {};
       for (const hands of ['acemi', 'normal']) {
         const a = []; for (let i = 0; i < N; i++) a.push(flyMission({ id: def.id, day: i ? dayOf(i) : null, hands, seed: 5000 + i * 11 }));

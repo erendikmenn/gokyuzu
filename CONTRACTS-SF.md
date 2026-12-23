@@ -704,3 +704,24 @@ aircraft). Mission mode is unchanged and never builds any of this.
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
   without an event; a rejected take-off re-arms the climb without an event. "Görev olarak oyna" opens
   `?mission=<id>&from=ff` (keeping an explicit `telemetry` parameter), so the briefing reports `via=ff`.
+
+### 12.2 Türkiye's missions (map `tr`)
+
+The same runtime, card and markers as §12; the list is `src/missions/tr/catalog.js` (its header names every field a definition
+may have), written by kind in `remember.js` (commemorative), `alert.js`, `combat.js`, `rescue.js` and `routes.js`. No board:
+the ranking service does not know this map's missions.
+- **Systems** (`src/missions/systems/<id>/`, interface in `systems/index.js`): what a mission needs beyond its objectives —
+  `air` (other aircraft and their pilots, their light models in `assets/missions/air`), `combat` (the chase from behind, radar
+  and lock warnings), `rescue` (fire, water, hoist, people), `show` (smoke figures, wing rock, on time), `snow`, `sound`
+  (`assets/audio/missions`). A mission names the ones it uses; nothing of the others is fetched. Everything a system will draw
+  is in the scene or compiled when `prepare()` resolves (no first draw in flight), and `update` allocates nothing.
+- **Nobody fires**: no weapon flies in any mission. A round is won by staying behind the opponent for five seconds with him in
+  the sight, and the warnings are the radar's search and lock.
+- **Marks**: an aircraft wears the marks of its own air force only; an airliner has no real airline's name and no real
+  registration. Real people, accidents and units are not used as characters.
+- **Commemorative flights** (`tribute`): no score, stars, clock, failure, streak or invitation; one sentence with its date at
+  the end. Every date, name and number has two sources in the change that brings it.
+- **Assisted flight** is on by default and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
+  briefing tells the player; the setting stays). `tests/tr-mission-flight.mjs` flies a mission in Node with the real flight
+  model; each mission is flown there as the game starts it for a new player, by a practised and by a clumsy pilot.
+- **Stars**: the clumsy pilot finishes with one, now and then two; the practised one gets three.
