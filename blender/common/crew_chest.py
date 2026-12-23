@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 SUIT, VEST, FLAP = (0.118, 0.142, 0.083), (0.074, 0.086, 0.056), (0.086, 0.099, 0.064)
 WEB, METAL, HOSE = (0.235, 0.222, 0.172), (0.33, 0.335, 0.34), (0.050, 0.053, 0.057)
+LINING = (0.040, 0.043, 0.038)
 P = 2.5
 # height, half width, depth ahead, depth behind
 BODY = np.array([(0.052, 0.062, 0.056, 0.058), (0.030, 0.076, 0.062, 0.066), (0.012, 0.118, 0.070, 0.074), (-0.010, 0.172, 0.086, 0.086),
@@ -139,6 +140,7 @@ def _upper(M, side):
     M.grid(rows, SUIT, True, out=(0, 0, -0.2))
     ring = [Vector((0.066 * math.cos(a), 0.060 * math.sin(a) - 0.001, 0.048)) for a in np.linspace(0, math.tau, 25)]      # collar
     M.tube(ring, 0.0085, FLAP, 8)
+    M.grid([[Vector((0.066 * k * math.cos(a), 0.060 * k * math.sin(a) - 0.001, z)) for a in np.arange(18) * math.tau / 18] for k, z in ((1.0, 0.046), (0.72, 0.030), (0.02, 0.024))], LINING, True, out=(0, 0, -0.2))      # who looks down into it sees no seat
     M.tube([front(0.0, z, 0.0012) for z in np.linspace(0.036, -0.085, 12)], 0.0028, FLAP, 6)                                     # zip of the suit
     for s in (-1, 1):
         # vest: two halves that meet at the middle, with a hem and two pockets each
@@ -217,10 +219,14 @@ def _lap(M, m):
         M.box(belt(s * 0.124) + Vector((0, 0, 0.0055)), I, (0.010, 0.056, 0.007), METAL, m)
 
 
-def build(material, matrix, lap, hose=1):
-    """hose: the side on which the oxygen hose hangs, 1 right."""
+def build(material, matrix, lap, hose=1, nod=0.0):
+    """hose: the side on which the oxygen hose hangs, 1 right. nod: slope of the neckline, for a pilot who leans far back and
+    holds the head upright: the front of the collar goes down with the chin and stays clear of the near plane."""
     M = _Mesh()
     _upper(M, hose)
+    for v in M.bm.verts if nod else ():
+        k = max(0.0, min(1.0, (v.co.z + 0.03) / 0.075))
+        v.co.z -= nod * max(0.0, v.co.y + 0.061) * k * k * (3 - 2 * k)
     _lap(M, matrix.inverted() @ lap)
     M.bm.normal_update()
     me = bpy.data.meshes.new('crew_chest')
@@ -232,4 +238,64 @@ def build(material, matrix, lap, hose=1):
     o = bpy.data.objects.new('crew_chest', me)
     bpy.context.scene.collection.objects.link(o)
     o.matrix_world = matrix @ TO_LIMB.inverted()
+    return o
+
+
+BAND = 0.09                                       # the last piped edge of an upper arm lies this far below its end (crew_dress.py)
+
+
+def shoulders(material, matrix, arms):
+    """The kit's upper arms end in a cap that stands beside the neck: it goes, and from its last seam on this carries the arm over
+    the joint, down and into the vest. arms: (elbow, shoulder, object) for each side, as given to and made by crew_kit.upper_arm;
+    matrix: that of the chest. Before crew_dress.dress."""
+    M, back, seg = _Mesh(), matrix.inverted(), 20
+    cloth = M.bm.loops.layers.uv.new('cloth')                            # its own unwrap: folds run round it as round the arm
+    for elbow, joint, arm in arms:
+        a, b = back @ Vector(elbow), back @ Vector(joint)
+        d, s = (b - a).normalized(), math.copysign(1, b.x)
+        end = max(v.co.y for v in arm.data.vertices)
+        arm.data['end'] = end                                            # crew_dress measures its seams from there
+        bm = bmesh.new()
+        bm.from_mesh(arm.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > end - BAND + 0.0045], context='VERTS')
+        bm.to_mesh(arm.data)
+        bm.free()
+        seam, inner = a + d * (end - BAND), Vector((s * 0.085, 0.004, -0.066))
+        # a short round bend from the arm's direction to that of the vest, then straight in
+        p, goal = seam + d * 0.010, (inner - seam - d * 0.024).normalized()
+        about, angle = d.cross(goal).normalized(), d.angle(goal)
+        path = [(seam - d * 0.006, d, 0.0740, 0.0), (seam + d * 0.0020, d, 0.0812, 0.0), (p, d, 0.0832, 0.0)]          # (place, direction, radius, turn)
+        for i in range(1, 9):
+            t = Matrix.Rotation(angle * (i - 0.5) / 8, 3, about) @ d
+            p = p + t * 0.026 * angle / 8
+            path.append((p, Matrix.Rotation(angle * i / 8, 3, about) @ d, 0.0832 - 0.0155 * (i / 8) ** 1.3, angle / 8))
+        t = (inner - p).normalized()
+        c = p.lerp(inner, 0.42)
+        path += [(c + t * off, t, 0.0615 + bump, 0.0) for off, bump in ((-0.0036, -0.0002), (-0.0018, 0.0034), (0.0018, 0.0034), (0.0036, -0.0002))]      # a seam, piped as those of the arms
+        path.append((inner, t, 0.050, 0.0))
+        rows, u, far, last = [], d.orthogonal(), [], 0.0
+        for i, (p, t, r, turn) in enumerate(path):
+            u = (u - t * u.dot(t)).normalized()
+            v = t.cross(u)
+            last += (p - path[i - 1][0]).length + 0.6 * r * turn if i else 0.0             # (the outside of the bend is the side one sees)
+            rows.append([p + (u * math.cos(x) + v * math.sin(x)) * r for x in np.arange(seg) * math.tau / seg])
+            far.append(last)
+        n0, f0 = len(M.bm.verts), len(M.bm.faces)
+        M.grid(rows, SUIT, True, out=path[6][0])
+        M.bm.verts.index_update()
+        M.bm.faces.ensure_lookup_table()
+        for f in M.bm.faces[f0:]:
+            at = [divmod(l.vert.index - n0, seg) for l in f.loops]
+            wrap = max(q for _, q in at) - min(q for _, q in at) > 1
+            for l, (row, q) in zip(f.loops, at):
+                l[cloth].uv = ((q + seg if wrap and q == 0 else q) / seg * 3, far[row] / 0.17 + 0.31 * s)
+    M.bm.normal_update()
+    me = bpy.data.meshes.new('crew_shoulders')
+    M.bm.to_mesh(me)
+    M.bm.free()
+    me.set_sharp_from_angle(angle=math.radians(60))
+    me.materials.append(material)
+    o = bpy.data.objects.new('crew_shoulders', me)
+    bpy.context.scene.collection.objects.link(o)
+    o.matrix_world = matrix
     return o
