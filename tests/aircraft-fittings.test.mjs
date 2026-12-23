@@ -75,6 +75,11 @@ for (const id of ['f16', 'f22', 'f35', 'f4', 'kaan', 'nf5', 'a320neo', 'b737', '
     for (let m = 10; m < 100; m += 0.5) top = Math.max(top, lit(m));
     if (process.env.LOUD) console.log(id.padEnd(8), top.toFixed(2), '× the sun at most;', [10, 20, 30, 50, 100].map((m) => `${m} m ${lit(m).toFixed(3)}`).join('  '));
     assert.ok(top > 0.02 && top < 4, `${id}: the landing light is ${top.toFixed(1)} times the sun on the runway`);
+    if (id === 'b737') {   // at night its beam shows the runway ahead (seen in pictures: with the daylight value it was gone)
+      const day = lit(30), scene = new THREE.Scene(); scene.userData.nightK = 1; scene.add(rig.object);
+      settle(rig, { lights: { landing: true }, wheelSpeed: 15, airspeed: 15 }, 1);
+      assert.ok(lit(30) > 5 * day, `b737: at night the landing light throws ${lit(30).toFixed(3)} of the sun 30 m ahead, by day ${day.toFixed(3)}`);
+    }
   }
 }
 

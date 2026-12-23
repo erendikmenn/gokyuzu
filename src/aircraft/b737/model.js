@@ -534,7 +534,11 @@ export function createRig(gltfScene) {
       l.s.visible = on;
       if (on) l.s.scale.setScalar(l.size * (0.6 + 0.4 * k));
     }
-    spot.intensity = L.landing ? 380 : 0;                   // (with its decay as on the A320neo: it lights the runway at night and does not outshine the sun)
+    if (L.landing) {                                        // by day as on the A320neo (not brighter than the sun on the runway), at night a beam that shows the runway
+      let top = root; while (top.parent) top = top.parent;
+      const night = top.userData.nightK > 0;                // (src/world-sf/environment.js)
+      spot.intensity = night ? 30000 : 380; spot.decay = night ? 2 : 1.6;
+    } else spot.intensity = 0;
     setLens('lens_red', L.nav ? 3 : 0);
     setLens('lens_green', L.nav ? 3 : 0);
     setLens('lens_clear', (L.landing || L.taxi || L.nav) ? 3 : 0);
