@@ -413,6 +413,7 @@ function midMaterial(key, pictures) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: +side });
   m.name = 'lm_mid';
   const maps = { value: pictures.texture(set) };
+  m.lmPictures = maps.value;   // (for the warm queue: it looks for textures among a material's own values)
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLmLamp = FAR.lamp; sh.uniforms.uLmWarn = FAR.warn; sh.uniforms.uLmMaps = maps;
     sh.vertexShader = 'attribute vec4 aLmPbr;\nattribute vec4 aLmEmit;\nuniform float uLmLamp, uLmWarn;\nvarying vec4 vLmPbr;\nvarying vec3 vLmEmit;\nvarying vec2 vLmUv;\n' + sh.vertexShader
@@ -650,6 +651,18 @@ export class StandingGroup extends THREE.Group {
   settle() { super.updateMatrixWorld(true); }
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 16));
+/** In flight, before a building of `batches` shows for the first time: their pictures (a new array, or the layers it brought) and the buffers of a new
+ *  batch go to the card, each in a frame of its own. (The warm queue has the first upload of an array where it takes textures at all, not later layers.) */
+async function sendAhead(ctx, into, batches) {
+  const r = ctx.renderer;
+  if (!ctx.playable || !r?.initTexture) return;
+  for (const b of batches) {
+    const t = b.material.lmPictures;
+    if (t) { await tick(); if (r.getContext().isContextLost()) return; try { r.initTexture(t); } catch { /* the first draw tries again */ } }
+    await into.send(b);
+  }
+}
 class Landmark {
   constructor(def, ctx, parent, sink, qs) {
     this.def = def;
@@ -821,7 +834,7 @@ class Landmark {
         const far = [], taken = []; let undone = false;
         obj.traverse((o) => { if (o.userData.lmFar) far.push(o); });
         for (const o of far) {
-          try { batches.add(into.add(o)); taken.push(o); } catch (e) { console.warn(`[landmarks] ${url} not in the batch:`, e); undo.get(o)?.(); undone = true; }   // (no memory for another batch: its sources draw themselves)
+          try { batches.add(into.add(o, this.ctx.copied?.has(url))); taken.push(o); } catch (e) { console.warn(`[landmarks] ${url} not in the batch:`, e); undo.get(o)?.(); undone = true; }   // (no memory for another batch: its sources draw themselves)
         }
         if (undone && this.def.anchored) this.applyAnchors(obj);
         if (taken.length) this.joined[i] = taken;
@@ -830,8 +843,8 @@ class Landmark {
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
       if (!this.ctx.precompile) return obj;
       const wait = [this.ctx.precompile(obj, true)];   // (its textures too: it was asked for because it is about to show)
-      for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
-      return Promise.all(wait).then(() => obj);
+      for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b, true));
+      return Promise.all(wait).then(() => sendAhead(this.ctx, into, batches)).then(() => obj);
     }).then((obj) => {
       if (obj) this.admit(obj, i, was);
       return obj;
@@ -973,12 +986,14 @@ export async function createLandmarks(ctx) {
     }
   }
   const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' ? createPictures() : null;
+  const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
   const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
-    vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13),   // (double-sided and unshaded ones are few)
+    vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)
     names: MID_NAMES, name: 'lm_mid_batch', keyOf: (mesh) => mesh.userData.lmKey, prepare: (b, key) => { b.userData.receives = key.split('|')[1] === '1'; b.receiveShadow = qs.shadows && b.userData.receives; },
   });
   if (midBatch) { midBatch.pictures = pictures; midBatch.open(midKey(THREE.FrontSide, true, '')); }   // (its program is linked behind the loading screen)
-  const lctx = joins ? Object.create(ctx, { farBatch: { value: createFarBatch(root, (side) => farMaterial(side, true)) }, midBatch: { value: midBatch } }) : ctx;
+  const urls = index.landmarks.flatMap((d) => d.lods.map((l) => l.url)), copied = new Set(urls.filter((u, i) => urls.indexOf(u) !== i));   // (models of several landmarks: the later ones are copies)
+  const lctx = joins ? Object.create(ctx, { farBatch: { value: createFarBatch(root, (side) => farMaterial(side, true)) }, midBatch: { value: midBatch }, copied: { value: copied } }) : ctx;
   const items = index.landmarks.map((def) => new Landmark(def, lctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);

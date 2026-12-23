@@ -46,7 +46,7 @@ const shown = (it) => {
   assert.match(sh.fragmentShader, /texture\(uLmMaps, vec3\(vLmUv, max\(vLmPbr\.w, 0\.0\)\)\);\s*if \(vLmPbr\.w > -0\.5\) totalEmissiveRadiance \*= lmGlow\.rgb;/);
   assert.match(sh.fragmentShader, /float roughnessFactor = vLmPbr\.x;[^]*float metalnessFactor = vLmPbr\.y;/); assert.doesNotMatch(sh.fragmentShader, /#include <(map|roughnessmap|metalnessmap)_fragment>/);
   assert.match(sh.vertexShader, /vLmPbr = aLmPbr; vLmUv = uv;\s*vLmEmit = aLmEmit\.rgb \* \(aLmEmit\.w > 1\.5 \? uLmWarn : aLmEmit\.w > 0\.5 \? uLmLamp : 1\.0\);/);
-  assert.ok(sh.uniforms.uLmMaps.value.isCompressedArrayTexture);
+  assert.equal(sh.uniforms.uLmMaps.value, b.material.lmPictures); assert.ok(sh.uniforms.uLmMaps.value.isCompressedArrayTexture);
   assert.equal(b.geometry.attributes.aLmEmit.getW(48), 2, 'a warning lamp');
   // warning lamps blink with the others
   const seen = new Set(), cam = new THREE.PerspectiveCamera(); cam.position.set(1200, 10, 0); for (let i = 0; i < 40; i++) { layer.update(0.1, cam); seen.add(sh.uniforms.uLmWarn.value); }
@@ -58,6 +58,12 @@ const shown = (it) => {
   const { layer } = await make('?lmmid=0'), it = layer.items[0]; await settle(layer, 1200);
   assert.deepEqual(shown(it), [1]); assert.ok(!layer.object.children.some((o) => o.name === 'lm_mid_batch'), '?lmmid=0: no such batch');
   assert.deepEqual(it.lods[1].children.map((o) => o.material.name).sort(), ['a1_brick', 'a1_glass_blend', 'a1_wall', 'a1_warn_emit']); assert.ok(it.lods[1].children.every((o) => o.visible));
+}
+{
+  // in flight the pictures are on the card before the building shows
+  const { layer, sent } = await make('', { playable: true, precompile: async () => {} }), it = layer.items[0], cam = new THREE.PerspectiveCamera(); cam.position.set(1200, 10, 0);
+  let first = null; for (let i = 0; i < 200 && !it.lods[1]; i++) { layer.update(0.1, cam); await new Promise((r) => setTimeout(r, 5)); if (sent.length && first === null) first = !!it.lods[1]; }
+  assert.equal(first, false); assert.ok(sent.every((t) => t.isCompressedArrayTexture)); assert.ok(it.lods[1]);
 }
 {
   // no memory for another batch, or no way to read a picture: the building is drawn as before, not lost

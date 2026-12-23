@@ -30,17 +30,19 @@ for (let k = 0; k < N; k++) {
   assert.ok(m.userData.lmFar, 'a single untextured mesh joins too');
   group.position.set(k * 100, k, -k * 50); group.rotation.y = k / 7;
   group.add(m); group.updateMatrixWorld(true);
-  batch.add(m); meshes.push({ m, group });
+  const was = { P: m.geometry.attributes.position.array.slice(), I: m.geometry.index.array.slice() };
+  batch.add(m); meshes.push({ m, group, was });
 }
 assert.equal(root.children.length, 1); assert.equal(made, 1, 'one mesh, one material');
 const b = root.children[0];
 const heights = (h) => { const r = b.getGeometryRangeAt(h.geo), P = b.geometry.attributes.position; return Array.from({ length: r.vertexCount }, (_, i) => P.getY(r.vertexStart + i)); };
-const check = () => meshes.forEach(({ m, group }) => {
-  const h = batch.handle(m), P = m.geometry.attributes.position, r = b.getGeometryRangeAt(h.geo);
+const check = () => meshes.forEach(({ m, group, was }) => {
+  const own = !!m.geometry.attributes._anchor, h = batch.handle(m), P = own ? m.geometry.attributes.position : new THREE.BufferAttribute(was.P, 3), r = b.getGeometryRangeAt(h.geo);
+  assert.deepEqual(Object.keys(m.geometry.attributes).sort(), own ? ['_anchor', 'position'] : ['position'], 'the mesh keeps only what follows the terrain'); assert.ok(own || !m.geometry.attributes.position.count);
   assert.equal(m.visible, false, 'never drawn twice');
   assert.equal(r.vertexCount, P.count);
   assert.deepEqual(heights(h), Array.from({ length: P.count }, (_, i) => P.getY(i)));
-  for (let i = 0; i < r.indexCount; i++) assert.equal(b.geometry.index.getX(r.indexStart + i), m.geometry.index.getX(i) + r.vertexStart);
+  for (let i = 0; i < r.indexCount; i++) assert.equal(b.geometry.index.getX(r.indexStart + i), was.I[i] + r.vertexStart);
   const M = new THREE.Matrix4(); b.getMatrixAt(h.id, M);
   M.elements.forEach((v, i) => assert.ok(Math.abs(v - group.matrixWorld.elements[i]) < 1e-4));
 });
@@ -86,8 +88,15 @@ check();
   const mate = own.find(([m, p]) => p === own[0][1] && m !== own[0][0]); assert.ok(mate); few.show(mate[0], true);
   few.show(own[0][0], false); assert.ok(own[0][1].visible, 'the first one hidden does not take its neighbours with it');
   few.show(mate[0], false); assert.ok(parts.every((p) => !p.visible));
-  const g = own[0][0].geometry, room = parts.find((p) => p.unusedVertexCount >= g.attributes.position.count && p.unusedIndexCount >= g.index.count);
-  assert.ok(room && few.add(own[0][0].clone()) === room, 'room left in an earlier one is used');
+  const again = building(0, false), g = again.geometry, room = parts.find((p) => p.unusedVertexCount >= g.attributes.position.count && p.unusedIndexCount >= g.index.count);
+  assert.ok(room && few.add(again, true) === room, 'room left in an earlier one is used'); assert.ok(g.index && g.attributes.color, 'one that others copy keeps its vertices');
+  // the buffers of a new batch go up in a frame that draws nothing of it
+  const nothing = new THREE.Frustum(); for (const p of nothing.planes) p.setComponents(0, 1, 0, -1e9);
+  let there = 0; const p = parts[parts.length - 1], up = few.send(p).then(() => there++);
+  assert.ok(p.visible && p.intersectsFrustum(nothing), 'listed once, wherever the camera looks'); p.onBeforeRender({ isWebGPURenderer: false }, null, new THREE.PerspectiveCamera(), p.geometry, p.material); assert.equal(p._multiDrawCount, 0);
+  p.onAfterRender(); await up; assert.ok(there === 1 && !p.visible && !p.intersectsFrustum(nothing), 'and hidden again');
+  await few.send(p); assert.ok(!p.visible, 'once');
+  const q = parts[0]; const t0 = performance.now(); await few.send(q, 30); assert.ok(!q.visible && performance.now() - t0 >= 25, 'no frame comes: not waited for');
 }
 // a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
 {

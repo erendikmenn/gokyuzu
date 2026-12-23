@@ -2,7 +2,7 @@
 // landmarks still drew one call per building (İstanbul from above the old town: 44 of 250). Where WebGL has
 // WEBGL_multi_draw the coarsest LODs go into one THREE.BatchedMesh per face side, culled one by one. A full one is not made
 // larger (that sent all of it to the card again: 16 MB, a frame of 62 ms over San Francisco): the next buildings open another. The mesh
-// itself stays in its LOD holder, never drawn, as the source for the terrain re-snap (refresh).
+// itself stays in its LOD holder, never drawn; of its vertices only the heights that follow the terrain stay with it (refresh), the rest is the batch's.
 // ?lmbatch=0: every far mesh is drawn on its own again (A/B).
 import * as THREE from 'three';
 
@@ -22,6 +22,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
   // (not in userData: Object3D.clone() turns that into JSON, the whole BatchedMesh with it)
   const held = new WeakMap();   // far mesh -> { b, geo, id, ball: bounding sphere in the world, on: shown, seen: in the view }
   const drawn = new Map();      // batch -> its handles
+  const sent = new WeakSet(), asked = new Map();   // batches whose buffers are on the card; those that wait for it -> whom to tell
   function cull(b, frustum) {
     let any = false;
     for (const h of drawn.get(b)) {
@@ -39,6 +40,12 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;
     return g;
   };
+  /** The batch has its own copy now: the mesh keeps what the terrain re-snap needs, or nothing. */
+  function drop({ geometry: g }) {
+    for (const n of Object.keys(g.attributes)) if (!(g.attributes._anchor && (n === 'position' || n === '_anchor'))) g.deleteAttribute(n);
+    if (!g.attributes.position) g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setIndex(null);
+  }
   function batchFor(side, nV, nI) {
     let parts = sides.get(side);
     if (!parts) sides.set(side, (parts = []));
@@ -47,7 +54,8 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       const room = typeof vertices === 'function' ? vertices(side) : vertices;
       b = new THREE.BatchedMesh(instances, Math.max(room, nV), Math.max(room * 2, nI), parts.length ? parts[0].material : material(side));
       b.name = name;
-      b.intersectsFrustum = (frustum) => cull(b, frustum);   // (looking out over the sea: no draw at all)
+      b.intersectsFrustum = (frustum) => cull(b, frustum) || asked.has(b);   // (looking out over the sea: no draw at all)
+      b.onAfterRender = () => { sent.add(b); const f = asked.get(b); if (f) { asked.delete(b); b.visible = drawn.get(b).some((h) => h.on); f(); } };
       // three's own culling per object uploads the draw list as a texture in every render, in the middle of the pass, also
       // when nothing has changed. cull() does the same test and touches the list only when a building enters or leaves the view.
       b.perObjectFrustumCulled = false;
@@ -67,8 +75,17 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     /** The (hidden, empty) batch of a key, so that its program is linked with the first ones. */
     open: (key) => batchFor(key, 0, 0),
     handle: (mesh) => held.get(mesh),
-    /** Take over the drawing of a far mesh (hidden until show()). */
-    add(mesh) {
+    /**
+     * The buffers of a new batch (all its room at once: 2 to 3 MB) go to the card in the next frame, which draws nothing of it: three sends them when it
+     * lists a visible object. At once if they are there; after `most` ms at the latest (a page nobody looks at draws no frames).
+     */
+    send(b, most = 400) {
+      if (sent.has(b) || asked.has(b) || !b.geometry.attributes.position) return Promise.resolve();
+      return new Promise((done) => { const t = setTimeout(() => { if (asked.delete(b)) b.visible = drawn.get(b).some((h) => h.on); done(); }, most); asked.set(b, () => { clearTimeout(t); done(); }); b.visible = true; });
+    },
+    /** Take over the drawing of a far mesh (hidden until show()). keep: its vertices stay with it too (another landmark is a copy of it). */
+    add(mesh, keep = false) {
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       const g = view(mesh.geometry);
       const b = batchFor(keyOf(mesh), g.attributes.position.count, g.index.count);
       const geo = b.addGeometry(g), id = b.addInstance(geo);
@@ -76,6 +93,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       mesh.visible = false;
       const h = { b, geo, id, ball: new THREE.Sphere(), on: false, seen: true, version: g.attributes.position.version };
       held.set(mesh, h); drawn.get(b).push(h);
+      if (!keep) drop(mesh);
       this.refresh(mesh);
       return b;
     },
@@ -84,9 +102,13 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       const h = held.get(mesh);
       if (!h) return;
       const { position, _anchor } = mesh.geometry.attributes;
-      if (_anchor && position.version !== h.version) { h.version = position.version; h.b.setGeometryAt(h.geo, view(mesh.geometry)); }   // (only if a building moved)
+      if (_anchor && position.version !== h.version) {   // (only if a building moved)
+        h.version = position.version;
+        const to = h.b.geometry.attributes.position, at = h.b.getGeometryRangeAt(h.geo).vertexStart * 3;
+        to.array.set(position.array, at); to.addUpdateRange(at, position.array.length); to.needsUpdate = true;
+      }
       h.b.setMatrixAt(h.id, mesh.matrixWorld);
-      h.b.getBoundingSphereAt(h.geo, h.ball).applyMatrix4(mesh.matrixWorld);
+      h.ball.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
       h.ball.radius += 20;   // m: a terrain re-snap moves vertices, the sphere stays
     },
     show(mesh, on) {
@@ -94,7 +116,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       if (!h || h.on === on) return;
       h.on = on; h.seen = true;   // (the next render looks whether it is in the view)
       h.b.setVisibleAt(h.id, on);
-      h.b.visible = on || drawn.get(h.b).some((o) => o.on);
+      h.b.visible = on || asked.has(h.b) || drawn.get(h.b).some((o) => o.on);
     },
   };
 }
