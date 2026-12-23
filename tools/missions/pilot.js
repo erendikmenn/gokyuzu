@@ -319,6 +319,8 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     return best;
   }
   function land(w, o, dt) {
+    const ils = w.apRunway && (w.ends || []).find((x) => x.name === w.apRunway || x.name.endsWith(` ${w.apRunway}`) && x === (w.ends || []).filter((y) => y.name.endsWith(` ${w.apRunway}`)).sort((p, q) => near(w, p) - near(w, q))[0]);
+    if (ils && st.landFor === o.def && ils !== st.land && (!o.def.airports || o.def.airports.includes(ils.name.split(' ')[0])) && (!o.def.runways || o.def.runways.includes(ils.name))) { st.land = ils; st.leg = null; st.way = null; }   // (the one the autopilot is coming in to: of two side by side no other)
     const e = st.land && st.landFor === o.def ? st.land : (st.landFor = o.def, st.leg = null, st.touched = false, st.land = endFor(w, o));
     if (!e) { notes.add('no runway to land on'); return level(w, dt); }
     if (heliCat) return setDown(w, { x: e.x + e.dx * 350, z: e.z + e.dz * 350 }, e.elevation, dt);

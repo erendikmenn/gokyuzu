@@ -19,7 +19,7 @@ export function createLook({ world, ends, spec, lever = () => null }) {
       len = e ? e.length : f.runwayLength ?? null;
     }
     return { t, x: P.x, y: P.y, z: P.z, vx: V.x, vy: V.y, vz: V.z, hdg: f.heading, pitch: f.pitch, roll: f.roll, q, p, kt, gs: f.groundSpeed ?? Math.hypot(V.x, V.z), agl: f.agl, ax, ay,
-      onGround: !!f.onGround, gear: f.gear, gearDown: !!f.gearHandleDown, flapIndex: f.flapsIndex ?? 0, speedbrake: f.speedbrake || 0, ap: !!(f.autopilot && f.autopilot.on), assist: !!(f.assist && f.assist.on), lever: lever() ?? f.throttle ?? 0, vapp: f.vSpeeds?.vapp, vr: f.vSpeeds?.vr,
+      onGround: !!f.onGround, gear: f.gear, gearDown: !!f.gearHandleDown, flapIndex: f.flapsIndex ?? 0, speedbrake: f.speedbrake || 0, ap: !!(f.autopilot && f.autopilot.on), apRunway: (f.autopilot && f.autopilot.on && f.autopilot.approachRunway) || null, assist: !!(f.assist && f.assist.on), lever: lever() ?? f.throttle ?? 0, vapp: f.vSpeeds?.vapp, vr: f.vSpeeds?.vr,
       startKt: start, short: len != null && len < 1800, obj, sys: rt ? rt.systems : null, ends, rt, world, tail: f.tailStrikeDeg, spec, crashed: !!f.crashed, ground: top };
   };
 }
