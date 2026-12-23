@@ -267,6 +267,7 @@ def material(name, colour, orm, uv, phone=(0.82, 0.04)):
     nt.links.new(data.outputs['Color'], split.inputs[0])
     nt.links.new(split.outputs[1], p.inputs['Roughness'])
     nt.links.new(split.outputs[2], p.inputs['Metallic'])
+    m.use_backface_culling = True                    # with a logarithmic depth buffer every layer is shaded, so the backs would cost as much as the fronts
     m['phone_rough'], m['phone_metal'] = phone
     m.diffuse_color = (0.1, 0.1, 0.1, 1)
     return m
