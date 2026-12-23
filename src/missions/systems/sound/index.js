@@ -17,13 +17,12 @@
 // What plays by itself
 //   other aircraft   env.sys.air.crafts ({ type, pos, vel, throttle, burner, alive, visible }): distance, Doppler, the angle they are heard
 //                    from, one's own canopy; faster than sound: nothing until the shock wave has passed
-//   missiles         env.sys.combat.missiles, if there is such a list ({ pos, vel, burning }): the motor while it burns
-//   the mask         in a fighter's cockpit: load, stick, a radar's lock, a missile (breath.js)
+//   the mask         in a fighter's cockpit: load, stick, a radar's lock, somebody behind us (breath.js)
 //
-// Names: once — rwr-new rwr-clear radar-lock radar-lost lock-won regen chaff msl-away msl-pass msl-boom hit-other hit-self · scramble alarm-bell
+// Names: once — rwr-new rwr-clear radar-lock radar-lost lock-won hit-self hit-other regen chaff · scramble alarm-bell
 //   siren-0905 ship-horn · step-done rock-ok answer false-alarm job-done wake · fire-flare fire-hiss snorkel-stow tank-drop hoist-stop hook-on
 //   door-in stretcher-in whistle
-//   loops — rwr-search rwr-track rwr-launch aim-seek aim-lock lock-hold lock-held scan too-close · alarm-siren · fire-roar snorkel-pump hoist sea
+//   loops — rwr-search rwr-track lock-hold lock-held scan too-close · alarm-siren · fire-roar snorkel-pump hoist sea
 //   smoke-hiss mountain-wind snow-steps run-steps chute-flap · breath
 import { SOUNDS, CUES, CRAFT, filesOf, tonesOf, soundsOf } from './catalogue.js';
 import { createPlayer } from './player.js';
@@ -32,9 +31,9 @@ import { createRwr, createTicks, createSirens, createMask } from './cues.js';
 export const objectives = {};
 export const objectiveMax = {};
 
-// asked for by the others and silent on purpose: the aircraft beside us are heard from env.sys.air.crafts, the breath is always there, a
-// missile that misses makes no sound of its own, the rotor's wash is a layer of the helicopter
-const NOTHING = new Set(['wing-takeoff', 'duty-wait', 'msl-out', 'wash-water']);
+// asked for by the others and silent on purpose: the aircraft beside us are heard from env.sys.air.crafts, the breath is always there,
+// the rotor's wash is a layer of the helicopter
+const NOTHING = new Set(['wing-takeoff', 'duty-wait', 'wash-water']);
 const WAIT = 5000;                 // ms the loading screen waits for sounds at most; the rest arrives in flight
 const DEG = Math.PI / 180;
 
@@ -43,8 +42,8 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
   const player = createPlayer({ audio: audio || {}, category: cat, phone });
   const rwr = createRwr(player), sirens = createSirens(player, { phone }), mask = createMask(player, Math.random, phone ? 2 : 3);
   const ticks = { 'lock-hold': createTicks(player, 'beep'), 'lock-held': createTicks(player, 'rasp'), scan: createTicks(player, 'tick', 0.62, 0.3), 'too-close': createTicks(player, 'low', 0.55, 0.55) };
-  const warned = new Set(), here = { x: 0, y: 0, z: 0 }, aim = { seek: 0, lock: 0 };
-  let start = null, hush = 0, hushTo = 0, danger = 0, locked = 0, own = 0, masked = false;
+  const warned = new Set(), here = { x: 0, y: 0, z: 0 };
+  let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;
 
   const unknown = (id) => { if (!warned.has(id)) { warned.add(id); console.warn(`[missions] no sound called ${id}`); } };
   const ground = (x, z) => (env.groundAt ? env.groundAt(x, z) : 0);
@@ -52,7 +51,7 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
   function place(def, o, up = 1) {
     if (def && def.bus !== 'world' && def.bus !== 'jets') return null;
     if (o && Number.isFinite(o.x) && Number.isFinite(o.z)) { here.x = o.x; here.z = o.z; here.y = Number.isFinite(o.y) ? o.y : ground(o.x, o.z) + up; return here; }
-    if (def && def.ext !== undefined) return null;                       // (our own missile: aboard)
+    if (def && def.ext !== undefined) return null;                       // (our own doing: aboard)
     const f = flight(); if (!f || !f.position) return null;
     here.x = f.position.x; here.z = f.position.z; here.y = ground(here.x, here.z) + up; return here;
   }
@@ -65,9 +64,9 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
   }
 
   function stopThreats() {
-    rwr.set('rwr-track', 0); rwr.set('rwr-launch', 0); player.loop('rwr-search', 0); player.loop('aim-seek', 0); player.loop('aim-lock', 0);
+    rwr.track(0); player.loop('rwr-search', 0);
     for (const k in ticks) ticks[k].reset();
-    danger = locked = aim.seek = aim.lock = 0;
+    locked = held = aiming = 0;
   }
   function silence(h) {
     const a = audio && audio.hush; if (!a) return;
@@ -78,7 +77,7 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
   return {
     async prepare() {
       const names = soundsOf(mission), air = (mission.systems || []).some((s) => s === 'air' || s === 'combat');
-      const crafts = air ? [...new Set((mission.fleet || [{ type: 'f16' }]).map((c) => c.sound || c.type)), ...((mission.systems || []).includes('combat') ? ['missile'] : [])] : [];
+      const crafts = air ? [...new Set((mission.fleet || [{ type: 'f16' }]).map((c) => c.sound || c.type))] : [];
       const breaths = fighter ? filesOf(['breath']).filter((f) => !phone || !/_3$/.test(f)) : [];
       const files = [...new Set([...filesOf(names, crafts), ...breaths])];
       const all = player.load(files, tonesOf(names)).then(() => { masked = fighter && player.has(breaths[0]); silence(hush); }, () => {});
@@ -97,13 +96,12 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
     },
     loop(id, k, o) {
       k = Math.min(1, Math.max(0, Number(k) || 0));
-      if (id === 'rwr-track' || id === 'rwr-launch') { rwr.set(id, k); if (id === 'rwr-track') locked = k > 0 ? 0.45 : 0; else danger = k > 0 ? 1 : 0; }
-      else if (ticks[id]) ticks[id].set(k);
+      if (id === 'rwr-track') { rwr.track(k); locked = k > 0 ? 0.45 : 0; }
+      else if (ticks[id]) { ticks[id].set(k); if (id === 'lock-held') held = k > 0 ? 0.5 + 0.4 * k : 0; else if (id === 'lock-hold') aiming = k > 0 ? 0.3 : 0; }
       else if (id === 'alarm-siren') sirens.alarm(k, mast(o));
       else if (id === 'breath') own = k;
       else if (SOUNDS[id] && SOUNDS[id].loop) {
-        if (id === 'aim-seek' || id === 'aim-lock') { aim[id === 'aim-seek' ? 'seek' : 'lock'] = k; player.loop('aim-lock', aim.lock); player.loop('aim-seek', aim.lock > 0 ? 0 : aim.seek); }      // (one missile, one voice)
-        else player.loop(id, k, place(SOUNDS[id], o, 2));
+        player.loop(id, k, place(SOUNDS[id], o, 2));
       } else if (!NOTHING.has(id)) unknown(id);
     },
     quiet(k) { hushTo = Math.min(1, Math.max(0, Number(k) || 0)); },
@@ -118,9 +116,9 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
         rwr.step(dt); sirens.step(dt);
         const close = ticks['too-close'].on;
         for (const k in ticks) ticks[k].step(dt, close && k !== 'too-close');                        // (one warning at a time)
-        if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(danger, locked, own, aim.lock > 0 ? 0.3 : 0), cockpit ? 1 - hush : 0);
+        if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit ? 1 - hush : 0);
       }
-      player.frame(dt, camera, f, cockpit, env.sys.air && env.sys.air.crafts, env.sys.combat && env.sys.combat.missiles);
+      player.frame(dt, camera, f, cockpit, env.sys.air && env.sys.air.crafts);
     },
     finish() { stopThreats(); },
     names: () => [...Object.keys(SOUNDS), ...Object.keys(CUES), ...NOTHING],

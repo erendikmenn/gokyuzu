@@ -36,6 +36,7 @@ if (fs.existsSync(manifestPath)) {
 }
 check('cues are made of sounds there are', Object.values(CUES).flat().every((id) => SOUNDS[id]));
 check('tones named are tones made', tonesOf(NAMES).every((t) => TONES[t]) && Object.keys(TONES).every((t) => tonesOf(NAMES).includes(t)), Object.keys(TONES).filter((t) => !tonesOf(NAMES).includes(t)).join(' '));
+check('the missions have no missiles: no sound of one, no warning of one', ![...NAMES, ...Object.keys(CRAFT), ...Object.keys(TONES), ...all].some((n) => /missile|msl|launch|^aim-|growl|blast/.test(n)));
 check('every kind of aircraft the air system flies has a voice', Object.keys(TYPES).every((t) => CRAFT[t]), Object.keys(TYPES).filter((t) => !CRAFT[t]).join(' '));
 
 // ---- tones ---------------------------------------------------------------------------------------------------------------------------
@@ -53,7 +54,7 @@ function pitch(x, from, sec) {
   for (let f = 100; f < 8000; f += f < 1000 ? 5 : 20) { let c = 0, s = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / SR; c += x[o + i] * Math.cos(w); s += x[o + i] * Math.sin(w); } const p = c * c + s * s; if (p > best) { best = p; at = f; } }
   return at;
 }
-for (const [name, n, hz] of [['rwr-air', 3, 3000], ['rwr-ground', 3, 500], ['rwr-launch', 7, 1000], ['rwr-guide', 7, 515]]) {
+for (const [name, n, hz] of [['rwr-air', 3, 3000], ['rwr-ground', 3, 500]]) {
   const x = samples(name), b = bursts(x), f = pitch(x, b[0][0] + 0.01, 0.06);
   check(`${name}: ${n} bursts in 1.5 s at ${hz} Hz`, b.length === n && near(x.length / SR, 1.5, 1e-3) && near(f, hz, 20), `${b.length} × ${f} Hz`);
 }
@@ -63,10 +64,6 @@ for (const [name, T] of Object.entries(TONES)) {
   const seam = T.loop ? Math.abs(x[0] - x[x.length - 1]) : Math.max(Math.abs(x[0]), Math.abs(x[x.length - 1]));
   check(`${name}: no clipping, no click ${T.loop ? 'at the seam' : 'at its ends'}`, top < 0.95 && e > 0 && seam <= step * 1.05 + 1e-6 && x.every(Number.isFinite), `peak ${top.toFixed(2)}, seam ${seam.toFixed(4)}, step ${step.toFixed(4)}`);
 }
-{ const g = samples('growl'), s = samples('sing');
-  // the growl's level goes up and down with the mirror (70 Hz), the singing's hardly
-  const depth = (x) => { let c = 0, q = 0, m = 0; const n = SR; for (let i = 0; i < n; i++) { const p = x[i] * x[i], w = 2 * Math.PI * 70 * i / SR; c += p * Math.cos(w); q += p * Math.sin(w); m += p; } return 2 * Math.hypot(c, q) / m; };
-  check('the seeker growls with its mirror (70 Hz) and sings when it is locked', depth(g) > 0.5 && depth(s) < depth(g) * 0.7 && pitch(s, 0, 0.1) > 1100, `rattle ${depth(g).toFixed(2)} → ${depth(s).toFixed(2)}, ${pitch(s, 0, 0.1)} Hz`); }
 
 // ---- cues: what is played when ----------------------------------------------------------------------------------------------------------
 function keeper() {
@@ -76,15 +73,10 @@ function keeper() {
 }
 const run = (p, sec, fn, dt = 1 / 60) => { for (let i = 0; i < Math.round(sec / dt); i++) { p.t += dt; fn(dt); } };
 { const p = keeper(), r = createRwr(p);
-  r.set('rwr-track', 1); run(p, 3, r.step);
-  check('a lock out of nothing announces itself, then the thin buzz', p.of('rwr-new').length === 1 && p.k('rwr-buzz') === 1 && p.k('rwr-buzz-missile') === 0);
-  r.set('rwr-launch', 1); run(p, 0.1, r.step);
-  check('a guided missile: seven beeps at once, the lock\'s buzz gives way to the hard one', p.of('rwr-launch-beeps').length === 1 && p.k('rwr-buzz') === 0 && p.k('rwr-buzz-missile') === 1);
-  run(p, 31, r.step);
-  check('as long as it is guided: again every 15 s, lower', p.of('rwr-guide-beeps').length === 2 && near(p.of('rwr-guide-beeps')[0][0] - p.of('rwr-launch-beeps')[0][0], 15, 0.2), JSON.stringify(p.of('rwr-guide-beeps').map((s) => s[0])));
-  r.set('rwr-launch', 0); run(p, 0.1, r.step); check('lost: the lock\'s buzz is back', p.k('rwr-buzz') === 1 && p.k('rwr-buzz-missile') === 0);
-  r.set('rwr-track', 0); check('no radar: silence', p.k('rwr-buzz') === 0); }
-{ const p = keeper(), r = createRwr(p); r.announced(); run(p, 0.5, r.step); r.set('rwr-track', 1); check('a lock right after the new radar\'s bursts does not repeat them', p.of('rwr-new').length === 0); }
+  r.track(1); run(p, 3, r.step);
+  check('a lock out of nothing announces itself, then the thin buzz', p.of('rwr-new').length === 1 && p.k('rwr-buzz') === 1);
+  r.track(0); check('no radar: silence', p.k('rwr-buzz') === 0); }
+{ const p = keeper(), r = createRwr(p); r.announced(); run(p, 0.5, r.step); r.track(1); check('a lock right after the new radar\'s bursts does not repeat them', p.of('rwr-new').length === 0); }
 { const p = keeper(), t = createTicks(p, 'beep'); const rate = (k) => { p.shots.length = 0; t.set(k); run(p, 4, (dt) => t.step(dt)); return p.shots.length / 4; };
   const slow = rate(0.05), mid = rate(0.5), fast = rate(1); t.set(0); p.shots.length = 0; run(p, 1, (dt) => t.step(dt));
   check('the lock\'s beeps close up as it fills, and stop with it', slow < 3 && mid > slow && fast > 10 && p.shots.length === 0, `${slow.toFixed(1)} / ${mid.toFixed(1)} / ${fast.toFixed(1)} a second`); }
@@ -145,14 +137,15 @@ function stage({ systems = ['air', 'combat', 'sound'], sounds, missing = () => f
   return { sys, audio, ctx, f, state, camera, env, s, go, started, files: () => started.map((x) => x.file) };
 }
 { const S = stage(); await S.sys.prepare(); S.sys.reset({ x: 0, z: 0, heading: 0 });
-  check('what the mission needs is fetched before the flight, and nothing of the others', S.audio.asked.includes('missions/missile_away') && S.audio.asked.includes('f16/ab') && !S.audio.asked.some((f) => /forest_fire|siren|uav|a320/.test(f)), S.audio.asked.length + ' files');
+  check('what the mission needs is fetched before the flight, and nothing of the others', S.audio.asked.includes('missions/chaff') && S.audio.asked.includes('f16/ab') && !S.audio.asked.some((f) => /forest_fire|siren|uav|a320/.test(f)), S.audio.asked.length + ' files');
   const warn = console.warn; let said = 0; console.warn = () => { said++; };
-  for (const id of [...NAMES, 'wing-takeoff', 'duty-wait', 'msl-out']) { S.sys.play(id, { x: 10, z: 10 }); S.sys.loop(id, 0.5, { x: 10, z: 10 }); S.sys.play(id); S.sys.loop(id, 0); }
+  for (const id of [...NAMES, 'wing-takeoff', 'duty-wait']) { S.sys.play(id, { x: 10, z: 10 }); S.sys.loop(id, 0.5, { x: 10, z: 10 }); S.sys.play(id); S.sys.loop(id, 0); }
   S.sys.reset(); said = 0; S.sys.play('no-such-thing'); S.sys.play('no-such-thing'); S.sys.loop('no-such-loop', 1); S.go(0.2);
   check('a name nobody knows: one line in the console, no error', said === 2, said); console.warn = warn;
   S.go(1); const calm = S.files().filter((x) => /calm_/.test(x)).length; S.go(20);
   check('the mask breathes by itself in the cockpit, the aircraft\'s even breathing makes room', S.files().filter((x) => /calm_/.test(x)).length > calm + 5 && S.audio.hush.layers.breath === 0);
   S.state.cameraRig.view = 'exterior'; S.go(5); const n = S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length; S.go(10); check('… and not from outside', S.files().filter((x) => /missions\/(calm|work|hard)/.test(x)).length === n); }
+{ const S = stage({ fleet: [{ type: 'cruise' }] }); await S.sys.prepare(); S.sys.reset(); S.sys.loop('lock-held', 0.8); S.go(20); const hunted = S.sys.debug().drive; S.sys.loop('lock-held', 0); S.go(60); check('somebody behind us: the pilot breathes harder, and calms down when he is gone', hunted > 0.4 && S.sys.debug().drive < 0.05, `${hunted} → ${S.sys.debug().drive}`); }
 { const S = stage({ missing: () => true }); await S.sys.prepare(); S.sys.reset(); S.env.sys.air = { crafts: [{ type: 'f16', pos: { x: 50, y: 1000, z: 0 }, vel: { x: 0, y: 0, z: 0 }, throttle: 1, burner: 0, alive: true, visible: true }] };
   const warn = console.warn; console.warn = () => {};
   for (const id of NAMES) { S.sys.play(id, { x: 5, y: 1000, z: 5 }); S.sys.loop(id, 1, { x: 5, y: 1000, z: 5 }); } S.go(3); console.warn = warn;
@@ -161,9 +154,9 @@ function stage({ systems = ['air', 'combat', 'sound'], sounds, missing = () => f
   check('near a monument: warnings 12 dB down, no callouts, clicks and hiss low, in two seconds', half < 0.9 && half > 0.3 && near(S.audio.hush.alerts, 0.251, 0.01) && !S.audio.hush.info && S.audio.hush.clicks < 0.2 && S.audio.hush.layers.ecs < 0.3);
   const n = S.files().length; S.go(10); check('… and the mask falls silent', S.files().slice(n).every((x) => !/calm|work|hard/.test(x)));
   S.sys.quiet(0); S.go(2); check('… and back', S.audio.hush.alerts === 1 && S.audio.hush.info); S.sys.quiet(1); S.go(2); S.sys.reset(); check('a new start is never quiet', S.audio.hush.alerts === 1 && S.audio.hush.info); }
-{ const S = stage({ sounds: ['msl-boom', 'tank-drop'] }); await S.sys.prepare(); S.sys.reset(); S.go(0.1); S.sys.play('msl-boom', { x: 0, y: 1000, z: -1715 }); S.go(4.8); const early = S.files().includes('missions/air_blast'); S.go(0.4);
-  check('a burst 1,715 m off is heard five seconds later', !early && S.files().includes('missions/air_blast'));
-  S.f.velocity.z = 400; S.sys.play('msl-boom', { x: 0, y: 1000, z: -1000 }); const booms = () => S.files().filter((x) => x === 'missions/air_blast').length, n = booms(); S.go(30, () => { S.f.position.z += 400 / 60; }); check('faster than sound away from it: never', booms() === n); }
+{ const S = stage({ sounds: ['fire-flare', 'tank-drop'] }); await S.sys.prepare(); S.sys.reset(); S.go(0.1); S.sys.play('fire-flare', { x: 0, y: 1000, z: -1715 }); S.go(4.8); const early = S.files().includes('missions/tree_ignite'); S.go(0.4);
+  check('a tree that goes up 1,715 m off is heard five seconds later', !early && S.files().includes('missions/tree_ignite'));
+  S.f.velocity.z = 400; S.sys.play('fire-flare', { x: 0, y: 1000, z: -1000 }); const booms = () => S.files().filter((x) => x === 'missions/tree_ignite').length, n = booms(); S.go(30, () => { S.f.position.z += 400 / 60; }); check('faster than sound away from it: never', booms() === n); }
 { const mk = (x, v = 0) => ({ type: 'f16', pos: { x, y: 1000, z: 0 }, vel: { x: 0, y: 0, z: v }, throttle: 0.8, burner: 0, alive: true, visible: true });
   for (const [touch, max] of [[false, 5], [true, 2]]) { const S = stage({ touch }); await S.sys.prepare(); S.sys.reset(); S.env.sys.air = { crafts: Array.from({ length: 9 }, (_, i) => mk(300 + 100 * i)) }; S.state.cameraRig.view = 'exterior'; S.go(1);
     const d = S.sys.debug().aircraft; check(`${touch ? 'phone' : 'desktop'}: the nearest ${max} of nine aircraft have a voice`, d.length === max && d.every((a) => a[1] > 0), d.length);
@@ -176,7 +169,7 @@ function stage({ systems = ['air', 'combat', 'sound'], sounds, missing = () => f
 { const S = stage({ sounds: ['fire-roar', 'hoist'] }); await S.sys.prepare(); S.sys.reset(); S.sys.loop('fire-roar', 1, { x: 200, z: 0, y: 1000 }); S.sys.loop('hoist', 1); S.go(1); const on = S.sys.debug().loops.length; S.sys.loop('hoist', 0); S.go(3);
   check('a loop nobody hears is taken down', on === 2 && S.sys.debug().loops.length === 1); S.sys.loop('hoist', 0.6); S.go(0.5); check('… and is there again when it is wanted', S.sys.debug().loops.length === 2);
   S.sys.reset(); S.go(0.1); check('a new start: nothing left over', S.sys.debug().loops.length === 0 && S.sys.debug().coming === 0); }
-{ const S = stage({ chimes: false }); await S.sys.prepare(); S.sys.reset(); S.sys.loop('rwr-launch', 1); S.go(1); const off = S.sys.debug().head; S.audio.alertPrefs = { chimes: true }; S.go(1); check('alert tones switched off in the settings: the headset is mute', off === 0 && S.sys.debug().head === 1, `${off} / ${S.sys.debug().head}`); }
+{ const S = stage({ chimes: false }); await S.sys.prepare(); S.sys.reset(); S.sys.loop('rwr-track', 1); S.go(1); const off = S.sys.debug().head; S.audio.alertPrefs = { chimes: true }; S.go(1); check('alert tones switched off in the settings: the headset is mute', off === 0 && S.sys.debug().head === 1, `${off} / ${S.sys.debug().head}`); }
 { const S = stage(); S.audio.context.state = 'suspended'; await S.sys.prepare(); S.sys.reset(); S.sys.loop('rwr-track', 1); S.sys.play('scramble'); S.go(3); check('a page that may not sound yet: nothing is started', S.started.length === 0);
   S.audio.context.state = 'running'; S.go(1); check('… what still goes on is there when it may', S.started.some((x) => x.loop)); }
 

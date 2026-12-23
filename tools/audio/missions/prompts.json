@@ -70,27 +70,6 @@
     2,
     "Strong cold wind on a bare rocky mountain summit: deep gusts rising and falling, air whistling low around rocks, dry snow grains hissing. No voices, no music."
   ],
-  "missile_away": [
-    4,
-    false,
-    0.7,
-    3,
-    "An air-to-air missile leaves the rail under a fighter jet's wing: a hard metallic crack, instantly a tearing roar of the rocket motor right beside you that rushes away forward and fades within two seconds. No voices, no music."
-  ],
-  "missile_pass": [
-    3,
-    false,
-    0.7,
-    2,
-    "A supersonic missile tears past very close: a sharp double crack followed by a short ripping whoosh falling quickly in pitch. No explosion, no voices, no music."
-  ],
-  "air_blast": [
-    6,
-    false,
-    0.6,
-    2,
-    "A missile warhead explodes in the open air several hundred metres away: a hard thump, then a dull boom rolling away over open country. No debris, no voices, no music."
-  ],
   "bell": [
     6,
     false,

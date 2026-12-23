@@ -17,22 +17,15 @@ const lerp = (a, b, k) => a + (b - a) * k;
 
 export const SOUNDS = {
   // ---- threat warning receiver, own weapons (cues.js puts the rwr-* loops together) ----
-  'rwr-new': tone('rwr-air', -6), 'rwr-ground': tone('rwr-ground', 0), 'rwr-launch-beeps': tone('rwr-launch', 1), 'rwr-guide-beeps': tone('rwr-guide', 0),
+  'rwr-new': tone('rwr-air', -6), 'rwr-ground': tone('rwr-ground', 0),
   'rwr-clear': tone('clear', -6),
-  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-buzz-missile': tone('rwr-missile', -14, { loop: true, tau: 0.02 }), 'rwr-search': tone('rwr-search', -7, { loop: true, tau: 0.05 }),
-  'aim-seek': tone('growl', -15, { loop: true, tau: 0.12, g: (k) => 0.35 + 0.65 * k, rate: (k) => lerp(0.86, 1.18, k) }),
-  'aim-lock': tone('sing', -10, { loop: true, tau: 0.05 }),
+  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-search', -7, { loop: true, tau: 0.05 }),
   'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', -4),
-  'lock-won': tone('won', -2), regen: tone('regen', 1), 'job-done': tone('done', -3),
+  'lock-won': tone('won', -2), 'hit-self': tone('hit', -1), 'hit-other': tone('score', -2), regen: tone('regen', 1), 'job-done': tone('done', -3),
   'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 2), low: tone('low', -4),
   // ---- combat ----
   chaff: one('missions/chaff', -4, { ext: -10 }),
-  'msl-away': one('missions/missile_away', -6, { ext: 0, bus: 'jets' }),
-  'msl-pass': out('missions/missile_pass', 4, 60, { inside: 18 }),
   'jet-boom': out('common/sonic_boom', 3, 150, { inside: 6 }),
-  'msl-boom': out('missions/air_blast', 2, 260, { fall: 0.75, inside: 11 }),
-  'hit-other': { parts: [{ file: 'missions/air_blast', rate: 1.12 }, { file: 'common/bump', at: 0.09, db: -4, rate: 0.7 }], db: 3, bus: 'world', ref: 260, fall: 0.75, inside: 11 },
-  'hit-self': { parts: [{ file: 'missions/air_blast', rate: 1.3 }, { file: 'missions/chaff', at: 0.012, rate: 0.62, db: 2 }, { file: 'common/bump', at: 0.05, rate: 0.8 }], db: 0, bus: 'cabin', ext: 0 },
   wake: { parts: [{ file: 'common/buffet', sec: 1.1 }, { file: 'common/bump', at: 0.05, db: -6, rate: 0.7 }], db: -1, bus: 'cabin', ext: -14 },
   // ---- the alert base, the city at 09.05, a ship (cues.js: spinning up, running down, echoes) ----
   siren: { parts: [{ file: 'missions/siren' }], loop: true, bus: 'world', db: 0, ref: 120, fall: 0.8, tau: 0.25, inside: 6, g: (k) => k * k * k, rate: (k) => 0.22 + 0.78 * k },
@@ -67,7 +60,7 @@ for (const kind of ['calm', 'work', 'hard']) for (const way of ['in', 'out']) fo
 // Names that are played in several steps (cues.js) → the sounds they are made of. Everything else in SOUNDS plays by its own name.
 const BREATHS = Object.keys(SOUNDS).filter((k) => /^(calm|work|hard)_/.test(k));
 export const CUES = {
-  'rwr-track': ['rwr-new', 'rwr-buzz'], 'rwr-launch': ['rwr-launch-beeps', 'rwr-guide-beeps', 'rwr-buzz-missile'],
+  'rwr-track': ['rwr-new', 'rwr-buzz'],
   'lock-hold': ['beep'], 'lock-held': ['rasp'],
   scan: ['tick'], 'too-close': ['low'], scramble: ['siren', 'bell'], 'alarm-siren': ['siren'], 'alarm-bell': ['bell'], 'siren-0905': ['siren-far', 'horns-far'], breath: BREATHS,
 };
@@ -91,7 +84,6 @@ export const CRAFT = {
   uav: [{ file: 'missions/uav', db: -5, g: (c) => 0.5 + 0.5 * c.throttle, rate: (c) => 0.8 + 0.25 * c.throttle }],
   // (a small turbojet: a high whistle, little roar)
   cruise: [{ file: 'nf5/whine_hi', db: -3, beam: 'fan', g: () => 1, rate: () => 1.12 }, { file: 'nf5/roar_hi', db: -5, beam: 'jet', g: () => 1, rate: () => 1.15 }],
-  missile: [{ file: 'f16/ab', db: 3, beam: 'jet', g: (c) => (c.burning === false || c.burn === 0 ? 0 : 1), rate: () => 1.35 }],
 };
 
 /** The files behind sounds, cues and craft types → a list without doubles. */
@@ -104,7 +96,7 @@ export function filesOf(names, crafts = []) {
 export const tonesOf = (names) => [...new Set(names.flatMap((n) => CUES[n] || [n]).flatMap((id) => (SOUNDS[id]?.parts || []).map((p) => p.tone)).filter(Boolean))];
 
 const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alarm', 'wake'];
-const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-launch', 'rwr-clear', 'aim-seek', 'aim-lock', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'msl-away', 'msl-pass', 'msl-boom', 'hit-self', 'hit-other'];
+const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
 const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'snorkel-stow', 'tank-drop', 'job-done'];
 const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'];
 /** A mission that does not say what it plays (`sounds: ['scramble', …]` in its definition) gets what its systems may ask for. */

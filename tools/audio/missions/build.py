@@ -20,7 +20,7 @@ from scipy import signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-from dsp import (N, SR, bq, bump, butter, circ_filter, exp_decay, fade, fm_phase, haystack, hp, limit_peaks, lp,  # noqa: E402
+from dsp import (N, SR, bq, butter, circ_filter, exp_decay, fade, haystack, hp, limit_peaks, lp,  # noqa: E402
                  make_loop_seamless, modal, peak_db, place_events, poisson_times, rms, shaped_burst, slow_noise,
                  spectral_noise, tone, tvec, undb, write_wav)
 from eleven import takes  # noqa: E402
@@ -137,45 +137,6 @@ def chaff():
         puff = shaped_burst(m, r, lambda f: hp(f, 400) * lp(f, 2600)) * np.exp(-t / 0.05)
         y[i:] += a * (thump + 0.6 * knock / np.max(np.abs(knock)) + 0.16 * puff)
     return fade(y, 0.0006, 0.05)
-
-
-def missile_away():
-    """Off the rail: the latch and the igniter crack, then the motor tears away; gone after two seconds and a half."""
-    roar = takes('missile_away')[1][N(0.13):N(2.75)]
-    t = tvec(len(roar))
-    roar = butter(roar, 'highpass', 45, 2) * np.exp(-np.maximum(t - 0.35, 0) / 0.55)
-    r = RNG(31)
-    m = N(0.09)
-    crack = shaped_burst(m, r, lambda f: hp(f, 300) * lp(f, 9000)) * exp_decay(m, 0.009)
-    latch = modal(np.concatenate([np.ones(N(0.0007)), np.zeros(N(0.12))]), [(420, 0.03, 1), (1130, 0.022, 0.8), (2740, 0.012, 0.6)])
-    y = limit_peaks(roar / np.max(np.abs(roar)) * 0.9, -2, 0.6)
-    y[:N(0.03)] *= np.linspace(0, 1, N(0.03)) ** 2
-    y = np.concatenate([np.zeros(N(0.035)), y])
-    y[:len(latch)] += 0.45 * latch / np.max(np.abs(latch))
-    y[N(0.03):N(0.03) + m] += 0.8 * crack / np.max(np.abs(crack))
-    return fade(y, 0.0005, 0.3)
-
-
-def missile_pass():
-    """Faster than sound: nothing, then its bow and tail shock a few milliseconds apart, then the hiss going away."""
-    x = takes('missile_pass')[1]
-    tail = butter(x[N(0.72):N(2.5)], 'highpass', 90, 2)
-    t = tvec(len(tail))
-    tail = tail / np.max(np.abs(tail)) * np.exp(-t / 0.42)
-    n = N(0.02)
-    s = np.linspace(1, -1, N(0.006))                     # the N wave of a slim body some 100 m away: about 6 ms
-    shock = np.zeros(n); shock[N(0.001):N(0.001) + len(s)] = s
-    shock = butter(shock, 'lowpass', 9000, 1)
-    y = 0.5 * np.concatenate([np.zeros(N(0.004)), tail])
-    y[:N(0.03)] *= np.linspace(0, 1, N(0.03))
-    y[:n] += shock
-    return fade(y, 0.0003, 0.25)
-
-
-def air_blast():
-    x = takes('air_blast')[1][N(0.175):N(5.2)]
-    y = butter(x, 'highpass', 28, 2)
-    return fade(limit_peaks(y / np.max(np.abs(y)), -1.5, 0.7), 0.0005, 0.8)
 
 
 def uav():
@@ -412,7 +373,7 @@ def horns():
 FILES = {
     'siren': (siren, -20, -3), 'bell': (bell, -20, -3), 'uav': (uav, -20, -3),
     'forest_fire': (forest_fire, -20, -3), 'water_fill': (water_fill, -20, -3), 'hoist': (hoist, -20, -3), 'sea': (sea, -20, -3), 'peak_wind': (peak_wind, -20, -3),
-    'chaff': (chaff, None, -4), 'missile_away': (missile_away, None, -2), 'missile_pass': (missile_pass, None, -2), 'air_blast': (air_blast, None, -2),
+    'chaff': (chaff, None, -4),
     'water_drop': (water_drop, None, -3), 'steam': (steam, None, -4),
     'snorkel_pump': (snorkel_pump, -20, -3), 'steps_snow': (steps_snow, -20, -3), 'steps_dirt': (steps_dirt, -20, -3), 'chute_flap': (chute_flap, -20, -3),
     'smoke_hiss': (smoke_hiss, -20, -3), 'prop': (prop, -20, -3), 'horns': (horns, -20, -3),

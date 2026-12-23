@@ -1,7 +1,7 @@
 // The pilot's breath in the oxygen mask (no DOM, no Web Audio): when he breathes in and out, how hard, and when he strains.
 //
 //   const b = createBreath(random);  const e = b.step(dt, g, stress, work)      e: null or { kind, take, gain, rate } to play now
-//   g load · stress 0..1 what threatens him (a lock, a missile) · work 0..1 how hard he works the stick
+//   g load · stress 0..1 what threatens him (a radar's lock, somebody behind us) · work 0..1 how hard he works the stick
 //
 // Figures: 12 breaths a minute at rest, 18 at take-off, 24 at high g, up to 37 while he recovers; in : out from 1 : 2 at rest to 1 : 1
 // at work (NASA NESC-RP-18-01320, Pilot Breathing Assessment). Straining against g: a full breath held for about three seconds, then

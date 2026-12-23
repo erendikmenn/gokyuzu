@@ -7,24 +7,19 @@ const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const HERE = null;
 const beside = (at) => ({ x: at.x - 45, y: at.y + 1, z: at.z + 30 });
 
-/** The warning receiver: what the loops 'rwr-track' and 'rwr-launch' (0 / 1) sound like. */
+/** The warning receiver: what the loop 'rwr-track' (0 / 1) sounds like. */
 export function createRwr(p) {
-  let track = false, launch = false, since = 0, quiet = 9, again = 0;
+  let track = false, quiet = 9;
   return {
     /** A new emitter has been announced (rwr-new): its lock a moment later does not say so twice. */
     announced() { quiet = 0; },
-    set(id, k) {
+    track(k) {
       const on = k > 0;
-      if (id === 'rwr-track') { if (on && !track && !launch && quiet > RWR.sec) { p.shot('rwr-new', HERE, 1, 1); quiet = 0; } track = on; }
-      else { if (on && !launch) { p.shot('rwr-launch-beeps', HERE, 1, 1); since = 0; again = RWR.every; } launch = on; }
-      p.loop('rwr-buzz', track && !launch ? 1 : 0, HERE);
-      p.loop('rwr-buzz-missile', launch ? 1 : 0, HERE);
+      if (on && !track && quiet > RWR.sec) { p.shot('rwr-new', HERE, 1, 1); quiet = 0; }
+      track = on; p.loop('rwr-buzz', on ? 1 : 0, HERE);
     },
-    step(dt) {
-      quiet += dt;
-      if (launch && (since += dt) >= again) { again += RWR.every; p.shot('rwr-guide-beeps', HERE, 1, 1); }
-    },
-    reset() { track = launch = false; quiet = 9; },
+    step(dt) { quiet += dt; },
+    reset() { track = false; quiet = 9; },
   };
 }
 
@@ -97,7 +92,7 @@ export function createMask(p, random, takes = 3) {
   return {
     breath: b,
     set(k) { given = k; },
-    /** g load, roll (deg), danger 0..1 (a lock, a missile), loud: 0 outside the cockpit or in the quiet near a monument */
+    /** g load, roll (deg), danger 0..1 (a radar's lock, somebody behind us), loud: 0 outside the cockpit or in the quiet near a monument */
     step(dt, g, roll, danger, loud) {
       if (!(dt > 0)) return;
       let d = roll - roll0; roll0 = roll; if (d > 180) d -= 360; else if (d < -180) d += 360;

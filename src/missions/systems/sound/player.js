@@ -170,12 +170,11 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
   }
 
   // ------------------------------------------------------------------------------------------------ other aircraft
-    function near(c) { return Math.hypot(c.pos.x - ear.x, c.pos.y - ear.y, c.pos.z - ear.z); }
+  function near(c) { return Math.hypot(c.pos.x - ear.x, c.pos.y - ear.y, c.pos.z - ear.z); }
   /** Who is worth a voice: the nearest ones within 6 km. */
-  function pick(crafts, missiles) {
-    for (let i = seats.length - 1; i >= 0; i--) if (!(crafts && crafts.includes(seats[i].c)) && !(missiles && missiles.includes(seats[i].c))) { if (seats[i].v) fadeOut(seats[i].v); seats.splice(i, 1); }
-    if (crafts) for (const c of crafts) seat(c, c.sound || c.type);
-    if (missiles) for (const c of missiles) if (c.pos && c.vel) seat(c, 'missile');
+  function pick(crafts) {
+    for (let i = seats.length - 1; i >= 0; i--) if (!crafts.includes(seats[i].c)) { if (seats[i].v) fadeOut(seats[i].v); seats.splice(i, 1); }
+    for (const c of crafts) seat(c, c.sound || c.type);
   }
   function seat(c, type) {
     if (!CRAFT[type]) return;
@@ -187,7 +186,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     if (far.d > d) { if (far.v) fadeOut(far.v); far.c = c; far.type = type; far.v = null; far.d = d; far.lost = far.was = far.seen = false; }
   }
   /** One of those with a voice has been taken off its list. */
-  const gone = (a, b) => { for (let i = 0; i < seats.length; i++) if (!(a && a.includes(seats[i].c)) && !(b && b.includes(seats[i].c))) return true; return false; };
+  const gone = (crafts) => { for (let i = 0; i < seats.length; i++) if (!crafts.includes(seats[i].c)) return true; return false; };
   function fadeOut(v) { v.g.gain.setTargetAtTime(0, now, 0.08); v.until = now + 0.6; end(v, v.until); live.push(v); }
   function fly(s) {
     const c = s.c, layers = CRAFT[s.type];
@@ -204,7 +203,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     hear(src, ear, h);
     const v = s.v, on = h.heard && c.alive !== false && c.visible !== false, speed = Math.hypot(src.vx, src.vy, src.vz) || 1;
     // (a shock wave: the first moment something faster than sound can be heard)
-    if (on && !s.was && s.seen && speed > 345 && h.far < 2500) { const b = SOUNDS[s.type === 'missile' ? 'msl-pass' : 'jet-boom']; if (b) fire(b, src, 1, 1); }
+    if (on && !s.was && s.seen && speed > 345 && h.far < 2500) fire(SOUNDS['jet-boom'], src, 1, 1);
     s.was = on; s.seen = true;
     const cos = -(src.vx * h.x + src.vy * h.y + src.vz * h.z) / speed;
     let g = on ? fade(h.far, REF, FALL) : 0, lp = dull(h.far);
@@ -244,8 +243,8 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     },
     /** 0 .. 1: near a monument. The headset and the mask fall silent; aircraft, wind and what the place itself sounds like stay. */
     quiet(k) { hush = k; },
-    /** Every frame. cam: the camera; f: the player's flight; view 'cockpit' or not; crafts, missiles: lists of { pos, vel, type, alive … } or nothing */
-    frame(dt, cam, f, cockpit, crafts, missiles) {
+    /** Every frame. cam: the camera; f: the player's flight; view 'cockpit' or not; crafts: a list of { pos, vel, type, alive … } or nothing */
+    frame(dt, cam, f, cockpit, crafts) {
       if (!ready()) return;
       volumes(dt); inside = cockpit; open = clamp(Number(f && f.canopy) || 0, 0, 1);
       const p = cam.position, m = cam.matrixWorld && cam.matrixWorld.elements, q = f && f.position;
@@ -265,7 +264,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
         const s = coming[i]; s.t += dt;
         if (s.t * 343 >= Math.hypot(s.x - ear.x, s.y - ear.y, s.z - ear.z)) { coming.splice(i, 1); fire(s.def, s, s.g, s.rate); } else if (s.t > 40) coming.splice(i, 1);
       }
-      if ((crafts || missiles) && ((pickT -= dt) <= 0 || gone(crafts, missiles))) { pickT = 0.25; pick(crafts, missiles); }
+      if (crafts && ((pickT -= dt) <= 0 || gone(crafts))) { pickT = 0.25; pick(crafts); }
       for (let i = 0; i < seats.length; i++) fly(seats[i]);
       for (let i = live.length - 1; i >= 0; i--) if (now > live[i].until) { free(live[i]); live.splice(i, 1); }
     },
