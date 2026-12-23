@@ -82,9 +82,9 @@ export const SCENARIOS = {
 
   // PULL UP in the quiet near a monument, three wingmen beside: with it, without it, it alone (mix.py --voice)
   pullup: (spec) => pullup(spec, 'critical'), pullup_rest: (spec) => pullup(spec, 'off'), pullup_alone: (spec) => pullup(spec, 'critical', { engine: 0, ambient: 0, voice: 1 }),
-  // the city's sirens at 09.05 with nobody beside
-  kasim: (spec) => script(spec, 34, { systems: ['show', 'sound'], sounds: ['siren-0905'] }, [[2, (P, s) => s.quiet(1)], [5, (P, s) => s.play('siren-0905', at(P, 1500, -5200, -600))]],
-    () => 'cockpit', seg(['quiet', 4, 5], ['4 km', 13, 16], ['2 km', 24, 27], ['nearest', 29, 34]), (P) => { P.air(130, 700, 0.95); P.power(0.5); }),
+  // 09.05 as the mission flies it: the sirens begin under the aircraft in the moment it is there, then it flies away from them
+  kasim: (spec) => script(spec, 36, { systems: ['show', 'sound'], sounds: ['siren-0905'] }, [[1, (P, s) => s.quiet(1)], [5, (P, s) => s.play('siren-0905', at(P, 0, 0, -390))]],
+    () => 'cockpit', seg(['quiet', 3, 5], ['400 m to 1 km', 7, 11], ['1 to 2 km', 11, 17], ['3 km', 21, 25], ['4.5 km', 32, 36]), (P) => { P.air(154, 1300, 0.9); P.power(0.55); }),
 
   // near the monument: three wingmen, the city's sirens at 09.05, everything else falls silent
   tribute: (spec) => script(spec, 40, { systems: ['air', 'show', 'sound'], fleet: [{ type: 'f16' }], sounds: ['siren-0905', 'ship-horn'] }, [

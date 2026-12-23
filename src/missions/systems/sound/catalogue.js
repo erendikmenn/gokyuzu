@@ -30,8 +30,8 @@ export const SOUNDS = {
   // ---- the alert base, the city at 09.05, a ship (cues.js: spinning up, running down, echoes) ----
   siren: { parts: [{ file: 'missions/siren' }], loop: true, bus: 'world', db: 0, ref: 120, fall: 0.8, tau: 0.25, inside: 6, g: (k) => k * k * k, rate: (k) => 0.22 + 0.78 * k },
   bell: { parts: [{ file: 'missions/bell' }], loop: true, bus: 'world', db: 0, ref: 30, fall: 0.9, tau: 0.02, inside: 5 },
-  'siren-far': { parts: [{ file: 'missions/siren' }], loop: true, bus: 'world', db: -3, ref: 900, fall: 0.8, tau: 0.3, top: 1100, inside: 11, g: (k) => k * k * k, rate: (k) => 0.22 + 0.78 * k },
-  'horns-far': { parts: [{ file: 'missions/horns' }], loop: true, bus: 'world', db: -8, ref: 900, fall: 0.8, tau: 0.9, top: 1500, inside: 11 },
+  'siren-far': { parts: [{ file: 'missions/siren' }], loop: true, bus: 'world', db: 0, ref: 900, fall: 0.8, tau: 0.3, top: 1100, inside: 12, g: (k) => k * k * k, rate: (k) => 0.22 + 0.78 * k },
+  'horns-far': { parts: [{ file: 'missions/horns' }], loop: true, bus: 'world', db: -5, ref: 900, fall: 0.8, tau: 0.9, top: 1500, inside: 11 },
   'ship-horn': out('missions/ship_horn', 0, 700, { fall: 0.8, top: 2400, inside: 11 }),
   // ---- forest fire and its water ----
   'fire-roar': { parts: [{ file: 'missions/forest_fire' }], loop: true, bus: 'world', db: 3, ref: 130, fall: 0.85, tau: 0.5, g: (k) => k, rate: (k) => 0.94 + 0.08 * k, wide: 160, inside: 7 },
