@@ -25,23 +25,24 @@ const SCENES = {
   async retry(L, id, o, R, n = 10) {
     R.rounds = [];
     await L.press('Başla'); L.flying = true; await fly(L, o); let s = await untilCard(L, { limit: +o.limit }); R.first = s.result;
+    let byKey = false, keys = 0;
     for (let k = 1; k <= n; k++) {
       R.rounds.push({ k, ...(await count(L)) });
-      await L.press(/Tekrar dene|Yeniden uç/); s = await until(L, (x) => x.phase === 'brief' && x.card, 30); if (s.t) R.problems.push(`round ${k}: the clock shows ${s.t} s at the new briefing`);
+      if (!byKey) await L.press(/Tekrar dene|Yeniden uç/); byKey = false; s = await until(L, (x) => x.phase === 'brief' && x.card, 30); if (s.t) R.problems.push(`round ${k}: the clock shows ${s.t} s at the new briefing`);
       if (k === 1) R.shots.push(await L.shot(`${R.name}-again`));
       await L.press(/başla/i); await until(L, (x) => x.phase === 'run', 20);
       if (k === n) { await fly(L, o); s = await untilCard(L, { limit: +o.limit }); R.last = s.result; } else {
         // a beginner's crash: the nose down until the card comes; an aircraft on the ground takes the restart key after a while
-        await L.page.evaluate(() => { window.__fly.stop(); const g = window.__game, h = window.__pilot.createHands('pad', { target: window, doc: document, state: () => g.input.state, detent: () => null, category: g.def.spec.category }); window.__crash = setInterval(() => h.move({ pitch: -1, roll: 0.3, yaw: 0, lever: 0.9 }), 30); });
-        s = await untilCard(L, { limit: 60, real: 240 }); await L.page.evaluate(() => clearInterval(window.__crash));
-        if (s.gaveUp) { await L.page.keyboard.press('KeyR'); await until(L, (x) => x.phase === 'brief', 20); await L.press(/başla/i); await fly(L, o); await L.page.evaluate(() => window.__fly.stop()); R.problems.push(`round ${k}: no crash within a minute (${s.t} s), restarted by key`); }
+        await L.page.evaluate(() => { window.__fly.stop(); const g = window.__game, h = window.__pilot.createHands('pad', { target: window, doc: document, state: () => g.input.state, detent: () => null, category: g.def.spec.category }); window.__crash = setInterval(() => h.move({ pitch: -1, roll: 0.3, yaw: 0, lever: 0.9, brake: 0, press: [] }), 30); });
+        s = await untilCard(L, { limit: 25, real: 120 }); await L.page.evaluate(() => clearInterval(window.__crash));
+        if (s.gaveUp) { await L.page.keyboard.press('KeyR'); s = await until(L, (x) => x.phase === 'brief' && x.card, 20); if (s.phase === 'brief') { byKey = true; keys++; } else R.problems.push(`round ${k}: R does not start it again`); }      // (the assisted flight does not let it crash)
       }
     }
     await sleep(500); R.rounds.push({ k: n + 1, ...(await count(L)) }); R.shots.push(await L.shot(`${R.name}-last`));
     const a = R.rounds[1] || R.rounds[0], z = R.rounds[R.rounds.length - 1];   // (the second round: what the first one loads late is there)
     for (const [key, slack] of [['geometries', 4], ['textures', 4], ['programs', 1], ['objects', 6], ['elements', 40], ['heap', 60], ['crafts', 0]]) if (z[key] != null && z[key] - a[key] > slack) R.problems.push(`${key}: ${a[key]} → ${z[key]} after ${n} rounds`);
     if (R.first?.ok !== R.last?.ok) R.problems.push(`first attempt ${R.first?.ok ? 'won' : 'lost'}, last one ${R.last?.ok ? 'won' : `lost (${R.last?.reason})`}`);
-    return `${n} rounds · ${['geometries', 'textures', 'programs', 'objects', 'elements', 'heap'].map((q) => `${q} ${R.rounds.map((r) => r[q]).filter((v, i, arr) => !i || v !== arr[i - 1]).join('→')}`).join(' · ')}`;
+    return `${n} rounds${keys ? ` (${keys} by the key R)` : ''} · ${['geometries', 'textures', 'programs', 'objects', 'elements', 'heap'].map((q) => `${q} ${R.rounds.map((r) => r[q]).filter((v, i, arr) => !i || v !== arr[i - 1]).join('→')}`).join(' · ')}`;
   },
   async pause(L, id, o, R) {
     await L.press('Başla'); await fly(L, o); const out = [];
