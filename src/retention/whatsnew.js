@@ -50,10 +50,10 @@ export function showWhatsNew(root, { touch = false } = {}) {
   x.type = 'button'; x.title = 'Kapat';
   let items = 0;
   for (const e of show) {
+    if (items && items + e.items.length > 12) break;   // (an older release only when both fit: the card does not scroll on desktops)
     el('h3', null, card, e.title || 'Yeni sürüm');
     const ul = el('ul', null, card);
-    for (const it of e.items.slice(0, 6)) { el('li', null, ul, String(it)); items++; }
-    if (items >= 8) break;
+    for (const it of e.items.slice(0, 8)) { el('li', null, ul, String(it)); items++; }
   }
   const ok = el('button', 'ok', card, 'Tamam');
   ok.type = 'button';
