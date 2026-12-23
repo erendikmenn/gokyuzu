@@ -117,8 +117,8 @@ const FLIGHTS = [
     tribute: { line: 'Atatürk\'ü saygı ve özlemle anıyoruz.', date: '10 Kasım 1938, 09.05' },
   },
   {
-    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', livery: '', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
-    brief: 'Dört uçaklık kolda 3 numarasın: liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
+    id: 'tr-eksik-adam', title: 'Boş kalan yer', aircraft: 'f16', livery: '', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
+    brief: 'Eksik adam geçişi: dört uçaklık kolda 3 numarasın, liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
     goal: 'Kolda kal. Şehitliğin üstünde gazı aç, çek ve tırman.',
     params: { alt: 640, kt: 310 },
     build: (p) => {
