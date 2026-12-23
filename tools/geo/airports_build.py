@@ -546,7 +546,8 @@ class Airport:
         self.twy_cl = []
         # lead-on / lead-off lines: the part of a taxiway line that ends on a runway (entry/exit) is painted onto the
         # runway up to 3 m short of its centreline; lines that cross a runway are interrupted.
-        rw_core = unary_union([rf.poly(margin=-1.0) for rf in self.rf])
+        le = self.cfg.get('lead_end', 0.0)      # m from a runway's end that stay without them (the threshold bar is there)
+        rw_core = unary_union([rf.poly(-le, -le, -1.0) for rf in self.rf])
         for ln, w, ref in taxi_lines:
             inside = ln.intersection(rw_core)
             ends = [Point(ln.coords[0]), Point(ln.coords[-1])]
