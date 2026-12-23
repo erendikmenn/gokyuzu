@@ -173,7 +173,7 @@ const FLAME_FS = /* glsl */`
       float h = clamp(1.0 - abs(x) / max(wide, 0.05), 0.0, 1.0) * smoothstep(0.0, 0.14, y) + n.y * 0.95 * y;
       h = clamp(h * 1.25 - y * 0.42, 0.0, 1.0) * vHeat;
       if (h < 0.01) discard;
-      vec3 c = mix(vec3(1.5, 0.16, 0.012), vec3(4.6, 1.35, 0.13), smoothstep(0.08, 0.5, h)); c = mix(c, vec3(7.0, 4.2, 1.35), smoothstep(0.5, 0.95, h));
+      vec3 c = mix(vec3(1.5, 0.16, 0.012), vec3(4.6, 1.35, 0.13), smoothstep(0.08, 0.5, h)); c = mix(c, vec3(6.0, 3.1, 0.75), smoothstep(0.55, 1.0, h));
       float a = smoothstep(0.0, 0.35, h);
       gl_FragColor = vec4(c * a, a * 0.72);
     }

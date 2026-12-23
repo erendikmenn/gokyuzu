@@ -113,7 +113,7 @@ class Hoist extends Objective {
 /** def: { x, y, z, r, dist, speed, load, inMsg } : land near them; they come aboard */
 class Board extends Objective {
   constructor(def, env) {
-    super({ ...def, type: 'pad' }, env);
+    super({ open: true, ...def, type: 'pad' }, env);
     this.target = { x: def.x, y: def.y + 2, z: def.z };
     this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
     this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4 });

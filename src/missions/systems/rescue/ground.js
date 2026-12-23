@@ -41,7 +41,8 @@ const BURNT = HEAD + /* glsl */`
     float far = ${FAR}, floor_ = smoothstep(0.28, 0.85, exp(-far * far * 1.3) + (n - 0.5) * 0.9 + (m - 0.5) * 0.35) * 0.72 * hz * step(uSea, vQ.y) * (1.0 - mask);
     float burn = min(C.w, 1.0), d = front - v, day = 1.0 / (1.0 + 2.2 * uSun.g);
     // embers: thick at the front, single ones for a while behind it
-    float ember = burn * step(-3.0, d) * smoothstep(0.50 + 0.30 * (1.0 - exp(-max(d, 0.0) * 0.06)), 0.92, m) * exp(-max(d, 0.0) * 0.045) * (0.75 + 0.25 * sin(uTime * 3.0 + n * 40.0 + vP.x * 0.4));
+    float e2 = texture2D(tNoise, vP.yx * 0.057 + vec2(vP.x, -vP.y) * 0.031).b, e3 = texture2D(tNoise, vP * 0.029 + 0.4).b;   // (turned against each other: no grid)
+    float ember = burn * step(-3.0, d) * smoothstep(0.40 + 0.26 * (1.0 - exp(-max(d, 0.0) * 0.06)), 0.80, e2 * 0.5 + e3 * 0.3 + m * 0.2) * exp(-max(d, 0.0) * 0.045) * (0.75 + 0.25 * sin(uTime * 3.0 + n * 40.0 + vP.x * 0.4));
     float glow = burn * exp(-abs(d) * 0.07) * day;                                          // the flames' light on the ground
     vec3 light = uSun * max(dot(normalize(vN), uSunDir), 0.0) * 0.32 + uAmb;
     vec3 ash = mix(vec3(0.022, 0.020, 0.019), vec3(0.17, 0.165, 0.155), smoothstep(0.50, 0.85, m) * 0.7 * (1.0 - min(D.z * 1.5, 1.0)));
