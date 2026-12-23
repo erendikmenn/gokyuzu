@@ -2,7 +2,7 @@
 // model, by a simple pilot who only knows what the screen tells him: the pointer's place and the step he is in.
 // Run: node tests/missions-tr-hava.test.mjs [mission id | behaviour | marks] [-v]
 import { missing, trWorld, flyMission, brief } from './tr-mission-flight.mjs';
-import { clumsy, fly, pilot, to } from './hava-pilot.mjs';
+import { clumsy, fly, novice, pilot, to } from './hava-pilot.mjs';
 import { DEG, KT, clamp } from '../src/missions/util.js';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
@@ -57,8 +57,8 @@ let W0 = null;
 const args = process.argv.slice(2).filter((a) => a !== '-v'), verbose = process.argv.includes('-v');
 const DAYS = ['20261225', '20270108', '20270303', '20270619'];
 const FLIGHTS = [
-  ...['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat'].flatMap((id) => [{ id, stars: 3 }, ...DAYS.map((day) => ({ id, day, stars: 1 })), { id, clumsy: 1, stars: 1 }, { id, clumsy: 2, stars: 1 }]),
-  ...Array.from({ length: 24 }, (_, i) => ({ id: 'tr-nobet', params: { seed: 11 + i * 7 }, stars: 1, clumsy: i % 3 === 2 ? i : 0 })),
+  ...['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat'].flatMap((id) => [{ id, stars: 3 }, ...DAYS.map((day) => ({ id, day, stars: 1 })), { id, clumsy: 1, stars: 1 }, { id, novice: 3, stars: 1 }, { id, novice: 6, stars: 1, most: /kim|refakat/.test(id) ? 2 : 3 }]),
+  ...Array.from({ length: 24 }, (_, i) => ({ id: 'tr-nobet', params: { seed: 11 + i * 7 }, stars: 1, novice: i % 3 === 2 ? i : 0 })),
 ];
 if (args[0] === 'tanker') {
   const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: args[1] !== 'auto', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
@@ -158,11 +158,11 @@ if (args[0] === 'part') {
   for (const [i, F] of FLIGHTS.filter((x) => !id || x.id === id).entries()) {
     if (i % +n !== +k) continue;
     const log = verbose ? (s) => console.error('      ' + s) : null, p = pilot({ log });
-    const r = await flyMission(F.id, { world: W, day: F.day, params: F.params, pilot: F.clumsy ? clumsy(p, F.clumsy) : p, secs: 700,
+    const r = await flyMission(F.id, { world: W, day: F.day, params: F.params, pilot: F.novice ? novice(p, F.novice) : F.clumsy ? clumsy(p, F.clumsy) : p, secs: 700,
       watch: log && ((f, rt, t) => { if (Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  bank ${Math.round(f.roll)}  «${rt.objective.progress}»`); }) });
     if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); }
     const best = r.rt.mission.score.duty ? r.result.score <= 2500 : true;
-    out.push({ i, F, ok: r.result.ok && r.result.stars >= F.stars && best && r.warned < 3, text: brief(r), scene: r.rt.systems.air.scene?.name || '' });
+    out.push({ i, F, ok: r.result.ok && r.result.stars >= F.stars && r.result.stars <= (F.most || 3) && best && r.warned < 3, text: brief(r), scene: r.rt.systems.air.scene?.name || '' });
   }
   console.log(JSON.stringify(out)); process.exit(0);
 }
@@ -181,7 +181,7 @@ for (const [name, stars, run] of tanks) {
 }
 for (const r of await others) check(r.name, r.ok, r.text.slice(0, 160));
 const all = (await Promise.all(parts)).flat().sort((a, b) => a.i - b.i);
-for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.clumsy ? ', a beginner' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
+for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.novice ? ', his first flight' : F.clumsy ? ', unsteady hands' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
 if (!args.length) check('a watch brings every kind of event', new Set(all.map((x) => x.scene).filter(Boolean)).size >= 4, [...new Set(all.map((x) => x.scene).filter(Boolean))].join(', '));
 if (!args.length || args[0] === 'marks') await marks();
 console.log(bad ? `${bad} FAILED` : 'all passed');

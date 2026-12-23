@@ -118,7 +118,8 @@ class Place extends Step {
     this.there = inside || (this.there && Math.max(Math.abs(a), Math.abs(l), Math.abs(u)) < 30);
     if (R.range > 1800 || this.there) this.target = c.pos;
     else { this.spot.set(c.pos.x + R.fx * mid(d.ahead) + R.fz * mid(d.left), c.pos.y + mid(d.up), c.pos.z + R.fz * mid(d.ahead) - R.fx * mid(d.left)); this.target = this.spot; }
-    if (inside) this.hold += dt; else this.hold = Math.max(0, this.hold - dt * 0.4);
+    // a little out of his place the clock only waits: whoever sways to and fro gets there too, with fewer points for it
+    if (inside) this.hold += dt; else if (Math.max(Math.abs(a), Math.abs(l), Math.abs(u)) > 60) this.hold = Math.max(0, this.hold - dt * 0.4);
     if (inside || this.seen) this.seen += dt;
     const near = d.near && R.range < d.near;
     if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
@@ -132,7 +133,8 @@ class Place extends Step {
     }
     if (this.hold < d.t) return;
     this.air.quiet(); this.air.play('step-done');
-    const steady = clamp(d.t / this.seen, 0, 1), P = (this.sc.place ?? 300) * clamp((steady - 0.3) / 0.6, 0, 1), C = (this.sc.calm ?? 200) * band(this.close, 0.5, 10);
+    const steady = clamp(d.t / this.seen, 0, 1), P = (this.sc.place ?? 300) * clamp((Math.min(1, (d.t + 6) / this.seen) - 0.3) / 0.6, 0, 1),      // (six seconds to settle down cost nothing)
+      C = (this.sc.calm ?? 200) * band(this.close, 0.5, 10);
     this.parts = [['Yanında durma', pct(steady), Math.round(P)], ['Mesafe', this.close < 0.5 ? 'hiç ürkütmedin' : `${Math.round(this.close)} sn fazla yakın`, Math.round(C)]];
     if (d.gone) this.say(d.gone);
     this.done(Math.round(P) + Math.round(C));
@@ -149,7 +151,7 @@ class Rock extends Step {
       if (c.brain.missed > this.missed) { this.missed = c.brain.missed; this.asked = 0; this.n = 0; this.side = 0; this.say('Görmediler: biraz öne geç, yeniden salla'); return; }
       this.show('wait', () => 'Cevap bekleniyor');
       if (!c.brain.answered) return;
-      const P = (this.sc.signal ?? 200) * band(this.first - this.missed * 15, 12, 60);
+      const P = (this.sc.signal ?? 200) * band(this.first - this.missed * 15, 8, 45);
       this.parts = [['Kanat işareti', `${Math.round(this.first)} sn`, Math.round(P)]];
       this.say(this.def.follow ? 'Cevap verdiler: seni izliyorlar' : 'Cevap verdiler: işareti gördüler');
       this.done(P); return;
@@ -172,17 +174,18 @@ class Rock extends Step {
 
 class Lead extends Step {
   get showDv() { return true; }
-  begin() { this.gap = 0; this.far = 0; this.told = 0; this.spot.set(this.def.x, this.def.y, this.def.z); this.target = this.spot; }
+  begin() { this.far = 0; this.told = 0; this.held = 0; this.led = 0; this.spot.set(this.def.x, this.def.y, this.def.z); this.target = this.spot; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     const d = this.def, away = Math.hypot(d.x - s.x, d.z - s.z); beside(c, p);
     this.told -= s.dt;
     if (R.range > 3500) { this.far += s.dt; if (this.told <= 0) { this.told = 9; this.say('Yavaşla: arkada kalıyorlar'); } }
+    if (this.t > 30) { const kt = s.ias / KT; this.led += s.dt; if (kt > 215 && kt < 285) this.held += s.dt; }      // (250 kt, as the brief asks: they can only follow a steady one)
     if (R.range > 9000) { this.fail('Uçak seni gözden kaybetti', 'lost'); return; }
     this.show((R.ahead > 0 ? 1 : -1) * Math.round(R.range / (R.range > 995 ? 100 : 10)), () => `${fmtDist(R.range)} ${R.ahead > 0 ? 'arkanda' : 'önünde'}`);
     if (away > d.r) return;
-    const P = (this.sc.lead ?? 300) * band(this.far, 2, 40);
-    this.parts = [['Önden götürme', this.far < 2 ? 'hep arkandaydı' : `${Math.round(this.far)} sn geride kaldı`, Math.round(P)]];
+    const steady = this.led > 5 ? this.held / this.led : 1, P = (this.sc.lead ?? 300) * band(this.far, 2, 40) * (0.4 + 0.6 * clamp((steady - 0.4) / 0.5, 0, 1));
+    this.parts = [['Önden götürme', this.far < 2 ? `250 kt: ${pct(steady)}` : `${Math.round(this.far)} sn geride kaldı`, Math.round(P)]];
     this.done(P);
   }
 }
@@ -201,8 +204,8 @@ class Overfly extends Step {
     const L = e.length || 3000;
     if (along < L * 0.15 || along > L || off > 250) return;
     if (h > 500 || gear < 0.9) { if (this.told <= 0) { this.told = 8; this.say(gear < 0.9 ? 'Takımların kapalı: indir ve pistin üstünden yeniden geç' : 'Yüksekten geçtin: 500 m\'nin altında yeniden dene'); } return; }
-    const P = (this.sc.pass ?? 200) * band(off, 60, 250);
-    this.parts = [['Pist geçişi', `eksenden ${Math.round(off)} m`, Math.round(P)]];
+    const P = (this.sc.pass ?? 200) * (0.5 * band(off, 20, 200) + 0.5 * band(h, 250, 500));
+    this.parts = [['Pist geçişi', `eksenden ${Math.round(off)} m, ${Math.round(h / 10) * 10} m yüksekte`, Math.round(P)]];
     this.say(c.brain.lowered ? 'Anladılar: takımlarını indirdiler, bu piste inecekler' : 'Anladılar: bu piste inecekler');
     this.done(P);
   }

@@ -16,7 +16,7 @@ const left = (p, hdg, side) => from(p, hdg - 90, side);
 // (beside and a little behind: from there the whole aircraft and the way ahead are in one picture; ahead of its wing only for the signal)
 const BESIDE = { ahead: [-130, 40], left: [40, 160], up: [-30, 60] }, WIDE = { ahead: [-260, 160], left: [300, 620], up: [-40, 180] }, ESCORT = { ahead: [-150, 50], left: [55, 215], up: [-40, 70] };
 const find = (id, range, label) => ({ type: 'air-find', id, range, label });
-const identify = (id, gone, t = 5) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
+const identify = (id, gone, t = 8) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
 const rock = (id, follow = false) => ({ type: 'air-rock', id, follow, label: 'Hafif öne geç, kanat salla' });
 const leave = (id) => ({ type: 'air-break', id, label: 'Sola tırmanarak ayrıl' });
 
@@ -95,7 +95,7 @@ export const MISSIONS = [
           { type: 'air-scramble', good: 17, bad: 45, label: 'Alarm! Hemen kalk' },
           { type: 'air-climb', id: 'karanlik', min: 7000 * FT, label: 'Tırman, işarete dön' },
           find('karanlik', 1000, 'İşarete git, arkadan yaklaş'),
-          identify('karanlik', TWIN, 4),
+          identify('karanlik', TWIN),
           { ...rock('karanlik'), label: 'Hafif öne geç, kanat salla' },
           leave('karanlik'),
         ],
@@ -183,7 +183,7 @@ function scene(dice, k, { e, c, night, y }) {
   if (kind === 'kim') {
     const dark = night && dice() < 0.6;
     return { kind, name: dark ? 'Işıksız uçak' : 'Cevap vermeyen uçak', cast: [{ id: 'temas', ...PROP, crew: dark ? 'dark' : 'unknown', ...it, y: alt, hdg: brg + off, kt: 235 + dice() * 30, deaf }],
-      steps: [start, climb, find('temas', 1200, 'İşarete git, arkadan yaklaş'), identify('temas', TWIN, 4), rock('temas'), leave('temas')] };
+      steps: [start, climb, find('temas', 1200, 'İşarete git, arkadan yaklaş'), identify('temas', TWIN), rock('temas'), leave('temas')] };
   }
   const escort = kind === 'refakat', cast = [{ id: 'temas', ...LINER, crew: 'airliner', ...it, y: alt, hdg: brg + off, kt: 265 + dice() * 25, deaf: escort ? 0 : deaf }];
   return escort
