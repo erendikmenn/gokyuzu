@@ -5,7 +5,8 @@
 // A module exports
 //   objectives?          { type: class extends Objective }     its objective types (src/missions/objectives.js Objective)
 //   objectiveMax?        { type: (def, score) => points }      the most points each can give (src/missions/score-max.js)
-//   create(o) → system   o = { mission, plan, env, state, scene, camera, hud, input, audio, world, touch, flight(), say(text, kind) }
+//   create(o) → system   o = { mission, plan, env, state, scene, camera, hud, input, audio, world, touch, flight(), say(text, kind),
+//                              loader (loadGLTF …), compile(object) → promise (its programs in this scene), quality (the preset; {} in Node) }
 // and a system has any of
 //   prepare()            → promise: models, programs; awaited behind the loading screen. Everything it will ever draw is in
 //                          the scene (or compiled) by then: no first draw in flight.
