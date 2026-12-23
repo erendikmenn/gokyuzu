@@ -28,6 +28,8 @@ const states = [
   [{ ...base, onGround: true, ias: 0, velocity: { x: 0, y: 0, z: 0 }, agl: 0, gear: 1 }, ['0'], ['YERDE']],
   [{ ...base, engines: [{ n1: .96, afterburner: 1 }], visual: { aileron: 1, elevator: -1, rudder: 1 }, speedbrake: 1 }, ['194'], ['ART YAKICI', 'HAVA F.']],
   [{ ...base, warnings: { stall: true } }, ['STALL'], ['STALL']],
+  [{ ...base, fuel: 840 }, ['194'], ['UYARI YOK', '840 KG']],
+  [{ ...base, fuel: 820 }, ['194'], ['YAKIT AZ', '820 KG']],   // (below a tenth of the 8,278 kg)
   [{ ...base, engines: [], spec: null, position: null, velocity: null }, ['194'], []],
 ];
 for (const type of ['f35.panorama', 'f35.hud']) {
