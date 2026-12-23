@@ -1,7 +1,7 @@
 // The Ayaz display team’s panoramic game cockpit. Coordinates use the same
 // +Y up and -Z forward art frame as the exterior.
 import { seat } from './seating.mjs';
-import { arch } from './arch.mjs';
+import { arch, canopyTail } from './arch.mjs';
 import { pilot } from './pilot.mjs';
 import { finishInterior } from './interior-finish.mjs';
 import { sideStick, pedestal, pedestalPrint, seatHandle } from './side-stick.mjs';
@@ -459,6 +459,7 @@ export async function buildSoloDeck(a) {
   });
   done();
   arch(a, (node, points, region) => a.quad(node, 'atlas', PAL.white, points, { uv: uvOf(region), reverse: true }), REG);
+  canopyTail(a);
   await pilot(a, (airframe, points) => label(airframe, points, REG.patch));
   await finishInterior(a);
   return a;

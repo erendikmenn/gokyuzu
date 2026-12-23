@@ -14,8 +14,10 @@ from mathutils import Matrix, Vector
 import cockpit as CK
 import cockpit_cloth as CC
 import geom as G
-from cockpit_base import open_view, spots
+from cockpit_base import CON_IN, FLOOR_Z, rim, sill, spots
+from cockpit_layout import CONSOLE_Z
 from cockpit_cloth import Limb, Piece, smooth
+from cockpit_view import Glances
 
 
 def _at(s, y, z):
@@ -31,14 +33,26 @@ HIP = 0.122, 5.780, 1.728
 KNEE = 0.196, 5.385, 1.832
 BALL = 0.157, 5.012, 1.530
 TOES = 0.95
+# Height of the collar and of the lid in the trunk along the back [m]: the near plane of the camera (5 cm) must pass above the first at 1 g
+# and above the second at full load, wherever the pilot looks (cockpit_view.py)
+NECK, LID = 0.430, 0.372
+
+
+def coarse(bm, faces):
+    """Fewer triangles where the cloth comes into view only under load: its small facets join up, the outline stays."""
+    edges = [e for e in {e for f in faces for e in f.edges} if len(e.link_faces) == 2 and all(f in faces for f in e.link_faces)]
+    verts = [v for v in {v for f in faces for v in f.verts} if v.link_faces and all(f in faces for f in v.link_faces)]
+    if edges:
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(40), use_dissolve_boundaries=False, verts=verts, edges=edges, delimit=set())
 
 
 def trim(root, eye):
-    """Drops what no place of the pilot's head can see: faces that point away, and on the parts that keep still also those hidden
-    by other still parts (cloth below pockets and belts, the back against the seat, the cushion under the legs). `slack` allows for the turn of a part that
-    moves with a control (sine of the angle)."""
+    """Drops what no look of the pilot can show (cockpit_view.py): faces that point away, and on the parts that keep still also those
+    hidden by other still parts (cloth below pockets and belts, the back against the seat, the cushion under the legs). `slack` allows
+    for the turn of a part that moves with a control (sine of the angle). Small faces of the cockpit that come into view only
+    where the load pushes the head into the shoulders stay out: they lie on larger ones."""
     from mathutils.bvhtree import BVHTree
-    heads = [Vector(eye) + Vector(d) for d in ((0, 0, 0), (.13, 0, 0), (-.13, 0, 0), (0, .15, 0), (0, -.06, 0), (0, 0, .10), (0, 0, -.10), (.09, .10, -.05), (-.09, .10, -.05))]
+    look = Glances(eye)
     crew = [o for o in root.children_recursive if o.type == 'MESH' and o.data.materials and o.data.materials[0].name == 'crew']
     still = [o for o in crew if o.name.startswith('crew_')]
     V, F = [], []
@@ -49,27 +63,34 @@ def trim(root, eye):
         V += [ob.matrix_world @ v.co for v in ob.data.vertices]
         F += [[i + k for i in p.vertices] for p in ob.data.polygons]
     tree = BVHTree.FromPolygons(V, F)
-    before = after = 0
+    before = after = loaded = 0
     for ob in crew + [main]:
         slack = 0.0 if ob in still else 0.40
         turn, at = ob.matrix_world.to_quaternion(), ob.matrix_world
         bm = bmesh.new()
         bm.from_mesh(ob.data)
-        away = []
+        away, rare = [], set()
         for f in bm.faces:
             n, c = turn @ f.normal, at @ f.calc_center_median()
-            ahead = [h for h in heads if n.dot((h - c).normalized()) > -slack]
-            if ahead and ob in still:
-                ring = [at @ v.co for v in f.verts]
-                ahead = any(open_view(tree, q + n * 0.0007, h) for q in spots(c, ring) for h in ahead)
-            if not ahead:
+            which = look.facing(c, n, slack)
+            seen = 2 if len(which) else 0
+            lids = ob is not main and f.calc_area() > 16e-4                # often only a corner of these can be seen: they stay whole
+            if seen and ob in still and not lids:
+                seen = look.sees(tree, spots(c, [at @ v.co for v in f.verts]), n, which)
+                if seen == 1:
+                    seen = ob is not main or f.calc_area() > 15e-4
+                    loaded += bool(seen)
+                    if seen and ob is not main:
+                        rare.add(f)
+            if not seen:
                 away.append(f)
         before += len(bm.faces)
+        coarse(bm, rare)
         bmesh.ops.delete(bm, geom=away, context='FACES')
         after += len(bm.faces)
         bm.to_mesh(ob.data)
         bm.free()
-    print('crew: %d of %d faces of pilot and cockpit can be seen' % (after, before))
+    print('crew: %d of %d faces of pilot and cockpit can be seen, %d of them only under load' % (after, before, loaded))
 
 
 # linear colours. The red of the team's flight suit is that of the pilot seen from outside (photograph of 71-3046, docs/aircraft/
@@ -77,6 +98,7 @@ def trim(root, eye):
 RED, RED_SEAM = (0.106, 0.0108, 0.0122), (0.040, 0.0048, 0.0056)
 SAGE, SAGE_SEAM, SAGE_EDGE = (0.066, 0.076, 0.048), (0.024, 0.029, 0.018), (0.110, 0.122, 0.080)
 STRAP, STRAP_SEAM = (0.165, 0.152, 0.098), (0.070, 0.064, 0.042)
+SHIRT = (0.0150, 0.0062, 0.0064)
 BLACK, STEEL, BRASS = (0.014, 0.015, 0.015), (0.330, 0.340, 0.345), (0.330, 0.250, 0.110)
 GLOVE, PALM, GLOVE_SEAM = (0.052, 0.060, 0.042), (0.040, 0.038, 0.033), (0.025, 0.028, 0.021)
 PAPER, INK = (0.430, 0.418, 0.360), (0.030, 0.032, 0.034)
@@ -166,6 +188,8 @@ def upper(side, L):
     cloth = Limb([(-.17, .067, .064, .064, 0, 0), (-.04, .068, .065, .065, 0, 0), (.10, .070, .067, .067, 0, 0), (.40, .072, .070, .070, 0, 0), (.75, .080, .080, .080, 0, 0), (1.00, .082, .080, .084, 0, 0), (1.12, .074, .068, .078, 0, 0), (1.24, .052, .040, .050, 0, -.006), (1.31, .002, .002, .002, 0, -.016)], L,
                  [(.012, .018, 7, .0066, .0090), (.070, .020, 5, .0052, .0085), (.150, .035, 5, .0036, .0120), (.215, .025, 6, .0046, .0190), (.285, .025, 6, .0050, .0210)], 31 if side == 'R' else 47, 0.0022, calm=(-0.010, 0.040), sewn=(s * 1.2,))
     cloth.cover(p, RED, -0.048, L * 1.31, 24, 36)
+    # what the camera shows inside when it cuts the shoulder open (core)
+    p.grid(np.array([[(-w, y, -0.004), (w, y, -0.004)] for y, w in ((L * .45, .066), (L * .80, .075), (L * 1.08, .072), (L * 1.24, .046))]), np.array(RED) * 0.8, lambda q, j: (q * .13, j * .1))
     cloth.seam(p, [(s * 1.18, -0.046), (s * 1.18, L * 0.90)], np.array(RED) * 0.72, 0.0024)
     cloth.seam(p, [(s * 1.25, -0.046), (s * 1.25, L * 0.90)], RED_SEAM, 0.0010)
     cloth.seam(p, [(-3.1, -0.043), (0, -0.043), (3.1, -0.043)], np.array(RED) * 0.62, 0.0022)               # hem over the forearm
@@ -323,9 +347,9 @@ def shin(side, L):
 def torso():
     """Vest and harness over the red suit, down to the lap belt; the pilot sees it when he looks at his lap."""
     p = Piece()
-    cloth = Limb([(-.06, .172, .118, .10, 0, 0), (.06, .178, .128, .10, 0, 0), (.24, .172, .126, .10, 0, 0), (.50, .172, .122, .10, 0, 0), (.74, .182, .126, .10, 0, 0), (.90, .166, .100, .10, 0, 0), (.97, .126, .080, .09, 0, 0), (1.02, .088, .064, .07, 0, 0), (1.06, .074, .056, .06, 0, 0), (1.12, .072, .056, .06, 0, 0)], 0.45,
+    cloth = Limb([(-.06, .172, .118, .10, 0, 0), (.06, .178, .128, .10, 0, 0), (.24, .172, .126, .10, 0, 0), (.50, .172, .122, .10, 0, 0), (.74, .182, .126, .10, 0, 0), (.90, .166, .100, .10, 0, 0), (.945, .122, .079, .09, 0, 0), (.970, .088, .064, .07, 0, 0), (.990, .074, .056, .06, 0, 0), (1.05, .072, .056, .06, 0, 0)], 0.45,
                  [(.05, .02, 7, .006, .012), (.16, .04, 6, .005, .012), (.30, .05, 6, .005, .012)], 211, 0.0018)
-    cloth.cover(p, RED, -0.03, 0.47, 26, 22)
+    cloth.cover(p, RED, -0.03, NECK, 26, 22)
     top = lambda a: 0.392 - 0.050 * np.cos(np.asarray(a) * 2.2) ** 2                                             # noqa: E731
     a, v = np.meshgrid(np.linspace(-1.5, 1.5, 23), np.linspace(0, 1, 17))
     y = 0.062 + (top(a) - 0.062) * v
@@ -345,23 +369,57 @@ def torso():
         strap(p, cloth, [(s * 1.75, -0.030), (s * 1.30, 0.000), (s * 0.80, 0.022), (s * 0.12, 0.030)], 0.024, 0.0175)
         A = cloth.axes(s * 0.62, 0.026)
         p.box(cloth.at(s * 0.62, 0.026, 0.0215, False), (.060, .026, .006), A, STEEL, .3)
-    # folded collar all round, its lining dark; closed below in the dark
-    front = np.linspace(-math.pi, math.pi, 36, endpoint=False)
+    # folded collar all round, closed inside by the shirt
+    front = np.linspace(-math.pi, math.pi, 30, endpoint=False)
     rows, tone = [], []
-    for y, lift, k in ((.456, .000, .4), (.458, .0095, .75), (.474, .0140, .95), (.490, .0110, 1.0), (.494, .0050, .85), (.488, -.0040, .35), (.474, -.0120, .12)):
-        rows.append(cloth.at(front, np.full(36, y) - 0.012 * np.exp(-(front / 0.35) ** 2), lift, False))
-        tone.append(np.tile(np.array(RED) * k, (36, 1)))
+    for y, lift, k in ((-.004, .000, .4), (-.002, .0095, .75), (.010, .0140, .95), (.021, .0110, 1.0), (.024, .0050, .85), (.019, -.0040, .35), (.008, -.0120, .12)):
+        rows.append(cloth.at(front, np.full(30, NECK + y) - 0.012 * np.exp(-(front / 0.35) ** 2), lift, False))
+        tone.append(np.tile(np.array(RED) * k, (30, 1)))
     middle = rows[-1].mean(0)
-    for k, up in ((0.90, -0.006), (0.55, -0.012), (0.01, -0.014)):
-        rows.append(middle + (rows[6] - middle) * k + np.array([0, up, 0]))
-        tone.append(np.full((36, 3), 0.0045))
+    rows.append(middle + (rows[6] - middle) * 0.80 - np.array([0, 0.002, 0]))
+    tone.append(np.tile(np.array(SHIRT), (30, 1)))
     p.grid(np.array(rows), np.array(tone), lambda q, j: (q * .014, j * .012), wrap=True)
+    lid(p, rows[-1], SHIRT)
+    core(p, cloth, LID)
     A = [v / np.linalg.norm(v) for v in cloth.axes(0, 0.034)]
     c = cloth.at(0, 0.034, 0.0240, False)
     t = np.arange(20) * CC.TAU / 20
     disc = lambda r, h: c + r * (np.cos(t)[:, None] * A[1] + np.sin(t)[:, None] * A[0]) + A[2] * h                # noqa: E731
     p.grid(np.array([disc(.033, -.006), disc(.034, .004), disc(.031, .008), disc(.024, .0085), disc(.023, .012), disc(.019, .0135), disc(.0005, .0135)]), np.array(STEEL) * .8, lambda q, j: (q * .008, j * .006), wrap=True)
     p.box(c + A[2] * .0145, (.006, .034, .004), A, (.34, .035, .02), .3)
+    return p
+
+
+def lid(p, ring, tone):
+    """Closes a ring of points, straight across from one side to the other: without a point in the middle nothing can stay open there."""
+    half = len(ring) // 2
+    p.grid(np.array([ring[:half], ring[:half - 1:-1]]), np.array(tone), lambda q, j: (q * .02, j * .1))
+
+
+def core(p, cloth, y):
+    """The body is hollow. Under load the head comes so low that the camera cuts the shoulders open: a lid of the same red closes
+    the trunk below that cut."""
+    a = np.linspace(-math.pi, math.pi, 14, endpoint=False)
+    lid(p, cloth.at(a, np.full(14, y), -0.001), np.array(RED) * 0.8)
+
+
+def tray():
+    """Dark sheets under the consoles' lids, below and behind the seat, in front of the pedals and behind the forward side walls. What
+    is left open between the modules of the consoles, the seat and the walls is a few millimetres wide and falls between the points
+    trim() looks at, so these are added after it, like the seal of the canopy."""
+    p = Piece()
+    sheet = lambda rows, flip: p.grid(np.array(rows), BLACK, lambda q, j: (0.0, 0.0), flip=flip)                 # noqa: E731
+    for s in (-1, 1):
+        for z, inner, wall, S in ((CONSOLE_Z - 0.0015, CON_IN + 0.001, 0.010, (4.93, 5.60, 6.20)), (1.585, CON_IN + 0.003, -0.015, (5.15, 5.50))):
+            sheet([[_at(q, s * inner, z), _at(q, s * (rim(q)[0] + wall), z)] for q in S], s > 0)
+        sheet([[_at(q, s * (rim(q)[0] + 0.008), z) for z in (CONSOLE_Z, rim(q)[1] - 0.020)] for q in (4.20, 4.60, 5.02)], s < 0)
+    sheet([[_at(q, y * (rim(q)[0] - 0.015), 1.585) for y in (-1, 1)] for q in (5.50, 6.21)], True)              # below the seat
+    w, top = sill(6.43)
+    sheet([[_at(6.43, y, z) for y in (-w + 0.013, w - 0.013)] for z in (FLOOR_Z, top - 0.004)], True)
+    sheet([[_at(q, y, FLOOR_Z - 0.002) for y in (-0.35, 0.35)] for q in (4.17, 5.00)], True)
+    # seal behind the rear edge of the canopy: a few millimetres of sky showed over the headrest between its lining and the spine
+    edge = lambda k: G.canopy_rear(G.col_v(k)) + 0.006                                                           # noqa: E731
+    sheet([[_at(q - G.CK_DS, y, z - G.CK_DZ) for q, y, z in G.canopy_rows((edge, edge), lift=-d)[0]] for d in (0.030, 0.002)], True)
     return p
 
 
@@ -589,5 +647,13 @@ def add(parts, room):
     pads.matrix_world = Matrix.Identity(4)
     bpy.context.view_layer.update()
     trim(room, _at(5.72, 0.0, 2.30))
+    under = bpy.data.objects.new('crew_tray', tray().mesh('crew_tray'))
+    under.data.materials.append(material())
+    room.users_collection[0].objects.link(under)
+    bpy.ops.object.select_all(action='DESELECT')
+    under.select_set(True)
+    pads.select_set(True)
+    bpy.context.view_layer.objects.active = pads
+    bpy.ops.object.join()
     worn = [o for o in room.children_recursive if o.type == 'MESH' and o.data.materials and o.data.materials[0].name == 'crew']
     CC.sky(worn, worn + [o for o in room.children_recursive if o.type == 'MESH' and o.data.materials and o.data.materials[0].name == 'ck_baked'])

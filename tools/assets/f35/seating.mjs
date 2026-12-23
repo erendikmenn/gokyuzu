@@ -1,5 +1,6 @@
 // Diamond-cut cushions on a slightly reclined seat. Each pad uses four
 // profiles and a single front cap, leaving the hidden back against the shell.
+import { Color, Vector3 } from 'three';
 import { mix } from '../lib/airframe.mjs';
 
 const dark = '#151c24', cold = '#3f5162', warm = '#ad8661', thread = '#525f6d';
@@ -31,6 +32,20 @@ function cushion(a, centre, width, height, depth, radius, tint, piping) {
   }
 }
 
+// Rubber sleeve with soft folds round a rail. Both ends are bands closed against it, the lower one a sand-coloured clamp:
+// [metres from its foot, radius].
+const FOLDS = [0, 1, 2].flatMap(k => [[.0140 + .0195 * k, .0242], [.0190 + .0195 * k, .0264], [.0285 + .0195 * k, .0264]]);
+const SLEEVE = [[0, .0176], [0, .0268], [.0110, .0268], [.0112, .0250], ...FOLDS, [.0725, .0242], [.0730, .0264], [.0860, .0264], [.0860, .0176]];
+function sleeve(a, foot, top) {
+  const n = 14, o = new Vector3(...foot), up = new Vector3(...top).sub(o).normalize();
+  const x = new Vector3(1, 0, 0).addScaledVector(up, -up.x).normalize(), z = x.clone().cross(up);
+  const rubber = new Color(dark).toArray(), sand = new Color(warm).toArray();
+  a.grid(null, 'soft', (_, i) => (i < 3 * (n + 1) ? sand : rubber), n, SLEEVE.length - 1, (u, v, i, j) => {
+    const [h, r] = SLEEVE[j], t = tau * i / n;
+    return o.clone().addScaledVector(up, h).addScaledVector(x, r * Math.cos(t)).addScaledVector(z, r * Math.sin(t)).toArray();
+  }, { wrapU: true, reverse: true });
+}
+
 export function seat(a) {
   a.paint('cloth', { rough: .965, metal: .015 });
   const metal = '#677682';
@@ -54,7 +69,7 @@ export function seat(a) {
     const bottom = at(.251, .642, -3.451), top = at(.224, 1.244, -3.322);
     const rail = d => mix(bottom, top, d);
     a.rod(null, 'metal', '#63656b', bottom, top, .018, { sides: 10 });
-    for (const offset of [.14, .44, .77]) {
+    for (const offset of [.14, .44]) {
       a.rod(null, 'soft', dark, rail(offset), rail(offset + .088), .023, { sides: 10 });
       a.rod(null, 'metal', warm, rail(offset), rail(offset + .008), .024, { sides: 10 });
     }
@@ -73,11 +88,8 @@ export function seat(a) {
       pad('soft', j === 1 ? '#d2be98' : '#a86746', at(.247, y, -3.383 + .17 * (y - 1.28)),
         [.024, .006, .004], 0, [.17, 0, .32 * s]);
     }
-    // Short accordion boot and the woven anchor entering the seatback.
-    a.grid(null, 'soft', dark, 10, 9, (u, v, i, j) => {
-      const r = j % 2 ? .023 : .018;
-      return [.223 * s + r * Math.cos(tau * u), 1.075 + .085 * v, -3.355 + r * Math.sin(tau * u)];
-    }, { wrapU: true, reverse: true });
+    // Accordion sleeve on the rail and the woven anchor entering the seatback.
+    sleeve(a, rail(.735), top);
     pad('cloth', '#8d7858', at(.164, 1.016, -3.401), [.069, .148, .035], .009, [.45, 0, .065 * s]);
   }
 }
