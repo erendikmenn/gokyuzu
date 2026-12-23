@@ -2,14 +2,14 @@
 // (encounter.js), the pilots (fighters.js), the target box and the warning (sight.js), the contacts on the cockpit's displays.
 //
 //   mission.combat = { area: { x, z, r }, lives, units: [{ id, side: 'tr' | 'gr' | 'red', type, paint, x, y, z, hdg, kt,
-//                      level?, prey?, wing?, ward?, route?, lives?, low?, drift?, safe? }], first?, regen?, clock?, skills? }
+//                      level?, prey?, wing?, ward?, route?, lives?, low?, drift?, safe? }], first?, regen?, clock?, steps?, rule? }
 //     wing: true   the player's wingman: overhead until he is up, beside him until an opponent is near
 //     ward: true   the aircraft the player looks after; route [{ x, z }] is what it flies
 //     low: true    a low flier along its route to a town: caught like everybody, lost when it gets there
 //     drift: { alt, run, sink }   an unmanned aircraft nobody steers, down at its route's end
 //     first: n     rounds: whoever is caught flies to `regen` { x, z, r } and is back; the first side with n has won, or the
 //                  one that leads after `clock` s
-//     skills: [level, …]   the teacher's, from one shaken lock to the next
+//     steps: [{ level, tail }, …]   the teacher's, from one shaken lock to the next
 //   objectives: aims.js
 import { clamp, wrap180, bearing, KT } from '../../util.js';
 import { objectives, objectiveMax } from './aims.js';
@@ -22,7 +22,7 @@ import { createSight } from './sight.js';
 
 const EDGE = 12;       // s the player may be outside the area
 const APART = 11;      // s the other one keeps away after a round (e)
-const AGAIN = 9;       // s before the teacher comes again (e)
+const AGAIN = 10;      // s before the teacher comes again (e)
 const LOCKED = 0.8;    // s in a lock before getting out of it counts as shaken off (e)
 const SEE = 3000, KNOW = 450, LOSE = 8000, GONE = 15;     // m beside it · m to see what it is · m, s until it is lost (e)
 const G = { range: 0, off: 0, aspect: 0, closure: 0 };
@@ -32,7 +32,7 @@ export { objectives, objectiveMax };
 /** Without pictures: what the tests fly. */
 export function createCombat({ mission, env, say = () => {}, sight = null, camera = null }) {
   const C = mission.combat, area = C.area;
-  const enc = createEncounter({ area, on: { held, left, back } });
+  const enc = createEncounter({ area, on: { held, left, back }, rule: { ...HOLD, ...C.rule } }), NEED = enc.rule.need;
   const contacts = [];
   let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null;
   const sound = () => env.sys.sound;
@@ -83,6 +83,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         }
       }
       if (sys.first) sys.foes = sys.first;
+      if (teacher) step(0);
       setContacts(contacts);
       if (sight) sight.clear();
     },
@@ -90,7 +91,10 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       const p = env.sys.air.player;
       if (dt > 0 && phase === 'run') {
         enc.step(dt);
-        if (C.clock && (sys.time += dt) > C.clock) sys.over = true;
+        if (C.clock && (sys.time += dt) > C.clock) {
+          sys.over = true;
+          if (sys.beaten <= sys.hits) sys.lost = { text: sys.beaten === sys.hits ? 'Süre bitti: berabere' : 'Süre bitti: kırmızı kuvvet önde', code: 'time' };
+        }
         if (me.held > 0) sys.heldTime += dt;
         if (teacher) lesson();
         if (sys.shadow) watch(dt, p, sys.shadow);
@@ -99,8 +103,8 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       }
       if (!sight) return;
       const q = phase === 'run' && boxed ? boxed : null;
-      sight.box(camera, q ? q.craft.pos : null, q && q === me.quarry ? me.holds / HOLD.need : 0);
-      sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', me.held / HOLD.need);
+      sight.box(camera, q ? q.craft.pos : null, q && q === me.quarry ? me.holds / NEED : 0);
+      sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', me.held / NEED);
     },
     finish() { quiet(); if (sight) sight.clear(); },
   };
@@ -120,9 +124,12 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       locked = false; sys.broken++; play('radar-lost');
       say('Kilit kırıldı', 'go');
       teacher.unit.pause = teacher.unit.free = AGAIN; teacher.unit.away = null;
-      const next = C.skills && C.skills[sys.broken]; if (next) teacher.skill(next);
+      step(sys.broken);
     }
   }
+
+  /** The lesson's next lock: the teacher's skill, and how far he may be off the tail and still hold. */
+  function step(i) { const q = C.steps && C.steps[i]; if (q) { teacher.skill(q.level); enc.rule.tail = q.tail; } }
 
   function watch(dt, p, s) {
     const c = s.unit.craft, d = c.pos.distanceTo(p.pos);
@@ -153,7 +160,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       say(sys.beaten < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
     }
     if (who.player) {
-      if (who.out) { sys.lost = { text: 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }
+      if (who.out) { sys.lost = { text: teacher ? 'Öğretmenin kilidi kırılmadı' : 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }
       say(`Yakalandın: ${who.lives} hakkın kaldı`, 'warn');
     } else if (who.ward) {
       if (who.out) sys.lost = { text: 'Keşif uçağı iki kez kilitlendi', code: 'ward' }; else say('Keşif uçağı kilitlendi: rakibi uzaklaştır', 'warn');
@@ -197,7 +204,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     const near = f && f.craft.pos.distanceTo(p.pos) < 9000 ? f : null;
     if (near && near !== boxed) play('radar-lock');
     boxed = near;
-    lastTrack = loop('rwr-track', track, lastTrack); lastHold = loop('lock-hold', me.holds / HOLD.need, lastHold); lastHeld = loop('lock-held', me.held / HOLD.need, lastHeld);
+    lastTrack = loop('rwr-track', track, lastTrack); lastHold = loop('lock-hold', me.holds / NEED, lastHold); lastHeld = loop('lock-held', me.held / NEED, lastHeld);
   }
   return sys;
 }
