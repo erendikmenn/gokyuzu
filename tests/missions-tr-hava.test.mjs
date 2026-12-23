@@ -100,6 +100,8 @@ if (args[0] === 'wrong') {
     if (id === 'tr-gece-alarm') say('the dark one shows no light before he is beside it', dark === 0, dark);
     if (id === 'tr-telsiz') { say('it follows, and lowers its wheels for the runway', follow > 3000 && r.rt.systems.air.find(who)?.brain.lowered, `${follow} frames`); }
   }
+  // with the assisted flight on (the stick asks for a bank, 35° at most)
+  for (const id of ['tr-kim', 'tr-telsiz', 'tr-refakat']) { r = await flyMission(id, { world: W, secs: 500, pilot: base(), assist: true }); say(`${id}: with the assisted flight`, r.result.ok, brief(r)); }
   // again: nobody left over, another event
   const names = new Set(); let count = 0;
   r = await flyMission('tr-nobet', { world: W, params: { seed: 5 }, secs: 2, pilot: () => {} });
