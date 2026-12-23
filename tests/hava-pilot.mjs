@@ -1,0 +1,94 @@
+// The pilot of the alert force's missions (tests/missions-tr-hava.test.mjs in Node, tools/qa/air-missions.mjs in the browser): he
+// knows what the screen tells him, the pointer's place and the step he is in, and flies with stick, lever and brake.
+import { KT, DEG, bearing, clamp, wrap180 } from '../src/missions/util.js';
+
+/** Off the runway: brakes while the engine comes up, rotate, wheels up. st: his memory. */
+function liftOff(f, inp, st, { power = 1, climb = 14 } = {}) {
+  st.t = (st.t || 0) + 1 / 60;
+  inp.brake = st.t < 2 ? 1 : 0; inp.throttle = power;
+  if (f.ias >= f.vSpeeds.vr) st.rot = true;
+  if (st.rot) {
+    const want = f.onGround ? Math.min(climb, f.tailStrikeDeg - 2.5) : climb, stick = 0.12 * (want - f.pitch) - 0.12 * f.ad.q / DEG;
+    inp.pitch = f.onGround && f.pitch < want - 1 ? Math.min(1, inp.pitch + 1.8 / 60) : clamp(stick, -1, 1);
+  }
+  if (!f.onGround && f.agl > 60) { f.command('gear'); inp.pitch = 0; st.up = true; }
+  return !!st.up;
+}
+
+/** Hands: towards a heading, a climb rate and a speed. */
+export function fly(f, inp, hdg, vs, kt, { maxBank = 60, ab = false, gain = 2.2, lean = 0 } = {}) {
+  if (f.agl < 500) maxBank = Math.min(maxBank, 25);
+  const V = Math.max(80, f.airspeed || f.ias), bank = clamp(lean + wrap180(hdg - (f.track ?? f.heading)) * gain, -maxBank, maxBank);
+  inp.roll = clamp((bank - f.roll) * 0.016, -0.6, 0.6);
+  inp.pitch = clamp((vs - f.verticalSpeed) * 0.026 * Math.min(1, 130 / V) - (f.ad?.q || 0) * 0.5 + (Math.abs(f.roll) > 15 ? 0.12 * (1 / Math.max(0.35, Math.cos(f.roll * DEG)) - 1) : 0), -0.6, 0.9);
+  const e = kt - (f.groundSpeed ?? Math.hypot(f.velocity.x, f.velocity.z)) / KT;      // (over the ground: the others are in the same wind)
+  inp.integ = clamp((inp.integ || 0) + e * 0.0004, -0.4, 0.4);
+  inp.throttle = clamp(0.55 + e * 0.03 + inp.integ, 0, ab ? 1 : 0.89);
+  if (!!inp.air !== e < -25) { inp.air = e < -25; f.command(inp.air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
+}
+/** To a place that moves at `v` (m/s vector), overtaking less the nearer it is. */
+export function to(f, inp, p, v, { ab = false, over = 160, lag = 9, turn = null } = {}) {
+  const dx = p.x - f.position.x, dy = p.y - f.position.y, dz = p.z - f.position.z, d = Math.hypot(dx, dz) || 1, vx = v ? v.x : 0, vz = v ? v.z : 0;
+  const k = Math.min(over / d, 1 / lag, Math.sqrt(4 * d) / d), wx = vx + dx * k, wz = vz + dz * k;
+  fly(f, inp, bearing(0, 0, wx, wz), clamp(dy / Math.max(6, Math.min(d / 120, 30)), -45, ab ? 120 : 45) + (v ? v.y : 0), Math.hypot(wx, wz) / KT, { ab, gain: d < 400 && v ? 1.6 : 2.2, maxBank: d < 400 && v ? 30 : 60, lean: d < 400 && turn ? Math.atan((turn.x * -v.z + turn.z * v.x) / Math.hypot(v.x, v.z) / 9.8) / DEG : 0 });
+}
+
+/** The whole pilot: he reads the step he is in. opts.lazy: he rocks late and holds loosely. */
+export function pilot(opts = {}) {
+  const st = {};
+  let rockT = 0, was = null, broke = null, geared = false;
+  return (f, inp, rt, t) => {
+    let o = rt.objective; const duty = o && o.def.type === 'air-duty'; if (duty) o = o.cur;
+    if (!o) return;
+    if (o !== was) { was = o; rockT = 0; broke = null; opts.log?.(`${t.toFixed(0)} s ${o.label}`); }
+    const air = rt.systems.air, c = o.def.id ? air.find(o.def.id) : null, type = o.def.type;
+    if (type === 'air-scramble' || !st.up) {
+      if (type === 'air-scramble' && o.left > 0) { inp.brake = 1; inp.throttle = 0.1; return; }
+      if (f.onGround || !st.up) { inp.roll = clamp(-f.roll * 0.016, -0.3, 0.3); liftOff(f, inp, st); return; }
+    }
+    if (type === 'altitude') {
+      const next = duty ? rt.systems.air.crafts[0] : rt.systems.air.crafts[0], h = next ? bearing(f.position.x, f.position.z, next.pos.x, next.pos.z) : f.heading;
+      fly(f, inp, h, f.ias > 170 ? 70 : 20, 480, { ab: true }); return;
+    }
+    if (type === 'air-point' || type === 'air-lead') {
+      const p = o.target, d = Math.hypot(p.x - f.position.x, p.z - f.position.z);
+      if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
+      const gap = c.pos.distanceTo(f.position);
+      fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y - f.position.y) / Math.max(20, d / 125), -9, 9), gap > 1600 ? 235 : 262, { maxBank: 22, gain: 1 }); return;
+    }
+    if (type === 'air-overfly') {
+      const e = o.e; if (!geared) { geared = true; if (!f.gearHandleDown) f.command('gear'); }
+      const along = (f.position.x - e.x) * e.dx + (f.position.z - e.z) * e.dz, ax = e.x + e.dx * (along + 1500), az = e.z + e.dz * (along + 1500);
+      fly(f, inp, bearing(f.position.x, f.position.z, ax, az), clamp((e.elevation + 180 - f.position.y) * 0.12, -10, 6), 220, { maxBank: 25 }); return;
+    }
+    if (type === 'air-break') {
+      broke ??= f.heading - 100; fly(f, inp, broke, 45, 330, { maxBank: 65, ab: false }); return;
+    }
+    if (type === 'air-join') { fly(f, inp, st.hdg ??= f.heading, 0, 290); return; }
+    if (type === 'air-fuel') return;
+    if (type === 'air-rock') {
+      // slightly ahead on its left, then the wings
+      const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v, l = o.def.follow ? 420 : 120, p = { x: c.pos.x + fx * 90 + fz * l, y: c.pos.y + 25, z: c.pos.z + fz * 90 - fx * l };
+      to(f, inp, p, c.vel, { turn: c.acc });
+      const ahead = (f.position.x - c.pos.x) * fx + (f.position.z - c.pos.z) * fz;
+      if (!o.asked && ahead > -40) { rockT += 1 / 60; const want = Math.sin(rockT / 2.6 * 2 * Math.PI) > 0 ? 20 : -20; inp.roll = clamp((want - f.roll) * 0.06, -0.8, 0.8); }
+      return;
+    }
+    // to the place he is shown; from behind and never through the aircraft
+    const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v, d = c.pos.distanceTo(f.position);
+    const l = o.def.left ? (o.def.left[0] + o.def.left[1]) / 2 : 250, back = type === 'air-find' ? 500 : clamp(d - 700, 0, 900);
+    to(f, inp, { x: c.pos.x - fx * back + fz * l, y: c.pos.y + 15, z: c.pos.z - fz * back - fx * l }, c.vel, { ab: d > 9000, turn: c.acc });
+  };
+}
+
+/** A beginner's hands: late, uneven, and he sways about where he wants to be. */
+export function clumsy(fly, seed = 1) {
+  const o = { pitch: 0, roll: 0, throttle: 0 }, k = 1 - Math.exp(-1 / 60 / 0.22);
+  return (f, inp, rt, t) => {
+    fly(f, inp, rt, t);
+    if (f.onGround) { o.pitch = inp.pitch; o.roll = inp.roll; o.throttle = inp.throttle; return; }
+    o.pitch += (inp.pitch + 0.035 * Math.sin(t * 0.9 + seed) - o.pitch) * k; o.roll += (inp.roll + 0.05 * Math.sin(t * 0.63 + seed * 2.1) - o.roll) * k;
+    o.throttle += (inp.throttle + 0.10 * Math.sin(t * 0.37 + seed * 3.3) - o.throttle) * k * 0.5;
+    inp.pitch = o.pitch; inp.roll = o.roll; inp.throttle = clamp(o.throttle, 0, 1);
+  };
+}

@@ -155,7 +155,7 @@ export function createMissionRuntime(plan, ctx) {
       markers.setGates('frame', [{ x: b.x, y: 33, z: b.z, hw: b.half - 70, hh: 27, nx: -ax.dz, nz: ax.dx }]);
     } else if (d.type === 'hover' || d.type === 'pad') {
       const y = Math.max(d.y, groundAt(d.x, d.z));
-      markers.setPad({ x: d.x, y: y + 0.15, z: d.z, r: d.r });
+      markers.setPad({ x: d.x, y: y + 0.15, z: d.z, r: d.r, open: d.open });
       markers.setBeacon({ x: d.x, y, z: d.z, h: 250, w: 2.5 });
     } else if (d.type === 'land' && o.targetEnd) {
       const e = o.targetEnd;
@@ -373,7 +373,8 @@ export function createMissionRuntime(plan, ctx) {
       }
       const fly = phase === 'run' && !paused;
       if (fly) { s.dt = dt; s.t += dt; }
-      for (const y of systems) if (y.update) y.update(fly ? dt : 0, s, phase);
+      // (the other aircraft fly on while the end is shown, as the player's does)
+      for (const y of systems) if (y.update) y.update(fly || (phase === 'ending' && !paused && y === env.sys.air) ? dt : 0, s, phase);
       if (fly) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
