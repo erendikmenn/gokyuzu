@@ -175,6 +175,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('30 fps minutes: held by the game (lock share, or the page also flew at 60), chosen by the player, or unknown in old builds',
           [R.cap_reason(*x) for x in (({'cap': '30', 'sc': '1', 'lk': '80'}, 'integrated', {'30'}), ({'cap': '30', 'sc': '1'}, 'integrated', {'30'}), ({'cap': '30'}, 'low', {'30'}),
                                       ({'cap': '30'}, 'integrated', {'30', '60'}), ({'cap': '30'}, 'integrated', {'30'}))] == ['held', 'chosen', 'chosen', 'held', '?'])
+    a, b = R.new_perf(), R.new_perf()
+    R.perf_add_hb(a, {'fz': '2', 'fzc': '1.0.0.0.0.1'}); R.perf_add_hb(b, {'fz': '1', 'fzc': '0.0.0.0.0.1'}); R.perf_add_hb(b, {'fz': '1', 'j50': 'inf', 'gb': 'nan', 'lk': 'inf', 'jc': '²', 'fzc': '².' + '1' * 5000 + '.x'})
+    m = R.perf_merge(a, b)
+    check('freeze causes of two days add up; forged ones count as none and stop nothing', m['fz'] == 4 and m['fzc'][:6] == [1, 0, 0, 0, 0, 2] and not sum(m['jc']), str((m['fz'], m['fzc'], m['jc'])))
     h = R.health(d.beacons, d.visitors)
     check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
           h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'gs': None, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['dead_bg'] == 1 and h['err']['test'] == [2, 1, 1]

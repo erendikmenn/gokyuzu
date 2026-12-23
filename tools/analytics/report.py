@@ -227,10 +227,15 @@ def query(row):
     return {k: v[-1] for k, v in parse_qs(q).items()}
 
 
+def whole(s):
+    """A whole number as the game writes it (anybody can send a beacon: '²' is a digit to Python, and int() refuses it, as it does 5000 digits)."""
+    return len(s) < 16 and s.isascii() and s.isdigit()
+
+
 def num(v):
     try:
         x = float(v)
-        return x if x == x else None
+        return x if abs(x) < float('inf') else None   # (nor nan)
     except (TypeError, ValueError):
         return None
 
@@ -450,7 +455,7 @@ def report_landings(beacons, visitors, top):
             f = abs(num(q.get('vs'))) * 196.85
         if f is not None:
             fpm.append(abs(f))
-    stars = Counter(int(q['st']) for q in lands if q.get('st', '').isdigit())
+    stars = Counter(int(q['st']) for q in lands if whole(q.get('st', '')))
     edges = [(0, 120, '<120'), (120, 240, '120-240'), (240, 360, '240-360'), (360, 600, '360-600'), (600, 1e9, '600+')]
     dist = ' · '.join(f'{label} {sum(1 for f in fpm if lo <= f < hi)}' for lo, hi, label in edges)
     runway = sum(1 for q in lands if q.get('rw') == '1')
@@ -636,7 +641,7 @@ def fps_target(q):
     """Frame rate a heartbeat aims at: its `cap` (frame pacing: 30 on phones, 60 on tablets, the player's setting),
     60 for the display rate (cap 0) and for beacons from before the cap was sent (the old loop drew every refresh)."""
     c = q.get('cap') or ''
-    return int(c) if c.isdigit() and int(c) > 0 else 60
+    return int(c) if whole(c) and int(c) > 0 else 60
 
 
 def fps_rel(q):
@@ -692,7 +697,7 @@ def hourly_counts(beacons, visitors, requests, only=None):
                     ist[h].add(vid)
             elif t == 'hb':
                 c[h]['hb'] += 1
-                if (q.get('fps') or '').isdigit():
+                if whole(q.get('fps') or ''):
                     fps[h].append(int(q['fps']))
                     frel[h].append(fps_rel(q))
             elif t == 'takeoff':
@@ -789,7 +794,7 @@ def page_sessions(beacons, visitors):
             continue
         v = visitors[vid]
         fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
-        hbs = [q for _, q, _ in evs if q.get('t') == 'hb' and (q.get('fps') or '').isdigit()]
+        hbs = [q for _, q, _ in evs if q.get('t') == 'hb' and whole(q.get('fps') or '')]
         out.append((vid, f"{v['browser']}/{v['system']}", first, fly, hbs, [q for _, q, _ in evs]))
     return out
 
@@ -843,7 +848,7 @@ def report_platforms(beacons, visitors, requests, min_n=10):
               f"{' · '.join(f'{k} {v}' for k, v in mq.most_common(6))}")
     sw = [r for r in rows if gpu_family(r[2].get('gpu')).startswith('yazılım')]
     if sw:
-        act = [max([int(q.get('a', 0) or 0) for q in r[5] if (q.get('a') or '').isdigit()] + [0]) for r in sw if r[3]]
+        act = [max([int(q.get('a', 0) or 0) for q in r[5] if whole(q.get('a') or '')] + [0]) for r in sw if r[3]]
         print(f"  Yazılımla çizen sayfalar: {len(sw)} ({len({r[0] for r in sw})} kişi; {pct(len(sw), len(rows))} tüm sayfaların) · "
               f"aktif dk medyanı {med(act)} · bildirim gösterilen {sum(1 for r in sw for q in r[5] if q.get('t') == 'gfx' and q.get('ev') == 'sw')}")
     # visitors who loaded the page (/) after the first beacon but never sent one
@@ -917,7 +922,7 @@ def visit_cohorts(firsts):
     back = {k: defaultdict(Counter) for k in (1, 7)}  # D1 / D7: cohort day -> device -> returned that day
     within = defaultdict(Counter)                     # first return within 7 days
     for day, q, kind in firsts:
-        if q.get('vo') == '1' or not q['d0'].isdigit():
+        if q.get('vo') == '1' or not whole(q['d0']):
             continue
         d0 = int(q['d0'])
         cohort = day - dt.timedelta(days=d0)
@@ -1596,9 +1601,9 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
         start, end = evs[0][0], evs[-1][0]
         minutes = max(float(q.get('m', 0) or 0) for _, q, _ in evs)
         active = max([int(q.get('a', 0) or 0) for _, q, _ in evs] + [0])
-        fps = [int(q['fps']) for q in hbs if q.get('fps', '').isdigit()]
-        rel = [fps_rel(q) for q in hbs if q.get('fps', '').isdigit()]
-        caps = Counter(int(q['cap']) if (q.get('cap') or '').isdigit() else None for q in hbs if q.get('fps', '').isdigit())
+        fps = [int(q['fps']) for q in hbs if whole(q.get('fps', ''))]
+        rel = [fps_rel(q) for q in hbs if whole(q.get('fps', ''))]
+        caps = Counter(int(q['cap']) if whole(q.get('cap') or '') else None for q in hbs if whole(q.get('fps', '')))
         kinds = [q.get('t') for _, q, _ in evs]
         tut = [q for _, q, _ in evs if q.get('t') == 'tut']
         sessions.append({
@@ -1682,7 +1687,7 @@ def grid(s, n):
     """A grid field ('3.0.2', trailing zero bins left out) as n counts; anything malformed counts as empty."""
     out = [0] * n
     for i, x in enumerate(str(s or '').split('.')[:n]):
-        if x.isdigit():
+        if whole(x):
             out[i] = int(x)
     return out
 
