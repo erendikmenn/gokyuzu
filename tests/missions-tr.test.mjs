@@ -28,6 +28,15 @@ const all = await loadSystems(SYSTEM_IDS), max = Object.assign({}, ...all.map(({
 check('a system comes after what it needs, once', withNeeds(['combat', 'air']).join() === 'air,combat');
 check('every objective type of a system says how much it can score', all.every(({ mod }) => Object.keys(mod.objectives || {}).every((t) => typeof (mod.objectiveMax || {})[t] === 'function')));
 
+// the standard F-16 and UH-60 carry another country's marks, the standard F-4 and NF-5 none: over Türkiye each flies in a
+// Turkish paint (the asset builds' lists, where they are on disk)
+{
+  const paints = {}; for (const id of ['f16', 'f4', 'nf5', 'uh60']) { try { paints[id] = JSON.parse(readFileSync(new URL(`../assets/aircraft/${id}/liveries.json`, import.meta.url), 'utf8')); } catch { paints[id] = null; } }
+  const has = (L, id) => !L || (Array.isArray(L) ? L.some((x) => x.id === id) : id in L);
+  const plain = MISSIONS.filter((d) => d.aircraft in paints).filter((d) => { const m = buildMission(d.id), id = m.livery ?? m.paint; return !id || !has(paints[d.aircraft], id); });
+  check('every fighter and helicopter wears a Turkish paint', !plain.length, plain.map((d) => d.id).join(' '));
+}
+
 for (const def of MISSIONS) {
   const faults = [], say = (t) => { if (!faults.includes(t)) faults.push(t); };
   for (const k of ['title', 'brief', 'goal', 'aircraft', 'minutes', 'level']) if (!def[k]) say(`no ${k}`);

@@ -6,6 +6,7 @@
 //     destination 'LTAC': a whole flight; the map plans the autopilot's route to that airfield with the approach
 //     systems  ['air', 'combat', 'rescue', 'show', 'snow', 'sound']: what it needs beyond objectives (src/missions/systems/index.js)
 //   night: true (or built.night: decided with the parameters) · livery: '<id>' the paint it is flown in ('' = the plain one) · noFlares: true
+//     (without a livery: the pilot's own paint, and PAINT below when he flies the standard one, which carries foreign marks)
 //   tribute: { line, date, share? }   a commemorative flight: no score, stars, time limit or "başarısız"; the run ends with this
 //     sentence. Hitting the ground goes dark and starts over. No flares.
 //   on: ['0318', …]   the days (month, day) it is "Günün görevi"; tributes come up on their own days only
@@ -22,6 +23,9 @@ export { useRunways, BRIDGES };
 export const MAP_ID = 'tr';
 export const MISSIONS = [...ROUTES, ...ALERT, ...COMBAT, ...RESCUE, ...REMEMBER];
 export const missionById = (id) => MISSIONS.find((m) => m.id === id) || null;
+
+/** Turkish paint of a mission without its own `livery` (assets/aircraft/<id>/liveries.json). */
+const PAINT = { f16: 'gri', f4: 'panterler', nf5: 'turkishstars', uh60: 'kkk' };
 
 const dots = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const km = (m) => (m / 1000).toFixed(1).replace('.', ',').replace(',0', '');
@@ -49,6 +53,7 @@ export function buildMission(id, day = null) {
     noFlares: !!(def.noFlares || def.tribute),
   };
   if (def.livery != null) m.livery = def.livery;
+  else if (PAINT[def.aircraft]) m.paint = PAINT[def.aircraft];
   if (def.tribute) { m.tribute = def.tribute; m.score = {}; m.stars = [0, 0, 0]; delete m.limit; }
   return m;
 }
