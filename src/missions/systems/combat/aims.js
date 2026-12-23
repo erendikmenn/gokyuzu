@@ -55,8 +55,8 @@ class Evade extends Aim {
 }
 class Stop extends Aim {
   look(y, sc) {
-    if (this.fresh(y.beaten * 10 + y.through)) this.progress = `${y.beaten}/${y.foes}`;
-    if (y.beaten + y.through < y.foes) return null;
+    if (this.fresh(y.beaten)) this.progress = `${y.beaten}/${y.foes}`;
+    if (y.beaten < y.foes) return null;
     return [['Yakalanan hedef', `${y.beaten}/${y.foes}`, y.beaten * (sc.held ?? 500)], ['Şehre uzaklık', `en yakını ${Math.round(y.nearest / 1000)} km`, Math.round((sc.far ?? 600) * clamp(y.nearest / 20000, 0, 1))]];
   }
 }
