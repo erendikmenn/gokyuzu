@@ -141,7 +141,7 @@ class Rock extends Step {
   begin() { this.side = 0; this.n = 0; this.last = 0; this.asked = 0; this.missed = 0; this.first = 0; this.tell = 2; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos; this.air.look(c);
+    beside(c, p); this.target = c.pos; this.air.look(c, !!this.asked);
     if (this.asked) {
       if (c.brain.missed > this.missed) { this.missed = c.brain.missed; this.asked = 0; this.n = 0; this.side = 0; this.say('Görmediler: biraz öne geç, yeniden salla'); return; }
       this.show('wait', () => 'Cevap bekleniyor');
@@ -227,7 +227,8 @@ class Join extends Step {
   fly(s) {
     const c = this.craft(); if (!c) return;
     const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; this.target = c.pos;
-    if (there) { this.hold += s.dt; this.air.look(c); } else this.hold = Math.max(0, this.hold - s.dt);
+    if (gap < 200) this.air.look(c, true);      // (he comes from behind)
+    if (there) this.hold += s.dt; else this.hold = Math.max(0, this.hold - s.dt);
     this.show(there ? `h${Math.floor(this.hold)}` : gap > 1e6, () => (there ? `Kol yanında: ${Math.floor(this.hold)}/${d.t}` : gap > 1e6 ? 'Kol kalkıyor' : 'Kol geliyor'));
     if (this.hold < d.t) return;
     this.air.play('step-done'); this.done(0);

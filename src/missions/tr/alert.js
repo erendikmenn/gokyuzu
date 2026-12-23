@@ -22,7 +22,7 @@ const leave = (id) => ({ type: 'air-break', id, label: 'Sola tırmanarak ayrıl'
 
 export const MISSIONS = [
   {
-    id: 'tr-alarm', title: 'Alarm!', aircraft: 'f16', livery: 'gri', minutes: 2, level: 1, teaches: 'Hızlı kalkış ve tırmanış',
+    id: 'tr-alarm', title: 'Alarm!', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 2, level: 1, teaches: 'Hızlı kalkış ve tırmanış',
     brief: 'Balıkesir\'de nöbettesin, motor çalışıyor. Siren çalınca hemen kalk: art yakıcıyı aç, {km} km ötede 10.000 ft\'e tırman. Kol arkadaşın arkandan gelecek.',
     goal: 'En kısa sürede noktaya var, kol arkadaşını yanına al.',
     params: { rw: '36', brg: 22 },
@@ -33,7 +33,7 @@ export const MISSIONS = [
         systems: AIR, fleet: [{ ...F16, n: 1 }], air: { cast: [{ id: 'kol', ...F16, wing: true }] },
         objectives: [
           { type: 'air-scramble', good: 17, bad: 45, label: 'Alarm! Hemen kalk' },
-          { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, label: 'Noktaya tırman: 10.000 ft' },
+          { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, label: 'Noktaya tırman' },
           { type: 'air-join', id: 'kol', t: 5, label: 'Düz uç, kolu bekle' },
         ],
         limit: 300, score: { base: 1000, scramble: 300, par: 170, perSec: 12 }, stars: [1000, 1450, 1750],
@@ -43,7 +43,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Pist ${p.rw} · nokta ${p.brg < -8 ? 'solda' : p.brg > 8 ? 'sağda' : 'tam karşıda'}`,
   },
   {
-    id: 'tr-kim', title: 'Bu uçak kim?', aircraft: 'f16', livery: 'gri', minutes: 3, level: 1, teaches: 'Bir uçağın yanına yaklaşmak',
+    id: 'tr-kim', title: 'Bu uçak kim?', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 3, level: 1, teaches: 'Bir uçağın yanına yaklaşmak',
     brief: 'Önünde cevap vermeyen bir uçak var. Arkasından yaklaş, solunda yan yana dur, kuyruğundaki yazıyı oku. Sonra kanat salla: seni görürse o da sallar.',
     goal: 'Uçağı bul, tanı, yoluna gönder.',
     params: { hdg: 65, gap: 7000, alt: 3700, off: 20, kt: 265 },
@@ -60,7 +60,7 @@ export const MISSIONS = [
     dailyNote: (p) => `${Math.round(p.gap / 1000)} km önünde, ${Math.round(p.alt / FT / 500) * 500} ft`,
   },
   {
-    id: 'tr-telsiz', title: 'Telsizi susan yolcu uçağı', aircraft: 'f16', livery: 'gri', minutes: 5, level: 2, teaches: 'Yolcu uçağına yol göstermek',
+    id: 'tr-telsiz', title: 'Telsizi susan yolcu uçağı', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Yolcu uçağına yol göstermek',
     brief: 'Bir yolcu uçağının telsizi bozuldu. Soluna geç ama 300 m\'den fazla yaklaşma: içeride yolcular var. Kanat salla, cevap verince önüne geç ve onu 250 kt ile Çorlu\'ya götür. Pistin üstünden takımların açık geç: "buraya in" demektir.',
     goal: 'Yolcu uçağını Çorlu\'ya getir.',
     params: { off: 24, gap: 3000, side: 1200, dist: 33000 },
@@ -82,7 +82,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.off > 24 ? 'uçak pistten uzağa gidiyor' : 'uçak piste yakın bir rotada'),
   },
   {
-    id: 'tr-gece-alarm', title: 'Gece alarmı', aircraft: 'f16', livery: 'gri', minutes: 5, level: 2, night: true, teaches: 'Gece, yalnız aletlerle yaklaşmak',
+    id: 'tr-gece-alarm', title: 'Gece alarmı', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, night: true, teaches: 'Gece, yalnız aletlerle yaklaşmak',
     brief: 'Merzifon, gece yarısı. {wind}, hava sarsıntılı. Işıkları sönük bir uçak kuzeydoğuya gidiyor. Kalk, ekrandaki işarete göre arkasından yaklaş ve yavaşla: onu en son anda göreceksin.',
     goal: 'Işıksız uçağı bul, tanı, ona yardım et.',
     params: { brg: 12, gap: 17000, kt: 245, from: 80, wind: 16, gust: 26 },
@@ -105,7 +105,7 @@ export const MISSIONS = [
     daily: (r) => ({ brg: Math.round(-20 + r() * 45), gap: 15000 + Math.round(r() * 4000), kt: 235 + Math.round(r() * 25), from: 40 + Math.round(r() * 80), wind: 10 + Math.round(r() * 9), gust: 22 + Math.round(r() * 8) }),
   },
   {
-    id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', minutes: 5, level: 2, teaches: 'Havada yakıt almak',
+    id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Havada yakıt almak',
     brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker yolda. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, bomun arkasında dur, yavaşça öne gel. Sonra devriyeye dön.',
     goal: 'Tankerden depoyu doldur, devriyeye devam et.',
     params: { hdg: 88, fuel: 0.45, alt: 6700 },
@@ -114,7 +114,7 @@ export const MISSIONS = [
       systems: AIR, fleet: [{ ...F16, n: 1 }], air: { refuel: true, cast: [{ id: 'kol', ...F16, wing: true, gap: 120 }] },
       objectives: [
         { type: 'air-fuel', label: 'Tankerden yakıt al' },
-        { type: 'air-point', on: 9000, label: 'Devriyeye dön: noktaya uç' },
+        { type: 'air-point', on: 9000, label: 'Devriyeye dön' },
       ],
       limit: 720, score: { base: 1000, fuel: 400, hand: 500, par: 420, perSec: 2 }, stars: [1000, 1500, 2050],
     }),
@@ -122,7 +122,7 @@ export const MISSIONS = [
     dailyNote: (p) => `depo %${Math.round(p.fuel * 100)} dolu`,
   },
   {
-    id: 'tr-refakat', title: 'Refakat', aircraft: 'f16', livery: 'gri', minutes: 3, level: 2, teaches: 'Kolda uçmak',
+    id: 'tr-refakat', title: 'Refakat', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 3, level: 2, teaches: 'Kolda uçmak',
     brief: 'Yolcu uçağı sahilden güneye uçuyor. Kol arkadaşın sağında, senin yerin solu. Yanında {t} saniye kal: gazı az az oynat, küçük düzelt. Sonra kanat sallayıp ayrıl.',
     goal: 'Yolcu uçağının solunda {t} saniye uç.',
     params: { hdg: 205, turn: -30, t: 50, alt: 4300 },
@@ -146,7 +146,7 @@ export const MISSIONS = [
     dailyNote: (p) => `yarı yolda ${p.turn < 0 ? 'sola' : 'sağa'} dönecek`,
   },
   {
-    id: 'tr-nobet', title: 'Nöbet', aircraft: 'f16', livery: 'gri', minutes: 5, level: 2, teaches: 'Ne çıkarsa ona hazır olmak',
+    id: 'tr-nobet', title: 'Nöbet', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Ne çıkarsa ona hazır olmak',
     brief: '{us} meydanında nöbettesin, motor çalışıyor. Alarm ne zaman çalar, karşına kim çıkar, belli değil. Her nöbet başka: bazen de hiçbir şey çıkmaz.',
     goal: 'Alarm çalınca kalk ve olayı çöz.',
     params: { seed: 0 },
