@@ -21,7 +21,6 @@ WEB = WS_BOW + 0.038                       # the face of the arch that looks aft
 C0 = G.CANOPY_S0 - DS                      # front edge of the canopy frame
 C1 = G.CK_S1 - DS - 0.008                  # its end at the sill
 KNEE = 0.060                               # the wall bends this high above the consoles
-WALL_S = (4.985, 6.13)
 
 
 def along(P, step, start=0.0):
@@ -274,7 +273,8 @@ def side_wall(left):
         # chart case: canvas pocket on a frame, two folded charts
         md.add(patch(d + gap, e - gap, 0.02, 0.96, 0.004, RAIL, 0.010, 0.0012))
         for k, up in enumerate((-0.004, -0.010, 0.000)):                         # only their upper edges stand out of the pocket
-            md.add(rounded_box(wall((d + e) / 2 + 0.010 * k - 0.01, 0.22, 0.0085 + 0.0045 * k) + [0, 0, up], (0.205 - 0.015 * k, 0.0025, 0.080), 0.0012, 0.0006), OLIVE if k == 1 else LEATHER)
+            s = (d + e) / 2 + 0.010 * k - 0.01
+            md.add(block(wall(s, 0.22, 0.0070 + 0.0045 * k) + [0, 0, up], wall_n(s), (0.205 - 0.015 * k, 0.080, 0.0025), 0.0012, 0.0006), OLIVE if k == 1 else LEATHER)
         md.add(quilt_flat(d + 0.020, e - 0.020, 0.24, 0.95, 0.030))
     else:
         # junction box with a ribbed cooling grille and three connectors
@@ -393,11 +393,16 @@ def bulkhead():
     top = float(canopy_section(at(2.45), n=40, inset=0.016)[:, 2].max()) - 0.002
     low = sill(at(1.95))[1] - 0.05
     Z = np.r_[np.linspace(low, top - 0.05, 9), top - 0.026, top - 0.010, top]
-    md.add(toward(G.grid([[(at(z), w * half(z), z) for w in np.linspace(-1, 1, 9)] for z in Z])), DARK)
+    md.add(toward(G.grid([[(at(z), w * half(z), z) for w in np.linspace(-1, 1, 9)] for z in Z])), RAIL)
     for z in (low + 0.12, low + 0.30):                                                        # stiffeners across, a rib up each side
         md.add(block((at(z) - 0.004, 0, z), (-1, 0, 0.176), (0.030, 2 * half(z) - 0.03, 0.012), 0.004, 0.003), DARK)
     for sd in (-1, 1):
-        md.add(rounded_box((6.115 - DS, sd * 0.298, 2.088 - DZ), (0.150, 0.066, 0.066), 0.020, 0.010), DARK)           # over the end of the hinge arm
+        # rubber boot over the end of the hinge arm, clamped to the wall
+        z = 2.088 - DZ
+        foot = np.array([at(z) + 0.008, sd * 0.298, z])
+        folds = [(0.020 + 0.0075 * i, 0.0385 if i % 2 else 0.0330) for i in range(18)]
+        md.add(G.revolve([(0, 0.0400), *folds, (0.155, 0.0325), (0.170, 0.0270), (0.180, 0.0170), (0.184, 0.0040)], foot, axis=(-1, 0, 0), n=16), RUBBER)
+        md.add(G.revolve([(0.0095, 0.0385), (0.0100, 0.0425), (0.0190, 0.0425), (0.0195, 0.0385)], foot, axis=(-1, 0, 0), n=16), METAL)
         for z in np.arange(low + 0.03, top - 0.14, 0.055):
             md.add(screw((at(z) - 0.0005, sd * (half(z) - 0.017), z), (-1, 0, 0.176), 0.0036))
     return md

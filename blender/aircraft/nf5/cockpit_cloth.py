@@ -191,7 +191,7 @@ class Limb:
 
     def seam(self, piece, path, colour, r=0.0013, lift=None, steps=None, sides=4):
         """Sewn line through (angle, y) points. Without `lift` it lies on the drawn faces of the cloth: a point at every edge
-        it crosses. With `lift` it runs that far above the round surface (on pockets)."""
+        it crosses. With `lift` it runs that far above the round surface (on pockets); lift(angle, y) may give it by place."""
         path = np.asarray(path, float)
         if lift is None:
             P, y0, y1 = self.net
@@ -213,23 +213,27 @@ class Limb:
         d = np.r_[0, np.cumsum(np.hypot(np.diff(path[:, 0]) * 0.06, np.diff(path[:, 1])))]
         n = steps or max(3, int(d[-1] / 0.0095) + 1)
         u = np.linspace(0, d[-1], n)
-        piece.cord(self.at(np.interp(u, d, path[:, 0]), np.interp(u, d, path[:, 1]), lift + 0.0014), r, colour, sides)      # clear of the cloth's facets
+        a, y = np.interp(u, d, path[:, 0]), np.interp(u, d, path[:, 1])
+        piece.cord(self.at(a, y, (lift(a, y) if callable(lift) else lift) + 0.0014), r, colour, sides)                      # clear of the cloth's facets
 
     def patch(self, piece, a0, a1, y0, y1, lift, colour, na=7, ny=9, puff=0.0, stitch=None):
         """Pocket, flap or patch: raised cloth with its edges turned down; stitch: colour of the line round the edge."""
+        def height(u, v):
+            return lift + puff * np.sqrt(np.clip(np.sin(math.pi * np.clip(u, 0, 1)) * np.sin(math.pi * np.clip(v, 0, 1)), 0, 1))
         us, vs = np.r_[0, 0.001, np.linspace(0.05, 0.95, na), 0.999, 1], np.r_[0, 0.001, np.linspace(0.04, 0.96, ny), 0.999, 1]
         P, C = np.zeros((len(vs), len(us), 3)), np.zeros((len(vs), len(us), 3))
         for j, v in enumerate(vs):
             for i, u in enumerate(us):
                 rim = i in (0, len(us) - 1) or j in (0, len(vs) - 1)
-                h = -0.0016 if rim else lift + puff * (math.sin(math.pi * u) * math.sin(math.pi * v)) ** 0.5
+                h = -0.0016 if rim else height(u, v) * (0.35 if 0.0011 > min(u, v) or 0.9989 < max(u, v) else 1.0)
                 P[j, i] = self.at(a0 + (a1 - a0) * u, y0 + (y1 - y0) * v, h)
-                C[j, i] = np.asarray(colour) * (0.35 if rim else 1.0 + 0.10 * math.sin(9 * u + 7 * v))
+                C[j, i] = np.asarray(colour) * (0.55 if rim else 1.0 + 0.10 * math.sin(9 * u + 7 * v))
         piece.grid(P, C, lambda c, k: (us[min(c, len(us) - 1)] * abs(a1 - a0) * 0.07, vs[k] * (y1 - y0)), flip=(a1 > a0) != (y1 > y0))
         if stitch is not None:
             q = 0.10
             loop = [(a0 + (a1 - a0) * u, y0 + (y1 - y0) * v) for u, v in ((q, q), (1 - q, q), (1 - q, 1 - q), (q, 1 - q), (q, q))]
             self.seam(piece, loop, stitch, 0.0009, lift + puff * 0.45)
+        return lambda a, y: height((np.asarray(a) - a0) / (a1 - a0), (np.asarray(y) - y0) / (y1 - y0))         # what lies on it: a zip
 
     def ring(self, piece, y0, y1, lift, colour, na=28, fold=False, rim=0.0012):
         """Strap or cuff all round."""

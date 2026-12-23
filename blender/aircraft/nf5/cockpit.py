@@ -11,14 +11,12 @@ import hashlib
 import os
 from pathlib import Path
 import math
-import time
 import numpy as np
 import bpy
 import bmesh
 
 import geom as G
 import bpyutil as U
-import util
 from geom import tube
 from cockpit_layout import (
     PANEL_Y,
@@ -39,8 +37,8 @@ from cockpit_layout import (
 )
 
 from cockpit_base import (
-    BEZEL, CG_S, CG_Z, CONSOLE, CONSOLE_S, CON_IN, CK_S0, CK_S1, CUSHION, DARK, DS, DZ, EYE, FITTINGS, FLOOR_Z, LEATHER, MATS, METAL,
-    OLIVE, OPTIC, PAD, PANEL, RAIL, RED, RUBBER, SEAT, TUB, WEBBING, WHITE, WS_BOW, YELLOW, block, canopy_section, open_view, rim, rot_sz,
+    BEZEL, CG_S, CG_Z, CONSOLE, CONSOLE_S, CON_IN, CK_S0, CK_S1, CUSHION, DARK, DS, DZ, EYE, FITTINGS, FLOOR_Z, LEATHER, METAL,
+    OLIVE, OPTIC, PAD, PANEL, RAIL, RED, RUBBER, SEAT, TUB, WEBBING, WHITE, YELLOW, block, open_view, rim, rot_sz,
     rounded_box, screw, sill, spots, toward,
 )
 import cockpit_frame as FR
@@ -788,8 +786,9 @@ def atlas_signature(obj):
     This also catches a changed smart-project layout between Blender releases."""
     h = hashlib.sha256()
     me = obj.data
-    for collection, field, width in ((me.uv_layers['UV1'].data, 'uv', 2), (me.vertices, 'co', 3)):
-        values = np.empty(len(collection) * width, np.float32)
+    for collection, field, width, kind in ((me.uv_layers['UV1'].data, 'uv', 2, np.float32), (me.vertices, 'co', 3, np.float32),
+                                           (me.polygons, 'material_index', 1, np.int32)):
+        values = np.empty(len(collection) * width, kind)
         collection.foreach_get(field, values)
         h.update(values.tobytes())
     for path in (

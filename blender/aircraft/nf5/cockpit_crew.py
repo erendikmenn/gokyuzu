@@ -187,22 +187,27 @@ def upper(side, L):
             p.cord([q[0], q[1]], 0.0042, colour, 8)
             p.cord([q[1], q[2]], 0.0024, STEEL, 6)
     else:
-        cloth.patch(p, a - 0.45, a + 0.45, 0.050, 0.170, 0.0030, np.array(RED) * 0.93, 7, 9, 0.0034, RED_SEAM)
-        zipper(p, cloth, [(a - 0.26, 0.062), (a + 0.12, 0.158)], 0.0062)
+        on = cloth.patch(p, a - 0.45, a + 0.45, 0.050, 0.170, 0.0030, np.array(RED) * 0.93, 7, 9, 0.0034, RED_SEAM)
+        zipper(p, cloth, [(a - 0.26, 0.062), (a + 0.12, 0.158)], on, 0.0021)
     return p
 
 
-def zipper(p, cloth, path, lift):
+def zipper(p, cloth, path, lift, r=0.0030):
+    """`lift` over the cut of the cloth, or the height of the pocket it is sewn on: lift(angle, y)."""
+    if callable(lift):
+        on, lift = lift, lambda a, y: on(a, y) + 0.0006
+    else:
+        flat, lift = lift, lambda a, y: flat
     (a0, y0), (a1, y1) = path
     n = max(8, int(math.hypot(y1 - y0, (a1 - a0) * 0.06) / 0.0040))
-    cloth.seam(p, path, BLACK, 0.0030, lift - 0.0014)
+    cloth.seam(p, path, BLACK, r, lambda a, y: lift(a, y) - 0.0014)
     for i in range(n):
         u = (i + 0.5) / n
         A = cloth.axes(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u)
-        p.tab(cloth.at(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u, lift + 0.0032, False), (0.0017, 0.0036), A, np.array(BRASS) * 0.42)
+        p.tab(cloth.at(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u, lift(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u) + r + 0.0002, False), (0.0017, 0.0036), A, np.array(BRASS) * 0.42)
     A = cloth.axes(a1, y1)
-    p.box(cloth.at(a1, y1, lift + 0.0030, False), (0.009, 0.0062, 0.0034), A, np.array(BRASS) * 0.55)
-    p.box(cloth.at(a1 + 0.02, y1 - 0.009, lift + 0.0036, False), (0.012, 0.0036, 0.0014), A, np.array(BRASS) * 0.40)
+    p.box(cloth.at(a1, y1, lift(a1, y1) + r, False), (0.009, 0.0062, 0.0034), A, np.array(BRASS) * 0.55)
+    p.box(cloth.at(a1 + 0.02, y1 - 0.009, lift(a1, y1) + r + 0.0006, False), (0.012, 0.0036, 0.0014), A, np.array(BRASS) * 0.40)
 
 
 def thigh(side, L):
@@ -418,7 +423,7 @@ def strap(p, cloth, path, half, lift):
 
 
 def glove(ob, grip):
-    """New colours for the kit's hand, seams on its back, knuckle pads and the wrist strap: a part of its own on the same control."""
+    """New colours for the kit's hand, seams on its back, knuckle pads and the wrist strap, joined to it."""
     me = ob.data
     paint = me.color_attributes['Color']
     c = np.empty(len(paint.data) * 4, np.float32)

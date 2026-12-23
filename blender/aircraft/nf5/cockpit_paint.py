@@ -131,7 +131,7 @@ def finish(mat, name, base, rough, metal, kind):
         bump = t.node('ShaderNodeBump', Strength=0.55, Distance=relief / 1000, Height=height, Normal=round_edge)
         normal = bump.outputs['Normal']
     t.put(shader.inputs['Normal'], normal)
-    # what the third pass reads: roughness in green, metalness in blue (glTF)
+    # what the last pass reads: roughness in green, metalness in blue (glTF)
     orm = t.node('ShaderNodeCombineColor', name='ck_orm')
     orm.inputs[0].default_value = 1.0
     t.put(orm.inputs[1], r)
@@ -273,7 +273,7 @@ def bake(obj, size=int(os.environ.get('CK_SIZE', 4096)), samples=48):
     lum = light[..., :3].mean(-1) * mask
     lb = _blur(lum, 2) / np.maximum(_blur(mask, 2), 1e-4)
     ref = float(np.percentile(lb[mask > 0.5], 96))
-    f = np.clip(0.24 + 0.88 * np.power(np.clip(lb / ref, 0, 4), 0.78), 0.24, 1.10)
+    f = np.clip(0.24 + 0.88 * np.power(np.clip(lb / ref, 0, 4), 0.78), 0.32, 1.10)           # the darkest corner keeps a third: black holes read as gaps
     out = np.clip(lin * (f * (0.66 + 0.34 * ao))[..., None], 0, None)
     # Paint that is grey for the eye becomes truly grey: ETC1S rounds each channel to 5 bits, and a slight tint comes back as
     # green and violet blotches.
