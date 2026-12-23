@@ -2,13 +2,19 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installDeckMask } from '../src/core/deck-mask.js';
-import { classifyDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../src/core/gpu-device.js';
+import { classifyDevice, hardwareD3D11, nearFirst, preferPairedPanels, preferCockpitFlush } from '../src/core/gpu-device.js';
 import { resolveQuality } from '../src/core/quality.js';
+
+// near first: every card, Intel's too; ?order=0 is the way back
+assert.ok(nearFirst());
+globalThis.location = { search: '?order=0' }; assert.ok(!nearFirst()); globalThis.location = { search: '?order=1' }; assert.ok(nearFirst()); delete globalThis.location;
+const intel = classifyDevice({ ua: 'Windows NT 10.0 Chrome/155.0', gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009BC4) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+assert.ok(hardwareD3D11(intel)); assert.ok(!preferCockpitFlush(intel)); assert.ok(!preferPairedPanels(intel, resolveQuality('high', intel), 'b737'));
 
 for (const gpu of ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0)',
                    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0)']) {
   const d = classifyDevice({ua:'Windows NT 10.0 Chrome/155.0',gpu});
-  assert.ok(preferDeckFirst(d));
+  assert.ok(hardwareD3D11(d));
   assert.equal(preferCockpitFlush(d), gpu.includes('GeForce'));
   assert.ok(!preferCockpitFlush({ ...d, tier: 'entry' }));
   for (const preset of ['low', 'medium', 'high', 'ultra']) {
@@ -21,7 +27,7 @@ for (const gpu of ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0
   }
   for (const opts of [{os:'mac'}, {kind:'phone'}, {kind:'tablet'}, {engine:'gecko'},
     {tier:'software'}, {gpu:''}, {gpu:gpu.replace('Direct3D11','Vulkan')}]) {
-    assert.ok(!preferDeckFirst({...d,...opts}));
+    assert.ok(!hardwareD3D11({...d,...opts}));
     assert.ok(!preferCockpitFlush({...d,...opts}));
   }
 }
@@ -39,6 +45,7 @@ function fixture(stencil) {
     parent.add(o);
     return o;
   }
+  const skin = mesh(root, 'skin'), rivets = mesh(root, 'rivets');   // (made before the interior, like the airframe of every aircraft)
   const panel = mesh(interior, 'panel'), glass = mesh(interior, 'visor', { transparent: true });
   const body = mesh(root, 'body'), house = mesh(city, 'house'), guest = mesh(scene, 'online');
   panel.renderOrder = 3;
@@ -49,7 +56,7 @@ function fixture(stencil) {
   let target = null, fail = false;
   const draws = [];
   function direct(cam, s, geometry, m, o) {
-    draws.push([o.name, o.renderOrder, m.stencilWrite, m.stencilRef, m.stencilWriteMask]);
+    draws.push([o.name, o.renderOrder, m.stencilWrite, m.stencilRef, m.stencilWriteMask, m.depthFunc]);
     if (fail && o === house) throw Error('simulated driver error');
   }
   const renderer = {
@@ -58,7 +65,7 @@ function fixture(stencil) {
     render(s, cam) {
       draws.length = 0;
       this.renderBufferDirect(shadow, s, panel.geometry, panel.material, panel, null);
-      for (const o of [panel, glass, house, body, guest]) this.renderBufferDirect(cam, s, o.geometry, o.material, o, null);
+      for (const o of [panel, glass, house, body, guest, skin, rivets]) this.renderBufferDirect(cam, s, o.geometry, o.material, o, null);
     },
   };
   const trace = installDeckMask(renderer, state, stencil);
@@ -66,7 +73,9 @@ function fixture(stencil) {
   const clean = () => {
     assert.equal(renderer.renderBufferDirect, direct);
     assert.equal(panel.renderOrder, 3);
-    for (const o of [panel, glass, house, body, guest]) {
+    for (const o of [panel, glass, house, body, guest, skin, rivets]) {
+      assert.equal(o.material.depthFunc, THREE.LessEqualDepth);
+      if (o !== panel) assert.equal(o.renderOrder, 0);
       assert.equal(o.material.stencilWrite, false);
       assert.equal(o.material.stencilRef, 0);
       assert.equal(o.material.stencilWriteMask, 255);
@@ -76,15 +85,27 @@ function fixture(stencil) {
   };
   if (stencil) {
     const rows = draw();
-    assert.deepEqual(rows.filter(r => r[2]), [['panel', -2045, true, 1, 1], ['house', 0, true, 0, 0]]);
+    assert.deepEqual(rows.filter(r => r[2]).map(r => r.slice(0, 5)), [['panel', -2045, true, 1, 1], ['house', 0, true, 0, 0]]);
     assert.equal(rows.find(r => r[0] === 'panel')[1] - rows.find(r => r[0] === 'body')[1], 3, 'preserve the deck and shell draw order');
-    assert.deepEqual(rows[2], ['visor', 0, false, 0, 255], 'transparent order stays unchanged');
+    assert.deepEqual(rows[2].slice(0, 5), ['visor', 0, false, 0, 255], 'transparent order stays unchanged');
     assert.equal(rows[0][2], false, 'shadow draw must remain unmasked');
     assert.deepEqual([trace.written, trace.tested], [1, 1]);
   } else {
     const rows = draw();
-    assert.equal(rows[1][1], -2045);
+    const at = (n) => rows.slice(1).find(r => r[0] === n);
+    assert.equal(at('panel')[1], 3 - 4096);
     assert.ok(rows.every(r => !r[2]), 'sort-only mode leaves the stencil alone');
+    // Drawn in the opposite order and only where nearer, the parts keep the pixels at equal depth they had before: the last of
+    // skin, rivets, panel, body in three's order (material number) wins.
+    const LE = THREE.LessEqualDepth, before = [['skin', LE], ['rivets', LE], ['panel', LE], ['body', LE]];
+    const now = ['skin', 'rivets', 'panel', 'body'].map(at).sort((a, b) => a[1] - b[1]).map(r => [r[0], r[5]]);
+    const winner = (list) => { let top = null; for (const [n, f] of list) if (!top || f === LE) top = n; return top; };
+    for (const some of [['skin', 'panel'], ['skin', 'rivets'], ['rivets', 'panel'], ['panel', 'body'], ['skin', 'body'], ['skin', 'rivets', 'panel'], ['skin', 'rivets', 'panel', 'body']]) {
+      const only = (l) => winner(l.filter(([n]) => some.includes(n)));
+      assert.equal(only(now), only(before), 'equal depth: ' + some);
+    }
+    assert.deepEqual(now.map(r => r[0]), ['panel', 'rivets', 'skin', 'body'], 'the interior hides the airframe');
+    assert.deepEqual(at('visor').slice(0, 2), ['visor', 0]);
   }
   clean();
   fail = true;
@@ -94,9 +115,14 @@ function fixture(stencil) {
   trace.enabled = false;
   const base = draw();
   trace.enabled = true;
-  for (const [owner, field, v] of [[state.cameraRig, 'view', 'exterior'], [state.rig, 'cockpitReady', false],
-    [interior, 'visible', false], [state.view, 'crashed', true],
-    [state.view, 'onGround', true], [state.view, 'agl', 12]]) {
+  const outside = [[state.cameraRig, 'view', 'exterior'], [state.rig, 'cockpitReady', false], [interior, 'visible', false]];
+  if (!stencil) for (const [owner, field, v] of outside) {   // the whole aircraft first, its parts in three's own order
+    const prev = owner[field]; owner[field] = v; draw();
+    for (const [n, k] of [['skin', -2048], ['panel', 3 - 2048], ['body', -2048], ['house', 0], ['visor', 0]]) assert.equal(draws.slice(1).find(d => d[0] === n)[1], k, field + ': ' + n);
+    assert.ok(draws.every(d => d[5] === THREE.LessEqualDepth));
+    owner[field] = prev; clean();
+  }
+  for (const [owner, field, v] of [...(stencil ? [...outside, [state.view, 'onGround', true], [state.view, 'agl', 12]] : []), [state.view, 'crashed', true]]) {
     const prev = owner[field];
     owner[field] = v;
     assert.deepEqual(draw(), base, 'bypass for ' + field + '=' + v);
@@ -110,7 +136,7 @@ function fixture(stencil) {
     assert.notDeepEqual(draw(), base, id);
     clean();
   }
-  // a part that joined the aircraft while another view was shown is in the list again on the way back into the cockpit
+  // a part that joined the aircraft while another view was shown is in the list on the way back into the cockpit, and one that joins in the cockpit soon after
   const late = mesh(interior, 'late'), seen = [];
   const onRender = renderer.renderBufferDirect;
   state.cameraRig.view = 'exterior'; draw();
@@ -118,8 +144,13 @@ function fixture(stencil) {
   renderer.renderBufferDirect = function (cam, s, geometry, m, o) { seen.push(late.renderOrder); return onRender.apply(this, arguments); };
   draw();
   renderer.renderBufferDirect = onRender;
-  assert.ok(seen.includes(-2048), 'a part added later is drawn first as well');
+  assert.ok(seen.includes(stencil ? -2048 : -4096), 'a part added later is drawn first as well');
   assert.equal(late.renderOrder, 0);
+  const later = mesh(interior, 'later'); let n = 0, k = 0;
+  renderer.renderBufferDirect = function (cam, s, geometry, m, o) { k = later.renderOrder; return onRender.apply(this, arguments); };
+  while (!k && n < 200) { draw(); n++; }
+  renderer.renderBufferDirect = onRender;
+  assert.ok(k < 0 && n > 1 && n < 100, 'listed again within 100 frames');
 }
 
 fixture(true);

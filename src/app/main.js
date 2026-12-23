@@ -38,7 +38,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, probeGpu, preferDeckFirst, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11 } from '../core/gpu-device.js';
+import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
 import { installFloatDepthTarget } from '../core/float-depth-target.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
@@ -478,9 +478,9 @@ const PLAY_DELAY_WEBKIT = 3;
  */
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const def = await loadAircraftDefinition(id);
-  // A measured desktop fast path. No stencil attachment, no extra draw, no
+  // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it.
-  if (rendererKind === 'webgl' && maskMode === null && preferDeckFirst(detectDevice())) {
+  if (rendererKind === 'webgl' && maskMode === null && nearFirst() && hardwareD3D11(detectDevice())) {
     import('../core/deck-mask.js').then(({installDeckMask}) => {
       if (!state.deckMask && !state.halted) state.deckMask = installDeckMask(renderer, state, false);
     }).catch(() => {});   // an optional optimisation, normal draw order still works
@@ -500,7 +500,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
     let deck = null;
     if (def.category === 'airliner' && def.model.cockpitUrl && !quality.lazyCockpit &&
         quality.deviceClass === 'desktop' && !backend.isNode && !navigator.connection?.saveData &&
-        preferDeckFirst(detectDevice())) {
+        hardwareD3D11(detectDevice())) {
       deck = loader.loadGLTF(def.model.cockpitUrl);
       deck.catch(() => {});  // setupCockpit owns the error and retry, even if it failed before the body arrived
     }
@@ -707,7 +707,7 @@ function setupCockpit(def, firstLoad = null) {
       // The first T can beat every idle callback on D3D11. While the loading
       // screen is still compiling, use its existing one-upload-per-frame queue.
       // A later download must not miss the queue's final drain or hold up play.
-      if (airliner && !state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
+      if (airliner && !state.readyAt && cameraRig.view !== 'cockpit' && hardwareD3D11(detectDevice())) {
         const atlases = texturesIn(g.scene);
         if (state.warming !== 'render' && !document.hidden && params.get('prewarm') !== '0') state.texQueue.push(...atlases);
         else {
@@ -930,7 +930,7 @@ function compileInScene(obj) {
 // the player presses T. This is also needed on a stand-in's replacement rig.
 function compileAircraftViews(rig, compile) {
   const glass = rig?.innerGlass?.warm((mesh) => renderer.compileAsync(mesh, camera, scene));
-  const all = rig?.compileBothGlassSides && rendererKind === 'webgl' && preferDeckFirst(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
+  const all = rig?.compileBothGlassSides && rendererKind === 'webgl' && hardwareD3D11(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
   return glass ? Promise.all([all, glass]) : all;
 }
 /** The canopy from inside, on the presets with plainGlass (src/aircraft/inner-glass.js). */

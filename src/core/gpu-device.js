@@ -80,12 +80,11 @@ export function probeGpu() {
 /** GPU renderer string from the shared probe context. */
 export function probeGpuName() { return probeGpu().gpu; }
 
-// D3D11 on Windows was measured on both Radeon integrated graphics and a
-// GeForce laptop GPU. Other paths keep their normal opaque ordering.
-export function preferDeckFirst(d) {
-  return d.kind === 'desktop' && d.os === 'windows' && d.engine === 'blink' &&
-    d.tier !== 'software' && /ANGLE.*(GeForce|Radeon).*Direct3D11/i.test(d.gpu);
-}
+/**
+ * Draw what is near first, the ground and the sky last (environment-atmosphere.js, deck-mask.js)? Everywhere: less is shaded, whoever made the
+ * card. ?order=0: the order before 23 December 2026. (A family that players' records show slower with it is left out here.)
+ */
+export function nearFirst() { return typeof location === 'undefined' || new URLSearchParams(location.search).get('order') !== '0'; }
 
 /** Reversed z in a float depth buffer (float-depth-target.js) instead of log depth? Log depth writes gl_FragDepth, and a card
  *  that draws triangle by triangle then shades every hidden pixel too. Measured on Windows (Radeon, GeForce) and an M4;
@@ -104,17 +103,20 @@ export function hardwareD3D11(d) {
     d.tier !== 'software' && /ANGLE.*Direct3D11/i.test(d.gpu);
 }
 
-// Submit the completed airliner view before Chromium composites the frame.
-// Measured on GeForce D3D11. Integrated GPUs use the browser's default.
+// The two rules below name card families because each was measured to help on one only (GeForce laptop; Radeon integrated).
+// Everything that helped on both is for every card on D3D11, Intel's included: hardwareD3D11.
+
+// Submit the completed airliner view before Chromium composites the frame. Measured on GeForce, with log depth (main.js asks
+// only then; reversed depth is the normal case). Integrated GPUs use the browser's default.
 export function preferCockpitFlush(d) {
-  return d.tier === 'discrete' && preferDeckFirst(d) && /GeForce/i.test(d.gpu);
+  return d.tier === 'discrete' && hardwareD3D11(d) && /GeForce/i.test(d.gpu);
 }
 
-// Pairing recovers several refreshes on the six-panel 737. On the A320
-// and the automatic low preset it could increase first-entry frame gaps.
+// Pairing recovers several refreshes on the six-panel 737 (Radeon integrated). On the A320 and the automatic low preset it
+// could increase first-entry frame gaps, so it isn't given to a family nobody measured.
 export function preferPairedPanels(d, quality, aircraft) {
   return aircraft === 'b737' && quality.id === 'high' &&
-    quality.deviceClass === 'integrated' && preferDeckFirst(d);
+    quality.deviceClass === 'integrated' && hardwareD3D11(d) && /GeForce|Radeon/i.test(d.gpu);
 }
 
 /**

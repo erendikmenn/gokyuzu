@@ -171,7 +171,7 @@ ${NIGHT_SKY_DITHER}
   if (look.enabled) skyMat.defines = grade ? { SF_DAY_AIR: 1 } : { SF_DAYLIGHT: 1 };
   // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded: a key of its own)
   if (grade) { skyMat.userData.dayAir = true; skyMat.userData.nodeKey = 'sf-sky'; skyMat.customProgramCacheKey = () => 'sf-sky-day'; }
-  // (GROUND_ORDER, environment-atmosphere.js. The node path keeps the sky first: its port writes the dome's own depth)
+  // (last of the opaque parts: GROUND_ORDER, environment-atmosphere.js. The node path keeps the sky first: its port writes the dome's own depth)
   if (!renderer.isWebGPURenderer) skyMat.defines = { ...skyMat.defines, SF_SKY_FAR: 1 };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';

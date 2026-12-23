@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { glintGLSL } from './sea.js';
-import { groundDepth } from './environment-atmosphere.js';
+import { groundDepth, groundPass } from './environment-atmosphere.js';
 import { patchTerrainFragment } from './mapexp.js';
 import { farGround } from './terrain-far.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
@@ -408,7 +408,7 @@ export function depthInTwo(frag) {
 export function createTerrainMaterial(shared, tile, batch = null) {
   const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
   const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : terrainMaterialState.ocean;
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff });
+  const m = groundPass(new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff }));
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
   if (shared.uShoreBox) m.defines.SF_SHORE_INSET = 1;

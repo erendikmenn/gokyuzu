@@ -38,8 +38,9 @@ const far = ring({ ...seaLook(DAY_GRADE), uWaterOcean: shared.uWaterOcean });
 assert.equal(far.userData.uniforms.uWaterOcean, shared.uWaterOcean, 'the far ring takes the tiles\' colour');
 assert.ok(compile(far).includes('uWaterOcean, hzOcean') && !compile(ring(null)).includes('uWaterOcean'));
 for (const m of [now, far]) assert.ok(compile(m).includes(`/ ${GLINT_FAR.toFixed(1)}, 4.0`), 'the sun\'s mirror image fades with distance'); assert.ok(!compile(old).includes('reflectedLight.directSpecular *='));
-// WebGL: ground, sky, everything else; the ground's depth never reaches the sky's (the far plane), or the horizon's edge pixels are lost
-assert.ok(GROUND_ORDER < SKY_ORDER && SKY_ORDER < -10, 'before the airports\' ground (-10 and up)');
+// WebGL: everything that stands on the ground, the ground (only where it is nearer), the sky; the ground's depth never reaches the sky's (the far plane), or the horizon's edge pixels are lost
+assert.ok(GROUND_ORDER < SKY_ORDER && GROUND_ORDER > 100, 'after every other opaque part (render orders up to 21)');
+for (const m of [old, now, far, ring(null)]) assert.equal(m.depthFunc, THREE.LessDepth, 'at equal depth the ground gives way');
 for (const m of [old, now, far, ring(null)]) assert.match(compile(m), /#include <logdepthbuf_fragment>\s+#ifdef USE_LOGARITHMIC_DEPTH_BUFFER\s+gl_FragDepth = min\(gl_FragDepth, 0\.9999998\);/);
 const src = (f) => fs.readFileSync(new URL('../src/world-sf/' + f, import.meta.url), 'utf8');
 assert.match(src('environment.js'), /dome\.renderOrder = SKY_ORDER;/); assert.match(src('environment.js'), /if \(!renderer\.isWebGPURenderer\) skyMat\.defines = \{ \.\.\.skyMat\.defines, SF_SKY_FAR: 1 \};/);

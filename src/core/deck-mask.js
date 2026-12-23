@@ -1,8 +1,10 @@
-// WebGL draw order for the cockpit view: the player's own aircraft first, the world behind it is then not shaded (three
-// orders opaque objects by material, so the cockpit came last, over a finished city). Use the actual opaque interior
-// as an occluder. A fixed screen rectangle would be wrong when looking down,
-// leaning, zooming or rotating the phone. No extra geometry or depth pass.
-import { AlwaysStencilFunc, EqualStencilFunc, KeepStencilOp, ReplaceStencilOp } from 'three';
+// WebGL draw order of the player's own aircraft, for cards that test depth before they shade: the aircraft before the world, and
+// in the cockpit the interior before the airframe (three orders opaque objects by material, so the skin of the nose, a third of
+// the picture, was shaded first and then covered by the panels: 1 % of it can be seen). The actual opaque interior is the
+// occluder. A fixed screen rectangle would be wrong when looking down, leaning, zooming or rotating the phone. No extra
+// geometry or depth pass. The picture stays the same: at equal depth the last part drawn used to win, so the parts that now
+// come after the interior are drawn in the opposite order and only where they are nearer.
+import { AlwaysStencilFunc, EqualStencilFunc, KeepStencilOp, LessDepth, LessEqualDepth, ReplaceStencilOp } from 'three';
 
 const opaque = m => m && m.visible && !m.transparent && !m.transmission &&
   m.depthWrite && m.depthTest && m.colorWrite && !m.stencilWrite;
@@ -15,15 +17,15 @@ function scenery(object, scene) {
   return root.name === 'sf-sky-dome' || root.name === 'sf-terrain' || root.name === 'city';
 }
 
-/** ?deckmask=order forces opaque aircraft before the sky (order -1000).
+/** ?deckmask=order forces this order everywhere.
  * ?deckmask=0 bypasses the automatic Windows path. ?deckmask=1 additionally
  * tests the stencil of the normal MSAA canvas for controlled comparisons.
  * The reversed-depth target has no stencil attachment. It can still sort. */
 export function installDeckMask(renderer, state, stencil) {
   const stats = { enabled: true, stencil, active: false, written: 0, tested: 0 };
   const render = renderer.render;
-  const aircraft = [], moved = [];
-  let root, deck, members, direct, seen = false;
+  const aircraft = [], moved = [], stricter = [];
+  let root, deck, members, direct, wasInside = false, age = 0;
 
   function maskedDraw(camera, scene, geometry, m, object, group) {
     if (camera !== state.camera || scene !== state.scene || m.stencilWrite || !m.depthTest || m.transparent)
@@ -53,30 +55,39 @@ export function installDeckMask(renderer, state, stencil) {
   renderer.render = function (scene, camera) {
     if (moved.length || scene !== state.scene || camera !== state.camera || renderer.getRenderTarget())
       return render.call(this, scene, camera);
-    const again = seen;   // (the frame before was drawn this way: the lists still hold)
-    seen = stats.active = false;
+    stats.active = false;
     stats.written = stats.tested = 0;
     const { view, rig, cameraRig } = state;
-    if (!again || root !== rig?.object) { root = deck = members = null; aircraft.length = 0; }
-    if (!stats.enabled || cameraRig?.view !== 'cockpit' || !rig?.cockpitReady || view?.crashed ||
-        view?.onGround || !(view?.agl > 30)) return render.call(this, scene, camera);
+    if (!stats.enabled || !rig?.object || view?.crashed) return render.call(this, scene, camera);
+    const inCockpit = cameraRig?.view === 'cockpit' && !!rig.cockpitReady;
+    if (stencil && !(inCockpit && !view?.onGround && view?.agl > 30)) { root = null; return render.call(this, scene, camera); }
 
-    if (root !== rig.object) {
-      root = rig.object;
+    // the parts are listed again now and then: some join later (the cockpit, a display, a pod)
+    if (root !== rig.object || inCockpit !== wasInside || ++age > 90) {
+      root = rig.object; wasInside = inCockpit; age = 0; aircraft.length = 0;
       deck = root.getObjectByName('interior');
       members = new Set();
       root.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) aircraft.push(o); });
       deck?.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) members.add(o); });
     }
-    if (deck?.visible === false || (stencil && !members.size)) return render.call(this, scene, camera);
+    const inside = inCockpit && members.size > 0 && deck.visible;
+    if (stencil && !inside) return render.call(this, scene, camera);
 
-    seen = stats.active = true;
-    // Move all opaque parts together. Changing the relative order of the
-    // shell and deck changes equal-depth pixels at the window edges on 737.
-    // Only the interior writes the mask. Transparent order stays intact.
+    stats.active = true;
+    // The interior in its own order, then the rest. A part of the airframe that three draws before the whole interior (lower
+    // material number) gives way to it at equal depth: the window edges of the 737 have such pixels. Transparent order stays.
+    let first = Infinity;
+    if (inside) for (const o of members) if (o.visible && opaque(o.material)) first = Math.min(first, o.material.id);
     for (const o of aircraft) if (o.visible && opaque(o.material)) {
+      const m = o.material;
       moved.push(o, o.renderOrder);
+      if (!inside || stencil) { o.renderOrder -= 2048; continue; }
+      if (members.has(o)) { o.renderOrder -= 4096; continue; }
       o.renderOrder -= 2048;
+      if (m.id < first && (m.depthFunc === LessEqualDepth || stricter.includes(m))) {
+        o.renderOrder -= m.id / 65536;
+        if (m.depthFunc === LessEqualDepth) { m.depthFunc = LessDepth; stricter.push(m); }
+      }
     }
     if (stencil) {
       direct = renderer.renderBufferDirect;
@@ -87,7 +98,8 @@ export function installDeckMask(renderer, state, stencil) {
     } finally {
       if (stencil) { renderer.renderBufferDirect = direct; direct = null; }
       for (let i = 0; i < moved.length; i += 2) moved[i].renderOrder = moved[i + 1];
-      moved.length = 0;
+      for (const m of stricter) m.depthFunc = LessEqualDepth;
+      moved.length = stricter.length = 0;
     }
   };
   return stats;

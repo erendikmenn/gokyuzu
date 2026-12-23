@@ -22,7 +22,7 @@ const DEF = { r0: 260, r1: 1900, rShrub: 650, tileRadius: 2300, maxPerSpecies: 4
 /** The runtime changes every tree material gets (also used for the shader pre-warm stand-ins, world index.js). */
 export function prepareTreeMaterial(mat, geo) {
   mat.vertexColors = !!geo.getAttribute('color');
-  if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
+  if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.depthWrite = true; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }   // (the file calls the leaf cards see-through: without their depth, whatever is drawn later paints over them)
   return mat;
 }
 
