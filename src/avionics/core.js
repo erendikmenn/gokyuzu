@@ -2,6 +2,8 @@
 // Every display draws in a fixed *virtual* coordinate system (e.g. 1000×1000) that is scaled to the canvas size,
 // so layouts are resolution independent and text is rasterised crisply at the real canvas resolution.
 
+import { uploadContext } from '../core/canvas-upload.js';
+
 export const KT = 1.943844;      // m/s → knots
 export const FT = 3.28084;       // m → feet
 export const FPM = 196.8504;     // m/s → ft/min
@@ -229,7 +231,7 @@ export function makeCanvas(w, h) {
 export class Layer {
   constructor(w, h, vw, vh, draw) {
     this.canvas = makeCanvas(w, h);
-    this.g = this.canvas.getContext('2d');
+    this.g = uploadContext(this.canvas);
     this.sx = w / vw; this.sy = h / vh; this.draw = draw; this.epoch = -1;
   }
   blit(g) {
