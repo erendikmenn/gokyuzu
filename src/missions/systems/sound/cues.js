@@ -9,17 +9,19 @@ const beside = (at) => ({ x: at.x - 45, y: at.y + 1, z: at.z + 30 });
 
 /** The warning receiver: what the loop 'rwr-track' (0 / 1) sounds like. */
 export function createRwr(p) {
-  let track = false, quiet = 9;
+  let track = false, quiet = 9, hum = 0;
+  const buzz = (k) => { if (k !== hum) { hum = k; p.loop('rwr-buzz', k, HERE); } };
   return {
     /** A new emitter has been announced (rwr-new): its lock a moment later does not say so twice. */
     announced() { quiet = 0; },
     track(k) {
       const on = k > 0;
       if (on && !track && quiet > RWR.sec) { p.shot('rwr-new', HERE, 1, 1); quiet = 0; }
-      track = on; p.loop('rwr-buzz', on ? 1 : 0, HERE);
+      track = on; buzz(on ? 1 : 0);
     },
-    step(dt) { quiet += dt; },
-    reset() { track = false; quiet = 9; },
+    /** still: something more urgent speaks */
+    step(dt, still = false) { quiet += dt; buzz(track && !still ? 1 : 0); },
+    reset() { track = false; quiet = 9; hum = 0; },
   };
 }
 
@@ -55,6 +57,8 @@ export function createSirens(p, { phone = false } = {}) {
     bell(at, sec = 1.1) { if (bell) p.loop('bell', 0, bell); bell = at; ring = Math.max(ring, sec + (on ? t : 0)); if (!on) { on = true; t = 0; } },
     alarm(k, at) {
       if (k > 0 && !wave) { set.push({ id: 'siren', key: 'siren', place: at, from: t, held: 1e9, rate: 1 }); wave = 1; if (!on) { on = true; t = 0; set[set.length - 1].from = 0; } }
+      // (wanted again while it runs down: up again from the speed it still has)
+      if (k > 0 && wave) for (const s of set) if (s.id === 'siren' && s.held < 1e9) { const v = Math.min(0.99, sirenSpeed(t - s.from, s.held)); s.from = t + 1.25 * Math.log(1 - v); s.held = 1e9; }
       if (k > 0) vol = k; else if (wave) for (const s of set) if (s.held === 1e9) s.held = t - s.from;
     },
     city(at, sec = 60) {
