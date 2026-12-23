@@ -13,8 +13,10 @@
 //   3. optional (setCascades(1), no preset uses it): a real single cascade, only the near one with exactly today's split
 //      (~130 m on a 500 m range, same texel size for the aircraft) in a 1×1 atlas: half the memory and half the caster
 //      pass, but the shadows of lamps / buildings at 130–500 m disappear (a visible change on tablets).
+//   4. the shader's matrices are for places seen from the camera (near-shadows.js): exact far from the middle of the map too.
 // ?shadowfar=1 renders the far cascade every frame again (A/B), ?shadowcolor=1 keeps the colour attachment.
 import * as THREE from 'three';
+import { nearShadows, fromCamera } from '../core/near-shadows.js';
 
 const CUT_TURN = THREE.MathUtils.degToRad(12), CUT_MOVE = 25;   // (inside caster-batch.js WIDER and SLACK)
 /** Has the camera turned or moved farther since (position, quaternion) than a kept far cascade allows for? */
@@ -37,10 +39,12 @@ export function createShadowEconomy(renderer, sun) {
 
   // Inside the shadow pass the cascades to draw; everywhere else (WebGLLights fills the shader's two cascade matrices /
   // ranges from this count) always both. A pass that drew every cascade makes the far one reusable.
-  let inPass = false;
+  let inPass = false, view = null;   // (view: the camera of this render(); three asks for the matrices after the shadow pass)
   shadow.getViewportCount = () => (inPass && (cascades === 1 || skipFar) ? 1 : origCount());
   const sm = renderer.shadowMap, smRender = sm.render;   // (WebGLShadowMap.render is looked up on every frame)
+  if (nearShadows) shadow.getMatrix = (i = 0) => (view ? fromCamera(shadow._matrices[i], view, i) : shadow._matrices[i]);
   sm.render = function (...a) {
+    view = a[2] || null;
     const runs = sm.enabled && (sm.autoUpdate || sm.needsUpdate) && sun.castShadow;
     inPass = true;
     try { return smRender.apply(this, a); } finally {
