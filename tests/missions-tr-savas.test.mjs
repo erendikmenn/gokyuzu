@@ -3,7 +3,8 @@
 // late, pulls less than the aircraft can; it shares no code with the pilots it meets. Prints the win rates.
 // Then every mission is flown from start to end, on many days, through its own system and objectives.
 // Run: node tests/missions-tr-savas.test.mjs [--n 100] [--part tek|cift|gorev]   (the parts do not need each other)
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
+import { setContacts, ownContacts, traffic } from '../src/avionics/nav.js';
 import { createAir } from '../src/missions/systems/air/index.js';
 import { createEncounter, HOLD } from '../src/missions/systems/combat/encounter.js';
 import { fighter, LEVELS } from '../src/missions/systems/combat/fighters.js';
@@ -16,6 +17,7 @@ import { buildMission, useRunways } from '../src/missions/tr/catalog.js';
 import { createCombat, objectives as TYPES } from '../src/missions/systems/combat/index.js';
 import { createObjective } from '../src/missions/objectives.js';
 import { Craft } from '../src/missions/systems/air/craft.js';
+import { PAINTS, paintOf } from '../src/missions/systems/air/fleet.js';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i < 0 ? null : process.argv[i + 1]; };
 const N = Number(arg('--n')) || 40, PART = arg('--part');
@@ -24,15 +26,18 @@ const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? '
 const pct = (v) => `%${Math.round(v * 100)}`;
 
 // ---- a person at the stick ----
-const HANDS = {
-  acemi: { late: 1.1, g: 5, wander: 7, looks: 3, kt: 420 },      // first flights: gentle, slow to notice who is behind
-  normal: { late: 0.7, g: 6.5, wander: 4, looks: 1.6, kt: 430 },
-  usta: { late: 0.4, g: 8, wander: 2, looks: 0.8, kt: 450 },
+export const HANDS = {
+  acemi: { late: 1.4, g: 4.7, wander: 11, looks: 3, kt: 420, slip: 14, lapse: 2 },      // first flights: gentle, slow to notice who is behind
+  normal: { late: 0.9, g: 5.6, wander: 7, looks: 1.6, kt: 430, slip: 18, lapse: 1.7 },
+  usta: { late: 0.4, g: 7.6, wander: 2.5, looks: 0.8, kt: 450, slip: 40, lapse: 0.8 },
 };
 /** Nobody at the stick: straight on, level, round and round inside the area. */
 const idle = (unit, enc) => (c) => { const w = c.want; w.x = null; w.alt = 5000; w.kt = 400; w.g = 2; w.hdg = enc.margin(c) < 8000 ? Math.atan2(enc.area.x - c.pos.x, -(enc.area.z - c.pos.z)) / DEG : w.hdg; };
-function person(unit, enc, H, r) {
-  const d = new Vector3(), past = new Vector3(), G = {}; let tgt = null, t = 0, back = 0, ph = r() * 6;
+/** No two people of the same experience fly alike: his own pull, reaction, aim and attention, around those of his kind. */
+function someone(H, r) { const k = (x) => 1 + x * (2 * r() - 1); return { ...H, g: H.g * k(0.14), late: H.late * k(0.35), wander: H.wander * k(0.35), slip: H.slip * k(0.35), lapse: H.lapse * k(0.35) }; }
+function person(unit, enc, kind, r) {
+  const H = someone(kind, r);
+  const d = new Vector3(), past = new Vector3(), G = {}; let tgt = null, t = 0, back = 0, ph = r() * 6, slip = H.slip * r(), lapse = 0;
   return (c, dt) => {
     t += dt;
     if (!tgt || tgt.out) { tgt = null; let best = 1e9; for (const u of enc.units) if (u.side !== unit.side && !u.out && !u.ward) { geometry(c, u.craft, G); const k = G.range + G.off * 40; if (k < best) { best = k; tgt = u; } } if (tgt) past.copy(tgt.craft.pos); }
@@ -45,6 +50,8 @@ function person(unit, enc, H, r) {
     else d.copy(past).sub(c.pos).normalize();
     const e = H.wander * DEG; d.x += e * Math.sin(t * 0.7 + ph); d.y += e * 0.6 * Math.sin(t * 0.9 + ph); d.z += e * Math.cos(t * 0.6 + ph);
     if (c.kt < 280) d.y -= 0.25;
+    if ((slip -= dt) <= 0) { lapse = H.lapse * (0.6 + 0.8 * r()); slip = H.slip * (0.6 + 0.8 * r()) + lapse; }
+    if (lapse > 0) { lapse -= dt; d.copy(c.vel).normalize(); d.y = clamp(d.y, -0.1, 0.1); }   // the stick let go: looking for him, looking at the instruments
     w.x = c.pos.x + d.x * 3000; w.y = Math.max(1200, c.pos.y + d.y * 3000); w.z = c.pos.z + d.z * 3000;
     w.g = H.g; w.kt = G.range < 3000 && G.aspect < 80 ? clamp(tgt.craft.kt + (G.range - 900) * 0.07, 260, 500) : G.range > 15000 ? 560 : H.kt + 20;   // (far away: burner)
   };
@@ -125,9 +132,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const T = {}, runs = [];
     for (const level of Object.keys(LEVELS)) for (const hands of Object.keys(HANDS)) { const x = T[`${level}/${hands}`] = rate({ level, hands }); runs.push(...x.all); line(`1'e 1  rakip ${level.padEnd(5)} oyuncu ${hands.padEnd(6)}`, x); }
     limits(runs);
-    check('level 1: a first-timer wins two of three', T['kolay/acemi'].won >= 0.67);
-    check('each level is harder than the one before', T['kolay/normal'].won >= T['orta/normal'].won - 0.03 && T['orta/normal'].won > T['zor/normal'].won + 0.1);
-    check('the hardest one can be beaten, and beats a first-timer', T['zor/usta'].won > 0.1 && T['zor/acemi'].lost > 0.3);
+    const w = (level, hands) => T[`${level}/${hands}`].won, within = (x, a, b) => x >= a && x <= b, all = (level) => ['acemi', 'normal', 'usta'].map((h) => pct(w(level, h))).join(' ');
+    check('an easy opponent: a first-timer wins two of three or more', w('kolay', 'acemi') >= 0.67, all('kolay'));
+    check('a good one: a first-timer about half, an ordinary pilot two of three or more, an old hand nearly always', within(w('orta', 'acemi'), 0.33, 0.65) && w('orta', 'normal') >= 0.67 && w('orta', 'usta') >= 0.85, all('orta'));
+    check('a very good one: an ordinary pilot about one of three, an old hand more than half, a first-timer hardly ever', within(w('zor', 'normal'), 0.18, 0.5) && w('zor', 'usta') >= 0.55 && w('zor', 'acemi') <= 0.1, all('zor'));
+    check('each level is harder than the one before, for everybody', Object.keys(HANDS).every((h) => w('kolay', h) >= w('orta', h) && w('orta', h) >= w('zor', h)));
+    check('who flies better wins more, at every level', ['kolay', 'orta', 'zor'].every((l) => w(l, 'usta') >= w(l, 'normal') && w(l, 'normal') >= w(l, 'acemi')));
   }
   if (!PART || PART === 'cift') {
     const T = {}, runs = [];
@@ -136,6 +146,47 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     check('two against two, level 1: a first-timer wins two of three', T['kolay/acemi'].won >= 0.67);
   }
   if (!PART || PART === 'gorev') {
+    {   // the first frames are drawn behind the loading screen, before the first reset: with the box and the warning there
+      const failed = [];
+      for (const { id } of MISSIONS) {
+        const m = buildMission(id), seen = [], sight = { box: (c, p) => seen.push(p), warn: (t) => seen.push(t), clear() {} }, env = { score: m.score, sys: { air: createAir({ groundAt: () => 0 }) } };
+        const sys = createCombat({ mission: m, env, sight, camera: {} }), s = { t: 0, dt: 0 };
+        try { for (const phase of ['brief', 'brief', 'run']) sys.update(0, s, phase); sys.control({ flare: true }); sys.reset(resolveStart(m.start, ENDS)); sys.update(0, s, 'brief'); if (seen.some(Boolean)) failed.push(`${id}: ${seen.find(Boolean)}`); } catch (e) { failed.push(`${id}: ${e.message}`); }
+      }
+      check('a frame before the first reset breaks nothing and shows nothing', !failed.length, failed.join(' · '));
+    }
+    {   // a salvo of flares gives two seconds and breaks nothing
+      const c = (id, z) => ({ id, alive: true, pos: new Vector3(0, 3000, z), vel: new Vector3(0, 0, -200), quat: new Quaternion() }), e = createEncounter();
+      const me = e.add({ id: 'player', side: 'tr', craft: c('a', 0), player: true }), he = e.add({ id: 'r', side: 'gr', craft: c('b', 900) });
+      he.on[me.index] = 4; e.ease(me, 2); const once = he.on[me.index]; e.ease(me, 2); e.ease(me, 2);
+      check('flares take two seconds off a lock and never break it', once === 2 && he.on[me.index] === 0.5, `${once} ${he.on[me.index]}`);
+      const f = createEncounter({ area: { x: 0, z: 0, r: 5000 } }), you = f.add({ id: 'player', side: 'tr', craft: c('p', 60000), player: true }), it = f.add({ id: 'r', side: 'gr', craft: c('q', 0) });
+      f.step(0.1); it.craft.pos.z = 6000; for (let i = 0; i < 600; i++) f.step(0.1); const early = it.out;
+      you.craft.pos.z = 0; f.step(0.1); for (let i = 0; i < 80; i++) f.step(0.1);
+      check('an opponent outside the area is gone only once the player has been in it', !early && it.out);
+      const h = createEncounter(), I = h.add({ id: 'player', side: 'tr', craft: c('p', 900), player: true }), B = h.add({ id: 'r', side: 'red', craft: c('q', 0) }); h.retire(B); h.revive(B);
+      let t = 0; while (!B.held && t < 60) { h.step(0.1); t += 0.1; } const wait = t;
+      B.held = 0; I.on.fill(0); h.revive(B); I.craft.pos.x = 9000; t = 0; while (B.free > 0 && t < 60) { h.step(0.1); t += 0.1; }
+      check('one who came back is not held by somebody who waited behind him', wait > 24 && wait < 33 && t < 7, `${wait.toFixed(1)} ${t.toFixed(1)}`);
+      setContacts([]); const own = ownContacts() && traffic(0).length === 0; setContacts(null);
+      check('a mission with nobody left in the air has an empty receiver, free flight its made-up traffic', own && !ownContacts() && traffic(0).length > 0);
+    }
+    // whose marks: every aircraft of every mission on every day of a year, and everything the loading screen prepares
+    const wrong = new Set(), days = [null, ...Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10).replace(/-/g, ''))];
+    const FLAG = { tr: 'tr', red: 'tr', gr: 'gr' };      // (the exercise's red side is Turkish too)
+    for (const def of MISSIONS) for (const day of days) {
+      const m = buildMission(def.id, day), room = {}, say = (t) => wrong.add(`${def.id}: ${t}`);
+      for (const f of m.fleet) room[`${f.type} ${paintOf(f.type, f.paint)}`] = f.n;
+      for (const u of m.combat.units) {
+        const type = u.type || 'f16', paint = paintOf(type, u.paint), nation = PAINTS[type][paint].nation;
+        if (type === 'f16' || type === 'f4' ? nation !== FLAG[u.side] : nation !== '') say(`${u.id} of side ${u.side} in ${type} ${paint}`);
+        if (!(room[`${type} ${paint}`]-- > 0)) say(`${type} ${paint} is not prepared`);
+      }
+      if (m.combat.units.length > 4) say(`${m.combat.units.length} other aircraft`);
+      const greek = m.combat.units.some((u) => u.side === 'gr');
+      if (greek !== def.id.startsWith('tr-ege-')) say('Greek aircraft belong over the Aegean only');
+    }
+    check('Greek aircraft carry Greek marks, Turkish ones Turkish marks, the rest none; all are prepared, four at most, on every day of a year', wrong.size === 0, [...wrong].join(' · '));
     for (const def of MISSIONS.filter((m) => /^tr-(ege|kartal)-/.test(m.id))) {   // (the lesson, the low targets and the unmanned aircraft: missions-tr-savas-ucus.test.mjs)
       const res = {};
       for (const hands of ['acemi', 'normal']) {

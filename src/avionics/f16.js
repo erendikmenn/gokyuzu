@@ -1,6 +1,6 @@
 // F-16C Block 50 displays: HUD, left MFD (FCR, RWS B-scope), right MFD (HSD), DED (UFC data entry display), RWR scope.
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, clockUTC } from './core.js';
-import { MapView, drawRunways, traffic, clockSeconds, STEERPOINTS, steerpoint, bearingTo, distTo } from './nav.js';
+import { MapView, drawRunways, traffic, ownContacts, clockSeconds, STEERPOINTS, steerpoint, bearingTo, distTo } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { createHud } from './hud.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -213,7 +213,7 @@ export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
     frame.blit(g);
     const t = clockSeconds();
     const list = [];
-    const all = traffic(t), real = all.length && all[0].sees !== undefined;   // (a mission's aircraft: only a radar that has us shows)
+    const all = traffic(t), real = ownContacts();   // (a mission's aircraft: only a radar that has us shows, and nothing when none has)
     if (real) { for (const o of all) if (o.sees) { if (o.shown == null) o.shown = t; list.push({ sym: o.sym, x: o.x, z: o.z, air: true, lethal: o.track ? 3 : 1, fresh: t - o.shown < 4 }); } }
     else for (const e of EMITTERS) list.push({ sym: e.sym, x: e.x, z: e.z, air: false, lethal: e.lethal });
     if (!real) for (const o of all) if (o.kind === 'fighter' || o.kind === 'hostile') list.push({ sym: o.kind === 'hostile' ? '29' : '16', x: o.x, z: o.z, air: true, lethal: o.kind === 'hostile' ? 3 : 1 });

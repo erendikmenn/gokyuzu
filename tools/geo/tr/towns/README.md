@@ -36,6 +36,8 @@ Bridges are landmarks of their own: `bridges.py` (axis, ends, ground) and `blend
 Heights without a tag are estimates: homes by `storeys.py`, the usual storeys of an old quarter or a district where `towns.json` states
 them, halls and public buildings by use. The ones checked by hand say so in their `source`. Towns with
 `low` are excavations and memorials: what has no height there gets two storeys at most.
+Conkbayırı, Kocatepe and Zafertepe came in with `add.py`: run `extract.py conkbayiri kocatepe zafertepe` before the next
+`build.py survey`, or `add.py` again after `build.py install`.
 
 ## Rules that are easy to break
 - A tile is one mesh and one draw. Anything new goes into `kit.py`, not into a model of its own.

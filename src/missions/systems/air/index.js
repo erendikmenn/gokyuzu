@@ -25,6 +25,7 @@ import { TYPES } from './types.js';
 import { crew } from './crew.js';
 import { objectives, objectiveMax } from './steps.js';
 import { slotOf, takeoff, wing } from './pilots.js';
+import { createGaze } from './gaze.js';
 import { setContacts } from '../../../avionics/nav.js';
 import { DEG, KT, dirOf } from '../../util.js';
 
@@ -123,6 +124,7 @@ export function createAlert(air, { mission, env, say = null }) {
   Object.assign(air, tones, {
     scene: null, crash: false, random: () => dice(),
     /** The bell, then the siren of the base; it fades as the player leaves. */
+    look() {},      // (the view turns to an aircraft beside us: gaze.js, only where there is a camera)
     alarm() { tones.play('alarm-bell'); bell = 0.3; },
     enter(st) {
       air.scene = A.scene ? A.scene(dice, runs++) : null; air.crash = false; bell = -1; siren = lifted = false; tick = wake = 0; tones.tone('alarm-siren', 0); tones.quiet();
@@ -160,7 +162,7 @@ export function createAlert(air, { mission, env, say = null }) {
   /** The wingman: on the runway behind him, or already up. */
   function beside(o, st) {
     const side = o.side || 1, h = st.heading, fx = Math.sin(h), fz = -Math.cos(h), p = air.player;
-    const lead = o.of ? air.find(o.of) : p, place = wing(lead, o.slot || slotOf('route', side > 0 ? 1 : 0, p, TYPES[o.type], o.gap ?? 40), { delay: 0.7 });
+    const lead = o.of ? air.find(o.of) : p, place = wing(lead, o.slot || slotOf('route', side > 0 ? 1 : 0, p, TYPES[o.type], o.gap ?? 40), { delay: 0.7, close: 95 });      // (he hurries: nobody likes to wait for him)
     if (st.altitude != null) return air.spawn({ ...o, x: o.x ?? st.x - fx * 60 - fz * side * 70, z: o.z ?? st.z - fz * 60 + fx * side * 70, y: o.y ?? st.altitude, hdg: o.hdg ?? h / DEG, kt: o.kt ?? st.speed / KT, brain: place });
     const x = st.x - fx * 27 - fz * side * 14, z = st.z - fz * 27 + fx * side * 14, hdg = h / DEG;
     const off = takeoff((c) => { if (p.onGround || !lifted && p.pos.y - home.y < 8) return false; tones.play('wing-takeoff', c.pos); return true; }, place, { hdg });
@@ -176,6 +178,8 @@ export function create(o) {
   const air = createAir({ groundAt: o.env.groundAt, flight: o.flight, playerType: o.mission.aircraft, wind: k ? { x: dx * k, z: dz * k } : null });
   air.flight = o.flight;
   const own = !!o.mission.air; if (own) createAlert(air, o);
+  const rig = o.state && o.state.cameraRig, gaze = own && rig && rig.glance ? createGaze(rig, o.camera) : null;
+  if (gaze) air.look = gaze.on;
   const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
   air.prepare = async () => {
     const jobs = [];
@@ -188,12 +192,13 @@ export function create(o) {
     if (own && o.mission.air.refuel && o.loader && o.scene) jobs.push(import('./tanker.js').then(async (m) => { air.tanker = await m.createTanker(o); }));
     await Promise.all(jobs);
   };
-  air.reset = (st) => { air.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
-  air.update = (dt, s) => {
+  air.reset = (st) => { air.clear(); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
+  air.update = (dt, s, phase) => {
     air.step(dt, s);
-    if (own && dt > 0) { air.watch(dt, s); if (air.tanker) air.tanker.watch(); }
+    if (own && dt > 0 && phase !== 'ending') { air.watch(dt, s); if (air.tanker) air.tanker.watch(); }
+    if (gaze && dt > 0) gaze.update(dt, air.player);
     if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
   };
-  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); };
+  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); if (gaze) gaze.clear(); };
   return air;
 }

@@ -92,7 +92,7 @@ export function create(o) {
       if (L) formation.seen(camera);
       else {
         const down = 66 * Math.PI / 180, high = f.line.h * 1.62, back = high / 2 / Math.tan(19 * Math.PI / 180);
-        trail.widen(2.4);
+        trail.widen(4.5);          // (a line of about 3 px on the card)
         camera.position.set(figureDef.x - f.ax.dx * back * Math.cos(down), figureDef.y + back * Math.sin(down), figureDef.z - f.ax.dz * back * Math.cos(down));
         camera.lookAt(figureDef.x, figureDef.y - 120, figureDef.z);
       }

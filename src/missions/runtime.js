@@ -373,7 +373,8 @@ export function createMissionRuntime(plan, ctx) {
       }
       const fly = phase === 'run' && !paused;
       if (fly) { s.dt = dt; s.t += dt; }
-      for (const y of systems) if (y.update) y.update(fly ? dt : 0, s, phase);
+      // (the other aircraft fly on while the end is shown, as the player's does)
+      for (const y of systems) if (y.update) y.update(fly || (phase === 'ending' && !paused && y === env.sys.air) ? dt : 0, s, phase);
       if (fly) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
