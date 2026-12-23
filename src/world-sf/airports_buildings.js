@@ -8,6 +8,7 @@ import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
+import { drain, inSlices } from '../core/slices.js';
 
 let manifestP = null;
 export function assetManifest(loader) {
@@ -36,8 +37,8 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
     const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again });
     const casters = [];
     await pause();
-    const merged = groundAndMerge(gltf.scene, meta, ctx, { groups: drapeGroups, casters });
-    for (const p of casters) { await pause(); const cut = p.cut(); await pause(); p.recut(cut); }
+    const merged = await inSlices(mergeSteps(gltf.scene, meta, ctx, { groups: drapeGroups, casters }), pause);
+    for (const p of casters) { await pause(); const cut = await inSlices(p.cutSteps(), pause); await pause(); p.recut(cut); }
     for (const m of merged) root.add(m);
     emissive = collectEmissive(merged.filter((m) => !m.userData.shadowProxy));
     if (again) {   // the merged meshes are copies: the parts go now, the file's own (not shared) pictures with the field
@@ -53,7 +54,10 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
 
 /** Drop every top-level node onto the terrain (its origin = footprint anchor), then merge meshes by material. casters: takes the shadow proxies
  *  whose triangles the caller sorts (caster-batch.js recut); without it that is done here. */
-export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = null, casters = null, proxy = shadowProxyOn() } = {}) {
+export const groundAndMerge = (scene, meta, ctx, how) => drain(mergeSteps(scene, meta, ctx, how));
+
+/** groundAndMerge as a generator (slices.js): stops after every building and every material. */
+export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null, casters = null, proxy = shadowProxyOn() } = {}) {
   const [ox, oz] = meta.origin;
   const byMat = new Map();
   scene.updateMatrixWorld(true);
@@ -77,13 +81,16 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
         }
       } else push(byMat, o.material, geo, info);
     });
+    yield;
   }
   const out = [];
   const bySide = new Map();   // shadow side → [{ mesh, entries, starts }] (casters for one shadow proxy)
   for (const [mat, entries] of byMat) {
     const norm = entries.map((e) => normalizeGeo(e.geo));
+    yield;
     const merged = mergeGeometries(norm, false);
     if (!merged) continue;
+    yield;
     let start = 0;
     const starts = [];
     norm.forEach((g, k) => {
@@ -103,6 +110,7 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
       if (!bySide.has(k)) bySide.set(k, []);
       bySide.get(k).push({ mesh: m, entries, starts });
     }
+    yield;
   }
   // every material's mesh is one shadow draw per cascade: the buildings cast through one shadow-only proxy per face
   // side instead (src/core/shadow-proxy.js; the same shadow map), draped with them (its ranges join the nodes' groups)
@@ -110,6 +118,7 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
     if (list.length < 2) continue;
     if (!proxiesSupported(ctx.renderer)) break;   // (node path: the meshes keep casting, no geometry copy)
     const geo = proxyGeometry(list.map((c) => c.mesh.geometry));
+    yield;
     const p = casterProxy(ctx.renderer, geo, side);
     if (!p) break;   // (node path: the meshes keep casting)
     if (p.recut) { if (casters) casters.push(p); else p.recut(); }

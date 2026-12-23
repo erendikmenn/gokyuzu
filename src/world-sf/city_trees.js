@@ -222,17 +222,20 @@ export async function createCityTrees(ctx) {
     const x0 = ti * size, z0 = tj * size;
     const nc = Math.ceil(size / CELL);
     const bins = new Map();
+    // (the clearing zones of this tile: asked of every zone of the map, 8,000 trees took 12 ms on a laptop; looked up again after every stop)
+    const zonesHere = () => (clr && clr.zones.length ? clr.within(x0 - 1, x0 + size + 1, z0 - 1, z0 + size + 1) : []);
+    let zones = zonesHere();
     for (let k = 0; k < n; k++) {
       const o = 16 + k * 12;
       const x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
-      if (clr && clr.zones.length && clr.contains(x, z)) continue;   // a landmark's tree clearing zone
+      if (zones.length && clr.contains(x, z, zones)) continue;   // a landmark's tree clearing zone
       const s = dv.getUint8(o + 8), h = dv.getUint8(o + 9) / 4, r = dv.getUint8(o + 10), c = dv.getUint8(o + 11);
       const ci = Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL))), cj = Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
       const bk = ci * nc + cj;
       let b = bins.get(bk);
       if (!b) { b = { x: x0 + (ci + 0.5) * CELL, z: z0 + (cj + 0.5) * CELL, list: [] }; bins.set(bk, b); }
       b.list.push(x, z, s, h, r, c);
-      if ((k & 8191) === 8191) yield;
+      if ((k & 8191) === 8191) { yield; zones = zonesHere(); }
     }
     // the density was raised while a thinned file was on its way: asked for again, now the file that has those trees
     if (qual.density > (t.fileD || 1) + 1e-6) {
