@@ -2,7 +2,7 @@
 // numbers three's accessors give, for the layouts GLTFLoader makes (floats, normalized integers, interleaved).
 //   node tests/shadow-bake.test.mjs
 import * as THREE from 'three';
-import { bakePositions, proxyGeometry } from '../src/core/shadow-proxy.js';
+import { bakePositions, proxyGeometry, proxyGeometrySteps } from '../src/core/shadow-proxy.js';
 
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? `: ${info}` : ''}`); };
@@ -30,6 +30,9 @@ for (const [name, P] of Object.entries(layouts)) {
   p.fromBufferAttribute(b.attributes.position, 2).applyMatrix4(M);
   const q = new THREE.Vector3().fromBufferAttribute(g.attributes.position, I.getX(N));
   check('several geometries: indices follow, each with its matrix', I.count === N + 3 && I.getX(N) === N + 2 && q.distanceTo(p) < 1e-3);
+  const it = proxyGeometrySteps([a, b], [new THREE.Matrix4(), M]); let steps = 0, r; while (!(r = it.next()).done) steps++;
+  const whole = (x) => Buffer.from(x.array.buffer), h = r.value;
+  check('in slices: a place to stop after each, the same bytes', steps === 2 && whole(h.attributes.position).equals(whole(g.attributes.position)) && whole(h.index).equals(whole(I)) && h.boundingSphere.equals(g.boundingSphere), `${steps} steps`);
   const same = proxyGeometry([a]);
   check('without matrices: the positions as they are', same.attributes.position.array.every((v, i) => v === layouts.floats.array[i]));
 }

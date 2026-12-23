@@ -7,6 +7,7 @@
 // Node path (WebGPURenderer): its shadow pass is not WebGLShadowMap.render, so no proxy is made there (callers keep
 // their meshes casting).
 import * as THREE from 'three';
+import { drain } from './slices.js';
 
 const PASS = new WeakMap();   // renderer → { in: boolean, n: passes so far, camera: the view's, renderer }
 let HOST = null;              // the game's renderer (setShadowRenderer), for proxies made where no renderer is at hand
@@ -132,18 +133,21 @@ export function bakePositions(out, v0, P, M = IDENTITY) {
 
 /** Positions + indices of several geometries in one (each geometry's vertices keep their order, one after another), each
  *  times its matrix if there are any. */
-export function proxyGeometry(geos, matrices = null) {
+export const proxyGeometry = (geos, matrices = null) => drain(proxyGeometrySteps(geos, matrices));
+/** The same as a generator (slices.js): a place to stop after every geometry, and before what it ends in is measured. */
+export function* proxyGeometrySteps(geos, matrices = null) {
   let nV = 0, nI = 0;
   for (const g of geos) { nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
   const pos = new Float32Array(nV * 3), idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
   let v0 = 0, i0 = 0;
-  geos.forEach((g, k) => {
-    const P = g.attributes.position, I = g.index;
+  for (let k = 0; k < geos.length; k++) {
+    const g = geos[k], P = g.attributes.position, I = g.index;
     bakePositions(pos, v0, P, matrices ? matrices[k] : IDENTITY);
     if (I) { const A = I.array, n = I.count; for (let j = 0; j < n; j++) idx[i0 + j] = A[j] + v0; i0 += n; }
     else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
     v0 += P.count;
-  });
+    yield;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));

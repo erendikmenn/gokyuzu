@@ -9,7 +9,7 @@ import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
 import { createFarBatch, farBatchSupported } from './landmark-batch.js';
-import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices, nextFrame } from '../core/slices.js';
 
@@ -247,7 +247,9 @@ export function* proxySteps(obj, renderer, cast) {
   let side = null, list = [];
   for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
   if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
-  const mesh = casterProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
+  const geometry = yield* proxyGeometrySteps(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
+  yield;
+  const mesh = casterProxy(renderer, geometry, side);
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
   yield;
