@@ -2019,6 +2019,37 @@ def report_perf(beacons, visitors, min_n=5):
         print('  Basınç (PressureObserver cpu, güncelleme payı): ' + ' · '.join(f'{n} %{100 * x / sum(cp):.0f}' for n, x in zip(('nominal', 'fair', 'serious', 'critical'), cp)))
 
 
+def start_group(visitor, gpu):
+    """Row of report_start(): Windows with Chrome / Edge / Opera by card family, every other device by its system."""
+    if visitor['system'] != 'Windows' or visitor['browser'] not in ('Chrome', 'Edge', 'Opera'):
+        return visitor['system'] + (' (başka tarayıcı)' if visitor['system'] == 'Windows' else '')
+    g = gpu_family(gpu)
+    return 'Windows · ' + (g if g in ('Intel UHD / HD', 'Intel Iris') else 'ayrı kart' if g.startswith('NVIDIA') or g in ('AMD Radeon RX', 'Intel Arc')
+                           else 'Intel (diğer)' if g.startswith('Intel') else g)
+
+
+def report_start(beacons, visitors, min_n=5):
+    """The worst frame of the first two seconds of a page's first flight apart from the rest of its first 30 s (pl `m2` `w2`
+    `mr`). A group of fewer than min_n people is named nowhere: they go together, and are left out when still too few."""
+    groups = defaultdict(list)
+    for evs in beacons.values():
+        v = visitors[evs[0][2]]
+        gpu = next((q.get('gpu') for _, q, _ in evs if q.get('t') == 'open'), None)
+        if not v['who']:
+            groups[start_group(v, gpu)] += [(evs[0][2], *x) for _, q, _ in evs if q.get('t') == 'pl' and None not in (x := [num(q.get(k)) for k in ('m2', 'mr')] + [num(q.get('w2')) or 0])]
+    few = lambda rows: len({r[0] for r in rows}) < min_n
+    rest = [r for k in [k for k, rows in groups.items() if few(rows)] for r in groups.pop(k)]
+    if not few(rest):
+        groups['diğer (küçük gruplar birlikte)'] = rest
+    if groups:
+        print('\nUçuşun ilk 2 saniyesi (en uzun kare, ms; oyun = o karede oyunun kendi işi; sonra = 2.–30. saniyenin en uzun karesi):')
+        print(f"  {'':<34}{'kişi':>6}{'sayfa':>7}{'ortanca':>9}{'p90':>6}{'100+ %':>8}{'oyun':>6}{'sonra':>7}{'100+ %':>8}")
+    for k, rows in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        first, own, later = [r[1] for r in rows if r[1]], [r[3] for r in rows if r[1]], [r[2] for r in rows if r[2]]   # (0: left before a frame was measured there)
+        long = lambda xs: f'{share(sum(x >= 100 for x in xs), len(xs)):.0f}' if xs else '-'
+        print(f"  {k[:33]:<34}{len({r[0] for r in rows}):>6}{len(rows):>7}{med(first):>9}{med([pctile(first, .9)]):>6}{long(first):>8}{med(own):>6}{med(later):>7}{long(later):>8}")
+
+
 def report_perf_by(beacons, visitors, min_n=10):
     """The same frame figures by aircraft, map and build (hb with performance fields): which content is slow, and whether a
     release made it slower. The device mix differs between the rows; within one class compare with report_perf."""
@@ -3342,6 +3373,7 @@ def main():
 
     report_platforms(beacons, visitors, requests)
     report_perf(beacons, visitors)   # performance fields: frame times, CPU / GPU ms, memory, load stages, WebGPU readiness
+    report_start(beacons, visitors)
     report_perf_by(beacons, visitors)
     report_phones(beacons, visitors)
     report_gate(beacons, visitors)   # the start gate: why, and how the pages after a graphics loss went on
