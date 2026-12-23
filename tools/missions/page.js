@@ -3,13 +3,14 @@
 //   __fly.now()                                 what is going on: phase, objective, place, the card on the screen
 //   __fly.cost(n)                               what the mission's own things cost to draw here: frames with and without them, alternating
 //   __fly.report()                              the run: samples, events, frame times, what the mission took per frame
-// With ?dt the game's clock advances by that much per drawn frame (fly.mjs --rate): a flight then does not depend on how busy the computer is.
+// With dt the game's clock advances by that much per drawn frame from the first start() on (fly.mjs --rate): a flight then does not depend on how busy the
+// computer is. While the game loads the clock is the real one: it waits so and so many seconds for the ground there, and must not be hurried.
 (() => {
   const cfg = window.__FLY_CFG || {}, real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
-  let clock = real(), last = -1;
+  let clock = 0, last = -1, fast = false;
   if (cfg.dt) {
-    performance.now = () => clock;
-    window.requestAnimationFrame = (cb) => raf((ts) => { if (ts !== last) { last = ts; clock += cfg.dt * 1000; } cb(clock); });
+    performance.now = () => (fast ? clock : real());
+    window.requestAnimationFrame = (cb) => raf((ts) => { if (!fast) return cb(ts); if (ts !== last) { last = ts; clock += cfg.dt * 1000; } cb(clock); });
   }
   const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], strip: {}, over: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
   const G = () => window.__game;
@@ -21,7 +22,7 @@
   }, 5);
 
   F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [] } = {}) => {
-    const P = window.__pilot, g = G(), spec = g.def.spec;
+    const P = window.__pilot, g = G(), spec = g.def.spec; if (cfg.dt && !fast) { clock = real(); fast = true; }
     F.stop?.(); F.samples.length = F.events.length = F.frames.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
     const head = F.head = P.createPilot({ skill, seed, spec, category: spec.category }); P.addSystems(head);
     const hand = F.hand = P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
@@ -52,7 +53,7 @@
   const text = (e) => (e ? e.innerText.replace(/\s*\n\s*/g, ' · ').trim() : null);
   F.now = () => {
     const g = G(), rt = g?.mission, f = g?.view, c = document.querySelector('.gkq-back.on .gkq-card'), d = rt?.debug();
-    return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute,
+    return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, limit: rt?.mission?.limit ?? null, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute,
       at: f && [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], kt: f && Math.round(f.ias / 0.514444), crashed: !!f?.crashed, reason: f?.crashReason || '', notes: [...(F.head?.notes || [])], missing: [...(F.hand?.missing || [])], q: g?.quality?.name || g?.quality?.id };
   };
 
