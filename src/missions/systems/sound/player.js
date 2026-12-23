@@ -125,7 +125,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     if (!L.v && (L.k <= 0 || !wake(L))) return;
     const v = L.v, def = L.def, tau = def.tau ?? 0.15, g = L.k > 0 ? levelOf(def, L.k) * L.vol : 0;
     const level = L.placed ? placed(v, def, L.x, L.y, L.z, g, tau) : g * (def.bus === 'cabin' ? aboard(def) : 1);
-    if (!L.placed) { to(v, 'G', v.g.gain, level, tau); if (v.lp) to(v, 'F', v.lp.frequency, inside ? 20000 : 5000, 0.1); }
+    if (!L.placed) { to(v, 'G', v.g.gain, level, tau); if (v.lp) to(v, 'F', v.lp.frequency, inside ? def.top || 20000 : 5000, 0.1); }
     const r = rateOf(L); if (Math.abs(r - L.rate0) > 0.002) { L.rate0 = r; for (const s of v.src) s.playbackRate.setTargetAtTime(r, now, 0.12); }
     if (L.placed && def === SOUNDS.siren) yard(v, level);
     v.quiet = level < SILENT ? v.quiet + dt : 0;
@@ -158,7 +158,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     if (!parts.length) return;
     const v = voice(def, parts, bus[def.bus], !!at), level = lin(def.db || 0) * g;
     if (at) { placed(v, def, at.x, at.y, at.z, level, 0.001); v.g.gain.cancelScheduledValues?.(0); v.g.gain.value = v.G; v.lp.frequency.cancelScheduledValues?.(0); v.lp.frequency.value = v.F; if (v.pan) { v.pan.pan.cancelScheduledValues?.(0); v.pan.pan.value = v.P; } }
-    else { v.g.gain.value = level * (def.bus === 'cabin' ? aboard(def) : 1); if (v.lp) v.lp.frequency.value = inside ? 20000 : 5000; }
+    else { v.g.gain.value = level * (def.bus === 'cabin' ? aboard(def) : 1); if (v.lp) v.lp.frequency.value = inside ? def.top || 20000 : 5000; }
     let stop = 0;
     parts.forEach((p, i) => {
       const s = v.src[i], r = rate * (p.rate || 1), t = now + (p.at || 0), long = p.sec || p.dur / r;
@@ -208,7 +208,9 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     s.was = on; s.seen = true;
     const cos = -(src.vx * h.x + src.vy * h.y + src.vz * h.z) / speed;
     let g = on ? fade(h.far, REF, FALL) : 0, lp = dull(h.far);
-    if (inside) { g *= lin(wall.db + (wall.open - wall.db) * open + 3 * (1 - open)); lp = Math.min(lp, outside()); }
+    // (one's own cockpit is loud: what comes close is let through more than the wall would, or a pass at 80 m would be a picture without sound)
+    // (in formation it is only there, going by it is heard)
+    if (inside) { const by = clamp((420 - h.far) / 340, 0, 1), rush = clamp(Math.hypot(src.vx - ear.vx, src.vy - ear.vy, src.vz - ear.vz) / 150, 0, 1); g *= lin(wall.db + (wall.open - wall.db) * open + (2 + by * (8 + 13 * rush)) * (1 - open)); lp = Math.min(lp, outside() * (1 + by)); }
     to(v, 'G', v.g.gain, g, on ? 0.05 : 0.02); to(v, 'F', v.lp.frequency, clamp(lp, 60, 20000), 0.06, 0.03);
     if (v.pan) to(v, 'P', v.pan.pan, clamp(h.x * ear.rx + h.y * ear.ry + h.z * ear.rz, -1, 1) * (inside ? 0.45 : 0.85), 0.05, 0.02);
     for (let i = 0; i < layers.length; i++) {
@@ -256,7 +258,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       ear.x = ex; ear.y = ey; ear.z = ez; ear.seen = true;
       if (m) { ear.rx = m[0]; ear.ry = m[1]; ear.rz = m[2]; }
       own = q ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : 0;
-      to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.6), 0.1); to(bus, 'm', bus.mask.gain, inside ? vol.world * (1 - hush) : 0, 0.1);
+      to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.85), 0.1); to(bus, 'm', bus.mask.gain, inside ? vol.world * (1 - hush) : 0, 0.1);
       to(bus, 'c', bus.cabin.gain, vol.world, 0.1); to(bus, 'w', bus.world.gain, vol.world, 0.1); to(bus, 'j', bus.jets.gain, vol.jets, 0.1);
       for (let i = 0; i < order.length; i++) runLoop(order[i], dt);
       for (let i = coming.length - 1; i >= 0; i--) {                    // a sound on its way: the ear may fly to meet it, or outrun it

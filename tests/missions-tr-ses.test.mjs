@@ -169,8 +169,9 @@ function stage({ systems = ['air', 'combat', 'sound'], sounds, missing = () => f
     const d = S.sys.debug().aircraft; check(`${touch ? 'phone' : 'desktop'}: the nearest ${max} of nine aircraft have a voice`, d.length === max && d.every((a) => a[1] > 0), d.length);
     S.env.sys.air.crafts.length = 0; S.go(3); check('… gone with their aircraft', S.sys.debug().aircraft.length === 0 && S.sys.debug().live === 0); }
   const S = stage(); await S.sys.prepare(); S.sys.reset(); const c = mk(80); S.env.sys.air = { crafts: [c] }; S.go(1); const inside = S.sys.debug().aircraft[0][1]; S.state.cameraRig.view = 'exterior'; S.go(1); const outside = S.sys.debug().aircraft[0][1];
-  check('through the canopy other aircraft are at least 9 dB down', inside < outside * 0.36 && inside > 0, `${(20 * Math.log10(inside / outside)).toFixed(1)} dB`);
-  S.go(2); sends = 0; nodes = 0; S.go(1); check('nothing changes: nothing is sent to the audio thread, nothing is built', sends <= 6 && nodes === 0, `${sends} parameters, ${nodes} nodes in 60 frames`);
+  c.pos.x = 600; S.go(6); const far = S.sys.debug().aircraft[0][1]; S.state.cameraRig.view = 'cockpit'; S.go(1);
+  check('through the canopy other aircraft are quieter, those far off much more', inside < outside && inside > 0 && S.sys.debug().aircraft[0][1] < far * 0.25, `${(20 * Math.log10(inside / outside)).toFixed(1)} dB`);
+  S.state.cameraRig.view = 'exterior'; S.go(3); sends = 0; nodes = 0; S.go(1); check('nothing changes: nothing is sent to the audio thread, nothing is built', sends <= 6 && nodes === 0, `${sends} parameters, ${nodes} nodes in 60 frames`);
   c.alive = false; S.go(1); check('a hit aircraft\'s engine is out', S.sys.debug().aircraft[0][1] < 1e-3); }
 { const S = stage({ sounds: ['fire-roar', 'hoist'] }); await S.sys.prepare(); S.sys.reset(); S.sys.loop('fire-roar', 1, { x: 200, z: 0, y: 1000 }); S.sys.loop('hoist', 1); S.go(1); const on = S.sys.debug().loops.length; S.sys.loop('hoist', 0); S.go(3);
   check('a loop nobody hears is taken down', on === 2 && S.sys.debug().loops.length === 1); S.sys.loop('hoist', 0.6); S.go(0.5); check('… and is there again when it is wanted', S.sys.debug().loops.length === 2);
