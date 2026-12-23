@@ -10,17 +10,17 @@ const LIGHTS = new Set(['ambientLightColor', 'lightProbe', 'sunLights', 'sunLigh
 const LAMPS = new Set(['pointLights', 'spotLights']);   // (the cockpit's light, flares and landing lights: in the scene all day at intensity 0)
 const black = (l) => l.color.r === 0 && l.color.g === 0 && l.color.b === 0;
 
-/** Wraps renderer.render. Returns { on: false hands everything over again, as three does; check(): takes in the programs that are new (every render() does it) }. */
+/** Wraps renderer.render. Returns { on: false hands everything over again, as three does; check(): notices the programs that are new (every render() does it) }. */
 export function sendLightsOnce(renderer) {
-  const picture = renderer.info.render, taken = new WeakSet(), waiting = new Set();   // (picture.frame: counted up by every render(), nested ones too)
+  const taken = new WeakSet(), picture = () => renderer.info.render.frame;   // (counted up by every render(), nested ones too)
   let known = 0, last = null;
   const self = { on: true, check };
   function once(u) {
     const send = u.setValue;
     let value, frame = -1;
     u.setValue = function (gl, v, textures) {
-      if (v === value && frame === picture.frame && self.on) return;   // (the arrays are filled anew once per render() and belong to its scene and depth)
-      value = v; frame = picture.frame;
+      if (v === value && frame === picture() && self.on) return;   // (the arrays are filled anew once per render() and belong to its scene and depth)
+      value = v; frame = picture();
       send.call(u, gl, v, textures);
     };
   }
@@ -34,16 +34,23 @@ export function sendLightsOnce(renderer) {
       send.call(u, gl, lamp, textures);
     };
   }
+  /** A program's lights are wrapped when somebody asks it for its uniforms, three at a draw or warm-queue.js. Not before: who asks waits for the link. */
+  function watch(p) {
+    const get = p.getUniforms;
+    let done = false;
+    const mine = p.getUniforms = function () {
+      const uniforms = get.call(this);
+      if (done) return uniforms;
+      done = true; if (p.getUniforms === mine) p.getUniforms = get;
+      for (const u of uniforms.seq) if (LIGHTS.has(u.id)) { if (LAMPS.has(u.id)) for (const lamp of u.seq || []) lampOnce(lamp); once(u); }
+      return uniforms;
+    };
+  }
   function check() {
     const programs = renderer.info.programs;
-    if (programs && (programs.length !== known || programs[known - 1] !== last)) {
-      known = programs.length; last = programs[known - 1];
-      for (const p of programs) if (!taken.has(p)) { taken.add(p); waiting.add(p); }
-    }
-    for (const p of waiting) {
-      if (!programs.includes(p)) waiting.delete(p);
-      else if (p.isReady()) { waiting.delete(p); for (const u of p.getUniforms().seq) if (LIGHTS.has(u.id)) { if (LAMPS.has(u.id)) for (const lamp of u.seq || []) lampOnce(lamp); once(u); } }   // (asked before: it would wait for the link)
-    }
+    if (!programs || (programs.length === known && programs[known - 1] === last)) return;
+    known = programs.length; last = programs[known - 1];
+    for (const p of programs) if (!taken.has(p)) { taken.add(p); watch(p); }
   }
   const render = renderer.render;
   renderer.render = function (...a) { check(); return render.apply(this, a); };
