@@ -41,6 +41,24 @@ check('WebGL wrapper: GL context, GPU timer through the given GL timer factory, 
   be.gl() === gl && be.createGpuTimer((g) => ({ kind: 'gl', g })).g === gl && be.createGpuTimer(null) === null
   && JSON.stringify(be.devFields()) === '{"rb":"gl","dz":"l"}');
 
+// after state.reset() three must know the five unpack values again without asking the context (an answer costs whole frames)
+{
+  const names = ['UNPACK_ROW_LENGTH', 'UNPACK_IMAGE_HEIGHT', 'UNPACK_SKIP_PIXELS', 'UNPACK_SKIP_ROWS', 'UNPACK_SKIP_IMAGES'];
+  let known = {}, asked = 0, resets = 0;   // (WebGLState's own bookkeeping: getParameter reads the record, reset empties it)
+  const g = Object.fromEntries(names.map((n, i) => [n, 3000 + i]));
+  const state = { getParameter(n) { if (known[n] === undefined) asked++; return known[n] ?? 0; }, pixelStorei(n, v) { known[n] = v; }, reset() { resets++; known = {}; } };
+  const r = { ...renderer, state, getContext: () => g, resetState() { state.reset(); } };
+  const read = () => names.map((n) => state.getParameter(g[n]));
+  const plain = (() => { state.reset(); read(); const n = asked; asked = 0; return n; })();
+  B.wrapWebGL(r); read();
+  const first = asked; state.pixelStorei(g.UNPACK_ROW_LENGTH, 512); r.resetState();
+  check('unpack values: three asks the context five times after a reset, and not once through the wrapper', plain === 5 && first === 0 && read().every((v) => v === 0) && asked === 0 && resets === 2, `${plain} ${first} ${asked} ${resets}`);
+  const src = fs.readFileSync(path.join(ROOT, 'node_modules/three/src/renderers/webgl/WebGLState.js'), 'utf8'), body = src.slice(src.indexOf('function reset()'));
+  check('three\'s reset still leaves 0 in all five', names.every((n) => body.includes(`gl.pixelStorei( gl.${n}, 0 );`)), String(body.length));
+  const cp = fs.readFileSync(path.join(ROOT, 'node_modules/three/src/renderers/WebGLRenderer.js'), 'utf8'), asks = [...cp.matchAll(/state\.getParameter\( _gl\.(\w+) \)/g)].map((m) => m[1]);
+  check('three asks for nothing else on the way', asks.length > 0 && asks.every((n) => names.includes(n)), asks.join());
+}
+
 // port registry keys
 const proto = { customProgramCacheKey() { return ''; } };
 const mk = (o) => Object.assign(Object.create(proto), { userData: {} }, o);

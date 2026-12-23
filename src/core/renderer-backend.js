@@ -49,8 +49,25 @@ export async function createNodeBackend(opts) {
   return nodeFactory(opts);
 }
 
-/** The default WebGLRenderer, wrapped (no behaviour of its own: every method reads what the callers read before). */
+/**
+ * three r187 asks the context for five pixel-store values (copyTextureToTexture, partial texture uploads) when it has no record
+ * of them, and state.reset() empties that record right after writing 0 to all five. Chrome answers such a question only once the
+ * graphics process has worked through every command before it: with a busy card that is whole frames. The block encoder resets the
+ * state after every terrain tile, so flying over a city stood still again and again: 60 ms on an M4, up to 133 ms
+ * on a Radeon. After a reset the five zeros are put on record (they are the values in force; nothing waits).
+ */
+export function keepUnpackRecord(renderer) {
+  const state = renderer.state, gl = renderer.getContext && renderer.getContext();
+  if (!state || !state.reset || !state.pixelStorei || !gl) return;
+  const names = [gl.UNPACK_ROW_LENGTH, gl.UNPACK_IMAGE_HEIGHT, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS, gl.UNPACK_SKIP_IMAGES], reset = state.reset;
+  const record = () => { for (const n of names) state.pixelStorei(n, 0); };
+  state.reset = function () { reset.apply(this, arguments); record(); };   // (renderer.resetState() comes through here too)
+  record();
+}
+
+/** The default WebGLRenderer, wrapped (every method reads what the callers read before). */
 export function wrapWebGL(renderer) {
+  keepUnpackRecord(renderer);
   const logDepth = !!(renderer.capabilities && renderer.capabilities.logarithmicDepthBuffer);
   const reversed = !!(renderer.capabilities && renderer.capabilities.reversedDepthBuffer);   // (?depth=rz)
   return {
