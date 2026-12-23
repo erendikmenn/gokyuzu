@@ -9,6 +9,7 @@ import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialSta
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
+import { CasterBatch, cutCasters } from '../core/caster-batch.js';
 import { createCityTrees } from './city_trees.js';
 import { landmarkGroups } from './landmark-groups.js';
 import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, v2Rect, createV2Buildings } from './mapexp.js';
@@ -272,10 +273,10 @@ export async function createCity(ctx, options = {}) {
   }
   // ---- L0 shadow batch ------------------------------------------------------------------------------------------
   // The L0 tiles cast (≈ 40 shown downtown: 57 shadow draws a frame over the two cascades): their shadows come from ONE
-  // shadow-only BatchedMesh of position + index copies instead (../core/shadow-proxy.js shadowOnly; per-cascade culling of
-  // its instances by three), the tiles themselves cast no more. A copy of the positions and indices stays on the CPU and
-  // on the GPU: a fixed capacity (desktop 3 M vertices, ≈ 60 MB each side; tablets 0.75 M), a tile that does not fit
-  // casts itself. WebGL with WEBGL_multi_draw only; made when the first casting tile arrives; ?cityshadowbatch=0 off.
+  // shadow-only BatchedMesh of position + index copies instead (../core/caster-batch.js: per cascade only the walls turned
+  // from the sun, of the tiles whose shadow can reach the view), the tiles themselves cast no more. A copy of the
+  // positions and indices stays on the CPU and on the GPU: a fixed capacity (desktop 3 M vertices, ≈ 60 MB each side;
+  // tablets 0.75 M), a tile that does not fit casts itself. WebGL with WEBGL_multi_draw only; made when the first casting tile arrives; ?cityshadowbatch=0 off.
   /** Can this session have the shadow batch at all (switch, renderer, multi-draw: not the live shadow setting)? */
   function shadowBatchPossible() {
     const r = ctx.renderer, q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cityshadowbatch') : null;
@@ -285,12 +286,9 @@ export async function createCity(ctx, options = {}) {
   function createShadowBatch() {
     const r = ctx.renderer;
     const V = cls === 'phone' || cls === 'tablet' ? 786432 : 3145728;   // (a 6-min SF tour peaked at 1.9 M reserved downtown)
-    const b = new THREE.BatchedMesh(4096, V, V * 2, null);
+    const b = new CasterBatch(4096, V, V * 2, r, shadowSideOf(material));
     b.name = 'city_shadow_batch';
-    b.sortObjects = false;
-    b.perObjectFrustumCulled = true;
     b.matrixAutoUpdate = false;
-    shadowOnly(b, r, shadowSideOf(material));
     b.visible = opt.shadows;
     return { mesh: b, liveV: 0, liveI: 0, free: [], fallbacks: 0, optimizes: 0, lastRepack: -Infinity, warned: false };
   }
@@ -301,10 +299,11 @@ export async function createCity(ctx, options = {}) {
     if (!S) return false;
     const b = S.mesh, geo = mesh.geometry, pos = geo.attributes.position;
     if (!pos || !pos.array || !geo.index || !geo.index.array || pos.isInterleavedBufferAttribute) return false;
-    const nv = pos.count, ni = geo.index.count;
+    const { index, pieces } = cutCasters(pos.array, geo.index.array);
+    const nv = pos.count, ni = index.length;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', pos);
-    g.setIndex(geo.index);
+    g.setIndex(new THREE.BufferAttribute(index, 1));
     g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;   // (placeSlice's: not recomputed from the batch)
     let slot = null;
     try { slot = slotAdd(S, g, nv, ni); } catch (e) {
@@ -313,6 +312,7 @@ export async function createCity(ctx, options = {}) {
     if (!slot) { S.fallbacks++; return false; }
     rec.sbat = slot;
     b.setMatrixAt(slot.iid, mesh.matrix);
+    b.setPieces(slot.iid, slot.gid, pieces);
     if (!b.parent) {
       buildings.add(b);
       if (ctx.renderer && opt.warmUpload) {   // its buffers (the whole capacity) go up now, not in a shadow pass in flight
