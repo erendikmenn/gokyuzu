@@ -41,7 +41,7 @@ const BURNT = /* glsl */`
     float hot = max(k.b * 2.0 - 1.0, 0.0), dry = min(k.b * 2.0, 1.0), spot = n.b * 0.45 + m.b * 0.35 + m.g * 0.2;
     vec3 ash = mix(vec3(0.022, 0.020, 0.019), vec3(0.13, 0.125, 0.118), smoothstep(0.42, 0.80, m.g * 0.4 + n.g * 0.6) * 0.75 * dry);
     vec3 floor_ = mix(vec3(0.020, 0.030, 0.012), vec3(0.085, 0.080, 0.040), smoothstep(0.35, 0.80, m.g * 0.6 + n.r * 0.4));
-    vec3 col = vLight * mix(mix(floor_, vec3(0.075, 0.090, 0.036), 0.28), ash, mask) + vec3(3.4, 0.62, 0.05) * (mask * hot * smoothstep(0.80 - 0.20 * hot, 0.90, spot) * (0.75 + 0.25 * sin(uTime * 3.0 + n.r * 60.0))) + vec3(0.42, 0.12, 0.016) * (k.a * uDay);
+    vec3 col = (vLight + vec3(5.4, 1.55, 0.21) * (k.a * uDay)) * mix(mix(floor_, vec3(0.075, 0.090, 0.036), 0.28), ash, mask) + vec3(3.4, 0.62, 0.05) * (mask * hot * smoothstep(0.80 - 0.20 * hot, 0.90, spot) * (0.75 + 0.25 * sin(uTime * 3.0 + n.r * 60.0)));                    // (the flames light the ground too)
     gl_FragColor = vec4(col, min(a, 1.0));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
