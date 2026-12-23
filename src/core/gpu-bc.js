@@ -19,6 +19,11 @@ import * as THREE from 'three';
 const VERT = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
 
+/** How often the shaders' loops run (texels of a block, rounds of mode 6 and of mode 5, channels tried on their own). A uniform, not
+ *  numbers: Direct3D's compiler writes every loop out whose length it knows, and took 1.4 to 2.1 s a program (now 0.4), three to four
+ *  while a game loads. The pictures come out the same (at a tie another card may round the other way). */
+const LOOPS = [16, 3, 2, 4];
+
 const HEAD = /* glsl */`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uA;
@@ -32,6 +37,7 @@ uniform int uLayer;
 uniform int uLod;
 uniform ivec4 uRect;     // the picture's part to encode, in texels of this level: x, y, width, height
 uniform int uTop;        // the first row of blocks it is drawn at
+uniform ivec4 uN;        // LOOPS
 out uvec4 o;
 vec4 P[16];
 vec4 toBytes(vec4 c) {
@@ -42,7 +48,7 @@ vec4 toBytes(vec4 c) {
 }
 void load() {
   ivec2 b = (ivec2(gl_FragCoord.xy) - ivec2(0, uTop)) * 4;
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < uN.x; i++) {
     ivec2 t = uRect.xy + min(b + ivec2(i & 3, i >> 2), uRect.zw - 1);
 #ifdef LAYER
     vec4 c = toBytes(texelFetch(uL, ivec3(t, uLayer), uLod));
@@ -63,10 +69,10 @@ void load() {
 const BC5 = /* glsl */`
 uvec2 channel(int k) {
   float hi = 0.0, lo = 255.0;
-  for (int i = 0; i < 16; i++) { float v = P[i][k]; hi = max(hi, v); lo = min(lo, v); }
+  for (int i = 0; i < uN.x; i++) { float v = P[i][k]; hi = max(hi, v); lo = min(lo, v); }
   uint a = uint(hi + 0.5), b = uint(lo + 0.5);
   uvec2 w = uvec2(a | (b << 8), 0u);
-  if (a > b) for (int i = 0; i < 16; i++) {
+  if (a > b) for (int i = 0; i < uN.x; i++) {
     int s = clamp(int((float(a) - P[i][k]) * 7.0 / float(a - b) + 0.5), 0, 7);
     uint c = s == 0 ? 0u : s == 7 ? 1u : uint(s + 1);
     int at = 16 + 3 * i;
@@ -82,19 +88,19 @@ uvec4 gOut;
 // the direction the 16 colours spread along (their covariance matrix's main axis), with the channels of m only
 void line(vec4 m, out vec4 e0, out vec4 e1) {
   vec4 mean = vec4(0.0), lo = vec4(255.0), hi = vec4(0.0);
-  for (int i = 0; i < 16; i++) { mean += P[i]; lo = min(lo, P[i]); hi = max(hi, P[i]); }
+  for (int i = 0; i < uN.x; i++) { mean += P[i]; lo = min(lo, P[i]); hi = max(hi, P[i]); }
   mean = mean / 16.0 * m;
   vec4 cx = vec4(0.0), cy = vec4(0.0), cz = vec4(0.0), cw = vec4(0.0);
-  for (int i = 0; i < 16; i++) { vec4 d = P[i] * m - mean; cx += d * d.x; cy += d * d.y; cz += d * d.z; cw += d * d.w; }
+  for (int i = 0; i < uN.x; i++) { vec4 d = P[i] * m - mean; cx += d * d.x; cy += d * d.y; cz += d * d.z; cw += d * d.w; }
   // start from the widest channel's own row: never at right angles to the main axis
   vec4 var = vec4(cx.x, cy.y, cz.z, cw.w);
   float top = max(max(var.x, var.y), max(var.z, var.w));
   vec4 a = top == var.x ? cx : top == var.y ? cy : top == var.z ? cz : cw;
   if (top < 0.001) { e0 = e1 = mean; return; }
-  for (int k = 0; k < 5; k++) { a /= max(max(abs(a.x), abs(a.y)), max(abs(a.z), abs(a.w))); a = vec4(dot(cx, a), dot(cy, a), dot(cz, a), dot(cw, a)); }
+  for (int k = 0; k < uN.y + 2; k++) { a /= max(max(abs(a.x), abs(a.y)), max(abs(a.z), abs(a.w))); a = vec4(dot(cx, a), dot(cy, a), dot(cz, a), dot(cw, a)); }
   a = normalize(a);
   float t0 = 1e9, t1 = -1e9;
-  for (int i = 0; i < 16; i++) { float t = dot(P[i] * m - mean, a); t0 = min(t0, t); t1 = max(t1, t); }
+  for (int i = 0; i < uN.x; i++) { float t = dot(P[i] * m - mean, a); t0 = min(t0, t); t1 = max(t1, t); }
   e0 = clamp(mean + a * t0, 0.0, 255.0); e1 = clamp(mean + a * t1, 0.0, 255.0);
 }
 float weight4(int i) { return float((i * 64 + 7) / 15); }     // 0 4 9 13 17 21 26 30 34 38 43 47 51 55 60 64
@@ -108,10 +114,10 @@ uvec4 ends6(vec4 e, bool opaque, bool clear, out uint p) {
 }
 void mode6() {
   bool opaque = true, clear = true;
-  for (int i = 0; i < 16; i++) { if (P[i].a < 254.5) opaque = false; if (P[i].a > 0.5) clear = false; }
+  for (int i = 0; i < uN.x; i++) { if (P[i].a < 254.5) opaque = false; if (P[i].a > 0.5) clear = false; }
   vec4 e0, e1;
   line(vec4(1.0), e0, e1);
-  for (int pass = 0; pass < 3; pass++) {
+  for (int pass = 0; pass < uN.y; pass++) {
     uint p0, p1;
     uvec4 q0 = ends6(e0, opaque, clear, p0), q1 = ends6(e1, opaque, clear, p1);
     vec4 v0 = vec4(q0 * 2u + p0), v1 = vec4(q1 * 2u + p1), d = v1 - v0;
@@ -119,7 +125,7 @@ void mode6() {
     vec4 x = vec4(0.0), y = vec4(0.0);
     uint lo = 0u, hi = 0u;
     bool turn = false;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < uN.x; i++) {
       int k = clamp(int(dot(P[i] - v0, d) / dd * 15.0 + 0.5), 0, 15);
       float w = weight4(k);
       vec4 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i];
@@ -147,19 +153,19 @@ uvec3 to7(vec3 e) { return uvec3(clamp(floor(e * 127.0 / 255.0 + 0.5), 0.0, 127.
 vec4 swap(vec4 c, int rot) { return rot == 1 ? c.agbr : rot == 2 ? c.rabg : rot == 3 ? c.rgab : c; }
 // one channel (rot 0: alpha; 1, 2, 3: red, green, blue, changing places with alpha) on a line of its own, 4 steps each
 void mode5(int rot) {
-  for (int i = 0; i < 16; i++) P[i] = swap(P[i], rot);
+  for (int i = 0; i < uN.x; i++) P[i] = swap(P[i], rot);
   vec4 e0, e1;
   line(vec4(1.0, 1.0, 1.0, 0.0), e0, e1);
   float a0 = 255.0, a1 = 0.0;
-  for (int i = 0; i < 16; i++) { a0 = min(a0, P[i].a); a1 = max(a1, P[i].a); }
-  for (int pass = 0; pass < 2; pass++) {
+  for (int i = 0; i < uN.x; i++) { a0 = min(a0, P[i].a); a1 = max(a1, P[i].a); }
+  for (int pass = 0; pass < uN.z; pass++) {
     uvec3 q0 = to7(e0.rgb), q1 = to7(e1.rgb);
     vec3 v0 = vec3((q0 << 1) | (q0 >> 6)), v1 = vec3((q1 << 1) | (q1 >> 6)), d = v1 - v0;
     float b0 = floor(a0 + 0.5), b1 = floor(a1 + 0.5), dd = max(dot(d, d), 0.0001), da = b1 - b0, err = 0.0;
     vec3 s = vec3(0.0), sa = vec3(0.0), x = vec3(0.0), y = vec3(0.0);
     vec2 za = vec2(0.0);
     uint kc = 0u, ka = 0u;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < uN.x; i++) {
       int c = clamp(int(dot(P[i].rgb - v0, d) / dd * 3.0 + 0.5), 0, 3), a = abs(da) < 0.5 ? 0 : clamp(int((P[i].a - b0) / da * 3.0 + 0.5), 0, 3);
       float w = weight2(c), wa = weight2(a);
       vec3 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i].rgb;
@@ -183,7 +189,7 @@ void mode5(int rot) {
     if (abs(det) > 0.0001) { e0.rgb = clamp((x * s.z - y * s.y) / det, 0.0, 255.0); e1.rgb = clamp((y * s.x - x * s.y) / det, 0.0, 255.0); }
     if (abs(dea) > 0.0001) { a0 = clamp((za.x * sa.z - za.y * sa.y) / dea, 0.0, 255.0); a1 = clamp((za.y * sa.x - za.x * sa.y) / dea, 0.0, 255.0); }
   }
-  for (int i = 0; i < 16; i++) P[i] = swap(P[i], rot);
+  for (int i = 0; i < uN.x; i++) P[i] = swap(P[i], rot);
 }
 void main() {
   load();
@@ -191,10 +197,10 @@ void main() {
   mode6();
   if (gErr > 24.0) {
 #ifdef TWO
-    for (int r = 0; r < 4; r++) mode5(r);
+    for (int r = 0; r < uN.w; r++) mode5(r);
 #else
     float lo = 255.0, hi = 0.0;
-    for (int i = 0; i < 16; i++) { lo = min(lo, P[i].a); hi = max(hi, P[i].a); }
+    for (int i = 0; i < uN.x; i++) { lo = min(lo, P[i].a); hi = max(hi, P[i].a); }
     if (hi - lo > 1.5) mode5(0);
 #endif
   }
@@ -366,7 +372,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
   const linked = (x) => {
     if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) { console.warn('[bc] shader', gl.getProgramInfoLog(x.p), gl.getShaderInfoLog(x.f)); return false; }
     gl.deleteShader(x.v); gl.deleteShader(x.f);
-    x.u = Object.fromEntries(['uA', 'uB', 'uL', 'uLayer', 'uLod', 'uRect', 'uTop'].map((n) => [n, gl.getUniformLocation(x.p, n)]));
+    x.u = Object.fromEntries(['uA', 'uB', 'uL', 'uLayer', 'uLod', 'uRect', 'uTop', 'uN'].map((n) => [n, gl.getUniformLocation(x.p, n)]));
     return true;
   };
   const vao = gl.createVertexArray(), fbo = gl.createFramebuffer(), nearest = gl.createSampler();
@@ -416,6 +422,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     gl.useProgram(prog.p);
     sources.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(s.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, glTexture(s)); gl.bindSampler(i, nearest); });
     gl.uniform1i(prog.u.uA || prog.u.uL, 0);
+    gl.uniform4i(prog.u.uN, ...LOOPS);
     if (prog.u.uL) gl.uniform1i(prog.u.uLayer, layer);
     if (prog.u.uB) gl.uniform1i(prog.u.uB, 1);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
