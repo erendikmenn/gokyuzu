@@ -40,7 +40,7 @@ import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQual
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
 import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
-import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
+import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
@@ -66,9 +66,12 @@ await runDeviceGate(uiRoot);
 
 // ---- settings / quality ----
 let settings = loadSettings();
-if (isQuality(params.get('quality'))) settings.quality = params.get('quality');   // ?quality=low|medium|high|ultra
 // robustness hook: a flight saved before a graphics failure (?resume=1 reload, or this tab died mid-flight)
 let resume = readResume(params);
+/** The way out of a graphics failure leaves the address once it has served (src/core/gpu-resume.js). */
+function forgetRecovery() { const s = withoutRecovery(location.search); if (s !== null) history.replaceState(history.state, '', location.pathname + s); }
+if (staleRecovery(params, resume)) { for (const k of ['resume', 'gfx', 'quality', 'pr']) params.delete(k); forgetRecovery(); }   // (a tab from last week: the player's own quality again)
+if (isQuality(params.get('quality'))) settings.quality = params.get('quality');   // ?quality=low|medium|high|ultra
 if (resume && resume.crash) {   // the previous page of this tab died without unloading: treat it as a GPU failure too
   if (noteGpuFailure() >= 3) resume = null;   // it keeps dying: start normally (menu / direct link) instead
   else {
@@ -415,6 +418,7 @@ async function start() {
   if (telemetryOn) flightStats.start({ livery: state.liveryName, fuel: state.fuelUnlimited ? 'unlimited' : 'real', flares: state.flares ? state.flares.logic.mode : null,
     smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter', resumed: !!resumed, mission: !!state.mission || state.missionResumed });   // (statistics off: never started, every hook a no-op)
   trackFlight(choice.aircraftId, spawn.id, (performance.now() - t0) / 1000, settings.quality, { in: touchUI.active ? 'touch' : input.kind, tilt: touchUI.active && settings.tilt ? 1 : undefined, mi: state.mission ? state.mission.mission.id : undefined, pw: state.prewarmMs >= 0 ? (state.prewarmMs / 1000).toFixed(1) : undefined });
+  forgetRecovery();
   if (resumed) {   // robustness hook: back in the same flight after a graphics failure (no tutorial / key card)
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
@@ -1701,6 +1705,7 @@ loadBuildInfo().then((b) => {   // (the same memoized request the asset version 
 }));
 
 requestAnimationFrame(frame);
+if (params.get('gfx') === '1' && !params.has('aircraft')) forgetRecovery();   // (lost in the menu: this page has read the quality, the next one asks the ceiling)
 start().catch(startFailed);
 
 /** Loading failed: connection error screen (other errors: their text) with "Tekrar dene", which reloads straight into the chosen flight. */

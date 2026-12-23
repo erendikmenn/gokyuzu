@@ -87,6 +87,19 @@ export function readResume(params, navType = navigationType()) {
   return null;
 }
 
+// The graphics guard reloads the page with the quality (and pixel ratio) of its way out in the address. That is for one start: the address
+// stays in the tab, and a tab opened again next week, or refreshed, came up on "low" at three quarters of the pixels for good.
+const OURS = ['resume', 'gfx', 'quality', 'pr'];
+/** The address without what the guard put there; null when there is nothing of it. */
+export function withoutRecovery(search) {
+  const q = new URLSearchParams(search);
+  if (q.get('resume') !== '1' && q.get('gfx') !== '1') return null;
+  for (const k of OURS) q.delete(k);
+  return String(q) ? `?${q}` : '';
+}
+/** Is this the address of a recovery long done (its flight is no longer to be had)? */
+export const staleRecovery = (params, resume) => params.get('resume') === '1' && !resume;
+
 /** Start definition for flight.reset / the world focus. */
 export function resumeStart(s) {
   const heading = fin(s.heading) * DEG;

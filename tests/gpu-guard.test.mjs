@@ -80,4 +80,13 @@ sessionStorage.removeItem('gokyuzu.gpuBehind');
 p = page('medium', { readyAt: 0 }); clock += 4000; p.hide(true); clock += 1000; p.canvas.fire('webglcontextlost'); clock += 20 * 60000; p.hide(false); run();
 assert.equal(param('resume'), '1'); assert.ok(readResume(new URLSearchParams('resume=1')), 'still fresh after twenty minutes away');
 resuming = false; p = page('medium', { readyAt: 0 }); clock += 4000; p.canvas.fire('webglcontextlost'); run(); assert.equal(param('resume'), null);
+
+// what the reload put in the address leaves it again; an address of the player's own stays
+{
+  const { withoutRecovery, staleRecovery } = await import('../src/core/gpu-resume.js');
+  assert.equal(withoutRecovery('?aircraft=f16&spawn=IST&map=ist&quality=low&gfx=1&pr=0.75&resume=1'), '?aircraft=f16&spawn=IST&map=ist');
+  assert.equal(withoutRecovery('?quality=low&gfx=1'), ''); assert.equal(withoutRecovery('?quality=ultra&pr=1&map=sf'), null); assert.equal(withoutRecovery(''), null);
+  const q = new URLSearchParams('resume=1&quality=low');
+  assert.equal(staleRecovery(q, null), true); assert.equal(staleRecovery(q, { x: 1 }), false); assert.equal(staleRecovery(new URLSearchParams('quality=low'), null), false);
+}
 console.log('gpu-guard: ok');

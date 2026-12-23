@@ -181,7 +181,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
       if (state.night) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece": src/app/main.js state.night)
       if (state.fuelUnlimited) q.set('fuel', 'unlimited'); else q.delete('fuel');   // (the menu's "Sınırsız yakıt")
     }
-    q.set('quality', nextQ);
+    q.set('quality', nextQ); q.set('gfx', '1');   // (gfx: ours, main.js takes both out of the address once they have served)
     if (pr) q.set('pr', String(pr)); else q.delete('pr');
     if (state.flight && state.readyAt) q.set('resume', '1'); else if (resuming()) q.set('resume', '1'); else q.delete('resume');   // (lost again while the saved flight was loading: it is still the one to come back to)
     return `${location.pathname}?${q}`;

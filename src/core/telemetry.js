@@ -130,8 +130,8 @@ function visitFields() {
 /** Why the page runs its start preset (`mq`): url | reload | user | auto | cap | resume (src/core/quality.js qualitySource). */
 function qualityReason(running) {
   try {
-    const urlQ = params.get('quality');
-    if (isQuality(urlQ)) return params.get('resume') === '1' ? 'reload' : 'url';
+    const params = new URLSearchParams(location.search), urlQ = params.get('quality');   // (as it is now: main.js takes a stale recovery out)
+    if (isQuality(urlQ)) return params.get('resume') === '1' || params.get('gfx') === '1' ? 'reload' : 'url';
     let stored = null;
     try { const s = JSON.parse(localStorage.getItem('gokyuzu.settings') || 'null'); stored = s && isQuality(s.quality) ? s.quality : null; } catch { /* ignore */ }
     const auto = detectQuality();
