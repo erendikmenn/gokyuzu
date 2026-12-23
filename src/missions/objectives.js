@@ -206,7 +206,7 @@ class Gates extends Objective {
         this.parts.push(['Alçak kalma', this.above < 0.05 ? `hep ${fmtFt(this.ceil)} ft altında` : `${this.above.toFixed(1).replace('.', ',')} sn yüksekte`, lp]);
         pts += lp;
       }
-      this.say(this.def.shape === 'ring' ? 'Son halka!' : 'Son kapı!');
+      this.say(this.def.shape === 'ring' ? (n > 1 ? 'Son halka!' : 'Halkadan geçtin!') : 'Son kapı!');
       this.done(pts);
       return;
     }

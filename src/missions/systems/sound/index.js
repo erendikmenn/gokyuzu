@@ -11,8 +11,8 @@
 //                                                   without: aboard or in the headset
 //   snd.loop(id, k, { x, y, z })                    as long as k > 0 (0 .. 1: strength; what it does is each sound's own); call it when something
 //                                                   changed, not every frame
-//   snd.quiet(k)                                    0 .. 1, near a monument: warnings, callouts, clicks, the mask and the cabin's hiss go in about
-//                                                   two seconds; engines, wind, other aircraft and the place's own sounds stay
+//   snd.quiet(k)                                    0 .. 1, near a monument: callouts, tones, clicks, the mask and the cabin's hiss go in about two
+//                                                   seconds, a real warning (PULL UP) stays 6 dB lower; engines, wind, other aircraft and the place's own sounds stay
 //   snd.breath(k)                                   how hard it is for the pilot beyond what g, stick and warnings say already (rarely needed)
 // A name nobody knows is silent (one line in the console), a file that is not there is silent, a muted game costs nothing.
 //
@@ -72,7 +72,7 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
   }
   function silence(h) {
     const a = audio && audio.hush; if (!a) return;
-    a.alerts = Math.pow(10, -12 * h / 20); a.info = h < 0.5; a.clicks = 1 - 0.85 * h; a.layers.ecs = 1 - 0.75 * h;
+    a.alerts = Math.pow(10, -6 * h / 20); a.info = h < 0.5; a.clicks = 1 - 0.85 * h; a.layers.ecs = 1 - 0.75 * h;
     if (masked) a.layers.breath = 0;                                     // (the aircraft's own even breathing makes room for this one)
   }
 
@@ -103,7 +103,7 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
       else if (id === 'alarm-siren') sirens.alarm(k, mast(o));
       else if (id === 'breath') own = k;
       else if (SOUNDS[id] && SOUNDS[id].loop) {
-        player.loop(id, k, place(SOUNDS[id], o, 2));
+        player.loop(id, k, o || !player.placed(id) ? place(SOUNDS[id], o, 2) : null);                                  // (no place given: where it was)
       } else if (!NOTHING.has(id)) unknown(id);
     },
     quiet(k) { hushTo = Math.min(1, Math.max(0, Number(k) || 0)); },
@@ -115,8 +115,8 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
         player.quiet(hush * hush * (3 - 2 * hush)); silence(hush);
       }
       if (dt > 0) {
-        rwr.step(dt); sirens.step(dt);
         const close = ticks['too-close'].on;
+        rwr.step(dt, close); sirens.step(dt);
         for (const k in ticks) ticks[k].step(dt, close && k !== 'too-close');                        // (one warning at a time)
         if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit ? 1 - hush : 0);
       }

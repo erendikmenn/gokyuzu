@@ -3,6 +3,8 @@
     node tools/audio/offline.mjs --scenarios missions/scenarios.mjs --out DIR --ac f16 --sc evasion [--only game | --only missions]
     python3 -W ignore tools/audio/missions/mix.py DIR f16_evasion [--png]
 
+    … mix.py DIR f16_pullup --voice        (a spoken warning over everything else; needs NAME, NAME_rest and NAME_alone)
+
 Every segment: game and missions in LUFS (each rendered alone), their distance, the best third-octave band of the missions over the game
 (above about 0 dB it can be heard, above 6 it is plain) and where, the same for its best fifth of a second (a bang, a pass), the peak of both together.
 """
@@ -31,7 +33,7 @@ def loud(x):
 
 def thirds(x, ears=True):
     f, p = signal.welch(x.mean(axis=1), 48000, nperseg=8192 if len(x) > 16384 else 2048)
-    return np.array([10 * np.log10(np.sum(p[(f >= b / 2 ** (1 / 6)) & (f < b * 2 ** (1 / 6))]) + 1e-14) for b in BANDS])
+    return np.array([10 * np.log10(np.sum(p[(f >= b / 2 ** (1 / 6)) & (f < b * 2 ** (1 / 6))]) * f[1] + 1e-14) for b in BANDS])      # (f[1]: the width of a bin, or windows of different length cannot be compared)
 
 
 def table(d, name):
@@ -49,8 +51,22 @@ def table(d, name):
     return m, rows, (g, o, b)
 
 
+def voice(d, name):
+    """A spoken warning (rendered alone: NAME_alone) over everything else (NAME_rest): its best fifth of a second in its best band."""
+    m, v, r = json.load(open(f'{d}/{name}_alone.json')), load(f'{d}/{name}_alone.wav'), load(f'{d}/{name}_rest.wav')
+    for s in m['segs']:
+        a, e, k = int(s['t0'] * 48000), int(s['t1'] * 48000), 9600
+        bed = thirds(r[a:e]); x = [thirds(v[j:j + k]) - bed for j in range(a, e - k + 1, k // 2)]
+        top = sorted((float(np.max(y)) for y in x), reverse=True); i = int(np.argmax([np.max(y) for y in x]))
+        print(f"{name} {s['id']:18} best {top[0]:5.1f} dB at {BANDS[int(np.argmax(x[i]))]:.0f} Hz, half of the call above {np.median([t for t in top if t > -60]):5.1f} dB, peak of all {20 * np.log10(np.max(np.abs(load(f'{d}/{name}.wav')[a:e])) + 1e-9):.1f}")
+
+
 if __name__ == '__main__':
     d = sys.argv[1]
+    if '--voice' in sys.argv:
+        for name in [a for a in sys.argv[2:] if not a.startswith('--')]:
+            voice(d, name)
+        sys.exit()
     for name in [a for a in sys.argv[2:] if not a.startswith('--')]:
         m, rows, x = table(d, name)
         base = json.load(open(f'{d}/{name}_game.json'))
