@@ -18,7 +18,7 @@ const _m = new THREE.Matrix4();
 
 // ---------------------------------------------------------------------------------------------- glow lights
 // Additive point sprites with a minimum on-screen size so aviation lights stay visible from far away.
-function createGlow(maxCount, night = false) {
+export function createGlow(maxCount, night = false) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(maxCount * 3);
   const col = new Float32Array(maxCount * 3);
@@ -107,10 +107,10 @@ function createGlow(maxCount, night = false) {
   points.name = 'landmark_lights';
   points.userData.nodeObject = 'sf-landmark-lights';   // (node path: an instanced sprite, src/world-sf/node/ports.js)
   const lights = [];
-  let lastT = -1, lastNight = -1, lastCount = -1, boundsDirty = false;
+  let lastT = -1, lastNight = -1, lastCount = -1, boundsDirty = false, blinking = [];
   return {
     points, lights,
-    clear() { lights.length = 0; geo.setDrawRange(0, 0); },
+    clear() { lights.length = 0; lastCount = -1; geo.setDrawRange(0, 0); },
     add(worldPos, color, sizeM, period, duty, phase, intensity, kind, bridgeFixture) {
       if (lights.length >= maxCount) return;
       const i = lights.length;
@@ -140,19 +140,32 @@ function createGlow(maxCount, night = false) {
       if (boundsDirty) { boundsDirty = false; geo.computeBoundingSphere(); }
       const h = renderer ? renderer.domElement.height : 900;
       mat.uniforms.uScale.value = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-      // colors only change with blinking (>= 0.75 s periods) and the day/night factor: refresh at ~20 Hz
-      if (t - lastT < 0.05 && Math.abs(night - lastNight) < 0.01 && lights.length === lastCount) return;
-      lastT = t; lastNight = night; lastCount = lights.length;
-      for (let i = 0; i < lights.length; i++) {
-        const L = lights[i];
-        let on = 1;
-        if (L.period > 0) on = ((t / L.period + L.phase) % 1) < L.duty ? 1 : 0.04;
+      // colours change with the day / night factor (all of them) and as a light blinks (that one: periods of 0.75 s and more, looked at 20 times a second)
+      const all = Math.abs(night - lastNight) >= 0.01 || lights.length !== lastCount;
+      if (!all && t - lastT < 0.05 && t >= lastT) return;
+      lastT = t;
+      if (all) { lastNight = night; lastCount = lights.length; blinking = []; }
+      const A = geo.attributes.aColor;
+      let from = -1, to = -1;
+      for (let j = 0, n = all ? lights.length : blinking.length; j < n; j++) {
+        const i = all ? j : blinking[j], L = lights[i];
+        const on = !(L.period > 0) || ((t / L.period + L.phase) % 1) < L.duty;
+        if (all) { if (L.period > 0) blinking.push(i); } else if (on === L.on) continue;
+        L.on = on;
         // aviation lights are dimmer by day; navigation/street lights only at night
-        const k = (L.kind === 'warn' ? 0.7 + 1.3 * night : L.kind === 'lamp' ? night * 1.2 : 0.25 + 0.9 * night) * L.intensity * on;
+        const k = (L.kind === 'warn' ? 0.7 + 1.3 * night : L.kind === 'lamp' ? night * 1.2 : 0.25 + 0.9 * night) * L.intensity * (on ? 1 : 0.04);
         col[i * 3] = L.r * k; col[i * 3 + 1] = L.g * k; col[i * 3 + 2] = L.b * k;
+        // (one upload for neighbours; what is far apart goes on its own)
+        if (from >= 0 && !all && i - to > 64) { A.addUpdateRange(from * 3, (to - from + 1) * 3); from = i; }
+        if (from < 0) from = i;
+        to = i;
       }
-      const A = geo.attributes.aColor;   // (the lights in use, not the whole 8192-point buffer: 96 KB 20 times a second)
-      A.clearUpdateRanges(); A.addUpdateRange(0, lights.length * 3); A.needsUpdate = true;
+      if (to < 0) return;
+      // (only what changed: it was 38 KB 20 times a second over San Francisco, by day too. three empties the list as it uploads; while nothing is
+      // drawn it would grow)
+      A.addUpdateRange(from * 3, (to - from + 1) * 3);
+      if (all || A.updateRanges.length > 64) { A.clearUpdateRanges(); A.addUpdateRange(0, lights.length * 3); }
+      A.needsUpdate = true;
     },
   };
 }
