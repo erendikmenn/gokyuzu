@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
 import bpy  # noqa: E402
 from util import reset_scene, REPO  # noqa: E402
 
-for m in ('ckgeo', 'ckhood', 'cksides', 'crew_dress', 'crew_chest', 'ck_finish', 'geom', 'oml', 'fuselage', 'surfaces', 'aft', 'gear', 'canopy', 'extras', 'exterior', 'cklayout', 'cockpit',
+for m in ('ckgeo', 'ckhood', 'cksides', 'crew_dress', 'crew_chest', 'crew_seat', 'ckseat', 'ck_finish', 'geom', 'oml', 'fuselage', 'surfaces', 'aft', 'gear', 'canopy', 'extras', 'exterior', 'cklayout', 'cockpit',
           'ckbake', 'pilot', 'materials', 'scene_f22', 'renders_f22'):
     if m in sys.modules:
         del sys.modules[m]
