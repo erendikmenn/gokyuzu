@@ -348,7 +348,7 @@ function a320Pfd(env) {
     g.fillStyle = '#000';
     g.fillRect(AL.x0 - 4, CY - 34, AL.x1 - AL.x0 + 8, 68);
     g.fillRect(AL.x1 + 6, CY - 54, 50, 108);
-    const altCol = S.ap.on && Math.abs(S.ap.alt - alt) < 200 && Math.abs(S.ap.alt - alt) > 60 ? AC.amber : AC.green;
+    const altCol = S.ap.on && !/G\/S|LAND|FLARE|ROLLOUT/.test(S.ap.vert) && Math.abs(S.ap.alt - alt) < 200 && Math.abs(S.ap.alt - alt) > 60 ? AC.amber : AC.green;
     const hund = Math.floor(Math.abs(alt) / 100);
     const hs = hund >= 100 ? String(hund) : hund >= 10 ? ' ' + hund : '  ' + hund;
     g.font = font(46); g.fillStyle = altCol; g.textAlign = 'right';

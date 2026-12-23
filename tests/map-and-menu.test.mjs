@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setupPage, SmallNode, Ev } from './small-dom.mjs';
 
-const PARTS = ['picture', 'none', 'hold', 'panel', 'tile', 'menu', 'finger'], part = process.argv[2];
+const PARTS = ['picture', 'none', 'hold', 'glide', 'panel', 'tile', 'menu', 'finger'], part = process.argv[2];
 if (!part) {
   const codes = await Promise.all(PARTS.map((l) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], l]);
@@ -67,6 +67,23 @@ if (part === 'hold') {   // ---- a helicopter holds its height above the ground:
     document.body.textContent = '';
   }
   done('the target of the hold stands beside the aircraft at 4, 99 and 1757 m');
+}
+if (part === 'glide') {   // ---- down the glide slope: the selected altitude stays on the tape, the mode line names no height it is not flying to
+  page({ store: { 'gokyuzu-sf.hudMode': 'compact' } }); let now = 1000; performance.now = () => now;
+  const { createHUD } = await use('ui/hud.js'), { createFixedWingModel } = await use('flight/fixedwing.js'), { runwayEnds } = await use('flight/fixedwing-autopilot.js'), { makeWorld } = await import('./sim-worker-world.mjs');
+  const spec = (await use('aircraft/a320neo/spec.js')).default, world = makeWorld('sf', 4), rw = runwayEnds(world.runways).find((e) => e.name === 'KSFO 28R'), f = createFixedWingModel(spec, {}), hands = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+  const fly = (s) => { for (let i = 0; i < s * 60; i++) f.step(1 / 60, hands, world); };
+  f.reset({ x: rw.x - 14000 * rw.dx, z: rw.z - 14000 * rw.dz, altitude: 762, speed: 85, heading: rw.course }, world);
+  fly(1); f.command('autopilot'); f.command('flapsDown'); f.command('flapsDown'); fly(4); if (!f.gearHandleDown) f.command('gear');
+  const hud = createHUD(document.body); hud.setAircraft({ id: 'a320neo', name: 'A320', spec });
+  const row = () => { said.length = 0; now += 1000; f.step(1 / 60, hands, world); hud.update(f, { world, view: 'exterior' }); return hud.element.querySelector('.gkh-fma').childNodes.map((n) => n.textContent); }, seen = {};
+  for (let t = 0; t < 420 && !(f.onGround && f.groundSpeed < 5) && !f.crashed; t++) {
+    fly(1); const mode = f.autopilot.mode, said_ = row(), top = said.filter((e) => e.y < -100 && /^\d+0?$/.test(e.s)).map((e) => +e.s);
+    if (t % 5 === 0 && /G\/S/.test(mode)) { if (f.flapIndexTarget < 4) f.command('flapsDown'); assert.ok(top.some((v) => Math.abs(v - 2500) < 60), `${mode}: on top of the tape ${top.join(', ')}`); }
+    if (/G\/S|LAND|FLARE|ROLLOUT/.test(mode)) { seen[mode] = said_.join(' | '); assert.ok(!said_.some((s) => /^(ALT|G\/S|LAND|FLARE) ?-?\d/.test(s)), seen[mode]); } else if (/ALT/.test(mode)) assert.ok(said_.some((s) => /^ALT 2[45]\d0$/.test(s)), said_.join(' | '));
+  }
+  assert.ok(Object.keys(seen).length >= 3, JSON.stringify(seen));
+  done(Object.values(seen).join('  →  '));
 }
 if (part === 'panel') {   // ---- the big map open in flight: distance and time to go in its side panel move on, the panel is not rebuilt
   page(); let now = 1000; performance.now = () => now;

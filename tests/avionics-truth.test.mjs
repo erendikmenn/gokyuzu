@@ -71,6 +71,11 @@ async function aircraft(id, start, world = FLAT, options = { failureSeed: 1 }) {
     const low = new Proxy(m, { get: (o, k) => (k === 'altitude' ? o.altitude - 25 : k === 'position' ? { x: o.position.x, y: o.position.y - 25, z: o.position.z } : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
     const y = bar(low, null);
     assert.ok(y < mid - 5, `${id}: 25 m below the slope the bar asks for up (at ${y?.toFixed(0)}, middle ${mid.toFixed(0)})`);
+    // the altitude the pilot selected stays selected on the way down to the runway (it read 0)
+    const sel = Math.round(m.autopilot.altitude / 0.3048), shown = draw(pfd, m, world, 1, fly, PAGE).words;
+    assert.ok(Math.abs(sel - 2500) < 60, `${id}: ${sel} ft selected on the glide slope`);
+    assert.ok(shown.includes(String(Math.round(sel / 100) * 100)) || shown.join('').includes(String(Math.round(sel / 100) * 100)), `${id}: the PFD shows ${sel} ft`);
+    if (id === 'a320neo') { const fcu = draw(createDisplay('a320.fcu'), m, world, 1, fly, [1000, 140]).words; assert.ok(fcu.includes('02500'), `the FCU shows ${fcu.join(' ')}`); }
     console.log(`${id}: pitch bar on the glide slope at ${Math.min(...seen).toFixed(0)}…${Math.max(...seen).toFixed(0)} of 1000`);
   }
 }

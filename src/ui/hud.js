@@ -1347,7 +1347,8 @@ export function createHUD(container) {
       const lat = modes.find((m) => /^(HDG|LOC|NAV|ROLLOUT|FLARE|LAND)$/.test(m)) || 'HDG';
       const vert = modes.find((m) => /^(ALT|CLB|DES|G\/S|VS|FLARE|LAND)$/.test(m) && m !== lat);
       parts.push(['v', lat === 'HDG' ? `HDG ${String(Math.round(wrap360(num(ap.heading)))).padStart(3, '0')}` : lat]);
-      if (Number.isFinite(ap.altitude)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
+      if (vert === 'G/S') parts.push(['v', vert]);   // (down the path to the runway, not to the selected altitude)
+      else if (Number.isFinite(ap.altitude) && !/LAND|FLARE|ROLLOUT/.test(lat)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
       if (modes.includes('APP')) parts.push(['v', 'APP']);
       parts.push(['ap', category === 'airliner' ? 'AP1' : 'AP']);
     }

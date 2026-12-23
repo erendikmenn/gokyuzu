@@ -543,7 +543,6 @@ impl FixedWing {
                 st.phase = ApPhase::Rollout; st.rollout_t = 0.0;
             }
             if self.ap.phase != ApPhase::None {
-                self.autopilot.altitude = rw.elevation;
                 let vapp = self.v_speeds.vapp;
                 if crate::js::truthy(vapp) && self.flap_index_target >= p.app_flap_speed { self.autopilot.speed = move_toward(self.autopilot.speed, vapp, 1.0 * h); }
             }
