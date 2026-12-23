@@ -133,7 +133,7 @@ export function windAt(w, agl, out) {
 
 // ---- the air of the clouds ----
 /** The field is read this often (s): 8 m of flight at 250 m/s, where its smallest eddy measures 23 m (46 m from crest to crest); in between lies a straight line. */
-const EVERY = 1 / 30;
+const EVERY = 1 / 20;
 /** The gusts pass a standing aircraft at that speed (weather-field.js DRIFT, m/s). */
 const DRIFT_V = 8;
 const place = () => ({ x: 0, y: 0, z: 0, gx: 0, gz: 0, shake: 0, cloud: 0, rain: 0, snow: 0, ice: 0 });

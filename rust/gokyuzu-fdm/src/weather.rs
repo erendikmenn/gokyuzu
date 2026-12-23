@@ -46,7 +46,7 @@ pub struct AirMass {
     field: WeatherField, size: f64, from: [f64; 5], to: [f64; 5], k: i32, n: i32, t: f64, px: f64, py: f64, pz: f64,
     pub x: f64, pub y: f64, pub z: f64, pub gx: f64, pub gz: f64, pub grip: f64, pub rime: f64,
 }
-const EVERY: f64 = 1.0 / 30.0;
+const EVERY: f64 = 1.0 / 20.0;
 const DRIFT_V: f64 = 8.0;
 fn felt(a: &Air) -> [f64; 5] { [a.x, a.y, a.z, a.gx, a.gz] }
 

@@ -87,7 +87,7 @@ fn draughts(c: &Cloud, wind: (f64, f64), seed: i32, rains: bool) -> Draughts {
 
 /// The puffs of a cloud that can matter within CLOSE metres of a place (weather-field.js close): changes no result.
 const CLOSE: f64 = 200.0;
-struct Near { cloud: Rc<Cloud>, air: Draughts, far: f64, x: f64, y: f64, z: f64, close: Vec<u32> }
+struct Near { cloud: Rc<Cloud>, air: Draughts, own: f64, far: f64, x: f64, y: f64, z: f64, close: Vec<u32> }
 
 impl Near {
     fn gather(&mut self, x: f64, y: f64, z: f64) {
@@ -144,10 +144,10 @@ impl WeatherField {
             for c in self.field.cells(x - r, z - r, x + r, z + r, Some(storms)) {
                 let (a, b) = (c.x - x, c.z - z);
                 let air = draughts(&c, wind, seed, rains);
-                let mut own = m::max2(c.reach, if storms { ROUGH + c.r } else { c.r * 2.6 });
-                if air.burst > 0.0 { own = m::max2(own, c.r * 0.1 + SLANT * 0.8 * c.base + 5.0 * air.burst_r); }
-                let far = own + AHEAD;
-                if a * a + b * b < far * far { self.near.push(Near { cloud: c, air, far: own, x: 1e12, y: 1e12, z: 1e12, close: Vec::new() }); }
+                let own = m::max2(c.r * 1.7, if air.burst > 0.0 { c.r * 0.1 + SLANT * 0.8 * c.base + 5.0 * air.burst_r } else { 0.0 });
+                let reach = m::max2(m::max2(c.reach, if storms { ROUGH + c.r } else { 0.0 }), own);
+                let far = reach + AHEAD;
+                if a * a + b * b < far * far { self.near.push(Near { cloud: c, air, own, far: reach, x: 1e12, y: 1e12, z: 1e12, close: Vec::new() }); }
             }
         }
         let k = AHEAD + 2500.0;
@@ -166,43 +166,46 @@ impl WeatherField {
             if dd >= near.far * near.far { continue; }
             let d = m::sqrt(dd);
             let storm = c.kind == Kind::Storm;
-            let (ux, uz) = (x - a.up_x, z - a.up_z);
-            let ud = m::sqrt(ux * ux + uz * uz);
-            let up = column(ud, a.up_r, 60.0 + a.up_r * 0.07);
-            if up != 0.0 {
-                let (t0, t1) = if storm { (2600.0, 900.0) } else { (500.0, 0.0) };
-                let h = floor * (0.35 + 0.65 * step(c.base * 0.35, c.base, y)) * (1.0 - step(c.top - t0, c.top - t1, y));
-                let s = a.up * h * (0.8 + 0.35 * patch(x, z, 700.0, 31, seed));
-                let e = column_slope(ud, a.up_r, 60.0 + a.up_r * 0.07);
-                vy += s * up;
-                if e != 0.0 { gx += s * e * ux / ud; gz += s * e * uz / ud; }
-            }
-            if a.down > 0.0 {
-                let (sx, sz) = (x - a.down_x, z - a.down_z);
-                let sd = m::sqrt(sx * sx + sz * sz);
-                let down = column(sd, a.down_r, 60.0 + a.down_r * 0.07);
-                let h = 1.0 - step(c.base + 2500.0, c.base + 4500.0, y);
-                if down != 0.0 {
-                    let s = a.down * h * floor * (0.8 + 0.35 * patch(x, z, 700.0, 32, seed));
-                    let e = column_slope(sd, a.down_r, 60.0 + a.down_r * 0.07);
-                    vy -= s * down;
-                    if e != 0.0 { gx -= s * e * sx / sd; gz -= s * e * sz / sd; }
+            let mut up = 0.0;
+            if dd < near.own * near.own {
+                let (ux, uz) = (x - a.up_x, z - a.up_z);
+                let ud = m::sqrt(ux * ux + uz * uz);
+                up = column(ud, a.up_r, 60.0 + a.up_r * 0.07);
+                if up != 0.0 {
+                    let (t0, t1) = if storm { (2600.0, 900.0) } else { (500.0, 0.0) };
+                    let h = floor * (0.35 + 0.65 * step(c.base * 0.35, c.base, y)) * (1.0 - step(c.top - t0, c.top - t1, y));
+                    let s = a.up * h * (0.8 + 0.35 * patch(x, z, 700.0, 31, seed));
+                    let e = column_slope(ud, a.up_r, 60.0 + a.up_r * 0.07);
+                    vy += s * up;
+                    if e != 0.0 { gx += s * e * ux / ud; gz += s * e * uz / ud; }
                 }
-                let out = a.down * 0.9 * (1.0 - step(120.0, 700.0, agl)) * step(0.0, a.down_r, sd) * (1.0 - step(a.down_r, a.down_r * 2.4, sd));
-                if out > 0.0 && sd > 1.0 { vx += out * sx / sd; vz += out * sz / sd; }
-            }
-            if a.burst > 0.0 && y < c.base + 1500.0 {
-                let (bx, bz) = (x - a.burst_x, z - a.burst_z);
-                let q = (bx * bx + bz * bz) / (a.burst_r * a.burst_r);
-                if q < 25.0 {
-                    let s = a.burst * (1.0 - step(9.0, 25.0, q)) * (1.0 - step(c.base, c.base + 1500.0, y)) / a.burst_r;
-                    let w = 1.0 / (1.0 + q);
-                    let t = agl / LAYER;
-                    let n = 1.0 / (1.0 + t * t);
-                    let o = s * 6.1584 * w * t * n * n;
-                    vx += o * bx;
-                    vz += o * bz;
-                    vy -= s * 6.1584 * w * w * LAYER * t * t * n;
+                if a.down > 0.0 {
+                    let (sx, sz) = (x - a.down_x, z - a.down_z);
+                    let sd = m::sqrt(sx * sx + sz * sz);
+                    let down = column(sd, a.down_r, 60.0 + a.down_r * 0.07);
+                    let h = 1.0 - step(c.base + 2500.0, c.base + 4500.0, y);
+                    if down != 0.0 {
+                        let s = a.down * h * floor * (0.8 + 0.35 * patch(x, z, 700.0, 32, seed));
+                        let e = column_slope(sd, a.down_r, 60.0 + a.down_r * 0.07);
+                        vy -= s * down;
+                        if e != 0.0 { gx -= s * e * sx / sd; gz -= s * e * sz / sd; }
+                    }
+                    let out = a.down * 0.9 * (1.0 - step(120.0, 700.0, agl)) * step(0.0, a.down_r, sd) * (1.0 - step(a.down_r, a.down_r * 2.4, sd));
+                    if out > 0.0 && sd > 1.0 { vx += out * sx / sd; vz += out * sz / sd; }
+                }
+                if a.burst > 0.0 && y < c.base + 1500.0 {
+                    let (bx, bz) = (x - a.burst_x, z - a.burst_z);
+                    let q = (bx * bx + bz * bz) / (a.burst_r * a.burst_r);
+                    if q < 25.0 {
+                        let s = a.burst * (1.0 - step(9.0, 25.0, q)) * (1.0 - step(c.base, c.base + 1500.0, y)) / a.burst_r;
+                        let w = 1.0 / (1.0 + q);
+                        let t = agl / LAYER;
+                        let n = 1.0 / (1.0 + t * t);
+                        let o = s * 6.1584 * w * t * n * n;
+                        vx += o * bx;
+                        vz += o * bz;
+                        vy -= s * 6.1584 * w * w * LAYER * t * t * n;
+                    }
                 }
             }
             let deep = if d < c.reach && y > c.base - 200.0 && y < c.top + 200.0 { inside(near, x, y, z) } else { 0.0 };

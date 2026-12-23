@@ -51,12 +51,13 @@ function column(d, r, edge) {
 /** How steep that edge is at d (1/m). */
 function columnSlope(d, r, edge) { const t = (d - r + edge * 0.5) / edge; return t > 0 && t < 1 ? -6 * t * (1 - t) / edge : 0; }
 
-/** What a cloud does to the air, worked out once: { up, upR, upX, upZ, down, downR, downX, downZ, rough, burst, burstR, burstX, burstZ, far: nothing of it is felt further away }. A cloud that rains hard has one microburst (`burst`, m/s: how
+/** What a cloud does to the air, worked out once: { up, upR, upX, upZ, down, downR, downX, downZ, rough, burst, burstR, burstX, burstZ, own: how far these reach, far: nothing of it is felt further away }. A cloud that rains hard has one microburst (`burst`, m/s: how
  * fast it blows outwards) where its densest rain meets the ground. */
 function draughts(c, wind, seed, rains) {
   if (c.air) return c.air;
-  const a = c.air = airOf(c, wind, seed, rains); a.close = []; a.cx = a.cy = a.cz = 1e12;
-  a.far = Math.max(c.reach, c.kind === 'storm' ? ROUGH + c.r : c.r * 2.6, a.burst > 0 ? c.r * 0.1 + SLANT * 0.8 * c.base + 5 * a.burstR : 0);
+  const a = c.air = airOf(c, wind, seed, rains); a.all = a.close = a.low = a.bases = null; a.n = 0; a.cx = a.cy = a.cz = 1e12;
+  a.own = Math.max(c.r * 1.7, a.burst > 0 ? c.r * 0.1 + SLANT * 0.8 * c.base + 5 * a.burstR : 0);
+  a.far = Math.max(c.reach, c.kind === 'storm' ? ROUGH + c.r : 0, a.own);
   return a;
 }
 function airOf(c, wind, seed, rains) {
@@ -67,21 +68,31 @@ function airOf(c, wind, seed, rains) {
   const g = clamp((c.r - 650) / 1850, 0, 1); return { burst: 0, burstR: 1, burstX: 0, burstZ: 0, up: 2 + 3.5 * g + 1.5 * u, upR: c.r * 0.6, upX: c.x, upZ: c.z, down: 0, downR: 0, downX: 0, downZ: 0, rough: 1.3 + g };
 }
 
-/** The puffs of a cloud that can matter within CLOSE metres: a storm has hundreds, and one flies through a few. Changes no result. */
-const CLOSE = 200;
+/**
+ * The puffs of a cloud that can matter within CLOSE metres: a storm has hundreds, and one flies through a few. Changes no result. They are kept as plain
+ * numbers in a row (nine a puff): read once in a while from the far end of the memory, objects of boxed numbers cost more than all the rest here.
+ */
+const CLOSE = 200, NINE = 9;
 function close(c, x, y, z) {
-  const a = c.air, dx = x - a.cx, dy = y - a.cy, dz = z - a.cz; if (dx * dx + dy * dy + dz * dz <= CLOSE * CLOSE) return a.close;
-  a.cx = x; a.cy = y; a.cz = z;
-  return (a.close = c.puffs.filter((p) => { const u = x - p.x, v = y - p.y, w = z - p.z, r = Math.max(p.rx, p.ry, p.rz) + CLOSE; return u * u + v * v + w * w < r * r; }));
+  const a = c.air, dx = x - a.cx, dy = y - a.cy, dz = z - a.cz; if (dx * dx + dy * dy + dz * dz <= CLOSE * CLOSE) return a;
+  if (!a.all) { a.all = new Float64Array(c.puffs.length * NINE); a.close = new Float64Array(c.puffs.length * NINE); c.puffs.forEach((p, i) => a.all.set([p.x, p.y, p.z, p.rx, p.ry, p.rz, p.c, p.s, p.wisp], i * NINE)); a.bases = Float64Array.from(c.puffs, (p) => p.base); a.low = new Float64Array(c.puffs.length); }
+  a.cx = x; a.cy = y; a.cz = z; a.n = 0; const { all } = a;
+  for (let i = 0, k = 0; k < all.length; i++, k += NINE) {
+    const u = x - all[k], v = y - all[k + 1], w = z - all[k + 2], r = Math.max(all[k + 3], all[k + 4], all[k + 5]) + CLOSE; if (u * u + v * v + w * w >= r * r) continue;
+    for (let q = 0; q < NINE; q++) a.close[a.n * NINE + q] = all[k + q];
+    a.low[a.n++] = a.bases[i];
+  }
+  return a;
 }
 
 /** How deep a place lies in the puffs of a cloud, 0 .. 1 (150 m from the skin it is full); torn ice counts for less. */
 function inside(c, x, y, z) {
-  let most = 0;
-  for (const p of close(c, x, y, z)) {
-    if (y < p.base) continue;
-    const dx = x - p.x, dy = y - p.y, dz = z - p.z, u = (dx * p.c + dz * p.s) / p.rx, v = dy / p.ry, w = (dz * p.c - dx * p.s) / p.rz, q = u * u + v * v + w * w; if (q >= 1) continue;
-    const least = Math.min(p.rx, p.ry, p.rz), d = clamp((1 - Math.sqrt(q)) * least / 150, 0, 1) * (1 - 0.7 * p.wisp); if (d > most) most = d;
+  const { close: p, low, n } = close(c, x, y, z); let most = 0;
+  for (let i = 0, k = 0; i < n; i++, k += NINE) {
+    if (y < low[i]) continue;
+    const dx = x - p[k], dy = y - p[k + 1], dz = z - p[k + 2], rx = p[k + 3], ry = p[k + 4], rz = p[k + 5], cos = p[k + 6], sin = p[k + 7];
+    const u = (dx * cos + dz * sin) / rx, v = dy / ry, w = (dz * cos - dx * sin) / rz, q = u * u + v * v + w * w; if (q >= 1) continue;
+    const least = Math.min(rx, ry, rz), d = clamp((1 - Math.sqrt(q)) * least / 150, 0, 1) * (1 - 0.7 * p[k + 8]); if (d > most) most = d;
   }
   return most;
 }
@@ -105,23 +116,26 @@ export function createWeatherField({ kind, seed = 1, keepClear = [] }) {
       for (const c of around(x, z)) {
         const a = c.air, dx = x - c.x, dz = z - c.z, dd = dx * dx + dz * dz; if (dd >= a.far * a.far) continue;
         const d = Math.sqrt(dd), storm = c.kind === 'storm';
-        // the rising air: from the ground to a little under the top
-        const ux = x - a.upX, uz = z - a.upZ, ud = Math.sqrt(ux * ux + uz * uz), up = column(ud, a.upR, 60 + a.upR * 0.07);
-        if (up !== 0) { const h = floor * (0.35 + 0.65 * step(c.base * 0.35, c.base, y)) * (1 - step(c.top - (storm ? 2600 : 500), c.top - (storm ? 900 : 0), y)), s = a.up * h * (0.8 + 0.35 * patch(x, z, 700, 31, seed)), e = columnSlope(ud, a.upR, 60 + a.upR * 0.07); vy += s * up; if (e !== 0) { gx += s * e * ux / ud; gz += s * e * uz / ud; } }
-        // the falling air: in the rain, from the middle of the cloud down; it spreads out over the ground
-        if (a.down > 0) {
-          const sx = x - a.downX, sz = z - a.downZ, sd = Math.sqrt(sx * sx + sz * sz), down = column(sd, a.downR, 60 + a.downR * 0.07), h = 1 - step(c.base + 2500, c.base + 4500, y);
-          if (down !== 0) { const s = a.down * h * floor * (0.8 + 0.35 * patch(x, z, 700, 32, seed)), e = columnSlope(sd, a.downR, 60 + a.downR * 0.07); vy -= s * down; if (e !== 0) { gx -= s * e * sx / sd; gz -= s * e * sz / sd; } }
-          const out0 = a.down * 0.9 * (1 - step(120, 700, agl)) * step(0, a.downR, sd) * (1 - step(a.downR, a.downR * 2.4, sd)); if (out0 > 0 && sd > 1) { vx += out0 * sx / sd; vz += out0 * sz / sd; }
-        }
-        // the microburst: air falls into a layer near the ground and leaves it sideways. The two are one flow (nothing is lost between them), so an aircraft
-        // that crosses it meets a head wind, a sink and a tail wind. It comes out of the cloud: nothing of it above, to the last bit, or the flight up
-        // there would hang on how finely the ground below is drawn
-        if (a.burst > 0 && y < c.base + 1500) {
-          const bx = x - a.burstX, bz = z - a.burstZ, q = (bx * bx + bz * bz) / (a.burstR * a.burstR);
-          if (q < 25) {
-            const s = a.burst * (1 - step(9, 25, q)) * (1 - step(c.base, c.base + 1500, y)) / a.burstR, w = 1 / (1 + q), t = agl / LAYER, n = 1 / (1 + t * t), o = s * 6.1584 * w * t * n * n;
-            vx += o * bx; vz += o * bz; vy -= s * 6.1584 * w * w * LAYER * t * t * n;
+        let up = 0;
+        if (dd < a.own * a.own) {
+          // the rising air: from the ground to a little under the top
+          const ux = x - a.upX, uz = z - a.upZ, ud = Math.sqrt(ux * ux + uz * uz); up = column(ud, a.upR, 60 + a.upR * 0.07);
+          if (up !== 0) { const h = floor * (0.35 + 0.65 * step(c.base * 0.35, c.base, y)) * (1 - step(c.top - (storm ? 2600 : 500), c.top - (storm ? 900 : 0), y)), s = a.up * h * (0.8 + 0.35 * patch(x, z, 700, 31, seed)), e = columnSlope(ud, a.upR, 60 + a.upR * 0.07); vy += s * up; if (e !== 0) { gx += s * e * ux / ud; gz += s * e * uz / ud; } }
+          // the falling air: in the rain, from the middle of the cloud down; it spreads out over the ground
+          if (a.down > 0) {
+            const sx = x - a.downX, sz = z - a.downZ, sd = Math.sqrt(sx * sx + sz * sz), down = column(sd, a.downR, 60 + a.downR * 0.07), h = 1 - step(c.base + 2500, c.base + 4500, y);
+            if (down !== 0) { const s = a.down * h * floor * (0.8 + 0.35 * patch(x, z, 700, 32, seed)), e = columnSlope(sd, a.downR, 60 + a.downR * 0.07); vy -= s * down; if (e !== 0) { gx -= s * e * sx / sd; gz -= s * e * sz / sd; } }
+            const out0 = a.down * 0.9 * (1 - step(120, 700, agl)) * step(0, a.downR, sd) * (1 - step(a.downR, a.downR * 2.4, sd)); if (out0 > 0 && sd > 1) { vx += out0 * sx / sd; vz += out0 * sz / sd; }
+          }
+          // the microburst: air falls into a layer near the ground and leaves it sideways. The two are one flow (nothing is lost between them), so an aircraft
+          // that crosses it meets a head wind, a sink and a tail wind. It comes out of the cloud: nothing of it above, to the last bit, or the flight up
+          // there would hang on how finely the ground below is drawn
+          if (a.burst > 0 && y < c.base + 1500) {
+            const bx = x - a.burstX, bz = z - a.burstZ, q = (bx * bx + bz * bz) / (a.burstR * a.burstR);
+            if (q < 25) {
+              const s = a.burst * (1 - step(9, 25, q)) * (1 - step(c.base, c.base + 1500, y)) / a.burstR, w = 1 / (1 + q), t = agl / LAYER, n = 1 / (1 + t * t), o = s * 6.1584 * w * t * n * n;
+              vx += o * bx; vz += o * bz; vy -= s * 6.1584 * w * w * LAYER * t * t * n;
+            }
           }
         }
         // rough air: in the cloud, in its draughts, and around a storm for 20 NM, more under and behind its anvil
