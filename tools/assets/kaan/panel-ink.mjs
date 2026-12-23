@@ -48,7 +48,7 @@ function vents() {
   return box(0, 0, 582, 151, '#161d25')
     + times(4, j => times(55, i => `<circle r="3.4" fill="#050910" cx="${12 + i * 10.2}" cy="${14 + j * 12}"/>`))
     + path('M16 61H566M16 131H566', '#535f68', 3)
-    + label('G Ö K Y Ü Z Ü', 299, 111, 28, '#9ea7aa')
+    + label('İ R T İ F A', 299, 111, 28, '#9ea7aa')
     + path('M34 89h89M34 101h89M457 89h89M457 101h89', '#9ba7a6', 3);
 }
 function shutter() {
@@ -60,7 +60,7 @@ function shutter() {
 function identification() {
   return outline(572, 177)
     + path('M24 50H548M202 48V162M427 48V162', '#727d81', 3)
-    + label('GÖKYÜZÜ    /    ANKARA', 286, 40, 24, '#b4c3c4')
+    + label('İRTİFA    /    ANKARA', 286, 40, 24, '#b4c3c4')
     + label('KAAN', 110, 130, 52, '#d9dfd7') + label('TR • 01', 311, 96, 29)
     + times(14, i => box(222 + i * 13, 112, i % 2 ? 7 : 3, 31, '#aebcc2'))
     + label('2024', 492, 122, 32, gold);
