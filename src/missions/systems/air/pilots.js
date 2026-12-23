@@ -7,6 +7,8 @@
 //   circle({ x, z, r, dir, alt, kt })             round a point (racetracks and holds: route with loop)
 //   wing(lead, slot, o)                           a place in formation, kept the way people keep it; `lead` is a craft or air.player
 //   slotOf(form, i, lead, wing, gap?)             the place of number i + 2 in 'fingertip' | 'echelon-right' | 'echelon-left' | 'route' | 'trail'
+//   takeoff(go, then, { hdg })                     off a runway once go() says so (place it there with `ground`), then the next brain
+//   land({ x, z, hdg, y })                         down the last kilometres to a runway end: gear, flaps, flare, roll-out
 // Set on a brain: brain.done (a route's end reached), wing's brain.gap (m from its place), brain.set(slot) for another place.
 import { Vector3 } from 'three';
 import { DEG, clamp, bearing, wrap180 } from '../../util.js';
@@ -53,6 +55,37 @@ export function route(points, { alt, kt, loop = false } = {}) {
   brain.done = false;
   brain.leg = () => i;
   return brain;
+}
+
+/** go(c) → true: the brakes are let go. Gear up at 20 m, then `then` from 150 m on (or 280 kt). */
+export function takeoff(go, then, { hdg, alt = 1500 } = {}) {
+  const b = (c, dt, s) => {
+    const w = c.want;
+    if (b.up) return then(c, dt, s);
+    if (!b.go && !(b.go = go(c))) { w.kt = 0; w.hdg = hdg; return; }
+    goHeading(w, hdg, c.deck + alt, 320); w.climb = 14; w.g = 2; w.hand = 0.6; w.floor = false; w.ab = true;
+    if (c.rolling) return;
+    const h = c.pos.y - c.deck;
+    if (h > 20) { w.gear = 0; w.flaps = 0; }
+    if (h > 150 || c.kt > 280) { b.up = true; w.climb = w.g = null; w.hand = 1; w.floor = true; }
+  };
+  b.go = b.up = false;
+  return b;
+}
+
+/** A straight 3° approach; the last metres as a pilot flies them. */
+export function land({ x, z, hdg, y }, { kt = null } = {}) {
+  const sx = Math.sin(hdg * DEG), sz = -Math.cos(hdg * DEG);
+  return (c) => {
+    const w = c.want, T = c.T, dx = c.pos.x - x, dz = c.pos.z - z, d = -(dx * sx + dz * sz), off = dx * -sz + dz * sx, h = c.pos.y - T.cg - y;
+    const ref = kt ?? Math.sqrt(2 * T.mass * 9.80665 / (1.225 * T.S * T.clflap)) * 1.35 / 0.514444;
+    c.deck = y; w.land = true; w.gear = d < 9000 ? 1 : 0; w.flaps = clamp((11000 - d) / 5000, 0, 1); w.floor = false; c.lights.landing = d < 9000;
+    if (c.rolling) { w.hdg = hdg; w.kt = 0; return; }
+    goHeading(w, crab(c, hdg - clamp(off * (d > 3000 ? 0.05 : 0.12), -35, 35)), null, d > 9000 ? Math.max(ref, 210) : ref);
+    // on the slope to a point 300 m in; then hold it off
+    const slope = y + T.cg + Math.max(0, d + 300) * 0.0524, flare = 12 + ref * 0.05;
+    w.alt = h < flare ? c.pos.y - Math.max(1.0, h * 0.22) / T.kh : slope - 0.0524 * c.vel.length() / T.kh; w.climb = 6; w.g = null; w.hand = 1; w.ab = false; w.bank = 0;
+  };
 }
 
 /** dir 'left' | 'right': the side the centre is on. */
