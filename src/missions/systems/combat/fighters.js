@@ -2,11 +2,14 @@
 // others a moment late, aims a little wide and tires; what its aircraft can do is the air system's business, so it never
 // turns tighter than the same aircraft would in the player's hands. No allocation after it is made.
 //
-//   const brain = fighter(unit, encounter, { level: 'kolay' | 'orta' | 'zor', prey?, home? })
+//   const brain = fighter(unit, encounter, { level: 'acemi' | 'kolay' | 'kirmizi' | 'orta' | 'zor', prey?, home?, key? })
 //     prey  a unit it goes for first (the escorted aircraft) · home { x, z } where it turns to when it leaves
+//     key { x, z }   where he is bound for while nobody bothers him (encounter.js 'press'); wavering he makes for home
 //     regen { x, z, r }   beaten, it flies there and is back in the round (the exercise's regeneration area)
 //   brain.skill(level)    from now on he flies like that · unit.pause s, unit.away craft: he lets go and opens the distance from it
-//   brain.mode   'join' | 'chase' | 'defend' | 'rest' | 'lapse' | 'leave'   (tests, tools)
+//   brain.mode   'push' | 'join' | 'chase' | 'defend' | 'rest' | 'lapse' | 'waver' | 'leave'   (tests, tools)
+//   unit.move    what he does about somebody behind him: 'sag' | 'sol' (a hard turn), 'makas' (scissors), 'asagi' (a spiral
+//                down), 'yukari' (up and over), 'uzak' (burner and away); '' when nobody is there
 import { Vector3 } from 'three';
 import { DEG, KT, clamp } from '../../util.js';
 import { geometry } from '../air/pilots.js';
@@ -17,15 +20,21 @@ import { geometry } from '../air/pilots.js';
 // lapse s how long one lasts (all e: set by tests/missions-tr-savas.test.mjs)
 export const LEVELS = {
   ders: { react: 1.3, g: 3.3, breakG: 4.5, kt: 400, wander: 6, notice: 3, tire: 0.4, lead: 0.1, low: 1500, slip: 9, lapse: 2.5 },     // a teacher who lets go of a good turn
-  kolay: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 1500, slip: 9, lapse: 3 },
-  orta: { react: 0.87, g: 5.3, breakG: 5.8, kt: 422, wander: 4.5, notice: 1.5, tire: 0.29, lead: 0.42, low: 1300, slip: 17, lapse: 2.25 },
-  zor: { react: 0.5, g: 6.6, breakG: 7.6, kt: 450, wander: 2, notice: 0.8, tire: 0.17, lead: 0.75, low: 900, slip: 14, lapse: 2 },
+  ders2: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 1500, slip: 9, lapse: 3 },
+  ders3: { react: 0.87, g: 5.3, breakG: 5.8, kt: 422, wander: 4.5, notice: 1.5, tire: 0.29, lead: 0.42, low: 1300, slip: 17, lapse: 2.25 },
+  lider: { react: 0.6, g: 6.2, breakG: 7, kt: 422, wander: 3, notice: 1.5, tire: 0.29, lead: 0.65, low: 1500, slip: 17, lapse: 2.25 },      // the player's leader: the same whoever they meet
+  acemi: { react: 0.87, g: 5.3, breakG: 6.04, kt: 416, wander: 4.92, notice: 1.72, tire: 0.31, lead: 0.44, low: 1260, slip: 14, lapse: 2.36 },
+  kolay: { react: 0.74, g: 5.75, breakG: 6.6, kt: 428, wander: 3.98, notice: 1.41, tire: 0.26, lead: 0.55, low: 1152, slip: 15.8, lapse: 2.16 },
+  kirmizi: { react: 0.65, g: 6.1, breakG: 7.03, kt: 437, wander: 3.26, notice: 1.18, tire: 0.23, lead: 0.63, low: 1068, slip: 17.2, lapse: 2.01 },      // the exercise's: nobody helps the player there
+  orta: { react: 0.47, g: 6.72, breakG: 7.81, kt: 453, wander: 1.96, notice: 0.75, tire: 0.16, lead: 0.78, low: 918, slip: 19.7, lapse: 1.73 },
+  zor: { react: 0.34, g: 7.17, breakG: 8.37, kt: 465, wander: 1.02, notice: 0.45, tire: 0.11, lead: 0.89, low: 810, slip: 21.5, lapse: 1.54 },
 };
 const ease = (dt, t) => 1 - Math.exp(-dt / t);
 const los = new Vector3(), dir = new Vector3(), v = new Vector3(), gap = new Vector3(), A = { range: 0, off: 0, aspect: 0, closure: 0 }, B = { range: 0, off: 0, aspect: 0, closure: 0 };
 
-export function fighter(unit, enc, { level = 'orta', prey = null, home = null, regen = null } = {}) {
-  let L = LEVELS[level]; const seen = new Vector3();
+export function fighter(unit, enc, { level = 'orta', prey = null, home = null, regen = null, key = null } = {}) {
+  let L = LEVELS[level], line = 0, jink = 0; const seen = new Vector3(), way = new Vector3();      // (line: s in one direction, along `way`)
+  let man = '', manT = 0, manS = 1, manA = 0, bold = 0, straight = 0, run = 0;      // the manoeuvre, its rest, its side, its age; how long nobody bothers him; how long he has flown straight
   let target = null, fresh = true, think = 0, threat = null, alarm = 0, hard = 0, rest = 0, slip = 0, lapse = 0, side = 1, last = -1, p1 = 0, p2 = 0;
 
   /** Somebody behind me, near enough to matter. */
@@ -49,8 +58,9 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
       for (const m of enc.units) {
         if (m === unit || m.side !== unit.side || m.out) continue;
         if (m.aim === u) k += 3;
-        if (u.quarry === m && u.holds > 0.5) k -= 5;
+        if (u.quarry === m && u.holds > 0.5) k -= m.will < 55 ? 9 : 5;
       }
+      if (enc.press && unit.side === 'tr') k += u.stage === 'push' ? -8 : u.stage === 'waver' ? -4 : 0;      // the leader: the one nobody holds up; his own one he sees out
       if (k < best) { best = k; pick = u; }
     }
     return pick;
@@ -70,9 +80,11 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
       if (m > 3) dir.addScaledVector(gap, -k / m); else dir.y += u.index > unit.index ? k : -k;
     }
   }
+  /** Nobody goes under it: over the exercise ground the referee's floor counts for everybody. */
+  const bottom = () => (enc.shots ? Math.max(L.low, 1500) : L.low);
   /** Fly along `dir` (a unit vector): a point ahead, never into the ground or out of the area. */
   function go(c, g, kt, ab = true) {
-    const w = c.want, m = enc.area && !unit.out ? enc.margin(c) : Infinity;
+    const w = c.want, m = enc.area && !unit.out && unit.stage !== 'waver' ? enc.margin(c) : Infinity;
     if (m < 4500) {   // turn back towards the middle, the harder the nearer the edge
       const k = clamp(1 - m / 4500, 0, 1), dx = enc.area.x - c.pos.x, dz = enc.area.z - c.pos.z, d = Math.hypot(dx, dz) || 1;
       dir.x = dir.x * (1 - k) + dx / d * k * 1.4; dir.z = dir.z * (1 - k) + dz / d * k * 1.4;
@@ -81,21 +93,75 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
     // the height he needs to come out of this dive, at the g he is ready to pull for it
     const V = c.vel.length() || 1, sink = -c.vel.y / V, pull = Math.max(g, L.breakG);
     const need = sink > 0 ? V * V * (1 - Math.sqrt(Math.max(0, 1 - sink * sink))) / (9.81 * (pull - 1)) + sink * V * 2 : 0;
-    const over = c.pos.y - Math.max(c.ground || 0, (c.high || 0) - c.T.agl) - L.low - need;
+    const over = c.pos.y - Math.max(c.ground || 0, (c.high || 0) - c.T.agl) - bottom() - need;
     if (over < 700) {   // the turn waits: wings level first, then everything into the pull
       const k = clamp(1 - over / 700, 0, 1), vh = Math.hypot(c.vel.x, c.vel.z) || 1;
       dir.x += (c.vel.x / vh - dir.x) * k; dir.z += (c.vel.z / vh - dir.z) * k; dir.y = Math.max(dir.y, 0) * (1 - k) + 0.3 * k;
       if (over < 0) g = pull;
     }
-    if (c.pos.y > 9000) dir.y = Math.min(dir.y, -0.05);
+    if (c.pos.y > (enc.press ? 7000 : 9000)) dir.y = Math.min(dir.y, -0.05);
     dir.normalize();
     w.at = null; w.hdg = null; w.bank = 0; w.floor = true; w.hand = 1;
     w.x = c.pos.x + dir.x * 4000; w.y = c.pos.y + dir.y * 4000; w.z = c.pos.z + dir.z * 4000;
     w.g = g; w.kt = kt; w.ab = ab;
   }
 
+  /** Nobody of his side is left in the area: he thinks twice before he goes on. */
+  function alone() { for (const m of enc.units) if (m !== unit && m.side === unit.side && !m.out && m.stage !== 'waver') return false; return true; }
+  /** Break into the one behind; too slow for it: nose down and gather speed. */
+  function into(c, V, tired) {
+    los.copy(threat.craft.pos).sub(c.pos);
+    dir.copy(los).multiplyScalar(1 / (los.length() || 1));
+    v.copy(c.vel).multiplyScalar(1 / V);
+    if (dir.dot(v) < -0.94) { dir.x += -v.z * side * 0.6; dir.z += v.x * side * 0.6; }   // dead astern: to one side
+    dir.y = clamp(dir.y, -0.25, 0.3) - (c.kt < 330 ? 0.3 : 0.05);
+    go(c, (c.kt < 290 ? 0.7 : 1) * L.breakG * tired, 480);
+  }
+  /** What to do about him: depends on how near he is, on the speed and the height there are, and on the pilot's mood. */
+  function plan(c, V) {
+    const r = c.random(), R = los.copy(threat.craft.pos).sub(c.pos).length(), high = c.pos.y - (c.ground || 0) - bottom();
+    v.copy(c.vel).multiplyScalar(1 / V);
+    manS = -v.z * los.x + v.x * los.z > 0 ? 1 : -1; if (Math.abs(-v.z * los.x + v.x * los.z) < R * 0.12) manS = c.random() < 0.5 ? -1 : 1;     // to his side; dead astern: either
+    manA = 0;
+    if (R > 2300 && c.kt > 330 && r < 0.45) { man = 'uzak'; manT = 6 + 5 * c.random(); }
+    else if (R < 1400 && r < 0.38) { man = 'makas'; manT = 6 + 4 * c.random(); }
+    else if (high > 2200 && (r < 0.68 || c.kt < 330)) { man = 'asagi'; manT = 6 + 4 * c.random(); }
+    else if (c.kt > 385 && r < 0.84) { man = 'yukari'; manT = 8; }
+    else { man = manS > 0 ? 'sag' : 'sol'; manT = 5 + 4 * c.random(); }
+    unit.move = man;
+  }
+  function evade(c, dt, V, tired) {
+    brain.mode = 'defend'; straight = bold = 0; if (unit.stage === 'push') unit.stage = 'fight';
+    if ((manT -= dt) <= 0) plan(c, V);
+    manA += dt;
+    v.copy(c.vel).multiplyScalar(1 / V);
+    const h = Math.hypot(v.x, v.z) || 1, rx = -v.z / h, rz = v.x / h, g = L.breakG * tired;      // (right of his path)
+    if (man === 'makas') {      // one way, then the other, slow: whoever is faster ends up in front
+      const s = Math.floor(manA / 2.6) % 2 ? -manS : manS;
+      dir.set(v.x / h * 0.5 + rx * s, 0.12, v.z / h * 0.5 + rz * s).normalize(); go(c, g, 300, c.kt < 270);
+    } else if (man === 'asagi') {      // round and down: height is speed
+      dir.set(v.x / h * 0.25 + rx * manS, -0.55, v.z / h * 0.25 + rz * manS).normalize(); go(c, g, 450);
+    } else if (man === 'yukari') {      // up, then over the top and down behind him
+      if (manA < 3.2) dir.set(v.x / h * 0.75, 0.8, v.z / h * 0.75).normalize();
+      else { los.copy(threat.craft.pos).sub(c.pos).normalize(); dir.set(los.x + rx * manS * 0.3, Math.min(los.y, 0) - 0.15, los.z + rz * manS * 0.3).normalize(); }
+      go(c, g, 480);
+    } else if (man === 'uzak') {      // burner, nose a little down, then into him
+      if (manT > 3) { dir.set(v.x / h + rx * manS * 0.25, -0.1, v.z / h + rz * manS * 0.25).normalize(); go(c, 3, 540); } else into(c, V, tired);
+    } else into(c, V, tired);
+  }
+  /** The fight has gone out of him: towards the line; never long in one direction while he is followed. */
+  function away(c, dt, V, tired) {
+    brain.mode = 'waver';
+    if (home) dir.set(home.x - c.pos.x, 0, home.z - c.pos.z).normalize(); else dir.set(c.pos.x - enc.area.x, 0, c.pos.z - enc.area.z).normalize();
+    straight += dt;
+    const T = 11 + 5 * (p1 % 1), k = straight % (T + 5);
+    if (k > T) { const s = Math.floor(straight / (T + 5)) % 2 ? -1 : 1, x = dir.x; dir.x += -dir.z * s * 1.3; dir.z += x * s * 1.3; dir.normalize(); }      // a look over the shoulder
+    dir.y = clamp((4200 - c.pos.y) / 7000, -0.12, 0.12);
+    go(c, k > T ? 4.5 * tired : 3, unit.followed ? 530 : 440, unit.followed);
+  }
+
   const brain = (c, dt) => {
-    if (fresh || c.t < last) { fresh = false; p1 = c.random() * 6.3; p2 = c.random() * 6.3; side = c.random() < 0.5 ? -1 : 1; think = 0; threat = null; alarm = hard = rest = lapse = 0; slip = L.slip; target = null; unit.aim = null; seen.copy(c.vel); }
+    if (fresh || c.t < last) { fresh = false; p1 = c.random() * 6.3; p2 = c.random() * 6.3; side = c.random() < 0.5 ? -1 : 1; think = 0; threat = null; alarm = hard = rest = lapse = manT = bold = straight = run = line = jink = 0; way.copy(c.vel); man = unit.move = ''; slip = L.slip; target = null; unit.aim = null; seen.copy(c.vel); }
     last = c.t;
     const V = Math.max(60, c.vel.length());
 
@@ -139,17 +205,34 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
     }
     if (!unit.safe && c.g > 2.5 && (slip -= dt) <= 0) { lapse = L.lapse * (0.7 + 0.6 * c.random()); slip = L.slip * (0.6 + 0.8 * c.random()); }
 
-    if (threat && alarm > L.notice) {   // break into him; too slow for it: nose down and gather speed
-      brain.mode = 'defend';
-      los.copy(threat.craft.pos).sub(c.pos);
-      const R = los.length() || 1;
-      dir.copy(los).multiplyScalar(1 / R);
-      v.copy(c.vel).multiplyScalar(1 / V);
-      if (dir.dot(v) < -0.94) { dir.x += -v.z * side * 0.6; dir.z += v.x * side * 0.6; }   // dead astern: to one side
-      dir.y = clamp(dir.y, -0.25, 0.3) - (c.kt < 330 ? 0.3 : 0.05);
-      go(c, (c.kt < 290 ? 0.7 : 1) * L.breakG * tired, 480);
-      return;
-    }
+    if (enc.press) {
+      // nobody keeps one direction for long with somebody behind him, however far (12° is a straight line to look at)
+      if (unit.followed && c.vel.angleTo(way) < 0.21) line += dt; else { line = 0; way.copy(c.vel); }
+      if (line > 26) { line = 0; jink = 4; side = -side; }
+      if (jink > 0 && !threat) { jink -= dt; dir.copy(c.vel).multiplyScalar(1 / V); const x = dir.x; dir.x += -dir.z * side * 1.3; dir.z += x * side * 1.3; dir.y = clamp(dir.y, -0.1, 0.1); go(c, 4.5 * tired, L.kt + 30); return; }
+      const waver = unit.stage === 'waver';
+      if (waver) run -= dt;
+      if (threat && alarm > L.notice && !(waver && run > 0)) {      // (wavering: one turn, then on towards the line)
+        evade(c, dt, V, tired);
+        if (waver && manT < dt * 1.5) { run = 14 + 6 * c.random(); manT = 0; man = unit.move = ''; }
+        return;
+      }
+      if (man) { man = unit.move = ''; manT = 0; }
+      if (waver) { away(c, dt, V, tired); return; }
+      straight = 0;
+      if (key) {   // on his way; whoever is near and ahead is met, whoever has let go of him is forgotten
+        const near = target ? target.craft.pos.distanceTo(c.pos) : 1e9;
+        if (target) geometry(c, target.craft, A);
+        bold = threat || (near < 5200 && A.off < 75) || near < 2600 ? 0 : bold + dt;
+        if (unit.stage === 'fight' && bold > (alone() ? 28 : 15)) unit.stage = 'push';
+        if (unit.stage === 'push' && (threat || (near < 6500 && A.off < 60))) { unit.stage = 'fight'; bold = 0; }
+        if (unit.stage === 'push') {
+          brain.mode = 'push';
+          dir.set(key.x - c.pos.x, 0, key.z - c.pos.z).normalize(); dir.y = clamp((5000 - c.pos.y) / 6000, -0.15, 0.15);
+          go(c, 4, L.kt + 15); return;
+        }
+      }
+    } else if (threat && alarm > L.notice) { if (enc.shots) evade(c, dt, V, tired); else { brain.mode = 'defend'; into(c, V, tired); } return; } else if (man) { man = unit.move = ''; manT = 0; }
 
     if (!target) { brain.mode = 'rest'; dir.copy(c.vel).setY(0).normalize(); if (enc.area) dir.y = clamp((5000 - c.pos.y) / 6000, -0.2, 0.2); go(c, 3, L.kt, false); return; }
 
@@ -165,12 +248,12 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
 
     // where he was heading a moment ago, not where he is heading now
     seen.lerp(target.craft.vel, ease(dt, L.react));
-    los.copy(target.craft.pos).addScaledVector(target.craft.vel, -L.react * 0.35);
+    los.copy(target.craft.pos).addScaledVector(target.craft.vel, enc.shots ? -L.react * 0.12 : -L.react * 0.35);
     if (A.range > 5000) { brain.mode = 'join'; los.addScaledVector(seen, clamp(A.range / Math.max(150, A.closure), 0, 12) * L.lead); }
     else {
       brain.mode = 'chase';
       // behind him: a little inside his turn while far, his wake when near; meeting him: pass beside, then turn
-      const t = A.aspect > 120 && A.range < 2200 ? 0 : A.range > 1500 ? L.lead * clamp((A.range - 1200) / 900, 0, 2) : -0.7 * clamp((1500 - A.range) / 800, 0, 1);
+      const t = (A.aspect > 120 && A.range < 2200) || (enc.shots && A.range < 1500 && A.aspect < 75) ? 0 : A.range > 1500 ? L.lead * clamp((A.range - 1200) / 900, 0, 2) : -0.7 * clamp((1500 - A.range) / 800, 0, 1);
       los.addScaledVector(seen, t);
       if (A.aspect > 120 && A.range < 2200 && A.closure > 150) { los.x += -c.vel.z / V * 260 * side; los.z += c.vel.x / V * 260 * side; }
     }
@@ -179,7 +262,7 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
     const k = L.wander * DEG;
     v.set(-dir.z, 0, dir.x);
     dir.addScaledVector(v, k * Math.sin(c.t * 0.53 + p1)); dir.y += k * 0.6 * Math.sin(c.t * 0.41 + p2);
-    const tk = target.craft.kt, kt = A.range < 4000 && A.aspect < 90 ? clamp(tk + (A.range - 900) * 0.06, 250, clamp(tk + 50, 520, 620)) : A.range > 4000 && A.aspect < 90 ? clamp(tk + 90, L.kt + 40, 560) : A.range > 5000 ? L.kt + 40 : L.kt;   // (nobody runs away from him in a straight line)
+    const tk = target.craft.kt, kt = A.range < 4000 && A.aspect < 90 ? clamp(tk + (A.range - 900) * 0.06, 250, clamp(tk + 50, 520, 620)) : A.range > 4000 && A.aspect < 90 ? clamp(tk + 110, L.kt + 40, 580) : A.range > 5000 ? (enc.press && A.aspect < 90 ? 560 : L.kt + 40) : L.kt;   // (nobody runs away from him in a straight line)
     go(c, (c.kt < 320 ? 0.75 : 1) * L.g * tired, kt);
   };
   brain.mode = 'join';
