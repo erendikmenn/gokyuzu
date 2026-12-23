@@ -1,7 +1,7 @@
 // Scenery, routes and landings on the Türkiye map (src/missions/tr/routes.js), each flown from "Başla" to the result card by
 // the real flight models over the real ground (tests/tr-mission-flight.mjs): by a good pilot, by a beginner (late hands,
 // swaying), in every variation that changes the way. One mission: node tests/missions-tr-rota.test.mjs kopru
-import { missing, trWorld, flyMission, brief, pathPilot, landPilot, liftOff, ENDS, RUNWAYS } from './tr-mission-flight.mjs';
+import { missing, trWorld, flyMission, brief, pathPilot, smoothWay, landPilot, liftOff, ENDS, RUNWAYS } from './tr-mission-flight.mjs';
 
 if (missing) { console.log(`SKIP missions-tr-rota: ${missing}`); process.exit(0); }
 const { missionById, buildMission, BRIDGES, useRunways } = await import('../src/missions/tr/catalog.js');
@@ -75,14 +75,15 @@ await part('nemrut', async () => {
 await part('toros', async () => {
   const world = trWorld();
   for (const up of [false, true]) {
-    const params = { up }, plan = (await flyMission('tr-toros', { world, params, secs: 0, pilot() {} })).plan.mission, o = plan.objectives[0], free = o.gates.map((g) => Math.round(g.y - g.hh - o.tol - under(world, g, g.hw + o.tol, headingTo({ x: g.from[0], z: g.from[1] }, g))));
+    const params = { up }, plan = (await flyMission('tr-toros', { world, params, secs: 0, pilot() {} })).plan.mission, o = plan.objectives[0], free = o.gates.map((g) => Math.round(g.y - g.hh - 30 - under(world, g, g.hw + 30, headingTo({ x: g.from[0], z: g.from[1] }, g))));
     check(`Toros, ${up ? 'up' : 'down'}: every gate stands clear of the slopes`, Math.min(...free) >= 25, `${free.join(' ')} m under the frames`);
     const legs = [{ x: plan.start.x, z: plan.start.z, y: plan.start.alt }, ...o.gates].slice(0, -1).map((a, i) => { const b = o.gates[i], hdg = headingTo(a, b), L = Math.hypot(b.x - a.x, b.z - a.z); let w = Infinity; for (let s = 0; s <= L; s += 50) { const q = beyond(a, hdg, s); w = Math.min(w, a.y + (b.y - a.y) * s / L - under(world, q, 400, hdg)); } return Math.round(w); });
     check(`Toros, ${up ? 'up' : 'down'}: the straight way from gate to gate is open, 400 m to both sides`, Math.min(...legs) > 35, `${legs.join(' ')} m`);
     for (const [who, hands] of Object.entries(HANDS)) {
       const P = [{ x: plan.start.x, z: plan.start.z, y: plan.start.alt }, ...o.gates]; P.push(beyond(P.at(-1), headingTo(P.at(-2), P.at(-1)), 4000, P.at(-1).y + 100));
-      const r = await flyMission('tr-toros', { world, params, pilot: pathPilot(P, { kt: who === 'good' ? 350 : 340, up: 60, down: 40, look: who === 'good' ? 450 : 900, maxBank: who === 'good' ? 65 : 50, ...hands }), secs: 340 });
-      check(`Toros, ${up ? 'up' : 'down'}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 40 && plan.limit > r.result.time * 1.4, brief(r));
+      const r = await flyMission('tr-toros', { world, params, pilot: who === 'good' ? pathPilot(smoothWay(P), { kt: 350, up: 60, down: 40, look: 350, maxBank: 65, hold: 1.2 }) : pathPilot(P, { kt: 340, up: 60, down: 40, look: 900, maxBank: 50, ...hands }), secs: 340 });
+      check(`Toros, ${up ? 'up' : 'down'}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars >= 2 : r.result.stars < 3) &&   // (the third star asks for more than this pilot has: tools/missions/ flies for it)
+        r.low.free > 40 && plan.limit > r.result.time * 1.4, brief(r));
     }
   }
 });
@@ -153,7 +154,7 @@ await part('erzurum', async () => {
     check(`Erzurum ${rw}: the glide path is free`, pathFree(world, end(`LTCE ${rw}`), 12000) > 15, `${pathFree(world, end(`LTCE ${rw}`), 12000)} m`);
     for (const [who, hands] of [['good', {}], ['late', LATE]]) {
       const r = await byHand('tr-erzurum-kar', world, { rw, windFrom, windKt: 8 }, hands), m = buildMission('tr-erzurum-kar');
-      check(`Erzurum ${rw}, ${who}`, r.result.ok && r.result.stars >= (who === 'good' ? 2 : 1) && m.limit > r.result.time * 1.4, brief(r));
+      check(`Erzurum ${rw}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars === 3 : r.result.stars < 3) && m.limit > r.result.time * 1.4, brief(r));
     }
   }
 });

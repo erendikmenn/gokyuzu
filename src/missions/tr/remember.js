@@ -23,7 +23,7 @@ const mid = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }
 const overAnitkabir = (more) => ({ type: 'pass', ...ANITKABIR, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Aslanlı Yol hizasında düz geç', ...more });
 const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 
-export const MISSIONS = [
+const FLIGHTS = [
   {
     id: 'tr-sehitler-abidesi', title: 'Şehitler Abidesi saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 1, teaches: 'Kanatlar düz geçiş', on: ['0318'],
     brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtı soluna al, önünden kanatların düz, tek geçiş yap. Duman anıta gelirken kendiliğinden açılır.',
@@ -45,16 +45,16 @@ export const MISSIONS = [
     tribute: { line: 'Çanakkale şehitlerini saygıyla anıyoruz.', date: '18 Mart 1915' },
   },
   {
-    id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 3, level: 2, teaches: 'Sabit yatışla geniş dönüş',
+    id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 4, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
     goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
-    params: { alt: 900, kt: 275, dist: 4200 },
+    params: { alt: 900, kt: 230, dist: 3600 },
     build: (p) => {
       const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show'], manual: true,
         objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
-        limit: 300, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
+        limit: 420, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };
     },
@@ -67,7 +67,7 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 5200);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 8, az: 78 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 84 },
         objectives: [
           { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 345, hmax: 600, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
@@ -226,18 +226,18 @@ export const MISSIONS = [
     id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 4, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
     brief: 'Kocatepe\'den Zafertepe\'ye {dist} km. 26 Ağustos\'ta başlayan taarruzun yolunu havadan izle: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
-    params: { kt: 400 },
+    params: { kt: 350 },
     build: (p) => {
-      const h0 = heading(KOCATEPE, TINAZTEPE), s = from(KOCATEPE, h0 + 180, 4200), o1 = mid(CIGILTEPE, ZAFERTEPE, 0.33), o2 = mid(CIGILTEPE, ZAFERTEPE, 0.66);
-      const rings = [ring(KOCATEPE, 2060, 170), ring(TINAZTEPE, 1840, 170), ring(CIGILTEPE, 1790, 170), ring(o1, 1500, 190), ring(o2, 1480, 190)];
+      const h0 = heading(KOCATEPE, TINAZTEPE), s = from(KOCATEPE, h0 + 180, 4200), o1 = mid(CIGILTEPE, ZAFERTEPE, 0.42), o2 = mid(CIGILTEPE, ZAFERTEPE, 0.7), turn = from(CIGILTEPE, 298, 4800);   // (a ring in the turn of 55° after Çiğiltepe: the assisted flight banks 35°)
+      const rings = [ring(KOCATEPE, 2060, 160), ring(TINAZTEPE, 1840, 160), ring(CIGILTEPE, 1790, 160), ring(turn, 1660, 220), ring(o1, 1500, 200), ring(o2, 1480, 180)];
       return {
-        start: { x: s.x, z: s.z, hdg: h0, alt: 2080, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
+        start: { x: s.x, z: s.z, hdg: h0, alt: 2080, kt: p.kt }, systems: ['show', 'sound'], sounds: [],
         objectives: [
-          { type: 'gates', shape: 'ring', gates: rings, tol: 40, label: 'Tepelerin üstünden geç' },
-          { type: 'rock', ...ZAFERTEPE, y: 1200, r: 1700, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
+          { type: 'gates', shape: 'ring', gates: rings, tol: 80, label: 'Tepelerin üstünden geç' },
+          { type: 'rock', ...ZAFERTEPE, y: 1200, r: 2000, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
         dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
-        score: { base: 1000, gate: 100, gateAcc: 300, par: 260, perSec: 2, rock: 300 }, stars: [1000, 2300, 2850],
+        score: { base: 1000, gate: 100, gateAcc: 300, par: 280, perSec: 2, rock: 300 }, stars: [1000, 2500, 3150],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
       };
@@ -247,9 +247,9 @@ export const MISSIONS = [
     id: 'tr-9-eylul', title: '9 Eylül: İzmir', aircraft: 'f16', livery: 'soloturk', minutes: 5, level: 2, teaches: 'Selam geçişi ve iniş', on: ['0909'],
     brief: 'İzmir Körfezi\'nden giriyorsun, Konak {dist} km önünde. Saat Kulesi\'ni kanat sallayarak selamla, körfezin üstünde sağa dön ve Çiğli\'ye in.',
     goal: 'Saat Kulesi\'ni selamla, Çiğli\'ye in.',
-    params: { dist: 9500, alt: 420, kt: 280 },
+    params: { dist: 8000, alt: 420, kt: 280 },
     build: (p) => {
-      const hdg = 98, s = from(SAAT_KULESI, hdg + 180, p.dist), f = onFinal('LTBL 35', 7500), t = from(SAAT_KULESI, 215, 3200);
+      const hdg = 98, s = from(SAAT_KULESI, hdg + 180, p.dist), f = onFinal('LTBL 35', 6500), t = from(SAAT_KULESI, 215, 3200);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show'],
         objectives: [
@@ -303,3 +303,5 @@ export const MISSIONS = [
     tribute: { line: 'Sarıkamış\'ta on binlerce asker can verdi. Kesin sayı bilinmiyor.', date: 'Aralık 1914 – Ocak 1915' },
   },
 ];
+// (no flares on any commemorative flight, scored or not)
+export const MISSIONS = FLIGHTS.map((m) => ({ ...m, noFlares: true }));

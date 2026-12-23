@@ -18,6 +18,7 @@ export function createPeopleView(o, mats) {
   const put = (m, x, y, z, a = 0) => { m.position.set(x, y, z); m.rotation.y = a; group.add(m); return m; };
   const cast = [], person = (name) => { const p = createPerson(name, mats.body); p.at.castShadow = quality.shadows !== false; cast.push(p); return p; };
   const face = (dx, dz) => Math.atan2(-dx, -dz);                        // rotation.y that looks along (dx, dz)
+  const far = [];                                                       // what casts a shadow from further away
   const upd = [];                                                       // what moves on every frame
 
   // ---- the crew on the aircraft (in its own axes)
@@ -29,7 +30,7 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
-  let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], chimneys = null;
+  let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, s0: 0.9, s1: light ? 13 : 11, near: 7, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
@@ -44,9 +45,9 @@ export function createPeopleView(o, mats) {
     chute = put(mesh(P.chuteGeometry(), mats.cloth), -14, 0, 7, 0.4);
     const f = put(mesh(P.flareGeometry()), -4, 0, -3); smoke = orange(f.position, 0.2, 44);
   } else if (S.kind === 'village') {
-    stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; group.add(stretcher);
+    stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; crowd = new THREE.Group(); group.add(crowd); crowd.add(stretcher);
     medics = [person('medic'), person('medic')]; folk = [person('villager'), person('villager2'), person('villager3')];
-    for (const p of [...medics, ...folk]) group.add(p.at);
+    for (const p of [...medics, ...folk]) crowd.add(p.at);
     chimneys = village();
   }
   if (smoke) group.add(smoke.mesh);
@@ -80,7 +81,7 @@ export function createPeopleView(o, mats) {
     const set = (im, L) => { L.forEach((h, i) => im.setMatrixAt(i, m.compose(v.set(h.x, h.y, h.z), q.setFromAxisAngle(up, h.a), one))); im.instanceMatrix.needsUpdate = true; };
     const ims = kinds.map((L, k) => { const im = new THREE.InstancedMesh(P.houseGeometry(k), mats.body, Math.max(1, L.length)); im.count = L.length; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.name = 'village_house'; set(im, L); group.add(im); return im; });
     const stacks = used.filter((_, i) => i % 3 === 0).map((h) => ({ x: h.x + 11 * Math.cos(h.a + 1), z: h.z - 11 * Math.sin(h.a + 1), y: 0, a: h.a })), st = new THREE.InstancedMesh(P.stackGeometry(), mats.body, Math.max(1, stacks.length));
-    st.castShadow = st.receiveShadow = true; st.frustumCulled = false; group.add(st);
+    far.push(...ims, st); st.name = 'village_stack'; st.castShadow = st.receiveShadow = true; st.frustumCulled = false; group.add(st);
     const lay = () => { for (const s of stacks) s.y = env.groundAt(site.x + s.x, site.z + s.z) - site.y; set(st, stacks); }; lay();
     // (finer ground under them as one comes near: one house a frame)
     let n = 0, moved = false;
@@ -199,7 +200,8 @@ export function createPeopleView(o, mats) {
       if (craft.parent !== rig) rig.add(craft);
       t += dt; p0.copy(rig.position); q0.copy(rig.quaternion); qi.copy(q0).invert();
       heli = Math.hypot(s.x - site.x, s.z - site.z, s.y - site.y);
-      const open = doors(cur, s), warm = phase === 'brief' && t === 0, near = heli < 3500 || warm;
+      const open = doors(cur, s), warm = phase === 'brief' && t === 0, eye = o.camera ? o.camera.position.distanceTo(site) : heli, near = eye < 1000 || warm, things = heli < 3500 || warm;   // (a man is two pixels at a thousand metres)
+      const shade = quality.shadows !== false; for (const p of cast) p.at.castShadow = shade && (eye < 130 || warm); for (const m of far) m.castShadow = shade && (eye < 450 || warm);   // (each shadow is a draw of its own)
       operator.at.visible = open || warm; if (operator.at.visible) operator.pose(cur && (cur.winch || cur.come) && s.agl < 60 ? 'lean' : 'crouch', t);
       for (const f of upd) f();
       const sigh = (p, d) => { p.at.visible = d; return d; };
@@ -218,8 +220,8 @@ export function createPeopleView(o, mats) {
             man.pose(busy || heli < 24 ? 'sit' : 'sitwave', t);                       // (the climber's foot is broken, the other sits on the edge of the raft)
           }
         }
-      } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = near; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
-      if (raft) raft.visible = near;
+      } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
+      if (raft) raft.visible = things; if (crowd) crowd.visible = near;
       if (smoke) { smoke.mesh.visible = heli < 9000 || warm; burning = !sys.aboard; if (smoke.mesh.visible) smoke.update(dt); }
       if (chimneys) { chimneys.mesh.visible = heli < 5000 || warm; if (chimneys.mesh.visible) chimneys.update(dt); }
       if (goal) {
