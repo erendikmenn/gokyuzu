@@ -94,13 +94,14 @@ def line(b, pts, H, T, rnd, ruin=0.3, merlon=True, inner=INNER):
             b.meta.obox((m[0], m[1], m[2] + (top - 4) / 2), tuple(seg[i] / L[i]), T / 2, L[i] / 2 + 0.3, (top + 4) / 2, b.name)
 
 
-def tower(b, x, y, g, u, v, w, d0, d1, H, rnd, ruin=False, sides=4, merlon=True, hit=True):
-    """Tower on the wall axis at (x, y): w wide along u, from d0 inside (-) to d1 outside along v."""
+def tower(b, x, y, g, u, v, w, d0, d1, H, rnd, ruin=False, sides=4, merlon=True, hit=True, back=0.0):
+    """Tower on the wall axis at (x, y): w wide along u, from d0 inside (-) to d1 outside along v. back: its inner side stands this
+    much further in, where that is the wall's own inner face (two colours in one plane)."""
     anchor(b, x, y, g)
     F = b['flat']
     c = np.array([x, y]) + v * (d0 + d1) / 2
     if sides == 4:
-        P = [c + u * a * w / 2 + v * e * (d1 - d0) / 2 for a, e in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        P = [c + u * a * w / 2 + v * (e * (d1 - d0) / 2 - (back if e < 0 else 0)) for a, e in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     else:
         P = [c + (u * math.cos(t) + v * math.sin(t)) * w * 0.56 for t in np.arange(sides) * 2 * math.pi / sides + math.pi / sides]
     P = ccw([tuple(p) for p in P])
@@ -167,7 +168,7 @@ def walls(b, S, seed):
             LO = sum(math.dist(p[:2], q[:2]) for p, q in zip(W['out'], W['out'][1:]))
             for i in range(1, n):
                 x, y, g, u = at(W['out'], LO * i / n)
-                tower(b, x, y, g, u, np.array([-u[1], u[0]]), 5.0, -1.0, 4.5, 12.5, rnd, rnd.random() < 0.35, merlon=False)
+                tower(b, x, y, g, u, np.array([-u[1], u[0]]), 5.0, -1.0, 4.5, 12.5, rnd, rnd.random() < 0.35, merlon=False, back=0.05)
         elif W['kind'] == 'sea':
             line(b, P, 9.5, 3.0, rnd, 0.45)
             n = max(1, round(L / 75))
@@ -230,17 +231,27 @@ def yedikule(b, S):
             F.quad_facing(*Q, outward=(*(v * e), 0), col=C('#8E8572'))
 
 
-def area_wall(b, P, G, H, top=True):
-    """Thick wall given as an area: sides and top, every corner on its own ground."""
+def grown(P, d):
+    """Outline (counter-clockwise) moved outwards by d, corners mitred."""
+    out = []
+    for a, p, c in zip(P[-1:] + P[:-1], P, P[1:] + P[:1]):
+        n = [np.array([t[1] - s[1], s[0] - t[0]]) / max(math.dist(s, t), 1e-6) for s, t in ((a, p), (p, c))]
+        out.append(tuple(np.array(p) + (n[0] + n[1]) * d / max(1 + float(np.dot(*n)), 0.4)))
+    return out
+
+
+def area_wall(b, P, G, H, top=True, proud=0.0):
+    """Thick wall given as an area: sides and top, every corner on its own ground. proud: the sides stand this much outside the outline."""
     F = b['flat']
     A = sum(a[0] * e[1] - e[0] * a[1] for a, e in zip(P, P[1:] + P[:1]))
     if A < 0:
         P, G = P[::-1], G[::-1]
     n = len(P)
+    Q = grown([tuple(p) for p in P], proud) if proud else P
     for i in range(n):
         j = (i + 1) % n
         for z0, z1, col in bands(H, b.lod):
-            aquad(F, [(*P[i], z0, G[i]), (*P[j], z0, G[j]), (*P[j], z1, G[j]), (*P[i], z1, G[i])], col)
+            aquad(F, [(*Q[i], z0, G[i]), (*Q[j], z0, G[j]), (*Q[j], z1, G[j]), (*Q[i], z1, G[i])], col)
     i0 = []
     for (x, y), g in zip(P, G) if top else ():
         F.anchor = (float(x), float(g), float(-y))
@@ -310,7 +321,7 @@ def bedesten(b, P, g, H, nu, nv):
 
 def kapali_carsi(b, S):
     P, G, H = S['poly']['outer'], S['gv']['outer'], 6.2
-    area_wall(b, P, G, H, top=False)
+    area_wall(b, P, G, H, top=False, proud=0.08)      # (rooms and flat roofs end in the outline: two colours in one plane)
     F = b['flat']
     F.col = [C(PLASTER)] * len(F.col)
     for g, Q in S['flats']:
