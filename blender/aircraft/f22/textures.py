@@ -345,7 +345,7 @@ def draw_walls(img):
     R.text(R.wm / 2, 0.0195, 'EMERGENCY', 0.0092, (20, 20, 20), 'b')
     R.text(R.wm / 2, 0.0075, 'CANOPY RELEASE', 0.0074, (20, 20, 20), 'b')
     R = Region(img, 'chart')
-    R.fill((206, 200, 178))
+    R.fill((150, 146, 128))
     rnd = random.Random(6)
     for k in range(9):
         r = rnd.uniform(0.010, 0.030)
@@ -355,6 +355,11 @@ def draw_walls(img):
         R.line([(0, k * 0.02), (R.wm, k * 0.02)], (120, 124, 130), 0.0006)
         R.line([(k * 0.02, 0), (k * 0.02, R.hm)], (120, 124, 130), 0.0006)
     R.line([(0.01, 0.02), (0.05, 0.07), (0.11, 0.10)], (176, 40, 92), 0.0016)
+    R.rect(0, R.hm - 0.046, R.wm, R.hm, fill=(26, 44, 74))                     # the cover, all that looks out of the pocket
+    R.rect(0, R.hm - 0.0475, R.wm, R.hm - 0.046, fill=(170, 40, 36))
+    R.text(R.wm / 2, R.hm - 0.013, 'TPC F-3C', 0.0125, (216, 214, 200), 'b')
+    R.text(R.wm / 2, R.hm - 0.029, 'TACTICAL PILOTAGE CHART', 0.0056, (190, 192, 186), 'b')
+    R.text(R.wm / 2, R.hm - 0.038, '1:500 000', 0.0050, (190, 192, 186))
     R = Region(img, 'master')
     R.fill((14, 14, 15))
     for u0, col, t in ((0.0015, (98, 20, 17), 'WARN'), (0.0270, (118, 76, 16), 'CAUT')):       # unlit lenses behind a grid
