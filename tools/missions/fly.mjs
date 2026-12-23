@@ -30,7 +30,7 @@ export function endsFor(map) {
   const e = runwayEnds(JSON.parse(read(`data/${map}/runways.json`)));
   return e.map((x) => ({ name: x.name, x: x.x, z: x.z, dx: x.dx, dz: x.dz, course: x.course, elevation: x.elevation, length: x.length, gsTan: x.gsTan, landing: x.landing }));
 }
-const DEVICES = {
+export const DEVICES = {
   phone: { width: 390, height: 844, dpr: 2, hasTouch: true, isMobile: true, q: '&device=phone&touch=1' },
   'phone-land': { width: 844, height: 390, dpr: 2, hasTouch: true, isMobile: true, q: '&device=phone&touch=1' },
   tablet: { width: 1180, height: 820, dpr: 1.5, hasTouch: true, isMobile: true, q: '&device=tablet&touch=1' },
@@ -66,6 +66,12 @@ export async function openMission(id, o = {}) {
   return L;
 }
 
+/** The telephone turned on its side (or upright): is the screen that asks for it gone (or there)? */
+async function turn(L, side) {
+  const { width: w, height: h } = L.page.viewportSize(), [a, b] = [Math.min(w, h), Math.max(w, h)]; await L.page.setViewportSize(side ? { width: b, height: a } : { width: a, height: b });
+  return L.page.waitForFunction((side) => { const e = [...document.querySelectorAll('h2')].find((x) => /yan çevir/.test(x.textContent)), r = e?.getBoundingClientRect(), on = !!r?.width && getComputedStyle(e.parentElement).visibility !== 'hidden' && +getComputedStyle(e.parentElement).opacity > 0.05; return on !== side; }, side, { timeout: 8000, polling: 100 }).then(() => true, () => false);
+}
+
 /** Until the card with the result (or a tribute's sentence) stands there. each(state): called about four times a second. */
 export async function untilCard(L, { limit = 900, each = null, real = 1500 } = {}) {
   const t0 = Date.now(); let s, stuck = 0, last = -1;
@@ -88,6 +94,7 @@ export async function flyMission(id, o) {
     L = await openMission(id, o); const { page } = L;
     R.loadSec = L.loadSec; let s = await L.now(); R.brief = s.card; R.shots.push(await L.shot(`${name}-0-brief`));
     R.card0 = await page.evaluate(cardFit);
+    if (o.device === 'phone') { if (!await turn(L, true)) R.turn = 'turned on its side, the telephone still asks to be turned'; R.shots.push(await L.shot(`${name}-0-turned`)); R.card0 = await page.evaluate(cardFit); }
     await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr') });
     await page.waitForFunction(() => window.__fly.now().phase !== 'brief', null, { timeout: 20000 });
     await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
@@ -95,10 +102,14 @@ export async function flyMission(id, o) {
     s = await untilCard(L, { limit: +o.limit, each: async (s) => {
       if (s.phase !== 'run') return;
       if (s.cur !== cur) { cur = s.cur; R.shots.push(await L.shot(`${name}-2-obj${cur}`)); if (!o['no-cost']) R.cost.push(await page.evaluate(() => window.__fly.cost())); }
+      if (o.device === 'phone' && !R.turned && s.t > 12) {      // upright once in the middle of the flight: it stops, and goes on when turned back
+        await turn(L, false); await sleep(500); const a = await L.now(); await sleep(1200); const b = await L.now(); const back = await turn(L, true); R.turned = { stood: b.t - a.t < 0.05, back };
+        if (!R.turned.stood || !back) R.turn = R.turned.stood ? 'does not come back when turned back' : 'flies on behind "Telefonu yan çevir"';
+      }
       if (!mid && s.t > 25 && (s.cur >= n / 2 || s.t > 45)) { mid = true; R.shots.push(await L.shot(`${name}-3-mid`)); }
       if (!o['no-cost'] && s.t > 8 + costs * 40 && costs < 5) { costs++; R.cost.push(await page.evaluate(() => window.__fly.cost())); }
     } });
-    await sleep(s.tribute ? 4200 : 400); R.shots.push(await L.shot(`${name}-4-card`));   // (a commemorative card comes up slowly) s = { ...await L.now(), gaveUp: s.gaveUp };
+    await sleep(s.tribute ? 4200 : 400); R.shots.push(await L.shot(`${name}-4-card`)); s = { ...await L.now(), gaveUp: s.gaveUp };   // (a commemorative card comes up slowly)
     R.card1 = await page.evaluate(cardFit);
     Object.assign(R, { result: s.result, tribute: s.tribute, card: s.card, gaveUp: s.gaveUp || null, notes: s.notes, missing: s.missing, last: { t: s.t, at: s.at, kt: s.kt, reason: s.reason } }, await page.evaluate(() => window.__fly.report()));
     R.hud = await page.evaluate(() => document.querySelector('.gkq-strip')?.innerText || null);
@@ -122,7 +133,7 @@ export function cardFit() {
 
 export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute ? 'ENDED' : R.result?.ok ? 'PASS ' : 'FAIL '} ${R.id} ${R.skill} (${R.hands}${R.device !== 'desktop' ? `, ${R.device}` : ''}): ${R.error || R.gaveUp || (R.tribute ? R.card : `${R.result?.stars}★ ${R.result?.score} in ${R.result?.time?.toFixed?.(1)} s${R.result?.ok ? '' : ` — ${R.result?.reason}`}`)}`
   + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
-  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
+  + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (R.errors?.length ? ` · ${R.errors.length} console errors` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
   + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '');
 
 // (a function of its own, not awaited here: scenes.mjs imports this file, and would wait for it for ever)
@@ -136,7 +147,7 @@ async function main() {
   let bad = 0; const scenes = O.do ? await import('./scenes.mjs') : null;
   for (const id of list) for (const skill of O.skill ? [O.skill] : ['good', 'clumsy']) {
     const R = scenes ? await scenes.play(String(O.do), id, { ...O, skill }) : await flyMission(id, { ...O, skill });
-    if (R.error || R.gaveUp || (!R.tribute && !scenes && !R.result?.ok) || R.errors?.length || R.http?.length) bad++;
+    if (R.error || R.gaveUp || R.turn || (!R.tribute && !scenes && !R.result?.ok) || R.errors?.length || R.http?.length) bad++;
     console.log(R.line || line(R));
   }
   const { table } = await import('./table.mjs'); fs.writeFileSync(path.join(O.out, 'tablo.md'), table(O.out));

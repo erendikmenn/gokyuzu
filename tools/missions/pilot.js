@@ -448,7 +448,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     if (mine && mine(tools, w, o, dt) !== false) return;
     const f = DO[o.def.type];
     if (f) return f(w, o, dt);
-    notes.add(`unknown objective ${o.def.type}`);
+    if (!mine) notes.add(`unknown objective ${o.def.type}`);      // (its own way has nothing to do yet: on the way to it)
     if (o.target) return void goTo(w, { x: o.target.x, y: Math.max(o.target.y ?? 0, w.ground(o.target.x, o.target.z) + 60), z: o.target.z }, {}, dt);
     level(w, dt);
   }
