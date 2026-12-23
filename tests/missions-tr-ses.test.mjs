@@ -173,6 +173,13 @@ function stage({ systems = ['air', 'combat', 'sound'], sounds, missing = () => f
 { const S = stage(); S.audio.context.state = 'suspended'; await S.sys.prepare(); S.sys.reset(); S.sys.loop('rwr-track', 1); S.sys.play('scramble'); S.go(3); check('a page that may not sound yet: nothing is started', S.started.length === 0);
   S.audio.context.state = 'running'; S.go(1); check('… what still goes on is there when it may', S.started.some((x) => x.loop)); }
 
+// ---- what a definition shows by itself is there before the flight --------------------------------------------------------------------------
+{ const of = (m) => soundsOf(m), all4 = (m, l) => l.every((n) => of(m).includes(n));
+  check('a scramble has its siren and bell, also with a list of its own', all4({ systems: ['air', 'sound'], objectives: [{ type: 'air-scramble' }] }, ['alarm-siren', 'alarm-bell', 'step-done']) && all4({ systems: ['air', 'sound'], sounds: ['wake'], objectives: [{ type: 'air-duty' }] }, ['alarm-siren', 'alarm-bell', 'wake']));
+  check('09.05 and the ship', all4({ systems: ['show'], sounds: [], show: { siren: {}, horn: {} } }, ['siren-0905', 'ship-horn']) && !of({ systems: ['show'], sounds: [], show: { quiet: {} } }).length);
+  const fire = of({ systems: ['rescue'], rescue: { fire: {}, scene: { kind: 'forest' } }, objectives: [{ type: 'drop' }, { type: 'fill' }] }), sea = of({ systems: ['rescue'], rescue: { scene: { kind: 'sea' } }, objectives: [{ type: 'hoist' }, { type: 'deliver' }] });
+  check('a fire brings no hoist, a hoist at sea no fire', fire.includes('fire-roar') && fire.includes('tank-drop') && !fire.includes('hoist') && sea.includes('hoist') && sea.includes('sea') && sea.includes('whistle') && !sea.includes('fire-roar')); }
+
 // ---- every mission names sounds there are ----------------------------------------------------------------------------------------------------
 { useRunways(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/tr/runways.json'), 'utf8')));
   const bad = []; let most = 0, which = '';
