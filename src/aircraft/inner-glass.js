@@ -76,7 +76,7 @@ export function matchGlass(m, src, { env = null, envIntensity = 1, sun = null, s
   // the fighters' own glass (premultiplied) adds its shine on top of the picture and dims it on the far side; plain glass blends all of it
   const own = !!src.premultipliedAlpha;
   u.uBack.value = own ? 0.22 : 1; u.uTint.value = own ? src.opacity : 1; u.uOver.value = own ? 1 : src.opacity;
-  if (env) { u.tEnv.value = env; u.uEnv.value = envIntensity * (src.envMapIntensity ?? 1); u.uLast.value = Math.max(0, (env.mipmaps?.length || 1) - 1); }
+  if (env) { u.tEnv.value = env; u.uEnv.value = envIntensity; u.uLast.value = Math.max(0, (env.mipmaps?.length || 1) - 1); }
   if (sun) u.uSun.value.copy(sun);
   if (sunDir) u.uSunDir.value.copy(sunDir);
 }
