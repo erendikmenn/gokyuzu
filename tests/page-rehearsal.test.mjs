@@ -1,0 +1,29 @@
+// The first boxes of a flight painted once under the loading screen (src/ui/page-rehearsal.js), on the game's own instruments and helper.
+// Run: node tests/page-rehearsal.test.mjs
+import { readFileSync } from 'node:fs';
+import { setupPage } from './small-dom.mjs';
+import { readMarkup } from './small-html.mjs';
+setupPage(); readMarkup();
+Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, screen: { width: 1280, height: 720 } });
+const { rehearse } = await import('../src/ui/page-rehearsal.js');
+let failed = 0; const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `  ${detail}`}`); };
+
+const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8'), src = read('page-rehearsal.js');
+// the classes are the ones the boxes are made and shown with
+for (const [box, shown, file, made] of [['gka-chip', 'show hint', 'assist-hud.js', "'gka-chip gka-glass'"], ['gka-call', 'on vis', 'assist-hud.js', "'gka-call gka-glass'"], ['gkh-toast', 'show', 'hud.js', "'gkh-toast'"], ['gkt-f1', 'on', 'tutorial.js', "'gkt-f1 gkt-glass'"]]) {
+  const css = read(file);
+  check(`${box}: made and shown so in ${file}`, src.includes(`['.${box}', '${shown}']`) && css.includes(made) && shown.split(' ').every((c) => css.includes(`.${box}.${c}`) || css.includes(`.${box}.on.${c}`)));
+}
+const root = document.createElement('div'); document.body.append(root);
+const box = (cls, text) => { const e = document.createElement('div'); e.className = cls; if (text) e.textContent = text; root.append(e); return e; };
+const chip = box('gka-chip gka-glass', 'DESTEKLİ UÇUŞ'), call = box('gka-call gka-glass'); call.setAttribute('role', 'status');
+const take = rehearse(root), copies = [...root.children].filter((e) => e !== chip && e !== call);
+check('a copy of each box there is, beside it', copies.length === 2 && chip.nextElementSibling === copies[0] && call.nextElementSibling === copies[1], copies.length);
+check('shown as in flight, without waiting for its animation', copies.every((c) => c.classList.contains('gkr')) && ['show', 'hint'].every((c) => copies[0].classList.contains(c)) && ['on', 'vis'].every((c) => copies[1].classList.contains(c)));
+check('nothing to read out or to press', copies.every((c) => c.getAttribute('aria-hidden') === 'true' && c.inert === true && c.getAttribute('role') === null));
+check('one without words gets some (letters have shadows too)', copies[1].textContent.trim().length > 0);
+check('the boxes themselves stay as they were', !chip.classList.contains('show') && !call.classList.contains('on') && call.getAttribute('role') === 'status');
+take();
+check('and the copies go away', root.children.length === 2 && root.children[0] === chip && root.children[1] === call);
+check('no box yet: nothing', rehearse(document.createElement('div'))() === undefined);
+process.exit(failed ? 1 : 0);

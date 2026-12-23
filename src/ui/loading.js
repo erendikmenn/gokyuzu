@@ -36,6 +36,8 @@ const CSS = `
     radial-gradient(ellipse 120% 80% at 50% 40%, #13213a 0%, #0a1223 55%, #04080f 100%);
   animation: gkl-in .35s ease both; font-variant-numeric: tabular-nums; }
 @keyframes gkl-in { from { opacity: 0; } to { opacity: 1; } }
+/* (what lies under a page that covers everything is not painted: before the end it lets the instruments through, by too little to be seen) */
+.gkl.gkl-thin { animation: none; opacity: .996; }
 .gkl.gkl-out { animation: gkl-out .8s cubic-bezier(.4, 0, .2, 1) forwards; pointer-events: none; }
 /* (it only fades: while it also grew by 2 %, all of it was painted again at the new size, by programs of their own, over the flight's first frames) */
 @keyframes gkl-out { to { opacity: 0; } }
@@ -283,6 +285,8 @@ export function createLoadingScreen(container) {
       if (text) { const t = String(text).replace(/[.…]+$/, ''); step.textContent = /^hazır$/i.test(t) ? t : `${t}…`; }
       if (!raf) raf = setTimeout(tick, 0);
     },
+    /** From here on the browser paints what lies under the loading screen (page-rehearsal.js). */
+    thin() { root.classList.add('gkl-thin'); },
     hide() {
       if (hidden) return;
       hidden = true;

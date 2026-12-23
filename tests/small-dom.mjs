@@ -156,6 +156,22 @@ class SmallNode extends Target {
       this.parentNode = null;
     }
   }
+  after(n) {
+    if (this.parentNode) this.parentNode.insertBefore(n, this.nextElementSibling);
+  }
+  get nextElementSibling() {
+    const all = this.parentNode?.children || [];
+    return all[all.indexOf(this) + 1] || null;
+  }
+  cloneNode(deep) {
+    const c = new SmallNode(this.tagName);
+    c.className = this.className;
+    Object.assign(c._a, this._a);
+    c._t = this._t;
+    c._h = this._h;
+    if (deep) for (const n of this.childNodes) c.appendChild(n.cloneNode(true));
+    return c;
+  }
   get textContent() {
     return this._t + this.childNodes.map((n) => n.textContent).join("");
   }

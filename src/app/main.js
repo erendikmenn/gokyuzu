@@ -38,6 +38,7 @@ import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
 import { storageGet } from '../ui/util.js';
 import { shared } from '../ui/shared.js';
+import { rehearse } from '../ui/page-rehearsal.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
@@ -1005,6 +1006,7 @@ async function cardDone(most) {
 async function prewarm() {
   if (document.hidden || params.get('prewarm') === '0') return;
   const t = performance.now(), info = { programs0: backend.programCount() };
+  let rehearsed = null;
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   try {
     await nextFrame();
@@ -1026,6 +1028,7 @@ async function prewarm() {
     info.programs1 = backend.programCount();
     while (state.texQueue.length) renderer.initTexture(state.texQueue.shift());   // the aircraft's textures not uploaded yet
     while (state.deckStrips?.left) { state.deckStrips.step(4 * STRIP_BYTES); await nextFrame(); }   // (the cockpit's, 8 MB a frame)
+    if (!handheld) { loading.thin(); rehearsed = rehearse(hudRoot); }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
     // The loading screen starts to fade when the card is through with that frame, not when it has been sent: the drivers compile and place
@@ -1034,7 +1037,7 @@ async function prewarm() {
     await nextFrame();
     await cardDone(CARD_WAIT);
     info.doneMs = Math.round(performance.now() - drawn);
-  } catch (e) { console.warn('[app] prewarm', e); } finally { state.warming = false; }
+  } catch (e) { console.warn('[app] prewarm', e); } finally { state.warming = false; rehearsed?.(); }
   state.prewarmMs = Math.round(performance.now() - t);
   state.prewarmInfo = Object.assign(info, { totalMs: state.prewarmMs, programs2: backend.programCount() });
 }
