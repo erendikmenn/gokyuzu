@@ -653,11 +653,11 @@ function setupCockpit(def, firstLoad = null) {
     if (!rig || state.def !== def || rig.cockpitReady || g.scene.parent) return;   // (attached already / other aircraft)
     if (state.standIn && rig === state.standIn.rig) state.standIn.cockpit = { scene: g.scene, snap: snapshotNodes(g.scene) };
     attachCockpit(def, rig, g.scene);
-    if (airliner && !quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
+    if (!quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
       // The first T can beat every idle callback on D3D11. While the loading
       // screen is still compiling, use its existing one-upload-per-frame queue.
       // A later download must not miss the queue's final drain or hold up play.
-      if (!state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
+      if (airliner && !state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
         const atlases = texturesIn(g.scene);
         if (state.warming !== 'render' && !document.hidden && params.get('prewarm') !== '0') state.texQueue.push(...atlases);
         else {
@@ -668,7 +668,8 @@ function setupCockpit(def, firstLoad = null) {
         }
         return;
       }
-      // Other desktop paths and late arrivals use only spare idle slots.
+      // Other desktop paths and late arrivals use only spare idle slots (fighters too:
+      // 13-22 MB went up in the frame of the first T).
       if (!('requestIdleCallback' in window)) return;
       const pending = [...texturesIn(g.scene)];
       const prime = deadline => {
