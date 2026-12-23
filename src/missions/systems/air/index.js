@@ -25,6 +25,7 @@ import { TYPES } from './types.js';
 import { crew } from './crew.js';
 import { objectives, objectiveMax } from './steps.js';
 import { slotOf, takeoff, wing } from './pilots.js';
+import { createGaze } from './gaze.js';
 import { setContacts } from '../../../avionics/nav.js';
 import { DEG, KT, dirOf } from '../../util.js';
 
@@ -123,6 +124,7 @@ export function createAlert(air, { mission, env, say = null }) {
   Object.assign(air, tones, {
     scene: null, crash: false, random: () => dice(),
     /** The bell, then the siren of the base; it fades as the player leaves. */
+    look() {},      // (the view turns to an aircraft beside us: gaze.js, only where there is a camera)
     alarm() { tones.play('alarm-bell'); bell = 0.3; },
     enter(st) {
       air.scene = A.scene ? A.scene(dice, runs++) : null; air.crash = false; bell = -1; siren = lifted = false; tick = wake = 0; tones.tone('alarm-siren', 0); tones.quiet();
@@ -176,6 +178,8 @@ export function create(o) {
   const air = createAir({ groundAt: o.env.groundAt, flight: o.flight, playerType: o.mission.aircraft, wind: k ? { x: dx * k, z: dz * k } : null });
   air.flight = o.flight;
   const own = !!o.mission.air; if (own) createAlert(air, o);
+  const rig = o.state && o.state.cameraRig, gaze = own && rig && rig.glance ? createGaze(rig, o.camera) : null;
+  if (gaze) air.look = gaze.on;
   const list = o.mission.fleet || [], height = () => (globalThis.innerHeight || 1080) * Math.min(globalThis.devicePixelRatio || 1, (o.quality && o.quality.pixelRatio) || 2);
   air.prepare = async () => {
     const jobs = [];
@@ -188,12 +192,12 @@ export function create(o) {
     if (own && o.mission.air.refuel && o.loader && o.scene) jobs.push(import('./tanker.js').then(async (m) => { air.tanker = await m.createTanker(o); }));
     await Promise.all(jobs);
   };
-  air.reset = (st) => { air.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
+  air.reset = (st) => { air.clear(); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
   air.update = (dt, s) => {
     air.step(dt, s);
-    if (own && dt > 0) { air.watch(dt, s); if (air.tanker) air.tanker.watch(); }
+    if (own && dt > 0) { air.watch(dt, s); if (air.tanker) air.tanker.watch(); if (gaze) gaze.update(dt, air.player); }
     if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
   };
-  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); };
+  if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); if (gaze) gaze.clear(); };
   return air;
 }
