@@ -100,9 +100,9 @@ export function circle({ x, z, r, dir = 'left', alt, kt }) {
 }
 
 const HALF = (T) => T.span / 2;
-/** back, right, up in metres from the leader; close places hang on his wings, loose ones on the horizon. */
+/** back, right, up in metres from the leader (aircraft or types of types.js); close places hang on his wings, loose ones on the horizon. */
 export function slotOf(form, i, lead, wing, gap = null) {
-  const L = lead.T || lead, W = wing.T || wing, wide = HALF(L) + HALF(W), deep = (L.length + W.length) / 2;
+  const kind = (x) => (typeof x.T === 'object' ? x.T : x), L = kind(lead), W = kind(wing), wide = HALF(L) + HALF(W), deep = (L.length + W.length) / 2;
   if (form === 'trail') return { back: (deep + (gap ?? 25)) * (i + 1), right: 0, up: -3 * (i + 1), close: false };
   if (form === 'route') {   // two to four spans out, a little behind and below
     const side = i === 0 ? -1 : 1, n = i === 2 ? 2 : 1;
