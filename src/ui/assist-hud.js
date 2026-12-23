@@ -818,7 +818,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
     if (showBtn !== btnOn) { btnOn = showBtn; toggle(btn, 'on', showBtn); }
-    const pulse = showBtn && (info.tutorialStep === 'app' || lastCue === 'approach');
+    const pulse = showBtn && (info.tutorialStep === 'app' || (info.tutorialStep === 'land' && !heli) || lastCue === 'approach');
     if (pulse !== btnPulse) { btnPulse = pulse; toggle(btn, 'pulse', pulse); }
     // ---- approach panel
     const showApp = !!ap && ap.stage !== 'rollout';
