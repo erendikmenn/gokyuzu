@@ -472,7 +472,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   tab → tried ≥ 1 → completed ≥ 1, the landing entry left out); `--hourly` prints the hour-by-hour table (Türkiye time)
   with the columns görev / ffc / tamam (people who started a mission / opened the panel / completed one).
   "Telefon ve tablet": chip family × preset, minute of the flight, parts of the step, processor class, long frames by place, what
-  came before a graphics loss (groups of fewer than 5 people are left out). `--compare OLD NEW` (parts of two versions, e.g. commits):
+  came before a graphics loss, and whether the picture was back when the page started again (`bk`) (groups of fewer than 5 people
+  are left out). "Açılış engeli" (from `gate`): the pages stopped at the start by reason, the share of those without WebGL 2 that
+  came within ten minutes of a graphics loss (`al`) and of these the ones that went on by themselves (x=auto). `--compare OLD NEW` (parts of two versions, e.g. commits):
   the same figures of both builds side by side per device class · GPU family · preset, and over all of them with equal weights.
   "Platformlar": per browser / system and per system · GPU family: share of pages reaching a flight, load time p50 / p90,
   heartbeat fps against the cap, pixel ratio p50, dead pages, graphics events, own errors, and the visitors whose browser
@@ -486,9 +488,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   `--field KEY` lists any beacon field's values per event type (e.g. `as`). "Performans" (performance fields): per device
   class (`open` dc: phones / tablets by system, desktops by GPU tier) frame interval p50 / p95 / p99, late frames against
   the target, ≥ 50 / ≥ 100 ms frames per minute, GPU-bound share, simulate / render / GPU ms, draw calls, triangles, GPU
-  and heap MB, pressure, context losses per 100 flights; load stages and long-frame causes; WebGPU readiness by system ·
+  and heap MB, what the GPU memory is made of (`gs`), pressure, context losses per 100 flights; load stages and long-frame causes; WebGPU readiness by system ·
   GPU family; battery / network / device facts. Dashboard (`--json`): Toplam `perf_device`, `perf_frames`, `perf_load`,
-  `webgpu`, Günlük `perf_daily`, from the day records' `perf` (per class: summed grids, counters, scalar fields binned on
+  `perf_stutter`, `perf_memory` (once a build sends `gs`), `webgpu`, Günlük `perf_daily`, from the day records' `perf` (per class: summed grids, counters, scalar fields binned on
   the report's `VALUE_EDGES`) and `wg` (WebGPU flag counts per system · GPU family); records written before the fields
   have neither (the tables start with the first build that sends them). "Ayarlar" (from `set`): people who mute, lower a
   volume (below its default bucket), zero the master volume, turn off assisted flight, reduce or turn off the spoken

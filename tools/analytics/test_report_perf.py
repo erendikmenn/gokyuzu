@@ -131,6 +131,7 @@ with tempfile.TemporaryDirectory() as tmp:
     p2 = R.build_payload(state2['days'], now)
     t1 = {t['id']: t for t in payload['tables']}
     t2 = {t['id']: t for t in p2['tables']}
+    check('builds that do not say what the GPU memory is made of: no line, no table', 'nelerden oluşuyor' not in text and 'perf_memory' not in t1)
     check('snapshot: the five performance tables', all(k in t1 for k in ('perf_device', 'perf_frames', 'perf_load', 'webgpu', 'perf_daily')), list(t1))
     check('records before the fields and the JSON round trip give the same performance tables',
           all(t1[k]['rows'] == t2[k]['rows'] for k in ('perf_device', 'perf_frames', 'perf_load', 'webgpu', 'perf_daily')))
@@ -176,7 +177,7 @@ with tempfile.TemporaryDirectory() as tmp:
                                       ({'cap': '30'}, 'integrated', {'30', '60'}), ({'cap': '30'}, 'integrated', {'30'}))] == ['held', 'chosen', 'chosen', 'held', '?'])
     h = R.health(d.beacons, d.visitors)
     check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
-          h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['dead_bg'] == 1 and h['err']['test'] == [2, 1, 1]
+          h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'gs': None, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['dead_bg'] == 1 and h['err']['test'] == [2, 1, 1]
           and h['ld'] == [('world', 12.0)] and h['cap'] == [40, 20] and h['cap30'] == {'held': 20} and h['gt'] == [(40.0, 25)] and h['mo'] == {'load': 1} and h['ts'] == {'throttle': 1}, json.dumps(h, default=str))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -242,6 +243,82 @@ with tempfile.TemporaryDirectory() as tmp:
     rows, total = R.compare_builds(d.beacons, d.visitors, 'aaa1111', 'bbb2222')
     check('two builds side by side: one group, 30 and 60 minutes, fewer long frames, no loss after', len(rows) == 1 and rows[0][1]['min'] == 30 and rows[0][2]['min'] == 60
           and (rows[0][1]['j50m'], rows[0][2]['j50m']) == (60.0, 6.0) and (rows[0][1]['loss'], rows[0][2]['loss']) == (100.0, 0.0) and total['j50m'] == (60.0, 6.0), json.dumps(rows, default=str))
+
+# what the GPU memory is made of (hb gs), whether the picture was back at the reload (gfx reload bk), the start gate (gate)
+check('gs: three whole numbers or nothing', [R.memory_parts({'gs': x}) for x in ('320.110.40', '0.0.0', '', None, '320', '320.110', '1.2.3.4', 'a.b.c', '-5.1.1', '1e3.1.1', '²²².1.1', '99999999.1.1')]
+      == [[320, 110, 40], [0, 0, 0]] + [None] * 10)
+rows_out.clear()
+n_[0] = 0
+TABLET = {'w': '1180', 'h': '820', 'q': 'medium', 'gpu': 'Adreno 740', 'dc': 'tablet/android/mobile'}
+LOST = {'ev': 'lost', 'wb': '0', 'wu': '0', 'wl': 'fly'}
+for i in range(5):   # pages ph0–ph4: 6 minutes each, one of them with a reload that did not wait for the picture
+    phone(f'10.3.0.{i}', 'new', {**SLOW, 'q': 'medium', 'gm': '470', 'gs': '320.110.40'}, 6, TABLET, gfx=(LOST, {'ev': 'reload', 'next': 'low', 'bk': '1' if i else '0'}))
+for i in range(5):   # an older build on the same class, and malformed values: neither counts
+    phone(f'10.3.1.{i}', 'old', {**SLOW, 'q': 'medium', 'gm': '470', **({'gs': '320.110'} if i else {})}, 6, TABLET, gfx=({'ev': 'reload', 'next': 'low', **({'bk': '7'} if i else {})},))
+for i in range(5):   # phones: a forged value ends in the last bin; four reloads that say how: too few to be shown
+    phone(f'10.3.2.{i}', 'new', {**SLOW, 'gs': '999999.0.10'}, 6, gfx=(LOST, {'ev': 'reload', 'bk': '1'}) if i < 4 else (LOST,))
+for i in range(5):   # the tablets' next pages report the deaths
+    line(at(20, i), f'10.3.0.{i}', UA_ANDROID, '/_e', {'s': f'dead{i}', 'n': '0', 'm': '0.1', 'v': 'new', 't': 'dead', 'prev': f'ph{i}', 'after': '400'})
+
+
+def gate(k, opening, *more):
+    for i, q in enumerate((opening, *more)):   # (such a page sends no `open`, and mostly an empty version)
+        line(at(18, k % 60) + dt.timedelta(seconds=i), f'10.4.0.{k}', UA_IPHONE, '/_e', {'s': f'gate{k}', 'n': str(i), 'm': '0', 'v': '', 't': 'gate', **q})
+
+
+for k in range(10):   # ten after a loss, eight of them went on by themselves, one without a known time
+    gate(k, {'r': 'webgl2', 'al': '60' if k else '2'}, *([{'r': 'webgl2', 'x': 'auto', **({'al': '60'} if k else {})}] if k < 8 else [{'r': 'webgl2', 'x': 'copy'}]))
+for k in range(10, 20):   # no recent loss, an older build, a value off the list
+    gate(k, {'r': 'webgl2', **({'al': '61'} if k == 10 else {})})
+for k in range(20, 24):   # four: too few
+    gate(k, {'r': 'memory', 'dev': 'phone'})
+for k in range(24, 30):   # forced by a test address; an unknown reason once
+    gate(k, {'r': 'webgl2', 'dev': 'test'} if k < 29 else {'r': '<b>'})
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    with gzip.open(folder / 'E1.2026-12-05-18.a.gz', 'wt', encoding='utf-8') as f:
+        f.write('#Version: 1.0\n#Fields: ' + ' '.join(FIELDS) + '\n' + '\n'.join(rows_out) + '\n')
+    d = R.load(folder, dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc), 'production', key_salt='test-salt', mine=set())
+    out = {}
+    for name, fn in (('perf', lambda: R.report_perf(d.beacons, d.visitors)), ('phones', lambda: R.report_phones(d.beacons, d.visitors)),
+                     ('gate', lambda: R.report_gate(d.beacons, d.visitors)), ('health', lambda: R.report_health(d.beacons, d.visitors, top))):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            fn()
+        out[name] = buf.getvalue()
+    line_of = lambda text, *words: next((x for x in text.split('\n') if all(w in x for w in words)), '')
+    tab = R.perf_row(R.perf_tables(R.perf_events(d.beacons, d.visitors))[0]['tablet/android'])
+    check('gs: medians of the parts from the 30 of 60 minutes that sent them', tab['min'] == 60 and tab['gsn'] == 30 and [300 < tab['gs'][0] <= 350, 100 < tab['gs'][1] <= 120, 20 < tab['gs'][2] <= 40] == [True] * 3, tab['gs'])
+    check('text report: the parts of the GPU memory per class, and per chip and preset on phones and tablets',
+          'doku 325 · köşe verisi 110 · hedef 30 (30 dk)' in line_of(out['perf'], 'tablet · android', 'doku')
+          and line_of(out['phones'], 'Adreno 7xx · medium', 'doku 325') and 'doku 3000' in line_of(out['phones'], 'telefon · android · Adreno 6xx · low', 'doku'), out['perf'] + out['phones'])
+    check('text report: the pages that died in flight, what their memory was made of', 'GPU 470 MB, JS 290 MB · GPU belleğinde doku 320 · köşe verisi 110 · hedef 40 MB' in out['health'], out['health'])
+    check('reload: the picture was back or not (values off the list and older builds not counted; four reloads not shown)',
+          'sayfa yeniden başlarken (5): tarayıcı görüntüyü geri vermişti %80 · 6 sn beklendi, geri vermemişti %20' in out['phones'] and out['phones'].count('sayfa yeniden başlarken') == 1, out['phones'])
+    check('gate: reasons (test pages left out, four and an unknown one together), pages after a loss, those that went on by themselves',
+          'WebGL 2 yok 20 · diğer 5' in out['gate'] and '25' not in out['gate'] and 'bellek' not in out['gate'] and '<b>' not in out['gate']
+          and '20 sayfa · son 10 dk içinde görüntü kaybı en az %50 (kayıptan sonra: 2–5 sn %10 · 1–5 dk %90) · bunlardan kendiliğinden devam eden %80 (kayıptan sonra: 1–5 dk %88 · bilinmiyor %12)'
+          in line_of(out['gate'], 'hepsi'), out['gate'])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        R.report_gate({k: v for k, v in d.beacons.items() if k in ('gate0', 'gate1', 'gate20', 'gate21')}, d.visitors)
+        R.report_gate({}, d.visitors)
+    check('gate: four pages are not written', buf.getvalue() == '', buf.getvalue())
+    now = dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc)
+    payload, state = R.feed_snapshot(d, now)
+    mem = next((x for x in payload['tables'] if x['id'] == 'perf_memory'), {'rows': [], 'columns': []})
+    rows = {r[0]: r for r in mem['rows']}
+    check('snapshot: a table of the parts, as wide as its columns', rows.get('tablet · android', [0] * 8)[1:3] == [30, 325] and rows.get('Tümü', [0] * 2)[1] == 60 and rows['telefon · android'][2] == 3000
+          and all(len(r) == len(mem['columns']) == 8 for r in mem['rows']) and len(payload['tables']) <= 50, json.dumps(mem))
+    days = json.loads(gzip.decompress(R.dump_state(state)))['days']
+    old = json.loads(json.dumps(days['2026-12-05']))
+    for c in old['c']['perf'].values():   # (a record written before the field)
+        for k in ('gst', 'gsv', 'gsr'):
+            del c['v'][k]
+    both = {t['id']: t for t in R.build_payload({**days, '2026-12-04': old}, now)['tables']}
+    alone = {t['id']: t for t in R.build_payload({'2026-12-05': old}, now)['tables']}
+    check('a day record without the field next to one with it: the same parts, twice the minutes; alone: no table', both['perf_memory']['rows'] == mem['rows']
+          and next(r for r in both['perf_device']['rows'] if r[0] == 'Tümü')[1] == 180 and 'perf_memory' not in alone and 'perf_device' in alone, json.dumps(both.get('perf_memory')))
 
 # only old beacons: no performance section, no performance tables (backwards compatible)
 rows_out.clear()

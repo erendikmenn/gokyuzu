@@ -1555,8 +1555,11 @@ VALUE_EDGES = {   # scalar fields binned by the report: hb (per minute) and pl (
     'gm': [128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096], 'hp': [64, 128, 192, 256, 384, 512, 768, 1024, 1536],
     'lw': LOAD_EDGES, 'la': LOAD_EDGES, 'lp': LOAD_EDGES, 'lt': LOAD_EDGES,
     'h30': [0, 1, 2, 3, 5, 10, 20, 50, 100], 'pg': [0, 1, 2, 5, 10, 20, 50, 100],
+    **{k: [*range(0, 200, 20), *range(200, 600, 50), 600, 700, 800, 1000, 1500, 2000, 3000] for k in ('gst', 'gsv', 'gsr')},   # (sent in steps of 10)
 }
 HB_VALUES, PL_VALUES = ('dcl', 'tri', 'gm', 'hp'), ('lw', 'la', 'lp', 'lt', 'h30', 'pg')
+# what `gm` is made of (`gs` = textures.vertices.targets, MB; `geo` and `tx` are counts)
+MEMORY_PARTS = (('gst', 'doku'), ('gsv', 'köşe verisi'), ('gsr', 'hedef'))
 WG_FLAGS = (('wg', 'navigator.gpu'), ('wa', 'adaptör'), ('wd', 'cihaz'), ('wfb', 'yedek'), ('t', 'timestamp-query'),
             ('b', 'BC'), ('e', 'ETC2'), ('a', 'ASTC'), ('h', 'shader-f16'), ('tq', 'WebGL zaman sorgusu'), ('cc', 'kırpma denetimi'))
 # causes of the ≥ 50 ms frames (`jc`, CAUSES of perf-telemetry.js); builds before 22 Dec 2026 sent the first three, their
@@ -1611,6 +1614,12 @@ def value_bin(key, v):
         return None
     edges = VALUE_EDGES[key]
     return bisect.bisect_left(edges, x)
+
+
+def memory_parts(q):
+    """`gs` of a heartbeat as three numbers (MB: textures, vertices, targets); None when absent or malformed."""
+    m = re.fullmatch(r'([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})', str(q.get('gs') or ''))
+    return [int(x) for x in m.groups()] if m else None
 
 
 def perf_class(op, evs, visitor):
@@ -1673,8 +1682,8 @@ def perf_add_hb(p, q):
         add_into(p['cp'], grid(q['cp'], 4))
     if q.get('md'):
         add_into(p['md'], grid(q['md'], 3))
-    for k in HB_VALUES:
-        b = value_bin(k, q.get(k))
+    for k, x in [(k, q.get(k)) for k in HB_VALUES] + list(zip((k for k, _ in MEMORY_PARTS), memory_parts(q) or ())):
+        b = value_bin(k, x)
         if b is not None:
             add_into(p['v'][k], [0] * b + [1])
 
@@ -1767,6 +1776,8 @@ def perf_row(p):
         'g50': q('hg', CPU_EDGES, .5, 10), 'g95': q('hg', CPU_EDGES, .95, 10), 'gn': sum(g['hg']),
         'dcl': grid_quantile(v['dcl'], VALUE_EDGES['dcl'], .5), 'tri': grid_quantile(v['tri'], VALUE_EDGES['tri'], .5),
         'gm50': grid_quantile(v['gm'], VALUE_EDGES['gm'], .5), 'gm95': grid_quantile(v['gm'], VALUE_EDGES['gm'], .95),
+        # the parts of the GPU memory (p50, p95), and the minutes that sent them (fewer than `min` while older builds are played)
+        **{name: [grid_quantile(v[k], VALUE_EDGES[k], pp) for k, _ in MEMORY_PARTS] for name, pp in (('gs', .5), ('gs95', .95))}, 'gsn': sum(v['gst']),
         'hp50': grid_quantile(v['hp'], VALUE_EDGES['hp'], .5),
         'press': share(cp[2] + cp[3], sum(cp)) if sum(cp) else None,
         'jc': [share(x, sum(jc)) for x in jc] if sum(jc) else [None] * len(CAUSE_TR),
@@ -1786,6 +1797,15 @@ def perf_row(p):
 
 def rnd(x, d=1):
     return None if x is None else round(x, d)
+
+
+def print_memory(rows, min_n, width):
+    """What the GPU memory is made of: one line per (label, perf_row) with at least min_n minutes that sent it."""
+    rows = [(k, r) for k, r in rows if r['gsn'] >= min_n]
+    if rows:
+        print('  GPU belleği nelerden oluşuyor (MB, her biri kendi medyanı; hedef = gölge haritaları, ara geçişler ve ekranın kendisi):')
+    for k, r in rows:
+        print(f"    {k[:width - 1]:<{width}}" + ' · '.join(f'{n} {x:.0f}' for (_, n), x in zip(MEMORY_PARTS, r['gs'])) + f" ({r['gsn']} dk)")
 
 
 def report_perf(beacons, visitors, min_n=5):
@@ -1812,6 +1832,7 @@ def report_perf(beacons, visitors, min_n=5):
               f"{f(r['tri'], 0):>7}{f(r['gm50'], 0):>7}{f(r['hp50'], 0):>6}{f(r['press'], 0):>6}{lost:>6}")
     print('  (geç% = hedef kare süresinin 1,35 katından uzun kareler; GPU% = kare döngüsünün işi kısayken geç kalan kareler (GPU / bileşimci ya da döngü dışı iş); '
           'ısı% = basınç ölçümünde serious / critical payı; kayıp = 100 uçuşta bağlam kaybı)')
+    print_memory([(perf_class_tr(k), perf_row(p)) for k, p in rows], min_n, 26)
     print('  Yükleme (pl, medyan sn) ve uzun kare nedenleri:')
     for k, p in rows:
         r = perf_row(p)
@@ -1890,6 +1911,7 @@ SAFARI_TR = {'old': 'Safari 17 ve eskisi', 'c': 'başka tarayıcı', 'w': 'uygul
 STALL_TR = {'12': 'kart yanıt vermedi (12 sn+ donma)', '5': '5–12 sn donma', '2': '2–5 sn donma', '0': 'donma yok'}
 PROCESS_TR = {'1': 'tarayıcının grafik süreci kapandı', '0': 'yalnız oyunun bağlamı'}
 PROGRAMS_TR = {'0': '0', '1': '1–4', '5': '5–19', '20': '20+'}
+RELOAD_TR = {'1': 'tarayıcı görüntüyü geri vermişti', '0': '6 sn beklendi, geri vermemişti'}   # gfx ev=reload `bk`
 UPLOAD_TR = {'0': '< 10 MB', '10': '10–50 MB', '50': '50–200 MB', '200': '200+ MB'}
 
 
@@ -1955,6 +1977,7 @@ def report_phones(beacons, visitors, min_people=5, min_n=15):
             print(f"  {k[:47]:<48}{len(p['who']):>5}{r['min']:>6}{f(r['f50']):>6}{f(r['f95']):>6}{f(r['f99'], 0):>6}{f(r['late'], 0):>6}{f(r['j50m'], 1):>8}"
                   f"{f(r['s95']):>7}{f(r['r95']):>7}{f(r['dcl'], 0):>6}{f(r['tri'], 0):>7}{f(r['gm50'], 0):>7}{lost:>7}")
     rows = [(k, p, perf_row(p)) for (t, k), p in sorted(groups.items(), key=lambda kv: kv[0][1]) if t in ('Cihaz', 'Yonga × kalite')]
+    print_memory([(k, r) for k, _, r in rows], min_n, 48)
     if any(p['pm'] for _, p, _ in rows):
         print('  Benzetim adımının dökümü (ms: ortalama / dakikaların p95 ortalaması) · uzun karede en çok süren parça · 1000 karede 50 ms+ kare yere göre · işlemci sınıfı 1–5:')
         for k, p, r in rows:
@@ -1969,8 +1992,9 @@ def report_phones(beacons, visitors, min_people=5, min_n=15):
 
 def report_losses(beacons, visitors, min_people=5):
     """What happened in the ten seconds before a graphics loss (gfx lost: wb bits, wh, wu, wp), where the game was (wl) and
-    what came after (ev=back: s; ev=restored gp: the browser's whole graphics process had gone)."""
-    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'ws': Counter(), 'gp': Counter(), 'ip': Counter(), 'known': 0, 'back': []})
+    what came after (ev=back: s; ev=restored gp: the browser's whole graphics process had gone; ev=reload bk: the browser
+    had given the picture back when the page started again)."""
+    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'ws': Counter(), 'gp': Counter(), 'ip': Counter(), 'bk': Counter(), 'known': 0, 'back': []})
     for evs in beacons.values():
         vid = evs[0][2]
         op = next((q for _, q, _ in evs if q.get('t') == 'open'), None)
@@ -1979,6 +2003,8 @@ def report_losses(beacons, visitors, min_people=5):
         for _, q, _ in evs:
             if q.get('t') == 'gfx' and q.get('ev') == 'restored' and q.get('gp') in PROCESS_TR:
                 seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['gp'][PROCESS_TR[q['gp']]] += 1
+            if q.get('t') == 'gfx' and q.get('ev') == 'reload' and q.get('bk') in RELOAD_TR:
+                seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['bk'][RELOAD_TR[q['bk']]] += 1
             # (a context that came back, or drawing that kept failing, ends in the same reload: they carry `wb` too)
             if q.get('t') != 'gfx' or not (q.get('ev') in ('lost', 'back') or q.get('ev') in ('restored', 'render') and q.get('wb') is not None):
                 continue
@@ -2012,8 +2038,59 @@ def report_losses(beacons, visitors, min_people=5):
                 print(f"    {'':<28}kayıptan hemen önce: {parts(g['ws'])}")
             if g['gp']:
                 print(f"    {'':<28}geri gelen bağlamda: {parts(g['gp'])}")
+            if sum(g['bk'].values()) >= min_people:
+                print(f"    {'':<28}sayfa yeniden başlarken ({sum(g['bk'].values())}): {parts(g['bk'])}")
             if g['ip']:
                 print(f"    {'':<28}tarayıcı ve ekran: {parts(g['ip'])}")
+
+
+GATE_TR = {'webgl2': 'WebGL 2 yok', 'memory': 'bellek az', 'gpu': 'zayıf ekran kartı', 'software': 'yazılımla çizim', 'iab': 'uygulama içi tarayıcı'}
+BACK_TR = {'0': '0–2 sn', '2': '2–5 sn', '5': '5–10 sn', '10': '10–20 sn', '20': '20–60 sn', '60': '1–5 dk', '300': '5 dk+'}   # `al` (bucketBack of loss-context.js)
+
+
+def gate_pages(beacons, visitors):
+    """One row per page of a player that showed the start gate (src/ui/touch-gate.js; such a page usually sends no `open`):
+    {'r': reason, 'plat': browser/system, 'al': s since a graphics loss (a key of BACK_TR; None = no recent loss, or a build that did
+    not say), 'auto': None, or how long after the loss the page went on by itself (a key of BACK_TR; '?' = not known)}."""
+    out = []
+    for evs in beacons.values():
+        v = visitors[evs[0][2]]
+        gate = [q for _, q, _ in evs if q.get('t') == 'gate']
+        first = next((q for q in gate if not q.get('x')), None)
+        if v['who'] or not first or first.get('dev') == 'test':
+            continue
+        r = first.get('r') if first.get('r') in GATE_TR else 'other'
+        auto = next((q for q in gate if q.get('x') == 'auto'), None) if r == 'webgl2' else None
+        out.append({'r': r, 'plat': f"{v['browser']}/{v['system']}", 'al': first.get('al') if r == 'webgl2' and first.get('al') in BACK_TR else None,
+                    'auto': None if auto is None else auto['al'] if auto.get('al') in BACK_TR else '?'})
+    return out
+
+
+def report_gate(beacons, visitors, min_n=5):
+    """Açılış engeli: the pages stopped before the world was loaded, by reason; of those without WebGL 2 the share that came
+    within ten minutes of a graphics loss (the browser refuses for a while; "en az": older builds do not say, and this page
+    rarely knows its build) and the share of these that went on by themselves. Groups of fewer than min_n openings are folded
+    into "diğer" or left out."""
+    pages = gate_pages(beacons, visitors)
+    why = Counter(GATE_TR.get(p['r'], 'diğer') for p in pages)
+    rest = why['diğer'] + sum(n for k, n in why.items() if n < min_n and k != 'diğer')
+    if max(rest, *why.values(), 0) < min_n:
+        return
+    print('\nAçılış engeli (oyun yüklenmeden gösterilen ekran; sayfa): '
+          + ' · '.join([f'{k} {n}' for k, n in why.most_common() if n >= min_n and k != 'diğer'] + ([f'diğer {rest}'] if rest >= min_n else [])))   # (no total: it would give a small rest away)
+    none = [p for p in pages if p['r'] == 'webgl2']
+    after = lambda c: ' · '.join(f'{BACK_TR.get(k, "bilinmiyor")} %{share(c[k], sum(c.values())):.0f}' for k in (*BACK_TR, '?') if c[k])
+    groups = defaultdict(list)
+    for p in none:
+        groups[p['plat']].append(p)
+    for k, g in [('hepsi', none)] + sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        lost = [p for p in g if p['al'] is not None]
+        if len(g) < min_n or len(lost) < min_n:
+            continue
+        auto = Counter(p['auto'] for p in lost if p['auto'])
+        n = sum(auto.values())
+        print(f"  WebGL 2 yok, {k:<20} {len(g)} sayfa · son 10 dk içinde görüntü kaybı en az {pct(len(lost), len(g))} (kayıptan sonra: {after(Counter(p['al'] for p in lost))})"
+              f" · bunlardan kendiliğinden devam eden {pct(n, len(lost))}" + (f' (kayıptan sonra: {after(auto)})' if n >= min_n else ''))
 
 
 COMPARED = (('f50', 'p50', 1), ('f95', 'p95', 1), ('f99', 'p99', 0), ('late', 'geç%', 0), ('j50m', '50+/dk', 1), ('s95', 'sim95', 1), ('r95', 'rnd95', 1),
@@ -2117,7 +2194,7 @@ def health(beacons, visitors):
                 last = max(old, key=lambda e: num(e[1].get('n')) or 0)[1]
                 hb = max((e[1] for e in old if e[1].get('t') == 'hb'), key=lambda x: num(x.get('n')) or 0, default={})
                 oop = next((x for _, x, _ in old if x.get('t') == 'open'), op)
-                out['dead'].append({'cls': perf_class(oop, old, v), 'min': num(last.get('m')), 'last': last.get('t'), 'gm': num(hb.get('gm')),
+                out['dead'].append({'cls': perf_class(oop, old, v), 'min': num(last.get('m')), 'last': last.get('t'), 'gm': num(hb.get('gm')), 'gs': memory_parts(hb),
                                     'hp': num(hb.get('hp')), 'ac': hb.get('ac') or next((x.get('ac') for _, x, _ in old if x.get('ac')), None)})
     return out
 
@@ -2132,8 +2209,10 @@ def report_health(beacons, visitors, top):
     if h['dead'] or h['dead_lost']:
         mid = lambda k: med([d[k] for d in h['dead'] if d[k] is not None]) if any(d[k] is not None for d in h['dead']) else '-'
         print(f"  Uçuşta ölen sayfaların son hâli ({len(h['dead'])} eşleşti, {h['dead_lost']} kayıtta yok{', ' + str(h['dead_bg']) + ' tanesi arka plandayken' if h['dead_bg'] else ''}): sınıf {top(Counter(perf_class_tr(d['cls']) for d in h['dead']), 5)}")
+        made = [d['gs'] for d in h['dead'] if d['gs']]
         print(f"    uçak {top(Counter(ac_name(d['ac']) for d in h['dead'] if d['ac']), 5)} · son sinyal {top(Counter(d['last'] for d in h['dead']), 4)} · "
-              f"medyan: açılıştan {mid('min')} dk sonra, GPU {mid('gm')} MB, JS {mid('hp')} MB")
+              f"medyan: açılıştan {mid('min')} dk sonra, GPU {mid('gm')} MB, JS {mid('hp')} MB"
+              + (' · GPU belleğinde ' + ' · '.join(f'{n} {med(x)}' for (_, n), x in zip(MEMORY_PARTS, zip(*made))) + ' MB' if len(made) >= 5 else ''))
     rows = [(b, n, e, pg) for b, (n, e, pg) in sorted(h['err'].items(), key=lambda kv: -kv[1][0]) if n >= 20]
     if rows:
         print('  1000 uçuşta hata (sürüm): ' + ' · '.join(f'{b} {1000 * e / n:.0f} ({pg} sayfa, {n} uçuş)' for b, n, e, pg in rows[:5]))
@@ -2689,9 +2768,9 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
 
 
 def perf_dashboard(R, days, keys):
-    """The performance tables of the snapshot (Toplam: perf_device, perf_frames, perf_load, webgpu; Günlük: perf_daily)
-    from the day records' 'perf' / 'wg' (CONTRACTS-SF.md §11 "Performance fields"). Percentiles need PERF_MIN active minutes
-    (load stages: WG_MIN flights), else null; WebGPU groups with fewer than WG_MIN pages are folded into "diğer"."""
+    """The performance tables of the snapshot (Toplam: perf_device, perf_frames, perf_load, perf_stutter,
+    perf_memory, webgpu; Günlük: perf_daily) from the day records' 'perf' / 'wg' (CONTRACTS-SF.md §11 "Performance fields").
+    Percentiles need PERF_MIN active minutes (load stages: WG_MIN flights), else null; WebGPU groups with fewer than WG_MIN pages are folded into "diğer"."""
     P, WG, total, wg_all, daily = defaultdict(new_perf), defaultdict(Counter), new_perf(), Counter(), []
     for day in days:
         c = R[day]['c']
@@ -2742,6 +2821,11 @@ def perf_dashboard(R, days, keys):
         r = perf_row(p)
         if p['sc']:
             stutter_rows.append([label, r['min'], ok(r, r['fzh'], 2), ok(r, r['lk'])] + [ok(r, x) for x in r['scl']] + [ok(r, r['il10'])] + [ok(r, x) for x in r['dof']])
+    memory_rows = []   # (a table of its own: perf_device is wide enough, and nothing is shown before the first build that sends it)
+    for label, p in groups:
+        r = perf_row(p)
+        if r['gsn'] >= PERF_MIN:
+            memory_rows.append([label, r['gsn']] + [rnd(x, 0) for pair in zip(r['gs'], r['gs95']) for x in pair])
     flags = [k for k, _ in WG_FLAGS]
     wg_rows = []
     np_ = len(keys.get('wg:dev', ()))
@@ -2788,6 +2872,11 @@ def perf_dashboard(R, days, keys):
                  f'(tarayıcı ölçebiliyorsa). {PERF_MIN} dakikadan az veride boş.',
          'columns': ['Cihaz sınıfı', 'Aktif dk', 'Donma / saat', '30 fps kilidi (%)', *(f'Geç kare: {n} (%)' for n in SCENE_TR), 'Geç tuş / 10 dk',
                      'Ölçekleme bırakıldı (% dk)', 'Hafif sahne (% dk)'], 'rows': stutter_rows},
+        *([{'id': 'perf_memory', 'title': 'GPU belleği nelerden oluşuyor', 'tab': 'toplam',
+            'note': 'Bu alanı taşıyan sürümlerden beri; dakikada bir ölçüm, oyunun kendi hesabı. Her sayı o parçanın kendi yüzdeliği (toplamları GPU belleğinin '
+                    f'yüzdeliği değildir). Hedef = gölge haritaları, ara geçişler ve ekranın kendisi. {PERF_MIN} dakikadan az verisi olan sınıf yazılmaz.',
+            'columns': ['Cihaz sınıfı', 'Aktif dk', *(f'{n[0].upper()}{n[1:]} {pp} (MB)' for _, n in MEMORY_PARTS for pp in ('p50', 'p95'))],
+            'rows': memory_rows}] if memory_rows else []),
         {'id': 'webgpu', 'title': 'WebGPU hazırlığı', 'tab': 'toplam',
          'note': f'{since}; sayfa başına bir ölçüm (yükleme bittikten sonra). Adaptör = requestAdapter() bir adaptör verdi; cihaz = '
                  'requestDevice() açıldı (yalnız masaüstü; hemen kapatılır); yedek = yazılım adaptörü. İlk satır kişi sayısı. '
@@ -2980,6 +3069,7 @@ def main():
     report_perf(beacons, visitors)   # performance fields: frame times, CPU / GPU ms, memory, load stages, WebGPU readiness
     report_perf_by(beacons, visitors)
     report_phones(beacons, visitors)
+    report_gate(beacons, visitors)   # the start gate: why, and how the pages after a graphics loss went on
     report_health(beacons, visitors, top)
     report_places(beacons, visitors, top)
     report_mobile(beacons, visitors, top)   # social-app webviews: banner, hand-off to the browser; touch screens' pointer queries
