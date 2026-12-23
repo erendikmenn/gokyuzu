@@ -4,10 +4,12 @@
 // and drawn once behind the loading screen, so calling it loads nothing.
 //
 //   t = await createTanker(o)     t.call()   t.trip   t.active   t.full: a refuelling has ended with full tanks   t.reset()
+//   t.lead: somebody who refuels first (leader.js), null: nobody
 import { createRefuel } from '../../../refuel/runtime.js';
 import { loadTanker } from '../../../refuel/kc135-rig.js';
 import { receiverFor } from '../../../refuel/receivers.js';
 import { createSpray } from '../../../refuel/spray.js';
+import { createLeader } from './leader.js';
 
 export async function createTanker(o) {
   const { state, scene, loader, hud, camera, input } = o;
@@ -27,7 +29,9 @@ export async function createTanker(o) {
   state.refuel = r;
   if (input && input.setExtraBindings) input.setExtraBindings(r.shortcuts);
   let was = null, full = false;
+  const who = o.mission.air?.refuel, lead = typeof who === 'string' ? createLeader(who, () => r.trip) : null;
   return {
+    lead,
     call() { if (!r.active) r.toggle(); },
     /** What calls it by hand: the key, or the button on a touch screen. */
     get key() { return typeof document !== 'undefined' && document.documentElement?.classList?.contains('gk-touch') ? 'İKMAL' : 'F2'; },
@@ -35,7 +39,7 @@ export async function createTanker(o) {
     get active() { return r.active; },
     get full() { return full; },
     /** Once a frame: whether the refuelling that has just ended filled the tanks. */
-    watch() { if (warm.root.parent) scene.remove(warm.root); if (r.trip) was = r.trip; else if (was) { full = full || was.full; was = null; } },
+    watch(dt, air) { if (warm.root.parent) scene.remove(warm.root); if (r.trip) was = r.trip; else if (was) { full = full || was.full; was = null; } if (lead) lead.watch(dt, air); },
     reset() { was = null; full = false; },
   };
 }
