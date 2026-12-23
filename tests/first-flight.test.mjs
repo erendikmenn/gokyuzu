@@ -125,7 +125,7 @@ if (!only) {
       if (st.explicit) { const e = st.explicit(k, c, phase); if (e !== null) { all.push(say(where, e)); texts++; } }
       const m = { label: '', value: '', frac: 0 }; if (st.meter) { st.meter(c, m); say(where, m.label); say(where, m.value); if (!(m.frac >= 0 && m.frac <= 1)) wrong.add(`${where}: ${m.frac}`); }
       if (typeof st.done(c) === 'object') wrong.add(`${where}: done`);
-      const words = all.slice(2).join(' '), foreign = device === 'touch' ? /\btuş|tetik|\btıkla|\bfare/i : device === 'pad' ? /\btuşu|parmağı|sürgüsü/i : /tetik|çubu|dokun(?!uş)|sürgü/i;
+      const words = all.slice(2).join(' '), foreign = device === 'touch' ? /\btuş|tetik|\btıkla|\bfare/i : device === 'pad' ? /\btuş|kısa bas|parmağı|sürgüsü/i : /tetik|çubu|dokun(?!uş)|sürgü/i;
       if (foreign.test(words)) wrong.add(`${where}: ${words}`);
     }
   }

@@ -144,10 +144,10 @@ function airborneSteps(cat) {
       phase: (c) => (c.base.banked ? 1 : 0),
       title: (k, c, p) => (p ? 'Şimdi kanatları düzelt' : 'Yatır ve dön'),
       text: (k, c, p) => (p
-        ? `${k.touch ? 'Çubuğu ters yöne kısa it' : 'Ters yöne kısa bas'}: yatış 0° olsun. ${heli ? 'Helikopter' : 'Uçak'} düz uçar.`
+        ? `${k.touch || k.pad ? 'Çubuğu ters yöne kısa it' : 'Ters yöne kısa bas'}: yatış 0° olsun. ${heli ? 'Helikopter' : 'Uçak'} düz uçar.`
         : `${k.chip('rollLeft')} / ${k.chip('rollRight')} yana yatırır, ${heli ? 'helikopter' : 'uçak'} o yöne döner. Yatış 20° olsun.`),
       explicit: (k, c, p) => (p
-        ? `Sağa yatıksan ${k.chip('rollLeft')}, sola yatıksan ${k.chip('rollRight')} ${k.touch ? 'yönüne kısa it' : k.pad ? 'yönüne kısa it' : 'tuşuna kısa bas'}; yatış 0° olana kadar.`
+        ? `Sağa yatıksan ${k.chip('rollLeft')}, sola yatıksan ${k.chip('rollRight')} ${k.touch || k.pad ? 'yönüne kısa it' : 'tuşuna kısa bas'}; yatış 0° olana kadar.`
         : `${k.hold('rollRight')}, yatış 20° olana kadar; sonra ${k.chip('rollLeft')} ile kanatları düzelt.`),
       meter(c, m) {
         const r = Math.round(c.f.roll);
@@ -346,7 +346,7 @@ const assistLandStep = {
     : p === 3 ? `Uçak tamamen sende: pisti kendin bulup inebilirsin. Yardım istersen ekrandaki {DESTEKLİ UÇUŞ} düğmesine ${k.touch ? 'dokun' : 'tıkla'}.`
     : p
     ? `Ok ve kapılar pisti gösteriyor. İstersen ${k.touch ? 'çubukla' : `${k.chip('roll')} ile`} yönlendir, istersen bırak: destek süzülür, pist başında burnu kaldırır.`
-    : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
+    : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch || k.pad ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
   explicit: null,
   metered: (p) => p < 2,
   meter(c, m) { const a = appOf(c); m.label = 'İnişe'; m.value = a ? `${approachEta(a, c.gsKt / 1.943844)} · ${km(a.dist)}` : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
