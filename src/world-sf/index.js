@@ -15,6 +15,7 @@ import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 import { createWarmQueue } from './warm-queue.js';
 import { compileShadows } from '../core/shadow-programs.js';
+import { createPurse } from '../core/work-purse.js';
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
@@ -37,6 +38,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
   const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
+  ctx.purse = createPurse({ shared: new URLSearchParams(location.search).get('purse') !== '0' });   // (?purse=0: ground, city and trees spend without knowing of each other)
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
@@ -198,6 +200,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         const k = prewarmLater.findIndex(([, x]) => x.at.some(([ax, az]) => Math.hypot(ax - cam.position.x, az - cam.position.z) < 20000));
         if (k >= 0) { const [o, x] = prewarmLater.splice(k, 1)[0]; const m = prewarmMake(o, x); prewarmGroup.add(m); ctx.precompile(m); }
       }
+      ctx.purse.frame(dt, !!ctx.playable);
       environment.update(dt, cam);
       terrain.update(dt, cam);
       // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones

@@ -100,7 +100,7 @@ export function blendTile(n, { appeared, refined, step }) {
 
 /** The usual time between two updates (s), from the last value and the time since the last update: about half a second of memory. Budgets follow
  *  this and not the last frame alone: after one long frame three times the tiles went up in the next, which made that one long too. */
-export const streamPace = (pace, dt) => pace + (Math.min(dt, 0.05) - pace) * Math.min(1, dt * 2);
+export { usualPace as streamPace } from '../core/work-purse.js';
 
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {

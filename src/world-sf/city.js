@@ -12,6 +12,7 @@ import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
 import { CasterBatch, cutCasters } from '../core/caster-batch.js';
 import { createCityTrees } from './city_trees.js';
+import { boundsInSlices } from '../core/bounds-slices.js';
 import { landmarkGroups } from './landmark-groups.js';
 import { builtUp } from '../core/place-kind.js';
 import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, v2Rect, createV2Buildings } from './mapexp.js';
@@ -641,9 +642,9 @@ export async function createCity(ctx, options = {}) {
         continue;
       }
       if (job.phase === 'bounds') {
-        job.mesh.geometry.computeBoundingBox();
-        job.mesh.geometry.computeBoundingSphere();
-        job.phase = 'upload';
+        const g = job.mesh.geometry;
+        job.bounds ??= boundsInSlices(g.attributes.position.array);
+        if (job.bounds.next(16384)) { g.boundingBox = job.bounds.box; g.boundingSphere = job.bounds.sphere; job.bounds = null; job.phase = 'upload'; }
         continue;
       }
       if (uploads >= maxUploads) { k++; continue; }
@@ -914,11 +915,14 @@ export async function createCity(ctx, options = {}) {
       }
       pump();
       // budgets per second, not per update: a frame cap (phones draw 30 fps) must not halve the streaming throughput
-      const rate = Math.min(3, Math.max(1, dt * 60));
-      uploadCredit = Math.min(4, uploadCredit + (mobile && flightT < STAGGER_S ? 0.5 : opt.uploadsPerFrame) * rate);
-      const ups = Math.floor(uploadCredit);
-      uploadCredit -= ups;
-      processJobs(opt.frameBudgetMs * rate, ups);
+      const purse = ctx.purse, rate = purse ? purse.rate : Math.min(3, Math.max(1, dt * 60));
+      uploadCredit = Math.min(purse ? Math.max(1, Math.round(rate)) : 4, uploadCredit + (mobile && flightT < STAGGER_S ? 0.5 : opt.uploadsPerFrame) * rate);
+      const ms = purse ? purse.ask('city', opt.frameBudgetMs, jobs.length > 0) : opt.frameBudgetMs * rate;   // (one purse with the ground and the trees)
+      if (ms > 0) {
+        const ups = Math.floor(uploadCredit);
+        uploadCredit -= ups;
+        processJobs(ms, ups);
+      }
       if (trees && treesStarted) trees.update(dt, camera);
     },
     // buildings only: trees are not obstacles for physics/GPWS (a helicopter must not land on treetops)
