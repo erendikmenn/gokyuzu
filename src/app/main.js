@@ -83,7 +83,7 @@ if (resume && resume.crash) {   // the previous page of this tab died without un
     if (detectDevice().kind !== 'desktop') setQualityCap(lower);   // a lasting cap only where memory kills are real (phones/tablets)
   }
 }
-let quality = resolveQuality(isQuality(settings.quality) ? settings.quality : 'high');   // preset + device caps (src/core/quality.js)
+let quality = shared.quality = resolveQuality(isQuality(settings.quality) ? settings.quality : 'high');   // preset + device caps (src/core/quality.js)
 // phones: no backdrop blur behind the HUD / menus (index.html; ?blur=1 / ?blur=0 force it on / off)
 if (params.get('blur') === '0' || (quality.deviceClass === 'phone' && params.get('blur') !== '1')) document.documentElement.classList.add('gk-noblur');
 // Each layer of the page is a surface of its own in the browser's graphics process, two or three times over, and the game's meter
@@ -1713,7 +1713,7 @@ function guardCamera() {
 function setQualityLive(q, message) {
   if (!q || q === quality) return;
   const shadowsChanged = q.shadows !== quality.shadows;
-  quality = q;
+  quality = shared.quality = q;
   state.lighter = false;
   pixelRatioLimits();
   resolution.relimit();
