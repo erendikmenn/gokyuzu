@@ -1,5 +1,6 @@
 // One kind of streaming work a frame, the one that has waited longest (src/core/work-purse.js); bounds in slices equal three's (src/core/bounds-slices.js).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createPurse, usualPace } from '../src/core/work-purse.js';
 import { boundsInSlices } from '../src/core/bounds-slices.js';
@@ -51,4 +52,10 @@ for (const n of [1, 3, 500, 16384, 40001]) for (const slice of [7, 512, 16384, 1
   const b = boundsInSlices(P); let steps = 1; while (!b.next(slice)) steps++;
   assert.equal(steps, 2 * Math.ceil(n / slice)); assert.deepEqual(b.box, g.boundingBox); assert.deepEqual(b.sphere, g.boundingSphere);
 }
+// the city asks for time for all it does in that place: its tiles, and the far batch's buffers on their way up (with no tile waiting they stopped, and the
+// far buildings stayed away until the next tile). processJobs must send those first and be reached whenever some are left.
+const city = readFileSync(new URL('../src/world-sf/city.js', import.meta.url), 'utf8'), asks = /purse\.ask\('city', [^,]+, (.+?)\) :/.exec(city)?.[1];
+const wants = new Function('jobs', 'farBatch', `return ${asks};`);
+assert.equal(wants([], null), false); assert.equal(wants([], { up: null }), false); assert.equal(wants([], { up: [1] }), true); assert.equal(wants([1], null), true);
+assert.match(city, /function processJobs\([^)]*\) \{\s*if \(uploadFarPart\(\)\) return;/);
 console.log(`work-purse: ok (all at once ${before.worst} -> ${now.worst} ms a frame, after a long frame ${hit(false)} -> ${hit(true).toFixed(1)})`);
