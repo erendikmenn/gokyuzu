@@ -10,7 +10,8 @@
 //      step lower with ?resume=1 into the same flight (src/core/gpu-resume.js); never loops (3 failures in 30 min or
 //      nothing left to lower → the notice offers buttons instead of reloading). A context taken while the page is in
 //      the background is not a memory failure of this preset (Safari does it when the player switches apps or locks the
-//      screen: WebKit bugs 261331, 262628, 263103): the same quality comes back, once the player does
+//      screen: WebKit bugs 261331, 262628, 263103): the same quality comes back, once the player does. Likewise one taken from
+//      the menu, before the game has put anything on the card: a lower preset would not have kept it
 //   2. budget monitor: exact WebGL allocations (src/core/gpu-meter.js) above the preset / device budget for a few
 //      seconds → step the quality down live before the browser has to kill the context
 //   3. texture policy (src/core/gpu-textures.js): downscale oversized GLB textures, drop decoded CPU copies after upload
@@ -24,7 +25,8 @@ import { trackEvent } from './telemetry.js';
 import { createLossContext, createProcessWitness, lossDevice, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
 
 const LOSS_KEY = 'gokyuzu.gpuLosses';
-const BEHIND_KEY = 'gokyuzu.gpuBehind';   // losses in the background, counted apart
+const BEHIND_KEY = 'gokyuzu.gpuBehind';   // losses in the background or with nothing loaded, counted apart
+const IDLE_MB = 40;   // textures and vertices on the card: the menu has next to none
 const LOSS_WINDOW = 30 * 60 * 1000;
 const MAX_LOSSES = 3;
 const minutes = (m) => m.toFixed(m < 1 ? 2 : 1);   // (the first losses come within seconds)
@@ -192,16 +194,16 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   }
 
   /**
-   * The context went while the page was in the background: reload into the same flight at the same quality, when the
+   * The context went while the page was in the background (or, `idle`, in the menu with nothing loaded): reload into the same flight at the same quality, when the
    * player is back (a page loading out of sight would have its new context taken too). Nothing is lowered or remembered.
    * Until then the flight stays the kind a discarded tab resumes (src/core/gpu-resume.js: alive and hidden).
    */
-  function comeBack(q, detail) {
+  function comeBack(q, detail, idle) {
     const flying = !!(state.flight && state.readyAt);
     if (flying) saveSnapshot(state, { hidden: true });
-    console.warn(`[gpu] lost in the background${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
+    console.warn(`[gpu] lost ${idle ? 'with nothing loaded' : 'in the background'}${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
     report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
-    showGpuNotice(flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
+    showGpuNotice(idle ? 'Tarayıcı görüntüyü kapattı. Yeniden açılıyor…' : flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
     const back = () => {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', back);
@@ -224,7 +226,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     failing = true;
     try { onHalt(); } catch (e) { console.error(e); }
     const q = getQuality() || QUALITY.high;
-    if (reason === 'lost' && before.behind() && addLoss(BEHIND_KEY) <= MAX_LOSSES) { comeBack(q, detail); return; }
+    const m = memory(), behind = before.behind(), idle = !behind && !state.t0 && !state.readyAt && !resuming() && m.tex + m.buf < IDLE_MB;
+    if (reason === 'lost' && (behind || idle) && addLoss(BEHIND_KEY) <= MAX_LOSSES) { comeBack(q, detail, idle); return; }
     const n = addLoss();
     const pr = renderer.getPixelRatio();
     let nextQ = lowerQuality(q.id), nextPr = null;

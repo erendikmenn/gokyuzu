@@ -21,12 +21,12 @@ const { readResume } = await import('../src/core/gpu-resume.js');
 
 const run = () => { const t = timers; timers = []; for (const f of t) f(); };
 let resuming = false;
-function page(quality, { hidden = false, readyAt = 1 } = {}) {
+function page(quality, { hidden = false, readyAt = 1, t0 = 1 } = {}) {
   went = []; timers = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
   const canvas = { ...target(), width: 800, height: 600 };
   const gl = new Proxy({ canvas, isContextLost: () => false, getExtension: () => null, getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
   const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => 1, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
-  const state = { readyAt, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist' }, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
+  const state = { t0, readyAt, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist' }, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
   let halted = 0;
   createGpuGuard({ renderer, state, getQuality: () => resolveQuality(quality), resuming: () => resuming, onHalt: () => { halted++; } });
   return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; } };
@@ -80,6 +80,15 @@ sessionStorage.removeItem('gokyuzu.gpuBehind');
 p = page('medium', { readyAt: 0 }); clock += 4000; p.hide(true); clock += 1000; p.canvas.fire('webglcontextlost'); clock += 20 * 60000; p.hide(false); run();
 assert.equal(param('resume'), '1'); assert.ok(readResume(new URLSearchParams('resume=1')), 'still fresh after twenty minutes away');
 resuming = false; p = page('medium', { readyAt: 0 }); clock += 4000; p.canvas.fire('webglcontextlost'); run(); assert.equal(param('resume'), null);
+
+// taken from the menu with nothing loaded: the same quality, nothing remembered, no flight to come back to; once the world loads it is a memory failure
+sessionStorage.removeItem('gokyuzu.gpuBehind'); sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu.gpuCap'); location.search = '';
+p = page('medium', { readyAt: 0, t0: 0 }); clock += 4000; p.canvas.fire('webglcontextlost'); run();
+assert.equal(param('quality'), 'medium'); assert.equal(param('resume'), null); assert.equal(getQualityCap(), null); assert.equal(sessionStorage.getItem('gokyuzu.gpuLosses'), null);
+p = page('medium', { readyAt: 0 }); clock += 4000; p.canvas.fire('webglcontextlost'); run(); assert.equal(param('quality'), 'low'); assert.equal(getQualityCap().q, 'low');
+localStorage.removeItem('gokyuzu.gpuCap'); sessionStorage.removeItem('gokyuzu.gpuLosses'); sessionStorage.removeItem('gokyuzu.gpuBehind'); const menu = [];
+for (let i = 0; i < 4; i++) { p = page('medium', { readyAt: 0, t0: 0 }); clock += 5000; p.canvas.fire('webglcontextlost'); run(); menu.push(param('quality')); }
+assert.deepEqual(menu, ['medium', 'medium', 'medium', 'low'], 'the fourth within half an hour is the device\'s limit after all');
 
 // what the reload put in the address leaves it again; an address of the player's own stays
 {
