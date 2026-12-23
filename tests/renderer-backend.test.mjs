@@ -41,6 +41,12 @@ check('WebGL wrapper: GL context, GPU timer through the given GL timer factory, 
   be.gl() === gl && be.createGpuTimer((g) => ({ kind: 'gl', g })).g === gl && be.createGpuTimer(null) === null
   && JSON.stringify(be.devFields()) === '{"rb":"gl","dz":"l"}');
 
+// flat varyings: the first corner where the browser can be told so
+{
+  const told = [], ext = { FIRST_VERTEX_CONVENTION_WEBGL: 0x8E4D, provokingVertexWEBGL: (m) => told.push(m) };
+  check('flat varyings: the first corner with WEBGL_provoking_vertex, untouched without it or on a lost context', B.firstVertexFlat({ getExtension: (n) => (n === 'WEBGL_provoking_vertex' ? ext : null) }) === true && told.join() === String(0x8E4D)
+    && B.firstVertexFlat({ getExtension: () => null }) === false && B.firstVertexFlat({ getExtension() { throw new Error('lost'); } }) === false);
+}
 // a browser that hands out a lost context, or none, at first
 {
   const slept = [], sleep = async (ms) => { slept.push(ms); }, made = (states) => { let i = 0; return () => { const s = states[Math.min(i++, states.length - 1)]; if (s === 'throws') throw new TypeError('precision'); return { n: i, getContext: () => ({ isContextLost: () => s === 'lost' }) }; }; };
