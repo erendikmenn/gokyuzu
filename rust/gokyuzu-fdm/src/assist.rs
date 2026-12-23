@@ -215,7 +215,7 @@ pub struct FwAssist {
     pub gear_cue_t: f64, pub landed_app: bool, pub manual_app: bool,
     /// engines out
     pub dead: bool, pub v_prev: f64, pub v_dot: f64, pub g_fast: f64, pub g_slow: f64, pub v_glide: f64, pub dead_t: f64, pub h_speed: f64,
-    pub fit_d: f64, pub fit_s: f64, pub g_clean: f64, pub g_gear: f64, pub gear_seen: bool, pub turn1: f64, pub arcs: f64,
+    pub fit_d: f64, pub fit_s: f64, pub g_clean: f64, pub g_gear: f64, pub g_way: f64, pub gear_seen: bool, pub turn1: f64, pub arcs: f64,
     /// undefined until the first flight frame (NaN: every comparison false, like undefined)
     pub rel_delay_p: f64, pub rel_delay_r: f64, pub level_rate: f64,
     /// `this.lastRoll || 0`
@@ -245,7 +245,7 @@ impl FwAssist {
             theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0,
             last_lever: 0.0, law_t: -1.0, idle_set: false, touch_t: 0.0, gear_cue_t: 0.0, landed_app: false, manual_app: false,
             dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, fit_d: 0.0, fit_s: 0.0,
-            g_clean: 0.0, g_gear: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
+            g_clean: 0.0, g_gear: 0.0, g_way: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
             rel_delay_p: f64::NAN, rel_delay_r: f64::NAN, level_rate: f64::NAN, last_roll: 0.0, spec,
         };
         a.reset(m);
@@ -276,7 +276,7 @@ impl FwAssist {
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
         self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0;
-        self.g_clean = self.c.glide_deg * DEG; self.g_gear = self.g_clean * self.c.gear_k; self.gear_seen = false; self.turn1 = 0.0; self.arcs = 0.0;
+        self.g_clean = self.c.glide_deg * DEG; self.g_gear = self.g_clean * self.c.gear_k; self.g_way = 1.05 * self.g_clean; self.gear_seen = false; self.turn1 = 0.0; self.arcs = 0.0;
         self.app = None;
         self.at.on = false;
         if !(m.wow || m.on_ground) { self.phase = if m.fcs.blend > 0.95 { Phase::Flight } else { Phase::Initial }; self.theta0 = m.ad.theta; }
@@ -354,6 +354,7 @@ impl FwAssist {
                 if !self.gear_seen { self.g_gear = self.g_clean * own.map_or(c.gear_k, |o| o[2]); }
             } else if sys.gear > 0.98 { self.g_gear += (clamp(-g0, self.g_clean, 2.6 * self.g_clean) - self.g_gear) * k; self.gear_seen = true; }
         }
+        self.g_way = if sys.gear_handle_down { self.g_gear } else { 1.05 * self.g_clean };   // (the way to the final is planned with this)
     }
 
     fn at_off(&mut self, m: &mut FixedWing, to_idle: bool) {
@@ -463,7 +464,7 @@ impl FwAssist {
                 if m::abs(lat) < rw.width / 2.0 + 10.0 && m::abs(hdg_e) < 30.0 {
                     let o = &mut self.out;
                     let k = if m::abs(steer) > 0.3 { 0.35 } else { 1.0 };
-                    let lim = if gs > 20.0 { 0.12 } else { 0.4 };
+                    let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else { 0.12 } } else { 0.4 };   // (no engine: no nose-wheel steering)
                     o.yaw = clamp(o.yaw + k * clamp(-(clamp(lat * 0.04, -0.3, 0.3) + hdg_e * 0.12), -lim, lim), -1.0, 1.0);
                 }
             }
@@ -544,7 +545,7 @@ impl FwAssist {
         if self.app.is_some() {
             self.approach_frame(m, dt, w);
             let a = self.app.unwrap();
-            g_t = a.g_t; phi_t = a.phi_t; bank_max = c.bank_app * DEG;
+            g_t = a.g_t; phi_t = a.phi_t; bank_max = (if dead { c.bank } else { c.bank_app }) * DEG;
             self.rel_delay_p = 0.5; self.rel_delay_r = 0.6; self.level_rate = 8.0 * DEG; self.g_slew = 2.5 * DEG;
         } else if self.climbout {
             let h_t = (m.pos.y - agl) + c.safe_agl;
@@ -614,6 +615,11 @@ impl FwAssist {
         if m.fcs.alpha_prot_a > 0.0 { a_safe = m::min2(a_safe, m.fcs.alpha_prot_a); }
         self.n_alpha = m::max2(m.n_for_alpha(a_safe), 0.2);
         if prot == Prot::None && m::abs(ad.phi) > bank_max - 2.0 * DEG && m::abs(self.last_roll) > 0.3 { prot = Prot::Bank; }
+        // gliding to a runway: the stick moves the path only near the planned one (a dive or a climb now is a landing short of it)
+        if dead && self.app.is_some() && agl > 60.0 {
+            g_floor = m::max2(g_floor, m::min2(g_t, self.g_fast) - 2.0 * DEG);
+            g_ceil = m::min2(g_ceil, m::max2(g_t, self.g_slow) + 1.5 * DEG);
+        }
         self.g_floor = g_floor; self.g_ceil = g_ceil; self.bank_max = bank_max;
         if prot != Prot::None { self.prot = prot; self.prot_t = 1.0; } else { self.prot_t -= dt; if self.prot_t <= 0.0 { self.prot = Prot::None; } }
         // cues
@@ -643,10 +649,10 @@ impl FwAssist {
         let (vx, vz) = (m.velocity.x, m.velocity.z); let gsp = m::max2(m::hypot2(vx, vz), 30.0);
         let track = if m::hypot2(vx, vz) > 20.0 { m::atan2(vx, -vz) } else { ad.psi };
         a.along = g.along; a.lateral = g.lateral; a.dist = m::hypot2(g.dist_threshold, g.lateral);
-        let r = clamp((v * v) / (G0 * m::tan(c.bank_app * DEG)), 800.0, 4000.0);
+        let dead = self.dead; let bank = if dead { c.bank } else { c.bank_app };
+        let r = clamp((v * v) / (G0 * m::tan(bank * DEG)), 800.0, 4000.0);
         let gate_min = m::max2(a.gate_dist * 0.6, 2500.0);
         let trk_rel = wrap_pi(track - rw.course);
-        let dead = self.dead;
         if dead { self.glide_plan(m, &mut a, dt, &g, r, trk_rel); }
         else if a.stage == Stage::Gate { a.stage = if g.along > gate_min && (m::cos(trk_rel) > 0.2 || g.along > gate_min + 2.0 * r) { Stage::In } else { Stage::Out }; }
         if dead { /* (glide_plan) */ } else if a.stage == Stage::In {
@@ -679,7 +685,7 @@ impl FwAssist {
             let toward = -m::sign(g.lateral) * m::sign(or(m::cos(trk_rel), -1.0));
             if m::sign(trk_err) != toward { trk_err = toward * (2.0 * PI - m::abs(trk_err)); }
         }
-        let lim = (if m.agl < 60.0 { 10.0 } else { c.bank_app }) * DEG;
+        let lim = (if m.agl < 60.0 { 10.0 } else { bank }) * DEG;
         a.phi_t = clamp(trk_err * 2.0, -lim, lim);
         a.dir = if m::abs(trk_err) > 6.0 * DEG { m::sign(trk_err) } else { 0.0 };
         let d_phi = a.phi_t - ad.phi;
@@ -729,11 +735,11 @@ impl FwAssist {
 
     fn glide_need(&mut self, x: f64, y: f64, psi: f64, r: f64, d: f64) -> f64 {
         let l = self.glide_way(x, y, psi, r, d);
-        (l + 0.25 * self.arcs) * m::tan(1.05 * self.g_clean) + (d - self.c.aim_g) * m::tan(self.g_gear)
+        (l + 0.25 * self.arcs) * m::tan(self.g_way) + (d - self.c.aim_g) * m::tan(self.g_gear)
     }
 
     fn glide_fit(&mut self, x: f64, y: f64, psi: f64, r: f64, h: f64) -> f64 {
-        let slope = m::tan(1.05 * self.g_clean); let cx = m::cos(psi); let sy = m::sin(psi);
+        let slope = m::tan(self.g_way); let cx = m::cos(psi); let sy = m::sin(psi);
         let mut best = f64::INFINITY; let mut left = 0.0;
         self.fit_d = 1800.0; self.fit_s = 0.0;
         let mut s = 0.0;
@@ -763,7 +769,7 @@ impl FwAssist {
         let c = self.c; let h0 = m.pos.y - m.gear_height - a.rw.elevation; let h = h0 + self.h_speed; let tan_g = m::tan(self.g_gear);
         let r = 1.1 * big_r; let round = 2.6 * PI * r * m::tan(self.g_clean);
         let way = m::max2(g.along - c.aim_g, 50.0);
-        if a.stage == Stage::Gate || a.stage == Stage::Out { a.stage = Stage::In; }
+        if a.stage == Stage::Gate || a.stage == Stage::Out { a.stage = if m.agl < 120.0 && g.along < 60.0 && m::abs(g.lateral) < 100.0 && m::abs(trk_rel) < 35.0 * DEG { Stage::Final } else { Stage::In }; }   // (over the runway: straight ahead)
         if a.stage == Stage::In && !a.ahead && m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 800.0 && h <= way * tan_g + round { a.stage = Stage::Final; }
         if a.stage == Stage::Final && g.along > 0.0 && h > way * tan_g + 1.2 * round { a.stage = Stage::In; a.final_d = 0.0; }
         if a.stage != Stage::In {
@@ -777,15 +783,19 @@ impl FwAssist {
             a.final_d = self.fit_d; a.ahead = self.fit_s > 0.0;
         }
         let mut d = a.final_d; let mut l = self.glide_way(x, y, trk_rel, r, d);
-        if l > a.l + 3.0 * r {
-            let l2 = self.glide_way(x, y, trk_rel, 0.8 * r, d);
-            if l2 < l - r { l = l2; }
-            else { d = m::max2(900.0, d - 1200.0); l = self.glide_way(x, y, trk_rel, 0.8 * r, d); }
+        if l > a.l + 3.0 * r && h - (d - c.aim_g) * tan_g < (l + 0.25 * self.arcs) * m::tan(self.g_way) {
+            let far = a.l + 3.0 * r;
+            l = self.glide_way(x, y, trk_rel, 0.8 * r, d);
+            if l > far { d = m::max2(900.0, d - 1200.0); l = self.glide_way(x, y, trk_rel, 0.8 * r, d); }
+            if l > far && g.along > 1000.0 && m::cos(trk_rel) > 0.2 && m::abs(g.lateral) < r {   // (still around: onto the final from here)
+                a.stage = Stage::Final; a.turn = 0.0; a.l = way; a.way = way; a.need = m::atan2(h0, way); a.spare = h - way * tan_g;
+                return;
+            }
         }
         a.l = l;
         let hf = (d - c.aim_g) * tan_g;
-        a.way = l + d - c.aim_g; a.need = if a.ahead { self.g_clean } else { m::atan2(h0 - hf, m::max2(l, 50.0)) };
-        a.spare = h - hf - (l + 0.25 * self.arcs) * m::tan(1.05 * self.g_clean);
+        a.way = l + d - c.aim_g; a.need = if a.ahead { if m.sys.gear_handle_down { self.g_gear } else { self.g_clean } } else { m::atan2(h0 - hf, m::max2(l, 50.0)) };
+        a.spare = h - hf - (l + 0.25 * self.arcs) * m::tan(self.g_way);
         a.turn = if a.ahead { 0.0 } else { clamp(self.turn1, -90.0 * DEG, 90.0 * DEG) };
     }
 
@@ -798,7 +808,7 @@ impl FwAssist {
         self.at.tgt = self.v_glide;
         if !m.sys.gear_handle_down && !a.gear_set && m.ias < nn(self.spec.vle, 999.0) - 5.0 * KT {
             let pays = if a.stage == Stage::Final { a.spare > 0.0 && a.way < 11000.0 }
-                else { a.l < 6000.0 && a.spare > (a.l + 0.25 * self.arcs) * (m::tan(self.g_gear) - m::tan(1.05 * self.g_clean)) };
+                else { !a.ahead && a.l < 6000.0 && a.spare > (a.l + 0.25 * self.arcs) * (m::tan(self.g_gear) - m::tan(1.05 * self.g_clean)) };
             let reach = a.stage == Stage::Final && h + self.h_speed > g.along * m::tan(self.g_clean);
             if pays || (h < c.gear_h && (reach || !is_water(w, m.pos.x, m.pos.z))) {
                 a.gear_set = true; m.command(Action::Gear); Self::emit(m, AssistEv::Gear, &[1.0]);
@@ -817,7 +827,10 @@ impl FwAssist {
     /// Engines out: the runway end the height fits best (assist.js _pickGlide).
     fn pick_glide(&mut self, m: &FixedWing, ends: &[RunwayEnd]) -> Option<usize> {
         if self.v_prev < 0.0 { self.glide_band(m, 1.0); }
-        let c = self.c; let v = m::max2(m.ad.v, 30.0); let r = 1.1 * clamp((v * v) / (G0 * m::tan(c.bank_app * DEG)), 800.0, 4000.0);
+        let c = self.c; let v = m::max2(m.ad.v, 30.0); let r = 1.1 * clamp((v * v) / (G0 * m::tan(c.bank * DEG)), 800.0, 4000.0);
+        // just after the lift-off: the runway still below, straight ahead
+        let under = if m.agl < 120.0 { runway_under(ends, m.pos.x, m.pos.z, m.ad.psi) } else { None };
+        if under.is_some() { return under; }
         let mut g = Geo::default();
         let mut best = None; let mut best_score = f64::NEG_INFINITY;
         for (i, e) in ends.iter().enumerate() {

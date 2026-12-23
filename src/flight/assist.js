@@ -186,7 +186,7 @@ class FixedWingAssist {
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
     this.fitD = 0; this.fitS = 0;
-    this.gClean = this.C.glideDeg * DEG; this.gGear = this.gClean * this.C.gearK; this.gearSeen = false; this.turn1 = 0; this.arcs = 0;
+    this.gClean = this.C.glideDeg * DEG; this.gGear = this.gClean * this.C.gearK; this.gWay = 1.05 * this.gClean; this.gearSeen = false; this.turn1 = 0; this.arcs = 0;
     this.app = null;
     this.at.on = false;
     // a reset in the air (R on an airborne start, a crash reset, "Son yaklaşmaya git", an airborne mission retry) goes on
@@ -277,6 +277,7 @@ class FixedWingAssist {
         if (!this.gearSeen) this.gGear = this.gClean * (own ? own[2] : C.gearK);
       } else if (sys.gear > 0.98) { this.gGear += (clamp(-g0, this.gClean, 2.6 * this.gClean) - this.gGear) * k; this.gearSeen = true; }
     }
+    this.gWay = sys.gearHandleDown ? this.gGear : 1.05 * this.gClean;   // (the way to the final is planned with this)
   }
 
   /** Auto thrust off: the lever takes the present thrust (no jump), or idle. */
@@ -383,7 +384,7 @@ class FixedWingAssist {
         const lat = vx * -rw.dz + vz * rw.dx;
         const hdgE = wrapPi(ad.psi - rw.course) / DEG;
         if (Math.abs(lat) < rw.width / 2 + 10 && Math.abs(hdgE) < 30) {   // on the runway only: never a swerve at speed
-          const k = Math.abs(steer) > 0.3 ? 0.35 : 1, lim = gs > 20 ? 0.12 : 0.4;
+          const k = Math.abs(steer) > 0.3 ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : 0.12) : 0.4;   // (no engine: no nose-wheel steering)
           o.yaw = clamp(o.yaw + k * clamp(-(clamp(lat * 0.04, -0.3, 0.3) + hdgE * 0.12), -lim, lim), -1, 1);
         }
       }
@@ -466,7 +467,7 @@ class FixedWingAssist {
     this.relDelayP = 0.8; this.relDelayR = 1.5; this.levelRate = 4 * DEG; this.gSlew = 1 * DEG;
     if (this.app) {
       this._approachFrame(dt, world);
-      gT = this.app.gT; phiT = this.app.phiT; bankMax = C.bankApp * DEG;
+      gT = this.app.gT; phiT = this.app.phiT; bankMax = (dead ? C.bank : C.bankApp) * DEG;
       this.relDelayP = 0.5; this.relDelayR = 0.6; this.levelRate = 8 * DEG; this.gSlew = 2.5 * DEG;
     } else if (this.climbout) {
       const hT = (m._pos.y - agl) + C.safeAgl;
@@ -536,6 +537,11 @@ class FixedWingAssist {
     this.nAlpha = Math.max(m.nForAlpha(aSafe), 0.2);
     // bank protection flag (the player holds the stick into the limit)
     if (!prot && Math.abs(ad.phi) > bankMax - 2 * DEG && Math.abs(this.lastRoll || 0) > 0.3) prot = 'bank';
+    // gliding to a runway: the stick moves the path only near the planned one (a dive or a climb now is a landing short of it)
+    if (dead && this.app && agl > 60) {
+      gFloor = Math.max(gFloor, Math.min(gT, this.gFast) - 2 * DEG);
+      gCeil = Math.min(gCeil, Math.max(gT, this.gSlow) + 1.5 * DEG);
+    }
     this.gFloor = gFloor; this.gCeil = gCeil; this.bankMax = bankMax;
     // prot shown for a moment at least (no flicker)
     if (prot) { this.prot = prot; this.protT = 1; } else if ((this.protT -= dt) <= 0) this.prot = '';
@@ -585,8 +591,8 @@ class FixedWingAssist {
     // Lateral path, three stages. 'in': intercept the extended centreline (vector field: up to 60° toward it, the angle
     // shrinking with the offset over one turn radius); 'out': too close / behind / crossing at a steep angle: fly outbound
     // two turn radii to the side, then turn back in (a U-turn onto the centreline); 'final': localizer + glide path.
-    const R = clamp((V * V) / (G0 * Math.tan(C.bankApp * DEG)), 800, 4000);
-    const dead = this.dead, gateMin = Math.max(a.gateDist * 0.6, 2500);
+    const dead = this.dead, bank = dead ? C.bank : C.bankApp, R = clamp((V * V) / (G0 * Math.tan(bank * DEG)), 800, 4000);
+    const gateMin = Math.max(a.gateDist * 0.6, 2500);
     const trkRel = wrapPi(track - rw.course);                     // 0 = flying the final's direction
     if (dead) this._glidePlan(dt, g, R, trkRel);
     else if (a.stage === 'gate') a.stage = g.along > gateMin && (Math.cos(trkRel) > 0.2 || g.along > gateMin + 2 * R) ? 'in' : 'out';
@@ -621,7 +627,7 @@ class FixedWingAssist {
       const toward = -Math.sign(g.lateral) * Math.sign(Math.cos(trkRel) || -1);
       if (Math.sign(trkErr) !== toward) trkErr = toward * (2 * Math.PI - Math.abs(trkErr));
     }
-    const lim = (m.agl < 60 ? 10 : C.bankApp) * DEG;
+    const lim = (m.agl < 60 ? 10 : bank) * DEG;
     a.phiT = clamp(trkErr * 2.0, -lim, lim);
     a.dir = Math.abs(trkErr) > 6 * DEG ? Math.sign(trkErr) : 0;                    // where the path is: sola / sağa
     const dPhi = a.phiT - ad.phi;
@@ -676,7 +682,7 @@ class FixedWingAssist {
   /** Engines out: the height the way onto a final of d metres and down it needs: clean to the final (a turn costs a quarter more), then with the gear. */
   _glideNeed(x, y, psi, r, d) {
     const l = this._glideWay(x, y, psi, r, d);
-    return (l + 0.25 * this.arcs) * Math.tan(1.05 * this.gClean) + (d - this.C.aimG) * Math.tan(this.gGear);
+    return (l + 0.25 * this.arcs) * Math.tan(this.gWay) + (d - this.C.aimG) * Math.tan(this.gGear);
   }
 
   /**
@@ -684,7 +690,7 @@ class FixedWingAssist {
    * → the height left over, negative when it is missing.
    */
   _glideFit(x, y, psi, r, h) {
-    const slope = Math.tan(1.05 * this.gClean), cx = Math.cos(psi), sy = Math.sin(psi);
+    const slope = Math.tan(this.gWay), cx = Math.cos(psi), sy = Math.sin(psi);
     let best = Infinity, left = 0;
     this.fitD = 1800; this.fitS = 0;
     for (let s = 0; s < 12500; s += 1500) for (let d = 1800; d < 9100; d += 900) {
@@ -705,7 +711,7 @@ class FixedWingAssist {
     const m = this.m, a = this.app, C = this.C, h0 = m._pos.y - m.gearHeight - a.rw.elevation, h = h0 + this.hSpeed, tanG = Math.tan(this.gGear);
     const r = 1.1 * R, round = 2.6 * Math.PI * r * Math.tan(this.gClean);   // (a full circle's height)
     const way = Math.max(g.along - C.aimG, 50);
-    if (a.stage === 'gate' || a.stage === 'out') a.stage = 'in';
+    if (a.stage === 'gate' || a.stage === 'out') a.stage = m.agl < 120 && g.along < 60 && Math.abs(g.lateral) < 100 && Math.abs(trkRel) < 35 * DEG ? 'final' : 'in';   // (over the runway: straight ahead)
     if (a.stage === 'in' && !a.ahead && Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 800 && h <= way * tanG + round) a.stage = 'final';
     if (a.stage === 'final' && g.along > 0 && h > way * tanG + 1.2 * round) { a.stage = 'in'; a.finalD = 0; }   // (far too high: around first)
     if (a.stage !== 'in') {
@@ -718,16 +724,20 @@ class FixedWingAssist {
       a.planT = 1; this._glideFit(x, y, trkRel, r, h);
       a.finalD = this.fitD; a.ahead = this.fitS > 0;
     }
-    // (late into the last turn by a little: tighter, not once around)
+    // (late into the last turn by a little, and no height for a circle: tighter, not once around)
     let d = a.finalD, l = this._glideWay(x, y, trkRel, r, d);
-    if (l > a.l + 3 * r) {
-      const l2 = this._glideWay(x, y, trkRel, 0.8 * r, d);
-      if (l2 < l - r) l = l2;
-      else { d = Math.max(900, d - 1200); l = this._glideWay(x, y, trkRel, 0.8 * r, d); }
+    if (l > a.l + 3 * r && h - (d - C.aimG) * tanG < (l + 0.25 * this.arcs) * Math.tan(this.gWay)) {
+      const far = a.l + 3 * r;
+      l = this._glideWay(x, y, trkRel, 0.8 * r, d);
+      if (l > far) { d = Math.max(900, d - 1200); l = this._glideWay(x, y, trkRel, 0.8 * r, d); }
+      if (l > far && g.along > 1000 && Math.cos(trkRel) > 0.2 && Math.abs(g.lateral) < r) {   // (still around: onto the final from here)
+        a.stage = 'final'; a.turn = 0; a.l = a.way = way; a.need = Math.atan2(h0, way); a.spare = h - way * tanG;
+        return;
+      }
     }
     a.l = l;
     const hf = (d - C.aimG) * tanG;                                // (the height the final starts with)
-    a.way = l + d - C.aimG; a.need = a.ahead ? this.gClean : Math.atan2(h0 - hf, Math.max(l, 50)); a.spare = h - hf - (l + 0.25 * this.arcs) * Math.tan(1.05 * this.gClean);
+    a.way = l + d - C.aimG; a.need = a.ahead ? (m.sys.gearHandleDown ? this.gGear : this.gClean) : Math.atan2(h0 - hf, Math.max(l, 50)); a.spare = h - hf - (l + 0.25 * this.arcs) * Math.tan(this.gWay);
     a.turn = a.ahead ? 0 : clamp(this.turn1, -90 * DEG, 90 * DEG);
   }
 
@@ -742,7 +752,7 @@ class FixedWingAssist {
     // gear: when the height pays for its drag, at the latest while there is time to extend it; up over water short of the runway
     if (!sys.gearHandleDown && !a.gearSet && m.ias < (m.spec.limits.vle ?? 999) - 5 * KT) {
       const pays = a.stage === 'final' ? a.spare > 0 && a.way < 11000
-        : a.l < 6000 && a.spare > (a.l + 0.25 * this.arcs) * (Math.tan(this.gGear) - Math.tan(1.05 * this.gClean));
+        : !a.ahead && a.l < 6000 && a.spare > (a.l + 0.25 * this.arcs) * (Math.tan(this.gGear) - Math.tan(1.05 * this.gClean));
       const reach = a.stage === 'final' && h + this.hSpeed > g.along * Math.tan(this.gClean);
       if (pays || (h < C.gearH && (reach || !(world && world.isWater && world.isWater(m._pos.x, m._pos.z))))) {
         a.gearSet = true; m.command('gear'); this._emit('gear', { down: true });
@@ -761,7 +771,10 @@ class FixedWingAssist {
   /** Engines out: the runway end the height fits best: enough for it, and no more than a longer way takes; long enough to stop on. The nearer of two alike. */
   _pickGlide(runways) {
     if (this.vPrev < 0) this._glideBand(1);
-    const m = this.m, C = this.C, V = Math.max(m.ad.V, 30), r = 1.1 * clamp((V * V) / (G0 * Math.tan(C.bankApp * DEG)), 800, 4000);
+    const m = this.m, C = this.C, V = Math.max(m.ad.V, 30), r = 1.1 * clamp((V * V) / (G0 * Math.tan(C.bank * DEG)), 800, 4000);
+    // just after the lift-off: the runway still below, straight ahead
+    const under = m.agl < 120 ? runwayUnder(runways, m._pos.x, m._pos.z, m.ad.psi) : null;
+    if (under) return under;
     const g = {};
     let best = null, bestScore = -Infinity;
     for (const e of landingEnds(runways, C.minRunway)) {

@@ -51,7 +51,7 @@ pub fn fw_get(f: &FixedWing, name: &str) -> Option<f64> {
         "as.rw" => rw_id(a.rw), "as.rwT" => a.rw_t, "as.lastLever" => a.last_lever, "as.lawT" => a.law_t, "as.touchT" => a.touch_t,
         "as.relDelayP" => a.rel_delay_p, "as.relDelayR" => a.rel_delay_r, "as.levelRate" => a.level_rate, "as.lastRoll" => a.last_roll,
         "as.dead" => b(a.dead), "as.vGlide" => a.v_glide, "as.gSlow" => a.g_slow, "as.gFast" => a.g_fast, "as.hSpeed" => a.h_speed,
-        "as.gClean" => a.g_clean, "as.gGear" => a.g_gear, "as.turn1" => a.turn1,
+        "as.gClean" => a.g_clean, "as.gGear" => a.g_gear, "as.gWay" => a.g_way, "as.turn1" => a.turn1,
         "at.on" => b(a.at.on), "at.tgt" => a.at.tgt, "at.I" => a.at.i, "at.rate" => a.at.rate, "at.prev" => a.at.prev,
         "at.lever0" => a.at.lever0, "at.bias" => a.at.bias,
         "out.pitch" => a.out.pitch, "out.roll" => a.out.roll, "out.yaw" => a.out.yaw, "out.throttle" => a.out.throttle, "out.brake" => a.out.brake,

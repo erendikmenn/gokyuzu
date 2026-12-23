@@ -865,12 +865,14 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
 
 // ---- every engine out ------------------------------------------------------------------------------------------------
 {
+  let F = null;   // (the aircraft of the flight running)
   /** Hands off from `s` metres before the end `rw` (`side` to its right, heading off by `turn`), every engine out at 4 s, "İnişe geç" at 8 s. */
-  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700 } = {}) => {
+  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700, gear = false, brake = 0 } = {}) => {
     const e = endOf(map, rw), world = makeWorld(map, elev, water), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
-    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: 250 * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: 250 * KT }, world, { approach: false, gearDown: gear, flapIndex: 0 });
     f.setAssist(true);
-    const r = { f, td: null, said: [], slow: 0, gearUp: true };
+    F = f;
+    const r = { f, td: null, said: [], slow: 0, gearUp: true, ahead: false };
     f.on('assist', (i) => r.said.push(i.type)); f.on('touchdown', (i) => { r.td ||= { on: i.onRunway, kt: f.ias / KT, along: f.assist.app ? f.assist.app.along : NaN }; });
     for (let i = 0; i < until * 60; i++) {
       const t = r.t = i / 60;
@@ -878,12 +880,14 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (i === out * 60) f.failures.inject((SPECS[id].engines || 1) > 1 ? 'engineAll' : 'engine', { index: 0, restartable: false });
       if (i === press * 60) f.assist.requestApproach(world);
       if (stick) stick(st, t);
+      if (r.td) st.brake = brake;
       f.step(1 / 60, st, world);
+      if (f.assist.app && f.assist.app.ahead) r.ahead = true;
       if (t > out + 5 && f.agl > 80 && f.ias < f.vSpeeds.vs1g * 1.12) r.slow++;
       if (f.gearHandleDown) r.gearUp = false;
       if (f.crashed || f.ditched || (f.onGround && f.groundSpeed < 0.5)) break;
     }
-    r.ok = !!(r.td && r.td.on && !f.crashed && f.groundSpeed < 0.5);
+    r.ok = !!(r.td && r.td.on && !f.crashed && f.groundSpeed < 0.5 && world.isOnRunway(f.position.x, f.position.z));   // (and not off its side)
     r.say = `${id} ${rw} ${r.ok ? 'landed' : f.ditched ? 'ditched' : f.crashReason || (r.td ? 'off the runway' : 'still flying')}${r.td ? ` touched at ${r.td.kt.toFixed(0)} kt, ${r.td.along.toFixed(0)} m before the threshold` : f.assist.app ? ` ${f.assist.app.along.toFixed(0)} m before the threshold` : ''}`;
     return r;
   };
@@ -901,6 +905,52 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   const run = glide('f16', 'ist', 'LTFJ 06R', { s: 14000, side: 1500, alt: 2600, press: 2, out: 12, elev: 90 });
   const push = glide('f16', 'ist', 'LTFJ 06R', { alt: 2600, elev: 90, stick: (st, t) => { st.pitch = t > 25 && t < 26.5 ? -0.6 : 0; st.roll = t > 35 && t < 36 ? 0.7 : 0; } });
   check('Engine out on a running approach, and with a short stick input on the way down: on a runway', run.ok && push.ok, say([run, push]));
+  // the ways a player gets there: gear down before the press, a late press, full brakes, straight on before the turn, a turn missed by a little
+  const at = (id, s, side, turn, alt, more) => glide(id, 'ist', 'LTFJ 06R', { s, side, turn, alt, elev: 90, ...more });
+  const down = ['f16', 'f22', 'f35', 'kaan'].flatMap((id) => [at(id, -3000, 5000, 2.8, 3200, { gear: true }), at(id, 5000, 6000, -1.6, 3200, { gear: true })]);
+  check('Engine out, the gear already down: planned with its drag, on a runway', down.every((r) => r.ok), say(down));
+  const late = ['f16', 'f22', 'nf5', 'f4'].flatMap((id) => [44, 64].map((press) => at(id, -3000, 5000, 2.8, 4200, { press })));
+  check('Engine out, "İnişe geç" 40 and 60 s later: on a runway', late.every((r) => r.ok), say(late));
+  const full = ['f16', 'f22', 'nf5', 'f4'].map((id) => at(id, 12000, 0, 0, 2130, { brake: 1 }));
+  check('Engine out, full brakes after the touchdown: straight, and stops on the runway', full.every((r) => r.ok), say(full));
+  // no nose-wheel steering without hydraulics: the rudder alone has to keep it on the runway
+  const roll = [at('nf5', 6000, 2500, -1.2, 2900), at('nf5', 6000, -2500, 1.2, 2900), at('nf5', 0, 4000, -2.2, 2900), at('nf5', 0, -4000, 2.2, 2900), at('f4', -3000, 4000, 2.4, 3700), at('f4', -3000, -4000, -2.4, 3700)];
+  check('Engine out, the roll-out after a turn onto the final: stays on the runway', roll.every((r) => r.ok), say(roll));
+  const on = [at('f16', 9000, 1500, 0.3, 4500), at('f16', 15000, 4000, 0.5, 6000), at('kaan', 15000, 4000, 0.5, 6000)];
+  check('Engine out, too high for the turn: straight on first, then around and onto a runway', on.every((r) => r.ok && r.ahead), say(on));
+  const miss = [at('f16', 7000, 3000, -0.8, 3400), at('f16', 7000, -3000, 0.8, 3400)];
+  check('Engine out, the last turn missed by a little: onto the final, not once more around', miss.every((r) => r.ok), say(miss));
+  // the player goes on tapping keys: a push of 1.6 s and a bank of 1 s in every 11 s
+  const taps = (st, t) => {
+    const k = t > 10 ? (t - 10) % 11 : 99, p = k < 1.6 ? -1 : 0, q = k > 5 && k < 6 ? (Math.floor((t - 10) / 11) % 2 ? 1 : -1) : 0;
+    st.pitch += Math.max(-0.05, Math.min(0.05, p - st.pitch)); st.roll += Math.max(-0.05, Math.min(0.05, q - st.roll));
+  };
+  const keys = [at('f16', 12000, 0, 0, 2400, { stick: taps }), at('kaan', -3000, 5000, 2.8, 3400, { stick: taps })];
+  check('Engine out, the player goes on tapping keys: the path stays near the planned one, on a runway', keys.every((r) => r.ok), say(keys));
+  // no button, the stick full forward: caught above the ground, on the glide's speed and not steeper than its angle
+  const caught = ['f16', 'nf5', 'f4', 'f22'].map((id) => { let vs = 0; const r = at(id, 60000, 0, 0, 1500, { press: 9999, until: 300, stick: (st, t) => { st.pitch = t > 8 ? -1 : 0; if (F.agl > 3 && F.agl < 15) vs = Math.min(vs, F.verticalSpeed); } }); return { ...r, vs, id }; });
+  check('Engine out, no button and the stick full forward: the pull-up ends in the glide, never near the stall', caught.every((r) => !r.slow && r.vs > -12), caught.map((r) => `${r.id} ${r.vs.toFixed(1)} m/s`).join('; '));
+  // every engine out just after the lift-off, the button a second later: the runway still below, straight ahead
+  const lift = (id, rw, height) => {
+    const e = endOf('ist', rw), world = makeWorld('ist', 90), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 1, brake: 0 };
+    f.reset({ x: e.px + e.dx * 40, z: e.pz + e.dz * 40, heading: e.course }, world, {});
+    f.setAssist(true);
+    let out = -1, name = '', on = false;
+    f.on('touchdown', (i) => { if (out >= 0 && i.onRunway) on = true; });
+    for (let i = 0; i < 300 * 60; i++) {
+      const t = i / 60;
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (out < 0) {
+        st.throttle = 1; st.pitch = f.ias > f.vSpeeds.vr && f.agl < 4 ? 0.7 : 0;
+        if (!f.onGround && f.agl >= height) { out = t; f.failures.inject((SPECS[id].engines || 1) > 1 ? 'engineAll' : 'engine', { index: 0, restartable: false }); }
+      } else if (!name && t >= out + 1) { f.assist.requestApproach(world); name = f.assist.app ? f.assist.app.name : 'none'; }
+      f.step(1 / 60, st, world);
+      if (f.crashed || (out >= 0 && f.onGround && f.groundSpeed < 0.5)) break;
+    }
+    return { ok: on && !f.crashed && name === rw && f.groundSpeed < 0.5, say: `${id} ${rw} from ${height} m: ${name}${f.crashed ? `, ${f.crashReason}` : ''}` };
+  };
+  const lo = ['f16', 'f22', 'f35', 'kaan', 'f4'].flatMap((id) => ['LTFM 35R', 'LTFM 17L'].flatMap((rw) => [10, 45].map((h) => lift(id, rw, h))));
+  check('Engine out just after the lift-off: back onto the runway below, no turn', lo.every((r) => r.ok), say(lo));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------

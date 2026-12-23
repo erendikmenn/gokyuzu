@@ -38,7 +38,7 @@ export function fwAssistFields(f, world) {
     ['as.touchT', A((a) => a.touchT)], ['as.relDelayP', A((a) => nan(a.relDelayP))], ['as.relDelayR', A((a) => nan(a.relDelayR))],
     ['as.levelRate', A((a) => nan(a.levelRate))], ['as.lastRoll', A((a) => a.lastRoll || 0)],
     ['as.dead', A((a) => b(a.dead))], ['as.vGlide', A((a) => a.vGlide)], ['as.gSlow', A((a) => a.gSlow)], ['as.gFast', A((a) => a.gFast)],
-    ['as.hSpeed', A((a) => a.hSpeed)], ['as.gClean', A((a) => a.gClean)], ['as.gGear', A((a) => a.gGear)], ['as.turn1', A((a) => a.turn1)],
+    ['as.hSpeed', A((a) => a.hSpeed)], ['as.gClean', A((a) => a.gClean)], ['as.gGear', A((a) => a.gGear)], ['as.gWay', A((a) => a.gWay)], ['as.turn1', A((a) => a.turn1)],
     ['at.on', A((a) => b(a.at.on))], ['at.tgt', A((a) => a.at.tgt)], ['at.I', A((a) => a.at.I)], ['at.rate', A((a) => a.at.rate)],
     ['at.prev', A((a) => a.at.prev)], ['at.lever0', A((a) => a.at.lever0)], ['at.bias', A((a) => a.at.bias ?? 0)],
     ['out.pitch', A((a) => a.out.pitch)], ['out.roll', A((a) => a.out.roll)], ['out.yaw', A((a) => a.out.yaw)],
@@ -214,7 +214,8 @@ export const FW_ASSIST = {
     r.fly(5, inp);
   },
   // every engine out: 9 km out at 2700 m across the runway, "İnişe geç" (plan, final, alternate gear, round-out, brakes), a
-  // short push of the stick on the way; the engines dying on a running approach; the same without the button (glide to the ground)
+  // short push of the stick on the way; the engines dying on a running approach; without the button (glide to the ground);
+  // the gear down already with a long push and pull; just after the lift-off
   'assist-deadstick'(r, spec) {
     const F = spec.category === 'fighter', kind = (spec.engines || 1) > 1 ? 'engineAll' : 'engine';
     const start = (x, z, heading, altitude) => {
@@ -241,6 +242,26 @@ export const FW_ASSIST = {
     r.fly(1, inp);
     r.inject(kind, { index: 0, restartable: false });
     r.fly(300, inp, down);
+    // the gear down already, the stick held forward and then back; the runway still below just after the lift-off
+    inp = start(5000, 7500, 1.4, ELEV + 3000);
+    r.command('gear');
+    r.fly(8, inp);
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(2, inp);
+    r.requestApproach();
+    r.fly(400, inp, (t, f, inp) => { inp.pitch = t > 10 && t < 14 ? -1 : t > 30 && t < 34 ? 1 : 0; return down(t, f); });
+    r.reset({ x: 0, z: -60, heading: 0 });
+    r.setAssist(true);
+    inp = input();
+    r.fly(90, inp, (t, f, inp) => {
+      inp.throttle = Math.min(1, inp.throttle + 0.02);
+      inp.pitch = f.ias > f.vSpeeds.vr && f.agl < 4 ? 0.7 : 0;
+      if (!f.onGround && f.agl > 25) return false;
+    });
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(90, inp, down);
   },
   // San Francisco: gear lowered near a runway → assisted approach by itself ('gear'), flown to the stop
   'assist-sf'(r, spec) {
