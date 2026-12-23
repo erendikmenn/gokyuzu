@@ -11,10 +11,11 @@ const b = BRIDGES.canakkale1915;
 const { agri, nemrut } = SUMMITS;
 
 /** Rings over the Göreme valleys and along the Kızılırmak: [x, z, y, name]. Each stands clear of the ground by more than its
- *  own radius (tests/missions-tr-rota.test.mjs). */
+ *  own radius, and the straight way from ring to ring passes 100 m clear of the 46 balloons of Göreme (data/tr/city-scenes.json;
+ *  they have no collision, one would fly through them): tests/missions-tr-rota.test.mjs. */
 const KAPADOKYA = [
-  [513894, 238775, 1660, 'Uçhisar Kalesi'], [515781, 237113, 1480, 'Göreme'], [516344, 233547, 1380, 'Çavuşin'],
-  [516671, 228982, 1300, 'Avanos'], [507300, 229300, 1430, 'Kızılırmak', 300],   // (a wide one: it comes out of a long turn)
+  [513894, 238775, 1660, 'Uçhisar Kalesi'], [515781, 237113, 1620, 'Göreme'], [516344, 233547, 1500, 'Çavuşin'],
+  [516671, 228982, 1400, 'Avanos'], [507300, 229300, 1430, 'Kızılırmak', 300],   // (a wide one: it comes out of a long turn)
 ];
 const RING = 200;   // (and 120 m beside it still counts: the second ring comes 16 s after the first)
 
@@ -101,7 +102,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kapadokya', title: 'Kapadokya', aircraft: 'nf5', minutes: 6, level: 2, teaches: 'Halkalardan yaklaşmaya geçiş ve iniş',
-    brief: 'Peribacalarının üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
+    brief: 'Peribacalarının ve balonların üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
     goal: 'Beş halkadan geç, 29 pistine in.',
     params: { az: 100, el: 14 },
     build: (p) => {
