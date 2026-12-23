@@ -81,7 +81,7 @@ export async function untilCard(L, { limit = 900, each = null, real = 1500 } = {
 }
 
 export async function flyMission(id, o) {
-  const skill = o.skill || 'good', hands = o.hands || (DEVICES[o.device] ? 'touch' : skill === 'good' ? 'pad' : 'keys'), name = `${id}-${skill}${o.tag ? `-${o.tag}` : ''}`;
+  const skill = o.skill || 'good', hands = o.hands || (DEVICES[o.device] ? 'touch' : skill === 'good' ? 'pad' : 'keys'), name = `${id}-${skill}${tagOf(o)}`;
   const R = { id, skill, hands, seed: +o.seed, day: o.day || null, quality: o.quality, device: o.device || 'desktop', rate: +o.rate, shots: [], cost: [], when: new Date().toISOString() };
   let L;
   try {
@@ -107,6 +107,9 @@ export async function flyMission(id, o) {
   fs.writeFileSync(path.join(o.out, `${name}.json`), JSON.stringify(R));
   return R;
 }
+
+/** What sets a run apart from the plain one, in its files' names: telephone, night, quality, line, day, hands; or a tag of one's own. */
+export const tagOf = (o) => (o.tag ? [o.tag] : [o.device !== 'desktop' && o.device, o.night && 'night', o.quality !== 'high' && o.quality, o.net, o.day, o.hands]).filter((v) => v && v !== true).map((v) => `-${v}`).join('');
 
 /** In the page: does the open card fit the screen, is any of its texts cut off? */
 export function cardFit() {
