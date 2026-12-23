@@ -2416,7 +2416,8 @@ def report_trips(beacons, visitors, few=5):
         while total and shown and 0 < len(set().union(*(who[k] for k in n if k not in shown))) < few:   # (the sum stands in another line: nothing by subtraction)
             shown.pop()
         if rows:
-            print(f"  {title}: {' · '.join(f'{k} {len(who[k])} kişi / {n[k]}' for k in shown) or f'{few} kişiye ulaşan yok'}")
+            none = f'yazılmadı (gerisi {few} kişiden az)' if any(len(w) >= few for w in who.values()) else f'{few} kişiye ulaşan yok'
+            print(f"  {title}: {' · '.join(f'{k} {len(who[k])} kişi / {n[k]}' for k in shown) or none}")
     print('\nBoyalar ve yerler (kişi / kez):')
     table('Uçak ve boya', flew, 40)
     looks = [(vid, x.split('.')) for _, vid, _, q in ev if q.get('lp') for x in q['lp'].split('_') if x.count('.') == 1]
@@ -2441,8 +2442,8 @@ def report_trips(beacons, visitors, few=5):
                     ways.append((vid, f'{start} → {airport(q)}'))
             elif t == 'stop' and airport(q):
                 down = False
-                stops.append((vid, 'dokunup kalktı' if q.get('go') == '1' else 'tam durdu'))
-                if q.get('go') != '1':
+                stops.append((vid, {'1': 'dokunup kalktı', '2': 'durmadan yeniden başlattı'}.get(q.get('go'), 'tam durdu')))
+                if q.get('go') not in ('1', '2'):
                     full.append((vid, airport(q)))
             elif t in ('crash', 'end') and down:
                 stops.append((vid, 'inişten sonra kaza' if t == 'crash' else 'durmadan bitti')); down = False
@@ -2451,8 +2452,8 @@ def report_trips(beacons, visitors, few=5):
         ends += [] if again else last
     table('Kalkış → iniş', ways, total=True)
     if stops:
-        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'inişten sonra kaza', 'durmadan bitti'), few)}")
-    table('Tam durulan meydan', full, total=True)
+        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'durmadan yeniden başlattı', 'inişten sonra kaza', 'durmadan bitti'), few)}")
+    table('Tam durulan meydan (5 km yakını da)', full, total=True)
     named = lambda key: [(v, VISIT_TR[x] + (f' ({x})' if x.isupper() else '')) for v, q in places for x in dict.fromkeys((q.get(key) or '').split('.')) if x in VISIT_TR]
     table('En çok uğranan yerler', named('vp'))
     table('Altından geçilen köprüler', named('ub'))
