@@ -203,6 +203,7 @@ for (const [map, M] of Object.entries(MAPS)) for (const [k, m0] of M.catalog.MIS
   say('briefing: aircraft, minutes', c?.textContent.includes(AIRCRAFT_SHORT[m.aircraft]) && c.textContent.includes(`~${m.minutes} dk`));
   say('briefing: number or day', day ? c?.textContent.includes(dayLabel(day)) : c?.textContent.includes(`Görev ${k + 1}/${M.catalog.MISSIONS.length}`));
   say('briefing: keys', (c?.querySelectorAll('.gkq-keys div').length || 0) >= 3);
+  if (m.manual || m.autopilot === false) say('briefing: no autopilot key where it is refused', !/Otopilot/.test(c?.querySelector('.gkq-keys')?.textContent || ''));
   say('briefing: held, silent', r.hold && g.audio.at(-1) === 'mission:true' && shared.modalOpen === 1);
   say('briefing: the best so far (none before the first run)', (g.text('.gkq-back .gkq-best') ?? '') === (day ? `En iyin: ${fmtInt(best)} puan · ` : ''));
   g.paused = true; g.key('Enter'); g.frame();
