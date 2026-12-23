@@ -382,7 +382,12 @@ export class AFCS {
     // Blended on the speed over the ground (Vg = V without wind): hovering over a point in a cross wind keeps the heading.
     const wB = ap.on && ap.mode === 'hover' ? 0 : smoothstep(8, 12, Math.min(s.V, s.Vg ?? s.V));
     let psiDotH;
-    if (sy) { psiDotH = sy * K.yawRate; this.psiRef = s.psi; this.yawCaptured = false; }
+    if (sy) {
+      psiDotH = sy * K.yawRate; this.psiRef = s.psi; this.yawCaptured = false;
+      // the heading kept through the bank follows the pedals too, and below ≈ 42 kt it is dropped: it is taken again at speed
+      // (after a take-off and a pedal turn in the hover the helicopter turned back to the heading of the take-off by itself)
+      this.hdgRef = s.psi; if (wF <= 0.5) this.hdgCaptured = false;
+    }
     else if (wB > 0.05 || wF > 0.95) { psiDotH = 0; this.psiRef = s.psi; this.yawCaptured = true; }
     else if (!this.yawCaptured) {
       psiDotH = 0;

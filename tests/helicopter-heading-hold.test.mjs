@@ -1,6 +1,7 @@
 // UH-60 by hand in forward flight: with the wings level and no key pressed it keeps its heading (src/flight/helicopter-afcs.js). The heading
 // hold corrects with up to 6° of bank; over 5° that bank was taken for one the pilot had set and kept: the helicopter went on turning, about
-// 1° a second, until the next key.
+// 1° a second, until the next key. The pedals set the heading: at speed it stays where they left it (it swung back), and after a turn in the
+// hover the helicopter flies off that way (it turned back to the heading of the take-off by itself, all of it).
 //   node tests/helicopter-heading-hold.test.mjs            (also the WASM model when it is built)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -33,5 +34,27 @@ for (const [name, make] of Object.entries(MODELS)) for (const speed of [42, 50, 
   // a bank the pilot sets is still kept
   const r = flight(make, speed, [['roll', 1, 0.8]]); n++;
   assert.ok(r.roll > 10 && r.rate > 1, `${name}, ${speed} m/s: the pilot's bank is kept (${r.roll.toFixed(1)}°, ${r.rate.toFixed(2)}°/s)`);
+}
+/** The pedal held for s seconds: the heading as it is let go, and 40 s later. */
+function pedal(make, speed, v, s, keys = []) {
+  const m = make(), pilot = { pitch: 0, roll: 0, yaw: 0, throttle: 0 };
+  m.reset({ x: 0, z: 0, heading: 0, altitude: speed ? 500 : 60, speed }, world); pilot.throttle = m.throttle;
+  const run = (t) => { for (let k = Math.round(t * 60); k > 0; k--) { m.step(1 / 60, pilot, world); assert.ok(!m.crashed); } };
+  run(3);
+  for (const [axis, x, t] of keys) { pilot[axis] = x; run(t); pilot[axis] = 0; run(1); }
+  pilot.yaw = v; run(s); pilot.yaw = 0; if (!speed) run(3);
+  const left = m.heading;
+  if (!speed) { pilot.pitch = -0.6; run(6); pilot.pitch = 0; }
+  run(40); return { off: off(m.heading, left), kt: m.ias / 0.514444 };
+}
+for (const [name, make] of Object.entries(MODELS)) {
+  for (const speed of [25, 30, 50, 70]) for (const v of [1, -1]) for (const s of [0.5, 1, 2, 4]) for (const keys of [[], [['roll', 1, 0.6], ['roll', -1, 0.55]]]) {
+    const r = pedal(make, speed, v, s, keys); n++;
+    assert.ok(Math.abs(r.off) < 5, `${name}, ${speed} m/s, the pedal ${v} for ${s} s${keys.length ? ' after a turn' : ''}: ${r.off.toFixed(0)}° from where it was left`);
+  }
+  for (const v of [1, -1]) for (const s of [1, 3]) {
+    const r = pedal(make, 0, v, s); n++;
+    assert.ok(r.kt > 60 && Math.abs(r.off) < 5, `${name}, a pedal turn in the hover (${v}, ${s} s), then ahead: ${r.off.toFixed(0)}° from that heading at ${r.kt.toFixed(0)} kt`);
+  }
 }
 console.log(`PASS the helicopter keeps its heading once it is level, and the pilot's bank when there is one (${n} flights, ${Object.keys(MODELS).join(' and ')})`);
