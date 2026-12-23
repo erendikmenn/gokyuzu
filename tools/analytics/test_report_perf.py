@@ -193,12 +193,12 @@ with tempfile.TemporaryDirectory() as tmp:
         return out.getvalue()
     call = lambda fl, dk='5-10', tk='60': [{'st': 'start', 'fu': 'r', 'fl': fl, 'dk': dk}, {'st': 'contact', 'as': '1', 'sec': '90'}, {'st': 'end', 'why': 'full', 'as': '1', 'cn': '1', 'lo': '0', 'tk': tk}]
     x = refuel(*[call('10')] * 6, *[call('90', tk='0')] * 5, *[call('50', '20+')] * 2, call('<b>', '7', '101'), [{'st': 'start'}], *[[{'st': 'start', 'fu': 'u', 'dk': '20+'}]] * 5,
-               *[[{'st': 'no', 'why': 'ac'}]] * 7, *[[{'st': 'no', 'why': 'ground'}, {'st': 'no', 'why': 'mission'}]] * 5, *[[{'st': 'no', 'why': 'wait'}]] * 3, *[[{'st': 'no', 'why': 'load'}]] * 2, [{'st': 'no', 'why': '<b>'}])
+               *[[{'st': 'no', 'why': 'ac'}]] * 7, *[[{'st': 'no', 'why': 'ground'}, {'st': 'no', 'why': 'mission'}]] * 5, *[[{'st': 'no', 'why': 'wait'}]] * 3, *[[{'st': 'no', 'why': 'load'}]] * 5, *[[{'st': 'no', 'why': '<b>'}]] * 2, *[[{'st': 'end', 'why': 'quit', 'as': '1', 'cn': '0', 'lo': '0', 'tk': '0'}]] * 5)
     check('refuelling: calls of every build, the fuel left and taken and the distance where they are told, asked in vain apart',
-          all(y in x for y in ('20 kişi, 20 çağrı (5 sınırsız yakıtla, prova), bağlanan %70', 'bitti: depo doldu 14\n', 'kalan yakıt: %0–20 6 · kalanlar 7\n', 'km: 5-10 11 · 20+ 7\n', 'aldığı yakıt: %0–20 5 · %50–80 8\n',
-                                'kez): uçak alamıyor 7 · yerde 5 · görevde 5 · kalanlar 6\n')) and '<b>' not in x, x)
-    x = refuel([*call('10') * 6, {'st': 'start', 'fu': 'u'}, {'st': 'no', 'why': 'load'}, {'st': 'no', 'why': 'ac'}], *[call('90')] * 4)
-    check('refuelling: people are counted, not calls, and no group under five is named or left over', '5 kişi, 11 çağrı (5 kişiden azı sınırsız yakıtla, prova)' in x and 'kalan yakıt: kalanlar 10\n' in x and 'bir kez): 5 kişiden az\n' in x, x)
+          all(y in x for y in ('20 kişi, 20 çağrı (5 sınırsız yakıtla, prova), bağlanan %70', 'bitti: depo doldu 14 · iptal 5\n', 'kalan yakıt: %0–20 6 · kalanlar 7\n', 'km: 5-10 11 · 20+ 7\n', 'aldığı yakıt: %0–20 5 · %50–80 8\n',
+                                'kez): uçak alamıyor 7 · yerde 5 · görevde 5 · yüklenemedi 5 · kalanlar 5\n')) and '<b>' not in x, x)
+    x = refuel([*call('10') * 6, {'st': 'start', 'fu': 'u'}, {'st': 'no', 'why': 'load'}, {'st': 'no', 'why': 'ac'}], *[call('90')] * 5)
+    check('refuelling: people are counted, not calls, and no group under five is named or left over', '6 kişi, 12 çağrı (5 kişiden azı sınırsız yakıtla, prova)' in x and 'kalan yakıt: kalanlar 11\n' in x and 'bir kez): 5 kişiden az\n' in x, x)
     forged = [{'st': 'start', 'fl': '²', 'dk': '5-10'}, {'st': 'start', 'fl': '0' * 5000}, {'st': 'contact', 'sec': 'inf'}, {'st': 'contact', 'sec': '-1'}, {'st': 'end', 'why': '<b>', 'cn': 'inf', 'lo': 'inf', 'tk': '²'}, {'st': 'end', 'lo': '1e300', 'cn': '1', 'tk': '1' * 5000}, {'st': 'end', 'lo': 'nan'}]
     x = refuel(*[forged] * 5)
     check('refuelling: forged values are not read and stop nothing', 'kopan bağlantı 0\n' in x and 'yakıt:' not in x and '<b>' not in x and 'inf' not in x, x)
