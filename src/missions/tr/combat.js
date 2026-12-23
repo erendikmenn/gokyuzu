@@ -20,7 +20,7 @@ const LESSON = [{ level: 'ders', tail: 34 }, { level: 'ders', tail: 34 }, { leve
 
 export const MISSIONS = [
   {
-    id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 8, level: 1, teaches: 'Kalkıştan önlemeye',
+    id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 9, level: 1, teaches: 'Kalkıştan önlemeye',
     brief: 'Alarm: Çiğli\'den kalk, liderine katıl. Batıdan iki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya döner, hattı geçene kadar peşinden git.',
     goal: 'İki rakibi de sahanın dışına sür, sonra yuvaya dön.',
     params: { level: 'acemi', alt: 4900, side: 1 },
@@ -33,7 +33,7 @@ export const MISSIONS = [
         combat: { area: NEAR, press: true, time: 780, key: { ...from(NEAR, out + 180, 15500), r: 1500 }, exit: from(NEAR, out, 300000), home: CIGLI, units: [
           { id: 'lider', side: 'tr', paint: 'tr', lead: true, weight: 0.8, level: 'lider', x: mate.x, y: 2400, z: mate.z, hdg: 300, kt: 330 },
           { id: 'r1', side: 'gr', paint: 'gr', level: p.level, y: p.alt, kt: 410, ...r1 },
-          { id: 'r2', side: 'gr', paint: 'gr', level: p.level, y: p.alt + 300, kt: 410, ...r2 },
+          { id: 'r2', side: 'gr', paint: 'gr', level: 'kolay', y: p.alt + 300, kt: 410, ...r2 },
         ] },
         objectives: [{ type: 'altitude', min: 5000 * FT, label: 'Kalk, 5.000 ft\'e tırman' }, { type: 'repel', foes: 2, label: 'Arkasında kal, sahadan çıkar' }, { type: 'home', label: 'Yuvaya dön: kapıdan geç' }],
         limit: 1320, manual: true, score: { base: 1000, par: 660, perSec: 2, held: 500, clean: 300, landing: 4 }, stars: [1000, 2000, 2400],
@@ -66,7 +66,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.level === 'orta' ? 'rakipler usta' : 'rakipler sakin'),
   },
   {
-    id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', livery: 'gri', minutes: 7, level: 2, teaches: 'Başkasını korumak',
+    id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', livery: 'gri', minutes: 6, level: 2, teaches: 'Başkasını korumak',
     brief: 'Bir F-4 fotoğraf rotasında, dümdüz uçmak zorunda. İki F-16 arkasına geçip onu rotasından çıkarmak istiyor. Arkalarına geçersen onu bırakıp seninle uğraşırlar.',
     goal: 'F-4 rotasını bitirene kadar rakipleri ondan uzak tut, sonra yuvaya dön.',
     params: { level: 'orta', dir: 20, side: 1, gap: 17000 },
@@ -79,12 +79,12 @@ export const MISSIONS = [
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'gr', n: 2 }, { type: 'f16', paint: 'tr', n: 1 }, { type: 'f4', paint: 'tr', n: 1 }],
         combat: { area: AREA, press: true, exit: from(AREA, away, 300000), home: CIGLI, units: [
           { id: 'kesif', side: 'tr', type: 'f4', paint: 'tr', ward: true, x: a.x, y: 4600, z: a.z, hdg: p.dir, kt: 400, route: [b, c, d, e, f] },
-          { id: 'lider', side: 'tr', paint: 'tr', lead: true, level: 'lider', y: 5060, kt: 410, ...lider },
+          { id: 'lider', side: 'tr', paint: 'tr', lead: true, weight: 0.3, level: 'lider', y: 5060, kt: 410, ...lider },
           { id: 'r1', side: 'gr', paint: 'gr', level: p.level, prey: 'kesif', y: 5400, kt: 420, ...r1 },
           { id: 'r2', side: 'gr', paint: 'gr', level: p.level, prey: 'kesif', y: 5000, kt: 420, ...r2 },
         ] },
         objectives: [{ type: 'guard', ward: 'kesif', foes: 2, label: 'Keşif uçağını koru' }, { type: 'home', label: 'Yuvaya dön: kapıdan geç' }],
-        limit: 1000, manual: true, score: { base: 1000, par: 480, perSec: 2, ward: 600, held: 300, clean: 300, landing: 4 }, stars: [1000, 2000, 2400],
+        limit: 1000, manual: true, score: { base: 1000, par: 480, perSec: 2, ward: 600, held: 300, clean: 300, landing: 4 }, stars: [1000, 2200, 2600],
       };
     },
     daily: (r) => ({ level: r() < 0.7 ? 'orta' : 'zor', dir: Math.round(r() * 35) * 10, side: r() < 0.5 ? 1 : -1, gap: 15500 + Math.round(r() * 3500) }),
@@ -142,7 +142,7 @@ export const MISSIONS = [
         limit: 556, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 400, clean: 300 }, stars: [1000, 2250, 2550],
       };
     },
-    daily: (r) => ({ level: r() < 0.6 ? 'kirmizi' : 'acemi', n: r() < 0.3 ? 3 : 2, gap: 13000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
+    daily: (r) => ({ level: r() < 0.6 ? 'kirmizi' : 'kolay', n: r() < 0.3 ? 3 : 2, gap: 13000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
     dailyNote: (p) => (p.n > 2 ? 'kırmızılar üç uçak' : ''),
   },
   {
