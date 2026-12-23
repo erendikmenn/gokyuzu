@@ -18,9 +18,8 @@ import { crewHand, crewMaterial, crewSleeve, crewThigh, crewUpperArm, LOOKS } fr
 import { Airframe } from '../lib/airframe.mjs';
 import { decodePrimitive, replaceGeometry } from '../lib/draco-edit.mjs';
 import { readGlb, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
-import { ARM, LEG, STICK, THROTTLE, headShape } from './cockpit-crew.mjs';
 import { ERROR, lighten } from './lighten.mjs';
-import { head, SHOULDER, torso } from './pilot.mjs';
+import { ARM, head, headShape, LEG, SHOULDER, STICK, THROTTLE, torso } from './pilot.mjs';
 import { addNodes, matName, nodeIndex, removeNodes, sweep } from './splice.mjs';
 
 const D = 'gear_detail', FLAP = 'trim_petal', OURS = /^trim_/, REPLACED = /^(intake_duct|pilot_(body|helmet)_\w+)$/, tau = 2 * Math.PI, EYE = [0, .915, -4.475];

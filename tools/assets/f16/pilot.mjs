@@ -1,6 +1,6 @@
-// The pilot of the F-16 in his reclined seat: torso with vest and harness (cockpit view and seen from outside), head with helmet
-// and mask (outside only). Arms, hands and legs come from the shared crew kit (../crew). One material 'crew', colour per vertex;
-// the visor keeps the model's own material pl_visor.
+// The pilot of the F-16 in the reclined seat, seen from outside (exterior.mjs): torso with vest and harness, head with helmet and
+// mask, and where the arms, hands and legs of the shared crew kit (../crew) go. The cockpit has its own pilot:
+// blender/aircraft/f16/f16_ck_finish.py. One material 'crew', colour per vertex; the visor keeps the model's own material pl_visor.
 //
 // Seat frame: u along the back (30 degrees reclined), f out of the back, x to the right; origin = hip point.
 import * as THREE from 'three';
@@ -10,6 +10,33 @@ const UP = [0, Math.cos(RECLINE), Math.sin(RECLINE)], OUT = [0, Math.sin(RECLINE
 export const seat = (x, u, f) => [x, HIP[1] + u * UP[1] + f * OUT[1], HIP[2] + u * UP[2] + f * OUT[2]];
 export const SHOULDER = (side) => seat(side * .196, .535, .045);
 const SEAT_TURN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(...UP), new THREE.Vector3(...OUT).negate()));
+
+// Hand on the side stick: the grip leans 12 degrees ahead and 5 inboard, 38 x 48 mm where the palm lies.
+const LEAN = new THREE.Vector3(-.0879, .9765, -.1967).normalize();
+export const STICK = { at: [.2936, .482, -4.784], turn: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), LEAN),
+  shape: ([x, , z]) => (Math.hypot(x / .0195, z / .0245) - 1) * .0195 };
+// Throttle head, side view about THROTTLE.at: ahead, up.
+export const THROTTLE = { at: [-.291, .484, -4.786] };
+const HEAD = [[.057, -.006], [.051, .026], [.036, .035], [.011, .033], [-.016, .025], [-.041, .013], [-.061, -.012], [-.075, -.043], [-.040, -.076],
+  [.010, -.077], [.034, -.069], [.050, -.040]];
+export function headShape([x, y, z]) {
+  let d = Infinity, inside = false;
+  const u = -z, v = y;
+  for (let i = 0, j = HEAD.length - 1; i < HEAD.length; j = i++) {
+    const [ax, ay] = HEAD[j], [bx, by] = HEAD[i], ex = bx - ax, ey = by - ay;
+    const t = Math.max(0, Math.min(1, ((u - ax) * ex + (v - ay) * ey) / (ex * ex + ey * ey)));
+    d = Math.min(d, Math.hypot(u - ax - t * ex, v - ay - t * ey));
+    if ((ay > v) !== (by > v) && u < ax + (v - ay) / (by - ay) * ex) inside = !inside;
+  }
+  const r = .012, side = Math.abs(x) - .031 + r, face = (inside ? -d : d) + r;
+  return Math.hypot(Math.max(side, 0), Math.max(face, 0)) + Math.min(Math.max(side, face), 0) - r;
+}
+
+export const ARM = {
+  R: { elbow: [.318, .462, -4.418], shoulder: [.205, .690, -4.290] },
+  L: { elbow: [-.322, .474, -4.424], shoulder: [-.205, .690, -4.290] },
+};
+export const LEG = { hip: [.108, .262, -4.690], knee: [.158, .305, -5.070] };
 
 const SUIT = '#5f6b51', VEST = '#4a5240', DARK = '#2c322a', WEB = '#6d705a', SEAM = '#3b4335', STEEL = '#8d918d', BLACK = '#1d2022';
 
@@ -57,23 +84,6 @@ function strap(a, node, path, wide, tint = WEB, thick = .0035) {
 }
 const box = (a, node, tint, x, u, f, size, { radius = .004, turn = 0 } = {}) => a.box(node, 'crew', tint, seat(x, u, f), size,
   { radius, quaternion: SEAT_TURN.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -turn)) });
-
-/** Lap with the belt over it: all of the body the cockpit view shows. The chest, 16 cm under the eye, would hide the arms. */
-export function lap(a, node) {
-  const [n, m] = [26, 20], rise = (x, u) => {                    // height over the seat pan: belly in the middle, a thigh on each side
-    const belly = .150 * Math.sqrt(Math.max(0, 1 - (x / .175) ** 2 - ((u - .005) / .125) ** 2));
-    const thigh = .178 * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - .098) / .092) ** 2 - ((u + .035) / .110) ** 2));
-    return Math.log(Math.exp(belly * 60) + Math.exp(thigh * 60)) / 60 - .0116;
-  };
-  const at = (x, u, lift = 0) => seat(x, u, rise(x, u) + lift);
-  a.grid(node, 'crew', SUIT, n, m, (i, j) => { const x = (i - .5) * .372, u = -.145 + .262 * j; return at(x, u, .0022 * Math.sin(x * 70 + u * 40) * Math.max(0, Math.min(1, rise(x, u) / .06))); }, { reverse: true });
-  for (const s of [-1, 1]) {
-    a.cable(node, 'crew', SEAM, Array.from({ length: 9 }, (_, i) => at(s * (.150 - .030 * i / 8), .075 - .190 * i / 8, .0025)), .0022, { sides: 6, steps: 20 });
-    strap(a, node, Array.from({ length: 8 }, (_, i) => at(s * (.172 - .146 * i / 7), .012 + .030 * i / 7, .005)), .042, '#575c47');
-  }
-  a.box(node, 'crew', '#6f7470', at(0, .042, .010), [.066, .046, .010], { radius: .004, quaternion: SEAT_TURN });
-  a.box(node, 'crew', '#474c49', at(0, .046, .016), [.040, .022, .006], { radius: .003, quaternion: SEAT_TURN });
-}
 
 /** Torso from the lap to the collar, for the pilot seen from outside. */
 export function torso(a, node) {
