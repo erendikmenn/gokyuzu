@@ -52,6 +52,7 @@ export async function openMission(id, o = {}) {
   const first = await page.title(); if (/just a moment|attention required|bir dakika/i.test(first)) throw new Error(`the site asks for a check (Cloudflare): "${first}"; not passed`);
   await page.waitForFunction(() => window.__game?.readyAt && window.__game.mission && window.__fly?.now().phase, null, { timeout: o.net ? 600000 : 240000, polling: 200 });
   L.loadSec = +((Date.now() - t0) / 1000).toFixed(1);
+  await page.waitForFunction(() => !document.querySelector('.gkl'), null, { timeout: 30000, polling: 100 }).catch(() => {});      // (the loading screen has faded)
   L.shot = async (name) => { try { await page.screenshot({ path: path.join(o.out, `${name}.jpg`), type: 'jpeg', quality: 78, timeout: 60000 }); return `${name}.jpg`; } catch (e) { return `(${e.message.split('\n')[0]})`; } };
   L.now = () => page.evaluate(() => window.__fly.now());
   /** A button of the card that is open, pressed where it is with the mouse (a finger on a phone). */
