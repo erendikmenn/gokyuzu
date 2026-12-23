@@ -3,6 +3,7 @@ import { setFlightLivery } from '../net/flight-livery.js';
 import * as THREE from 'three';
 import '../core/dark-lights.js';   // lights that are off cost nothing per pixel
 import '../core/smooth-shadows.js';   // soft shadow edges without grain
+import '../core/near-shadows.js';   // and none that fray far from the middle of the map
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
@@ -63,6 +64,8 @@ import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
+import { batchRigParts } from '../core/rig-draw-batch.js';
+import { batchLamps } from '../core/rig-lamps.js';
 import { compileShadows } from '../core/shadow-programs.js';
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
@@ -508,6 +511,8 @@ const PLAY_DELAY_WEBKIT = 3;
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
+/** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
+function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const def = await loadAircraftDefinition(id);
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
@@ -551,6 +556,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
   setupFlares(def, rig);
   setupDisplayHelp();
+  batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
   setupShadows(rig.object);
   rigShadowProxies(rig);
   simpleInnerGlass(rig);
@@ -852,7 +858,10 @@ function upgradeAircraft() {
     up.tLoaded = performance.now();
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
+    await sleep(0);   // (making it is one long task; what follows is another)
+    if (state.upgrade !== up) return;
     applyLivery(rig, state.livery);
+    batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
     setupShadows(rig.object);
     rigShadowProxies(rig);
     simpleInnerGlass(rig);
@@ -916,7 +925,7 @@ function disposeStandIn(from, standIn, keep) {
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
   for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
   for (const geometry of standIn?.lodParts?.geometries || []) geometry.dispose();
-  from.object.traverse((o) => { if (o.isBatchedMesh && o.userData.shadowProxy) o.dispose(); else if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
+  from.object.traverse((o) => { if (o.isBatchedMesh && (o.userData.shadowProxy || o.userData.ownGeometry)) o.dispose(); else if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
   'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap',

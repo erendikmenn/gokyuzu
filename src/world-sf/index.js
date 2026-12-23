@@ -17,6 +17,7 @@ import { createWarmQueue } from './warm-queue.js';
 import { compileShadows } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
+import { freeze } from './standing.js';
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
@@ -120,6 +121,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     const fence = new THREE.Mesh(flat.clone().deleteAttribute('color'), new THREE.MeshStandardMaterial({ map: mesh, alphaTest: 0.4, side: THREE.DoubleSide }));
     fence.visible = false; fence.receiveShadow = true;
     group.add(fence);
+    freeze(group);
     scene.add(group);
   }).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[world] prewarm stand-ins unavailable', e && e.message); }) : null;
   if (prewarmP) prewarmP.catch(() => {});
@@ -211,7 +213,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       if (ctx.playable && prewarmLater.length && (prewarmTimer -= dt) <= 0) {
         prewarmTimer = 2;
         const k = prewarmLater.findIndex(([, x]) => x.at.some(([ax, az]) => Math.hypot(ax - cam.position.x, az - cam.position.z) < 20000));
-        if (k >= 0) { const [o, x] = prewarmLater.splice(k, 1)[0]; const m = prewarmMake(o, x); prewarmGroup.add(m); ctx.precompile(m); }
+        if (k >= 0) { const [o, x] = prewarmLater.splice(k, 1)[0]; const m = prewarmMake(o, x); freeze(m); prewarmGroup.add(m); ctx.precompile(m); }
       }
       environment.update(dt, cam);
       terrain.update(dt, cam);

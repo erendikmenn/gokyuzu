@@ -13,6 +13,7 @@ import { zoomOf } from '../core/near-instances.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
 import { fenceSteps, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
+import { freeze } from './standing.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
 import { createAirportWarmup } from './airport-warmup.js';
@@ -152,6 +153,7 @@ export async function createAirports(ctx) {
       towers.push({ icao: meta.icao, name, x: s.x + ox, z: s.z + oz, y: ctx.terrain.getHeight(s.x + ox, s.z + oz) + height });
     }
     group.updateMatrixWorld(true);
+    freeze(apt.root);
     return apt;
   }
 
@@ -191,7 +193,7 @@ export async function createAirports(ctx) {
     }
     setupDrape(apt);
     applyQuality(apt);
-    group.updateMatrixWorld(true);
+    freeze(apt.root);
     refine(apt);
     return again;
   }
@@ -207,6 +209,7 @@ export async function createAirports(ctx) {
     for (const step of [() => apt.props && addPropLevels(apt.props, pause), () => apt.ground.getObjectByName('apt-marks')?.userData.cut?.(pause)]) {
       refining = refining.then(() => here() && step()).catch((e) => { if (here()) console.warn('[airports] refine', apt.meta.icao, e); });
     }
+    refining = refining.then(() => { if (here()) freeze(apt.root); });
   }
 
   /** Points every 100 m along the runways of a field. */

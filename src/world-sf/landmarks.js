@@ -8,7 +8,8 @@ import { createCollision, exportHeights, exportPrims } from './landmark-collisio
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
-import { createFarBatch, farBatchSupported } from './landmark-batch.js';
+import { createFarBatch, farBatchSupported, MID_NAMES } from './landmark-batch.js';
+import { createPictures, fits } from './landmark-pictures.js';
 import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices, nextFrame } from '../core/slices.js';
@@ -378,7 +379,10 @@ export function prepareMaterials(root, sink, { shadows = true, cast = shadows } 
 // emission) and drawn with ONE shared material whose shader reads them instead of the uniforms: the same lighting, one
 // draw call. Meshes with textures, see-through / cut-out / rope-widened / blinking / polygon-offset materials, a render
 // order, or terrain anchors (re-snapped per vertex after placement) keep their own mesh; face sides are merged apart.
-const FAR = { lamp: { value: 0.02 }, mats: new Map() };
+// The middle models (LOD1: seen from 0.6 to 6 km) join too, with their pictures as layers of an array (landmark-pictures.js): a view of İstanbul's old
+// town had 35 draws and as many materials for them, a third of what the processor hands to the card. ?lmmid=0: as before.
+const FAR = { lamp: { value: 0.02 }, warn: { value: 1 }, mats: new Map() };
+const MID_MOST = 16384;   // vertices: a larger model keeps its own mesh (nothing is saved by copying it)
 const PROXY = { enabled: true };
 const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 /** The shared far material for a face side (lamp emission follows FAR.lamp, set by the layer's update like the lamps). */
@@ -403,15 +407,48 @@ function farMaterial(side, batched = false) {
   FAR.mats.set(key, m);
   return m;
 }
-/** Can this mesh join its LOD's merged far mesh? (see above) */
-function farMergeable(o, bridgeMaterials) {
+/** The middle models' material for a batch key (midKey): lm_far with pictures, warning lamps, and roughness and metalness as they are. */
+function midMaterial(key, pictures) {
+  const [side, , set] = key.split('|');
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: +side });
+  m.name = 'lm_mid';
+  const maps = { value: pictures.texture(set) };
+  m.lmPictures = maps.value;   // (for the warm queue: it looks for textures among a material's own values)
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLmLamp = FAR.lamp; sh.uniforms.uLmWarn = FAR.warn; sh.uniforms.uLmMaps = maps;
+    sh.vertexShader = 'attribute vec4 aLmPbr;\nattribute vec4 aLmEmit;\nuniform float uLmLamp, uLmWarn;\nvarying vec4 vLmPbr;\nvarying vec3 vLmEmit;\nvarying vec2 vLmUv;\n' + sh.vertexShader
+      // (the building's place relative to the camera first, then its own metres: one after the other in world coordinates they lose half a millimetre, and
+      // surfaces that share a plane, a cornice on its wall, would break up)
+      .replace('#include <project_vertex>', `#ifdef USE_BATCHING
+  vec3 lmAt = modelMatrix[3].xyz == vec3(0.0) ? -cameraPosition : (vec4(modelViewMatrix[3].xyz, 0.0) * viewMatrix).xyz;   // (the batch's place seen from the camera)
+  vec4 mvPosition = vec4(mat3(viewMatrix) * (mat3(batchingMatrix) * transformed + (batchingMatrix[3].xyz + lmAt)), 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+#else
+  #include <project_vertex>
+#endif`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLmPbr = aLmPbr; vLmUv = uv;\n  vLmEmit = aLmEmit.rgb * (aLmEmit.w > 1.5 ? uLmWarn : aLmEmit.w > 0.5 ? uLmLamp : 1.0);');
+    sh.fragmentShader = 'uniform highp sampler2DArray uLmMaps;\nvarying vec4 vLmPbr;\nvarying vec3 vLmEmit;\nvarying vec2 vLmUv;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', 'vec4 lmMap = texture(uLmMaps, vec3(vLmUv, max(vLmPbr.z, 0.0)));\n  if (vLmPbr.z > -0.5) diffuseColor *= lmMap;')
+      .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vLmEmit;\n  vec4 lmGlow = texture(uLmMaps, vec3(vLmUv, max(vLmPbr.w, 0.0)));\n  if (vLmPbr.w > -0.5) totalEmissiveRadiance *= lmGlow.rgb;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLmPbr.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLmPbr.y;');
+  };
+  m.customProgramCacheKey = () => 'lm-mid';
+  return m;
+}
+/** What a middle model's merged mesh is drawn with: face side, does it receive shadows, which array of pictures ('': none). */
+const midKey = (side, receive, set) => `${side}|${receive ? 1 : 0}|${set}`;
+/** Can this mesh join its LOD's merged far mesh? (see above) `pictures`: that of a middle model, with pictures, warning lamps and
+ *  opaque glass (its envMapIntensity does nothing: three takes the scene's for a material without an envMap of its own). */
+function farMergeable(o, bridgeMaterials, pictures = null) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
-  if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
-  if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
+  if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || (!pictures && (n.includes('_glass') || n.includes('warn')))) return false;
+  if ((m.envMapIntensity !== 1 && !pictures) || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
-  for (const k of TEX_SLOTS) if (m[k]) return false;
+  for (const k of TEX_SLOTS) if (m[k] && !(pictures && (k === 'map' || k === 'emissiveMap') && fits(m[k]))) return false;
+  if (pictures && (m.userData.towerWash || g.attributes.position?.count > MID_MOST || ((m.map || m.emissiveMap) && !g.attributes.uv) || (m.map && m.emissiveMap && pictures.keyOf(m.map) !== pictures.keyOf(m.emissiveMap)))) return false;
   if (!g.attributes.position || !g.attributes.normal || Object.keys(g.morphAttributes || {}).length) return false;
   if (g.attributes._anchor && g.attributes._anchor.itemSize !== 3) return false;
   return true;
@@ -420,69 +457,105 @@ const _col = new THREE.Vector3();
 /** Anchored meshes re-snap by shifting their own Y (applyAnchors): merged, the shift is applied along the LOD's Y, the same
  *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
 function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
+/** An attribute's values as plain numbers, one vertex after the other (its own array where it is that already: three's getters cost ten times the copy). */
+function numbers(a) {
+  const n = a.itemSize, d = a.isInterleavedBufferAttribute ? a.data : null, src = d ? d.array : a.array;
+  if (!d && src instanceof Float32Array) return src;
+  const out = new Float32Array(a.count * n), step = d ? d.stride : n, at = d ? a.offset : 0;
+  const k = a.normalized && !(src instanceof Float32Array) ? 1 / { Int8Array: 127, Uint8Array: 255, Uint8ClampedArray: 255, Int16Array: 32767, Uint16Array: 65535, Int32Array: 2147483647, Uint32Array: 4294967295 }[src.constructor.name] : 1;
+  for (let i = 0, o = 0, s = at; i < a.count; i++, s += step) for (let j = 0; j < n; j++) { const v = src[s + j] * k; out[o++] = k !== 1 && v < -1 ? -1 : v; }
+  return out;
+}
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved.
- *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). */
-export const collapseLod = (obj, bridgeMaterials, min = 2) => drain(collapseSteps(obj, bridgeMaterials, min));
+ *  `min`: fewest meshes worth merging (1: a single mesh too, for the far batch). `undo`: far mesh → puts its sources back. `pictures`: a middle model, for the middle batch (per array of pictures; `receives`: shadows fall on it). */
+export const collapseLod = (...a) => drain(collapseSteps(...a));
 /** The same as a generator: a place to stop every 4,096 vertices; the object changes between two of them only. */
-export function* collapseSteps(obj, bridgeMaterials, min = 2) {
+export function* collapseSteps(obj, bridgeMaterials, min = 2, pictures = null, receives = true, undo = null) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
-  const M = new THREE.Matrix4(), N = new THREE.Matrix3(), p = new THREE.Vector3(), nv = new THREE.Vector3(), c = new THREE.Color();
+  const M = new THREE.Matrix4(), N = new THREE.Matrix3();
   obj.traverse((o) => {
-    if (!farMergeable(o, bridgeMaterials) || o.userData.shadowProxy) return;
+    if (!farMergeable(o, bridgeMaterials, pictures) || o.userData.shadowProxy) return;
     if (o.geometry.attributes._anchor && !anchorKeepsY(M.multiplyMatrices(inv, o.matrixWorld))) return;
     const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
   });
+  const layer = new Map();   // material → layers of its pictures, [map, emissiveMap]
+  if (pictures) for (const [side, all] of [...bySide]) {
+    bySide.delete(side);
+    const sets = new Map(), bare = [];
+    for (const o of all) {
+      const m = o.material, t = m.map || m.emissiveMap;
+      if (!t) { bare.push(o); continue; }
+      if (!layer.has(m)) { layer.set(m, [m.map ? pictures.layer(m.map) : -1, m.emissiveMap ? pictures.layer(m.emissiveMap) : -1]); yield; }
+      const [a, b] = layer.get(m);
+      if ((m.map && a < 0) || (m.emissiveMap && b < 0)) continue;   // (no room in the array: it keeps its own mesh)
+      const k = pictures.keyOf(t); if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o);
+    }
+    // what has no picture goes with the largest group that has
+    let most = null;
+    for (const [k, l] of sets) if (!most || l.length > sets.get(most).length) most = k;
+    if (bare.length) { most ??= pictures.sets.keys().next().value ?? ''; sets.set(most, [...(sets.get(most) || []), ...bare]); }
+    for (const [k, l] of sets) {
+      l.sort((a, b) => a.material.id - b.material.id);   // (surfaces at one depth: the later one shows, as when each was drawn for itself)
+      const parts = [[]]; let n = 0;
+      for (const o of l) { n += o.geometry.attributes.position.count; if (n > MID_MOST) { parts.push([]); n = o.geometry.attributes.position.count; } parts[parts.length - 1].push(o); }
+      parts.forEach((p, i) => { if (p.length) bySide.set(`${midKey(side, receives, k)}|${i}`, p); });
+    }
+  }
   let saved = 0;
-  for (const [side, list] of bySide) {
+  for (const [key, list] of bySide) {
     if (list.length < min) continue;
+    const side = list[0].material.side;
     let nV = 0, nI = 0;
     for (const o of list) { const g = o.geometry; nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), col = new Float32Array(nV * 3);
-    const pbr = new Uint8Array(nV * 2), emit = new Float32Array(nV * 4);
+    const pbr = pictures ? new Float32Array(nV * 4) : new Uint8Array(nV * 2), emit = new Float32Array(nV * 4), uvs = pictures ? new Float32Array(nV * 2) : null;
     // terrain anchors travel with their vertices (a source without them: ground -100 = never re-snapped, anchorShift)
     const anchored = list.some((o) => o.geometry.attributes._anchor);
     const anc = anchored ? new Float32Array(nV * 3) : null;
     const idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
     let v0 = 0, i0 = 0;
     for (const o of list) {
-      const g = o.geometry, m = o.material, P = g.attributes.position, Nn = g.attributes.normal;
-      const C = m.vertexColors ? g.attributes.color : null;
-      const y0 = g.attributes._anchor && g.userData.y0 ? g.userData.y0 : null;
+      const g = o.geometry, m = o.material, P = g.attributes.position, n = P.count, X = numbers(P), Nn = numbers(g.attributes.normal);
+      const C = m.vertexColors && g.attributes.color ? numbers(g.attributes.color) : null, cn = C ? C.length / n : 0;
+      const y0 = g.attributes._anchor && g.userData.y0 ? g.userData.y0 : null;   // (a shared geometry an earlier copy already re-snapped: its design heights)
       M.multiplyMatrices(inv, o.matrixWorld);
       N.getNormalMatrix(M);
-      const lamp = m.userData.baseEmissive !== undefined;
+      const e = M.elements, f = N.elements;
+      const lamp = m.userData.baseEmissive !== undefined, w = lamp ? ((m.name || '').includes('warn') ? 2 : 1) : 0;
       const ek = lamp ? m.userData.baseEmissive : m.emissiveIntensity;
-      const er = m.emissive.r * ek, eg = m.emissive.g * ek, eb = m.emissive.b * ek;
+      const er = m.emissive.r * ek, eg = m.emissive.g * ek, eb = m.emissive.b * ek, { r, g: gr, b: bl } = m.color;
+      const [mapAt, glowAt] = layer.get(m) || [-1, -1], U = mapAt >= 0 || glowAt >= 0 ? numbers(g.attributes.uv) : null;
       const r8 = Math.round(THREE.MathUtils.clamp(m.roughness, 0, 1) * 255), m8 = Math.round(THREE.MathUtils.clamp(m.metalness, 0, 1) * 255);
-      for (let i = 0; i < P.count; i++) {
-        const k = v0 + i;
-        p.fromBufferAttribute(P, i);
-        if (y0) p.y = y0[i];   // (a shared geometry an earlier copy already re-snapped: its design heights)
-        p.applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
-        nv.fromBufferAttribute(Nn, i).applyMatrix3(N).normalize(); nor[k * 3] = nv.x; nor[k * 3 + 1] = nv.y; nor[k * 3 + 2] = nv.z;
-        if (C) c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); else c.setRGB(1, 1, 1);
-        col[k * 3] = c.r * m.color.r; col[k * 3 + 1] = c.g * m.color.g; col[k * 3 + 2] = c.b * m.color.b;
-        pbr[k * 2] = r8; pbr[k * 2 + 1] = m8;
-        const wash = m.userData.towerWash ? towerWash(p.y) * (0.35 + 0.65 * Math.abs(nv.x)) : 1;
-        emit[k * 4] = er * wash; emit[k * 4 + 1] = eg * wash; emit[k * 4 + 2] = eb * wash; emit[k * 4 + 3] = lamp ? 1 : 0;
+      for (let i = 0, k = v0; i < n; i++, k++) {
+        const a = i * 3, b = k * 3, x = X[a], y = y0 ? y0[i] : X[a + 1], z = X[a + 2], nx = Nn[a], ny = Nn[a + 1], nz = Nn[a + 2];
+        const py = e[1] * x + e[5] * y + e[9] * z + e[13];
+        pos[b] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[b + 1] = py; pos[b + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const u = f[0] * nx + f[3] * ny + f[6] * nz, v = f[1] * nx + f[4] * ny + f[7] * nz, t = f[2] * nx + f[5] * ny + f[8] * nz, q = 1 / (Math.sqrt(u * u + v * v + t * t) || 1);
+        nor[b] = u * q; nor[b + 1] = v * q; nor[b + 2] = t * q;
+        col[b] = C ? C[i * cn] * r : r; col[b + 1] = C ? C[i * cn + 1] * gr : gr; col[b + 2] = C ? C[i * cn + 2] * bl : bl;
+        if (!pictures) { pbr[k * 2] = r8; pbr[k * 2 + 1] = m8; }
+        else { const c = k * 4; pbr[c] = m.roughness; pbr[c + 1] = m.metalness; pbr[c + 2] = mapAt; pbr[c + 3] = glowAt; if (U) { uvs[k * 2] = U[i * 2]; uvs[k * 2 + 1] = U[i * 2 + 1]; } }
+        const wash = m.userData.towerWash ? towerWash(py) * (0.35 + 0.65 * Math.abs(u * q)) : 1, d = k * 4;
+        emit[d] = er * wash; emit[d + 1] = eg * wash; emit[d + 2] = eb * wash; emit[d + 3] = w;
         if ((i & 4095) === 4095) yield;
       }
       if (anc) {
         const A = g.attributes._anchor;
-        for (let i = 0; i < P.count; i++) { const k = (v0 + i) * 3; if (A) { anc[k] = A.getX(i); anc[k + 1] = A.getY(i); anc[k + 2] = A.getZ(i); } else anc[k + 1] = -100; }
+        if (A) anc.set(numbers(A), v0 * 3); else for (let i = 0; i < n; i++) anc[(v0 + i) * 3 + 1] = -100;
       }
       yield;
-      if (g.index) { const I = g.index; for (let j = 0; j < I.count; j++) idx[i0 + j] = I.getX(j) + v0; i0 += I.count; }
-      else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
-      v0 += P.count;
+      if (g.index) { const I = g.index.array, c = g.index.count; for (let j = 0; j < c; j++) idx[i0 + j] = I[j] + v0; i0 += c; }
+      else { for (let j = 0; j < n; j++) idx[i0 + j] = v0 + j; i0 += n; }
+      v0 += n;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('aLmPbr', new THREE.BufferAttribute(pbr, 2, true));
+    geo.setAttribute('aLmPbr', pictures ? new THREE.BufferAttribute(pbr, 4) : new THREE.BufferAttribute(pbr, 2, true));
+    if (pictures) geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.setAttribute('aLmEmit', new THREE.BufferAttribute(emit, 4));
     if (anc) geo.setAttribute('_anchor', new THREE.BufferAttribute(anc, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -494,9 +567,11 @@ export function* collapseSteps(obj, bridgeMaterials, min = 2) {
     const far = new THREE.Mesh(geo, farMaterial(side));
     far.name = `${obj.name || 'lod'}_far`;
     far.userData.lmFar = true;
+    if (pictures) far.userData.lmKey = key.slice(0, key.lastIndexOf('|'));
     far.castShadow = list.some((o) => o.castShadow);
     far.receiveShadow = list.some((o) => o.receiveShadow);
     obj.add(far);
+    if (undo) { const from = list.map((o) => o.parent); undo.set(far, () => { far.removeFromParent(); list.forEach((o, i) => from[i].add(o)); }); }
     for (const o of list) o.removeFromParent();
     saved += list.length - 1;
   }
@@ -577,6 +652,18 @@ export class StandingGroup extends THREE.Group {
   settle() { super.updateMatrixWorld(true); }
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 16));
+/** In flight, before a building of `batches` shows for the first time: their pictures (a new array, or the layers it brought) and the buffers of a new
+ *  batch go to the card, each in a frame of its own. (The warm queue has the first upload of an array where it takes textures at all, not later layers.) */
+async function sendAhead(ctx, into, batches) {
+  const r = ctx.renderer;
+  if (!ctx.playable || !r?.initTexture) return;
+  for (const b of batches) {
+    const t = b.material.lmPictures;
+    if (t) { await tick(); if (r.getContext().isContextLost()) return; try { r.initTexture(t); } catch { /* the first draw tries again */ } }
+    await into.send(b);
+  }
+}
 class Landmark {
   constructor(def, ctx, parent, sink, qs) {
     this.def = def;
@@ -591,6 +678,7 @@ class Landmark {
     parent.add(this.group);
     this.lods = def.lods.map(() => null);     // loaded Object3D per LOD
     this.pending = def.lods.map(() => null);
+    this.joined = def.lods.map(() => null);   // per LOD the merged meshes that a batch draws (batchOf)
     this.retryAt = def.lods.map(() => 0);     // a LOD that failed (connection, memory) is asked for again after this
     this.tries = def.lods.map(() => ({}));    // (its counts: core/assets.js retryIn)
     this.shown = -1;
@@ -637,7 +725,7 @@ class Landmark {
       if (holder.userData.instanced) this.writeInstances(holder);
       this.applyAnchors(holder);
     }
-    if (this.far) for (const m of this.far) this.ctx.farBatch.refresh(m);
+    for (let i = 0; this.joined && i < this.joined.length; i++) this.refreshJoined(i);
   }
 
   applyAnchors(obj) {
@@ -703,7 +791,7 @@ class Landmark {
     if (this.placements !== was.placements) {
       if (obj.userData.instanced) this.writeInstances(obj);
       this.applyAnchors(obj);
-      if (this.far && this.batches(i)) for (const m of this.far) this.ctx.farBatch.refresh(m);
+      this.refreshJoined(i);
     }
     const f = this.shadowFlags(i);
     if (f.cast !== was.cast || f.receive !== was.receive) this.setShadows(obj, i);
@@ -729,7 +817,12 @@ class Landmark {
       was = { ...f, placements: this.placements };
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (FAR.enabled) { const t0 = performance.now(), n = await run(collapseSteps(obj, this.sink.bridge, this.batches(i) ? 1 : 2)); FAR.saved += n; FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      const undo = new Map();
+      if (!this.inst && FAR.enabled) {   // one draw call for the untextured materials
+        const t0 = performance.now(), to = this.batchOf(i);
+        try { const n = await run(collapseSteps(obj, this.sink.bridge, to ? 1 : 2, to?.pictures, i < 2 && this.def.shadows !== false, undo)); FAR.saved += n; } catch (e) { console.warn(`[landmarks] ${url} not merged:`, e); }   // (what was not merged draws itself)
+        FAR.ms += performance.now() - t0;
+      }
       if (this.def.anchored) this.applyAnchors(obj);
       if (f.cast && this.castsByProxy(i)) await run(proxySteps(obj, this.ctx.renderer, true));   // (before hiding)
       obj.visible = false;
@@ -737,17 +830,22 @@ class Landmark {
       ready();
       obj.updateMatrixWorld(true);
       const batches = new Set();
-      if (this.batches(i) && !this.inst) {   // the coarsest LOD: drawn with all the others in one call (landmark-batch.js)
-        const far = [];
+      const into = this.inst ? null : this.batchOf(i);
+      if (into) {   // drawn with all the others in one call (landmark-batch.js)
+        const far = [], taken = []; let undone = false;
         obj.traverse((o) => { if (o.userData.lmFar) far.push(o); });
-        for (const o of far) batches.add(this.ctx.farBatch.add(o));
-        if (far.length) this.far = far;
+        for (const o of far) {
+          try { batches.add(into.add(o, this.ctx.copied?.has(url))); taken.push(o); } catch (e) { console.warn(`[landmarks] ${url} not in the batch:`, e); undo.get(o)?.(); undone = true; }   // (no memory for another batch: its sources draw themselves)
+        }
+        if (undone && this.def.anchored) this.applyAnchors(obj);
+        if (taken.length) this.joined[i] = taken;
+        obj.updateMatrixWorld(true);
       }
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
       if (!this.ctx.precompile) return obj;
       const wait = [this.ctx.precompile(obj, true)];   // (its textures too: it was asked for because it is about to show)
-      for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
-      return Promise.all(wait).then(() => obj);
+      for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b, true));
+      return Promise.all(wait).then(() => sendAhead(this.ctx, into, batches)).then(() => obj);
     }).then((obj) => {
       if (obj) this.admit(obj, i, was);
       return obj;
@@ -767,9 +865,16 @@ class Landmark {
     return this.pending[i];
   }
 
-  /** Is LOD i drawn by the far batch? Only the coarsest one, and only where it neither casts nor receives shadows. */
-  batches(i) { return !!this.ctx.farBatch && i >= 2 && i === this.def.lods.length - 1; }
-  showFar(on) { if (this.far && on !== this.farOn) { this.farOn = on; for (const m of this.far) this.ctx.farBatch.show(m, on); } }
+  /** The batch that draws LOD i: the far one for the coarsest, only where it neither casts nor receives shadows; the middle one for those between it and
+   *  LOD0, which casts. null: the LOD draws itself. */
+  batchOf(i) { return (i >= 2 && i === this.def.lods.length - 1 ? this.ctx.farBatch : i >= 1 ? this.ctx.midBatch : null) || null; }
+  refreshJoined(i) { if (this.joined[i]) for (const m of this.joined[i]) this.batchOf(i).refresh(m); }
+  /** Which LOD's merged meshes are drawn (-1: none). */
+  showJoined(i) {
+    if (i === this.joinedOn) return;
+    this.joined.forEach((l, k) => { if (l && (k === i) !== (k === this.joinedOn)) for (const m of l) this.batchOf(k).show(m, k === i); });
+    this.joinedOn = i;
+  }
 
   // many copies of the same model (cranes, ...): one InstancedMesh per mesh
   instantiate(obj) {
@@ -790,7 +895,7 @@ class Landmark {
   update(camPos) {
     const d = this.distanceTo(camPos);
     this.group.visible = d <= this.reach();
-    if (!this.group.visible) { this.showFar(false); return; }
+    if (!this.group.visible) { this.showJoined(-1); return; }
     const want = this.wantedLod(d);
     // prefetch the next finer LOD a bit early
     const pre = this.wantedLod(Math.max(0, d - 800));
@@ -807,7 +912,7 @@ class Landmark {
       this.lods.forEach((o, k) => { if (o) o.visible = k === show; });
       this.shown = show;
     }
-    this.showFar(show === this.lods.length - 1);
+    this.showJoined(show);
   }
 }
 
@@ -881,7 +986,15 @@ export async function createLandmarks(ctx) {
       ];
     }
   }
-  const lctx = FAR.enabled && farBatchSupported(ctx.renderer) ? Object.create(ctx, { farBatch: { value: createFarBatch(root, (side) => farMaterial(side, true)) } }) : ctx;
+  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' ? createPictures() : null;
+  const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
+  const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
+    vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)
+    names: MID_NAMES, name: 'lm_mid_batch', near: true, keyOf: (mesh) => mesh.userData.lmKey, prepare: (b, key) => { b.userData.receives = key.split('|')[1] === '1'; b.receiveShadow = qs.shadows && b.userData.receives; },
+  });
+  if (midBatch) { midBatch.pictures = pictures; midBatch.open(midKey(THREE.FrontSide, true, '')); }   // (its program is linked behind the loading screen)
+  const urls = index.landmarks.flatMap((d) => d.lods.map((l) => l.url)), copied = new Set(urls.filter((u, i) => urls.indexOf(u) !== i));   // (models of several landmarks: the later ones are copies)
+  const lctx = joins ? Object.create(ctx, { farBatch: { value: createFarBatch(root, (side) => farMaterial(side, true)) }, midBatch: { value: midBatch }, copied: { value: copied } }) : ctx;
   const items = index.landmarks.map((def) => new Landmark(def, lctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
@@ -1039,6 +1152,7 @@ export async function createLandmarks(ctx) {
       FAR.lamp.value = 0.02 + night;   // (merged far LODs: the same lamp factor)
       const blinkOn = ((t / 1.5) % 1) < 0.5;
       for (const m of sink.warn) m.emissiveIntensity = m.userData.baseEmissive * (blinkOn ? 1 : 0.05);
+      FAR.warn.value = blinkOn ? 1 : 0.05;
       glow.update(t, camera, ctx.renderer, night);
       const hpx = ctx.renderer ? ctx.renderer.domElement.height : 900;
       ROPE.uLmPixel.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, hpx);
@@ -1057,6 +1171,7 @@ export async function createLandmarks(ctx) {
     setQuality(q) {
       readQuality(q);
       for (const it of items) { it.applyQuality(); it.shown = -2; }    // force the LOD re-selection on next update
+      if (midBatch) for (const b of midBatch.batches()) b.receiveShadow = qs.shadows && b.userData.receives;
       if (traffic) traffic.setDensity(qs.traffic);
     },
     // debug / tooling
