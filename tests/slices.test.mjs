@@ -94,18 +94,18 @@ test('clearing zones: the zones of a tile answer for its trees as all the zones 
 const byTheClock = async (f) => { const own = performance.now; let t = own.call(performance); performance.now = () => ++t; try { return await f(); } finally { performance.now = own; } };
 
 test('paced: all of it in order, some of it every frame however full that is, what the promises do counted, an error stays with its piece', async () => {
-  let frame = 0, open = null; const at = [], seen = [];
+  let frame = 0, open = null, early = 0; const at = [], seen = [];
   // (the frame's own turn: nothing else runs until the pieces of this frame are through)
   const pause = () => new Promise((r) => { open = () => { frame++; r(); }; });
   await byTheClock(async () => {
-    const run = paced(pause, 3), all = Promise.allSettled([...Array(12).keys()].map((k) => run(() => Promise.resolve().then(() => performance.now()).then(() => { at.push([k, frame]); if (k === 5) throw new Error('five'); return k * 2; }))));
+    const run = paced(pause, 3), all = Promise.allSettled([...Array(12).keys()].map((k) => run(() => { early += at.length < k; return Promise.resolve().then(() => 0).then(() => performance.now()).then(() => { at.push([k, frame]); if (k === 5) throw new Error('five'); return k * 2; }); })));
     for (let turns = 0; at.length < 12 && turns < 12; turns++) { const n = at.length; open(); await new Promise((r) => process.nextTick(r)); for (let k = 0; k < 200; k++) await null; seen.push(at.length - n); }
     assert.equal(at.length, 12); const r = await all;
     r.forEach((x, k) => (k === 5 ? assert.match(x.reason.message, /five/) : assert.equal(x.value, k * 2)));
     setTimeout(() => open()); const again = run(() => 'again'); assert.equal(await again, 'again');
   });
   assert.deepEqual(at.map(([k]) => k), [...Array(12).keys()]);
-  assert.deepEqual(seen, [2, 2, 2, 2, 2, 2], 'two a frame (a ms each, and a ms to look), without a task in between');
+  assert.deepEqual(seen, [2, 2, 2, 2, 2, 2], 'two a frame (a ms each, and a ms to look), without a task in between'); assert.equal(early, 0, 'the next one starts when this one has had its three turns');
   const gone = paced(async () => { throw new Error('unloaded'); }), two = await Promise.allSettled([gone(() => 1), gone(() => 2)]);
   assert.ok(two.every((x) => /unloaded/.test(x.reason?.message)), 'a pause may end it');
 });
@@ -118,7 +118,8 @@ test('a model read with a pause: its meshes over many frames, the same scene; th
   const url = 'data:model/gltf+json;base64,' + Buffer.from(JSON.stringify(json)).toString('base64'), loader = createAssetLoader(null), load = (pause) => loader.loadGLTF(url, { cache: false, pause });
   const shape = (g) => g.scene.children.map((o) => [o.name, o.position.x, o.material.name, [...o.geometry.attributes.position.array]]);
   let frames = 0, open = null; const slow = load(() => new Promise((r) => { frames++; open = r; }));
-  while (!open) await new Promise((r) => setTimeout(r, 5));   // its first frame has not come yet
+  for (let k = 0; !open && k < 800; k++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(open, 'it asks for its first frame, which has not come yet');
   assert.equal((await Promise.race([loader.gltf.parseAsync(JSON.stringify(json), ''), new Promise((_, no) => { setTimeout(() => no(new Error('it waits for the frames of the other file')), 4000).unref(); })])).scene.children.length, n, 'who uses three\'s loader itself (the tiles of the city)');
   const whole = await load(null); assert.equal(whole.scene.children.length, n); assert.equal(frames, 1);
   let done = false; slow.then(() => { done = true; });
