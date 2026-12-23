@@ -20,6 +20,7 @@ import { attachGpuMeter, createInfoMeter } from './gpu-meter.js';
 import { createTexturePolicy } from './gpu-textures.js';
 import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive, tabRemembers } from './gpu-resume.js';
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
+import { writeChoice } from './start-url.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
 import { createLossContext, createProcessWitness, lossDevice, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
@@ -176,18 +177,14 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   }
 
   function reloadUrl(nextQ, pr) {
-    const q = new URLSearchParams(location.search);
+    const q = writeChoice(new URLSearchParams(location.search), state);
     const c = state.choice;
     if (c) {
-      q.set('aircraft', c.aircraftId); q.set('spawn', c.spawnId);
-      if (c.map) q.set('map', c.map);   // (the menu's map choice: the spawn's coordinates belong to it)
       const w = state.world;
       const time = w && Number.isFinite(w.time) ? w.time : c.time;
       if (time != null) q.set('time', String(Math.round(time * 100) / 100));
       const wx = (w && w.weather && w.weather.preset) || c.weather;
       if (wx) q.set('weather', wx);
-      if (state.night) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece": src/app/main.js state.night)
-      if (state.fuelUnlimited) q.set('fuel', 'unlimited'); else q.delete('fuel');   // (the menu's "Sınırsız yakıt")
     }
     q.set('quality', nextQ); q.set('gfx', '1');   // (gfx: ours, main.js takes both out of the address once they have served)
     if (pr) q.set('pr', String(pr)); else q.delete('pr');

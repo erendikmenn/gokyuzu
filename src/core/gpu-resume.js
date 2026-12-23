@@ -17,6 +17,8 @@ function store(o) { try { sessionStorage.setItem(KEY, JSON.stringify(o)); return
 function load() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { return null; } }
 /** Does anything last from one page of this tab to the next? With site data blocked only the address does. */
 export function tabRemembers() { try { sessionStorage.setItem(KEY + '.t', '1'); sessionStorage.removeItem(KEY + '.t'); return true; } catch { return false; } }
+/** Is a flight saved in this tab? */
+export const savedFlight = () => !!load();
 export function clearResume() { try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
 function routeState(route) {

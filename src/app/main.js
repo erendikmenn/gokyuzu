@@ -44,6 +44,7 @@ import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
 import { lossPhase } from '../core/loss-context.js';
 import { goTo, goToMenu, guardUnload } from '../core/leave.js';
+import { writeChoice } from '../core/start-url.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
@@ -1773,12 +1774,7 @@ function startFailed(e) {
   if (!loading) loading = createLoadingScreen(uiRoot);   // failed before the loading screen (version map, runways)
   const q = new URLSearchParams(location.search);
   q.set('map', mapId);   // maps hook (always: a ?map= link the menu switched away from must not come back)
-  if (state.choice?.destination) q.set('to', state.choice.destination); else q.delete('to');
-  if (state.choice?.duel) { q.set('mode','dogfight'); q.set('difficulty',state.choice.duel); }
-  if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
-  else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery != null) q.set('livery', state.choice.livery); }   // ('' = the standard paint, kept: no livery= means the default livery)
-  if (state.night && !(state.choice && state.choice.mission)) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece"; a mission brings its own)
-  if (state.fuelUnlimited) q.set('fuel', 'unlimited'); else if (state.fuelUnlimited === false) q.delete('fuel');   // (the menu's "Sınırsız yakıt"; not decided yet: a ?fuel= link stays)
+  writeChoice(q, state);
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
-  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => location.replace(url));
+  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => { state.leaving = true; location.replace(url); });   // (leaving: the aircraft may be there already, core/leave.js would ask)
 }
