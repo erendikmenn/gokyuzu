@@ -314,6 +314,8 @@ let contacts = null;
 /** A mission's own aircraft on the displays instead of the made-up ones ([{ id, kind, sym, x, z, alt, hdg, gs, vs, sees, track, at }]:
  *  sees: its radar has us, track: it is on our tail or points at us from near, at: when it first saw us); null: the made-up ones again. */
 export function setContacts(list) { contacts = list; }
+/** Is what traffic() returns a mission's own (also when that is nobody)? Then the displays make nothing up beside it. */
+export const ownContacts = () => contacts !== null;
 /** Positions of the synthetic traffic at time t (s), or a mission's aircraft. Returned array is reused. */
 export function traffic(t) {
   if (contacts) return contacts;
