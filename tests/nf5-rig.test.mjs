@@ -208,6 +208,17 @@ test('from the seat, the lining of the canopy frame (bow, rails, handles, mirror
   assert.ok(Math.abs(lining.rotation.x) < 1e-4, 'closed again');
 });
 
+test('the joined parts of the cockpit have materials of their own: a shared one changes its program twice in every frame', () => {
+  const cockpit = new THREE.Group(), interior = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ name: 'ck_baked' });
+  const bit = (name) => { const o = new THREE.Mesh(new THREE.BoxGeometry(), paint); o.name = name; interior.add(o); return o; };
+  interior.name = 'interior'; cockpit.add(interior);
+  const fixed = bit('ck_main'); bit('cockpit_stick'); bit('cockpit_throttle');
+  createRig(airframe()).attachCockpit(cockpit);
+  const joined = interior.children.filter((o) => o.isBatchedMesh);
+  assert.equal(joined.length, 1);
+  assert.ok(fixed.material === paint && joined[0].material !== paint && joined[0].material.name === 'ck_baked');
+});
+
 test('the cockpit file: lining on the hinge of the canopy, one atlas and one cloth, small enough for a phone', { skip: !fs.existsSync(glb('nf5_cockpit')) || !fs.existsSync(glb('nf5_cockpit.phone')) }, () => {
   const node = (j, n) => j.nodes.find((o) => o.name === n);
   const full = gltf('nf5_cockpit'), out = gltf('nf5'), phone = gltf('nf5_cockpit.phone');

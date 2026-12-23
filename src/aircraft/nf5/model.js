@@ -113,7 +113,14 @@ function bindControls(root) {
     out[name] = node ? { node, rest: node.quaternion.clone(), cur: 0 } : null;
   }
   out.arms = bindArms(root);
-  out.parts = batchParts(root, movingParts(root, CONTROLS.map((n) => 'cockpit_' + n)));
+  // Materials of their own: one that joined and single meshes share changes its program twice in every frame.
+  const moving = movingParts(root, CONTROLS.map((n) => 'cockpit_' + n)), own = new Map();
+  for (const n of moving) n.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!own.has(o.material)) own.set(o.material, o.material.clone());
+    o.material = own.get(o.material);
+  });
+  out.parts = batchParts(root, moving);
   return out;
 }
 
