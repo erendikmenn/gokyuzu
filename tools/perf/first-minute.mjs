@@ -123,7 +123,7 @@ async function flight(browser, page) {
     window.__m0 = g.readyAt; const now = performance.now(); performance.mark('first-minute', { startTime: now });   // (the frames count from the moment the loading screen lets go: the longest one often comes right after it)
   });
   await sleep(secs * 1000);
-  const r = await page.evaluate(() => { const P = window.__perf; return { frames: P.frames.filter((f) => f.dt > 0 && f.t >= window.__m0).map((f) => ({ t: f.t, dt: +f.dt.toFixed(1), cpu: +f.cpu.toFixed(1), up: f.upBytes, links: f.linkCount, draws: f.draws })), m0: window.__m0, card: (() => { const x = window.__game.renderer.getContext(), e = x.getExtension('WEBGL_debug_renderer_info'); return e ? x.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }; });
+  const r = await page.evaluate(() => { const P = window.__perf; return { frames: P.frames.filter((f) => f.dt > 0 && f.t >= window.__m0).map((f) => ({ t: f.t, dt: +f.dt.toFixed(1), cpu: +f.cpu.toFixed(1), up: f.upBytes, links: f.linkCount, draws: f.draws })), m0: window.__m0, prewarm: window.__game.prewarmInfo || null, card: (() => { const x = window.__game.renderer.getContext(), e = x.getExtension('WEBGL_debug_renderer_info'); return e ? x.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }; });
   const profile = pc ? (await pc.send('Profiler.stop')).profile : null;
   await cdp.send('Tracing.end'); const { stream } = await done, events = [];
   await readEvents(async () => { const x = await cdp.send('IO.read', { handle: stream, size: 8 << 20 }); return x.eof && !x.data ? null : (x.base64Encoded ? Buffer.from(x.data, 'base64').toString('utf8') : x.data) || (x.eof ? null : ''); }, (e) => events.push(e));
@@ -139,7 +139,7 @@ async function flight(browser, page) {
     if (y) for (const f of x.late) { const b = y.ts + (f.t - y.args.data.startTime) * 1000; f.own = functionsIn(profile, b - f.dt * 1000, b); }
   }
   const sum = { load: +load.toFixed(1), card: r.card, frames: F.length, fps: +(F.length / F.reduce((a, f) => a + f.dt, 0) * 1000).toFixed(1), over34: over(34), over50: over(50), over100: over(100), longest: Math.max(0, ...F.map((f) => f.dt)) };
-  return { ...sum, ...x, m0: r.m0 };
+  return { ...sum, ...x, m0: r.m0, prewarm: r.prewarm };
 }
 
 function print(name, r) {
