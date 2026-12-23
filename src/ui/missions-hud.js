@@ -50,6 +50,8 @@ const CSS = `
   background: radial-gradient(ellipse at center, rgba(4, 10, 18, .25), rgba(2, 6, 12, .6)); pointer-events: auto; }
 .gkq-back.on { display: flex; animation: gkq-fade .25s ease both; }
 html.gkq-silent :is(.gkh-warn, .gkt-hint) { display: none; }
+/* a commemorative flight: no crash card (the screen goes dark), no tips */
+html.gkq-tribute :is(.gkh-crash, .gkh-ccard, .gkt-hint, .gka-call) { display: none; }
 @keyframes gkq-fade { from { opacity: 0; } to { opacity: 1; } }
 .gkq-card { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 20px 24px 18px; border-radius: 18px;
   scrollbar-width: thin; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; animation: gkq-in .35s cubic-bezier(.2, .9, .3, 1.15) both; }
@@ -105,10 +107,9 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
   .gkq-card.again .gkq-keys, .gkq-card.again .gkq-brief { display: none; }
 }
 .gkq-fade { position: fixed; inset: 0; background: #000; opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s; z-index: 5; }
-.gkq-fade.on { opacity: 1; visibility: visible; transition: opacity .9s; }
+.gkq-fade.on { opacity: 1; visibility: visible; transition: opacity .2s; }
 .gkq-line { margin: 14px 0 4px; font-size: 19px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
 .gkq-date { font-size: 14px; opacity: .75; }
-.gkq-date + .gkq-date { margin-top: 2px; font-size: 13px; opacity: .55; }
 /* a commemorative flight's end: slow, centred, nothing asks for a click */
 .gkq-card.tribute { width: min(520px, 100%); padding: 30px 32px 20px; text-align: center; animation: gkq-fade 1.6s ease both; }
 .gkq-card.tribute h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: var(--gk-dim); }
@@ -207,10 +208,11 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   function kicker(parent, m) {
     const k = el('div', 'gkq-kick', parent);
     if (m.day) { el('b', 'daily', k, 'Günün görevi'); el('span', null, k, dayLabel(m.day)); }
+    else if (m.tribute) el('b', null, k, 'Anma uçuşu');
     else el('b', null, k, `Görev ${missions.findIndex((x) => x.id === m.id) + 1}/${missions.length}`);
     el('span', null, k, AIRCRAFT_SHORT[m.aircraft] || m.aircraft);
     el('span', null, k, `~${m.minutes} dk`);
-    el('span', null, k, LEVEL_LABEL[m.level] || '');
+    if (!m.tribute) el('span', null, k, LEVEL_LABEL[m.level] || '');
     return k;
   }
   function criteria(parent, m) {
@@ -229,7 +231,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     setMission(m) {
       mission = m;
       title.textContent = m.title;
-      tag.textContent = m.day ? 'Günün görevi' : 'Görev';
+      tag.textContent = m.tribute ? 'Anma uçuşu' : m.day ? 'Günün görevi' : 'Görev';
+      document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
     },
     setObjective(o, i, n) {
@@ -312,13 +315,13 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       el('p', 'gkq-line', c, m.tribute.line);
       if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
-      if (r.note) el('div', 'gkq-date', c, r.note);
       const bs = el('div', 'gkq-btns', c);
       btn(bs, 'Yeniden uç', '', retry);
       if (next) { const b = btn(bs, 'Sonraki görev', '', next); b.title = nextTitle; }
       if (m.tribute.share) { const b = btn(bs, 'Paylaş', 'teal', () => share({ anchor: b })); }
       btn(bs, 'Menü', 'ghost', menu);
-      onEnter = next || retry;
+      const born = performance.now();
+      onEnter = () => { if (performance.now() - born > 3500) (next || retry)(); };   // (a key still pressed from the flight does not wipe the sentence away)
     },
     /** The screen goes dark (a commemorative flight that ended in the ground) and comes back. */
     fade(on) {

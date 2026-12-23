@@ -9,7 +9,7 @@
 //     flight { type, paint, path, alt, kt, over }     a formation of four, the player number three (formation.js; needs 'air')
 //   }
 //   A figure objective brings its long-lived trail (trail.js); picture() draws it from above for the result card and "Paylaş".
-import { clamp, fmtClock } from '../../util.js';
+import { clamp } from '../../util.js';
 import { objectives, objectiveMax } from './objectives.js';
 import { createTrail } from './trail.js';
 import { createFormation } from './formation.js';
@@ -27,10 +27,12 @@ export function create(o) {
   const figureDef = mission.objectives.find((d) => d.type === 'figure');
   const trail = figureDef ? createTrail(scene) : null;
   const formation = show.flight ? createFormation(show.flight, { env, spec: state.def.spec, flight: o.flight }) : null;
-  let quiet = 0, voice = null, mine = -1, lit = false, count = 0, rung = false;
+  let quiet = 0, voice = null, mine = -1, lit = false, count = 0, rung = false, veil = false;
 
   /** k 0..1: warnings and music down, by the mission's sounds if it has them, else on the voice channel. */
   function hush(k) {
+    // (near the monument of a commemorative flight no red word on the screen either)
+    if (mission.tribute && typeof document !== 'undefined' && veil !== k > 0.5) document.documentElement.classList.toggle('gkq-silent', veil = k > 0.5);
     const S = env.sys.sound;
     if (S && S.quiet) { S.quiet(k); return; }
     const q = Math.round(k * 20) / 20;
@@ -48,9 +50,10 @@ export function create(o) {
   const near = (p, s) => Math.hypot(s.x - p.x, s.z - p.z);
 
   const sys = {
-    formation, figure: null, over: null, greeted: false,
+    formation, trail, figure: null, greeted: false,
     reset() {
       mine = -1; count = 0; rung = false; sys.greeted = false;
+      if (mission.tribute && audio && audio.hush) audio.hush.crash = false;   // (the screen goes dark without a sound)
       if (state.smoke && (mission.tribute || trail)) state.smoke.hinted = true;   // (the mission says when there is smoke)
       if (trail) { trail.clear(); trail.at(figureDef.x, figureDef.y, figureDef.z); }
       if (formation) formation.reset();
@@ -80,8 +83,6 @@ export function create(o) {
     },
     control(inp, dt) { return formation ? formation.control(inp, dt) : inp; },
     finish() { if (show.quiet) hush(show.quiet.r ? 1 : 0); },
-    /** What the end card says below the date: when he was over the point, on the mission's own clock. */
-    note() { return sys.over && mission.clock && sys.over.time != null ? `Geçiş ${fmtClock(mission.clock + sys.over.time).replace(/:/g, '.')}` : ''; },
     /** For the card → a canvas, else null: the figure from above, once it is drawn; the formation from below, a place empty in it.
      *  render(): the scene through the camera, now. */
     picture(render) {
