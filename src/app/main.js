@@ -85,6 +85,10 @@ if (resume && resume.crash) {   // the previous page of this tab died without un
 let quality = resolveQuality(isQuality(settings.quality) ? settings.quality : 'high');   // preset + device caps (src/core/quality.js)
 // phones: no backdrop blur behind the HUD / menus (index.html; ?blur=1 / ?blur=0 force it on / off)
 if (params.get('blur') === '0' || (quality.deviceClass === 'phone' && params.get('blur') !== '1')) document.documentElement.classList.add('gk-noblur');
+// Each layer of the page is a surface of its own in the browser's graphics process, two or three times over, and the game's meter
+// does not see it. Phones and tablets: the flight's display is not kept drawn under the menu and the loading screen (43 MB on an iPad's screen).
+const handheld = quality.deviceClass === 'phone' || quality.deviceClass === 'tablet';
+if (handheld) hudRoot.style.visibility = 'hidden';
 // maps hook (src/maps/index.js): ?map=, a deep link's mission / spawn, a resumed flight, else the menu's last choice
 let mapId = pickMap(params, resume);
 setTelemetryMap(mapId);
@@ -355,6 +359,7 @@ async function start() {
   state.spawn = spawn;
 
   loading = createLoadingScreen(uiRoot);
+  plainPanels();
   const t0 = performance.now();
   state.t0 = t0;
   // the aircraft is built while the world loads (its lights and materials are then part of the scene the loading frames
@@ -403,6 +408,7 @@ async function start() {
   if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
   await prewarm();
   loading.setProgress(1, 'Hazır');
+  hudRoot.style.visibility = '';
   loading.hide();
   // a display livery on the ground: the chase view opens on its paint, then swings behind (not in the air, a resumed
   // flight, a mission or with reduced motion)
@@ -1398,11 +1404,18 @@ const baseDisplayInterval = quality.deviceClass === 'phone' ? 1 / 15 : detectDev
 let displayInterval = baseDisplayInterval;
 // low power (frame-pacing.js: Safari's Low Power Mode / thermal mitigation run requestAnimationFrame at 30 Hz): a tablet
 // saves like a phone while it lasts, no backdrop blur (index.html gk-noblur) and cockpit displays at 15 Hz
-let lowPowerSeen = false;
+let lowPowerSeen = false, lowPower = false;
 function applyLowPower(on) {
   if (quality.deviceClass !== 'tablet') return;
+  lowPower = on;
   displayInterval = on ? 1 / 15 : baseDisplayInterval;
-  if (!params.has('blur')) document.documentElement.classList.toggle('gk-noblur', on);
+  plainPanels();
+}
+/** Tablets on low and medium fly without the blur behind the panels, too (the look phones have): with it the browser keeps 52 layers
+ *  for the display instead of 11 (WebKit), each two or three times over. The menu keeps its own. */
+function plainPanels() {
+  if (quality.deviceClass !== 'tablet' || params.has('blur') || detectDevice().os === 'android') return;   // (Android: always, src/ui/touch.js)
+  document.documentElement.classList.toggle('gk-noblur', lowPower || quality.id === 'low' || quality.id === 'medium');
 }
 // ... except when a warning comes or goes (PULL UP, STALL …): then every display is drawn on that frame, also the slower pages
 let lastWarnMask = 0;
@@ -1693,6 +1706,7 @@ function setQualityLive(q, message) {
   state.lighter = false;
   pixelRatioLimits();
   resolution.relimit();
+  plainPanels();
   if (depthTarget) depthTarget.samples = q.antialias ? 4 : 0;   // (a canvas keeps the antialiasing it was made with)
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
