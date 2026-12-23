@@ -206,7 +206,8 @@ function applyShadows(root, cast, receive) {
 // The casting LOD (LOD0) draws one shadow call per mesh and cascade (Oracle Park 10 meshes: 20 calls). Its opaque meshes
 // cast through one shadow-only proxy per face side instead (src/core/shadow-proxy.js: the same shadow map); cut-out and
 // see-through ones keep casting themselves. Terrain anchors move the sources' vertices: the proxy follows (refreshProxy).
-// (built whatever the current shadow setting: applyShadows turns the proxy on or off with the LOD's casting)
+// (built with the first casting: on low it was a merged copy of every near landmark for nothing; later applyShadows turns the
+// proxy on or off with the LOD's casting)
 const _pm = new THREE.Matrix4();
 const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
 const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
@@ -649,8 +650,15 @@ class Landmark {
     return { cast: on && i === 0, receive: on && i < 2 };
   }
 
+  castByProxy(obj, i) { if (i === 0 && !this.inst && PROXY.enabled) buildProxy(obj, this.ctx.renderer, true); }
+
   applyQuality() {
-    this.lods.forEach((o, i) => { if (o) { const f = this.shadowFlags(i); applyShadows(o, f.cast, f.receive); } });
+    this.lods.forEach((o, i) => {
+      if (!o) return;
+      const f = this.shadowFlags(i);
+      applyShadows(o, f.cast, f.receive);
+      if (f.cast && !PROXIES.has(o)) this.castByProxy(o, i);   // (loaded while shadows were off)
+    });
   }
 
   load(i) {
@@ -669,7 +677,7 @@ class Landmark {
       if (this.inst) obj = this.instantiate(obj);
       else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge, this.batches(i) ? 1 : 2); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
-      if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
+      if (f.cast) this.castByProxy(obj, i);   // (before hiding)
       obj.visible = false;
       this.group.add(obj);
       obj.updateMatrixWorld(true);
