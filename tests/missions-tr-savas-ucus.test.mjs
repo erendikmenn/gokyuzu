@@ -2,6 +2,7 @@
 // the start to the result: pilots with only stick, lever and gear, in three pairs of hands.
 // Run: node tests/missions-tr-savas-ucus.test.mjs [mission | all] [yavas | orta | iyi] [days] [--hepsi]
 import { MISSIONS } from '../src/missions/tr/combat.js';
+import { buildMission } from '../src/missions/tr/catalog.js';
 import { trWorld, flyMission, missing } from './tr-mission-flight.mjs';
 import { HANDS, pilotOf } from './savas-pilots.mjs';
 
@@ -11,6 +12,7 @@ const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? '
 
 const DAYS = [null, '20261225', '20261226', '20261227', '20261228', '20261229', '20261230', '20261231', '20270101', '20270102'];
 const world = trWorld({ fields: ['LTBL'] }), only = process.argv[2], who = process.argv[3], n = Number(process.argv[4]) || 3, all = process.argv.includes('--hepsi');
+check('the assisted flight is off in every one (it banks 35° at most)', MISSIONS.every((m) => buildMission(m.id).manual === true));
 for (const id of MISSIONS.map((m) => m.id).filter((x) => !only || only === 'all' || x === only)) for (const h of who ? [who] : ['orta']) {
   let won = 0, stars = 0, secs = 0; const why = {};
   for (const day of DAYS.slice(0, n)) {
