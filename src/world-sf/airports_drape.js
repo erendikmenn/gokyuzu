@@ -73,6 +73,28 @@ export function levelSignature(terrain, cx, cz, r, seen) {
   return sig;
 }
 
+/** The airport whose pavement gets this frame's height samples: the nearest one in range with something to do. A quiet one
+ *  passes its turn on: at two runway ends (LTBJ 16L, LTFC 05) the middle of the neighbouring field is the nearer one. */
+export function nextToDrape(airports, x, z, dt, terrain) {
+  const near = [];
+  for (const apt of airports) {
+    if (!apt.draper) continue;
+    const r = apt.meta.radius || 3000, d = Math.hypot(x - apt.meta.origin[0], z - apt.meta.origin[1]);
+    if (d < r + 7000) { near.push([d, apt, r]); apt.drapeDue -= dt; }
+  }
+  if (near.length > 1) near.sort((a, b) => a[0] - b[0]);
+  for (const [, apt, r] of near) {
+    if (apt.draper.busy) return apt;
+    if (apt.drapeDue > 0) continue;
+    // a new pass only when the terrain under the airport changed level since the last quiet pass (it used to re-drape every
+    // 6 s forever), or the last pass still moved something
+    const sig = levelSignature(terrain, apt.meta.origin[0], apt.meta.origin[1], r, apt.drapeSeen ||= levelsSeen(r));
+    if (!sig || sig !== apt.drapeSig || apt.drapeMoved) { apt.drapeSigNext = sig; return apt; }
+    apt.drapeDue = 1.0;
+  }
+  return null;
+}
+
 /** Pavement / paint mesh: positions x,z are relative to `origin`, y = ground + off. */
 export function meshJob(mesh, origin, off) {
   const pos = mesh.geometry.attributes.position;

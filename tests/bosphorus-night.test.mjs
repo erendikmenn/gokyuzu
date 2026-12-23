@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {createLandmarks, collapseLod, prepareLandmarkStandIn, prepareMaterials} from '../src/world-sf/landmarks.js';
+import {createLandmarks, collapseLod, lampSpacing, prepareLandmarkStandIn, prepareMaterials} from '../src/world-sf/landmarks.js';
 import {NIGHTFX} from '../src/world-sf/night.js';
 import {readGlb} from '../tools/assets/lib/glb.mjs';
 
@@ -197,3 +197,16 @@ for (const key of ['bogazici','fsm','yss']) {
     }
   });
 }
+
+test('crowded bridge lamps share the light of the pixels they share', () => {
+  const rope = (n) => Array.from({length: n}, (_, i) => ({p: [0, (i % 10) * 3, Math.floor(i / 10) * 12]}));
+  assert.ok(lampSpacing(rope(1000)) < 9 && lampSpacing(rope(1000)) > 4, 'ropes 12 m apart with a lamp every 3 m: about 6 m');
+  assert.equal(lampSpacing([{p: [0, 0, 0]}, {p: [400, 0, 0]}]), 30, 'lone lamps are not dimmed for each other');
+  // The sum over one pixel stays under full white from any distance once the smallest discs (3.5 px) overlap.
+  const spacing = lampSpacing(rope(1000));
+  for (const d of [1500, 3000, 6000]) {
+    const apart = spacing * 800 / (d * 3.5), crowd = Math.min(1, 0.9 * apart * apart), sum = 0.55 * (Math.PI / 4) / (apart * apart) * crowd;
+    assert.ok(sum < 0.6, `${d} m: ${sum.toFixed(2)}`);
+  }
+  assert.match(fs.readFileSync(new URL('../src/world-sf/landmarks.js', import.meta.url), 'utf8'), /vCrowd = min\(1\.0, 0\.9 \* apart \* apart\)/);
+});

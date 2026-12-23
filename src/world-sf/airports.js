@@ -10,7 +10,7 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
-import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, levelSignature, levelsSeen } from './airports_drape.js';
+import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
 import { createAirportWarmup } from './airport-warmup.js';
@@ -367,29 +367,12 @@ export async function createAirports(ctx) {
       }
       warmup?.step();
       // incremental re-drape of the nearest airport in range (a few thousand height samples per frame)
-      let best = null, bestD = Infinity;
-      for (const apt of airports) {
-        if (!apt.draper) continue;
-        const d = Math.hypot(_cam.x - apt.meta.origin[0], _cam.z - apt.meta.origin[1]);
-        if (d < (apt.meta.radius || 3000) + 7000 && d < bestD) { best = apt; bestD = d; }
-      }
-      if (best) {
-        best.drapeDue -= dt;
-        let go = best.draper.busy;
-        if (!go && best.drapeDue <= 0) {
-          // a new pass only when the terrain under the airport changed level since the last quiet pass (it used to
-          // re-drape every 6 s forever), or the last pass still moved something
-          const sig = levelSignature(ctx.terrain, best.meta.origin[0], best.meta.origin[1], best.meta.radius || 3000, best.drapeSeen ||= levelsSeen(best.meta.radius || 3000));
-          if (!sig || sig !== best.drapeSig || best.drapeMoved) { go = true; best.drapeSigNext = sig; } else best.drapeDue = 1.0;
-        }
-        if (go) {
-          if (best.draper.step(Math.round(4000 * Math.min(3, Math.max(1, dt * 60))))) {
-            best.drapeMoved = best.draper.changed;
-            best.drapeSig = best.drapeSigNext;
-            best.drapeDue = best.draper.changed ? 1.5 : best.drapeSig ? 1.0 : 6.0;
-            best.draper.changed = false;
-          }
-        }
+      const best = nextToDrape(airports, _cam.x, _cam.z, dt, ctx.terrain);
+      if (best && best.draper.step(Math.round(4000 * Math.min(3, Math.max(1, dt * 60))))) {
+        best.drapeMoved = best.draper.changed;
+        best.drapeSig = best.drapeSigNext;
+        best.drapeDue = best.draper.changed ? 1.5 : best.drapeSig ? 1.0 : 6.0;
+        best.draper.changed = false;
       }
       updateLights(lightMeshes, { time: state.time, day, camera, renderer: ctx.renderer, scene: ctx.scene });
     },
