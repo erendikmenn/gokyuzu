@@ -20,6 +20,7 @@ import meshoptimizer as mo
 from townlib import DATA, OUT, dump
 import city_ist as city
 import city_mesh as mesh
+import ground
 import kit
 import monuments  # noqa: F401  (its kinds)
 from build import place, swap
@@ -68,16 +69,20 @@ def tile(level, name, rows, before):
     index = json.loads((CITY / 'index.json').read_text())
     group = next(g for g in index['levels'] if g['level'] == level)
     old = next((t for t in group['tiles'] if t['i'] == i and t['j'] == j), None)
-    if not old:
-        raise SystemExit(f'level {level} has no tile {name}: that needs build.py')
-    a = arrays(path)
-    for x, z, r in before:
+    a = arrays(path) if old else None
+    for x, z, r in before if old else ():
         a = drop(a, lambda u, v: np.hypot(u+centre[0]-x, v+centre[1]-z) < r)
     b = mesh.Builder(centre, level)
     for row in rows:
         kit.draw(b, row)
-    P, N, UV, A, L, C, I = b.buf.arrays()
-    new = [np.concatenate([u, v]) if u is not None else None for u, v in zip(a[:6], (P, N, UV, A, L, C))] + [np.concatenate([a[6], I+len(a[0])])]
+    ours = b.buf.arrays()
+    if old:
+        new = [np.concatenate([u, v]) if u is not None else None for u, v in zip(a[:6], ours)] + [np.concatenate([a[6], ours[6]+len(a[0])])]
+    else:                                           # open country: the tile is new and holds only our rows
+        new = list(ours) if level == 0 else [*ours[:3], None, *ours[4:]]
+        old = {'i': i, 'j': j, 'buildings': 0}
+        group['tiles'] = sorted([*group['tiles'], old], key=lambda t: (t['i'], t['j']))
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.add')
     size = mesh.write_glb(str(tmp), name.replace('-', 'm'), centre, *new[:3], new[3], *new[4:], lod=level)
     place(tmp, path)
@@ -86,8 +91,9 @@ def tile(level, name, rows, before):
     old.update(minX=round(float(P[:, 0].min()+centre[0]), 1), maxX=round(float(P[:, 0].max()+centre[0]), 1),
                minZ=round(float(P[:, 2].min()+centre[1]), 1), maxZ=round(float(P[:, 2].max()+centre[1]), 1),
                maxY=round(float(P[:, 1].max()), 1), tris=len(new[6])//3, bytes=size)
+    old.setdefault('ground', round(ground.height((old['minX']+old['maxX'])/2, (old['minZ']+old['maxZ'])/2)))
     swap(CITY / 'index.json', json.dumps(index, ensure_ascii=False, separators=(',', ':')) + '\n')
-    print(f'l{level}/{name}: {len(a[0])} + {len(new[0])-len(a[0])} vertices, {size} bytes')
+    print(f'l{level}/{name}: {len(new[0])-len(ours[0])} + {len(ours[0])} vertices, {size} bytes')
 
 
 def raster(rows, before):
@@ -144,12 +150,20 @@ def wanted(name):
     return out
 
 
+def reach(row):
+    """How far from its anchor a row draws, in metres: what a later run takes away again."""
+    b = mesh.Builder(tuple(row['o']), 0)
+    kit.draw(b, row)
+    P = b.buf.arrays()[0]
+    return round(float(np.hypot(P[:, 0], P[:, 2]).max())+.5, 1)
+
+
 def main(ids):
     note = CITY / '_cache/added.json'
     done = json.loads(note.read_text()) if note.exists() else {}
     for name in ids:
         rows, tiles = wanted(name), {}
-        places = [[*r['o'], max(r.get('len', 0)*.75, r.get('s', 0)*1.6, 4)] for r in rows]
+        places = [[*r['o'], reach(r)] for r in rows]
         before = done.get(name, places)                 # the first time: whatever build.py put at the same places
         for r in rows:
             tiles.setdefault((int(r['o'][0]//city.T1), int(r['o'][1]//city.T1)), []).append(r)

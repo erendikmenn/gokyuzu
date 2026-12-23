@@ -460,6 +460,102 @@ def abide(k, r):
             k.cap([(m*.42, 0), star[i], star[(i+1) % 10]], h-t-.16, WHITE, PLAIN, down=True)
 
 
+# --------------------------------------------------------------------------------------------------- Conkbayırı, Zafertepe
+LIME, BRONZE = (1.2, 1.24, 1.28), (.2, .19, .17)
+
+
+@kind('tablet', lambda r: [(r['h'], box(-r['w']/2, -r['sag']-r['t'], r['w']/2, 0))])
+def tablet(k, r):
+    """One of the five curved tablets of the Mehmetçik memorial on Conkbayırı: the written side is hollow and looks to +v."""
+    w, h, t, sag, n = r['w'], r['h'], r['t'], r['sag'], 6 if k.near else 2
+    foot, cut = h*.18, w*.17
+
+    def outline(half):
+        us = [half*(2*i/n-1) for i in range(n+1)]
+        back = lambda u: -sag*(1-(2*u/w)**2)
+        return [(u, back(u)) for u in us] + [(u, back(u)-t) for u in us[::-1]]
+    k.loft(outline(w/2-cut), outline(w/2), 0, foot, LIME, STONEWORK)
+    ring = outline(w/2)
+    k.loft(ring, ring, foot, h, LIME, STONEWORK)
+    for i in range(n):                              # (the outline is hollow: its top in slices)
+        k.cap([ring[i], ring[i+1], ring[2*n-i], ring[2*n+1-i]], h, (1.05, 1.03, .97), PLAIN)
+    if k.near:                                      # the field with the inscription
+        us = [w*.44*(2*i/n-1) for i in range(n+1)]
+        for a, b in zip(us, us[1:]):
+            va, vb = (-sag*(1-(2*u/w)**2)+.06 for u in (a, b))
+            k.facing([(a, va, h*.27), (b, vb, h*.27), (b, vb, h*.93), (a, va, h*.93)], (0, 1, 0), (.93, .89, .8), PLAIN)
+
+
+@kind('cross-pylon', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
+def cross_pylon(k, r):
+    """New Zealand memorial on Chunuk Bair: a Greek cross in plan that gets narrower towards the top."""
+    s, h = r['s']/2, r['h']
+    plus = lambda a, b: [(a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b), (-b, -a), (b, -a), (b, -b)]
+    k.box(-s, -s, s, s, 0, .5, LIME, STONEWORK, (1, .97, .9), PLAIN)
+    k.loft(plus(s*.8, s*.46), plus(s*.76, s*.43), .5, 2.4, LIME, STONEWORK)
+    k.loft(plus(s*.72, s*.4), plus(s*.46, s*.25), 2.4, h-.6, LIME, STONEWORK)
+    k.loft(plus(s*.46, s*.25), plus(s*.36, s*.18), h-.6, h, LIME, STONEWORK, (1.02, 1, .93), PLAIN)
+
+
+@kind('statue', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
+def statue(k, r):
+    """A standing bronze figure on a battered stone base; it looks along +u. Only the outline of the figure."""
+    s, h, f = r['s']/2, r['h'], r['figure']
+    b, c = h-f, tuple(r.get('c', (1.24, 1.12, .92)))
+    if r.get('court'):
+        k.box(-r['court']/2, -r['court']/2, r['court']/2, r['court']/2, 0, .15, (.94, .9, .82), PLAIN)
+    sq = lambda a: [(-a, -a), (a, -a), (a, a), (-a, a)]
+    k.loft(sq(s), sq(s*.9), 0, b*.26, c, STONEWORK, c, STONEWORK)
+    k.loft(sq(s*.8), sq(s*.5), b*.26, b, c, STONEWORK, c, STONEWORK)
+    if k.near:
+        k.facing([(s*.82, -s*.5, b*.3), (s*.82, s*.5, b*.3), (s*.54, s*.32, b*.94), (s*.54, -s*.32, b*.94)], (1, 0, .2), (1, .99, .95), PLAIN)
+    ring = lambda u, a, c: [(u-a, -c), (u+a, -c), (u+a, c), (u-a, c)]
+    m = f/1.8                                       # (a figure of 1.8 parts)
+    if not k.near:
+        k.loft(ring(0, .2*m, .22*m), ring(0, .14*m, .2*m), b, h, BRONZE, PLAIN, BRONZE, PLAIN)
+        return
+    for v in (-.11, .11):
+        k.drum(.03*m if v > 0 else -.05*m, v*m, .1*m, .12*m, b, b+.84*m, BRONZE, 6)
+    k.loft(ring(0, .16*m, .25*m), ring(0, .13*m, .19*m), b+.7*m, b+1.08*m, BRONZE, PLAIN)
+    k.loft(ring(0, .13*m, .19*m), ring(.02*m, .13*m, .26*m), b+1.08*m, b+1.46*m, BRONZE, PLAIN, BRONZE, PLAIN)
+    for v in (-1, 1):                               # the arms, one hand at the chest
+        k.beam((0, v*.27*m, b+1.42*m), (.02*m, v*.3*m, b+1.1*m), .11*m, BRONZE, PLAIN)
+        k.beam((.02*m, v*.3*m, b+1.1*m), (.2*m, v*.1*m, b+1.24*m) if v > 0 else (-.12*m, v*.2*m, b+.95*m), .1*m, BRONZE, PLAIN)
+    k.drum(.03*m, 0, .06*m, .1*m, b+1.46*m, b+1.6*m, BRONZE, 6)
+    k.drum(.03*m, 0, .13*m, .08*m, b+1.66*m, b+1.8*m, BRONZE, 6, top=BRONZE)
+    k.drum(.03*m, 0, .1*m, .13*m, b+1.6*m, b+1.66*m, BRONZE, 6)
+
+
+@kind('blades', lambda r: [(r['h'], box(-2.5, -2.5, 2.5, 2.5)), (r['h']*.3, box(-7, -7, 7, 7))])
+def blades(k, r):
+    """Victory monument on Zafertepe: triangular blades of grey stone round one tall pier, like stacked arms. Outline from
+    photographs, heights estimated."""
+    h, c, t = r['h'], (1.0, 1.08, 1.2), .55
+    k.cap([(-12, -7), (-3, -13), (10, -11), (13, 2), (6, 12), (-8, 11)], .3, (.86, .86, .84), CONCRETE)
+    k.loft(p := [(-12, -7), (-3, -13), (10, -11), (13, 2), (6, 12), (-8, 11)], p, 0, .3, (.8, .8, .78), CONCRETE)
+
+    def blade(u, v, bearing, length, top, low=0., thick=t):
+        """Upright at (u, v), then falling to `low` at `length` along the bearing."""
+        a = math.radians(bearing)
+        x, y = math.cos(a), math.sin(a)
+        n = (-y*thick, x*thick)
+        A, B = (u, v), (u+x*length, v+y*length)
+        for s in (-1, 1):
+            q = [(A[0]+s*n[0], A[1]+s*n[1]), (B[0]+s*n[0], B[1]+s*n[1])]
+            k.facing([(*q[0], 0), (*q[1], 0), (*q[1], low+.05), (*q[0], top)], (s*n[0], s*n[1], 0), c, STONEWORK)
+        L, R = [(A[0]-n[0], A[1]-n[1]), (A[0]+n[0], A[1]+n[1])], [(B[0]-n[0], B[1]-n[1]), (B[0]+n[0], B[1]+n[1])]
+        k.facing([(*L[0], 0), (*L[1], 0), (*L[1], top), (*L[0], top)], (-x, -y, 0), c, STONEWORK)
+        k.facing([(*L[0], top), (*L[1], top), (*R[1], low+.05), (*R[0], low+.05)], (x*.3, y*.3, 1), (.95, .97, 1), STONEWORK)
+    sq = lambda a, b: [(-a, -b), (a, -b), (a, b), (-a, b)]
+    k.loft(sq(1.5, 1.1), sq(.55, .4), 0, h, c, STONEWORK, (.95, .97, 1), PLAIN)
+    blade(1., 0, 0, 4.8, h*.57)
+    blade(-.6, .8, 112, 6.5, h*.36)
+    blade(5.8, -4.2, 60, 8.5, h*.43)
+    blade(2.5, -7., 170, 10., h*.27)
+    blade(-6.5, -3.5, 75, 9.5, h*.3)
+    blade(7.5, 4.6, 200, 7., h*.33)
+
+
 # --------------------------------------------------------------------------------------------------------- Cappadocia
 @kind('fairy', lambda r: [(r['h']*.55, Point(0, 0).buffer(r['r']*.75, 4))])
 def fairy(k, r):
