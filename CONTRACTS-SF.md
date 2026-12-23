@@ -526,10 +526,13 @@ Players keep files in their browser cache, so every asset URL carries a content 
   mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
   flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
   `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
-  cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `eo` engines that had stopped: `a` all · `p`
-  some. A crash on or up to 30 s after an assisted approach ("İnişe geç"): `aa` its stage (`gate` · `out` · `in` · `final` · `rollout`; helicopter
-  `slow` · `descend` · `water` · `blocked`; `other`) or `off` = it had ended, `rd` km to its runway (as `ad`; fixed wing), `hn` the
-  player's own hands in the last 10 s: `s` stick · `l` throttle lever · `sl` · `0` (`land` has `aa` = 1: it was flying at the touchdown).
+  cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `eo` engines that had stopped: `a` all (empty
+  tanks too) · `p` some. With an assisted approach ("İnişe geç", or the gear lowered near a runway) flying or ended up to 30 s before: `hn` who had the
+  controls in the last 10 s: `s` the player's stick · `l` the player's throttle lever (not where the game moved it, `input.state.synced`; never for a
+  helicopter) · `a` the autopilot is on (fixed wing), joined in this order, `0` none (rudder and brakes are not looked at); `av` = `g`: the gear started it.
+  `crash` also: `aa` its stage (`gate` · `out` · `in` · `final` · `rollout`; helicopter `slow` · `descend` · `water` · `blocked`; `other`) or `off` =
+  it had ended, `rd` km to its runway when it was last flying (as `ad`; fixed wing). `land` has `aa` = 1 when it was flying at the touchdown (src/ui/tutorial.js), so `hn` without
+  `aa` = it had ended. The report counts approaches (events of a page within 60 s are one, a crash its outcome) and only of builds that send `hn`.
   `crash`: `ph` phase ~2 s
   before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
   `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down

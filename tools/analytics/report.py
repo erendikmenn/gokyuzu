@@ -1091,26 +1091,68 @@ def report_assist(beacons, visitors, top):
 APP_STAGES = {'gate': 'yaklaşmaya giderken', 'out': 'uzaklaşırken', 'in': 'hizalanırken', 'final': 'son yaklaşmada', 'rollout': 'pistte',
               'slow': 'yavaşlarken (helikopter)', 'descend': 'alçalırken (helikopter)', 'water': 'suyun üstünde (helikopter)',
               'blocked': 'yer ararken (helikopter)', 'off': 'yardım bitmişti (son 30 sn)'}   # src/core/flight-stats.js APP_STAGES
-APP_HANDS = {'0': 'eller boşta', 's': 'çubuk', 'l': 'gaz kolu', 'sl': 'çubuk ve gaz kolu'}
+APP_HANDS = {'0': 'çubuğa ve gaza dokunulmamış', 's': 'çubuk', 'l': 'gaz kolu', 'sl': 'çubuk ve gaz kolu', 'a': 'otopilot', 'sa': 'otopilot ve çubuk',
+             'la': 'otopilot ve gaz kolu', 'sla': 'otopilot, çubuk ve gaz kolu'}
+APP_ROTOR = {'slow', 'descend', 'water', 'blocked'}   # the stages of a helicopter (its lever is not looked at: no hands line)
+APP_GAP = dt.timedelta(seconds=60)   # a touchdown, its bounces and a crash in the roll-out are one approach
 
 
-def report_approach_crashes(beacons, visitors, min_n=5):
-    """Crashes on an assisted approach ("İnişe geç") or up to 30 s after it: `aa` its stage, `rd` km to the runway, `hn` the
-    player's own hands in the last 10 s, `eo` engines that had stopped (src/core/flight-stats.js). Next to them the landings
-    with `aa`=1, split by engines: the help is to be better than none with dead engines too. From `min_n` crashes up."""
-    ev = real_events(beacons, visitors, {'crash', 'land'})
-    cr = [q for *_, q in ev if q.get('t') == 'crash' and q.get('aa')]
-    if len(cr) < min_n:
+def assisted_approaches(beacons, visitors):
+    """How each assisted approach ended: [(visitor, 'crash' | 'land', event)], players only, from the builds that say so
+    (`hn` of src/core/flight-stats.js; older ones send `land` aa=1 but nothing on a crash, and would make every rate look good).
+    Events of a page within APP_GAP are one approach, a crash among them its outcome."""
+    out, last = [], {}
+    for at, vid, sid, q in real_events(beacons, visitors, {'crash', 'land'}):
+        if not q.get('hn'):
+            continue
+        kind, prev = q['t'], last.get(sid)
+        i = prev[1] if prev and at - prev[0] <= APP_GAP else len(out)
+        if i == len(out):
+            out.append((vid, kind, q))
+        elif kind == 'crash':
+            out[i] = (vid, kind, q)
+        last[sid] = (at, i)
+    return out
+
+
+def by_people(pairs, min_people=5):
+    """[(name, count)] of (visitor, name) pairs, most first; names of fewer than `min_people` visitors together as "diğer",
+    and that left out when it is such a group itself."""
+    who, n = defaultdict(set), Counter()
+    for vid, name in pairs:
+        who[name].add(vid)
+        n[name] += 1
+    big = [(k, c) for k, c in n.most_common() if len(who[k]) >= min_people and k != 'diğer']
+    rest = [k for k in n if k not in dict(big)]
+    return big + ([('diğer', sum(n[k] for k in rest))] if rest and len(set().union(*(who[k] for k in rest))) >= min_people else [])
+
+
+def report_approach_crashes(beacons, visitors, min_people=5):
+    """The assisted approach ("İnişe geç", or the gear lowered near a runway): how it ended by engines, and of the crashes `aa`
+    the stage, `rd` km to the runway, `hn` who had the controls in the last 10 s, next to the same of the landings. The help is to
+    be better than none with dead engines too. A crash after the help had ended (`off`) is told apart: landings after it are
+    counted there too. Nothing about fewer than `min_people` players."""
+    ap = assisted_approaches(beacons, visitors)
+    on = lambda kind, q: q.get('aa') == '1' if kind == 'land' else q.get('aa') != 'off'   # flying at the end
+    crashed = [(v, q) for v, k, q in ap if k == 'crash']
+    if len({v for v, _ in crashed}) < min_people:
         return
-    ld = [q for *_, q in ev if q.get('t') == 'land' and q.get('aa') == '1']
-    say = lambda key, names: ' · '.join(f'{k} {n}' for k, n in Counter(names.get(q.get(key), 'diğer') for q in cr if q.get(key)).most_common())
-    print(f"\nİnişe geç sürerken ya da hemen sonra düşen: {len(cr)} (aynı yardımla iniş {len(ld)})")
-    print(f"  aşama: {say('aa', APP_STAGES)}\n  oyuncunun eli, son 10 sn: {say('hn', APP_HANDS)}")
-    print(f"  piste km: {say('rd', {k: k for k in ('0-2', '2-5', '5-15', '15+')}) or '-'}")
-    for k, name in (('', 'motorlar çalışıyor'), ('p', 'bir motor durmuş'), ('a', 'bütün motorlar durmuş')):
-        c, l = (sum((q.get('eo') or '') == k for q in x) for x in (cr, ld))
-        if c + l >= min_n:
-            print(f'  {name}: düşen {c}, inen {l} ({pct(c, c + l)} düştü)')
+    line = lambda pairs: ' · '.join(f'{k} {n}' for k, n in by_people(pairs, min_people)) or '-'
+    print(f'\nYaklaşma yardımı ("İnişe geç" ya da piste yakın tekerlek açma): düşen yaklaşma {len(crashed)}')
+    print(f"  aşama: {line((v, APP_STAGES.get(q.get('aa'), 'diğer')) for v, q in crashed)}")
+    print(f"  piste km: {line((v, q['rd'] if q['rd'] in ('0-2', '2-5', '5-15', '15+') else 'diğer') for v, q in crashed if q.get('rd'))}")
+    for k, name in (('crash', 'düşenlerde'), ('land', 'inenlerde')):   # (fixed wing with the help flying: a helicopter's lever is not looked at)
+        rows = [(v, APP_HANDS.get(q['hn'], 'diğer')) for v, kind, q in ap if kind == k and on(k, q) and q.get('aa') not in APP_ROTOR and q.get('ac') != 'uh60']
+        if len({v for v, _ in rows}) >= min_people:
+            print(f'  son 10 sn kumanda, {name}: {line(rows)}')
+    for flying, eo, name in ((True, '', 'yardım sürerken, motorlar çalışıyor'), (True, 'p', 'yardım sürerken, bir motor durmuş'), (True, 'a', 'yardım sürerken, bütün motorlar durmuş'),
+                             (False, None, 'yardım biteli 30 sn olmamış')):
+        g = [(v, k) for v, k, q in ap if on(k, q) == flying and (eo is None or (q.get('eo') or '') == eo)]
+        c = {v for v, k in g if k == 'crash'}
+        if len({v for v, _ in g}) < min_people:
+            continue
+        n = sum(k == 'crash' for _, k in g)
+        print(f'  {name}: {len(g)} yaklaşma, ' + (f'{pct(n, len(g))} düştü' if not c or len(c) >= min_people else f'düşen {min_people} kişiden az'))
 
 
 def report_assist_off(beacons, visitors, top):
@@ -2020,7 +2062,7 @@ def report_losses(beacons, visitors, min_people=5):
     """What happened in the ten seconds before a graphics loss (gfx lost: wb bits, wh, wu, wp), where the game was (wl) and
     what came after (ev=back: s; ev=restored gp: the browser's whole graphics process had gone; ev=reload bk: the browser
     had given the picture back when the page started again)."""
-    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'ws': Counter(), 'gp': Counter(), 'ip': Counter(), 'bk': Counter(), 'known': 0, 'back': []})
+    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'ws': Counter(), 'gp': Counter(), 'ip': Counter(), 'bk': [], 'known': 0, 'back': []})
     for evs in beacons.values():
         vid = evs[0][2]
         op = next((q for _, q, _ in evs if q.get('t') == 'open'), None)
@@ -2030,7 +2072,7 @@ def report_losses(beacons, visitors, min_people=5):
             if q.get('t') == 'gfx' and q.get('ev') == 'restored' and q.get('gp') in PROCESS_TR:
                 seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['gp'][PROCESS_TR[q['gp']]] += 1
             if q.get('t') == 'gfx' and q.get('ev') == 'reload' and q.get('bk') in RELOAD_TR:
-                seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['bk'][RELOAD_TR[q['bk']]] += 1
+                seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]['bk'].append((vid, RELOAD_TR[q['bk']]))
             # (a context that came back, or drawing that kept failing, ends in the same reload: they carry `wb` too)
             if q.get('t') != 'gfx' or not (q.get('ev') in ('lost', 'back') or q.get('ev') in ('restored', 'render') and q.get('wb') is not None):
                 continue
@@ -2064,8 +2106,8 @@ def report_losses(beacons, visitors, min_people=5):
                 print(f"    {'':<28}kayıptan hemen önce: {parts(g['ws'])}")
             if g['gp']:
                 print(f"    {'':<28}geri gelen bağlamda: {parts(g['gp'])}")
-            if sum(g['bk'].values()) >= min_people:
-                print(f"    {'':<28}sayfa yeniden başlarken ({sum(g['bk'].values())}): {parts(g['bk'])}")
+            if len({v for v, _ in g['bk']}) >= min_people:
+                print(f"    {'':<28}sayfa yeniden başlarken ({len(g['bk'])}): {parts(Counter(name for _, name in g['bk']))}")
             if g['ip']:
                 print(f"    {'':<28}tarayıcı ve ekran: {parts(g['ip'])}")
 
@@ -2076,7 +2118,7 @@ BACK_TR = {'0': '0–2 sn', '2': '2–5 sn', '5': '5–10 sn', '10': '10–20 sn
 
 def gate_pages(beacons, visitors):
     """One row per page of a player that showed the start gate (src/ui/touch-gate.js; such a page usually sends no `open`):
-    {'r': reason, 'plat': browser/system, 'al': s since a graphics loss (a key of BACK_TR; None = no recent loss, or a build that did
+    {'vid': visitor, 'r': reason, 'plat': browser/system, 'al': s since a graphics loss (a key of BACK_TR; None = no recent loss, or a build that did
     not say), 'auto': None, or how long after the loss the page went on by itself (a key of BACK_TR; '?' = not known)}."""
     out = []
     for evs in beacons.values():
@@ -2087,23 +2129,22 @@ def gate_pages(beacons, visitors):
             continue
         r = first.get('r') if first.get('r') in GATE_TR else 'other'
         auto = next((q for q in gate if q.get('x') == 'auto'), None) if r == 'webgl2' else None
-        out.append({'r': r, 'plat': f"{v['browser']}/{v['system']}", 'al': first.get('al') if r == 'webgl2' and first.get('al') in BACK_TR else None,
+        out.append({'vid': evs[0][2], 'r': r, 'plat': f"{v['browser']}/{v['system']}", 'al': first.get('al') if r == 'webgl2' and first.get('al') in BACK_TR else None,
                     'auto': None if auto is None else auto['al'] if auto.get('al') in BACK_TR else '?'})
     return out
 
 
-def report_gate(beacons, visitors, min_n=5):
+def report_gate(beacons, visitors, min_people=5):
     """Açılış engeli: the pages stopped before the world was loaded, by reason; of those without WebGL 2 the share that came
     within ten minutes of a graphics loss (the browser refuses for a while; "en az": older builds do not say, and this page
-    rarely knows its build) and the share of these that went on by themselves. Groups of fewer than min_n openings are folded
-    into "diğer" or left out."""
+    rarely knows its build) and the share of these that went on by themselves. Groups of fewer than min_people visitors are
+    folded into "diğer" or left out."""
     pages = gate_pages(beacons, visitors)
-    why = Counter(GATE_TR.get(p['r'], 'diğer') for p in pages)
-    rest = why['diğer'] + sum(n for k, n in why.items() if n < min_n and k != 'diğer')
-    if max(rest, *why.values(), 0) < min_n:
+    many = lambda g: len({p['vid'] for p in g}) >= min_people
+    why = by_people(((p['vid'], GATE_TR.get(p['r'], 'diğer')) for p in pages), min_people)
+    if not why:
         return
-    print('\nAçılış engeli (oyun yüklenmeden gösterilen ekran; sayfa): '
-          + ' · '.join([f'{k} {n}' for k, n in why.most_common() if n >= min_n and k != 'diğer'] + ([f'diğer {rest}'] if rest >= min_n else [])))   # (no total: it would give a small rest away)
+    print('\nAçılış engeli (oyun yüklenmeden gösterilen ekran; sayfa): ' + ' · '.join(f'{k} {n}' for k, n in why))   # (no total: it would give a small rest away)
     none = [p for p in pages if p['r'] == 'webgl2']
     after = lambda c: ' · '.join(f'{BACK_TR.get(k, "bilinmiyor")} %{share(c[k], sum(c.values())):.0f}' for k in (*BACK_TR, '?') if c[k])
     groups = defaultdict(list)
@@ -2111,12 +2152,12 @@ def report_gate(beacons, visitors, min_n=5):
         groups[p['plat']].append(p)
     for k, g in [('hepsi', none)] + sorted(groups.items(), key=lambda kv: -len(kv[1])):
         lost = [p for p in g if p['al'] is not None]
-        if len(g) < min_n or len(lost) < min_n:
+        if not many(g) or not many(lost):
             continue
-        auto = Counter(p['auto'] for p in lost if p['auto'])
-        n = sum(auto.values())
+        went = [p for p in lost if p['auto']]
+        auto, n = Counter(p['auto'] for p in went), len(went)
         print(f"  WebGL 2 yok, {k:<20} {len(g)} sayfa · son 10 dk içinde görüntü kaybı en az {pct(len(lost), len(g))} (kayıptan sonra: {after(Counter(p['al'] for p in lost))})"
-              f" · bunlardan kendiliğinden devam eden {pct(n, len(lost))}" + (f' (kayıptan sonra: {after(auto)})' if n >= min_n else ''))
+              f" · bunlardan kendiliğinden devam eden {pct(n, len(lost))}" + (f' (kayıptan sonra: {after(auto)})' if many(went) else ''))
 
 
 COMPARED = (('f50', 'p50', 1), ('f95', 'p95', 1), ('f99', 'p99', 0), ('late', 'geç%', 0), ('j50m', '50+/dk', 1), ('s95', 'sim95', 1), ('r95', 'rnd95', 1),
