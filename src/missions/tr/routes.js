@@ -3,9 +3,9 @@ import { FT } from '../util.js';
 import { from } from './geo.js';
 
 /** Bridges flown under: centre of the main span and deck heading as in data/tr/bridges.json, half the tower spacing, the
- *  clearance when the landmark's own collision is not loaded. */
+ *  lowest underside between the towers (used when the landmark's own collision is not loaded). */
 export const BRIDGES = {
-  canakkale1915: { name: '1915 Çanakkale Köprüsü', x: -196832, z: 77941, axis: 123.53, half: 1011, clear: 70 },
+  canakkale1915: { name: '1915 Çanakkale Köprüsü', x: -196832, z: 77941, axis: 123.53, half: 1011, clear: 63 },
 };
 const b = BRIDGES.canakkale1915;
 
