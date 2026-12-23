@@ -1,15 +1,19 @@
-import * as THREE from 'three';
-import { gripPoint, onGrip } from './side-stick.mjs';
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, DoubleSide, Raycaster, Vector3 } from 'three';
+import { crewHand, crewSleeve, crewUpperArm, LOOKS } from '../crew/kit.mjs';
 
 // The Gökyüzü display pilot wears an indigo flight suit and sand-coloured webbing.
-// Everything here is decorative. The body stays with the interior and the
-// forearms follow the existing animated game grips through two rigid pivots.
+// Everything here is decorative. The body stays with the interior; hands and arms are those of every cockpit (../crew/kit.mjs)
+// in this pilot's colours, and the forearms follow the animated grips.
 const suit = '#394d63', seam = '#192836', highlight = '#62778a', panel = '#465d74';
 const webbing = '#907759', thread = '#baa688', leather = '#272e37', nickel = '#8b918d';
 const sides = [-1, 1], tau = Math.PI * 2;
-const cuff = [.061, .817, -4.111]; // of the right glove, where it is drawn (side-stick.mjs moves it to the console)
-const elbows = { L: [-.299, .833, -3.729], R: [.345, .846, -3.722] };
-const wrists = { L: [-.393, .932, -4.038], R: gripPoint(cuff) };
+// Joints at rest, and where the hands hold: the middle of the grip and of the throttle's head (hand.mjs explains the frames).
+const ARM = {
+  L: { side: -1, grip: 'throttle', control: 'cockpit_throttle', at: [-.405, .925, -4.10], elbow: [-.312, .835, -3.742], shoulder: [-.226, .985, -3.508] },
+  R: { side: 1, grip: 'stick', control: 'cockpit_stick', at: [.382, .902, -4.142], turn: [0, -.42, 0], elbow: [.352, .846, -3.745], shoulder: [.226, .985, -3.508] },
+};
+const look = { ...LOOKS.flight, suit, trim: '#2f4256', dark: seam,
+  hand: Object.fromEntries(Object.entries({ back: '#3d434b', palm: '#2a2e35', cuff: '#2b333d' }).map(([k, c]) => [k, new Color(c).toArray()])) };
 
 // A compact surface for folded clothing. Sections are horizontal where the
 // garment climbs the torso and perpendicular to -Z along the legs and arms.
@@ -26,24 +30,6 @@ function garment(a, node, stations, color, upright = false, steps = 14) {
   a.grid(node, 'cloth', color, steps, stations.length - 1,
     (u, v, i, j) => point(u, j), { reverse: true, wrapU: true });
   return point;
-}
-
-// A sleeve along a bent path: rings stand square to the path, so a bend neither flattens nor tears it.
-// Stations hold a centre and two half widths. `fold(angle, row)` scales a ring where the cloth bunches.
-function loft(stations, fold) {
-  const at = stations.map(([x, y, z]) => new THREE.Vector3(x, y, z));
-  const frames = at.map((p, j) => {
-    const t = at[Math.min(at.length - 1, j + 1)].clone().sub(at[Math.max(0, j - 1)]).normalize();
-    const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), t).normalize();
-    return [side, new THREE.Vector3().crossVectors(t, side)];
-  });
-  return {
-    rows: stations.length,
-    point(u, j, lift = 0) {
-      const t = tau * u, k = fold(t, j), [side, up] = frames[j], [, , , w, h] = stations[j];
-      return at[j].clone().addScaledVector(side, -(w + lift) * k * Math.cos(t)).addScaledVector(up, (h + lift) * k * Math.sin(t)).toArray();
-    },
-  };
 }
 
 function stitch(a, node, color, points, r = .0018) {
@@ -145,134 +131,59 @@ function leg(a, s, mark) {
     a.box(null,'cloth',seam,p(.158,.746,-3.86),[.045,.011,.024],{radius:.005});
   }
 }
-// The shared flight rig aligns the -Z axis of each forearm to a wrist
-// parented beneath the matching grip. Each arm is drawn at its actual length,
-// so there is no gap at the glove when the grip moves.
-function arm(a, side, grip) {
-  const left = side === 'L', s = left ? -1 : 1;
-  const elbow = elbows[side], wrist = wrists[side];
-  const p = (x, y, z) => [elbow[0] + x * s, elbow[1] + y, elbow[2] - z];
-  const tube = a.node('sleeve_' + side, elbow);
-  a.node('wrist_' + side, wrist, grip);
-  const length = Math.hypot(...elbow.map((v, i) => wrist[i] - v));
-  // The upper arm follows the bend: it starts over the end of the forearm and rises to the shoulder.
-  const fore = wrist.map((v, i) => (v - elbow[i]) / length), at = d => elbow.map((v, i) => v + fore[i] * d);
-  const upper = loft([
-    [...at(.052), .062, .064], [...at(.046), .078, .080], [...at(.012), .084, .086], [...p(-.012, .024, -.034), .088, .094],
-    [...p(-.026, .054, -.078), .089, .099], [.243*s, .915, -3.60, .089, .102], [.234*s, .948, -3.548, .086, .098],
-    [.221*s, .974, -3.514, .080, .088], [.202*s, .994, -3.500, .066, .070], [.178*s, 1.006, -3.497, .034, .038], [.163*s, 1.012, -3.497, .002, .002],
-  ], (t, j) => 1 + (j < 6 ? .045 : .02) * Math.sin(3 * t + 2.4 * j) + (j > 1 && j < 5 ? .035 * Math.cos(j * Math.PI) * Math.max(0, Math.sin(t)) : 0));
-  a.grid(null, 'cloth', (q, i) => i < 22 ? seam : (Math.floor(i / 21) % 2 && i < 21 * 6 ? '#33465a' : suit), 20, upper.rows - 1, (u, v, i, j) => upper.point(u, j), { reverse: true, wrapU: true });
-  stitch(a, null, seam, Array.from({ length: 21 }, (_, i) => upper.point(i / 20, 6, .001)), .0027);
-  stitch(a, null, highlight, Array.from({ length: upper.rows - 2 }, (_, j) => upper.point(left ? .64 : .86, j + 1, .001)));
-  const jacket = [
-    [-.04, .057, .06, .015], [.074, .071, .073, .019], [.169, .076, .076, .029],
-    [.219, .071, .067, .034], [.274, .072, .073, .047], [.355, .069, .065, .013],
-    [.478, .064, .065, .024], [.564, .061, .06, .041], [.617, .064, .064, .023],
-    [.729, .056, .052, .025], [.77, .057, .056, .011], [.80, .052, .052, .012],
-  ].map(([d,...rest]) => [...p(0,0,d*length),...rest]);
-  const sleeve = garment(a, tube, jacket, (p,i) =>
-    i < 3 * 15 ? '#324458' : i < 5 * 15 ? '#3b5064' : panel);
-  stitch(a,tube,'#314357',welt(sleeve,2),.0022);
-  stitch(a,tube,seam,pathAt(jacket,sleeve,left ? 2/14 : 5/14),.0028);
-  stitch(a,tube,highlight,pathAt(jacket,sleeve,3/14),.0012);
-  stitch(a,tube,seam,welt(sleeve,8),.0018);
-  const band = (t0,t1,r0,r1,tint) => a.rod(tube,'cloth',tint,p(0,0,length*t0),p(0,0,length*t1),
-    r0,{sides:14, endRadius:r1});
-  band(.773,.85,.059,.055,'#243341');
-  band(.849,.91,.056,.055,leather);
-  band(.906,.932,.056,.053,'#46525e');
-  band(.929,1.024,.053,.041,'#262f39');
-  if (left) {
-    const watch = y => p(.011,y,.806*length);
-    a.rod(tube,'cloth',leather,watch(.047),watch(.067),.034,{sides:16});
-    a.rod(tube,'cloth','#8b979f',watch(.066),watch(.071),.031,{sides:20});
-    a.rod(tube,'cloth','#132131',watch(.07),watch(.073),.027,{sides:18});
-    for(let i=0;i<12;++i) {
-      const t = tau*i/12, at = r => p(.011+r*Math.sin(t),.073,.806*length+r*Math.cos(t));
-      a.rod(tube,'cloth','#b7c4bf',at(i%3?.022:.019),at(.025),.00125,{sides:4,open:true});
-    }
-    a.rod(tube,'cloth','#dfb573',watch(.074),p(-.005,.074,.806*length+.012),.0014,{sides:5});
-    a.rod(tube,'cloth','#96cac8',watch(.074),p(.016,.074,.806*length+.012),.0016,{sides:5});
-  } else {
-    a.box(tube,'cloth','#1f2d38',p(.008,.055,length*.824),[.05,.012,.043],{radius:.005});
-    for (let j = 0; j < 3; ++j) {
-      a.box(tube,'cloth',j===0?'#b9a06a':'#7e8683',p(.008,.062,length*.824+.009*(j-1)),[.032,.002,.004]);
-    }
-  }
-}
-
-const gloveSkin = '#484c53', palm = '#262c36', dark = '#1a222d';
-
-function glove(a, grip) {
-  const pad = (c,p,sz,rot=[0,0,0]) => a.ellipsoid(grip,'soft',c,p,sz,{rotation:rot,sides:18,rings:12});
-  const finger = (points,r) => {
-    a.cable(grip,'soft',gloveSkin,points,r,{steps:14,sides:10});
-    a.ellipsoid(grip,'soft',palm,points.at(-1),[r,r,r],{sides:10,rings:7});
-    a.ellipsoid(grip,'soft','#40444c',points[1],[r*1.12,r*1.06,r*1.13],{sides:10,rings:7});
+// What is sewn on a sleeve lies on the cloth as it is drawn: points are found by looking at it from outside, square to the
+// line of the arm. `draw` makes the cloth; returns (angle, metres from `from`) → point. Angle 0 is up, a quarter is outboard.
+function sewnOn(a, name, from, to, side, draw) {
+  const had = name ? undefined : a.root.groups.get('crew'), p = had?.p.length || 0, n = had?.i.length || 0;
+  draw();
+  const node = name ? a.nodes.get(name) : a.root, group = node.groups.get('crew'), pivot = new Vector3(...node.pivot), geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(group.p.slice(p), 3));
+  geometry.setIndex(group.i.slice(n).map(i => i - p / 3));
+  const cloth = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide })), ray = new Raycaster();
+  const o = new Vector3(...from).sub(pivot), way = new Vector3(...to).sub(new Vector3(...from)).normalize();
+  const out = new Vector3(0, 1, 0).cross(way).multiplyScalar(-side).normalize(), up = new Vector3().crossVectors(out, way).multiplyScalar(side).normalize();
+  if (up.y < 0) up.negate();
+  return (angle, d, lift = 0) => {
+    const dir = up.clone().multiplyScalar(Math.cos(angle)).addScaledVector(out, Math.sin(angle)), axis = o.clone().addScaledVector(way, d);
+    ray.set(axis.clone().addScaledVector(dir, .3), dir.clone().negate());
+    const hit = ray.intersectObject(cloth)[0];
+    return Object.assign((hit ? hit.point : axis).addScaledVector(dir, lift).add(pivot).toArray(), { out: dir });
   };
-  return { pad, finger };
+}
+// A low ridge of two faces along the points of sewnOn: `r` high, a little wider than that to each side.
+function sew(a, node, tint, points, r) {
+  const at = points.map(p => new Vector3(...p));
+  const across = at.map((_, i) => new Vector3().subVectors(at[Math.min(at.length - 1, i + 1)], at[Math.max(0, i - 1)]).cross(points[i].out).normalize());
+  a.grid(node, 'crew', tint, 2, at.length - 1, (u, v, i, j) => at[j].clone().addScaledVector(across[j], (i - 1) * r * 1.5)
+    .addScaledVector(points[j].out, i === 1 ? r : -r * .2).toArray());
+}
+const line = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+
+async function arm(a, tag) {
+  const { side, grip, control, at, turn, elbow, shoulder } = ARM[tag], fold = '#273b50', dim = '#2c4058';
+  const { wrist } = await crewHand(a, a.nodes.get(control), { tag, side, grip, look, at, turn, elbow });
+  const length = Math.hypot(...wrist.map((v, k) => v - elbow[k])), rise = Math.hypot(...shoulder.map((v, k) => v - elbow[k]));
+  // (the file holds the forearm pointing straight ahead; the game aims it at the hand)
+  const fore = sewnOn(a, 'sleeve_' + tag, elbow, [elbow[0], elbow[1], elbow[2] - length], side, () => crewSleeve(a, { tag, side, look, wrist, elbow }));
+  const sleeve = a.nodes.get('sleeve_' + tag), cuff = length - .040;
+  // Felled seam on the inboard side with its row of stitches, and one row round the cuff.
+  sew(a, sleeve, fold, line(24, t => fore(-.75, .03 + t * (cuff - .03))), .0019);
+  sew(a, sleeve, dim, line(24, t => fore(-.62, .03 + t * (cuff - .03))), .0008);
+  sew(a, sleeve, dim, line(24, t => fore(t * tau, cuff - .006)), .0008);
+  const over = sewnOn(a, null, elbow, shoulder, side, () => crewUpperArm(a, a.root, { side, look, elbow, shoulder }));
+  sew(a, null, fold, line(24, t => over(-.55, .02 + t * (rise - .03))), .0020);
+  sew(a, null, dim, line(24, t => over(-.44, .02 + t * (rise - .03))), .0008);
+  for (const [d, r, tint] of [[rise - .030, .0024, fold], [rise - .038, .0008, dim], [.030, .0008, dim]]) sew(a, null, tint, line(24, t => over(t * tau, d)), r);
+  // Zipped pocket on the arm: welt, zip and its puller.
+  const edge = [[-.10, .085], [.62, .085], [.62, .185], [-.10, .185], [-.10, .085]];
+  for (let i = 1; i < 5; i++) sew(a, null, dim, line(5, t => over(edge[i - 1][0] + (edge[i][0] - edge[i - 1][0]) * t, edge[i - 1][1] + (edge[i][1] - edge[i - 1][1]) * t)), .0009);
+  sew(a, null, seam, line(8, t => over(.02 + .46 * t, .098 + .072 * t)), .0030);
+  sew(a, null, '#8a7a5e', line(8, t => over(.02 + .46 * t, .098 + .072 * t, .0022)), .0011);
+  a.ellipsoid(null, 'crew', '#a89468', over(.49, .171, .003), [.0036, .0026, .0062], { sides: 6, rings: 4 });
 }
 
-function rightHand(a) {
-  const grip = a.nodes.get('cockpit_stick');
-  arm(a,'R',grip);
-  onGrip(a, () => rightGlove(a, grip));
-}
-
-function rightGlove(a, grip) {
-  const { pad, finger } = glove(a,grip);
-  pad(palm,cuff,[.039,.042,.044]);
-  pad(gloveSkin,[.041,.815,-4.149],[.038,.047,.046],[.09,.28,.21]);
-  pad('#373f4c',[.059,.821,-4.148],[.023,.036,.044],[.21,.17,.25]);
-  for (let i=0; i<4; ++i) {
-    const y=.847-.0195*i, k=i===3?.004:0;
-    finger([[.052,y,-4.164],[.032,y,-4.185+k],[.011,y,-4.19+k],
-      [-.012+k,y-.001,-4.187],[-.027+k,y-.005,-4.168]], .0101-k*.28);
-  }
-  // A reinforced curved thumb rests below the raised amber cap.
-  finger([[.047,.826,-4.127],[.033,.836,-4.119],[.014,.844,-4.118],
-    [.001,.855,-4.121],[-.013,.86,-4.127],[-.021,.857,-4.135]],.0144);
-  a.ellipsoid(grip,'soft','#363c48',[.015,.852,-4.111],[.011,.008,.018],
-    { sides: 9, rings: 5, rotation: [.14,-.139,.31] });
-  for (let i=0;i<3;i++) {
-    const y=.842-i*.014;
-    a.cable(grip,'soft',i===2?'#8d8672':'#666f76',[[.049,y,-4.175],[.072,y,-4.162],
-      [.079,y,-4.14],[.063,y,-4.119]],.0024,{sides:5,steps:5});
-  }
-  a.cable(grip,'soft',dark,[[.061,.851,-4.128],[.079,.835,-4.146],
-    [.079,.804,-4.144],[.06,.786,-4.147]],.003,{sides:5,steps:7});
-}
-
-function leftHand(a) {
-  const grip = a.nodes.get('cockpit_throttle');
-  arm(a,'L',grip);
-  const { pad, finger } = glove(a,grip);
-  pad(palm,wrists.L,[.043,.04,.045]);
-  pad(gloveSkin,[-.399,.955,-4.091],[.054,.033,.054],[-.135,-.153,.11]);
-  pad('#323c49',[-.4,.973,-4.087],[.047,.02,.041],[-.17,0,0]);
-  for (let i=0;i<4;++i) {
-    const x=-.432+i*.021, k=i===0?.012:i===1?.005:0;
-    finger([[x,.965,-4.103],[x,.968,-4.129],[x,.955,-4.151+k],
-      [x+.002,.928,-4.159+k],[x+.007,.907,-4.142+k]], i===0?.0098:.011);
-  }
-  finger([[-.376,.952,-4.075],[-.353,.936,-4.095],[-.349,.916,-4.117],[-.36,.898,-4.123]],.014);
-  for (let i=0;i<4;++i) {
-    const x=-.432+i*.021, y=.983 - Math.abs(i - 1.6)*.006;
-    a.ellipsoid(grip,'soft','#282f38',[x,y,-4.123],[.0102,.0079,.014],
-      {sides:8,rings:4,rotation:[-.39,0,0]});
-    a.rod(grip,'soft','#868276',[x-.005,y+.007,-4.12],[x+.005,y+.007,-4.12],.0019,{sides:5});
-  }
-  for (let i=0;i<3;++i) {
-    const z=-4.104+i*.013, y=.994-Math.abs(i-1)*.002;
-    a.cable(grip,'soft',i===2?'#8d8672':'#59636c',[[-.44,.97,z],[-.421,y,z-.004],
-      [-.399,y+.002,z],[-.382,y,z],[-.361,.969,z+.005]],.0028,{sides:5,steps:9});
-  }
-}
-
-export function pilot(a, mark) {
+export async function pilot(a, mark) {
   torso(a);
-  for (const s of sides) leg(a,s,mark);
-  leftHand(a);
-  rightHand(a);
+  for (const s of sides) leg(a, s, mark);
+  for (const tag of ['L', 'R']) await arm(a, tag);
 }

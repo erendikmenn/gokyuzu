@@ -35,7 +35,22 @@ function project(a, name, image, density, mirror = false) {
   }
 }
 
+// The arms come from the shared kit in a material of their own ('crew'). Here they are cut from the same cloth as the rest.
+function sameCloth(a) {
+  for (const node of a.nodes.values()) {
+    const from = node.groups.get('crew');
+    if (!from) continue;
+    if (!node.groups.has('cloth')) node.groups.set('cloth', { p: [], n: [], c: [], uv: [], i: [] });
+    const to = node.groups.get('cloth'), start = to.p.length / 3;
+    for (const k of ['p', 'n', 'c']) for (const v of from[k]) to[k].push(v);
+    for (const v of from.i) to.i.push(start + v);
+    node.groups.delete('crew');
+  }
+  a.materials.delete('crew');
+}
+
 export async function finishInterior(a) {
+  sameCloth(a);
   const period = Math.PI / 128;
   const enamel = await swatch(256, (x, y, rnd) => {
     const fleck = 34 * (rnd() + rnd() + rnd());
