@@ -138,8 +138,8 @@ async function flight(browser, page) {
     const y = events.find((e) => e.name === 'first-minute' && e.args?.data?.startTime !== undefined);
     if (y) for (const f of x.late) { const b = y.ts + (f.t - y.args.data.startTime) * 1000; f.own = functionsIn(profile, b - f.dt * 1000, b); }
   }
-  const sum = { load: +load.toFixed(1), card: r.card, frames: F.length, fps: +(F.length / F.reduce((a, f) => a + f.dt, 0) * 1000).toFixed(1), over34: over(34), over50: over(50), over100: over(100), longest: Math.max(0, ...F.map((f) => f.dt)) };
-  return { ...sum, ...x, m0: r.m0, prewarm: r.prewarm };
+  const sum = { load: +load.toFixed(1), card: r.card, frames: F.length, fps: +(F.length / F.reduce((a, f) => a + f.dt, 0) * 1000).toFixed(1), over25: over(25), over34: over(34), over50: over(50), over100: over(100), longest: Math.max(0, ...F.map((f) => f.dt)) };
+  return { ...sum, ...x, m0: r.m0, prewarm: r.prewarm, times: F.filter((f) => f.dt > 16).map((f) => [Math.round(f.t - r.m0), f.dt, f.cpu]) };
 }
 
 function print(name, r) {
