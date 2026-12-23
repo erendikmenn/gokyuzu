@@ -832,7 +832,8 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     return performance.now() - t0;
   };
   time(true); time(false);
-  const a = Math.min(time(true), time(true)), b = Math.min(time(false), time(false));
+  let a = Infinity, b = Infinity;   // (in turns, the quietest of six: what else runs on the machine hits both)
+  for (let k = 0; k < 6; k++) { a = Math.min(a, time(true)); b = Math.min(b, time(false)); }
   check('Cost: 1500 assisted frames take < 2× the plain model (no per-frame allocation, a few trig calls per sub-step)', a < b * 2, `${a.toFixed(0)} ms vs ${b.toFixed(0)} ms`);
 }
 

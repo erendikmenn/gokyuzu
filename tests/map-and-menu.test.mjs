@@ -98,7 +98,7 @@ if (part === 'panel') {   // ---- the big map open in flight: distance and time 
   done(`"${before}" became "${shown} NM" after three minutes`);
 }
 if (part === 'tile') {   // ---- a tile of the big map that failed comes without a movement of the map; one that is not there is asked for once
-  const { seconds, noMemory } = await import('./small-world.mjs'); page();   // (its clock runs 40 times as fast)
+  const { seconds, noMemory } = await import('./small-world.mjs'); page();   // (with a clock of its own)
   let answer = null;
   globalThis.fetch = async (u) => { const a = answer(String(u).split('?')[0]); if (a instanceof Error) throw a; return a; };
   const { createDetailTiles } = await use('ui/map-tiles.js'), { terrainKey: KEY } = await use('world-sf/terrain-address.js'), R = 131072, nodes = new Map(), s = 0.12, W = 1200, H = 700;

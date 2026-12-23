@@ -1,6 +1,6 @@
 // Streamed files that fail in flight come back (core/assets.js retryIn and the layers of src/world-sf that use it): a lost
 // connection for as long as it lasts, a moment without memory twice more, a file that is not there never. The real layers on
-// a made-up server, with a clock 40 times faster (tests/small-world.mjs).
+// a made-up server, with a clock of their own (tests/small-world.mjs).
 //   node tests/world-retry.test.mjs [layer]     (without a layer: every one, each in its own process, at the same time)
 import * as THREE from 'three';
 import { gzipSync } from 'node:zlib';

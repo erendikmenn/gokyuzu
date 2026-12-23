@@ -1,13 +1,27 @@
 // A small world for tests of the streaming code: the real src/world-sf modules in Node, with a made-up server (`net`), a card
-// that does nothing and a clock that runs `SPEED` times faster (performance.now, setTimeout), so waits of 3 to 60 s fit a test.
+// that does nothing and a clock of its own (performance.now, setTimeout): it moves when the test lets it (`seconds`), so waits of 3 to
+// 60 s take no time and come out the same on a busy machine.
 import * as THREE from 'three';
+import { inflateSync, gunzipSync } from 'node:zlib';
 
-export const SPEED = 40;
-const realNow = performance.now.bind(performance), realTimeout = globalThis.setTimeout, t0 = realNow();
-performance.now = () => t0 + (realNow() - t0) * SPEED;
-globalThis.setTimeout = (f, ms = 0, ...a) => realTimeout(f, ms / SPEED, ...a);
-/** Wait `s` seconds of the fast clock. */
-export const seconds = (s) => new Promise((r) => realTimeout(r, s * 1000 / SPEED));
+const realTimeout = globalThis.setTimeout;
+let now = performance.now(), timers = [], order = 0, driven = 0;
+performance.now = () => now;
+globalThis.setTimeout = (f, ms = 0, ...a) => { timers.push({ id: ++order, at: now + Math.max(0, +ms || 0), run: () => f(...a) }); return order; };
+globalThis.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
+/** Everything that is ready to go on goes on (answers, decoded files: nothing here waits for another thread). */
+const settle = async () => { for (let k = 0; k < 25; k++) await new Promise(setImmediate); };
+/** The next timer up to `end` runs; false: there is none. */
+const next = (end) => { let t = null; for (const o of timers) if (o.at <= end && (!t || o.at < t.at)) t = o; if (!t) return false; timers.splice(timers.indexOf(t), 1); now = Math.max(now, t.at); t.run(); return true; };
+/** `s` seconds of the clock. */
+export async function seconds(s) {
+  const end = now + s * 1000; driven++;
+  do await settle(); while (next(end));
+  now = end; driven--;
+}
+// (while the test waits for something else, a world being made for one, the clock goes on from timer to timer)
+(async () => { for (;;) { await settle(); if (driven || !next(Infinity)) await new Promise((r) => realTimeout(r, 1)); } })();
+globalThis.DecompressionStream = class { constructor(kind) { const parts = []; return new TransformStream({ transform: (c) => { parts.push(c); }, flush: (o) => o.enqueue(new Uint8Array((kind === 'gzip' ? gunzipSync : inflateSync)(Buffer.concat(parts)))) }); } };
 
 globalThis.location ??= { search: '?terrainbatch=0', origin: 'http://localhost', pathname: '/', href: 'http://localhost/' };
 /** down: the connection is lost. files: end of the path → its content or (url) → content; a content that is an Error is
@@ -16,7 +30,7 @@ export const net = { down: false, log: [], files: new Map(), delay: 0, asked: (p
 globalThis.fetch = async (url) => {
   const u = String(url).split('?')[0];
   net.log.push(u);
-  await new Promise((r) => realTimeout(r, net.delay / SPEED));
+  await new Promise((r) => (net.delay ? setTimeout(r, net.delay) : setImmediate(r)));
   if (net.down) throw new TypeError('Failed to fetch');
   for (const [end, v] of net.files) {
     if (!u.endsWith(end)) continue;
@@ -32,7 +46,7 @@ globalThis.OffscreenCanvas = class {
   constructor(w, h) { this.width = w; this.height = h; }
   getContext() { return { drawImage() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }; }
 };
-globalThis.Image = class { set src(v) { this.width = this.height = 8; realTimeout(() => this.onload && this.onload(), 0); } };
+globalThis.Image = class { set src(v) { this.width = this.height = 8; setImmediate(() => this.onload && this.onload()); } };
 
 /** City: one 2 km cell, tiles on every level (l0: 16 of 500 m), each one building. */
 export function cityFiles() {

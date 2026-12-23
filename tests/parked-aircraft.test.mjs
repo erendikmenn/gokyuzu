@@ -17,7 +17,9 @@ let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `: ${info}` : ''}`); };
 const lib = new THREE.Group();   // in place of props.glb: a box for every kind
 for (const n of ['airliner_narrow', 'airliner_wide', 'fighter_f16', 'fighter_f22', 'heli_uh60']) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()); m.name = n; lib.add(m); }
-const meta = JSON.parse(fs.readFileSync(new URL('../assets/ist/airports/ltfj.json', import.meta.url))), [ox, oz] = meta.origin;
+const field = new URL('../assets/ist/airports/ltfj.json', import.meta.url);
+if (!fs.existsSync(field)) { console.log('SKIP parked aircraft: no airports in assets/'); process.exit(0); }
+const meta = JSON.parse(fs.readFileSync(field)), [ox, oz] = meta.origin;
 let rise = 0;   // what the exact heights add to the coarse ones, different at every aircraft
 const height = (x, z) => 95 + x / 5000 + rise * Math.sin(x / 150 + z / 90), terrain = { getHeight: height };
 const ctx = { terrain, quality: { id: 'high', deviceClass: 'desktop' }, assets: 'http://localhost/assets/ist/', map: { id: 'ist', assets: 'http://localhost/assets/ist/' }, packs: {},
