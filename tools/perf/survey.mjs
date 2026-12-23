@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// Survey of many conditions (card, size, pixel ratio, preset, place, weather, aircraft, camera) from a plan, the same on macOS and Windows.
+// Every condition is written to disk at once as one JSON line and is skipped when the plan is started again, so a cut costs one condition.
+//   node tools/perf/survey.mjs --plan <plan.json> --out <results.jsonl> [--shots <dir>] [--only <regexp>] [--again]
+// plan: { base, browser: { channel, headed, flags: [] , profile: <dir> }, gpu: 'default' | 'high' | 'low', label, pages: [ page ] }
+// page: { id, map, spawn, aircraft, quality ('auto': the game's own choice), w, h, dpr, pr (pins the pixel ratio), extra: '&night=1', cpu, touch, poses: [ pose ] }
+// pose: { id, x, z, hdg, agl | alt (none: on the ground), v (m/s), cam, ms, burst (frames), gpu (ms), shot }
+// Per condition: the aircraft flies straight along the same line (its model's step is replaced, everything else is the game), and
+//   play   frames as they are drawn in play (the game's pacing, vertical sync): rate, percentiles, slow frames with their causes, processor share per process
+//   gpu    card time per frame from timer queries, in a window of its own (compare it only between versions with the same draw calls)
+//   burst  frames driven by hand at 1/60 s, flushed one by one as presenting does, then the card is waited for: ms per frame without any limit
+// Windows: waits while somebody uses the computer or the screen is locked, on battery, and around minute 0 / 30 (side.jsonl from win/side.ps1).
+import { chromium, webkit } from 'playwright';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { newSilentPage } from '../qa/silent-page.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), WIN = process.platform === 'win32';
+const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; }, flag = (n) => process.argv.includes(n);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), r2 = (x) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 100) / 100);
+const plan = JSON.parse(fs.readFileSync(arg('--plan'), 'utf8')), out = path.resolve(arg('--out')), shots = path.resolve(arg('--shots', path.join(path.dirname(out), 'resim')));
+const only = arg('--only') ? new RegExp(arg('--only')) : null, sideFile = arg('--side', WIN ? path.join(here, '..', '..', '..', 'side.jsonl') : '');
+fs.mkdirSync(path.dirname(out), { recursive: true }); fs.mkdirSync(shots, { recursive: true });
+const done = new Set(flag('--again') || !fs.existsSync(out) ? [] : fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => { try { const d = JSON.parse(l); return d.failed ? '' : d.key; } catch { return ''; } }));
+const PROBE = fs.readFileSync(path.join(here, 'probe.js'), 'utf8');
+
+// ------------------------------------------------------------------------------------------------ is the computer free?
+const side = (n = 1) => { try { const fd = fs.openSync(sideFile, 'r'), size = fs.fstatSync(fd).size, len = Math.min(size, 1500 * n), b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, size - len); fs.closeSync(fd);
+  return b.toString('utf8').split('\n').map((l) => { try { return JSON.parse(l.replace(/^\uFEFF/, '')); } catch { return null; } }).filter(Boolean).slice(-n); } catch { return []; } };
+async function free(minIdle = 45) {   // returns once nobody is at the computer, it is unlocked and on mains
+  if (!sideFile) return; let told = '';
+  for (;;) {
+    const s = side()[0], old = !s || Date.now() - s.t > 30000, why = old ? 'no sensor data' : s.locked ? 'screen locked' : s.mains === false ? 'on battery' : s.idle < minIdle ? 'somebody uses the computer' : '';
+    if (!why) return; if (why !== told) { console.log(new Date().toLocaleTimeString('sv'), 'waiting:', why); told = why; } await sleep(5000);
+    if (why.startsWith('somebody')) minIdle = 180;
+  }
+}
+async function clear(ms) {   // the owner's scheduled job runs for some seconds at minute 0 and 30
+  if (!WIN) return; const n = new Date(), into = (n.getMinutes() % 30) * 60000 + n.getSeconds() * 1000; if (into < 25000) await sleep(25000 - into); else if (into + ms > 1799000) await sleep(1800000 - into + 25000);
+}
+const smi = () => { if (!WIN || plan.gpu === 'low') return null; try { const v = execFileSync('nvidia-smi', ['--query-gpu=temperature.gpu,clocks.gr,power.draw,memory.used,utilization.gpu,pstate', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 5000 }).toString().trim().split(', '); return { temp: +v[0], mhz: +v[1], watt: +v[2], memMB: +v[3], busy: +v[4], pstate: v[5] }; } catch { return null; } };
+const macGpu = () => { try { const t = execFileSync('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator']).toString(); return +(/"Device Utilization %"=(\d+)/.exec(t) || [])[1]; } catch { return null; } };
+
+// ------------------------------------------------------------------------------------------------ browser
+async function open(pg) {
+  const b = { headed: WIN, channel: WIN ? 'chrome' : 'chromium', flags: [], ...plan.browser, ...pg.browser }, engine = b.channel === 'webkit' ? webkit : chromium;
+  const flags = engine === webkit ? [] : ['--mute-audio', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', '--hide-crash-restore-bubble', ...(WIN ? [] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']),
+    ...(plan.gpu === 'high' ? ['--force_high_performance_gpu'] : plan.gpu === 'low' ? ['--force_low_power_gpu'] : []), ...b.flags];
+  const o = { headless: !b.headed, args: flags, viewport: pg.window ? null : { width: pg.w, height: pg.h }, ...(pg.window ? {} : { deviceScaleFactor: pg.dpr || 1 }), ignoreHTTPSErrors: true, ...(pg.touch ? { hasTouch: true, isMobile: true, userAgent: pg.ua } : {}), ...(b.channel === 'chromium' || engine === webkit ? {} : { channel: b.channel }) };
+  const dir = path.resolve(b.profile || path.join(os.tmpdir(), 'gokyuzu-survey', `${b.channel}-${plan.gpu || 'default'}`)); fs.mkdirSync(dir, { recursive: true });
+  const ctx = await engine.launchPersistentContext(dir, o), page = await newSilentPage(ctx);
+  for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
+  const cdp = engine === webkit ? null : await ctx.newCDPSession(page), br = ctx.browser(), root = br && cdp ? await br.newBrowserCDPSession().catch(() => null) : null;
+  if (b.headed && cdp) try { const { windowId } = await cdp.send('Browser.getWindowForTarget'); await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: pg.window || 'fullscreen' } }); await sleep(600); } catch (e) { console.log('window:', e.message); }
+  if (pg.cpu > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: pg.cpu });
+  const log = { errors: [], http: [] };
+  page.on('console', (m) => { if (m.type() === 'error' && log.errors.length < 20) log.errors.push(m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => log.errors.push(`[pageerror] ${e.message}`.slice(0, 300)));
+  page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+  await page.addInitScript(({ probe, keep }) => {
+    window.__PERF_CFG = { gl: 'light', clock: 'real', heap: true }; performance.setResourceTimingBufferSize?.(30000);
+    try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...(keep ? JSON.parse(localStorage.getItem(k) || '{}') : {}), tutorial: false, muted: true, radio: 'off' })); localStorage.removeItem('gokyuzu.gpuCap'); } catch { /* */ }
+    (0, eval)(probe);
+  }, { probe: PROBE, keep: false });
+  return { ctx, page, cdp, root, log };
+}
+const cpuTimes = async (root) => { if (!root) return null; const { processInfo } = await root.send('SystemInfo.getProcessInfo'), o = {}; for (const p of processInfo) { const k = p.type === 'browser' ? 'browser' : p.type === 'GPU' || p.type === 'gpu-process' ? 'gpu' : p.type === 'renderer' ? 'page' : 'other'; o[k] = (o[k] || 0) + p.cpuTime; } return o; };
+
+// ------------------------------------------------------------------------------------------------ inside the page
+function inPage() {
+  const g = window.__game, P = window.__perf, r = g.renderer, gl = r.getContext(), S = (window.__sv = {}), now = P.realNow;
+  P.attach({ gpu: false, subs: true });
+  const fl0 = () => { const f = g.flight; if (!f.__step) f.__step = f.step; return f; };
+  S.go = (p) => {   // stand at the start of the line; the world streams, nothing moves
+    const rad = p.hdg * Math.PI / 180, w = g.world, gh = (x, z) => Math.max(0, w.getGroundHeight(x, z) || 0), air = p.agl != null || p.alt != null, f = fl0(); f.step = f.__step;
+    g.paused = false; f.reset({ x: p.x, z: p.z, heading: rad, altitude: air ? (p.alt != null ? p.alt : p.agl + gh(p.x, p.z)) : undefined, speed: air ? g.def.spec.spawnSpeed : undefined }, w);
+    const y0 = f.position.y, q = f.quaternion.clone(); let s = 0, y = y0; S.v = 0;
+    f.step = (dt) => {
+      s += S.v * dt; const x = p.x + Math.sin(rad) * s, z = p.z - Math.cos(rad) * s;
+      if (air) { const ty = p.alt != null ? p.alt : p.agl + Math.max(gh(x, z), gh(x + Math.sin(rad) * 400, z - Math.cos(rad) * 400)); y = S.v ? y + Math.max(-30 * dt, Math.min(30 * dt, (ty - y) * Math.min(1, dt))) : ty; } else y = y0 + gh(x, z) - gh(p.x, p.z);
+      f.position.set(x, y, z); f.quaternion.copy(q); f.velocity?.set(Math.sin(rad) * S.v, 0, -Math.cos(rad) * S.v);
+    };
+    const cr = g.cameraRig; cr.setMode(p.cam || 'chase'); cr.reset?.(); if (p.cam === 'cockpit' && g.loadCockpit) { const l = g.loadCockpit; g.loadCockpit = null; l(); } P.wrapPerAircraft?.();
+  };
+  S.quiet = () => { const w = g.world, t = w.terrain.stats || {}, c = ((w.layers || []).find((l) => l.object?.name === 'city') || {}).stats || {}, m = r.info.memory; return { busy: (t.inflight || 0) + (t.pending || 0) + (c.queued || 0) + (c.active || 0), sig: [t.loaded, t.textures, c.loaded, m.textures, m.geometries].join() }; };
+  const cause = (f, long) => { const c = []; if (f.linkCount) c.push(`link ${f.linkCount}`); if (f.compileMs > 4) c.push(`compile ${f.compileMs.toFixed(0)} ms`); if (f.upBytes > 1.5e6) c.push(`upload ${(f.upBytes / 1048576).toFixed(1)} MB in ${Object.values(f.up).reduce((a, b) => a + b, 0).toFixed(0)} ms`);
+    if (f.heapDelta < -4e6) c.push(`collection ${(-f.heapDelta / 1048576).toFixed(0)} MB`); const s = Object.entries(f.sub).filter(([k, v]) => v > 5 && k !== 'world').sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v.toFixed(0)}`); if (s.length) c.push(s.join(' + '));
+    const o = long.filter((l) => l.t + l.ms > f.t - f.dt && l.t < f.t).reduce((a, l) => a + l.ms, 0); if (o - f.cpu > 10) c.push(`task ${(o - f.cpu).toFixed(0)}`); return c.join(', ') || (f.cpu > 15 ? `script ${f.cpu.toFixed(0)}` : 'waiting for the card or the system'); };
+  S.stats = (from, to) => {   // the drawn frames between two times
+    const F = P.frames.filter((f) => f.t >= from && f.t <= to), D = []; let last = null; for (const f of F) { if (!f.drawn) continue; if (last !== null) D.push(Object.assign(f, { gap: f.t - last })); last = f.t; }
+    const s = D.map((f) => f.gap).sort((a, b) => a - b), n = s.length, q = (k) => (n ? s[Math.min(n - 1, Math.ceil(k * n) - 1)] : null), avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), low = (k) => { const m = Math.max(1, Math.round(n * k)); return n ? 1000 / avg(s.slice(-m)) : null; };
+    const sub = {}; for (const f of F) for (const [k, v] of Object.entries(f.sub)) sub[k] = (sub[k] || 0) + v; for (const k in sub) sub[k] = +(sub[k] / Math.max(1, n)).toFixed(2);
+    const long = P.longTasks, slow = D.filter((f) => f.gap > 33.4).sort((a, b) => b.gap - a.gap), by = {}; for (const f of slow) { const k = cause(f, long).replace(/[\d.]+/g, '#'); by[k] = (by[k] || 0) + 1; }
+    return { frames: n, secs: (to - from) / 1000, fps: n ? 1000 / avg(s) : 0, low1: low(0.01), low01: n >= 700 ? low(0.001) : null, p50: q(.5), p95: q(.95), p99: q(.99), p999: n >= 700 ? q(.999) : null, max: q(1), over33: s.filter((x) => x > 33.4).length, over50: s.filter((x) => x > 50).length, over100: s.filter((x) => x > 100).length,
+      cpu: avg(D.map((f) => f.cpu)), cpu95: D.map((f) => f.cpu).sort((a, b) => a - b)[Math.floor(n * .95)] ?? null, sub, draws: avg(D.map((f) => f.draws)), drawsShadow: avg(D.map((f) => f.drawsShadow)), ktris: avg(D.map((f) => f.tris)) / 1000, upMBs: F.reduce((a, f) => a + f.upBytes, 0) / 1048576 / ((to - from) / 1000), links: F.reduce((a, f) => a + f.linkCount, 0),
+      allocMBs: F.reduce((a, f) => a + Math.max(0, f.heapDelta || 0), 0) / 1048576 / ((to - from) / 1000), slow: slow.slice(0, 10).map((f) => [+(f.t - from).toFixed(0), +f.gap.toFixed(0), +f.cpu.toFixed(0), cause(f, long)]), why: by };
+  };
+  S.gpu = async (ms) => {   // card time: every top-level render() in a query, the shadow pass apart
+    const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!tq) return null; const R = r.render, sm = r.shadowMap, SR = sm.render, pend = [], cur = { q: null, k: '' }; let depth = 0, fr = null; const frames = [];
+    const end = () => { if (cur.q) { gl.endQuery(tq.TIME_ELAPSED_EXT); pend.push([cur.q, fr, cur.k]); cur.q = null; } }, begin = (k) => { end(); cur.q = gl.createQuery(); cur.k = k; gl.beginQuery(tq.TIME_ELAPSED_EXT, cur.q); };
+    r.render = function (...a) { if (depth++ === 0) { const c = P.cur; if (!fr || fr.of !== c) frames.push((fr = { of: c, main: 0, shadow: 0, n: 0 })); begin('main'); } try { return R.apply(this, a); } finally { if (--depth === 0) end(); } };
+    sm.render = function (...a) { if (depth) begin('shadow'); try { return SR.apply(this, a); } finally { if (depth) begin('main'); } };
+    const poll = () => { const bad = gl.getParameter(tq.GPU_DISJOINT_EXT); while (pend.length && gl.getQueryParameter(pend[0][0], gl.QUERY_RESULT_AVAILABLE)) { const [q, f, k] = pend.shift(); f[k] += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; f.n++; if (bad) f.bad = true; gl.deleteQuery(q); } };
+    const t0 = now(); while (now() - t0 < ms) { await new Promise((k) => setTimeout(k, 30)); poll(); } r.render = R; sm.render = SR; for (let i = 0; i < 40 && pend.length; i++) { await new Promise((k) => setTimeout(k, 25)); poll(); }
+    const ok = frames.slice(3).filter((f) => f.n && !f.bad), sum = ok.map((f) => f.main + f.shadow).sort((a, b) => a - b), n = sum.length, av = (k) => ok.reduce((a, f) => a + f[k], 0) / Math.max(1, n); return n ? { ms: av('main') + av('shadow'), p50: sum[n >> 1], p95: sum[Math.floor(n * .95)], shadow: av('shadow'), frames: n } : null;
+  };
+  S.burst = async (n, rounds = 3) => {   // the game's own frame callback by hand: no vertical sync, no pacing
+    const real = window.requestAnimationFrame, px = new Uint8Array(4), wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; let cbs = [], at = 0, js = 0;
+    await new Promise((k) => real((ts) => { at = ts; k(); })); window.requestAnimationFrame = (f) => { cbs.push(f); return 1; }; await new Promise((k) => setTimeout(k, 120)); const T = [], J = [];
+    const run = (k) => { for (let i = 0; i < k; i++) { at += 1000 / 60; const c = cbs; cbs = []; const a = now(); for (const f of c) f(at); js += now() - a; gl.flush(); } wait(); };
+    if (cbs.length) { run(6); for (let i = 0; i < rounds; i++) { js = 0; const t = now(); run(n); T.push((now() - t) / n); J.push(js / n); await new Promise((k) => setTimeout(k, 30)); } }
+    // (a fast card runs ahead of the clock: play goes on only once real time has caught up, or the game would see a negative step and its blends overshoot)
+    await new Promise((k) => setTimeout(k, Math.max(0, at - now()) + 40)); window.requestAnimationFrame = real; for (const f of cbs) real(f); return T.length ? { ms: Math.min(...T), all: T, js: Math.min(...J) } : null;
+  };
+  S.facts = () => { const d = gl.getExtension('WEBGL_debug_renderer_info'), a = gl.getContextAttributes(), q = g.quality, m = g.gpu?.meter; return { adapter: gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER), quality: q.id, cls: q.deviceClass, aa: a.antialias, samples: gl.getParameter(gl.SAMPLES), size: [gl.drawingBufferWidth, gl.drawingBufferHeight], pr: r.getPixelRatio(), lighter: !!g.lighter, locked30: !!g.pacing?.locked30, cap: g.pacing?.cap, vsync: g.pacing?.vsync,
+    programs: r.info.programs?.length, textures: r.info.memory.textures, geometries: r.info.memory.geometries, meterMB: m?.snapshot?.() || (m ? { gpu: Math.round(m.bytes / 1048576) } : null), heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, bptc: !!gl.getExtension('EXT_texture_compression_bptc'), parallel: !!gl.getExtension('KHR_parallel_shader_compile'), multi: !!gl.getExtension('WEBGL_multi_draw'), build: g.build?.commit, lost: gl.isContextLost(), isolated: !!window.crossOriginIsolated }; };
+}
+const round = (o) => (typeof o === 'number' ? r2(o) : Array.isArray(o) ? o.map(round) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)])) : o);
+
+// ------------------------------------------------------------------------------------------------ the plan
+const write = (o) => fs.appendFileSync(out, JSON.stringify(o) + '\n'); let failedInRow = 0;
+for (const pg of plan.pages) {
+  const poses = pg.poses.filter((p) => !done.has(`${pg.id}/${p.id}`) && (!only || only.test(`${pg.id}/${p.id}`))); if (!poses.length) continue;
+  await free(); const t0 = Date.now(); let o = null;
+  const base = { label: plan.label, gpu: plan.gpu || 'default', host: WIN ? 'windows' : 'macmini', page: pg.id, map: pg.map, aircraft: pg.aircraft, want: pg.quality, w: pg.w, h: pg.h, dpr: pg.dpr || 1, pin: pg.pr || null, extra: pg.extra || '', cpuX: pg.cpu || 1 };
+  try {
+    o = await open(pg); const { page, root, log } = o, q = new URLSearchParams({ aircraft: pg.aircraft, spawn: pg.spawn, map: pg.map, telemetry: '0' }); if (pg.quality && pg.quality !== 'auto') q.set('quality', pg.quality); if (pg.pr) q.set('pr', pg.pr);
+    const tl = Date.now(); await page.goto(`${plan.base}${pg.page || 'index.html'}?${q}${pg.extra || ''}`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__game?.readyAt && window.__game.flight, null, { timeout: pg.timeout || 180000, polling: 100 }); const loadMs = Date.now() - tl;
+    const readyAt = await page.evaluate(() => window.__game.readyAt); await page.waitForFunction(() => !window.__game.standIn && !window.__game.upgrade, null, { timeout: 60000, polling: 200 }).catch(() => {}); await page.evaluate(inPage);
+    const load = await page.evaluate((rd) => { const e = performance.getEntriesByType('resource'), b = e.filter((x) => x.responseEnd <= rd); return { readyMs: Math.round(rd), requests: b.length, MB: +(b.reduce((a, x) => a + (x.transferSize || x.encodedBodySize || 0), 0) / 1048576).toFixed(1), links: window.__perf.links.filter((l) => l.t <= rd).length, compileMs: Math.round(window.__perf.frames.filter((f) => f.t <= rd).reduce((a, f) => a + f.compileMs, 0)) }; }, readyAt);
+    for (const p of poses) {
+      const key = `${pg.id}/${p.id}`, ts = Date.now(); await page.evaluate((x) => window.__sv.go(x), p); await sleep(1200); await page.evaluate((x) => window.__sv.go(x), p);
+      let quiet = Date.now(), sig = ''; const max = p.settle || pg.settle || 30000, min = p.min || 3500; while (Date.now() - ts < max) { const s = await page.evaluate(() => window.__sv.quiet()); if (s.busy || s.sig !== sig) { sig = s.sig; quiet = Date.now(); } if (Date.now() - ts > min && Date.now() - quiet > 1200) break; await sleep(250); }
+      const settled = Date.now() - ts, ms = p.ms || 8000, v = p.v ?? (p.agl != null || p.alt != null ? 130 : 8); await clear(ms + (p.gpu || 0) + 6000);
+      await page.evaluate((x) => { window.__sv.v = x; }, v); await sleep(700);
+      const c0 = await cpuTimes(root), a = await page.evaluate(() => window.__perf.realNow()), w0 = Date.now(); await sleep(ms / 2); const card = smi() || (WIN ? null : { busy: macGpu() }); await sleep(ms / 2 - (Date.now() - w0 - ms / 2));
+      const b = await page.evaluate(() => window.__perf.realNow()), c1 = await cpuTimes(root), play = await page.evaluate(([a, b]) => window.__sv.stats(a, b), [a, b]), secs = (b - a) / 1000, facts = await page.evaluate(() => window.__sv.facts());
+      const cores = c0 && c1 ? Object.fromEntries(Object.keys(c1).map((k) => [k, (c1[k] - (c0[k] || 0)) / secs])) : null, S = side(6).filter((x) => x.t > w0 - 1000), user = S.some((x) => x.idle < 5);
+      const gpu = p.gpu === 0 ? null : await page.evaluate((m) => window.__sv.gpu(m), p.gpu || 2200), burst = p.burst === 0 ? null : await page.evaluate((n) => window.__sv.burst(n), p.burst || 60);
+      if (p.shot !== false) await page.screenshot({ path: path.join(shots, `${(plan.label ? plan.label + '-' : '') + key.replace(/\W+/g, '-')}.jpg`), type: 'jpeg', quality: 82, timeout: 20000 }).catch((e) => log.errors.push(`screenshot: ${e.message.slice(0, 80)}`));
+      write({ key, ...base, pose: p.id, cam: p.cam || 'chase', at: new Date().toISOString(), settled, load, loadMs, ...round({ play, gpuMs: gpu, burst, cores, card, facts }), side: S.at(-1) || null, user, errors: log.errors.splice(0), http: log.http.splice(0) });
+      console.log(new Date().toLocaleTimeString('sv'), key.padEnd(34), `${play.fps.toFixed(0)} fps  1% ${play.low1?.toFixed(0)}  p99 ${play.p99?.toFixed(1)}  >50 ${play.over50}  js ${play.cpu?.toFixed(1)}  gpu ${gpu ? gpu.ms.toFixed(1) : '-'}  burst ${burst ? burst.ms.toFixed(1) : '-'}  ${Math.round(play.draws)} draws ${(play.ktris / 1000).toFixed(2)} M  pr ${facts.pr}${user ? '  USER' : ''}`);
+      if (user) break;
+    }
+    failedInRow = 0;
+  } catch (e) { write({ key: `${pg.id}/-`, ...base, at: new Date().toISOString(), failed: String(e.message || e).slice(0, 400), errors: o?.log.errors.slice(0, 8), http: o?.log.http.slice(0, 8) }); console.log('FAILED', pg.id, String(e.message || e).slice(0, 200)); if (++failedInRow > 4) { console.log('five failures in a row: stopped'); process.exitCode = 1; break; } }
+  if (o) await Promise.race([o.ctx.close().catch(() => {}), sleep(10000)]); void t0;
+}
+console.log('done'); process.exit(process.exitCode || 0);
