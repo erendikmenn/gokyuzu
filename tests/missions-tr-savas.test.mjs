@@ -1,6 +1,6 @@
 // Air combat of the Türkiye missions (src/missions/systems/combat/): hundreds of engagements against the pilots of each level.
 // The player is a script with a person's hands: it steers at the pointer, sees things late, pulls less than the aircraft can; it
-// shares no code with the pilots it meets. Prints the win rates. (How hard it is with the real F-16: missions-tr-savas-zorluk.)
+// shares no code with the pilots it meets. Prints the win rates. (How hard it is with the real F-16: missions-tr-savas-ucus --part zorluk.)
 //   kural   the rules by themselves: what a lock does to a will, what the referee counts      tek   one against one, the referee's rule
 //   ege     the Aegean dogfight against each level                                             gorev every mission, start to end, on many days
 // Run: node tests/missions-tr-savas.test.mjs [--n 100] [--part kural|tek|ege|gorev]   (the parts do not need each other)
