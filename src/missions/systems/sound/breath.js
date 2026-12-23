@@ -37,7 +37,7 @@ export function createBreath(random = Math.random, takes = 3) {
       if (strain) {
         if (out) {                                          // the held breath bursts out …
           out = false;
-          if (g < STRAIN_OFF) { strain = false; next = 0.55; return breath('work_out', 1, 1.05); }
+          if (g < STRAIN_OFF) { strain = false; next = 0.95; return breath('work_out', 1, 1.05); }
           next = 0.3; return breath('hard_out', 1, 1);
         }
         out = true; next = 0.45 + HOLD * (0.9 + 0.2 * random());                                                    // … and the next one is held
