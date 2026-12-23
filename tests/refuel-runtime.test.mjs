@@ -13,8 +13,10 @@ const node = () => new Proxy(function () {}, {
 globalThis.document = { createElement: node, head: node(), documentElement: node(), querySelector: () => null, querySelectorAll: () => [] };
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
 
-const { createRefuel } = await import('../src/refuel/runtime.js');
-const { createRefusals, whyNone } = await import('../src/refuel/refusals.js');
+const { createRefuel, tens, kmBucket } = await import('../src/refuel/runtime.js');
+const { RECEIVERS, askedInVain, createRefusals, whyNone } = await import('../src/refuel/refusals.js');
+const { receiverFor } = await import('../src/refuel/receivers.js');
+const { AIRCRAFT } = await import('../src/aircraft/registry.js');
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
 const { tasFromCas } = await import('../src/flight/fixedwing-atmosphere.js');
 const KT = 0.514444, DT = 1 / 60, read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
@@ -166,16 +168,27 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   const put = (g, at, inp) => { g.m.reset({ x: 0, z: 0, heading: 0, ...at }, g.world, {}); for (let i = 0; i < 30; i++) g.m.step(DT, { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 1, ...inp }, g.world); };
   g = await game(); put(g, { altitude: 60, speed: 150 }, { throttle: 0.6, brake: 0 }); assert.ok(!g.m.onGround && g.m.agl < 80, `${g.m.agl} m`); g.r.toggle(); g.r.toggle(); assert.equal(why(g), 'low', 'too low, once');
   put(g, {}); assert.ok(g.m.onGround); g.r.toggle(); assert.equal(why(g), 'low,ground');
-  for (const [k, v] of [['mission', { id: 'x' }], ['duel', {}], ['ffc', { tracked: 'x' }]]) {
-    g = await game(); g.state[k] = v; g.r.toggle(); g.r.toggle(); assert.equal(why(g), 'mission', k); g.state[k] = null; await g.call(); assert.equal(only(g, 'start').length, 1, `after the ${k}`);
-  }
-  g = await game(); g.state.paused = true; g.state.mission = { id: 'x' }; g.r.toggle(); assert.equal(g.sent.length, 0, 'paused: the key means nothing');
+  g = await game(); g.state.ffc = { tracked: 'x' }; g.r.toggle(); g.r.toggle(); assert.equal(why(g), 'mission'); g.state.ffc = null; await g.call(); assert.equal(only(g, 'start').length, 1, 'after the challenge');
+  g = await game(); g.r.toggle(); g.state.ffc = { tracked: 'x' }; await new Promise((ok) => setTimeout(ok, 20)); assert.ok(why(g) === 'mission' && !g.r.trip, 'followed one while the tanker was loaded');
+  for (const key of ['paused', 'helpVisible']) { g = await game('nf5'); g.state[key] = true; g.r.toggle(); assert.equal(g.sent.length, 0, `${key}: the key means nothing`); }
+  g = await game('nf5'); g.m.crashed = true; g.r.toggle(); assert.equal(g.sent.length, 0, 'after a crash too');
   g = await game('f16', { loader: { get loadGLTF() { throw new Error('offline'); } } }); const warn = console.warn; console.warn = () => {}; g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20)); console.warn = warn;
   assert.equal(why(g), 'load'); assert.ok(/yüklenemedi/.test(g.said.at(-1)));
-  g = await game('nf5'); g.r.toggle(); g.state.mission = { id: 'x' }; g.r.toggle(); assert.deepEqual(g.sent, [{ st: 'no', ac: 'nf5', why: 'ac' }]);
-  // where nothing is loaded (main.js)
-  const def = (category) => ({ def: { spec: { category } } });
-  assert.deepEqual([whyNone(def('airliner')), whyNone({ ...def('helicopter'), mission: {} }), whyNone({ ...def('fighter'), mission: {} }), whyNone({ ...def('fighter'), duel: {} }), whyNone(def('fighter'))], ['ac', 'ac', 'mission', 'mission', 'load']);
+  g = await game('nf5'); g.r.toggle(); g.r.toggle(); assert.deepEqual(g.sent, [{ st: 'no', ac: 'nf5', why: 'ac' }]);
+  // two contacts: what both gave
+  g = await game('f16', { fuel: 0.3 }); await g.call(); const until = (f) => { for (let t = 0; t < 420 && g.r.trip && !f(); t += DT) g.frame(); assert.ok(g.r.trip && f()); }, had = () => g.r.trip.transfer.delivered / g.r.trip.transfer.capacity;
+  until(() => had() > 0.12); g.r.trip.unit.boom.disconnect('fault'); const first = had(); until(() => had() > first + 0.12); const all = tens(had()); g.r.toggle();
+  { const [e] = only(g, 'end'); assert.ok(e.cn === 2 && e.tk === all && all >= 20 && e.why === 'quit', JSON.stringify([e, all])); }
+  assert.deepEqual([0, 1999, 2000, 4999, 5000, 9999, 10000, 19999, 20000, 90000].map(kmBucket), ['0-2', '0-2', '2-5', '2-5', '5-10', '5-10', '10-20', '10-20', '20+', '20+']);
+  assert.deepEqual([-0.1, 0, 0.0999, 0.1, 0.3, 0.7, 0.999, 1, 1.2].map(tens), [0, 0, 0, 10, 30, 70, 90, 100, 100]);
+  // where nothing is loaded (main.js): the reason is taken at the start of the flight, the key asks for it
+  assert.deepEqual(AIRCRAFT.filter((a) => receiverFor(a.id)).map((a) => a.id).sort(), [...RECEIVERS].sort(), 'the aircraft with a receptacle');
+  const none = (id, o, followed) => whyNone({ def: { id }, ...o }, followed), M = { mission: {} };
+  assert.deepEqual([none('a320neo'), none('uh60', M), none('nf5'), none('nf5', M), none('f16', M), none('f16', { duel: {} }), none('f16', {}, { track: 'daily' }), none('f16', {}, null)], ['ac', 'ac', 'ac', 'ac', 'mission', 'mission', 'mission', 'wait']);
+  const sent = [], s = { readyAt: 1, view: {}, noRefuelWhy: 'wait', noRefuel: createRefusals('f16', (t, d) => sent.push(d.why)) };
+  for (const quiet of [{ readyAt: 0 }, { paused: true }, { helpVisible: true }, { halted: true }, { leaving: true }, { mission: { hold: true } }, { view: { crashed: true } }]) askedInVain({ ...s, ...quiet }, false);
+  askedInVain(s, true); assert.deepEqual(sent, []);
+  askedInVain(s, false); askedInVain(s, false); s.noRefuelWhy = 'load'; askedInVain(s, false); askedInVain({ ...s, mission: { hold: false } }, false); assert.deepEqual(sent, ['wait', 'load'], 'a failure after a wait is told');
 }
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); assert.equal(g.r.shortcuts.length, 0); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));

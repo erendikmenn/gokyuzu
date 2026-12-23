@@ -45,12 +45,12 @@ import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } 
 import { lossPhase } from '../core/loss-context.js';
 import { goTo, goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
-import { createRefusals, whyNone } from '../refuel/refusals.js';   // statistics: a tanker asked for that cannot come
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { rendererRequest, wrapWebGL, startRenderer, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
 import { createNavMap } from '../ui/map.js';       // navigation hook: big map (J / minimap click)
+import { askedInVain, createRefusals, whyNone } from '../refuel/refusals.js';   // statistics: a tanker asked for that cannot come
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
@@ -271,13 +271,14 @@ function prepareRefuel() {
   // A personal activity in free flight only. Do not delay the initial frame
   // or request either GLB until the player calls the tanker.
   state.noRefuel = createRefusals(state.def.id);   // (statistics: asked for, but not to be had)
+  state.noRefuelWhy = whyNone(state, shared.retentionIntent);
   if (state.def.spec.category !== 'fighter' || state.mission || state.duel || shared.retentionIntent) return;
   const view = state.view;
   import('../refuel/runtime.js').then(({createRefuel}) => {
     if (view !== state.view || state.leaving || state.halted) return;
     state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
     flightShortcuts();
-  }).catch(e => { if (!isNetworkError(e)) console.warn('[refuel]',e); });
+  }).catch(e => { state.noRefuelWhy = 'load'; if (!isNetworkError(e)) console.warn('[refuel]',e); });
 }
 
 function loadChallenges() {
@@ -1376,7 +1377,7 @@ input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
 input.on('menu', goToMenu);
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
-input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else if (state.readyAt && !state.paused && !state.helpVisible && !navMap.isOpen && !state.view?.crashed) state.noRefuel?.(whyNone(state)); });
+input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else askedInVain(state, navMap.isOpen); });
 input.on('refuelPilot', () => state.refuel?.swap());
 input.on('refuelFilm', () => state.refuel?.toggleFilm());
 // an accidental tab close / reload mid-flight (Ctrl+W on Windows, Cmd+W, F5) asks first instead of losing the flight

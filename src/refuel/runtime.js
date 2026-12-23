@@ -35,8 +35,8 @@ const HOME = { leaving: 'Rotada', return: 'Üsse dönüyor', approach: 'İnişte
 const INBOUND = new Set(['approach', 'landing', 'taxi']);
 const YOURS = 'Kumanda sende · 310 kt koru, işaretleri izle';
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const tens = (share) => clamp(Math.floor(share * 10 + 1e-6) * 10, 0, 100);      // statistics: 0 · 10 … 100 %, rounded down
-const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 10000 ? '5-10' : m < 20000 ? '10-20' : '20+');
+export const tens = (share) => clamp(Math.floor(share * 10 + 1e-6) * 10, 0, 100);      // statistics: 0 · 10 … 100 %, rounded down
+export const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 10000 ? '5-10' : m < 20000 ? '10-20' : '20+');
 
 function mark(ctx, X, Y, w, h, p, heading, name, live) {
   const x = X(p.x), y = Y(p.z);
@@ -125,7 +125,6 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   const refuse = (why) => { if (!flight.crashed) refused(why); };
   const grounded = () => (flight.onGround ? 'ground' : 'low');
   function toggle() {
-    if ((state.mission || state.duel) && state.readyAt && !state.paused && !state.helpVisible && !navMap.isOpen) refuse(receiver ? 'mission' : 'ac');
     if (blocked() || !state.readyAt) return;
     if (loading) { loading = 0; generation++; return say('İkmal iptal edildi', 1200); }
     if (trip) return trip.full ? finish(null, 'full') : finish('İkmal bitti · GÖK-01 rotasında devam ediyor', 'quit');
