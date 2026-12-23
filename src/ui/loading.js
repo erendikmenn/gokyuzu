@@ -25,6 +25,7 @@ export function steppedCurve(x1, y1, x2, y2, s) {
   }
   return `linear(${out.join(', ')}, 1)`;
 }
+const rise = `animation-timing-function: ${steppedCurve(.2, .8, .2, 1, .8)};`;
 const draw = (s) => `animation-duration: ${s}s; animation-timing-function: ${steppedCurve(.45, 0, .2, 1, s)};`;
 
 const CSS = `
@@ -63,16 +64,16 @@ const CSS = `
 .gg-beacon { fill: #ff3b30; opacity: 0; animation: gkl-beacon 1.6s steps(1, end) 2.4s infinite; filter: drop-shadow(0 0 4px #ff3b30); }
 @keyframes gkl-tw { 0%, 100% { opacity: .15; } 50% { opacity: .9; } }
 @keyframes gkl-beacon { 0% { opacity: 1; } 31.25% { opacity: .1; } }
-.gkl-title { margin-top: calc(26 * var(--u1)); text-align: center; animation: gkl-up .8s .6s cubic-bezier(.2, .8, .2, 1) both; }
+.gkl-title { margin-top: calc(26 * var(--u1)); text-align: center; animation: gkl-up .8s .6s cubic-bezier(.2, .8, .2, 1) both; ${rise} }
 .gkl-title h1 { margin: 0; font-family: var(--gk-display); font-size: calc(44 * var(--u1)); font-weight: 800; letter-spacing: -.03em;
   background: linear-gradient(180deg, #fff 30%, #ffd9bf 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .gkl-title div { margin-top: calc(6 * var(--u1)); font-size: calc(12.5 * var(--u1)); font-weight: 650; letter-spacing: .38em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }
 @keyframes gkl-up { from { opacity: 0; transform: translateY(calc(10 * var(--u1))); } to { opacity: 1; transform: none; } }
 .gkl-flight { margin-top: calc(18 * var(--u1)); display: flex; align-items: center; gap: calc(10 * var(--u1)); font-size: calc(13.5 * var(--u1)); color: rgba(226, 236, 250, .82);
-  animation: gkl-up .8s .75s cubic-bezier(.2, .8, .2, 1) both; }
+  animation: gkl-up .8s .75s cubic-bezier(.2, .8, .2, 1) both; ${rise} }
 .gkl-flight b { color: #fff; font-weight: 700; }
 .gkl-flight i { width: 4px; height: 4px; border-radius: 50%; background: var(--gk-orange-2); }
-.gkl-prog { width: min(78vw, calc(560 * var(--u1))); margin-top: calc(34 * var(--u1)); animation: gkl-up .8s .85s cubic-bezier(.2, .8, .2, 1) both; }
+.gkl-prog { width: min(78vw, calc(560 * var(--u1))); margin-top: calc(34 * var(--u1)); animation: gkl-up .8s .85s cubic-bezier(.2, .8, .2, 1) both; ${rise} }
 .gkl-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: calc(12.5 * var(--u1)); color: var(--gk-dim); margin-bottom: calc(9 * var(--u1)); }
 .gkl-step { font-weight: 600; color: rgba(236, 244, 255, .9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkl-pct { font-family: var(--gk-mono); font-weight: 600; color: #ffc9a8; }
@@ -85,7 +86,7 @@ const CSS = `
 .gkl-tip { position: absolute; left: 0; right: 0; margin: 0 auto; bottom: calc(42 * var(--u1)); width: min(88vw, calc(720 * var(--u1)));
   display: flex; gap: calc(14 * var(--u1)); align-items: flex-start; padding: calc(14 * var(--u1)) calc(18 * var(--u1));
   border-radius: calc(14 * var(--u1)); background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .08);
-  animation: gkl-up .8s 1s cubic-bezier(.2, .8, .2, 1) both; }
+  animation: gkl-up .8s 1s cubic-bezier(.2, .8, .2, 1) both; ${rise} }
 .gkl-tip-l { flex: 0 0 auto; font-size: calc(10.5 * var(--u1)); font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: #073026;
   background: var(--gk-teal); padding: calc(3 * var(--u1)) calc(7 * var(--u1)); border-radius: 5px; margin-top: calc(2 * var(--u1)); }
 .gkl-tip-t { flex: 1 1 auto; font-size: calc(14.5 * var(--u1)); line-height: 1.5; color: rgba(236, 244, 255, .88); transition: opacity .45s ease, transform .45s ease; text-wrap: pretty; }
