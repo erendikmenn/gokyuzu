@@ -167,7 +167,7 @@ export function createAutopilot(m) {
   if (A.approachRunway === undefined) A.approachRunway = null;
   const st = {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
-    app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
+    app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, gust: 0, stallT: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
@@ -287,7 +287,10 @@ export function createAutopilot(m) {
    */
   function trackSpeed(h) {
     const ad = m.ad, V = Math.max(ad.V, 30);
-    const acc = (m.pp.st.thrust - ad.qbar * spec.wingArea * m.cd.CD) / m.mass - (G0 * ad.vs) / V;
+    // (in the clouds' draughts: the climb through the air. Held level in sinking air an aircraft climbs through it; without this it seemed ever faster
+    // than it was, and the thrust was taken away)
+    const vs = m._wx && m._wx.air ? ad.vs - m._wx.air.y : ad.vs;
+    const acc = (m.pp.st.thrust - ad.qbar * spec.wingArea * m.cd.CD) / m.mass - (G0 * vs) / V;
     st.tas += acc * h + (ad.V - st.tas) * Math.min(1, h / SPD_TAU);
     const v = st.tas * (ad.ias / V);
     st.vRate += ((v - st.v) / Math.max(h, 1e-4) - st.vRate) * Math.min(1, h / 1.0);
@@ -316,7 +319,7 @@ export function createAutopilot(m) {
     st.iasPrev = m.ias; st.iasRate = 0;
     st.tas = m.ad.V; st.v = m.ad.ias; st.vRate = 0;
     st.lastLever = null;
-    st.app = null; st.phase = ''; st.retard = false; st.searchT = 0;
+    st.app = null; st.phase = ''; st.retard = false; st.searchT = 0; st.gust = 0; st.stallT = 0;
     resetNav();
     // a route with a leg to fly: NAV, the first leg from the present position
     A.lnav = !!(m.route && m.route.hasActive);
@@ -374,7 +377,10 @@ export function createAutopilot(m) {
     if (!A.on) { if (m.assist && m.assist.on) m.assist.law(h, inp, out); return; }   // assisted flight (src/flight/assist.js)
     const ad = m.ad;
     // ---- automatic disconnects
-    if (m.crashed || (!m.wow && (Math.abs(ad.phi) > 50 * DEG || ad.theta > 30 * DEG || ad.theta < -25 * DEG || m.stalled))) { disengage('limit'); return; }
+    // the clouds' air: one gust can stall a wing for a moment, and an autopilot that lets go right there helps nobody; it holds on for up to 3 s
+    let stalled = m.stalled;
+    if (stalled && m._wx && m._wx.air) { st.stallT += h; stalled = st.stallT > 3; } else st.stallT = 0;
+    if (m.crashed || (!m.wow && (Math.abs(ad.phi) > 50 * DEG || ad.theta > 30 * DEG || ad.theta < -25 * DEG || stalled))) { disengage('limit'); return; }
     if (m.wow && st.phase !== 'ROLLOUT' && st.phase !== 'FLARE') { disengage('ground'); return; }
     trackSpeed(h);
     const captured = st.phase === 'GS' || st.phase === 'LAND' || st.phase === 'FLARE' || st.phase === 'ROLLOUT';
@@ -545,7 +551,14 @@ export function createAutopilot(m) {
     if (spec.category === 'airliner') bankCmd = limitCruiseTurn(h, bankCmd);
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
-    const spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
+    let spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
+    // the clouds' air: a fighter near its slowest speed flies faster by half of the wind and the gusts, 20 kt at most, as a pilot would (the wind of a
+    // microburst turns quicker than its engine answers, and the autopilot let go at the stall). Airliners have their own margins and keep them
+    if (fighter && m._wx && m._wx.air) {
+      const B = m._wx.air, want = Math.min(20 * KT, 0.5 * Math.hypot(B.x, B.z) + 1.5 * B.shake);
+      st.gust = moveToward(st.gust, st.phase === 'FLARE' ? 0 : want, (want > st.gust ? 2 : 0.3) * h);
+      spd += st.gust * clamp((1.5 * (m.vSpeeds.vls || 0) - spd) / 10, 0, 1);
+    } else st.gust = 0;
     if (vsCmd == null) {
       const err = A.altitude - m.altitude;
       const vsMax = P.vsMax ?? (fighter ? 60 : 12);

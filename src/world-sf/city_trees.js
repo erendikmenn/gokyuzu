@@ -9,6 +9,8 @@
 // packs, the per-species files as before. Instance buffers grow with what is drawn (they were sized for 40 000 trees
 // per species and LOD: 56 MB at high, 23 MB on a phone drawing a few hundred trees).
 import * as THREE from 'three';
+import { desktopEncoder, compressModel } from '../core/gpu-bc.js';
+import { setAnisotropy } from './city_material.js';
 import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 
 const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
@@ -118,8 +120,10 @@ export async function createCityTrees(ctx) {
   const pack = ctx.packs && ctx.packs.city && ctx.packs.city.trees && ctx.assets ? ctx.packs.city.trees : null;
   let nearState = pack ? 'none' : 'loaded';   // near LOD models: 'none' | 'loading' | 'loaded' | 'failed'
   let nearWanted = false;
+  const encoder = await desktopEncoder(ctx.renderer, ctx.quality);   // (desktop classes: the leaves as BC7, 1.3 instead of 5.3 MB a picture)
   if (pack) {
     const g = await loadGLB(ctx.assets + pack.lod1);
+    if (encoder) await compressModel(ctx.renderer, encoder, g.scene, ctx.playable);
     const nodes = lodNodes(g.scene, 1);
     species.forEach((sp, s) => addLod(s, 1, nodes.get(sp)));
   } else {
@@ -135,7 +139,8 @@ export async function createCityTrees(ctx) {
     nearState = 'loading';
     const staging = new THREE.Group();
     const regs = [];
-    loadGLB(ctx.assets + pack.lod0).then((g) => {
+    loadGLB(ctx.assets + pack.lod0).then(async (g) => {
+      if (encoder) await compressModel(ctx.renderer, encoder, g.scene, ctx.playable);
       const nodes = lodNodes(g.scene, 0);
       species.forEach((sp, s) => { const r = addLod(s, 0, nodes.get(sp), staging); if (r) regs.push(r); });
       return ctx.precompile ? ctx.precompile(staging) : null;   // shaders compiled before the meshes join the scene
@@ -484,10 +489,14 @@ export async function createCityTrees(ctx) {
       if (q.cityShadows != null) qual.shadows = !!q.cityShadows;
       for (const sp of models) for (const m of sp[0]) m.castShadow = qual.shadows;
       if (q.anisotropy != null) {
+        const packed = new Set();   // (pictures that exist only on the card: marked for an upload they would come back empty, i.e. black)
         for (const sp of models) for (const lod of sp) for (const m of lod) {
           const map = m.material.map;
-          if (map && map.anisotropy !== q.anisotropy) { map.anisotropy = q.anisotropy; map.needsUpdate = true; }
+          if (!map || map.anisotropy === q.anisotropy) continue;
+          if (map.isCompressedTexture && !map.source.dataReady) packed.add(map);
+          else { map.anisotropy = q.anisotropy; map.needsUpdate = true; }
         }
+        if (packed.size) setAnisotropy(ctx.renderer, packed, q.anisotropy);
       }
       dirty = true;
     },

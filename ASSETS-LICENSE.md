@@ -149,6 +149,11 @@ Looked at and measured only:
 - [F-4E Terminator 73-1046](<https://commons.wikimedia.org/wiki/File:F-4E_Terminator_73-1046.jpg>), Gerard van der Schaaf, CC BY 4.0.
 - [McDonnell F-4E 2020 Phantom II ‘77-0288’ (34176366242)](<https://commons.wikimedia.org/wiki/File:McDonnell_F-4E_2020_Phantom_II_%E2%80%9877-0288%E2%80%99_(34176366242).jpg>), Alan Wilson, CC BY-SA 2.0.
 - [2019 Royal International Air Tattoo - F-4E-2020 - 77-0288 & 77-0296 (48367848086)](<https://commons.wikimedia.org/wiki/File:2019_Royal_International_Air_Tattoo_McDonnell_Douglas_F-4E-2020_Phantom_II_-_Turkish_Air_Force_-_77-0288_%26_77-0296_(48367848086).jpg>), Steve Lynes, CC BY 2.0.
+- Front cockpit (shapes, colours, wear; no pixel of them is in the game):
+  - [Phantom II Cockpit](<https://commons.wikimedia.org/wiki/File:Phantom_II_Cockpit.jpg>), Alexander Z., CC BY-SA 3.0.
+  - [Estonian Aviation Museum, cockpit of an F-4C, cube map](<https://commons.wikimedia.org/wiki/File:Eesti_Lennundusmuuseum._H%C3%A4vitaja_F-4C_Phantom_II_kabiin_(cubemap).jpg>), Lauri Veerde, CC BY-SA 4.0.
+  - McDonnell Douglas F-4D, National Museum of the U.S. Air Force, Valder137, CC BY 2.0: [front panel](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_FrontPanel_Wide_light_Cold_War_NMUSAF_26Sep09_(14599541992).jpg>), [left side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_LeftPanel_tall_Cold_War_NMUSAF_26Sep09_(14413750987).jpg>), [right side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_RightPanel_tall_Cold_War_NMUSAF_26Sep09_(14598206834).jpg>), [into the cockpit](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_IntoCockpit_Cold_War_NMUSAF_26Sep09_(14413563328).jpg>).
+  - F-4E 2020 front and rear cockpit, Cem Doğut, all rights reserved: looked at only, not kept in the repository.
 
 Reference photographs (looked at and measured; none of them is copied into the game, the repository or the pack), from
 Wikimedia Commons unless a line says otherwise:
@@ -200,6 +205,9 @@ Wikimedia Commons unless a line says otherwise:
   - [CF-5 Freedom Fighter gate guardian (underside)](<https://commons.wikimedia.org/wiki/File:CF-5_Freedom_Fighter_gate_guardian_(underside).jpg>), Robert Taylor, CC BY 2.0.
   - [Northrop NF-5A Freedom Fighter at the Museum of Aviation in Košice 01–06](<https://commons.wikimedia.org/wiki/File:Northrop_NF-5A_Freedom_Fighter_at_the_Museum_of_Aviation_in_Ko%C5%A1ice_01.jpg>), ZemplinTemplar, CC BY-SA 4.0.
   - [Canadair NF-5A 2007 and 2012, André Gerwing Collection](<https://commons.wikimedia.org/wiki/File:Canadair_NF-5A_2012-09-15_Andre_Gerwing_Collection_ID_013291.jpg>), André Gerwing, CC BY-SA 4.0.
+- NF-5A cockpit (layout, frame, side walls, fittings; measured only, the CF-5 is the same Canadair-built cockpit):
+  - [CF-5 cockpit CFB Borden 1](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_1.jpg>), [2](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_2.jpg>) and [3](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_3.jpg>), Balcer, CC BY 2.5.
+  - [Northrop F-5A(G) Freedom Fighter flight deck](<https://commons.wikimedia.org/wiki/File:Northrop_F-5A(G)_Freedom_Fighter_flight_deck.jpg>), Gulosten, CC BY-SA 4.0.
 - F-16C SoloTürk:
   - [Solo Turk F16 Underside](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>), Melih Uçar, CC0.
   - [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657)](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>), Bernardo Fernandez copado, CC BY 2.0.

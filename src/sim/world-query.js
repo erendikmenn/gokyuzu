@@ -9,7 +9,7 @@
 import { createTreeMirror } from '../world-sf/terrain-sampler.js';
 import { createObstacleRaster, applyTile } from '../world-sf/obstacle-raster.js';
 import { Colliders, applyItem } from '../world-sf/colliders.js';
-import { createCollision } from '../world-sf/landmark-collision.js';
+import { applyHeights, createCollision } from '../world-sf/landmark-collision.js';
 
 /** Runway rectangles of runways.json (isOnRunway / runwayAt). */
 export function runwayRects(runways) {
@@ -95,7 +95,7 @@ export function createWorldFeed(world) {
   const put = (m) => {
     if (m.t === 'tn') queue.set(`tn${m.L}/${m.i}/${m.j}`, m);   // (in and out of one tile between two flushes: the last)
     else if (m.t === 'ct') queue.set(`ct${m.l}/${m.k}`, m);
-    else if (m.t === 'lm') queue.set(`lm${m.l}`, m);   // (a rebuild replaces the whole grid)
+    else if (m.t === 'lm' || m.t === 'ly') queue.set(m.t + m.l, m);   // (a rebuild replaces the whole grid; heights are read at the flush)
     else queue.set(seq++, m);
   };
   const head = {
@@ -180,6 +180,7 @@ export function createWorldMirror() {
     if (m.t === 'ct') applyTile(L.store, m);
     else if (m.t === 'co' || m.t === 'coOff') applyItem(L.store, m, ground);
     else if (m.t === 'lm') { L.store = createCollision(ground.getHeight); for (const p of m.prims) L.store.insertRaw(p); }
+    else if (m.t === 'ly') applyHeights(L.store, m);
   }
   return {
     apply(msgs) { for (const m of msgs) apply1(m); },

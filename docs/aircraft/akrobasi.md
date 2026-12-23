@@ -348,17 +348,17 @@ Paket boyutları ondalık MB cinsindendir (1 MB = 1.000.000 bayt). Çizim sütun
 
 | Dosya | Masaüstü (MB) | Telefon (MB) | Üçgen | Çizim |
 |---|---:|---:|---:|---:|
-| nf5.glb | 4,98 | 1,50 | 98.930 | 47 |
-| nf5_lod.glb | 0,59 | — | 25.704 | 12 |
-| nf5_cockpit.glb | 1,64 | 0,42 | 32.928 | 3 |
-| nf5_livery_turkishstars.glb | 3,99 | 0,92 | 2 | 2 |
+| nf5.glb | 4,10 | 1,47 | 118.632 | 67 |
+| nf5_lod.glb | 0,63 | — | 25.666 | 23 |
+| nf5_cockpit.glb | 3,10 | 0,60 | 57.113 | 23 (oyunda 6) |
+| nf5_livery_turkishstars.glb | 3,38 | 0,87 | 2 | 2 |
 
 Kaplama paketindeki iki üçgen dış model ve LOD için renk dokularını taşır. Oyun bu dokuları mevcut malzemelere uygular, bu yüzden kaplama uçuşta ek çizim gerektirmez. Masaüstü dış modelin KTX2 dokuları UASTC kodludur. Renk haritası 4096², normal haritası 2048², ORM 1040² pikseldir. Ortam gölgelemesi ORM’nin kırmızı kanalındadır.
 
 Önceki masaüstü ölçümünde karşılaştırma için kullanılan F-16 paketi 5,10 MB, F-22 paketi 4,53 MB idi.
 
 - **Geometri:** yayımlanmış ölçülerden (uzunluk 14,36 m, açıklık 7,87 m, kanat 15,79 m²) ve lisanslı yan fotoğraf bindirmesinden çıkarıldı. Fable iki turda inceledi (area-rule beli, kanopi arkası kaporta, kuyruk konisi, giriş omzu, tip-tank beli, küçük LERX).
-- **Kokpit:** F-5A genel yerleşimi, jenerik çizim. Analog panel, F-5 2000 tarzı HUD camı (sembolsüz; oyunun kendi HUD'u var), çift gaz kolu, fırlatma koltuğu.
+- **Kokpit:** analog panel, F-5 2000 tarzı HUD camı, çift gaz kolu, fırlatma koltuğu. Çerçeve, yan duvar ve bağlantı parçaları CF-5 fotoğraflarından. Ayrıntı ve tahminler `nf5-veri.md`, "Kokpitin içi" maddesinde.
 - **Rig:** kanatçık, flap, LEF, stabilatör, dümen, iki hava freni, kanopi, iniş takımı ve kapılar, ölçekli çift art yakıcı, seyir/beacon/iniş/taksi ışıkları. Yönler sayısal olarak ve görüntüyle doğrulandı.
 - **Duman:** Türk Yıldızları'nda duman yağı egzoza püskürtülür; iz iki lüleden çıkar. Renkler beyaz ve kırmızı.
 - **Doğrulanmamış ölçüler:** kanatçık açıklığı, hava girişi genişliği.

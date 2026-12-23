@@ -191,6 +191,7 @@ TILES = {
     'CHUTE': (1390, 781, 1610, 843),
     'EMER GEAR': (1630, 768, 1688, 1005),
     'HOOK': (1710, 768, 1788, 953),
+    'chart': (1800, 768, 2040, 876),
 }
 
 # Cluster of small breaker caps and annunciator lenses along the bottom deck.

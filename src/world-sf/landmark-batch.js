@@ -70,7 +70,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       const geo = b.addGeometry(g), id = b.addInstance(geo);
       b.setVisibleAt(id, false);
       mesh.visible = false;
-      const h = { b, geo, id, ball: new THREE.Sphere(), on: false, seen: true };
+      const h = { b, geo, id, ball: new THREE.Sphere(), on: false, seen: true, version: g.attributes.position.version };
       held.set(mesh, h); drawn.get(b).push(h);
       this.refresh(mesh);
       return b;
@@ -79,7 +79,8 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
     refresh(mesh) {
       const h = held.get(mesh);
       if (!h) return;
-      if (mesh.geometry.attributes._anchor) h.b.setGeometryAt(h.geo, view(mesh.geometry));
+      const { position, _anchor } = mesh.geometry.attributes;
+      if (_anchor && position.version !== h.version) { h.version = position.version; h.b.setGeometryAt(h.geo, view(mesh.geometry)); }   // (only if a building moved)
       h.b.setMatrixAt(h.id, mesh.matrixWorld);
       h.b.getBoundingSphereAt(h.geo, h.ball).applyMatrix4(mesh.matrixWorld);
       h.ball.radius += 20;   // m: a terrain re-snap moves vertices, the sphere stays

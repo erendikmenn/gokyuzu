@@ -105,7 +105,7 @@ export function shadowReaches(sides, x, y, z, r, lx, ly, lz, fall) {
   return true;
 }
 
-const _sides = new Float64Array(16);
+const _sides = new Float64Array(16), _ball = new THREE.Sphere();
 /** A shadow-only BatchedMesh (src/core/shadow-proxy.js shadowOnly) that draws the pieces of its instances that count. */
 export class CasterBatch extends THREE.BatchedMesh {
   constructor(maxInstances, maxVertices, maxIndices, renderer, side, maxPieces = maxInstances) {
@@ -116,6 +116,22 @@ export class CasterBatch extends THREE.BatchedMesh {
     this.oneSided = side === THREE.BackSide;
     this.cuts = new Map();   // instance → { gid, pieces }
     this.stats = { drawn: 0, all: 0 };
+    this.inPass = this.intersectsFrustum;
+    this.intersectsFrustum = (frustum) => this.inPass() && this.touches(frustum);
+  }
+  /** Does a shown instance lie in the cascade? (a batch without one costs no draw call and no program change) */
+  touches(frustum) {
+    for (const [iid, { pieces }] of this.cuts) {
+      if (!this.getVisibleAt(iid)) continue;
+      this.getMatrixAt(iid, _to).premultiply(this.matrixWorld);
+      for (let o = 0, cell = -1; o < pieces.length; o += N) {
+        if (pieces[o + 11] === cell) continue;
+        cell = pieces[o + 11];
+        _ball.center.set(pieces[o + 2], pieces[o + 3], pieces[o + 4]); _ball.radius = pieces[o + 5];
+        if (frustum.intersectsSphere(_ball.applyMatrix4(_to))) return true;
+      }
+    }
+    return false;
   }
   /** The pieces of an instance whose geometry was added with the index of the same cutCasters call. */
   setPieces(iid, gid, pieces) { this.cuts.set(iid, { gid, pieces }); }
@@ -187,9 +203,9 @@ export function casterProxy(renderer, geometry, side, cell = 250) {
     for (let o = 5; o < pieces.length; o += N) pieces[o] += RESTED;
     mesh.setPieces(iid, gid, pieces);
   };
-  const inPass = mesh.intersectsFrustum, ball = new THREE.Sphere();
+  const ball = new THREE.Sphere();
   mesh.intersectsFrustum = (frustum) => {
-    if (!inPass()) return false;
+    if (!mesh.inPass()) return false;
     const own = mesh.geometry.boundingSphere || geometry.boundingSphere || (geometry.computeBoundingSphere(), geometry.boundingSphere);
     return frustum.intersectsSphere(ball.copy(own).applyMatrix4(mesh.matrixWorld));
   };

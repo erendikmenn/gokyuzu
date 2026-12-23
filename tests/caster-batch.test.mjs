@@ -84,6 +84,19 @@ assert.equal(b._multiDrawCount, 0, 'hidden tiles cast nothing');
 b.setVisibleAt(tiles[0].iid, true); b.deleteInstance(tiles[1].iid);
 b.onBeforeShadow(renderer, b, cam, sun);
 assert.deepEqual(ranges(), first);
+// a part of the batch without a shown tile in the cascade is not drawn at all (city.js keeps the tiles in several parts)
+{
+  const box = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse)), r2 = { shadowMap: { render() { out = part.intersectsFrustum(box); } } };
+  let out = null;
+  const part = new CasterBatch(8, geo.attributes.position.count * 3, I.length * 3, r2, THREE.BackSide), add = (x, z) => { const gid = part.addGeometry(g), iid = part.addInstance(gid); part.setMatrixAt(iid, new THREE.Matrix4().makeTranslation(x, 0, z)); part.setPieces(iid, gid, pieces); return iid; };
+  const inside = () => { r2.shadowMap.render(); return out; };
+  assert.equal(inside(), false, 'an empty part');
+  add(9000, -900); assert.equal(inside(), false, 'its only tile lies outside');
+  const t = add(-140, -900); assert.equal(inside(), true);
+  part.setVisibleAt(t, false); assert.equal(inside(), false, 'hidden');
+  part.setVisibleAt(t, true); part.deleteInstance(t); assert.equal(inside(), false, 'unloaded');
+  assert.equal(part.intersectsFrustum(box), false, 'never in the view');
+}
 const both = new CasterBatch(1, geo.attributes.position.count, I.length, renderer, THREE.DoubleSide), gb = both.addGeometry(g), ib = both.addInstance(gb);
 both.setMatrixAt(ib, new THREE.Matrix4().makeTranslation(-140, 0, -900)); both.setPieces(ib, gb, pieces); both.onBeforeShadow(renderer, both, cam, sun);
 assert.equal(both._multiDrawCounts[0], index.length, 'two-sided casters: every triangle, in one range');

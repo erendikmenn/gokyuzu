@@ -4,7 +4,7 @@
 //! Body axes (three.js): nose -Z, up +Y, right wing +X. p = -omega.z (roll right), q = omega.x, r = -omega.y.
 use crate::aero::{detents_from, flap_config, Aero, AeroSt, Coeffs, Detent, DragOut, FlapCfg, LiftParams};
 use crate::atmosphere::{cas_from_tas_dt, isa_dt, tas_from_cas_dt, Isa, RHO0};
-use crate::weather::{oat_thrust_factor, Weather, WeatherCfg};
+use crate::weather::{oat_thrust_factor, CloudsCfg, Weather, WeatherCfg};
 use crate::autopilot::{approach_geometry, find_approach, ApOut, ApState, Autopilot, Geo};
 use crate::engine::{EngineAir, EngineCmd, Powerplant};
 use crate::events::{b, Ev, Events, Warn};
@@ -23,6 +23,7 @@ use alloc::vec::Vec;
 pub const MAX_FRAME_DT: f64 = 0.25;
 const FLOOR_LEAD: f64 = 3.5;
 const LE_TREND: f64 = 10.0;
+const RIME_CD: f64 = 0.004;
 
 pub type W<'a, 'b> = &'a mut Option<&'b mut dyn World>;
 
@@ -511,8 +512,10 @@ impl FixedWing {
 
     /// `reset(start, world, opts)`. start.altitude None = on the ground.
     /// Weather (fixedwing.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
-    pub fn set_weather(&mut self, cfg: Option<WeatherCfg>) {
-        self.wx = cfg.map(Weather::new);
+    pub fn set_weather(&mut self, cfg: Option<WeatherCfg>, clouds: Option<CloudsCfg>) {
+        let size = 0.5 * self.s.span + 3.0 * self.s.chord;
+        let was = self.wx.take();
+        self.wx = cfg.map(|c| Weather::new(c, clouds, size, was));
         self.pp.oat_k = match cfg { Some(c) => oat_thrust_factor(c.oat_dev_c, self.fighter), None => 1.0 };
     }
 
@@ -542,10 +545,11 @@ impl FixedWing {
         sys.reverser_cmd = false; sys.canopy_cmd = false; sys.canopy = 0.0; sys.alt_flaps = false; sys.autobrake = AB_OFF; sys.autobrake_active = false;
         sys.rto_armed = false; sys.brake = 0.0; sys.lever_lock = false;
         self.pp.set_spool(0.0, 0.0);
-        if let Some(wx) = self.wx.as_mut() { wx.reset(); }
+        if let Some(wx) = self.wx.as_mut() { wx.reset(); if wx.air.is_some() { self.low_speed_t = 0.0; } }
         let airborne = matches!(start.altitude, Some(a) if is_finite(a));
         if !airborne { self.reset_ground(start, w, heading, opts); } else { self.reset_air(start, w, heading, opts); }
         self.prev_pos = self.pos; self.prev_quat = self.quat;
+        if !airborne { let (p, agl) = (self.pos, self.agl_cg); if let Some(wx) = self.wx.as_mut() { wx.air_start(&p, agl); } }
         self.air_data(w);
         self.update_vspeeds();
         self.update_readouts(w, 1.0);
@@ -622,6 +626,7 @@ impl FixedWing {
         self.agl_cg = alt0 - ground_at(w, start.x, start.z) - self.gear_height;
         let bank = opts.bank.unwrap_or(0.0) * DEG;
         self.velocity.set(m::sin(heading) * m::cos(gamma), m::sin(gamma), -m::cos(heading) * m::cos(gamma)).multiply_scalar(speed);
+        if let Some(wx) = self.wx.as_mut() { wx.air_start(&self.pos, self.agl_cg); }
         if let Some(wx) = self.wx.as_ref() { let wv = wx.wind_at(self.agl_cg); self.velocity.add(&wv); }   // speed is through the air
         let mut alpha = 3.0 * DEG;
         let mut t = 0.0;
@@ -860,7 +865,9 @@ impl FixedWing {
 
     pub(crate) fn substep(&mut self, h: f64, inp: &Input, w: W) {
         self.systems(h, inp);
-        if let Some(wx) = self.wx.as_mut() { wx.advance(h, self.agl_cg, self.ad.v, self.ad.psi); }
+        if let Some(wx) = self.wx.as_mut() { wx.advance(h, self.agl_cg, self.ad.v, self.ad.psi); wx.air_advance(h, &self.pos, &self.velocity, self.agl_cg, self.ad.v); }
+        // the air of the clouds: its slopes and the ice
+        let air = self.wx.as_ref().and_then(|w| w.air.as_ref()).map(|a| (a.gx, a.gz, a.rime));
         self.air_data(w);
         if let Some(p) = self.ias_prev { self.ias_rate += ((self.ad.ias - p) / h - self.ias_rate) * (h / 1.0); }
         self.ias_prev = Some(self.ad.ias);
@@ -882,7 +889,8 @@ impl FixedWing {
             let cy = co.cy + co.cydr * act.rudder;
             let (dx, dy, dz) = (self.vb.x / v, self.vb.y / v, self.vb.z / v);
             let ln = crate::js::or1(m::hypot2(dy, dz));
-            let (l, d, y) = (qs * cl, qs * cd, qs * cy);
+            let d = match air { Some((_, _, rime)) => qs * (cd + RIME_CD * rime), None => qs * cd };
+            let (l, y) = (qs * cl, qs * cy);
             fb.x += -dx * d + y;
             fb.y += -dy * d + l * (-dz / ln);
             fb.z += -dz * d + l * (dy / ln);
@@ -892,6 +900,11 @@ impl FixedWing {
             tb.x += qs * c * cm;
             tb.z += -qs * bspan * cll;
             tb.y += -qs * bspan * cn;
+            if let Some((gx, gz, _)) = air {
+                let vs = 2.0 * m::max2(v, 20.0);
+                tb.z += -qs * bspan * self.aero.clp * ((gx * self.right.x + gz * self.right.z) * bspan) / vs;
+                tb.x += -qs * c * self.aero.cmq * ((gx * self.fwd.x + gz * self.fwd.z) * c) / vs;
+            }
         }
         let dtv = match self.s.tvc { Some((max, _)) => act.tvc * max * DEG, None => 0.0 };
         let tc = thrust * m::cos(dtv);
@@ -1226,7 +1239,9 @@ impl FixedWing {
             self.set_warn(Warn::AlphaFloor, self.floor == Floor::AFloor);
             self.set_warn(Warn::TogaLock, self.floor == Floor::TogaLk);
             let le = self.low_energy();
-            self.set_warn(Warn::LowEnergy, le);
+            self.low_speed_t = if le { self.low_speed_t + 0.2 } else { 0.0 };
+            let v = le && (self.warn(Warn::LowEnergy) || self.wx.as_ref().is_none_or(|w| w.air.is_none()) || self.low_speed_t >= 2.0);
+            self.set_warn(Warn::LowEnergy, v);
         }
         self.fl_warnings();
         if self.fighter {
@@ -1364,7 +1379,8 @@ impl FixedWing {
                 let v_long = vc.dot(&wf); let v_lat = vc.dot(&wl);
                 let mut mu = if on_runway { self.s.g_rolling } else { self.s.g_rolling_grass };
                 if wh.brake { mu += self.s.g_brake * (if on_runway { 1.0 } else { 0.6 }) * brake_sys * brake_scale; }
-                let mu_lat = if on_runway { self.s.g_lateral } else { 0.5 };
+                let mut mu_lat = if on_runway { self.s.g_lateral } else { 0.5 };
+                if let Some(a) = self.wx.as_ref().and_then(|w| w.air.as_ref()) { mu_lat *= a.grip; if wh.brake { mu -= self.s.g_brake * (if on_runway { 1.0 } else { 0.6 }) * brake_sys * brake_scale * (1.0 - a.grip); } }   // rain on it
                 let k_long = nn_ / 0.08; let k_lat = nn_ / 0.06;
                 let f_long = -clamp(v_long * k_long, -mu * nn_, mu * nn_);
                 let f_lat = -clamp(v_lat * k_lat, -mu_lat * nn_, mu_lat * nn_);

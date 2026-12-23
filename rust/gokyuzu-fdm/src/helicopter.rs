@@ -9,7 +9,7 @@
 use crate::events::{b, Ev, Events, Warn};
 use crate::failures::{FailCause, FailureManager};
 use crate::fixedwing::CrashKind;
-use crate::weather::{Weather, WeatherCfg};
+use crate::weather::{CloudsCfg, Weather, WeatherCfg};
 use crate::heli_aero::{ground_effect, induced_ratio, isa_dt, solve_linear, surface_coefficients, ClCd, HIsa, DEG, G, KT, SHP};
 use crate::heli_afcs::{Afcs, HCtl, HMode, HNav, HPilot, HSens, HTrim};
 use crate::nav::{Lnav, LnavOut, NavCat, NavIn, Route};
@@ -790,8 +790,14 @@ impl HelicopterModel {
             self.airframe_eval();
             let (o, s) = (&self.o, &mut self.s);
             let k_f = m::exp(-h / o.tau_f);
-            let t_lon = o.tgt_lon + o.tau_f * q;
-            let t_lat = o.tgt_lat - o.tau_f * p;
+            let mut t_lon = o.tgt_lon + o.tau_f * q;
+            let mut t_lat = o.tgt_lat - o.tau_f * p;
+            if let Some(a) = self.wx.as_ref().and_then(|w| w.air.as_ref()) {
+                let (sp, cp) = (m::sin(self.sens.psi), m::cos(self.sens.psi));
+                let om = m::max2(s.om, 0.3 * self.p.om0);
+                t_lon -= (a.gx * cp + a.gz * sp) / om;
+                t_lat += (a.gx * sp - a.gz * cp) / om;
+            }
             s.a_lon = t_lon + (s.a_lon - t_lon) * k_f;
             s.a_lat = t_lat + (s.a_lat - t_lat) * k_f;
             s.a_lon = clamp(s.a_lon, -o.max_tilt, o.max_tilt); s.a_lat = clamp(s.a_lat, -o.max_tilt, o.max_tilt);
@@ -964,9 +970,11 @@ impl HelicopterModel {
 
     // -------------------------------------------------------------------------------------------- reset
     /// Weather (helicopter.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
-    pub fn set_weather(&mut self, cfg: Option<WeatherCfg>) {
+    pub fn set_weather(&mut self, cfg: Option<WeatherCfg>, clouds: Option<CloudsCfg>) {
         let was_windy = self.wx.as_ref().map_or(false, |w| w.windy);
-        self.wx = cfg.map(Weather::new);
+        let size = 2.0 * self.p.r;
+        let was = self.wx.take();
+        self.wx = cfg.map(|c| Weather::new(c, clouds, size, was));
         self.oat_k = match cfg { Some(c) => clamp(1.0 - 0.008 * c.oat_dev_c, 0.7, 1.05), None => 1.0 };   // turboshaft power vs OAT
         // moving air on / off only (a calm setting changes no sensor)
         if was_windy || self.wx.as_ref().map_or(false, |w| w.windy) { self.sample_sens(); }
@@ -1034,6 +1042,7 @@ impl HelicopterModel {
                     g = m::max2(g, self.surface_at(w, x + v1.x, z + v1.z, 1e9));
                 }
                 self.pos.set(x, g + self.h_static, z);
+                if let Some(wx) = self.wx.as_mut() { wx.air_start(&self.pos, 0.0); }
                 self.col = 0.0;
                 self.lever_mode = LeverMode::Pickup; self.lever_held = 0.0; self.sync_lever = true; self.pending_throttle = Some(0.0);
                 let ht = self.afcs.hover_trim;
@@ -1059,7 +1068,10 @@ impl HelicopterModel {
                 let mut wv = Vec3::default();
                 if self.wx.is_some() {
                     self.wx_agl = alt - self.h_static - ground;
-                    wv = self.wx.as_ref().unwrap().wind_at(self.wx_agl);
+                    let agl = self.wx_agl;
+                    let wx = self.wx.as_mut().unwrap();
+                    wx.air_start(&Vec3 { x, y: alt, z }, agl);
+                    wv = wx.wind_at(agl);
                     hw = wv.x * -m::sin(heading) + wv.z * m::cos(heading);
                 }
                 let sa = m::max2(0.0, speed + hw);
@@ -1355,6 +1367,7 @@ impl HelicopterModel {
             let (agl_w, v_w) = (self.wx_agl, self.wx_v);
             let wx = self.wx.as_mut().unwrap();
             wx.advance(h, agl_w, v_w, psi);
+            wx.air_advance(h, &self.pos, &self.velocity, agl_w, v_w);
             wv_s = wx.wind_at(agl_w);
             self.vb.sub(&wv_s);
         }

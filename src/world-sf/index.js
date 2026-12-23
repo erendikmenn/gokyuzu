@@ -9,12 +9,14 @@ import { prepareTreeMaterial } from './city_trees.js';
 import { bridgeNightEnabled, createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
 import { createClearZones } from './clear-zones.js';
 import { createAirports } from './airports.js';
-import { isNetworkError } from '../core/assets.js';
+import { inCache, isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
+import { createWarmQueue } from './warm-queue.js';
+import { compileShadows } from '../core/shadow-programs.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -24,17 +26,26 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const [runways, landmarks, region, packs] = await Promise.all([
     given || optional(loader.loadJSON(D + 'runways.json'), { airports: [] }), optional(loader.loadJSON(D + 'landmarks.json'), { landmarks: [] }), loader.loadJSON(D + 'region.json'), packsP,
   ]);
+  // Nothing measured: all of it came from the cache, a second visit. The first one may have ended before what follows in
+  // flight on a slow line had arrived (trees, full atlas, full depth map): without it this start leaves it for later, too.
+  if (slowLine === null) {
+    const t = packs?.terrain || {}, c = packs?.city || {};
+    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_albedo.webp'])];   // (low keeps the small two)
+    slowLine = !(await inCache(late.filter(Boolean).map((f) => A + f)));
+  }
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
-  // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU)
-  ctx.precompile = (obj) => {
+  // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU); then
+  // what the first use still costs (uniform queries, texture uploads) is spread over ticks too (warm-queue.js)
+  const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
+  ctx.precompile = (obj, soon = false) => {
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
-    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? renderer.compileAsync(obj, camera, scene).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
+    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? Promise.all([renderer.compileAsync(obj, camera, scene), compileShadows(renderer, obj, camera, scene)]).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
   // Shader pre-warm stand-ins (packs.json prewarm, tools/assets/packs.mjs): one per shader variant of the materials
   // that only appear after the start (near tree LODs, airport buildings, parked-aircraft LODs, landmark LODs), on a
@@ -152,9 +163,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  let updateTime = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
+  let updateTime = 0, sweepIn = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
   const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
+    slowLine: ctx.slowLine,
     runways, landmarks, region, environment, terrain, layers,
     towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
     sunDirection: environment.sunDirection,
@@ -176,6 +188,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         else if ((typeof window !== 'undefined' && window.__game && window.__game.readyAt) || updateTime > 4) ctx.playable = true;
       }
       if (ctx.playable && prewarmGroup && prewarmGroup.visible) prewarmGroup.visible = false;
+      if (ctx.playable && queue && (sweepIn -= dt) <= 0) {   // (programs linked behind the loading screen or by a layer itself, not drawn yet)
+        sweepIn = 1;
+        if (renderer.isWebGLRenderer) renderer.debug.checkShaderErrors = false;   // (warm-queue.js reports a failed link)
+        queue.sweep();
+      }
       // remaining stand-ins: one at a time when the camera gets within 20 km of a landmark they stand in for
       if (ctx.playable && prewarmLater.length && (prewarmTimer -= dt) <= 0) {
         prewarmTimer = 2;

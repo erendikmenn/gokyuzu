@@ -13,6 +13,7 @@
 //     route-scenarios.mjs, route edits as operations, route + guidance fields; the assist fields too)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { createHelicopterModel } from '../../../src/flight/helicopter.js';
+import { stormAhead } from './storms.mjs';
 import { HELI_ASSIST, HELI_WORLD, heliAssistFields, assistEvent, heliWorld } from './assist-scenarios.mjs';
 import { HELI_ROUTE, TEST_RUNWAYS, heliRouteFields, routeApi } from './route-scenarios.mjs';
 import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
@@ -20,7 +21,7 @@ import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 const ROOT = new URL('../../../', import.meta.url);
 const DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'vrs', 'landing', 'failures', 'autorotation', 'tailrotor', 'wind-takeoff', 'wind-hover', 'wind-climb', 'wind-handsoff'];
+const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'vrs', 'landing', 'failures', 'autorotation', 'tailrotor', 'wind-takeoff', 'wind-hover', 'wind-climb', 'wind-handsoff', 'storm'];
 
 const args = process.argv.slice(2);
 const outDir = args.shift();
@@ -270,6 +271,26 @@ const S = {
     r.reset({ x: 0, z: 0, heading: 1, altitude: 300, speed: 50 });
     r.command('autopilot');
     r.fly(15, inp);
+  },
+  // the air of the clouds (weather.js `clouds`): under a thunderstorm at 60 m/s on the autopilot, through its rain and its microburst, then
+  // a hover in its gusts, a landing's reset and the clouds off
+  storm(r) {
+    const s = stormAhead(1);
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ clouds: s.clouds });
+    r.reset({ ...s.start(4000, true), altitude: 500, speed: 60 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.command('autopilot');
+    r.fly(60, inp);
+    for (const share of [0.2, 0, 1]) { r.weather({ clouds: { ...s.clouds, share } }); r.fly(5, inp); }
+    r.reset({ ...s.start(900, true), altitude: ELEV + 40, speed: 0 });
+    inp.throttle = r.f.pendingThrottle;
+    r.command('autopilot');
+    r.fly(20, inp);
+    r.reset(s.start(900, true));
+    r.fly(3, inp);
+    r.weather(null);
+    r.fly(3, inp);
   },
   // coupled hover landing: 40 m AGL at 10 m/s, AFCS engaged in hover (radar altitude), beep down to the ground,
   // the landing mode lowers the collective after touchdown

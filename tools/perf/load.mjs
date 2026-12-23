@@ -32,6 +32,7 @@ const after = Number(arg('--after', 8000));
 const timeout = Number(arg('--timeout', 900000));
 const tag = arg('--tag', 'load');
 const doTrace = flag('--trace');
+const read = Number(arg('--read', 0.3));     // seconds the player reads the menu before the click (its head start: src/app/menu-prefetch.js)
 const direct = arg('--direct', '');   // aircraft:spawn → skip the menu (index.html?aircraft=&spawn=)
 const engine = arg('--engine', 'chromium');
 const shaper = arg('--shaper', engine === 'chromium' ? 'cdp' : 'server');
@@ -180,7 +181,7 @@ async function flow(context, net, label) {
     await page.waitForFunction(() => { const im = [...document.querySelectorAll('.gkm-card-img img')]; return im.length >= 5 && im.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout, polling: 100 }).catch(() => {});
     marks.menu = await pnow();
     marks.menuImgs = await page.evaluate(() => document.querySelectorAll('.gkm-card-img img').length);
-    await sleep(300);
+    await sleep(read * 1000);
     sClick = await serverStats();
     clickAt = await pnow();
     await page.evaluate((t) => { window.__perfClickAt = t; }, clickAt);

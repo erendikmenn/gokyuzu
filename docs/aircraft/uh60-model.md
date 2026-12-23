@@ -192,7 +192,9 @@ UH-60M'den farklar: Kara makinesinin fuar panosu motoru T700-GE-701C olarak veri
 | `fairings.py`, `details.py` | motor girişi, HIRSS, ESSS kaportası, dişli kaportaları, antenler, tel kesici, basamaklar |
 | `rotor.py` | rotor başı, yalpa plakası, pala kökleri, kuyruk rotoru |
 | `parts.py` | küçük parçaların ortak atlası (`parts` malzemesi) |
-| `interior.py`, `cabin.py`, `aircrew.py`, `ibake.py` | kokpit, kabin, iki pilot, pişmiş iç ışık |
+| `interior.py`, `trim.py`, `cabin.py`, `aircrew.py`, `crew.py` | kokpit, pencere ve direk kaplamaları, kabin, iki pilot, koltuk ve kumandalar |
+| `finish.py`, `cktex.py`, `plates.py`, `cptex.py` | kokpitin malzemesi: ortak boya ve kumaş dokuları, köşe renginde ışık ve aşınma, yazı levhaları |
+| `ibake.py` | dıştan görünen sade iç mekânın ve pilotların küçük atlası |
 | `texgen.py`, `liveries/kkk.py` | 4K gövde boyası, Kara Kuvvetleri boyası |
 | `render.py` | menü resmi (`thumb`) ve Cycles görüntüleri |
 
@@ -205,5 +207,14 @@ UH-60M'den farklar: Kara makinesinin fuar panosu motoru T700-GE-701C olarak veri
 - Hızlı dönüşte yalnız pala yüzeyi bulanık diske döner; kökler (`parts` örgüsü) göbekle dönmeye devam eder. Bu yüzden palaya bağlı olup kaybolması gereken her parça `blade` malzemesinde olmalıdır.
 
 **Malzemeler.** Dış model `hull` (4096) ve `parts` atlasını kullanır; uzak model aynı adları ve aynı UV'yi taşır, böylece boya paketi ikisine de uyar. `extras.phone` taşıyan malzemeler telefonda normal ve pürüzlülük haritası yerine düz değer kullanır (`build.py`, `phone_factors`).
+
+**Kokpit (`uh60_cockpit.glb`).** Pişmiş atlas yoktur; `finish.py` her parçaya düz malzeme verir:
+
+- `ck_coat` (boya, plastik, lastik, metal), `ck_weave` (döşeme, kemer), `ck_labels` (yazılı levhalar, 4096×2048) ve `crew` (tulum, eldiven). Bir yüzeyin rengi köşe rengindedir: ton × kenarda açılan boya × pişmiş gök ışığı. Pürüzlülük, metal ve gölgelenme 64×4 piksellik paletten ikinci UV ile okunur; yeni malzeme eklemek `PALETTE` içinde bir satırdır.
+- Küçük ve çok sayıdaki parçalar (`SMALL`, `interior.SOFT`) dikişsiz UV ve yumuşak normal alır: köşe sayısı 201 binden 162 bine indi, telefon dosyası ve kare süresi bununla sınırda kalır.
+- Yalnız `int_cockpit` örgüsü gölge düşürür (`SOLID`: gövde, panel, siperlik, koltuk, taban). Vidayı, fitili ve kumaşı oraya koymak yalnız üçgen harcar.
+- Tavan kaplaması motor kaportasının altından geçer (`trim.lining_z`): dış gövde orada z 1,98 m'ye kadar iner ve kaplama yükselirse açık renkli lekeler görünür.
+- Gece levhalar arkadan aydınlanır, ortak kabin ışığını rig sürer (`model.js`, `illuminateCockpit`). Dış gövdenin iç yüzleri yalnız mürettebat bakışında koyulaşır (`COCKPIT_SHELL`).
+- Yalnız kokpiti denemek: `blender -b -P build.py -- --cockpit gövde.blend --outdir <klasör>`. İlk koşu gövdeyi saklar, sonrakiler on saniye sürer.
 
 **Kara Kuvvetleri boyası.** `uh60_livery_kkk.glb`; varsayılan değildir ve açık varlık paketinde yoktur. Desen ve renkler `tr_01` ve `tr_02` fotoğraflarından ölçüldü. Sağ yan, sırt ve karın için yeterli fotoğraf yoktur: oradaki desen tahmindir (`liveries/kkk.py` içinde işaretli).

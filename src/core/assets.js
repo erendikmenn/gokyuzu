@@ -237,6 +237,18 @@ export async function assetData(path, as = 'arrayBuffer', init) {
   return fetchWithRetry(assetUrl(path), init, (r) => r[as]());
 }
 
+/** Are all of these files in the browser's cache? (asks the cache alone: nothing is downloaded. The browser logs a console
+ *  error for each one that is not, so this is for a rare question that must be exact; compare modelSeen, aircraft-lod.js) */
+export async function inCache(paths) {
+  await versionsSettled();
+  const has = async (path) => {
+    const r = await fetch(assetUrl(path), { cache: 'only-if-cached', mode: 'same-origin' });
+    r.body?.cancel().catch(() => {});
+    return r.ok;
+  };
+  try { return (await Promise.all(paths.map(has))).every(Boolean); } catch { return false; }
+}
+
 /**
  * True when createImageBitmap honours its options (imageOrientation / resize): the same rule as three's GLTFLoader
  * (Safari and iOS web views before 17 and Firefox before 98 ignore them and would upload images upside down).
@@ -333,6 +345,20 @@ export function releaseArrayBuffer(buf) {
     if (typeof buf.transfer === 'function') buf.transfer(0);
     else if (typeof structuredClone === 'function') structuredClone(buf, { transfer: [buf] });
   } catch { /* not transferable (e.g. a WebAssembly memory): left to the collector */ }
+}
+
+/** Inflate a deflate-compressed download (downloaded whole first, so a broken connection is retried by assetData).
+ *  Browsers without DecompressionStream (Safari < 16.4) inflate with three's bundled fflate. */
+export async function loadDeflated(url) {
+  const raw = await assetData(url, 'arrayBuffer');
+  if (typeof DecompressionStream === 'undefined') {
+    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
+    const u = unzlibSync(new Uint8Array(raw));
+    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
+  }
+  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  releaseArrayBuffer(raw);   // (the Blob took a copy)
+  return out;
 }
 
 /** releaseArrayBuffer for every vertex / index array of a geometry that is being dropped (its buffers shared with nothing

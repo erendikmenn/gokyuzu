@@ -319,8 +319,7 @@ export function createNavMap({ hud, route }) {
   function loadBase(name) {
     baseName = name; base = null; chartRevision++;
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; chartRevision++; dirty = true; } });
-  }
-  loadBase(bakeOf());
+  }   // (first asked for by setFlight: the flight's map is known then)
   const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;

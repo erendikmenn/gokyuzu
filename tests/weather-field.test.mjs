@@ -11,7 +11,7 @@ for (const line of read('../rust/gokyuzu-fdm/tests/weather_field.txt').trim().sp
   const [kind, seed, y, want] = line.split(' '), f = createWeatherField({ kind, seed: +seed, keepClear: keep(+y) }); let h = 2166136261;
   const add = (v) => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619); h = Math.imul(h ^ u32[1], 16777619); };
   for (let i = 0; i < 12000; i++) {
-    const x = -90000 + i * 15, z = 60000 - i * 11; f.airAt(x, 150 + i * 37 % 12900, z, 100, o); for (const v of [o.x, o.y, o.z, o.shake, o.cloud, o.rain, o.snow, o.ice]) add(v);
+    const x = -90000 + i * 15, z = 60000 - i * 11; f.airAt(x, 150 + i * 37 % 12900, z, 100, o, i * 0.05); for (const v of [o.x, o.y, o.z, o.gx, o.gz, o.shake, o.cloud, o.rain, o.snow, o.ice]) add(v);
     const w = f.wetAt(x, z, 100); add(w); add(gripOf(w));
   }
   assert.equal(h >>> 0, +want, `${kind} ${seed} ${y}: the air has changed; if that was meant, write the new sum and run cargo test`);
@@ -20,8 +20,52 @@ const source = read('../src/flight/weather-field.js').replace(/\/\/.*|\/\*[^]*?\
 assert.ok([...new Set(source.match(/Math\.\w+/g))].every((m) => ['Math.floor', 'Math.max', 'Math.min', 'Math.sqrt'].includes(m)), 'nothing a Rust twin could round differently');
 
 // ---- no history: a place has one air, however one came there ----
-const a = createWeatherField({ kind: 'firtina', seed: 3 }), b = createWeatherField({ kind: 'firtina', seed: 3 });
-for (let i = 0; i < 400; i++) { const x = (i * 7919) % 160000 - 80000, z = (i * 6131) % 160000 - 80000, y = 200 + (i * 331) % 12000; b.airAt(x + 5000 * (i % 7) - 900, y, z - 700, 0, o); assert.deepEqual({ ...b.airAt(x, y, z, 0, {}) }, { ...a.airAt(x, y, z, 0, {}) }); }
+for (const kind of ['firtina', 'yagmur']) {
+  const a = createWeatherField({ kind, seed: 3 }), b = createWeatherField({ kind, seed: 3 });
+  for (let i = 0; i < 700; i++) { const x = (i * 7919) % 160000 - 80000, z = (i * 6131) % 160000 - 80000, y = i % 3 ? 200 + (i * 331) % 12000 : 60; b.airAt(x + 5000 * (i % 7) - 900, y, z - 700, 0, o); assert.deepEqual({ ...b.airAt(x, y, z, 0, {}) }, { ...a.airAt(x, y, z, 0, {}) }); }
+}
+
+// ---- high up nothing hangs on the ground below, which a page and its worker may know in different detail ----
+for (const kind of ['firtina', 'yagmur', 'kapali']) {
+  const f = createWeatherField({ kind, seed: 2 }); for (let i = 0; i < 1500; i++) { const x = (i * 7919) % 160000 - 80000, z = (i * 6131) % 160000 - 80000, y = 4300 + (i * 331) % 8000; assert.deepEqual({ ...f.airAt(x, y, z, 0, {}) }, { ...f.airAt(x, y, z, 371.7, {}) }); }
+}
+
+// ---- the slopes are those of the rising air ----
+{
+  const f = createWeatherField({ kind: 'firtina', seed: 1 }), q = {}, at = (x, y, z) => f.airAt(x, y, z, 0, q).y; let worst = 0, big = 0, n = 0;
+  for (const c of f.field.cells(-60000, -60000, 60000, 60000)) if (c.kind === 'storm') for (let i = 0; i < 60; i++) {
+    const x = c.x + ((i * 0.37) % 2 - 1) * c.r, z = c.z + ((i * 0.61) % 2 - 1) * c.r, y = 3500 + i * 40; f.airAt(x, y, z, 0, o); const { gx, gz } = o;
+    // (left out of the slopes on purpose, being slow: how patchy a draught is, the shake that grows inwards)
+    worst += Math.abs((at(x + 0.05, y, z) - at(x - 0.05, y, z)) / 0.1 - gx) + Math.abs((at(x, y, z + 0.05) - at(x, y, z - 0.05)) / 0.1 - gz); big += Math.abs(gx) + Math.abs(gz); n++;
+  }
+  assert.ok(n > 100 && worst / big < 0.12, `slopes off by ${(worst / big * 100).toFixed(1)} %`);
+}
+
+// ---- gusts by the measure of ICAO Annex 3: eddy dissipation rate light 0.10, moderate 0.20, severe 0.45 m^(2/3)/s ----
+{
+  const f = createWeatherField({ kind: 'firtina', seed: 1 }), q = {}, edr = {};
+  for (const c of f.field.cells(-90000, -90000, 90000, 90000)) {
+    const y = c.kind === 'storm' ? 6000 : (c.base + c.top) / 2; f.airAt(c.x, y, c.z, 0, q); if (q.cloud < 1) continue;
+    let d2 = 0, n = 0; for (let i = 0; i < 24; i++) for (const r of [20, 40]) { const a = i * 0.7, x = c.x + (i % 5) * 31, z = c.z + (i % 7) * 23, u = f.airAt(x, y, z, 0, q).x, v = q.z, d = f.airAt(x + r * Math.cos(a), y, z + r * Math.sin(a), 0, q), w = -(d.x - u) * Math.sin(a) + (d.z - v) * Math.cos(a); d2 += w * w / (2.67 * r ** (2 / 3)); n++; }   // (across the line between the places: D = 4/3 x 2.0 (e r)^(2/3))
+    (edr[c.kind] ||= []).push(Math.sqrt(d2 / n));
+  }
+  const mean = (k) => edr[k].reduce((a, b) => a + b, 0) / edr[k].length;
+  assert.ok(mean('heap') > 0.1 && mean('heap') < 0.33 && mean('tower') > mean('heap') && mean('tower') < 0.45 && mean('storm') > 0.45 && mean('storm') < 0.8, `EDR ${['heap', 'tower', 'storm'].map((k) => `${k} ${mean(k).toFixed(2)}`).join(', ')}`);
+}
+
+// ---- a microburst (FAA AC 00-54: 45 kt of head wind lost on the mean; AIM 7-1-24: strongest within a few hundred feet of the ground): one flow, nothing lost in it, gone with the height ----
+{
+  const f = createWeatherField({ kind: 'yagmur', seed: 1 }), p = {}, q = {}; let n = 0;
+  for (const c of f.field.cells(-90000, -90000, 90000, 90000)) {
+    f.airAt(c.x, 60, c.z, 0, o); const m = c.air; if (!m || !(m.burst > 0)) continue; n++;
+    const burst = m.burst, only = (x, y, z) => { m.burst = burst; f.airAt(x, y, z, 0, p); m.burst = 0; f.airAt(x, y, z, 0, q); m.burst = burst; return [p.x - q.x, p.y - q.y, p.z - q.z]; };
+    const r = m.burstR, across = (y) => only(m.burstX + r, y, m.burstZ)[0] - only(m.burstX - r, y, m.burstZ)[0];
+    assert.ok(Math.abs(across(60) / (2 * burst) - 1) < 0.02 && burst >= 5 && burst <= 8.01, `${across(60)} m/s across, ${burst}`); assert.ok(across(60) > across(25) && across(60) > across(140) && across(600) < 0.12 * across(60));
+    assert.ok(only(m.burstX, 100, m.burstZ)[1] < -0.5 && only(m.burstX, 0, m.burstZ)[1] === 0, 'it sinks in the middle, not into the ground');
+    for (const [dx, y] of [[0, 50], [0.5, 80], [1.2, 150], [2, 40]]) { const x = m.burstX + dx * r, z = m.burstZ, h = 1, div = (only(x + h, y, z)[0] - only(x - h, y, z)[0] + only(x, y + h, z)[1] - only(x, y - h, z)[1] + only(x, y, z + h)[2] - only(x, y, z - h)[2]) / 2; assert.ok(Math.abs(div) < 0.03 * burst / r, `air is lost: ${div}`); }
+  }
+  assert.ok(n >= 5, `${n} microbursts`);
+}
 
 // ---- strength and place ----
 const range = { heap: [1.5, 8], tower: [4, 15], storm: [11, 26] }; let storms = 0, seen = 0, dry = 0;
@@ -60,4 +104,4 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
 // ---- wet ground ----
 const w = createWeatherField({ kind: 'yagmur', seed: 1 }); let wet = 0; for (let i = 0; i < 200; i++) { const v = w.wetAt(i * 700 - 70000, i * 300, 100); assert.ok(v >= 0 && v <= 2); wet += v > 0.5; } assert.ok(wet > 60, `${wet}`);
 assert.equal(gripOf(0), 1); assert.ok(Math.abs(1 / gripOf(1) - 1.32) < 1e-12 && Math.abs(1 / gripOf(2) - 1.74) < 1e-12);
-console.log('PASS weather field: one air per seed as in Rust, rough where the clouds stand, sharp draughts of real strength, calm airports, no rain at 21,000 ft');
+console.log('PASS weather field: one air per seed as in Rust, rough where the clouds stand by the measure of ICAO, sharp draughts and microbursts of real strength, calm airports, no rain at 21,000 ft');

@@ -4,12 +4,12 @@
 import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { createCollision, exportPrims } from './landmark-collision.js';
+import { createCollision, exportHeights, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
 import { createFarBatch, farBatchSupported } from './landmark-batch.js';
-import { proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { bakePositions, proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 
 const BASE = 'assets/sf/landmarks/';
@@ -55,9 +55,10 @@ function createGlow(maxCount, night = false) {
           mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
           minPx = mix(1.0, 3.5, vBridgeReach);
           // aBridge: metres between neighbouring lamps. Lamps whose smallest discs share pixels split the light, so a
-          // bridge full of LEDs goes from single points to a soft glow and never to a white sheet.
+          // bridge full of LEDs goes from single points to a soft glow and never to a white sheet (once no lamp can be told
+          // from the next, the glow stays below the city's lights: 0.35 instead of 0.9).
           float apart = aBridge * uScale / (-mv.z * max(px, minPx));
-          vCrowd = min(1.0, 0.9 * apart * apart);
+          vCrowd = min(1.0, mix(0.35, 0.9, smoothstep(0.4, 1.0, apart)) * apart * apart);
         }
         vFade = clamp(px / minPx, step(0.5, aBridge) * 0.62, 1.0);
 #else
@@ -128,6 +129,13 @@ function createGlow(maxCount, night = false) {
       // ~1000 lights at every world-data rebuild, 0.7 s with a 4x slower CPU)
       boundsDirty = true;
     },
+    /** Light i (in the order they were added) at another height. */
+    setY(i, y) {
+      if (i >= lights.length || pos[i * 3 + 1] === Math.fround(y)) return;
+      pos[i * 3 + 1] = y;
+      geo.attributes.position.needsUpdate = true;
+      boundsDirty = true;
+    },
     update(t, camera, renderer, night) {
       if (boundsDirty) { boundsDirty = false; geo.computeBoundingSphere(); }
       const h = renderer ? renderer.domElement.height : 900;
@@ -143,7 +151,8 @@ function createGlow(maxCount, night = false) {
         const k = (L.kind === 'warn' ? 0.7 + 1.3 * night : L.kind === 'lamp' ? night * 1.2 : 0.25 + 0.9 * night) * L.intensity * on;
         col[i * 3] = L.r * k; col[i * 3 + 1] = L.g * k; col[i * 3 + 2] = L.b * k;
       }
-      geo.attributes.aColor.needsUpdate = true;
+      const A = geo.attributes.aColor;   // (the lights in use, not the whole 8192-point buffer: 96 KB 20 times a second)
+      A.clearUpdateRanges(); A.addUpdateRange(0, lights.length * 3); A.needsUpdate = true;
     },
   };
 }
@@ -203,8 +212,9 @@ function applyShadows(root, cast, receive) {
 // The casting LOD (LOD0) draws one shadow call per mesh and cascade (Oracle Park 10 meshes: 20 calls). Its opaque meshes
 // cast through one shadow-only proxy per face side instead (src/core/shadow-proxy.js: the same shadow map); cut-out and
 // see-through ones keep casting themselves. Terrain anchors move the sources' vertices: the proxy follows (refreshProxy).
-// (built whatever the current shadow setting: applyShadows turns the proxy on or off with the LOD's casting)
-const _pm = new THREE.Matrix4(), _pp = new THREE.Vector3();
+// (built with the first casting: on low it was a merged copy of every near landmark for nothing; later applyShadows turns the
+// proxy on or off with the LOD's casting)
+const _pm = new THREE.Matrix4();
 const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
 const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
 function buildProxy(obj, renderer, cast) {
@@ -220,12 +230,13 @@ function buildProxy(obj, renderer, cast) {
   let side = null, list = [];
   for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
   if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
-  const mesh = casterProxy(renderer, proxyGeometry(list.map((o) => o.geometry)), side);
+  const mesh = casterProxy(renderer, proxyGeometry(list.map((o) => o.geometry), list.map((o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))), side);
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
+  mesh.recut?.();
   obj.add(mesh);
+  mesh.updateMatrixWorld(true);   // (nothing else does in a StandingGroup: it would cast at the world's origin)
   PROXIES.set(obj, { mesh, sources: list });
-  refreshProxy(obj);
   for (const o of list) o.castShadow = false;
   mesh.castShadow = cast;
 }
@@ -239,8 +250,7 @@ function refreshProxy(obj) {
   let v0 = 0;
   for (const o of px.sources) {
     const P = o.geometry.attributes.position;
-    _pm.multiplyMatrices(inv, o.matrixWorld);
-    for (let i = 0; i < P.count; i++) { _pp.fromBufferAttribute(P, i).applyMatrix4(_pm); out.setXYZ(v0 + i, _pp.x, _pp.y, _pp.z); }
+    bakePositions(out.array, v0, P, _pm.multiplyMatrices(inv, o.matrixWorld));
     v0 += P.count;
   }
   out.needsUpdate = true;
@@ -500,6 +510,39 @@ function anchorShift(ctx, group, ax, g, az, cache) {
   return s;
 }
 
+/**
+ * Puts the anchored buildings of a geometry on their ground: y = y as modelled + shift(ax, ground, az). A building's vertices
+ * stand together, so each run of one anchor asks once, and only runs whose shift changed are written (asking per vertex took
+ * 0.17 s on SF's piers, and every buffer went up again although nothing had moved). False: nothing moved.
+ */
+const RUNS = new WeakMap();   // geometry → its runs (not userData: BufferGeometry.clone shares that)
+export function shiftAnchors(geo, shift) {
+  const pos = geo.attributes.position, an = geo.attributes._anchor;
+  if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
+  let runs = RUNS.get(geo);
+  if (!runs) {
+    RUNS.set(geo, runs = []);
+    let r = null;
+    for (let i = 0; i < pos.count; i++) {
+      const x = an.getX(i), g = an.getY(i), z = an.getZ(i);
+      if (r && r.x === x && r.g === g && r.z === z) r.end = i + 1; else runs.push(r = { from: i, end: i + 1, x, g, z, s: null });
+    }
+  }
+  const y0 = geo.userData.y0;
+  let moved = false;
+  for (const r of runs) {
+    const s = shift(r.x, r.g, r.z);
+    if (s === r.s) continue;
+    r.s = s; moved = true;
+    for (let i = r.from; i < r.end; i++) pos.setY(i, y0[i] + s);
+  }
+  if (!moved) return false;
+  pos.needsUpdate = true;
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return true;
+}
+
 /** A landmark stands still: its matrices change in place() and when an LOD is added, never per frame. three recomposed every
  *  node of every loaded LOD, hidden ones too, in each render (İstanbul: 470 nodes, 0.2 ms). settle() is the update. */
 export class StandingGroup extends THREE.Group {
@@ -559,7 +602,8 @@ class Landmark {
         return [p[0], (Number.isFinite(g) ? Math.max(g, def.minY ?? -Infinity) : 0) + (p[1] || 0), p[2], p[3] || 0, p[4] || 1];
       });
     }
-    // refresh already-built instanced meshes / anchored buildings
+    // refresh already-built instanced meshes / anchored buildings (one still waiting for its programs: admit)
+    this.placements = (this.placements || 0) + 1;
     this.anchorCache = new Map();
     for (const holder of this.lods || []) {
       if (!holder) continue;
@@ -571,20 +615,8 @@ class Landmark {
 
   applyAnchors(obj) {
     let moved = false;
-    obj.traverse((o) => {
-      if (!o.isMesh || !o.geometry.attributes._anchor) return;
-      moved = true;
-      const geo = o.geometry;
-      const pos = geo.attributes.position, an = geo.attributes._anchor;
-      if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
-      const y0 = geo.userData.y0;
-      for (let i = 0; i < pos.count; i++) {
-        pos.setY(i, y0[i] + anchorShift(this.ctx, this.group, an.getX(i), an.getY(i), an.getZ(i), this.anchorCache));
-      }
-      pos.needsUpdate = true;
-      geo.computeBoundingSphere();
-      geo.computeBoundingBox();
-    });
+    const shift = (ax, g, az) => anchorShift(this.ctx, this.group, ax, g, az, this.anchorCache);
+    obj.traverse((o) => { if (o.isMesh && o.geometry.attributes._anchor && shiftAnchors(o.geometry, shift)) moved = true; });
     if (moved) refreshProxy(obj);
   }
 
@@ -628,14 +660,33 @@ class Landmark {
     return { cast: on && i === 0, receive: on && i < 2 };
   }
 
-  applyQuality() {
-    this.lods.forEach((o, i) => { if (o) { const f = this.shadowFlags(i); applyShadows(o, f.cast, f.receive); } });
+  castByProxy(obj, i) { if (i === 0 && !this.inst && PROXY.enabled) buildProxy(obj, this.ctx.renderer, true); }
+
+  setShadows(o, i) {
+    const f = this.shadowFlags(i);
+    applyShadows(o, f.cast, f.receive);
+    if (f.cast && !PROXIES.has(o)) this.castByProxy(o, i);   // (loaded while shadows were off)
+  }
+  applyQuality() { this.lods.forEach((o, i) => { if (o) this.setShadows(o, i); }); }
+
+  /** An LOD that waited for its programs and textures is ready. place() and applyQuality() only know the ready ones, so
+   *  what they did meanwhile is done for it now (`was`: as it was when it was built). */
+  admit(obj, i, was) {
+    if (this.placements !== was.placements) {
+      if (obj.userData.instanced) this.writeInstances(obj);
+      this.applyAnchors(obj);
+      if (this.far && this.batches(i)) for (const m of this.far) this.ctx.farBatch.refresh(m);
+    }
+    const f = this.shadowFlags(i);
+    if (f.cast !== was.cast || f.receive !== was.receive) this.setShadows(obj, i);
+    this.lods[i] = obj;
   }
 
   load(i) {
     if (this.lods[i] || this.pending[i]) return this.pending[i] || Promise.resolve(this.lods[i]);
     if (this.retryAt[i] > performance.now()) return Promise.resolve(null);
     const url = this.def.lods[i].url;
+    let was = null;
     this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
       let obj = gltf.scene;
       if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
@@ -644,11 +695,12 @@ class Landmark {
         for (const o of px) o.removeFromParent();
       }
       const f = this.shadowFlags(i);
+      was = { ...f, placements: this.placements };
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
       else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge, this.batches(i) ? 1 : 2); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
-      if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
+      if (f.cast) this.castByProxy(obj, i);   // (before hiding)
       obj.visible = false;
       this.group.add(obj);
       obj.updateMatrixWorld(true);
@@ -661,11 +713,11 @@ class Landmark {
       }
       // shaders compiled before the LOD can be shown (not synchronously in the frame that first draws it)
       if (!this.ctx.precompile) return obj;
-      const wait = [this.ctx.precompile(obj)];
+      const wait = [this.ctx.precompile(obj, true)];   // (its textures too: it was asked for because it is about to show)
       for (const b of batches) wait.push(b.userData.compiled ??= this.ctx.precompile(b));
       return Promise.all(wait).then(() => obj);
     }).then((obj) => {
-      if (obj) this.lods[i] = obj;
+      if (obj) this.admit(obj, i, was);
       return obj;
     }).catch((e) => {
       if (isNetworkError(e)) {   // connection lost: coarser/other LODs stay on screen, this one is requested again later
@@ -802,12 +854,15 @@ export async function createLandmarks(ctx) {
   const glow = createGlow(8192, nightBridge);
   root.add(glow.points);
 
-  // world-space collision primitives and lights (rebuilt when the terrain placement changes)
-  function buildWorldData() {
-    collision = createCollision(groundAt);
-    glow.clear();
-    const q = new THREE.Vector3();
+  // World-space collision primitives and lights. build: the whole grid from nothing (start, replace()). Otherwise the same
+  // primitives and lights in the same order at the heights the terrain gives now, a few at a time (each yield is a place
+  // to stop for this frame): on the ground a landmark only moves up or down, so grid, order and tree zones stay.
+  const moved = new Set();   // primitives whose height changed since the worker's mirror was last told
+  function* worldData(build) {
+    if (build) { collision = createCollision(groundAt); glow.clear(); moved.clear(); }
+    const q = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
     const clear = [];   // tree clearing zones (world x, z) of the placed models -> ctx.treeClear (clear-zones.js)
+    let n = 0, lights = 0, steps = 0;
     for (const it of items) {
       const { def, group } = it;
       const yawW = -def.heading;
@@ -821,28 +876,39 @@ export async function createLandmarks(ctx) {
         if (!it.anchorCache) it.anchorCache = new Map();
         const dy = (p) => (p.ga ? anchorShift(ctx, group, p.ga[0], p.ga[1], p.ga[2], it.anchorCache) : 0);
         for (const p of def.collision || []) {
+          if ((++steps & 31) === 0) yield;
           const nm = p.n || def.name;
           if (p.t === 'box') {
             q.set(p.c[0], p.c[1] + dy(p), p.c[2]).applyMatrix4(world);
-            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
+            if (build) collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
+            else if (collision.setBoxY(collision.prims[n], q.y)) moved.add(n);
+            n++;
           } else if (p.t === 'cap') {
             const s = dy(p);
-            const a = new THREE.Vector3(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
-            const b = new THREE.Vector3(p.b[0], p.b[1] + s, p.b[2]).applyMatrix4(world);
-            collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
+            a.set(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
+            b.set(p.b[0], p.b[1] + s, p.b[2]).applyMatrix4(world);
+            if (build) collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
+            else if (collision.setCapsuleY(collision.prims[n], a.y, b.y, !!p.g)) moved.add(n);
+            n++;
           }
         }
-        const apart = def.bridgeLights ? lampSpacing(def.bridgeLights) * sc : 0;
+        const apart = build && def.bridgeLights ? lampSpacing(def.bridgeLights) * sc : 0;
         for (const L of def.lights || []) {
+          if ((++steps & 31) === 0) yield;
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', apart && L.k === 'lamp' && !L.far ? apart : 0);   // (far: a lamp that does not fade)
+          if (build) glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', apart && L.k === 'lamp' && !L.far ? apart : 0);   // (far: a lamp that does not fade)
+          else glow.setY(lights, q.y);
+          lights++;
         }
-        for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
+        if (build) for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
     }
+    if (!build) return;
     if (ctx.treeClear) ctx.treeClear.set('landmarks', clear);
     if (query.sink) query.sink({ t: 'lm', lazy: () => exportPrims(collision) });   // the sim worker's world mirror rebuilds too
   }
+  let pass = null;   // (a height pass under way: refine())
+  function buildWorldData() { pass = null; for (const _ of worldData(true)); }
   buildWorldData();
   // the terrain may still be streaming: re-place terrain-based landmarks once it is ready
   if (ctx.terrain && ctx.terrain.ready && typeof ctx.terrain.ready.then === 'function') {
@@ -877,19 +943,22 @@ export async function createLandmarks(ctx) {
   const ready = Promise.all(initial).then(() => { for (const it of items) it.update(focus); });
   // Landmarks on the ground are placed on the terrain loaded at the time; where finer heights arrive later (streaming,
   // the pinned cells that follow the start) a landmark within REFINE_R of the camera is placed again and the collision /
-  // light data rebuilt (at most every 3 s: rebuilding is ~0.2-0.7 s with a 4x slower CPU; levels only count upward).
-  const REFINE_R = ctx.map?.landmarkStreamRadius ? 12000 : 6000;
+  // light heights follow (levels only count upward). At most every 3 s, and REFINE_MS a frame: in one go it was 13-24 ms on
+  // a fast Mac (İstanbul: 10,000 primitives), several times that on a slow CPU.
+  const REFINE_R = ctx.map?.landmarkStreamRadius ? 12000 : 6000, REFINE_MS = 1;
   let refineTimer = 3;
+  const finer = [];   // landmarks to place again
   const refine = (dt, cam) => {
-    if ((refineTimer -= dt) > 0) return;
-    refineTimer = 3;
-    let changed = false;
-    for (const it of items) {
-      if (!it.onTerrain || it.distanceTo(cam) > REFINE_R) continue;
-      const lv = it.terrainLevel();
-      if (lv > (it.placedLevel ?? -1)) { it.place(); changed = true; }
+    if (!pass && (refineTimer -= dt) <= 0) {
+      refineTimer = 3;
+      for (const it of items) if (it.onTerrain && it.distanceTo(cam) <= REFINE_R && it.terrainLevel() > (it.placedLevel ?? -1)) finer.push(it);
+      if (finer.length) pass = (function* () { while (finer.length) { finer.pop().place(); yield; } yield* worldData(false); })();
     }
-    if (changed) buildWorldData();
+    if (!pass) return;
+    const t0 = performance.now();
+    do { if (pass.next().done) pass = null; } while (pass && performance.now() - t0 < REFINE_MS);
+    if (!query.sink) moved.clear();   // (no mirror: a new one starts from a snapshot)
+    else if (moved.size) query.sink({ t: 'ly', lazy: () => { const m = exportHeights(collision, moved); moved.clear(); return m; } });
   };
 
   // day/night from the scene's sun (SunLight / directional light elevation)

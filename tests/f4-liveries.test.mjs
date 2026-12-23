@@ -26,7 +26,7 @@ for (const [id, l] of Object.entries(index)) {
   const shot = `renders/aircraft/f4/thumb_${id}.jpg`;
   assert.ok(fs.existsSync(at(shot)) && size(shot) > 15000, 'menu picture: blender/aircraft/f4/build.py --thumb');
 }
-for (const [f, most] of [['f4.glb', 5.5e6], ['f4.phone.glb', 1.8e6], ['f4_cockpit.glb', 2e6], ['f4_cockpit.phone.glb', .6e6], ['f4_lod.glb', .65e6]]) assert.ok(size(dir + f) < most, `${f}: ${size(dir + f)} bytes`);
+for (const [f, most] of [['f4.glb', 5.5e6], ['f4.phone.glb', 1.8e6], ['f4_cockpit.glb', 2.25e6], ['f4_cockpit.phone.glb', .5665e6], ['f4_lod.glb', .65e6]]) assert.ok(size(dir + f) < most, `${f}: ${size(dir + f)} bytes`);
 const licence = fs.readFileSync(at('ASSETS-LICENSE.md'), 'utf8');
 for (const photo of ['54046936718', '48382664702', '48382661727', 'F-4E_Terminator_77-0303', '77-0288_F-4E_Phantom_Turkish_Air_Force_Konya', '8543012', '53877372465']) assert.ok(licence.includes(photo), photo);
 console.log('PASS F-4 paints: seven packages, phone copies, menu pictures, licences');

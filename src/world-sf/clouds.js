@@ -17,6 +17,7 @@ import { createNearRain } from './rain-near.js';
 import { createWetGlass } from './rain-glass.js';
 import { createGreySky } from './cloud-sky.js';
 import { createWeatherSound } from './weather-sound.js';
+import { airShare } from './clouds-air.js';
 import { sunTransmittance, ATMO } from './environment-atmosphere.js';
 
 /**
@@ -58,10 +59,11 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
     return Math.min(400, camera.position.distanceTo(rig.position) + ((state.rig.bounds && state.rig.bounds.length) || 20) * 0.7);
   }
   /** The preset can change in flight, by the player or by the guard of the graphics memory: below high there are no clouds, and what they hold goes back. */
-  let preset = null;
+  let preset = null, blow = null;   // (blow: tells the flight how much of the clouds' air it gets, clouds-air.js)
   function allowed() {
     const id = state.quality ? state.quality.id : fine ? 'ultra' : 'high', rays = raysOf(id);
     if (id !== preset) { const had = preset; preset = id; if (march) { if (rays) march.divide = rays; if (had && !rays) { if (rest) rest(); for (const part of [noise, volume, march, rain, land]) if (part) part.release(); last.set(1e9, 0, 0); } } }
+    if (blow) blow(rays > 0);
     return rays > 0;
   }
   const mesh = new THREE.Mesh(screenTriangle()), stageOf = (o) => installCloudStage({ renderer, scene, camera, mesh, enabled: () => { const on = allowed() && clouds.enabled && !state.halted; if (!on && rest) rest(); if (on && over) over.step(camera.position.y); return on; }, ...o });
@@ -95,7 +97,14 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
   };
   /** What others may read between the frames (the airports: when to switch their lights on): the day under a closed sheet is dark for all of them. */
   let outside = sun;
-  const field = clouds.field = createCloudField({ kind: wanted.kind, seed: wanted.seed, keepClear: clearPlaces(state.world.runways?.airports, cityLights(state.choice && state.choice.map)) });
+  const air = { kind: wanted.kind, seed: wanted.seed, keepClear: clearPlaces(state.world.runways?.airports, cityLights(state.choice && state.choice.map)) };
+  const field = clouds.field = createCloudField(air);
+  /** main.js, for every aircraft of this flight: it flies through the air of these clouds (src/flight/weather-field.js, the same list), and only while they are drawn. */
+  clouds.fly = (view) => {
+    let share = null;
+    blow = (shown) => { const now = airShare(shown, state.refuel ? state.refuel.fleet : [], share); if (now !== share) { share = now; view.setWeather({ clouds: { ...air, share } }); } };
+    allowed();
+  };
   const peaks = clouds.peaks = createPeaks(state.world.terrain, field);
   const rainMesh = field.rains ? new THREE.Mesh(rainTriangles()) : null; if (rainMesh) rainMesh.name = 'clouds-rain';
   let ground = null, standing = null, behind = null, wetten = null, storm = null, near = null, glass = null, sound = null, left = 1, then = 0; const speed = new THREE.Vector3(), pace = new THREE.Vector3(), rigWas = new THREE.Vector3(1e9, 0, 0); const clear = new THREE.Color();

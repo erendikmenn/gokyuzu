@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { createAirshowRig } from '../airshow-rig.js';
+import { batchParts, movingParts } from '../cockpit-parts.js';
 import { addHelmet } from './helmet.js';
 import spec from './spec.js';
 
 const asset = name => new URL(`../../../assets/aircraft/f35/${name}.glb`, import.meta.url).href;
+
+// Everything that moves in the cockpit, drawn in one call per material.
+const CONTROLS = ['cockpit_stick', 'cockpit_throttle', 'cockpit_gear', 'cockpit_arch', 'sleeve_L', 'sleeve_R'];
 
 export const model = {
   url: asset('f35'),
@@ -89,7 +93,7 @@ export function createRig(scene) {
   const legs = [[-1, 'L'], [1, 'R']].map(([s, side]) => mainLeg(scene, s, side));
   const flaps = nozzleFlaps(scene.getObjectByName('nozzle_flaps'));
   let open = .5;
-  let helmet = null, handle = null, down = 1, last = 1;
+  let helmet = null, handle = null, parts = null, inside = false, down = 1, last = 1;
   // Nozzle, probes, sensor window and nose doors: in the camera's cone, but out of the pilot's sight. The first three are
   // one mesh of the fixed airframe: only its material goes, or the airframe would no longer cast its shadow in one piece.
   const unseen = ['L', 'R'].map(side => scene.getObjectByName('gear_door_nose_' + side)).filter(Boolean), hot = [];
@@ -97,6 +101,7 @@ export function createRig(scene) {
   const { update, attachCockpit, illuminateCockpit, setView } = rig;
   rig.setView = view => {
     setView(view);
+    inside = view === 'cockpit';
     for (const part of unseen) part.visible = view !== 'cockpit';
     for (const part of hot) part.material.visible = view !== 'cockpit';
   };
@@ -104,6 +109,7 @@ export function createRig(scene) {
     if (root && !helmet) helmet = addHelmet(root);
     attachCockpit(root);
     handle = root?.getObjectByName('cockpit_gear') || null;
+    parts = root ? batchParts(root, movingParts(root, CONTROLS)) : null;
   };
   rig.illuminateCockpit = (light, night) => {
     illuminateCockpit(light, night);
@@ -126,6 +132,7 @@ export function createRig(scene) {
       const to = down ? .52 : -.52;
       handle.rotation.x += Math.max(-dt * 6, Math.min(dt * 6, to - handle.rotation.x));
     }
+    if (inside) parts?.update();
   };
   return rig;
 }

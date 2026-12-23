@@ -87,6 +87,7 @@ export async function launch(opts = {}) {
 export const NETWORKS = {
   none: null,
   '4g': { latency: 60, down: 9000, up: 3000 },
+  '20m': { latency: 30, down: 20000, up: 5000 },   // a home line of 20 Mbit/s
   fast3g: { latency: 150, down: 1600, up: 750 },   // DevTools "Fast 3G" (1.6 Mbit/s / 562.5 ms incl. overhead)
   slow3g: { latency: 400, down: 400, up: 400 },    // DevTools "Slow 3G" (400 kbit/s / 2 s incl. overhead)
   fast4g: { latency: 60, down: 9000, up: 1500 },   // DevTools "Fast 4G" (9 Mbit/s, 60 ms before its overhead factor; = '4g')
