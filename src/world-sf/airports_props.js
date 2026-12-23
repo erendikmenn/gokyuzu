@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { airportFiles } from './airports_ground.js';
 import { setColliderOff } from './colliders.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
@@ -174,13 +175,13 @@ function loadAgentLod(id, ctx) {
         // <map>/airports/manifest.json lists which agent LOD files existed at build time (no 404 probes)
         const man = await ctx.loader.loadJSON(airportFiles.base + 'manifest.json').catch(() => ({}));
         if (man.lods && man.lods[id] === false && !(ctx.airportLodOverride && ctx.airportLodOverride[id])) return null;
-        const mod = await import(`../aircraft/${id}/model.js`);
+        const mod = await loadCode(() => import(`../aircraft/${id}/model.js`));
         const rel = (ctx.airportLodOverride && ctx.airportLodOverride[id]) || (mod.model && mod.model.lodUrl);
         if (!rel) return null;
         const url = new URL(rel, ROOT).href;
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
-        const scene = gltf.scene, contact = noseContact(scene, (await import(`../aircraft/${id}/spec.js`)).default);
+        const scene = gltf.scene, contact = noseContact(scene, (await loadCode(() => import(`../aircraft/${id}/spec.js`))).default);
         const textured = new Map();       // material -> [geo]   (maps / transparency kept as their own parts)
         const flat = [];                  // untextured opaque parts -> one vertex-coloured part
         let tris = 0, rough = 0, metal = 0, wsum = 0;

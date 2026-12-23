@@ -2,11 +2,12 @@
 // ships in examples/jsm/libs). It is a download of its own, fetched after the start by the code that wants it; without it
 // (no WebAssembly, connection lost) everything is drawn in full, as before.
 import * as THREE from 'three';
+import { loadCode } from './load-code.js';
 
 let loading = null;
 /** The simplifier, or null when this browser cannot run it. A failed download is tried again by the next caller. */
 export function loadSimplifier() {
-  loading ||= import('three/addons/libs/meshopt_simplifier.module.js').then(async ({ MeshoptSimplifier: S }) => {
+  loading ||= loadCode(() => import('three/addons/libs/meshopt_simplifier.module.js')).then(async ({ MeshoptSimplifier: S }) => {
     if (!S.supported) return null;
     await S.ready;
     return S;

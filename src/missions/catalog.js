@@ -19,6 +19,7 @@
 //   ditch    {}                                   controlled water landing (sink, attitude, wings level, speed, gear)
 // Failures: [{ at: { t } | { agl } | { ias }, kind, opts }] → flight.failures.inject(kind, opts) (src/flight/failures.js).
 import { hashString, rng, istanbulDay, parseDay, dirOf, bearing, FT } from './util.js';
+import { loadCode } from '../core/load-code.js';
 
 export { istanbulDay, parseDay };
 
@@ -401,7 +402,7 @@ export function loadMissionCatalog(map = 'sf', runways = null) {
   // Türkiye uses the free-flight route planner. No separate scored missions to request.
   if (map === 'tr' || !/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
-    catalogs[map] = import(`./${map}/catalog.js`)
+    catalogs[map] = loadCode(() => import(`./${map}/catalog.js`))
       .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))
       .catch((e) => { catalogs[map] = null; console.info(`[missions] no missions for ${map} yet`, e && e.message); return null; });
   }

@@ -2,6 +2,7 @@
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js';
 import { assetUrl, assetData } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { hasFlares } from '../aircraft/display-options.js';
@@ -37,7 +38,7 @@ const bindingRows = new Map();          // category → [[keys, label], …] | n
 /** Promise<[keys, label][] | null> built from createInput(null).bindings for the category (null → use the static list). */
 function controlRows(category) {
   if (bindingRows.has(category)) return Promise.resolve(bindingRows.get(category));
-  if (!inputModPromise) inputModPromise = import(new URL('../flight/input.js', import.meta.url).href).catch(() => null);
+  if (!inputModPromise) inputModPromise = loadCode(() => import(new URL('../flight/input.js', import.meta.url).href)).catch(() => null);
   return inputModPromise.then((mod) => {
     let rows = null;
     try {
@@ -79,12 +80,12 @@ export function loadThumbnail(id, livery = '') {
   const key = livery ? `${id}|${livery}` : id;
   if (!thumbCache.has(key)) {
     const p = livery && /^[a-z0-9_-]+$/i.test(livery)
-      ? import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
+      ? loadCode(() => import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href))
         .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail.replace(/thumb\.jpg$/, `thumb_${livery}.jpg`))) : null))
         .then(probeImage)
         .catch(() => null)
         .then((url) => url || loadThumbnail(id))
-      : import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
+      : loadCode(() => import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href))
         .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail)) : null))   // §9: ?v=<hash>
         .then(probeImage)
         .catch(() => null);
@@ -553,7 +554,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function fetchLiveries(a) {
       if (!a || liveryLists.has(a.id)) return;
       liveryLists.set(a.id, null);
-      import(new URL(`../aircraft/${a.id}/model.js`, import.meta.url).href)
+      loadCode(() => import(new URL(`../aircraft/${a.id}/model.js`, import.meta.url).href))
         .then((m) => (m && m.model && m.model.liveriesUrl ? assetData(m.model.liveriesUrl, 'json') : {}))
         .catch(() => ({}))
         .then((j) => {
@@ -614,7 +615,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;
       shared.modalOpen = true;
       try {
-        const { chooseMatch } = await import('../duel/lobby.js');
+        const { chooseMatch } = await loadCode(() => import('../duel/lobby.js'));
         if (closed) return;
         const selection = await chooseMatch({ map:mapId, city:currentSpawn()?.city, aircraft:currentAircraft()?.id, night, touch });
         if (!selection || closed) return;
@@ -1228,7 +1229,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function mountMissionsFor(id) {
       if (shared.missionsMenu && shared.missionsMenu.destroy) shared.missionsMenu.destroy();
       shared.missionsMenu = null;
-      import(new URL('./missions-menu.js', import.meta.url).href)
+      loadCode(() => import(new URL('./missions-menu.js', import.meta.url).href))
         .then(async (m) => {
           const runways = await mapRunways();
           const catalog = await m.loadMenuMissions(id, runways);   // (a map without missions yet: no entry)
@@ -1326,7 +1327,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // retention hook: "Yenilikler" on a return visit (src/data/changelog.json); the quality hint waits for a visit without it
     setTimeout(() => {
       if (closed || shared.modalOpen) return;
-      import(new URL('../retention/whatsnew.js', import.meta.url).href).then((m) => { if (!closed) m.showWhatsNew(root, { touch }); }).catch((e) => console.warn('[menu] news', e));
+      loadCode(() => import(new URL('../retention/whatsnew.js', import.meta.url).href)).then((m) => { if (!closed) m.showWhatsNew(root, { touch }); }).catch((e) => console.warn('[menu] news', e));
     }, 500);
     if (touch) showInAppHint(root);   // social-app webviews: "Tarayıcıda aç"
     else setTimeout(() => { if (!closed && !shared.modalOpen && !root.querySelector('.gkr-news')) hintBox = showQualityHint(root, () => openSettings(container), 'gkm-hint'); }, 1600);

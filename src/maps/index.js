@@ -9,6 +9,7 @@
 //   await loadMap(id, loader)        → { map, runways, spawns } (cached; missing optional files → empty lists)
 //   useMap(id)                       → the map the world is built for (geo frame, the map module's UI data)
 //   activeMap()                      → its registry entry
+import { loadCode } from '../core/load-code.js';
 import { setGeoRegion } from '../geo.js';
 import { buildSpawns } from '../app/spawns.js';
 
@@ -16,8 +17,8 @@ const STORE = 'gokyuzu.map';
 export const MAPS = {
   sf: { id: 'sf', name: 'San Francisco', title: 'San Francisco Körfezi', assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
   // (module: src/maps/ist.js; its MAP fields are merged in by loadMap: attribution, default spawns, …)
-  ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => import('./ist.js') },
-  tr: { id: 'tr', name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => import('./tr.js') },
+  ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => loadCode(() => import('./ist.js')) },
+  tr: { id: 'tr', name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => loadCode(() => import('./tr.js')) },
 };
 let active = MAPS.sf;
 /** A map id of MAPS (own keys only: "constructor", "__proto__" … from a link or storage are not maps). */

@@ -23,6 +23,7 @@ import { SF_CATALOG, loadMissionCatalog, AIRCRAFT_SHORT, LEVEL_LABEL, acLabel } 
 export { loadMissionCatalog as loadMenuMissions };
 import { istanbulDay, secondsToNextDay, fmtClock, fmtInt, fmtTime, dayLabel } from '../missions/util.js';
 import { trackEvent } from '../core/telemetry.js';
+import { loadCode } from '../core/load-code.js';
 import { currentWeek, weeklyPick, addWeeks, weekLabel, secondsToNextWeek, fmtLeft } from '../retention/weekly.js';
 import { boardTop } from '../retention/lb.js';
 import { boardFor, lastList } from '../retention/boards.js';
@@ -231,7 +232,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     }
     let def = landingChallenges(p.map).find((c) => c.id === p.ff);
     if (!def) {
-      const mod = await import('../missions/challenges.js');
+      const mod = await loadCode(() => import('../missions/challenges.js'));
       const set = await mod.loadChallengeSet(p.map);
       def = set && set.challenges.find((c) => c.id === p.ff);
     }

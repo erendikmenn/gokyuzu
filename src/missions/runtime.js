@@ -21,6 +21,7 @@ import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
 import { createMissionUI } from '../ui/missions-hud.js';
 import { trackEvent } from '../core/telemetry.js';
+import { loadCode } from '../core/load-code.js';
 import { createMissionRetention } from '../retention/mission-hooks.js';   // retention hook: challenge links, weekly board, streak
 
 export { resolveStart };   // (src/missions/util.js: Node-testable)
@@ -243,7 +244,7 @@ export function createMissionRuntime(plan, ctx) {
   function prepareShare() {
     shareH = null;
     const r = result;
-    shareP = import('../ui/share.js').then((mod) => mod.prepareMission({
+    shareP = loadCode(() => import('../ui/share.js')).then((mod) => mod.prepareMission({
       id: mission.id, day: mission.day, title: mission.title, aircraft: AIRCRAFT_SHORT[mission.aircraft] || mission.aircraft,
       ok: r && r.ok, score: r ? r.score : 0, stars: r ? r.stars : 0, time: r ? r.time : 0, snapshot: ctx.snapshot, map: ctx.map,
     })).then((h) => { shareH = h; return h; });

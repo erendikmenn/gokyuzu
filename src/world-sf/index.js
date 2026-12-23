@@ -13,6 +13,7 @@ import { inCache, isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
+import { loadCode } from '../core/load-code.js';
 import { createWarmQueue } from './warm-queue.js';
 import { compileShadows } from '../core/shadow-programs.js';
 
@@ -201,7 +202,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       environment.update(dt, cam);
       terrain.update(dt, cam);
       // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
-      if (ctx.playable && shipsWanted) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
+      if (ctx.playable && shipsWanted) { shipsWanted = false; loadCode(() => import('./ships.js')).then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },

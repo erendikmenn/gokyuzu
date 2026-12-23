@@ -27,6 +27,7 @@ import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } fr
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { isNetworkError, retryIn } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
@@ -382,7 +383,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     ensureContext();
     let profile;
     try {
-      profile = (await import(`./profiles/${id}.js`)).default;
+      profile = (await loadCode(() => import(`./profiles/${id}.js`))).default;
     } catch (e) {
       warnOnce('p:' + id, `no sound profile for "${id}"`, e);
       if (seq === loadSeq) teardown();
