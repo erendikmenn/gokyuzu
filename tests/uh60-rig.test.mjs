@@ -67,6 +67,21 @@ for (const m of [...deck, limb]) m.castShadow = true;   // as the host does
 rig2.update(1 / 60, base);
 check('consoles and crew draw no shadow of their own, the glareshield and the frames do', !deck[0].castShadow && !limb.castShadow && deck[1].castShadow);
 
+// ---- light in the crew's view: the host's cabin light, the plates lit from behind at night, the bare shell around the cockpit
+{
+  const mesh = (name, material) => { const o = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ name: material, color: 0x808080, map: new THREE.Texture() })); o.name = name; return o; };
+  const out = new THREE.Group(), shell = mesh('fuselage', 'int_wall'), hull = mesh('skin', 'hull'); out.add(shell, hull);
+  const r = createRig(out), deckFile = new THREE.Group(), cab = new THREE.Group(), plates = mesh('int_labels', 'ck_labels'); cab.name = 'interior'; cab.add(plates); deckFile.add(cab); r.attachCockpit(deckFile);
+  const lamp = new THREE.PointLight(), wall = shell.material.color.r, skin = hull.material.color.r;
+  r.illuminateCockpit(lamp, 0); check('outside, the cabin light is off', lamp.intensity === 0);
+  r.setView('cockpit'); r.illuminateCockpit(lamp, 0); const day = lamp.intensity;
+  check('in the crew\'s view it burns ahead of the pilot and below the eye', day > 0 && lamp.position.z < r.eye.pilot.z && lamp.position.y < r.eye.pilot.y);
+  check('by day the plates do not glow', plates.material.emissiveIntensity === 0);
+  check('the shell is darker from inside, the hull is not', shell.material.color.r < wall * 0.5 && hull.material.color.r === skin);
+  r.illuminateCockpit(lamp, 1); check('at night the light is lower and the plates glow', lamp.intensity < day && lamp.intensity > 0 && plates.material.emissiveIntensity > 0.2);
+  r.setView('chase'); check('outside, the shell has its own colour again', Math.abs(shell.material.color.r - wall) < 1e-6);
+}
+
 // a fast start: the stand-in's rig has the cockpit first, the full model takes it over (src/app/main.js swapAircraft)
 {
   const deckFile = new THREE.Group(), cab = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ name: 'int_control' }); cab.name = 'interior'; deckFile.add(cab);

@@ -38,6 +38,8 @@ const TAIL = { R: 1.675, root: 0.3, chord: 0.246, tipStart: 99, sweep: 0, tipTap
 // not smear the blades into a solid plate
 const EXPOSURE = 1 / 60;
 const DEG = Math.PI / 180;
+// the bare shell around the crew's own view: dark, like the frames of the detailed cockpit in front of it, which has its light in its colours
+const COCKPIT_FILL = 0.12, COCKPIT_SHELL = 0.32;
 const EXTERIOR_FILL = 0.34, DOOR_FILL = 0.34; // share of the interior fill light in the exterior views: doors shut, open
 const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.44, env: 2.8 };
 // travel of the cockpit controls from their modelled rest position (cyclic and pedals centred, collective down)
@@ -241,7 +243,7 @@ export function createRig(gltfScene) {
   const crew = find('pilot');      // the two seated figures
   let interior = find('interior'); // legacy single-GLB build; the detailed one arrives with attachCockpit
   let cockpitRoot = null;          // the attached cockpit file: 'interior' and the batch of its moving parts
-  let lowCasters = [];             // all of it but the glareshield and the frames, which shade the crew, the consoles and the cabin
+  let lowCasters = [];             // all of it but the frames, the panels, the seats and the glareshield, which shade the crew, the floor and the cabin
   let cockpitReady = !!interior;
   const blades = [1, 2, 3, 4].map((i) => find(`blade_${i}`)).filter(Boolean);
   const tailBlades = [1, 2, 3, 4].map((i) => find(`tail_blade_${i}`)).filter(Boolean);
@@ -322,7 +324,7 @@ export function createRig(gltfScene) {
   // behind the glass, where the sky and the sun do reach them: lower still.
   // Seen from outside in daylight a cabin is a dark hole behind reflecting panes: the fill drops to EXTERIOR_FILL of the
   // crew's own view of it (an open cabin door lets more in).
-  const interiorMats = new Map();
+  const interiorMats = new Map(), shellColors = new Map();
   function addInteriorMats(root) {
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -330,6 +332,7 @@ export function createRig(gltfScene) {
         if (!m || interiorMats.has(m) || !/^int_/.test(m.name) || /lamp|glow/.test(m.name) || !m.emissive) continue;
         interiorMats.set(m, m.name === 'int_atlas_pilot' ? 0.25 : /^int_atlas/.test(m.name) ? 0.62 : 0.95);
         m.emissive.copy(m.color);
+        shellColors.set(m, m.color.clone());
         if (m.map) m.emissiveMap = m.map;
         m.emissiveIntensity = 0;
         m.needsUpdate = true;
@@ -387,8 +390,8 @@ export function createRig(gltfScene) {
       day = smooth(-0.04, 0.25, _sd.y) * Math.min(1.2, sunLight.intensity / 3);
     }
     dayLevel = Math.min(1, day);
-    const k = view === 'cockpit' ? 1 : EXTERIOR_FILL + (DOOR_FILL - EXTERIOR_FILL) * smooth(0.1, 0.9, doorOpen);
-    for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + 0.03;
+    const k = view === 'cockpit' ? COCKPIT_FILL : EXTERIOR_FILL + (DOOR_FILL - EXTERIOR_FILL) * smooth(0.1, 0.9, doorOpen);
+    for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + (view === 'cockpit' ? 0 : 0.03);
   }
 
   // ---- cockpit controls (both seats) and the crew's forearms: nodes of the cockpit GLB, moved while the crew's view shows
@@ -633,6 +636,7 @@ export function createRig(gltfScene) {
     applyGlass(cp);
     interiorFill(0);
     if (crew) crew.visible = !cp;
+    for (const [m, c] of shellColors) m.color.copy(c).multiplyScalar(cp ? COCKPIT_SHELL : 1);
     const detailed = interior && interior !== interiorLite;
     if (detailed) interior.visible = cp || !interiorLite;
     if (cockpitRoot) cockpitRoot.visible = interior.visible;
@@ -645,6 +649,25 @@ export function createRig(gltfScene) {
     applyView();
   }
 
+  // The host's permanent cabin light, as light thrown back from the floor and the panels: ahead of the pilot toward the middle,
+  // where it reaches the panel, the consoles and the near side of the upper one, and nothing hangs right in front of it.
+  let litBy = null;
+  const DAYLIGHT = new THREE.Color(0xf2f6ff), PANELS = new THREE.Color(0xc2d3cf);
+  let legends = null;                // the printed plates of the cockpit: lit from behind at night
+  function illuminateCockpit(light, night) {
+    if (light !== litBy) {
+      light.position.copy(eye.pilot);
+      light.position.x -= 0.25;
+      light.position.y -= 0.20;
+      light.position.z -= 0.24;
+      litBy = light;
+    }
+    const n = Math.min(1, Math.max(0, night || 0));
+    light.intensity = view === 'cockpit' ? 1.25 - 0.65 * n : 0;
+    if (legends) legends.emissiveIntensity = 0.55 * n;
+    if (view === 'cockpit') light.color.copy(DAYLIGHT).lerp(PANELS, n);
+  }
+
   /** CONTRACTS-SF.md §6.2.1: add the detailed cockpit/cabin GLB (root node 'interior', same frame as the exterior). */
   function attachCockpit(cockpitScene) {
     if (!cockpitScene) return;
@@ -653,7 +676,14 @@ export function createRig(gltfScene) {
     cockpitRoot = cockpitScene;
     interior = cockpitScene.getObjectByName('interior') || cockpitScene;
     cockpitScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
-    addInteriorMats(cockpitScene);
+    cockpitScene.traverse((o) => {
+      if (!o.isMesh || o.material.name !== 'ck_labels' || !o.material.map) return;
+      legends = o.material;
+      legends.map.anisotropy = 8;      // (read at a slant)
+      legends.emissive.setHex(0xa4d6ae);      // (the green of night-vision lighting; it also keeps the dark plates from turning blue)
+      legends.emissiveMap = legends.map;
+      legends.emissiveIntensity = 0;
+    });
     bindControls(cockpitScene);
     lowCasters = [];
     cockpitScene.traverse((o) => { if (o.isMesh && o.name !== 'int_cockpit') lowCasters.push(o); });      // (with the batches of bindControls)
@@ -680,7 +710,7 @@ export function createRig(gltfScene) {
   update(0, { rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 }, airspeed: 0, lights: {}, canopy: 0 });
   applyView();
   return {
-    object, eye, contacts, screens, bounds, update, setView, attachCockpit, wash,
+    object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, wash,
     get cockpitReady() { return cockpitReady; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };

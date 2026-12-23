@@ -110,7 +110,7 @@ def add_copilot(ob):
 
 # ------------------------------------------------------------------------------------------------ the crew in the cockpit file
 SUIT = ('#857c62', '#5d6749', '#4d4233')                    # as the army look of the shared kit (tools/assets/crew/kit.mjs)
-VEST, WEB, SHELL, VISOR, SKIN = '#4b4a38', '#2f2e27', '#54573f', '#0d0f11', '#a87a5c'
+VEST, WEB = '#4b4a38', '#2f2e27'
 
 
 def _camo(p):
@@ -129,7 +129,7 @@ def _body(name, parent, parts, like):
         ref = like.color_attributes[0]
         lay = o.data.color_attributes.new('Color', ref.data_type, 'POINT')
         for v in o.data.vertices:
-            lay.data[v.index].color = mats.srgb(_camo(v.co) if key == 'camo' else key)
+            lay.data[v.index].color = (*mats.srgb(_camo(v.co) if key == 'camo' else key)[:3], 1.0 if key in ('camo', VEST) else 0.5)      # (0.5: no cloth, for finish.dress)
         while o.data.uv_layers:
             o.data.uv_layers.remove(o.data.uv_layers[0])
         obs.append(o)
@@ -141,8 +141,8 @@ def _body(name, parent, parts, like):
 
 
 def _torso(sx, head_too):
-    """Trunk in the seat: suit, survival vest with pouches, belts. With neck and head for the other pilot; the pilot whose
-    eyes the camera has ends in an open collar below the chin."""
+    """Trunk in the seat: suit with its collar, survival vest with pouches. The pilot whose eyes the camera has ends there
+    (head_too: the other one has a neck and a helmet in the collar, crew.helmet)."""
     ta = math.radians(13)
     up, fw = Vector((0, -math.sin(ta), math.cos(ta))), Vector((0, math.cos(ta), math.sin(ta)))
     hip = Vector((sx, I.SEAT_Y0 - 0.33, I.SEAT_ZP + 0.095))
@@ -164,43 +164,19 @@ def _torso(sx, head_too):
     out.append(('camo', rings([(-0.10, 0.145, 0.090, 0), (0.0, 0.172, 0.118, 0), (0.14, 0.152, 0.110, 0), (0.30, 0.168, 0.116, 0.005),
                                (0.42, 0.184, 0.108, 0), (0.47, 0.168, 0.090, 0), (0.505, 0.120, 0.074, 0), (0.535, 0.082, 0.066, 0.005)], m=22)))
     out.append((VEST, rings([(0.07, 0.158, 0.120, 0.006), (0.09, 0.166, 0.132, 0.010), (0.18, 0.168, 0.138, 0.012), (0.34, 0.176, 0.142, 0.012),
-                             (0.43, 0.160, 0.124, 0.006), (0.45, 0.140, 0.108, 0.004)])))
+                             (0.42, 0.164, 0.128, 0.007), (0.445, 0.150, 0.112, 0.004), (0.475, 0.120, 0.078, 0)], m=20)))       # (its top edge ends inside the suit)
     for ox, h, w, tall, d in ((-0.108, 0.16, 0.080, 0.12, 0.055), (0.108, 0.16, 0.080, 0.12, 0.055), (0.0, 0.13, 0.090, 0.07, 0.035),
                               (-0.095, 0.31, 0.070, 0.10, 0.050), (0.098, 0.30, 0.056, 0.13, 0.048)):
         c = hip + up * h + fw * 0.148 + X * ox
         out.append((VEST, prim_rbox((w, tall, d), tuple(c), r=0.012, n=2, axes=(X, up, fw))))
         out.append((WEB, prim_rbox((w * 1.04, tall * 0.34, d * 1.10), tuple(c + up * tall * 0.36), r=0.010, n=1, axes=(X, up, fw))))
-    from crew import strap
-    for s in (-1, 1):                                       # shoulder and lap belts over the vest, down to the buckle
-        pts = [(0.525, 0.080, -0.045), (0.530, 0.080, 0.040), (0.47, 0.078, 0.128), (0.34, 0.070, 0.178), (0.12, 0.030, 0.186)]
-        pts = [hip + up * h + X * (s * x) + fw * d for h, x, d in pts]
-        out.append((WEB, strap(pts, 0.044, fw, t=0.004)))
-        out.append((WEB, strap([hip + X * (s * 0.185) - fw * 0.02, hip + X * (s * 0.120) + fw * 0.112 + up * 0.03, hip + fw * 0.165 + up * 0.065], 0.044, up, t=0.004)))
-    b = hip + fw * 0.178 + up * 0.085
-    out.append(('#8b8d8e', prim_rbox((0.062, 0.062, 0.018), tuple(b), r=0.008, n=2, axes=(X, up, fw))))
-    if not head_too:                                        # the collar, dark inside
-        c = hip + up * 0.531 + fw * 0.005
-        out.append((WEB, prim_tube([tuple(c + X * (0.080 * math.cos(a)) + fw * (0.066 * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 25)], 0.009, n=6)))
-        out.append((WEB, prim_rbox((0.150, 0.122, 0.010), tuple(c + up * 0.004), r=0.004, n=1, axes=(X, fw, up))))
-    else:
-        head = Vector((sx, hip.y - 0.055, I.SEAT_ZP + 0.755))
-
-        def ball(key, c, scale, n=24, m=16):
-            out.append((key, prim_sphere(1.0, n=n, m=m, center=tuple(c), scale=scale)))
-        neck = hip + up * 0.50 + fw * 0.01
-        out.append((SKIN, prim_tube([tuple(neck), tuple(head - Vector((0, 0.01, 0.07)))], [0.060, 0.055], n=14, cap=False)))
-        ball(SHELL, head, (0.120, 0.143, 0.133), n=30, m=20)
-        out.append((WEB, prim_tube([tuple(head + Vector((0.121 * math.cos(a), 0.144 * math.sin(a), 0.036 + 0.012 * math.sin(a)))) for a in np.linspace(0.10, math.pi - 0.10, 17)], 0.0065, n=6)))
-        ball(VISOR, head + Vector((0, 0.030, -0.004)), (0.112, 0.131, 0.076), n=26, m=14)
-        ball(SKIN, head + Vector((0, 0.046, -0.078)), (0.058, 0.078, 0.066), n=16, m=10)
-        for s in (-1, 1):
-            ball(SHELL, head + Vector((s * 0.102, 0.010, -0.052)), (0.034, 0.052, 0.064), n=16, m=10)
-            ball(WEB, head + Vector((s * 0.128, 0.010, -0.052)), (0.014, 0.030, 0.036), n=12, m=8)
-        out.append((WEB, prim_rbox((0.052, 0.024, 0.046), tuple(head + Vector((0, 0.136, 0.070))), r=0.006, n=1)))
-        boom = [head + Vector((-0.118, 0.045, -0.070)), head + Vector((-0.080, 0.118, -0.098)), head + Vector((-0.022, 0.138, -0.106))]
-        out.append((WEB, prim_tube([tuple(p) for p in boom], 0.0055, n=6)))
-        ball(WEB, boom[-1], (0.016, 0.010, 0.011), n=10, m=6)
-        out.append((WEB, prim_tube([tuple(p) for p in (head + Vector((0.10, -0.06, -0.10)), head + Vector((0.12, -0.10, -0.22)), hip + up * 0.36 + X * 0.15 + fw * 0.12)], 0.006, n=6)))
+    for s in (-1, 1):                                       # over the ends of the kit's upper arms
+        out.append(('camo', prim_sphere(1.0, n=14, m=9, center=tuple(hip + up * 0.447 + X * (s * 0.176)), scale=(0.064, 0.066, 0.068))))
+    # (belts, buckle and the other pilot's helmet: crew.belts, crew.helmet)
+    ring = lambda h, rx, ry: np.array([tuple(hip + up * h + fw * 0.006 + X * (rx * math.cos(a)) + fw * (ry * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 26, endpoint=False)])
+    out.append(('camo', loft_rings([ring(0.512, 0.094, 0.079), ring(0.545, 0.084, 0.072), ring(0.562, 0.081, 0.070), ring(0.566, 0.076, 0.065), ring(0.560, 0.072, 0.061), ring(0.530, 0.070, 0.059)])))
+    if not head_too:
+        out.append((WEB, loft_rings([ring(0.533, 0.071, 0.060), ring(0.5335, 0.030, 0.025)], cap_end='fan')))
     return out
 
 
@@ -235,3 +211,57 @@ def man_controls(inter, node=None):
             print('crew %s%s: arm %.3f + %.3f, leg %.3f + %.3f' % (pre, side, (e - hip - up * 0.445 - X * (s * 0.178)).length,
                   ((w if s > 0 else w2) - e).length, (knee - hip - X * (s * 0.095)).length, (ankle - knee).length))
         _body('crew_body' + pre, inter, _torso(sx, sx < 0), next(iter(kit.parts.values())))
+    for o in [o for o in bpy.data.objects if o.name.startswith('boot_') and o.type == 'MESH']:
+        lace(o)
+
+
+def lace(ob):
+    """Boot of the kit (toe along +y, z up): crossed laces over a tongue and a toe cap seam instead of its short dark bars."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    ref = ob.data.color_attributes[0]
+    layers = bm.verts.layers if ref.domain == 'POINT' else bm.loops.layers
+    col = (layers.float_color if ref.data_type == 'FLOAT_COLOR' else layers.color)[ref.name]
+    tone = lambda f: [(v if ref.domain == 'POINT' else l)[col] for v, l in zip(f.verts, f.loops)]
+    bars = [f for f in bm.faces if all(max(c[:3]) < 0.03 for c in tone(f)) and f.calc_center_median().z > 0.045 and abs(f.calc_center_median().x) < 0.019]
+    bmesh.ops.delete(bm, geom=bars, context='FACES')
+    tree = BVHTree.FromBMesh(bm)
+
+    def top(x, y, up):
+        p, n, *_ = tree.ray_cast(Vector((x, y, 0.40)), Vector((0, 0, -1)))
+        return p + n * up
+
+    def tube(pts, r, n, colour):
+        v, f = prim_tube([tuple(p) for p in pts], r, n=n, cap=False)
+        vs = [bm.verts.new(p) for p in v]
+        for q in f:
+            face = bm.faces.new([vs[i] for i in q])
+            face.smooth = True
+            for vert, loop in zip(face.verts, face.loops):
+                (vert if ref.domain == 'POINT' else loop)[col] = (*colour, 1.0)
+    cord, seam = mats.srgb('#b3a688')[:3], mats.srgb('#4b3c29')[:3]
+    ys = np.linspace(-0.078, 0.022, 7)
+    for a, b in zip(ys, ys[1:]):
+        for s in (-1, 1):
+            tube([top(s * 0.017 * (1 - 2 * t), a + (b - a) * t, 0.0012 + (0.0010 if s > 0 else 0)) for t in (0, 0.33, 0.67, 1)], 0.0018, 3, cord)
+    for s in (-1, 1):                                       # edge of the lacing
+        tube([top(s * 0.0205, y, 0.0004) for y in np.linspace(-0.086, 0.030, 6)], 0.0023, 3, seam)
+    tube([top(x, 0.046 - 9.0 * x * x, 0.0003) for x in np.linspace(-0.034, 0.034, 9)], 0.0015, 3, seam)
+    bm.normal_update()
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def join_still(parts):
+    """What never moves of the crew (trunks, thighs, upper arms) as one mesh; hands, sleeves, shins and boots stay apart."""
+    from lib import join
+    still = [o for o in parts if o.name.startswith(('crew_body', 'crew_thigh', 'crew_upper'))]
+    for o in still:
+        mw = o.matrix_world.copy()
+        o.data = o.data.copy() if o.data.users > 1 else o.data
+        o.data.transform(o.parent.matrix_world.inverted() @ mw)
+        o.matrix_parent_inverse.identity()
+        o.matrix_basis.identity()
+    return join(still, 'crew_still')

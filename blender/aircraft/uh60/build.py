@@ -1,6 +1,7 @@
 """UH-60M Black Hawk — Blender 5.2 headless build.
 
     Blender -b -P blender/aircraft/uh60/build.py -- [--preview DIR] [--notex] [--save] [--noexport]
+    Blender -b -P blender/aircraft/uh60/build.py -- --cockpit airframe.blend [--outdir DIR]      only the cockpit file
 
 Builds the exterior, rotor system, cockpit/cabin interior, bakes the hull texture atlas, exports
 assets/aircraft/uh60/uh60.glb and uh60_lod.glb. Design frame G (see lib.py); the root empty 'uh60' offsets by -CG.
@@ -33,6 +34,7 @@ import lite
 import parts
 import aircrew
 import ibake
+import finish
 import bake
 import subprocess
 import tempfile
@@ -253,21 +255,41 @@ def bake_crew(crew, hide):
     aircrew.add_copilot(ob)
 
 
+def crew_parts(inter):
+    return [o for o in descendants(inter) if o.type == 'MESH' and o.data.materials and o.data.materials[0].get('crew_kit')]
+
+
+def furnish(hide):
+    """The detailed interior's parts -> plain materials with the sky light in their vertex colours (finish.py), the controls on
+    their hinges, both pilots at them. Returns the finished objects without the crew."""
+    inter = bpy.data.objects['interior']
+    parts = finish.prepare([o for o in descendants(inter) if o.get('atlas')], inter, os.path.join(CACHE, 'cktex'), VENV_PY)
+    done = list(parts.values())
+    interior.hinge_controls(parts)
+    bpy.context.view_layer.update()
+    aircrew.man_controls(inter, bpy.data.objects.get)
+    crew = crew_parts(inter)
+    finish.plain(crew)
+    finish.lighten(done, crew, hide, int(arg('--ilight', 192)))
+    still = aircrew.join_still(crew)
+    for o in [still] + [o for o in crew_parts(inter) if o.name.startswith('sleeve_')]:
+        finish.simplify(o, 0.52)
+    finish.dress(crew_parts(inter), os.path.join(CACHE, 'cktex'))
+    return done
+
+
+def window_openings():
+    """What stands in the way of the light only here: panes, blur discs, the crew figures of the exterior."""
+    return [o for o in bpy.data.objects if o.name.startswith(('glass_', 'rotor_main_blur', 'rotor_tail_blur', 'lens_', 'pilot_'))]
+
+
 def bake_interior(M, size_scale=1.0):
-    """Join the detailed interior into atlas groups and bake albedo x soft light into their textures (ibake.py)."""
+    """Finish the detailed interior and project its colours onto the light stand-in of the exterior file."""
     root = bpy.data.objects['uh60']
     root.location = (0, 0, 0)
     bpy.context.view_layer.update()
-    inter = bpy.data.objects['interior']
-    groups = {}
-    for o in descendants(inter):
-        g = o.get('atlas')
-        if o.type == 'MESH' and g:
-            groups.setdefault(g, []).append(o)
-    sizes = {k: int(v * size_scale) for k, v in interior.ATLAS_SIZES.items()}
-    # light enters through the window openings: glass, blur discs and the lite stand-in are hidden while baking
-    hide = [o for o in bpy.data.objects if o.name.startswith(('glass_', 'rotor_main_blur', 'rotor_tail_blur', 'lens_'))]
-    hide += [o for o in descendants(bpy.data.objects['interior_lite'])]
+    il = bpy.data.objects['interior_lite']
+    hide = window_openings() + descendants(il)
     crew = [o for o in root.children if o.name.startswith('pilot_')]
     # cabin doors open for the bake (the cabin is mostly seen with the doors open)
     moved = []
@@ -277,25 +299,45 @@ def bake_interior(M, size_scale=1.0):
             moved.append((o, o.location.copy()))
             o.location = (o.location.x + sgn * 0.045, o.location.y - 1.74, o.location.z)
     bpy.context.view_layer.update()
-    atlas_objs = ibake.run(groups, os.path.join(CACHE, 'ibake'), TEX, VENV_PY, os.path.join(HERE, 'ibake_compose.py'), sizes,
-                           hide=hide + crew, light_samples=int(arg('--ilight', 192)))
-    bake_crew(crew, hide)
+    detailed = furnish(hide)
+    bake_crew(crew, [o for o in hide if o not in crew])
     # lite stand-in: one mesh, one small atlas projected from the detailed interior's final colours
-    il = bpy.data.objects['interior_lite']
     lite_objs = [o for o in descendants(il) if o.type == 'MESH']
     lob = ibake.join_group(lite_objs, 'interior_lite_mesh', il)
     ibake.unwrap_group(lob, margin=0.004)
     lsize = int(1024 * max(1.0, size_scale))
-    ibake.bake_lite(lob, atlas_objs, lsize, os.path.join(CACHE, 'ibake'), TEX, VENV_PY, os.path.join(HERE, 'ibake_compose.py'))
+    ibake.bake_lite(lob, detailed, lsize, os.path.join(CACHE, 'ibake'), TEX, VENV_PY, os.path.join(HERE, 'ibake_compose.py'))
     ibake.finalize(lob, TEX, None, rough_default=0.75)
-    for o in atlas_objs:
-        if o.name == 'int_cockpit':
-            interior.split_controls(o, inter)
-            aircrew.man_controls(inter, bpy.data.objects.get)
     for o, loc in moved:
         o.location = loc
     root.location = (-CG[0], -CG[1], -CG[2])
     bpy.context.view_layer.update()
+
+
+def cockpit_only(snapshot):
+    """Only uh60_cockpit.glb. The airframe around it (it lets the light in and shades it) is kept in `snapshot`, a .blend
+    written on the first run: a minute instead of ten."""
+    if os.path.exists(snapshot):
+        bpy.ops.wm.open_mainfile(filepath=snapshot)
+        M = mats.make_materials()
+        root = bpy.data.objects['uh60']
+    else:
+        util.reset_scene()
+        M = mats.make_materials()
+        root = lib.empty('uh60')
+        P = build_exterior(M, root)
+        merge_static(M, P, root)
+        for o in [o for o in bpy.data.objects if o.name.startswith('pilot_')]:
+            bpy.data.objects.remove(o)
+        bpy.ops.wm.save_as_mainfile(filepath=snapshot)
+    root.location = (0, 0, 0)
+    interior.build_interior(M, lib.empty('interior', (0, 0, 0), parent=root))
+    cleanup()
+    furnish(window_openings())
+    root.location = (-CG[0], -CG[1], -CG[2])
+    bpy.context.view_layer.update()
+    os.makedirs(OUT_DIR, exist_ok=True)
+    export_cockpit()
 
 
 def export_split():
@@ -307,20 +349,28 @@ def export_split():
     ext = [o for o in bpy.data.objects if o.name not in ids]
     assert not [o for o in ext if o.name.startswith('screen_')], 'screens must live in the cockpit GLB'
     p_ext = os.path.join(OUT_DIR, 'uh60.glb')
-    for p_ in (p_ext, os.path.join(OUT_DIR, 'uh60_cockpit.glb')):
-        if os.path.exists(p_):
-            os.remove(p_)            # new inode: never write through a hard link (dist/ links the published files)
+    if os.path.exists(p_ext):
+        os.remove(p_ext)            # new inode: never write through a hard link (dist/ links the published files)
     util.export_glb(p_ext, objects=ext)
     phone_factors(p_ext)
     log('exported exterior', os.path.getsize(p_ext) // 1024, 'KiB, triangles', count_tris(ext),
         'lite', count_tris(descendants(bpy.data.objects['interior_lite'])))
+    export_cockpit()
+
+
+def export_cockpit():
+    root = bpy.data.objects['uh60']
+    inter = bpy.data.objects['interior']
+    int_objs = [inter] + descendants(inter)
     # cockpit: 'interior' becomes a root node carrying the root's -CG offset, so both files share one frame
     mw = inter.matrix_world.copy()
     inter.parent = None
     inter.matrix_world = mw
     p_cp = os.path.join(OUT_DIR, 'uh60_cockpit.glb')
-    util.export_glb(p_cp, objects=int_objs)
-    phone_factors(p_cp)
+    if os.path.exists(p_cp):
+        os.remove(p_cp)
+    util.export_glb(p_cp, objects=int_objs, quantization=(16, 9, 12))
+    finish.factors(p_cp)
     log('exported cockpit', os.path.getsize(p_cp) // 1024, 'KiB, triangles', count_tris(int_objs))
     inter.parent = root
     inter.matrix_parent_inverse.identity()
@@ -336,7 +386,7 @@ def phone_factors(path):
     n = struct.unpack('<I', b[12:16])[0]
     g = json.loads(b[20:20 + n])
     for m in g['materials']:
-        k = table.get(m['name'], (0.05, 0.72) if m['name'].startswith('int_atlas_') else None)
+        k = table.get(m['name'])
         if k and (m.get('normalTexture') or m.get('pbrMetallicRoughness', {}).get('metallicRoughnessTexture')):
             m['extras'] = {**m.get('extras', {}), 'phone': {'metallicFactor': k[0], 'roughnessFactor': k[1]}}
     j = json.dumps(g, separators=(',', ':'), ensure_ascii=False).encode()
@@ -494,6 +544,10 @@ def preview(outdir):
 
 def main():
     t0 = time.time()
+    if arg('--cockpit'):
+        cockpit_only(os.path.abspath(arg('--cockpit')))
+        log(f'done in {time.time() - t0:.1f}s')
+        return
     util.reset_scene()
     M = mats.make_materials(textured=not arg('--notex'))
     root, P = build_all(M)

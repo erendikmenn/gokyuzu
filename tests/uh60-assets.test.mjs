@@ -38,7 +38,14 @@ check('the landing light is modelled at the angle the rig rests it at (22 degree
 const lod = json(file('uh60_lod.glb')), m = missing(lod, EXTERIOR); check('uh60_lod.glb: the same moving parts', !m.length, m.join(' '));
 check('uh60_lod.glb: at most 40,000 triangles', triangles(lod) <= 40000, String(Math.round(triangles(lod))));
 const MB = 1048576, size = (n) => fs.statSync(file(n)).size;
-for (const [n, most] of [['uh60.glb', 9], ['uh60.phone.glb', 2.6], ['uh60_cockpit.glb', 9], ['uh60_cockpit.phone.glb', 3]]) check(`${n}: at most ${most} MB`, size(n) <= most * MB, (size(n) / MB).toFixed(2));
+for (const [n, most] of [['uh60.glb', 9], ['uh60.phone.glb', 2.6], ['uh60_cockpit.glb', 3.2], ['uh60_cockpit.phone.glb', 2.5]]) check(`${n}: at most ${most} MB`, size(n) <= most * MB, (size(n) / MB).toFixed(2));
+{ // the cockpit has no baked atlas: shared coat, cloth and label maps, light and wear in the vertex colours (blender/aircraft/uh60/finish.py)
+  const g = json(file('uh60_cockpit.glb')), draws = g.meshes.reduce((a, m) => a + m.primitives.length, 0), caster = g.meshes[g.nodes.find((n) => n.name === 'int_cockpit').mesh];
+  const plain = g.meshes.flatMap((m) => m.primitives).filter((p) => p.attributes.COLOR_0 == null && !/^screen/.test(g.materials[p.material].name) && g.materials[p.material].name !== 'ck_labels');
+  check('uh60_cockpit.glb: at most 170,000 triangles in 34 draws', triangles(g) <= 170000 && draws <= 34, `${Math.round(triangles(g))} in ${draws}`);
+  check('uh60_cockpit.glb: the shadow caster holds the big bodies only', caster.primitives.reduce((a, p) => a + g.accessors[p.indices].count / 3, 0) <= 18000);
+  check('uh60_cockpit.glb: every painted part carries its light', !plain.length, plain.map((p) => g.materials[p.material].name).join());
+}
 for (const n of ['uh60.glb', 'uh60.phone.glb', 'uh60_lod.glb']) { const r = checkContacts(spec, [file(n)]); check(`${n}: wheels where the flight model has them`, !r.length, r.join('; ')); }
 
 const index = fs.existsSync(file('liveries.json')) ? JSON.parse(fs.readFileSync(file('liveries.json'), 'utf8')) : {};

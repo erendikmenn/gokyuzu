@@ -3,8 +3,8 @@
 Cockpit: CAAS glass instrument panel with four 6x8 in MFDs, glare shield with master warning panels, lower console
 (2 CDUs, AFCS, ICS, lighting / IFF / stabilator panels), upper console (ENG EMER OFF T-handles, engine control and fuel
 selector levers, rotor brake, system panels, circuit breakers), armoured crew seats, cyclics, collectives, pedals.
-Cabin: see cabin.py. All in the G frame. Every mesh is tagged with an atlas group; ibake.py joins each group into one
-object and bakes albedo x soft light into its textures. Panel legends come from label plates (plates.py -> cptex.py).
+Cabin: see cabin.py. All in the G frame. Every mesh is tagged with a group (o['atlas']); finish.py gives the groups plain
+materials and puts the sky light into their vertex colours. Panel legends come from label plates (plates.py -> cptex.py).
 """
 import os
 import math
@@ -29,7 +29,6 @@ FLOOR_CB = 0.62      # cabin floor (door sill)
 Y_PANEL = 3.51
 SEAT_X = 0.54
 SEAT_Y0, SEAT_ZP = 2.99, 1.13
-ATLAS_SIZES = {'int_panels': 4096, 'int_consoles': 4096, 'int_cockpit': 4096, 'int_cabin': 4096}
 
 # instrument panel frame: centre, right, up (tilted back), normal toward the crew
 PANEL_TILT = math.radians(15)
@@ -49,7 +48,10 @@ SCREEN_W, SCREEN_H = 0.2032, 0.1524        # 8 x 6 inch landscape glass
 # lower console: sloped front section carrying the two CDUs, then the aft top (front -> aft) and the upper console
 CON_T = Vector((0, 3.465, 1.200))          # top of the CDU section, just under the panel's lower edge
 CON_F, CON_A, CON_W = Vector((0, 3.165, 0.985)), Vector((0, 2.52, 0.885)), 0.46
-OVH_F, OVH_A, OVH_W = Vector((0, 3.16, 2.03)), Vector((0, 2.26, 2.10)), 0.36
+OVH_F, OVH_A, OVH_W = Vector((0, 3.16, 2.000)), Vector((0, 2.30, 1.938)), 0.36       # (passes under the cowling: trim.COWL)
+
+
+SOFT = {'int_bolt': 80, 'int_hose': 50, 'int_helmet': 55, 'int_mask': 55, 'int_visor': 55, 'int_knob': 62, 'int_button': 62, 'int_switch': 62, 'int_cb': 62}      # small and many: rounded by their normals, half the vertices
 
 
 class Acc:
@@ -68,19 +70,19 @@ class Acc:
         out = {}
         for (key, keep, ctl), parts in self.parts.items():
             v, f = merge_parts(parts)
-            o = new_mesh_obj(f'{self.group}_{key}{"_k" if keep else ""}{ctl or ""}', v, f, M[key], smooth=True, sharp_deg=38, recalc=not keep)
-            mark = o.data.attributes.new('ctl', 'INT', 'FACE')
-            mark.data.foreach_set('value', [ctl] * len(o.data.polygons))
+            o = new_mesh_obj(f'{self.group}_{key}{"_k" if keep else ""}{ctl or ""}', v, f, M[key], smooth=True, sharp_deg=SOFT.get(key, 38), recalc=not keep)
             o.parent = parent
             o['atlas'] = self.group
-            if key in out:
-                o = join([out[key], o], f'{self.group}_{key}')
-            out[key] = o
+            if ctl:
+                o['ctl'] = ctl
+            elif key in out:
+                o = join([out.pop(key), o], f'{self.group}_{key}')
+            out[(key, ctl) if ctl else key] = o
         return list(out.values())
 
 
 # controls that move with the flight controls (src/aircraft/uh60/model.js): own nodes of the cockpit GLB, hinged at these
-# points, cut out of the baked atlas object (split_controls). One node holds what turns alike in both seats.
+# points (hinge_controls). One node holds what turns alike in both seats.
 CONTROLS = {'ctl_cyclic_R': (SEAT_X, crew.CYC_Y, FLOOR_CP + 0.07), 'ctl_cyclic_L': (-SEAT_X, crew.CYC_Y, FLOOR_CP + 0.07),
             'ctl_collective': (0, *crew.COL_PIV), 'ctl_pedal_L': (0, crew.PED_Y + 0.10, FLOOR_CP + 0.09),
             'ctl_pedal_R': (0, crew.PED_Y + 0.10, FLOOR_CP + 0.09),
@@ -98,27 +100,13 @@ class Moving:
         self.A.add(key, vf, keep, self.n)
 
 
-def split_controls(ob, parent):
-    """Cut the controls out of the baked atlas object: same material and texels, origin at the hinge."""
-    def keep(o, n):
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        lay = bm.faces.layers.int['ctl']
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] != n], context='FACES')
-        bm.to_mesh(o.data)
-        bm.free()
+def hinge_controls(parts):
+    """parts: {number: object} of finish.prepare. Names the moving controls and puts their origins at the hinges."""
     for k, (name, piv) in enumerate(CONTROLS.items()):
-        o = ob.copy()
-        o.data = ob.data.copy()
+        o = parts.pop(k + 1)
         o.name = o.data.name = name
-        bpy.context.scene.collection.objects.link(o)
-        o.parent = parent
-        keep(o, k + 1)
         o.data.transform(Matrix.Translation(-Vector(piv)))
         o.location = piv
-        o.data.attributes.remove(o.data.attributes['ctl'])
-    keep(ob, 0)
-    ob.data.attributes.remove(ob.data.attributes['ctl'])
 
 
 def panel_pt(u, v, w=0.0):
@@ -199,10 +187,11 @@ def glareshield_mesh(n=41, lite=False):
     """Padded glare-shield hood: one soft lip that follows HOOD and runs forward over the panel box."""
     rings = []
     for u, v, D, nu, nv in hood_path(15 if lite else n):
-        sec = ((-0.10, 0.000), (D - 0.020, 0.000), (D - 0.006, 0.004), (D, 0.013), (D - 0.004, 0.025), (D - 0.020, 0.034),
-               (D - 0.055, 0.038), (0.0, 0.036), (-0.10, 0.020))
         if lite:
-            sec = tuple(sec[k] for k in (0, 1, 3, 5, 7, 8))
+            sec = ((-0.10, 0.000), (D - 0.020, 0.000), (D, 0.013), (D - 0.020, 0.034), (0.0, 0.036), (-0.10, 0.020))
+        else:                                   # a roll of 40 mm at the lip, thinner behind it, then the deck
+            roll = [(D - 0.020 + 0.0205 * math.cos(t), 0.0165 + 0.0205 * math.sin(t)) for t in np.radians(np.linspace(-118, 104, 10))]
+            sec = [(-0.10, 0.004), (D - 0.052, 0.004), *roll, (D - 0.050, 0.0335), (0.0, 0.036), (-0.10, 0.020)]
         ring = []
         for a, b in sec:
             p = panel_pt(u + nu * b, v + nv * b, 0.0) + HOOD_D * a
@@ -211,6 +200,33 @@ def glareshield_mesh(n=41, lite=False):
             ring.append(tuple(p))
         rings.append(np.array(ring))
     return loft_rings(rings, cap_start='fan', cap_end='fan', closed=True)
+
+
+def hood_ribs(A):
+    """Under the hood: stiffening beads from the panel to the lip, the seam of the padding, two lights in their boxes."""
+    path = hood_path(121)
+    for t in (0.20, 0.30, 0.41, 0.59, 0.70, 0.80):
+        u, v, D, nu, nv = path[int(t * 120)]
+        r = Vector((nv, -nu * P_U.y, -nu * P_U.z))                      # along the outline
+        o = P_R * nu + P_U * nv
+        line = [panel_pt(u, v) + HOOD_D * a - o * (-0.003) for a in np.linspace(0.004, D - 0.046, 4)]
+        A.add('int_glarepad', trim.sweep(line, [-o] * 4, [(-0.011, 0), (-0.007, 0.007), (0.007, 0.007), (0.011, 0)]))
+    for s in (-1, 1):
+        c = panel_pt(s * 0.415, 0.3105, 0.052)
+        A.add('int_black', prim_rbox((0.105, 0.022, 0.040), tuple(c), r=0.004, n=2, axes=(P_R, P_U, P_N)))
+        for o in (-0.030, 0.0, 0.030):
+            A.add('int_part', prim_rbox((0.024, 0.004, 0.032), tuple(c - P_U * 0.012 + P_R * o), r=0.0015, n=1, axes=(P_R, P_U, P_N)))
+        A.add('int_yellow', prim_rbox((0.016, 0.006, 0.010), tuple(c + P_N * 0.020 - P_U * 0.004), r=0.002, n=1, axes=(P_R, P_U, P_N)))
+
+
+def bolster(A):
+    """Padded roll along the lower edge of the panel, bent up at the two ends, with its fasteners."""
+    w = PANEL_HW - 0.012
+    line = [(-w - 0.004, P_V0 + 0.085), (-w - 0.002, P_V0 + 0.035), (-w + 0.018, P_V0 + 0.006), (-w + 0.055, P_V0 - 0.004)]
+    line = line + [(u, P_V0 - 0.004) for u in np.linspace(-0.5, 0.5, 9)] + [(-u, v) for u, v in line[::-1]]
+    pts = [panel_pt(u, v, 0.004) for u, v in line]
+    A.add('int_glarepad', prim_tube([tuple(p) for p in pts], [0.012] + [0.0185] * (len(pts) - 2) + [0.012], n=12))
+    A.add('int_seal', prim_tube([tuple(p + P_U * 0.0165 + P_N * 0.006) for p in pts[3:-3]], 0.0035, n=6))
 
 
 def dash_deck():
@@ -275,11 +291,14 @@ def overhead_frame():
 
 
 def overhead_block():
-    o, R, U, N, L = overhead_frame()
-    bot = [o, o + R * OVH_W, o + R * OVH_W + U * L, o + U * L]
-    verts = [tuple(p) for p in bot] + [tuple(p - N * 0.26) for p in bot]
-    faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
-    return verts, faces
+    """The box above the panels, up into the roof lining."""
+    rings = []
+    for y in np.linspace(OVH_F.y, OVH_A.y, 9):
+        z = OVH_F.z + (OVH_A.z - OVH_F.z) * (y - OVH_F.y) / (OVH_A.y - OVH_F.y)
+        top = max(z + 0.012, trim.lining_z(OVH_W / 2, y) + 0.012)
+        w = OVH_W / 2
+        rings.append(np.array([(-w, y, z), (w, y, z), (w, y, top), (-w, y, top)]))
+    return loft_rings(rings, cap_start='ngon', cap_end='ngon', closed=True)
 
 
 # ---------------------------------------------------------------------------------------------- instrument panel
@@ -303,6 +322,8 @@ def build_panel(M, P, A, parent):
              panel_pt(sgn * PANEL_HW, P_V0, -0.16)]
         A.add('int_structure', ([tuple(p) for p in q], [(0, 1, 2, 3) if sgn > 0 else (3, 2, 1, 0)]), keep=True)
     A.add('int_glarepad', glareshield_mesh())
+    hood_ribs(A)
+    bolster(A)
     A.add('int_glarepad', dash_deck(), keep=True)
     R, U, N = P_R, P_U, P_N
 
@@ -317,7 +338,7 @@ def build_panel(M, P, A, parent):
         sx0, sx1 = cx - SCREEN_W / 2, cx + SCREEN_W / 2
         sy0, sy1 = cy - SCREEN_H / 2, cy + SCREEN_H / 2
         bz = P.plate(A, f'mfd{i + 1}', panel_pt(x - BEZEL_W / 2, MFD_V - BEZEL_H / 2, BEZEL_D - 0.002), R, U, N,
-                     BEZEL_W, BEZEL_H, bg='#54585c', thick=0.003, screws=False, edgewear=26.0,
+                     BEZEL_W, BEZEL_H, bg='#50565a', thick=0.003, screws=False, edgewear=34.0, mottle=4.0,
                      hole=(sx0 + 0.0015, sy0 + 0.0015, sx1 - 0.0015, sy1 - 0.0015))
         bz.box(sx0 - 0.003, sy0 - 0.003, sx1 + 0.003, sy1 + 0.003, fill='#0a0b0c', ol='#1c1d1f', w=0.0015, r=0.002)
         bz.box(sx0, sy0, sx1, sy1, fill='#07080a')
@@ -332,6 +353,9 @@ def build_panel(M, P, A, parent):
                 xx = (sx0 + 0.022 + k * 0.019) if grp == 0 else (sx1 - 0.022 - (2 - k) * 0.019)
                 for yy in (sy1 + 0.0125, sy0 - 0.0125):
                     bz.add('int_button', cplib.bezel_key(0.012, 0.0145, 0.005), xx, yy, 0.001)
+        for a_ in (0.0060, BEZEL_W - 0.0060):
+            for b_ in (0.0060, BEZEL_H - 0.0060):
+                bz.add('int_bolt', cplib.screw(0.0026), a_, b_, 0.001)
         # brightness rocker and day/night label in the middle of the bottom edge, light sensor in the top middle
         bz.add('int_button', cplib.rocker(0.018, 0.010, 0.005), cx, sy0 - 0.0125, 0.001)
         bz.text(cx - 0.020, sy0 - 0.0125, 'DIM', 0.0021)
@@ -352,7 +376,7 @@ def build_panel(M, P, A, parent):
     # ---- centre column between the pairs: load-access placard, ESIS standby display, standby clock, cursor knob
     cw = 2 * (MFD_X[1] - BEZEL_W / 2) - 0.012
     cu0 = -cw / 2
-    pc = pplate('ctr', cu0, 0.005, cw, 0.29, bg='#2f3235', screws=True)
+    pc = pplate('ctr', cu0, 0.005, cw, 0.29, bg='#26292c', screws=True)
     pc.box(0.012, 0.150, 0.080, 0.262, fill='#1a1b1d', ol='#c9c9bd', w=0.0008)
     pc.text(0.046, 0.254, 'LOAD ACCESS', 0.0033, c='#dcdcd0')
     for r in range(11):
@@ -364,11 +388,12 @@ def build_panel(M, P, A, parent):
     # ESIS: raised case + square display (unpowered attitude picture, dim)
     es_u, es_v = cw / 2 + 0.018, 0.225
     A.add('int_bezelbody', oriented_box(panel_pt(cu0 + es_u, es_v, 0.022), R, U, N, 0.092, 0.092, 0.044))
-    pe = P.plate(A, 'esis', panel_pt(cu0 + es_u - 0.046, es_v - 0.046, 0.044), R, U, N, 0.092, 0.092, bg='#303236', thick=0.002, screws=False)
+    pe = P.plate(A, 'esis', panel_pt(cu0 + es_u - 0.046, es_v - 0.046, 0.044), R, U, N, 0.092, 0.092, bg='#3c4144', thick=0.002, screws=False, edgewear=24.0)
     pe.box(0.012, 0.014, 0.080, 0.082, fill='#07080a', ol='#1a1a1a', r=0.002)
-    pe.box(0.016, 0.050, 0.076, 0.078, fill='#122036')
-    pe.box(0.016, 0.018, 0.076, 0.050, fill='#2c2016')
-    pe.line([(0.030, 0.050), (0.062, 0.050)], c='#8a8a80', w=0.0012)
+    pe.box(0.016, 0.050, 0.076, 0.078, fill='#1f4f86')
+    pe.box(0.016, 0.018, 0.076, 0.050, fill='#6b4526')
+    pe.line([(0.030, 0.050), (0.062, 0.050)], c='#f0f0e6', w=0.0012)
+    pe.line([(0.046, 0.040), (0.046, 0.060)], c='#e8c040', w=0.0010)
     pe.knob(0.012, 0.007, None, r=0.0045, h=0.009, scale=False)
     pe.knob(0.080, 0.007, None, r=0.0045, h=0.009, scale=False)
     pc.text(es_u, 0.279, 'MAIN CAL', 0.0024)
@@ -393,25 +418,25 @@ def build_panel(M, P, A, parent):
         xo, xi = (MFD_X[0], MFD_X[1]) if s > 0 else (MFD_X[3], MFD_X[2])
         # outboard strip: display select keys
         u0 = xo - BEZEL_W / 2 if s > 0 else xo - BEZEL_W / 2
-        so = pplate(f'dsel_{side}', xo - BEZEL_W / 2, -0.035, BEZEL_W, 0.058, bg='#2a2c2f')
+        so = pplate(f'dsel_{side}', xo - BEZEL_W / 2, -0.035, BEZEL_W, 0.058, bg='#1f2225')
         for k, lab in enumerate(('PFD', 'NAV', 'ENG', 'FUEL', 'SYS')):
             uu = (0.030 + k * 0.024) if s < 0 else (BEZEL_W - 0.126 + k * 0.024)
-            so.button(uu, 0.030, 0.019, 0.019, legend=lab, lc='#c9c9bd')
-        so.text(BEZEL_W / 2 + (0.07 if s < 0 else -0.07), 0.030, 'DISPLAY SEL', 0.0026)
+            so.button(uu, 0.030, 0.020, 0.018, legend=lab, lc='#eeeee4')
+        so.text(BEZEL_W / 2 + (0.064 if s < 0 else -0.064), 0.030, 'DISPLAY\nSELECT', 0.0044)
         # inboard strip: flight director / navigation control panel (two concentric knobs, readout windows, 5 knobs)
-        dc = pplate(f'dcp_{side}', xi - BEZEL_W / 2, -0.080, BEZEL_W, 0.104, bg='#2a2c2f')
+        dc = pplate(f'dcp_{side}', xi - BEZEL_W / 2, -0.080, BEZEL_W, 0.104, bg='#1f2225')
         for k, lab in enumerate(('HDG', 'CRS')):
             dc.knob(0.024, 0.074 - k * 0.036, None, r=0.0075, h=0.012, style='concentric', scale=False)
-            dc.text(0.024, 0.059 - k * 0.036, lab, 0.0022)
+            dc.text(0.024, 0.0585 - k * 0.036, lab, 0.0036)
         for r in range(2):
             for c_ in range(3):
                 u_ = 0.058 + c_ * 0.066
-                dc.box(u_, 0.060 - r * 0.028, u_ + 0.058, 0.082 - r * 0.028, fill='#0a0b0a', ol='#141414', r=0.001)
-                dc.text(u_ + 0.029, 0.071 - r * 0.028, ('263', '240', '1500', '121.50', '243.00', '1200')[r * 3 + c_], 0.0048,
-                        f='d', c='#2f3a2e')
+                dc.box(u_, 0.060 - r * 0.028, u_ + 0.058, 0.082 - r * 0.028, fill='#060907', ol='#3a3e40', r=0.001)
+                dc.text(u_ + 0.029, 0.071 - r * 0.028, ('263', '240', '1500', '121.50', '243.00', '1200')[r * 3 + c_], 0.0088,
+                        f='d', c='#7fd08a')
         for k in range(5):
             dc.knob(0.078 + k * 0.040, 0.019, None, r=0.0068, h=0.012, scale=False)
-            dc.text(0.078 + k * 0.040, 0.005, 'PUSH', 0.0019)
+            dc.text(0.078 + k * 0.040, 0.0052, 'PUSH', 0.0032)
         # master warning panel hanging under the glare-shield lip at the outboard corner, turned toward the pilot
         T = panel_pt(s * 0.66, P_V1, 0)
         yaw = math.radians(-s * 16)
@@ -421,10 +446,10 @@ def build_panel(M, P, A, parent):
         mU = mN.cross(mR).normalized() * -1
         if mU.z < 0:
             mU = -mU
-        o = Vector((s * 0.672, T.y - 0.160, T.z - 0.012)) - mR * 0.075
+        o = Vector((s * 0.655, T.y - 0.160, T.z - 0.006)) - mR * 0.075
         box = oriented_box(o + mR * 0.075 + mU * 0.024 - mN * 0.03, mR, mU, mN, 0.15, 0.048, 0.06)
         A.add('int_bezelbody', box)
-        mw = P.plate(A, f'mwp_{side}', o, mR, mU, mN, 0.15, 0.048, bg='#1c1d1f', thick=0.002, screws=False)
+        mw = P.plate(A, f'mwp_{side}', o, mR, mU, mN, 0.15, 0.048, bg='#1c1d1f', thick=0.002, screws=False, edgewear=20.0)
         for k, (lab, c) in enumerate((('MASTER\nCAUTION', '#b8902a'), ('FIRE', '#b03a2a'), ('LOW\nROTOR', '#b03a2a'), ('ENG\nOUT', '#b8902a'))):
             mw.annunciator(0.021 + k * 0.036, 0.024, lab, w=0.032, h=0.034, c=c)
     # small placards on the lower panel edge (copilot side: secure-radio note; pilot side: ICS)
@@ -434,12 +459,37 @@ def build_panel(M, P, A, parent):
     pr = pplate('plac_r', 0.17, -0.125, 0.16, 0.030, bg='#1d1e20', screws=False, border=True)
     pr.text(0.08, 0.019, 'ICS CONF  1  2  3  4', 0.0026, c='#dcdcd0', f='r')
     # standby magnetic compass on the windshield centre post
-    A.add('int_black', prim_rbox((0.075, 0.065, 0.07), (0, 3.40, 1.86), r=0.012, n=2))
-    A.add('int_frame', prim_box((0.02, 0.06, 0.05), center=(0, 3.45, 1.84)))
+    top = Vector((0, float(hull.windscreen_y(0, 2.030)) - 0.048, 2.026))
+    c = Vector((0, top.y + 0.052, 1.948))
+    A.add('int_black', prim_rbox((0.062, 0.050, 0.056), tuple(c), r=0.013, n=3))
+    A.add('int_part', prim_rbox((0.050, 0.004, 0.034), tuple(c - Vector((0, 0.0255, -0.002))), r=0.0018, n=1))
+    A.add('int_paper', prim_box((0.040, 0.001, 0.016), center=tuple(c - Vector((0, 0.0278, -0.003)))))
+    for k in range(5):
+        A.add('int_hole', prim_box((0.0016, 0.001, 0.005 if k % 2 else 0.009), center=tuple(c + Vector((-0.014 + k * 0.007, -0.0285, 0.003)))))
+    A.add('int_hole', prim_box((0.0012, 0.0012, 0.018), center=tuple(c + Vector((0, -0.0292, 0.003)))))
+    A.add('int_part', prim_rbox((0.044, 0.030, 0.010), tuple(top), r=0.003, n=1))          # hung from the header
+    A.add('int_part', prim_tube([tuple(c + Vector((0, 0.004, 0.024))), tuple(c + Vector((0, -0.004, 0.044))), tuple(top)], 0.0075, n=8))
     return objs
 
 
 # ---------------------------------------------------------------------------------------------- lower console
+def cushion(c, w, d, h, n=22, m=12):
+    """Stuffed leather pad: full in the middle, pinched along the seam, a few folds toward the corners."""
+    rings = []
+    for j in range(m + 1):
+        b = -math.radians(76) + math.radians(152) * j / m
+        ring = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            ca, sa = math.cos(a), math.sin(a)
+            q = (abs(ca) ** 3.4 + abs(sa) ** 3.4) ** (-1 / 3.4)
+            r = max(0.0, math.cos(b)) ** 0.42
+            fold = 1 + 0.012 * math.cos(11 * a) * math.cos(b)
+            ring.append((c[0] + w / 2 * ca * q * r * fold, c[1] + d / 2 * sa * q * r * fold, c[2] + h / 2 * math.sin(b) * (1 - 0.16 * (ca * sa * 2) ** 2)))
+        rings.append(np.array(ring))
+    return loft_rings(rings, cap_start='ngon', cap_end='ngon')
+
+
 def build_console(M, P, A):
     A.add('int_structure', console_block())
     # --- sloped front: two CDUs rolled toward their pilots, emergency switch strip between them
@@ -452,14 +502,14 @@ def build_console(M, P, A):
         c0 = CON_F + (CON_T - CON_F) * 0.5 + Vector((s * 0.128, 0, 0))
         base = c0 - Rr * (w / 2) - U * (h / 2) + Nr * 0.035
         A.add('int_bezelbody', oriented_box(c0 + Nr * 0.017, Rr, U, Nr, w - 0.004, h - 0.004, 0.036))
-        cd = P.plate(A, f'cdu_{k}', base, Rr, U, Nr, w, h, bg='#2e3033', thick=0.003, screws=False, edgewear=14.0)
-        cd.box(0.034, 0.212, w - 0.034, 0.292, fill='#070908', ol='#1a1a1a', r=0.002)
+        cd = P.plate(A, f'cdu_{k}', base, Rr, U, Nr, w, h, bg='#25282b', thick=0.003, screws=False, edgewear=22.0)
+        cd.box(0.034, 0.212, w - 0.034, 0.292, fill='#04130a', ol='#5b6165', w=0.0016, r=0.002)
         for r, line in enumerate(('  FLT PLAN     1/2', 'KNGZ          24', 'ALMDA   263  1.8', 'SFO  VOR  115.8', '', 'EXEC      RTE>')):
-            cd.text(0.038, 0.284 - r * 0.0125, line, 0.0048, f='c', c='#23391f', a='lm')
+            cd.text(0.038, 0.284 - r * 0.0125, line, 0.0048, f='c', c='#6fdc7c', a='lm')
         for r in range(6):
             yy = 0.283 - r * 0.0125
             for xx in (0.017, w - 0.017):
-                cd.button(xx, yy, 0.016, 0.0095, legend='')
+                cd.button(xx, yy, 0.014, 0.0085, legend='-', lc='#e6e6dc')
         rows = (['IDX', 'FPLN', 'DIR', 'PERF', 'MARK'], ['NAV', 'COM', 'IFF', 'MSG', 'MENU'], list('ABCDEF'), list('GHIJKL'),
                 list('MNOPQR'), list('STUVWX'), ['Y', 'Z', '-', '/', 'SP', 'CLR'], list('123456'), list('789.0') + ['+/-'])
         for r, keys in enumerate(rows):
@@ -467,7 +517,13 @@ def build_console(M, P, A):
             for c_, kname in enumerate(keys):
                 xx = 0.012 + (c_ + 0.5) * (w - 0.024) / n
                 yy = 0.192 - r * 0.0205
-                cd.button(xx, yy, (w - 0.024) / n - 0.0035, 0.0145, legend=kname)
+                cd.button(xx, yy, (w - 0.024) / n - 0.0050, 0.0135, legend=kname, lc='#f0f0e6')
+        for a_ in (0.0055, w - 0.0055):
+            for b_ in (0.0055, 0.10, 0.20, h - 0.0055):
+                cd.add('int_bolt', cplib.screw(0.0024), a_, b_, 0.003)
+        for k_ in range(7):                                     # the row of small knobs along the lower edge
+            q_ = c0 - U * (h / 2 + 0.012) + Rr * ((k_ - 3) * 0.0235) + Nr * 0.020
+            A.add('int_knob', cplib.place(cplib.knob(0.0068, 0.013), cplib.frame(q_, Rr, U, Nr)))
         cd.text(w / 2, 0.006, 'CDU ' + ('CPLT' if s < 0 else 'PLT'), 0.0024)
     em = P.plate(A, 'emer', o + R * (CON_W / 2 - 0.036) + U * 0.02 + N * 0.001, R, U, N, 0.072, L - 0.04, bg='#26282b', thick=0.003)
     em.text(0.036, L - 0.052, 'FMS-2', 0.0026)
@@ -479,8 +535,8 @@ def build_console(M, P, A):
     o, R, U, N, L = console_frame()
     for s in (-1, 1):
         pr_c = CON_F + Vector((s * 0.160, -0.09, 0.055))
-        A.add('int_palmrest', prim_rbox((0.18, 0.17, 0.09), tuple(pr_c), r=0.04, n=3))
-        A.add('int_palmrest', prim_rbox((0.16, 0.15, 0.025), tuple(pr_c + Vector((0, 0.005, 0.05))), r=0.012, n=2))
+        A.add('int_palmrest', cushion(pr_c, 0.168, 0.150, 0.082))
+        A.add('int_part', prim_box((0.150, 0.130, 0.020), center=tuple(pr_c - Vector((0, 0, 0.045)))))
 
     def cplate(name, v0, u0, w, h, **kw):
         return P.plate(A, name, o + R * u0 + U * v0 + N * 0.0005, R, U, N, w, h, **kw)
@@ -516,14 +572,55 @@ def build_console(M, P, A):
     pb.add('int_black', cplib.t_handle(0.085, 0.022, 0.03), Wc / 2, 0.040, 0.0)
     pb.box(Wc / 2 - 0.046, 0.052, Wc / 2 + 0.046, 0.066, fill='#1a1b1d', ol='#c9c9bd')
     pb.text(Wc / 2, 0.059, 'PARKING BRAKE', 0.0040, c='#e6e6da')
-    # side plates with Dzus fasteners either side of the centre stack + accumulator pressure gauge (aft left)
+    # side plates either side of the centre stack: audio / lighting / IFF panels on Dzus rails + accumulator gauge (aft left)
+    ws_ = CON_W / 2 - Wc / 2 - 0.018
+    Ls = L - 0.20
     for s in (-1, 1):
-        sp = cplate(f'side_{"l" if s < 0 else "r"}', 0.012, (0.012 if s < 0 else CON_W / 2 + Wc / 2 + 0.006), CON_W / 2 - Wc / 2 - 0.018,
-                    L - 0.20, bg='#27292c', ppm=1000.0)
-        for k in range(6):
-            sp.add('int_metal', cplib.dzus(0.003), 0.012, 0.02 + k * (L - 0.24) / 5, 0.0)
-            sp.add('int_metal', cplib.dzus(0.003), CON_W / 2 - Wc / 2 - 0.03, 0.02 + k * (L - 0.24) / 5, 0.0)
-    gg = cplate('gauge', 0.012, 0.030, 0.10, 0.075, bg='#27292c', screws=False, border=False)
+        us = 0.012 if s < 0 else CON_W / 2 + Wc / 2 + 0.006
+        A.add('int_socket', oriented_box(o + R * (us + ws_ / 2) + U * (0.012 + Ls / 2) + N * 0.0002, R, U, N, ws_ + 0.004, Ls + 0.004, 0.0004))
+        v1 = 0.012 + Ls
+        for k, (h, what) in enumerate((((0.092, 'ICS'), (0.104, 'AUDIO'), (0.100, 'LIGHTS')) if s > 0 else ((0.092, 'ICS'), (0.104, 'IFF'), (0.100, None)))):
+            v1 -= h + 0.003
+            if v1 < 0.010:
+                break
+            sp = cplate(f'side_{"l" if s < 0 else "r"}{k}', v1, us, ws_, h, thick=0.003, screws=False, edgewear=16.0)
+            for j in range(2 if h < 0.05 else 3):
+                for uu in (0.0055, ws_ - 0.0055):
+                    sp.add('int_bolt', cplib.dzus(0.0032), uu, 0.010 + j * (h - 0.020) / 2, 0.003)
+            if what is None:
+                continue
+            sp.text(ws_ / 2, h - 0.0070, what, 0.0030)
+            if what == 'ICS':
+                for j, lab in enumerate(('1', '2', '3', '4')):
+                    sp.toggle(0.018 + j * (ws_ - 0.036) / 3, h - 0.032, None, pos=(lab, None))
+                sp.knob(0.026, 0.027, 'VOL', r=0.0088, h=0.016)
+                sp.knob(ws_ - 0.026, 0.027, 'SEL', r=0.0088, h=0.016)
+            elif what == 'AUDIO':
+                for r_ in range(2):
+                    for j in range(3):
+                        sp.knob(0.020 + j * (ws_ - 0.040) / 2, h - 0.034 - r_ * 0.040, ('FM1', 'UHF', 'VHF', 'FM2', 'HF', 'NAV')[r_ * 3 + j], r=0.0068, h=0.014, scale=False, lab_dy=-0.0135)
+            elif what == 'IFF':
+                sp.box(0.016, h - 0.036, ws_ - 0.016, h - 0.016, fill='#04130a', ol='#5b6165', w=0.0012)
+                sp.text(ws_ / 2, h - 0.026, '1200   M3', 0.0070, f='c', c='#6fdc7c')
+                for j in range(3):
+                    sp.knob(0.020 + j * (ws_ - 0.040) / 2, 0.036, ('MASTER', 'CODE', 'M4')[j], r=0.0078, h=0.015, lab_dy=-0.019)
+            else:
+                for j in range(3):
+                    sp.knob(0.020 + j * (ws_ - 0.040) / 2, h - 0.036, ('PANEL', 'FLOOD', 'CONSOLE')[j], r=0.0072, h=0.014, lab_dy=-0.0165)
+                for j in range(3):
+                    sp.toggle(0.020 + j * (ws_ - 0.040) / 2, 0.026, ('NVG', 'DOME', 'MAP')[j], pos=('ON', None))
+    # rims of the console: the rails the panels are screwed to
+    for s in (-1, 1):
+        for p0, p1, nn in ((CON_A, CON_F, N), (CON_F, CON_T, cdu_frame()[3])):
+            q0, q1 = p0 + P_R * (s * (CON_W / 2 - 0.004)), p1 + P_R * (s * (CON_W / 2 - 0.004))
+            A.add('int_trim', trim.sweep([q0, q1], [nn, nn], [(-0.006, -0.004), (-0.006, 0.0045), (0.006, 0.0045), (0.006, -0.004)]))
+            m_ = int((q1 - q0).length / 0.055)
+            trim.fasteners(A, [q0.lerp(q1, (j + 0.5) / m_) + nn * 0.0045 for j in range(m_)], [nn] * m_, 0.0030)
+        for zz in (0.36, 0.62):                                  # stiffening beads down the side wall
+            y0, y1 = CON_A.y + 0.05, CON_F.y - 0.02
+            z_ = FLOOR_CP + zz * 0.24
+            A.add('int_trim', trim.sweep([Vector((s * CON_W / 2, y0, z_)), Vector((s * CON_W / 2, y1, z_))], [Vector((s, 0, 0))] * 2, [(-0.010, 0), (-0.006, 0.006), (0.006, 0.006), (0.010, 0)]))
+    gg = cplate('gauge', L - 0.20 + 0.012 - 0.305, 0.0125, 0.10, 0.096, bg='#1e1f21', thick=0.0034, screws=False, border=False)
     gg.add('int_bezelbody', prim_cylinder(0.030, 0.030, 0.012, n=24), 0.05, 0.040, 0.0)
     gg.face_quad(0.022, 0.012, 0.078, 0.068, 0.0125)
     gg.circle(0.05, 0.040, 0.026, fill='#e8e8e0', ol='#202020', w=0.001)
@@ -537,7 +634,29 @@ def build_console(M, P, A):
 # ---------------------------------------------------------------------------------------------- upper console
 def build_overhead(M, P, A):
     o, R, U, N, L = overhead_frame()
-    A.add('int_structure', overhead_block())
+    A.add('int_ovh', overhead_block())
+    for s in (-1, 1):                                     # rim of the box: the rail with its fasteners
+        q0, q1 = OVH_F + P_R * (s * (OVH_W / 2 + 0.003)), OVH_A + P_R * (s * (OVH_W / 2 + 0.003))
+        A.add('int_trim', trim.sweep([q0, q1], [N, N], [(-0.007, -0.020), (-0.007, 0.004), (0.007, 0.004), (0.007, -0.020)]))
+        trim.fasteners(A, [q0.lerp(q1, (j + 0.5) / 15) + N * 0.004 for j in range(15)], [N] * 15, 0.0030)
+
+    for s in (-1, 1):                                     # its sides: a loom rail, two hinged covers with their fasteners, a duct outlet, placards
+        x, n = s * OVH_W / 2, Vector((s, 0, 0))
+        up = lambda y, t: (lambda z0: z0 + (trim.lining_z(OVH_W / 2, y) - z0) * t)(OVH_F.z + (OVH_A.z - OVH_F.z) * (y - OVH_F.y) / (OVH_A.y - OVH_F.y))
+        for y0, y1 in ((3.05, 2.86), (2.84, 2.62), (2.60, 2.38)):
+            t0, t1 = 0.26, 0.86
+            q = [Vector((x + s * 0.004, y, up(y, t))) for y, t in ((y0, t0), (y1, t0), (y1, t1), (y0, t1))]
+            if (q[3] - q[0]).length < 0.030:
+                continue
+            Q = [tuple(p) for p in q] + [tuple(p - n * 0.006) for p in q]
+            f = [(0, 1, 2, 3), (7, 6, 5, 4)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)]
+            A.add('int_ovh', (Q, f if (q[1] - q[0]).cross(q[3] - q[0]).dot(n) > 0 else [g[::-1] for g in f]), keep=True)
+            mid = sum(q, Vector()) / 4
+            trim.fasteners(A, [mid + (p - mid) * 0.88 + n * 0.0002 for p in q], [n] * 4, 0.0036)
+            A.add('int_black', prim_rbox((0.010, 0.050, 0.012), tuple(mid + n * 0.004), r=0.003, n=1))
+        rail = [Vector((x, y, up(y, 0.12))) for y in np.linspace(3.12, 2.34, 6)]
+        A.add('int_rail', trim.sweep(rail, [n] * 6, [(-0.006, 0), (-0.006, 0.008), (0.006, 0.008), (0.006, 0)]))
+        A.add('int_black', prim_tube([p + n * 0.013 for p in rail], 0.0046, n=6))
 
     def oplate(name, v0, u0, w, h, **kw):
         return P.plate(A, name, o + R * u0 + U * v0 + N * 0.0005, R, U, N, w, h, **kw)
@@ -551,27 +670,43 @@ def build_overhead(M, P, A):
     v += h + 0.004
     q.text(W / 2, 0.056, 'ENG EMER OFF', 0.0032, c='#e0dcd0')
     for k, (u, lab) in enumerate(((W / 2 - 0.085, '1'), (W / 2 + 0.085, '2'))):
-        q.add('int_red', cplib.t_handle(0.085, 0.026, 0.03), u, 0.030, 0.0)
+        q.add('int_red', prim_rbox((0.070, 0.0155, 0.0150), (0, 0, 0.032), r=0.006, n=3), u, 0.030, 0.0)
+        q.add('int_rail', prim_cylinder(0.0055, 0.0055, 0.028, n=10), u, 0.030, 0.0)
+        q.add('int_part', prim_cylinder(0.0125, 0.0110, 0.005, n=14), u, 0.030, 0.0)
+        for e_ in (-0.030, 0.030):
+            q.add('int_bolt', prim_cylinder(0.0024, 0.0020, 0.0014, n=8, center=(e_, 0, 0.0392)), u, 0.030, 0.0)
         q.text(u, 0.066, 'ENG ' + lab, 0.0028)
         q.stripes(u - 0.05, 0.006, u + 0.05, 0.011, s=0.004)
     labs = (('FUEL SEL', -0.125), ('ENG PWR CONT', -0.045), ('ENG PWR CONT', 0.045), ('FUEL SEL', 0.125))
     ang = -22.0
     for k, (lab, du) in enumerate(labs):
         u = W / 2 + du
-        q.box(u - 0.008, 0.080, u + 0.008, 0.180, fill='#060606', ol='#333', r=0.004)
-        q.text(u, 0.190, lab, 0.0022)
+        q.box(u - 0.007, 0.080, u + 0.007, 0.180, fill='#040404', ol='#4a4e50', w=0.0014, r=0.004)
+        q.text(u, 0.190, lab, 0.0024)
         for t_, lb in enumerate(('FLY', 'IDLE', 'OFF') if 'ENG' in lab else ('XFD', 'DIR', 'OFF')):
-            q.text(u + (0.019 if du > 0 else -0.019), 0.092 + t_ * 0.036, lb, 0.0022)
-        key = 'int_knob' if 'ENG' in lab else 'int_fuelknob'
-        q.add('int_metal', cplib.lever_quadrant_lever(0.07, 0.03, 0.026, 0.034, angle_deg=ang), u, 0.118, 0.0)
-        tip = Vector((0, math.sin(math.radians(ang)) * 0.07, math.cos(math.radians(ang)) * 0.07))
-        q.add(key, prim_rbox((0.032, 0.03, 0.028), tuple(tip), r=0.009, n=3), u, 0.118, 0.0)
-    for uu in (0.004, W + 0.016):     # yellow / black striped emergency handles at the front corners
-        q.add('int_yellow', prim_rbox((0.022, 0.07, 0.02), (0, 0, 0.03), r=0.006, n=2), uu, 0.04, 0.0)
-        q.add('int_black', prim_box((0.023, 0.012, 0.021), center=(0, 0.0, 0.03)), uu, 0.04, 0.0)
+            q.text(u + (0.017 if du > 0 else -0.017), 0.092 + t_ * 0.036, lb, 0.0024)
+        sa, ca = math.sin(math.radians(ang)), math.cos(math.radians(ang))
+        ax = (Vector((1, 0, 0)), Vector((0, ca, -sa)), Vector((0, sa, ca)))
+        for e_ in (-0.0085, 0.0085):                                 # cheeks of the slot
+            q.add('int_part', prim_rbox((0.0035, 0.104, 0.009), (e_, 0.012, 0.004), r=0.0015, n=1), u, 0.118, 0.0)
+        q.add('int_rail', prim_rbox((0.0050, 0.0130, 0.058), tuple(ax[2] * 0.029), r=0.0016, n=1, axes=ax), u, 0.118, 0.0)
+        q.add('int_bolt', prim_cylinder(0.0052, 0.0052, 0.009, n=10, axis='X', center=tuple(ax[2] * 0.012 - ax[0] * 0.0045)), u, 0.118, 0.0)
+        if 'ENG' in lab:                                              # power levers: ribbed black grips with a release collar
+            q.add('int_knob', prim_rbox((0.0230, 0.0240, 0.0270), tuple(ax[2] * 0.066), r=0.0075, n=3, axes=ax), u, 0.118, 0.0)
+            for j in range(3):
+                q.add('int_part', prim_rbox((0.0236, 0.0246, 0.0022), tuple(ax[2] * (0.060 + 0.006 * j)), r=0.001, n=1, axes=ax), u, 0.118, 0.0)
+            q.add('int_metal', prim_cylinder(0.0075, 0.0075, 0.005, n=12, center=tuple(ax[2] * 0.047)), u, 0.118, 0.0)
+        else:                                                         # fuel selectors: smaller, with a red lock button
+            q.add('int_fuelknob', prim_sphere(0.0125, n=14, m=9, center=tuple(ax[2] * 0.062)), u, 0.118, 0.0)
+            q.add('int_red', prim_cylinder(0.0045, 0.0040, 0.0040, n=10, center=tuple(ax[2] * 0.0735)), u, 0.118, 0.0)
+    for uu in (0.004, W + 0.016):     # striped emergency handles at the front corners
+        for j in range(5):
+            q.add('int_yellow' if j % 2 == 0 else 'int_black', prim_cylinder(0.0072, 0.0072, 0.0110, n=10, axis='Y', center=(0, (j - 2.5) * 0.0110, 0.026)), uu, 0.045, 0.0)
+        for e_ in (-0.024, 0.024):
+            q.add('int_part', prim_rbox((0.0085, 0.006, 0.026), (0, e_, 0.012), r=0.002, n=1), uu, 0.045, 0.0)
     rbu = W - 0.012
-    q.add('int_red', prim_rbox((0.018, 0.10, 0.018), (0, 0, 0.045), r=0.006, n=2), rbu, 0.13, 0.0)
-    q.add('int_metal', prim_box((0.01, 0.01, 0.045), center=(0, -0.03, 0.022)), rbu, 0.13, 0.0)
+    q.add('int_rail', prim_rbox((0.0070, 0.0110, 0.052), (0, 0, 0.026), r=0.002, n=1), rbu, 0.150, 0.0)
+    q.add('int_red', prim_rbox((0.0150, 0.0300, 0.0150), (0, -0.006, 0.056), r=0.006, n=3), rbu, 0.150, 0.0)
     q.text(rbu - 0.004, 0.060, 'ROTOR\nBRAKE', 0.0024, c='#e0dcd0')
     # --- system panels
     rows = [
@@ -620,13 +755,14 @@ def build_cockpit_structure(A):
     A.add('int_floor_cp', (v, [ff[::-1] for ff in f]), keep=True)
     for s in (-1, 1):
         A.add('int_rubber', prim_box((0.46, 0.52, 0.006), center=(s * SEAT_X, 3.42, FLOOR_CP + 0.003)))
+        for k in range(11):                                        # ribs of the mat, a kick plate with its fasteners in front
+            A.add('int_rubber', prim_box((0.44, 0.012, 0.004), center=(s * SEAT_X, 3.20 + k * 0.044, FLOOR_CP + 0.008)))
+        A.add('int_edge', prim_box((0.46, 0.09, 0.003), center=(s * SEAT_X, 3.12, FLOOR_CP + 0.002)))
+        trim.fasteners(A, [Vector((s * SEAT_X + a, b, FLOOR_CP + 0.0036)) for a in np.linspace(-0.21, 0.21, 6) for b in (3.09, 3.15)], [Vector((0, 0, 1))] * 12, 0.0036)
     # door sills / jettison handles (yellow-black) and interior door handles
     for s in (-1, 1):
         xw = inner_halfwidth(3.0, 1.0, 0.05)
         A.add('int_structure', prim_box((0.05, 1.0, 0.10), center=(s * (xw - 0.02), 3.05, 0.93)))
-    # roof trim either side of the upper console and the windshield centre post cover
-    for s in (-1, 1):
-        A.add('int_structure', prim_box((0.09, 0.62, 0.03), center=(s * 0.235, 2.80, 2.09)))
     # portable fire extinguisher between the seats (behind the console)
     A.add('int_red', prim_cylinder(0.055, 0.055, 0.34, n=16, axis='Y', center=(0.0, 2.36, FLOOR_CP + 0.09)))
     A.add('int_black', prim_cylinder(0.02, 0.02, 0.07, n=10, axis='Y', center=(0.0, 2.38 + 0.34, FLOOR_CP + 0.09)))
@@ -668,7 +804,7 @@ def ics_cords(A):
 def build_interior(M, parent):
     import mats
     mats.interior_materials(M)
-    P = plates.Plates(page='lbl', ppm=2400.0)
+    P = plates.Plates(page='lbl', ppm=1780.0)
     Apn = Acc('int_panels')
     Acn = Acc('int_consoles')
     Acp = Acc('int_cockpit')
@@ -681,11 +817,15 @@ def build_interior(M, parent):
     for s in (-1, 1):
         sx = s * SEAT_X
         crew.crew_seat(Acp, sx, SEAT_Y0, SEAT_ZP, FLOOR_CP)
+        crew.belts(Acp, sx, SEAT_Y0, SEAT_ZP)
+        if s < 0:
+            crew.helmet(Acp, sx, SEAT_Y0, SEAT_ZP)
         seat_side_plate(P, Acp, sx)
         crew.cyclic(Acp, Moving(Acp, 'ctl_cyclic_R' if s > 0 else 'ctl_cyclic_L'), sx, crew.CYC_Y, FLOOR_CP)
         crew.collective(Acp, Moving(Acp, 'ctl_collective'), sx, FLOOR_CP)
         crew.pedals(Acp, (Moving(Acp, 'ctl_pedal_L'), Moving(Acp, 'ctl_pedal_R')), sx, FLOOR_CP, crew.PED_Y)
-    trim.build(Acp, {1: Moving(Acp, 'ctl_door_R'), -1: Moving(Acp, 'ctl_door_L')})
+    Arf = Acc('int_skin')
+    trim.build(Acp, {1: Moving(Arf, 'ctl_door_R'), -1: Moving(Arf, 'ctl_door_L')}, Arf)
     cabin.build_cabin(Acb, Acb)
     ics_cords(Acb)
     # label plates -> texture page (venv PIL) -> material
@@ -705,11 +845,11 @@ def build_interior(M, parent):
     subprocess.run([venv, os.path.join(HERE, 'intex.py'), ttex], capture_output=True, text=True)
     mats.box_textured(M['int_quiltpad'], os.path.join(ttex, 'int_quilt.jpg'), tile=0.45)
     mats.box_textured(M['int_floor'], os.path.join(ttex, 'int_floor.jpg'), tile=0.5, blend=0.0)
-    for A in (Apn, Acn, Acp, Acb):
+    for A in (Apn, Acn, Acp, Acb, Arf):
         objs += A.build(M, parent)
     objs += P.build_quads(M, parent)
     for o in objs:
-        if o.name.startswith('screen_'):
+        if o.name.startswith('screen_') or o.get('atlas') == 'int_skin':
             continue
         clamp_inside(o)
     print(f'[uh60] interior plates: {len(P.plates)}', flush=True)

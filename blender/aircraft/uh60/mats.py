@@ -215,7 +215,11 @@ INTERIOR_COLORS = {
     'int_bezelbody': ('#303236', 0.45, 0.0),
     'int_fuelknob': ('#1d1d1d', 0.5, 0.0),
     'int_visor': ('#1d2a22', 0.25, 0.0), 'int_hole': ('#050505', 0.9, 0.0), 'int_doorpanel': ('#3b3e3f', 0.72, 0.0), 'int_paper': ('#8d897a', 0.9, 0.0),
+    'int_stitch': ('#a39f8c', 0.9, 0.0), 'int_helmet': ('#474b38', 0.5, 0.0), 'int_mask': ('#202320', 0.8, 0.0), 'int_gaiter': ('#35382c', 0.9, 0.0),
     'int_palmrest': ('#141416', 0.55, 0.0),        # black padded palm rests behind the CDUs
+    'int_trim': ('#2a2f32', 0.62, 0.0), 'int_part': ('#2a2f32', 0.6, 0.0), 'int_rail': ('#40474a', 0.6, 0.0), 'int_edge': ('#6a7276', 0.5, 0.5),      # frames, their ribs, worn rims
+    'int_seal': ('#0d0f10', 0.8, 0.0), 'int_hose': ('#191b1d', 0.8, 0.0), 'int_bolt': ('#7a8184', 0.5, 0.55),
+    'int_ovh': ('#4a5358', 0.6, 0.0), 'int_headliner': ('#25282a', 0.9, 0.0), 'int_socket': ('#0a0b0c', 0.9, 0.0),
 }
 
 
