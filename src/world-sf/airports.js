@@ -7,7 +7,7 @@ import { readArrays, buildGround, buildStructures, airportFiles } from './airpor
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
-import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods } from './airports_props.js';
+import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
 import { Colliders, fieldColliders } from './colliders.js';
@@ -174,6 +174,10 @@ export async function createAirports(ctx) {
       } catch (e) { again = isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
     }
     await frame();
+    if (apt.props && !apt.props.levels) {
+      apt.props.levels = true;
+      try { await addPropLevels(apt.props, frame); } catch (e) { console.warn('[airports] prop levels', apt.meta.icao, e); }
+    }
     if (!apt.lodsDone) {
       try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { console.warn('[airports] lods', apt.meta.icao, e); }
     }

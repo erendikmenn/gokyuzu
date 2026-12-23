@@ -10,6 +10,8 @@ import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
 import { setColliderOff } from './colliders.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { LodBatch } from '../core/lod-batch.js';
+import { coarser, loadSimplifier } from '../core/simplify.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -446,18 +448,17 @@ export async function buildProps(meta, ctx, colliders) {
       if (pt.lamp) { lampParts.push({ type, pt }); continue; }
       const g = normColorGeo(pt.geo, pt.mat.color || WHITE);
       batchGeos.push(g);
-      list.push({ g, tail: pt.tail });
+      list.push({ g, pt, tail: pt.tail });
     }
     geoIds.set(type, list);
   }
   let nV = 0, nI = 0, nInst = 0;
   for (const g of batchGeos) { nV += g.attributes.position.count; nI += g.index.count; }
   for (const it of items) nInst += geoIds.get(it.type).length;
-  const batch = noMultiDraw(ctx.renderer) ? new InstancedBatch(bmat) : new THREE.BatchedMesh(Math.max(1, nInst), Math.max(3, nV), Math.max(3, nI), bmat);
+  const batch = noMultiDraw(ctx.renderer) ? new InstancedBatch(bmat) : new LodBatch(Math.max(1, nInst), Math.max(3, nV), Math.max(3, nI), bmat);
   batch.name = `apt-props-batch-${meta.icao}`;
   batch.castShadow = true;
   batch.receiveShadow = true;
-  batch.sortObjects = false;   // opaque: no per-frame depth sort of every instance (11-15 MB/s of garbage at an airport)
   for (const list of geoIds.values()) for (const e of list) e.gid = batch.addGeometry(e.g);
   for (const it of items) {
     _q.setFromAxisAngle(UP, -it.h);
@@ -511,7 +512,7 @@ export async function buildProps(meta, ctx, colliders) {
   for (const group of [items.filter((it) => it.ac), items.filter((it) => !it.ac)]) {
     group.map((it) => [stableRank(it.x, it.z, it.type), it]).sort((a, b) => a[0] - b[0]).forEach(([, it], k, all) => { it.rank = (k + 0.5) / all.length; });
   }
-  return { object: group, batch, items, aircraft, nearSets, lamps, lampMeshes, drapeJob, timer: 0, origin: [ox, oz], lastDay: -1, aircraftCount: count };
+  return { object: group, batch, parts: [...geoIds.values()].flat(), items, aircraft, nearSets, lamps, lampMeshes, drapeJob, timer: 0, origin: [ox, oz], lastDay: -1, aircraftCount: count };
 }
 
 const _cam = new THREE.Vector3();
@@ -557,6 +558,8 @@ const ALWAYS = new Set(['floodlight', 'windsock']);
 export function setPropsDensity(p, acFrac, vehFrac, lodScale = 1) {
   if (!p) return;
   p.nearScale = lodScale;          // distance (and triangle budget) for the aircraft agents' detailed LODs
+  const k = lodScale < 1 ? lodScale * lodScale : lodScale;   // (pixels of error and smallest size: more on the lower presets)
+  p.batch.errorPx = 0.4 / k; p.batch.smallestPx = 0.7 / k; p.batch.errorTexels = 0.5 / Math.min(1, k);
   for (const it of p.items) {
     const keep = ALWAYS.has(it.type) || it.rank < (it.ac ? acFrac : vehFrac);
     it.hidden = !keep;
@@ -565,6 +568,24 @@ export function setPropsDensity(p, acFrac, vehFrac, lodScale = 1) {
   }
   for (const e of p.nearSets) for (const it of e.list) it.near = undefined;
   p.timer = 0;
+}
+
+/** Coarser copies of the props for the distance and for the shadow map (background, after the game has started). At SFO's
+ *  runway end every parked airliner stands 1.6 km away or farther: 461,000 triangles in the view and 404,000 in the shadow
+ *  map for what 60,000 and 50,000 show. Made once per prop type and shared by all fields. ?aptlod=0: never (A/B). */
+const VIEW_ERRORS = [0.05, 0.15, 0.4], SHADOW_ERRORS = [0.1, 0.25, 0.45];   // m
+export async function addPropLevels(p, pause = () => null) {
+  if (!p.batch.addLevels || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('aptlod') === '0')) return;
+  const S = await loadSimplifier();
+  if (!S) return;
+  for (const { g, pt } of p.parts) {
+    if (pt.levels) continue;
+    const view = coarser(S, g, VIEW_ERRORS);
+    await pause();
+    pt.levels = { view, shadow: coarser(S, g, SHADOW_ERRORS, { shadow: true }) };
+    await pause();
+  }
+  p.batch.addLevels(p.parts.map(({ gid, pt }) => ({ gid, ...pt.levels })));
 }
 
 /** Load the aircraft agents' LOD models (background, after the game has started) and hook them into the near set. */
