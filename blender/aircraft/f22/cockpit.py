@@ -321,7 +321,7 @@ def add_crew(objs):
     crew.sleeve(room, 'R', wrist, elbow)
     crew.upper_arm(room, 'R', elbow, W(0.215, 4.710, 0.625))
     tilt = Matrix.Rotation(math.radians(-10), 3, 'X')
-    at = W(L.THROTTLE[0], L.THROTTLE[1], L.CON_Z - 0.10 + 0.214) + tilt @ Vector((0, -0.003, 0.027))
+    at = W(L.THROTTLE[0], L.THROTTLE[1], L.CON_Z - 0.10 + 0.214) + tilt @ Vector((0, -0.011, 0.008))
     elbow = W(-0.448, 4.530, 0.404)
     wrist = crew.hand(objs['cockpit_throttle'], 'L', 'throttle', at=at, turn=tilt.to_quaternion(), elbow=elbow)
     crew.sleeve(room, 'L', wrist, elbow)

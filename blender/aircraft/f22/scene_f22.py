@@ -157,7 +157,7 @@ def build_cockpit(ctx, cockpit_bake, lite=True):
     ctx.mats['cockpit'] = fm
     CK.add_crew(objs)
     import crew_dress
-    crew_dress.dress(objs['interior'], baked, os.path.join(SRC, 'cloth.png'), tint=(0.42, 0.41, 0.43), knee_board='R')
+    crew_dress.dress(objs['interior'], baked, os.path.join(SRC, 'cloth.png'), tint=(0.56, 0.55, 0.56), knee_board='R')
     if not lite:
         return
     # ---------------- interior_lite: decimated copy of the shell + seat, pilot

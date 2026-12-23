@@ -125,7 +125,7 @@ def crew(nodes, interior, baked):
     ahead /= np.linalg.norm(ahead)
     grip = _turn(np.array((np.cross(ahead, CC.STICK_AXIS), ahead, CC.STICK_AXIS)))
     arms = (('R', 'cockpit_stick', 'stick', CC.GRIP + CC.STICK_AXIS * 0.073, grip, (4.262, 0.312, 2.366)),
-            ('L', 'cockpit_throttle', 'throttle', CC.HEAD + CC.HEAD_AXES[2] * 0.035 - CC.HEAD_AXES[1] * 0.003, _turn(CC.HEAD_AXES), (4.280, -0.314, 2.384)))
+            ('L', 'cockpit_throttle', 'throttle', CC.HEAD + CC.HEAD_AXES[2] * 0.016 - CC.HEAD_AXES[1] * 0.011, _turn(CC.HEAD_AXES), (4.280, -0.314, 2.384)))
     for side, node, kind, at, turn, elbow in arms:
         wrist = c.hand(nodes[node], side, kind, at=V(at), turn=turn, elbow=V(elbow))
         c.sleeve(interior, side, wrist, V(elbow))
@@ -140,7 +140,7 @@ def crew(nodes, interior, baked):
     m = chest.matrix_world.copy()
     chest.parent, chest.matrix_basis = interior, interior.matrix_world.inverted() @ m
     bpy.context.view_layer.update()
-    crew_dress.dress(interior, baked, CLOTH, tint=(0.42, 0.41, 0.43), knee_board='R')
+    crew_dress.dress(interior, baked, CLOTH, tint=(0.56, 0.55, 0.56), knee_board='R')
 
 
 def living(ob, interior, pivots):

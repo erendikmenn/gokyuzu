@@ -85,13 +85,14 @@ def _band(add, skin, y, width, colour, proud=0.0024, n=26):
     add.grid([[skin.at(y + dy, a, d) for a in np.linspace(0, math.tau, n, endpoint=False)] for dy, d in prof], colour, True)
 
 
-def _seam(add, skin, a0, y0, y1, colour, n=20):
+def _seam(add, skin, a0, y0, y1, colour, width=1.0, step=0.0105):
     rows = []
-    for y in np.linspace(y0, y1, n):
+    for y in np.linspace(y0, y1, round((y1 - y0) / step)):           # closer than the creases, or they swallow it
         a = a0 + 0.10 * math.sin(9 * y)
-        r = skin.at(y, a)
+        r = skin.at(y, a, 0.0009)
         t = Vector((-math.sin(a), 0, math.cos(a)))
         o = Vector((math.cos(a), 0, math.sin(a)))
+        t *= width
         rows.append([r - t * 0.0042, r - t * 0.0022 + o * 0.0013, r - t * 0.0004 + o * 0.0004, r + t * 0.0004 + o * 0.0004, r + t * 0.0022 + o * 0.0013, r + t * 0.0042])
     add.grid(rows, colour)
 
@@ -244,12 +245,17 @@ def dress(root, occluders, cloth, tint=(0.5, 0.5, 0.5), knee_board='', reach=0.1
         if limb:
             cloth_c = np.median(x[:, :3], 0)
             dark, skin = tuple(cloth_c * 0.62), _Skin(me)
+            shade = lambda k: tuple((cloth_c * k) ** (1 / 2.2))           # bmesh takes byte colours as sRGB values
             add = _Add(me)
             y0, y1 = skin.y0 + 0.02, skin.y1 - 0.02
             if o.name.startswith('crew_thigh'):
                 y1 = min(y1, 0.46)
-            for a in () if o.name.startswith('crew_upper') else (0.15, math.pi + 0.15):
-                _seam(add, skin, a, y0, y1, dark)
+            upper = o.name.startswith('crew_upper')
+            for a in (0.15, math.pi / 2, math.pi + 0.15) if upper else (0.15, math.pi + 0.15):
+                _seam(add, skin, a, y0, skin.y1 - 0.09 if upper else y1, shade(0.34), 0.6 if upper else 1.0)      # (close to the eye; the shoulder closes there)
+            if upper:                                             # elbow patch and yoke: piped edges
+                for y in (skin.y0 + 0.075, skin.y0 + 0.165, skin.y1 - 0.09):
+                    _band(add, skin, y, 0.0062, shade(1.5), 0.0022)
             if o.name.startswith('sleeve_') and 'foot' not in o.name:
                 _band(add, skin, skin.y1 - 0.045, 0.026, dark, 0.0030)
             if o.name.startswith('crew_thigh'):
