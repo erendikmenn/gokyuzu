@@ -96,6 +96,8 @@ html.gk-touch .gkq-title { display: none; }
 html.gk-touch .gkq-s2 { margin-top: 2px; }
 html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
+/* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
+html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
 html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
 html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
