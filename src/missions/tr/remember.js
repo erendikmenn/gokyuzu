@@ -66,7 +66,7 @@ export const MISSIONS = [
     build: (p) => {
       const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 3600);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 1.6, az: 74 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 5, az: 76 },
         objectives: [
           { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 295, hmax: 560, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
@@ -115,7 +115,7 @@ export const MISSIONS = [
     tribute: { line: 'Atatürk\'ü saygı ve özlemle anıyoruz.', date: '10 Kasım 1938, 09.05' },
   },
   {
-    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
+    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', livery: '', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
     brief: 'Dört uçaklık kolda 3 numarasın: liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
     goal: 'Kolda kal. Şehitliğin üstünde gazı aç, çek ve tırman.',
     params: { alt: 640, kt: 310 },

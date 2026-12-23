@@ -1,5 +1,5 @@
 // Commemorative and display flights (interface: src/missions/systems/index.js): silence near a monument, the display smoke
-// over it, a heart in the sky with its picture from above, a place in a formation. The objectives: objectives.js.
+// over it, a heart in the sky with its picture from above, a place in a formation and the picture of it left empty. The objectives: objectives.js.
 //
 //   mission.show = {
 //     quiet  { x, z, r }        warnings and music fade within r m of a point (all the way at 60 % of it): aircraft and wind stay
@@ -79,23 +79,29 @@ export function create(o) {
     finish() { if (show.quiet) hush(show.quiet.r ? 1 : 0); },
     /** What the end card says below the date: when he was over the point, on the mission's own clock. */
     note() { return sys.over && mission.clock && sys.over.time != null ? `Geçiş ${fmtClock(mission.clock + sys.over.time).replace(/:/g, '.')}` : ''; },
-    /** The figure from above, once it is drawn → a canvas, else null. render(): the scene through the camera, now. */
+    /** For the card → a canvas, else null: the figure from above, once it is drawn; the formation from below, a place empty in it.
+     *  render(): the scene through the camera, now. */
     picture(render) {
-      const f = sys.figure;
-      if (!f || !f.shape || typeof document === 'undefined') return null;
+      const f = sys.figure, L = formation && formation.lead;
+      if (!(f && f.shape) && !L || typeof document === 'undefined') return null;
       const p = camera.position.clone(), q = camera.quaternion.clone(), fov = camera.fov, far = camera.far, W = 1200, H = 630;
-      const down = 66 * Math.PI / 180, high = f.line.h * 1.62, back = high / 2 / Math.tan(19 * Math.PI / 180);
-      trail.widen(2.4);
-      camera.position.set(figureDef.x - f.ax.dx * back * Math.cos(down), figureDef.y + back * Math.sin(down), figureDef.z - f.ax.dz * back * Math.cos(down));
-      camera.lookAt(figureDef.x, figureDef.y - 120, figureDef.z);
-      camera.fov = 38; camera.far = Math.max(far, 60000); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      const fleet = L && env.sys.air.fleet, look = (h) => { camera.updateMatrixWorld(true); if (fleet) fleet.update(0, env.sys.air.crafts, camera, env.sys.air.player.pos, h); };
+      if (L) formation.seen(camera);
+      else {
+        const down = 66 * Math.PI / 180, high = f.line.h * 1.62, back = high / 2 / Math.tan(19 * Math.PI / 180);
+        trail.widen(2.4);
+        camera.position.set(figureDef.x - f.ax.dx * back * Math.cos(down), figureDef.y + back * Math.sin(down), figureDef.z - f.ax.dz * back * Math.cos(down));
+        camera.lookAt(figureDef.x, figureDef.y - 120, figureDef.z);
+      }
+      look(H);
+      camera.fov = L ? 28 : 38; camera.far = Math.max(far, 60000); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
       const c = document.createElement('canvas');
       c.width = W; c.height = H;
       try {
         const g = render(), k = Math.max(W / g.width, H / g.height);
         c.getContext('2d').drawImage(g, (g.width - W / k) / 2, (g.height - H / k) / 2, W / k, H / k, 0, 0, W, H);
       } finally {
-        camera.position.copy(p); camera.quaternion.copy(q); camera.fov = fov; camera.far = far; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+        camera.position.copy(p); camera.quaternion.copy(q); camera.fov = fov; camera.far = far; camera.updateProjectionMatrix(); look(globalThis.innerHeight || H);
       }
       return c;
     },
