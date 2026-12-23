@@ -37,22 +37,22 @@ def troop_seat(A, base, yaw, strut_top=2.12, legs=True):
     """Crashworthy troop seat: tube frame, canvas pan + back, lap belt; two energy-absorbing straps to the ceiling."""
     M = Matrix.Translation(base) @ Matrix.Rotation(yaw, 4, 'Z')
     zp = 0.44
-    A.add('int_canvas', xf(prim_rbox((0.40, 0.38, 0.035), (0, 0.03, zp), r=0.014, n=2), M))
-    A.add('int_canvas', xf(prim_rbox((0.40, 0.035, 0.62), (0, -0.17, zp + 0.37), r=0.014, n=2), M))
-    A.add('int_canvas', xf(prim_rbox((0.30, 0.05, 0.10), (0, -0.15, zp + 0.62), r=0.02, n=2), M))       # head pad
+    A.add('int_canvas', xf(prim_rbox((0.40, 0.38, 0.035), (0, 0.03, zp), r=0.014, n=1), M))
+    A.add('int_canvas', xf(prim_rbox((0.40, 0.035, 0.62), (0, -0.17, zp + 0.37), r=0.014, n=1), M))
+    A.add('int_canvas', xf(prim_rbox((0.30, 0.05, 0.10), (0, -0.15, zp + 0.62), r=0.02, n=1), M))       # head pad
     for sx in (-0.21, 0.21):
-        A.add('int_tube', xf(prim_tube([(sx, 0.23, zp - 0.01), (sx, -0.17, zp - 0.01), (sx, -0.19, zp + 0.72)], 0.012, n=6, cap=False), M))
+        A.add('int_frame', xf(prim_tube([(sx, 0.23, zp - 0.01), (sx, -0.17, zp - 0.01), (sx, -0.19, zp + 0.72)], 0.012, n=6, cap=False), M))
         # black energy-attenuating frame post from the floor track up to the ceiling rail
         A.add('int_frame', xf(prim_tube([(sx, -0.215, 0.0), (sx, -0.215, strut_top - base.z)], 0.017, n=8), M))
         if legs:
-            A.add('int_tube', xf(prim_tube([(sx, 0.18, zp - 0.02), (sx, 0.12, 0.01)], 0.011, n=6, cap=False), M))
-            A.add('int_tube', xf(prim_tube([(sx, -0.15, zp - 0.02), (sx, -0.20, 0.01)], 0.011, n=6, cap=False), M))
+            A.add('int_frame', xf(prim_tube([(sx, 0.18, zp - 0.02), (sx, 0.12, 0.01)], 0.011, n=6, cap=False), M))
+            A.add('int_frame', xf(prim_tube([(sx, -0.15, zp - 0.02), (sx, -0.20, 0.01)], 0.011, n=6, cap=False), M))
         # ceiling strap (webbing) with the energy attenuator buckle
         top = strut_top - base.z
         A.add('int_strap', xf(prim_box((0.035, 0.004, top - zp - 0.72), center=(sx, -0.19, (top + zp + 0.72) / 2)), M))
         A.add('int_metal', xf(prim_box((0.045, 0.012, 0.05), center=(sx, -0.19, zp + 0.90)), M))
-    A.add('int_tube', xf(prim_tube([(-0.21, 0.23, zp - 0.01), (0.21, 0.23, zp - 0.01)], 0.012, n=6), M))
-    A.add('int_tube', xf(prim_tube([(-0.21, -0.19, zp + 0.72), (0.21, -0.19, zp + 0.72)], 0.012, n=6), M))
+    A.add('int_frame', xf(prim_tube([(-0.21, 0.23, zp - 0.01), (0.21, 0.23, zp - 0.01)], 0.012, n=6), M))
+    A.add('int_frame', xf(prim_tube([(-0.21, -0.19, zp + 0.72), (0.21, -0.19, zp + 0.72)], 0.012, n=6), M))
     # lap belt halves + buckle, shoulder strap
     for sx in (-1, 1):
         A.add('int_strap', xf(prim_box((0.17, 0.04, 0.004), center=(sx * 0.10, 0.07, zp + 0.022)), M))
@@ -154,7 +154,7 @@ def build_cabin(A, Ak):
     for yy in (2.0, 1.25, 0.5, -0.25, -1.0):
         for xx in (-0.72, 0.0, 0.72):
             A.add('int_track', prim_cylinder(0.045, 0.045, 0.004, n=14, center=(xx, yy, FLOOR_CB)))
-            A.add('int_metal', prim_torus(0.03, 0.006, n=12, m=5, center=(xx, yy, FLOOR_CB + 0.008)))
+            A.add('int_metal', prim_torus(0.03, 0.006, n=8, m=4, center=(xx, yy, FLOOR_CB + 0.008)))
     # cargo hook access hatch (centre of the cabin floor) with its hinged cover outline and latch
     A.add('int_hatch', prim_box((0.62, 0.72, 0.012), center=(0, 0.02, FLOOR_CB + 0.006)))
     A.add('int_black', prim_box((0.14, 0.04, 0.012), center=(0, 0.32, FLOOR_CB + 0.014)))
@@ -193,7 +193,7 @@ def build_cabin(A, Ak):
     A.add('int_black', prim_cylinder(0.025, 0.02, 0.06, n=10, center=(0.86, -1.72, 1.64)))
     A.add('int_metal', prim_box((0.05, 0.03, 0.5), center=(0.95, -1.74, 1.40)))
     for xx in (-0.95, -0.62):
-        A.add('int_kit', prim_rbox((0.28, 0.10, 0.20), (xx, -1.71, 1.60), r=0.02, n=2))
+        A.add('int_kit', prim_rbox((0.28, 0.10, 0.20), (xx, -1.71, 1.60), r=0.02, n=1))
     A.add('int_black', prim_box((0.10, 0.06, 0.14), center=(0.45, -1.73, 1.55)))
     for zz in (1.96, 2.03):
         A.add('int_black', prim_tube([(-0.9, -1.73, zz), (0.9, -1.73, zz)], 0.016, n=6))

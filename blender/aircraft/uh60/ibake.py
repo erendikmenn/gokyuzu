@@ -360,6 +360,7 @@ def _route_tex_emit(mat):
         nt.links.new(sock, em.inputs['Color'])
     else:
         em.inputs['Color'].default_value = tuple(dv)
+    em.inputs['Strength'].default_value = mat.get('gain', 1.0)          # (finish.py stores its colours doubled)
     nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
     return (em, old, out)
 

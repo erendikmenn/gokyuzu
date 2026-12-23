@@ -12,7 +12,7 @@ from mathutils import Vector
 import cplib
 from lib import prim_box, prim_rbox, merge_parts, transform_verts
 
-PAGE_SIZE = 4096
+PAGE_W, PAGE_H = 4096, 2048
 
 
 class Plate:
@@ -33,9 +33,8 @@ class Plate:
         self.A.add(key, cplib.place(vf, self.M(u, v, z)))
 
     def uv(self, u, v):
-        S = float(PAGE_SIZE)
         r = self.rec
-        return ((r['x'] + u / self.w * r['wpx']) / S, 1 - (r['y'] + (1 - v / self.h) * r['hpx']) / S)
+        return ((r['x'] + u / self.w * r['wpx']) / PAGE_W, 1 - (r['y'] + (1 - v / self.h) * r['hpx']) / PAGE_H)
 
     def face_quad(self, u0, v0, u1, v1, z):
         """Textured quad at height z showing the plate texture of the rectangle below it (legend on a key cap)."""
@@ -45,6 +44,7 @@ class Plate:
 
     # texture items -------------------------------------------------------------------------------------------------
     def text(self, u, v, t, h=0.0035, f='b', c='#e2e2d8', a='mm', rot=0):
+        h = h * 1.18 if h < 0.0034 else h          # (small print is read from 0.8 m)
         self.items.append({'k': 'text', 'u': u, 'v': v, 't': t, 'h': h, 'f': f, 'c': c, 'a': a, 'rot': rot})
 
     def box(self, u0, v0, u1, v1, fill=None, ol=None, r=0.0, w=0.0008):
@@ -97,14 +97,14 @@ class Plate:
         self.add(key, cplib.pushbutton(w, h, 0.006), u, v, 0.0)
         if legend is not None:
             # legend printed on the key cap: drawn in the plate texture under the key, shown by a quad on the cap
-            self.items.append({'k': 'legend', 'u': u, 'v': v, 'w': w, 'h': h, 't': legend, 'c': lc, 'bg': '#2a2b2d', 'th': h * 0.3})
+            self.items.append({'k': 'legend', 'u': u, 'v': v, 'w': w, 'h': h, 't': legend, 'c': lc, 'bg': '#2a2b2d', 'th': h * 0.46})
             self.face_quad(u - w / 2 + 0.0012, v - h / 2 + 0.0012, u + w / 2 - 0.0012, v + h / 2 - 0.0012, 0.00615)
         if label:
             self.text(u, v - h / 2 - 0.0035, label, 0.0024)
 
     def annunciator(self, u, v, t, w=0.024, h=0.017, c='#b8b08a', key='int_lens'):
         self.add(key, cplib.lamp_capsule(w, h, 0.004), u, v, 0.0)
-        self.items.append({'k': 'legend', 'u': u, 'v': v, 'w': w, 'h': h, 't': t, 'c': c, 'th': h * 0.25})
+        self.items.append({'k': 'legend', 'u': u, 'v': v, 'w': w, 'h': h, 't': t, 'c': c, 'th': h * 0.34})
         self.face_quad(u - w / 2 + 0.001, v - h / 2 + 0.001, u + w / 2 - 0.001, v + h / 2 - 0.001, 0.00415)
 
     def cb(self, u, v, amps='5', label=None):
@@ -128,12 +128,12 @@ class Plates:
 
     def _alloc(self, page, wpx, hpx):
         if page not in self.pages:
-            self.pages[page] = {'w': PAGE_SIZE, 'h': PAGE_SIZE}
+            self.pages[page] = {'w': PAGE_W, 'h': PAGE_H}
             self.cursor[page] = [self.pad, self.pad, 0]
         x, y, rowh = self.cursor[page]
-        if x + wpx + self.pad > PAGE_SIZE:
+        if x + wpx + self.pad > PAGE_W:
             x, y, rowh = self.pad, y + rowh + self.pad, 0
-        if y + hpx + self.pad > PAGE_SIZE:
+        if y + hpx + self.pad > PAGE_H:
             raise RuntimeError(f'label page {page} full')
         self.cursor[page] = [x + wpx + self.pad, y, max(rowh, hpx)]
         return x, y
