@@ -138,7 +138,8 @@ function createGlow(maxCount, night = false) {
         const k = (L.kind === 'warn' ? 0.7 + 1.3 * night : L.kind === 'lamp' ? night * 1.2 : 0.25 + 0.9 * night) * L.intensity * on;
         col[i * 3] = L.r * k; col[i * 3 + 1] = L.g * k; col[i * 3 + 2] = L.b * k;
       }
-      geo.attributes.aColor.needsUpdate = true;
+      const A = geo.attributes.aColor;   // (the lights in use, not the whole 8192-point buffer: 96 KB 20 times a second)
+      A.clearUpdateRanges(); A.addUpdateRange(0, lights.length * 3); A.needsUpdate = true;
     },
   };
 }
