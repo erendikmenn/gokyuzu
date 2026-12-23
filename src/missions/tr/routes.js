@@ -175,7 +175,7 @@ export const MISSIONS = [
       objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
       limit: 360,
       score: { base: 0, landing: 20 },
-      stars: [1000, 1650, 1840],
+      stars: [0, 1650, 1840],
     }),
     daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 20 + Math.round(r() * 5) }; },
     dailyNote: (p) => `Pist ${p.rw}`,
