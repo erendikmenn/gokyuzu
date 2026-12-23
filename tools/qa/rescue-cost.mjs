@@ -3,7 +3,7 @@
 // (render, then readPixels waits for the card), short bursts in a random order, paired.
 //   node tools/qa/rescue-cost.mjs http://127.0.0.1:5203/ [mission …] [--quality medium] [--size 1600x900] [--rounds 24] [--split 1]
 // --shots <dir>: a picture of each place as well; --sun -12: at that height of the sun (night).
-// --split 1: one line for each of their meshes, from the second place only (what the frame saves without it).
+// --split 1: one line for each of their meshes, from the first and the last place (what the frame saves without it).
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { newSilentPage } from './silent-page.mjs';
@@ -21,7 +21,7 @@ for (const m of MISSIONS.filter((x) => !only.length || only.some((q) => x.id.inc
   await page.waitForFunction(() => window.__game?.mission && window.__game.readyAt, null, { timeout: 150000, polling: 250 });
   const scene = m.build(m.params), P = scene.rescue.fire || scene.rescue.scene;
   await page.evaluate(([x, z]) => { const g = window.__game; window.__at = [x, g.world.getGroundHeight(x, z), z]; const up = g.cameraRig.update.bind(g.cameraRig); g.cameraRig.update = (...a) => { up(...a); const c = window.__cam; if (c) { g.camera.position.set(...c.p); g.camera.lookAt(...c.l); g.camera.updateMatrixWorld(true); } }; }, [P.x, P.z]);
-  for (const [name, d, h] of split ? FROM.slice(0, 2) : FROM) {
+  for (const [name, d, h] of split ? [FROM[0], FROM[2]] : FROM) {
     await page.evaluate(([d, h]) => { const [x, y, z] = window.__at; window.__cam = { p: [x + d * 0.6, y + h, z + d * 0.8], l: [x, y + 20, z] }; }, [d, h]);
     await page.waitForTimeout(7000);                                        // (tiles)
     if (shots) await page.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }' });

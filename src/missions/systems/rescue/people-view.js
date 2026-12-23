@@ -30,7 +30,7 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
-  let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], chimneys = null;
+  let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, s0: 0.9, s1: light ? 13 : 11, near: 7, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
@@ -45,9 +45,9 @@ export function createPeopleView(o, mats) {
     chute = put(mesh(P.chuteGeometry(), mats.cloth), -14, 0, 7, 0.4);
     const f = put(mesh(P.flareGeometry()), -4, 0, -3); smoke = orange(f.position, 0.2, 44);
   } else if (S.kind === 'village') {
-    stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; group.add(stretcher);
+    stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; crowd = new THREE.Group(); group.add(crowd); crowd.add(stretcher);
     medics = [person('medic'), person('medic')]; folk = [person('villager'), person('villager2'), person('villager3')];
-    for (const p of [...medics, ...folk]) group.add(p.at);
+    for (const p of [...medics, ...folk]) crowd.add(p.at);
     chimneys = village();
   }
   if (smoke) group.add(smoke.mesh);
@@ -221,7 +221,7 @@ export function createPeopleView(o, mats) {
           }
         }
       } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
-      if (raft) raft.visible = things;
+      if (raft) raft.visible = things; if (crowd) crowd.visible = near;
       if (smoke) { smoke.mesh.visible = heli < 9000 || warm; burning = !sys.aboard; if (smoke.mesh.visible) smoke.update(dt); }
       if (chimneys) { chimneys.mesh.visible = heli < 5000 || warm; if (chimneys.mesh.visible) chimneys.update(dt); }
       if (goal) {

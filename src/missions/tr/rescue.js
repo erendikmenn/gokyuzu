@@ -49,7 +49,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Deniz meltemi ${p.windKt} kt`,
   },
   {
-    id: 'tr-ege-arama', title: 'Ege\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
+    id: 'tr-ege-arama', title: 'Ege\'de arama kurtarma', aircraft: 'uh60', minutes: 6, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
     brief: 'Dalaman açıklarında bir tekne battı; can salında bir kişi bekliyor. Son bilinen yere uç, turuncu dumanı ara. Salın üstünde asılı kal: kurtarıcı vinçle inecek.',
     goal: 'Kazazedeyi bul, vinçle al, Dalaman\'a götür.',
     params: { brg: 205, off: 420, windKt: 8, windFromDeg: 300 },
@@ -74,7 +74,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt, sal sürüklendi`,
   },
   {
-    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
+    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 6, level: 2, teaches: 'İnce havada askı, güç payı',
     brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada havanın yoğunluğu deniz kıyısındakinin yaklaşık yüzde 70\'i: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
@@ -99,7 +99,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Zirve rüzgârı ${p.windKt} kt`,
   },
   {
-    id: 'tr-kar-koyu', title: 'Kar altındaki köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı dar alana iniş',
+    id: 'tr-kar-koyu', title: 'Kar altındaki köy', aircraft: 'uh60', minutes: 6, level: 1, teaches: 'Karla kaplı dar alana iniş',
     brief: 'Gece boyu yağan kar köy yolunu kapattı; köyde acil bir hasta var. Köyün yanındaki açıklığa in: pervane karı havalandırır, son metrelerde yavaş ol. Yerde kal, sedyeyi bekle. Ambulans Van\'da apronda.',
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
@@ -124,7 +124,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt`,
   },
   {
-    id: 'tr-kaza-kirim', title: 'Kaza kırım pilotunu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
+    id: 'tr-kaza-kirim', title: 'Kaza kırım pilotunu kurtar', aircraft: 'uh60', minutes: 6, level: 1, teaches: 'Tozlu araziye kısa iniş',
     brief: 'Anadolu Kartalı eğitiminde bir pilot uçağından atladı; paraşütü açıldı, iyi durumda. Konya ovasında turuncu duman yaktı. Yanına in, koşup binecek. Sonra Konya\'ya dön.',
     goal: 'Pilotu bul, al, Konya\'ya götür.',
     params: { brg: 60, off: 350, windKt: 9, windFromDeg: 340 },
