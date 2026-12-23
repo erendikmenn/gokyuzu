@@ -320,6 +320,7 @@ async function start() {
     // (what every start on this map needs comes while the menu is read: slow desktop lines only)
     if (!navigator.connection?.saveData && slowLine()) { state.slowLine = true; stop = prefetchStart(map); }
     choice = await menu;
+    if (stop && choice.map && choice.map !== mapId) stop();   // (a challenge on another map comes without that look)
   }
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);

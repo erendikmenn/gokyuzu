@@ -566,7 +566,8 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     }
     got.push(['array', Math.round(worst), +(sum / (N * N)).toFixed(2)]);
     stats.test = got;
-    return err === gl.NO_ERROR && got.every(([, worst, mean]) => worst <= 40 && mean <= 4);
+    // (array: against a plain average of 2 x 2, but the driver makes the small level: more room)
+    return err === gl.NO_ERROR && got.every(([kind, worst, mean]) => worst <= 40 && mean <= (kind === 'array' ? 6 : 4));
   }
 
   const enc = { ok: false, ready: null, start, has, stats };
