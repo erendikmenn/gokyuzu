@@ -550,7 +550,7 @@ export function createChallengeTracker(o = {}) {
         e.lastT = el;
         if (!s.onGround) air += s.dt;
         else if (air > 3) { drop('landed'); return; }
-        else if (air === 0 && s.gs < 1) { e.status = 'armed'; obj.start(); emit('abort', e, 'stopped'); return; }   // rejected take-off
+        else if (s.gs < 1) { e.status = 'armed'; obj.start(); emit('abort', e, 'stopped'); return; }   // rejected take-off, a hop or none
         obj.update(s);
         if (obj.status === 'done') {
           const sc = def.score;

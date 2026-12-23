@@ -229,6 +229,35 @@ for (const [map, M] of Object.entries(MAPS)) for (const { id: ac } of AIRCRAFT) 
 }
 check('the leaderboard service refused no result of a challenge', !refused.length && posts.length > runs, refused.slice(0, 4).join(' | ') || `${posts.length} results of ${runs} flights`);
 
+// ---- a tour begun anywhere, a take-off after a hop ------------------------------------------------------------------------------------------------
+{
+  const no = []; let tours = 0;
+  for (const [map, ac, kt] of [['ist', 'a320neo', 200], ['ist', 'uh60', 60]]) {
+    const ids = (await open(map, ac)).c.entries.filter((e) => e.obj?.def.type === 'orbit').map((e) => e.id);
+    for (const id of ids) for (let from = 0; from < 360; from += 30) {
+      const g = await open(map, ac), o = g.c.tracker.byId[id].obj, d = o.def, r = o.rMid, y = o.yMid, step = 3 * DEG, dt = r * step / (kt * KT), at = (a) => [d.x + Math.sin(a) * r, y, d.z - Math.cos(a) * r];
+      let a = from * DEG, flown = 0; const [x, , z] = at(a), tx = Math.cos(a) * o.sgn, tz = Math.sin(a) * o.sgn, n = Math.round(4000 / (r * step));
+      g.to(x - tx * 4000, y, z - tz * 4000); g.to(x, y, z, n, 4000 / (kt * KT) / n);                       // (in along the tangent, then round)
+      while (flown < 720 && !g.c.session.length) { a += step * o.sgn; flown += 3; g.to(...at(a), 1, dt); }
+      tours++;
+      if (!g.c.session[0]?.ok || flown > 330) no.push(`${id} from ${from}°: ${g.c.session.length ? '' : 'not '}done after ${flown}°`);
+    }
+  }
+  check(`${tours} tours from every side: each done within one round`, !no.length && tours > 20, no.slice(0, 5).join(' · '));
+}
+{
+  const no = [];
+  for (const [map, id] of [['sf', 'climb'], ['ist', 'ist-tirmanis']]) for (const hop of [0, 1, 2.8, 3.4]) {
+    const g = await open(map, 'f16'), e = g.c.tracker.byId[id], p = g.f.position; if (!e) { no.push(`${map}: no climb`); continue; }
+    const roll = (v, s) => { for (let t = 0; t < s; t += 0.2) { g.f.velocity = { x: v, y: 0, z: 0 }; g.f.onGround = true; g.f.ias = v; p.x += v * 0.2; g.frame(0.2); } };
+    g.stand(); roll(60, 8); if (hop) { g.to(p.x + 60 * hop, 5, p.z, Math.round(hop / 0.2), 0.2); p.y = 3; } roll(30, 6); g.stand(); roll(0, 90);
+    await fly(g, id);
+    const r = g.c.session.find((q) => q.id === id), sec = r?.time ?? r?.sec;
+    if (!r?.ok || !(sec < 150)) no.push(`${id}, a hop of ${hop} s, a stop: ${r?.ok ? `${Math.round(sec)} s counted` : 'no result'}`);
+  }
+  check('a take-off broken off after a hop: the next one has its own time', !no.length, no.join(' · '));
+}
+
 // ---- runs that end without a result ---------------------------------------------------------------------------------------------------------------
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); };
