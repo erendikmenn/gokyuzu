@@ -73,6 +73,19 @@ check('terrain: 4 distinct program keys', keys.size === 4, [...keys].join(' '));
   const taps = new Function('t', `const i = Math.floor(t), f = t - i, r = 1 - f, ${weights}; const c = [${c}]; return [[c[0], g0], [c[1], g1]];`), T = Array.from({ length: 12 }, (_, k) => (k * 37) % 11), at = (x) => { const u = x - 0.5, i = Math.floor(u); return T[i] * (1 - u + i) + T[i + 1] * (u - i); };
   let worst = 0; for (let t = 3; t < 7; t += 0.05) { const i = Math.floor(t), f = t - i, w = [(1 - f) ** 3 / 6, (4 - 6 * f * f + 3 * f ** 3) / 6, (1 + 3 * f + 3 * f * f - 3 * f ** 3) / 6, f ** 3 / 6]; worst = Math.max(worst, Math.abs(taps(t).reduce((v, [x, g]) => v + at(x) * g, 0) - w.reduce((v, k, n) => v + k * T[i - 1 + n], 0))); }
   check('street lights close by: a cubic B-spline', worst < 1e-9, worst.toExponential(1));
+  // as much light from a street of one texel and from one of four as the card's straight blend gave (a street of one texel 0.6 to 0.2 of it without the next mip level)
+  const num = (re) => (re.exec(NIGHT_GROUND_PARS + NIGHT_GROUND_FRAG) || []).slice(1).map(Number), [gain, twice] = num(/clamp\(([\d.]+) \* \(([\d.]+) \* v - textureLod\(uNightTex, uv, 1\.0\)\.rg\), 0\.0, 1\.0\)/), [a0, a1, b0, b1, pw] = num(/mix\(smoothstep\(([\d.]+), ([\d.]+), nl\), pow\(smoothstep\(([\d.]+), ([\d.]+), nl\), vec2\(([\d.]+)\)\), sfNightNear\)/);
+  const step = (lo, hi, x) => { const k = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return k * k * (3 - 2 * k); }, linear = (S, x) => { const u = x - 0.5, i = Math.floor(u); return S[i] * (1 - u + i) + S[i + 1] * (u - i); };
+  const light = (wide, lit) => {   // (over both places a street can have in the pairs of the next level)
+    let was = 0, is = 0;
+    for (const first of [10, 11]) {
+      const S = Array.from({ length: 24 }, (_, k) => (k >= first && k < first + wide ? lit : 0)), H = Array.from({ length: 12 }, (_, k) => (S[2 * k] + S[2 * k + 1]) / 2);
+      for (let t = 5; t < 19; t += 0.02) { const v = taps(t).reduce((m, [x, g]) => m + linear(S, x) * g, 0), near = Math.min(1, Math.max(0, gain * (twice * v - linear(H, t / 2)))); was += step(a0, a1, linear(S, t) ** 2); is += step(b0, b1, near ** 2) ** pw; }
+    }
+    return is / was;
+  };
+  const shares = [[1, 1], [1, 0.8], [2, 0.9], [4, 1], [4, 0.8]].map(([wide, lit]) => light(wide, lit));
+  check('street lights close by: narrow streets keep their light, wide ones gain none', shares.every((x) => x > 0.8 && x < 1.5), shares.map((x) => x.toFixed(2)).join(' '));
   check('street lights close by: the land reads them so where a texel covers many pixels', /sfNightAt\(vSfWorld\.xz, nGx, nGy, nPx\)/.test(NIGHT_GROUND_FRAG) && /if \(sfNightNear > 0\.0\) v = mix\(v, sfNightSoft\(p\.xy\), sfNightNear\)/.test(NIGHT_GROUND_PARS));
 }
 

@@ -170,9 +170,9 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
   // threshold would put them out, and an even glow is no city either. There the light is broken up into points of about two
   // pixels: the detail texture's grain at the power of two next to the pixel's size on the ground, two octaves blended
   // (fixed to the ground, so the points stay where they are while the camera moves)
-  // (close by, where the map is drawn smooth: a street a little narrower, as bright in its middle)
+  // (close by, where the map is drawn smooth: as much light from narrow and from wide streets as the straight blend gave)
   float nf = smoothstep(1.5, 7.0, nPx);
-  nl = mix(mix(smoothstep(0.10, 0.75, nl), pow(smoothstep(0.08, 0.60, nl), vec2(1.6)), sfNightNear), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
+  nl = mix(mix(smoothstep(0.10, 0.75, nl), pow(smoothstep(0.10, 0.90, nl), vec2(1.3)), sfNightNear), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
   if (nf > 0.0 && nl.r + nl.g > 0.004) {
     float nO = log2(nPx), nS = exp2(floor(nO)) * 512.0;
     vec2 nG = mix(textureGrad(uDetailTex, vSfWorld.xz / nS, nGx / nS, nGy / nS).rb, textureGrad(uDetailTex, vSfWorld.xz / (2.0 * nS), nGx / (2.0 * nS), nGy / (2.0 * nS)).rb, fract(nO));
@@ -246,13 +246,15 @@ vec3 sfNightUV(vec2 xz) {
   return vec3(uv, covered);
 }
 // Where a texel (24 m in Turkey's fine square) covers many pixels, the card's straight blend between texels makes stairs of every street that
-// is not along the grid: a cubic one (B-spline, four reads) in its place. sfNightNear: how much of it, 1 from about ten pixels a texel on.
+// is not along the grid: a cubic one (B-spline, four reads) in its place, and what that takes from a street of one texel given back by the
+// difference to the next mip level. sfNightNear: how much of it, 1 from about ten pixels a texel on.
 float sfNightNear;
 vec2 sfNightSoft(vec2 uv) {
   vec2 s = vec2(textureSize(uNightTex, 0)), t = uv * s - 0.5, f = fract(t), i = t - f, r = 1.0 - f;
   vec2 w0 = r * r * r / 6.0, w3 = f * f * f / 6.0, g0 = w0 + (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, g1 = 1.0 - g0;
   vec4 c = vec4(i + 0.5 - w0 / g0, i + 1.5 + w3 / g1) / s.xyxy;
-  return ((textureLod(uNightTex, c.xy, 0.0) * g0.x + textureLod(uNightTex, c.zy, 0.0) * g1.x) * g0.y + (textureLod(uNightTex, c.xw, 0.0) * g0.x + textureLod(uNightTex, c.zw, 0.0) * g1.x) * g1.y).rg;
+  vec2 v = ((textureLod(uNightTex, c.xy, 0.0) * g0.x + textureLod(uNightTex, c.zy, 0.0) * g1.x) * g0.y + (textureLod(uNightTex, c.xw, 0.0) * g0.x + textureLod(uNightTex, c.zw, 0.0) * g1.x) * g1.y).rg;
+  return clamp(1.1 * (2.0 * v - textureLod(uNightTex, uv, 1.0).rg), 0.0, 1.0);
 }
 vec2 sfNightAt(vec2 xz, vec2 gx, vec2 gy, float px) {   // gx, gy: dFdx / dFdy of xz; px: metres a pixel covers
   vec3 p = sfNightUV(xz);
