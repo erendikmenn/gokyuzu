@@ -22,12 +22,12 @@ const { readResume } = await import('../src/core/gpu-resume.js');
 
 const run = () => { const t = timers; timers = []; for (const f of t) f(); };
 let resuming = false;
-function page(quality, { hidden = false, readyAt = 1, t0 = 1 } = {}) {
+function page(quality, { hidden = false, readyAt = 1, t0 = 1, pr = 1, mission = null } = {}) {
   went = []; timers = []; beats = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
   let lostBy = 0; const canvas = { ...target(), width: 800, height: 600 };
   const gl = new Proxy({ canvas, isContextLost: () => false, getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext: () => { lostBy++; } } : null), getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
-  const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => 1, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
-  const state = { t0, readyAt, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist' }, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
+  const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => pr, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
+  const state = { t0, readyAt, mission, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist' }, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
   let halted = 0;
   createGpuGuard({ renderer, state, getQuality: () => resolveQuality(quality), resuming: () => resuming, onHalt: () => { halted++; } });
   return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; }, get lostBy() { return lostBy; } };
@@ -111,6 +111,38 @@ p = page('medium', { readyAt: 0 }); clock += 4000; p.canvas.fire('webglcontextlo
 localStorage.removeItem('gokyuzu.gpuCap'); sessionStorage.removeItem('gokyuzu.gpuLosses'); sessionStorage.removeItem('gokyuzu.gpuBehind'); const menu = [];
 for (let i = 0; i < 4; i++) { p = page('medium', { readyAt: 0, t0: 0 }); clock += 5000; p.canvas.fire('webglcontextlost'); run(); menu.push(param('quality')); }
 assert.deepEqual(menu, ['medium', 'medium', 'medium', 'low'], 'the fourth within half an hour is the device\'s limit after all');
+
+// the last resort's pixel ratio has left the address by the time the flight is on: taken in the background, it comes back with it
+sessionStorage.removeItem('gokyuzu.gpuBehind'); location.search = '?map=ist&quality=low&pr=0.75&resume=1&gfx=1';
+p = page('low'); location.search = '?map=ist'; clock += 60000; p.hide(true); clock += 1000; p.canvas.fire('webglcontextlost'); p.hide(false); run();
+assert.deepEqual([param('quality'), param('pr')], ['low', '0.75']);
+
+// lost in front of the player while a flight of twenty minutes ago is loading: it can still be had
+sessionStorage.removeItem('gokyuzu.gpuLosses'); location.search = '?map=ist&resume=1'; resuming = true; clock += 20 * 60000;
+p = page('medium', { readyAt: 0 }); clock += 4000; p.canvas.fire('webglcontextlost'); run();
+assert.equal(param('resume'), '1'); assert.ok(readResume(new URLSearchParams('resume=1')), 'its time is now'); resuming = false;
+
+// a mission cannot start again from its middle: a page the browser keeps stays as it is
+for (const k of ['pagehide', 'pageshow']) win.on[k]?.clear();
+p = page('medium', { mission: {} }); clock += 60000; win.fire('pagehide', { persisted: true }); assert.deepEqual([p.lostBy, p.canvas.width, p.halted], [0, 800, 0]);
+clock += 60000; win.fire('pageshow', { persisted: true }); assert.equal(went.length, 0); for (const k of ['pagehide', 'pageshow']) win.on[k].clear();
+
+// site data blocked and a card that fails every time, in flight and in the menu: every page starts lower, and the last one stops and asks
+{
+  const { staleRecovery } = await import('../src/core/gpu-resume.js'), kept = [sessionStorage, localStorage], closed = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  globalThis.sessionStorage = globalThis.localStorage = closed;
+  for (const at of [{ readyAt: 1, t0: 1 }, { readyAt: 0, t0: 0 }]) {
+    const seen = []; let search = '?map=ist';
+    for (let i = 0; i < 12; i++) {
+      const q = new URLSearchParams(search); if (staleRecovery(q, null)) for (const k of ['resume', 'gfx', 'quality', 'pr']) q.delete(k);   // (as main.js starts)
+      location.search = `?${q}`; seen.push(`${q.get('quality') || 'high'} ${q.get('pr') || 1}`);
+      p = page(q.get('quality') || 'high', { ...at, pr: Number(q.get('pr')) || 1 }); clock += 5000; p.canvas.fire('webglcontextlost'); run();
+      if (!went.length) break; search = `?${went[0].split('?')[1]}`;
+    }
+    assert.deepEqual(seen, ['high 1', 'medium 1', 'low 1', 'low 0.75']); assert.equal(went.length, 0, 'buttons instead of another reload');
+  }
+  [globalThis.sessionStorage, globalThis.localStorage] = kept; location.search = '';
+}
 
 // what the reload put in the address leaves it again; an address of the player's own stays
 {

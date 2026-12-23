@@ -15,6 +15,8 @@ const r1 = (v) => Math.round(fin(v) * 10) / 10;
 
 function store(o) { try { sessionStorage.setItem(KEY, JSON.stringify(o)); return true; } catch { return false; } }
 function load() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { return null; } }
+/** Does anything last from one page of this tab to the next? With site data blocked only the address does. */
+export function tabRemembers() { try { sessionStorage.setItem(KEY + '.t', '1'); sessionStorage.removeItem(KEY + '.t'); return true; } catch { return false; } }
 export function clearResume() { try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
 function routeState(route) {
@@ -97,8 +99,9 @@ export function withoutRecovery(search) {
   for (const k of OURS) q.delete(k);
   return String(q) ? `?${q}` : '';
 }
-/** Is this the address of a recovery long done (its flight is no longer to be had)? */
-export const staleRecovery = (params, resume) => params.get('resume') === '1' && !resume;
+/** Is this the address of a recovery long done (its flight is no longer to be had)? Not where nothing could be stored: there the lowered
+ *  quality in the address is all that keeps a card that fails every time from starting over for ever. */
+export const staleRecovery = (params, resume) => params.get('resume') === '1' && !resume && tabRemembers();
 
 /** Start definition for flight.reset / the world focus. */
 export function resumeStart(s) {

@@ -450,8 +450,11 @@ Players keep files in their browser cache, so every asset URL carries a content 
     200, floor); `wp` shader programs built (0 / 1 / 5 / 20, floor); `ws` seconds the page stood still right before (0 / 2 / 5 / 12, floor; Safari ends its graphics process after 15 s without an answer: 12 = a slow or busy card, no lasting quality limit then); `wl` where the game was: `menu`, loading `world` / `aircraft` / `warm`
     (`load` with the performance fields off), `first` ten seconds of flight, `swap` the full aircraft replacing its stand-in, `fly`; iPhones and iPads: `sv` Safari's version (`27.2`; `old` before 18, `c` another browser,
     `w` a page inside an app) and `sf` the long side of an iPad's screen (1024 / 1080 / 1112 / 1133 / 1180 / 1194 / 1210 / 1366 / 1376, 0 another). `up` minutes since
-    the page opened (0.01 steps in the first one). `ev=restored` `gp` 1 the browser's whole graphics process had gone (its 2D canvases are empty) / 0 only the game's context. A `lost` with `next` = its own `q` was taken in the
-    background: the page waits for the player and comes back at the same quality (nothing is lowered; the fourth within 30 min is). `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
+    the page opened (0.01 steps in the first one). `ev=restored` `gp` 1 the browser's whole graphics process had gone (its 2D canvases are empty) / 0 only the game's context. A `lost` with `next` = its own `q` came
+    back at the same quality: taken in the background (`wb` bit 1; the page waits for the player) or in the menu with nothing loaded (`wl=menu`, no bit 1). Nothing is lowered then (the fourth within 30 min is; with
+    site data blocked, where nobody can count, every one is). The way back is in the address (`resume=1`, `gfx=1`, `quality`, `pr`; `gfx=1` marks them as ours) and leaves it once the flight is on; the lasting limit is
+    localStorage `gokyuzu.gpuCap` (`v: 2`, since 23 Dec 2026: on phones and tablets the older ones, set by losses in the background too, are not read).
+    The game's own page changes go through `goTo` (src/core/leave.js), which replaces the page: one left by a link is kept whole by Safari, with everything it has on the card. `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
     the loss (sessionStorage `gokyuzu.loss`, a time only, removed when read); a loss without one = the player did not come back.
     Beacon size in a real flight: hb 490 B, pl ≈ 135 B, dev ≈ 165 B;
     worst case hb 1029 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame

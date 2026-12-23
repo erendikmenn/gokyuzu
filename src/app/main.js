@@ -1701,7 +1701,7 @@ function setQualityLive(q, message) {
   state.quality = quality;
 }
 // Settings edited in the menu / pause screen (src/core/settings.js saveSettings) apply live.
-let appliedQualityId = settings.quality;
+let appliedQualityId = loadSettings().quality;   // (the player's own; a link or a graphics failure runs this page on another one, which any other setting must not end)
 function applySettings(next) {
   settings = next;
   // only a changed choice moves the quality (a budget step-down stays until the player picks a preset)
@@ -1733,16 +1733,17 @@ loadBuildInfo().then((b) => {   // (the same memoized request the asset version 
     }
     document.body.append(tag);
   }
-}).catch(() => {}).finally(() => startTelemetry({
+}).catch(() => {}).finally(() => { startTelemetry({
   // mobile hook: input kind, touch controls, social-app webview, hand-off from one (hf), pointer media queries on touch screens (ptr)
   extra: { in: touchUI.active ? 'touch' : input.kind, touch: touchUI.active ? 1 : undefined, iab: (inAppBrowser() || {}).id, hf: handoffFrom() || undefined,
     ptr: navigator.maxTouchPoints > 0 ? pointerTag() : undefined },
   build: state.build, renderer, quality: settings.quality,
   state: () => ({ flying: !!(state.flight && state.readyAt), paused: state.paused, aircraft: state.aircraftId, fps: window.__fps, pixelRatio: renderer.getPixelRatio(), view: cameraRig.view }),
-}));
+  });
+  if (params.get('gfx') === '1' && !params.has('aircraft')) forgetRecovery();   // (lost in the menu: this page has read the quality, the next one asks the ceiling)
+});
 
 requestAnimationFrame(frame);
-if (params.get('gfx') === '1' && !params.has('aircraft')) forgetRecovery();   // (lost in the menu: this page has read the quality, the next one asks the ceiling)
 start().catch(startFailed);
 
 /** Loading failed: connection error screen (other errors: their text) with "Tekrar dene", which reloads straight into the chosen flight. */

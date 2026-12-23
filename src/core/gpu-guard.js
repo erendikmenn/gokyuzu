@@ -18,7 +18,7 @@
 //   4. `gfx` telemetry on loss / restore / reload / budget step / resume, with a memory snapshot.
 import { attachGpuMeter, createInfoMeter } from './gpu-meter.js';
 import { createTexturePolicy } from './gpu-textures.js';
-import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive } from './gpu-resume.js';
+import { saveSnapshot, renewSnapshot, markSnapshotClosed, markSnapshotAlive, tabRemembers } from './gpu-resume.js';
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
@@ -137,6 +137,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   const textures = createTexturePolicy(renderer, getQuality, backend);
   const t0 = performance.now();
   const gpuName = shortGpuName(renderer, backend);   // read now: a lost context answers null
+  const askedPr = new URLSearchParams(location.search).get('pr');   // (likewise: main.js takes our own out of the address once the flight is on)
   softwareNotice();   // software renderer: why the game is slow and how to turn the graphics card on (before the menu)
   let failing = false, restored = false, renderErrors = 0, lastRenderError = '';
   let acc = 0, snapAcc = 0, sweepAcc = 6, overFor = 0, lastStep = -1e9, budgetReported = false, lastMb = 0, fallingAt = -1e9;
@@ -214,7 +215,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
         if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' }); else if (resuming()) renewSnapshot();
         rememberLoss();   // (likewise: the time until the flight is back, without the time away)
         report('reload', { next: q.id });
-        location.replace(reloadUrl(q.id, new URLSearchParams(location.search).get('pr')));
+        location.replace(reloadUrl(q.id, askedPr));
       }, 700);
     };
     document.addEventListener('visibilitychange', back);
@@ -229,13 +230,15 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     const q = getQuality() || QUALITY.high;
     const m = memory(), behind = before.behind(), idle = !behind && !state.t0 && !state.readyAt && !resuming() && m.tex + m.buf < IDLE_MB;
     const slow = reason === 'lost' && before.stalled();   // (the card did not answer: this flight goes on one step lower, the device's later ones as before)
-    if (reason === 'lost' && (behind || idle) && addLoss(BEHIND_KEY) <= MAX_LOSSES) { comeBack(q, detail, idle); return; }
+    // (the same quality again only where the times can be counted)
+    if (reason === 'lost' && (behind || idle) && tabRemembers() && addLoss(BEHIND_KEY) <= MAX_LOSSES) { comeBack(q, detail, idle); return; }
     const n = addLoss();
     const pr = renderer.getPixelRatio();
     let nextQ = lowerQuality(q.id), nextPr = null;
     if (!nextQ) { nextQ = 'low'; nextPr = pr > SAFE_PR + 0.05 ? SAFE_PR : null; }
     const canRetry = n < MAX_LOSSES && (q.id !== 'low' || nextPr);
     const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
+    if (!snap && resuming()) renewSnapshot();   // (it was not started yet: its time is now)
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
     report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
     rememberLoss();
@@ -276,11 +279,12 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
   let closing = false;
   addEventListener('pagehide', () => { closing = true; if (!failing) markSnapshotClosed(); });
   // Phones and tablets: a page left by a link or the back button may be kept whole by the browser (core/leave.js: the game's own page
-  // changes are not). What it holds on the card goes at once; should the player come back, it starts anew, into the same flight.
+  // changes are not). What it holds on the card goes at once; should the player come back, it starts anew, into the same flight. A mission
+  // or a duel could not start again from its middle: that page stays as it is.
   const { kind } = detectDevice(), handheld = kind === 'phone' || kind === 'tablet';
   let emptied = false;
   addEventListener('pagehide', (e) => {
-    if (!e.persisted || !handheld || failing || !gl) return;
+    if (!e.persisted || !handheld || failing || !gl || state.mission) return;
     emptied = failing = true;
     try { onHalt(); } catch (err) { console.error(err); }
     try { gl.getExtension('WEBGL_lose_context')?.loseContext(); canvas.width = canvas.height = 1; } catch { /* gone already */ }
@@ -289,7 +293,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     if (!e.persisted) return;
     if (!emptied) { closing = false; markSnapshotAlive(); return; }
     if (state.flight && state.readyAt) saveSnapshot(state, { alive: false, reason: 'gpu' });
-    if (state.t0) location.replace(reloadUrl((getQuality() || QUALITY.high).id, new URLSearchParams(location.search).get('pr'))); else location.reload();
+    if (state.t0) location.replace(reloadUrl((getQuality() || QUALITY.high).id, askedPr)); else location.reload();
   });
   // a flight left in a background tab may be discarded by the browser: keep it resumable for longer
   document.addEventListener('visibilitychange', () => { before.visibility(document.hidden); if (!failing && !closing && state.flight && state.readyAt) saveSnapshot(state, { hidden: document.hidden }); });
