@@ -239,7 +239,7 @@ provides no contacts) plus `id`, `category: 'fighter'|'airliner'|'helicopter'`, 
 
 ### 6.4 Avionics (AV: `src/avionics/index.js`)
 ```js
-export function createDisplay(type: string, opts?: { size?: number }): Display
+export function createDisplay(type: string, opts?: { size?: number, maxSize?: number }): Display
 interface Display { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; update(dt, flight, world, urgent?): void; }
 // types: 'a320.pfd','a320.nd','a320.ewd','a320.sd','a320.isis', 'b737.pfd','b737.nd','b737.eicas','b737.cdu',
 //        'f16.hud','f16.mfd.left','f16.mfd.right','f16.ded','f16.rwr', 'f22.hud','f22.ufd','f22.pmfd','f22.smfd',

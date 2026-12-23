@@ -8,7 +8,7 @@ import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, g
 import { createAdaptiveResolution } from './adaptive-resolution.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
-import { preparePanels, prepareAtlases, panelClock, panelFactory } from './flight-deck.js';
+import { preparePanels, prepareAtlases, panelClock, panelFactory, displayLimit } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
@@ -38,7 +38,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
+import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush, hardwareD3D11 } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
 import { lossPhase } from '../core/loss-context.js';
@@ -1032,9 +1032,41 @@ function setupShadows(root) {
 // fetched when a cockpit's displays are bound (the start bundle is smaller; from the cache it resolves in a few ms).
 let avionicsP = null;
 const avionics = () => avionicsP || (avionicsP = import('../avionics/index.js').catch((e) => { avionicsP = null; throw e; }));
+/** Behind Direct3D 11 the processor draws every display and sends it up, so there the large ones (1024 px) are made at half the size
+ *  while the screen shows them smaller still (flight-deck.js displayLimit: the wheel zooms the cockpit up to six times). */
+const DISPLAYS_BY_CPU = !backend.isNode && hardwareD3D11(detectDevice());
+let displaySize = Infinity, refitting = false;
 function deckFactory(module, def) {
-  return panelFactory(module.createDisplay, def.id, !backend.isNode && preferDeckFirst(detectDevice()));
+  const make = panelFactory(module.createDisplay, def.id, DISPLAYS_BY_CPU);
+  if (!DISPLAYS_BY_CPU) return make;
+  if (!state.displays.length) displaySize = displayLimit(renderer.domElement.height, cameraRig.view === 'cockpit' ? camera.fov : 100);
+  const maxSize = displaySize;
+  return (type, options) => make(type, { ...options, maxSize });
 }
+/** The zoom, the window or the resolution changed what the screen shows of a display: the same screens with displays of the other size, one a frame. */
+async function refitDisplays() {
+  const size = displayLimit(renderer.domElement.height, camera.fov, displaySize), list = state.displays, { def, rig } = state, old = [];
+  if (size === displaySize) return;
+  displaySize = size; refitting = true;
+  try {
+    const createDisplay = deckFactory(await avionics(), def);
+    for (const s of list) {
+      await nextFrame();
+      if (state.displays !== list || state.halted) return;   // another aircraft meanwhile
+      const display = createDisplay(s.type, screenOptions(s.mesh, rig));
+      if (display === s.display) continue;   // (it has one size only)
+      if (!display.draws) { display.update(0, state.view, state.world, true); renderer.initTexture(display.texture); }
+      old.push([s.display, s.mesh.material]);
+      s.mesh.material = bindScreenMaterial(display, s.type);
+      s.display = display;
+    }
+    state.panelClock = panelClock(list);
+    await nextFrame(); await nextFrame();   // (the new materials hold the programs now)
+    for (const [display, material] of old) { material.dispose(); if (!list.some((s) => s.display === display)) display.dispose(); }
+  } catch (e) { console.warn('[app] displays', e); } finally { refitting = false; }
+}
+// mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
+const screenOptions = (mesh, rig) => ({ mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
 function bindDisplays(def, rig, inDeck = false) {
   const list = Object.entries(def.model.displays || {});
   if (!list.length) return;
@@ -1046,15 +1078,14 @@ function bindDisplays(def, rig, inDeck = false) {
       const mesh = rig.screens[meshName];
       if (!mesh) { console.warn(`[app] screen mesh ${meshName} missing`); continue; }
       if (state.displays.some((d) => d.mesh === mesh)) continue;
-      // mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
-      const display = createDisplay(type, { mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
+      const display = createDisplay(type, screenOptions(mesh, rig));
       mesh.material = bindScreenMaterial(display, type);
-      state.displays.push({ display, mesh });
+      state.displays.push({ display, mesh, type });
       added++;
     }
     // Detached cockpits get one subtree compile in attachCockpit. Walking the
     // entire exterior here as well stalls the very frame that changes view.
-    if (added && inDeck) {
+    if (added && (inDeck || DISPLAYS_BY_CPU)) {   // (there a display costs 1 to 5 ms: not all of them on one frame)
       const idle = !backend.isNode && quality.deviceClass === 'phone' && detectDevice().engine === 'webkit';
       state.panelClock = panelClock(state.displays, idle ? texture => renderer.initTexture(texture) : null);
     }
@@ -1613,6 +1644,7 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
+    if (DISPLAYS_BY_CPU && !refitting && cameraRig.view === 'cockpit' && state.displays.length) refitDisplays();
     const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
       state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);

@@ -21,6 +21,14 @@ export function panelFactory(createDisplay, aircraft, nativeRows) {
   };
 }
 
+// The largest side of a display's canvas, for a drawing buffer `height` px high and a vertical field of view of `fov` degrees.
+// At the widest view (100) of a 1080p screen a HUD covers 190 px and a flight display 110: half of their 1024 is plenty. From
+// about 60 degrees on (1080p) 512 px would come close to what the screen shows, and the full size takes over. now: the size so far.
+export function displayLimit(height, fov, now = 512) {
+  const perUnit = height / (2 * Math.tan(fov * Math.PI / 360));
+  return perUnit > (now === 512 ? 940 : 780) ? Infinity : 512;
+}
+
 // First entry into a lazily loaded passenger cockpit can pay for five or six
 // brand-new 2D canvases, their static layers and all their texture uploads in
 // one frame. Seed the *same* shared cores that will be bound to the meshes, while

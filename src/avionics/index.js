@@ -1,5 +1,5 @@
 // Avionics: live cockpit displays drawn with Canvas2D and exposed as THREE.CanvasTexture (CONTRACTS-SF §6.4).
-//   createDisplay(type, { size?, width?, height?, shared?, fovDeg?, boresight?, variant?, mesh?, eye?, root?, eyeOffset? })
+//   createDisplay(type, { size?, maxSize?, width?, height?, shared?, fovDeg?, boresight?, variant?, mesh?, eye?, root?, eyeOffset? })
 //     → { canvas, texture, update(dt, flight, world, urgent?), type, aspect, enabled, drawMs }
 // Each type draws in a fixed virtual coordinate system (see DISPLAY_SPECS: vw×vh) whose aspect ratio follows the real
 // instrument (square DUs, portrait 6×8" UH-60M MFDs, wide F-16 DED, 4:3 F-22 UFD, CDU). The canvas pixel size is
@@ -84,7 +84,9 @@ export function createDisplay(type, opts = {}) {
     if (cal) { def = { ...def, vw: Math.round(1000 * cal.aspect), vh: 1000 }; opts = { ...opts, fovDeg: cal.fovDeg, boresight: cal.boresight }; }
   }
   const aspect = def.vw / def.vh;
-  const base = Math.max(16, Math.min(Math.round(opts.size || def.size || 512), opts.size ? Infinity : displaySizeCap()));
+  // maxSize: not for the wide ones (F-35, KAAN), whose pages would leave things out below 720 px as they do on a phone
+  const most = Math.min(opts.size ? Infinity : displaySizeCap(), aspect <= 2 && aspect >= 0.5 && opts.maxSize || Infinity);
+  const base = Math.max(16, Math.min(Math.round(opts.size || def.size || 512), most));
   const w = Math.round(opts.width || (aspect >= 1 ? base : base * aspect));
   const h = Math.round(opts.height || (aspect >= 1 ? base / aspect : base));
   const shareable = opts.shared !== false && !opts.fovDeg && !Number.isFinite(opts.boresight) && !(type.endsWith('.hud') && (opts.mesh || opts.eyeOffset));
@@ -101,10 +103,13 @@ export function createDisplay(type, opts = {}) {
 /** Visibility tracking: the display only redraws while one of its meshes is actually rendered (≤ 1 redraw / 2 s otherwise). */
 function watchMesh(core, mesh) {
   if (!mesh || typeof mesh !== 'object' || mesh.userData?.avionicsWatched === core) return;
-  const prev = mesh.onBeforeRender;
-  mesh.onBeforeRender = function (...a) { core.lastSeen = performance.now(); if (typeof prev === 'function') return prev.apply(this, a); };
-  if (mesh.userData) mesh.userData.avionicsWatched = core;
   core.watched = true;
+  const data = mesh.userData || (mesh.userData = {});
+  data.avionicsWatched = core;
+  const prev = mesh.onBeforeRender;
+  if (prev && prev.watches === data) return;   // (another display takes this screen over: its hook asks for the display of the moment)
+  mesh.onBeforeRender = function (...a) { data.avionicsWatched.lastSeen = performance.now(); if (typeof prev === 'function') return prev.apply(this, a); };
+  mesh.onBeforeRender.watches = data;
 }
 
 function createCore(type, def, w, h, opts, shareable) {
