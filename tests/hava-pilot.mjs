@@ -53,7 +53,8 @@ export function pilot(opts = {}) {
       fly(f, inp, h, f.ias > 170 ? 70 : 20, 480, { ab: true }); return;
     }
     if (type === 'air-point' || type === 'air-lead') {
-      const p = o.target, d = Math.hypot(p.x - f.position.x, p.z - f.position.z);
+      const p = o.target; if (!p) return;                       // (its first frame)
+      const d = Math.hypot(p.x - f.position.x, p.z - f.position.z);
       if (type === 'air-point' && o.wide && Math.hypot(f.velocity.x, f.velocity.z) < 175) { fly(f, inp, f.heading, 0, 300); return; }      // (too near to turn to: a little straight on first)
       if (type === 'air-point') { fly(f, inp, bearing(f.position.x, f.position.z, p.x, p.z), clamp((p.y + 60 - f.position.y) * 0.25, -60, f.ias > 160 ? 110 : 20), duty ? 400 : d > 6500 ? 640 : 380, { ab: true, maxBank: 70 }); return; }
       const gap = c.pos.distanceTo(f.position);
