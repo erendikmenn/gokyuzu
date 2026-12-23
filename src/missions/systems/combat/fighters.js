@@ -4,6 +4,8 @@
 //
 //   const brain = fighter(unit, encounter, { level: 'kolay' | 'orta' | 'zor', prey?, home? })
 //     prey  a unit it goes for first (the escorted aircraft) · home { x, z } where it turns to when it leaves
+//     regen { x, z, r }   beaten, it flies there and is back in the round (the exercise's regeneration area)
+//   brain.skill(level)    from now on he flies like that · unit.pause s, unit.away craft: he lets go and opens the distance from it
 //   brain.mode   'join' | 'chase' | 'defend' | 'rest' | 'leave'   (tests, tools)
 import { Vector3 } from 'three';
 import { DEG, KT, clamp } from '../../util.js';
@@ -13,6 +15,7 @@ import { geometry } from '../air/pilots.js';
 // strays · notice s until he sees somebody behind him · tire share of the g gone after 12 s of hard turning · lead how
 // well he cuts the corner, 0..1 · low m above the ground he does not go under (all e: set by tests/missions-tr-savas.test.mjs)
 export const LEVELS = {
+  ders: { react: 1.3, g: 3.3, breakG: 4.5, kt: 400, wander: 6, notice: 3, tire: 0.4, lead: 0.1, low: 1500 },     // a teacher who lets go of a good turn
   kolay: { react: 1.15, g: 4.3, breakG: 4.8, kt: 390, wander: 7, notice: 2.4, tire: 0.42, lead: 0.2, low: 1500 },
   orta: { react: 0.95, g: 5, breakG: 5.4, kt: 415, wander: 4.5, notice: 1.7, tire: 0.32, lead: 0.42, low: 1300 },
   zor: { react: 0.4, g: 7, breakG: 8.2, kt: 460, wander: 1.6, notice: 0.7, tire: 0.15, lead: 0.85, low: 900 },
@@ -20,8 +23,8 @@ export const LEVELS = {
 const ease = (dt, t) => 1 - Math.exp(-dt / t);
 const los = new Vector3(), dir = new Vector3(), v = new Vector3(), gap = new Vector3(), A = { range: 0, off: 0, aspect: 0, closure: 0 }, B = { range: 0, off: 0, aspect: 0, closure: 0 };
 
-export function fighter(unit, enc, { level = 'orta', prey = null, home = null } = {}) {
-  const L = LEVELS[level], seen = new Vector3();
+export function fighter(unit, enc, { level = 'orta', prey = null, home = null, regen = null } = {}) {
+  let L = LEVELS[level]; const seen = new Vector3();
   let target = null, fresh = true, think = 0, threat = null, alarm = 0, hard = 0, rest = 0, side = 1, last = -1, p1 = 0, p2 = 0;
 
   /** Somebody behind me, near enough to matter. */
@@ -97,11 +100,23 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null } 
 
     if (unit.out) {   // beaten or gone: straight home, nobody follows
       brain.mode = 'leave';
+      if (regen) {
+        const dx = regen.x - c.pos.x, dz = regen.z - c.pos.z, d = Math.hypot(dx, dz) || 1;
+        if (d < regen.r) { enc.revive(unit); think = 0; threat = target = null; alarm = hard = rest = 0; return; }
+        dir.set(dx / d, clamp((5200 - c.pos.y) / 6000, -0.15, 0.15), dz / d); go(c, 4, 480, false); return;
+      }
       const h = home || (enc.area ? { x: 2 * c.pos.x - enc.area.x, z: 2 * c.pos.z - enc.area.z } : null);
       if (h) dir.set(h.x - c.pos.x, 0, h.z - c.pos.z).normalize(); else dir.copy(c.vel).setY(0).normalize();
       dir.y = 0.06;
       go(c, 4, 480, false);
       return;
+    }
+
+    if (unit.pause > 0) {   // he has made his point: apart again, then from the start
+      unit.pause -= dt; brain.mode = 'leave';
+      const a = unit.away; if (a) dir.set(c.pos.x - a.pos.x, 0, c.pos.z - a.pos.z).normalize(); else dir.copy(c.vel).setY(0).normalize();
+      dir.y = clamp((5000 - c.pos.y) / 6000, -0.15, 0.15);
+      go(c, 4, L.kt, false); return;
     }
 
     if ((think -= dt) <= 0) {
@@ -155,9 +170,10 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null } 
     const k = L.wander * DEG;
     v.set(-dir.z, 0, dir.x);
     dir.addScaledVector(v, k * Math.sin(c.t * 0.53 + p1)); dir.y += k * 0.6 * Math.sin(c.t * 0.41 + p2);
-    const tk = target.craft.kt, kt = A.range < 4000 && A.aspect < 90 ? clamp(tk + (A.range - 900) * 0.06, 250, 520) : A.range > 5000 ? L.kt + 40 : L.kt;
+    const tk = target.craft.kt, kt = A.range < 4000 && A.aspect < 90 ? clamp(tk + (A.range - 900) * 0.06, 250, 520) : A.range > 4000 && A.aspect < 90 ? clamp(tk + 90, L.kt + 40, 560) : A.range > 5000 ? L.kt + 40 : L.kt;   // (nobody runs away from him in a straight line)
     go(c, (c.kt < 320 ? 0.75 : 1) * L.g * tired, kt);
   };
   brain.mode = 'join';
+  brain.skill = (id) => { L = LEVELS[id] || L; };
   return brain;
 }

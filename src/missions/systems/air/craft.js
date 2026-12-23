@@ -3,10 +3,12 @@
 //   { x, y, z }        fly to this point                      { hdg, alt }    this heading (grid deg), this altitude (m)
 //   { at, av, aa }     be at this moving place: position, velocity, acceleration (Vector3; formation, pilots.js)
 //   kt true airspeed · g the most it may pull · bank deg added (wing rock) · ab false: no burner · hand 0.3..1.5 soft..brisk
-//   climb steepest path, deg · rate roll rate, deg/s (none: the type's) · p roll along at this rate, rad/s · floor false: do not mind the ground
+//   gear 0/1, flaps 0..1 where they are sent · climb steepest path, deg · rate roll rate, deg/s (none: the type's) · p roll along at this rate, rad/s · floor false: do not mind the ground
 // It then rolls its lift where it is needed and pulls, inside the type's limits (types.js): the g the wing and the pilot
 // can take at this speed, g onset, roll rate and inertia, thrust against drag, no climb it has no energy for. So a tight turn
 // costs speed, a slow aircraft turns wide, and nothing jumps: position, path, bank and g are all continuous.
+// Placed with `ground: y` it stands on a runway of that height: want.kt > 0 is the take-off (brakes, power, the nose up at
+// its speed, off when the wing carries it), and an aircraft that comes down on its wheels with want.land rolls out to a stop.
 import { Vector3, Quaternion, Matrix4 } from 'three';
 import { TYPES } from './types.js';
 import { DEG, KT, clamp, wrap180, wrap360, hashString, rng } from '../../util.js';
@@ -37,24 +39,27 @@ export class Craft {
     this.va = new Vector3(); this.up = new Vector3();          // through the air (the wind apart); the lift's direction
     this.random = rng(hashString(`air-${o.id}`));
     this.brain = o.brain || null; this.wind = o.wind || null;
-    this.want = { x: null, y: null, z: null, hdg: null, alt: null, at: null, av: null, aa: null, kt: null, g: null, bank: 0, ab: true, hand: 1, climb: null, rate: null, p: 0, fix: null, floor: true };
+    this.want = { x: null, y: null, z: null, hdg: null, alt: null, at: null, av: null, aa: null, kt: null, g: null, bank: 0, ab: true, hand: 1, climb: null, rate: null, p: 0, fix: null, floor: true, gear: 0, flaps: 0, land: false };
     this.lights = { nav: true, strobe: true, landing: false };
     this.data = {};                                            // the brain's own memory
     this.place(o);
   }
 
   /** Put it somewhere, flying straight and level (spawn, "Tekrar dene"). */
-  place({ x, y, z, hdg = 0, kt = this.T.kt }) {
+  place({ x, y, z, hdg = 0, kt = null, ground = null, gear = ground == null ? 0 : 1, flaps = gear }) {
+    const on = ground != null; if (kt == null) kt = on ? 0 : this.T.kt; if (on) y = ground + this.T.cg;
     const h = hdg * DEG, v = kt * KT, w = this.want;
     this.pos.set(x, y, z);
     this.va.set(Math.sin(h) * v, 0, -Math.cos(h) * v);
     this.up.copy(UP); this.acc.set(0, 0, 0);
     w.x = w.y = w.z = w.at = w.av = w.aa = w.g = w.climb = w.rate = w.fix = null; w.bank = w.p = 0; w.ab = true; w.hand = 1; w.floor = true;
-    w.hdg = hdg; w.alt = y; w.kt = kt;
-    this.n = this.ng = 1; this.p = 0; this.push = false; this.brake = 0; this.burner = 0; this.gear = 0; this.flaps = 0; this.smoke = 0;
+    w.hdg = hdg; w.alt = y; w.kt = kt; w.gear = gear; w.flaps = flaps; w.land = false;
+    this.rolling = on; this.course = hdg; this.deck = on ? ground : 0; this.nose = 0;
+    this.n = this.ng = 1; this.p = 0; this.push = false; this.brake = 0; this.burner = 0; this.gear = gear; this.flaps = flaps; this.clm = this.T.clmax + (this.T.clflap - this.T.clmax) * flaps; this.smoke = 0;
     this.t = 0; this.alive = true; this.visible = true; this.hitT = -1; this.ground = 0; this.high = 0; this.lookT = 0; this.air = profile(y);
     const qS = 0.5 * density(y) * v * v * this.T.S, CL = this.T.mass * G / Math.max(1, qS);
     this.throttle = clamp((this.T.cd0 + this.T.k * CL * CL) * qS / thrustOf(this.T, false, y, v / soundSpeed(y)), 0.05, 1);
+    if (on) this.throttle = 0.12;
     this.derive();
   }
 
@@ -68,7 +73,7 @@ export class Craft {
     this.g = this.n;
     if (V > 1) f.copy(this.va).multiplyScalar(1 / V); else f.set(0, 0, -1).applyQuaternion(this.quat);
     const CL = clamp(this.n * T.mass * G / (0.5 * density(this.pos.y) * Math.max(V, 20) ** 2 * T.S), -1, T.clflap);
-    this.alpha = this.alive ? CL / T.cla + T.a0 * DEG : 0;
+    this.alpha = this.rolling ? this.nose * DEG : this.alive ? (CL - this.flaps * T.liftf) / T.cla + T.a0 * DEG : 0;
     const s = Math.sin(this.alpha), c = Math.cos(this.alpha), u = this.up;
     nose.copy(f).multiplyScalar(c).addScaledVector(u, s);
     top.copy(u).multiplyScalar(c).addScaledVector(f, -s);
@@ -81,7 +86,7 @@ export class Craft {
   }
 
   /** The most g it can pull now: wing, structure, and what the pilot was asked to keep to. */
-  limitG(qS) { const T = this.T, w = this.want.g; return Math.max(0.2, Math.min(w == null ? T.g : w, T.gmax, 0.95 * T.clmax * qS / (T.mass * G))); }
+  limitG(qS) { const T = this.T, w = this.want.g; return Math.max(0.2, Math.min(w == null ? T.g : w, T.gmax, 0.95 * this.clm * qS / (T.mass * G))); }
 
   /** One step of h seconds (≤ 1/30). groundAt(x, z): the terrain, looked at four times a second. */
   step(h, groundAt) {
@@ -91,9 +96,12 @@ export class Craft {
     const y = this.pos.y, V = Math.max(this.va.length(), 15), rho = density(y), M = V / soundSpeed(y), qS = 0.5 * rho * V * V * T.S;
     f.copy(this.va).multiplyScalar(1 / V);
     if (groundAt && (this.lookT -= h) <= 0) this.look(groundAt);
+    if (w.gear != null && w.gear !== this.gear) this.gear = toward(this.gear, w.gear, h / T.gearT);
+    if (w.flaps != null && w.flaps !== this.flaps) { this.flaps = toward(this.flaps, w.flaps, h * 0.12); this.clm = T.clmax + (T.clflap - T.clmax) * this.flaps; }
+    if (this.rolling) return this.roll_(h, V, qS, M);
 
     // --- what it may pull and how steeply it can climb without running out of speed
-    const nLim = this.limitG(qS), slow = Math.sqrt(2 * W / (rho * T.S * T.clmax)) * 1.25;
+    const nLim = this.limitG(qS), slow = Math.sqrt(2 * W / (rho * T.S * this.clm)) * 1.25;
     const full = thrustOf(T, T.ab > 0 && w.ab !== false, y, M), CLn = this.n * W / qS;
     let CD = T.cd0 + T.k * CLn * CLn + this.gear * 0.02 + this.flaps * 0.035;
     if (M > T.mcr) CD += T.cdw * Math.min(1, ((M - T.mcr) / 0.2) ** 2 * (3 - 2 * Math.min(1, (M - T.mcr) / 0.2)));
@@ -179,11 +187,37 @@ export class Craft {
     this.acc.copy(this.up).multiplyScalar(this.n * G).addScaledVector(f, push / T.mass);
     this.acc.y -= G;
     this.move(h);
+    if (w.land && this.pos.y <= this.deck + T.cg) return this.touch();
     // --- the wing turns with the roll, and stays across the path
     this.up.addScaledVector(side, Math.tan(clamp(this.p * h, -0.7, 0.7)));
     f.copy(this.va).normalize();
     this.up.addScaledVector(f, -this.up.dot(f)).normalize();
     this.derive();
+  }
+
+  /** On its wheels: straight along the course, the nose up at take-off speed, off when the wing carries it. */
+  roll_(h, V, qS, M) {
+    const T = this.T, w = this.want, y = this.pos.y, W = T.mass * G, go = w.kt > 0 && !w.land, v0 = this.va.length();
+    this.throttle += ((go ? 1 : 0.1) - this.throttle) * ease(h, T.spool * 1.5);
+    this.burner = clamp(this.burner + ((go && T.ab && w.ab !== false && this.throttle > 0.85 ? 1 : 0) - this.burner) * ease(h, 0.7), 0, 1);
+    const dry = thrustOf(T, false, y, M), wet = T.ab ? thrustOf(T, true, y, M) : dry, off = Math.sqrt(2 * W / (density(y) * T.S * this.clm)) * 1.13;
+    const up = go ? v0 > off * 0.88 : T.ab > 0 && v0 > off * 0.7;
+    this.nose = toward(this.nose, up ? T.nose * (go ? 1 : 0.6) : 0, h * (up ? 4.5 : 3));
+    const drag = (T.cd0 + 0.045 + T.k * 0.3 + (this.nose / 10) ** 2 * 0.05) * qS * (v0 > 1 ? 1 : 0), roll = go ? 0.02 : this.nose > 1 ? 0.14 : 0.27;
+    const a = (this.throttle * dry + this.burner * (wet - dry) - drag) / T.mass - (v0 > 0.05 || go ? roll * G : 0);
+    const v = go ? v0 + a * h : Math.max(0, v0 + Math.min(a, 0) * h);
+    this.course += clamp(wrap180(w.hdg - this.course), -3 * h, 3 * h) * Math.min(1, v / 20);
+    const b = this.course * DEG;
+    f.set(Math.sin(b), 0, -Math.cos(b)); this.acc.copy(f).multiplyScalar((v - v0) / h); this.va.copy(f).multiplyScalar(v); this.up.copy(UP);
+    this.pos.addScaledVector(this.va, h); this.pos.y = this.deck + T.cg; this.n = this.ng = 1; this.p = 0; this.air = 0;
+    if (go && v > off && this.nose > T.nose * 0.8) { this.rolling = false; this.va.y = v * 0.02; this.air = 0; }
+    this.derive();
+  }
+
+  touch() {
+    const v = Math.hypot(this.va.x, this.va.z);
+    this.rolling = true; this.course = Math.atan2(this.va.x, -this.va.z) / DEG; this.nose = clamp(this.alpha / DEG, 0, this.T.nose);
+    this.sink = -this.va.y; this.va.y = 0; this.va.setLength(v); this.pos.y = this.deck + this.T.cg; this.derive();
   }
 
   move(h) {
