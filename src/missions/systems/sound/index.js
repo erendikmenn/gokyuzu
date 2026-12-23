@@ -1,5 +1,5 @@
-// The mission's own sounds (interface of a system: src/missions/systems/index.js). What there is: catalogue.js. No pilots' or controllers'
-// voices, no music.
+// The mission's own sounds (interface of a system: src/missions/systems/index.js). What there is: catalogue.js; what is said on the radio:
+// radio-lines.js. No music.
 //
 //   mission: systems: [… 'sound'], sounds: ['chaff', …]   what this mission may play: fetched and decoded behind the loading screen. Without
 //                                                   `sounds`: everything its other systems can ask for. What the definition shows by itself (an
@@ -13,6 +13,10 @@
 //                                                   changed, not every frame
 //   snd.quiet(k)                                    0 .. 1, near a monument: callouts, tones, clicks, the mask and the cabin's hiss go in about two
 //                                                   seconds, a real warning (PULL UP) stays 6 dB lower; engines, wind, other aircraft and the place's own sounds stay
+//   snd.radio(event, d)                             something happened that somebody says on the radio (radio-lines.js EVENTS). d: { who, dir, clock,
+//                                                   n, brg (deg), km, ft }, as far as the event needs it, copied at once. → true: the radio writes and
+//                                                   says it, the caller nothing; false: nobody says that here. `if (!snd?.radio?.('back')) say(…)`
+//                                                   mission.radio: a list of the events there may be, or false; no radio on a commemorative flight
 //   snd.breath(k)                                   how hard it is for the pilot beyond what g, stick and warnings say already (rarely needed)
 // A name nobody knows is silent (one line in the console), a file that is not there is silent, a muted game costs nothing.
 //
@@ -29,6 +33,8 @@
 import { SOUNDS, CUES, CRAFT, filesOf, tonesOf, soundsOf } from './catalogue.js';
 import { createPlayer } from './player.js';
 import { createRwr, createTicks, createSirens, createMask } from './cues.js';
+import { createRadio } from './radio.js';
+import { eventsOf, RECORDED } from './radio-lines.js';
 
 export const objectives = {};
 export const objectiveMax = {};
@@ -39,12 +45,15 @@ const NOTHING = new Set(['wing-takeoff', 'duty-wait', 'wash-water']);
 const WAIT = 5000;                 // ms the loading screen waits for sounds at most; the rest arrives in flight
 const DEG = Math.PI / 180;
 
-export function create({ mission, env, state, camera, audio, touch, flight }) {
+export function create({ mission, env, state, camera, audio, touch, flight, hud, say, voiced = RECORDED }) {
   const cat = env.cat || state?.def?.spec?.category || 'fighter', fighter = cat === 'fighter', phone = !!touch;
   const player = createPlayer({ audio: audio || {}, category: cat, phone });
   const rwr = createRwr(player), sirens = createSirens(player, { phone }), mask = createMask(player, Math.random, phone ? 2 : 3);
   const ticks = { 'lock-hold': createTicks(player, 'beep'), 'lock-held': createTicks(player, 'rasp'), scan: createTicks(player, 'tick', 0.62, 0.3), 'too-close': createTicks(player, 'low', 0.55, 0.55) };
   const warned = new Set(), here = { x: 0, y: 0, z: 0 };
+  const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, still: false };
+  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
+  let over = false, ms = 0;
   let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;
 
   const unknown = (id) => { if (!warned.has(id)) { warned.add(id); console.warn(`[missions] no sound called ${id}`); } };
@@ -82,11 +91,12 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
       const crafts = air ? [...new Set((mission.fleet || [{ type: 'f16' }]).map((c) => c.sound || c.type))] : [];
       const breaths = fighter ? filesOf(['breath']).filter((f) => !phone || !/_3$/.test(f)) : [];
       const files = [...new Set([...filesOf(names, crafts), ...breaths])];
+      if (radio) radio.prepare(events, phone ? 8 : 6);                    // (behind the loading screen or a little later: who has no voice yet is written)
       const all = player.load(files, tonesOf(names)).then(() => { masked = fighter && player.has(breaths[0]); silence(hush); }, () => {});
       await Promise.race([all, new Promise((r) => setTimeout(r, WAIT))]);
     },
     reset(at) {
-      start = at || start; stopThreats(); sirens.stop(); mask.reset(); player.reset(); rwr.reset(); hush = hushTo = 0; own = 0; silence(0);
+      start = at || start; stopThreats(); sirens.stop(); mask.reset(); if (radio) radio.reset(); player.reset(); rwr.reset(); hush = hushTo = 0; own = 0; over = false; silence(0);
     },
     play(id, o) {
       if (id === 'scramble') sirens.base(mast(o));
@@ -108,6 +118,7 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
     },
     quiet(k) { hushTo = Math.min(1, Math.max(0, Number(k) || 0)); },
     breath(k) { own = Math.min(1, Math.max(0, Number(k) || 0)); },
+    radio: (event, d) => !!radio && radio.say(event, d),
     update(dt, s) {
       const f = flight(), cockpit = !!(state && state.cameraRig && state.cameraRig.view === 'cockpit');
       if (hush !== hushTo && dt > 0) {
@@ -120,10 +131,14 @@ export function create({ mission, env, state, camera, audio, touch, flight }) {
         for (const k in ticks) ticks[k].step(dt, close && k !== 'too-close');                        // (one warning at a time)
         if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit ? 1 - hush : 0);
       }
+      if (radio) {
+        const t = performance.now(), real = dt > 0 ? dt : over ? Math.min(0.1, Math.max(0, (t - ms) / 1000)) : 0; ms = t;      // (behind the result card the last words are still said)
+        if (real > 0) { heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.still = hushTo > 0.5; radio.step(real, heard); }
+      }
       player.frame(dt, camera, f, cockpit, env.sys.air && env.sys.air.crafts);
     },
-    finish() { stopThreats(); },
+    finish() { stopThreats(); over = true; if (radio) radio.finish(); },
     names: () => [...Object.keys(SOUNDS), ...Object.keys(CUES), ...NOTHING],
-    debug: () => ({ ...player.debug(), quiet: +hush.toFixed(2), drive: +mask.breath.drive.toFixed(2), strain: mask.breath.strain, sirens: sirens.on, types: Object.keys(CRAFT) }),
+    debug: () => ({ ...player.debug(), quiet: +hush.toFixed(2), drive: +mask.breath.drive.toFixed(2), strain: mask.breath.strain, sirens: sirens.on, radio: radio && { speaking: radio.speaking, heard: radio.heard, waiting: radio.waiting, under: player.radio.level }, types: Object.keys(CRAFT) }),
   };
 }
