@@ -75,7 +75,7 @@ for (const id of MISSIONS.map((m) => m.id).filter((x) => !only.length || only.in
     const start = page.getByRole('button', { name: /^(Başla|Başlat)/ }).first();
     if (await start.isVisible().catch(() => false)) touch ? await start.tap() : await start.click();
     await page.evaluate(sit, { id, by, hands });
-    if (view) await page.evaluate((v) => window.__game.cameraRig.setMode?.(v), view);
+    if (view) await page.evaluate((v) => window.__game.cameraRig.select(v), view);
     const done = {}, once = async (k, on) => { if (on && !done[k]) { done[k] = 1; await shot(k); } };
     for (;;) {
       await page.waitForTimeout(200);
