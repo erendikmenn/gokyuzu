@@ -130,7 +130,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   const gl = backend ? backend.gl() : renderer.getContext ? renderer.getContext() : null;   // (null on WebGPU)
   const NF = FRAME_EDGES.length + 1, NC = CPU_EDGES.length + 1, NR = RATIO_EDGES.length + 1;
   const fh = new Uint32Array(NF), fr = new Uint32Array(NR), hs = new Uint32Array(NC), hr = new Uint32Array(NC), hg = new Uint32Array(NC);
-  const md = new Float64Array(3), jc = new Uint32Array(CAUSES.length), il = new Uint32Array(INPUT_EDGES.length + 1);
+  const md = new Float64Array(3), jc = new Uint32Array(CAUSES.length), fzc = new Uint32Array(CAUSES.length), il = new Uint32Array(INPUT_EDGES.length + 1);
   const sc = new Uint32Array(SCENES.length), sl = new Uint32Array(SCENES.length);   // flight frames / late ones by scene
   const pf = new Uint32Array(PLACES.length), pj = new Uint32Array(PLACES.length);   // flight frames / those ≥ 50 ms by place
   const NP = PARTS.length, part = new Float64Array(NP), partSum = new Float64Array(NP), partGrid = new Uint32Array(NP * NC), jp = new Uint32Array(NP);
@@ -164,7 +164,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   // Long tasks (Chromium): work outside the frame loop (garbage collection, workers' messages, decode callbacks, the browser's
   // own). Their entries arrive after the frame they delayed, so an unexplained long frame waits for the next one (settle()).
   const TASKS = 8, tasks = new Float64Array(TASKS * 2);
-  let taskAt = 0, hasTasks = false, pending = false;
+  let taskAt = 0, hasTasks = false, pending = null;   // pending: the grid (jc, fzc) the waiting frame goes to
   const observe = (type, options, each) => {
     try {
       if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes(type)) return false;
@@ -181,10 +181,24 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   /** The waiting long frame: long tasks beyond the loop's own work, or nothing on the main thread (GPU / compositor). */
   function settle() {
     if (!pending) return;
-    pending = false;
     let busy = 0;
     for (let i = 0; i < tasks.length; i += 2) busy += Math.max(0, Math.min(tasks[i + 1], D[P_TO]) - Math.max(tasks[i], D[P_FROM]));
-    jc[busy - D[P_LOOP] > 0.4 * (D[P_TO] - D[P_FROM]) ? 5 : 6]++;
+    pending[busy - D[P_LOOP] > 0.4 * (D[P_TO] - D[P_FROM]) ? 5 : 6]++;
+    pending = null;
+  }
+  /** The cause of a long interval that ends at ts into its grid; it is mostly the previous frame's work. true = the simulation's. */
+  function count(grid, interval, ts, t0, panelMs) {
+    const loop = D[PREV_CPU] + panelMs;
+    if (prevCompile) grid[0]++;
+    else if (prevUpload) grid[1]++;
+    else if (D[PREV_CPU] >= 1e9) grid[2]++;   // (after the map: no frame before this one)
+    else if (loop >= 0.5 * interval) {   // the loop's own work: its larger half
+      const sim = D[PREV_SIM] + panelMs >= D[PREV_REN];
+      grid[sim ? 3 : 4]++;
+      return sim;
+    } else if (hasTasks) { pending = grid; D[P_FROM] = ts - interval; D[P_TO] = ts; D[P_LOOP] = loop; }
+    else grid[t0 - D[PREV_END] >= 0.5 * interval ? 7 : 2]++;
+    return false;
   }
   function scene() {
     const v = state.view, deck = !!state.cameraRig && state.cameraRig.view === 'cockpit';
@@ -268,15 +282,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
         fh[gridIndex(FRAME_EDGES, interval)]++;
         if (interval >= LONG_MS) {
           j50++; pj[place]++;
-          // the interval that ends now is mostly the previous frame's work
-          const loop = D[PREV_CPU] + panelMs;
-          if (prevCompile) jc[0]++;
-          else if (prevUpload) jc[1]++;
-          else if (D[PREV_CPU] >= 1e9) jc[2]++;   // (after the map: no frame before this one)
-          else if (loop >= 0.5 * interval) {   // the loop's own work: its larger half
-            if (D[PREV_SIM] + panelMs >= D[PREV_REN]) { jc[3]++; jp[panelMs > D[PREV_SIM] ? 2 : prevPart]++; } else jc[4]++;
-          } else if (hasTasks) { pending = true; D[P_FROM] = ts - interval; D[P_TO] = ts; D[P_LOOP] = loop; }
-          else jc[t0 - D[PREV_END] >= 0.5 * interval ? 7 : 2]++;
+          if (count(jc, interval, ts, t0, panelMs)) jp[panelMs > D[PREV_SIM] ? 2 : prevPart]++;
           if (interval >= LONG2_MS) j100++;
         }
       }
@@ -289,7 +295,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       if (te - D[FIRST_AT] < FIRST_S * 1000) { if (mi === 0) { if (interval >= LONG_MS) h30++; if (interval > D[M30]) D[M30] = interval; } }
       else if (pg < 0) pg = np - p0;
     } else if (interval >= FREEZE_MS && interval < FREEZE_MAX_MS && mi === 0) {   // the page stood still (left out of every grid above)
-      fz++;
+      fz++; count(fzc, interval, ts, t0, panelMs);
       if (interval > D[FZ_MAX]) D[FZ_MAX] = interval;
     }
     if (mi === 0 && stepped) countParts(tr - t0 + panelMs);
@@ -332,7 +338,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       q: q.id, sw: renderer.shadowMap && renderer.shadowMap.enabled ? 1 : 0, prc: prc || undefined,
       lk: md[0] > 0 && D[LOCK] > 0 ? Math.round(100 * D[LOCK] / md[0]) : undefined,
       prn: D[PR_MIN] < D[LAST_PR] - 0.005 ? r2(D[PR_MIN]) : undefined, dof: dof || undefined,
-      fz: fz || undefined, fzm: fz ? bucketFreeze(D[FZ_MAX]) : undefined,
+      fz: fz || undefined, fzm: fz ? bucketFreeze(D[FZ_MAX]) : undefined, fzc: fz ? encodeGrid(fzc) : undefined,
       sc: encodeGrid(sc) || undefined, sl: encodeGrid(sl) || undefined, il: encodeGrid(il) || undefined,
       pf: encodeGrid(pf) || undefined, pj: encodeGrid(pj) || undefined, jp: encodeGrid(jp) || undefined,
       // mean and 95th percentile of each part, in tenths of a ms
@@ -357,7 +363,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     if (typeof performance !== 'undefined' && performance.memory) out.hp = r10(performance.memory.usedJSHeapSize / 1048576);
     try { out.sq = streamingQueues(); } catch { /* ignore */ }
     if (press[0] + press[1] + press[2] + press[3]) out.cp = encodeGrid(press);
-    fh.fill(0); fr.fill(0); hs.fill(0); hr.fill(0); hg.fill(0); md.fill(0); jc.fill(0); press.fill(0); sc.fill(0); sl.fill(0); il.fill(0);
+    fh.fill(0); fr.fill(0); hs.fill(0); hr.fill(0); hg.fill(0); md.fill(0); jc.fill(0); fzc.fill(0); press.fill(0); sc.fill(0); sl.fill(0); il.fill(0);
     pf.fill(0); pj.fill(0); jp.fill(0); partSum.fill(0); partGrid.fill(0);
     j50 = j100 = gb = nCpu = nSim = nInfo = prc = fz = 0; D[LOCK] = D[FZ_MAX] = 0; D[PR_MIN] = 99; D[SUM_SIM] = D[SUM_REN] = D[CALLS] = D[TRIS] = D[UB] = 0;
     return out;

@@ -107,7 +107,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   globalThis.PerformanceObserver = class { static supportedEntryTypes = ['longtask', 'event']; constructor(cb) { this.cb = cb; } observe(o) { seen[o.type] = (entries) => this.cb({ getEntries: () => entries }); } };
   let pr = 1;
   const pc = { target: 60, vsync: 16.7, locked30: false }, st = { readyAt: 1, view: { onGround: true, agl: 0 }, cameraRig: { view: 'exterior' } };
-  const p = createPerfProbe({ renderer: { info: { render: { calls: 1, triangles: 1 }, programs: [] }, getPixelRatio: () => pr }, state: st, pacing: pc, now: () => 0 });
+  const programs = [], p = createPerfProbe({ renderer: { info: { render: { calls: 1, triangles: 1 }, programs }, getPixelRatio: () => pr }, state: st, pacing: pc, now: () => 0 });
   globalThis.PerformanceObserver = real;
   let ts = 1000;
   const fly = (n, step = 16.7, sim = 1, ren = 1) => { for (let i = 0; i < n; i++) { ts += step; p.frame(ts, 'flight', ts, ts + sim, ts + sim + ren, true); } };
@@ -118,6 +118,11 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   fly(1, 3200); fly(1, 1100); fly(1, 90000); fly(5);
   const f = p.minute();
   check('hb fz / fzm: two freezes, the longest 2–5 s, in no histogram; a sleeping computer (90 s) is none', f.fz === 2 && f.fzm === 2 && f.j50 === 0 && f.sc === '0.0.0.0.5', JSON.stringify(f));
+  check('hb fzc: a freeze has a cause as a long frame has (here nothing on the main thread), apart from jc', f.fzc === '0.0.0.0.0.0.2' && f.jc === undefined, `${f.fzc} ${f.jc}`);
+  programs.push({}); fly(1); fly(1, 1500); fly(1, 1200); seen.longtask([{ startTime: ts - 1100, duration: 1000 }]); fly(1); fly(1, 16.7, 1300); fly(1, 1400); fly(1, 80); fly(1);
+  const z = p.minute();
+  check('hb fzc: a compile, a long task, a simulation step of 1.3 s; the long frame after them in jc, no part of the simulation told', z.fz === 3 && z.fzm === 1 && z.fzc === '1.0.0.1.0.1' && z.j50 === 1 && z.jc === '0.0.0.0.0.0.1' && z.jp === undefined, JSON.stringify(z));
+  check('hb fzc: the next minute starts empty', (() => { fly(3); const n = p.minute(); return n.fz === undefined && n.fzc === undefined; })());
   pc.locked30 = true; pr = 0.6; fly(30, 33.4); pc.locked30 = false; pr = 0.9; fly(60); st.resolution = { dropsOff: true }; st.lighter = true;
   const l = p.minute();
   check('hb lk / prn / dof: half of the time held at 30, lowest pixel ratio, drops given up + lighter scene', l.lk === 50 && l.prn === 0.6 && l.dof === 3, `${l.lk} ${l.prn} ${l.dof}`);
@@ -230,7 +235,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
 // URL sizes: the longest hb (existing fields + every performance field at its widest), pl and dev stay under 1.4 KB
 {
   const wide = (bins) => new Array(bins).fill(99999).join('.');
-  const hb = { fh: wide(15), fr: wide(5), hs: wide(14), hr: wide(14), hg: wide(14), j50: 3600, j100: 3600, gb: 3600, jc: wide(8), sc: wide(5), sl: wide(5), il: wide(3), pf: wide(4), pj: wide(4), jp: wide(5), pm: '9999.9999.9999.9999.9999', p9: '1000.1000.1000.1000.1000', lk: 100, prn: 0.55, dof: 3, fz: 60, fzm: 10, sm: 99.99, rm: 99.99,
+  const hb = { fh: wide(15), fr: wide(5), hs: wide(14), hr: wide(14), hg: wide(14), j50: 3600, j100: 3600, gb: 3600, jc: wide(8), sc: wide(5), sl: wide(5), il: wide(3), pf: wide(4), pj: wide(4), jp: wide(5), pm: '9999.9999.9999.9999.9999', p9: '1000.1000.1000.1000.1000', lk: 100, prn: 0.55, dof: 3, fz: 60, fzm: 10, fzc: '60.60.60.60.60.60.60.60', sm: 99.99, rm: 99.99,
     dcl: 99999, tri: 99999, md: '60.60.60', q: 'medium', sw: 1, prc: 99, hz: 240, ub: 9999, mpx: 33.25, prg: 9999, pc: 999, geo: 99999, tx: 99999,
     gm: 99990, gs: '99990.99990.99990', hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
     a: 999, ac: 'a320neo', fps: 240, cap: 240, pr: '3.00', vw: 'c', lp: 1, zm: 1 };

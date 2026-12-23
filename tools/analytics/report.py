@@ -1757,7 +1757,7 @@ def wg_flags(q):
 
 def new_perf():
     return {'min': 0, 'fl': 0, 'lost': 0, 'j50': 0, 'j100': 0, 'gb': 0, 'g': {k: [] for k in GRIDS}, 'jc': [], 'cp': [], 'md': [],
-            'fz': 0, 'fzm': [], 'lks': 0, 'dof': [], 'sc': [], 'sl': [], 'il': [], 'v': {k: [] for k in VALUE_EDGES},
+            'fz': 0, 'fzm': [], 'fzc': [], 'lks': 0, 'dof': [], 'sc': [], 'sl': [], 'il': [], 'v': {k: [] for k in VALUE_EDGES},
             'pf': [], 'pj': [], 'jp': [], 'pm': [], 'p9': [], 'cpu': []}   # pm / p9: sums of the minutes' tenths of a ms, then the number of minutes
 
 
@@ -1768,8 +1768,9 @@ def perf_add_hb(p, q):
             add_into(p['g'][k], grid(q[k], len(GRIDS[k]) + 1))
     for k in ('j50', 'j100', 'gb', 'fz'):
         p[k] += int(num(q.get(k)) or 0)
-    if q.get('jc'):
-        add_into(p['jc'], grid(q['jc'], len(CAUSE_TR)))
+    for k in ('jc', 'fzc'):   # causes of the long frames, of the freezes (since 24 Dec 2026)
+        if q.get(k):
+            add_into(p[k], grid(q[k], len(CAUSE_TR)))
     for k, n in (('sc', len(SCENE_TR)), ('sl', len(SCENE_TR)), ('il', 3), ('pf', len(PLACE_TR)), ('pj', len(PLACE_TR)), ('jp', len(PART_TR))):
         if q.get(k):
             add_into(p[k], grid(q[k], n))
@@ -1808,7 +1809,7 @@ def perf_merge(dst, src):
         dst[k] += src.get(k, 0)
     for k in GRIDS:
         add_into(dst['g'][k], src.get('g', {}).get(k, []))
-    for k in ('jc', 'cp', 'md', 'fzm', 'dof', 'sc', 'sl', 'il', 'pf', 'pj', 'jp', 'pm', 'p9', 'cpu'):
+    for k in ('jc', 'fzc', 'cp', 'md', 'fzm', 'dof', 'sc', 'sl', 'il', 'pf', 'pj', 'jp', 'pm', 'p9', 'cpu'):
         add_into(dst[k], src.get(k, []))
     for k in VALUE_EDGES:
         add_into(dst['v'][k], src.get('v', {}).get(k, []))
@@ -1952,7 +1953,8 @@ def report_perf(beacons, visitors, min_n=5):
         print('  Takılma ayrıntısı (saatte 1 sn+ donma, en uzunu; 30 fps kilidinde geçen süre; geç kare payı sahneye göre; 10 dk’da 100 ms+ geciken tuş):')
         for k, p, r in shown:
             worst = max((s for s, n in zip(FREEZE_S, p['fzm']) if n), default=None)
-            print(f"    {perf_class_tr(k)[:25]:<26}donma {f(r['fzh'], 1)}/sa{f' (en uzun {worst} sn+)' if worst else ''} · kilit {f(r['lk'], 0)} % · "
+            why = ', '.join(f'{n} {x}' for n, x in zip(CAUSE_TR, p['fzc']) if x)
+            print(f"    {perf_class_tr(k)[:25]:<26}donma {f(r['fzh'], 1)}/sa{f' (en uzun {worst} sn+' + (f'; {why}' if why else '') + ')' if worst else ''} · kilit {f(r['lk'], 0)} % · "
                   + ' · '.join(f'{n} {x:.0f} %' for n, x in zip(SCENE_TR, r['scl']) if x is not None)
                   + f" · geç tuş {f(r['il10'], 1)} · ölçek bırakıldı {f(r['dof'][0], 0)} % dk · hafif sahne {f(r['dof'][1], 0)} % dk")
     if wg:
