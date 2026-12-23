@@ -2,7 +2,7 @@
 // tests/missions-tr-anma.test.mjs and in the browser for pictures. No imports of its own, so that both can load it.
 //
 //   createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal, heading, clamp, KT, heartLine })[id](mission, hands)
-//     → (flight, input, runtime, t) => {}      hands: {} good, { lag, weave } a beginner
+//     → (flight, input, runtime, t) => {}      hands: {} good, { lag, weave, drift, land: {…} } a beginner
 const up = (p, y) => ({ x: p.x, z: p.z, y });
 
 export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal, heading, clamp, KT, heartLine }) {
@@ -27,11 +27,11 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
     };
   };
   /** Straight onto a runway end from a start on final. */
-  const lander = (e) => (m, hands) => landPilot(end(e), { lag: hands.lag });
+  const lander = (e) => (m, hands) => landPilot(end(e), hands.land || {});
   /** A greeting on the way, then a landing. */
   const visitor = (e, dist) => (m, hands) => {
-    const o = m.objectives[0], F = onFinal(e, dist), E = end(e), land = landPilot(E, { lag: hands.lag });
-    const steer = greeter(pathPilot([up(m.start, m.start.alt), up(from(o, m.start.hdg, 900), m.start.alt), ...m.route.map((q) => up(q, q.alt)), up(E, E.elevation + 60)], { kt: 260, ...hands, maxBank: 45 }));
+    const o = m.objectives[0], F = onFinal(e, dist), E = end(e), land = landPilot(E, hands.land || {});
+    const steer = greeter(pathPilot([up(m.start, m.start.alt), up(from(o, m.start.hdg, 900), m.start.alt), ...m.route.slice(1).map((q) => up(q, q.alt)), up(E, E.elevation + 60)], { kt: 260, ...hands, maxBank: 45 }));
     let final = false;
     return (f, inp, rt, t) => {
       final ||= rt.objective?.def.type === 'land' && Math.hypot(f.position.x - F.x, f.position.z - F.z) < 1500;
@@ -62,12 +62,12 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
       const st = {}, G = m.objectives[1].gates; let steer = null;
       return (f, inp) => {
         if (!liftOff(f, inp, st)) return;
-        steer ||= pathPilot([{ x: f.position.x, z: f.position.z, y: f.altitude + 40 }, up(m.route[0], 500), ...G, up(from(G[2], 125, 6000), G[2].y)], { kt: 300, ...hands, maxBank: 50 });
+        steer ||= pathPilot([{ x: f.position.x, z: f.position.z, y: f.altitude + 40 }, up(m.route[0], 500), ...G, up(from(G[2], 125, 6000), G[2].y)], { kt: 300, ...hands });
         steer(f, inp);
       };
     },
     'tr-1914-eskisehir': lander('LTBI 08'),
-    'tr-1914-afyon': (m, hands) => { const G = [...m.objectives[0].gates, ...m.objectives[1].gates]; return pathPilot([up(m.start, 1480), ...G, up(from(G[3], 105, 6000), 1850)], { kt: 340, ...hands, maxBank: 65 }); },
+    'tr-1914-afyon': (m, hands) => { const G = [...m.objectives[0].gates, ...m.objectives[1].gates]; return pathPilot([up(m.start, 1480), ...G, up(from(G[3], 105, 6000), 1850)], { kt: 340, ...hands }); },
     'tr-1914-toros': (m, hands) => { const G = m.objectives[1].gates; return pathPilot([up(m.start, 2500), up(m.route[0], 3560), ...G, up(from(G[1], m.start.hdg, 9000), 3300)], { kt: 320, ...hands, up: 40 }); },
     'tr-1914-adana': lander('LTAF 05'),
     'tr-zafer-yolu': (m, hands) => { const G = m.objectives[0].gates, Z = m.objectives[1]; return greeter(pathPilot([up(m.start, 2070), ...G, up(Z, 1430), up(from(Z, 324, 9000), 1500)], { kt: 430, ...hands, look: 1400, up: 40, down: 40 })); },

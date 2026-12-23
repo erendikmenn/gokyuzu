@@ -142,7 +142,7 @@ export const MISSIONS = [
     goal: 'Yeşilköy\'den kalk, Marmara\'nın üstünde güneydoğuya dön.',
     params: { alt: 700 },
     build: (p) => {
-      const e = end('LTBA 23'), out = from(e, 232, 6500), a = from(out, 170, 5200), b = from(a, 135, 7000), c = from(b, 125, 8000);
+      const e = end('LTBA 23'), out = from(e, 232, 5000), a = from(out, 205, 6500), b = from(a, 170, 7000), c = from(b, 138, 8000);   // (turns of 35°: the assisted flight banks no more than that)
       return {
         start: { runway: 'LTBA 23' },
         objectives: [
@@ -150,7 +150,7 @@ export const MISSIONS = [
           { type: 'gates', shape: 'ring', gates: [ring(a, p.alt, 260), ring(b, p.alt + 150, 220), ring(c, p.alt + 300, 220)], tol: 60, label: 'Güneydoğuya dön' },
         ],
         route: [out, a, b, c].map((q) => ({ x: q.x, z: q.z, alt: p.alt })),
-        limit: 300, score: { base: 700, par: 210, perSec: 8 }, stars: [700, 1350, 1650],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 225, perSec: 2 }, stars: [700, 1400, 1650],
         memory: { line: 'Yolculuk Yeşilköy\'de başladı: iki kişi, tek motorlu bir Blériot ve Kahire\'ye kadar uzanan bir yol.', date: '8 Şubat 1914' },
       };
     },
@@ -180,10 +180,10 @@ export const MISSIONS = [
       return {
         start: { x: s.x, z: s.z, hdg: 160, alt: p.alt, kt: p.kt },
         objectives: [
-          { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 150)], tol: 40, label: 'Kaleyi bul, üstünden geç' },
-          { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 200), ring(b, 1650, 200), ring(c, 1800, 200)], tol: 50, label: 'Konya yoluna dön' },
+          { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 200)], tol: 80, label: 'Kaleyi bul, üstünden geç' },
+          { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 260), ring(b, 1650, 240), ring(c, 1800, 240)], tol: 90, label: 'Konya yoluna dön' },
         ],
-        limit: 260, score: { base: 700, par: 200, perSec: 8 }, stars: [700, 1600, 2000],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 200, perSec: 2 }, stars: [700, 1500, 1850],
         memory: { line: 'Eskişehir\'den kalkan uçak aynı gün Afyon\'a, oradan da Konya\'ya vardı.', date: '10 Şubat 1914' },
       };
     },
@@ -202,7 +202,7 @@ export const MISSIONS = [
           { type: 'gates', shape: 'ring', gates: [ring(b, y + 60, 260), ring(c, y - 100, 260)], tol: 80, label: 'Sırtı geç, denize çık' },
         ],
         route: [a, b, c].map((q) => ({ x: q.x, z: q.z, alt: y })),
-        limit: 330, score: { base: 700, par: 260, perSec: 8 }, stars: [700, 1400, 1650],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 260, perSec: 2 }, stars: [700, 1400, 1560],
         memory: { line: 'Fethi ve Sadık Beyler Konya\'dan kalktı, Torosları aşıp aynı gün Tarsus\'a indi.', date: '11 Şubat 1914' },
       };
     },
@@ -237,7 +237,7 @@ export const MISSIONS = [
           { type: 'rock', ...ZAFERTEPE, y: 1200, r: 1700, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
         dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
-        score: { base: 1000, par: 260, perSec: 6, rock: 300 }, stars: [1000, 2200, 2700],
+        score: { base: 1000, gate: 100, gateAcc: 300, par: 260, perSec: 2, rock: 300 }, stars: [1000, 2300, 2850],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
       };
@@ -256,7 +256,7 @@ export const MISSIONS = [
           { type: 'rock', ...SAAT_KULESI, y: 30, r: 1600, n: 2, name: 'Saat Kulesi', label: 'Saat Kulesi\'ni selamla: kanat salla' },
           { type: 'land', runways: ['LTBL 35', 'LTBL 17'], target: 'LTBL 35', label: 'Çiğli\'ye in (pist 35)' },
         ],
-        route: [{ ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }],
+        route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }],
         dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
@@ -275,7 +275,7 @@ export const MISSIONS = [
           { type: 'rock', ...VAPUR, y: 12, r: 1600, n: 2, name: 'Bandırma Vapuru', label: 'Bandırma Vapuru\'nu selamla: kanat salla' },
           { type: 'land', runways: ['LTFH 13', 'LTFH 31'], target: 'LTFH 13', label: 'Çarşamba\'ya in (pist 13)' },
         ],
-        route: [{ ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }],
+        route: [{ ...VAPUR, alt: 400 }, { ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }],
         dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
