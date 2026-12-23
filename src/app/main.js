@@ -628,7 +628,7 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   hud.setAircraft(def, { quiet: !!state.choice?.duel });
   Object.assign(state, { def, rig, flight, view, standIn });
   if (landing) landing.attach(view, def);   // missions hook: landing score card
-  cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
+  cameraRig.setAircraft(rigView, def);
   if (openDeck) cameraRig.select('cockpit');
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
   audio.loadAircraft(def.id, { slow: state.slowLine }).catch((e) => console.warn('[audio]', e));
