@@ -8,10 +8,10 @@ const VS = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
-  varying vec3 vN; varying vec2 vP;
+  varying vec3 vN; varying vec2 vP; varying float vFar;
   void main() {
     vN = normal; vP = position.xz;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vFar = length(mvPosition.xyz);
     mvPosition.xyz *= 0.9955;                              // (toward the eye: the ground under it is drawn a little differently)
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
@@ -22,7 +22,7 @@ const HEAD = /* glsl */`
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
   uniform vec3 uSun, uAmb, uSunDir; uniform sampler2D tNoise;
-  varying vec3 vN; varying vec2 vP;
+  varying vec3 vN; varying vec2 vP; varying float vFar;
 `;
 const BURNT = HEAD + /* glsl */`
   uniform sampler2D tCells; uniform vec2 uU, uV; uniform float uCells, uCell, uBehind, uTime;
@@ -33,6 +33,7 @@ const BURNT = HEAD + /* glsl */`
     float front = dot(C.xz, uV), n = texture2D(tNoise, vP * 0.021).r, m = texture2D(tNoise, vP * 0.11).g, q = 1.0 - (u * u) / (H * H);
     float edge = (n - 0.5) * 16.0 + (m - 0.5) * 6.0;
     float mask = smoothstep(-1.0, 4.0, front - v + edge * 0.2) * smoothstep(0.0, 12.0, v - D.x + uBehind * max(q, 0.0) + edge) * smoothstep(0.25, 0.75, D.y + (n - 0.5) * 0.4);
+    mask *= exp(-vFar * 0.00009);                                                          // (the haze between: blended by hand, the fog would lighten the glow)
     float burn = min(C.w, 1.0), d = front - v;
     float ember = burn * exp(-max(d, 0.0) * 0.11) * step(-3.0, d) * pow(m, 2.5) * (0.75 + 0.25 * sin(uTime * 3.0 + n * 40.0 + vP.x * 0.4));
     float wash = burn * exp(-abs(d) * 0.05);                                                // the flames' light on the ground
