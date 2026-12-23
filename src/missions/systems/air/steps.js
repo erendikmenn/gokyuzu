@@ -121,7 +121,7 @@ class Place extends Step {
     if (near) { this.close += dt; if ((this.shy -= dt) <= 0) { this.shy = 6; this.say(d.near >= 200 ? `Çok yakınsın: ${d.near} m'den uzak dur` : 'Çok yakınsın: biraz aç'); } }
     this.air.tone('too-close', near ? 1 : 0); this.air.tone('scan', inside ? Math.min(1, this.hold / d.t) : 0);
     const big = Math.max(Math.abs(a), Math.abs(l), Math.abs(u)), fast = hot(mid(d.left));
-    if (inside) this.show(`h${Math.floor(this.hold)}`, () => `Burada kal: ${Math.floor(this.hold)}/${d.t} sn`);
+    if (inside) this.show(`h${Math.floor(this.hold)}`, () => `Burada kal: ${Math.floor(this.hold)}/${d.t}`);
     else if (R.range > 1500 || (fast && R.range > 250)) this.show(`r${Math.round(R.range / 50)}${fast}`, () => `${fmtDist(R.range)}${fast ? ' · yavaşla' : ''}`);
     else {
       const w = big === Math.abs(a) ? (a > 0 ? 'Öne geç' : 'Geride kal') : big === Math.abs(l) ? (l > 0 ? 'Sola' : 'Sağa') : u > 0 ? 'Yüksel' : 'Alçal';
@@ -138,7 +138,7 @@ class Place extends Step {
 
 const SWING = 11;      // deg of bank to each side that counts as a rock (an estimate: enough to be seen from a cockpit 300 m away)
 class Rock extends Step {
-  begin() { this.side = 0; this.n = 0; this.last = 0; this.asked = 0; this.missed = 0; this.first = 0; }
+  begin() { this.side = 0; this.n = 0; this.last = 0; this.asked = 0; this.missed = 0; this.first = 0; this.tell = 2; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     beside(c, p); this.target = c.pos; this.air.look(c);
@@ -152,7 +152,11 @@ class Rock extends Step {
       this.done(P); return;
     }
     const seen = R.range < 1000 && R.ahead > -80;
-    if (!seen) { this.n = 0; this.show('far', () => (R.range >= 1000 ? 'Yaklaş: görmüyorlar' : 'Öne geç: görmüyorlar')); return; }
+    if (!seen) {
+      const far = R.range >= 1000; this.n = 0; this.show(far, () => (far ? 'Yaklaş' : 'Öne geç'));
+      if ((this.tell -= s.dt) <= 0) { this.tell = 10; this.say(far ? 'Seni görmüyorlar: yaklaş' : 'Seni görmüyorlar: öne geç'); }
+      return;
+    }
     const side = s.roll > SWING ? 1 : s.roll < -SWING ? -1 : 0;
     if (side && side !== this.side) { this.n = this.t - this.last < 4 ? this.n + 1 : 1; this.last = this.t; this.side = side; }
     else if (this.t - this.last > 5) { this.n = 0; this.side = 0; }
@@ -224,7 +228,7 @@ class Join extends Step {
     const c = this.craft(); if (!c) return;
     const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; this.target = c.pos;
     if (there) { this.hold += s.dt; this.air.look(c); } else this.hold = Math.max(0, this.hold - s.dt);
-    this.show(there ? `h${Math.floor(this.hold)}` : gap > 1e6, () => (there ? `Kol yanında: ${Math.floor(this.hold)}/${d.t} sn` : gap > 1e6 ? 'Kol kalkıyor' : 'Kol geliyor'));
+    this.show(there ? `h${Math.floor(this.hold)}` : gap > 1e6, () => (there ? `Kol yanında: ${Math.floor(this.hold)}/${d.t}` : gap > 1e6 ? 'Kol kalkıyor' : 'Kol geliyor'));
     if (this.hold < d.t) return;
     this.air.play('step-done'); this.done(0);
   }
