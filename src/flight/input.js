@@ -116,7 +116,8 @@ export function createInput(target = globalThis.window) {
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
   let gamepadConnected = false;
-  let padRest = null;               // a pad without the standard layout: which of its stick axes rests at an end (readGamepad)
+  const padKnown = [];              // by index: what each pad was last seen doing (choosePad); wait: a stick axis that rests at an end (readGamepad)
+  let padUsed = null;               // the one of them that flies
   let padSeen = false, padPollT = 0;   // a pad has been seen (per-frame polling) / seconds to the next probe
   let mode = 'airliner';            // 'airliner' | 'fighter' | 'helicopter'
   let detent = null;                // afterburner detent (fighters)
@@ -227,6 +228,35 @@ export function createInput(target = globalThis.window) {
     return d / 10;
   }
 
+  /** Which of the connected ones flies: the one moved last (a joystick beside a pad that lies there, or a pad beside the ghost of one that
+   *  some keyboards show); until one is moved, the first with the browser's standard layout. */
+  function choosePad(pads, dt) {
+    let first = null, now = null, other = null, keep = false;
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      const a = p.axes;
+      let held = 0, k = padKnown[p.index];
+      for (const b of p.buttons) if (b.pressed) held++;
+      if (!k || k.id !== p.id) k = padKnown[p.index] = { id: p.id, held, at: [a[0] || 0, a[1] || 0], wait: [Math.abs(a[0] || 0) > 0.5 ? 1 : 0, Math.abs(a[1] || 0) > 0.5 ? 1 : 0] };
+      let moved = held !== k.held;
+      k.held = held;
+      for (let i = 0; i < 2; i++) {
+        const v = a[i] || 0;
+        if (Math.abs(v - k.at[i]) > 0.3) moved = true;
+        k.at[i] += (v - k.at[i]) * Math.min(1, dt);                 // where it stands, a second or two later
+        if (k.wait[i] > 0) k.wait[i] = Math.abs(v) < 0.1 ? k.wait[i] - dt : 1;
+      }
+      if (k === padUsed) { now = p; keep = moved; } else if (moved) other ||= p;
+      if (!first || p.mapping === 'standard' && first.mapping !== 'standard') first = p;
+    }
+    const pad = !keep && other || now || first;
+    if (pad && padKnown[pad.index] !== padUsed) {
+      if (padUsed) { gpPrev.length = 0; for (const b of pad.buttons) gpPrev.push(b.pressed); }      // (the button that chose it does nothing else)
+      padUsed = padKnown[pad.index];
+    }
+    return pad;
+  }
+
   function readGamepad(dt) {
     // navigator.getGamepads() costs a snapshot of every pad per call: before the page has seen a pad (the
     // 'gamepadconnected' event, which browsers fire with the first input from a pad; getGamepads() lists nothing
@@ -239,21 +269,17 @@ export function createInput(target = globalThis.window) {
     const nav = globalThis.navigator;
     let pads = null;
     try { pads = nav && nav.getGamepads ? nav.getGamepads() : null; } catch { pads = null; }
-    let pad = null;
-    if (pads) for (const p of pads) if (p && p.connected && (!pad || p.mapping === 'standard' && pad.mapping !== 'standard')) pad = p;
+    const pad = pads ? choosePad(pads, dt) : null;
     gamepadConnected = !!pad;
     if (pad) padSeen = true;
     if (!pad) { gpPrev.length = 0; return null; }
     // A joystick or wheel the browser has no standard layout for: its third and fourth axes are as often a throttle or
     // pedals that rest at one end (full rudder, a throttle that runs away), so only the stick's two count, and of those
     // none that is at an end when first read (a wheel with its pedals there), until it has stood in the middle for a second
-    // (a stick that was being moved just then).
+    // (a stick that was being moved just then): `wait`, choosePad().
     const standard = pad.mapping === 'standard';
-    if (!standard) {
-      if (!padRest || padRest.id !== pad.id || padRest.index !== pad.index) padRest = { id: pad.id, index: pad.index, wait: [0, 1].map((i) => (Math.abs(pad.axes[i] || 0) > 0.5 ? 1 : 0)) };
-      for (let i = 0; i < 2; i++) if (padRest.wait[i] > 0) padRest.wait[i] = Math.abs(pad.axes[i] || 0) < 0.1 ? padRest.wait[i] - dt : 1;
-    }
-    const ax = (i) => (standard || i < 2 && padRest.wait[i] <= 0 ? deadzone(pad.axes[i] || 0) : 0);
+    const wait = padKnown[pad.index].wait;
+    const ax = (i) => (standard || i < 2 && wait[i] <= 0 ? deadzone(pad.axes[i] || 0) : 0);
     const btn = (i) => pad.buttons[i] || { pressed: false, value: 0 };
     const pressed = (i) => btn(i).pressed;
     const edge = (i) => pressed(i) && !gpPrev[i];

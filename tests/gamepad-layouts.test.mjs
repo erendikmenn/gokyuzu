@@ -25,5 +25,17 @@ s = fly([null, pad('', [0.4, 0, 0, 0], 1)]); assert.ok(s.roll > 0.05, 'an empty 
 const stick = pad('', [0, 1, 0, 0]);
 s = fly([stick], (run) => { assert.ok(true); stick.axes[1] = 0; run(1.2); stick.axes[1] = 0.8; run(0.5); }); assert.ok(s.pitch > 0.4, 'after it was let go');
 stick.axes[1] = 1; s = fly([stick], (run) => { for (let k = 0; k < 5; k++) { stick.axes[1] = 0; run(0.3); stick.axes[1] = 1; run(0.3); } }); assert.equal(s.pitch, 0, 'a pedal passing the middle does not');
-console.log('PASS standard and other pads, resting axes');
+// two at once: the one that is moved flies, whichever lies still; the button that takes over does nothing else
+{
+  const stick = pad('', [0, 0, 1, -1], 0, 'stick'), xbox = pad('standard', [0, 0, 0, 0], 1, 'xbox'); let gear = 0;
+  pads = [stick, xbox];
+  const i = createInput(null); i.setAircraft({ category: 'airliner' }); i.setThrottle(0.5); i.on('gear', () => gear++);
+  const run = (s) => { for (let k = 0; k < s * 60; k++) i.update(1 / 60); return i.state; };
+  run(2); stick.axes[1] = 0.8; assert.ok(run(1).pitch > 0.4, 'a joystick beside an idle pad'); assert.ok(run(6).pitch > 0.4, 'held steady: still his');
+  stick.axes[1] = 0; run(3); xbox.axes[0] = 0.8; assert.ok(run(1).roll > 0.4, 'the pad when it is taken up');
+  xbox.axes[0] = 0; run(3); stick.axes[0] = -0.7; assert.ok(run(1).roll < -0.3, 'and the joystick again'); stick.axes[0] = 0; run(3);
+  for (let b = 0; b < 17; b++) { xbox.buttons[b].pressed = true; run(0.1); xbox.buttons[b].pressed = false; run(0.1); if (b === 0) { gear = 0; stick.axes[0] = -0.7; run(0.5); stick.axes[0] = 0; run(3); } }
+  assert.ok(gear <= 1, `${gear} times the gear`);
+}
+console.log('PASS standard and other pads, resting axes, two at once');
 process.exit(0);
