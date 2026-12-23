@@ -6,7 +6,7 @@ import { Quaternion, Vector3 } from 'three';
 import { createAir, touches, TYPES } from '../src/missions/systems/air/index.js';
 import { G, density, soundSpeed, thrustOf } from '../src/missions/systems/air/craft.js';
 import { level, wing, slotOf, circle, route, gentle, geometry, takeoff, land } from '../src/missions/systems/air/pilots.js';
-import { createFleet, filesOf, DIR, PAINTS } from '../src/missions/systems/air/fleet.js';
+import { createFleet, filesOf, withoutMissiles, DIR, PAINTS } from '../src/missions/systems/air/fleet.js';
 import { KT, wrap180 } from '../src/missions/util.js';
 
 let bad = 0;
@@ -195,6 +195,13 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   { // at night our own lights fall on whoever is beside us: the patch of the standard shader still fits, and every aircraft has it
     const dark = await createFleet({ scene: new THREE.Scene(), loader, quality: { deviceClass: 'desktop' }, night: true, smoke: false }, [{ type: 'prop', n: 1 }]), mat = dark.groups[0].near.material, sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
     mat.onBeforeCompile(sh); check('at night the one beside us is not black', mat.emissiveMap === mat.map && sh.uniforms.uOurs.value > 0.05 && /totalEmissiveRadiance \*= uOurs/.test(sh.fragmentShader) && !g.near.material.emissiveMap); dark.dispose();
+  }
+  { // wing 0.8–4.6 m, launcher 4.594–4.762, missile 4.751–4.878 with a fin on its inner side 4.685–4.774
+    const parts = [[0.8, 4.6], [4.594, 4.762], [4.751, 4.878], [4.685, 4.774], [-4.6, -0.8], [-4.762, -4.594], [-4.878, -4.751], [-4.774, -4.685]], pos = [], idx = [];
+    parts.forEach(([a, b], i) => { pos.push(a, i, 0, b, i, 0, b, i, 1); idx.push(3 * i, 3 * i + 1, 3 * i + 2); });
+    const whole = new THREE.BufferGeometry(); whole.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); whole.setIndex(idx);
+    const g = withoutMissiles(whole, { from: 4.65, past: 4.77 }), left = [...new Set([...g.index.array].map((i) => Math.floor(i / 3)))];
+    check('a commemorative flight flies without missiles: wing and empty launcher stay, on both sides; the shared model is as it was', left.join() === '0,1,4,5' && whole.index.count === 24 && g.attributes.position === whole.attributes.position, left.join());
   }
   let threw = ''; try { air.spawn({ type: 'f16', paint: 'us', x: 0, y: 1000, z: 0, hdg: 0 }); } catch (e) { threw = e.message; }
   check('no aircraft in a paint that does not exist', /paint/.test(threw), threw);
