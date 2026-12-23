@@ -42,6 +42,7 @@ export async function openMission(id, o = {}) {
   const dev = DEVICES[o.device] || { width: +(o.width || 1280), height: +(o.height || 720), dpr: 1, q: '' }, rate = +(o.rate ?? 2);
   const L = await launch({ ...dev, gl: 'light', network: o.net ? NETWORKS[o.net] : null, uncapped: rate !== 1, settings: { tutorial: false } });
   const { page } = L; L.failed = []; L.late = [];
+  page.on('pageerror', (e) => { const i = L.log.errors.findIndex((x) => x === `[pageerror] ${e.message}`), at = String(e.stack || '').split('\n').slice(1, 4).map((l) => l.trim().replace(/\(?https?:\/\/[^/]+/, '(')).join(' '), t = `[pageerror] ${e.message} ${at}`; if (i >= 0) L.log.errors[i] = t; else L.log.errors.push(t); });      // (with where it happened)
   page.on('requestfailed', (r) => { if (!HARMLESS.test(r.url()) && !/ABORTED/.test(r.failure()?.errorText || '')) L.failed.push(`${r.failure()?.errorText} ${new URL(r.url()).pathname}`); });
   page.on('request', (r) => { if (L.flying && !HARMLESS.test(r.url())) { const p = new URL(r.url()).pathname; if (!/terrain|city|imagery|trees|roads|\/map\//.test(p)) L.late.push(p); } });
   if (o.before) await o.before(page);   // (a probe's own routes)

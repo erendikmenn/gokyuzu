@@ -76,11 +76,12 @@ const SCENES = {
   },
   async lose(L, id, o, R) {
     await L.press('Başla'); await fly(L, o); const a = await until(L, (x) => x.t > 12 || x.phase !== 'run', 200);
+    await L.page.addInitScript(() => { const i = setInterval(() => { const g = window.__game; if (!g?.readyAt || !g.view) return; clearInterval(i); window.__backAt = [g.view.position.x, g.view.position.z]; }, 20); });      // (where it is when it comes back, before it flies on)
     await L.page.evaluate(() => { window.__lost = 1; window.__game.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); }); await sleep(700); R.shots.push(await L.shot(`${R.name}-lost`));
     await L.page.waitForFunction(() => !window.__lost && window.__game?.readyAt && window.__fly, null, { timeout: 240000, polling: 300 }); await sleep(2500);
     // (by design a mission does not start again from its middle: the player comes back in free flight at the same place, src/core/gpu-resume.js)
     const b = await L.page.evaluate(() => { const g = window.__game, f = g.view; return { mission: g.mission?.mission.id || null, free: !g.mission, at: [f.position.x, f.position.y, f.position.z].map(Math.round), crashed: !!f.crashed, kt: Math.round(f.ias / 0.514444), paused: !!g.paused, q: g.quality?.id, left: [...window.__fly.tagged].filter((o) => o.parent).length }; });
-    R.after = b; R.shots.push(await L.shot(`${R.name}-back`)); const d = Math.hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]);
+    R.after = b; R.shots.push(await L.shot(`${R.name}-back`)); const back = await L.page.evaluate(() => window.__backAt), d = Math.hypot(back[0] - a.at[0], back[1] - a.at[2]);
     if (b.crashed) R.problems.push('crashed after coming back'); if (d > 4000) R.problems.push(`came back ${Math.round(d)} m away`);
     if (b.mission && b.mission !== id) R.problems.push(`came back to ${b.mission}`);
     return `lost at ${a.t} s, back ${b.free ? 'in free flight' : `at the mission's ${(await L.now()).phase}`}, ${Math.round(d)} m from there, ${b.kt} kt, quality ${b.q}${b.paused ? ', paused' : ''}`;
