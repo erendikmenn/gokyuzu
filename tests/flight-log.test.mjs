@@ -1,11 +1,11 @@
 // Where a flight went (src/core/flight-log.js): places and bridges by name, steps for way, height, speed and time, full stops,
-// every code has a name in the report. Run: node tests/flight-log.test.mjs
+// the paints looked at; every code has a name in the report. Run: node tests/flight-log.test.mjs
 import { readFileSync } from 'node:fs';
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: '' }, configurable: true });
 globalThis.location = { search: '?telemetry=1', hostname: 'localhost', origin: 'http://localhost', href: 'http://localhost/' };
 globalThis.document = { addEventListener() {}, visibilityState: 'visible' };
 globalThis.addEventListener = () => {};
-const { airBucket, altBucket, createFlightLog, placeCode, placesOf, speedBucket, wayBucket } = await import('../src/core/flight-log.js');
+const { airBucket, altBucket, createFlightLog, lookedAt, placeCode, placesOf, speedBucket, wayBucket } = await import('../src/core/flight-log.js');
 const { composeQueries } = await import('../src/sim/world-query.js');
 
 const rows = [];
@@ -52,7 +52,7 @@ function game(id, over = {}) {
 const at = (id, icao, i = 0) => { const r = worlds[id].runways.airports.find((a) => a.icao === icao).runways[i]; return { a: r.ends[0], b: r.ends[1], id: r.id }; };
 {
   const g = game('sf'), r = at('sf', 'KSFO'), o = at('sf', 'KOAK');
-  check('before the first second of flight: nothing', g.log.fields('land') === null && g.log.fields('end') === null);
+  check('before the first second of flight: nothing but the paints', g.log.fields('land') === null && JSON.stringify(g.log.fields('end')) === '{}');
   Object.assign(g.view.position, { x: r.a.x, z: r.a.z }); g.stand(3);
   g.to((r.a.x + r.b.x) / 2, (r.a.z + r.b.z) / 2, 0, 100, true);
   const t = g.log.fields('takeoff');
@@ -96,6 +96,13 @@ const at = (id, icao, i = 0) => { const r = worlds[id].runways.airports.find((a)
   check('put back at a start: the way between is not flown', g.log.fields('end').km === km);
   g.view.crashed = true; g.log.tick(9.1e5);
   check('a wreck', g.log.fields('end').fe === 'c' && g.log.fields('crash').ap === 'KSFO' && g.log.fields('crash').ad === '15+' && g.log.fields('crash').rwy === undefined);
+}
+{
+  lookedAt('f16', 'soloturk'); lookedAt('f16', ''); lookedAt('f16', 'soloturk'); lookedAt('f4', 'gri');
+  const g = game('sf');
+  g.state.readyAt = 0; g.state.view = null;
+  check('paints looked at, first look first: with the flight, or when the page is left in the menu', g.log.fields('fly').lp === 'f16.soloturk_f16.std_f4.gri' && g.log.fields('end').lp === g.log.fields('fly').lp);
+  g.state.readyAt = 1; check('…not told twice', g.log.fields('end').lp === undefined);
 }
 {
   const g = game('tr'); g.to(20000, 20000, 1000, 400); const n = 2000, t = process.hrtime.bigint();

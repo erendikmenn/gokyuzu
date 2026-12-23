@@ -1,7 +1,8 @@
 // Where a flight went, for the anonymous statistics (CONTRACTS-SF.md §11, telemetry `takeoff` · `land` · `stop` · `end`): names
-// of places in the game and wide steps, never a coordinate.
+// of places in the game and wide steps, never a coordinate; and which paints were looked at in the menu before flying.
 // tick() runs once a second with the place kinds of src/core/perf-telemetry.js, only where the statistics are on.
 import { kmBucket } from './flight-stats.js';
+import { telemetryEnabled } from './telemetry.js';
 
 const MOST = 12;                  // places told per page (12 codes of 9 letters fit a beacon's value of 120)
 const AIRPORT = 3500, LOW = 3000; // m from an airport's middle, m above the ground: at the airport, not far above it
@@ -41,6 +42,13 @@ export function placesOf(map, world) {
   for (const l of map?.labels || []) { const r = ALSO[l.t] || (l.major && REACH[l.k]); if (r) out.push({ code: placeCode(l.t), x: l.x, z: l.z, r, low: Infinity, bridge: 0 }); }
   if (map?.id === 'sf') for (const [code, x, z, r] of SF) out.push({ code, x, z, r, low: LOW, bridge: 0 });
   return out;
+}
+
+const looked = [];   // paints chosen in the menu, first look first: the menu shows the aircraft in it
+/** The player put this paint on the aircraft in the menu ('' = the standard one). */
+export function lookedAt(aircraft, paint) {
+  const x = `${aircraft}.${paint || 'std'}`;
+  if (telemetryEnabled() && looked.length < 6 && !looked.includes(x)) looked.push(x);
 }
 
 /** state: main.js state (view, world, def); map(): the active map; send(type, data): one beacon. */
@@ -96,8 +104,9 @@ export function createFlightLog({ state, map, send }) {
 
   /** The fields of one event (added by src/core/telemetry.js setEventExtras). */
   function fields(type) {
-    const v = state.view;
-    if (!v || !v.position || !places) return null;
+    const v = state.view, paints = looked.join('_') || undefined;
+    if (type === 'fly') return { lp: paints };
+    if (!v || !v.position || !places) return type === 'end' ? { lp: state.readyAt ? undefined : paints } : null;
     if (type === 'takeoff') { const tg = landed ? 1 : undefined; landed = null; return { ...where(v), tg }; }   // (never stood since it touched down)
     if (type === 'land') { landed = where(v, true); return landed; }
     if (type === 'crash') return where(v);

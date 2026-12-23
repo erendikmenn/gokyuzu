@@ -1230,7 +1230,7 @@ const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, 
 for (const t of ['fly', 'land', 'crash', 'end', 'assist']) setEventExtras(t, (d) => flightStats.fields(t, d), 'flight');
 // where the flight went, coarsely; what the page was doing when it was left
 const flightLog = createFlightLog({ state, map: activeMap, send: trackEvent });
-for (const t of ['takeoff', 'land', 'crash', 'end']) setEventExtras(t, () => flightLog.fields(t), 'log');
+for (const t of ['fly', 'takeoff', 'land', 'crash', 'end']) setEventExtras(t, () => flightLog.fields(t), 'log');
 setEventExtras('end', () => ({ mo: !state.t0 ? 'menu' : !state.readyAt ? 'load' : state.mission && state.mission.hold ? 'card' : state.view && state.view.crashed ? 'crash'
   : navMap.isOpen ? 'map' : state.paused ? 'pause' : 'fly' }), 'place');
 addEventListener('pagehide', () => {   // left before the flight began: how long the player waited, and for what

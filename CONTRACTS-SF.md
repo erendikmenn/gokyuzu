@@ -404,7 +404,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
     · 500+), `air` minutes in the air (0 · 1-5 · 5-15 · 15-30 · 30-60 · 60+), `mxa` highest, thousand ft (0 · 1-5 · 5-10 · 10-20 · 20-30 ·
     30-40 · 40+), `mxs` fastest, kt (0 · 50-150 · 150-250 · 250-400 · 400-600 · 600-1000 · 1000+), `ap` `ad` where it ended and `fe` how:
     `g` never left the ground · `a` in the air · `s` standing after a flight · `r` still rolling · `c` a wreck (with `mo`, what the page
-    showed). Everything is of the page: a restart (R) goes on counting.
+    showed). Everything is of the page: a restart (R) goes on counting. `lp` on `fly`, or on the `end` of a page left in the menu: the
+    paints chosen there, first first, at most six (`f16.soloturk_f16.std`): the one flown is `lv`, the others were looked at.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
     frame once the flight is ready (flight / cruise / parked count; other modes reset the interval, so does a hidden tab),
