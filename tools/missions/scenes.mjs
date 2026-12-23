@@ -6,7 +6,7 @@
 //   lose       the graphics context goes away in flight: the game comes back by itself, at the same place
 import fs from 'node:fs';
 import path from 'node:path';
-import { openMission, untilCard, endsFor, line } from './fly.mjs';
+import { openMission, untilCard, endsFor, line, missed } from './fly.mjs';
 import { sleep } from '../perf/lib.mjs';
 
 const count = async (L) => {
@@ -92,7 +92,7 @@ const SCENES = {
 export async function play(what, id, o) {
   const [scene, n] = what.split(':'), name = `${id}-${scene}`, R = { id, skill: o.skill || 'good', scene: what, name, device: o.device || 'desktop', hands: o.hands || 'pad', shots: [], problems: [], when: new Date().toISOString() }; let L, said = '';
   try { L = await openMission(id, o); said = await SCENES[scene](L, id, o, R, n ? +n : undefined); } catch (e) { R.error = String(e.stack || e).split('\n').slice(0, 4).join(' | '); if (L) R.shots.push(await L.shot(`${name}-error`)); }
-  if (L) { R.errors = [...new Set(L.log.errors)].slice(0, 30); R.http = [...new Set([...L.log.http.filter((x) => !/telemetry|\/_e\b|\/api\/|favicon/.test(x)), ...L.failed])].slice(0, 30); await L.browser.close().catch(() => {}); }
+  if (L) { Object.assign(R, missed(L)); await L.browser.close().catch(() => {}); }
   if (scene === 'lose') R.errors = R.errors?.filter((e) => !/context lost|CONTEXT_LOST/i.test(e));
   if (R.problems.length && !R.error) R.gaveUp = R.problems.join(' · ');
   R.line = `${R.error ? 'ERROR' : R.problems.length ? 'FAIL ' : 'PASS '} ${id} ${what}: ${R.error || said}${R.problems.length ? ` · ${R.problems.join(' · ')}` : ''}${R.errors?.length ? ` · ${R.errors.length} console errors: ${R.errors[0].slice(0, 160)}` : ''}${R.http?.length ? ` · ${R.http.length} failed downloads` : ''}`;
