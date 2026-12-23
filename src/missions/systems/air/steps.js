@@ -96,6 +96,7 @@ class Place extends Step {
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     const d = this.def, dt = s.dt; beside(c, p);
+    this.air.look(c);
     const mid = (a) => (a[0] + a[1]) / 2, off = (v, a) => (v < a[0] ? a[0] - v : v > a[1] ? a[1] - v : 0);
     const a = off(R.ahead, d.ahead), l = off(R.left, d.left), u = off(R.up, d.up), inside = !a && !l && !u;
     if (R.range > 1800) this.target = c.pos;
@@ -126,7 +127,7 @@ class Rock extends Step {
   begin() { this.side = 0; this.n = 0; this.last = 0; this.asked = 0; this.missed = 0; this.first = 0; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos;
+    beside(c, p); this.target = c.pos; this.air.look(c);
     if (this.asked) {
       if (c.brain.missed > this.missed) { this.missed = c.brain.missed; this.asked = 0; this.n = 0; this.side = 0; this.say('Görmediler: biraz öne geç, yeniden salla'); return; }
       this.show('wait', () => 'Cevap bekleniyor');
@@ -208,7 +209,7 @@ class Join extends Step {
   fly(s) {
     const c = this.craft(); if (!c) return;
     const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; this.target = c.pos;
-    if (there) this.hold += s.dt; else this.hold = Math.max(0, this.hold - s.dt);
+    if (there) { this.hold += s.dt; this.air.look(c); } else this.hold = Math.max(0, this.hold - s.dt);
     this.show(there ? `h${Math.floor(this.hold)}` : Math.round(gap / 50), () => (there ? `Kol yanında: ${Math.floor(this.hold)}/${d.t} sn` : `Düz uç · kol ${gap > 1e6 ? 'kalkıyor' : `${fmtDist(gap)} ötede`}`));
     if (this.hold < d.t) return;
     this.air.play('step-done'); this.done(0);

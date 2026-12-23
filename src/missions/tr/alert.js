@@ -13,7 +13,8 @@ const course = (e) => bearing(0, 0, e.dx, e.dz);
 const left = (p, hdg, side) => from(p, hdg - 90, side);
 
 // --- the steps, with their words
-const BESIDE = { ahead: [-70, 50], left: [45, 190], up: [-30, 60] }, WIDE = { ahead: [-150, 260], left: [300, 700], up: [-40, 180] };
+// (beside and a little behind: from there the whole aircraft and the way ahead are in one picture; ahead of its wing only for the signal)
+const BESIDE = { ahead: [-110, 10], left: [40, 160], up: [-30, 60] }, WIDE = { ahead: [-260, 160], left: [300, 620], up: [-40, 180] }, ESCORT = { ahead: [-130, 30], left: [55, 215], up: [-40, 70] };
 const find = (id, range, label) => ({ type: 'air-find', id, range, label });
 const identify = (id, gone, t = 5) => ({ type: 'air-place', id, ...BESIDE, t, near: 40, gone, label: 'Soluna geç, kuyruğunu oku' });
 const rock = (id, follow = false) => ({ type: 'air-rock', id, follow, label: 'Hafif öne geç, kanat salla' });
@@ -135,7 +136,7 @@ export const MISSIONS = [
           { id: 'kol', ...F16, wing: true, of: 'yolcu', slot: { back: 25, right: 110, up: 12, close: false }, ...left(it, p.hdg, -240), y: p.alt + 20, kt: 300 },
         ] },
         objectives: [
-          { type: 'air-place', id: 'yolcu', ahead: [-90, 70], left: [55, 230], up: [-40, 70], t: p.t, near: 45, label: 'Yolcu uçağının solunda kal' },
+          { type: 'air-place', id: 'yolcu', ...ESCORT, t: p.t, near: 45, label: 'Yolcu uçağının solunda kal' },
           rock('yolcu'), leave('yolcu'),
         ],
         limit: 330, score: { base: 1000, place: 700, calm: 300, par: 170, perSec: 3 }, stars: [1000, 1900, 2450],
@@ -186,6 +187,6 @@ function scene(dice, k, { e, c, night, y }) {
   }
   const escort = kind === 'refakat', cast = [{ id: 'temas', ...LINER, crew: 'airliner', ...it, y: alt, hdg: brg + off, kt: 265 + dice() * 25, deaf: escort ? 0 : deaf }];
   return escort
-    ? { kind, name: 'Refakat', cast, steps: [start, climb, find('temas', 1500, 'Yolcu uçağı yardım istiyor: yanına git'), { type: 'air-place', id: 'temas', ahead: [-90, 70], left: [55, 230], up: [-40, 70], t: 25, near: 45, label: 'Solunda kal, ona eşlik et' }, rock('temas'), leave('temas')] }
+    ? { kind, name: 'Refakat', cast, steps: [start, climb, find('temas', 1500, 'Yolcu uçağı yardım istiyor: yanına git'), { type: 'air-place', id: 'temas', ...ESCORT, t: 25, near: 45, label: 'Solunda kal, ona eşlik et' }, rock('temas'), leave('temas')] }
     : { kind, name: 'Telsizi susan yolcu uçağı', cast, steps: [start, climb, find('temas', 1500, 'İşarete git, arkadan yaklaş'), { type: 'air-place', id: 'temas', ...WIDE, t: 5, near: 300, label: 'Soluna geç: 300 m açık dur' }, rock('temas'), leave('temas')] };
 }
