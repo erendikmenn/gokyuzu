@@ -73,7 +73,7 @@ for (const [who, hands] of Object.entries(HANDS)) {
     const [ok, say] = also(r, m);
     // a tribute ends well for everyone, without points; a holiday's flight: three stars for good hands, one or two for late ones
     const end = m.tribute ? r.result.ok && r.result.stars === 0 && r.result.score === 0 : r.result.ok && r.result.stars >= (m.stars === 'landing' ? (good ? 2 : 1) : good ? 3 : 2);
-    check(`${id}, ${who}`, end && ok, `${seen(r)}${say ? ` · ${say}` : ''}`);
+    check(`${id}, ${who}`, end && ok && r.plan.livery === m.livery, `${seen(r)}${say ? ` · ${say}` : ''}`);
   });
   const clear = (secs, free) => (r) => [r.result.time < secs && r.low.free > free, ''];
   await flight('tr-sehitler-abidesi', 200, clear(120, 90));

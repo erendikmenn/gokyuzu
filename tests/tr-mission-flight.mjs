@@ -134,7 +134,7 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
     }
   }
   const r = rt.result || { ok: false, reason: 'no end', stars: 0, score: 0, time: t };
-  const out = { result: { ok: r.ok, stars: r.stars, score: r.score, time: +r.time.toFixed(1), reason: r.reason }, rows: r.rows || [], t: ended, low, warned: +warned.toFixed(1), card: last, f, rt, plan, says: says.slice() };
+  const out = { plan, result: { ok: r.ok, stars: r.stars, score: r.score, time: +r.time.toFixed(1), reason: r.reason }, rows: r.rows || [], t: ended, low, warned: +warned.toFixed(1), card: last, f, rt, plan, says: says.slice() };
   f.dispose?.();
   return out;
 }
