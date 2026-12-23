@@ -8,25 +8,25 @@ let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? `: ${info}` : ''}`); };
 const texture = () => { const t = new THREE.Texture({ width: 4, height: 4 }); t.needsUpdate = true; return t; };
 /** Three sheds of 10 m, modelled on ground 2 with their feet at 0. */
-function model(anchored) {
+function model(anchored, plain) {   // plain: without textures, as the far LODs are
   const root = new THREE.Group(); root.name = 'lod';
   for (const x of [0, 40, 80]) {
     const g = new THREE.BoxGeometry(10, 10, 10).translate(x, 5, 0), n = g.attributes.position.count;
     if (anchored) g.setAttribute('_anchor', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [x, 2, 0][i % 3]), 3));
-    root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: texture(), name: 'wall' })));
+    root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial(plain ? { name: 'wall' } : { map: texture(), name: 'wall' })));
   }
   return root;
 }
-const AT = { x: 5000, z: -3000 }, NEAR = [AT.x, 60, AT.z + 100], FAR = [AT.x, 60, AT.z + 7000];
+const AT = { x: 5000, z: -3000 }, NEAR = [AT.x, 60, AT.z + 100], FAR = [AT.x, 60, AT.z + 7000], MID = [AT.x, 60, AT.z + 4500];
 const tick = () => new Promise((r) => setTimeout(r, 2));
-async function world({ shadows, anchored = false, instances = null }) {
-  let level = 1, ground = () => 10, hold = false; const gate = [], cam = new THREE.PerspectiveCamera(), scene = new THREE.Scene();
-  const def = { id: 'x', name: 'X', heading: 0.3, origin: AT, base: 'terrain', anchored, instances, footprint: [[0, 0]], bounds: { min: [-10, 0, -10], max: [90, 12, 10] }, collision: [], lights: [], lods: [{ url: 'l0', dist: 1500 }, { url: 'l1', dist: 99999 }] };
+async function world({ shadows, anchored = false, instances = null, far = false }) {   // far: a third LOD, drawn by the far batch, that waits from the start
+  let level = 1, ground = () => 10, hold = far; const gate = [], cam = new THREE.PerspectiveCamera(), scene = new THREE.Scene();
+  const def = { id: 'x', name: 'X', heading: 0.3, origin: AT, base: 'terrain', anchored, instances, footprint: [[0, 0]], bounds: { min: [-10, 0, -10], max: [90, 12, 10] }, collision: [], lights: [], lods: far ? [{ url: 'l0', dist: 1500 }, { url: 'l1', dist: 3000 }, { url: 'l2', dist: 99999 }] : [{ url: 'l0', dist: 1500 }, { url: 'l1', dist: 99999 }] };
   const lm = await createLandmarks({
     scene, focus: { x: 0, z: 0 }, quality: { id: shadows ? 'high' : 'low', shadows, landmarkLodScale: 1 },
-    renderer: { isWebGLRenderer: true, shadowMap: { enabled: true, render() {} }, domElement: { height: 900 }, extensions: { has: () => false } },
+    renderer: { isWebGLRenderer: true, shadowMap: { enabled: true, render() {} }, domElement: { height: 900 }, capabilities: {}, extensions: { has: () => far } },
     terrain: { getHeight: (x, z) => ground(x, z), isWater: () => false, levelAt: () => level },
-    loader: { loadJSON: async () => structuredClone({ landmarks: [def] }), loadGLTF: async () => ({ scene: model(anchored) }) },
+    loader: { loadJSON: async () => structuredClone({ landmarks: [def] }), loadGLTF: async (url) => ({ scene: model(anchored, url === 'l2') }) },
     precompile: (o) => (hold ? new Promise((r) => gate.push(() => r(o))) : Promise.resolve(o)),
   });
   scene.add(lm.object);
@@ -78,5 +78,14 @@ const HIGH = { id: 'high', shadows: true, landmarkLodScale: 1 }, LOW = { ...HIGH
   v.hold(); await v.fly(NEAR); v.lm.setQuality(LOW); await v.release(); await v.fly(NEAR);
   const q = v.parts();
   check('turned off while it waited: neither', !(q.proxy && q.proxy.castShadow) && q.src.every((m) => !m.castShadow && !m.receiveShadow));
+}
+{
+  const w = await world({ shadows: true, anchored: true, far: true }); await w.fly(MID);
+  const waits = !w.item.lods[2] && !!w.item.pending[2];
+  w.finer((x) => (x > AT.x + 20 ? 16 : 10)); await w.fly(MID, 8); await w.release(); await w.fly(MID);
+  let batch = null; w.lm.object.traverse((m) => { if (m.isBatchedMesh) batch = m; });
+  const P = batch?.geometry.attributes.position, M = new THREE.Matrix4(), v = new THREE.Vector3(), tops = new Set();
+  if (batch) { batch.getMatrixAt(0, M); const r = batch.getGeometryRangeAt(0); for (let i = r.vertexStart; i < r.vertexStart + r.vertexCount; i++) tops.add(Math.round(v.fromBufferAttribute(P, i).applyMatrix4(M).y)); }
+  check('far LOD that waited: the far batch draws it at the new heights', waits && [...tops].sort((a, b) => a - b).join(' ') === '8 14 18 24', [...tops].sort((a, b) => a - b).join(' '));
 }
 process.exit(failed ? 1 : 0);
