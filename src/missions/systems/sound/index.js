@@ -51,8 +51,9 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   const rwr = createRwr(player), sirens = createSirens(player, { phone }), mask = createMask(player, Math.random, phone ? 2 : 3);
   const ticks = { 'lock-hold': createTicks(player, 'beep'), 'lock-held': createTicks(player, 'rasp'), scan: createTicks(player, 'tick', 0.62, 0.3), 'too-close': createTicks(player, 'low', 0.55, 0.55) };
   const warned = new Set(), here = { x: 0, y: 0, z: 0 };
-  const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, still: false };
+  const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, lock: 0, still: false };
   const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
+  const locks = [0, 0];                       // how far the one on us is, how far ours
   let over = false, ms = 0;
   let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;
 
@@ -77,7 +78,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   function stopThreats() {
     rwr.track(0); player.loop('rwr-search', 0);
     for (const k in ticks) ticks[k].reset();
-    locked = held = aiming = 0;
+    locked = held = aiming = locks[0] = locks[1] = 0;
   }
   function silence(h) {
     const a = audio && audio.hush; if (!a) return;
@@ -109,7 +110,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
     loop(id, k, o) {
       k = Math.min(1, Math.max(0, Number(k) || 0));
       if (id === 'rwr-track') { rwr.track(k); locked = k > 0 ? 0.45 : 0; }
-      else if (ticks[id]) { ticks[id].set(k); if (id === 'lock-held') held = k > 0 ? 0.5 + 0.4 * k : 0; else if (id === 'lock-hold') aiming = k > 0 ? 0.3 : 0; }
+      else if (ticks[id]) { ticks[id].set(k); if (id === 'lock-held') { held = k > 0 ? 0.5 + 0.4 * k : 0; locks[0] = k; } else if (id === 'lock-hold') { aiming = k > 0 ? 0.3 : 0; locks[1] = k; } }
       else if (id === 'alarm-siren') sirens.alarm(k, mast(o));
       else if (id === 'breath') own = k;
       else if (SOUNDS[id] && SOUNDS[id].loop) {
@@ -133,7 +134,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
       }
       if (radio) {
         const t = performance.now(), real = dt > 0 ? dt : over ? Math.min(0.1, Math.max(0, (t - ms) / 1000)) : 0; ms = t;      // (behind the result card the last words are still said)
-        if (real > 0) { heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.still = hushTo > 0.5; radio.step(real, heard); }
+        if (real > 0) { heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.lock = Math.max(locks[0], locks[1]); heard.still = hushTo > 0.5; radio.step(real, heard); }
       }
       player.frame(dt, camera, f, cockpit, env.sys.air && env.sys.air.crafts);
     },

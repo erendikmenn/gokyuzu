@@ -111,7 +111,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       clock += dt; idle += dt; gap -= dt;
       if (cur) {
         cur.left -= dt; cur.pageLeft -= dt;
-        if (voice && cur.heard) voice.under(o.alarm ? 0.22 : o.tone > 0 ? 0.5 : 1);
+        if (voice && cur.heard) voice.under(o.alarm ? 0.22 : o.tone > 0 || o.lock > 0.4 ? 0.5 : 1);             // (a lock that is nearly there is heard over him, his own or the one on him)
         if (cur.left <= 0) end(false);
         else {
           if (cur.pageLeft <= 0 && cur.page < cur.pages.length) write();

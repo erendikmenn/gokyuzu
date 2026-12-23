@@ -91,7 +91,7 @@ async function render(id, name) {
     const step = 1 / 60, segs = {}; let cpu = 0, calls = 0;
     // a flight with the missions' own sounds: their system as the mission runtime makes it (src/missions/systems/sound/index.js)
     let sys = null; const M = sc.mission, sample = { roll: 0 }, rig = { view: 'exterior' }, env = { sys: {}, cat: spec.category, groundAt: () => 0 };
-    if (M && only !== 'game') { sys = (await import('/src/missions/systems/sound/index.js')).create({ mission: M, env, state: { cameraRig: rig }, camera, audio, touch: phone, flight: () => sc.flight }); await sys.prepare(); sys.reset({ x: 0, z: 0, heading: 0 }); }
+    if (M && only !== 'game') { sys = (await import('/src/missions/systems/sound/index.js')).create({ mission: M, env, state: { cameraRig: rig }, camera, audio, touch: phone, flight: () => sc.flight, voiced: sc.voiced }); await sys.prepare(); sys.reset({ x: 0, z: 0, heading: 0 }); }
     if (M) sc.sound = sys || { play() {}, loop() {}, quiet() {} };
     const flight = sc.flight, frame = async (t) => {
       const o = sc.at(t, step, camera, audio) || {};
