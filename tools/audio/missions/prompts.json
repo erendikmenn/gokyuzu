@@ -1,0 +1,164 @@
+{
+  "_": "ElevenLabs sound effects used as raw material for the mission sounds (tools/audio/missions/build.py cuts, cleans and levels them). name: [seconds, loop, prompt influence, number of takes, prompt]. No names, no project details.",
+  "mask_calm": [
+    14,
+    false,
+    0.7,
+    2,
+    "Very close recording from inside a military jet pilot's rubber oxygen mask: slow calm breathing, a hissing breath in through the hose and demand regulator, a soft valve click, a longer muffled breath out through the exhale valve, pause. Regular, dry, no voice, no music, no beeps, no engine."
+  ],
+  "mask_work": [
+    14,
+    false,
+    0.7,
+    2,
+    "Very close recording from inside a military jet pilot's rubber oxygen mask: fast heavy breathing after hard physical effort, strong hissing breaths in through the hose, valve clicks, forceful breaths out. Dry, no voice, no groaning, no music, no engine."
+  ],
+  "mask_strain": [
+    14,
+    false,
+    0.7,
+    2,
+    "Inside an oxygen mask: a person holds the breath under great strain for three seconds of silence, then in half a second blows the air out sharply and gasps in a quick full breath through the valve, then holds again; repeated four times. Dry, no voice, no groan, no words, no music."
+  ],
+  "forest_fire": [
+    12,
+    true,
+    0.6,
+    2,
+    "Large forest fire heard from close by: deep roaring flames pulsing in the wind, dense crackling of burning pine, resin popping, now and then a branch snapping. No voices, no music, no sirens."
+  ],
+  "water_fill": [
+    10,
+    true,
+    0.6,
+    2,
+    "Inside a helicopter cabin: a powerful submersible electric pump pushes water through a wide hose into a big metal tank under the floor, rushing gurgling water with a steady motor hum. No voices, no music, no rotor."
+  ],
+  "water_drop": [
+    6,
+    false,
+    0.6,
+    2,
+    "Four tons of water released at once from a tank under a helicopter: metal doors bang open, a huge rushing torrent of falling water for three seconds, then heavy spray thinning out. No voices, no music."
+  ],
+  "steam": [
+    5,
+    false,
+    0.6,
+    1,
+    "A great mass of water lands on a burning forest: a loud splash through branches, then an enormous hiss of steam fading out. No voices, no music."
+  ],
+  "hoist": [
+    8,
+    true,
+    0.6,
+    2,
+    "Electric rescue winch mounted at an open helicopter door: a steady electric motor and gearbox whine while a steel cable winds onto the drum with small regular ticks. No voices, no music, no rotor."
+  ],
+  "sea": [
+    12,
+    true,
+    0.6,
+    1,
+    "Open sea on a breezy day from a few metres above the water: small waves slapping and hissing foam, wind-blown spray. No gulls, no boat, no voices, no music."
+  ],
+  "peak_wind": [
+    12,
+    true,
+    0.6,
+    2,
+    "Strong cold wind on a bare rocky mountain summit: deep gusts rising and falling, air whistling low around rocks, dry snow grains hissing. No voices, no music."
+  ],
+  "missile_away": [
+    4,
+    false,
+    0.7,
+    3,
+    "An air-to-air missile leaves the rail under a fighter jet's wing: a hard metallic crack, instantly a tearing roar of the rocket motor right beside you that rushes away forward and fades within two seconds. No voices, no music."
+  ],
+  "missile_pass": [
+    3,
+    false,
+    0.7,
+    2,
+    "A supersonic missile tears past very close: a sharp double crack followed by a short ripping whoosh falling quickly in pitch. No explosion, no voices, no music."
+  ],
+  "air_blast": [
+    6,
+    false,
+    0.6,
+    2,
+    "A missile warhead explodes in the open air several hundred metres away: a hard thump, then a dull boom rolling away over open country. No debris, no voices, no music."
+  ],
+  "bell": [
+    6,
+    false,
+    0.6,
+    1,
+    "A big electric alarm bell on the wall of a concrete aircraft hangar rings without a break, bright fast hammering, long concrete echo. No voices, no music, no siren."
+  ],
+  "gas_mask": [
+    12,
+    false,
+    0.8,
+    2,
+    "Man breathing calmly through a gas mask, close up, steady inhale and exhale, one breath every four seconds, dry, no voice"
+  ],
+  "gas_mask_heavy": [
+    12,
+    false,
+    0.8,
+    2,
+    "Heavy fast breathing through a gas mask after sprinting, close up, one breath every two seconds, dry, no voice"
+  ],
+  "regulator": [
+    12,
+    false,
+    0.8,
+    1,
+    "Demand regulator breathing: short hiss of air on inhale, click of the valve, soft exhale, one breath every three seconds, close up, dry"
+  ],
+  "steps_snow": [
+    8,
+    true,
+    0.7,
+    1,
+    "Four people walk quickly through deep crisp snow in heavy boots, close by, many overlapping crunching footsteps, uneven rhythm, outdoors. No voices, no music, no wind."
+  ],
+  "steps_dirt": [
+    7,
+    true,
+    0.7,
+    1,
+    "One person in heavy leather boots runs over dry hard earth with small stones, steady fast footsteps, equipment on the belt jingling slightly, outdoors. No voice, no breathing, no music."
+  ],
+  "canopy_flap": [
+    8,
+    true,
+    0.7,
+    1,
+    "A large sheet of thin nylon parachute fabric lying on the ground flaps and flutters fast in strong gusty wind, close up, light crisp cloth rippling. No voices, no music, no ropes creaking."
+  ],
+  "stretcher": [
+    4,
+    false,
+    0.7,
+    1,
+    "A loaded metal rescue stretcher is pushed onto the floor rails of a helicopter cabin: a short metallic slide, then two solid latches click shut one after the other. No voices, no music, no rotor."
+  ],
+  "tree_ignite": [
+    4,
+    false,
+    0.7,
+    1,
+    "A whole dry pine tree bursts into flames at once: a deep soft whoomph, then fierce crackling flames rushing upwards for two seconds. No voices, no music, no explosion."
+  ],
+  "ship_horn": [
+    6,
+    false,
+    0.7,
+    1,
+    "One long deep steam whistle blast of an old small steamship heard across the water from a distance, steady low chord with a breathy steam onset, three seconds, then the echo dies away over the bay. No voices, no music, no gulls."
+  ]
+}
