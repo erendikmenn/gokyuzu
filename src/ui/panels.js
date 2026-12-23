@@ -189,16 +189,16 @@ html.gk-touch .gkp-more summary { padding: 10px 0; }
 
 function inject() { injectCSS('base', BASE_CSS); injectCSS('panels', CSS); }
 
-// Key capture while a modal is open: Esc closes, nothing reaches the game input (default actions such as slider
-// arrows / button activation still work because stopPropagation does not cancel them).
+// Key capture while a modal is open: Esc closes, no press reaches the game input (default actions such as slider
+// arrows / button activation still work because stopPropagation does not cancel them). A release goes through: a key held
+// when the modal opened and let go in it stayed held for the game (the stick, until it was pressed again).
 function modalKeys(onEsc) {
   const h = (e) => {
     e.stopPropagation();
-    if (e.type === 'keydown' && (e.code === 'Escape' || e.key === 'Escape')) { e.preventDefault(); onEsc(); }
+    if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); onEsc(); }
   };
   window.addEventListener('keydown', h, true);
-  window.addEventListener('keyup', h, true);
-  return () => { window.removeEventListener('keydown', h, true); window.removeEventListener('keyup', h, true); };
+  return () => window.removeEventListener('keydown', h, true);
 }
 
 function modal(container, title, sub) {

@@ -450,7 +450,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
         const b = el('button', null, seg, label);
         b.type = 'button';
         b.setAttribute('aria-pressed', String(sd === side));
-        b.addEventListener('click', (e) => { e.stopPropagation(); if (sd !== side) onSide(sd); });
+        b.addEventListener('click', (e) => { e.stopPropagation(); if (e.detail) b.blur(); if (sd !== side) onSide(sd); });   // (with the mouse: Enter stays "start")
       }
     }
     if (side === 'as') el('small', 'gkmm-asn', lb, 'Destekli uçuş listesi · elle uçarak ana listeye girebilirsin');
@@ -599,6 +599,9 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     if (!panel) return;
     e.stopPropagation();
     if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Enter starts the selected mission, except on a button of its own (back, "Destekli", a retry …): that one is pressed
+    const own = e.target?.closest?.('button, a[href], input, select');
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && own && panel.contains(own) && !own.matches('.gkmm-card, .gkmm-day, .gkmm-spc')) return;
     const ids = ['daily', 'weekly', ...(dlBtn ? ['dland'] : []), ...MISSIONS.map((m) => m.id)];
     const i = ids.indexOf(sel);
     if (e.code === 'Escape') { e.preventDefault(); if (panel.classList.contains('detail')) panel.classList.remove('detail'); else closePanel(); }

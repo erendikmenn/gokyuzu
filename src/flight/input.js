@@ -193,11 +193,12 @@ export function createInput(target = globalThis.window) {
   function onKeyUp(e) {
     const code = pressedAs.get(e.code) || logicalCode(e);
     pressedAs.delete(e.code);
-    down.delete(code);
+    const held = down.delete(code);
     if (code === 'Space') spaceFlare = false;
     // macOS does not send keyup for keys released while Cmd is held
     if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseAll();   // (Cmd + Space: the flare key too)
-    if (HANDLED.has(code)) e.preventDefault();
+    // (only of a press that was the game's: a button of an open panel is pressed when Space is let go)
+    if (held && HANDLED.has(code)) e.preventDefault();
     if (ACTION_KEYS[code] === 'speedbrake') releaseSpeedbrake(false);
   }
   function releaseSpeedbrake(interrupted) {
