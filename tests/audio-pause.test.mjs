@@ -89,6 +89,12 @@ check('a context created while a card holds the flight starts silent (duck 0)', 
   check('… and the parachute is still out after it', flutter() > 0, flutter());
   c.setPaused(true); f.resets++; await new Promise((r) => setTimeout(r, 700)); c.setPaused(false); run(1);
   check('a restart behind the pause screen folds it', flutter() === 0, flutter());
+  // what a mission holds back (src/missions/systems/sound/): the warnings' level, one layer, and only for as long as it says so
+  const alert = () => c.debug().gains.alert, layer = (id) => (c.debug().layers.find((l) => l.id === id) || {}).g;
+  const before = [alert(), layer('breath')]; c.hush.alerts = 0.25; c.hush.layers.breath = 0; run(0.2); const held = [alert(), layer('breath')];
+  c.hush.alerts = 1; delete c.hush.layers.breath; run(0.2);
+  check('a mission turns the warnings down and the mask\'s layer off, and gives both back', before[1] > 0 && Math.abs(held[0] - before[0] / 4) < 2e-3 && held[1] === 0 && alert() === before[0] && layer('breath') === before[1], JSON.stringify([before, held]));
+  check('a sound for players made elsewhere: null when it is not there, never an error', (await c.buffer('no/such')) === null);
 }
 
 let failed = 0;
