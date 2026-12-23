@@ -139,6 +139,7 @@ endorse this project, and the emblems and paint schemes stay the property of the
 - Panter nose (73-1023): [RAF Fairford hosts Royal International Air Tattoo 2024 (8543012)](<https://commons.wikimedia.org/wiki/File:RAF_Fairford_hosts_Royal_International_Air_Tattoo_2024_(8543012).jpg>), U.S. Air Force, Tech. Sgt. Jessica Avallone, public domain.
 - Panter tank lettering (73-1023): [Phantom (53877372465)](<https://commons.wikimedia.org/wiki/File:Phantom_(53877372465).jpg>), Airwolfhound, CC BY-SA 2.0.
 - NATO 70 tank lettering (77-0288): the photograph of the NATO 70 fin above; the small Spook on it: [McDonnell Douglas F-4 Phantom II - Turkish Air Force - 77-0288 (48362650077)](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4_Phantom_II_-_Turkish_Air_Force_-_77-0288_(48362650077).jpg>), Steve Lynes, CC BY 2.0.
+- Panel lines and doors of the whole skin, traced by hand from a drawing: [McDonnell Douglas F-4E Phantom II 3-view](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II_3-view.svg>), Kaboldy, CC BY-SA 3.0.
 
 Kamuflaj (67-0273): the outlines of the camouflage patches on the left side were picked by hand, point by point, on
 [McDonnell Douglas F-4E Phantom II, Turkey - Air Force JP6757861](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II,_Turkey_-_Air_Force_JP6757861.jpg>), Aldo Bidini, GFDL 1.2. No pixel of it is in the game.
@@ -154,6 +155,13 @@ Looked at and measured only:
   - [Estonian Aviation Museum, cockpit of an F-4C, cube map](<https://commons.wikimedia.org/wiki/File:Eesti_Lennundusmuuseum._H%C3%A4vitaja_F-4C_Phantom_II_kabiin_(cubemap).jpg>), Lauri Veerde, CC BY-SA 4.0.
   - McDonnell Douglas F-4D, National Museum of the U.S. Air Force, Valder137, CC BY 2.0: [front panel](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_FrontPanel_Wide_light_Cold_War_NMUSAF_26Sep09_(14599541992).jpg>), [left side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_LeftPanel_tall_Cold_War_NMUSAF_26Sep09_(14413750987).jpg>), [right side](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_Cockpit_RightPanel_tall_Cold_War_NMUSAF_26Sep09_(14598206834).jpg>), [into the cockpit](<https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4D_Phantom_II_IntoCockpit_Cold_War_NMUSAF_26Sep09_(14413563328).jpg>).
   - F-4E 2020 front and rear cockpit, Cem Doğut, all rights reserved: looked at only, not kept in the repository.
+
+The UH-60's Turkish Land Forces camouflage (`assets/aircraft/uh60/uh60_livery_kkk.glb`) is an unofficial fan depiction under the
+same terms and is **not** in the asset pack. The edges of its colour patches were traced in the two photographs below and laid on
+the model; that outline is under the same CC BY-SA licence. No photograph's pixels are in it.
+
+- [Sikorsky S-70 BlackHawk TurkishArmy Teknofest2021 (2)](<https://commons.wikimedia.org/wiki/File:Sikorsky_S-70_BlackHawk_TurkishArmy_Teknofest2021_(2).jpg>), CeeGee, CC BY-SA 4.0.
+- [Sikorsky S-70 BlackHawk TurkishArmy Teknofest2021 (3)](<https://commons.wikimedia.org/wiki/File:Sikorsky_S-70_BlackHawk_TurkishArmy_Teknofest2021_(3).jpg>), CeeGee, CC BY-SA 4.0.
 
 Reference photographs (looked at and measured; none of them is copied into the game, the repository or the pack), from
 Wikimedia Commons unless a line says otherwise:
