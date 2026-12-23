@@ -337,7 +337,7 @@ export async function createAirports(ctx) {
     /** Force the light/day factor (0 = night … 1 = day); null returns to automatic (sun elevation). */
     setDaylight(v) { state.dayOverride = v; },
     update(dt, camera) {
-      if (!state.started && ctx.playable !== false) { state.started = true; resolveStart(); }   // after the first playable frame
+      if (!state.started && (ctx.playable !== false || ctx.early)) { state.started = true; resolveStart(); }   // after the first playable frame, or while the start waits for the programs (index.js setEarly)
       state.time += dt;
       state.sunCheck -= dt;
       if (state.sunCheck <= 0) { state.sun = findSun(); state.sunCheck = state.sun ? 20 : 2; }

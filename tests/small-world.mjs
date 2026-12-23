@@ -81,10 +81,10 @@ export function terrainFiles() {
 }
 export function tileHeights() { const b = new ArrayBuffer(TILE); new Float32Array(b, 0, 2).set([50, 0.01]); return b; }
 export const quality = (id, imageryMaxLevel, extra = {}) => ({ id, terrainError: 1, imageryMaxLevel, maxImageryTiles: 520, water: 'high', anisotropy: 8, deviceClass: 'desktop', ...extra });
-export async function makeTerrain(q) {
+export async function makeTerrain(q, ctx = { playable: true }) {
   const { createTerrain } = await import('../src/world-sf/terrain.js');
   const renderer = { capabilities: { getMaxAnisotropy: () => 8 }, initTexture() {}, domElement: { clientHeight: 900 }, getContext: () => ({}), extensions: { has: () => false } };
-  const t = await createTerrain({ quality: q, renderer, focus: { x: 0, z: 0 }, playable: true, region: {}, runways: { airports: [] }, landmarks: { landmarks: [] }, packs: {}, loader: {} });
+  const t = await createTerrain(Object.assign(ctx, { quality: q, renderer, focus: { x: 0, z: 0 }, region: {}, runways: { airports: [] }, landmarks: { landmarks: [] }, packs: {}, loader: {} }));
   await t.ready;
   return t;
 }

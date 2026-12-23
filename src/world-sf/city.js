@@ -836,7 +836,7 @@ export async function createCity(ctx, options = {}) {
     // the rest (farther tiles, tree tiles) starts after the first playable frame, so it doesn't compete with the other
     // layers / the aircraft for bandwidth before it
   })();
-  let started = false;
+  let started = false, flying = false;   // (streaming beyond the start's surroundings; the first playable frame has been shown)
   // mobile hook (docs/errors/audit.md #1): on phones / tablets the post-ready burst is staggered — tile uploads at most
   // one per two frames and no trees for the first STAGGER_S seconds of flight (iOS kills the page for memory otherwise)
   const STAGGER_S = 10;
@@ -883,12 +883,13 @@ export async function createCity(ctx, options = {}) {
     },
     update(dt, camera) {
       const playable = ctx.playable !== false;   // (world index.js: after the first playable frame)
-      if (!started && playable) {
-        started = true; preloadRadius = Infinity;
+      if (!started && (playable || ctx.early)) { started = true; preloadRadius = Infinity; }
+      if (!flying && playable) {
+        flying = true;
         if (treesLater) loadTrees();
         if (shadowPrewarm) { shadowPrewarm.removeFromParent(); shadowPrewarm.dispose(); shadowPrewarm = null; }   // (geometry only: the material and its programs stay)
       }
-      if (started) { flightT += dt; frameN++; }
+      if (flying) { flightT += dt; frameN++; }
       if (fullAtlas && flightT > atlasAt && (lastQuality || q0)?.id !== 'low') moreAtlas();
       if (!treesStarted && started && (!mobile || flightT >= STAGGER_S)) treesStarted = true;
       clock += dt;

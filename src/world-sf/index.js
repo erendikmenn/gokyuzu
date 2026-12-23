@@ -197,6 +197,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  or `delayS` seconds later (main.js: WebKit phones / tablets, see there). */
     setPlayable(delayS = 0) { if (delayS > 0) ctx.playableAt = performance.now() + delayS * 1000; else ctx.playable = true; },
     get playable() { return ctx.playable; },
+    /** The start only waits for the programs now (main.js prewarm; not on phones, tablets and slow lines): the network and the workers are
+     *  idle, so the far city, the buildings of the fields and the ground's detail pictures come in this time instead of in the first seconds
+     *  of the flight. Nothing waits for them: what is not there yet when the flight begins comes then, as before. */
+    setEarly() { ctx.early = true; },
     /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown. */
     warm: (obj) => (queue ? queue.warm(obj) : Promise.resolve()),
     update(dt, cam) {
