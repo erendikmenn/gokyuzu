@@ -7,7 +7,7 @@ and mirrored in blender/airports/materials.py.
 import os, json
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from airports_textures import field, speckles, blur, OUT
+from airports_textures import field, speckles, blur, wrapped, OUT
 
 rng = np.random.default_rng(7)
 N = 1024
@@ -31,13 +31,18 @@ def save(name, arr, q=88):
     print('wrote', name, os.path.getsize(p) // 1024, 'KB')
 
 
-def grime(n=N, amount=0.08, streaks=True):
-    """Weathering: low-freq blotches + vertical rain streaks (rows = down)."""
+def grime(n=N, amount=0.08, streaks=True, repeats=False):
+    """Weathering: low-freq blotches + vertical rain streaks (rows = down), stronger further down. repeats: for walls with
+    several tiles on top of each other, the streaks fade over the last eighth to where the next tile starts."""
     g = 0.6 * field(n, beta=2.2, fmin=1) + 0.4 * field(n, beta=1.2, fmin=6)
     out = amount * g
     if streaks:
         s = field(n, beta=1.4, fmin=2, aniso=(1.0, 12.0))
-        out += amount * 0.8 * np.clip(s, 0, None) * np.linspace(0.3, 1.0, n)[:, None]
+        down = np.linspace(0.3, 1.0, n)
+        if repeats:
+            t = np.clip((np.arange(n) + 0.5) / n * 8 - 7, 0, 1)
+            down += (0.3 - down) * t * t * (3 - 2 * t)
+        out += amount * 0.8 * np.clip(s, 0, None) * down[:, None]
     return out
 
 
@@ -238,10 +243,10 @@ def roofs():
 
 
 def military():
-    g = 0.62 + grime(amount=0.09) + 0.02 * field(N, beta=0.5, fmin=60) - 0.06 * blur(speckles(N, 50, 3, 14), 5)
-    # formwork joints
+    g = 0.62 + grime(amount=0.09, repeats=True) + 0.02 * field(N, beta=0.5, fmin=60) - 0.06 * wrapped(lambda a: blur(a, 5), speckles(N, 50, 3, 14), 32)
+    # formwork joints, the first one half at the bottom of the tile above
     for r in range(0, N, N // 4):
-        g[max(0, r - 1):r + 2, :] *= 0.9
+        g[np.arange(r - 1, r + 2) % N, :] *= 0.9
     save('fac_mil_concrete.jpg', rgb(g, (0.98, 0.97, 0.93)))
     img = Image.new('RGB', (N, N), (196, 180, 150))
     lit = Image.new('RGB', (N, N), (0, 0, 0))

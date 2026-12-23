@@ -54,6 +54,19 @@ def lamps(d):
     return not d['link'] and d['n'] >= 3
 
 
+def columns(d, o):
+    """(x, y, underside of the deck, ground, unit vector across) of every column, along the finest line."""
+    p = thin(d['p'], 16, 0.05)
+    E, out, run = edges(p, d['w']), [], 14.0
+    for i in range(1, len(p)):
+        run += math.dist(p[i - 1][:2], p[i][:2])
+        if run < 32 or p[i][2] - p[i][3] < 3.4 or i == len(p) - 1:
+            continue
+        run = 0
+        out.append((p[i][0] - o[0], -(p[i][1] - o[1]), p[i][2] - THICK, p[i][3], (E[i][0] / d['w'] * 2, E[i][1] / d['w'] * 2)))
+    return out
+
+
 def district(lid, decks, o):
     def build(lod):
         b = Build(lid, 'Otoyol', lod, {'paint': material(f'{lid}_paint', color=(1, 1, 1), rough=0.85),
@@ -83,22 +96,14 @@ def district(lid, decks, o):
                     for k in range(d['n'] + 1):
                         s, e = span * (2 * k / d['n'] - 1), 0.11 / d['w'] * 2
                         m.quad(at(i, s - e, 0.06), at(j, s - e, 0.06), at(j, s + e, 0.06), at(i, s + e, 0.06), col=LINE)
-            # columns
-            run, gap = 14.0, (32, 48, 96)[lod]
-            for i in range(1, len(p)):
-                run += math.dist(p[i - 1][:2], p[i][:2])
-                h = p[i][2] - p[i][3]
-                if run < gap or h < 3.4 or i == len(p) - 1:
-                    continue
-                run = 0
-                x, y, z = at(i, 0, -THICK)
-                u = (E[i][0] / d['w'] * 2, E[i][1] / d['w'] * 2)
+            # columns: the same places at every distance, far away every fifth, so that none jumps when the model changes
+            for x, y, z, foot, u in columns(d, o)[::5 if lod == 2 else 1]:
                 v = (-u[1], u[0])
                 n = 1 if d['w'] < 13 else 2 if d['w'] < 26 else 3
                 for k in range(n):
                     s = (k - (n - 1) / 2) * d['w'] * 0.55 / max(1, n - 1) if n > 1 else 0
-                    c = (x + u[0] * s, y + u[1] * s, (z + p[i][3] - 2) / 2)
-                    m.obox(c, (*u, 0), (*v, 0), (0, 0, 1), 1.0, 0.8, (z - p[i][3] + 2) / 2, faces='xXyY', col=CONC)
+                    c = (x + u[0] * s, y + u[1] * s, (z + foot - 2) / 2)
+                    m.obox(c, (*u, 0), (*v, 0), (0, 0, 1), 1.0, 0.8, (z - foot + 2) / 2, faces='xXyY', col=CONC)
                 if lod < 2:
                     m.obox((x, y, z - 0.7), (*u, 0), (*v, 0), (0, 0, 1), d['w'] * (0.42 if n > 1 else 0.36), 0.9, 0.7, faces='xXyYz', col=CONC)
         if meta:

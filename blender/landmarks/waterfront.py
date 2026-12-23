@@ -160,7 +160,8 @@ def region(rid, docks, boats, origin):
             if d < 1 or (lod == 2 and w < 1.6):
                 continue
             tone = (0.36, 0.34, 0.3) if w > 1.6 else (0.4, 0.38, 0.34)
-            mb.beam((x0 - ox, oz - z0, 0.2), (x1 - ox, oz - z1, 0.2), w, 0.8, col=tone, caps=lod == 0)
+            z = 0.2 if w > 1.6 else 0.15                                     # (the fingers end inside the walkway: two in one plane flicker)
+            mb.beam((x0 - ox, oz - z0, z), (x1 - ox, oz - z1, z), w, 0.8, col=tone, caps=lod == 0)
             if b.meta and w > 1.9 and d > 30:
                 for t in np.arange(12, d, 45):
                     b.meta.light((x0 + (x1 - x0) * t / d - ox, oz - z0 - (z1 - z0) * t / d, 2.6), '#ffd9a0', size=1.6, kind='lamp', intensity=0.7)

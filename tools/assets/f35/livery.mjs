@@ -154,7 +154,7 @@ const art = () => ({
     ${hatch(330,250,150,86)}${hatch(420,640,140,84)}${bolts([[60,110],[60,800]],26)}${bolts([[700,110],[700,800]],30)}`,
   stab:`${tape([[0,20],[800,20]],40,{tooth:9,step:26,both:false})}${tape([[0,576],[800,576]],44,{tooth:8,step:26,both:false})}${tape([[776,0],[776,600]],42,{tooth:8,step:28,both:false})}
     ${seam('M0 246H120L170 200H470L540 260H752M170 200V52M470 200V552M120 246V552')}${hatch(220,300,150,86)}${bolts([[20,62],[740,62]],26)}${bolts([[20,535],[740,535]],26)}${text(500,420,20,'NO STEP')}`,
-  serial:text(30,54,50,'GÖKYÜZÜ','#4b5157','letter-spacing="9"')+text(400,54,50,'AYAZ 035','#4b5157','letter-spacing="9"'),
+  serial:text(130,54,50,'İRTİFA','#4b5157','letter-spacing="9"')+text(400,54,50,'AYAZ 035','#4b5157','letter-spacing="9"'),
   badge:`${ink(`<g transform="translate(150 224)">${star(118,'#aebfc8')}</g>`)}${text(300,214,196,'GK','#a3a9ad','letter-spacing="8"')}${text(306,330,84,'AYAZ','#a3a9ad','letter-spacing="10"')}${text(306,420,74,'035','#a3a9ad','letter-spacing="12"')}`,
   seat:warning('#b23a34','EJECTION','SEAT'), intake:warning('#b23a34','JET','INTAKE'),
   rescue:ink(`<path d="M12 62H210V30L318 76L210 122V90H12Z" fill="#c9a640" stroke="#3a3f45" stroke-width="4"/>`)+text(24,86,30,'RESCUE','#23272c','letter-spacing="3"'),
