@@ -200,6 +200,9 @@ Wikimedia Commons unless a line says otherwise:
   - [CF-5 Freedom Fighter gate guardian (underside)](<https://commons.wikimedia.org/wiki/File:CF-5_Freedom_Fighter_gate_guardian_(underside).jpg>), Robert Taylor, CC BY 2.0.
   - [Northrop NF-5A Freedom Fighter at the Museum of Aviation in Košice 01–06](<https://commons.wikimedia.org/wiki/File:Northrop_NF-5A_Freedom_Fighter_at_the_Museum_of_Aviation_in_Ko%C5%A1ice_01.jpg>), ZemplinTemplar, CC BY-SA 4.0.
   - [Canadair NF-5A 2007 and 2012, André Gerwing Collection](<https://commons.wikimedia.org/wiki/File:Canadair_NF-5A_2012-09-15_Andre_Gerwing_Collection_ID_013291.jpg>), André Gerwing, CC BY-SA 4.0.
+- NF-5A cockpit (layout, frame, side walls, fittings; measured only, the CF-5 is the same Canadair-built cockpit):
+  - [CF-5 cockpit CFB Borden 1](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_1.jpg>), [2](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_2.jpg>) and [3](<https://commons.wikimedia.org/wiki/File:CF-5_cockpit_CFB_Borden_3.jpg>), Balcer, CC BY 2.5.
+  - [Northrop F-5A(G) Freedom Fighter flight deck](<https://commons.wikimedia.org/wiki/File:Northrop_F-5A(G)_Freedom_Fighter_flight_deck.jpg>), Gulosten, CC BY-SA 4.0.
 - F-16C SoloTürk:
   - [Solo Turk F16 Underside](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>), Melih Uçar, CC0.
   - [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657)](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>), Bernardo Fernandez copado, CC BY 2.0.
