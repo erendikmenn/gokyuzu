@@ -500,7 +500,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const fill = el('div', 'gkx-fill', track);
   const marks = el('div', null, thr);
   const handle = el('div', 'gkx-thr-h', thr, '0');
-  const sl = { pid: null, y0: 0, p0: 0, off: 0, H: 200, top: 0, pos: 0, gateAt: -1e9, stowAt: -1e9, last: 0 };
+  const sl = { pid: null, y0: 0, p0: 0, off: 0, H: 200, top: 0, pos: 0, gateAt: -1e9, stowed: false, last: 0 };
   // lever ↔ track position (0 = bottom … 1 = top)
   function posOf(lever, rev) {
     const c = flightRef.cat;
@@ -541,7 +541,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     e.preventDefault(); e.stopPropagation();
     sl.pid = e.pointerId;
     try { thr.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
-    sl.y0 = e.clientY; sl.p0 = posOf(input.state.throttle, revCmd()); sl.off = 0; sl.gateAt = sl.stowAt = -1e9;   // a fresh touch is not latched
+    sl.y0 = e.clientY; sl.p0 = posOf(input.state.throttle, revCmd()); sl.off = 0; sl.gateAt = -1e9; sl.stowed = false;   // a fresh touch is not latched
     sl.last = sl.p0;
     thr.classList.add('live');
   });
@@ -553,7 +553,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     // the lever moved without the finger since the last move (assisted flight's take-off power or lift-off collective,
     // the lever sync after a reset or an autopilot disconnect): the drag goes on from there. Writing the finger's
     // position again undid them while the thumb rested on the slider (A320: 0.9 → 0.27, no take-off roll; UH-60: no lift-off)
-    if (Math.abs(cur - sl.last) > 1e-4) sl.off += cur - sl.last;
+    if (Math.abs(cur - sl.last) > 1e-4) { sl.off += cur - sl.last; sl.stowed = false; }
     let p = raw + sl.off;
     const EPS = 1e-4, now = performance.now();
     // stop at a gate: the handle stays there and the finger's extra travel so far is discarded; a swipe that arrives
@@ -587,8 +587,8 @@ function createControls(hudRoot, { input, hud, getState }) {
         input.setTouchLever(0);
         input.trigger('reverser');
         vib(15);
-        p = hold(REV_ZONE); sl.stowAt = now;
-      } else if (!rev && p > REV_ZONE && now - sl.stowAt < GATE_HOLD_MS) { sl.off = REV_ZONE - raw; p = REV_ZONE; }   // the swipe that stowed them ends at IDLE: power is a second push
+        p = hold(REV_ZONE); sl.stowed = true;
+      } else if (!rev && p > REV_ZONE && sl.stowed) { sl.off = REV_ZONE - raw; p = REV_ZONE; }   // the finger that stowed them stays at IDLE, however slow it is: power is a new touch
     }
     setLeverFromPos(p);
     sl.last = posOf(input.state.throttle, revCmd());

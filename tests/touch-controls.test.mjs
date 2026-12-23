@@ -141,8 +141,13 @@ function open(ac, { W = 844, H = 390, safe = [0, 0, 0, 0], smoke = false, flares
   clock += 500; drag(-0.1); say(`a second pull: reversers (${g.fired})`, g.f.reverserCmd && g.fired.filter((a) => a === 'reverser').length === 1);
   drag(-0.2); say(`deeper: more of it (${lev()})`, lev() > 0.9 && g.$('.gkx-thr-h').textContent === 'REV');
   drag(0.6, 5, 12); say('forward: stowed, at IDLE, not thrown to power', !g.f.reverserCmd && lev() === 0 && g.fired.filter((a) => a === 'reverser').length === 2);
-  clock += 500; drag(0.42); say(`then power again (${lev()})`, near(lev(), 0.5, 0.02)); g.up(window, 1);
-  g.f.onGround = false; clock += 500; grab(); drag(-1.5); clock += 500; drag(-1); say('in the air no reversers', !g.f.reverserCmd && lev() === 0 && g.fired.filter((a) => a === 'reverser').length === 2);
+  clock += 500; drag(0.42); say(`the same finger later: still IDLE (${lev()})`, lev() === 0 && !g.f.reverserCmd);
+  g.input.setTouchLever(0.6); g.frame(); drag(0.0375); say(`a new start under the resting finger: the lever stays with it (${lev()})`, lev() > 0.6 && lev() < 0.68); g.input.setTouchLever(0); g.frame();
+  g.up(window, 1); grab(); drag(0.42); say(`a new touch: power again (${lev()})`, near(lev(), 0.5, 0.02)); g.up(window, 1);
+  for (const ms of [2, 10, 40, 80]) {   // (0.04 to 1.6 s for the swipe)
+    clock += 1000; g.input.setTouchLever(0); g.frame(); grab(); drag(-0.05); clock += 500; drag(-0.3); const on = g.f.reverserCmd; drag(0.6, ms); say(`stowed in ${ms * 20 / 1000} s: IDLE (${lev()})`, on && !g.f.reverserCmd && lev() === 0); g.up(window, 1);
+  }
+  g.f.onGround = false; clock += 500; grab(); drag(-1.5); clock += 500; drag(-1); say('in the air no reversers', !g.f.reverserCmd && lev() === 0 && g.fired.filter((a) => a === 'reverser').length === 10);
 
   g = open('uh60'); g.input.setTouchLever(0.3); g.frame(); grab(); drag(0.25); say(`the collective: 1 to 1 (${lev()})`, near(lev(), 0.55, 1e-6) && g.$('.gkx-thr-t').textContent === 'KOLEKTİF');
   drag(3); say('to its end', lev() === 1); drag(-4); say('and down', lev() === 0); g.up(window, 1);
