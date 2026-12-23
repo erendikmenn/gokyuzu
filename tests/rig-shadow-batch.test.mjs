@@ -83,6 +83,8 @@ assert.ok(batches[0]._matricesTexture.version > written);
 // a part of a layer the view does not see, a part with another shape, a part handed on to another aircraft
 both((P) => { P.flap.layers.set(3); }); same('layer', scene, A.root, B.root, [wide]); both((P) => { P.flap.layers.set(0); });
 both((P) => { P.door.geometry = new THREE.SphereGeometry(0.4, 6, 5); }); same('another shape', scene, A.root, B.root, [wide], false);
+// a part whose vertices are written anew in flight (KAAN's nozzle flaps): its shadow follows
+for (let k = 1; k < 4; k++) { both((P) => { const p = P.rudder.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * 1.2 + 0.1); p.needsUpdate = true; }); same(`bent ${k}`, scene, A.root, B.root, [wide], false); }
 const A2 = new THREE.Group(), B2 = new THREE.Group(); A.root.add(A2); B.root.add(B2);   // (their own frame, outside the first batch's reach once re-parented)
 { const S = new THREE.Scene(), a = new THREE.Group(), b = new THREE.Group(); S.add(a, b); a.attach(A.parts.leg); b.attach(B.parts.leg);
   same('what is left', scene, A.root, B.root, [wide], false); same('what was handed on', S, a, b, [wide], false);

@@ -10,6 +10,7 @@ const FEW = 3;   // casters that are not worth a batch
 const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4();
 const EPS = 2e-6;   // (what the inversion of the aircraft's place leaves behind: not a movement)
 const built = new WeakMap();   // root → undo
+const versionOf = (g) => { const p = g.attributes.position; return p.isInterleavedBufferAttribute ? p.data.version : p.version; };
 
 /** Take the batches of `root` away and give the parts their own tests back (before others wrap those: rigShadowProxies in main.js). */
 export function unbatchRigCasters(root) { built.get(root)?.(); }
@@ -53,7 +54,7 @@ export function batchRigCasters(root, renderer = null) {
     const ids = new Map();
     for (const [g, copy] of geos) { ids.set(g, batch.addGeometry(copy)); copy.dispose(); }
     const at = parts.map((o) => { const i = batch.addInstance(ids.get(o.geometry)); batch.setMatrixAt(i, _m.multiplyMatrices(_inv, o.matrixWorld)); return i; });
-    const own = parts.map((o) => o.intersectsFrustum), was = parts.map((o) => Object.prototype.hasOwnProperty.call(o, 'intersectsFrustum')), shown = parts.map(() => false), geo = parts.map((o) => o.geometry);
+    const own = parts.map((o) => o.intersectsFrustum), was = parts.map((o) => Object.prototype.hasOwnProperty.call(o, 'intersectsFrustum')), shown = parts.map(() => false), geo = parts.map((o) => o.geometry), made = geo.map(versionOf);
     let seen = -1;
     // once per shadow pass: which parts are shown, and where they are
     const look = () => {
@@ -62,7 +63,7 @@ export function batchRigCasters(root, renderer = null) {
       _inv.copy(root.matrixWorld).invert();
       const T = batch._matricesTexture.image.data;
       for (let k = 0; k < parts.length; k++) {
-        shown[k] = parts[k].geometry === geo[k] ? shownUnder(root, parts[k], pass.camera) : null;   // (null: not this batch's any more)
+        shown[k] = parts[k].geometry === geo[k] && versionOf(geo[k]) === made[k] ? shownUnder(root, parts[k], pass.camera) : null;   // (null: not this batch's any more)
         if (!shown[k]) continue;
         const e = _m.multiplyMatrices(_inv, parts[k].matrixWorld).elements, o = at[k] * 16;
         for (let i = 0; i < 16; i++) if (Math.abs(T[o + i] - e[i]) > EPS * (1 + Math.abs(e[i]))) { batch.setMatrixAt(at[k], _m); break; }
@@ -75,7 +76,8 @@ export function batchRigCasters(root, renderer = null) {
       for (let k = 0; k < parts.length; k++) { const on = shown[k] === true && own[k].call(parts[k], frustum); batch.setVisibleAt(at[k], on); any ||= on; }
       return any;
     };
-    // (a part handed on to another rig, the stand-in's cockpit, or with another shape casts by its own rule again)
+    // (a part handed on to another rig, the stand-in's cockpit, or with another shape casts by its own rule again: so do KAAN's nozzle flaps, bent on
+    // the processor, from the first time they move)
     parts.forEach((o, k) => { o.intersectsFrustum = function (frustum) { if (pass.in) { look(); if (shown[k] !== null) return false; } return own[k].call(this, frustum); }; });
     undo.push(() => {
       parts.forEach((o, k) => { if (was[k]) o.intersectsFrustum = own[k]; else delete o.intersectsFrustum; });
