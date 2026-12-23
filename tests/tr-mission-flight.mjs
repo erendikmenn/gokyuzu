@@ -158,7 +158,7 @@ export function hold(f, inp, pitch, bank) {
  * line's height (with the assisted flight, 33°: it allows 35). A point may have a `kt` of its own, flown toward it. `lag` s: the hands follow late (a beginner), `weave` m: he sways about the line,
  * `drift` kt: he lets the speed wander. → steer(f, inp), .left m
  */
-export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null, up = 25, down = 15, lag = 0, weave = 0, drift = 0 } = {}) {
+export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null, up = 25, down = 15, lag = 0, weave = 0, drift = 0, hold = 0 } = {}) {
   let k = 0, pitch = 0, roll = 0, time = 0;
   const steer = (f, inp) => {
     const { x, z } = f.position, most = maxBank ?? (f.assist?.on ? 33 : 60); let t = 0;
@@ -170,10 +170,12 @@ export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null,
     }
     const a = P[k], b = P[k + 1], s = clamp(t, 0, 1);
     let rem = look, px = a.x + (b.x - a.x) * s, pz = a.z + (b.z - a.z) * s, py = a.y + (b.y - a.y) * s;
+    const ox = (px - x) * hold, oy = (py - f.altitude) * hold, oz = (pz - z) * hold;   // (`hold`: also back onto the line, by so much of what it is beside it)
     for (let j = k; rem > 0 && j < P.length - 1; j++) {
       const q = P[j + 1], d = Math.hypot(q.x - px, q.z - pz), m = Math.min(1, rem / (d || 1));
       px += (q.x - px) * m; pz += (q.z - pz) * m; py += (q.y - py) * m; rem -= d;
     }
+    px += ox; py += oy; pz += oz;
     if (weave) { const w = weave * Math.sin(time / 4), L = Math.hypot(b.x - a.x, b.z - a.z); px += -(b.z - a.z) / L * w; pz += (b.x - a.x) / L * w; py += weave * 0.3 * Math.sin(time / 3); }
     const ahead = Math.max(look, 300), v = Math.max(60, f.groundSpeed || f.ias);
     const vs = clamp((py - f.altitude) * v / ahead, -down, up), bank = clamp(wrap180(bearing(x, z, px, pz) - trackOf(f)) * 2.4, -most, most);
@@ -184,6 +186,16 @@ export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = null,
   };
   steer.k = 0;
   return steer;
+}
+
+/** A smooth way through the points (Catmull-Rom, a point every ~100 m): what a good pilot sees in a valley. */
+export function smoothWay(P) {
+  const out = [P[0]], at = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i - 1] || P[i], b = P[i], c = P[i + 1], d = P[i + 2] || c, n = Math.max(1, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / 100));
+    for (let k = 1; k <= n; k++) out.push({ x: at(a.x, b.x, c.x, d.x, k / n), y: at(a.y, b.y, c.y, d.y, k / n), z: at(a.z, b.z, c.z, d.z, k / n) });
+  }
+  return out;
 }
 
 /** From the brakes to 60 m: → true once airborne with the gear on its way up. `st`: an object kept between the calls. */
