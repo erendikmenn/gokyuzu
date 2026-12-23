@@ -965,6 +965,21 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Engine out, "İnişe geç" 40 and 60 s later: on a runway', late.every((r) => r.ok), say(late));
   const full = ['f16', 'f22', 'nf5', 'f4'].map((id) => at(id, 12000, 0, 0, 2130, { brake: 1 }));
   check('Engine out, full brakes after the touchdown: straight, and stops on the runway', full.every((r) => r.ok), say(full));
+  // stopped on the runway: not a word of a take-off with dead engines, the lever left alone, pushed, or pushed while it still rolls
+  const quiet = [['f16', 0], ['f16', 1], ['a320neo', 0], ['a320neo', 1], ['f16', 2]].map(([id, how]) => {
+    const r = at(id, 12000, 0, 0, 2130, how === 2 ? { stick: (st) => { if (F.onGround && F.groundSpeed < 60) st.throttle = Math.min(1, st.throttle + 0.02); } } : undefined), f = r.f, world = makeWorld('ist', 90), heard = new Set(), n = r.said.length;
+    for (let i = 0; i < 15 * 60; i++) { f.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: how ? Math.min(0.5, i / 300) : 0, brake: 0 }, world); if (f.assist.cue) heard.add(f.assist.cue); }
+    for (const k of r.said) if (k === 'takeoffPower') heard.add(k);
+    return { ok: r.ok && !heard.size && f.groundSpeed < 0.5, say: `${r.say}: ${[...heard].join(', ') || '-'}` };
+  });
+  check('Engine out, stopped on the runway: not a word of a take-off, whatever the lever does', quiet.every((r) => r.ok), quiet.map((r) => r.say).join('; '));
+  const heli = [false, true].map((dead) => {
+    const f = model('uh60'), world = makeWorld('ist', 90), heard = new Set(); f.reset({ x: 0, z: 0, heading: 0 }, world, {}); f.setAssist(true); f.on('assist', (i) => heard.add(i.type));
+    if (dead) f.failures.inject('engineAll', { restartable: false });
+    for (let i = 0; i < 8 * 60; i++) { f.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: i < 240 ? 0 : 0.2, brake: 0 }, world); if (f.assist.cue) heard.add(f.assist.cue); }
+    return heard;
+  });
+  check('… nor for the helicopter; with its engines both the word and the lift-off are there', !heli[1].has('lift') && !heli[1].has('takeoffPower') && heli[0].has('lift') && heli[0].has('takeoffPower'), heli.map((h) => [...h].join(', ') || '-').join(' / '));
   // no nose-wheel steering without hydraulics: the rudder alone has to keep it on the runway
   const roll = [at('nf5', 6000, 2500, -1.2, 2900), at('nf5', 6000, -2500, 1.2, 2900), at('nf5', 0, 4000, -2.2, 2900), at('nf5', 0, -4000, 2.2, 2900), at('f4', -3000, 4000, 2.4, 3700), at('f4', -3000, -4000, -2.4, 3700)];
   check('Engine out, the roll-out after a turn onto the final: stays on the runway', roll.every((r) => r.ok), say(roll));

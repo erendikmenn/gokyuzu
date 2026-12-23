@@ -232,6 +232,7 @@ export const FW_ASSIST = {
     r.fly(2, inp);
     r.requestApproach();
     r.fly(700, inp, (t, f, inp) => { inp.pitch = t > 30 && t < 31.5 ? -0.5 : 0; inp.roll = t > 45 && t < 46 ? 0.6 : 0; return down(t, f); });
+    r.fly(6, inp, (t, f, inp) => { inp.throttle = t < 4 ? 0 : 0.3; });   // (stopped: no word of a take-off, the lever does nothing)
     inp = start(1500, 14000, 0, ELEV + (F ? 1500 : 900));
     r.fly(1, inp);
     r.requestApproach();
@@ -420,6 +421,7 @@ export const HELI_ASSIST = {
       if (f.onGround || f.crashed) return false;
     });
     r.fly(3, inp);
+    r.fly(4, inp, (t, f, inp) => { inp.throttle = t < 2 ? 0 : 0.3; });   // (down: no word of a lift-off, the lever is the player's)
   },
 };
 export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water' };

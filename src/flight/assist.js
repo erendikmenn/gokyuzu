@@ -357,7 +357,8 @@ class FixedWingAssist {
     o.yaw = steer * clamp(1 - (gs - 6) / 20, 0.06, 1);
     if (gs > 12) o.yaw -= clamp(0.06 * (ad.r / DEG), -0.3, 0.3);            // yaw-rate damping at speed
     o.roll = gs > 12 ? clamp(-0.15 * (ad.phi / DEG) - 0.05 * (ad.p / DEG), -1, 1) : 0;
-    // ---- phase on the ground: take-off roll / roll-out / stopped
+    // ---- phase on the ground: take-off roll / roll-out / stopped (without an engine: no word of a take-off, and no take-off power)
+    const dead = this._noThrust();
     if (this.phase === 'rollout') {
       this.touchT += dt;
       if (gs < 1) {
@@ -365,7 +366,7 @@ class FixedWingAssist {
         if (lever < 0.08) m.sys.parkingBrake = true;          // stays put until the throttle moves (the model releases it)
         if (this.app) { this.app = null; this._emit('landed', { runway: this.rw ? this.rw.name : '' }); }
       }
-    } else if (this.phase === 'ground' && lever > 0.12 && gs < 30) {
+    } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead) {
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
     } else if (this.phase === 'takeoff' && gs < 2 && lever < 0.1) this.phase = 'ground';
@@ -394,7 +395,7 @@ class FixedWingAssist {
     this.cue = '';
     if (this.phase === 'takeoff') {
       const vr = m.vSpeeds.vr || 60;
-      if (lever < 0.1 && gs < 5) this.cue = 'thr';
+      if (lever < 0.1 && gs < 5 && !dead) this.cue = 'thr';
       if (o.pitch < 0 && gs > 10) o.pitch = 0;  // no push on the roll (the nose wheel carries it: "wheelbarrowing")
       if (m.ias < vr - 3 * KT) {
         if (o.pitch > 0) o.pitch = 0;           // no early rotation (tail strike, a stall just after lift-off)
@@ -417,11 +418,11 @@ class FixedWingAssist {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
       const advancing = lever > 0.6 && lever > this.lastLever;   // touch-and-go: the player's call
-      if (advancing) this.phase = 'takeoff';
-      else if (this._noThrust()) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
+      if (advancing && !dead) this.phase = 'takeoff';
+      else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
       else if (!m.sys.autobrake && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
       if (o.pitch > 0 && m.ias < (m.vSpeeds.vr || 60) - 10 * KT) o.pitch *= 0.5;
-    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && this._onRunway(world)) this.cue = 'thr';
+    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world)) this.cue = 'thr';
     return o;
   }
 
@@ -1002,12 +1003,13 @@ class HeliAssist {
     if (m.crashed || dt <= 0) return raw;
     const ap = m.afcs.ap, ground = m.onGround || m._wow > 0.5;
     const lever = clamp(Number.isFinite(raw.throttle) ? raw.throttle : 0, 0, 1);
-    const water = (x, z) => !!(world && world.isWater && world.isWater(x, z));
+    const water = (x, z) => !!(world && world.isWater && world.isWater(x, z)), powered = m.fuel > 0 && m.engines.some((e) => e.running);
     this.cue = ''; let prot = '';
     if (ground) {
       this.airT = 0;
       if (this.app && !ap.on) { this.app = null; this._emit('landed', { runway: '' }); }
-      if (this.phase !== 'lift') {
+      if (!powered) this.phase = 'ground';   // (no engine: no word of a lift-off)
+      else if (this.phase !== 'lift') {
         this.phase = 'ground';
         if (lever < 0.1) this.cue = 'lift';
         if (lever > 0.12 && lever > this.lastLever + 1e-4) { this.phase = 'lift'; this.liftT = 0; this._emit('takeoffPower'); }
@@ -1069,7 +1071,6 @@ class HeliAssist {
       if (agl < 40) vzMin = Math.max(vzMin, overWater ? (agl < 6 ? 0.5 : -(0.5 + 0.1 * agl)) : fast ? -Math.max(0, (agl - 15) * 0.15) : -(1.0 + 0.3 * agl));
       // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR and
       // turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
-      const powered = m.fuel > 0 && m.engines.some((e) => e.running);
       if (powered && vz < vzMin && m.torque < 1.02 && m.rotorRPM > 0.97) {
         let lev = Math.max(Number(raw.throttle) || 0, m.collective) + 0.6 * (vzMin - vz) * dt;
         if (vz < vzMin - 3) lev = Math.max(lev, m.afcs.hoverTrim.collective);   // well past it: at least the hover collective at once

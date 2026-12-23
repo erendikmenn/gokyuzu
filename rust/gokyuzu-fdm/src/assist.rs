@@ -429,7 +429,8 @@ impl FwAssist {
         o.yaw = steer * clamp(1.0 - (gs - 6.0) / 20.0, 0.06, 1.0);
         if gs > 12.0 { o.yaw -= clamp(0.06 * (ad.r / DEG), -0.3, 0.3); }
         o.roll = if gs > 12.0 { clamp(-0.15 * (ad.phi / DEG) - 0.05 * (ad.p / DEG), -1.0, 1.0) } else { 0.0 };
-        // ---- phase on the ground
+        // ---- phase on the ground (without an engine: no word of a take-off, and no take-off power)
+        let dead = Self::no_thrust(m);
         if self.phase == Phase::Rollout {
             self.touch_t += dt;
             if gs < 1.0 {
@@ -437,7 +438,7 @@ impl FwAssist {
                 if lever < 0.08 { m.sys.parking_brake = true; }
                 if self.app.is_some() { self.app = None; let id = self.rw.map_or(f64::NAN, |r| r.id as f64); Self::emit(m, AssistEv::Landed, &[id]); }
             }
-        } else if self.phase == Phase::Ground && lever > 0.12 && gs < 30.0 {
+        } else if self.phase == Phase::Ground && lever > 0.12 && gs < 30.0 && !dead {
             self.phase = Phase::Takeoff; self.to_set = false; self.landed_app = false;
             self.rw = if has_runways(w) { let ends = w.as_ref().unwrap().runway_ends(); runway_under(ends, m.pos.x, m.pos.z, ad.psi).map(|i| ends[i]) } else { None };
         } else if self.phase == Phase::Takeoff && gs < 2.0 && lever < 0.1 { self.phase = Phase::Ground; }
@@ -474,7 +475,7 @@ impl FwAssist {
         self.cue = Cue::None;
         if self.phase == Phase::Takeoff {
             let vr = or(m.v_speeds.vr, 60.0);
-            if lever < 0.1 && gs < 5.0 { self.cue = Cue::Thr; }
+            if lever < 0.1 && gs < 5.0 && !dead { self.cue = Cue::Thr; }
             if self.out.pitch < 0.0 && gs > 10.0 { self.out.pitch = 0.0; }
             if m.ias < vr - 3.0 * KT {
                 if self.out.pitch > 0.0 { self.out.pitch = 0.0; }
@@ -495,11 +496,11 @@ impl FwAssist {
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
             let advancing = lever > 0.6 && lever > self.last_lever;
-            if advancing { self.phase = Phase::Takeoff; }
-            else if Self::no_thrust(m) { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)
+            if advancing && !dead { self.phase = Phase::Takeoff; }
+            else if dead { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)
             else if !(m.sys.autobrake != 0) && self.touch_t > 1.0 && gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; }
             if self.out.pitch > 0.0 && m.ias < or(m.v_speeds.vr, 60.0) - 10.0 * KT { self.out.pitch *= 0.5; }
-        } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && on_runway_or(w, m.pos.x, m.pos.z, false) { self.cue = Cue::Thr; }
+        } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && !dead && on_runway_or(w, m.pos.x, m.pos.z, false) { self.cue = Cue::Thr; }
     }
 
     fn initial_frame(&mut self, m: &FixedWing) {
@@ -1106,10 +1107,12 @@ impl HeliAssist {
         let ground = m.on_ground || m.wow > 0.5;
         let lever = clamp(if is_finite(raw.throttle) { raw.throttle } else { 0.0 }, 0.0, 1.0);
         self.cue = Cue::None; let mut prot = Prot::None;
+        let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
         if ground {
             self.air_t = 0.0;
             if self.app.is_some() && !m.afcs.ap.on { self.app = None; Self::emit(m, AssistEv::Landed, &[f64::NAN]); }
-            if self.phase != Phase::Lift {
+            if !powered { self.phase = Phase::Ground; }   // (no engine: no word of a lift-off)
+            else if self.phase != Phase::Lift {
                 self.phase = Phase::Ground;
                 if lever < 0.1 { self.cue = Cue::Lift; }
                 if lever > 0.12 && lever > self.last_lever + 1e-4 { self.phase = Phase::Lift; self.lift_t = 0.0; Self::emit(m, AssistEv::TakeoffPower, &[]); }
@@ -1177,7 +1180,6 @@ impl HeliAssist {
             }
             // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR
             // and turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
-            let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
             if powered && vz < vz_min && m.torque < 1.02 && m.rotor_rpm > 0.97 {
                 let mut lev = m::max2(or(raw.throttle, 0.0), m.collective) + 0.6 * (vz_min - vz) * dt;
                 if vz < vz_min - 3.0 { lev = m::max2(lev, m.afcs.hover_trim.collective); }
