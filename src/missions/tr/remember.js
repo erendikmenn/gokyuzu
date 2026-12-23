@@ -225,7 +225,7 @@ const FLIGHTS = [
     },
   },
   {
-    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 4, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
+    id: 'tr-zafer-yolu', title: 'Zafer Yolu', aircraft: 'f4', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
     brief: 'Kocatepe\'den Zafertepe\'ye {dist} km. 26 Ağustos\'ta başlayan taarruzun yolunu havadan izle: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
     params: { kt: 350 },
@@ -238,7 +238,7 @@ const FLIGHTS = [
           { type: 'gates', shape: 'ring', gates: rings, tol: 80, label: 'Tepelerin üstünden geç' },
           { type: 'rock', ...ZAFERTEPE, y: 1200, r: 2000, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
-        dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
+        dist: distance(KOCATEPE, ZAFERTEPE), limit: 480,   // (at the speed it starts with the last ring comes after 285 s, the greeting 40 s later)
         score: { base: 1000, gate: 100, gateAcc: 300, par: 280, perSec: 2, rock: 300 }, stars: [1000, 2500, 3150],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
