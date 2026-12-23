@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { desktopEncoder, compressModel } from '../core/gpu-bc.js';
 import { setAnisotropy } from './city_material.js';
-import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay, AssetLoadError } from '../core/assets.js';
 
 const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
 function hasInstances() { return this.count > 0; }
@@ -25,6 +25,9 @@ export function prepareTreeMaterial(mat, geo) {
   if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
   return mat;
 }
+
+/** Does a tile's file (16 bytes, then 12 a tree) hold every tree it promises? */
+export const wholeTreeTile = (buf) => buf.byteLength >= 16 && buf.byteLength >= 16 + 12 * new DataView(buf).getUint32(12, true);
 
 export async function createCityTrees(ctx) {
   const opt = { ...DEF, ...(ctx.treeOptions || {}) };
@@ -194,6 +197,7 @@ export async function createCityTrees(ctx) {
       const src = tileSource(key);
       t.fileD = src.d;
       const buf = await assetData(src.url, 'arrayBuffer');
+      if (!wholeTreeTile(buf)) throw new AssetLoadError(src.url);   // (cut off on the way: asked for again, like a lost connection)
       t.state = 'processing';
       fails.delete(key);
       jobs.push({ t, it: processTile(t, buf) });

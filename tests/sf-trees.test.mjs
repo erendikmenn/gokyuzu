@@ -52,3 +52,8 @@ test('no tree stands on a runway or in the 600 m before its ends', { skip: skip 
     }
   }
 });
+
+test('a tile cut off on the way is seen as such, whatever is missing', async () => {
+  const { wholeTreeTile } = await import('../src/world-sf/city_trees.js'), b = new ArrayBuffer(16 + 3 * 12); new DataView(b).setUint32(12, 3, true);
+  assert.deepEqual([b, b.slice(0, 51), b.slice(0, 16), b.slice(0, 9), new ArrayBuffer(0)].map(wholeTreeTile), [true, false, false, false, false]);
+});
