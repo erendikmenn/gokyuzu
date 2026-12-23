@@ -162,7 +162,7 @@ export function createAlert(air, { mission, env, say = null }) {
   /** The wingman: on the runway behind him, or already up. */
   function beside(o, st) {
     const side = o.side || 1, h = st.heading, fx = Math.sin(h), fz = -Math.cos(h), p = air.player;
-    const lead = o.of ? air.find(o.of) : p, place = wing(lead, o.slot || slotOf('route', side > 0 ? 1 : 0, p, TYPES[o.type], o.gap ?? 40), { delay: 0.7 });
+    const lead = o.of ? air.find(o.of) : p, place = wing(lead, o.slot || slotOf('route', side > 0 ? 1 : 0, p, TYPES[o.type], o.gap ?? 40), { delay: 0.7, close: 95 });      // (he hurries: nobody likes to wait for him)
     if (st.altitude != null) return air.spawn({ ...o, x: o.x ?? st.x - fx * 60 - fz * side * 70, z: o.z ?? st.z - fz * 60 + fx * side * 70, y: o.y ?? st.altitude, hdg: o.hdg ?? h / DEG, kt: o.kt ?? st.speed / KT, brain: place });
     const x = st.x - fx * 27 - fz * side * 14, z = st.z - fz * 27 + fx * side * 14, hdg = h / DEG;
     const off = takeoff((c) => { if (p.onGround || !lifted && p.pos.y - home.y < 8) return false; tones.play('wing-takeoff', c.pos); return true; }, place, { hdg });

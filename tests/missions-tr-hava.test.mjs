@@ -29,6 +29,7 @@ async function tankerPilot({ hand = false, log = null } = {}) {
     if (rt.objective.def.type === 'air-fuel') {
       if (!R.trip) fly(f, inp, 88, 0, 400);
       if (hand && R.trip && !out.took && R.trip.range < 24) { out.took = true; R.swap(); }
+      if (R.trip && R.trip.place.on) slide(inp, R.trip);
       const own = R.control(inp, 1 / 60);
       if (own !== inp) Object.assign(inp, { pitch: own.pitch, roll: own.roll, yaw: own.yaw, throttle: own.throttle });
       else if (R.trip) byHand(f, inp, R.trip);
@@ -37,6 +38,11 @@ async function tankerPilot({ hand = false, log = null } = {}) {
     return R.active && !R.trip ? new Promise((ok) => setImmediate(ok)) : null;      // (the rig is on its way)
   };
   return Object.assign(p, { out });
+}
+/** With the assisted flight the stick moves his place beside the tanker and the lever pushes it forward (src/refuel/formation.js). */
+function slide(inp, t) {
+  const c = t.full ? { x: t.port.x, y: t.port.y - 8, z: t.port.z + 40 } : t.unit.boom.contact, p = t.place.place, stick = (e) => (Math.abs(e) < 0.4 ? 0 : clamp(e * 0.25, -0.6, 0.6));
+  inp.roll = stick(c.x - p.x); inp.pitch = stick(c.y - p.y); if (p.z - c.z > 3) inp.throttle += 0.006;
 }
 /** Keeping the boom's place by hand: the tanker's own frame, small corrections. */
 function byHand(f, inp, t) {
@@ -55,8 +61,8 @@ const FLIGHTS = [
   ...Array.from({ length: 24 }, (_, i) => ({ id: 'tr-nobet', params: { seed: 11 + i * 7 }, stars: 1, clumsy: i % 3 === 2 ? i : 0 })),
 ];
 if (args[0] === 'tanker') {
-  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: args[1] === 'hand', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
-  const r = await flyMission('tr-devriye', { world: W, day, pilot: p, secs: 800, watch: log && ((f, rt, t) => { if (Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  fuel ${Math.round(f.fuel)}  «${rt.objective.label}: ${rt.objective.progress}» hand ${rt.objective.hand?.toFixed(2)}`); }) });
+  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: args[1] !== 'auto', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
+  const r = await flyMission('tr-devriye', { world: W, day, pilot: p, secs: 800, assist: args[1] === 'raw' ? false : null, watch: log && ((f, rt, t) => { if (Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  fuel ${Math.round(f.fuel)}  «${rt.objective.label}: ${rt.objective.progress}» hand ${rt.objective.hand?.toFixed(2)}`); }) });
   if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); log(p.out.said.join(' | ')); }
   console.log(JSON.stringify({ ok: r.result.ok, stars: r.result.stars, text: brief(r), fuel: [p.out.fuel0, p.out.fuel1], keys: p.out.keys, warm: p.out.warm, scene: p.out.scene.children.length,  })); process.exit(0);
 }
@@ -100,8 +106,8 @@ if (args[0] === 'wrong') {
     if (id === 'tr-gece-alarm') say('the dark one shows no light before he is beside it', dark === 0, dark);
     if (id === 'tr-telsiz') { say('it follows, and lowers its wheels for the runway', follow > 3000 && r.rt.systems.air.find(who)?.brain.lowered, `${follow} frames`); }
   }
-  // with the assisted flight on (the stick asks for a bank, 35° at most)
-  for (const id of ['tr-kim', 'tr-telsiz', 'tr-refakat']) { r = await flyMission(id, { world: W, secs: 500, pilot: base(), assist: true }); say(`${id}: with the assisted flight`, r.result.ok, brief(r)); }
+  // the same flights without the assisted flight, which is on unless the player switches it off
+  for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat']) { r = await flyMission(id, { world: W, secs: 500, pilot: base(), assist: false }); say(`${id}: without the assisted flight`, r.result.ok && r.result.stars === 3, brief(r)); }
   // again: nobody left over, another event
   const names = new Set(); let count = 0;
   r = await flyMission('tr-nobet', { world: W, params: { seed: 5 }, secs: 2, pilot: () => {} });
@@ -131,11 +137,13 @@ const self = (...a) => new Promise((done, fail) => {
   c.stdout.on('data', (d) => { s += d; }); c.on('close', (code) => (code ? fail(new Error(`${a.join(' ')}: ${code}`)) : done(JSON.parse(s.trim().split('\n').pop()))));
 });
 const parts = Array.from({ length: N }, (_, k) => self('part', k, N, ...args));
-if (!args.length || args[0] === 'tr-devriye') for (const [name, how, day, stars] of [['on its own', 'auto', '-', 2], ['by hand', 'hand', '-', 3], ['on 20261225', 'auto', '20261225', 2]]) {
-  const r = await self('tanker', how, day);
+const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 2], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['on 20261225', 'auto', '20261225', 2]].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
+const others = !args.length || args[0] === 'behaviour' ? self('wrong') : [];
+for (const [name, stars, run] of tanks) {
+  const r = await run;
   check(`tr-devriye, ${name}`, r.ok && r.stars === stars && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);
 }
-if (!args.length || args[0] === 'behaviour') for (const r of await self('wrong')) check(r.name, r.ok, r.text.slice(0, 160));
+for (const r of await others) check(r.name, r.ok, r.text.slice(0, 160));
 const all = (await Promise.all(parts)).flat().sort((a, b) => a.i - b.i);
 for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.clumsy ? ', a beginner' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
 if (!args.length) check('a watch brings every kind of event', new Set(all.map((x) => x.scene).filter(Boolean)).size >= 4, [...new Set(all.map((x) => x.scene).filter(Boolean))].join(', '));
