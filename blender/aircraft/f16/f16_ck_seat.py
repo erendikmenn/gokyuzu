@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector
 
 from crew_seat import BLACK, FRAME, STEEL, Seat
 
-PAD, REST, DARK = (0.082, 0.092, 0.066), (0.060, 0.066, 0.058), (0.048, 0.052, 0.052)
+PAD, LINING, REST, DARK = (0.082, 0.092, 0.066), (0.130, 0.138, 0.104), (0.060, 0.066, 0.058), (0.048, 0.052, 0.052)
 RED = (0.40, 0.028, 0.020)
 BACK, FACE = -0.160, -0.040                       # the panel behind it all, the face of the headbox (d)
 # (the headrest stays 11 cm from the eye that looks back over the shoulder, d 0.035: closer, the near plane cuts it open)
@@ -33,7 +33,12 @@ def _headbox(M):
     z0, z1 = 0.600, 0.884
     M.rim([(0.2150, z0, z1 + 0.001, FACE - 0.012), (0.2080, z0 + 0.004, z1 - 0.003, FACE), (0.1890, z0 + 0.018, z1 - 0.020, FACE), (0.1860, z0 + 0.020, z1 - 0.023, FACE - 0.004),
            (0.1860, z0 + 0.020, z1 - 0.023, BACK)], ('front', 'front', 'front', 'in'), FRAME)
-    M.cushion((-0.118, 0.118), (0.686, 0.856), BACK, 0.074, REST, across=(-0.040, 0.040), piping=PAD, crown=0.004)
+    M.cushion((-0.118, 0.118), (0.686, 0.822), BACK, 0.074, REST, across=(-0.040, 0.040), piping=PAD, crown=0.004)
+    # the lining above the headrest leans forward from the back wall: under the roof, level, it would face away from the cabin's lamp
+    slope = Matrix.Translation((0, BACK + 0.004, 0.778)) @ Matrix(((1, 0, 0), (0, 0.82, 0.572), (0, -0.572, 0.82))).to_4x4()
+    M.turned(slope, M.cushion, (-0.184, 0.184), (0.0, 0.106), -0.006, 0.013, LINING, across=(-0.110, -0.037, 0.037, 0.110), r=0.008, groove=0.005)
+    # the lid of the headbox from below: a head pushed back brings the near plane into it
+    M.plain(M.grid, [[Vector((x, d, 0.904)) for x in (-0.218, 0.218)] for d in (-0.212, -0.038)], DARK, False, None, (0, -0.12, 1.5))
     for s in (-1, 1):
         for z in np.linspace(0.640, 0.850, 5):
             M.rivet((s * 0.1985, FACE, z), 0.0032)

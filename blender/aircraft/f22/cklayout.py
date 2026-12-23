@@ -137,9 +137,11 @@ FINISH = {
     'hood': ((24, 25, 27), .25, .68, 0), 'rail': ((44, 48, 52), .8, .50, .2), 'line': ((118, 121, 122), .2, .5, .2),
     'key': ((150, 151, 145), .1, .5, 0), 'liner': ((46, 50, 54), .35, .75, 0), 'canvas': ((74, 78, 60), 0, .97, 0),
     'steel': ((132, 135, 137), .4, .38, .8),
+    # round the headrest; metal, whatever they are: the cabin's lamp hangs 20 cm from them, and the sheen of a paint or a cloth is grey there
+    'upright': ((25, 26, 28), .10, .80, 1), 'headrest': ((27, 29, 27), 0, .95, 1),
 }
 FINISH_ART = (.45, .62, 0)                      # printed panels and placards
-FINISH_REGION = {'rail_L': (.12, .6, 0), 'rail_R': (.12, .6, 0), 'icp': (.12, .6, 0), 'service': (.25, .62, 0), 'breakers': (.3, .62, 0),
+FINISH_REGION = {'headbox': (.10, .80, 1), 'rail_L': (.12, .6, 0), 'rail_R': (.12, .6, 0), 'icp': (.12, .6, 0), 'service': (.25, .62, 0), 'breakers': (.3, .62, 0),
                  'connect': (.35, .62, 0), 'seat': (0, .95, 0), 'chart': (0, .9, 0), 'floor': (.7, .7, .1), 'eject': (.6, .5, 0), 'master': (0, .35, 0), 'stripe': (.7, .5, 0)}
 PATCHES = {k: v[0] for k, v in FINISH.items()}
 
