@@ -3,7 +3,7 @@
 // (`cockpit_arch`, src/aircraft/airshow-rig.js). It grows aft, towards the eye: ahead it covers
 // a narrow strip beside the black band and no more.
 import * as THREE from 'three';
-import { bow, hinge } from './body.mjs';
+import { bow, canopyEnd, hinge } from './body.mjs';
 
 const seal = '#0d1115', graphite = '#262d34', panel = '#363f47', worn = '#7b868d', steel = '#59646c', bright = '#a3adb2';
 const SIZE = .57;                                  // metres from the middle of the arch to the glass, about
@@ -88,4 +88,15 @@ export function arch(a, label, REG) {
     a.rod(part, 'metal', bright, f.at(-s * .021, -.009, .0165), f.at(-s * .021, .015, .0165), .0052, { sides: 10 });
     for (const u of [-.040, .040]) for (const v of [-.013, .017]) bolt(a, part, f.at(u, v, .013), f.z, .75, true);
   }
+}
+
+// The closed end of the canopy from inside: a folded edge along the glass, a dark lining with two ribs and the wall at the spine.
+// Its outside belongs to the exterior, which draws outer faces only.
+export function canopyTail(a) {
+  const part = a.nodes.get('cockpit_arch');
+  const rows = [[.004, .958], [.030, .952, panel], [.0335, .949, worn], [.044, .934, graphite], [.45, .934, '#1a2026'], [1, .934, '#12171b'], [1, .45, '#0e1216'], [1, .02, '#0e1216']];
+  const strip = (p, q, n) => a.grid(part, 'soft', q[2], n, 1, (u, v) => { const [t, k] = v ? q : p; return canopyEnd(t, .004 + .992 * u, k); }, { reverse: true });
+  strip([-.006, 1], [.006, .948, seal], 34);                       // in the steps of the glass (body.mjs), so that no light comes in between
+  for (let j = 1; j < rows.length; j++) strip(rows[j - 1], rows[j], 20);
+  for (const t of [.36, .70]) a.cable(part, 'soft', graphite, Array.from({ length: 15 }, (_, i) => canopyEnd(t, .02 + .96 * i / 14, .929)), .0075, { sides: 4, steps: 18 });
 }

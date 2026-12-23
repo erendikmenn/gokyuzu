@@ -162,13 +162,16 @@ const du = m => m/(glass[1]-glass[0]);
 export const hinge = [0,.66,-5.8];
 /** A point on the bow of the canopy: d metres aft of its middle, v across, k of the size of the glass (arch.mjs lines it). */
 export const bow = (d,v,k) => inner(.474+du(d),v,k);
+// The glass ends here, behind the seat. From there to the spine the canopy is closed.
+const shut = .766;
+/** A point inside the closed end of the canopy: t runs from the end of the glass to the spine (arch.mjs lines it). */
+export const canopyEnd = (t,v,k) => inner(blend(shut,.985,t),v,k);
 
 // A continuous bulged arch between the two sills. Edge facets tie it to the
 // spine behind the seat. The canopy can hinge without leaving the pilot aboard it.
 function glazing(a) {
   const part = a.node('canopy',hinge);
   const point = pane;
-  const shut = .766;
   const tint = ([x,y]) => {
     const edge = smooth(Math.abs(x)*1.8), crown = Math.max(0,Math.min(1,(y-.74)*1.45));
     return new THREE.Color('#6f7685').lerp(new THREE.Color('#b79a74'),crown*.6).lerp(new THREE.Color('#6d5145'),.2*edge).toArray();
