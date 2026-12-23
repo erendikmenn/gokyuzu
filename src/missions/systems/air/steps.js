@@ -4,7 +4,7 @@
 //
 //   air-scramble { wait?, good, bad }         [wait s of readiness,] the alarm, off the ground; score.scramble (300) for good s or less
 //   air-point   { x, z, y, r?, h? }           there (r 2500 m) and at least y − h high; { on: m } instead: that far straight on.
-//               good s, name: a time to beat; score.point (200)
+//               good s, name: a time to beat; score.point (200) · play: another sound than 'step-done'
 //   air-find    { id, range }                 up to an aircraft
 //   air-place   { id, ahead, left, up, t, near?, gone? }   beside it: metres [from, to] in its own frame, held for t s.
 //               near: closer than this frightens them. score.place (300) for a steady hand, score.calm (200) for the distance
@@ -75,17 +75,19 @@ class Point extends Step {
     if (away >= (d.r ?? 2500) || low >= (d.h ?? 150)) return;
     const P = d.good ? (this.sc.point ?? 200) * band(this.t, d.good, d.good * 2) : 0;
     if (d.good) this.parts = [[d.name, fmtTime(this.t), Math.round(P)]];
+    this.air.play(d.play || 'step-done');
     this.done(P);
   }
 }
 
 class Find extends Step {
+  get showDv() { return true; }      // (the height difference beside the pointer: src/ui/missions-hud.js)
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     beside(c, p); this.target = c.pos;
     const kt = Math.round(R.closure / KT / 10) * 10, fast = hot(this.def.range * 0.4);
     this.show(Math.round(R.range / (R.range > 9950 ? 1000 : 100)) * 1000 + kt + (fast ? 0.5 : 0), () => `${fmtDist(R.range)} · ${fast ? 'yavaşla' : kt > 0 ? `kapanma ${kt} kt` : 'uzaklaşıyor'}`);
-    if (R.range < this.def.range) this.done(0);
+    if (R.range < this.def.range) { this.air.play('step-done'); this.done(0); }
   }
 }
 
@@ -147,6 +149,7 @@ class Rock extends Step {
 }
 
 class Lead extends Step {
+  get showDv() { return true; }
   begin() { this.gap = 0; this.far = 0; this.told = 0; this.spot.set(this.def.x, this.def.y, this.def.z); this.target = this.spot; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
@@ -222,7 +225,7 @@ class Fuel extends Step {
       if (y.full) {
         const F = this.sc.fuel ?? 400, H = Math.round((this.sc.hand ?? 300) * (this.hand > 0.5 ? 1 : 0));
         this.parts = [['Yakıt', 'depo doldu', F], ['İkmal', H ? 'elle' : 'otomatik', H]];
-        this.done(F + H); return;
+        this.air.play('step-done'); this.done(F + H); return;
       }
       if (y.active) { this.show('load', () => 'Tanker çağrılıyor'); return; }
       this.show('call', () => (this.called > 1 ? 'Tankeri yeniden çağır (F2)' : 'Tanker çağrılıyor'));
@@ -239,6 +242,7 @@ class Fuel extends Step {
 
 /** A watch: the drawn scene's steps one after the other, as one objective of the mission. */
 class Duty extends Step {
+  get showDv() { return !!(this.cur && this.cur.showDv); }
   begin() { this.i = -1; this.sum = 0; this.most = 0; this.rows = []; this.made ||= new Map(); this.next(); }
   next() {
     const defs = this.air.scene.steps;
