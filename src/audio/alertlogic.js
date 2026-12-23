@@ -74,7 +74,7 @@ export function egpws(dir, { mode6 = false, tad = 'v_terrain_pullup', callouts =
   const t1Rep = repeater('gpws:t1', v('v_terrain'), P.terrain, 0.75, { system: 'egpws' });
   function reset() {
     S = { tom: true, m3Armed: null, prevFt: null, closure: 0, sinkT: 0, pullT: 0, sinkTTI: 0, m2T: 0, m2Mode: '', m3Max: null, m3Ref: 0,
-      m4Ref: { gear: 0, flaps: 0, terrain: 0 }, m5T: 0, m5HardNext: 0, m5SoftDev: 0, coArmed: false, coPrevFt: null,
+      m4Ref: { gear: 0, flaps: 0, terrain: 0 }, m5T: 0, m5HardNext: 0, m5SoftDev: 0, coArmed: false, coLow: false, coPrevFt: null,
       coDone: new Set(), bank: { 35: false, 40: false, 45: false }, pullMode: '' };
     pullRep.reset(); tadRep.reset(); m2Rep.reset(); t1Rep.reset();
   }
@@ -88,7 +88,9 @@ export function egpws(dir, { mode6 = false, tad = 'v_terrain_pullup', callouts =
       // takeoff mode: from the ground until the terrain clearance exceeds the Mode 4A upper limit (500-1000 ft);
       // Mode 3 stays armed from lift-off (or a go-around) up to 1500 ft. An airborne (re)spawn that is climbing below
       // 1500 ft counts as just after take-off.
-      if (S.m3Armed === null) { S.m3Armed = ft < 1500 && fpm > 100; S.tom = S.m3Armed; }
+      // The altitude callouts are armed at once when it is not climbing: a flight that starts below 1000 ft on final, or
+      // whose sound comes back there, has not been above 1000 ft since the reset. Only a landing: with the gear down (coLow).
+      if (S.m3Armed === null) { S.m3Armed = ft < 1500 && fpm > 100; S.tom = S.m3Armed; S.coArmed = S.coLow = !S.tom; }
       if (S.tom && ft > m4upper(kt)) S.tom = false;
       if (ft > 1500) S.m3Armed = false;
       if (!S.m3Armed && ft < 245 && s.gear >= 0.98 && fpm > 300) { S.m3Armed = true; S.m3Max = null; }   // go-around
@@ -181,8 +183,8 @@ export function egpws(dir, { mode6 = false, tad = 'v_terrain_pullup', callouts =
       } else { S.m5T = 0; S.m5SoftDev = 0; }
       if (!mode6) return;
       // ---- Mode 6: callouts once per approach (re-armed above 1000 ft outside takeoff mode), MINIMUMS, BANK ANGLE
-      if (!S.tom && ft > 1000) { S.coArmed = true; S.coDone.clear(); }
-      if (S.coArmed && S.coPrevFt !== null && fpm < 0 && !warning) {          // warnings outrank the callouts
+      if (!S.tom && ft > 1000) { S.coArmed = true; S.coLow = false; S.coDone.clear(); }
+      if (S.coArmed && (gearDown || !S.coLow) && S.coPrevFt !== null && fpm < 0 && !warning) {          // warnings outrank the callouts
         const cands = callouts.map(([h, file]) => ({ h, file, prio: P.callout }));
         if (gearDown) {
           if (apprMin) cands.push({ h: dh + 80, file: 'v_apprmin', prio: P.apprMin, dh: true });
