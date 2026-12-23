@@ -120,7 +120,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       if (cur) {
         cur.left -= dt; cur.pageLeft -= dt;
         if (cur.heard && !voice.on) { voice.cut(); voice.talk(null); cur.heard = false; }      // (silenced in the middle of a word: it is written on, and does not come back)
-        if (voice && cur.heard) voice.under(o.alarm ? 0.22 : o.tone > 0 || o.lock > 0.4 ? 0.5 : 1);             // (a lock that is nearly there is heard over him, his own or the one on him)
+        if (voice && cur.heard) voice.under(o.alarm ? 0.4 : o.tone > 0 || o.lock > 0.4 ? 0.8 : 1);             // (the aircraft's own words, and the rasp of a lock that is nearly there, are heard over him)
         if (cur.left <= 0) end(false);
         else {
           if (cur.pageLeft <= 0 && cur.page < cur.pages.length) write();
