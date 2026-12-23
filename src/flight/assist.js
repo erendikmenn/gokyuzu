@@ -744,7 +744,8 @@ class FixedWingAssist {
   /** Engines out: down to the runway on the speed alone; what is too much goes into the gear and the speedbrake. */
   _glideDown(dt, g, world) {
     const m = this.m, a = this.app, C = this.C, sys = m.sys, h = m._pos.y - m.gearHeight - a.rw.elevation;
-    a.gsAlt = m._pos.y; a.vert = 0; a.glide = 0; a.goAround = false;
+    a.gsAlt = m._pos.y; a.vert = a.spare; a.goAround = false;   // (what the screen calls high or low: the height to spare for the way planned)
+    a.glide = a.vert > 30 ? 1 : a.vert < -30 ? -1 : 0;
     a.gT = clamp(-a.need, this.gFast, this.gSlow);
     const dG = a.gT - m.ad.gamma;
     a.cuePitch = Math.abs(dG) > 1.5 * DEG ? -Math.sign(dG) : 0;

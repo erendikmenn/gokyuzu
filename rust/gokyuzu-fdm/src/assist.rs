@@ -801,7 +801,8 @@ impl FwAssist {
 
     fn glide_down(&mut self, m: &mut FixedWing, a: &mut FwApp, dt: f64, g: &Geo, w: W) {
         let c = self.c; let h = m.pos.y - m.gear_height - a.rw.elevation;
-        a.gs_alt = m.pos.y; a.vert = 0.0; a.glide = 0.0; a.go_around = false;
+        a.gs_alt = m.pos.y; a.vert = a.spare; a.go_around = false;
+        a.glide = if a.vert > 30.0 { 1.0 } else if a.vert < -30.0 { -1.0 } else { 0.0 };
         a.g_t = clamp(-a.need, self.g_fast, self.g_slow);
         let d_g = a.g_t - m.ad.gamma;
         a.cue_pitch = if m::abs(d_g) > 1.5 * DEG { -m::sign(d_g) } else { 0.0 };
