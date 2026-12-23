@@ -199,6 +199,33 @@ check('retryDelay: grows, capped at ~60 s', A.retryDelay(1) < A.retryDelay(3) &&
     `${threw ? threw.message : ''} workers ${created.length}, revoked ${revoked.filter((u) => created.includes(u)).length}`);
 }
 
+// ---- a built model gives its file back: the download, the binary chunk, the packed pictures; its own vertices stay
+{
+  globalThis.setTimeout = realSetTimeout;
+  const A = await import('../src/core/assets.js'), L = A.createAssetLoader({ extensions: { has: () => false }, capabilities: {} });
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }], images: [{ bufferView: 1, mimeType: 'image/ktx2' }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 12 }], buffers: [{ byteLength: 48 }] };
+  const text = new TextEncoder().encode(JSON.stringify(json).padEnd(Math.ceil(JSON.stringify(json).length / 4) * 4)), glb = () => {
+    const b = new ArrayBuffer(12 + 8 + text.length + 8 + 48), v = new DataView(b), le = true;
+    [0x46546C67, 2, b.byteLength, text.length, 0x4E4F534A].forEach((x, i) => v.setUint32(i * 4, x, le)); new Uint8Array(b, 20, text.length).set(text);
+    v.setUint32(20 + text.length, 48, le); v.setUint32(24 + text.length, 0x004E4942, le); [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((x, i) => v.setFloat32(28 + text.length + i * 4, x, le));
+    return b;
+  };
+  const raws = []; let body = null, picture = null;
+  L.file.loadAsync = async () => { const b = glb(); raws.push(b); return b; };
+  const parse = L.gltf.parseAsync.bind(L.gltf);
+  L.gltf.parseAsync = async (...a) => { const g = await parse(...a); body = g.parser.extensions.KHR_binary_glTF.body; picture = await g.parser.getDependency('bufferView', 1); return g; };
+  const g = await L.loadGLTF('x/model.glb'), pos = g.scene.children[0].geometry.attributes.position;
+  check('built model: the download, the binary chunk and the packed picture are released, the vertices stay', raws.length === 1 && raws[0].byteLength === 0 && body.byteLength === 0 && picture.byteLength === 0
+    && pos.count === 3 && pos.array.length === 9 && pos.getX(1) === 1 && pos.getY(2) === 1);
+  check('built model: its parser holds nothing', g.parser.cache.get('bufferView:0') === undefined && g.parser.extensions.KHR_binary_glTF.body === null && g.parser.associations.size === 0 && !Object.keys(g.parser.primitiveCache).length);
+  // two askers of one URL at the same time get one download from three's FileLoader: neither takes it from the other
+  const one = glb(); let n = 0; L.file.loadAsync = async () => { n++; return one; };
+  const two = await Promise.all([L.loadGLTF('x/two.glb', { cache: false }), L.loadGLTF('x/two.glb', { cache: false })]);
+  check('built model: a download shared by two is left to the collector', n === 2 && two.every((m) => m.scene.children[0].geometry.attributes.position.count === 3) && one.byteLength > 0);
+}
+
 globalThis.setTimeout = realSetTimeout;
 const w = Math.max(...results.map((r) => r.name.length));
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(w)}  ${r.ok ? '' : r.detail}`);
