@@ -125,7 +125,7 @@ function fly(g, sloppy = 0) {
   const { rt, f } = g, limit = 400;
   for (let guard = 0; guard < limit && rt.phase === 'run'; guard++) {
     const o = rt.objective, d = o.def, p = f.position;
-    if (d.type === 'altitude' || d.type === 'goaround') g.to(p.x + 10, d.min + 5, p.z, 40, 0.1);
+    if (d.type === 'altitude' || d.type === 'goaround') g.to(p.x + 10, d.min + 5, p.z, 40 + Math.round(sloppy * 40), 0.1);
     else if (d.type === 'bridge') {
       const b = o.b, n = o.n, side = (p.x - b.x) * n.dx + (p.z - b.z) * n.dz > 0 ? 1 : -1, off = sloppy * 60, ax = o.axis;
       const x = b.x + ax.dx * off, z = b.z + ax.dz * off;
@@ -297,13 +297,14 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   } else console.log('  (this week\'s challenge is not a mission: the week\'s line is not tried)');
 
   newService(); posts.length = 0;
+  const own = () => posts.filter((p) => !p.mission.startsWith('w-'));   // (in some weeks this mission is the week's, too: that board gets its own)
   const g = await open('sf', 'bay-tour'); g.rt.begin(); g.key('Enter'); g.f.assist.on = true; g.frame(); g.f.assist.on = false; fly(g); toResult(g);
   await until(() => /^Sıran/.test(g.text('.gkq-lb small') || ''));
-  check('assisted flight for a moment: the result goes to the assisted list and says so', posts.length === 1 && posts[0].mission === 'as-bay-tour' && g.text('.gkq-lb small') === 'Sıran (Destekli): 1' && g.$('.gkq-seg').children[1].getAttribute('aria-pressed') === 'true', `${posts.map((p) => p.mission)} ${g.text('.gkq-lb small')}`);
+  check('assisted flight for a moment: the result goes to the assisted list and says so', own().length === 1 && own()[0].mission === 'as-bay-tour' && g.text('.gkq-lb small') === 'Sıran (Destekli): 1' && g.$('.gkq-seg').children[1].getAttribute('aria-pressed') === 'true', `${posts.map((p) => p.mission)} ${g.text('.gkq-lb small')}`);
   const form = g.$('.gkq-lb form'), input = form.querySelector('input');
   input.value = 'siktir git'; form.dispatchEvent(new Ev('submit'));
   await wait(20);
-  check('a rude nickname is refused on the spot', posts.length === 1 && /kullanılamıyor/.test(form.parentNode.textContent) && !form.querySelector('button').disabled);
+  check('a rude nickname is refused on the spot', own().length === 1 && /kullanılamıyor/.test(form.parentNode.textContent) && !form.querySelector('button').disabled);
   const typed = new Ev('keydown', { code: 'Enter' });
   input.dispatchEvent(typed);
   check('Enter in the name field does not press the card\'s button', g.rt.phase === 'result' && !typed.defaultPrevented);
