@@ -90,7 +90,7 @@ const sp = await page.evaluate(() => { const s = window.__game.spawn, p = window
 const along = (d) => [sp.x + Math.sin(sp.h) * d, sp.z - Math.cos(sp.h) * d];
 let city = MAP.city;
 if (typeof city === 'string') {   // Ankara: across the city from the south-west to the north-east and back over Çankaya
-  const c = await page.evaluate(async () => { const m = await import('/src/maps/tr.js'); const k = m.cities.find((x) => x.id === 'ANK'); return [k.x, k.z]; });
+  const c = await page.evaluate(async () => { const m = await import('/src/maps/tr.js').catch(() => null), k = m ? m.cities.find((x) => x.id === 'ANK') : { x: 334369, z: 108051 }; return [k.x, k.z]; });   // (a publish build has no src)
   city = [[c[0] - 9000, c[1] + 5000], [c[0] - 1500, c[1] + 500], [c[0] + 1500, c[1] - 3500], [c[0] + 4000, c[1] + 1500], [c[0], c[1] + 5000], [c[0] - 8000, c[1] + 1500], [c[0] - 14000, c[1] - 2000]];
 }
 const out = { map, preset, profile: arg('--profile', null), width, height, legs: {} };

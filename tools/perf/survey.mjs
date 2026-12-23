@@ -3,13 +3,14 @@
 // Every condition is written to disk at once as one JSON line and is skipped when the plan is started again, so a cut costs one condition.
 //   node tools/perf/survey.mjs --plan <plan.json> --out <results.jsonl> [--shots <dir>] [--only <regexp>] [--again]
 // plan: { base, browser: { channel, headed, flags: [] , profile: <dir> }, gpu: 'default' | 'high' | 'low', label, pages: [ page ] }
-// page: { id, map, spawn, aircraft, quality ('auto': the game's own choice), w, h, dpr, pr (pins the pixel ratio), extra: '&night=1', cpu, touch, poses: [ pose ] }
-// pose: { id, x, z, hdg, agl | alt (none: on the ground), v (m/s), cam, ms, burst (frames), gpu (ms), shot }
+// page: { id, map, spawn, aircraft, quality ('auto': the game's own choice), w, h, dpr, pr (pins the pixel ratio), extra: '&night=1', cpu, touch, init (a page script, for an experiment; its window.__note() is kept), poses: [ pose ] }
+// pose: { id, x, z, hdg, agl | alt (none: on the ground), v (m/s), cam, ms, burst (frames), gpu (ms), layers (frames), profile (ms), shot }
 // Per condition: the aircraft flies straight along the same line (its model's step is replaced, everything else is the game), and
 //   play   frames as they are drawn in play (the game's pacing, vertical sync): rate, percentiles, slow frames with their causes, processor share per process
 //   gpu    card time per frame from timer queries, in a window of its own (compare it only between versions with the same draw calls)
+//   layers (asked for) the burst without each part of the scene in turn: what it costs where a hidden fragment costs as much as a visible one
 //   burst  frames driven by hand at 1/60 s, flushed one by one as presenting does, then the card is waited for: ms per frame without any limit
-// Windows: waits while somebody uses the computer or the screen is locked, on battery, and around minute 0 / 30 (side.jsonl from win/side.ps1).
+// Windows: waits while somebody uses the computer or the screen is locked, on battery, and around minute 0 / 30 (win/free.mjs).
 import { chromium, webkit } from 'playwright';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,27 +18,18 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { newSilentPage } from '../qa/silent-page.mjs';
+import { free, side } from './win/free.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), WIN = process.platform === 'win32';
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; }, flag = (n) => process.argv.includes(n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), r2 = (x) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 100) / 100);
 const plan = JSON.parse(fs.readFileSync(arg('--plan'), 'utf8')), out = path.resolve(arg('--out')), shots = path.resolve(arg('--shots', path.join(path.dirname(out), 'resim')));
-const only = arg('--only') ? new RegExp(arg('--only')) : null, sideFile = arg('--side', WIN ? path.join(here, '..', '..', '..', 'side.jsonl') : '');
+const only = arg('--only') ? new RegExp(arg('--only')) : null;
 fs.mkdirSync(path.dirname(out), { recursive: true }); fs.mkdirSync(shots, { recursive: true });
 const done = new Set(flag('--again') || !fs.existsSync(out) ? [] : fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => { try { const d = JSON.parse(l); return d.failed ? '' : d.key; } catch { return ''; } }));
 const PROBE = fs.readFileSync(path.join(here, 'probe.js'), 'utf8');
 
-// ------------------------------------------------------------------------------------------------ is the computer free?
-const side = (n = 1) => { try { const fd = fs.openSync(sideFile, 'r'), size = fs.fstatSync(fd).size, len = Math.min(size, 1500 * n), b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, size - len); fs.closeSync(fd);
-  return b.toString('utf8').split('\n').map((l) => { try { return JSON.parse(l.replace(/^\uFEFF/, '')); } catch { return null; } }).filter(Boolean).slice(-n); } catch { return []; } };
-async function free(minIdle = 45) {   // returns once nobody is at the computer, it is unlocked and on mains
-  if (!sideFile) return; let told = '';
-  for (;;) {
-    const s = side()[0], old = !s || Date.now() - s.t > 30000, why = old ? 'no sensor data' : s.locked ? 'screen locked' : s.mains === false ? 'on battery' : s.idle < minIdle ? 'somebody uses the computer' : '';
-    if (!why) return; if (why !== told) { console.log(new Date().toLocaleTimeString('sv'), 'waiting:', why); told = why; } await sleep(5000);
-    if (why.startsWith('somebody')) minIdle = 180;
-  }
-}
+// ------------------------------------------------------------------------------------------------ is the computer free? (win/free.mjs)
 async function clear(ms) {   // the owner's scheduled job runs for some seconds at minute 0 and 30
   if (!WIN) return; const n = new Date(), into = (n.getMinutes() % 30) * 60000 + n.getSeconds() * 1000; if (into < 25000) await sleep(25000 - into); else if (into + ms > 1799000) await sleep(1800000 - into + 25000);
 }
@@ -65,6 +57,7 @@ async function open(pg) {
     try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...(keep ? JSON.parse(localStorage.getItem(k) || '{}') : {}), tutorial: false, muted: true, radio: 'off' })); localStorage.removeItem('gokyuzu.gpuCap'); } catch { /* */ }
     (0, eval)(probe);
   }, { probe: PROBE, keep: false });
+  if (pg.init) await page.addInitScript(pg.init);
   return { ctx, page, cdp, root, log };
 }
 const cpuTimes = async (root) => { if (!root) return null; const { processInfo } = await root.send('SystemInfo.getProcessInfo'), o = {}; for (const p of processInfo) { const k = p.type === 'browser' ? 'browser' : p.type === 'GPU' || p.type === 'gpu-process' ? 'gpu' : p.type === 'renderer' ? 'page' : 'other'; o[k] = (o[k] || 0) + p.cpuTime; } return o; };
@@ -115,6 +108,18 @@ function inPage() {
     // (a fast card runs ahead of the clock: play goes on only once real time has caught up, or the game would see a negative step and its blends overshoot)
     await new Promise((k) => setTimeout(k, Math.max(0, at - now()) + 40)); window.requestAnimationFrame = real; for (const f of cbs) real(f); return T.length ? { ms: Math.min(...T), all: T, js: Math.min(...J) } : null;
   };
+  S.layers = async (n) => {   // what each part of the scene costs: the same frame without it (burst), then without the shadow pass and with a quarter of the pixels
+    const v = S.v; S.v = 0;   // (the same picture every time)
+    const R = r.render, sm = r.shadowMap, out = {}; let hide = null, frozen = false, sum = null; const count = (o) => { let k = 0; o.traverseVisible((m) => { if (m.isMesh || m.isPoints || m.isLine || m.isSprite) k++; }); return k; };
+    r.render = function (scene, cam) { const h = scene === g.scene && hide && hide.visible ? hide : null; if (h) h.visible = false; const au = sm.autoUpdate, nu = sm.needsUpdate; if (frozen) { sm.autoUpdate = false; sm.needsUpdate = false; } try { return R.call(this, scene, cam); } finally { if (h) h.visible = true; if (frozen) { sm.autoUpdate = au; sm.needsUpdate = nu; } } };
+    const one = async () => { const b = await S.burst(n, 3); return b ? b.ms : null; };
+    try { const parts = g.scene.children.filter((o) => o.visible && count(o)); const base = [await one()];
+      for (const o of parts) { hide = o; const k = `${o.name || o.type}`; out[k] = { ms: await one(), meshes: count(o) }; hide = null; if (parts.indexOf(o) % 4 === 3) base.push(await one()); }
+      frozen = true; out['(shadow pass)'] = { ms: await one() }; frozen = false; base.push(await one());
+      const pr = r.getPixelRatio(); r.setPixelRatio(pr / 2); await S.burst(10, 1); out['(3/4 of the pixels)'] = { ms: await one() }; r.setPixelRatio(pr); await S.burst(10, 1); base.push(await one()); sum = base.reduce((a, b) => a + b, 0) / base.length;
+      for (const k in out) out[k].cost = sum - out[k].ms; return { base: sum, bases: base, parts: out };
+    } finally { r.render = R; hide = null; frozen = false; S.v = v; }
+  };
   S.facts = () => { const d = gl.getExtension('WEBGL_debug_renderer_info'), a = gl.getContextAttributes(), q = g.quality, m = g.gpu?.meter; return { adapter: gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER), quality: q.id, cls: q.deviceClass, aa: a.antialias, samples: gl.getParameter(gl.SAMPLES), size: [gl.drawingBufferWidth, gl.drawingBufferHeight], pr: r.getPixelRatio(), lighter: !!g.lighter, locked30: !!g.pacing?.locked30, cap: g.pacing?.cap, vsync: g.pacing?.vsync,
     programs: r.info.programs?.length, textures: r.info.memory.textures, geometries: r.info.memory.geometries, meterMB: m?.snapshot?.() || (m ? { gpu: Math.round(m.bytes / 1048576) } : null), heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, bptc: !!gl.getExtension('EXT_texture_compression_bptc'), parallel: !!gl.getExtension('KHR_parallel_shader_compile'), multi: !!gl.getExtension('WEBGL_multi_draw'), build: g.build?.commit, lost: gl.isContextLost(), isolated: !!window.crossOriginIsolated }; };
 }
@@ -140,9 +145,14 @@ for (const pg of plan.pages) {
       const c0 = await cpuTimes(root), a = await page.evaluate(() => window.__perf.realNow()), w0 = Date.now(); await sleep(ms / 2); const card = smi() || (WIN ? null : { busy: macGpu() }); await sleep(ms / 2 - (Date.now() - w0 - ms / 2));
       const b = await page.evaluate(() => window.__perf.realNow()), c1 = await cpuTimes(root), play = await page.evaluate(([a, b]) => window.__sv.stats(a, b), [a, b]), secs = (b - a) / 1000, facts = await page.evaluate(() => window.__sv.facts());
       const cores = c0 && c1 ? Object.fromEntries(Object.keys(c1).map((k) => [k, (c1[k] - (c0[k] || 0)) / secs])) : null, S = side(6).filter((x) => x.t > w0 - 1000), user = S.some((x) => x.idle < 5);
-      const gpu = p.gpu === 0 ? null : await page.evaluate((m) => window.__sv.gpu(m), p.gpu || 2200), burst = p.burst === 0 ? null : await page.evaluate((n) => window.__sv.burst(n), p.burst || 60);
+      const gpu = p.gpu === 0 ? null : await page.evaluate((m) => window.__sv.gpu(m), p.gpu || 2200), burst = p.burst === 0 ? null : await page.evaluate((n) => window.__sv.burst(n), p.burst || 60), layers = p.layers ? await page.evaluate((n) => window.__sv.layers(n), p.layers) : undefined;
+      const note = pg.init ? await page.evaluate(() => window.__note?.() ?? null) : undefined;   // (what the experiment's own script wants to say)
+      if (p.profile && o.cdp) {   // where the main thread's time goes (read with cpuprofile.mjs and the build's source maps)
+        await o.cdp.send('Profiler.enable'); await o.cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await o.cdp.send('Profiler.start'); await sleep(p.profile);
+        const { profile } = await o.cdp.send('Profiler.stop'); fs.writeFileSync(path.join(shots, `${(plan.label ? plan.label + '-' : '') + key.replace(/\W+/g, '-')}.cpuprofile`), JSON.stringify(profile));
+      }
       if (p.shot !== false) await page.screenshot({ path: path.join(shots, `${(plan.label ? plan.label + '-' : '') + key.replace(/\W+/g, '-')}.jpg`), type: 'jpeg', quality: 82, timeout: 20000 }).catch((e) => log.errors.push(`screenshot: ${e.message.slice(0, 80)}`));
-      write({ key, ...base, pose: p.id, cam: p.cam || 'chase', at: new Date().toISOString(), settled, load, loadMs, ...round({ play, gpuMs: gpu, burst, cores, card, facts }), side: S.at(-1) || null, user, errors: log.errors.splice(0), http: log.http.splice(0) });
+      write({ key, ...base, pose: p.id, cam: p.cam || 'chase', at: new Date().toISOString(), settled, load, loadMs, ...round({ play, gpuMs: gpu, burst, layers, cores, card, facts, note }), side: S.at(-1) || null, user, errors: log.errors.splice(0), http: log.http.splice(0) });
       console.log(new Date().toLocaleTimeString('sv'), key.padEnd(34), `${play.fps.toFixed(0)} fps  1% ${play.low1?.toFixed(0)}  p99 ${play.p99?.toFixed(1)}  >50 ${play.over50}  js ${play.cpu?.toFixed(1)}  gpu ${gpu ? gpu.ms.toFixed(1) : '-'}  burst ${burst ? burst.ms.toFixed(1) : '-'}  ${Math.round(play.draws)} draws ${(play.ktris / 1000).toFixed(2)} M  pr ${facts.pr}${user ? '  USER' : ''}`);
       if (user) break;
     }
