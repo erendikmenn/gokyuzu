@@ -157,7 +157,7 @@ export function createLoadingScreen(container) {
     try { const L = Math.ceil(p.getTotalLength()) + 2; p.style.setProperty('--len', String(L)); } catch { /* not rendered */ }
   }
   const title = el('div', 'gkl-title', main);
-  el('h1', null, title, 'Gökyüzü');
+  el('h1', null, title, 'İrtifa');
   el('div', null, title, activeMap().title);
   const ch = describeChoice();
   if (ch) {

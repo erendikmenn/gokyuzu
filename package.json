@@ -1,7 +1,7 @@
 {
   "name": "ucus-simulatoru",
   "version": "1.0.0",
-  "description": "Gökyüzü: a free flight simulator for the browser over San Francisco and İstanbul (three.js)",
+  "description": "İrtifa: a free flight simulator for the browser over San Francisco and İstanbul (three.js)",
   "homepage": "https://fs.erenailab.com",
   "repository": {
     "type": "git",

@@ -510,7 +510,7 @@ export function openSettings(container) {
 /** Künye (credits + disclaimer); map: another map's registry entry (src/maps/index.js: title, credits). Resolves when closed. */
 export function openCredits(container, map = null) {
   const own = map && map.credits;
-  const m = modal(container, 'Künye', own ? `Gökyüzü · ${map.title} uçuş simülatörü` : 'Gökyüzü SF · San Francisco Körfezi uçuş simülatörü');
+  const m = modal(container, 'Künye', own ? `İrtifa · ${map.title} uçuş simülatörü` : 'İrtifa · San Francisco Körfezi uçuş simülatörü');
   const box = el('div', 'gkp-credits', m.card);
   const ul = el('ul', null, box);
   const repo = `https://${SOURCE_REPO}`;
