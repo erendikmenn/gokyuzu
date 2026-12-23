@@ -1219,6 +1219,7 @@ function updateSmoke(rig, fv, dt) {
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
+  if (s.shown !== s.on) { s.shown = s.on; touchUI.setSmoke(true, s.on >= 0); }   // (a mission may switch it too)
   // no smoke on the ground or after a crash (the pilots switch it on in the air)
   const on = s.on >= 0 && !fv.crashed && !fv.onGround;
   const rgb = on ? SMOKE_COLORS[s.colors[s.on]] || SMOKE_COLORS.white : null;
