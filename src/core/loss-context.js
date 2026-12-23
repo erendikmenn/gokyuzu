@@ -6,19 +6,29 @@ export const LOSS_BITS = { hidden: 1, size: 2, quality: 4, pixels: 8 };
 const KINDS = Object.keys(LOSS_BITS);
 const floorOf = (v, steps) => { let r = 0; for (const s of steps) if (v >= s) r = s; return r; };
 export const bucketUpload = (mb) => floorOf(mb, [10, 50, 200]);        // MB: 0, 10+, 50+, 200+
+export const bucketPrograms = (n) => floorOf(n, [1, 5, 20]);          // shader programs: 0, 1+, 5+, 20+
 export const bucketHidden = (s) => floorOf(s, [10, 60, 600]);         // s
 export const bucketBack = (s) => floorOf(s, [2, 5, 10, 20, 60, 300]);  // s
+
+/**
+ * Where the game was (`wl`): menu | world, aircraft, warm (loading: perf-telemetry.js loadPhase) | first (under ten
+ * seconds of flight) | swap (the full aircraft model is replacing the stand-in) | fly.
+ */
+export function lossPhase(state, loading = '', now = performance.now()) {
+  if (!state.readyAt) return state.t0 ? loading || 'load' : 'menu';
+  return state.upgrade ? 'swap' : now - state.readyAt < WINDOW_MS ? 'first' : 'fly';
+}
 
 export function createLossContext(now = () => performance.now()) {
   const at = { hidden: -Infinity, size: -Infinity, quality: -Infinity, pixels: -Infinity };
   // (numbers of every refresh in a typed array: no allocation)
-  const D = new Float64Array(SLOTS + 2), ALLOC = SLOTS, SLOT = SLOTS + 1;
+  const D = new Float64Array(2 * SLOTS + 3), ALLOC = 2 * SLOTS, SLOT = ALLOC + 1, PROGRAMS = ALLOC + 2;   // [0, SLOTS) bytes, [SLOTS, 2 · SLOTS) programs
   D[ALLOC] = -1;
   let hiddenSince = -1, hiddenFor = 0;
   let width = 0, height = 0, ratio = 0, quality = '';
   function turn() {   // the slots of the ring that have passed since the last call start empty
     const s = Math.floor(now() / SLOT_MS);
-    if (s - D[SLOT] >= SLOTS) D.fill(0, 0, SLOTS); else for (let k = D[SLOT] + 1; k <= s; k++) D[k % SLOTS] = 0;
+    if (s - D[SLOT] >= SLOTS) D.fill(0, 0, ALLOC); else for (let k = D[SLOT] + 1; k <= s; k++) D[k % SLOTS] = D[SLOTS + k % SLOTS] = 0;
     D[SLOT] = s;
     return s % SLOTS;
   }
@@ -29,24 +39,26 @@ export function createLossContext(now = () => performance.now()) {
     },
     /** The page is in the background, or came back less than ten seconds ago. */
     behind() { return hiddenSince >= 0 || now() - at.hidden < WINDOW_MS; },
-    /** Every refresh: bytes held on the card, size of the drawing buffer, pixel ratio, preset. */
-    frame(bytes, w, h, pr, q) {
+    /** Every refresh: bytes held on the card, size of the drawing buffer, pixel ratio, preset, shader programs. */
+    frame(bytes, w, h, pr, q, programs = 0) {
       const k = turn();
       if (D[ALLOC] >= 0 && bytes > D[ALLOC]) D[k] += bytes - D[ALLOC];
+      if (D[ALLOC] >= 0 && programs > D[PROGRAMS]) D[SLOTS + k] += programs - D[PROGRAMS];
       D[ALLOC] = bytes;
+      D[PROGRAMS] = programs;
       if (width && pr !== ratio) at.pixels = now(); else if (width && (w !== width || h !== height)) at.size = now();
       if (quality && q !== quality) at.quality = now();
       width = w; height = h; ratio = pr; quality = q;
     },
-    /** Fields of the `lost` beacon: wb bits, wh seconds in the background, wu MB newly put on the card. */
+    /** Fields of the `lost` beacon: wb bits, wh seconds in the background, wu MB newly put on the card, wp new shader programs. */
     fields() {
       const t = now(), behind = hiddenSince >= 0;
       let bits = 0;
       for (const k of KINDS) if (t - at[k] < WINDOW_MS || (k === 'hidden' && behind)) bits |= LOSS_BITS[k];
       turn();
-      let up = 0;
-      for (let k = 0; k < SLOTS; k++) up += D[k];
-      return { wb: bits, wh: bits & LOSS_BITS.hidden ? bucketHidden(behind ? (t - hiddenSince) / 1000 : hiddenFor) : undefined, wu: bucketUpload(up / 1048576) };
+      let up = 0, programs = 0;
+      for (let k = 0; k < SLOTS; k++) { up += D[k]; programs += D[SLOTS + k]; }
+      return { wb: bits, wh: bits & LOSS_BITS.hidden ? bucketHidden(behind ? (t - hiddenSince) / 1000 : hiddenFor) : undefined, wu: bucketUpload(up / 1048576), wp: bucketPrograms(programs) };
     },
   };
 }

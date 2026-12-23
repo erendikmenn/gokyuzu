@@ -1885,6 +1885,8 @@ def chip_family(g):
 
 
 FLIGHT_MINUTES = ((2, 'dk 1–2'), (5, 'dk 3–5'), (10, 'dk 6–10'), (20, 'dk 11–20'), (10 ** 9, 'dk 21+'))
+LOSS_PHASE_TR = {'menu': 'menü', 'load': 'yükleme', 'world': 'yükleme: dünya', 'aircraft': 'yükleme: uçak', 'warm': 'yükleme: hazırlık', 'first': 'ilk 10 sn', 'swap': 'uçak değişimi', 'fly': 'uçuş'}
+PROGRAMS_TR = {'0': '0', '1': '1–4', '5': '5–19', '20': '20+'}
 UPLOAD_TR = {'0': '< 10 MB', '10': '10–50 MB', '50': '50–200 MB', '200': '200+ MB'}
 
 
@@ -1963,8 +1965,9 @@ def report_phones(beacons, visitors, min_people=5, min_n=15):
 
 
 def report_losses(beacons, visitors, min_people=5):
-    """What happened in the ten seconds before a graphics loss (gfx lost: wb bits, wh, wu) and after it (ev=back: s)."""
-    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'known': 0, 'back': []})
+    """What happened in the ten seconds before a graphics loss (gfx lost: wb bits, wh, wu, wp), where the game was (wl) and
+    what came after (ev=back: s)."""
+    seen = defaultdict(lambda: {'n': 0, 'who': set(), 'wb': Counter(), 'wu': Counter(), 'wl': Counter(), 'wp': Counter(), 'known': 0, 'back': []})
     for evs in beacons.values():
         vid = evs[0][2]
         op = next((q for _, q, _ in evs if q.get('t') == 'open'), None)
@@ -1985,13 +1988,19 @@ def report_losses(beacons, visitors, min_people=5):
                 g['known'] += 1
                 g['wb'].update([n for b, n in ((1, 'arkadaydı'), (2, 'boyut / yön'), (4, 'kalite'), (8, 'çözünürlük')) if bits & b] or ['hiçbiri'])
                 g['wu'][UPLOAD_TR.get(str(q.get('wu')), '?')] += 1
+                for f, tr in (('wl', LOSS_PHASE_TR), ('wp', PROGRAMS_TR)):
+                    if q.get(f) in tr:   # (builds from the second delivery of 23 December on)
+                        g[f][tr[q[f]]] += 1
     shown = [(k, g) for k, g in sorted(seen.items(), key=lambda kv: -kv[1]['n']) if len(g['who']) >= min_people and g['known']]
     if shown:
         print('  Görüntü kaybından önceki 10 sn (kayıp başına; birden çoğu olabilir) ve sonrası:')
         for k, g in shown:
+            parts = lambda c: ' · '.join(f'{n} %{share(v, sum(c.values())):.0f}' for n, v in c.most_common())
             print(f"    {k:<28}{g['known']} kayıp · " + ' · '.join(f'{n} %{share(c, g["known"]):.0f}' for n, c in g['wb'].most_common())
                   + ' · yüklenen ' + ' · '.join(f'{n} %{share(c, g["known"]):.0f}' for n, c in g['wu'].most_common())
                   + f" · geri gelen uçuş {len(g['back'])}" + (f" (medyan {statistics.median(g['back']):.0f} sn+)" if g['back'] else ''))
+            if g['wl']:
+                print(f"    {'':<28}nerede: {parts(g['wl'])}" + (f" · derlenen gölgelendirici {parts(g['wp'])}" if g['wp'] else ''))
 
 
 COMPARED = (('f50', 'p50', 1), ('f95', 'p95', 1), ('f99', 'p99', 0), ('late', 'geç%', 0), ('j50m', '50+/dk', 1), ('s95', 'sim95', 1), ('r95', 'rnd95', 1),

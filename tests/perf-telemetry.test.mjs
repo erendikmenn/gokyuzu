@@ -177,11 +177,15 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   check('processor class: takes less than 5 ms here', s > 0 && ms < 5, `${s.toFixed(0)} ${ms.toFixed(1)} ms`);
   const L = await import('../src/core/loss-context.js');
   let t = 100000;
-  const c = L.createLossContext(() => t), f = (n, mb, w = 800, h = 600, pr = 1, q = 'low') => { for (let i = 0; i < n; i++) { t += 100; c.frame(mb * 1048576, w, h, pr, q); } };
+  const c = L.createLossContext(() => t), f = (n, mb, w = 800, h = 600, pr = 1, q = 'low', prg = 40) => { for (let i = 0; i < n; i++) { t += 100; c.frame(mb * 1048576, w, h, pr, q, prg); } };
   f(50, 100); const calm = c.fields(); f(1, 180); f(20, 170); const more = c.fields();
   f(200, 170); const later = c.fields(); f(1, 170, 600, 800); f(1, 170, 600, 800, 1, 'medium'); f(1, 170, 300, 400, 0.5, 'medium'); const all = c.fields();
-  check('graphics loss: nothing happened; 80 MB new on the card; forgotten after 10 s; turned, other quality, other pixel ratio', JSON.stringify(calm) === '{"wb":0,"wu":0}' && more.wu === 50 && later.wu === 0 && later.wb === 0 && all.wb === 14,
+  check('graphics loss: nothing happened; 80 MB new on the card; forgotten after 10 s; turned, other quality, other pixel ratio', JSON.stringify(calm) === '{"wb":0,"wu":0,"wp":0}' && more.wu === 50 && later.wu === 0 && later.wb === 0 && all.wb === 14,
     JSON.stringify([calm, more, later, all]));
+  f(1, 170, 300, 400, 0.5, 'medium', 47); const built = c.fields().wp; f(110, 170, 300, 400, 0.5, 'medium', 47);
+  check('graphics loss: seven programs built in the last ten seconds, none after', built === 5 && c.fields().wp === 0, String(built));
+  check('graphics loss: where the game was', JSON.stringify([{}, { t0: 5 }, { t0: 5, readyAt: 1000 }, { t0: 5, readyAt: 1000, upgrade: {} }, { t0: 5, readyAt: 1000 }].map((s, i) => L.lossPhase(s, i === 1 ? 'aircraft' : 'warm', i < 4 ? 5000 : 12000)))
+    === '["menu","aircraft","first","swap","fly"]');
   t += 60000; c.visibility(true); t += 90000; const behind = c.fields(); c.visibility(false); t += 3000; const back = c.fields(); t += 20000;
   check('graphics loss: the page in the background for 90 s, just back, back for long', behind.wb === 1 && behind.wh === 60 && back.wb === 1 && back.wh === 60 && c.fields().wb === 0, JSON.stringify([behind, back]));
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('SecurityError'); } });   // "block all cookies"

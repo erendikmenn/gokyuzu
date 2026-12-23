@@ -41,6 +41,7 @@ import { queryNumber } from '../core/url-params.js';   // every numeric ?switch 
 import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
+import { lossPhase } from '../core/loss-context.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
@@ -1300,7 +1301,7 @@ if (maskMode === '1' || maskMode === 'order') {
 }
 // robustness hook: context loss / GPU budget guard (src/core/gpu-guard.js); state.gpu is a test hook
 gpu = createGpuGuard({
-  renderer, backend, state, getQuality: () => quality, resuming: () => !!resume && !state.readyAt,
+  renderer, backend, state, getQuality: () => quality, resuming: () => !!resume && !state.readyAt, phase: () => lossPhase(state, perf.loadPhase()),
   onHalt: () => { state.halted = true; audio.setPaused(true); },
   onStepDown: (id) => { setQualityLive(resolveQuality(id), `Grafik belleği sınırda: kalite ${QUALITY[id].label} yapıldı`); return true; },
   onInAppFailure: (retry) => showInAppFailure(retry),   // mobile hook: X / Instagram webview → "Safari'de aç" instead of a reload

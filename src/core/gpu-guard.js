@@ -121,11 +121,12 @@ export function softwareNotice({ force = null } = {}) {
  *   state        main.js game state (flight, world, cameraRig, choice, navRoute, readyAt …)
  *   getQuality   → the running (resolved) preset
  *   resuming()   → a saved flight is being loaded (not started yet)
+ *   phase()      → where the game is, for the statistics (loss-context.js lossPhase)
  *   onHalt()     freeze the simulation + audio (the page is about to reload)
  *   onStepDown(id, reason)  apply the lower preset live (budget monitor); returns true when applied
  *   onInAppFailure(retry)   optional: a social-app webview lost the context — show its own screen and return true
  */
-export function createGpuGuard({ renderer, backend = null, state, getQuality, resuming = () => false, onHalt = () => {}, onStepDown = () => false, onInAppFailure = null }) {
+export function createGpuGuard({ renderer, backend = null, state, getQuality, resuming = () => false, phase = () => '', onHalt = () => {}, onStepDown = () => false, onInAppFailure = null }) {
   const canvas = renderer.domElement;
   // (node path on WebGPU: no GL context to wrap; three's allocation counters instead, src/core/gpu-meter.js)
   const gl = backend ? backend.gl() : renderer.getContext();
@@ -196,7 +197,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     const flying = !!(state.flight && state.readyAt);
     if (flying) saveSnapshot(state, { hidden: true });
     console.warn(`[gpu] lost in the background${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
-    report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, ...before.fields() });
+    report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...before.fields() });
     showGpuNotice(flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
     const back = () => {
       if (document.hidden) return;
@@ -228,7 +229,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     const canRetry = n < MAX_LOSSES && (q.id !== 'low' || nextPr);
     const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
-    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, ...before.fields() });
+    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, wl: phase() || undefined, ...before.fields() });
     rememberLoss();
     // mobile hook (docs/errors/audit.md #2): inside the X / Instagram webview a reload fails the same way — the caller
     // offers the real browser instead (src/ui/touch-gate.js) and keeps the reload as the small "Yeniden dene"
@@ -279,7 +280,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     /** Per frame (cheap): texture releases, budget monitor, periodic flight snapshot. */
     tick(dt) {
       if (failing) return;
-      before.frame(meter.stats.textures + meter.stats.buffers, canvas.width, canvas.height, renderer.getPixelRatio(), (getQuality() || {}).id);
+      before.frame(meter.stats.textures + meter.stats.buffers, canvas.width, canvas.height, renderer.getPixelRatio(), (getQuality() || {}).id, renderer.info?.programs?.length);
       if (backAfter >= 0 && state.readyAt) { report('back', { sec: bucketBack(backAfter + (performance.now() - t0) / 1000) }); backAfter = -1; }
       acc += dt; snapAcc += dt;
       if (snapAcc >= 5) { snapAcc = 0; if (!closing && state.flight && state.readyAt && !state.paused) saveSnapshot(state); }
