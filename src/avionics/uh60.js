@@ -1,7 +1,7 @@
 // UH-60M Black Hawk CAAS multifunction displays (8×6" landscape, virtual 1000×750):
 // flight page (attitude, tapes, radar altitude, TRQ/NR, HSI), moving map, engine page (VIDS-style vertical scales).
 import { font, text, line, poly, circle, rrect, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK } from './core.js';
-import { MapView, drawRunways, terrainGrid, reliefFor, LocalRelief, traffic, clockSeconds, nearestAirport, pickDestination, bearingTo, distTo, LANDMARKS } from './nav.js';
+import { MapView, drawRunways, terrainGrid, reliefFor, LocalRelief, traffic, clockSeconds, nearestAirport, pickDestination, bearingTo, distTo, LANDMARKS, drawRouteND, routeIdent } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
 export const HC = { white: '#ffffff', green: '#35ff5a', cyan: '#35e1ff', magenta: '#ff54ff', yellow: '#ffe23a', amber: '#ffae00', red: '#ff3434', grey: '#8d969f', tape: '#3d434a', sky: '#1f86d8', gnd: '#7c4f25' };
@@ -15,6 +15,15 @@ function tabs(g, sel) {
     if (s === sel) { g.fillStyle = HC.cyan; g.fillRect(x - 54, 720, 108, 28); text(g, s, x, 743, '#000', 'center'); }
     else text(g, s, x, 743, HC.cyan, 'center');
   });
+}
+
+/** Engine i turns the rotor (it has not failed and there is fuel). */
+const runs = (S, i) => { const e = S.engines[i]; return !e || !e.present || (e.running !== false && S.fuel > 0); };
+/** The engines' warning for both pages: '' when both run and nothing burns. */
+function engineWarning(S) {
+  if (S.warn.engineFire) return 'ENG FIRE';
+  const a = runs(S, 0), b = runs(S, 1);
+  return a && b ? '' : `ENG ${a ? '2' : b ? '1' : '1+2'} OUT`;
 }
 
 // ---------------------------------------------------------------- flight page
@@ -160,7 +169,8 @@ function uh60Pfd(env) {
       }
     }
     // course to the active waypoint (magenta) + bearing pointer to the nearest airport (cyan)
-    const dest = pickDestination(ctx.nav, S.x, S.z, S.track), near = nearestAirport(ctx.nav, S.x, S.z);
+    const to = S.route && S.route.activeWaypoint;   // the planned route's next point, else the airport ahead
+    const dest = to || pickDestination(ctx.nav, S.x, S.z, S.track), near = nearestAirport(ctx.nav, S.x, S.z);
     if (dest) {
       const b = wrap360(bearingTo(S.x, S.z, dest.x, dest.z) - S.decl);
       g.save(); g.rotate(b * DEG);
@@ -182,7 +192,7 @@ function uh60Pfd(env) {
     text(g, pad(Math.round(S.hdgMag) % 360, 3), HS.cx - 94, HS.cy - HS.r + 33, HC.white, 'center', font(30));
     if (dest) {
       const d = distTo(S.x, S.z, dest.x, dest.z) / NM, ete = S.gs > 10 ? d / S.gs * 3600 : 0;
-      text(g, dest.icao, 16, 570, HC.magenta, 'left', font(30));
+      text(g, to ? routeIdent(S.route, to) : dest.icao, 16, 570, HC.magenta, 'left', font(30));
       text(g, d.toFixed(1) + ' NM', 16, 608, HC.white, 'left', font(28));
       text(g, 'ETE ' + pad(Math.floor(ete / 60), 2) + ':' + pad(Math.floor(ete % 60), 2), 16, 644, HC.white, 'left', font(26));
     }
@@ -196,11 +206,14 @@ function uh60Pfd(env) {
     else if (S.warn.overtorque) text(g, 'OVERTORQUE', CX, 330, HC.red, 'center', font(40));
     else if (S.warn.vrs) text(g, 'VRS', CX, 330, HC.yellow, 'center', font(44));
     else if (S.agl < 100 && S.vs < -800 && !S.onGround) text(g, 'LOW ALT', CX, 330, HC.yellow, 'center', font(40));
+    const eng = engineWarning(S);
+    if (eng) text(g, eng, CX, 286, HC.red, 'center', font(34));   // (a line of its own: LOW ROTOR RPM below it stays readable)
     if (S.warn.lowFuel) text(g, 'LOW FUEL', 984, 652, HC.yellow, 'right', font(26));
   };
 }
 
 // ---------------------------------------------------------------- moving map
+const H_ROUTE = { active: HC.magenta, legs: HC.magenta, sym: HC.white, toSym: HC.magenta, label: HC.white, toLabel: HC.magenta };
 function uh60Nd(env) {
   const OX = 500, OY = 480, R = 330;
   const view = new MapView();
@@ -251,9 +264,10 @@ function uh60Nd(env) {
       g.fillStyle = '#111'; poly(g, [view.px, view.py - 10, view.px + 8, view.py + 6, view.px - 8, view.py + 6]); g.fill();
       text(g, l.name, view.px + 12, view.py + 6, '#111', 'left');
     }
-    // route to destination
-    const dest = pickDestination(ctx.nav, S.x, S.z, S.track);
-    if (dest) { view.project(dest.x, dest.z); g.strokeStyle = HC.magenta; g.lineWidth = 4; line(g, OX, OY, view.px, view.py); }
+    // planned route, else a line to the airport ahead
+    const to = S.route ? drawRouteND(g, S, view, H_ROUTE, 'star') : null;
+    const dest = to || pickDestination(ctx.nav, S.x, S.z, S.track);
+    if (dest && !to) { view.project(dest.x, dest.z); g.strokeStyle = HC.magenta; g.lineWidth = 4; line(g, OX, OY, view.px, view.py); }
     // traffic
     for (const o of traffic(clockSeconds())) {
       if (o.kind === 'hostile') continue;
@@ -278,7 +292,7 @@ function uh60Nd(env) {
     text(g, pad(Math.round(S.hdgMag) % 360, 3), OX, 52, HC.white, 'center', font(32));
     text(g, range + ' NM', 980, 38, HC.white, 'right', font(28));
     text(g, 'GS ' + Math.round(S.gs), 980, 72, HC.white, 'right', font(24));
-    if (dest) text(g, `${dest.icao} ${(distTo(S.x, S.z, dest.x, dest.z) / NM).toFixed(1)}NM`, OX, 704, HC.magenta, 'center', font(26));
+    if (dest) text(g, `${to ? routeIdent(S.route, to) : dest.icao} ${(distTo(S.x, S.z, dest.x, dest.z) / NM).toFixed(1)}NM`, OX, 704, HC.magenta, 'center', font(26));
   };
 }
 
@@ -325,7 +339,7 @@ function uh60Eng(env) {
       st.trq[i] += (trq - st.trq[i]) * k;
       st.tgt[i] += ((run && S.rotorRPM > 5 ? 480 + trq * 3.6 : 60) - st.tgt[i]) * k;
       st.ng[i] += ((Number.isFinite(ngModel) ? ngModel : run && S.rotorRPM > 5 ? 72 + trq * 0.26 : 0) - st.ng[i]) * k;
-      st.np[i] += (S.rotorRPM * (i ? 0.998 : 1.002) - st.np[i]) * k;
+      st.np[i] += ((runs(S, i) ? S.rotorRPM * (i ? 0.998 : 1.002) : 0) - st.np[i]) * k;   // (a stopped engine's turbine is off the rotor)
     }
     st.nr += (S.rotorRPM - st.nr) * k;
     const vals = [st.trq, st.tgt, st.ng, [st.np[0], st.nr, st.np[1]]];
@@ -346,12 +360,14 @@ function uh60Eng(env) {
     text(g, String(Math.round(lbs / 2 / 10) * 10 - 10), 320, 650, lbs < 400 ? HC.yellow : HC.green, 'right', font(30));
     text(g, String(Math.round(lbs / 10) * 10), 320, 692, HC.green, 'right', font(30));
     const run = S.rotorRPM > 5;
-    text(g, run ? '48  47' : '0  0', 900, 608, HC.green, 'right', font(28));
+    text(g, `${run && runs(S, 0) ? 48 : 0}  ${run && runs(S, 1) ? 47 : 0}`, 900, 608, HC.green, 'right', font(28));
     text(g, run ? '92  94' : '21  21', 900, 650, HC.green, 'right', font(28));
     text(g, run ? '41' : '0', 900, 692, HC.green, 'right', font(28));
     if (S.warn.lowRotor || S.warn.stall) text(g, 'LOW ROTOR RPM', 500, 84, HC.red, 'center', font(34));
     else if (S.warn.overtorque) text(g, 'OVERTORQUE', 500, 84, HC.red, 'center', font(34));
     else if (S.warn.lowFuel) text(g, 'LOW FUEL', 500, 84, HC.yellow, 'center', font(34));
+    const eng = engineWarning(S);
+    if (eng) text(g, eng, 30, 84, HC.red, 'left', font(34));
     text(g, 'ENGINE', 500, 42, HC.white, 'center', font(32));
   };
 }
