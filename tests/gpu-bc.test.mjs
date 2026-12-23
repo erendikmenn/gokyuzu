@@ -2,7 +2,7 @@
 // nothing may mark them for a new upload (three would make an empty texture: black trees, black walls).
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { chainLayout, compressedTexture, blockEncoder, desktopEncoder, compressInto } from '../src/core/gpu-bc.js';
+import { chainLayout, bandsOf, compressedTexture, blockEncoder, desktopEncoder, compressInto } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
 
 let bad = 0;
@@ -16,6 +16,30 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
   check('no gap and no overlap', parts.every((p, i) => p.at === (i ? parts[i - 1].at + parts[i - 1].bytes : 0)) && bytes === parts[9].at + parts[9].bytes);
   const r = chainLayout(260, 132, 3).parts;
   check('levels off the 4 texel grid are rounded up', r[1].w === 130 && r[1].bw === 33 && r[1].bh === 17 && r[2].bw === 17 && r[2].bh === 9, JSON.stringify(r));
+}
+// 1b. the drawing: every block of every picture and level once, at the place the buffer wants it (one read per band: on Direct3D 11 every
+// further read into a buffer waits for the card). The shader finds its block as below (gpu-bc.js load).
+{
+  const SHAPES = [['a terrain tile', 512, 512, 10, 1, 256, 1024], ['its small copy', 256, 256, 9, 1, 256, 1024], ['off the grid', 260, 132, 5, 3, 256, 1024], ['the self test', 16, 16, 3, 1, 256, 1024],
+    ['the atlas', 512, 512, 10, 44, 1024, 1024], ['a large picture in flight', 2048, 1024, 12, 1, 1024, 64], ['a wide one in flight', 4096, 516, 13, 1, 1024, 64]];
+  for (const [name, w, h, levels, count, line, rows] of SHAPES) {
+    const { parts, bytes } = chainLayout(w, h, levels, count), bands = bandsOf(parts, count, line, rows), seen = new Uint8Array(bytes / 16);
+    let wrong = 0, twice = 0, outside = 0, row = 0;
+    for (const b of bands) {
+      if (b.top !== row || b.rows > rows || b.rows < 1) wrong++;
+      row += b.rows;
+      for (const [p, i, x, y, rw, rh, first] of b.draws) {
+        if (x < 0 || y < 0 || x + rw > line || y + rh > b.rows) outside++;
+        for (let fy = y; fy < y + rh; fy++) for (let fx = x; fx < x + rw; fx++) {
+          const k = fy * line + fx - first, bx = k % p.bw, by = Math.floor(k / p.bw), at = (b.top + fy) * line + fx;
+          if (k < 0 || by >= p.bh || at !== p.at / 16 + (i * p.bh + by) * p.bw + bx) wrong++;
+          if (seen[at]++) twice++;
+        }
+      }
+    }
+    check(`${name}: every block once and in its place (${bands.length} read${bands.length > 1 ? 's' : ''})`, !wrong && !twice && !outside && seen.every(Boolean) && row * line * 16 >= bytes, JSON.stringify({ wrong, twice, outside, row }));
+  }
+  check('a terrain tile is one read', bandsOf(chainLayout(512, 512, 10).parts, 1, 256, 1024).length === 1);
 }
 // 2. textures: storage only
 {
