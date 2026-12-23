@@ -165,7 +165,8 @@ export const MISSIONS = [
     goal: 'Yakınından geçip ne olduğuna bak, sonra düşene kadar 3 km içinde kal.',
     params: { side: 1, brg: 0 },
     build: (p) => {
-      // the forest south of Ayancık (Çangal, ground 1,100 to 1,500 m): no town of the map within 40 km
+      // the hills between Ayancık and Boyabat: it comes down on a ridge at about 1,000 m, 23 km from Boyabat, the nearest
+      // town of the map (measured with the map's own heights and names)
       const down = at(34.66, 41.66), x = from(down, p.brg - 6, 10500), me = place(x, 180 - 40 * p.side, 9000, 0, 0);
       return {
         start: { x: me.x, z: me.z, hdg: (heading(me, x) + 360) % 360, alt: 3000, kt: 320 },
