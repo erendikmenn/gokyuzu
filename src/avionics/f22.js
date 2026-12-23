@@ -183,9 +183,44 @@ function f22UfdCni(env) {
     row(690, [['FUEL', RC.cyan, 170], [String(lbs), lbs < 5000 ? RC.amber : RC.green, 250], ['BNGO', RC.cyan, 160], ['3500', RC.white, 0]]);
   };
 }
+// The right UFD's canvas (1000 x 1150) also carries the standby display (0, 750, 400 x 400) and the data windows of the ICP
+// (420, 750, 369 x 400): one texture and one draw for all three (mesh screen_ufd_R, blender/aircraft/f22/cklayout.py).
+function standby(g, S) {
+  const cx = 200, cy = 965, k = 6.2;                            // px per degree of pitch
+  g.save(); g.beginPath(); g.rect(6, 756, 388, 388); g.clip();
+  g.save(); g.translate(cx, cy); g.rotate(-S.roll * DEG); g.translate(0, clamp(S.pitch, -80, 80) * k);
+  g.fillStyle = '#1d5fb4'; g.fillRect(-700, -1200, 1400, 1200);
+  g.fillStyle = '#6e4a26'; g.fillRect(-700, 0, 1400, 1200);
+  g.strokeStyle = g.fillStyle = '#f2f6fa'; g.lineWidth = 3; line(g, -700, 0, 700, 0);
+  for (let d = -80; d <= 80; d += 10) {
+    if (!d || Math.abs(d - S.pitch) > 26) continue;
+    line(g, -46, -d * k, 46, -d * k); text(g, Math.abs(d), 72, -d * k + 9, '#f2f6fa', 'center', font(26, true, true));
+  }
+  g.restore();
+  g.strokeStyle = '#ffd400'; g.lineWidth = 8;
+  poly(g, [cx - 96, cy, cx - 40, cy, cx - 26, cy + 18], false); g.stroke(); poly(g, [cx + 96, cy, cx + 40, cy, cx + 26, cy + 18], false); g.stroke();
+  g.fillStyle = '#05080b'; g.fillRect(6, 756, 388, 58);
+  text(g, pad(Math.round(wrap360(S.hdgMag)) % 360, 3), cx, 800, '#f2f6fa', 'center', font(44, true, true));
+  for (const [x, w, v] of [[6, 92, Math.round(S.ias)], [282, 112, Math.round(S.alt / 10) * 10]]) {
+    g.fillStyle = '#05080b'; g.fillRect(x, cy - 30, w, 60);
+    g.strokeStyle = '#8f9aa6'; g.lineWidth = 3; g.strokeRect(x, cy - 30, w, 60);
+    text(g, v, x + w - 8, cy + 14, '#f2f6fa', 'right', font(38, true, true));
+  }
+  g.restore();
+}
+function icpLines(g, S) {
+  g.fillStyle = '#04110a'; g.fillRect(420, 750, 369, 400);
+  const ap = S.ap || {};
+  const rows = [['C1', '305.000'], ['C2', '121.500'], ['HDG', pad(Math.round(wrap360(S.hdgMag)) % 360, 3)], ['ALT', Math.round(S.alt / 10) * 10], ['A/P', ap.on ? 'ON' : 'STBY']];
+  rows.forEach(([a, b], i) => {
+    text(g, a, 436, 812 + i * 80, '#59b978', 'left', font(48, true, true));
+    text(g, b, 776, 812 + i * 80, '#8dffb0', 'right', font(54, true, true));
+  });
+}
 function f22UfdIcaws(env) {
   return (g, S) => {
-    g.fillStyle = '#04070a'; g.fillRect(0, 0, 1000, 750);
+    g.fillStyle = '#04070a'; g.fillRect(0, 0, 1000, 1150);
+    standby(g, S); icpLines(g, S);
     text(g, 'ICAWS', 36, 80, RC.grey, 'left', font(44, true, true));
     text(g, clockUTC() + 'Z', 964, 80, RC.green, 'right', font(48, true, true));
     g.strokeStyle = RC.dgrey; g.lineWidth = 3; line(g, 20, 110, 980, 110);
@@ -284,7 +319,7 @@ export const F22 = {
   'f22.hud': { vw: 1300, vh: 1000, size: 1024, transparent: true, create: (env) => createHud(env, 'f22') },
   'f22.ufd': { vw: 1000, vh: 750, size: 512, variants: ['f22.ufd.cni', 'f22.ufd.icaws'] },
   'f22.ufd.cni': { vw: 1000, vh: 750, size: 512, hz: 4, create: f22UfdCni },
-  'f22.ufd.icaws': { vw: 1000, vh: 750, size: 512, hz: 4, create: f22UfdIcaws },
+  'f22.ufd.icaws': { vw: 1000, vh: 1150, size: 768, hz: 10, create: f22UfdIcaws },
   'f22.pmfd': { vw: 1000, vh: 1000, size: 1024, hz: 10, create: f22Pmfd },
   'f22.smfd': { vw: 1000, vh: 1000, size: 512, variants: ['f22.smfd.sms', 'f22.smfd.cklst', 'f22.smfd.eng'] },
   'f22.smfd.sms': { vw: 1000, vh: 1000, size: 512, hz: 2, create: f22Sms },
