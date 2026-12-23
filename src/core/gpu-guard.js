@@ -19,6 +19,7 @@ import { saveSnapshot, markSnapshotClosed, markSnapshotAlive } from './gpu-resum
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
+import { createLossContext, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
 
 const LOSS_KEY = 'gokyuzu.gpuLosses';
 const LOSS_WINDOW = 30 * 60 * 1000;
@@ -133,6 +134,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
   let acc = 0, snapAcc = 0, sweepAcc = 6, overFor = 0, lastStep = -1e9, budgetReported = false, lastMb = 0, fallingAt = -1e9;
   const budgetOn = new URLSearchParams(location.search).get('gpubudget') !== '0';   // ?gpubudget=0: measure without the monitor
 
+  const before = createLossContext();   // the ten seconds before a loss (telemetry `gfx` wb / wh / wu)
+  let backAfter = recoveredAfter();     // seconds from the loss this page recovers from to its start (-1: none)
   let atLoss = null;   // what was resident when the context was lost (the meter restarts at zero then)
   const lost = () => { atLoss = meter.snapshot(); meter.reset(); };
   function memory() {
@@ -192,7 +195,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     const canRetry = n < MAX_LOSSES && (q.id !== 'low' || nextPr);
     const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
-    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0 });
+    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, ...before.fields() });
+    rememberLoss();
     // mobile hook (docs/errors/audit.md #2): inside the X / Instagram webview a reload fails the same way — the caller
     // offers the real browser instead (src/ui/touch-gate.js) and keeps the reload as the small "Yeniden dene"
     if (onInAppFailure && onInAppFailure(() => { report('reload', { next: nextQ }); location.replace(reloadUrl(nextQ, nextPr)); })) return;
@@ -230,7 +234,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
   addEventListener('pagehide', () => { closing = true; if (!failing) markSnapshotClosed(); });
   addEventListener('pageshow', (e) => { if (e.persisted) { closing = false; markSnapshotAlive(); } });
   // a flight left in a background tab may be discarded by the browser: keep it resumable for longer
-  document.addEventListener('visibilitychange', () => { if (!failing && !closing && state.flight && state.readyAt) saveSnapshot(state, { hidden: document.hidden }); });
+  document.addEventListener('visibilitychange', () => { before.visibility(document.hidden); if (!failing && !closing && state.flight && state.readyAt) saveSnapshot(state, { hidden: document.hidden }); });
 
   return {
     meter, textures,
@@ -242,6 +246,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     /** Per frame (cheap): texture releases, budget monitor, periodic flight snapshot. */
     tick(dt) {
       if (failing) return;
+      before.frame(meter.stats.textures + meter.stats.buffers, canvas.width, canvas.height, renderer.getPixelRatio(), (getQuality() || {}).id);
+      if (backAfter >= 0 && state.readyAt) { report('back', { sec: bucketBack(backAfter + (performance.now() - t0) / 1000) }); backAfter = -1; }
       acc += dt; snapAcc += dt;
       if (snapAcc >= 5) { snapAcc = 0; if (!closing && state.flight && state.readyAt && !state.paused) saveSnapshot(state); }
       if (acc < 2) return;

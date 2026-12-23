@@ -1522,6 +1522,7 @@ function simulate(dt, t0) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
   if (up && up.compiled && up.textures && !up.textures.length && up.replayed === up.log.length) swapAircraft(up);
   const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
+  perf.lap(-1);   // (statistics: where the step's time goes, src/core/perf-telemetry.js PARTS)
   if (fv && rig && world) {
     if (!state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) {   // missions hook: held for the briefing / results
       if (!fv.crashed) {
@@ -1537,6 +1538,7 @@ function simulate(dt, t0) {
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
     }
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
+    perf.lap(0);
     // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new
     // crash-context segment, and the worker's answer to it is waited for)
     if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting, cameraRig.mode);
@@ -1590,7 +1592,9 @@ function simulate(dt, t0) {
         ck.gap = found ? 1 : Math.min(16, ck.gap * 2);
       }
     }
+    perf.lap(4);
     world.update(dt, camera);
+    perf.lap(1);
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
     lastWarnMask = warn;
@@ -1606,6 +1610,7 @@ function simulate(dt, t0) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
       displayAcc = 0;
     }
+    perf.lap(2);
     state.refuel?.update();
     hud.update(fv, { world, spawn: state.spawn, view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
@@ -1615,6 +1620,7 @@ function simulate(dt, t0) {
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
     audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    perf.lap(3);
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
 }
