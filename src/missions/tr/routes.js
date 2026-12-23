@@ -13,10 +13,10 @@ const { agri, nemrut } = SUMMITS;
 /** Rings over the Göreme valleys and along the Kızılırmak: [x, z, y, name]. Each stands clear of the ground by more than its
  *  own radius (tests/missions-tr-rota.test.mjs). */
 const KAPADOKYA = [
-  [513894, 238775, 1640, 'Uçhisar Kalesi'], [515781, 237113, 1480, 'Göreme'], [516344, 233547, 1380, 'Çavuşin'],
+  [513894, 238775, 1660, 'Uçhisar Kalesi'], [515781, 237113, 1480, 'Göreme'], [516344, 233547, 1380, 'Çavuşin'],
   [516671, 228982, 1300, 'Avanos'], [507300, 229300, 1330, 'Kızılırmak'],
 ];
-const RING = 160;
+const RING = 200;   // (and 120 m beside it still counts: the second ring comes 16 s after the first)
 
 /** The Çakıt valley from Pozantı down to the Çukurova: gates [x, z, y, grid heading of the frame]. Every turn from leg to leg
  *  fits a 3 km radius that starts before the gate (340 kt, 45° of bank); the ground stays 55 m under every frame and 50 m
@@ -84,7 +84,7 @@ export const MISSIONS = [
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
         objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 5000, rIdeal: 2800, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, grace: 15, near: 'zirveye yaklaş', label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        route: [{ x: nemrut.x + (p.dir === 'left' ? 2800 : -2800) * 0.8, z: nemrut.z + (p.dir === 'left' ? 2800 : -2800) * 0.6, alt: 9500 * FT }], routeKt: 350,
+        route: [{ x: nemrut.x + (p.dir === 'left' ? 2800 : -2800) * 0.8, z: nemrut.z + (p.dir === 'left' ? 2800 : -2800) * 0.6, alt: 9500 * FT }], routeKt: 450,
         limit: 600,
         score: { base: 1000, par: 360, perSec: 3 },
         stars: [1000, 1550, 1800],
@@ -102,15 +102,15 @@ export const MISSIONS = [
     build: (p) => {
       const f = onFinal('LTAZ 29', 9000);
       return {
-        start: { x: 510900, z: 241400, hdg: 48.7, alt: 1720, kt: 320 },
+        start: { x: 510900, z: 241400, hdg: 48.7, alt: 1720, kt: 290 },
         text: { vakit: p.az < 180 ? 'sabah' : 'akşam' },
         sun: { el: p.el, az: p.az }, sky: p.az < 180 ? 'Sabah' : 'Akşamüstü',
         objectives: [
-          { type: 'gates', shape: 'ring', tol: 20, gates: KAPADOKYA.map(([x, z, y, name]) => ({ x, z, y, name, r: RING })), label: 'Beş halkadan geç' },
+          { type: 'gates', shape: 'ring', tol: 120, gates: KAPADOKYA.map(([x, z, y, name]) => ({ x, z, y, name, r: RING })), label: 'Beş halkadan geç' },
           { type: 'land', runways: ['LTAZ 29'], minStars: 1, target: 'LTAZ 29', label: '29 pistine in' },
         ],
-        route: [...KAPADOKYA.map(([x, z, y]) => ({ x, z, alt: y })), { x: f.x, z: f.z, alt: f.y }], routeKt: 320,
-        limit: 600,
+        route: [...KAPADOKYA.map(([x, z, y]) => ({ x, z, alt: y })), { x: f.x, z: f.z, alt: f.y }], routeKt: 300,
+        limit: 720,   // (one ring flown again costs a beginner three minutes)
         score: { base: 500, gate: 100, gateAcc: 100, landing: 15 },
         stars: 'landing',
       };
