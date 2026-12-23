@@ -95,11 +95,15 @@ function broadcast(settings) {
   if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: settings }));
 }
 
+/** The player raised the quality above the post-failure ceiling themselves, or asked for the automatic one again (null): from now on without it. */
+function liftCap(quality) {
+  const cap = getQualityCap();
+  if (cap && (quality === null || qualityRank(quality) > qualityRank(cap.q))) clearQualityCap();
+}
+
 /** Persist and broadcast: window event 'gokyuzu:settings' with detail = the full settings object. */
 export function saveSettings(settings) {
-  // the player raised the quality above the post-failure ceiling themselves: respect that from now on
-  const cap = getQualityCap();
-  if (cap && settings && qualityRank(settings.quality) > qualityRank(cap.q)) clearQualityCap();
+  if (settings) liftCap(settings.quality);
   writeRaw(settings);
   broadcast(settings);
   return settings;
@@ -117,6 +121,7 @@ export function patchSettings(patch) {
   if (!isObj(p)) return loadSettings();
   const next = { ...base, ...p };
   for (const k of ['volumes', 'alerts']) if (isObj(p[k])) next[k] = { ...(isObj(base[k]) ? base[k] : {}), ...p[k] };
+  if ('quality' in p) liftCap(p.quality);
   writeRaw(next);
   const full = loadSettings();
   broadcast(full);
