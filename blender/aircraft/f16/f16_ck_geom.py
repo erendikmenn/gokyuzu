@@ -1,4 +1,5 @@
-"""F-16C cockpit geometry (wave 6 rebuild). Pure numpy; build.py turns the parts into Blender objects.
+"""F-16C cockpit geometry. Pure numpy; build.py turns the parts into Blender objects. Rails, walls and wall fittings:
+f16_ck_sides.py; stick, throttle, pedals and gear handle, which move in the game: f16_ck_controls.py.
 
 Output of build(): dict part key -> MeshData (drawing-frame verts converted to Blender, faces, uvs, name=key)
   'art:<panel>'  faces that look along the panel normal, UV = panel coords -> build/art/<panel>.png
@@ -12,13 +13,8 @@ from f16_geom import MeshData, to_blender
 import f16_ck_layout as CL
 import f16_cockpit_layout as OLD          # seat hip / back angle shared with the pilot figure
 import f16_parts as PT
-import f16_fuselage as FU
 
 TAU = 2 * math.pi
-
-
-def V3(*a):
-    return np.array(a, float)
 
 
 class Parts:
@@ -152,8 +148,13 @@ def g_tube(path, r, n=10, closed=False, caps=True):
     return np.array(V, float), F
 
 
-def g_rrect_prism(w, h, r, z0, z1, n=4, x=0.0, y=0.0):
-    """Rounded-rectangle prism (bezels, key caps)."""
+def g_rrect_prism(w, h, r, z0, z1, n=4, x=0.0, y=0.0, ch=0.0):
+    """Rounded-rectangle prism (bezels, key caps); ch: chamfer round the front face."""
+    if ch:
+        V, F = g_rrect_prism(w, h, r, z0, z1 - ch, n, x, y)
+        m = len(V) // 2
+        top = (V[m:] - (x, y, 0)) * (1 - 2 * ch / w, 1 - 2 * ch / h, 1) + (x, y, ch)
+        return np.concatenate([V, top]), F[:-1] + [(m + k, m + (k + 1) % m, 2 * m + (k + 1) % m, 2 * m + k) for k in range(m)] + [tuple(range(2 * m, 3 * m))]
     pts = []
     r = min(r, w / 2 - 1e-5, h / 2 - 1e-5)
     for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
@@ -242,23 +243,6 @@ def g_rect_ring(ow, oh, iw, ih, z0, z1, well, n=64, x=0.0, y=0.0, p_out=7.0):
     return V, out
 
 
-def g_torus_arc(R, r, a0, a1, n_major=16, n_minor=8, x=0.0, y=0.0, z=0.0):
-    V = []
-    for i in range(n_major + 1):
-        a = a0 + (a1 - a0) * i / n_major
-        cx, cy = x + R * math.cos(a), y + R * math.sin(a)
-        for k in range(n_minor):
-            b = TAU * k / n_minor
-            rr = R + r * math.cos(b)
-            V.append((x + rr * math.cos(a), y + rr * math.sin(a), z + r * math.sin(b)))
-    F = []
-    for i in range(n_major):
-        for k in range(n_minor):
-            a, b = i * n_minor + k, i * n_minor + (k + 1) % n_minor
-            F.append((a, b, b + n_minor, a + n_minor))
-    return np.array(V, float), F
-
-
 def face_normal(P):
     n = np.zeros(3)
     for i in range(len(P)):
@@ -266,6 +250,83 @@ def face_normal(P):
         n += np.cross(a, b)
     l = np.linalg.norm(n)
     return n / l if l > 1e-15 else n
+
+
+def g_cbox(sx, sy, sz, ch):
+    """Box about the origin with chamfered edges (44 triangles): the light catches them, nothing in a cockpit is knife-sharp."""
+    h = np.array((sx, sy, sz), float) / 2
+    ch = min(ch, h.min() * 0.9)
+    V, at = [], {}
+    for sg in ((a, b, c) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)):
+        for ax in range(3):
+            at[sg, ax] = len(V)
+            V.append([sg[i] * (h[i] - (0 if i == ax else ch)) for i in range(3)])
+
+    def corner(axis_signs):
+        return tuple(axis_signs[i] for i in range(3))
+    F = [tuple(at[sg, i] for i in range(3)) for sg in {k[0] for k in at}]
+    for ax in range(3):
+        b, c = (ax + 1) % 3, (ax + 2) % 3
+        for sa in (-1, 1):
+            F.append(tuple(at[corner({ax: sa, b: sb, c: sc}), ax] for sb, sc in ((-1, -1), (1, -1), (1, 1), (-1, 1))))
+            for sb in (-1, 1):                        # the edge between the faces ax and b, along c
+                lo, hi = corner({ax: sa, b: sb, c: -1}), corner({ax: sa, b: sb, c: 1})
+                F.append((at[lo, ax], at[hi, ax], at[hi, b], at[lo, b]))
+    return np.array(V), orient_out(V, F)
+
+
+def axes(n, hint=(0.0, 0.0, 1.0)):
+    """Right-handed local axes as rows (u, v, n) about the direction n; v lies as close to hint as it can."""
+    n = np.asarray(n, float) / np.linalg.norm(n)
+    h = np.asarray(hint, float)
+    if abs(np.dot(h, n)) > 0.98 * np.linalg.norm(h):
+        h = np.array((1.0, 0.0, 0.0))
+    v = h - n * np.dot(h, n)
+    v /= np.linalg.norm(v)
+    return np.array((np.cross(v, n), v, n))
+
+
+def put(parts, key, shape, c=(0, 0, 0), A=None, lite=False):
+    """A shape (V, F) in local axes A (rows) at c, faces as they come."""
+    V, F = shape
+    parts.add('m:' + key, np.asarray(c, float) + (V @ A if A is not None else V), F, None, lite=lite)
+
+
+def cbox(parts, key, c, size, A=None, ch=0.002, lite=False):
+    put(parts, key, g_cbox(*size, ch), c, A, lite)
+
+
+def rod(parts, key, a, b, r0, r1=None, n=14, lite=False):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    put(parts, key, g_cyl(r0, r0 if r1 is None else r1, 0.0, np.linalg.norm(b - a), n), a, axes(b - a), lite)
+
+
+def ring(parts, key, c, n, R, r, N=24, m=6):
+    V = [((R + r * math.cos(b)) * math.cos(a), (R + r * math.cos(b)) * math.sin(a), r * math.sin(b))
+         for a in np.arange(N) * TAU / N for b in np.arange(m) * TAU / m]
+    F = [(i * m + j, (i + 1) % N * m + j, (i + 1) % N * m + (j + 1) % m, i * m + (j + 1) % m) for i in range(N) for j in range(m)]
+    put(parts, key, (np.array(V), F), c, axes(n))
+
+
+def tube(parts, key, path, r, n=8, lite=False):
+    put(parts, key, g_tube(path, r, n), lite=lite)
+
+
+def screw(parts, p, n, r=0.0032, key='screw', hexed=True):
+    prof = [(r, -0.0004), (r, r * 0.28), (r * 0.8, r * 0.5)] + ([(r * 0.44, r * 0.5), (r * 0.36, r * 0.12)] if hexed else [])
+    put(parts, key, g_lathe(prof, 8), p, axes(n))
+
+
+def spline(pts, n):
+    """Catmull-Rom curve through pts, n points."""
+    P = np.asarray(pts, float)
+    P = np.concatenate([[2 * P[0] - P[1]], P, [2 * P[-1] - P[-2]]])
+    out = []
+    for t in np.linspace(0, len(P) - 3 - 1e-9, n):
+        i, u = int(t), t - int(t)
+        a, b, c, d = P[i:i + 4]
+        out.append(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3))
+    return np.array(out)
 
 
 def orient_out(V, F, center=None):
@@ -295,13 +356,14 @@ class PanelCtx:
         M = np.array([self.f.u, self.f.v, self.f.n], float)      # rows
         self.M = M
         self.c = np.array(self.f.c, float)
+        self.lift = 0.0                               # height of the plate the item stands on (it_box)
 
     def uv(self, x, y):
         return ((x + self.w / 2) / self.w, (y + self.h / 2) / self.h)
 
     def to_world(self, V):
         V = np.asarray(V, float)
-        return self.c + V @ self.M
+        return self.c + (V + (0.0, 0.0, self.lift)) @ self.M
 
     def add(self, V, F, mat, art_front=True, lite=False, thr=0.96, orient=True, center=None):
         V = np.asarray(V, float)
@@ -324,6 +386,9 @@ class PanelCtx:
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+PLATE = 0.0024
+
+
 def build_panel(parts, P):
     ctx = PanelCtx(parts, P)
     w, h = P['w'], P['h']
@@ -341,9 +406,27 @@ def build_panel(parts, P):
     Vs = [(x, y, 0.0) for x, y in outline] + [(x, y, -d) for x, y in outline]
     Fs = [((k + 1) % m, k, m + k, m + (k + 1) % m) for k in range(m)]
     parts.add('m:' + P.get('base', 'panel'), ctx.to_world(Vs), Fs, None, lite=ctx.lite)
+    plates = [i for i in P['items'] if i['k'] == 'box' and P['name'] != 'icp']
     for it in P['items']:
+        on = it['k'] != 'box' and any(b['u0'] <= it.get('u', 9) <= b['u1'] and b['v0'] <= it.get('v', 9) <= b['v1'] for b in plates)
+        ctx.lift = PLATE if on else 0.0
         ITEM_BUILDERS.get(it['k'], lambda c, i: None)(ctx, it)
     return ctx
+
+
+def it_box(ctx, it):
+    """Every sub-panel is a plate of its own: proud of the panel, a chamfered edge, a gap to its neighbour, a screw in each corner."""
+    if ctx.P['name'] in ('icp',):
+        return
+    w, h, d, ch = it['u1'] - it['u0'] - 0.0008, it['v1'] - it['v0'] - 0.0008, PLATE, 0.0009
+    x, y = (it['u0'] + it['u1']) / 2, (it['v0'] + it['v1']) / 2
+    V, F = g_cbox(w, h, 2 * d, ch)
+    ctx.add(V + np.array((x, y, 0.0)), [f for f in F if V[list(f)][:, 2].max() > 0], 'plate', orient=False)
+    if it.get('screws', True):
+        for a in (it['u0'] + 0.0045, it['u1'] - 0.0045):
+            for b in (it['v0'] + 0.0045, it['v1'] - 0.0045):
+                V, F = g_lathe([(0.0021, d - 0.0002), (0.0021, d + 0.0006), (0.0016, d + 0.0011)], 8, x=a, y=b)
+                ctx.add(V, F, 'screw', art_front=False, orient=False)
 
 
 def it_gauge(ctx, it):
@@ -356,6 +439,16 @@ def it_gauge(ctx, it):
     sw = sh = dia + 0.006
     V, F = g_flange(dia, sw, sh, 0.0, 0.007, 0.0, n=36, x=x, y=y)
     ctx.add(V, F, 'black', orient=False)
+    N = 28                                            # chamfered retaining ring round the glass
+    prof = ((dia / 2 + 0.0022, 0.0068), (dia / 2 + 0.0016, 0.0082), (dia / 2 + 0.0004, 0.0082), (dia / 2 - 0.0006, 0.0066))
+    V = np.array([(x + r * math.cos(TAU * k / N), y + r * math.sin(TAU * k / N), z) for r, z in prof for k in range(N)])
+    ctx.add(V, [(i * N + k, i * N + (k + 1) % N, (i + 1) * N + (k + 1) % N, (i + 1) * N + k) for i in range(3) for k in range(N)],
+            'bezel', art_front=False, orient=False)
+    if sw > 0.04:
+        for a in (-1, 1):
+            for b in (-1, 1):
+                V, F = g_lathe([(0.0019, 0.0068), (0.0019, 0.0076), (0.0014, 0.0081)], 8, x=x + a * (sw / 2 - 0.003), y=y + b * (sh / 2 - 0.003))
+                ctx.add(V, F, 'screw', art_front=False, orient=False)
     ctx.parts.glass.setdefault('gauge_glass', []).append(
         ctx.to_world(np.array([(x + dia / 2 * math.cos(TAU * k / 24), y + dia / 2 * math.sin(TAU * k / 24), 0.0045) for k in range(24)])))
     kn = it.get('knob')
@@ -381,13 +474,13 @@ def it_key(ctx, it):
         V, F = g_cyl(w / 2 * 0.86, w / 2 * 0.86, 0.0, d, n=20, cap0=False, x=x, y=y)
         ctx.add(V, F, 'rubber', orient=False)
         return
-    V, F = g_rrect_prism(w, h, min(w, h) * 0.12, 0.0, d, n=2, x=x, y=y)
-    ctx.add(V, F, 'rubber', orient=False)
+    V, F = g_rrect_prism(w, h, min(w, h) * 0.12, 0.0, d, n=2, x=x, y=y, ch=min(w, h) * 0.07)
+    ctx.add(V, F, 'keycap' if it['style'] in ('keyw', 'keyb') else 'rubber', orient=False)
 
 
 def it_light(ctx, it):
     x, y, w, h = it['u'], it['v'], it['w'], it['h']
-    V, F = g_rrect_prism(w + 0.002, h + 0.002, 0.001, 0.0, it['depth'], n=1, x=x, y=y)
+    V, F = g_rrect_prism(w + 0.002, h + 0.002, 0.001, 0.0, it['depth'], n=1, x=x, y=y, ch=0.0008)
     ctx.add(V, F, 'black', orient=False)
 
 
@@ -466,12 +559,12 @@ def it_display(ctx, it):
     ctx.parts.screens[it['name']] = _single(ctx.to_world(Vs), [(0, 1, 2, 3)], [[(0, 1), (1, 1), (1, 0), (0, 0)]], it['name'])
     if it['osb']:
         for bx, by, kw, kh in CL.osb_positions(it):
-            V, F = g_rrect_prism(kw, kh, 0.0012, d, d + 0.0035, n=1, x=bx, y=by)
-            ctx.add(V, F, 'rubber', orient=False)
+            V, F = g_rrect_prism(kw, kh, 0.0012, d, d + 0.0038, n=1, x=bx, y=by, ch=0.0008)
+            ctx.add(V, F, 'keycap', orient=False)
         # rocker switches in the corners (GAIN / SYM / BRT / CON)
         for cx, cy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
             bx, by = x + cx * (bw / 2 - 0.0095), y + cy * (bh / 2 - 0.0095)
-            V, F = g_rrect_prism(0.0085, 0.0085, 0.002, d, d + 0.003, n=1, x=bx, y=by)
+            V, F = g_rrect_prism(0.0085, 0.0085, 0.002, d, d + 0.003, n=1, x=bx, y=by, ch=0.0007)
             ctx.add(V, F, 'rubber', orient=False)
 
 
@@ -492,7 +585,7 @@ def it_special(ctx, it):
         fn(ctx, it)
 
 
-ITEM_BUILDERS = dict(gauge=it_gauge, key=it_key, light=it_light, knob=it_knob, toggle=it_toggle, display=it_display,
+ITEM_BUILDERS = dict(box=it_box, gauge=it_gauge, key=it_key, light=it_light, knob=it_knob, toggle=it_toggle, display=it_display,
                      wheel=it_wheel, special=it_special)
 
 
@@ -518,19 +611,7 @@ def sp_gearhandle(ctx, it):
     # slot plate, lever (down position) and the wheel-shaped knob
     V, F = g_box(x - 0.006, y - 0.052, 0.0, x + 0.006, y + 0.034, 0.002)
     ctx.add(V, F, 'black')
-    p0 = np.array([x, y - 0.036, 0.002])
-    p1 = p0 + np.array([0.0, -0.004, 0.048])
-    V, F = g_tube([p0, p1], 0.0042, n=10)
-    ctx.add(V, F, 'metal', art_front=False, orient=False)
-    # knob: a thick disc shaped like a wheel, axis along u (vertical wheel facing sideways)
-    V, F = g_cyl(0.0165, 0.0165, -0.008, 0.008, n=28)
-    V = V[:, [2, 1, 0]]
-    V = V + p1 + np.array([0.0, 0.0, 0.010])
-    ctx.add(V, F, 'white', art_front=False)
-    V, F = g_cyl(0.0105, 0.0105, -0.0085, 0.0085, n=20)
-    V = V[:, [2, 1, 0]]
-    V = V + p1 + np.array([0.0, 0.0, 0.010])
-    ctx.add(V, F, 'red', art_front=False)
+    # (lever and wheel: f16_ck_controls.gear_handle)
     # DN LOCK REL button already a key; small warning placard is painted
 
 
@@ -541,13 +622,11 @@ def sp_fuelflow(ctx, it):
 
 
 def sp_throttle_slot(ctx, it):
-    pass     # the throttle itself is built in build_throttle(); the slot is painted
+    pass     # f16_ck_controls.bases
 
 
 def sp_stick_base(ctx, it):
-    x, y = it['u'], it['v']
-    V, F = g_rrect_prism(0.070, 0.085, 0.012, 0.0, 0.012, n=3, x=x, y=y)
-    ctx.add(V, F, 'black', orient=False)
+    pass     # f16_ck_controls.bases
 
 
 def sp_uhf(ctx, it):
@@ -645,6 +724,18 @@ def build_glareshield(parts):
     Ff = [(j, j + 1, ne + j + 1, ne + j) for j in range(ne - 1)]
     Ff = [f if face_normal(Vf[list(f)])[0] > 0 else f[::-1] for f in Ff]
     parts.add('m:glare', Vf, Ff, None, lite=True)
+    # rubber bead along the lip, retaining screws under it and on the hood's skin, a stitched seam in front of them
+    tube(parts, 'rubber', top + np.array((0.001, 0.0, -0.001)), 0.0052, 8)
+    for j in range(2, ne - 1, 3):
+        n = np.cross(top[j + 1] - top[j - 1], (0.0, 0.0, 1.0))
+        n = n / np.linalg.norm(n) * (1 if n[0] > 0 else -1)
+        screw(parts, (top[j] + bot[j]) / 2 + n * 0.0012 + np.array((0.0, 0.0, -0.002)), n, 0.0026)
+        p, q = Vn[ne + j], Vn[ne + j + 1]
+        up = np.cross(q - p, Vn[2 * ne + j] - p)
+        up = up / np.linalg.norm(up) * (1 if up[2] > 0 else -1)
+        screw(parts, top[j] * 0.45 + p * 0.55, up, 0.0036)
+    for t in (0.62, 0.68):
+        tube(parts, 'glare', top * (1 - t) + Vn[ne:2 * ne] * t + np.array((0.0, 0.0, 0.0006)), 0.0011, 5)
     # underside back toward the bulkhead (hidden) so the hood looks solid from the sides
     under = bot + np.array([-0.10, 0.0, 0.0])
     Vu = np.concatenate([bot, under])
@@ -662,13 +753,15 @@ def build_hud(parts):
     s_ft = 3.598                 # front-top
     for sg in (-1, 1):
         y = sg * yf
-        # rear post: tapered box
-        V = [(s_rear - 0.024, y - 0.005, CL.glare_top_z(s_rear - 0.024) - 0.01), (s_rear, y - 0.005, CL.LIP_Z - 0.01),
-             (s_rear, y - 0.005, zt), (s_rear - 0.014, y - 0.005, zt),
-             (s_rear - 0.024, y + 0.005, CL.glare_top_z(s_rear - 0.024) - 0.01), (s_rear, y + 0.005, CL.LIP_Z - 0.01),
-             (s_rear, y + 0.005, zt), (s_rear - 0.014, y + 0.005, zt)]
+        # rear post, bolted to a foot on the hood; a clamp holds the glass at its top
+        zf = CL.LIP_Z - 0.012
+        cbox(parts, 'hudframe', (s_rear - 0.010, y, (zf + zt) / 2), (0.020, 0.0105, zt - zf), ch=0.0022, lite=True)
+        cbox(parts, 'hudframe', (s_rear - 0.004, y, zf + 0.036), (0.034, 0.017, 0.074), ch=0.003, lite=True)
+        cbox(parts, 'hudframe', (s_rear - 0.012, y, zt - 0.012), (0.030, 0.015, 0.030), ch=0.0025)
+        for dz in (0.012, 0.058):
+            screw(parts, (s_rear + 0.0131, y, zf + dz), (1, 0, 0), 0.0032)
+        screw(parts, (s_rear + 0.0031, y, zt - 0.012), (1, 0, 0), 0.0028)
         F = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
-        add_world(parts, 'hudframe', V, F, lite=True)
         # front bar (glass edge frame)
         Vt, Ft = g_tube([(s_fb, y, z_fb), (s_ft, y, zt - 0.004)], 0.0032, n=8)
         add_world(parts, 'hudframe', Vt, Ft, lite=True, orient=False)
@@ -705,8 +798,7 @@ def build_hud(parts):
         y = sg * 0.150
         s0 = 3.625
         zb = CL.glare_top_z(s0 - 0.015) - 0.006
-        V, F = g_box(s0 - 0.030, y - 0.012, zb, s0, y + 0.012, zb + 0.070)
-        add_world(parts, 'hudframe', V, F, lite=True)
+        cbox(parts, 'hudframe', (s0 - 0.015, y, zb + 0.035), (0.030, 0.024, 0.070), ch=0.0025, lite=True)
         for k in range(3):
             Vc, Fc = g_cyl(0.0048, 0.0048, 0.0, 0.004, n=12)
             Vc = Vc[:, [2, 0, 1]] + np.array([s0, y, zb + 0.056 - k * 0.018])
@@ -779,46 +871,11 @@ def build_structure(parts):
         add_world(parts, 'wall', V, [(0, 1, 2, 3)], toward=(3.5, 0, 2.2))
     for sg in (-1, 1):
         s0, s1, yi, yo, zt = CL.CONS_S0, CL.CONS_S1, CL.CONS_YI * sg, CL.CONS_YO * sg, CL.CONSOLE_Z
-        # rounded console edge trim (inboard lip)
-        Vt, Ft = g_tube([(s0, yi, zt - 0.004), (s1, yi, zt - 0.004)], 0.006, n=8)
-        add_world(parts, 'panel', Vt, Ft, orient=False)
-        # side wall above the console up to the sill
-        S = np.linspace(3.845, 5.05, 14)
-        top = [(s, sg * (min(PT.glass_edge_w(s) - 0.025, 0.405)), FU.surface_point(s, PT.glass_edge_w(s)) - 0.03) for s in S]
-        bot = [(s, sg * min(PT.glass_edge_w(s) - 0.025, 0.405), zt if s <= s1 else Z0 + 0.25) for s in S]
-        Vw = np.array(bot + top)
-        n = len(S)
-        add_world(parts, 'wall', Vw, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], lite=True, toward=C)
         # aft of the console: the wall continues down to the floor
         Va = [(s1, sg * CL.CONS_YI, Z0), (4.95, sg * CL.CONS_YI, Z0), (4.95, sg * 0.40, Z0 + 0.25), (s1, sg * 0.404, Z0 + 0.25)]
         add_world(parts, 'wall', Va, [(0, 1, 2, 3)], toward=C)
-        # canopy sill rail (longeron cap) with the seal: a rounded bar along the sill
-        S2 = np.linspace(3.10, 5.10, 24)
-        path = [(s, sg * (PT.glass_edge_w(s) - 0.028), FU.surface_point(s, PT.glass_edge_w(s)) - 0.018) for s in S2]
-        Vt, Ft = g_tube(path, 0.014, n=10)
-        add_world(parts, 'rail', Vt, Ft, lite=True, orient=False)
-        seal = [(s, sg * (PT.glass_edge_w(s) - 0.014), FU.surface_point(s, PT.glass_edge_w(s)) - 0.004) for s in S2]
-        Vt, Ft = g_tube(seal, 0.005, n=6)
-        add_world(parts, 'rubber', Vt, Ft, orient=False)
     V = [(4.95, -0.40, Z0), (4.95, 0.40, Z0), (4.95, 0.34, 2.62), (4.95, -0.34, 2.62)]
     add_world(parts, 'wall', V, [(0, 1, 2, 3)], toward=(4.0, 0, 2.4))
-    # rudder pedals (under the panel)
-    for sg in (-1, 1):
-        y = sg * 0.12
-        ax = ((1, 0, 0.35), (0, 1, 0), (-0.35, 0, 1))
-        c = np.array((3.20, y, 2.04))
-        V, F = g_box(-0.012, -0.045, -0.085, 0.012, 0.045, 0.085)
-        A = np.array([np.array(a) / np.linalg.norm(a) for a in ax])
-        add_world(parts, 'metal', c + V @ A, F)
-        Vt, Ft = g_tube([(3.10, y, 1.96), (3.19, y, 2.03)], 0.011, n=8)
-        add_world(parts, 'metal', Vt, Ft, orient=False)
-    # canopy manual handle on the right wall, forward of the console
-    s0 = 3.80
-    y = 0.395
-    Vt, Ft = g_tube([(s0, y, 2.33), (s0 + 0.01, y - 0.03, 2.33), (s0 + 0.13, y - 0.03, 2.34)], 0.007, n=10)
-    add_world(parts, 'metal', Vt, Ft, orient=False)
-    V, F = g_box(s0 - 0.02, y - 0.004, 2.30, s0 + 0.03, y + 0.004, 2.37)
-    add_world(parts, 'metal', V, F)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -853,108 +910,6 @@ def _ellipse(c, ax1, ax2, r1, r2, n=16, sq=2.0):
     return np.array(out)
 
 
-def build_stick(parts):
-    """F-16 force sidestick (right console): boot, grip with trigger, pickle button, hat switches."""
-    s0, y0, z0 = CL.STICK['s'], CL.STICK['y'], CL.CONSOLE_Z + 0.012
-    # boot
-    Vb, Fb = g_lathe([(0.026, 0.0), (0.024, 0.010), (0.018, 0.022), (0.015, 0.030)], n=16)
-    add_world(parts, 'rubber', Vb + np.array([s0 + 0.01, y0, z0]), Fb, lite=True, orient=False)
-    # grip: sections along a slightly forward-leaning axis (the grip is canted ~ 12 deg forward, 8 deg inboard)
-    axis_dir = np.array([-0.20, -0.09, 1.0]); axis_dir /= np.linalg.norm(axis_dir)
-    fwd = np.array([-1.0, 0, 0]); fwd = fwd - axis_dir * np.dot(fwd, axis_dir); fwd /= np.linalg.norm(fwd)
-    side = np.cross(axis_dir, fwd)
-    base = np.array([s0 + 0.01, y0, z0 + 0.028])
-    prof = [(0.000, 0.016, 0.014, 0.0), (0.015, 0.019, 0.016, 0.0), (0.035, 0.023, 0.018, 0.0), (0.060, 0.024, 0.019, 0.0),
-            (0.085, 0.023, 0.019, 0.002), (0.100, 0.024, 0.019, 0.006), (0.112, 0.032, 0.021, 0.014), (0.126, 0.037, 0.022, 0.018),
-            (0.140, 0.036, 0.021, 0.018), (0.150, 0.030, 0.018, 0.014), (0.156, 0.018, 0.012, 0.010)]
-    secs = []
-    for t, rf, rs, off in prof:
-        c = base + axis_dir * t + fwd * off
-        secs.append(_ellipse(c, fwd, side, rf, rs, n=18, sq=2.6))
-    V, F = _loft(secs)
-    add_world(parts, 'stick', V, F, lite=True, orient=False)
-    top = base + axis_dir * 0.150
-    # trigger (front, curved paddle)
-    tp = [base + axis_dir * 0.108 + fwd * 0.036, base + axis_dir * 0.094 + fwd * 0.044, base + axis_dir * 0.078 + fwd * 0.040]
-    Vt, Ft = g_tube(tp, 0.0045, n=8)
-    add_world(parts, 'stick', Vt, Ft, orient=False)
-    # pickle button (red) on top-left, trim hat, TMS / DMS hats
-    def button(center, dirn, r, h, mat, n=12):
-        dirn = np.asarray(dirn, float); dirn /= np.linalg.norm(dirn)
-        Vc, Fc = g_cyl(r, r, 0.0, h, n=n)
-        a = np.array([0, 0, 1.0]); vv = np.cross(a, dirn); sn = np.linalg.norm(vv); cs = np.dot(a, dirn)
-        if sn < 1e-9:
-            R = np.eye(3)
-        else:
-            k = vv / sn
-            K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
-            R = np.eye(3) + sn * K + (1 - cs) * K @ K
-        add_world(parts, mat, Vc @ R.T + center, Fc, orient=False)
-    top = base + axis_dir * 0.152 + fwd * 0.012
-    button(top + side * (-0.010) + fwd * 0.022, axis_dir + fwd * 0.3, 0.0055, 0.009, 'red')          # weapon release
-    button(top + side * 0.006 + fwd * 0.004, axis_dir, 0.0068, 0.008, 'stickhat')                    # trim
-    button(top + fwd * (-0.012) + side * (-0.004) - axis_dir * 0.008, -fwd + axis_dir * 0.7, 0.0055, 0.008, 'stickhat')   # TMS
-    button(base + axis_dir * 0.112 + fwd * 0.006 + side * 0.020, side + axis_dir * 0.3, 0.0048, 0.007, 'stickhat')          # DMS
-    button(base + axis_dir * 0.128 + side * (-0.024) + fwd * 0.002, -side, 0.005, 0.007, 'stickhat')
-    # pinky / NWS button and paddle switch
-    button(base + axis_dir * 0.040 + fwd * 0.024, fwd, 0.004, 0.006, 'stickhat')
-    Vp, Fp = g_box(-0.004, -0.012, -0.002, 0.004, 0.012, 0.002)
-    add_world(parts, 'metal', Vp + base + axis_dir * 0.020 + fwd * 0.030, Fp)
-    # armrest behind the stick (padded, inboard)
-    s1 = s0 + 0.075
-    V, F = g_box(s1, y0 - 0.040, CL.CONSOLE_Z + 0.0, s1 + 0.17, y0 + 0.010, CL.CONSOLE_Z + 0.045)
-    add_world(parts, 'cushion', V, F, lite=True)
-
-
-def build_throttle(parts):
-    """Throttle (left console): quadrant slot, lever, grip with HOTAS switches."""
-    s0, y0 = CL.THROTTLE['s'], CL.THROTTLE['y']
-    zt = CL.CONSOLE_Z
-    # lever from the slot
-    p0 = np.array([s0 + 0.025, y0, zt - 0.02])
-    p1 = np.array([s0 + 0.005, y0 - 0.005, zt + 0.055])
-    Vt, Ft = g_tube([p0, p1], 0.008, n=10)
-    add_world(parts, 'metal', Vt, Ft, orient=False)
-    # grip: a mouse-like body lying fore-aft (hand on top, fingers over the front), lofted along -s
-    zb = p1[2] - 0.006
-    prof = [  # (s offset from the lever top, half width, bottom z, top z)
-        (0.050, 0.020, 0.006, 0.030), (0.035, 0.028, 0.000, 0.058), (0.015, 0.031, -0.004, 0.078), (-0.010, 0.032, -0.006, 0.090),
-        (-0.035, 0.031, -0.004, 0.098), (-0.060, 0.029, 0.004, 0.104), (-0.080, 0.026, 0.016, 0.104), (-0.094, 0.020, 0.032, 0.094),
-        (-0.101, 0.010, 0.050, 0.080)]
-    secs = []
-    for ds, hw, z0, z1 in prof:
-        c = np.array([p1[0] + ds, p1[1] + 0.004, zb + (z0 + z1) / 2])
-        secs.append(_ellipse(c, np.array([0, 0, 1.0]), np.array([0, 1.0, 0]), (z1 - z0) / 2, hw, n=20, sq=2.8))
-    V, F = _loft(secs)
-    add_world(parts, 'stick', V, F, lite=True, orient=False)
-    fwd = np.array([-1.0, 0, 0]); up = np.array([0, 0, 1.0]); side = np.array([0, 1.0, 0])
-    base = np.array([p1[0], p1[1] + 0.004, zb])
-
-    def cylat(center, dirn, r, h, mat, n=12):
-        dirn = np.asarray(dirn, float); dirn /= np.linalg.norm(dirn)
-        Vc, Fc = g_cyl(r, r, 0.0, h, n=n)
-        a = np.array([0, 0, 1.0]); vv = np.cross(a, dirn); sn = np.linalg.norm(vv); cs = np.dot(a, dirn)
-        if sn < 1e-9:
-            R = np.eye(3)
-        else:
-            k = vv / sn
-            K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
-            R = np.eye(3) + sn * K + (1 - cs) * K @ K
-        add_world(parts, mat, Vc @ R.T + center, Fc, orient=False)
-    cylat(base + fwd * 0.078 + up * 0.100, fwd * 0.6 + up, 0.0085, 0.010, 'stickhat', n=16)          # MAN RNG / UNCAGE
-    cylat(base + fwd * 0.055 + up * 0.104, up, 0.0055, 0.008, 'stickhat')                             # comm switch
-    cylat(base + fwd * 0.090 + up * 0.080 + side * 0.012, fwd, 0.0075, 0.006, 'stickhat', n=16)       # antenna elevation
-    cylat(base + fwd * 0.094 + up * 0.060 + side * 0.016, fwd, 0.0042, 0.008, 'stickhat')             # dogfight
-    cylat(base + fwd * 0.050 + up * 0.060 + side * 0.031, side, 0.0055, 0.007, 'stickhat')            # cursor enable/slew
-    cylat(base + fwd * 0.030 + up * 0.080 + side * 0.030, side, 0.0045, 0.006, 'stickhat')            # speed brake
-    cylat(base + fwd * 0.080 + up * 0.030 + side * 0.020, fwd, 0.004, 0.010, 'stickhat')              # black-out switch
-    # quadrant slot rails
-    L0, L1 = CL.THROTTLE['slot']
-    for dy in (-0.012, 0.012):
-        V, F = g_box(L0, y0 + dy - 0.002, zt, L1, y0 + dy + 0.002, zt + 0.006)
-        add_world(parts, 'black', V, F)
-
-
 def build_seat(parts):
     """ACES II ejection seat (reclined 30 deg): bucket, back, headbox + drogue/pitots, cushions, harness, ejection handle."""
     hs, _, hz = OLD.SEAT_HIP
@@ -966,7 +921,7 @@ def build_seat(parts):
 
     def obox(mat, c, size, axes, lite=False):
         A = np.array([np.asarray(a, float) / np.linalg.norm(a) for a in axes])
-        V, F = g_box(-size[0] / 2, -size[1] / 2, -size[2] / 2, size[0] / 2, size[1] / 2, size[2] / 2)
+        V, F = g_cbox(*size, {'cushion': 0.014, 'fur': 0.014, 'headbox': 0.012}.get(mat, 0.0035))
         add_world(parts, mat, np.asarray(c) + V @ A, F, lite=lite)
 
     BA = (fwd, side, up)
@@ -1005,6 +960,10 @@ def build_seat(parts):
     for sg in (-1, 1):
         obox('seatframe', (hs - 0.05, sg * 0.228, hz + 0.02), (0.36, 0.026, 0.21), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), lite=True)
         obox('black', (hs - 0.14, sg * 0.232, hz + 0.135), (0.14, 0.032, 0.028), ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+        for ds in (-0.19, -0.06, 0.07):
+            for dz in (-0.055, 0.085):
+                screw(parts, (hs + ds, sg * 0.2414, hz + dz), (0, sg, 0), 0.0042)
+                screw(parts, (hs + ds, sg * 0.2146, hz + dz), (0, -sg, 0), 0.0042)
         # lap belt halves
         obox('strap', (hs - 0.08, sg * 0.14, hz + 0.05), (0.05, 0.12, 0.006), ((1, 0, 0.3), (0, 1, 0), (-0.3, 0, 1)))
     obox('metal', (hs - 0.09, 0, hz + 0.066), (0.06, 0.07, 0.014), ((1, 0, 0.3), (0, 1, 0), (-0.3, 0, 1)))
@@ -1030,6 +989,9 @@ def build_seat(parts):
 
 # ----------------------------------------------------------------------------------------------------------------------
 def build():
+    """parts, screens, glass and the controls: {node: (parts, pivot in the drawing frame)}."""
+    import f16_ck_controls as CC
+    import f16_ck_sides as CS
     CL.build_layout()
     parts = Parts()
     for name, P in CL.PANELS.items():
@@ -1037,8 +999,8 @@ def build():
     build_glareshield(parts)
     build_hud(parts)
     build_structure(parts)
-    build_stick(parts)
-    build_throttle(parts)
+    CS.build(parts)
+    CC.bases(parts)
     build_seat(parts)
     md = parts.meshdata()
     screens = parts.screens
@@ -1051,4 +1013,4 @@ def build():
             F.append(tuple(range(off, off + len(r))))
         Vn = np.array(V)
         glass[k] = MeshData(to_blender(Vn[:, 0], Vn[:, 1], Vn[:, 2]), F, None, k)
-    return md, screens, glass
+    return md, screens, glass, {k: (p.meshdata(), at) for k, (p, at) in CC.build().items()}

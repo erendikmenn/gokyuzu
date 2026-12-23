@@ -1,4 +1,4 @@
-// The controls of the F-16 cockpit and the pilot who holds them (nodes made by tools/assets/f16/cockpit-crew.mjs).
+// The controls of the F-16 cockpit and the pilot who holds them (nodes made by blender/aircraft/f16/f16_ck_finish.py).
 //  - side stick: a force sensor, the real one gives way by a few millimetres; here 15 mm at the grip, so that it can be seen
 //  - throttle: slides along its slot, over a step outboard into the afterburner range (spec.abDetent)
 //  - rudder pedals slide against each other, the boots stay on them, the shins follow
@@ -7,7 +7,7 @@ import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-export const TRAVEL = { stick: .11, idle: .074, mil: -.046, burner: -.062, max: -.088, outboard: .007, pedal: .032, handle: 1.05 };
+export const TRAVEL = { stick: .11, idle: .060, mil: -.040, burner: -.052, max: -.072, outboard: .007, pedal: .032, handle: 1.05 };
 
 // A cockpit that was loaded with the stand-in moves over to the full model (src/app/main.js): its parts are joined only once.
 // The arms are tied again: the app puts every node back as loaded in between, also when the hands stay where they were.
