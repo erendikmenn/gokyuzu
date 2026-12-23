@@ -18,6 +18,7 @@ export const DIR = 'assets/missions/air/';
 /** type → paint → the marks on it (tests/missions-tr-hava.test.mjs; pictures from six sides in the report). */
 export const PAINTS = {
   f16: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] }, gr: { nation: 'gr', marks: ['blue-white-blue roundels', 'blue-white-blue fin flash'] } },
+  f4: { tr: { nation: 'tr', marks: ['red-white-red roundels', 'Turkish flag on the fin'] } },
   a320neo: { plain: { nation: '', marks: ['registration TC-İRT'] } },
   prop: { plain: { nation: '', marks: ['registration TC-GÖK'] } },
   uav: { plain: { nation: '', marks: [] } },
@@ -32,12 +33,13 @@ export function paintOf(type, paint) {
   if (!P[p]) throw new Error(`${type} has no paint '${p}'`);
   return p;
 }
-const BIG = new Set(['f16', 'a320neo']);      // (their maps are 2048²: phones get the half-size file)
+const BIG = new Set(['f16', 'f4', 'a320neo']);      // (their maps are 2048²: phones get the half-size file)
 
 // x y z in metres from the centre of gravity, colour (0 red, 1 green, 2 white), kind (0 steady, 1 flash, 2 beacon, 3 landing light)
 const R = 0, G = 1, WHITE = 2;
 const LIGHTS = {
   f16: [[-4.75, 0, 1.0, R, 0], [4.75, 0, 1.0, G, 0], [-0.82, -0.48, -3.38, R, 0], [0.82, -0.48, -3.38, G, 0], [0, 3.2, 6.3, WHITE, 0], [0, 3.3, 5.0, WHITE, 1], [0, -1.22, -3.6, WHITE, 3]],
+  f4: [[-5.86, -0.05, 3.0, R, 0], [5.86, -0.05, 3.0, G, 0], [0, 2.78, 8.9, WHITE, 0], [0, 1.9, 5.37, R, 2], [0, -0.75, -5.6, WHITE, 3]],
   a320neo: [[-16.2, 0.47, 3.7, R, 0], [16.2, 0.47, 3.7, G, 0], [0, 1.4, 20.9, WHITE, 0], [-16.3, 0.5, 3.9, WHITE, 1], [16.3, 0.5, 3.9, WHITE, 1], [0, 1.4, 21.0, WHITE, 1], [0, 2.2, -1.5, R, 2], [0, -2.25, -1, R, 2], [-2.6, -0.9, -3.4, WHITE, 3], [2.6, -0.9, -3.4, WHITE, 3]],
   prop: [[-8.3, 0.12, 0.05, R, 0], [8.3, 0.12, 0.05, G, 0], [0, 3.05, 7.8, WHITE, 0], [-8.32, 0.12, 0.2, WHITE, 1], [8.32, 0.12, 0.2, WHITE, 1], [0, 3.22, 6.4, R, 2], [-2.62, -0.95, -1.0, WHITE, 3], [2.62, -0.95, -1.0, WHITE, 3]],
   uav: [[-6, 0.3, -0.1, R, 0], [6, 0.3, -0.1, G, 0], [0, 0.4, 3, WHITE, 1]],
@@ -45,7 +47,7 @@ const LIGHTS = {
 };
 const RGB = [[1, 0.08, 0.04], [0.06, 1, 0.3], [1, 0.97, 0.9]];
 const PROPS = { prop: [[-2.62, -0.3, -3.44, 1.25, 4, 29], [2.62, -0.3, -3.44, 1.25, 4, 28.3]], uav: [[0, 0.05, 3.32, 0.8, 2, 38]] };   // x y z radius blades turns/s
-const FLAMES = { f16: { z: 5.78, radius: 0.47, throat: 0.4, depth: 0.7 } };
+const FLAME = { radius: 0.47, throat: 0.4, depth: 0.7 }, FLAMES = { f16: [[0, 0, 5.78]], f4: [[-0.63, -0.25, 5.2], [0.63, -0.25, 5.2]] };   // the nozzles
 const EJECT = new Set(['f16', 'f4']);
 
 const LIGHT_VS = /* glsl */`
@@ -97,7 +99,7 @@ const additive = { transparent: true, depthWrite: false, blending: THREE.Additiv
 const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v = new THREE.Vector3(), p = new THREE.Vector3(), s3 = new THREE.Vector3(), eye = new THREE.Vector3(), q0 = new THREE.Quaternion(), fwd = new THREE.Vector3(), toEye = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/** The instanced flame of the F-16: the display teams' flame (airshow-rig.js) with its level per aircraft. */
+/** The instanced flame of the fighters: the display teams' flame (airshow-rig.js) with its level per aircraft. */
 function instancedFlame() {
   const m = flameMaterial(), swap = (s, a, b) => { if (!s.includes(a)) throw new Error('flame shader changed'); return s.replaceAll(a, b); };
   m.vertexShader = swap(swap(swap(m.vertexShader, 'uniform float uAB;', 'attribute vec2 aLevel; varying vec2 vLevel;\n#define uAB aLevel.x\n'), 'modelViewMatrix * vec4(p, 1.0)', 'modelViewMatrix * instanceMatrix * vec4(p, 1.0)'), 'normalMatrix * normal', 'normalMatrix * mat3(instanceMatrix) * normal').replace('void main() {', 'void main() { vLevel = aLevel;');
@@ -150,10 +152,10 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     lights = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uPx: { value: 1000 } }, vertexShader: LIGHT_VS, fragmentShader: LIGHT_FS, ...additive, fog: false })); lights.renderOrder = 6;
   }
-  const count = (table) => [...total].reduce((a, [k, n]) => a + n * (table[k.split('-')[0]] ? [].concat(table[k.split('-')[0]]).length : 0), 0);
+  const count = (table) => [...total].reduce((a, [k, n]) => a + n * (table[k.split('-')[0]] || []).length, 0);
   const nf = count(FLAMES), np = count(PROPS);
   if (nf) {
-    const geo = flameGeometry(FLAMES.f16); geo.setAttribute('aLevel', new THREE.InstancedBufferAttribute(new Float32Array(nf * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    const geo = flameGeometry(FLAME); geo.setAttribute('aLevel', new THREE.InstancedBufferAttribute(new Float32Array(nf * 2), 2).setUsage(THREE.DynamicDrawUsage));
     flames = new THREE.InstancedMesh(geo, instancedFlame(), nf); flames.renderOrder = 5;
   }
   if (np) {
@@ -211,9 +213,9 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
         if (g.gear && c.gear > 0.02 && d < g.range * 3 && g.i[2] < g.n) { m5.makeScale(1, clamp(c.gear, 0.02, 1), 1).setPosition(0, -(1 - c.gear) * 0.5, 0); put(g.gear, g.i[2]++, m5.premultiply(m4)); }
         if (d < 130 && !night && g.i[3] < g.n) put(g.cast, g.i[3]++, m4);
         const F = FLAMES[c.type];
-        if (F && flames && nfl < nf && d < 9000) {
+        if (F && flames && d < 9000) for (let i = 0; i < F.length && nfl < nf; i++) {
           const L = flames.geometry.attributes.aLevel.array;
-          m5.makeTranslation(0, 0, F.z).premultiply(m4); put(flames, nfl, m5);
+          m5.makeTranslation(F[i][0], F[i][1], F[i][2]).premultiply(m4); put(flames, nfl, m5);
           L[nfl * 2] = c.burner; L[nfl * 2 + 1] = c.alive ? clamp((c.throttle - 0.6) * 1.2, 0, 0.5) + 0.8 * c.burner : 0; nfl++;
         }
         const D = PROPS[c.type];
