@@ -147,18 +147,27 @@ const domeAt = z => {
   return (1+2*t)*(1-t)**2*p[1]+t*(1-t)**2*m0+t*t*(3-2*t)*q[1]+t*t*(t-1)*m1;
 };
 
+// The glass: u runs aft, v across from the left sill to the right one.
+const pane = (u,v) => {
+  // Both tips tuck inside the opaque gasket. Stop one millimetre
+  // before the poles to keep all glass normals well-defined.
+  const z = blend(glass[0]+.001,glass[1]-.001,u);
+  const [x,y] = back(z,1,0);
+  const theta = (v-.5)*PI;
+  return [x*Math.sin(theta), y+Math.max(.001,domeAt(z)-y)*Math.max(0,Math.cos(theta))**.9,z];
+};
+// The same surface drawn in to the part k of its size, for what stands inside the glass.
+const inner = (u,v,k) => { const [x,y,z]=pane(u,v), y0=pane(u,0)[1]; return [x*k,y0+(y-y0)*k-.004,z]; };
+const du = m => m/(glass[1]-glass[0]);
+export const hinge = [0,.66,-5.8];
+/** A point on the bow of the canopy: d metres aft of its middle, v across, k of the size of the glass (arch.mjs lines it). */
+export const bow = (d,v,k) => inner(.474+du(d),v,k);
+
 // A continuous bulged arch between the two sills. Edge facets tie it to the
 // spine behind the seat. The canopy can hinge without leaving the pilot aboard it.
 function glazing(a) {
-  const part = a.node('canopy',[0,.66,-5.8]);
-  const point = (u,v) => {
-    // Both tips tuck inside the opaque gasket. Stop one millimetre
-    // before the poles to keep all glass normals well-defined.
-    const z = blend(glass[0]+.001,glass[1]-.001,u);
-    const [x,y] = back(z,1,0);
-    const theta = (v-.5)*PI;
-    return [x*Math.sin(theta), y+Math.max(.001,domeAt(z)-y)*Math.max(0,Math.cos(theta))**.9,z];
-  };
+  const part = a.node('canopy',hinge);
+  const point = pane;
   const shut = .766;
   const tint = ([x,y]) => {
     const edge = smooth(Math.abs(x)*1.8), crown = Math.max(0,Math.min(1,(y-.74)*1.45));
@@ -192,8 +201,6 @@ function glazing(a) {
   }
   // One piece of glass. The bow stands inside it, a broad flat black band that frames the pilot's view (the
   // flight deck counts on its place), and the end behind the seat is blacked out.
-  const inner = (u,v,k) => { const [x,y,z]=point(u,v), y0=point(u,0)[1]; return [x*k,y0+(y-y0)*k-.004,z]; };
-  const du = m => m/(glass[1]-glass[0]);
   const section = [[-.034,.988],[.034,.988],[.03,.935],[-.03,.935]];
   a.grid(part,'solid',(p,i)=>new THREE.Color(['#17191d','#22252a','#14161a','#2a2d32','#17191d'][Math.floor(i/41)]).toArray(),40,4,
     (v,_,i,j)=>{ const [d,k]=section[j%4]; return inner(.474+du(d),.004+.992*v,k); },{reverse:true});

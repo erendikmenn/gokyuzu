@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
@@ -71,6 +71,16 @@ const parts = cockpit.children.length;
 createRig(root.clone()).attachCockpit(cockpit);
 rig.attachCockpit(cockpit);
 assert.equal(cockpit.children.length, parts);
+{ // Joined parts have a material of their own: one shared with single meshes changes its program twice in every frame.
+  const cabin = new Group(), soft = new MeshStandardMaterial(), bit = () => new Mesh(new BoxGeometry(), soft), fixed = bit();
+  soft.name = 'soft';
+  cabin.add(fixed);
+  for (const name of ['cockpit_stick', 'cockpit_throttle']) { const grip = bit(); grip.name = name; cabin.add(grip); }
+  createRig(root.clone()).attachCockpit(cabin);
+  const joined = cabin.children.filter(o => o.isBatchedMesh);
+  assert.equal(joined.length, 1);
+  assert.ok(fixed.material === soft && joined[0].material !== soft && joined[0].material.name === 'soft');
+}
 rig.update(.04, { gear: 0, canopy: 1 });
 assert.ok(!gear.visible && door.rotation.x < 0);
 rig.setView('exterior');
@@ -137,6 +147,19 @@ function checkPilot(doc) {
   }
 }
 
+// Draw calls of the flight deck as the game makes them: whatever moves is joined per material (src/aircraft/cockpit-parts.js).
+function cockpitDraws(doc) {
+  const joined = new Set(), moves = /^(cockpit_(stick|throttle|gear|arch)|sleeve_[LR])$/;
+  let still = 0;
+  const walk = (i, moving) => {
+    const n = doc.nodes[i], own = moving || moves.test(n.name);
+    for (const p of doc.meshes[n.mesh]?.primitives || []) own ? joined.add(p.material) : still++;
+    for (const c of n.children || []) walk(c, own);
+  };
+  for (const i of doc.scenes[doc.scene ?? 0].nodes) walk(i, false);
+  return still + joined.size;
+}
+
 // A main leg lays its wheel flat behind the long door, which is open only while the leg passes.
 function checkMainGear(doc) {
   const names = /^(gear_main_|wheel_main_|gear_door_(main|wheel)_)[LR]$/, at = nodePositions(doc, names), air = new Group();
@@ -170,7 +193,7 @@ if (files.some(f => fs.existsSync(f))) {
     ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'nozzle_flaps', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
       ...['L','R'].flatMap(s => ['nose','main','wheel'].map(p => 'gear_door_'+p+'_'+s)), ...['L','R'].flatMap(s => ['stabilator','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
     [],
-    ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', 'cockpit_gear', 'screen_wide'],
+    ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', 'cockpit_gear', 'cockpit_arch', 'screen_wide'],
   ];
   for (const [index, path] of files.entries()) {
     assert.ok(fs.existsSync(path), path);
@@ -178,8 +201,8 @@ if (files.some(f => fs.existsSync(f))) {
       const doc = glbJson(fs.readFileSync(file));
       const parts = doc.meshes.flatMap(m => m.primitives);
       const triangles = parts.reduce((sum, part) => sum + doc.accessors[part.indices].count / 3, 0);
-      assert.ok(parts.length > 0 && parts.length <= [44, 16, 16][index]);
-      assert.ok(triangles > 0 && triangles <= [105000, 25000, 48000][index]);
+      assert.ok(parts.length > 0 && parts.length <= [44, 16, 22][index]);
+      assert.ok(triangles > 0 && triangles <= [105000, 25000, 54000][index]);
       const names = new Set(doc.nodes.map(n => n.name));
       for (const key of required[index]) assert.ok(names.has(key), file + ' ' + key);
       if (index === 0) {
@@ -196,6 +219,7 @@ if (files.some(f => fs.existsSync(f))) {
         assert.deepEqual(nodePositions(doc, parts), nodePositions(glbJson(fs.readFileSync(files[0])), parts));
       } else {
         checkPilot(doc);
+        assert.ok(cockpitDraws(doc) <= 12, 'cockpit draw calls ' + cockpitDraws(doc));
       }
     }
   }

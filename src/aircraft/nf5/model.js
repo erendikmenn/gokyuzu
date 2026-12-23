@@ -105,7 +105,7 @@ const gearBatches = new WeakMap();                      // the loaded model → 
 // The controls the pilot moves, the forearms that follow and all of it in one draw per material. Kept per cockpit: the
 // stand-in rig hands its cockpit on to the full one.
 const cabins = new WeakMap();
-const CONTROLS = ['stick', 'throttle', 'pedal_L', 'pedal_R', 'gear'];
+const CONTROLS = ['stick', 'throttle', 'pedal_L', 'pedal_R', 'gear', 'canopy'];   // canopy: the inner side of its frame
 function bindControls(root) {
   const out = {};
   for (const name of CONTROLS) {
@@ -113,7 +113,15 @@ function bindControls(root) {
     out[name] = node ? { node, rest: node.quaternion.clone(), cur: 0 } : null;
   }
   out.arms = bindArms(root);
-  out.parts = batchParts(root, movingParts(root, CONTROLS.map((n) => 'cockpit_' + n)));
+  // Materials of their own: one that joined and single meshes share changes its program twice in every frame.
+  const moving = movingParts(root, CONTROLS.map((n) => 'cockpit_' + n)), own = new Map(), seen = new Set();
+  for (const n of moving) n.traverse((o) => {
+    if (!o.isMesh || seen.has(o)) return;                      // (a hand is found twice: on its control and as crew)
+    seen.add(o);
+    if (!own.has(o.material)) own.set(o.material, o.material.clone());
+    o.material = own.get(o.material);
+  });
+  out.parts = batchParts(root, moving);
   return out;
 }
 
@@ -571,6 +579,7 @@ export function createRig(gltfScene) {
     setRot(h.throttle, 0.30 - 0.60 * clamp(e?.[0]?.throttle ?? 0, 0, 1));
     setRot(h.pedal_L, 0.16 * rud);
     setRot(h.pedal_R, -0.16 * rud);
+    if (h.canopy) setRot(h.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy?.data.open_angle ?? 0.75));
     if (h.gear) setRot(h.gear, approach(h.gear.cur, st.gearUp ? -0.62 : 0, 3, st.dt));
     h.arms?.();
     h.parts?.update();

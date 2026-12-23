@@ -19,6 +19,7 @@ from cockpit_layout import (
     PANEL_Y,
     PANEL_Z,
     PULLS,
+    OUTLINE,
     ROUND_CASES,
     TILES,
     module_outer,
@@ -185,16 +186,43 @@ def dial(d, y, z, radius, kind, legend):
 def placard(d, y, z, w, h, title):
     a, b = pp(y, z)
     c, e = pp(y + w, z - h)
-    d.rounded_rectangle((a, b, c, e), radius=6, fill=(44, 47, 47), outline=(118, 123, 117), width=3)
+    d.rounded_rectangle((a, b, c, e), radius=6, fill=(33, 36, 37), outline=(92, 97, 97), width=3)
     label(d, ((a + c) / 2, b + PPM * 0.008), title, PPM * 0.006)
     for x in (a + 10, c - 10):
         for v in (b + 10, e - 10):
             screw(d, x, v, 6)
 
 
+def sheet_wear(d):
+    """Quarter-turn fasteners round the edge of the grey sheet, scuffs where hands and boots pass."""
+    rng = np.random.default_rng(41)
+    P = np.array([*OUTLINE, OUTLINE[0]], float)
+    centre = np.array([0.0, 1.93])
+    for a, b in zip(P[:-1], P[1:]):
+        n = max(1, round(float(np.linalg.norm(b - a)) / 0.062))
+        for i in range(n):
+            q = a + (b - a) * (i + 0.5) / n
+            q = q + (centre - q) / np.linalg.norm(centre - q) * 0.0095
+            x, v = pp(*q)
+            d.ellipse((x - 17, v - 17, x + 17, v + 17), fill=(101, 107, 110), outline=(152, 158, 160), width=2)
+            screw(d, x, v, 12)
+        for _ in range(int(n * 26)):                          # paint rubbed off along the edge
+            q = a + (b - a) * rng.uniform(0, 1)
+            q = q + (centre - q) / np.linalg.norm(centre - q) * abs(rng.normal(0, 0.0022))
+            x, v = pp(*q)
+            r = rng.uniform(1, 5)
+            d.ellipse((x - r * 2, v - r, x + r * 2, v + r), fill=(168, 172, 172) if rng.random() < 0.7 else (84, 86, 84))
+    for _ in range(420):
+        x, v = rng.uniform(0, d.im.size[0]), rng.uniform(0, d.im.size[1])
+        a, l = rng.normal(0.4, 0.5), rng.uniform(6, 60)
+        k = int(rng.integers(-15, 17))
+        d.line((x, v, x + l * math.cos(a), v + l * math.sin(a)), fill=(126 + k, 132 + k, 134 + k), width=int(rng.integers(1, 3)))
+
+
 def panel():
-    im = grain(round((PANEL_Y[1] - PANEL_Y[0]) * PPM), round((PANEL_Z[0] - PANEL_Z[1]) * PPM), (88, 91, 91), 11)
+    im = grain(round((PANEL_Y[1] - PANEL_Y[0]) * PPM), round((PANEL_Z[0] - PANEL_Z[1]) * PPM), (126, 132, 135), 11)
     d = ImageDraw.Draw(im)
+    sheet_wear(d)
     for args in DIALS:
         dial(d, *args)
     placard(d, -0.347, 2.007, 0.104, 0.179, 'LANDING GEAR')
@@ -220,7 +248,7 @@ def panel():
             outline=(100, 103, 96),
             width=3,
         )
-    label(d, pp(-0.232, 1.888), 'HOOK', 19)
+    label(d, pp(-0.232, 1.888), 'HOOK', 19, (24, 26, 27))
     # Compact magnetic compass strip under the coaming.
     x, v = pp(-0.012, 2.095)
     d.rounded_rectangle(
@@ -255,7 +283,7 @@ def panel():
     for y, name in ((-0.275, 'FLAPS'), (-0.208, 'TRIM')):
         label(d, pp(y, 1.764), name, 22)
     for y in (0.179, 0.246):
-        label(d, pp(y, 2.110), 'LEFT' if y < 0.2 else 'RIGHT', 23)
+        label(d, pp(y, 2.110), 'LEFT' if y < 0.2 else 'RIGHT', 23, (24, 26, 27))
     for y, z, kind in PANEL_CAPS:
         x, v = pp(y, z)
         d.ellipse((x - 31, v - 31, x + 31, v + 31), outline=(147, 148, 134), width=3)
@@ -294,7 +322,7 @@ def console():
         a, b = cp(s0, side * 0.250)
         c, e = cp(s1, side * outer)
         a, c = sorted((a, c))
-        d.rounded_rectangle((a, b, c, e), radius=9, fill=(39, 44, 46), outline=(133, 139, 131), width=3)
+        d.rounded_rectangle((a, b, c, e), radius=9, fill=(30, 33, 34), outline=(108, 113, 110), width=3)
         for x in (a + 12, c - 12):
             d.rectangle((x - 8, b + 5, x + 8, e - 5), fill=(59, 65, 62))
             for v in np.linspace(b + 18, e - 18, max(3, round((e - b) / 100))):
@@ -376,6 +404,23 @@ def fittings():
             label(pen, (ww * 0.5, hh * 0.5), 'L/G DOWN' if name == 'EMER GEAR' else name, hh * 0.53, (27, 28, 25))
             if h > w:
                 tile = tile.transpose(Image.Transpose.ROTATE_270)
+        elif name == 'chart':
+            # folded flying chart: land, water, height lines, a grid and the pencilled route
+            tile = Image.new('RGB', (w, h), (112, 109, 92))
+            d = ImageDraw.Draw(tile)
+            d.polygon([(0, h), (0, h * .55), (w * .20, h * .42), (w * .38, h * .66), (w * .60, h * .58), (w * .72, h)], fill=(84, 103, 108))
+            for k in range(7):
+                x, y, r = rng.uniform(w * .3, w), rng.uniform(0, h * .6), rng.uniform(8, 24)
+                for q in (1.0, 0.66, 0.36):
+                    d.ellipse((x - 1.6 * r * q, y - r * q, x + 1.6 * r * q, y + r * q), outline=(96, 80, 60))
+            for x in range(20, w, 40):
+                d.line((x, 0, x, h), fill=(74, 76, 74))
+            for y in range(14, h, 36):
+                d.line((0, y, w, y), fill=(74, 76, 74))
+            d.line((14, h * .30, w * .45, h * .22, w - 20, h * .52), fill=(120, 36, 30), width=3)
+            for x in (w // 3, 2 * w // 3):                    # folds
+                d.line((x, 0, x, h), fill=(66, 64, 54), width=2)
+                d.line((x + 2, 0, x + 2, h), fill=(134, 131, 114), width=1)
         elif name.startswith('floor'):
             # Rolled, anti-slip metal. Heel scuffing follows the pedal travel.
             for y in range(-20, h + 16, 16):
@@ -470,13 +515,23 @@ def fittings():
                 )
                 label(d, (w * 0.49, h * 0.72), 'LOCK     |     INDEX     |     RELEASE', 21, DULL)
             else:
-                d.rectangle((3, 3, w - 4, h - 4), fill=(42, 47, 46), outline=(156, 161, 146), width=7)
-                d.rectangle((15, 15, w - 15, h * 0.38), fill=(132, 44, 34))
-                label(d, (w / 2, h * 0.22), 'CAUTION', 55, (242, 224, 196))
-                label(d, (w / 2, h * 0.55), 'CANOPY LOCK' if leftside else 'PRESSURIZED LINE', 40)
-                label(
-                    d, (w / 2, h * 0.77), 'KEEP CLEAR OF LATCH' if leftside else 'GROUND SERVICE ACCESS', 25, DULL
-                )
+                # white plate; on the right the warning of the photographs, shortened, with its two arrows; the left one is an estimate
+                red, ink = (150, 30, 25), (32, 34, 35)
+                d.rounded_rectangle((0, 0, w - 1, h - 1), 12, fill=(196, 194, 183), outline=(120, 120, 112), width=5)
+                label(d, (w / 2, h * 0.165), 'CAUTION', 58, red)
+                if leftside:
+                    for k, text in enumerate(('CANOPY MUST BE CLOSED AND LOCKED', 'BEFORE ENGINE RUN-UP')):
+                        label(d, (w / 2, h * (0.44 + 0.20 * k)), text, 36, ink)
+                else:
+                    for k, text in enumerate(('DO NOT MOVE CANOPY HANDLE AFT', 'ABOVE 50 KNOTS')):
+                        label(d, (w / 2, h * (0.38 + 0.165 * k)), text, 37, red)
+                    y0, y1 = h * 0.66, h * 0.93
+                    for x, sd, text in ((w * .34, -1, 'CLOSED'), (w * .66, 1, 'OPEN')):
+                        d.rectangle((x - 78, y0, x + 78, y1), outline=ink, width=5)
+                        label(d, (x, (y0 + y1) / 2), text, 33, ink)
+                        tip = x + sd * 150
+                        d.line((x + sd * 78, (y0 + y1) / 2, tip - sd * 20, (y0 + y1) / 2), fill=ink, width=8)
+                        d.polygon([(tip, (y0 + y1) / 2), (tip - sd * 30, y0 + 14), (tip - sd * 30, y1 - 14)], fill=ink)
                 for x in (23, w - 24):
                     for y in (24, h - 24):
                         screw(d, x, y, 8)
@@ -484,24 +539,8 @@ def fittings():
     return sheet
 
 
-def bow_fastener():
-    # One pitch of the painted flange (11 cm along, 4 cm across), from its outer edge (top) to the inner one: a countersunk
-    # screw, the seam of the retaining strip and the worn inner edge.
-    tile = Image.new('RGB', (192, 64), (47, 50, 51))
-    pen = ImageDraw.Draw(tile)
-    pen.rectangle((0, 0, 191, 7), fill=(30, 32, 33))
-    pen.line((0, 41, 191, 41), fill=(24, 26, 27), width=2)
-    pen.line((0, 43, 191, 43), fill=(66, 69, 70), width=1)
-    pen.rectangle((0, 58, 191, 63), fill=(70, 73, 73))
-    pen.ellipse((88, 16, 104, 31), fill=(27, 29, 30))
-    pen.ellipse((90, 18, 102, 29), fill=(96, 99, 99))
-    pen.line((92, 26, 100, 21), fill=(40, 42, 43), width=2)
-    return tile
-
-
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    bow_fastener().save(OUT / 'ck_bow.png')
     panel().save(OUT / 'ck_panel.png')
     console().save(OUT / 'ck_console.png')
     fittings().save(OUT / 'ck_fittings.png')

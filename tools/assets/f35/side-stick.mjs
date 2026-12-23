@@ -6,14 +6,13 @@ import * as THREE from 'three';
 const steel = '#3d5560', copper = '#565f67', silver = '#b9c2c8', graphite = '#161d26', trim = '#2a2f36';
 const Y = [0, 1, 0];
 
-// The grip and the glove around it are drawn upright on the centre line. One
-// rigid move takes both to the console, turned until the forearm lies along it.
+// The grip is drawn upright on the centre line. One rigid move takes it to the
+// console, turned until the forearm lies along it.
 const drawn = [0, .825, -4.155], placed = [.382, .902, -4.142], yaw = -35 * Math.PI / 180;
 const move = new THREE.Matrix4().makeTranslation(...placed)
   .multiply(new THREE.Matrix4().makeRotationY(yaw))
   .multiply(new THREE.Matrix4().makeTranslation(...drawn.map(v => -v)));
-export const gripPoint = p => new THREE.Vector3(...p).applyMatrix4(move).toArray();
-export function onGrip(a, draw) {
+function onGrip(a, draw) {
   const { add } = a;
   a.add = (node, mat, tint, geo, opts) => add.call(a, node, mat, tint, geo.applyMatrix4(move), opts);
   try { draw(); } finally { delete a.add; }

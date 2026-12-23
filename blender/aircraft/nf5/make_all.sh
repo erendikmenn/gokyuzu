@@ -4,8 +4,8 @@
 #      (reused only for matching geometry; delete assets/aircraft/nf5/_bake to force a re-bake)
 #   2. exterior atlas (numpy/PIL, world-space paint)  -> assets/aircraft/nf5/tex/nf5_color.png, nf5_orm.png, nf5_normal.png (+ _lod)
 #   3. display liveries (repo + local brand)           -> assets/aircraft/nf5/nf5_livery_<name>.glb, liveries.json
-#   4. cockpit: panel / console art (PIL), Cycles albedo × AO × soft skylight (cached for matching art, mesh
-#      and UVs; --ckbake forces a fresh atlas) -> assets/aircraft/nf5/nf5_cockpit.glb (root 'interior')
+#   4. cockpit: panel / console art (PIL), Cycles atlas: colour × corner shadow × soft skylight, relief, roughness and metal
+#      (cached for matching art, mesh and UVs; --ckbake forces a fresh one) -> assets/aircraft/nf5/nf5_cockpit.glb (root 'interior')
 set -e
 BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"   # Blender 5.2; override with the BLENDER env var
 B="perl -e 'alarm 1800; exec @ARGV' \"\$BLENDER\""

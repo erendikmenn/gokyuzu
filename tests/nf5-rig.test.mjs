@@ -188,13 +188,48 @@ test('the canopy never casts a shadow, and looks shadows up only from outside', 
   assert.equal(pane.receiveShadow, true);
 });
 
-// (the models are not in git: a checkout without them skips this one)
+// (the models are not in git: a checkout without them skips these)
 const glb = (name) => new URL(`../assets/aircraft/nf5/${name}.glb`, import.meta.url);
+const gltf = (name) => { const b = fs.readFileSync(glb(name)); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); };
+
+test('from the seat, the lining of the canopy frame (bow, rails, handles, mirrors) opens together with the canopy outside', () => {
+  const root = airframe(), hinge = V(0, 0.9, -1.2);
+  const lid = new THREE.Group(); lid.name = 'canopy'; lid.position.copy(hinge); lid.userData.open_angle = 0.8; root.add(lid);
+  const rig = createRig(root);
+  const cockpit = new THREE.Group(), interior = new THREE.Group(), lining = new THREE.Group();
+  interior.name = 'interior'; lining.name = 'cockpit_canopy'; lining.position.copy(hinge); interior.add(lining); cockpit.add(interior);
+  rig.attachCockpit(cockpit);
+  rig.setView('cockpit');
+  const bow = V(0, 0.4, -1.1);
+  for (const canopy of [0, 0.4, 1, 0]) {
+    fly(rig, { canopy }, 240);
+    assert.ok(lid.localToWorld(bow.clone()).distanceTo(lining.localToWorld(bow.clone())) < 1e-4, `canopy ${canopy}`);
+  }
+  assert.ok(Math.abs(lining.rotation.x) < 1e-4, 'closed again');
+});
+
+test('the joined parts of the cockpit have materials of their own: a shared one changes its program twice in every frame', () => {
+  const cockpit = new THREE.Group(), interior = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ name: 'ck_baked' });
+  const bit = (name) => { const o = new THREE.Mesh(new THREE.BoxGeometry(), paint); o.name = name; interior.add(o); return o; };
+  interior.name = 'interior'; cockpit.add(interior);
+  const fixed = bit('ck_main'); bit('cockpit_stick'); bit('cockpit_throttle');
+  createRig(airframe()).attachCockpit(cockpit);
+  const joined = interior.children.filter((o) => o.isBatchedMesh);
+  assert.equal(joined.length, 1);
+  assert.ok(fixed.material === paint && joined[0].material !== paint && joined[0].material.name === 'ck_baked');
+});
+
+test('the cockpit file: lining on the hinge of the canopy, one atlas and one cloth, small enough for a phone', { skip: !fs.existsSync(glb('nf5_cockpit')) || !fs.existsSync(glb('nf5_cockpit.phone')) }, () => {
+  const node = (j, n) => j.nodes.find((o) => o.name === n);
+  const full = gltf('nf5_cockpit'), out = gltf('nf5'), phone = gltf('nf5_cockpit.phone');
+  node(out, 'canopy').translation.forEach((v, i) => assert.ok(Math.abs(v - node(full, 'cockpit_canopy').translation[i]) < 1e-3, `hinge ${'xyz'[i]}`));
+  assert.deepEqual(full.materials.map((m) => m.name).sort(), ['ck_baked', 'crew', 'gauge_glass', 'hud_glass']);
+  assert.equal(phone.textures.length, 2, 'no relief or gloss map on phones');
+  assert.ok(fs.statSync(glb('nf5_cockpit.phone')).size < 655_000);
+});
+
 test('the start-up stand-in has the legs, doors and pilot on the same nodes as the full model', { skip: !fs.existsSync(glb('nf5_lod')) }, () => {
-  const nodes = (name) => {
-    const b = fs.readFileSync(glb(name)), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
-    return new Map(json.nodes.map((n) => [n.name, n]));
-  };
+  const nodes = (name) => new Map(gltf(name).nodes.map((n) => [n.name, n]));
   const full = nodes('nf5'), lod = nodes('nf5_lod');
   for (const n of ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_door_nose_R', 'gear_door_nose_A', 'gear_door_leg_L', 'gear_door_leg_R', 'gear_door_main_L', 'gear_door_main_R', 'pilot']) {
     assert.ok(lod.get(n)?.mesh !== undefined, `${n} has a mesh of its own`);

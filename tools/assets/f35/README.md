@@ -37,7 +37,10 @@ atlas between all moving surfaces and has a separate pilot and tyres.
 
 Each wing carries one flaperon (`ctl_flaperon_*`) and no aileron. The fifteen nozzle flaps
 are one mesh (`nozzle_flaps`), modelled half open; the game adds a morph target that opens
-and closes them. In the cockpit `cockpit_gear` is the gear handle. The panoramic display and
+and closes them. In the cockpit `cockpit_gear` is the gear handle and `cockpit_arch` the lining of the
+canopy bow (`arch.mjs`), which opens with the canopy. Hands, forearms and upper arms come from the kit
+of every cockpit (`tools/assets/crew`) in this pilot's colours; `pilot.mjs` sews the seams and the
+pocket on them. The game joins everything that moves into one draw per material. The panoramic display and
 the helmet symbols are drawn by `src/avionics/f35.js`; `src/aircraft/f35/helmet.js` hangs the
 symbols in front of the pilot. The eye point must not move.
 
