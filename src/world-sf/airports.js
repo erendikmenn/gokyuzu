@@ -10,7 +10,7 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { zoomOf } from '../core/near-instances.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
-import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
+import { buildFence, buildCables, buildFloodPools, poolJob } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
@@ -244,7 +244,7 @@ export async function createAirports(ctx) {
       for (const f of apt.fixtures) if (f.userData.fence) dr.add(fenceJob(f, O, f.userData.fence));
       if (apt.lights) dr.add(lightsJob(apt.lights, O, apt.lights.userData.heights, apt.lights.userData.modes, ctx.terrain.isWater ? (x, z) => ctx.terrain.isWater(x, z) : null));
       apt.structs.traverse((o) => { if (o.isInstancedMesh && o.userData.drapeDy != null) dr.add(instancedJob(o, O, o.userData.drapeDy)); });
-      if (apt.pools) dr.add(instancedJob(apt.pools, O, 0.12));
+      if (apt.pools) dr.add(poolJob(apt.pools, O));
       if (apt.signMat) apt.root.traverse((o) => { if (o.userData.drapeGroups && o.userData.drapeGroups.length) dr.add(rigidJob(o.userData.drapeGroups)); });
       if (apt.buildings && apt.buildings.drapeGroups.length) dr.add(rigidJob(apt.buildings.drapeGroups));
       if (apt.props) {

@@ -247,23 +247,39 @@ function poolTexture() {
   return poolTex;
 }
 
+const POOL = 48, AROUND = [[0, 0], [POOL / 2, 0], [-POOL / 2, 0], [0, POOL / 2], [0, -POOL / 2]];
+/** Lays the pools on the ground, now and whenever finer ground arrives (a job of airports_drape.js, five samples a pool). Each one leans with
+ *  the ground: a level one is cut off along a straight line where the apron slopes. */
+export function poolJob(im, [ox, oz]) {
+  const m = im.instanceMatrix.array, h = [0, 0, 0, 0, 0], at = [0, 0];
+  return {
+    n: 5 * im.count,
+    sample(i) { const k = 16 * Math.floor(i / 5), d = AROUND[i % 5]; at[0] = m[k + 12] + ox + d[0]; at[1] = m[k + 14] + oz + d[1]; return at; },
+    apply(i, y) {
+      h[i % 5] = y;
+      if (i % 5 < 4) return false;
+      const k = 16 * Math.floor(i / 5), ex = (h[1] - h[2]) / POOL, sz = (h[3] - h[4]) / POOL, top = Math.max(h[0], (h[1] + h[2] + h[3] + h[4]) / 4) + 0.12;
+      if (Math.abs(m[k + 13] - top) <= 0.03 && Math.abs(m[k + 1] - ex) * POOL <= 0.03 && Math.abs(m[k + 9] - sz) * POOL <= 0.03) return false;
+      m[k + 1] = ex; m[k + 9] = sz; m[k + 13] = top;
+      return true;
+    },
+    done() { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); },
+  };
+}
+
 /** Additive light pools on the apron under the floodlight masts (visible at night). */
 export function buildFloodPools(meta, ctx) {
   const floods = meta.floods;
   if (!floods || !floods.length) return null;
   const [ox, oz] = meta.origin;
-  const R = 48;
-  const geo = new THREE.PlaneGeometry(2 * R, 2 * R).rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(2 * POOL, 2 * POOL).rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   depthBias(mat, 6);
   mat.name = 'apt-floodpool';
   const im = new THREE.InstancedMesh(geo, mat, floods.length);
-  // each pool leans with the ground: a level one is cut off along a straight line where the apron slopes
-  floods.forEach(([x, z], i) => {
-    const at = (dx, dz) => ctx.terrain.getHeight(x + ox + dx, z + oz + dz), r = R / 2;
-    const [e, w, s, n] = [at(r, 0), at(-r, 0), at(0, r), at(0, -r)];
-    im.setMatrixAt(i, _m.set(1, 0, 0, x, (e - w) / R, 1, (s - n) / R, Math.max(at(0, 0), (e + w + s + n) / 4) + 0.12, 0, 0, 1, z, 0, 0, 0, 1));
-  });
+  floods.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, -1e4, z)));
+  const job = poolJob(im, meta.origin);
+  for (let i = 0; i < job.n; i++) { const at = job.sample(i); job.apply(i, ctx.terrain.getHeight(at[0], at[1])); }
   im.computeBoundingSphere();
   im.position.set(ox, 0, oz);
   im.renderOrder = 5;
