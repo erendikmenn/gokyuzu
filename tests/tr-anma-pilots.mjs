@@ -39,7 +39,7 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
     };
   };
   return {
-    'tr-sehitler-abidesi': (m, hands) => { const o = m.objectives[0]; return pathPilot([up(m.start, 270), up(o, 270), up(from(o, o.hdg, 1500), 330), up(from(o, o.hdg, 9000), 1900)], { kt: 300, ...hands, up: 45 }); },
+    'tr-sehitler-abidesi': (m, hands) => { const o = m.objectives[0]; return pathPilot([up(m.start, 200), up(o, 200), up(from(o, o.hdg, 1500), 260), up(from(o, o.hdg, 9000), 1900)], { kt: 300, ...hands, up: 45 }); },
     'tr-bogaza-kalp': (m, hands) => {
       const H = heartLine(), d = m.objectives[0];
       return pathPilot([up(m.start, d.y), ...H.pts.filter((p, i) => i % 8 === 0).map((p) => ({ x: d.x + p.x, z: d.z - p.y, y: d.y })), up({ x: d.x, z: d.z + H.h / 2 }, d.y)], { kt: 275, ...hands, look: 420, maxBank: 72 });

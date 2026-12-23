@@ -25,15 +25,17 @@ const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 export const MISSIONS = [
   {
     id: 'tr-sehitler-abidesi', title: 'Şehitler Abidesi saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 1, teaches: 'Kanatlar düz geçiş', on: ['0318'],
-    brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtın üstünden kanatların düz, tek geçiş. Duman anıta gelirken kendiliğinden açılır.',
-    goal: 'Abide\'nin üstünden 600–1.400 ft\'te düz geç, sonra tırmanarak ayrıl.',
-    params: { dist: 12000, alt: 270, kt: 300 },
+    brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtı soluna al, önünden kanatların düz, tek geçiş yap. Duman anıta gelirken kendiliğinden açılır.',
+    goal: 'Abide solunda kalsın: önünden 500–1.200 ft\'te düz geç, sonra tırmanarak ayrıl.',
+    params: { dist: 12000, alt: 200, kt: 300 },
     build: (p) => {
-      const hdg = 66, s = from(ABIDE, hdg + 180, p.dist);   // (square to the monument's face: from the open sea over Morto Koyu)
+      // square to the monument's face, from the open sea over Morto Koyu; 170 m to its right: straight above it nobody sees it, neither
+      // from the cockpit nor from behind the aircraft
+      const hdg = 66, line = from(ABIDE, hdg + 90, 170), s = from(line, hdg + 180, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
         objectives: [
-          { type: 'pass', ...ABIDE, y: 75, hdg, half: 170, hmin: 600 * FT, hmax: 1400 * FT, name: 'Abide', label: 'Abide\'nin üstünden düz geç' },
+          { type: 'pass', ...line, y: p.alt, hdg, half: 150, hmin: 500 * FT, hmax: 1200 * FT, name: 'Abide', label: 'Abide\'nin önünden düz geç' },
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ABIDE), smoke: { ...ABIDE, r: 1500 } },
