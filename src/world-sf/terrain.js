@@ -20,7 +20,7 @@ import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js'
 import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
-import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
+import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
 import { isFar, setAnchor } from './terrain-far.js';
 
@@ -46,19 +46,6 @@ function getSharedIndex() {
   }
   sharedIndex = new THREE.BufferAttribute(new Uint16Array(idx), 1);
   return sharedIndex;
-}
-/** Inflate a deflate-compressed download (downloaded whole first, so a broken connection is retried by assetData).
- *  Browsers without DecompressionStream (Safari < 16.4) inflate with three's bundled fflate. */
-async function loadDeflated(url) {
-  const raw = await assetData(url, 'arrayBuffer');
-  if (typeof DecompressionStream === 'undefined') {
-    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
-    const u = unzlibSync(new Uint8Array(raw));
-    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
-  }
-  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
-  releaseArrayBuffer(raw);   // (the Blob took a copy)
-  return out;
 }
 /** Image file -> THREE.Texture (versioned URL, retried like every asset request). */
 async function loadTexture(url) {

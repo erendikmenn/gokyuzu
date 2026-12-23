@@ -523,13 +523,14 @@ for (const m of MAPS) {
   const old = readPacks(m) || {};
   Object.assign(out.terrain, old.terrain || {});
   // (a rebuilt part whose source is gone leaves no entry: the game must not keep loading its old output)
-  if (ONLY.has('water')) { delete out.terrain.waterDepthSmall; delete out.terrain.waterDepthTiny; }
+  if (ONLY.has('water')) { delete out.terrain.waterDepthSmall; delete out.terrain.waterDepthTiny; delete out.terrain.depthWebp; }   // (depthWebp: tools/assets/depth_webp.py)
   if (ONLY.has('pins')) delete out.terrain.pins;
   if (ONLY.has('water')) Object.assign(out.terrain, await packWater(m, sources.water = {}) || {});
   if (ONLY.has('pins')) Object.assign(out.terrain, await packPins(m, sources.pins = {}) || {});
   if (ONLY.has('atlas')) Object.assign(out.city, await packAtlas(m, sources.atlas = {}, shared) || {}); else if (old.city) for (const k of ['atlasSmall', 'atlasTiny']) if (old.city[k]) out.city[k] = old.city[k];
   if (ONLY.has('trees')) Object.assign(out.city, await packTrees(m, sources.trees = {}, shared) || {}); else if (old.city && old.city.trees) out.city.trees = old.city.trees;
   if (ONLY.has('airtex')) Object.assign(out.airports, await packAirportGround(m, sources.airtex = {}, shared) || {}); else Object.assign(out.airports, old.airports || {});
+  if (old.airports && old.airports.geo) out.airports.geo = old.airports.geo;   // (tools/assets/airport_pack.mjs)
   if (ONLY.has('prewarm')) Object.assign(out, await packPrewarm(m, sources.prewarm = {}) || {}); else if (old.prewarm) out.prewarm = old.prewarm;
   if (ONLY.has('treeslow')) Object.assign(out.city, await packTreesLow(m, sources.treeslow = {}) || {}); else if (old.city && old.city.treesLow) out.city.treesLow = old.city.treesLow;
   if (old.city && old.city.tiles) out.city.tiles = old.city.tiles;   // (tools/assets/city_meshopt.mjs)

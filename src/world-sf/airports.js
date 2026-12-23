@@ -2,7 +2,8 @@
 // Data: assets/sf/airports/<icao>.json + .bin (tools/geo/airports_build.py), buildings/props GLBs (blender/airports/*).
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
-import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { unpackArrays } from './airport-pack.js';
 import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
@@ -65,7 +66,13 @@ export async function createAirports(ctx) {
       metaP[icao] = (async () => {
         const base = ctx.map?.airportBases?.[icao] || BASE;
         const meta = await ctx.loader.loadJSON(base + icao + '.json');
-        const buf = await ctx.loader.loadBinary(base + meta.bin);
+        // the packed copy of packs.json (tools/assets/airport_pack.mjs, 40 % smaller), else the file itself
+        const geo = ctx.assets && ctx.packs?.airports?.geo?.[icao];
+        let buf = null;
+        if (geo && geo.file.split('/').pop() === meta.bin) {
+          try { buf = unpackArrays(meta, await loadDeflated(ctx.assets + geo.file)); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
+        }
+        buf ||= await ctx.loader.loadBinary(base + meta.bin);
         return { meta, A: readArrays(meta, buf) };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });

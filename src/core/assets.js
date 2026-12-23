@@ -335,6 +335,20 @@ export function releaseArrayBuffer(buf) {
   } catch { /* not transferable (e.g. a WebAssembly memory): left to the collector */ }
 }
 
+/** Inflate a deflate-compressed download (downloaded whole first, so a broken connection is retried by assetData).
+ *  Browsers without DecompressionStream (Safari < 16.4) inflate with three's bundled fflate. */
+export async function loadDeflated(url) {
+  const raw = await assetData(url, 'arrayBuffer');
+  if (typeof DecompressionStream === 'undefined') {
+    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
+    const u = unzlibSync(new Uint8Array(raw));
+    return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
+  }
+  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  releaseArrayBuffer(raw);   // (the Blob took a copy)
+  return out;
+}
+
 /** releaseArrayBuffer for every vertex / index array of a geometry that is being dropped (its buffers shared with nothing
  *  still in use, e.g. a streamed tile's own parse result). */
 export function releaseGeometryArrays(geo) {
