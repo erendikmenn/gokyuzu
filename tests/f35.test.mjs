@@ -202,7 +202,7 @@ if (files.some(f => fs.existsSync(f))) {
       const parts = doc.meshes.flatMap(m => m.primitives);
       const triangles = parts.reduce((sum, part) => sum + doc.accessors[part.indices].count / 3, 0);
       assert.ok(parts.length > 0 && parts.length <= [44, 16, 22][index]);
-      assert.ok(triangles > 0 && triangles <= [105000, 25000, 60000][index]);
+      assert.ok(triangles > 0 && triangles <= [105000, 25000, 54000][index]);
       const names = new Set(doc.nodes.map(n => n.name));
       for (const key of required[index]) assert.ok(names.has(key), file + ' ' + key);
       if (index === 0) {

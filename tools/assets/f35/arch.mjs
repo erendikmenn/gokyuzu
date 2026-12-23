@@ -1,6 +1,7 @@
 // What the pilot sees of the canopy bow: a pressed and folded lining over the plain black band of the exterior
 // (body.mjs, glazing), with its joints, bolts, latches and placards. It is a node of the cockpit and opens with the canopy
-// (`cockpit_arch`, src/aircraft/airshow-rig.js). It grows aft, towards the eye, so it takes nothing from the view ahead.
+// (`cockpit_arch`, src/aircraft/airshow-rig.js). It grows aft, towards the eye: ahead it covers
+// a narrow strip beside the black band and no more.
 import * as THREE from 'three';
 import { bow, hinge } from './body.mjs';
 
@@ -26,10 +27,13 @@ const FOLDS = [
   [.0358, .0635, worn], [.0365, .0420, graphite], [.0378, .0405, worn], [.0378, .0020, panel], [.0365, .0005, worn], [.0365, -.030, graphite], [.033, -.036, seal],
 ];
 
+// Only what can be seen: a flat washer and the sides and top of a six-sided head.
 function bolt(a, part, p, n, size = 1, shiny = false) {
-  const q = p.map((v, i) => v + n[i] * .0016 * size);
-  a.rod(part, 'soft', seal, p.map((v, i) => v - n[i] * .001), p.map((v, i) => v + n[i] * .0005), .0062 * size, { sides: 8 });
-  a.rod(part, 'metal', shiny ? bright : steel, p, q, .0050 * size, { endRadius: .0038 * size, sides: 6 });
+  const z = new THREE.Vector3(...n), x = new THREE.Vector3(...(Math.abs(n[0]) < .8 ? [1, 0, 0] : [0, 1, 0])).cross(z).normalize(), y = z.clone().cross(x);
+  const at = (t, r, h) => p.map((v, i) => v + size * (r * (Math.cos(t) * x.getComponent(i) + Math.sin(t) * y.getComponent(i)) + h * n[i])), tau = 2 * Math.PI;
+  a.grid(part, 'soft', seal, 8, 1, (u, v) => at(u * tau, v ? .0044 : .0064, .0004));
+  a.grid(part, 'metal', shiny ? bright : steel, 6, 1, (u, v) => at(u * tau, v ? .0038 : .0050, v ? .0017 : .0002), { wrapU: true });
+  a.face(part, 'metal', shiny ? bright : steel, Array.from({ length: 6 }, (_, i) => at(i / 6 * tau, .0038, .0017)));
 }
 
 export function arch(a, label, REG) {
@@ -40,37 +44,36 @@ export function arch(a, label, REG) {
     const base = new THREE.Color(q[2]), under = new THREE.Color(panel);
     a.grid(part, 'soft', (_, k) => {
       if (!edge) return base.toArray();
-      const s = k % 65, w = .5 + .5 * Math.sin(s * 1.9 + i * 2.3) * Math.sin(s * .61 + i);
+      const s = (k % 45) * 1.45, w = .5 + .5 * Math.sin(s * 1.9 + i * 2.3) * Math.sin(s * .61 + i);
       return under.clone().lerp(base, .25 + .75 * w).toArray();
-    }, 64, 1, (u, v) => { const [r, d] = v ? q : p; return at(2 * u - 1, r, d); }, { reverse: true });
+    }, 44, 1, (u, v) => { const [r, d] = v ? q : p; return at(2 * u - 1, r, d); }, { reverse: true });
   }
-  const line = (from, to, r, d, n = Math.ceil((to - from) * 26)) => Array.from({ length: n + 1 }, (_, i) => at(from + (to - from) * i / n, r, d));
+  for (const t of [-1, 1]) a.face(part, 'soft', graphite, FOLDS.map(([r, d]) => at(t, r, d)));         // its cut ends, seen when it is open
+  const line = (from, to, r, d, n = 40) => Array.from({ length: n + 1 }, (_, i) => at(from + (to - from) * i / n, r, d));
   // The rubber in the groove, and the lead of the clearing charge in its clips along the inner face.
-  a.cable(part, 'soft', '#20262b', line(-.985, .985, .0192, .0665), .0026, { sides: 5, steps: 64 });
-  a.cable(part, 'soft', '#8d8468', line(-.955, .955, .0405, .0105), .0026, { sides: 5, steps: 64 });
-  for (let i = -9; i <= 9; i++) {
-    const f = axes(i / 9.8, .0378, .0105);
+  a.cable(part, 'soft', '#20262b', line(-.985, .985, .0192, .0665), .0026, { sides: 4, steps: 44 });
+  a.cable(part, 'soft', '#8d8468', line(-.955, .955, .0405, .0105), .0026, { sides: 4, steps: 44 });
+  for (let i = -6; i <= 6; i++) {
+    const f = axes(i / 6.6, .0378, .0105);
     a.box(part, 'metal', steel, f.at(0, .0022, 0), [.010, .0062, .0135], { quaternion: f.quaternion });
-    a.rod(part, 'metal', bright, f.at(0, .004, .0092 - .0165), f.at(0, .0062, .0092 - .0165), .0024, { sides: 5 });
+    a.rod(part, 'metal', bright, f.at(0, .004, .0092 - .0165), f.at(0, .0062, .0092 - .0165), .0024, { sides: 5, open: true });
   }
   const joints = [.27, .67], signs = [.475], foot = .87;
   const busy = t => [...joints, ...signs, foot].some((c, i) => Math.abs(Math.abs(t) - c) < (i === 2 ? .085 : .05));
-  for (let i = -17; i <= 17; i++) {
-    const t = i / 18.2;
+  for (let i = -14; i <= 14; i++) {
+    const t = i / 15;
     if (busy(t)) continue;
-    const f = axes(t, .0105, .0748), g = axes(t + .026, .0378, .029);
+    const f = axes(t, .0105, .0748);
     bolt(a, part, f.at(0, 0, 0), f.z, 1, i % 4 === 0);
-    bolt(a, part, g.at(0, 0, 0), g.y, .9, i % 5 === 0);
   }
   for (const s of [-1, 1]) {
     for (const c of joints) {                      // strap over the joint between two pressings
       const f = axes(s * c, .018, .0745), block = (mat, tint, u, v, w, size, radius) => a.box(part, mat, tint, f.at(u, v, w), size, { quaternion: f.quaternion, radius });
-      block('soft', '#1c2228', 0, .001, .000, [.060, .040, .010], .003);
+      block('soft', '#1c2228', 0, .001, .000, [.060, .040, .010]);
       block('soft', '#4b555d', 0, .001, .0045, [.052, .034, .006], .0025);
       for (const u of [-.017, .017]) for (const v of [-.0095, .0105]) bolt(a, part, f.at(u, v, .0076), f.z, .8, v > 0);
       const g = axes(s * c, .0375, .030);
       a.box(part, 'soft', '#4b555d', g.at(0, .0008, 0), [.052, .005, .046], { quaternion: g.quaternion, radius: .002 });
-      for (const u of [-.017, .017]) bolt(a, part, g.at(u, .0034, .012), g.y, .8);
     }
     for (const [c, region, long] of [[signs[0] - .047, REG.latch, .050], [signs[0] + .04, REG.hazard, .062]]) {
       const f = axes(s * c, .0275, .0716), w = .0062, p = (u, v) => f.at(u, v, .0008);

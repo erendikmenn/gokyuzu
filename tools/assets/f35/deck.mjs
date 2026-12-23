@@ -412,7 +412,7 @@ function fittings(a, m) {
     [-.388,.951,-4.134+j*.009],.0029,{sides:6});
 }
 
-/** Boxes with round edges: where hands and boots rub, the paint of the edges is worn a shade lighter, unevenly. */
+/** Boxes with round edges, panels and consoles (not the seat): the paint of the edges is worn a shade lighter, unevenly. */
 function wornEdges(a) {
   const { box } = a, n = new THREE.Vector3(), turn = new THREE.Quaternion(), euler = new THREE.Euler(), bare = new THREE.Color('#8b969c');
   a.box = (node, mat, tint, center, size, opts = {}) => {
@@ -440,11 +440,12 @@ export async function buildSoloDeck(a) {
   a.paint('glow', { rough: .5, metal: 0, emissive: PAL.cyan });
   a.paint('screen', { rough: .18, metal: 0 });
   a.paint('atlas', { rough: .86, metal: .04, texture: await atlas() });
+  floorAndBulkhead(a); seat(a); seatHandle(a);
   const done = wornEdges(a);
   hood(a, m); bezel(a, m); lowerDash(a, m);
   const wide = screen(a);
   for (const s of [-1, 1]) { cheek(a, m, s); wall(a, m, s); sideConsole(a, m, s); alcove(a, m, s); }
-  floorAndBulkhead(a); seat(a); seatHandle(a); sideStick(a, m); throttle(a, m);
+  sideStick(a, m); throttle(a, m);
   pedestal(a, m, {
     knob: (p, n) => knob(a, p, n, m),
     label: points => label(a, points, REG.pedestal),

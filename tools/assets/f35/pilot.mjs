@@ -9,8 +9,8 @@ const webbing = '#907759', thread = '#baa688', leather = '#272e37', nickel = '#8
 const sides = [-1, 1], tau = Math.PI * 2;
 // Joints at rest, and where the hands hold: the middle of the grip and of the throttle's head (hand.mjs explains the frames).
 const ARM = {
-  L: { side: -1, grip: 'throttle', control: 'cockpit_throttle', at: [-.405, .925, -4.10], elbow: [-.312, .835, -3.742], shoulder: [-.226, .985, -3.508] },
-  R: { side: 1, grip: 'stick', control: 'cockpit_stick', at: [.382, .902, -4.142], turn: [0, -.42, 0], elbow: [.352, .846, -3.745], shoulder: [.226, .985, -3.508] },
+  L: { side: -1, grip: 'throttle', control: 'cockpit_throttle', at: [-.405, .925, -4.10], elbow: [-.312, .835, -3.742], shoulder: [-.258, .930, -3.500] },
+  R: { side: 1, grip: 'stick', control: 'cockpit_stick', at: [.382, .902, -4.142], turn: [0, -.42, 0], elbow: [.352, .846, -3.745], shoulder: [.258, .930, -3.500] },
 };
 const look = { ...LOOKS.flight, suit, trim: '#2f4256', dark: seam,
   hand: Object.fromEntries(Object.entries({ back: '#3d434b', palm: '#2a2e35', cuff: '#2b333d' }).map(([k, c]) => [k, new Color(c).toArray()])) };
@@ -161,19 +161,20 @@ const line = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
 async function arm(a, tag) {
   const { side, grip, control, at, turn, elbow, shoulder } = ARM[tag], fold = '#273b50', dim = '#2c4058';
-  const { wrist } = await crewHand(a, a.nodes.get(control), { tag, side, grip, look, at, turn, elbow });
+  const { wrist } = await crewHand(a, a.nodes.get(control), { tag, side, grip, look, at, turn, elbow, triangles: 2200 });
   const length = Math.hypot(...wrist.map((v, k) => v - elbow[k])), rise = Math.hypot(...shoulder.map((v, k) => v - elbow[k]));
   // (the file holds the forearm pointing straight ahead; the game aims it at the hand)
   const fore = sewnOn(a, 'sleeve_' + tag, elbow, [elbow[0], elbow[1], elbow[2] - length], side, () => crewSleeve(a, { tag, side, look, wrist, elbow }));
   const sleeve = a.nodes.get('sleeve_' + tag), cuff = length - .040;
-  // Felled seam on the inboard side with its row of stitches, and one row round the cuff.
-  sew(a, sleeve, fold, line(24, t => fore(-.75, .03 + t * (cuff - .03))), .0019);
-  sew(a, sleeve, dim, line(24, t => fore(-.62, .03 + t * (cuff - .03))), .0008);
-  sew(a, sleeve, dim, line(24, t => fore(t * tau, cuff - .006)), .0008);
+  // Felled seam on the inboard side with its row of stitches, and one row round the cuff; on the left they stop at the watch.
+  const end = side < 0 ? length - .087 : cuff;
+  sew(a, sleeve, fold, line(16, t => fore(-.75, .03 + t * (end - .03))), .0019);
+  sew(a, sleeve, dim, line(16, t => fore(-.62, .03 + t * (end - .03))), .0008);
+  if (side > 0) sew(a, sleeve, dim, line(16, t => fore(t * tau, cuff - .006)), .0008);
   const over = sewnOn(a, null, elbow, shoulder, side, () => crewUpperArm(a, a.root, { side, look, elbow, shoulder }));
-  sew(a, null, fold, line(24, t => over(-.55, .02 + t * (rise - .03))), .0020);
-  sew(a, null, dim, line(24, t => over(-.44, .02 + t * (rise - .03))), .0008);
-  for (const [d, r, tint] of [[rise - .030, .0024, fold], [rise - .038, .0008, dim], [.030, .0008, dim]]) sew(a, null, tint, line(24, t => over(t * tau, d)), r);
+  sew(a, null, fold, line(16, t => over(-.55, .02 + t * (rise - .03))), .0020);
+  sew(a, null, dim, line(16, t => over(-.44, .02 + t * (rise - .03))), .0008);
+  for (const [d, r, tint] of [[rise - .030, .0024, fold], [rise - .038, .0008, dim], [.030, .0008, dim]]) sew(a, null, tint, line(16, t => over(t * tau, d)), r);
   // Zipped pocket on the arm: welt, zip and its puller.
   const edge = [[-.10, .085], [.62, .085], [.62, .185], [-.10, .185], [-.10, .085]];
   for (let i = 1; i < 5; i++) sew(a, null, dim, line(5, t => over(edge[i - 1][0] + (edge[i][0] - edge[i - 1][0]) * t, edge[i - 1][1] + (edge[i][1] - edge[i - 1][1]) * t)), .0009);
