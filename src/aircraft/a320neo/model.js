@@ -163,13 +163,13 @@ function deckLighting(nodes, interior) {
   const panelDay = new THREE.Color(.58, .585, .585), shellDay = new THREE.Color(.84, .805, .765);
   const panelNight = new THREE.Color(.50, .525, .57), shellNight = new THREE.Color(.58, .59, .605);
   const day = new THREE.Color(0xfff1e0), night = new THREE.Color(0xffeadb);
-  const flood = new THREE.Vector3(-.30, .90, -13.875), downlight = new THREE.Vector3(-.06, .56, -14.08);
+  const flood = new THREE.Vector3(-.30, .90, -13.875), downlight = new THREE.Vector3(-.26, .76, -14.20);
   const intensity = 1.9;
   let previousLight, previousLevel;
   return (light, darkness) => {
     if (!interior.visible) { light.intensity = 0; return; }
     const t = clamp01(darkness || 0);
-    light.intensity = intensity + (.98 - intensity) * t;
+    light.intensity = intensity + (.86 - intensity) * t;
     if (light === previousLight && t === previousLevel) return;
     previousLight = light; previousLevel = t;
     light.color.copy(day).lerp(night, t);
