@@ -49,10 +49,16 @@ function game(id, over = {}) {
     },
     stand(n) { view.velocity = { x: 0, y: 0, z: 0 }; view.onGround = true; view.agl = 0; for (let i = 0; i < n; i++) log.tick(ts += 1000); } };
 }
+{
+  const g = game('tr'), r = worlds.tr.runways.airports.find((a) => a.icao === 'LTFM').runways.find((x) => x.id.startsWith('09')), [a, b] = r.ends;
+  Object.assign(g.view.position, { x: a.x, z: a.z }); g.stand(2); g.to(a.x + (b.x - a.x) * 0.3, a.z + (b.z - a.z) * 0.3, 0, 140, true);
+  const t = g.log.fields('takeoff'), e = g.log.fields('end');
+  check('a runway far from the middle of its airport is that airport', t.ap === 'LTFM' && t.rwy === '09' && t.ad === undefined && e.ap === 'LTFM' && e.ad === undefined && e.vp.startsWith('LTFM'), JSON.stringify([t, e]));
+}
 const at = (id, icao, i = 0) => { const r = worlds[id].runways.airports.find((a) => a.icao === icao).runways[i]; return { a: r.ends[0], b: r.ends[1], id: r.id }; };
 {
   const g = game('sf'), r = at('sf', 'KSFO'), o = at('sf', 'KOAK');
-  check('before the first second of flight: nothing but the paints', g.log.fields('land') === null && JSON.stringify(g.log.fields('end')) === '{}');
+  check('before the first second of flight: no summary; a crash already has its place', JSON.stringify(g.log.fields('end')) === '{}' && g.log.fields('crash').ap === 'KSFO');
   Object.assign(g.view.position, { x: r.a.x, z: r.a.z }); g.stand(3);
   g.to((r.a.x + r.b.x) / 2, (r.a.z + r.b.z) / 2, 0, 100, true);
   const t = g.log.fields('takeoff');
@@ -60,16 +66,18 @@ const at = (id, icao, i = 0) => { const r = worlds[id].runways.airports.find((a)
   const before = g.log.fields('end');
   g.to(-4393, -23016, 400, 300); g.to(o.a.x, o.a.z, 0, 250); g.to(o.a.x + (o.b.x - o.a.x) * 0.2, o.a.z + (o.b.z - o.a.z) * 0.2, 0, 140, true);
   const l = g.log.fields('land');
-  check('take-off and landing: the airport, the runway end it came in over', t.ap === 'KSFO' && t.tg === undefined && l.ap === 'KOAK' && l.rwy === o.id.split('/')[0] && l.ad === undefined, JSON.stringify([t, l, o.id]));
-  g.to(o.b.x, o.b.z, 200, 160);
-  const again = g.log.fields('takeoff');
-  check('up again without standing: touch and go, no full stop', again.tg === 1 && !sent.length, JSON.stringify([again, sent]));
+  check('take-off and landing: the airport, the runway end it came in over, where the leg began', t.ap === 'KSFO' && t.rwy && t.ad === undefined && l.ap === 'KOAK' && l.rwy === o.id.split('/')[0] && l.ad === undefined && l.fr === 'KSFO', JSON.stringify([t, l, o.id]));
+  g.log.fields('takeoff'); g.to(o.b.x, o.b.z, 200, 160);
+  check('up again without standing: touch and go', JSON.stringify(sent) === JSON.stringify([['stop', { ac: 'f16', ap: 'KOAK', rwy: l.rwy, go: 1 }]]), JSON.stringify(sent)); sent.length = 0;
   g.to(o.b.x + 3000, o.b.z, 300, 200); g.to(o.b.x, o.b.z, 0, 150); g.to(o.b.x + (o.a.x - o.b.x) * 0.3, o.b.z + (o.a.z - o.b.z) * 0.3, 0, 140, true);
-  const l2 = g.log.fields('land'); g.stand(5);
+  const l2 = g.log.fields('land'), at2 = g.view.position;
+  g.to(at2.x + (o.a.x - at2.x) * 0.1, at2.z + (o.a.z - at2.z) * 0.1, 4, 130); g.log.fields('takeoff');   // (half a second up: the model calls it a take-off)
+  g.to(at2.x + (o.a.x - at2.x) * 0.1, at2.z + (o.a.z - at2.z) * 0.1, 0, 120, true); const l3 = g.log.fields('land'); g.stand(5);
+  check('a hop on landing begins no new leg', l2.fr === 'KOAK' && l3.fr === undefined && l3.ap === 'KOAK', JSON.stringify([l2, l3]));
   check('standing for two seconds after a landing: one full stop, at that runway', l2.rwy === o.id.split('/')[1] && JSON.stringify(sent) === JSON.stringify([['stop', { ac: 'f16', ap: 'KOAK', rwy: l2.rwy }]]), JSON.stringify(sent));
   const e = g.log.fields('end');
   check('the end: places in the order they were reached, way, height, speed, minutes, where and how it ended', before.fe === 'a' && e.vp.startsWith('KSFO.') && e.vp.indexOf('ggb') > 0 && e.vp.indexOf('alcatraz') > e.vp.indexOf('ggb') && e.vp.indexOf('KOAK') > e.vp.indexOf('alcatraz')
-    && e.km === '50-150' && e.mxa === '1-5' && e.mxs === '250-400' && e.air === '5-15' && e.ap === 'KOAK' && e.ad && e.fe === 's' && e.ub === undefined, JSON.stringify(e));
+    && e.km === '50-150' && e.mxa === '1-5' && e.mxs === '250-400' && e.air === '5-15' && e.ap === 'KOAK' && e.rwy && e.ad === undefined && e.fe === 's' && e.ub === undefined, JSON.stringify(e));
   check('no coordinate and nothing longer than a value may be', Object.values(e).every((v) => v === undefined || (String(v).length <= 120 && !/\d{3}\.\d|-\d{4}/.test(String(v)))));
 }
 {
@@ -94,7 +102,11 @@ const at = (id, icao, i = 0) => { const r = worlds[id].runways.airports.find((a)
   g.to(3000, 0, 500, 300); const km = g.log.fields('end').km;
   g.view.resets = 1; Object.assign(g.view.position, { x: -60000, y: 500, z: 0 }); g.log.tick(9e5); g.log.tick(9.01e5);
   check('put back at a start: the way between is not flown', g.log.fields('end').km === km);
-  g.view.crashed = true; g.log.tick(9.1e5);
+  g.view.resets = 2; Object.assign(g.view.position, { x: 0, y: 0, z: 0 }); g.stand(4);
+  check('a crash or R and back on the runway: that is no landing; the next leg begins in the air until it takes off', g.log.fields('end').fe === 'g' && g.log.fields('land').fr === 'air');
+  g.state.simHost = { resetting: true }; Object.assign(g.view.position, { x: 90000 }); g.log.tick(9.05e5); g.state.simHost.resetting = false; g.log.tick(9.06e5);
+  check('a reset a worker has not answered yet: no way', g.log.fields('end').km === km);
+  g.view.crashed = true; g.view.position.x = -60000; g.log.tick(9.1e5);
   check('a wreck', g.log.fields('end').fe === 'c' && g.log.fields('crash').ap === 'KSFO' && g.log.fields('crash').ad === '15+' && g.log.fields('crash').rwy === undefined);
 }
 {

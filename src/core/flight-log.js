@@ -7,7 +7,7 @@ import { telemetryEnabled } from './telemetry.js';
 const MOST = 12;                  // places told per page (12 codes of 9 letters fit a beacon's value of 120)
 const AIRPORT = 3500, LOW = 3000; // m from an airport's middle, m above the ground: at the airport, not far above it
 const UNDER = 2500, DECK = 120, STEP = 10;   // m from a bridge's middle and up to which height its deck is looked for, m between the looks (a deck is 20 m wide or more)
-const STILL = 3;                  // m/s: standing
+const STILL = 3, AWAY = 20;       // m/s: standing; m above the ground: gone again after a touchdown, no hop
 const KT = 1.943844, FT = 3.28084;
 
 /** Landmarks of the map data by id: [code, m from it that count, 1 = a bridge]; reach 0: only the way under it counts. */
@@ -37,7 +37,10 @@ export const airBucket = step([1, 5, 15, 30, 60]);                    // minutes
 /** Everything on the map that has a code: { code, x, z, r, low (m above the ground, up to which it counts), bridge }. */
 export function placesOf(map, world) {
   const out = [];
-  for (const a of world?.runways?.airports || []) if (a.center) out.push({ code: a.icao, x: a.center.x, z: a.center.z, r: AIRPORT, low: LOW, bridge: 0 });
+  for (const a of world?.runways?.airports || []) if (a.center) {
+    const ends = (a.runways || []).flatMap((r) => r.ends || []);   // (LTFM 09 begins 3.6 km from the middle, its other end is at 6 km)
+    out.push({ code: a.icao, x: a.center.x, z: a.center.z, r: Math.max(AIRPORT, ...ends.map((e) => Math.hypot(e.x - a.center.x, e.z - a.center.z) + 500)), low: LOW, bridge: 0 });
+  }
   for (const l of world?.landmarks?.landmarks || []) { const p = LANDMARKS[l.id]; if (p) out.push({ code: p[0], x: l.x, z: l.z, r: p[1], low: LOW, bridge: p[2] || 0 }); }
   for (const l of map?.labels || []) { const r = ALSO[l.t] || (l.major && REACH[l.k]); if (r) out.push({ code: placeCode(l.t), x: l.x, z: l.z, r, low: Infinity, bridge: 0 }); }
   if (map?.id === 'sf') for (const [code, x, z, r] of SF) out.push({ code, x, z, r, low: LOW, bridge: 0 });
@@ -55,6 +58,7 @@ export function lookedAt(aircraft, paint) {
 export function createFlightLog({ state, map, send }) {
   let places = null, lastX = 0, lastY = 0, lastZ = 0, lastAt = 0, resets = -1, on = false;
   let way = 0, high = 0, fast = 0, air = 0, flown = false, landed = null, still = 0;
+  let from = 'air';   // where this leg took off: an airport, x away from one, air = it began in the air; undefined = it has landed
   const seen = [], under = [];
 
   /** The nearest airport and how far it is; on a runway its name instead (the end the aircraft came in over). */
@@ -69,6 +73,7 @@ export function createFlightLog({ state, map, send }) {
     for (const a of state.world?.runways?.airports || []) { const x = a.center ? Math.hypot(a.center.x - p.x, a.center.z - p.z) : Infinity; if (x < d) { d = x; ap = a.icao; } }
     return ap ? { ap, ad: kmBucket(d) } : null;
   }
+  const spot = (w) => (w && (w.rwy || w.ad === '0-2' || w.ad === '2-5') ? w.ap : 'x');
   /** The bridge whose deck was over the straight way of the last second. */
   function passedUnder(p) {
     const bridges = places.filter((o) => o.bridge && Math.hypot(o.x - p.x, o.z - p.z) < UNDER);
@@ -85,10 +90,10 @@ export function createFlightLog({ state, map, send }) {
 
   function tick(ts) {
     const v = state.view, p = v && v.position;
-    if (!p || v.crashed) { on = false; return; }
+    if (!p || v.crashed || state.simHost?.resetting) { on = false; return; }   // (a worker's answer to a reset is still on its way: the old place)
     places ||= placesOf(map(), state.world);
     const speed = Math.hypot(v.velocity.x, v.velocity.y, v.velocity.z);
-    if (v.resets !== resets) { resets = v.resets; on = false; landed = null; }   // (put back at a start: no way between)
+    if (v.resets !== resets) { resets = v.resets; on = flown = false; landed = null; from = 'air'; still = 0; }   // (put at a start: no way between, no landing)
     for (const o of places) if (seen.length < MOST && v.agl < o.low && Math.hypot(o.x - p.x, o.z - p.z) < o.r && !seen.includes(o.code)) seen.push(o.code);
     if (on) {
       if (!v.onGround) passedUnder(p);
@@ -98,7 +103,10 @@ export function createFlightLog({ state, map, send }) {
     if (!v.onGround) flown = true;
     high = Math.max(high, v.altitude); fast = Math.max(fast, speed);
     still = v.onGround && speed < STILL ? still + 1 : 0;
-    if (landed && still === 2) { send('stop', { ac: state.def?.id, ...landed }); landed = null; }
+    if (landed && (still === 2 || (!v.onGround && v.agl > AWAY))) {   // (the model says `takeoff` half a second after a hop as well: only now it is clear)
+      if (!still) from = spot(landed);
+      send('stop', { ac: state.def?.id, ...landed, go: still ? undefined : 1 }); landed = null;
+    }
     lastX = p.x; lastY = p.y; lastZ = p.z; lastAt = ts; on = true;
   }
 
@@ -106,11 +114,13 @@ export function createFlightLog({ state, map, send }) {
   function fields(type) {
     const v = state.view, paints = looked.join('_') || undefined;
     if (type === 'fly') return { lp: paints };
-    if (!v || !v.position || !places) return type === 'end' ? { lp: state.readyAt ? undefined : paints } : null;
-    if (type === 'takeoff') { const tg = landed ? 1 : undefined; landed = null; return { ...where(v), tg }; }   // (never stood since it touched down)
-    if (type === 'land') { landed = where(v, true); return landed; }
+    if (type === 'end' && !places) return { lp: state.readyAt ? undefined : paints };   // (left before it flew)
+    if (!v || !v.position) return null;
     if (type === 'crash') return where(v);
-    return { ...where(v), vp: seen.join('.') || undefined, ub: under.join('.') || undefined, km: wayBucket(way / 1000), mxa: altBucket(high * FT / 1000), mxs: speedBucket(fast * KT),
+    const w = where(v, v.onGround || type !== 'end');
+    if (type === 'takeoff') { if (!landed) from = spot(w); return w; }
+    if (type === 'land') { landed = w; const fr = from; from = undefined; return { ...w, fr }; }
+    return { ...w, vp: seen.join('.') || undefined, ub: under.join('.') || undefined, km: wayBucket(way / 1000), mxa: altBucket(high * FT / 1000), mxs: speedBucket(fast * KT),
       air: airBucket(air / 60000), fe: v.crashed ? 'c' : !v.onGround ? 'a' : !flown ? 'g' : still ? 's' : 'r' };
   }
   return { tick, fields };
