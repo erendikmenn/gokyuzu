@@ -20,9 +20,10 @@
 // as env.sys[<id>]; `needs` lists what must be loaded with a system, earlier in the order.
 const SYSTEMS = {
   air: { load: () => import('./air/index.js') },                                  // other aircraft and their pilots
-  combat: { load: () => import('./combat/index.js'), needs: ['air'] },            // radar lock, missiles, warnings, chaff
+  combat: { load: () => import('./combat/index.js'), needs: ['air'] },            // the chase from behind, pilots, target box, warnings
   rescue: { load: () => import('./rescue/index.js') },                            // fire, water drops, people to pick up
   show: { load: () => import('./show/index.js') },                                // display smoke figures, wing rock, on time
+  snow: { load: () => import('./snow/index.js') },                                // falling snow
   sound: { load: () => import('./sound/index.js') },                              // siren, warning tones, the mask's breath
 };
 export const SYSTEM_IDS = Object.keys(SYSTEMS);
