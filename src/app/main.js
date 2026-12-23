@@ -391,7 +391,7 @@ async function start() {
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, slowLine: state.slowLine ||= slowLine() });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine() });
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
@@ -1219,6 +1219,7 @@ function updateSmoke(rig, fv, dt) {
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
+  if (s.shown !== s.on) { s.shown = s.on; touchUI.setSmoke(true, s.on >= 0); }   // (a mission may switch it too)
   // no smoke on the ground or after a crash (the pilots switch it on in the air)
   const on = s.on >= 0 && !fv.crashed && !fv.onGround;
   const rgb = on ? SMOKE_COLORS[s.colors[s.on]] || SMOKE_COLORS.white : null;

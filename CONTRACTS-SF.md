@@ -578,7 +578,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
 - Event extras: `setEventExtras(type, fn, owner = 'default')`, one fn per type and owner (a second call replaces it,
   null removes it); each fn gets the event's own data, the results merge in registration order, the event's own keys
   always win and a fn that throws adds nothing.
-- Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
+- Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.meydan` = `{ v, on: { ICAO: 'YYYYMMDD' } }`
+  ("81 meydan": the Türkiye map's airfields landed on in free flight, src/retention/airfields.js);
+  `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
   (the last 60 Istanbul days with a finished flight or mission), run0? (the first day of the current run when it began before the kept days), best, land: { cur, best } (runway landings in a row), badges:
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen
   (src/data/changelog.json); `gokyuzu.lbList` = `{ <board>: 'a' | 'm' }` (the list the latest result on a board went to:

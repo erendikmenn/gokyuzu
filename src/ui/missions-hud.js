@@ -15,7 +15,7 @@ import { essentialKeys } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { STAR, ARROW, injectPartsCSS, starRow, createPointer, showLeaderboard } from './mission-parts.js';   // (shared with the free-flight panel)
 import { AIRCRAFT_SHORT, LEVEL_LABEL, MISSIONS } from '../missions/catalog.js';
-import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
+import { fmtDist, fmtInt, fmtTime, fmtClock, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
 import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
@@ -107,6 +107,24 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
 .gkq-fade.on { opacity: 1; visibility: visible; transition: opacity .9s; }
 .gkq-line { margin: 14px 0 4px; font-size: 19px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
 .gkq-date { font-size: 14px; opacity: .75; }
+.gkq-date + .gkq-date { margin-top: 2px; font-size: 13px; opacity: .55; }
+/* a commemorative flight's end: slow, centred, nothing asks for a click */
+.gkq-card.tribute { width: min(520px, 100%); padding: 30px 32px 20px; text-align: center; animation: gkq-fade 1.6s ease both; }
+.gkq-card.tribute h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: var(--gk-dim); }
+.gkq-card.tribute h2::after { content: ''; display: block; width: 44px; height: 1px; margin: 16px auto 0; background: rgba(255, 255, 255, .28); }
+.gkq-card.tribute .gkq-line { margin: 18px 0 10px; font-size: 21px; animation: gkq-fade 1.8s .7s ease both; }
+.gkq-card.tribute .gkq-date { animation: gkq-fade 1.8s 1.5s ease both; }
+.gkq-card.tribute .gkq-btns { justify-content: center; margin-top: 26px; animation: gkq-fade 1s 2.2s ease both; }
+.gkq-card.tribute .gkq-btn.ghost { margin-left: 0; }
+.gkq-memory { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.gkq-memory .gkq-line { margin: 0 0 2px; font-size: 15px; line-height: 1.45; }
+.gkq-memory .gkq-date { font-size: 12.5px; }
+.gkq-pic { display: block; width: 100%; height: auto; max-height: 38vh; object-fit: cover; margin-top: 10px; border-radius: 12px; }
+@media (max-height: 520px) {
+  .gkq-card.tribute { padding: 20px 22px 12px; } .gkq-card.tribute .gkq-line { font-size: 18px; margin: 12px 0 6px; }
+  .gkq-card.tribute .gkq-btns { position: static; margin: 14px 0 0; padding: 0; background: none; }
+}
+@media (prefers-reduced-motion: reduce) { .gkq-card.tribute, .gkq-card.tribute * { animation: none !important; } }
 `;
 
 export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false } = {}) {
@@ -222,7 +240,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     /** 10 Hz: timer, objective progress, distance / height to the target. */
     update({ s, t, limit, objective: o, phase }) {
       const rem = limit ? limit - t : null;
-      const txt = rem != null ? fmtTime(Math.max(0, Math.ceil(rem))) : fmtTime(t);
+      const txt = mission && mission.clock ? fmtClock(mission.clock + t) : rem != null ? fmtTime(Math.max(0, Math.ceil(rem))) : fmtTime(t);   // (clock: the mission's own time of day, s)
       if (txt !== lastTime) { lastTime = txt; time.textContent = txt; }
       const cls = phase === 'run' && rem != null ? (rem < 15 ? 'hot' : rem < 40 ? 'warn' : '') : '';
       if (cls !== timeCls) { setCls(time, 'warn', cls === 'warn'); setCls(time, 'hot', cls === 'hot'); timeCls = cls; }
@@ -246,7 +264,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         return;
       }
       setCls(dvEl, 'ok', false); setCls(dvEl, 'warn', false);
-      const showDv = o.def.type === 'gates' || o.def.type === 'bridge';
+      const showDv = o.def.type === 'gates' || o.def.type === 'bridge' || o.showDv;
       const dv = (tg.y - s.y) / FT;
       const dvTxt = showDv && Math.abs(dv) >= 40 ? `${dv > 0 ? '▲' : '▼'} ${fmtInt(Math.abs(Math.round(dv / 10) * 10))} ft` : '';
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
@@ -286,13 +304,14 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     },
     /** A commemorative flight's end: its sentence and date, no score. */
     showTribute(r, { retry, next, nextTitle = '', menu, share }) {
-      const m = r.mission, c = openCard('result');
+      const m = r.mission, c = openCard('result tribute');
       el('h2', null, c, m.title);
       el('p', 'gkq-line', c, m.tribute.line);
       if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
+      if (r.note) el('div', 'gkq-date', c, r.note);
       const bs = el('div', 'gkq-btns', c);
-      btn(bs, 'Yeniden uç', next ? '' : 'primary', retry, next ? '' : 'Enter');
-      if (next) { const b = btn(bs, 'Sonraki görev', 'primary', next, 'Enter'); b.title = nextTitle; }
+      btn(bs, 'Yeniden uç', '', retry);
+      if (next) { const b = btn(bs, 'Sonraki görev', '', next); b.title = nextTitle; }
       if (m.tribute.share) { const b = btn(bs, 'Paylaş', 'teal', () => share({ anchor: b })); }
       btn(bs, 'Menü', 'ghost', menu);
       onEnter = next || retry;
@@ -318,6 +337,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const sm = el('small', null, sc, `puan · ${fmtTime(r.time)}`);
       if (r.ok && r.newBest && r.prevBest > 0) el('span', 'gkq-new', sm, 'Yeni rekor');
       if (!r.ok) el('div', 'gkq-reason', c, r.reason);
+      if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       if (r.ok && r.rows.length) {
         const rows = el('div', 'gkq-rows', c);
         for (const [label, value, pts] of r.rows) {
@@ -326,6 +346,11 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         }
       }
       if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);
+      if (r.ok && m.memory) {   // (a holiday's flight: what the day is)
+        const y = el('div', 'gkq-memory', c);
+        el('p', 'gkq-line', y, m.memory.line);
+        el('div', 'gkq-date', y, m.memory.date);
+      }
       const bs = el('div', 'gkq-btns', c);
       const primary = r.ok && next ? next : retry;
       btn(bs, 'Tekrar dene', r.ok && next ? '' : 'primary', retry, r.ok && next ? '' : 'Enter');

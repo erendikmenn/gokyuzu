@@ -1,5 +1,5 @@
 // Scenery, routes and landings (format: src/missions/tr/catalog.js).
-import { FT } from '../util.js';
+import { FT, hashString } from '../util.js';
 import { end, from, groundKm, onFinal, SUMMITS } from './geo.js';
 
 /** Bridges flown under: centre of the main span and deck heading as in data/tr/bridges.json, half the tower spacing, the
@@ -27,6 +27,12 @@ const TOROS = [
 ];
 const GATE = { hw: 260, hh: 120 };
 const torosGates = (up) => (up ? TOROS.slice().reverse() : TOROS).map(([x, z, y, h]) => { const f = from({ x, z }, h + (up ? 0 : 180), 1000); return { x, z, y, ...GATE, from: [f.x, f.z] }; });
+
+/** Wind across runway end `name`: from 80° off the landing course on side −1 (left) / +1 (right), so a little of it comes from
+ *  ahead and never from behind; it blows `gust` kt harder at times. */
+const across = (name, side, kt, gust) => ({
+  windFromDeg: (Math.round(end(name).course * 180 / Math.PI + side * 80) + 360) % 360, windKt: kt, gustKt: kt + gust, turbulence: 0.2, seed: hashString(`${name}-${side}-${kt}`),
+});
 
 export const MISSIONS = [
   {
@@ -126,5 +132,62 @@ export const MISSIONS = [
     }),
     daily: (r) => ({ up: r() < 0.5, kt: 320 + Math.round(r() * 6) * 10 }),
     dailyNote: (p) => (p.up ? 'Çukurova\'dan kuzeye, yukarı' : 'Pozantı\'dan güneye, aşağı'),
+  },
+  {
+    id: 'tr-rize-ruzgar', title: 'Rize-Artvin\'e yan rüzgârda iniş', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Yengeç yaklaşma ve yan rüzgârda iniş',
+    brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Rüzgâr {taraf} esip pisti yandan kesiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş. Pistin üstünde burnu piste çevir, rüzgâr tarafındaki kanadı hafifçe eğ ve in.',
+    goal: '{rw} pistine merkez hattında in.',
+    params: { rw: '24', side: 1, kt: 18, gust: 6, dist: 9000 },
+    build: (p) => {
+      const rw = `LTFO ${p.rw}`;
+      return {
+        start: { final: rw, dist: p.dist },
+        weather: across(rw, p.side, p.kt, p.gust),
+        text: { taraf: (p.rw === '24') === (p.side > 0) ? 'Karadeniz\'den' : 'dağlardan' },
+        objectives: [{ type: 'land', runways: [rw], minStars: 1, target: rw, profile: 'crosswind', label: `${p.rw} pistine in` }],
+        limit: 360, manual: true,
+        score: { base: 1000, xw: { cl: 400, tdz: 300, vs: 300, crab: 200 } },
+        stars: [1000, 1750, 2050],
+      };
+    },
+    daily: (r) => ({ rw: r() < 0.5 ? '24' : '06', side: r() < 0.6 ? 1 : -1, kt: 14 + Math.floor(r() * 4) * 3, gust: 4 + Math.floor(r() * 3) * 2, dist: 8000 + Math.round(r() * 2000) }),
+    dailyNote: (p) => `Pist ${p.rw} · yan rüzgâr ${p.kt} kt, ${p.side > 0 ? 'sağdan' : 'soldan'}`,
+  },
+  {
+    id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'b737', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
+    brief: 'Palandöken\'in altındaki ova bembeyaz, kar yağıyor ve görüş düşük. Erzurum\'un pisti denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın her zamankinden yüksek. Pisti geç göreceksin, o zamana kadar ILS\'e güven.',
+    goal: '{rw} pistine in.',
+    params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 9 },
+    build: (p) => ({
+      start: { final: `LTCE ${p.rw}`, dist: p.dist },
+      weather: { windFromDeg: p.windFrom, windKt: p.windKt, gustKt: 0, turbulence: 0.1, oatDevC: -14, seed: 38 },   // (−10 °C on the ground, a January day there)
+      sun: { el: p.el, az: Math.round(234 - 1.3 * p.el) },   // (a late December afternoon there, by the grid)
+      air: { haze: 400, snowLine: 100 }, snow: 0.6, systems: ['snow'], sky: 'Kar yağışı, görüş düşük',
+      objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
+      limit: 360, manual: true,
+      score: { base: 0, landing: 20 },
+      stars: 'landing',
+    }),
+    daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 8 + Math.round(r() * 6) }; },
+    dailyNote: (p) => `Pist ${p.rw}`,
+  },
+  {
+    id: 'tr-baskent', title: 'Başkent seferi', aircraft: 'a320neo', minutes: 40, level: 2, teaches: 'Tam sefer: kalkış, otopilotla rota, yaklaşma ve iniş',
+    brief: 'İstanbul Havalimanı\'ndan Ankara Esenboğa\'ya tam bir sefer, kuş uçuşu {km} km. Rota ve yaklaşma hazır: kalk, takımı topla ve otopilotu aç. İnişi otopilota bırakabilir ya da son yaklaşmada elle alabilirsin. Uzun bir uçuş: yaklaşık 40 dakika.',
+    goal: 'İstanbul\'dan kalk, Esenboğa\'ya in.',
+    params: { rw: '16R' },
+    build: (p) => ({
+      start: { runway: `LTFM ${p.rw}` }, destination: 'LTAC',
+      text: { km: groundKm(end(`LTFM ${p.rw}`), end('LTAC 03R')) },
+      objectives: [
+        { type: 'altitude', min: 10000 * FT, label: 'Kalk ve 10.000 ft\'e tırman' },
+        { type: 'land', airports: ['LTAC'], minStars: 1, label: 'Esenboğa\'ya in' },
+      ],
+      limit: 4800,
+      score: { base: 1000, landing: 20 },
+      stars: 'landing',
+    }),
+    daily: (r) => ({ rw: ['16R', '34L', '35R'][Math.floor(r() * 3)] }),
+    dailyNote: (p) => `Kalkış pisti ${p.rw}`,
   },
 ];
