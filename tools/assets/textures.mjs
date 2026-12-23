@@ -330,6 +330,9 @@ async function main() {
         if (!fs.existsSync(dst) || !fs.readFileSync(dst).equals(r.ktx2)) writeFileAtomic(dst, r.ktx2);
         report.shared.push({ uri: path.join(fam.dir, uri), bytes: r.ktx2.length, mode: r.mode });
       }
+      // (a GLB that is left as it is, e.g. without its _orig/, still reads its files)
+      const redone = new Set(work.map((e) => e.file));
+      for (const f of listGlbs(fam)) if (!redone.has(f)) for (const im of readGlb(fs.readFileSync(f)).json.images || []) if (im.uri) keep.add(im.uri);
       for (const f of fs.readdirSync(sdir)) if (f.endsWith('.ktx2') && !keep.has(`shared/${f}`)) fs.rmSync(path.join(sdir, f));
     }
     for (const e of work) {

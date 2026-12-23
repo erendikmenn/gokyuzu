@@ -393,13 +393,15 @@ export function reportLoadFailure(tag, what, err) {
 // ---------------------------------------------------------------- loader
 
 /**
- * KTX2 files that GLBs reference by URI (assets/sf/airports/shared/*.ktx2: facade textures used by several airports,
- * written by tools/assets/textures.mjs) load once per loader: every GLB gets the same texture object, so the file is
- * downloaded, transcoded and uploaded once instead of once per airport. Embedded images (blob: URLs) pass through.
- * The shared textures live as long as the page (airport buildings are never disposed; do not dispose them).
+ * KTX2 files that GLBs reference by URI (assets/<map>/airports/shared/*.ktx2, assets/ist/landmarks/shared/*.ktx2: facades,
+ * stone and lead used by several models, written by tools/assets/textures.mjs and share-images.mjs) load once per loader:
+ * every GLB gets the same texture object, so the file is downloaded, transcoded and uploaded once instead of once per
+ * model. Embedded images (blob: URLs) pass through. The shared textures live as long as the page (airport buildings and
+ * landmarks are never disposed; do not dispose them). ktx2.lost: the last error of each file that did not arrive.
  */
 function shareKTX2(ktx2) {
   const files = new Map();
+  ktx2.lost = new Map();
   const load = ktx2.load.bind(ktx2);
   ktx2.load = (url, onLoad, onProgress, onError) => {
     if (typeof url !== 'string' || url.startsWith('blob:') || url.startsWith('data:')) return load(url, onLoad, onProgress, onError);
@@ -408,7 +410,7 @@ function shareKTX2(ktx2) {
       // keepData: the texture policy (src/core/gpu-textures.js) keeps its CPU copy, so a later GLB can still use it
       p = new Promise((resolve, reject) => load(url, (t) => { t.userData.keepData = true; resolve(t); }, onProgress, reject));
       files.set(url, p);
-      p.catch(() => { if (files.get(url) === p) files.delete(url); });   // a failed download is tried again next time
+      p.catch((e) => { ktx2.lost.set(url, e); if (files.get(url) === p) files.delete(url); });   // a failed download is tried again next time
     }
     p.then(onLoad, (e) => { if (onError) onError(e); });
   };
@@ -466,6 +468,20 @@ function useMeshoptWorkers() {
 }
 
 /**
+ * GLTFLoader builds a material without the texture it could not get. For a shared file lost to the connection that would
+ * leave a cached model plain for good: such a load counts as failed, so it is tried again like the model's own download.
+ */
+async function wholeModel(gltf, base, lost) {
+  const p = lost.size && gltf.parser, { images = [], textures = [] } = (p && p.json) || {};
+  for (let i = 0; i < textures.length; i++) {
+    const uri = images[textures[i].extensions?.KHR_texture_basisu?.source]?.uri;
+    const e = uri && lost.get(THREE.LoaderUtils.resolveURL(uri, base));
+    if (isNetworkError(e) && !await p.getDependency('texture', i)) throw e;
+  }
+  return gltf;
+}
+
+/**
  * A model that is built needs its file no more, but its parser (gltf.parser, kept with every cached model) holds the file's whole binary
  * chunk, each buffer view cut from it and the packed pictures among them. Nothing of ours reads a parser after the load.
  */
@@ -501,7 +517,8 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
     let raw = null;
     try {
       raw = await file.loadAsync(u);
-      return await gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u));
+      const base = THREE.LoaderUtils.extractUrlBase(u);
+      return await wholeModel(await gltf.parseAsync(raw, base), base, ktx2.lost);
     } finally {
       const others = flying.get(u) - 1;
       if (others) flying.set(u, others); else flying.delete(u);
