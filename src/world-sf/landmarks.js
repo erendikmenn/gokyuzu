@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { createCollision, exportPrims } from './landmark-collision.js';
+import { createCollision, exportHeights, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
@@ -121,6 +121,13 @@ function createGlow(maxCount, night = false) {
       geo.attributes.aSize.needsUpdate = true;
       // (bounds once per batch of adds, in update(): per add it walked the whole 8192-point buffer, 160 ms on SF's
       // ~1000 lights at every world-data rebuild, 0.7 s with a 4x slower CPU)
+      boundsDirty = true;
+    },
+    /** Light i (in the order they were added) at another height. */
+    setY(i, y) {
+      if (i >= lights.length || pos[i * 3 + 1] === Math.fround(y)) return;
+      pos[i * 3 + 1] = y;
+      geo.attributes.position.needsUpdate = true;
       boundsDirty = true;
     },
     update(t, camera, renderer, night) {
@@ -791,12 +798,15 @@ export async function createLandmarks(ctx) {
   const glow = createGlow(8192, nightBridge);
   root.add(glow.points);
 
-  // world-space collision primitives and lights (rebuilt when the terrain placement changes)
-  function buildWorldData() {
-    collision = createCollision(groundAt);
-    glow.clear();
-    const q = new THREE.Vector3();
+  // World-space collision primitives and lights. build: the whole grid from nothing (start, replace()). Otherwise the same
+  // primitives and lights in the same order at the heights the terrain gives now, a few at a time (each yield is a place
+  // to stop for this frame): on the ground a landmark only moves up or down, so grid, order and tree zones stay.
+  const moved = new Set();   // primitives whose height changed since the worker's mirror was last told
+  function* worldData(build) {
+    if (build) { collision = createCollision(groundAt); glow.clear(); moved.clear(); }
+    const q = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
     const clear = [];   // tree clearing zones (world x, z) of the placed models -> ctx.treeClear (clear-zones.js)
+    let n = 0, lights = 0, steps = 0;
     for (const it of items) {
       const { def, group } = it;
       const yawW = -def.heading;
@@ -810,27 +820,38 @@ export async function createLandmarks(ctx) {
         if (!it.anchorCache) it.anchorCache = new Map();
         const dy = (p) => (p.ga ? anchorShift(ctx, group, p.ga[0], p.ga[1], p.ga[2], it.anchorCache) : 0);
         for (const p of def.collision || []) {
+          if ((++steps & 31) === 0) yield;
           const nm = p.n || def.name;
           if (p.t === 'box') {
             q.set(p.c[0], p.c[1] + dy(p), p.c[2]).applyMatrix4(world);
-            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
+            if (build) collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
+            else if (collision.setBoxY(collision.prims[n], q.y)) moved.add(n);
+            n++;
           } else if (p.t === 'cap') {
             const s = dy(p);
-            const a = new THREE.Vector3(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
-            const b = new THREE.Vector3(p.b[0], p.b[1] + s, p.b[2]).applyMatrix4(world);
-            collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
+            a.set(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
+            b.set(p.b[0], p.b[1] + s, p.b[2]).applyMatrix4(world);
+            if (build) collision.addCapsule(a.x, a.y, a.z, b.x, b.y, b.z, p.r * sc, nm, !!p.g);
+            else if (collision.setCapsuleY(collision.prims[n], a.y, b.y, !!p.g)) moved.add(n);
+            n++;
           }
         }
         for (const L of def.lights || []) {
+          if ((++steps & 31) === 0) yield;
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp' && !L.far);   // (far: a lamp that does not fade)
+          if (build) glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp' && !L.far);   // (far: a lamp that does not fade)
+          else glow.setY(lights, q.y);
+          lights++;
         }
-        for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
+        if (build) for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
     }
+    if (!build) return;
     if (ctx.treeClear) ctx.treeClear.set('landmarks', clear);
     if (query.sink) query.sink({ t: 'lm', lazy: () => exportPrims(collision) });   // the sim worker's world mirror rebuilds too
   }
+  let pass = null;   // (a height pass under way: refine())
+  function buildWorldData() { pass = null; for (const _ of worldData(true)); }
   buildWorldData();
   // the terrain may still be streaming: re-place terrain-based landmarks once it is ready
   if (ctx.terrain && ctx.terrain.ready && typeof ctx.terrain.ready.then === 'function') {
@@ -865,19 +886,22 @@ export async function createLandmarks(ctx) {
   const ready = Promise.all(initial).then(() => { for (const it of items) it.update(focus); });
   // Landmarks on the ground are placed on the terrain loaded at the time; where finer heights arrive later (streaming,
   // the pinned cells that follow the start) a landmark within REFINE_R of the camera is placed again and the collision /
-  // light data rebuilt (at most every 3 s: rebuilding is ~0.2-0.7 s with a 4x slower CPU; levels only count upward).
-  const REFINE_R = ctx.map?.landmarkStreamRadius ? 12000 : 6000;
+  // light heights follow (levels only count upward). At most every 3 s, and REFINE_MS a frame: in one go it was 13-24 ms on
+  // a fast Mac (İstanbul: 10,000 primitives), several times that on a slow CPU.
+  const REFINE_R = ctx.map?.landmarkStreamRadius ? 12000 : 6000, REFINE_MS = 1;
   let refineTimer = 3;
+  const finer = [];   // landmarks to place again
   const refine = (dt, cam) => {
-    if ((refineTimer -= dt) > 0) return;
-    refineTimer = 3;
-    let changed = false;
-    for (const it of items) {
-      if (!it.onTerrain || it.distanceTo(cam) > REFINE_R) continue;
-      const lv = it.terrainLevel();
-      if (lv > (it.placedLevel ?? -1)) { it.place(); changed = true; }
+    if (!pass && (refineTimer -= dt) <= 0) {
+      refineTimer = 3;
+      for (const it of items) if (it.onTerrain && it.distanceTo(cam) <= REFINE_R && it.terrainLevel() > (it.placedLevel ?? -1)) finer.push(it);
+      if (finer.length) pass = (function* () { while (finer.length) { finer.pop().place(); yield; } yield* worldData(false); })();
     }
-    if (changed) buildWorldData();
+    if (!pass) return;
+    const t0 = performance.now();
+    do { if (pass.next().done) pass = null; } while (pass && performance.now() - t0 < REFINE_MS);
+    if (!query.sink) moved.clear();   // (no mirror: a new one starts from a snapshot)
+    else if (moved.size) query.sink({ t: 'ly', lazy: () => { const m = exportHeights(collision, moved); moved.clear(); return m; } });
   };
 
   // day/night from the scene's sun (SunLight / directional light elevation)

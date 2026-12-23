@@ -62,6 +62,21 @@ export function createCollision(groundAt = () => 0) {
     out.bot = p.grounded ? -Infinity : Math.min(y0, y1) - p.r;
     return out;
   }
+  /** Underside of a box whose centre is at cy, -Infinity when it stands on the ground: compares the terrain at the centre
+   *  and the corners to the underside at each station. */
+  function boxBottom(p, cy) {
+    let g = ground(p.cx, p.cz);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const lx = sx * p.hx, lz = sz * p.hz;
+      g = Math.max(g, ground(p.cx + lx * p.c + lz * p.s, p.cz - lx * p.s + lz * p.c) - p.grade * lz);
+    }
+    const bottom = cy - p.hy;
+    return bottom > g + FLOAT_CLEARANCE ? bottom : -Infinity;
+  }
+  function onGround(p, ay, by, solid) {
+    const g = Math.max(ground(p.ax, p.az), ground(p.bx, p.bz), ground((p.ax + p.bx) / 2, (p.az + p.bz) / 2));
+    return solid || Math.min(ay, by) - p.r <= g + FLOAT_CLEARANCE;
+  }
   const tmp = { top: 0, bot: 0 };
   return {
     prims,
@@ -70,21 +85,28 @@ export function createCollision(groundAt = () => 0) {
     addBox(cx, cy, cz, hx, hy, hz, yaw, name, grade = 0) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       const ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c);
-      // Compare the terrain at the centre and corners to the underside at each station.
-      let g = ground(cx, cz);
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const lx = sx * hx, lz = sz * hz;
-        g = Math.max(g, ground(cx + lx * c + lz * s, cz - lx * s + lz * c) - grade * lz);
-      }
-      const bottom = cy - hy;
-      insert({ t: 0, cx, cy, cz, hx, hy, hz, c, s, name, grade, bot: bottom > g + FLOAT_CLEARANCE ? bottom : -Infinity },
-        cx - ex, cz - ez, cx + ex, cz + ez);
+      const p = { t: 0, cx, cy, cz, hx, hy, hz, c, s, name, grade, bot: 0 };
+      p.bot = boxBottom(p, cy);
+      insert(p, cx - ex, cz - ez, cx + ex, cz + ez);
     },
     addCapsule(ax, ay, az, bx, by, bz, r, name, solid = false) {
-      const g = Math.max(ground(ax, az), ground(bx, bz), ground((ax + bx) / 2, (az + bz) / 2));
-      const grounded = solid || Math.min(ay, by) - r <= g + FLOAT_CLEARANCE;
-      insert({ t: 1, ax, ay, az, bx, by, bz, r, name, grounded },
-        Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r);
+      const p = { t: 1, ax, ay, az, bx, by, bz, r, name, grounded: false };
+      p.grounded = onGround(p, ay, by, solid);
+      insert(p, Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r);
+    },
+    /** The same box / capsule at another height, measured against the terrain as it is now: a landmark whose ground got
+     *  finer moves only up or down, so the primitive keeps its cells. False when nothing changed. */
+    setBoxY(p, cy) {
+      const bot = boxBottom(p, cy);
+      if (cy === p.cy && bot === p.bot) return false;
+      p.cy = cy; p.bot = bot;
+      return true;
+    },
+    setCapsuleY(p, ay, by, solid = false) {
+      const grounded = onGround(p, ay, by, solid);
+      if (ay === p.ay && by === p.by && grounded === p.grounded) return false;
+      p.ay = ay; p.by = by; p.grounded = grounded;
+      return true;
     },
     /** Top of the tallest primitive (box or capsule: towers, masts, cables, decks) covering (x, z), or -Infinity. */
     heightAt(x, z) {
@@ -156,4 +178,17 @@ export function createCollision(groundAt = () => 0) {
 /** The grid's primitives as a message (copies, without the hit-test stamps): the sim worker's mirror inserts them. */
 export function exportPrims(collision) {
   return { t: 'lm', prims: collision.prims.map((p) => { const { stamp, ...q } = p; return q; }) };
+}
+
+/** Heights of some primitives (setBoxY / setCapsuleY moved them) as a message: 3 numbers each, by their place in prims. */
+export function exportHeights(collision, indices) {
+  const i = Int32Array.from(indices), y = new Float64Array(i.length * 3);
+  i.forEach((k, n) => { const p = collision.prims[k]; y.set(p.t === 0 ? [p.cy, p.bot, 0] : [p.ay, p.by, p.grounded ? 1 : 0], n * 3); });
+  return { t: 'ly', i, y };
+}
+export function applyHeights(collision, m) {
+  m.i.forEach((k, n) => {
+    const p = collision.prims[k], a = m.y[n * 3], b = m.y[n * 3 + 1];
+    if (p.t === 0) { p.cy = a; p.bot = b; } else { p.ay = a; p.by = b; p.grounded = m.y[n * 3 + 2] === 1; }
+  });
 }
