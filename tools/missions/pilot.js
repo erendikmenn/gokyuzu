@@ -229,7 +229,7 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
 
   function gates(w, o, dt) {
     const i = o.index, g = o.gates[i]; if (!g) return level(w, dt);
-    const ring = o.def.shape === 'ring', half = (q) => (ring ? q.r : Math.min(q.hw, 60)), kt = g.kt ?? o.def.kt ?? w.startKt ?? (heliCat ? 90 : Math.min(K.fast, 330)), V = Math.max(20, kt * KT);
+    const ring = o.def.shape === 'ring' || g.r != null, half = (q) => (ring ? q.r : Math.min(q.hw, 60)), kt = g.kt ?? o.def.kt ?? w.startKt ?? (heliCat ? 90 : Math.min(K.fast, 330)), V = Math.max(20, kt * KT);
     const yOf = (q) => q.y + st.off[1] * (ring ? q.r : q.hh) * 0.8, low = o.def.low ?? (heliCat ? 12 : 22), s = (w.x - g.x) * g.nx + (w.z - g.z) * g.nz, y = yOf(g);
     if (heliCat) {
       const lx = -g.nz, lz = g.nx, a = st.off[0] * half(g), d = near(w, g), lat = (w.x - g.x) * lx + (w.z - g.z) * lz;
@@ -321,6 +321,12 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     const e = st.land && st.landFor === o.def ? st.land : (st.landFor = o.def, st.leg = null, st.touched = false, st.land = endFor(w, o));
     if (!e) { notes.add('no runway to land on'); return level(w, dt); }
     if (heliCat) return setDown(w, { x: e.x + e.dx * 350, z: e.z + e.dz * 350 }, e.elevation, dt);
+    // a long way by airliner: the autopilot, as the briefing says; a beginner takes the last kilometres by hand, the other one lets it land
+    if (category === 'airliner' && !w.rt?.mission.manual) {
+      const d = near(w, e);
+      if (w.ap && !(S.soft < 1 && d < 9000)) { out.pitch = out.roll = out.yaw = 0; out.lever = null; if (w.onGround && w.gs < 45) out.brake = 0.5; return; }
+      if (w.ap) press('autopilot', 3); else if (d > 30000 && !w.onGround && st.t - (st.apAt ?? -9) > 6) { st.apAt = st.t; press('autopilot', 3); }
+    }
     approach(w, e, dt);
   }
   function approach(w, e, dt) {
@@ -353,15 +359,20 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
     // the line: heading against the drift, more the farther beside it; the slope: height over the aim point
     const x = xt + st.off[0] * (fighter ? 6 : 8), cut = clamp(x * (d > 4000 ? 0.03 : 0.07), -25, 25);
     const drift = wrap(trackOf(w) - w.hdg); void drift;
-    const aim = 300 + (fighter ? 0 : 40), ys = e.elevation + (d + aim) * gs + heavyH, err = clamp((ys - w.y) / Math.max(60, V * (S.soft < 1 && !fighter ? 8 : 5)), -0.06, 0.06);
+    const aim = 300 + (fighter ? 0 : 40), ys = e.elevation + (d + aim) * gs + heavyH, err = clamp((ys - w.y) / Math.max(60, V * (fighter ? 5 : 9)), -0.06, 0.06);
     const flareH = (fighter ? 9 : 14) * (S.soft < 1 ? 1.45 : 1);
     if (h - heavyH < flareH && d < 900) {                      // flare: the sink out, power off, wings level
-      const sink = clamp(0.35 + (h - heavyH) * 0.16, 0.45, 3.4);
+      const wheels = Math.max(0, h - heavyH), sink = clamp(0.35 + wheels * 0.16, 0.45, 3.4);
       wing(w, { hdg: crs - clamp(x * 0.25, -4, 4), gamma: -Math.asin(sink / V) / D, kt: vapp - 12, bank: 6, firm: true, tauG: 0.9 * (S.soft < 1 ? 0.7 : 1) }, dt);
+      if (!fighter && F.law !== 'conventional') {               // a flare is an attitude: a few degrees up, a little more or less by the sink
+        const up = (st.att ?? w.pitch) + 3.6 * Math.min(1, (1 - wheels / flareH) * 1.5) + clamp((-Math.max(0.6, wheels * 0.24) - w.vy) * 1.1, -1.2, 2.5);
+        out.pitch = clamp((up - w.pitch) * 0.12 * S.soft ** 0.5 - (w.q || 0) * 0.014, -0.5, 0.9);
+      }
       out.lever = clamp((h - heavyH) / flareH, 0, 1) * (fighter ? 0.25 : 0.2);
       if (h - heavyH < 6) out.yaw = clamp(-wrap(w.hdg - crs) * 0.09, -0.6, 0.6);
       return;
     }
+    st.att = st.att == null ? w.pitch : st.att + (w.pitch - st.att) * Math.min(1, dt / 2);
     wing(w, { hdg: crs - cut, gamma: Math.atan(-gs + err) / D, kt, bank: d < 3000 ? 15 : 28, tau: 3, tauG: fighter ? 1.2 : 2.2, brake: h > (d + aim) * gs + 40, noAb: true }, dt);
   }
 
@@ -441,8 +452,9 @@ export function createPilot({ skill = 'good', seed = 1, spec = {}, category = 'f
         if (st.thinkT <= 0) { const was = out.press.slice(); decide(w, st.t - ld); st.lastThink = st.t; st.thinkT = S.think * (0.7 + rnd() * 0.6); void was; }
         else if (now.onGround || (now.agl < 25 && !heliCat && now.obj && now.obj.def.type === 'land')) { decide(w, dt); st.lastThink = st.t; }   // (near the ground anybody looks)
       } else decide(w, dt);
+      for (const k of ['pitch', 'roll', 'yaw']) if (!Number.isFinite(out[k])) { notes.add(`the pilot's own ${k} is no number (${now.obj?.def.type})`); out[k] = 0; }
       if (st.t > st.nextSlip) { st.slipT = 0.4 + rnd() * 0.8; st.slip = [(rnd() * 2 - 1) * 0.5, (rnd() * 2 - 1) * 0.7]; st.nextSlip = st.t + S.slipEvery * (0.6 + rnd() * 0.8); }
-      if (st.slipT > 0) { st.slipT -= dt; if (now.agl > 80) { st.kept = [out.pitch, out.roll]; return { ...out, pitch: st.slip[0], roll: st.slip[1] }; } }
+      if (st.slipT > 0) { st.slipT -= dt; if (now.agl > 80 && !now.ap) { st.kept = [out.pitch, out.roll]; return { ...out, pitch: st.slip[0], roll: st.slip[1] }; } }
       return out;
     },
   };

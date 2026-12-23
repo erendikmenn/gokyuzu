@@ -1,5 +1,6 @@
 // What the pilot does for the objectives the mission systems bring (src/missions/systems/*). addSystems(pilot) puts a handler per objective type
 // into pilot.more. It uses what the player sees: the pointer, the box, the warning, the other aircraft in the sky. No imports.
+//   pass, rock, depart, figure, place, pullup      over a monument, the greeting, the way out, a heart, a place in a formation   (show)
 //   chase, guard      get behind an opponent and stay there; turn into the one behind you      (combat)
 export function addSystems(P) {
   const G = 9.80665, KT = 0.514444, D = Math.PI / 180;
@@ -19,7 +20,7 @@ export function addSystems(P) {
     F.back = me.held > 0.8 && me.holder ? F.back + dt : 0;
     // the edge of the area: "geri dön" is obeyed, by a beginner a little later
     const area = enc.area, room = area ? area.r - Math.hypot(w.x - area.x, w.z - area.z) : 1e9; F.in ||= room > 0;
-    F.out = F.in && room < 0 ? (F.out || 0) + dt : 0; if (F.out > (skill.soft < 1 ? 3 : 1.5)) F.home = true; if (room > 2500) F.home = false;
+    F.out = F.in && room < 0 ? (F.out || 0) + dt : 0; if (F.out > (skill.soft < 1 ? 3 : 0.4)) F.home = true; if (room > 2500) F.home = false;
     if (F.home || (F.in && room < 1500 && q.off > 40)) { wing(w, { hdg: T.bearing(w.x, w.z, area.x, area.z), alt: clamp(w.y, 2500, 6500), kt: 360, low: 600, bank: 70 }, dt); return; }
     if (F.back > F.looks) { chase(w, me.holder.craft.pos, { g: F.g, kt: 420, low: 900, noAb: false, noBrake: true }, dt); return; }   // somebody behind: into him
     // where to point: ahead of him from afar, at him in the turn, a little behind him close by
@@ -29,5 +30,55 @@ export function addSystems(P) {
     chase(w, p, { g: F.g, kt: want * ias, low: 900, tau: q.r < 3000 && q.off < 25 ? 0.8 : 1.1 }, dt);
   };
   P.more.chase = fight; P.more.guard = fight;
+
+  // ---- commemorative flights: over the point along the line, wings level; to the second where a time is given
+  const heliCat = (T) => T.category === 'helicopter';
+  P.more.pass = (T, w, o, dt) => {
+    const { st, clamp, wrap, dir, bearing, wing, heli, route, follow, radius, near } = T, d = o.def, V = Math.max(30, Math.hypot(w.vx, w.vz)), y = (d.hmin + d.hmax) / 2 + st.off[1] * (d.hmax - d.hmin) * 0.25, h = d.hdg, [nx, nz] = dir(h);
+    const ahead = -((w.x - d.x) * nx + (w.z - d.z) * nz), side = (w.z - d.z) * nx - (w.x - d.x) * nz, kt0 = w.startKt ?? (heliCat(T) ? 110 : 300);
+    if (heliCat(T)) {
+      if (ahead < -150) st.round = true; if (ahead > 1500) st.round = false;
+      if (st.round) { T.goTo(w, { x: d.x - nx * 2200, y, z: d.z - nz * 2200 }, { kt: kt0 }, dt); return; }
+      const v = kt0 * T.KT, back = clamp(-(side - st.off[0] * d.half * 0.4) * 0.05, -0.4, 0.4); heli(w, { vx: (nx - nz * back) * v, vz: (nz + nx * back) * v, alt: y, low: 25 }, dt); return;
+    }
+    // the way: through the ring that shows the line, along the line, over the point; again from far out when it did not count
+    const line = (m, up = 0) => ({ x: d.x - nx * m - nz * st.off[0] * d.half * 0.4, z: d.z - nz * m + nx * st.off[0] * d.half * 0.4, h, y: y + up }), n = o.gates?.length || 0;
+    if (!st.way || st.way.s > st.wayEnd + V * 1.5 || Math.abs(st.way.off) > V * 5) {
+      const legs = []; if (st.way) { st.missed = (st.missed || 0) + 1; legs.push(line(9000)); } else if (n) { const g = o.gates[o.index || 0] || o.gates[n - 1]; legs.push({ x: g.x, z: g.z, h, y: g.y }); } else if (Math.abs(side) > 400 && ahead > 4500) legs.push(line(ahead * 0.5));
+      legs.push(line(Math.min(2500, Math.max(300, ahead * 0.4))), line(0), line(-V * 14)); st.way = route(w, legs, radius(kt0, skill(T) ? 60 : 45)); st.wayEnd = st.way.marks[legs.length - 2];
+    }
+    let kt = kt0; if (d.due != null) { const left = d.due - w.rt.debug().t, go = st.wayEnd - st.way.s; if (left > 1.5 && go > 0) kt = clamp(w.kt * go / left / V, 200, 430); }
+    follow(w, st.way, { kt, low: 60, bank: 60, noAb: true }, dt); void bearing; void wrap; void wing; void near;
+  };
+  const skill = (T) => T.skill.soft >= 1;
+  P.more.depart = (T, w, o, dt) => {
+    T.st.hold ??= { hdg: T.trackOf(w) }; const [dx, dz] = T.dir(T.st.hold.hdg);
+    if (heliCat(T)) return T.heli(w, { vx: dx * 100 * KT, vz: dz * 100 * KT, alt: w.y + 60, low: 40, vs: 6 }, dt);
+    T.wing(w, { hdg: T.st.hold.hdg, gamma: 11, kt: Math.max(280, w.startKt || 300), low: 80, bank: 20 }, dt);
+  };
+  P.more.rock = (T, w, o, dt) => {
+    const { st, wing, near, bearing, clamp } = T, d = o.def, r = near(w, d), kt = w.startKt ?? 300, y = Math.max(d.y + 250, T.ahead(w, 6) + 160);
+    if (r < d.r * 0.92 || (st.rocking && r < d.r * 1.2)) {
+      st.rocking = true; st.rockT = (st.rockT || 0) + dt; const s = Math.sin(st.rockT * (skill(T) ? 2.6 : 2)); st.rockH ??= T.trackOf(w); void s;
+      wing(w, { bankIs: (st.rockTo ??= -1) * 34, alt: Math.max(w.y, y - 60), kt, low: 90, snap: 1, tauG: 1 }, dt); if (w.roll * st.rockTo > (d.deg ?? 15) + 6) st.rockTo = -st.rockTo; return;
+    }
+    if (st.rocking) { st.rocking = false; st.away = 0; }
+    wing(w, { hdg: bearing(w.x, w.z, d.x, d.z), gamma: clamp(Math.atan2(y - w.y, Math.max(1500, r * 0.6)) / D, -8, 10), kt, low: 100, bank: 55 }, dt);
+  };
+  // the rings of the heart: through each along its own direction, as round as they stand; from the beginning again when it was given up
+  P.more.figure = (T, w, o, dt) => {
+    const { st, bearing, dir } = T, i = o.index, kt = w.startKt ?? 275, V = kt * KT; if (!o.gates[i]) return T.level(w, dt);
+    if (!st.way || i < st.wayFrom || Math.abs(st.way.off) > 900 || st.way.s > st.way.len - 60) {
+      const legs = o.gates.slice(i).map((g) => ({ x: g.x, z: g.z, h: bearing(0, 0, g.nx, g.nz), y: g.y })), e = legs[legs.length - 1], [dx, dz] = dir(e.h); legs.push({ x: e.x + dx * V * 8, z: e.z + dz * V * 8, h: e.h, y: e.y });
+      st.way = T.route(w, legs, T.radius(kt, 70)); st.wayFrom = i;
+    }
+    T.follow(w, st.way, { kt, low: 60, bank: 76, noAb: true }, dt);
+  };
+  // the formation flies the aircraft while the stick is free; a beginner cannot leave it alone
+  P.more.place = (T, w, o, dt) => { const n = T.out; n.pitch = n.roll = n.yaw = 0; n.lever = null; if (!skill(T)) { n.roll = 0.35 * Math.sin(T.st.t * 0.9); n.pitch = 0.2 * Math.sin(T.st.t * 0.6); } };
+  P.more.pullup = (T, w, o, dt) => {
+    const top = (o.def.pitch ?? 50) + 12; T.wing(w, { bankIs: 0, gamma: Math.min(70, top), kt: 400, g: skill(T) ? 5.5 : 4, tauG: 0.5, low: null }, dt);
+    if (w.pitch > top) T.out.pitch = Math.min(T.out.pitch, 0); T.out.lever = 1;
+  };
   void G;
 }

@@ -18,7 +18,7 @@ const SYSTEM = ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'speedbrakeHold', 
 const worlds = new Map();
 export const worldFor = (fields = [], landmarks = []) => { const k = fields.join() + '|' + landmarks.join(); if (!worlds.has(k)) worlds.set(k, trWorld({ fields, landmarks })); return worlds.get(k); };
 
-export async function flyNode(id, { skill = 'good', hands = skill === 'good' ? 'pad' : 'keys', seed = 1, params = null, day = null, secs = 1500, trace = 0, world = worldFor(), more = null, assist = false, log = console.log } = {}) {
+export async function flyNode(id, { skill = 'good', hands = skill === 'good' ? 'pad' : 'keys', seed = 1, params = null, day = null, secs = 5000, trace = 0, world = worldFor(), more = null, assist = false, log = console.log } = {}) {
   let head, hand, input, look, next = 0, flares = 0;
   const pilot = (f, inp, rt, t) => {
     const dt = 1 / 60, spec = f.spec;
@@ -70,7 +70,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
     }
     for (const s of skill ? [skill] : ['good', 'clumsy']) {
       const t0 = Date.now();
-      let r; try { r = await flyNode(m.id, { skill: s, hands: opt('hands', undefined), seed: +opt('seed', 1), day: opt('day', null), trace: +opt('trace', 0), params: P ? JSON.parse(P) : null, secs: +opt('secs', 1500) }); } catch (e) { console.log(`ERROR ${m.id} ${s}: ${e.stack}`); bad++; continue; }
+      let r; try { r = await flyNode(m.id, { skill: s, hands: opt('hands', undefined), seed: +opt('seed', 1), day: opt('day', null), trace: +opt('trace', 0), params: P ? JSON.parse(P) : null, secs: +opt('secs', 5000) }); } catch (e) { console.log(`ERROR ${m.id} ${s}: ${e.stack}`); bad++; continue; }
       if (!r.result.ok) bad++;
       console.log(`${r.result.ok ? 'PASS' : 'FAIL'}  ${m.id} ${s} (${r.hands}): ${r.result.stars}★ ${r.result.score} in ${r.result.time} s${r.result.ok ? '' : ` — ${r.result.reason}`}${r.card ? ` · landing ${r.card.points} (${r.card.fpm} ft/min)` : ''}${r.notes.length ? ` · notes: ${r.notes.join('; ')}` : ''} · low ${r.low.free} m · ${((Date.now() - t0) / 1000).toFixed(1)} s real`);
     }
