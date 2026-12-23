@@ -1,0 +1,128 @@
+// The things of the rescue missions: raft, parachute, stretcher, hoist, belly tank and snorkel, ambulance, village houses.
+// Built from code (shape.js), coloured at the vertices; everything shares one or two materials.
+import * as THREE from 'three';
+import { workshop } from './shape.js';
+import { rng } from '../../util.js';
+
+const M4 = () => new THREE.Matrix4();
+const rot = (x, y, z, px = 0, py = 0, pz = 0) => M4().makeRotationFromEuler(new THREE.Euler(x, y, z)).setPosition(px, py, pz);
+export const materials = () => ({
+  body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
+  cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
+});
+/** A ring of tube in the ground plane (an eight-sided raft tube). */
+function torus(w, R, r, y, c, n = 16, m = 8, sz = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.2832, b = (i + 1) / n * 6.2832, p = [];
+    for (const q of [a, b]) for (let j = 0; j < m; j++) { const t = j / m * 6.2832; p.push([Math.cos(q) * (R + r * Math.cos(t)), y + r * Math.sin(t), Math.sin(q) * (R + r * Math.cos(t)) * sz]); }
+    for (let j = 0; j < m; j++) { const k = (j + 1) % m; w.poly([p[j], p[k], p[m + k], p[m + j]], c); }
+  }
+}
+
+/** A one-man liferaft, 1.9 m long, with its spray shield folded back. The waterline is at y = 0. */
+export function raftGeometry() {
+  const w = workshop();
+  torus(w, 0.86, 0.17, 0.13, '#ff6a12', 18, 8, 0.72);
+  const floor = []; for (let i = 0; i < 18; i++) { const a = -i / 18 * 6.2832; floor.push([Math.cos(a) * 0.8, 0.05, Math.sin(a) * 0.58]); } w.poly(floor, '#2b3138');
+  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832; w.box(Math.cos(a) * 0.88, 0.29, Math.sin(a) * 0.63, 0.12, 0.03, 0.05, '#dfe5e2', { m: null }); }
+  w.tube([{ at: [0.62, 0.28, 0], r: [0.16, 0.42], c: '#ffb01c' }, { at: [0.74, 0.44, 0], r: [0.10, 0.36], c: '#ffb01c' }], { seg: 10 });
+  return w.build();
+}
+/** Dye marker on the water round the raft: a flat stain. */
+export function dyeGeometry() { return new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2); }
+
+/** A parachute canopy lying on the ground, half filled by the wind; lines to the harness. */
+export function chuteGeometry() {
+  const w = workshop(), n = 20, m = 5, r = rng(4), C = ['#e06a1c', '#e7e3d6', '#5f6b45', '#e7e3d6'], P = [];
+  for (let j = 0; j <= m; j++) { const row = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, q = j / m, R = 3.6 * Math.sin(q * 1.5), lift = Math.max(0, Math.cos(a - 0.6)), y = 1.55 * Math.cos(q * 1.55) * (0.25 + 0.75 * lift) + 0.10 + 0.22 * r() * q; row.push([Math.cos(a) * R * 1.05, y, Math.sin(a) * R * 0.9]); } P.push(row); }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 5)]); }
+  for (let i = 0; i < n; i += 2) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
+  return w.build();
+}
+
+/** The stretcher (2 m) with its blankets; the patient's head is modelled with it. Handles along z. */
+export function stretcherGeometry() {
+  const w = workshop();
+  for (const s of [-1, 1]) w.box(s * 0.26, 0, 0, 0.04, 0.04, 2.5, '#b9bec2');
+  w.box(0, 0.0, 0, 0.5, 0.03, 1.9, '#d9601a');
+  const R = (z, a, b, c, y = 0.13) => ({ at: [0, y, z], r: [a, b], c });
+  w.tube([R(0.86, 0.13, 0.11, '#a33a2c'), R(0.7, 0.19, 0.13, '#a33a2c'), R(0.2, 0.21, 0.14, '#a33a2c'), R(-0.35, 0.235, 0.15, '#a33a2c'), R(-0.56, 0.20, 0.12, '#d8dadb'), R(-0.62, 0.08, 0.07, '#d8dadb')], { seg: 10, axis: 'z' });
+  w.tube([R(-0.62, 0.05, 0.05, '#c08a66', 0.14), R(-0.70, 0.075, 0.085, '#c08a66', 0.14), R(-0.80, 0.08, 0.095, '#c08a66', 0.14), R(-0.86, 0.08, 0.095, '#3b3b46', 0.14), R(-0.93, 0.04, 0.05, '#3b3b46', 0.14)], { seg: 10, axis: 'z' });
+  w.box(0, 0.05, -0.80, 0.36, 0.07, 0.3, '#eceff0');
+  for (const z of [-0.2, 0.45]) w.box(0, 0.15, z, 0.47, 0.29, 0.06, '#20262c', { top: 0.6 });
+  return w.build();
+}
+
+/** The hoist over the right cabin door, in the aircraft's axes from its centre of gravity (winch.js HOIST: where the cable leaves). */
+export function hoistGeometry(H) {
+  const w = workshop(), y = H.y + 0.12;
+  w.box(1.05, y + 0.02, H.z, 0.5, 0.09, 0.12, '#4a5139'); w.box((1.2 + H.x) / 2, y, H.z, H.x - 1.0, 0.07, 0.09, '#4a5139');
+  w.box(0.98, y - 0.16, H.z, 0.10, 0.34, 0.16, '#3d4337');
+  w.tube([{ at: [H.x - 0.02, y - 0.02, H.z + 0.20], r: [0.115, 0.115], c: '#2f342c' }, { at: [H.x - 0.02, y - 0.02, H.z - 0.20], r: [0.115, 0.115], c: '#2f342c' }], { seg: 12, axis: 'z' });
+  w.box(H.x, y - 0.11, H.z, 0.09, 0.10, 0.09, '#15181a');
+  return w.build();
+}
+/** The hook with its weight and the rescue sling, hanging from its own origin. */
+export function hookGeometry() {
+  const w = workshop(), R = (y, r, c) => ({ at: [0, y, 0], r: [r, r], c });
+  w.tube([R(-0.02, 0.02, '#1c1f21'), R(-0.05, 0.055, '#d33a12'), R(-0.17, 0.055, '#d33a12'), R(-0.21, 0.02, '#1c1f21')], { seg: 8 });
+  w.box(0, -0.27, 0, 0.03, 0.12, 0.06, '#9aa0a3');
+  return w.build();
+}
+
+/** The belly tank of the forest helicopter: a flat box under the cabin (3.2 × 1.9 m), and its doors. */
+export function tankGeometry() {
+  const w = workshop(), red = '#c3201c', z = 0.15;
+  const at = (y, sx, sz, c) => ({ at: [0, y, z], r: [sx / 2, sz / 2], c, sq: 0.86 });
+  w.tube([at(-0.50, 1.5, 2.8, '#7c1714'), at(-0.46, 1.78, 3.1, red), at(-0.20, 1.9, 3.3, red), at(-0.185, 1.9, 3.3, '#e9ecec'), at(-0.12, 1.88, 3.28, '#e9ecec'), at(-0.115, 1.86, 3.26, red), at(0.06, 1.7, 3.1, red)], { seg: 20 });
+  for (const s of [-1, 1]) w.box(s * 0.4, -0.512, z, 0.72, 0.03, 2.3, '#4b1210');
+  w.box(0.86, -0.1, z - 1.35, 0.26, 0.26, 0.4, '#2a2e31');                                 // (the hose's drum)
+  return w.build();
+}
+/** Unit hose: from y = 0 down to -1; the pump at its end is a mesh of its own. */
+export const hoseGeometry = () => new THREE.CylinderGeometry(0.075, 0.075, 1, 8, 6, true).translate(0, -0.5, 0);
+export const pumpGeometry = () => { const w = workshop(), R = (y, r, c) => ({ at: [0, y, 0], r: [r, r], c }); w.tube([R(0.1, 0.09, '#22262a'), R(-0.02, 0.15, '#d6a313'), R(-0.30, 0.15, '#d6a313'), R(-0.34, 0.10, '#22262a')], { seg: 10 }); return w.build(); };
+
+/** A road ambulance of the 112 service: a white van with a red band. Length 5.9 m; forward -z. No writing on it. */
+export function ambulanceGeometry() {
+  const w = workshop(), W = '#eceff0', red = '#cf2318', glass = '#1b232b';
+  w.box(0, 1.35, 0.55, 2.0, 1.75, 4.1, W, { top: 0.93, topz: 0.98 });
+  w.box(0, 0.98, -2.05, 1.94, 0.86, 1.6, W, { top: 0.96, topz: 0.9 });
+  const cab = new THREE.Matrix4().makeRotationX(0.0).setPosition(0, 1.72, -1.62); w.box(0, 0, 0, 1.86, 0.78, 0.95, glass, { m: cab, top: 0.92, topz: 0.35 });
+  w.box(0, 0.98, 0.3, 2.03, 0.26, 4.65, red); w.box(0, 1.28, 0.5, 2.025, 0.06, 4.0, '#1d4ea0');
+  w.box(0, 0.50, -0.2, 1.9, 0.24, 5.4, '#20252a');
+  for (const s of [-1, 1]) { w.box(s * 0.985, 1.72, 0.1, 0.03, 0.42, 1.0, glass); for (const z of [-1.95, 1.65]) w.tube([{ at: [s * 0.98 - 0.13, 0.36, z], r: [0.36, 0.36], c: '#131517' }], { seg: 4 }); w.box(s * 0.72, 1.0, -2.80, 0.3, 0.16, 0.12, '#f6f3da'); w.box(s * 0.78, 1.1, 2.61, 0.14, 0.5, 0.04, '#b21a14'); }
+  for (const s of [-1, 1]) for (const z of [-1.95, 1.65]) { const m = rot(0, 0, Math.PI / 2, s * 0.9, 0.36, z), n = 12, pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832; pts.push([Math.cos(a) * 0.36, Math.sin(a) * 0.36]); } const P = (q, x) => { const v = new THREE.Vector3(q[0], x, q[1]).applyMatrix4(m); return [v.x, v.y, v.z]; }; for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P(pts[i], -0.12), P(pts[k], -0.12), P(pts[k], 0.12), P(pts[i], 0.12)], '#15171a'); } for (const y of [-0.12, 0.12]) { w.poly(pts.map((p) => P(p, y)), '#15171a'); w.poly(pts.map((p) => P([p[0] * 0.55, p[1] * 0.55], y * 1.05)), '#a9adaf'); } }
+  w.box(0, 2.30, -0.95, 1.5, 0.13, 0.28, '#2057c8'); w.box(0, 2.30, 2.35, 1.4, 0.12, 0.2, '#2057c8');
+  return w.build();
+}
+
+/** Village houses of the high east: stone or whitewashed walls, flat earth roofs or tin gables, all under snow. Unit: metres. */
+export function houseGeometry(kind) {
+  const w = workshop(), snow = '#e6ebf2', wall = ['#a39a8c', '#c9bfae', '#8d7f6d'][kind], sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind];
+  w.box(0, h / 2 - 1.2, 0, sx, h + 2.4, sz, wall);                                          // (its foot goes 2.4 m into the slope)
+  if (kind === 1) {
+    const H = h + 1.9, e = 0.45, X = sx / 2 + e, Z = sz / 2 + e;
+    w.poly([[-X, h, -Z], [-X, H, 0], [X, H, 0], [X, h, -Z]], snow).poly([[-X, H, 0], [-X, h, Z], [X, h, Z], [X, H, 0]], snow);
+    w.poly([[-X, h - 0.05, -Z], [-X, h - 0.05, Z], [-X, H - 0.05, 0]], wall).poly([[X, h - 0.05, Z], [X, h - 0.05, -Z], [X, H - 0.05, 0]], wall);
+    for (const s of [-1, 1]) w.box(0, h - 0.06, s * Z, sx + 2 * e, 0.16, 0.08, '#7c3d2e');
+  } else { w.box(0, h + 0.10, 0, sx + 0.7, 0.22, sz + 0.7, '#6b5c4a'); w.box(0, h + 0.40, 0, sx + 0.6, 0.42, sz + 0.6, snow, { top: 0.93, topz: 0.92 }); }
+  w.box(sx * 0.3, h + (kind === 1 ? 1.9 : 0.9), sz * 0.12, 0.5, 1.5, 0.5, '#6f6457'); w.box(sx * 0.3, h + (kind === 1 ? 2.72 : 1.72), sz * 0.12, 0.6, 0.16, 0.6, snow);
+  for (const s of [-1, 1]) for (const q of [-0.3, 0.05, 0.32]) if (!(s < 0 && q === 0.05)) { w.box(sx * q, h * 0.52, s * (sz / 2 + 0.012), 0.95, 0.95, 0.05, '#1c2126'); w.box(sx * q, h * 0.52 - 0.54, s * (sz / 2 + 0.05), 1.15, 0.1, 0.14, snow); }
+  w.box(sx * 0.05, 0.95, -(sz / 2 + 0.012), 0.95, 2.0, 0.06, '#5a3b26');
+  w.box(-sx * 0.32, 0.12, -(sz / 2 + 0.7), 2.6, 1.0, 1.2, snow, { top: 0.4, topz: 0.3 });                          // (what the wind and the shovel piled up)
+  return w.build();
+}
+/** Haystacks and woodpiles under snow, poles: the small things between the houses. */
+export function stackGeometry() { const w = workshop(), R = (y, r, c) => ({ at: [0, y, 0], r: [r, r * 0.9], c }); w.tube([R(-0.6, 1.9, '#8d7746'), R(0.7, 2.0, '#8d7746'), R(1.5, 1.7, '#e6ebf2'), R(2.3, 0.9, '#e6ebf2'), R(2.6, 0.2, '#e6ebf2')], { seg: 10 }); return w.build(); }
+
+/** A smoke canister burning on the ground, and the pilot's yellow helmet bag beside it. */
+export function flareGeometry() { const w = workshop(); w.tube([{ at: [0, 0, 0], r: [0.05, 0.05], c: '#d8541a' }, { at: [0, 0.22, 0], r: [0.05, 0.05], c: '#d8541a' }], { seg: 8 }); w.box(0.5, 0.12, 0.2, 0.34, 0.24, 0.3, '#5b6547', { top: 0.8 }); return w.build(); }
+/** The climber's things: a rope, a tent of bright cloth half snowed in, an ice axe with a cloth. */
+export function campGeometry() {
+  const w = workshop();
+  w.poly([[-1.1, 0, -0.8], [0, 1.05, 0], [1.1, 0, -0.8]], '#f0b31a').poly([[1.1, 0, -0.8], [0, 1.05, 0], [1.1, 0, 0.8]], '#e89a12').poly([[1.1, 0, 0.8], [0, 1.05, 0], [-1.1, 0, 0.8]], '#f0b31a').poly([[-1.1, 0, 0.8], [0, 1.05, 0], [-1.1, 0, -0.8]], '#cf3b1c');
+  w.box(0, 0.02, 0, 2.9, 0.34, 2.3, '#e6ebf2', { top: 0.72, topz: 0.7 });
+  w.tube([{ at: [2.1, 0, 0.4], r: [0.02, 0.02], c: '#8a8f94' }, { at: [2.1, 0.95, 0.4], r: [0.02, 0.02], c: '#8a8f94' }], { seg: 5 }); w.poly([[2.1, 0.93, 0.4], [2.1, 0.60, 0.4], [2.75, 0.74, 0.5]], '#ff4a10');
+  return w.build();
+}
