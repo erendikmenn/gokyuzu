@@ -146,6 +146,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     check('two against two, level 1: a first-timer wins two of three', T['kolay/acemi'].won >= 0.67);
   }
   if (!PART || PART === 'gorev') {
+    {   // the first frames are drawn behind the loading screen, before the first reset: with the box and the warning there
+      const failed = [];
+      for (const { id } of MISSIONS) {
+        const m = buildMission(id), seen = [], sight = { box: (c, p) => seen.push(p), warn: (t) => seen.push(t), clear() {} }, env = { score: m.score, sys: { air: createAir({ groundAt: () => 0 }) } };
+        const sys = createCombat({ mission: m, env, sight, camera: {} }), s = { t: 0, dt: 0 };
+        try { for (const phase of ['brief', 'brief', 'run']) sys.update(0, s, phase); sys.control({ flare: true }); sys.reset(resolveStart(m.start, ENDS)); sys.update(0, s, 'brief'); if (seen.some(Boolean)) failed.push(`${id}: ${seen.find(Boolean)}`); } catch (e) { failed.push(`${id}: ${e.message}`); }
+      }
+      check('a frame before the first reset breaks nothing and shows nothing', !failed.length, failed.join(' · '));
+    }
     {   // a salvo of flares gives two seconds and breaks nothing
       const c = (id, z) => ({ id, alive: true, pos: new Vector3(0, 3000, z), vel: new Vector3(0, 0, -200), quat: new Quaternion() }), e = createEncounter();
       const me = e.add({ id: 'player', side: 'tr', craft: c('a', 0), player: true }), he = e.add({ id: 'r', side: 'gr', craft: c('b', 900) });
