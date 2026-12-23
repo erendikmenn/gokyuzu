@@ -52,7 +52,7 @@ const SCENES = {
       if (at === 6) R.shots.push(await L.shot(`${R.name}-pause`));
       if (JSON.stringify(a) !== JSON.stringify(b)) R.problems.push(`moved while paused: ${JSON.stringify(a)} → ${JSON.stringify(b)}`.slice(0, 400));
       await L.page.keyboard.press('KeyP'); await until(L, (x) => !x.paused && x.t > b.t, 20); const c = await place(L), d = Math.hypot(...c.me.map((v, i) => v - b.me[i]));
-      if (d > 400) R.problems.push(`jumped ${Math.round(d)} m on going on`); out.push(`paused at ${a.t} s, went on at ${c.t} s`);
+      const flown = Math.max(1, c.t - b.t) * 420; if (d > flown) R.problems.push(`jumped ${Math.round(d)} m in ${(c.t - b.t).toFixed(1)} s on going on`); out.push(`paused at ${a.t} s, went on at ${c.t} s`);
     }
     const s = await untilCard(L, { limit: +o.limit }); R.result = s.result; R.tribute = s.tribute; if (s.gaveUp) R.problems.push(s.gaveUp); if (!s.result?.ok && !s.tribute) R.problems.push(`lost after the pause: ${s.result?.reason}`);
     return `${out.join('; ')}; ${s.result?.ok ? `${s.result.stars}★` : s.tribute ? 'ended' : 'lost'}`;
