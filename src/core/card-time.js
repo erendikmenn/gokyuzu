@@ -4,7 +4,7 @@
 // frame, environment-shadows.js.) `ms` is the mean of the last KEEP samples without the shortest and the longest, 0 while unknown: no
 // extension (Safari, some drivers), or fewer than MIN_SAMPLES since the last forget(). It leaves out the browser's own work (compositing), and an
 // integrated card that waits for the display runs slower, so a frame may well fit although `ms` is close to the budget; the reverse holds always.
-export const SAMPLE_EVERY = 7, KEEP = 5, MIN_SAMPLES = 3;
+export const SAMPLE_EVERY = 7, KEEP = 5, MIN_SAMPLES = 3, SILENT = 400;
 
 // ---- GPU timer. Interface shared with the WebGPU timestamp-query implementation (src/core/node-backend.js, kind 'wg'):
 // { kind, begin() → bool (a query started), end(), poll() → ms | -1 (nothing new), busy, reset() }
@@ -42,17 +42,20 @@ export function createGlTimer(gl) {
 /** timer: createGlTimer / createWgpuTimer or null. begin() / end() around the draw of a flight frame, read() once per frame after it. */
 export function createCardTime(timer) {
   const ring = new Float32Array(KEEP), sorted = new Float32Array(KEEP);
-  let frames = 0, open = false, n = 0, ms = 0, stale = false;
+  let frames = 0, open = false, n = 0, ms = 0, stale = false, silent = 0;
   return {
     get kind() { return timer ? timer.kind : 'none'; },
-    get known() { return !!timer; },
+    /** Does the browser tell? A timer that has not given a value for SILENT flight frames does not (a driver whose times are always disjoint), until it does. */
+    get known() { return !!timer && silent < SILENT; },
     get ms() { return ms; },
     /** Samples taken so far and the newest one (the statistics count them). */
     count: 0, last: 0,
     /** true: no queries (the measuring tools use their own). */
     hold: false,
     begin() {
-      if (!timer || this.hold || timer.busy || ++frames % SAMPLE_EVERY) return;
+      if (!timer || this.hold) return;
+      silent++;
+      if (timer.busy || ++frames % SAMPLE_EVERY) return;
       open = timer.begin();
     },
     end() { if (open) { timer.end(); open = false; } },
@@ -60,7 +63,7 @@ export function createCardTime(timer) {
       if (!timer || open || !timer.busy) return;
       const g = timer.poll();
       if (!(g >= 0)) return;
-      this.last = g; this.count++;
+      this.last = g; this.count++; silent = 0;
       if (stale) { stale = false; return; }   // (asked for before the change that made the old samples worthless)
       ring[n++ % KEEP] = g;
       const k = Math.min(n, KEEP);

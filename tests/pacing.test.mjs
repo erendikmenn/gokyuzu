@@ -58,14 +58,14 @@ check('lower rate: 48 / 36 / 30 at 144 Hz, 40 / 30 at 120 Hz, 55 / 41 at 165 Hz,
 
 // ---- a display slower than 60 Hz, or a browser that saves power: the limit is the display, not the device ----
 /** A flight on a display of `hz`: every frame takes `busy` ms on the card, known = the card's time is told; returns the rate and the pacer. */
-function slowDisplay(hz, busy, { deviceClass = 'integrated', known = true, setting = null, before = null } = {}) {
+function slowDisplay(hz, busy, { deviceClass = 'integrated', known = true, setting = null, before = null, menu = null } = {}) {
   const p = createFramePacer({ deviceClass, setting }), drawn = p.drawn; p.drawn = (ts, m) => drawn(ts, m, true, known ? busy : 0);
-  let t0 = 0; if (before) { run(p, { hz: before, secs: 3, cost: busy }); t0 = 3000; }
+  let t0 = 0; if (before) { run(p, { hz: before, secs: 3, cost: busy }); t0 = 3000; } else if (menu) { run(p, { hz: menu, secs: 3, mode: 'idle' }); t0 = 3000; }
   run(p, { hz, secs: 6, cost: busy, t0 }); const r = run(p, { hz, secs: 20, cost: busy, t0: t0 + 6000 });
   return { p, r, cap: p.cap(t0 + 26000), locked: p.stats.locked30 };
 }
 for (const [hz, busy, known] of [[48, 8, true], [50, 8, true], [30, 8, true], [48, 15, true], [40, 8, false], [48, 15, false], [50, 8, false]]) {
-  const { r, cap, locked } = slowDisplay(hz, busy, { known });
+  const { r, cap, locked } = slowDisplay(hz, busy, { known, menu: hz === 30 ? 30 : null });   // (30: seen in the menu as well)
   check(`${hz} Hz display, ${busy} ms on the card (${known ? 'told' : 'not told'}): every refresh is drawn, no lower rate, the cap is the display's rate (what the resolution is judged against)`, near(r.fps, hz, 0.6) && !locked && near(cap, hz, 0.6), `${r.fps.toFixed(1)} fps, cap ${cap.toFixed(1)}`);
 }
 {
@@ -74,6 +74,8 @@ for (const [hz, busy, known] of [[48, 8, true], [50, 8, true], [30, 8, true], [4
   run(menu, { hz: 144, secs: 2, mode: 'idle' }); const drawn = menu.drawn; let cap = 60; for (let t = 2000; t < 5000; t += 1000 / 48) { menu.raf(t); menu.decide(t, 'flight'); drawn(t, 'flight', true, 12); cap = menu.cap(t); }
   check('… nor every third refresh of a 144 Hz display (48 fps, 12 ms on the card): 60 stays the aim', cap === 60, `cap ${cap}`);
   check('… nor a page that saw 60 before: 20 ms a frame, 48 when they are late one by one', slowDisplay(60, 20, { before: 60 }).cap === 30);
+  const g = createFramePacer({ deviceClass: 'integrated' }), gd = g.drawn; g.drawn = (ts, m) => gd(ts, m, true, 8); run(g, { hz: 60, secs: 3, mode: 'idle' }); run(g, { hz: 30, secs: 90, cost: 8, t0: 3000 }); g.retry(93000, 0); run(g, { hz: 30, secs: 2.5, cost: 8, t0: 93033 });
+  check('… nor a graphics process that needs 33 ms for every picture, after a menu at 60: 60 stays the aim, or the steady 30 below it', !g.stats.slow, `slow ${g.stats.slow}`);
   check('… and without the card\'s time 30 a second counts as slow, as before (it may be a slow card)', slowDisplay(30, 8, { known: false }).cap === 30 && slowDisplay(30, 8, { known: false }).locked);
 }
 {

@@ -100,8 +100,14 @@ for (const [fixed, perPx] of [[9, 3], [8.5, 4]]) {
   // held at 30: 60 is tried as soon as the card's time says that it fits, with fewer pixels if need be; a try that fails asks for more room
   { let tries = 0; const r = make({ onFits: () => { tries++; } }), at30 = (cardMs, n) => { for (let i = 0; i < n; i++) step(r.a, { fps: 30, cpuMs: 5, cardMs, target: 30, locked: true }); };
     at30(26, 20); assert.equal(tries, 0, 'does not fit'); at30(18.5, 4); assert.equal(tries, 1); assert.ok(r.pr < 1 && r.pr >= 0.6, `with fewer pixels (${r.pr})`);
-const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 4); assert.equal(tries, 2); assert.ok(r.pr < first - 0.05, `it failed: the next try leaves more room (${first} → ${r.pr})`);
+const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); assert.equal(tries, 1, 'the next try waits longer'); at30(17, 1); assert.equal(tries, 2); assert.ok(r.pr < first - 0.05, `it failed: the next try leaves more room (${first} → ${r.pr})`);
     step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(19, 20); assert.equal(tries, 2, 'no pixels left to give: the backoff decides'); }
+  // the limit is something nobody measures (the browser's graphics process): the card would fit 60 all the time and every try fails. Before: one every 7 s for good
+  { const tries = [], stuck = []; let t = 0, free = 0; const r = make({ onFits: (first) => { tries.push([t, first]); free = 3; }, onStuck: () => stuck.push(t) });
+    for (; t < 900; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
+    assert.ok(tries.length <= 5 && tries[0][1] && tries.slice(1).every((x) => !x[1]), JSON.stringify(tries)); assert.equal(stuck.length, 1, 'the lighter scene is asked for once'); assert.equal(r.pr, 1, 'no pixels are given up for it');
+    for (let i = 0; i < 61; i++) step(r.a, { fps: 60, cpuMs: 9, cardMs: 7 }); const n = tries.length; for (let i = 0; i < 5; i++) step(r.a, { fps: 30, cpuMs: 9, cardMs: 7, target: 30, locked: true });
+    assert.ok(tries.length === n + 1 && tries.at(-1)[1], '60 held for a minute: the card is believed again'); }
   { let tries = 0; const r = make({ onFits: () => { tries++; } }); for (let i = 0; i < 20; i++) step(r.a, { fps: 30, cpuMs: 14, cardMs: 12, target: 30, locked: true }); assert.equal(tries, 0, 'the processor would not hold 60'); }
 }
 console.log('PASS adaptive resolution');

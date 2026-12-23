@@ -145,7 +145,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), fals
 const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => { renderer.setPixelRatio(v); card.forget(); },
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
   onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } },
-  onFits: () => pacer.retry(performance.now(), 0) });
+  onFits: (first) => pacer.retry(performance.now(), 0, first) });
 renderer.setPixelRatio(resolution.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;

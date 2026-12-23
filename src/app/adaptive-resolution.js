@@ -20,6 +20,8 @@
 // every later drop however short its reason, the picture stayed soft that long; a try that fails costs a second.) While the pacer
 // holds a steady 30 because 60 failed, the pixels that would win 60 back are not spent; if 60 failed even at
 // the floor, 30 is what this page is judged against for NO60_S (no more pixels given up for a rate it cannot reach).
+// `failed`: tries at 60 on the card's word that did not hold. Something that nobody measures is the limit then (the browser's graphics process, the driver): each
+// one makes the next wait five times longer (4 s, 20 s, 100 s …), the second one asks for the lighter scene, and 60 held for a minute clears it.
 // Fewer pixels do not help, or are not enough (STUCK_S at the floor below 83 % of the target, or the pacer gave 60 up
 // twice within one step of the floor): onStuck(), once per preset: main.js then draws a lighter scene (quality.js lighterScene) and has the
 // pacer try 60 again. Windows locked at 30 say nothing about the pixels: they used to count as "the drops bought nothing",
@@ -36,7 +38,7 @@ const BUDGET60 = 1000 / 60, FITS_S = 4, TRY_FAIL_S = 30, LOCKED_SLOWER = 1.25, P
 export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits = null }) {
   let pr = limits().max;
   let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
-  let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0, rose = false, atFull = 0, nearFor = 0, fitsFor = 0, trust = 1, sinceTry = 99, held = 0;   // (rose: the last rise is not older than RISE_KEEP_S and still stands; atFull: s at full resolution)
+  let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0, rose = false, atFull = 0, nearFor = 0, fitsFor = 0, trust = 1, sinceTry = 99, held = 0, failed = 0;   // (rose: the last rise is not older than RISE_KEEP_S and still stands; atFull: s at full resolution)
   const set = (v) => { pr = v; apply(v); };
   const giveUp = () => { if (!stuck) { stuck = true; if (onStuck) onStuck(); } };
   return {
@@ -49,8 +51,8 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       if (max === min) return;
       if (locked && !wasLocked && (pr <= min + 0.16 || dropsOff)) { if (stuck) no60 = NO60_S; else if (++locks > 1 || dropsOff || cardMs !== null) giveUp(); }
       sinceTry += span;
-      if (locked && !wasLocked && sinceTry < TRY_FAIL_S) { sinceTry = 99; trust = Math.max(0.6, trust * 0.85); }   // (60 did not fit after all: more room is asked for the next time)
-      if (locked) held = 0; else if ((held += span) >= 60) { held = 0; trust = Math.min(1, trust / 0.85); }
+      if (locked && !wasLocked && sinceTry < TRY_FAIL_S) { sinceTry = 99; trust = Math.max(0.6, trust * 0.85); if (++failed === 2) giveUp(); }   // (60 did not fit after all: more room is asked for the next time, and see `failed`)
+      if (locked) held = 0; else if ((held += span) >= 60) { held = 0; failed = 0; trust = Math.min(1, trust / 0.85); }
       wasLocked = locked;
       if (hitch || !(target > 0)) { smoothFor = 0; return; }
       sinceDrop += span; sinceRise += span;
@@ -63,7 +65,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       if (locked && cardMs > 0 && onFits) {   // would 60 fit, with fewer pixels if need be?
         const need = (BUDGET60 * CARD_FITS * trust * LOCKED_SLOWER / cardMs - 1) / PIXEL_SHARE + 1, to = need >= 1 ? pr : Math.max(min, pr * Math.sqrt(Math.max(0, need)));
         const then = cardMs / LOCKED_SLOWER * (1 - PIXEL_SHARE + PIXEL_SHARE * (to / pr) ** 2);
-        if (then <= BUDGET60 * CARD_FITS * trust * 1.02 && cpuMs < BUDGET60 * 0.75) { if ((fitsFor += span) >= FITS_S) { fitsFor = 0; if (to < pr - 0.02) set(to); smoothFor = 0; sinceDrop = 0; no60 = 0; sinceTry = 0; onFits(); return; } } else fitsFor = 0;
+        if (then <= BUDGET60 * CARD_FITS * trust * 1.02 && cpuMs < BUDGET60 * 0.75) { if ((fitsFor += span) >= FITS_S * 5 ** failed) { fitsFor = 0; if (to < pr - 0.02) set(to); smoothFor = 0; sinceDrop = 0; no60 = 0; sinceTry = 0; onFits(!failed); return; } } else fitsFor = 0;
       } else fitsFor = 0;
       if (fpsBeforeDrop && !dropsOff && pr <= min + 1e-6) {
         if (!locked) { floorSecs += span; floorFrames += fps * span; }
