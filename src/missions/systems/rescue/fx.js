@@ -291,7 +291,7 @@ export function createSheet(n) {
   const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, tNoise: { value: noise() } };
   const { g, m, mesh } = quads(n, 'rescue-sheet', U, SHEET_VS, SHEET_FS, { fog: true, order: 8 });
   const from = inst(g, 'aFrom', 4, n), vel = inst(g, 'aVel', 4, n), fall = inst(g, 'aFall', 2, n), r = rng(17), o = mesh.position;
-  let at = 0, last = -99, lo = n, hi = -1;
+  let at = 0, last = -99, lo = n, hi = -1, warm = 3;
   for (let i = 0; i < n; i++) from.setW(i, -999);
   return {
     mesh, uniforms: U,
@@ -303,10 +303,10 @@ export function createSheet(n) {
       if (i < lo) lo = i; if (i > hi) hi = i;
     },
     update(dt) {
-      U.uTime.value += dt; mesh.visible = U.uTime.value - last < 8; if (mesh.visible) lights(U);
+      U.uTime.value += dt; mesh.visible = U.uTime.value - last < 8 || warm-- > 0; if (mesh.visible) lights(U);
       if (hi >= 0) { send(from, lo, hi); send(vel, lo, hi); send(fall, lo, hi); lo = n; hi = -1; }
     },
-    reset() { for (let i = 0; i < n; i++) from.setW(i, -999); from.clearUpdateRanges(); from.needsUpdate = true; last = -99; },
+    reset() { for (let i = 0; i < n; i++) from.setW(i, -999); from.clearUpdateRanges(); from.needsUpdate = true; last = -99; warm = 3; },
     dispose() { g.dispose(); m.dispose(); },
   };
 }
