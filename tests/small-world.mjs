@@ -61,6 +61,19 @@ export function cityFiles() {
     { level: 2, dir: 'l2', placement: 'vertex', tiles: [t(2000)] }, { level: 3, dir: 'l3', placement: 'vertex', tiles: [t(2000)] }] });
   net.files.set('.glb', new ArrayBuffer(16));
 }
+/** A card that draws nothing: enough of a WebGLRenderer for the sky's own pictures and the shadow schedule. draws: how often it was asked. */
+export function card() {
+  let target = null;
+  const r = {
+    draws: 0, toneMapping: 0, toneMappingExposure: 1, autoClear: true, coordinateSystem: THREE.WebGLCoordinateSystem, xr: { enabled: false },
+    shadowMap: { enabled: true, autoUpdate: true, needsUpdate: false, render() {} }, properties: { get: () => ({}) }, info: { programs: [] }, domElement: { clientHeight: 900, height: 900 },
+    capabilities: { getMaxAnisotropy: () => 8, maxTextureSize: 16384 }, extensions: { has: () => false, get: () => null }, state: { buffers: { depth: { getReversed: () => false } } },
+    getRenderTarget: () => target, setRenderTarget(t) { target = t; }, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    render() { r.draws++; }, clear() {}, compile() {}, compileAsync: async (o) => o, initTexture() {},
+    getClearColor: (c) => c.set(0), getClearAlpha: () => 1, setClearColor() {}, getPixelRatio: () => 1, getContext: () => ({ isContextLost: () => false, getExtension: () => null, getParameter: () => 0 }),
+  };
+  return r;
+}
 export function building() {
   const g = new THREE.BoxGeometry(20, 30, 20).translate(0, 15, 0), s = new THREE.Group();
   g.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));

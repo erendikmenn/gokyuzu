@@ -1,0 +1,117 @@
+// The world put together (src/world-sf/index.js) on a made-up server: a map that has only some of its layers yet, a layer whose
+// files are damaged, a lost connection, day and night, the quality menu, and when streaming may begin.  node tests/world-assembly.test.mjs
+import assert from 'node:assert/strict';
+
+globalThis.location = { search: '?terrainbatch=0&fogbank=0', origin: 'http://localhost', pathname: '/', href: 'http://localhost/' };
+const { net, seconds, card, building, cityFiles, terrainFiles, quality } = await import('./small-world.mjs');
+const THREE = await import('three');
+const { assetData, isNetworkError } = await import('../src/core/assets.js');
+const { createSFWorld } = await import('../src/world-sf/index.js');
+globalThis.requestAnimationFrame = (f) => setTimeout(f, 16);
+
+const MAP = { id: 'deneme', name: 'Deneme', data: 'data/deneme/', assets: 'assets/deneme/' };
+const SF = { ...MAP, id: 'sf' };   // (San Francisco's own rules: every file has to be there)
+const RUNWAYS = { airports: [{ icao: 'TEST', elevation: 12, center: { x: 0, z: 0 }, runways: [{ length: 2000, width: 45, ends: [{ ident: '09', x: -1000, z: 0 }, { ident: '27', x: 1000, z: 0 }] }] }] };
+const loader = {
+  loadJSON: (p) => assetData(p, 'json'), loadBinary: (p) => assetData(p),
+  loadGLTF: async (p) => { await assetData(p); return { scene: building() }; }, gltf: { parseAsync: async () => ({ scene: building() }) },
+};
+const said = { error: [], warn: [] };
+for (const k of ['error', 'warn']) console[k] = (...a) => { said[k].push(a.map(String).join(' ')); if (process.env.LOUD) console.log(k, ...a); };
+if (!process.env.LOUD) console.info = () => {};
+
+async function make(files, opts = {}) {
+  net.files.clear(); net.log.length = 0; net.down = false; said.error.length = said.warn.length = 0;
+  files();
+  const scene = new THREE.Scene(), renderer = card(), camera = new THREE.PerspectiveCamera(60, 1.6, 0.5, 80000), steps = [];
+  camera.position.set(500, 300, 500); camera.updateMatrixWorld(true);
+  const world = await createSFWorld({ scene, renderer, camera, loader, map: MAP, quality: quality('low', 14, { shadows: false }), focus: { x: 0, z: 0 },
+    onProgress: (p, label) => steps.push([p, label]), ...opts });
+  return { world, scene, renderer, camera, steps };
+}
+const region = () => net.files.set('region.json', { local: { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000 } });
+const onlyRegion = () => { region(); net.files.set('runways.json', RUNWAYS); };
+const some = () => { onlyRegion(); terrainFiles(); cityFiles(); net.files.set('landmarks.json', { landmarks: [] }); net.files.set('landmarks/index.json', { landmarks: [] }); };
+
+// ---- a map that has nothing but its region and its runways: the sea, the airport's ground, only the empty layer of
+// the landmarks, and no error said
+{
+  const { world, steps, camera } = await make(onlyRegion);
+  assert.equal(world.layers.length, 1);
+  assert.deepEqual(said.error, []);
+  assert.equal(world.getGroundHeight(0, 0), 12);
+  assert.equal(world.getGroundHeight(9000, 9000), 0);
+  assert.ok(world.isWater(9000, 9000) && !world.isWater(0, 0));
+  assert.equal(world.getObstacleHeight(0, 0), -Infinity);
+  assert.ok(world.isOnRunway(0, 20) && !world.isOnRunway(0, 30) && !world.isOnRunway(1200, 0));
+  assert.deepEqual(world.towers, []);
+  assert.ok(steps.every(([p, label], i) => p >= (i ? steps[i - 1][0] : 0) && p <= 1 && typeof label === 'string' && label), `the loading bar only goes forward: ${steps.map((s) => s[0].toFixed(2))}`);
+  assert.deepEqual(steps.at(-1), [1, 'Hazır']);
+  for (let k = 0; k < 20; k++) world.update(0.1, camera);
+}
+
+// ---- without even its region there is no map; and a lost connection is told to the caller, who shows it
+await assert.rejects(make(() => {}));
+await assert.rejects(make(() => { some(); net.down = true; }), (e) => isNetworkError(e));
+// (San Francisco has all of its files: one that is missing is not passed over)
+await assert.rejects(make(region, { map: SF }), (e) => e.status === 404);
+
+// ---- terrain and a city: both are there, the heights come through, night is told to the layers, the menu's quality too
+for (const night of [false, true]) {
+  const { world, scene, camera } = await make(some, { night, map: SF });
+  assert.deepEqual(said.error, []);
+  assert.equal(world.layers.length, 3, 'airports, city and landmarks');
+  assert.equal(world.getGroundHeight(9000, 9000), 50);
+  assert.equal(world.environment.night, night ? 1 : 0);
+  assert.ok(scene.children.includes(world.terrain.object) && world.layers.every((l) => scene.children.includes(l.object)));
+  const asked = [];
+  for (const part of [world.environment, world.terrain, ...world.layers]) { const f = part.setQuality; part.setQuality = (q) => { asked.push(q.id); f.call(part, q); }; }
+  world.setQuality(quality('high', 16));
+  assert.deepEqual(asked, Array(5).fill('high'));
+  world.terrain.setQuality = () => { throw new Error('no'); };
+  world.setQuality(quality('low', 14));
+  assert.equal(asked.at(-1), 'low', 'one part that cannot does not keep the others from it');
+  assert.equal(said.error.length, 1);
+  world.setPlayable();
+  for (let k = 0; k < 30; k++) { world.update(0.1, camera); await seconds(0.1); }
+  assert.ok(net.asked('ships') === 0 || night, 'no ships by day in the classic look');
+}
+
+// ---- a layer whose files are damaged is left out, and said; the rest of the world is there
+{
+  const { world } = await make(() => { some(); net.files.set('city/index.json', 'damaged'); }, { map: SF });
+  assert.equal(world.layers.length, 2);
+  assert.equal(said.error.length, 1);
+  assert.match(said.error[0], /Şehir/);
+  assert.equal(world.getGroundHeight(9000, 9000), 50);
+}
+
+// ---- streaming begins when the first picture is shown: when the game says so, some seconds later if it asks for that, or by itself
+{
+  const { world, camera } = await make(onlyRegion);
+  world.update(0.1, camera); assert.equal(world.playable, false);
+  world.setPlayable(); assert.equal(world.playable, true);
+}
+{
+  const { world, camera } = await make(onlyRegion);
+  world.setPlayable(3);
+  world.update(5, camera); assert.equal(world.playable, false, 'not before the time that was asked for');
+  await seconds(3.1);
+  world.update(0.1, camera); assert.equal(world.playable, true);
+}
+{
+  const { world, camera } = await make(onlyRegion);
+  for (let k = 0; k < 39; k++) world.update(0.1, camera);
+  assert.equal(world.playable, false);
+  for (let k = 0; k < 3; k++) world.update(0.1, camera);
+  assert.equal(world.playable, true);
+}
+// ---- a second visit whose first one ended early is still treated as a slow line; one that has everything is not
+{
+  const packs = () => { onlyRegion(); net.files.set('packs.json', { city: { trees: { lod1: 'city/trees1.glb' } }, terrain: {} }); };
+  assert.equal((await make(packs, { slowLine: null })).world.slowLine, true);
+  assert.equal((await make(() => { packs(); net.files.set('trees1.glb', 'x'); }, { slowLine: null })).world.slowLine, false);
+  assert.equal((await make(packs, { slowLine: false })).world.slowLine, false);
+}
+console.log('PASS the world is put together from what is there, says what is damaged and passes a lost connection on');
+process.exit(0);   // (the small world's clock never stops)
