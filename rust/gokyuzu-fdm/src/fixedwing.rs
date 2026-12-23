@@ -1238,7 +1238,9 @@ impl FixedWing {
             self.set_warn(Warn::AlphaFloor, self.floor == Floor::AFloor);
             self.set_warn(Warn::TogaLock, self.floor == Floor::TogaLk);
             let le = self.low_energy();
-            self.set_warn(Warn::LowEnergy, le);
+            self.low_speed_t = if le { self.low_speed_t + 0.2 } else { 0.0 };
+            let v = le && (self.warn(Warn::LowEnergy) || self.wx.as_ref().is_none_or(|w| w.air.is_none()) || self.low_speed_t >= 2.0);
+            self.set_warn(Warn::LowEnergy, v);
         }
         self.fl_warnings();
         if self.fighter {

@@ -1001,7 +1001,9 @@ export class FixedWingModel {
     if (this.law === 'airbus') {
       set('alphaFloor', this._floor === 'A.FLOOR');
       set('togaLock', this._floor === 'TOGA LK');
-      set('lowEnergy', this._lowEnergy());
+      // (in the gusts of a cloud it has to last for 2 s: a stable approach there is below the line for a moment now and then)
+      const le = this._lowEnergy(); this._lowSpeedT = le ? (this._lowSpeedT ?? 0) + 0.2 : 0;
+      set('lowEnergy', le && (this.warnings.lowEnergy || !(this._wx && this._wx.air) || this._lowSpeedT >= 2));
     }
     this._fl.warnings(set);          // engineFail, engineFire, hydraulic, gearUnsafe
     if (this.fighter) {
