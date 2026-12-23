@@ -175,7 +175,7 @@ registerPort('f16-flame', (m) => {
   nm.colorNode = Fn(() => {
     const t = clamp(vUv.y, 0, 1);
     const body = pow(vFacing(), 1.3).mul(0.75).add(0.25);
-    const ang = atan(vPos.x, vPos.y);
+    const ang = abs(atan(vPos.x, vPos.y));
     const n = fNoise(vec2(ang.mul(3).add(uSeed), vPos.z.mul(2.2).sub(uTime.mul(18)))).mul(0.6)
       .add(fNoise(vec2(ang.mul(7), vPos.z.mul(5).sub(uTime.mul(31)))).mul(0.4));
     const fall = pow(float(1).sub(t), 0.85).mul(n.mul(0.7).add(0.65));
@@ -202,7 +202,7 @@ registerPort('airshow-flame', (m) => {
   const vHot = varying(attribute('aHot', 'vec3')), vCool = varying(attribute('aCool', 'vec3'));
   nm.colorNode = Fn(() => {
     const t = clamp(vUv.y, 0, 1);
-    const ang = atan(vPos.x, vPos.y);
+    const ang = abs(atan(vPos.x, vPos.y));
     const n = fNoise(vec2(ang.mul(3).add(vFlame.z), vPos.z.mul(2.2).sub(uTime.mul(18)))).mul(0.6)
       .add(fNoise(vec2(ang.mul(7), vPos.z.mul(5).sub(uTime.mul(31)))).mul(0.4));
     const lit = pow(vFacing(), 1.3).mul(0.75).add(0.25).mul(pow(float(1).sub(t), 0.85)).mul(n.mul(0.7).add(0.65)).mul(vFlame.y).mul(sqrt(uAB));
