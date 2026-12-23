@@ -264,11 +264,11 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
       if (!slow) setQualityCap(nextQ);   // later sessions on this device start no higher (cleared when the player raises it)
       showGpuNotice(`${slow ? 'Ekran kartı uzun süre yanıt vermedi' : 'Tarayıcı oyunun görüntüsünü kapattı'}, ${lower ? 'kalite düşürülerek devam ediliyor…' : 'oyun yeniden açılıyor…'}`);
       const url = reloadUrl(nextQ, nextPr);
-      onceBack(1400, () => { report('reload', { next: nextQ, bk: contextGone() ? 0 : 1 }); location.replace(url); });
+      onceBack(1400, () => { if (snap || resuming()) renewSnapshot(); report('reload', { next: nextQ, bk: contextGone() ? 0 : 1 }); location.replace(url); });   // (its time is now: the page may have been out of sight for longer than the resume allows)
     } else {
       showGpuNotice(slow ? 'Ekran kartı yine uzun süre yanıt vermedi. Ağır başka program ya da sekme açıksa kapatıp yeniden deneyebilirsin.'
         : 'Tarayıcı oyunun görüntüsünü yine kapattı. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.', [
-        ['Yeniden dene', () => location.replace(reloadUrl('low', SAFE_PR))],
+        ['Yeniden dene', () => { if (snap || resuming()) renewSnapshot(); location.replace(reloadUrl('low', SAFE_PR)); }],
         ['Menüye dön', () => location.replace(location.pathname)],
       ]);
     }

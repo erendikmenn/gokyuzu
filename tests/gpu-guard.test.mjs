@@ -138,6 +138,7 @@ assert.equal(param('resume'), '1'); assert.ok(readResume(new URLSearchParams('re
     // out of sight nothing counts and nothing reloads, whether it comes back there or not
     lose(q, o); run(2); p.hide(true); run(30); assert.equal(went.length, 0); p.hide(false); run(3); assert.equal(went.length, 0); run(1.4); assert.equal(went.length, 1);
     lose(q, o); run(1); p.hide(true); back(); run(30); assert.equal(went.length, 0); clock += 3600000; p.hide(false); run(1); assert.equal(went.length, 1, 'an hour asleep is no wait');
+    if (o.t0 !== 0) assert.ok(readResume(new URLSearchParams('resume=1')), 'and the flight is still the one to come back to');
   }
   clean();
 }
