@@ -131,7 +131,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
             b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); trackEvent('chl', { st: 'back', id: mission.id }); share({ anchor: b }); });
           }
         }
-        const sl = streakLine(streak);
+        const sl = mission.memory?.still ? '' : streakLine(streak);   // (no flame under a sentence about the dead)
         if (sl) el('div', 'gkr-line st', box, sl);
         if (weekly) {
           const w = el('div', 'gkr-line wk', box, 'Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…');
@@ -143,7 +143,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
             w.textContent = r.rank ? `Haftanın görevi${list}: bu hafta ${r.rank}. sıradasın${lead}` : `Haftanın görevi${list}: skorun kaydedildi${lead}`;
           }).catch(() => w.remove());
         }
-        if (touch && result.ok) suggestInstall({ via: 'mission', inline: box });
+        if (touch && result.ok && !mission.memory?.still) suggestInstall({ via: 'mission', inline: box });
       } catch { /* decoration only */ }
     },
   };
