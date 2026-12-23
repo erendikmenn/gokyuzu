@@ -38,8 +38,8 @@ async function inspect(suffix) {
       if (!joined || !batches.has(mat)) draws++;
       if (joined) batches.add(mat);
       triangles += geom.index.count / 3;
-      if (name === 'screen_fcu') {            // FCU window, two QNH windows, five button lamps on one page
-        assert.equal(geom.index.count, 8 * 6);
+      if (name === 'screen_fcu') {            // live windows and button lamps on one page
+        assert.equal(geom.index.count, 12 * 6);
         assert.ok(primitive.getAttribute('TEXCOORD_0'));
         displays.set(name, mesh);
       } else if (name.startsWith('screen_')) {
@@ -82,9 +82,9 @@ async function inspect(suffix) {
   assert.equal(lamps[0].getIndices().getCount(), 9);
   assert.ok(lamps[0].getMaterial().getEmissiveFactor()[1] > 0);
   // A horizontal probe through the headrest-to-shoulder joint used to
-  // miss both seats completely when the backs and mounts tilted apart.
+  // miss both seats completely when the backs and mounts tilted apart (the slanted stays of the headrest cross it here).
   for (const side of [-1, 1]) {
-    ray.set(new Vector3(0, .520, -13.749), new Vector3(side, 0, 0));
+    ray.set(new Vector3(0, .520, -13.718), new Vector3(side, 0, 0));
     ray.near = .42;
     ray.far = .50;
     assert.equal(ray.intersectObjects(solids, false)[0]?.object.name, 'ck_shell_cast', 'headrest support');
