@@ -101,7 +101,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         edge(dt, p);
         if ((tick -= dt) <= 0) { tick = 0.1; scan(p); }
       }
-      if (!sight) return;
+      if (!sight || !me) return;            // (a frame is drawn behind the loading screen before the first reset)
       const q = phase === 'run' && boxed ? boxed : null;
       sight.box(camera, q ? q.craft.pos : null, q && q === me.quarry ? me.holds / NEED : 0);
       sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', me.held / NEED);
