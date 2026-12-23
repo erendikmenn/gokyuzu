@@ -121,7 +121,7 @@ export function addSystems(P) {
     const far = !o.hold || T.near(w, o.hold) > (o.hold.engage || 45) + 120;
     if (!crew.engaged) { if (st.apT > 1.5 && far) { T.press('autopilot', 3); st.apT = 0; } return false; }   // (his own hold, forgotten: O again)
     // away: a good pilot switches it off, a beginner pushes until it lets go
-    if (far) { n.roll = n.yaw = 0; n.lever = null; st.iCol = w.lever; if (skill(T)) { n.pitch = 0; if (st.apT > 0.4) { T.press('autopilot', 3); st.apT = 0; } } else n.pitch = -0.7; return true; }
+    if (far) { n.roll = n.yaw = 0; n.lever = null; st.iCol = w.lever; if (skill(T)) { n.pitch = 0; if (st.apT > 0.4) { T.press('autopilot', 3); st.apT = 0; } } else n.pitch = -1; return true; }   // (held right forward: a key tapped would start the count again)
     n.pitch = n.roll = n.yaw = 0; st.iCol = w.lever; const r = T.near(w, o.def);
     n.lever = land && r < o.def.r * 0.6 && Math.hypot(w.vx, w.vz) < 2 ? (st.tap = ((st.tap || 0) + dt) % 0.5) < (w.agl > 6 ? 0.2 : 0.1) ? Math.max(0, w.lever - 0.06) : w.lever : null;   // (taps on the lever: the hold follows it down)
     if (w.onGround) { n.lever = 0; n.brake = 0.5; } return true;
