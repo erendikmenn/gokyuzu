@@ -79,4 +79,14 @@ assert.equal(uploads.length, 4);
 warm.step();
 warm.step();
 assert.deepEqual(uploads.slice(3), [map, pending], 'upgrade and late decode each get their own frame');
+// fence, signs and light fittings: one mesh of every material and kind, once for all fields that share it
+{
+  const { Group, Mesh, InstancedMesh, BufferGeometry, MeshBasicMaterial } = await import('three');
+  const asked = [], w = createAirportWarmup({ ...ctx, precompile: async (m) => { asked.push(m); } }), geo = new BufferGeometry(), wire = new MeshBasicMaterial(), steel = new MeshBasicMaterial();
+  const field = () => { const fence = new Group(), net = new Mesh(geo, wire), posts = new InstancedMesh(geo, steel, 2), arms = new InstancedMesh(geo, steel, 2), gate = new Mesh(geo, steel); fence.add(net, posts, arms, gate); return { fixtures: [fence], all: { net, posts, gate } }; };
+  const a = field(), b = field();
+  w.small(a); w.small(b); w.small({});
+  for (let i = 0; i < 12; i++) { w.step(); await new Promise((r) => setImmediate(r)); }
+  assert.deepEqual(asked, [a.all.net, a.all.posts, a.all.gate]);
+}
 console.log('PASS airport materials linked in sequence with shared, staggered ground textures');

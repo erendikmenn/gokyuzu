@@ -367,6 +367,7 @@ export async function createAirports(ctx) {
             warmup.enqueue(apt);
           }
         }
+        if (warmup && ctx.playable && !apt.cold && !apt.warm) { apt.warm = true; warmup.small(apt); }
         if (!apt.root.visible) continue;
         for (const f of apt.fixtures) {
           // fixture meshes are small: show them only when the camera is close to (some part of) the field
