@@ -120,10 +120,12 @@ async function flight(browser, page) {
   await page.evaluate(() => {
     const g = window.__game, fl = g.flight, p = fl.position, h = g.spawn.heading, y0 = p.y; let t = 0, s = 0; const x0 = p.x, z0 = p.z; g.paused = false;
     fl.step = (dt) => { t += dt; const v = Math.min(150, t * 7); s += v * dt; const up = Math.max(0, s - 1500) * 0.12; p.set(x0 + Math.sin(h) * s, y0 + Math.min(700, up), z0 - Math.cos(h) * s); if (fl.velocity) fl.velocity.set(Math.sin(h) * v, 0, -Math.cos(h) * v); };
-    window.__m0 = g.readyAt; const now = performance.now(); performance.mark('first-minute', { startTime: now });   // (the frames count from the moment the loading screen lets go: the longest one often comes right after it)
+    window.__m0 = g.readyAt; const now = performance.now(); performance.mark('first-minute', { startTime: now });
+    // the buildings of the field: when, and how many frames after the flight began (they are read a few ms a frame)
+    const field = window.__field = {}; let n = 0; const look = () => { n++; const a = g.world?.layers?.find?.((l) => l.airports)?.airports.find((x) => x.buildings); if (a) { field.frames = n; field.ms = Math.round(performance.now() - g.readyAt); field.icao = a.meta.icao; } else requestAnimationFrame(look); }; look();   // (the frames count from the moment the loading screen lets go: the longest one often comes right after it)
   });
   await sleep(secs * 1000);
-  const r = await page.evaluate(() => { const P = window.__perf; return { frames: P.frames.filter((f) => f.dt > 0 && f.t >= window.__m0).map((f) => ({ t: f.t, dt: +f.dt.toFixed(1), cpu: +f.cpu.toFixed(1), up: f.upBytes, links: f.linkCount, draws: f.draws })), m0: window.__m0, prewarm: window.__game.prewarmInfo || null, card: (() => { const x = window.__game.renderer.getContext(), e = x.getExtension('WEBGL_debug_renderer_info'); return e ? x.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }; });
+  const r = await page.evaluate(() => { const P = window.__perf; return { frames: P.frames.filter((f) => f.dt > 0 && f.t >= window.__m0).map((f) => ({ t: f.t, dt: +f.dt.toFixed(1), cpu: +f.cpu.toFixed(1), up: f.upBytes, links: f.linkCount, draws: f.draws })), m0: window.__m0, prewarm: window.__game.prewarmInfo || null, field: window.__field, card: (() => { const x = window.__game.renderer.getContext(), e = x.getExtension('WEBGL_debug_renderer_info'); return e ? x.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }; });
   const profile = pc ? (await pc.send('Profiler.stop')).profile : null;
   await cdp.send('Tracing.end'); const { stream } = await done, events = [];
   await readEvents(async () => { const x = await cdp.send('IO.read', { handle: stream, size: 8 << 20 }); return x.eof && !x.data ? null : (x.base64Encoded ? Buffer.from(x.data, 'base64').toString('utf8') : x.data) || (x.eof ? null : ''); }, (e) => events.push(e));
@@ -139,7 +141,7 @@ async function flight(browser, page) {
     if (y) for (const f of x.late) { const b = y.ts + (f.t - y.args.data.startTime) * 1000; f.own = functionsIn(profile, b - f.dt * 1000, b); }
   }
   const sum = { load: +load.toFixed(1), card: r.card, frames: F.length, fps: +(F.length / F.reduce((a, f) => a + f.dt, 0) * 1000).toFixed(1), over25: over(25), over34: over(34), over50: over(50), over100: over(100), longest: Math.max(0, ...F.map((f) => f.dt)) };
-  return { ...sum, ...x, m0: r.m0, prewarm: r.prewarm, times: F.filter((f) => f.dt > 16).map((f) => [Math.round(f.t - r.m0), f.dt, f.cpu]) };
+  return { ...sum, ...x, m0: r.m0, prewarm: r.prewarm, field: r.field, times: F.filter((f) => f.dt > 16).map((f) => [Math.round(f.t - r.m0), f.dt, f.cpu]) };
 }
 
 function print(name, r) {
