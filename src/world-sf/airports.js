@@ -370,7 +370,7 @@ export async function createAirports(ctx) {
         if (!apt.root.visible) continue;
         for (const f of apt.fixtures) {
           // fixture meshes are small: show them only when the camera is close to (some part of) the field
-          f.visible = d < R + f.userData.lodDist * Q.lod;
+          f.visible = d < R + f.userData.lodDist * Q.lod * zoom;
           if (f.visible) for (const o of f.all ? [f] : f.children) if (o.all) o.near(_cam.x - ox, _cam.y, _cam.z - oz, Q.lod * zoom);
         }
         if (apt.buildings) apt.buildings.object.visible = d < R + 22000 * Q.lod;
