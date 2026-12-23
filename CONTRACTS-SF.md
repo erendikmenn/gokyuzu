@@ -344,7 +344,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
 
 - `src/core/telemetry.js` sends GET beacons to `_e?t=<type>&s=<random page session id>&…` on the game's own origin: `open`
   (page opened: screen, quality, GPU name, language), `fly` (aircraft, spawn, load seconds `lt`, pre-warm seconds `pw` = the shader links / first uploads behind the loading screen), `hb` (one per active flight
-  minute: fps, pixel ratio, view; `lp` = 1 while the browser runs requestAnimationFrame at ~30 Hz: Low Power Mode / thermal; `zm` = 1 when the page is zoomed in), `err` (≤ 5 per page), `end`. No cookies, no stored id, nothing personal. Off on localhost
+  minute: fps, pixel ratio, view; `lp` = 1 while the browser runs requestAnimationFrame at ~30 Hz: Low Power Mode / thermal; `zm` = 1 when the page is zoomed in), `err` (≤ 5 per page; `e` text, `f` file:line, `x=foreign` for code that is not the game's: another origin, an extension, or an in-app browser's code inside the page, which has no inline code of its own; `k=rej` for an unhandled rejection), `end`. No cookies, no stored id, nothing personal. Off on localhost
   (unless `?telemetry=1`), with `?telemetry=0` and under Do Not Track / Global Privacy Control.
   - Every beacon carries the build version `v`. Events raised before `startTelemetry()` knows it (the dead-page report at
     module load, the start gate `gate`, the software-renderer notice) are queued and sent with it (after 15 s or at
@@ -366,7 +366,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     read nor written under DNT / GPC. The report builds cohorts from `d0=0, vd=1` (D1: `d0=1, vd=1`; D7: `d0=7, vd=1`;
     first return within 7 days: `vn=2, d0` 1–7).
   - `dead` (the previous page of this tab died in flight): `prev`, `after` (s), `nav`, `pv` / `pq` (the dead page's
-    version / preset), `wd` = 1 when the browser discarded the tab itself, `dc`, and `v` (this page's version).
+    version / preset), `wd` = 1 when the browser discarded the tab itself, `bg` = 1 when the page was in the background, `dc`, and `v` (this page's version).
   - `gfx` `ev=sw`: the software-renderer notice was shown (src/core/gpu-guard.js).
   - `end` also carries `hid` (seconds the page was hidden), `cam` (the camera used longest) and, for a flight that began on
     the ground and never left it, `gt` (seconds there) and `thr` (the highest throttle it saw, 0 / 25 / 50 / 75 / 100 %).
@@ -408,7 +408,10 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `lk` | % of the flight time the pacer held 30 fps because 60 failed |
     | | `prn` `dof` | lowest pixel ratio of the minute when it is below `pr`; bits: 1 = fewer pixels did not help (scaling given up), 2 = the lighter scene is on |
     | | `il` | key / button presses in flight whose first picture came late: 100–200 · 200–500 · > 500 ms (Event Timing; absent where unsupported or none) |
-    | | `jc` | causes of the ≥ 50 ms frames `compile.upload.unknown.sim.render.task.gpu`: the frame before compiled a program / uploaded ≥ 1 MB / unknown / its simulation or its render took half the interval / a long task outside the loop / nothing on the main thread (GPU, compositor). The last two need Long Tasks (Chromium); builds before 22 Dec 2026 send the first three only (third = neither) |
+    | | `jc` | causes of the ≥ 50 ms frames `compile.upload.unknown.sim.render.task.gpu`: the frame before compiled a program / uploaded ≥ 1 MB / unknown / its simulation or its render took half the interval / a long task outside the loop / nothing on the main thread (GPU, compositor). The last two need Long Tasks (Chromium); an eighth, `gap`, stands for both in browsers without them (Safari, Firefox): the frame loop had ended and the next frame came late. A long frame whose loop took half the interval counts for the larger of simulation and render. Builds before 22 Dec 2026 send the first three only (third = neither), those before 23 Dec no `gap` (third there) |
+    | | `pm` `p9` | where the simulate time goes: mean and 95th percentile, tenths of a ms, of `physics.world.panels.ui.rest`: flight model and its snapshot; terrain, city, airports, sky; cockpit displays (also those drawn between two frames); HUD, map, mission, touch controls, sound; the rest (camera, aircraft parts, effects). main.js calls `perf.lap(k)` between them |
+    | | `jp` | the ≥ 50 ms frames of cause `sim` by the part that took longest (same order) |
+    | | `pf` `pj` | flight frames / those ≥ 50 ms by the place under the aircraft, `city.water.airport.country` (src/core/place-kind.js, asked once a second): dense city (a km² with 700 buildings or one of 100 m), water within 800 m, below 1000 m within 3 km of a runway; no coordinate, no name |
     | | `gb` | not frame-loop bound: interval > 1.5 × target while the previous frame's loop work was < 0.5 × target (GPU / compositor, or main-thread work outside the loop: GC, workers' messages) |
     | | `md` | seconds of drawn frames per mode `flight.cruise.parked` |
     | | `dcl` `tri` | mean draw calls / triangles (thousands) per drawn flight frame (`renderer.info.render`) |
@@ -423,6 +426,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
+    | | `cpu` | how fast the main thread is, 1–5: < 10 / 20 / 40 / 70 % of an Apple M4, else 5 (src/core/cpu-class.js; ~4 ms of fixed work behind the loading screen, once per page). Tells old iPhones from new ones: all of them call themselves "Apple GPU" |
     | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |
     | | `q` `gk` | preset, GPU timer kind `gl` (EXT_disjoint_timer_query_webgl2) / `wg` (WebGPU timestamp queries, node path) / `none` |
     | `dev` | — | once per page after loading (menu: 15 s after opening; flight: after `pl`, outside the first-30-s window; flights shorter than 35 s send none), in an idle callback |
@@ -434,14 +438,20 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `wcf` | preferred canvas format `b` bgra8unorm / `r` rgba8unorm |
     | | `wd` | desktops only: `requestDevice()` succeeded within 3 s 1 / 0 (destroyed at once) |
     | | `mt` `ct` | WebGL max texture size 4 / 8 / 16 (k), compressed formats `b` s3tc `p` bptc `r` rgtc `e` etc `a` astc `v` pvrtc |
-    | | `tq` `psc` `cbf` | EXT_disjoint_timer_query_webgl2, KHR_parallel_shader_compile, EXT_color_buffer_float (1 / 0) |
+    | | `tq` `psc` `cbf` `cc` | EXT_disjoint_timer_query_webgl2, KHR_parallel_shader_compile, EXT_color_buffer_float, EXT_clip_control (reversed z, src/core/float-depth-target.js, needs it) (1 / 0) |
     | | `hc` `dm` | hardwareConcurrency 2 / 4 / 8 / 9+, deviceMemory 2 / 4 / 8 (GB) |
     | | `net` `sd` `dl` | connection effectiveType, saveData 1, downlink `<1` / `1-10` / `10+` Mbit/s |
     | | `coi` `pso` `gk` | crossOriginIsolated 1, PressureObserver available 1 / 0, GPU timer kind |
-    | | `rb` `dz` | renderer backend `gl` WebGLRenderer (index.html) / `wg` WebGPURenderer on WebGPU / `wl` WebGPURenderer on its WebGL2 backend (node path, gpu.html); depth buffer `l` logarithmic / `r` reversed-Z / `s` standard (src/core/renderer-backend.js). On the node path the program counts (`prg` `pc` `pg` `p0`) count shader modules (vertex and fragment apart), not linked programs; with `rb=wg` there are no `ct` `tq` `psc` `cbf`, `mt` comes from the device limits, `gm` / `ub` from three's own allocation counters (not comparable with the WebGL meter) and `hg` is the sum of the frame's render-pass durations |
+    | | `rb` `dz` | renderer backend `gl` WebGLRenderer (index.html) / `wg` WebGPURenderer on WebGPU / `wl` WebGPURenderer on its WebGL2 backend (node path, gpu.html); depth buffer `l` logarithmic / `r` reversed-Z / `s` standard (src/core/renderer-backend.js). On the node path the program counts (`prg` `pc` `pg` `p0`) count shader modules (vertex and fragment apart), not linked programs; with `rb=wg` there are no `ct` `tq` `psc` `cbf` `cc`, `mt` comes from the device limits, `gm` / `ub` from three's own allocation counters (not comparable with the WebGL meter) and `hg` is the sum of the frame's render-pass durations |
 
-    Context losses are counted from `gfx` `ev=lost`. Beacon size in a real flight: hb 330–360 B, pl ≈ 110 B, dev ≈ 165 B;
-    worst case hb 731 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame
+    Context losses are counted from `gfx` `ev=lost` (also `restored` / `render`), which carries what happened in the ten seconds before
+    (src/core/loss-context.js): `wb` bits 1 page in the background or just back, 2 size or orientation, 4 quality, 8 pixel ratio;
+    `wh` seconds it was in the background (0 / 10 / 60 / 600, floor; only with bit 1); `wu` MB newly allocated on the card (0 / 10 / 50 /
+    200, floor). A `lost` with `next` = its own `q` was taken in the
+    background: the page waits for the player and comes back at the same quality (nothing is lowered; the fourth within 30 min is). `ev=back` `sec` (0 / 2 / 5 / 10 / 20 / 60 / 300, floor): the next page of the tab reached its flight that long after
+    the loss (sessionStorage `gokyuzu.loss`, a time only, removed when read); a loss without one = the player did not come back.
+    Beacon size in a real flight: hb 490 B, pl ≈ 135 B, dev ≈ 165 B;
+    worst case hb 1029 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame
     (Apple M4 Max, Chromium, an upper bound incl. the measuring wrapper; target 50 µs); the GPU side of the timer query
     and the one-off adapter / device request are not in that figure; Safari / Firefox and low-end phones unmeasured.
 - CloudFront: the `/_e` behaviour runs the CloudFront Function `gokyuzu-beacon` (204 at the edge, uncached); standard access
@@ -454,6 +464,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   "Görevler (görev modu)", "Serbest uçuş görevleri", "Sıralama tablosu", a funnel (flew → opened the panel or the menu
   tab → tried ≥ 1 → completed ≥ 1, the landing entry left out); `--hourly` prints the hour-by-hour table (Türkiye time)
   with the columns görev / ffc / tamam (people who started a mission / opened the panel / completed one).
+  "Telefon ve tablet": chip family × preset, minute of the flight, parts of the step, processor class, long frames by place, what
+  came before a graphics loss (groups of fewer than 5 people are left out). `--compare OLD NEW` (parts of two versions, e.g. commits):
+  the same figures of both builds side by side per device class · GPU family · preset, and over all of them with equal weights.
   "Platformlar": per browser / system and per system · GPU family: share of pages reaching a flight, load time p50 / p90,
   heartbeat fps against the cap, pixel ratio p50, dead pages, graphics events, own errors, and the visitors whose browser
   sends no beacon. "Uygulama içi tarayıcı": pages opened in each app's webview and the share that flew, the banner's

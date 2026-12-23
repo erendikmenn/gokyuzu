@@ -1,6 +1,7 @@
 // Navigation data for the displays: airports/runways, a shared terrain height grid sampled progressively from
 // world.getGroundHeight (EGPWS terrain + relief maps), map projection, synthetic air traffic (TCAS/radar) and a
 // fighter steerpoint route. Everything is cached and budgeted so that no display update spends > ~0.4 ms here.
+import { uploadContext } from '../core/canvas-upload.js';
 import { DEG, NM, FT, clamp, wrap360, makeCanvas, touchCanvas, font } from './core.js';
 
 // ---------------------------------------------------------------- airports & runways
@@ -192,7 +193,7 @@ export function terrainGrid(world) {
 export class TerrainAlertImage {
   constructor() {
     this.canvas = makeCanvas(GN, GN);
-    this.g = this.canvas.getContext('2d');
+    this.g = uploadContext(this.canvas);
     this.img = this.g.createImageData(GN, GN);
     this.row = GN; this.alt = -1e9; this.ver = -1; this.floor = 0; this.pending = false; this.hasContent = false;
     this.peak = 0; this.low = 0;
@@ -245,7 +246,7 @@ const RN = 512;   // relief image resolution (bilinear from the 256² grid → s
 export class ReliefImage {
   constructor(palette = 'chart') {
     this.canvas = makeCanvas(RN, RN);
-    this.g = this.canvas.getContext('2d');
+    this.g = uploadContext(this.canvas);
     this.img = this.g.createImageData(RN, RN);
     this.pal = PALETTES[palette] || PALETTES.chart;
     this.row = RN; this.ver = -1; this.hasContent = false;
@@ -481,8 +482,8 @@ export class LocalRelief {
   constructor(n = 384, palette = 'chart') {
     this.n = n; this.pal = PALETTES[palette] || PALETTES.chart;
     this.h = new Float32Array(n * n); this.w = new Uint8Array(n * n);
-    this.canvas = makeCanvas(n, n); this.g = this.canvas.getContext('2d'); this.img = this.g.createImageData(n, n);
-    this.front = makeCanvas(n, n); this.fg = this.front.getContext('2d');
+    this.canvas = makeCanvas(n, n); this.g = uploadContext(this.canvas); this.img = this.g.createImageData(n, n);
+    this.front = makeCanvas(n, n); this.fg = uploadContext(this.front);
     this.cx = 0; this.cz = 0; this.half = 0; this.cursor = -1; this.row = 0; this.shown = null; this.world = null;
   }
   _start(world, x, z, half) { this.world = world; this.cx = x; this.cz = z; this.half = half; this.cursor = 0; this.row = 0; }

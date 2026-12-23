@@ -1,6 +1,7 @@
 // W4 airports: airfield guidance signs (mandatory red/white, location black/yellow, direction yellow/black, distance
 // remaining black/white). Legends are drawn once into a canvas atlas; all signs of an airport form one merged mesh.
 import * as THREE from 'three';
+import { uploadContext } from '../core/canvas-upload.js';
 
 const STYLE = {
   mand: { bg: '#b3121c', fg: '#ffffff', border: '#111111' },
@@ -17,7 +18,7 @@ export function buildSigns(meta, ctx) {
   // --- atlas
   const H = 96, pad = 6, AW = 2048;
   const cv = document.createElement('canvas');
-  const g0 = cv.getContext('2d');
+  const g0 = uploadContext(cv);
   g0.font = `bold ${Math.round(H * 0.72)}px "Helvetica Neue", "Arial Narrow", Arial, sans-serif`;
   const entries = new Map();
   let x = 16, y = 0;
@@ -32,7 +33,7 @@ export function buildSigns(meta, ctx) {
   }
   cv.width = AW;
   cv.height = THREE.MathUtils.ceilPowerOfTwo(y + H + pad);
-  const g = cv.getContext('2d');
+  const g = uploadContext(cv);
   g.fillStyle = '#3a3b3d';
   g.fillRect(0, 0, 12, 12);
   for (const e of entries.values()) {

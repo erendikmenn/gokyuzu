@@ -192,8 +192,8 @@ export function startTelemetry({ build, renderer, quality, state, extra = {} }) 
 if (hasDom && typeof addEventListener === 'function') {
   addEventListener('error', (e) => reportError(e.message, e.filename, e.lineno));
   addEventListener('unhandledrejection', (e) => {
-    const r = e.reason, src = rejectionSource(r);
-    reportError(r && (r.message || r), src.file, src.line);
+    const src = rejectionSource(e.reason);
+    reportError(rejectionText(e.reason), src.file, src.line, 'rej');
   });
   addEventListener('pagehide', flushEarly);   // (registered before the handlers below: early events leave first)
 }
@@ -212,19 +212,24 @@ export function trackFail(phase, message, net) {
 // Dead-page marker: a page that dies while flying (e.g. iOS kills it for memory) sends nothing. The marker lives in
 // sessionStorage from `fly` until a normal `pagehide`; if the next page of this tab still finds it, the previous one died.
 // `dead` carries the dead page's build (pv) and preset (pq), this page's device class (dc) and version (v), and wd = 1
-// when the browser itself discarded the tab (Chrome's memory saver: not a crash).
+// when the browser itself discarded the tab (Chrome's memory saver: not a crash). bg = 1: it died in the background (iOS
+// closes the tabs of an app that is not in front: nobody saw a crash).
 const LIVE_KEY = 'gokyuzu.live';
 function markLive(q) {
   try { sessionStorage.setItem(LIVE_KEY, JSON.stringify({ sid, t: Date.now(), v: version, q })); } catch { /* ignore */ }
 }
+function markBehind() {
+  try { const m = JSON.parse(sessionStorage.getItem(LIVE_KEY) || 'null'); if (m && m.sid === sid) sessionStorage.setItem(LIVE_KEY, JSON.stringify({ ...m, b: document.hidden ? 1 : 0 })); } catch { /* ignore */ }
+}
 if (hasDom && typeof addEventListener === 'function') {
   addEventListener('pagehide', () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* ignore */ } });
+  document.addEventListener?.('visibilitychange', markBehind);
   try {
     const prev = JSON.parse(sessionStorage.getItem(LIVE_KEY) || 'null');
     if (prev && prev.sid && prev.sid !== sid) {
       sessionStorage.removeItem(LIVE_KEY);
       const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type || '';
-      send('dead', { prev: prev.sid, after: Math.round((Date.now() - prev.t) / 1000), nav, pv: prev.v, pq: prev.q, wd: document.wasDiscarded ? 1 : undefined });
+      send('dead', { prev: prev.sid, after: Math.round((Date.now() - prev.t) / 1000), nav, pv: prev.v, pq: prev.q, wd: document.wasDiscarded ? 1 : undefined, bg: prev.b ? 1 : undefined });
     }
   } catch { /* ignore */ }
 }
@@ -275,19 +280,31 @@ export function rejectionSource(reason) {
   const m = /([^\s(@]+):(\d+):\d+\)?\s*$/.exec(frame);
   return m ? { file: m[1], line: Number(m[2]) } : { file: '', line: 0 };
 }
+/** Pure: what an unhandled rejection says, with the error's kind in front ("AbortError: signal is aborted …"): an error
+ *  without a message left only its class name, a word nobody could look up ("Ma"). */
+export function rejectionText(reason) {
+  if (!reason || typeof reason !== 'object') return String(reason || 'unknown');
+  const name = String(reason.name || ''), text = String(reason.message || '');
+  if (!text) return `${name || 'object'} (no message)`;
+  return name && name !== 'Error' && !text.startsWith(name) ? `${name}: ${text}` : text;
+}
 /**
  * Pure: an error from a script not served by `origin` (other sites; browser extensions, chrome-extension://…, e.g. an
  * injected "200.js" throwing "reading 'M_ID'" on one Windows Chrome; in-app browsers' injected code). The game's own
- * blob: workers count as its own.
+ * blob: workers count as its own. Code an in-app browser runs inside the page carries the page's own address ("Can't
+ * find variable: gmo", the Google app on iOS); the page has no inline code, so an error there is never the game's.
  */
 export function isForeignError(message, file, origin) {
   const f = String(file || '');
-  return message === 'Script error.' || (!!f && !f.startsWith(origin) && !f.startsWith(`blob:${origin}`));
+  if (message === 'Script error.') return true;
+  if (!f || f.startsWith(`blob:${origin}`)) return false;
+  return !f.startsWith(origin) || !/\.m?js$/i.test(f.split(/[?#]/)[0]);
 }
 
-function reportError(message, file, line) {
+function reportError(message, file, line, kind) {
   if (errors++ >= 5) return;   // a broken frame loop must not flood the log
   const msg = String(message || 'unknown');
   const foreign = isForeignError(msg, file, location.origin);
-  send('err', { e: msg, f: file ? `${String(file).split('/').pop()}:${line}` : '', x: foreign ? 'foreign' : '' });
+  // (the file's name only: a page address can carry an ad click's id, e.g. ?fbclid=)
+  send('err', { e: msg, f: file ? `${String(file).split(/[?#]/)[0].split('/').pop() || 'page'}:${line}` : '', x: foreign ? 'foreign' : '', k: kind });
 }

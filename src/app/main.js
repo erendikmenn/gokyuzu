@@ -13,6 +13,7 @@ import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
+import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
@@ -52,6 +53,7 @@ import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { compileShadows } from '../core/shadow-programs.js';
+import { desktopEncoder } from '../core/gpu-bc.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 
 const params = new URLSearchParams(location.search);
@@ -99,9 +101,12 @@ const backend = rendererKind === 'webgl'
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
+if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (three reads three logs back per program, each a wait for the graphics process; warm-queue.js reports a failed link)
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? rzMod.installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
+// (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
+if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) desktopEncoder(renderer, quality).catch(() => {});
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
@@ -501,6 +506,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   setupDisplayHelp();
   setupShadows(rig.object);
   rigShadowProxies(rig);
+  simpleInnerGlass(rig);
   if (state.rig) scene.remove(state.rig.object);
   scene.add(rig.object);
   // dim flight-deck flood light (always present so the light count never changes; only lit in cockpit view)
@@ -805,6 +811,7 @@ function upgradeAircraft() {
     applyLivery(rig, state.livery);
     setupShadows(rig.object);
     rigShadowProxies(rig);
+    simpleInnerGlass(rig);
     rig.object.visible = false;   // hidden: its lights do not count yet (the stand-in's do), nothing is drawn
     rig.object.position.copy(from.object.position); rig.object.quaternion.copy(from.object.quaternion);
     scene.add(rig.object);
@@ -907,9 +914,21 @@ function compileInScene(obj) {
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
 // the player presses T. This is also needed on a stand-in's replacement rig.
 function compileAircraftViews(rig, compile) {
-  if (rig?.compileBothGlassSides && rendererKind === 'webgl' && preferDeckFirst(detectDevice()))
-    return rig.compileBothGlassSides(compile);
-  return compile();
+  const glass = rig?.innerGlass?.warm((mesh) => renderer.compileAsync(mesh, camera, scene));
+  const all = rig?.compileBothGlassSides && rendererKind === 'webgl' && preferDeckFirst(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
+  return glass ? Promise.all([all, glass]) : all;
+}
+/** The canopy from inside, on the presets with plainGlass (src/aircraft/inner-glass.js). */
+function simpleInnerGlass(rig) {
+  if (rendererKind !== 'webgl') return;
+  const sun = new THREE.Color(), light = { env: null, envIntensity: 1, sun, sunDir: null };
+  rig.innerGlass = installInnerGlass(rig, () => !!quality.plainGlass, () => {
+    const e = state.world && state.world.environment;
+    if (!e || !e.sun) return null;
+    light.env = scene.environment; light.envIntensity = scene.environmentIntensity; light.sunDir = e.lightDirection;
+    sun.copy(e.sun.color).multiplyScalar(e.sun.intensity);
+    return light;
+  });
 }
 
 // ---- pre-warm (plan #4): the first playable frame without the start-up stutter
@@ -1506,6 +1525,7 @@ function simulate(dt, t0) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
   if (up && up.compiled && up.textures && !up.textures.length && up.replayed === up.log.length) swapAircraft(up);
   const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
+  perf.lap(-1);   // (statistics: where the step's time goes, src/core/perf-telemetry.js PARTS)
   if (fv && rig && world) {
     if (!state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) {   // missions hook: held for the briefing / results
       if (!fv.crashed) {
@@ -1521,6 +1541,7 @@ function simulate(dt, t0) {
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
     }
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
+    perf.lap(0);
     // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new
     // crash-context segment, and the worker's answer to it is waited for)
     if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting, cameraRig.mode);
@@ -1574,7 +1595,9 @@ function simulate(dt, t0) {
         ck.gap = found ? 1 : Math.min(16, ck.gap * 2);
       }
     }
+    perf.lap(4);
     world.update(dt, camera);
+    perf.lap(1);
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
     lastWarnMask = warn;
@@ -1590,6 +1613,7 @@ function simulate(dt, t0) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
       displayAcc = 0;
     }
+    perf.lap(2);
     state.refuel?.update();
     hud.update(fv, { world, spawn: state.spawn, view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
@@ -1599,6 +1623,7 @@ function simulate(dt, t0) {
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
     audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    perf.lap(3);
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
 }

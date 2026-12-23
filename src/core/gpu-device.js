@@ -72,7 +72,10 @@ export function preferDeckFirst(d) {
 }
 
 /** Avoid large, synchronous texture-array allocations on the Windows D3D11 path. */
-export function smallTerrainArrays(d) {
+export function smallTerrainArrays(d) { return hardwareD3D11(d); }
+
+/** Chrome, Edge or Opera on a Windows PC with a real graphics card: WebGL runs on Direct3D 11. */
+export function hardwareD3D11(d) {
   return d.kind === 'desktop' && d.os === 'windows' && d.engine === 'blink' &&
     d.tier !== 'software' && /ANGLE.*Direct3D11/i.test(d.gpu);
 }

@@ -10,7 +10,10 @@
 // other channel, on a line of its own). BC5: 8 steps between two 8-bit ends per channel, for data that changes smoothly.
 //
 // Direct3D 11 (Windows) keeps pixel buffers in system memory and would wait for the card if they were used at once: a job
-// therefore carries a fence, and its blocks are copied when ready() says so (a frame or two later).
+// therefore carries a fence, and its blocks are copied when ready() says so (a frame or two later). A second read into the
+// same buffer waits for the first one there, so all pictures and levels of a job are drawn into one picture, block after
+// block as the buffer wants them, and read with one call (bandsOf). One call per level cost ten waits a terrain tile and
+// 1300 for the city's atlas: 1.6 s of the start on an integrated card.
 // Nothing here is trusted blindly: a test picture goes through the whole path first (selfTest); a driver that gets it
 // wrong, or one without the formats (EXT_texture_compression_bptc / _rgtc), leaves encoder.ok false and every caller on
 // its uncompressed path.
@@ -18,6 +21,11 @@ import * as THREE from 'three';
 
 const VERT = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+
+/** How often the shaders' loops run (texels of a block, rounds of mode 6 and of mode 5, channels tried on their own). A uniform, not
+ *  numbers: Direct3D's compiler writes every loop out whose length it knows, and took 1.4 to 2.1 s a program (now 0.4), three to four
+ *  while a game loads. The pictures come out the same (at a tie another card may round the other way). */
+const LOOPS = [16, 3, 2, 4];
 
 const HEAD = /* glsl */`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
@@ -31,7 +39,10 @@ uniform int uLayer;
 #endif
 uniform int uLod;
 uniform ivec4 uRect;     // the picture's part to encode, in texels of this level: x, y, width, height
-uniform int uTop;        // the first row of blocks it is drawn at
+uniform int uLine;       // blocks in a row of the drawing …
+uniform int uWide;       // … and of the picture's part
+uniform int uFirst;      // where in the drawing (counted in blocks, row by row) the part's first block is
+uniform ivec4 uN;        // LOOPS
 out uvec4 o;
 vec4 P[16];
 vec4 toBytes(vec4 c) {
@@ -41,8 +52,9 @@ vec4 toBytes(vec4 c) {
   return clamp(c, 0.0, 1.0) * 255.0;
 }
 void load() {
-  ivec2 b = (ivec2(gl_FragCoord.xy) - ivec2(0, uTop)) * 4;
-  for (int i = 0; i < 16; i++) {
+  int k = int(gl_FragCoord.y) * uLine + int(gl_FragCoord.x) - uFirst;
+  ivec2 b = ivec2(k % uWide, k / uWide) * 4;
+  for (int i = 0; i < uN.x; i++) {
     ivec2 t = uRect.xy + min(b + ivec2(i & 3, i >> 2), uRect.zw - 1);
 #ifdef LAYER
     vec4 c = toBytes(texelFetch(uL, ivec3(t, uLayer), uLod));
@@ -63,10 +75,10 @@ void load() {
 const BC5 = /* glsl */`
 uvec2 channel(int k) {
   float hi = 0.0, lo = 255.0;
-  for (int i = 0; i < 16; i++) { float v = P[i][k]; hi = max(hi, v); lo = min(lo, v); }
+  for (int i = 0; i < uN.x; i++) { float v = P[i][k]; hi = max(hi, v); lo = min(lo, v); }
   uint a = uint(hi + 0.5), b = uint(lo + 0.5);
   uvec2 w = uvec2(a | (b << 8), 0u);
-  if (a > b) for (int i = 0; i < 16; i++) {
+  if (a > b) for (int i = 0; i < uN.x; i++) {
     int s = clamp(int((float(a) - P[i][k]) * 7.0 / float(a - b) + 0.5), 0, 7);
     uint c = s == 0 ? 0u : s == 7 ? 1u : uint(s + 1);
     int at = 16 + 3 * i;
@@ -82,19 +94,19 @@ uvec4 gOut;
 // the direction the 16 colours spread along (their covariance matrix's main axis), with the channels of m only
 void line(vec4 m, out vec4 e0, out vec4 e1) {
   vec4 mean = vec4(0.0), lo = vec4(255.0), hi = vec4(0.0);
-  for (int i = 0; i < 16; i++) { mean += P[i]; lo = min(lo, P[i]); hi = max(hi, P[i]); }
+  for (int i = 0; i < uN.x; i++) { mean += P[i]; lo = min(lo, P[i]); hi = max(hi, P[i]); }
   mean = mean / 16.0 * m;
   vec4 cx = vec4(0.0), cy = vec4(0.0), cz = vec4(0.0), cw = vec4(0.0);
-  for (int i = 0; i < 16; i++) { vec4 d = P[i] * m - mean; cx += d * d.x; cy += d * d.y; cz += d * d.z; cw += d * d.w; }
+  for (int i = 0; i < uN.x; i++) { vec4 d = P[i] * m - mean; cx += d * d.x; cy += d * d.y; cz += d * d.z; cw += d * d.w; }
   // start from the widest channel's own row: never at right angles to the main axis
   vec4 var = vec4(cx.x, cy.y, cz.z, cw.w);
   float top = max(max(var.x, var.y), max(var.z, var.w));
   vec4 a = top == var.x ? cx : top == var.y ? cy : top == var.z ? cz : cw;
   if (top < 0.001) { e0 = e1 = mean; return; }
-  for (int k = 0; k < 5; k++) { a /= max(max(abs(a.x), abs(a.y)), max(abs(a.z), abs(a.w))); a = vec4(dot(cx, a), dot(cy, a), dot(cz, a), dot(cw, a)); }
+  for (int k = 0; k < uN.y + 2; k++) { a /= max(max(abs(a.x), abs(a.y)), max(abs(a.z), abs(a.w))); a = vec4(dot(cx, a), dot(cy, a), dot(cz, a), dot(cw, a)); }
   a = normalize(a);
   float t0 = 1e9, t1 = -1e9;
-  for (int i = 0; i < 16; i++) { float t = dot(P[i] * m - mean, a); t0 = min(t0, t); t1 = max(t1, t); }
+  for (int i = 0; i < uN.x; i++) { float t = dot(P[i] * m - mean, a); t0 = min(t0, t); t1 = max(t1, t); }
   e0 = clamp(mean + a * t0, 0.0, 255.0); e1 = clamp(mean + a * t1, 0.0, 255.0);
 }
 float weight4(int i) { return float((i * 64 + 7) / 15); }     // 0 4 9 13 17 21 26 30 34 38 43 47 51 55 60 64
@@ -108,10 +120,10 @@ uvec4 ends6(vec4 e, bool opaque, bool clear, out uint p) {
 }
 void mode6() {
   bool opaque = true, clear = true;
-  for (int i = 0; i < 16; i++) { if (P[i].a < 254.5) opaque = false; if (P[i].a > 0.5) clear = false; }
+  for (int i = 0; i < uN.x; i++) { if (P[i].a < 254.5) opaque = false; if (P[i].a > 0.5) clear = false; }
   vec4 e0, e1;
   line(vec4(1.0), e0, e1);
-  for (int pass = 0; pass < 3; pass++) {
+  for (int pass = 0; pass < uN.y; pass++) {
     uint p0, p1;
     uvec4 q0 = ends6(e0, opaque, clear, p0), q1 = ends6(e1, opaque, clear, p1);
     vec4 v0 = vec4(q0 * 2u + p0), v1 = vec4(q1 * 2u + p1), d = v1 - v0;
@@ -119,7 +131,7 @@ void mode6() {
     vec4 x = vec4(0.0), y = vec4(0.0);
     uint lo = 0u, hi = 0u;
     bool turn = false;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < uN.x; i++) {
       int k = clamp(int(dot(P[i] - v0, d) / dd * 15.0 + 0.5), 0, 15);
       float w = weight4(k);
       vec4 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i];
@@ -147,19 +159,19 @@ uvec3 to7(vec3 e) { return uvec3(clamp(floor(e * 127.0 / 255.0 + 0.5), 0.0, 127.
 vec4 swap(vec4 c, int rot) { return rot == 1 ? c.agbr : rot == 2 ? c.rabg : rot == 3 ? c.rgab : c; }
 // one channel (rot 0: alpha; 1, 2, 3: red, green, blue, changing places with alpha) on a line of its own, 4 steps each
 void mode5(int rot) {
-  for (int i = 0; i < 16; i++) P[i] = swap(P[i], rot);
+  for (int i = 0; i < uN.x; i++) P[i] = swap(P[i], rot);
   vec4 e0, e1;
   line(vec4(1.0, 1.0, 1.0, 0.0), e0, e1);
   float a0 = 255.0, a1 = 0.0;
-  for (int i = 0; i < 16; i++) { a0 = min(a0, P[i].a); a1 = max(a1, P[i].a); }
-  for (int pass = 0; pass < 2; pass++) {
+  for (int i = 0; i < uN.x; i++) { a0 = min(a0, P[i].a); a1 = max(a1, P[i].a); }
+  for (int pass = 0; pass < uN.z; pass++) {
     uvec3 q0 = to7(e0.rgb), q1 = to7(e1.rgb);
     vec3 v0 = vec3((q0 << 1) | (q0 >> 6)), v1 = vec3((q1 << 1) | (q1 >> 6)), d = v1 - v0;
     float b0 = floor(a0 + 0.5), b1 = floor(a1 + 0.5), dd = max(dot(d, d), 0.0001), da = b1 - b0, err = 0.0;
     vec3 s = vec3(0.0), sa = vec3(0.0), x = vec3(0.0), y = vec3(0.0);
     vec2 za = vec2(0.0);
     uint kc = 0u, ka = 0u;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < uN.x; i++) {
       int c = clamp(int(dot(P[i].rgb - v0, d) / dd * 3.0 + 0.5), 0, 3), a = abs(da) < 0.5 ? 0 : clamp(int((P[i].a - b0) / da * 3.0 + 0.5), 0, 3);
       float w = weight2(c), wa = weight2(a);
       vec3 r = floor((v0 * (64.0 - w) + v1 * w + 32.0) / 64.0) - P[i].rgb;
@@ -183,7 +195,7 @@ void mode5(int rot) {
     if (abs(det) > 0.0001) { e0.rgb = clamp((x * s.z - y * s.y) / det, 0.0, 255.0); e1.rgb = clamp((y * s.x - x * s.y) / det, 0.0, 255.0); }
     if (abs(dea) > 0.0001) { a0 = clamp((za.x * sa.z - za.y * sa.y) / dea, 0.0, 255.0); a1 = clamp((za.y * sa.x - za.x * sa.y) / dea, 0.0, 255.0); }
   }
-  for (int i = 0; i < 16; i++) P[i] = swap(P[i], rot);
+  for (int i = 0; i < uN.x; i++) P[i] = swap(P[i], rot);
 }
 void main() {
   load();
@@ -191,10 +203,10 @@ void main() {
   mode6();
   if (gErr > 24.0) {
 #ifdef TWO
-    for (int r = 0; r < 4; r++) mode5(r);
+    for (int r = 0; r < uN.w; r++) mode5(r);
 #else
     float lo = 255.0, hi = 0.0;
-    for (int i = 0; i < 16; i++) { lo = min(lo, P[i].a); hi = max(hi, P[i].a); }
+    for (int i = 0; i < uN.x; i++) { lo = min(lo, P[i].a); hi = max(hi, P[i].a); }
     if (hi - lo > 1.5) mode5(0);
 #endif
   }
@@ -215,7 +227,8 @@ const KINDS = {
 const BLOCK = 16;   // bytes, both formats
 /** The GL names (EXT_texture_compression_bptc / _rgtc; constants, so that a lost context cannot take them away). */
 export const FORMAT = { rgba: 0x8E8C, srgb: 0x8E8D, rg: 0x8DBD };
-const ROWS = 256, BAND = 65536;   // block rows drawn at once; blocks a gentle job draws in one frame (1024 x 1024 texels)
+const LINE = [256, 1024], KEEP = 128;   // blocks in a row of the drawing: of a small job (KEEP rows: one drawing, kept), of a large one …
+const ROWS = 1024, BAND = 64;           // … and the rows it has at most (16 MB), or a gentle job draws in one frame (1024 x 1024 texels)
 const side = (n, l) => Math.max(1, n >> l), blocks = (n) => Math.ceil(n / 4);
 
 /** Bytes and offsets of a mip chain of `count` equal pictures (w x h), level by level, the pictures of a level together. */
@@ -228,6 +241,28 @@ export function chainLayout(w, h, levels, count = 1) {
     at += bytes;
   }
   return { parts, bytes: at };
+}
+
+/**
+ * How a job is drawn: its blocks lie in the drawing as they do in the buffer, one after the other, `line` to a row, `rows` rows at a time.
+ * Returns [{ top, rows, draws }]: the band's first row, its rows, and rectangles [part, picture, x, y, width, height, first]
+ * (y: in the band; first: where the picture's first block would be, counted from the band's first).
+ */
+export function bandsOf(parts, count, line, rows) {
+  const last = parts[parts.length - 1], total = Math.ceil((last.at + last.bytes) / BLOCK / line), bands = [];
+  for (let top = 0; top < total; top += rows) bands.push({ top, rows: Math.min(rows, total - top), draws: [] });
+  for (const p of parts) for (let i = 0; i < count; i++) {
+    const n = p.bw * p.bh, first = p.at / BLOCK + i * n;
+    for (let at = first; at < first + n;) {
+      const x = at % line, row = Math.floor(at / line), band = bands[Math.floor(row / rows)], left = first + n - at;
+      // a part of a row, or as many whole rows as there are in this band
+      const whole = x || left < line ? 0 : Math.min(Math.floor(left / line), band.top + band.rows - row);
+      const w = whole ? line : Math.min(line - x, left), h = whole || 1;
+      band.draws.push([p, i, x, row - band.top, w, h, first - band.top * line]);
+      at += w * h;
+    }
+  }
+  return bands;
 }
 
 /** An empty compressed texture (storage only, filled by a job's copyTo): 2D, or an array with `depth` layers. */
@@ -366,7 +401,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
   const linked = (x) => {
     if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) { console.warn('[bc] shader', gl.getProgramInfoLog(x.p), gl.getShaderInfoLog(x.f)); return false; }
     gl.deleteShader(x.v); gl.deleteShader(x.f);
-    x.u = Object.fromEntries(['uA', 'uB', 'uL', 'uLayer', 'uLod', 'uRect', 'uTop'].map((n) => [n, gl.getUniformLocation(x.p, n)]));
+    x.u = Object.fromEntries(['uA', 'uB', 'uL', 'uLayer', 'uLod', 'uRect', 'uTop', 'uLine', 'uWide', 'uFirst', 'uN'].map((n) => [n, gl.getUniformLocation(x.p, n)]));
     return true;
   };
   const vao = gl.createVertexArray(), fbo = gl.createFramebuffer(), nearest = gl.createSampler();
@@ -374,14 +409,13 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
   gl.samplerParameteri(nearest, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
   // the picture the blocks are drawn into: one for the terrain tiles' size (kept), larger ones for the time of a job
-  const KEEP = 128;
   let small = null;
-  const target = (w, h) => {
-    if (w <= KEEP && h <= KEEP && small) return small;
-    const t = gl.createTexture(), sw = w <= KEEP && h <= KEEP ? KEEP : w, sh = w <= KEEP && h <= KEEP ? KEEP : h;
+  const target = (line, rows) => {
+    if (line === LINE[0] && small) return small;
+    const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, sw, sh);
-    if (sw === KEEP && sh === KEEP) small = t;
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, line, line === LINE[0] ? KEEP : rows);
+    if (line === LINE[0]) small = t;
     return t;
   };
   const pools = new Map();   // bytes → free pixel buffers (one size per kind of tile)
@@ -409,13 +443,14 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     if (!x.u && !x.broken && compiled(x)) x.broken = !linked(x);
     return !!x.u;
   }
-  /** Draws pieces of a job and reads them into its buffer: [part, picture, first block row, rows]. */
-  function draw(kind, sources, pieces, { at, base, layer, buf, rt }) {
+  /** Draws a band of a job (bandsOf) and reads it into its buffer. */
+  function draw(kind, sources, band, { at, base, layer, buf, rt, line }) {
     const prog = programs[kind];
     gl.bindVertexArray(vao);
     gl.useProgram(prog.p);
     sources.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(s.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, glTexture(s)); gl.bindSampler(i, nearest); });
     gl.uniform1i(prog.u.uA || prog.u.uL, 0);
+    gl.uniform4i(prog.u.uN, ...LOOPS);
     if (prog.u.uL) gl.uniform1i(prog.u.uLayer, layer);
     if (prog.u.uB) gl.uniform1i(prog.u.uB, 1);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -425,31 +460,26 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     for (const p of [gl.PACK_ROW_LENGTH, gl.PACK_SKIP_ROWS, gl.PACK_SKIP_PIXELS]) gl.pixelStorei(p, 0);
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.uniform1i(prog.u.uLine, line);
     let level = -1;
-    for (const [p, i, row, rows] of pieces) {
-      if (level !== p.level) gl.uniform1i(prog.u.uLod, base + (level = p.level));
-      gl.viewport(0, 0, p.bw, rows);
-      gl.uniform1i(prog.u.uTop, -row);
+    for (const [p, i, x, y, w, h, first] of band.draws) {
+      if (level !== p.level) { gl.uniform1i(prog.u.uLod, base + (level = p.level)); gl.uniform1i(prog.u.uWide, p.bw); }
+      gl.viewport(x, y, w, h);
+      gl.uniform1i(prog.u.uFirst, first);
       gl.uniform4i(prog.u.uRect, at[i][0] >> p.level, at[i][1] >> p.level, p.w, p.h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.readPixels(0, 0, p.bw, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, p.at + (i * p.bh + row) * p.bw * BLOCK);
     }
+    gl.readPixels(0, 0, line, band.rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, band.top * line * BLOCK);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     sources.forEach((s, i) => gl.bindSampler(i, null));
     renderer.resetState();
   }
   function start(kind, sources, { w, h, levels, at = [[0, 0]], base = 0, layer = 0, gentle = false }) {
-    const { parts, bytes } = chainLayout(w, h, levels, at.length);
-    const bands = [[]];
-    let size = 0;
-    for (const p of parts) for (let i = 0; i < at.length; i++) for (let row = 0; row < p.bh; row += ROWS) {
-      const rows = Math.min(ROWS, p.bh - row);
-      if (gentle && size && size + p.bw * rows > BAND) { bands.push([]); size = 0; }
-      bands[bands.length - 1].push([p, i, row, rows]);
-      size += p.bw * rows;
-    }
-    const how = { at, base, layer, buf: buffer(bytes), rt: target(parts[0].bw, Math.min(ROWS, parts[0].bh)) }, { buf } = how;
+    const { parts, bytes: used } = chainLayout(w, h, levels, at.length), line = LINE[used > LINE[0] * KEEP * BLOCK ? 1 : 0];
+    const bands = bandsOf(parts, at.length, line, gentle && line === LINE[1] ? BAND : ROWS);
+    const bytes = Math.ceil(used / BLOCK / line) * line * BLOCK;   // (whole rows are read)
+    const how = { at, base, layer, line, buf: buffer(bytes), rt: target(line, bands[0].rows) }, { buf } = how;
     let fence = null, open = true;
     const next = () => {
       if (!open) return;

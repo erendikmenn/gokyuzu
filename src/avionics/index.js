@@ -9,6 +9,7 @@
 // (cockpit view, in the frustum); for HUDs also pass { eye: rig.eye.pilot, root: rig.object } for a conformal
 // calibration from the real combiner geometry. The NF-5 HUD also accepts the camera's live body-frame eyeOffset in metres.
 // display.enabled = false also suspends redraws.
+import { uploadContext } from '../core/canvas-upload.js';
 import * as THREE from 'three';
 import { createFlightState, readFlight, makeCanvas, Layer, CanvasRecorder, fontVersion, loadAvionicsFonts, font, text } from './core.js';
 import { navData } from './nav.js';
@@ -110,7 +111,7 @@ function createCore(type, def, w, h, opts, shareable) {
   loadAvionicsFonts();
   const canvas = makeCanvas(w, h);
   const transparent = !!def.transparent;
-  const g0 = canvas.getContext('2d', { alpha: transparent });
+  const g0 = uploadContext(canvas, { alpha: transparent });
   // drawing goes through a recorder: a frame that provably repeats the previous one is not uploaded again (core.js)
   const rec = new CanvasRecorder(g0), g = rec.ctx;
   const texture = new THREE.CanvasTexture(canvas);

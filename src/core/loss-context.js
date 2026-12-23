@@ -1,0 +1,68 @@
+// What happened in the ten seconds before the browser took the page's graphics context away, and whether the flight came
+// back (telemetry `gfx` ev=lost / ev=back, CONTRACTS-SF.md §11; src/core/gpu-guard.js feeds it). Coarse values only.
+const WINDOW_MS = 10000, SLOT_MS = 2000, SLOTS = WINDOW_MS / SLOT_MS;
+/** Bits of `wb`: the page was in the background, its size or orientation changed, the quality, the pixel ratio. */
+export const LOSS_BITS = { hidden: 1, size: 2, quality: 4, pixels: 8 };
+const KINDS = Object.keys(LOSS_BITS);
+const floorOf = (v, steps) => { let r = 0; for (const s of steps) if (v >= s) r = s; return r; };
+export const bucketUpload = (mb) => floorOf(mb, [10, 50, 200]);        // MB: 0, 10+, 50+, 200+
+export const bucketHidden = (s) => floorOf(s, [10, 60, 600]);         // s
+export const bucketBack = (s) => floorOf(s, [2, 5, 10, 20, 60, 300]);  // s
+
+export function createLossContext(now = () => performance.now()) {
+  const at = { hidden: -Infinity, size: -Infinity, quality: -Infinity, pixels: -Infinity };
+  // (numbers of every refresh in a typed array: no allocation)
+  const D = new Float64Array(SLOTS + 2), ALLOC = SLOTS, SLOT = SLOTS + 1;
+  D[ALLOC] = -1;
+  let hiddenSince = -1, hiddenFor = 0;
+  let width = 0, height = 0, ratio = 0, quality = '';
+  function turn() {   // the slots of the ring that have passed since the last call start empty
+    const s = Math.floor(now() / SLOT_MS);
+    if (s - D[SLOT] >= SLOTS) D.fill(0, 0, SLOTS); else for (let k = D[SLOT] + 1; k <= s; k++) D[k % SLOTS] = 0;
+    D[SLOT] = s;
+    return s % SLOTS;
+  }
+  return {
+    note(kind) { at[kind] = now(); },
+    visibility(hidden) {
+      if (hidden) { if (hiddenSince < 0) hiddenSince = now(); } else if (hiddenSince >= 0) { hiddenFor = (now() - hiddenSince) / 1000; hiddenSince = -1; at.hidden = now(); }
+    },
+    /** The page is in the background, or came back less than ten seconds ago. */
+    behind() { return hiddenSince >= 0 || now() - at.hidden < WINDOW_MS; },
+    /** Every refresh: bytes held on the card, size of the drawing buffer, pixel ratio, preset. */
+    frame(bytes, w, h, pr, q) {
+      const k = turn();
+      if (D[ALLOC] >= 0 && bytes > D[ALLOC]) D[k] += bytes - D[ALLOC];
+      D[ALLOC] = bytes;
+      if (width && pr !== ratio) at.pixels = now(); else if (width && (w !== width || h !== height)) at.size = now();
+      if (quality && q !== quality) at.quality = now();
+      width = w; height = h; ratio = pr; quality = q;
+    },
+    /** Fields of the `lost` beacon: wb bits, wh seconds in the background, wu MB newly put on the card. */
+    fields() {
+      const t = now(), behind = hiddenSince >= 0;
+      let bits = 0;
+      for (const k of KINDS) if (t - at[k] < WINDOW_MS || (k === 'hidden' && behind)) bits |= LOSS_BITS[k];
+      turn();
+      let up = 0;
+      for (let k = 0; k < SLOTS; k++) up += D[k];
+      return { wb: bits, wh: bits & LOSS_BITS.hidden ? bucketHidden(behind ? (t - hiddenSince) / 1000 : hiddenFor) : undefined, wu: bucketUpload(up / 1048576) };
+    },
+  };
+}
+
+// the loss is written down for the page that the guard loads next in the same tab
+const KEY = 'gokyuzu.loss', FORGET_MS = 30 * 60000;
+// (sessionStorage is read inside the try: with site data blocked the getter itself throws, and as a default parameter
+// that stopped the whole game before its first line)
+export function rememberLoss(store = null, date = Date.now()) { try { (store || sessionStorage).setItem(KEY, String(date)); } catch { /* storage blocked */ } }
+/** Seconds since the loss this page recovers from, once; -1 when there was none. */
+export function recoveredAfter(store = null, date = Date.now()) {
+  try {
+    store = store || sessionStorage;
+    const t = Number(store.getItem(KEY));
+    if (!t) return -1;
+    store.removeItem(KEY);
+    return date >= t && date - t < FORGET_MS ? (date - t) / 1000 : -1;
+  } catch { return -1; }
+}

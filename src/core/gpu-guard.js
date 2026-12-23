@@ -8,7 +8,9 @@
 // the HUD, sound and flight kept running. Restoring in place is not reliable with streamed, CPU-freed content, so:
 //   1. context lost (or rendering keeps throwing) → halt, save the flight, short Turkish notice, reload one quality
 //      step lower with ?resume=1 into the same flight (src/core/gpu-resume.js); never loops (3 failures in 30 min or
-//      nothing left to lower → the notice offers buttons instead of reloading)
+//      nothing left to lower → the notice offers buttons instead of reloading). A context taken while the page is in
+//      the background is not a memory failure of this preset (Safari does it when the player switches apps or locks the
+//      screen: WebKit bugs 261331, 262628, 263103): the same quality comes back, once the player does
 //   2. budget monitor: exact WebGL allocations (src/core/gpu-meter.js) above the preset / device budget for a few
 //      seconds → step the quality down live before the browser has to kill the context
 //   3. texture policy (src/core/gpu-textures.js): downscale oversized GLB textures, drop decoded CPU copies after upload
@@ -19,16 +21,18 @@ import { saveSnapshot, markSnapshotClosed, markSnapshotAlive } from './gpu-resum
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
+import { createLossContext, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
 
 const LOSS_KEY = 'gokyuzu.gpuLosses';
+const BEHIND_KEY = 'gokyuzu.gpuBehind';   // losses in the background, counted apart
 const LOSS_WINDOW = 30 * 60 * 1000;
 const MAX_LOSSES = 3;
 const SAFE_PR = 0.75;       // last resort below 'low': pixel ratio
 
-function losses() { try { return (JSON.parse(sessionStorage.getItem(LOSS_KEY) || '[]') || []).filter((t) => Date.now() - t < LOSS_WINDOW); } catch { return []; } }
+function losses(key = LOSS_KEY) { try { return (JSON.parse(sessionStorage.getItem(key) || '[]') || []).filter((t) => Date.now() - t < LOSS_WINDOW); } catch { return []; } }
 /** Count a graphics failure of this tab (also used by main.js for a tab that died mid-flight); returns the count in 30 min. */
 export function noteGpuFailure() { return addLoss(); }
-function addLoss() { const l = losses(); l.push(Date.now()); try { sessionStorage.setItem(LOSS_KEY, JSON.stringify(l)); } catch { /* ignore */ } return l.length; }
+function addLoss(key = LOSS_KEY) { const l = losses(key); l.push(Date.now()); try { sessionStorage.setItem(key, JSON.stringify(l)); } catch { /* ignore */ } return l.length; }
 
 export function shortGpuName(renderer, backend = null) {
   try { return gpuLabel(rendererString(backend ? backend.gl() : renderer.getContext())) || gpuLabel(detectDevice().gpu); } catch { return gpuLabel(detectDevice().gpu); }
@@ -133,6 +137,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
   let acc = 0, snapAcc = 0, sweepAcc = 6, overFor = 0, lastStep = -1e9, budgetReported = false, lastMb = 0, fallingAt = -1e9;
   const budgetOn = new URLSearchParams(location.search).get('gpubudget') !== '0';   // ?gpubudget=0: measure without the monitor
 
+  const before = createLossContext();   // the ten seconds before a loss (telemetry `gfx` wb / wh / wu)
+  let backAfter = recoveredAfter();     // seconds from the loss this page recovers from to its start (-1: none)
   let atLoss = null;   // what was resident when the context was lost (the meter restarts at zero then)
   const lost = () => { atLoss = meter.snapshot(); meter.reset(); };
   function memory() {
@@ -179,12 +185,38 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     return `${location.pathname}?${q}`;
   }
 
+  /**
+   * The context went while the page was in the background: reload into the same flight at the same quality, when the
+   * player is back (a page loading out of sight would have its new context taken too). Nothing is lowered or remembered.
+   * Until then the flight stays the kind a discarded tab resumes (src/core/gpu-resume.js: alive and hidden).
+   */
+  function comeBack(q, detail) {
+    const flying = !!(state.flight && state.readyAt);
+    if (flying) saveSnapshot(state, { hidden: true });
+    console.warn(`[gpu] lost in the background${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
+    report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, ...before.fields() });
+    rememberLoss();
+    showGpuNotice(flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
+    const back = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', back);
+      setTimeout(() => {
+        if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' });   // (its time is now: the resume takes ten minutes, the player may have been away longer)
+        report('reload', { next: q.id });
+        location.replace(reloadUrl(q.id, new URLSearchParams(location.search).get('pr')));
+      }, 700);
+    };
+    document.addEventListener('visibilitychange', back);
+    back();
+  }
+
   /** Graphics failure: save the flight and reload one step lower (or offer buttons when that cannot help). */
   function fail(reason, detail = '') {
     if (failing) return;
     failing = true;
     try { onHalt(); } catch (e) { console.error(e); }
     const q = getQuality() || QUALITY.high;
+    if (reason === 'lost' && before.behind() && addLoss(BEHIND_KEY) <= MAX_LOSSES) { comeBack(q, detail); return; }
     const n = addLoss();
     const pr = renderer.getPixelRatio();
     let nextQ = lowerQuality(q.id), nextPr = null;
@@ -192,7 +224,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     const canRetry = n < MAX_LOSSES && (q.id !== 'low' || nextPr);
     const snap = state.flight && state.readyAt ? saveSnapshot(state, { alive: false, reason: 'gpu' }) : null;
     console.warn(`[gpu] ${reason}${detail ? ': ' + detail : ''} → ${canRetry ? `reload at ${nextQ}${nextPr ? ' pr ' + nextPr : ''}` : 'giving up'} (failure ${n} in 30 min)`);
-    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0 });
+    report(reason, { fails: n, next: canRetry ? nextQ : '', e: String(detail).slice(0, 80), snap: snap ? 1 : 0, ...before.fields() });
+    rememberLoss();
     // mobile hook (docs/errors/audit.md #2): inside the X / Instagram webview a reload fails the same way — the caller
     // offers the real browser instead (src/ui/touch-gate.js) and keeps the reload as the small "Yeniden dene"
     if (onInAppFailure && onInAppFailure(() => { report('reload', { next: nextQ }); location.replace(reloadUrl(nextQ, nextPr)); })) return;
@@ -230,7 +263,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
   addEventListener('pagehide', () => { closing = true; if (!failing) markSnapshotClosed(); });
   addEventListener('pageshow', (e) => { if (e.persisted) { closing = false; markSnapshotAlive(); } });
   // a flight left in a background tab may be discarded by the browser: keep it resumable for longer
-  document.addEventListener('visibilitychange', () => { if (!failing && !closing && state.flight && state.readyAt) saveSnapshot(state, { hidden: document.hidden }); });
+  document.addEventListener('visibilitychange', () => { before.visibility(document.hidden); if (!failing && !closing && state.flight && state.readyAt) saveSnapshot(state, { hidden: document.hidden }); });
 
   return {
     meter, textures,
@@ -242,6 +275,8 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     /** Per frame (cheap): texture releases, budget monitor, periodic flight snapshot. */
     tick(dt) {
       if (failing) return;
+      before.frame(meter.stats.textures + meter.stats.buffers, canvas.width, canvas.height, renderer.getPixelRatio(), (getQuality() || {}).id);
+      if (backAfter >= 0 && state.readyAt) { report('back', { sec: bucketBack(backAfter + (performance.now() - t0) / 1000) }); backAfter = -1; }
       acc += dt; snapAcc += dt;
       if (snapAcc >= 5) { snapAcc = 0; if (!closing && state.flight && state.readyAt && !state.paused) saveSnapshot(state); }
       if (acc < 2) return;
