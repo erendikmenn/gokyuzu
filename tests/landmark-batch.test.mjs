@@ -38,7 +38,8 @@ const b = root.children[0];
 const heights = (h) => { const r = b.getGeometryRangeAt(h.geo), P = b.geometry.attributes.position; return Array.from({ length: r.vertexCount }, (_, i) => P.getY(r.vertexStart + i)); };
 const check = () => meshes.forEach(({ m, group, was }) => {
   const own = !!m.geometry.attributes._anchor, h = batch.handle(m), P = own ? m.geometry.attributes.position : new THREE.BufferAttribute(was.P, 3), r = b.getGeometryRangeAt(h.geo);
-  assert.deepEqual(Object.keys(m.geometry.attributes).sort(), own ? ['_anchor', 'position'] : ['position'], 'the mesh keeps only what follows the terrain'); assert.ok(own || !m.geometry.attributes.position.count);
+  assert.deepEqual(Object.keys(m.geometry.attributes).sort(), own ? ['_anchor', 'normal', 'position'] : ['normal', 'position'], 'the mesh keeps only what follows the terrain'); assert.ok(own || !m.geometry.attributes.position.count);
+  assert.equal(m.geometry.attributes.normal.count, 0, 'no normals of its own, but the attribute: without it three links the shared material flat-shaded, for the near buildings too');
   assert.equal(m.visible, false, 'never drawn twice');
   assert.equal(r.vertexCount, P.count);
   assert.deepEqual(heights(h), Array.from({ length: P.count }, (_, i) => P.getY(i)));

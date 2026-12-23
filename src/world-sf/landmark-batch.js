@@ -47,6 +47,8 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
   function drop({ geometry: g }) {
     for (const n of Object.keys(g.attributes)) if (!(g.attributes._anchor && (n === 'position' || n === '_anchor'))) g.deleteAttribute(n);
     if (!g.attributes.position) g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+    // (empty, but there: three links the program for a mesh without normals with flat shading, and every mesh that shares the material gets that one)
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setIndex(null);
   }
   function batchFor(side, nV, nI, at = _at.set(0, 0, 0)) {
