@@ -14,7 +14,7 @@ const pct = (v) => `%${Math.round(v * 100)}`;
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim } : water through the snorkel, in a low hover */
 class Fill extends Objective {
   constructor(def, env) { super({ ty: 5, open: true, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
-  zero() { this.t = 0; this.shown = -1; }
+  zero() { this.t = 0; this.shown = -1; this.high = 0; }
   start() { super.start(); this.zero(); this.progress = `0 / ${litres(TANK.litres)} L`; }
   update(s) {
     const R = this.env.sys && this.env.sys.rescue, k = R && R.tank;
@@ -22,6 +22,8 @@ class Fill extends Objective {
     R.current = this;
     if (R.controlled) { this.done(0); return; }
     const c = hoverCheck(this.def, s), wet = c.ok && R.overWater;
+    // (he waits over the water with the hose in the air: said after four seconds, then every fifteen)
+    if (c.hi && !c.far && !c.fast && s.vs > -0.4) { if ((this.high += s.dt) > 4) { this.high = -11; this.say('Alçal: hortum suya değmiyor'); } } else if (!c.hi) this.high = 0;
     k.fill(s.dt, wet);
     R.pumping = wet ? k.pump : 0;
     if (c.h < this.def.r * 2) this.t += s.dt;
@@ -56,7 +58,7 @@ class Drop extends Objective {
     this.parts = [[this.byHand ? 'Atış (sen bıraktın)' : 'Atış', `${pct(this.hit)} söndü`, pts]];
     if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `toplam ${pct(Math.max(0, 1 - left))}`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); R.play('job-done'); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
     if (this.def.last) { this.fail(left > 1 ? 'Yangın büyüdü, ekipler devralıyor' : `Kalan ateş ${pct(left)}: yer ekipleri devralıyor`); return; }
-    this.say(this.hit > 0.12 ? `Güzel atış! Kalan ateş ${pct(left)}: su al` : 'Su ateşi ıskaladı: yeniden su al');
+    this.say(this.hit > 0.12 ? `Güzel atış! Kalan ateş ${pct(left)}: su al` : this.hit > 0.03 ? `Kalan ateş ${pct(left)}: yeniden su al` : 'Su ateşi ıskaladı: yeniden su al');
     this.done(pts);
   }
 }

@@ -23,7 +23,7 @@ const inbound = (p, hdg, d, alt, kt) => { const s = back(p, hdg, d); return { x:
 export const MISSIONS = [
   {
     id: 'tr-orman-yangini', title: 'Muğla\'da orman yangını', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak askıda su alma, hat boyunca atış',
-    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Depoda 2.500 litre su var. Halkalardan alçak geç, suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, hortum depoyu yeniden doldursun.',
+    brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, depodaki 2.500 litre suyu alev hattı boyunca bırak. Sonra denizin üstünde alçakta asılı kal, hortum depoyu doldursun.',
     goal: 'Üç atışta yangını kontrol altına al.',
     params: { windKt: 8, windFromDeg: 205 },
     build: (p) => {
@@ -75,7 +75,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
-    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Burada havanın yoğunluğu deniz kıyısındakinin yaklaşık yüzde 70\'i: motor daha az güç verir, helikopter geç tepki verir. Erken yavaşla, üstünde asılı kal, sonra Tekir Yaylası\'na in.',
+    brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal; sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
     build: (p) => {

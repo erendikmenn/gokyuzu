@@ -128,6 +128,19 @@ const NOISE = {
   'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-kaza-kirim': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
 };
 
+// ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
+for (const [id, what] of [['tr-orman-yangini', 'the tank empty'], ['tr-ege-arama', 'one aboard']]) {
+  if (only && only !== id) continue;
+  let start = 0, before = 0;
+  const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
+    const R = rt.systems.rescue; if (!start) start = f.mass;
+    if (t > 1 && !before) { if (R.tank && R.tank.litres > 0) R.drop(); else { if (!R.tank) R.take(1); before = -1; } }
+    if (before) { before = f.mass; inp.pitch = -1; inp.throttle = 0; }
+  } });
+  const base = buildMission(id).rescue.base; r.rt.update(0); const after = r.f.mass; r.rt.resetFlight(); const again = r.f.mass, R = r.rt.systems.rescue;
+  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg`);
+}
+
 // ---- the flights
 for (const id of IDS) {
   if (only && only !== id) continue;
@@ -136,6 +149,8 @@ for (const id of IDS) {
   const ear = ears(), hands = heliPilot(world, { self: id === 'tr-orman-yangini' });
   const good = await flyMission(id, { world, pilot(f, inp, rt, t) { ear.watch(f, rt, t); hands(f, inp, rt, t); }, assist: true, secs: 700, watch: pic && pic.watch });
   check(`${id}: a good pilot`, good.result.ok && good.result.stars >= 2 && good.result.time < 400 && m.limit > good.result.time * 1.3, brief(good));
+  const bare = await flyMission(id, { world, pilot: heliPilot(world, { self: id === 'tr-orman-yangini' }), assist: false, secs: 700 });
+  check(`${id}: the same pilot without the assisted flight`, bare.result.ok && bare.result.stars >= 2, brief(bare));
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
     check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin`);
