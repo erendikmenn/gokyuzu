@@ -27,6 +27,8 @@ export function createLossContext(now = () => performance.now()) {
     visibility(hidden) {
       if (hidden) { if (hiddenSince < 0) hiddenSince = now(); } else if (hiddenSince >= 0) { hiddenFor = (now() - hiddenSince) / 1000; hiddenSince = -1; at.hidden = now(); }
     },
+    /** The page is in the background, or came back less than ten seconds ago. */
+    behind() { return hiddenSince >= 0 || now() - at.hidden < WINDOW_MS; },
     /** Every refresh: bytes held on the card, size of the drawing buffer, pixel ratio, preset. */
     frame(bytes, w, h, pr, q) {
       const k = turn();
