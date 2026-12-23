@@ -17,8 +17,10 @@ export function addSystems(P) {
     for (const u of foes) { const q = rel(u.craft), k = q.r + q.off * 40 + (o.def.type === 'guard' && C.ward ? Math.hypot(u.craft.pos.x - C.ward.unit.craft.pos.x, u.craft.pos.z - C.ward.unit.craft.pos.z) * 0.4 : 0); if (k < k0) { k0 = k; best = u; } }
     F.tgt = best; const c = best.craft, q = rel(c);
     F.back = me.held > 0.8 && me.holder ? F.back + dt : 0;
-    const area = enc.area, far = area ? Math.hypot(w.x - area.x, w.z - area.z) : 0;
-    if (area && far > area.r - 1500 && q.off > 40) { wing(w, { hdg: T.bearing(w.x, w.z, area.x, area.z), alt: clamp(w.y, 2500, 6500), kt: 360, low: 600, bank: 70 }, dt); return; }
+    // the edge of the area: "geri dön" is obeyed, by a beginner a little later
+    const area = enc.area, room = area ? area.r - Math.hypot(w.x - area.x, w.z - area.z) : 1e9; F.in ||= room > 0;
+    F.out = F.in && room < 0 ? (F.out || 0) + dt : 0; if (F.out > (skill.soft < 1 ? 3 : 1.5)) F.home = true; if (room > 2500) F.home = false;
+    if (F.home || (F.in && room < 1500 && q.off > 40)) { wing(w, { hdg: T.bearing(w.x, w.z, area.x, area.z), alt: clamp(w.y, 2500, 6500), kt: 360, low: 600, bank: 70 }, dt); return; }
     if (F.back > F.looks) { chase(w, me.holder.craft.pos, { g: F.g, kt: 420, low: 900, noAb: false, noBrake: true }, dt); return; }   // somebody behind: into him
     // where to point: ahead of him from afar, at him in the turn, a little behind him close by
     const lead = q.r > 4000 ? clamp(q.r / (V + 80), 0, 14) : q.r > 1200 ? 0.6 : -0.35, p = { x: c.pos.x + c.vel.x * lead, y: c.pos.y + c.vel.y * lead, z: c.pos.z + c.vel.z * lead };
