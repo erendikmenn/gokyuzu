@@ -582,6 +582,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       return !id ? '' : liveryLists.get(a.id) === null || liveriesOf(a).some((l) => l.id === id) ? id : '';
     };
     let closed = false, hintBox = null;
+    let wanted = '', flyThen = false;   // the map on its way, and that "Uç" waits for it
 
     const root = el('div', touch ? 'gkm gkm-touch' : 'gkm', container);
     root.setAttribute('lang', 'tr');
@@ -736,7 +737,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       seg.addEventListener('keydown', (e) => {   // radio-group arrows (the menu's own arrow keys stay outside the group)
         if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
         e.preventDefault(); e.stopPropagation();
-        const i = maps.list.findIndex((m) => m.id === mapId);
+        const i = maps.list.findIndex((m) => m.id === (wanted || mapId));
         const j = (i + (/Right|Down/.test(e.key) ? 1 : -1) + maps.list.length) % maps.list.length;
         seg.children[j].tabIndex = 0;
         seg.children[j].focus();
@@ -1135,16 +1136,19 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function persist() { storageSet(storeKey(), { aircraftId: currentAircraft() && currentAircraft().id, spawnId, spawnManual, destination: destination || undefined }); }
     // ---------- map choice ----------
     function refreshMaps() {
-      if (seg) maps.list.forEach((m, i) => { const b = seg.children[i]; b.setAttribute('aria-checked', String(m.id === mapId)); b.tabIndex = m.id === mapId ? 0 : -1; });
+      if (seg) maps.list.forEach((m, i) => { const b = seg.children[i]; b.setAttribute('aria-checked', String(m.id === (wanted || mapId))); b.tabIndex = m.id === (wanted || mapId) ? 0 : -1; });
     }
     let switching = 0;
     function switchMap(id) {
-      if (closed || id === mapId || !maps) return;
+      if (closed || !maps || id === (wanted || mapId)) return;
       const n = ++switching;
+      wanted = id === mapId ? '' : id; flyThen = false;
+      refreshMaps();
+      if (!wanted) return;
       maps.load(id).then((d) => {
         if (closed || n !== switching) return;
         persist();
-        mapId = id; mapInfo = maps.list.find((m) => m.id === id); spawns = d.spawns;
+        wanted = ''; mapId = id; mapInfo = maps.list.find((m) => m.id === id); spawns = d.spawns;
         rememberMap(id);
         initSpawn(storageGet(storeKey()) || {});
         sub.textContent = mapInfo.title;
@@ -1156,7 +1160,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         refreshTod(); refreshMaps(); refresh();
         requestAnimationFrame(() => showSpawn(false));
         mountMissionsFor(id);
-      }).catch((e) => console.warn('[menu] map', id, e));
+        if (flyThen) fly();
+      }).catch((e) => { console.warn('[menu] map', id, e); if (n === switching && !closed) { wanted = ''; flyThen = false; refreshMaps(); sub.textContent = 'Harita yüklenemedi, sayfayı yenile'; } });
     }
     refreshMaps();
 
@@ -1164,6 +1169,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;
       const a = currentAircraft();
       if (!a) return;
+      if (wanted) { flyThen = true; if (touch) enterFullscreen(); return; }
       closed = true;
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
