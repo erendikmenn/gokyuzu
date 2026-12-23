@@ -781,6 +781,7 @@ export function createNavMap({ hud, route }) {
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.isPrimary) pointers.clear();   // (the first finger down: whatever is still listed never said that it had gone)
     if (pointers.size > 1) return;   // (a third finger or the palm while two of them zoom)
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone (iOS cancel) or synthetic: keep going without capture */ }
     const [px, py] = localXY(e);

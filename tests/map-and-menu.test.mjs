@@ -117,19 +117,20 @@ if (part === 'menu') {   // ---- a map chosen in the menu: marked at once, "Uç"
     const seg = box.querySelector('.gkm-maps'), out = [];
     for (const a of steps) {
       if (typeof a === 'number') await sleep(a);
-      else if (a === 'Uç') box.querySelectorAll('button').find((b) => /^Uç/.test(b.textContent.trim())).click();
+      else if (a === 'Uç') box.querySelector('.gkm-fly').click();
       else seg.children.find((b) => b.textContent === a).onclick();
       await sleep(5);
       out.push(choice ? `flies ${choice.map}` : seg.children.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.textContent).join());
     }
-    return { out, sub: box.querySelector('.gkm-sub').textContent };
+    return { out, sub: box.querySelector('.gkm-sub').textContent, fly: box.querySelector('.gkm-fly-t').textContent };
   };
   const slow = () => new Promise((r) => later(r, 250, data())), lost = () => new Promise((_, r) => later(r, 250, new TypeError('Failed to fetch dynamically imported module')));
   assert.deepEqual((await run(slow, 'İstanbul', 400, 'Uç')).out, ['İstanbul', 'İstanbul', 'flies ist'], 'marked at once');
   assert.deepEqual((await run(slow, 'İstanbul', 'Uç', 400)).out, ['İstanbul', 'İstanbul', 'flies ist'], '"Uç" waits for the map');
   assert.deepEqual((await run(slow, 'İstanbul', 'San Francisco', 400, 'Uç')).out, ['İstanbul', 'San Francisco', 'San Francisco', 'flies sf'], 'back to the first map while the other is on its way');
   assert.deepEqual((await run(slow, 'İstanbul', 'Uç', 'San Francisco', 400)).out, ['İstanbul', 'İstanbul', 'San Francisco', 'San Francisco'], 'and "Uç" is off again');
-  const f = await run(lost, 'İstanbul', 'Uç', 400);
+  assert.equal((await run(slow, 'İstanbul', 'Uç')).fly, 'Harita geliyor', 'the button says what it waits for'); assert.equal((await run(slow, 'İstanbul', 'Uç', 'San Francisco')).fly, 'Uç');
+  const f = await run(lost, 'İstanbul', 'Uç', 400); assert.equal(f.fly, 'Harita gelmedi', 'said on a narrow phone too, where the line under the name is not there');
   assert.deepEqual(f.out, ['İstanbul', 'İstanbul', 'San Francisco'], 'a map that cannot be had'); assert.match(f.sub, /yüklenemedi/);
   assert.deepEqual((await run(lost, 'İstanbul', 400, 'Uç')).out.at(-1), 'flies sf');
   done('chosen, waited for, taken back, not to be had');
@@ -138,7 +139,7 @@ if (part === 'finger') {   // ---- a third finger or the palm while two of them 
   page({ coarse: true });
   const f = airliner(), make = async () => {
     const { route, nav } = await bigMap(f); nav.update(1 / 60, f, sea); nav.open('key');
-    const cv = nav.element.querySelector('.gkn-map canvas'), p = (type, id, x, y) => cv.dispatchEvent(new Ev(`pointer${type}`, { pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y }));
+    const cv = nav.element.querySelector('.gkn-map canvas'), p = (type, id, x, y, isPrimary = false) => cv.dispatchEvent(new Ev(`pointer${type}`, { pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y, isPrimary }));
     return { p, n: () => route.waypoints.length, scale: () => (nav.project(1000, 0).x - nav.project(0, 0).x) / 1000 };
   };
   { const { p, n, scale } = await make();
@@ -148,5 +149,7 @@ if (part === 'finger') {   // ---- a third finger or the palm while two of them 
     p('down', 1, 400, 300); p('down', 2, 600, 300); p('move', 2, 604, 300); const a = scale();
     p('down', 3, 1100, 650); p('up', 1, 400, 300); p('move', 2, 604, 301); assert.ok(Math.abs(scale() / a - 1) < 0.05, `the scale jumped ${(scale() / a).toFixed(2)} times`);
     p('up', 2, 604, 301); p('up', 3, 1100, 650); p('down', 4, 500, 400); p('up', 4, 500, 400); assert.equal(n(), 1, 'the next tap is one again'); }
+  { const { p, n } = await make(); p('down', 1, 400, 300); p('down', 2, 600, 300);   // (neither said that it was gone)
+    p('down', 5, 500, 400, true); p('up', 5, 500, 400, true); assert.equal(n(), 1, 'after two touches whose end was never told a tap is a tap again'); }
   done('no waypoint and no jump from a third finger');
 }

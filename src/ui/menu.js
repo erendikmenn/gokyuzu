@@ -925,7 +925,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const flyWrap = el('div', 'gkm-fly-wrap', side);
     const flyBtn = el('button', 'gkm-fly', flyWrap);
     flyBtn.type = 'button';
-    el('span', 'gkm-fly-t', flyBtn, 'Uç');
+    const flyText = el('span', 'gkm-fly-t', flyBtn, 'Uç');
     const fk = el('span', 'gkm-fly-k', flyBtn);
     el('kbd', null, fk, 'Enter');
     fk.insertAdjacentHTML('beforeend', ARROW_ICON);
@@ -1142,7 +1142,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function switchMap(id) {
       if (closed || !maps || id === (wanted || mapId)) return;
       const n = ++switching;
-      wanted = id === mapId ? '' : id; flyThen = false;
+      wanted = id === mapId ? '' : id; flyThen = false; flyText.textContent = 'Uç';
       refreshMaps();
       if (!wanted) return;
       maps.load(id).then((d) => {
@@ -1161,7 +1161,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         requestAnimationFrame(() => showSpawn(false));
         mountMissionsFor(id);
         if (flyThen) fly();
-      }).catch((e) => { console.warn('[menu] map', id, e); if (n === switching && !closed) { wanted = ''; flyThen = false; refreshMaps(); sub.textContent = 'Harita yüklenemedi, sayfayı yenile'; } });
+      }).catch((e) => { console.warn('[menu] map', id, e); if (n === switching && !closed) { wanted = ''; flyThen = false; refreshMaps(); sub.textContent = 'Harita yüklenemedi, sayfayı yenile'; flyText.textContent = 'Harita gelmedi'; setTimeout(() => { if (n === switching) flyText.textContent = 'Uç'; }, 4000); } });   // (the line under the name is not there on narrow phones)
     }
     refreshMaps();
 
@@ -1169,7 +1169,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;
       const a = currentAircraft();
       if (!a) return;
-      if (wanted) { flyThen = true; if (touch) enterFullscreen(); return; }
+      if (wanted) { flyThen = true; flyText.textContent = 'Harita geliyor'; if (touch) enterFullscreen(); return; }
       closed = true;
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
