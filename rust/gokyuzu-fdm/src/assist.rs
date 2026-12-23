@@ -687,7 +687,7 @@ impl FwAssist {
         }
         let lim = (if m.agl < 60.0 { 10.0 } else { bank }) * DEG;
         a.phi_t = clamp(trk_err * 2.0, -lim, lim);
-        a.dir = if m::abs(trk_err) > 6.0 * DEG { m::sign(trk_err) } else { 0.0 };
+        a.dir = if m::abs(trk_err) > (if !dead { 6.0 } else if a.dir != 0.0 { 3.0 } else { 9.0 }) * DEG { m::sign(trk_err) } else { 0.0 };
         let d_phi = a.phi_t - ad.phi;
         a.cue_roll = if m::abs(d_phi) > 6.0 * DEG { m::sign(d_phi) } else { 0.0 };
         if dead { self.glide_down(m, &mut a, dt, &g, w); self.app = Some(a); return; }
@@ -801,8 +801,8 @@ impl FwAssist {
 
     fn glide_down(&mut self, m: &mut FixedWing, a: &mut FwApp, dt: f64, g: &Geo, w: W) {
         let c = self.c; let h = m.pos.y - m.gear_height - a.rw.elevation;
-        a.gs_alt = m.pos.y; a.vert = a.spare; a.go_around = false;
-        a.glide = if a.vert > 30.0 { 1.0 } else if a.vert < -30.0 { -1.0 } else { 0.0 };
+        a.gs_alt = m.pos.y; a.vert += (a.spare - a.vert) * m::min2(1.0, dt / 2.0); a.go_around = false;
+        a.glide = if a.vert > (if a.glide > 0.0 { 20.0 } else { 45.0 }) { 1.0 } else if a.vert < (if a.glide < 0.0 { -20.0 } else { -45.0 }) { -1.0 } else { 0.0 };
         a.g_t = clamp(-a.need, self.g_fast, self.g_slow);
         let d_g = a.g_t - m.ad.gamma;
         a.cue_pitch = if m::abs(d_g) > 1.5 * DEG { -m::sign(d_g) } else { 0.0 };

@@ -260,7 +260,7 @@ class FixedWingAssist {
     this.vDot += ((V - this.vPrev) / dt - this.vDot) * Math.min(1, dt / 1.2);
     this.vPrev = V;
     const g0 = Math.asin(clamp(Math.sin(ad.gamma) + this.vDot / G0, -0.35, 0.1));
-    // (slower for the gear: its drag wants it, and its limit speed; and before the ground: a water landing is survived below 190 kt)
+    // (slower for the gear: its drag wants it, and its limit speed; and before the ground: an airliner's water landing is survived below 190 kt, a fighter's never)
     const own = GLIDE[m.spec.id], slow = sys.gear > 0.5 || m.agl < 250 || (a && (a.stage === 'final' || a.l < C.slowL));
     const vClean = Math.min(vs1g * (own ? own[0] : C.glide), vle - 12 * KT), vGear = Math.min(vs1g * (own ? own[1] : C.glideG), vle - 30 * KT);
     const vg = this.vGlide = slow ? vGear : vClean;
@@ -629,7 +629,7 @@ class FixedWingAssist {
     }
     const lim = (m.agl < 60 ? 10 : bank) * DEG;
     a.phiT = clamp(trkErr * 2.0, -lim, lim);
-    a.dir = Math.abs(trkErr) > 6 * DEG ? Math.sign(trkErr) : 0;                    // where the path is: sola / sağa
+    a.dir = Math.abs(trkErr) > (!dead ? 6 : a.dir ? 3 : 9) * DEG ? Math.sign(trkErr) : 0;   // where the path is: sola / sağa (gliding it wanders: the words need to stand still)
     const dPhi = a.phiT - ad.phi;
     a.cueRoll = Math.abs(dPhi) > 6 * DEG ? Math.sign(dPhi) : 0;                   // flight director: stick left / right
     // vertical: the gate altitude until the final, then the end's glide path (rw.gsTan: 3° unless the data gives
@@ -744,8 +744,8 @@ class FixedWingAssist {
   /** Engines out: down to the runway on the speed alone; what is too much goes into the gear and the speedbrake. */
   _glideDown(dt, g, world) {
     const m = this.m, a = this.app, C = this.C, sys = m.sys, h = m._pos.y - m.gearHeight - a.rw.elevation;
-    a.gsAlt = m._pos.y; a.vert = a.spare; a.goAround = false;   // (what the screen calls high or low: the height to spare for the way planned)
-    a.glide = a.vert > 30 ? 1 : a.vert < -30 ? -1 : 0;
+    a.gsAlt = m._pos.y; a.vert += (a.spare - a.vert) * Math.min(1, dt / 2); a.goAround = false;   // (what the screen calls high or low: the height to spare for the way planned)
+    a.glide = a.vert > (a.glide > 0 ? 20 : 45) ? 1 : a.vert < (a.glide < 0 ? -20 : -45) ? -1 : 0;
     a.gT = clamp(-a.need, this.gFast, this.gSlow);
     const dG = a.gT - m.ad.gamma;
     a.cuePitch = Math.abs(dG) > 1.5 * DEG ? -Math.sign(dG) : 0;
