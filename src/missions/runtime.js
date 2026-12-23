@@ -3,7 +3,7 @@
 // progress. Lazily imported by src/app/main.js only when a mission is started (menu "Görevler" or ?mission=<id>), so
 // free flight pays nothing for it (its own chunk in the production bundle, with the markers and the mission UI).
 //
-//   const plan = await planMission({ id, daily }, runways, map)   // → { mission, spawn, aircraft, catalog } | null (map: src/maps/index.js id)
+//   const plan = await planMission({ id, daily }, runways, map)   // → { mission, spawn, aircraft, livery?, catalog } | null (map: src/maps/index.js id)
 //   const rt = createMissionRuntime(plan, ctx)                // after the flight model exists
 //   rt.resetFlight()                                           // main.js resetFlight(): the mission's start state
 //   rt.begin()                                                 // briefing (flight held until "Başla")
@@ -36,7 +36,7 @@ export async function planMission(req, runways, map = 'sf') {
   const s = resolveStart(mission.start, runwayEnds(runways));
   const spawn = { id: `M-${mission.id}`, name: mission.title, x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, airborne: s.altitude != null, mission: true };
   const systems = await loadSystems(mission.systems);   // (other aircraft, warnings, fire …: only what this mission names)
-  return { mission, spawn, start: s, aircraft: mission.aircraft, catalog, systems };
+  return { mission, spawn, start: s, aircraft: mission.aircraft, livery: mission.livery, catalog, systems };
 }
 
 export function createMissionRuntime(plan, ctx) {

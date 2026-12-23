@@ -44,6 +44,13 @@ export function createFormation(def, { env, spec, flight }) {
       pilot.step(dt, u, u.position, goal, out);
       return Object.assign(f.inp ||= {}, inp, out);
     },
+    /** The camera under the three that fly on, the empty place in the middle of the picture. */
+    seen(camera) {
+      const L = f.lead; fwd.copy(L.vel).normalize(); rgt.set(-fwd.z, 0, fwd.x).normalize();
+      const o = PLACES.three, at = own.copy(L.pos).addScaledVector(fwd, -o.back * 0.6).addScaledVector(rgt, o.right * 0.5);
+      camera.position.copy(at).addScaledVector(fwd, 62).addScaledVector(rgt, 14); camera.position.y -= 88;
+      camera.lookAt(at);
+    },
   };
   return f;
 }
