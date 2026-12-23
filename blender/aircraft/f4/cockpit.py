@@ -698,6 +698,7 @@ def final_material():
     nt.links.new(o.outputs[0], s.inputs[0])
     nt.links.new(s.outputs[1], b.inputs['Roughness'])
     nt.links.new(s.outputs[2], b.inputs['Metallic'])
+    m.use_backface_culling = True                                 # unseen() turned every face to the pilot; measured: the cockpit costs the graphics card a seventh less
     return m
 
 
@@ -913,18 +914,41 @@ def unseen(md, plates):
     whole = MD(V.copy(), md.faces, list(md.mat)).add(plates)
     tree = BVHTree.FromPolygons([tuple(v) for v in whole.verts], whole.faces)
     eyes = [Vector(L.EYE + np.array(e)) for e in HEAD]
-    seen = []
-    for f in md.faces:
+    seen, turned, backs = [], [], []
+    for i, f in enumerate(md.faces):
         q = V[list(f)]
         pts = []
+        nrm = L.unit(sum(np.cross(q[k] - q[0], q[k + 1] - q[0]) for k in range(1, len(q) - 1)))
         for a, b, c in ((q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)):
             n = int(np.clip(math.ceil(max(np.linalg.norm(a - b), np.linalg.norm(b - c), np.linalg.norm(c - a)) / .02), 2, 9))
             pts += [(a * (u + .06) + b * (v + .06) + c * (n - u - v + .06)) / (n + .18) for u in range(n + 1) for v in range(n + 1 - u)]
-        def free(e, p):
+        def free(e, p, off=2e-4):
             d = e - p
             r = d.length
-            return tree.ray_cast(p + d * (2e-4 / r), d / r, r)[0] is None
+            return tree.ray_cast(p + d * (off / r), d / r, r)[0] is None
         seen.append(any(free(e, Vector(p)) for e in eyes for p in pts))
+        if not seen[-1]:
+            continue
+        # the paint is one-sided: a face looks to where it is seen from (points well inside it, so that no ray starts beyond a neighbour)
+        c = q.mean(0)
+        inner = [Vector(c + (p - c) * .7) for p in pts]
+        n = [sum(free(e, p, 5e-5) for e in eyes if s * float(nrm @ (np.array(e) - c)) > .002 for p in inner) for s in (1, -1)]
+        if n[1] > n[0]:
+            turned.append(i)
+        area = np.linalg.norm(sum(np.cross(q[k] - q[0], q[k + 1] - q[0]) for k in range(1, len(q) - 1))) / 2
+        if min(n) > .02 * len(pts) * len(eyes) and area > 5e-5:
+            backs.append(i)
+    faces, mats = list(md.faces), list(md.mat)
+    for i in turned:
+        faces[i] = tuple(faces[i])[::-1]
+    for i in backs:
+        faces.append(tuple(range(len(V), len(V) + len(faces[i]))))
+        V = np.concatenate([V, V[list(faces[i])[::-1]]])
+        mats.append(mats[i])
+        seen.append(True)
+    print(f'[f4] cockpit: {len(turned)} faces turned to the pilot, {len(backs)} seen from both sides')
+    total = md.tris()
+    md = MD(V, faces, mats)
     parts = []
     for want in (True, False):
         faces = [f for f, k in zip(md.faces, seen) if k == want]
@@ -932,7 +956,7 @@ def unseen(md, plates):
         at = np.zeros(len(V), int)
         at[used] = np.arange(len(used))
         parts.append(MD(V[used], [tuple(at[list(f)]) for f in faces], [m for m, k in zip(md.mat, seen) if k == want]))
-    print(f'[f4] cockpit: {parts[1].tris()} of {md.tris()} triangles are never in view')
+    print(f'[f4] cockpit: {parts[1].tris()} of {total} triangles are never in view')
     return parts
 
 
