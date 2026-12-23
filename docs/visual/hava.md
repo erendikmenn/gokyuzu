@@ -1,7 +1,8 @@
 # Hava: volumetric clouds
 
 `?hava=parcali|kapali|yagmur|firtina` (and `&tohum=<seed>`), desktops with a real card on the presets high and ultra, WebGL only
-(`src/world-sf/clouds-gate.js`). Without it nothing of this is loaded and a frame is byte for byte what it was. `?hava=levha` is a flat
+(`src/world-sf/clouds-gate.js`). Without it nothing of the picture is loaded and a frame is byte for byte what it was (the flight models carry
+the 7 kB that answer for the air, unasked). `?hava=levha` is a flat
 test sheet for the drawing order and the depth, nothing else. The preset can change in flight (the settings, or the guard of the graphics memory):
 below high the clouds go off, the ground is dry and the sun full again, and what they hold on the card is given back; high and ultra switch the
 number of rays.
@@ -119,18 +120,78 @@ Thunder follows at 340 m/s and is heard up to 22 km, one of three recordings by 
 game's own mix (`audio.input`), before its limiter. A clap's body is lifted by a compressor of its own and its gain follows the aircraft's loudness: over a
 cruising UH-60's cockpit a near one stands 11 dB out, over an F-16's 11 dB, and the output never passes -0.7 dBFS.
 
-## The air (not wired in yet)
+## The air
 
-`src/flight/weather-field.js` and its bit-exact twin `rust/gokyuzu-fdm/src/weather_field.rs` (with `cloud_field.rs`) answer for any place: the air's
-velocity with its gusts, how strong the gusts are, how deep in a cloud, rain, snow, ice, and how wet the ground is. They read the list the picture is
-made of, puff by puff, so the shaking begins where the cloud does. No flight model asks them yet.
+A free flight with `?hava=` flies through the air of the clouds it shows. `clouds.js` hands the flight the same kind, seed and clear places the picture was
+made of (`view.setWeather({ clouds })`, one line in `main.js` when an aircraft is set up); `src/flight/weather-field.js` answers from them for any place, and
+the three flight models ask it through `src/flight/weather.js`: aeroplanes, the helicopter, and the Rust/WASM core with its bit-exact twins
+(`weather_field.rs`, `cloud_field.rs`, `weather.rs`), in the page or in its worker. So one is shaken where one sees the cloud. When a preset hides the
+clouds the air is still again. Missions and duels stay calm: a score never depends on it. Without the address no sum in a flight is different, not by a bit
+(`tests/weather-off.test.mjs` holds sums taken before the models knew the clouds).
 
-- Rising air: small clouds 2-7 m/s, towers 5-13, storms 14-22, over an edge of 100 to 250 m. Falling air in a storm's rain 7-13 m/s, which spreads out
-  over the ground. Nothing blows through the ground.
-- Gusts are smooth noise in space (eddies of 420, 150 and 55 m), without state or time: the same seed is the same flight, and a wing tip that is asked for
-  its own place feels another gust than the tail.
-- Rough air reaches 20 NM around a storm. Airports keep their 14 km without low clouds and get a light chop at most.
-- `gripOf(wet)`: landing distance x 1.32 on a wet runway, x 1.74 with standing water.
+### What is in it
 
-One file, `rust/gokyuzu-fdm/tests/weather_field.txt`, holds the sums over 12,000 places for each of ten weathers; the JS test and the Rust test both
-check against it.
+| | figures here | source |
+|---|---|---|
+| Gusts | four sizes of eddies (420, 160, 60, 23 m) whose shares fall off with size^(-5/3): one figure, the eddy dissipation rate, describes them from 20 to 320 m. They drift with the wind at 8 m/s | Kolmogorov's law |
+| Small heaps | EDR 0.16-0.28: light to moderate | ICAO Annex 3 (Amendment 79), for a medium transport: light from 0.10, moderate from 0.20, severe from 0.45 m^(2/3)/s [1] |
+| Towers | EDR 0.28-0.42: moderate | [1] |
+| Storms | EDR 0.53-0.67: severe; rough air for 20 NM around, more under the anvil | [1]; FAA AIM 7-1-26: "severe turbulence can be expected up to 20 miles from severe thunderstorms" [2] |
+| Rising air | heaps 2-7 m/s, towers 5-13, storms 14-22, over an edge of 100 to 250 m | storms: 26 m/s measured in a severe one (Sinclair 1973, in [3]); the others are estimates |
+| Falling air | in a storm's rain 7-13 m/s, 2 m/s in the heaviest rain by itself; it spreads over the ground | an estimate; the AIM names 6,000 ft/min (30 m/s) as the most in a microburst [2] |
+| Microburst | one where the densest rain of a storm or a high raining tower meets the ground: 39 to 62 kt from head wind to tail wind in a storm, 19 to 31 kt under a tower, strongest 60 m up and 600 to 1,100 m from its middle. Air is not lost in it: what sinks is what flows out | FAA AC 00-54: 45 kt on the mean, almost 100 at the most [4]; AIM: "within a few hundred feet of the ground" [2]; a closed formula after the idea of Oseguera and Bowles, NASA TM-100632 [5], with a shape of its own that needs no exponential |
+| Wet ground | the tyres hold 1 / 1.32 on a wet runway, 1 / 1.74 in standing water | FAA AC 91-79B, table 3-1, jets with reverse: 2.2 and 2.9 against 1.67 on a dry one [6] |
+| Ice | four minutes in the wettest cloud between 0 and -20 °C for the full load, which is a drag coefficient of 0.004; it melts in one minute lower down | an estimate, kept small on purpose: engines, sensors and lift are left alone |
+
+Nothing blows through the ground, and above the bases of the clouds nothing depends on the ground at all (a page and its worker get the terrain at different
+moments). Airports keep their 14 km without low clouds, so there is no microburst on a final approach and a light chop at most.
+
+### How an aircraft takes it
+
+The air is read 20 times a second where the aircraft will be, and it feels the mean over its own size, 0.5 x span + 3 x chord (the lift follows a gust within
+some three chords: Küssner). How the rising air changes from one wing tip to the other, and from nose to tail, rolls and pitches it as a rate of its own would
+(MIL-F-8785C: p and q gusts); on the helicopter it tilts the rotor disc. The same air through the same clouds of `firtina`, seed 1, on the autopilot:
+
+| | tower, g | storm, g | knocks a second (tower / storm) | jerk, g/s | roll rate in a storm, rms |
+|---|---|---|---|---|---|
+| A320neo, 280 kt | -0.2 .. 2.0 | -0.4 .. 2.3 | 0.27 / 0.32 | 0.6 / 0.9 | 2.6 °/s |
+| B737, 280 kt | -0.1 .. 2.0 | -0.3 .. 2.4 | 0.26 / 0.32 | 0.6 / 0.9 | 3.0 °/s |
+| F-16, 400 kt | 0.1 .. 1.8 | -0.2 .. 2.4 | 0.67 / 0.92 | 1.3 / 2.0 | 1.9 °/s |
+| F-22, 400 kt | -0.2 .. 2.1 | -0.6 .. 2.8 | 0.61 / 0.80 | 1.4 / 2.2 | 2.2 °/s |
+| F-4E, 400 kt | 0.0 .. 2.0 | -0.4 .. 2.7 | 0.51 / 0.71 | 1.2 / 1.8 | 1.9 °/s |
+| UH-60, 120 kt | 0.1 .. 1.6 | -0.1 .. 1.7 | 0.32 / 0.30 | 0.5 / 0.5 | 3.9 °/s |
+
+An airliner is moved slowly and rolls more, a fighter is knocked three times as often and twice as hard.
+
+The A320's "SPEED SPEED SPEED" has to last for 2 s in this air: in rain a stable approach was called out for single gusts. A true loss of speed is still
+called after 3 s. The autopilot's laws for wind are on; nothing else in it knows of the clouds.
+
+### What it costs
+
+Processor instructions of a physics step of 1/60 s, over flat ground, against the same flight without weather (Mac mini, Node 25; medians of three; the
+seconds of a loaded machine say less):
+
+| | without | parcali | yagmur | firtina |
+|---|---|---|---|---|
+| F-16, WASM | 104 k | +3.3 % | +1.6 % | +1.7 % |
+| A320neo, WASM | 139 k | +2.9 % | +0.9 % | +1.5 % |
+| UH-60, WASM | 54 k | +1.4 % | +3.2 % | +1.2 % |
+| F-16, JS | 141 k | +7.1 % | +5.8 % | +5.6 % |
+| A320neo, JS | 169 k | +6.6 % | +4.5 % | +4.1 % |
+| UH-60, JS | 45 k | +12 % | +16 % | +20 % |
+
+In the frames of a real page, where the step runs once and finds its memory cold, the F-16's JS step went from 13 to 15 µs in a storm: 0.013 % of the frame.
+Cheap because a storm's hundreds of puffs lie in a row and only those within 200 m are looked at, a storm far off is asked for its rough ring alone, and one hash
+serves three gusts.
+
+### What is not in it
+
+A strike of lightning on the aircraft, hail, ice in engines or pitot tubes, damage from load factor, a gust front ahead of the storm. The tanker flies in still
+air: it holds its track for the rendezvous, and nobody loses the boom because of it.
+
+[1] ICAO METP-WG/MOG-7 SN/35, "Revised EDR values", 2018. [2] FAA Aeronautical Information Manual, chapter 7 section 1 (Microbursts; Thunderstorms).
+[3] NOAA repository 17638. [4] FAA AC 00-54, "Pilot Windshear Guide", 1988 (now in the Aviation Weather Handbook). [5] R. M. Oseguera, R. L. Bowles, "A simple,
+analytic 3-dimensional downburst model based on boundary layer stagnation flow", 1988. [6] FAA AC 91-79B, 2023.
+
+One file, `rust/gokyuzu-fdm/tests/weather_field.txt`, holds the sums over 12,000 places for each of eleven weathers; the JS test and the Rust test both check
+against it. `tests/weather-flight.test.mjs` flies.

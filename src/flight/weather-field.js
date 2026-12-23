@@ -13,7 +13,7 @@
 import { bits, createCloudField, hash, patch, SLANT, TOP } from '../world-sf/cloud-field.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (t) => t * t * (3 - 2 * t), step = (a, b, v) => ease(clamp((v - a) / (b - a), 0, 1));
-/** How far from a severe storm the air is still rough (20 NM, FAA AIM 7-1-27), how far the list of clouds is fetched ahead, and how far
+/** How far from a severe storm the air is still rough (20 NM, FAA AIM 7-1-26), how far the list of clouds is fetched ahead, and how far
  * any other cloud can be felt, that included (m). */
 const ROUGH = 37000, AHEAD = 1000, SMALL = 10000;
 /** Gusts: four sizes of eddies (m) and their shares, which together fall off as real turbulence does (its energy with size^(2/3), from 320 m down to 20 m);
