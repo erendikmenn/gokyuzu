@@ -153,7 +153,7 @@ await part('erzurum', async () => {
     check(`Erzurum ${rw}: the glide path is free`, pathFree(world, end(`LTCE ${rw}`), 12000) > 15, `${pathFree(world, end(`LTCE ${rw}`), 12000)} m`);
     for (const [who, hands] of [['good', {}], ['late', LATE]]) {
       const r = await byHand('tr-erzurum-kar', world, { rw, windFrom, windKt: 8 }, hands), m = buildMission('tr-erzurum-kar');
-      check(`Erzurum ${rw}, ${who}`, r.result.ok && r.result.stars >= (who === 'good' ? 2 : 1) && m.limit > r.result.time * 1.4, brief(r));
+      check(`Erzurum ${rw}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars === 3 : r.result.stars < 3) && m.limit > r.result.time * 1.4, brief(r));
     }
   }
 });

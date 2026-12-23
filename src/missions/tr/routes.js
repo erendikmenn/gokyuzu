@@ -173,9 +173,9 @@ export const MISSIONS = [
       sun: { el: p.el, az: Math.round(257 - 2.7 * p.el) },   // (early afternoon in late December there, by the grid)
       air: { haze: 1200, snowLine: 100 }, snow: 0.6, systems: ['snow'], sky: 'Kar yağışı, görüş düşük',
       objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
-      limit: 360, manual: true,
+      limit: 360,
       score: { base: 0, landing: 20 },
-      stars: 'landing',
+      stars: [1000, 1650, 1840],
     }),
     daily: (r) => { const west = r() < 0.6; return { rw: west ? '26R' : '08L', windFrom: west ? 220 + Math.floor(r() * 5) * 10 : 60 + Math.floor(r() * 5) * 10, windKt: 4 + Math.round(r() * 6), dist: 9000 + Math.round(r() * 3000), el: 20 + Math.round(r() * 5) }; },
     dailyNote: (p) => `Pist ${p.rw}`,
