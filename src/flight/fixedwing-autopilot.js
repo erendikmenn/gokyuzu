@@ -586,7 +586,7 @@ export function createAutopilot(m) {
     if (m._wx && m._wx.windy && st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
       const c = st.app.course;
       const crab = wrap180((ad.psi - c) / DEG) * DEG;
-      out.pedal = clamp((ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);
+      out.pedal = clamp(-(ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);   // (right pedal: negative beta)
       const vRight = m.velocity.x * Math.cos(c) + m.velocity.z * Math.sin(c);
       const eV = clamp(-st.geo.lateral / 18, -3, 3) - vRight;
       if (!st.decrab) { st.decrab = true; st.dcI = ad.phi; }

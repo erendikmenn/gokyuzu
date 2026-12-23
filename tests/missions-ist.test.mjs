@@ -1447,7 +1447,7 @@ check('Mission ist-aktarma (A320): take-off from LTFM 35R / 34L / 09 (departures
       inp.pitch = 0; inp.roll = 0; inp.throttle = f.throttle; f.step(0, inp, world); f.command('autopilot');
       smp.s.first = true;
     }
-    if (relanded) inp.yaw = clamp(-((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx) * 0.01, -0.6, 0.6);
+    if (relanded) inp.yaw = clamp(((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx) * 0.01, -0.6, 0.6);   // against the live engine: the right pedal
     if (Math.round(t * 60) % 600 === 0) trace.push(`${t.toFixed(0)}s ${Math.round(f.altitude / FT)}ft ${Math.round(kt)}kt ${f.autopilot.mode || ''}`);
     return !(card && f.groundSpeed < 30) && !f.crashed && !r.failed;
   });

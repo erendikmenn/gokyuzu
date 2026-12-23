@@ -466,9 +466,9 @@ const headingBank = (f, hdgT, max = 30) => clamp(wrap180(hdgT - f.heading) * 1.5
         relanded = true;
       }
     }
-    if (relanded) {   // the pilot's rudder against the live engine (the autopilot's LOC alone settles ~35 m off the centreline)
+    if (relanded) {   // the pilot's rudder against the live engine, the right pedal (the autopilot's LOC alone settles ~35 m right of the centreline)
       const e = ENDS.find((r) => r.name === 'KSFO 19L');
-      inp.yaw = clamp(-((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx) * 0.01, -0.6, 0.6);
+      inp.yaw = clamp(((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx) * 0.01, -0.6, 0.6);
     }
     if (Math.round(t * 60) % 600 === 0) trace.push(`${t.toFixed(0)}s ${Math.round(f.agl)}m ${Math.round(kt)}kt ${f.autopilot.mode || ''} n1 ${f.engines.map((x) => x.n1.toFixed(2)).join('/')}`);
     return !(card && f.groundSpeed < 30) && !f.crashed;

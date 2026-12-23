@@ -628,7 +628,7 @@ impl FixedWing {
         if self.wx.as_ref().map_or(false, |w| w.windy) && self.ap.phase == ApPhase::Flare && !fighter && self.agl < DECRAB_H {
             let c = self.ap.app_rw.course;
             let crab = wrap180((ad.psi - c) / DEG) * DEG;
-            self.ap_out.pedal = Some(clamp((ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));
+            self.ap_out.pedal = Some(clamp(-(ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));   // (right pedal: negative beta)
             let v_right = self.velocity.x * m::cos(c) + self.velocity.z * m::sin(c);
             let e_v = clamp(-self.ap.geo.lateral / 18.0, -3.0, 3.0) - v_right;
             if !self.ap.decrab { self.ap.decrab = true; self.ap.dc_i = ad.phi; }
