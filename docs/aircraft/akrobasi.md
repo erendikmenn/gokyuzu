@@ -348,10 +348,10 @@ Paket boyutları ondalık MB cinsindendir (1 MB = 1.000.000 bayt). Çizim sütun
 
 | Dosya | Masaüstü (MB) | Telefon (MB) | Üçgen | Çizim |
 |---|---:|---:|---:|---:|
-| nf5.glb | 4,98 | 1,50 | 98.930 | 47 |
-| nf5_lod.glb | 0,59 | — | 25.704 | 12 |
+| nf5.glb | 4,10 | 1,47 | 118.632 | 67 |
+| nf5_lod.glb | 0,63 | — | 25.666 | 23 |
 | nf5_cockpit.glb | 3,10 | 0,60 | 57.113 | 23 (oyunda 6) |
-| nf5_livery_turkishstars.glb | 3,99 | 0,92 | 2 | 2 |
+| nf5_livery_turkishstars.glb | 3,38 | 0,87 | 2 | 2 |
 
 Kaplama paketindeki iki üçgen dış model ve LOD için renk dokularını taşır. Oyun bu dokuları mevcut malzemelere uygular, bu yüzden kaplama uçuşta ek çizim gerektirmez. Masaüstü dış modelin KTX2 dokuları UASTC kodludur. Renk haritası 4096², normal haritası 2048², ORM 1040² pikseldir. Ortam gölgelemesi ORM’nin kırmızı kanalındadır.
 
