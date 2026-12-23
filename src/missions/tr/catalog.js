@@ -1,4 +1,4 @@
-// Türkiye's missions (CONTRACTS-SF.md §12.4): the list the menu, the runtime and tests/missions-tr.test.mjs read. The missions
+// Türkiye's missions (CONTRACTS-SF.md §12.2): the list the menu, the runtime and tests/missions-tr.test.mjs read. The missions
 // are written in five files beside this one, by kind; a definition has the fields of src/missions/catalog.js, and
 //   build(params) → { start, objectives, limit?, score, stars, route?, routeKt?, failures?, props?, weather?, sun?, systems?, … }
 //     sun      { el, az } degrees: the mission's own sun (sunrise, evening); without it the map's day
