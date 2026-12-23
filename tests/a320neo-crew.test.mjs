@@ -31,8 +31,9 @@ Object.assign(cabin.userData, { thrustLever: THRUST, flapLever: FLAP, speedbrake
 const thr = [1, 2].map((i) => node(cabin, 'ck_thr_' + i, [0.05 * i, 0, -0.5], hard));
 const flap = node(cabin, 'ck_flap_lever', [0.3, 0, 0], hard), brake = node(cabin, 'ck_sb_lever', [-0.3, 0, 0], hard), wheel = node(cabin, 'ck_trimwheels', [0, 0, 0.3], hard);
 const mate = node(cabin, 'ck_stick_fo', [1, 0, 0], hard), stick = node(cabin, 'ck_stick_capt', [-1, 0, 0], hard);
-node(thr[0], 'hand_R', [0, 0.3, 0]);
-node(thr[0], 'wrist_R', [0, 0.3, 0.08], null);
+const grip = node(thr[0], 'grip_R', [0, 0.3, 0], null);        // (the hand turns about the knob of the lever)
+node(grip, 'hand_R', [0, 0, 0]);
+node(grip, 'wrist_R', [0, 0, 0.08], null);
 const sleeve = node(cabin, 'sleeve_R', [0.1, 0.2, -0.16]), upper = node(cabin, 'crew_upper_R', [0.1, 0.2, -0.16]);
 const pedal = node(cabin, 'ck_pedal_capt_L', [-0.1, -0.5, -0.9], hard), shin = node(cabin, 'sleeve_foot_L', [-0.1, -0.1, -0.5]);
 node(pedal, 'boot_L', [0, 0.1, 0]);
@@ -58,7 +59,8 @@ for (const rig of [createRig(new Group()), createRig(new Group())]) {      // th
   for (const [throttle, want] of [[0, 10], [0.45, -2.5], [0.93, -25], [1, -35]]) {
     run({ throttle });
     for (const t of thr) near(tilt(t), want, 0.05);
-    const wrist = new Vector3(0, 0.3, 0.08).applyQuaternion(thr[0].quaternion).add(thr[0].position);
+    near(tilt(grip) / tilt(thr[0]), -0.8, 1e-3);                            // the hand stays nearly level, whatever the lever does
+    const wrist = new Vector3(0, 0, 0.08).applyQuaternion(grip.quaternion).add(grip.position).applyQuaternion(thr[0].quaternion).add(thr[0].position);
     assert.ok(new Vector3().setFromMatrixPosition(upper.matrix).distanceTo(sleeve.position) < 1e-6, 'upper arm and forearm meet at the elbow');
     const cuff = new Vector3(0, 0, -1).applyQuaternion(sleeve.quaternion);
     assert.ok(cuff.angleTo(wrist.clone().sub(sleeve.position)) < 1e-3, 'the forearm points at the cuff');
