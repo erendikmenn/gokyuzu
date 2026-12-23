@@ -23,7 +23,7 @@ const mid = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }
 const overAnitkabir = (more) => ({ type: 'pass', ...ANITKABIR, y: 960, hdg: YOL, half: 170, hmin: 1090, hmax: 1430, name: 'Anıtkabir', label: 'Aslanlı Yol hizasında düz geç', ...more });
 const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 
-export const MISSIONS = [
+const FLIGHTS = [
   {
     id: 'tr-sehitler-abidesi', title: 'Şehitler Abidesi saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 1, teaches: 'Kanatlar düz geçiş', on: ['0318'],
     brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtı soluna al, önünden kanatların düz, tek geçiş yap. Duman anıta gelirken kendiliğinden açılır.',
@@ -45,16 +45,16 @@ export const MISSIONS = [
     tribute: { line: 'Çanakkale şehitlerini saygıyla anıyoruz.', date: '18 Mart 1915' },
   },
   {
-    id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 3, level: 2, teaches: 'Sabit yatışla geniş dönüş',
+    id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 4, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
     goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
-    params: { alt: 900, kt: 275, dist: 4200 },
+    params: { alt: 900, kt: 230, dist: 3600 },
     build: (p) => {
       const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show'], manual: true,
         objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
-        limit: 300, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
+        limit: 420, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };
     },
@@ -303,3 +303,5 @@ export const MISSIONS = [
     tribute: { line: 'Sarıkamış\'ta on binlerce asker can verdi. Kesin sayı bilinmiyor.', date: 'Aralık 1914 – Ocak 1915' },
   },
 ];
+// (no flares on any commemorative flight, scored or not)
+export const MISSIONS = FLIGHTS.map((m) => ({ ...m, noFlares: true }));

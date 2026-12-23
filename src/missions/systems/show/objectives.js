@@ -119,13 +119,16 @@ export class Figure extends Objective {
     this.flown = new Float32Array(1200); this.target = { x: 0, y: def.y, z: 0 }; this.showDv = true;
   }
   start() { super.start(); this.restart(); this.shape = null; }
-  restart() { this.i = 0; this.index = 0; this.count = 0; this.cue = 0; this.lost = 0; this.drawing = false; this.progress = ''; this.aim(); }
+  restart() { this.i = 0; this.index = 0; this.count = 0; this.cue = 0; this.lost = 0; this.told = 5; this.drawing = false; this.progress = ''; this.aim(); }
   aim() { const g = this.gates[Math.min(this.index, this.gates.length - 1)]; this.target.x = g.x; this.target.z = g.z; }
   far(i, s) { const p = this.pts[i]; return Math.hypot(s.x - p.x, s.z - p.z); }
   update(s) {
     const P = this.pts, last = P.length - 1;
-    // the place on the line: the nearest point a little ahead (never back, never across to the other side)
+    // the place on the line: the nearest point a little ahead (never back, never across to the other side); who has left the
+    // line is found again up to a quarter of the heart further on (from farther off after a while): a wide turn costs likeness,
+    // not the whole drawing
     let best = this.i, near = this.far(best, s);
+    if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < (this.lost > 15 ? 1000 : 400) && f < near) { near = f; best = j; } }
     for (let j = this.i + 1; j <= Math.min(last, this.i + 24); j++) { const f = this.far(j, s); if (f < near) { near = f; best = j; } }
     if (!this.drawing) {
       if (near > 260 && best < 8) return;
@@ -133,8 +136,9 @@ export class Figure extends Objective {
     }
     if (near < 1100) this.i = best;
     this.lost = near > 700 ? this.lost + s.dt : 0;
-    if (near > 3500) { this.restart(); this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }
-    if (this.lost > 5) { this.lost = -10; this.say('Sıradaki halkaya dön'); }
+    if (near > 3500 && this.i < last / 5) { this.restart(); this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }   // (later on nothing drawn is taken away)
+    if (this.lost > this.told) { this.told += 15; this.say('Sıradaki halkaya dön'); }
+    if (!this.lost) this.told = 5;
     // what was drawn, on the heart's own axes
     const rx = s.x - this.def.x, rz = s.z - this.def.z, x = rz * this.ax.dx - rx * this.ax.dz, y = rx * this.ax.dx + rz * this.ax.dz, F = this.flown, c = this.count;
     if (!c || Math.hypot(x - F[2 * c - 2], y - F[2 * c - 1]) > 40) { if (c < 600) { F[2 * c] = x; F[2 * c + 1] = y; this.count++; } }
