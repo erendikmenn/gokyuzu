@@ -33,7 +33,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--route') pick.route = true; else pick.ac.push(args[i]);
 }
 // route scenarios: the aircraft each one flies (all of them when aircraft are named)
-const ROUTE_AC = { 'route-enroute': ['a320neo'], 'route-direct': ['b737'], 'route-approach': ['a320neo', 'b737'], 'route-hdg': ['a320neo'], 'route-fighter': ['f16'], 'route-rearm': ['a320neo', 'f16'] };
+const ROUTE_AC = { 'route-enroute': ['a320neo'], 'route-midleg': ['a320neo', 'f16'], 'route-direct': ['b737'], 'route-approach': ['a320neo', 'b737'], 'route-hdg': ['a320neo'], 'route-fighter': ['f16'], 'route-rearm': ['a320neo', 'f16'] };
 const IDS = pick.ac.length ? pick.ac : pick.route ? ['a320neo', 'b737', 'f16'] : pick.assist ? ['a320neo', 'b737', 'f16'] : FW;
 const SCS = pick.sc.length ? pick.sc : pick.route ? Object.keys(FW_ROUTE) : pick.assist ? Object.keys(FW_ASSIST) : SCENARIOS;
 mkdirSync(outDir, { recursive: true });

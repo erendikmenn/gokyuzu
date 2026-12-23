@@ -110,7 +110,7 @@ export function createSimWorker(post, { loadSpec, loadWorld = null, loadFdm = nu
     if (!routeOn) return null;
     const restarted = route.version !== routeLocalVersion;
     const st = { base: routeBase, active: route.active, finished: route.finished, seq: route.seq, ox: route.origin.x, oz: route.origin.z, restarted };
-    if (!restarted && sent && sent.active === st.active && sent.finished === st.finished && sent.seq === st.seq && sent.ox === st.ox && sent.oz === st.oz) return null;
+    if (!restarted && sent && sent.active === st.active && sent.finished === st.finished && sent.seq === st.seq && Object.is(sent.ox, st.ox) && Object.is(sent.oz, st.oz)) return null;      // (NaN after the first point: the leg starts there)
     routeLocalVersion = route.version;
     sent = st;
     return st;

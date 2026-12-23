@@ -429,7 +429,8 @@ export class HelicopterModel {
     const sa2 = 0.5 * P.sigma * P.a;
     let CT = sa2 * (th0 * (B3 / 3 + (B * mu2) / 2) + P.twist * (B4 / 4 + (B2 * mu2) / 4) - (lam * B2) / 2);
     // retreating-blade stall: soft thrust saturation above the (advance-ratio dependent) onset
-    const onset = P.stallC0 - P.stallC2 * mu2 - P.stallC4 * mu2 * mu2;
+    // (never below zero: with both engines out and a slowed rotor mu passes 0.58, and a negative one pushed with the fourth power of the speed)
+    const onset = Math.max(0, P.stallC0 - P.stallC2 * mu2 - P.stallC4 * mu2 * mu2);
     const CTs = CT / P.sigma;
     let sev = 0;
     if (CTs > onset) {

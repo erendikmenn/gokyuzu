@@ -50,7 +50,8 @@ export function isNetworkError(e) {
   if (e instanceof AssetLoadError) return e.transient;
   if (e.name === 'AbortError') return false;
   if (e.response && typeof e.response.status === 'number') return transientStatus(e.response.status);   // three.js HttpError
-  if (e instanceof TypeError) return /fetch|network|load failed/i.test(e.message || '');                  // Chrome, Safari, Firefox wording
+  // Chrome, Safari and Firefox wording: of a request, of a page file (import()) and of an answer that broke off
+  if (e instanceof TypeError) return /fetch|network|load failed|importing a module script|loading dynamically imported|error in (?:input|body) stream/i.test(e.message || '');
   return false;
 }
 
@@ -331,6 +332,21 @@ export function retryDelay(failures) {
 }
 
 /**
+ * When a streamed file that failed with `e` is asked for again: milliseconds from now, or null = not again. `rec` (any
+ * object of the caller, one per file) keeps the counts:
+ *  - connection lost: with growing delays, for as long as it lasts (`rec.fails`; set it to 0 once the file is there);
+ *  - the server's answer was no (404, 403): never, the file is not there;
+ *  - anything else (no memory for it at that moment, a picture or model that would not decode): twice more, 3 s and then
+ *    30 s later (`rec.broken`, never reset: a file that is really damaged costs two requests in the life of the page).
+ */
+export function retryIn(rec, e) {
+  if (isNetworkError(e)) { rec.fails = (rec.fails || 0) + 1; return retryDelay(rec.fails); }
+  if (e && (e.status || (e.response && e.response.status))) return null;
+  rec.broken = (rec.broken || 0) + 1;
+  return rec.broken > 2 ? null : rec.broken === 1 ? 3000 : 30000;
+}
+
+/**
  * Give the memory of an ArrayBuffer that nothing reads any more back now, not at the next full garbage collection.
  * WebKit's JavaScriptCore can go minutes without a full collection while tiles stream (only young-generation ones run),
  * and every download or decoded tile that outlived a young collection stayed in the page's footprint until then: +500 MB
@@ -378,13 +394,13 @@ const failLog = new Map();
  * Rate-limited console report of streaming failures: one warning per tag at most every 30 s, with the number of
  * failures suppressed since the last one (a dropped connection during flight must not flood the console).
  */
-export function reportLoadFailure(tag, what, err) {
+export function reportLoadFailure(tag, what, err, again = isNetworkError(err)) {
   const now = performance.now();
   let s = failLog.get(tag);
   if (!s) failLog.set(tag, (s = { last: -Infinity, suppressed: 0 }));
   if (now - s.last < 30000) { s.suppressed++; return; }
   const more = s.suppressed ? ` (+${s.suppressed} more)` : '';
-  const retry = isNetworkError(err) ? ', retrying later' : '';
+  const retry = again ? ', retrying later' : '';
   console.warn(`[${tag}] ${what} failed${more}${retry}: ${(err && err.message) || err}`);
   s.last = now;
   s.suppressed = 0;

@@ -156,7 +156,9 @@ function createCore(type, def, w, h, opts, shareable) {
       if (!urgent && minInterval && lastDraw >= 0 && now - lastDraw < minInterval) return; // slow pages (CDU, DED, SD…) refresh less often
       if (display.watched && lastDraw >= 0 && now - display.lastSeen > 400 && now - lastDraw < 2000) return;   // not on screen
       lastDraw = now; lastFlight = flight;
-      const step = Math.min(pendingDt, 0.5); pendingDt = 0;
+      const step = Math.min(pendingDt, 0.5);
+      S.span = Math.min(pendingDt, 5);        // the whole time since the last picture, for what is added up
+      pendingDt = 0;
       let changed = true;
       try {
         readFlight(S, flight, world, step);

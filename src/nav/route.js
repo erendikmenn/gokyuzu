@@ -64,7 +64,7 @@ export class Route {
     this.defaultSpd = null;      // m/s CAS for points without their own speed (null with defaultMach null: automatic)
     this.defaultMach = null;
     this.active = 0;
-    this.origin = { x: 0, z: 0 };
+    this.origin = { x: 0, z: 0 };   // where the active leg starts when it is flown from a place of its own (x NaN: from the point before it)
     this.version = 0;            // edits
     this.seq = 0;                // LNAV sequencing
     this.finished = false;       // last waypoint passed (fixed wing) / hover reached (helicopter)
@@ -88,8 +88,12 @@ export class Route {
   /** A leg is there to fly. */
   get hasActive() { return !this.finished && this.active < this.waypoints.length; }
   get activeWaypoint() { return this.hasActive ? this.waypoints[this.active] : null; }
+  /** The active leg starts at `origin`: always the first one, and one begun in mid-route (a point added to a flown-out route, the TO point deleted). */
+  get fromOrigin() { return this.active === 0 || this.origin.x === this.origin.x; }
   /** FROM point of the active leg. */
-  legFrom() { return this.active > 0 ? this.waypoints[this.active - 1] : this.origin; }
+  legFrom() { return this.fromOrigin ? this.origin : this.waypoints[this.active - 1]; }
+  /** Where leg i starts, for drawing and checks; null: nowhere (the first leg once it is flown). */
+  legStart(i) { return i === this.active && this.hasActive ? this.legFrom() : i > 0 ? this.waypoints[i - 1] : null; }
   indexOf(id) { return this.waypoints.findIndex((w) => w.id === id); }
   byId(id) { return this.waypoints.find((w) => w.id === id) || null; }
   /** Index of the first approach point in `waypoints` (= user.length) or -1. */
@@ -144,8 +148,11 @@ export class Route {
   remove(id) {
     const i = this.user.findIndex((p) => p.id === id);
     if (i < 0) return false;
-    this.user.splice(i, 1);
-    if (i < this.active) this.active--;
+    const [w] = this.user.splice(i, 1);
+    if (i < this.active) {
+      if (i === this.active - 1 && !this.fromOrigin) { this.origin.x = w.x; this.origin.z = w.z; }   // (the leg being flown stays as it is)
+      this.active--;
+    }
     else if (i === this.active) this._resetOrigin();          // TO waypoint deleted: direct to the next one
     this._rebuildApproach();
     this._compile();
@@ -218,11 +225,12 @@ export class Route {
   sequence() {
     if (!this.hasActive) return;
     this.active++;
+    this.origin.x = this.origin.z = NaN;
     if (this.active >= this.waypoints.length) this.finished = true;
     this.seq++;
   }
-  /** Re-fly the route from the present position (AP engaged in NAV while the first leg is active). */
-  restartLeg() { if (this.active === 0) this._resetOrigin(); }
+  /** Fly the leg from the present position (AP engaged in NAV on a leg that starts at the aircraft's place, not at a point). */
+  restartLeg() { if (this.fromOrigin) this._resetOrigin(); }
   /** Flight reset: fly the whole route again from the new position (x, z). */
   restart(x, z, trackRad) {
     if (!this.waypoints.length) return;
@@ -273,7 +281,7 @@ export class Route {
     if (!force && this.active >= nu && A.points.length && this.hasActive) return;
     let from;
     if (nu && !here) {
-      const last = this.user[nu - 1], prev = nu > 1 ? this.user[nu - 2] : (this.active < nu ? this.origin : null);
+      const last = this.user[nu - 1], prev = this.active === nu - 1 && this.fromOrigin ? this.origin : nu > 1 ? this.user[nu - 2] : null;
       from = { x: last.x, z: last.z, track: prev ? courseTo(prev.x, prev.z, last.x, last.z) : NaN };
     } else from = { x: this.px, z: this.pz, track: this.pValid ? this.ptrack : NaN };
     const old = A.points;
@@ -288,7 +296,7 @@ export class Route {
     out.length = 0;
     const W = this.waypoints;
     for (let i = 0; i < W.length; i++) {
-      const a = i === 0 ? (this.active === 0 && this.hasActive ? this.origin : null) : W[i - 1];
+      const a = this.legStart(i);
       if (!a) continue;
       const b = W[i];
       out.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, index: i, active: i === this.active && this.hasActive, done: i < this.active || this.finished, approach: b.kind !== 'wpt' });
@@ -314,7 +322,7 @@ export class Route {
     if (!env || !env.groundAt) return res;
     const W = this.waypoints;
     for (let i = 0; i < W.length; i++) {
-      const a = i === 0 ? (this.hasActive && this.active === 0 ? this.origin : null) : W[i - 1];
+      const a = this.legStart(i);
       if (!a) { res.push(-Infinity); continue; }
       const b = W[i];
       const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / 150));

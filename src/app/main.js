@@ -46,6 +46,8 @@ import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          
 import { readResume, applyResume, clearResume, withoutRecovery, staleRecovery } from '../core/gpu-resume.js';
 import { lossPhase } from '../core/loss-context.js';
 import { goTo, goToMenu, guardUnload } from '../core/leave.js';
+import { writeChoice } from '../core/start-url.js';
+import { reopenWhenBack, siteAnswers } from '../core/reopen.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats, kmBucket } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
@@ -189,6 +191,7 @@ loader.gltf.register(() => gpu.plugin());
 let decoders = null;
 if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') { loader.draco.setWorkerLimit(2); decoders = restDecoders(loader); }   // fewer decoder WASM heaps on mobile, one of each in flight, none while nothing is decoded
 const input = createInput(window);
+input.setPadActions(false);   // (the menu has no use for a pad: START paused the flight to come, → changed the HUD for good)
 const audio = createAudioSystem({ camera });
 const hud = createHUD(hudRoot, null);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
@@ -433,6 +436,7 @@ async function start() {
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   decoders?.flying();   // phones and tablets: one decoder worker of each kind from here on
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
+  input.setPadActions(true);
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
   state.refuelUsed = !!resumed?.refuelUsed;
@@ -449,7 +453,8 @@ async function start() {
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
     hud.showMessage(`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
-    if (resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); }   // (a long wait at the start gate: the flight waits for the player)
+    // left paused, back paused; so does a long wait at the start gate: the flight waits for the player
+    if (resumed.paused || resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); }
     loadChallenges();
     return;
   }
@@ -1594,6 +1599,18 @@ function frame(ts) {
   }
   if (sim && state.upgrade) stepUpgrade(state.upgrade);
 }
+/**
+ * An error in the streaming, a display, the HUD, a mission or the sound leaves the others and the picture alone: thrown out of the step it
+ * kept the frame from being drawn, and one that came every frame stood the picture still for good (a canvas without roundRect, Chrome 92).
+ * Told once per message, as an uncaught error: the statistics and the WASM model's way out (above) listen for those.
+ */
+const partErrors = new Set();
+function partFailed(e) {
+  const text = String((e && e.message) || e);
+  if (partErrors.has(text) || partErrors.size >= 20) return;
+  partErrors.add(text);
+  if (typeof reportError === 'function') reportError(e); else setTimeout(() => { throw e; });
+}
 /** One simulation step (flight, rig, camera, world streaming, instruments, HUD, audio); t0 = this refresh's time. */
 function simulate(dt, t0) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
@@ -1670,7 +1687,7 @@ function simulate(dt, t0) {
       }
     }
     perf.lap(4);
-    world.update(dt, camera);
+    try { world.update(dt, camera); } catch (e) { partFailed(e); }
     perf.lap(1);
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
@@ -1685,22 +1702,28 @@ function simulate(dt, t0) {
     }
     const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
-      state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);
+      try { state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0); } catch (e) { partFailed(e); }
       displayAcc = 0;
     } else if (displayAcc > panelInterval || warnNow || fresh) {
-      for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
+      for (const d of state.displays) try { d.display.update(displayAcc, fv, world, warnNow || fresh); } catch (e) { partFailed(e); }
       displayAcc = 0;
     }
     perf.lap(2);
-    state.refuel?.update();
-    hud.update(fv, { world, spawn: state.spawn, view });
-    navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
-    if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
-    if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
-    if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
-    else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
-    touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
-    audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    try {
+      state.refuel?.update();
+      hud.update(fv, { world, spawn: state.spawn, view });
+      navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
+    } catch (e) { partFailed(e); }
+    try {
+      if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+      if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
+      if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
+      else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
+    } catch (e) { partFailed(e); }
+    try {
+      touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
+      audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    } catch (e) { partFailed(e); }
     perf.lap(3);
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
@@ -1740,16 +1763,14 @@ function setQualityLive(q, message) {
   state.quality = quality;
 }
 // Settings edited in the menu / pause screen (src/core/settings.js saveSettings) apply live.
-let appliedQualityId = loadSettings().quality;   // (the player's own; a link or a graphics failure runs this page on another one, which any other setting must not end)
 function applySettings(next) {
   settings = next;
-  // only a changed choice moves the quality (a budget step-down stays until the player picks a preset)
-  if (settings.quality !== appliedQualityId && isQuality(settings.quality)) { appliedQualityId = settings.quality; setQualityLive(resolveQuality(settings.quality)); }
   if (audio.setVolumes) audio.setVolumes(settings.volumes);
   if (!params.has('fps')) pacer.setSetting(settings.fps);   // frame rate: Otomatik / 30 / 60 / Sınırsız
   state.settings = settings; state.quality = quality;
 }
 window.addEventListener('gokyuzu:settings', (e) => applySettings(e.detail));
+window.addEventListener('gokyuzu:quality', (e) => setQualityLive(resolveQuality(e.detail)));   // (picked by the player; a budget step-down stays until then)
 Object.assign(state, { settings, quality });
 if (audio.setVolumes) audio.setVolumes(settings.volumes);
 
@@ -1794,12 +1815,10 @@ function startFailed(e) {
   if (!loading) loading = createLoadingScreen(uiRoot);   // failed before the loading screen (version map, runways)
   const q = new URLSearchParams(location.search);
   q.set('map', mapId);   // maps hook (always: a ?map= link the menu switched away from must not come back)
-  if (state.choice?.destination) q.set('to', state.choice.destination); else q.delete('to');
-  if (state.choice?.duel) { q.set('mode','dogfight'); q.set('difficulty',state.choice.duel); }
-  if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
-  else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery != null) q.set('livery', state.choice.livery); }   // ('' = the standard paint, kept: no livery= means the default livery)
-  if (state.night && !(state.choice && state.choice.mission)) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece"; a mission brings its own)
-  if (state.fuelUnlimited) q.set('fuel', 'unlimited'); else if (state.fuelUnlimited === false) q.delete('fuel');   // (the menu's "Sınırsız yakıt"; not decided yet: a ?fuel= link stays)
+  writeChoice(q, state);
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
-  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => location.replace(url));
+  let stop = null;
+  const again = () => { stop?.(); state.leaving = true; location.replace(url); };   // (leaving: the aircraft may be there already, core/leave.js would ask)
+  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, again);
+  if (net) stop = reopenWhenBack({ ask: siteAnswers, reopen: () => { loading.showError('Bağlantı geri geldi, yeniden açılıyor…', again); setTimeout(again, 900); } });
 }

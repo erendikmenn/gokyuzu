@@ -24,7 +24,8 @@ export function loadRunways() {
     runwaysPromise = fetch(new URL(`../../${activeMap().data}runways.json`, import.meta.url))
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (j && !shared.runways) shared.runways = j; return shared.runways; })
-      .catch(() => null);
+      .catch(() => null)
+      .then((r) => { if (!r) runwaysPromise = null; return r; });   // (failed: the next one to need them asks again)
   }
   return runwaysPromise;
 }

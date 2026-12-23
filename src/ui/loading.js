@@ -161,10 +161,6 @@ export function createLoadingScreen(container) {
   injectCSS('base', BASE_CSS);
   injectCSS('loading', CSS);
   const root = el('div', 'gkl', container);
-  root.setAttribute('role', 'progressbar');
-  root.setAttribute('aria-label', 'Yükleniyor');
-  root.setAttribute('aria-valuemin', '0');
-  root.setAttribute('aria-valuemax', '100');
   el('div', 'gkl-fog', root);
   el('div', 'gkl-grain', root);
   const main = el('div', 'gkl-main', root);
@@ -189,6 +185,11 @@ export function createLoadingScreen(container) {
   const step = el('div', 'gkl-step', row, 'Hazırlanıyor…');
   const pct = el('div', 'gkl-pct', row, '0%');
   const track = el('div', 'gkl-track', prog);
+  // (the bar alone: what is inside a progressbar is not read out, the error text and its button among it)
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', 'Yükleniyor');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
   const fill = el('div', 'gkl-fill', track);
 
   // error state (showError): message + retry button in place of the progress bar
@@ -204,7 +205,6 @@ export function createLoadingScreen(container) {
     if (!failed) return;
     failed = false;
     root.classList.remove('gkl-failed');
-    root.setAttribute('aria-label', 'Yükleniyor');
     step.textContent = 'Yeniden deneniyor…';
     const h = retryHandler;
     retryHandler = null;
@@ -246,7 +246,7 @@ export function createLoadingScreen(container) {
     if (Math.abs(target - shown) < 0.002) shown = target;
     fill.style.transform = `scaleX(${shown.toFixed(4)})`;
     pct.textContent = `${Math.round(shown * 100)}%`;
-    root.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
+    track.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
     if (shown !== target) raf = setTimeout(tick, 1000 / BEAT);
   }
   function layout() {
@@ -270,7 +270,6 @@ export function createLoadingScreen(container) {
       retryHandler = typeof onRetry === 'function' ? onRetry : () => location.reload();
       errMsg.textContent = message || CONNECTION_ERROR_TEXT;
       root.classList.add('gkl-failed');
-      root.setAttribute('aria-label', 'Yükleme başarısız');
       setTimeout(() => { if (failed) retryBtn.focus({ preventScroll: true }); }, 60);
       return true;
     },

@@ -115,6 +115,9 @@ check('three.js loaders: URL modifier installed on a manager', (() => {
   k = 0; err = null;
   try { await A.withRetry(async () => { k++; throw new TypeError("Cannot read properties of undefined (reading 'x')"); }, 'x.glb'); } catch (e) { err = e; }
   check('withRetry: code bugs are not network errors', err && k === 1 && !A.isNetworkError(err));
+  // a page file that did not arrive (import()) and an answer that broke off, as each browser says it; the same words in another kind of error are not one
+  const lost = ['Failed to fetch dynamically imported module: https://x/app.js', 'Importing a module script failed.', 'error loading dynamically imported module: https://x/app.js', 'Error in input stream', 'Error in body stream', 'NetworkError when attempting to fetch resource.'];
+  check('connection errors in the words of Chrome, Safari and Firefox', lost.every((t) => A.isNetworkError(new TypeError(t)) && !A.isNetworkError(new SyntaxError(t))), lost.filter((t) => !A.isNetworkError(new TypeError(t))).join(' | '));
 }
 check('retryDelay: grows, capped at ~60 s', A.retryDelay(1) < A.retryDelay(3) && A.retryDelay(30) <= 60000 * 1.25);
 

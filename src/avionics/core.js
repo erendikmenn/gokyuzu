@@ -89,6 +89,11 @@ export function readFlight(S, f, world, dt) {
   dt = clamp(num(dt, 1 / 30), 0, 0.5);
   S.dt = dt; S.t += dt;
   f = f || {};
+  // another aircraft or a restart: what a display has added up (fuel used, brake temperature, highest g) starts over
+  const resets = num(f.resets);
+  S.newFlight = f !== S._flight || resets !== S._resets;
+  S._flight = f; S._resets = resets;
+  S.mass = num(f.mass);
   S.valid = !!f && typeof f === 'object' && ('altitude' in f || 'ias' in f || 'position' in f);
   const pos = f.position || {}, vel = f.velocity || {};
   S.x = num(pos.x); S.y = num(pos.y); S.z = num(pos.z);

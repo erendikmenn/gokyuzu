@@ -110,6 +110,7 @@ pub struct Route {
     pub default_spd: Option<f64>,
     pub default_mach: Option<f64>,
     pub active: usize,
+    /// where the active leg starts when it is flown from a place of its own (x NaN: from the point before it)
     pub origin_x: f64, pub origin_z: f64,
     pub version: u32,
     pub seq: u32,
@@ -160,8 +161,10 @@ impl Route {
         if i < nu { &mut self.user[i] } else { &mut self.approach.as_mut().unwrap().points[i - nu] }
     }
     pub fn active_waypoint(&self) -> Option<&Wp> { if self.has_active() { Some(self.wp(self.active)) } else { None } }
+    /// The active leg starts at `origin` (route.js fromOrigin): always the first one, and one begun in mid-route.
+    #[inline] pub fn from_origin(&self) -> bool { self.active == 0 || !self.origin_x.is_nan() }
     /// FROM point of the active leg: Some(waypoint) or None = `origin`.
-    #[inline] pub fn leg_from(&self) -> Option<&Wp> { if self.active > 0 { Some(self.wp(self.active - 1)) } else { None } }
+    #[inline] pub fn leg_from(&self) -> Option<&Wp> { if self.from_origin() { None } else { Some(self.wp(self.active - 1)) } }
     /// (x, z) of legFrom().
     #[inline]
     pub fn leg_from_xz(&self) -> (f64, f64) { match self.leg_from() { Some(w) => (w.x, w.z), None => (self.origin_x, self.origin_z) } }
@@ -221,8 +224,11 @@ impl Route {
 
     pub fn remove(&mut self, id: u32, w: W) -> bool {
         let Some(i) = self.find_user(id) else { return false; };
-        self.user.remove(i);
-        if i < self.active { self.active -= 1; }
+        let gone = self.user.remove(i);
+        if i < self.active {
+            if i == self.active - 1 && !self.from_origin() { self.origin_x = gone.x; self.origin_z = gone.z; }   // (the leg being flown stays as it is)
+            self.active -= 1;
+        }
         else if i == self.active { self.reset_origin(); }   // TO waypoint deleted: direct to the next one
         self.rebuild_approach(false, false, w);
         self.compile();
@@ -299,11 +305,12 @@ impl Route {
     pub fn sequence(&mut self) {
         if !self.has_active() { return; }
         self.active += 1;
+        self.origin_x = f64::NAN; self.origin_z = f64::NAN;
         if self.active >= self.n_wp { self.finished = true; }
         self.seq = self.seq.wrapping_add(1);
     }
-    /// Re-fly the route from the present position (AP engaged in NAV while the first leg is active).
-    #[inline] pub fn restart_leg(&mut self) { if self.active == 0 { self.reset_origin(); } }
+    /// Fly the leg from the present position (AP engaged in NAV on a leg that starts at the aircraft's place, not at a point).
+    #[inline] pub fn restart_leg(&mut self) { if self.from_origin() { self.reset_origin(); } }
     /// Flight reset: fly the whole route again from the new position (x, z).
     pub fn restart(&mut self, x: f64, z: f64, track: f64) {
         if self.n_wp == 0 { return; }
@@ -350,8 +357,8 @@ impl Route {
         if !force && self.active >= nu && a.len > 0 && self.has_active() { return; }
         let from = if nu > 0 && !here {
             let last = self.user[nu - 1];
-            let prev = if nu > 1 { Some((self.user[nu - 2].x, self.user[nu - 2].z)) }
-                else if self.active < nu { Some((self.origin_x, self.origin_z)) } else { None };
+            let prev = if self.active == nu - 1 && self.from_origin() { Some((self.origin_x, self.origin_z)) }
+                else if nu > 1 { Some((self.user[nu - 2].x, self.user[nu - 2].z)) } else { None };
             From { x: last.x, z: last.z, track: match prev { Some((px, pz)) => course_to(px, pz, last.x, last.z), None => f64::NAN } }
         } else { From { x: self.px, z: self.pz, track: if self.p_valid { self.ptrack } else { f64::NAN } } };
         let (rw, cat, old, old_len) = (a.rw, a.category, a.points, a.len);

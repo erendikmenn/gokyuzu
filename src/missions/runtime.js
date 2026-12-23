@@ -115,11 +115,6 @@ export function createMissionRuntime(plan, ctx) {
       const ok = stub.inject(x.kind, x.opts || {});
       if (!ok) console.warn('[missions] failure not applied', x.kind);
       if (x.message) ui.flash(x.message, 'warn');
-      if (mission.approachOnFailure && ctx.navRoute) {
-        const e = ends.find((r) => r.name === mission.approachOnFailure);
-        const envR = { groundAt: (px, pz) => { const h = world.getGroundHeight(px, pz); return Number.isFinite(h) ? h : 0; }, obstacleAt: (px, pz) => world.getObstacleHeight(px, pz), bounds };
-        try { ctx.navRoute.clear(); ctx.navRoute.setApproach(e, cat, envR); } catch (err) { console.warn('[missions] approach', err); }
-      }
     }
   }
 
@@ -397,7 +392,8 @@ export function createMissionRuntime(plan, ctx) {
       return { id: mission.id, day: mission.day, phase, t: +s.t.toFixed(2), cur, hold: rt.hold, objective: objectives[cur] ? { type: objectives[cur].def.type, status: objectives[cur].status, progress: objectives[cur].progress } : null, result: result && { ok: result.ok, reason: result.reason, score: result.score, stars: result.stars } };
     },
   };
-  addEventListener('pagehide', () => rt.quit('leave'));
+  // (a page that the browser keeps may come back: the mission goes on where it was)
+  addEventListener('pagehide', (e) => { const was = phase; rt.quit('leave'); if (e?.persisted) phase = was; });
   if (ctx.landing && ctx.landing.setMissionMode) ctx.landing.setMissionMode(true);
   if (ctx.landing && ctx.landing.setProfile) ctx.landing.setProfile((mission.objectives.find((o) => o.profile) || {}).profile || null);
   return rt;

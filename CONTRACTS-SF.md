@@ -290,7 +290,7 @@ for tests; `window.__fps` is updated every second.
 
 Presets live in `src/core/quality.js` (`QUALITY.low|medium|high|ultra`, lead-owned). Settings are persisted by
 `src/core/settings.js` (`loadSettings()`, `saveSettings(s)` → broadcasts the `gokyuzu:settings` window event; main.js
-applies it live). The initial preset is auto-detected from the GPU (`src/core/gpu-device.js` tiers, `TIER_QUALITY`:
+applies it live; a quality the player picks comes on its own event, `gokyuzu:quality`, and only that one moves the running quality). The initial preset is auto-detected from the GPU (`src/core/gpu-device.js` tiers, `TIER_QUALITY`:
 Apple M Pro/Max → ultra; Apple / discrete → high; midrange dedicated (GTX 1050 Ti, MX 4xx, R9) and fast iGPUs (Radeon
 780M, Intel Arc iGPU) → medium; Intel / AMD APU, entry-level dedicated (GT 730, Quadro K, GTX 4xx–7xx, RX 550) and
 software renderers → low). `DEVICE_CAPS` then caps any preset per class; the software class (Microsoft Basic Render

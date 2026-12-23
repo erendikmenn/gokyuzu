@@ -22,6 +22,7 @@ import { loadTanker } from './kc135-rig.js';
 import { receiverFor } from './receivers.js';
 import { setColliderOff } from '../world-sf/colliders.js';
 import { trackEvent } from '../core/telemetry.js';
+import { storedSettings } from '../core/settings.js';
 
 const KT = 0.514444, KG = new Intl.NumberFormat('tr-TR');
 const KEYS = { call: 'F2', pilot: 'F3', film: 'F4' };
@@ -68,7 +69,9 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
 
   const say = (text, ms = 2800) => hud.showFlightStatus(text, ms);
   const blocked = () => state.mission || state.duel || state.paused || state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
-  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' || e.status === 'armed');
+  /** One he chose himself. The others start by themselves (the climb at every take-off, the landing series after a good landing):
+   *  they do not stand in the way, a refuelling only ends their clocks (missions/ff-runtime.js). */
+  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' && e.def?.kind === 'emergency');
   const airborne = () => !flight.onGround && !flight.crashed && flight.agl > 80;
 
   // ------------------------------------------------------------------------------------------------ the tankers
@@ -195,20 +198,23 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (flight.autopilot?.on) flight.command('autopilot');
     t.layer = !!flight.assist?.on;
     if (t.layer) flight.setAssist(false);      // the assisted-flight layer reads the stick its own way
-    out.throttle = clamp(input.state.throttle, 0, 1);
+    // the lever where the engines are: an autopilot or the landing aid that worked them left the player's own elsewhere
+    out.throttle = clamp(flight.throttle ?? input.state.throttle, 0, 1);
+    input.setThrottle(out.throttle);
+    t.settle = 1.5;
     t.pilot.engage(out.throttle);
   }
   function letGo() {
     const t = trip;
     if (t.air) { t.air = false; flight.command('speedbrakeRelease'); }
-    if (t.layer) flight.setAssist(true);
+    if (t.layer && storedSettings().assist) flight.setAssist(true);      // (not if he switched it off meanwhile)
     input.setThrottle(out.throttle);
   }
   function engage() {
     const t = trip;
     if (!t || t.assisted) return;
     if (t.place.on) { t.place.release(); letGo(); }
-    t.assisted = true; t.settle = 1.5; t.hand = null;
+    t.assisted = true; t.hand = null;
     grab();
     if (flight.gearHandleDown) flight.command('gear');
     for (let i = flight.flapsIndex || 0; i > 0; i--) flight.command('flapsUp');
@@ -242,22 +248,25 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     const t = trip;
     if (!t || !(dt > 0) || flight.crashed) return inp;
     const f = t.unit.frame;
+    // the autopilot switched on meanwhile (O, "Rotayı uç" on the map): it has the controls, not both at once; F3 gives them back
+    if (t.settle > 0) t.settle -= dt;
+    else if ((t.assisted || t.place.on) && flight.autopilot?.on) { handBack(); say('Kumanda sende · Otopilot açık', 3400); return inp; }
     if (t.assisted) {
       if (touched(inp, dt)) { handBack(); say(YOURS, 3400); return inp; }
-      t.settle -= dt;
       const w = t.way;
       f.world(w.point, goal.position); f.pointVelocity(w.point, goal.velocity);
       goal.close = w.close; goal.brake = w.brake; goal.tight = w.tight;
     } else {
       // with "Destekli uçuş" on, stick and lever move the place in the formation once he is alongside
       if (!t.place.on) {
-        if (!flight.assist?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
+        if (!flight.assist?.on || flight.autopilot?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
         grab(); t.place.take(t.port, t.speed);
         if (!t.told) { t.told = true; say('Çubukla kay, gazla yaklaş', 4200); }
         return inp;
       }
       if (!t.place.step(dt, inp, inp.throttle - out.throttle, t.port, f, goal)) { letGo(); return inp; }
     }
+    if (flight.assist?.on) { flight.setAssist(false); t.layer = true; }      // switched on meanwhile: it starts when he flies himself
     // where the receptacle was when the tanker was last moved: a worker's view may be a frame further by now
     t.pilot.step(dt, flight, f.world(t.port, at), goal, out);
     if (out.airbrake !== t.air) { t.air = out.airbrake; flight.command(t.air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
@@ -281,7 +290,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     last = now;
     if (!fleet.length) return;
     if (wire && (flight.crashed || (wire.left -= dt) < 0)) unwire();
-    if (trip && (flight.crashed || flight.onGround || challenge() || state.mission || state.duel)) finish(null, flight.crashed ? 'crash' : flight.onGround ? 'ground' : 'other');
+    if (trip && (flight.crashed || flight.onGround || state.mission || state.duel)) finish(null, flight.crashed ? 'crash' : flight.onGround ? 'ground' : 'other');
+    else if (trip && challenge()) finish(`Görev takibi başladı · İkmal bitti${trip.assisted ? ' · Kumanda sende' : ''}`, 'other');
     for (const u of fleet) {
       u.flight.step(dt); u.frame.update(u.flight, dt);
       u.near = u.frame.position.distanceTo(flight.position);
@@ -432,7 +442,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   /** A new flight: nothing of the old one stays (main.js resetFlight, or a replaced view). */
   function reset() {
     generation++; loading = 0;
-    if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer) state.view.setAssist(true); }
+    if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer && storedSettings().assist) state.view.setAssist(true); }
     trip = null; state.audio?.refuel?.(false);
     unwire();
     filming = false; cinema.show(false);

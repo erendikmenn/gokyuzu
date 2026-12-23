@@ -57,6 +57,9 @@ export function startRoute(route, runways, spawn, destination, category, world) 
     route.clear();
     route.setPosition(spawn.x, spawn.z, spawn.heading);
     for (const w of p.points) route.add(w.x, w.z, { alt: w.alt });
+    // An airliner climbs at 250 kt first, as the plan expects (tr-route.js): with the leg's own speed the autopilot flew level and low until it was
+    // fast enough, and out of Ağrı the A320 met the hills.
+    if (category === 'airliner' && !spawn.airborne) for (const w of route.user.slice(0, 2)) route.setSpeed(w.id, { ias: 250 * 1852 / 3600 });
     route.setApproach(p.runway, category, env);
   };
   const first = plan();

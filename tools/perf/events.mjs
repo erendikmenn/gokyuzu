@@ -37,7 +37,7 @@ const LINE = { sf: { x: 1800, z: -6000, alt: 400, hdg: 342, v: 130 }, ist: { x: 
 const window_ = async (bounds) => { const { windowId } = await cdp.send('Browser.getWindowForTarget'); await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } }).catch(() => {}); await cdp.send('Browser.setWindowBounds', { windowId, bounds }); };
 try {
   if (['quality', 'window', 'tab', 'controls', 'cameras', 'bridge', 'crash', 'context'].some(wanted)) { out.load = await start(); await hold(LINE); await settle(page).catch(() => {}); await event('level flight', 6); }
-  if (wanted('quality')) for (const q of ['medium', 'high', 'ultra', 'low', 'high', 'ultra', 'medium', preset]) await event(`quality ${q}`, 6, () => page.evaluate((q) => window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: { ...window.__game.settings, quality: q } })), q));
+  if (wanted('quality')) for (const q of ['medium', 'high', 'ultra', 'low', 'high', 'ultra', 'medium', preset]) await event(`quality ${q}`, 6, () => page.evaluate((q) => window.dispatchEvent(new CustomEvent('gokyuzu:quality', { detail: q })), q));
   if (wanted('window')) {
     for (const [w, h] of [[1280, 720], [1920, 1080], [1366, 768], [width, height]]) await event(`size ${w}x${h}`, 4, () => page.setViewportSize({ width: w, height: h }));
     if (process.platform === 'win32') { await event('full screen', 4, () => window_({ windowState: 'fullscreen' })); await event('window again', 4, () => window_({ windowState: 'normal' })); await event('minimised 4 s, back', 9, async () => { await window_({ windowState: 'minimized' }); await sleep(4000); await window_({ windowState: 'normal' }); await page.bringToFront(); }); }

@@ -447,7 +447,7 @@ export function createRig(gltfScene) {
       rotX('cockpit_pedal_R', rud * 0.2);
       rotX('cockpit_pedal_L', -rud * 0.2);
       st.lever += ((st.handleUp ? 1 : 0) - st.lever) * k;
-      rotX('cockpit_gear', st.lever * 0.95);              // modelled in DN
+      rotX('cockpit_gear', -st.lever * 0.95);              // modelled in DN
       if (arms) arms();
       if (parts) parts.update();
     }

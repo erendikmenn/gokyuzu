@@ -93,9 +93,11 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
   const W = bmp.width, H = bmp.height;
   let src;
   try {
-    const cv = new Canvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
+    const cv = Canvas ? new Canvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });      // (Safari before 16.4 has only the page's own)
+    const cx = cv.getContext('2d', { willReadFrequently: true });
     cx.drawImage(bmp, 0, 0);
     src = cx.getImageData(0, 0, W, H).data;
+    cv.width = cv.height = 0;            // its memory back now
   } finally {
     if (bmp.close) bmp.close();
   }

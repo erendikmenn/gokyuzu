@@ -22,6 +22,8 @@ function tank({ fuel = 1000, unlimited = false, lag = 0, burn = 0 } = {}) {
   assert.ok(Math.abs(a.t.delivered - (a.flight.fuel - 640)) < 5 && a.state.refuelUsed && !a.failed);
   const b = tank({ fuel: 3000, burn: 0.8, lag: 1 }); b.t.start(); b.run(20); assert.ok(!b.t.full, 'an almost full tank is topped up slowly'); b.run(20); assert.ok(b.t.full && !b.failed, 'engines burning meanwhile');
   const u = tank({ unlimited: true }); u.t.start(); u.run(46); assert.ok(u.t.full && u.flight.fuel === 1000 && !u.state.refuelUsed, 'a rehearsal moves no fuel');
+  const p = tank({ unlimited: true }); p.t.start(); p.run(40); const so = p.t.level; p.run(1, false); p.t.start(); p.run(0.1);
+  assert.ok(so > 0.85 && p.t.level >= so, `the boom came off: the rehearsal goes on at ${p.t.level.toFixed(2)}, not from the start`); p.run(6); assert.ok(p.t.full);
   const k = tank({ lag: 5 }); k.t.start(); k.run(1.03); k.kill(); k.run(2); assert.equal(k.t.delivered, 0, 'late answers belong to nobody');
 }
 console.log('refuel-transfer ok');

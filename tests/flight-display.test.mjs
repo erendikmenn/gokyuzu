@@ -1,0 +1,99 @@
+// The displays over the picture in flight (src/ui/hud.js, minimap.js): speed, height, heading, systems, map, warnings, messages, help and the crash
+// card, from random flights in all nine aircraft, in every mode (full, compact, off), camera and window, on desktops and between the controls of a
+// phone. What stands there is what the aircraft does, and nothing is drawn that a browser would refuse. The displays, the flight models and the key
+// lists are the shipped code; page and canvas are stand-ins. Run: node tests/flight-display.test.mjs [aircraft]
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { setupPage, SmallNode, Ev } from './small-dom.mjs';
+import { seen, Canvas } from './strict-canvas.mjs';
+
+let clock = 1e6; performance.now = () => clock;
+const page = setupPage();
+globalThis.Image = class { set src(v) {} };   // (the map's picture stays on its way: the ground is asked instead)
+globalThis.fetch = async () => new Response('', { status: 404 });
+let timers = [], order = 0;
+globalThis.setTimeout = (f, ms = 0, ...a) => { timers.push({ id: ++order, at: clock + (+ms || 0), run: () => f(...a) }); return order; }; globalThis.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
+const tick = (ms) => { clock += ms; for (const t of timers.filter((x) => x.at <= clock)) { timers = timers.filter((x) => x !== t); t.run(); } };
+// a node's canvas: the strict one, which also keeps the words that stand on it (written since it was last cleared)
+const drawn = new Map();
+SmallNode.prototype.getContext = function (k) {
+  if (this.tagName !== 'CANVAS' || k !== '2d') return null;
+  if (!this._cv) { const self = this, c = new Canvas(); Object.defineProperties(c, { width: { get: () => self.width || 300 }, height: { get: () => self.height || 150 } }); this._cv = c.getContext('2d'); const { fillText, clearRect } = this._cv, words = []; drawn.set(this, words); Object.assign(this._cv, { fillText(t, ...a) { words.push(String(t)); return fillText.call(this, t, ...a); }, clearRect(...a) { words.length = 0; return clearRect.apply(this, a); } }); }
+  return this._cv;
+};
+globalThis.OffscreenCanvas = Canvas;
+Object.defineProperty(SmallNode.prototype, 'content', { get() { return this; } });   // (a <template>)
+document.createDocumentFragment = () => document.createElement('fragment');
+
+const { createHUD } = await import('../src/ui/hud.js');
+const { shared } = await import('../src/ui/shared.js');
+const { createInput } = await import('../src/flight/input.js');
+const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
+const { createHelicopterModel } = await import('../src/flight/helicopter.js');
+const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
+const { FAILURE_KINDS } = await import('../src/flight/failures.js');
+const { createRoute } = await import('../src/nav/route.js');
+const { FW_ACTIONS, HE_ACTIONS } = await import('../rust/gokyuzu-wasm/js/fdm-wasm.mjs');
+const { AIRCRAFT } = await import('../src/aircraft/registry.js');
+const { CAMERA_NAMES } = await import('../src/ui/camera-modes.js');
+const { rng, KT, FT } = await import('../src/missions/util.js');
+
+const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
+const MAPS = ['sf', 'ist'].map((m) => { const runways = json(`../data/${m}/runways.json`); return { runways, ends: runwayEnds(runways), region: json(`../data/${m}/region.json`) }; });
+const hills = (x, z) => Math.max(0, 40 * Math.sin(x / 700) + 60 * Math.cos(z / 900) + 30);
+const NONSENSE = /undefined|NaN|\bnull\b|Infinity|\[object|\bfunction\b/;
+let failed = 0, count = 0;
+const check = (name, ok, detail = '') => { count++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && (!ok || detail.length < 80) ? `  ${detail}` : ''}`); };
+const only = process.argv[2];
+
+for (const A of AIRCRAFT.filter((a) => !only || a.id === only)) {
+  const spec = (await import(`../src/aircraft/${A.id}/spec.js`)).default, heli = spec.category === 'helicopter', keys = heli ? HE_ACTIONS : FW_ACTIONS, wrong = new Map(), did = {};
+  const note = (k, where) => { if (!wrong.has(k)) wrong.set(k, where); };
+  for (let seed = 1; seed <= 8; seed++) {
+    const r = rng(seed * 773 + A.id.length * 5), pick = (a) => a[Math.floor(r() * a.length)], M = pick(MAPS), touch = seed % 4 === 0, log = [];
+    for (const n of [...document.body.children]) n.remove(); page.window._l = []; document._l = []; timers = []; drawn.clear(); document.documentElement.className = '';
+    localStorage.setItem('gokyuzu-sf.hudMode', pick(['full', 'compact'])); localStorage.removeItem('gokyuzu.settings');
+    Object.assign(shared, { mapOpen: false, cameraMode: 'chase', lookingBack: false, camera: new THREE.PerspectiveCamera(60, 16 / 9, 1, 6e4) });
+    const size = (W, H) => { Object.assign(page.window, { innerWidth: W, innerHeight: H, devicePixelRatio: pick([1, 1.5, 2]) }); Object.assign(globalThis, { innerWidth: W, innerHeight: H }); };
+    size(...(touch ? pick([[844, 390], [667, 375], [1180, 820]]) : pick([[1280, 720], [2560, 1440], [1024, 600]])));
+    const world = { runways: M.runways, region: M.region, getGroundHeight: hills, isWater: (x, z) => hills(x, z) <= 0, isOnRunway: () => true, getObstacleHeight: () => -Infinity, hitTest: () => null };
+    const f = (heli ? createHelicopterModel : createFixedWingModel)(spec, { failureSeed: seed }), root = document.createElement('div'); document.body.append(root);
+    const hud = createHUD(root), input = createInput({ addEventListener() {} }); if (input.setAircraft) input.setAircraft(f); if (touch) { input.setTouchMode(true); document.documentElement.classList.add('gk-touch'); hud.setTouchLayout({ left: 20, right: 90, top: 60, bottom: 120, tape: 120 }); }
+    hud.setAircraft({ id: A.id, name: A.name, spec });
+    const place = () => { const e = pick(M.ends), far = r() < 0.4 ? 0 : 3000 + r() * 30000, s = { x: e.x - e.dx * far + (far ? (r() - 0.5) * 9000 : 0), z: e.z - e.dz * far, heading: Math.atan2(e.dx, -e.dz) }; if (far) { s.altitude = 200 + r() * (heli ? 2000 : 9000); s.speed = (heli ? 60 : spec.spawnSpeed) * (0.5 + r()); } return s; };
+    f.reset(place(), world);
+    const hands = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? 0.6, brake: 0 }; f.pendingThrottle = null;
+    let view = 'exterior';
+    for (let i = 0; i < 900; i++) {
+      if (r() < 0.02) { hands.pitch = r() < 0.5 ? 0 : r() * 2 - 1; hands.roll = r() < 0.5 ? 0 : r() * 2 - 1; hands.brake = r() < 0.7 ? 0 : r(); }
+      if (r() < 0.01) hands.throttle = pick([0, 1, r(), 0.9]);
+      const e = r(), act = e < 0.03 ? 'key' : e < 0.034 ? 'failure' : e < 0.036 ? 'reset' : e < 0.042 ? 'route' : e < 0.052 ? 'mode' : e < 0.065 ? 'camera' : e < 0.07 ? 'cockpit' : e < 0.076 ? 'size' : e < 0.08 ? 'help' : e < 0.083 ? 'pause' : e < 0.087 ? 'chart' : e < 0.092 ? 'message' : e < 0.095 ? 'flares' : null;
+      if (act) { did[act] = (did[act] || 0) + 1; log.push(act); }
+      try {
+        if (act === 'key') { const k = pick(keys); if (k !== 'unlimitedFuel') { f.command(k, pick([1, 0.5])); log.push(k); } } else if (act === 'failure') f.failures.inject(pick(FAILURE_KINDS), pick([{}, { index: 1 }]));
+        else if (act === 'reset') f.reset(place(), world);
+        else if (act === 'route') { const q = createRoute(); q.add(f.position.x + (r() - 0.5) * 20000, f.position.z + (r() - 0.5) * 20000); if (r() < 0.5) q.setApproach(pick(M.ends), spec.category, null); f.setRoute(q); f.engageNav(); } else if (act === 'mode') hud.cycleMode();
+        else if (act === 'camera') { shared.cameraMode = pick(Object.keys(CAMERA_NAMES)); shared.lookingBack = r() < 0.3; } else if (act === 'cockpit') view = view === 'cockpit' ? 'exterior' : 'cockpit';
+        else if (act === 'size') { size(...pick(touch ? [[844, 390], [390, 844], [740, 320]] : [[800, 600], [1920, 1080], [3440, 1440]])); page.window.dispatchEvent(new Ev('resize')); } else if (act === 'help') { hud.showHelp(input.bindings, true); const t = hud.element.textContent; if (NONSENSE.test(t)) note(`help: ${t.match(NONSENSE)}`, ''); hud.showHelp(input.bindings, false); } else if (act === 'pause') { hud.setPaused(true); hud.update(f, { world, view }); hud.setPaused(false); } else if (act === 'chart') shared.mapOpen = !shared.mapOpen;
+        else if (act === 'message') hud.showMessage(pick(['Otopilot: açık', 'Yeniden başlatıldı', 'Uzun bir ileti: bu satır ekranın üst ortasında durur', 'Kaza! Yere çarptı']), pick([900, 1000, 2500])); else if (act === 'flares') hud.setFlares(pick([null, 'FLR 7', 'FLR 0 1:32']), 1);
+        f.step(1 / 30, hands, world); f.getVisualState(); tick(1000 / 30);
+        if (i % 3) { hud.update(f, { world, view }); continue; }
+        shared.camera.position.copy(f.position); shared.camera.quaternion.copy(f.quaternion); shared.camera.fov = 40 + r() * 40;
+        tick(1100); hud.update(f, { world, view });   // (every display is due)
+        const said = [...drawn].filter(([c]) => c.isConnected).flatMap(([, w]) => w);
+        const line = hud.element.textContent; if (NONSENSE.test(line)) note(`the page says ${line.match(new RegExp(`.{0,30}(?:${NONSENSE.source}).{0,20}`))[0]}`, log.slice(-3).join());
+        // what stands there is what the aircraft does
+        if (hud.mode !== 'off' && view === 'exterior' && !shared.mapOpen && !['flyby', 'tower'].includes(shared.cameraMode)) {
+          did.read = (did.read || 0) + 1;
+          const kt = Math.max(0, f.ias / KT), ft = f.altitude / FT, words = said.join(' ');
+          if (!(heli && kt < 20 && !f.onGround && said.includes('<20')) && !said.some((w) => /^\d+$/.test(w) && Math.abs(+w - kt) <= 1)) note('the speed is not among the numbers', `${kt.toFixed(1)} kt: ${words.slice(0, 160)}; ${log.slice(-3)}`);
+          if (!said.some((w) => /^-?[\d.]+$/.test(w) && Math.abs(+w.replace('.', '') - ft) <= 25)) note('the height is not among the numbers', `${ft.toFixed(0)} ft: ${words.slice(0, 300)}; ${log.slice(-3)}`);
+          if (!touch && !heli && !said.includes(`${Math.round(f.throttle * 100)}%`)) note('the lever is not on the systems panel', `${(f.throttle * 100).toFixed(1)}: ${words.slice(-200)}`);
+        }
+      } catch (err) { note(`${err.message} ${(err.stack || '').split('\n').find((l) => /\/src\//.test(l))?.trim().replace(/.*\/src\//, 'src/') ?? ''}`, `${view}, ${hud.mode}, ${shared.cameraMode}, last: ${log.slice(-4)}`); }
+    }
+  }
+  check(`${A.id}: eight flights, ${did.read} readings of speed, height and lever`, !wrong.size && did.read > 200, wrong.size ? [...wrong].slice(0, 6).map(([k, v]) => `\n      ${k}  (${v})`).join('') : '');
+}
+console.log(`\n${count - failed}/${count} passed`);
+process.exit(failed ? 1 : 0);

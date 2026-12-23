@@ -1,7 +1,7 @@
 // Modal panels shared by the menu and the pause overlay: Ayarlar (settings), Künye (credits / disclaimer) and the
 // one-time "quality can be changed" hint. (Phones and tablets: the start gate src/ui/touch-gate.js replaced the old
 // touch-only notice; Ayarlar shows the tilt-steering switch in touch mode.)
-// Settings are read / written through src/core/settings.js (saveSettings broadcasts 'gokyuzu:settings'; main.js applies
+// Settings are read / written through src/core/settings.js (patchSettings broadcasts 'gokyuzu:settings'; main.js applies
 // quality + volumes + fps live, the audio muted + alerts, the HUD hudMode, src/ui/settings-live.js the warning display
 // classes and the `set` telemetry).
 //
@@ -28,7 +28,7 @@
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp } from './util.js';
 import { shared } from './shared.js';
-import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '../core/settings.js';
+import { loadSettings, patchSettings, DEFAULT_SETTINGS } from '../core/settings.js';
 import { QUALITY, QUALITY_ORDER, detectQuality, resolveQuality } from '../core/quality.js';
 import { detectDevice, integratedGpuAdvice, softwareRenderAdvice, preferReversedDepth, probeGpu } from '../core/gpu-device.js';
 import { resetTutorials } from './tutorial.js';
@@ -189,16 +189,16 @@ html.gk-touch .gkp-more summary { padding: 10px 0; }
 
 function inject() { injectCSS('base', BASE_CSS); injectCSS('panels', CSS); }
 
-// Key capture while a modal is open: Esc closes, nothing reaches the game input (default actions such as slider
-// arrows / button activation still work because stopPropagation does not cancel them).
+// Key capture while a modal is open: Esc closes, no press reaches the game input (default actions such as slider
+// arrows / button activation still work because stopPropagation does not cancel them). A release goes through: a key held
+// when the modal opened and let go in it stayed held for the game (the stick, until it was pressed again).
 function modalKeys(onEsc) {
   const h = (e) => {
     e.stopPropagation();
-    if (e.type === 'keydown' && (e.code === 'Escape' || e.key === 'Escape')) { e.preventDefault(); onEsc(); }
+    if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); onEsc(); }
   };
   window.addEventListener('keydown', h, true);
-  window.addEventListener('keyup', h, true);
-  return () => { window.removeEventListener('keydown', h, true); window.removeEventListener('keyup', h, true); };
+  return () => window.removeEventListener('keydown', h, true);
 }
 
 function modal(container, title, sub) {
@@ -280,9 +280,11 @@ export function openSettings(container) {
   const m = modal(container, 'Ayarlar', 'Değişiklikler hemen uygulanır ve bu tarayıcıda saklanır.');
   let s = loadSettings();
   let saving = false;
-  const commit = () => {
+  // Only what was changed is written. The whole of `s` wrote the quality of the device (detected, or lowered after a lost picture) as the player's
+  // own choice when the volume was moved, and took back what another tab had changed meanwhile.
+  const commit = (patch) => {
     saving = true;
-    try { s = saveSettings({ ...s, volumes: { ...s.volumes }, alerts: { ...s.alerts } }); } finally { saving = false; }
+    try { s = patchSettings(patch); } finally { saving = false; }
   };
   const refreshers = [];            // re-read `s` into the controls ("Varsayılanlara dön", a change made elsewhere)
   const refreshAll = () => { for (const fn of refreshers) { try { fn(s); } catch (e) { console.error(e); } } };
@@ -309,7 +311,7 @@ export function openSettings(container) {
     note.textContent = `Bu ${touch ? 'cihaz' : 'bilgisayar'} için önerilen: ${QUALITY[auto] ? QUALITY[auto].label : auto}.${aaVaries ? ' Kenar yumuşatma değişikliği yeniden başlatınca geçerli.' : ''}`;
     note.classList.toggle('hot', aaChange);
   };
-  const qs = segmented(g, items, s.quality, (id) => { s.quality = id; commit(); updateNote(); }, 'Grafik kalitesi');
+  const qs = segmented(g, items, s.quality, (id) => { commit({ quality: id }); updateNote(); }, 'Grafik kalitesi');
   note = el('div', 'gkp-note', g, '');
   updateNote();
   refreshers.push(() => { qs.set(s.quality); updateNote(); });
@@ -333,7 +335,7 @@ export function openSettings(container) {
   // frame rate (applies live: main.js hands it to the frame pacer)
   const fr = el('div', 'gkp-sec', m.card);
   el('div', 'gkp-h', fr, 'Kare hızı');
-  const fps = segmented(fr, FPS_MODES, fpsId(s.fps), (id) => { s.fps = fpsValue(id); commit(); }, 'Kare hızı');
+  const fps = segmented(fr, FPS_MODES, fpsId(s.fps), (id) => commit({ fps: fpsValue(id) }), 'Kare hızı');
   el('div', 'gkp-note', fr, touch
     ? 'Otomatik: telefonda 30 FPS, tablette 60 (tutturamazsa 30). 30 FPS cihazı daha az ısıtır ve pili daha uzun götürür.'
     : 'Otomatik: ekranın yenileme hızı. 30 ya da 60 seçmek dizüstünde pili uzatır.');
@@ -344,7 +346,7 @@ export function openSettings(container) {
   el('div', 'gkp-h', a, 'Ses');
   const muteHint = touch ? 'Bütün sesler susar, seviyeler korunur. Hızlı erişim: sağ üstteki hoparlör.' : 'Bütün sesler susar, seviyeler korunur. Oyunda M tuşu.';
   const vols = el('div', 'gkp-vols');
-  const muteSw = toggle(a, 'Sesi kapat', muteHint, s.muted, (v) => { s.muted = v; commit(); vols.classList.toggle('muted', v); });
+  const muteSw = toggle(a, 'Sesi kapat', muteHint, s.muted, (v) => { commit({ muted: v }); vols.classList.toggle('muted', v); });
   a.appendChild(vols);
   vols.classList.toggle('muted', !!s.muted);
   const sliders = {};
@@ -362,9 +364,10 @@ export function openSettings(container) {
     const read = () => { r.value = String(Math.round(clamp(Number(s.volumes[key] ?? 1), 0, 1) * 100)); show(); };
     read();
     r.addEventListener('input', () => {
-      s.volumes[key] = Number(r.value) / 100; show();
-      if (s.muted) { s.muted = false; muteSw.set(false); vols.classList.remove('muted'); }
-      commit();
+      show();
+      const unmute = s.muted;
+      if (unmute) { muteSw.set(false); vols.classList.remove('muted'); }
+      commit({ volumes: { [key]: Number(r.value) / 100 }, ...(unmute && { muted: false }) });
     });
     sliders[key] = { read };
   }
@@ -378,11 +381,11 @@ export function openSettings(container) {
   el('div', 'gkp-h', w, 'Uyarılar');
   el('div', 'gkp-lab', w, 'Sesli uyarılar');
   let voiceNote = null;
-  const voice = segmented(w, VOICE_MODES, s.alerts.voice, (id) => { s.alerts.voice = id; commit(); voiceNote.textContent = VOICE_NOTES[id]; }, 'Sesli uyarılar');
+  const voice = segmented(w, VOICE_MODES, s.alerts.voice, (id) => { commit({ alerts: { voice: id } }); voiceNote.textContent = VOICE_NOTES[id]; }, 'Sesli uyarılar');
   voiceNote = el('div', 'gkp-note', w, VOICE_NOTES[s.alerts.voice] || VOICE_NOTES.all);
-  const chimes = toggle(w, 'Uyarı sesleri (çan)', 'Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma', s.alerts.chimes, (v) => { s.alerts.chimes = v; commit(); });
-  const texts = toggle(w, 'Ekrandaki uyarı yazıları', 'PULL UP, STALL, OVERSPEED gibi yazılar (kokpit ekranları değişmez)', s.alerts.hud, (v) => { s.alerts.hud = v; commit(); });
-  const calm = toggle(w, 'Yanıp sönme efektlerini azalt', 'Uyarılar ve vurgular yanıp sönmez, sabit yanar', s.alerts.reduceFlash, (v) => { s.alerts.reduceFlash = v; commit(); });
+  const chimes = toggle(w, 'Uyarı sesleri (çan)', 'Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma', s.alerts.chimes, (v) => commit({ alerts: { chimes: v } }));
+  const texts = toggle(w, 'Ekrandaki uyarı yazıları', 'PULL UP, STALL, OVERSPEED gibi yazılar (kokpit ekranları değişmez)', s.alerts.hud, (v) => commit({ alerts: { hud: v } }));
+  const calm = toggle(w, 'Yanıp sönme efektlerini azalt', 'Uyarılar ve vurgular yanıp sönmez, sabit yanar', s.alerts.reduceFlash, (v) => commit({ alerts: { reduceFlash: v } }));
   refreshers.push(() => {
     voice.set(s.alerts.voice); voiceNote.textContent = VOICE_NOTES[s.alerts.voice] || VOICE_NOTES.all;
     chimes.set(s.alerts.chimes); texts.set(s.alerts.hud); calm.set(s.alerts.reduceFlash);
@@ -393,19 +396,19 @@ export function openSettings(container) {
   el('div', 'gkp-h', c, 'Kontroller');
   // assisted flight (src/flight assist module reads settings.assist): stays off once the player turns it off
   const assist = choice(c, 'Destekli uçuş', 'Yeni başlayanlar için kalkış, uçuş ve inişte yardım (varsayılan: açık)', ON_OFF, s.assist === false ? 'off' : 'on',
-    (id) => { s.assist = id === 'on'; commit(); });
-  const inv = toggle(c, 'Burun kontrolünü ters çevir', touch ? 'Çubuğu ileri itmek burnu kaldırır' : 'Yukarı ok / W burnu kaldırır', s.invertPitch, (v) => { s.invertPitch = v; commit(); });
+    (id) => commit({ assist: id === 'on' }));
+  const inv = toggle(c, 'Burun kontrolünü ters çevir', touch ? 'Çubuğu ileri itmek burnu kaldırır' : 'Yukarı ok / W burnu kaldırır', s.invertPitch, (v) => commit({ invertPitch: v }));
   // onboarding (src/ui/tutorial.js): first-flight tutorial per aircraft category, opening key card, contextual hints
-  const tut = toggle(c, 'Eğitim ve ipuçları', 'İlk uçuşta adım adım eğitim, tuş kartı ve durumsal ipuçları', s.tutorial !== false, (v) => { s.tutorial = v; commit(); });
+  const tut = toggle(c, 'Eğitim ve ipuçları', 'İlk uçuşta adım adım eğitim, tuş kartı ve durumsal ipuçları', s.tutorial !== false, (v) => commit({ tutorial: v }));
   // touch hook (src/ui/touch.js, touch-tilt.js): tilt steering; iOS asks for the motion-sensor permission inside this tap
   let tiltSw = null;
   if (touch) {
     const tiltNote = el('div', 'gkp-note', null, '');
     tiltSw = toggle(c, 'Eğimle kumanda', 'Telefonu direksiyon gibi çevir: yatış; üst kenarı öne / arkaya eğ: burun. Çubuk da çalışmaya devam eder.', !!s.tilt, (v) => {
-      if (!v) { s.tilt = false; commit(); requestTiltSetting(false); tiltNote.textContent = ''; return; }
+      if (!v) { commit({ tilt: false }); requestTiltSetting(false); tiltNote.textContent = ''; return; }
       requestTiltSetting(true).then((r) => {
-        if (r === 'granted') { s.tilt = true; commit(); tiltNote.classList.remove('hot'); tiltNote.textContent = 'Açık: telefonu rahat tuttuğun açı ortadır. Ekrandaki «ORTALA» düğmesi yeniden ayarlar.'; return; }
-        tiltSw.set(false); s.tilt = false; commit();
+        if (r === 'granted') { commit({ tilt: true }); tiltNote.classList.remove('hot'); tiltNote.textContent = 'Açık: telefonu rahat tuttuğun açı ortadır. Ekrandaki «ORTALA» düğmesi yeniden ayarlar.'; return; }
+        tiltSw.set(false); commit({ tilt: false });
         tiltNote.classList.add('hot');
         const iab = inAppBrowser();
         tiltNote.textContent = r === 'unsupported' ? 'Bu cihazda hareket sensörü yok.'
@@ -417,7 +420,7 @@ export function openSettings(container) {
   }
   // failures hook: random failures in free flight (never during the tutorial or the first 60 s; missions have their own)
   el('div', 'gkp-lab', c, 'Rastgele arızalar');
-  const fails = segmented(c, FAILURE_MODES, s.failures || 'off', (id) => { s.failures = id; commit(); }, 'Rastgele arızalar');
+  const fails = segmented(c, FAILURE_MODES, s.failures || 'off', (id) => commit({ failures: id }), 'Rastgele arızalar');
   el('div', 'gkp-note', c, 'Serbest uçuşta motor, yangın, hidrolik ve iniş takımı arızaları. Nadir: ortalama 30 dakikada bir. Gerçekçi: daha seyrek, çoğu kalkışta ve yaklaşmada. Acil durum tuşu: I (dokunmatik: ACİL).');
   const tutNote = el('div', 'gkp-note', c);
   const tutReset = el('button', 'gkp-link', tutNote, 'Tamamlanan eğitimleri sıfırla');
@@ -431,7 +434,7 @@ export function openSettings(container) {
   // HUD
   const h = el('div', 'gkp-sec', m.card);
   el('div', 'gkp-h', h, 'Göstergeler');
-  const hud = segmented(h, HUD_MODES, s.hudMode || 'compact', (id) => { s.hudMode = id; commit(); }, 'Göstergeler');
+  const hud = segmented(h, HUD_MODES, s.hudMode || 'compact', (id) => commit({ hudMode: id }), 'Göstergeler');
   el('div', 'gkp-note', h, touch ? 'Telefonda «Sade» önerilir: göstergeler kumandaların arasına sığar.' : 'Oyunda H tuşu Tam → Sade → Kapalı arasında geçiş yapar.');
   refreshers.push(() => hud.set(s.hudMode || 'compact'));
 
@@ -440,11 +443,7 @@ export function openSettings(container) {
   const ui = {
     get settings() { return s; },
     update(patch) {
-      if (!patch || typeof patch !== 'object') return s;
-      const next = { ...s, ...patch };
-      for (const k of ['volumes', 'alerts']) if (patch[k] && typeof patch[k] === 'object') next[k] = { ...s[k], ...patch[k] };
-      s = next;
-      commit();
+      if (patch && typeof patch === 'object') commit(patch);
       return s;
     },
     touch,
@@ -486,10 +485,10 @@ export function openSettings(container) {
   reset.addEventListener('click', () => {
     // (assist is not reset: once turned off it comes back only through its own switch; registered sections keep theirs)
     const D = DEFAULT_SETTINGS;
-    s = { ...s, quality: auto, volumes: { ...D.volumes }, muted: D.muted, alerts: { ...D.alerts }, invertPitch: D.invertPitch,
-      tutorial: D.tutorial, hudMode: null, failures: D.failures, fps: D.fps };
-    if (tiltSw && s.tilt) { s.tilt = false; requestTiltSetting(false); }
-    commit();
+    const tiltOff = tiltSw && s.tilt;
+    if (tiltOff) requestTiltSetting(false);
+    commit({ quality: null, volumes: { ...D.volumes }, muted: D.muted, alerts: { ...D.alerts }, invertPitch: D.invertPitch,
+      tutorial: D.tutorial, hudMode: null, failures: D.failures, fps: D.fps, ...(tiltOff && { tilt: false }) });
     refreshAll();
   });
 

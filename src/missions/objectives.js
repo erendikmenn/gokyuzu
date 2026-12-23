@@ -490,6 +490,9 @@ class Ditch extends Objective {
       ['Hız', `${Math.round(d.kt)} kt`, Math.round(k * 15 * r.parts.speed)],
       ['İniş takımı', d.gear < 0.1 ? 'kapalı' : 'açık', Math.round(k * 10 * r.parts.gear)],
     ];
+    // the points come from the whole rating, rounded: the largest row takes the difference (≤ 7), so that the rows add up to the score
+    const top = this.parts.reduce((a, b) => (b[2] > a[2] ? b : a));
+    top[2] += Math.round(k * r.points) - this.parts.reduce((a, b) => a + b[2], 0);
     this.done(k * r.points);
   }
   onLanding(card) {   // a runway made it after all: even better (the card is the landing score)

@@ -412,7 +412,7 @@ export function createAutopilot(m) {
     // approach on the chart or detaching the route does not.
     if (st.routeApp && !navOk && (!A.lnav || m.route?.approach?.rw !== st.app)) {
       if (spec.category === 'airliner' && st.phase === 'GS') {
-        // The last target was the runway elevation. Level off here instead.
+        // The selected altitude may be far above or below by now. Level off here instead.
         st.phase = '';
         A.altitude = m.altitude;
         A.heading = wrap360(ad.psi / DEG);
@@ -506,8 +506,7 @@ export function createAutopilot(m) {
         if (fighter) { m.sys.autobrake = spec.autobrake?.landing ?? 'MED'; disengage('touchdown'); return; }
         st.phase = 'ROLLOUT'; st.rolloutT = 0;
       }
-      if (st.phase) {
-        A.altitude = st.app.elevation;
+      if (st.phase) {   // (the selected altitude stays what the pilot selected: the path has its own height, g.gsAlt)
         // approach speed once configured
         const vapp = m.vSpeeds.vapp;
         if (vapp && m.flapIndexTarget >= (P.appFlap ?? 0)) A.speed = moveToward(A.speed, vapp, 1.0 * h);

@@ -140,8 +140,9 @@ export function classifyDevice({ ua = '', platform = '', maxTouchPoints = 0, gpu
   const macTouch = /Macintosh|MacIntel/.test(ua + ' ' + platform) && maxTouchPoints > 1;   // iPadOS "desktop website" mode
   const android = /Android/.test(ua);
   const androidPhone = android && /Mobile/.test(ua);
+  const small = Math.min(screenW, screenH) > 0 && Math.min(screenW, screenH) < 500;   // (the screen, not the window: an iPad's can be a narrow slice)
   let kind = 'desktop', os = 'other';
-  if (iPhone) { kind = 'phone'; os = 'ios'; }
+  if (iPhone || (macTouch && !iPadUA && small)) { kind = 'phone'; os = 'ios'; }   // (an iPhone, too, says it is a Mac with "Request Desktop Website")
   else if (iPadUA || macTouch) { kind = 'tablet'; os = 'ipados'; }
   else if (android) { kind = androidPhone ? 'phone' : 'tablet'; os = 'android'; }
   else if (/Windows/.test(ua)) os = 'windows';
@@ -149,49 +150,55 @@ export function classifyDevice({ ua = '', platform = '', maxTouchPoints = 0, gpu
   else if (/CrOS/.test(ua)) os = 'chromeos';
   else if (/Linux/.test(ua)) os = 'linux';
   // small touch-first screens without a mobile UA (e.g. Android in desktop mode): a phone
-  if (kind === 'desktop' && maxTouchPoints > 1 && Math.min(screenW, screenH) > 0 && Math.min(screenW, screenH) < 500 && !/Windows/.test(ua)) kind = 'phone';
+  if (kind === 'desktop' && maxTouchPoints > 1 && small && !/Windows/.test(ua)) kind = 'phone';
   const g = gpu || '';
   const tier = kind !== 'desktop' ? 'mobile' : gpuTier(g);
   return { kind, os, tier, engine: browserEngine(ua, os === 'ios' || os === 'ipados'), gpu: g, memoryGB: deviceMemory || null, touch: maxTouchPoints > 0 };
 }
 
-// Dedicated GPUs below "high" (see the header). Checked on the raw renderer string, e.g. "ANGLE (NVIDIA, NVIDIA GeForce
-// GT 730 (0x00001287) Direct3D11 vs_5_0 ps_5_0, D3D11)"; the (R) / (TM) marks are optional.
-const TM = '(?:\\((?:R|TM)\\))?';
+// Dedicated GPUs below "high" (see the header). Checked on the renderer string without its trade marks, e.g. "ANGLE (NVIDIA, NVIDIA GeForce
+// GT 730 (0x00001287) Direct3D11 vs_5_0 ps_5_0, D3D11)".
 const ENTRY_GPU = new RegExp([
-  'GeForce' + TM + ' (?:GT|GTS|G)? ?\\d{3}M?\\b',        // GT 710 / 730 / 740, GeForce 210, 820M / 920M
-  'GeForce' + TM + ' GT 1030',
-  'GeForce' + TM + ' GTX [4-7]\\d\\d',                    // Fermi / Kepler / early Maxwell
-  'GeForce' + TM + ' MX ?[1-3]\\d\\d',                     // laptop MX 110–350
-  'GeForce' + TM + ' 9\\d0MX',
-  'Quadro' + TM + ' (?:K\\d|FX|NVS|[1-6]000\\b|410\\b|600\\b)', 'NVS \\d',
-  'Radeon' + TM + ' (?:HD|R[57]\\b|R[57] ?\\d)',            // Radeon HD 7xxx, R5 / R7 2xx / 3xx
-  'Radeon' + TM + ' (?:RX ?)?(?:460|540|550|560|640)\\b', 'RX ?550/550',
-  'Radeon' + TM + ' (?:5[0-4]0|6[0-3]0)\\b',               // laptop Radeon 520–540 / 610–630
+  'GeForce (?:GT|GTS|G)? ?\\d{3}M?\\b',        // GT 710 / 730 / 740, GeForce 210, 820M / 920M
+  'GeForce GT 1030',
+  'GeForce GTX [4-7]\\d\\d',                    // Fermi / Kepler / early Maxwell
+  'GeForce MX ?[1-3]\\d\\d',                     // laptop MX 110–350
+  'GeForce 9\\d0MX',
+  'Quadro (?:K\\d|FX|NVS|[1-6]000\\b|410\\b|600\\b)', 'NVS \\d',
+  'Radeon (?:HD|R[2-7]\\b|R[57] ?\\d)',            // Radeon HD 7xxx, R5 / R7 2xx / 3xx, the APUs' R2 … R7
+  'Radeon (?:RX ?)?(?:460|540|550|560|640)\\b', 'RX ?550/550',
+  'Radeon (?:5[0-4]0|6[0-3]0)\\b',               // laptop Radeon 520–540 / 610–630
 ].join('|'), 'i');
 const MIDRANGE_GPU = new RegExp([
-  'GeForce' + TM + ' GTX (?:9[56]0|1050|1630)',          // (incl. 1050 Ti)
-  'GeForce' + TM + ' MX ?[4-9]\\d\\d',
-  'Quadro' + TM + ' (?:M\\d|P(?:400|600|620|1000)\\b)', 'NVIDIA T(?:400|500|550|600)\\b',
-  'Radeon' + TM + ' R9\\b', 'Radeon' + TM + ' (?:RX ?)?(?:5300|6300|6400)\\b',
-  'Arc' + TM + ' A3\\d\\d',
+  'GeForce GTX (?:9[56]0|1050|1630)',          // (incl. 1050 Ti)
+  'GeForce MX ?[4-9]\\d\\d',
+  'Quadro (?:M\\d|P(?:400|600|620|1000)\\b)', 'NVIDIA T(?:400|500|550|600)\\b',
+  'Radeon R9\\b', 'Radeon (?:RX ?)?(?:5300|6300|6400)\\b',
+  'Arc A3\\d\\d',
 ].join('|'), 'i');
 // strong integrated GPUs (RDNA 2/3 APUs, Intel Arc iGPU of Core Ultra): medium preset, integrated memory caps
 const FAST_IGPU = new RegExp([
-  'Radeon' + TM + ' (?:6[68]0M|7[68]0M|8[4-9]0M)', 'gfx1103|gfx115\\d',
-  'Arc' + TM + ' (?:Graphics|1[34]0[VT])',
+  'Radeon (?:6[68]0M|7[68]0M|8[4-9]0M)', 'gfx1103|gfx115\\d',
+  'Arc (?:Graphics|1[34]0[VT])',
 ].join('|'), 'i');
 
+/** The marks are written every way there is: "Radeon(TM) RX 580", "Radeon (TM) RX 580", "Radeon™ Graphics", and a ™ that a driver turned into
+ *  a letter: "RadeonT 660M". 283 pages with such a card started as "unknown" (Nov and Dec 2026): an RX 580 too low, an APU too high. */
+const plainName = (g) => String(g || '').replace(/\((?:R|TM|C)\)|[™®©]/gi, ' ').replace(/\bRadeonT\b/g, 'Radeon').replace(/\s+/g, ' ');
+
 /** Desktop tier from the renderer string (pure; see the header for the classes). */
-export function gpuTier(g = '') {
+export function gpuTier(name = '') {
+  const g = plainName(name);
   if (/SwiftShader|llvmpipe|softpipe|Basic Render|Software/i.test(g)) return 'software';
   if (/Apple M\d+ (Max|Ultra|Pro)/i.test(g)) return 'apple-pro';
   if (/Apple (M\d|GPU)/i.test(g)) return 'apple';
   if (FAST_IGPU.test(g)) return 'integrated-fast';
   if (ENTRY_GPU.test(g)) return 'entry';
   if (MIDRANGE_GPU.test(g)) return 'midrange';
-  if (/(NVIDIA|GeForce|RTX|Quadro|Radeon RX|Radeon Pro|Radeon \d{3,4}M? ?X|Arc\(TM\) [AB]\d|Arc [AB]\d)/i.test(g)) return 'discrete';
-  if (/(Intel|UHD|Iris|Radeon(\(TM\))? Graphics|Radeon(\(TM\))? \d{3}M\b|Radeon Vega|Vega \d|Mali|Adreno|PowerVR)/i.test(g)) return 'integrated';
+  // (Ryzen's own graphics carry the cards' name: "Radeon(TM) RX Vega 10 Graphics"; the cards are Vega 56, 64 and Pro Vega)
+  if (/Vega (?:[3-9]|1[01])\b/i.test(g)) return 'integrated';
+  if (/(NVIDIA|GeForce|RTX|Quadro|Radeon RX|Radeon Pro|Radeon \d{3,4}M? ?X|Arc [AB]\d)/i.test(g)) return 'discrete';
+  if (/(Intel|UHD|Iris|Radeon Graphics|Radeon \d{3}M\b|Radeon Vega|Vega \d|Mali|Adreno|PowerVR)/i.test(g)) return 'integrated';
   return 'unknown';
 }
 

@@ -26,6 +26,7 @@ import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged d
 import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
+import { isNetworkError, retryIn } from '../core/assets.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
@@ -51,6 +52,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   let manifest = null;
   let manifestP = null;
   const warned = new Set();
+  const lost = new Map();        // files that could not be had: name -> when they are asked for again (core/assets.js retryIn)
   // alert trace (test hook): every voice / tone / alert loop start and stop, newest last
   const trace = [];
   const traceAdd = (kind, id, extra) => {
@@ -59,9 +61,16 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (trace.length > TRACE_MAX) trace.splice(0, trace.length - TRACE_MAX);
   };
   let runways = null, runwaysP = null;
+  const lostRunways = {};
   const loadRunways = () => {
     // ILS geometry for EGPWS mode 5: the active map's runways (src/maps/index.js)
-    if (!runwaysP) runwaysP = fetch(new URL(`../../${activeMap().data}runways.json`, import.meta.url).href).then((r) => (r.ok ? r.json() : null)).then((j) => { runways = j; }).catch(() => {});
+    if (!runwaysP) {
+      runwaysP = fetch(new URL(`../../${activeMap().data}runways.json`, import.meta.url).href).then((r) => (r.ok ? r.json() : null)).then((j) => { runways = j; }, (e) => {
+        runwaysP = null;
+        const wait = retryIn(lostRunways, e);
+        if (wait !== null) setTimeout(loadRunways, wait);
+      });
+    }
     return runwaysP;
   };
   // scratch objects (no per-frame allocation)
@@ -284,11 +293,14 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   // ------------------------------------------------------------------------------------------------ loading
+  const refusal = (r) => Object.assign(new Error(`HTTP ${r.status}`), { response: r });
+  /** The list's answer when it is not the list: a server that is busy is asked again, one that has none is not (WAV masters then). */
+  const answer = (r) => { const e = refusal(r); if (isNetworkError(e)) throw e; return {}; };
   function loadManifest() {
     if (!manifestP) {
       // always revalidate the manifest: it carries the per-file content hashes used to bust browser caches
-      manifestP = fetch(ASSET_BASE + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
-        .then((m) => { manifest = m || {}; return manifest; });
+      manifestP = fetch(ASSET_BASE + 'manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : answer(r)))
+        .then((m) => { manifest = m || {}; return manifest; }, (e) => { manifestP = null; throw e; });
     }
     return manifestP;
   }
@@ -312,7 +324,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     return m4aOK;
   }
-  const fetchDecode = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then(decode);
+  const fetchDecode = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(refusal(r)))).then(decode);
 
   function getBuffer(rel) {
     if (!rel) return Promise.resolve(null);
@@ -326,10 +338,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
           return fetchDecode(ASSET_BASE + rel + '.m4a' + ver('m4a')).then((buf) => {
             if (typeof m.loopStart === 'number' && typeof m.loopDur === 'number') buf.__loop = { start: m.loopStart, dur: m.loopDur };
             return buf;
-          }, () => wav());
+          }, (e) => { if (isNetworkError(e)) throw e; return wav(); });      // (the published game has no WAV: no connection is no reason to look for it)
         }
         return wav();
-      }).catch((e) => { warnOnce('f:' + rel, `sound ${rel} unavailable (${e.message || e})`); return null; });
+      }).then((buf) => { lost.delete(rel); return buf; }, (e) => {
+        warnOnce('f:' + rel, `sound ${rel} unavailable (${e.message || e})`);
+        const r = lost.get(rel) || {}; lost.set(rel, r);
+        if ((r.wait = retryIn(r, e)) !== null && bufCache.get(rel) === p) bufCache.delete(rel);
+        return null;
+      });
       bufCache.set(rel, p);
     }
     return bufCache.get(rel);
@@ -397,7 +414,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       later(shared, 5000);
       later(rest, 10000);
     }
-    await mf;
+    await mf.catch(() => {});
     if (seq !== loadSeq) return;
     if (ctx) inst = buildInstance(id, profile);
     else { pending = { id, profile }; hookGesture(); }
@@ -518,7 +535,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (L.requested || I.dead) return;
     L.requested = true;
     getBuffer(L.def.file).then((buf) => {
-      if (!buf || inst !== I || I.dead) return;
+      if (inst !== I || I.dead) return;
+      if (!buf) {
+        const wait = lost.get(L.def.file)?.wait;
+        if (wait != null) setTimeout(() => { L.requested = false; attachLoopNow(I, L); }, wait);
+        return;
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf; src.loop = true;
       let start = Math.random() * buf.duration * 0.999;
@@ -1208,13 +1230,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function playBoom(I, em) {
+    const v = vol.ambient * vol.ambient;      // (not through a layer: the group's volume by hand)
+    if (!v) return;
     const d = Math.max(30, em.d);
     const g = clamp(Math.pow(300 / d, 0.75), 0.15, 1.6);
     // the boom arrives with the shock: inject after the delay line so it is not delayed/dopplered again
     getBuffer(I.profile.shots?.boom || 'common/sonic_boom').then((buf) => {
       if (!buf || inst !== I) return;
       const src = ctx.createBufferSource(); src.buffer = buf;
-      const gn = gainNode(g * 1.4);
+      const gn = gainNode(g * 1.4 * v);
       src.connect(gn).connect(em.pan);
       src.start();
       src.onended = () => { try { gn.disconnect(); } catch { /* */ } };
@@ -1225,6 +1249,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // the aircraft's emitter like the engines (outside: positioned and dopplered; in the cockpit: the interior bus, muffled)
   let flareNoise = null;
   function playFlare(I) {
+    const v = vol.ambient * vol.ambient;      // (not through a layer: the group's volume by hand)
+    if (!v) return;
     const em = I.emitters && I.emitters.air;
     if (!flareNoise) {
       const n = Math.round(ctx.sampleRate * 0.6);
@@ -1234,7 +1260,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; }
     }
     const t = ctx.currentTime;
-    const out = gainNode(1);
+    const out = gainNode(v);
     out.connect(em ? em.in : G.int);
     if (em && G.intDirect) { const gi = gainNode(0.5); out.connect(gi).connect(G.intDirect); }
     // thump: a falling sine
@@ -1278,7 +1304,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function update(dt, flight, opts = {}) {
     const I = inst;
     if (!ctx || !I || !flight) return;
-    if (ctx.state !== 'running' || wantIdle() || document.hidden) return;
+    if (ctx.state !== 'running' || wantIdle() || document.hidden) {
+      // (muted: the flight goes on unheard. A pause holds it, and so do the first frames after one, until the sound card runs again: 3 s at most)
+      if (!userPaused && (wantIdle() || document.hidden || !I.resumed || (I.late = (I.late || 0) + num(dt, 0)) > 3)) I.missed = true;
+      return;
+    }
     // A worker reset increments the counter before its new snapshot arrives.
     // Never compare the previous flight's last frame with the new first one.
     if (opts.resetting) { holdEffects(I); return; }
@@ -1307,7 +1337,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (typeof flight.on === 'function') {
         try {
           flight.on('autopilot', (e) => {
-            if (inst !== I || I.flightRef !== flight || !e) return;
+            if (inst !== I || I.flightRef !== flight || !e || e.refused) return;
             if (e.on) stopApDisc(I);
             // pilot push / autoland rollout hand-over (the crew presses the take-over pb) = intentional
             else apDisconnect(I, !(e.reason === 'pilot' || e.reason === 'rollout'));
@@ -1505,7 +1535,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- transitions and alerts
-    if (I.teleport || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
+    // back from a pause of the same flight: the altitude calls and the BINGO go on where they were
+    const same = I.resumed && !I.missed;
+    I.missed = false; I.late = 0;
+    if ((I.teleport && !same) || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
     if (s.dead && I.apd) stopApDisc(I);            // nothing may keep sounding over the crash card
     runEvents(I, s, flight);
     runAlerts(I, s);

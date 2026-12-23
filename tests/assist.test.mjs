@@ -237,11 +237,11 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
   // the settings module: `assist: true` is the default only; Ayarlar: one assignment, in its "Destekli uçuş" row
   const setSrc = code(readFileSync(new URL('../src/core/settings.js', import.meta.url), 'utf8'));
   const panSrc = code(readFileSync(new URL('../src/ui/panels.js', import.meta.url), 'utf8'));
-  const panAssign = [...panSrc.matchAll(/\bs\.assist\s*=[^=]/g)].length;
+  const panAssign = [...panSrc.matchAll(/\bassist\s*:|\bs\.assist\s*=[^=]/g)].length;
   const inDefaults = (t) => { const d = t.indexOf('export const DEFAULT_SETTINGS'), i = t.search(/\bassist\s*:\s*true\b/); return d >= 0 && i > d && i < t.indexOf('\n};', d); };
   check('Setting: the settings module has `assist: true` only as its default; Ayarlar writes it in its "Destekli uçuş" row only',
     [...setSrc.matchAll(/\bassist\s*:\s*true\b/g)].length === 1 && inDefaults(setSrc)
-      && panAssign === 1 && /choice\(c, 'Destekli uçuş'[^;]*\(id\) => \{ s\.assist = id === 'on'; commit\(\); \}/.test(panSrc), `panel assignments ${panAssign}`);
+      && panAssign === 1 && /choice\(c, 'Destekli uçuş'[^;]*\(id\) => commit\(\{ assist: id === 'on' \}\)/.test(panSrc), `panel assignments ${panAssign}`);
   // the chip: one patchSettings call, handed to its flow; the flow writes true in its off → on tap only and false in its
   // confirm only; the flow's tap is called from the chip's click listener only, which turns it on for a real tap only
   const hudSrc = code(readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8'));
@@ -836,7 +836,8 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     return performance.now() - t0;
   };
   time(true); time(false);
-  const a = Math.min(time(true), time(true)), b = Math.min(time(false), time(false));
+  let a = Infinity, b = Infinity;   // (in turns, the quietest of six: what else runs on the machine hits both)
+  for (let k = 0; k < 6; k++) { a = Math.min(a, time(true)); b = Math.min(b, time(false)); }
   check('Cost: 1500 assisted frames take < 2× the plain model (no per-frame allocation, a few trig calls per sub-step)', a < b * 2, `${a.toFixed(0)} ms vs ${b.toFixed(0)} ms`);
 }
 

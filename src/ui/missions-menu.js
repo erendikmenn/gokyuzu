@@ -450,12 +450,13 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
         const b = el('button', null, seg, label);
         b.type = 'button';
         b.setAttribute('aria-pressed', String(sd === side));
-        b.addEventListener('click', (e) => { e.stopPropagation(); if (sd !== side) onSide(sd); });
+        b.addEventListener('click', (e) => { e.stopPropagation(); if (e.detail) b.blur(); if (sd !== side) onSide(sd); });   // (with the mouse: Enter stays "start")
       }
     }
     if (side === 'as') el('small', 'gkmm-asn', lb, 'Destekli uçuş listesi · elle uçarak ana listeye girebilirsin');
     if (top === undefined) { el('small', null, lb, 'Sıralama yükleniyor…'); return lb; }
-    if (!top || !top.entries || !top.entries.length) { el('small', null, lb, 'Henüz skor yok: ilk sen ol!'); return lb; }
+    if (top === null) { el('small', null, lb, 'Sıralama şu an ulaşılamıyor.'); return lb; }
+    if (!top.entries || !top.entries.length) { el('small', null, lb, 'Henüz skor yok: ilk sen ol!'); return lb; }
     const ol = el('ol', null, lb);
     for (const x of top.entries.slice(0, 10)) {
       const li = el('li', null, ol);
@@ -490,7 +491,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     loadWkSide(wkSide);
     const top = wkTops[wkSide];
     const lb = boardList(det, top, 'Bu haftanın ilk 10\'u', { showAc: !!(wkInfo && wkInfo.free), side: wkSide,
-      onSide: (sd) => { wkSide = sd; loadWkSide(sd); rerender(); } });
+      onSide: (sd) => { wkSide = sd; if (wkTops[sd] === null) delete wkTops[sd]; loadWkSide(sd); rerender(); } });
     if (lb && top && top.entries && !wkShown.has(wkSide)) { wkShown.add(wkSide); trackEvent('wk', { st: 'show', id: wk.key, c: top.entries.length, as: wkSide === 'as' ? 1 : undefined }); }
     loadChampion();
     if (wkChamp && wkChamp !== 'loading') {
@@ -514,7 +515,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     el('div', 'gkmm-note', det, 'Uç: seçili uçakla bu pistin son yaklaşmasından başlarsın. İniş puanın × 20 günün sıralamasına girer; yarın başka pist.');
     const best = dlBest();
     if (best) { const b = el('div', 'gkmm-best', det, `Bugünkü en iyin: ${fmtInt(best.best)} puan  `); b.append(stars(best.stars || 0)); }
-    boardList(det, dlTops[dlSide], 'Günün sıralaması', { showAc: true, side: dlSide, onSide: (sd) => { dlSide = sd; loadDland(sd); rerender(); } });
+    boardList(det, dlTops[dlSide], 'Günün sıralaması', { showAc: true, side: dlSide, onSide: (sd) => { dlSide = sd; if (dlTops[sd] === null) delete dlTops[sd]; loadDland(sd); rerender(); } });
     goButton('Uç', `seçili uçakla · ${endLabel(dlEnd)}`);
   }
   function select(id, userDetail = false) {
@@ -598,6 +599,9 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     if (!panel) return;
     e.stopPropagation();
     if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Enter starts the selected mission, except on a button of its own (back, "Destekli", a retry …): that one is pressed
+    const own = e.target?.closest?.('button, a[href], input, select');
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && own && panel.contains(own) && !own.matches('.gkmm-card, .gkmm-day, .gkmm-spc')) return;
     const ids = ['daily', 'weekly', ...(dlBtn ? ['dland'] : []), ...MISSIONS.map((m) => m.id)];
     const i = ids.indexOf(sel);
     if (e.code === 'Escape') { e.preventDefault(); if (panel.classList.contains('detail')) panel.classList.remove('detail'); else closePanel(); }
