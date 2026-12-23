@@ -1624,7 +1624,7 @@ function simulate(dt, t0) {
         ck.t = nowS;
         let found = 0;
         const dim = (m) => {
-          if (!m || ck.done.has(m) || !m.emissive || !(m.emissiveIntensity > 0) || /^(screen|light)/i.test(m.name || '')) return;
+          if (!m || m.userData.twin || ck.done.has(m) || !m.emissive || !(m.emissiveIntensity > 0) || /^(screen|light)/i.test(m.name || '')) return;
           ck.done.add(m); found++;
           if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
         };

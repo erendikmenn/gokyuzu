@@ -23,6 +23,7 @@ function twinOf(source) {
   const twin = source.clone();
   twin.onBeforeCompile = source.onBeforeCompile; twin.customProgramCacheKey = source.customProgramCacheKey;      // (clone() leaves them out)
   for (const k of LIT) if (k in source) Object.defineProperty(twin, k, { get: () => source[k], set: (v) => { source[k] = v; }, enumerable: true });
+  twin.userData.twin = true;   // (whoever changes the light of every material finds the original on the other meshes)
   return twin;
 }
 

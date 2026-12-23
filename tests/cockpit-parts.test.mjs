@@ -34,6 +34,7 @@ assert.deepEqual(drawn.sort(), ['ck_main', 'moving_ck_baked', 'moving_crew']);
   panel.emissiveIntensity = .37; panel.color.setScalar(.2);
   assert.equal(twin.emissiveIntensity, .37); assert.equal(twin.color.r, panel.color.r);
   twin.emissiveIntensity = .5; assert.equal(panel.emissiveIntensity, .5);
+  assert.ok(twin.userData.twin && !panel.userData.twin, 'the night lighting dims every material once: it leaves the twin out');
 }
 
 const uploads = () => parts.meshes.map((m) => m._matricesTexture.version);
