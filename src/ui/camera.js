@@ -55,6 +55,7 @@ export function createCameraRig(camera, dom, world) {
   const lag = new THREE.Vector3();
   let chaseDist = 30, chaseZoom = 1, chaseFov = 58;
   let cYaw = 0, cPitch = 0, cYawT = 0, cPitchT = 0, cIdle = 0;
+  let aside = 0;                     // rad the chase and cockpit views are turned to the left by a mission: glance()
   let introOn = false;                             // the opening shot (intro()) is still swung round
   const endIntro = () => { if (introOn) { introOn = false; cYaw = cYawT = 0; cPitch = cPitchT = 0; } };
 
@@ -359,7 +360,7 @@ export function createCameraRig(camera, dom, world) {
     cIdle += dt;
     if (introOn && (dragging || cIdle > 1.6)) introOn = false;
     if (!dragging && cIdle > 1.6 && !lookBackOn) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
-    const yawGoal = cYawT + (lookBackOn ? Math.PI : 0);
+    const yawGoal = cYawT + (lookBackOn ? Math.PI : aside);
     cYaw += (yawGoal - cYaw) * (snap ? 1 : damp(7, dt));
     cPitch += (cPitchT - cPitch) * (snap ? 1 : damp(7, dt));
 
@@ -395,7 +396,7 @@ export function createCameraRig(camera, dom, world) {
       hYawT -= hYawT * damp(1.6, dt);
       hPitchT -= (hPitchT - (mode === 'cockpit' ? restPitch() : 0)) * damp(1.6, dt);
     }
-    const yGoal = lookBackOn ? (hYawT >= -0.3 ? HEAD_YAW_MAX : -HEAD_YAW_MAX) : hYawT;
+    const yGoal = lookBackOn ? (hYawT >= -0.3 ? HEAD_YAW_MAX : -HEAD_YAW_MAX) : hYawT + (mode === 'cockpit' ? aside : 0);
     const pGoal = lookBackOn ? 10 * DEG : hPitchT;
     const k = snap ? 1 : damp(lookBackOn || lookBackT > 0 ? 7 : 16, dt);
     hYaw += (yGoal - hYaw) * k;
@@ -863,6 +864,9 @@ export function createCameraRig(camera, dom, world) {
       shared.lookingBack = lookBackOn;
     },
     get lookingBack() { return lookBackOn; },
+    /** Chase and cockpit: the resting direction, rad to the left of the nose (an aircraft beside us in a mission); 0 = ahead. The caller
+     *  moves it gently; the player's own look-around adds to it. */
+    glance(yaw = 0) { aside = Number.isFinite(yaw) ? yaw : 0; },
     /** Snap the camera next frame (after a reset / teleport). */
     reset() { snap = true; havePrev = false; endIntro(); },
     /**
