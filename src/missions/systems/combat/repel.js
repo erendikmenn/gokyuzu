@@ -93,7 +93,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
     },
     waver() { radio('turning', { who: 'lider' }) || say('Rakip çekiliyor: peşini bırakma', 'go'); },
     back() { radio('back', { who: 'lider' }) || say('Rakip geri dönüyor', 'warn'); },
-    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? 'Hattı geçti: bir rakip daha var' : 'Hattı geçti: saha boşalıyor', 'go'); },
+    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? 'Rakip sahadan çıktı: bir tane daha var' : 'Sahada rakip kalmadı', 'go'); },
     /** Somebody of ours has lost his advantage. The player is helped out once; the leader takes a moment for himself. */
     beaten(u, by) {
       if (sys.clear) return;

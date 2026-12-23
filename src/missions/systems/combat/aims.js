@@ -99,7 +99,7 @@ class Home extends Objective {
   place() {
     const p = this.env.sys.air.player.pos, h = this.env.sys.combat.home, g = this.gate, d = Math.hypot(h.x - p.x, h.z - p.z) || 1, go = Math.min(8000, Math.max(d - 3000, 2500));
     g.nx = (h.x - p.x) / d; g.nz = (h.z - p.z) / d; g.x = p.x + g.nx * go; g.z = p.z + g.nz * go; g.y = clamp(p.y, 1500, 5000); this.placed = true; this.a0++;
-    this.progress = `ya da ${h.name} pistine in`;
+    this.progress = 'ya da üsse in';
   }
   update(s) {
     if (!this.placed) this.place();
