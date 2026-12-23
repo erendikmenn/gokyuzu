@@ -310,8 +310,13 @@ const TRAFFIC = [
   { id: 'BANDIT', cx: -9000, cz: -36000, r: 8000, v: 230, alt: 8500, ph: 0.8, dir: -1, kind: 'hostile' },
 ];
 let trafficOut = TRAFFIC.map((t) => ({ id: t.id, kind: t.kind, x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0 }));
-/** Positions of the synthetic traffic at time t (s). Returned array is reused. */
+let contacts = null;
+/** A mission's own aircraft on the displays instead of the made-up ones ([{ id, kind, sym, x, z, alt, hdg, gs, vs, sees, track, at }]:
+ *  sees: its radar has us, track: it is on our tail or points at us from near, at: when it first saw us); null: the made-up ones again. */
+export function setContacts(list) { contacts = list; }
+/** Positions of the synthetic traffic at time t (s), or a mission's aircraft. Returned array is reused. */
 export function traffic(t) {
+  if (contacts) return contacts;
   for (let i = 0; i < TRAFFIC.length; i++) {
     const T = TRAFFIC[i], o = trafficOut[i];
     const a = T.ph + T.dir * T.v * t / T.r;

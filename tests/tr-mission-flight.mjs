@@ -5,7 +5,7 @@
 //   const W = trWorld({ fields: ['LTCT'], landmarks: ['canakkale1915'] })
 //   const r = await flyMission('tr-agri', { world: W, params, day, pilot: (f, inp, rt, t) => {}, secs })
 //     → { result: { ok, stars, score, time, reason }, t, low: { free, x, z, y }, warned, f, rt, card, says }
-//   pathPilot(points, opts), hold(f, inp, pitch, bank), liftOff(f, inp, state, …): a simple pilot's hands
+//   pathPilot(points, opts), landPilot(end, opts), hold(f, inp, pitch, bank), liftOff(f, inp, state, …): a simple pilot's hands
 import * as nodeModule from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -125,8 +125,8 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
     if (rt.phase === 'run') {
       ended = t;
       if (f.warnings?.terrain || f.warnings?.pullUp) warned += DT;
-      // (not the runway it leaves or comes to)
-      if (!f.onGround && !(world.runwayAt(f.position.x, f.position.z)) && Math.hypot(f.position.x - from.x, f.position.z - from.z) > (f.agl < 60 ? 3000 : 0)) {
+      // (not the runway it leaves or comes to, nor the last of the glide path)
+      if (!f.onGround && !(f.gear > 0.9 && f.agl < 150) && !(world.runwayAt(f.position.x, f.position.z)) && Math.hypot(f.position.x - from.x, f.position.z - from.z) > (f.agl < 60 ? 3000 : 0)) {
         const free = freeOver(world, f.position);
         if (free < low.free) { low.free = Math.round(free); low.x = Math.round(f.position.x); low.z = Math.round(f.position.z); low.y = Math.round(f.position.y); low.t = Math.round(t); }
       }
@@ -142,6 +142,8 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
 export const brief = (r) => `${r.result.ok ? `${r.result.stars}★ ${r.result.score}` : `FAILED (${r.result.reason})`} in ${Math.round(r.result.time)} s, never lower than ${r.low.free} m (${r.low.x}, ${r.low.z} at ${r.low.t} s), ${r.warned} s of terrain warning${r.card ? `, landing ${r.card.points} (${r.card.fpm} ft/min, ${r.card.runway})` : ''}`;
 
 // ---- a simple pilot --------------------------------------------------------------------------------------------------
+/** Where it goes over the ground (deg): the heading less the wind's drift. */
+const trackOf = (f) => (f.groundSpeed > 5 ? Math.atan2(f.velocity.x, -f.velocity.z) / DEG : f.heading);
 /** Stick toward a pitch and a bank. */
 export function hold(f, inp, pitch, bank) {
   inp.pitch = clamp((pitch - f.pitch) * 0.12 - (f.angularVelocity ? f.angularVelocity.x * 0.8 : 0), -1, 1);
@@ -170,7 +172,7 @@ export function pathPilot(P, { kt = 330, ab = false, look = 900, maxBank = 60, u
     }
     if (weave) { const w = weave * Math.sin(time / 4), L = Math.hypot(b.x - a.x, b.z - a.z); px += -(b.z - a.z) / L * w; pz += (b.x - a.x) / L * w; py += weave * 0.3 * Math.sin(time / 3); }
     const ahead = Math.max(look, 300), v = Math.max(60, f.groundSpeed || f.ias);
-    const vs = clamp((py - f.altitude) * v / ahead, -down, up), bank = clamp(wrap180(bearing(x, z, px, pz) - (f.track ?? f.heading)) * 2.4, -maxBank, maxBank);
+    const vs = clamp((py - f.altitude) * v / ahead, -down, up), bank = clamp(wrap180(bearing(x, z, px, pz) - trackOf(f)) * 2.4, -maxBank, maxBank);
     const wantP = clamp((vs - f.verticalSpeed) * 0.07 + (Math.abs(f.roll) > 20 ? 0.12 * (1 / Math.max(0.35, Math.cos(f.roll * DEG)) - 1) : 0), -0.6, 0.9), wantR = clamp((bank - f.roll) * 0.02, -0.5, 0.5), g = lag > 0 ? 1 - Math.exp(-1 / 60 / lag) : 1;
     pitch += (wantP - pitch) * g; roll += (wantR - roll) * g;
     inp.pitch = pitch; inp.roll = roll; inp.throttle = clamp(0.5 + (kt - f.ias / KT) * 0.02, 0, ab ? 1 : 0.89);
@@ -192,4 +194,41 @@ export function liftOff(f, inp, st, { power = 1, climb = 12 } = {}) {
   }
   if (!f.onGround && f.agl > 60) { f.command('gear'); inp.pitch = 0; st.up = true; }
   return !!st.up;
+}
+
+/**
+ * By hand onto a runway end: gear and flaps on the way in, the glide path and the centreline by track (so the nose stands into
+ * the wind), VAPP, a flare, the nose turned straight over the runway, the brakes. `lag` s: late hands (a beginner), `off` m:
+ * how high above the wanted height he starts the flare too late (negative) or too early. → steer(f, inp)
+ */
+export function landPilot(e, { lag = 0, off = 0, kt = 260 } = {}) {
+  let pitch = 0, roll = 0, cfg = 0, down = false;
+  const crs = e.course / DEG;
+  return (f, inp) => {
+    const dx = f.position.x - e.x, dz = f.position.z - e.z, along = dx * e.dx + dz * e.dz, lat = dz * e.dx - dx * e.dz, fighter = f.spec.category === 'fighter';
+    const v = Math.max(50, f.groundSpeed), h = f.agl, S = f.vSpeeds, land = f.spec.landingFlapIndex ?? 9;
+    if (f.onGround) down = true;
+    if (down) {   // rolling out (or a bounce: the same attitude is held)
+      inp.throttle = 0; inp.brake = f.onGround ? 1 : 0;
+      inp.pitch = f.onGround ? clamp((0 - f.pitch) * 0.03, -0.25, 0.25) : clamp((5 - f.pitch) * 0.08, -0.4, 0.4);
+      inp.roll = clamp(-f.roll * 0.03, -0.4, 0.4); inp.yaw = clamp(wrap180(crs - lat * 0.15 - f.heading) * 0.06, -0.5, 0.5);
+      return;
+    }
+    if ((cfg -= 1 / 60) <= 0 && f.agl > 60) {
+      cfg = 2;
+      if (!f.gearHandleDown && -along < 9000 && (!S.vle || f.ias < S.vle - 5 * KT)) f.command('gear');
+      else if (-along < 11000 && f.flapsIndex < land && (!S.vfeNext || f.ias < S.vfeNext - 4 * KT)) { f.command('flapsDown'); cfg = 4; }
+    }
+    const set = f.gearHandleDown && f.gear > 0.9, path = e.elevation + Math.max(0, 300 - along) * e.gsTan, FL = (fighter ? 9 : 12) + off;
+    const want = set || -along < 6000 ? Math.max(S.vapp, 60) : Math.min(kt * KT, (170 + Math.max(0, -along - 9000) * 0.02) * KT);
+    let vs = -v * e.gsTan + clamp((path - f.altitude + 3) * 0.15, -4, 5), trk = crs - clamp(lat * (Math.abs(lat) < 60 ? 0.12 : 0.05), -35, 35), bankMax = 25;
+    if (h < FL) vs = -Math.max(fighter ? 0.9 : 0.7, h * (fighter ? 0.32 : 0.26));
+    inp.yaw = 0;
+    if (h < FL * 0.55) { inp.yaw = clamp(wrap180(crs - f.heading) * 0.14, -0.7, 0.7); bankMax = 4; }
+    const bank = clamp(wrap180(trk - trackOf(f)) * 2, -bankMax, bankMax), g = lag > 0 ? 1 - Math.exp(-1 / 60 / lag) : 1;
+    pitch += (clamp((vs - f.verticalSpeed) * (h < FL ? 0.14 : 0.08), -0.5, 0.8) - pitch) * g; roll += (clamp((bank - f.roll) * 0.025, -0.5, 0.5) - roll) * g;
+    inp.pitch = pitch; inp.roll = roll;
+    inp.throttle = h < FL * 0.6 ? 0 : clamp(inp.throttle + ((want - f.ias) * 0.004 - (f.ias - (inp._v ?? f.ias)) * 1.2) / 6, 0, 0.89);
+    inp._v = f.ias;
+  };
 }
