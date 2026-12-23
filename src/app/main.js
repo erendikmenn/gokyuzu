@@ -291,11 +291,11 @@ function prepareRefuel() {
   state.noRefuelWhy = whyNone(state, shared.retentionIntent);
   if (state.def.spec.category !== 'fighter' || state.mission || state.duel || shared.retentionIntent) return;
   const view = state.view;
-  import('../refuel/runtime.js').then(({createRefuel}) => {
+  inQuiet(() => import('../refuel/runtime.js').then(({createRefuel}) => {
     if (view !== state.view || state.leaving || state.halted) return;
     state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
     flightShortcuts();
-  }).catch(e => { if (state.noRefuelWhy === 'wait') state.noRefuelWhy = 'load'; if (!isNetworkError(e)) console.warn('[refuel]',e); });
+  }).catch(e => { if (state.noRefuelWhy === 'wait') state.noRefuelWhy = 'load'; if (!isNetworkError(e)) console.warn('[refuel]',e); }));
 }
 
 function loadChallenges() {
@@ -314,8 +314,10 @@ function loadChallenges() {
     state.ffc = ffc;   // test hook
     flightShortcuts();
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[challenges]', e); ffcLoading = false; });
-  afterFrames(20, () => { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1000); });
+  inQuiet(go);
 }
+/** Not among the first frames of a flight, where the world arrives. */
+function inQuiet(go) { afterFrames(20, () => { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1000); }); }
 async function planMissionFor(req, runways, map) {
   try { missionMod = await import('../missions/runtime.js'); return await missionMod.planMission(req, runways, map); } catch (e) {
     if (isNetworkError(e)) throw e;
@@ -973,7 +975,15 @@ function simpleInnerGlass(rig) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });   // (hidden tab: no rAF)
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
-const DECK_WAIT = 2500;   // ms
+const DECK_WAIT = 2500, CARD_WAIT = 700;   // ms
+/** Waits until the card has done everything it was sent so far, at most `most` ms. */
+async function cardDone(most) {
+  const gl = backend.isNode ? null : renderer.getContext(), until = performance.now() + most;
+  const sync = gl?.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (gl) gl.flush();
+  do await nextFrame(); while (sync && !gl.isContextLost() && performance.now() < until && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED);
+  if (sync) gl.deleteSync(sync);
+}
 async function prewarm() {
   if (document.hidden || params.get('prewarm') === '0') return;
   const t = performance.now(), info = { programs0: backend.programCount() };
@@ -1000,7 +1010,12 @@ async function prewarm() {
     while (state.deckStrips?.left) { state.deckStrips.step(4 * STRIP_BYTES); await nextFrame(); }   // (the cockpit's, 8 MB a frame)
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
-    await nextFrame();   // (presented before the loading screen starts to fade)
+    // The loading screen starts to fade when the card is through with that frame, not when it has been sent: the drivers compile and place
+    // things at their first use, and the page's gauges are painted for the first time in it. Two or three frames where that is quick.
+    const drawn = performance.now();
+    await nextFrame();
+    await cardDone(CARD_WAIT);
+    info.doneMs = Math.round(performance.now() - drawn);
   } catch (e) { console.warn('[app] prewarm', e); } finally { state.warming = false; }
   state.prewarmMs = Math.round(performance.now() - t);
   state.prewarmInfo = Object.assign(info, { totalMs: state.prewarmMs, programs2: backend.programCount() });
