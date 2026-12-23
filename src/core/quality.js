@@ -20,7 +20,7 @@ export const QUALITY = {
     imageryMaxLevel: -2,    // drop the two finest imagery levels
     cityLodScale: 0.55, cityShadows: false, treeDensity: 0.3, treeDistance: 0.5,
     landmarkLodScale: 0.6, airportLodScale: 0.6,
-    fogDetail: 'low', water: 'simple', anisotropy: 2, antialias: false,
+    fogDetail: 'low', water: 'simple', anisotropy: 2, antialias: false, plainGlass: true,   // (canopy from inside: src/aircraft/inner-glass.js)
     gpuBudgetMB: 1700, maxImageryTiles: 200, textureMaxSize: 2048, releaseImages: true, lazyCockpit: false,
   },
   medium: {
@@ -29,7 +29,7 @@ export const QUALITY = {
     terrainError: 1.6, imageryMaxLevel: -1,
     cityLodScale: 0.75, cityShadows: false, treeDensity: 0.6, treeDistance: 0.75,
     landmarkLodScale: 0.8, airportLodScale: 0.8,
-    fogDetail: 'medium', water: 'medium', anisotropy: 4, antialias: true,
+    fogDetail: 'medium', water: 'medium', anisotropy: 4, antialias: true, plainGlass: true,
     gpuBudgetMB: 2000, maxImageryTiles: 320, textureMaxSize: 4096, releaseImages: true, lazyCockpit: false,
   },
   high: {

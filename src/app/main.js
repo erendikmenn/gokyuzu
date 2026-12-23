@@ -13,6 +13,7 @@ import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
+import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
@@ -502,6 +503,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   setupDisplayHelp();
   setupShadows(rig.object);
   rigShadowProxies(rig);
+  simpleInnerGlass(rig);
   if (state.rig) scene.remove(state.rig.object);
   scene.add(rig.object);
   // dim flight-deck flood light (always present so the light count never changes; only lit in cockpit view)
@@ -806,6 +808,7 @@ function upgradeAircraft() {
     applyLivery(rig, state.livery);
     setupShadows(rig.object);
     rigShadowProxies(rig);
+    simpleInnerGlass(rig);
     rig.object.visible = false;   // hidden: its lights do not count yet (the stand-in's do), nothing is drawn
     rig.object.position.copy(from.object.position); rig.object.quaternion.copy(from.object.quaternion);
     scene.add(rig.object);
@@ -908,9 +911,21 @@ function compileInScene(obj) {
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
 // the player presses T. This is also needed on a stand-in's replacement rig.
 function compileAircraftViews(rig, compile) {
-  if (rig?.compileBothGlassSides && rendererKind === 'webgl' && preferDeckFirst(detectDevice()))
-    return rig.compileBothGlassSides(compile);
-  return compile();
+  const glass = rig?.innerGlass?.warm((mesh) => renderer.compileAsync(mesh, camera, scene));
+  const all = rig?.compileBothGlassSides && rendererKind === 'webgl' && preferDeckFirst(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
+  return glass ? Promise.all([all, glass]) : all;
+}
+/** The canopy from inside, on the presets with plainGlass (src/aircraft/inner-glass.js). */
+function simpleInnerGlass(rig) {
+  if (rendererKind !== 'webgl') return;
+  const sun = new THREE.Color(), light = { env: null, envIntensity: 1, sun, sunDir: null };
+  rig.innerGlass = installInnerGlass(rig, () => !!quality.plainGlass, () => {
+    const e = state.world && state.world.environment;
+    if (!e || !e.sun) return null;
+    light.env = scene.environment; light.envIntensity = scene.environmentIntensity; light.sunDir = e.lightDirection;
+    sun.copy(e.sun.color).multiplyScalar(e.sun.intensity);
+    return light;
+  });
 }
 
 // ---- pre-warm (plan #4): the first playable frame without the start-up stutter
