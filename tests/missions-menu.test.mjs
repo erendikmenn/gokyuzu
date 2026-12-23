@@ -130,6 +130,7 @@ async function player(no) {
     for (const t of all) if (NONSENSE.test(t)) bad('a text no player can read', NONSENSE.exec(t)[0] + ' in ' + t.slice(0, 160));
     if (shared.modalOpen !== (panel() ? 1 : 0)) bad('the count of open panels', String(shared.modalOpen));
     if (!panel()) return;
+    if (wt && !text(panel().querySelector('.gkmm-spc.wk')).includes(wt)) bad('the week\'s card names another mission, or none', `${text(panel().querySelector('.gkmm-spc.wk'))} ≠ ${wt}`);
     const c = chosen();
     if (c.length !== 1) { bad('one thing is chosen', String(c.length)); return; }
     const k = kindOf(c[0]), h = text(panel().querySelector('.gkmm-det h3')), top = text(panel().querySelector('.gkmm-det .k'));
@@ -219,6 +220,27 @@ async function player(no) {
   letGo(r);
   await settle();
   if (panel() || root.querySelector('.gkmm-entry') || shared.modalOpen || timers.size) bad('something stays behind when the menu switches maps');
+}
+
+// the connection is away while the week's name is asked for: it is asked again when the panel opens and when "Başla" is pressed, until it is there
+{
+  for (const n of [...document.body.children]) n.remove();
+  W._l = []; document._l = []; timers.clear(); shared.modalOpen = 0; service = 'down'; isNarrow = false;
+  now = RealDate.UTC(2026, 11, 23, 9);
+  const w = weeklyPick(week()), cat = CATALOG[w.map], begun = [], root = document.createElement('div'), brand = document.createElement('div'), foot = document.createElement('div');
+  let away = true, tries = 0;
+  root.className = 'gkm'; document.body.appendChild(root); root.appendChild(brand); root.appendChild(foot);
+  const menu = mountMissions({ root, brand, foot, container: root, touch: false, runways: RUNWAYS[w.map], start: (s) => begun.push(s),
+    catalog: { ...cat, buildMission: (id, day) => { if (id === w.mission && !day) { tries++; if (away) throw new TypeError('no connection'); } return cat.buildMission(id, day); } } });
+  const title = cat.buildMission(w.mission).title, card = () => root.querySelector('.gkmm-spc.wk').textContent, go = async () => { root.querySelector('.gkmm-go').click(); await settle(); };
+  await settle(); root.querySelector('.gkmm-eb.weekly').click(); await settle();
+  const first = tries; await go();
+  check('without a connection the week\'s mission does not start, and is asked for at each press', !begun.length && !card().includes(title) && first === 2 && tries === 3, `asked ${first}, ${tries}`);
+  away = false; await go();
+  check('with the connection back "Başla" brings its name, and once more starts it', card().includes(title) && !begun.length);
+  await go();
+  check('the week\'s mission starts', begun.length === 1 && begun[0].id === w.mission, JSON.stringify(begun));
+  menu.destroy(); service = 'up';
 }
 
 const N = +process.argv[2] || 150;
