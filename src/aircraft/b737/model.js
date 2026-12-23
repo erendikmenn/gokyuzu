@@ -18,6 +18,18 @@ const DECK_PARTS = ['yoke_col_L', 'yoke_col_R', 'lever_thrust_1', 'lever_thrust_
   'trim_wheel_L', 'trim_wheel_R', 'rudder_pedal_L', 'rudder_pedal_R', 'tiller'];
 const UPPER_ARM = 0.30, LEAN = 0.08, AHEAD = new THREE.Vector3(0, 0, -1);
 const POLE = { L: new THREE.Vector3(-0.45, -0.70, 0.55), R: new THREE.Vector3(0.10, -0.60, 0.80) };   // where the elbows point
+const ELBOW_OUT = new THREE.Vector3(-1, 0, 0.30);        // the left one with the wheel turned
+
+/**
+ * The captain's left hand on a turned wheel. It keeps its hold but slides round the horn (`turn`, radians about grip_L), else the
+ * forearm would come up through the thigh when that horn goes down; the elbow swings outboard (`out`, 0..1), sooner with the column pulled.
+ */
+export function leftHand(ail, elev, to) {
+  const left = -ail, pull = Math.max(elev, 0), step = THREE.MathUtils.smoothstep;
+  to.turn = step(left, 0.35, 0.75) * (40 + 30 * elev) * Math.PI / 180;
+  to.out = Math.max(step(left, 0.5 - 0.3 * pull, 0.9 - 0.4 * pull), 0.4 * pull * step(ail, 0.3, 0.9));
+  return to;
+}
 
 /**
  * One arm with fixed lengths: the hand sits on its control, the shoulder in the seat, the elbow goes where the two bones meet
@@ -25,7 +37,7 @@ const POLE = { L: new THREE.Vector3(-0.45, -0.70, 0.55), R: new THREE.Vector3(0.
  * forward by up to LEAN, the rest is a longer sleeve.
  * Moves the forearm's elbow and the upper arm; bindArms() then points the forearm at the cuff.
  */
-function bindReach(cabin, side) {
+function bindReach(cabin, side, hold) {
   const [fore, upper, wrist, shoulder] = ['sleeve_', 'crew_upper_', 'wrist_', 'shoulder_'].map((n) => cabin.getObjectByName(n + side));
   if (!fore || !upper || !wrist || !shoulder) return null;
   const chain = [];
@@ -36,7 +48,7 @@ function bindReach(cabin, side) {
     return out;
   };
   const w = new THREE.Vector3(), last = new THREE.Vector3(), from = new THREE.Vector3(), way = new THREE.Vector3(), out = new THREE.Vector3();
-  const lower = hand(w).distanceTo(fore.position), far = 0.985 * (UPPER_ARM + lower), pole = POLE[side];
+  const lower = hand(w).distanceTo(fore.position), far = 0.985 * (UPPER_ARM + lower), pole = POLE[side].clone();
   return () => {
     hand(w);
     if (w.equals(last)) return;
@@ -48,6 +60,7 @@ function bindReach(cabin, side) {
     const short = Math.max(d - far, 0);
     if (short) { from.copy(w).addScaledVector(way, -far); d = far; }
     const a = (UPPER_ARM ** 2 - lower ** 2 + d * d) / (2 * d);
+    if (hold) pole.lerpVectors(POLE[side], ELBOW_OUT, hold.out);
     out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(Math.sqrt(Math.max(UPPER_ARM ** 2 - a * a, 0)));
     fore.position.copy(from).addScaledVector(way, a).add(out);
     upper.position.copy(fore.position);
@@ -60,8 +73,8 @@ function bindReach(cabin, side) {
 // A deck is handed from the stand-in's rig to the final one: its moving parts are joined once, by whichever has it first. The arms
 // are bound again: the app puts every node back as loaded in between, also when the hands stay where they were.
 const JOINED = new WeakMap();
-function deckMotion(cabin) {
-  const reach = [bindReach(cabin, 'L'), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
+function deckMotion(cabin, hold) {
+  const reach = [bindReach(cabin, 'L', hold), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
   if (!JOINED.has(cabin)) JOINED.set(cabin, batchParts(cabin, crewAnd(cabin, DECK_PARTS)));
   const parts = JOINED.get(cabin);
   return () => { for (const f of reach) f(); arms?.(); parts?.update(); };
@@ -401,11 +414,12 @@ export function createRig(gltfScene) {
   const yokes = [];
   const levers = {};
   let deck = null;                                         // arms and joined parts of the detailed flight deck
+  const hold = { turn: 0, out: 0 };                             // the captain's left hand on the wheel
   const hand = { gear: null, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
-    Object.assign(levers, { thr1: pivot('lever_thrust_1'), grip: pivot('grip_R'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap'),
+    Object.assign(levers, { thr1: pivot('lever_thrust_1'), grip: pivot('grip_R'), gripL: pivot('grip_L'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap'),
       gear: pivot('lever_gear'), trimL: pivot('trim_wheel_L'), trimR: pivot('trim_wheel_R'), pedalL: pivot('rudder_pedal_L'), pedalR: pivot('rudder_pedal_R'),
       tiller: pivot('tiller') });
   }
@@ -531,6 +545,7 @@ export function createRig(gltfScene) {
       setRot(y.col, elev * 9 * D);
       setRot(y.wheel, -ail * 70 * D, Z_AXIS);
     }
+    setRot(levers.gripL, leftHand(ail, elev, hold).turn, Y_AXIS);
     const e0 = eng[0] || IDLE_ENGINE, e1 = eng[1] || e0;
     // travel matches the quadrant slots: thrust idle -> full 29 deg, speed brake DOWN -> UP 31 deg, flaps UP -> 40 over 40 deg
     if (levers.thr1) setRot(levers.thr1, -clamp01(e0.throttle ?? e0.n1 ?? 0) * 29 * D);
@@ -591,7 +606,7 @@ export function createRig(gltfScene) {
     tuneInteriorMaterials(interior);
     rig.illuminateCockpit = deckLighting(interior, eye.pilot);
     bindControls();
-    deck = deckMotion(interior);
+    deck = deckMotion(interior, hold);
     cacheRigidParts(gltfScene, movingParts());
     rig.cockpitReady = true;
     const v = st.view || 'exterior';

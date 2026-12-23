@@ -18,7 +18,7 @@ from airline_crew import CAPTAIN, SHOULDER, TROUSERS, TRUNK, UPPER, X, Body, lif
 from materials import TEX
 
 HIP = (3.190, 3.060)                                    # (X, Z) in the deck frame
-KNEE = (2.815, 0.205, 3.140)                            # X, either side of the pilot's middle, Z: under the wheel, clear of the stand
+KNEE = (2.815, 0.275, 3.080)                            # X, either side of the pilot's middle, Z: apart and low, the horns of a turned wheel pass between them
 POLE = {'L': (-0.45, -0.55, -0.70), 'R': (0.10, -0.80, -0.60)}      # where the elbows point (Blender axes)
 
 
@@ -76,7 +76,7 @@ def build():
             if side == 'L':
                 wrist_watch(hand, wrist, elbow)
             weave(hand)
-            if not pre and side == 'R':
+            if not pre:
                 loose_grip(control, side, at)
             seed = 3 + 2 * len(pre) + (side == 'R')
             fore = kit.sleeve(room, side, wrist, elbow, tag=pre + side)
