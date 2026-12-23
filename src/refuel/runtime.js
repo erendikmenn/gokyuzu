@@ -36,6 +36,8 @@ const HOME = { leaving: 'Rotada', return: 'Üsse dönüyor', approach: 'İnişte
 const INBOUND = new Set(['approach', 'landing', 'taxi']);
 const YOURS = 'Kumanda sende · 310 kt koru, işaretleri izle';
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+export const tens = (share) => clamp(Math.floor(share * 10 + 1e-6) * 10, 0, 100);      // statistics: 0 · 10 … 100 %, rounded down
+export const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 10000 ? '5-10' : m < 20000 ? '10-20' : '20+');
 
 function mark(ctx, X, Y, w, h, p, heading, name, live) {
   const x = X(p.x), y = Y(p.z);
@@ -56,7 +58,7 @@ function mark(ctx, X, Y, w, h, p, heading, name, live) {
   ctx.restore();
 }
 
-export function createRefuel({ state, scene, loader, hud, camera, input, navMap, track = trackEvent }) {
+export function createRefuel({ state, scene, loader, hud, camera, input, navMap, track = trackEvent, refused = () => {} }) {
   const receiver = receiverFor(state.def.id), box = state.world.bounds || state.world.region.local;
   const panel = createPanel(hud, { call: toggle, pilot: swap, film }, KEYS), cinema = createCinema(hud, film, KEYS.film);
   let fleet = [], trip = null, flight = state.view, resets = flight.resets, loading = 0, generation = 0, last = flight.simTime;
@@ -122,13 +124,16 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   }
 
   // ------------------------------------------------------------------------------------------------ asking for it
+  /** Statistics: he asked and could not have it (refusals.js). */
+  const refuse = (why) => { if (!flight.crashed) refused(why); };
+  const grounded = () => (flight.onGround ? 'ground' : 'low');
   function toggle() {
     if (blocked() || !state.readyAt) return;
     if (loading) { loading = 0; generation++; return say('İkmal iptal edildi', 1200); }
     if (trip) return trip.full ? finish(null, 'full') : finish('İkmal bitti · GÖK-01 rotasında devam ediyor', 'quit');
-    if (!receiver) return say(`${state.def.shortName || state.def.name || 'Bu uçak'} bomdan yakıt alamaz · Alıcı yuvası yok`, 3600);
-    if (!airborne()) return say('Havada ikmal için önce yüksel');
-    if (challenge()) return say('İkmal için önce takip ettiğin görevi bitir veya bırak');
+    if (!receiver) { refuse('ac'); return say(`${state.def.shortName || state.def.name || 'Bu uçak'} bomdan yakıt alamaz · Alıcı yuvası yok`, 3600); }
+    if (!airborne()) { refuse(grounded()); return say('Havada ikmal için önce yüksel'); }
+    if (challenge()) { refuse('mission'); return say('İkmal için önce takip ettiğin görevi bitir veya bırak'); }
     // one that is still flying nearby takes the call; else a new one, and the old one goes on to its stand
     const old = fleet.find((u) => u.flight.position.distanceTo(flight.position) < 20000 && u.flight.recall());
     if (old) return begin(old);
@@ -137,13 +142,14 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     loadTanker(loader, { night: !!state.night }).then((rig) => {
       if (loading !== id || flight !== state.view || flight.resets !== resets) return rig.dispose();
       loading = 0;
-      if (!airborne() || challenge()) { rig.dispose(); return say('İkmal için serbest uçuşta yüksel'); }
+      if (!airborne() || challenge()) { refuse(airborne() ? 'mission' : grounded()); rig.dispose(); return say('İkmal için serbest uçuşta yüksel'); }
       while (fleet.length > 1) remove(fleet.reduce((a, b) => (a.near > b.near ? a : b)));
       begin(launch(rig));
     }).catch((e) => {
       if (loading !== id) return;
       loading = 0;
       console.warn('[refuel]', e);
+      refuse('load');
       say('Tanker yüklenemedi. Bağlantıyı kontrol edip tekrar dene.');
     });
   }
@@ -160,7 +166,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     unit.hull.reset();
     goal.acceleration = unit.frame.acceleration;
     if (!spray) { spray = createSpray(!!state.night); spray.tip = new Vector3(); unit.rig.warm?.(spray.object); }
-    track('refuel', { st: 'start', ac: state.def.id });
+    track('refuel', { st: 'start', ac: state.def.id, dk: kmBucket(trip.range), fu: state.fuelUnlimited ? 'u' : 'r', fl: state.fuelUnlimited ? undefined : tens((flight.fuel || 0) / trip.transfer.capacity) });
     engage();
     charted();
     say(`GÖK-01 ${formatDistance(trip.range)} ileride · 310 kt · Otomatik yaklaşma${state.fuelUnlimited ? ' · Prova' : ''}`, 4600);
@@ -168,7 +174,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   /** Statistics: how a refuelling ended (CONTRACTS-SF.md §11). */
   function tell(why) {
     const t = trip;
-    track('refuel', { st: 'end', ac: state.def.id, why, as: t.touched ? 0 : 1, sec: Math.round(t.time), cn: t.contacts, lo: t.lost });
+    track('refuel', { st: 'end', ac: state.def.id, why, as: t.touched ? 0 : 1, sec: Math.round(t.time), cn: t.contacts, lo: t.lost, tk: state.fuelUnlimited ? undefined : tens(t.transfer.delivered / t.transfer.capacity) });
   }
   /** The refuelling is over; the tanker flies on. */
   function finish(text, why) {

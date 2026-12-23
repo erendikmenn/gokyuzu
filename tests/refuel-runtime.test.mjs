@@ -13,13 +13,16 @@ const node = () => new Proxy(function () {}, {
 globalThis.document = { createElement: node, head: node(), documentElement: node(), querySelector: () => null, querySelectorAll: () => [] };
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
 
-const { createRefuel } = await import('../src/refuel/runtime.js');
+const { createRefuel, tens, kmBucket } = await import('../src/refuel/runtime.js');
+const { RECEIVERS, askedInVain, createRefusals, whyNone } = await import('../src/refuel/refusals.js');
+const { receiverFor } = await import('../src/refuel/receivers.js');
+const { AIRCRAFT } = await import('../src/aircraft/registry.js');
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
 const { tasFromCas } = await import('../src/flight/fixedwing-atmosphere.js');
 const KT = 0.514444, DT = 1 / 60, read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
 const runways = read('data/ist/runways.json'), bounds = read('data/ist/region.json').local;
 
-async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9, worker = false } = {}) {
+async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9, worker = false, loader = null } = {}) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, m = createFixedWingModel(spec, {}), items = [], said = [];
   const world = { runways, bounds, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null,
     layers: [{ query: { kind: 'colliders' }, colliders: { items, addCircle(x, z, r, base, top, name) { items.push({ x, z, r, base, top, name }); } } }] };
@@ -27,12 +30,13 @@ async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9, work
   m.fuel = spec.mass.fuelCapacity * fuel;
   const own = { simTime: 0, resets: 1, assist: { on: true }, setAssist(on) { own.assist.on = on; } };      // (the view's own fields)
   const view = new Proxy(m, { get: (t, k) => (k in own ? own[k] : typeof t[k] === 'function' ? t[k].bind(t) : t[k]), set: (t, k, v) => { (k in own ? own : t)[k] = v; return true; } });
-  const g = { m: view, spec, world, items, said, events: [], heard: [] };
+  const g = { m: view, spec, world, items, said, events: [], sent: [], heard: [] };
   const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
   const camera = new PerspectiveCamera(60, 16 / 9), scene = new Scene();
   const state = { view, def: { id, spec, name: id }, world, readyAt: 1, fuelUnlimited: unlimited, rig: null, audio: { refuel: (on, flow) => { const k = on ? (flow ? 'fuel' : 'latched') : 'free'; if (g.heard.at(-1) !== k) g.heard.push(k); } }, simHost: { resetting: false, afterSync: (f) => f() } };
   const hud = { mode: 'full', mountLayer() {}, showFlightStatus: (t) => said.push(t), invalidateMinimap() {} };
-  const r = createRefuel({ state, scene, loader: null, hud, camera, input, navMap: { isOpen: false, setRefuelOverlay(f) { g.overlay = f; } }, track: (t, d) => g.events.push(`${t} ${d.st} ${d.ac}${d.st === 'start' ? '' : ` as${d.as}`}${d.st === 'end' ? ` ${d.why} ${d.cn}/${d.lo}` : ''}`) });
+  const r = createRefuel({ state, scene, loader, hud, camera, input, navMap: { isOpen: false, setRefuelOverlay(f) { g.overlay = f; } }, refused: createRefusals(id, (t, d) => track(t, d)), track: (t, d) => track(t, d) });
+  function track(t, d) { g.sent.push(JSON.parse(JSON.stringify(d))); g.events.push(`${t} ${d.st} ${d.ac}${d.st === 'start' ? '' : ` as${d.as}`}${d.st === 'end' ? ` ${d.why} ${d.cn}/${d.lo}` : ''}`); }
   Object.assign(g, { r, input, state, camera, scene,
     /** One frame, in the order of main.js; `fly` replaces the player's simulation step. worker: the answer comes after the
      *  frame, so the view is a step further than the tanker when control() is called next. */
@@ -152,6 +156,39 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   put(first.flight, 'parked'); m.position.x += 25000; await g.call(); r.toggle(); g.frame();
   const next = r.fleet[1]; assert.ok(next && next.flight.base.icao === first.flight.base.icao); put(next.flight, 'return'); g.frame(); assert.equal(r.fleet.length, 2);
   put(next.flight, 'approach'); g.frame(); assert.deepEqual(r.fleet, [next]);
+}
+{ // ---- statistics: how much fuel he had and how far it was, what he got, and why he could not have it (each reason once)
+  const only = (g, st) => g.sent.filter((d) => d.st === st), why = (g) => only(g, 'no').map((d) => d.why).join();
+  for (const [fuel, unlimited, fl, tk] of [[0.349, false, 30, 60], [0.05, false, 0, 90], [0.97, false, 90, 0], [0.349, true, undefined, undefined]]) {
+    const g = await game('f16', { fuel, unlimited }); await g.call(); for (let t = 0; t < 420 && g.r.trip; t += DT) g.frame();
+    const [s] = only(g, 'start'), [e] = only(g, 'end');
+    assert.ok(s.fl === fl && s.fu === (unlimited ? 'u' : 'r') && s.dk === '5-10' && e.tk === tk && e.why === 'full', JSON.stringify([fuel, unlimited, s, e]));
+  }
+  let g = await game(); await g.call(); g.r.toggle(); assert.equal(only(g, 'end')[0].tk, 0, 'given up before the contact: nothing taken');
+  const put = (g, at, inp) => { g.m.reset({ x: 0, z: 0, heading: 0, ...at }, g.world, {}); for (let i = 0; i < 30; i++) g.m.step(DT, { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 1, ...inp }, g.world); };
+  g = await game(); put(g, { altitude: 60, speed: 150 }, { throttle: 0.6, brake: 0 }); assert.ok(!g.m.onGround && g.m.agl < 80, `${g.m.agl} m`); g.r.toggle(); g.r.toggle(); assert.equal(why(g), 'low', 'too low, once');
+  put(g, {}); assert.ok(g.m.onGround); g.r.toggle(); assert.equal(why(g), 'low,ground');
+  g = await game(); g.state.ffc = { tracked: 'x' }; g.r.toggle(); g.r.toggle(); assert.equal(why(g), 'mission'); g.state.ffc = null; await g.call(); assert.equal(only(g, 'start').length, 1, 'after the challenge');
+  g = await game(); g.r.toggle(); g.state.ffc = { tracked: 'x' }; await new Promise((ok) => setTimeout(ok, 20)); assert.ok(why(g) === 'mission' && !g.r.trip, 'followed one while the tanker was loaded');
+  for (const key of ['paused', 'helpVisible']) { g = await game('nf5'); g.state[key] = true; g.r.toggle(); assert.equal(g.sent.length, 0, `${key}: the key means nothing`); }
+  g = await game('nf5'); g.m.crashed = true; g.r.toggle(); assert.equal(g.sent.length, 0, 'after a crash too');
+  g = await game('f16', { loader: { get loadGLTF() { throw new Error('offline'); } } }); const warn = console.warn; console.warn = () => {}; g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20)); console.warn = warn;
+  assert.equal(why(g), 'load'); assert.ok(/yüklenemedi/.test(g.said.at(-1)));
+  g = await game('nf5'); g.r.toggle(); g.r.toggle(); assert.deepEqual(g.sent, [{ st: 'no', ac: 'nf5', why: 'ac' }]);
+  // two contacts: what both gave
+  g = await game('f16', { fuel: 0.3 }); await g.call(); const until = (f) => { for (let t = 0; t < 420 && g.r.trip && !f(); t += DT) g.frame(); assert.ok(g.r.trip && f()); }, had = () => g.r.trip.transfer.delivered / g.r.trip.transfer.capacity;
+  until(() => had() > 0.12); g.r.trip.unit.boom.disconnect('fault'); const first = had(); until(() => g.r.trip.contacts === 2); assert.ok(had() >= first, 'the first contact is kept'); until(() => had() > first + 0.12); const all = tens(had()); g.r.toggle();
+  { const [e] = only(g, 'end'); assert.ok(e.cn === 2 && e.tk === all && all >= 20 && e.why === 'quit', JSON.stringify([e, all])); }
+  assert.deepEqual([0, 1999, 2000, 4999, 5000, 9999, 10000, 19999, 20000, 90000].map(kmBucket), ['0-2', '0-2', '2-5', '2-5', '5-10', '5-10', '10-20', '10-20', '20+', '20+']);
+  assert.deepEqual([-0.1, 0, 0.0999, 0.1, 0.3, 0.7, 0.999, 1, 1.2].map(tens), [0, 0, 0, 10, 30, 70, 90, 100, 100]);
+  // where nothing is loaded (main.js): the reason is taken at the start of the flight, the key asks for it
+  assert.deepEqual(AIRCRAFT.filter((a) => receiverFor(a.id)).map((a) => a.id).sort(), [...RECEIVERS].sort(), 'the aircraft with a receptacle');
+  const none = (id, o, followed) => whyNone({ def: { id }, ...o }, followed), M = { mission: {} };
+  assert.deepEqual([none('a320neo'), none('uh60', M), none('nf5'), none('nf5', M), none('f16', M), none('f16', { duel: {} }), none('f16', {}, { track: 'daily' }), none('f16', {}, null)], ['ac', 'ac', 'ac', 'ac', 'mission', 'mission', 'mission', 'wait']);
+  const sent = [], s = { readyAt: 1, view: {}, noRefuelWhy: 'wait', noRefuel: createRefusals('f16', (t, d) => sent.push(d.why)) };
+  for (const quiet of [{ readyAt: 0 }, { paused: true }, { helpVisible: true }, { halted: true }, { leaving: true }, { mission: { hold: true } }, { view: { crashed: true } }]) askedInVain({ ...s, ...quiet }, false);
+  askedInVain(s, true); assert.deepEqual(sent, []);
+  askedInVain(s, false); askedInVain(s, false); s.noRefuelWhy = 'load'; askedInVain(s, false); askedInVain({ ...s, mission: { hold: false } }, false); assert.deepEqual(sent, ['wait', 'load'], 'a failure after a wait is told');
 }
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); assert.equal(g.r.shortcuts.length, 0); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
