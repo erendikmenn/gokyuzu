@@ -39,7 +39,7 @@ await part('kurallar', () => {
   const band = { half: 150, hmin: 200, hmax: 400 };
   let o = make('pass', band); fly(o); check('pass: over the point, level: done', o.status === 'done');
   o = make('pass', band); fly(o, { back: true }); check('pass: the other way along the line counts too', o.status === 'done');
-  for (const [why, how, word] of [['beside', { side: 400 }, 'solunda'], ['too high', { y: 600 }, 'Yüksekten'], ['too low', { y: 120 }, 'Alçaktan'], ['banked', { roll: 40 }, 'yatık']]) {
+  for (const [why, how, word] of [['beside', { side: 400 }, 'sağından'], ['too high', { y: 600 }, 'Yüksekten'], ['too low', { y: 120 }, 'Alçaktan'], ['banked', { roll: 40 }, 'yatık']]) {
     o = make('pass', band); const said = fly(o, how); check(`pass: ${why}: no failure, a word, and it can be flown again`, o.status === 'active' && said.length === 1 && said[0].includes(word), said.join());
     fly(o); check(`pass: … and the second time is right (${why})`, o.status === 'done');
   }
