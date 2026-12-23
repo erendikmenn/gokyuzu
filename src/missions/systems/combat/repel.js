@@ -1,0 +1,108 @@
+// Over the Aegean: driving them out of the area (mission.combat.press; the rule itself: encounter.js 'press'). Here is what
+// goes on around it: the flight's leader, whom the player follows and who fights for himself, the fuel, the point they must not
+// reach, the aircraft to be looked after, and the way home once they are gone (no DOM; Node-testable).
+//
+//   const r = createRepel({ mission, env, enc, sys, say, radio, fuel })
+//   r.reset(me) · r.leader(unit, o, fight) → his brain · r.step(dt, p) in every frame of the run · r.look(p, foe) ten times a second
+//   r.waver(u) back(u) left(u) beaten(u, by)      what the encounter tells
+//   sys.clear   they have been outside for 20 s, or the ward has done its work      sys.saved   the leader has had to help once
+import { clamp, bearing } from '../../util.js';
+import { geometry, circle, wing, slotOf } from '../air/pilots.js';
+import { clockOf } from './radio.js';
+
+const CLEAR = 20;      // s they must stay outside before the ground calls the flight home (the owner's rule)
+const BINGO = 750;     // kg: the way home and one approach (e)
+const G = { range: 0, off: 0, aspect: 0, closure: 0 };
+const FT = 0.3048;
+
+export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fuel = () => null }) {
+  const C = mission.combat, key = C.key || null, home = C.home || null;
+  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, near = false, held = false, done = false;
+  const inside = (u) => !u.out;
+  /** Is c in front of the player? */
+  const ahead = (c, p) => (c.pos.x - p.pos.x) * p.vel.x + (c.pos.z - p.pos.z) * p.vel.z > 0;
+
+  return {
+    reset() {
+      lead = null; ward = enc.units.find((u) => u.ward) || null; foes = enc.units.filter((u) => u.side !== 'tr'); t = clearT = wardT = 0; contactT = -1;
+      up = took = joined = sorted = seen = bingo = near = held = done = false; sys.clear = sys.saved = false; sys.keyDist = 1e9;
+    },
+    /** Whom the player follows: he waits overhead, goes in first, fights, and leads the way home. */
+    leader(u, o, fight) {
+      lead = u; u.weight = o.weight ?? 0.5;      // (half as good as the player's: the fight is won by the two of them)
+      const p = env.sys.air.player, wait = circle({ x: o.x, z: o.z, r: 3200, dir: 'left', alt: o.y, kt: 330 });
+      let go = false, back = null;
+      const brain = (c, dt) => {
+        const w = c.want;
+        if (sys.clear && home) {      // ahead of the player, not too fast for him
+          w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = 3; w.hdg = bearing(c.pos.x, c.pos.z, home.x, home.z); w.alt = 4200;
+          w.kt = c.pos.distanceTo(p.pos) > 2500 && ahead(c, p) ? 330 : 430; w.ab = false; return;
+        }
+        if (!go) {
+          if (!up) { up = !p.onGround && p.kt > 250 && p.pos.y > 400; if (!up) { wait(c, dt); return; } }
+          let best = 1e9, f = null;
+          for (const x of foes) if (!x.out) { const q = x.craft.pos.distanceTo(c.pos); if (q < best) { best = q; f = x; } }
+          if (best < 12500 || u.held > 0.5) go = true;
+          else {
+            const x = f ? f.craft.pos : enc.area; w.x = w.y = w.z = w.at = null; w.bank = 0; w.g = 3; w.hdg = bearing(c.pos.x, c.pos.z, x.x, x.z); w.alt = 5200;
+            w.kt = ahead(c, p) ? clamp(520 - (c.pos.distanceTo(p.pos) - 600) * 0.06, 340, 520) : 610; w.ab = true; return;
+          }
+        }
+        if (!foes.some(inside)) { (back ||= wing(p, slotOf('route', 1, p, c, 250), { delay: 1 }))(c, dt); return; }
+        fight(c, dt); brain.mode = fight.mode;
+      };
+      brain.mode = 'lead';
+      return brain;
+    },
+    step(dt) {
+      t += dt; wardT -= dt;
+      if (sys.clear) return;
+      if (C.time && t > C.time) { sys.lost = { text: 'Süre doldu: rakipler hâlâ sahada', code: 'time' }; return; }
+      if (foes.some(inside)) clearT = 0; else if ((clearT += dt) > CLEAR) { sys.clear = true; sys.play('job-done'); radio('recall', { who: 'bhm' }); }
+    },
+    /** Ten times a second: what comes up. foe: the one the pointer shows. */
+    look(p, foe) {
+      const c = foe ? foe.craft : null, far = c ? c.pos.distanceTo(p.pos) : 1e9;
+      if (!took && t > 1.2) { took = true; if (p.onGround) radio('takeoff', { who: 'kule' }); else if (ward) radio('f4-start', { who: 'f4' }); }
+      if (!joined && up && lead && lead.craft.pos.distanceTo(p.pos) < 2500 && t > 3) { joined = true; radio('join', { who: 'lider' }); }
+      if (contactT < 0 && c && far < 60000 && p.pos.y > 900 && t > 1.5) {
+        contactT = t; radio('contact', { who: 'bhm', brg: Math.round(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z)), km: Math.round(far / 1000), ft: Math.round(c.pos.y / FT / 1000) * 1000, clock: clockOf(p, c), n: foes.filter(inside).length });
+      }
+      if (contactT >= 0 && !sorted && lead && foes.length > 1 && t > contactT + 5 && far < 17000) { sorted = true; radio('sort', { who: 'lider' }); }
+      if (contactT >= 0 && !seen && c && far < 7000) { geometry(p, c, G); if (G.off < 60) { seen = true; radio('visual', { who: 'iki', clock: clockOf(p, c) }); } }
+      const f = fuel();
+      if (f != null) {
+        if (!bingo && f < BINGO) { bingo = true; radio('bingo', { who: 'iki' }) || say('Bingo: yakıt azaldı, art yakıcıyı kapat', 'warn'); }
+        if (f <= 1 && !sys.clear) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
+      }
+      if (sys.clear) return;
+      if (ward) {      // the aircraft they came for: what its pilot says, and the end of its route
+        if (sys.ward.done >= 1) {
+          if (!done) { done = true; sys.clear = true; for (const u of foes) if (!u.out) { u.stage = 'waver'; u.spent = true; } sys.play('job-done'); radio('f4-done', { who: 'f4' }) || say('Keşif uçağı rotasını bitirdi', 'go'); }
+          return;
+        }
+        if (!held && ward.held > 2 && wardT <= 0) { held = true; wardT = 18; radio('f4-held', { who: 'f4', clock: clockOf(p, ward.craft) }) || say('Keşif uçağının arkasındalar: uzaklaştır', 'warn'); }
+        else if (held && ward.held === 0) { held = false; radio('f4-free', { who: 'f4' }); }
+      }
+      if (key) {      // the point they are bound for
+        let best = 1e9; for (const u of foes) if (!u.out && u.stage !== 'waver') best = Math.min(best, Math.hypot(u.craft.pos.x - key.x, u.craft.pos.z - key.z));
+        sys.keyDist = best;
+        if (best < key.r) sys.lost = { text: 'Rakip hassas noktaya ulaştı', code: 'through' };
+        else if (!near && best < key.r + 11000) { near = true; radio('key-near', { who: 'bhm' }) || say('Rakip hassas noktaya yaklaşıyor: önünü kes', 'warn'); } else if (best > key.r + 15000) near = false;
+      }
+    },
+    waver() { radio('turning', { who: 'lider' }) || say('Rakip çekiliyor: peşini bırakma', 'go'); },
+    back() { radio('back', { who: 'lider' }) || say('Rakip geri dönüyor', 'warn'); },
+    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? 'Hattı geçti: bir rakip daha var' : 'Hattı geçti: saha boşalıyor', 'go'); },
+    /** Somebody of ours has lost his advantage. The player is helped out once; the leader takes a moment for himself. */
+    beaten(u, by) {
+      if (sys.clear) return;
+      if (u.ward) sys.lost = { text: 'Keşif uçağı rotasını bıraktı', code: 'ward' };
+      else if (u.player) {
+        if (sys.saved || !lead || lead.out) { sys.lost = { text: 'Rakip üstünlüğü aldı', code: 'held' }; return; }
+        sys.saved = true; u.will = u.cap = 80; u.free = 8; by.pause = 12; by.away = u.craft; for (const a of enc.units) a.on[u.index] = 0;
+        radio('saved', { who: 'iki' }) || say('Lider rakibi arkandan aldı: toparlan', 'go');
+      } else if (u === lead) { u.will = 75; u.free = 14; u.pause = 14; u.away = by.craft; }
+    },
+  };
+}
