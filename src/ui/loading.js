@@ -78,7 +78,9 @@ const CSS = `
 .gkl-step { font-weight: 600; color: rgba(236, 244, 255, .9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkl-pct { font-family: var(--gk-mono); font-weight: 600; color: #ffc9a8; }
 .gkl-track { position: relative; height: calc(4 * var(--u1)); border-radius: 4px; background: rgba(255, 255, 255, .09); overflow: hidden; }
-.gkl-fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); border-radius: inherit;
+/* (a layer of its own from beginning to end: when the last transition of a bar without one ends, the browser paints it into the screen below by
+   another program, and on Windows the flight that has just begun stood still for 0.2 s while that was compiled) */
+.gkl-fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; border-radius: inherit;
   background: linear-gradient(90deg, #ff5d33, #ff9a4a 70%, #ffd08a); box-shadow: 0 0 16px rgba(255, 120, 60, .7); }
 .gkl-track::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .28), transparent);
   width: 30%; animation: gkl-scan 1.8s ${steps(1.8)} infinite; }
