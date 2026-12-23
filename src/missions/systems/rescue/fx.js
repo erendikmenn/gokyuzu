@@ -93,12 +93,12 @@ const PUFF_VS = /* glsl */`
     float w = age * 0.11 + aSeed.w * 6.28;
     p += vec3(sin(w), 0.25 * sin(w * 1.7 + aSeed.z * 9.0), cos(w * 0.8)) * size * 0.32;
     float d = length(cameraPosition - modelMatrix[3].xyz - p);
-    float a = aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear, uNear * 4.0 + size * 0.7, d) * uDense;
+    float a = aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear + size * 0.25, uNear * 4.0 + size, d) * uDense;
     // turned its own way, slowly turning on; every other one mirrored
     float g = aSeed.w * 6.28 + age * 0.05 * (aSeed.y - 0.5), c = cos(g), s = sin(g); vec2 q = position.xy, f = vec2(fract(aSeed.w * 37.0) < 0.5 ? -1.0 : 1.0, 1.0);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     vec2 o = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
-    p += (right * o.x + upV * o.y) * size * step(0.004, a);
+    p += (right * o.x + upV * o.y) * size * step(0.02, a);                     // (one that hardly shows covers nothing)
     float k = floor(fract(aSeed.w * 91.7) * 4.0);
     vUv = (q * f * 0.92 * 0.5 + 0.5 + vec2(mod(k, 2.0), floor(k * 0.5))) * 0.5;
     vec3 l = (viewMatrix * vec4(uSunDir, 0.0)).xyz, h = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
