@@ -32,12 +32,12 @@ export function createPeopleView(o, mats) {
 
   // ---- the one they came for, and his things
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], crowd = null, chimneys = null;
-  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, s0: 0.9, s1: light ? 13 : 11, near: 7, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
+  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, quick: light ? 0 : 0.3, s0: 1.2, s1: light ? 13 : 11, near: 4, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
     raft = put(mesh(P.raftGeometry()), 0, 0, 0, 0.6);
     man = person('swimmer'); group.add(man.at);
-    smoke = orange({ x: 0.7, z: 0.4 }, 0.35, 44);
+    const W = Math.hypot(wind.x, wind.z) || 1; smoke = orange({ x: wind.x / W * 2.6, z: wind.z / W * 2.6 }, 0.2, 44);   // (floating in the lee of the raft: it does not hide him)
   } else if (S.kind === 'peak') {
     man = person('climber'); group.add(man.at);
     stand(put(mesh(P.campGeometry(), mats.cloth), 6.5, 0, 4.5, 0.7));
@@ -87,7 +87,7 @@ export function createPeopleView(o, mats) {
     // (finer ground under them as one comes near: one house a frame)
     let n = 0, moved = false;
     upd.push(() => { if (!used.length) return; const h = used[n], y = env.groundAt(site.x + h.x, site.z + h.z) - site.y; if (Math.abs(y - h.y) > 0.15) { h.y = y; moved = true; } if (++n === used.length) { n = 0; if (moved) { moved = false; ims.forEach((im, k) => set(im, kinds[k])); lay(); } } });
-    const pf = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, s0: 0.8, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 5))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
+    const pf = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, quick: 0.15, s0: 0.9, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 5))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
     group.add(pf.mesh);
     return pf;
   }
