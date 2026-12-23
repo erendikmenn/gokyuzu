@@ -13,6 +13,7 @@ import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
 import { CasterBatch, cutCasters } from '../core/caster-batch.js';
 import { createCityTrees } from './city_trees.js';
 import { landmarkGroups } from './landmark-groups.js';
+import { builtUp } from '../core/place-kind.js';
 import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, v2Rect, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
@@ -856,8 +857,8 @@ export async function createCity(ctx, options = {}) {
       const sb = shadowBatch && { parts: shadowBatch.parts.length, vertices: sum((S) => S.liveV), indices: sum((S) => S.liveI), capacity: sum((S) => S.mesh._maxVertexCount), fallbacks: shadowBatch.fallbacks, optimizes: sum((S) => S.optimizes), freeSlots: sum((S) => S.free.length), freeVertices: sum((S) => S.free.reduce((a, f) => a + f.rv, 0)) };
       return { loaded: loadedTiles.size, visible, tris, farBatch: fb, shadowBatch: sb, queued: queue.length, active, aborted, speed: Math.round(motion.speed), ringS: +motion.s.toFixed(2), trees: trees ? trees.stats : null };
     },
-    /** Dense or tall: the square kilometre has 700 buildings or one of 100 m (statistics, src/core/place-kind.js). */
-    builtUp(x, z) { const t = L1.get(tkey(Math.floor(x / 1000), Math.floor(z / 1000))); return !!t && (t.buildings >= 700 || t.maxY >= 100); },
+    /** Dense or tall (statistics, src/core/place-kind.js). */
+    builtUp(x, z) { const t = L1.get(tkey(Math.floor(x / 1000), Math.floor(z / 1000))); return !!t && builtUp(t); },
     setNight(v) { uniforms.uCityNight.value = v; },
     /** LOD distance multiplier (e.g. 0.8 on very high resolutions / low-end GPUs, 1.3 for screenshots). */
     setLodScale(s) { opt.lodScale = Math.max(0.3, s); lastSelect = -1; },

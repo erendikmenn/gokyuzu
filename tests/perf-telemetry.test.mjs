@@ -154,15 +154,19 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   const b = p.minute();
   check('hb jc / jp: a long frame of the loop goes to its larger half, a simulate one to the part that took longest; the rest is the gap', b.jc === '0.0.0.2.1.0.0.1' && b.jp === '0.1.1', `${b.jc} ${b.jp}`);
   check('hb pf / pj: frames and long frames by place (city, then water)', b.pf === '4.4' && b.pj === '2.2', `${b.pf} ${b.pj}`);
+  for (let i = 0; i < 40; i++) { t += 30; p.lap(-1); t += 30; p.lap(1); } step(16.7, [1, 0, 1, 0, 1, 0]);
+  check('steps behind the loading screen (no frame drawn) stay out of the first frame', p.minute().pm === '10.10.0.10.0');
   p.lap(-1); t += 500; p.lap(1); p.carry(ts); step(16.7, [1, 0, 1, 0, 1, 0]);
   check('a step under the map leaves nothing behind for the next frame', p.minute().pm === '10.10.0.10.0');
 }
 {
-  const { PLACES, placeOf } = await import('../src/core/place-kind.js');
+  const { PLACES, placeOf, builtUp } = await import('../src/core/place-kind.js');
   const w = { runways: { airports: [{ runways: [{ ends: [{ x: 0, z: 0 }, { x: 3000, z: 0 }] }] }] }, layers: [{}, { builtUp: (x) => x < 6000 }], isWater: (x) => x > 10000 };
   const at = (x, agl, z = 0) => PLACES[placeOf(w, x, z, agl)];
   check('place: a low aircraft by a runway, the city around it, the shore, the open country', at(1500, 200) === 'airport' && at(1500, 3000) === 'city' && at(5500, 200) === 'city'
     && at(9500, 200) === 'water' && at(8000, 200) === 'country' && PLACES[placeOf({}, 0, 0, 0)] === 'country');
+  check('place: built up is dense or tall over its own ground (a village on the 900 m plateau is not)', builtUp({ buildings: 800, maxY: 20 }) && builtUp({ buildings: 10, maxY: 130 }) && builtUp({ buildings: 10, maxY: 1050, ground: 900 })
+    && !builtUp({ buildings: 130, maxY: 912, ground: 900 }));
   const { measureSpeed, warmSpeed, speedClass, SPEED_EDGES } = await import('../src/core/cpu-class.js');
   // a clock with steps of 1 ms (Safari), a device that does 300 pieces per ms
   let work = 0; const clock1 = () => Math.floor(work / 300 + 0.4);
@@ -180,6 +184,10 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
     JSON.stringify([calm, more, later, all]));
   t += 60000; c.visibility(true); t += 90000; const behind = c.fields(); c.visibility(false); t += 3000; const back = c.fields(); t += 20000;
   check('graphics loss: the page in the background for 90 s, just back, back for long', behind.wb === 1 && behind.wh === 60 && back.wb === 1 && back.wh === 60 && c.fields().wb === 0, JSON.stringify([behind, back]));
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('SecurityError'); } });   // "block all cookies"
+  let threw = ''; try { L.rememberLoss(); if (L.recoveredAfter() !== -1) threw = 'a loss'; } catch (e) { threw = e.message; }
+  delete globalThis.sessionStorage;
+  check('graphics loss: a browser that blocks site data starts the game all the same', threw === '', threw);
   const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, x) => m.set(k, x), removeItem: (k) => m.delete(k) };
   L.rememberLoss(store, 5000); const once = L.recoveredAfter(store, 12000), twice = L.recoveredAfter(store, 12000); L.rememberLoss(store, 5000);
   check('graphics loss: the next page of the tab knows it once, not after half an hour', once === 7 && twice === -1 && L.recoveredAfter(store, 5000 + 31 * 60000) === -1 && L.bucketBack(7) === 5 && L.bucketBack(1) === 0);

@@ -3,6 +3,10 @@
 export const PLACES = ['city', 'water', 'airport', 'country'];
 const NEAR_AIRPORT = 3000, LOW = 1000, SHORE = 800;   // m from a runway's middle, m above the ground, m to the water
 
+/** A square kilometre of the city index is built up: dense (700 buildings) or tall (one of 100 m). maxY is over the sea and
+ *  has the tile's ground in it (src/world-sf/city.js): without taking it out, every village of the high plateau was a city. */
+export const builtUp = (t) => t.buildings >= 700 || t.maxY - (t.ground || 0) >= 100;
+
 const centres = new WeakMap();   // runways.json → [x, z, …] of its runways' middles
 function runwayMiddles(runways) {
   let c = centres.get(runways);

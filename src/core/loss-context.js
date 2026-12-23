@@ -51,10 +51,13 @@ export function createLossContext(now = () => performance.now()) {
 
 // the loss is written down for the page that the guard loads next in the same tab
 const KEY = 'gokyuzu.loss', FORGET_MS = 30 * 60000;
-export function rememberLoss(store = sessionStorage, date = Date.now()) { try { store.setItem(KEY, String(date)); } catch { /* storage blocked */ } }
+// (sessionStorage is read inside the try: with site data blocked the getter itself throws, and as a default parameter
+// that stopped the whole game before its first line)
+export function rememberLoss(store = null, date = Date.now()) { try { (store || sessionStorage).setItem(KEY, String(date)); } catch { /* storage blocked */ } }
 /** Seconds since the loss this page recovers from, once; -1 when there was none. */
-export function recoveredAfter(store = sessionStorage, date = Date.now()) {
+export function recoveredAfter(store = null, date = Date.now()) {
   try {
+    store = store || sessionStorage;
     const t = Number(store.getItem(KEY));
     if (!t) return -1;
     store.removeItem(KEY);

@@ -1971,7 +1971,8 @@ def report_losses(beacons, visitors, min_people=5):
         if visitors[vid]['who'] or not op:
             continue
         for _, q, _ in evs:
-            if q.get('t') != 'gfx' or q.get('ev') not in ('lost', 'back'):
+            # (a context that came back, or drawing that kept failing, ends in the same reload: they carry `wb` too)
+            if q.get('t') != 'gfx' or not (q.get('ev') in ('lost', 'back') or q.get('ev') in ('restored', 'render') and q.get('wb') is not None):
                 continue
             g = seen[perf_class_tr(perf_class(op, evs, visitors[vid]))]
             if q['ev'] == 'back':

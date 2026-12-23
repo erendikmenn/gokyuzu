@@ -228,10 +228,11 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     return deck ? 4 : v.agl < LOW_M ? 1 : 2;
   }
 
-  /** Where the simulate time goes: lap(k) gives the time since the last lap to part k; lap(-1) only starts the clock. */
+  /** Where the simulate time goes: lap(k) gives the time since the last lap to part k; lap(-1) starts a step (steps without a
+   *  drawn frame, behind the loading screen or the big map, must not end up in the next frame). */
   function lap(k) {
     const t = now();
-    if (k >= 0) part[k] += t - D[LAP];
+    if (k >= 0) part[k] += t - D[LAP]; else part.fill(0);
     D[LAP] = t;
   }
   /** The simulated frame's parts into the minute's figures; what no lap covers is the rest. The largest is kept for a long frame. */
