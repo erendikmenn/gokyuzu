@@ -23,7 +23,7 @@ const building = (k, anchored) => {
 };
 const root = new THREE.Group();
 let made = 0;
-const batch = createFarBatch(root, (side) => { made++; return new THREE.MeshStandardMaterial({ side }); }, { vertices: 64, instances: 2 });
+const batch = createFarBatch(root, (side) => { made++; return new THREE.MeshStandardMaterial({ side }); }, { vertices: 1 << 13, instances: 2 });
 const N = 40, meshes = [];
 for (let k = 0; k < N; k++) {
   const m = building(k, k % 2 === 0), group = new THREE.Group();
@@ -47,8 +47,8 @@ const check = () => meshes.forEach(({ m, group }) => {
 check();
 assert.ok(!('_anchor' in b.geometry.attributes));
 assert.ok(JSON.stringify(meshes[0].m.userData).length < 200, 'a copy of a far mesh does not serialise the batch (Object3D.clone)');
-assert.ok(meshes.every(({ m }) => !b.getVisibleAt(batch.handle(m).id)), 'hidden until shown');
-batch.show(meshes[3].m, true);
+assert.ok(!b.visible && meshes.every(({ m }) => !b.getVisibleAt(batch.handle(m).id)), 'hidden until shown');
+batch.show(meshes[3].m, true); assert.ok(b.visible);
 assert.deepEqual(meshes.filter(({ m }) => b.getVisibleAt(batch.handle(m).id)).length, 1);
 // finer terrain: an anchored building moves its vertices, every building its base
 for (const { m, group } of meshes) {
@@ -75,6 +75,18 @@ check();
   assert.equal(b._multiDrawCount, 1, 'hidden stays hidden in the view');
   batch.show(meshes[3].m, true); draw();
   assert.equal(b._multiDrawCount, 2, 'shown again while it is in the view');
+}
+// a full batch stays as it is on the card: the next buildings open another, with the same material (and program)
+{
+  const root = new THREE.Group(), few = createFarBatch(root, (side) => new THREE.MeshStandardMaterial({ side }), { vertices: 200, instances: 2 }), own = [];
+  for (let k = 0; k < 12; k++) { const m = building(k, false); own.push([m, few.add(m)]); }
+  const parts = root.children; assert.ok(parts.length > 2 && new Set(parts.map((p) => p.material)).size === 1);
+  for (const p of parts) assert.ok(p.geometry.attributes.position.count === 200, 'never made larger');
+  for (const [m, p] of own) assert.ok(few.handle(m).b === p && !p.visible);
+  few.show(own[0][0], true); assert.deepEqual(parts.map((p) => p.visible), parts.map((p) => p === own[0][1]), 'only a part that shows something is drawn');
+  few.show(own[0][0], false); assert.ok(parts.every((p) => !p.visible));
+  const g = own[0][0].geometry, room = parts.find((p) => p.unusedVertexCount >= g.attributes.position.count && p.unusedIndexCount >= g.index.count);
+  assert.ok(room && few.add(own[0][0].clone()) === room, 'room left in an earlier one is used');
 }
 // a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
 {
