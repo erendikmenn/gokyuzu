@@ -8,7 +8,8 @@
 //
 // Phone budget: few, longer segments (the ring per emitter is smaller, the life shorter), segments within a few metres of
 // the camera fade out (a strip passing through the camera would fill the screen: the expensive case is looking along the
-// trail from the cockpit or chase view). Lighting: the sun and sky colour of the environment (aerialParams) on a white
+// trail from the cockpit or chase view). Points are kept relative to the mesh, which stands near the aircraft: a card counts in 32
+// bits, 6-12 cm a step 1,000 km from a map's origin, and the trail shook against the aircraft by up to 25 cm (Van). Lighting: the sun and sky colour of the environment (aerialParams) on a white
 // albedo with a little forward scattering; the aerial perspective of the scene applies through the fog chunks.
 import * as THREE from 'three';
 
@@ -33,7 +34,8 @@ const VS = /* glsl */`
     vec3 seg = aP1 - aP0;
     float L = length(seg);
     vec3 dir = L > 1e-4 ? seg / L : vec3(0.0, 0.0, 1.0);
-    vec3 toCam = cameraPosition - p;
+    vec3 cam = cameraPosition - modelMatrix[3].xyz;
+    vec3 toCam = cam - p;
     float dCam = length(toCam);
     vec3 side = cross(dir, toCam / max(dCam, 1e-3));
     float sl = length(side);
@@ -49,8 +51,8 @@ const VS = /* glsl */`
     vAge = age;
     vUv = vec2(x, position.y);
     vCol = aCol.rgb;
-    vWDir = normalize(p - cameraPosition);
-    vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+    vWDir = normalize(p - cam);
+    vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
     #include <fog_vertex>
@@ -79,6 +81,8 @@ const FS = /* glsl */`
     #include <colorspace_fragment>
     #include <fog_fragment>
   }`;
+
+const REANCHOR = 4000;   // m (a 32-bit step of 0.5 mm)
 
 /** Quality presets: segments per emitter, metres / seconds between emitted points, life (s). */
 export const SMOKE_PRESETS = {
@@ -136,10 +140,18 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
   // dirty instance range per emitter ring (rings are far apart in the buffer: one span each, not one across them)
   const dLo = new Int32Array(maxEmitters).fill(0x7fffffff), dHi = new Int32Array(maxEmitters).fill(-1);
   const touch = (i) => { const k = (i / P.perEmitter) | 0; if (i < dLo[k]) dLo[k] = i; if (i > dHi[k]) dHi[k] = i; };
-  const p0a = aP0.array, p1a = aP1.array;
+  const p0a = aP0.array, p1a = aP1.array, at = mesh.position;
+  /** The mesh to the aircraft once it is REANCHOR m away; what is in the air stays where it is. */
+  const anchor = (p) => {
+    if (!(Math.max(Math.abs(p.x - at.x), Math.abs(p.y - at.y), Math.abs(p.z - at.z)) >= REANCHOR)) return;   // (not a number: no)
+    const x = Math.round(p.x) - at.x, y = Math.round(p.y) - at.y, z = Math.round(p.z) - at.z;
+    for (const a of [p0a, p1a]) for (let i = 0; i < a.length; i += 3) { a[i] -= x; a[i + 1] -= y; a[i + 2] -= z; }
+    at.x += x; at.y += y; at.z += z;
+    for (let k = 0; k < nEmitters; k++) { touch(k * P.perEmitter); touch((k + 1) * P.perEmitter - 1); }
+  };
   const write = (i, p0, p1, t0, t1, c, alive) => {
-    p0a[i * 3] = p0.x; p0a[i * 3 + 1] = p0.y; p0a[i * 3 + 2] = p0.z;
-    p1a[i * 3] = p1.x; p1a[i * 3 + 1] = p1.y; p1a[i * 3 + 2] = p1.z;
+    p0a[i * 3] = p0.x - at.x; p0a[i * 3 + 1] = p0.y - at.y; p0a[i * 3 + 2] = p0.z - at.z;
+    p1a[i * 3] = p1.x - at.x; p1a[i * 3 + 1] = p1.y - at.y; p1a[i * 3 + 2] = p1.z - at.z;
     aT.array[i * 2] = t0; aT.array[i * 2 + 1] = t1;
     aCol.array[i * 4] = c[0]; aCol.array[i * 4 + 1] = c[1]; aCol.array[i * 4 + 2] = c[2]; aCol.array[i * 4 + 3] = alive ? c[3] ?? 1 : 0;
     touch(i);
@@ -163,6 +175,7 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
           return;
         }
         e.lastOn = now;
+        anchor(pos);
         if (!e.had) { e.last.copy(pos); e.lastT = now; e.had = true; e.color = rgb; e.head = e.next; }
         const d = pos.distanceTo(e.last);
         if (d > 200) { e.last.copy(pos); e.lastT = now; }   // teleport (reset, respawn): no strip across the map

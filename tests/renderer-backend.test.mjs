@@ -224,6 +224,10 @@ check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' &
     }
   }
   check(`default pages: none of ${files.length} shared modules imports three/tsl, three/webgpu or a node-only module`, files.length > 100 && !bad.length, bad.join(' '));
+  // (a name that the shim lacks stops the whole page: `import { X } from 'three'` in any module it reaches)
+  const shim = fs.readFileSync(path.join(ROOT, 'src/core/three-node.js'), 'utf8'), names = new Set([...Object.keys(await import('three/webgpu')), ...[...shim.matchAll(/^export (?:const|function|class) (\w+)/gm)].map((m) => m[1])]), lacks = [];
+  for (const f of files) for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/^import\s*\{([^}]*)\}\s*from\s*'three'/gm)) for (const n of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean)) if (!names.has(n)) lacks.push(`${f} → ${n}`);
+  check('every name taken from three by itself is there on the node pages too', names.size > 300 && !lacks.length, lacks.join(' '));
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), gpu = fs.readFileSync(path.join(ROOT, 'gpu.html'), 'utf8');
   check('index.html keeps three.module.js; gpu.html maps three → the node shim and never names three.module.js',
     /"three": "\.\/node_modules\/three\/build\/three\.module\.js"/.test(idx) && !/three\.module\.js/.test(gpu) && /"three": "\.\/src\/core\/three-node\.js"/.test(gpu));
