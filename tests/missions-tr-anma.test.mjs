@@ -50,6 +50,8 @@ await part('kurallar', () => {
   o = make('pass', { ...band, due: 20 }); fly(o); check('pass on time: to the second', o.status === 'done' && Math.abs(o.time - 20) < 0.3 && o.progress === 'vaktinde', `${o.time} ${o.progress}`);
   o = make('pass', { ...band, due: 10 }); fly(o); check('pass on time: late still counts (the two minutes of silence)', o.status === 'done');
   o = make('pass', { ...band, guide: [{ x: 0, y: 300, z: 1500, r: 50 }] }); const first = o.target.z; said = fly(o, { side: 100 }); check('pass: its ring is a guide, missing it says nothing', o.status === 'done' && o.index === 1 && first === 1500 && o.target.z === 0 && !said.length, said.join());
+  o = make('pass', { ...band, guide: [{ x: -4000, y: 300, z: 6000, r: 300 }, { x: 0, y: 300, z: 6000, r: 300 }] });
+  check('pass: a ring before the turn faces the way there, the one in the turn half way round', Math.abs(o.gates[0].nx - 1) < 1e-9 && Math.abs(o.gates[1].nx - 0.555) < 0.01 && Math.abs(o.gates[1].nz + 0.832) < 0.01, JSON.stringify(o.gates.map((g) => [g.nx, g.nz])));
   o = make('rock', { r: 1500, n: 2 }, { rock: 300 }); fly(o, { roll: (s) => 25 * Math.sin(s.t * 1.5) }); check('rock: twice left and right near the place', o.status === 'done' && o.points > 200, `${o.points}`);
   o = make('rock', { r: 1500, n: 2 }); said = fly(o); check('rock: flown past without it: a word, not a failure', o.status === 'active' && said.length === 2, said.join(' | '));
   o = make('rock', { r: 1500, n: 2 }); fly(o, { side: 4000, roll: (s) => 25 * Math.sin(s.t * 1.5) }); check('rock: far away does not count', o.status === 'active' && o.k === 0);

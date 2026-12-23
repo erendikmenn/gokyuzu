@@ -27,7 +27,11 @@ export class Pass extends Objective {
     // a tribute (`soft`): what to correct is said on the way, but who came past with a wing down or a little beside the line has
     // paid his respects; nobody is sent round again for it
     this.wide = def.wide ?? this.half * (def.soft ? 2 : 1); this.bank = def.soft ? 45 : this.maxRoll; this.top = def.hmax + (def.soft ? 250 : 0);
-    if (def.guide) this.gates = def.guide.map((g) => ({ ...g, nx: this.n.dx, nz: this.n.dz }));
+    // each ring faces the way that leads through it: from the one before (or itself) to the next
+    if (def.guide) this.gates = def.guide.map((g, i, G) => {
+      const a = G[i - 1] || g, b = G[i + 1] || def, l = Math.hypot(b.x - a.x, b.z - a.z);
+      return { ...g, nx: (b.x - a.x) / l, nz: (b.z - a.z) / l };
+    });
   }
   start() { super.start(); this.word = -1; this.time = null; this.side = 0; this.index = 0; this.aim(); }
   aim() { const g = (this.gates && this.gates[this.index]) || this.def; this.target.x = g.x; this.target.y = g.y; this.target.z = g.z; }
@@ -44,7 +48,7 @@ export class Pass extends Objective {
     const way = (s.x - s.px) * n.dx + (s.z - s.pz) * n.dz >= 0 ? 1 : -1;         // which way along the line he flies
     const ahead = -(rx * n.dx + rz * n.dz) * way, side = (rz * n.dx - rx * n.dz) * way;   // m to go; m right of the line
     const G = this.gates && this.gates[this.index];
-    if (G && (s.x - G.x) * n.dx + (s.z - G.z) * n.dz > 0) { this.index++; this.aim(); }
+    if (G && (s.x - G.x) * G.nx + (s.z - G.z) * G.nz > 0) { this.index++; this.aim(); }
     const roll = Math.abs(s.roll), e = d.due != null && s.gs > 20 ? Math.round(d.due - s.t - ahead / s.gs) : null;
     if (G) this.tell(10, 0);
     else if (ahead < 0) this.tell(0, 0);
