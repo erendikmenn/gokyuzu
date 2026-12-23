@@ -1278,7 +1278,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function update(dt, flight, opts = {}) {
     const I = inst;
     if (!ctx || !I || !flight) return;
-    if (ctx.state !== 'running' || wantIdle() || document.hidden) return;
+    if (ctx.state !== 'running' || wantIdle() || document.hidden) {
+      if (!userPaused) I.missed = true;       // (muted: the flight goes on unheard; a pause holds it)
+      return;
+    }
     // A worker reset increments the counter before its new snapshot arrives.
     // Never compare the previous flight's last frame with the new first one.
     if (opts.resetting) { holdEffects(I); return; }
@@ -1505,7 +1508,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- transitions and alerts
-    if (I.teleport || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
+    // back from a pause of the same flight: the altitude calls and the BINGO go on where they were
+    const same = I.resumed && !I.missed;
+    I.missed = false;
+    if ((I.teleport && !same) || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
     if (s.dead && I.apd) stopApDisc(I);            // nothing may keep sounding over the crash card
     runEvents(I, s, flight);
     runAlerts(I, s);
