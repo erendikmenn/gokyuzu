@@ -103,6 +103,12 @@ function currentMission() {
   return (g && g.mission && g.mission.mission) || null;
 }
 
+let asked = null, quiet = false;
+function invitesNot(m) {
+  if (m !== asked) { asked = m; quiet = !!m && (!!m.tribute || (!!m.memory && !(m.objectives || []).some((o) => o.type === 'land'))); }
+  return quiet;
+}
+
 const CSS = `
 .gka { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; --as: 1; }
 .gka-col { position: absolute; left: 50%; top: max(calc(58px * var(--as)), calc(50% - 310px * var(--as))); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
@@ -793,8 +799,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    // A commemorative flight invites to nothing.
-    const still = !!currentMission()?.tribute;
+    // A commemorative flight invites to nothing, a holiday's flight without a landing not to one.
+    const still = invitesNot(currentMission());
     const showBtn = !ap && !still && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';
