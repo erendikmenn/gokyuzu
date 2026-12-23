@@ -6,6 +6,7 @@
 //     smoke  { x, z, r }        the livery's display smoke is on within r m of a point, unless the pilot has used his own switch
 //     siren  { x, z, due }      the sirens of 09.05, `due` s after the start
 //     horn   { x, z }           a ship answers the greeting
+//     mass   kg                 what the helicopter weighs (no cargo: a rotor with something to spare in thin air)
 //     flight { type, paint, path, alt, kt, over }     a formation of four, the player number three (formation.js; needs 'air')
 //   }
 //   A figure objective brings its long-lived trail (trail.js); picture() draws it from above for the result card and "Paylaş".
@@ -48,10 +49,13 @@ export function create(o) {
     s.on = mine = on ? 0 : -1;
   }
   const near = (p, s) => Math.hypot(s.x - p.x, s.z - p.z);
+  function weigh() { const f = show.mass && o.flight && o.flight(); if (f && f.setMass) f.setMass(show.mass); }
 
   const sys = {
     formation, trail, figure: null, greeted: false,
+    async prepare() { weigh(); },   // (before the first start: the collective is trimmed for it)
     reset() {
+      weigh();
       mine = -1; count = 0; rung = false; sys.greeted = false;
       if (mission.tribute && audio && audio.hush) audio.hush.crash = false;   // (the screen goes dark without a sound)
       if (state.smoke && (mission.tribute || trail)) state.smoke.hinted = true;   // (the mission says when there is smoke)
