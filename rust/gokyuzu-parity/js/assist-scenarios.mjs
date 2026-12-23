@@ -37,6 +37,8 @@ export function fwAssistFields(f, world) {
     ['as.rw', A((a) => rwId(a.rw))], ['as.rwT', A((a) => a.rwT)], ['as.lastLever', A((a) => a.lastLever)], ['as.lawT', A((a) => a.lawT)],
     ['as.touchT', A((a) => a.touchT)], ['as.relDelayP', A((a) => nan(a.relDelayP))], ['as.relDelayR', A((a) => nan(a.relDelayR))],
     ['as.levelRate', A((a) => nan(a.levelRate))], ['as.lastRoll', A((a) => a.lastRoll || 0)],
+    ['as.dead', A((a) => b(a.dead))], ['as.vGlide', A((a) => a.vGlide)], ['as.gSlow', A((a) => a.gSlow)], ['as.gFast', A((a) => a.gFast)],
+    ['as.hSpeed', A((a) => a.hSpeed)], ['as.gClean', A((a) => a.gClean)], ['as.gGear', A((a) => a.gGear)], ['as.turn1', A((a) => a.turn1)],
     ['at.on', A((a) => b(a.at.on))], ['at.tgt', A((a) => a.at.tgt)], ['at.I', A((a) => a.at.I)], ['at.rate', A((a) => a.at.rate)],
     ['at.prev', A((a) => a.at.prev)], ['at.lever0', A((a) => a.at.lever0)], ['at.bias', A((a) => a.at.bias ?? 0)],
     ['out.pitch', A((a) => a.out.pitch)], ['out.roll', A((a) => a.out.roll)], ['out.yaw', A((a) => a.out.yaw)],
@@ -47,6 +49,8 @@ export function fwAssistFields(f, world) {
     ['app.glide', P((p) => p.glide)], ['app.cfgT', P((p) => p.cfgT)], ['app.sb', P((p) => b(p.sb))], ['app.gearSet', P((p) => b(p.gearSet))],
     ['app.t', P((p) => p.t)], ['app.goAround', P((p) => b(p.goAround))], ['app.side', P((p) => p.side ?? 0)], ['app.cueRoll', P((p) => nan(p.cueRoll))],
     ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))], ['app.top', P((p) => p.top)],
+    ['app.l', P((p) => p.l)], ['app.finalD', P((p) => p.finalD)], ['app.ahead', P((p) => b(p.ahead))], ['app.need', P((p) => p.need)],
+    ['app.spare', P((p) => p.spare)], ['app.turn', P((p) => p.turn)], ['app.gearAlt', P((p) => b(p.gearAlt))],
     ['pendingThrottle', () => nan(f.pendingThrottle)], ['apOut.active', () => b(f.apOut.active)], ['apOut.nCmd', () => nan(f.apOut.nCmd)],
     ['apOut.pCmd', () => nan(f.apOut.pCmd)], ['apOut.power', () => nan(f.apOut.power)],
   ];
@@ -208,6 +212,35 @@ export const FW_ASSIST = {
     r.fly(20, inp);
     r.setAssist(false);
     r.fly(5, inp);
+  },
+  // every engine out: 9 km out at 2700 m across the runway, "İnişe geç" (plan, final, alternate gear, round-out, brakes), a
+  // short push of the stick on the way; the engines dying on a running approach; the same without the button (glide to the ground)
+  'assist-deadstick'(r, spec) {
+    const F = spec.category === 'fighter', kind = (spec.engines || 1) > 1 ? 'engineAll' : 'engine';
+    const start = (x, z, heading, altitude) => {
+      r.reset({ x, z, heading, altitude, speed: 250 * KT }, { approach: false, gearDown: false, flapIndex: 0 });
+      const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+      r.sync(inp);
+      r.setAssist(true);
+      return inp;
+    };
+    const down = (t, f) => { if (f.crashed || (f.onGround && f.groundSpeed < 0.5)) return false; };
+    let inp = start(5000, 7500, 1.4, ELEV + (F ? 3200 : 2700));
+    r.fly(1, inp);
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(2, inp);
+    r.requestApproach();
+    r.fly(700, inp, (t, f, inp) => { inp.pitch = t > 30 && t < 31.5 ? -0.5 : 0; inp.roll = t > 45 && t < 46 ? 0.6 : 0; return down(t, f); });
+    inp = start(1500, 14000, 0, ELEV + (F ? 1500 : 900));
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(20, inp);
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(400, inp, down);
+    inp = start(-3000, 9000, 2, ELEV + 900);
+    r.fly(1, inp);
+    r.inject(kind, { index: 0, restartable: false });
+    r.fly(300, inp, down);
   },
   // San Francisco: gear lowered near a runway → assisted approach by itself ('gear'), flown to the stop
   'assist-sf'(r, spec) {

@@ -400,7 +400,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // a hill in the end's own way down (as the one before KSFO 01L / 01R): not picked, unless there is no ground to look at
   const hill = endOf('sf', 'KSFO 01L'), high = { getGroundHeight: (x, z) => (Math.hypot(x - hill.x + hill.dx * 5500, z - hill.z + hill.dz * 5500) < 900 ? 350 : 4) };
   const from = [hill.x - hill.dx * 9000, hill.z - hill.dz * 9000, hill.course, { gate: 7000, minLength: 1600 }], onto = (world) => pickRunway(RUNWAYS.sf, ...from.slice(0, 3), { ...from[3], world }).name;
-  check('Runway choice: an end with a hill in its way down is not picked', onto() === 'KSFO 01L' && !/KSFO 01/.test(onto(high)) && sf.includes('KSFO 01L'), `${onto()} → ${onto(high)}`);
+  check('Runway choice: an end with a hill in its way down is not picked, the engine-out glide keeps it', onto() === 'KSFO 01L' && !/KSFO 01/.test(onto(high)) && sf.includes('KSFO 01L'), `${onto()} → ${onto(high)}`);
 }
 
 // 7. pulling back too long: no stall, no crash (idle and full power)
@@ -861,6 +861,46 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const rs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [over(id, 'ridge', 9000), over(id, 'towers', -9000)]);
   check('"İnişe geç" across a ridge or a row of towers: over it with room, and down on the runway', rs.every((r) => r.ok), rs.map((r) => r.say).join('; '));
+}
+
+// ---- every engine out ------------------------------------------------------------------------------------------------
+{
+  /** Hands off from `s` metres before the end `rw` (`side` to its right, heading off by `turn`), every engine out at 4 s, "İnişe geç" at 8 s. */
+  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700 } = {}) => {
+    const e = endOf(map, rw), world = makeWorld(map, elev, water), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: 250 * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true);
+    const r = { f, td: null, said: [], slow: 0, gearUp: true };
+    f.on('assist', (i) => r.said.push(i.type)); f.on('touchdown', (i) => { r.td ||= { on: i.onRunway, kt: f.ias / KT, along: f.assist.app ? f.assist.app.along : NaN }; });
+    for (let i = 0; i < until * 60; i++) {
+      const t = r.t = i / 60;
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === out * 60) f.failures.inject((SPECS[id].engines || 1) > 1 ? 'engineAll' : 'engine', { index: 0, restartable: false });
+      if (i === press * 60) f.assist.requestApproach(world);
+      if (stick) stick(st, t);
+      f.step(1 / 60, st, world);
+      if (t > out + 5 && f.agl > 80 && f.ias < f.vSpeeds.vs1g * 1.12) r.slow++;
+      if (f.gearHandleDown) r.gearUp = false;
+      if (f.crashed || f.ditched || (f.onGround && f.groundSpeed < 0.5)) break;
+    }
+    r.ok = !!(r.td && r.td.on && !f.crashed && f.groundSpeed < 0.5);
+    r.say = `${id} ${rw} ${r.ok ? 'landed' : f.ditched ? 'ditched' : f.crashReason || (r.td ? 'off the runway' : 'still flying')}${r.td ? ` touched at ${r.td.kt.toFixed(0)} kt, ${r.td.along.toFixed(0)} m before the threshold` : f.assist.app ? ` ${f.assist.app.along.toFixed(0)} m before the threshold` : ''}`;
+    return r;
+  };
+  const say = (rs) => rs.filter((r) => !r.ok).map((r) => r.say).join('; ') || `${rs.length}/${rs.length}`;
+  // the engine-out missions of both maps (6000 – 8000 ft on the extended centreline)
+  const F16 = [['sf', 'KSFO 28L', 12000], ['sf', 'KSFO 28R', 14000], ['ist', 'LTFJ 06L', 12000], ['ist', 'LTBA 05', 12000], ['ist', 'LTFJ 06R', 12500], ['ist', 'LTFM 35R', 12000]];
+  const ms = F16.flatMap(([map, rw, s]) => [6000, 8000].map((ft) => glide('f16', map, rw, { s, alt: ft * 0.3048, elev: map === 'sf' ? 4 : endOf(map, rw).elevation })));
+  check('Engine out, F-16 missions, "İnişe geç" and hands off: glides down onto a runway and stops, every time', ms.every((r) => r.ok), say(ms));
+  check('Engine out: the glide never gets near the stall, and nothing asks for power', ms.every((r) => !r.slow && !r.said.includes('power') && !r.said.includes('pullUp')), ms.map((r) => r.slow).join());
+  // beside the runway, flying the other way (every fighter), and across it
+  const fs = ['f16', 'f22', 'f35', 'kaan', 'nf5', 'f4'].map((id) => glide(id, 'ist', 'LTFJ 06R', { s: -3000, side: 5000, turn: 2.8, alt: 3200, elev: 90 }))
+    .concat(['f16', 'f22', 'f35', 'kaan'].map((id) => glide(id, 'ist', 'LTFJ 06R', { s: 5000, side: 6000, turn: -1.6, alt: 3200, elev: 90 })));
+  check('Engine out: every fighter from beside the runway, and four from across it: on a runway', fs.every((r) => r.ok), say(fs));
+  // the engine dies on an approach already running; the player pushes and banks for a moment on the way down
+  const run = glide('f16', 'ist', 'LTFJ 06R', { s: 14000, side: 1500, alt: 2600, press: 2, out: 12, elev: 90 });
+  const push = glide('f16', 'ist', 'LTFJ 06R', { alt: 2600, elev: 90, stick: (st, t) => { st.pitch = t > 25 && t < 26.5 ? -0.6 : 0; st.roll = t > 35 && t < 36 ? 0.7 : 0; } });
+  check('Engine out on a running approach, and with a short stick input on the way down: on a runway', run.ok && push.ok, say([run, push]));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------
