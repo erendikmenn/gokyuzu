@@ -216,7 +216,7 @@ class FixedWingAssist {
   _startApproach(rw, via) {
     const m = this.m;
     this.app = {
-      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0,
+      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0,
       along: 0, lateral: 0, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, t: 0,
       l: NaN, finalD: 0, planT: 0, ahead: false, way: 0, need: 0, spare: 0, turn: 0, weave: 0, swing: 0, swung: false, gearAlt: false, gearT: 0, gearPos: -1,   // (engines out)
     };
@@ -638,12 +638,13 @@ class FixedWingAssist {
     if (a.stage !== 'out') a.side = 0;
     a.trackCmd = trackCmd;
     let trkErr = wrapPi(trackCmd - track);
-    // a turn of more than ~100° goes toward the centreline (a U-turn onto it, not away from it)
+    // a turn of more than ~100° goes toward the centreline (a U-turn onto it, not away from it); the side is picked once: straight
+    // across the final it changed with every degree, and the wings rocked there until the centreline
     if (dead && a.stage !== 'final') trkErr = a.turn;
-    else if (a.stage !== 'final' && Math.abs(trkErr) > 100 * DEG && Math.abs(g.lateral) > 50) {
-      const toward = -Math.sign(g.lateral) * Math.sign(Math.cos(trkRel) || -1);
-      if (Math.sign(trkErr) !== toward) trkErr = toward * (2 * Math.PI - Math.abs(trkErr));
-    }
+    else if (a.stage !== 'final' && Math.abs(trkErr) > (a.round ? 90 : 100) * DEG && (a.round || Math.abs(g.lateral) > 50)) {
+      if (!a.round) a.round = -Math.sign(g.lateral) * Math.sign(Math.cos(trkRel) || -1);
+      if (Math.sign(trkErr) !== a.round) trkErr = a.round * (2 * Math.PI - Math.abs(trkErr));
+    } else a.round = 0;
     const lim = (m.agl < 60 ? 10 : bank) * DEG;
     a.phiT = clamp(trkErr * 2.0, -lim, lim);
     a.dir = Math.abs(trkErr) > (!dead ? 6 : a.dir ? 3 : 9) * DEG ? Math.sign(trkErr) : 0;   // where the path is: sola / sağa (gliding it wanders: the words need to stand still)

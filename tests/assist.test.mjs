@@ -893,6 +893,27 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('… and a go-around from there leads to another runway, not back through the hill', off.every((r) => r.ok && r.round && r.on && !/KSFO 01/.test(r.on)), off.map((r) => r.say).join('; '));
 }
 
+{
+  // flying straight across the final where the approach needs a turn of more than 100°: the side is picked once (its rule changes there with
+  // every degree: the wings rocked from bank to bank until the centreline, 30 s on)
+  const cross = (id, lat, along, from) => {
+    const e = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    f.reset({ x: e.x - e.dx * along - e.dz * lat, z: e.z - e.dz * along + e.dx * lat, heading: e.course - from * Math.sign(lat) * DEG, altitude: 700, speed: 200 * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true);
+    let flips = 0, last = 0, t = 0;
+    for (; t < 500 && !f.crashed && f.assist.app?.stage !== 'final'; t += 1 / 60) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (t > 0.5 && !f.assist.app) { f.assist.requestApproach(world); f.assist.app.rw = e; f.assist.app.name = e.name; }
+      f.step(1 / 60, st, world);
+      const k = f.assist.app && Math.abs(f.assist.app.phiT) > 24 * DEG ? Math.sign(f.assist.app.phiT) : 0;
+      if (k) { if (last && k !== last) flips++; last = k; }
+    }
+    return { flips, ok: f.assist.app?.stage === 'final', say: `${id} ${lat} m beside, ${from}°: ${flips} changes, final after ${t.toFixed(0)} s` };
+  };
+  const rs = ['a320neo', 'f16'].flatMap((id) => [cross(id, 3500, 3000, 90), cross(id, -3500, 3000, 86), cross(id, 2500, 2000, 94)]);
+  check('A turn of more than 100° onto the final keeps its side: at most the turns of the way itself', rs.every((r) => r.ok && r.flips <= 2), rs.map((r) => r.say).join('; '));
+}
+
 // ---- every engine out ------------------------------------------------------------------------------------------------
 {
   let F = null;   // (the aircraft of the flight running)

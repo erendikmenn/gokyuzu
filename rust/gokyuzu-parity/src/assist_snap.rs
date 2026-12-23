@@ -34,7 +34,7 @@ pub fn fw_get(f: &FixedWing, name: &str) -> Option<f64> {
             "stage" => stage(p.stage), "rw" => p.rw.id as f64, "via" => via(p.via), "gT" => p.g_t, "phiT" => p.phi_t,
             "trackCmd" => p.track_cmd, "along" => p.along, "lateral" => p.lateral, "dist" => p.dist, "vert" => p.vert, "dir" => p.dir,
             "glide" => p.glide, "cfgT" => p.cfg_t, "sb" => b(p.sb), "gearSet" => b(p.gear_set), "t" => p.t, "goAround" => b(p.go_around),
-            "side" => p.side, "cueRoll" => p.cue_roll, "cuePitch" => p.cue_pitch, "gsAlt" => p.gs_alt, "top" => p.top,
+            "side" => p.side, "cueRoll" => p.cue_roll, "cuePitch" => p.cue_pitch, "gsAlt" => p.gs_alt, "top" => p.top, "round" => p.round,
             "l" => p.l, "finalD" => p.final_d, "ahead" => b(p.ahead), "need" => p.need, "spare" => p.spare, "turn" => p.turn, "weave" => p.weave, "swing" => p.swing,
             "gearAlt" => b(p.gear_alt),
             _ => panic!("unknown field {name}"),

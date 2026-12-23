@@ -173,7 +173,7 @@ pub const STAGE_NAMES: [&str; 9] = ["gate", "in", "out", "final", "rollout", "sl
 #[derive(Clone, Copy, Debug)]
 pub struct FwApp {
     pub rw: RunwayEnd, pub via: Via, pub stage: Stage, pub gate_dist: f64, pub g_t: f64, pub phi_t: f64, pub track_cmd: f64,
-    pub look_t: f64, pub top: f64,
+    pub look_t: f64, pub top: f64, pub round: f64,
     pub along: f64, pub lateral: f64, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
     pub gear_set: bool, pub t: f64,
     /// undefined → false / 0 / NaN until written
@@ -298,7 +298,7 @@ impl FwAssist {
 
     fn start_approach(&mut self, m: &mut FixedWing, rw: RunwayEnd, via: Via) {
         self.app = Some(FwApp {
-            rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0,
+            rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0,
             along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, t: 0.0,
             go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
             l: f64::NAN, final_d: 0.0, plan_t: 0.0, ahead: false, way: 0.0, need: 0.0, spare: 0.0, turn: 0.0, weave: 0.0, swing: 0.0, swung: false, gear_alt: false,
@@ -697,10 +697,11 @@ impl FwAssist {
         a.track_cmd = track_cmd;
         let mut trk_err = wrap_pi(track_cmd - track);
         if dead && a.stage != Stage::Final { trk_err = a.turn; }
-        else if a.stage != Stage::Final && m::abs(trk_err) > 100.0 * DEG && m::abs(g.lateral) > 50.0 {
-            let toward = -m::sign(g.lateral) * m::sign(or(m::cos(trk_rel), -1.0));
-            if m::sign(trk_err) != toward { trk_err = toward * (2.0 * PI - m::abs(trk_err)); }
-        }
+        else if a.stage != Stage::Final && m::abs(trk_err) > (if a.round != 0.0 { 90.0 } else { 100.0 }) * DEG && (a.round != 0.0 || m::abs(g.lateral) > 50.0) {
+            // (the side of a long turn is picked once: straight across the final it changed with every degree)
+            if a.round == 0.0 { a.round = -m::sign(g.lateral) * m::sign(or(m::cos(trk_rel), -1.0)); }
+            if m::sign(trk_err) != a.round { trk_err = a.round * (2.0 * PI - m::abs(trk_err)); }
+        } else { a.round = 0.0; }
         let lim = (if m.agl < 60.0 { 10.0 } else { bank }) * DEG;
         a.phi_t = clamp(trk_err * 2.0, -lim, lim);
         a.dir = if m::abs(trk_err) > (if !dead { 6.0 } else if a.dir != 0.0 { 3.0 } else { 9.0 }) * DEG { m::sign(trk_err) } else { 0.0 };
