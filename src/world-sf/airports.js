@@ -47,6 +47,8 @@ export async function createAirports(ctx) {
       o.castShadow = o.userData.castOrig && Q.shadows;
     });
     if (apt.props) setPropsDensity(apt.props, Q.acFrac, Q.vehFrac, Q.lod);
+    const paint = apt.ground.getObjectByName('apt-marks');
+    if (paint?.isBatchedMesh) paint.faintPx = 0.06 / (Q.lod < 1 ? Q.lod * Q.lod : Q.lod);
     if (apt.lights) apt.lights.material.uniforms.uFarFade.value = 30000 * Math.max(0.6, Q.lod);
   };
   const setQ = (q) => {
@@ -178,6 +180,7 @@ export async function createAirports(ctx) {
       apt.props.levels = true;
       try { await addPropLevels(apt.props, frame); } catch (e) { console.warn('[airports] prop levels', apt.meta.icao, e); }
     }
+    try { await apt.ground.getObjectByName('apt-marks')?.userData.cut?.(frame); } catch (e) { console.warn('[airports] paint', apt.meta.icao, e); }
     if (!apt.lodsDone) {
       try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { console.warn('[airports] lods', apt.meta.icao, e); }
     }

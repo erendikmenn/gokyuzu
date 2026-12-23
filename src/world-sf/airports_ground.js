@@ -3,6 +3,7 @@
 // from ctx.terrain.getHeight per vertex. Log-depth aware depth bias keeps the layers ordered without z-fighting.
 import * as THREE from 'three';
 import { NearInstances, standing } from '../core/near-instances.js';
+import { viewCells } from '../core/view-cells.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
@@ -409,8 +410,9 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', fitted), sinkOf('marks', true)));
+    const m = viewCells(ctx.renderer, g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', fitted), sinkOf('marks', true)));
     m.name = 'apt-marks';
+    if (m.cut) { const kinds = Uint8Array.from(c, (v, i) => v + (Math.max(rw[4 * i + 2], rw[4 * i + 3]) > -1000 ? 8 : 0)); m.userData.cut = (pause) => { delete m.userData.cut; return m.cut((v) => kinds[v], pause); }; }
     m.userData.off = LAYERS.marks.off;
     m.receiveShadow = true;
     m.renderOrder = -4;
