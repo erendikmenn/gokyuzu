@@ -6,6 +6,7 @@ import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
+import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { preparePanels, prepareAtlases, panelClock, panelFactory, displayLimit } from './flight-deck.js';
@@ -128,9 +129,15 @@ function pixelRatioLimits() {
   minPixelRatio = pinned ?? Math.min(maxPixelRatio, Math.max(quality.pixelRatioMin ?? 0.6, maxPixelRatio * 0.6));
 }
 pixelRatioLimits();
-const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => renderer.setPixelRatio(v),
+// what a flight frame takes on the card, where the browser tells (?cardtime=0: not asked)
+let cardTimer = null;
+try { if (params.get('cardtime') !== '0') cardTimer = backend.createGpuTimer(createGlTimer); } catch { /* unknown */ }
+const card = createCardTime(cardTimer);
+renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => { renderer.setPixelRatio(v); card.forget(); },
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
-  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } } });
+  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } },
+  onFits: () => pacer.retry(performance.now(), 0) });
 renderer.setPixelRatio(resolution.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1389,10 +1396,10 @@ const invertedInput = {};
 // Frame pacing (src/app/frame-pacing.js): the flight cap per device class / setting, and low or no drawing behind the
 // menu, the loading screen, the pause screen, the mission cards and the big map, and while parked with nothing moving.
 const pacer = createFramePacer({ deviceClass: quality.deviceClass, setting: params.has('fps') ? params.get('fps') : settings.fps, enabled: params.get('pace') !== '0' });
-state.pacing = pacer.stats;   // test hook
+state.pacing = pacer.stats; state.card = card;   // test hooks
 state.encoder = encoderReport;   // (statistics)
 // performance telemetry (src/core/perf-telemetry.js): only where the statistics are on; ?perftel=0 switches it off (A/B)
-const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
+const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, card, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
 state.perf = perf;   // test hook
 state.backend = backend;   // test hook (renderer backend: kind, api, depth)
 let loadFailed = false, lastInteraction = -1e9, lastMoveAt = 0, shadowAt = 0;
@@ -1541,19 +1548,20 @@ function frame(ts) {
     if (state.readyAt) paceShadows(t0);
     const env = state.world && state.world.environment;
     const tr = performance.now();
-    perf.gpuBegin(mode);   // (GPU timer query on 1 flight frame in 31, read back on later frames)
+    if (state.readyAt && mode === 'flight') card.begin();
     try {
       env?.beforeRender?.();   // include shadow preparation in frame timing and recovery
       renderer.render(scene, camera);
       gpu.renderOk();
     } catch (e) { gpu.renderFailed(e); }
-    perf.gpuEnd();
+    card.end();
     // Start processing the last commands while the browser finishes the
     // frame. flush() submits work without waiting for GPU completion.
     if (submitCockpit && state.readyAt && !state.halted && cameraRig.view === 'cockpit' &&
         (state.def?.id === 'a320neo' || state.def?.id === 'b737')) backend.gl().flush();
     renderCount++;
-    pacer.drawn(ts, mode, t0 - state.readyAt > 8000);   // (the first seconds of a flight stream and compile: not judged)
+    pacer.drawn(ts, mode, t0 - state.readyAt > 8000, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1);   // (the first seconds of a flight stream and compile: not judged)
+    card.read();
     if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0 + deckMs;
@@ -1563,10 +1571,11 @@ function frame(ts) {
         const fps = fpsFrames / fpsAcc;
         window.__fps = fps;
         // target: the flight cap, 60 without one (never fewer pixels for more than 60 fps on a 120 Hz screen; the refresh
-        // estimate is not used: a GPU-bound device delivers every frame late and would look like a 30 Hz display)
+        // estimate alone is not used: a GPU-bound device delivers every frame late and would look like a 30 Hz display; the cap is a slow
+        // display's own rate where the card has room to spare, frame-pacing.js)
         const cap = pacer.cap(ts);
         if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
-          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30 });
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30 });
           state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
         }
         fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false;

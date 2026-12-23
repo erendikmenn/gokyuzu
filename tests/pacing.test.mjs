@@ -2,7 +2,7 @@
 // loading screen / overlays / parked / in cruise, a regular cadence at 60, 90, 120 and 144 Hz, jittery timestamps, a device that
 // cannot reach the cap, and the tablet 60 → 30 fallback. Run: node tests/pacing.test.mjs
 // No framework: prints a PASS/FAIL table, exits 1 on failure.
-import { createFramePacer, flightCap, parseFpsSetting, PACE, FALLBACK_30 } from '../src/app/frame-pacing.js';
+import { createFramePacer, flightCap, parseFpsSetting, steadyRate, PACE, FALLBACK_30 } from '../src/app/frame-pacing.js';
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -39,6 +39,53 @@ check('parse: auto / null / garbage → null', parseFpsSetting('auto') === null 
 check('parse: 30 / 60 / 0 (string or number)', parseFpsSetting('30') === 30 && parseFpsSetting(60) === 60 && parseFpsSetting('0') === 0);
 check('cap: phone auto 30, tablet auto 60, desktop auto 0', flightCap('phone', null) === 30 && flightCap('tablet', null) === 60 && flightCap('desktop', null) === 0);
 check('cap: the setting wins (phone 60, desktop 30, tablet 0)', flightCap('phone', 60) === 60 && flightCap('desktop', 30) === 30 && flightCap('tablet', 0) === 0);
+
+// ---- the lower rate when 60 is not held: a whole part of the display's rate (steadyRate), 60 again when the card's time says so (retry) ----
+check('lower rate: 30 at 60 Hz whatever the device made', steadyRate(60, 49) === 30 && steadyRate(60, 31) === 30 && steadyRate(60, 12) === 30);
+check('lower rate: 48 / 36 / 30 at 144 Hz, 40 / 30 at 120 Hz, 55 / 41 at 165 Hz, 45 / 30 at 90 Hz', [[144, 50, 48], [144, 49, 36], [144, 38, 36], [144, 35, 30], [120, 45, 40], [120, 41, 30], [165, 57, 55], [165, 45, 41.25], [90, 47, 45], [90, 44, 30]].every(([hz, made, want]) => near(steadyRate(hz, made), want, 0.01)), [[144, 50], [144, 49], [120, 45], [165, 45]].map((x) => steadyRate(...x).toFixed(1)).join(' '));
+{
+  const p = createFramePacer({ deviceClass: 'integrated' }), menu = run(p, { hz: 144, secs: 1, mode: 'idle' }), a = run(p, { hz: 144, secs: 6, cost: 20, t0: 1000 }), b = run(p, { hz: 144, secs: 10, cost: 20, t0: 7000 });
+  check('a card that makes 48 at 144 Hz is not sent to 30: a regular rate above it', menu.draws === 0 && p.stats.locked30 && b.fps > 35 && b.p95 - b.p50 < 1, `${a.fps.toFixed(1)} then ${b.fps.toFixed(1)} fps, gaps p50 ${b.p50.toFixed(1)} p95 ${b.p95.toFixed(1)} ms`);
+}
+{
+  const p = createFramePacer({ deviceClass: 'integrated' }); run(p, { secs: 6, cost: 30 }); const was = p.stats.locked30;
+  p.retry(6000, 0); const r = run(p, { secs: 5, cost: 10, t0: 6010 });
+  check('retry(ts, 0): 60 at once', was && !p.stats.locked30 && near(r.fps, 60, 1), `${r.fps.toFixed(1)} fps`);
+  let at = 11020; while (at < 30000 && !p.stats.locked30) { run(p, { secs: 0.5, cost: 30, t0: at }); at += 510; }
+  const again = p.stats.locked30; run(p, { secs: 29, cost: 5, t0: at }); const held = p.stats.locked30; run(p, { secs: 2, cost: 5, t0: at + 29010 });
+  check('… and a try that fails does not wait longer than the first time (30 s)', again && held && !p.stats.locked30);
+}
+
+// ---- a display slower than 60 Hz, or a browser that saves power: the limit is the display, not the device ----
+/** A flight on a display of `hz`: every frame takes `busy` ms on the card, known = the card's time is told; returns the rate and the pacer. */
+function slowDisplay(hz, busy, { deviceClass = 'integrated', known = true, setting = null, before = null } = {}) {
+  const p = createFramePacer({ deviceClass, setting }), drawn = p.drawn; p.drawn = (ts, m) => drawn(ts, m, true, known ? busy : 0);
+  let t0 = 0; if (before) { run(p, { hz: before, secs: 3, cost: busy }); t0 = 3000; }
+  run(p, { hz, secs: 6, cost: busy, t0 }); const r = run(p, { hz, secs: 20, cost: busy, t0: t0 + 6000 });
+  return { p, r, cap: p.cap(t0 + 26000), locked: p.stats.locked30 };
+}
+for (const [hz, busy, known] of [[48, 8, true], [50, 8, true], [30, 8, true], [48, 15, true], [40, 8, false], [48, 15, false], [50, 8, false]]) {
+  const { r, cap, locked } = slowDisplay(hz, busy, { known });
+  check(`${hz} Hz display, ${busy} ms on the card (${known ? 'told' : 'not told'}): every refresh is drawn, no lower rate, the cap is the display's rate (what the resolution is judged against)`, near(r.fps, hz, 0.6) && !locked && near(cap, hz, 0.6), `${r.fps.toFixed(1)} fps, cap ${cap.toFixed(1)}`);
+}
+{
+  const slow = slowDisplay(60, 20), menu = createFramePacer({ deviceClass: 'integrated' });
+  check('a slow card is not taken for a slow display: 20 ms at 60 Hz still falls to the steady 30', slow.locked && slow.cap === 30, `cap ${slow.cap}`);
+  run(menu, { hz: 144, secs: 2, mode: 'idle' }); const drawn = menu.drawn; let cap = 60; for (let t = 2000; t < 5000; t += 1000 / 48) { menu.raf(t); menu.decide(t, 'flight'); drawn(t, 'flight', true, 12); cap = menu.cap(t); }
+  check('… nor every third refresh of a 144 Hz display (48 fps, 12 ms on the card): 60 stays the aim', cap === 60, `cap ${cap}`);
+  check('… nor a page that saw 60 before: 20 ms a frame, 48 when they are late one by one', slowDisplay(60, 20, { before: 60 }).cap === 30);
+  check('… and without the card\'s time 30 a second counts as slow, as before (it may be a slow card)', slowDisplay(30, 8, { known: false }).cap === 30 && slowDisplay(30, 8, { known: false }).locked);
+}
+{
+  const { p } = slowDisplay(48, 8), r = run(p, { hz: 60, secs: 6, cost: 8, t0: 26000 });
+  check('the laptop is plugged in again (48 → 60 Hz): 60 within a second or two', near(r.fps, 60, 1.5) && p.cap(32000) === 60, `${r.fps.toFixed(1)} fps, cap ${p.cap(32000)}`);
+  const mac = createFramePacer({ deviceClass: 'desktop' }); run(mac, { hz: 30, secs: 2, mode: 'idle' }); const m = run(mac, { hz: 30, secs: 4, t0: 2000 });
+  check('a Mac that saves power (30 a second, Safari tells no card time): judged against 30, so nothing is given up on high and ultra', near(mac.cap(6000), 30, 0.5) && near(m.fps, 30, 0.6), `cap ${mac.cap(6000).toFixed(1)}`);
+  const strong = createFramePacer({ deviceClass: 'desktop' }); run(strong, { secs: 2, mode: 'idle' }); run(strong, { secs: 6, cost: 30, t0: 2000 });
+  check('… a strong device whose scene is too heavy at 60 Hz still aims at 60 (cap 0)', strong.cap(8000) === 0, `cap ${strong.cap(8000)}`);
+  const d = slowDisplay(48, 8, { deviceClass: 'desktop' }), u = slowDisplay(48, 8, { setting: 30 });
+  check('a strong card at 48 Hz: judged against 48; the player\'s own 30 stays 30', near(d.cap, 48, 0.6) && near(d.r.fps, 48, 0.6) && u.cap === 30, `cap ${d.cap.toFixed(1)}, ${u.cap}`);
+}
 
 // ---- cadence per display rate ----
 for (const hz of [60, 90, 120, 144]) {

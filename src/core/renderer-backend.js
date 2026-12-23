@@ -24,8 +24,8 @@
 //   gl()                the WebGL2 context, null on WebGPU (meter, renderer string, dev fields)
 //   maxTextureSize()
 //   onLost(fn)          context / device lost → fn({ api, reason, message }) (node only; the WebGL path keeps gpu-guard's events)
-//   createGpuTimer(glTimer)  perf-telemetry's GPU timer ({ kind, begin, end, poll, busy, reset }) or null; glTimer =
-//                       perf-telemetry's createGlTimer(gl) (EXT_disjoint_timer_query_webgl2), used wherever the API is WebGL2
+//   createGpuTimer(glTimer)  card-time.js's GPU timer ({ kind, begin, end, poll, busy, reset }) or null; glTimer =
+//                       card-time.js's createGlTimer(gl) (EXT_disjoint_timer_query_webgl2), used wherever the API is WebGL2
 //   devFields()         { rb, dz } for the `dev` beacon (CONTRACTS-SF.md §11)
 // }
 

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCardTime } from '../src/core/card-time.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const B = await import('../src/core/renderer-backend.js');
@@ -189,18 +190,18 @@ check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' &
 {
   const canvas = { width: 1280, height: 720 };
   const r = { domElement: canvas, getPixelRatio: () => 1, shadowMap: { enabled: true }, info: { render: { calls: 1, drawCalls: 300, triangles: 1e6 }, memory: { programs: 90, geometries: 10, textures: 5 } } };
-  let begun = 0;
-  const timer = { kind: 'wg', busy: false, begin() { begun++; return true; }, end() {}, poll: () => -1, reset() {} };
+  let begun = 0, busy = false;
+  const timer = { kind: 'wg', get busy() { return busy; }, begin() { begun++; return busy = true; }, end() {}, poll() { busy = false; return 7; }, reset() {} };
   const nb = { isNode: true, gl: () => null, programCount: () => r.info.memory.programs, drawCalls: () => r.info.render.drawCalls, createGpuTimer: () => timer,
     devFields: () => ({ rb: 'wg', dz: 'r' }), maxTextureSize: () => 8192 };
   const st = { readyAt: 1, t0: 0, quality: { id: 'high', deviceClass: 'desktop' } };
-  const probe = createPerfProbe({ renderer: r, backend: nb, state: st, now: () => 0 });
+  const card = createCardTime(nb.createGpuTimer()), probe = createPerfProbe({ renderer: r, backend: nb, state: st, card, now: () => 0 });
   let ts = 1000;
-  for (let i = 0; i < 62; i++) { probe.gpuBegin('flight'); probe.gpuEnd(); ts += 16.7; probe.frame(ts, 'flight', ts, ts + 1, ts + 2); }
+  for (let i = 0; i < 70; i++) { card.begin(); card.end(); card.read(); ts += 16.7; probe.frame(ts, 'flight', ts, ts + 1, ts + 2); }
   const m = probe.minute();
   check('probe with a node backend: draw calls from backend.drawCalls(), programs from backend.programCount(), mpx from the canvas',
     m.dcl === 300 && m.prg === 90 && m.mpx === '1', `dcl ${m.dcl} prg ${m.prg} mpx ${m.mpx}`);
-  check('probe with a node backend: GPU timer from the backend (sampled 1 frame in 31), kind in pl', begun === 2 && probe.loadFields().gk === 'wg', `begun ${begun}`);
+  check('probe with a node backend: GPU timer from the backend (1 frame in 7, 1 in 35 counted), kind in pl', begun === 10 && m.hg.split('.').reduce((a, b) => a + +b, 0) === 2 && card.ms === 7 && probe.loadFields().gk === 'wg', `begun ${begun}`);
   const d = await probe.deviceFields();
   check('dev fields on WebGPU: rb / dz from the backend, max texture size without a GL context', d.rb === 'wg' && d.dz === 'r' && d.mt === '8' && d.gk === 'wg', JSON.stringify(d));
 }

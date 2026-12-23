@@ -92,12 +92,14 @@ function inPage() {
       allocMBs: F.reduce((a, f) => a + Math.max(0, f.heapDelta || 0), 0) / 1048576 / ((to - from) / 1000), slow: slow.slice(0, 10).map((f) => [+(f.t - from).toFixed(0), +f.gap.toFixed(0), +f.cpu.toFixed(0), cause(f, long)]), why: by };
   };
   S.gpu = async (ms) => {   // card time: every top-level render() in a query, the shadow pass apart
-    const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!tq) return null; const R = r.render, sm = r.shadowMap, SR = sm.render, pend = [], cur = { q: null, k: '' }; let depth = 0, fr = null; const frames = [];
+    const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!tq) return null; const own = g.card; if (own) own.hold = true;   // (one query at a time: the game's waits)
+    const R = r.render, sm = r.shadowMap, SR = sm.render, pend = [], cur = { q: null, k: '' }; let depth = 0, fr = null; const frames = [];
     const end = () => { if (cur.q) { gl.endQuery(tq.TIME_ELAPSED_EXT); pend.push([cur.q, fr, cur.k]); cur.q = null; } }, begin = (k) => { end(); cur.q = gl.createQuery(); cur.k = k; gl.beginQuery(tq.TIME_ELAPSED_EXT, cur.q); };
     r.render = function (...a) { if (depth++ === 0) { const c = P.cur; if (!fr || fr.of !== c) frames.push((fr = { of: c, main: 0, shadow: 0, n: 0 })); begin('main'); } try { return R.apply(this, a); } finally { if (--depth === 0) end(); } };
     sm.render = function (...a) { if (depth) begin('shadow'); try { return SR.apply(this, a); } finally { if (depth) begin('main'); } };
     const poll = () => { const bad = gl.getParameter(tq.GPU_DISJOINT_EXT); while (pend.length && gl.getQueryParameter(pend[0][0], gl.QUERY_RESULT_AVAILABLE)) { const [q, f, k] = pend.shift(); f[k] += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; f.n++; if (bad) f.bad = true; gl.deleteQuery(q); } };
     const t0 = now(); while (now() - t0 < ms) { await new Promise((k) => setTimeout(k, 30)); poll(); } r.render = R; sm.render = SR; for (let i = 0; i < 40 && pend.length; i++) { await new Promise((k) => setTimeout(k, 25)); poll(); }
+    if (own) own.hold = false;
     const ok = frames.slice(3).filter((f) => f.n && !f.bad), sum = ok.map((f) => f.main + f.shadow).sort((a, b) => a - b), n = sum.length, av = (k) => ok.reduce((a, f) => a + f[k], 0) / Math.max(1, n); return n ? { ms: av('main') + av('shadow'), p50: sum[n >> 1], p95: sum[Math.floor(n * .95)], shadow: av('shadow'), frames: n } : null;
   };
   S.burst = async (n, rounds = 3) => {   // the game's own frame callback by hand: no vertical sync, no pacing
