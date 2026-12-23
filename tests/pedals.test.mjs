@@ -1,7 +1,7 @@
 // The right pedal turns the nose right and the left one left, in every fixed-wing aircraft: by hand, with the flight assist, with
 // the autopilot holding the wings level, and straight after take-off, while the direct rudder of the ground hands over to the
 // flight law. The autopilot presses the same pedals to take the crab off over the runway: airliners touch down along it in a
-// wind from either side. The WASM core, when it is built, flies the same to the last bit. Run: node tests/pedals.test.mjs [ids]
+// wind from either side, and near its middle on one engine. The WASM core, when it is built, flies the same to the last bit. Run: node tests/pedals.test.mjs [ids]
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ const hands = (f) => ({ pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?
 const fly = (f, inp, pitch, level) => { const p = f.pitch, r = f.roll, c = (v) => Math.max(-1, Math.min(1, v)); f.step(1 / 60, inp, WORLD); inp.pitch = pitch == null ? 0 : c(0.12 * (pitch - f.pitch) - 7 * (f.pitch - p)); inp.roll = level ? c(-0.05 * f.roll - 1.2 * (f.roll - r)) : 0; };
 const twice = {};   // what the JS model did, for the WASM core to repeat
 const same = (kind, key, v) => { if (kind === 'js') twice[key] = v; else assert.deepEqual(v, twice[key], `${key}: the WASM core flies something else`); };
-let presses = 0, landings = 0;
+let presses = 0, landings = 0, engineOut = 0;
 
 for (const id of IDS) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, airliner = spec.category === 'airliner';
@@ -68,6 +68,18 @@ for (const id of IDS) {
       assert.ok(into > 5 && Math.abs(td.hdg) < 1.5 && Math.abs(td.x) < 5, `${key} (${kind}): ${into.toFixed(1)}° into the wind on the final, ${td.hdg.toFixed(1)}° off the runway and ${td.x.toFixed(1)} m beside its middle at the touchdown`);
       same(kind, key, [td.hdg, td.x, f.position.x, f.position.z, f.heading]);
     }
+    // one engine out, still air: the autopilot lands it beside the runway's middle by a few metres, not on the grass (32 and 43 m), whether
+    // nobody touches the pedals or somebody presses toward the middle
+    if (airliner) for (const index of [0, 1]) for (const pilot of ['no pedal', 'pedal toward the middle']) {
+      const f = make(spec), d = 8000, key = `${id}, automatic landing, engine ${index + 1} out, ${pilot}`;
+      f.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 * DEG) }, WORLD, {}); f.failures.inject('engine', { index });
+      const inp = { ...hands(f), throttle: f.throttle }; f.step(0, inp, WORLD); f.command('autopilot');
+      let td = null; f.on('touchdown', () => { td ||= { hdg: wrap(f.heading), x: f.position.x }; });
+      for (let i = 0; i < 200 * 60 && !(td && f.groundSpeed < 30 * KT) && !f.crashed; i++) { if (pilot !== 'no pedal') inp.yaw = Math.max(-0.6, Math.min(0.6, -0.01 * f.position.x)); f.step(1 / 60, inp, WORLD); }
+      assert.ok(td && !f.crashed, `${key} (${kind}): ${f.crashReason ?? 'no touchdown'}`); engineOut++;
+      assert.ok(Math.abs(td.x) < 7 && Math.abs(td.hdg) < 1.5, `${key} (${kind}): ${td.x.toFixed(1)} m beside the middle and ${td.hdg.toFixed(1)}° off the runway at the touchdown`);
+      same(kind, key, [td.hdg, td.x, f.position.x, f.position.z, f.heading]);
+    }
   }
 }
-console.log(`pedals: ${IDS.length} aircraft, ${presses} presses each turn the nose their own way, ${landings} crosswind landings along the runway${core ? ', the WASM core the same' : ' (no WASM build here)'}`);
+console.log(`pedals: ${IDS.length} aircraft, ${presses} presses each turn the nose their own way, ${landings} crosswind landings along the runway, ${engineOut} on one engine near its middle${core ? ', the WASM core the same' : ' (no WASM build here)'}`);

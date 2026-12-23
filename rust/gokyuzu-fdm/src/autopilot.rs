@@ -526,9 +526,9 @@ impl FixedWing {
             let gs_speed = m::hypot2(self.velocity.x, self.velocity.z);
             let v_lat_des = clamp(-g.lateral / 18.0, -gs_speed * 0.5, gs_speed * 0.5);
             let track_cmd = rw.course + m::asin(clamp(v_lat_des / m::max2(gs_speed, 30.0), -0.5, 0.5));
-            // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed
-            // (weather only: without it the old law, bit for bit)
-            if self.wx.as_ref().map_or(false, |w| w.windy) {
+            // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed, one engine out slips
+            // (weather or that failure only: else the old law, bit for bit)
+            if self.wx.as_ref().map_or(false, |w| w.windy) || self.fx.pedal_direct {
                 let drift_l = if gs_speed > 20.0 { wrap180((ad.psi - m::atan2(self.velocity.x, -self.velocity.z)) / DEG) * DEG } else { 0.0 };
                 hdg_cmd = track_cmd + clamp(drift_l, -0.3, 0.3);
             } else { hdg_cmd = track_cmd; }
