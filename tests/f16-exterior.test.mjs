@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodePrimitive } from '../tools/assets/lib/draco-edit.mjs';
 import { readGlb } from '../tools/assets/lib/glb.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/aircraft/f16');
@@ -24,6 +23,7 @@ function along({ index, attributes: { POSITION: { array: P } } }, x, y) {
 for (const name of ['f16.glb', 'f16.phone.glb']) {
   const file = path.join(DIR, name);
   test(`${name}: open intake, one petal for all, finished ends`, { skip: !fs.existsSync(file) && 'asset not here' }, async () => {
+    const { decodePrimitive } = await import('../tools/assets/lib/draco-edit.mjs');   // (packages of tools/assets: npm ci --prefix tools/assets)
     const glb = readGlb(fs.readFileSync(file)), { json } = glb, node = (n) => json.nodes.find((k) => k.name === n);
     const decode = (n, material) => {                                  // (positions only: the reader takes no byte colours)
       const p = json.meshes[node(n).mesh].primitives.find((q) => json.materials[q.material].name === material), draco = p.extensions.KHR_draco_mesh_compression;
