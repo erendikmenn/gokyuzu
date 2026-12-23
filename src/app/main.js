@@ -63,6 +63,7 @@ import { createTouchControls } from '../ui/touch.js';          // mobile hook: o
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
 import { batchRigParts } from '../core/rig-draw-batch.js';
+import { batchLamps } from '../core/rig-lamps.js';
 import { compileShadows } from '../core/shadow-programs.js';
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
@@ -501,6 +502,8 @@ const PLAY_DELAY_WEBKIT = 3;
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
+/** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
+function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   const def = await loadAircraftDefinition(id);
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
@@ -544,7 +547,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
   setupFlares(def, rig);
   setupDisplayHelp();
-  batchRigParts(rig.object, renderer);
+  batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
   setupShadows(rig.object);
   rigShadowProxies(rig);
   simpleInnerGlass(rig);
@@ -849,7 +852,7 @@ function upgradeAircraft() {
     await sleep(0);   // (making it is one long task; what follows is another)
     if (state.upgrade !== up) return;
     applyLivery(rig, state.livery);
-    batchRigParts(rig.object, renderer);
+    batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
     setupShadows(rig.object);
     rigShadowProxies(rig);
     simpleInnerGlass(rig);
