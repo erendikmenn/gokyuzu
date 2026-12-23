@@ -98,9 +98,19 @@ export function blendTile(n, { appeared, refined, step }) {
   n.bhalf = n.bflat || n.bfold === 1 || (sink && m.value === 0);
 }
 
-/** The usual time between two updates (s), from the last value and the time since the last update: about half a second of memory. Budgets follow
- *  this and not the last frame alone: after one long frame three times the tiles went up in the next, which made that one long too. */
-export const streamPace = (pace, dt) => pace + (Math.min(dt, 0.05) - pace) * Math.min(1, dt * 2);
+/** What a frame may load, in shares of a 60 Hz one (1 to 3): by the usual time between two updates, about half a second of memory, and not by the
+ *  last one alone (after one long frame three times the tiles went up in the next, which made that one long too). It is never more than the
+ *  longest of the last eighth to quarter of a second asks for: the slow frames of a pause or a briefing are forgotten when they are over. */
+export function streamShare() {
+  let usual = 1 / 60, now = usual, before = usual, t = 0;
+  return (dt) => {
+    if (!(dt > 0)) dt = 0;
+    const d = Math.min(dt, 0.05); now = Math.max(now, d);
+    usual = Math.min(usual + (d - usual) * Math.min(1, dt * 2), Math.max(now, before));
+    if ((t += dt) >= 0.125) { before = now; now = t = 0; }
+    return Math.min(3, Math.max(1, usual * 60));
+  };
+}
 
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {
