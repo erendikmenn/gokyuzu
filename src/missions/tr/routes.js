@@ -96,13 +96,14 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kapadokya', title: 'Kapadokya', aircraft: 'nf5', minutes: 5, level: 2, teaches: 'Halkalardan yaklaşmaya geçiş ve iniş',
-    brief: 'Peribacalarının üstünde sabah uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
+    brief: 'Peribacalarının üstünde {vakit} uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
     goal: 'Beş halkadan geç, 29 pistine in.',
     params: { az: 100, el: 14 },
     build: (p) => {
       const f = onFinal('LTAZ 29', 9000);
       return {
         start: { x: 510900, z: 241400, hdg: 48.7, alt: 1720, kt: 320 },
+        text: { vakit: p.az < 180 ? 'sabah' : 'akşam' },
         sun: { el: p.el, az: p.az }, sky: p.az < 180 ? 'Sabah' : 'Akşamüstü',
         objectives: [
           { type: 'gates', shape: 'ring', tol: 20, gates: KAPADOKYA.map(([x, z, y, name]) => ({ x, z, y, name, r: RING })), label: 'Beş halkadan geç' },
@@ -155,7 +156,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'b737', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
-    brief: 'Palandöken\'in altındaki ova bembeyaz, kar yağıyor ve görüş düşük. Erzurum\'un pisti denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın her zamankinden yüksek. Pisti geç göreceksin, o zamana kadar ILS\'e güven.',
+    brief: 'Palandöken\'in eteğindeki ova bembeyaz, kar yağıyor ve görüş düşük. Erzurum\'un pisti denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın her zamankinden yüksek. Pisti geç göreceksin, o zamana kadar ILS\'e güven.',
     goal: '{rw} pistine in.',
     params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 9 },
     build: (p) => ({
