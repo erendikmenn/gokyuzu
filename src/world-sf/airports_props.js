@@ -13,6 +13,7 @@ import { setColliderOff } from './colliders.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 import { LodBatch } from '../core/lod-batch.js';
 import { coarser, loadSimplifier } from '../core/simplify.js';
+import { inSlices } from '../core/slices.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -168,6 +169,67 @@ export function noseContact(scene, spec) {
   const nose = spec?.contacts?.find?.((c) => c.kind === 'nose');
   return contact.set(0, minY, nose ? nose.position.z : 0);
 }
+/** One aircraft model as what a field draws of it, as a generator (src/core/slices.js): 21 ms in one go on a laptop. */
+export function* partsOf(id, scene, contact) {
+  const textured = new Map();       // material -> [geo]   (maps / transparency kept as their own parts)
+  const flat = [];                  // untextured opaque parts -> one vertex-coloured part
+  let tris = 0, rough = 0, metal = 0, wsum = 0;
+  const meshes = [];
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (let a = o; a; a = a.parent) if (a.visible === false || /^interior$|screen_|_blur$/i.test(a.name)) return;
+    meshes.push(o);
+  });
+  for (const o of meshes) {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const mat = mats[0];
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    geo.translate(-contact.x, -contact.y, -contact.z);
+    const t = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+    tris += t;
+    if (mat.map || mat.transparent || mat.opacity < 1 || mat.alphaTest > 0) {
+      if (!textured.has(mat)) textured.set(mat, []);
+      textured.get(mat).push(geo);
+    } else {
+      flat.push(normColorGeo(geo, mat.color.clone().multiplyScalar(mat.emissive && mat.emissive.getHex() ? 1.2 : 1)));
+      rough += (mat.roughness ?? 0.6) * t; metal += (mat.metalness ?? 0) * t; wsum += t;
+    }
+    yield;
+  }
+  const parts = [];
+  if (flat.length) {
+    const merged = mergeGeometries(flat, false);
+    if (merged) {
+      merged.computeBoundingSphere();
+      merged.userData.shared = true;   // (all fields draw this one: unloading a field leaves it)
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: wsum ? rough / wsum : 0.6, metalness: wsum ? metal / wsum : 0.1 });
+      m.name = `apt-${id}-flat`;
+      parts.push({ geo: merged, mat: m });
+    }
+    yield;
+  }
+  for (const [mat, geos] of textured) {
+    const norm = [];
+    for (const g0 of geos) {
+      const g = g0.index ? g0.toNonIndexed() : g0;
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      g.morphAttributes = {};
+      for (const k of Object.keys(g.attributes)) g.setAttribute(k, toFloat(g.attributes[k]));
+      norm.push(g);
+      yield;
+    }
+    const merged = mergeGeometries(norm, false);
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    merged.userData.shared = true;
+    parts.push({ geo: merged, mat });
+    yield;
+  }
+  return parts.length ? { parts, tris } : null;
+}
+const nextFrame = () => new Promise((r) => { if (globalThis.requestAnimationFrame) requestAnimationFrame(() => r()); else setTimeout(r, 0); });
 function loadAgentLod(id, ctx) {
   if (!agentCache.has(id)) {
     agentCache.set(id, (async () => {
@@ -182,54 +244,7 @@ function loadAgentLod(id, ctx) {
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
         const scene = gltf.scene, contact = noseContact(scene, (await loadCode(() => import(`../aircraft/${id}/spec.js`))).default);
-        const textured = new Map();       // material -> [geo]   (maps / transparency kept as their own parts)
-        const flat = [];                  // untextured opaque parts -> one vertex-coloured part
-        let tris = 0, rough = 0, metal = 0, wsum = 0;
-        scene.traverse((o) => {
-          if (!o.isMesh) return;
-          for (let a = o; a; a = a.parent) if (a.visible === false || /^interior$|screen_|_blur$/i.test(a.name)) return;
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          const mat = mats[0];
-          const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-          geo.translate(-contact.x, -contact.y, -contact.z);
-          const t = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
-          tris += t;
-          if (mat.map || mat.transparent || mat.opacity < 1 || mat.alphaTest > 0) {
-            if (!textured.has(mat)) textured.set(mat, []);
-            textured.get(mat).push(geo);
-          } else {
-            flat.push(normColorGeo(geo, mat.color.clone().multiplyScalar(mat.emissive && mat.emissive.getHex() ? 1.2 : 1)));
-            rough += (mat.roughness ?? 0.6) * t; metal += (mat.metalness ?? 0) * t; wsum += t;
-          }
-        });
-        const parts = [];
-        if (flat.length) {
-          const merged = mergeGeometries(flat, false);
-          if (merged) {
-            merged.computeBoundingSphere();
-            merged.userData.shared = true;   // (all fields draw this one: unloading a field leaves it)
-            const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: wsum ? rough / wsum : 0.6, metalness: wsum ? metal / wsum : 0.1 });
-            m.name = `apt-${id}-flat`;
-            parts.push({ geo: merged, mat: m });
-          }
-        }
-        for (const [mat, geos] of textured) {
-          const norm = geos.map((g0) => {
-            const g = g0.index ? g0.toNonIndexed() : g0;
-            for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-            if (!g.attributes.normal) g.computeVertexNormals();
-            if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-            g.morphAttributes = {};
-            for (const k of Object.keys(g.attributes)) g.setAttribute(k, toFloat(g.attributes[k]));
-            return g;
-          });
-          const merged = mergeGeometries(norm, false);
-          if (!merged) continue;
-          merged.computeBoundingSphere();
-          merged.userData.shared = true;
-          parts.push({ geo: merged, mat });
-        }
-        return parts.length ? { parts, tris } : null;
+        return await inSlices(partsOf(id, scene, contact), nextFrame);
       } catch (e) {
         if (!isNetworkError(e)) return null;
         agentCache.delete(id);   // connection lost: asked again by whoever wants it next
