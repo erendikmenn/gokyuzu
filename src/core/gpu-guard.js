@@ -144,6 +144,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
 
   const before = createLossContext();   // the ten seconds before a loss (telemetry `gfx` wb / wh / wu)
   if (typeof document !== 'undefined' && document.hidden) before.visibility(true);   // (opened out of sight: no event tells)
+  if (typeof setInterval === 'function') setInterval(before.beat, 1000)?.unref?.();
   const processDied = createProcessWitness();
   const device = () => { const s = typeof screen === 'undefined' ? {} : screen; return lossDevice({ os: detectDevice().os, ua: navigator.userAgent, screenW: s.width, screenH: s.height }); };
   let backAfter = recoveredAfter();     // seconds from the loss this page recovers from to its start (-1: none)
@@ -227,6 +228,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     try { onHalt(); } catch (e) { console.error(e); }
     const q = getQuality() || QUALITY.high;
     const m = memory(), behind = before.behind(), idle = !behind && !state.t0 && !state.readyAt && !resuming() && m.tex + m.buf < IDLE_MB;
+    const slow = reason === 'lost' && before.stalled();   // (the card did not answer: this flight goes on one step lower, the device's later ones as before)
     if (reason === 'lost' && (behind || idle) && addLoss(BEHIND_KEY) <= MAX_LOSSES) { comeBack(q, detail, idle); return; }
     const n = addLoss();
     const pr = renderer.getPixelRatio();
@@ -241,12 +243,13 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     // offers the real browser instead (src/ui/touch-gate.js) and keeps the reload as the small "Yeniden dene"
     if (onInAppFailure && onInAppFailure(() => { report('reload', { next: nextQ }); location.replace(reloadUrl(nextQ, nextPr)); })) return;
     if (canRetry) {
-      setQualityCap(nextQ);   // later sessions on this device start no higher (cleared when the player raises it)
-      showGpuNotice('Grafik belleği doldu, kalite düşürülerek devam ediliyor…');
+      if (!slow) setQualityCap(nextQ);   // later sessions on this device start no higher (cleared when the player raises it)
+      showGpuNotice(slow ? 'Ekran kartı uzun süre yanıt vermedi, kalite düşürülerek devam ediliyor…' : 'Tarayıcı oyunun görüntüsünü kapattı, kalite düşürülerek devam ediliyor…');
       const url = reloadUrl(nextQ, nextPr);
       setTimeout(() => { report('reload', { next: nextQ }); location.replace(url); }, 1400);
     } else {
-      showGpuNotice('Grafik belleği tekrar doldu. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.', [
+      showGpuNotice(slow ? 'Ekran kartı yine uzun süre yanıt vermedi. Ağır başka program ya da sekme açıksa kapatıp yeniden deneyebilirsin.'
+        : 'Tarayıcı oyunun görüntüsünü yine kapattı. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.', [
         ['Yeniden dene', () => location.replace(reloadUrl('low', SAFE_PR))],
         ['Menüye dön', () => { location.href = location.pathname; }],
       ]);

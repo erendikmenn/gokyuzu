@@ -12,6 +12,7 @@ globalThis.document = { ...target(), hidden: false, createElement: node, body: n
 globalThis.location = { search: '?map=ist&pr=1&token=1', pathname: '/', hostname: 'localhost', origin: 'http://localhost', replace: (u) => went.push(u) };
 const win = target(); globalThis.addEventListener = win.addEventListener; globalThis.window = globalThis;
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'x', platform: 'MacIntel', maxTouchPoints: 5 } });
+let beats = []; globalThis.setInterval = (f) => { beats.push(f); return beats.length; };
 globalThis.setTimeout = (f) => { timers.push(f); return timers.length; };
 performance.now = () => clock; Date.now = () => 1.7e12 + clock;
 console.warn = () => {};
@@ -22,7 +23,7 @@ const { readResume } = await import('../src/core/gpu-resume.js');
 const run = () => { const t = timers; timers = []; for (const f of t) f(); };
 let resuming = false;
 function page(quality, { hidden = false, readyAt = 1, t0 = 1 } = {}) {
-  went = []; timers = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
+  went = []; timers = []; beats = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
   const canvas = { ...target(), width: 800, height: 600 };
   const gl = new Proxy({ canvas, isContextLost: () => false, getExtension: () => null, getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
   const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => 1, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
@@ -54,6 +55,18 @@ p = page('medium'); clock += 60000; p.hide(true); clock += 30000; p.hide(false);
 p.canvas.fire('webglcontextlost'); run(); assert.equal(param('quality'), 'medium');
 p = page('medium'); clock += 60000; p.hide(true); clock += 30000; p.hide(false); clock += 20000;
 p.canvas.fire('webglcontextlost'); run(); assert.equal(param('quality'), 'low');
+
+// the page stood still for 15 s and Safari ended its graphics process: a card that did not answer. One step lower for this flight, no lasting limit
+const beat = () => { for (const f of beats) f(); };
+sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu.gpuCap');
+p = page('medium'); beat(); clock += 1000; beat(); clock += 15000; p.canvas.fire('webglcontextlost'); run();
+assert.equal(param('quality'), 'low'); assert.equal(getQualityCap(), null, 'a card that did not answer once is no weaker for it');
+p = page('medium'); beat(); clock += 15000; beat(); clock += 200; p.canvas.fire('webglcontextlost'); run(); assert.equal(getQualityCap(), null, 'the clock ran once before the event came');
+sessionStorage.removeItem('gokyuzu.gpuLosses');
+p = page('medium'); beat(); clock += 4000; beat(); clock += 200; p.canvas.fire('webglcontextlost'); run(); assert.equal(getQualityCap().q, 'low', 'four seconds are no time-out');
+sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu.gpuCap');
+p = page('medium'); beat(); p.hide(true); clock += 60000; p.hide(false); clock += 1000; beat(); clock += 11000; for (let i = 0; i < 11; i++) beat(); p.canvas.fire('webglcontextlost'); run();
+assert.equal(getQualityCap().q, 'low', 'a clock that slept in the background is no standstill');
 
 // again and again in the background within half an hour: lower after the third
 sessionStorage.removeItem('gokyuzu.gpuBehind'); const got = [];

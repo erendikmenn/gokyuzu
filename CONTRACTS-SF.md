@@ -447,7 +447,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     Context losses are counted from `gfx` `ev=lost` (also `restored` / `render`), which carries what happened in the ten seconds before
     (src/core/loss-context.js): `wb` bits 1 page in the background or just back, 2 size or orientation, 4 quality, 8 pixel ratio;
     `wh` seconds it was in the background (0 / 10 / 60 / 600, floor; only with bit 1); `wu` MB newly allocated on the card (0 / 10 / 50 /
-    200, floor); `wp` shader programs built (0 / 1 / 5 / 20, floor); `wl` where the game was: `menu`, loading `world` / `aircraft` / `warm`
+    200, floor); `wp` shader programs built (0 / 1 / 5 / 20, floor); `ws` seconds the page stood still right before (0 / 2 / 5 / 12, floor; Safari ends its graphics process after 15 s without an answer: 12 = a slow or busy card, no lasting quality limit then); `wl` where the game was: `menu`, loading `world` / `aircraft` / `warm`
     (`load` with the performance fields off), `first` ten seconds of flight, `swap` the full aircraft replacing its stand-in, `fly`; iPhones and iPads: `sv` Safari's version (`27.2`; `old` before 18, `c` another browser,
     `w` a page inside an app) and `sf` the long side of an iPad's screen (1024 / 1080 / 1112 / 1133 / 1180 / 1194 / 1210 / 1366 / 1376, 0 another). `up` minutes since
     the page opened (0.01 steps in the first one). `ev=restored` `gp` 1 the browser's whole graphics process had gone (its 2D canvases are empty) / 0 only the game's context. A `lost` with `next` = its own `q` was taken in the

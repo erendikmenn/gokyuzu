@@ -180,7 +180,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   const c = L.createLossContext(() => t), f = (n, mb, w = 800, h = 600, pr = 1, q = 'low', prg = 40) => { for (let i = 0; i < n; i++) { t += 100; c.frame(mb * 1048576, w, h, pr, q, prg); } };
   f(50, 100); const calm = c.fields(); f(1, 180); f(20, 170); const more = c.fields();
   f(200, 170); const later = c.fields(); f(1, 170, 600, 800); f(1, 170, 600, 800, 1, 'medium'); f(1, 170, 300, 400, 0.5, 'medium'); const all = c.fields();
-  check('graphics loss: nothing happened; 80 MB new on the card; forgotten after 10 s; turned, other quality, other pixel ratio', JSON.stringify(calm) === '{"wb":0,"wu":0,"wp":0}' && more.wu === 50 && later.wu === 0 && later.wb === 0 && all.wb === 14,
+  check('graphics loss: nothing happened; 80 MB new on the card; forgotten after 10 s; turned, other quality, other pixel ratio', JSON.stringify(calm) === '{"wb":0,"wu":0,"wp":0,"ws":0}' && more.wu === 50 && later.wu === 0 && later.wb === 0 && all.wb === 14,
     JSON.stringify([calm, more, later, all]));
   f(1, 170, 300, 400, 0.5, 'medium', 47); const built = c.fields().wp; f(110, 170, 300, 400, 0.5, 'medium', 47);
   check('graphics loss: seven programs built in the last ten seconds, none after', built === 5 && c.fields().wp === 0, String(built));

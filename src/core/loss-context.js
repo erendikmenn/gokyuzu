@@ -8,6 +8,7 @@ const floorOf = (v, steps) => { let r = 0; for (const s of steps) if (v >= s) r 
 export const bucketUpload = (mb) => floorOf(mb, [10, 50, 200]);        // MB: 0, 10+, 50+, 200+
 export const bucketPrograms = (n) => floorOf(n, [1, 5, 20]);          // shader programs: 0, 1+, 5+, 20+
 export const bucketHidden = (s) => floorOf(s, [10, 60, 600]);         // s
+export const bucketStall = (s) => floorOf(s, [2, 5, 12]);              // s
 export const bucketBack = (s) => floorOf(s, [2, 5, 10, 20, 60, 300]);  // s
 
 /**
@@ -43,6 +44,12 @@ export function createProcessWitness(doc = typeof document === 'undefined' ? nul
   return () => { try { return g ? (g.getImageData(0, 0, 1, 1).data[3] ? 0 : 1) : undefined; } catch { return undefined; } };
 }
 
+/**
+ * Safari ends its graphics process, and every context with it, when a page has waited 15 s for an answer (WebKit: gpuProcessTimeoutDuration):
+ * a slow or busy card, not a full one. The page stands still all that time, so a clock of its own shows it.
+ */
+const STALLED_S = 12, BEAT_MS = 1000;
+
 export function createLossContext(now = () => performance.now()) {
   const at = { hidden: -Infinity, size: -Infinity, quality: -Infinity, pixels: -Infinity };
   // (numbers of every refresh in a typed array: no allocation)
@@ -50,6 +57,8 @@ export function createLossContext(now = () => performance.now()) {
   D[ALLOC] = -1;
   let hiddenSince = -1, hiddenFor = 0;
   let width = 0, height = 0, ratio = 0, quality = '';
+  let beatAt = -1, stoodAt = -Infinity, stoodFor = 0;
+  const standstill = () => { const t = now(); if (beatAt < 0) return 0; return Math.max((t - beatAt - BEAT_MS) / 1000, t - stoodAt < 5000 ? stoodFor : 0); };
   function turn() {   // the slots of the ring that have passed since the last call start empty
     const s = Math.floor(now() / SLOT_MS);
     if (s - D[SLOT] >= SLOTS) D.fill(0, 0, ALLOC); else for (let k = D[SLOT] + 1; k <= s; k++) D[k % SLOTS] = D[SLOTS + k % SLOTS] = 0;
@@ -59,8 +68,12 @@ export function createLossContext(now = () => performance.now()) {
   return {
     note(kind) { at[kind] = now(); },
     visibility(hidden) {
-      if (hidden) { if (hiddenSince < 0) hiddenSince = now(); } else if (hiddenSince >= 0) { hiddenFor = (now() - hiddenSince) / 1000; hiddenSince = -1; at.hidden = now(); }
+      if (hidden) { if (hiddenSince < 0) hiddenSince = now(); } else if (hiddenSince >= 0) { hiddenFor = (now() - hiddenSince) / 1000; hiddenSince = -1; at.hidden = now(); if (beatAt >= 0) beatAt = now(); }   // (its clock slept too)
     },
+    /** Once a second (BEAT_MS), also while loading: a late call tells how long the page stood still. */
+    beat() { const t = now(), late = (t - beatAt - BEAT_MS) / 1000; if (beatAt >= 0 && late > 1.5) { stoodAt = t; stoodFor = late; } beatAt = t; },
+    /** The page stood still just now for as long as Safari waits for its graphics process. */
+    stalled() { return standstill() >= STALLED_S; },
     /** The page is in the background, or came back less than ten seconds ago. */
     behind() { return hiddenSince >= 0 || now() - at.hidden < WINDOW_MS; },
     /** Every refresh: bytes held on the card, size of the drawing buffer, pixel ratio, preset, shader programs. */
@@ -74,7 +87,7 @@ export function createLossContext(now = () => performance.now()) {
       if (quality && q !== quality) at.quality = now();
       width = w; height = h; ratio = pr; quality = q;
     },
-    /** Fields of the `lost` beacon: wb bits, wh seconds in the background, wu MB newly put on the card, wp new shader programs. */
+    /** Fields of the `lost` beacon: wb bits, wh seconds in the background, wu MB newly put on the card, wp new shader programs, ws seconds the page stood still. */
     fields() {
       const t = now(), behind = hiddenSince >= 0;
       let bits = 0;
@@ -82,7 +95,7 @@ export function createLossContext(now = () => performance.now()) {
       turn();
       let up = 0, programs = 0;
       for (let k = 0; k < SLOTS; k++) { up += D[k]; programs += D[SLOTS + k]; }
-      return { wb: bits, wh: bits & LOSS_BITS.hidden ? bucketHidden(behind ? (t - hiddenSince) / 1000 : hiddenFor) : undefined, wu: bucketUpload(up / 1048576), wp: bucketPrograms(programs) };
+      return { wb: bits, wh: bits & LOSS_BITS.hidden ? bucketHidden(behind ? (t - hiddenSince) / 1000 : hiddenFor) : undefined, wu: bucketUpload(up / 1048576), wp: bucketPrograms(programs), ws: behind ? undefined : bucketStall(standstill()) };
     },
   };
 }
