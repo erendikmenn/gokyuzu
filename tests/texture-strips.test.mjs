@@ -55,9 +55,19 @@ const sum = (a) => a.reduce((n, e) => n + (e.data ? e.data.byteLength : 0), 0);
   const q = textureStrips(renderer, [a, b]); while (q.step());
   assert.equal(sum(log), sum(a.mipmaps)); assert.equal(told, 1); assert.ok(renderer.properties.get(b).__webglTexture === renderer.properties.get(a).__webglTexture);
 }
+{ // display colours: the card's sRGB format
+  const { renderer, log } = setup(), q = textureStrips(renderer, [picture('skin_color', 4096, 16, THREE.SRGBColorSpace)]); while (q.step());
+  assert.ok(log.length > 1 && log.every((e) => e.format === 222));
+}
+{ // thrown away half way (another aircraft was chosen): nothing more goes up, least of all into what is bound then
+  const { renderer, log } = setup(), t = picture('gone', 4096), next = picture('next', 4096), q = textureStrips(renderer, [t, next]); let told = 0; t.onUpdate = () => told++;
+  q.step(); const n = log.length; delete renderer.properties.get(t).__webglTexture;
+  q.finish(); assert.equal(log.length, n); assert.equal(told, 0); assert.equal(q.left, 1); assert.ok(t.source.dataReady);
+  while (q.step()); assert.equal(sum(log.slice(n)), sum(next.mipmaps)); assert.ok(log.slice(n).every((e) => e.tex === renderer.properties.get(next).__webglTexture));
+}
 { // a step that fails leaves the picture to its first draw, whole
   const { renderer } = setup({ broken: true }), t = picture('t', 4096), v = t.version, q = textureStrips(renderer, [t]);
   assert.throws(() => q.step(), /driver/); assert.ok(q.left === 0 && t.version > v && t.source.dataReady);
 }
 assert.equal(STRIP_BYTES, 2 * MB);
-console.log('PASS texture strips: every block once, the budget, whole ones, finish, shared, failure');
+console.log('PASS texture strips: every block once, the budget, whole ones, finish, shared, thrown away, failure');

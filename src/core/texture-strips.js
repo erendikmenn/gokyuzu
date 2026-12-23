@@ -2,7 +2,7 @@
 // (22 MB with its smaller levels) held a frame for 87 ms on an M4 Max that was busy, in flight, when the full aircraft replaces
 // the light one. Here three only makes the storage (source.dataReady = false: the switch it has for that) and the blocks follow in
 // strips of whole block rows, a budget at each step. Until the last step the texture must not be drawn, or finish() comes first.
-import { WebGLUtils } from 'three';
+import * as THREE from 'three';
 
 export const STRIP_BYTES = 2 << 20;
 
@@ -35,7 +35,7 @@ export function textureStrips(renderer, list) {
   let open = null;   // the picture that was begun: { t, tex, levels, format, level, row, done }
   const onCard = (t) => renderer.properties?.get(t).__webglTexture;
   function begin(t, levels) {
-    const format = new WebGLUtils(renderer.getContext(), renderer.extensions).convert(t.format, t.colorSpace), done = t.onUpdate;
+    const format = new THREE.WebGLUtils(renderer.getContext(), renderer.extensions).convert(t.format, t.colorSpace), done = t.onUpdate;
     if (!format) { renderer.initTexture(t); return; }
     t.onUpdate = null; t.source.dataReady = false;
     try { renderer.initTexture(t); } finally { t.source.dataReady = true; t.onUpdate = done; }
@@ -45,6 +45,7 @@ export function textureStrips(renderer, list) {
   /** Blocks of the open picture, `bytes` of them at most (one row at least); returns what went up. */
   function strip(bytes) {
     const o = open, g = renderer.getContext(); let sent = 0;
+    if (onCard(o.t) !== o.tex) { open = null; o.t.onUpdate = o.done; return 0; }   // (thrown away meanwhile: its blocks would land in whatever is bound)
     try {
       renderer.state.activeTexture(g.TEXTURE0);
       renderer.state.bindTexture(g.TEXTURE_2D, o.tex);

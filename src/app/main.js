@@ -716,11 +716,11 @@ function setupCockpit(def, firstLoad = null) {
     if (!rig || state.def !== def || rig.cockpitReady || g.scene.parent) return;   // (attached already / other aircraft)
     if (state.standIn && rig === state.standIn.rig) state.standIn.cockpit = { scene: g.scene, snap: snapshotNodes(g.scene) };
     attachCockpit(def, rig, g.scene);
-    if (!quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
+    if (!quality.lazyCockpit && !backend.isNode) {
       // The first T can beat every idle callback on D3D11. While the loading
       // screen is still compiling, use its existing one-upload-per-frame queue.
       // A later download must not miss the queue's final drain or hold up play.
-      if (airliner && !state.readyAt && cameraRig.view !== 'cockpit' && hardwareD3D11(detectDevice())) {
+      if (airliner && quality.deviceClass === 'desktop' && !state.readyAt && cameraRig.view !== 'cockpit' && hardwareD3D11(detectDevice())) {
         const atlases = texturesIn(g.scene);
         if (state.warming !== 'render' && !document.hidden && params.get('prewarm') !== '0') state.texQueue.push(...atlases);
         else {
@@ -731,18 +731,18 @@ function setupCockpit(def, firstLoad = null) {
         }
         return;
       }
-      // Other desktop paths and late arrivals use only spare idle slots (fighters too:
-      // 13-22 MB went up in the frame of the first T).
-      if (!('requestIdleCallback' in window)) return;
+      // Everything else: the loading screen's end drains it (it waited for the cockpit), and what arrives later uses only
+      // spare idle slots (fighters too: 13-22 MB went up in the frame of the first T).
+      const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 30));   // (Safari has none; a strip is 1-2 ms)
       const pending = state.deckStrips = textureStrips(renderer, texturesIn(g.scene));
       const prime = deadline => {
         if (!pending.left || state.def !== def || state.halted || cameraRig.view === 'cockpit') { pending.finish(); return; }
         if (state.readyAt && !state.upgrade && deadline.timeRemaining() > 6) {
           try { pending.step(); } catch { return; }
         }
-        if (pending.left) requestAnimationFrame(() => window.requestIdleCallback(prime));
+        if (pending.left) requestAnimationFrame(() => idle(prime));
       };
-      if (pending.left) window.requestIdleCallback(prime);
+      if (pending.left) idle(prime);
     }
   };
   const load = () => loadCockpit().catch((e) => {

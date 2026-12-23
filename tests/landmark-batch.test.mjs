@@ -84,7 +84,9 @@ check();
   for (const p of parts) assert.ok(p.geometry.attributes.position.count === 200, 'never made larger');
   for (const [m, p] of own) assert.ok(few.handle(m).b === p && !p.visible);
   few.show(own[0][0], true); assert.deepEqual(parts.map((p) => p.visible), parts.map((p) => p === own[0][1]), 'only a part that shows something is drawn');
-  few.show(own[0][0], false); assert.ok(parts.every((p) => !p.visible));
+  const mate = own.find(([m, p]) => p === own[0][1] && m !== own[0][0]); assert.ok(mate); few.show(mate[0], true);
+  few.show(own[0][0], false); assert.ok(own[0][1].visible, 'the first one hidden does not take its neighbours with it');
+  few.show(mate[0], false); assert.ok(parts.every((p) => !p.visible));
   const g = own[0][0].geometry, room = parts.find((p) => p.unusedVertexCount >= g.attributes.position.count && p.unusedIndexCount >= g.index.count);
   assert.ok(room && few.add(own[0][0].clone()) === room, 'room left in an earlier one is used');
 }
