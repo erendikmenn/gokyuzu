@@ -8,6 +8,7 @@ Stages:
                   (assets/aircraft/f22/tex/); runs automatically when the maps are missing or their inputs change
   --ckbake        re-bake the cockpit texture (art + soft interior light); runs automatically when missing
   --glb           export assets/aircraft/f22/f22.glb (exterior + interior_lite) and f22_cockpit.glb (interior)
+  --cockpit       build and export f22_cockpit.glb alone (exterior and LOD files stay untouched)
   --lod           export assets/aircraft/f22/f22_lod.glb (36k target, parked pose)
   --renders       Cycles renders into renders/aircraft/f22/ (hero 2560x1440, front_34, rear_nozzles, planform,
                   cockpit, thumb.jpg)
@@ -27,7 +28,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
 import bpy  # noqa: E402
 from util import reset_scene, REPO  # noqa: E402
 
-for m in ('geom', 'oml', 'fuselage', 'surfaces', 'aft', 'gear', 'canopy', 'extras', 'exterior', 'cklayout', 'cockpit',
+for m in ('ckgeo', 'ckhood', 'cksides', 'crew_dress', 'crew_chest', 'ck_finish', 'geom', 'oml', 'fuselage', 'surfaces', 'aft', 'gear', 'canopy', 'extras', 'exterior', 'cklayout', 'cockpit',
           'ckbake', 'pilot', 'materials', 'scene_f22', 'renders_f22'):
     if m in sys.modules:
         del sys.modules[m]
@@ -62,10 +63,10 @@ def parse_args():
     return opts
 
 
-def gen_sources():
+def gen_sources(cockpit_only=False):
     import subprocess
     py = os.path.join(REPO, '.venv', 'bin', 'python')
-    for script, args in (('textures.py', ['cockpit']), ('textures_ext.py', [])):
+    for script, args in (('textures.py', ['cockpit']), ('textures_ext.py', []))[:1 if cockpit_only else 2]:
         r = subprocess.run([py, os.path.join(HERE, script)] + args, capture_output=True, text=True)
         if r.returncode != 0:
             print(r.stderr[-3000:])
@@ -78,8 +79,14 @@ def main():
     if opts.get('all'):
         opts['glb'] = opts['lod'] = True
         opts['renders'] = opts['renders'] or 'all'
-    gen_sources()
+    gen_sources(opts.get('cockpit'))
     reset_scene()
+    if opts.get('cockpit'):
+        ctx = scene_f22.build_cockpit_only(True if opts.get('ckbake') else None)
+        scene_f22.report(ctx)
+        scene_f22.export_cockpit(ctx)
+        print(f'[f22] cockpit done in {time.time() - t0:.1f}s')
+        return
     ctx = scene_f22.build_all(bake=opts['bake'], cockpit_bake=True if opts.get('ckbake') else None)
     print(f'[f22] built scene in {time.time() - t0:.1f}s')
     scene_f22.report(ctx)

@@ -68,7 +68,7 @@ def orient_out(bm):
 
 SUIT, VEST, STRAP, GLOVE = (0.118, 0.142, 0.083), (0.060, 0.072, 0.043), (0.028, 0.034, 0.024), (0.055, 0.066, 0.043)
 BLACK, SHELL, EDGE, MASK, HOSE = (0.012, 0.012, 0.013), (0.235, 0.255, 0.245), (0.02, 0.02, 0.021), (0.060, 0.070, 0.062), (0.030, 0.034, 0.032)
-SKIN, METAL, FITTING = (0.40, 0.23, 0.155), (0.30, 0.31, 0.32), (0.030, 0.032, 0.034)
+SKIN, METAL = (0.40, 0.23, 0.155), (0.30, 0.31, 0.32)
 
 
 def _materials():
@@ -142,16 +142,16 @@ def loft(b, rows, seg=22, power=2.5):
     G.bm_poly(b, grid[-1])
 
 
-def torso(part, neck=True, dz=0.0):
-    """Suit, survival vest with pockets, riser straps with their fittings. neck=False: the wearer's own view, finer."""
-    seg = 22 if neck else 36
+def torso(part):
+    """Suit, survival vest with pockets, riser straps with their fittings."""
+    seg = 22
     spine = [(4.545, 0.13, 0.165, 0.13, 0.11), (4.565, 0.24, 0.172, 0.135, 0.11), (4.600, 0.38, 0.170, 0.125, 0.11),
              (4.640, 0.52, 0.196, 0.125, 0.11), (4.668, 0.62, 0.212, 0.108, 0.11), (4.690, 0.685, 0.165, 0.080, 0.085),
              (4.695, 0.725, 0.078, 0.066, 0.064), (4.690, 0.765, 0.064, 0.062, 0.060)]
-    part(lambda b: loft(b, [(P(0, s, z + dz), w, f, r) for s, z, w, f, r in (spine if neck else spine[:7])], seg=seg), SUIT)
+    part(lambda b: loft(b, [(P(0, s, z), w, f, r) for s, z, w, f, r in spine], seg=seg), SUIT)
     vest = [(4.600, 0.37, 0.176, 0.150, 0.112), (4.612, 0.42, 0.190, 0.158, 0.114), (4.640, 0.52, 0.203, 0.150, 0.114),
             (4.664, 0.60, 0.176, 0.128, 0.114), (4.680, 0.655, 0.128, 0.102, 0.100)]
-    part(lambda b: loft(b, [(P(0, s, z + dz), w, f, r) for s, z, w, f, r in vest], seg=seg), VEST)
+    part(lambda b: loft(b, [(P(0, s, z), w, f, r) for s, z, w, f, r in vest], seg=seg), VEST)
 
     def front(x, z, off):
         """Point on the front of the suit or the vest, whichever is further ahead."""
@@ -162,19 +162,17 @@ def torso(part, neck=True, dz=0.0):
             s, w, f = (float(np.interp(z, [r[1] for r in rows], [r[c] for r in rows])) for c in (0, 2, 3))
             y = Y(s) + f * max(0.0, 1 - min(1.0, abs(x) / w) ** 2.5) ** 0.4
             best = y if best is None else max(best, y)
-        return Vector((x, best + off, z + dz))
+        return Vector((x, best + off, z))
     for sx in (-1, 1):
-        if neck:
-            part(lambda b: ellipsoid(b, P(sx * 0.095, 4.470, 0.440 + dz), (0.052, 0.030, 0.048), seg=10, rings=8), STRAP)
+        part(lambda b: ellipsoid(b, P(sx * 0.095, 4.470, 0.440), (0.052, 0.030, 0.048), seg=10, rings=8), STRAP)
         path = [front(sx * x, z, 0) for x, z in ((0.128, 0.24), (0.122, 0.32), (0.112, 0.40), (0.102, 0.48), (0.098, 0.54), (0.100, 0.60), (0.106, 0.64), (0.110, 0.672))]
         rows = []
         for p in path:
-            z = p.z - dz
-            rows.append([front(p.x + dx, z, off) for dx, off in ((-0.021, -0.001), (-0.019, 0.007), (0.0, 0.008), (0.019, 0.007), (0.021, -0.001))])
-        rows += [[P(sx * 0.112 + dx, s, z + dz + off) for dx, off in ((-0.021, 0), (-0.019, 0.005), (0, 0.006), (0.019, 0.005), (0.021, 0))] for s, z in ((4.690, 0.702), (4.770, 0.660))]
+            rows.append([front(p.x + dx, p.z, off) for dx, off in ((-0.021, -0.001), (-0.019, 0.007), (0.0, 0.008), (0.019, 0.007), (0.021, -0.001))])
+        rows += [[P(sx * 0.112 + dx, s, z + off) for dx, off in ((-0.021, 0), (-0.019, 0.005), (0, 0.006), (0.019, 0.005), (0.021, 0))] for s, z in ((4.690, 0.702), (4.770, 0.660))]
         part(lambda b: G.bm_grid(b, np.array(rows)), STRAP, turn='ahead')
         fit = front(sx * 0.100, 0.590, 0.006)
-        part(lambda b: rbox3(b, fit, (0.040, 0.010, 0.030), Matrix.Rotation(math.radians(-28), 3, 'X')), METAL if neck else FITTING)
+        part(lambda b: rbox3(b, fit, (0.040, 0.010, 0.030), Matrix.Rotation(math.radians(-28), 3, 'X')), METAL)
 
 
 def rbox3(b, c, size, rot):
@@ -185,21 +183,6 @@ def rbox3(b, c, size, rot):
              for y, m in ((-hy, 1.0), (hy * 0.4, 1.0), (hy, 0.8))]
     G.bm_grid(b, np.array(rings), closed_v=True)
     G.bm_poly(b, rings[-1])
-
-
-def build_chest(material):
-    """The pilot's own chest and lap for the cockpit view, in the crew kit's material; the head is the camera."""
-    parts, part = collector()
-    torso(part, neck=False, dz=-0.045)
-    # lap: hips and the tops of the thighs, over the open ends of the crew kit's legs
-    part(lambda b: loft(b, [(P(0, 4.560, 0.115), 0.150, 0.09, 0.09), (P(0, 4.545, 0.160), 0.182, 0.125, 0.11), (P(0, 4.545, 0.215), 0.190, 0.135, 0.11),
-                            (P(0, 4.560, 0.270), 0.172, 0.110, 0.11), (P(0, 4.580, 0.310), 0.150, 0.080, 0.10)], seg=28), SUIT)
-    for sx in (-1, 1):
-        part(lambda b: limb(b, [P(sx * 0.100, 4.560, 0.205), P(sx * 0.124, 4.445, 0.214), P(sx * 0.140, 4.375, 0.224)], [0.104, 0.101, 0.090], seg=20), SUIT)
-    # lap belt with its buckle
-    belt = [(P(x, 4.560 - 0.150 * math.cos(x / 0.23 * 1.3) ** 0.8, 0.300 - 0.55 * x * x), x) for x in np.linspace(-0.2, 0.2, 15)]
-    part(lambda b: G.bm_grid(b, np.array([[p + Vector((0, 0.006 * k, 0.022 - 0.022 * k)) for p, _ in belt] for k in (0, 1, 2)])), STRAP, turn='ahead')
-    return G.new_object('crew_chest', assemble(parts), [material])
 
 
 def build_pilot():
