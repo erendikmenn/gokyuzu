@@ -71,6 +71,31 @@ check('hb: the minute counters start again after a heartbeat', m2.fh === '' && m
 const pl = probe.loadFields();
 check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 6 && pl.lt === 9 && pl.lp === 1.8 && pl.h30 === 6 && pl.m30 === 120 && pl.p0 === 40 && pl.pg === 2 && pl.gk === 'none', JSON.stringify(pl));
 
+// the first two seconds apart from the rest of the first 30 s: the worst frame of each, and the loop's own work in the first
+{
+  const start = (frames) => {
+    let c = 1000, t = 1000;
+    const p = createPerfProbe({ renderer: fakeRenderer(), state: { ...state }, meter: null, pacing, now: () => c });
+    for (const [n, interval, work, mode = 'flight', panels = 0] of frames) for (let i = 0; i < n; i++) {
+      t += interval; if (mode === 'map') { p.carry(t); continue; }
+      c = t + work; p.frame(t, mode, t, t + work / 2, c, true, panels);
+    }
+    const { h30, m30, m2: a, w2, mr } = p.loadFields();
+    return [h30, m30, a, w2, mr].join(' ');
+  };
+  const eq = (name, got, want) => check(`pl: first two seconds: ${name}`, got === want, got);
+  eq('a late frame there with a short loop (the browser\'s), a shorter one later', start([[20, 16, 4], [1, 210, 4], [200, 16, 4], [1, 90, 60], [100, 16, 4]]), '2 210 210 4 90');
+  eq('the later one is the longer', start([[20, 16, 4], [1, 70, 66], [1, 16, 4], [200, 16, 4], [1, 130, 4], [20, 16, 4]]), '2 130 70 4 130');
+  eq('the work is the one before the late frame', start([[20, 16, 4], [1, 16, 180], [1, 190, 4], [200, 16, 4]]), '1 190 190 180 16');
+  eq('displays drawn between the two frames are the loop\'s work', start([[20, 16, 4], [1, 120, 4, 'flight', 90], [200, 16, 4]]), '1 120 120 94 16');
+  eq('right after the big map the work is unknown', start([[20, 16, 4], [30, 16, 0, 'map'], [1, 120, 4], [200, 16, 4]]), '1 120 120  16');
+  eq('the border lies at 2 s after the first frame', start([[1, 16, 4], [119, 16, 4], [1, 80, 4], [1, 90, 4]]), '2 90 80 4 90');
+  eq('a page left within two seconds has no rest', start([[60, 20, 4]]), '0 20 20 4 0');
+  eq('a freeze is no frame here (fz)', start([[20, 16, 4], [1, 1500, 4], [100, 16, 4]]), '0 16 16 4 16');
+  eq('after 30 s nothing changes them', start([[1900, 16, 4], [1, 300, 4], [20, 16, 4]]), '0 16 16 4 16');
+  eq('the cruise picture\'s slower frames do not count', start([[20, 16, 4], [10, 100, 4, 'cruise'], [20, 16, 4]]), '0 16 16 4 0');
+}
+
 // the big map over the flight (main.js: nothing drawn, carry() on every simulated refresh): the time under the map is
 // no flight frame, a hitch right after it closes is one; a slower overlay refresh (frame(ts, mode)) restarts the interval
 {
@@ -262,7 +287,7 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
     dcl: 99999, tri: 99999, md: '60.60.60', q: 'medium', sw: 1, prc: 99, hz: 240, ub: 9999, mpx: 33.25, prg: 9999, pc: 999, geo: 99999, tx: 99999,
     gm: 99990, gs: '99990.99990.99990', hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
     a: 999, ac: 'a320neo', fps: 240, cap: 240, pr: '3.00', vw: 'c', lp: 1, zm: 1 };
-  const pl2 = { te: 'ak99900', js: 999.9, mb: 995, lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', cpu: 5, bt: '75', ch: 1, as: 1 };
+  const pl2 = { te: 'ak99900', js: 999.9, mb: 995, lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, m2: 999, w2: 999, mr: 999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', cpu: 5, bt: '75', ch: 1, as: 1 };
   const dev = { mt: '16', ct: 'bpreav', tq: 1, psc: 1, cbf: 1, cc: 1, hc: '9+', dm: '8', net: 'slow-2g', sd: 1, dl: '1-10', coi: 1, pso: 1, gk: 'none',
     wg: 1, wfl: 1, wa: 1, wv: 'imagination', war: 'blackwell-abcdef', wfb: 1, wf: 'tbeahfsdr', wcf: 'b', wd: 1 };
   const url = (t, d) => `/_e?${new URLSearchParams({ t, s: 'abcdefghijkl', n: '999', m: '9999.9', ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)])), mp: 'ist', v: '2026-12-07-abcdef1' })}`.length;

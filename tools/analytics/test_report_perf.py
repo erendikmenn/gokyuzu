@@ -382,6 +382,55 @@ with tempfile.TemporaryDirectory() as tmp:
     check('a day record without the field next to one with it: the same parts, twice the minutes; alone: no table', both['perf_memory']['rows'] == mem['rows']
           and next(r for r in both['perf_device']['rows'] if r[0] == 'Tümü')[1] == 180 and 'perf_memory' not in alone and 'perf_device' in alone, json.dumps(both.get('perf_memory')))
 
+# the first two seconds apart from the rest: by card family on Windows with Chrome / Edge, small groups together, no name for fewer than five people
+rows_out.clear()
+def first_seconds(k, gpu, ua=UA_WIN, m2='200', w2='15', mr='60', pages=1):
+    for j in range(pages):
+        session(f'10.1.{k // 200}.{k % 200}', ua, f'fs{k}-{j}', at(9 + j, k % 60), {**OPEN_WIN, 'gpu': gpu}, 1, HB, {**PL, 'm2': m2, 'w2': w2, 'mr': mr} if m2 else PL)
+for k in range(6):
+    first_seconds(k, 'Intel UHD Graphics 620', m2=str(100 + 40 * k), w2=str(10 + k), mr=('0', '40', '50', '60', '110', '120')[k], pages=2)
+for k in range(10, 15):
+    first_seconds(k, 'NVIDIA GeForce RTX 3060' if k < 13 else 'AMD Radeon RX 6600', m2='90', w2='80', mr='120')
+for k in range(20, 24):   # (four people, eight pages)
+    first_seconds(k, 'Intel Iris Xe Graphics', pages=2)
+first_seconds(30, 'Intel Iris Xe Graphics', m2=None)       # a build from before the field
+first_seconds(31, 'Intel UHD Graphics 620', ua=UA_TEST, m2='999')
+def start_text():
+    with tempfile.TemporaryDirectory() as tmp:
+        with gzip.open(Path(tmp) / 'E1.2026-12-05-09.a.gz', 'wt', encoding='utf-8') as f:
+            f.write('#Version: 1.0\n#Fields: ' + ' '.join(FIELDS) + '\n' + '\n'.join(rows_out) + '\n')
+        d = R.load(Path(tmp), dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc), 'production', key_salt='test-salt', mine=set())
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            R.report_start(d.beacons, d.visitors)
+        return buf.getvalue()
+text = start_text()
+row = lambda name: next((x.split(name)[1].split() for x in text.splitlines() if name in x), None)
+check('first two seconds: the UHD row (people, pages, median, p90, share from 100 ms, own work; later without the page that had no frame there)',
+      row('Intel UHD / HD') == ['6', '12', '200', '296', '100', '12', '60', '40'], text)
+check('first two seconds: every discrete card in one row', row('ayrı kart') == ['5', '5', '90', '90', '0', '80', '120', '100'], text)
+check('first two seconds: four people with Iris are not named, nor is the test browser', 'Iris' not in text and 'diğer' not in text and '999' not in text, text)
+first_seconds(40, 'AMD Radeon(TM) Graphics')
+text = start_text()
+check('first two seconds: small groups together once they are five people', row('diğer (küçük gruplar birlikte)') and row('diğer (küçük gruplar birlikte)')[:2] == ['5', '9'] and 'Iris' not in text and 'APU' not in text, text)
+rows_out.clear()
+for k in range(60, 66):   # six people, but one with a frame in the first seconds and one with a later one: their own figures are nobody's business
+    first_seconds(k, 'Intel UHD Graphics 620', m2='187' if k == 60 else '0', w2='23', mr='431' if k == 61 else '0')
+text = start_text()
+check('first two seconds: a column fewer than five people have a figure for stays empty', row('Intel UHD / HD') == ['6', '6'] + ['-'] * 6, text)
+rows_out.clear()
+for k in range(70, 75):   # Edge; Arc stands with Intel; no own work known; impossible values are no frames
+    first_seconds(k, 'Intel(R) Arc(TM) 140V GPU (16GB)', ua=UA_WIN + '%20Edg/131.0.0.0', m2='150', w2='', mr='70')
+for k, bad in enumerate(('1e30', '-50', 'abc', 'nan', '1001')):
+    first_seconds(80 + k, 'Intel(R) Arc(TM) 140V GPU (16GB)', m2=bad)
+text = start_text()
+check('first two seconds: Edge and Arc in the Intel row, own work unknown = empty, impossible values left out',
+      row('Intel (diğer)') == ['5', '5', '150', '150', '100', '-', '70', '0'], text)
+check('first two seconds: the report prints the table', 'report_start(beacons, visitors)' in Path(R.__file__).read_text(encoding='utf-8').split('def main')[1])
+rows_out.clear()
+first_seconds(50, 'Intel UHD Graphics 620', m2=None)
+check('first two seconds: builds before the field: no section', start_text() == '')
+
 # only old beacons: no performance section, no performance tables (backwards compatible)
 rows_out.clear()
 session('10.0.2.9', UA_IPHONE, 'old9', at(15), {'w': '390', 'h': '844', 'q': 'low', 'gpu': 'Apple GPU'}, 5)
