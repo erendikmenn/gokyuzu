@@ -19,8 +19,8 @@ export function createGaze(rig, camera, inside = INSIDE) {
   let yaw = 0, at = null, most = MOST;
   return {
     get yaw() { return yaw; },
-    /** Each frame while a step wants it seen; wide: even when it is behind our wing (their answer to a signal given from before it). */
-    on(craft, wide = false) { at = craft; most = wide ? WIDE : MOST; },
+    /** Each frame while a step wants it seen; wide: even when it is behind our wing (their answer to a signal given from before it), or how far, rad. */
+    on(craft, wide = false) { at = craft; most = wide === true ? WIDE : wide || MOST; },
     update(dt, p) {
       const c = at; at = null;
       const mode = rig.mode; let want = 0;

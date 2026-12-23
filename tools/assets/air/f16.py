@@ -103,7 +103,11 @@ def flash(u, v):   # three upright stripes, 0.54 × 0.36 m
     return np.where((np.abs(u) < .09)[:, None], HEX('#eef1f3'), HEX(BLUE)), k
 
 
-decal(g, fin & (np.abs(Z - 4.60) < .4) & (np.abs(Y - 1.98) < .3), Z - 4.60, Y - 1.98, flash)
+for s in (-1, 1):      # (straight across the sheet: where pieces of this light mesh share texels, their own places would put a notch in it)
+    at = fin & (side == s) & (np.abs(Z - 4.60) < .4) & (np.abs(Y - 1.98) < .3); i, j = np.nonzero(at); D = np.c_[j, i, np.ones(len(i))]; k = np.ones(len(i), bool)
+    for _ in range(6):
+        z, y = (np.linalg.lstsq(D[k], q[at][k], rcond=None)[0] for q in (Z, Y)); k = np.hypot(D @ z - Z[at], D @ y - Y[at]) < .02
+    J, I_ = np.meshgrid(np.arange(S), np.arange(S)); decal(g, at, J * z[0] + I_ * z[1] + z[2] - 4.60, J * y[0] + I_ * y[1] + y[2] - 1.98, flash)
 paint['gr'] = g
 
 # (the two rods of the main gear are 'dark' like the vents: what hangs below the belly goes with the wheels)
