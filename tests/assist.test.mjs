@@ -20,7 +20,7 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
+import { assistWanted, pickRunway, landingEnds, runwayUnder, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 import { approachEta } from '../src/ui/util.js';
 
@@ -861,6 +861,36 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const rs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [over(id, 'ridge', 9000), over(id, 'towers', -9000)]);
   check('"İnişe geç" across a ridge or a row of towers: over it with room, and down on the runway', rs.every((r) => r.ok), rs.map((r) => r.say).join('; '));
+}
+
+{
+  // a final flown by hand onto an end with a hill in its glide path (KSFO 01L), the gear down, `from` m before the threshold: no help while the
+  // hill is still ahead, the approach straight in once it is behind (an airliner too high and fast to stop there: none); blown off the
+  // centreline low down, round to another end
+  const e = endOf('sf', 'KSFO 01L'), flat = makeWorld('sf', e.elevation);
+  const world = { ...flat, getGroundHeight: (x, z) => { const al = (x - e.x) * -e.dx + (z - e.z) * -e.dz, lat = Math.abs((x - e.x) * -e.dz + (z - e.z) * e.dx); return al > 5200 && al < 6100 && lat < 3000 ? e.elevation + 330 : e.elevation; } };
+  const fly = (id, from, { over = 0, fast = 0, push = false, secs = 700 } = {}) => {
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, seen = []; let start = 0, round = false;
+    const at = (speed) => { f.reset({ x: e.x - e.dx * from, z: e.z - e.dz * from, heading: e.course, altitude: e.elevation + (from + 300) * e.gsTan + over, speed }, world, { approach: false, gearDown: true, flapIndex: 0 }); };
+    at(80); f.step(1 / 60, st, world); at(f.vSpeeds.vls + (5 + fast) * KT);
+    f.setAssist(true); f.on('assist', (ev) => { if (ev.type === 'goAround') round = true; });
+    for (let i = 0; i < secs * 60 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      const al = (f.position.x - e.x) * -e.dx + (f.position.z - e.z) * -e.dz, app = f.assist.app;
+      if (app && !start) start = al;
+      if (app && seen.at(-1) !== app.name + ' ' + app.stage) seen.push(app.name + ' ' + app.stage);
+      st.roll = push && !round && al < 1500 ? 0.6 : 0;
+      f.step(1 / 60, st, world);
+    }
+    const on = runwayUnder(world.runways, f.position.x, f.position.z, f.ad.psi)?.name;
+    return { start, round, seen, on, ok: !f.crashed && f.onGround, say: `${id} from ${from} m${over ? `, ${over} m high` : ''}: ${start ? `help at ${start.toFixed(0)} m, ${seen.join(' → ')}` : 'no help'}, ${f.crashed ? f.crashReason : on ? 'on ' + on : 'in the air'}` };
+  };
+  const ids = ['a320neo', 'b737', 'f16', 'nf5'], by = ids.map((id) => fly(id, 4900));
+  check('Gear down on a final flown by hand, the hill before the runway behind: the help starts and goes straight in', by.every((r) => r.ok && r.start > 4700 && r.seen[0] === `${e.name} final` && !r.round && r.seen.every((k) => k.startsWith(e.name))), by.map((r) => r.say).join('; '));
+  const no = [...ids.map((id) => fly(id, 7000, { over: 100, secs: 8 })), fly('a320neo', 4900, { over: 120, secs: 8 }), fly('b737', 4900, { fast: 45, secs: 8 })];
+  check('… not while the hill is still ahead, nor for an airliner that would not stop on the runway', no.every((r) => !r.start), no.map((r) => r.say).join('; '));
+  const off = ['a320neo', 'f16'].map((id) => fly(id, 4900, { push: true }));
+  check('… and a go-around from there leads to another runway, not back through the hill', off.every((r) => r.ok && r.round && r.on && !/KSFO 01/.test(r.on)), off.map((r) => r.say).join('; '));
 }
 
 // ---- every engine out ------------------------------------------------------------------------------------------------

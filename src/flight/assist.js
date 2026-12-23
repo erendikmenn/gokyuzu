@@ -88,10 +88,10 @@ export function landingEnds(runways, minLength = 0) {
   return out;
 }
 
-/** No hill in the end's own glide path on the last 10 km (there is one 5 – 9 km before KSFO 01L / 01R); true without a ground. */
-export function finalClear(world, e) {
+/** No hill in the end's own glide path on the last 10 km (there is one 5 – 9 km before KSFO 01L / 01R), or on the last `from` m; true without a ground. */
+export function finalClear(world, e, from = 10000) {
   if (world && world.getGroundHeight) {
-    for (let d = 1000; d <= 10000; d += 250) if (e.elevation + (d + AIM) * e.gsTan - world.getGroundHeight(e.x - e.dx * d, e.z - e.dz * d) < 15) return false;
+    for (let d = 1000; d <= from; d += 250) if (e.elevation + (d + AIM) * e.gsTan - world.getGroundHeight(e.x - e.dx * d, e.z - e.dz * d) < 15) return false;
   }
   return true;
 }
@@ -462,7 +462,7 @@ class FixedWingAssist {
     if (!this.app && !this.manualApp && sys.gearHandleDown && agl > 60 && world && world.runways && (this.rwT -= dt) <= 0) {
       this.rwT = 1;
       const rw = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 16000);
-      if (rw && landingEnds(world.runways, C.minRunway).includes(rw) && finalClear(world, rw)) this._startApproach(rw, 'gear');
+      if (rw && landingEnds(world.runways, C.minRunway).includes(rw) && (finalClear(world, rw) || this._pastHill(world, rw))) this._startApproach(rw, 'gear');
     }
     // ---- targets when the stick is released
     this.relDelayP = 0.8; this.relDelayR = 1.5; this.levelRate = 4 * DEG; this.gSlew = 1 * DEG;
@@ -559,6 +559,16 @@ class FixedWingAssist {
     return vs1g * Math.min(1.15, (this.m.spec.vlsFactor ?? 1.2) - 0.04) + 3 * KT;
   }
 
+  /**
+   * On the final of an end with a hill before it (finalClear), flown by hand, the hill behind: the approach goes straight in. An airliner
+   * that is too high or too fast over it does not stop on those 2.3 km (height over the glide path + the speed over VLS as height).
+   */
+  _pastHill(world, rw) {
+    const m = this.m, g = approachGeometry(rw, m._pos.x, m._pos.z, this.geo), vls = m.vSpeeds.vls;
+    return g.along > Math.max(this.C.gate * 0.6, 2500) && Math.abs(g.lateral) < 300 && Math.abs(wrapPi(Math.atan2(m.velocity.x, -m.velocity.z) - rw.course)) < 30 * DEG
+      && (this.cat === 'fighter' || m._pos.y - g.gsAlt + (m.ias * m.ias - vls * vls) / (2 * G0) < 60) && finalClear(world, rw, Math.min(g.along, 10000));
+  }
+
   _overRunwayArea(world) {
     const m = this.m;
     if (world && world.isOnRunway && world.isOnRunway(m._pos.x + m.velocity.x * 2, m._pos.z + m.velocity.z * 2)) return true;
@@ -606,7 +616,12 @@ class FixedWingAssist {
       // not stabilised low on the final (far off the centreline / crossing it), or past the threshold in the air: go around
       const unstable = (m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
         || (m.agl < 45 && m.agl > 8 && Math.abs(g.lateral) > rw.width / 2 + 15);   // would touch down beside the runway
-      if (unstable || (g.along < -300 && m.agl > 30)) { a.stage = 'out'; a.goAround = true; this._emit('goAround'); }
+      if (unstable || (g.along < -300 && m.agl > 30)) {
+        a.stage = 'out'; a.goAround = true; this._emit('goAround');
+        // (_pastHill: the way round onto this end again would come down through the hill)
+        const other = finalClear(world, rw) ? null : pickRunway(world.runways, m._pos.x, m._pos.z, track, { gate: C.gate, minLength: C.minRunway, world });
+        if (other) { a.rw = other; a.name = other.name; a.stage = 'gate'; }
+      }
     }
     let trackCmd;
     if (a.stage === 'final') {

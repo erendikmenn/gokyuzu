@@ -82,12 +82,12 @@ pub fn is_landing_end(e: &RunwayEnd, min_length: f64) -> bool {
     !(e.length - or(e.displaced, 0.0) < min_length)
 }
 
-/// `finalClear(world, e)`: no hill in the end's own glide path on the last 10 km; true without a ground.
-pub fn final_clear(w: W, e: &RunwayEnd) -> bool {
+/// `finalClear(world, e, from = 10000)`: no hill in the end's own glide path on the last `from` m; true without a ground.
+pub fn final_clear(w: W, e: &RunwayEnd, from: f64) -> bool {
     let Some(ww) = w.as_mut() else { return true; };
     if !ww.caps().ground { return true; }
     let mut d = 1000.0;
-    while d <= 10000.0 {
+    while d <= from {
         if e.elevation + (d + AIM) * e.gs_tan - ww.ground_height(e.x - e.dx * d, e.z - e.dz * d) < 15.0 { return false; }
         d += 250.0;
     }
@@ -111,7 +111,7 @@ pub fn runway_under(ends: &[RunwayEnd], x: f64, z: f64, psi: f64) -> Option<usiz
 pub fn pick_runway(w: W, x: f64, z: f64, psi: f64, gate: f64, min_length: f64) -> Option<RunwayEnd> {
     let ends = w.as_ref()?.runway_ends(); let n = ends.len();
     if !ends.iter().any(|e| is_landing_end(e, min_length)) { return None; }
-    if let Some(e) = find_approach(ends, x, z, psi, gate + 6000.0, None).map(|i| ends[i]) { if is_landing_end(&e, min_length) && final_clear(w, &e) { return Some(e); } }
+    if let Some(e) = find_approach(ends, x, z, psi, gate + 6000.0, None).map(|i| ends[i]) { if is_landing_end(&e, min_length) && final_clear(w, &e, 10000.0) { return Some(e); } }
     let mut best = None; let mut best_cost = f64::INFINITY;
     for i in 0..n {
         let e = w.as_ref()?.runway_ends()[i];
@@ -121,7 +121,7 @@ pub fn pick_runway(w: W, x: f64, z: f64, psi: f64, gate: f64, min_length: f64) -
         let brg = m::atan2(gx - x, -(gz - z));
         let (turn1, turn2) = (m::abs(wrap_pi(brg - psi)), m::abs(wrap_pi(e.course - brg)));
         let cost = d + ((turn1 + turn2) / (45.0 * DEG)) * 1000.0;
-        if cost < best_cost && final_clear(w, &e) { best_cost = cost; best = Some(e); }
+        if cost < best_cost && final_clear(w, &e, 10000.0) { best_cost = cost; best = Some(e); }
     }
     best
 }
@@ -537,7 +537,7 @@ impl FwAssist {
                 self.rw_t = 1.0;
                 let ends = w.as_ref().unwrap().runway_ends();
                 if let Some(rw) = find_approach(ends, m.pos.x, m.pos.z, ad.psi, 16000.0, None).map(|i| ends[i]) {
-                    if is_landing_end(&rw, c.min_runway) && final_clear(w, &rw) { self.start_approach(m, rw, Via::Gear); }
+                    if is_landing_end(&rw, c.min_runway) && (final_clear(w, &rw, 10000.0) || self.past_hill(m, w, &rw)) { self.start_approach(m, rw, Via::Gear); }
                 }
             }
         }
@@ -634,6 +634,15 @@ impl FwAssist {
     /// approach closer to the stall than that (F-4E: vlsFactor 1.10), 4 % below its VLS.
     fn v_prot(m: &FixedWing) -> f64 { or(m.v_speeds.vs1g, 40.0) * m::min2(1.15, m.s.vls_factor.unwrap_or(1.2) - 0.04) + 3.0 * KT }
 
+    /// On the final of an end with a hill before it (final_clear), flown by hand, the hill behind: the approach goes straight in.
+    /// An airliner that is too high or too fast over it does not stop on those 2.3 km (assist.js _pastHill).
+    fn past_hill(&mut self, m: &FixedWing, w: W, rw: &RunwayEnd) -> bool {
+        approach_geometry(rw, m.pos.x, m.pos.z, &mut self.geo);
+        let g = self.geo; let vls = m.v_speeds.vls;
+        g.along > m::max2(self.c.gate * 0.6, 2500.0) && m::abs(g.lateral) < 300.0 && m::abs(wrap_pi(m::atan2(m.velocity.x, -m.velocity.z) - rw.course)) < 30.0 * DEG
+            && (self.fighter || m.pos.y - g.gs_alt + (m.ias * m.ias - vls * vls) / (2.0 * G0) < 60.0) && final_clear(w, rw, m::min2(g.along, 10000.0))
+    }
+
     fn over_runway_area(&self, m: &FixedWing, w: W) -> bool {
         if on_runway_or(w, m.pos.x + m.velocity.x * 2.0, m.pos.z + m.velocity.z * 2.0, false) { return true; }
         self.app.is_some()
@@ -664,7 +673,12 @@ impl FwAssist {
         } else if a.stage == Stage::Final {
             let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
                 || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);
-            if unstable || (g.along < -300.0 && m.agl > 30.0) { a.stage = Stage::Out; a.go_around = true; Self::emit(m, AssistEv::GoAround, &[]); }
+            if unstable || (g.along < -300.0 && m.agl > 30.0) {
+                a.stage = Stage::Out; a.go_around = true; Self::emit(m, AssistEv::GoAround, &[]);
+                // (past_hill: the way round onto this end again would come down through the hill)
+                let other = if final_clear(w, &rw, 10000.0) { None } else { pick_runway(w, m.pos.x, m.pos.z, track, c.gate, c.min_runway) };
+                if let Some(o) = other { a.rw = o; a.stage = Stage::Gate; }
+            }
         }
         let mut track_cmd;
         if a.stage == Stage::Final {
