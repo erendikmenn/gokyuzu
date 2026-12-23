@@ -408,7 +408,7 @@ export function createMissionRuntime(plan, ctx) {
         }
       } else if (phase === 'ending' && !paused) {
         s.t += 0;   // the clock stops at the finish
-        if ((endT -= dt) <= 0) showResult();
+        if ((endT -= dt) <= 0 && !(endT > -3.5 && systems.some((y) => y.busy && y.busy()))) showResult();      // (somebody finishes his sentence on the radio)
       }
       if ((uiT -= dt) <= 0 || phase !== 'run') {
         uiT = 0.1;
