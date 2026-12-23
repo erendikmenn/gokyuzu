@@ -1346,7 +1346,7 @@ LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk 
              'panterler': 'Panterler', '50yil': '50. Yıl', 'ataturk': 'Atatürk', '60yil': '60. Yıl', 'nato70': 'NATO 70',
              'panter': 'Panter', 'kamuflaj': 'Kamuflaj',
              'kaplan2016': 'Kaplan 2016', 'ayyildiz': 'Ay yıldızlı kaplan', 'soloturkgri': 'SoloTürk, gri', 'gri': '192 Filo gri',
-             'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'other': 'diğer'}
+             'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'kkk': 'Kara Kuvvetleri', 'other': 'diğer'}
 CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolektif', 'gearup': 'takım kapalı', 'water': 'suya',
             'hard': 'sert iniş', 'wing': 'kanat yere', 'rollover': 'devrilme', 'inverted': 'ters dönme', 'nose': 'burun',
             'obstacle': 'engel', 'belly': 'gövde', 'tail': 'kuyruk', 'terrain': 'arazi', 'dive': 'dalış', 'num': 'sayısal hata',
@@ -2408,11 +2408,13 @@ def report_trips(beacons, visitors, few=5):
     if not flew:
         return
 
-    def table(title, rows, most=20):   # rows = [(visitor, name)]: people and times, the largest first; small ones are not named
+    def table(title, rows, most=20, total=False):   # rows = [(visitor, name)]: people and times, the largest first; small ones are not named
         n, who = Counter(k for _, k in rows), defaultdict(set)
         for v, k in rows:
             who[k].add(v)
         shown = sorted((k for k in n if len(who[k]) >= few), key=lambda k: (-len(who[k]), -n[k], k))[:most]
+        while total and shown and 0 < len(set().union(*(who[k] for k in n if k not in shown))) < few:   # (the sum stands in another line: nothing by subtraction)
+            shown.pop()
         if rows:
             print(f"  {title}: {' · '.join(f'{k} {len(who[k])} kişi / {n[k]}' for k in shown) or f'{few} kişiye ulaşan yok'}")
     print('\nBoyalar ve yerler (kişi / kez):')
@@ -2426,29 +2428,32 @@ def report_trips(beacons, visitors, few=5):
     pages = defaultdict(list)
     for at, vid, sid, q in ev:
         pages[sid].append((at, num(q.get('n')) or 0, vid, q))
-    ways, stops, full = [], [], []
+    ways, stops, full, ends, places = [], [], [], [], []
     for page in pages.values():
-        start, down = 'havada başladı', None   # (an airborne start sends no `takeoff`)
-        for *_, vid, q in sorted(page, key=lambda e: e[:2]):
+        down, page = False, [(vid, q) for *_, vid, q in sorted(page, key=lambda e: e[:2])]
+        again = any(q.get('t') == 'fly' and q.get('rs') == '1' for _, q in page)   # (the second page of a flight: where it began is not known here)
+        for vid, q in page:
             t = q.get('t')
-            if t == 'takeoff':
-                if down:
-                    stops.append((vid, 'dokunup kalktı' if q.get('tg') == '1' else 'yeniden kalktı'))
-                start, down = airport(q), None
-            elif t == 'land' and airport(q):
+            if t == 'land' and airport(q):
+                start = {'air': None if again else 'havada başladı', 'x': 'meydan dışı'}.get(q.get('fr'), q.get('fr') if q.get('fr') in VISIT_TR else None)
+                down = True
                 if start:
                     ways.append((vid, f'{start} → {airport(q)}'))
-                start, down = None, q
-            elif t == 'stop' and down:
-                stops.append((vid, 'tam durdu')); full.append((vid, airport(q) or '?')); down = None
+            elif t == 'stop' and airport(q):
+                down = False
+                stops.append((vid, 'dokunup kalktı' if q.get('go') == '1' else 'tam durdu'))
+                if q.get('go') != '1':
+                    full.append((vid, airport(q)))
             elif t in ('crash', 'end') and down:
-                stops.append((vid, 'inişten sonra kaza' if t == 'crash' else 'durmadan bitti')); down = None
-    table('Kalkış → iniş', ways)
+                stops.append((vid, 'inişten sonra kaza' if t == 'crash' else 'durmadan bitti')); down = False
+        last = [(vid, q) for vid, q in page if q.get('t') == 'end' and q.get('km')][-1:]   # (a page taken back from the browser's cache ends twice, the later one has it all)
+        places += last
+        ends += [] if again else last
+    table('Kalkış → iniş', ways, total=True)
     if stops:
-        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'inişten sonra kaza', 'durmadan bitti', 'yeniden kalktı'), few)}")
-    table('Tam durulan meydan', full)
-    ends = [(vid, q) for _, vid, _, q in ev if q.get('t') == 'end' and q.get('km')]
-    named = lambda key: [(v, VISIT_TR[x] + (f' ({x})' if x.isupper() else '')) for v, q in ends for x in dict.fromkeys((q.get(key) or '').split('.')) if x in VISIT_TR]
+        print(f"  İnişten sonra: {spread(stops, ('tam durdu', 'dokunup kalktı', 'inişten sonra kaza', 'durmadan bitti'), few)}")
+    table('Tam durulan meydan', full, total=True)
+    named = lambda key: [(v, VISIT_TR[x] + (f' ({x})' if x.isupper() else '')) for v, q in places for x in dict.fromkeys((q.get(key) or '').split('.')) if x in VISIT_TR]
     table('En çok uğranan yerler', named('vp'))
     table('Altından geçilen köprüler', named('ub'))
     for title, key, order in (('Uçulan yol (km)', 'km', ('0', '1-5', '5-20', '20-50', '50-150', '150-500', '500+')), ('Havada geçen süre (dk)', 'air', ('0', '1-5', '5-15', '15-30', '30-60', '60+')),
@@ -2456,10 +2461,10 @@ def report_trips(beacons, visitors, few=5):
         rows = [(v, q[key]) for v, q in ends if q.get(key) in order]
         if rows:
             print(f'  {title}: {spread(rows, order, few)}')
-    how = {'g': 'yerden kalkmadan', 'a': 'havadayken', 's': 'inip durduktan sonra', 'r': 'yerde giderken', 'c': 'kazada'}
+    how = {'g': 'son başlangıçtan beri yerde', 'a': 'havadayken', 's': 'inip durduktan sonra', 'r': 'yerde giderken', 'c': 'kazada'}
     if ends:
         print(f"  Sayfa kapandığında: {spread([(v, how[q['fe']]) for v, q in ends if q.get('fe') in how], tuple(how.values()), few)}")
-        table('Uçuşun bittiği yer', [(v, airport(q)) for v, q in ends if airport(q)], 10)
+        table('Uçuşun bittiği yer', [(v, airport(q)) for v, q in ends if airport(q)], 10, total=True)
 
 
 def report_refuel(beacons, visitors, top, few=5):

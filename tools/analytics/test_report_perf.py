@@ -198,8 +198,8 @@ with tempfile.TemporaryDirectory() as tmp:
         return out.getvalue()
     fly = lambda lv='soloturk', **q: {'t': 'fly', 'ac': 'f16', 'lv': lv, **q}
     end = {'t': 'end', 'km': '50-150', 'air': '5-15', 'mxa': '10-20', 'mxs': '400-600', 'fe': 's', 'ap': 'LTFJ', 'ad': '0-2', 'vp': 'LTFM.istanbul.bogazici', 'ub': 'bogazici'}
-    up, down, stop = {'t': 'takeoff', 'ap': 'LTFM', 'ad': '2-5'}, {'t': 'land', 'ap': 'LTFJ', 'rwy': '06'}, {'t': 'stop', 'ap': 'LTFJ', 'rwy': '06'}
-    x = trips(*[[fly(lp='f16.soloturk_f16.ataturk'), up, down, stop, end]] * 6, *[[fly('std'), up, down, {**up, 'ap': 'LTFJ', 'tg': '1'}, {**down, 'ap': 'LTBA', 'rwy': None, 'ad': '15+'}, {**end, 'fe': 'r', 'ub': ''}]] * 5,
+    up, down, stop = {'t': 'takeoff', 'ap': 'LTFM', 'rwy': '35L'}, {'t': 'land', 'ap': 'LTFJ', 'rwy': '06', 'fr': 'LTFM'}, {'t': 'stop', 'ap': 'LTFJ', 'rwy': '06'}
+    x = trips(*[[fly(lp='f16.soloturk_f16.ataturk'), up, down, up, {**down, 'fr': ''}, stop, end, end]] * 6, *[[fly('std'), up, down, {**stop, 'go': '1'}, {**down, 'ap': 'LTBA', 'rwy': None, 'ad': '15+', 'fr': 'LTFJ'}, {**end, 'fe': 'r', 'ub': ''}]] * 5,
               *[[{'t': 'end', 'mo': 'menu', 'lp': 'f16.kaplan2014'}]] * 5, *[[fly('gri'), {**end, 'vp': 'KSFO', 'km': '0', 'fe': 'g'}]] * 4)
     check('paints and places: aircraft and paint, looked at but never flown, from where to where, stops, places, bridges, steps', all(y in x for y in (
         'Uçak ve boya: F-16 SoloTürk 6 kişi / 6 · F-16 Standart 5 kişi / 5\n', 'bakılan boya: F-16 Atatürk 6 kişi / 6 · F-16 SoloTürk 6 kişi / 6 · F-16 Kaplan 2014, kırmızı 5 kişi / 5\n', 'hiç uçmayan: F-16 Atatürk 6 kişi / 6 · F-16 Kaplan',
@@ -207,6 +207,8 @@ with tempfile.TemporaryDirectory() as tmp:
         'yerler: 15 Temmuz Köprüsü 11 kişi / 11 · İstanbul 11 kişi / 11 · İstanbul Havalimanı (LTFM) 11 kişi / 11\n', 'köprüler: 15 Temmuz Köprüsü 10 kişi / 10\n', 'yol (km): kalanlar 15\n', 'bittiği yer: LTFJ 15 kişi / 15\n')) and 'KSFO' not in x and '192 Filo' not in x, x)
     x = trips(*[[fly('<b>', lp='<b>.<i>_f16.²_x_._f16.std'), {'t': 'land', 'ap': '<b>', 'ad': '9'}, {'t': 'stop', 'ap': '<i>'}, {'t': 'takeoff', 'ap': 'LTFM', 'ad': '<b>'}, {**end, 'km': '7', 'vp': '<b>..LTFM.LTFM', 'fe': '<b>', 'ap': 'x', 'air': '²'}]] * 5)
     check('paints and places: forged values are not shown and stop nothing', '<' not in x and '²' not in x and 'F-16 diğer 5 kişi' in x and '(LTFM) 5 kişi / 5\n' in x and 'None' not in x, x)
+    x = trips(*[[fly(), {**down, 'fr': 'air'}, stop, end]] * 5, *[[fly(rs='1'), {**down, 'fr': 'air'}, stop, end]] * 5, *[[fly('std'), {**down, 'fr': 'x', 'ap': 'LTFM'}, {**stop, 'ap': 'LTFM'}, {'t': 'crash'}, {**end, 'ap': 'LTFM'}]])
+    check('paints and places: the second page of a flight begins nowhere; one stop elsewhere is not to be had by subtraction', all(y in x for y in ('iniş: 5 kişiye ulaşan yok\n', 'tam durdu 11\n', 'durulan meydan: 5 kişiye ulaşan yok\n', 'Uçulan yol (km): 50-150 6\n')), x)
     x = trips(*[[fly(lp='f16.soloturk'), end]] * 2, *[[fly('std', lp='f16.soloturk'), end]] * 5, [{'t': 'fly', 'ac': 'f16'}])
     check('paints and places: who took the paint after all is no group to be had by subtraction', 'bakılan boya: F-16 SoloTürk 7 kişi / 7\n' in x and 'hiç uçmayan' not in x, x)
     # refuelling since 24 Dec 2026: fuel left, distance, fuel taken, asked in vain; next to an older build's call, forged values, a small group
