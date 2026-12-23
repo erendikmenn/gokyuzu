@@ -78,7 +78,7 @@ RED, RED_SEAM = (0.106, 0.0108, 0.0122), (0.040, 0.0048, 0.0056)
 SAGE, SAGE_SEAM, SAGE_EDGE = (0.066, 0.076, 0.048), (0.024, 0.029, 0.018), (0.110, 0.122, 0.080)
 STRAP, STRAP_SEAM = (0.165, 0.152, 0.098), (0.070, 0.064, 0.042)
 BLACK, STEEL, BRASS = (0.014, 0.015, 0.015), (0.330, 0.340, 0.345), (0.330, 0.250, 0.110)
-GLOVE, PALM, GLOVE_SEAM = (0.074, 0.086, 0.062), (0.060, 0.058, 0.052), (0.026, 0.030, 0.021)
+GLOVE, PALM, GLOVE_SEAM = (0.052, 0.060, 0.042), (0.040, 0.038, 0.033), (0.025, 0.028, 0.021)
 PAPER, INK = (0.430, 0.418, 0.360), (0.030, 0.032, 0.034)
 
 # Joints of the kit's gloves in the frame of the grip (x right, y ahead, z up), from grasp() in tools/assets/crew/hand.mjs
@@ -114,16 +114,16 @@ def dress(ob, piece):
 
 def forearm(side, L):
     p = Piece()
+    s = 1 if side == 'R' else -1
     k = L / 0.27
-    cloth = Limb([(-.05, .058, .054, .054, 0, 0), (.02, .064, .058, .058, 0, 0), (.20, .063, .055, .055, 0, 0), (.42, .056, .050, .050, 0, 0), (.62, .050, .045, .045, 0, 0), (.80, .0455, .040, .040, 0, 0),
+    cloth = Limb([(-.05, .050, .047, .047, 0, 0), (.04, .055, .051, .051, 0, 0), (.20, .060, .054, .054, 0, 0), (.42, .056, .050, .050, 0, 0), (.62, .050, .045, .045, 0, 0), (.80, .0455, .040, .040, 0, 0),
                   (.90, .0435, .037, .037, 0, 0), (1.0, .0415, .035, .035, 0, 0)], L,
-                 [(.030 * k, .022, 7, .0062, .0085), (.085 * k, .022, 6, .0046, .0075), (.150 * k, .025, 5, .0034, .0070), (.205 * k, .014, 6, .0036, .0055)], 11 if side == 'R' else 23, calm=(-0.010, 0.035))
+                 [(.055 * k, .016, 5, .0050, .0085), (.090 * k, .022, 6, .0046, .0075), (.150 * k, .025, 5, .0034, .0070), (.205 * k, .014, 6, .0036, .0055)], 11 if side == 'R' else 23, calm=(0.020, 0.070), sewn=(-s,))
     end = L - 0.026
     cloth.cover(p, RED, -0.012, end, 22, 28)
     # sleeve seam with its two rows of stitches, a welt at the elbow
-    s = 1 if side == 'R' else -1
-    cloth.seam(p, [(-s * 1.03, 0.0), (-s * 1.0, end - 0.004)], np.array(RED) * 0.72, 0.0024, 0.0004)
-    cloth.seam(p, [(-s * 1.03 + s * 0.085, 0.0), (-s * 1.0 + s * 0.085, end - 0.004)], RED_SEAM, 0.0010, 0.0006)
+    cloth.seam(p, [(-s * 1.0, -0.010), (-s * 1.0, end - 0.030)], np.array(RED) * 0.72, 0.0022)
+    cloth.seam(p, [(-s * 0.93, -0.010), (-s * 0.93, end - 0.030)], RED_SEAM, 0.0009)
     # cuff: turned hem, hook-and-loop tab
     cloth.ring(p, end - 0.030, end, 0.0022, np.array(RED) * 0.82)
     cloth.seam(p, [(a, end - 0.026) for a in np.linspace(-3.1, 3.1, 24)], RED_SEAM, 0.0008, 0.0022)
@@ -131,9 +131,10 @@ def forearm(side, L):
     # dark inside of the cuff, knitted wrist of the glove
     a = np.arange(20) * CC.TAU / 20 - math.pi
     ring = lambda y, r: np.stack([r * np.sin(a), np.full(20, y), r * .93 * np.cos(a)], -1)                       # noqa: E731
-    p.grid(np.array([ring(end, .040), ring(end, .028), ring(end - .03, .025)]), BLACK, lambda c, j: (c * .01, j * .01), wrap=True)
-    rows = [(L - .075, .0235), (L - .030, .0240), (L - .022, .0252), (L - .012, .0245), (L - .003, .0238), (L + .006, .0205), (L + .014, .0120), (L + .018, .0006)]
-    p.grid(np.array([ring(y, r) for y, r in rows]), np.array(GLOVE) * 0.72, lambda c, j: (c * .008, rows[j][0]), wrap=True)
+    p.grid(np.array([ring(end, .041), ring(end, .036), ring(end - .03, .033)]), BLACK, lambda c, j: (c * .01, j * .01), wrap=True)
+    # the glove's own gauntlet: padded, with two ribs, wide enough to fill the sleeve
+    rows = [(L - .062, .0330), (L - .030, .0335), (L - .024, .0352), (L - .018, .0338), (L - .012, .0352), (L - .006, .0335), (L + .001, .0325), (L + .008, .0275), (L + .015, .0170), (L + .019, .0006)]
+    p.grid(np.array([ring(y, r) for y, r in rows]), np.array(GLOVE) * np.array([.7, .75, 1.0, .55, 1.0, .6, .8, .7, .6, .5])[:, None, None] * np.ones((1, 20, 1)), lambda c, j: (c * .008, rows[j][0]), wrap=True)
     if side == 'L':
         watch(p, cloth, end - 0.050)
     return p
@@ -162,11 +163,12 @@ def watch(p, cloth, y):
 def upper(side, L):
     p = Piece()
     s = 1 if side == 'R' else -1
-    cloth = Limb([(-.17, .030, .030, .030, 0, 0), (-.12, .052, .050, .050, 0, 0), (-.04, .063, .060, .060, 0, 0), (.10, .069, .066, .066, 0, 0), (.40, .072, .070, .070, 0, 0), (.75, .080, .080, .080, 0, 0), (1.00, .082, .080, .084, 0, 0), (1.12, .074, .068, .078, 0, 0), (1.24, .052, .040, .050, 0, -.006), (1.31, .002, .002, .002, 0, -.016)], L,
-                 [(.012, .018, 7, .0066, .0090), (.070, .020, 5, .0052, .0085), (.150, .035, 5, .0036, .0120), (.225, .025, 5, .0036, .0140), (.300, .025, 4, .0034, .0190)], 31 if side == 'R' else 47, 0.0018, calm=(-0.020, 0.030))
-    cloth.cover(p, RED, -0.048, L * 1.31, 24, 34)
-    cloth.seam(p, [(s * 1.22, -0.02), (s * 1.15, L)], np.array(RED) * 0.72, 0.0026, 0.0004)
-    cloth.seam(p, [(s * 1.29, -0.02), (s * 1.22, L)], RED_SEAM, 0.0011, 0.0006)
+    cloth = Limb([(-.17, .067, .064, .064, 0, 0), (-.04, .068, .065, .065, 0, 0), (.10, .070, .067, .067, 0, 0), (.40, .072, .070, .070, 0, 0), (.75, .080, .080, .080, 0, 0), (1.00, .082, .080, .084, 0, 0), (1.12, .074, .068, .078, 0, 0), (1.24, .052, .040, .050, 0, -.006), (1.31, .002, .002, .002, 0, -.016)], L,
+                 [(.012, .018, 7, .0066, .0090), (.070, .020, 5, .0052, .0085), (.150, .035, 5, .0036, .0120), (.215, .025, 6, .0046, .0190), (.285, .025, 6, .0050, .0210)], 31 if side == 'R' else 47, 0.0022, calm=(-0.010, 0.040), sewn=(s * 1.2,))
+    cloth.cover(p, RED, -0.048, L * 1.31, 24, 36)
+    cloth.seam(p, [(s * 1.18, -0.046), (s * 1.18, L * 0.90)], np.array(RED) * 0.72, 0.0024)
+    cloth.seam(p, [(s * 1.25, -0.046), (s * 1.25, L * 0.90)], RED_SEAM, 0.0010)
+    cloth.seam(p, [(-3.1, -0.043), (0, -0.043), (3.1, -0.043)], np.array(RED) * 0.62, 0.0022)               # hem over the forearm
     # armhole
     ring = np.linspace(-math.pi, math.pi, 73)[:-1]
     for y, r, colour in ((L * 0.93, 0.0030, np.array(RED) * 0.72), (L * 0.93 - 0.009, 0.0011, RED_SEAM)):
@@ -192,15 +194,15 @@ def upper(side, L):
 
 def zipper(p, cloth, path, lift):
     (a0, y0), (a1, y1) = path
-    n = 15
+    n = max(8, int(math.hypot(y1 - y0, (a1 - a0) * 0.06) / 0.0040))
     cloth.seam(p, path, BLACK, 0.0030, lift - 0.0014)
     for i in range(n):
         u = (i + 0.5) / n
         A = cloth.axes(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u)
-        p.tab(cloth.at(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u, lift + 0.0014, False), (0.0024, 0.0050), A, BRASS, 0.0018)
+        p.tab(cloth.at(a0 + (a1 - a0) * u, y0 + (y1 - y0) * u, lift + 0.0032, False), (0.0017, 0.0036), A, np.array(BRASS) * 0.42)
     A = cloth.axes(a1, y1)
-    p.box(cloth.at(a1, y1, lift + 0.0030, False), (0.011, 0.0075, 0.0040), A, STEEL)
-    p.box(cloth.at(a1 + 0.02, y1 - 0.012, lift + 0.0040, False), (0.018, 0.0050, 0.0016), A, STEEL)
+    p.box(cloth.at(a1, y1, lift + 0.0030, False), (0.009, 0.0062, 0.0034), A, np.array(BRASS) * 0.55)
+    p.box(cloth.at(a1 + 0.02, y1 - 0.009, lift + 0.0036, False), (0.012, 0.0036, 0.0014), A, np.array(BRASS) * 0.40)
 
 
 def thigh(side, L):
@@ -211,7 +213,7 @@ def thigh(side, L):
     knee = L - 0.055
     cloth = Limb([(-.04, .092, .086, .074, 0, 0), (.0, .096, .088, .074, 0, 0), (.25, .095, .087, .070, 0, 0), (.50, .088, .083, .066, 0, 0), (.72, .079, .077, .064, 0, 0), (.86, .074, .074, .068, 0, 0),
                   (.98, .073, .074, .082, 0, 0), (1.08, .070, .066, .096, 0, -.004), (1.17, .058, .046, .096, 0, -.012), (1.24, .034, .018, .080, 0, -.022), (1.27, .004, .002, .004, 0, -.050)], L,
-                 [(.050 * k, .025, 6, .0056, .0110), (.150 * k, .035, 5, .0036, .0100), (.260 * k, .030, 5, .0036, .0085), (.330 * k, .016, 8, .0062, .0085), (.400 * k, .020, 7, .0052, .0080)], 61 if side == 'R' else 83, 0.0018)
+                 [(.050 * k, .025, 6, .0056, .0110), (.150 * k, .035, 5, .0036, .0100), (.260 * k, .030, 5, .0036, .0085), (.330 * k, .016, 8, .0062, .0085), (.400 * k, .020, 7, .0052, .0080)], 61 if side == 'R' else 83, 0.0018, sewn=(-0.40, 0.40))
     edge = lambda a: knee - 0.058 - 0.030 * np.cos(np.asarray(a) - s * 0.15)                                      # noqa: E731
 
     def tint(A, Y, C):
@@ -221,14 +223,15 @@ def thigh(side, L):
     cloth.cover(p, RED, -0.02, L * 1.27, 28, 46, tint=tint)
     ring = np.linspace(-math.pi, math.pi, 41)[:-1]
     p.cord(cloth.at(ring, edge(ring) + 0.001, 0.0030), 0.0036, SAGE_SEAM, 6, True)
-    cloth.seam(p, [(a, float(edge(a)) - 0.011) for a in np.linspace(-3.1, 3.1, 40)], SAGE_SEAM, 0.0009, 0.0038)
+    cloth.seam(p, [(a, float(edge(a)) - 0.011) for a in np.linspace(-3.1, 3.1, 40)], SAGE_SEAM, 0.0009)
     # knee: darts of the suit
     for q in (-0.42, 0.42):
-        cloth.seam(p, [(q, float(edge(q)) + 0.010), (q * 0.8, L * 0.99), (q * 0.4, L * 1.10)], RED_SEAM, 0.0011)
+        cloth.seam(p, [(q, float(edge(q)) + 0.006), (q * 0.93, L * 1.12)], np.array(RED) * 0.62, 0.0017)
+        cloth.seam(p, [(q * 1.13, float(edge(q)) + 0.006), (q * 1.06, L * 1.12)], np.array(RED) * 0.5, 0.0008)
     # bladder panel on top, its welded edge
     for q in (-0.62, 0.62):
-        cloth.seam(p, [(q, 0.0), (q, float(edge(q)) - 0.012)], SAGE_SEAM, 0.0012, 0.0036)
-        cloth.seam(p, [(q * 1.09, 0.0), (q * 1.09, float(edge(q)) - 0.012)], SAGE_EDGE, 0.0007, 0.0038)
+        cloth.seam(p, [(q, 0.0), (q, float(edge(q)) - 0.012)], SAGE_SEAM, 0.0012)
+        cloth.seam(p, [(q * 1.09, 0.0), (q * 1.09, float(edge(q)) - 0.012)], SAGE_EDGE, 0.0007)
     lacing(p, cloth, s * 1.10, 0.030, float(edge(s * 1.10)) - 0.022)
     zipper(p, cloth, [(-s * 1.12, 0.020), (-s * 1.02, float(edge(1.0)) - 0.020)], 0.0052)
     if side == 'R':
@@ -337,13 +340,17 @@ def torso():
         strap(p, cloth, [(s * 1.75, -0.030), (s * 1.30, 0.000), (s * 0.80, 0.022), (s * 0.12, 0.030)], 0.024, 0.0175)
         A = cloth.axes(s * 0.62, 0.026)
         p.box(cloth.at(s * 0.62, 0.026, 0.0215, False), (.060, .026, .006), A, STEEL, .3)
-    # folded collar, its lining dark; the back is trimmed away against the seat
-    front = np.linspace(-1.9, 1.9, 24)
+    # folded collar all round, its lining dark; closed below in the dark
+    front = np.linspace(-math.pi, math.pi, 36, endpoint=False)
     rows, tone = [], []
-    for y, lift, k in ((.456, .000, .4), (.458, .0095, .75), (.474, .0140, .95), (.490, .0110, 1.0), (.494, .0050, .85), (.488, -.0040, .35), (.466, -.0140, .12), (.460, -.0540, .06)):
-        rows.append(cloth.at(front, np.full(24, y) - 0.012 * np.exp(-(front / 0.35) ** 2), lift, False))
-        tone.append(np.tile(np.array(RED) * k, (24, 1)))
-    p.grid(np.array(rows), np.array(tone), lambda q, j: (q * .014, j * .012))
+    for y, lift, k in ((.456, .000, .4), (.458, .0095, .75), (.474, .0140, .95), (.490, .0110, 1.0), (.494, .0050, .85), (.488, -.0040, .35), (.474, -.0120, .12)):
+        rows.append(cloth.at(front, np.full(36, y) - 0.012 * np.exp(-(front / 0.35) ** 2), lift, False))
+        tone.append(np.tile(np.array(RED) * k, (36, 1)))
+    middle = rows[-1].mean(0)
+    for k, up in ((0.90, -0.006), (0.55, -0.012), (0.01, -0.014)):
+        rows.append(middle + (rows[6] - middle) * k + np.array([0, up, 0]))
+        tone.append(np.full((36, 3), 0.0045))
+    p.grid(np.array(rows), np.array(tone), lambda q, j: (q * .014, j * .012), wrap=True)
     A = [v / np.linalg.norm(v) for v in cloth.axes(0, 0.034)]
     c = cloth.at(0, 0.034, 0.0240, False)
     t = np.arange(20) * CC.TAU / 20
@@ -428,7 +435,7 @@ def glove(ob, grip):
     for f in (*J['fingers'], J['thumb']):                                         # creases over the joints
         for q in f[1:3]:
             d = np.linalg.norm(P - np.array(q), axis=1)
-            shade = shade * (1 - 0.30 * np.exp(-((d - 0.0095) / 0.0030) ** 2) * (np.sin(P @ np.array([900., 700, 800])) > -0.3))
+            shade = shade * (1 - 0.55 * np.exp(-((d - 0.0095) / 0.0030) ** 2) * (np.sin(P @ np.array([900., 700, 800])) > -0.3))
     c[:, :3] = np.where(palm[:, None], np.array(PALM), np.array(GLOVE)) * shade[:, None] * 1.05
     paint.data.foreach_set('color', c.ravel())
     CC.box_weave(me, 44.0)
@@ -453,8 +460,8 @@ def glove(ob, grip):
     for i in range(3):                                                            # three raised seams from the wrist to the webs
         a = wrist + F * 0.024 + S * (0.010 - 0.010 * i)
         b = (roots[i] + roots[i + 1]) / 2 + F * 0.002
-        line(a, b, 0.0013, GLOVE_SEAM)
-    line(wrist + F * 0.018 + S * 0.021, np.array(J['thumb'][1]) + D * 0.004, 0.0012, GLOVE_SEAM)
+        line(a, b, 0.0011, GLOVE_SEAM)
+    line(wrist + F * 0.018 + S * 0.021, np.array(J['thumb'][1]) + D * 0.004, 0.0010, GLOVE_SEAM)
     for f in J['fingers']:                                                        # padded knuckles, a seam over the first bone
         a, b = np.array(f[0]), np.array(f[1])
         way = (b - a) / np.linalg.norm(b - a)
@@ -470,6 +477,17 @@ def glove(ob, grip):
         centre = P0[-1].mean(0)
         flip = np.dot(np.cross(P0[0, 1] - P0[0, 0], P0[1, 0] - P0[0, 0]), P0[0, 0] - (centre - out * .004)) < 0
         p.grid(P0, np.array(PALM) * 0.72, lambda q, j: (q * .004, j * .004), wrap=True, flip=flip)
+    for f in (*J['fingers'], J['thumb']):                                         # quilted joints on the outside of the bend
+        q = [np.array(v) for v in f[-3:]]
+        w1, w2 = [(v - u) / np.linalg.norm(v - u) for u, v in zip(q[:-1], q[1:])]
+        axis = np.cross(w1, w2)
+        axis /= max(np.linalg.norm(axis), 1e-6)
+        for at, way in ((q[1], w1 + w2), (q[2], w2)):
+            way = way / np.linalg.norm(way)
+            out = np.cross(way, axis)
+            for ds in (-0.0042, 0.0, 0.0042):                                     # three ribs
+                a = np.linspace(-1.15, 1.15, 7)
+                p.cord([at + way * ds + 0.0100 * (np.cos(t) * out + np.sin(t) * axis) for t in a], 0.0019, np.array(GLOVE) * (0.95 if ds else 1.15), 4)
     # strap round the wrist with its tab
     E = np.array(J['elbow'])
     e = E - 0
@@ -481,10 +499,10 @@ def glove(ob, grip):
         v = -v
     t = np.arange(24) * CC.TAU / 24
     ring = lambda k, r, q: wrist + e * k + np.cos(t)[:, None] * u * r + np.sin(t)[:, None] * v * q                # noqa: E731
-    rows = np.array([ring(-.0165, .0240, .0165), ring(-.0160, .0276, .0202), ring(-.0050, .0274, .0204), ring(-.0040, .0240, .0170)])
+    rows = np.array([ring(-.0185, .0260, .0190), ring(-.0180, .0312, .0245), ring(-.0050, .0306, .0242), ring(-.0040, .0250, .0190)])
     out = np.dot(np.cross(rows[0, 1] - rows[0, 0], rows[2, 0] - rows[1, 0]), rows[1, 0] - wrist)
     p.grid(rows, np.array(GLOVE_SEAM) * 0.8, lambda q, j: (q * .007, j * .005), wrap=True, flip=out < 0)
-    p.box(wrist - e * 0.0105 + v * 0.0208 + u * 0.004, (.026, .0135, .0032), (u, e, v), np.array(PALM) * .8, .3)
+    p.box(wrist - e * 0.0115 + v * 0.0250 + u * 0.004, (.026, .0135, .0032), (u, e, v), np.array(PALM) * .8, .3)
     seams = bpy.data.objects.new(ob.name.replace('hand_', 'glove_'), p.mesh(ob.name.replace('hand_', 'glove_')))
     seams.data.materials.append(me.materials[0])
     bpy.context.scene.collection.objects.link(seams)

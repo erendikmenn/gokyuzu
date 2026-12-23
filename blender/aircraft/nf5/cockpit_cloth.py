@@ -118,7 +118,7 @@ class Piece:
 class Limb:
     """Sleeve or trouser leg: rows (y, half width, height above, depth below, x, z) and its folds."""
 
-    def __init__(self, rows, length, folds, seed, sag=0.0014, calm=None):
+    def __init__(self, rows, length, folds, seed, sag=0.0014, calm=None, sewn=()):
         self.rows, self.L = np.array(rows, float), length
         rng = np.random.default_rng(seed)
         self.creases = []
@@ -128,6 +128,8 @@ class Limb:
                                      depth * rng.uniform(0.55, 1.15), width * rng.uniform(0.75, 1.3), rng.uniform(-0.010, 0.010)))
         self.waves = [(rng.integers(1, 5), rng.uniform(15, 48), rng.uniform(0, TAU), rng.uniform(0.4, 1)) for _ in range(6)]
         self.sag, self.calm = sag, calm                    # calm (y0, y1): the folds grow from nothing over this length
+        self.sewn = sewn                                   # angles of long seams: the double cloth there folds less
+        self.net = None                                    # the points of cover(), for what is sewn on it
 
     def shape(self, y):
         import geom as G
@@ -145,6 +147,8 @@ class Limb:
             h += self.sag * w * np.sin(n * a + k * y + p) * 0.6
         if self.calm:
             h = h * smooth(*self.calm, y)
+        for a0 in self.sewn:
+            h = h * (1 - 0.72 * np.exp(-(((a - a0 + math.pi) % TAU - math.pi) / 0.26) ** 2))
         return np.clip(h, -0.009, 0.009)
 
     def at(self, a, y, lift=0.0, fold=True):
@@ -166,11 +170,46 @@ class Limb:
             D += more
         C *= (1.0 + np.clip(f / 0.0055, -0.62, 0.30))[..., None]
         r = float(self.rows[:, 1].mean())
-        piece.grid(self.at(A, Y, D), C, lambda c, k: ((c * TAU / na) * r, y0 + (y1 - y0) * k / (ny - 1)), wrap=True, flip=False)
+        self.net = self.at(A, Y, D), y0, y1
+        piece.grid(self.net[0], C, lambda c, k: ((c * TAU / na) * r, y0 + (y1 - y0) * k / (ny - 1)), wrap=True, flip=False)
 
-    def seam(self, piece, path, colour, r=0.0013, lift=0.0004, steps=None, sides=4):
-        """Sewn line through (angle, y) points; a double row of stitches when `path` is given twice."""
+    def facet(self, a, y, lift):
+        """Point on the flat faces of the cloth as they are drawn, not on the round surface they stand for."""
+        P, y0, y1 = self.net
+        R, C = P.shape[:2]
+        c, r = ((a + math.pi) / TAU * C) % C, min(max((y - y0) / (y1 - y0) * (R - 1), 0), R - 1 - 1e-6)
+        i, j = int(c) % C, int(r)
+        u, v, k = c - int(c), r - j, (i + 1) % C
+        p, q, s, t = P[j, i], P[j, k], P[j + 1, i], P[j + 1, k]
+        n = np.cross(q - p + t - s, s - p + t - q)
+        n /= max(np.linalg.norm(n), 1e-9)
+        if np.dot(n, p - P[j].mean(0)) < 0:
+            n = -n
+        one = p + (q - p) * u + (t - q) * v if u > v else p + (t - s) * u + (s - p) * v            # the two ways to split the quad
+        two = p + (q - p) * u + (s - p) * v if u + v < 1 else t + (s - t) * (1 - u) + (q - t) * (1 - v)
+        return max(one, two, key=lambda x: np.dot(x, n)) + n * lift
+
+    def seam(self, piece, path, colour, r=0.0013, lift=None, steps=None, sides=4):
+        """Sewn line through (angle, y) points. Without `lift` it lies on the drawn faces of the cloth: a point at every edge
+        it crosses. With `lift` it runs that far above the round surface (on pockets)."""
         path = np.asarray(path, float)
+        if lift is None:
+            P, y0, y1 = self.net
+            R, C = P.shape[:2]
+            pts = []
+            for (a0, b0), (a1, b1) in zip(path[:-1], path[1:]):
+                T = {0.0, 1.0}
+                for lo, hi, start, step in ((a0, a1, -math.pi, TAU / C), (b0, b1, y0, (y1 - y0) / (R - 1))):
+                    if abs(hi - lo) > 1e-6:
+                        k0, k1 = sorted(((lo - start) / step, (hi - start) / step))
+                        T |= {((k * step + start) - lo) / (hi - lo) for k in range(math.ceil(k0), math.floor(k1) + 1)}
+                pts += [self.facet(a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, r * 0.35) for t in sorted(T)]
+            keep = [pts[0]]
+            for q in pts[1:]:
+                if np.linalg.norm(q - keep[-1]) > 0.0016:
+                    keep.append(q)
+            piece.cord(keep, r, colour, sides)
+            return
         d = np.r_[0, np.cumsum(np.hypot(np.diff(path[:, 0]) * 0.06, np.diff(path[:, 1])))]
         n = steps or max(3, int(d[-1] / 0.0095) + 1)
         u = np.linspace(0, d[-1], n)
@@ -263,7 +302,7 @@ def weave_map(folder, size=128):
         k = np.arange(n)
         slub[(a - k) % size, (b + k) % size] += rng.uniform(-0.5, 0.6)
     slub = (slub + np.roll(slub, 1, 1) + np.roll(slub, 1, 0)) / 1.6
-    tone = 0.90 + 0.045 * (0.72 * rib + 0.28 * pick * rib) + 0.06 * slub + rng.normal(0, 0.022, (size, size))
+    tone = 0.80 + 0.17 * (0.72 * rib + 0.28 * pick * rib) + 0.10 * slub + rng.normal(0, 0.034, (size, size))
     im = bpy.data.images.new('nf5_weave', size, size, alpha=False)
     rgb = np.repeat(np.clip(tone, 0, 1)[..., None], 3, 2)
     im.pixels.foreach_set(np.concatenate([rgb, np.ones((size, size, 1))], -1).astype(np.float32).ravel())
