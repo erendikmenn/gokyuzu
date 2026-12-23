@@ -6,6 +6,7 @@ import { heliPilot } from './tr-heli-pilot.mjs';
 import { buildMission, missionById } from '../src/missions/tr/catalog.js';
 import { createFire } from '../src/missions/systems/rescue/fire-sim.js';
 import { createTank, createFootprint, fallTime, TANK } from '../src/missions/systems/rescue/water.js';
+import { createMarkers } from '../src/world-sf/markers.js';
 import { createWinch, HOIST } from '../src/missions/systems/rescue/winch.js';
 import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
 import * as THREE from 'three';
@@ -38,6 +39,20 @@ if (!only) {
   check('water falls faster from low', fallTime(20) < fallTime(40) && fallTime(40) > 2.8 && fallTime(40) < 4);
   const w = createWinch({ y: 0, work: 7 }), timed = (up) => { let s = 0; w.reset(); for (; w.state !== 'in' && s < 200; s += DT) w.update(DT, true, up + HOIST.y); return s; }, a = timed(10), b = timed(20);
   check('the hoist: half a minute from 10 m, longer from higher up', a > 22 && a < 45 && b > a + 12, `${a.toFixed(0)} s, ${b.toFixed(0)} s`);
+}
+
+// ---- what once went wrong
+if (!only) {
+  const M = buildMission('tr-orman-yangini').rescue.fire, grown = (kt, from) => { const f = createFire({ ...M, groundAt: H, windFromDeg: from, windKt: kt }); for (let t = 0; t < 300; t += DT) f.update(DT); return f.strength; };
+  check('more wind, more fire, from wherever it blows', grown(20, 168) > grown(4, 168) + 0.01 && grown(20, 258) > grown(4, 258) + 0.01, [grown(4, 168), grown(20, 168), grown(20, 258)].map((x) => x.toFixed(3)).join(' '));
+  const w = createWinch({ y: 0, work: 7 }), run = (s, ok, gone, up = 13) => { for (let t = 0; t < s; t += DT) w.update(DT, ok, up + HOIST.y, gone); };
+  run(14, true, false); const there = w.state; run(0.1, false, true, 60); const leaving = w.state, L = w.len; run(30, false, true, 60); const home = w.state; run(60, true, false); check('the helicopter leaves: the winchman is taken in, and it begins again when it is back', there === 'work' && leaving === 'back' && L < 14 && home === 'idle' && w.state === 'in', `${there}, ${leaving}, ${home}, ${w.state}`);
+  const scene = new THREE.Scene(), mk = createMarkers(scene), hill = (x, z) => 100 + x * 0.2 - z * 0.1; let pad = null; const off = () => { const P = pad.geometry.attributes.position; let most = 0; for (let i = 0; i < 98; i++) { const x = pad.position.x + P.getX(i) * pad.scale.x, z = pad.position.z + P.getZ(i) * pad.scale.x; most = Math.max(most, Math.abs(pad.position.y + P.getY(i) * pad.scale.y - hill(x, z) - 0.35)); } return most; };
+  mk.setPad({ x: 10, y: 102, z: 20, r: 35, open: true, groundAt: hill }); scene.traverse((o) => { if (o.isMesh && o.visible && o.scale.x === 35) pad = o; }); const lies = off(); mk.setPad({ x: 10, y: 102, z: 20, r: 35 });
+  check('the ring lies on the slope, the plain one stays flat', lies < 1e-3 && Array.from({ length: 98 }, (_, i) => pad.geometry.attributes.position.getY(i)).every((y) => Math.abs(y) < 1e-6), lies.toFixed(4)); mk.dispose();
+  for (let k = 0; k < 40; k++) { const m = buildMission('tr-orman-yangini', k ? day(k) : null), to = m.weather.windFromDeg + 180; if (Math.cos((to - m.rescue.fire.up) * Math.PI / 180) < 0.5) { check('the wind drives the fire up the slope, as the card says', false, `${m.weather.windFromDeg}`); break; } if (k === 39) check('the wind drives the fire up the slope, as the card says', true); }
+  let kept = 0; await flyMission('tr-orman-yangini', { world, secs: 3, pilot: (f, inp, rt, t) => { const R = rt.systems.rescue; if (t > 1 && !kept) { R.drop(); R.update(0, {}, 'brief'); kept = R.wantDrop ? -1 : 1; } if (t > 1 && R.tank.dropping) kept = -2; } });
+  check('the water key on the card or in a pause drops nothing', kept === 1, `${kept}`);
 }
 
 // ---- the places

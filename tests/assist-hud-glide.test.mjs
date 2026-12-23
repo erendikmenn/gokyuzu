@@ -49,6 +49,34 @@ assert.ok(!c.auto, 'an airliner without engines: no OTO GAZ either');
 assert.ok(gusts.reduce((x, y) => x + y) / gusts.length < 40, `the words of a glide in gusts stand still long enough to be read: ${gusts.map((x) => x.toFixed(1))} changes a minute`);
 console.log('PASS the landing panel without engines');
 
+// The gates of the approach stay frames in the sky: the one being flown through surrounds the camera, and its upper edge was a line across the whole screen.
+const across = await (async () => {
+  patchSettings({ assist: true });
+  const spec = (await import('../src/aircraft/nf5/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [];
+  const ends = world.runways.airports.find((a) => a.icao === 'LTFM').runways[0].ends, L = Math.hypot(ends[1].x - ends[0].x, ends[1].z - ends[0].z), dx = (ends[1].x - ends[0].x) / L, dz = (ends[1].z - ends[0].z) / L;
+  m.reset({ x: ends[0].x - dx * 9000, z: ends[0].z - dz * 9000, altitude: 560, heading: Math.atan2(dx, -dz), speed: tasFromCas(100, 560) }, world, { gearDown: true, flapIndex: 0 });
+  const camera = new PerspectiveCamera(60, 16 / 9, 1, 60000), input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle(v) { input.state.throttle = v; } };
+  shared.camera = camera;
+  const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
+  hud.attach(m, { id: 'nf5', spec, name: 'nf5' }); m.setAssist?.(true); m.step(DT, input.state, world); assert.ok(m.assist.requestApproach());
+  const box = { children: layers.length ? layers : page.document.body.children }; let lines = 0, gates = 0;
+  for (let i = 0; i < 20 * 60 && m.assist.app && !m.onGround; i++) {
+    m.step(DT, input.state, world);
+    for (const back of [8, 22, 45]) {   // cockpit-near to far behind, looking along the final
+      camera.position.set(m.position.x - dx * back, m.position.y + 5, m.position.z - dz * back); camera.lookAt(camera.position.x + dx * 1000, camera.position.y - 60, camera.position.z + dz * 1000); camera.updateMatrixWorld();
+      hud.update(DT, m, { view: 'chase' });
+      for (const g of (find(box, 'gka-path')[0]?.children[0]?.getAttribute('d') || '').split('M').filter(Boolean)) {
+        const p = g.split('L').map((q) => q.split(' ').map(Number)); gates++;
+        if (p.every(([x, y]) => x <= 0 || x >= 1440 || y <= 0 || y >= 810)) lines++;
+      }
+    }
+  }
+  return { lines, gates };
+})();
+if (process.argv[2]) console.log(across);
+assert.ok(across.gates > 1000 && across.lines === 0, `no gate is drawn as a line across the screen: ${JSON.stringify(across)}`);
+console.log('PASS the gate flown through draws no line across the screen');
+
 /** Is "İNİŞE GEÇ" offered two seconds into a level flight of this mission? */
 async function offered(mission) {
   const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [];

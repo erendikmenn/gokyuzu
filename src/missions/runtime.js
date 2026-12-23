@@ -155,7 +155,7 @@ export function createMissionRuntime(plan, ctx) {
       markers.setGates('frame', [{ x: b.x, y: 33, z: b.z, hw: b.half - 70, hh: 27, nx: -ax.dz, nz: ax.dx }]);
     } else if (d.type === 'hover' || d.type === 'pad') {
       const y = Math.max(d.y, groundAt(d.x, d.z));
-      markers.setPad({ x: d.x, y: y + 0.15, z: d.z, r: d.r, open: d.open });
+      markers.setPad({ x: d.x, y: y + 0.15, z: d.z, r: d.r, open: d.open, groundAt: d.open && !(world.isWater && world.isWater(d.x, d.z)) ? groundAt : undefined });
       markers.setBeacon({ x: d.x, y, z: d.z, h: 250, w: 2.5 });
     } else if (d.type === 'land' && o.targetEnd) {
       const e = o.targetEnd;
@@ -240,20 +240,21 @@ export function createMissionRuntime(plan, ctx) {
     phase = 'result';
     setHold(true);
     resetMarkers(markers, false);   // (the strobe too: a search failed at the hover must not keep flashing from afar)
-    if (result.ok) for (const y of systems) {   // (a figure in the sky, from above; when he was over the place)
-      if (y.picture) result.picture = y.picture(ctx.snapshot);
-      if (y.note) result.note = y.note();
-    }
+    if (result.ok) for (const y of systems) if (y.picture) result.picture = y.picture(ctx.snapshot);   // (a figure in the sky, from above)
     if (!mission.tribute || mission.tribute.share) prepareShare();
     const next = nextMission();
+    // (a scored flight that ends with the dead: their sentence has a card of its own, without points, before one leaves)
+    const after = result.ok && mission.memory && mission.memory.after;
     const act = (st, extra) => trackEvent('mission', { id: mission.id, st, d: mission.day ? 1 : undefined, ...extra });
-    ui.showResult(result, {
+    const go = {
       retry: () => { act('retry', { ok: result && result.ok ? 1 : 0 }); ctx.resetFlight(); },
       next: next && next.id !== mission.id ? () => { act('next', { to: next.id }); ctx.leave(missionUrl(next.id)); } : null,
       nextTitle: next ? next.title : '',
       menu: () => { act('menu', { ph: 'result' }); ctx.goToMenu(); },
       share: (o) => shareResult(o),
-    });
+    };
+    const last = () => ui.showTribute({ mission: { title: mission.title, tribute: after } }, go);
+    ui.showResult(result, after ? { ...go, next: go.next && last, menu: last } : go);
     ret.result(result, { share: shareResult });   // retention hook: challenge outcome, weekly rank, streak, install
   }
 
@@ -348,8 +349,9 @@ export function createMissionRuntime(plan, ctx) {
     },
     /** A crash the mission rates itself (water contact during the ditching objective): true = no crash card / reset. */
     claimCrash(f) {
+      if (mission.tribute && phase === 'ending') return true;
       if (phase !== 'run') return false;
-      if (mission.tribute) { finish(false, '', 'crash'); return true; }   // (no crash sound, card or explosion)
+      if (mission.tribute) { finish(false, '', 'crash'); return true; }   // (no crash sound, card or explosion: src/audio/index.js hush.crash, html.gkq-tribute)
       for (const y of systems) if (y.claimCrash && y.claimCrash(f)) return true;
       const o = objectives[cur];
       if (!o || o.def.type !== 'ditch' || !/su/i.test(f.crashReason || '')) return false;
