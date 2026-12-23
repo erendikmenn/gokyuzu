@@ -409,7 +409,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     settings = s || settings || loadSettings();
     const want = assistWanted(settings, currentMission());
     const f = flight();
-    const was = !!(f && f.assist && f.assist.on);
+    // (only a change of this setting: M, H and the volume come here, too, and the layer may be resting for the virtual pilot of
+    // src/refuel/runtime.js, which it would fight for the stick)
+    if (!attaching && want === wanted) { byChip = false; return; }
+    const was = attaching ? !!(f && f.assist && f.assist.on) : wanted;
     wanted = want;
     if (f && f.setAssist) f.setAssist(want);
     // On initial touch attach the persistent chip already announces this

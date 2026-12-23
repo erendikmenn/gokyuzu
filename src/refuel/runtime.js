@@ -22,6 +22,7 @@ import { loadTanker } from './kc135-rig.js';
 import { receiverFor } from './receivers.js';
 import { setColliderOff } from '../world-sf/colliders.js';
 import { trackEvent } from '../core/telemetry.js';
+import { storedSettings } from '../core/settings.js';
 
 const KT = 0.514444, KG = new Intl.NumberFormat('tr-TR');
 const KEYS = { call: 'F2', pilot: 'F3', film: 'F4' };
@@ -195,7 +196,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   function letGo() {
     const t = trip;
     if (t.air) { t.air = false; flight.command('speedbrakeRelease'); }
-    if (t.layer) flight.setAssist(true);
+    if (t.layer && storedSettings().assist) flight.setAssist(true);      // (not if he switched it off meanwhile)
     input.setThrottle(out.throttle);
   }
   function engage() {
@@ -252,6 +253,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       }
       if (!t.place.step(dt, inp, inp.throttle - out.throttle, t.port, f, goal)) { letGo(); return inp; }
     }
+    if (flight.assist?.on) { flight.setAssist(false); t.layer = true; }      // switched on meanwhile: it starts when he flies himself
     // where the receptacle was when the tanker was last moved: a worker's view may be a frame further by now
     t.pilot.step(dt, flight, f.world(t.port, at), goal, out);
     if (out.airbrake !== t.air) { t.air = out.airbrake; flight.command(t.air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
@@ -426,7 +428,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   /** A new flight: nothing of the old one stays (main.js resetFlight, or a replaced view). */
   function reset() {
     generation++; loading = 0;
-    if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer) state.view.setAssist(true); }
+    if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer && storedSettings().assist) state.view.setAssist(true); }
     trip = null; state.audio?.refuel?.(false);
     unwire();
     filming = false; cinema.show(false);
