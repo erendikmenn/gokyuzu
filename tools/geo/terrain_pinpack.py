@@ -15,6 +15,7 @@ files exists (data/ist/runways.json, landmarks.json, bridges.json) plus the terr
 (data/ist/terrain_airports.json) and a few fixed landmark points (bridges, towers), so the pack is complete before the
 airports / landmarks data land; re-run it after they change.
 Usage: .venv/bin/python tools/geo/terrain_pinpack.py   (after terrain_build.py + imagery_build.py published index.json)
+Then: tools/geo/terrain_patch.py (data/<region>/terrain_patches.json: small corrections of the published tiles).
 """
 import os, json, zlib, struct
 import numpy as np
