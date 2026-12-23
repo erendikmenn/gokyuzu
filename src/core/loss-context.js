@@ -105,6 +105,10 @@ const KEY = 'gokyuzu.loss', FORGET_MS = 30 * 60000;
 // (sessionStorage is read inside the try: with site data blocked the getter itself throws, and as a default parameter
 // that stopped the whole game before its first line)
 export function rememberLoss(store = null, date = Date.now()) { try { (store || sessionStorage).setItem(KEY, String(date)); } catch { /* storage blocked */ } }
+/** Seconds since the last loss written down in this tab, left where it is (the start gate asks before the guard does); -1 when there was none. */
+export function sinceLoss(store = null, date = Date.now()) {
+  try { const t = Number((store || sessionStorage).getItem(KEY)); return t && date >= t && date - t < FORGET_MS ? (date - t) / 1000 : -1; } catch { return -1; }
+}
 /** Seconds since the loss this page recovers from, once; -1 when there was none. */
 export function recoveredAfter(store = null, date = Date.now()) {
   try {

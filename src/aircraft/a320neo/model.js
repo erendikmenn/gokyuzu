@@ -418,13 +418,14 @@ export function createRig(gltfScene) {
     const m = new THREE.SpriteMaterial({ map: glow, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 1 });
     const sp = new THREE.Sprite(m); sp.scale.setScalar(size); sp.renderOrder = 3; sp.name = `${name}_glow`;
     sp.userData = { size, kind }; o.add(sp); sprites.push(sp);
-    // keep a minimum apparent size so lights stay visible from far away (strobes/beacons more so)
+    // keep a minimum apparent size so lights stay visible from far away (strobes/beacons more so): a share of the picture, not of the distance,
+    // or the zoom of the tower camera would turn them into white balls over the aircraft
     const minAng = kind === 'strobe' ? 0.006 : kind === 'beacon' ? 0.004 : kind === 'landing' ? 0.005 : 0.0025;
     sp.onBeforeRender = (renderer, scene, camera) => {
       // The renderer has already updated the full parent chain for this sprite.
       tmpV2.setFromMatrixPosition(sp.matrixWorld);
       const d = camera.position.distanceTo(tmpV2);
-      const s = Math.max(size, d * minAng);
+      const s = Math.max(size, d * minAng * Math.min(1, 1.732 / camera.projectionMatrix.elements[5]));   // 1.732: the view of 60° in which minAng was chosen
       if (Math.abs(sp.scale.x - s) > 1e-3) { sp.scale.setScalar(s); sp.updateMatrixWorld(); }
     };
     return sp;

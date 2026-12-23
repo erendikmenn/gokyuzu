@@ -63,7 +63,7 @@
     f.t = rn;
     f.i = frameIdx++;
     P.frames.push(f);
-    if (P.frames.length > 20000) P.frames.splice(0, 5000);
+    if (P.frames.length > 60000) { P.frames.splice(0, 5000); P.markIdx = Math.max(0, (P.markIdx || 0) - 5000); }   // (a mark is a place in this list)
     P.cur = newFrame();
     P.cur.i = frameIdx;
     if (P.onFrame) try { P.onFrame(f); } catch { /* ignore */ }

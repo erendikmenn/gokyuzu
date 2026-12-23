@@ -5,13 +5,17 @@
 // The X / Instagram / Facebook webviews on iOS (they drop the WebGL context within seconds, docs/errors/audit.md #2) get
 // "Oyunu Safari'de aç" as the way in, and again instead of a reload after a context loss (showInAppFailure).
 // Also the small "Tarayıcıda aç" banner for other social-app in-app browsers (menu) and the link helpers.
-// Anonymous telemetry: 'gate' { r: reason, x: 'try' when the player continues anyway }, 'iab' (the banner: st = show,
+// No WebGL 2 right after a graphics loss is something else: the browser refuses new contexts for a while (waitForGraphics).
+// Anonymous telemetry: 'gate' { r: reason, x: 'try' when the player continues anyway, al: s since a loss, x = 'auto' when
+// the browser gave the graphics back and the page went on by itself }, 'iab' (the banner: st = show,
 // x = browser | copy | close) and the hand-off below (hf on `open`) (CONTRACTS-SF.md §11).
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el } from './util.js';
-import { gateCheck, inAppBrowser, mobileOS, inBadInAppBrowser } from './touch-env.js';
+import { gateCheck, webgl2Now, inAppBrowser, mobileOS, inBadInAppBrowser } from './touch-env.js';
 import { trackEvent } from '../core/telemetry.js';
 import { detectDevice, gpuAccelSteps } from '../core/gpu-device.js';
+import { sinceLoss, bucketBack } from '../core/loss-context.js';
+import { renewSnapshot } from '../core/gpu-resume.js';
 
 const OK_KEY = 'gokyuzu.gateOk';
 const BANNER_KEY = 'gokyuzu.iabHint';
@@ -43,6 +47,7 @@ const CSS = `
 .gkg-how b { color: var(--gk-teal); }
 .gkg-steps { margin: 2px 0 0; padding: 10px 14px 10px 32px; border-radius: 12px; background: rgba(255, 255, 255, .05); text-align: left; font-size: 13.5px; line-height: 1.45; }
 .gkg-steps li + li { margin-top: 6px; }
+.gkg-wait { min-height: 24px; font: 650 17px var(--gk-mono); font-variant-numeric: tabular-nums; color: var(--gk-teal); }
 .gkg-ok { min-height: 18px; font-size: 13px; font-weight: 650; color: var(--gk-teal); }
 .gkg-try { margin-top: 2px; padding: 10px 14px; border: 0; background: none; cursor: pointer; font: 600 14px var(--gk-sans); color: var(--gk-dim);
   text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(208, 222, 240, .3); touch-action: manipulation; }
@@ -78,8 +83,26 @@ const ART = '<svg class="gkg-art" viewBox="0 0 132 88" fill="none" stroke-lineca
   + '<path d="M70 20l6-2 8 4-9 1-3 3h-2l1-4-5-1z" fill="#5cf2c8" stroke="none"/></svg>';
 const LINK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>';
 
+// A browser that has just taken the game's graphics away may refuse every new context for a while. Players' logs of 9 Nov – 23 Dec
+// 2026: 201 of the 268 "no WebGL 2" screens came within three minutes of a loss in the same browser, none between three and
+// fifteen. Chromium (checked with 153: graphics process ended twice) keeps the block for two minutes, also over location.reload(),
+// and lifts it at once for the browser's own reload button. The device can run the game: the screen says so, waits, asks again
+// and goes back into the flight by itself.
+const BLOCKED_S = 600;       // a loss older than this has nothing to do with the answer
+const PATIENCE_S = 150;      // still refused after this: the browser has to be closed and opened again
+const ASK_MS = 5000, ASK_LATER_MS = 20000;
+const AWAY_S = 20;           // waited longer than this: the player may have left the screen, the flight comes back paused
+/** Pure: what the waiting screen says, s seconds after the loss (resuming: a saved flight is waiting; app: inside a social app, which has no reload button). */
+export function blockedText(s, resuming, app = false) {
+  const left = Math.ceil(PATIENCE_S - s);
+  if (left <= 0) return { late: true, title: 'Tarayıcı ekran kartını hâlâ açmadı', line: 'Oyun denemeyi sürdürüyor', text: app ? 'Beklemek yetmezse uygulamayı tamamen kapatıp yeniden aç.' : 'Tarayıcının kendi yenile düğmesine bas. O da yetmezse tarayıcıyı tamamen kapatıp yeniden aç.' };
+  return { late: false, title: 'Tarayıcı ekran kartını kısa süreliğine kapattı', line: `Bekleniyor: en çok ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`,
+    text: `Görüntü kaybından sonra tarayıcı 3B çizimi iki dakika kadar açmayabilir. Açılınca ${resuming ? 'uçuşa kaldığın yerden dönülecek' : 'oyun kendiliğinden başlayacak'}.${app ? '' : ' Beklemek istemezsen tarayıcının kendi yenile düğmesine bas.'}` };
+}
+
 const TEXT = {
   webgl2: ['3B grafikler başlatılamadı', 'Oyun WebGL 2’yi açamadı. Bu durum geçici olabilir. Sayfayı yenileyip tekrar dene. Sorun sürerse grafik hızlandırmayı kontrol et veya başka bir tarayıcı kullan.'],
+  blocked: ['', ''],   // (blockedText)
   memory: ['Bu telefonda bellek sınırlı', 'Harita yüklenirken oyun kapanabilir. Daha fazla belleği olan bir cihazda da deneyebilirsin.'],
   gpu: ['Bu cihazın ekran kartı yetersiz', 'Cihazın grafik işlemcisi 3B dünyayı akıcı çizmek için fazla zayıf görünüyor. En iyi deneyim için bilgisayardan gir.'],
   software: ['Grafik hızlandırma kapalı', 'Tarayıcı ekran kartını kullanamıyor, 3B dünya yazılımla çizilecek kadar yavaş olur. En iyi deneyim için bilgisayardan gir.'],
@@ -169,8 +192,10 @@ export function runDeviceGate(container = document.body) {
   try { seen = sessionStorage.getItem(OK_KEY); } catch { /* private mode */ }
   if (g.soft && seen) return Promise.resolve(g);
   const iab = inAppBrowser();
-  trackEvent('gate', { r: g.reason, dev: g.kind || '', iab: iab ? iab.id : '', gpu: (g.gpu || '').slice(0, 40) });
+  const since = g.reason === 'webgl2' && g.kind !== 'test' ? sinceLoss() : -1, blocked = since >= 0 && since < BLOCKED_S;
+  trackEvent('gate', { r: g.reason, dev: g.kind || '', iab: iab ? iab.id : '', gpu: (g.gpu || '').slice(0, 40), al: blocked ? bucketBack(since) : undefined });
   return new Promise((resolve) => {
+    if (blocked) { waitForGraphics(showGateScreen(container, 'blocked')); return; }   // (never resolved: the page starts again)
     showGateScreen(container, g.reason, {
       tryLabel: g.soft ? (g.reason === 'iab' ? 'Yine de burada dene' : 'Yine de dene (düşük grafikle)') : null,
       onTry: () => { try { sessionStorage.setItem(OK_KEY, '1'); } catch { /* private mode */ } resolve(g); },
@@ -189,6 +214,33 @@ export function showInAppFailure(retry) {
   return true;
 }
 
+/** This page was opened to go on with a flight saved before a graphics failure. */
+const resuming = () => new URLSearchParams(location.search).get('resume') === '1';
+/** Asks for the graphics every few seconds and starts the page again when the browser gives them back. */
+function waitForGraphics(root) {
+  const flight = resuming(), app = !!inAppBrowser(), [title, text, line] = ['h2', 'p', '.gkg-wait'].map((q) => root.querySelector(q));
+  const say = () => {
+    const s = sinceLoss(), t = blockedText(s < 0 ? PATIENCE_S : s, flight, app);
+    if (title.textContent !== t.title) { title.textContent = t.title; text.textContent = t.text; }
+    line.textContent = t.line;
+    return t.late;
+  };
+  const began = performance.now();
+  let asked = began;
+  const timer = setInterval(() => {
+    const late = say(), now = performance.now();
+    if (document.hidden || now - asked < (late ? ASK_LATER_MS : ASK_MS)) return;
+    asked = now;
+    if (flight) renewSnapshot(now - began > AWAY_S * 1000);   // (a saved flight is good for ten minutes: the wait must not use them up)
+    if (!webgl2Now()) return;
+    clearInterval(timer);
+    const since = sinceLoss();   // (-1: the clock was set back, or the page slept for half an hour)
+    trackEvent('gate', { r: 'webgl2', x: 'auto', al: since < 0 ? undefined : bucketBack(since) });
+    location.reload();
+  }, 1000);
+  say();
+}
+
 function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep = false } = {}) {
   injectCSS('base', BASE_CSS);
   injectCSS('gate', CSS);
@@ -204,7 +256,8 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   const [title, text] = Object.prototype.hasOwnProperty.call(TEXT, reason) ? TEXT[reason] : TEXT.gpu;
   el('h2', null, card, title);
   el('p', null, card, text.replace('{app}', iab ? iab.name : 'Bu'));
-  if (iab && reason === 'webgl2') el('p', null, card, `${iab.name} içindeki tarayıcıdasın: menüden «Tarayıcıda aç» seçip ${iab.os === 'ios' ? 'Safari' : 'Chrome'} ile de deneyebilirsin.`);
+  if (reason === 'blocked') el('div', 'gkg-wait', card);
+  if (iab && (reason === 'webgl2' || reason === 'blocked')) el('p', null, card, `${iab.name} içindeki tarayıcıdasın: menüden «Tarayıcıda aç» seçip ${iab.os === 'ios' ? 'Safari' : 'Chrome'} ile de deneyebilirsin.`);
   // a desktop without WebGL 2 usually has graphics acceleration off or no working driver: how to turn it on
   if (reason === 'webgl2' && !iab) {
     let dev = null;
@@ -235,14 +288,14 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
       setTimeout(() => { if (!document.hidden) okLine.textContent = 'Açılmadıysa yukarıdaki adımları izle.'; }, 1500);
     });
   }
-  if (reason === 'webgl2') {
+  if (reason === 'webgl2' || reason === 'blocked') {
     // A transient driver reset can also prevent a new WebGL context. Re-run
     // the real gate on a fresh page without remembering a soft override.
     const retry = el('button', 'gkg-btn', btns, 'Yeniden dene');
     retry.type = 'button';
-    retry.addEventListener('click', () => location.reload());
+    retry.addEventListener('click', () => { if (reason === 'blocked' && resuming()) renewSnapshot(); location.reload(); });
   }
-  const copyBtn = el('button', inApp || reason === 'webgl2' ? 'gkg-btn sec' : 'gkg-btn', btns, 'Bağlantıyı kopyala');
+  const copyBtn = el('button', inApp || reason === 'webgl2' || reason === 'blocked' ? 'gkg-btn sec' : 'gkg-btn', btns, 'Bağlantıyı kopyala');
   copyBtn.type = 'button';
   copyBtn.addEventListener('click', async () => {
     const ok = await copyText(url);

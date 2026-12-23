@@ -9,7 +9,7 @@
 // packs, the per-species files as before. Instance buffers grow with what is drawn (they were sized for 40 000 trees
 // per species and LOD: 56 MB at high, 23 MB on a phone drawing a few hundred trees).
 import * as THREE from 'three';
-import { desktopEncoder, compressModel } from '../core/gpu-bc.js';
+import { textureEncoder, compressModel } from '../core/gpu-bc.js';
 import { setAnisotropy } from './city_material.js';
 import { assetData, withRetry, reportLoadFailure, retryIn, AssetLoadError } from '../core/assets.js';
 
@@ -123,7 +123,7 @@ export async function createCityTrees(ctx) {
   const pack = ctx.packs && ctx.packs.city && ctx.packs.city.trees && ctx.assets ? ctx.packs.city.trees : null;
   let nearState = pack ? 'none' : 'loaded';   // near LOD models: 'none' | 'loading' | 'loaded' | 'failed'
   let nearWanted = false;
-  const encoder = await desktopEncoder(ctx.renderer, ctx.quality);   // (desktop classes: the leaves as BC7, 1.3 instead of 5.3 MB a picture)
+  const encoder = await textureEncoder(ctx.renderer, ctx.quality);   // (the leaves in blocks: 1.3 instead of 5.3 MB a picture)
   if (pack) {
     const g = await loadGLB(ctx.assets + pack.lod1);
     if (encoder) await compressModel(ctx.renderer, encoder, g.scene, ctx.playable);

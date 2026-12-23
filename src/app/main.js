@@ -57,7 +57,7 @@ import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
 import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { compileShadows } from '../core/shadow-programs.js';
-import { desktopEncoder } from '../core/gpu-bc.js';
+import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 
@@ -118,7 +118,7 @@ const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlu
 const depthTarget = reversedZ ? installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
 // (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
-if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) desktopEncoder(renderer, quality).catch(() => {});
+if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) textureEncoder(renderer, quality).catch(() => {});
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
@@ -438,7 +438,8 @@ async function start() {
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
     hud.showMessage(`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
-    if (resumed.paused) { state.paused = true; hud.setPaused(true); audio.setPaused(true); }
+    // left paused, back paused; so does a long wait at the start gate: the flight waits for the player
+    if (resumed.paused || resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); }
     loadChallenges();
     return;
   }
@@ -1394,6 +1395,7 @@ const invertedInput = {};
 // menu, the loading screen, the pause screen, the mission cards and the big map, and while parked with nothing moving.
 const pacer = createFramePacer({ deviceClass: quality.deviceClass, setting: params.has('fps') ? params.get('fps') : settings.fps, enabled: params.get('pace') !== '0' });
 state.pacing = pacer.stats;   // test hook
+state.encoder = encoderReport;   // (statistics)
 // performance telemetry (src/core/perf-telemetry.js): only where the statistics are on; ?perftel=0 switches it off (A/B)
 const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
 state.perf = perf;   // test hook

@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 // Does the picture flicker while the camera moves? Two surfaces that share a depth swap places from one frame to the next, and no still picture shows it.
-//   node tools/perf/flicker.mjs --base http://127.0.0.1:5310 [--ways "log=&depth=log,rz=&depth=rz"] [--shots <dir>] [--only <regexp>] [--frames 40] [--engine webkit] [--extra '&device=tablet&touch=1']
+//   node tools/perf/flicker.mjs --base http://127.0.0.1:5310 [--ways "log=&depth=log,rz=&depth=rz"] [--shots <dir>] [--only <regexp>] [--frames 40] [--engine webkit | --channel chrome] [--one-depth] [--extra '&device=tablet&touch=1']
 // The aircraft goes along a straight line, frames are driven by hand at 1/60 s and read back whole. A pixel flickers in a frame when it differs from
 // the frame before and from the frame after by more than 24 of 255, both times in the same direction, while those two agree within 8.
 // Printed: such pixels per frame and million pixels (mean, and the worst block of 32 x 32 px: how many of its pixels, in percent). Compare ways of drawing with each other:
-// thin things far away flicker a little in all of them. --shots: where it happened, over the middle frame, in red.
+// thin things far away flicker a little in all of them. --one-depth: every sample of a pixel gets the depth of its middle, as log depth has it (a test, slow).
+// --shots: where it happened, over the middle frame, in red.
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { newSilentPage } from '../qa/silent-page.mjs';
+import { free } from './win/free.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const base = arg('--base', 'http://127.0.0.1:5310').replace(/\/$/, ''), frames = +arg('--frames', 40), shots = arg('--shots'), extra = arg('--extra', '');
+const base = arg('--base', process.env.PERF_BASE || 'http://127.0.0.1:5310').replace(/\/$/, ''), frames = +arg('--frames', 40), shots = arg('--shots'), extra = arg('--extra', '');
 const ways = arg('--ways', 'log=&depth=log,rz=&depth=rz').split(',').map((s) => { const i = s.indexOf('='); return [s.slice(0, i), s.slice(i + 1)]; });
 const only = arg('--only') ? new RegExp(arg('--only')) : null, engine = arg('--engine') === 'webkit' ? webkit : chromium;
+const report = arg('--out', process.env.PERF_OUT && path.join(process.env.PERF_OUT, 'flicker.txt'));
 if (shots) fs.mkdirSync(shots, { recursive: true });
+if (report) fs.mkdirSync(path.dirname(report), { recursive: true });
+const say = (...a) => { console.log(...a); if (report) fs.appendFileSync(report, a.join(' ') + '\n'); };
 
 // places where surfaces lie close together: airport ground in layers (near, on the approach, from far), the shore, a city far away, the cockpit
 const LTFM = { map: 'ist', spawn: 'IST-AIR-BOGAZ', x: -21448.8, z: -25839.4, hdg: 358.02 }, SEA = { map: 'ist', spawn: 'IST-AIR-BOGAZ', x: 3842, z: -582, hdg: 20 }, KSFO = { map: 'sf', spawn: 'AIR-CITY', x: 1531.7, z: 573.4, hdg: 297.43 };
@@ -57,19 +62,25 @@ function inPage() {
   };
 }
 
-const b = await engine.launch(engine === chromium ? { args: ['--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] } : {});
+await free();   // (Windows: not while somebody uses the computer)
+const b = await engine.launch(engine === chromium ? { channel: arg('--channel'), headless: process.platform !== 'win32', args: ['--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), ...(process.env.PERF_CARD === 'high' ? ['--force_high_performance_gpu'] : process.env.PERF_CARD === 'low' ? ['--force_low_power_gpu'] : [])] } : {});
 let bad = 0;
 for (const [name, query] of ways) {
+  await free();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 }), page = await newSilentPage(ctx);
   page.on('pageerror', (e) => console.log('[pageerror]', e.message.slice(0, 200)));
+  if (process.argv.includes('--one-depth')) await page.route('**/*.js', async (r) => {
+    const a = await r.fetch(), t = await a.text(), chunk = /(gl_FragDepth = vIsPerspective == 0\.0 \? gl_FragCoord\.z : log2\( vFragDepth \) \* logDepthBufFC \* 0\.5;)(\s|\\n|\\t)*#endif/;
+    await r.fulfill({ response: a, body: chunk.test(t) ? t.replace(chunk, (m, x) => m.replace(/#endif$/, '#else' + (m.includes('\n') ? '\n' : '\\n') + 'gl_FragDepth = gl_FragCoord.z;' + (m.includes('\n') ? '\n' : '\\n') + '#endif')) : t });
+  });
   await page.addInitScript(() => { try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false, muted: true, radio: 'off' })); } catch { /* storage off */ } });
   let open = '';
   for (const p of AT.filter((a) => !only || only.test(a.id))) {
     if (open !== p.map) { open = p.map; await page.goto(`${base}/?aircraft=f16&map=${p.map}&spawn=${p.spawn}&quality=${arg('--quality', 'high')}&pr=1&fps=0&telemetry=0${query}${extra}`); await page.waitForFunction(() => window.__game?.readyAt && window.__game.flight, null, { timeout: 120000 }); await page.evaluate(inPage); await page.waitForTimeout(3000); }
     const o = await page.evaluate(([a, n, d]) => window.__fl(a, n, d), [p, frames, !!shots]).catch((e) => ({ error: e.message.slice(0, 200) }));
-    if (o.error) { bad++; console.log(name.padEnd(8), p.id.padEnd(20), o.error); continue; }
+    if (o.error) { bad++; say(name.padEnd(8), p.id.padEnd(20), o.error); continue; }
     if (o.shot) fs.writeFileSync(path.join(shots, `${p.id}-${name}.jpg`), Buffer.from(o.shot, 'base64'));
-    console.log(name.padEnd(8), p.id.padEnd(20), `${o.perM.toFixed(0)} px per frame and million`.padStart(34), `  worst block ${o.worst.toFixed(1)} % at ${o.at}`, `  city tiles ${o.city}${o.still < 10 ? ', still loading' : ''}`, o.reversed ? ' (reversed depth)' : '');
+    say(name.padEnd(8), p.id.padEnd(20), `${o.perM.toFixed(0)} px per frame and million`.padStart(34), `  worst block ${o.worst.toFixed(1)} % at ${o.at}`, `  city tiles ${o.city}${o.still < 10 ? ', still loading' : ''}`, o.reversed ? ' (reversed depth)' : '');
   }
   await ctx.close();
 }

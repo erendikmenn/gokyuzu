@@ -327,7 +327,8 @@ export function fwcA320(dir, { dh = 200, heights = [2500, 1000, 500, 400, 300, 2
         const thr = ft > 50 ? 11 : 4;
         if (now - S.lastCallout >= thr && now - S.lastInter >= 4 && !io.speaking(null)) {
           const h = Math.round(ft / 10) * 10;
-          const file = h % 100 === 0 || h <= 50 ? (heights.includes(h) ? `v_${h}` : null) : `v_i${h}`;
+          // (between 405 and 410 ft the rounding gives 410, a height without a recording: nothing is said there)
+          const file = h % 100 === 0 || h <= 50 ? (heights.includes(h) ? `v_${h}` : null) : INTER.includes(h) ? `v_i${h}` : null;
           if (file) { sayF(io, 'inter', file, PRIO.inter, { maxAge: 0.6 }); S.lastInter = now; }
         }
       }

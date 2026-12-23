@@ -94,7 +94,7 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases.filter(([i
   bad += errors.size + (ok ? 0 : 1);
   await page.close();
 }
-for (const p of part === 1 ? ['galeri.html', 'ada.html'] : []) {
+for (const p of part === 1 ? ['galeri.html', 'ada.html', 'kaynaklar.html'] : []) {
   const page = await newSilentPage(browser); const errors = [];
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(base + p); await page.waitForTimeout(3000);

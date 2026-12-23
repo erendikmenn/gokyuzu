@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const target = () => { const on = {}; return { on, addEventListener: (t, f) => (on[t] ||= new Set()).add(f), removeEventListener: (t, f) => on[t] && on[t].delete(f), fire: (t, e = {}) => { for (const f of [...(on[t] || [])]) f({ preventDefault() {}, ...e }); } }; };
 const node = () => ({ style: {}, textContent: '', children: [], setAttribute() {}, append(...c) { this.children.push(...c); }, addEventListener() {}, focus() {}, get firstChild() { return this.children[0]; } });
-let went = [], timers = [], clock = 1e6;
+let went = [], wentAt = 0, timers = [], clock = 1e6;
 globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
 globalThis.document = { ...target(), hidden: false, createElement: node, body: node() };
-globalThis.location = { search: '?map=ist&pr=1&token=1', pathname: '/', hostname: 'localhost', origin: 'http://localhost', replace: (u) => went.push(u) };
+globalThis.location = { search: '?map=ist&pr=1&token=1', pathname: '/', hostname: 'localhost', origin: 'http://localhost', replace: (u) => { went.push(u); wentAt = Date.now(); } };
 const win = target(); globalThis.addEventListener = win.addEventListener; globalThis.window = globalThis;
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'x', platform: 'MacIntel', maxTouchPoints: 5 } });
 let beats = []; globalThis.setInterval = (f) => { beats.push(f); return beats.length; };
@@ -20,17 +20,18 @@ const { createGpuGuard } = await import('../src/core/gpu-guard.js');
 const { resolveQuality, getQualityCap } = await import('../src/core/quality.js');
 const { readResume } = await import('../src/core/gpu-resume.js');
 
-const run = () => { const t = timers; timers = []; for (const f of t) f(); };
+/** Lets s seconds pass, a fifth at a time (the timers of the page are all shorter). */
+const run = (s = 8) => { for (let k = 0; k < s * 5; k++) { clock += 200; const t = timers; timers = []; for (const f of t) f(); } };
 let resuming = false;
 function page(quality, { hidden = false, readyAt = 1, t0 = 1, pr = 1, mission = null, choice = null, ...more } = {}) {
   went = []; timers = []; beats = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
-  let lostBy = 0; const canvas = { ...target(), width: 800, height: 600 };
-  const gl = new Proxy({ canvas, isContextLost: () => false, getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext: () => { lostBy++; } } : null), getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
+  let lostBy = 0, gone = false; const canvas = { ...target(), width: 800, height: 600 };
+  const gl = new Proxy({ canvas, isContextLost: () => gone, getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext: () => { lostBy++; } } : null), getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
   const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => pr, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
   const state = { t0, readyAt, mission, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist', ...choice }, ...more, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
   let halted = 0;
   createGpuGuard({ renderer, state, getQuality: () => resolveQuality(quality), resuming: () => resuming, onHalt: () => { halted++; } });
-  return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; }, get lostBy() { return lostBy; } };
+  return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; }, get lostBy() { return lostBy; }, set gone(v) { gone = v; } };
 }
 const param = (k) => new URLSearchParams(went[0].split('?')[1]).get(k);
 
@@ -93,7 +94,7 @@ p = page('medium'); clock += 60000; p.hide(true); clock += 5000; p.canvas.fire('
 p.hide(false); clock += 300; p.hide(true); run(); assert.equal(went.length, 0, 'gone again before the reload');
 // (forty minutes away: the time to recover counts from the reload, not from the loss)
 clock += 40 * 60000; p.hide(false); run(); assert.equal(went.length, 1); assert.equal(param('quality'), 'medium');
-assert.equal(Number(sessionStorage.getItem('gokyuzu.loss')), Date.now(), 'the time to recover starts at the reload');
+assert.equal(Number(sessionStorage.getItem('gokyuzu.loss')), wentAt, 'the time to recover starts at the reload');
 
 // lost again while the saved flight is loading: the next page loads that flight, not the runway; without one it starts afresh
 sessionStorage.removeItem('gokyuzu.gpuLosses'); location.search = '?map=ist&resume=1'; resuming = true;
@@ -121,6 +122,26 @@ assert.deepEqual([param('quality'), param('pr')], ['low', '0.75']);
 sessionStorage.removeItem('gokyuzu.gpuLosses'); location.search = '?map=ist&resume=1'; resuming = true; clock += 20 * 60000;
 p = page('medium', { readyAt: 0 }); clock += 4000; p.canvas.fire('webglcontextlost'); run();
 assert.equal(param('resume'), '1'); assert.ok(readResume(new URLSearchParams('resume=1')), 'its time is now'); resuming = false;
+
+// the page starts again only once the browser has given the picture back (before that Chromium gives the new page none), at the latest
+// after six seconds in front of the player; a second return changes nothing
+{
+  const clean = () => { sessionStorage.removeItem('gokyuzu.gpuLosses'); sessionStorage.removeItem('gokyuzu.gpuBehind'); localStorage.removeItem('gokyuzu.gpuCap'); location.search = '?map=ist'; };
+  const lose = (q, o) => { clean(); p = page(q, o); clock += 60000; p.gone = true; p.canvas.fire('webglcontextlost'); };
+  const back = () => { p.gone = false; p.canvas.fire('webglcontextrestored'); };
+  // in flight, on the last resort (low, three quarters of the pixels) and in the empty menu, where nothing is lowered
+  for (const [q, o, next] of [['medium', {}, 'low'], ['low', { pr: 0.75 }, 'low'], ['medium', { readyAt: 0, t0: 0 }, 'medium']]) {
+    lose(q, o); run(3); assert.equal(went.length, 0, 'still gone: no reload'); back(); run(0.4); assert.equal(went.length, 1); assert.equal(param('quality'), next);
+    back(); run(); assert.equal(went.length, 1, 'one reload');
+    lose(q, o); back(); run(0.4); assert.equal(went.length, 0, 'the words are there to be read'); run(1.4); assert.equal(went.length, 1);
+    lose(q, o); run(5.4); assert.equal(went.length, 0); run(1); assert.equal(went.length, 1, 'it never comes: the start gate of the next page waits');
+    // out of sight nothing counts and nothing reloads, whether it comes back there or not
+    lose(q, o); run(2); p.hide(true); run(30); assert.equal(went.length, 0); p.hide(false); run(3); assert.equal(went.length, 0); run(1.4); assert.equal(went.length, 1);
+    lose(q, o); run(1); p.hide(true); back(); run(30); assert.equal(went.length, 0); clock += 3600000; p.hide(false); run(1); assert.equal(went.length, 1, 'an hour asleep is no wait');
+    if (o.t0 !== 0) assert.ok(readResume(new URLSearchParams('resume=1')), 'and the flight is still the one to come back to');
+  }
+  clean();
+}
 
 // a mission cannot start again from its middle: a page the browser keeps stays as it is
 for (const k of ['pagehide', 'pageshow']) win.on[k]?.clear();

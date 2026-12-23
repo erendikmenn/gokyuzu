@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { NearInstances, standing, thinCaster } from '../core/near-instances.js';
 import { viewCells } from '../core/view-cells.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { compressInto, desktopEncoder } from '../core/gpu-bc.js';
+import { compressInto, textureEncoder } from '../core/gpu-bc.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
 /** The active map's airport files (createAirports sets them): base = <assets>/airports/, tex = ground textures, props = props GLB. */
@@ -19,8 +19,12 @@ export function readArrays(meta, buf) {
   return out;
 }
 
+/** Metres of height a layer is given with reversed z. Paint gets 2 cm more: its long triangles cut through the bumps of the runway under them, and the
+ *  first 30 to 150 m of the edge lines were missing at Istanbul Airport (more of them with log depth). */
+export const liftOf = (layer) => 0.008 * layer + (layer > 4 ? 0.02 : 0);
+
 /** Patch a built-in material so its fragments are pulled toward the camera by a relative amount and a few centimetres (log
- *  depth), by the same relative amount in clip z plus 8 mm of height (reversed z: keeps early z; a pull in metres along the
+ *  depth), by the same relative amount in clip z plus some height, liftOf (reversed z: keeps early z; a pull in metres along the
  *  view ray is not linear in clip space, a height is) or polygonOffset (linear depth; without effect in the other two, see
  *  src/core/float-depth-target.js). layer: 1 = lowest (shoulder) … 5 = paint. */
 export function depthBias(mat, layer, onCompile) {
@@ -33,7 +37,7 @@ export function depthBias(mat, layer, onCompile) {
     if (prev) prev(shader, renderer);
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 #if defined( USE_REVERSED_DEPTH_BUFFER )
-  gl_Position += projectionMatrix * vec4( viewMatrix[ 1 ].xyz * ${(0.008 * layer).toFixed(3)}, 0.0 );   // (close by, 6e-5 of the distance is less than the rounding of far vertices)
+  gl_Position += projectionMatrix * vec4( viewMatrix[ 1 ].xyz * ${liftOf(layer).toFixed(3)}, 0.0 );   // (close by, 6e-5 of the distance is less than the rounding of far vertices)
   gl_Position.z /= ${scale.toFixed(7)};   // NDC z ≈ near / d (d ≪ far): ≈ d * scale, fading to 0 at far; linear in clip space (planar, any w sign)
 #endif`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `
@@ -56,7 +60,7 @@ function loadInto(t, url, fails = 0, rank = 0) {
   return Promise.all([assetBitmap(url, { maxSize: texOpts.maxSize }), texOpts.encoder]).then(async ([{ image, flipY, from }, encoder]) => {
     if ((t.userData.gkRank ?? -1) > rank) { if (image.close) image.close(); return; }   // the full-size image came first
     t.userData.gkRank = rank;
-    if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (desktop classes: BC7, a quarter of the memory)
+    if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (in blocks: a quarter of the memory)
       if (from[0] !== image.width) t.userData.downscaledFrom = from;
       t.flipY = flipY;
       // (encoding takes a while: a small copy that ends after the full-size picture has come must not replace it)
@@ -143,7 +147,7 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
   // the files' 2048² unless their texture cap is lower (software rendering)
   const cls = quality && quality.deviceClass, cap = quality && quality.textureMaxSize;
   const max = cls === 'phone' || cls === 'tablet' || (quality && quality.id === 'low' && !(cap < 1024)) ? 1024 : cap && cap < 2048 ? cap : 0;
-  texOpts = { renderer, encoder: desktopEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max, inFlight: () => !!(ctx && ctx.playable) };
+  texOpts = { renderer, encoder: textureEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max, inFlight: () => !!(ctx && ctx.playable) };
   // phones / tablets download the 1024² copies of packs.json (tools/assets/packs.mjs) where the originals are larger
   const pack = ctx && ctx.assets && ctx.packs && ctx.packs.airports && ctx.packs.airports.groundMobile;
   const gm = max === 1024 && pack;
