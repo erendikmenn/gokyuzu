@@ -62,16 +62,18 @@ async function sit({ by, hands, view }) {
     if (by === 'direct') return;
     for (acc += dt; acc >= 1 / 60; acc -= 1 / 60) { raw.throttle = g.input.state.throttle; pilot(flight(), raw, rt); }
     const s = g.input.state, p = Math.max(-1, Math.min(1, raw.pitch)), r = Math.max(-1, Math.min(1, raw.roll)), y = Math.max(-1, Math.min(1, raw.yaw)), lever = raw.throttle - s.throttle;
+    // (a hand that lowers the lever slowly, out of the hold: less than a frame's worth of a key, held all the same)
+    const down_ = flight().autopilot.on && lever < -0.0004, least = HANDS[hands]?.keys ? 0.002 : 0.012;
     if (by === 'kb') {
       press('KeyS', p > 0.08 && s.pitch < p); press('KeyW', p < -0.08 && s.pitch > p); press('KeyD', r > 0.06 && s.roll < r); press('KeyA', r < -0.06 && s.roll > r); press('KeyE', y > 0.1); press('KeyQ', y < -0.1);
-      press('ShiftLeft', lever > 0.012); press('KeyZ', lever < -0.012);
+      press('ShiftLeft', lever > least); press('KeyZ', lever < -least || down_);
     } else if (by === 'pad') {
       const curve = (v) => Math.sign(v) * (0.12 + 0.88 * Math.sqrt(Math.abs(v))) * (Math.abs(v) > 0.02 ? 1 : 0);
-      pad.axes[0] = curve(r); pad.axes[1] = curve(p); pad.axes[2] = curve(y); button(7, lever > 0.012 ? Math.min(1, lever * 12) : 0); button(6, lever < -0.012 ? Math.min(1, -lever * 12) : 0); pad.timestamp = t;
+      pad.axes[0] = curve(r); pad.axes[1] = curve(p); pad.axes[2] = curve(y); button(7, lever > 0.012 ? Math.min(1, lever * 12) : 0); button(6, lever < -0.012 ? Math.min(1, -lever * 12) : down_ ? 0.35 : 0); pad.timestamp = t;
     } else {
       const q = zone.getBoundingClientRect(), R = document.querySelector('.gkx-stick').offsetWidth / 2 || 60, c = (v) => Math.sign(v) * Math.sqrt(Math.abs(v)) * R;
       if (!live) { live = true; zx = q.left + q.width * 0.5; zy = q.top + q.height * 0.55; at(zone, 'pointerdown', 11, zx, zy); }
-      at(zone, 'pointermove', 11, zx + c(r), zy + c(p)); if (Math.abs(lever) > 0.01) g.input.setTouchLever(raw.throttle);
+      at(zone, 'pointermove', 11, zx + c(r), zy + c(p)); if (Math.abs(lever) > 0.01) g.input.setTouchLever(raw.throttle); else if (down_ || Math.abs(lever) > least) g.input.setTouchLever(Math.max(0, s.throttle + Math.sign(lever) * dt * 0.25));
     }
   };
   requestAnimationFrame(step);
