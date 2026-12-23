@@ -110,6 +110,7 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
   const state = { world, flight: f, def: { spec } };
   const rt = createMissionRuntime(plan, { state, scene: { add() {}, remove() {} }, camera: { position: f.position }, hud: null, landing, navRoute: route, touch: false, map: { id: 'tr', module: { startRoute } },
     resetFlight() { rt.resetFlight(); }, goToMenu() {}, leave() {}, snapshot() {} });
+  rt.update(0);   // (the game draws frames behind its loading screen before the first reset: no system may need one)
   rt.resetFlight();
   if (f.setAssist && (assist ?? assistWanted(null, plan.mission))) f.setAssist(true);
   rt.begin();

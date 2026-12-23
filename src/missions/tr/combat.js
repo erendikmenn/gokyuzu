@@ -54,14 +54,14 @@ export const MISSIONS = [
         combat: { area: AREA, lives: 2, units: [
           { id: 'kol', side: 'tr', paint: 'tr', wing: true, level: 'orta', gap: 700, y: p.alt, kt: 420, ...kol },
           { id: 'r1', side: 'gr', paint: 'gr', level: p.level, y: p.alt + 300, kt: 420, ...r1 },
-          { id: 'r2', side: 'gr', paint: 'gr', level: p.level === 'zor' ? 'orta' : p.level, y: p.alt - 200, kt: 420, ...r2 },
+          { id: 'r2', side: 'gr', paint: 'gr', level: p.level, y: p.alt - 200, kt: 420, ...r2 },
         ] },
         objectives: [{ type: 'chase', foes: 2, label: 'Arkalarına geç, 5 saniye kal' }],
         limit: 330, manual: true, score: { base: 1000, par: 240, perSec: 5, held: 500, clean: 300 }, stars: [1000, 2500, 2700],
       };
     },
-    daily: (r) => ({ level: r() < 0.6 ? 'orta' : r() < 0.5 ? 'kolay' : 'zor', hdg: Math.round(r() * 35) * 10, alt: 4500 + Math.round(r() * 1500) }),
-    dailyNote: (p) => ({ kolay: 'rakipler sakin', orta: 'rakipler usta', zor: 'biri çok usta' })[p.level],
+    daily: (r) => ({ level: r() < 0.6 || r() < 0.5 ? 'orta' : 'kolay', hdg: Math.round(r() * 35) * 10, alt: 4500 + Math.round(r() * 1500) }),
+    dailyNote: (p) => (p.level === 'orta' ? 'rakipler usta' : 'rakipler sakin'),
   },
   {
     id: 'tr-ege-kesif', title: 'Ege: keşif uçağını koru', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Başkasını korumak',
@@ -89,7 +89,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.side > 0 ? 'sağdan geliyorlar' : 'soldan geliyorlar'),
   },
   {
-    id: 'tr-kilitten-kurtul', title: 'Kilitten kurtulma dersi', aircraft: 'f16', livery: 'gri', minutes: 2, level: 1, teaches: 'İkazı duymak, sert dönmek',
+    id: 'tr-kilitten-kurtul', title: 'Kilitten kurtulma dersi', aircraft: 'f16', minutes: 2, level: 1, teaches: 'İkazı duymak, sert dönmek',
     brief: 'Anadolu Kartalı\'ndan önce son ders. Öğretmenin arkanda, seni radarıyla kilitleyecek. Kilit sesini duyunca gazı aç, yana yat, sert çek. Fişek tuşu radarı şaşırtır, zaman kazandırır; kilidi dönüş kırar.',
     goal: 'Beş kilidi kır. Sekiz saniye kilitte kalırsan bir hakkın gider.',
     params: { hdg: 20, side: 1, last: 'orta' },
@@ -107,7 +107,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.last === 'orta' ? 'son kilit daha sıkı' : 'öğretmen sakin'),
   },
   {
-    id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Teke tek it dalaşı',
+    id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Teke tek it dalaşı',
     brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Karşından kırmızı kuvvetin F-16\'sı geliyor. Arkasında beş saniye kalan sayıyı alır; yakalanan yeniden doğuş bölgesine gidip döner.',
     goal: 'Kırmızıdan önce iki sayı al. Süre dolunca önde olan kazanır.',
     params: { level: 'orta', gap: 12000, hdg: 40 },
@@ -125,7 +125,7 @@ export const MISSIONS = [
     dailyNote: (p) => ({ kolay: 'rakip acemi', orta: 'rakip usta', zor: 'rakip çok usta' })[p.level],
   },
   {
-    id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
+    id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
     brief: 'Tatbikatta iki mavi, iki kırmızı F-16 karşılaşıyor. Yakalanan yeniden doğuş bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
     goal: 'Takım olarak önce üç sayı alın. Süre dolunca önde olan kazanır.',
     params: { level: 'orta', n: 2, gap: 15000, hdg: 130 },
@@ -144,7 +144,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.n > 2 ? 'kırmızılar üç uçak' : ''),
   },
   {
-    id: 'tr-alcak-hedef', title: 'Alçak hedef avı', aircraft: 'f16', livery: 'gri', minutes: 4, level: 2, teaches: 'Alçaktan geleni bulmak',
+    id: 'tr-alcak-hedef', title: 'Alçak hedef avı', aircraft: 'f16', minutes: 4, level: 2, teaches: 'Alçaktan geleni bulmak',
     brief: 'Tatbikatın son günü. Üç hedef uçağı doğudan, ovanın yalnız 90 metre üstünden Konya\'ya geliyor. Üstlerinden dal, arkalarına yerleş, beş saniye kal.',
     goal: 'Üç hedefi de şehre varmadan yakala. Aşağı bakarken yere dikkat et.',
     params: { a: [112, 138, 90], d: [33000, 47000, 63000] },
