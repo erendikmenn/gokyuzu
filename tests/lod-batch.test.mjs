@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LodBatch, levelFor } from '../src/core/lod-batch.js';
-import { coarser, loadSimplifier } from '../src/core/simplify.js';
+import { coarser, loadSimplifier, lostVertices } from '../src/core/simplify.js';
 
 const S = await loadSimplifier();
 assert.ok(S, 'the simplifier runs here');
@@ -12,7 +12,7 @@ const tris = (g) => g.index.count / 3;
 
 // ---- coarser copies: fewer triangles, inside the error, the mean colour kept
 const hull = mergeGeometries([coloured(new THREE.SphereGeometry(10, 48, 32), 0.9, 0.9, 0.9), coloured(new THREE.TorusGeometry(10, 0.05, 8, 64), 0.05, 0.05, 0.1)]);
-const view = coarser(S, hull, [0.05, 0.15, 0.4]), shadow = coarser(S, hull, [0.1, 0.25, 0.45], { shadow: true });
+const view = await coarser(S, hull, [0.05, 0.15, 0.4]), shadow = await coarser(S, hull, [0.1, 0.25, 0.45], { shadow: true });
 assert.ok(view.length >= 2 && shadow.length >= 2);
 for (const levels of [view, shadow]) for (let i = 0; i < levels.length; i++) assert.ok(tris(levels[i].geo) <= (i ? tris(levels[i - 1].geo) : tris(hull)) * 0.9, 'every level saves something');
 assert.ok(tris(view.at(-1).geo) < tris(hull) / 4);
@@ -22,9 +22,27 @@ for (const { geo, error } of view) {
   geo.computeBoundingBox();
   assert.ok(Math.abs(geo.boundingBox.max.y - 10) <= error * 2, `the silhouette stays: ${geo.boundingBox.max.y}`);
 }
-assert.deepEqual(coarser(S, coloured(new THREE.BoxGeometry(3, 3, 0.3), 1, 0, 0), [0.4]), [], 'a simple part (a tail fin) is left alone');
+assert.deepEqual(await coarser(S, coloured(new THREE.BoxGeometry(3, 3, 0.3), 1, 0, 0), [0.4]), [], 'a simple part (a tail fin) is left alone');
 const mast = coloured(new THREE.CylinderGeometry(0.15, 0.15, 25, 16, 6), 0.5, 0.5, 0.5);
-assert.ok(coarser(S, mast, [0.4]).every(({ geo }) => { geo.computeBoundingBox(); const s = geo.boundingBox.getSize(new THREE.Vector3()); return s.x > 0.15 && s.y > 24; }), 'a thin mast never collapses into nothing');
+assert.ok((await coarser(S, mast, [0.4])).every(({ geo }) => { geo.computeBoundingBox(); const s = geo.boundingBox.getSize(new THREE.Vector3()); return s.x > 0.15 && s.y > 24; }), 'a thin mast never collapses into nothing');
+
+// ---- what hangs on it or lies beside it stays: a thin winglet, a wheel (the simplifier alone lets go of both)
+{
+  const part = (w, h, d, x, y, z) => coloured(new THREE.BoxGeometry(w, h, d, 6, 6, 6).translate(x, y, z), 0.9, 0.9, 0.9);
+  const wheel = coloured(new THREE.CylinderGeometry(0.35, 0.35, 0.3, 24).rotateZ(Math.PI / 2).translate(0, -2.2, 0), 0.1, 0.1, 0.1);
+  const plane = mergeGeometries([part(4, 4, 30, 0, 0, 0), part(30, 0.3, 4, 0, 0, 0), part(0.12, 2.4, 1.2, 15, 1.3, 0), part(0.12, 2.4, 1.2, -15, 1.3, 0), wheel]);
+  const P = plane.attributes.position.array, every = [...Array(P.length / 3).keys()];
+  for (const opts of [{}, { shadow: true }]) {
+    const levels = await coarser(S, plane, [0.15, 0.4], opts);
+    assert.ok(levels.length && tris(levels.at(-1).geo) < tris(plane) / 4, `${levels.map((l) => tris(l.geo))} of ${tris(plane)}`);
+    for (const { error, geo } of levels) {
+      const n = geo.attributes.position.count, all = new Float32Array(P.length + n * 3);
+      all.set(P); all.set(geo.attributes.position.array, P.length);
+      assert.deepEqual(lostVertices(all, every, geo.index.array.map((i) => i + P.length / 3), error * (opts.shadow ? 1.501 : 1.001)), [], `nothing farther than allowed from the ${error} m copy`);
+    }
+  }
+  assert.deepEqual(lostVertices(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0.2, 3, 0.2, 0.2, 0.1]), [3, 4], [0, 1, 2], 0.5), [[3, 3]]);
+}
 
 // ---- the choice by error
 const L = [{ gid: 1, error: 0.05 }, { gid: 2, error: 0.15 }, { gid: 3, error: 0.4 }];
