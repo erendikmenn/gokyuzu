@@ -1,6 +1,7 @@
 // The Ayaz display team’s panoramic game cockpit. Coordinates use the same
 // +Y up and -Z forward art frame as the exterior.
 import { seat } from './seating.mjs';
+import { arch } from './arch.mjs';
 import { pilot } from './pilot.mjs';
 import { finishInterior } from './interior-finish.mjs';
 import { sideStick, pedestal, pedestalPrint, seatHandle } from './side-stick.mjs';
@@ -324,7 +325,7 @@ function throttle(a, m) {
   }
   a.rod(n, 'metal', PAL.steel, p, [-.40, .90, -4.10], .009, { sides: m.sides });
   a.ring(n, 'metal', PAL.copper, [-.40, .898, -4.10], Y, .013, .0025, { sides: m.sides, rings: 4 });
-  a.box(n, 'soft', PAL.trim, [-.405, .925, -4.10], [.05, .055, .09], { radius: .016, segments: m.seg });
+  a.box(n, 'soft', PAL.trim, [-.405, .925, -4.10], [.060, .056, .092], { radius: .016, segments: m.seg });
   a.ellipsoid(n, 'glow', PAL.glow, [-.40, .953, -4.08], [.007, .003, .007], { sides: 10, rings: 5 });
 }
 
@@ -411,6 +412,26 @@ function fittings(a, m) {
     [-.388,.951,-4.134+j*.009],.0029,{sides:6});
 }
 
+/** Boxes with round edges: where hands and boots rub, the paint of the edges is worn a shade lighter, unevenly. */
+function wornEdges(a) {
+  const { box } = a, n = new THREE.Vector3(), turn = new THREE.Quaternion(), euler = new THREE.Euler(), bare = new THREE.Color('#8b969c');
+  a.box = (node, mat, tint, center, size, opts = {}) => {
+    const group = (node ?? a.root).groups.get(mat), from = group?.p.length ?? 0;
+    box.call(a, node, mat, tint, center, size, opts);
+    if (!(opts.radius > 0) || (mat !== 'shell' && mat !== 'soft') || typeof tint !== 'string') return;
+    const { p, n: normals, c } = (node ?? a.root).groups.get(mat);
+    if (opts.quaternion) turn.copy(opts.quaternion); else turn.setFromEuler(euler.set(...(opts.rotation || [0, 0, 0])));
+    turn.invert();
+    for (let i = from; i < p.length; i += 3) {
+      const flat = Math.max(...n.fromArray(normals, i).applyQuaternion(turn).toArray().map(Math.abs));
+      const rub = .5 + .5 * Math.sin(p[i] * 91 + p[i + 2] * 57) * Math.sin(p[i + 1] * 73 - p[i + 2] * 113);
+      const k = Math.max(0, Math.min(1, (.97 - flat) / .2)) * (.10 + .26 * rub);
+      for (const [j, v] of bare.toArray().entries()) c[i + j] += (v - c[i + j]) * k;
+    }
+  };
+  return () => { delete a.box; };
+}
+
 export async function buildSoloDeck(a) {
   const m = { sides: 16, seg: 2, nu: 28, nv: 10 };
   a.paint('shell', { rough: .92, metal: .05, double: true });
@@ -419,6 +440,7 @@ export async function buildSoloDeck(a) {
   a.paint('glow', { rough: .5, metal: 0, emissive: PAL.cyan });
   a.paint('screen', { rough: .18, metal: 0 });
   a.paint('atlas', { rough: .86, metal: .04, texture: await atlas() });
+  const done = wornEdges(a);
   hood(a, m); bezel(a, m); lowerDash(a, m);
   const wide = screen(a);
   for (const s of [-1, 1]) { cheek(a, m, s); wall(a, m, s); sideConsole(a, m, s); alcove(a, m, s); }
@@ -434,7 +456,9 @@ export async function buildSoloDeck(a) {
     label: (points, region) => label(a, points, region), knob: (p, n) => knob(a, p, n, m),
     REG, knee: CON.x0, floorY: FLOOR,
   });
-  pilot(a, (airframe, points) => label(airframe, points, REG.patch));
+  done();
+  arch(a, (node, points, region) => a.quad(node, 'atlas', PAL.white, points, { uv: uvOf(region), reverse: true }), REG);
+  await pilot(a, (airframe, points) => label(airframe, points, REG.patch));
   await finishInterior(a);
   return a;
 }
