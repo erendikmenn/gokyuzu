@@ -90,7 +90,7 @@ if (args[0] === 'wrong') {
   say('rolls before the bell: told to wait', r.says.some((x) => /Alarm çalmadan/.test(x)), r.says.join(' | '));
   // rocks from behind: not seen
   r = await flyMission('tr-kim', { world: W, secs: 200, pilot: (() => { const p = base(); let hold = 0; return (f, inp, rt, t) => { const c = rt.systems.air.find('kim'); if (rt.objective.def.type !== 'air-rock' || hold > 25) return p(f, inp, rt, t); hold += 1 / 60; const v = Math.hypot(c.vel.x, c.vel.z), fx = c.vel.x / v, fz = c.vel.z / v; to(f, inp, { x: c.pos.x - fx * 260 + fz * 60, y: c.pos.y, z: c.pos.z - fz * 260 - fx * 60 }, c.vel, { turn: c.acc }); seen.push(rt.objective.progress); }; })() });
-  say('behind it they do not see him: told to go ahead', seen.some((x) => /Öne geç: seni görmüyorlar/.test(x)) && r.result.ok, brief(r));
+  say('behind it they do not see him: told to go ahead', seen.some((x) => /Öne geç: görmüyorlar/.test(x)) && r.result.ok, brief(r));
   // how they answer: late, and as gently as their aircraft allows
   for (const [id, who, lo, hi, g] of [['tr-telsiz', 'yolcu', 8, 16, 1.4], ['tr-kim', 'kim', 13, 24, 1.8], ['tr-gece-alarm', 'karanlik', 11, 24, 1.8]]) {
     const p = base(); let asked = -1, first = -1, max = 0, load = 0, lit = 0, dark = 0, follow = 0;

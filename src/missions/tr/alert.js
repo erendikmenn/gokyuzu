@@ -61,7 +61,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-telsiz', title: 'Telsizi susan yolcu uçağı', aircraft: 'f16', livery: 'gri', minutes: 5, level: 2, teaches: 'Yolcu uçağına yol göstermek',
-    brief: 'Bir yolcu uçağının telsizi bozuldu. Soluna geç ama 300 m\'den fazla yaklaşma: içeride yolcular var. Kanat salla, cevap verince önüne geç ve onu Çorlu\'ya götür. Pistin üstünden takımların açık geç: "buraya in" demektir.',
+    brief: 'Bir yolcu uçağının telsizi bozuldu. Soluna geç ama 300 m\'den fazla yaklaşma: içeride yolcular var. Kanat salla, cevap verince önüne geç ve onu 250 kt ile Çorlu\'ya götür. Pistin üstünden takımların açık geç: "buraya in" demektir.',
     goal: 'Yolcu uçağını Çorlu\'ya getir.',
     params: { off: 24, gap: 3000, side: 1200, dist: 33000 },
     build: (p) => {
@@ -72,8 +72,8 @@ export const MISSIONS = [
         objectives: [
           { type: 'air-place', id: 'yolcu', ...WIDE, t: 5, near: 300, label: 'Soluna geç: 300 m açık dur' },
           rock('yolcu', true),
-          { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Yavaşça öne geç, Çorlu\'ya götür (250 kt)' },
-          { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Takımlar açık, pistin üstünden geç' },
+          { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Öne geç, Çorlu\'ya götür' },
+          { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Alçaktan pistin üstünden geç' },
         ],
         limit: 480, score: { base: 1000, par: 330, perSec: 2 }, stars: [1000, 1850, 2230],
       };
