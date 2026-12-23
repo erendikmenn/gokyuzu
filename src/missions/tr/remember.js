@@ -16,7 +16,7 @@ const KOCATEPE = at(30.46864, 38.65551), TINAZTEPE = at(30.37067, 38.68039), CIG
 const SAAT_KULESI = at(27.12870, 38.41886), VAPUR = at(36.33894, 41.29290);
 const LIGHT = 6500;                                      // kg: the UH-60 with its crew and three quarters of its fuel, no cargo
 const ALLAHUEKBER = at(42.53171, 40.56888);              // the summit, 3,111 m on the map
-const BOGAZ = { x: -228247, z: 111019 };                 // the widest open water of the strait: 3.6 km to every shore
+const BOGAZ = { x: -227287, z: 111979 }, KALP = 20;      // the widest open water of the strait and the way the heart stands in it: 650 m from every shore, all round
 const ring = (p, y, r = 160) => ({ x: p.x, z: p.z, y, r });
 const mid = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k });
 
@@ -53,10 +53,10 @@ const FLIGHTS = [
     goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
     params: { alt: 1100, kt: 240, dist: 3600 },
     build: (p) => {
-      const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
+      const s = from(from(BOGAZ, KALP + 180, heartLine().h / 2), KALP + 140, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
-        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
+        start: { x: s.x, z: s.z, hdg: KALP - 40 + 360, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
+        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: KALP, rings: 15, r: 130, label: 'Kalbi çiz' }],
         limit: 420, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1600, 1850],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te, 18 Mart Şehitleri Anma Günü ve zaferin 110. yılı için Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };

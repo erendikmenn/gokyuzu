@@ -124,6 +124,15 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-sarikamis', 420, clear(330, 40));
 }
 
+// the heart stands over the strait, as the pilot flies it and as the card shows it (from above and behind: 1,100 m up, 66° down)
+await part('kalp denizde', () => {
+  const o = new objectives.figure(buildMission('tr-bogaza-kalp').objectives[0], { score: {}, sys: {} }), T = world.terrain; let dry = 0;
+  for (let i = 0; i < o.pts.length; i += 8) for (const back of [0, 490]) for (let a = 0; a < 360; a += 45) {
+    const p = from({ x: o.pts[i].x + o.ax.dx * back, z: o.pts[i].z + o.ax.dz * back }, a, 550); if (!T.isWater(p.x, p.z)) dry++;
+  }
+  check('the heart lies over water, half a kilometre from every shore', dry === 0, `${dry} points on land`);
+});
+
 // the heart is steep for a first try: a pad's soft middle, a late hand, and one who never banks past 35° all bring it to an end
 await part('tr-bogaza-kalp', async () => {
   const id = 'tr-bogaza-kalp', soft = (v) => Math.sign(v) * (0.35 * Math.abs(v) + 0.65 * Math.abs(v) ** 3);   // (src/flight/input.js)
