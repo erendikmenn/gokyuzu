@@ -3,6 +3,7 @@
 // failure: it ends with a sentence and a date. A holiday's flight (the heart, Zafer Yolu, 9 Eylül, 19 Mayıs, Fethi Bey's way)
 // is scored, and its result card says what the day is (`memory`). Every date, name and number shown has two independent sources;
 // where the sources differ, the text leaves the number out.
+import { heartLine } from '../systems/show/heart.js';
 import { FT } from '../util.js';
 import { at, from, heading, distance, onFinal, end } from './geo.js';
 import { beside, PLACES } from '../systems/show/places.js';
@@ -25,15 +26,17 @@ const quietAt = (p, r = 4500) => ({ x: p.x, z: p.z, r });
 export const MISSIONS = [
   {
     id: 'tr-sehitler-abidesi', title: 'Şehitler Abidesi saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 1, teaches: 'Kanatlar düz geçiş', on: ['0318'],
-    brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtın üstünden kanatların düz, tek geçiş. Duman anıta gelirken kendiliğinden açılır.',
-    goal: 'Abide\'nin üstünden 600–1.400 ft\'te düz geç, sonra tırmanarak ayrıl.',
-    params: { dist: 12000, alt: 270, kt: 300 },
+    brief: 'Boğaz\'ın ağzındasın, Abide {dist} km önünde. 41,7 metrelik anıtı soluna al, önünden kanatların düz, tek geçiş yap. Duman anıta gelirken kendiliğinden açılır.',
+    goal: 'Abide solunda kalsın: önünden 500–1.200 ft\'te düz geç, sonra tırmanarak ayrıl.',
+    params: { dist: 12000, alt: 200, kt: 300 },
     build: (p) => {
-      const hdg = 66, s = from(ABIDE, hdg + 180, p.dist);   // (square to the monument's face: from the open sea over Morto Koyu)
+      // square to the monument's face, from the open sea over Morto Koyu; 300 m to its right: straight above it nobody
+      // sees it, and closer than this the F-16's panel hides it from the pilot in the last kilometre
+      const hdg = 66, line = from(ABIDE, hdg + 90, 300), s = from(line, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true,
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [],
         objectives: [
-          { type: 'pass', ...ABIDE, y: 75, hdg, half: 170, hmin: 600 * FT, hmax: 1400 * FT, name: 'Abide', label: 'Abide\'nin üstünden düz geç' },
+          { type: 'pass', ...line, y: p.alt, hdg, half: 150, hmin: 500 * FT, hmax: 1200 * FT, name: 'Abide', label: 'Abide\'nin önünden düz geç' },
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ABIDE), smoke: { ...ABIDE, r: 1500 } },
@@ -44,14 +47,14 @@ export const MISSIONS = [
   {
     id: 'tr-bogaza-kalp', title: 'Boğaz\'a kalp çiz', aircraft: 'nf5', livery: 'turkishstars', minutes: 3, level: 2, teaches: 'Sabit yatışla geniş dönüş',
     brief: 'Çanakkale Boğazı\'nın ağzında gökyüzü boş. Halkaları izle: duman kalbin ucunda açılır, sen dönüşleri sakin ve eşit yap. Bitince kalbini yukarıdan göreceksin.',
-    goal: 'Dumanla 5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
+    goal: 'Dumanla 6,5 km genişliğinde bir kalp çiz ve başladığın uçta bitir.',
     params: { alt: 900, kt: 275, dist: 4200 },
     build: (p) => {
-      const tip = { x: BOGAZ.x, z: BOGAZ.z + 2163 }, s = from(tip, 140, p.dist);
+      const tip = { x: BOGAZ.x, z: BOGAZ.z + heartLine().h / 2 }, s = from(tip, 140, p.dist);
       return {
         start: { x: s.x, z: s.z, hdg: 320, alt: p.alt, kt: p.kt }, systems: ['show'], manual: true,
-        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 120, label: 'Kalbi çiz' }],
-        limit: 260, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
+        objectives: [{ type: 'figure', ...BOGAZ, y: p.alt, hdg: 0, rings: 15, r: 130, label: 'Kalbi çiz' }],
+        limit: 300, score: { base: 1000, shape: 700, close: 300 }, stars: [1000, 1450, 1800],
         memory: { line: 'Türk pilotları 15 Mart 2025\'te Çanakkale Boğazı\'nın üstüne dumanla bir kalp çizdi.', date: '15 Mart 2025' },
       };
     },
@@ -60,16 +63,16 @@ export const MISSIONS = [
     id: 'tr-conkbayiri', title: 'Conkbayırı\'nda şafak', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Sakin, düz helikopter uçuşu', on: ['0425'],
     brief: 'Güneş yeni doğuyor. Şehitler Abidesi arkanda kaldı; yarımadanın üstünden kuzeye uç: solunda Ege ve Anzak Koyu, önünde Conkbayırı. Acele yok.',
     goal: 'Conkbayırı\'nın üstünden sessizce geç.',
-    params: { alt: 230, kt: 140 },
+    params: { alt: 390, kt: 135 },            // (the height one passes at: a helicopter that climbs at this speed droops its rotor and warns)
     build: (p) => {
-      const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 3600);
+      const hdg = heading(ABIDE, CONKBAYIRI), s = from(ABIDE, hdg, 5200);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 1.6, az: 74 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 8, az: 78 },
         objectives: [
-          { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 295, hmax: 560, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
+          { type: 'pass', ...CONKBAYIRI, y: 285, hdg, half: 260, hmin: 345, hmax: 600, maxRoll: 25, name: 'Conkbayırı', label: 'Conkbayırı\'nın üstünden geç' },
           { type: 'depart', climb: 400, t: 12, label: 'Sessizce uzaklaş' },
         ],
-        route: [{ ...CONKBAYIRI, alt: 340 }], routeKt: 140,
+        route: [{ ...CONKBAYIRI, alt: 390 }], routeKt: 130,
         show: { quiet: quietAt(CONKBAYIRI, 5000) },
       };
     },
@@ -77,15 +80,15 @@ export const MISSIONS = [
   },
   {
     id: 'tr-anitkabir', title: 'Anıtkabir saygı geçişi', aircraft: 'f16', livery: 'soloturk', minutes: 2, level: 2, teaches: 'Verilen hatta girmek', on: ['1029'],
-    brief: 'Etimesgut\'un üstündesin. Sağa dön, halkadan geçip Aslanlı Yol\'un hizasına gir. Anıtkabir\'in üstünden kanatların düz, yüksekten ve sakin geç.',
+    brief: 'Etimesgut\'un üstündesin. İki halkadan geçerek sağa dön, Aslanlı Yol\'un hizasına gir. Anıtkabir\'in üstünden kanatların düz, yüksekten ve sakin geç.',
     goal: 'Aslanlı Yol hizasında 3.600–4.700 ft\'te düz geç, sonra tırmanarak ayrıl.',
-    params: { dist: 7000, alt: 1240, kt: 300 },
+    params: { dist: 7000, alt: 1240, kt: 280 },
     build: (p) => {
-      const turn = from(ANITKABIR, YOL + 180, 8200), gate = from(ANITKABIR, YOL + 180, 6400), s = from(turn, 73 + 180, p.dist);   // (the ring stands on the line, after the turn: whoever flies straight to it still has 6 km to line up)
+      const turn = from(ANITKABIR, YOL + 180, 10500), begin = from(turn, 75 + 180, 2400), gate = from(ANITKABIR, YOL + 180, 7600), s = from(turn, 75 + 180, p.dist);   // (one ring where the turn begins, one on the line after it: then 7 km to line up, enough with the assisted flight)
       return {
-        start: { x: s.x, z: s.z, hdg: 73, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], manual: true, sun: { el: 9, az: 238 },
+        start: { x: s.x, z: s.z, hdg: 75, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 9, az: 238 },
         objectives: [
-          overAnitkabir({ guide: [ring(gate, p.alt, 300)] }),
+          overAnitkabir({ guide: [ring(begin, p.alt, 300), ring(gate, p.alt, 300)] }),
           { type: 'depart', climb: 450, t: 16, label: 'Tırmanarak ayrıl' },
         ],
         show: { quiet: quietAt(ANITKABIR), smoke: { ...ANITKABIR, r: 1500 } },
@@ -101,7 +104,7 @@ export const MISSIONS = [
     build: (p) => {
       const s = from(ANITKABIR, YOL + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg: YOL, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: ['siren-0905'], manual: true, sun: { el: 15, az: 125 },
+        start: { x: s.x, z: s.z, hdg: YOL, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: ['siren-0905'], sun: { el: 15, az: 125 },
         clock: 9 * 3600 + 5 * 60 - p.lead,
         objectives: [
           overAnitkabir({ due: p.lead, early: 10, label: '09.05\'te Anıtkabir\'in üstünde ol' }),
@@ -113,7 +116,7 @@ export const MISSIONS = [
     tribute: { line: 'Atatürk\'ü saygı ve özlemle anıyoruz.', date: '10 Kasım 1938, 09.05' },
   },
   {
-    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
+    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', livery: '', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
     brief: 'Dört uçaklık kolda 3 numarasın: liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
     goal: 'Kolda kal. Şehitliğin üstünde gazı aç, çek ve tırman.',
     params: { alt: 640, kt: 310 },
@@ -139,7 +142,7 @@ export const MISSIONS = [
     goal: 'Yeşilköy\'den kalk, Marmara\'nın üstünde güneydoğuya dön.',
     params: { alt: 700 },
     build: (p) => {
-      const e = end('LTBA 23'), out = from(e, 232, 6500), a = from(out, 170, 5200), b = from(a, 135, 7000), c = from(b, 125, 8000);
+      const e = end('LTBA 23'), out = from(e, 232, 5000), a = from(out, 205, 6500), b = from(a, 170, 7000), c = from(b, 138, 8000);   // (turns of 35°: the assisted flight banks no more than that)
       return {
         start: { runway: 'LTBA 23' },
         objectives: [
@@ -147,7 +150,7 @@ export const MISSIONS = [
           { type: 'gates', shape: 'ring', gates: [ring(a, p.alt, 260), ring(b, p.alt + 150, 220), ring(c, p.alt + 300, 220)], tol: 60, label: 'Güneydoğuya dön' },
         ],
         route: [out, a, b, c].map((q) => ({ x: q.x, z: q.z, alt: p.alt })),
-        limit: 300, score: { base: 700, par: 210, perSec: 8 }, stars: [700, 1350, 1650],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 225, perSec: 2 }, stars: [700, 1400, 1650],
         memory: { line: 'Yolculuk Yeşilköy\'de başladı: iki kişi, tek motorlu bir Blériot ve Kahire\'ye kadar uzanan bir yol.', date: '8 Şubat 1914' },
       };
     },
@@ -177,10 +180,10 @@ export const MISSIONS = [
       return {
         start: { x: s.x, z: s.z, hdg: 160, alt: p.alt, kt: p.kt },
         objectives: [
-          { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 150)], tol: 40, label: 'Kaleyi bul, üstünden geç' },
-          { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 200), ring(b, 1650, 200), ring(c, 1800, 200)], tol: 50, label: 'Konya yoluna dön' },
+          { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 200)], tol: 80, label: 'Kaleyi bul, üstünden geç' },
+          { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 260), ring(b, 1650, 240), ring(c, 1800, 240)], tol: 90, label: 'Konya yoluna dön' },
         ],
-        limit: 260, score: { base: 700, par: 200, perSec: 8 }, stars: [700, 1600, 2000],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 200, perSec: 2 }, stars: [700, 1500, 1850],
         memory: { line: 'Eskişehir\'den kalkan uçak aynı gün Afyon\'a, oradan da Konya\'ya vardı.', date: '10 Şubat 1914' },
       };
     },
@@ -199,7 +202,7 @@ export const MISSIONS = [
           { type: 'gates', shape: 'ring', gates: [ring(b, y + 60, 260), ring(c, y - 100, 260)], tol: 80, label: 'Sırtı geç, denize çık' },
         ],
         route: [a, b, c].map((q) => ({ x: q.x, z: q.z, alt: y })),
-        limit: 330, score: { base: 700, par: 260, perSec: 8 }, stars: [700, 1400, 1650],
+        limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 260, perSec: 2 }, stars: [700, 1400, 1560],
         memory: { line: 'Fethi ve Sadık Beyler Konya\'dan kalktı, Torosları aşıp aynı gün Tarsus\'a indi.', date: '11 Şubat 1914' },
       };
     },
@@ -234,7 +237,7 @@ export const MISSIONS = [
           { type: 'rock', ...ZAFERTEPE, y: 1200, r: 1700, n: 2, name: 'Zafertepe', label: 'Zafertepe\'yi selamla: kanat salla' },
         ],
         dist: distance(KOCATEPE, ZAFERTEPE), limit: 330,
-        score: { base: 1000, par: 260, perSec: 6, rock: 300 }, stars: [1000, 2200, 2700],
+        score: { base: 1000, gate: 100, gateAcc: 300, par: 260, perSec: 2, rock: 300 }, stars: [1000, 2300, 2850],
         show: { quiet: { ...ZAFERTEPE, r: 3500 } },
         memory: { line: 'Büyük Taarruz 26 Ağustos\'ta Kocatepe\'de başladı, 30 Ağustos\'ta Zafertepe\'den yönetilen meydan muharebesiyle kazanıldı.', date: '26–30 Ağustos 1922' },
       };
@@ -253,7 +256,7 @@ export const MISSIONS = [
           { type: 'rock', ...SAAT_KULESI, y: 30, r: 1600, n: 2, name: 'Saat Kulesi', label: 'Saat Kulesi\'ni selamla: kanat salla' },
           { type: 'land', runways: ['LTBL 35', 'LTBL 17'], target: 'LTBL 35', label: 'Çiğli\'ye in (pist 35)' },
         ],
-        route: [{ ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }],
+        route: [{ ...SAAT_KULESI, alt: 420 }, { ...t, alt: 420 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
         dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
         memory: { line: '9 Eylül 1922 sabahı Yüzbaşı Şerafettin Bey İzmir Hükümet Konağı\'na Türk bayrağını çekti.', date: '9 Eylül 1922' },
       };
@@ -272,9 +275,9 @@ export const MISSIONS = [
           { type: 'rock', ...VAPUR, y: 12, r: 1600, n: 2, name: 'Bandırma Vapuru', label: 'Bandırma Vapuru\'nu selamla: kanat salla' },
           { type: 'land', runways: ['LTFH 13', 'LTFH 31'], target: 'LTFH 13', label: 'Çarşamba\'ya in (pist 13)' },
         ],
-        route: [{ ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }],
+        route: [{ ...VAPUR, alt: 400 }, { ...t, alt: 400 }, { x: f.x, z: f.z, alt: f.y }], routeKt: p.kt,
         dist: p.dist, limit: 420, score: { base: 0, landing: 10, rock: 300 }, stars: 'landing',
-        show: { ship: { ...VAPUR, hdg: 329 }, horn: VAPUR },
+        show: { horn: VAPUR },
         memory: { line: 'Mustafa Kemal, 16 Mayıs\'ta İstanbul\'dan Bandırma Vapuru\'yla yola çıktı ve 19 Mayıs sabahı Samsun\'a vardı.', date: '19 Mayıs 1919' },
       };
     },
@@ -283,16 +286,17 @@ export const MISSIONS = [
     id: 'tr-sarikamis', title: 'Sarıkamış', aircraft: 'uh60', minutes: 4, level: 2, teaches: 'Yüksek irtifada helikopter', on: ['1222', '1225'],
     brief: 'Kars yönünden Allahuekber Dağları\'na uçuyorsun. Önündeki sırt 3.000 metreyi aşıyor; 1914\'ün son günlerinde askerler onu yürüyerek geçti.',
     goal: 'Sırtın üstünden sessizce geç.',
-    params: { dist: 13000, alt: 3150, kt: 115 },
+    params: { dist: 13000, alt: 3310, kt: 115 },
     build: (p) => {
       const hdg = heading(at(43.11461, 40.56396), ALLAHUEKBER), s = from(ALLAHUEKBER, hdg + 180, p.dist);
       return {
-        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound'], sounds: [], sun: { el: 13, az: 150 },
+        start: { x: s.x, z: s.z, hdg, alt: p.alt, kt: p.kt }, systems: ['show', 'sound', 'snow'], sounds: [], sun: { el: 13, az: 150 },
+        air: { haze: 6, snowLine: 100 }, snow: 0.15,           // (the last days of December: white from 1,050 m up, as the map lifts this line by 950 m here)
         objectives: [
           { type: 'pass', ...ALLAHUEKBER, y: 3125, hdg, half: 400, hmin: 3145, hmax: 3650, maxRoll: 25, name: 'Zirve', label: 'Sırtın üstünden geç' },
           { type: 'depart', climb: 400, t: 14, label: 'Sessizce uzaklaş' },
         ],
-        route: [{ ...ALLAHUEKBER, alt: 3300 }], routeKt: 110,
+        route: [{ ...ALLAHUEKBER, alt: 3300 }], routeKt: 100,
         show: { quiet: quietAt(ALLAHUEKBER, 6000) },
       };
     },

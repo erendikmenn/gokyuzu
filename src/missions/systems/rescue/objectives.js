@@ -13,7 +13,7 @@ const pct = (v) => `%${Math.round(v * 100)}`;
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim } : water through the snorkel, in a low hover */
 class Fill extends Objective {
-  constructor(def, env) { super({ ty: 5, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
+  constructor(def, env) { super({ ty: 5, open: true, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
   zero() { this.t = 0; this.shown = -1; }
   start() { super.start(); this.zero(); this.progress = `0 / ${litres(TANK.litres)} L`; }
   update(s) {
@@ -54,7 +54,7 @@ class Drop extends Objective {
     this.hit = R.dropped.gone; this.byHand = R.dropped.byHand; R.dropped = null;
     const left = R.fire.strength, pts = Math.round(350 * clamp(this.hit / 0.5, 0, 1)) + (this.byHand && this.hit > 0.2 ? 50 : 0);
     this.parts = [[this.byHand ? 'Atış (sen bıraktın)' : 'Atış', `ateşin ${pct(this.hit)} kadarı`, pts]];
-    if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `${pct(Math.max(0, 1 - left))} söndü`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
+    if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `${pct(Math.max(0, 1 - left))} söndü`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); R.play('job-done'); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
     if (this.def.last) { this.fail('Yangın büyüdü, ekipler devralıyor'); return; }
     this.say(this.hit > 0.12 ? `Güzel atış! Ateşin ${pct(left)} kadarı sürüyor: su al` : 'Su ateşi ıskaladı: yeniden su al');
     this.done(pts);
@@ -83,13 +83,13 @@ class Find extends Objective {
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist */
 class Hoist extends Objective {
   constructor(def, env) {
-    super({ ty: 4, ...def, type: 'hover' }, env);
+    super({ ty: 4, open: true, ...def, type: 'hover' }, env);
     this.target = { x: def.x, y: def.y + 4, z: def.z };
     this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
     this.winch = createWinch(def); this.zero();
   }
   zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; }
-  start() { super.start(); this.zero(); this.progress = 'Üstünde dur'; }
+  start() { super.start(); this.zero(); this.progress = ''; }
   update(s) {
     const c = hoverCheck(this.def, s), w = this.winch, R = this.env.sys && this.env.sys.rescue;
     if (R) R.current = this;
@@ -97,7 +97,7 @@ class Hoist extends Objective {
     if (w.state !== 'idle') this.t += s.dt;
     w.update(s.dt, c.ok, s.y + HOIST.y);
     const m = Math.max(0, Math.round(w.state === 'down' ? w.need - w.len : w.len));
-    const word = w.state === 'idle' ? 'Üstünde dur' : w.state === 'down' ? `Kurtarıcı iniyor · ${m} m` : w.state === 'work' ? 'Kurtarıcı hazırlıyor' : w.state === 'up' ? `Yukarı çekiliyor · ${m} m` : 'İçeride';
+    const word = w.state === 'idle' ? '' : w.state === 'down' ? `İniyor · ${m} m` : w.state === 'work' ? 'Hazırlıyor' : w.state === 'up' ? `Çekiliyor · ${m} m` : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
     if (w.state === 'in') {
       const avg = this.n > 0 ? this.sum / this.n : this.def.r, a = Math.round(300 * band(avg, 1.5, this.def.r)), b = Math.round(200 * band(this.t, this.def.goodT ?? 40, (this.def.goodT ?? 40) * 2.2));
@@ -113,14 +113,14 @@ class Hoist extends Objective {
 /** def: { x, y, z, r, dist, speed, load, inMsg } : land near them; they come aboard */
 class Board extends Objective {
   constructor(def, env) {
-    super({ ...def, type: 'pad' }, env);
+    super({ open: true, ...def, type: 'pad' }, env);
     this.target = { x: def.x, y: def.y + 2, z: def.z };
     this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
     this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4 });
     this.zero();
   }
-  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; }
-  start() { super.start(); this.zero(); this.progress = 'Yanlarına in'; }
+  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = false; }
+  start() { super.start(); this.zero(); this.progress = ''; }
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) { this.near = false; this.say(`${Math.round(dist)} m uzağa indin: kalk, işarete yaklaş`); return; }
@@ -133,8 +133,9 @@ class Board extends Objective {
     if (R) R.current = this;
     const down = this.near && s.onGround && s.gs < 1.5 && Math.hypot(s.x - this.def.x, s.z - this.def.z) < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
-    const word = b.state === 'wait' ? 'Yanlarına in' : b.state === 'come' ? (down ? this.def.comeText || 'Geliyorlar: yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor: yerde kal' : 'İçeride';
+    const word = b.state === 'wait' ? '' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
+    if (b.state === 'come' && !this.told) { this.told = true; this.say(`${this.def.comeText || 'Geliyorlar'}: yerde kal`); }
     if (b.state === 'in') {
       const sc = this.env.score || {}, c = this.card, pl = Math.round((sc.landing ?? 3) * c.points), pa = Math.round(200 * band(this.off, 4, this.def.r));
       if (R) R.take(this.def.people ?? 1);
@@ -150,6 +151,7 @@ const Pad = createObjective({ type: 'pad', x: 0, y: 0, z: 0, r: 1 }, {}).constru
 class Deliver extends Pad {
   constructor(def, env) { super({ ...def, type: 'pad' }, env); this.hold = { x: def.x, y: def.y, z: def.z, h: 9, engage: 45, side: true, slack: def.r * 0.3 }; }
   update(s) { const R = this.env.sys && this.env.sys.rescue; if (R) R.current = this; super.update(s); }
+  done(pts) { const R = this.env.sys && this.env.sys.rescue; if (R) R.play('job-done'); super.done(pts); }
 }
 
 export const objectives = { find: Find, fill: Fill, drop: Drop, hoist: Hoist, board: Board, deliver: Deliver };

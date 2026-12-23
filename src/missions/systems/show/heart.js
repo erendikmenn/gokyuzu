@@ -2,11 +2,11 @@
 // (no DOM, no three.js; tests/missions-tr-anma.test.mjs).
 //
 // One unbroken line, as a single aircraft can fly it: from the point below up the left side, right round the left lobe,
-// a left turn through the notch, right round the right lobe and down to where it began. The turns are ones a fighter
-// holds without effort: at 270 kt the lobes (R) take 64° of bank, the notch (Rn) 70°.
+// a left turn through the notch, right round the right lobe and down to where it began. The turns are ones an old fighter
+// holds without losing its speed: at 275 kt the lobes (R) and the notch (Rn) take 58° of bank and 1.9 g.
 import { DEG } from '../../util.js';
 
-export const HEART = { R: 980, Rn: 720, side: 40, notch: 64 };   // turn radii (m); the sides' and the notch's angle to the axis (deg)
+export const HEART = { R: 1250, Rn: 1250, side: 40, notch: 56 };   // turn radii (m); the sides' and the notch's angle to the axis (deg)
 
 /**
  * The line as points { x, y } in metres, y along the axis from the point to the notch, the middle at (0, 0), in the

@@ -21,8 +21,10 @@ export function reload() { on = null; }
 
 /** The first landing on an airfield? Written at once (with what another tab has added). */
 export function recordField(icao, s = store(), day = istanbulDay()) {
-  if (!ICAO.test(icao || '') || landedFields(s)[icao]) return false;
-  on = { ...read(s), ...on, [icao]: day };
+  if (!ICAO.test(icao || '')) return false;
+  on = { ...landedFields(s), ...read(s) };
+  if (on[icao]) return false;
+  on[icao] = day;
   try { s?.setItem(STORE, JSON.stringify({ v: 1, on })); } catch { /* blocked: this page still knows */ }
   return true;
 }

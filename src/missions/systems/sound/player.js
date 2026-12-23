@@ -6,29 +6,33 @@ import { samples, TONES } from './tones.js';
 import { hear, fade, dull, jetBeam, fanBeam } from './space.js';
 
 const lin = (d) => Math.pow(10, d / 20), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const SILENT = 4e-4, SLEEP = 1.5;
+const SILENT = 4e-4, SLEEP = 1.5, AGAIN = 6, EARLY = 1.2, BOOM = 4;      // s: a file that did not come is asked for again; a sound asked for before the page may sound waits; between two shock waves
 /** What a canopy or a cabin leaves of the world outside: dB and cut-off; open: with the canopy or the door open. */
 const WALL = { fighter: { db: -15, lp: 1500, open: -3 }, helicopter: { db: -9, lp: 2600, open: -2 }, airliner: { db: -21, lp: 900, open: -21 } };
 const REF = 42, FALL = 0.72;      // (as the player's own aircraft from outside: src/audio/index.js)
 
 /** @param {{ audio: object, category?: string, phone?: boolean }} o  audio: src/audio/index.js createAudioSystem() */
 export function createPlayer({ audio, category = 'fighter', phone = false }) {
-  const bank = new Map();                    // file or 'tone:x' → { buf, start, dur } | null (cannot be had)
+  const bank = new Map();                    // file or 'tone:x' → { buf, start, dur } | null (did not come: asked for again after a while)
   const waits = new Map();                   // … → the promise of it
   const made = new Map();                    // tone → its samples, until there is a context to put them in
-  const loops = new Map(), order = [], live = [], coming = [];      // (order: the loops as a list, for the frame)
+  const loops = new Map(), order = [], live = [], coming = [], early = [], lost = new Map();      // (order: the loops as a list, for the frame; lost: when a file is asked for again)
   const LIVE = phone ? 7 : 14, FLEET = phone ? 2 : 5, wall = WALL[category] || WALL.fighter;
   const ear = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 1, ry: 0, rz: 0, seen: false };
   const h = { heard: false, far: 0, rate: 1, x: 0, y: 0, z: 0, late: 0 }, src = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   const vol = { head: 1, world: 1, jets: 1 };
   const seats = [];                          // other aircraft with a voice: { c, type, v, d (m), was: heard a moment ago … }
-  let ctx = null, bus = null, echo = null, inside = false, open = 0, hush = 0, own = 0, now = 0, volT = 0, pickT = 0;
+  let ctx = null, bus = null, echo = null, inside = false, open = 0, hush = 0, own = 0, now = 0, volT = 0, pickT = 0, clock = 0;
 
   // ------------------------------------------------------------------------------------------------ sounds in memory
   async function fetchFile(file) {
-    if (!waits.has(file)) waits.set(file, Promise.resolve(audio.buffer ? audio.buffer(file) : null).then((buf) => {
-      const l = buf && buf.__loop; bank.set(file, buf ? { buf, start: l ? l.start : 0, dur: l ? l.dur : buf.duration } : null);
-    }, () => { bank.set(file, null); }));
+    if (!waits.has(file)) {
+      const gone = () => { bank.set(file, null); waits.delete(file); lost.set(file, clock + AGAIN); };
+      waits.set(file, Promise.resolve(audio.buffer ? audio.buffer(file) : null).then((buf) => {
+        if (!buf) { gone(); return; }
+        const l = buf.__loop; bank.set(file, { buf, start: l ? l.start : 0, dur: l ? l.dur : buf.duration }); lost.delete(file);
+      }, gone));
+    }
     return waits.get(file);
   }
   function fetchTone(name) { if (!made.has(name) && TONES[name]) made.set(name, samples(name)); }
@@ -36,7 +40,8 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
   function get(part) {
     const key = part.tone ? part.toneKey ||= 'tone:' + part.tone : part.file;
     const b = bank.get(key);
-    if (b !== undefined) return b;
+    if (b) return b;
+    if (b === null) { if (!part.tone && clock >= lost.get(key)) { lost.set(key, clock + AGAIN); fetchFile(part.file); } return null; }
     if (!part.tone) { fetchFile(part.file); return undefined; }
     fetchTone(part.tone);
     const x = made.get(part.tone);
@@ -87,7 +92,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     v.out = last; last.connect(to0);
     const first = v.lp || v.g;
     for (let i = 0; i < parts.length; i++) {
-      const s = ctx.createBufferSource(), a = gain(1); s.buffer = parts[i].buf; s.connect(a); a.connect(first); v.src.push(s); v.amp.push(a);
+      const s = ctx.createBufferSource(), a = gain(1); if (parts[i]) s.buffer = parts[i].buf; s.connect(a); a.connect(first); v.src.push(s); v.amp.push(a);
     }
     return v;
   }
@@ -110,20 +115,23 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
   // ------------------------------------------------------------------------------------------------ loops
   function wake(L) {
     const parts = [];
-    for (const p of L.def.parts) { const b = get(p); if (b === undefined) return false; if (b) parts.push(b); else if (L.def.parts.length === 1) { L.lost = true; return false; } }
+    for (const p of L.def.parts) { const b = get(p); if (b === undefined) return false; parts.push(b); }
+    if (!parts.some(Boolean)) return false;
     L.v = voice(L.def, parts, bus[L.def.bus], !!L.placed);
-    L.def.parts.forEach((p, i) => { if (L.v.amp[i]) L.v.amp[i].gain.value = lin(p.db || 0); });
     parts.forEach((b, i) => {
-      const s = L.v.src[i]; s.loop = true; s.loopStart = b.start; s.loopEnd = b.start + b.dur;
+      const s = L.v.src[i]; if (!b) return;
+      L.v.amp[i].gain.value = lin(L.def.parts[i].db || 0); s.loop = true; s.loopStart = b.start; s.loopEnd = b.start + b.dur;
       s.playbackRate.value = L.rate0 = rateOf(L); s.start(0, b.start + (L.def.bus === 'head' ? 0 : ((L.seed * 7.31 + i * 0.37) % 1) * b.dur));
     });
     return true;
   }
+  /** What is left of a loop's level where the ear is. */
+  const reach = (L) => (L.placed ? fade(Math.hypot(L.x - ear.x, L.y - ear.y, L.z - ear.z), L.def.ref || 40, L.def.fall ?? 0.85) * (inside ? through(L.def) : 1) : L.def.bus === 'cabin' ? aboard(L.def) : 1);
   const rateOf = (L) => (L.def.rate ? L.def.rate(L.k) : 1) * L.rate;
   function runLoop(L, dt) {
-    if (L.lost) return;
-    if (!L.v && (L.k <= 0 || !wake(L))) return;
-    const v = L.v, def = L.def, tau = def.tau ?? 0.15, g = L.k > 0 ? levelOf(def, L.k) * L.vol : 0;
+    const def = L.def, tau = def.tau ?? 0.15, g = L.k > 0 ? levelOf(def, L.k) * L.vol : 0;
+    if (!L.v && (g * reach(L) < 2 * SILENT || !wake(L))) return;
+    const v = L.v;
     const level = L.placed ? placed(v, def, L.x, L.y, L.z, g, tau) : g * (def.bus === 'cabin' ? aboard(def) : 1);
     if (!L.placed) { to(v, 'G', v.g.gain, level, tau); if (v.lp) to(v, 'F', v.lp.frequency, inside ? def.top || 20000 : 5000, 0.1); }
     const r = rateOf(L); if (Math.abs(r - L.rate0) > 0.002) { L.rate0 = r; for (const s of v.src) s.playbackRate.setTargetAtTime(r, now, 0.12); }
@@ -166,50 +174,61 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       if (p.sec) { const a = v.amp[i].gain; a.setValueAtTime?.(0, t); a.linearRampToValueAtTime?.(lin(p.db || 0), t + 0.08); a.setValueAtTime?.(lin(p.db || 0), t + p.sec * 0.4); a.linearRampToValueAtTime?.(0, t + p.sec); }
       s.start(t, p.start, p.sec ? p.sec * r + 0.1 : p.dur); stop = Math.max(stop, t + long);
     });
-    v.until = stop + 0.1; live.push(v);
+    v.until = stop + 0.1; v.def = def; v.level = level; v.far = !!at; v.long = stop - now > 0.7;
+    if (at) { v.x = at.x; v.y = at.y; v.z = at.z; }
+    live.push(v);
+  }
+
+  /** A long one goes on while the ear moves or the view changes. */
+  function follow(v) {
+    if (!v.long || v.def.bus === 'head' || v.def.bus === 'mask') return;
+    if (v.far) placed(v, v.def, v.x, v.y, v.z, v.level, 0.1);
+    else to(v, 'G', v.g.gain, v.level * (v.def.bus === 'cabin' ? aboard(v.def) : 1), 0.1);
   }
 
   // ------------------------------------------------------------------------------------------------ other aircraft
   function near(c) { return Math.hypot(c.pos.x - ear.x, c.pos.y - ear.y, c.pos.z - ear.z); }
-  /** Who is worth a voice: the nearest ones within 6 km. */
+  /** Who is worth a voice: the nearest ones within 6 km whose engine runs. */
   function pick(crafts) {
-    for (let i = seats.length - 1; i >= 0; i--) if (!crafts.includes(seats[i].c)) { if (seats[i].v) fadeOut(seats[i].v); seats.splice(i, 1); }
+    for (let i = seats.length - 1; i >= 0; i--) if (!crafts.includes(seats[i].c) || !runs(seats[i].c) || near(seats[i].c) > 7000) { if (seats[i].v) fadeOut(seats[i].v); seats.splice(i, 1); }
     for (const c of crafts) seat(c, c.sound || c.type);
   }
+  const runs = (c) => c.alive !== false && c.visible !== false;
   function seat(c, type) {
-    if (!CRAFT[type]) return;
+    if (!CRAFT[type] || !runs(c)) return;
     const d = near(c), had = seats.find((s) => s.c === c);
     if (had) { had.d = d * 0.8; return; }                              // (a voice once given is not passed on for a few metres)
     if (d > 6000) return;
-    if (seats.length < FLEET) { seats.push({ c, type, v: null, d, lost: false, was: false, seen: false }); return; }
+    if (seats.length < FLEET) { seats.push({ c, type, v: null, d, was: false, seen: false, boom: -BOOM }); return; }
     let far = seats[0]; for (const s of seats) if (s.d > far.d) far = s;
-    if (far.d > d) { if (far.v) fadeOut(far.v); far.c = c; far.type = type; far.v = null; far.d = d; far.lost = far.was = far.seen = false; }
+    if (far.d > d) { if (far.v) fadeOut(far.v); far.c = c; far.type = type; far.v = null; far.d = d; far.was = far.seen = false; far.boom = -BOOM; }
   }
   /** One of those with a voice has been taken off its list. */
   const gone = (crafts) => { for (let i = 0; i < seats.length; i++) if (!crafts.includes(seats[i].c)) return true; return false; };
-  function fadeOut(v) { v.g.gain.setTargetAtTime(0, now, 0.08); v.until = now + 0.6; end(v, v.until); live.push(v); }
+  function fadeOut(v) { v.long = false; v.g.gain.setTargetAtTime(0, now, 0.08); v.until = now + 0.6; end(v, v.until); live.push(v); }
   function fly(s) {
     const c = s.c, layers = CRAFT[s.type];
-    if (s.lost) return;
     if (!s.v) {
       const parts = []; let ok = true;
       for (const l of layers) { const b = get(l); if (b === undefined) ok = false; parts.push(b); }
       if (!ok) return;
-      if (parts.some((b) => !b)) { s.lost = true; return; }
+      if (!parts.some(Boolean)) return;                                  // (a layer that did not come: the others sound)
       s.v = voice({ bus: 'jets' }, parts, bus.jets, true); s.v.rates = layers.map(() => 0); s.v.amps = layers.map(() => undefined);
-      parts.forEach((b, i) => { const n = s.v.src[i]; n.loop = true; n.loopStart = b.start; n.loopEnd = b.start + b.dur; s.v.amp[i].gain.value = 0; n.start(0, b.start + Math.random() * b.dur); });
+      parts.forEach((b, i) => { const n = s.v.src[i]; if (!b) return; n.loop = true; n.loopStart = b.start; n.loopEnd = b.start + b.dur; s.v.amp[i].gain.value = 0; n.start(0, b.start + Math.random() * b.dur); });
     }
     src.x = c.pos.x; src.y = c.pos.y; src.z = c.pos.z; src.vx = c.vel.x; src.vy = c.vel.y; src.vz = c.vel.z;
     hear(src, ear, h);
-    const v = s.v, on = h.heard && c.alive !== false && c.visible !== false, speed = Math.hypot(src.vx, src.vy, src.vz) || 1;
+    const v = s.v, on = h.heard && runs(c), speed = Math.hypot(src.vx, src.vy, src.vz) || 1;
     // (a shock wave: the first moment something faster than sound can be heard)
-    if (on && !s.was && s.seen && speed > 345 && h.far < 2500) fire(SOUNDS['jet-boom'], src, 1, 1);
+    if (on && !s.was && s.seen && speed > 345 && h.far < 2500 && now - s.boom > BOOM) { s.boom = now; fire(SOUNDS['jet-boom'], src, 1, 1); }
     s.was = on; s.seen = true;
     const cos = -(src.vx * h.x + src.vy * h.y + src.vz * h.z) / speed;
     let g = on ? fade(h.far, REF, FALL) : 0, lp = dull(h.far);
-    // (one's own cockpit is loud: what comes close is let through more than the wall would, or a pass at 80 m would be a picture without sound)
-    // (in formation it is only there, going by it is heard)
-    if (inside) { const by = clamp((420 - h.far) / 340, 0, 1), rush = clamp(Math.hypot(src.vx - ear.vx, src.vy - ear.vy, src.vz - ear.vz) / 150, 0, 1); g *= lin(wall.db + (wall.open - wall.db) * open + (2 + by * (8 + 13 * rush)) * (1 - open)); lp = Math.min(lp, outside() * (1 + by)); }
+    // (one's own aircraft is loud: what comes close is lifted, or a pass at 80 m would be a picture without sound; in formation it is only
+    // there, going by it is heard)
+    const by = clamp((420 - h.far) / 340, 0, 1), rush = clamp(Math.hypot(src.vx - ear.vx, src.vy - ear.vy, src.vz - ear.vz) / 150, 0, 1);
+    if (!inside) g *= lin(by * (8 + 5 * rush));
+    else { g *= lin(wall.db + (wall.open - wall.db) * open + (2 + by * (8 + 13 * rush)) * (1 - open)); lp = Math.min(lp, outside() * (1 + by)); }
     to(v, 'G', v.g.gain, g, on ? 0.05 : 0.02); to(v, 'F', v.lp.frequency, clamp(lp, 60, 20000), 0.06, 0.03);
     if (v.pan) to(v, 'P', v.pan.pan, clamp(h.x * ear.rx + h.y * ear.ry + h.z * ear.rz, -1, 1) * (inside ? 0.45 : 0.85), 0.05, 0.02);
     for (let i = 0; i < layers.length; i++) {
@@ -221,15 +240,17 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
 
   // ------------------------------------------------------------------------------------------------ what the others call
   const api = {
-    /** Files and tones into memory → a promise; one after the other on a phone. Never fails: what cannot be had stays silent. */
+    /** Files and tones into memory → a promise; two at a time on a phone, where one that hangs lets the next ones go. Never fails. */
     async load(files, tones = []) {
       for (const t of tones) fetchTone(t);
       if (!phone) { await Promise.all(files.map(fetchFile)); return; }
-      for (const f of files) await fetchFile(f);
+      let i = 0; const one = async () => { while (i < files.length) await Promise.race([fetchFile(files[i++]), new Promise((r) => setTimeout(r, 2500))]); };
+      await Promise.all([one(), one()]);
     },
     /** Once. at: { x, y, z } or null (aboard, in the headset). */
     shot(id, at = null, g = 1, rate = 1) {
-      const def = SOUNDS[id]; if (!def || !(g > 0) || !ready()) return;
+      const def = SOUNDS[id]; if (!def || !(g > 0)) return;
+      if (!ready()) { if (early.length < 8) early.push({ id, at: at && { x: at.x, y: at.y, z: at.z }, g, rate, t: 0 }); return; }      // ("Başla": the page is only just waking up)
       if (!at) { fire(def, null, g, rate); return; }
       const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
       if (d < 25) fire(def, at, g, rate); else if (coming.length < 24) coming.push({ def, x: at.x, y: at.y, z: at.z, g, rate, t: 0 });
@@ -237,15 +258,23 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     /** For as long as k > 0. key: one of several of the same kind. */
     loop(id, k, at = null, key = id, rate = 1, v = 1) {
       let L = loops.get(key);
-      if (!L) { if (!(k > 0) || !SOUNDS[id]) return; loops.set(key, L = { def: SOUNDS[id], k: 0, x: 0, y: 0, z: 0, placed: false, rate: 1, vol: 1, v: null, lost: false, rate0: 1, seed: loops.size + 1 }); order.push(L); }
+      if (!L) { if (!(k > 0) || !SOUNDS[id]) return; loops.set(key, L = { def: SOUNDS[id], k: 0, x: 0, y: 0, z: 0, placed: false, rate: 1, vol: 1, v: null, rate0: 1, seed: loops.size + 1 }); order.push(L); }
       L.k = k; L.rate = rate; L.vol = v;
       if (at) { if (!L.placed && L.v) { end(L.v); free(L.v); L.v = null; } L.placed = true; L.x = at.x; L.y = at.y; L.z = at.z; }
     },
+    /** Has this loop a place already? */
+    placed: (key) => !!(loops.get(key) && loops.get(key).placed),
     /** 0 .. 1: near a monument. The headset and the mask fall silent; aircraft, wind and what the place itself sounds like stay. */
     quiet(k) { hush = k; },
     /** Every frame. cam: the camera; f: the player's flight; view 'cockpit' or not; crafts: a list of { pos, vel, type, alive … } or nothing */
     frame(dt, cam, f, cockpit, crafts) {
-      if (!ready()) return;
+      clock += dt; const was = now;
+      if (!ready()) {                                                    // (muted, or not yet allowed: what would have sounded meanwhile is over)
+        for (let i = coming.length - 1; i >= 0; i--) { const s = coming[i]; s.t += dt; if (s.t * 343 >= Math.hypot(s.x - ear.x, s.y - ear.y, s.z - ear.z)) coming.splice(i, 1); }
+        for (let i = early.length - 1; i >= 0; i--) if ((early[i].t += dt) > EARLY) early.splice(i, 1);
+        return;
+      }
+      const step = dt > 0 ? dt : clamp(now - was, 0, 0.1);              // (behind the result card the world stands still, sound does not)
       volumes(dt); inside = cockpit; open = clamp(Number(f && f.canopy) || 0, 0, 1);
       const p = cam.position, m = cam.matrixWorld && cam.matrixWorld.elements, q = f && f.position;
       const ex = cockpit && q ? q.x : p.x, ey = cockpit && q ? q.y : p.y, ez = cockpit && q ? q.z : p.z;
@@ -259,25 +288,26 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       own = q ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : 0;
       to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.85), 0.1); to(bus, 'm', bus.mask.gain, inside ? vol.world * (1 - hush) : 0, 0.1);
       to(bus, 'c', bus.cabin.gain, vol.world, 0.1); to(bus, 'w', bus.world.gain, vol.world, 0.1); to(bus, 'j', bus.jets.gain, vol.jets, 0.1);
+      while (early.length) { const s = early.shift(); api.shot(s.id, s.at, s.g, s.rate); }
       for (let i = 0; i < order.length; i++) runLoop(order[i], dt);
       for (let i = coming.length - 1; i >= 0; i--) {                    // a sound on its way: the ear may fly to meet it, or outrun it
-        const s = coming[i]; s.t += dt;
+        const s = coming[i]; s.t += step;
         if (s.t * 343 >= Math.hypot(s.x - ear.x, s.y - ear.y, s.z - ear.z)) { coming.splice(i, 1); fire(s.def, s, s.g, s.rate); } else if (s.t > 40) coming.splice(i, 1);
       }
       if (crafts && ((pickT -= dt) <= 0 || gone(crafts))) { pickT = 0.25; pick(crafts); }
       for (let i = 0; i < seats.length; i++) fly(seats[i]);
-      for (let i = live.length - 1; i >= 0; i--) if (now > live[i].until) { free(live[i]); live.splice(i, 1); }
+      for (let i = live.length - 1; i >= 0; i--) if (now > live[i].until) { free(live[i]); live.splice(i, 1); } else follow(live[i]);
     },
     /** Everything off (a new start). */
     reset() {
-      coming.length = 0; hush = 0; ear.seen = false; ear.vx = ear.vy = ear.vz = 0;
+      coming.length = early.length = 0; hush = 0; ear.seen = false; ear.vx = ear.vy = ear.vz = 0;
       for (const L of order) if (L.v) { end(L.v); free(L.v); }
       loops.clear(); order.length = 0; yard(null, 0);
       for (const s of seats) if (s.v) { end(s.v); free(s.v); } seats.length = 0;
       for (const v of live) { end(v); free(v); } live.length = 0;
     },
     has: (file) => !!bank.get(file),
-    debug: () => ({ head: bus ? bus.h : null, loops: [...loops].filter(([, L]) => L.v).map(([k, L]) => [k, +(L.v.G || 0).toFixed(4)]), aircraft: seats.map((s) => [s.type, s.v ? +(s.v.G || 0).toFixed(4) : null, +(s.v?.rates[0] || 0).toFixed(3)]), live: live.length, coming: coming.length,
+    debug: () => ({ head: bus ? bus.h : null, loops: [...loops].filter(([, L]) => L.v).map(([k, L]) => [k, +(L.v.G || 0).toFixed(4)]), aircraft: seats.map((s) => [s.type, s.v ? +(s.v.G || 0).toFixed(4) : null, +(s.v?.rates[0] || 0).toFixed(3)]), live: live.length, shots: live.map((v) => +(v.G || 0).toFixed(4)), coming: coming.length,
       bytes: [...bank.values()].reduce((n, b) => n + (b ? b.buf.length * b.buf.numberOfChannels * 4 : 0), 0) }),
   };
   return api;

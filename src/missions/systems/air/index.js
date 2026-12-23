@@ -193,9 +193,10 @@ export function create(o) {
     await Promise.all(jobs);
   };
   air.reset = (st) => { air.clear(); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };
-  air.update = (dt, s) => {
+  air.update = (dt, s, phase) => {
     air.step(dt, s);
-    if (own && dt > 0) { air.watch(dt, s); if (air.tanker) air.tanker.watch(); if (gaze) gaze.update(dt, air.player); }
+    if (own && dt > 0 && phase !== 'ending') { air.watch(dt, s); if (air.tanker) air.tanker.watch(); }
+    if (gaze && dt > 0) gaze.update(dt, air.player);
     if (air.fleet) air.fleet.update(dt, air.crafts, o.camera, air.player.pos, height());
   };
   if (own) air.finish = () => { air.tone('alarm-siren', 0); air.quiet(); if (gaze) gaze.clear(); };
