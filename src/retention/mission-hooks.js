@@ -131,7 +131,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
             b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); trackEvent('chl', { st: 'back', id: mission.id }); share({ anchor: b }); });
           }
         }
-        const sl = streakLine(streak);
+        const sl = mission.memory ? '' : streakLine(streak);   // (under a sentence about the day and its dead no flame, no "yarın da uç")
         if (sl) el('div', 'gkr-line st', box, sl);
         if (weekly) {
           const w = el('div', 'gkr-line wk', box, 'Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…');
