@@ -568,6 +568,64 @@ def submarine(k, r):
     k.box(-L*.02, -1.2, L*.1, 1.2, 2.6, 8, black, PLAIN, black)
 
 
+@kind('steamer', lambda r: [(r.get('h', 12), box(-r['len']/2, -r['wide']/2, r['len']*.46, r['wide']/2)), (24, Point(r['len']*.25, 0).buffer(1.5, 4)), (23, Point(-r['len']*.17, 0).buffer(1.5, 4))])
+def steamer(k, r):
+    """Small cargo and passenger steamer of about 1880 with a straight stem: the museum ship Bandırma in Samsun. Black hull on a
+    red bottom, white forecastle, bridge house and after house with red roofs, buff masts, booms and funnel."""
+    L, B, deck = r['len'], r['wide'], 4.4
+    black, boot, buff, roof, wood = (.1, .1, .12), (.6, .15, .1), (.98, .8, .42), (.82, .24, .14), (.62, .46, .34)
+    half = [(-.5, .22), (-.46, .36), (-.36, .47), (-.1, .5), (.2, .5), (.36, .4), (.46, .2)] if k.near else [(-.5, .3), (-.34, .48), (.2, .5), (.42, .3)]
+    ring = [(L*u, -B*v) for u, v in half] + [(L*.5, 0)] + [(L*u, B*v) for u, v in half[::-1]]
+    low = [(u if u < L*.4 else u-(.4 if u < L*.5 else .6), v*.72) for u, v in ring]
+    if k.near:
+        low[0], low[-1] = (-L*.42, low[0][1]*.5), (-L*.42, low[-1][1]*.5)                         # the counter stern hangs over
+    sheer = [deck + (2.*((u/L-.1)/.4)**2 if u > L*.1 else .9*((u/L-.1)/.6)**2) for u, _ in ring]
+    mid = [(a+(c-a)*.3, b+(d-b)*.3) for (a, b), (c, d) in zip(low, ring)]
+    k.loft(low, mid, .06, 1.1, boot)
+    k.loft(mid, ring, 1.1, sheer, black, top=wood, top_style=CONCRETE)
+    bow = [(u, v) for u, v in ring if u > L*.19]
+    k.loft(bow, bow, [h-.05 for (u, _), h in zip(ring, sheer) if u > L*.19], [h+1.3 for (u, _), h in zip(ring, sheer) if u > L*.19], WHITE, top=wood, top_style=CONCRETE)
+    k.box(-L*.3, -B*.4, L*.02, B*.4, deck, deck+1.5, WHITE, PLAIN, WHITE)                         # engine casing
+    k.box(-L*.01, -B*.36, L*.15, B*.36, deck, deck+4.6, WHITE, PLAIN, WHITE)                      # bridge house
+    k.box(0, -B*.42, L*.13, B*.42, deck+4.6, deck+7.1, WHITE, PLAIN, WHITE)
+    k.box(-L*.02, -B*.46, L*.145, B*.46, deck+7.1, deck+7.35, roof, PLAIN, roof, PLAIN)
+    k.box(-L*.43, -B*.34, -L*.24, B*.34, deck+.5, deck+3.3, WHITE, PLAIN, WHITE)                  # after house
+    k.box(-L*.44, -B*.38, -L*.23, B*.38, deck+3.3, deck+3.5, roof, PLAIN, roof, PLAIN)
+    n = 10 if k.near else 5
+    k.drum(-L*.075, 0, .95, .9, deck+1.5, deck+8.4, buff, n)
+    k.drum(-L*.075, 0, .95, .95, deck+8.4, deck+9.9, DARK, n, top=(.05, .05, .05))
+    for u, top in ((L*.25, 21.5), (-L*.17, 20.5)):                                                # masts lean aft, a boom each
+        k.beam((u, 0, deck), (u-1.5, 0, deck+top), .42, buff)
+        k.beam((u-.4, 0, deck+1.6), (u-6, 0, deck+8.6), .26, buff)
+        if k.near:
+            for s in (-1, 1):
+                k.beam((u-1.2, 0, deck+top*.75), (u-1.8, s*B*.46, deck+.6), .09, DARK)
+    if not k.near:
+        return
+    k.beam((L*.25-1.4, 0, deck+20), (L*.485, 0, deck+3.3), .08, DARK)
+    k.beam((L*.25-1.4, 0, deck+20), (-L*.17-1.4, 0, deck+19), .08, DARK)
+    for s in (-1, 1):
+        k.box(0+.4, s*B*.422-.03, L*.13-.4, s*B*.422+.03, deck+5.5, deck+6.4, (.16, .2, .24), PLAIN)      # wheelhouse windows
+        for u in range(3):
+            k.box(L*(.03+.04*u), s*B*.362-.03, L*(.03+.04*u)+.5, s*B*.362+.03, deck+2.9, deck+3.4, (.16, .2, .24), PLAIN)
+        for u in range(5):
+            k.box(-L*.41+u*1.75, s*B*.342-.03, -L*.41+u*1.75+.9, s*B*.342+.03, deck+1.7, deck+2.6, (.16, .2, .24), PLAIN)
+        boat = [(-L*.14, s*B*.33), (-L*.12, s*B*.33-.8), (-L*.05, s*B*.33-.8), (-L*.03, s*B*.33), (-L*.05, s*B*.33+.8), (-L*.12, s*B*.33+.8)]
+        k.loft([(u*.6-L*.085*.4, s*B*.33+(v-s*B*.33)*.4) for u, v in boat], boat, deck+2.3, deck+3.3, WHITE, top=wood)
+    k.box(L*.13+.02, -B*.36, L*.13+.08, B*.36, deck+5.5, deck+6.4, (.16, .2, .24), PLAIN)
+    f = -L*.49                                                                                    # the ensign at the stern
+    k.beam((f, 0, deck+.8), (f-.8, 0, deck+4.6), .1, WHITE)
+    for q in ([(f-.8, 0, deck+4.5), (f-3.1, .3, deck+4.3), (f-3., .3, deck+2.8), (f-.6, 0, deck+3)],):
+        k.face(q, (.9, .06, .08), MEMBRANE)
+        k.face(q[::-1], (.9, .06, .08), MEMBRANE)
+    for s in (-.05, .05):
+        moon, inner = ([(f-1.55-e+rad*math.cos(a), .12+s, deck+3.72+rad*math.sin(a)) for a in np.linspace(0, 2*math.pi, 9)[:-1]] for rad, e in ((.42, 0), (.33, .13)))
+        for disc, c, lift in ((moon, WHITE, 1), (inner, (.9, .06, .08), 1.4)):
+            for i in range(1, 7):
+                k.facing([(u, v+s*lift, y) for u, v, y in (disc[0], disc[i], disc[i+1])], (0, s, 0), c, MEMBRANE)
+        k.facing([(f-2.15, .2+s*2, deck+3.88), (f-2.15, .2+s*2, deck+3.52), (f-2.5, .2+s*2, deck+3.7)], (0, s, 0), WHITE, MEMBRANE)
+
+
 @kind('sail', lambda r: [(r.get('h', 24), box(-r['len']/2, -r['wide']/2, r['len']/2, r['wide']/2))])
 def gulet(k, r):
     L, B, wood = r['len'], r['wide'], (.6, .36, .2)
@@ -642,7 +700,7 @@ Kit.cap_v = cap_v
 @kind('flag', lambda r: [(r['h'], Point(0, 0).buffer(1.5, 4))])
 def flag(k, r):
     h = r['h']
-    k.drum(0, 0, .5, .25, 0, h, WHITE, 6 if k.near else 4)
+    k.drum(0, 0, r.get('r', .5), r.get('r', .5)/2, 0, h, WHITE, 6 if k.near else 4)
     L, H = h*.3, h*.2
     for i in range(4):                              # a slow wave, both sides
         u0, u1 = .3+L*i/4, .3+L*(i+1)/4

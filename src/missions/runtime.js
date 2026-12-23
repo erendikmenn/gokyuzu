@@ -3,7 +3,7 @@
 // progress. Lazily imported by src/app/main.js only when a mission is started (menu "Görevler" or ?mission=<id>), so
 // free flight pays nothing for it (its own chunk in the production bundle, with the markers and the mission UI).
 //
-//   const plan = await planMission({ id, daily }, runways, map)   // → { mission, spawn, aircraft, catalog } | null (map: src/maps/index.js id)
+//   const plan = await planMission({ id, daily }, runways, map)   // → { mission, spawn, aircraft, livery?, catalog } | null (map: src/maps/index.js id)
 //   const rt = createMissionRuntime(plan, ctx)                // after the flight model exists
 //   rt.resetFlight()                                           // main.js resetFlight(): the mission's start state
 //   rt.begin()                                                 // briefing (flight held until "Başla")
@@ -36,7 +36,7 @@ export async function planMission(req, runways, map = 'sf') {
   const s = resolveStart(mission.start, runwayEnds(runways));
   const spawn = { id: `M-${mission.id}`, name: mission.title, x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, airborne: s.altitude != null, mission: true };
   const systems = await loadSystems(mission.systems);   // (other aircraft, warnings, fire …: only what this mission names)
-  return { mission, spawn, start: s, aircraft: mission.aircraft, catalog, systems };
+  return { mission, spawn, start: s, aircraft: mission.aircraft, livery: mission.livery, catalog, systems };
 }
 
 export function createMissionRuntime(plan, ctx) {
@@ -373,7 +373,8 @@ export function createMissionRuntime(plan, ctx) {
       }
       const fly = phase === 'run' && !paused;
       if (fly) { s.dt = dt; s.t += dt; }
-      for (const y of systems) if (y.update) y.update(fly ? dt : 0, s, phase);
+      // (the other aircraft fly on while the end is shown, as the player's does)
+      for (const y of systems) if (y.update) y.update(fly || (phase === 'ending' && !paused && y === env.sys.air) ? dt : 0, s, phase);
       if (fly) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }

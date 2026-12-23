@@ -8,26 +8,26 @@ import { injectCSS } from '../../../ui/styles.js';
 import { el } from '../../../ui/util.js';
 
 const CSS = `
-.gkc { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); }
-.gkc-box { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; will-change: transform; color: #ffa24a; }
-.gkc-box.on { display: block; } .gkc-box.in { color: #5cf2c8; }
-.gkc-box i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 4px;
+.gkb { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); }
+.gkb-box { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; will-change: transform; color: #ffa24a; }
+.gkb-box.on { display: block; } .gkb-box.in { color: #5cf2c8; }
+.gkb-box i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 4px;
   clip-path: polygon(0 0, 28% 0, 28% 28%, 0 28%, 0 72%, 28% 72%, 28% 100%, 0 100%, 100% 100%, 72% 100%, 72% 72%, 100% 72%, 100% 28%, 72% 28%, 72% 0, 100% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); }
-.gkc-bar { position: absolute; left: -24px; top: -34px; width: 48px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
-.gkc-box.in .gkc-bar { visibility: visible; }
-.gkc-bar b, .gkc-warn b { display: block; height: 100%; width: 100%; transform-origin: left; background: currentColor; }
-.gkc-warn { position: absolute; left: 50%; bottom: 27%; transform: translateX(-50%); display: none; padding: 7px 14px 8px; border-radius: 11px; color: #ffb4a0; font-weight: 750; font-size: 14px; white-space: nowrap; text-align: center; }
-.gkc-warn.on { display: block; } .gkc-warn u { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; text-decoration: none; }
-html.gk-touch .gkc-warn { bottom: 34%; font-size: 13px; padding: 5px 11px 6px; }
+.gkb-bar { position: absolute; left: -24px; top: -34px; width: 48px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
+.gkb-box.in .gkb-bar { visibility: visible; }
+.gkb-bar b, .gkb-warn b { display: block; height: 100%; width: 100%; transform-origin: left; background: currentColor; }
+.gkb-warn { position: absolute; left: 50%; bottom: 27%; transform: translateX(-50%); display: none; padding: 7px 14px 8px; border-radius: 11px; color: #ffb4a0; font-weight: 750; font-size: 14px; white-space: nowrap; text-align: center; }
+.gkb-warn.on { display: block; } .gkb-warn u { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; text-decoration: none; }
+html.gk-touch .gkb-warn { bottom: 34%; font-size: 13px; padding: 5px 11px 6px; }
 `;
 
 export function createSight(hud, { touch = false } = {}) {
   injectCSS('combat-sight', CSS);
-  const root = el('div', 'gkc');
+  const root = el('div', 'gkb');
   if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
-  const box = el('div', 'gkc-box', root); el('i', null, box);
-  const bar = el('b', null, el('div', 'gkc-bar', box));
-  const warn = el('div', 'gkc-warn gkq-glass', root);
+  const box = el('div', 'gkb-box', root); el('i', null, box);
+  const bar = el('b', null, el('div', 'gkb-bar', box));
+  const warn = el('div', 'gkb-warn gkq-glass', root);
   warn.setAttribute('role', 'alert');
   const text = el('span', null, warn), fill = el('b', null, el('u', null, warn));
   let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, lk = -1, shown = '', lw = -1;
