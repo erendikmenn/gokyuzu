@@ -2,6 +2,7 @@
 // The minimap and the normal zoomed chart keep their existing behavior.
 import assert from 'node:assert/strict';
 import { drawRoute } from '../src/ui/map-draw.js';
+import { createRoute } from '../src/nav/route.js';
 
 const axis = x => x;
 const noop = () => {};
@@ -15,7 +16,8 @@ function chart(points, options) {
     fillText(t, x, y) { labels.push({ t, x, y }); },
     moveTo(x, y) { vertices.push([x, y]); },
   };
-  const route = { waypoints: points, hasActive: true, active: 0, origin: { x: 5, z: 82 }, altFor: () => 304.8 };
+  const route = Object.assign(createRoute(), { waypoints: points, active: 0, fromOrigin: true, origin: { x: 5, z: 82 }, altFor: () => 304.8 });
+  assert.ok(route.hasActive);
   drawRoute(ctx, route, axis, axis, { big: true, width: 160, height: 120, ...options });
   return { labels, vertices, text: labels.map(l => l.t) };
 }
