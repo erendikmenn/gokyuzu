@@ -368,6 +368,12 @@ function nodeWorker() {
     terminate: () => w.terminate(),
   };
 }
+// Recorded on Apple silicon. V8's sin, cos and exp differ in the last bit from processor to processor (and from one Node to the next: CI's
+// 22 and 24 disagree), so elsewhere a flight has another hash. Worker = in-thread holds everywhere and is always checked.
+const RECORDED_HERE = process.platform === 'darwin' && process.arch === 'arm64';
+if (!RECORDED_HERE) console.log(`SKIP  the recorded hashes: they are of darwin arm64, this is ${process.platform} ${process.arch}`);
+const asRecorded = (hash, gold) => { if (!/^[0-9a-f]{12}$/.test(gold)) throw new Error('no recorded hash'); return !RECORDED_HERE || hash.slice(0, 12) === gold; };
+const RECORDED = RECORDED_HERE ? 'recorded' : '(not compared here) recorded';
 const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', import.meta.url).href, export: 'makeWorld', args: ['sf', 4, waterX] });
 // the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex; the fixed-wing
 // runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
@@ -435,12 +441,12 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
         after: () => host.flush(),
       });
       const key = `${id} ${air ? 'air' : 'ground'}`;
-      const ok = hThread === hWorker && hWorker.slice(0, 12) === BASE_HASHES[key];
+      const ok = hThread === hWorker && asRecorded(hWorker, BASE_HASHES[key]);
       if (!ok) allOk = false;
       rowsOut.push(`${key} ${hWorker.slice(0, 12)}${ok ? '' : ` ≠ ${hThread.slice(0, 12)} / ${BASE_HASHES[key]}`}`);
     }
     const ms = performance.now() - t0;
-    check(`Worker host (${host.transport}): the ${rowsOut.length} "Assist off" runs give the in-thread and recorded hashes, byte for byte`, allOk, `${(ms / 1000).toFixed(1)} s; ${rowsOut.filter((x) => x.includes('≠')).join('; ') || rowsOut.map((x) => x.split(' ').pop()).join(' ')}`);
+    check(`Worker host (${host.transport}): the ${rowsOut.length} "Assist off" runs give the in-thread and ${RECORDED} hashes, byte for byte`, allOk, `${(ms / 1000).toFixed(1)} s; ${rowsOut.filter((x) => x.includes('≠')).join('; ') || rowsOut.map((x) => x.split(' ').pop()).join(' ')}`);
 
     // R after a gear-up takeoff. The render following the reset reply may
     // precede the next physics step, including when the game is paused.
@@ -494,9 +500,9 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
         after: () => host.flush(),
       });
       const gold = ASSIST_ON_HASHES[`${id} ${air ? 'air' : 'ground'}`];
-      if (hThread !== hWorker || evT.join() !== evW.join() || hThread.slice(0, 12) !== gold) diffs.push(`${id} ${hThread.slice(0, 12)}/${hWorker.slice(0, 12)} (JS ${gold}) ev ${evT.length}/${evW.length}`);
+      if (hThread !== hWorker || evT.join() !== evW.join() || !asRecorded(hThread, gold)) diffs.push(`${id} ${hThread.slice(0, 12)}/${hWorker.slice(0, 12)} (JS ${gold}) ev ${evT.length}/${evW.length}`);
     }
-    check('Worker host: Assist on (its events, its lever moves) flies the in-thread flight, event for event, and the JS-recorded hashes', diffs.length === 0, diffs.join('; ') || 'a320neo ground, f16 air, uh60 air');
+    check(`Worker host: Assist on (its events, its lever moves) flies the in-thread flight, event for event, and the ${RECORDED} hashes of the JS model`, diffs.length === 0, diffs.join('; ') || 'a320neo ground, f16 air, uh60 air');
 
     // events: the handler reads the model as of its emit; commands apply without a step; failInject's provisional answer
     const v = await host.create({ spec: SPECS.a320neo }, {});
@@ -721,7 +727,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     const rW = mkRoute(); v.setRoute(rW);
     await host.flush();
     const b = await fly(v, async (inp) => { host.step(1 / 60, inp); await host.flush(); }, rW);
-    check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included; the JS-recorded hash', a.hash === b.hash && a.hash.slice(0, 12) === ROUTE_HASH && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)} (JS ${ROUTE_HASH})`);
+    check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included; the ' + RECORDED + ' hash of the JS model', a.hash === b.hash && asRecorded(a.hash, ROUTE_HASH) && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)} (JS ${ROUTE_HASH})`);
     host.stop();
   }
 }

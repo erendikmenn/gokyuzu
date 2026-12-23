@@ -9,7 +9,6 @@ import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
 import { HAS_PLANFORM } from '../src/ui/art.js';
 import sound from '../src/audio/profiles/kaan.js';
-import { settle } from '../tools/assets/kaan/fit.mjs';
 import { checkContacts, glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 
 const { id, name, model, spec, createRig } = await loadAircraftDefinition('kaan');
@@ -20,6 +19,9 @@ assert.equal(name, spec.name);
 assert.equal(sound.engines, spec.engines);
 assert.ok(HAS_PLANFORM(id));
 assert.ok(Object.values(model.displays).every(type => Object.hasOwn(DISPLAY_SPECS, type)));
+
+const [body, lod, cabin] = [model.url, model.lodUrl, model.cockpitUrl].map(s => fileURLToPath(s));
+const built = [body, lod, cabin].some(f => fs.existsSync(f));
 
 const scene = new Group();
 for (const { name, position } of [...spec.contacts, { name: 'eye_pilot', position: { x: 0, y: 1.0496, z: -6.3543 } }]) {
@@ -41,16 +43,19 @@ assert.equal(rig.bounds.length, spec.length);
 assert.equal(rig.bounds.height, spec.height);
 assert.deepEqual(rig.contacts.map(c => ({ ...c, position: { ...c.position } })), spec.contacts);
 
-{
+// (the workshop has packages of its own, npm ci --prefix tools/assets: a checkout without them and without built files goes on)
+const fit = await import('../tools/assets/kaan/fit.mjs').catch(e => { if (built || !/^Cannot find package /.test(e.message)) throw e; });
+if (!fit) console.log('SKIP the fitting of the KAAN cabin: no packages in tools/assets');
+else {
   // Fitting the cabin to the canopy once squeezed the display's upper corners in: slanted, unequal symbols.
   const p = [-.2, 1.305, -7.264, .2, 1.305, -7.264, .2, 1.553, -7.264, -.2, 1.553, -7.264], was = [...p];
-  settle({ nodes: new Map([['screen_hud', { name: 'screen_hud', pivot: [0, 0, 0], groups: new Map([['projection', { p }]]) }]]) });
+  fit.settle({ nodes: new Map([['screen_hud', { name: 'screen_hud', pivot: [0, 0, 0], groups: new Map([['projection', { p }]]) }]]) });
   assert.deepEqual(p, was, 'the head-up display stays an upright rectangle');
 }
 
-const [body, lod, cabin] = [model.url, model.lodUrl, model.cockpitUrl].map(s => fileURLToPath(s));
 const json = file => glbJson(fs.readFileSync(file));
-if ([body, lod, cabin].some(f => fs.existsSync(f))) {
+if (!built) console.log('SKIP the built KAAN: no files in assets/');
+else {
   const variants = file => [file, file.replace('.glb', '.phone.glb')].filter(f => fs.existsSync(f));
   assert.deepEqual(checkContacts(spec, variants(body)), []);
   for (const [file, drawMax, triMax] of [[body, 45, 120000], [lod, 14, 25000], [cabin, 16, 180000]]) {
