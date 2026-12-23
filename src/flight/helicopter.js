@@ -392,6 +392,7 @@ export class HelicopterModel {
     this._s.Om = P.Om0; this._s.aLon = 0; this._s.aLat = 0; this._s.vi = 0; this._s.viT = 0;
     this._col = 0; this._leverMode = 'direct'; this._leverHeld = 0; this._leverPrev = null; this._leverWritten = null;
     this._leverBefore = null; this._leverRestore = 0; this._leverWritable = true; this._syncLever = false;
+    this._leverLast = null; this._leverSame = false; this._pilot.leverDelta = 0;
     this._wow = 1; this._hitTimer = 0; this._pullUpTimer = 0;
     this._stepCount = 0;
     this._leverPickupPrev = null; this._surfCG = 0;
@@ -1117,23 +1118,26 @@ export class HelicopterModel {
     if (this._leverWritten !== null) {
       delta = raw - this._leverWritten;
       if (Math.abs(delta) > 1e-9 && this._leverBefore !== null && Math.abs(raw - this._leverBefore) < 1e-9) {
-        if (++this._leverRestore >= 3) this._leverWritable = false;   // the input module does not keep written values
+        // the input module does not keep written values. (Not told by the same value written twice, in a frame without a
+        // substep (a display over 120 Hz) or with the collective at a limit: a held key gives the same lever again)
+        if (!this._leverSame && ++this._leverRestore >= 3) this._leverWritable = false;
       } else if (Math.abs(delta) <= 1e-9) this._leverRestore = 0;
     } else if (this._leverPrev !== null) delta = raw - this._leverPrev;
     this._leverPrev = raw;
+    this._leverLast = this._leverWritten;
     this._leverWritten = null;
     this._lever = raw;
-    this._pilot.leverDelta = 0;
     if (this.afcs.ap.on) {
       if (Math.abs(delta) > 0.12) {        // a big jump (preset key): the pilot takes the collective
         this.afcs.disengage(); this._syncAutopilot(); this._leverMode = 'direct';
         this._emit('autopilot', { on: false, mode: null });
-      } else this._pilot.leverDelta = delta;
+      } else this._pilot.leverDelta += delta;   // (the next substep takes it: a frame may have none)
     } else if (this._leverMode === 'pickup') {
       const prev = this._leverPickupPrev ?? raw;
       const crossed = (prev - this._leverHeld) * (raw - this._leverHeld) <= 0;
       if (crossed || Math.abs(raw - this._leverHeld) < 0.015) this._leverMode = 'direct';
     }
+    if (!this.afcs.ap.on) this._pilot.leverDelta = 0;
     this._leverPickupPrev = raw;
   }
 
@@ -1143,6 +1147,7 @@ export class HelicopterModel {
     const v = this._syncLever && !coupled ? this._leverHeld : this._col;
     try {
       this._leverBefore = this._lever;
+      this._leverSame = this._leverLast !== null && Math.abs(v - this._leverLast) < 1e-9;
       inp.throttle = v;
       this._leverWritten = inp.throttle === v ? v : null;
       if (this._leverWritten === null) this._leverWritable = false;
