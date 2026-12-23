@@ -420,6 +420,12 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const byDistance = (a, b) => d2(a) - d2(b);
   /** tiles: selected nodes with n.bslot; frustum: null = no culling (omni selection); cam: anchor (float precision). */
   const tileBox = new THREE.Box3();
+  const put = (A, i, v) => { const was = A[i]; A[i] = v; return A[i] !== was; };
+  /** The first k tiles' values go to the card with the next draw (three takes the range away once it has sent it; a range still there was never drawn). */
+  function send(attr, k) {
+    const waiting = attr.updateRanges.reduce((n, r) => Math.max(n, r.start + r.count), 0);
+    attr.clearUpdateRanges(); attr.addUpdateRange(0, Math.max(waiting, k * attr.itemSize)); attr.needsUpdate = true;
+  }
   let fills = 0;   // fill() calls (trim: a chunk emptied before the last fill is no longer drawn)
   function fill(tiles, frustum, cam) {
     fills++;
@@ -443,23 +449,23 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     for (const chunk of chunks) for (const c of chunk.sets) {
       const half = c === chunk.sets[1];
       if (c.tiles.length > 1) c.tiles.sort(byDistance);   // front to back, as three sorted the tile meshes (early z)
-      const { mesh, attrs } = c, mi = mesh.instanceMatrix.array, T = attrs.iTile.array, I = attrs.iImg.array, X = attrs.iTex.array;
-      let k = 0;
+      const { mesh, attrs } = c, M = mesh.instanceMatrix, mi = M.array, T = attrs.iTile.array, I = attrs.iImg.array, X = attrs.iTex.array;
+      let k = 0, m = false, t = false, i = false, x = false;   // (did it change? most pictures show the ground of the one before)
       for (const n of c.tiles) {
-        m4.makeTranslation(n.x0 - anchorX, n.bfold ? -n.bsink * n.bfold : 0, n.z0 - anchorZ).toArray(mi, k * 16);
-        T[k * 4] = n.size / Q; T[k * 4 + 1] = n.bskirt; T[k * 4 + 2] = n.uMorph.value; T[k * 4 + 3] = half && !n.bflat ? -n.bslot - 1 : n.bslot;   // (below 0: normals and sunlight per pixel)
-        const xf = n.bxf; I[k * 4] = xf.x; I[k * 4 + 1] = xf.y; I[k * 4 + 2] = xf.z; I[k * 4 + 3] = xf.w;
-        X[k * 3] = n.btexel; X[k * 3 + 2] = n.bfold || 0; X[k * 3 + 1] = n.bimg ? n.bimg.layer : 0;   // (read through img: trim() may move it)
+        const o = k * 16, y = n.bfold ? -n.bsink * n.bfold : 0;
+        if (mi[o + 15] !== 1) { m4.identity().toArray(mi, o); m = true; }
+        m = put(mi, o + 12, n.x0 - anchorX) || m; m = put(mi, o + 13, y) || m; m = put(mi, o + 14, n.z0 - anchorZ) || m;
+        t = put(T, k * 4, n.size / Q) || t; t = put(T, k * 4 + 1, n.bskirt) || t; t = put(T, k * 4 + 2, n.uMorph.value) || t;
+        t = put(T, k * 4 + 3, half && !n.bflat ? -n.bslot - 1 : n.bslot) || t;   // (below 0: normals and sunlight per pixel)
+        const xf = n.bxf; i = put(I, k * 4, xf.x) || i; i = put(I, k * 4 + 1, xf.y) || i; i = put(I, k * 4 + 2, xf.z) || i; i = put(I, k * 4 + 3, xf.w) || i;
+        x = put(X, k * 3, n.btexel) || x; x = put(X, k * 3 + 2, n.bfold || 0) || x; x = put(X, k * 3 + 1, n.bimg ? n.bimg.layer : 0) || x;   // (read through img: trim() may move it)
         k++;
       }
       mesh.count = k;
       mesh.visible = k > 0;
       mesh.position.set(anchorX, 0, anchorZ);
       mesh.updateMatrix();
-      if (k) {
-        mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true;
-        for (const [a, w] of [[attrs.iTile, 4], [attrs.iImg, 4], [attrs.iTex, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
-      }
+      if (m) send(M, k); if (t) send(attrs.iTile, k); if (i) send(attrs.iImg, k); if (x) send(attrs.iTex, k);
       if (mesh.parent !== parent) parent.add(mesh);
     }
   }

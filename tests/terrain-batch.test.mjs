@@ -175,6 +175,30 @@ b.dispose();
     check('a tile is lowered as far as it has folded', !!mesh && [0, 0, -0.1, -0.2, 0].every((v, k) => Math.abs(y.get(k * 100) - v) < 1e-6), JSON.stringify([...y]));
     one.dispose();
   }
+  {
+    // only what changed is sent: a stand-in for the card takes the ranges three would send, and must hold every drawn tile's values, whatever came, went, moved or was not drawn in between
+    const parent = new THREE.Group(), some = createTerrainBatch({ renderer, perim: ring, index, maxTiles: 40, maxLayers: () => 20, aniso: () => 4, parent, makeMaterial: () => new THREE.MeshBasicMaterial() });
+    const card = new Map(), of = (m) => [m.instanceMatrix, m.geometry.attributes.iTile, m.geometry.attributes.iImg, m.geometry.attributes.iTex]; let sent = 0, wrong = 0, drawn = 0;
+    const draw = () => { for (const m of parent.children) if (m.visible && m.count) for (const a of of(m)) {
+      let c = card.get(a); if (!c) { card.set(a, c = { v: a.version, data: a.array.slice() }); sent++; }   // (a new buffer: all of it, the ranges stay)
+      else if (c.v !== a.version) { for (const r of a.updateRanges) c.data.set(a.array.subarray(r.start, r.start + r.count), r.start); a.clearUpdateRanges(); c.v = a.version; sent++; }
+      drawn++; for (let i = 0; i < m.count * a.itemSize; i++) if (c.data[i] !== a.array[i]) { wrong++; break; }
+    } };
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, all = Array.from({ length: 30 }, (_, k) => Object.assign(node(k, k % 3 === 0), { bsink: 1, bfold: 0 })), eye = new THREE.Vector3();
+    let shown = all.slice(0, 12);
+    for (let f = 0; f < 3000; f++) {
+      if (rnd() < 0.2) shown = all.filter(() => rnd() < 0.2 + 0.6 * (f % 7) / 6);
+      if (rnd() < 0.3) { const n = all[Math.floor(rnd() * 30)]; n.uMorph.value = rnd(); n.bfold = rnd() < 0.5 ? 0 : rnd(); }
+      if (rnd() < 0.05) eye.x += 700 * rnd();
+      some.fill(shown, null, eye); if (rnd() < 0.8) draw();
+    }
+    check('the card holds what is drawn after every fill', wrong === 0 && drawn > 10000, `${wrong} of ${drawn}`);
+    draw(); sent = 0; for (let f = 0; f < 50; f++) { some.fill(shown, null, eye); draw(); }
+    check('ground that has not changed is not sent again', sent === 0, String(sent));
+    const n = shown[0] ||= all[0]; some.fill(shown, null, eye); draw(); sent = 0; n.uMorph.value = n.uMorph.value === 0.5 ? 0.25 : 0.5; some.fill(shown, null, eye); draw();
+    check('a rising tile sends the one array it stands in', sent === 1, String(sent));
+    some.dispose();
+  }
   hb.dispose();
 }
 
