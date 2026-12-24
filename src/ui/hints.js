@@ -104,8 +104,8 @@ const FAILURE_RULES = [
       const f = c.f, gd = kt(f.vSpeeds && f.vSpeeds.greenDot);
       const apu = f.apu === 'off' && failInfo(c).apuAvail ? ` ${emKey(k)} ile APU'yu çalıştır.` : '';
       return specId(c) === 'a320neo'
-        ? `İki motor da durdu! Burnu indir, yeşil nokta hızını (≈${gd} kt) koru; RAT açıldı, alternatif kumanda.${apu} En yakın piste ya da körfeze süzül.`
-        : `İki motor da durdu! Burnu indir, ≈${gd} kt süzülme hızını koru; kumandalar ağırlaştı.${apu} En yakın piste ya da körfeze süzül.`;
+        ? `İki motor da durdu! Burnu indir, yeşil nokta hızını (≈${gd} kt) koru; RAT açıldı, alternatif kumanda.${apu} En yakın piste ya da suya süzül.`
+        : `İki motor da durdu! Burnu indir, ≈${gd} kt süzülme hızını koru; kumandalar ağırlaştı.${apu} En yakın piste ya da suya süzül.`;
     },
   },
   {
