@@ -74,13 +74,13 @@ check('terrain: 4 distinct program keys', keys.size === 4, [...keys].join(' '));
   let worst = 0; for (let t = 3; t < 7; t += 0.05) { const i = Math.floor(t), f = t - i, w = [(1 - f) ** 3 / 6, (4 - 6 * f * f + 3 * f ** 3) / 6, (1 + 3 * f + 3 * f * f - 3 * f ** 3) / 6, f ** 3 / 6]; worst = Math.max(worst, Math.abs(taps(t).reduce((v, [x, g]) => v + at(x) * g, 0) - w.reduce((v, k, n) => v + k * T[i - 1 + n], 0))); }
   check('street lights close by: a cubic B-spline', worst < 1e-9, worst.toExponential(1));
   // as much light from a street of one texel and from one of four as the card's straight blend gave (a street of one texel 0.6 to 0.2 of it without the next mip level)
-  const num = (re) => (re.exec(NIGHT_GROUND_PARS + NIGHT_GROUND_FRAG) || []).slice(1).map(Number), [gain, twice] = num(/clamp\(([\d.]+) \* \(([\d.]+) \* v - textureLod\(uNightTex, uv, 1\.0\)\.rg\), 0\.0, 1\.0\)/), [a0, a1, b0, b1, pw] = num(/mix\(smoothstep\(([\d.]+), ([\d.]+), nl\), pow\(smoothstep\(([\d.]+), ([\d.]+), nl\), vec2\(([\d.]+)\)\), sfNightNear\)/);
+  const num = (re) => (re.exec(NIGHT_GROUND_PARS + NIGHT_GROUND_FRAG) || []).slice(1).map(Number), [own, next] = num(/clamp\(([\d.]+) \* v - ([\d.]+) \* textureLod\(uNightTex, uv, 1\.0\)\.rg, 0\.0, 1\.0\)/), [a0, a1, b0, b1, pw] = num(/mix\(smoothstep\(([\d.]+), ([\d.]+), nl\), pow\(smoothstep\(([\d.]+), ([\d.]+), nl\), vec2\(([\d.]+)\)\), sfNightNear\)/);
   const step = (lo, hi, x) => { const k = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return k * k * (3 - 2 * k); }, linear = (S, x) => { const u = x - 0.5, i = Math.floor(u); return S[i] * (1 - u + i) + S[i + 1] * (u - i); };
   const light = (wide, lit) => {   // (over both places a street can have in the pairs of the next level)
     let was = 0, is = 0;
     for (const first of [10, 11]) {
       const S = Array.from({ length: 24 }, (_, k) => (k >= first && k < first + wide ? lit : 0)), H = Array.from({ length: 12 }, (_, k) => (S[2 * k] + S[2 * k + 1]) / 2);
-      for (let t = 5; t < 19; t += 0.02) { const v = taps(t).reduce((m, [x, g]) => m + linear(S, x) * g, 0), near = Math.min(1, Math.max(0, gain * (twice * v - linear(H, t / 2)))); was += step(a0, a1, linear(S, t) ** 2); is += step(b0, b1, near ** 2) ** pw; }
+      for (let t = 5; t < 19; t += 0.02) { const v = taps(t).reduce((m, [x, g]) => m + linear(S, x) * g, 0), near = Math.min(1, Math.max(0, own * v - next * linear(H, t / 2))); was += step(a0, a1, linear(S, t) ** 2); is += step(b0, b1, near ** 2) ** pw; }
     }
     return is / was;
   };
