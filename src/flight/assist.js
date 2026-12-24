@@ -650,11 +650,11 @@ class FixedWingAssist {
   }
 
   /** The track to fly at `lateral` m beside the final (turns of radius R), `along` m before the threshold: in onto it (from FAR away to a point
-   *  FAR radii before the gate, where the last 60° lead to the gate), or outbound two radii to the side a.side. */
+   *  FAR + 2 radii before the gate, from where the last 60° still reach the final before it), or outbound two radii to the side a.side. */
   _trackAt(lateral, R, along) {
     const { rw, side, gateDist } = this.app;
     if (!side && Math.abs(lateral) > FAR * R) {
-      const near = (60 * DEG) * (2 / Math.PI) * Math.atan((2 * Math.abs(lateral)) / R), way = Math.atan2(Math.abs(lateral), along - gateDist - FAR * R);
+      const near = (60 * DEG) * (2 / Math.PI) * Math.atan((2 * Math.abs(lateral)) / R), way = Math.atan2(Math.abs(lateral), along - gateDist - (FAR + 2) * R);
       return rw.course - Math.sign(lateral) * (near + Math.max(0, way - near) * Math.min(1, (Math.abs(lateral) / R - FAR) / 2));
     }
     return !side ? rw.course - (60 * DEG) * (2 / Math.PI) * Math.atan((2 * lateral) / R)

@@ -168,7 +168,7 @@ fn top_at(w: W, x: f64, z: f64) -> f64 {
 /// `_trackAt(lateral, R, along)`: the track to fly beside the final: in onto it (from FAR away to a point before the gate), or outbound two radii to the side a.side.
 fn track_at(a: &FwApp, lateral: f64, r: f64, along: f64) -> f64 {
     if !truthy(a.side) && m::abs(lateral) > FAR * r {
-        let near = (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * m::abs(lateral)) / r); let way = m::atan2(m::abs(lateral), along - a.gate_dist - FAR * r);
+        let near = (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * m::abs(lateral)) / r); let way = m::atan2(m::abs(lateral), along - a.gate_dist - (FAR + 2.0) * r);
         return a.rw.course - m::sign(lateral) * (near + m::max2(0.0, way - near) * m::min2(1.0, (m::abs(lateral) / r - FAR) / 2.0));
     }
     if !truthy(a.side) { a.rw.course - (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * lateral) / r) }

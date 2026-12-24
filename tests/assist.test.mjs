@@ -570,6 +570,22 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     }
     check('"İnişe geç" pressed 110 km away, from six sides (A320, to a mission\'s own field too, F-16): the course does not swing on the way there, the gear and the flaps stay in', !bad.length, bad.join('; '));
   }
+  // … and from there onto the final before the gate, no turn away and round again (the aiming point too near, it was joined 3 km out and left)
+  {
+    const rw = endOf('sf', 'KOAK 30'), world = makeWorld('sf', rw.elevation), bad = [];
+    for (const id of ['b737', 'f16']) for (const al of [-4000, 15000]) {
+      const f = model(id), D = 80000, dt = 1 / 30, st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
+      f.reset({ x: rw.x - rw.dz * D - rw.dx * al, z: rw.z + rw.dx * D - rw.dz * al, heading: Math.atan2(-rw.dx, rw.dz) + Math.PI / 2, altitude: 1500, speed: 140 }, world, { approach: false, gearDown: false, flapIndex: 0 });
+      f.setAssist(true); f.step(dt, st, world); f.assist.requestApproach(world, ['KOAK 30']);
+      let t = 0, out = 0, was = '', join = 0;
+      for (; t < 1500 && !f.crashed && !f.onGround; t += dt) {
+        if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+        f.step(dt, st, world); const a = f.assist.app; if (a && a.stage !== was) { if (a.stage === 'out' && was) out++; if (a.stage === 'final') join ||= a.along; was = a.stage; }
+      }
+      if (f.crashed || !f.onGround || out || !join) bad.push(`${id} ${al}: ${out} turns away, final at ${(join / 1000).toFixed(1)} km, ${(t / 60).toFixed(1)} min${f.crashed ? ', ' + f.crashReason : ''}`);
+    }
+    check('"İnişe geç" pressed 80 km beside the runway: onto the final once and down', !bad.length, bad.join('; '));
+  }
   // take-off power and the nose pulled up on the final ("tam güç, burun yukarı"), or the gear raised: a go-around. The approach ends (it went on down
   // the glide path at full power, onto the runway, and lowered the gear again), it climbs, the gear stays up. The lever alone lands on: beginners
   // who find the approach slow tap it up to its end (the novices of part 4 do)
