@@ -154,7 +154,8 @@ try { if (params.get('cardtime') !== '0' && !switchedOff('cardtime', detectDevic
 const card = createCardTime(cardTimer);
 renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
 const canvasSize = beforeDrawing((v) => { renderer.setPixelRatio(v); card.forget(); });   // (never after a frame was drawn: the player saw an empty one)
-const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set,
+const restSizes = params.get('rest') !== '0' && !switchedOff('rest', detectDevice());
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set, rest: restSizes,
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
   onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; liveQuality.show(quality); pacer.retry(performance.now()); } },
   onFits: (first) => pacer.retry(performance.now(), 0, first) });
@@ -1664,7 +1665,7 @@ function frame(ts) {
       const cpu = performance.now() - t0 + deckMs;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;
       if (cpu > 50) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
-      if (fpsAcc >= 1) {
+      if (fpsAcc >= resolution.window) {   // (a second; half of one right after a rise)
         const fps = fpsFrames / fpsAcc;
         window.__fps = fps;
         // target: the flight cap, 60 without one (never fewer pixels for more than 60 fps on a 120 Hz screen; the refresh
@@ -1672,7 +1673,7 @@ function frame(ts) {
         // display's own rate where the card has room to spare, frame-pacing.js)
         const cap = pacer.cap(ts);
         if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
-          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30 });
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, cardMs: card.known ? card.ms : null, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30, place: cameraRig.view + (state.flight.agl < 300 ? 0 : state.flight.agl < 1200 ? 1 : 2) });
           state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
         }
         fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false;

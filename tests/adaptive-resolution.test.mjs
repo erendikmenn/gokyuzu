@@ -22,7 +22,7 @@ function fly({ cls = 'integrated', max = 1, min = Math.max(0.6, max * 0.6), fixe
       next = Math.max(vs, quantised ? Math.ceil(g / vs - 0.02) * vs : g);
       pacer.drawn(t, 'flight', t > 8000);
       acc += Math.min(sim, 0.1); sim = 0; frames++;
-      if (acc >= 1) {
+      if (acc >= (res.window ?? 1)) {
         const cap = pacer.cap(t);
         res.step({ fps: frames / acc, span: acc, cpuMs: cpu, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: t < 6000, locked: pacer.stats.locked30 });
         bySec.push({ t: t / 1000, fps: frames / acc, pr: res.pixelRatio, locked: pacer.stats.locked30 });
@@ -115,6 +115,31 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
     const n = tries.length; r.a.relimit(); free = 0; for (; t < 440; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
     assert.ok(tries.length > n && tries[n][1] && tries[n][0] <= 410, JSON.stringify(tries)); assert.equal(stuck, 2, 'and the lighter scene may be asked for again'); }
   { let tries = 0; const r = make({ onFits: () => { tries++; } }); for (let i = 0; i < 20; i++) step(r.a, { fps: 30, cpuMs: 14, cardMs: 12, target: 30, locked: true }); assert.equal(tries, 0, 'the processor would not hold 60'); }
+}
+// a rise that costs frames is taken back within half a second and that size is left alone, also where the card's time is not known yet. Before: not judged at all then, and
+// tried again after 20, 60, 180 s, always the same size
+{
+  const flight = (cost, { told = true, secs = 700, place = () => 'a' } = {}) => {   // (60 as long as the frame fits, half of it from there on: a 60 Hz display)
+    let pr = 1, t = 0, known = 0, slow = 0; const ups = [], a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { if (v > pr + 0.01) ups.push([Math.round(t), +v.toFixed(2)]); pr = v; known = 0; } });
+    while (t < secs) { const span = a.window ?? 1, ms = cost(pr, t), fps = ms > 16 ? 31 : 60; a.step({ fps, span, cpuMs: 6, cardMs: told ? (known >= 2 ? ms : 0) : null, target: 60, place: place(t) }); t += span; known += span; if (t > 20 && fps < 49) slow += span; }
+    return { ups, slow, pr, a };
+  };
+  const steep = (pr) => (pr > 0.66 ? 19 : 13);   // the user's flight: 0.6 holds, 0.7 falls to 30
+  for (const told of [true, false]) {
+    const { ups, slow } = flight(steep, { told });
+    assert.ok(ups.length >= 2 && ups.length <= 4, `tried ${ups.length} times in 700 s: ${JSON.stringify(ups)}`); assert.ok(slow <= ups.length * 0.5 + 1e-9, `${slow} s at 31 fps for ${ups.length} tries`);
+    const gaps = ups.slice(1).map((u, i) => u[0] - ups[i][0]); assert.ok(gaps[0] >= 118 && gaps.every((g, i) => !i || g > gaps[i - 1] * 1.8), `each wait twice as long: ${gaps}`);
+  }
+  // another scene: the rest ends. The view changes, or the card needs a fifth less
+  { const { ups } = flight(steep, { secs: 200, place: (t) => (t > 60 ? 'b' : 'a') }); assert.ok(ups[1][0] > 60 && ups[1][0] < 90, `tried again in the other view: ${JSON.stringify(ups)}`); }
+  { const { ups, pr } = flight((p, t) => steep(p) * (t > 60 ? 0.7 : 1), { secs: 200 }); assert.ok(ups[1][0] > 60 && ups[1][0] < 90 && pr === 1, `the scene got lighter: ${JSON.stringify(ups)} ${pr}`); }
+  // a size below the one that failed is still tried, the ones above it are not
+  { const { a, ups, pr } = flight((p, t) => (p > 0.75 || (t > 40 && t < 46) ? 19 : 12), { secs: 135 }), later = ups.filter((u) => u[0] > 46);
+    assert.ok(ups[0][1] > 0.75 && later.length && later.every((u) => u[1] < 0.75) && pr > 0.65, JSON.stringify(ups)); assert.ok(a.debug.rests.length === 1 && a.debug.rests[0][0] > 0.75); a.relimit(); assert.deepEqual(a.debug.rests, [], 'a new preset starts anew'); }
+  // the processor was the reason: the size is not blamed
+  { let pr = 1; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
+    for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); assert.ok(pr > low); const up = pr; a.step({ fps: 40, span: 0.5, cpuMs: 24, cardMs: 0, target: 60 }); assert.equal(pr, up); }
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'); assert.ok(main.includes('if (fpsAcc >= resolution.window)') && /resolution\.step\(\{[^}]*place: cameraRig\.view/.test(main), 'the page hands both over');
 }
 { // a new size waits for the next drawing: a canvas that changes its size is empty
   const set = [], size = beforeDrawing((v) => set.push(v)); size.flush(); assert.deepEqual(set, []);

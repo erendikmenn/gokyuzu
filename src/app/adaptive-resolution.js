@@ -13,11 +13,13 @@
 // after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
 // (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
 // further drops in this page.
-// A rise that costs frames within RISE_FAIL_S is taken back and the next one waits three times as long: before,
-// a GPU-bound page went up and down about 30 times in 5 minutes, with a dip in the frame rate each time. One that has
-// to be given back later, within RISE_KEEP_S (the scene gets heavier and lighter along the way), doubles the wait. Full
-// resolution held for RISE_KEEP_S shortens it again. (It only grew, up to 10 minutes: after one heavy district, and after
-// every later drop however short its reason, the picture stayed soft that long; a try that fails costs a second.) While the pacer
+// A rise that costs frames is taken back within half a second (`window`: the page hands over shorter windows after a rise; on a display with 60 pictures
+// a second a frame that is a little too long costs half the rate at once), also while the card's time at the new size is not known yet: it used to
+// count as "not the card", and with the pacer's lower rate coming in between the rise was never judged at all. That size is then left alone, in this
+// flight, for REST_S, twice as long each time it fails again, and every larger one with it: before, the page climbed back to the same slow size every time.
+// The rest ends early where the scene is another one: the card needs a fifth less than right after the size was given back, or the page says that the
+// place changed (`place`: the view, how high one flies). Smaller sizes are not touched by it. One that has to be given back later, within RISE_KEEP_S (the
+// scene gets heavier and lighter along the way), rests as well and doubles the wait before the next rise. Full resolution held for RISE_KEEP_S shortens that again. While the pacer
 // holds a steady 30 because 60 failed, the pixels that would win 60 back are not spent; if 60 failed even at
 // the floor, 30 is what this page is judged against for NO60_S (no more pixels given up for a rate it cannot reach).
 // `failed`: tries at 60 on the card's word that did not hold. Something that nobody measures is the limit then (the browser's graphics process, the driver): each
@@ -27,26 +29,50 @@
 // pacer try 60 again. Windows locked at 30 say nothing about the pixels: they used to count as "the drops bought nothing",
 // which left half of the integrated GPUs' minutes at full resolution and 30 fps for good.
 export const STUCK_S = 20, DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20, RISE_HOLD_MAX_S = 180, RISE_FAIL_S = 10, RISE_KEEP_S = 120, NO60_S = 300, NEAR_S = 4;
+const JUDGE_S = 4, SHORT_S = 0.5, LOST = 0.94, LOST_SHORT = 0.85, REST_S = 120, REST_MAX_S = 600, LIGHTER = 0.8, OTHER_S = 3;   // (a short window has two or three late frames in it by chance)
 const CARD_FITS = 0.8, CARD_FULL = 0.7;   // share of the budget a frame may take on the card (the browser composites as well) / from which the card counts as the reason
 const BUDGET60 = 1000 / 60, FITS_S = 4, TRY_FAIL_S = 30, LOCKED_SLOWER = 1.25, PIXEL_SHARE = 0.35;   // a card that rests between frames takes longer for one (players: 1.13–1.38 times); what the pixels are of a frame's card time (players on low: a quarter to a half)
 
 /**
  * limits: () → { min, max } pixel ratios (they change with the preset); apply(pr): set it on the renderer; onStuck(): see above.
- * step({ fps, span, cpuMs, cardMs, target, hitch, locked }) once per judged window (cardMs: null where the browser does not tell, 0 = not
- * known yet; hitch: also the start-up seconds; locked: the pacer's 60 → 30 fallback is on).
+ * rest false: as it was until December 2026, a rise judged on whole seconds, the wait three times as long after one that failed.
+ * step({ fps, span, cpuMs, cardMs, target, hitch, locked, place }) once per judged window, `window` seconds long (cardMs: null where the browser does not
+ * tell, 0 = not known yet; hitch: also the start-up seconds; locked: the pacer's 60 → 30 fallback is on; place: any value that changes with what is seen).
  */
-export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits = null }) {
+export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits = null, rest = true }) {
   let pr = limits().max;
   let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
   let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0, rose = false, atFull = 0, nearFor = 0, fitsFor = 0, trust = 1, sinceTry = 99, held = 0, failed = 0;   // (rose: the last rise is not older than RISE_KEEP_S and still stands; atFull: s at full resolution)
+  const rests = new Map(); let rises = 0, backs = 0;   // (sizes that cost frames, in hundredths → { left, wait: s, ms: what the card needs, place, other: s in another scene })
   const set = (v) => { pr = v; apply(v); };
+  const at = (ms, to) => ms * (1 - PIXEL_SHARE + PIXEL_SHARE * (to / pr) ** 2);   // (what the card needs at another size)
+  /** `size` cost frames here: not again for a while. */
+  function leave(size, place) {
+    if (!rest) return;
+    const key = Math.round(size * 100), was = rests.get(key), wait = was ? Math.min(was.wait * 2, REST_MAX_S) : REST_S;
+    rests.set(key, { left: wait, wait, ms: 0, place, other: 0 }); backs++;
+  }
+  /** The rests run down, or end where the scene is another one. (`wait` is kept: a size that fails wherever one tries it is tried less and less.) */
+  function rested(span, cardMs, place) {
+    for (const [key, r] of rests) {
+      if (r.left <= 0) continue;
+      r.left -= span;
+      const ms = cardMs > 0 ? at(cardMs, key / 100) : 0;
+      if (!r.ms) r.ms = ms;
+      r.other = place !== r.place || (ms > 0 && ms < r.ms * LIGHTER) ? r.other + span : 0;
+      if (r.other >= OTHER_S) r.left = 0;
+    }
+  }
+  const resting = (size) => { for (const [key, r] of rests) if (r.left > 0 && size > key / 100 - 0.02) return true; return false; };
   const giveUp = () => { if (!stuck) { stuck = true; if (onStuck) onStuck(); } };
   return {
     get pixelRatio() { return pr; },
-    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck }; },
+    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, rests: [...rests].filter(([, r]) => r.left > 0).map(([key, r]) => [key / 100, Math.round(r.left)]) }; },
+    /** How long the next window should be, s: short right after a rise. */
+    get window() { return rest && rose && sinceRise < JUDGE_S ? SHORT_S : 1; },
     /** The preset changed: keep the ratio inside the new limits; what was learnt about the old one's cost is forgotten. */
-    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
-    step({ fps, span, cpuMs, cardMs = null, target, hitch = false, locked = false }) {
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    step({ fps, span, cpuMs, cardMs = null, target, hitch = false, locked = false, place }) {
       const { min, max } = limits();
       if (max === min) return;
       if (locked && !wasLocked && (pr <= min + 0.16 || dropsOff)) { if (stuck) no60 = NO60_S; else if (++locks > 1 || dropsOff || cardMs !== null) giveUp(); }
@@ -54,6 +80,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       if (locked && !wasLocked && sinceTry < TRY_FAIL_S) { sinceTry = 99; trust = Math.max(0.6, trust * 0.85); if (++failed === 2) giveUp(); }   // (60 did not fit after all: more room is asked for the next time, and see `failed`)
       if (locked) held = 0; else if ((held += span) >= 60) { held = 0; failed = 0; trust = Math.min(1, trust / 0.85); }
       wasLocked = locked;
+      rested(span, cardMs, place);
       if (hitch || !(target > 0)) { smoothFor = 0; return; }
       sinceDrop += span; sinceRise += span;
       if (sinceRise >= RISE_KEEP_S) rose = false;
@@ -75,18 +102,19 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
         }
       } else { floorSecs = 0; floorFrames = 0; }
       if (pr <= min + 1e-6 && fps < target * 0.83) { if ((stuckSecs += span) >= STUCK_S) giveUp(); } else stuckSecs = 0;
-      if (sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * 0.94 && card) {
-        hold = Math.min(hold * 3, RISE_HOLD_MAX_S);
-        smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false;
+      if (rose && sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * (span < 0.75 ? LOST_SHORT : LOST) && (cardMs > 0 || !rest ? card : cpuMs < budget * 0.75)) {
+        if (rest) leave(pr, place); else hold = Math.min(hold * 3, RISE_HOLD_MAX_S);
+        smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false; nearFor = 0;
         set(Math.max(min, prBeforeRise));
       } else if (!dropsOff && card && pr > min && (fps < target * 0.83 || nearFor > NEAR_S)) {
         if (pr >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = fps;
-        if (rose) hold = Math.min(hold * 2, RISE_HOLD_MAX_S);
+        if (rose) { hold = Math.min(hold * 2, RISE_HOLD_MAX_S); leave(pr, place); }
         set(Math.max(min, pr - (told ? Math.min(0.4, Math.max(0.1, pr * (1 - Math.sqrt(budget * CARD_FITS / cardMs)))) : 0.15)));
         nearFor = 0; smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false;
       } else if (fps > target * 0.975 && pr < max) {
         smoothFor += span;
-        if (smoothFor > 8 && sinceDrop > hold && (!locked || no60 > 0) && !(told && cardMs * (1 + 0.1 / pr) ** 2 > budget * 1.1)) { prBeforeRise = pr; set(Math.min(max, pr + 0.1)); smoothFor = 0; sinceRise = 0; riseTarget = target; rose = true; }
+        const to = Math.min(max, pr + 0.1);
+        if (smoothFor > 8 && sinceDrop > hold && (!locked || no60 > 0) && !(told && cardMs * (1 + 0.1 / pr) ** 2 > budget * 1.1) && !resting(to)) { prBeforeRise = pr; set(to); smoothFor = 0; sinceRise = 0; riseTarget = target; rose = true; rises++; }
       } else smoothFor = 0;
     },
   };
