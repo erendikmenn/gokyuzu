@@ -283,7 +283,7 @@ pub struct FwAssist {
     pub n_alpha: f64, pub retard: bool, pub power: Option<f64>,
     pub air_t: f64, pub gnd_t: f64, pub climbout: bool, pub theta0: f64,
     pub to_set: bool, pub power_set: bool, pub over_set: bool, pub pull_set: bool, pub rot_auto: bool,
-    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub cut_t: f64, pub parked: bool, pub ap_up: f64, pub pull_t: f64, pub pull_g: f64, pub pull_keep: f64, pub hands_t: f64, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
+    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub cut_t: f64, pub parked: bool, pub ap_up: f64, pub pull_t: f64, pub pull_g: f64, pub pull_keep: f64, pub hands_t: f64, pub rise: f64, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
     pub gear_cue_t: f64, pub landed_app: bool, pub manual_app: bool,
     /// engines out
     pub dead: bool, pub v_prev: f64, pub v_dot: f64, pub g_fast: f64, pub g_slow: f64, pub v_glide: f64, pub dead_t: f64, pub h_speed: f64,
@@ -316,7 +316,7 @@ impl FwAssist {
             geo: Geo::default(), phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
             g_ref: 0.0, g_t: 0.0, g_floor: f64::NEG_INFINITY, g_ceil: f64::INFINITY, rel_p: 9.0, g_slew: DEG, phi_ref: None, phi_t: 0.0,
             rel_r: 9.0, bank_max: 0.0, th_max: 0.0, n_alpha: 9.0, retard: false, power: None, air_t: 0.0, gnd_t: 0.0, climbout: false,
-            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false, cut_t: 0.0, parked: false, ap_up: 0.0, pull_t: 0.0, pull_g: 0.0, pull_keep: 0.0, hands_t: 9.0,
+            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false, cut_t: 0.0, parked: false, ap_up: 0.0, pull_t: 0.0, pull_g: 0.0, pull_keep: 0.0, hands_t: 9.0, rise: 0.0,
             last_lever: 0.0, law_t: -1.0, idle_set: false, touch_t: 0.0, gear_cue_t: 0.0, landed_app: false, manual_app: false,
             dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, sea_psi: f64::NAN, sea_t: 0.0, fit_d: 0.0, fit_s: 0.0,
             g_clean: 0.0, g_gear: 0.0, g_way: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
@@ -346,7 +346,7 @@ impl FwAssist {
         self.n_alpha = 9.0; self.retard = false; self.power = None;
         self.air_t = 0.0; self.gnd_t = 0.0; self.climbout = false; self.theta0 = 0.0;
         self.to_set = false; self.power_set = false; self.over_set = false; self.pull_set = false; self.rot_auto = false;
-        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.cut_t = 0.0; self.parked = false; self.ap_up = 0.0; self.pull_t = 0.0; self.pull_g = 0.0; self.pull_keep = 0.0; self.hands_t = 9.0; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
+        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.cut_t = 0.0; self.parked = false; self.ap_up = 0.0; self.pull_t = 0.0; self.pull_g = 0.0; self.pull_keep = 0.0; self.hands_t = 9.0; self.rise = 0.0; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
         self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0; self.sea_psi = f64::NAN; self.sea_t = 0.0;
@@ -742,12 +742,15 @@ impl FwAssist {
         }
         let _ = phi_t;
         // ---- gear down near the ground: sink rate limited (assisted flare) + thrust retard
+        // (over the runway itself the height and the sink count from its surface: assist.js)
+        let on_rw = match self.app { Some(a) => a.stage == Stage::Final && a.along < 0.0, None => agl < 60.0 && self.over_runway_area(m, w) };
         let h_flare = match self.app {
-            Some(a) if a.stage == Stage::Final && a.along < 2500.0 && !(dead && a.along < 300.0) => m::max2(0.0, m.pos.y - m.gear_height - a.rw.elevation),
+            Some(a) if !on_rw && a.stage == Stage::Final && a.along < 2500.0 && !(dead && a.along < 300.0) => m::max2(0.0, m.pos.y - m.gear_height - a.rw.elevation),
             _ => agl,
         };
         if (m.sys.gear_handle_down || dead) && h_flare < (if dead { 200.0 } else { 60.0 }) {
-            let vs_min = if dead && h_flare > 30.0 { -m::sqrt(c.sink_max * c.sink_max + 2.0 * c.pull_a * (h_flare - 30.0)) } else { -min3(c.sink_min + h_flare * 0.18, m::max2(c.sink_min, h_flare / 3.5), c.sink_max) };
+            self.rise = if on_rw { self.rise_ahead(m, w) } else { 0.0 };
+            let vs_min = self.rise + if dead && h_flare > 30.0 { -m::sqrt(c.sink_max * c.sink_max + 2.0 * c.pull_a * (h_flare - 30.0)) } else { -min3(c.sink_min + h_flare * 0.18, m::max2(c.sink_min, h_flare / 3.5), c.sink_max) };
             g_floor = m::max2(g_floor, m::asin(clamp(vs_min / v, -0.5, 0.0)));
             if h_flare < c.retard && vs < 0.0 && !self.climbout && (self.app.is_some() || self.over_runway_area(m, w)) { self.retard = true; self.power = Some(0.0); }
             if vs < vs_min - 0.5 && prot == Prot::None { prot = Prot::Sink; }
@@ -784,6 +787,12 @@ impl FwAssist {
         let g = self.geo; let vls = m.v_speeds.vls;
         g.along > m::max2(self.c.gate * 0.6, 2500.0) && m::abs(g.lateral) < 300.0 && m::abs(wrap_pi(m::atan2(m.velocity.x, -m.velocity.z) - rw.course)) < 30.0 * DEG
             && (self.fighter || m.pos.y - g.gs_alt + (m.ias * m.ias - vls * vls) / (2.0 * G0) < 60.0) && final_clear(w, rw, m::min2(g.along, 10000.0))
+    }
+
+    /// Vertical speed (m/s) of the runway's surface along the next second of the way; before its end the last one.
+    fn rise_ahead(&self, m: &FixedWing, w: W) -> f64 {
+        let (p, v) = (m.pos, m.velocity); let (x, z) = (p.x + v.x, p.z + v.z); let most = 0.03 * m::hypot2(v.x, v.z);
+        if on_runway_or(w, p.x, p.z, false) && on_runway_or(w, x, z, false) { clamp(ground_at(w, x, z) - ground_at(w, p.x, p.z), -most, most) } else { self.rise }
     }
 
     fn over_runway_area(&self, m: &FixedWing, w: W) -> bool {

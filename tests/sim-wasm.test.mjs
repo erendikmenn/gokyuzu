@@ -199,6 +199,10 @@ const SCEN = [
       5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
       2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
+  // … onto a runway that falls by 1 %: the flare counts from its surface
+  { name: 'assist approach, a falling runway', world: { ...world, isWater: () => false, getGroundHeight: (x, z) => 4 - 0.01 * Math.max(0, Math.min(rw28L.length, (x - rw28L.x) * rw28L.dx + (z - rw28L.z) * rw28L.dz)) },
+    start: (id) => onFinal(id, 6000), opts: () => ({ gearDown: true }), cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(undefined, ['KSFO 28L']) },
+    pilot: (i, inp) => { inp.throttle = 0.4; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 120 },
   // "İnişe geç" with every engine out (a fighter glides down onto a runway; an airliner keeps the rest of the help), the
   // player's hand in between; then the same with the engines back halfway
   ...[0, 1].map((back) => ({ name: back ? 'assist glide, engines back' : 'assist glide', opts: () => ({ gearDown: false }),

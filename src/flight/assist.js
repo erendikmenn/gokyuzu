@@ -215,7 +215,7 @@ class FixedWingAssist {
     this.nAlpha = 9; this.retard = false; this.power = null;
     this.airT = 0; this.gndT = 0; this.climbout = false; this.theta0 = 0;
     this.toSet = false; this.powerSet = false; this.overSet = false; this.pullSet = false; this.rotAuto = false;
-    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.cutT = 0; this.parked = false; this.apUp = 0; this.pullT = 0; this.pullG = 0; this.pullKeep = 0; this.handsT = 9; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
+    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.cutT = 0; this.parked = false; this.apUp = 0; this.pullT = 0; this.pullG = 0; this.pullKeep = 0; this.handsT = 9; this.rise = 0; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
     this.fitD = 0; this.fitS = 0; this.seaPsi = NaN; this.seaT = 0;
@@ -628,9 +628,13 @@ class FixedWingAssist {
     // (on the assisted approach's short final the height is taken above the runway, not above the terrain or the water
     // before it: no early flare over a rise, no dip at the threshold; without engines the runway's own height once over it: a long float
     // over a falling runway spends the last of the speed)
-    const hFlare = this.app && this.app.stage === 'final' && this.app.along < 2500 && !(dead && this.app.along < 300) ? Math.max(0, m._pos.y - m.gearHeight - this.app.rw.elevation) : agl;
+    // Over the runway itself both the height and the sink count from its surface: one that falls away by 0.8 % sinks at 0.6 m/s itself, all that the
+    // flare leaves (an airliner floated 1.4 km along İstanbul's 35R); one that rises is met that much harder.
+    const onRw = this.app ? this.app.stage === 'final' && this.app.along < 0 : agl < 60 && this._overRunwayArea(world);
+    const hFlare = !onRw && this.app && this.app.stage === 'final' && this.app.along < 2500 && !(dead && this.app.along < 300) ? Math.max(0, m._pos.y - m.gearHeight - this.app.rw.elevation) : agl;
     if ((sys.gearHandleDown || dead) && hFlare < (dead ? 200 : 60)) {
-      const vsMin = dead && hFlare > 30 ? -Math.sqrt(C.sinkMax * C.sinkMax + 2 * C.pullA * (hFlare - 30)) : -Math.min(C.sinkMin + hFlare * 0.18, Math.max(C.sinkMin, hFlare / 3.5), C.sinkMax);
+      this.rise = onRw ? this._riseAhead(world) : 0;
+      const vsMin = this.rise + (dead && hFlare > 30 ? -Math.sqrt(C.sinkMax * C.sinkMax + 2 * C.pullA * (hFlare - 30)) : -Math.min(C.sinkMin + hFlare * 0.18, Math.max(C.sinkMin, hFlare / 3.5), C.sinkMax));
       gFloor = Math.max(gFloor, Math.asin(clamp(vsMin / V, -0.5, 0)));
       if (hFlare < C.retard && vs < 0 && !this.climbout && (this.app || this._overRunwayArea(world))) { this.retard = true; this.power = 0; }
       if (vs < vsMin - 0.5) prot = prot || 'sink';
@@ -687,6 +691,12 @@ class FixedWingAssist {
     if (!world || p.y < A.altitude - 10) return false;
     for (let s = 0; s <= 20; s++) if (topAt(world, p.x + v.x * s, p.z + v.z * s) + 40 > A.altitude) return false;
     return true;
+  }
+
+  /** Vertical speed (m/s) of the runway's surface along the next second of the way; before its end the last one. */
+  _riseAhead(world) {
+    const { _pos: p, velocity: v } = this.m, x = p.x + v.x, z = p.z + v.z, most = 0.03 * Math.hypot(v.x, v.z);
+    return world && world.isOnRunway && world.isOnRunway(p.x, p.z) && world.isOnRunway(x, z) ? clamp(world.getGroundHeight(x, z) - world.getGroundHeight(p.x, p.z), -most, most) : this.rise;
   }
 
   _overRunwayArea(world) {

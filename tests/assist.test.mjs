@@ -1271,6 +1271,31 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('A turn of more than 100° onto the final keeps its side: at most the turns of the way itself', rs.every((r) => r.ok && r.flips <= 2), rs.map((r) => r.say).join('; '));
 }
 
+// ---- a runway that rises or falls -------------------------------------------------------------------------------------
+{
+  // the flare counted the height from the threshold and the sink from sea level: along a runway that falls by 0.8 % (İstanbul's 34, 35 and 36) 0.7 m/s was
+  // the runway's own, and an A320 floated 1.4 km; at 1.4 % it stalled onto it. With "İnişe geç" and by hand, the stick let go at 15 m
+  const land = (id, name, percent, own) => {
+    const flat = endOf('ist', name), slope = percent / 100, along = (x, z) => (x - flat.x) * flat.dx + (z - flat.z) * flat.dz;
+    const world = { ...makeWorld('ist', flat.elevation), getGroundHeight: (x, z) => flat.elevation + slope * Math.max(-flat.displaced, Math.min(flat.length - flat.displaced, along(x, z))) };
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500; let td = null, t = 0;
+    f.reset({ x: flat.x - flat.dx * d, z: flat.z - flat.dz * d, heading: flat.course, altitude: flat.elevation + (d + 300) * flat.gsTan, speed: SPECS[id].category === 'fighter' ? 85 : 75 }, world, { approach: true });
+    f.setAssist(true); f.on('touchdown', (i) => { td ??= { at: along(f.position.x, f.position.z), sink: f.groundSpeed * slope - i.verticalSpeed }; }); f.step(1 / 30, st, world); if (!own) f.assist.requestApproach(world, [name]);
+    for (; t < 250 && !f.crashed && !td; t += 1 / 30) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (own) {
+        const high = f.agl > 15, a = along(f.position.x, f.position.z), lat = (f.position.x - flat.x) * -flat.dz + (f.position.z - flat.z) * flat.dx;
+        st.pitch = high ? clamp((flat.elevation + (300 - a) * flat.gsTan - f.position.y + f.gearHeight) * 0.03 - (f.groundSpeed * flat.gsTan + f.velocity.y) * 0.15, -1, 1) : 0;
+        st.roll = clamp(-lat * 0.004, -0.5, 0.5); st.throttle = high ? clamp(0.35 + ((f.vSpeeds.vapp || 75) - f.ias) * 0.05, 0, 1) : 0;
+      }
+      f.step(1 / 30, st, world);
+    }
+    return { ok: !f.crashed && td && td.at > 200 && td.at < 914 + (percent < -1 ? 60 : 0) && td.sink < (percent > 1 ? 3 : 2), say: `${id} ${percent} %${own ? ' by hand' : ''}: ${f.crashed ? f.crashReason : td ? `${td.at.toFixed(0)} m, ${td.sink.toFixed(1)} m/s` : 'in the air'}` };
+  };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), slopes = FIXED.flatMap((id) => [-1.4, -0.8, 0, 0.8, 1.4].flatMap((p) => [land(id, 'LTFM 35R', p, false), land(id, 'LTFM 35R', p, true)]));
+  check('A runway that falls or rises by up to 1.4 %: touchdown in the first 914 m, no float and no hard one, with "İnişe geç" and by hand', slopes.every((r) => r.ok), slopes.filter((r) => !r.ok).map((r) => r.say).join('; ') || `${slopes.length} landings`);
+}
+
 // ---- mountains ahead of the autopilot ---------------------------------------------------------------------------------
 {
   // rising ground with ridges on it, flown at with nobody at the stick: the autopilot kept the height set and flew into it with the assist on, and the
