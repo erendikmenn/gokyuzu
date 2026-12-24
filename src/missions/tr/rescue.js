@@ -124,7 +124,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt`,
   },
   {
-    id: 'tr-kaza-kirim', title: 'Kaza kırım pilotunu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
+    id: 'tr-pilot-kurtarma', title: 'Atlayan pilotu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
     brief: 'Anadolu Kartalı eğitiminde bir pilot uçağından atladı; paraşütü açıldı, iyi durumda. Konya ovasında turuncu duman yaktı. Yanına in, koşup binecek. Sonra Konya\'ya dön.',
     goal: 'Pilotu bul, al, Konya\'ya götür.',
     params: { brg: 60, off: 350, windKt: 9, windFromDeg: 340 },

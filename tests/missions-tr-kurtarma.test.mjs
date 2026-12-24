@@ -15,7 +15,7 @@ if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
 const only = process.argv[2];
 let bad = 0, ran = 0;
 const check = (name, ok, detail = '') => { ran++; if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
-const DT = 1 / 60, IDS = ['tr-orman-yangini', 'tr-ege-arama', 'tr-erciyes-dagci', 'tr-kar-koyu', 'tr-kaza-kirim'];
+const DT = 1 / 60, IDS = ['tr-orman-yangini', 'tr-ege-arama', 'tr-erciyes-dagci', 'tr-kar-koyu', 'tr-pilot-kurtarma'];
 const BEGINNER = { lag: 0.35, keys: true, late: 1.7, wander: 5, think: 1.6, kt: 75, noise: 0.25 };
 const day = (i) => new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10).replace(/-/g, '');
 const world = trWorld({ fields: ['LTBS', 'LTCI', 'LTAN'] }), H = world.getGroundHeight;
@@ -150,7 +150,7 @@ function ears() {
 }
 const NOISE = {
   'tr-orman-yangini': ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'tank-drop', 'job-done'], 'tr-ege-arama': ['sea', 'whistle', 'smoke-hiss', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'],
-  'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-kaza-kirim': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
+  'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-pilot-kurtarma': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
 };
 
 // ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
