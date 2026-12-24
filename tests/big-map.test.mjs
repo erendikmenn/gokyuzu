@@ -94,13 +94,15 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
 }
 { // the altitude a route has before anybody sets one: over the ground, not over the sea (Erzurum's runway is at 1,756 m); chosen again for a new route, unless the player set it
   const no = [], say = (what, ok) => { if (!ok) no.push(what); };
-  for (const [ac, sea, high, low] of [['a320neo', 3000, 9000, 5000], ['uh60', 1000, 7000, 4000]]) {
-    const g = open(ac, MAPS[0]), { map, route, spec } = g; map.lookAt(2000, -9000, 0.05); g.frame(); let k = 0;
-    const from = (altitude, agl, onGround) => { map.setFlight({ altitude, agl, onGround, spec, position: g.f.position, velocity: g.f.velocity }, { id: ac, spec }); const at = [200 + 90 * (k++ % 6), 200], n = route.waypoints.length; clock += 2000; g.fire('pointerdown', ...at); g.fire('pointerup', ...at); say(`${ac}: a point more`, route.waypoints.length === n + 1); return Math.round(route.defaultAlt / FT); };
+  for (const [ac, sea, high, low] of [['a320neo', 3000, 9000, 6500], ['uh60', 1000, 7000, 4500]]) {
+    const g = open(ac, MAPS[0]), { map, route } = g; map.lookAt(2000, -9000, 0.05); g.frame(); let k = 0;
+    const from = (altitude, agl, onGround, id = ac) => { map.setFlight({ altitude, agl, onGround, spec: SPEC[id], position: g.f.position, velocity: g.f.velocity }, { id, spec: SPEC[id] }); const at = [200 + 90 * (k++ % 6), 200], n = route.waypoints.length; clock += 2000; g.fire('pointerdown', ...at); g.fire('pointerup', ...at); say(`${ac}: a point more`, route.waypoints.length === n + 1); return Math.round(route.defaultAlt / FT); };
     const is = (what, got, want) => say(`${ac} ${what}: ${got} ft, not ${want}`, got === want);
     is('on a runway by the sea', from(6, 2, true), sea); is('a second point keeps it', from(1758, 2, true), sea); route.clear();
+    is('taken off, the route cleared low over the sea and begun again', from(206, 200, false), sea); route.clear();
     is("on Erzurum's, the route cleared", from(1758, 2, true), high); route.clear();
     is('low over high ground', from(1060, 60, false), low); route.clear(); is('high in the air: as high as now', from(3048, 2500, false), 10000); route.clear();
+    if (ac !== 'uh60') { is('then a helicopter low over the sea: its own 500 ft', from(26, 20, false, 'uh60'), 500); route.clear(); }
     route.setDefaultAlt(2000 * FT); is("the player's own stays", from(1758, 2, true), 2000);
   }
   check('the altitude of a new route counts from the ground', !no.length, no.join(' · '));
