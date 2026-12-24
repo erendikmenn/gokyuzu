@@ -61,9 +61,9 @@ pub const FIGHTER: FwTune = FwTune {
     stop_len: 2400.0,
 };
 
-/// `GLIDE[spec.id]`: [glide, glideG, gearK] of the two aircraft that differ from their category.
-fn glide_own(id: Option<&str>) -> Option<[f64; 3]> {
-    match id { Some("nf5") => Some([1.4, 1.4, 1.7]), Some("f4") => Some([1.65, 1.55, 2.3]), _ => None }
+/// `GLIDE[spec.id]`: [glide, glideG, gearK, glideDeg] of the two aircraft that differ from their category.
+fn glide_own(id: Option<&str>) -> Option<[f64; 4]> {
+    match id { Some("nf5") => Some([1.4, 1.4, 1.7, 7.0]), Some("f4") => Some([1.65, 1.55, 2.3, 6.6]), _ => None }
 }
 
 /// An arc's angle, 0 … 2π (all but a full circle is none at all: the end of a turn).
@@ -206,7 +206,7 @@ pub struct AutoThrust { pub on: bool, pub tgt: f64, pub i: f64, pub rate: f64, p
 /// Spec numbers the layer reads (JS `??` defaults applied where the JS applies them at the read).
 #[derive(Clone, Debug)]
 struct FwAssistSpec {
-    vmo: Option<f64>, mmo: Option<f64>, vle: Option<f64>, alpha_limit: Option<f64>, landing_flap_index: Option<f64>, own: Option<[f64; 3]>,
+    vmo: Option<f64>, mmo: Option<f64>, vle: Option<f64>, alpha_limit: Option<f64>, landing_flap_index: Option<f64>, own: Option<[f64; 4]>,
     /// flapDetents[i].vfe
     vfe: alloc::vec::Vec<Option<f64>>,
 }
@@ -293,7 +293,8 @@ impl FwAssist {
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
         self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0;
-        self.g_clean = self.c.glide_deg * DEG; self.g_gear = self.g_clean * self.c.gear_k; self.g_way = 1.05 * self.g_clean; self.gear_seen = false; self.turn1 = 0.0; self.arcs = 0.0;
+        let own = self.spec.own;
+        self.g_clean = own.map_or(self.c.glide_deg, |o| o[3]) * DEG; self.g_gear = self.g_clean * own.map_or(self.c.gear_k, |o| o[2]); self.g_way = 1.05 * self.g_clean; self.gear_seen = false; self.turn1 = 0.0; self.arcs = 0.0;
         self.app = None;
         self.at.on = false;
         if !(m.wow || m.on_ground) { self.phase = if m.fcs.blend > 0.95 { Phase::Flight } else { Phase::Initial }; self.theta0 = m.ad.theta; }

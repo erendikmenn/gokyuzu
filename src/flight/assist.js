@@ -144,8 +144,8 @@ export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, 
 // it slows down for the gear; glideDeg, gearK: the angle down clean until it has been measured in the flight, and times what with the
 // gear; gearH: the gear goes down here at the latest; aimG: metres before the threshold the glide is aimed at (the round-out carries on
 // from there); pullA: m/s² of the round-out; stopLen: a shorter runway is taken only if it is much better otherwise.
-// The two aircraft that differ from their category: [glide, glideG, gearK]
-const GLIDE = { nf5: [1.4, 1.4, 1.7], f4: [1.65, 1.55, 2.3] };
+// The two aircraft that differ from their category: [glide, glideG, gearK, glideDeg]
+const GLIDE = { nf5: [1.4, 1.4, 1.7, 7.0], f4: [1.65, 1.55, 2.3, 6.6] };
 
 /** An arc's angle, 0 … 2π (all but a full circle is none at all: the end of a turn). */
 function arc(v) {
@@ -196,7 +196,8 @@ class FixedWingAssist {
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
     this.fitD = 0; this.fitS = 0;
-    this.gClean = this.C.glideDeg * DEG; this.gGear = this.gClean * this.C.gearK; this.gWay = 1.05 * this.gClean; this.gearSeen = false; this.turn1 = 0; this.arcs = 0;
+    const own = GLIDE[this.m.spec.id];   // (from the start: with a runway straight ahead the gear is planned before anything has been measured)
+    this.gClean = (own ? own[3] : this.C.glideDeg) * DEG; this.gGear = this.gClean * (own ? own[2] : this.C.gearK); this.gWay = 1.05 * this.gClean; this.gearSeen = false; this.turn1 = 0; this.arcs = 0;
     this.app = null;
     this.at.on = false;
     // a reset in the air (R on an airborne start, a crash reset, "Son yaklaşmaya git", an airborne mission retry) goes on

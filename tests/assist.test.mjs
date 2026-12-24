@@ -941,9 +941,9 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
 {
   let F = null;   // (the aircraft of the flight running)
   /** Hands off from `s` metres before the end `rw` (`side` to its right, heading off by `turn`), every engine out at 4 s, "İnişe geç" at 8 s. */
-  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700, gear = false, brake = 0 } = {}) => {
+  const glide = (id, map, rw, { s = 12000, side = 0, turn = 0, alt = 7000 * 0.3048, press = 8, out = 4, stick = null, water = null, elev = 20, until = 700, gear = false, brake = 0, speed = 250 * KT } = {}) => {
     const e = endOf(map, rw), world = makeWorld(map, elev, water), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
-    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: 250 * KT }, world, { approach: false, gearDown: gear, flapIndex: 0 });
+    f.reset({ x: e.x - e.dx * s - e.dz * side, z: e.z - e.dz * s + e.dx * side, heading: e.course + turn, altitude: alt, speed: speed || undefined }, world, { approach: false, gearDown: gear, flapIndex: 0 });
     f.setAssist(true);
     F = f;
     const r = { f, td: null, said: [], slow: 0, gearUp: true, ahead: false, swung: false };
@@ -988,6 +988,10 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Engine out, "İnişe geç" 40 and 60 s later: on a runway', late.every((r) => r.ok), say(late));
   const full = ['f16', 'f22', 'nf5', 'f4'].map((id) => at(id, 12000, 0, 0, 2130, { brake: 1 }));
   check('Engine out, full brakes after the touchdown: straight, and stops on the runway', full.every((r) => r.ok), say(full));
+  // straight in with a runway ahead at once: the gear waits for the height its own drag needs (these two's own numbers, not their category's, before anything is measured)
+  const own = [['f4', 12000, 8], ['f4', 12000, 9], ['f4', 15000, 8], ['f4', 15000, 10], ['nf5', 12000, 8.5], ['nf5', 12000, 9], ['nf5', 15000, 8.5], ['nf5', 15000, 9]]
+    .map(([id, s, deg]) => at(id, s, 0, 0, 90 + s * Math.tan(deg * DEG), { out: 0.5, press: 2.5, speed: 0 }));
+  check('F-4 and NF-5 without engines, straight in: the gear not so early that they come down short of the runway', own.every((r) => r.ok), say(own));
   // stopped on the runway: not a word of a take-off with dead engines, the lever left alone, pushed, or pushed while it still rolls
   const quiet = [['f16', 0], ['f16', 1], ['a320neo', 0], ['a320neo', 1], ['f16', 2]].map(([id, how]) => {
     const r = at(id, 12000, 0, 0, 2130, how === 2 ? { stick: (st) => { if (F.onGround && F.groundSpeed < 60) st.throttle = Math.min(1, st.throttle + 0.02); } } : undefined), f = r.f, world = makeWorld('ist', 90), heard = new Set(), n = r.said.length;
