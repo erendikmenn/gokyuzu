@@ -6,9 +6,9 @@ import * as THREE from 'three';
 
 /** The wall seen from inside, of a material that stays the one everybody knows. */
 export function farWall(mat) {
-  const far = Object.create(mat);
-  // own: the side; an identity (three tells materials apart by it); listeners (three's own, put there when it is first drawn)
-  Object.defineProperty(far, 'id', { value: new THREE.Material().id });
+  const far = Object.create(mat), blank = new THREE.Material();
+  // own: the side; an identity (three tells materials apart by the id, our lists by the uuid: program-switch.js, near-instances.js); listeners (three's own, put there when it is first drawn)
+  Object.defineProperty(far, 'id', { value: blank.id }); Object.defineProperty(far, 'uuid', { value: blank.uuid });
   Object.defineProperty(far, '_listeners', { value: undefined, writable: true });
   far.side = THREE.BackSide;
   mat.addEventListener('dispose', function gone() { mat.removeEventListener('dispose', gone); far.dispose(); });

@@ -92,6 +92,7 @@ const map = new THREE.Texture();
   const app = text('app/main.js');
   check('the full aircraft has five minutes, and comes after an error too', /inTime\(compileAll\(renderer, up\.rig\.object, camera, scene\), 300000\)\)\s*\.then\(\(\) => state\.world\?\.warm\?\.\(up\.rig\.object\)\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \{ up\.compiled = true;/.test(app));
   check('its inner glass too, and both are waited for', /inTime\(renderer\.compileAsync\(mesh, camera, scene\), 300000\)/.test(app) && /return glass \? Promise\.all\(\[all, glass\]\) : all;/.test(app));
+  check('a mission starts after half a minute, linked or not', /compile: \(o\) => inTime\(compileInScene\(o\)\), quality,/.test(app));
   check('the marks have the usual half minute', /compile: \(obj\) => inTime\(renderer\.compileAsync\(obj, camera, scene\)\),/.test(app));
   check('an error does not stop the tanker\'s row', /p\.then\(next, next\)/.test(text('refuel/kc135-rig.js')));
   check('programs that are ready are used beside the flight, once a second', /ctx\.playable && queue && \(sweepIn -= dt\) <= 0\) \{[^}]*sweepIn = 1;\s*queue\.sweep\(\);/.test(text('world-sf/index.js')));

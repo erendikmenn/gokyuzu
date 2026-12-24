@@ -69,7 +69,8 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
   const gltf = { async parseAsync(buf) {
     const [L, i, j] = new Uint32Array(buf), b = boxes(L, i, j), g = new THREE.BufferGeometry(); made++;
     g.setAttribute('position', new THREE.BufferAttribute(b.P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.P.length), 3)); g.setAttribute('uv1', new THREE.BufferAttribute(b.A, 2)); g.setIndex(new THREE.BufferAttribute(b.I, 1));
-    for (const [k, n] of [['aFacade', 2], ['aLayer', 2], ['aTint', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(b.P.length / 3 * n), n));
+    for (const [k, n] of [['aFacade', 2], ['aLayer', 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(b.P.length / 3 * n), n));
+    g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(b.P.length / 3 * 4), 4, true));   // (as in the files)
     if (windows) { g.deleteAttribute('aLayer'); g.setAttribute('uv2', new THREE.BufferAttribute(layers(L, i, j, b.P.length / 3), 2)); }
     else if (early && !(odd && L === 3 && (i + j) % 2)) { const a = new THREE.BufferAttribute(new Uint16Array(b.P.length / 3 * 2).fill(0x3c00), 2); a.isFloat16BufferAttribute = true; g.setAttribute('aLayer', a); }   // (İstanbul on Windows: city_material.js asHalves)
     alive.add(g); g.addEventListener('dispose', () => alive.delete(g)); g.tile = `${L} ${i}_${j}`;
@@ -128,7 +129,7 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
     lost.p = 0; sent = big(); const { far, shade } = batches();
     if (location.search) assert.equal(far.length, 0, '?cityahead=0: with the first far tile'); else {
       assert.equal(far.length, 1, 'the far batch is ready'); assert.ok(shade.length >= 1, 'a part for the shadows too'); assert.ok(sent.length >= 8 && sent.every((a) => a.up), 'every buffer is on the card'); assert.ok(most <= 2, `${most} in one update`);
-      assert.deepEqual(Object.entries(far[0].geometry.attributes).map(([k, a]) => [k, a.count, a.itemSize, a.array.constructor.name].join(' ')).sort(), ['aFacade 393216 2 Float32Array', 'aLayer 393216 2 Uint16Array', 'aTint 393216 4 Float32Array', 'normal 393216 3 Float32Array', 'position 393216 3 Float32Array']);
+      assert.deepEqual(Object.entries(far[0].geometry.attributes).map(([k, a]) => [k, a.count, a.itemSize, a.array.constructor.name].join(' ')).sort(), ['aFacade 393216 2 Float32Array', 'aLayer 393216 2 Uint16Array', 'aTint 393216 4 Uint8Array', 'normal 393216 3 Float32Array', 'position 393216 3 Float32Array']);
       assert.equal(far[0].geometry.attributes.aLayer.wasHalf, true, 'half floats, and three was told before the buffer went up');
       assert.equal(far[0]._instanceInfo.length, 0, 'nothing in it to draw'); assert.ok(far[0].geometry.index.array.every((n) => !n));
     }
