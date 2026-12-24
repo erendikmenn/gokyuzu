@@ -256,7 +256,7 @@ export class FixedWingModel {
    */
   reset(start, world, opts = {}) {
     const spec = this.spec;
-    this.failures.reset();          // a new flight: no failures (missions inject after the reset)
+    this.failures.reset(); this._fl.resetAux(); this._fl.recompute();   // a new flight: no failures (missions inject after the reset), nor what one that ended by itself left on (a relit engine: the APU, the gear let down by hand)
     this.ditched = false;
     this._resetInternals();
     this.fuel = clamp(opts.fuel ?? spec.mass.fuelTypical, 0, spec.mass.fuelCapacity);

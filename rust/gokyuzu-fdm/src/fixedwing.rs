@@ -534,7 +534,7 @@ impl FixedWing {
     pub fn reset(&mut self, start: &Start, mut world: Option<&mut dyn World>, opts: &ResetOpts) {
         let w = &mut world;
         self.events.clear();
-        self.failures_reset();
+        self.failures_reset(); self.reset_aux(); self.recompute();   // (nor what a failure that ended by itself left on)
         self.ditched = false;
         self.reset_internals();
         self.fuel = clamp(opts.fuel.unwrap_or(self.s.fuel_typical), 0.0, self.s.fuel_capacity);
