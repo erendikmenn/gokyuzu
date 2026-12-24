@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { createLandmarks } from '../src/world-sf/landmarks.js';
 import { mergeStatic } from '../src/aircraft/merge-static.js';
+import { depthStandIns } from '../src/core/shadow-programs.js';
 
 const NONE = Object.fromEntries(['sun', 'directional', 'point', 'spot', 'spotLightMap', 'rectArea', 'hemi', 'sunShadowMap', 'directionalShadowMap', 'pointShadowMap', 'spotShadowMap'].map((k) => [k, []]));
 const lights = { ...NONE, numSpotLightShadowsWithMaps: 0, numLightProbes: 0 }, scene = new THREE.Scene();
@@ -60,10 +61,14 @@ const wall = (x, set) => { const o = new THREE.Mesh(new THREE.BoxGeometry(10, 10
   assert.equal(P.flat(lm.object).length, 1, 'a mesh without normals on that material is noticed');
 }
 {
-  // the A320's merged parts leave their nodes with an empty geometry and the same material: the merged mesh is linked after them
+  // the A320's merged parts leave their nodes in the model, empty, with the same material
   const root = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ name: 'paint' }), P = programs();
   for (const n of ['wing_L', 'wing_R']) { const o = wall(0); o.name = n; o.material = paint; root.add(o); }
   const { merged, originals } = mergeStatic(root, ['wing_L', 'wing_R']); assert.deepEqual([merged.length, originals.length], [1, 2]);
   P.compile(root); assert.deepEqual(P.flat(root), [], 'merged aircraft parts keep their smooth shading');
+  assert.equal(P.all.get(paint).size, 1, 'the emptied parts ask for no program of their own');
+  for (const o of root.children) o.castShadow = true;
+  assert.equal(depthStandIns(root).length, 1, '... in the shadow pass neither');
+  assert.ok(originals.every((o) => o.geometry.attributes.position.count === 0) && new THREE.Box3().setFromObject(originals[0]).isEmpty(), 'they hold no vertices');
 }
 console.log('PASS shared materials: no mesh with normals gets the flat program of one without');
