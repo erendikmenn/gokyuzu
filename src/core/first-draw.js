@@ -2,7 +2,9 @@
 // draw three sends the vertices up, and the driver makes what belongs to this program with these vertices on this kind of picture. For the full
 // aircraft all of that came in one frame, the first one that showed it: the change of camera that brought it into sight stood still for it.
 // Here the things are drawn into a picture of 4 x 4 pixels of the frame's own kind (format, antialiasing, depth), a few a frame, with the scene's
-// own lights: the same programs, nothing on the screen. WebGLRenderer with the frame's own target (float-depth-target.js) only.
+// own lights: the same programs, nothing on the screen. Where the frame is drawn into the canvas itself (log depth: phones, Macs with an Intel card)
+// nothing else is of the canvas's kind: there they are drawn into 4 x 4 of its pixels right before the game's frame, which begins by clearing it.
+// WebGLRenderer only.
 import * as THREE from 'three';
 
 const LAYER = 30, MOST = 8, BYTES = 2 << 20, MS = 3;
@@ -31,12 +33,13 @@ const weight = (g) => { let n = g.index ? g.index.array.byteLength : 0; const se
  * @param {THREE.Scene} o.scene     what everything is drawn in (its lights, fog and environment decide the programs)
  * @param {THREE.Camera} o.camera   the frame's camera
  * @param {() => THREE.WebGLRenderTarget | null} o.like   the target the frame is drawn into; none: nothing is done
+ * @param {boolean} [o.canvas]     the frame is drawn into the canvas, and the game calls `beforeFrame` right before it draws one
  * @param {() => Promise} o.frame   the next frame, after the game has drawn it
  * @param {() => Promise} [o.done]  the first frame after the card is through with everything sent so far
  * @param {() => number} [o.now]
  */
-export function createFirstDraw(renderer, { scene, camera, like, frame, done = frame, now = () => performance.now() }) {
-  let tail = Promise.resolve(), busy = 0;
+export function createFirstDraw(renderer, { scene, camera, like, canvas = false, frame, done = frame, now = () => performance.now() }) {
+  let tail = Promise.resolve(), busy = 0, waiting = null;
   const eye = camera.clone(false), stats = { parts: 0, frames: 0, ms: 0, most: 0 };
   eye.layers.set(LAYER);
   // geometry → the materials it was drawn with (with another one it is another first draw)
@@ -57,7 +60,7 @@ export function createFirstDraw(renderer, { scene, camera, like, frame, done = f
   }
   /** One small picture with these parts and the scene's lights in it. Everything it turns over is back when this returns. */
   function draw(parts, lights, into) {
-    const undo = [], set = (o, k, v) => { const was = o[k]; if (was !== v) { undo.push(() => { o[k] = was; }); o[k] = v; } }, target = renderer.getRenderTarget();
+    const undo = [], set = (o, k, v) => { const was = o[k]; if (was !== v) { undo.push(() => { o[k] = was; }); o[k] = v; } }, target = renderer.getRenderTarget(), box = into ? null : renderer.getViewport(new THREE.Vector4());
     try {
       for (const o of lights) { const { mask } = o.layers; undo.push(() => { o.layers.mask = mask; }); o.layers.enable(LAYER); }
       for (const o of parts) {
@@ -70,42 +73,48 @@ export function createFirstDraw(renderer, { scene, camera, like, frame, done = f
       set(scene, 'matrixWorldAutoUpdate', false); set(scene, 'background', null); set(renderer.info, 'autoReset', false);
       eye.copy(camera, false); eye.layers.set(LAYER);
       renderer.setRenderTarget(into);
+      if (box) renderer.setViewport(0, 0, 4 / renderer.getPixelRatio(), 4 / renderer.getPixelRatio());
       renderer.render(scene, eye);
-    } finally { renderer.setRenderTarget(target); for (const f of undo.reverse()) f(); }
+    } finally { if (box) renderer.setViewport(box); renderer.setRenderTarget(target); for (const f of undo.reverse()) f(); }
   }
   async function run(list, still) {
     const parts = list().filter(fresh);
     if (!parts.length) return;
-    const into = small(); if (!into) return;
-    let most = 2, usual = 0, last = 0, first = false;   // (first: the last picture used a program for the first time)
+    const into = canvas ? null : small(); if (!into && !canvas) return;
+    let most = 2, usual = 0, last = 0, first = false, i = 0;   // (first: the last picture used a program for the first time)
+    const step = () => {
+      if (!still() || renderer.getContext().isContextLost()) { i = parts.length; return; }
+      const t = now(), dt = last && !first ? t - last : 0; last = t; first = false;   // (0: not one whole frame)
+      if (usual && dt > usual * 1.8) { most = Math.max(1, most >> 1); usual *= 1.05; return; }   // (the last one was felt, or something else was: this frame is left alone)
+      if (dt) usual = usual ? usual + (Math.min(dt, 50) - usual) * 0.1 : dt;
+      const some = []; let bytes = 0;
+      while (i < parts.length && some.length < most && (!some.length || bytes < BYTES)) {
+        const o = parts[i]; if (!fresh(o) || !linked(o)) { i++; continue; }
+        const made = programs(o); if (made.length && some.length) break;   // (one that is new is alone, and what follows may share it)
+        i++; some.push(o); note(o); bytes += weight(o.geometry);
+        if (made.length) { for (const p of made) used.add(p); first = true; break; }
+      }
+      if (!some.length) return;
+      const lights = []; scene.traverseVisible((o) => { if (o.isLight) lights.push(o); });
+      draw(some, lights, into);
+      const ms = now() - t; stats.parts += some.length; stats.frames++; stats.ms += ms; stats.most = Math.max(stats.most, ms);
+      most = ms > MS ? Math.max(1, most >> 1) : Math.min(MOST, most + 1);
+    };
     busy++;
     try {
-      for (let i = 0; i < parts.length;) {
-        await (first ? done() : frame());
-        if (!still() || renderer.getContext().isContextLost()) return;
-        const t = now(), dt = last && !first ? t - last : 0; last = t; first = false;   // (0: not one whole frame)
-        if (usual && dt > usual * 1.8) { most = Math.max(1, most >> 1); usual *= 1.05; continue; }   // (the last one was felt, or something else was: this frame is left alone)
-        if (dt) usual = usual ? usual + (Math.min(dt, 50) - usual) * 0.1 : dt;
-        const some = []; let bytes = 0;
-        while (i < parts.length && some.length < most && (!some.length || bytes < BYTES)) {
-          const o = parts[i]; if (!fresh(o) || !linked(o)) { i++; continue; }
-          const made = programs(o); if (made.length && some.length) break;   // (one that is new is alone, and what follows may share it)
-          i++; some.push(o); note(o); bytes += weight(o.geometry);
-          if (made.length) { for (const p of made) used.add(p); first = true; break; }
-        }
-        if (!some.length) continue;
-        const lights = []; scene.traverseVisible((o) => { if (o.isLight) lights.push(o); });
-        draw(some, lights, into);
-        const ms = now() - t; stats.parts += some.length; stats.frames++; stats.ms += ms; stats.most = Math.max(stats.most, ms);
-        most = ms > MS ? Math.max(1, most >> 1) : Math.min(MOST, most + 1);
+      while (i < parts.length) {
+        if (first) await done(); else if (into) await frame();
+        if (into) step(); else await new Promise((ok, no) => { waiting = () => { try { ok(step()); } catch (e) { no(e); } }; });
       }
-    } finally { busy--; into.depthTexture?.dispose(); into.dispose(); }
+    } finally { busy--; into?.depthTexture?.dispose(); into?.dispose(); }
   }
   return {
     stats,
     /** Is it at it? (such a frame says nothing about how fast the scene is drawn) */
     get busy() { return busy > 0; },
+    /** The game is about to draw a frame into the canvas. */
+    beforeFrame() { const f = waiting; waiting = null; f?.(); },
     /** Draws every part of `root` that was not drawn here before, a few a frame; objects are served in order. Never fails: what is left is drawn when it shows. */
-    draw(root, still = () => true) { return (tail = tail.then(() => (renderer.isWebGLRenderer && like() ? run(() => drawnParts(root, camera), still) : null)).catch((e) => console.warn('[first-draw]', e))); },
+    draw(root, still = () => true) { return (tail = tail.then(() => (renderer.isWebGLRenderer && (canvas || like()) ? run(() => drawnParts(root, camera), still) : null)).catch((e) => console.warn('[first-draw]', e))); },
   };
 }

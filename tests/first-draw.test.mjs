@@ -10,7 +10,7 @@ import { batchRigParts } from '../src/core/rig-draw-batch.js';
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info !== '' ? `: ${info}` : ''}`); };
 
-function setup({ samples = 4, target = true, slow = () => 0 } = {}) {
+function setup({ samples = 4, target = true, canvas = false, slow = () => 0 } = {}) {
   const props = new WeakMap(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1.6, 1, 1000), pictures = [], disposed = [];
   let lost = false, clock = 0, frames = 0, bound = null;
   const like = new THREE.WebGLRenderTarget(1920, 1080, { samples, depthTexture: new THREE.DepthTexture(1920, 1080, THREE.FloatType) });
@@ -19,13 +19,14 @@ function setup({ samples = 4, target = true, slow = () => 0 } = {}) {
     isWebGLRenderer: true, info: { autoReset: true }, shadowMap: { autoUpdate: true, needsUpdate: true },
     getContext: () => ({ isContextLost: () => lost }),
     properties: { get: (o) => { if (!props.has(o)) props.set(o, {}); return props.get(o); } },
+    box: new THREE.Vector4(0, 0, 1280, 720), getPixelRatio: () => 1.5, getViewport(v) { return v.copy(this.box); }, setViewport(x, y, w, h) { if (x.isVector4) this.box.copy(x); else this.box.set(x, y, w, h); },
     getRenderTarget: () => bound, setRenderTarget(t) { bound = t; if (t && !t.__heard) { t.__heard = true; t.addEventListener('dispose', () => disposed.push(t)); } },
     // (as three walks it: hidden ones with all below them are left out, lights and things count by their layer)
     render(s, cam) {
       const seen = [], lights = [];
       const walk = (o) => { if (!o.visible) return; if (o.layers.test(cam.layers)) { if (o.isLight) lights.push(o.name); else if (o.geometry) seen.push(o.name + (o.frustumCulled ? '?' : '')); } o.children.forEach(walk); };
       walk(s);
-      pictures.push({ frame: frames, seen, lights, into: bound, size: bound && [bound.width, bound.height, bound.samples, bound.texture.internalFormat, bound.isXRRenderTarget, bound.depthTexture?.type], shadows: this.shadowMap.autoUpdate || this.shadowMap.needsUpdate, background: s.background });
+      pictures.push({ frame: frames, seen, lights, into: bound, box: this.box.toArray().map((v) => v * 1.5).join(), size: bound && [bound.width, bound.height, bound.samples, bound.texture.internalFormat, bound.isXRRenderTarget, bound.depthTexture?.type], shadows: this.shadowMap.autoUpdate || this.shadowMap.needsUpdate, background: s.background });
       clock += slow(seen);
     },
   };
@@ -36,7 +37,7 @@ function setup({ samples = 4, target = true, slow = () => 0 } = {}) {
     const m = new THREE.Mesh(g, material); m.name = name; return m;
   };
   const sun = new THREE.DirectionalLight(); sun.name = 'sun'; scene.add(sun); scene.background = new THREE.Color(1, 0, 0);
-  const waits = [], first = createFirstDraw(renderer, { scene, camera, like: () => (target ? like : null), frame: async () => { frames++; clock += 16; }, done: async () => { waits.push(pictures.length); frames += 3; clock += 48; }, now: () => clock });
+  const waits = [], first = createFirstDraw(renderer, { scene, camera, like: () => (target ? like : null), canvas, frame: async () => { frames++; clock += 16; }, done: async () => { waits.push(pictures.length); frames += 3; clock += 48; }, now: () => clock });
   return { renderer, scene, camera, first, mesh, pictures, disposed, program, waits, props: (o) => props.get(o), lose: () => { lost = true; }, late: (ms) => { clock += ms; } };
 }
 const names = (s) => s.pictures.flatMap((p) => p.seen);
@@ -136,11 +137,30 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   await s.first.draw(g); check('without a target of the frame\'s own: nothing', s.pictures.length === 0);
 }
 {
+  // where the frame goes into the canvas: only in the game's own frame, right before it is drawn (it begins by clearing the canvas), one picture a frame
+  const s = setup({ target: false, canvas: true }), g = new THREE.Group(), p = s.program(), q = s.program(); s.scene.add(g); for (let i = 0; i < 12; i++) g.add(s.mesh(`m${i}`, { p })); g.add(s.mesh('new', { p: q }));
+  const settle = async () => { for (let i = 0; i < 20; i++) await null; }, before = s.renderer.box.toArray().join(); let over = false, per = [], inFrame = false, out = 0;
+  const { render } = s.renderer; s.renderer.render = function (scene, cam) { if (!inFrame) out++; return render.call(this, scene, cam); };
+  s.first.draw(g).then(() => { over = true; }); await settle();
+  check('canvas: nothing without a frame of the game', s.pictures.length === 0 && s.first.busy && !over);
+  for (let i = 0; i < 30 && !over; i++) { const n = s.pictures.length; inFrame = true; s.first.beforeFrame(); inFrame = false; per.push(s.pictures.length - n); await settle(); }
+  check('canvas: all of them, one picture a frame, always inside the frame', over && !s.first.busy && names(s).length === 13 && Math.max(...per) === 1 && out === 0, `${per} ${out}`);
+  check('canvas: into four by four of its pixels, and its size is back', s.pictures.every((x) => x.into === null && x.box === '0,0,4,4') && s.renderer.box.toArray().join() === before, s.pictures[0]?.box);
+  check('canvas: the card is waited for after a new program, but not after the last picture', s.waits.length === 1, s.waits.join());
+  s.first.beforeFrame(); check('canvas: a frame with nothing waiting is left alone', names(s).length === 13);
+  const h = new THREE.Group(); let wanted = true; s.scene.add(h); for (let i = 0; i < 9; i++) h.add(s.mesh(`h${i}`, { p })); const end = s.first.draw(h, () => wanted); await settle(); inFrame = true; s.first.beforeFrame(); await settle(); wanted = false; s.first.beforeFrame(); await end;
+  check('canvas: stops when it is no longer wanted', names(s).length < 16 && !s.first.busy);
+  const bad = s.mesh('bad', { p }); h.add(bad); s.renderer.render = () => { throw new Error('no'); }; const warn = console.warn; let said = 0; console.warn = () => { said++; }; const w = s.first.draw(h); await settle(); s.first.beforeFrame(); await w; console.warn = warn;
+  check('canvas: an error stays here, the game\'s frame goes on', said === 1 && s.renderer.box.toArray().join() === before && !s.first.busy);
+}
+{
   const s = setup(), g = new THREE.Group(); s.scene.add(g); g.add(s.mesh('m')); const { render } = s.renderer; s.renderer.render = () => { throw new Error('no'); };
   const warn = console.warn; console.warn = () => {}; await s.first.draw(g); console.warn = warn; s.renderer.render = render;
   check('a draw that fails leaves nothing turned over and holds nobody up', s.scene.background !== null && s.renderer.getRenderTarget() === null && g.children[0].layers.mask === 1 && s.disposed.length === 1);
 }
 const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+check('the game says when it is about to draw, in the same turn', /if \(draw && state\.warming !== true\) \{[\s\S]{0,260}firstDraw\?\.beforeFrame\(\);[\s\S]{0,620}\n {6}renderer\.render\(scene, camera\);/.test(main));
+check('and nobody turns the clearing off', !/autoClear/.test(main));
 check('the full aircraft is drawn once before it takes the place of the simple one', /warm\?\.\(up\.rig\.object\)\)\.then\(\(\) => firstDraw\?\.draw\(up\.rig\.object, /.test(main));
 check('a cockpit that comes in flight is, too, before it is seen', /warm: \(\) => Promise\.resolve\(state\.world\?\.warm\?\.\(cockpitScene, 'now'\)\)\.then\(\(\) => firstDraw\?\.draw\(cockpitScene, /.test(main));
 check('and one nobody has looked into, once the first seconds are over', /compileInScene\(cockpitScene\)\.catch\(\(\) => \{\}\)\.then\(\(\) => drawAhead\(rig, cockpitScene, true\)\)/.test(main) && /readyAt < 3000 \|\| state\.upgrade \|\| state\.deckStrips\?\.left/.test(main));

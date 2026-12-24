@@ -184,8 +184,8 @@ const flareLight = quality.deviceClass === 'phone' ? null : createFlareLight();
 if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
-// (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before)
-const firstDraw = depthTarget && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
+// (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before; ?first=rz: only where the frame has a target of its own)
+const firstDraw = !backend.isNode && (depthTarget || params.get('first') !== 'rz') && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget?.target, canvas: !depthTarget, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
 // (a cockpit that arrives in flight is made ready a piece a frame; ?steps=0: all of it in one)
 const inSteps = params.get('steps') !== '0' && !switchedOff('steps', detectDevice());
 scene.add(camera);
@@ -881,7 +881,7 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
  *  of a flight that began outside, or the outside of one that began in the cockpit (linked behind the loading screen, but never drawn). */
 async function drawAhead(rig, root, inside) {
   const wanted = () => state.rig === rig && !state.halted && (cameraRig.view === 'cockpit') !== inside;
-  if (!firstDraw || !(quality.gpuBudgetMB >= 1700)) return;   // (phones and tablets: no picture goes to the card that nobody may ever look at, as in warm-queue.js)
+  if (!firstDraw || !(quality.gpuBudgetMB >= 1700)) return;   // (phones, tablets, the smallest cards: no picture goes to the card that nobody may ever look at, as in warm-queue.js)
   while (!state.readyAt || performance.now() - state.readyAt < 3000 || state.upgrade || state.deckStrips?.left) { if (!wanted()) return; await sleep(500); }
   await state.world?.warm?.(root, true);
   if (wanted()) await firstDraw.draw(root, wanted);
@@ -1736,6 +1736,7 @@ function frame(ts) {
     if (state.readyAt) paceShadows(t0);
     const env = state.world && state.world.environment;
     canvasSize.flush();
+    firstDraw?.beforeFrame();
     const tr = performance.now();
     if (state.readyAt && mode === 'flight') card.begin();
     try {
