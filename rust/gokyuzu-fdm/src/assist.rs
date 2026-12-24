@@ -838,9 +838,9 @@ impl FwAssist {
             if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 && !(a.own && g.along > OWN_FINAL) { a.stage = Stage::Final; }
             else if g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
         } else if a.stage == Stage::Out {
-            if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || !a.high && m::cos(trk_rel) > 0.0) && (!a.high || g.along > HIGH_FAR || too_much(&c, &a, y, &g, r, gsp, gate_min) <= 0.0) { a.stage = Stage::In; a.high = false; }
+            if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || !a.high && m::cos(trk_rel) > 0.0) && (!a.high || g.along > HIGH_FAR || g.along > HIGH_NEAR && too_much(&c, &a, y, &g, r, gsp, gate_min) <= 0.0) { a.stage = Stage::In; a.high = false; }
         } else if a.stage == Stage::Final {
-            let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
+            let unstable = (m.agl < 90.0 && g.along > 300.0 && g.along < 3000.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
                 || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);
             if unstable || (g.along < -300.0 && m.agl > 30.0) {
                 a.stage = Stage::Out; a.go_around = true; Self::emit(m, AssistEv::GoAround, &[]);
@@ -1367,7 +1367,6 @@ impl HeliAssist {
                 if self.hand < -0.04 { self.phase = Phase::Ground; }
                 else if lever < target { raw.throttle = m::min2(target, lever + 0.3 * dt); }
                 if self.lift_t > 20.0 { self.phase = Phase::Ground; }
-                self.park = false;
             }
         } else {
             self.air_t += dt;
@@ -1484,7 +1483,7 @@ impl HeliAssist {
             if lon && m.agl < 25.0 && th < -3.0 && m::hypot2(m.velocity.x, m.velocity.z) > 12.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * (-3.0 - th), 0.0, 0.5)); if prot == Prot::None { prot = Prot::Terrain; } }
             res_o = true;
         }
-        if ground && self.park {
+        if ground && self.park && self.phase != Phase::Lift {
             let o = &mut self.out;
             o.pitch = or(raw.pitch, 0.0); o.roll = or(raw.roll, 0.0); o.yaw = or(raw.yaw, 0.0); o.brake = 1.0; o.throttle = raw.throttle;
             res_o = true;

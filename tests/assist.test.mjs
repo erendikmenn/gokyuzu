@@ -554,6 +554,11 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     const run = (secs, lever) => { for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (lever) st.throttle = Math.min(1, st.throttle + 0.35 / 30); f.step(1 / 30, st, world); if (lever && !f.onGround && f.agl > 3) break; } };
     run(40); const slid = Math.hypot(f.position.x - x, f.position.z - z), held = f.brakes; run(20, true); return { ok: !f.crashed && slid < 12 && held === 1 && f.agl > 3 && !f.brakes, say: `${slid.toFixed(1)} m, brakes ${held}, then ${f.crashed ? f.crashReason : `${f.agl.toFixed(1)} m up`}` }; });
   check('… and stands there, the wheel brakes held, until the lever comes up', stays.every((r) => r.ok), stays.map((r) => r.say).join('; '));
+  // the lever up and down again before it lifts off: held as before (it rolled 900 m down the hill in 30 s)
+  const again = [0, 1, 2, 3].map((k) => { const world = hill(0.15), { f } = land(world, { yaw: k * Math.PI / 2 }), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }; let lifted = false;
+    const run = (secs, to) => { for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } st.throttle += Math.max(-0.02, Math.min(0.012, to - st.throttle)); f.step(1 / 30, st, world); lifted ||= f.assist.phase === 'lift'; if (!f.onGround) return; } };
+    run(5, 0); run(0.7, 0.25); const x = f.position.x, z = f.position.z; run(30, 0); const slid = Math.hypot(f.position.x - x, f.position.z - z); return { ok: lifted && f.onGround && !f.crashed && slid < 12, say: `${lifted ? '' : 'no lift, '}${f.crashed ? f.crashReason : f.onGround ? '' : 'in the air, '}${slid.toFixed(1)} m` }; });
+  check('… the lever up and down again without lifting off: it still stands there', again.every((r) => r.ok), again.map((r) => r.say).join('; '));
   const lever = land(hill(0.26), { how: 'lever' });
   check('… who lets the lever down on it is not held up', lever.low < 2 && !lever.said.includes('obstacle'), lever.say);
 }

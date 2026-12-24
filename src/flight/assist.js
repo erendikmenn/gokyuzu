@@ -785,10 +785,10 @@ class FixedWingAssist {
       if (Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 1500 && !(a.own && g.along > OWN.final)) a.stage = 'final';
       else if (g.along < gateMin * 0.7 && (Math.abs(g.lateral) > 400 || Math.abs(trkRel) > 50 * DEG)) a.stage = 'out';
     } else if (a.stage === 'out') {
-      if (g.along > join + R && (Math.abs(g.lateral) > 1.2 * R || !a.high && Math.cos(trkRel) > 0) && (!a.high || g.along > HIGH.far || this._tooMuch(g, R, gsp, gateMin) <= 0)) { a.stage = 'in'; a.high = false; }
+      if (g.along > join + R && (Math.abs(g.lateral) > 1.2 * R || !a.high && Math.cos(trkRel) > 0) && (!a.high || g.along > HIGH.far || g.along > HIGH.near && this._tooMuch(g, R, gsp, gateMin) <= 0)) { a.stage = 'in'; a.high = false; }
     } else if (a.stage === 'final') {
-      // not stabilised low on the final (far off the centreline / crossing it), or past the threshold in the air: go around
-      const unstable = (m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
+      // not stabilised low on the final (far off the centreline / crossing it; only the last 3 km: further out it may be low over a hill), or past the threshold in the air: go around
+      const unstable = (m.agl < 90 && g.along > 300 && g.along < 3000 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
         || (m.agl < 45 && m.agl > 8 && Math.abs(g.lateral) > rw.width / 2 + 15);   // would touch down beside the runway
       if (unstable || (g.along < -300 && m.agl > 30)) {
         a.stage = 'out'; a.goAround = true; this._emit('goAround');
@@ -1253,7 +1253,7 @@ class HeliAssist {
     this.hand = ap.on && !ground ? 0 : moveToward((d * this.hand < 0 ? 0 : this.hand) + d, 0, 0.05 * dt);
     if (ground) {
       this.airT = 0;
-      if (this.app && !ap.on) { this.app = null; this.park = true; this._emit('landed', { runway: '' }); }   // (park: the wheel brakes are held from here to the lift-off; on a slope it rolled away downhill)
+      if (this.app && !ap.on) { this.app = null; this.park = true; this._emit('landed', { runway: '' }); }   // (park: the wheel brakes are held from here to the lift-off, let go only while the lever comes up; on a slope it rolled away downhill)
       if (!powered) this.phase = 'ground';   // (no engine: no word of a lift-off)
       else if (ap.on) {
         // the hold has just set it down and is still on. The lever it moves is no lift-off (it was taken for one, and pushed up against the
@@ -1273,7 +1273,6 @@ class HeliAssist {
         if (this.hand < -0.04) this.phase = 'ground';            // the player lowered it: cancelled
         else if (lever < target) raw.throttle = Math.min(target, lever + 0.3 * dt);
         if (this.liftT > 20) this.phase = 'ground';
-        this.park = false;
       }
     } else {
       this.airT += dt;
@@ -1385,7 +1384,7 @@ class HeliAssist {
       if (lon && m.agl < 25 && th < -3 && Math.hypot(m.velocity.x, m.velocity.z) > 12) { o.pitch = Math.max(o.pitch, clamp(0.05 * (-3 - th), 0, 0.5)); prot = prot || 'terrain'; }
       res = o;
     }
-    if (ground && this.park) { o.pitch = Number(raw.pitch) || 0; o.roll = Number(raw.roll) || 0; o.yaw = Number(raw.yaw) || 0; o.brake = 1; o.throttle = raw.throttle; res = o; }
+    if (ground && this.park && this.phase !== 'lift') { o.pitch = Number(raw.pitch) || 0; o.roll = Number(raw.roll) || 0; o.yaw = Number(raw.yaw) || 0; o.brake = 1; o.throttle = raw.throttle; res = o; }
     if (prot) { this.prot = prot; this.protT = 1; } else if ((this.protT -= dt) <= 0) this.prot = '';
     this.lastLever = clamp(Number.isFinite(raw.throttle) ? raw.throttle : 0, 0, 1);
     return res;

@@ -22,7 +22,7 @@ const { createAssistHud } = await import('../src/ui/assist-hud.js');
 const { patchSettings } = await import('../src/core/settings.js');
 const { createRoute } = await import('../src/nav/route.js');
 const read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8')), KT = 0.514444;
-const SPECS = {}; for (const id of ['f16', 'a320neo', 'b737', 'kaan']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+const SPECS = {}; for (const id of ['f16', 'a320neo', 'b737', 'kaan', 'nf5']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const MAPS = { sf: read('data/sf/runways.json'), ist: read('data/ist/runways.json'), tr: TR };
 const CATALOGS = { sf: await import('../src/missions/catalog.js'), ist: await import('../src/missions/ist/catalog.js'), tr: await import('../src/missions/tr/catalog.js') };
 for (const [map, c] of Object.entries(CATALOGS)) c.useRunways?.(MAPS[map]);
@@ -208,6 +208,31 @@ for (const id of ['f16', 'a320neo']) {
     f.dispose?.();
   }
   ok('from 2.5 to 9 km up: down without a go-around, near the field', !bad.length, bad.join('; ') || `${n} flights, ${slowest.toFixed(0)} s at most, at most ${furthest.toFixed(0)} km further out than they began`);
+}
+
+// … it turns in only from 7 km out (from 5.5 km it reached the final 300 m beside it and went around), and high ground under the final (Siirt's 24) is no
+// approach gone wrong: less than 90 m over it and still beside the line it changed between "go around" and "final" at every step for 8 s
+{
+  const e = end('sf', 'KOAK 30'), bad = []; let n = 0, first = 1e9;
+  for (const id of ['a320neo', 'f16', 'nf5']) for (const [along, side, turn, high] of [[3, 0, 0, 5000], [5, 1, 1, 7000], [2, -3, 2, 8000], [4, 2, -1, 3500], [6, 0, 3, 6000], [1, 1, 0.5, 9000]]) {
+    const world = flat('sf', { runways: { airports: [MAPS.sf.airports.find((a) => a.icao === 'KOAK')] } }), f = createFixedWingModel(SPECS[id], {}), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }; let was = null, near = 1e9, round = 0, name = '';
+    f.reset({ x: e.aimX - (e.dx * along + e.dz * side) * 1000, z: e.aimZ + (e.dx * side - e.dz * along) * 1000, heading: e.course + turn, altitude: high, speed: 250 * KT }, world, { gearDown: false, flapIndex: 0, approach: false });
+    f.setAssist(true); f.on('assist', (x) => { if (x.type === 'goAround') round++; }); f.step(1 / 60, inp, world); f.assist.requestApproach(world, null);
+    for (let t = 0; t < 1500 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); const a = f.assist.app; if (a) { name = a.name; if (was?.stage === 'out' && was.high && a.stage === 'in') near = Math.min(near, a.along); was = { stage: a.stage, high: a.high }; } }
+    n++; first = Math.min(first, near); if (f.crashed || !f.onGround || round || near < 7000) bad.push(`${id} ${along}/${side} km, ${high} m up, ${name}: in from ${near.toFixed(0)} m, ${round} go-arounds${f.crashed ? `, CRASHED ${f.crashReason}` : f.onGround ? '' : ', not down'}`);
+    f.dispose?.();
+  }
+  ok('too high near the field: out to 7 km at least before it turns in', !bad.length && first < 9000, bad.join('; ') || `${n} flights, from ${first.toFixed(0)} m`);
+  const path = (d) => e.elevation + (d + 300) * e.gsTan, out = (x, z) => -((x - e.x) * e.dx + (z - e.z) * e.dz), hill = (x, z) => { const d = out(x, z); return d > 4000 && d < 7500 ? path(d) - 80 : 5; }, wrong = [];
+  for (const id of ['a320neo', 'f16', 'nf5']) for (const side of [-1, 1]) {
+    const world = flat('sf', { getGroundHeight: hill }), f = createFixedWingModel(SPECS[id], {}), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }; let round = 0, beside = 0;
+    f.reset({ x: e.x - e.dx * 7000 - e.dz * 270 * side, z: e.z - e.dz * 7000 + e.dx * 270 * side, heading: e.course, altitude: path(7000), speed: (id === 'a320neo' ? 170 : 220) * KT }, world, { gearDown: false, flapIndex: 0, approach: false });
+    f.setAssist(true); f.on('assist', (x) => { if (x.type === 'goAround') round++; }); f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']);
+    for (let t = 0; t < 900 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); if (f.agl < 90 && f.assist.app?.stage === 'final' && f.assist.app.along > 3000) beside = Math.max(beside, Math.abs((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx)); }
+    if (f.crashed || !f.onGround || round || beside < 90) wrong.push(`${id} ${side}: ${round} go-arounds, ${beside.toFixed(0)} m beside it over the hill${f.crashed ? `, CRASHED ${f.crashReason}` : f.onGround ? '' : ', not down'}`);
+    f.dispose?.();
+  }
+  ok('high ground close under the final far out, still beside the line: on to the runway, no go-around', !wrong.length, wrong.join('; ') || '6 flights');
 }
 
 // ---- turned onto the final late, a wind across it: on the centreline well before the runway (up to 28 m beside it at 150 m, 4 m at the touchdown before) ----
