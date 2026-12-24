@@ -185,7 +185,9 @@ function open(ac, { W = 844, H = 390, safe = [0, 0, 0, 0], smoke = false, flares
   g.up(window, 1); g.frame(); say('they spring back', g.input.state.yaw === 0);
   // what the tutorial names, pulses
   shared.tutorialChips = 'ÇUBUK|TAKIM'; g = open('a320neo'); shared.tutorialChips = 'ÇUBUK|TAKIM'; g.frame(); say('the tutorial\'s controls pulse', g.$('.gkx-stick').classList.contains('flash') && g.btn('gear').classList.contains('flash') && !g.btn('brake').classList.contains('flash'));
-  shared.tutorialChips = ''; g.frame(); say('...and stop', !g.$('.gkx-stick').classList.contains('flash'));
+  const glows = () => [g.btn('gear'), g.$('.gkx-stick'), g.btn('ap')].map((e) => [...e.children].filter((c) => c.classList.contains('gkx-glow')).length).join('');
+  say('one glow on each of them, none elsewhere', glows() === '110'); shared.tutorialChips = 'ÇUBUK|AP'; g.frame(); say('the glow moves on with the step', glows() === '011');
+  shared.tutorialChips = ''; g.frame(); say('...and stop', !g.$('.gkx-stick').classList.contains('flash') && glows() === '000');
   check('buttons, brake, flares, pedals; a call, the map, turning the phone', !no.length, no.join(' · '));
 }
 

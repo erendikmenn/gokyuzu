@@ -899,12 +899,14 @@ function createControls(hudRoot, { input, hud, getState }) {
     [/^TAKIM$/, () => bGear.b], [/^FLAP ▲$/, () => bFlUp.b], [/^FLAP ▼$/, () => bFlDn.b], [/^FREN$/, () => bBrake.b],
     [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^ASKIDA TUT$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
   ];
+  const glows = [];
   function highlight(chips) {
     const list = chips ? chips.split('|') : [];
-    for (const [, get] of CHIP_TARGETS) { get().classList.remove('flash'); get().querySelector(':scope > .gkx-glow')?.remove(); }
+    for (const [, get] of CHIP_TARGETS) get().classList.remove('flash');
+    for (const g of glows.splice(0)) g.remove();
     for (const c of list) for (const [re, get] of CHIP_TARGETS) {
       if (!re.test(c) || get().classList.contains('flash')) continue;
-      get().classList.add('flash'); el('i', 'gkx-glow', get());
+      get().classList.add('flash'); glows.push(el('i', 'gkx-glow', get()));
     }
   }
 

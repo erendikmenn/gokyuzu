@@ -21,7 +21,7 @@ export { reducedFlash, warningTextsOn } from './display-prefs.js';
 const CSS = `
 html.gk-no-warntext .gkh-warn, html.gk-no-warntext .gkn-strip .gkn-wn { display: none !important; }
 html.gk-calm .gkh-w.on, html.gk-calm .gkn-strip .gkn-wn.red, html.gk-calm .gkq-time.hot { animation: none !important; }
-html.gk-calm .gkx-glow { animation: none; opacity: 1; border-color: transparent; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55); }
+html.gk-calm .gkx-glow { inset: -1px; animation: none; opacity: 1; border-color: transparent; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55); }
 .gk-mute { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 .gk-mute svg { width: 20px; height: 20px; flex: 0 0 auto; }
 .gk-mute[aria-pressed="true"] { color: #ffc28f; }
