@@ -166,6 +166,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
         if (voice && cur.heard) voice.under(o.alarm ? 0.4 : o.tone > 0 || o.lock > 0.4 ? 0.8 : 1);             // (the aircraft's own words, and the rasp of a lock that is nearly there, are heard over him)
         if (cur.left <= 0) end(false);
         else if (cur.tease && (o.alarm || o.tone > 0 || o.held > 0)) end(true);      // (a joke is not told over a warning)
+        else if (voice && recorded && !cur.files.length && cur.sec - cur.left > 1.6 && queue.some((q) => !q.reply && !q.mute)) end(true);      // (what is only written does not keep the channel from who has something to say)
         else {
           if (cur.pageLeft <= 0 && cur.page < cur.pages.length) write();
           if (cur.left > 0.6) for (let i = 0; i < queue.length; i++) { const q = queue[i]; if (q.prio >= URGENT && !q.reply && !q.mute && q.prio > (cur.item.reply ? ANSWER : cur.item.prio)) { end(true); break; } }
