@@ -195,7 +195,7 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
 }
 
 // =================================================================================================================
-// 1. setting semantics: on by default, off stays off; nothing but the settings panel writes it
+// 1. setting semantics: off by default, on only when the player chose it; nothing but the settings panel writes it
 {
   const mem = {};
   const prevLS = globalThis.localStorage;
@@ -203,9 +203,13 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
   try {
     const S = await import('../src/core/settings.js');
     const stored = S.storedSettings || (() => ({ ...S.DEFAULT_SETTINGS, ...JSON.parse(mem['gokyuzu.settings'] || '{}') }));
-    check('Setting: a new player (nothing stored) has assisted flight on', stored().assist === true && assistWanted(stored(), null));
+    check('Setting: a new player (nothing stored) flies without the assist', stored().assist === false && !assistWanted(stored(), null) && !assistWanted(null, null) && !assistWanted({}, null));
     mem['gokyuzu.settings'] = JSON.stringify({ volumes: { master: 0.5 }, quality: 'low' });   // an older version's object
-    check('Setting: an existing player without the key (older version) gets it on', stored().assist === true);
+    check('Setting: an existing player without the key (older version), too', stored().assist === false);
+    mem['gokyuzu.settings'] = JSON.stringify({ assist: true, quality: 'low' });
+    check('Setting: ... and one whose older version stored the default with all the rest', stored().assist === false);
+    S.patchSettings({ assist: true });
+    check('Setting: turned on by the player → on after a reload', stored().assist === true && assistWanted(stored(), null));
     mem['gokyuzu.settings'] = JSON.stringify({ assist: false, quality: 'low' });
     check('Setting: turned off → off after a reload', stored().assist === false && !assistWanted(stored(), null));
     if (S.patchSettings) S.patchSettings({ muted: true, volumes: { engine: 0.3 } });
@@ -236,13 +240,13 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
   }
   check('Setting: no module but Ayarlar and the chip writes `assist` (nothing else writes it, true or false)', !writers.length, writers.join(', '));
   check('Setting: the assisted flight, tutorial, hints, landing card, missions and progression never save settings', !forbidden.length, forbidden.join(', '));
-  // the settings module: `assist: true` is the default only; Ayarlar: one assignment, in its "Destekli uçuş" row
+  // the settings module: `assist: true` is nowhere in it, the default is off; Ayarlar: one assignment, in its "Destekli uçuş" row
   const setSrc = code(readFileSync(new URL('../src/core/settings.js', import.meta.url), 'utf8'));
   const panSrc = code(readFileSync(new URL('../src/ui/panels.js', import.meta.url), 'utf8'));
   const panAssign = [...panSrc.matchAll(/\bassist\s*:|\bs\.assist\s*=[^=]/g)].length;
-  const inDefaults = (t) => { const d = t.indexOf('export const DEFAULT_SETTINGS'), i = t.search(/\bassist\s*:\s*true\b/); return d >= 0 && i > d && i < t.indexOf('\n};', d); };
-  check('Setting: the settings module has `assist: true` only as its default; Ayarlar writes it in its "Destekli uçuş" row only',
-    [...setSrc.matchAll(/\bassist\s*:\s*true\b/g)].length === 1 && inDefaults(setSrc)
+  const inDefaults = (t) => { const d = t.indexOf('export const DEFAULT_SETTINGS'), i = t.search(/\bassist\s*:\s*false\b/); return d >= 0 && i > d && i < t.indexOf('\n};', d); };
+  check('Setting: the settings module has `assist: false` as its default and never `true`; Ayarlar writes it in its "Destekli uçuş" row only',
+    [...setSrc.matchAll(/\bassist\s*:\s*true\b/g)].length === 0 && inDefaults(setSrc)
       && panAssign === 1 && /choice\(c, 'Destekli uçuş'[^;]*\(id\) => commit\(\{ assist: id === 'on' \}\)/.test(panSrc), `panel assignments ${panAssign}`);
   // the chip: one patchSettings call, handed to its flow; the flow writes true in its off → on tap only and false in its
   // confirm only; the flow's tap is called from the chip's click listener only, which turns it on for a real tap only
@@ -398,6 +402,15 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     && approachEta({ stage: 'final', dist: 2000 }, 70) === '≈50 sn' && approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90) === '≈4 dk'
     && approachEta({ stage: 'in', along: 5000, lateral: -2000 }, 90) === '≈2 dk' && approachEta({ stage: 'final', dist: 0 }, 0) === '≈20 sn',
   approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90));
+  // … and far beside the runway it is the time the way really takes, whichever way the aircraft points at first
+  const secs = (t) => Number(t.replace(/[^\d,]/g, '').replace(',', '.')) * (t.endsWith('dk') ? 60 : 1), off = [];
+  for (const [id, bearing, far, heading] of [['a320neo', 0.3, 42000, -0.4], ['b737', 0.3, 42000, -0.4], ['f16', 3, 42000, 5], ['f4', 0.3, 42000, -0.4]]) {
+    const e = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', 4), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, said = [];
+    f.reset({ x: e.x + Math.sin(bearing) * far, z: e.z - Math.cos(bearing) * far, heading, altitude: 1500, speed: 150 }, world, {}); f.setAssist(true); f.step(1 / 30, st, world); f.assist.requestApproach(world);
+    let t = 0; for (; t < 1500 && !f.onGround && !f.crashed; t += 1 / 30) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); const a = f.assist.app; if (a && Math.round(t * 30) % 900 === 0 && Math.abs(a.lateral) > 12000) said.push([t, a.stage, approachEta(a, Math.hypot(f.velocity.x, f.velocity.z))]); }
+    if (!f.onGround || f.crashed || !said.length) off.push(`${id}: not flown`); for (const [at, stage, text] of said) { const k = secs(text) / (t - at); if (!(k > 0.5 && k < 1.6)) off.push(`${id} ${stage} ${text}, ${((t - at) / 60).toFixed(1)} min flown`); }
+  }
+  check('Approach strip: far beside the runway too, the time left is the one flown', !off.length, off.slice(0, 5).join('; '));
   check('Runway choice: short runways (OAK 15/33, 1029 m) are left out for airliners', !sf.some((n) => /KOAK (15|33)$/.test(n)), sf.join(', '));
   // a hill in the end's own way down (as the one before KSFO 01L / 01R): not picked, unless there is no ground to look at
   const hill = endOf('sf', 'KSFO 01L'), high = { getGroundHeight: (x, z) => (Math.hypot(x - hill.x + hill.dx * 5500, z - hill.z + hill.dz * 5500) < 900 ? 350 : 4) };
@@ -516,6 +529,40 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Helicopter "İnişe geç" next to a building: holds the hover, no descent between the buildings', !f.crashed && !td && stage === 'blocked' && f.agl > 7, `stage ${stage}, agl ${f.agl.toFixed(1)}`);
 }
 
+// helicopter over a hillside: with the button it does not go down where it would roll over, and lands once it is moved onto the flat
+{
+  const hill = (slope, edge = Infinity) => ({ ...makeWorld('sf', 4), runways: null, getGroundHeight: (x) => 60 + slope * Math.min(x, edge) });
+  const land = (world, { how = 'button', move = false, yaw = 0 } = {}) => {
+    const f = model('uh60'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, said = []; let stage = '', low = 1e9;
+    f.on('assist', (e) => said.push(e.type)); f.reset({ x: 0, z: 0, heading: yaw, altitude: 60 + 25, speed: 0 }, world, {}); f.setAssist(true); if (!f.autopilot.on) f.command('autopilot');
+    for (let i = 0; i < 80 * 30 && !f.crashed && !f.onGround; i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 30 && how === 'button') f.assist.requestApproach(world);
+      if (i > 30 && how === 'lever') st.throttle = Math.max(0, st.throttle - 0.004);
+      st.roll = move && i > 600 && f.position.x < 75 ? 0.5 : 0;   // (heading north: a roll to the right goes east, up the hill onto its flat top)
+      f.step(1 / 30, st, world); if (f.assist.app) stage = f.assist.app.stage; low = Math.min(low, f.agl);
+    }
+    for (let i = 0; i < 120 && f.onGround && !f.crashed; i++) f.step(1 / 30, st, world);
+    return { f, said, stage, low, say: `${f.crashed ? f.crashReason : f.onGround ? 'down' : stage} (low ${low.toFixed(1)} m)` };
+  };
+  const steep = [0, 1, 2, 3].flatMap((k) => [0.3, 0.45].map((s) => land(hill(s), { yaw: k * Math.PI / 2 })));
+  check('Helicopter "İnişe geç" over a steep hillside: holds the hover and says so', steep.every((r) => !r.f.crashed && !r.f.onGround && r.stage === 'blocked' && r.low > 6 && r.said.includes('obstacle')), steep.map((r) => r.say).join('; '));
+  const gentle = [0, 1, 2, 3].map((k) => land(hill(0.15), { yaw: k * Math.PI / 2 })), top = land(hill(0.3, 40), { move: true });
+  check('… lands on a gentle one, and on the flat top it is moved to', [...gentle, top].every((r) => r.f.onGround && !r.f.crashed) && top.said.includes('obstacle'), [...gentle, top].map((r) => r.say).join('; '));
+  // down there it stands: the wheel brakes are held (30 of 90 rolled away and over within 40 s); the lever up lets them go
+  const stays = [0, 1, 2, 3].map((k) => { const world = hill(0.15), { f } = land(world, { yaw: k * Math.PI / 2 }), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, x = f.position.x, z = f.position.z;
+    const run = (secs, lever) => { for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (lever) st.throttle = Math.min(1, st.throttle + 0.35 / 30); f.step(1 / 30, st, world); if (lever && !f.onGround && f.agl > 3) break; } };
+    run(40); const slid = Math.hypot(f.position.x - x, f.position.z - z), held = f.brakes; run(20, true); return { ok: !f.crashed && slid < 12 && held === 1 && f.agl > 3 && !f.brakes, say: `${slid.toFixed(1)} m, brakes ${held}, then ${f.crashed ? f.crashReason : `${f.agl.toFixed(1)} m up`}` }; });
+  check('… and stands there, the wheel brakes held, until the lever comes up', stays.every((r) => r.ok), stays.map((r) => r.say).join('; '));
+  // the lever up and down again before it lifts off: held as before (it rolled 900 m down the hill in 30 s)
+  const again = [0, 1, 2, 3].map((k) => { const world = hill(0.15), { f } = land(world, { yaw: k * Math.PI / 2 }), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }; let lifted = false;
+    const run = (secs, to) => { for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } st.throttle += Math.max(-0.02, Math.min(0.012, to - st.throttle)); f.step(1 / 30, st, world); lifted ||= f.assist.phase === 'lift'; if (!f.onGround) return; } };
+    run(5, 0); run(0.7, 0.25); const x = f.position.x, z = f.position.z; run(30, 0); const slid = Math.hypot(f.position.x - x, f.position.z - z); return { ok: lifted && f.onGround && !f.crashed && slid < 12, say: `${lifted ? '' : 'no lift, '}${f.crashed ? f.crashReason : f.onGround ? '' : 'in the air, '}${slid.toFixed(1)} m` }; });
+  check('… the lever up and down again without lifting off: it still stands there', again.every((r) => r.ok), again.map((r) => r.say).join('; '));
+  const lever = land(hill(0.26), { how: 'lever' });
+  check('… who lets the lever down on it is not held up', lever.low < 2 && !lever.said.includes('obstacle'), lever.say);
+}
+
 // 10. regressions (bug hunt 2026-09-27): an airborne reset, a touch-and-go after an assisted landing, the ✕ on a final
 // with the gear down, a helicopter with a route, the assist switched off during a helicopter's coupled descent
 {
@@ -612,7 +659,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // an airliner touching down with the lever still up, where the automatic thrust left it: the autobrake and the ground spoilers were switched off within
   // that frame in most landings (400 m more for the B737, 700 m for the A320), at 30 and at 60 frames a second
   {
-    const roll = (id, lever, hz, shift, { hyd = null, press = null } = {}) => {
+    const roll = (id, lever, hz, shift, { hyd = null, press = null, after = 0 } = {}) => {
       const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 4000 + shift, f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 };
       f.reset({ x: rw.x - rw.dx * dist, z: rw.z - rw.dz * dist, heading: rw.course, altitude: rw.elevation + (dist + 300) * Math.tan(3 * DEG) }, world, { approach: true }); f.pendingThrottle = null;
       f.setAssist(true); st.throttle += 0.02; f.step(1 / hz, st, world); st.throttle = lever; f.step(1 / hz, st, world); f.assist.requestApproach(world);   // (the lever moved: the reset's own counts until then)
@@ -623,7 +670,9 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
         if (press) st.brake = down && t >= down + press[0] && t < down + press[1] ? 1 : 0;
         f.step(1 / hz, st, world); if (f.onGround) { down ||= t; s += f.groundSpeed / hz; if (t > down + 2 && f.groundSpeed > 30) { brake ||= !!f.autobrake; spoil = Math.max(spoil, f.spoilers ?? 1); } }
       }
-      return { s, stop: !f.crashed && down && f.groundSpeed < 1, brake, ok: !f.crashed && down && f.groundSpeed < 1 && brake && spoil > 0.5 };
+      const stop = !f.crashed && down && f.groundSpeed < 1; let moved = 0; st.brake = press && press[1] > 200 ? 1 : 0;
+      for (let t = 0; t < after; t += 1 / hz) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (t > 1) st.brake = 0; f.step(1 / hz, st, world); if (t > 2) moved += f.groundSpeed / hz; }
+      return { s, stop, brake, spoil, moved, ok: !f.crashed && down && f.groundSpeed < 1 && brake && spoil > 0.5 };
     };
     const bad = [], say = [];
     for (const id of ['a320neo', 'b737']) {
@@ -635,6 +684,13 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     // a short press of the brakes within the first second: the autobrake is the player's to switch off, wherever the lever was; the wheel brakes stop it
     const short = ['a320neo', 'b737'].flatMap((id) => [0.1, 0.9].flatMap((lever) => [30, 60].map((hz) => { const r = roll(id, lever, hz, 0, { press: [0.2, 0.6] }); return { ok: r.stop && !r.brake && r.s < 2200, say: `${id} lever ${lever}, ${hz} Hz: ${r.brake ? 'autobrake on' : 'off'}, ${r.s.toFixed(0)} m` }; })));
     check('… a short press of the brakes just after the touchdown switches the autobrake off, and it still stops', short.every((r) => r.ok), short.map((r) => r.say).join('; '));
+    // the brakes already held when the wheels touch: the spoilers come up all the same
+    const held = ['a320neo', 'b737'].flatMap((id) => [0.4, 0.9].map((lever) => { const r = roll(id, lever, 60, 0, { press: [-3, 2] }); return { ok: r.stop && r.spoil > 0.5, say: `${id} lever ${lever}: spoilers ${r.spoil.toFixed(1)}, ${r.s.toFixed(0)} m` }; }));
+    check('… and brakes held through the touchdown leave it its ground spoilers', held.every((r) => r.ok), held.map((r) => r.say).join('; '));
+    // stopped, it stays: the model releases the parking brake when a brake pedal is let go, the assist's own as well (a fighter was at 17 m/s a minute later)
+    const rest = Object.keys(SPECS).filter((id) => id !== 'uh60').flatMap((id) => [null, [0.2, 0.6], [2, 400]].map((press) => ({ id, press, r: roll(id, 0.1, 60, 0, { press, after: 20 }) })));
+    const off = rest.filter((x) => !x.r.stop || x.r.moved > 0.5);
+    check('Stopped after "İnişe geç" every aircraft stays where it is for 20 s: brakes untouched, pressed for a moment, held to the end and let go', rest.length >= 24 && !off.length, off.map((x) => `${x.id} ${x.press || 'no brakes'}: ${x.r.moved.toFixed(0)} m on`).join('; '));
     // the hydraulic system of the autobrake lost: the switch stays armed and brakes nothing; the assist does (4.9 to 8 km before)
     const dry = [['a320neo', 'G'], ['b737', 'B']].flatMap(([id, hyd]) => [0.1, 0.9].map((lever) => { const r = roll(id, lever, 60, 0, { hyd }); return { ok: r.stop && r.s < 2200, say: `${id} without ${hyd}, lever ${lever}: ${r.s.toFixed(0)} m` }; }));
     check('… and without the hydraulic system of the autobrake the wheel brakes stop it', dry.every((r) => r.ok), dry.map((r) => r.say).join('; '));
@@ -791,12 +847,12 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); all.push(String(v)); }, removeItem: (k) => { delete mem[k]; } };
   try {
     const S = await import('../src/core/settings.js');
-    mem['gokyuzu.settings'] = JSON.stringify({ quality: 'low', volumes: { master: 0.6 } });   // a player with assist on (default)
+    mem['gokyuzu.settings'] = JSON.stringify({ quality: 'low', volumes: { master: 0.6 }, assist: true, assistChosen: true });   // a player who switched it on
     const before = S.storedSettings().assist;
     clock = 100;
     let onTaps = 0;
     const real = createAssistChipFlow({ patch: (p) => S.patchSettings(p), now: () => clock });
-    const tapReal = () => { const on = S.storedSettings().assist !== false; if (!on) onTaps++; return real.tap(on); };
+    const tapReal = () => { const on = S.storedSettings().assist === true; if (!on) onTaps++; return real.tap(on); };
     tapReal(); clock += 1; real.confirm();
     const afterOff = S.storedSettings().assist, kept = JSON.parse(mem['gokyuzu.settings']);
     S.patchSettings({ muted: true });
@@ -1037,6 +1093,30 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('8e. UH-60, the lever dropped in a descent: braked at no more than 1.5 g, no stall warning, never down hard', drops.every((r) => r.ok), drops.filter((r) => !r.ok).map((r) => r.say).join('; ') || drops.map((r) => r.say).join('; '));
 }
 
+// 8k. the hold on: its limits are the assist's too. The lever moves the height it keeps, and took it down into the sea in 19 s; in forward flight the stick turned
+//     the attitude it keeps without any limit; and set down by "İnişe geç" while the player pushed it over, it rolled on its side
+{
+  const DT = 1 / 60, field = (o) => ({ runways: null, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null, ...o });
+  const flown = (world, start, secs, hand) => {
+    const f = model('uh60'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }; f.reset({ x: 0, z: 0, heading: 0.3, ...start }, world, {}); f.setAssist(true); if (!f.autopilot.on) f.command('autopilot');
+    let low = 1e9, t = 0; for (; t < secs && !f.crashed && !f.onGround; t += DT) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } hand(st, t, f, world); f.step(DT, st, world); low = Math.min(low, f.agl); }
+    return { f, t, low, say: f.crashed ? f.crashReason : f.onGround ? `down after ${t.toFixed(0)} s` : `${low.toFixed(1)} m at the lowest` };
+  };
+  const lower = (st, t, tap) => { if (t > 2 && (!tap || t % 1 < 0.7)) st.throttle = Math.max(0, st.throttle - 0.35 * DT); };
+  const at = (o) => [false, true].map((tap) => flown(field(o), { altitude: 40, speed: 0 }, 60, (st, t) => lower(st, t, tap)));
+  const sea = at({ isWater: () => true }), land = at({}), deck = at({ isWater: () => true, getObstacleHeight: () => 8 });
+  check('8k. UH-60, the hold on and its lever held down: over the sea it stays above the water, on land and on a ship it sets down', sea.every((r) => !r.f.crashed && !r.f.onGround && r.low > 3 && r.f.autopilot.on) && [...land, ...deck].every((r) => r.f.onGround && !r.f.crashed), [...sea, ...land, ...deck].map((r) => r.say).join('; '));
+  // the stick pushed over for five seconds at a time in every direction, gently and all the way, the lever let down meanwhile
+  const pushed = [0.35, 1].flatMap((k) => [35, 80, 180].flatMap((h) => [15, 35, 60].flatMap((v) => [0, 1, 2, 3].map((from) => ({ k, h, v, from, r: flown(field({ isWater: () => true }), { altitude: h, speed: v }, 60, (st, t) => {
+    const q = (Math.floor(t / 5) + from) % 6; st.pitch = q === 1 || q === 4 ? -k : q === 3 ? k : 0; st.roll = q === 2 ? k : q === 4 ? -k : 0; if (q % 2) lower(st, t, true);
+  }) }))))), fell = pushed.filter((p) => p.r.f.crashed);
+  check('8k. … flown over the sea with the hold on, the stick pushed over and the lever let down: never into the water', !fell.length, `${fell.length} of ${pushed.length}${fell.length ? `: ${fell.slice(0, 4).map((p) => `${p.h} m ${p.v} m/s stick ${p.k}: ${p.r.say}`).join('; ')}` : ''}`);
+  const side = [[2, -1, 1], [4, 1, 0], [4, -1, 1], [8, -1, 1]].map(([secs, pitch, roll]) => { let from = 0; return flown(field({}), { altitude: 25, speed: 0 }, 60, (st, t, f, world) => {
+    if (t > 1 && t < 1 + DT) f.assist.requestApproach(world); if (!from && f.agl < 15) from = t; const on = from && t < from + secs; st.pitch = on ? pitch : 0; st.roll = on ? roll : 0;
+  }); });
+  check('8k. … "İnişe geç" while the stick is pushed over on the way down: it touches down once it stands', side.every((r) => r.f.onGround && !r.f.crashed), side.map((r) => r.say).join('; '));
+}
+
 // 8h. the lever dropped on the way to a rising slope: the limit counts how fast the ground comes nearer, not only the sink (level over a slope of 12 %
 //     it flew into it at 3 to 7 m/s, at 25 % most ended on the nose)
 {
@@ -1205,6 +1285,111 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('A turn of more than 100° onto the final keeps its side: at most the turns of the way itself', rs.every((r) => r.ok && r.flips <= 2), rs.map((r) => r.say).join('; '));
 }
 
+// ---- a runway that rises or falls -------------------------------------------------------------------------------------
+{
+  // the flare counted the height from the threshold and the sink from sea level: along a runway that falls by 0.8 % (İstanbul's 34, 35 and 36) 0.7 m/s was
+  // the runway's own, and an A320 floated 1.4 km; at 1.4 % it stalled onto it. With "İnişe geç" and by hand, the stick let go at 15 m
+  const land = (id, name, percent, own) => {
+    const flat = endOf('ist', name), slope = percent / 100, along = (x, z) => (x - flat.x) * flat.dx + (z - flat.z) * flat.dz;
+    const world = { ...makeWorld('ist', flat.elevation), getGroundHeight: (x, z) => flat.elevation + slope * Math.max(-flat.displaced, Math.min(flat.length - flat.displaced, along(x, z))) };
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500; let td = null, t = 0;
+    f.reset({ x: flat.x - flat.dx * d, z: flat.z - flat.dz * d, heading: flat.course, altitude: flat.elevation + (d + 300) * flat.gsTan, speed: SPECS[id].category === 'fighter' ? 85 : 75 }, world, { approach: true });
+    f.setAssist(true); f.on('touchdown', (i) => { td ??= { at: along(f.position.x, f.position.z), sink: f.groundSpeed * slope - i.verticalSpeed }; }); f.step(1 / 30, st, world); if (!own) f.assist.requestApproach(world, [name]);
+    for (; t < 250 && !f.crashed && !td; t += 1 / 30) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (own) {
+        const high = f.agl > 15, a = along(f.position.x, f.position.z), lat = (f.position.x - flat.x) * -flat.dz + (f.position.z - flat.z) * flat.dx;
+        st.pitch = high ? clamp((flat.elevation + (300 - a) * flat.gsTan - f.position.y + f.gearHeight) * 0.03 - (f.groundSpeed * flat.gsTan + f.velocity.y) * 0.15, -1, 1) : 0;
+        st.roll = clamp(-lat * 0.004, -0.5, 0.5); st.throttle = high ? clamp(0.35 + ((f.vSpeeds.vapp || 75) - f.ias) * 0.05, 0, 1) : 0;
+      }
+      f.step(1 / 30, st, world);
+    }
+    return { ok: !f.crashed && td && td.at > 200 && td.at < 914 + (percent < -1 ? 60 : 0) && td.sink < (percent > 1 ? 3 : 2), say: `${id} ${percent} %${own ? ' by hand' : ''}: ${f.crashed ? f.crashReason : td ? `${td.at.toFixed(0)} m, ${td.sink.toFixed(1)} m/s` : 'in the air'}` };
+  };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), slopes = FIXED.flatMap((id) => [-1.4, -0.8, 0, 0.8, 1.4].flatMap((p) => [land(id, 'LTFM 35R', p, false), land(id, 'LTFM 35R', p, true)]));
+  check('A runway that falls or rises by up to 1.4 %: touchdown in the first 914 m, no float and no hard one, with "İnişe geç" and by hand', slopes.every((r) => r.ok), slopes.filter((r) => !r.ok).map((r) => r.say).join('; ') || `${slopes.length} landings`);
+  // … and it stays on the wheels: over the first 300 m the height still counted from the threshold, and on Kahramanmaraş's 07 (1.4 % up) an NF-5 bounced, 7 m beside the runway
+  {
+    const tr = JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url), 'utf8')), said = [];
+    for (const [id, name] of [['nf5', 'LTCN 07'], ['nf5', 'LTCN 25'], ['f16', 'LTCN 07'], ['f4', 'LTCN 07']]) {
+      const e = runwayEnds(tr).find((r) => r.name === name), o = runwayEnds(tr).find((r) => r.name === (name === 'LTCN 07' ? 'LTCN 25' : 'LTCN 07')), along = (x, z) => (x - e.x) * e.dx + (z - e.z) * e.dz, L = along(o.x, o.z);
+      const world = { ...makeWorld('ist', e.elevation), runways: tr, isOnRunway: (x, z) => along(x, z) > -e.displaced && along(x, z) < L && Math.abs((x - e.x) * -e.dz + (z - e.z) * e.dx) < e.width / 2, getGroundHeight: (x, z) => e.elevation + (o.elevation - e.elevation) * Math.max(0, Math.min(1, along(x, z) / L)) };
+      const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500; let hops = 0, side = 0, t = 0, was = false;
+      f.reset({ x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * e.gsTan, speed: 85 }, world, { approach: true });
+      f.setAssist(true); f.step(1 / 60, st, world); f.assist.requestApproach(world, [name]);
+      for (; t < 200 && !f.crashed && !(f.onGround && f.groundSpeed < 30); t += 1 / 60) {
+        if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 60, st, world);
+        if (f.onGround && !was) hops++; was = f.onGround; if (hops) side = Math.max(side, Math.abs((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx));
+      }
+      said.push({ ok: !f.crashed && hops === 1 && side < e.width / 2 - 5, say: `${id} ${name}: ${f.crashed ? f.crashReason : `${hops} touchdowns, ${side.toFixed(1)} m beside`}` });
+    }
+    check('… and down once, on the runway: Kahramanmaraş 07 and 25', said.every((r) => r.ok), said.map((r) => r.say).join('; '));
+  }
+  // the wheel brakes at 0.6 stopped a fighter in 1,200 m whatever was left of the runway; all of them do it in 770 m
+  const stop = (id, name) => {
+    const e = endOf('sf', name), world = makeWorld('sf', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500, L = e.length - e.displaced, along = () => (f.position.x - e.x) * e.dx + (f.position.z - e.z) * e.dz; let most = 0, t = 0;
+    f.reset({ x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * e.gsTan, speed: SPECS[id].category === 'fighter' ? 85 : 75 }, world, { approach: true });
+    f.setAssist(true); f.step(1 / 30, st, world); f.assist.requestApproach(world, [name]);
+    for (; t < 250 && !f.crashed && !(f.onGround && f.groundSpeed < 1); t += 1 / 30) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); if (f.onGround) most = Math.max(most, f.assist.out.brake); }
+    return { ok: !f.crashed && along() < L && (L < 3000 || most < 0.65), say: `${id} ${name} (${L.toFixed(0)} m): ${f.crashed ? f.crashReason : `${along().toFixed(0)} m, brake ${most.toFixed(2)}`}` };
+  };
+  const short = [['b737', 'KOAK 28L'], ['f16', 'KOAK 28L'], ['f22', 'KOAK 28L'], ['kaan', 'KOAK 28L'], ['nf5', 'KSFO 01L'], ['f35', 'KOAK 28L'], ['f4', 'KOAK 28L'], ['f16', 'KSFO 28R'], ['nf5', 'KSFO 28R']].map((a) => stop(...a));
+  check('A short runway: the brakes as hard as it takes to stop on it; on a long one as before', short.every((r) => r.ok), short.map((r) => r.say).join('; '));
+}
+
+// ---- mountains ahead of the autopilot ---------------------------------------------------------------------------------
+{
+  // rising ground with ridges on it, flown at with nobody at the stick: the autopilot kept the height set and flew into it with the assist on, and the
+  // assist alone climbed at 6° (10° a fighter) whatever stood there, level again as soon as the warning went out
+  const mountain = (k, a, l, top) => ({ ...makeWorld('sf', 4), runways: null, getGroundHeight: (x, z) => { const d = -z - 5000; return d < 0 ? 4 : 4 + Math.min(top, d * k) + a * (1 - Math.cos(d / l)); } });
+  const go = (id, world, { ap = true, h = 300, secs = 130 } = {}) => {
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, said = [];
+    f.reset({ x: 0, z: 0, heading: 0, altitude: h, speed: SPECS[id].category === 'fighter' ? 180 : 130 }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true); f.step(0, st, world); if (ap) f.command('autopilot');
+    f.on('autopilot', (e) => said.push(e.reason)); let top = 0;
+    for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); top = Math.max(top, f.position.y); }
+    return { f, said, top, say: `${id} ${f.crashed ? f.crashReason : `over it (${top.toFixed(0)} m)`}` };
+  };
+  const steep = [[0.1, 60, 400, 900], [0.08, 90, 600, 1200], [0.15, 0, 1, 1500]].map((m) => mountain(...m));
+  const over = FIXED.flatMap((id) => steep.map((w) => go(id, w)));
+  check('Autopilot on, a mountain ahead: after a second of the warning the assist takes over and climbs over it', over.every((r) => !r.f.crashed && !r.f.autopilot.on && r.said[0] === 'assist'), over.filter((r) => r.f.crashed || r.said[0] !== 'assist').map((r) => r.say).join('; ') || `${over.length} flights`);
+  const alone = FIXED.flatMap((id) => steep.map((w) => go(id, w, { ap: false })));
+  check('… and so it does with the autopilot off and nobody at the stick', alone.every((r) => !r.f.crashed), alone.filter((r) => r.f.crashed).map((r) => r.say).join('; ') || `${alone.length} flights`);
+  // the crest of a ridge, at its height narrower than the way between two points the warning looks at: it goes on and off
+  const ridge = (top, at) => ({ ...steep[0], getGroundHeight: (x, z) => Math.max(4, top - Math.abs(-z - at)) });
+  const thin = FIXED.flatMap((id) => [355, 370].flatMap((top) => [9000, 9060, 9120].map((at) => go(id, ridge(top, at), { secs: 90 }))));
+  check('… over the crest of a ridge too, where the warning goes on and off', thin.every((r) => !r.f.crashed), thin.filter((r) => r.f.crashed).map((r) => r.say).join('; ') || `${thin.length} flights`);
+  // who holds the stick has the limit there has always been (6°, 10° a fighter)
+  const held = FIXED.map((id) => {
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }; let most = -1, warned = 0;
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: SPECS[id].category === 'fighter' ? 180 : 130 }, steep[2], { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
+    for (let i = 0; i < 100 * 30 && !f.crashed; i++) { st.roll = i % 45 < 6 ? (i % 90 < 45 ? 0.2 : -0.2) : 0; if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, steep[2]); if (f.warnings.pullUp) { warned++; most = Math.max(most, f.assist.gFloor); } }
+    return { id, warned, most: most * 180 / Math.PI, limit: SPECS[id].category === 'fighter' ? 10 : 6 };
+  });
+  check('… but not steeper than ever for one who keeps moving the stick', held.every((r) => r.warned > 30 && r.most < r.limit + 0.01), held.map((r) => `${r.id} ${r.most.toFixed(1)}°`).join('; '));
+  const clear = FIXED.flatMap((id) => [go(id, steep[0], { h: 1300 }), go(id, makeWorld('sf', 4), { h: 60, secs: 60 })]);
+  check('… the autopilot stays on well above the mountain, and low over flat ground', clear.every((r) => r.f.autopilot.on && !r.f.crashed), clear.filter((r) => !r.f.autopilot.on).map((r) => r.say).join('; '));
+  // on its way down to a low height set it levels off by itself: the warning sounds on the way (fighters come down at 40 m/s), and it stays on; a ridge
+  // above the height set is another thing
+  const lower = FIXED.flatMap((id) => [[1500, 100, null], [800, 60, null], [1500, 100, ridge(400, 16000)]].map(([h, to, hill]) => {
+    const f = model(id), world = hill || makeWorld('sf', 4), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, said = []; let warned = 0;
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 4 + h, speed: SPECS[id].category === 'fighter' ? 200 : 130 }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true); f.step(0, st, world); f.command('autopilot'); f.on('autopilot', (e) => said.push(e.reason));
+    for (let i = 0; i < 220 * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } st.pitch = f.autopilot.on && f.autopilot.altitude > 4 + to ? -1 : 0; f.step(1 / 30, st, world); warned += f.warnings.pullUp; }
+    return { ok: !f.crashed && (hill ? said[0] === 'assist' : f.autopilot.on && Math.abs(f.position.y - 4 - to) < 30), warned, hill, say: `${id} ${h} → ${to}${hill ? ', a ridge' : ''}: ${f.crashed ? f.crashReason : `${f.position.y.toFixed(0)} m`} [${said}]` };
+  }));
+  check('… and on its way down to a low height over flat ground, the warning sounding or not; not with a ridge above that height', lower.every((r) => r.ok) && lower.some((r) => !r.hill && r.warned > 60), lower.filter((r) => !r.ok).map((r) => r.say).join('; '));
+  // down the glide path of a runway it is the autopilot's own business
+  const down = ['a320neo', 'b737'].map((id) => {
+    const f = model(id), world = makeWorld('sf', 4), e = endOf('sf', 'KSFO 28R'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, said = [];
+    f.reset({ x: e.x - e.dx * 9000, z: e.z - e.dz * 9000, heading: e.course, altitude: 480, speed: 75 }, world, { approach: true });
+    f.setAssist(true); f.step(0, st, world); f.command('autopilot'); f.on('autopilot', (q) => said.push(q.reason));
+    for (let i = 0; i < 200 * 30 && !f.crashed && !f.onGround; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); }
+    return { f, said, say: `${id} ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'in the air'} [${said}]` };
+  });
+  check('… and lands an airliner on its own as before', down.every((r) => !r.f.crashed && r.f.onGround && !r.said.includes('assist')), down.map((r) => r.say).join('; '));
+}
+
 // ---- every engine out ------------------------------------------------------------------------------------------------
 {
   let F = null;   // (the aircraft of the flight running)
@@ -1353,11 +1538,22 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const twice = ['a320neo', 'b737'].map(secondTry);
   check('… and take-off power once more from standstill, with the dead engine: straight on, or stopped again', twice.every((r) => r.ok), twice.map((r) => r.say).join('; '));
+  // (the 737 pointed straight needs no cut: on its model's wheels it holds the centreline, and takes off)
+  // the key held down (or for a while): the lever climbs again each time the assist shuts it (nose wheel and brakes hold it now; it was 1.4 km beside the runway)
+  const pushed = (id, nose, secs) => {
+    const e = endOf('ist', 'LTFM 35R'), world = makeWorld('ist', 90), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, told = { takeoffPower: 0, powerCut: 0 };
+    f.reset({ x: e.px + e.dx * 600, z: e.pz + e.dz * 600, heading: e.course + nose * DEG }, world, {}); f.setAssist(true); f.failures.inject('engine', { index: 0, restartable: false }); f.on('assist', (i) => { if (i.type in told) told[i.type]++; });
+    let off = 0, ran = 0; const away = id === 'b737' && !nose; for (let i = 0; i < (away ? 120 : 40) * 60 && !f.crashed && f.agl < 60; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (i > 60 && i < 60 + secs * 60) st.throttle = Math.min(1, st.throttle + 0.45 / 60); f.step(1 / 60, st, world); if (f.onGround) { off = Math.max(off, Math.abs(-(f.position.x - e.px) * e.dz + (f.position.z - e.pz) * e.dx)); ran = (f.position.x - e.px) * e.dx + (f.position.z - e.pz) * e.dz; } }
+    return { ok: !f.crashed && off < 15 && told.takeoffPower === 1 && (told.powerCut === 1 ? f.groundSpeed < 0.5 : !told.powerCut && away && f.agl >= 60 && ran < e.length), say: `${id} ${nose}° ${secs} s: ${off.toFixed(0)} m, ${f.groundSpeed.toFixed(1)} m/s, ${f.onGround ? 'on the ground' : `off at ${ran.toFixed(0)} m`}, told ${told.takeoffPower} + ${told.powerCut}` };
+  };
+  const lever = ['a320neo', 'b737'].flatMap((id) => [0, 6, -6].flatMap((nose) => [2, 9, 40].map((secs) => pushed(id, nose, secs))));
+  check('… with the throttle key held down too: it stops once, is told why once, and stands (or stays straight on, and is off before the runway ends)', lever.every((r) => r.ok), lever.filter((r) => !r.ok).map((r) => r.say).join('; ') || `${lever[0].say}; ${lever[9].say}`);
   const gusty = ['a320neo', 'b737'].flatMap((id) => [15, 25].map((kt) => runUp(id, 0, { wind: kt })));
   check('Take-off in a cross wind of 15 and 25 kt, hands off: an airliner stays near the centreline', gusty.every((r) => r.ok), say(gusty));
   // ---- a fighter on one engine, hands off after the button: it leans a little to fly straight (11 – 28 m beside the centreline without the
-  // trim); from too high it goes around on the live engine, which needs its afterburner with the gear and flaps down (F-4)
-  const oneLand = (id, x, z, alt, kt, hdg, { index = 0, wind = 0, fail = 0 } = {}) => {
+  // trim); from too high it comes down beside the final first; pushed off the final low down it goes around on the live engine, which needs its
+  // afterburner with the gear and flaps down (F-4)
+  const oneLand = (id, x, z, alt, kt, hdg, { index = 0, wind = 0, fail = 0, push = 0, within = 5 } = {}) => {
     const f = model(id), e = endOf('ist', 'LTFM 35R'), world = makeWorld('ist', 90), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
     if (wind) f.setWeather({ windFromDeg: e.course / DEG + 90, windKt: wind });
     f.reset({ x: e.px - e.dx * z - e.dz * x, z: e.pz - e.dz * z + e.dx * x, heading: e.course + hdg * DEG, altitude: 90 + alt, speed: kt * KT }, world); f.setAssist(true);
@@ -1369,14 +1565,17 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (i === fail * 60) f.failures.inject('engine', { index, restartable: false });
       if (i === 120) f.assist.requestApproach(world);
       if (f.assist.app) q = f.assist.app.rw;
+      if (push && f.assist.app && f.assist.app.stage === 'final' && f.agl < 80) { f._pos.x -= q.dz * push; f._pos.z += q.dx * push; push = 0; }
       f.step(1 / 60, st, world);
     }
-    return { ok: off < (around ? 15 : 5) && !f.crashed, around, say: `${id}${wind ? ` wind ${wind}` : ''} ${f.crashed ? f.crashReason : off >= 0 ? `${off.toFixed(1)} m` : 'still flying'}${around ? `, around ${around}` : ''}` };
+    return { ok: off < (around ? 15 : within) && !f.crashed, around, say: `${id}${wind ? ` wind ${wind}` : ''} ${f.crashed ? f.crashReason : off >= 0 ? `${off.toFixed(1)} m` : 'still flying'}${around ? `, around ${around}` : ''}` };
   };
   const oneEng = ['nf5', 'f4', 'f22', 'kaan'].flatMap((id) => [oneLand(id, 1500, 14000, 750, 210, 20), oneLand(id, -1500, 14000, 750, 210, -20, { index: 1, wind: 15 }), oneLand(id, 0, 12000, 600, 220, 0, { fail: 50 })]);
   check('A fighter on one engine lands on the centreline with "İnişe geç"', oneEng.every((r) => r.ok), say(oneEng));
-  const again = [oneLand('f4', -1201, 10164, 1137, 206, 13, { index: 1 }), oneLand('nf5', 0, 9000, 1300, 260, 0)].map((r) => ({ ...r, ok: r.ok && r.around > 0 }));
-  check('… and from too high: around on the live engine alone, then the same', again.every((r) => r.ok), say(again));
+  const high = [oneLand('f4', -1201, 10164, 1137, 206, 13, { index: 1, within: 15 }), oneLand('nf5', 0, 9000, 1300, 260, 0, { within: 15 })].map((r) => ({ ...r, ok: r.ok && !r.around }));
+  check('… and from too high: down beside the final first, no go-around', high.every((r) => r.ok), say(high));
+  const again = [oneLand('f4', 0, 12000, 600, 206, 0, { index: 1, push: 110 }), oneLand('nf5', 0, 12000, 600, 220, 0, { push: -110 })].map((r) => ({ ...r, ok: r.ok && r.around > 0 }));
+  check('… pushed off the final low down: around on the live engine alone, then the same', again.every((r) => r.ok), say(again));
   // ---- airliners: a flatter glide and a longer stop
   const liners = (f) => ['a320neo', 'b737'].flatMap(f);
   const from = liners((id) => [at(id, -3000, 5000, 2.8, 3200), at(id, 12000, 0, 0, 2000), at(id, 10000, 1500, 0.3, 2600), at(id, -6000, -4000, 0, 3600)]);
@@ -1389,6 +1588,29 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // out over the sea, no runway in reach: with and without the button it comes down on the water with the gear up
   const sea = liners((id) => [8, 9999].map((press) => at(id, 60000, 3000, 0.4, 1500, { water: () => true, elev: 0, press })));
   check('Airliner without engines, over the sea and no runway in reach: ditches, the gear up', sea.every((r) => r.f.ditched && !r.f.crashed && r.gearUp), sea.map((r) => r.say).join('; '));
+  // the look for free water, in the one frame of the press: how much it asks the world (not how long that takes). A wall far out closes every way; one mast is
+  // seen wherever it stands on the way
+  const look = (blocked) => {
+    const f = createFixedWingModel(SPECS.a320neo, {}), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, n = { asked: 0 }, q = (v) => { n.asked++; return v; };
+    const world = { runways: RUNWAYS.sf, getGroundHeight: () => q(0), isWater: () => q(true), isOnRunway: () => false, getObstacleHeight: (x, z) => q(blocked(x, z, 0) ? 300 : -Infinity), hitTest: (x, y, z, r) => q(y - r < 300 && blocked(x, z, r) ? {} : null) };
+    f.reset({ x: 60000, z: 60000, heading: 0, altitude: 700, speed: 110 }, world, { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
+    for (let i = 0; i < 12; i++) { if (i === 5) f.failures.inject('engineAll', { restartable: false }); f.step(1 / 60, st, world); }
+    n.asked = 0; f.assist.requestApproach(world); const press = n.asked, psi = f.assist.seaPsi; f.assist.app = null;
+    return { f, world, press, psi };
+  };
+  const shut = look((x, z, r) => { const d = Math.hypot(x - 60000, z - 60000); return d > 9000 - r && d < 9400 + r; }), open = look(() => false);
+  check('Airliner without engines, no way free: the look at every one of them asks the world little', Number.isNaN(shut.psi) && Number.isFinite(open.psi) && shut.press < 2000 && open.press < 1400, `${shut.press} questions with every way closed, ${open.press} with the first one free`);
+  let mast = null; const post = look((x, z, r) => !!mast && Math.hypot(x - mast.x, z - mast.z) < 4 + r), missed = [];
+  for (let d = 2000; d <= 13000; d += 7) for (const side of [-70, -30, 0, 45, 70]) {
+    mast = null; const s = 700 / Math.tan(post.f.assist.gClean); if (!post.f.assist._seaAhead(post.world, 60000, 60000, 0, 700)) { missed.push('no way without a mast'); break; }
+    mast = { x: 60000 + side, z: 60000 - d }; if (d > Math.max(s - 4000, 0) && d < s + 2000 && post.f.assist._seaAhead(post.world, 60000, 60000, 0, 700)) missed.push(`${d.toFixed(0)} m, ${side}`);
+  }
+  check('… and a single mast is in the way wherever it stands', !missed.length, missed.slice(0, 6).join('; '));
+  // a strip of land 26 m wide across the water it would float on to: seen between the coarse points too
+  const reach = 700 / Math.tan(post.f.assist.gClean), unseen = []; let strip = 0, strips = 0; mast = null;
+  const isle = { ...post.world, isWater: (x, z) => !(60000 - z > strip && 60000 - z < strip + 26) };
+  for (strip = reach + 650; strip < reach + 1950; strip += 7, strips++) if (post.f.assist._seaAhead(isle, 60000, 60000, 0, 700)) unseen.push(`${strip.toFixed(0)} m`);
+  check('… and so is a strip of land 26 m wide', !unseen.length && strips > 100, unseen.slice(0, 6).join('; ') || `${strips} places`);
   // the ditching missions with the button pressed (their daily headings and heights; a runway is in reach of some of them, just): down on
   // the runway or on the water, never short of the runway with the gear out, never low over the water in a turn that does not end
   const ditch = (map, name, id, press, hdg, ft, shore = Infinity) => {   // shore: land from so many metres east of the start

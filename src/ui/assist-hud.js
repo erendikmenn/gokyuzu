@@ -10,7 +10,7 @@
 //   assistWanted(settings, mission)              // the setting and the mission → on / off (main.js `fly` event)
 //   createAssistChipFlow({ patch, track, now }) // the chip's switch: off in two steps, on in one (pure; tests/assist.test.mjs)
 //
-// Setting semantics (src/core/settings.js `assist`, owned by the settings module): on unless the player turned it off.
+// Setting semantics (src/core/settings.js `assist`, owned by the settings module): off until the player turns it on.
 // Only the player changes it: in Ayarlar → Destekli uçuş, or with the "DESTEKLİ UÇUŞ" chip on the flight screen, which
 // does the same as that switch through patchSettings (the `set` beacon follows from src/ui/settings-live.js, the open
 // settings panel shows the change, the flight switches through the settings event): on → "Destekli uçuşu kapat?" →
@@ -113,6 +113,11 @@ export function missionStays() {
   const r = globalThis.__game?.mission;
   return !!r && r.phase === 'run' && !!r.objective?.stay;
 }
+/** The lowest height (m) the mission's step counts at, null without one (the circle round a tower). */
+export function missionFloor() {
+  const r = globalThis.__game?.mission;
+  return r && r.phase === 'run' ? r.objective?.floor ?? null : null;
+}
 
 /** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
  *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes
@@ -147,9 +152,12 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
   box-shadow: 0 6px 18px rgba(92, 242, 200, .28); white-space: nowrap; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .gka-btn.on { display: inline-flex; align-items: center; gap: 6px; }
 .gka-btn.ghost { color: var(--gk-fg); background: rgba(255, 255, 255, .1); box-shadow: none; border: 1px solid rgba(255, 255, 255, .2); }
+/* (these two glows move by opacity alone, like .gkx-glow in touch.js: nothing is painted again, and on Windows no width of a growing blur is one
+   more program to compile, 15-35 ms each, in the first seconds of a new player's flight) */
 .gka-btn.pulse { position: relative; }
-.gka-btn.pulse::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
-  box-shadow: 0 0 0 6px rgba(92, 242, 200, .25), 0 6px 22px rgba(92, 242, 200, .31); animation: gka-hint 1.3s ease-in-out infinite; }   /* (over the button's own .28: .5 at the top) */
+.gka-btn.pulse::after, .gka-chip.hint::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity; }
+.gka-btn.pulse::after { box-shadow: 0 0 0 6px rgba(92, 242, 200, .25), 0 6px 22px rgba(92, 242, 200, .32); animation: gka-glow 1.3s ease-in-out infinite; }
+@keyframes gka-glow { 50% { opacity: 1; } }
 html.gk-calm .gka-btn.pulse { box-shadow: 0 0 0 4px rgba(92, 242, 200, .3), 0 6px 18px rgba(92, 242, 200, .28); }
 html.gk-calm .gka-btn.pulse::after { content: none; }
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -259,11 +267,8 @@ html:not(.gk-touch) .gka-chip.ask .gka-chip-main { display: none; }
 .gka-chip.ask .gka-chip-bar { animation: gka-timer 4s linear forwards; }
 @keyframes gka-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 /* the tip points here: the chip glows while it shows */
-/* (the glow stands on a layer of its own and only its opacity moves: a shadow that grows is painted again for every frame, and on Windows each
-   width of its blur was one more program to compile, 15-35 ms each, in the first seconds of a new player's flight) */
-.gka-chip.hint::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0;
-  box-shadow: 0 0 0 5px rgba(92, 242, 200, .35), 0 0 18px rgba(92, 242, 200, .55); animation: gka-hint 1.4s ease-in-out infinite; }
-@keyframes gka-hint { 50% { opacity: 1; } }
+.gka-chip.hint { box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
+.gka-chip.hint::after { inset: -1px; box-shadow: 0 0 0 5px rgba(92, 242, 200, .35), 0 0 18px rgba(92, 242, 200, .55); animation: gka-glow 1.4s ease-in-out infinite; }
 html.gk-calm .gka-chip.hint { box-shadow: 0 0 0 2px rgba(92, 242, 200, .7); }
 html.gk-calm .gka-chip.hint::after { content: none; }
 .gka-chip.off.hint { color: var(--gk-fg); border-color: rgba(92, 242, 200, .45); }
@@ -310,6 +315,7 @@ const PROT = {
 };
 const MESSAGES = {
   takeoffPower: (e, heli) => (heli ? 'Destek: kolektif kaldırılıyor' : 'Destek: kalkış gücü verildi'),
+  powerCut: () => 'Tek motorla düz gitmiyor: destek gücü kesti, duruyor',
   rotate: () => 'Pist bitiyor: destek burnu kaldırdı',
   power: () => 'Hız düştü: destek gaz verdi, burnu indiriyor',
   overspeed: () => 'Aşırı hız: destek gazı azalttı',
@@ -317,12 +323,12 @@ const MESSAGES = {
   gear: (e) => (e.down ? 'Destek: iniş takımı indirildi' : 'Destek: iniş takımı toplandı'),
   // (flap and speedbrake steps: the HUD's own readouts show them; a toast for each would crowd the approach)
   atOff: () => 'Otomatik gaz kapandı: gaz sende',
-  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Pist yetişmiyor: denize iniliyor, iniş takımını açma' : 'Yakında inilebilecek bir pist yok'),
+  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Piste ulaşılamıyor: denize iniliyor, iniş takımını açma' : 'Yakında inilebilecek bir pist yok'),
   goAround: () => 'Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak',
   hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
   forward: () => 'İleri uçuş: askıda tutma kapandı',
   water: () => 'Altında su var: inmek için karaya ya da bir piste git',
-  obstacle: () => 'Altında bina var: inmek için açık bir alana ya da bir piste git',
+  obstacle: () => 'Altında bina ya da yamaç var: inmek için düz, açık bir yere git',
 };
 
 // what the tip must never sit on: a result view (src/retention/result-flag.js: the free-flight result, its compact card on
@@ -422,7 +428,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const CALL_WAIT = 20, CALL_START_WINDOW = 30;
   const flow = createAssistChipFlow({ patch: (p) => patchSettings(p), track: (d) => trackEvent('assist', { ...d, ac: def && def.id }) });
   /** The player's setting (the chip shows it; a hand-flown mission hides the chip). */
-  const settingOn = () => (settings || storedSettings()).assist !== false;
+  const settingOn = () => (settings || storedSettings()).assist === true;
   const manualMission = () => { const m = currentMission(); return !!(m && m.manual); };
   // (a tip earned in an earlier visit but not shown yet waits for this flight's start)
   const toggle = (node, cls, on) => node.classList.toggle(cls, on);
@@ -881,7 +887,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (showApp) {
       if (heli) {
         setText(t1, 'DESTEKLİ İNİŞ', c1);
-        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altında bina var' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
+        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altı düz değil' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
         setText(t3, `${Math.round(f.agl * 3.28084 / 10) * 10} ft`, c3);
         if (lastDot !== 0) { lastDot = 0; gsDot.style.transform = 'translateY(0px)'; }
         if (lastRot !== 0) { lastRot = 0; arrow.style.transform = 'rotate(180deg)'; }

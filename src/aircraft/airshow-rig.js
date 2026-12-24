@@ -1,8 +1,10 @@
 // Flight-only rig for the game's original airshow models. The offline builds put
 // rigid groups at their pivots in the aircraft frame. No per-frame name lookups.
 import * as THREE from 'three';
-import { rigidShadowProxies } from '../core/shadow-proxy.js';
+import { rigidShadowProxies, webglHost } from '../core/shadow-proxy.js';
+import { nightSkin } from './night-skin.js';
 import { bindArms } from './cockpit-arms.js';
+import { nightCockpit } from './cockpit-night.js';
 
 const X = [1, 0, 0], Y = [0, 1, 0];
 const clamp = x => Math.min(1, Math.max(0, x));
@@ -50,7 +52,7 @@ function lighting(root, node) {
     beam.target.position.copy(beam.position).add(new THREE.Vector3(0, -.13, -3));
     root.add(beam, beam.target);
   }
-  return (t, lights, down) => {
+  const run = (t, lights, down) => {
     const nav = !!lights.nav;
     if (navL) navL.visible = nav;
     if (navR) navR.visible = nav;
@@ -67,6 +69,8 @@ function lighting(root, node) {
       landing.visible = beam.intensity > 0;
     }
   };
+  run.steady = [navL, navR, tail];
+  return run;
 }
 
 // Afterburner and nozzle glow: the F-16's layered flame (f16/model.js) with all its layers in ONE geometry and one
@@ -268,6 +272,9 @@ export function createAirshowRig(scene, {
   gear = { nose: 1.53, main: 1.78, noseDoor: 1.75, mainDoor: 1.85 },
   // The pilot's stick at full pitch and full roll.
   stickTravel = [.26, .24],
+  coat = null,       // what lights its skin on a night page (night-skin.js)
+  // What lights the cockpit on a night page (cockpit-night.js).
+  night: lamps = null,
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -344,7 +351,7 @@ export function createAirshowRig(scene, {
   const screens = {};
   const legends = new Set();
   const daylight = new THREE.Color(0xfff5ea), instrumentLight = new THREE.Color(0x88ccde);
-  let previousLight = null;
+  let previousLight = null, burn = null;
   // Reuse the host's permanent cabin fill. The blue-green bounce from the
   // displays falls off toward the rails. No extra dynamic lights or passes.
   function illuminateCockpit(light, night) {
@@ -356,10 +363,12 @@ export function createAirshowRig(scene, {
       previousLight = light;
     }
     const t = clamp(night || 0);
-    light.intensity = inside ? 2.04 - .72*t : 0;
+    // At night the cockpit has lamps of its own; without them (WebGPU) this light stands for all.
+    light.intensity = inside ? 2.04 - (burn ? 2.04 : .72)*t : 0;
+    burn?.(t);
     if (!inside) return;
     light.color.copy(daylight).lerp(instrumentLight, t);
-    for (const m of legends) m.emissiveIntensity = .015 + .62*t;
+    for (const m of legends) m.emissiveIntensity = .015 + (burn ? -.015 : .62)*t;
     const screen = screens.screen_wide?.material;
     if (screen?.isMeshBasicMaterial && screen.map) screen.color.setScalar(1 - .43*t);
   }
@@ -399,6 +408,7 @@ export function createAirshowRig(scene, {
     arms = bindArms(cabin);
     visibility();
   }
+  let dark = null;
   function update(dt, v) {
     t += dt;
     const handle = clamp(v.gear ?? 1);
@@ -417,6 +427,7 @@ export function createAirshowRig(scene, {
     steer(-(v.steer || 0));
     for (const wheel of wheels) wheel(dt, v, down, handle > 0);
     lit(t, v.lights || empty, down > .95);
+    if (dark) dark(!!v.lights?.nav, Math.max(v.engines?.[0]?.afterburner || 0, v.engines?.[1]?.afterburner || 0), dt, clamp(v.engines?.[0]?.n1 || 0));
     glow(v, t, inside, dt);
     if (inside && stick) stick.rotation.set(stickTravel[0] * (v.elevator || 0), 0, -stickTravel[1] * (v.aileron || 0));
     if (inside && lever) lever.rotation.x = .35 - .66 * (v.engines?.[0]?.throttle || 0);
@@ -431,10 +442,14 @@ export function createAirshowRig(scene, {
   }
   return {
     object, eye, bounds, contacts, screens, update, attachCockpit, shadowProxies, illuminateCockpit,
+    // On a night page, before attachCockpit.
+    nightCockpit(root) { if (lamps) burn = nightCockpit(root, { object, eye }, lamps); },
     get cockpitReady() { return !!cabin; },
     setView(view) {
       const next = view === 'cockpit';
       if (inside !== next) { inside = next; visibility(); }
     },
+    /** A night page: the air, the afterburner and its strips light the skin. Once, after the livery. */
+    nightLamps() { if (coat && webglHost()) dark = nightSkin(object, coat, lit.steady); },
   };
 }

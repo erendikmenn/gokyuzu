@@ -2,7 +2,7 @@
 // and a row of small ones below, and the symbols in the helmet that stand in for a head-up display.
 // All readings come from the same civil flight state as in the other aircraft. The layout follows photographs of the
 // real display (one strip, portals side by side, smaller ones at their feet); its pages are our own.
-import { DEG, NM, alertOf, clamp, circle, font, line, num, pad, poly, stroke, text, wrap360 } from './core.js';
+import { DEG, NM, alertOf, clamp, circle, font, line, num, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
 import { LocalRelief, MapView, bearingTo, distTo, ilsFor, nearestAirport, routeIdent } from './nav.js';
 import { detectDevice } from '../core/gpu-device.js';
 import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
@@ -158,7 +158,7 @@ function aircraft(g, s, flight, small) {
 }
 
 /** Attitude page between the other two: horizon, speed, height and heading. */
-function attitude(g, s) {
+function attitude(g, s, world) {
   const [x0, w] = ATT, cx = x0 + w / 2, cy = 226, ppd = 6.6;
   g.save();
   g.beginPath(); g.rect(x0, TOP, w, FOOT - TOP); g.clip();
@@ -166,6 +166,7 @@ function attitude(g, s) {
   g.save(); g.translate(0, s.pitch * ppd);
   fill(g, -420, -1400, 840, 1400, '#1c3d5e'); fill(g, -420, 0, 840, 1400, '#46382f');
   fill(g, -420, -44, 840, 44, '#2a5478'); fill(g, -420, 0, 840, 34, '#5a4a3e');
+  nightVeil(g, world, .2, -420, -1400, 840, 2800);
   stroke(g, white, 3); line(g, -420, 0, 420, 0);
   const first = Math.round(s.pitch / 5);
   for (let i = first - 4; i <= first + 4; i++) {
@@ -228,12 +229,12 @@ function createPanorama(env) {
   return (g, s, ctx) => {
     if (world !== ctx.world) {
       world = ctx.world;
-      relief = world?.getGroundHeight ? new LocalRelief(small ? 112 : 176, 'dark') : null;
+      relief = world?.getGroundHeight ? new LocalRelief(small ? 112 : 176, nightOf(world) ? 'night' : 'dark') : null;
     }
     relief?.update(world, s.x, s.z, rangeOf(s) * NM * 2.2, small ? .11 : .2);
     fill(g, 0, 0, VW, VH, ink);
     situation(g, s, ctx.nav, map, relief);
-    attitude(g, s);
+    attitude(g, s, world);
     aircraft(g, s, ctx.flight, small);
     feet(g, s, ctx.nav, small);
     strip(g, s, small);

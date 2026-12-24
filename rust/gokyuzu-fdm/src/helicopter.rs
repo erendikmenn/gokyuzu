@@ -57,6 +57,15 @@ pub struct HParams {
     pub vne: f64,
 }
 
+/// Whether (x, z), its ground at `h`, is water one falls into: over a lake's bank, which its mask knows only coarsely, water on all four sides too
+/// (twin: src/flight/open-water.js).
+fn open_water(w: W, x: f64, z: f64, h: f64) -> bool {
+    const SEA: f64 = 0.5;
+    const BANK: f64 = 32.0;
+    if !is_water(w, x, z) { return false; }
+    h <= SEA || (is_water(w, x + BANK, z) && is_water(w, x - BANK, z) && is_water(w, x, z + BANK) && is_water(w, x, z - BANK))
+}
+
 fn f(j: &Json, k: &str) -> f64 { j.f_or(k, f64::NAN) }
 fn arr3(j: &Json) -> [f64; 3] { [j.at(0).num().unwrap_or(f64::NAN), j.at(1).num().unwrap_or(f64::NAN), j.at(2).num().unwrap_or(f64::NAN)] }
 
@@ -1136,7 +1145,7 @@ impl HelicopterModel {
     /// Supporting surface under (x, z) for a point at height y: terrain/water, or an obstacle roof the point is on or above.
     pub(crate) fn surface_at(&mut self, w: W, x: f64, z: f64, y: f64) -> f64 {
         let mut h = ground_at(w, x, z);
-        self.surf_kind = if is_water(w, x, z) && h <= 0.5 { SurfKind::Water } else { SurfKind::Ground };
+        self.surf_kind = if open_water(w, x, z, h) { SurfKind::Water } else { SurfKind::Ground };
         if let Some(o) = obstacle_height(w, x, z) {
             if is_finite(o) && o > h && y >= o - 1.2 { h = o; self.surf_kind = SurfKind::Obstacle; }
         }
@@ -1940,7 +1949,7 @@ pub fn mode_code(md: HMode) -> f64 {
 
 /// `world.getObstacleHeight(x, z)` when the world has it.
 #[inline]
-fn obstacle_height(w: W, x: f64, z: f64) -> Option<f64> {
+pub(crate) fn obstacle_height(w: W, x: f64, z: f64) -> Option<f64> {
     match w { Some(ww) if ww.caps().obstacle_height => Some(ww.obstacle_height(x, z)), _ => None }
 }
 

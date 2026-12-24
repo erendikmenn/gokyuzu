@@ -124,6 +124,7 @@ async function player(no) {
     if (!panel() && !text(eMain).includes(`${sum}/${cat.MISSIONS.length * 3}`)) bad('the stars on the entry', `${text(eMain)} (${sum})`);
     const wt = w.kind === 'mission' ? CATALOG[w.map].buildMission(w.mission).title : null;
     if (wt && !text(eWeek).includes(wt)) bad('the entry shows another weekly mission', `${text(eWeek)} ≠ ${wt}`);
+    const dots = [...root.querySelectorAll('small')].map(text).find((t) => /^·|·$|· ·/.test(t)); if (dots) bad('a line with nothing beside its dot', dots);   // ("NF-5A · ": a day\'s mission without a note)
     const lead = root.querySelector('.gkmm-entry .weekly small b');
     if (lead && /lider/.test(text(eWeek)) && text(lead) !== fmtInt(9000)) bad('the week\'s leader', text(eWeek));
     const all = [text(root.querySelector('.gkmm-entry')), text(panel())];
@@ -250,6 +251,11 @@ for (const [what, w] of problems) { console.log(`      ${what}: ${w}`); }
 const every = Object.values(CATALOG).reduce((n, c) => n + c.MISSIONS.length, 0) + 3;
 check('every mission of both maps, the day\'s, the week\'s and the landing were looked at', N < 150 || seenKinds.size === every, `${seenKinds.size}/${every}`);
 check('every kind of start was tried', N < 150 || Object.values(started).every((n) => n > 0), JSON.stringify(started));
+// what the menu tells of a mission is the flight "Başla" builds a moment later (Nöbet drew another base: "Merzifon meydanında nöbettesin", and the flight stood at Çiğli)
+{
+  const other = []; for (const [map, c] of Object.entries(CATALOG)) for (const { id } of c.MISSIONS) for (let k = 0; k < 5; k++) { const [a, b] = [0, 1].map(() => { const m = c.buildMission(id); return JSON.stringify([m.brief, m.touchBrief, m.goal, m.start, m.night, m.weather, m.minutes]); }); if (a !== b) other.push(`${map} ${id}`); }
+  check('a mission built for the menu and again for the flight is the same one', !other.length, [...new Set(other)].join(', '));
+}
 // the week's picks: every one of the pool can be shown and started
 for (const e of WEEKLY_POOL) {
   const map = e.map || 'sf', c = e.mission ? CATALOG[map].buildMission(e.mission) : landingChallenges(map).find((x) => x.id === e.ff) || (await loadChallengeSet(map)).challenges.find((x) => x.id === e.ff);

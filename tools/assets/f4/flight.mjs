@@ -12,7 +12,7 @@ let bad = 0;
 const check = (ok, text) => { console.log(ok ? 'ok  ' : 'FAIL', text); if (!ok) bad++; };
 try {
   // "Destekli uçuş" holds the wing below its stall, as it should: off for the stall, on (the game's default) with --assist
-  await page.addInitScript((assist) => { try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('gokyuzu.settings') || '{}'), assist })); } catch { /* private */ } }, process.argv.includes('--assist'));
+  await page.addInitScript((assist) => { try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('gokyuzu.settings') || '{}'), assist, assistChosen: assist })); } catch { /* private */ } }, process.argv.includes('--assist'));
   await openGame(page, { aircraft: 'f4', spawn: part === 'landing' ? 'AIR-SFO-FINAL' : 'KSFO-28R', base: arg('--base', 'http://localhost:5182/'), quality: 'high', pr: 1, extra: `&livery=${livery}&telemetry=0&sim=thread` });
   await page.waitForFunction(() => !window.__game.rig.object.userData.lod && window.__game.rig.cockpitReady && !document.querySelector('.loading'), null, { timeout: 60000 });
   await sleep(1500);

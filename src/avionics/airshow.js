@@ -1,6 +1,6 @@
 // Original civil instruments for the airshow aircraft. One live texture across
 // the panoramic panel, plus the transparent flight symbology on the combiner.
-import { DEG, NM, alertOf, clamp, circle, font, line, pad, poly, stroke, text, wrap360 } from './core.js';
+import { DEG, NM, alertOf, clamp, circle, font, line, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
 import { LocalRelief, MapView, nearestAirport } from './nav.js';
 import { NormalBlending } from 'three';
 
@@ -49,7 +49,7 @@ function heading(g, cx, cy, heading, color, window) {
   label(g, pad(Math.round(heading) % 360, 3), cx, cy - (hud ? 16 : 10), hud ? 67 : 33, window);
 }
 
-function horizon(g, s, cyanLine, ppd, withFill) {
+function horizon(g, s, cyanLine, ppd, withFill, world) {
   g.save();
   g.rotate(-s.roll * DEG);
   g.translate(0, s.pitch * ppd);
@@ -60,6 +60,7 @@ function horizon(g, s, cyanLine, ppd, withFill) {
     box(g, -400, 0, 800, 67, '#423a39');
     box(g, -400, -23, 800, 23, '#244568');
     box(g, -400, 0, 800, 23, '#564a43');
+    nightVeil(g, world, .2, -400, -1300, 800, 2600);
   }
   stroke(g, cyanLine, withFill ? 3 : cyanLine === outline ? 13 : 6);
   const first = Math.floor(s.pitch / 5);
@@ -100,11 +101,11 @@ function tape(g, value, step, speed, compact) {
   if (!compact) label(g, speed ? 'KT' : 'FT', left + w / 2, 86, 19, cyan);
 }
 
-function primary(g, s, compact) {
+function primary(g, s, compact, world) {
   g.save();
   clip(g, 372, 57, 517, 369);
   g.translate(621, 246);
-  horizon(g, s, white, 7.4, true);
+  horizon(g, s, white, 7.4, true, world);
   stroke(g, '#b3d9ee', 1.5);
   for (let x = -16; x <= 16; x += 8) line(g, x, 157, x, x % 16 ? 165 : 169);
   stroke(g, white, 3);
@@ -296,7 +297,7 @@ function createWide(env) {
   return (g, s, ctx) => {
     if (world !== ctx.world) {
       world = ctx.world;
-      relief = world?.getGroundHeight ? new LocalRelief(compact ? 112 : 176, 'dark') : null;
+      relief = world?.getGroundHeight ? new LocalRelief(compact ? 112 : 176, nightOf(world) ? 'night' : 'dark') : null;
     }
     if (relief) {
       const radius = s.onGround ? 3 : s.agl < 5000 ? 12 : 40;
@@ -308,7 +309,7 @@ function createWide(env) {
     box(g, 357, 0, 3, 500, grid);
     box(g, 900, 0, 3, 500, grid);
     chart(g, s, ctx.nav, map, relief, compact);
-    primary(g, s, compact);
+    primary(g, s, compact, world);
     systems(g, s, compact);
     for (const x of [5, 365, 907]) {
       const w = x === 365 ? 530 : x === 907 ? 338 : 346;

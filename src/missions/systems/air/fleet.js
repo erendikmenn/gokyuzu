@@ -9,6 +9,7 @@
 // origin. PAINTS says what each paint carries; a type may only be shown in one of its own, and never in the plain model's.
 import * as THREE from 'three';
 import { flameGeometry, flameMaterial } from '../../../aircraft/airshow-rig.js';
+import { nightCoat } from '../../../aircraft/night-skin.js';
 import { createSmoke } from '../../../app/smoke.js';
 import { aerialParams } from '../../../world-sf/environment-atmosphere.js';
 import { TYPES } from './types.js';
@@ -22,7 +23,7 @@ export const PAINTS = {
   a320neo: { plain: { nation: '', marks: ['registration TC-KUŞ'] } },
   prop: { plain: { nation: '', marks: ['registration TC-GÖK'] } },
   uav: { plain: { nation: '', marks: [] } },
-  cruise: { target: { nation: '', marks: ['orange target bands'] } },
+  cruise: { target: { nation: '', marks: ['orange all over'] } },
 };
 /** Every file a list of { type, paint } needs (tools and tests). */
 export const filesOf = (list, phone = false) => [...new Set(list.flatMap(({ type, paint }) => [`${type}.glb`, `${type}-${paintOf(type, paint)}${phone && BIG.has(type) ? '.phone' : ''}.glb`]))];
@@ -118,19 +119,12 @@ function chuteGeometry() {
   return g;
 }
 
-/** At night our own lights reach the aircraft beside us: faint, from where we look, gone at 450 m (an estimate: enough to tell its shape and
+/** At night the sky and the city light the others as they light us (night-skin.js), and our own lights reach the aircraft beside us: faint, from where we look, gone at 450 m (an estimate: enough to tell its shape and
  *  to read its tail from a hundred metres, as the crews of such flights do with a hand lamp or an identification light). */
 const ours = { value: 0.16 };
-function lampLit(mat) {
-  mat.emissive.set(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = 1;
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uOurs = ours;
-    const at = '#include <emissivemap_fragment>'; if (!sh.fragmentShader.includes(at)) throw new Error('standard shader changed');
-    sh.fragmentShader = 'uniform float uOurs;\n' + sh.fragmentShader.replace(at, `${at}
-      totalEmissiveRadiance *= uOurs * smoothstep(450.0, 90.0, length(vViewPosition)) * (0.2 + 0.8 * max(dot(normal, normalize(vViewPosition)), 0.0));`);
-  };
-  mat.customProgramCacheKey = () => 'air-lamp';
-}
+const LAMP = { key: 'air-lamp', uniforms: { uOurs: ours }, head: 'uniform float uOurs;\n', text: `
+  totalEmissiveRadiance += diffuseColor.rgb * ( uOurs * smoothstep( 450.0, 90.0, length( vViewPosition ) ) * ( 0.2 + 0.8 * max( dot( normal, normalize( vViewPosition ) ), 0.0 ) ) );
+` };
 
 /** Our own fighters carry a missile at each wing tip (x m of its launcher's inner face). A commemorative flight flies without them: the same
  *  geometry less every piece (its triangles hang together) that begins outside x and ends beyond the launcher; the empty launchers stay. */
@@ -166,7 +160,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     if (!part.body || !part.far || !map) throw new Error(`incomplete aircraft ${key}`);
     if (bare && RAIL[type]) for (const k of ['body', 'far']) owned.push(part[k] = withoutMissiles(part[k], RAIL[type]));
     map.anisotropy = phone ? 2 : 8;
-    const mat = base.clone(); mat.map = map; mat.name = `air_${key}`; mat.envMapIntensity = 1; if (night) lampLit(mat); owned.push(mat);
+    const mat = base.clone(); mat.map = map; mat.name = `air_${key}`; mat.envMapIntensity = 1; if (night) nightCoat(mat, null, LAMP); owned.push(mat);
     const mesh = (geo, material, shadow) => {
       const k = new THREE.InstancedMesh(geo, material, n); k.name = `air_${key}`; k.frustumCulled = false; k.receiveShadow = !shadow && !phone; k.castShadow = !!shadow;
       k.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < n; i++) k.setMatrixAt(i, ZERO); k.matrixAutoUpdate = false; root.add(k); return k;
@@ -184,6 +178,8 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(all * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(all * 4), 4).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     lights = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uPx: { value: 1000 } }, vertexShader: LIGHT_VS, fragmentShader: LIGHT_FS, ...additive, fog: false })); lights.renderOrder = 6;
+    // a point's size counts the picture's own pixels, and the picture is drawn smaller than the screen on many computers and phones
+    const size = new THREE.Vector2(), { uPx } = lights.material.uniforms; lights.onBeforeRender = (r, _, camera) => { uPx.value = r.getDrawingBufferSize(size).y / 2 * camera.projectionMatrix.elements[5]; };
   }
   const count = (table) => [...total].reduce((a, [k, n]) => a + n * (table[k.split('-')[0]] || []).length, 0);
   const nf = count(FLAMES), np = count(PROPS);
@@ -262,7 +258,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
       for (const g of groups) { show(g.near, seen(g.i[0])); show(g.far, seen(g.i[1])); if (g.gear) show(g.gear, seen(g.i[2])); show(g.cast, seen(g.i[3])); }
       if (flames) { flames.material.uniforms.uTime.value = time; show(flames, seen(nfl)); flames.geometry.attributes.aLevel.needsUpdate = true; }
       if (props) { props.material.uniforms.uTime.value = time; show(props, seen(npr)); props.geometry.attributes.aSpin.needsUpdate = true; }
-      if (lights) { const a = lights.geometry.attributes; lights.geometry.setDrawRange(0, seen(nl)); lights.visible = warm || nl > 0; if (nl) { a.position.needsUpdate = true; a.aGlow.needsUpdate = true; } lights.material.uniforms.uPx.value = px; }
+      if (lights) { const a = lights.geometry.attributes; lights.geometry.setDrawRange(0, seen(nl)); lights.visible = warm || nl > 0; if (nl) { a.position.needsUpdate = true; a.aGlow.needsUpdate = true; } }
       if (trails) this.fallen(dt, anchor);
     },
 

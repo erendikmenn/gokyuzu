@@ -143,6 +143,9 @@ const ROUTE_DYN = ['version', 'seq', 'active', 'finished', 'px', 'pz', 'ptrack',
 // cmds: frame → command (both models; the return values are compared too)
 const SCEN = [
   { name: 'ground', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 60: 'flapsDown', 120: 'flapsDown', 180: 'speedbrake', 240: 'lights', 300: 'canopy', 360: 'reverser', 420: 'reverser', 480: 'speedbrake', 540: 'flapsUp', 600: 'autopilot' } },
+  // full reverse, stowed with the lever full ahead (the model takes the lever to idle), then power again
+  { name: 'reverse and go', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 600: 'reverser', 900: 'reverser' },
+    pilot: (i, inp) => { inp.throttle = i < 420 ? 0.9 : i < 610 ? 0 : i < 960 ? 1 : i < 990 ? 0 : 1; }, secs: 25 },
   { name: 'airborne', start: (id) => ({ x: 0, z: 0, heading: 0.3, altitude: 600, speed: SPECS[id].spawnSpeed }), cmds: { 300: 'gear', 600: 'autopilot', 900: 'gear', 1000: 'flapsDown', 1100: 'speedbrake', 1300: 'speedbrake' } },
   // pull up at idle into the stall, then a full-power dive (stall / overspeed warnings, flags), with the sim host's seed
   { name: 'stall + dive', seed: 1234, start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 3000, speed: SPECS[id].spawnSpeed }),
@@ -199,6 +202,20 @@ const SCEN = [
       5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
       2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
+  // "İnişe geç" for a runway a mission asks for, 30 km to the side: to the point before its final that FAR gives, then the turn onto it
+  { name: 'assist approach from far beside', opts: () => ({ gearDown: false }),
+    start: (id) => ({ ...along(9000, 30000), heading: rw28L.course - 1.2, altitude: 900, speed: SPECS[id].spawnSpeed }),
+    cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(undefined, ['KSFO 28L']) },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
+  // … from 5 km up, 12 km before the runway: out again beside the final, down on the way, and in (assist.js HIGH)
+  { name: 'assist approach from high up', start: (id) => ({ ...onFinal(id, 12000), altitude: 5000, speed: 140 }), opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(), 6000: (m) => m.assist.app && m.assist.app.stage, 15000: (m) => m.assist.app && m.assist.app.stage },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 300,
+    expect: (ev, m) => !ev.some((e) => e[0] === 'assist' && e[1].type === 'goAround') && m.position.y < 2500, expectWhat: 'down below 2,500 m without a go-around over the runway' },
+  // … onto a runway that falls by 1 %: the flare counts from its surface
+  { name: 'assist approach, a falling runway', world: { ...world, isWater: () => false, getGroundHeight: (x, z) => 4 - 0.01 * Math.max(0, Math.min(rw28L.length, (x - rw28L.x) * rw28L.dx + (z - rw28L.z) * rw28L.dz)) },
+    start: (id) => onFinal(id, 6000), opts: () => ({ gearDown: true }), cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(undefined, ['KSFO 28L']) },
+    pilot: (i, inp) => { inp.throttle = 0.4; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 120 },
   // "İnişe geç" with every engine out (a fighter glides down onto a runway; an airliner keeps the rest of the help), the
   // player's hand in between; then the same with the engines back halfway
   ...[0, 1].map((back) => ({ name: back ? 'assist glide, engines back' : 'assist glide', opts: () => ({ gearDown: false }),
@@ -228,6 +245,11 @@ const SCEN = [
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = i > 2700 && i < 3600 ? 1 : 0; }, secs: 110,
     expect: (ev, m) => ev.some((e) => e[0] === 'assist' && e[1].type === 'approach' && e[1].runway === 'KSFO 01L') && ev.some((e) => e[0] === 'assist' && e[1].type === 'goAround') && m.assist.app && !/KSFO 01/.test(m.assist.app.name),
     expectWhat: 'the help started on 01L, then round to another end' },
+  // the autopilot flies at a mountain with ridges on it: the assist takes over and climbs as steep as it needs
+  { name: 'assist over a mountain', world: { ...world, runways: null, getGroundHeight: (x, z) => { const d = -z - 5000; return d < 0 ? 4 : 4 + Math.min(1200, d * 0.08) + 90 * (1 - Math.cos(d / 600)); }, isWater: () => false },
+    start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 300, speed: SPECS[id].category === 'fighter' ? 180 : 130 }), opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 2: (m) => m.command('autopilot') }, pilot: (i, inp) => { inp.throttle = 0.6; inp.pitch = 0; inp.roll = 0; }, secs: 100,
+    expect: (ev, m) => ev.some((e) => e[0] === 'autopilot' && e[1].reason === 'assist') && !m.crashed, expectWhat: 'the assist takes over and climbs over it' },
   { name: 'route LNAV', route: true, calm: true, secs: 75, start: routeStart,
     cmds: {
       1: (m) => { const r = routeOf(m), a = along(20000, 3000), b = along(15000); r.add(a.x, a.z); r.add(b.x, b.z, { alt: 900 });
@@ -413,6 +435,17 @@ const HSCEN = [
       1400: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { if (i < 120) inp.throttle = i / 400; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; },
     expect: (ev) => ['obstacle', 'water'].every((t) => ev.some((e) => e[0] === 'assist' && e[1].type === t)), expectWhat: "assist 'obstacle' and 'water'" },
+  // … on a gentle slope: down, the wheel brakes held, and up again with the lever
+  { name: 'assist down on a slope', secs: 75, start: () => ({ x: 0, z: 0, heading: 0.6, altitude: 72, speed: 0 }), calm: true,
+    world: { ...world, runways: null, isWater: () => false, getGroundHeight: (x) => 60 + 0.12 * x },
+    cmds: { 2: (m) => !!m.setAssist(true), 60: 'autopilot', 120: (m) => m.assist.requestApproach() }, pilot: (i, inp) => { inp.pitch = 0; inp.yaw = 0; inp.roll = 0; if (i > 3300) inp.throttle = Math.min(1, inp.throttle + 0.35 / 60); },
+    expect: (ev) => ev.some((e) => e[0] === 'assist' && e[1].type === 'landed') && ev.some((e) => e[0] === 'assist' && e[1].type === 'takeoffPower'), expectWhat: "assist 'landed', then the lift-off" },
+  // "İnişe geç" over a hillside: held up there, moved to its flat top it lands
+  { name: 'assist hillside', secs: 75, start: () => ({ x: 0, z: 0, heading: 0, altitude: 85, speed: 0 }), calm: true,
+    world: { ...world, runways: null, isWater: () => false, getGroundHeight: (x) => 60 + 0.3 * Math.min(x, 40) },
+    cmds: { 2: (m) => !!m.setAssist(true), 60: 'autopilot', 120: (m) => m.assist.requestApproach() },
+    pilot: (i, inp) => { inp.pitch = 0; inp.yaw = 0; inp.roll = i > 1200 && i < 2600 ? 0.4 : 0; },
+    expect: (ev) => ev.some((e) => e[0] === 'assist' && e[1].type === 'obstacle') && ev.some((e) => e[0] === 'touchdown'), expectWhat: "assist 'obstacle', then a touchdown" },
   // LNAV: a user point, the helicopter approach to KSFO 28L (IF, hover point: navHover, the route completes in the hover);
   // detach / attach, the restart write-back of a reset
   { name: 'route LNAV', route: true, calm: true, secs: 240, start: () => ({ ...along(4500), heading: rw28L.course, altitude: 250, speed: 40 }),

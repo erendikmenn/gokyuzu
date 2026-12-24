@@ -22,7 +22,7 @@ export function createEdgeWatch(b, category) {
       if (t < EVERY) return false;
       const vx = (s.x - px) / t, vz = (s.z - pz) / t, V = Math.hypot(vx, vz), was = Math.hypot(pvx, pvz), k = Math.asin(Math.max(-1, Math.min(1, (pvx * vz - pvz * vx) / (V * was)))) / t;   // (rad/s, to the right)
       px = s.x; pz = s.z; pvx = vx; pvz = vz; t = 0;
-      if (!(V > 15) || V > 900 || !Number.isFinite(k) || s.onGround || wait > 0) return false;   // (the first two looks; a start again somewhere else)
+      if (!(V > 3) || V > 900 || !Number.isFinite(k) || s.onGround || wait > 0) return false;   // (the first two looks; a start again somewhere else)
       const ux = vx / V, uz = vz / V, R = V * V / (G0 * tan), x = s.x + vx * REACT, z = s.z + vz * REACT;
       const edge = Math.min(ux > 0 ? (b.maxX - s.x) / ux : ux < 0 ? (b.minX - s.x) / ux : Infinity, uz > 0 ? (b.maxZ - s.z) / uz : uz < 0 ? (b.minZ - s.z) / uz : Infinity);   // m, straight on (2.41 R: into a corner)
       if (edge > V * REACT + 2.5 * R || !(leaves(x, z, ux, uz, R, 1, 0) && leaves(x, z, ux, uz, R, -1, 0))) return false;

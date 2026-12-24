@@ -124,6 +124,31 @@ if (!only) {
   check('too near him and not taking off: the strip says so as long as nobody comes', !wrong.length, Object.entries(cases).map(([n, [r]]) => `${n}: ${r.last || '(nothing)'} (${r.state}, blank ${r.most.toFixed(1)} s)`).join('; '));
 }
 
+// ---- off again while they are on their way, and down beyond the ring: nobody comes there, so the strip does not say "stay"; flown or slid back in, they board
+if (!only) for (const id of ['tr-pilot-kurtarma', 'tr-kar-koyu']) for (const slides of [false, true]) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission(id).objectives.find((o) => o.type === 'board'), out = d.man ? Math.atan2(d.z - d.man.z, d.x - d.man.x) : 0, card = { stars: 3, points: 90, fpm: 100, label: 'İyi' };
+  const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { y: d.y + 2, agl: 0, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, at = (m) => { s.x = d.x + Math.cos(out) * m; s.z = d.z + Math.sin(out) * m; }, said = [];
+  const run = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) o.update(s); said.push(o.progress); }, land = (m) => { at(m); s.onGround = true; s.agl = 0; o.onLanding(card, s); };
+  o.start(); land(0); run(3); const on = o.come.state; s.onGround = false; s.agl = 20; run(2); land(d.r + 30); run(60); const far = o.status, stay = o.stay; if (!slides) { s.onGround = false; s.agl = 2; run(1); }
+  if (slides) at(0); else { s.onGround = false; s.agl = 20; run(2); land(0); } run(200);
+  check(`${id}: off again with them on their way and down ${d.r + 30} m off, ${slides ? 'slid' : 'flown'} back in`, /come|go/.test(on) && said[1] === 'Yanlarına in' && said[2] === 'Uzaktasın: kalk' && (slides || said[3] === 'Yanlarına in') && far === 'active' && !stay && o.status === 'done', `${on}: ${said.join(' › ')} (${o.status})`);
+}
+
+// ---- off again and down just outside the ring, by one metre to eight: "take off" is followed by "land beside them", never by "stay"
+if (!only) for (const over of [1, 4, 8]) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission('tr-pilot-kurtarma').objectives.find((o) => o.type === 'board'), out = Math.atan2(d.z - d.man.z, d.x - d.man.x), o = new objectives.board(d, { sys: { rescue: { take() {} } } });
+  const s = { y: d.y + 2, gs: 0, hdg: 0, dt: 0.1 }, said = [], fly = (m, agl, t) => { s.x = d.x + Math.cos(out) * m; s.z = d.z + Math.sin(out) * m; s.agl = agl; s.onGround = !agl; for (let k = 0; k < t * 10; k++) { o.update(s); if (o.progress !== said.at(-1)) said.push(o.progress); } };
+  o.start(); fly(0, 0, 0); s.onGround = true; s.agl = 0; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s); fly(0, 0, 3); fly(0, 20, 2); fly(d.r + over, 3, 1); fly(d.r + over, 0, 0); s.onGround = true; s.agl = 0; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s); fly(d.r + over, 0, 20); said.length = 0; fly(d.r + over, 0, 1); fly(d.r + over, 3, 2); fly(d.r + over, 20, 2);
+  check(`down ${over} m beyond the ring, then off: "take off", then where to`, said.join(' › ') === 'Uzaktasın: kalk › Yanlarına in', said.join(' › '));
+}
+// ---- off again while they lay him on the stretcher, and down beyond the ring: they finish, then nobody comes there
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = ['tr-pilot-kurtarma', 'tr-kar-koyu'].flatMap((id) => buildMission(id).objectives).find((o) => o.type === 'board' && o.fetch), out = Math.atan2(d.z - d.man.z, d.x - d.man.x), o = new objectives.board(d, { sys: { rescue: { take() {} } } });
+  const s = { x: d.x, z: d.z, y: d.y + 2, agl: 0, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, step = () => { o.update(s); return o.progress; }; o.start(); o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s);
+  for (let k = 0; k < 3000 && o.come.state !== 'pick'; k++) step(); s.x += Math.cos(out) * (d.r + 30); s.z += Math.sin(out) * (d.r + 30); const at = step(); for (let k = 0; k < 100; k++) step();
+  check('down beyond the ring while they lay him on the stretcher: first that, then "take off"', at === 'Sedyeye alıyorlar' && o.progress === 'Uzaktasın: kalk' && o.status === 'active', `${at} › ${o.progress} (${o.come.state})`);
+}
+
 // ---- the height beside the ring says what the cable does
 if (!only) {
   const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { hoverReadout } = await import('../src/missions/objectives.js'), d = buildMission('tr-ege-arama').objectives[1], o = new objectives.hoist(d, { sys: { rescue: { wind: { x: 0, z: 0, speed: 0 }, take() {} } } });
@@ -225,14 +250,14 @@ if (!only || only === 'tr-orman-yangini') {
   const { create } = await import('../src/missions/systems/rescue/index.js'), { createRescueView } = await import('../src/missions/systems/rescue/view.js');
   const mission = buildMission('tr-orman-yangini'), scene = new THREE.Scene(), rig = new THREE.Group(), F = mission.rescue.fire, env = { groundAt: H, sys: {} };
   scene.add(rig);
-  const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, touch: false };
+  const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, earlyDepth: true, touch: false };
   const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue });
   sys.reset(); view.reset();
-  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (o.name === 'fire_pine' && o.visible) m.push(o); }); return m; };
+  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (/^fire_pine(_depth)?$/.test(o.name) && o.visible) m.push(o); }); return m; };
   const d0 = dark(); let ms = 0, most = 0, n = 0;
   for (let t = 0; t < 120; t += DT) { s.x = F.x + 200 * Math.sin(t / 9); rig.position.set(s.x, s.y, s.z); sys.update(DT, s, 'run'); const t0 = performance.now(); view.update(DT, s, 'run', null); const q = performance.now() - t0; ms += q; n++; if (t > 5) most = Math.max(most, q); }
   check('pines stand on the slope and burn behind the front', wood().length > 700 && d0 > 60 && dark() > d0 + 25 && dark() < wood().length * 0.6, `${wood().length} pines, ${d0} black at the start, ${dark()} two minutes later`);
-  { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = m.filter((o) => !/trunk|bark/i.test(o.material.name)).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once, few triangles', n >= wood().length && tris < 90000, `${n} crowns, ${Math.round(tris / 1000)} thousand triangles`); }
+  { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = (name) => m.filter((o) => o.name === name).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once for how near it is and once for its colour, few triangles', n('fire_pine') === wood().length && n('fire_pine_depth') === wood().length && tris < 220000, `${n('fire_pine')} and ${n('fire_pine_depth')} trees, ${Math.round(tris / 1000)} thousand triangles`); }
   { const { pineTexture } = await import('../src/missions/systems/rescue/pines.js'), t = pineTexture(256), share = (l) => { let c = 0; for (let i = 3; i < l.data.length; i += 4) if (l.data[i] > 127) c++; return c / (l.width * l.height); }, a = share(t.mipmaps[0]), b = share(t.mipmaps[4]); check('a pine far away keeps its needles', a > 0.12 && Math.abs(b / a - 1) < 0.2, `${(a * 100).toFixed(0)} % near by, ${(b * 100).toFixed(0)} % at a sixteenth`); }
   { const { SIZE, COLUMN: C } = await import('../src/missions/systems/rescue/fire-view.js'), gap = Object.entries(SIZE).map(([k, z]) => [k, C.rise * (1 - C.quick + C.quick * 2.64) / C.life * (C.life * z.stems / z.smoke) / (2 * z.s0 * 0.9)]); check('the column of smoke has no holes: each puff rises into the one before it', gap.every(([, g]) => g < 0.9), gap.map(([k, g]) => `${k} ${g.toFixed(2)}`).join(', ')); }
   check('the picture of the fire costs the processor little', ms / n < 0.35, `${(ms / n).toFixed(3)} ms a frame, ${most.toFixed(1)} at most`);

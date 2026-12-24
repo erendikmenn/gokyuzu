@@ -394,7 +394,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     el('i', null, dt, `Günün görevi · ${dayLabel(day)}`);
     el('b', null, dt, daily.title);
     const dp = progress.daily[day];
-    el('small', null, dt, `${AIRCRAFT_SHORT[daily.aircraft]} · ${daily.note}${dp ? ` · en iyin ${fmtInt(dp.best)}` : ''}`);
+    el('small', null, dt, [AIRCRAFT_SHORT[daily.aircraft], daily.note, dp && `en iyin ${fmtInt(dp.best)}`].filter(Boolean).join(' · '));
     const cd = el('span', 'gkmm-cd', dayBtn);
     el('small', null, cd, 'Yeni görev');
     el('b', null, cd, fmtClock(secondsToNextDay()));

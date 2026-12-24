@@ -21,7 +21,7 @@ import { el, keyChips, richText, pressKey, storageGet, storageSet, clamp, wrap18
 import { keySet, essentialKeys } from './tutorial-keys.js';
 import { pickScenario } from './tutorial-steps.js';
 import { createHints, explainCrash } from './hints.js';
-import { createAssistHud, missionStays } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
+import { createAssistHud, missionStays, missionFloor } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
 import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
@@ -100,8 +100,11 @@ const CSS = `
 .gkt-meter.warn b { color: var(--gk-caution); }
 .gkt-meter.warn .gkt-bar i { background: linear-gradient(90deg, rgba(255, 176, 32, .6), var(--gk-caution)); }
 .gkt-card.nudge { border-color: rgba(255, 176, 32, .55); box-shadow: 0 14px 38px rgba(0, 0, 0, .34), 0 0 0 1px rgba(255, 176, 32, .18), 0 0 28px rgba(255, 176, 32, .16); }
-.gkt-card.nudge .gkt-chips .gk-keys kbd { animation: gkt-key 1.3s ease-in-out infinite; }
-@keyframes gkt-key { 0%, 100% { transform: none; box-shadow: none; } 45% { transform: translateY(1px); border-color: rgba(255, 196, 90, .9); box-shadow: 0 0 14px rgba(255, 176, 32, .45); } }
+.gkt-card.nudge .gkt-chips .gk-keys kbd { position: relative; will-change: transform; animation: gkt-key 1.3s ease-in-out infinite; }
+.gkt-card.nudge .gkt-chips .gk-keys kbd::after { content: ""; position: absolute; inset: -1px -1px -3px; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity;
+  border: 1px solid rgba(255, 196, 90, .9); border-bottom-width: 3px; box-shadow: 0 0 14px rgba(255, 176, 32, .45); animation: gkt-glow 1.3s ease-in-out infinite; }
+@keyframes gkt-key { 45% { transform: translateY(1px); } }
+@keyframes gkt-glow { 45% { opacity: 1; } }
 .gkt-card.ok { border-color: rgba(92, 242, 200, .5); }
 
 /* opening key card */
@@ -142,6 +145,7 @@ const CSS = `
 .gkt.gkt-cockpit .gkt-chips { min-width: calc(42px * var(--ts)); min-height: calc(34px * var(--ts)); }
 .gkt.gkt-cockpit .gkt-chips .gk-keys { max-width: calc(110px * var(--ts)); }
 .gkt.gkt-cockpit .gkt-chips .gk-keys kbd { font-size: calc(13px * var(--ts)); padding: calc(4px * var(--ts)) calc(8px * var(--ts)); border-bottom-width: 2px; }
+.gkt.gkt-cockpit .gkt-card.nudge .gkt-chips .gk-keys kbd::after { bottom: -2px; border-bottom-width: 2px; }
 .gkt.gkt-cockpit .gkt-check { width: calc(32px * var(--ts)); height: calc(32px * var(--ts)); }
 .gkt.gkt-cockpit .gkt-title { font-size: calc(14.5px * var(--ts)); }
 .gkt.gkt-cockpit .gkt-text { font-size: calc(12.5px * var(--ts)); line-height: 1.4; }
@@ -499,6 +503,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     c.airborne = !f.onGround && f.agl > 3;
     c.assistOn = !!(f.assist && f.assist.on);   // assisted flight (src/flight/assist.js): the hints its cues replace stay quiet
     c.stay = !f.assist?.on && f.onGround && missionStays();
+    c.floor = c.cat === 'helicopter' && !f.assist?.on && !f.onGround ? missionFloor() : null;
     c.turned = c.base.hdg0 == null ? 0 : Math.abs(wrap180((f.heading || 0) - c.base.hdg0));
     if (f.vSpeeds && f.vSpeeds.vr > 0) {
       c.vr = Math.round(f.vSpeeds.vr * KT);

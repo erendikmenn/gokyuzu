@@ -203,10 +203,10 @@ export function createFreeFlightChallenges(ctx) {
   function resultExtras(e, r, prog = null) {
     return {
       newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[resultKey(e, r)] || null,
-      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
+      submit: r.ok && (!r.submitted || r.unnamed) ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
       // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
-      onSubmitted: (res) => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
+      onSubmitted: (res) => { r.submitted = true; r.unnamed = false; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
       weekly: r.weekly || null,
     };
   }
@@ -351,32 +351,39 @@ export function createFreeFlightChallenges(ctx) {
   /**
    * One landing's results and notes (other results, "İniş serisi: 2/3", the streak, a new badge): the most important
    * result that opens shows with the rest folded into it under "Bu inişte" (nothing stacks over it); without one, the
-   * lines are toasts, on phones only after the landing card (top centre, 7 s) has faded. New bests of the results that
+   * lines are toasts, on phones only after the landing card (top centre, `stands` seconds) has faded. New bests of the results that
    * did not open are submitted quietly.
    */
   const asks = new Map();   // text → run: what a run still asks of the pilot after a landing; on a telephone it is said seconds later, and not once the run is over
   const opens = (x) => !x.r.ok || !(x.e.def.kind === 'landing' || x.e.def.kind === 'daily-land') || x.prog.newBest;   // (a landing's own result: only a new best)
-  function flushBatch(list, notes = []) {
+  function flushBatch(list, notes = [], stands = 7) {
     list.sort((a, b) => (SHOW_ORDER[a.e.def.kind] ?? 9) - (SHOW_ORDER[b.e.def.kind] ?? 9));
     const primary = list.find(opens) || null;
     const lines = [...list.filter((x) => x !== primary).map(toastText), ...notes].filter(Boolean);
     // (a result still open from an earlier landing goes back to the list: this landing's card must not hide behind it)
     if (!primary && panel.view === 'result') panel.showList();
     if (primary) present(primary.e, primary.r, primary.prog, lines);
-    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); setTimeout(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i); });
+    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); setTimeout(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? stands * 1000 + 500 : 0) + 2800 * i); });
     for (const x of list) {
       if (x === primary) continue;
       // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
       const worth = x.r.ok && (x.prog.newListBest || x.e.def.kind === 'series');
-      if (worth && !x.r.submitted) {
-        // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
-        const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
-        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
-        r.submitted = true;
-        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
-          .then((res) => { if (!res) r.submitted = false; });
-      }
+      if (worth && !x.r.submitted) sendQuiet(x.e, x.r);
     }
+    return primary ? 0 : lines.length;   // the lines said one after the other
+  }
+  /** Sent while in flight; a failed POST is kept, with its payload, for "Sıralama". */
+  function sendQuiet(e, r) {
+    const pk = resultKey(e, r), k = submissionKey(pk, e.board, r.assisted, r.score);
+    const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
+    r.submitted = true;
+    submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
+      .then((res) => { if (!res) r.submitted = false; });
+  }
+  /** New bests whose card on the telephone nobody opened, sent once a later result (`last`) takes its place: it will not be offered again.
+      null: a crash. The last one's card comes with the reset only, and who leaves for the menu never sees it: it is sent too, and its card still asks for the name. */
+  function sendUnopened(last) {
+    for (const r of session) if (r !== last && r.told && !r.submitted) { r.unnamed = !last && r === session[session.length - 1]; sendQuiet(byId[r.id], r); }
   }
   function toastText({ e, r, prog }) {
     if (!r.ok) return `${r.title}: ${r.reason || 'başarısız'}`;
@@ -392,7 +399,7 @@ export function createFreeFlightChallenges(ctx) {
     x.notes = notes;
     // touch: the compact card at the top centre says it (a tap opens the result + top 10); desktop: a toast, then the
     // panel opens beside the view with the result
-    if (touch) { panel.notify(r, () => panel.showResult(r, x)); return; }
+    if (touch) { r.told = r.ok && (prog.newBest || prog.newListBest); sendUnopened(r); panel.notify(r, () => panel.showResult(r, x)); return; }
     if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
     setTimeout(() => panel.showResult(r, x), r.ok ? 1200 : 600);
   }
@@ -413,12 +420,12 @@ export function createFreeFlightChallenges(ctx) {
         if (st && st.newDay) streakToast(st);
         for (const b of (lr && lr.unlocked) || []) notes.push(`Yeni rozet: ${b.title}`);
       } finally { batch = null; batchNotes = null; }
-      flushBatch(list, notes);
+      const said = flushBatch(list, notes, card0.stands);
       // phones: after a good landing, the home-screen suggestion once the landing card has faded and no result is open
       if (touch && card && card.stars >= 2) {
         let tries = 0;
         const later = () => { if (f.crashed || tries++ > 12) return; if (resultOpen()) { setTimeout(later, 2500); return; } suggestInstall({ via: 'land', mount: (n) => panel.root.appendChild(n) }); };
-        setTimeout(later, 9500);
+        setTimeout(later, (card0.stands || 7) * 1000 + Math.max(2500, 1100 + 2800 * said));   // (after the last of them)
       }
     });
   }
@@ -449,7 +456,7 @@ export function createFreeFlightChallenges(ctx) {
     const last = session[session.length - 1];
     if (!last) return;
     const e = byId[last.id];
-    sessionShown = results;
+    sessionShown = results; sendUnopened(last);
     panel.showResult(last, { ...resultExtras(e, last), crash: true, session: session.slice() });
   }
 
@@ -474,7 +481,7 @@ export function createFreeFlightChallenges(ctx) {
         return true;
       }
       // a run failed now, or results came in since the last crash view: the flight's results + top 10 of the last one
-      if (results > sessionShown) { if (touch) pendingSession = true; else showSession(); }
+      if (results > sessionShown) { if (touch) { pendingSession = true; sendUnopened(null); } else showSession(); }
       if (results > before) dirty = true;
       return false;
     },

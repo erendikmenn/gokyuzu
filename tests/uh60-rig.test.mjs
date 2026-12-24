@@ -1,7 +1,7 @@
 // UH-60M rig: struts, castor, crew doors, searchlight and rotor wash follow the flight model's visual state.
 import * as THREE from 'three';
 import { createRig } from '../src/aircraft/uh60/model.js';
-import { createWash, groundKind, washStrength } from '../src/aircraft/uh60/wash.js';
+import { createWash, groundKind, washStrength, WASH_KINDS } from '../src/aircraft/uh60/wash.js';
 
 if (typeof document === 'undefined') {
   const ctx = { createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), fillRect() {} };
@@ -134,7 +134,11 @@ check('it is gone (and not drawn) after climbing away', !w.mesh.visible);
   const full = n({}), half = n({ light: true }), s = q.mesh.geometry.getAttribute('aSeed'); let first = 0; for (let i = 0; i < s.count; i++) if (s.getX(i) + s.getY(i) <= 0) first++;
   check('the low and medium settings draw half the puffs; a phone fewer still over water, under a narrower ring', Math.abs(half - full / 2) <= 1 && n({ light: true }, p) === n({}, p) && n({}, p) <= half / 2 && +p.mesh.material.defines.REACH < +q.mesh.material.defines.REACH, `${full}, ${half}, phone ${n({}, p)}`);
   check('over water it is drawn before the smoke that stands on it (rescue/fx.js, 6), dust after it', q.mesh.renderOrder < 6 && w.mesh.renderOrder > 6);
-  check('one flat piece alone lies on the water, and only there', first === 1 && s.getX(0) === 0 && s.getY(0) === 0 && q.mesh.material.uniforms.uRing.value === 1 && w.mesh.material.uniforms.uRing.value === 0);
+  const no = () => false, look = (o = {}) => { const x = createWash(); x.update(1 / 60, { getGroundHeight: () => 0, isWater: () => true, isOnRunway: no, ...o }, at, still, { rpm: 1, collective: 0.5, speed: 0 }); return [x.mesh.material.uniforms.uHaze.value, x.mesh.material.uniforms.uRing.value]; };
+  check('the flat piece is a ring on the water and a veil on soil, nothing of it on paved ground', first === 1 && s.getX(0) === 0 && s.getY(0) === 0 && look().join() === '0,1' && look({ isWater: no }).join() === `${WASH_KINDS.soil.haze},0` && look({ isWater: no, snowAt: () => true }).join() === `${WASH_KINDS.snow.haze},0` && look({ isWater: no, isOnRunway: () => true }).join() === '0,0', [{}, { isWater: no }, { isWater: no, snowAt: () => true }, { isWater: no, isOnRunway: () => true }].map((o) => look(o).join()).join(' '));
+  let sea = false, jump = 0; const c = createWash(), r = c.mesh.material.uniforms, at2 = new THREE.Vector3(0, 6, 0), go = () => c.update(1 / 60, { getGroundHeight: () => 0, isWater: () => sea, isOnRunway: no }, at2, still, { rpm: 1, collective: 0.5, speed: 0 });
+  for (let i = 0; i < 60; i++) go(); sea = true; for (let i = 0; i < 300; i++) { const was = r.uRing.value; go(); jump = Math.max(jump, r.uRing.value - was); }
+  check('over the shore the ring comes softly, not in one frame', jump > 0 && jump < 0.05 && r.uRing.value > 0.95 && r.uHaze.value < 0.05, `${jump.toFixed(3)} a frame at most, ${r.uRing.value.toFixed(2)} after 5 s`);
 }
 check('phones draw fewer puffs', createWash({ phone: true }).mesh.geometry.instanceCount < createWash().mesh.geometry.instanceCount / 2);
 

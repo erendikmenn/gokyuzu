@@ -128,7 +128,7 @@ html.gk-touch.gk-mis .gkh .gkh-toast { top: calc(var(--gkm-y3) + var(--gk-land-h
   html.gk-touch.gk-mis .gkh.gkm-cs .gkh-toast { top: calc(var(--gkm-y2) + max(var(--gk-top-stack, 0px) + var(--gk-side-stack, 0px), var(--gk-land-h, 0px))) !important; }
 }
 /* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
-html.gk-touch.gk-mis .gkh-fma .nav, html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
+html.gk-touch.gk-mis .gkh-fma .nav { display: none; } html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
 html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) { --gkm-ap-h: var(--gkm-fma-h, 0px); } html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { top: var(--gkm-y0) !important; }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /* missions: no automatic restart after a crash */
@@ -358,7 +358,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.note) el('div', 'gkq-note', c, `Bugünün farkı: ${m.note}`);
       if (m.conditions) el('div', 'gkq-note', c, m.conditions);   // night / wind (catalog buildMission)
       if (m.notice) el('div', 'gkq-note', c, m.notice);   // a versioned mission (new leaderboard)
-      if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
+      if (m.manual && storedSettings().assist) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
       for (const [k, label] of essentialKeys(category, device(), { rudder: !!m.score?.xw })) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }

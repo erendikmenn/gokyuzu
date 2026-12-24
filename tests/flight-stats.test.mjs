@@ -126,6 +126,12 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   // the player ends it (the ✕, or assisted flight switched off): the event is sent a few frames after the approach was last seen
   const D = make(); go(D, 3, app('in', 9000), still); go(D, .1, air(), still); const d0 = D.fields('assist'); go(D, 2, air(), still);
   check('dropped by the player: its stage and distance; 2 s later or before any approach nothing', d0.aa === 'in' && d0.rd === '5-15' && !('aa' in D.fields('assist')) && !('aa' in make().fields('assist')), JSON.stringify(d0));
+  // the autopilot on at the impact: its mode, whatever the model does with it in the crashed frame; switched off before, or after a reset: nothing
+  const onAp = (mode, extra = {}) => air({ autopilot: { on: true, mode, speed: 100, altitude: 500, ...extra } }), hit = air({ crashed: true, autopilot: { on: false, mode: '' } });
+  const ao = (fv, o) => { const M = make(o); go(M, 2, fv, still); M.step(DT, hit, 'chase', false, '', still); return M.fields('crash').ao; };
+  const late = make(); go(late, 2, onAp('HDG ALT'), still); go(late, 0.1, air(), still); const reset = make(); go(reset, 2, onAp('HDG ALT'), still); reset.segment();
+  check('the autopilot on at the crash: ao with its mode; off before it, after a reset, or on a landing: nothing', ao(onAp('HDG ALT')) === 'hdg' && ao(onAp('NAV ALT', { lnav: true })) === 'nav' && ao(onAp('LOC G/S')) === 'app' && ao(onAp('HOVER'), { helicopter: true }) === 'hov'
+    && ao(air()) === undefined && !('ao' in late.fields('crash')) && !('ao' in reset.fields('crash')) && !('ao' in late.fields('land')));
   const DH = make({ helicopter: true }); go(DH, 3, app('slow', 0), still); check('helicopter: the stage only', DH.fields('assist').aa === 'slow' && !('rd' in DH.fields('assist')));
   S.segment();
   check('after a reset: nothing of the flight before', !('aa' in S.fields('assist')) && !('aa' in S.fields('crash')) && !('eo' in S.fields('crash')));
@@ -242,6 +248,9 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   R.start({ livery: 'soloturk', fuel: 'real', resumed: true });
   const N = createFlightStats(); N.start({ livery: '', fuel: 'real' });
   check('resumed flight: fly says rs=1 (a new one does not)', R.fields('fly').rs === 1 && !('rs' in N.fields('fly')));
+  const G = createFlightStats(); G.start({ livery: '', fuel: 'real', night: true });
+  check('night flight: fly and end say ni=1, a flight by day nothing, the other events nothing; main.js hands it over', G.fields('fly').ni === 1 && G.fields('end').ni === 1 && !('ni' in N.fields('fly')) && !('ni' in N.fields('end'))
+    && !('ni' in (G.fields('crash') || {})) && /flightStats\.start\([^;]*night: !!state\.night/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
 }
 
 // 8. Codex (second round): end carries the fallback flags; hooks before start() (statistics off) keep nothing;

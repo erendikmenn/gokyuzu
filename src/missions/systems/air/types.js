@@ -26,6 +26,6 @@ export const TYPES = {
   prop: { ...AIRLINER, lapse: 0.6, ram: 0.6, mcr: 0.6, mass: 5200, S: 28.2, span: 16.6, length: 13.3, T: 12200, ab: 0, cd0: 0.026, k: 0.042, clmax: 1.6, clflap: 2.4, cla: 5.3, g: 1.5, gmax: 3.3, bank: 40, roll: 14, pacc: 40, kphi: 0.9, tp: 0.35, tn: 0.3, kturn: 0.16, kvs: 0.6, climb: 9, spool: 1, kt: 230, agl: 250, liftf: 0.6, gearT: 5, cg: 2.0 },
   // unmanned aircraft of the 12 m class: 650 kg, 100 hp (e)
   uav: { ...AIRLINER, lapse: 0.5, ram: 0, mcr: 0.6, mass: 650, S: 10, span: 12, length: 6.5, T: 1900, ab: 0, cd0: 0.03, k: 0.035, clmax: 1.4, clflap: 1.6, cla: 5.4, g: 1.5, gmax: 3, bank: 35, roll: 20, pacc: 60, kphi: 1, tp: 0.3, tn: 0.3, kturn: 0.2, climb: 8, spool: 0.8, kt: 80, agl: 120, cg: 1.1 },
-  // subsonic cruise missile, as flown by a target drone: Mach 0.7 at low level (e)
+  // jet target aircraft of the 6 m class: Mach 0.7 at low level (e)
   cruise: { ...AIRLINER, lapse: 0.8, ram: 0.1, mcr: 0.85, mass: 1300, S: 1.7, span: 2.7, length: 6, T: 4600, ab: 0, cd0: 0.032, k: 0.08, clmax: 1.1, clflap: 1.1, cla: 4, g: 2, gmax: 4, bank: 60, roll: 60, pacc: 250, kphi: 2, tp: 0.15, tn: 0.15, gon: 2, kturn: 0.4, kh: 0.35, kvs: 1.2, level: 0.4, climb: 15, spool: 0.6, kt: 450, agl: 45 },
 };

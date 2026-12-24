@@ -157,7 +157,7 @@ async function fly(aircraft) {
     page.on('pageerror', () => errors++);
     page.on('response', r => { if (r.status() >= 400) errors++; });
     await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
-      JSON.stringify({ assist: true, tutorial: false, muted: true, radio: 'off' })));
+      JSON.stringify({ assist: true, assistChosen: true, tutorial: false, muted: true, radio: 'off' })));
     const loadSeconds = await openGame(page, { aircraft, spawn: 'TR-AIR-IST', quality, pr: 1,
       extra: '&map=tr&to=ANK&look=cinema&telemetry=0' });
     const info = await page.evaluate(watchFlight);

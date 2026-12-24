@@ -7,8 +7,12 @@
 import * as THREE from 'three';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
+import { cabinLight, nightCockpit } from '../cockpit-night.js';
+import { NIGHT } from './night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
+import { nightSkin } from '../night-skin.js';
+import { webglHost } from '../../core/shadow-proxy.js';
 import { panel, standbyCompass } from './instruments.js';
 import { uploadContext } from '../../core/canvas-upload.js';
 
@@ -318,6 +322,15 @@ function canopyGlassMaterial(src) {
   return m;
 }
 
+/** At night (../night-skin.js). T.O. 1F-5E-1, section I: "Each auxiliary position light has an inboard white segment which illuminates the aft
+ *  fuselage and vertical stabilizer for night formation flying." That the NF-5A has it too, and how bright it is, is an estimate. */
+export const NIGHT_SKIN = {
+  type: 'nf5', skin: /^skin/, leave: /^(navlens|lamp_|strobe_|canopy|interior|seat|pilot_|ck_|gauge_|hud_|crew)/,
+  lamps: [{ at: [3.3, 0, 1.85], aim: [.05, 1.3, 3.9], power: 1.2, floor: -.3, front: 1.2, soft: 1.8 }],
+  look: { paint: 1, edge: .6 },                                       // (white all over: held back a little)
+  burner: { at: [.28, .165, 6.9], reach: 4, power: 5, exit: [.28, .165, 5.86, .21] },
+};
+
 // ---------------------------------------------------------------------------------------------------------------------
 export function createRig(gltfScene) {
   const object = new THREE.Group();
@@ -424,6 +437,7 @@ export function createRig(gltfScene) {
     n.add(s);
     return s;
   };
+  let dark = null;
   const navL = addGlow('light_nav_L', 0xff2a1a, 0.40);
   const navR = addGlow('light_nav_R', 0x2aff5a, 0.40);
   const tail = addGlow('light_tail', 0xffffff, 0.34);
@@ -552,6 +566,7 @@ export function createRig(gltfScene) {
     if (taxiGlow) taxiGlow.visible = taxiOn;
     if (lensMat) lensMat.emissiveIntensity = taxiOn || landOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
+    dark?.(!!L.nav, Math.max(eng[0]?.afterburner ?? 0, eng[1]?.afterburner ?? 0), dt, clamp(eng[0]?.n1 ?? 0, 0, 1));
 
     if (hands && st.view === 'cockpit') moveControls(v, ail, ele, rud);
 
@@ -596,6 +611,14 @@ export function createRig(gltfScene) {
     st.view = view;
     applyView();
   }
+  let burn = null;
+  /** At night, on every frame: the lamps of night.js; by day the host's light as it always was. */
+  function illuminateCockpit(light, night) {
+    const t = clamp(night || 0, 0, 1), dials = screens.screen_instruments?.material;
+    cabinLight(light, t, st.view === 'cockpit', eye, NIGHT.fill, !!burn);
+    burn?.(t);
+    if (t && dials?.map) dials.color.setRGB(...NIGHT.dials);
+  }
   function attachCockpit(cockpitScene) {
     if (!cockpitScene) return;
     const root = cockpitScene.getObjectByName('interior') || cockpitScene;
@@ -632,6 +655,10 @@ export function createRig(gltfScene) {
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }, { n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear] };   // (stowed: test hook)
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear],   // (stowed: test hook)
+    /** A night page, before attachCockpit: its own lamps light the cockpit. */
+    nightCockpit(file) { burn = nightCockpit(file, rig, NIGHT); },
+    /** A night page: the air, its lamps and the afterburners light the skin. Once, after the livery. */
+    nightLamps() { if (webglHost()) dark = nightSkin(object, NIGHT_SKIN, [navL, navR, tail]); } };
   return rig;
 }

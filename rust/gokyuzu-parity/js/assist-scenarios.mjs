@@ -137,6 +137,15 @@ export const FW_ASSIST = {
       inp.throttle = t < from || cut ? 0 : Math.min(1, inp.throttle + 0.02);
       inp.brake = cut ? 0.6 : 0;
     });
+    // … and with the throttle key held down, then let go: the lever climbs from wherever it was put
+    r.reset({ x: 0, z: -60, heading: 0.05 });
+    r.setAssist(true);
+    r.inject('engine', { index: 0 });
+    const key = input();
+    r.fly(30, key, (t, f, inp) => {
+      if (f.pendingThrottle != null) inp.throttle = f.pendingThrottle;
+      if (t > 1 && t < 20) inp.throttle = Math.min(1, inp.throttle + 0.0075);
+    });
   },
   // the landing on one engine: too high for the first final (go-around on the live engine alone), the second one in a cross wind;
   // and one engine failing on the way round
@@ -259,6 +268,25 @@ export const FW_ASSIST = {
     // far beside the final and behind it: straight to a point before the gate
     go(-60000, 70000, 60, ['KOAK 30'], { secs: 150, altitude: 4500 }); go(-20000, -60000, 160, ['KSFO 28R'], { secs: 90, altitude: 4500 }); go(-60000, 5000, 90, null, { secs: 40, altitude: 4500 });
   },
+  // the autopilot flies at the ground with the assist on (a selected height under it, and a turn on the way): after a second of the warning the
+  // assist takes over and climbs; switched on again it is not taken off above the ground
+  'assist-ap-ground'(r) {
+    for (const [altitude, set, turn] of [[500, 0, 0], [900, 60, 8]]) {
+      r.reset({ x: 2500, z: -1500, heading: Math.PI, altitude }, {});
+      const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+      r.sync(inp);
+      r.setAssist(true);
+      r.fly(2, inp);
+      r.command('autopilot');
+      r.fly(1, inp);
+      r.fly(130, inp, (t, f, inp) => { inp.pitch = f.autopilot.altitude > set ? -1 : 0; inp.roll = t < turn ? 0.5 : 0; return f.autopilot.on; });
+      inp.pitch = inp.roll = 0;
+      r.fly(12, inp);
+      if (r.f.crashed) continue;
+      r.command('autopilot');
+      r.fly(10, inp);
+    }
+  },
   // behind the runway heading away from it at 700 m (outbound U-turn onto the final), autopilot engaged then
   // "İnişe geç" (disengages it), ✕ (cancel) on the final with the gear down, a gear-down rule that stays off, a new
   // request, a stick input on the final, the lever moved (speed bias, then full power: thrust back = go-around)
@@ -285,10 +313,10 @@ export const FW_ASSIST = {
     r.fly(400, inp, (t, f, inp) => { if (f.onGround && f.groundSpeed < 0.5) return false; });
   },
   // landings by "İnişe geç" with the lever left where it was: down, up (autobrake and ground spoilers back on), a short press of the brakes just after
-  // the touchdown (the autobrake off), and without the hydraulic system the autobrake needs
+  // the touchdown (the autobrake off), brakes held from before it until after the stop, and without the hydraulic system the autobrake needs; 8 s standing
   'assist-stop'(r, spec) {
     const d = 4300, sys = { a320neo: 'G', b737: 'B' }[spec.id];
-    for (const [lever, press, dry] of [[0.1, false, false], [0.9, false, false], [0.4, true, false], [0.6, false, true]]) {
+    for (const [lever, press, dry] of [[0.1, null, false], [0.9, null, false], [0.4, [0.2, 0.6], false], [0.7, [-3, 400], false], [0.6, null, true]]) {
       if (dry && !sys) continue;
       r.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 / DEG) }, { approach: true });
       const inp = input({ throttle: lever + 0.02 });
@@ -297,12 +325,13 @@ export const FW_ASSIST = {
       inp.throttle = lever;
       if (dry) r.inject('hydraulic', { systems: sys });
       r.requestApproach();
-      let down = 0;
-      r.fly(160, inp, (t, f, inp) => {
+      let down = 0, stop = 0;
+      r.fly(180, inp, (t, f, inp) => {
         if (f.pendingThrottle != null) inp.throttle = f.pendingThrottle;
         if (f.onGround) down ||= t;
-        inp.brake = press && down && t > down + 0.2 && t < down + 0.6 ? 1 : 0;
-        if (down && f.groundSpeed < 0.5) return false;
+        if (down && f.groundSpeed < 0.5) stop ||= t;
+        inp.brake = press && (down ? t > down + press[0] : press[0] < 0 && f.agl < 12) && t < down + press[1] + (down ? 0 : 1000) && !(stop && t > stop + 2) ? 1 : 0;
+        if (stop && t > stop + 8) return false;   // (it stays there: the brakes let go too)
       });
     }
   },
@@ -623,5 +652,29 @@ export const HELI_ASSIST = {
     r.fly(3, inp);
     r.fly(4, inp, (t, f, inp) => { inp.throttle = t < 2 ? 0 : 0.3; });   // (down: no word of a lift-off, the lever is the player's)
   },
+  // the hold on: its height taken down into the water and flown fast towards it, the stick held over in both axes and let go, then out over the land:
+  // "İnişe geç" with the stick moved at the touchdown
+  'assist-hold-limits'(r) {
+    const K = 0.35 / 60, lower = (inp) => { inp.throttle = Math.max(0, inp.throttle - K); };
+    r.reset({ x: 2500, z: 0, heading: 0, altitude: 34, speed: 0 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    if (!r.f.afcs.ap.on) r.command('autopilot');
+    r.fly(1, inp);
+    r.fly(30, inp, (t, f, inp) => { if (t % 1 < 0.7) lower(inp); });
+    if (r.f.crashed || r.f.afcs.ap.altitude < 3) throw new Error('assist-hold-limits: the hold no longer stays over the water');
+    r.reset({ x: 2500, z: 0, heading: 0, altitude: 90, speed: 45 });
+    r.setAssist(true);
+    inp.throttle = r.f.pendingThrottle;
+    if (!r.f.afcs.ap.on) r.command('autopilot');
+    const seen = new Set();
+    r.fly(80, inp, (t, f, inp) => { const s = Math.floor(t / 5) % 6; inp.pitch = s === 1 || s === 4 ? -1 : s === 3 ? 1 : 0; inp.roll = s === 2 ? 1 : s === 4 ? -1 : 0; if (t < 30) lower(inp); if (f.assist.prot) seen.add(f.assist.prot); });
+    if (r.f.crashed || seen.size < 3) throw new Error(`assist-hold-limits: ${r.f.crashReason || [...seen]}`);
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 30, speed: 0 });
+    r.setAssist(true);
+    inp.throttle = r.f.pendingThrottle; inp.pitch = inp.roll = 0;
+    r.requestApproach();
+    r.fly(60, inp, (t, f, inp) => { inp.roll = f.agl < 8 && t < 40 ? (Math.floor(t / 3) % 2 ? 0.8 : 0) : 0; if (f.onGround && t > 42) return false; });
+  },
 };
-export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water' };
+export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water', 'assist-hold-limits': 'water' };

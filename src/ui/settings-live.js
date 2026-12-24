@@ -22,9 +22,9 @@ const CSS = `
 html.gk-no-warntext .gkh-warn, html.gk-no-warntext .gkn-strip .gkn-wn { display: none !important; }
 html.gk-calm .gkh-w.on, html.gk-calm .gkn-strip .gkn-wn.red, html.gk-calm .gkq-time.hot, html.gk-calm .gkf-item .gkf-i1 > i { animation: none !important; }
 html.gk-calm .gkt-card.nudge .gkt-chips .gk-keys kbd { animation: none !important; border-color: rgba(255, 196, 90, .9); }
+html.gk-calm .gkt-card.nudge .gkt-chips .gk-keys kbd::after { animation: none !important; content: none; }
 html.gk-calm .gka-btn.pulse::after, html.gk-calm .gka-chip.hint::after { animation: none !important; opacity: 1; }
-html.gk-calm .gkx-btn.flash, html.gk-calm .gkx-stick.flash, html.gk-calm .gkx-thr.flash, html.gk-calm .gkx-ped.flash {
-  animation: none !important; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55) !important; }
+html.gk-calm .gkx-glow { inset: -1px; animation: none; opacity: 1; border-color: transparent; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55); }
 .gk-mute { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 .gk-mute svg { width: 20px; height: 20px; flex: 0 0 auto; }
 .gk-mute[aria-pressed="true"] { color: #ffc28f; }
@@ -52,7 +52,7 @@ function snapshot(st) {
   return {
     master: bucket(v.master), engine: bucket(v.engine), voice: bucket(v.voice), ambient: bucket(v.ambient),
     mute: st.muted ? 1 : 0,
-    assist: st.assist === false ? 0 : 1,
+    assist: st.assist === true ? 1 : 0,
     valert: VOICE_CODE[a.voice] ?? 2,
     chime: a.chimes === false ? 0 : 1,
     hudwarn: a.hud === false ? 0 : 1,

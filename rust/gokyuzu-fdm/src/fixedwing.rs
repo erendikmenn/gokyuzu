@@ -103,7 +103,7 @@ pub struct Sys {
     pub gear_handle_down: bool, pub gear: f64, pub flap_index: f64, pub flap_pos: f64, pub speedbrake_cmd: bool,
     pub speedbrake: f64, pub spoilers: f64, pub ground_spoilers: bool, pub gs_armed: bool, pub reverser_cmd: bool,
     pub canopy_cmd: bool, pub canopy: f64, pub alt_flaps: bool, pub autobrake: Autobrake, pub autobrake_active: bool,
-    pub rto_armed: bool, pub lights_on: bool, pub brake: f64, pub parking_brake: bool, pub lever_lock: bool,
+    pub rto_armed: bool, pub lights_on: bool, pub brake: f64, pub parking_brake: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -547,7 +547,7 @@ impl FixedWing {
         let sys = &mut self.sys;
         sys.speedbrake_cmd = false; sys.speedbrake = 0.0; sys.spoilers = 0.0; sys.ground_spoilers = false; sys.gs_armed = false;
         sys.reverser_cmd = false; sys.canopy_cmd = false; sys.canopy = 0.0; sys.alt_flaps = false; sys.autobrake = AB_OFF; sys.autobrake_active = false;
-        sys.rto_armed = false; sys.brake = 0.0; sys.lever_lock = false;
+        sys.rto_armed = false; sys.brake = 0.0;
         self.pp.set_spool(0.0, 0.0);
         if let Some(wx) = self.wx.as_mut() { wx.reset(); if wx.air.is_some() { self.low_speed_t = 0.0; } }
         let airborne = matches!(start.altitude, Some(a) if is_finite(a));
@@ -763,7 +763,7 @@ impl FixedWing {
                 if !self.sys.reverser_cmd {
                     if !self.wow || matches!(self.lever, Some(l) if l > 0.06) { self.emit(Ev::Warning, Warn::ReverserInhibit as u16, &[1.0]); return -1; }
                     self.sys.reverser_cmd = true;
-                } else { self.sys.reverser_cmd = false; self.sys.lever_lock = true; }
+                } else { self.sys.reverser_cmd = false; self.lever_to_idle(); }
                 let on = self.sys.reverser_cmd;
                 self.emit(Ev::Reverser, 0, &[b(on)]);
             }
@@ -864,7 +864,12 @@ impl FixedWing {
             if m::abs(x - self.lever_ref.unwrap()) > 1e-4 || m::abs(x - self.lever_target) < 0.02 { self.lever_latched = false; }
         }
         self.lever = Some(if self.lever_latched { self.lever_target } else { x });
-        if self.sys.lever_lock && self.lever.unwrap() <= 0.05 { self.sys.lever_lock = false; }
+    }
+
+    /// Reversers stowed: the lever goes back to idle (the input module follows), wherever it stood for reverse thrust.
+    fn lever_to_idle(&mut self) {
+        self.pending_throttle = Some(0.0);
+        self.lever_target = 0.0; self.lever_latched = true; self.lever_ref = None; self.lever = Some(0.0);
     }
 
     pub(crate) fn substep(&mut self, h: f64, inp: &Input, w: W) {
@@ -1040,8 +1045,7 @@ impl FixedWing {
 
     // -------------------------------------------------------------------------------------------- engines
     pub(crate) fn engines_update(&mut self, h: f64, inp: &Input) -> f64 {
-        let mut lever = self.lever.unwrap_or(f64::NAN);
-        if self.sys.lever_lock { lever = 0.0; }
+        let lever = self.lever.unwrap_or(f64::NAN);
         let det = if self.pp.has_ab { self.s.ab_detent.unwrap_or(0.9) } else { 1.0 };
         let mut power = m::min2(lever / det, 1.0);
         let mut ab = if self.pp.has_ab && lever > det + 0.004 { (lever - det) / (1.0 - det) } else { 0.0 };

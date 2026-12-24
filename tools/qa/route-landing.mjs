@@ -15,7 +15,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
-      JSON.stringify({ assist: true, tutorial: false, muted: true, radio: 'off' })));
+      JSON.stringify({ assist: true, assistChosen: true, tutorial: false, muted: true, radio: 'off' })));
     const url = new URL('?map=tr&spawn=TR-AIR-IST&to=ANK&quality=low&telemetry=0&sim=worker', base);
     url.searchParams.set('aircraft', touch ? 'a320neo' : 'kaan');
     url.searchParams.set('fdm', touch ? 'wasm' : 'js');

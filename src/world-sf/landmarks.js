@@ -12,7 +12,6 @@ import { createFarBatch, farBatchSupported, MID_NAMES } from './landmark-batch.j
 import { createPictures, fits } from './landmark-pictures.js';
 import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
-import { nextPicture } from '../core/next-picture.js';
 import { drain, inSlices, nextFrame } from '../core/slices.js';
 import { detectDevice } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -441,10 +440,12 @@ function midMaterial(key, pictures) {
 }
 /** What a middle model's merged mesh is drawn with: face side, does it receive shadows, which array of pictures ('': none). */
 const midKey = (side, receive, set) => `${side}|${receive ? 1 : 0}|${set}`;
+const OWN = /^anitkabir.*_(cloth|flag)$/;   // the flag a mission takes down to half-mast (src/missions/systems/show/flag.js): a mesh of its own in every model
 /** Can this mesh join its LOD's merged far mesh? (see above) `pictures`: that of a middle model, with pictures, warning lamps and
  *  opaque glass (its envMapIntensity does nothing: three takes the scene's for a material without an envMap of its own). */
 function farMergeable(o, bridgeMaterials, pictures = null) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
+  if (OWN.test(o.name)) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (/_(cloth|flag)$/.test(o.name)) return false;   // (a mission lowers the flag along its pole: src/missions/systems/show/flag.js)
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
@@ -656,14 +657,15 @@ export class StandingGroup extends THREE.Group {
   settle() { super.updateMatrixWorld(true); }
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 16));
 /** In flight, before a building of `batches` shows for the first time: their pictures (a new array, or the layers it brought) and the buffers of a new
  *  batch go to the card, each in a frame of its own. (The warm queue has the first upload of an array where it takes textures at all, not later layers.) */
-export async function sendAhead(ctx, into, batches) {
+async function sendAhead(ctx, into, batches) {
   const r = ctx.renderer;
   if (!ctx.playable || !r?.initTexture) return;
   for (const b of batches) {
     const t = b.material.lmPictures;
-    if (t) { await nextPicture(); if (r.getContext().isContextLost()) return; try { r.initTexture(t); } catch { /* the first draw tries again */ } }
+    if (t) { await tick(); if (r.getContext().isContextLost()) return; try { r.initTexture(t); } catch { /* the first draw tries again */ } }
     await into.send(b);
   }
 }

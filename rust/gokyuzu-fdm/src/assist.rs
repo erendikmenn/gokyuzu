@@ -12,15 +12,15 @@
 //!
 //! The layer's own state is moved out of the model for the duration of a hook (`Option::take`, no allocation) so that
 //! the JS `this.m` reads and writes become plain `&mut` model access.
-use crate::autopilot::{approach_geometry, find_approach, ApReason, Geo, RunwayEnd};
-use crate::events::{AssistEv, Ev};
+use crate::autopilot::{approach_geometry, find_approach, ApPhase, ApReason, Geo, RunwayEnd};
+use crate::events::{AssistEv, Ev, Warn};
 use crate::fixedwing::{Action, FixedWing, Input, Law, W};
-use crate::helicopter::{HAction, HInput, HelicopterModel};
+use crate::helicopter::{obstacle_height, HAction, HInput, HelicopterModel};
 use crate::heli_afcs::{hold_blend_at, HMode};
 use crate::js::{is_finite, nn, or, truthy};
 use crate::jsmath as m;
 use crate::util::{clamp, lerp, move_toward, smoothstep, wrap_pi, DEG, G0, KT, PI};
-use crate::world::{is_water, on_runway_or};
+use crate::world::{ground_at, is_water, on_runway_or};
 
 /// `m.tailStrikeDeg ?? 12`: FixedWing stores NaN when `tail` has no `strikeDeg` (JS undefined).
 #[inline]
@@ -39,7 +39,7 @@ pub const BACKUP_RUNWAYS: [&str; 4] = ["LTFM 16L", "LTFM 34R", "LTFM 17R", "LTFM
 pub struct FwTune {
     pub bank: f64, pub bank_app: f64, pub pitch_up: f64, pub pitch_down: f64, pub g_max: f64, pub g_min: f64, pub gdot: f64,
     pub p_rate: f64, pub climb: f64, pub climb_pitch: f64, pub n_max: f64, pub n_min: f64, pub safe_agl: f64, pub gate: f64,
-    pub pull: f64, pub sink_min: f64, pub sink_max: f64, pub retard: f64, pub min_runway: f64, pub app_kt: f64, pub kth: f64,
+    pub pull: f64, pub sink_min: f64, pub sink_max: f64, pub retard: f64, pub min_runway: f64, pub app_kt: f64, pub down: f64, pub down_high: f64, pub kth: f64,
     pub kq: f64, pub rud: f64,
     /// without engines (assist.js, above GLIDE)
     pub glide: f64, pub glide_g: f64, pub slack: f64, pub slow_l: f64, pub glide_deg: f64, pub gear_k: f64, pub gear_h: f64,
@@ -49,14 +49,14 @@ pub struct FwTune {
 pub const AIRLINER: FwTune = FwTune {
     bank: 35.0, bank_app: 25.0, pitch_up: 18.0, pitch_down: -10.0, g_max: 12.0, g_min: -8.0, gdot: 4.0, p_rate: 12.0, climb: 6.0,
     climb_pitch: 12.0, n_max: 1.8, n_min: 0.3, safe_agl: 450.0, gate: 7000.0, pull: 6.0, sink_min: 0.75, sink_max: 6.0, retard: 6.0,
-    min_runway: 1600.0, app_kt: 210.0, kth: 0.10, kq: 0.10, rud: 0.4,
+    min_runway: 1600.0, app_kt: 210.0, down: 8.0, down_high: 15.0, kth: 0.10, kq: 0.10, rud: 0.4,
     glide: 1.3, glide_g: 1.17, slack: 6.0, slow_l: 8000.0, glide_deg: 3.8, gear_k: 1.25, gear_h: 350.0, aim_g: 700.0, pull_a: 2.0,
     stop_len: 2900.0,
 };
 pub const FIGHTER: FwTune = FwTune {
     bank: 35.0, bank_app: 30.0, pitch_up: 25.0, pitch_down: -15.0, g_max: 20.0, g_min: -12.0, gdot: 8.0, p_rate: 50.0, climb: 10.0,
     climb_pitch: 14.0, n_max: 4.0, n_min: -0.5, safe_agl: 450.0, gate: 5500.0, pull: 10.0, sink_min: 1.2, sink_max: 8.0, retard: 4.0,
-    min_runway: 1400.0, app_kt: 250.0, kth: 0.06, kq: 0.05, rud: 0.12,
+    min_runway: 1400.0, app_kt: 250.0, down: 15.0, down_high: 25.0, kth: 0.06, kq: 0.05, rud: 0.12,
     glide: 1.8, glide_g: 1.5, slack: 16.0, slow_l: 4000.0, glide_deg: 6.6, gear_k: 1.7, gear_h: 300.0, aim_g: 300.0, pull_a: 5.0,
     stop_len: 2400.0,
 };
@@ -79,7 +79,7 @@ const TAILWIND: f64 = 10.0 * KT;
 /// Far beside the final (m: from there on, wholly from FAR_FULL on) the way leads to a point FAR_AIM m before the gate first (assist.js FAR).
 const FAR: f64 = 16000.0;
 const FAR_FULL: f64 = 21000.0;
-const FAR_AIM: f64 = 28000.0;
+const FAR_AIM: f64 = 16000.0;
 /// An approach to a mission's own field (assist.js OWN): m from the threshold up to which the height comes down as on any other; m of the
 /// way ahead whose hills count (not beyond the field); m/s of climb over them (fighter, airliner); m abeam of the runway from which it is not yet near enough for the gear;
 /// the last m of the way in, whose hills are known (final_clear).
@@ -88,6 +88,10 @@ const OWN_LOOK: f64 = 12000.0;
 const OWN_CLIMB: (f64, f64) = (20.0, 9.0);
 const OWN_BESIDE: f64 = 12000.0;
 const OWN_FINAL: f64 = 10000.0;
+/// `HIGH`: too high to come down on the way in.
+const HIGH_FROM: f64 = 200.0;
+const HIGH_NEAR: f64 = 7000.0;
+const HIGH_FAR: f64 = 9000.0;
 /// `landingEnds` membership: a landing end, not a backup runway, long enough.
 #[inline]
 pub fn is_landing_end(e: &RunwayEnd, min_length: f64) -> bool {
@@ -167,6 +171,13 @@ fn top_at(w: W, x: f64, z: f64) -> f64 {
     top
 }
 
+/// `_tooMuch`: metres of height more than the way in still takes away (the turn back included when it flies out).
+fn too_much(c: &FwTune, a: &FwApp, y: f64, g: &Geo, r: f64, gsp: f64, gate_min: f64) -> f64 {
+    if a.stage == Stage::Final { return y - g.gs_alt - 4.0 * g.along / gsp + 150.0; }
+    let way = m::max2(0.0, g.along + (if a.stage == Stage::Out { 2.5 * r } else { 0.55 * m::abs(g.lateral) }) - gate_min); let t = 0.9 * way / gsp; let low = 750.0 / c.down;
+    y - a.rw.elevation - (a.gate_dist + AIM) * a.rw.gs_tan - m::max2(if t < low { t * c.down } else { 750.0 + (t - low) * c.down_high }, way * a.rw.gs_tan)
+}
+
 /// `_trackAt(lateral, R, along)`: the track to fly beside the final: in onto it, or outbound two radii to the side a.side; FAR away, both to a point before the gate.
 fn track_at(a: &FwApp, lateral: f64, r: f64, along: f64) -> f64 {
     let l = m::abs(lateral);
@@ -195,6 +206,23 @@ fn top_ahead(w: W, md: &FixedWing, a: &FwApp, track: f64, r: f64, lim: f64, far:
         x += sx * step; z += sz * step; i += 1;
     }
     top
+}
+
+/// The path (rad) that leads over the ground and the roofs of the next 20 s straight on, 60 m above them (the gear down: no more than it is high now, it may be landing).
+fn path_over(w: W, md: &FixedWing) -> f64 {
+    if w.is_none() { return 0.0; }
+    let (p, v) = (md.pos, md.velocity); let gs = m::max2(m::hypot2(v.x, v.z), 30.0); let h = if md.sys.gear_handle_down { clamp(md.agl, 0.0, 60.0) } else { 60.0 };
+    let mut up = 0.0;
+    for k in 1..=20 { let s = k as f64; up = m::max2(up, m::atan2(top_at(w, p.x + v.x * s, p.z + v.z * s) + m::min2(10.0 * s, h) - p.y, gs * s)); }
+    up
+}
+
+/// The autopilot is on its way down to (or at) a height that is 40 m above all that stands on the next 20 s: the warning is about the way down, which ends there.
+fn levels_off(w: W, md: &FixedWing) -> bool {
+    let (p, v, alt) = (md.pos, md.velocity, md.autopilot.altitude);
+    if w.is_none() || p.y < alt - 10.0 { return false; }
+    for k in 0..=20 { let s = k as f64; if top_at(w, p.x + v.x * s, p.z + v.z * s) + 40.0 > alt { return false; } }
+    true
 }
 
 fn has_runways(w: &Option<&mut dyn crate::world::World>) -> bool { matches!(w, Some(ww) if ww.caps().runways) }
@@ -231,7 +259,7 @@ pub struct FwApp {
     pub along: f64, pub lateral: f64, pub far: bool, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
     pub gear_set: bool, pub geared: bool, pub pow_t: f64, pub t: f64,
     /// undefined → false / 0 / NaN until written
-    pub go_around: bool, pub side: f64, pub cue_roll: f64, pub cue_pitch: f64, pub gs_alt: f64,
+    pub go_around: bool, pub high: bool, pub side: f64, pub cue_roll: f64, pub cue_pitch: f64, pub gs_alt: f64,
     /// engines out
     pub l: f64, pub final_d: f64, pub plan_t: f64, pub ahead: bool, pub way: f64, pub need: f64, pub spare: f64, pub turn: f64,
     pub weave: f64, pub swing: f64, pub swung: bool, pub gear_alt: bool, pub gear_t: f64, pub gear_pos: f64,
@@ -266,7 +294,7 @@ pub struct FwAssist {
     pub n_alpha: f64, pub retard: bool, pub power: Option<f64>,
     pub air_t: f64, pub gnd_t: f64, pub climbout: bool, pub theta0: f64,
     pub to_set: bool, pub power_set: bool, pub over_set: bool, pub pull_set: bool, pub rot_auto: bool,
-    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
+    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub cut_t: f64, pub parked: bool, pub ap_up: f64, pub pull_t: f64, pub pull_g: f64, pub pull_keep: f64, pub hands_t: f64, pub rise: f64, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
     pub gear_cue_t: f64, pub landed_app: bool, pub manual_app: bool,
     /// engines out
     pub dead: bool, pub v_prev: f64, pub v_dot: f64, pub g_fast: f64, pub g_slow: f64, pub v_glide: f64, pub dead_t: f64, pub h_speed: f64,
@@ -299,7 +327,7 @@ impl FwAssist {
             geo: Geo::default(), phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
             g_ref: 0.0, g_t: 0.0, g_floor: f64::NEG_INFINITY, g_ceil: f64::INFINITY, rel_p: 9.0, g_slew: DEG, phi_ref: None, phi_t: 0.0,
             rel_r: 9.0, bank_max: 0.0, th_max: 0.0, n_alpha: 9.0, retard: false, power: None, air_t: 0.0, gnd_t: 0.0, climbout: false,
-            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false,
+            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false, cut_t: 0.0, parked: false, ap_up: 0.0, pull_t: 0.0, pull_g: 0.0, pull_keep: 0.0, hands_t: 9.0, rise: 0.0,
             last_lever: 0.0, law_t: -1.0, idle_set: false, touch_t: 0.0, gear_cue_t: 0.0, landed_app: false, manual_app: false,
             dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, sea_psi: f64::NAN, sea_t: 0.0, fit_d: 0.0, fit_s: 0.0,
             g_clean: 0.0, g_gear: 0.0, g_way: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
@@ -329,7 +357,7 @@ impl FwAssist {
         self.n_alpha = 9.0; self.retard = false; self.power = None;
         self.air_t = 0.0; self.gnd_t = 0.0; self.climbout = false; self.theta0 = 0.0;
         self.to_set = false; self.power_set = false; self.over_set = false; self.pull_set = false; self.rot_auto = false;
-        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
+        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.cut_t = 0.0; self.parked = false; self.ap_up = 0.0; self.pull_t = 0.0; self.pull_g = 0.0; self.pull_keep = 0.0; self.hands_t = 9.0; self.rise = 0.0; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
         self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0; self.sea_psi = f64::NAN; self.sea_t = 0.0;
@@ -359,7 +387,7 @@ impl FwAssist {
         self.app = Some(FwApp {
             own: false, rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0, trk0: f64::NAN, bank_t: 0.0,
             along: 0.0, lateral: 0.0, far: false, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, geared: false, pow_t: 5.0, t: 0.0,
-            go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
+            go_around: false, high: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
             l: f64::NAN, final_d: 0.0, plan_t: 0.0, ahead: false, way: 0.0, need: 0.0, spare: 0.0, turn: 0.0, weave: 0.0, swing: 0.0, swung: false, gear_alt: false,
             gear_t: 0.0, gear_pos: -1.0,
         });
@@ -436,6 +464,7 @@ impl FwAssist {
         let lever = o.throttle;
         if m.crashed || m.ditched || dt <= 0.0 { self.last_lever = lever; return *raw; }
         let ground = m.wow || m.on_ground;
+        self.hands_t = if m::abs(o.pitch) > 0.04 || m::abs(o.roll) > 0.04 { 0.0 } else { self.hands_t + dt };
         if ground {
             self.gnd_t += dt;
             let air = self.phase == Phase::Flight || self.phase == Phase::Initial;
@@ -463,6 +492,11 @@ impl FwAssist {
             }
             if self.phase == Phase::Initial && self.air_t > 1.0 && m.fcs.blend > 0.95 { self.phase = Phase::Flight; self.law_t = -1.0; }
         }
+        // the autopilot flown at the ground: the assist takes over and climbs (assist.js)
+        let own = m.autopilot.on && self.app.is_none() && m.ap.app.is_none() && m.ap.phase == ApPhase::None;
+        self.ap_up = if own { m::max2(self.ap_up + if m.warn(Warn::PullUp) { dt } else { -dt / 2.0 }, 0.0) } else if self.pull_keep > 0.0 { 0.75 } else { 0.0 };
+        if self.ap_up > 1.0 && levels_off(w, m) { self.ap_up = 0.75; }
+        if self.ap_up > 1.0 { self.ap_up = 0.0; m.ap_disengage(ApReason::Assist); }
         if m.autopilot.on {
             if self.app.is_some() { self.approach_frame(m, dt, w); if self.at.on { self.at.on = false; } }
             self.cue = Cue::None; self.prot = Prot::None;
@@ -511,13 +545,18 @@ impl FwAssist {
             self.touch_t += dt;
             if gs < 1.0 {
                 self.phase = Phase::Ground;
-                if lever < 0.08 { m.sys.parking_brake = true; }
+                if lever < 0.08 { m.sys.parking_brake = true; self.parked = true; }
                 if self.app.is_some() { self.app = None; let id = self.rw.map_or(f64::NAN, |r| r.id as f64); Self::emit(m, AssistEv::Landed, &[id]); }
             }
         } else if self.phase == Phase::Ground && lever > 0.12 && gs < 30.0 && !dead {
             self.phase = Phase::Takeoff; self.to_set = false; self.landed_app = false; self.cut_back = false; self.sat_t = 0.0; self.rud_i = 0.0;
             self.rw = if has_runways(w) { let ends = w.as_ref().unwrap().runway_ends(); runway_under(ends, m.pos.x, m.pos.z, ad.psi).map(|i| ends[i]) } else { None };
-        } else if self.phase == Phase::Takeoff && gs < 2.0 && lever < 0.1 { self.phase = Phase::Ground; }
+        } else if self.phase == Phase::Takeoff && gs < 2.0 && lever < 0.1 && !(self.cut_t > 0.0) {
+            self.phase = Phase::Ground;
+            if self.cut_back && lever < 0.08 { m.sys.parking_brake = true; self.parked = true; }
+        }
+        // (a brake pedal let go releases the parking brake: not the assist's own, it stays set until the throttle moves)
+        if self.parked { if m.sys.parking_brake && lever < 0.08 { m.last_brake_in = 0.0; } else { self.parked = false; } }
         // ---- throttle: the first push goes to take-off power
         if self.phase == Phase::Takeoff && !self.to_set && lever < self.to_power - 0.03 && lever > self.last_lever && gs < 25.0 {
             self.to_set = true;
@@ -546,7 +585,7 @@ impl FwAssist {
                         self.rud_i = clamp(self.rud_i + e * dt, -1.0, 1.0);
                         o.yaw = clamp(o.yaw + clamp(2.0 * e + self.rud_i, -1.0, 1.0), -1.0, 1.0);
                         self.sat_t = if self.phase == Phase::Takeoff && m::abs(o.yaw) >= 1.0 && m::abs(hdg_e) > 3.0 && o.yaw * hdg_e < 0.0 { self.sat_t + dt } else { 0.0 };
-                        if self.sat_t > 0.3 && !self.cut_back && lever > 0.1 { self.cut_back = true; m.pending_throttle = Some(0.0); }
+                        if self.sat_t > 0.3 && !self.cut_back && lever > 0.1 { self.cut_back = true; self.cut_t = 0.5; Self::emit(m, AssistEv::PowerCut, &[]); }
                     } else {
                         let own = m::abs(steer) > 0.3 && steer * e < 0.0;   // (a key that steers back to the centreline is no wish of its own)
                         let k = if own { 0.35 } else { 1.0 };
@@ -556,6 +595,11 @@ impl FwAssist {
                     }
                 }
             }
+        }
+        // (cut: shut and braked until it stands and the lever has been let go)
+        if self.cut_back && self.phase == Phase::Takeoff {
+            self.cut_t = if one && lever > self.last_lever { 0.5 } else { self.cut_t - dt };
+            if one { self.out.throttle = 0.0; if lever > self.last_lever || lever > 0.1 { m.pending_throttle = Some(0.0); } if gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; } }
         }
         // ---- rotation
         self.cue = Cue::None;
@@ -582,11 +626,14 @@ impl FwAssist {
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
             // (the touchdown with the lever still up switched the autobrake and the ground spoilers off: both again, once it is at idle)
-            if self.landed_app && !self.fighter && self.touch_t <= 1.0 && lever <= 0.2 && self.last_lever > 0.2 && self.out.brake <= 0.6 { if m.sys.autobrake == crate::fixedwing::AB_OFF { m.sys.autobrake = m.s.ab_landing; } m.sys.gs_armed = true; }
+            if self.landed_app && !self.fighter && self.touch_t <= 1.0 && lever <= 0.2 && self.last_lever > 0.2 { if self.out.brake <= 0.6 && m.sys.autobrake == crate::fixedwing::AB_OFF { m.sys.autobrake = m.s.ab_landing; } m.sys.gs_armed = true; }
             let advancing = lever > 0.6 && lever > self.last_lever;
             if advancing && !dead { self.phase = Phase::Takeoff; }
             else if dead { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)
-            else if (!(m.sys.autobrake != 0) || !m.fx.autobrake) && self.touch_t > 1.0 && gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; }
+            else if self.touch_t > 1.0 && gs > 0.3 {   // (wheel brakes to a stop, harder where the runway left asks for more: assist.js)
+                let left = match self.rw { Some(rw) => rw.length - 60.0 - (m.pos.x - rw.px) * rw.dx - (m.pos.z - rw.pz) * rw.dz, None => f64::INFINITY }; let need = gs * gs / (2.0 * m::max2(left, 1.0));
+                if !(m.sys.autobrake != 0) || !m.fx.autobrake || need > 2.3 { self.out.brake = m::max2(self.out.brake, clamp(need / 2.6, 0.6, 1.0)); }
+            }
             if self.out.pitch > 0.0 && m.ias < or(m.v_speeds.vr, 60.0) - 10.0 * KT { self.out.pitch *= 0.5; }
         } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && !dead && on_runway_or(w, m.pos.x, m.pos.z, false) { self.cue = Cue::Thr; }
     }
@@ -677,17 +724,30 @@ impl FwAssist {
         } else if over < -15.0 * KT { self.over_set = false; }
         // ---- terrain / obstacles ahead (EGPWS look-ahead) and a sink floor near the ground
         let landing = m.sys.gear_handle_down && !self.climbout && (self.app.is_some() || (vs < 0.0 && agl < 60.0));
+        let free = self.hands_t > 2.0;   // as steep as it takes only with nobody at the stick for two seconds: who flies low by hand has the same limit as ever
+        if !free { self.pull_t = 0.0; }
         let pull_up = m.warnings[crate::events::Warn::PullUp as usize];
         if dead {   // (a climb or a held height would end in a stall: over what is ahead only as far as the speed carries)
             self.pull_set = false;
             if pull_up && !matches!(self.app, Some(a) if a.stage == Stage::Final) { g_floor = m::max2(g_floor, m::min2(self.g_slow, c.pull * DEG)); prot = Prot::PullUp; }
         } else if pull_up {
-            g_floor = m::max2(g_floor, c.pull * DEG);
+            self.pull_keep = 8.0;
+            if free { self.pull_t -= dt; if self.pull_t <= 0.0 { self.pull_t = 0.25; self.pull_g = path_over(w, m); } }
+            g_floor = m::max2(g_floor, if free { clamp(self.pull_g, c.pull * DEG, c.pull * 2.5 * DEG) } else { c.pull * DEG });
             phi_t = 0.0; bank_max = m::min2(bank_max, 15.0 * DEG); self.rel_r = m::max2(self.rel_r, self.rel_delay_r);
             prot = Prot::PullUp;
             if !self.pull_set && !self.at.on && lever < 0.85 { self.pull_set = true; m.pending_throttle = Some(m::max2(lever, m::min2(self.to_power, 0.9))); Self::emit(m, AssistEv::PullUp, &[]); }
         } else {
             self.pull_set = false;
+            if self.pull_keep > 0.0 && self.app.is_none() {   // the stick released after the warning: on over what is still ahead, level only behind it (8 s at least)
+                self.pull_keep -= dt;
+                if free {
+                    self.pull_t -= dt;
+                    if self.pull_t <= 0.0 { self.pull_t = 0.25; self.pull_g = path_over(w, m); }
+                    self.g_t = m::max2(self.g_t, m::min2(self.pull_g, c.pull * 2.5 * DEG));
+                    if self.pull_g > 2.0 * DEG { self.pull_keep = m::max2(self.pull_keep, 2.0); }
+                }
+            }
             if !landing && agl < 300.0 {
                 let vs_min = -agl / 8.0;
                 g_floor = m::max2(g_floor, m::asin(clamp(vs_min / v, -0.5, 0.0)));
@@ -697,12 +757,15 @@ impl FwAssist {
         }
         let _ = phi_t;
         // ---- gear down near the ground: sink rate limited (assisted flare) + thrust retard
+        // (over the runway itself the height and the sink count from its surface: assist.js)
+        let on_rw = match self.app { Some(a) => a.stage == Stage::Final && a.along < 300.0, None => agl < 60.0 && self.over_runway_area(m, w) };
         let h_flare = match self.app {
-            Some(a) if a.stage == Stage::Final && a.along < 2500.0 && !(dead && a.along < 300.0) => m::max2(0.0, m.pos.y - m.gear_height - a.rw.elevation),
+            Some(a) if !on_rw && a.stage == Stage::Final && a.along < 2500.0 && !(dead && a.along < 300.0) => m::max2(0.0, m.pos.y - m.gear_height - a.rw.elevation),
             _ => agl,
         };
         if (m.sys.gear_handle_down || dead) && h_flare < (if dead { 200.0 } else { 60.0 }) {
-            let vs_min = if dead && h_flare > 30.0 { -m::sqrt(c.sink_max * c.sink_max + 2.0 * c.pull_a * (h_flare - 30.0)) } else { -min3(c.sink_min + h_flare * 0.18, m::max2(c.sink_min, h_flare / 3.5), c.sink_max) };
+            self.rise = if on_rw { self.rise_ahead(m, w) } else { 0.0 };
+            let vs_min = self.rise + if dead && h_flare > 30.0 { -m::sqrt(c.sink_max * c.sink_max + 2.0 * c.pull_a * (h_flare - 30.0)) } else { -min3(c.sink_min + h_flare * 0.18, m::max2(c.sink_min, h_flare / 3.5), c.sink_max) };
             g_floor = m::max2(g_floor, m::asin(clamp(vs_min / v, -0.5, 0.0)));
             if h_flare < c.retard && vs < 0.0 && !self.climbout && (self.app.is_some() || self.over_runway_area(m, w)) { self.retard = true; self.power = Some(0.0); }
             if vs < vs_min - 0.5 && prot == Prot::None { prot = Prot::Sink; }
@@ -741,6 +804,12 @@ impl FwAssist {
             && (self.fighter || m.pos.y - g.gs_alt + (m.ias * m.ias - vls * vls) / (2.0 * G0) < 60.0) && final_clear(w, rw, m::min2(g.along, 10000.0))
     }
 
+    /// Vertical speed (m/s) of the runway's surface along the next second of the way; before its end the last one.
+    fn rise_ahead(&self, m: &FixedWing, w: W) -> f64 {
+        let (p, v) = (m.pos, m.velocity); let (x, z) = (p.x + v.x, p.z + v.z); let most = 0.03 * m::hypot2(v.x, v.z);
+        if on_runway_or(w, p.x, p.z, false) && on_runway_or(w, x, z, false) { clamp(ground_at(w, x, z) - ground_at(w, p.x, p.z), -most, most) } else { self.rise }
+    }
+
     fn over_runway_area(&self, m: &FixedWing, w: W) -> bool {
         if on_runway_or(w, m.pos.x + m.velocity.x * 2.0, m.pos.z + m.velocity.z * 2.0, false) { return true; }
         self.app.is_some()
@@ -769,9 +838,9 @@ impl FwAssist {
             if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 && !(a.own && g.along > OWN_FINAL) { a.stage = Stage::Final; }
             else if g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
         } else if a.stage == Stage::Out {
-            if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || m::cos(trk_rel) > 0.0) { a.stage = Stage::In; }
+            if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || !a.high && m::cos(trk_rel) > 0.0) && (!a.high || g.along > HIGH_FAR || g.along > HIGH_NEAR && too_much(&c, &a, y, &g, r, gsp, gate_min) <= 0.0) { a.stage = Stage::In; a.high = false; }
         } else if a.stage == Stage::Final {
-            let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
+            let unstable = (m.agl < 90.0 && g.along > 300.0 && g.along < 3000.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
                 || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);
             if unstable || (g.along < -300.0 && m.agl > 30.0) {
                 a.stage = Stage::Out; a.go_around = true; Self::emit(m, AssistEv::GoAround, &[]);
@@ -780,9 +849,10 @@ impl FwAssist {
                 if let Some(o) = other { a.rw = o; a.stage = Stage::Gate; }
             }
         }
+        if !dead && (a.stage == Stage::In || a.stage == Stage::Final && g.along > gate_min) && g.along < HIGH_NEAR && too_much(&c, &a, y, &g, r, gsp, gate_min) > HIGH_FROM { a.stage = Stage::Out; a.high = true; }
         let mut track_cmd;
         if a.stage == Stage::Final {
-            let v_lat_des = clamp(-g.lateral / (if dead { 11.0 } else { 22.0 }), -gsp * 0.5, gsp * 0.5);
+            let v_lat_des = clamp(-g.lateral / (if dead { 11.0 } else { 14.0 }), -gsp * 0.5, gsp * 0.5);
             track_cmd = rw.course + m::asin(clamp(v_lat_des / gsp, -0.5, 0.5));
             if dead { track_cmd += self.glide_weave(&mut a, &g); }
         } else if dead { track_cmd = track + a.turn; }
@@ -827,7 +897,7 @@ impl FwAssist {
             if a.own { alt_t = m::max2(alt_t, m::min2(y, gate_alt + (a.dist - OWN_NEAR) * rw.gs_tan)); }
             a.gs_alt = alt_t; a.vert = y - alt_t;
             let climb = m::max2(if a.own { if self.fighter { OWN_CLIMB.0 } else { OWN_CLIMB.1 } } else { 6.0 }, if alt_t == a.top + 150.0 { 10.0 } else { 6.0 });
-            vs_cmd = clamp((alt_t - y) * 0.08, if self.fighter { -15.0 } else { -8.0 }, if a.go_around { 10.0 } else { climb });
+            vs_cmd = clamp((alt_t - y) * 0.08, -c.down - (c.down_high - c.down) * clamp((y - alt_t - 500.0) / 500.0, 0.0, 1.0), if a.go_around { 10.0 } else { climb });
             if a.go_around && y > alt_t - 30.0 { a.go_around = false; }
         }
         a.glide = if a.vert > 30.0 { 1.0 } else if a.vert < -30.0 { -1.0 } else { 0.0 };
@@ -982,12 +1052,18 @@ impl FwAssist {
     fn sea_ahead(&self, w: W, x0: f64, z0: f64, psi: f64, h: f64) -> bool {
         let (sx, sz) = (m::sin(psi), -m::cos(psi)); let s = h / m::tan(self.g_clean);
         if !is_water(w, x0, z0) { return false; }
-        let mut d = m::max2(s - 4000.0, 0.0);
-        while d <= s + 2000.0 {
-            let (x, z) = (x0 + sx * d, z0 + sz * d); let y = m::max2((s + 300.0 - d) * 0.06, 4.0);
-            if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > y { return false; }
-            if let Some(ww) = w.as_mut() { if ww.caps().hit_test && ww.hit_test(x, y, z, 80.0).is_some() { return false; } }   // (80 m: the wings, pylons between the points, and a way that is not quite the planned one)
-            d += 25.0;
+        let d0 = m::max2(s - 4000.0, 0.0);
+        // (every 400 m first, then between them, down to 25 m: assist.js)
+        for b in [16u32, 8, 4, 2, 1] {
+            let mut i = if b == 16 { 0 } else { b };
+            loop {
+                let d = d0 + 25.0 * i as f64;
+                if d > s + 2000.0 { break; }
+                let (x, z) = (x0 + sx * d, z0 + sz * d); let y = m::max2((s + 300.0 - d) * 0.06, 4.0);
+                if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > y { return false; }
+                if b > 1 { if let Some(ww) = w.as_mut() { if ww.caps().hit_test && ww.hit_test(x, y, z, 80.0).is_some() { return false; } } }   // (every 50 m, 76 m to each side: the wings, pylons between the points, and a way that is not quite the planned one)
+                i += if b == 16 { 16 } else { 2 * b };
+            }
         }
         true
     }
@@ -1186,11 +1262,11 @@ impl FixedWing {
 pub struct HApp {
     pub stage: Stage, pub t: f64, pub dist: f64, pub dir: f64, pub glide: f64, pub vert: f64, pub lateral: f64, pub water: bool,
     /// undefined → 0 / false until written
-    pub clear_t: f64, pub blocked: bool,
+    pub clear_t: f64, pub blocked: bool, pub flat: bool,
 }
 
 impl HApp {
-    fn new(stage: Stage) -> HApp { HApp { stage, t: 0.0, dist: 0.0, dir: 0.0, glide: 0.0, vert: 0.0, lateral: 0.0, water: false, clear_t: 0.0, blocked: false } }
+    fn new(stage: Stage) -> HApp { HApp { stage, t: 0.0, dist: 0.0, dir: 0.0, glide: 0.0, vert: 0.0, lateral: 0.0, water: false, clear_t: 0.0, blocked: false, flat: false } }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1203,7 +1279,7 @@ pub struct HeliAssist {
     pub app: Option<HApp>,
     pub lift_t: f64, pub fwd_t: f64, pub last_lever: f64, pub air_t: f64,
     /// undefined → 0 / false until written
-    pub rel_r: f64, pub col_raised: bool, pub hand: f64, pub agl0: f64, pub rise: f64,
+    pub rel_r: f64, pub col_raised: bool, pub park: bool, pub hand: f64, pub agl0: f64, pub rise: f64,
     /// the vertical acceleration (m/s², over 0.15 s) and the speed it came from (NaN: none yet)
     pub az: f64, pub vz0: f64,
 }
@@ -1212,7 +1288,7 @@ impl HeliAssist {
     pub fn new() -> HeliAssist {
         let mut a = HeliAssist {
             on: false, out: HInput::default(), at_on: false, phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
-            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, hand: 0.0, az: 0.0, vz0: f64::NAN, agl0: f64::NAN, rise: 0.0,
+            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, park: false, hand: 0.0, az: 0.0, vz0: f64::NAN, agl0: f64::NAN, rise: 0.0,
         };
         a.reset();
         a
@@ -1230,7 +1306,7 @@ impl HeliAssist {
 
     pub fn reset(&mut self) {
         self.phase = Phase::Ground; self.cue = Cue::None; self.prot = Prot::None; self.prot_t = 0.0;
-        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN; self.hand = 0.0; self.agl0 = f64::NAN; self.rise = 0.0;
+        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.park = false; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN; self.hand = 0.0; self.agl0 = f64::NAN; self.rise = 0.0;
     }
 
     pub fn request_approach(&mut self, m: &mut HelicopterModel) -> bool {
@@ -1239,7 +1315,7 @@ impl HeliAssist {
         if !m.afcs.ap.on { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; }
         if m.afcs.ap.mode == HMode::Nav { let nav = m.afcs.nav.take(); let s = m.sens; m.afcs.engage(&s); m.afcs.nav = nav; }
         // the guided hover to the route's last point stays as it is: it flies on to the point and lands there
-        self.app = Some(HApp::new(Stage::Slow));
+        self.app = Some(HApp { flat: true, ..HApp::new(Stage::Slow) });
         Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Button as u8 as f64]);
         true
     }
@@ -1271,7 +1347,7 @@ impl HeliAssist {
         let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
         if ground {
             self.air_t = 0.0;
-            if self.app.is_some() && !m.afcs.ap.on { self.app = None; Self::emit(m, AssistEv::Landed, &[f64::NAN]); }
+            if self.app.is_some() && !m.afcs.ap.on { self.app = None; self.park = true; Self::emit(m, AssistEv::Landed, &[f64::NAN]); }
             if !powered { self.phase = Phase::Ground; }   // (no engine: no word of a lift-off)
             else if m.afcs.ap.on {
                 // (just set down by the hold, still on: the lever it moves is no lift-off; pulled up by hand it goes up again, assist.js)
@@ -1294,6 +1370,7 @@ impl HeliAssist {
             }
         } else {
             self.air_t += dt;
+            if self.air_t > 0.5 { self.park = false; }
             if self.phase == Phase::Lift || self.phase == Phase::Ground {
                 if self.phase == Phase::Lift {
                     let target = m.afcs.hover_trim.collective + 0.07;
@@ -1324,7 +1401,8 @@ impl HeliAssist {
                     Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Lever as u8 as f64]);
                 }
             }
-            if m.afcs.ap.on && m.agl < 5.0 {
+            if m.afcs.ap.on { Self::hold_floor(m, w); }
+            if m.afcs.ap.on && m.afcs.ap.mode == HMode::Hover && m.agl < 5.0 {
                 let k = clamp((m.agl - 1.0) / 4.0, 0.2, 1.0);
                 let o = &mut self.out;
                 o.pitch = or(raw.pitch, 0.0) * k; o.roll = or(raw.roll, 0.0) * k; o.yaw = or(raw.yaw, 0.0);
@@ -1385,10 +1463,46 @@ impl HeliAssist {
             if agl2 < 40.0 && m.vertical_speed < -3.0 && th < 0.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * -th, 0.0, 0.6)); if prot == Prot::None { prot = Prot::Terrain; } }
             if agl2 < 25.0 && th < -3.0 && m::hypot2(m.velocity.x, m.velocity.z) > 12.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * (-3.0 - th), 0.0, 0.5)); if prot == Prot::None { prot = Prot::Terrain; } }
             res_o = true;
+        } else if !ground && m.afcs.ap.mode != HMode::Hover && (m::abs(or(raw.pitch, 0.0)) > 0.04 || m::abs(or(raw.roll, 0.0)) > 0.04) {
+            // ---- the forward hold: the stick turns the attitude it keeps, without a limit of its own (assist.js)
+            let o = &mut self.out;
+            o.pitch = clamp(or(raw.pitch, 0.0), -1.0, 1.0); o.roll = clamp(or(raw.roll, 0.0), -1.0, 1.0);
+            o.yaw = or(raw.yaw, 0.0); o.brake = or(raw.brake, 0.0); o.throttle = raw.throttle;
+            let (th, ph, near) = (m.pitch, m.roll, clamp((m.agl - 15.0) / 45.0, 0.0, 1.0));
+            let p_dn = 10.0 + 10.0 * near;
+            let p_up = if powered { p_dn } else { 10.0 + 10.0 * clamp((m.agl - 3.0) / 3.0, 0.0, 1.0) };
+            let r_lim = 12.0 + 18.0 * near;
+            let (lon, lat) = (o.pitch != 0.0, o.roll != 0.0);
+            if th > p_up - 3.0 && o.pitch > 0.0 { o.pitch = 0.0; prot = Prot::Pitch; }
+            if th < -p_dn + 3.0 && o.pitch < 0.0 { o.pitch = 0.0; prot = Prot::Pitch; }
+            if lon && th > p_up { o.pitch = -clamp(0.06 * (th - p_up), 0.0, 0.5); }
+            if lon && th < -p_dn { o.pitch = clamp(0.06 * (-p_dn - th), 0.0, 0.5); }
+            if m::abs(ph) > r_lim - 3.0 && m::sign(o.roll) == m::sign(ph) { o.roll = 0.0; if prot == Prot::None { prot = Prot::Bank; } }
+            if lat && m::abs(ph) > r_lim { o.roll = -m::sign(ph) * clamp(0.05 * (m::abs(ph) - r_lim), 0.0, 0.5); }
+            if lon && th < 0.0 && m.vertical_speed < -m::max2(1.5, 0.15 * (m.agl - 8.0)) { o.pitch = m::max2(o.pitch, clamp(0.05 * -th, 0.0, 0.6)); if prot == Prot::None { prot = Prot::Terrain; } }
+            if lon && m.agl < 25.0 && th < -3.0 && m::hypot2(m.velocity.x, m.velocity.z) > 12.0 { o.pitch = m::max2(o.pitch, clamp(0.05 * (-3.0 - th), 0.0, 0.5)); if prot == Prot::None { prot = Prot::Terrain; } }
+            res_o = true;
+        }
+        if ground && self.park && self.phase != Phase::Lift {
+            let o = &mut self.out;
+            o.pitch = or(raw.pitch, 0.0); o.roll = or(raw.roll, 0.0); o.yaw = or(raw.yaw, 0.0); o.brake = 1.0; o.throttle = raw.throttle;
+            res_o = true;
         }
         if prot != Prot::None { self.prot = prot; self.prot_t = 1.0; } else { self.prot_t -= dt; if self.prot_t <= 0.0 { self.prot = Prot::None; } }
         self.last_lever = clamp(if is_finite(raw.throttle) { raw.throttle } else { 0.0 }, 0.0, 1.0);
         res_o
+    }
+
+    /// The height the hold keeps, which the lever moves: not down into the water (a deck over it carries), nor in forward flight into the ground.
+    fn hold_floor(m: &mut HelicopterModel, w: W) {
+        let (x, y, z, agl) = (m.pos.x, m.pos.y, m.pos.z, m.agl);
+        let ap = &mut m.afcs.ap;
+        if ap.mode == HMode::Cruise { ap.altitude = m::max2(ap.altitude, y - agl + clamp(agl, 8.0, 15.0)); }
+        else if ap.mode == HMode::Hover && ap.radar && ap.altitude < 4.0 && is_water(w, x, z) {
+            let g = ground_at(w, x, z);
+            let deck = obstacle_height(w, x, z).map_or(false, |o| is_finite(o) && o > g && y >= o - 1.2);
+            if !deck { ap.altitude = 4.0; }
+        }
     }
 
     fn landing_frame(&mut self, m: &mut HelicopterModel, dt: f64, w: W) {
@@ -1415,7 +1529,7 @@ impl HeliAssist {
             self.app = Some(a); return;
         }
         a.clear_t = or(a.clear_t, 0.0) - dt;
-        if a.clear_t <= 0.0 { a.clear_t = 0.5; a.blocked = !Self::clear_below(m, w); }
+        if a.clear_t <= 0.0 { a.clear_t = 0.5; a.blocked = !Self::clear_below(m, w) || (a.flat && Self::steep(m, w, a.blocked)); }
         if a.blocked {
             if a.stage != Stage::Blocked { a.stage = Stage::Blocked; Self::emit(m, AssistEv::Obstacle, &[]); }
             let agl = m.agl;
@@ -1426,9 +1540,22 @@ impl HeliAssist {
         if gs > 2.5 && a.stage != Stage::Descend { a.stage = Stage::Slow; self.app = Some(a); return; }
         if !m.afcs.ap.radar { a.stage = Stage::Descend; m.afcs.ap.altitude = m::min2(m.afcs.ap.altitude, (m.pos.y - m.agl) + 60.0); self.app = Some(a); return; }
         a.stage = Stage::Descend;
+        if gs > 2.0 && m.agl < 5.0 { m.afcs.ap.altitude = 3.0; a.vert = m.agl; self.app = Some(a); return; }   // (moved sideways by the player, assist.js)
         m.afcs.ap.altitude = -1.0;
         a.vert = m.agl;
         self.app = Some(a);
+    }
+
+    /// The ground 12 m around the rotor's spot is 3 m higher or lower (refused once: 2.4 m).
+    fn steep(m: &HelicopterModel, w: W, was: bool) -> bool {
+        let Some(ww) = w.as_mut() else { return false; };
+        if !ww.caps().ground { return false; }
+        let (x, z) = (m.pos.x, m.pos.z); let g = ww.ground_height(x, z); let most = if was { 2.4 } else { 3.0 };
+        for i in 0..8 {
+            let a = i as f64 * (PI / 4.0);
+            if m::abs(ww.ground_height(x + 12.0 * m::cos(a), z + 12.0 * m::sin(a)) - g) > most { return true; }
+        }
+        false
     }
 
     /// No structure within ≈ 25 m of the rotor's spot rises above the ground.

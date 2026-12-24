@@ -1,6 +1,6 @@
 // F-22A Raptor displays: HUD, UFD (up-front display: CNI + ICAWS), PMFD (tactical situation display over a dark
 // relief map) and SMFD (engine / fuel page).
-import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, clockUTC } from './core.js';
+import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, clockUTC, nightOf, nightVeil } from './core.js';
 import { MapView, drawRunways, terrainGrid, reliefFor, traffic, clockSeconds, steerpoints, bearingTo, distTo, LANDMARKS } from './nav.js';
 import { createHud } from './hud.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -26,7 +26,7 @@ function f22Pmfd(env) {
     g.save(); g.beginPath(); g.rect(20, 60, 960, 880); g.clip();
     if (G) {
       G.tick();
-      const rel = reliefFor(G, 'dark');
+      const rel = reliefFor(G, nightOf(ctx.world) ? 'night' : 'dark');
       if (rel && rel.hasContent) { g.save(); view.apply(g); rel.draw(g); g.restore(); }
     }
     // rings + compass
@@ -186,12 +186,13 @@ function f22UfdCni(env) {
 }
 // The right UFD's canvas (1000 x 1150) also carries the standby display (0, 750, 400 x 400) and the data windows of the ICP
 // (420, 750, 369 x 400): one texture and one draw for all three (mesh screen_ufd_R, blender/aircraft/f22/cklayout.py).
-function standby(g, S) {
+function standby(g, S, world) {
   const cx = 200, cy = 965, k = 6.2;                            // px per degree of pitch
   g.save(); g.beginPath(); g.rect(6, 756, 388, 388); g.clip();
   g.save(); g.translate(cx, cy); g.rotate(-S.roll * DEG); g.translate(0, clamp(S.pitch, -80, 80) * k);
   g.fillStyle = '#1d5fb4'; g.fillRect(-700, -1200, 1400, 1200);
   g.fillStyle = '#6e4a26'; g.fillRect(-700, 0, 1400, 1200);
+  nightVeil(g, world, 0.46, -700, -1200, 1400, 2400);
   g.strokeStyle = g.fillStyle = '#f2f6fa'; g.lineWidth = 3; line(g, -700, 0, 700, 0);
   for (let d = -80; d <= 80; d += 10) {
     if (!d || Math.abs(d - S.pitch) > 26) continue;
@@ -228,9 +229,9 @@ function failures(S, list = []) {
 }
 
 function f22UfdIcaws(env) {
-  return (g, S) => {
+  return (g, S, ctx) => {
     g.fillStyle = '#04070a'; g.fillRect(0, 0, 1000, 1150);
-    standby(g, S); icpLines(g, S);
+    standby(g, S, ctx.world); icpLines(g, S);
     text(g, 'ICAWS', 36, 80, RC.grey, 'left', font(44, true, true));
     text(g, clockUTC() + 'Z', 964, 80, RC.green, 'right', font(48, true, true));
     g.strokeStyle = RC.dgrey; g.lineWidth = 3; line(g, 20, 110, 980, 110);

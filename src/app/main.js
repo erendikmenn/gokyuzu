@@ -45,7 +45,7 @@ import { shared } from '../ui/shared.js';
 import { rehearse, rehearseChart } from '../ui/page-rehearsal.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
-import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
+import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap, plainPanels as noBlur } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
 import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -444,7 +444,7 @@ async function start() {
     await landingP;
     state.mission = missionMod.createMissionRuntime(plan, {
       state, scene, camera, hud, input, audio, navRoute, landing, touch: touchUI.active, resetFlight, goToMenu, map,
-      loader, compile: (o) => inTime(compileInScene(o)), quality,   // (its systems' models and programs, behind the loading screen: half a minute at most)
+      loader, compile: (o) => inTime(compileInScene(o)), quality, earlyDepth: reversedZ,   // (its systems' models and programs, behind the loading screen: half a minute at most)
       // where the player came from (telemetry `mission` brief): the menu / its daily card, a link, or "Görev olarak oyna"
       via: missionReq ? (['ff', 'next'].includes(params.get('from')) ? params.get('from') : 'link') : choice.mission && choice.mission.daily ? 'daily' : 'menu',
       leave: (url) => { state.leaving = true; goTo(url); },
@@ -481,7 +481,7 @@ async function start() {
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
   // without KHR_parallel_shader_compile): tells a shader-bound start (Firefox / Windows, integrated GPUs) from a slow line
   if (telemetryOn) flightStats.start({ livery: state.liveryName, fuel: state.fuelUnlimited ? 'unlimited' : 'real', flares: state.flares ? state.flares.logic.mode : null,
-    smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter', resumed: !!resumed, mission: !!state.mission || state.missionResumed });   // (statistics off: never started, every hook a no-op)
+    smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter', resumed: !!resumed, mission: !!state.mission || state.missionResumed, night: !!state.night });   // (statistics off: never started, every hook a no-op)
   trackFlight(choice.aircraftId, spawn.id, (performance.now() - t0) / 1000, settings.quality, { in: touchUI.active ? 'touch' : input.kind, tilt: touchUI.active && settings.tilt ? 1 : undefined, mi: state.mission ? state.mission.mission.id : undefined, pw: state.prewarmMs >= 0 ? (state.prewarmMs / 1000).toFixed(1) : undefined });
   forgetRecovery();
   if (resumed) {   // robustness hook: back in the same flight after a graphics failure (no tutorial / key card)
@@ -572,6 +572,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   state.bare = bare;   // (a commemorative flight carries no missiles)
   applyLivery(rig, state.livery, { bare });   // (null: the standard paint; restores a cached model a livery painted before)
+  if (state.night) rig.nightLamps?.();
   setupSmoke(def);
   state.engineSmoke?.dispose();
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
@@ -827,6 +828,7 @@ function setupCockpit(def, firstLoad = null) {
 }
 function attachCockpit(def, rig, cockpitScene, late = false) {
   if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene);
+  if (state.night && NIGHTFX.cockpit && !backend.isNode) rig.nightCockpit?.(cockpitScene);   // (its own lamps; before its moving parts are joined)
   const attach = () => rig.attachCockpit(cockpitScene), setUp = () => {
     state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
     setupShadows(cockpitScene);
@@ -891,6 +893,7 @@ function upgradeAircraft() {
     await sleep(0);   // (making it is one long task; what follows is another)
     if (state.upgrade !== up) return;
     applyLivery(rig, state.livery, { bare: state.bare });
+    if (state.night) rig.nightLamps?.();
     batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
     setupShadows(rig.object);
     rigShadowProxies(rig);
@@ -1515,11 +1518,11 @@ function applyLowPower(on) {
   displayInterval = on ? 1 / 15 : baseDisplayInterval;
   plainPanels();
 }
-/** Tablets on low and medium fly without the blur behind the panels, too (the look phones have): with it the browser keeps 52 layers
- *  for the display instead of 11 (WebKit), each two or three times over. The menu keeps its own. */
+/** The flight without the blur behind the panels where it costs too much (quality.js plainPanels; the look phones have). The menu keeps its own. */
 function plainPanels() {
-  if (quality.deviceClass !== 'tablet' || params.has('blur') || detectDevice().os === 'android') return;   // (Android: always, src/ui/touch.js)
-  document.documentElement.classList.toggle('gk-noblur', lowPower || quality.id === 'low' || quality.id === 'medium');
+  if (!loading || params.has('blur') || quality.deviceClass === 'phone' || detectDevice().os === 'android') return;   // (no flight yet: the menu; phones: always, above; Android: src/ui/touch.js)
+  const root = document.documentElement.classList, on = noBlur(quality, lowPower);
+  root.toggle('gk-noblur', on); root.toggle('gk-plain', on && quality.deviceClass !== 'tablet');   // (gk-plain: a computer's darker panels, src/ui/hud.js)
 }
 // ... except when a warning comes or goes (PULL UP, STALL …): then every display is drawn on that frame, also the slower pages
 let lastWarnMask = 0;

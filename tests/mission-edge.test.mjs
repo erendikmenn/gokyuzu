@@ -52,6 +52,16 @@ const KINDS = [['helicopter', 90 * KT], ['airliner', 140 * KT], ['airliner', 250
   const start = [15000, 0, Math.PI / 2], turn = fly(box, 'airliner', 100, ...start, { secs: 60, steer: () => -0.55 }), on = fly(box, 'airliner', 100, ...start, { secs: 60 });
   check('No word to who is turning away already', !turn.said.length && turn.out === null && on.said.length > 0, JSON.stringify([turn.said, on.said]));
 }
+{
+  // … and close to the edge, where 8 s straight on would be too late: only the turn already begun is enough, to either side; not a turn into the corner
+  const say = [], at = (z, bank) => { const r = fly(box, 'airliner', 100, 17500, z, Math.PI / 2, { secs: 30, steer: () => bank }); say.push(`${r.said.length} ${r.out === null ? 'in' : 'out'}`); return r; };
+  const left = at(0, -0.55), right = at(0, 0.55), straight = at(0, 0), corner = at(18000, 0.55), away = at(18000, -0.55), other = at(-18000, -0.55);
+  check('… close to the edge too, to either side; a turn into the corner is not one', !left.said.length && !right.said.length && straight.said.length > 0 && corner.said.length > 0 && !away.said.length && other.said.length > 0 && left.out === null && right.out === null, say.join(' · '));
+}
+{
+  const lead = [3.5, 5, 10, 14, 20].map((v) => { const r = fly(box, 'helicopter', v, 20000 - 40 * v, 0, Math.PI / 2, { secs: 60 }); return r.said.length ? r.out - r.said[0] : 0; });
+  check('A slow helicopter hears it as well', lead.every((q) => q > 7 && q < 20), lead.map((q) => q.toFixed(0)).join(', '));
+}
 // ---- the missions of the two small maps, on every step's own way: a point with bank-limited turns --------------------------------------------------------
 {
   let runs = 0; const bad = [], near = [];

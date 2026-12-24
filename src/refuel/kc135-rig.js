@@ -27,6 +27,7 @@
 // Nothing of it shows before it is warmed up (warmUp below), a few frames after it joins the scene.
 // Beyond the contract: groundY, triangles, night, and the export warmUp.
 import * as THREE from 'three';
+import { nightCoat } from '../aircraft/night-skin.js';
 import { detectDevice } from '../core/gpu-device.js';
 import { reportLoadFailure, retryIn } from '../core/assets.js';
 import { compileAll, inTime } from '../core/shadow-programs.js';
@@ -368,6 +369,7 @@ function tanker(loader, pack, [nearFile, farFile], night, host) {
   for (const k in mats) {
     const m = mats[k] = mats[k].clone();
     m.emissiveIntensity = 0;
+    if (night) nightCoat(m);                                  // (sky and city on its paint, under its own floodlights)
     for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = Math.max(t.anisotropy, 8);
   }
   const middle = new THREE.Vector3(0, .5, 3);

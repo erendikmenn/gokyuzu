@@ -553,7 +553,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
   `fu` fuel mode `r` real · `u` unlimited, `fm`
   flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (its take-off /
   landing / crash beacons are bound there too, tutorial.js track(); the report counts its outcomes, not a second
-  flight, crashed flight, assisted-flight funnel row or hourly flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a
+  flight, crashed flight, assisted-flight funnel row or hourly flight), `ni` = 1 on a flight at night (a night mission, the menu's
+  "Gece", such a flight resumed; nothing: by day. Versions before the sixth package never said it); `end`: `lv`, `fu`, `fm`, `rs`, `ni`, `mi` = 1 on a
   mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
   flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
   `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
@@ -565,6 +566,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   it had ended, `rd` km to its runway when it was last flying (as `ad`; fixed wing). `land` has `aa` = 1 when it was flying at the touchdown (src/ui/tutorial.js), so `hn` without
   `aa` = it had ended. The report counts approaches (landings of a page
   within 60 s are one, a crash in the roll-out its outcome), only of builds that send `hn`, helicopters and the autopilot apart.
+  `crash`: `ao` when the autopilot (a helicopter's hold) was on, its mode as `md` of the `ap` event: `hdg` · `nav` · `app` · `hov`; nothing = off, or a build before the sixth package.
   `crash`: `ph` phase ~2 s
   before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
   `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
@@ -722,7 +724,7 @@ the ranking service does not know this map's missions.
   registration. Real people, accidents and units are not used as characters.
 - **Commemorative flights** (`tribute`): no score, stars, clock, failure, streak or invitation; one sentence with its date at
   the end. Every date, name and number has two sources in the change that brings it.
-- **Assisted flight** is on by default and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
+- **Assisted flight** is off until the player switches it on (then `assist` and `assistChosen` are stored) and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
   briefing tells the player; the setting stays). `tests/tr-mission-flight.mjs` flies a mission in Node with the real flight
-  model; each mission is flown there as the game starts it for a new player, by a practised and by a clumsy pilot.
+  model; each mission is flown there with the assisted flight on, by a practised and by a clumsy pilot.
 - **Stars**: the clumsy pilot finishes with one, now and then two; the practised one gets three.

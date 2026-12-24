@@ -1,5 +1,5 @@
 // Boeing 737-800 (NG) displays: PFD, ND (MAP mode), upper EICAS (primary engine display) and a CDU page.
-import { font, text, line, poly, circle, stripes, rrect, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK } from './core.js';
+import { font, text, line, poly, circle, stripes, rrect, clamp, lerp, wrap360, wrap180, pad, num, DEG, NM, FT, smoothK, nightVeil } from './core.js';
 import { navOrigin, MapView, drawRunways, terrainGrid, TerrainAlertImage, pickDestination, bearingTo, distTo, traffic, clockSeconds, ilsFor, apPitchBar, drawCenterline, drawRouteND, routeIdent } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -104,6 +104,7 @@ function b737Pfd(env) {
     const py = S.pitch * PPD;
     g.fillStyle = BC.sky; g.fillRect(-800, -1600 + py, 1600, 1600);
     g.fillStyle = BC.gnd; g.fillRect(-800, py, 1600, 1600);
+    nightVeil(g, ctx.world, 0.62, -800, -1600 + py, 1600, 3200);
     g.strokeStyle = BC.white; g.lineWidth = 3.5; line(g, -800, py, 800, py);
     g.restore();
     g.save(); g.beginPath(); g.arc(CX, CY, 238, 0, Math.PI * 2); g.clip();

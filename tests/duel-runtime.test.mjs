@@ -46,6 +46,7 @@ function game({ level = 'normal', round = 7, touch = false, autoStart = false, s
     if (!state.paused && !duel.hold) { steer(p, duel.match.bot, dt, g); p.x += Math.sin(p.heading) * Math.cos(p.pitch) * p.speed * dt; p.z -= Math.cos(p.heading) * Math.cos(p.pitch) * p.speed * dt; p.y += Math.sin(p.pitch) * p.speed * dt; g.sync(); }
     duel.update(dt, { paused: state.paused });
   };
+  g.wait = (sec) => { for (let n = Math.round(sec * 60); n--;) g.frame(1 / 60); };   // (over the cards too)
   g.fly = (sec, dt = 1 / 60) => { for (let t = 0; t < sec && duel.phase !== 'result'; t += dt) g.frame(dt); };
   g.key = (code, type = 'keydown', more = {}) => { const e = new Ev(type, { code, repeat: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...more }); (more.target || document.body).dispatchEvent(e); return e; };
   g.el = (s) => document.body.querySelector(s);
@@ -77,9 +78,11 @@ const hunter = (p, b, dt) => {
   const r = g.duel.match.result;
   check('a pilot on the rival\'s tail with the light held wins on points', g.duel.phase === 'result' && r.winner === 'you' && r.score === GOAL, JSON.stringify(r));
   check('the result card says it and the flight is held', g.duel.hold && g.pausedAudio === true && /kazandın/.test(g.el('#gd-title').textContent) && g.el('.gd-match b').textContent === `${r.score} – ${r.rivalScore}` && /1 maç · 1 galibiyet/.test(g.el('.gd-brief').textContent) && !g.el('.gd-new').hidden);
+  { const played = g.duel.phase; g.wait(0.3); g.key('Enter'); g.key('Enter', 'keyup'); g.wait(0.3); const e = g.key('Space'); g.key('Space', 'keyup');
+    check('the shield or the light, pressed late, does not close the result unread', played === 'result' && g.duel.phase === 'result' && g.resets === 0 && e.defaultPrevented && !g.el('.gd-cover').hidden); }
   const kept = JSON.parse(page.store.get('gokyuzu.duel.v1.normal'));
   check('the record is kept', kept.played === 1 && kept.wins === 1, JSON.stringify(kept));
-  g.fly(5); check('a finished round counts once', JSON.parse(page.store.get('gokyuzu.duel.v1.normal')).played === 1);
+  g.wait(5); check('a finished round counts once', JSON.parse(page.store.get('gokyuzu.duel.v1.normal')).played === 1);
   // rematch, a new round
   g.key('Enter');
   check('Enter on the result: the same round again, straight to the countdown', g.resets === 1 && g.duel.phase === 'countdown' && g.duel.match.seed === 7 && g.duel.match.score === 0);

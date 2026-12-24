@@ -196,7 +196,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     open = false;
     card.classList.remove('open');
     card.classList.add('on'); tell();
-    hideT = first ? SHOW_S + 5 : SHOW_S;
+    hideT = c.stands = first ? SHOW_S + 5 : SHOW_S;   // (listeners: what they have to say after it, on a telephone)
   }
   /** Water landing card (airliner ditching): the ditching rating instead of the runway score; not a landing for missions. */
   function showDitch(f, info) {

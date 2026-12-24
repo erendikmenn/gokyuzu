@@ -60,6 +60,10 @@ aws s3 sync dist/assets $BUCKET/assets --delete --only-show-errors --exclude "ve
 JSON_CC="public, max-age=300, stale-while-revalidate=2592000"
 aws s3 cp $BUCKET/assets $BUCKET/assets --recursive --exclude "*" --include "*.json" --exclude "versions.json" --metadata-directive REPLACE --cache-control "$JSON_CC" --content-type "application/json" --only-show-errors
 aws s3 sync dist/renders $BUCKET/renders --delete --only-show-errors --cache-control "$ASSET_CC"
+# The sync goes by size and time: a changed file as long as the old one, with an older time than the object, is skipped
+# (24 December 2026: 49 of 640 on staging, San Francisco's airport did not load). So compare the content, and upload what
+# differs before the version map names it.
+ASSET_CC="$ASSET_CC" JSON_CC="$JSON_CC" python3 tools/deploy/same_content.py "$S3" dist --fix || { echo "İçerik denetimi: yüklenemeyen dosya var, sayfalar yenilenmedi."; exit 1; }
 # The sync uploads changed files only: the files it skips keep the Cache-Control they were uploaded with. When the policy
 # above changes (its text is kept in the bucket, assets/.cache-policy), every other asset / render object is copied onto
 # itself once with the new header, per file type with the content type it already has (a copy that replaces metadata

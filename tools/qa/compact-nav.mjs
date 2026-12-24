@@ -55,7 +55,7 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((tutorial) => localStorage.setItem('gokyuzu.settings',
-      JSON.stringify({ assist: true, tutorial, muted: true, radio: 'off', hudMode: 'compact' })), tutorial);
+      JSON.stringify({ assist: true, assistChosen: true, tutorial, muted: true, radio: 'off', hudMode: 'compact' })), tutorial);
     const url = new URL('?map=ist&spawn=IST-AIR-BOGAZ&quality=low&telemetry=0', base);
     url.searchParams.set('aircraft', aircraft);
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
