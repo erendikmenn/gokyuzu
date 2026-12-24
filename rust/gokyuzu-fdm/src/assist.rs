@@ -651,7 +651,7 @@ impl FwAssist {
         let v_lim = m::min2(nn(self.spec.vmo, 300.0) - 5.0 * KT, vle - 5.0 * KT);
         let over = m::max2(ias - v_lim, (ad.mach - (nn(self.spec.mmo, 2.0) - 0.01)) * 650.0);
         if over > 0.0 {
-            if vle < f64::INFINITY && ias > vle - 5.0 * KT && self.app.is_none() && agl > 100.0 && m.sys.gear_handle_down {
+            if vle < f64::INFINITY && ias > vle - 5.0 * KT && self.app.is_none() && agl > 100.0 && m.sys.gear_handle_down && !m.fx.gear_no_retract {
                 m.command(Action::Gear); Self::emit(m, AssistEv::Gear, &[0.0]);
             } else {
                 g_floor = m::max2(g_floor, ad.gamma + 0.5 * DEG * (over / KT));

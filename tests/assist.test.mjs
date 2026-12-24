@@ -590,6 +590,24 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     }
     check('The autopilot switched on high up during an approach: the speedbrake comes in, the gear and the flaps stay as they are', !bad.length, bad.join('; '));
   }
+  // the gear let down by hand after a failure cannot come up again: too fast with it the nose is held up, the gear is not called up over and over
+  {
+    const bad = [];
+    for (const id of ['a320neo', 'b737', 'f16', 'f22']) {
+      const world = makeWorld('sf', 4), f = model(id), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 1, brake: 0 }; globalThis.__game = { flight: f };
+      let up = 0, top = 0;
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 200 * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
+      f.setAssist(true); f.on('assist', (e) => { if (e.type === 'gear' && !e.down) up++; });
+      f.failures.inject('gear', {}); f.command('gearAlternate');
+      for (let t = 0; t < 150 && !f.crashed; t += DT) {
+        inp.pitch = t > 40 ? -0.25 : 0; f.pendingThrottle = null; inp.throttle = 1;
+        f.step(DT, inp, world); if (t > 45) top = Math.max(top, f.ias / KT);
+      }
+      const vle = f.spec.limits.vle / KT;
+      if (f.crashed || !f.gearHandleDown || up > 0 || top > vle + 15) bad.push(`${id}: ${f.crashed ? f.crashReason : ''} gear down ${f.gearHandleDown}, called up ${up} times, ${top.toFixed(0)} kt (limit ${vle.toFixed(0)})`);
+    }
+    check('The gear let down by hand after a failure: held under its speed limit, not called up', !bad.length, bad.join('; '));
+  }
   // the ✕ ("İnişi bırak") on a final with the gear down stays cancelled
   {
     const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 9000;

@@ -562,7 +562,7 @@ class FixedWingAssist {
     const vLim = Math.min((L.vmo ?? 300) - 5 * KT, vle - 5 * KT);
     const over = Math.max(ias - vLim, (ad.M - ((L.mmo ?? 2) - 0.01)) * 650);
     if (over > 0) {
-      if (vle < Infinity && ias > vle - 5 * KT && !this.app && agl > 100 && sys.gearHandleDown) { m.command('gear'); this._emit('gear', { down: false }); }
+      if (vle < Infinity && ias > vle - 5 * KT && !this.app && agl > 100 && sys.gearHandleDown && !m.fx.gearNoRetract) { m.command('gear'); this._emit('gear', { down: false }); }
       else {
         gFloor = Math.max(gFloor, ad.gamma + 0.5 * DEG * (over / KT));
         prot = prot || 'overspeed';

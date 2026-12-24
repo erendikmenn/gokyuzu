@@ -172,6 +172,14 @@ export const FW_ASSIST = {
     r.fly(10, inp, (t, f, inp) => { inp.pitch = 0.5; });
     r.command('gear');
     r.fly(20, inp, (t, f, inp) => { inp.pitch = 0; });
+    // the gear let down by hand after a failure, then too fast for it: it cannot come up, the nose is held up
+    r.reset({ x: 0, z: -9000, heading: 0.4, altitude: 3000 }, { approach: false, gearDown: false, flapIndex: 0 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.inject('gear', {});
+    r.command('gearAlternate');
+    inp.throttle = 1;
+    r.fly(90, inp, (t, f, inp) => { inp.pitch = t > 40 ? -0.25 : 0; });
   },
   // "İnişe geç" 12 km out, offset and angled, gear / flaps up, hands-off to a stop on the test runway; a request on the
   // ground; then throttle up from the stop (take-off again)
