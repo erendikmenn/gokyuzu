@@ -9,6 +9,7 @@ import numpy as np
 
 from shapely import Point, Polygon, box
 
+import figures
 from kit import CONCRETE, METAL, PLAIN, STONE, STONEWORK, WHITE, kind
 
 LEAD, TILE, PLASTER, TURQUOISE = (.52, .56, .6), 'roof_tile', 'blank_stucco', (.12, .62, .6)
@@ -443,7 +444,7 @@ def abide(k, r):
                 k.box(su*m-2.6, sv*(s+.02)-.12, su*m+2.6, sv*(s+.02)+.12, base+1.2, base+4.6, (.99, .97, .92), PLAIN)
                 k.box(su*(s+.02)-.12, sv*m-2.6, su*(s+.02)+.12, sv*m+2.6, base+1.2, base+4.6, (.99, .97, .92), PLAIN)
     q = s*.96
-    k.box(-q, -q, q, q, h-t, h-(.9 if k.near else 0), slab, PLAIN, (.93, .93, .9), CONCRETE, bottom=True)
+    k.box(-q, -q, q, q, h-t, h-(.9 if k.near else 0), slab, PLAIN, (.78, .79, .79), PLAIN, bottom=True)
     if k.near:                                      # the rim round the roof
         w = q-1.3
         for u0, v0, u1, v1 in ((-q, -q, q, -w), (-q, w, q, q), (-q, -w, -w, w), (w, -w, q, w)):
@@ -497,63 +498,113 @@ def cross_pylon(k, r):
     k.loft(plus(s*.46, s*.25), plus(s*.36, s*.18), h-.6, h, LIME, STONEWORK, (1.02, 1, .93), PLAIN)
 
 
-@kind('statue', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
+@kind('statue', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))]+([(.6, box(-r['terrace'][0]/2, -r['terrace'][1]/2, r['terrace'][0]/2, r['terrace'][1]/2))] if r.get('terrace') else []))
 def statue(k, r):
-    """A standing bronze figure on a battered stone base; it looks along +u. Only the outline of the figure."""
+    """A bronze figure (figures.py: its pose) on a battered stone base with an inscription; it looks along +u. `cap`: a slab on top of
+    the base; `terrace`: length and width of the paved platform round it; `sides`: inscriptions on both flanks too."""
     s, h, f = r['s']/2, r['h'], r['figure']
-    b, c = h-f, tuple(r.get('c', (1.24, 1.12, .92)))
-    if r.get('court'):
-        k.box(-r['court']/2, -r['court']/2, r['court']/2, r['court']/2, 0, .15, (.94, .9, .82), PLAIN)
+    m = f/1.8                                       # (the figure is 1.8 high, the rock or plate under it a little more)
+    floor, b = (.6 if r.get('terrace') else 0.), h-f
+    c, marble, bronze = tuple(r.get('c', (.86, .85, .81))), (.97, .97, .95), np.asarray(r.get('bronze', BRONZE))
     sq = lambda a: [(-a, -a), (a, -a), (a, a), (-a, a)]
-    k.loft(sq(s), sq(s*.9), 0, b*.26, c, STONEWORK, c, STONEWORK)
-    k.loft(sq(s*.8), sq(s*.5), b*.26, b, c, STONEWORK, c, STONEWORK)
-    if k.near:
-        k.facing([(s*.82, -s*.5, b*.3), (s*.82, s*.5, b*.3), (s*.54, s*.32, b*.94), (s*.54, -s*.32, b*.94)], (1, 0, .2), (1, .99, .95), PLAIN)
-    ring = lambda u, a, c: [(u-a, -c), (u+a, -c), (u+a, c), (u-a, c)]
-    m = f/1.8                                       # (a figure of 1.8 parts)
-    if not k.near:
-        k.loft(ring(0, .2*m, .22*m), ring(0, .14*m, .2*m), b, h, BRONZE, PLAIN, BRONZE, PLAIN)
-        return
-    for v in (-.11, .11):
-        k.drum(.03*m if v > 0 else -.05*m, v*m, .1*m, .12*m, b, b+.84*m, BRONZE, 6)
-    k.loft(ring(0, .16*m, .25*m), ring(0, .13*m, .19*m), b+.7*m, b+1.08*m, BRONZE, PLAIN)
-    k.loft(ring(0, .13*m, .19*m), ring(.02*m, .13*m, .26*m), b+1.08*m, b+1.46*m, BRONZE, PLAIN, BRONZE, PLAIN)
-    for v in (-1, 1):                               # the arms, one hand at the chest
-        k.beam((0, v*.27*m, b+1.42*m), (.02*m, v*.3*m, b+1.1*m), .11*m, BRONZE, PLAIN)
-        k.beam((.02*m, v*.3*m, b+1.1*m), (.2*m, v*.1*m, b+1.24*m) if v > 0 else (-.12*m, v*.2*m, b+.95*m), .1*m, BRONZE, PLAIN)
-    k.drum(.03*m, 0, .06*m, .1*m, b+1.46*m, b+1.6*m, BRONZE, 6)
-    k.drum(.03*m, 0, .13*m, .08*m, b+1.66*m, b+1.8*m, BRONZE, 6, top=BRONZE)
-    k.drum(.03*m, 0, .1*m, .13*m, b+1.6*m, b+1.66*m, BRONZE, 6)
+    out = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+    def block(a0, a1, y0, y1, color=c, top=True):   # four walls of stone slabs, narrower at the top
+        A, B = sq(a0), sq(a1)
+        for i, (p, q) in enumerate(((1, 2), (2, 3), (3, 0), (0, 1))):
+            k.slab([(*A[p], y0), (*A[q], y0), (*B[q], y1), (*B[p], y1)], (*out[i], 0), color, 2)
+        if top:
+            k.cap(B, y1, color, PLAIN)
+
+    if r.get('terrace'):
+        L, W = r['terrace'][0]/2, r['terrace'][1]/2
+        pave, wall = (.72, .68, .66), (.74, .69, .65)
+        for grow, y0, y1 in ((.5, -3., .3), (0, .3, .6)) if k.near else ((0, -3., .6),):
+            q = [(-L-grow, -W-grow), (L+grow, -W-grow), (L+grow, W+grow), (-L-grow, W+grow)]
+            for i in range(4):
+                j = (i+1) % 4
+                k.slab([(*q[i], y0), (*q[j], y0), (*q[j], y1), (*q[i], y1)], (q[i][0]+q[j][0], q[i][1]+q[j][1], 0), wall, 2)
+            k.cap(q, y1, pave, PLAIN)
+    foot = floor+(b-floor)*.09
+    block(s, s*.98, floor-(0 if r.get('terrace') else 1.5), foot)
+    top = b-(.32 if r.get('cap') else 0)
+    lean = lambda y: s*(.93-.27*(y-foot)/(top-foot))
+    block(lean(foot), lean(top), foot, top)
+    if r.get('cap'):
+        block(s*.76, s*.78, top, b)
+        k.cap(sq(s*.76), top, c, PLAIN, down=True)
+    for i, (du, dv) in enumerate(out if r.get('sides') else out[:1]):
+        if i == 2:
+            continue
+        y0, y1 = foot+(top-foot)*.12, foot+(top-foot)*.93
+        w0, w1, a0, a1 = lean(y0)*.8, lean(y1)*.8, lean(y0)+.05, lean(y1)+.05
+        P = [(du*a+dv*w*-g, dv*a+du*w*g, y) for a, w, g, y in ((a0, w0, 1, y0), (a0, w0, -1, y0), (a1, w1, -1, y1), (a1, w1, 1, y1))]
+        k.slab(P, (du, dv, .2), marble)
+        if k.near:
+            k.writing(P, (du, dv, .2), 13 if i == 0 else 10, seed=i+3)
+    P, N, light, T = figures.figure(r['pose'], 4200 if k.near else 260)
+    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, bronze*(.32+.68*light[:, None]), T)
+    if k.near and r['pose'] == 'conkbayiri':        # the riding crop in the hand behind his back
+        y = b-P[:, 2].min()*m*.55
+        a, e = (-.13*m, .33*m, y+1.03*m), (-.3*m, -.42*m, y+.73*m)
+        k.beam(a, e, .028, tuple(bronze), PLAIN)
+        loop = [(e[0]-.05*m*(1-math.cos(t)), e[1]-.02*m, e[2]-.09*m*(1-math.cos(t))/1.1+.035*m*math.sin(t)) for t in np.linspace(0, 2*math.pi, 9)]
+        for p, q in zip(loop, loop[1:]):
+            k.beam(p, q, .016, tuple(bronze), PLAIN)
 
 
-@kind('blades', lambda r: [(r['h'], box(-2.5, -2.5, 2.5, 2.5)), (r['h']*.3, box(-7, -7, 7, 7))])
+@kind('blades', lambda r: [(r['h'], box(-2.5, -2.5, 2.5, 2.5)), (r['h']*.3, box(-7, -12, 7, 11))])
 def blades(k, r):
-    """Victory monument on Zafertepe: triangular blades of grey stone round one tall pier, like stacked arms. Outline from
-    photographs, heights estimated."""
-    h, c, t = r['h'], (1.0, 1.08, 1.2), .55
-    k.cap([(-12, -7), (-3, -13), (10, -11), (13, 2), (6, 12), (-8, 11)], .3, (.86, .86, .84), CONCRETE)
-    k.loft(p := [(-12, -7), (-3, -13), (10, -11), (13, 2), (6, 12), (-8, 11)], p, 0, .3, (.8, .8, .78), CONCRETE)
+    """Victory monument on Zafertepe: a tall pier of grey stone slabs that flares to one side below its middle, and triangular blades
+    round it, like stacked arms. Outline and order from photographs (Wikimedia Commons, Zafertepe Çalköy Zafer Anıtı, looked at, not
+    used), heights estimated. Local axes: +u towards the lawn with the inscriptions, -v to the right of who stands there."""
+    h, c, top = r['h'], (.8, .775, .72), (.86, .84, .79)
+    pave = [(-8, -13), (4, -13), (6.5, -9), (6.5, 7), (3, 12), (-8, 12)]
+    for a, y, foot in ((1.05, .3, -1.5), (1., .5, .3)):  # two low steps round it, the lower one down into the slope
+        ring = [(u*a, v*a) for u, v in pave]
+        for p, q in zip(ring, ring[1:]+ring[:1]):
+            k.slab([(*p, foot), (*q, foot), (*q, y), (*p, y)], ((p[0]+q[0])/2, (p[1]+q[1])/2, 0), (.7, .69, .66), 2)
+        k.cap(ring, y, (.72, .71, .68), PLAIN)
 
-    def blade(u, v, bearing, length, top, low=0., thick=t):
-        """Upright at (u, v), then falling to `low` at `length` along the bearing."""
-        a = math.radians(bearing)
-        x, y = math.cos(a), math.sin(a)
-        n = (-y*thick, x*thick)
-        A, B = (u, v), (u+x*length, v+y*length)
-        for s in (-1, 1):
-            q = [(A[0]+s*n[0], A[1]+s*n[1]), (B[0]+s*n[0], B[1]+s*n[1])]
-            k.facing([(*q[0], 0), (*q[1], 0), (*q[1], low+.05), (*q[0], top)], (s*n[0], s*n[1], 0), c, STONEWORK)
-        L, R = [(A[0]-n[0], A[1]-n[1]), (A[0]+n[0], A[1]+n[1])], [(B[0]-n[0], B[1]-n[1]), (B[0]+n[0], B[1]+n[1])]
-        k.facing([(*L[0], 0), (*L[1], 0), (*L[1], top), (*L[0], top)], (-x, -y, 0), c, STONEWORK)
-        k.facing([(*L[0], top), (*L[1], top), (*R[1], low+.05), (*R[0], low+.05)], (x*.3, y*.3, 1), (.95, .97, 1), STONEWORK)
-    sq = lambda a, b: [(-a, -b), (a, -b), (a, b), (-a, b)]
-    k.loft(sq(1.5, 1.1), sq(.55, .4), 0, h, c, STONEWORK, (.95, .97, 1), PLAIN)
-    blade(1., 0, 0, 4.8, h*.57)
-    blade(-.6, .8, 112, 6.5, h*.36)
-    blade(5.8, -4.2, 60, 8.5, h*.43)
-    blade(2.5, -7., 170, 10., h*.27)
-    blade(-6.5, -3.5, 75, 9.5, h*.3)
-    blade(7.5, 4.6, 200, 7., h*.33)
+    def blade(a, b, ha, hb, t):
+        """Upright slab from a to b (x to the right, d away from the visitor), its top falling from ha to hb."""
+        A, B = (-a[1], -a[0]), (-b[1], -b[0])
+        m = math.dist(A, B)
+        x, y = (B[0]-A[0])/m, (B[1]-A[1])/m
+        n = (-y*t/2, x*t/2)
+        side = lambda s: [(A[0]+s*n[0], A[1]+s*n[1]), (B[0]+s*n[0], B[1]+s*n[1])]
+        L, R = side(-1), side(1)
+        for s, (p, q) in ((-1, L), (1, R)):
+            k.slab([(*p, .4), (*q, .4), (*q, hb), (*p, ha)], (s*n[0], s*n[1], 0), c, 2)
+        k.slab([(*L[0], .4), (*R[0], .4), (*R[0], ha), (*L[0], ha)], (-x, -y, 0), c, 2)
+        k.slab([(*L[1], .4), (*R[1], .4), (*R[1], hb), (*L[1], hb)], (x, y, 0), c, 2)
+        k.slab([(*L[0], ha), (*R[0], ha), (*R[1], hb), (*L[1], hb)], (0, 0, 1), top, 2)
+
+    # the pier: (height, half its width, its front, its back), the back flares out below the middle
+    prof = [(.4, 1.0, -1., 4.1), (h*.2, .88, -.92, 2.9), (h*.36, .76, -.82, 1.95), (h*.5, .66, -.74, 1.25), (h, .38, -.42, .5)]
+    lean = math.radians(38)                          # it stands a little across: from the lawn both its edge and its flank are seen
+    turn = lambda x, d: (-(d*math.cos(lean)-x*math.sin(lean)), -(d*math.sin(lean)+x*math.cos(lean)))
+    ring = lambda w, f, g: [turn(-w, f), turn(w, f), turn(w, g), turn(-w, g)]
+    rows = [(y, ring(w, f, g)) for y, w, f, g in (prof if k.near else [prof[0], prof[3], prof[4]])]
+    for (y0, a), (y1, b) in zip(rows, rows[1:]):
+        for i in range(4):
+            j = (i+1) % 4
+            mid = [(a[i][q]+a[j][q])/2-sum(p[q] for p in a)/4 for q in (0, 1)]
+            k.slab([(*a[i], y0), (*a[j], y0), (*b[j], y1), (*b[i], y1)], (*mid, 0), c, 2)
+    k.cap(rows[-1][1], h, top, PLAIN)
+    blade((1.7, 2.), (5.4, 2.6), h*.57, .55, .8)    # behind the pier, falling to the right
+    blade((9.8, -2.4), (1.4, -2.), 3.4, .6, .8)     # the low one in front, rising to the right
+    blade((6., 2.2), (12., 5.4), h*.42, .55, .8)    # the outer one on the right
+    blade((-4.6, 2.), (-11., 3.2), 4.6, .55, .8)    # and the one on the left
+    if k.near:                                      # two white slabs with inscriptions on the lawn, the name on a plate
+        for x in (-6.5, -.5):
+            k.box(8.6, -x-1.9, 10., -x+1.9, 0, .35, (1.1, 1.1, 1.08), PLAIN, (1.12, 1.12, 1.1), PLAIN)
+            for n in range(4):
+                k.cap([(8.85+.28*n, -x-1.6), (8.95+.28*n, -x-1.6), (8.95+.28*n, -x+1.6), (8.85+.28*n, -x+1.6)], .37, (.4, .4, .4), PLAIN)
+        k.box(9.2, -8.2, 9.4, -4.4, .5, 2.5, (1.1, 1.1, 1.08), PLAIN)
+        for n in range(4):
+            w = (1., 1.5, 1.7, 1.4)[n]
+            k.facing([(9.43, -6.3-w, 2.18-.42*n), (9.43, -6.3+w, 2.18-.42*n), (9.43, -6.3+w, 1.98-.42*n), (9.43, -6.3-w, 1.98-.42*n)], (1, 0, 0), (.12, .14, .2), PLAIN)
 
 
 # --------------------------------------------------------------------------------------------------------- Cappadocia
