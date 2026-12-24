@@ -13,7 +13,11 @@ const f = (x) => x.toFixed(4), v3 = (a) => `vec3( ${a.map(f).join(', ')} )`;
 
 /** For nightSkin(): every opaque material of the airframe gets the air's light; lenses, panes and the cabin keep their own. */
 export const NIGHT_SKIN = { type: 'uh60', skin: /^(hull|parts)$/, leave: /^(light_|int_|glass|blur|ck_|crew|screen)/,
-  look: { paint: 0.11, grey: 0.6, edge: 0.2 } };      // (a dark, matt paint: with the jets' values it stayed black, and its flat flanks shone in hard white stripes)
+  look: { paint: 0.16, grey: 0.6, edge: 0.2, rear: 1.7 },      // (a dark, matt paint: with the jets' values it stayed black, and its flat flanks shone in hard white stripes)
+  // The model has the green strips of the pylon and the fuselage in its paint. The manual names the horizontal stabilator too; where on it is an estimate.
+  plates: { node: 'ctl_stabilator', color: [0.10, 0.30, 0.07], on: [[[1.10, 0.056, 0.05], [1.60, 0.056, 0.05], [0, 1, 0], 0.05]] } };
+/** The two red lamps: seconds from one flash of the same lamp to the next (TM 1-1520-237-10: 30 to 40 a minute when they flash by turns). */
+export const FLASH = 1.7;
 
 /** Lamps on the skin, in the rig's frame (m: x right, y up, z aft): a hand's breadth outside their lenses, where the light leaves the housing. */
 export const LAMPS = {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createRig } from '../src/aircraft/uh60/model.js';
-import { CABIN, LAMPS, NIGHT, NIGHT_SKIN, nightCaptions } from '../src/aircraft/uh60/night.js';
+import { CABIN, FLASH, LAMPS, NIGHT, NIGHT_SKIN, nightCaptions } from '../src/aircraft/uh60/night.js';
 import { nightCockpit } from '../src/aircraft/cockpit-night.js';
 import { REAR } from '../src/aircraft/night-skin.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
@@ -51,10 +51,12 @@ test('at night its skin carries the air and its lamps; lenses, panes and the cab
 
 test('the red lamps flash by turns (TM 1-1520-237-10, 2.73), each with its own light on the skin', { skip }, () => {
   const { rig, node } = model(); rig.nightLamps(); const glow = compiled(materials(rig.object).find((m) => m.name === 'hull')).uniforms.uGlow.value, seen = [0, 0];
-  for (let i = 0; i < 330; i++) {
+  let was = false; const lit = [];
+  for (let i = 0; i < 1020; i++) {
     rig.update(.01, fly()); const on = ['top', 'bottom'].map((k) => node(`light_beacon_${k}`).children.find((c) => c.isSprite).visible);
-    assert.ok(!(on[0] && on[1]), 'never both'); assert.deepEqual([glow.y, glow.z], on.map(Number)); on.forEach((x, k) => { seen[k] += x; });
+    assert.ok(!(on[0] && on[1]), 'never both'); assert.deepEqual([glow.y, glow.z], on.map(Number)); on.forEach((x, k) => { seen[k] += x; }); if (on[0] && !was) lit.push(i); was = on[0];
   }
+  const gaps = lit.slice(1).map((x, i) => (x - lit[i]) / 100); assert.ok(gaps.length >= 4 && gaps.every((g) => Math.abs(g - FLASH) < .02), gaps); assert.ok(60 / FLASH >= 30 && 60 / FLASH <= 40, 'a minute');
   assert.ok(seen[0] >= 24 && seen[1] >= 24, seen);
 });
 
@@ -69,9 +71,14 @@ test('its lamps hang at their lenses, and a pixel finds its place far from the m
 
 test('from behind its skin and its position lights stand out as the jets\' do, from the side they do not', { skip }, () => {
   const { rig, node } = model(), o = rig.object; rig.nightLamps(); const hull = materials(o).find((m) => m.name === 'hull'), sh = compiled(hull), cam = new THREE.PerspectiveCamera(), red = node('light_nav_L').children.find((c) => c.isSprite);
-  o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true); assert.match(sh.fragmentShader, /nightG \* nightG \* 0\.20 \* \( 1\.0 \+ uNightView\.y/);
+  o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true); const { look } = NIGHT_SKIN; assert.equal(look.edge, .2);
   const from = (...p) => { cam.position.set(...p).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); hull.onBeforeRender(null, null, cam); rig.update(.01, fly()); return [...sh.uniforms.uNightView.value.toArray(), red.scale.x]; };
-  const [a, b, size] = from(20, 0, 0), [k, sheen, big] = from(0, 4, 20); assert.deepEqual([a, b], [1, 0]); assert.ok(Math.abs(k - REAR.skin) < 1e-6 && Math.abs(sheen - REAR.rim + 1) < 1e-6 && Math.abs(big / size - REAR.halo) < 1e-6); assert.equal(from(20, 0, 0)[2], size); const white = node('light_tail').children.find((c) => c.isSprite), own = white.scale.x; from(0, 4, 20); assert.equal(white.scale.x, own, 'the nearest one does not hide the pylon');
+  const [a, b, , size] = from(20, 0, 0), [k, sheen, , big] = from(0, 4, 20); assert.deepEqual([a, b], [1, 0]); assert.ok(Math.abs(k - look.rear) < 1e-6 && Math.abs(sheen - REAR.rim + 1) < 1e-6 && Math.abs(big / size - REAR.halo) < 1e-6); assert.equal(from(20, 0, 0)[3], size); const white = node('light_tail').children.find((c) => c.isSprite), own = white.scale.x; from(0, 4, 20); assert.equal(white.scale.x, own, 'the nearest one does not hide the pylon');
+});
+
+test('green strips on the horizontal stabilator too: they move with it and go out with the position lights', { skip }, () => {
+  const { rig, node } = model(); assert.equal(rig.object.getObjectByName('night_strips'), undefined); rig.nightLamps(); const s = rig.object.getObjectByName('night_strips'), c = s.material.color; assert.equal(s.parent, node('ctl_stabilator')); assert.equal(s.geometry.attributes.position.count, 8); assert.ok(c.g > 2 * c.r && c.g > 2 * c.b);
+  rig.update(.01, fly()); assert.equal(s.visible, true); rig.update(.01, fly({ nav: false })); assert.equal(s.visible, false);
 });
 
 test('the cockpit: its lamps in the cabin, the warning captions out, the printed plates in a program of their own', () => {

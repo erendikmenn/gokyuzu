@@ -91,7 +91,8 @@ function flameOfF22() {
  *  fuselage, on the aft fuselage and near the top of the fin (U.S. Air Force, 23 September 2014). Their brightness is chosen by eye. */
 export const NIGHT_SKIN = {
   type: 'f22', skin: /^f22_skin/, leave: /^(f22_(canopy|lens|formation|cockpit|pilot|hud|ab_glow)|ck_|crew)/,
-  burner: { at: [.7, -.09, 7.7], power: 12, exit: [.7, -.09, 6.2, .4] }, glow: 1.2,
+  look: { paint: .30, edge: .5 },
+  burner: { at: [.7, -.09, 7.7], power: 12 }, glow: 1.2,      // (the heat in its rectangular nozzles is the ab_glow plates')
 };
 
 export function createRig(gltfScene) {

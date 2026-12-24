@@ -298,7 +298,9 @@ function instancePetals(meshes) {
 export const NIGHT_SKIN = {
   type: 'f16', skin: /^skin(_plain|_lod)?$/, leave: /^(ck_|navlens|lamp_|hud|pl_|seeker)/,
   lamps: [{ at: [0.62, 0.62, 3.9], aim: [0, 2.9, 4.7], front: 2 }],
+  look: { edge: 1.15 },                                      // (the black wings of the display team against the lights of a city)
   burner: { at: [0, 0, 7.2], power: 12, exit: [0, -0.02, 5.72, 0.44] },
+  phone: 1.3,                                                // (on a small picture its wing tips were lost in the city's lights)
   form: [[0, 0.75, -0.4], [0, -0.96, -1.2]],
 };
 

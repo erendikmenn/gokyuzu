@@ -323,6 +323,7 @@ function canopyGlassMaterial(src) {
 export const NIGHT_SKIN = {
   type: 'nf5', skin: /^skin/, leave: /^(navlens|lamp_|strobe_|canopy|interior|seat|pilot_|ck_|gauge_|hud_|crew)/,
   lamps: [{ at: [3.3, 0, 1.85], aim: [.05, 1.3, 3.9], power: 3, floor: -.3, front: 2.4 }],
+  look: { paint: .6 },                                       // (white all over: held back a little)
   burner: { at: [.28, .165, 6.9], reach: 4, power: 5, exit: [.28, .165, 5.86, .21] },
 };
 

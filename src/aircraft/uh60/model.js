@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { NIGHTFX } from '../../world-sf/night.js';
 import { nightSkin } from '../night-skin.js';
 import { nightCockpit } from '../cockpit-night.js';
-import { CABIN, LAMPS, NIGHT, NIGHT_SKIN, nightCaptions, nightGlow } from './night.js';
+import { CABIN, FLASH, LAMPS, NIGHT, NIGHT_SKIN, nightCaptions, nightGlow } from './night.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
@@ -617,10 +617,10 @@ export function createRig(gltfScene) {
     if (L.navL) L.navL.visible = nav;
     if (L.navR) L.navR.visible = nav;
     if (L.tail) L.tail.visible = nav;
-    const ph = t % 1.1;
+    const ph = t % (dark ? FLASH : 1.1);
     let flash = !!(lt.beacon || lt.strobe) && (ph < 0.08 || (ph > 0.22 && ph < 0.3)), below = flash;
     if (dark) {      // (a night page: the red lamps, by turns: ./night.js)
-      flash = !!(lt.beacon || lt.strobe) && ph < 0.09; below = !!(lt.beacon || lt.strobe) && ph > 0.55 && ph < 0.64;
+      flash = !!(lt.beacon || lt.strobe) && ph < 0.09; below = !!(lt.beacon || lt.strobe) && ph > FLASH / 2 && ph < FLASH / 2 + 0.09;
       dark.air(nav, 0, dt); dark.glow(nav, flash, below);
       if (discMat.tail) discMat.tail.emissive.setRGB(...LAMPS.disc).multiplyScalar(flash ? 1 : 0);
     }
@@ -729,6 +729,7 @@ export function createRig(gltfScene) {
     /** A night page (./night.js): the air and its own lamps light the skin. Once, after the livery. */
     nightLamps() {
       if (dark || !webglHost()) return;
+      for (const s of [L.navL, L.navR, L.tail]) s?.scale.multiplyScalar(0.75);
       dark = { air: nightSkin(object, NIGHT_SKIN, [L.navL, L.navR]), glow: nightGlow(object) };      // (the white one on the pylon keeps its size from behind: it is the nearest to the camera)
       for (const m of interiorMats.keys()) m.emissive.multiply(_c.setRGB(...CABIN.color));
       if (L.tail) L.tail.position.z = 0.04;      // (clear of the cap above it, which cut into the glow)

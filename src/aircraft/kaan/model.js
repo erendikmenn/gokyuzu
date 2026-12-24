@@ -17,6 +17,7 @@ const { length, span, height } = spec;
  *  position lights stand where the model has them is an estimate, and formation strips are not shown. */
 export const NIGHT_SKIN = {
   type: 'kaan', skin: /^skin/, leave: /^(canopy|visor|coat|webbing|placards|alloy|ready)/,
+  look: { paint: 1, edge: .5 },        // (matt, and nearly white: held back, or it shines like snow)
   burner: { at: [1, -.11, 8.3], power: 12, exit: [1, -.11, 6.85, .45] },
 };
 export function createRig(scene) {

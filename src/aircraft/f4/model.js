@@ -115,6 +115,7 @@ function feathers(root, petal, centres) {
  *  the front of the fuselage: green, the left wing tip's red. */
 export const NIGHT_SKIN = {
   type: 'f4', skin: /^skin(_lod)?$/, leave: /^(navlens|lamp_|canopy|formation|int_|ck_|pl_)/,
+  look: { paint: .30, edge: .5 },                            // (matt camouflage: seen by its paint, not by its sheen)
   burner: { at: [.58, -.42, 6.6], power: 12, exit: [.58, -.34, 5.12, .44] },
   strips: { name: 'formation', red: -5 },                     // (all that lies left of this)
   join: [[-5.86, -.04, 4.05, 0xff2a1a], [5.86, -.04, 4.05, 0x2aff5a]],

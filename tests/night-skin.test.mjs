@@ -10,7 +10,7 @@ import * as f35 from '../src/aircraft/f35/model.js';
 import * as kaan from '../src/aircraft/kaan/model.js';
 import * as f22 from '../src/aircraft/f22/model.js';
 import * as nf5 from '../src/aircraft/nf5/model.js';
-import { AIR, REAR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
+import { AIR, REAR, SMALL, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
@@ -20,7 +20,8 @@ setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
 
 const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
-const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5 }, JOIN = { f16: 2, f4: 2 }, TWIN = /^(f4|kaan|f22|nf5)$/;
+const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5 }, JOIN = { f16: 2, f4: 2 };
+const NOZZLES = { f16: 1, f35: 1, f4: 2, kaan: 2, nf5: 2 };      // (that glow by this file; the F-22 has plates of its own)
 
 /** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
 function model(type) {
@@ -37,7 +38,7 @@ const materials = (o) => { const s = new Set(); o.traverse((x) => { if (x.isMesh
 const coated = (o, key = /^night-/) => materials(o).filter((m) => key.test(m.customProgramCacheKey()));
 /** What three hands to onBeforeCompile, and what comes back. */
 const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
-const flying = (nav, afterburner = 0) => ({ gear: 0, engines: [0, 1].map(() => ({ n1: .6, throttle: .6, afterburner })), lights: { nav, strobe: false, beacon: false } });
+const flying = (nav, afterburner = 0, n1 = .6) => ({ gear: 0, engines: [0, 1].map(() => ({ n1, throttle: n1, afterburner })), lights: { nav, strobe: false, beacon: false } });
 const sprites = (o) => { let n = 0; o.traverse((x) => { let up = x; while (up && up.visible) up = up.parent; if (x.isSprite && !up) n++; }); return n; };
 
 /** The sprite that hangs at a lamp of the file. */
@@ -55,18 +56,21 @@ for (const type of Object.keys(TYPES)) {
     assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /uNightSky/);
     assert.ok(!coated(rig.object).some((x) => /^(navlens|lamp_|ck_|canopy_glass|f22_(lens|canopy$|cockpit|formation))/.test(x.name)), 'lenses, glass and cockpit stay as they are');
     assert.equal(sprites(rig.object), day + (JOIN[type] || 0), 'the lamps that burn at night alone; no glow in the nozzle but from behind'); assert.equal(sh.uniforms.uFlame.value, 0);
-    const run = (ab) => { for (let i = 0; i < 40; i++) rig.update(.1, flying(true, ab)); return sh.uniforms.uFlame.value; }; assert.ok(run(1) > .6 * TYPES[type].NIGHT_SKIN.burner.power); assert.equal(run(0), 0);      // (some light and go out softly)
+    const run = (ab) => { for (let i = 0; i < 40; i++) rig.update(.1, flying(true, ab)); return sh.uniforms.uFlame.value; }, { burner } = TYPES[type].NIGHT_SKIN; if (burner) assert.ok(run(1) > .6 * burner.power); else assert.doesNotMatch(sh.fragmentShader, /if \( uFlame/); assert.equal(run(0), 0);      // (some light and go out softly)
     assert.equal(sh.uniforms.uLamp.value, 1); rig.update(.1, flying(false)); assert.equal(sh.uniforms.uLamp.value, 0, 'the lights are switched off'); assert.equal(sprites(rig.object), 0);
   });
 }
 for (const type of Object.keys(TYPES)) {
   test(`${type}: from behind its skin, its lights and the nozzle stand out; from the side, from below and in the cockpit all is as it was`, (t) => {
-    const m = model(type); if (!m) return t.skip('no model'); const { rig, node } = m, o = rig.object; rig.nightLamps(); const [skin] = coated(o, new RegExp(`^night-${type}$`)), sh = compiled(skin), others = coated(o, /^night-air$/).map((x) => compiled(x).uniforms.uNightView);
+    const m = model(type); if (!m) return t.skip('no model'); const { rig, node } = m, o = rig.object; rig.nightLamps(); const [skin] = coated(o, new RegExp(`^night-${type}$`)), sh = compiled(skin), others = coated(o, /^night-air$/).map((x) => compiled(x).uniforms.uNightView.value), { look = {} } = TYPES[type].NIGHT_SKIN, edge = look.edge ?? 1;
     const red = lampAt(o, node('light_nav_L')), cam = new THREE.PerspectiveCamera(); o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true);
     const from = (...p) => { cam.position.set(...p).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); rig.update(.02, flying(true)); return [...sh.uniforms.uNightView.value.toArray(), red.scale.x]; };
-    const [, , size] = from(-18, 5, -17); for (const p of [[-18, 5, -17], [20, 0, 0], [14, -11, -18], [0, 1, -4], [0, 25, 0]]) assert.deepEqual(from(...p), [1, 0, size]);
-    const plain = sprites(o), [k, sheen, big] = from(0, 4, 20); assert.ok(Math.abs(k - REAR.skin) < 1e-6 && Math.abs(sheen - REAR.rim + 1) < 1e-6 && Math.abs(big / size - REAR.halo) < 1e-6);
-    assert.equal(sprites(o), plain + (TWIN.test(type) ? 2 : 1), 'a glow in each nozzle'); for (let i = 0; i < 10; i++) rig.update(.1, flying(true, 1)); assert.equal(sprites(o), plain, 'not with the afterburner'); for (const u of others) assert.equal(u, sh.uniforms.uNightView, 'the gear and the nozzles with the skin');
+    const size = from(-18, 5, -17)[3], near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`); for (const p of [[-18, 5, -17], [20, 0, 0], [14, -11, -18], [0, 1, -4], [0, 25, 0]]) assert.deepEqual(from(...p), [1, 0, edge, size]);
+    const plain = sprites(o), [k, sheen, same, big] = from(0, 4, 20); near(k, look.rear ?? REAR.skin); near(sheen, REAR.rim - 1); assert.equal(same, edge); near(big / size, REAR.halo);
+    const hot = []; o.traverse((x) => { if (x.isSprite && x.visible && x.material.color.getHex() === 0xd82408) hot.push(x); }); assert.equal(hot.length, NOZZLES[type] ?? 0); assert.equal(sprites(o), plain + hot.length, 'a glow in each nozzle');
+    const heat = (n1) => { rig.update(.02, flying(true, 0, n1)); return hot[0].material.opacity; }; if (hot.length) { near(heat(.2), .04); near(heat(.65), .04); assert.ok(heat(.9) > .1 && heat(.9) < .2); near(heat(1), .3); }      // (dark at idle, a dull red at full dry power)
+    for (let i = 0; i < 10; i++) rig.update(.1, flying(true, 1)); assert.equal(sprites(o), plain, 'not with the afterburner');
+    assert.ok(others.length); for (const u of others) { assert.equal(u.x, 1); assert.equal(u.y, 0, 'wheels, missiles, nozzles: nothing more from behind'); assert.ok(u.z <= SMALL); }
   });
 }
 
@@ -103,10 +107,10 @@ test('f22: the strips of the model burn brighter than by day, and go out with th
   rig.nightLamps(); rig.update(.1, flying(true)); assert.ok(strip() > 2 * day); rig.update(.1, flying(false)); assert.equal(strip(), 0);
 });
 
-test('a dark, matt paint may ask for more of the air; the others keep their program', () => {
-  const m = () => new THREE.MeshStandardMaterial(), a = m(), b = m(), text = (x) => compiled(x).fragmentShader; nightCoat(a); nightCoat(b, { paint: 0.11, grey: 0.6, edge: 0.2 });
-  assert.match(text(a), /diffuseColor\.rgb \+ 0\.45 \);/); assert.match(text(a), /uNightRim \* \( nightG \* nightG \* \( 1\.0 \+ uNightView\.y/); assert.doesNotMatch(text(a), /nightC = mix/); assert.equal(a.customProgramCacheKey(), 'night-air');
-  assert.match(text(b), /diffuseColor\.rgb \+ 0\.11 \);/); assert.match(text(b), /nightC = mix/); assert.match(text(b), /nightG \* nightG \* 0\.20 \* \( 1\.0 \+ uNightView\.y/); assert.notEqual(b.customProgramCacheKey(), a.customProgramCacheKey());
+test('each paint has its own numbers, all of them one program', () => {
+  const m = () => new THREE.MeshStandardMaterial(), a = m(), b = m(); nightCoat(a); nightCoat(b, { paint: .16, grey: .6, edge: .2 }); const [p, q] = [a, b].map(compiled), n = (u) => u.value.toArray();
+  assert.equal(p.fragmentShader, q.fragmentShader); assert.equal(a.customProgramCacheKey(), 'night-air'); assert.equal(b.customProgramCacheKey(), 'night-air');
+  assert.deepEqual([n(p.uniforms.uNightPaint), n(p.uniforms.uNightView)], [[.45, 0], [1, 0, 1]]); assert.deepEqual([n(q.uniforms.uNightPaint), n(q.uniforms.uNightView)], [[.16, .6], [1, 0, .2]]);
 });
 
 test('a start with the far model: its skin has the lamps, the parked ones keep theirs', () => {

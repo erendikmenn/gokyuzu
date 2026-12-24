@@ -76,6 +76,7 @@ function mainLeg(scene, s, side) {
  *  on the wing tips. Their brightness is chosen by eye. */
 export const NIGHT_SKIN = {
   type: 'f35', skin: /^skin/, leave: /^(canopy|visor|shell|metal|soft|glow|cloth|atlas)/,
+  look: { paint: .30, edge: .5 },
   burner: { at: [0, .02, 7.9], power: 12, exit: [0, .02, 6.4, .46] },
   plates: { color: [.24, .62, .13], on: [
     [[1.736, .27, -2.85], [1.752, .27, -2.42], [.97, .25, -.03]],
