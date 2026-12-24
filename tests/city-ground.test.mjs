@@ -32,9 +32,10 @@ function city() {
   net.files.set('.glb', (u) => new Uint32Array(/l(\d)\/(\d+)_(\d+)\.glb$/.exec(u).slice(1).map(Number)).buffer);
 }
 /** Starts at 0/0, jumps, waits, and says for every tile that went to the card how far above the ground its house stands. */
-async function jump(missing) {
+async function jump(missing, broken) {
   net.files.clear(); net.log.length = 0; ground(missing); city();
   const stands = new Map(), ctx = { playable: true }, terrain = await makeTerrain(quality('high', 0), ctx);
+  if (broken) terrain.pinHeights = async () => { throw new Error('no line'); };
   const gltf = { async parseAsync(buf) {
     const [L, i, j] = new Uint32Array(buf), g = new THREE.BoxGeometry(20, 30, 20).translate(0, 15, 0), o = new THREE.Mesh(g), s = new THREE.Group(), n = g.attributes.position.count;
     g.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); for (const [k, m] of [['aFacade', 2], ['aLayer', 2], ['aTint', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * m), m));
@@ -64,6 +65,11 @@ async function jump(missing) {
   const { stands, st, drawn } = await jump((L) => L >= 4);
   assert.ok(drawn.length >= 16, `${drawn.length} tiles are drawn`); assert.equal(st.placing, 0);
   assert.ok([...stands.values()].some((off) => off > OFF[0]), '(on what there is)');
+}
+
+{   // nor does asking for it that fails
+  const { drawn, st } = await jump(undefined, true);
+  assert.ok(drawn.length >= 16, `${drawn.length} tiles are drawn`); assert.equal(st.placing, 0, 'none is left waiting');
 }
 
 {   // what is asked for: the coarsest tiles that are good enough, and nothing twice
