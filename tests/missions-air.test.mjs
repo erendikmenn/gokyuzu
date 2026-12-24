@@ -211,9 +211,9 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   const g = air.fleet.groups.find((x) => x.key === 'f16-tr'), m = new THREE.Matrix4(), at = new THREE.Vector3();
   g.near.getMatrixAt(1, m); m.premultiply(air.fleet.root.matrix); at.setFromMatrixPosition(m);
   check('three aircraft of a paint in one draw, each in its place', g.near.count === 3 && at.distanceTo(flown[1].pos) < 0.05 && g.far.count === 0 && !g.far.visible);
-  { // at night our own lights fall on whoever is beside us: the patch of the standard shader still fits, and every aircraft has it
+  { // at night the sky, the city and our own lights fall on whoever is beside us: the patch of the standard shader still fits, and every aircraft has it
     const dark = await createFleet({ scene: new THREE.Scene(), loader, quality: { deviceClass: 'desktop' }, night: true, smoke: false }, [{ type: 'prop', n: 1 }]), mat = dark.groups[0].near.material, sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
-    mat.onBeforeCompile(sh); check('at night the one beside us is not black', mat.emissiveMap === mat.map && sh.uniforms.uOurs.value > 0.05 && /totalEmissiveRadiance \*= uOurs/.test(sh.fragmentShader) && !g.near.material.emissiveMap); dark.dispose();
+    mat.onBeforeCompile(sh); check('at night the one beside us is not black', sh.uniforms.uOurs.value > 0.05 && sh.uniforms.uNightSky.value.z > 0.05 && /uNightGround[^]*\* \( uOurs \*/.test(sh.fragmentShader) && mat.customProgramCacheKey() === 'air-lamp' && g.near.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile); dark.dispose();
   }
   { // wing 0.8–4.6 m, launcher 4.594–4.762, missile 4.751–4.878 with a fin on its inner side 4.685–4.774
     const parts = [[0.8, 4.6], [4.594, 4.762], [4.751, 4.878], [4.685, 4.774], [-4.6, -0.8], [-4.762, -4.594], [-4.878, -4.751], [-4.774, -4.685]], pos = [], idx = [];

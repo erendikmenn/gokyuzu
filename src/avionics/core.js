@@ -82,6 +82,14 @@ export function createFlightState() {
   };
 }
 
+/** How much of the night it is for the displays: 0 by day. */
+export const nightOf = (world) => clamp(world?.environment?.night ?? 0, 0, 1);
+/** Sky and ground of an attitude display at night: darker by `k`, before lines and figures are drawn on them. By day it draws nothing. */
+export function nightVeil(g, world, k, x, y, w, h) {
+  const n = nightOf(world); if (!n) return;
+  g.fillStyle = `rgba(0,0,0,${(k * n).toFixed(3)})`; g.fillRect(x, y, w, h);
+}
+
 const ZERO_WARN = { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false };
 const VSP_KEYS = ['vls', 'vs1g', 'vapp', 'vref', 'vr', 'v2', 'vmo', 'vfe', 'vfeNext', 'vle', 'greenDot'];
 /** Updates S from the flight model. dt in seconds. */

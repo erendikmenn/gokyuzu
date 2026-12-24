@@ -242,9 +242,11 @@ export class TerrainAlertImage {
   }
 }
 
-/** Shaded relief map (land colour ramp + hillshade, water colour). palette: 'chart' | 'dark'. */
+/** Shaded relief map (land colour ramp + hillshade, water colour). palette: 'chart' | 'dark' | 'night'. */
 const PALETTES = {
   chart: { water: [38, 84, 140], shore: [52, 104, 160], ramp: [[0, 150, 170, 120], [60, 170, 176, 118], [150, 188, 172, 116], [300, 186, 150, 104], [600, 160, 124, 90], [1200, 205, 190, 170]] },
+  // on night pages: no brighter than the attitude display beside it, from the coast to the plateau
+  night: { water: [4, 13, 26], shore: [9, 25, 42], ramp: [[0, 36, 39, 31], [100, 40, 42, 33], [300, 44, 43, 34], [700, 50, 47, 38], [1200, 58, 55, 49]] },
   dark: { water: [8, 22, 40], shore: [12, 32, 54], ramp: [[0, 46, 50, 40], [100, 58, 60, 46], [300, 72, 68, 52], [700, 88, 80, 62], [1200, 110, 104, 92]] },
 };
 const RN = 512;   // relief image resolution (bilinear from the 256² grid → smooth coastlines)
