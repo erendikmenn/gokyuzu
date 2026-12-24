@@ -66,6 +66,16 @@ async function open(width, height, phone) {
     const s = { x: 0, y: 1500, z: 0, hdg: 0, kt: 290, agl: 1200 }, box = (q) => { const e = document.querySelector(q), c = e && getComputedStyle(e); return e && c.display !== 'none' && c.visibility !== 'hidden' && e.getBoundingClientRect().width ? e.getBoundingClientRect() : null; };
     const over = (a, b, e = 0.5) => !!a && !!b && a.left < b.right - e && b.left < a.right - e && a.top < b.bottom - e && b.top < a.bottom - e;
     const inkOf = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };   // (the words, not their box)
+    window.__hover = async () => {
+      const def = { type: 'hover', x: 0, y: 1500, z: 0, r: 14, hmin: 8, hmax: 20, maxKt: 5 }, o = { label: 'Dağcının üstünde dur', progress: 'Çekiliyor · 12 m', status: 'active', target: { x: 0, y: 1504, z: 0 }, def }, wrong = [], texts = [], high = new Set();
+      ui.setMission({ title: 'Akdeniz\'de arama kurtarma' }); ui.setObjective(o, 1, 3);
+      for (const q of [{ x: 1200, y: 1590, gs: 9 }, { x: 40, y: 1534, gs: 0 }, { y: 1534 }, { y: 1503 }, { y: 1512, gs: 9 }, { y: 1512 }, { y: 1500, onGround: true }]) {
+        ui.update({ s: { ...s, x: 0, gs: 0, onGround: false, ...q }, t: 206, limit: 660, objective: o, phase: 'run' });
+        const D = document.querySelector('.gkq-dv'), d = inkOf(D), b = document.querySelector('.gkq-strip').getBoundingClientRect(); texts.push(D.textContent); high.add(Math.round(b.height));
+        if (d.right > b.right - 4 || d.left < b.left + 4) wrong.push(`${D.textContent}: ${Math.round(d.left)}-${Math.round(d.right)} in ${Math.round(b.left)}-${Math.round(b.right)}`); if (d.height > 24) wrong.push(`${D.textContent}: two lines`);
+      }
+      return { wrong, texts, high: [...high] };
+    };
     window.__show = async (r, statuses = [r.status]) => {
       ui.setMission({ title: r.title, tribute: r.tribute }); const o = { label: r.label, progress: '', status: 'active', target: { x: 9000, y: 2600, z: -20000 }, def: { type: 'gates' } };
       ui.setObjective(o, 2, 4);
@@ -94,6 +104,9 @@ for (const [name, w, h, phone] of [['computer', 1280, 720], ['small computer', 1
   const tops = (await page.evaluate(() => window.__show({ title: 'X', label: 'Öne geç, Çorlu\'ya götür' }, ['1000 m arkanda', '90 m arkanda', '1,2 km önünde', '9 m önünde', '1000 m arkanda']))).tops;
   check(`${name}: the status keeps its row while its numbers change`, new Set(tops).size === 1, tops.join());
   if (out) { for (const [k, r] of [['en-uzun', high], ['telsiz', rows.find((r) => r.label.startsWith('Öne geç, Çorlu'))]]) { await page.evaluate((r) => window.__show(r), r); await page.screenshot({ path: `${out}/${name.replace(/ /g, '-')}-${k}.png` }); } }
+  { // the hover's readout: every state of it on one line inside the strip, and nothing jumps
+    const x = await page.evaluate(() => window.__hover()); check(`${name}: the hover's readout has room for its words`, !x.wrong.length && x.high.length === 1, x.wrong.join(' | ') || x.texts.join(' | '));
+    if (out) await page.screenshot({ path: `${out}/${name.replace(/ /g, '-')}-aski.png` }); }
   await page.context().close().catch(() => {});
 }
 await browser.close();

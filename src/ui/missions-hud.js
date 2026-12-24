@@ -45,6 +45,9 @@ const CSS = `
 .gkq-s3 svg { width: calc(18px * var(--ps, 1)); height: calc(18px * var(--ps, 1)); fill: var(--gk-orange-2); flex: 0 0 auto; transition: transform .12s linear; }
 .gkq-dv.up { color: #9fe0ff; } .gkq-dv.down { color: #ffd08a; }
 .gkq-dv.ok { color: #8fe3a0; } .gkq-dv.warn { color: #ffc46b; }
+/* a hover's readout has a row of its own (the narrow strip of the computer): the words that come and go move nothing */
+html:not(.gk-touch) .gkq-s3.hov { flex-wrap: wrap; row-gap: calc(2px * var(--ps, 1)); } html:not(.gk-touch) .gkq-s3.hov .gkq-dv { flex: 1 0 100%; }
+.gkq-s3.hov .gkq-dv { white-space: nowrap; letter-spacing: -.02em; }
 .gkq-steps { display: flex; gap: 3px; margin-top: calc(6px * var(--ps, 1)); }
 .gkq-steps i { flex: 1 1 0; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
 .gkq-steps i.done { background: var(--gk-teal); } .gkq-steps i.cur { background: rgba(255, 162, 74, .8); }
@@ -227,7 +230,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', longest = LONG;
+  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', hovers = false, longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
@@ -292,9 +295,10 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
-      if (o.def.type === 'hover') {
+      const hov = o.def.type === 'hover'; if (hov !== hovers) setCls(s3, 'hov', hovers = hov);
+      if (hov) {
         // the hover's own height band and which condition stops the timer (objectives.js hoverReadout: the same check as
-        // Hover.update): "12 m (5–15, +4)", ▲ / ▼ outside the band, "hız" too fast, "uzak" off the circle, "yerde"
+        // Hover.update): "12 m (5–15)", and what to do about it
         const { text: txt, ok: good } = hoverReadout(o.def, s);
         if (dvEl.textContent !== txt) dvEl.textContent = txt;
         setCls(dvEl, 'up', false); setCls(dvEl, 'down', false); setCls(dvEl, 'ok', good); setCls(dvEl, 'warn', !good);
