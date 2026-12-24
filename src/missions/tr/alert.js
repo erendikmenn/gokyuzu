@@ -41,7 +41,7 @@ export const MISSIONS = [
           { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, good: 62, bad: 82, name: 'Temasın yerine varış', call: true, empty: true, label: 'Temasın yerine tırman' },
           { type: 'air-join', id: 'kol', t: 5, end: true, label: 'Önce kolu bekle: düz uç' },
         ],
-        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2036],
+        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2020],
       };
     },
     daily: (r) => ({ rw: r() < 0.6 ? '36' : '18', brg: Math.round(-40 + r() * 80) }),
@@ -110,7 +110,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-devriye', title: 'Uzun devriye', aircraft: 'f16', livery: 'gri', noFlares: true, minutes: 5, level: 2, teaches: 'Havada yakıt almak',
-    brief: 'Karadeniz üstünde devriye uzadı, yakıtın azaldı. Tanker önünde: önce liderin alır, sen solunda beklersin. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, borunun arkasından yavaşça öne gel. Sonra devriyeye dön.',
+    brief: "Karadeniz'de devriye uzadı, yakıtın azaldı. Tanker önünde: önce liderin alır, sen solunda beklersin. Uçak kendisi yanaşabilir; çubuğa dokunursan kumanda sende: 310 kt koru, borunun arkasından yavaşça öne gel. Sonra devriyeye dön.",
     goal: 'Tankerden depoyu doldur, devriyeye devam et.', radio: ['refuel-next', 'refuel-in', 'refuel-done'],
     params: { hdg: 88, fuel: 0.45, alt: 6700 },
     build: (p) => ({

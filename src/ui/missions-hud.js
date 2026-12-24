@@ -100,6 +100,9 @@ html.gk-touch .gkq-s3 { margin-top: 2px; }
 html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
 html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
 html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
+/* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
+html.gk-touch.gk-mis .gkh-fma .nav, html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
+html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { translate: 0 var(--gkm-strip-h, 0px); }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /* missions: no automatic restart after a crash */
 @media (max-height: 520px) {
@@ -116,7 +119,7 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
   .gkq-rows { margin-top: 6px; } .gkq-row { padding: 3px 0; font-size: 12.5px; }
   .gkq-card.again .gkq-keys, .gkq-card.again .gkq-brief { display: none; }
 }
-.gkq-fade { position: fixed; inset: 0; background: #000; opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s; z-index: 5; }
+.gkq-fade { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 18px; font-weight: 600; text-align: center; color: rgba(255, 255, 255, .85); background: #000; opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s; z-index: 5; }
 .gkq-fade.on { opacity: 1; visibility: visible; transition: opacity .2s; }
 .gkq-line { margin: 14px 0 4px; font-size: 19px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
 .gkq-date { font-size: 14px; opacity: .75; }
@@ -133,6 +136,7 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
 .gkq-memory .gkq-date { font-size: 12.5px; }
 .gkq-pic { display: block; max-width: 100%; max-height: 38vh; margin: 10px auto 0; border-radius: 12px; }   /* whole, also on a low screen: the figure's tip and the empty place are at its edges */
 @media (max-height: 520px) {
+  .gkq-memory { margin-top: 6px; padding-top: 6px; } .gkq-memory .gkq-line { font-size: 13.5px; line-height: 1.35; } .gkq-memory .gkq-date { font-size: 11.5px; } .gkq-memory ~ .gkq-pic { max-height: 30vh; margin-top: 6px; }
   .gkq-card.tribute { padding: 20px 22px 12px; } .gkq-card.tribute .gkq-line { font-size: 18px; margin: 12px 0 6px; }
   .gkq-card.tribute .gkq-btns { position: static; margin: 14px 0 0; padding: 0; background: none; }
 }
@@ -226,8 +230,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
 
   function kicker(parent, m) {
     const k = el('div', 'gkq-kick', parent);
-    if (m.day) { el('b', 'daily', k, 'Günün görevi'); el('span', null, k, dayLabel(m.day)); }
-    else if (m.tribute) el('b', null, k, 'Anma uçuşu');
+    if (m.tribute) { el('b', null, k, 'Anma uçuşu'); if (m.day) el('span', null, k, `Günün görevi · ${dayLabel(m.day)}`); }   // (what it is comes first, also on its own day)
+    else if (m.day) { el('b', 'daily', k, 'Günün görevi'); el('span', null, k, dayLabel(m.day)); }
     else el('b', null, k, `Görev ${missions.findIndex((x) => x.id === m.id) + 1}/${missions.length}`);
     el('span', null, k, AIRCRAFT_SHORT[m.aircraft] || m.aircraft);
     el('span', null, k, `~${m.minutes} dk`);
@@ -340,9 +344,10 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const born = performance.now();
       onEnter = () => { if (performance.now() - born > 3500) (next || retry)(); };   // (a key still pressed from the flight does not wipe the sentence away)
     },
-    /** The screen goes dark (a commemorative flight that ended in the ground) and comes back. */
-    fade(on) {
+    /** The screen goes dark (a commemorative flight that ended in the ground, or left its area: `why`, one calm line) and comes back. */
+    fade(on, why = '') {
       if (!dark) { if (!on) return; dark = el('div', 'gkq-fade', root); void dark.offsetWidth; }
+      if (on) dark.textContent = why;
       dark.classList.toggle('on', on);
     },
     showResult(r, { retry, next, nextTitle = '', menu, share }) {
@@ -361,6 +366,11 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const sm = el('small', null, sc, `puan · ${fmtTime(r.time)}`);
       if (r.ok && r.newBest && r.prevBest > 0) el('span', 'gkq-new', sm, 'Yeni rekor');
       if (!r.ok) el('div', 'gkq-reason', c, r.reason);
+      if (r.ok && m.memory) {   // (a holiday's flight: what the day is; before the points, so that a phone shows it without scrolling)
+        const y = el('div', 'gkq-memory', c);
+        el('p', 'gkq-line', y, m.memory.line);
+        el('div', 'gkq-date', y, m.memory.date);
+      }
       if (r.picture) { r.picture.className = 'gkq-pic'; c.append(r.picture); }
       if (r.ok && r.rows.length) {
         const rows = el('div', 'gkq-rows', c);
@@ -370,11 +380,6 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         }
       }
       if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);
-      if (r.ok && m.memory) {   // (a holiday's flight: what the day is)
-        const y = el('div', 'gkq-memory', c);
-        el('p', 'gkq-line', y, m.memory.line);
-        el('div', 'gkq-date', y, m.memory.date);
-      }
       const bs = el('div', 'gkq-btns', c);
       const primary = r.ok && next ? next : retry;
       btn(bs, 'Tekrar dene', r.ok && next ? '' : 'primary', retry, r.ok && next ? '' : 'Enter');
