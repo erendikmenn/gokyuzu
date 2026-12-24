@@ -17,7 +17,7 @@ const SOURCE = `onmessage = async ({ data: [id, blob, how, most] }) => {
   } catch (e) { postMessage([id, null, 0, 0, String(e && e.message || e)]); }
 };`;
 
-let helper, ids = 0;                // helper: undefined before the first picture, null: the page does it itself
+let helper, ids = 0, patience = 0;   // helper: undefined before the first picture, null: the page does it itself
 const waiting = new Map();          // id → [resolve, reject, the picture's own arguments]
 
 async function onPage(blob, how, most) {
@@ -33,22 +33,25 @@ async function onPage(blob, how, most) {
   return { image, from: [w, h] };
 }
 
+/** It did not start, or has died: what it still owes is done here, and everything after it. */
+function giveUp() {
+  helper?.terminate(); helper = null; clearTimeout(patience);
+  for (const [id, [resolve, reject, args]] of [...waiting]) { waiting.delete(id); onPage(...args).then(resolve, reject); }
+}
+/** (a worker the browser ends for want of memory sends no error: nothing at all for ten seconds, with pictures asked for, means the same) */
+function watch() { clearTimeout(patience); if (waiting.size) patience = setTimeout(giveUp, 10000); }
+
 function start() {
   try {
     if (typeof Worker === 'undefined' || detectDevice().engine !== 'blink' || new URLSearchParams(location.search).get('decode') === 'page') return null;
     const w = new Worker(URL.createObjectURL(new Blob([SOURCE], { type: 'text/javascript' })), { name: 'pictures' });      // (its address stays valid: assets.js useMeshoptWorkers)
     w.onmessage = ({ data: [id, image, width, height, wrong] }) => {
       const job = waiting.get(id);
-      waiting.delete(id);
+      waiting.delete(id); watch();
       if (!job) { image?.close(); return; }
       if (image) job[0]({ image, from: [width, height] }); else job[1](new Error(wrong));
     };
-    // it did not start, or has died: what it still owes is done here, and everything after it
-    w.onerror = (e) => {
-      e.preventDefault?.();
-      helper = null; w.terminate();
-      for (const [id, [resolve, reject, args]] of [...waiting]) { waiting.delete(id); onPage(...args).then(resolve, reject); }
-    };
+    w.onerror = (e) => { e.preventDefault?.(); giveUp(); };
     return w;
   } catch { return null; }
 }
@@ -60,6 +63,7 @@ export function decodeCapped(blob, how, most = 0) {
   return new Promise((resolve, reject) => {
     const id = ++ids;
     waiting.set(id, [resolve, reject, [blob, how, most]]);
+    if (waiting.size === 1) watch();
     helper.postMessage([id, blob, how, most]);
   });
 }

@@ -54,4 +54,15 @@ for (const [name, ua, search, worker, where] of [
   assert.deepEqual([got[0].where, got[1].where, got[2]], ['page', 'page', 'not a picture']); assert.ok(alive[0].over);
   assert.equal((await decodePicture({}, HOW)).where, 'page'); assert.equal(alive.length, 1);
 }
+{ // it is ended without a word (no memory): after ten seconds of silence the page takes over; an answer now and then is no silence
+  const real = globalThis.setTimeout, off = globalThis.clearTimeout; let clock = null;
+  const { decodePicture } = await fresh(CHROME, '', FakeWorker);
+  globalThis.setTimeout = (f, ms) => (ms === 10000 ? (clock = { f }) : real(f, ms)); globalThis.clearTimeout = (t) => { if (t && t === clock) clock = null; else off(t); };
+  await decodePicture({}, HOW); assert.equal(clock, null, 'nothing owed: nobody watches');
+  mute = true; const owed = [decodePicture({}, HOW), decodePicture({}, HOW)], first = clock; assert.ok(first);
+  await new Promise((r) => real(r, 5)); assert.equal(clock, first, 'one clock for all that wait'); mute = false;
+  const third = decodePicture({}, HOW); assert.equal((await third).where, 'worker'); assert.ok(clock && clock !== first, 'an answer starts it again');
+  clock.f(); assert.deepEqual((await Promise.all(owed)).map((p) => p.where), ['page', 'page']); assert.ok(alive[0].over);
+  assert.equal((await decodePicture({}, HOW)).where, 'page'); globalThis.setTimeout = real; globalThis.clearTimeout = off;
+}
 console.log('bitmap: ok');
