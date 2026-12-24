@@ -20,7 +20,9 @@ export { reducedFlash, warningTextsOn } from './display-prefs.js';
 
 const CSS = `
 html.gk-no-warntext .gkh-warn, html.gk-no-warntext .gkn-strip .gkn-wn { display: none !important; }
-html.gk-calm .gkh-w.on, html.gk-calm .gkn-strip .gkn-wn.red, html.gk-calm .gkq-time.hot { animation: none !important; }
+html.gk-calm .gkh-w.on, html.gk-calm .gkn-strip .gkn-wn.red, html.gk-calm .gkq-time.hot, html.gk-calm .gkf-item .gkf-i1 > i { animation: none !important; }
+html.gk-calm .gkt-card.nudge .gkt-chips .gk-keys kbd { animation: none !important; border-color: rgba(255, 196, 90, .9); }
+html.gk-calm .gka-btn.pulse { animation: none !important; box-shadow: 0 0 0 4px rgba(92, 242, 200, .35); }
 html.gk-calm .gkx-btn.flash, html.gk-calm .gkx-stick.flash, html.gk-calm .gkx-thr.flash, html.gk-calm .gkx-ped.flash {
   animation: none !important; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55) !important; }
 .gk-mute { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }

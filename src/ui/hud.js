@@ -15,6 +15,7 @@ import { CAMERA_NAMES } from './camera.js';
 import { createCameraBar } from './camera-bar.js';   // camera selector hook (src/ui/camera-bar.js)
 import { openSettings, openCredits, qualityHintSeen, markQualityHintSeen, qualityHintText } from './panels.js';
 import { explainCrash } from './hints.js';
+import { reducedFlash } from './display-prefs.js';   // settings.alerts.reduceFlash: nothing blinks
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { goToMenu } from '../core/leave.js';
 import { activeMap } from '../maps/index.js';
@@ -1146,7 +1147,7 @@ export function createHUD(container) {
       const cx = bx + i * 15, cy = y + (i === 1 ? 2 : 8);
       c.beginPath(); c.moveTo(cx - 5.5, cy - 4); c.lineTo(cx + 5.5, cy - 4); c.lineTo(cx, cy + 5); c.closePath();
       if (state === 'down') { c.fillStyle = C.green; c.fill(); }
-      else if (state === 'transit') { c.fillStyle = (pulse * 4) % 1 < 0.6 ? C.warn : 'rgba(255,77,79,0.35)'; c.fill(); }
+      else if (state === 'transit') { c.fillStyle = reducedFlash() || (pulse * 4) % 1 < 0.6 ? C.warn : 'rgba(255,77,79,0.35)'; c.fill(); }
       else { c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,0.22)'; c.stroke(); }
     }
     c.fillStyle = handle ? C.fg : C.dim;
