@@ -10,6 +10,7 @@ import * as f35 from '../src/aircraft/f35/model.js';
 import * as kaan from '../src/aircraft/kaan/model.js';
 import * as f22 from '../src/aircraft/f22/model.js';
 import * as nf5 from '../src/aircraft/nf5/model.js';
+import * as a320neo from '../src/aircraft/a320neo/model.js';
 import { AIR, REAR, SMALL, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
@@ -20,8 +21,8 @@ setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
 
 const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
-const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5 }, JOIN = { f16: 2, f4: 2 };
-const NOZZLES = { f16: 1, f35: 1, f4: 2, kaan: 2, nf5: 2 };      // (that glow by this file; the F-22 has plates of its own)
+const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5, a320neo }, JOIN = { f16: 2, f4: 2 };
+const NOZZLES = { f16: 1, f35: 1, f4: 2, kaan: 2, nf5: 2 };      // (that glow by this file; the F-22 has plates of its own, an airliner none)
 
 /** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
 function model(type) {
@@ -66,7 +67,7 @@ for (const type of Object.keys(TYPES)) {
     const red = lampAt(o, node('light_nav_L')), cam = new THREE.PerspectiveCamera(); o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true);
     const from = (...p) => { cam.position.set(...p).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); rig.update(.02, flying(true)); return [...sh.uniforms.uNightView.value.toArray(), red.scale.x]; };
     const size = from(-18, 5, -17)[3], near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`); for (const p of [[-18, 5, -17], [20, 0, 0], [14, -11, -18], [0, 1, -4], [0, 25, 0]]) assert.deepEqual(from(...p), [1, 0, edge, size]);
-    const plain = sprites(o), [k, sheen, same, big] = from(0, 4, 20); near(k, look.rear ?? REAR.skin); near(sheen, REAR.rim - 1); assert.equal(same, edge); near(big / size, REAR.halo);
+    const plain = sprites(o), [k, sheen, same, big] = from(0, 4, 20); near(k, look.rear ?? REAR.skin); near(sheen, REAR.rim - 1); assert.equal(same, edge); near(big / size, type === 'a320neo' ? 1 : REAR.halo);
     const hot = []; o.traverse((x) => { if (x.isSprite && x.visible && x.material.color.getHex() === 0xd82408) hot.push(x); }); assert.equal(hot.length, NOZZLES[type] ?? 0); assert.equal(sprites(o), plain + hot.length, 'a glow in each nozzle');
     const heat = (n1) => { rig.update(.02, flying(true, 0, n1)); return hot[0].material.opacity; }; if (hot.length) { near(heat(.2), .04); near(heat(.65), .04); assert.ok(heat(.9) > .1 && heat(.9) < .2); near(heat(1), .3); }      // (dark at idle, a dull red at full dry power)
     for (let i = 0; i < 10; i++) rig.update(.1, flying(true, 1)); assert.equal(sprites(o), plain, 'not with the afterburner');
