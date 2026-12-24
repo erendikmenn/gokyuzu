@@ -881,7 +881,7 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
  *  of a flight that began outside, or the outside of one that began in the cockpit (linked behind the loading screen, but never drawn). */
 async function drawAhead(rig, root, inside) {
   const wanted = () => state.rig === rig && !state.halted && (cameraRig.view === 'cockpit') !== inside;
-  if (!firstDraw) return;
+  if (!firstDraw || !(quality.gpuBudgetMB >= 1700)) return;   // (phones and tablets: no picture goes to the card that nobody may ever look at, as in warm-queue.js)
   while (!state.readyAt || performance.now() - state.readyAt < 3000 || state.upgrade || state.deckStrips?.left) { if (!wanted()) return; await sleep(500); }
   await state.world?.warm?.(root, true);
   if (wanted()) await firstDraw.draw(root, wanted);
