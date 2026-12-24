@@ -3,7 +3,7 @@
 //
 //   node tools/serve.mjs 5206 --loopback &
 //   node tools/missions/fly.mjs --base http://localhost:5206/ --out <dir> [id …]      every mission of the map, good and clumsy
-//     --map tr|ist|sf  --skill good|clumsy  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
+//     --map tr|ist|sf  --skill good|clumsy|idle (idle: "Başla" and then hands off)  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
 //     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock; else 900, or a minute more than the mission's own)  --no-cost  --headed
 //     --view cockpit                               into the cockpit after "Başla", with the player's key or button
 //     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
@@ -95,7 +95,7 @@ export async function untilCard(L, { limit = 900, each = null, real = 1500 } = {
 }
 
 export async function flyMission(id, o) {
-  const skill = o.skill || 'good', hands = o.hands || (DEVICES[o.device] ? 'touch' : skill === 'good' ? 'pad' : 'keys'), name = `${id}-${skill}${tagOf(o)}`;
+  const skill = o.skill || 'good', hands = o.hands || (skill === 'idle' ? 'none' : DEVICES[o.device] ? 'touch' : skill === 'good' ? 'pad' : 'keys'), name = `${id}-${skill}${tagOf(o)}`;
   const R = { id, skill, hands, seed: +o.seed, day: o.day || null, quality: o.quality, device: o.device || 'desktop', rate: +o.rate, shots: [], cost: [], when: new Date().toISOString() };
   let L;
   try {
@@ -167,7 +167,7 @@ async function main() {
   let bad = 0; const scenes = O.do ? await import('./scenes.mjs') : null;
   for (const id of list) for (const skill of O.skill ? [O.skill] : ['good', 'clumsy']) {
     const R = scenes ? await scenes.play(String(O.do), id, { ...O, skill }) : await flyMission(id, { ...O, skill });
-    if (R.error || R.gaveUp || R.turn || (!R.tribute && !scenes && !R.result?.ok) || faults(R) || R.http?.length) bad++;
+    if (R.error || R.gaveUp || R.turn || (!R.tribute && !scenes && skill !== 'idle' && !R.result?.ok) || faults(R) || R.http?.length) bad++;
     console.log(R.line || line(R));
   }
   const { table } = await import('./table.mjs'); fs.writeFileSync(path.join(O.out, 'tablo.md'), table(O.out));
