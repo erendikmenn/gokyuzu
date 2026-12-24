@@ -1,7 +1,7 @@
 // The rescue hoist and the way of a person into the cabin, without a picture (people-view.js draws what these say).
 // Hoist: 250 ft/min down with one man, 150 ft/min up with two (rescue hoist 42305 of the UH-60: 275 / 150 ft/min at 300 /
 // 600 lb, the same figures in the HH-60 handbooks: 250 / 125). The cable stops while the helicopter is off its place; who
-// hangs on it already is brought up whatever the pilot does, like the real crews do.
+// hangs on it already is brought up wherever it stands, like the real crews do, but not while it flies off with him (10 kt).
 import { clamp } from '../../util.js';
 
 export const HOIST = { down: 1.27, up: 0.76, near: 0.4, x: 1.75, y: 1.05, z: -0.1 };   // m/s; the arm over the right cabin door, from the centre of gravity
@@ -13,8 +13,8 @@ export function createWinch(def) {
     state: 'idle', len: 0, t: 0, need: 0, moving: 0,
     reset() { w.state = 'idle'; w.len = 0; w.t = 0; w.moving = 0; },
     /** ok: the helicopter stands where it should. hook: height of the arm over the sea, m. gone: it has left the place (the
-     *  winchman is taken in without the other one, and it all begins again). */
-    update(dt, ok, hook, gone) {
+     *  winchman is taken in without the other one, and it all begins again). fast: the cable swings, the operator stops it. */
+    update(dt, ok, hook, gone, fast = false) {
       w.moving = 0;
       w.need = Math.max(2, hook - def.y - 1.0);                            // (the hook ends at the chest of a man on the ground)
       if (gone && (w.state === 'down' || w.state === 'work')) w.state = 'back';
@@ -28,6 +28,7 @@ export function createWinch(def) {
         if (ok) w.t += dt;
         if (w.t >= def.work) { w.state = 'up'; w.t = 0; }
       } else if (w.state === 'up') {
+        if (fast) return;
         const v = w.len < 1.6 ? HOIST.near : HOIST.up;
         w.len -= v * dt; w.moving = 1;
         if (w.len <= 0.15) { w.len = 0; w.state = 'in'; w.moving = 0; }

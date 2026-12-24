@@ -85,6 +85,17 @@ if (!only) for (const id of ['tr-ege-arama', 'tr-pilot-kurtarma']) {
   check(`${id}: he is found by the smoke, not by flying straight on`, go(false) === 'active' && /duman/.test(said) && go(true) === 'done', `straight on: ${go(false)}, and the crew says "${said}"; to the smoke: ${go(true)}`);
 }
 
+// ---- the nose into the wind, and nobody is flown off on the cable
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), m = buildMission('tr-ege-arama'), d = m.objectives[1], said = [], R = { wind: { x: Math.sin(120 * Math.PI / 180) * 4, z: -Math.cos(120 * Math.PI / 180) * 4, speed: 4 }, take() {} };      // (from 300°)
+  const o = new objectives.hoist(d, { sys: { rescue: R } }), s = { x: d.x, z: d.z, y: 13, vs: 0, gs: 0, onGround: false, hdg: 212, dt: 0.1 }, fly = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) { o.update(s); if (o.message) { said.push(o.message); o.message = null; } } };
+  o.start(); fly(6); const once = said.filter((w) => /rüzgâr/.test(w)); s.hdg = 300; fly(10); const kept = said.filter((w) => /rüzgâr/.test(w)).length;
+  check('with the wind from the side he is told once which way to turn', once.join() === 'Burnunu rüzgâra ver: sağa dön' && kept === 1, once.join());
+  o.start(); s.hdg = 290; said.length = 0; fly(8); check('with the nose into the wind nobody says so', !said.some((w) => /rüzgâr/.test(w)), said.join());
+  fly(15); const up = o.winch.state, L = o.winch.len; s.gs = 8; s.x += 200; fly(6); const held = o.winch.len, words = said.filter((w) => /halat/.test(w)).length; s.gs = 1; fly(40);
+  check('who flies off with somebody on the cable stops the hoist, and slowing down goes on with it', up === 'up' && L > 2 && Math.abs(held - L) < 0.01 && words === 2 && o.status === 'done', `${up}, ${L.toFixed(1)} m, ${held.toFixed(1)} m, told ${words} times, then ${o.status}`);
+}
+
 // ---- the places
 if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
   const m = buildMission(id, k ? day(k) : null), faults = [];

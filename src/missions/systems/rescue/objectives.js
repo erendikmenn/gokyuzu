@@ -94,14 +94,20 @@ class Hoist extends Objective {
     this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
     this.winch = createWinch(def); this.zero();
   }
-  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; }
+  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; this.wind = 0; this.swing = 0; }
   start() { super.start(); this.zero(); this.progress = ''; }
   update(s) {
     const c = hoverCheck(this.def, s), w = this.winch, R = this.env.sys && this.env.sys.rescue;
     if (R) R.current = this;
     if (c.ok) { this.sum += c.h * s.dt; this.n += s.dt; }
     if (w.state !== 'idle') this.t += s.dt;
-    const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22);
+    const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22, s.gs > 5.15);
+    if (w.state === 'up' && s.gs > 5.15) { if ((this.swing -= s.dt) <= 0) { this.swing = 5; this.say('Yavaşla: halat sallanıyor'); } } else this.swing = 0;
+    // (once: slow and near it with the wind from the side)
+    if (R && this.wind >= 0 && R.wind.speed > 2.5 && c.h < 45 && s.gs < 6 && !s.onGround && (this.wind += s.dt) > 2.5) {
+      let a = (Math.atan2(-R.wind.x, R.wind.z) / DEG - s.hdg) % 360; if (a > 180) a -= 360; else if (a < -180) a += 360;
+      if (Math.abs(a) > 60) { this.wind = -1; this.say(`Burnunu rüzgâra ver: ${a > 0 ? 'sağa' : 'sola'} dön`); } else this.wind = 0;
+    }
     if (w.state === 'back' && had !== 'back') this.say('Uzaklaştın, vinç toplanıyor: yeniden üstüne gel');
     const m = Math.max(0, Math.round(w.state === 'down' ? w.need - w.len : w.len));
     if (w.state === this.said && m === this.saidM) { if (w.state !== 'in') return; } this.said = w.state; this.saidM = m;   // (a new text only when it changes)
