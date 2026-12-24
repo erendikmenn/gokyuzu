@@ -3,7 +3,7 @@
 // place to be, not only at the aircraft.
 //
 //   air-scramble { wait?, good, bad }         [wait s of readiness,] the alarm, off the ground; score.scramble (300) for good s or less
-//   air-point   { x, z, y, r?, h? }           there (r 2500 m) and at least y − h high; { on: m } instead: that far straight on.
+//   air-point   { x, z, y, r?, h? }           there (r 2500 m) and at least y − h high; { on: m, by: ° } instead: that far on, so much to the right of his heading.
 //               good s, bad s, name: a time to beat; score.point (200) · play: another sound than 'step-done'
 //               call: the control centre says where it is · empty: nobody is there, false alarm
 //   air-climb   { id, min }                   towards an aircraft, up to min m first
@@ -21,7 +21,7 @@
 //   air-home    { land? }                     towards the base (air.home): turned to it is enough. land: over the field, or land there:
 //               score.landing (3) for every one of the landing's points
 //   air-join    { id, t, end? }               straight on until the wingman is in his place; end: and then home; score.join (0) for flying straight
-//   air-fuel    { }                           the tanker: full tanks; score.fuel (400), by hand score.hand (300) more
+//   air-fuel    { }                           the tanker: full tanks; score.fuel (400), and score.hand (300) for the share of it flown by hand
 //   air-duty    { max }                       a watch: the steps of the scene that was drawn (scenes.js), score.duty (1500)
 import { Vector3 } from 'three';
 import { Objective, createObjective } from '../../objectives.js';
@@ -96,7 +96,7 @@ class Point extends Step {
   begin() { const d = this.def; if (d.on == null) { this.spot.set(d.x, d.y, d.z); this.target = this.spot; } }
   fly(s) {
     const d = this.def, at = this.spot;
-    if (!this.target) { const b = s.hdg * Math.PI / 180; at.set(s.x + Math.sin(b) * d.on, d.y ?? s.y - 300, s.z - Math.cos(b) * d.on); this.target = at; }      // (from where he is now: steps are reset together)
+    if (!this.target) { const b = (s.hdg + (d.by || 0)) * DEG; at.set(s.x + Math.sin(b) * d.on, d.y ?? s.y - 300, s.z - Math.cos(b) * d.on); this.target = at; }      // (from where he is now: steps are reset together)
     const away = Math.hypot(at.x - s.x, at.z - s.z), low = at.y - s.y; if (d.call) this.air.contact(at);
     const k = Math.round(away / (away > 9950 ? 1000 : 100)) * 100 + clamp(Math.ceil(low / 100), 0, 99);
     this.wide = round(s, wrap180(bearing(s.x, s.z, at.x, at.z) - s.hdg), away, (d.r ?? 2500) * 0.8);
@@ -335,8 +335,8 @@ class Fuel extends Step {
     if (!T) {
       this.target = null;
       if (y.full) {
-        const F = this.sc.fuel ?? 400, H = Math.round((this.sc.hand ?? 300) * (this.hand > 0.5 ? 1 : 0));
-        this.parts = [['Yakıt', 'depo doldu', F], ['İkmal', H ? 'elle' : 'otomatik', H]];
+        const F = this.sc.fuel ?? 400, by = this.hand > 0.97 ? 1 : this.hand < 0.03 ? 0 : this.hand, H = Math.round((this.sc.hand ?? 300) * by);      // (the share of the time on the boom that he flew himself)
+        this.parts = [['Yakıt', 'depo doldu', F], ['İkmal', by === 1 ? 'elle' : by ? `${pct(by)} elle` : 'otomatik', H]];
         this.air.play('step-done'); this.air.radio('refuel-done'); this.done(F + H); return;
       }
       if (y.active) { this.show('load', () => 'Tanker çağrılıyor'); this.wait = 4; return; }

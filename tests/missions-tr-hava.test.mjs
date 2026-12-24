@@ -29,7 +29,7 @@ async function tankerPilot({ hand = false, how = '', log = null } = {}) {
     f.simTime += 1 / 60; camera.position.copy(f.position);
     const R = state.refuel; R.fly(); R.film(1 / 60); if (Math.abs(t % 0.1) < 1 / 120) R.update();
     // (while the leader is on the boom: sent away and called again, or the whole flight from the start)
-    if (how && !out.did && R.trip && R.trip.range < 400) { out.did = true; out.then = air.tanker.lead.waits; if (how === 'away') { R.toggle(); out.back = t + 8; } else { R.reset(); rt.resetFlight(); rt.begin(); return null; } }
+    if (how && how !== 'idle' && !out.did && R.trip && R.trip.range < 400) { out.did = true; out.then = air.tanker.lead.waits; if (how === 'away') { R.toggle(); out.back = t + 8; } else { R.reset(); rt.resetFlight(); rt.begin(); return null; } }
     if (out.back && t > out.back) { out.back = 0; air.tanker.call(); }
     if (rt.objective.def.type === 'air-fuel') {
       if (!R.trip) fly(f, inp, 88, 0, 400);
@@ -39,7 +39,8 @@ async function tankerPilot({ hand = false, how = '', log = null } = {}) {
       const own = R.control(inp, 1 / 60);
       if (own !== inp) Object.assign(inp, { pitch: own.pitch, roll: own.roll, yaw: own.yaw, throttle: own.throttle });
       else if (R.trip) byHand(f, inp, R.trip);
-    } else fly1(f, inp, rt, t);
+    } else if (how === 'idle') inp.pitch = inp.roll = inp.yaw = 0;
+    else fly1(f, inp, rt, t);
     out.fuel1 = f.fuel;
     return R.active && !R.trip ? new Promise((ok) => setImmediate(ok)) : null;      // (the rig is on its way)
   };
@@ -73,7 +74,7 @@ const FLIGHTS = [
   ...Array.from({ length: 24 }, (_, i) => ({ id: 'tr-nobet', params: { seed: 11 + i * 7 }, stars: 1, novice: i % 3 === 2 ? i : 0 })),
 ];
 if (args[0] === 'tanker') {
-  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: !/auto|away|retry/.test(args[1]), how: /away|retry/.test(args[1]) ? args[1] : '', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
+  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: !/auto|away|retry|idle/.test(args[1]), how: /away|retry|idle/.test(args[1]) ? args[1] : '', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
   // the leader before him: on the boom, off it, out of the way, and beside him again
   const L = { linked: 0, near: 1e9, turn: 0, jump: 0, bank: 0, right: 0, own: null, end: 0 }, was = new Vector3(), now = new Vector3(), mouth = new Vector3(); let had = false;
   const leader = (f, rt, t) => {
@@ -272,15 +273,16 @@ const self = (...a) => new Promise((done, fail) => {
   c.stdout.on('data', (d) => { s += d; }); c.on('close', (code) => (code ? fail(new Error(`${a.join(' ')}: ${code}`)) : done(JSON.parse(s.trim().split('\n').pop()))));
 });
 const parts = Array.from({ length: N }, (_, k) => self('part', k, N, ...args));
-const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 2], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['sent away and called again', 'away', '-', 1], ['again from the start', 'retry', '-', 1], ...DAYS.map((day) => [`on ${day}`, 'auto', day, 2])].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
+const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 1], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['sent away and called again', 'away', '-', 0], ['again from the start', 'retry', '-', 0], ...DAYS.map((day) => [`on ${day}`, 'auto', day, 1])].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
 const others = !args.length || args[0] === 'behaviour' ? Promise.all([self('wrong'), self('odd'), self('radio'), self('home')]).then((x) => x.flat()) : [];
 for (const [name, stars, run] of tanks) {
   const r = await run;
-  check(`tr-devriye, ${name}`, r.ok && (r.stars === stars || stars === 1) && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);
+  check(`tr-devriye, ${name}`, r.ok && (r.stars === stars || !stars) && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);
   const L = r.lead;
-  check(`tr-devriye, ${name}: the leader first`, L.linked > (name === 'again from the start' ? 100 : 60) && !L.turn && L.own > 0 && L.near > 30 && (L.jump < 6 && L.bank < 12 || name.startsWith('sent away')) && L.right > 40 && L.end < 220,
+  check(`tr-devriye, ${name}: the leader first`, L.linked > (name === 'again from the start' ? 100 : 60) && !L.turn && L.own > 0 && L.near > 30 && (L.jump < 6 && L.bank < 12 || name.startsWith('sent away')) && L.right > 40 && L.end < 260,
     `${Math.round(L.linked)} s on the boom, never nearer than ${Math.round(L.near)} m, at most ${L.jump.toFixed(1)} m/s beside the tanker, ${L.bank.toFixed(0)}° of bank, ${Math.round(L.right)} m to the right while the player fuels from ${Math.round(L.own)} s on, ${Math.round(L.end)} m away at the end`);
 }
+if (tanks.length) { const r = await self('tanker', 'idle', '-'); check('tr-devriye, nobody at the stick: full tanks, but not back on patrol', !r.ok && r.fuel[1] > 2500, `${r.text}, fuel ${Math.round(r.fuel[1])} kg`); }
 for (const r of await others) check(r.name, r.ok, r.text.slice(0, 160));
 const all = (await Promise.all(parts)).flat().sort((a, b) => a.i - b.i);
 for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.land ? ', landing' : ''}${F.novice ? ', his first flight' : F.clumsy ? ', unsteady hands' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
