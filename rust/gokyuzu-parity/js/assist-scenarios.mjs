@@ -549,20 +549,6 @@ export const HELI_ASSIST = {
     r.fly(80, inp);
     r.requestApproach();
   },
-  // a lake 4 m above the sea, its mask wet from x = 2000 on (open water from 2032 on, nothing let down from 2016 on): "İnişe geç" on the bank, beside the open
-  // water and then pushed back to the bank, the hold's height beeped down over both, and the lever lowered without the hold over both
-  'assist-bank'(r) {
-    const over = (x, sec, fn, approach = true) => {
-      r.reset({ x, z: 0, heading: 0, altitude: ELEV + 22, speed: 0 }); r.setAssist(true);
-      const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
-      if (!r.f.afcs.ap.on) r.command('autopilot');
-      r.fly(2, inp); if (approach) r.requestApproach(); r.fly(sec, inp, fn);
-    };
-    over(2008, 40, (t, f) => { if (f.onGround && t > 5) return false; });
-    over(2024, 60, (t, f, inp) => { inp.roll = t > 8 && f.position.x > 2006 && !f.onGround ? -0.4 : 0; if (f.onGround && t > 10) return false; });
-    for (const x of [2008, 2045]) over(x, 40, (t, f, inp) => { inp.throttle = Math.max(0, inp.throttle - 0.004); }, false);
-    for (const x of [2008, 2045]) { over(x, 0.1, null, false); r.command('autopilot'); r.fly(25, input({ throttle: r.f.collective }), (t, f, inp) => { inp.throttle = Math.max(0.3, inp.throttle - 0.0005); }); }
-  },
   // power off with the layer on: the collective dumped low and fast (the sink floor raises it: colRaised), both engines
   // fail (the raised lever is the player's again, no sink protection power-off), lever down, glide, a flare kept
   // nose-up below 15 m (power-off pitch limit 20° to 6 m), cushion with the lever (a rough controller: the recording
@@ -655,4 +641,4 @@ export const HELI_ASSIST = {
     r.fly(60, inp, (t, f, inp) => { inp.roll = f.agl < 8 && t < 40 ? (Math.floor(t / 3) % 2 ? 0.8 : 0) : 0; if (f.onGround && t > 42) return false; });
   },
 };
-export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water', 'assist-hold-limits': 'water', 'assist-bank': 'water' };
+export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water', 'assist-hold-limits': 'water' };

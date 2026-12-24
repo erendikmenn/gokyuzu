@@ -29,22 +29,5 @@ for (const [name, make] of Object.entries(MODELS)) for (const h of [0, 1.5, 169.
   assert.ok(!deck.crashed && deck.onGround, `${name}, a deck over it at ${h} m: ${deck.crashReason}`);
   assert.equal(groundKind(w, 200, 0, h), 'water'); assert.equal(groundKind(w, -200, 0, h), 'soil'); if (h > 0.5) assert.equal(groundKind(w, -10, 0, h), 'soil');
 }
-// ---- the flight assist asks the same, and 16 m early: on the dry strip "İnişe geç" lands (it hung there, "water" in 15 of 60), over the open lake it does not go down, and on the first metres
-// of the drawn water nobody falls in: it drifts a little on the way down, and what was ground when it began would be water when it touches. A shore that wanders, a mask of 64 m
-const rng = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
-const by = (make, from, to, s, lever) => {
-  const r = rng(s * 9176), u = (a, b) => a + (b - a) * r(), A = u(0, 25), l = u(300, 900), p = u(0, 6), ox = u(0, 64), oz = u(0, 64), shore = (z) => A * Math.sin(2 * Math.PI * z / l + p), cell = (v, o) => Math.round((v - o) / 64) * 64 + o;
-  const w = { runways: null, getGroundHeight: () => 170, isWater: (x, z) => cell(x, ox) > shore(cell(z, oz)), isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null }, z = u(-2000, 2000);
-  const f = make(), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, step = (n) => { for (let k = 0; k < n && !f.crashed && !f.onGround; k++) { if (f.pendingThrottle != null) { inp.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 60, inp, w); } };
-  f.reset({ x: shore(z) + u(from, to), z, heading: u(-3, 3), altitude: 170 + u(12, 30), speed: 0 }, w, {}); f.setAssist(true); if (!f.autopilot.on) f.command('autopilot'); step(120);
-  if (lever) { f.command('autopilot'); for (let k = 0; k < 1500 && !f.crashed && !f.onGround; k++) { inp.throttle = Math.max(0.25, inp.throttle - 0.35 / 60); step(1); } } else { f.assist.requestApproach(w); step(45 * 60); }
-  return f.crashed ? 'crashed' : f.onGround ? 'down' : 'up';
-};
-const count = (what, make, from, to, lever, n) => { const o = Array.from({ length: n }, (_, s) => by(make, from, to, s + 1, lever)); return { crashed: o.filter((x) => x === 'crashed').length, down: o.filter((x) => x === 'down').length }; };
-for (const [name, make] of Object.entries(MODELS)) {
-  const strip = count('strip', make, -30, -8, false, 30), open = count('open', make, 80, 300, false, 10), edge = count('edge', make, 5, 30, false, 40), lever = count('edge, lever', make, 5, 30, true, 40), say = JSON.stringify({ strip, open, edge, lever });
-  if (process.env.SAY) { console.log(name, say); continue; }
-  assert.ok(strip.down >= 27 && !strip.crashed, `${name}: "İnişe geç" on the dry strip: ${say}`); assert.ok(!open.down && !open.crashed, `${name}: over the open lake: ${say}`); assert.ok(!edge.crashed && !lever.crashed, `${name}: the first metres of the drawn water: ${say}`);
-}
 console.log(`PASS a lake at 0, 1.5, 170 and 1649 m is water to the UH-60, its shore and the bank its coarse mask calls wet are ground, a deck over it carries (${Object.keys(MODELS).join(' and ')})`);
 process.exit(0);

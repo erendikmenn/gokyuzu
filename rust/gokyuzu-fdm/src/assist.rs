@@ -15,7 +15,7 @@
 use crate::autopilot::{approach_geometry, find_approach, ApReason, Geo, RunwayEnd};
 use crate::events::{AssistEv, Ev};
 use crate::fixedwing::{Action, FixedWing, Input, Law, W};
-use crate::helicopter::{beside_open_water, obstacle_height, HAction, HInput, HelicopterModel};
+use crate::helicopter::{obstacle_height, HAction, HInput, HelicopterModel};
 use crate::heli_afcs::{hold_blend_at, HMode};
 use crate::js::{is_finite, nn, or, truthy};
 use crate::jsmath as m;
@@ -1328,7 +1328,7 @@ impl HeliAssist {
             if self.app.is_some() { self.landing_frame(m, dt, w); }
             let ap = m.afcs.ap;
             if ap.on && ap.mode == HMode::Hover && ap.radar && self.app.is_none() {
-                if ap.altitude < 2.5 && ap.altitude > -0.5 && !beside_open_water(w, m.pos.x, m.pos.z) {
+                if ap.altitude < 2.5 && ap.altitude > -0.5 && !is_water(w, m.pos.x, m.pos.z) {
                     self.app = Some(HApp::new(Stage::Descend));
                     Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Lever as u8 as f64]);
                 }
@@ -1349,7 +1349,7 @@ impl HeliAssist {
         if !ground && !m.afcs.ap.on {
             // (measured to the ground: a slope rising under it closes in as a descent does)
             let (agl, vz) = (m.agl, m.vertical_speed - clamp(self.rise - 1.0, 0.0, 12.0));
-            let over_water = beside_open_water(w, m.pos.x, m.pos.z);
+            let over_water = is_water(w, m.pos.x, m.pos.z);
             let fast = m::hypot2(m.velocity.x, m.velocity.z) > 12.0;
             let mut vz_min = -(0.8 + m::sqrt(3.0 * m::max2(agl - 2.0, 0.0)));
             if agl < 40.0 {
@@ -1425,7 +1425,7 @@ impl HeliAssist {
         let (x, y, z, agl) = (m.pos.x, m.pos.y, m.pos.z, m.agl);
         let ap = &mut m.afcs.ap;
         if ap.mode == HMode::Cruise { ap.altitude = m::max2(ap.altitude, y - agl + clamp(agl, 8.0, 15.0)); }
-        else if ap.mode == HMode::Hover && ap.radar && ap.altitude < 4.0 && beside_open_water(w, x, z) {
+        else if ap.mode == HMode::Hover && ap.radar && ap.altitude < 4.0 && is_water(w, x, z) {
             let g = ground_at(w, x, z);
             let deck = obstacle_height(w, x, z).map_or(false, |o| is_finite(o) && o > g && y >= o - 1.2);
             if !deck { ap.altitude = 4.0; }
@@ -1437,7 +1437,7 @@ impl HeliAssist {
         a.t += dt;
         if !m.afcs.ap.on { self.app = None; Self::emit(m, AssistEv::Approach, &[f64::NAN, f64::NAN, 1.0]); return; }
         let gs = m::hypot2(m.sens.gs_f, m.sens.gs_r);
-        a.water = beside_open_water(w, m.pos.x, m.pos.z);
+        a.water = is_water(w, m.pos.x, m.pos.z);
         let mode = m.afcs.ap.mode;
         if mode == HMode::Cruise || mode == HMode::Nav {
             a.stage = Stage::Slow; m.afcs.ap.speed = move_toward(m.afcs.ap.speed, 0.0, 3.0 * dt);

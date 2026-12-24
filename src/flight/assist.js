@@ -39,7 +39,6 @@
 // limited (the lever comes up), attitude limits; "İnişe geç" = slow down, hover, coupled vertical descent (not onto water).
 // Units: SI, radians inside; no DOM (runs in Node: tests/assist.test.mjs). No allocations per frame.
 import { DEG, KT, G0, clamp, lerp, smoothstep, moveToward, wrapPi } from './fixedwing-util.js';
-import { besideOpenWater } from './open-water.js';
 import { holdBlendAt } from './helicopter-afcs.js';
 import { runwayEnds, approachGeometry, findApproach } from './fixedwing-autopilot.js';
 
@@ -1165,7 +1164,7 @@ class HeliAssist {
     if (m.crashed || dt <= 0) return raw;
     const ap = m.afcs.ap, ground = m.onGround || m._wow > 0.5;
     const lever = clamp(Number.isFinite(raw.throttle) ? raw.throttle : 0, 0, 1);
-    const water = (x, z) => besideOpenWater(world, x, z), powered = m.fuel > 0 && m.engines.some((e) => e.running);
+    const water = (x, z) => !!(world && world.isWater && world.isWater(x, z)), powered = m.fuel > 0 && m.engines.some((e) => e.running);
     this.cue = ''; let prot = '';
     // the vertical acceleration, m/s² (over 0.15 s)
     this.az = Number.isNaN(this.vz0) ? 0 : this.az + ((m.verticalSpeed - this.vz0) / dt - this.az) * Math.min(1, dt / 0.15);
