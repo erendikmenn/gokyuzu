@@ -328,7 +328,7 @@ class Join extends Step {
 }
 
 class Fuel extends Step {
-  begin() { this.called = 0; this.wait = 1.5; this.hand = 0; this.linked = 0; this.told = this.next = false; }
+  begin() { this.called = 0; this.wait = 1.5; this.hand = 0; this.linked = 0; this.alone = 0; this.tell = 60; this.told = this.next = false; }
   fly(s) {
     const y = this.air.tanker, T = y && y.trip;
     if (!y) { this.show('none', () => 'Tanker yükleniyor'); return; }
@@ -350,6 +350,9 @@ class Fuel extends Step {
     if (lead && lead.left && !this.next) { this.next = true; this.air.radio('refuel-next') || this.say('Liderin dolumu tamam: ayrılıyor'); }
     if (!this.told && !waits && T.range < (lead ? 25 : 250)) { this.told = true; this.air.radio('refuel-in'); }
     if (linked) { this.linked += s.dt; this.hand += ((T.assisted ? 0 : 1) - this.hand) * Math.min(1, s.dt / this.linked); }
+    // (by hand and no contact for a minute: nobody has to stay there, and no fuel is lost by handing it over)
+    if (linked || T.assisted) this.alone = 0;
+    else if (!T.full && !waits && T.range < 900 && (this.alone += s.dt) > this.tell) { this.alone = this.tell - 45; this.say(`Olmuyorsa ${y.auto}`); }
     const level = Math.floor(T.transfer.level * 100);
     const queue = waits && T.range < 600 ? (lead.left ? 'lider ayrılıyor' : 'sıra liderde') : T.full ? 'depo doldu' : '';
     this.show(linked ? `c${level}` : queue || `r${Math.round(T.range / 50)}`, () => (linked ? `Yakıt akıyor: ${pct(level / 100)}` : queue || `Tanker ${fmtDist(T.range)}`));
