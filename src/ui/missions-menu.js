@@ -156,7 +156,6 @@ const CSS = `
   .gkm.gkm-touch .gkmm-entry.in-foot .gkmm-eb.daily svg, .gkm.gkm-touch .gkmm-entry.in-foot .gkmm-eb.weekly svg { display: none; }
 }
 .gkmm-sp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(10 * var(--u1)); margin-bottom: calc(14 * var(--u1)); }
-.gkmm-spc:only-child { grid-column: 1 / -1; }
 .gkmm-spc { position: relative; display: flex; align-items: center; gap: calc(12 * var(--u1)); min-width: 0; padding: calc(12 * var(--u1)) calc(14 * var(--u1)); border-radius: calc(16 * var(--u1));
   cursor: pointer; text-align: left; color: var(--gk-fg) !important; font: inherit; outline: none; --c: #ffc94a; border: 1px solid rgba(255, 201, 74, .5);
   background: linear-gradient(120deg, rgba(255, 201, 74, .15), rgba(20, 40, 60, .5)); }
@@ -223,7 +222,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
   // undefined (loading); a list opens on the side of the player's latest result on that board, else "Elle"
   let week = currentWeek(), wk = weeklyPick(week), wkInfo = null, wkTops = {}, wkSide = lastList(wk.board) || 'm', wkChamp, wkShown = new Set();
   const dl = landingChallenges(map).find((c) => c.kind === 'daily-land');
-  const dlNames = dl ? landingEndNames(runways) : [];      // (none on a map without free-flight challenges: no card)
+  const dlNames = landingEndNames(runways);
   let dlEnd = dlNames.length ? dailyLandingEnd(dlNames, day, map) : null, dlTops = {}, dlSide = (dl && lastList(dl.board)) || 'm', dlTopDay = null;
   /** The pick's texts: its mission (this or the other map's catalog) or its free-flight challenge. */
   async function resolveInfo(p) {
