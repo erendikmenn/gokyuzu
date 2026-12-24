@@ -33,7 +33,7 @@ const FRAGMENT = `
     vec3 lampE = vec3( 1.0, 0.96, 0.9 ) * ( ${POWER.flood.toFixed(3)} * lampB * max( dot( lampN, lampL ), 0.0 ) / ( lampR + 0.6 ) );      // (0.6: a lamp of some size, the foot of the fin does not burn out)
 #ifndef LAMPS_FIN_ONLY
     vec3 lampA = ${v3(LAMPS.inlet)} - lampP, lampT = ${v3(LAMPS.tip)} - lampP; float lampAr = dot( lampA, lampA ) + 0.02, lampTr = dot( lampT, lampT ) + 0.02;
-    lampE += ( lampSide < 0.0 ? vec3( 1.0, 0.13, 0.06 ) : vec3( 0.16, 1.0, 0.72 ) ) * ${POWER.nav.toFixed(3)}
+    lampE += ( lampSide < 0.0 ? vec3( 1.0, 0.13, 0.06 ) : vec3( 0.12, 0.92, 0.85 ) ) * ${POWER.nav.toFixed(3)}
       * ( max( dot( lampN, lampA ), 0.0 ) / ( lampAr * sqrt( lampAr ) ) + max( dot( lampN, lampT ), 0.0 ) / ( lampTr * sqrt( lampTr ) ) );
 #endif
     totalEmissiveRadiance += diffuseColor.rgb * uLamp * lampE;
