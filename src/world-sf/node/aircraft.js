@@ -99,7 +99,7 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
 registerPort('uh60-wash', (m) => {
   const nm = withSource(new MeshBasicNodeMaterial(), m);
   const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
-  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float'), uRing = S('uRing', 'float');
+  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float'), uRing = S('uRing', 'float'), uBig = S('uBig', 'float'), uShade = S('uShade', 'float');
   const uVel = S('uVel', 'vec3'), uSlope = S('uSlope', 'vec2');
   const uCol = S('uCol', 'vec3'), uSun = S('uSun', 'vec3'), uAmb = S('uAmb', 'vec3');
   const aSeed = attribute('aSeed', 'vec4');
@@ -110,8 +110,8 @@ registerPort('uh60-wash', (m) => {
     const t = fract(uTime.mul(rate).div(uLife).add(aSeed.y)), age = t.mul(uLife).div(rate);
     const r = uR.mul(pow(t, 0.7).mul(1.75).mul(aSeed.w.mul(0.7).add(0.65)).add(0.55)), a = aSeed.x.add(t.mul(0.35));
     const o = vec2(cos(a), sin(a)).mul(r).sub(uVel.xz.mul(age).mul(0.85));
-    const size = mix(0.9, 4.4, t).mul(aSeed.z.mul(0.6).add(0.7));
-    const up = size.mul(0.32).add(t.mul(t).mul(2.6).mul(aSeed.w.add(0.25)));
+    const size = mix(0.9, 4.4, t).mul(aSeed.z.mul(0.6).add(0.7)).mul(uBig);
+    const up = size.mul(0.32).add(t.mul(t).mul(2.6).mul(aSeed.w.add(0.25)).mul(uBig));
     const p = vec3(o.x, dot(uSlope, o).add(up), o.y);
     const dCam = length(cameraPosition.sub(modelPosition).sub(p));
     vA.assign(uK.mul(smoothstep(0, 0.14, t)).mul(pow(float(1).sub(t), 1.4)).mul(smoothstep(uNear, uNear.mul(3.5), dCam)));
@@ -130,9 +130,9 @@ registerPort('uh60-wash', (m) => {
     const n = sin(vUv.x.mul(4.3).add(vSeed)).mul(sin(vUv.y.mul(5.1).sub(vSeed.mul(1.3))))
       .add(sin(vUv.x.mul(9).sub(vUv.y.mul(7)).add(vSeed.mul(2.1))).mul(0.5));
     const e = float(1).sub(smoothstep(0, 1, length(vUv).mul(n.mul(0.16).add(1))));
-    const a = vA.mul(e).mul(n.mul(0.18).add(0.82)).mul(clamp(vUp.mul(1.6), 0, 1));
+    const a = min(vA.mul(e).mul(n.mul(0.18).add(0.82)), 0.9).mul(clamp(vUp.mul(1.6), 0, 1));
     Discard(a.lessThan(0.004));
-    return vec4(uCol.mul(uSun.mul(vUv.y.mul(0.1).add(0.3)).add(uAmb.mul(1.1))), a);
+    return vec4(uCol.mul(uSun.mul(vUv.y.mul(uShade).add(0.3)).add(uAmb.mul(1.1))), a);
   })();
   return nm;
 }, 'uh60 rotor wash');

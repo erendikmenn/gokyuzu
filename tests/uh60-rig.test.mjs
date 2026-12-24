@@ -124,6 +124,11 @@ const U = w.mesh.material.uniforms;
 check('it lies on the slope under the rotor', near(up, 6) && near(w.mesh.matrixWorld.elements[13], 12) && near(U.uSlope.value.x, 0.1) && near(U.uSlope.value.y, 0) && w.mesh.visible, `${up} ${w.mesh.matrixWorld.elements[13]}`);
 hub.y = 80; for (let i = 0; i < 600; i++) w.update(1 / 60, world, hub, still, { rpm: 1, collective: 0.5, speed: 0 });
 check('it is gone (and not drawn) after climbing away', !w.mesh.visible);
+{
+  const over = (o) => { const q = createWash(), at = new THREE.Vector3(900, 6, 0); q.update(1 / 60, { getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, ...o }, at, still, { rpm: 1, collective: 0.5, speed: 0 }); const u = q.mesh.material.uniforms; return { n: q.mesh.geometry.instanceCount, big: u.uBig.value, shade: u.uShade.value, k: u.uK.value }; };
+  const snow = over({ snowAt: () => true }), sea = over({ isWater: () => true });
+  check('snow and dust go up in big clouds with a shaded side, and of big ones there are fewer', snow.big > 1.5 && snow.shade > 2 * sea.shade && snow.n * snow.big ** 1.5 < 1.05 * sea.n && sea.big === 1, [snow, sea].map((o) => Object.values(o).map((x) => +x.toFixed(2)).join(' ')));
+}
 check('phones draw fewer puffs', createWash({ phone: true }).mesh.geometry.instanceCount < createWash().mesh.geometry.instanceCount / 2);
 
 console.log(`\n${ok}/${ok + bad} passed`);
