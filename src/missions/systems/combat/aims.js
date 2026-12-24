@@ -16,6 +16,7 @@ const clean = (sys, sc) => Math.round((sc.clean ?? 300) * clamp(1 - sys.heldTime
 /** The opponents out of the way: the player's own locks count whole, a friend's or one who left by himself half. */
 const beaten = (y, sc, most) => Math.round((y.own + (y.beaten - y.own) / 2) * (sc.held ?? most));
 const upperRow = (y, sc) => ['Üstünlük', y.saved ? 'lider seni bir kez kurtardı' : y.heldTime < 2 ? 'hiç arkana geçemediler' : `${Math.round(y.heldTime)} sn arkandaydılar`, y.saved ? 0 : Math.round((sc.clean ?? 300) * clamp(1.1 - y.heldTime / 40, 0, 1))];
+const helpRow = (y, sc) => ['Kol desteği', `lideri ${y.saves} kez kurtardın`, Math.min(y.saves, 2) * (sc.help ?? 100)];
 /** What they lost of their will, and how much of that was the player's work. */
 const pressed = (y, n) => Math.round(n * (0.4 + 0.6 * clamp(y.share / 0.7, 0, 1)));
 const cleanRow = (y, sc) => ['Temiz uçuş', y.heldTime < 0.5 ? 'hiç arkana geçemediler' : `${Math.round(y.heldTime)} sn arkandaydılar`, clean(y, sc)];
@@ -36,7 +37,7 @@ class Aim extends Objective {
 }
 class Chase extends Aim {
   look(y, sc) {
-    if (this.fresh(y.beaten * 100 + y.hits)) this.progress = y.first ? `Sen ${y.beaten} · Kırmızı ${y.hits}` : `${y.beaten}/${y.foes}`;
+    if (this.fresh(y.beaten * 100 + y.hits)) this.progress = y.first ? `${y.enc.units.length > 2 ? 'Biz' : 'Sen'} ${y.beaten} · Kırmızı ${y.hits}` : `${y.beaten}/${y.foes}`;
     if (y.beaten < y.foes && !(y.over && y.beaten > y.hits)) return null;
     return [[y.first ? 'Sayılar' : 'Rakipler', y.first ? `${y.beaten}–${y.hits}, senin ${y.own}` : `${y.beaten} uçak, ${y.own} kilit senin`, beaten(y, sc, 500)], cleanRow(y, sc)];
   }
@@ -44,12 +45,12 @@ class Chase extends Aim {
 class Guard extends Aim {
   look(y, sc) {
     const w = y.ward, k = w ? Math.floor(w.done * 20) * 5 : 0;
-    if (this.fresh(k)) this.progress = `Rota %${k}`;
+    const f = y.press && w ? Math.round(w.unit.will / 5) * 5 : 100; if (this.fresh(k * 1000 + f)) this.progress = f < 95 ? `Rota %${k} · F-4 %${f}` : `Rota %${k}`;
     if (!w || (w.done < 1 && (y.press ? !y.clear : y.beaten < y.foes))) return null;
     if (y.press) {
       const q = w.unit.least;
       return [['Keşif uçağı', q > 97 ? 'arkasına kimse geçemedi' : `kararlılığı en az %${Math.round(q)}`, Math.round((sc.ward ?? 600) * clamp((q - 10) / 80, 0, 1))],
-        ['Rakipler', `${y.beaten} uçak sahadan çıktı, baskının %${Math.round(y.share * 100)} kadarı senden`, pressed(y, (y.beaten + (y.foes - y.beaten) / 2) * (sc.held ?? 300))], upperRow(y, sc)];
+        ['Rakipler', `${y.beaten} uçak sahadan çıktı, baskının %${Math.round(y.share * 100)} kadarı senden`, pressed(y, (y.beaten + (y.foes - y.beaten) / 2) * (sc.held ?? 300))], upperRow(y, sc), ...(y.saves ? [helpRow(y, sc)] : [])];
     }
     return [['Keşif uçağı', w.unit.lives === w.lives ? 'hiç kilitlenmedi' : 'bir kez kilitlendi', Math.round((sc.ward ?? 600) * (w.unit.lives / w.lives) * clamp(1.1 - y.wardHeld / 30, 0.3, 1))],
       ['Rakipler', `${y.beaten} uçak, ${y.own} kilit senin`, beaten(y, sc, 300)], cleanRow(y, sc)];
@@ -85,43 +86,50 @@ class Repel extends Aim {
   look(y, sc) {
     if (this.fresh(y.beaten)) this.progress = y.beaten < y.foes ? `${y.beaten}/${y.foes} dışarıda` : 'Saha boş, bekle';
     if (!y.clear) return null;
-    return [['Sahadan çıkan', `${y.foes} uçak, baskının %${Math.round(y.share * 100)} kadarı senden`, pressed(y, y.foes * (sc.held ?? 500))], upperRow(y, sc)];
+    return [['Sahadan çıkan', `${y.foes} uçak, baskının %${Math.round(y.share * 100)} kadarı senden`, pressed(y, y.foes * (sc.held ?? 500))], upperRow(y, sc), ...(y.saves ? [helpRow(y, sc)] : [])];
   }
 }
-/** The way home. The gate stands ahead of the player when the area is empty; who flies past it is given another, and who would
- *  rather land leaves them alone. The mission is done either way. */
+/** The way home. A gate stands ahead of the player when the area is empty; who flies past it finds one more, before the base, and
+ *  who would rather land leaves them alone. The mission is done either way. */
+// m: the first gate, the second from the base, so far behind him the first is given up, near enough to its middle; over the base,
+// gone again · s for the way (repel.js WAY, a little less) (e)
+const AHEAD = 8000, LAST = 15000, PAST = 2500, THROUGH = 650, OVER = 5000, GONE = 14000, LATE = 890;
 class Home extends Objective {
-  constructor(def, env) { super(def, env); this.gate = { x: 0, y: 0, z: 0, r: 350, nx: 0, nz: 1 }; this.list = [this.gate]; this.target = this.gate; this.a0 = 0; this.placed = false; this.index = 0; this.near = false; }
-  start() { super.start(); this.placed = false; this.near = false; this.a0 = 0; }
+  constructor(def, env) { super(def, env); this.gate = { x: 0, y: 0, z: 0, r: 350, nx: 0, nz: 1 }; this.list = [this.gate]; this.target = this.gate; this.a0 = 0; this.placed = 0; this.index = 0; this.near = false; }
+  start() { super.start(); this.placed = 0; this.near = this.been = false; this.from = -1; this.a0 = 0; this.target = this.gate; }
   /** (the runtime asks when this step begins: the gate is put where he is then) */
   get gates() { if (!this.placed) this.place(); return this.list; }
   orient() {}
   place() {
-    const p = this.env.sys.air.player.pos, h = this.env.sys.combat.home, g = this.gate, d = Math.hypot(h.x - p.x, h.z - p.z) || 1, go = Math.min(8000, Math.max(d - 3000, 2500));
-    g.nx = (h.x - p.x) / d; g.nz = (h.z - p.z) / d; g.x = p.x + g.nx * go; g.z = p.z + g.nz * go; g.y = clamp(p.y, 1500, 5000); this.placed = true; this.a0++;
-    this.progress = `ya da ${h.name} pistine in`;
+    const p = this.env.sys.air.player.pos, h = this.env.sys.combat.home, g = this.gate, d = Math.hypot(h.x - p.x, h.z - p.z) || 1, go = this.placed ? d - LAST : Math.min(AHEAD, Math.max(d - 3000, 2500));
+    g.nx = (h.x - p.x) / d; g.nz = (h.z - p.z) / d; g.x = p.x + g.nx * go; g.z = p.z + g.nz * go; g.y = this.placed ? 1500 : clamp(p.y, 1500, 5000); this.placed++; this.a0++;
+    this.progress = 'ya da üsse in';
   }
   update(s) {
     if (!this.placed) this.place();
-    const g = this.gate, h = this.env.sys.combat.home, along = (s.x - g.x) * g.nx + (s.z - g.z) * g.nz, off = Math.hypot(s.x - g.x, s.y - g.y, s.z - g.z);
-    const radio = this.env.sys.combat.radio;
-    if (off < 800 && along > -60) { if (radio) radio('home', { who: 'lider' }); this.done(0); return; }
+    const g = this.gate, y = this.env.sys.combat, h = y.home, along = (s.x - g.x) * g.nx + (s.z - g.z) * g.nz, off = Math.hypot(s.x - g.x, s.y - g.y, s.z - g.z);
+    if (off < THROUGH && along > -60) { if (y.radio) y.radio('home', { who: 'lider' }); this.done(0); return; }
     const d = Math.hypot(h.x - s.x, h.z - s.z);
-    if (!this.near && d < 16000 && s.y < 2500) { this.near = true; if (radio) radio('cleared'); }
-    if (along > 400 && d > 14000) this.place(); else if (d < 14000 && this.target === g) { this.target = h; }
+    // the fight is won: who has been over the base and flies on, or takes his time, is not told that he has lost it
+    if (this.from < 0) this.from = s.t; if (d < OVER) this.been = true;
+    if ((this.been && d > GONE) || s.t - this.from > LATE) { this.done(0); return; }
+    if (!this.near && d < 16000 && s.y < 2500) { this.near = true; if (y.radio) y.radio('cleared'); }
+    if (this.target !== g) return;
+    if (along > PAST) { if (this.placed < 2 && d > LAST + 8000) { this.place(); this.message = 'Kapıyı geçtin: üsse devam, yolda bir kapı daha var'; } else this.target = h; }      // (nothing left but the runway)
+    else if (d < 12000) this.target = h;
   }
   onLanding(card) {
     const h = this.env.sys.combat.home, ok = card.onRunway && (card.runway || '').startsWith(h.airport), sc = this.env.score || {}, n = ok ? Math.round((sc.landing ?? 4) * card.points) : 0;
-    const radio = this.env.sys.combat.radio; if (radio) radio('landed');
+    const radio = this.env.sys.combat.radio; if (radio && ok) radio('landed');
     this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'üs pisti değil', n]]; this.done(n);
   }
 }
 export const objectives = { repel: Repel, home: Home, chase: Chase, guard: Guard, evade: Evade, stop: Stop, shadow: Shadow };
 export const objectiveMax = {
-  repel: (o, sc) => (o.foes ?? 2) * (sc.held ?? 500) + (sc.clean ?? 300),
+  repel: (o, sc) => (o.foes ?? 2) * (sc.held ?? 500) + (sc.clean ?? 300) + 2 * (sc.help ?? 100),
   home: (o, sc) => (sc.landing ?? 4) * 100,
   chase: (o, sc) => (o.foes ?? 2) * (sc.held ?? 500) + (sc.clean ?? 300),
-  guard: (o, sc) => (o.foes ?? 2) * (sc.held ?? 300) + (sc.ward ?? 600) + (sc.clean ?? 300),
+  guard: (o, sc) => (o.foes ?? 2) * (sc.held ?? 300) + (sc.ward ?? 600) + (sc.clean ?? 300) + 2 * (sc.help ?? 100),
   evade: (o, sc) => (o.times ?? 3) * (sc.broken ?? 400) + (sc.quick ?? 600),
   stop: (o, sc) => (o.foes ?? 3) * (sc.held ?? 500) + (sc.far ?? 600),
   shadow: (o, sc) => (sc.near ?? 1200) + (sc.known ?? 500),
