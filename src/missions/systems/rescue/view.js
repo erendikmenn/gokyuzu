@@ -19,7 +19,7 @@ export async function createRescueView(o) {
   if (fire) {
     craft = new THREE.Group(); craft.name = 'rescue_craft';
     shell = new THREE.Mesh(bucketGeometry(BUCKET), mats.cloth); lines = new THREE.Mesh(linesGeometry(BUCKET), mats.cloth);
-    water = new THREE.Mesh(new THREE.CircleGeometry(BUCKET.radius * 0.95, 18).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1e363c, roughness: 0.7, metalness: 0, envMapIntensity: 0.3 }));
+    water = new THREE.Mesh(new THREE.CircleGeometry(BUCKET.radius * 0.95, 18).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1b3036 }));
     for (const m of [shell, lines]) { m.castShadow = true; m.receiveShadow = true; craft.add(m); }
     shell.add(water); craft.position.set(0, HOOK.y, HOOK.z);
     marks = createMarkers(scene); parts.push(craft, fire.group);

@@ -148,11 +148,11 @@ export function createVillage({ ground, blocked, r, light, from, wind, home, bod
   const solid = oneMesh([...[0, 1, 2].map((k) => [houseGeometry(k), V.houses.filter((e) => e.k === k)]), [stackGeometry(), V.stacks], [poleGeometry(), V.poles], [mosqueGeometry(), V.mosque ? [V.mosque] : []]], body);
   solid.mesh.name = 'village_houses'; group.add(solid.mesh); far.push(solid.mesh); sets.push(solid);
   many('village_poplar', poplarGeometry(r), V.trees, !light, cloth);
-  // the lane between its banks, the paths from the doors, and one down to where the stretcher waits
+  // the lane between its banks, the paths from the doors (trodden snow, bluish; both ends lost in the snow), and one down to where the stretcher waits
   const near = V.lane.reduce((a, p) => ((p.x - home.x) ** 2 + (p.z - home.z) ** 2 < (a.x - home.x) ** 2 + (a.z - home.z) ** 2 ? p : a)), cut = (A) => { const L = []; for (let i = 0; i + 1 < A.length; i++) { const [a, b] = [A[i], A[i + 1]], k = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let j = 0; j < k; j++) L.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]); } L.push(A[A.length - 1]); return L; };
-  const T = [0.60, 0.63, 0.68], D = [0.42, 0.42, 0.43], S = [1.02, 1.10, 1.24];
+  const T = [0.60, 0.63, 0.68], P = [0.74, 0.81, 0.92], D = [0.42, 0.42, 0.43], S = [1.02, 1.10, 1.24];
   const road = ribbons([
-    ...V.paths.concat([[[near.x, near.z], [(near.x + home.x) / 2 + 3, (near.z + home.z) / 2 - 2], [home.x, home.z]]]).map((p) => ({ line: cut(p), row: [[-1.1, 0.02, S, 0], [-0.62, 0.10, S, 0.7], [-0.36, 0.0, T, 0.95], [0.36, 0.0, T, 0.95], [0.62, 0.10, S, 0.7], [1.1, 0.02, S, 0]] })),
+    ...V.paths.concat([[[near.x, near.z], [(near.x + home.x) / 2 + 3, (near.z + home.z) / 2 - 2], [home.x, home.z]]]).map((p) => ({ line: cut(p), fade: 2.5, row: [[-1.1, 0.02, S, 0], [-0.62, 0.10, S, 0.6], [-0.30, 0.0, P, 0.9], [0.30, 0.0, P, 0.9], [0.62, 0.10, S, 0.6], [1.1, 0.02, S, 0]] })),
     { line: V.lane.map((p) => [p.x, p.z]), fade: 4, row: [[-4.4, 0.0, S, 0], [-3.1, 0.75, S, 1], [-LANE, 0.06, T, 1], [-1.15, 0.02, D, 1], [-0.7, 0.03, T, 1], [0.7, 0.03, T, 1], [1.15, 0.02, D, 1], [LANE, 0.06, T, 1], [3.1, 0.75, S, 1], [4.4, 0.0, S, 0]] },
   ], ground), ways = new THREE.Mesh(road.geometry, trodden()); ways.name = 'village_ways'; ways.receiveShadow = true; ways.frustumCulled = false; ways.renderOrder = 1; group.add(ways);
   // the wires: two between the poles, one into a house here and there

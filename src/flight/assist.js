@@ -633,7 +633,11 @@ class FixedWingAssist {
       trackCmd = rw.course + Math.asin(clamp(vLatDes / gsp, -0.5, 0.5));
     } else if (dead) trackCmd = track + a.turn;
     else if (a.stage === 'in') {
-      trackCmd = rw.course - (60 * DEG) * (2 / Math.PI) * Math.atan((2 * g.lateral) / R);
+      let off = (60 * DEG) * (2 / Math.PI) * Math.atan((2 * g.lateral) / R);
+      // from the side the 60° leg can come abeam of the gate long before the centreline ('out' and 'in' then took turns all the way):
+      // first straight to a point three turn radii beside the final and as far before the gate
+      if (Math.abs(g.lateral) > 3 * R) off = Math.sign(g.lateral) * Math.max(Math.abs(off), Math.atan2(Math.abs(g.lateral) - 3 * R, g.along - gateMin - 3 * R));
+      trackCmd = rw.course - off;
     } else {
       const side = a.side || (a.side = g.lateral >= 0 ? 1 : -1);
       trackCmd = rw.course + Math.PI + (60 * DEG) * (2 / Math.PI) * Math.atan((g.lateral - side * 2 * R) / R);
