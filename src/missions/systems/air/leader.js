@@ -60,7 +60,7 @@ export function createLeader(id, current) {
           if (T.way.stage === 'join' && gone < 160 && T.port.z > boom.contact.z + 8) T.way.stage = 'pre';      // (from the waiting place straight to it)
         }
       }
-      if (l.waits && gone < 600) { T.note = 'Sıra liderde · Solunda bekle'; T.noteT = 0.5; }
+      if (l.waits && gone < 600) { T.note = state === 'off' ? 'Lider ayrılıyor · Yerinde kal' : 'Sıra liderde · Solunda bekle'; T.noteT = 0.5; }
       sit(T);
     },
   };
