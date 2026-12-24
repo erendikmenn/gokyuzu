@@ -18,6 +18,6 @@ assert.match(fn, /^ {2}if \(!loading \|\|/m, 'the menu keeps its blur, whatever 
 assert.match(fn, /on = noBlur\(quality, lowPower\);\s+root\.toggle\('gk-noblur', on\); root\.toggle\('gk-plain', on && quality\.deviceClass !== 'tablet'\)/, 'the flight asks the rule; the darker panels are for computers only');
 assert.equal(main.match(/^ {2}plainPanels\(\);/gm).length, 3, 'at the start of a flight, when the quality changes, when a tablet saves power');
 const hud = fs.readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-for (const c of ['.gkh-tape', '.gkh-panel:not(.gkh-help-card), html.gk-plain .gkc', '.gkh-help-card', '.gkh-pause']) assert.ok(hud.includes(`html.gk-plain ${c} {`), `${c} is darker without the blur`);
+for (const c of ['.gkh-tape', '.gkh-panel:not(.gkh-help-card), html.gk-plain .gkc', '.gkh-help-card, html.gk-plain.gk-touch .gkh-panel.gkh-help-card', '.gkh-pause']) assert.ok(hud.includes(`html.gk-plain ${c} {`), `${c} is darker without the blur`);
 const at = (c) => hud.indexOf(c); assert.ok(at('html.gk-plain .gkh-pause {') > 0 && !hud.includes('gk-noblur:not'), 'one class for the darker look');
 console.log('PASS plain panels: integrated graphics and tablets on low and medium, nobody else');
