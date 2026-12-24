@@ -90,9 +90,8 @@ const OWN_BESIDE: f64 = 12000.0;
 const OWN_FINAL: f64 = 10000.0;
 /// `HIGH`: too high to come down on the way in.
 const HIGH_FROM: f64 = 200.0;
-const HIGH_NEAR: f64 = 8000.0;
-const HIGH_FAR: f64 = 12000.0;
-const HIGH_ROOM: f64 = 1500.0;
+const HIGH_NEAR: f64 = 7000.0;
+const HIGH_FAR: f64 = 9000.0;
 /// `landingEnds` membership: a landing end, not a backup runway, long enough.
 #[inline]
 pub fn is_landing_end(e: &RunwayEnd, min_length: f64) -> bool {
@@ -838,7 +837,7 @@ impl FwAssist {
             if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 && !(a.own && g.along > OWN_FINAL) { a.stage = Stage::Final; }
             else if g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
         } else if a.stage == Stage::Out {
-            if g.along > join + r + (if a.high { HIGH_ROOM } else { 0.0 }) && (m::abs(g.lateral) > 1.2 * r || !a.high && m::cos(trk_rel) > 0.0) && (!a.high || g.along > HIGH_FAR || too_much(&c, &a, y, &g, r, gsp, gate_min) <= 0.0) { a.stage = Stage::In; a.high = false; }
+            if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || !a.high && m::cos(trk_rel) > 0.0) && (!a.high || g.along > HIGH_FAR || too_much(&c, &a, y, &g, r, gsp, gate_min) <= 0.0) { a.stage = Stage::In; a.high = false; }
         } else if a.stage == Stage::Final {
             let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
                 || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);

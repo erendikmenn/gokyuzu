@@ -70,10 +70,11 @@ const FAR = { from: 16000, full: 21000, aim: 28000 };
 // An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
 // which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
 // of the runway from which it is not yet near enough for the gear and the flaps; final: the last metres of the way in, whose hills are known.
-// Too high to come down on the way in: from `from` m more than fits it flies out beside the final again and uses the height there, between `near` and `far` m
-// before the threshold (there and back as often as it takes: it stays near the field), and turns in `room` m further out than it would have to.
-const HIGH = { from: 200, near: 8000, far: 12000, room: 1500 };
 const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000, final: 10000 };
+// Too high to come down on the way in: from `from` m more than fits it flies out beside the final again and uses the height there, between `near` and `far` m
+// before the threshold, there and back as often as it takes: it stays near the field (the gate is 7 km before it; src/missions/wanted.js leaves 2 km more to the edge
+// of a mission's area).
+const HIGH = { from: 200, near: 7000, far: 9000 };
 
 /**
  * Assisted flight wanted for a flight: the player's setting (settings.assist: on unless the player turned it off; only
@@ -781,7 +782,7 @@ class FixedWingAssist {
       if (Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 1500 && !(a.own && g.along > OWN.final)) a.stage = 'final';
       else if (g.along < gateMin * 0.7 && (Math.abs(g.lateral) > 400 || Math.abs(trkRel) > 50 * DEG)) a.stage = 'out';
     } else if (a.stage === 'out') {
-      if (g.along > join + R + (a.high ? HIGH.room : 0) && (Math.abs(g.lateral) > 1.2 * R || !a.high && Math.cos(trkRel) > 0) && (!a.high || g.along > HIGH.far || this._tooMuch(g, R, gsp, gateMin) <= 0)) { a.stage = 'in'; a.high = false; }
+      if (g.along > join + R && (Math.abs(g.lateral) > 1.2 * R || !a.high && Math.cos(trkRel) > 0) && (!a.high || g.along > HIGH.far || this._tooMuch(g, R, gsp, gateMin) <= 0)) { a.stage = 'in'; a.high = false; }
     } else if (a.stage === 'final') {
       // not stabilised low on the final (far off the centreline / crossing it), or past the threshold in the air: go around
       const unstable = (m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
