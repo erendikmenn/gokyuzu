@@ -12,21 +12,26 @@ export const materials = () => ({
   cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
 });
 /** A ring of tube in the ground plane (an eight-sided raft tube). */
-function torus(w, R, r, y, c, n = 16, m = 8, sz = 1) {
+function torus(w, R, r, y, c, n = 16, m = 8, sz = 1, a0 = 0) {
   for (let i = 0; i < n; i++) {
-    const a = i / n * 6.2832, b = (i + 1) / n * 6.2832, p = [];
+    const a = a0 + i / n * 6.2832, b = a0 + (i + 1) / n * 6.2832, p = [];
     for (const q of [a, b]) for (let j = 0; j < m; j++) { const t = j / m * 6.2832; p.push([Math.cos(q) * (R + r * Math.cos(t)), y + r * Math.sin(t), Math.sin(q) * (R + r * Math.cos(t)) * sz]); }
     for (let j = 0; j < m; j++) { const k = (j + 1) % m; w.poly([p[j], p[k], p[m + k], p[m + j]], c); }
   }
 }
 
-/** A one-man liferaft, 1.9 m long, with its spray shield folded back. The waterline is at y = 0. */
+/** A boat's liferaft for six under its tent, eight-sided, 2.8 m across: the door looks along -z. The waterline is at y = 0. */
 export function raftGeometry() {
-  const w = workshop();
-  torus(w, 0.86, 0.17, 0.13, '#ff6a12', 18, 8, 0.72);
-  const floor = []; for (let i = 0; i < 18; i++) { const a = -i / 18 * 6.2832; floor.push([Math.cos(a) * 0.8, 0.05, Math.sin(a) * 0.58]); } w.poly(floor, '#2b3138');
-  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832; w.box(Math.cos(a) * 0.88, 0.29, Math.sin(a) * 0.63, 0.12, 0.03, 0.05, '#dfe5e2', { m: null }); }
-  w.tube([{ at: [0.62, 0.28, 0], r: [0.16, 0.42], c: '#ffb01c' }, { at: [0.74, 0.44, 0], r: [0.10, 0.36], c: '#ffb01c' }], { seg: 10 });
+  const w = workshop(), N = 8, at = (i, R, y) => { const a = (i + 0.5) / N * 6.2832 - Math.PI / 2; return [Math.cos(a) * R, y, Math.sin(a) * R]; };
+  torus(w, 1.2, 0.2, 0.12, '#ff5a0c', N, 8, 1, 0.5 / N * 6.2832); torus(w, 1.2, 0.17, 0.44, '#1d2126', N, 8, 1, 0.5 / N * 6.2832);
+  const floor = []; for (let i = N; i > 0; i--) floor.push(at(i, 1.15, 0.08)); w.poly(floor, '#2b3138');
+  // the tent: seven sides down to the tube, the eighth one is the door with its flap rolled up; both faces of the cloth
+  const top = [0, 1.42, 0.05], both = (p, c, d) => w.poly(p, c).poly([...p].reverse(), d);
+  for (let i = 0; i < N - 1; i++) both([at(i, 1.24, 0.56), at(i, 0.78, 1.12), at(i + 1, 0.78, 1.12), at(i + 1, 1.24, 0.56)], i % 2 ? '#ff6a10' : '#f75c08', '#b9470c');
+  for (let i = 0; i < N; i++) both([at(i, 0.78, 1.12), top, at(i + 1, 0.78, 1.12)], i % 2 ? '#ff7a1c' : '#ff6a10', '#b9470c');
+  const l = at(N - 1, 0.80, 1.09), r = at(N, 0.80, 1.09); w.box(0, l[1], (l[2] + r[2]) / 2 - 0.03, 0.62, 0.09, 0.09, '#d84f08');
+  for (let i = 1; i < N; i += 2) { const p = at(i, 0.98, 0.90); w.box(p[0], p[1], p[2], 0.07, 0.16, 0.07, '#e9efe9'); }      // (reflecting tape at the corners)
+  w.box(0, 1.47, 0.05, 0.07, 0.1, 0.07, '#f4f6f0');
   return w.build();
 }
 /** Dye marker on the water round the raft: a flat stain. */

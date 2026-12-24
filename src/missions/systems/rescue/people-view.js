@@ -31,11 +31,12 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
+  const SIDE = S.kind === 'sea' ? 1.9 : 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, straps = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, quick: light ? 0 : 0.3, s0: 1.2, s1: light ? 13 : 11, near: 4, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
-    raft = put(mesh(P.raftGeometry()), 0, 0, 0, 0.6);
+    raft = put(mesh(P.raftGeometry()), 0, 0, 0, DOORWAY);
     man = person('swimmer'); group.add(man.at);
     const W = Math.hypot(wind.x, wind.z) || 1; smoke = orange({ x: wind.x / W * 2.6, z: wind.z / W * 2.6 }, 0.2, 44);   // (floating in the lee of the raft: it does not hide him)
   } else if (S.kind === 'peak') {
@@ -136,7 +137,7 @@ export function createPeopleView(o, mats) {
       const m = Math.max(Math.min(5, len * 0.35), st === 'back' ? hk.far : 0), ex = hk.x - ax, ez = hk.z - az, e = Math.hypot(ex, ez); if (e > m) { hk.x = ax + ex / e * m; hk.z = az + ez / e * m; }
     }
     // down beside him, not on his head
-    const side = S.kind === 'sea' ? 1.55 : 0.8, tx = d.x + side, tz = d.z + 0.35, hx = hk.x + (tx - hk.x) * pinned, hz = hk.z + (tz - hk.z) * pinned;
+    const tx = d.x + SIDE, tz = d.z + 0.35, hx = hk.x + (tx - hk.x) * pinned, hz = hk.z + (tz - hk.z) * pinned;
     if (pinned > 0.98) { hk.x = hx; hk.z = hz; hk.vx = hk.vz = 0; }
     const sink = S.kind === 'sea' ? 0.95 * smooth(0.80, 1, len / need) : 0, feet = Math.max(ay - len - 1.0, d.y) - sink, gy = S.kind === 'sea' ? feet : Math.max(feet, env.groundAt(hx, hz));
     const yaw = st === 'work' ? face(d.x - hx, d.z - hz) : 0.35 * Math.sin(t * 0.6) + t * 0.10;
@@ -241,10 +242,10 @@ export function createPeopleView(o, mats) {
           else if ((man.at.visible = near)) {
             if (man.at.parent !== group) group.add(man.at);
             const dx = s.x - site.x, dz = s.z - site.z, sea = S.kind === 'sea', bob = sea ? 0.10 * Math.sin(t * 1.25) + 0.05 * Math.sin(t * 2.1) + 0.05 * wash * Math.sin(t * 9) : 0;
-            if (sea) { raft.position.set(0.25 * wash * Math.sin(t * 1.3), bob, 0.25 * wash * Math.cos(t * 1.1)); raft.rotation.set(0.05 * Math.sin(t * 1.4) + 0.05 * wash * Math.sin(t * 7), 0.6 + 0.12 * Math.sin(t * 0.3), 0.05 * Math.cos(t * 1.1)); }
-            man.at.position.set(sea ? raft.position.x : 0, sea ? bob + 0.02 : ground(0, 0), sea ? raft.position.z : 0); man.at.rotation.y = turn(man.at.rotation.y, face(dx, dz), Math.min(1, dt * 2 + (warm ? 1 : 0)));
+            if (sea) { raft.position.set(0.25 * wash * Math.sin(t * 1.3), bob, 0.25 * wash * Math.cos(t * 1.1)); raft.rotation.set(0.05 * Math.sin(t * 1.4) + 0.05 * wash * Math.sin(t * 7), DOORWAY + 0.12 * Math.sin(t * 0.3), 0.05 * Math.cos(t * 1.1)); }
+            const ry = raft ? raft.rotation.y : 0; man.at.position.set(sea ? raft.position.x - Math.sin(ry) * 1.14 : 0, sea ? bob + 0.40 : ground(0, 0), sea ? raft.position.z - Math.cos(ry) * 1.14 : 0); man.at.rotation.y = sea ? ry : turn(man.at.rotation.y, face(dx, dz), Math.min(1, dt * 2 + (warm ? 1 : 0)));
             const busy = st === 'work' || (wn && wn.len > wn.need * 0.7);
-            man.pose(busy || straps || heli < 24 ? 'sit' : 'sitwave', t);             // (the climber's foot is broken, the other sits on the edge of the raft)
+            man.pose(busy || straps || heli < 24 ? 'sit' : 'sitwave', t);             // (the climber's foot is broken, the other sits in the door of the raft)
           }
         }
       } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
