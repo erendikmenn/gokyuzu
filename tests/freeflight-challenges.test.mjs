@@ -313,6 +313,10 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     g.to(a.x + ux * 4000, p.y, a.z + uz * 4000, 40, 1); say('a wide turn at its start is allowed', e.status === 'run'); g.to(a.x + ux * 6000, p.y, a.z + uz * 6000, 20, 1); say('leaving is not', e.status === 'idle'); }
   { const { g, e } = await begin(-1); for (let t = 0; t < 300; t++) g.frame(1); say('five minutes on this leg: still running', e.status === 'run'); for (let t = 0; t < 120; t++) g.frame(1); say('seven: over', e.status === 'idle'); }
   { const g = await open('sf', 'f16', { touch: true }); await fly(g, 'bridge'); pass(12000); await settle(); const dot = () => g.$('.gkf-tab').classList.contains('badge'); say('a result nobody has opened: a dot on GÖREV', dot()); g.reset(); say('still there after R', dot()); }
+  { const { createChallengesPanel } = await import('../src/ui/challenges-panel.js'), p = createChallengesPanel({ root: document.body }, { touch: true, keyCode: ['Enter'], onToggle() {} }), of = (id, title) => ({ id, board: id, title, ok: true, score: 100, stars: 1, time: 5, rows: [] }), tab = () => p.root.querySelector('.gkf-tab').click();
+    const old = of('a', 'Eski'), young = of('b', 'Yeni'), shown = () => (p.isOpen ? p.view === 'result' ? /Yeni/.test(p.root.textContent) ? 'new' : 'old' : 'list' : 'closed');
+    p.setEntries([]); p.notify(old, () => p.showResult(old)); tab(); say(`GÖREV opens the result nobody has opened (${shown()})`, shown() === 'old'); p.close(); tab(); say(`and then the list (${shown()})`, shown() === 'list'); p.close();
+    p.notify(old, () => p.showResult(old)); p.showResult(young); say('a later one opens by itself', shown() === 'new'); p.close(); tab(); say(`after it GÖREV opens the list, not the old one (${shown()})`, shown() === 'list'); p.close(); p.root.remove(); }
   check('the long leg: slow, wide, left, waited out; the dot of an unread result', !no.length, no.join(' · '));
 }
 {

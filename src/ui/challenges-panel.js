@@ -453,7 +453,7 @@ export function createChallengesPanel(hud, o = {}) {
       tab.classList.toggle('run', !!running);
     },
     /** Result view (opens the panel). x = { newBest, prevBest, best, session, crash, submit, onPlay, onSubmitted } */
-    showResult(r, x = {}) { showResultView(r, x); fresh = !isOpen; setOpen(true); place(); body.scrollTop = 0; flag(); },   // (the list's scroll: the result starts at its top)
+    showResult(r, x = {}) { unseen = null; showResultView(r, x); fresh = !isOpen; setOpen(true); place(); body.scrollTop = 0; flag(); },   // (the list's scroll: the result starts at its top)
     /** Touch: a compact card at the top centre; a tap opens the result (onOpen). */
     notify(r, onOpen, secs = 9) {
       fresh = false;
