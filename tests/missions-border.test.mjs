@@ -45,7 +45,11 @@ check('the turn it asks for stays at home (3 s at most over the corner of a cell
   Object.assign(document, { createElement: () => Object.assign(node(), { dataset: {}, setAttribute() {} }), head: node() }); let first = null; const { createSight } = await import('../src/missions/systems/combat/sight.js'), hud = { element: { prepend(k) { first = k; k.ownerDocument = document; } } };
   const at = (ty) => { const s = createSight(hud); s.box(camera, { x: 0, y: ty, z: -1000 }, 0.5); return +/px, ([\d.]+)px/.exec(first.kids[0].style.transform)[1]; };
   across[0] = thing(true, 455, 60, 370, 36); across.push(thing(true, 440, 104, 400, 50)); const under = [400, 330, 280].map(at), clear = at(100);
-  check('the target box stands whole below the card and the strip of numbers while the target is behind them, and slides out from there', under.every((v) => v >= 154 + 32 && v <= 200) && clear > 240 && clear < 320, `${under}, ${clear}`); }
+  check('the target box stands whole below the card and the strip of numbers while the target is behind them, and slides out from there', under.every((v) => v >= 154 + 32 && v <= 200) && clear > 240 && clear < 320, `${under}, ${clear}`);
+  // the warning steps aside for him who is where it stands, away from the side he is on, and comes back
+  { const s = createSight(hud), classes = new Set(), w = first.kids.at(-1); w.classList.toggle = (c, v) => (v ? classes.add(c) : classes.delete(c)); s.warn('Arkanda, solda: sert dön', 0.2);
+    const go = (tx, ty) => { s.box(camera, { x: tx, y: ty, z: -1000 }, 0.5); return classes.has('aside') ? (classes.has('left') ? 'left' : 'right') : 'middle'; }, way = [go(0, 100), go(-20, -300), go(100, -300), go(0, 100)]; s.box(camera, null, 0);
+    check('the warning stands in the middle, and beside the target that comes to where it stands', way.join() === 'middle,right,left,middle', way.join()); } }
 check('no country is named', way(field.x, field.z, 180, AHEAD, null) === 0);
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

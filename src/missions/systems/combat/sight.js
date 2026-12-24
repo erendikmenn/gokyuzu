@@ -24,7 +24,9 @@ const CSS = `
 .gkb-friend { position: absolute; left: 0; top: 0; display: none; will-change: transform; color: #7dffb0; font: 700 11px var(--gk-sans); text-shadow: 0 0 3px rgba(0, 0, 0, .9); }
 .gkb-friend.on { display: block; } .gkb-friend u { position: absolute; left: -5px; top: -30px; border: 5px solid transparent; border-top: 7px solid currentColor; } .gkb-friend span { position: absolute; bottom: 32px; transform: translateX(-50%); white-space: nowrap; }
 .gkb-warn { position: absolute; left: 50%; bottom: max(calc(126px * var(--ps, 1)), calc(var(--gk-bottom, 0px) + 78px)); transform: translateX(-50%); display: none; padding: 7px 14px 8px; border-radius: 11px; color: #ffb4a0; font-weight: 750; font-size: 14px; white-space: nowrap; text-align: center; }      /* (just above the small chip) */
-.gkb-warn.on { display: block; } .gkb-warn.aside { margin-left: 210px; }
+.gkb-warn.on { display: block; } .gkb-warn.aside { margin-left: 210px; } .gkb-warn.aside.left { margin-left: -210px; }
+/* (with fingers: no further than the buttons (the room beside them: src/ui/touch.js), and to the left only as far as the middle, for the thumb is on the stick) */
+html.gk-touch .gkb-warn.aside { margin: 0; transform: none; left: auto; right: calc(100vw - var(--gkx-mid-x, 50vw) - var(--gkx-mid-w, 400px) / 2 + 4px); } html.gk-touch .gkb-warn.aside.left { right: calc(50vw - 4px); }
 .gkb-warn u { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; text-decoration: none; }
 html.gk-touch .gkb-warn { font-size: 13px; padding: 5px 11px 6px; }
 html.gk-touch.gkx-phone .gkb-warn { bottom: 84px; font-size: 12px; padding: 4px 10px 5px; } html.gk-touch.gkx-phone .gkb-warn u { height: 3px; margin-top: 4px; }
@@ -43,9 +45,14 @@ export function createSight(hud, { touch = false } = {}) {
   const warn = el('div', 'gkb-warn gkq-glass', root);
   warn.setAttribute('role', 'alert');
   const text = el('span', null, warn), fill = el('b', null, el('u', null, warn));
-  let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, some = false, lk = -1, shown = '', lw = -1, low = false, beside = false, pal1 = false, px = -1, py = -1, sx = 0, sy = 0;
+  let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, some = false, lk = -1, shown = '', lw = -1, low = false, beside = 0, pal1 = false, px = -1, py = -1, sx = 0, sy = 0;
   addEventListener('resize', () => { W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; lx = -1; });
-  const off = () => { if (on) { on = false; box.classList.remove('on'); } };
+  /** The warning goes to the side of him who is where it stands: to the right, or to the left if he is right of the middle; a little late back, so that it does not jump. */
+  function stand(dx, y) {
+    const e = beside ? 20 : 0, a = !shown || Math.abs(dx) > 130 + e || y < H * (H < 500 ? 0.58 : 0.66) - e ? 0 : dx > 40 + e * beside ? -1 : 1;
+    if (a !== beside) { beside = a; warn.classList.toggle('aside', a !== 0); warn.classList.toggle('left', a < 0); }
+  }
+  const off = () => { if (on) { on = false; box.classList.remove('on'); } stand(0, 0); };
   /** Where a point of the world is on the screen (sx, sy); false behind the camera. */
   function spot(camera, p) {
     const e = camera.matrixWorldInverse.elements;
@@ -77,7 +84,7 @@ export function createSight(hud, { touch = false } = {}) {
       const q = Math.round(k * 64);
       if (q !== lk) { lk = q; bar.style.transform = `scaleX(${q / 64})`; }
       if (!on) { on = true; box.classList.add('on'); }
-      const a = !!shown && Math.abs(sx - W / 2) < 130 && sy > H * 0.66; if (a !== beside) { beside = a; warn.classList.toggle('aside', a); }      // (he is where the warning stands)
+      stand(sx - W / 2, sy);
     },
     friend(camera, p, name = '') {
       const v = !!camera && !!p && spot(camera, p) && sx > 30 && sx < W - 30 && sy > 60 && sy < H - 20;
