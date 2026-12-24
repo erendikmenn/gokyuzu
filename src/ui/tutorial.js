@@ -258,6 +258,10 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const h = sideStack ? 0 : stack.getBoundingClientRect().height;
     hudRoot.style.setProperty('--gk-bottom', `${top ? 0 : Math.round(h > 1 ? h + 18 * ts : 0)}px`);
     if (top || hudRoot.style.getPropertyValue('--gk-top-stack')) hudRoot.style.setProperty('--gk-top-stack', `${top && h > 1 ? Math.round(h + 8) : 0}px`);
+    if (top) {   // the pilot's view: a warning at the left reaches the middle, and a mission's words go below it (src/ui/missions-hud.js); a narrow tip does not
+      const r = sideStack && stack.getBoundingClientRect();
+      hudRoot.style.setProperty('--gk-side-stack', `${r && r.height > 1 && r.right > innerWidth / 2 - 200 ? Math.round(r.height + 8) : 0}px`);
+    }
   }
   if (hudRoot && typeof ResizeObserver !== 'undefined') new ResizeObserver(syncBottom).observe(stack);
 

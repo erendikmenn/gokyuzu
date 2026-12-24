@@ -98,8 +98,14 @@ html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
 /* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
 html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
-html.gk-touch.gk-mis.gkx-phone .gkt-stack { top: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)) !important; }
-html.gk-touch.gk-mis .gkh-toast { translate: 0 var(--gkm-strip-h, 0px); }
+/* Below the strip, one under the other, each by the height of those above it: the red warnings (--gkm-warn-h), the hint (--gk-top-stack, in the
+   cockpit --gk-side-stack: src/ui/tutorial.js), the landing score (--gk-land-h: src/ui/landing.js), the mission's own words. They lay on each other. */
+html.gk-touch.gk-mis .gkh { --gkm-y1: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)); --gkm-y2: calc(var(--gkm-y1) + var(--gkm-warn-h, 0px));
+  --gkm-y3: calc(var(--gkm-y2) + var(--gk-top-stack, 0px) + var(--gk-side-stack, 0px)); }
+html.gk-touch.gk-mis .gkh .gkh-warn { top: var(--gkm-y1) !important; translate: none; }
+html.gk-touch.gk-mis .gkh .gkt .gkt-stack { top: var(--gkm-y2) !important; }
+html.gk-touch.gk-mis .gkh .gkls-card { top: var(--gkm-y3); }
+html.gk-touch.gk-mis .gkh .gkh-toast { top: calc(var(--gkm-y3) + var(--gk-land-h, 0px)) !important; translate: none; }
 /* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
 html.gk-touch.gk-mis .gkh-fma .nav, html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
 html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { translate: 0 var(--gkm-strip-h, 0px); }
@@ -173,6 +179,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const h = root.classList.contains('on') && touch ? strip.getBoundingClientRect().height + 8 : 0;
       document.documentElement.style.setProperty('--gkm-strip-h', `${Math.round(h)}px`);
     }).observe(strip);
+    const warn = touch && hud.element.querySelector('.gkh-warn');
+    if (warn) new ResizeObserver(() => { const h = warn.offsetHeight; hud.element.style.setProperty('--gkm-warn-h', `${h ? h + 8 : 0}px`); }).observe(warn);
   }
 
   // ---- pointer ----
