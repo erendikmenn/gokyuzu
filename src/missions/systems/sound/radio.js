@@ -115,6 +115,8 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     cur = null; idle = 0; if (voice) voice.talk(null);
     if (more) { it.age = it.waited = 0; it.files = null; it.reply = true; queue.push(it); gap = REPLY * (0.8 + 0.6 * random()); } else gap = cut ? 0.12 : queue.some((q) => q.prio > URGENT && !q.reply) ? SOON : GAP;
   }
+  /** Nobody speaks on, nobody waits; what they had in memory for it goes too. */
+  function hush() { over = true; if (cur) end(true); else if (voice) voice.talk(null); while (queue.length) forget(queue.length - 1); }
   /** Who is next: the answer to what was just said unless something urgent waits, then the more important, then the one waiting longer. */
   function pick() {
     let best = null;
@@ -191,12 +193,12 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
     finish(ok = true, down = false) {
       over = true;
       const told = (cur && cur.item.name === 'over') || queue.some((q) => q.name === 'over');      // (an exercise that was lost has come to its end all the same)
-      if (down || (!ok && !told)) { while (queue.length) forget(queue.length - 1); if (cur) { cur.item.turns.length = cur.item.at; if (cur.heard) voice.cut(); if (voice) voice.talk(null); cur = null; } return; }
+      if (down || (!ok && !told)) { hush(); return; }
       for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; if (LAST.has(q.name) && !q.reply) { q.turns.length = Math.min(q.turns.length, q.name === 'over' ? 2 : 1); q.keep = 9; } else forget(i); }
       if (cur && cur.item.name !== 'over') cur.item.turns.length = cur.item.at;
     },
     /** A new start: nobody speaks, everything may be said again. */
-    reset() { if (cur && cur.heard) voice.cut(); if (voice) voice.talk(null); cur = null; while (queue.length) forget(queue.length - 1); said.clear(); tease = null; gap = 0; idle = 99; over = false; },
+    reset() { hush(); said.clear(); tease = null; gap = 0; idle = 99; over = false; },
     get speaking() { return cur ? cur.who : null; }, get heard() { return !!(cur && cur.heard); }, get waiting() { return queue.length; },
   };
 }
