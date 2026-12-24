@@ -108,10 +108,11 @@ function booth({ here = () => true, recorded = true, seed = 3, sec = 2 } = {}) {
 
 // ---- the missions --------------------------------------------------------------------------------------------------------------------------------
 useRunways(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/tr/runways.json'), 'utf8')));
-{ const talk = [], wrong = [], man = fs.existsSync(path.join(ROOT, 'assets/audio/manifest.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/manifest.json'), 'utf8')) : {}; let most = 0, which = '';
-  for (const m of MISSIONS) { const b = buildMission(m.id), ev = eventsOf(b); if (ev.length) talk.push(m.id); if ((b.tribute || m.tribute) && ev.length) wrong.push(m.id); if (ev.some((e) => !EVENTS[e])) wrong.push(m.id);
+{ const talk = [], wrong = [], own = [], man = fs.existsSync(path.join(ROOT, 'assets/audio/manifest.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/manifest.json'), 'utf8')) : {}; let most = 0, which = '';
+  for (const m of MISSIONS) { const b = buildMission(m.id), ev = eventsOf(b); if (Array.isArray(m.radio) && ev.join() !== m.radio.join()) own.push(m.id); if (ev.length) talk.push(m.id); if ((b.tribute || m.tribute) && ev.length) wrong.push(m.id); if (ev.some((e) => !EVENTS[e])) wrong.push(m.id);
     if (ev.length) { const by = castOf(b), groups = groupsOf(ev, by), kb = TAKES.filter((t) => t.part ? ev.some((e) => /contact|target|drone$/.test(e)) : groups.has(t.group)).reduce((k, t) => k + (man[t.file] ? man[t.file].m4a : 0), 0); if (kb > most) { most = kb; which = m.id; }
       for (const e of ev) { const T = EVENTS[e].turns; if (!['wing-up', 'join'].includes(e) && !(Array.isArray(T) ? ['lider'] : Object.keys(T)).some((who) => turnsOf(e, { ...D, who }, () => 0, by))) wrong.push(`${m.id}: ${e}`); } } }
+  check('a mission\'s own list comes through', !own.length, own.join(' '));
   check('nobody speaks on a commemorative flight', !wrong.length, wrong.join(' ')); check('the eight fights and the alert force have a radio', ['tr-ege-onleme', 'tr-ege-it-dalasi', 'tr-ege-kesif', 'tr-kilitten-kurtul', 'tr-kartal-1e1', 'tr-kartal-2ye2', 'tr-alcak-hedef', 'tr-iha', 'tr-alarm', 'tr-nobet'].filter((x) => !talk.includes(x)).every((x) => /^tr-ege/.test(x)), talk.join(' ')); check('a mission\'s voices stay under 3 MB', most < 3072, `${which} ${Math.round(most)} KB`);
   if (RECORDED) { const gone = TAKES.filter((t) => !man[t.file]); check('every take is there', !gone.length, gone.slice(0, 5).map((t) => t.file).join(' ')); }
   const old = Object.keys(man).filter((f) => f.startsWith('missions/radio/') && !BY.has(f)); check('no take is there that nobody says any more', !old.length, old.slice(0, 5).join(' ')); }
