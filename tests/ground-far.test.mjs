@@ -1,7 +1,7 @@
 // Crowns, field patches and summit snow of the day look (src/world-sf/terrain-material.js SF_GROUND_FAR / SF_SNOW).
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createTerrainMaterial, createTerrainShared, terrainMaterialState, SNOW_LINE, snowRise, SNOW_GAIN, SNOW_LIT } from '../src/world-sf/terrain-material.js';
+import { createTerrainMaterial, createTerrainShared, terrainMaterialState, SNOW_LINE, snowRise, SNOW_GAIN, SNOW_LIT, ROCK } from '../src/world-sf/terrain-material.js';
 
 const tex = new THREE.Texture(), tile = () => ({ uImg: { value: tex }, uImgXform: { value: new THREE.Vector4() }, uTile: { value: new THREE.Vector4(4, 1, 0, 0) }, uMorph: { value: 0 } });
 const shared = createTerrainShared({ depthTex: tex, waveTex: tex, detailTex: tex, rootMinX: 0, rootMinZ: 0, rootSize: 1 });
@@ -31,5 +31,8 @@ assert.ok(at('if (sfSnow > 0.0) outgoingLight *=') < at('#include <opaque_fragme
 { const o = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; make([0.6, -0.8], 0).onBeforeCompile(o); assert.ok(!o.fragmentShader.includes('outgoingLight *=')); }
 { const lit = (c) => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, t = Math.min(1, Math.max(0, (l - SNOW_LIT[0]) / (SNOW_LIT[1] - SNOW_LIT[0]))), k = t * t * (3 - 2 * t); return c.map((v, i) => v * (1 + (SNOW_GAIN[i] - 1) * k)); };
   const sun = lit([0.62, 0.55, 0.46]), shade = [0.075, 0.095, 0.14]; assert.ok(sun[0] <= sun[1] * 1.02 && sun[1] <= sun[2] * 1.04 && sun[1] > 0.85, sun.join()); assert.deepEqual(lit(shade), shade); }
+// steep ground sheds it: nothing below the slope where the shader begins to look, whatever the noise says; mostly bare from 41 degrees on
+{ const f = sh.fragmentShader, stop = Number(/if \(up\.y < ([\d.]+)\)/.exec(f)[1]), from = Number(/\* smoothstep\(([\d.]+), [\d.]+, 1\.0 - up\.y\) \* snow/.exec(f)[1]);
+  assert.ok(Math.abs(1 - stop - from) < 1e-9 && 1 - Math.cos(41 * Math.PI / 180) > (ROCK[0] + ROCK[1]) / 2 && 1 - Math.cos(25 * Math.PI / 180) < from, `${stop} ${from}`); }
 Object.assign(terrainMaterialState, { ground: null, snow: 0 });
 console.log('PASS far ground detail and snow: own programs, off where not asked for');

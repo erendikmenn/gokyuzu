@@ -224,6 +224,8 @@ vec2 sfWaveSlope(vec2 p, float dist, vec2 gx, vec2 gy) {
 const PACIFIC = `    float coastX = vSfWorld.z > -21200.0 ? -11100.0 : -9700.0;
     float ocean = smoothstep(coastX + 500.0, coastX - 900.0, vSfWorld.x);`;
 // replaces <map_fragment>
+/** Between these the rock looks out of the snow: 1 - cos(slope), 32 to 39 degrees. */
+export const ROCK = [0.15, 0.22];
 const FRAG_MAP = /* glsl */`
 {
   vec4 img = texture2D(uImg, vSfUv);
@@ -277,6 +279,15 @@ const FRAG_MAP = /* glsl */`
       if (snow > 0.0) {   // (long low ripples of the wind near by)
         float rip = textureGrad(uDetailTex, vSfWorld.xz * vec2(0.021, 0.055), sfGx * vec2(0.021, 0.055), sfGy * vec2(0.021, 0.055)).g - 0.5;
         land = mix(land, vec3(0.87, 0.92, 0.98) * (1.0 + 0.16 * rip), snow * 0.94); sfSnow = snow;
+        // steep ground sheds it: dark ribs of rock with snow lying in lines on their ledges (from 28 degrees on: the height model has
+        // rounded the cliffs). Where they are says the slope and the noise of the snow, the ledges one more read, only there
+        vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
+        if (up.y < 0.88) {
+          vec2 d = vec2(0.00066, 0.00050), q = vec2(dot(vSfWorld.xz, d), vSfWorld.y * 0.0046), qx = vec2(dot(sfGx, d), -dot(up.xz, sfGx) / up.y * 0.0046), qy = vec2(dot(sfGy, d), -dot(up.xz, sfGy) / up.y * 0.0046);
+          vec3 st = textureGrad(uDetailTex, q, qx, qy).rgb - 0.5;
+          float bare = smoothstep(${ROCK[0]}, ${ROCK[1]}, 1.0 - up.y + sn.y * 0.22 + st.g * 0.14 + rip * 0.16) * smoothstep(0.12, 0.17, 1.0 - up.y) * snow;
+          land = mix(land, vec3(0.105, 0.103, 0.108) * (1.0 + 0.8 * st.b + 0.7 * st.g + 1.3 * rip), bare); sfSnow = snow * (1.0 - bare);
+        }
       }
     }
   }

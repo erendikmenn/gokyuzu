@@ -9,7 +9,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
-import { terrainMaterialState, SNOW_GAIN, SNOW_LIT } from '../terrain-material.js';
+import { terrainMaterialState, SNOW_GAIN, SNOW_LIT, ROCK } from '../terrain-material.js';
 import { GLINT_FAR } from '../sea.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
@@ -132,6 +132,12 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
           If(k.greaterThan(0), () => {
             const o = vec2(0.021, 0.055), rip = objTex(m, 'uDetailTex', world.xz.mul(o), gx.mul(o), gy.mul(o)).g.sub(0.5);
             land.assign(mix(land, vec3(0.87, 0.92, 0.98).mul(rip.mul(0.16).add(1)), k.mul(0.94))); white.assign(k);
+            const up = normalize(normalWorldGeometry).toVar();                                                                       // (the rock of steep ground)
+            If(up.y.lessThan(0.88), () => {
+              const d = vec2(0.00066, 0.00050), at = (g) => vec2(dot(g, d), dot(up.xz, g).negate().div(up.y).mul(0.0046)), st = objTex(m, 'uDetailTex', vec2(dot(world.xz, d), world.y.mul(0.0046)), at(gx), at(gy)).rgb.sub(0.5).toVar();
+              const bare = smoothstep(ROCK[0], ROCK[1], float(1).sub(up.y).add(sn.g.mul(0.22)).add(st.g.mul(0.14)).add(rip.mul(0.16))).mul(smoothstep(0.12, 0.17, float(1).sub(up.y))).mul(k).toVar();
+              land.assign(mix(land, vec3(0.105, 0.103, 0.108).mul(st.b.mul(0.8).add(st.g.mul(0.7)).add(rip.mul(1.3)).add(1)), bare)); white.assign(k.mul(float(1).sub(bare)));
+            });
           });
         });
       });
