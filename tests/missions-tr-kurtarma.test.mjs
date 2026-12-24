@@ -75,6 +75,27 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
   if (faults.length) break;
 }
 
+// ---- what we built is right side out: the card draws one side only, a part wound the wrong way shows its inside
+{
+  const P = await import('../src/missions/systems/rescue/props.js'), { OUTFITS, bodyOf } = await import('../src/missions/systems/rescue/people.js'), { HOIST } = await import('../src/missions/systems/rescue/winch.js');
+  /** Closed parts of a geometry with a volume below nothing, or with neighbours that face opposite ways. */
+  const inside = (g) => {
+    const p = g.getAttribute('position'), ix = g.index ? g.index.array : Array.from({ length: p.count }, (_, i) => i), id = new Map(), up = [], T = [], parts = new Map(), at = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
+    const corner = (i) => { const k = at(i).map((x) => x.toFixed(3)).join(); if (!id.has(k)) { id.set(k, up.length); up.push(up.length); } return id.get(k); }, root = (a) => { while (up[a] !== a) a = up[a]; return a; };
+    for (let i = 0; i < ix.length; i += 3) { const v = [ix[i], ix[i + 1], ix[i + 2]], t = v.map(corner); if (new Set(t).size < 3) continue; T.push([t, v]); up[root(t[1])] = root(t[0]); up[root(t[2])] = root(t[0]); }
+    for (const [t, v] of T) {
+      const r = root(t[0]); let s = parts.get(r); if (!s) parts.set(r, s = { v: 0, E: new Map(), o: at(v[0]) });
+      const [A, B, C] = v.map((i) => at(i).map((x, k) => x - s.o[k])); s.v += A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0]);
+      for (let k = 0; k < 3; k++) { const e = `${t[k]}>${t[(k + 1) % 3]}`; s.E.set(e, (s.E.get(e) || 0) + 1); }
+    }
+    let bad = 0; for (const s of parts.values()) { let wrong = false, open = false; for (const [e, n] of s.E) if (!s.E.has(e.split('>').reverse().join('>'))) { if (n > 1) wrong = true; else open = true; } if (wrong || !open && s.v < -1e-6) bad++; }
+    return bad;
+  };
+  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, f(HOIST)]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)])];
+  const bad = all.filter(([, g]) => inside(g)).map(([n, g]) => `${n}: ${inside(g)}`);
+  check('nothing we built is inside out', !bad.length, bad.join(', ') || `${all.length} shapes`);
+}
+
 // ---- the pictures, without a card: everything they move stays where it should, all the way through a flight
 /** The view of a flight in progress (people and their things), driven beside it. → watch(f, rt, t) and what it saw */
 async function pictures() {
