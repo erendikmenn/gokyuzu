@@ -1319,13 +1319,13 @@ impl HeliAssist {
                 let need = (vz * vz) / (2.0 * m::max2(agl - 1.5, 0.5)); let own = or(raw.throttle, 0.0);
                 let acc = m::max2(m::min2(1.5 * (vz_min - vz) + 0.5, 3.2), m::min2(1.3 * need, 9.0));
                 raw.throttle = clamp(m::max2(own, m.collective) + clamp(0.12 * (acc - self.az), -0.3, 1.2) * dt, own, 1.0);
-                prot = Prot::Sink; self.col_raised = true;
+                prot = Prot::Sink; self.col_raised = true; self.hand = 0.0;
             } else if self.col_raised && !powered {
                 self.col_raised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)
             } else if self.col_raised {
                 let hover = m.afcs.hover_trim.collective;
                 let lev = or(raw.throttle, 0.0);
-                if m::abs(lev - self.last_lever) > 0.02 || lev <= hover { self.col_raised = false; }
+                if self.hand > 0.04 || lev < self.last_lever - 0.02 || lev <= hover { self.col_raised = false; }
                 else if vz > 0.5 { raw.throttle = m::max2(hover, lev - 0.08 * dt); }
             }
             let o = &mut self.out;

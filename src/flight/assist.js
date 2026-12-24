@@ -1211,7 +1211,7 @@ class HeliAssist {
         // the lever comes up until the descent brakes at up to 3.2 m/s² (1.3 g), harder only where the ground is too near for that
         const need = (vz * vz) / (2 * Math.max(agl - 1.5, 0.5)), acc = Math.max(Math.min(1.5 * (vzMin - vz) + 0.5, 3.2), Math.min(1.3 * need, 9)), own = Number(raw.throttle) || 0;
         raw.throttle = clamp(Math.max(own, m.collective) + clamp(0.12 * (acc - this.az), -0.3, 1.2) * dt, own, 1);
-        prot = 'sink'; this.colRaised = true;
+        prot = 'sink'; this.colRaised = true; this.hand = 0;
       } else if (this.colRaised && !powered) {
         this.colRaised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)
       } else if (this.colRaised) {
@@ -1219,7 +1219,7 @@ class HeliAssist {
         // asked for); a lever the player moves himself ends it
         const hover = m.afcs.hoverTrim.collective;
         const lev = Number(raw.throttle) || 0;
-        if (Math.abs(lev - this.lastLever) > 0.02 || lev <= hover) this.colRaised = false;
+        if (this.hand > 0.04 || lev < this.lastLever - 0.02 || lev <= hover) this.colRaised = false;
         else if (vz > 0.5) raw.throttle = Math.max(hover, lev - 0.08 * dt);
       }
       o.pitch = clamp(Number(raw.pitch) || 0, -1, 1); o.roll = clamp(Number(raw.roll) || 0, -1, 1);

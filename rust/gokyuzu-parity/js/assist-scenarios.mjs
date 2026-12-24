@@ -465,6 +465,17 @@ export const HELI_ASSIST = {
     r.inject('engineAll', {});
     r.step(1 / 60, inp);
     if (r.f.assist.colRaised || inp.throttle !== held) throw new Error(`assist-autorotation: power off did not hand the lever back (colRaised ${r.f.assist.colRaised}, lever ${inp.throttle})`);
+    // the same descent, saved; the player raises the lever from there by less than 2 % a frame: it stays where he puts it
+    r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 41, speed: 45 });
+    r.setAssist(true);
+    inp.throttle = r.f.pendingThrottle;
+    r.fly(1, inp);
+    let mine = 0;
+    r.fly(20, inp, (t, f, inp) => {
+      if (!mine && f.assist.colRaised && !f.assist.prot && f.verticalSpeed > 0.5) mine = t;
+      if (!mine) { inp.throttle = Math.max(0.05, f.assist.colRaised ? inp.throttle : 0.05); inp.pitch = t < 4 ? -0.4 : 0; }
+      else if (t < mine + 1.2) inp.throttle = Math.min(1, inp.throttle + 0.006);
+    });
     r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 400, speed: 40 });
     inp.throttle = r.f.pendingThrottle; inp.pitch = 0;
     r.setAssist(true);

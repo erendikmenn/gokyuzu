@@ -817,6 +817,31 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     ok && of > 0.9, `${out.join(' | ')} | flare +12° at 10 m → ${of.toFixed(2)}`);
 }
 
+// 8f. the lever the sink protection raised is the player's again as soon as he moves it: what a held key (X) raises it to stays (at 60 frames a
+//     second and more it was led back down to the hover), a trembling thumb does not keep it up
+{
+  const bad = [];
+  for (const hz of [30, 60, 144]) for (const thumb of [false, true]) {
+    const world = makeWorld('sf', 4), f = model('uh60'), kb = keyboard(), dt = 1 / hz; globalThis.__game = { flight: f };
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 45, speed: 45 }, world); f.setAssist(true); kb.input.setAircraft(f.spec);
+    kb.input.setThrottle(0.05);
+    let from = null, at = 0;
+    for (let i = 0; i < 40 * hz && !(from != null && i * dt > from + 6) && !f.crashed; i++) {
+      const t = i * dt;
+      if (from == null && f.assist.colRaised && f.assist.prot === '' && f.verticalSpeed > 0.5) { from = t; at = kb.input.state.throttle; }
+      if (from != null && !thumb && t < from + 1.2) kb.down('KeyX'); else kb.up('KeyX');
+      if (from == null && t < 4) kb.down('KeyW'); else kb.up('KeyW');
+      kb.input.update(dt);
+      if (from == null) kb.input.state.pitch *= 0.4;
+      if (from != null && thumb) kb.input.state.throttle += (i % 2 ? 1 : -1) * 0.005;
+      f.step(dt, kb.input.state, world);
+    }
+    const hover = f.afcs.hoverTrim.collective, end = kb.input.state.throttle;
+    if (from == null || f.crashed || (thumb ? end > hover + 0.03 : end < 0.95)) bad.push(`${hz} Hz ${thumb ? 'thumb' : 'X'}: raised ${from != null}, lever ${at.toFixed(2)}, 6 s later ${end.toFixed(2)} (hover ${hover.toFixed(2)})`);
+  }
+  check('8f. after the sink protection the collective raised with X stays up at 30, 60 and 144 Hz; a trembling thumb leaves it coming down to the hover', !bad.length, bad.join('; '));
+}
+
 // 8d. both engines fail while the sink protection holds the lever up (colRaised): the lever is the player's again at
 //     once — with the lever still on the raised value (no move that would end it) and sinking, the flag clears and the
 //     lever stays where it is (the `colRaised && !powered` branch; powered, the same frame keeps the flag)
