@@ -730,7 +730,7 @@ export function createRig(gltfScene) {
       sp.visible = on > 0.01;
       sp.material.opacity = on;
     }
-    air?.(!!lt.nav, 0, dt);
+    air?.(!!lt.nav, 0, dt, 0, v.onGround);
     spot.intensity = lt.landing && legT > 0.5 ? 380 : 0;
     spot.visible = spot.intensity > 0;
     if (spot.visible && !spotNight) {

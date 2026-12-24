@@ -2,6 +2,9 @@
 //   the air    from above the moonlit sky, from below the city's lamps (nothing over the sea), at a grazing look the glow of the horizon
 //   its lamps  white floodlights that stand on the aircraft and shine on it (a fin with its flag and number)
 //   its flame  the afterburner on everything that looks aft
+// and on its wheels two more, or the side away from the moon is as black as the runway:
+//   the field  what comes back from the pale pavement around it: the moon's light, that of the runway's lamps and of the apron's masts
+//   its beam   the taxi or landing light ahead of it, back from the pavement onto the nose
 // From behind, where the player sees it most of the time, it stands before the city's lights: there its skin and its lights are stronger (REAR).
 // A term in the fragment shader of the aircraft's own materials, of night pages only (compiled with everything else behind the loading
 // screen). Without these calls no material is touched: the day's programs stay what they are, to the byte.
@@ -20,6 +23,9 @@ export const AIR = {
   city: [0.150, 0.112, 0.074], dark: [0.012, 0.014, 0.018],               // below: built-up ground; sea and open country
   rim: [0.045, 0.049, 0.056], rimCity: [0.045, 0.034, 0.022],
 };
+/** What the pavement of an airfield adds from below to an aircraft that stands on it (concrete gives back a third of its light, open country a sixth), and the light of its own
+ *  beam from there: of a jet's taxi light, the place some `ahead` of the lamp and `below` it, as wide as `wide` (m). In truth that is far more than the moon's; by eye. */
+export const FIELD = { ground: [0.050, 0.047, 0.042], beam: 6, color: [1, 0.95, 0.86], ahead: 7, below: 1.1, wide: 5, taxi: 260 };
 /** Seen from behind: the light on the skin, the horizon's sheen on what is seen at a flat angle (wings), the halo of its lights. Estimates, by eye. */
 export const REAR = { skin: 1, rim: 2.0, halo: 1.7 };
 /** Wheels, legs, missiles, nozzles: no more light from behind than from elsewhere, and hardly any sheen (it fell on their last row of pixels and drew them in white wire). */
@@ -28,8 +34,8 @@ const sky = { value: new THREE.Vector3(...AIR.sky) }, ground = { value: new THRE
 /** From where the sky's light comes: overhead, leant towards the moon (environment.js: azimuth 140, elevation 35 deg.), so that a side falls off. */
 const from = { value: new THREE.Vector3(Math.sin(140 * D2R) * 0.9, 1, -Math.cos(140 * D2R) * 0.9).normalize() };
 /** The paint of a type: paint: how dark a paint the eye still lifts (smaller: a dark one comes up more); grey: how much of its colour the eye loses
- *  (0 … 1); metal: how much less of all this bare metal shows (its place is in the skin's own texture: nozzles, hot parts); edge: the horizon's sheen at a grazing look (a matt hull shows less); rear: the light on the skin from behind. */
-const LOOK = { paint: 0.45, grey: 0, metal: 0, edge: 1, rear: REAR.skin };
+ *  (0 … 1); metal: how much less of all this bare metal shows (its place is in the skin's own texture: nozzles, hot parts); edge: the horizon's sheen at a grazing look (a matt hull shows less); rear: the light on the skin from behind; field: that of the pavement it stands on. */
+const LOOK = { paint: 0.45, grey: 0, metal: 0, edge: 1, rear: REAR.skin, field: 1 };
 // uNightView: light on the skin, sheen added from behind, sheen. Most of what is added goes through the paint: two paints stay two paints.
 // nightN: how much of it all. What stands within arm's reach of the eye is the frame around the pilot (posts, sill, mirrors): the cockpit's own lamps light it, not the
 // city below. Nothing within 1.7 m, all of it from 2.65 m on: no picture from outside comes that near.
@@ -55,6 +61,7 @@ export function nightAir(x, y, z, dt = 0) {
   sky.value.fromArray(AIR.sky); ground.value.fromArray(AIR.dark); rim.value.fromArray(AIR.rim);
   add(sky.value, AIR.haze, c); add(ground.value, AIR.city, c); add(rim.value, AIR.rimCity, c);
 }
+const _at = new THREE.Vector3();
 const add = (v, a, k) => { v.x += a[0] * k; v.y += a[1] * k; v.z += a[2] * k; };
 
 // ------------------------------------------------------------------------------------------------ the shader
@@ -93,6 +100,13 @@ const flame = ({ at, reach = 5 }) => `
     if ( uFlame > 0.0 && lampP.z > ${(at[2] - reach).toFixed(2)} ) {
       vec3 lampL = ${v3(at)} - lampP, ${LAMP_N}; float lampR = dot( lampL, lampL );
       totalEmissiveRadiance += nightC * vec3( 1.0, 0.56, 0.28 ) * ( uFlame * max( 0.65 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.35, 0.0 ) / ( lampR + 0.8 ) * smoothstep( ${(at[2] - reach).toFixed(2)}, ${(at[2] - reach * 0.6).toFixed(2)}, lampP.z ) );
+    }`;
+
+/** Its own beam, back from the pavement: a wide patch of light ahead of the nose wheel. (Not on the frame around the pilot: nightN above.) */
+const back = `
+    if ( uBeam.w > 0.0 ) {
+      vec3 lampL = uBeam.xyz - lampP, ${LAMP_N}; float lampR = dot( lampL, lampL );
+      totalEmissiveRadiance += nightC * ${v3(FIELD.color)} * ( uBeam.w * max( 0.6 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.4, 0.0 ) * clamp( 0.25 * dot( vViewPosition, vViewPosition ) - 0.75, 0.0, 1.0 ) / ( lampR + ${(FIELD.wide ** 2).toFixed(1)} ) );
     }`;
 
 /** A disc of light that is added to the picture: the halo of a small lamp (a bright middle), or `soft`, a dull glow. */
@@ -150,10 +164,11 @@ function plates(list, color) {
  * plates  { on: [[from, to, the skin's normal, width], …], color, node }: strips where the model has none (the right side's, m in the rig's frame or in that of a node that moves)
  * phone   its halos on a phone's small picture, as a factor
  * halos   the sprites of its position lights
- * @returns {(on: boolean, burn: number, dt: number, power: number) => void} its lamps burn or not, how far the afterburner is lit, the engine's speed (0 … 1): every frame
+ * @returns {(on: boolean, burn: number, dt: number, power: number, down: boolean) => void} its lamps burn or not, how far the afterburner is lit, the engine's speed (0 … 1), it stands or rolls on its wheels: every frame
  */
 export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null, plates: panels = null, look: own, phone = 1 }, halos = []) {
   const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, paint = { ...LOOK, ...own }, done = new Set(); let rear = 0;
+  const below = { value: new THREE.Vector3() }, beam = { value: new THREE.Vector4() }, spot = burner && object.getObjectByProperty('isSpotLight', true); let field = -1;
   const gain = still(paint.edge), small = still(Math.min(SMALL, paint.edge)), tint = paintOf(paint);
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
   const look = (renderer, scene, camera) => {
@@ -164,8 +179,8 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
   const glow = panels && plates(panels.on, panels.color); if (glow) (panels.node ? object.getObjectByName(panels.node) : object).add(glow);
   const marks = halos.filter(Boolean).map((s) => [s, s.scale.x * (phone !== 1 && detectDevice().kind === 'phone' ? phone : 1)]);
   const beams = (own) => (own.length || burner ? `
-  if ( ${[own.length && 'uLamp', burner && 'uFlame'].filter(Boolean).join(' + ')} > 0.0 ) {
-    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS;${own.map(flood).join('')}${burner ? flame(burner) : ''}
+  if ( ${[own.length && 'uLamp', burner && 'uFlame', spot && 'uBeam.w'].filter(Boolean).join(' + ')} > 0.0 ) {
+    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS;${own.map(flood).join('')}${burner ? flame(burner) : ''}${spot ? back : ''}
   }
 ` : '');
   object.traverse((o) => {
@@ -174,17 +189,22 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
       if (strips && m.name === strips.name && !done.has(m)) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; }
       if (done.has(m) || !m.isMeshStandardMaterial || m.transparent || leave.test(m.name)) continue; done.add(m);
       const lit = skin.test(m.name); if (lit) m.onBeforeRender = look;
-      const air = { uNightPaint: tint, uNightView: lit ? gain : small };
+      const air = { uNightPaint: tint, uNightView: lit ? gain : small, uNightGround: below };
       const mine = lamps.filter((l) => !l.on || l.on.test(m.name)), text = lit && beams(mine);      // (a fuselage that no lamp reaches does not pay for them)
-      if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), { ...air, uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); else coat(m, airKey(paint), air);
+      if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), { ...air, uLamp: lamp, uFlame: fire, uLampView: view, uBeam: beam }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n' + (spot ? 'uniform vec4 uBeam;\n' : ''), text); else coat(m, airKey(paint), air);
     }
   });
   let t = 0;
-  return (on, burn = 0, dt = 0, power = 0) => {
+  return (on, burn = 0, dt = 0, power = 0, down = false) => {
     lamp.value = on ? 1 : 0; t += dt; if (glow) glow.visible = on;
     fire.value = burn > 0.01 ? (0.35 + 0.65 * burn) * (burner?.power ?? 2) * (1 + 0.05 * Math.sin(t * 61) + 0.04 * Math.sin(t * 97 + 1)) : 0;
     for (const [s, size] of marks) s.scale.setScalar(size * (1 + (REAR.halo - 1) * rear));
     for (const s of hot) { s.visible = burn < 0.05 && rear > 0; s.material.opacity = rear * (0.04 + 0.26 * THREE.MathUtils.smoothstep(power, 0.80, 1)); }
     const p = object.position; nightAir(p.x, p.y, p.z, dt);
+    field = field < 0 ? +down : Math.max(0, Math.min(1, field + (down ? dt : -dt) / 1.5)); below.value.copy(ground.value); add(below.value, FIELD.ground, field * paint.field);
+    if (spot) {
+      const w = field * spot.intensity && FIELD.beam * field * Math.sqrt(spot.intensity / FIELD.taxi); if (w) object.worldToLocal(spot.getWorldPosition(_at));
+      beam.value.set(0, _at.y - FIELD.below, _at.z - FIELD.ahead, w);
+    }
   };
 }

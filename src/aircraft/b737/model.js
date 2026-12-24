@@ -540,7 +540,7 @@ export function createRig(gltfScene) {
       l.s.visible = on;
       if (on) l.s.scale.setScalar(l.size * (0.6 + 0.4 * k));
     }
-    if (dark) { dark.skin(!!L.nav, 0, dt); dark.cabin.visible = st.view !== 'cockpit'; }
+    if (dark) { dark.skin(!!L.nav, 0, dt, 0, v.onGround); dark.cabin.visible = st.view !== 'cockpit'; }
     if (L.landing) {                                        // by day as on the A320neo (not brighter than the sun on the runway), at night a beam that shows the runway
       let top = root; while (top.parent) top = top.parent;
       const night = top.userData.nightK > 0;                // (src/world-sf/environment.js)

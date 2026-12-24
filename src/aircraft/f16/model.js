@@ -537,7 +537,7 @@ export function createRig(gltfScene) {
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = nav ? 3 : 0;
     if (st.night) {      // (the floodlights and the white formation lights have a switch of their own: a signal flashes the position lights alone)
-      st.night(!!L.nav, abv, dt, n1);
+      st.night(!!L.nav, abv, dt, n1, v.onGround);
       for (const s of st.form) s.visible = !!L.nav;
     }
 

@@ -479,7 +479,7 @@ export function createRig(gltfScene) {
     setS('light_landing', !!L.landing && gearDown); setS('light_taxi', !!L.taxi && gearDown);
     spot.intensity = (L.landing && gearDown) ? 410 : (L.taxi && gearDown ? 120 : 0);
     for (const o of formationMeshes) o.material.emissiveIntensity = nav ? dark ? NIGHT_SKIN.glow : 0.27 : 0;
-    dark?.(nav, Math.max(...st.ab), dt, clamp(num((v.engines?.[0] || NO_ENGINE).n1), 0, 1));
+    dark?.(nav, Math.max(...st.ab), dt, clamp(num((v.engines?.[0] || NO_ENGINE).n1), 0, 1), v.onGround);
   }
 
   // cockpit view: the detailed interior (when attached) replaces interior_lite; the pilot figure is never shown inside

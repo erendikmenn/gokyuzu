@@ -621,7 +621,7 @@ export function createRig(gltfScene) {
     let flash = !!(lt.beacon || lt.strobe) && (ph < 0.08 || (ph > 0.22 && ph < 0.3)), below = flash;
     if (dark) {      // (a night page: the red lamps, by turns: ./night.js)
       flash = !!(lt.beacon || lt.strobe) && ph < 0.09; below = !!(lt.beacon || lt.strobe) && ph > FLASH / 2 && ph < FLASH / 2 + 0.09;
-      dark.air(nav, 0, dt); dark.glow(nav, flash, below);
+      dark.air(nav, 0, dt, 0, v.onGround); dark.glow(nav, flash, below);
       if (discMat.tail) discMat.tail.emissive.setRGB(...LAMPS.disc).multiplyScalar(flash ? 1 : 0);
     }
     if (L.beaconTop) L.beaconTop.visible = flash;

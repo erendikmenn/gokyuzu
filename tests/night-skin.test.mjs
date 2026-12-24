@@ -13,7 +13,7 @@ import * as nf5 from '../src/aircraft/nf5/model.js';
 import * as a320neo from '../src/aircraft/a320neo/model.js';
 import * as b737rig from '../src/aircraft/b737/model.js';
 import * as b737night from '../src/aircraft/b737/night.js';
-import { AIR, REAR, SMALL, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
+import { AIR, FIELD, REAR, SMALL, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
@@ -75,6 +75,19 @@ for (const type of Object.keys(TYPES)) {
     const heat = (n1) => { rig.update(.02, flying(true, 0, n1)); return hot[0].material.opacity; }; if (hot.length) { near(heat(.2), .04); near(heat(.65), .04); assert.ok(heat(.9) > .1 && heat(.9) < .2); near(heat(1), .3); }      // (dark at idle, a dull red at full dry power)
     for (let i = 0; i < 10; i++) rig.update(.1, flying(true, 1)); assert.equal(sprites(o), plain, 'not with the afterburner');
     assert.ok(others.length); for (const u of others) { assert.equal(u.x, 1); assert.equal(u.y, 0, 'wheels, missiles, nozzles: nothing more from behind'); assert.ok(u.z <= SMALL); }
+  });
+}
+
+for (const type of Object.keys(TYPES)) {
+  test(`${type}: on its wheels the pavement lights it from below and a jet's own beam its nose; in the air nothing is added`, (t) => {
+    const m = model(type); if (!m) return t.skip('no model'); const { rig } = m, o = rig.object; rig.nightLamps(); o.position.set(4000, 900, -7000); o.rotation.set(.05, 1.1, 0); o.updateMatrixWorld(true);
+    const fly = (onGround, taxi, n = 1) => { for (let i = 0; i < n; i++) rig.update(.1, { ...flying(true), gear: 1, onGround, lights: { nav: true, strobe: false, beacon: false, landing: false, taxi } }); };
+    fly(false, false, 60); const [skin] = coated(o, OF(type)), sh = compiled(skin), plain = compiled(nightCoat(new THREE.MeshStandardMaterial())).uniforms.uNightGround.value, below = sh.uniforms.uNightGround.value, up = () => below.x - plain.x, { look = {} } = TYPES[type].NIGHT_SKIN, full = FIELD.ground[0] * (look.field ?? 1);
+    assert.notEqual(below, plain, 'its own: parked aircraft and the tanker do not change when the player lands'); assert.deepEqual(below.toArray(), plain.toArray(), 'in the air: the air alone');
+    fly(true, false); assert.ok(up() > 0 && up() < full / 5, 'it comes in over a second and a half, no step at touchdown'); fly(true, false, 30); assert.ok(Math.abs(up() - full) < 1e-6);
+    const { uBeam } = sh.uniforms, jet = !!TYPES[type].NIGHT_SKIN.burner; assert.equal(jet, /if \( uBeam\.w > 0\.0 \)/.test(sh.fragmentShader), 'an airliner does not pay for it'); if (jet) assert.equal(uBeam.value.w, 0, 'the lamp is off');
+    fly(true, true, 5); if (jet) { const b = uBeam.value; assert.ok(b.w > FIELD.beam * .5 && b.w < FIELD.beam * 1.2); assert.equal(b.x, 0); assert.ok(b.y < 0 && b.z < -8 && b.z > -20, `ahead of the nose wheel, on the ground: ${b.toArray()}`); }
+    fly(false, true, 40); assert.equal(up(), 0); if (jet) assert.equal(uBeam.value.w, 0, 'the beam of an approach is not on the pavement yet');
   });
 }
 
@@ -140,7 +153,7 @@ test('an airliner: the fuselage does not pay for lamps that do not reach it, eac
 
 test('the city does not shine into the cockpit: posts, sill and mirrors around the pilot stay dark, nothing from outside changes', () => {
   const f = compiled(nightCoat(new THREE.MeshStandardMaterial())).fragmentShader, [, a, b] = f.match(/clamp\( ([\d.]+) \* dot\( vViewPosition, vViewPosition \) - ([\d.]+), 0\.0, 1\.0 \)/), k = (d) => Math.min(1, Math.max(0, a * d * d - b));
-  assert.equal(k(1.7), 0); assert.equal(k(2.65), 1); const at = (x) => f.indexOf(x); assert.ok(at('float nightN') < at('nightR = uNightRim * ( nightG * nightG * uNightView.z * nightN )') && at('( uNightView.x * nightN )') > 0, 'all of it');
+  assert.equal(k(1.7), 0); assert.equal(k(2.65), 1); const o = new THREE.Group(), own = new THREE.MeshStandardMaterial({ name: 'skin' }); o.add(new THREE.Mesh(new THREE.BoxGeometry(), own), new THREE.SpotLight()); nightSkin(o, nf5.NIGHT_SKIN); assert.ok(compiled(own).fragmentShader.split('if ( uBeam.w')[1].includes(`clamp( ${a} * dot( vViewPosition, vViewPosition ) - ${b}, 0.0, 1.0 )`), 'nor does the light of its own beam'); const at = (x) => f.indexOf(x); assert.ok(at('float nightN') < at('nightR = uNightRim * ( nightG * nightG * uNightView.z * nightN )') && at('( uNightView.x * nightN )') > 0, 'all of it');
 });
 
 test('bare metal shows less of the air where its type asks for it: the F-4 has its nozzles in the material of its paint', () => {

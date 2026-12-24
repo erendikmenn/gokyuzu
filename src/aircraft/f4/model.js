@@ -329,7 +329,7 @@ export function createRig(scene) {
     for (const s of steady) s.visible = !!L.nav;
     for (const m of nav) m.emissiveIntensity = L.nav ? 3 : 0;
     if (formation) formation.emissiveIntensity = L.nav ? st.night ? .62 : .13 : 0;
-    if (st.night) { st.night(!!L.nav, Math.max(...st.petal), dt, clamp(e[0]?.n1 ?? 0)); for (const s of st.join) s.visible = !!L.nav; }
+    if (st.night) { st.night(!!L.nav, Math.max(...st.petal), dt, clamp(e[0]?.n1 ?? 0), v.onGround); for (const s of st.join) s.visible = !!L.nav; }
     if (beacon) beacon.visible = !!L.beacon && t % 1.0 < .12;
     const bright = down && !!L.landing, low = down && !!L.taxi;
     beam.intensity = bright ? 800 : low ? 260 : 0;

@@ -424,7 +424,7 @@ export function createAirshowRig(scene, {
     steer(-(v.steer || 0));
     for (const wheel of wheels) wheel(dt, v, down, handle > 0);
     lit(t, v.lights || empty, down > .95);
-    if (dark) dark(!!v.lights?.nav, Math.max(v.engines?.[0]?.afterburner || 0, v.engines?.[1]?.afterburner || 0), dt, clamp(v.engines?.[0]?.n1 || 0));
+    if (dark) dark(!!v.lights?.nav, Math.max(v.engines?.[0]?.afterburner || 0, v.engines?.[1]?.afterburner || 0), dt, clamp(v.engines?.[0]?.n1 || 0), v.onGround);
     glow(v, t, inside, dt);
     if (inside && stick) stick.rotation.set(stickTravel[0] * (v.elevator || 0), 0, -stickTravel[1] * (v.aileron || 0));
     if (inside && lever) lever.rotation.x = .35 - .66 * (v.engines?.[0]?.throttle || 0);

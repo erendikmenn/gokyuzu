@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createRig } from '../src/aircraft/uh60/model.js';
 import { CABIN, FLASH, LAMPS, NIGHT, NIGHT_SKIN, nightCaptions } from '../src/aircraft/uh60/night.js';
 import { nightCockpit } from '../src/aircraft/cockpit-night.js';
-import { REAR } from '../src/aircraft/night-skin.js';
+import { REAR, FIELD } from '../src/aircraft/night-skin.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
 import { readGlb } from '../tools/assets/lib/glb.mjs';
 
@@ -47,6 +47,11 @@ test('at night its skin carries the air and its lamps; lenses, panes and the cab
     assert.ok(at('uNightSky') > 0 && at('uGlow.x + uGlow.y') > at('#include <emissivemap_fragment>')); assert.equal(sh.fragmentShader.split('uniform vec3 uGlow;').length, 2, 'once');
     assert.deepEqual(glow.toArray(), [1, 0, 0]); rig.update(.01, fly({ nav: false, beacon: false, strobe: false })); assert.deepEqual(glow.toArray(), [0, 0, 0], 'out with their switch'); rig.update(.01, fly({ beacon: false, strobe: false }));
   }
+});
+
+test('on its wheels its dark paint takes more of the light from the pavement than a jet does, in the air none', { skip }, () => {
+  const { rig } = model(); rig.nightLamps(); const run = (onGround) => { for (let i = 0; i < 200; i++) rig.update(.01, { ...fly(), onGround }); return sh.uniforms.uNightGround.value.x; }, sh = compiled(materials(rig.object).find((m) => m.name === 'hull'));
+  const air = run(false), down = run(true); assert.ok(NIGHT_SKIN.look.field > 1); assert.ok(Math.abs(down - air - FIELD.ground[0] * NIGHT_SKIN.look.field) < 1e-6, `${air} ${down}`); assert.equal(run(false), air);
 });
 
 test('the red lamps flash by turns (TM 1-1520-237-10, 2.73), each with its own light on the skin', { skip }, () => {

@@ -564,7 +564,7 @@ export function createRig(gltfScene) {
     if (taxiGlow) taxiGlow.visible = taxiOn;
     if (lensMat) lensMat.emissiveIntensity = taxiOn || landOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
-    dark?.(!!L.nav, Math.max(eng[0]?.afterburner ?? 0, eng[1]?.afterburner ?? 0), dt, clamp(eng[0]?.n1 ?? 0, 0, 1));
+    dark?.(!!L.nav, Math.max(eng[0]?.afterburner ?? 0, eng[1]?.afterburner ?? 0), dt, clamp(eng[0]?.n1 ?? 0, 0, 1), v.onGround);
 
     if (hands && st.view === 'cockpit') moveControls(v, ail, ele, rud);
 
