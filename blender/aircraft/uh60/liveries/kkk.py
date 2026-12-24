@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFilter
 SAND, GREEN, BLACK = (160, 110, 73), (54, 64, 48), (39, 41, 45)
 META = {'name': 'Kara Kuvvetleri', 'swatch': ['#364030', '#a06e49']}
 FADED_K = (0.10, 1.10)           # upper surfaces: this much towards grey, this much lighter
-INK = (27, 28, 28, 238)
+INK = (14, 14, 15, 255)
 
 NOSE = [(5.2, 4.4), (1.90, 4.4), (1.92, 2.42), (1.95, 2.38), (2.01, 2.25), (2.28, 2.19), (2.30, 2.15), (2.54, 2.06), (2.58, 1.99), (2.66, 1.90),
         (2.72, 1.60), (2.80, 1.37), (3.00, 1.21), (3.08, 1.08), (3.18, 0.97), (3.32, 0.90), (3.54, 0.86), (3.80, 0.87), (4.10, 0.93), (5.2, 1.00)]
@@ -85,9 +85,9 @@ def _line(S, a0, a1, z, h, s, F):
     f = F.font(F.F_NARROW, S.m(h) * 1.38)
     w = [f.getlength(c) for c in s]
     gap = (s1 - s0 - sum(w)) / max(1, len(s) - 1)
-    x, y = s0, S.px(a0, z)[1]
+    x, y, fat = s0, S.px(a0, z)[1], max(1, round(S.m(h) * 0.024))      # (the strokes a quarter thicker, as on the photographs)
     for c, k in zip(s, w):
-        S.dd.text((x, y), c, font=f, fill=INK, anchor='lm')
+        S.dd.text((x, y), c, font=f, fill=INK, anchor='lm', stroke_width=fat, stroke_fill=INK)
         x += k + gap
 
 

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const _c = new THREE.Color();
-const rgb = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
+const rgb = (hex) => { if (Array.isArray(hex)) return hex; _c.set(hex); return [_c.r, _c.g, _c.b]; };
 
 export function workshop() {
   const pos = [], col = [], ski = [], skw = [], idx = [];

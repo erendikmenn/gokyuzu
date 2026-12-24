@@ -1,24 +1,22 @@
-// The belly tank of the firefighting T-70 and what falls from it (no picture: view.js, fx.js). Numbers:
-//   2,500 l a drop: the forest service's own figure for its T-70 (ogm.gov.tr, tarimorman.gov.tr)
-//   the snorkel's pump: 3,785 l in 40-45 s (Kawak, Lockheed Martin Firehawk) → 2,500 l in about 28 s
-//   the snorkel hangs 3.7-6 m below the tank (12 ft Kawak, 20 ft the first Firehawk): a hover of a few metres
-//   the drop: metered doors keep the coverage even; the makers rate it at 70 kt and 70 ft. Its length here is about 110 m
-//   whatever the speed (the computer opens the doors less when you fly slower), its width grows with the height (estimate)
+// The water in the bucket (bucket.js: how it hangs) and what falls from it (no picture: view.js, fx.js). Numbers:
+//   it tips over and sinks, then it is full in some ten seconds (estimate from films of such buckets at the sea)
+//   the drop: its length here is about 110 m whatever the speed (the crew opens the valve less when you fly slower), its width
+//   grows with the height (estimate)
 import { clamp } from '../../util.js';
 
-export const TANK = { litres: 2500, rate: 3785 / 42.5, spin: 1.5, swath: 110, minT: 2.4, maxT: 6 };
+export const TANK = { litres: 2500, rate: 260, spin: 2.5, swath: 110, minT: 2.4, maxT: 6 };
 
 export function createTank() {
   const k = {
     litres: 0, pump: 0, dropping: 0, rate: 0,
     reset(l) { k.litres = l; k.pump = 0; k.dropping = 0; k.rate = 0; },
     get full() { return k.litres >= TANK.litres - 0.5; },
-    /** wet: the hose is in the water. The pump takes a moment to start. */
+    /** wet: how much of the bucket is under the water (0..1). It floats on its side for a moment before it sinks. */
     fill(dt, wet) {
-      k.pump = clamp(k.pump + (wet && !k.full ? dt : -dt * 2) / TANK.spin, 0, 1);
-      if (wet && k.pump > 0) k.litres = Math.min(TANK.litres, k.litres + TANK.rate * k.pump * dt);
+      k.pump = clamp(k.pump + (wet > 0 && !k.full ? dt : -dt * 2) / TANK.spin, 0, 1);
+      if (wet > 0 && k.pump > 0) k.litres = Math.min(TANK.litres, k.litres + TANK.rate * k.pump * wet * dt);
     },
-    /** Open the doors at ground speed gs: emptied over about swath metres. */
+    /** Open the valve at ground speed gs: emptied over about swath metres. */
     open(gs) {
       if (k.dropping > 0 || k.litres < 50) return 0;
       k.dropping = clamp(TANK.swath / Math.max(1, gs), TANK.minT, TANK.maxT);
