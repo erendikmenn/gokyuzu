@@ -12,7 +12,7 @@ const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'ut
 // the classes are the ones the boxes are made and shown with
 for (const [box, shown, file, made] of [['gka-chip', 'show hint', 'assist-hud.js', "'gka-chip gka-glass'"], ['gka-call', 'on vis', 'assist-hud.js', "'gka-call gka-glass'"], ['gkh-toast', 'show', 'hud.js', "'gkh-toast'"], ['gkt-f1', 'on', 'tutorial.js', "'gkt-f1 gkt-glass'"]]) {
   const css = read(file);
-  check(`${box}: made and shown so in ${file}`, src.includes(`['.${box}', '${shown}']`) && css.includes(made) && shown.split(' ').every((c) => css.includes(`.${box}.${c}`) || css.includes(`.${box}.on.${c}`)));
+  check(`${box}: made and shown so in ${file}`, src.includes(`['.${box}', '${shown}'`) && css.includes(made) && shown.split(' ').every((c) => css.includes(`.${box}.${c}`) || css.includes(`.${box}.on.${c}`)));
 }
 const root = document.createElement('div'); document.body.append(root);
 const box = (cls, text) => { const e = document.createElement('div'); e.className = cls; if (text) e.textContent = text; root.append(e); return e; };
@@ -23,6 +23,12 @@ check('shown as in flight, without waiting for its animation', copies.every((c) 
 check('nothing to read out or to press', copies.every((c) => c.getAttribute('aria-hidden') === 'true' && c.inert === true && c.getAttribute('role') === null));
 check('one without words gets some (letters have shadows too)', copies[1].textContent.trim().length > 0);
 check('the boxes themselves stay as they were', !chip.classList.contains('show') && !call.classList.contains('on') && call.getAttribute('role') === 'status');
+{ // the message box with a sentence as long as the first message's: a wide box of glass is drawn by programs of its own (4K: 80 ms at first sight)
+  const inst = document.createElement('div'), toast = document.createElement('div'); toast.className = 'gkh-toast'; toast.textContent = 'Uç'; inst.append(toast);
+  const away = rehearse(inst), copy = toast.nextElementSibling, tip = (await import('../src/ui/panels.js')).qualityHintText() || '';
+  check('the message box as wide as the longest first message', copy.textContent.length >= `${tip} (P → Ayarlar)`.length && toast.textContent === 'Uç', copy.textContent);
+  away();
+}
 take();
 check('and the copies go away', root.children.length === 2 && root.children[0] === chip && root.children[1] === call);
 check('no box yet: nothing', rehearse(document.createElement('div'))() === undefined);
