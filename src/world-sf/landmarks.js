@@ -446,6 +446,7 @@ const midKey = (side, receive, set) => `${side}|${receive ? 1 : 0}|${set}`;
 function farMergeable(o, bridgeMaterials, pictures = null) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
+  if (/_(cloth|flag)$/.test(o.name)) return false;   // (a mission lowers the flag along its pole: src/missions/systems/show/flag.js)
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
   if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || (!pictures && (n.includes('_glass') || n.includes('warn')))) return false;
   if ((m.envMapIntensity !== 1 && !pictures) || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
