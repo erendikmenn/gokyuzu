@@ -59,10 +59,11 @@ check('no box yet: nothing', rehearse(document.createElement('div'))() === undef
   const { rehearseChart } = await import('../src/ui/page-rehearsal.js'), make = document.createElement.bind(document), was = globalThis.Image, log = [], set = {}, inst = document.createElement('div');
   let photo = null; globalThis.Image = class { set src(v) { photo = v; } decode() { return Promise.resolve(); } };
   document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => new Proxy({}, { get: (t, k) => (...a) => log.push([k, a, { ...set }]), set: (t, k, v) => { set[k] = v; return true; } }); return e; };
-  const there = []; await rehearseChart(inst, async () => { there.push(inst.children.length); });
+  const there = []; let box = null; await rehearseChart(inst, async () => { there.push(inst.children.length); box = inst.children[0]; });
   const draw = log.find(([k]) => k === 'drawImage'), jpeg = Buffer.from(photo.split(',')[1], 'base64'), sof = jpeg.indexOf(Buffer.from([0xff, 0xc0])), size = jpeg.readUInt16BE(sof + 7);
   check('the photo is one with the colours at half the size, as every photo of the map has (it is drawn by a program of its own)', photo.startsWith('data:image/jpeg') && jpeg[sof + 11] === 0x22 && jpeg[sof + 14] === 0x11, jpeg[sof + 11]);
   check('enlarged, at the smoothness of the map', draw && draw[1][3] > size * 4 && draw[2].imageSmoothingQuality === 'high' && read('map.js').includes("c.imageSmoothingQuality = 'high'") && log.some(([k]) => k === 'stroke'));
+  check('in a dark box of a few points with round corners that cuts it off, on top of all', box.children.length === 1 && box.children[0].tagName === 'CANVAS' && ['width:6px', 'height:6px', 'border-radius:2px', 'overflow:hidden', 'z-index:2147483647', 'pointer-events:none', 'background:#0a1729'].every((x) => box.style.cssText.replace(/\s/g, '').includes(x)), box.style.cssText);
   check('on the page for two frames, then gone', there.join() === '1,1' && inst.children.length === 0, there.join());
   document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => null; return e; };
   await rehearseChart(inst, async () => { throw new Error('never'); }); check('no canvas to be had: nothing', inst.children.length === 0);
