@@ -148,7 +148,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
   return {
     mesh,
     get strength() { return k || 0; },
-    /** p: world position of the hub; vel: world velocity; state: { rpm, collective, speed, light: half the puffs, each a little wider (the low and medium settings; a phone has a third as it is) }. Returns the hub's height over the ground. */
+    /** p: world position of the hub; vel: world velocity; state: { rpm, collective, speed, light: half the puffs, each a little wider over land, where nothing else fills the gaps (the low and medium settings; a phone has a third as it is) }. Returns the hub's height over the ground. */
     update(dt, world, p, vel, state) {
       const h0 = height(world, p.x, p.z), up = p.y - h0;
       const want = washStrength(up, state.rpm, state.collective, state.speed, kind === 'water');
@@ -160,7 +160,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
       const K = WASH_KINDS[kind]; U.uTime.value += dt; U.uRing.value = kind === 'water' ? 1 : 0; const few = state.light && !phone; g.instanceCount = Math.round((few ? N / 2 : N) / (K.big || 1) ** 1.5);
       const s = first ? 1 : Math.min(1, dt * 1.5);
       U.uK.value += (k * K.amount - U.uK.value) * (first ? 1 : Math.min(1, dt * 3));
-      U.uCol.value.lerp(col.set(...K.color), s); U.uBig.value += ((K.big || 1) * (few ? 1.25 : 1) - U.uBig.value) * s; U.uShade.value += ((K.shade || 0.1) - U.uShade.value) * s;
+      U.uCol.value.lerp(col.set(...K.color), s); U.uBig.value += ((K.big || 1) * (few && kind !== 'water' ? 1.25 : 1) - U.uBig.value) * s; U.uShade.value += ((K.shade || 0.1) - U.uShade.value) * s;
       mesh.matrixWorld.makeTranslation(p.x, h0, p.z);
       U.uVel.value.copy(vel);
       const d = 9;
