@@ -54,6 +54,21 @@ class Kit:
         o, q = self.w(0, 0, 0), self.w(*d)
         self.face(pts if sum(n[i]*(q[i]-o[i]) for i in range(3)) > 0 else pts[::-1], color, style, uv)
 
+    def slab(self, pts, d, color, size=1., style=PLAIN):
+        """`facing` with the joints of the style level and undistorted on any outline; `size` 2: slabs half as large."""
+        q = [self.w(*p) for p in pts]
+        n = mesh.face_normal(*q[:3])
+        o, e = self.w(0, 0, 0), self.w(*d)
+        if sum(n[i]*(e[i]-o[i]) for i in range(3)) < 0:
+            pts, q, n = pts[::-1], q[::-1], [-c for c in n]
+        m = math.hypot(n[0], n[2])
+        t = (n[2]/m, 0., -n[0]/m) if m > .05 else (1., 0., 0.)                       # level, along the face
+        b = (n[1]*t[2]-n[2]*t[1], n[2]*t[0]-n[0]*t[2], n[0]*t[1]-n[1]*t[0])
+        cell = mesh.CELL[LAYER[style]]
+        dot = lambda c, a: sum(c[i]*a[i] for i in range(3))
+        u0, v0 = min(dot(c, t) for c in q), min(dot(c, b) for c in q)
+        self.face(pts, color, style, [((dot(c, t)-u0)*size/cell['W'], (dot(c, b)-v0)*size/cell['H']) for c in q])
+
     def loft(self, low, high, y0, y1, color, style=PLAIN, top=None, top_style=None, bottom=False):
         """Closed ring of walls between two outlines of equal length; y0 / y1 may be lists per corner."""
         n = len(low)
@@ -568,6 +583,46 @@ def submarine(k, r):
     k.box(-L*.02, -1.2, L*.1, 1.2, 2.6, 8, black, PLAIN, black)
 
 
+def turkish(k, at, H, n, off, plain=False):
+    """The Turkish flag, H high and 1.5 H long, both sides. `at(u, y, o)`: local point u from the hoist, y above the lower edge, o off the
+    cloth. Crescent and star by the proportions of the flag law: outer circle H/2 across at H/2 from the hoist, inner .4 H at .5625 H."""
+    L, red = H*1.5, (.9, .06, .08)
+    for i in range(4):
+        u0, u1 = L*i/4, L*(i+1)/4
+        q = [at(u0, 0, 0), at(u1, 0, 0), at(u1, H, 0), at(u0, H, 0)]
+        k.face(q, red, MEMBRANE)
+        k.face([q[1], q[0], q[3], q[2]], red, MEMBRANE)
+    if plain:
+        return
+    outer = [(H*.5+H*.25*math.cos(a), H*(.5+.25*math.sin(a))) for a in np.linspace(.62, 2*math.pi-.62, n+1)]
+    inner = [(H*.5625+H*.2*math.cos(a), H*(.5+.2*math.sin(a))) for a in np.linspace(.86, 2*math.pi-.86, n+1)]
+    star = [(H*.82+H*rad*math.cos(a), H*(.5+rad*math.sin(a))) for a, rad in ((math.pi+math.pi*i/5, .125 if i % 2 == 0 else .048) for i in range(10))]
+    for s in (-1, 1):
+        put = lambda ring: k.face([at(u, y, s*off) for u, y in (ring if s < 0 else ring[::-1])], WHITE, PLAIN)
+        for i in range(n):
+            put([outer[i], inner[i], inner[i+1], outer[i+1]])
+        for i in range(0, 10, 2):                   # (a point of the star with the corners beside it, then its share of the middle)
+            put([star[(i+1) % 10], star[i], star[i-1]])
+            put([(H*.82, H*.5), star[(i+1) % 10], star[i-1]])
+
+
+def word(text):
+    """Capital letters as strokes, one unit high, for a name on a hull."""
+    A = {'A': [((0, 0), (.3, 1)), ((.3, 1), (.6, 0)), ((.12, .36), (.48, .36))], 'N': [((0, 0), (0, 1)), ((0, 1), (.56, 0)), ((.56, 0), (.56, 1))],
+         'B': [((0, 0), (0, 1)), ((0, 1), (.4, .96)), ((.4, .96), (.44, .56)), ((0, .52), (.44, .52)), ((.44, .52), (.5, .06)), ((0, 0), (.5, .04))],
+         'D': [((0, 0), (0, 1)), ((0, 1), (.36, .94)), ((.36, .94), (.54, .5)), ((.54, .5), (.36, .06)), ((.36, .06), (0, 0))], 'I': [((0, 0), (0, 1))],
+         'R': [((0, 0), (0, 1)), ((0, 1), (.44, .95)), ((.44, .95), (.46, .54)), ((0, .5), (.46, .54)), ((.2, .5), (.52, 0))],
+         'M': [((0, 0), (0, 1)), ((0, 1), (.35, .3)), ((.35, .3), (.7, 1)), ((.7, 1), (.7, 0))]}
+    x, out = 0., []
+    for c in text:
+        out += [((x+a, b), (x+d, e)) for (a, b), (d, e) in A[c]]
+        x += max(q[0] for line in A[c] for q in line)+.3
+    return dict(w=x-.3, strokes=out)
+
+
+WORD = word('BANDIRMA')
+
+
 @kind('steamer', lambda r: [(r.get('h', 12), box(-r['len']/2, -r['wide']/2, r['len']*.46, r['wide']/2)), (24, Point(r['len']*.25, 0).buffer(1.5, 4)), (23, Point(-r['len']*.17, 0).buffer(1.5, 4))])
 def steamer(k, r):
     """Small cargo and passenger steamer of about 1880 with a straight stem: the museum ship Bandırma in Samsun. Black hull on a
@@ -578,13 +633,13 @@ def steamer(k, r):
     ring = [(L*u, -B*v) for u, v in half] + [(L*.5, 0)] + [(L*u, B*v) for u, v in half[::-1]]
     low = [(u if u < L*.4 else u-(.4 if u < L*.5 else .6), v*.72) for u, v in ring]
     if k.near:
-        low[0], low[-1] = (-L*.42, low[0][1]*.5), (-L*.42, low[-1][1]*.5)                         # the counter stern hangs over
+        low[0], low[-1] = (-L*.44, low[0][1]*.8), (-L*.44, low[-1][1]*.8)                         # the counter stern hangs over
     sheer = [deck + (2.*((u/L-.1)/.4)**2 if u > L*.1 else .9*((u/L-.1)/.6)**2) for u, _ in ring]
     mid = [(a+(c-a)*.3, b+(d-b)*.3) for (a, b), (c, d) in zip(low, ring)]
     k.loft(low, mid, .06, 1.1, boot)
-    k.loft(mid, ring, 1.1, sheer, black, top=wood, top_style=CONCRETE)
+    k.loft(mid, ring, 1.1, sheer, black, top=wood, top_style=PLAIN)
     bow = [(u, v) for u, v in ring if u > L*.19]
-    k.loft(bow, bow, [h-.05 for (u, _), h in zip(ring, sheer) if u > L*.19], [h+1.3 for (u, _), h in zip(ring, sheer) if u > L*.19], WHITE, top=wood, top_style=CONCRETE)
+    k.loft(bow, bow, [h-.05 for (u, _), h in zip(ring, sheer) if u > L*.19], [h+1.3 for (u, _), h in zip(ring, sheer) if u > L*.19], WHITE, top=wood, top_style=PLAIN)
     k.box(-L*.3, -B*.4, L*.02, B*.4, deck, deck+1.5, WHITE, PLAIN, WHITE)                         # engine casing
     k.box(-L*.01, -B*.36, L*.15, B*.36, deck, deck+4.6, WHITE, PLAIN, WHITE)                      # bridge house
     k.box(0, -B*.42, L*.13, B*.42, deck+4.6, deck+7.1, WHITE, PLAIN, WHITE)
@@ -613,17 +668,26 @@ def steamer(k, r):
         boat = [(-L*.14, s*B*.33), (-L*.12, s*B*.33-.8), (-L*.05, s*B*.33-.8), (-L*.03, s*B*.33), (-L*.05, s*B*.33+.8), (-L*.12, s*B*.33+.8)]
         k.loft([(u*.6-L*.085*.4, s*B*.33+(v-s*B*.33)*.4) for u, v in boat], boat, deck+2.3, deck+3.3, WHITE, top=wood)
     k.box(L*.13+.02, -B*.36, L*.13+.08, B*.36, deck+5.5, deck+6.4, (.16, .2, .24), PLAIN)
+    i = 5                                                                                         # her name on both bows
+    for s in (-1, 1):
+        a, b = (i, i+1) if s < 0 else (len(ring)-1-i, len(ring)-2-i)
+        P, Q = ((*ring[a], sheer[a]), (*ring[b], sheer[b]))
+        R, T = ((*mid[a], 1.1), (*mid[b], 1.1))
+        across, up = math.dist(P, Q), (math.dist(P, R)+math.dist(Q, T))/2
+        lay = lambda x, y: tuple((P[c]*(1-x)+Q[c]*x)*(1-y) + (R[c]*(1-x)+T[c]*x)*y + (.13*s if c == 1 else 0) for c in range(3))
+        x0 = (across-WORD['w']*.62)/2
+        for line in WORD['strokes']:
+            (xa, ya), (xb, yb) = line
+            if s < 0:                                                                             # (from the bow to the stern on this side)
+                xa, xb = WORD['w']-xa, WORD['w']-xb
+            dx, dy = xb-xa, yb-ya
+            m = math.hypot(dx, dy)
+            nx, ny = -dy/m*.075, dx/m*.075
+            c = [(xa+nx, ya+ny), (xb+nx, yb+ny), (xb-nx, yb-ny), (xa-nx, ya-ny)]
+            k.facing([lay((x0+x*.62)/across, (1.4-y*.62)/up) for x, y in c], (0, s, 0), WHITE, PLAIN)
     f = -L*.49                                                                                    # the ensign at the stern
     k.beam((f, 0, deck+.8), (f-.8, 0, deck+4.6), .1, WHITE)
-    for q in ([(f-.8, 0, deck+4.5), (f-3.1, .3, deck+4.3), (f-3., .3, deck+2.8), (f-.6, 0, deck+3)],):
-        k.face(q, (.9, .06, .08), MEMBRANE)
-        k.face(q[::-1], (.9, .06, .08), MEMBRANE)
-    for s in (-.05, .05):
-        moon, inner = ([(f-1.55-e+rad*math.cos(a), .12+s, deck+3.72+rad*math.sin(a)) for a in np.linspace(0, 2*math.pi, 9)[:-1]] for rad, e in ((.42, 0), (.33, .13)))
-        for disc, c, lift in ((moon, WHITE, 1), (inner, (.9, .06, .08), 1.4)):
-            for i in range(1, 7):
-                k.facing([(u, v+s*lift, y) for u, v, y in (disc[0], disc[i], disc[i+1])], (0, s, 0), c, MEMBRANE)
-        k.facing([(f-2.15, .2+s*2, deck+3.88), (f-2.15, .2+s*2, deck+3.52), (f-2.5, .2+s*2, deck+3.7)], (0, s, 0), WHITE, MEMBRANE)
+    turkish(k, lambda u, y, o: (f-.7-(1.5-y)*-.13-u, .13*u+o, deck+2.95+y-.08*u), 1.5, 8, .05)
 
 
 @kind('sail', lambda r: [(r.get('h', 24), box(-r['len']/2, -r['wide']/2, r['len']/2, r['wide']/2))])
@@ -701,30 +765,10 @@ Kit.cap_v = cap_v
 def flag(k, r):
     h = r['h']
     k.drum(0, 0, r.get('r', .5), r.get('r', .5)/2, 0, h, WHITE, 6 if k.near else 4)
-    L, H = h*.3, h*.2
-    for i in range(4):                              # a slow wave, both sides
-        u0, u1 = .3+L*i/4, .3+L*(i+1)/4
-        v0, v1 = math.sin(i*1.4)*L*.05, math.sin((i+1)*1.4)*L*.05
-        q = [(u0, v0, h-H), (u1, v1, h-H), (u1, v1, h-.3), (u0, v0, h-.3)]
-        k.face(q, (.9, .06, .08), MEMBRANE)
-        k.face([q[1], q[0], q[3], q[2]], (.9, .06, .08), MEMBRANE)
-    if not k.near or r.get('plain'):
-        return
-    # crescent and star by the proportions of the flag law: outer circle H/2 across at H/2 from the hoist, inner .4 H at .5625 H
-    wave = lambda u: float(np.interp(u, [L*i/4 for i in range(5)], [math.sin(i*1.4)*L*.05 for i in range(5)]))
-    at = lambda u, y, s: (.3+u, wave(u)+s*.12, h-.3-(H-.3)/2+y)
-    f = H-.3
-    outer = [(f*.5+f*.25*math.cos(a), f*.25*math.sin(a)) for a in np.linspace(.62, 2*math.pi-.62, 13)]
-    inner = [(f*.5625+f*.2*math.cos(a), f*.2*math.sin(a)) for a in np.linspace(.86, 2*math.pi-.86, 13)]
-    star = [(f*.82+f*rad*math.cos(a), f*rad*math.sin(a)) for a, rad in
-            ((math.pi+math.pi*i/5, .125 if i % 2 == 0 else .048) for i in range(10))]
-    for s in (-1, 1):
-        turn = (lambda q: q) if s < 0 else (lambda q: q[::-1])
-        for i in range(12):
-            q = turn([at(*outer[i], s), at(*inner[i], s), at(*inner[i+1], s), at(*outer[i+1], s)])
-            k.face(q, WHITE, PLAIN)
-        for i in range(10):
-            k.face(turn([at(f*.82, 0, s), at(*star[(i+1) % 10], s), at(*star[i], s)]), WHITE, PLAIN)
+    H = h*.2 - .3
+    L = H*1.5                                       # 1 : 1.5, the flag law
+    wave = lambda u: float(np.interp(u, [L*i/4 for i in range(5)], [math.sin(i*1.4)*L*.05 for i in range(5)]))                # a slow wave
+    turkish(k, lambda u, y, o: (.3+u, wave(u)+o, h-.3-H+y), H, 12 if k.near else 5, .12 if k.near else .3, r.get('plain'))
 
 
 # ------------------------------------------------------------------------------------------------------- roads in the air
