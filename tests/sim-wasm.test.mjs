@@ -427,6 +427,11 @@ const HSCEN = [
       1400: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { if (i < 120) inp.throttle = i / 400; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; },
     expect: (ev) => ['obstacle', 'water'].every((t) => ev.some((e) => e[0] === 'assist' && e[1].type === t)), expectWhat: "assist 'obstacle' and 'water'" },
+  // … on a gentle slope: down, the wheel brakes held, and up again with the lever
+  { name: 'assist down on a slope', secs: 75, start: () => ({ x: 0, z: 0, heading: 0.6, altitude: 72, speed: 0 }), calm: true,
+    world: { ...world, runways: null, isWater: () => false, getGroundHeight: (x) => 60 + 0.12 * x },
+    cmds: { 2: (m) => !!m.setAssist(true), 60: 'autopilot', 120: (m) => m.assist.requestApproach() }, pilot: (i, inp) => { inp.pitch = 0; inp.yaw = 0; inp.roll = 0; if (i > 3300) inp.throttle = Math.min(1, inp.throttle + 0.35 / 60); },
+    expect: (ev) => ev.some((e) => e[0] === 'assist' && e[1].type === 'landed') && ev.some((e) => e[0] === 'assist' && e[1].type === 'takeoffPower'), expectWhat: "assist 'landed', then the lift-off" },
   // "İnişe geç" over a hillside: held up there, moved to its flat top it lands
   { name: 'assist hillside', secs: 75, start: () => ({ x: 0, z: 0, heading: 0, altitude: 85, speed: 0 }), calm: true,
     world: { ...world, runways: null, isWater: () => false, getGroundHeight: (x) => 60 + 0.3 * Math.min(x, 40) },

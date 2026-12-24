@@ -545,6 +545,11 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Helicopter "İnişe geç" over a steep hillside: holds the hover and says so', steep.every((r) => !r.f.crashed && !r.f.onGround && r.stage === 'blocked' && r.low > 6 && r.said.includes('obstacle')), steep.map((r) => r.say).join('; '));
   const gentle = [0, 1, 2, 3].map((k) => land(hill(0.15), { yaw: k * Math.PI / 2 })), top = land(hill(0.3, 40), { move: true });
   check('… lands on a gentle one, and on the flat top it is moved to', [...gentle, top].every((r) => r.f.onGround && !r.f.crashed) && top.said.includes('obstacle'), [...gentle, top].map((r) => r.say).join('; '));
+  // down there it stands: the wheel brakes are held (30 of 90 rolled away and over within 40 s); the lever up lets them go
+  const stays = [0, 1, 2, 3].map((k) => { const world = hill(0.15), { f } = land(world, { yaw: k * Math.PI / 2 }), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, x = f.position.x, z = f.position.z;
+    const run = (secs, lever) => { for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (lever) st.throttle = Math.min(1, st.throttle + 0.35 / 30); f.step(1 / 30, st, world); if (lever && !f.onGround && f.agl > 3) break; } };
+    run(40); const slid = Math.hypot(f.position.x - x, f.position.z - z), held = f.brakes; run(20, true); return { ok: !f.crashed && slid < 12 && held === 1 && f.agl > 3 && !f.brakes, say: `${slid.toFixed(1)} m, brakes ${held}, then ${f.crashed ? f.crashReason : `${f.agl.toFixed(1)} m up`}` }; });
+  check('… and stands there, the wheel brakes held, until the lever comes up', stays.every((r) => r.ok), stays.map((r) => r.say).join('; '));
   const lever = land(hill(0.26), { how: 'lever' });
   check('… who lets the lever down on it is not held up', lever.low < 2 && !lever.said.includes('obstacle'), lever.say);
 }

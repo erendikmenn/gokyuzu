@@ -1196,7 +1196,7 @@ class HeliAssist {
 
   reset() {
     this.phase = 'ground'; this.cue = ''; this.prot = ''; this.protT = 0;
-    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false; this.az = 0; this.vz0 = NaN; this.hand = 0; this.agl0 = NaN; this.rise = 0;
+    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.park = false; this.colRaised = false; this.az = 0; this.vz0 = NaN; this.hand = 0; this.agl0 = NaN; this.rise = 0;
   }
 
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
@@ -1248,7 +1248,7 @@ class HeliAssist {
     this.hand = ap.on && !ground ? 0 : moveToward((d * this.hand < 0 ? 0 : this.hand) + d, 0, 0.05 * dt);
     if (ground) {
       this.airT = 0;
-      if (this.app && !ap.on) { this.app = null; this._emit('landed', { runway: '' }); }
+      if (this.app && !ap.on) { this.app = null; this.park = true; this._emit('landed', { runway: '' }); }   // (park: the wheel brakes are held from here to the lift-off; on a slope it rolled away downhill)
       if (!powered) this.phase = 'ground';   // (no engine: no word of a lift-off)
       else if (ap.on) {
         // the hold has just set it down and is still on. The lever it moves is no lift-off (it was taken for one, and pushed up against the
@@ -1268,9 +1268,11 @@ class HeliAssist {
         if (this.hand < -0.04) this.phase = 'ground';            // the player lowered it: cancelled
         else if (lever < target) raw.throttle = Math.min(target, lever + 0.3 * dt);
         if (this.liftT > 20) this.phase = 'ground';
+        this.park = false;
       }
     } else {
       this.airT += dt;
+      if (this.airT > 0.5) this.park = false;   // (a wheel that jumps is no lift-off)
       if (this.phase === 'lift' || this.phase === 'ground') {
         if (this.phase === 'lift') {
           const target = m.afcs.hoverTrim.collective + 0.07;
@@ -1378,6 +1380,7 @@ class HeliAssist {
       if (lon && m.agl < 25 && th < -3 && Math.hypot(m.velocity.x, m.velocity.z) > 12) { o.pitch = Math.max(o.pitch, clamp(0.05 * (-3 - th), 0, 0.5)); prot = prot || 'terrain'; }
       res = o;
     }
+    if (ground && this.park) { o.pitch = Number(raw.pitch) || 0; o.roll = Number(raw.roll) || 0; o.yaw = Number(raw.yaw) || 0; o.brake = 1; o.throttle = raw.throttle; res = o; }
     if (prot) { this.prot = prot; this.protT = 1; } else if ((this.protT -= dt) <= 0) this.prot = '';
     this.lastLever = clamp(Number.isFinite(raw.throttle) ? raw.throttle : 0, 0, 1);
     return res;
