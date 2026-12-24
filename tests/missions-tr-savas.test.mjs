@@ -229,6 +229,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       }
       check('a frame before the first reset breaks nothing and shows nothing', !failed.length, failed.join(' · '));
     }
+    {   // the way home: a gate ahead, one more for who flew past it, the base; it always ends, and begins anew
+      const m = buildMission('tr-ege-it-dalasi'), h = m.combat.home, A = m.combat.area, fly = (side, stop = 0) => {
+        const p = { pos: new Vector3(A.x - 15000, 5000, A.z) }, D = Math.hypot(h.x - p.pos.x, h.z - p.pos.z), ux = (h.x - p.pos.x) / D, uz = (h.z - p.pos.z) / D, o = fly.o, s = { t: 500, x: p.pos.x, y: 5000, z: p.pos.z }, seen = new Set();
+        env.sys.air.player = p; o.start(); void o.gates; const first = Math.hypot(o.gate.x - s.x, o.gate.z - s.z), aim0 = o.target === o.gate;
+        for (let i = 0; i < 1200 * 20 && o.status === 'active'; i++) { s.t += 0.05; const k = stop && (s.x - p.pos.x) * ux + (s.z - p.pos.z) * uz > stop ? 0 : 1; if (i === 200) { s.x -= uz * side; s.z += ux * side; } s.x += ux * 205 * 0.05 * k; s.z += uz * 205 * 0.05 * k; seen.add(o.target === h ? 'üs' : `kapı ${Math.round(Math.hypot(o.gate.x - h.x, o.gate.z - h.z) / 1000)}`); o.update(s); }
+        return { first, aim0, t: s.t - 500, ok: o.status === 'done', seen: [...seen] };
+      }, env = { score: m.score, sys: { air: {}, combat: { home: h } } }; fly.o = createObjective(m.objectives.at(-1), env, TYPES);
+      const on = fly(0), by = fly(1500), slow = fly(1500, 30000), again = fly(0);
+      check('the way home: through the gate, or past it to one more and over the base, or in its own time; it never fails', on.ok && on.t < 60 && on.first < 8500 && by.ok && by.seen.length === 3 && by.seen[2] === 'üs' && slow.ok && slow.t < 895 && again.ok && again.aim0 && again.t === on.t, JSON.stringify([on, by, slow, again]));
+    }
     {   // a salvo of flares gives two seconds and breaks nothing
       const c = (id, z) => ({ id, alive: true, pos: new Vector3(0, 3000, z), vel: new Vector3(0, 0, -200), quat: new Quaternion() }), e = createEncounter();
       const me = e.add({ id: 'player', side: 'tr', craft: c('a', 0), player: true }), he = e.add({ id: 'r', side: 'gr', craft: c('b', 900) });

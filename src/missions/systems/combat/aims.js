@@ -91,10 +91,12 @@ class Repel extends Aim {
 }
 /** The way home. A gate stands ahead of the player when the area is empty; who flies past it finds one more, before the base, and
  *  who would rather land leaves them alone. The mission is done either way. */
-const AHEAD = 8000, LAST = 15000, PAST = 2500, THROUGH = 650;     // m: the first gate, the second from the base, so far behind him the first is given up, near enough to its middle (e)
+// m: the first gate, the second from the base, so far behind him the first is given up, near enough to its middle; over the base,
+// gone again · s for the way (repel.js WAY, a little less) (e)
+const AHEAD = 8000, LAST = 15000, PAST = 2500, THROUGH = 650, OVER = 5000, GONE = 14000, LATE = 890;
 class Home extends Objective {
   constructor(def, env) { super(def, env); this.gate = { x: 0, y: 0, z: 0, r: 350, nx: 0, nz: 1 }; this.list = [this.gate]; this.target = this.gate; this.a0 = 0; this.placed = 0; this.index = 0; this.near = false; }
-  start() { super.start(); this.placed = 0; this.near = false; this.a0 = 0; this.target = this.gate; }
+  start() { super.start(); this.placed = 0; this.near = this.been = false; this.from = -1; this.a0 = 0; this.target = this.gate; }
   /** (the runtime asks when this step begins: the gate is put where he is then) */
   get gates() { if (!this.placed) this.place(); return this.list; }
   orient() {}
@@ -108,6 +110,9 @@ class Home extends Objective {
     const g = this.gate, y = this.env.sys.combat, h = y.home, along = (s.x - g.x) * g.nx + (s.z - g.z) * g.nz, off = Math.hypot(s.x - g.x, s.y - g.y, s.z - g.z);
     if (off < THROUGH && along > -60) { if (y.radio) y.radio('home', { who: 'lider' }); this.done(0); return; }
     const d = Math.hypot(h.x - s.x, h.z - s.z);
+    // the fight is won: who has been over the base and flies on, or takes his time, is not told that he has lost it
+    if (this.from < 0) this.from = s.t; if (d < OVER) this.been = true;
+    if ((this.been && d > GONE) || s.t - this.from > LATE) { this.done(0); return; }
     if (!this.near && d < 16000 && s.y < 2500) { this.near = true; if (y.radio) y.radio('cleared'); }
     if (this.target !== g) return;
     if (along > PAST) { if (this.placed < 2 && d > LAST + 8000) { this.place(); this.message = 'Kapıyı geçtin: üsse devam, yolda bir kapı daha var'; } else this.target = h; }      // (nothing left but the runway)
