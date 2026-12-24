@@ -1136,7 +1136,7 @@ impl HelicopterModel {
     /// Supporting surface under (x, z) for a point at height y: terrain/water, or an obstacle roof the point is on or above.
     pub(crate) fn surface_at(&mut self, w: W, x: f64, z: f64, y: f64) -> f64 {
         let mut h = ground_at(w, x, z);
-        self.surf_kind = if is_water(w, x, z) && h <= 0.5 { SurfKind::Water } else { SurfKind::Ground };
+        self.surf_kind = if is_water(w, x, z) { SurfKind::Water } else { SurfKind::Ground };
         if let Some(o) = obstacle_height(w, x, z) {
             if is_finite(o) && o > h && y >= o - 1.2 { h = o; self.surf_kind = SurfKind::Obstacle; }
         }
