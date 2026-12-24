@@ -243,6 +243,7 @@ const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'ut
     && /warm\?\.\(up\.rig\.object\)\)\.then\(\(\) => firstDraw && picturesUp\(up\)\)\.then\(\(\) => firstDraw\?\.draw\(up\.rig\.object, /.test(main));
 }
 check('the game says when it is about to draw: right before it does, where an error of the frame is caught', /\n {6}firstDraw\?\.beforeFrame\(\);[^\n]*\n {6}renderer\.render\(scene, camera\);\n {6}gpu\.renderOk\(\);\n {4}\} catch/.test(main) && main.split('beforeFrame').length === 2);
+check('a measurement can ask the game what was drawn unseen', /Object\.assign\(state, \{ [^}]*\bfirstDraw\b[^}]*\}\);/.test(main));
 check('such a frame is not taken for the time of the scene', /mode === 'flight' && !firstDraw\?\.waits\) card\.begin\(\);/.test(main) && /pacer\.drawn\(ts, mode, t0 - state\.readyAt > 8000 && !firstDraw\?\.busy, /.test(main) && /cpu > 50 \|\| firstDraw\?\.busy\) fpsHitch = true/.test(main));
 const files = (dir) => fs.readdirSync(new URL(dir, import.meta.url), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}${e.name}/`) : e.name.endsWith('.js') ? [dir + e.name] : []));
 const keeps = files('../src/').filter((f) => /\.autoClear\b\s*=(?!=)|\bautoClear: false/.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8'))); check('and nobody turns the clearing off (but the node path)', keeps.join() === '../src/world-sf/node/shadows.js', keeps.join());
