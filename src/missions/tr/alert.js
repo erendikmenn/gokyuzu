@@ -81,7 +81,7 @@ export const MISSIONS = [
           { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Öne geç, Çorlu\'ya götür' },
           { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Alçaktan pistin üstünden geç' },
         ],
-        limit: 480, score: { base: 1000, par: 330 + Math.round((p.dist - 33000) / 125 + p.off - 24), perSec: 2 }, stars: [1000, 1900, 2350],
+        limit: 480, score: { base: 1000, par: 330 + Math.round((p.dist - 33000) / 125 + p.off - 24), perSec: 2 }, stars: [1000, 1900, 2330],
       };
     },
     daily: (r) => ({ off: Math.round(10 + r() * 30), gap: 2600 + Math.round(r() * 1000), side: Math.round(-1500 + r() * 3000), dist: 33000 + Math.round(r() * 2500) }),
