@@ -82,7 +82,8 @@ export function createDuel(ctx) {
   }
   function key(e) {
     if(e.code==='Space' && e.type==='keyup')held=false;
-    if(phase==='loading'||obscured()||e.metaKey||e.ctrlKey||e.altKey) return;
+    // (Ctrl only over the cards: in the round a Mac's player holds it to throttle back, src/flight/input.js)
+    if(phase==='loading'||obscured()||e.metaKey||e.altKey||e.ctrlKey&&phase!=='run'&&phase!=='countdown') return;
     if(phase==='brief' || phase==='result'){
       if(e.code==='Tab') {
         e.preventDefault();e.stopImmediatePropagation();

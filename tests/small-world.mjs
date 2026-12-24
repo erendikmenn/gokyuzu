@@ -24,17 +24,18 @@ export async function seconds(s) {
 globalThis.DecompressionStream = class { constructor(kind) { const parts = []; return new TransformStream({ transform: (c) => { parts.push(c); }, flush: (o) => o.enqueue(new Uint8Array((kind === 'gzip' ? gunzipSync : inflateSync)(Buffer.concat(parts)))) }); } };
 
 globalThis.location ??= { search: '?terrainbatch=0', origin: 'http://localhost', pathname: '/', href: 'http://localhost/' };
-/** down: the connection is lost. files: end of the path → its content or (url) → content; a content that is an Error is
- *  thrown (as a browser does when the answer does not fit in memory). log: every request. delay: ms per request. */
+/** down: the connection is lost. files: end of the path → its content or (url, options) → content; a content that is an Error is
+ *  thrown (as a browser does when the answer does not fit in memory); null: not there. log: every request. delay: ms per request. */
 export const net = { down: false, log: [], files: new Map(), delay: 0, asked: (part) => net.log.filter((u) => u.includes(part)).length };
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, init) => {
   const u = String(url).split('?')[0];
   net.log.push(u);
   await new Promise((r) => (net.delay ? setTimeout(r, net.delay) : setImmediate(r)));
   if (net.down) throw new TypeError('Failed to fetch');
   for (const [end, v] of net.files) {
     if (!u.endsWith(end)) continue;
-    const c = typeof v === 'function' ? v(u) : v;
+    const c = typeof v === 'function' ? v(u, init) : v;
+    if (c === null) break;   // (not there after all)
     if (c instanceof Error) throw c;
     return new Response(c instanceof ArrayBuffer || ArrayBuffer.isView(c) || typeof c === 'string' ? c : JSON.stringify(c));
   }
@@ -59,6 +60,19 @@ export function cityFiles() {
     { level: 1, dir: 'l1', placement: 'vertex', tiles: all(2).map(([i, j]) => t(1000, i, j)) },
     { level: 2, dir: 'l2', placement: 'vertex', tiles: [t(2000)] }, { level: 3, dir: 'l3', placement: 'vertex', tiles: [t(2000)] }] });
   net.files.set('.glb', new ArrayBuffer(16));
+}
+/** A card that draws nothing: enough of a WebGLRenderer for the sky's own pictures and the shadow schedule. draws: how often it was asked. */
+export function card() {
+  let target = null;
+  const r = {
+    draws: 0, toneMapping: 0, toneMappingExposure: 1, autoClear: true, coordinateSystem: THREE.WebGLCoordinateSystem, xr: { enabled: false },
+    shadowMap: { enabled: true, autoUpdate: true, needsUpdate: false, render() {} }, properties: { get: () => ({}) }, info: { programs: [] }, domElement: { clientHeight: 900, height: 900 },
+    capabilities: { getMaxAnisotropy: () => 8, maxTextureSize: 16384 }, extensions: { has: () => false, get: () => null }, state: { buffers: { depth: { getReversed: () => false } } },
+    getRenderTarget: () => target, setRenderTarget(t) { target = t; }, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    render() { r.draws++; }, clear() {}, compile() {}, compileAsync: async (o) => o, initTexture() {},
+    getClearColor: (c) => c.set(0), getClearAlpha: () => 1, setClearColor() {}, getPixelRatio: () => 1, getContext: () => ({ isContextLost: () => false, getExtension: () => null, getParameter: () => 0 }),
+  };
+  return r;
 }
 export function building() {
   const g = new THREE.BoxGeometry(20, 30, 20).translate(0, 15, 0), s = new THREE.Group();

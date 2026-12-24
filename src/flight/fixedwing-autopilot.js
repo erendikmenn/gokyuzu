@@ -122,8 +122,18 @@ export function approachGeometry(rw, x, z, out = {}) {
   return out;
 }
 
-/** Best runway end whose final approach the aircraft is on (or can intercept), or null. only: runway end name. */
-export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = null) {
+/**
+ * No hill in the end's own glide path between the aircraft, `along` m before the aim point, and 1 km before the threshold
+ * (the last 10 km are looked at: the ridge before KSFO 01L / 01R). As src/flight/assist.js finalClear, which asks for all 10 km.
+ */
+function pathClear(world, e, along) {
+  const far = Math.min(10000, along - AIM_DIST);
+  if (world.getGroundHeight) for (let d = 1000; d <= far; d += 250) if (e.elevation + (d + AIM_DIST) * e.gsTan - world.getGroundHeight(e.x - e.dx * d, e.z - e.dz * d) < 15) return false;
+  return true;
+}
+
+/** Best runway end whose final approach the aircraft is on (or can intercept), or null. only: runway end name. world: pathClear ends only. */
+export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = null, world = null) {
   let best = null, bestScore = Infinity;
   const g = {};
   for (const rw of runwayEnds(runways)) {
@@ -136,7 +146,7 @@ export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = 
     const dh = Math.abs(wrap180((headingRad - rw.course) / DEG)) * DEG;
     if (dh > 75 * DEG) continue;
     const score = ang * 2 + dh + g.along / 60000;
-    if (score < bestScore) { bestScore = score; best = rw; }
+    if (score < bestScore && (!world || pathClear(world, rw, g.along))) { bestScore = score; best = rw; }
   }
   return best;
 }
@@ -425,10 +435,12 @@ export function createAutopilot(m) {
       A.lnav = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);   // keep a safe speed
       m._emit('nav', { type: 'end' });
     }
-    if ((A.lnav || (spec.category === 'airliner' && st.app)) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
+    if ((A.lnav || st.app) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
       // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
       A.lnav = false; navOk = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);
-      if (st.routeApp || spec.category === 'airliner') disarmApproach();
+      const armed = !!st.app;
+      if (armed || st.routeApp || spec.category === 'airliner') disarmApproach();
+      if (armed) st.inhibitSearch = true;   // (a fighter's too: with the gear down the search would find the same runway again)
       m._emit('nav', { type: 'hdg' });
     }
     if (navOk) {
@@ -468,7 +480,7 @@ export function createAutopilot(m) {
     const wantApp = st.routeApp || (configured && !st.inhibitSearch);
     if (wantApp && !st.app && world && world.runways) {
       st.searchT -= h;
-      if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway); }
+      if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway, A.approachRunway ? null : world); }   // (a runway selected on the chart stays the pilot's)
     }
     if (!wantApp && st.app && !st.phase) st.app = null;
     let hdgCmd = A.heading * DEG;

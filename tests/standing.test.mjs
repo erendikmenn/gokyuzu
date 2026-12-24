@@ -25,7 +25,7 @@ const c = field(); freeze(c.apt, '?freeze=0'); composed = 0; c.scene.updateMatri
 // the airports freeze a field when it is built, when its heavy part has come and when that was refined; the world its stand-ins
 {
   const text = (f) => fs.readFileSync(new URL(`../src/world-sf/${f}`, import.meta.url), 'utf8'), A = text('airports.js');
-  assert.match(A, /group\.updateMatrixWorld\(true\);\s*freeze\(apt\.root\);\s*return apt;/); assert.match(A, /applyQuality\(apt\);\s*freeze\(apt\.root\);\s*refine\(apt\);/); assert.match(A, /if \(here\(\)\) freeze\(apt\.root\);/);
+  assert.match(A, /group\.updateMatrixWorld\(true\);\s*freeze\(apt\.root\);\s*return apt;/); assert.match(A, /applyQuality\(apt\);\s*freeze\(apt\.root\);\s*if \(!apt\.propsLost\) refine\(apt\);/); assert.match(A, /if \(here\(\)\) freeze\(apt\.root\);/);
   assert.match(text('index.js'), /freeze\(group\);\s*scene\.add\(group\);/);
 }
 console.log(`PASS standing things: ${before} matrices a frame → 2`);

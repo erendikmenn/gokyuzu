@@ -358,7 +358,11 @@ export function createCameraRig(camera, dom, world) {
     // mouse look-around (springs back when idle) and look-back
     cIdle += dt;
     if (introOn && (dragging || cIdle > 1.6)) introOn = false;
-    if (!dragging && cIdle > 1.6 && !lookBackOn) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
+    if (!dragging && cIdle > 1.6 && !lookBackOn) {
+      const turns = Math.PI * 2 * Math.round(cYawT / (Math.PI * 2));   // (once round the aircraft is behind it again: no way back)
+      cYawT -= turns; cYaw -= turns;
+      cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt);
+    }
     const yawGoal = cYawT + (lookBackOn ? Math.PI : 0);
     cYaw += (yawGoal - cYaw) * (snap ? 1 : damp(7, dt));
     cPitch += (cPitchT - cPitch) * (snap ? 1 : damp(7, dt));

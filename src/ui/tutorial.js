@@ -552,6 +552,9 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       scenario = pickScenario(c.cat, sp, flight, { assist: assistHud.on });
       tut.steps = scenario.steps;
       started = true;
+      // the F1 help offers "Eğitimi yeniden başlat" (src/ui/hud.js) where there is a lesson to start: not over a mission, nor in a duel or a
+      // resumed flight (no begin())
+      if (hud && hud.setTutorialRestart) hud.setTutorialRestart(sp && sp.mission ? null : () => api.restart());
       hints.begin(c.cat);
       hints.setEnabled(enabled);
       device = deviceKind();
@@ -644,7 +647,5 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       };
     },
   };
-  // the F1 help overlay offers "Eğitimi yeniden başlat" (src/ui/hud.js)
-  if (hud && hud.setTutorialRestart) hud.setTutorialRestart(() => api.restart());
   return api;
 }

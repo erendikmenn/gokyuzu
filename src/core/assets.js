@@ -10,6 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { detectDevice } from './gpu-device.js';
+import { loadCode } from './load-code.js';
 import { paced } from './slices.js';
 import { basisuPlugin, smallBlocks } from './block-format.js';
 
@@ -370,7 +371,7 @@ export function releaseArrayBuffer(buf) {
 export async function loadDeflated(url) {
   const raw = await assetData(url, 'arrayBuffer');
   if (typeof DecompressionStream === 'undefined') {
-    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
+    const { unzlibSync } = await loadCode(() => import('three/addons/libs/fflate.module.js'));
     const u = unzlibSync(new Uint8Array(raw));
     return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
   }

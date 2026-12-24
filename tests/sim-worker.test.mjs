@@ -377,7 +377,7 @@ const RECORDED = RECORDED_HERE ? 'recorded' : '(not compared here) recorded';
 const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', import.meta.url).href, export: 'makeWorld', args: ['sf', 4, waterX] });
 // the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex; the fixed-wing
 // runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
-// rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's are unchanged
+// rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's in the air with the heading that follows the pedals
 const BASE_HASHES = {
   // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
@@ -385,7 +385,7 @@ const BASE_HASHES = {
   // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM), the 737's with the published rate of climb.
   'a320neo ground': 'cd1ebc0bef9e', 'a320neo air': '2daafe3a9b17', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '03507c959e3b',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
-  'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
+  'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
   // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
   'nf5 ground': 'f726b3ed6589', 'nf5 air': '02ab755bd98d',
@@ -399,7 +399,7 @@ const BASE_HASHES = {
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
 // speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': 'c6c71cf9b2f1', 'f16 air': 'e7d4193076a9', 'uh60 air': 'c1fba260d142' };
+const ASSIST_ON_HASHES = { 'a320neo ground': 'c6c71cf9b2f1', 'f16 air': 'e7d4193076a9', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

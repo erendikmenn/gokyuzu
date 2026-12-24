@@ -23,6 +23,7 @@ import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terra
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, loadDeflated, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
+import { loadCode } from '../core/load-code.js';
 import { isFar, setAnchor } from './terrain-far.js';
 
 let BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
@@ -91,7 +92,7 @@ export async function createTerrain(ctx) {
     tree = await loadIndexBin().catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(); });
   } catch (e) {
     if (isNetworkError(e)) throw e;   // connection lost: the game shows its connection error screen (not a flat world)
-    if (other) { console.info(`[terrain] no ${ctx.map.assets}terrain yet: sea level + flat airport grounds`); return (await import('./terrain-placeholder.js')).seaPlaceholder(ctx); }
+    if (other) { console.info(`[terrain] no ${ctx.map.assets}terrain yet: sea level + flat airport grounds`); return (await loadCode(() => import('./terrain-placeholder.js'))).seaPlaceholder(ctx); }
     console.error('[terrain] assets/sf/terrain missing - run tools/geo/terrain_build.py + imagery_build.py. Using a flat placeholder.', e);
     return flatPlaceholder(ctx);
   }

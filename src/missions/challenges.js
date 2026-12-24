@@ -41,6 +41,7 @@ import { FT, KT, FPM, fmtTime, fmtInt, istanbulDay } from './util.js';
 import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, landingBoardStars, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
 
 import { ALL, FIXED } from './challenge-aircraft.js';
+import { loadCode } from '../core/load-code.js';
 const CLIMB_FT = 10000;
 const NEAR_BRIDGE = 3000;          // m: the bridge objective runs only this close to the bridge
 const GATE_GAP = 150;              // s between two gates before a started run is dropped (a helicopter needs ~70 s per bay-tour leg)
@@ -396,7 +397,7 @@ export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.star
 export async function loadChallengeSet(map = 'sf', runways = null) {
   if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG, minScore: minChallengeScore, maxScore: maxChallengeScore };
   const catalog = await loadMissionCatalog(map, runways);
-  const mod = catalog && await import(`./${map}/challenges.js`).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
+  const mod = catalog && await loadCode(() => import(`./${map}/challenges.js`)).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
   if (!mod || !mod.CHALLENGES || !mod.CHALLENGES.length) return null;
   for (const c of mod.CHALLENGES) if (!c.board) c.board = c.id.startsWith(`${map}-`) ? `ff-${c.id}` : `ff-${map}-${c.id}`;
   return { map, challenges: mod.CHALLENGES, catalog, tracker: mod.createChallengeTracker || null, minScore: mod.minChallengeScore || (() => 0), maxScore: mod.maxChallengeScore };
@@ -550,7 +551,7 @@ export function createChallengeTracker(o = {}) {
         e.lastT = el;
         if (!s.onGround) air += s.dt;
         else if (air > 3) { drop('landed'); return; }
-        else if (air === 0 && s.gs < 1) { e.status = 'armed'; obj.start(); emit('abort', e, 'stopped'); return; }   // rejected take-off
+        else if (s.gs < 1) { e.status = 'armed'; obj.start(); emit('abort', e, 'stopped'); return; }   // rejected take-off, a hop or none
         obj.update(s);
         if (obj.status === 'done') {
           const sc = def.score;

@@ -5,11 +5,12 @@
 // Telemetry: `wk` submit (id = the weekly pick's key, r = rank, im = 1 improved) / fail; `lb` submit with q = 1 for a
 // quiet submission (b = board, never the nickname); as = 1 on an assisted ("Destekli") board (src/retention/boards.js).
 import { trackEvent } from '../core/telemetry.js';
+import { loadCode } from '../core/load-code.js';
 import { rememberList } from './boards.js';
 
 const local = () => /^(localhost|127\.|\[::1\])/.test(location.hostname) && new URLSearchParams(location.search).get('lb') !== '1';
 let modP = null;
-const mod = () => (modP || (modP = import('../net/leaderboard.js').catch(() => { modP = null; return null; })));
+const mod = () => (modP || (modP = loadCode(() => import('../net/leaderboard.js')).catch(() => { modP = null; return null; })));
 
 /** Top N of a board (weekly / daily / all-time) → { entries } | null. */
 export async function boardTop(board, { day = '', n = 10 } = {}) {

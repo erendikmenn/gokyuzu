@@ -13,13 +13,14 @@ import { inCache, isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
+import { loadCode } from '../core/load-code.js';
 import { createWarmQueue } from './warm-queue.js';
 import { compileAll } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false, player = null }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -39,7 +40,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine, player };   // quality: src/core/quality.js preset (factories may read it at creation)
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
@@ -223,7 +224,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       environment.update(dt, cam);
       terrain.update(dt, cam);
       // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
-      if (ctx.playable && shipsWanted && (shipsIn -= dt) <= 0) { shipsWanted = false; import('./ships.js').then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
+      if (ctx.playable && shipsWanted && (shipsIn -= dt) <= 0) { shipsWanted = false; loadCode(() => import('./ships.js')).then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },

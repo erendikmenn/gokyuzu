@@ -31,12 +31,13 @@ globalThis.addEventListener = () => {};
 globalThis.document = { hidden: false, addEventListener() {} };
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', userActivation: { hasBeenActive: true } }, configurable: true, writable: true });
 
-export const net = { down: false, gone: null, asked: [] };
+export const net = { down: false, gone: null, asked: [], runways: { airports: [] } };
 globalThis.fetch = async (url) => {
   url = String(url); net.asked.push(url);
   if (net.down) throw new TypeError('Failed to fetch');
   if (net.gone?.test(url)) return { ok: false, status: 403 };
-  if (/\.json/.test(url)) return { ok: true, json: async () => ({ airports: [] }) };
+  if (/runways\.json/.test(url)) return { ok: true, json: async () => net.runways };
+  if (/\.json/.test(url)) return { ok: true, json: async () => ({}) };
   return { ok: true, arrayBuffer: async () => Object.assign(new ArrayBuffer(8), { file: url }) };
 };
 console.warn = () => {};      // (sounds that cannot be had are reported)

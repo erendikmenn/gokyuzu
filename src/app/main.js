@@ -5,6 +5,7 @@ import '../core/dark-lights.js';   // lights that are off cost nothing per pixel
 import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import '../core/near-shadows.js';   // and none that fray far from the middle of the map
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
@@ -229,7 +230,7 @@ async function compileFdm() {
   } catch (e) { return { error: e && e.name === 'TimeoutError' ? new Error(`${url.pathname}: no answer in 10 s`) : e }; }
 }
 function threadFactories(module) {
-  return fdmThread || (fdmThread = import('../flight/wasm-load.js').then((m) => m.loadWasmFactories(module)).catch((e) => ({ error: e })));
+  return fdmThread || (fdmThread = loadCode(() => import('../flight/wasm-load.js')).then((m) => m.loadWasmFactories(module)).catch((e) => ({ error: e })));
 }
 /** The flight model in use and why it is not the one asked for (console, HUD once the flight shows). */
 function noteFdm(kind, reason) {
@@ -298,7 +299,7 @@ function prepareRefuel() {
   if (state.def.spec.category !== 'fighter' || state.mission || state.duel || shared.retentionIntent) return;
   const view = state.view;
   state.refuelSoon = onCall({
-    load: () => import('../refuel/runtime.js').then(({createRefuel}) => {
+    load: () => loadCode(() => import('../refuel/runtime.js')).then(({createRefuel}) => {
       if (view !== state.view || state.leaving || state.halted) return null;
       state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
       flightShortcuts();
@@ -313,7 +314,7 @@ function prepareRefuel() {
 function loadChallenges() {
   if (ffc || ffcLoading || state.mission || state.halted || params.get('ffc') === '0') return;
   ffcLoading = true;
-  const go = () => import('../missions/ff-runtime.js').then(async (m) => {
+  const go = () => loadCode(() => import('../missions/ff-runtime.js')).then(async (m) => {
     await landingP;
     const set = await m.loadChallengeSet(mapId, state.world && state.world.runways);   // maps hook: the map's challenges (none yet: no panel)
     if (state.mission || ffc || !state.flight || !set) return;
@@ -331,7 +332,7 @@ function loadChallenges() {
 /** Not among the first frames of a flight, where the world arrives. */
 function inQuiet(go) { afterFrames(20, () => { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1000); }); }
 async function planMissionFor(req, runways, map) {
-  try { missionMod = await import('../missions/runtime.js'); return await missionMod.planMission(req, runways, map); } catch (e) {
+  try { missionMod = await loadCode(() => import('../missions/runtime.js')); return await missionMod.planMission(req, runways, map); } catch (e) {
     if (isNetworkError(e)) throw e;
     console.warn('[missions] cannot start', req && req.id, e);
     return null;
@@ -339,12 +340,12 @@ async function planMissionFor(req, runways, map) {
 }
 const aircraftShort = () => (state.def ? String(state.def.name || state.def.id).replace(/^(Airbus|Boeing) /, '').replace(/ (Fighting Falcon|Raptor|Black Hawk)$/, '') : '');
 function loadLandingCard() {
-  landingP = import('../ui/landing.js').then((m) => {
-    landing = m.createLandingCard({ hud, getWorld: () => state.world, airports: AIRPORTS, prepareShare: (card) => import('../ui/share.js').then((x) => x.prepareLanding(card, { aircraft: aircraftShort(), map: MAPS[mapId] })) });
+  landingP = loadCode(() => import('../ui/landing.js')).then((m) => {
+    landing = m.createLandingCard({ hud, getWorld: () => state.world, airports: AIRPORTS, prepareShare: (card) => loadCode(() => import('../ui/share.js')).then((x) => x.prepareLanding(card, { aircraft: aircraftShort(), map: MAPS[mapId] })) });
     state.landing = landing;   // test hook
     if (state.flight) landing.attach(state.view, state.def);   // (sim split: the score card reads the snapshot)
     return landing;
-  }).catch((e) => { console.warn('[landing]', e); return null; });
+  }).catch((e) => { console.warn('[landing]', e); landingP = null; return null; });   // (null: a touchdown is told in one line instead, bindFlightEvents)
   return landingP;
 }
 async function start() {
@@ -358,7 +359,7 @@ async function start() {
   if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '' };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
   else if (params.get('mode') === 'dogfight') {
-    const { arenaChoice } = await import('../duel/areas.js');
+    const { arenaChoice } = await loadCode(() => import('../duel/areas.js'));
     const d = arenaChoice(mapId, params.get('aircraft'), params.get('difficulty'), params.get('city') || params.get('spawn'));
     choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
   }
@@ -404,12 +405,13 @@ async function start() {
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine() });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, slowLine: state.slowLine ||= slowLine(),
+      player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
     const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
-    if (sky) try { state.clouds = (await import('../world-sf/clouds.js')).installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' }); } catch (e) { console.warn('[clouds] not available', e); }
+    if (sky) try { state.clouds = (await loadCode(() => import('../world-sf/clouds.js'))).installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' }); } catch (e) { console.warn('[clouds] not available', e); }
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
@@ -420,7 +422,7 @@ async function start() {
   }
   perf.mark('aircraft');
   if (choice.duel) {
-    const { createDuel } = await import('../duel/runtime.js');
+    const { createDuel } = await loadCode(() => import('../duel/runtime.js'));
     state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight,
       touch:touchUI.active, level:choice.duel, map:mapId, autoStart:!!choice.fromLobby });
   } else if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
@@ -519,7 +521,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null }) {
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
   if (rendererKind === 'webgl' && maskMode === null && hardwareD3D11(detectDevice()) && (nearFirst() || /GeForce|Radeon/i.test(detectDevice().gpu))) {
-    import('../core/deck-mask.js').then(({installDeckMask}) => {
+    loadCode(() => import('../core/deck-mask.js')).then(({installDeckMask}) => {
       if (!state.deckMask && !state.halted) state.deckMask = installDeckMask(renderer, state, false, !nearFirst());
     }).catch(() => {});   // an optional optimisation, normal draw order still works
   }
@@ -1106,7 +1108,7 @@ function setupShadows(root) {
 // The avionics (≈ 2,500 lines of display drawing code) are not needed for the menu or the first frame: their own chunk,
 // fetched when a cockpit's displays are bound (the start bundle is smaller; from the cache it resolves in a few ms).
 let avionicsP = null;
-const avionics = () => avionicsP || (avionicsP = import('../avionics/index.js').catch((e) => { avionicsP = null; throw e; }));
+const avionics = () => avionicsP || (avionicsP = loadCode(() => import('../avionics/index.js')).catch((e) => { avionicsP = null; throw e; }));
 /** Behind Direct3D 11 the processor draws every display and sends it up, so there the large ones (1024 px) are made at half the size
  *  while the screen shows them smaller still (flight-deck.js displayLimit: the wheel zooms the cockpit up to six times). */
 const DISPLAYS_BY_CPU = !backend.isNode && hardwareD3D11(detectDevice()), HALF_DISPLAYS = DISPLAYS_BY_CPU && !switchedOff('half', detectDevice());
@@ -1401,7 +1403,7 @@ const worldProxy = new Proxy({}, {
 const cameraRig = createCameraRig(camera, renderer.domElement, worldProxy);
 Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio, depthTarget });   // test hooks (CONTRACTS-SF.md §7)
 if (maskMode === '1' || maskMode === 'order') {
-  const { installDeckMask } = await import('../core/deck-mask.js');
+  const { installDeckMask } = await loadCode(() => import('../core/deck-mask.js'));
   const stencil = maskMode === '1' && !depthTarget && !!renderer.getContext().getContextAttributes()?.stencil;
   state.deckMask = installDeckMask(renderer, state, stencil);
 }

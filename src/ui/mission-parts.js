@@ -12,6 +12,7 @@ import { el } from './util.js';
 import { fmtInt } from '../missions/util.js';
 import { acLabel } from '../missions/catalog.js';
 import { trackEvent } from '../core/telemetry.js';
+import { loadCode } from '../core/load-code.js';
 
 export const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.3l-5.8 3.1 1.2-6.5L2.6 9.4l6.5-.8z"/></svg>';
 export const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6.5 16L12 15.2 5.5 19z"/></svg>';
@@ -156,7 +157,7 @@ const AS_NOTE = 'Destekli uçuş listesi · elle uçarak ana listeye girebilirsi
 export async function showLeaderboard(lb, o) {
   if (/^(localhost|127\.|\[::1\])/.test(location.hostname) && new URLSearchParams(location.search).get('lb') !== '1') return;
   let mod, boards;
-  try { [mod, boards] = await Promise.all([import('../net/leaderboard.js'), import('../retention/boards.js')]); } catch { return; }
+  try { [mod, boards] = await Promise.all([loadCode(() => import('../net/leaderboard.js')), loadCode(() => import('../retention/boards.js'))]); } catch { return; }
   const day = o.day || '';
   const base = boards.manualBoard(o.board);
   const boardOf = (sd) => (sd === 'as' ? boards.assistedBoard(base) : base);

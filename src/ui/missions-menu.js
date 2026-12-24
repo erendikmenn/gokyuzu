@@ -23,6 +23,7 @@ import { SF_CATALOG, loadMissionCatalog, AIRCRAFT_SHORT, LEVEL_LABEL, acLabel } 
 export { loadMissionCatalog as loadMenuMissions };
 import { istanbulDay, secondsToNextDay, fmtClock, fmtInt, fmtTime, dayLabel } from '../missions/util.js';
 import { trackEvent } from '../core/telemetry.js';
+import { loadCode } from '../core/load-code.js';
 import { currentWeek, weeklyPick, addWeeks, weekLabel, secondsToNextWeek, fmtLeft } from '../retention/weekly.js';
 import { boardTop } from '../retention/lb.js';
 import { boardFor, lastList } from '../retention/boards.js';
@@ -231,15 +232,19 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     }
     let def = landingChallenges(p.map).find((c) => c.id === p.ff);
     if (!def) {
-      const mod = await import('../missions/challenges.js');
+      const mod = await loadCode(() => import('../missions/challenges.js'));
       const set = await mod.loadChallengeSet(p.map);
       def = set && set.challenges.find((c) => c.id === p.ff);
     }
     return def ? { title: def.title, brief: def.hint, free: true } : null;
   }
+  /** Asked again when the panel opens or "Başla" is pressed without it (the connection was away): nothing starts without the name. */
+  function askWeekly() {
+    const w = week;
+    resolveInfo(wk).then((info) => { if (w !== week || destroyed) return; wkInfo = info; refreshEntry(); if (panel) { nameWeekly(); if (sel === 'weekly') rerender(); } }).catch(() => {});
+  }
   function loadWeekly() {
-    const w = week, p = wk;
-    resolveInfo(p).then((info) => { if (w !== week || destroyed) return; wkInfo = info; refreshEntry(); if (panel) rerender(); }).catch(() => {});
+    askWeekly();
     loadWkSide('m');   // (the entry button shows the manual list's leader)
     if (wkSide !== 'm') loadWkSide(wkSide);
   }
@@ -340,7 +345,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
   }
 
   // ---------- panel ----------
-  let cards = [], dayBtn = null, wkBtn = null, dlBtn = null, side = null, list = null;
+  let cards = [], dayBtn = null, wkBtn = null, wkName = null, wkNote = null, dlBtn = null, side = null, list = null;
   function openPanel(which) {
     if (panel) return;
     trackEvent('mmenu', { st: 'open', via: which === 'daily' || which === 'weekly' ? which : 'tab' });
@@ -351,6 +356,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     panel.setAttribute('aria-label', 'Görevler');
     panel.classList.toggle('gkmm-narrow', narrow());
     renderPanel();
+    if (!wkInfo) askWeekly();
     const first = which === 'daily' || which === 'weekly' ? which : MISSIONS.find((m) => isUnlocked(m, progress) && !(progress.missions[m.id] && progress.missions[m.id].stars === 3)) || MISSIONS[0];
     select(typeof first === 'string' ? first : first.id, (which === 'daily' || which === 'weekly') && narrow());
     window.addEventListener('keydown', onKey, true);
@@ -361,6 +367,11 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1);
     window.removeEventListener('keydown', onKey, true);
     refreshEntry();
+  }
+  /** The weekly card's name and note (they may come after the panel: another map's catalog). */
+  function nameWeekly() {
+    wkName.textContent = wkInfo ? wkInfo.title : '…';
+    wkNote.textContent = `${wk.map !== map ? `${MAP_NAME[wk.map] || wk.map} · ` : ''}${wkInfo && wkInfo.free ? 'serbest uçuş' : wkInfo && wkInfo.aircraft ? AIRCRAFT_SHORT[wkInfo.aircraft] : ''} · yeni hafta ${fmtLeft(secondsToNextWeek())}`;
   }
   function renderPanel() {
     panel.textContent = '';
@@ -395,8 +406,9 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     wkBtn.innerHTML = CUP;
     const wt = el('span', null, wkBtn);
     el('i', null, wt, `Haftanın görevi · ${+week.slice(4)}. hafta`);
-    el('b', null, wt, wkInfo ? wkInfo.title : '…');
-    el('small', null, wt, `${wk.map !== map ? `${MAP_NAME[wk.map] || wk.map} · ` : ''}${wkInfo && wkInfo.free ? 'serbest uçuş' : wkInfo && wkInfo.aircraft ? AIRCRAFT_SHORT[wkInfo.aircraft] : ''} · yeni hafta ${fmtLeft(secondsToNextWeek())}`);
+    wkName = el('b', null, wt);
+    wkNote = el('small', null, wt);
+    nameWeekly();
     wkBtn.addEventListener('click', () => { viewed('weekly'); select('weekly', true); });
     wkBtn.addEventListener('dblclick', () => go());
     dlBtn = null;
@@ -576,7 +588,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     if (!sel) return;
     if (sel === 'daily') { closePanel(); clearInterval(timer); start({ id: daily.id, daily: day }); return; }
     if (sel === 'weekly') {
-      if (!wkInfo) return;
+      if (!wkInfo) { askWeekly(); return; }
       trackEvent('wk', { st: 'play', id: wk.key });
       closePanel(); clearInterval(timer);
       if (wk.kind === 'mission') start({ id: wk.mission, daily: null, map: wk.map });

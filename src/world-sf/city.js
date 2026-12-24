@@ -717,6 +717,7 @@ export async function createCity(ctx, options = {}) {
     return { key, tiles };
   }
 
+  const onScreen = (t) => t.state === 'ready';
   function select(cam, flying = false) {
     const now = clock;
     if (flying) pred.set(cam.x + motion.vx * LOOKAHEAD, cam.y, cam.z + motion.vz * LOOKAHEAD);
@@ -729,6 +730,8 @@ export async function createCity(ctx, options = {}) {
         // asked for again: the cell was shown with the hole, so it is composed once more when the tile is there (the same
         // tiles are the same key: without this it was loaded and never drawn, until the level of detail changed)
         if (t.state === 'failed' && t.retryAt && now >= t.retryAt) { t.state = 'none'; t.retryAt = 0; c.displayKey = ''; }
+        // (lost, and asked for again soon: what the cell shows stays, a level coarser or finer, instead of a hole for as long as the connection is away)
+        if (t.state === 'failed' && t.retryAt && c.display && c.display.some(onScreen)) allReady = false;
         if (t.state !== 'ready' && t.state !== 'failed') {
           allReady = false;
           if (t.state === 'processing' || t.state === 'loading') continue;

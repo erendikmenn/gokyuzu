@@ -11,7 +11,7 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { zoomOf } from '../core/near-instances.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
-import { fenceSteps, buildCables, buildFloodPools } from './airports_extras.js';
+import { fenceSteps, buildCables, buildFloodPools, poolJob } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
 import { freeze } from './standing.js';
 import { Colliders, fieldColliders } from './colliders.js';
@@ -141,7 +141,7 @@ export async function createAirports(ctx) {
     try {
       apt.props = await buildProps(meta, ctx, solid);
       if (apt.props) apt.root.add(apt.props.object);
-    } catch (e) { console.warn('[airports] props', meta.icao, e); }
+    } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${meta.icao}`, e); }
     setupDrape(apt);
     applyQuality(apt);
     group.add(apt.root);
@@ -176,26 +176,44 @@ export async function createAirports(ctx) {
     apt.draper = null;
   }
 
+  /** The parked aircraft and vehicles of a field that was built while the connection was away. Not while the player is among the stands:
+   *  the aircraft are solid. */
+  async function buildLostProps(apt) {
+    const { stands = [], origin: [ox, oz] } = apt.meta;
+    const clear = () => ![_cam, ctx.player?.()].some((p) => p && stands.some((s) => s.occ && Math.hypot(s.x + ox - p.x, s.z + oz - p.z) < 150));   // (the tower view looks from elsewhere)
+    try {
+      const props = await buildProps(apt.meta, ctx, fieldColliders(colliders, apt.meta.icao), clear);
+      if (props === undefined) return;
+      apt.propsLost = false;
+      if (!props) return;
+      setPropsDensity(props, Q.acFrac, Q.vehFrac, Q.lod);
+      if (ctx.precompile) await ctx.precompile(props.object, true);
+      apt.props = props;
+      apt.root.add(props.object);
+    } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${apt.meta.icao}`, e); }
+  }
+
   /** Heavy optional parts, loaded in the background: buildings GLB and the aircraft agents' LOD models. */
   /** Returns true when a part failed on a lost connection (the background loop tries the airport again later). */
   async function buildHeavy(apt) {
-    let again = false;
+    if (apt.propsLost) await buildLostProps(apt);
+    let again = !!apt.propsLost;
     if (!apt.buildings) {
       try {
         const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius, pause: frame });
         if (b && ctx.precompile) await ctx.precompile(b.object, true);   // shaders and textures before the first frame that draws them
         apt.buildings = b;
         if (b) apt.root.add(b.object);
-      } catch (e) { again = isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
+      } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
     }
     await frame();
-    if (!apt.lodsDone) {
-      try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { console.warn('[airports] lods', apt.meta.icao, e); }
+    if (!apt.lodsDone && !apt.propsLost) {
+      try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `aircraft ${apt.meta.icao}`, e); }
     }
     setupDrape(apt);
     applyQuality(apt);
     freeze(apt.root);
-    refine(apt);
+    if (!apt.propsLost) refine(apt);   // (once: with everything there)
     return again;
   }
 
@@ -232,7 +250,7 @@ export async function createAirports(ctx) {
       for (const f of apt.fixtures) if (f.userData.fence) dr.add(fenceJob(f, O, f.userData.fence));
       if (apt.lights) dr.add(lightsJob(apt.lights, O, apt.lights.userData.heights, apt.lights.userData.modes, ctx.terrain.isWater ? (x, z) => ctx.terrain.isWater(x, z) : null));
       apt.structs.traverse((o) => { if (o.isInstancedMesh && o.userData.drapeDy != null) dr.add(instancedJob(o, O, o.userData.drapeDy)); });
-      if (apt.pools) dr.add(instancedJob(apt.pools, O, 0.12));
+      if (apt.pools) dr.add(poolJob(apt.pools, O));
       if (apt.signMat) apt.root.traverse((o) => { if (o.userData.drapeGroups && o.userData.drapeGroups.length) dr.add(rigidJob(o.userData.drapeGroups)); });
       if (apt.buildings && apt.buildings.drapeGroups.length) dr.add(rigidJob(apt.buildings.drapeGroups));
       if (apt.props) {

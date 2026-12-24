@@ -75,6 +75,9 @@ const GP_ACTION_LIST = Object.entries(GP_ACTIONS).map(([b, a]) => [Number(b), a]
 const DIGITS = {};
 for (let i = 0; i <= 9; i++) { DIGITS[`Digit${i}`] = i; DIGITS[`Numpad${i}`] = i; }
 
+// Windows / Linux: with Ctrl these are the browser's (reload, page zoom). Not the others: a player who takes Ctrl for the throttle holds it while
+// flying (src/ui/hints.js), and Ctrl + F / P / 1 … 9 / W / S / D would open the find bar, the printer, another tab, … over the flight.
+const BROWSER_KEYS = new Set(['KeyR', 'Digit0', 'Numpad0', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract']);
 const HANDLED = new Set([...Object.values(AXES).flat(), ...Object.keys(ACTION_KEYS), ...Object.keys(DIGITS)]);
 // Punctuation keys go by the character they type, not by their position (letters, digits, arrows and modifiers stay
 // layout independent, by e.code): on the Turkish Q layout "." is the Slash key (it opened the help instead of the next
@@ -163,6 +166,7 @@ export function createInput(target = globalThis.window) {
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
     const code = pressedAs.get(e.code) || logicalCode(e);
+    if (!IS_MAC && e.ctrlKey && !e.altKey && BROWSER_KEYS.has(code) && !down.has(code)) return;   // (Ctrl + Alt: AltGr; a key held before Ctrl stays the game's)
     const isHelpKey = e.key === '?';
     if (HANDLED.has(code) || isHelpKey) e.preventDefault();
     const fresh = !down.has(code);
@@ -287,14 +291,14 @@ export function createInput(target = globalThis.window) {
     const pressed = (i) => btn(i).pressed;
     const edge = (i) => pressed(i) && !gpPrev[i];
 
-    // throttle: triggers (analog) and right stick Y; the AB detent needs the trigger released and pulled again
+    // throttle: triggers (analog) and right stick Y; the AB detent needs them released and moved again
     const rt = btn(GP.RT).value || 0, lt = btn(GP.LT).value || 0;
     const thr = rt - lt - ax(3);
-    if (detent != null && Math.abs(state.throttle - detent) < 1e-6) {
-      if (gpTriggerIdle && rt > 0.2) abArmed = true;
-      if (gpTriggerIdle && lt > 0.2) milArmed = true;
-    }
-    gpTriggerIdle = rt < 0.1 && lt < 0.1 && Math.abs(ax(3)) < 0.1;
+    const at = detent != null && Math.abs(state.throttle - detent) < 1e-6;
+    if (at && gpTriggerIdle) { if (thr > 0.2) abArmed = true; else if (thr < -0.2) milArmed = true; }
+    // new again once let go below 0.1; used up when it has passed the detent, or when it is what brings the lever there. (A slow pull stands between
+    // 0.1 and 0.2 for some frames: that alone does not use it up.)
+    if (Math.max(rt, lt, Math.abs(ax(3))) < 0.1) gpTriggerIdle = true; else if (!at || Math.abs(thr) > 0.2) gpTriggerIdle = false;
     if (Math.abs(thr) > 0.05) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * 1.5 * dt);
 
     for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { if (padActions) fire(action); lastKind = 'pad'; }

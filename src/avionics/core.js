@@ -158,7 +158,8 @@ export function readFlight(S, f, world, dt) {
   const w = f.warnings && typeof f.warnings === 'object' ? f.warnings : ZERO_WARN;
   const W = S.warn;
   W.stall = !!w.stall || S.stalled; W.overspeed = !!w.overspeed; W.gear = !!w.gear; W.bank = !!w.bank; W.sinkRate = !!w.sinkRate; W.pullUp = !!w.pullUp;
-  W.lowRotor = !!w.lowRotor; W.highRotor = !!w.highRotor; W.overtorque = !!w.overtorque; W.vrs = !!w.vrs; W.lowFuel = !!w.lowFuel;
+  W.lowRotor = !!w.lowRotor; W.highRotor = !!w.highRotor; W.overtorque = !!w.overtorque; W.vrs = !!w.vrs;
+  W.lowFuel = typeof w.lowFuel === 'boolean' ? w.lowFuel : S.fuel < 0.1 * num(f.spec?.mass?.fuelCapacity);   // (only the helicopter's model says it: the fixed-wing displays by the same tenth of the tank)
   W.engineFail = !!w.engineFail; W.engineFire = !!w.engineFire; W.hydraulic = !!w.hydraulic; W.gearUnsafe = !!w.gearUnsafe;
   S.hyd = f.hydraulics && typeof f.hydraulics === 'object' ? f.hydraulics : null;      // (A320: pressure in G, Y, B)
   // autopilot (SI units in the model)

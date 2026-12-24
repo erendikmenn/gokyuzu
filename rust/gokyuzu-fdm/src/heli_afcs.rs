@@ -479,6 +479,7 @@ impl Afcs {
                 }
                 let mut target = self.ph_trim_f;
                 if self.hdg_captured {
+                    self.bank_by_pilot = false;   // levelled: from here on the bank is the hold's own (see helicopter-afcs.js)
                     let eh = wrap_pi(self.hdg_ref - s.psi);
                     self.ph_trim_f = clamp(self.ph_trim_f + k::HDG_TRIM_I * eh * h * w_f, -12.0 * DEG, 12.0 * DEG);
                     target += clamp(k::HDG_BANK * eh, -k::MAX_HDG_BANK, k::MAX_HDG_BANK);
@@ -492,7 +493,10 @@ impl Afcs {
         // ---------------- yaw ----------------
         let w_b = if self.ap.on && self.ap.mode == HMode::Hover { 0.0 } else { smoothstep(8.0, 12.0, m::min2(s.v, s.vg)) };   // ground speed (= v without wind)
         let psi_dot_h;
-        if bsy { psi_dot_h = sy * k::YAW_RATE; self.psi_ref = s.psi; self.yaw_captured = false; }
+        if bsy {
+            psi_dot_h = sy * k::YAW_RATE; self.psi_ref = s.psi; self.yaw_captured = false;
+            self.hdg_ref = s.psi; if w_f <= 0.5 { self.hdg_captured = false; }   // (see helicopter-afcs.js)
+        }
         else if w_b > 0.05 || w_f > 0.95 { psi_dot_h = 0.0; self.psi_ref = s.psi; self.yaw_captured = true; }
         else if !self.yaw_captured {
             psi_dot_h = 0.0;
