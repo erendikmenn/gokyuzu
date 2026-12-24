@@ -549,6 +549,11 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Helicopter "İnişe geç" over a steep hillside: holds the hover and says so', steep.every((r) => !r.f.crashed && !r.f.onGround && r.stage === 'blocked' && r.low > 6 && r.said.includes('obstacle')), steep.map((r) => r.say).join('; '));
   const gentle = [0, 1, 2, 3].map((k) => land(hill(0.15), { yaw: k * Math.PI / 2 })), top = land(hill(0.3, 40), { move: true });
   check('… lands on a gentle one, and on the flat top it is moved to', [...gentle, top].every((r) => r.f.onGround && !r.f.crashed) && top.said.includes('obstacle'), [...gentle, top].map((r) => r.say).join('; '));
+  // down there it stands: the wheel brakes are held (30 of 90 rolled away and over within 40 s); the lever up lets them go
+  const stays = [0, 1, 2, 3].map((k) => { const world = hill(0.15), { f } = land(world, { yaw: k * Math.PI / 2 }), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, x = f.position.x, z = f.position.z;
+    const run = (secs, lever) => { for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } if (lever) st.throttle = Math.min(1, st.throttle + 0.35 / 30); f.step(1 / 30, st, world); if (lever && !f.onGround && f.agl > 3) break; } };
+    run(40); const slid = Math.hypot(f.position.x - x, f.position.z - z), held = f.brakes; run(20, true); return { ok: !f.crashed && slid < 12 && held === 1 && f.agl > 3 && !f.brakes, say: `${slid.toFixed(1)} m, brakes ${held}, then ${f.crashed ? f.crashReason : `${f.agl.toFixed(1)} m up`}` }; });
+  check('… and stands there, the wheel brakes held, until the lever comes up', stays.every((r) => r.ok), stays.map((r) => r.say).join('; '));
   const lever = land(hill(0.26), { how: 'lever' });
   check('… who lets the lever down on it is not held up', lever.low < 2 && !lever.said.includes('obstacle'), lever.say);
 }
@@ -1541,8 +1546,9 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   const gusty = ['a320neo', 'b737'].flatMap((id) => [15, 25].map((kt) => runUp(id, 0, { wind: kt })));
   check('Take-off in a cross wind of 15 and 25 kt, hands off: an airliner stays near the centreline', gusty.every((r) => r.ok), say(gusty));
   // ---- a fighter on one engine, hands off after the button: it leans a little to fly straight (11 – 28 m beside the centreline without the
-  // trim); from too high it goes around on the live engine, which needs its afterburner with the gear and flaps down (F-4)
-  const oneLand = (id, x, z, alt, kt, hdg, { index = 0, wind = 0, fail = 0 } = {}) => {
+  // trim); from too high it comes down beside the final first; pushed off the final low down it goes around on the live engine, which needs its
+  // afterburner with the gear and flaps down (F-4)
+  const oneLand = (id, x, z, alt, kt, hdg, { index = 0, wind = 0, fail = 0, push = 0, within = 5 } = {}) => {
     const f = model(id), e = endOf('ist', 'LTFM 35R'), world = makeWorld('ist', 90), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
     if (wind) f.setWeather({ windFromDeg: e.course / DEG + 90, windKt: wind });
     f.reset({ x: e.px - e.dx * z - e.dz * x, z: e.pz - e.dz * z + e.dx * x, heading: e.course + hdg * DEG, altitude: 90 + alt, speed: kt * KT }, world); f.setAssist(true);
@@ -1554,14 +1560,17 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (i === fail * 60) f.failures.inject('engine', { index, restartable: false });
       if (i === 120) f.assist.requestApproach(world);
       if (f.assist.app) q = f.assist.app.rw;
+      if (push && f.assist.app && f.assist.app.stage === 'final' && f.agl < 80) { f._pos.x -= q.dz * push; f._pos.z += q.dx * push; push = 0; }
       f.step(1 / 60, st, world);
     }
-    return { ok: off < (around ? 15 : 5) && !f.crashed, around, say: `${id}${wind ? ` wind ${wind}` : ''} ${f.crashed ? f.crashReason : off >= 0 ? `${off.toFixed(1)} m` : 'still flying'}${around ? `, around ${around}` : ''}` };
+    return { ok: off < (around ? 15 : within) && !f.crashed, around, say: `${id}${wind ? ` wind ${wind}` : ''} ${f.crashed ? f.crashReason : off >= 0 ? `${off.toFixed(1)} m` : 'still flying'}${around ? `, around ${around}` : ''}` };
   };
   const oneEng = ['nf5', 'f4', 'f22', 'kaan'].flatMap((id) => [oneLand(id, 1500, 14000, 750, 210, 20), oneLand(id, -1500, 14000, 750, 210, -20, { index: 1, wind: 15 }), oneLand(id, 0, 12000, 600, 220, 0, { fail: 50 })]);
   check('A fighter on one engine lands on the centreline with "İnişe geç"', oneEng.every((r) => r.ok), say(oneEng));
-  const again = [oneLand('f4', -1201, 10164, 1137, 206, 13, { index: 1 }), oneLand('nf5', 0, 9000, 1300, 260, 0)].map((r) => ({ ...r, ok: r.ok && r.around > 0 }));
-  check('… and from too high: around on the live engine alone, then the same', again.every((r) => r.ok), say(again));
+  const high = [oneLand('f4', -1201, 10164, 1137, 206, 13, { index: 1, within: 15 }), oneLand('nf5', 0, 9000, 1300, 260, 0, { within: 15 })].map((r) => ({ ...r, ok: r.ok && !r.around }));
+  check('… and from too high: down beside the final first, no go-around', high.every((r) => r.ok), say(high));
+  const again = [oneLand('f4', 0, 12000, 600, 206, 0, { index: 1, push: 110 }), oneLand('nf5', 0, 12000, 600, 220, 0, { push: -110 })].map((r) => ({ ...r, ok: r.ok && r.around > 0 }));
+  check('… pushed off the final low down: around on the live engine alone, then the same', again.every((r) => r.ok), say(again));
   // ---- airliners: a flatter glide and a longer stop
   const liners = (f) => ['a320neo', 'b737'].flatMap(f);
   const from = liners((id) => [at(id, -3000, 5000, 2.8, 3200), at(id, 12000, 0, 0, 2000), at(id, 10000, 1500, 0.3, 2600), at(id, -6000, -4000, 0, 3600)]);
