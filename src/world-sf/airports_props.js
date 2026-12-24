@@ -5,6 +5,7 @@
 // The aircraft agents' LOD models (model.lodUrl) replace the props LODs for the aircraft closest to the camera; their
 // untextured materials are collapsed into one vertex-coloured part so each agent LOD costs only a few draw calls.
 import * as THREE from 'three';
+import { nightCoat } from '../aircraft/night-skin.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
@@ -13,7 +14,6 @@ import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf
 import { LodBatch } from '../core/lod-batch.js';
 import { coarser, loadSimplifier } from '../core/simplify.js';
 import { inSlices } from '../core/slices.js';
-import { nightCoat } from '../aircraft/night-skin.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -245,9 +245,7 @@ function loadAgentLod(id, ctx) {
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
         const scene = gltf.scene, contact = noseContact(scene, (await import(`../aircraft/${id}/spec.js`)).default);
-        const lod = await inSlices(partsOf(id, scene, contact), nextFrame);
-        if (ctx.night) for (const { mat } of lod?.parts ?? []) if (!mat.transparent) nightCoat(mat);
-        return lod;
+        return await inSlices(partsOf(id, scene, contact), nextFrame);
       } catch (e) {
         if (isNetworkError(e)) agentCache.delete(id);   // connection lost: the next airport asks again
         return null;
@@ -621,6 +619,7 @@ export async function addAgentLods(p, ctx) {
     for (const id of AGENT_ID[type] || []) {
       const lod = await loadAgentLod(id, ctx);
       if (!lod) continue;
+      if (ctx.night && !lod.lit) { lod.lit = true; for (const { mat } of lod.parts) if (!mat.transparent) nightCoat(mat); }      // (all fields draw these)
       const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object, ctx.renderer);
       if (ctx.precompile) for (const im of set.meshes) await ctx.precompile(im);   // shaders before the first draw
       entry.near.push({ id, set, tris: lod.tris });
