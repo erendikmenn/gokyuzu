@@ -878,6 +878,38 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('8f. after the sink protection the collective raised with X stays up at 30, 60 and 144 Hz; a trembling thumb leaves it coming down to the hover', !bad.length, bad.join('; '));
 }
 
+// 8g. set down by the hover hold the UH-60 stays down: in the second before the hold lets go, the lever the hold moved was taken for a lift-off
+//     and pushed up against it (one landing in four took off again), and a few taps of X and Z there broke the model's link to the lever for the
+//     rest of the flight (the hold no longer came down with the lever at its bottom). Pulled up by hand it goes up again to the hover
+{
+  const rnd = (s) => () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, HZ = [30, 60, 75, 144];
+  const start = (seed) => {
+    const r = rnd(seed * 7919 + 13); for (let i = 0; i < 5; i++) r();
+    const hz = HZ[seed & 3], slope = 0.06 * r(), world = { runways: { airports: [] }, getGroundHeight: (x) => slope * x, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
+    const f = model('uh60'), kb = keyboard(), said = []; globalThis.__game = { flight: f }; kb.input.setAircraft(f.spec); f.on('assist', (e) => said.push(e.type));
+    if (r() < 0.6) f.setWeather({ windKt: 20 * r(), windFromDeg: 360 * r(), gustKt: 26, turbulence: 'moderate', seed });
+    f.reset({ x: 0, z: 0, heading: 6.28 * r(), altitude: 6, speed: 0 }, world); f.setAssist(true);
+    const run = (s) => { let hi = 0, up = false; for (let k = Math.round(s * hz); k > 0; k--) { kb.input.update(1 / hz); f.step(1 / hz, kb.input.state, world); hi = Math.max(hi, f.agl); up ||= !f.onGround; } return { hi, up }; };
+    const press = (code, s) => { kb.down(code); run(s); kb.up(code); }, down = () => { press('KeyZ', 3); for (let k = 0; k < 60 && !f.onGround; k++) run(0.5); };
+    run(0.5); f.command('autopilot'); run(1); down();
+    return { f, r, run, press, down, said };
+  };
+  const again = [], pull = [], dead = [];
+  for (let seed = 0; seed < 32; seed++) {
+    const a = start(seed); a.said.length = 0; const { up } = a.run(8);
+    if (up || !a.f.onGround || a.f.autopilot.on || a.said.includes('hover') || a.said.includes('takeoffPower')) again.push(`${seed}: ${a.said.join(' ')}`);
+    a.press('KeyX', 0.6); if (!(a.run(12).hi > 6)) pull.push(`${seed}, on the ground`);
+    const b = start(seed); b.press('KeyX', 0.6); if (!(b.run(12).hi > 6)) pull.push(`${seed}, just down`);
+  }
+  for (let seed = 0; seed < 40; seed++) {
+    const a = start(seed), { r } = a;
+    for (let n = 0; n < 3; n++) { for (let k = 1 + Math.floor(3 * r()); k > 0; k--) { a.press(r() < 0.7 ? 'KeyX' : 'KeyZ', 0.05 + 0.5 * r()); a.run(0.4 * r()); } a.run(3 * r()); if (!a.f.onGround) { if (!a.f.autopilot.on) a.f.command('autopilot'); a.down(); } }
+    if (a.f._leverWritable === false) dead.push(seed);
+  }
+  check('8g. set down by the hover hold with the hands off the UH-60 stays down (32 landings, slopes, gusts), pulled up it goes to the hover, and taps there never break the lever link',
+    !again.length && !pull.length && !dead.length, `up again ${again.length}: ${again.slice(0, 3).join('; ')} | not up when pulled ${pull.length}: ${pull.slice(0, 3).join('; ')} | dead lever ${dead.length}`);
+}
+
 // 8d. both engines fail while the sink protection holds the lever up (colRaised): the lever is the player's again at
 //     once — with the lever still on the raised value (no move that would end it) and sinking, the flag clears and the
 //     lever stays where it is (the `colRaised && !powered` branch; powered, the same frame keeps the flag)

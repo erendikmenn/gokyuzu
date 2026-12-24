@@ -1247,17 +1247,24 @@ impl HeliAssist {
         self.az = if self.vz0.is_nan() { 0.0 } else { self.az + ((m.vertical_speed - self.vz0) / dt - self.az) * m::min2(1.0, dt / 0.15) };
         self.vz0 = m.vertical_speed;
         // how far the player's hand has moved the lever one way (assist.js)
-        let d = lever - self.last_lever;
-        self.hand = if m.afcs.ap.on { 0.0 } else { move_toward((if d * self.hand < 0.0 { 0.0 } else { self.hand }) + d, 0.0, 0.05 * dt) };
+        let d = lever - m.lever_written.unwrap_or(self.last_lever);   // (from where the model wrote it last: that is not the hand)
+        self.hand = if m.afcs.ap.on && !ground { 0.0 } else { move_toward((if d * self.hand < 0.0 { 0.0 } else { self.hand }) + d, 0.0, 0.05 * dt) };
         let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
         if ground {
             self.air_t = 0.0;
             if self.app.is_some() && !m.afcs.ap.on { self.app = None; Self::emit(m, AssistEv::Landed, &[f64::NAN]); }
             if !powered { self.phase = Phase::Ground; }   // (no engine: no word of a lift-off)
-            else if self.phase != Phase::Lift {
+            else if m.afcs.ap.on {
+                // (just set down by the hold, still on: the lever it moves is no lift-off; pulled up by hand it goes up again, assist.js)
+                if lever < 0.1 { self.cue = Cue::Lift; }
+                let ap = &mut m.afcs.ap;
+                if (self.phase == Phase::Lift || self.hand > 0.04) && ap.mode == HMode::Hover && ap.radar && ap.altitude < 8.0 {
+                    self.app = None; ap.altitude = 8.0; self.phase = Phase::Hover; Self::emit(m, AssistEv::Hover, &[]);
+                } else if self.phase != Phase::Hover || ap.altitude < 8.0 { self.phase = Phase::Ground; }
+            } else if self.phase != Phase::Lift {
                 self.phase = Phase::Ground;
                 if lever < 0.1 { self.cue = Cue::Lift; }
-                if lever > 0.12 && lever > self.last_lever + 1e-4 { self.phase = Phase::Lift; self.lift_t = 0.0; self.hand = 0.0; Self::emit(m, AssistEv::TakeoffPower, &[]); }
+                if lever > 0.12 && d > 1e-4 { self.phase = Phase::Lift; self.lift_t = 0.0; self.hand = 0.0; Self::emit(m, AssistEv::TakeoffPower, &[]); }
             }
             if self.phase == Phase::Lift {
                 self.lift_t += dt;
@@ -1271,14 +1278,14 @@ impl HeliAssist {
             if self.phase == Phase::Lift || self.phase == Phase::Ground {
                 if self.phase == Phase::Lift {
                     let target = m.afcs.hover_trim.collective + 0.07;
-                    if lever < target { raw.throttle = m::min2(target, lever + 0.3 * dt); }
-                    if m.wow < 0.3 && m.agl > 1.0 && !m.afcs.ap.on {
-                        m.command(HAction::Autopilot);
-                        if m.afcs.ap.on {
-                            let ap = &mut m.afcs.ap;
-                            if ap.mode == HMode::Hover && ap.radar { ap.altitude = m::max2(ap.altitude, 8.0); }
-                            self.phase = Phase::Hover; Self::emit(m, AssistEv::Hover, &[]);
-                        }
+                    if !m.afcs.ap.on {
+                        if lever < target { raw.throttle = m::min2(target, lever + 0.3 * dt); }
+                        if m.wow < 0.3 && m.agl > 1.0 { m.command(HAction::Autopilot); }
+                    }
+                    if m.afcs.ap.on {   // (the hold has the lever from here on)
+                        let ap = &mut m.afcs.ap;
+                        if ap.mode == HMode::Hover && ap.radar { ap.altitude = m::max2(ap.altitude, 8.0); }
+                        self.phase = Phase::Hover; Self::emit(m, AssistEv::Hover, &[]);
                     }
                     if self.air_t > 6.0 && self.phase == Phase::Lift { self.phase = Phase::Flight; }
                 } else { self.phase = Phase::Flight; }

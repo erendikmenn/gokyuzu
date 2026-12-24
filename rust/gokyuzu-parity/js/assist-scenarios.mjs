@@ -431,6 +431,28 @@ export const HELI_ASSIST = {
     r.requestApproach();
     r.fly(120, inp, (t, f) => { if (f.onGround && !f.afcs.ap.on && t > 5) return false; });
   },
+  // the hold sets it down in gusts, hands off (the lever the hold moves is no lift-off); pulled up in the second before the hold lets go; a few
+  // taps up and down there
+  'assist-hold-touch'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 70, windKt: 14, gustKt: 24, turbulence: 'moderate', seed: 4 });
+    r.reset({ x: 0, z: 0, heading: 1, altitude: ELEV + 20, speed: 0 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle }), K = 0.35 / 60, down = () => r.fly(40, inp, (t, f, inp) => { if (f.onGround) return false; if (f.afcs.ap.on && f.afcs.ap.altitude > -0.9) inp.throttle = Math.max(0, inp.throttle - K); });
+    r.fly(1, inp);
+    r.command('autopilot');
+    r.fly(1, inp);
+    down(); r.fly(6, inp);
+    for (const pull of [0.6, 0.15, 0.3]) {
+      r.fly(12, inp, (t, f, inp) => { if (t < 0.6) inp.throttle = Math.min(1, inp.throttle + K); });
+      down();
+      r.fly(8, inp, (t, f, inp) => { if (t > 0.2 && t < 0.2 + pull) inp.throttle = Math.min(1, inp.throttle + K); });
+      if (r.f.onGround) continue;
+      down();
+      r.fly(4, inp, (t, f, inp) => { const k = Math.floor(t / 0.15); if (k < 12) inp.throttle = Math.min(1, Math.max(0, inp.throttle + (k % 2 ? 0 : k % 6 === 4 ? -K : K))); });
+    }
+    r.fly(5, inp);
+  },
   // "İnişe geç" next to a building (hold, no descent), with the AFCS off; over water (hover, never down)
   'assist-city'(r) {
     r.reset({ x: 0, z: 0, heading: 0, altitude: 120, speed: 0 });

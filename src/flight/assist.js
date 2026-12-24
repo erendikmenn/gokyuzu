@@ -1144,16 +1144,24 @@ class HeliAssist {
     this.vz0 = m.verticalSpeed;
     // how far the player's hand has moved the lever one way (keys: 0.35 / s at any frame rate; a thumb that trembles on the slider or a
     // stick's drift adds up to nothing)
-    const d = lever - this.lastLever;
-    this.hand = ap.on ? 0 : moveToward((d * this.hand < 0 ? 0 : this.hand) + d, 0, 0.05 * dt);
+    // (where the model wrote the lever last, the hold or its end, from there: what it moves is not the hand)
+    const d = lever - (m._leverWritten ?? this.lastLever);
+    this.hand = ap.on && !ground ? 0 : moveToward((d * this.hand < 0 ? 0 : this.hand) + d, 0, 0.05 * dt);
     if (ground) {
       this.airT = 0;
       if (this.app && !ap.on) { this.app = null; this._emit('landed', { runway: '' }); }
       if (!powered) this.phase = 'ground';   // (no engine: no word of a lift-off)
-      else if (this.phase !== 'lift') {
+      else if (ap.on) {
+        // the hold has just set it down and is still on. The lever it moves is no lift-off (it was taken for one, and pushed up against the
+        // hold); pulled up by hand, the hold goes up again to the hover of a lift-off
+        if (lever < 0.1) this.cue = 'lift';
+        if ((this.phase === 'lift' || this.hand > 0.04) && ap.mode === 'hover' && ap.radar && ap.altitude < 8) {
+          this.app = null; ap.altitude = 8; this.phase = 'hover'; this._emit('hover');
+        } else if (this.phase !== 'hover' || ap.altitude < 8) this.phase = 'ground';
+      } else if (this.phase !== 'lift') {
         this.phase = 'ground';
         if (lever < 0.1) this.cue = 'lift';
-        if (lever > 0.12 && lever > this.lastLever + 1e-4) { this.phase = 'lift'; this.liftT = 0; this.hand = 0; this._emit('takeoffPower'); }
+        if (lever > 0.12 && d > 1e-4) { this.phase = 'lift'; this.liftT = 0; this.hand = 0; this._emit('takeoffPower'); }
       }
       if (this.phase === 'lift') {
         this.liftT += dt;
@@ -1167,13 +1175,13 @@ class HeliAssist {
       if (this.phase === 'lift' || this.phase === 'ground') {
         if (this.phase === 'lift') {
           const target = m.afcs.hoverTrim.collective + 0.07;
-          if (lever < target) raw.throttle = Math.min(target, lever + 0.3 * dt);
-          if (m._wow < 0.3 && m.agl > 1.0 && !ap.on) {
-            m.command('autopilot');
-            if (ap.on) {
-              if (ap.mode === 'hover' && ap.radar) ap.altitude = Math.max(ap.altitude, 8);
-              this.phase = 'hover'; this._emit('hover');
-            }
+          if (!ap.on) {
+            if (lever < target) raw.throttle = Math.min(target, lever + 0.3 * dt);
+            if (m._wow < 0.3 && m.agl > 1.0) m.command('autopilot');
+          }
+          if (ap.on) {   // (the hold has the lever from here on)
+            if (ap.mode === 'hover' && ap.radar) ap.altitude = Math.max(ap.altitude, 8);
+            this.phase = 'hover'; this._emit('hover');
           }
           if (this.airT > 6 && this.phase === 'lift') this.phase = 'flight';
         } else this.phase = 'flight';
