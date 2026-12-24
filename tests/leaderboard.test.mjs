@@ -19,7 +19,7 @@ const GOOD = ['Çağrı Pilot', 'İpek_34', 'ÖĞÜŞÇİ', 'Şükrü', 'Işık'
 const BAD = {
   bad: ['orospu çocuğu', 'O R O S P U', '0r0spu', 'orrrrospu', 'a m k', 'AMK', 'amk_ase', 'siktir git', 'SİKTİR', 'fuck', 'f u c k',
     'Piç Kurusu', 'sexy pilot', 'y4rr4k', 'pezevenk', 'Hitler'],
-  link: ['www site com', 'site com', 'discord gg', 'instagram pilot', 'benim_insta', 'https'],
+  link: ['ahmet insta', 'insta ahmet', 'i n s t a', 'myinstagram', 'my insta gram', 'www site com', 'site com', 'discord gg', 'instagram pilot', 'benim_insta', 'https'],
   chars: ['gokyuzu.com', '<script>', 'a@b', 'x/y', 'Пилот', '飞行员', '😀', '__'],
   reserved: ['Admin', 'admin_1', 'Moderatör', 'Gökyüzü', 'Resmi', 'sistem'],
   digits: ['05321234567', 'TC 12345678901'],
@@ -38,6 +38,7 @@ const GOOD2 = ['Sıkı', 'Amasya', 'Sikorsky', 'Sikke', 'Sıkıntı', 'Zuniga', 
   'Gotham', 'Nigel', 'Nigar', 'Dickens', 'Spice', 'Cocoon', 'Heilbronn', 'Tasarım', 'Göktürk', 'Işıker', 'Işıktaş', 'Łukasz', 'Ødegaard',
   'Æsir', 'Straße', 'Classic', 'Kanal', 'Ali 88', 'Emre 14', 'Pilot 2024',
   // two names that make a word only where they meet
+  'Metin Star', 'Şahin Stark', 'Engin Stajyer',
   'Adil Doğan', '7Adil Doğan', 'Işık Erim', '34 Işık Erim', 'Volkancık', 'Erkancık', 'Kaan Çelik',
   // a short word after a space is not a domain: country codes, Turkish words, gaming tags
   'Ahmet TR', 'Ben de', 'Pilot GG', 'Kaptan Me', 'Ali Co', 'Pilot Dev', 'Deniz IO', 'Mert TV', 'Pilot Online', 'Can UK', 'Efe RU'];
