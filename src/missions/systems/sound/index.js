@@ -54,7 +54,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, lock: 0, held: 0, still: false };
   const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, cast: castOf(mission), only: Array.isArray(mission.radio) ? events : null, thrifty: phone, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
   const locks = [0, 0];                       // how far the one on us is, how far ours
-  let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;
+  let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false, down = false;
 
   const unknown = (id) => { if (!warned.has(id)) { warned.add(id); console.warn(`[missions] no sound called ${id}`); } };
   const ground = (x, z) => (env.groundAt ? env.groundAt(x, z) : 0);
@@ -96,7 +96,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
       await Promise.race([all, new Promise((r) => setTimeout(r, WAIT))]);
     },
     reset(at) {
-      start = at || start; stopThreats(); sirens.stop(); mask.reset(); if (radio) radio.reset(); player.reset(); rwr.reset(); hush = hushTo = 0; own = 0; silence(0);
+      start = at || start; stopThreats(); sirens.stop(); mask.reset(); if (radio) radio.reset(); down = false; player.reset(); rwr.reset(); hush = hushTo = 0; own = 0; silence(0);
     },
     play(id, o) {
       if (id === 'scramble') sirens.base(mast(o));
@@ -132,6 +132,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
         if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit && !(f && f.crashed) ? 1 - hush : 0);      // (after a crash nobody breathes)
       }
       if (radio && dt > 0) {
+        if (f && f.crashed && !down) { down = true; radio.finish(false, true); }      // (also after the end of an exercise, while its last words are said)
         heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.still = hushTo > 0.5;
         heard.lock = Math.max(locks[0], locks[1] < 0.98 ? locks[1] : 0);      // (ours once complete goes on and on: that says nothing new)
         heard.held = locks[0];

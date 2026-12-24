@@ -29,11 +29,13 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
   // ------------------------------------------------------------------------------------------------ sounds in memory
   async function fetchFile(file) {
     if (!waits.has(file)) {
-      const gone = () => { bank.set(file, null); waits.delete(file); lost.set(file, clock + AGAIN); };
-      waits.set(file, Promise.resolve(audio.buffer ? audio.buffer(file) : null).then((buf) => {
+      const mine = () => waits.get(file) === p;      // (dropped while it was on its way: nobody wants it any more)
+      const gone = () => { if (!mine()) return; bank.set(file, null); waits.delete(file); lost.set(file, clock + AGAIN); };
+      const p = Promise.resolve(audio.buffer ? audio.buffer(file) : null).then((buf) => {
+        if (!mine()) { if (!waits.has(file) && audio.forget) audio.forget(file); return; }
         if (!buf) { gone(); return; }
         const l = buf.__loop; bank.set(file, { buf, start: l ? l.start : 0, dur: l ? l.dur : buf.duration }); lost.delete(file);
-      }, gone));
+      }, gone); waits.set(file, p);
     }
     return waits.get(file);
   }
