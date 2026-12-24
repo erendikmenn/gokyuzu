@@ -51,8 +51,8 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   const rwr = createRwr(player), sirens = createSirens(player, { phone }), mask = createMask(player, Math.random, phone ? 2 : 3);
   const ticks = { 'lock-hold': createTicks(player, 'beep'), 'lock-held': createTicks(player, 'rasp'), scan: createTicks(player, 'tick', 0.62, 0.3), 'too-close': createTicks(player, 'low', 0.55, 0.55) };
   const warned = new Set(), here = { x: 0, y: 0, z: 0 };
-  const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, lock: 0, still: false };
-  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, cast: castOf(mission), only: Array.isArray(mission.radio) ? events : null, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
+  const events = eventsOf(mission), heard = { g: 1, alarm: false, tone: 0, lock: 0, held: 0, still: false };
+  const radio = events.length ? createRadio({ voice: player.radio, recorded: voiced, cast: castOf(mission), only: Array.isArray(mission.radio) ? events : null, thrifty: phone, show: (text, sec) => { if (hud && hud.showMessage) hud.showMessage(text, sec * 1000); else if (say) say(text, 'info'); } }) : null;
   const locks = [0, 0];                       // how far the one on us is, how far ours
   let start = null, hush = 0, hushTo = 0, locked = 0, held = 0, aiming = 0, own = 0, masked = false;
 
@@ -129,11 +129,12 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
         const close = ticks['too-close'].on;
         rwr.step(dt, close); sirens.step(dt);
         for (const k in ticks) ticks[k].step(dt, close && k !== 'too-close');                        // (one warning at a time)
-        if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit ? 1 - hush : 0);
+        if (masked) mask.step(dt, f && Number.isFinite(f.gForce) ? f.gForce : 1, s ? s.roll : 0, Math.max(locked, held, aiming, own), cockpit && !(f && f.crashed) ? 1 - hush : 0);      // (after a crash nobody breathes)
       }
       if (radio && dt > 0) {
         heard.g = f && Number.isFinite(f.gForce) ? f.gForce : 1; heard.alarm = !!(audio && audio.alertActive); heard.tone = player.tone; heard.still = hushTo > 0.5;
         heard.lock = Math.max(locks[0], locks[1] < 0.98 ? locks[1] : 0);      // (ours once complete goes on and on: that says nothing new)
+        heard.held = locks[0];
         radio.step(dt, heard);
       }
       player.frame(dt, camera, f, cockpit, env.sys.air && env.sys.air.crafts);

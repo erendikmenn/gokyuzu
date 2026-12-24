@@ -269,6 +269,8 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
     },
     /** Is he still to be heard? (the page may have been silenced in the middle of a word) */
     get on() { return !!air.live && ready() && vol.radio > 0; },
+    /** The page is only just waking up after a pause (not muted): in a moment he is heard again. */
+    get late() { return !!ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !audio.muted && ((audio.volumes || {}).master ?? 1) > 0; },
     /** Off the air in the middle of a word. */
     cut() { const v = air.live; if (!v) return; air.live = null; v.g.gain.setTargetAtTime(0, now, 0.012); v.until = now + 0.12; end(v, v.until); v.long = false; v.def = SOUNDS['step-done']; live.push(v); },
     /** 0 .. 1: a warning is heard over him. */
@@ -337,7 +339,7 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       if (bed !== air.bed) { air.bed = bed; if (audio.hush) audio.hush.bed = bed; }
       to(bus, 'r', bus.radio.gain, vol.radio * RADIO * air.under * (1 - hush) * (inside ? 1 : 0.85), 0.04);
       to(bus, 'c', bus.cabin.gain, vol.world * bed, 0.1); to(bus, 'w', bus.world.gain, vol.world * bed, 0.1); to(bus, 'j', bus.jets.gain, vol.jets * bed, 0.1);
-      if (air.live && now > air.live.until) { free(air.live); air.live = null; }
+      if (air.live && now > air.live.until) { free(air.live); air.live = null; if (!(dt > 0)) { air.hold = 0; talks = false; } }      // (behind the result card nobody else says that he is done)
       while (early.length) { const s = early.shift(); api.shot(s.id, s.at, s.g, s.rate); }
       for (let i = 0; i < order.length; i++) runLoop(order[i], dt);
       for (let i = coming.length - 1; i >= 0; i--) {                    // a sound on its way: the ear may fly to meet it, or outrun it
