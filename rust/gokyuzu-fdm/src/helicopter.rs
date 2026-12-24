@@ -65,6 +65,13 @@ fn open_water(w: W, x: f64, z: f64, h: f64) -> bool {
     if !is_water(w, x, z) { return false; }
     h <= SEA || (is_water(w, x + BANK, z) && is_water(w, x - BANK, z) && is_water(w, x, z + BANK) && is_water(w, x, z - BANK))
 }
+/// Whether the flight assist lets nothing down at (x, z): such water, or a wet place of the mask within 16 m of it (twin: src/flight/open-water.js `besideOpenWater`).
+pub(crate) fn beside_open_water(w: W, x: f64, z: f64) -> bool {
+    const EARLY: f64 = 16.0;
+    if !is_water(w, x, z) { return false; }
+    let mut at = |x: f64, z: f64| { let h = ground_at(w, x, z); open_water(w, x, z, h) };
+    at(x, z) || at(x + EARLY, z) || at(x - EARLY, z) || at(x, z + EARLY) || at(x, z - EARLY)
+}
 
 fn f(j: &Json, k: &str) -> f64 { j.f_or(k, f64::NAN) }
 fn arr3(j: &Json) -> [f64; 3] { [j.at(0).num().unwrap_or(f64::NAN), j.at(1).num().unwrap_or(f64::NAN), j.at(2).num().unwrap_or(f64::NAN)] }
