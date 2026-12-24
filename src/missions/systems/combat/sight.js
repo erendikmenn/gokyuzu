@@ -16,7 +16,7 @@ const CSS = `
 .gkb-box.on { display: block; } .gkb-box.in { color: #5cf2c8; }
 .gkb-box i { position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 4px;      /* (the pointer's distance stands inside it) */
   clip-path: polygon(0 0, 22% 0, 22% 22%, 0 22%, 0 78%, 22% 78%, 22% 100%, 0 100%, 100% 100%, 78% 100%, 78% 78%, 100% 78%, 100% 22%, 78% 22%, 78% 0, 100% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); }
-.gkb-bar { position: absolute; left: -32px; top: -42px; width: 64px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
+.gkb-bar { position: absolute; left: -32px; top: 37px; width: 64px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
 .gkb-box.some .gkb-bar { visibility: visible; }
 .gkb-bar b, .gkb-warn b { display: block; height: 100%; width: 100%; transform-origin: left; background: currentColor; }
 .gkb-warn { position: absolute; left: 50%; bottom: max(calc(126px * var(--ps, 1)), calc(var(--gk-bottom, 0px) + 78px)); transform: translateX(-50%); display: none; padding: 7px 14px 8px; border-radius: 11px; color: #ffb4a0; font-weight: 750; font-size: 14px; white-space: nowrap; text-align: center; }      /* (just above the small chip) */
