@@ -840,8 +840,8 @@ impl FwAssist {
         } else if a.stage == Stage::Out {
             if g.along > join + r && (m::abs(g.lateral) > 1.2 * r || !a.high && m::cos(trk_rel) > 0.0) && (!a.high || g.along > HIGH_FAR || too_much(&c, &a, y, &g, r, gsp, gate_min) <= 0.0) { a.stage = Stage::In; a.high = false; }
         } else if a.stage == Stage::Final {
-            let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
-                || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);
+            let unstable = g.along < 2500.0 && ((m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
+                || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0));
             if unstable || (g.along < -300.0 && m.agl > 30.0) {
                 a.stage = Stage::Out; a.go_around = true; Self::emit(m, AssistEv::GoAround, &[]);
                 // (past_hill: the way round onto this end again would come down through the hill)
@@ -881,12 +881,18 @@ impl FwAssist {
         let d_phi = a.phi_t - ad.phi;
         a.cue_roll = if m::abs(d_phi) > 6.0 * DEG { m::sign(d_phi) } else { 0.0 };
         if dead { self.glide_down(m, &mut a, dt, &g, w); self.app = Some(a); return; }
-        let vs_cmd;
+        let mut vs_cmd;
         let tgs = rw.gs_tan;
         let nominal = gsp * tgs;
         if a.stage == Stage::Final {
             a.gs_alt = g.gs_alt; a.vert = y - g.gs_alt;
             vs_cmd = -nominal + clamp((g.gs_alt - y) * 0.15, -4.0, nominal + 1.0);
+            // (low, far out: over the hills and the roofs before the runway: assist.js)
+            if g.along > 2500.0 && y < g.gs_alt - 30.0 {
+                a.look_t -= dt;
+                if a.look_t <= 0.0 { a.look_t = 0.5; a.top = m::max2(top_ahead(w, m, &a, track, r, bank * DEG, m::min2(6000.0, g.along - 1500.0)), a.top - 15.0); }
+                vs_cmd = m::max2(vs_cmd, clamp((m::min2(g.gs_alt, a.top + 100.0) - y) * 0.08, 0.0, 10.0));
+            }
         } else {
             let gate_alt = rw.elevation + (a.gate_dist + AIM) * tgs;
             let mut alt_t = m::max2(m::min2(gate_alt, g.gs_alt), rw.elevation + (if a.stage == Stage::Out { 250.0 } else { 150.0 }));

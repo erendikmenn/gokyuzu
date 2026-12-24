@@ -788,8 +788,9 @@ class FixedWingAssist {
       if (g.along > join + R && (Math.abs(g.lateral) > 1.2 * R || !a.high && Math.cos(trkRel) > 0) && (!a.high || g.along > HIGH.far || this._tooMuch(g, R, gsp, gateMin) <= 0)) { a.stage = 'in'; a.high = false; }
     } else if (a.stage === 'final') {
       // not stabilised low on the final (far off the centreline / crossing it), or past the threshold in the air: go around
-      const unstable = (m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
-        || (m.agl < 45 && m.agl > 8 && Math.abs(g.lateral) > rw.width / 2 + 15);   // would touch down beside the runway
+      // (further out than 2,500 m there is room to get there: low and beside the final it said "pas geçiliyor" up to a hundred times, joining again at once)
+      const unstable = g.along < 2500 && ((m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
+        || (m.agl < 45 && m.agl > 8 && Math.abs(g.lateral) > rw.width / 2 + 15));   // would touch down beside the runway
       if (unstable || (g.along < -300 && m.agl > 30)) {
         a.stage = 'out'; a.goAround = true; this._emit('goAround');
         // (_pastHill: the way round onto this end again would come down through the hill)
@@ -838,6 +839,11 @@ class FixedWingAssist {
     if (a.stage === 'final') {
       a.gsAlt = g.gsAlt; a.vert = y - g.gsAlt;
       vsCmd = -nominal + clamp((g.gsAlt - y) * 0.15, -4, nominal + 1);
+      // low, far out: over the hills and the roofs before the runway as on the way in (level at 100 m an A320 met Siirt's ridge 4 km before the 24)
+      if (g.along > 2500 && y < g.gsAlt - 30) {
+        if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = Math.max(this._topAhead(world, track, R, bank * DEG, Math.min(6000, g.along - 1500)), a.top - 15); }
+        vsCmd = Math.max(vsCmd, clamp((Math.min(g.gsAlt, a.top + 100) - y) * 0.08, 0, 10));
+      }
     } else {
       // the gate altitude; inside the gate the glide path's height (the final then starts on it), never below 150 m
       // (250 m outbound); and 150 m over the ground and the roofs ahead

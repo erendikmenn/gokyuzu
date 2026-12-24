@@ -226,6 +226,22 @@ for (const id of ['f16', 'a320neo']) {
   ok('turned onto the final 5 km out in a side wind of 22 kt: on the centreline', !bad.length, bad.join('; ') || `${n} landings, at 150 m up at most ${low.toFixed(0)} m beside it, the wheels ${down.toFixed(1)} m`);
 }
 
+// ---- low and beside the final, 4 to 8 km out: there is room to get onto it; "pas geçiliyor" came there up to a hundred times. And over a ridge before the runway -----
+{
+  const e = end('sf', 'KSFO 28R'), sea = flat('sf'), bad = []; let n = 0;
+  const ridge = { ...sea, getGroundHeight: (x, z) => { const d = -((x - e.x) * e.dx + (z - e.z) * e.dz); return sea.getGroundHeight(x, z) + 110 * Math.exp(-(((d - 4200) / 450) ** 2)); } };
+  for (const [id, from, side, up, world] of [['a320neo', 5600, 200, 83, sea], ['a320neo', 8000, -280, 50, sea], ['f16', 4600, 200, 50, sea], ['nf5', 8000, -120, 83, sea], ['kaan', 5600, -280, 83, sea], ['a320neo', 7500, 200, 80, ridge], ['f16', 7500, 20, 80, ridge]]) {
+    const f = createFixedWingModel(SPECS[id], {}), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }; let round = 0, near = Infinity;
+    f.reset({ x: e.x - e.dx * from - e.dz * side, z: e.z - e.dz * from + e.dx * side, heading: e.course, altitude: e.elevation + up, speed: 155 * KT }, world, { gearDown: true, flapIndex: 3, approach: true });
+    f.setAssist(true); f.on('assist', (x) => { if (x.type === 'goAround') round++; }); f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KSFO 28R']);
+    for (let t = 0; t < 400 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); if (world === ridge && f.assist.app && f.assist.app.along > 3000) near = Math.min(near, f.agl); }
+    const td = Math.abs((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx); n++;
+    if (f.crashed || !f.onGround || round || !(td < 3) || near < 40) bad.push(`${id} ${from} m out, ${side} m beside, ${up} m up${world === ridge ? ', a ridge' : ''}: ${round} go-arounds, ${td.toFixed(1)} m beside the line${near < Infinity ? `, ${near.toFixed(0)} m over the ridge` : ''}${f.crashed ? `, CRASHED ${f.crashReason}` : ''}`);
+    f.dispose?.();
+  }
+  ok('low and beside the final, far out: onto it without a go-around, over the ridge', !bad.length, bad.join('; ') || `${n} landings`);
+}
+
 // ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
 {
   const ends = runwayEnds(MAPS.sf), o = createObjective({ type: 'land', airports: ['KSFO'], target: 'KSFO 28R' }, { ends, score: {} }), own = { ...o.target }, app = (n) => ({ rw: ends.find((e) => e.name === n) }), at = (n) => { const e = app(n).rw; return o.target.x === (e.aimX ?? e.x) && o.target.z === (e.aimZ ?? e.z); };
