@@ -86,8 +86,8 @@ html.gk-touch #app canvas { touch-action: none; }
 .gkx-btn.amber i.led { background: var(--gk-caution); box-shadow: 0 0 6px var(--gk-caution); }
 /* "use this": the glow is a picture of its own (highlight() puts it in) and only its opacity moves. A border and shadow that
    move are painted again for every frame, with everything on that layer (the whole screen): a Galaxy A54 fell from 60 to 15 fps. */
-.gkx-glow { position: absolute; inset: -1.5px; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity; animation: gkx-flash .9s ease-in-out infinite;
-  border: 1.5px solid rgba(92, 242, 200, .95); box-shadow: 0 0 0 2px rgba(92, 242, 200, .35), 0 0 22px rgba(92, 242, 200, .45); }
+.gkx-glow { position: absolute; inset: -2px; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity; animation: gkx-flash .9s ease-in-out infinite;
+  border: 2px solid rgba(92, 242, 200, .95); box-shadow: 0 0 0 1.5px rgba(92, 242, 200, .35), 0 0 22px rgba(92, 242, 200, .45); }
 @keyframes gkx-flash { 50% { opacity: 1; } }
 
 /* stick */
