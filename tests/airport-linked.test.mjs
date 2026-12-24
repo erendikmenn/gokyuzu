@@ -32,17 +32,23 @@ const path = (o) => { const a = []; for (let p = o; p && a.length < 4; p = p.par
 const { createAirports } = await import('../src/world-sf/airports.js');
 async function approach(site, night) {
   const [icao, map = 'tr'] = site.split('/').reverse(); dir = new URL(`../assets/${map}/airports/`, import.meta.url);
-  const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), waiting = [];
+  const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), held = [];
   const camera = new THREE.PerspectiveCamera(60, 1.6, 1, 80000), place = (d) => { camera.position.set(ox - d, 600, oz); camera.lookAt(ox, 0, oz); camera.updateMatrixWorld(true); };
   place(60000);
   const layer = await createAirports({ scene: new THREE.Scene(), terrain: { getHeight: () => 3, isWater: () => false, ready: Promise.resolve() }, quality: { id: 'medium', deviceClass: 'desktop', airportLodScale: 1, shadows: true, gpuBudgetMB: 1700 },
     runways: { airports: [{ icao, center: { x: ox, z: oz }, runways: [] }] }, assets: `assets/${map}/`, packs: {}, focus: { x: ox - 60000, z: oz }, playable: true, camera, nightK: night ? 1 : 0,
     map: { id: map, assets: `assets/${map}/`, airportStreamRadius: 45000, airports: [icao.toLowerCase()] },
     renderer: { isWebGLRenderer: true, properties: { get: () => ({}) }, extensions: { has: () => true }, capabilities: { getMaxAnisotropy: () => 8 }, initTexture() {}, getDrawingBufferSize: (v) => v.set(1920, 1080), getContext: () => ({ getExtension: () => null, isContextLost: () => false }) },
-    precompile: async (o) => { await new Promise((r) => setImmediate(r)); each(o, (x, m) => linked.add(kind(x, m))); return o; }, loader });
+    precompile: async (o) => { await new Promise((r) => (o.name === `apt-props-${icao}` ? held.push(r) : setImmediate(r))); each(o, (x, m) => linked.add(kind(x, m))); return o; }, loader });
   await layer.ready;
-  const late = new Map(); let seen = 0;
   place(43000);
+  for (let k = 0; k < 400 && !held.length; k++) { layer.update(0.6, camera); await seconds(0.05); }
+  if (held.length) {                                          // (a field without a stand and a lamp has no props)
+    await seconds(1); let there = 0; layer.object.traverse((o) => { if (o.name === `apt-props-${icao}`) there++; });
+    assert.equal(there, 0, `${icao}: the parked aircraft are in the scene while their programs are still being linked`);
+    for (const go of held) go();
+  } else assert.ok(!meta.stands?.some((s) => s.occ), `${icao}: its parked aircraft were not prepared`);
+  const late = new Map(); let seen = 0;
   for (let k = 0; k < 4000 && !layer.airports.length; k++) { layer.update(0.6, camera); await seconds(0.05); }
   for (let d = 43000; d > -3000; d -= 150) {
     place(Math.abs(d) < 1 ? 1 : d); layer.update(0.6, camera);
