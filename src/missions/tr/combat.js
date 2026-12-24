@@ -120,9 +120,9 @@ export const MISSIONS = [
       return {
         start: { x: me.x, z: me.z, hdg: p.hdg, alt: 5500, kt: 420 },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'tr', n: 1 }],
-        combat: { area: KARTAL, shots: true, first: 3, clock: 450, regen: { ...from(KARTAL, p.hdg, 11000), r: 2500 }, units: [{ id: 'kirmizi', side: 'red', paint: 'tr', level: p.level, y: 5500, kt: 430, ...r }] },
+        combat: { area: KARTAL, shots: true, first: 3, clock: 449, regen: { ...from(KARTAL, p.hdg, 11000), r: 2500 }, units: [{ id: 'kirmizi', side: 'red', paint: 'tr', level: p.level, y: 5500, kt: 430, ...r }] },
         objectives: [{ type: 'chase', foes: 3, label: 'Arkasına geç, burnunu üstünde tut' }],
-        limit: 451, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 500, clean: 300 }, stars: [1000, 2300, 3000],
+        limit: 450, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 500, clean: 300 }, stars: [1000, 2300, 3000],
       };
     },
     daily: (r) => ({ level: r() < 0.6 ? 'kirmizi' : r() < 0.6 ? 'acemi' : 'zor', gap: 10000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
@@ -139,9 +139,9 @@ export const MISSIONS = [
       return {
         start: { x: me.x, z: me.z, hdg: p.hdg, alt: 5500, kt: 420 },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'tr', n: p.n + 1 }],
-        combat: { area: KARTAL, shots: true, first: 4, clock: 450, regen: { ...from(KARTAL, p.hdg + 90, 12000), r: 2500 }, units: [{ id: 'kol', side: 'tr', paint: 'tr', wing: true, level: 'lider', gap: 700, y: 5500, kt: 430, ...kol }, ...reds] },
+        combat: { area: KARTAL, shots: true, first: 4, clock: 449, regen: { ...from(KARTAL, p.hdg + 90, 12000), r: 2500 }, units: [{ id: 'kol', side: 'tr', paint: 'tr', wing: true, level: 'lider', gap: 700, y: 5500, kt: 430, ...kol }, ...reds] },
         objectives: [{ type: 'chase', foes: 4, label: 'Takım: önce 4 sayı' }],
-        limit: 451, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 400, clean: 300 }, stars: [1000, 2000, 2650],
+        limit: 450, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 400, clean: 300 }, stars: [1000, 2000, 2650],
       };
     },
     daily: (r) => ({ level: r() < 0.6 ? 'takim' : 'kolay', n: r() < 0.3 ? 3 : 2, gap: 13000 + Math.round(r() * 5000), hdg: Math.round(r() * 35) * 10 }),
