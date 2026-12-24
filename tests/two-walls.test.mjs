@@ -27,4 +27,7 @@ assert.equal(inner.panes.length, 2); const both = a.material;
 rig.setView('cockpit'); assert.ok(a.material.isShaderMaterial); assert.equal(a.material.uniforms.uAlpha.value, 0.035);
 rig.setView('chase'); assert.equal(a.material, both); assert.equal(seen, 2);
 let compiled = null; inner.warm((o) => { compiled = o.material; }); assert.ok(compiled.isShaderMaterial); assert.equal(a.material, both);
+// the sun under the floor stays off both walls of the full glass (inner-glass.test.mjs has the rule itself; a pair was passed over once)
+const texts = [far, near].map((m) => { const sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; });
+assert.ok(texts[0].uniforms.uSunIn && texts[0].uniforms.uSunIn === texts[1].uniforms.uSunIn); assert.ok(texts.every((t) => t.fragmentShader.includes('directLight.color *= uSunIn;'))); assert.equal(far.customProgramCacheKey(), near.customProgramCacheKey());
 console.log('two-walls: ok');

@@ -108,7 +108,7 @@ export function installInnerGlass(rig, wanted, around) {
   rig.object.traverse((o) => { if (o.isMesh && own(o.material)?.transparent && PANES.test(own(o.material).name)) panes.push({ mesh: o, full: null, plain: null }); });
   if (!panes.length || !rig.setView) return null;
   const setView = rig.setView, plain = new Map(), sunIn = { value: 1 }, up = new THREE.Vector3();
-  for (const m of new Set([...panes.map((p) => p.mesh.material), ...(rig.canopyInside || [])])) if (m.isMeshStandardMaterial) sunFromAbove(m, sunIn);
+  for (const m of new Set([...panes.map((p) => own(p.mesh.material)), ...(rig.canopyInside || [])])) if (m.isMeshStandardMaterial) sunFromAbove(m, sunIn);
   const simple = (src) => { let m = plain.get(src); if (!m) plain.set(src, m = innerGlassMaterial(src)); return m; };
   const fit = (on) => {
     const light = on && around();
