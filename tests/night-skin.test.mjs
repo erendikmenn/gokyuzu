@@ -86,7 +86,7 @@ for (const type of Object.keys(TYPES)) {
     assert.notEqual(below, plain, 'its own: parked aircraft and the tanker do not change when the player lands'); assert.deepEqual(below.toArray(), plain.toArray(), 'in the air: the air alone');
     fly(true, false); assert.ok(up() > 0 && up() < full / 5, 'it comes in over a second and a half, no step at touchdown'); fly(true, false, 30); assert.ok(Math.abs(up() - full) < 1e-6);
     const { uBeam } = sh.uniforms, jet = !!TYPES[type].NIGHT_SKIN.burner; assert.equal(jet, /if \( uBeam\.w > 0\.0 \)/.test(sh.fragmentShader), 'an airliner does not pay for it'); if (jet) assert.equal(uBeam.value.w, 0, 'the lamp is off');
-    fly(true, true, 5); if (jet) { const b = uBeam.value; assert.ok(b.w > FIELD.beam * .5 && b.w < FIELD.beam * 1.2); assert.equal(b.x, 0); assert.ok(b.y < 0 && b.z < -8 && b.z > -20, `ahead of the nose wheel, on the ground: ${b.toArray()}`); }
+    fly(true, true, 5); if (jet) { const cam = new THREE.PerspectiveCamera(); cam.position.set(-9, 3, -14).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); const w = uBeam.value.w, b = o.worldToLocal(new THREE.Vector3(...uBeam.value.toArray()).applyMatrix4(cam.matrixWorld)); b.w = w; assert.ok(b.w > FIELD.beam * .5 && b.w < FIELD.beam * 1.2); assert.ok(Math.abs(b.x) < 1e-6); assert.ok(b.y < 0 && b.z < -8 && b.z > -20, `ahead of the nose wheel, on the ground: ${b.toArray()}`); }
     fly(false, true, 40); assert.equal(up(), 0); if (jet) assert.equal(uBeam.value.w, 0, 'the beam of an approach is not on the pavement yet');
   });
 }

@@ -102,12 +102,14 @@ const flame = ({ at, reach = 5 }) => `
       totalEmissiveRadiance += nightC * vec3( 1.0, 0.56, 0.28 ) * ( uFlame * max( 0.65 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.35, 0.0 ) / ( lampR + 0.8 ) * smoothstep( ${(at[2] - reach).toFixed(2)}, ${(at[2] - reach * 0.6).toFixed(2)}, lampP.z ) );
     }`;
 
-/** Its own beam, back from the pavement: a wide patch of light ahead of the nose wheel. (Not on the frame around the pilot: nightN above.) */
+/** Its own beam, back from the pavement: a wide patch of light ahead of the nose wheel. Its place comes in the picture's space, so no pixel is turned into the rig's
+ *  for it. (Not on the frame around the pilot: nightN above.) */
 const back = `
-    if ( uBeam.w > 0.0 ) {
-      vec3 lampL = uBeam.xyz - lampP, ${LAMP_N}; float lampR = dot( lampL, lampL );
-      totalEmissiveRadiance += nightC * ${v3(FIELD.color)} * ( uBeam.w * max( 0.6 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.4, 0.0 ) * clamp( 0.25 * dot( vViewPosition, vViewPosition ) - 0.75, 0.0, 1.0 ) / ( lampR + ${(FIELD.wide ** 2).toFixed(1)} ) );
-    }`;
+  if ( uBeam.w > 0.0 ) {
+    vec3 beamL = uBeam.xyz + vViewPosition; float beamR = dot( beamL, beamL );
+    totalEmissiveRadiance += nightC * ${v3(FIELD.color)} * ( uBeam.w * max( 0.6 * dot( nonPerturbedNormal, beamL ) * inversesqrt( beamR ) + 0.4, 0.0 ) * clamp( 0.25 * dot( vViewPosition, vViewPosition ) - 0.75, 0.0, 1.0 ) / ( beamR + ${(FIELD.wide ** 2).toFixed(1)} ) );
+  }
+`;
 
 /** A disc of light that is added to the picture: the halo of a small lamp (a bright middle), or `soft`, a dull glow. */
 const discs = [];
@@ -168,21 +170,22 @@ function plates(list, color) {
  */
 export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null, plates: panels = null, look: own, phone = 1 }, halos = []) {
   const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, paint = { ...LOOK, ...own }, done = new Set(); let rear = 0;
-  const below = { value: new THREE.Vector3() }, beam = { value: new THREE.Vector4() }, spot = burner && object.getObjectByProperty('isSpotLight', true); let field = -1;
+  const below = { value: new THREE.Vector3() }, beam = { value: new THREE.Vector4() }, patch = new THREE.Vector3(), spot = burner && object.getObjectByProperty('isSpotLight', true); let field = -1;
   const gain = still(paint.edge), small = still(Math.min(SMALL, paint.edge)), tint = paintOf(paint);
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
   const look = (renderer, scene, camera) => {
     const e = view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld).elements, x = e[14] / Math.hypot(e[12], e[13], e[14]), k = Math.min(1, Math.max(0, (x - 0.55) / 0.35)); rear = k * k * (3 - 2 * k);
     gain.value.set(1 + (paint.rear - 1) * rear, (REAR.rim - 1) * rear, paint.edge);
+    if (beam.value.w) { _at.copy(patch).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse); beam.value.set(_at.x, _at.y, _at.z, beam.value.w); }
   };
   const hot = !burner?.exit ? [] : (burner.exit[0] ? [-1, 1] : [1]).map((k) => { const [x, y, z, r] = burner.exit, s = halo(0xd82408, r * 1.3, true); s.position.set(k * x, y, z); s.visible = false; object.add(s); return s; });
   const glow = panels && plates(panels.on, panels.color); if (glow) (panels.node ? object.getObjectByName(panels.node) : object).add(glow);
   const marks = halos.filter(Boolean).map((s) => [s, s.scale.x * (phone !== 1 && detectDevice().kind === 'phone' ? phone : 1)]);
   const beams = (own) => (own.length || burner ? `
-  if ( ${[own.length && 'uLamp', burner && 'uFlame', spot && 'uBeam.w'].filter(Boolean).join(' + ')} > 0.0 ) {
-    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS;${own.map(flood).join('')}${burner ? flame(burner) : ''}${spot ? back : ''}
+  if ( ${[own.length && 'uLamp', burner && 'uFlame'].filter(Boolean).join(' + ')} > 0.0 ) {
+    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS;${own.map(flood).join('')}${burner ? flame(burner) : ''}
   }
-` : '');
+${spot ? back : ''}` : '');
   object.traverse((o) => {
     if (!o.isMesh) return;
     for (const m of [].concat(o.material)) {
@@ -203,8 +206,8 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
     const p = object.position; nightAir(p.x, p.y, p.z, dt);
     field = field < 0 ? +down : Math.max(0, Math.min(1, field + (down ? dt : -dt) / 1.5)); below.value.copy(ground.value); add(below.value, FIELD.ground, field * paint.field);
     if (spot) {
-      const w = field * spot.intensity && FIELD.beam * field * Math.sqrt(spot.intensity / FIELD.taxi); if (w) object.worldToLocal(spot.getWorldPosition(_at));
-      beam.value.set(0, _at.y - FIELD.below, _at.z - FIELD.ahead, w);
+      const w = beam.value.w = field && FIELD.beam * field * Math.sqrt(spot.intensity / FIELD.taxi);
+      if (w) { object.worldToLocal(spot.getWorldPosition(patch)); patch.set(0, patch.y - FIELD.below, patch.z - FIELD.ahead); }
     }
   };
 }
