@@ -123,7 +123,7 @@ export class FixedWingModel {
     this.sys = {
       gearHandleDown: true, gear: 1, flapIndex: 0, flapPos: 0, speedbrakeCmd: false, speedbrake: 0, spoilers: 0,
       groundSpoilers: false, gsArmed: false, reverserCmd: false, canopyCmd: false, canopy: 0, altFlaps: false,
-      autobrake: '', autobrakeActive: false, rtoArmed: false, lightsOn: true, brake: 0, parkingBrake: false, leverLock: false,
+      autobrake: '', autobrakeActive: false, rtoArmed: false, lightsOn: true, brake: 0, parkingBrake: false,
     };
     this.wow = true;               // weight on (main) wheels
     this.flapIndexTarget = 0; this.flapIndexActual = 0;
@@ -267,7 +267,7 @@ export class FixedWingModel {
     const sys = this.sys;
     sys.speedbrakeCmd = false; sys.speedbrake = 0; sys.spoilers = 0; sys.groundSpoilers = false; sys.gsArmed = false;
     sys.reverserCmd = false; sys.canopyCmd = false; sys.canopy = 0; sys.altFlaps = false; sys.autobrake = ''; sys.autobrakeActive = false;
-    sys.rtoArmed = false; sys.brake = 0; sys.leverLock = false;
+    sys.rtoArmed = false; sys.brake = 0;
     this.pp.setSpool(0);
     if (this._wx) weatherReset(this._wx);
     if (this._wx && this._wx.air) this._lowSpeedT = 0;
@@ -501,7 +501,7 @@ export class FixedWingModel {
         if (!sys.reverserCmd) {
           if (!this.wow || this._lever > 0.06) { this._emit('warning', { type: 'reverserInhibit', on: true }); return; }
           sys.reverserCmd = true;
-        } else { sys.reverserCmd = false; sys.leverLock = true; }
+        } else { sys.reverserCmd = false; this._leverToIdle(); }
         this._emit('reverser', { on: sys.reverserCmd });
         break;
       }
@@ -593,8 +593,12 @@ export class FixedWingModel {
       if (Math.abs(x - this._leverRef) > 1e-4 || Math.abs(x - this._leverTarget) < 0.02) this._leverLatched = false;
     }
     this._lever = this._leverLatched ? this._leverTarget : x;
-    // reverser lever lock: after stowing, forward thrust only once the lever has been back to idle
-    if (this.sys.leverLock && this._lever <= 0.05) this.sys.leverLock = false;
+  }
+
+  /** Reversers stowed: the lever goes back to idle (the input module follows), wherever it stood for reverse thrust. */
+  _leverToIdle() {
+    this.pendingThrottle = 0;
+    this._leverTarget = 0; this._leverLatched = true; this._leverRef = null; this._lever = 0;
   }
 
   _substep(h, inp, world) {
@@ -771,8 +775,7 @@ export class FixedWingModel {
   // ------------------------------------------------------------------------------------------ engines
   _engines(h, inp) {
     const spec = this.spec, sys = this.sys, ad = this.ad, fcs = this.fcs.st;
-    let lever = this._lever;
-    if (sys.leverLock) lever = 0;
+    const lever = this._lever;
     const det = this.pp.hasAB ? spec.abDetent ?? 0.9 : 1;
     let power = Math.min(lever / det, 1);
     let ab = this.pp.hasAB && lever > det + 0.004 ? (lever - det) / (1 - det) : 0;

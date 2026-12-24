@@ -8,8 +8,11 @@ import { exhaust } from '../airshow-rig.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
 import { batchParts } from '../cockpit-parts.js';
-import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { nightSkin } from '../night-skin.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
+import { cabinLight, nightCockpit } from '../cockpit-night.js';
+import { NIGHT } from './night.js';
 
 const ROOT = new URL('../../../', import.meta.url).href;
 export const model = {
@@ -106,6 +109,17 @@ function feathers(root, petal, centres) {
     }
   };
 }
+
+/** Its light at night (../night-skin.js). T.O. 1F-4E-1 p. 1-62: no lamp shines on the aircraft; besides the position lights a second red / green
+ *  pair at the trailing edge of the wing tips (join-up lights), and after T.O. 1F-4-776 electroluminescent strips on the wing tips, the fin, the middle and
+ *  the front of the fuselage: green, the left wing tip's red. */
+export const NIGHT_SKIN = {
+  type: 'f4', skin: /^skin(_lod)?$/, leave: /^(navlens|lamp_|canopy|formation|int_|ck_|pl_)/,
+  look: { paint: .30, edge: .5, metal: .9 },                 // (matt camouflage: seen by its paint, not by its sheen; its nozzles are in the same material)
+  burner: { at: [.58, -.42, 6.6], power: 12, exit: [.58, -.34, 5.12, .44] },
+  strips: { name: 'formation', red: -5 },                     // (all that lies left of this)
+  join: [[-5.86, -.04, 4.05, 0xff2a1a], [5.86, -.04, 4.05, 0x2aff5a]],
+};
 
 export function createRig(scene) {
   const object = new THREE.Group();
@@ -314,7 +328,8 @@ export function createRig(scene) {
     const L = v.lights ?? {}, down = g > .95;
     for (const s of steady) s.visible = !!L.nav;
     for (const m of nav) m.emissiveIntensity = L.nav ? 3 : 0;
-    if (formation) formation.emissiveIntensity = L.nav ? .13 : 0;
+    if (formation) formation.emissiveIntensity = L.nav ? st.night ? .62 : .13 : 0;
+    if (st.night) { st.night(!!L.nav, Math.max(...st.petal), dt, clamp(e[0]?.n1 ?? 0)); for (const s of st.join) s.visible = !!L.nav; }
     if (beacon) beacon.visible = !!L.beacon && t % 1.0 < .12;
     const bright = down && !!L.landing, low = down && !!L.taxi;
     beam.intensity = bright ? 800 : low ? 260 : 0;
@@ -332,6 +347,14 @@ export function createRig(scene) {
     if (nodes.pilot) nodes.pilot.visible = !inside;            // the figure would enclose the camera
     if (interior) interior.visible = inside;
     if (nodes.interior_lite) nodes.interior_lite.visible = !(inside && interior);
+  }
+  let burn = null;
+  /** At night, on every frame: the lamps of night.js; by day the host's light as it always was. */
+  function illuminateCockpit(light, night) {
+    const t = clamp(night || 0, 0, 1), dials = rig.screens.screen_instruments?.material;
+    cabinLight(light, t, st.view === 'cockpit', eye, NIGHT.fill, !!burn);
+    burn?.(t);
+    if (t && dials?.map) dials.color.setRGB(...NIGHT.dials);
   }
   function attachCockpit(file) {
     if (!file) return;
@@ -358,8 +381,16 @@ export function createRig(scene) {
   }
 
   const rig = {
-    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], update, attachCockpit, shadowProxies, cockpitReady: false,
+    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], update, attachCockpit, illuminateCockpit, shadowProxies, cockpitReady: false,
+    /** A night page, before attachCockpit: its own lamps light the cockpit. */
+    nightCockpit(file) { burn = nightCockpit(file, rig, NIGHT); },
     setView(view) { st.view = view; applyView(); },
+    /** A night page (../night-skin.js): the air's light, the afterburners; the join-up lights and the strips in their night colours. Once, after the livery. */
+    nightLamps() {
+      if (!webglHost()) return;
+      st.join = NIGHT_SKIN.join.map(([x, y, z, c]) => { const s = glow(object, c, .36); s.position.set(x, y, z); return s; });
+      st.night = nightSkin(object, NIGHT_SKIN, [...steady, ...st.join]);
+    },
   };
   update(0, { gear: 1, engines: [{}, {}], lights: {} });
   return rig;

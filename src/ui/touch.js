@@ -84,8 +84,11 @@ html.gk-touch #app canvas { touch-action: none; }
 .gkx-btn i.led { position: absolute; top: calc(5px * var(--ub, var(--u))); right: calc(5px * var(--ub, var(--u))); width: calc(6px * var(--ub, var(--u))); height: calc(6px * var(--ub, var(--u))); border-radius: 50%; background: rgba(255, 255, 255, .16); }
 .gkx-btn.on i.led { background: #4be37a; box-shadow: 0 0 6px #4be37a; }
 .gkx-btn.amber i.led { background: var(--gk-caution); box-shadow: 0 0 6px var(--gk-caution); }
-.gkx-btn.flash { animation: gkx-flash .9s ease-in-out infinite; }
-@keyframes gkx-flash { 50% { border-color: rgba(92, 242, 200, .95); box-shadow: 0 0 0 2px rgba(92, 242, 200, .35), 0 0 22px rgba(92, 242, 200, .45); } }
+/* "use this": the glow is a picture of its own (highlight() puts it in) and only its opacity moves. A border and shadow that
+   move are painted again for every frame, with everything on that layer (the whole screen): a Galaxy A54 fell from 60 to 15 fps. */
+.gkx-glow { position: absolute; inset: -2px; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity; animation: gkx-flash .9s ease-in-out infinite;
+  border: 2px solid rgba(92, 242, 200, .95); box-shadow: 0 0 0 1.5px rgba(92, 242, 200, .35), 0 0 22px rgba(92, 242, 200, .45); }
+@keyframes gkx-flash { 50% { opacity: 1; } }
 
 /* stick */
 .gkx-zone { position: absolute; pointer-events: auto; touch-action: none; }
@@ -103,7 +106,7 @@ html.gk-touch #app canvas { touch-action: none; }
 .gkx-stick em { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -6px); font: 700 calc(9.5px * var(--u)) var(--gk-sans); font-style: normal; letter-spacing: .12em;
   color: rgba(236, 244, 255, .6); white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
 .gkx-stick.live em { display: none; }
-.gkx-stick.flash { animation: gkx-flash .9s ease-in-out infinite; opacity: .9; }
+.gkx-stick.flash { opacity: .9; }
 
 /* throttle / collective slider */
 .gkx-thr { position: absolute; pointer-events: auto; touch-action: none; border-radius: calc(18px * var(--u)); }
@@ -128,7 +131,6 @@ html.gk-touch #app canvas { touch-action: none; }
 .gkx-thr.rev .gkx-thr-h { background: linear-gradient(180deg, #ffe7b8, #ffb020); color: #2a1a00; }
 .gkx-thr.live .gkx-thr-h { box-shadow: 0 4px 14px rgba(0, 0, 0, .4), 0 0 0 2px rgba(255, 255, 255, .55); }
 .gkx-thr-t { position: absolute; left: 0; right: 0; top: calc(6px * var(--u)); text-align: center; font: 800 calc(8.5px * var(--u)) var(--gk-sans); letter-spacing: .12em; color: var(--gk-dim); }
-.gkx-thr.flash { animation: gkx-flash .9s ease-in-out infinite; }
 
 /* pedal strip (helicopter) */
 .gkx-ped { position: absolute; pointer-events: auto; touch-action: none; border-radius: calc(14px * var(--u)); }
@@ -138,7 +140,6 @@ html.gk-touch #app canvas { touch-action: none; }
 .gkx-ped.live b { transition: none; }
 .gkx-ped span { position: absolute; top: 50%; transform: translateY(-50%); font: 800 calc(9px * var(--u)) var(--gk-sans); letter-spacing: .1em; color: var(--gk-dim); pointer-events: none; }
 .gkx-ped span.l { left: calc(10px * var(--u)); } .gkx-ped span.r { right: calc(10px * var(--u)); }
-.gkx-ped.flash { animation: gkx-flash .9s ease-in-out infinite; }
 
 /* portrait prompt */
 .gkx-rot { position: fixed; inset: 0; z-index: 90; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px;
@@ -898,10 +899,15 @@ function createControls(hudRoot, { input, hud, getState }) {
     [/^TAKIM$/, () => bGear.b], [/^FLAP ▲$/, () => bFlUp.b], [/^FLAP ▼$/, () => bFlDn.b], [/^FREN$/, () => bBrake.b],
     [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^ASKIDA TUT$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
   ];
+  const glows = [];
   function highlight(chips) {
     const list = chips ? chips.split('|') : [];
     for (const [, get] of CHIP_TARGETS) get().classList.remove('flash');
-    for (const c of list) for (const [re, get] of CHIP_TARGETS) if (re.test(c)) get().classList.add('flash');
+    for (const g of glows.splice(0)) g.remove();
+    for (const c of list) for (const [re, get] of CHIP_TARGETS) {
+      if (!re.test(c) || get().classList.contains('flash')) continue;
+      get().classList.add('flash'); glows.push(el('i', 'gkx-glow', get()));
+    }
   }
 
   return {

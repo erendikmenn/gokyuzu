@@ -16,7 +16,7 @@
 // itself is posted back (≈ 5 KB) unless the page is cross-origin isolated: then the worker publishes into a
 // SharedArrayBuffer and the page seqlock-copies the slot each result announces (the copy is never the persistent
 // objects: the view decodes the private copy).
-import { layout, createBuffer, StringTable, RefTable, H, SLOT } from './schema.js';
+import { layout, createBuffer, StringTable, RefTable, H, SLOT, storeIndex } from './schema.js';
 import { normalizeWeather } from '../flight/weather.js';
 import { FlightView } from './view.js';
 import { DETACHED, newSeed } from './host.js';
@@ -78,7 +78,7 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
       if (sab[sb + SLOT.seq] !== q || scratch[SLOT.seq] !== q) return false;
       f64.set(scratch, b);
     }
-    Atomics.store(i32, 0, 0);
+    storeIndex(i32, 0, 0);
     tick = f64[b + SLOT.simTick];
     return true;
   }

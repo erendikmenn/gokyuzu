@@ -21,7 +21,7 @@
 //   failHost { mode, hold }    settings / tutorial state for the random-failure scheduler (no window.__game here)
 // Worker → page: one 'res' per message that changed state: { id, seq, slot (posted copy when not shared), header,
 // interns, refs, events (each with the slot as of its emit), ack, throttle (the model moved the lever), route, report }.
-import { layout, createBuffer, StringTable, RefTable, AIRCRAFT_IDS, H } from './schema.js';
+import { layout, createBuffer, StringTable, RefTable, AIRCRAFT_IDS, H, loadIndex } from './schema.js';
 import { createPublisher } from './publisher.js';
 import { applyCommand } from './commands.js';
 import { createWorldMirror } from './world-query.js';
@@ -81,7 +81,7 @@ export function createSimWorker(post, { loadSpec, loadWorld = null, loadFdm = nu
 
   function publish(vis) { pub.publish(model, vis, tick, time); }
   function slotCopy() {
-    const a = Atomics.load(active32, 0);
+    const a = loadIndex(active32, 0);
     const b = L.slotBase[a];
     return f64.slice(b, b + L.slotSize);
   }

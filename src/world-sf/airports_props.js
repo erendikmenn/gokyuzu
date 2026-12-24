@@ -5,6 +5,7 @@
 // The aircraft agents' LOD models (model.lodUrl) replace the props LODs for the aircraft closest to the camera; their
 // untextured materials are collapsed into one vertex-coloured part so each agent LOD costs only a few draw calls.
 import * as THREE from 'three';
+import { nightCoat } from '../aircraft/night-skin.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
@@ -142,6 +143,7 @@ function loadLibrary(ctx) {
         vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
       });
       bmat.name = 'apt-props';
+      if (ctx.night) nightCoat(bmat);   // (sky and city on what stands on the apron: src/aircraft/night-skin.js)
       return { lib, bmat };
     });
     libP.catch((e) => { if (isNetworkError(e)) libP = null; });   // a failed download is tried again by the next airport (a missing file is not)
@@ -617,6 +619,7 @@ export async function addAgentLods(p, ctx) {
     for (const id of AGENT_ID[type] || []) {
       const lod = await loadAgentLod(id, ctx);
       if (!lod) continue;
+      if (ctx.night && !lod.lit) { lod.lit = true; for (const { mat } of lod.parts) if (!mat.transparent) nightCoat(mat); }      // (all fields draw these)
       const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object, ctx.renderer);
       if (ctx.precompile) for (const im of set.meshes) await ctx.precompile(im);   // shaders before the first draw
       entry.near.push({ id, set, tris: lod.tris });

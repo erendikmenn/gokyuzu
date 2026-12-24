@@ -50,4 +50,9 @@ for (let k = 0; k < 4; k++) await (async () => {
 for (let k = 0; k < 5; k++) { await new Promise((r) => setTimeout(r, 10)); gc(); }
 const still = left.filter((r) => r.deref()).length;   // (one may be the last thing the engine looked at)
 check('airports left behind are let go although their boxes stay', kept.items.length > 200 && still <= 1, `${still} of 4 kept, ${kept.items.length} boxes`);
+{ // by night the air lights them (src/aircraft/night-skin.js), by day their program stays what it is
+  const dark = await import('../src/world-sf/airports_props.js?night'), key = (p) => { let k = null; p.object.traverse((o) => { if (o.material?.name === 'apt-props') k = Object.hasOwn(o.material, 'customProgramCacheKey') ? o.material.customProgramCacheKey() : 'plain'; }); return k; };
+  const night = await dark.buildProps(meta, { ...ctx, night: true }, fieldColliders(new Colliders(), 'NIGHT'));
+  check('lit by the air at night, untouched by day', key(night) === 'night-air' && key(props) === 'plain', `${key(night)}, ${key(props)}`);
+}
 process.exit(failed ? 1 : 0);

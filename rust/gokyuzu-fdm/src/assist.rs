@@ -698,7 +698,10 @@ impl FwAssist {
             track_cmd = rw.course + m::asin(clamp(v_lat_des / gsp, -0.5, 0.5));
         } else if dead { track_cmd = track + a.turn; }
         else if a.stage == Stage::In {
-            track_cmd = rw.course - (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * g.lateral) / r);
+            let mut off = (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * g.lateral) / r);
+            // from the side: first straight to a point three turn radii beside the final and as far before the gate
+            if m::abs(g.lateral) > 3.0 * r { off = m::sign(g.lateral) * m::max2(m::abs(off), m::atan2(m::abs(g.lateral) - 3.0 * r, g.along - gate_min - 3.0 * r)); }
+            track_cmd = rw.course - off;
         } else {
             if !truthy(a.side) { a.side = if g.lateral >= 0.0 { 1.0 } else { -1.0 }; }
             let side = a.side;

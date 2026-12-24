@@ -14,7 +14,7 @@ import { encodeKTX2 } from '../lib/ktx2.mjs';
 
 const OUT = fileURLToPath(new URL('../../../assets/missions/air/', import.meta.url));
 const work = process.argv[2], only = process.argv.slice(3);
-const FAR = { f16: [3600, 0.01], f4: [3600, 0.012], a320neo: [3600, 0.008], prop: [1700, 0.01], uav: [700, 0.015], cruise: [400, 0.02] };   // triangles, error (of its size)
+const FAR = { f16: [3600, 0.01], f4: [3600, 0.012], a320neo: [3600, 0.008], prop: [1700, 0.01], uav: [700, 0.015], cruise: [520, 0.012] };   // triangles, error (of its size)
 await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions([KHRDracoMeshCompression, KHRTextureBasisu])
   .registerDependencies({ 'draco3d.encoder': await draco3d.createEncoderModule(), 'draco3d.decoder': await draco3d.createDecoderModule() });

@@ -46,7 +46,7 @@ export async function createFireView(o) {
   const sheet = createSheet(Z.sheet);
   sheet.uniforms.uWind.value.set(wind.x, 0, wind.z);
 
-  const forest = createForest({ fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, near: Z.near, shadows: quality.id === 'high' && quality.shadows && !touch, camera: o.camera, smooth: !!quality.antialias, size: touch || quality.id === 'low' ? 256 : 512 });
+  const forest = createForest({ fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, near: Z.near, shadows: quality.id === 'high' && quality.shadows && !touch, camera: o.camera, smooth: !!quality.antialias, early: !!o.earlyDepth, size: touch || quality.id === 'low' ? 256 : 512 });
   group.add(forest.group); group.userData.trees = forest.list;
   at.add(flames.mesh, smoke.mesh, veil.mesh, steam.mesh);
   group.add(burnt.mesh, sheet.mesh);

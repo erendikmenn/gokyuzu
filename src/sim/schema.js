@@ -224,6 +224,13 @@ export function bitAddress(group, field, element = 0) {
   return { word: base + (field.bit >> 5), mask: 1 << (field.bit & 31) };
 }
 
+/** The active slot index is read and written through these two. Safari before 16.4 has no Atomics on a page that is not
+ *  cross-origin isolated ("Can't find variable: Atomics": no flight started there); without it no buffer is shared either
+ *  (createBuffer), one thread reads and writes, and a plain access is the same. */
+const ATOMIC = typeof Atomics !== 'undefined';
+export const loadIndex = ATOMIC ? (i32, at) => Atomics.load(i32, at) : (i32, at) => i32[at];
+export const storeIndex = ATOMIC ? (i32, at, v) => Atomics.store(i32, at, v) : (i32, at, v) => (i32[at] = v);
+
 /** A new snapshot buffer (shared when possible). */
 export function createBuffer(L = layout(), { shared = false } = {}) {
   const bytes = L.size * 8;

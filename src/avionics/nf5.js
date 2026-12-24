@@ -127,7 +127,8 @@ export function graduatedDial(g, kind, value, table = scales) {
   circle(g, 0, 0, 8); g.fillStyle = '#515650'; g.fill();
 }
 
-export function attitude(g, S) {
+/** `dim`: how much darker sky and ground are drawn, before the lines. */
+export function attitude(g, S, dim = 0) {
   g.save(); circle(g, 0, 0, 100); g.clip();
   g.rotate(-S.roll * DEG);
   // The ball is drawn in an extended pitch coordinate (angles past +-90 are the far side of the sphere), so the
@@ -139,6 +140,7 @@ export function attitude(g, S) {
     const t = Math.max(top, -110), b = Math.min(bottom, 110);
     if (b > t) g.fillRect(-110, t, 220, b - t);
   }
+  if (dim) { g.fillStyle = `rgba(0,0,0,${dim.toFixed(3)})`; g.fillRect(-110, -110, 220, 220); }
   g.strokeStyle = ink; g.lineWidth = 3;
   for (let a = -270; a <= 270; a += 10) {
     const rung = (S.pitch - a) * k;
@@ -190,7 +192,7 @@ function compassStrip(g, heading, night) {
     if (major) label(g, ['N', 'E', 'S', 'W'][a / 90] ?? String(a / 10).padStart(2, '0'), xx, 2, 9);
   }
   g.strokeStyle = '#d99a2b'; g.lineWidth = 1.25; line(g, 0, 5.5, 0, 11.5);
-  if (night) { g.globalAlpha = 0.43 * night; g.fillStyle = '#190e05'; g.fillRect(-width / 2, -depth / 2, width, depth); }
+  if (night) { g.globalAlpha = 0.43 * night; g.fillStyle = '#000'; g.fillRect(-width / 2, -depth / 2, width, depth); }
   g.restore();
 }
 
@@ -200,12 +202,12 @@ function drawInstruments(g, S, ctx) {
   for (const [kind, x, height, radius] of dials) {
     g.save(); g.translate(x - panel.left, panel.top - height);
     g.scale(radius * 0.0098, radius * 0.0098);  // clear aperture inside the original bezel
-    circle(g, 0, 0, 100); g.fillStyle = face; g.fill();
+    circle(g, 0, 0, 100); g.fillStyle = night ? '#070808' : face; g.fill();      // (lit from within: only the print shines)
     if (kind === 'adi') attitude(g, S);
     else if (kind === 'hsi') compass(g, S.hdgMag);
     else graduatedDial(g, kind, values[kind]);
     if (night) {
-      g.globalAlpha = 0.43 * night; circle(g, 0, 0, 100); g.fillStyle = '#190e05'; g.fill();
+      g.globalAlpha = 0.43 * night; circle(g, 0, 0, 100); g.fillStyle = '#000'; g.fill();
     }
     g.restore();
   }
