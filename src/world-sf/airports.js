@@ -142,6 +142,9 @@ export async function createAirports(ctx) {
     if (!solid.again) colliders.addAirport(meta, ctx);
     try {
       apt.props = await buildProps(meta, ctx, solid);
+      // (a field that comes in flight: their programs before the first frame that draws them, 350 ms on an integrated card. The field the
+      // flight begins at, if any, had them linked behind the loading screen)
+      if (apt.props && streaming && ctx.precompile) await ctx.precompile(apt.props.object, true);
       if (apt.props) apt.root.add(apt.props.object);
     } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${meta.icao}`, e); }
     setupDrape(apt);
