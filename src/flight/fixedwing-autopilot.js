@@ -178,7 +178,7 @@ export function createAutopilot(m) {
   const st = {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, gust: 0, stallT: 0, retard: false, rolloutT: 0,
-    decrab: false, dcI: 0,
+    decrab: false, dcI: 0, bankT: 0,
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
     liftT: 0, liftSpeed: 0, lift: {},
@@ -502,7 +502,7 @@ export function createAutopilot(m) {
       // weather or an engine out: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed, and
       // on one engine the aircraft slips along its nose (without it the localizer settled 32 m beside the runway's middle, a
       // 737, or 43 m, an A320: wheels on the grass). Else the law is the old one, bit for bit
-      if ((m._wx && m._wx.windy) || m.fx.pedalDirect) {
+      if ((m._wx && m._wx.windy) || m.fx.pedalDirect || m.fx.thrustYawComp) {
         const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
         hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
       } else hdgCmd = trackCmd;
@@ -561,6 +561,9 @@ export function createAutopilot(m) {
     const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
     let bankCmd = clamp(hdgErr * Khdg, -bankMax, bankMax);
     if (spec.category === 'airliner') bankCmd = limitCruiseTurn(h, bankCmd);
+    // a fighter on one engine: the rudder that holds the live one pushes the aircraft aside, and a degree of steady bank holds the rudder. On the
+    // approach that bank is trimmed: else the heading law kept an error for it, and the localizer settled 14 m (KAAN) to 31 m (NF-5) beside the middle
+    if (m.fx.thrustYawComp && st.app) { st.bankT = clamp(st.bankT + (ad.phi - st.bankT) * Math.min(1, h / 8), -4 * DEG, 4 * DEG); bankCmd += st.bankT; } else st.bankT = 0;
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
     let spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
