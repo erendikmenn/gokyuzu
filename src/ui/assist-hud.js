@@ -24,9 +24,10 @@
 // centre between the stick and the buttons. The chip sits at the top in every flight but a hand-flown mission
 // (desktop: right of the heading tape / cockpit strip; touch: in the top row between the button groups, under the
 // heading tape): "DESTEKLİ UÇUŞ" with a green dot and ✕ while on, dimmed "DESTEKLİ UÇUŞ · KAPALI" while off. Callouts
-// point at it (a bubble under it, never over a toast, a card or a result): at the start of the first flights, once
-// after two crashes with the assist off (a suggestion only), and after a few assisted landings one dismissible tip (once
-// per browser).
+// point at it (a bubble under it, never over a toast, a card or a result): at the start of the first flights (with the
+// assist off after the lesson, when nothing guides the player any more), once after a crash with the assist off (a
+// suggestion only; neither in a mission nor to a player who switched it off himself), and after a few assisted landings
+// one dismissible tip (once per browser).
 import * as THREE from 'three';
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, glideEta, KT } from './util.js';
@@ -43,7 +44,7 @@ import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-r
 // first START_CALLS flights), hc: 1 once the suggestion after crashes was shown }
 const STATS_KEY = 'gokyuzu.assist';
 const TIP_AFTER = 3;
-const START_CALLS = 3, START_CALL_S = 5, CRASH_CALL_AFTER = 2, CRASH_CALL_S = 7;
+const START_CALLS = 3, START_CALL_S = 5, CRASH_CALL_AFTER = 1, CRASH_CALL_S = 7;
 export const ASSIST_MANUAL_NOTE = 'Destekli uçuş bu görevde kapalı: görev elle uçulur. Ayarın değişmez, görevden sonra yine açık.';
 
 export { assistWanted };
@@ -423,6 +424,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const flow = createAssistChipFlow({ patch: (p) => patchSettings(p), track: (d) => trackEvent('assist', { ...d, ac: def && def.id }) });
   /** The player's setting (the chip shows it; a hand-flown mission hides the chip). */
   const settingOn = () => (settings || storedSettings()).assist === true;
+  /** With the assist off nothing points at the chip in a mission, nor for a player who had it on and switched it off himself. */
+  const leftAlone = () => !!currentMission() || (settings || storedSettings()).assistChosen === true;
   const manualMission = () => { const m = currentMission(); return !!(m && m.manual); };
   // (a tip earned in an earlier visit but not shown yet waits for this flight's start)
   const toggle = (node, cls, on) => node.classList.toggle(cls, on);
@@ -753,7 +756,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       tdAt = -1;
     }
     if (startT > 0) startT -= dt;
-    if (callStartT > 0) callStartT -= dt;
+    if (info.tutorial && !settingOn()) callStartT = CALL_START_WINDOW;   // (the lesson without the assist ends with the take-off: the line comes after it)
+    else if (callStartT > 0) callStartT -= dt;
     tipPending = !stats.tip && stats.landed >= TIP_AFTER && on && !callKind;
     if (tipPending && !tipOn && !info.tutorial && (tipCheckT -= dt) <= 0) {
       tipCheckT = 0.5;
@@ -784,15 +788,16 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       if (view !== lastView) { lastView = view; placeT = 0; placeBurst = 4; }
       if ((placeT -= dt) <= 0) { placeT = placeBurst > 0 ? 0.25 : 2; placeBurst--; placeChip(); }
     }
-    // ---- callouts pointing at the chip (one at a time, not with the tip): the first flights' start line, and once
-    // after crashes with the assist off a suggestion (it only suggests: the setting stays the player's)
+    // ---- callouts pointing at the chip (one at a time, not with the tip): once after a crash with the assist off a
+    // suggestion (it only suggests: the setting stays the player's), else the first flights' start line
     chipT = showChip ? chipT + dt : 0;
     if (!callKind && chipT > 1.5 && !tipOn && !chipAsk && (callCheckT -= dt) <= 0) {
       callCheckT = 0.5;
-      if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial && !(input?.touchMode && info.view === 'cockpit')) {
-        openCall('start', setOn ? 'Destekli uçuşu buradan açıp kapatabilirsin' : 'Zorlanırsan destekli uçuşu buradan açabilirsin', START_CALL_S);
-      } else if (!setOn && crashes >= CRASH_CALL_AFTER && !stats.hc && !f.crashed) {
+      if (!setOn && leftAlone()) { /* no callout */ }
+      else if (!setOn && crashes >= CRASH_CALL_AFTER && !stats.hc && !f.crashed) {
         openCall('crash', `Destekli uçuş kalkış ve inişte yardım eder, açmak için ${device === 'touch' ? 'dokun' : 'tıkla'}`, CRASH_CALL_S);
+      } else if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial && !(input?.touchMode && info.view === 'cockpit')) {
+        openCall('start', setOn ? 'Destekli uçuşu buradan açıp kapatabilirsin' : 'Zorlanırsan destekli uçuşu buradan açabilirsin', START_CALL_S);
       }
     }
     if (callKind) {
@@ -805,7 +810,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
           callVis = vis; toggle(call, 'vis', vis);
           if (vis && !callSeen) {   // first time on screen: counted once
             callSeen = true;
-            if (callKind === 'start') { stats.hs++; startCalled = true; } else stats.hc = 1;
+            startCalled = true;   // (after the suggestion the start line has nothing to add in this flight)
+            if (callKind === 'start') stats.hs++; else stats.hc = 1;
             storageSet(STATS_KEY, stats);
             trackEvent('assist', { st: 'hint', k: callKind, as: setOn ? 1 : 0, ac: def && def.id });
           }
