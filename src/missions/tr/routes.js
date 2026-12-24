@@ -88,7 +88,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.rw === '12' ? 'Pist 12: burnun dağa dönük' : 'Pist 30: kalkıştan sonra sola, dağa dön'),
   },
   {
-    id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', short: 'Nemrut', aircraft: 'f16', minutes: 6, level: 1, teaches: 'Alçak geçiş ve dağ çevresinde sabit yarıçaplı tur',
+    id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', short: 'Nemrut', aircraft: 'f16', minutes: 8, level: 1, teaches: 'Alçak geçiş ve dağ çevresinde sabit yarıçaplı tur',
     brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri kuzeydoğuda, Nemrut\'un zirvesinde. Doğu terasına güneşi arkana alıp yaklaş: halkada heykeller solunda. Sonra {yon} yarım tur at: 6,5 km uzakta, 9.500 ft\'te, 250 kt ile.',
     goal: 'Heykellerin önünden geç, zirvenin çevresinde yarım tur at.',
     params: { dir: 'left', az: 62 },
@@ -157,9 +157,9 @@ export const MISSIONS = [
   },
   {
     id: 'tr-rize-ruzgar', title: 'Rize-Artvin\'e yan rüzgârda iniş', short: 'Rize\'de yan rüzgâr', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Yengeç yaklaşma ve yan rüzgârda iniş',
-    brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş. Pistin üstünde burnu piste çevir, rüzgâra bakan kanadı hafifçe eğ ve in.',
-    touchBrief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş ve yumuşak in. Teker değince uçak burnunu piste kendisi çevirir: sen çizgide kal.',
-    goal: '{rw} pistine merkez hattında in.',
+    brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez çizgisinde yaklaş. Pistin üstünde burnu piste çevir, rüzgâra bakan kanadı hafifçe eğ ve in.',
+    touchBrief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez çizgisinde yaklaş ve yumuşak in. Teker değince uçak burnunu piste kendisi çevirir: sen çizgide kal.',
+    goal: '{rw} pistine merkez çizgisinde in.',
     params: { rw: '24', side: 1, kt: 18, gust: 6, dist: 9000 },
     build: (p) => {
       const rw = `LTFO ${p.rw}`;

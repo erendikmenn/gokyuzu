@@ -149,7 +149,7 @@ test('Three great mosques of Ankara have four minarets', { skip: !index }, () =>
 // 145 m across: as one cylinder of full height it stopped an aircraft in the clear air over its flank.
 test('The mound on Nemrut is a cone for collisions too', { skip: !index }, () => {
   const top = highest(866846, 274160, 8), flank = highest(866846, 274160-52, 6);
-  assert.ok(top > 11 && top < 14.5, 'top '+top.toFixed(1)+' m');
+  assert.ok(top > 27 && top < 31.5, 'top '+top.toFixed(1)+' m');   // (over the ground of the terrain data, 2,174.7 m there; the tip stands at 2,206 m)
   assert.ok(flank < 5, 'flank '+flank.toFixed(1)+' m');
 });
 

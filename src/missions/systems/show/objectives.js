@@ -5,7 +5,7 @@
 //           over a point along a line, wings level: within `half` m of the line (either way along it), between hmin and hmax
 //           (m MSL). `due` s after the start: be there then, not earlier than `early` s before it; later counts. A pass beside the
 //           line is no failure: it says what was off, and the aircraft may come round again. `guide`: rings { x, z, y, r } that
-//           show the way onto the line; flown through or not, the next one comes when it is behind
+//           show the way onto the line; flown through or not, the next one comes when it is behind. Who flies away hears it once
 //   rock    { x, z, r, n?, deg?, hmin?, name }   the greeting: n times left and right past ± deg of bank within r m of a point
 //   depart  { climb, t }      the way out: `climb` m higher, or t s later, whatever comes first (never before 5 s)
 //   figure  { x, z, y, hdg, rings?, r? }         the heart (heart.js), its axis on hdg, along guiding rings; judged by its shape
@@ -33,8 +33,8 @@ export class Pass extends Objective {
       return { ...g, nx: (b.x - a.x) / l, nz: (b.z - a.z) / l };
     });
   }
-  start() { super.start(); this.word = -1; this.time = null; this.side = 0; this.index = 0; this.aim(); }
-  aim() { const g = (this.gates && this.gates[this.index]) || this.def; this.target.x = g.x; this.target.y = g.y; this.target.z = g.z; }
+  start() { super.start(); this.word = -1; this.time = null; this.side = 0; this.index = 0; this.told = false; this.aim(); }
+  aim() { const g = (this.gates && this.gates[this.index]) || this.def; this.target.x = g.x; this.target.y = g.y; this.target.z = g.z; this.near = Infinity; }
   /** What to correct, the most important thing first; a new string only when it changed. */
   tell(kind, v) {
     const w = kind * 1e5 + v;
@@ -49,6 +49,10 @@ export class Pass extends Objective {
     const ahead = -(rx * n.dx + rz * n.dz) * way, side = (rz * n.dx - rx * n.dz) * way;   // m to go; m right of the line
     const G = this.gates && this.gates[this.index];
     if (G && (s.x - G.x) * G.nx + (s.z - G.z) * G.nz > 0) { this.index++; this.aim(); }
+    // who flies on and away hears it once, 4 km after he was nearest
+    const far = Math.hypot(s.x - this.target.x, s.z - this.target.z);
+    if (far < this.near) this.near = far;
+    else if (!this.told && far > this.near + 4000) { this.told = true; this.say(`${d.name} arkanda kaldı. Geniş dön, oku izle`); }
     const roll = Math.abs(s.roll), e = d.due != null && s.gs > 20 ? Math.round(d.due - s.t - ahead / s.gs) : null;
     if (G) this.tell(10, 0);
     else if (ahead < 0) this.tell(0, 0);

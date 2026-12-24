@@ -402,11 +402,11 @@ export function createRig(gltfScene) {
     return s;
   };
   const navL = addGlow('light_nav_L', 0xff2a1a, 0.42);
-  const navR = addGlow('light_nav_R', 0x2aff5a, 0.42);
+  const navR = addGlow('light_nav_R', 0x38ffc4, 0.42);      // (night photographs: a green that leans to cyan)
   const tail = addGlow('light_tail', 0xffffff, 0.36);
   const strobe = addGlow('light_strobe_top', 0xffffff, 1.6);
-  const formL = addGlow('light_formation_L', 0x7dff9a, 0.28);
-  const formR = addGlow('light_formation_R', 0x7dff9a, 0.28);
+  // the wing tips: where the launcher's rail meets the leading edge (measured in f16.glb), on top of it, so that it is seen from outside too
+  const tips = nodes.light_nav_L ? [[-4.70, 0xff2a1a], [4.70, 0x38ffc4]].map(([x, color]) => { const s = makeGlow(color, 0.38); s.position.set(x, 0.10, 1.0); nodes.light_nav_L.parent.add(s); return s; }) : [];
   const landGlow = addGlow('light_landing', 0xfff4e0, 0.45);
   const taxiGlow = addGlow('light_taxi', 0xfff4e0, 0.35);
   const spot = new THREE.SpotLight(0xfff2dd, 0, 700, 13 * D2R, 0.45, 1.6);
@@ -507,8 +507,9 @@ export function createRig(gltfScene) {
 
     // --- lights
     const L = v.lights || {};
-    if (navL) navL.visible = navR.visible = tail.visible = !!L.nav;
-    if (formL) formL.visible = formR.visible = !!L.nav;
+    const nav = !!L.nav && !st.navDark;
+    if (navL) navL.visible = navR.visible = tail.visible = nav;
+    for (const s of tips) s.visible = nav;
     if (strobe) {
       const ph = (t % 1.2);
       const on = !!L.strobe && (ph < 0.05 || (ph > 0.12 && ph < 0.17));
@@ -521,7 +522,7 @@ export function createRig(gltfScene) {
     if (landGlow) landGlow.visible = landOn;
     if (taxiGlow) taxiGlow.visible = taxiOn || landOn;
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
-    for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
+    for (const m of navLensMats) m.emissiveIntensity = nav ? 3 : 0;
 
     if (living && st.view === 'cockpit') living.update(dt, v);
 
@@ -612,6 +613,8 @@ export function createRig(gltfScene) {
   applyView();
 
   const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
+    /** The pilot switches the navigation lights by hand, as a signal (src/missions/systems/air/): on = dark for now. */
+    darkNav(on) { st.navDark = !!on; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }

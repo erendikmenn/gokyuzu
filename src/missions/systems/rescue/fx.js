@@ -31,6 +31,9 @@ export function lights(U) {
   U.uSun.value.fromArray(aerialParams.sunColor); U.uAmb.value.fromArray(aerialParams.ambient);
   const d = aerialParams.sunDir; if (d) { if (d.isVector3) U.uSunDir.value.copy(d); else U.uSunDir.value.fromArray(d); }
 }
+/** What level snow under this sun and sky sends back (albedo 0.85): into `out`. */
+const day = lightUniforms();
+export function snowLight(out) { lights(day); return out.copy(day.uSun.value).multiplyScalar(0.32 * Math.max(0, day.uSunDir.value.y)).add(day.uAmb.value).multiplyScalar(0.85); }
 
 function quads(n, name, uniforms, vs, fs, { order = 6, ...opt } = {}) {
   const g = new THREE.InstancedBufferGeometry();
@@ -120,17 +123,20 @@ const PUFF_VS = /* glsl */`
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed; attribute vec4 aBorn;             // phase and three random numbers; where it began, how thick
-  uniform float uTime, uLife, uRise, uQuick, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
+  uniform float uTime, uLife, uRise, uQuick, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec4 uWash; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
   varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA, vGlow; varying float vThin;
   void main() {
     float t = fract(uTime / uLife + aSeed.x), age = t * uLife;
-    float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.82 + 0.36 * aSeed.y);
-    float size = mix(uS0, uS1, pow(t, 0.72)) * (0.72 + 0.56 * aSeed.z);
+    float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.92 + 0.16 * aSeed.y);
+    float size = mix(uS0, uS1, pow(t, 0.72)) * (0.90 + 0.35 * aSeed.z);   // (no small ones: alone they look like balls)
     vec3 p = aBorn.xyz + vec3(0.0, up, 0.0) + uWind * age * (uLean + (1.0 - uLean) * t);
     float w = age * 0.11 + aSeed.w * 6.28;
     p += vec3(sin(w), 0.25 * sin(w * 1.7 + aSeed.z * 9.0), cos(w * 0.8)) * size * 0.32;
+    // the rotor over it (place from the mesh, strength): what is under the disc goes down and out along the ground, and tears
+    vec2 off = p.xz - uWash.xz; float dd = length(off), blown = uWash.w * smoothstep(30.0, 9.0, dd) * smoothstep(-1.0, 5.0, uWash.y - p.y);
+    p.xz += off / max(dd, 0.5) * blown * (5.0 + 9.0 * t) * (0.7 + 0.6 * aSeed.y); p.y = mix(p.y, min(p.y, aBorn.y + size * 0.55), blown * 0.85); size *= 1.0 + 0.35 * blown;
     float d = length(cameraPosition - modelMatrix[3].xyz - p);
-    float a = aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear + size * 0.25, uNear * 4.0 + size, d) * uDense;
+    float a = (1.0 - 0.55 * blown) * aBorn.w * smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(uNear + size * 0.25, uNear * 4.0 + size, d) * uDense;
     // turned its own way, slowly turning on; every other one mirrored
     float g = aSeed.w * 6.28 + age * 0.05 * (aSeed.y - 0.5), c = cos(g), s = sin(g); vec2 q = position.xy, f = vec2(fract(aSeed.w * 37.0) < 0.5 ? -1.0 : 1.0, 1.0);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -178,7 +184,7 @@ const OCT = []; for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4;
  */
 export function createPuffs(o, birth) {
   const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uQuick: { value: o.quick ?? 1 }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
-    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() } };
+    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() }, uWash: { value: new THREE.Vector4() } };
   const { g, m, mesh } = quads(n, 'rescue-puffs', U, PUFF_VS, PUFF_FS, { fog: true, order: 6 });
   g.setAttribute('position', new THREE.Float32BufferAttribute(OCT, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
   const seed = inst(g, 'aSeed', 4, n), born = inst(g, 'aBorn', 4, n), cycle = new Int32Array(n), v = new THREE.Vector4(), r = rng(o.seed || 3), START = 40;
@@ -293,7 +299,7 @@ const SHEET_VS = /* glsl */`
     vec3 drop = vec3(0.0, -aVel.y, 0.0);
     float h = aFall.y;                                     // (height it falls)
     vec3 p = aFrom.xyz + vec3(aVel.x, 0.0, aVel.z) * carry + uWind * (a - carry) * 0.8 - vec3(0.0, h * pow(min(k, 1.0), 1.75), 0.0);
-    float wide = mix(0.9, 7.0, pow(min(k, 1.0), 0.8)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.8);
+    float wide = mix(0.8, (7.0 + 0.15 * h) * 1.15, pow(min(k, 1.0), 0.9)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.2);      // (where it lands as wide as what it puts out: water.js, spread)
     vec3 dir = normalize(vec3(aVel.x, 0.0, aVel.z) * exp(-a / 1.15) - vec3(0.0, 4.0 + 9.0 * a, 0.0));
     vec3 eye = normalize(cameraPosition - modelMatrix[3].xyz - p), side = normalize(cross(dir, eye) + 1e-4);
     float len = wide * mix(1.7, 1.0, min(over * 3.0, 1.0));
@@ -316,7 +322,7 @@ const SHEET_FS = /* glsl */`
   void main() {
     #include <logdepthbuf_fragment>
     if (vA < 0.004) discard;
-    // ropes of water at the doors, torn into drops and spray on the way down
+    // a rope of water at the valve, torn into drops and spray on the way down
     vec2 q = vec2(vUv.x * mix(0.55, 0.95, vK) + vSeed * 5.0, vUv.y * mix(0.20, 0.62, vK) + vSeed * 3.0 + vAge * 0.35);
     float n = texture2D(tNoise, q).g, f = texture2D(tNoise, q * 3.1 + 0.37).b, m = texture2D(tNoise, vUv * 0.30 + vSeed * 2.0).r;
     float e = (1.0 - vUv.x * vUv.x) * (1.0 - vUv.y * vUv.y), body = e * 0.95 + (n - 0.5) * 1.15 + (m - 0.5) * 0.7 + (f - 0.5) * 0.45 * vK;
@@ -329,7 +335,7 @@ const SHEET_FS = /* glsl */`
     #include <fog_fragment>
   }`;
 
-/** The tank's water on its way down: emit() lets a piece go. */
+/** The bucket's water on its way down: emit() lets a piece go. */
 export function createSheet(n) {
   const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, tNoise: { value: noise() } };
   const { g, m, mesh } = quads(n, 'rescue-sheet', U, SHEET_VS, SHEET_FS, { fog: true, order: 8 });

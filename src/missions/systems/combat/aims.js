@@ -45,11 +45,11 @@ class Chase extends Aim {
 class Guard extends Aim {
   look(y, sc) {
     const w = y.ward, k = w ? Math.floor(w.done * 20) * 5 : 0;
-    const f = y.press && w ? Math.round(w.unit.will / 5) * 5 : 100; if (this.fresh(k * 1000 + f)) this.progress = f < 95 ? `Rota %${k} · F-4 %${f}` : `Rota %${k}`;
+    const f = y.press && w ? Math.round(w.unit.will / 5) * 5 : 100; if (this.fresh(k * 1000 + f)) this.progress = f < 95 ? `F-4 kararlılığı %${f}` : `Rota %${k}`;
     if (!w || (w.done < 1 && (y.press ? !y.clear : y.beaten < y.foes))) return null;
     if (y.press) {
       const q = w.unit.least;
-      return [['Keşif uçağı', q > 97 ? 'arkasına kimse geçemedi' : `kararlılığı en az %${Math.round(q)}`, Math.round((sc.ward ?? 600) * clamp((q - 10) / 80, 0, 1))],
+      return [['Keşif uçağı', q > 97 ? 'arkasına kimse geçemedi' : `kararlılığı en düşük %${Math.round(q)}`, Math.round((sc.ward ?? 600) * clamp((q - 10) / 80, 0, 1))],
         ['Rakipler', `${y.beaten} uçak sahadan çıktı, baskının %${Math.round(y.share * 100)} kadarı senden`, pressed(y, (y.beaten + (y.foes - y.beaten) / 2) * (sc.held ?? 300))], upperRow(y, sc), ...(y.saves ? [helpRow(y, sc)] : [])];
     }
     return [['Keşif uçağı', w.unit.lives === w.lives ? 'hiç kilitlenmedi' : 'bir kez kilitlendi', Math.round((sc.ward ?? 600) * (w.unit.lives / w.lives) * clamp(1.1 - y.wardHeld / 30, 0.3, 1))],

@@ -251,5 +251,15 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   c.pos.set(-90, 0, 90); const far = (mode) => { rig.mode = mode; g.clear(); for (let i = 0; i < 480; i++) { g.on(c, true); g.update(1 / 60, p); } return rig.y * D; };
   const seat = far('cockpit'), outside = far('chase'); check('the seat: never into the canopy frame', seat < -70 && seat > -75.5 && outside < seat - 2, `${seat.toFixed(0)}°, from outside ${outside.toFixed(0)}°`);
 }
+{ // the wings are rocked: the navigation lights flash with them, at irregular intervals, and stay on afterwards (ICAO Annex 2, table 2.1)
+  const { create } = await import('../src/missions/systems/air/index.js'), log = []; let t = 0;
+  const f = { position: new THREE.Vector3(0, 3000, 0), velocity: new THREE.Vector3(0, 0, -130), quaternion: new THREE.Quaternion(), heading: 0 }, st = { x: 0, z: 0, altitude: 3000, heading: 0, speed: 130 };
+  const air = create({ mission: { aircraft: 'f16', air: { cast: [] } }, env: { groundAt: () => 0, sys: {} }, flight: () => f, state: { rig: { darkNav: (off) => log.push(off) } }, camera: {}, plan: { start: st } });
+  air.reset(st); const fly = (s, on) => { log.length = 0; for (let i = 0; i < s * 60; i++) { t += 1 / 60; if (on) air.blink(t); air.update(1 / 60, { x: 0, y: 3000, z: 0, agl: 3000, onGround: false }, 'run'); } return log.slice(); };
+  const spans = (l) => l.reduce((a, x, i) => { if (!i || x !== l[i - 1]) a.push(0); a[a.length - 1]++; return a; }, []);
+  const rock = fly(12, true), dark = rock.filter(Boolean).length / rock.length, S = spans(rock);
+  check('rocking the wings: the lights flash, irregularly', dark > 0.2 && dark < 0.6 && S.length > 12 && Math.max(...S.slice(1, -1)) > 1.8 * Math.min(...S.slice(1, -1)), `${Math.round(dark * 100)} % dark, ${S.length} changes in 12 s`);
+  check('… and burn steadily before and after', fly(2, false).every((x) => !x)); air.blink(1.3); air.reset(st); check('… a new attempt begins with them on', log.at(-1) === false);
+}
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

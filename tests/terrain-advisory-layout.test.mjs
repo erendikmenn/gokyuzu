@@ -105,6 +105,7 @@ async function checkChart(openBeforeTip) {
       hud.update({ position: { x: 0, y: 0, z: 0 } }, { view: 'cockpit' });
     };
     window.feedback = () => hud.showMessage('Rota güncellendi');
+    window.talking = () => hud.talking;
     window.chart(open);
   }, openBeforeTip);
   const notice = page.locator('.gkh-toast.show');
@@ -119,6 +120,9 @@ async function checkChart(openBeforeTip) {
   await page.evaluate(() => window.feedback());
   assert.ok(await notice.isVisible(), 'route edit feedback hidden');
   assert.equal(await notice.textContent(), 'Rota güncellendi');
+  assert.ok(await page.evaluate(() => window.talking()), 'a message is up, hud.talking says none');
+  await page.clock.fastForward(1600);
+  assert.equal(await page.evaluate(() => window.talking()), false, 'the message is gone, hud.talking says it is up');
   await page.close();
 }
 

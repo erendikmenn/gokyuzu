@@ -263,7 +263,7 @@ export function createMinimap() {
         if (hits(x0, y0, x0 + w, y0 + h)) continue;
         placed.push([x0, y0, x0 + w, y0 + h]);
         ctx.textAlign = 'left';
-        ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.strokeText(str, x0, cy);
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.strokeText(str, x0, cy);
         ctx.fillStyle = color; ctx.fillText(str, x0, cy);
         return;
       }
@@ -313,7 +313,7 @@ export function createMinimap() {
     // north + scale bar
     ctx.font = `800 10.5px ${SANS}`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText('K', M / 2, 10);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText('K', M / 2, 10);
     ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', M / 2, 10);
     const bar = span > 15000 ? 5000 : span > 7000 ? 2000 : 1000;
     const bw = bar * sc;

@@ -11,6 +11,7 @@ import { geometry, circle, wing, slotOf } from '../air/pilots.js';
 import { clockOf } from './radio.js';
 
 const WAY = 900;       // s for the way home, once they are gone: enough to land (e)
+const GRACE = 120;     // s beyond the limit at most, while the last ones are only on their way out (e)
 const HELP = 9000;     // m: from so far the leader is there in time (e)
 const REST = 25;       // s the leader stays away once he has been worn down himself (e)
 const CLEAR = 20;      // s they must stay outside before the ground calls the flight home (the owner's rule)
@@ -20,7 +21,7 @@ const FT = 0.3048;
 
 export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fuel = () => null }) {
   const C = mission.combat, LIMIT = mission.limit, key = C.key || null, home = C.home || null;
-  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, near = false, held = false, done = false, weak = false;
+  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, near = false, held = false, done = false, weak = false, late = false;
   const inside = (u) => !u.out;
   /** The fight is over; from here the clock is the way home's. */
   const over = () => { sys.clear = true; mission.limit = Math.ceil(t) + WAY; };
@@ -30,7 +31,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
   return {
     reset() {
       lead = null; ward = enc.units.find((u) => u.ward) || null; foes = enc.units.filter((u) => u.side !== 'tr'); t = clearT = wardT = 0; contactT = -1;
-      up = took = joined = sorted = seen = bingo = near = held = done = weak = false; sys.clear = sys.saved = false; sys.keyDist = 1e9;
+      up = took = joined = sorted = seen = bingo = near = held = done = weak = late = false; sys.clear = sys.saved = false; sys.keyDist = 1e9;
     },
     /** Whom the player follows: he waits overhead, goes in first, fights, and leads the way home. */
     leader(u, o, fight) {
@@ -65,7 +66,10 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
     step(dt) {
       t += dt; wardT -= dt;
       if (sys.clear) return;
-      if (foes.some(inside)) { clearT = 0; if (LIMIT && t > LIMIT - 0.2) sys.lost = ward ? { text: 'Süre doldu', code: 'time' } : { text: 'Süre doldu: rakipler hâlâ sahada', code: 'time' }; return; }
+      const last = foes.some(inside) && foes.every((u) => u.out || u.spent);      // (nobody left who would come back: they are only on their way out)
+      if (last && t < LIMIT + GRACE) mission.limit = Math.max(mission.limit, Math.min(LIMIT + GRACE, Math.ceil(t) + 30));
+      if (!late && !ward && !last && LIMIT && t > LIMIT - 120) { late = true; say('Son iki dakika: sahayı boşalt', 'warn'); }
+      if (foes.some(inside)) { clearT = 0; if (LIMIT && t > (last ? mission.limit : LIMIT) - 0.2) sys.lost = ward ? { text: 'Süre doldu', code: 'time' } : { text: 'Süre doldu: rakipler hâlâ sahada', code: 'time' }; return; }
       mission.limit = Math.max(LIMIT, t + CLEAR + 5);      // (the last one is out: the clock does not take that back)
       if ((clearT += dt) > CLEAR) { over(); sys.play('job-done'); radio('recall', { who: 'bhm' }) || say('Saha boş: kapıdan geç ya da yanından geçip üsse in', 'go'); }
     },
@@ -73,7 +77,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
     look(p, foe) {
       const c = foe ? foe.craft : null, far = c ? c.pos.distanceTo(p.pos) : 1e9;
       if (!took && t > 1.2) { took = true; if (p.onGround) radio('takeoff', { who: 'kule' }); else if (ward) radio('f4-start', { who: 'f4' }); }
-      if (!joined && up && lead && lead.craft.pos.distanceTo(p.pos) < 2500 && t > 3) { joined = true; radio('join', { who: 'lider' }); }
+      if (!joined && up && lead && lead.craft.pos.distanceTo(p.pos) < 2500 && t > 3) { joined = true; if (far > 5000) radio('join', { who: 'lider' }); }
       if (contactT < 0 && c && far < 60000 && p.pos.y > 900 && t > 1.5) {
         contactT = t; radio('contact', { who: 'bhm', brg: Math.round(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z)), km: Math.round(far / 1000), ft: Math.round(c.pos.y / FT / 1000) * 1000, clock: clockOf(p, c), n: foes.filter(inside).length });
       }
@@ -82,7 +86,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       const f = fuel();
       if (f != null) {
         if (!bingo && f < BINGO) { bingo = true; radio('bingo', { who: 'iki' }) || say('Bingo: yakıt azaldı, art yakıcıyı kapat', 'warn'); }
-        if (f <= 1 && !sys.clear) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
+        if (f <= 1 && !sys.clear && foes.some((u) => inside(u) && !u.spent)) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
       }
       if (sys.clear) return;
       if (ward) {      // the aircraft they came for: what its pilot says, and the end of its route

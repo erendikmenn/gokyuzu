@@ -37,10 +37,10 @@ export function createMate({ enc, radio, say = () => {}, ground = () => 0 }) {
       if (six > 0.6 && sixT <= 0 && here && mate.craft.pos.distanceTo(p.pos) < NEAR) { sixT = 9; const k = who.craft; radio('check-six', { who: 'lider', dir: wrap180(bearing(p.pos.x, p.pos.z, k.pos.x, k.pos.z) - p.hdg) < 0 ? 'sol' : 'sag', clock: clockOf(p, k) }); }
       if (lowT <= 0 && p.vel.y < -15 && p.pos.y - ground(p) < LOW - p.vel.y * 3) { lowT = 14; radio('low', { who: enc.shots ? 'hakem' : 'lider' }); }
       if (here) {      // his own trouble, and the end of it
-        if (!help && mate.held > 2.4 && helpT <= 0 && (!enc.press || mate.will < 78)) { help = true; helped = false; helpT = 40; radio('help', { who: 'lider', clock: clockOf(p, mate.craft) }) || say(enc.shots ? 'Kol arkadaşın sıkıştı: arkasındakini uzaklaştır' : 'Lider sıkıştı: arkasındakini uzaklaştır', 'warn'); }
+        if (!help && mate.held > 2.4 && helpT <= 0 && (!enc.press || mate.will < 78)) { help = true; helped = false; helpT = 40; radio('help', { who: 'lider', clock: clockOf(p, mate.craft) }) || say('Lider sıkıştı: arkasındakini uzaklaştır', 'warn'); }
         else if (help) {
           if (mate.holder && (me.on[mate.holder.index] || 0) > 0.8) helped = true;      // (behind the one who is behind him)
-          if (mate.held === 0) { help = false; if (helped) { m.saves++; radio('saved', { who: 'lider' }) || say(enc.shots ? 'Kol arkadaşını kurtardın' : 'Lideri kurtardın', 'go'); } }
+          if (mate.held === 0) { help = false; if (helped) { m.saves++; radio('saved', { who: 'lider' }) || say('Lideri kurtardın', 'go'); } }
         }
         const q = locked(mate, his); if (q !== his) { if (q && lockT <= 0) { radio('lock', { who: 'lider' }); lockT = 20; } his = q; }
       }

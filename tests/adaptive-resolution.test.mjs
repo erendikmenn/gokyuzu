@@ -1,7 +1,8 @@
 // Dynamic resolution (src/app/adaptive-resolution.js) with the real frame pacer on synthetic GPU-bound devices.
 // Run: node tests/adaptive-resolution.test.mjs
 import assert from 'node:assert/strict';
-import { createAdaptiveResolution } from '../src/app/adaptive-resolution.js';
+import { readFileSync } from 'node:fs';
+import { createAdaptiveResolution, beforeDrawing } from '../src/app/adaptive-resolution.js';
 import { createFramePacer } from '../src/app/frame-pacing.js';
 
 /** GPU ms of a frame = fixed + perPx × pr²; quantised: the next frame waits for the next refresh. */
@@ -114,5 +115,11 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
     const n = tries.length; r.a.relimit(); free = 0; for (; t < 440; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
     assert.ok(tries.length > n && tries[n][1] && tries[n][0] <= 410, JSON.stringify(tries)); assert.equal(stuck, 2, 'and the lighter scene may be asked for again'); }
   { let tries = 0; const r = make({ onFits: () => { tries++; } }); for (let i = 0; i < 20; i++) step(r.a, { fps: 30, cpuMs: 14, cardMs: 12, target: 30, locked: true }); assert.equal(tries, 0, 'the processor would not hold 60'); }
+}
+{ // a new size waits for the next drawing: a canvas that changes its size is empty
+  const set = [], size = beforeDrawing((v) => set.push(v)); size.flush(); assert.deepEqual(set, []);
+  size.set(0.8); size.set(0.7); assert.deepEqual(set, [], 'not after the frame was drawn'); size.flush(); size.flush(); assert.deepEqual(set, [0.7], 'once, the last one');
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), flush = main.indexOf('canvasSize.flush();'), draw = main.indexOf('renderer.render(scene, camera);', flush);
+  assert.ok(flush > 0 && draw > 0 && draw - flush < 900, 'right before the frame is drawn'); assert.equal(main.split('renderer.setPixelRatio(').length, 3, 'at the start and there, nowhere else');
 }
 console.log('PASS adaptive resolution');

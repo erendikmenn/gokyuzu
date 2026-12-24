@@ -696,7 +696,7 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     const plain = scoreLanding(td({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 }), { category: 'airliner', ends: ENDS });
     const rows = good.r.obs[0].parts.map((p) => p[0]).join(',');
     const max = missionMaxScore(m);
-    if (!(good.r.done && good.stars === 3 && good.card.points > plain.points && rows === 'İniş,Merkez çizgi,Temas bölgesi,Dikey hız,Yengeç açısı'
+    if (!(good.r.done && good.stars === 3 && good.card.points > plain.points && rows === 'İniş,Merkez çizgisi,Temas bölgesi,Dikey hız,Yengeç açısı'
       && bounced === good.score - 150 && bounced < m.stars[2] && crabbed.r.done && crabbed.stars < 3 && sloppy.r.done && sloppy.score < good.score && sloppy.stars < good.stars && max === 1000 + 400 + 300 + 300 + 200 && good.score <= max)) ok = false;
     out.push(`${id} ${ac} ${m.start.final} wind ${w.windFromDeg}° ${w.windKt} kt (xw ${xw.toFixed(1)}): good ${good.score} ${good.stars}★ (card ${good.card.points}, plain ${plain.points}) · sloppy ${sloppy.score} ${sloppy.stars}★ · max ${max}`);
   }

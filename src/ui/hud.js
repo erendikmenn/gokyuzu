@@ -570,7 +570,9 @@ export function createHUD(container) {
   //   full exterior: toast at the very top, FMA under it (vh/2 − 362 s), warnings below the heading tape
   //   compact:       heading tape → FMA → toast → warnings
   //   cockpit / flyby / tower / HUD off: top strip → toast → warnings
-  function positionTopStack() {
+  // (hold: a message that is up may go down, below what the assist shows since, but not up again: no hopping while it is read)
+  let toastAt = 0;
+  function positionTopStack(hold = false) {
     let toastTop, warnTop;
     const ti = touchInsets;
     const touchFma = fmaActive && compactLandscape() && view !== 'cockpit' && !cinematic;
@@ -602,7 +604,8 @@ export function createHUD(container) {
         if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
-    toast.style.top = `${Math.round(toastTop)}px`;
+    if (hold) toastTop = Math.max(toastTop, toastAt);
+    toastAt = toastTop; toast.style.top = `${Math.round(toastTop)}px`;
     // Wrapped hints can use more than the nominal one-line slot. Read the
     // height at message/layout changes only, never in the warning scan.
     if (toast.classList.contains('show')) warnTop = Math.max(warnTop, toastTop + toast.offsetHeight + 6);
@@ -1634,7 +1637,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
-      if (now >= tipDue && toast.classList.contains('gkh-quality-tip') && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(); }   // (the assist's line may come up under it)
+      if (now >= tipDue && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
@@ -1751,6 +1754,8 @@ export function createHUD(container) {
       if (paused && !helpCard.firstChild) buildHelp(helpBindings || []);
     },
     get element() { return root; },
+    /** A message is up in the middle of the screen (showMessage). */
+    get talking() { return toast.classList.contains('show'); },
     invalidateMinimap() { lastDraw[T_MAP] = -1e9; },
     /** Add an overlay layer (onboarding cards) above the instruments but below toasts, help and pause. */
     mountLayer(node) { root.insertBefore(node, toast); },

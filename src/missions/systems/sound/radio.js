@@ -64,7 +64,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   /** Out of the queue without having been said: its numbers, and what is not kept, out of memory. */
   function forget(i) {
     const [it] = queue.splice(i, 1); if (!recorded || !voice || !voice.drop) return;
-    for (const turn of it.turns) for (const p of turn) if (typeof p !== 'string' && !queue.some((q) => q.turns.some((t) => t.some((x) => x.file === p.file))) && !(cur && cur.files.includes(p.file))) voice.drop(p.file);
+    for (const turn of it.turns) for (const p of turn) if (p.file && !queue.some((q) => q.turns.some((t) => t.some((x) => x.file === p.file))) && !(cur && cur.files.includes(p.file))) voice.drop(p.file);
     if (!kept(it)) letGo(it);
   }
   const teasing = (turn) => typeof turn[0] === 'string' && TEASE.has(turn[0]);
@@ -89,15 +89,15 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
 
   /** The next sentence of an exchange on the air. */
   function start(item, load) {
-    const turn = item.turns[item.at], first = turn[0], who = (typeof first === 'string' ? first : 'bhm/').split('/')[0];
+    const turn = item.turns[item.at], first = turn[0], who = typeof first === 'string' ? first.split('/')[0] : first.who || 'bhm';
     const files = [], texts = [];
     for (const p of turn) {
-      if (typeof p !== 'string') { files.push(p.file); texts.push(p.text); continue; }
+      if (typeof p !== 'string') { if (p.file) files.push(p.file); texts.push(p.text); continue; }
       const how = howOf(p, load, item), i = choose(p, how), key = `${p}/${how}`;
       files.push(fileOf(p, how, i)); texts.push(GROUPS[p][how][i]); last.set(key, i); next.delete(key);
     }
     if (item.note && item.at === 0) texts.push(item.note);
-    const sec = (!item.mute && recorded && voice && files.every((f) => voice.ready(f)) && voice.start(files)) || 0;
+    const sec = (!item.mute && recorded && voice && files.length && files.every((f) => voice.ready(f)) && voice.start(files)) || 0;
     cur = { item, who, sec: 0, left: sec || spoken(texts.join(' ')), heard: sec > 0, files, pages: null, page: 0, pageLeft: 0 };
     cur.sec = cur.left; cur.pages = pages(who, texts, cur.left); write(); if (item.at === 0) said.set(item.key, clock);      // (the news, not the answer to it)
     for (const q of queue) q.files = null;                                        // (the choice of this one's group is another now)
@@ -125,7 +125,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   }
   const rank = (q) => (q.reply ? Math.min(q.prio + 1.5, URGENT - 0.1) : q.prio);
   /** Its files are here, or will not be waited for any longer. */
-  const loaded = (q, load) => q.mute || !recorded || !voice || q.waited > (q.prio > 8 ? 0.4 : q.reply ? 0.7 : Math.max(0.7, 0.6 * q.keep)) || here(q, load);
+  const loaded = (q, load) => q.mute || !recorded || !voice || q.turns[q.at][0].who || q.waited > (q.prio > 8 ? 0.4 : q.reply ? 0.7 : Math.max(0.7, 0.6 * q.keep)) || here(q, load);
 
   return {
     /** The first words of these events into memory; the less there is room, the fewer. */
@@ -153,7 +153,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       for (let i = queue.length - 1; i >= 0; i--) if (queue[i].key === key && !queue[i].reply) forget(i);      // the newer news
       queue.push({ name, key, prio: E.prio, keep: (E.late && d && E.late[d.who]) || (E.keep ?? 2), tell: !!E.tell, turns, all: turns.slice(), note: E.note && d && Number.isFinite(d.blue) ? `(${d.blue}–${d.red})` : '', at: 0, age: 0, waited: 0, reply: false, mute: false, hard: random() < 0.5 });
       if (E.prio > URGENT) gap = Math.min(gap, SOON);
-      if (recorded && voice) for (const turn of turns) for (const p of turn) if (typeof p === 'string') fetch(p); else voice.load(p.file);      // (the answers too)
+      if (recorded && voice) for (const turn of turns) for (const p of turn) if (typeof p === 'string') fetch(p); else if (p.file) voice.load(p.file);      // (the answers too)
       return true;
     },
     step(dt, o) {
@@ -166,6 +166,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
         if (voice && cur.heard) voice.under(o.alarm ? 0.4 : o.tone > 0 || o.lock > 0.4 ? 0.8 : 1);             // (the aircraft's own words, and the rasp of a lock that is nearly there, are heard over him)
         if (cur.left <= 0) end(false);
         else if (cur.tease && (o.alarm || o.tone > 0 || o.held > 0)) end(true);      // (a joke is not told over a warning)
+        else if (voice && recorded && !cur.files.length && cur.sec - cur.left > 1.6 && queue.some((q) => !q.reply && !q.mute)) end(true);      // (what is only written does not keep the channel from who has something to say)
         else {
           if (cur.pageLeft <= 0 && cur.page < cur.pages.length) write();
           if (cur.left > 0.6) for (let i = 0; i < queue.length; i++) { const q = queue[i]; if (q.prio >= URGENT && !q.reply && !q.mute && q.prio > (cur.item.reply ? ANSWER : cur.item.prio)) { end(true); break; } }
