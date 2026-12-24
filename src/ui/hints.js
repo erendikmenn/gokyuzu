@@ -130,14 +130,15 @@ const FAILURE_RULES = [
     // one engine of a twin: rudder toward the live engine, climb at V2, return. On the take-off run below Vr: stop (nothing holds a slow aircraft
     // straight at full power, the assisted flight neither: 78° off at 40 kt); on the ground with the power off there is nothing to say
     id: 'failEngine', topic: 'failure', tone: 'warn', after: 0.6, cooldown: 45, cap: 3,
-    cond: (c) => !!failure(c, 'engine') && !allEnginesOut(c) && !warn(c).engineFire && (!c.f.onGround || (fixedWing(c) && c.lever > 0.5 && !(c.f.reverser > 0.05))),
+    // (on the take-off run the only engine too: the F-16 and the F-35 rolled on with no word to stop)
+    cond: (c) => !!failure(c, 'engine') && !warn(c).engineFire && (c.f.onGround ? fixedWing(c) && c.lever > 0.5 && !(c.f.reverser > 0.05) && (!allEnginesOut(c) || c.kt > 20) : !allEnginesOut(c)),
     text(k, c) {
-      const i = failure(c, 'engine').index || 0, n = engName(c, i);
+      const i = failure(c, 'engine').index || 0, none = allEnginesOut(c), n = none && (c.f.engines || []).length > 1 ? 'İki motor da' : engName(c, i);
       if (c.cat === 'helicopter') return `${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
       const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
       // (a fighter stops within 20 m of the middle by itself; half a second of pedal at that speed puts its wing tip on the runway)
       // (an airliner flown by hand: not in the last 10 kt, its nose is up by the time this is read, and power off then drops it back)
-      if (c.f.onGround && c.kt < c.vr - (c.cat === 'airliner' && !c.assistOn ? 10 : 0)) return `${n} durdu, kalkıştan vazgeç: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || c.assistOn || c.cat === 'fighter' ? '' : `, dümenle pistte kal ${ped}`}.`;
+      if (c.f.onGround && (none || c.kt < c.vr - (c.cat === 'airliner' && !c.assistOn ? 10 : 0))) return `${n} durdu, kalkıştan vazgeç: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || c.assistOn || c.cat === 'fighter' ? '' : `, dümenle pistte kal ${ped}`}.`;
       if (c.cat === 'fighter') return `${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
       // who flies with help keeps the hands off the pedals: the autopilot and the assisted flight hold the rudder, a pressed pedal spoils the landing
       if (c.ap) return `${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : ', dümene basma'}. En yakın piste dön.`;
