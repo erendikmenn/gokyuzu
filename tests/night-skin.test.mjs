@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import * as f16 from '../src/aircraft/f16/model.js';
 import * as f4 from '../src/aircraft/f4/model.js';
 import * as f35 from '../src/aircraft/f35/model.js';
+import * as kaan from '../src/aircraft/kaan/model.js';
 import { AIR, REAR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
@@ -17,7 +18,7 @@ setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
 
 const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
-const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35 }, JOIN = { f16: 2, f4: 2 }, TWIN = /^f4$/;
+const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan }, JOIN = { f16: 2, f4: 2 }, TWIN = /^(f4|kaan)$/;
 
 /** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
 function model(type) {
