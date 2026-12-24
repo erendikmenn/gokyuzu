@@ -68,7 +68,7 @@ function drawInstruments(g, S, ctx) {
     const k = (size / 2 - gutter) / 100; g.scale(k, k);
     circle(g, 0, 0, 100); g.fillStyle = face; g.fill();
     const [gauge, side] = kind.split('_');
-    if (kind === 'adi' || kind === 'standby') attitude(g, S);
+    if (kind === 'adi' || kind === 'standby') attitude(g, S, night / 3);      // (under red light its ground would be the panel's brightest field)
     else if (kind === 'hsi') compass(g, S.hdgMag);
     else if (side) engineGauge(g, gauge, engines[side === 'L' ? 0 : 1][gauge]);
     else { if (kind === 'aoa') onSpeedMark(g); graduatedDial(g, kind, values[kind], scales); }
