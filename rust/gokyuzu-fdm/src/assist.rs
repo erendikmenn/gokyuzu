@@ -73,6 +73,8 @@ fn arc(v: f64) -> f64 {
 }
 
 // ------------------------------------------------------------------------------------------------ runway choice
+/// No runway is taken for the mission's sake with more wind than this from behind.
+const TAILWIND: f64 = 10.0 * KT;
 /// `landingEnds` membership: a landing end, not a backup runway, long enough.
 #[inline]
 pub fn is_landing_end(e: &RunwayEnd, min_length: f64) -> bool {
@@ -106,21 +108,36 @@ pub fn runway_under(ends: &[RunwayEnd], x: f64, z: f64, psi: f64) -> Option<usiz
     best
 }
 
-/// `pickRunway(runways, x, z, psi, { gate, minLength, world })` over the world's own ends: the end for "İnişe geç".
-pub fn pick_runway(w: W, x: f64, z: f64, psi: f64, gate: f64, min_length: f64) -> Option<RunwayEnd> {
+/// `pickRunway(runways, x, z, psi, { gate, minLength, world, want, wind })` over the world's own ends: the end for "İnişe geç".
+pub fn pick_runway(w: W, x: f64, z: f64, psi: f64, gate: f64, min_length: f64, want: &[f64], wind: Option<(f64, f64)>) -> Option<RunwayEnd> {
     let ends = w.as_ref()?.runway_ends(); let n = ends.len();
     if !ends.iter().any(|e| is_landing_end(e, min_length)) { return None; }
-    if let Some(e) = find_approach(ends, x, z, psi, gate + 6000.0, None).map(|i| ends[i]) { if is_landing_end(&e, min_length) && final_clear(w, &e) { return Some(e); } }
-    let mut best = None; let mut best_cost = f64::INFINITY;
-    for i in 0..n {
-        let e = w.as_ref()?.runway_ends()[i];
-        if !is_landing_end(&e, min_length) { continue; }
+    let on_final = find_approach(ends, x, z, psi, gate + 6000.0, None).map(|i| ends[i]).filter(|e| is_landing_end(e, min_length));
+    let cost = |e: &RunwayEnd| {
         let (gx, gz) = (e.x - e.dx * gate, e.z - e.dz * gate);
         let d = m::hypot2(gx - x, gz - z);
         let brg = m::atan2(gx - x, -(gz - z));
         let (turn1, turn2) = (m::abs(wrap_pi(brg - psi)), m::abs(wrap_pi(e.course - brg)));
-        let cost = d + ((turn1 + turn2) / (45.0 * DEG)) * 1000.0;
-        if cost < best_cost && final_clear(w, &e) { best_cost = cost; best = Some(e); }
+        d + ((turn1 + turn2) / (45.0 * DEG)) * 1000.0
+    };
+    let mut best = None; let mut best_cost = f64::INFINITY;
+    // `want`: ids of the ends a mission's step asks for, tried first in the same way
+    if !want.is_empty() {
+        let behind = |e: &RunwayEnd| wind.map_or(false, |(wx, wz)| wx * e.dx + wz * e.dz > TAILWIND);
+        if let Some(e) = on_final { if want.iter().any(|&i| i == e.id as f64) && !behind(&e) && final_clear(w, &e) { return Some(e); } }
+        for &i in want {
+            let e = match w.as_ref()?.runway_ends().iter().find(|q| q.id as f64 == i) { Some(q) if is_landing_end(q, min_length) => *q, _ => continue };
+            let k = cost(&e);
+            if k < best_cost && !behind(&e) && final_clear(w, &e) { best_cost = k; best = Some(e); }
+        }
+        if best.is_some() { return best; }
+    }
+    if let Some(e) = on_final { if final_clear(w, &e) { return Some(e); } }
+    for i in 0..n {
+        let e = w.as_ref()?.runway_ends()[i];
+        if !is_landing_end(&e, min_length) { continue; }
+        let k = cost(&e);
+        if k < best_cost && final_clear(w, &e) { best_cost = k; best = Some(e); }
     }
     best
 }
@@ -283,11 +300,11 @@ impl FwAssist {
     }
 
     // -------------------------------------------------------------------------------------------- approach mode
-    pub fn request_approach(&mut self, m: &mut FixedWing, w: W) -> bool {
+    pub fn request_approach(&mut self, m: &mut FixedWing, w: W, want: &[f64]) -> bool {
         if !self.on || m.crashed || m.wow || m.on_ground { Self::emit(m, AssistEv::NoRunway, &[0.0]); return false; }
         let rw = if has_runways(w) {
             if Self::no_thrust(m) { let ends = w.as_ref().unwrap().runway_ends(); self.pick_glide(m, ends).map(|i| ends[i]) }
-            else { pick_runway(w, m.pos.x, m.pos.z, m.ad.psi, self.c.gate, self.c.min_runway) }
+            else { pick_runway(w, m.pos.x, m.pos.z, m.ad.psi, self.c.gate, self.c.min_runway, if Self::thrust(m) { want } else { &[] }, m.wx.as_ref().map(|q| (q.wx, q.wz))) }
         } else { None };
         let Some(rw) = rw else { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; };
         self.manual_app = false;
@@ -324,7 +341,8 @@ impl FwAssist {
     }
 
     /// No thrust to be had (every engine out, or no fuel), in an aircraft that has a glide.
-    fn no_thrust(m: &FixedWing) -> bool { m.fighter && !(m.fuel > 0.0 && m.pp.engines.iter().any(|e| !e.failed)) }
+    fn no_thrust(m: &FixedWing) -> bool { m.fighter && !Self::thrust(m) }
+    fn thrust(m: &FixedWing) -> bool { m.fuel > 0.0 && m.pp.engines.iter().any(|e| !e.failed) }
 
     /// Gliding (engines out): the flight-path angles that keep the speed in its band (assist.js _glideBand).
     fn glide_band(&mut self, m: &FixedWing, dt: f64) {
@@ -964,10 +982,10 @@ impl FixedWing {
         if let Some(mut a) = self.assist.take() { a.set_enabled(self, on); self.assist = Some(a); true } else { false }
     }
 
-    /// `assist.requestApproach(world)`; false without the layer (JS: no `assist` object to call).
-    pub fn assist_request_approach(&mut self, mut world: Option<&mut dyn crate::world::World>) -> bool {
+    /// `assist.requestApproach(world, want)`; false without the layer (JS: no `assist` object to call). want: runway end ids, empty = none.
+    pub fn assist_request_approach(&mut self, mut world: Option<&mut dyn crate::world::World>, want: &[f64]) -> bool {
         let Some(mut a) = self.assist.take() else { return false; };
-        let r = a.request_approach(self, &mut world);
+        let r = a.request_approach(self, &mut world, want);
         self.assist = Some(a);
         r
     }

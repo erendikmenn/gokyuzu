@@ -300,7 +300,7 @@ function makeFailures(view) {
 
 /** assist.requestApproach / cancelApproach on the mirror (src/ui/assist-hud.js): commands. */
 function decorateAssist(view, a) {
-  Object.defineProperty(a, 'requestApproach', { value: () => view._host.exec('assistApproach', true), enumerable: false });
+  Object.defineProperty(a, 'requestApproach', { value: (world, want = null) => view._host.exec('assistApproach', true, want), enumerable: false });
   Object.defineProperty(a, 'cancelApproach', { value: (silent) => view._host.exec('assistApproach', false, silent), enumerable: false });
   Object.defineProperty(a, 'setEnabled', { value: (on) => view._host.exec('setAssist', on), enumerable: false });
 }

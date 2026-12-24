@@ -1,0 +1,146 @@
+// "İnişe geç" in a mission goes to the runway its step asks for (src/missions/wanted.js → src/flight/assist.js pickRunway), on every path to the
+// flight model: the button of the assisted flight, the in-thread and the worker's command, the WASM core. Nothing else changes: free flight, "any",
+// a step that asks for none, no engines, and an end that does not fit (short, closed, behind a hill, wind from behind) keep today's choice.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { setupPage } from './small-dom.mjs';
+const page = setupPage({ store: { 'gokyuzu.settings': '{}' } });
+globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
+globalThis.location = { ...globalThis.location, search: '?mbrief=0&telemetry=0' };      // (the missions begin without their briefing)
+const { missing, trWorld, flyMission, RUNWAYS: TR } = await import('./tr-mission-flight.mjs');
+const { createFixedWingModel } = await import('./fdm.mjs');
+const { createFixedWingModel: jsModel } = await import('../src/flight/fixedwing.js');
+const { pickRunway, landingEnds } = await import('../src/flight/assist.js');
+const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
+const { applyCommand } = await import('../src/sim/commands.js');
+const { createInThreadHost } = await import('../src/sim/host.js');
+const { wantedRunways, landingTarget } = await import('../src/missions/wanted.js');
+const { createObjective } = await import('../src/missions/objectives.js');
+const { resolveStart } = await import('../src/missions/util.js');
+const { createAssistHud } = await import('../src/ui/assist-hud.js');
+const { patchSettings } = await import('../src/core/settings.js');
+const { createRoute } = await import('../src/nav/route.js');
+const read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8')), KT = 0.514444;
+const SPECS = {}; for (const id of ['f16', 'a320neo', 'b737', 'kaan']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+const MAPS = { sf: read('data/sf/runways.json'), ist: read('data/ist/runways.json'), tr: TR };
+const CATALOGS = { sf: await import('../src/missions/catalog.js'), ist: await import('../src/missions/ist/catalog.js'), tr: await import('../src/missions/tr/catalog.js') };
+for (const [map, c] of Object.entries(CATALOGS)) c.useRunways?.(MAPS[map]);
+const flat = (map, more = {}) => ({ runways: MAPS[map], getGroundHeight: () => 5, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null, ...more });
+const end = (map, name) => runwayEnds(MAPS[map]).find((e) => e.name === name);
+let ran = 0; const ok = (name, yes, detail = '') => { ran++; assert.ok(yes, `${name}: ${detail}`); console.log(`PASS  ${name}${detail ? `  [${detail}]` : ''}`); };
+
+// ---- what a step asks for ---------------------------------------------------------------------------------------------
+{
+  const ends = runwayEnds(MAPS.ist), of = (d, env = {}) => wantedRunways(createObjective({ type: 'land', ...d }, { ends, score: {}, ...env }));
+  ok('a landing with runways: these, the marked one first', of({ runways: ['LTFJ 24R', 'LTFJ 06L'], target: 'LTFJ 06L' }).join() === 'LTFJ 06L,LTFJ 24R');
+  const saw = of({ airports: ['LTFJ'], target: 'LTFJ 06L', exclude: ['LTFJ 24L'] });
+  ok('… with an airport: every end of it but the closed ones', saw[0] === 'LTFJ 06L' && saw.length === ends.filter((e) => e.airport === 'LTFJ').length - 1 && saw.every((n) => n.startsWith('LTFJ')) && !saw.includes('LTFJ 24L'), saw.join());
+  const step = (def, more = {}) => ({ status: 'active', lands: true, def, env: { ends, sys: { combat: { home: { airport: 'LTBA' } }, air: { home: end('ist', 'LTFJ 06L') } } }, ...more });
+  ok('the way home: the base, and the field at home', wantedRunways(step({ type: 'home' })).every((n) => n.startsWith('LTBA')) && wantedRunways(step({ type: 'air-home', land: true })).every((n) => n.startsWith('LTFJ')));
+  ok('a watch: its present step', wantedRunways({ status: 'active', lands: true, def: {}, cur: step({ type: 'home' }) }).length > 1);
+  ok('"any", no runway named, a step in the air, one that is over, no step: none', [of({ any: true, target: 'LTFJ 06L' }), of({}), wantedRunways(step({ type: 'home' }, { lands: false })), wantedRunways(step({ type: 'home' }, { status: 'done' })), wantedRunways(null)].every((x) => x === null));
+}
+
+// ---- every mission, sixty days: from its start and from beside it, whatever way the aircraft looks ---------------------
+{
+  const days = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 11, 24) + i * 6 * 864e5).toISOString().slice(0, 10).replace(/-/g, ''));
+  let asked = 0, before = 0; const wrong = [], seen = new Set();
+  for (const [map, c] of Object.entries(CATALOGS)) { const ends = runwayEnds(MAPS[map]); for (const { id } of c.MISSIONS) for (const day of days) {
+    const m = c.buildMission(id, day), F = SPECS[m.aircraft] ||= (await import(`../src/aircraft/${m.aircraft}/spec.js`)).default; if (F.category === 'helicopter') break;
+    const s = resolveStart(m.start, ends), opt = { gate: F.category === 'fighter' ? 5500 : 7000, minLength: F.category === 'fighter' ? 1400 : 1600 };
+    for (const d of m.objectives) if (d.type === 'land') {
+      const want = wantedRunways(createObjective(d, { ends, score: {} })), w = m.weather, wind = w?.windKt ? { wx: -Math.sin(w.windFromDeg * Math.PI / 180) * w.windKt * KT, wz: Math.cos(w.windFromDeg * Math.PI / 180) * w.windKt * KT } : null;
+      for (const [dx, dz, turn] of [[0, 0, 0], [3000, -2000, 2], [-3000, 2000, -2]]) {
+        const old = pickRunway(MAPS[map], s.x + dx, s.z + dz, s.heading + turn, opt), now = pickRunway(MAPS[map], s.x + dx, s.z + dz, s.heading + turn, { ...opt, want, wind });
+        if (!want) { assert.equal(now, old, id); continue; }
+        asked++; seen.add(id); if (want.includes(old.name)) before++; if (!want.includes(now.name)) wrong.push(`${id} ${day} ${now.name}`);
+      }
+    }
+  } }
+  ok('every mission that asks for a runway or an airport gets it on every day', asked > 2500 && !wrong.length && seen.size >= 14, `${asked} times in ${seen.size} missions; the nearest one was right ${before} times${wrong.length ? '; WRONG ' + wrong.slice(0, 5) : ''}`);
+}
+
+// ---- the picker: what does not fit, and what must not change ------------------------------------------------------------
+{
+  const R = MAPS.sf, oak = ['KOAK 30', 'KOAK 12'], at = [2000, 3000, Math.PI / 2], pick = (want, more = {}) => pickRunway(R, ...at, { want, ...more })?.name, near = pick(null);
+  const wind = (from, kt) => ({ wx: -Math.sin(from * Math.PI / 180) * kt * KT, wz: Math.cos(from * Math.PI / 180) * kt * KT });
+  ok('the far field asked for, not the near one', near.startsWith('KSFO') && pick(oak).startsWith('KOAK'), `${near} → ${pick(oak)}`);
+  ok('of its two ends the one without the wind from behind', pick(oak, { wind: wind(300, 14) }) === 'KOAK 30' && pick(oak, { wind: wind(120, 14) }) === 'KOAK 12');
+  ok('9 kt from behind are nothing, 11 kt are too much: today\'s choice', pick(['KOAK 30'], { wind: wind(end('sf', 'KOAK 30').course * 180 / Math.PI + 180, 9) }) === 'KOAK 30' && pick(['KOAK 30'], { wind: wind(end('sf', 'KOAK 30').course * 180 / Math.PI + 180, 11) }) === near);
+  ok('too short, a name the map does not have, a hill before it: today\'s choice', pick(oak, { minLength: 9000 }) === undefined && pick(['KOAK 99']) === near
+    && pick(['KOAK 30'], { world: { getGroundHeight: (x, z) => { const e = end('sf', 'KOAK 30'), d = -((x - e.x) * e.dx + (z - e.z) * e.dz); return d > 5000 && d < 6000 && Math.abs((x - e.x) * -e.dz + (z - e.z) * e.dx) < 500 ? 900 : 0; } } }) === near);
+  const s = end('sf', 'KSFO 28L'), on = [s.x - s.dx * 8000, s.z - s.dz * 8000, s.course];
+  ok('already on the final of one that is asked for: this one', pickRunway(R, ...on, { want: ['KSFO 10L', 'KSFO 28R', 'KSFO 28L'] }).name === 'KSFO 28L' && pickRunway(R, ...on, { want: oak }).name.startsWith('KOAK'));
+  let seed = 7; const rnd = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646; let same = 0;
+  for (const map of ['sf', 'ist', 'tr']) for (let i = 0; i < 300; i++) { const E = landingEnds(MAPS[map], 1600), e = E[Math.floor(rnd() * E.length)], p = [e.x + (rnd() - 0.5) * 60000, e.z + (rnd() - 0.5) * 60000, rnd() * 6.28]; if (pickRunway(MAPS[map], ...p, { want: null, wind: wind(rnd() * 360, 30) }) === pickRunway(MAPS[map], ...p, {})) same++; }
+  ok('asked for nothing: the choice of before, in any wind', same === 900);
+}
+
+// ---- the button, and the ways to the model ------------------------------------------------------------------------------
+{
+  patchSettings({ assist: true });
+  const world = flat('sf'), start = { x: 2000, z: 3000, heading: Math.PI / 2, altitude: 700, speed: 110 }, idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+  const ready = (make = createFixedWingModel, id = 'f16') => { const f = make(SPECS[id], {}); f.reset(start, world, { approach: false, gearDown: false }); f.setAssist(true); for (let i = 0; i < 30; i++) f.step(1 / 60, idle, world); return f; };
+  const objective = createObjective({ type: 'land', airports: ['KOAK'], target: 'KOAK 30' }, { ends: runwayEnds(MAPS.sf), score: {} });
+  const texts = [];
+  const press = (f, mission, route = null) => {
+    const layers = [], find = (n, c) => { for (const k of n.children || []) { if (String(k.className || '').split(' ').includes(c)) return k; const q = find(k, c); if (q) return q; } return null; };
+    const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input: { state: idle, setThrottle() {} } });
+    globalThis.__game = { mission }; hud.attach(f, { id: 'f16', spec: SPECS.f16, name: 'f16' });
+    const btn = find({ children: layers.length ? layers : page.document.body.children }, 'gka-btn'); assert.ok(btn, 'the button is there');
+    if (route) { f.setRoute(route); for (let i = 0; i < 3; i++) { f.step(1 / 60, idle, world); hud.update(1 / 60, f, { view: 'chase' }); } texts.push(btn.textContent); }
+    hud.requestApproach(); const name = f.assist.app?.name; delete globalThis.__game; return name;
+  };
+  const free = press(ready(), null), any = createObjective({ type: 'land', any: true, target: 'KOAK 30' }, { ends: runwayEnds(MAPS.sf), score: {} });
+  const run = (o, phase = 'run') => ({ phase, mission: { id: 'x', objectives: [] }, objective: o });
+  ok('the button: free flight and "any" the nearest, the mission its own field', free.startsWith('KSFO') && press(ready(), run(any)) === free && press(ready(), run(objective, 'brief')) === free && press(ready(), run(objective)).startsWith('KOAK'), free);
+  {
+    const route = () => { const r = createRoute(); r.add(9000, 3000, { alt: 700 }); r.setApproach(end('sf', 'KSFO 28R'), 'fighter'); return r; };
+    press(ready(), null, route()); press(ready(), run(any), route()); press(ready(), run(objective), route());
+    ok('with a route its words: the near runway, and "İNİŞE GEÇ" where the mission\'s own is flown to', texts.join() === 'YAKIN PİSTE İN,YAKIN PİSTE İN,İNİŞE GEÇ', texts.join());
+  }
+  const want = wantedRunways(objective), names = [];
+  { const f = ready(); applyCommand(f, 'assistApproach', structuredClone([true, want]), {}); names.push(f.assist.app.name); }     // (the worker: its message is a copy)
+  { const f = ready(), v = createInThreadHost({ world }).attach(f); v.assist.requestApproach(undefined, want); names.push(f.assist.app.name, v.assist.app.name); }
+  ok('the worker\'s command and the mirror of the split', names.every((n) => n.startsWith('KOAK')) && new Set(names).size === 1, names.join());
+  for (const id of ['f16', 'a320neo']) {
+    const dead = [null, want].map((w) => { const f = ready(createFixedWingModel, id); f.failures.inject('engineAll', { restartable: false }); f.step(1 / 60, idle, world); f.assist.requestApproach(world, w); return f.assist.app?.name; });
+    ok(`${id} without engines: the mission does not change the choice`, dead[0] === dead[1] && !!dead[0], dead.join(' / '));
+  }
+  const wasm = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
+  if (existsSync(wasm)) {
+    const { loadFdmWasm } = await import('../rust/gokyuzu-wasm/js/fdm-wasm.mjs'), { createWasmFixedWing } = await import('../src/flight/wasm-model.js'), core = await loadFdmWasm(readFileSync(wasm)), pairs = [];
+    for (const [id, w, from] of [['f16', want, 300], ['f16', want, 120], ['a320neo', want, 300], ['b737', ['KSFO 19L', 'KSFO 99'], 200], ['kaan', null, 0], ['f16', ['KOAK 30'], 120]]) for (const cut of [false, true]) {
+      const [a, b] = [jsModel, (s, o) => createWasmFixedWing(core, s, o)].map((make) => { const f = ready(make, id); f.setWeather({ windFromDeg: from, windKt: 14 }); if (cut) f.failures.inject('engineAll', { restartable: false }); for (let i = 0; i < 3; i++) f.step(1 / 60, idle, world); f.assist.requestApproach(world, w); for (let i = 0; i < 600; i++) f.step(1 / 60, idle, world); return [f.assist.app?.name, ...f.position.toArray(), f.heading].join(); });
+      pairs.push(a === b ? '' : `${id} ${a} / ${b}`);
+    }
+    ok('the WASM core picks the same end and flies the same way, bit for bit', pairs.every((x) => !x), pairs.filter(Boolean).join('; '));
+  } else console.log('SKIP  the WASM core: no build');
+}
+
+// ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
+{
+  const ends = runwayEnds(MAPS.sf), o = createObjective({ type: 'land', airports: ['KSFO'], target: 'KSFO 28R' }, { ends, score: {} }), own = { ...o.target }, app = (n) => ({ rw: ends.find((e) => e.name === n) }), at = (n) => { const e = app(n).rw; return o.target.x === (e.aimX ?? e.x) && o.target.z === (e.aimZ ?? e.z); };
+  landingTarget(o, null, false); const a = o.target.x === own.x && o.target.y === own.y && o.target.z === own.z; landingTarget(o, app('KSFO 19L'), false); const b = at('KSFO 19L'); landingTarget(o, null, true); const c = at('KSFO 19L'); landingTarget(o, null, false); const d = at('KSFO 28R'); landingTarget(o, app('KOAK 30'), false);
+  ok('the mark: its own end, then the one flown to, there while it rolls out, back when the help is over, never at one the step does not accept', a && b && c && d && at('KSFO 28R'));
+  const any = createObjective({ type: 'land', any: true, target: 'KSFO 28R' }, { ends, score: {} }), t = any.target; landingTarget(any, app('KSFO 19L'), false); landingTarget(null, null, false); landingTarget(createObjective({ type: 'land', airports: ['KSFO'] }, { ends, score: {} }), app('KSFO 19L'), false);
+  ok('"any" keeps its mark', any.target.x === t.x && any.target.z === t.z);
+}
+
+// ---- to the ground, by the real mission runtime: over the clock tower, the button, Çiğli; over the ship, the button, Çarşamba -----
+if (missing) console.log(`SKIP  the flights: ${missing}`);
+else {
+  const world = trWorld({ fields: ['LTBL', 'LTBJ', 'LTFH'] });
+  for (const [id, field] of [['tr-9-eylul', 'LTBL'], ['tr-19-mayis', 'LTFH']]) {
+    let asked = '';
+    const r = await flyMission(id, { world, secs: 620, pilot: (f, inp, rt, t) => {
+inp.pitch = inp.roll = 0; const o = rt.objective;
+      if (o?.def.type === 'rock' && Math.hypot(f.position.x - o.def.x, f.position.z - o.def.z) < 800) o.done(0);      // (the salute itself: tests/missions-tr-anma.test.mjs)
+      if (!asked && rt.objective?.def.type === 'land') { f.assist.requestApproach(world, wantedRunways(rt.objective)); asked = f.assist.app?.name || 'none'; }
+    } });
+    ok(`${id}, "İnişe geç" where the salute ends: down on the runway asked for`, r.result.ok && asked.startsWith(field) && r.card?.runway?.startsWith(field), `${asked}, ${r.card?.runway}, ${r.result.stars} stars, ${r.result.time} s`);
+  }
+}
+console.log(`${ran}/${ran} passed`);
+process.exit(0);

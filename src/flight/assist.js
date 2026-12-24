@@ -2,7 +2,8 @@
 //
 //   const a = flight.setAssist(true)        // FixedWingModel / HelicopterModel: creates the layer (null = off)
 //   a.on                                    // false: the model runs exactly as without the layer
-//   a.requestApproach() / a.cancelApproach()   // "İnişe geç": assisted approach to the nearest suitable runway
+//   a.requestApproach(world, want) / a.cancelApproach()   // "İnişe geç": assisted approach to the nearest suitable runway; want: names of the
+//                                           //   runway ends a mission's step asks for (src/missions/wanted.js), these first
 //   a.cue, a.prot, a.app, a.at, a.phase     // read by the HUD guidance (src/ui/assist-hud.js); numbers / short codes
 //   flight.on('assist', (e) => …)           // e.type: 'power' | 'overspeed' | 'pullUp' | 'gear' | 'flaps' | 'speedbrake' |
 //                                           //   'atOff' | 'approach' | 'noRunway' | 'goAround' | 'landed' | 'hover' |
@@ -61,6 +62,7 @@ const FW = {
 };
 
 const HOLD = null;
+const TAILWIND = 10 * KT;   // no runway is taken for the mission's sake with more wind than this from behind
 
 /**
  * Assisted flight wanted for a flight: the player's setting (settings.assist: on unless the player turned it off; only
@@ -111,20 +113,34 @@ export function runwayUnder(runways, x, z, psi) {
 /**
  * Pick the runway end for "İnişe geç": an end whose final the aircraft is already on (findApproach), else the end with
  * the shortest way to its gate (distance + the turns on the way there, 1 km per 45°). With a `world`: finalClear only.
+ * `want`: names of the ends asked for (a mission's landing), tried first in the same way, their order deciding between equals; one
+ * that is too short, closed, behind a hill or has more than 10 kt of `wind` ({ wx, wz } m/s) from behind does not count.
  */
-export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, world = null } = {}) {
+export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, world = null, want = null, wind = null } = {}) {
   const ends = landingEnds(runways, minLength);
   if (!ends.length) return null;
   const onFinal = findApproach(runways, x, z, psi, gate + 6000);
-  if (onFinal && ends.includes(onFinal) && finalClear(world, onFinal)) return onFinal;
-  let best = null, bestCost = Infinity;
-  for (const e of ends) {
+  const cost = (e) => {
     const gx = e.x - e.dx * gate, gz = e.z - e.dz * gate;
     const d = Math.hypot(gx - x, gz - z);
     const brg = Math.atan2(gx - x, -(gz - z));
     const turn1 = Math.abs(wrapPi(brg - psi)), turn2 = Math.abs(wrapPi(e.course - brg));
-    const cost = d + ((turn1 + turn2) / (45 * DEG)) * 1000;
-    if (cost < bestCost && finalClear(world, e)) { bestCost = cost; best = e; }
+    return d + ((turn1 + turn2) / (45 * DEG)) * 1000;
+  };
+  let best = null, bestCost = Infinity;
+  if (want) {
+    const fit = (e) => !(wind && wind.wx * e.dx + wind.wz * e.dz > TAILWIND) && finalClear(world, e);
+    if (onFinal && want.includes(onFinal.name) && ends.includes(onFinal) && fit(onFinal)) return onFinal;
+    for (const name of want) {
+      const e = ends.find((q) => q.name === name), k = e ? cost(e) : Infinity;
+      if (k < bestCost && fit(e)) { bestCost = k; best = e; }
+    }
+    if (best) return best;
+  }
+  if (onFinal && ends.includes(onFinal) && finalClear(world, onFinal)) return onFinal;
+  for (const e of ends) {
+    const k = cost(e);
+    if (k < bestCost && finalClear(world, e)) { bestCost = k; best = e; }
   }
   return best;
 }
@@ -199,13 +215,14 @@ class FixedWingAssist {
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
 
   // ------------------------------------------------------------------------------------------ approach mode
-  /** "İnişe geç": the nearest suitable runway, guidance, auto thrust and the configuration. false when not possible. */
-  requestApproach(world = this.world) {
+  /** "İnişe geç": the nearest suitable runway, guidance, auto thrust and the configuration. false when not possible.
+   * want: names of the ends a mission's step asks for (pickRunway); without engines the nearest one all the same. */
+  requestApproach(world = this.world, want = null) {
     const m = this.m;
     if (!this.on || m.crashed || m.wow || m.onGround) { this._emit('noRunway', { why: 'ground' }); return false; }
     const runways = world && world.runways;
     const rw = !runways ? null : this._noThrust() ? this._pickGlide(runways)
-      : pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world });
+      : pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world, want: this._thrust() ? want : null, wind: m._wx });
     if (!rw) { this._emit('noRunway', { why: 'none' }); return false; }
     this.manualApp = false;
     this._startApproach(rw, 'button');
@@ -243,10 +260,8 @@ class FixedWingAssist {
   }
 
   /** No thrust to be had (every engine out, or no fuel), in an aircraft that has a glide. */
-  _noThrust() {
-    const m = this.m;
-    return this.C.glide > 0 && !(m.fuel > 0 && m.engines.some((e) => !e.failed));
-  }
+  _noThrust() { return this.C.glide > 0 && !this._thrust(); }
+  _thrust() { const m = this.m; return m.fuel > 0 && m.engines.some((e) => !e.failed); }
 
   /**
    * Gliding (engines out): the flight-path angles that keep the speed in its band. The angle at which the speed stays as it is
