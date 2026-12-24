@@ -79,13 +79,13 @@ export const MISSIONS = [
       start: { runway: `LTCT ${p.rw}` },
       text: { km: groundKm(end(`LTCT ${p.rw}`), agri) },
       objectives: [{ type: 'gates', shape: 'ring', tol: 30, gates: [{ x: agri.x, z: agri.z, y: agri.y + 330, r: 250, name: 'Ağrı Dağı', from: [end('LTCT 12').x, end('LTCT 12').z] }], label: 'Zirvedeki halkadan geç' }],
-      systems: ['sound'], sounds: [],
+      systems: ['border', 'sound'], sounds: [],
       limit: p.rw === '12' ? 480 : 600, manual: true,
       score: { base: 1000, gateAcc: 800, par: p.rw === '12' ? 300 : 322, perSec: 3 },   // (the ring's middle counts, the clock hardly)
       stars: [1000, 1850, 2030],
     }),
     daily: (r) => ({ rw: r() < 0.6 ? '12' : '30' }),
-    dailyNote: (p) => (p.rw === '12' ? 'Pist 12: burnun dağa dönük' : 'Pist 30: kalkıştan sonra dağa dön'),
+    dailyNote: (p) => (p.rw === '12' ? 'Pist 12: burnun dağa dönük' : 'Pist 30: kalkıştan sonra sola, dağa dön'),
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 6, level: 1, teaches: 'Alçak geçiş ve dağ çevresinde sabit yarıçaplı tur',
@@ -177,14 +177,15 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
-    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist 1.750 m yüksekte: hava seyrek, yere göre hızın yüksek. Önce ışıkları, sonra pisti göreceksin: o zamana kadar turuncu işarete doğru süzül ya da kokpitte ILS\'i izle.',
+    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist 1.757 m yüksekte: hava seyrek, aynı göstergede yere göre daha hızlısın. Önce ışıkları, sonra pisti göreceksin: o ana dek turuncu işarete süzül ya da kokpitte ILS\'i izle.',
     goal: '{rw} pistine in.',
     params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 24 },
     build: (p) => ({
       start: { final: `LTCE ${p.rw}`, dist: p.dist },
       weather: { windFromDeg: p.windFrom, windKt: p.windKt, gustKt: 0, turbulence: 0.1, oatDevC: -14, seed: 38 },   // (−10 °C on the ground, a January day there)
       sun: { el: p.el, az: Math.round(257 - 2.7 * p.el) },   // (early afternoon in late December there, by the grid)
-      air: { haze: 1200, snowLine: 100 }, snow: 0.6, systems: ['snow'], sky: 'Kar yağışı, görüş düşük',
+      air: { haze: 1200, snowLine: 100, cover: 0.47 }, snow: 0.6, systems: ['snow'],   // (a closed sky: no sun, no shadows, the hills melt into the cloud)
+      sky: 'Kar yağışı, görüş düşük',
       objectives: [{ type: 'land', runways: [`LTCE ${p.rw}`], minStars: 1, target: `LTCE ${p.rw}`, label: `${p.rw} pistine in` }],
       limit: 360, manual: true,   // (the assisted flight would land by itself; by hand the A320's flare forgives a keyboard, the 737's broke the gear)
       score: { base: 0, landing: 20 },

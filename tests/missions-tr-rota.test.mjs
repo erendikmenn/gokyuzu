@@ -183,7 +183,7 @@ for (const [name, id, ...fields] of [['kopru', 'tr-1915-kopru'], ['agri', 'tr-ag
   }
   check(`${id}: without the player's hands it is not won, and the autopilot is refused`, !won.length && refused === 3, won.join('; ') || `refused ${refused} times`);
 });
-await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air and falling snow', m.air.haze > 100 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
+await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air, a closed sky and falling snow', m.air.haze > 100 && m.air.cover > 0.3 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
 
 // 39 · İstanbul to Ankara on the autopilot's route
 await part('baskent', async () => {
