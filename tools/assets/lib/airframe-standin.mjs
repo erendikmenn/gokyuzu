@@ -12,7 +12,8 @@ const isGear = name => /^gear_(nose|main_[LR])$/.test(name);
 
 // `shell` and `detail` are the largest surface deviations in metres: the skin
 // and glass make the outline, the rest are fittings that lose their small loose parts.
-export async function standIn(full, name, { shell = .003, detail = .015, mapSize = 1024 } = {}) {
+// `own` = { material: deviation } for one that lies between the two.
+export async function standIn(full, name, { shell = .003, detail = .015, mapSize = 1024, own: deviations = {} } = {}) {
   await MeshoptSimplifier.ready;
   const a = new Airframe(name), parts = new Map();
   for (const node of full.nodes.values()) {
@@ -37,7 +38,7 @@ export async function standIn(full, name, { shell = .003, detail = .015, mapSize
     a.paint(mat, texture ? { ...rest, texture: await sharp(texture).resize(mapSize, mapSize, { fit: 'fill' }).png().toBuffer() } : opts);
   }
   for (const [node, groups] of parts) {
-    for (const [mat, group] of groups) node.groups.set(mat, reduce(group, mat === 'skin' || mat === 'canopy_glass' ? shell : detail));
+    for (const [mat, group] of groups) node.groups.set(mat, reduce(group, deviations[mat] ?? (mat === 'skin' || mat === 'canopy_glass' ? shell : detail)));
   }
   return a;
 }
