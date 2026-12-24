@@ -184,13 +184,12 @@ export function flareGeometry() { const w = workshop(); w.tube([{ at: [0, 0, 0],
 /** The climber's things: a rope, a tent of bright cloth half snowed in, an ice axe with a cloth. */
 export function campGeometry() {
   const w = workshop();
-  // the tent: every side of small pieces, so that the wind can shake it; a dark door on the lee side
-  const top = [0, 1.05, 0], K = 5, F = [[-1.1, 0, -0.8], [1.1, 0, -0.8], [1.1, 0, 0.8], [-1.1, 0, 0.8]], C = ['#f0b31a', '#e89a12', '#f0b31a', '#cf3b1f'];
-  F.forEach((A, f) => {
-    const B = F[(f + 1) % 4], at = (i, j) => { const u = j ? i / j : 0, v = j / K, sag = 0.16 * Math.sin(v * 3.1416) * Math.sin(u * 3.1416); return [0, 1, 2].map((k) => (top[k] * (1 - v) + (A[k] * (1 - u) + B[k] * u) * v) * (k === 1 ? 1 : 1 - sag)); };
-    for (let j = 0; j < K; j++) for (let i = 0; i <= j; i++) { w.poly([at(i, j + 1), at(i, j), at(i + 1, j + 1)], C[f]); if (i < j) w.poly([at(i, j), at(i + 1, j), at(i + 1, j + 1)], C[f]); }
-  });
-  w.box(0, 0.02, 0, 2.9, 0.34, 2.3, '#e6ebf2', { top: 0.72, topz: 0.7 });
+  // the tent: a low dome of eight cloths over its poles, in small pieces, so that the wind can shake it; the door zipped shut on the lee side
+  const N = 32, K = 6, at = (i, j) => { const a = i / N * 6.2832, q = j / K * 1.5708, u = (i % 4) / 4, r = 1.28 * Math.max(0, Math.cos(q)) ** 0.72 * (1 - 0.09 * Math.sin(u * 3.1416) * Math.sin(q * 1.6 + 0.3)); return [Math.cos(a) * r, 1.06 * Math.sin(q), Math.sin(a) * r]; };
+  for (let j = 0; j < K; j++) for (let i = 0; i < N; i++) { const s = i >> 2, door = s === 1 && j < 4, c = j === K - 1 ? '#c8351c' : door ? (i % 4 === 1 || i % 4 === 2 ? '#a92c18' : '#c8351c') : s % 2 ? '#e8a016' : '#f0b522', p = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]; w.poly(j === K - 1 ? [p[0], p[1], p[3]] : p, c); }
+  // the snow the wind has laid against it
+  { const S = (i, r, y) => { const a = i / N * 6.2832, k = 1 + 0.10 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7); return [Math.cos(a) * r * k, y * (0.8 + 0.5 * Math.sin(a * 2 + 0.6) ** 2), Math.sin(a) * r * k]; }, R = [[1.16, 0.27], [1.36, 0.17], [1.70, 0.02], [2.05, -0.16]];
+    for (let k = 0; k + 1 < R.length; k++) for (let i = 0; i < N; i++) w.poly([S(i, ...R[k + 1]), S(i, ...R[k]), S(i + 1, ...R[k]), S(i + 1, ...R[k + 1])], '#e6ebf2'); }
   w.box(-1.9, 0.26, 0.9, 0.34, 0.52, 0.24, '#2c6fb5', { top: 0.85 }); w.box(-1.9, 0.20, 0.76, 0.24, 0.22, 0.06, '#26292d');      // (his pack stays here)
   w.tube([{ at: [2.1, 0, 0.4], r: [0.02, 0.02], c: '#8a8f94' }, { at: [2.1, 0.95, 0.4], r: [0.02, 0.02], c: '#8a8f94' }], { seg: 5 }); w.poly([[2.1, 0.93, 0.4], [2.1, 0.60, 0.4], [2.75, 0.74, 0.5]], '#ff4a10');
   return soft(soften(w.build()), (x) => (x < -1.6 ? 0 : 1));

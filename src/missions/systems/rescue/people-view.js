@@ -37,7 +37,7 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
-  const SIDE = S.side ?? 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
+  const CAMP = 0.7, SIDE = S.side ?? 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, straps = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 11, rise: 22, quick: light ? 0 : 0.3, s0: 1.0, s1: light ? 7 : 6, near: 4, lean: 0.55, dense: 0.8, seed: 13, wind, deep: 0.75, from: [0.80, 0.115, 0.008], to: [0.72, 0.14, 0.022] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
@@ -48,7 +48,7 @@ export function createPeopleView(o, mats) {
   } else if (S.kind === 'peak') {
     man = person('climber'); group.add(man.at);
     stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; empty = mesh(P.stretcherGeometry(false)); empty.name = 'stretcher_empty'; straps = mesh(P.bridleGeometry(), mats.cloth, false); craft.add(stretcher, empty, straps);
-    stand(put(mesh(P.campGeometry(), blown), 6.5, 0, 4.5, 0.7));
+    stand(put(mesh(P.campGeometry(), blown), 6.5, 0, 4.5, CAMP));
   } else if (S.kind === 'plain') {
     man = person('pilot'); group.add(man.at);
     chute = stand(put(mesh(P.chuteGeometry(), blown), -14, 0, 7, 0.4));
@@ -229,10 +229,13 @@ export function createPeopleView(o, mats) {
       operator.at.visible = open || warm; if (operator.at.visible) operator.pose(cur && (cur.winch || cur.come) && s.agl < 60 ? 'lean' : 'crouch', t);
       for (const f of upd) f();
       if (chute || S.kind === 'peak') {
-        const c = things_[0], ex = c.position.x + site.x - s.x, ez = c.position.z + site.z - s.z, e = Math.hypot(ex, ez) || 1, k = wash * smooth(34, 12, e) * 0.34, bx = wind.x * 0.016 + ex / e * k, bz = wind.z * 0.016 + ez / e * k, ca = Math.cos(c.rotation.y), sa = Math.sin(c.rotation.y);
+        const c = things_[0], ex = c.position.x + site.x - s.x, ez = c.position.z + site.z - s.z, e = Math.hypot(ex, ez) || 1, k = wash * smooth(34, 12, e) * 0.34, bx = wind.x * 0.016 + ex / e * k, bz = wind.z * 0.016 + ez / e * k, yaw = chute ? c.rotation.y : CAMP, ca = Math.cos(yaw), sa = Math.sin(yaw);
         blow.set(bx * ca - bz * sa, bx * sa + bz * ca, 0.5 + 2.2 * k / 0.34, t % 600);
       }
-      if (heli < 1500) for (let i = 0; i < things_.length; i++) { const p = things_[i].position; p.y = ground(p.x, p.z) - 0.04; }
+      if (heli < 1500 || eye < 1500 || warm) for (let i = 0; i < things_.length; i++) {
+        const m = things_[i], p = m.position, y = ground(p.x, p.z) - 0.04; if (Math.abs(y - p.y) < 1e-3) continue;
+        p.y = y; if (S.kind === 'peak') m.quaternion.setFromUnitVectors(up, w.set(ground(p.x - 1.5, p.z) - ground(p.x + 1.5, p.z), 3, ground(p.x, p.z - 1.5) - ground(p.x, p.z + 1.5)).normalize()).multiply(qy.setFromAxisAngle(up, CAMP));      // (the tent stands along the slope)
+      }
       if (hoist) {
         const wn = cur && cur.winch, st = wn ? wn.state : sys.aboard ? 'in' : 'idle';
         if (wn || winchman.at.visible) lift(dt, s, wn, cur);
