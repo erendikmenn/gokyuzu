@@ -977,13 +977,14 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   const drops = [[45, 14, 0.15], [60, 14, 0.15], [90, 14, 0.1], [90, 30, 0.1], [150, 25, 0.05], [150, 0, 0.1], [70, 45, 0.05]].flatMap(([h, v, lever]) => [false, true].map((sea) => {
     const f = model('uh60'), world = { runways: null, getGroundHeight: () => 0, isWater: () => sea, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null }, st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
     f.reset({ x: 0, z: 0, heading: 0, altitude: h, speed: v }, world, {}); f.setAssist(true); if (f.autopilot.on) f.command('autopilot');
-    let g = 0, stall = 0, helped = 0;
+    let g = 0, stall = 0, helped = 0, at40 = 0;
     for (let i = 0; i < 30 * 60 && !f.crashed && !f.onGround; i++) {
       if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
       if (i > 60) st.throttle += Math.max(-0.02, Math.min(0.02, lever - st.throttle));
       f.step(1 / 60, st, world); g = Math.max(g, f.gForce); if (f.warnings.stall) stall++; if (f.assist.prot === 'sink') helped++;
+      if (!at40 && f.agl < 40) at40 = -f.verticalSpeed;
     }
-    return { ok: !f.crashed && g < 1.5 && !stall && helped, say: `${h} m ${v} m/s${sea ? ' over the sea' : ''}: ${f.crashed ? f.crashReason : `${g.toFixed(2)} g`}, stall ${stall} frames` };
+    return { ok: !f.crashed && g < 1.5 && !stall && helped && (at40 < 6 || (h < 60 || !v)), say: `${h} m ${v} m/s${sea ? ' over the sea' : ''}: ${f.crashed ? f.crashReason : `${g.toFixed(2)} g`}, ${at40.toFixed(1)} m/s at 40 m, stall ${stall} frames` };
   }));
   check('8e. UH-60, the lever dropped in a descent: braked at no more than 1.5 g, no stall warning, never down hard', drops.every((r) => r.ok), drops.filter((r) => !r.ok).map((r) => r.say).join('; ') || drops.map((r) => r.say).join('; '));
 }
@@ -1067,16 +1068,20 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     const o = on ? c : { x: e.x - e.dx * al, z: e.z - e.dz * al };
     f.reset({ x: o.x - e.dz * sg * dist, z: o.z + e.dx * sg * dist, heading: e.course - sg * Math.PI / 2, altitude: e.elevation + 400 }, world, {});
     f.setAssist(true);
+    let gap = Infinity;   // (over the tower, a wing's breadth beside it included: passing below its top there was no crash and no landing worth the name)
     for (let i = 0; i < 900 * 30 && !f.crashed && !(f.onGround && f.groundSpeed < 1); i++) {
       if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
       if (i === 30) { f.assist.requestApproach(world); f.assist.app.rw = e; f.assist.app.name = e.name; }
       f.step(1 / 30, st, world);
+      if (at(f.position.x, f.position.z, 45)) gap = Math.min(gap, f.position.y - top);
     }
-    return { ok: !f.crashed && f.onGround, say: `${id} ${h} m${on ? ', over it' : ''}, ${half * 2} m wide at ${al} / ${la}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}` };
+    return { ok: !f.crashed && f.onGround && gap > 40, say: `${id} ${h} m${on ? ', over it' : ''}, ${half * 2} m wide at ${al} / ${la}: ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'still flying'}${gap < Infinity ? `, ${gap.toFixed(0)} m over it` : ''}` };
   };
   const ts = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 300, half: 30, al: 3000, la: -900 }), past(id, { h: 300, half: 15, al: 2500, la: 900 }), past(id, { h: 300, half: 30, al: 2500, la: 900 })]);
+  for (const id of ['a320neo', 'f16']) ts.push(past(id, { h: 300, half: 15, al: 2800, la: -900 }));   // (so narrow that every second look misses it)
   check('"İnişe geç" past a single tower beside the final: seen before it is too late, and not forgotten between two looks', ts.every((r) => r.ok), ts.map((r) => r.say).join('; '));
   const bs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 450, half: 1000, al: 4500, la: 2500, on: true, dist: 6000 }), past(id, { h: 450, half: 1000, al: 4500, la: -2500 }), past(id, { h: 450, half: 30, al: 3000, la: -900 })]);
+  for (const id of ['a320neo', 'b737']) bs.push(past(id, { h: 600, half: 1000, al: 4500, la: 2500, on: true, dist: 6500 }));   // (6 m/s do not get over it)
   check('"İnişe geç" turning towards a high block or tower: the look goes round the turn, and the climb over it is as fast as in a go-around', bs.every((r) => r.ok), bs.map((r) => r.say).join('; '));
 }
 
