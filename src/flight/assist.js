@@ -1059,9 +1059,10 @@ class HeliAssist {
       if (Math.abs(ph) > rLim - 3 && Math.sign(o.roll) === Math.sign(ph)) { o.roll = 0; prot = prot || 'bank'; }
       if (Math.abs(ph) > rLim) o.roll = -Math.sign(ph) * clamp(0.05 * (Math.abs(ph) - rLim), 0, 0.5);
       // stick released for a moment: wings level (the AFCS would hold the bank it was left at). Level is the bank that flies straight, about
-      // -3° at speed: brought back towards 0° only, it could stay over 5° away from it, was taken for the pilot's and kept, a turn without end
+      // -3° at speed: brought back towards 0° only, it could stay over 5° away from it, was taken for the pilot's and kept, a turn without end.
+      // Below ≈ 55 kt it goes over to the bank of the hover: with the one learned in a cross wind it slid sideways there
       this.relR = Math.abs(Number(raw.roll) || 0) > 0.04 ? 0 : (this.relR || 0) + dt;
-      const lean = ph - m.afcs.phTrimF / DEG;
+      const lean = ph - lerp(m.afcs.hoverTrim.phi, m.afcs.phTrimF, smoothstep(15, 28, m._sens?.V ?? 0)) / DEG;
       if (this.relR > 1.5 && Math.abs(lean) > 3 && Math.abs(ph) <= rLim) o.roll = clamp(-0.02 * lean, -0.35, 0.35);
       if (agl2 < 40 && m.verticalSpeed < -3 && th < 0) { o.pitch = Math.max(o.pitch, clamp(0.05 * -th, 0, 0.6)); prot = prot || 'terrain'; }
       if (agl2 < 25 && th < -3 && Math.hypot(m.velocity.x, m.velocity.z) > 12) { o.pitch = Math.max(o.pitch, clamp(0.05 * (-3 - th), 0, 0.5)); prot = prot || 'terrain'; }

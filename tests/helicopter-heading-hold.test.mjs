@@ -75,4 +75,11 @@ for (const [name, make] of Object.entries(MODELS)) for (const kt of [95, 105, 11
   const rate = off(m.heading, h) / 10;
   assert.ok(!m.crashed && Math.abs(rate) < 0.3, `${name} with the assist, ${kt} kt, ${wind === null ? 'no wind' : `20 kt from ${wind}°`}, ${s ? `${axis} ${v} for ${s} s` : 'untouched'}: still turning ${rate.toFixed(2)}°/s with ${m.roll.toFixed(1)}° of bank`);
 }
+// … and in the hover level is the hover's own bank, whatever was learned at speed: with 6° of a cross wind left in it the helicopter slid off at 12 kt
+for (const learned of [-6, -4, 4, 6]) {
+  const m = createHelicopterModel(spec, {}), pilot = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }; m.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, world); m.setAssist(true); pilot.throttle = m.pendingThrottle ?? m.throttle;
+  m.step(1 / 60, pilot, world); m.afcs.phTrimF = m.afcs.hoverTrim.phi + learned * Math.PI / 180; let fast = 0; n++;
+  for (let k = 0; k < 60 * 60; k++) { m.step(1 / 60, pilot, world); fast = Math.max(fast, Math.hypot(m.velocity.x, m.velocity.z)); }
+  assert.ok(!m.crashed && fast < 1, `in the hover, ${learned}° learned at speed: slides off at ${(fast / 0.514444).toFixed(1)} kt`);
+}
 console.log(`PASS the helicopter keeps its heading once it is level, and the pilot's bank when there is one (${n} flights, ${Object.keys(MODELS).join(' and ')})`);
