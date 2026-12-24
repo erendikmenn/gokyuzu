@@ -24,7 +24,7 @@ function fly({ alt, kt, secs = 120, floor = null, assist = false, hands, obey = 
   const seen = [], told = []; let t = 0, up = 0, low = 1e9;
   for (; t < secs && !f.crashed; t += DT) {
     seen.push({ t, roll: f.roll, pitch: f.pitch, vs: f.verticalSpeed, agl: f.agl, kt: f.ias / KT }); const S = seen[Math.max(0, seen.length - 16)]; S.trend = seen.length > 46 ? S.vs - seen[seen.length - 46].vs : 0;   // (m/s in a second)
-    if (t > 3) hands(S, hold);
+    if (t > 3) hands(S, hold, hints.current(), input.state.throttle);
     const says = hints.current();
     if (says && (!told.length || told.at(-1).text !== says.text || t - told.at(-1).last > 1)) told.push({ ...says, at: t, agl: f.agl, last: t }); else if (says) told.at(-1).last = t;
     up = says?.id === 'sink' ? up + DT : 0;
@@ -60,5 +60,21 @@ for (const [name, m] of [
   ['a fast way down from 400 m', { alt: 400, kt: 80, secs: 45, hands: (S, hold) => { level(S, hold); lever(S, hold, S.agl > 160 ? -6 : -2.5); } }],
   ['40 m over the sea, no mission', { alt: 40, kt: 60, secs: 40, hands: (S, hold) => { level(S, hold); lever(S, hold, 0); } }],
 ]) { const r = fly(m); assert.ok(!r.crashed, `${name}: ${r.why}`); assert.equal(r.told.length, 0, `${name}: told ${JSON.stringify(r.told[0])}`); }
+// round the tower at 55 and at 45 m by hand, up and down by 2 m/s: allowed (100 ft and more), hardly a word (25 m of margin whatever the sink said it 6 times at 45 m)
+for (const at of [55, 45]) { let vs = 0, t0 = 0; const r = fly({ alt: at, kt: 50, secs: 180, floor, hands: (S, hold) => { hold('KeyD', S.roll < 8); hold('KeyA', S.roll > 14); const v = S.vs + S.trend * 3, to = Math.max(-1.5, Math.min(1.5, (at - S.agl) * 0.15)); hold('KeyX', v < to - 0.8); hold('KeyZ', v > to + 0.8); vs = Math.min(vs, t0++ > 900 ? S.vs : 0); } });
+  assert.ok(!r.crashed && r.low > at - 20, `the circle at ${at} m: ${r.why || r.low.toFixed(0)}`); assert.ok(r.told.length <= (at > 50 ? 1 : 2), `the circle at ${at} m, flown well (down at ${(-vs).toFixed(1)} m/s at most): told ${r.told.length} times`); console.log(`the circle at ${at} m, down at ${(-vs).toFixed(1)} m/s at most: told ${r.told.length} times`); }
+// a steep turn with the lever up already: less bank is what helps there, and that is what it says ("burnu indir" ended in the water)
+{ const steep = (obey) => { let up = 0, off = false; const said = new Set(), r = fly({ alt: 90, kt: 50, secs: 60, floor, hands: (S, hold, says, lever) => { if (says?.id === 'sink') { said.add(says.text); if ((up += DT) > 1.2) off = obey; }
+    const b = off ? 10 : 60; hold('KeyD', S.roll < b - 4); hold('KeyA', S.roll > b + 4); hold('KeyX', lever < 0.9); hold('KeyZ', lever > 0.97); } }); return { ...r, said: [...said] }; };
+  const deaf = steep(false), heard = steep(true); assert.ok(deaf.crashed, 'the steep turn ends in the water'); assert.ok(deaf.said.length && deaf.said.every((x) => !/burnu indir/.test(x)), deaf.said.join(' | ')); assert.ok(deaf.said.some((x) => /yatışı azalt, .*A/.test(x)), deaf.said.join(' | '));
+  assert.ok(!heard.crashed, `less bank: ${heard.why}`); console.log(`the steep turn: water at ${deaf.t.toFixed(0)} s, told at ${deaf.told[0].at.toFixed(0)} s in ${deaf.told[0].agl.toFixed(0)} m; as told: lowest ${heard.low.toFixed(0)} m`); }
+// its count begins again with every start; the lever up already and the ground near: not "burnu indir"
+{ const hints = createHints(page.document.createElement('div')), c = { f: { onGround: false, agl: 30, verticalSpeed: -4, ias: 20, warnings: {}, engines: [{ running: true }] }, inp: {}, k: keySet('kb', 'helicopter'), cat: 'helicopter', view: 'chase', kt: 40, gsKt: 40, vr: 0, lever: 0.5, ev: {}, stay: false, floor };
+  const count = () => { let n = 0, was = null; for (let t = 0; t < 240; t += DT) { hints.update(DT, c); const now = hints.current()?.id ?? null; if (now === 'sink' && was !== 'sink') n++; was = now; } return n; };
+  assert.equal(count(), 6, 'six times in one flight'); assert.equal(count(), 0, 'then no more'); hints.reset(); assert.equal(count(), 6, 'and again after a new start');
+  hints.reset(); Object.assign(c, { kt: 20, lever: 0.95, floor: null }); c.f.verticalSpeed = -8; c.f.agl = 12; assert.equal(count(), 0, '12 m up nobody is told to lower the nose'); c.f.agl = 60; assert.ok(count() > 0, '60 m up he is'); }
+// the lesson's step about the lever (topics: throttle) does not silence it
+{ const hints = createHints(page.document.createElement('div'), { busy: (topic) => topic === 'throttle' }), c = { f: { onGround: false, agl: 40, verticalSpeed: -8, ias: 10, roll: 0, pitch: 0, warnings: {}, engines: [{ running: true }] }, inp: {}, k: keySet('kb', 'helicopter'), cat: 'helicopter', view: 'chase', kt: 20, gsKt: 20, vr: 0, lever: 0.4, ev: {}, stay: false, floor: null };
+  for (let t = 0; t < 2; t += DT) hints.update(DT, c); assert.equal(hints.current()?.id, 'sink', 'in the lesson too'); }
 assert.match(fly({ ...kule, device: 'touch' }).told[0].text, /kolektif sürgüsünü yukarı it/i);
 console.log('ok');
