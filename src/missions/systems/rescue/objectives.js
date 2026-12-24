@@ -135,7 +135,7 @@ class Board extends Objective {
   constructor(def, env) {
     super({ open: true, ...def, type: 'pad' }, env);
     this.target = { x: def.x, y: def.y + 2, z: def.z };
-    this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
+    this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.man ? 5 : def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
     this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4, fetch: def.fetch });
     this.zero();
   }
@@ -160,7 +160,7 @@ class Board extends Objective {
     const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
     this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && !this.close;   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
-    const word = b.state === 'wait' ? '' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? (this.def.comeText ? 'Sedye içeri alınıyor' : 'Biniyor') : 'İçeride';
+    const word = b.state === 'wait' ? !this.close ? '' : s.onGround ? 'Çok yakın: kalk' : 'Biraz açığa in' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? (this.def.comeText ? 'Sedye içeri alınıyor' : 'Biniyor') : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
     if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say(`${b.state === 'go' ? 'Kurtarıcılar sedyeyle gidiyor' : this.def.comeText || 'Geliyorlar'}: yerde kal`); }
     if (b.state === 'in') {

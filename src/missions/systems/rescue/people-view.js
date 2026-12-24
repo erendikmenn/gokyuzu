@@ -69,7 +69,7 @@ export function createPeopleView(o, mats) {
   const goal = o.mission.objectives.find((q) => q.type === 'deliver'), { group: amb, blue } = createAmbulance(mats.body); amb.visible = !!goal; group.add(amb);
   const nurse = person('medic'); nurse.at.position.set(1.9, 0, -1.4); amb.add(nurse.at);
   const spot = P.footShade(), spot2 = S.kind === 'peak' ? P.footShade() : null; spot.position.set(1.9, 0.05, -1.4); amb.add(spot); if (spot2) group.add(spot2);
-  const under = P.footShade(true); under.position.set(0, 0.05, 0); amb.add(under);      // (the shadow map lets the first hand's breadth go: what stands on concrete needs its dark foot)
+  const under = P.footShade(true); under.position.set(0, 0.12, 0); amb.add(under);      // (the shadow map lets the first hand's breadth go: what stands on concrete needs its dark foot)
   let placed = false;
   function park() {
     let best = 1e9, at = null;
