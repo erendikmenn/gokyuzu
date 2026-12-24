@@ -167,6 +167,39 @@ await part('kalp denizde', () => {
   check('the heart lies over water, half a kilometre from every shore', dry === 0, `${dry} points on land`);
 });
 
+// who leaves the heart at its beginning is sent back to the tip once, draws nothing on the way there, and may then draw it whole
+await part('kalp uzakta', () => {
+  const m = buildMission('tr-bogaza-kalp'), KT = 0.514444, D = Math.PI / 180;
+  const draw = (away) => {
+    const o = new objectives.figure(m.objectives[0], { sys: { show: {} }, score: m.score }), tip = o.pts[0], v = 240 * KT, s = { dt: 1 / 30, x: m.start.x, z: m.start.z, y: o.def.y, hdg: m.start.hdg }; let off = null, sent = 0, again = null, t = 0;
+    const turn = (h) => { const d = ((h - s.hdg) % 360 + 540) % 360 - 180, most = v / 1250 / D * 1.3 * s.dt; s.hdg += Math.max(-most, Math.min(most, d)); }, to = (p) => Math.atan2(p.x - s.x, -(p.z - s.z)) / D;
+    o.start();
+    for (; t < m.limit && o.status === 'active'; t += s.dt) {
+      if (away && off === null && o.i >= 60) off = s.hdg + away;
+      turn(off !== null && !sent ? off : !o.drawing ? to(tip) : to(o.pts[Math.min(o.pts.length - 1, o.i + 12)]));
+      s.x += Math.sin(s.hdg * D) * v * s.dt; s.z -= Math.cos(s.hdg * D) * v * s.dt; o.update(s);
+      if (/uzaklaştın/.test(o.message || '')) sent++; o.message = null;
+      if (sent && o.drawing && again === null) again = Math.hypot(s.x - tip.x, s.z - tip.z);
+    }
+    return { o, sent, again, like: o.shape ? o.shape.shape : 0 };
+  };
+  // who passes the tip far to the side at the start and follows the rings from the second one on
+  const wide = (side) => {
+    const o = new objectives.figure(m.objectives[0], { sys: { show: {} }, score: m.score }), tip = o.pts[0], v = 240 * KT, s = { dt: 1 / 30, x: m.start.x, z: m.start.z, y: o.def.y, hdg: m.start.hdg }, h = m.start.hdg * D, a = { x: tip.x + Math.cos(h) * side, z: tip.z + Math.sin(h) * side }; let k = 0;
+    o.start();
+    for (let t = 0; t < m.limit && o.status === 'active'; t += s.dt) {
+      const g = k ? o.gates[k] : a, d = ((Math.atan2(g.x - s.x, -(g.z - s.z)) / D - s.hdg) % 360 + 540) % 360 - 180, most = v / 1250 / D * 1.3 * s.dt; if (Math.hypot(g.x - s.x, g.z - s.z) < (k ? 180 : 120) && k < o.gates.length - 1) k++;
+      s.hdg += Math.max(-most, Math.min(most, d)); s.x += Math.sin(s.hdg * D) * v * s.dt; s.z -= Math.cos(s.hdg * D) * v * s.dt; o.update(s);
+    }
+    return o;
+  };
+  const whole = draw(0), back = [90, -90].map(draw), late = [1200, -1200].map(wide);
+  check('drawn in one go it is a heart', whole.o.status === 'done' && whole.sent === 0 && whole.o.points > 950, `${whole.o.points} points`);
+  check('sent back to the tip once, no smoke on the way, and the second heart counts', back.every((b) => b.o.status === 'done' && b.sent === 1 && b.again < 700 && b.like > 0.6 && b.o.points > 650),
+    back.map((b) => `told ${b.sent} times, draws again ${Math.round(b.again)} m from the tip, ${Math.round(b.like * 100)} %, ${b.o.points} points`).join('; '));
+  check('past the tip 1.2 km to the side, then along the rings: it still counts', late.every((o) => o.status === 'done' && o.points > 550), late.map((o) => `${o.status}, ${o.points} points`).join('; '));
+});
+
 // the heart is steep for a first try: a pad's soft middle, a late hand, and one who never banks past 35° all bring it to an end
 await part('tr-bogaza-kalp', async () => {
   const id = 'tr-bogaza-kalp', soft = (v) => Math.sign(v) * (0.35 * Math.abs(v) + 0.65 * Math.abs(v) ** 3);   // (src/flight/input.js)

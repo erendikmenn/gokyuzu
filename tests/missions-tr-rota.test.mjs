@@ -1,6 +1,7 @@
 // Scenery, routes and landings on the Türkiye map (src/missions/tr/routes.js), each flown from "Başla" to the result card by
 // the real flight models over the real ground (tests/tr-mission-flight.mjs): by a good pilot, by a beginner (late hands,
 // swaying), in every variation that changes the way. One mission: node tests/missions-tr-rota.test.mjs kopru
+import { createObjective } from '../src/missions/objectives.js';
 import { missing, trWorld, flyMission, brief, pathPilot, smoothWay, landPilot, liftOff, ENDS, RUNWAYS } from './tr-mission-flight.mjs';
 
 if (missing) { console.log(`SKIP missions-tr-rota: ${missing}`); process.exit(0); }
@@ -64,6 +65,14 @@ await part('nemrut', async () => {
   const world = trWorld({ fields: ['LTCP'] }), n = SUMMITS.nemrut, gods = { x: 866914.5, z: 274137.8 };   // (data/tr/city-scenes.json)
   let top = 0; for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) top = Math.max(top, world.getGroundHeight(n.x + i * 30, n.z + j * 30));
   check('Nemrut: the summit is where the ground has it', Math.abs(top - n.y) < 6, `ground ${top.toFixed(0)} m`);
+  { // the half round without the way there: on the circle, just inside of where it counts as reached, and well inside; at the height the briefing asks for
+    const m = buildMission('tr-nemrut'), d = m.objectives[1], V = 250 * 0.514444, go = (rad) => {
+      const o = createObjective(d, { score: m.score, ends: [], cat: 'fighter' }), s = { dt: 0.1, onGround: false, y: (d.ymin + d.ymax) / 2, x: 0, z: 0 }, side = d.dir === 'left' ? -1 : 1; let a = 0, r = d.rmin; o.start();
+      for (let t = 0; t < 900 && o.status === 'active'; t += s.dt) { const out = Math.min(rad - r, V * 0.9 * s.dt); r += out; a += side * V * (out ? 0.43 : 1) * s.dt / r; s.x = d.x + Math.sin(a) * r; s.z = d.z - Math.cos(a) * r; o.update(s); }
+      return o; };
+    const [on, by, in_] = [d.rIdeal, d.rIdeal - d.rTol / 4 - 10, d.rIdeal - d.rTol * 0.9].map(go), near = go(d.rIdeal - d.rTol / 4 + 10);
+    check('Nemrut: who turns a little inside the circle loses for the radius alone, and by how much he was off', [on, by, in_, near].every((o) => o.status === 'done' && o.parts[1][2] === 200) && Math.abs(by.points - near.points) < 30 && in_.points < by.points && !/(10000|32808)/.test(JSON.stringify([by.parts, in_.parts])), [on, near, by, in_].map((o) => `${o.points}: ${o.parts[0][1]}, ${o.parts[1][1]}`).join(' | '));
+  }
   const [wide, ring] = buildMission('tr-nemrut').objectives[0].gates, hdg = headingTo({ x: ring.from[0], z: ring.from[1] }, ring), d = dirOf(hdg);
   const rim = [wide, ring].map((g) => Math.round(g.y - g.r - under(world, g, g.r, headingTo({ x: g.from[0], z: g.from[1] }, g))));
   let way = Infinity; for (let s = -3000; s <= 3000; s += 25) way = Math.min(way, ring.y - under(world, beyond(ring, hdg, s), 60, hdg));

@@ -44,11 +44,13 @@ async function open(width, height, touch, mission) {
     const step = (dt) => { controls?.update(dt, f, { view }); hud.update(f, { world, view }); landing.update(dt, f); onboarding.update(dt, f, { paused: false, view }); ui?.update({ s, t: 20, limit: 660, objective: o, phase: 'run' }); };
     const frames = async (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { step(dt); await new Promise((r) => requestAnimationFrame(r)); } };
     await frames(4); controls?.layout?.(); await frames(4);
+    Object.assign(window, { __hud: hud, __input: input, __f: f, __frames: (n) => frames(n), __view: (v) => { view = v; } });
     const NAMES = { strip: '.gkq-strip', hint: '.gkt-hint.on', card: '.gkls-card.on', toast: '.gkh-toast.show', warn: '.gkh-w.on', pilot: '.gkh-fma.on', row: '.gkh-strip' };
     /** Shows what is asked for and → the boxes; every pair that touches; what runs off the screen. */
     window.__show = async ({ hint, card, warn, hover, text, v = 'chase' }) => {
       view = v; f.autopilot = hover ? { on: true, mode: 'HOVER', heading: 212, altitude: 12, radar: true } : { on: false }; f.collective = hint ? 0 : 0.5; f.verticalSpeed = hint ? -8 : 0; f.warnings = warn === 'stall' ? { stall: true } : warn ? { sink: true, lowRotor: true, pullUp: true } : {};
       if (card) { f.onGround = true; f.verticalSpeed = -0.3; for (const cb of on.touchdown || []) cb({ verticalSpeed: -0.3, onRunway: false }); await frames(4, 1); f.onGround = false; f.verticalSpeed = hint ? -8 : 0; }
+      if (warn === 'stall') for (const t0 = performance.now(); performance.now() - t0 < 700;) await frames(1);   // (a rotor's is said after half a second: hud.js BLADES)
       await frames(6, 0.3); if (text) hud.showMessage(text, 9000);
       await frames(6);
       const box = {}, wrong = [];
@@ -105,6 +107,42 @@ for (const [name, w, h, touch] of [['small telephone', 667, 375, true], ['comput
   const page = await open(w, h, touch, true), got = await page.evaluate(async () => { const R = []; for (const c of ['helicopter', 'fighter', 'helicopter']) { window.__craft(c); const { box, wrong } = await window.__show({ warn: 'stall', text: 'Sedye geliyor: yerde kal' }); R.push([[...document.querySelectorAll('.gkh-w.on')].map((e) => [...e.children].map((n) => n.textContent).join(' / ')).join(), box.warn, wrong.join()]); } return R; });
   check(`${name}: a helicopter's rotor is overloaded, an aeroplane stalls`, got[0][0] === 'ROTOR ZORLANIYOR / Kolektifi azalt, yavaşla' && got[1][0] === 'STALL / Hız kaybı' && got[2][0] === got[0][0] && got.every((g) => !g[2]), JSON.stringify(got)); await shoot(page, `${name}-rotor`);
   await page.context().close().catch(() => {});
+}
+// a red or amber warning is the text that must be read: the real column of the assist (İNİŞE GEÇ, its line, the landing panel) and a warning that comes
+// before, with or after it stand apart in every size, camera and mode, and the button can still be clicked. The page's boxes are read a few times a second.
+for (const [name, w, h, touch] of [['computer', 1280, 720, false], ['computer', 1920, 1080, false], ['computer', 2560, 1440, false], ['small window', 1024, 640, false], ['telephone', 844, 390, true], ['tablet', 1180, 820, true]]) {
+  const page = await open(w, h, touch, false), wrong = [];
+  await page.evaluate(async () => {
+    const { createAssistHud } = await import('/src/ui/assist-hud.js'), a = createAssistHud({ hud: window.__hud, input: window.__input }), q = (c) => document.querySelector(c);
+    const wait = async (s) => { const end = performance.now() + s * 1000; while (performance.now() < end) await window.__frames(1); };
+    window.__assist = async ({ v, mode, order, parts, text }) => {
+      const set = (on) => { for (const [k, c] of [['btn', '.gka-row .gka-btn'], ['prot', '.gka-prot'], ['app', '.gka-app']]) q(c).classList.toggle('on', on && parts.includes(k)); q('.gka-prot').textContent = 'Destek: alçalma yavaşlatılıyor'; q('.gka-t1').textContent = 'LTFM 35L'; q('.gka-t2').textContent = 'Sola dön'; q('.gka-t3').textContent = '4,2 km · 300 ft yüksek'; };
+      const warn = (on) => { window.__f.warnings = on ? { pullUp: true, sinkRate: true } : {}; };
+      window.__hud.setMode?.(mode, false); set(false); warn(false); window.__view(v); await wait(0.1);
+      if (text) window.__hud.showMessage(text, 9000);
+      let reads = 0; const root = q('.gkh'), own = root.getBoundingClientRect.bind(root); root.getBoundingClientRect = () => { reads++; return own(); };
+      if (order === 'line first') { set(true); await wait(0.3); warn(true); } else { warn(true); await wait(0.3); set(true); }
+      await wait(0.25); reads = 0; await wait(1); delete root.getBoundingClientRect;
+      const B = {}, out = []; for (const [k, c] of Object.entries({ warn: '.gkh-warn', btn: '.gka-btn.on', prot: '.gka-prot.on', app: '.gka-app.on', toast: '.gkh-toast.show' })) { const b = q(c)?.getBoundingClientRect(); if (b?.height) B[k] = [b.left, b.top, b.right, b.bottom].map(Math.round); }
+      for (const k of ['warn', ...parts]) if (!B[k]) out.push(`no ${k}`);
+      if (B.warn) { for (const k in B) if (k !== 'warn' && B[k][0] < B.warn[2] && B.warn[0] < B[k][2] && B[k][1] < B.warn[3] && B.warn[1] < B[k][3]) out.push(`${k} × warn`); if (B.warn[3] > innerHeight * 0.62) out.push('the warning stands low'); }
+      if (B.btn) { const e = document.elementFromPoint((B.btn[0] + B.btn[2]) / 2, (B.btn[1] + B.btn[3]) / 2); if (!e?.closest('.gka-btn')) out.push(`${e?.className || e?.tagName} lies on the button`); }
+      if (reads > 7) out.push(`${reads} looks at the layout in a second`);
+      window.__down = async () => { set(false); warn(false); q('.gkh-toast').classList.remove('show'); await wait(0.1); };
+      return out.map((x) => `${x} ${JSON.stringify(B)}`);
+    };
+  });
+  for (const v of ['chase', 'cockpit']) for (const mode of ['full', 'compact']) for (const order of ['line first', 'warning first']) for (const parts of [['btn', 'prot'], ['app', 'prot']]) {
+    const text = parts[0] === 'app' ? TEXT : ''; for (const x of await page.evaluate((a) => window.__assist(a), { v, mode, order, parts, text })) wrong.push(`${v} ${mode}, ${order}, ${parts.join('+')}: ${x}`);
+    if (mode === 'full' && order === 'warning first') await shoot(page, `${name}-${w}-${v}-${parts[0]}-uyari-destek`);
+    await page.evaluate(() => window.__down());
+  }
+  // the mission's words go out above a warning that is still being read: it stays where it is
+  for (const mode of ['full', 'compact']) { const at = await page.evaluate(async ({ mode, text }) => { const q = (c) => document.querySelector(c), top = () => Math.round(q('.gkh-warn').getBoundingClientRect().top), t = q('.gkh-toast');
+      window.__hud.setMode?.(mode, false); window.__view('chase'); await window.__frames(10); window.__hud.showMessage(text, 60000); window.__f.warnings = { pullUp: true, sinkRate: true }; await window.__frames(30); const before = top();
+      t.classList.remove('show'); t.dispatchEvent(new Event('transitionend')); const after = top(); await window.__frames(30); const later = top(); await new Promise((r) => setTimeout(r, 4300)); await window.__frames(30); const own = top(); window.__f.warnings = {}; await window.__frames(30); window.__f.warnings = { pullUp: true, sinkRate: true }; await window.__frames(30); const alone = top(); window.__f.warnings = {}; await window.__frames(30); return [before, after, later, own, alone]; }, { mode, text: TEXT });
+    if (at[1] !== at[0] || at[2] !== at[0]) wrong.push(`${mode}: the warning hops when the words go: ${at.join(' → ')}`); if (at[3] !== at[4]) wrong.push(`${mode}: a warning that lasts does not go back to its place: ${at.join(' → ')}`); }
+  check(`${name} ${w}×${h}: a warning and the assist's lines apart, the button free`, !wrong.length, wrong.slice(0, 6).join(' | ')); await page.context().close().catch(() => {});
 }
 await browser.close();
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);

@@ -557,7 +557,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     el('span', null, k, `~${m.minutes} dk`);
     el('span', null, k, LEVEL_LABEL[m.level]);
     el('h3', null, det, m.title);
-    el('p', null, det, m.brief);
+    el('p', null, det, touch && m.touchBrief ? m.touchBrief : m.brief);      // (a phone has no rudder in the air: Rize's cross wind)
     const g = el('div', 'gkmm-goal', det);
     el('span', null, g, 'Hedef');
     g.append(m.goal);

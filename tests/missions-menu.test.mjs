@@ -255,7 +255,21 @@ for (const e of WEEKLY_POOL) {
   const map = e.map || 'sf', c = e.mission ? CATALOG[map].buildMission(e.mission) : landingChallenges(map).find((x) => x.id === e.ff) || (await loadChallengeSet(map)).challenges.find((x) => x.id === e.ff);
   if (!c || !c.title || (e.ff && !e.spawn)) check(`the week's ${map} ${e.mission || e.ff} can be shown and started`, false);
 }
-check('Türkiye has scored missions: an entry', (await loadMenuMissions('tr')) !== null);
+const TR_RUNWAYS = json('../data/tr/runways.json'), TR = await loadMenuMissions('tr', TR_RUNWAYS);
+check('Türkiye has scored missions: an entry', TR !== null);
+// a phone has no rudder in the air: what the menu tells of Rize's cross wind is what the card before the flight tells
+{
+  const m = TR.buildMission('tr-rize-ruzgar'), told = [];
+  for (const touch of [true, false]) {
+    for (const n of [...document.body.children]) n.remove();
+    W._l = []; document._l = []; timers.clear(); shared.modalOpen = 0; isNarrow = touch;
+    const [root, brand, foot] = ['div', 'div', 'div'].map((n) => document.createElement(n)); root.className = 'gkm'; document.body.appendChild(root); root.appendChild(brand); root.appendChild(foot);
+    const menu = mountMissions({ root, brand, foot, container: root, touch, catalog: TR, runways: TR_RUNWAYS, start() {} }); await settle();
+    root.querySelector('.gkmm-entry .gkmm-eb').click(); await settle(); root.querySelectorAll('[data-id]').find((e) => e.dataset.id === m.id)?.click(); await settle();
+    told.push(root.querySelector('.gkmm-det p')?.textContent); menu.destroy();
+  }
+  check('Rize on a phone: the menu asks for no rudder', m.touchBrief !== m.brief && told[0] === m.touchBrief && told[1] === m.brief, JSON.stringify(told));
+}
 void realTimeout;
 console.log(failed ? `\n${failed} of ${count} failed` : `\nall ${count} passed`);
 process.exit(failed ? 1 : 0);

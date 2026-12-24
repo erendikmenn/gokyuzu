@@ -309,6 +309,17 @@ for (const id of IDS) {
     def.build = build; check(`${id}: from six directions he comes down on the mark`, fine === 6 && !near && off < 9, `${fine} of 6, at most ${off.toFixed(1)} m from it`);
   }
 }
+// ---- the hover hold beside the target: the crew puts it on, the pilot's own key takes it off, and it stays off for eight seconds
+if (!only) {
+  const { createCrewHover } = await import('../src/missions/systems/rescue/crew.js'), c = createCrewHover(), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+  const f = { position: { x: 5, y: 30, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, collective: 0.5, agl: 30, heading: 0, verticalSpeed: 0, onGround: false, assist: { on: true }, autopilot: { on: false, mode: 'hover', altitude: 30 }, command() { this.autopilot.on = !this.autopilot.on; } };
+  const off = () => { let t = 0; f.command(); while (!f.autopilot.on && t < 20) { c.control(inp, 0.1, f); t += 0.1; } return t; };
+  c.aim({ x: 0, y: 0, z: 0, h: 30 }); c.control(inp, 0.1, f); check('beside the target the crew switches the hover hold on', f.autopilot.on);
+  const first = off(), again = off(); check('the pilot takes it off: eight seconds nobody puts it back on, every time', [first, again].every((t) => t > 7.5 && t < 8.5), `${first.toFixed(1)}, ${again.toFixed(1)} s`);
+  // (a swipe of the lever or a number key: the model drops the hold by itself, src/flight/helicopter.js _readLever; nobody asked for that)
+  c.reset(); c.aim({ x: 0, y: 0, z: 0, h: 30 }); f.autopilot.on = false; c.control(inp, 0.1, f); for (let k = 0; k < 20; k++) c.control(inp, 0.1, f); inp.throttle = 0.7; c.control(inp, 0.1, f); f.autopilot.on = false; c.control(inp, 0.1, f);
+  check('a swipe of the lever does not count as the pilot\'s key', f.autopilot.on);
+}
 // ---- the fire by night: on two days of five, one drop on a smaller fire
 if (!quick && (!only || only === 'tr-orman-yangini')) {
   const id = 'tr-orman-yangini', nights = Array.from({ length: 60 }, (_, i) => day(i)).filter((d) => buildMission(id, d).night), m = buildMission(id, nights[0]);
