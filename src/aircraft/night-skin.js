@@ -70,13 +70,15 @@ const paintOf = (look) => ({ value: new THREE.Vector3(look.paint, look.grey, loo
  *  own: { key, uniforms, head, text }: a term of the caller's behind the air's, and the name of the program that makes. */
 export function nightCoat(m, look, own) { const l = { ...LOOK, ...look }; if (m.isMeshStandardMaterial) coat(m, own?.key ?? 'night-air', { uNightPaint: paintOf(l), uNightView: still(l.edge), ...own?.uniforms }, own?.head, own?.text); return m; }
 
+/** The skin's normal in the rig's frame, on the side of the lamp; read only where a lamp or the flame reaches. */
+const LAMP_N = 'lampN = ( mat3( uLampView ) * nonPerturbedNormal ) * vec3( lampS, 1.0, 1.0 )';
 /** Two white lamps, one on each side ({ at, aim } on the right, m in the rig's frame: x right, y up, z aft); `floor`, `front`: below and ahead of
  *  these the beam is nothing. Each side is lit by its own: the fin stands between. */
 function flood({ at, aim, power = 3, color = [1, 0.96, 0.9], floor = at[1], front = -99 }) {
   const axis = new THREE.Vector3(...aim).sub(new THREE.Vector3(...at)).normalize().toArray();
   return `
     if ( uLamp > 0.0 && lampP.y > ${floor.toFixed(2)} && lampP.z > ${front.toFixed(2)} ) {
-      vec3 lampL = ${v3(at)} - lampP; float lampR = dot( lampL, lampL ); lampL *= inversesqrt( lampR );
+      vec3 lampL = ${v3(at)} - lampP, ${LAMP_N}; float lampR = dot( lampL, lampL ); lampL *= inversesqrt( lampR );
       float lampB = max( - dot( lampL, ${v3(axis)} ), 0.0 ); lampB *= lampB; lampB *= lampB * lampB;
       totalEmissiveRadiance += diffuseColor.rgb * ${v3(color)} * ( uLamp * ${power.toFixed(3)} * lampB * max( dot( lampN, lampL ), 0.0 ) / ( lampR + 0.6 ) );      // (0.6: a lamp of some size, the foot of the fin does not burn out)
     }`;
@@ -84,7 +86,7 @@ function flood({ at, aim, power = 3, color = [1, 0.96, 0.9], floor = at[1], fron
 /** The flame: a long body of light behind the nozzle(s) at x = +-at[0], so its light wraps around what it passes. */
 const flame = ({ at, reach = 5 }) => `
     if ( uFlame > 0.0 && lampP.z > ${(at[2] - reach).toFixed(2)} ) {
-      vec3 lampL = ${v3(at)} - lampP; float lampR = dot( lampL, lampL );
+      vec3 lampL = ${v3(at)} - lampP, ${LAMP_N}; float lampR = dot( lampL, lampL );
       totalEmissiveRadiance += nightC * vec3( 1.0, 0.56, 0.28 ) * ( uFlame * max( 0.65 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.35, 0.0 ) / ( lampR + 0.8 ) * smoothstep( ${(at[2] - reach).toFixed(2)}, ${(at[2] - reach * 0.6).toFixed(2)}, lampP.z ) );
     }`;
 
@@ -150,7 +152,7 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
   const marks = halos.filter(Boolean).map((s) => [s, s.scale.x * (phone !== 1 && detectDevice().kind === 'phone' ? phone : 1)]);
   const text = lamps.length || burner ? `
   if ( ${[lamps.length && 'uLamp', burner && 'uFlame'].filter(Boolean).join(' + ')} > 0.0 ) {
-    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz, lampN = mat3( uLampView ) * nonPerturbedNormal; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS; lampN.x *= lampS;${lamps.map(flood).join('')}${burner ? flame(burner) : ''}
+    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS;${lamps.map(flood).join('')}${burner ? flame(burner) : ''}
   }
 ` : '';
   object.traverse((o) => {

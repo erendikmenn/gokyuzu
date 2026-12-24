@@ -92,7 +92,7 @@ export function createRig(scene) {
     mainRadius: .393, noseRadius: .277,
     gear: { nose: 1.545, main: 1, noseDoor: 1.62, mainDoor: .92 },
     nozzle: { radius: .46, throat: .5, depth: .72 },
-    night: NIGHT_SKIN,
+    coat: NIGHT_SKIN,
     // A force-sensing side stick: it only leans a little.
     stickTravel: [.15, .16],
     axes: {

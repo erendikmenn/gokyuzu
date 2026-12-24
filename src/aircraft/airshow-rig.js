@@ -268,7 +268,7 @@ export function createAirshowRig(scene, {
   gear = { nose: 1.53, main: 1.78, noseDoor: 1.75, mainDoor: 1.85 },
   // The pilot's stick at full pitch and full roll.
   stickTravel = [.26, .24],
-  night = null,      // its skin on a night page (night-skin.js)
+  coat = null,       // what lights its skin on a night page (night-skin.js)
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -440,6 +440,6 @@ export function createAirshowRig(scene, {
       if (inside !== next) { inside = next; visibility(); }
     },
     /** A night page: the air, the afterburner and its strips light the skin. Once, after the livery. */
-    nightLamps() { if (night && webglHost()) dark = nightSkin(object, night, lit.steady); },
+    nightLamps() { if (coat && webglHost()) dark = nightSkin(object, coat, lit.steady); },
   };
 }

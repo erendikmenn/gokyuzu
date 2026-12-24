@@ -36,7 +36,7 @@ export function createRig(scene) {
     gear: { nose: 1.52, main: 1.75, noseDoor: 1.75, mainDoor: 1.85, shut: true },
     // Exit radius .39 m at full dry thrust, .52 m with afterburner (estimate from the F110 family).
     nozzle: { radius: .522, open: .135, flap: .769, throat: .418, depth: .589 },
-    night: NIGHT_SKIN,
+    coat: NIGHT_SKIN,
     axes: {
       ctl_lef_L: [1, 0, -.856], ctl_lef_R: [1, 0, .856],
       ctl_flaperon_L: [1, 0, .203], ctl_flaperon_R: [1, 0, -.203],
