@@ -54,7 +54,7 @@ async function open(pg) {
   page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await page.addInitScript(({ probe, keep }) => {
     window.__PERF_CFG = { gl: 'light', clock: 'real', heap: true }; performance.setResourceTimingBufferSize?.(30000);
-    try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...(keep ? JSON.parse(localStorage.getItem(k) || '{}') : {}), tutorial: false, muted: true, radio: 'off' })); localStorage.removeItem('gokyuzu.gpuCap'); } catch { /* */ }
+    try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...(keep ? JSON.parse(localStorage.getItem(k) || '{}') : {}), tutorial: false, muted: true, radio: 'off', assist: true, assistChosen: true })); localStorage.removeItem('gokyuzu.gpuCap'); } catch { /* */ }
     (0, eval)(probe);
   }, { probe: PROBE, keep: false });
   if (pg.init) await page.addInitScript(pg.init);
