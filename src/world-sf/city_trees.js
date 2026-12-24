@@ -40,11 +40,13 @@ export async function createCityTrees(ctx) {
     if (q.treeDistance != null) qual.dist = Math.max(0.2, q.treeDistance);
     if (q.cityShadows != null) qual.shadows = !!q.cityShadows;
   }
-  if (ctx.quality && ctx.quality.treeDensity != null && !(ctx.treeOptions || {}).maxPerSpecies) {
-    // instance buffer capacity follows the preset (low 0.3 -> 16k per species); raising it live just caps the count
-    opt.maxPerSpecies = Math.round(opt.maxPerSpecies * Math.min(1, Math.max(0.4, ctx.quality.treeDensity * (ctx.quality.treeDistance || 1) * 1.3)));
-    opt.maxNearPerSpecies = Math.round(opt.maxNearPerSpecies * Math.min(1, Math.max(0.5, ctx.quality.treeDensity * 1.5)));
-  }
+  /** The most instances a species may have follow the preset (low 0.3 -> 16k); raised in flight they rise with it: the buffers grow as needed (ensure). */
+  const limit = (q, was = null) => {
+    if (!q || q.treeDensity == null || (ctx.treeOptions || {}).maxPerSpecies) return;
+    const far = Math.round(DEF.maxPerSpecies * Math.min(1, Math.max(0.4, q.treeDensity * (q.treeDistance || 1) * 1.3))), near = Math.round(DEF.maxNearPerSpecies * Math.min(1, Math.max(0.5, q.treeDensity * 1.5)));
+    opt.maxPerSpecies = was ? Math.max(was.maxPerSpecies, far) : far; opt.maxNearPerSpecies = was ? Math.max(was.maxNearPerSpecies, near) : near;
+  };
+  limit(ctx.quality);
   const { base, getH } = ctx;
   const meta = await assetData(ctx.indexUrl, 'json');
   const species = meta.species;
@@ -505,6 +507,7 @@ export async function createCityTrees(ctx) {
         for (const [key, t] of tiles) if (t.density != null && t.density < qual.density) { t.state = 'evicted'; tiles.delete(key); }
         streamTimer = 1;
       }
+      limit(q, opt);
       if (q.treeDistance != null) qual.dist = Math.max(0.2, q.treeDistance);
       if (q.cityShadows != null) qual.shadows = !!q.cityShadows;
       for (const sp of models) for (const m of sp[0]) m.castShadow = qual.shadows;
