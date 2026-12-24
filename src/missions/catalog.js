@@ -180,7 +180,7 @@ export const MISSIONS = [
   },
   {
     id: 'eng-takeoff', title: 'Kalkışta motor arızası', aircraft: 'b737', minutes: 4, level: 3, unlock: 3, teaches: 'Tek motorla uçuş ve dönüş',
-    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, dümenle düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
+    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
     goal: 'SFO\'da herhangi bir piste güvenli iniş.',
     params: { rw: '01R', index: 0, ftFail: 400 },
     build: (p) => {

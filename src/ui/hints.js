@@ -127,17 +127,19 @@ const FAILURE_RULES = [
     },
   },
   {
-    // one engine of a twin: rudder toward the live engine, climb at V2, return
+    // one engine of a twin: rudder toward the live engine, climb at V2, return. On the take-off run below Vr: stop (nothing holds a slow aircraft
+    // straight at full power, the assisted flight neither: 78° off at 40 kt); on the ground with the power off there is nothing to say
     id: 'failEngine', topic: 'failure', tone: 'warn', after: 0.6, cooldown: 45, cap: 3,
-    cond: (c) => !!failure(c, 'engine') && !allEnginesOut(c) && !warn(c).engineFire,
+    cond: (c) => !!failure(c, 'engine') && !allEnginesOut(c) && !warn(c).engineFire && (!c.f.onGround || (fixedWing(c) && c.lever > 0.5 && !(c.f.reverser > 0.05))),
     text(k, c) {
       const i = failure(c, 'engine').index || 0, n = engName(c, i);
       if (c.cat === 'helicopter') return `${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
+      const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
+      if (c.f.onGround && c.kt < c.vr - 5) return `${n} durdu, kalkıştan vazgeç: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || c.assistOn ? '' : `, dümenle pistte kal ${ped}`}.`;
       if (c.cat === 'fighter') return `${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
       // who flies with help keeps the hands off the pedals: the autopilot and the assisted flight hold the rudder, a pressed pedal spoils the landing
       if (c.ap) return `${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : ', dümene basma'}. En yakın piste dön.`;
       if (c.assistOn) return `${n} arızalı: yönü destekli uçuş tutuyor${k.touch ? '' : ', dümene basma'}. Tam güç ver, V2 hızında tırman; en yakın piste dön.`;
-      const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
       return k.touch
         ? `${n} arızalı: tam güç ver, kanatları düz tut, V2 hızında tırman; en yakın piste dön.`
         : `${n} arızalı: dümenle yönü tut ${ped}, tam güç ver, V2 hızında tırman; en yakın piste dön.`;
