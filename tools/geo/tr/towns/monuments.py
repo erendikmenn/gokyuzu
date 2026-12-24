@@ -10,6 +10,7 @@ import numpy as np
 from shapely import Point, Polygon, box
 
 import figures
+import rock  # noqa: F401  (its kind)
 from kit import CONCRETE, METAL, PLAIN, STONE, STONEWORK, WHITE, kind
 
 LEAD, TILE, PLASTER, TURQUOISE = (.52, .56, .6), 'roof_tile', 'blank_stucco', (.12, .62, .6)
@@ -543,7 +544,7 @@ def statue(k, r):
         if k.near:
             k.writing(P, (du, dv, .2), 13 if i == 0 else 10, seed=i+3)
     P, N, light, T = figures.figure(r['pose'], 4200 if k.near else 260)
-    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, bronze*(.32+.68*light[:, None]), T)
+    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, bronze*(.5+.5*light[:, None]), T)
     if k.near and r['pose'] == 'conkbayiri':        # the riding crop in the hand behind his back
         y = b-P[:, 2].min()*m*.55
         a, e = (-.13*m, .33*m, y+1.03*m), (-.3*m, -.42*m, y+.73*m)
