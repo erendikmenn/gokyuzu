@@ -206,6 +206,14 @@ fn path_over(w: W, md: &FixedWing) -> f64 {
     up
 }
 
+/// The autopilot is on its way down to (or at) a height that is 40 m above all that stands on the next 20 s: the warning is about the way down, which ends there.
+fn levels_off(w: W, md: &FixedWing) -> bool {
+    let (p, v, alt) = (md.pos, md.velocity, md.autopilot.altitude);
+    if w.is_none() || p.y < alt - 10.0 { return false; }
+    for k in 0..=20 { let s = k as f64; if top_at(w, p.x + v.x * s, p.z + v.z * s) + 40.0 > alt { return false; } }
+    true
+}
+
 fn has_runways(w: &Option<&mut dyn crate::world::World>) -> bool { matches!(w, Some(ww) if ww.caps().runways) }
 
 // ------------------------------------------------------------------------------------------------ public enums
@@ -475,7 +483,8 @@ impl FwAssist {
         }
         // the autopilot flown at the ground: the assist takes over and climbs (assist.js)
         let own = m.autopilot.on && self.app.is_none() && m.ap.app.is_none() && m.ap.phase == ApPhase::None;
-        self.ap_up = if own { m::max2(self.ap_up + if m.warn(Warn::PullUp) { dt } else { -dt / 2.0 }, 0.0) } else { 0.0 };
+        self.ap_up = if own { m::max2(self.ap_up + if m.warn(Warn::PullUp) { dt } else { -dt / 2.0 }, 0.0) } else if self.pull_keep > 0.0 { 0.75 } else { 0.0 };
+        if self.ap_up > 1.0 && levels_off(w, m) { self.ap_up = 0.75; }
         if self.ap_up > 1.0 { self.ap_up = 0.0; m.ap_disengage(ApReason::Assist); }
         if m.autopilot.on {
             if self.app.is_some() { self.approach_frame(m, dt, w); if self.at.on { self.at.on = false; } }

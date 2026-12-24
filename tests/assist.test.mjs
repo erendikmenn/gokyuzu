@@ -1303,6 +1303,16 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('… but not steeper than ever for one who keeps moving the stick', held.every((r) => r.warned > 30 && r.most < r.limit + 0.01), held.map((r) => `${r.id} ${r.most.toFixed(1)}°`).join('; '));
   const clear = FIXED.flatMap((id) => [go(id, steep[0], { h: 1300 }), go(id, makeWorld('sf', 4), { h: 60, secs: 60 })]);
   check('… the autopilot stays on well above the mountain, and low over flat ground', clear.every((r) => r.f.autopilot.on && !r.f.crashed), clear.filter((r) => !r.f.autopilot.on).map((r) => r.say).join('; '));
+  // on its way down to a low height set it levels off by itself: the warning sounds on the way (fighters come down at 40 m/s), and it stays on; a ridge
+  // above the height set is another thing
+  const lower = FIXED.flatMap((id) => [[1500, 100, null], [800, 60, null], [1500, 100, ridge(400, 16000)]].map(([h, to, hill]) => {
+    const f = model(id), world = hill || makeWorld('sf', 4), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, said = []; let warned = 0;
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 4 + h, speed: SPECS[id].category === 'fighter' ? 200 : 130 }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true); f.step(0, st, world); f.command('autopilot'); f.on('autopilot', (e) => said.push(e.reason));
+    for (let i = 0; i < 220 * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } st.pitch = f.autopilot.on && f.autopilot.altitude > 4 + to ? -1 : 0; f.step(1 / 30, st, world); warned += f.warnings.pullUp; }
+    return { ok: !f.crashed && (hill ? said[0] === 'assist' : f.autopilot.on && Math.abs(f.position.y - 4 - to) < 30), warned, hill, say: `${id} ${h} → ${to}${hill ? ', a ridge' : ''}: ${f.crashed ? f.crashReason : `${f.position.y.toFixed(0)} m`} [${said}]` };
+  }));
+  check('… and on its way down to a low height over flat ground, the warning sounding or not; not with a ridge above that height', lower.every((r) => r.ok) && lower.some((r) => !r.hill && r.warned > 60), lower.filter((r) => !r.ok).map((r) => r.say).join('; '));
   // down the glide path of a runway it is the autopilot's own business
   const down = ['a320neo', 'b737'].map((id) => {
     const f = model(id), world = makeWorld('sf', 4), e = endOf('sf', 'KSFO 28R'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, said = [];

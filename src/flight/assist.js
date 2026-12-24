@@ -367,8 +367,10 @@ class FixedWingAssist {
       if (this.phase === 'initial' && this.airT > 1 && m.fcs.st.blend > 0.95) { this.phase = 'flight'; this.lawT = -1; }
     }
     // the autopilot holds the height and heading set, whatever stands there: with the warning of the ground ahead for a second the assist takes over and climbs
-    // (not on its way down to a runway; the warning goes out for moments before a narrow ridge, it looks at one point a second: that counts half)
-    this.apUp = m.autopilot.on && !this.app && !m.ap.st.app && !m.ap.st.phase ? Math.max(this.apUp + (m.warnings.pullUp ? dt : -dt / 2), 0) : 0;
+    // (switched on again while it climbs: a quarter of a second;
+    // not on its way down to a runway; the warning goes out for moments before a narrow ridge, it looks at one point a second: that counts half)
+    this.apUp = m.autopilot.on && !this.app && !m.ap.st.app && !m.ap.st.phase ? Math.max(this.apUp + (m.warnings.pullUp ? dt : -dt / 2), 0) : this.pullKeep > 0 ? 0.75 : 0;
+    if (this.apUp > 1 && this._levelsOff(world)) this.apUp = 0.75;
     if (this.apUp > 1) { this.apUp = 0; m.ap.disengage('assist'); }
     if (m.autopilot.on) {   // the autopilot flies: no assisted law, the guidance stays for the HUD
       if (this.app) { this._approachFrame(dt, world); if (this.at.on) this.at.on = false; }
@@ -677,6 +679,14 @@ class FixedWingAssist {
     let up = 0;
     for (let s = 1; world && s <= 20; s++) up = Math.max(up, Math.atan2(topAt(world, p.x + v.x * s, p.z + v.z * s) + Math.min(10 * s, h) - p.y, gs * s));
     return up;
+  }
+
+  /** The autopilot is on its way down to (or at) a height that is 40 m above all that stands on the next 20 s: the warning is about the way down, which ends there. */
+  _levelsOff(world) {
+    const { _pos: p, velocity: v, autopilot: A } = this.m;
+    if (!world || p.y < A.altitude - 10) return false;
+    for (let s = 0; s <= 20; s++) if (topAt(world, p.x + v.x * s, p.z + v.z * s) + 40 > A.altitude) return false;
+    return true;
   }
 
   _overRunwayArea(world) {
