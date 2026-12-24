@@ -134,6 +134,9 @@ const FAILURE_RULES = [
       const i = failure(c, 'engine').index || 0, n = engName(c, i);
       if (c.cat === 'helicopter') return `${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
       if (c.cat === 'fighter') return `${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
+      // who flies with help keeps the hands off the pedals: the autopilot and the assisted flight hold the rudder, a pressed pedal spoils the landing
+      if (c.ap) return `${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : ', dümene basma'}. En yakın piste dön.`;
+      if (c.assistOn) return `${n} arızalı: yönü destekli uçuş tutuyor${k.touch ? '' : ', dümene basma'}. Tam güç ver, V2 hızında tırman; en yakın piste dön.`;
       const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
       return k.touch
         ? `${n} arızalı: tam güç ver, kanatları düz tut, V2 hızında tırman; en yakın piste dön.`
@@ -290,7 +293,7 @@ export const RULES = [   // (exported for the tests)
   },
   {
     id: 'rotate', topic: 'rotate', tone: 'caution', after: 1.5, cooldown: 30, cap: 3,
-    cond: (c) => fixedWing(c) && c.f.onGround && c.kt > c.vr + 12 && c.lever > 0.5 && c.inp.pitch < 0.3 && !(c.f.reverser > 0.05) && !c.assistOn,
+    cond: (c) => fixedWing(c) && c.f.onGround && c.kt > c.vr + 12 && c.lever > 0.5 && (c.k && c.k.inverted ? -c.inp.pitch : c.inp.pitch) < 0.3 && !(c.f.reverser > 0.05) && !c.assistOn,
     text: (k) => `Kalkış hızını geçtin: ${k.hold('pitchUp')}, burun kalksın.`,
   },
   {

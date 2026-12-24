@@ -879,7 +879,7 @@ export class FixedWingModel {
       sys.speedbrake = leverSB;
       // autobrake: landing (armed by gear down in flight) and RTO (armed on the takeoff roll)
       if (!onGround && sys.gearHandleDown && !sys.autobrake) sys.autobrake = spec.autobrake?.landing ?? 'MED';
-      if (onGround && lever > 0.7 && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }
+      if (onGround && lever > 0.7 && !sys.reverserCmd && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }   // (full reverse is no take-off)
       if (!onGround && this._airTime > 5) { sys.rtoArmed = false; if (sys.autobrake === 'RTO') sys.autobrake = ''; }
     } else {
       const sb = sys.speedbrakeCmd ? 1 : this.apOut.active ? this.ap.st.drag : 0;   // the autopilot's, unless the pilot's is out
@@ -905,7 +905,7 @@ export class FixedWingModel {
       else {
         // landing: brakes with the ground spoilers; RTO: full braking when the levers come back to idle above 70 kt
         if (!this._abLatched) this._abLatched = rto ? (idle && this.groundSpeed > 36) : sys.groundSpoilers || this.fighter;
-        if (rto && lever > 0.2) this._abLatched = false;
+        if (rto && lever > 0.2 && !sys.reverserCmd) this._abLatched = false;
         if (this._abLatched) {
           sys.autobrakeActive = true;
           const decel = rto ? 20 : (spec.autobrake?.decel?.[sys.autobrake] ?? 3);

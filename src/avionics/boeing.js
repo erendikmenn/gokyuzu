@@ -405,7 +405,7 @@ function b737Nd(env) {
     if (S.tas >= 100 && !S.onGround) {
       text(g, (S.windSpd ? pad(Math.round(S.windDir) % 360, 3) : '000') + '°/' + Math.round(S.windSpd), 16, 96, BC.white, 'left', font(32));
       if (S.windSpd >= 2) {
-        g.save(); g.translate(44, 150); g.rotate((S.windDir + 180 - S.trackMag) * DEG);
+        g.save(); g.translate(44, 150); g.rotate((S.windDir - S.trackMag) * DEG);   // (the arrow flies with the wind: down for a head wind)
         g.strokeStyle = BC.white; g.lineWidth = 4; line(g, 0, -28, 0, 28); line(g, 0, 28, -10, 14); line(g, 0, 28, 10, 14); g.restore();
       }
     }

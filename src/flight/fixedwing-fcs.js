@@ -369,7 +369,8 @@ export function createFCS(m) {
       const damp = Math.abs(Ndr) > 1 ? (I.yaw * (F.Kr ?? 2.5) * (rCoord - ad.r)) / Ndr : 0;
       return clamp(pedal + clamp(damp, -A, A), -1, 1);
     }
-    const betaCmd = pedal * (F.betaMax ?? 8) * DEG;
+    // right pedal, nose right: the relative wind then comes from the left of the nose, which is a negative beta
+    const betaCmd = -pedal * (F.betaMax ?? 8) * DEG;
     const rCmd = rCoord + (F.Kb ?? 1.5) * (ad.beta - betaCmd);
     const rdotDes = (F.Kr ?? 2.5) * (rCmd - ad.r);
     const Nreq = I.yaw * rdotDes - w.x * w.z * (I.pitch - I.roll);

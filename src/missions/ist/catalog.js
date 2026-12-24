@@ -520,7 +520,7 @@ const ALL = [
   },
   {
     id: 'ist-bogaz-alcak', fogBank: false, title: 'Boğaz\'da alçak geçiş', aircraft: 'f22', minutes: 2, level: 2, teaches: 'Alçak irtifa, kıvrımlı rota ve hız yönetimi',
-    brief: 'Rumeli Hisarı ile Kız Kulesi arasına, denizin 15–65 m üstünde 6 kapı dizildi. 1. kapıdan sonra 500 ft\'in altında kal: 15 Temmuz\'un altından da geçebilirsin, tabliyenin üstünden de.',
+    brief: 'Rumeli Hisarı ile Kız Kulesi arasına, denizin {gates} m üstünde 6 kapı dizildi. 1. kapıdan sonra 500 ft\'in altında kal: 15 Temmuz\'un altından da geçebilirsin, tabliyenin üstünden de.',
     goal: '6 kapıdan sırayla, alçak ve hızlı geç.',
     params: { south: true, jit: [0, 0, 0, 0, 0, 0], y: 40 },
     build: (p) => {
@@ -543,7 +543,7 @@ const ALL = [
   },
   {
     id: 'ist-halic', fogBank: false, title: 'Haliç\'te alçak uçuş', aircraft: 'f16', minutes: 2, level: 2, teaches: 'Dar vadide alçak uçuş',
-    brief: 'Haliç boyunca, denizin 75–125 m üstünde 6 kapı var. Galata, Haliç Metro, Atatürk ve Haliç köprülerinin hepsinin üstünden geç: altları alçak, metro köprüsünün kuleleri 65 m. Son kapıdan sonra 2.000 ft\'e tırman.',
+    brief: 'Haliç boyunca, denizin {gates} m üstünde 6 kapı var. Galata, Haliç Metro, Atatürk ve Haliç köprülerinin hepsinin üstünden geç: altları alçak, metro köprüsünün kuleleri 65 m. Son kapıdan sonra 2.000 ft\'e tırman.',
     goal: '6 kapıdan sırayla geç, sonra 2.000 ft\'e tırman.',
     params: { up: true, y: 100 },
     build: (p) => {
@@ -964,6 +964,7 @@ export function buildMission(id, day = null, { hidden = false } = {}) {
     if (k === 'side') return params.index === 1 ? 'sağ' : 'sol';
     if (k === 'back') return params.rw === '24L' ? '06R' : '06L';
     if (k === 'target') return built.targetName || '';
+    if (k === 'gates') { const g = built.objectives.find((o) => o.gates).gates[0]; return `${g.y - g.hh}–${g.y + g.hh}`; }   // (the day's height)
     if (k === 'dirText') return en ? (params.dir === 'left' ? 'left (anticlockwise)' : 'right (clockwise)') : params.dir === 'left' ? 'sola (saat yönünün tersine)' : 'sağa (saat yönünde)';
     if (k === 'place' || k === 'placeEn') return (en ? built.placeEn : built.place) || '';
     if (k === 'wind' || k === 'windEn') return windTxt(en);

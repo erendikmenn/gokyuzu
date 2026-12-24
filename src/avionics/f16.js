@@ -1,6 +1,6 @@
 // F-16C Block 50 displays: HUD, left MFD (FCR, RWS B-scope), right MFD (HSD), DED (UFC data entry display), RWR scope.
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, clockUTC } from './core.js';
-import { MapView, drawRunways, traffic, clockSeconds, STEERPOINTS, steerpoint, bearingTo, distTo } from './nav.js';
+import { MapView, drawRunways, traffic, clockSeconds, steerpoints, bearingTo, distTo } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { createHud } from './hud.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -120,11 +120,12 @@ export function f16Hsd(env, { colors: C = FC, labels = HSD_LABELS, title = 'HSD'
     drawRunways(g, ctx.nav, view, C.green, 4);
     for (const a of ctx.nav.airports) { view.project(a.x, a.z); text(g, a.icao, view.px + 26, view.py - 20, C.green, 'left', font(24)); }
     // route
-    const sp = steerpoint(ctx.flight, S.x, S.z);
+    const sp = steerpoints(ctx.flight, S, ctx.world);
     g.strokeStyle = C.white; g.lineWidth = 3; g.beginPath();
-    STEERPOINTS.forEach((p, i) => { view.project(p.x, p.z); if (i) g.lineTo(view.px, view.py); else g.moveTo(view.px, view.py); });
-    view.project(STEERPOINTS[0].x, STEERPOINTS[0].z); g.lineTo(view.px, view.py); g.stroke();
-    STEERPOINTS.forEach((p, i) => {
+    sp.list.forEach((p, i) => { view.project(p.x, p.z); if (i) g.lineTo(view.px, view.py); else g.moveTo(view.px, view.py); });
+    if (!sp.own) { view.project(sp.list[0].x, sp.list[0].z); g.lineTo(view.px, view.py); }   // (the round tour ends where it began, a route does not)
+    g.stroke();
+    sp.list.forEach((p, i) => {
       view.project(p.x, p.z);
       g.fillStyle = '#000'; circle(g, view.px, view.py, 11); g.fill(); g.stroke();
       if (i === sp.i) { g.fillStyle = C.white; circle(g, view.px, view.py, 6); g.fill(); }
@@ -144,7 +145,7 @@ export function f16Hsd(env, { colors: C = FC, labels = HSD_LABELS, title = 'HSD'
     g.strokeStyle = C.cyan; g.fillStyle = C.cyan; g.lineWidth = 4;
     line(g, OX, OY - 26, OX, OY + 22); line(g, OX - 22, OY - 4, OX + 22, OY - 4); line(g, OX - 10, OY + 20, OX + 10, OY + 20);
     // steerpoint readout
-    const p = STEERPOINTS[sp.i];
+    const p = sp.list[sp.i];
     text(g, `${pad(Math.round(wrap360(bearingTo(S.x, S.z, p.x, p.z) - S.decl)), 3)}° ${(distTo(S.x, S.z, p.x, p.z) / NM).toFixed(0)}`, 880, 130, C.green, 'right', font(28));
     text(g, 'STPT ' + p.n, 120, 130, C.green, 'left', font(28));
   };
@@ -165,7 +166,7 @@ function f16Ded(env) {
     g.fillStyle = '#000'; g.fillRect(0, 0, 1000, VH);
     g.font = font(Math.round(LH * 0.84), true, true); g.textAlign = 'left';
     if (measured !== env.w) { const w = g.measureText('MMMMMMMMMM').width / 10; xScale = (CW * 0.97) / w; measured = env.w; }
-    const sp = steerpoint(ctx.flight, S.x, S.z), p = STEERPOINTS[sp.i];
+    const sp = steerpoints(ctx.flight, S, ctx.world), p = sp.list[sp.i];
     if (sp.i !== lastStpt) { if (lastStpt >= 0) stptPageUntil = S.t + 8; lastStpt = sp.i; }
     if (S.t < stptPageUntil) {
       const ll = localToLonLat(p.x, p.z);

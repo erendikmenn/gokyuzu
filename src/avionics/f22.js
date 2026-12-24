@@ -1,7 +1,7 @@
 // F-22A Raptor displays: HUD, UFD (up-front display: CNI + ICAWS), PMFD (tactical situation display over a dark
 // relief map) and SMFD (engine / fuel page).
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, clockUTC } from './core.js';
-import { MapView, drawRunways, terrainGrid, reliefFor, traffic, clockSeconds, STEERPOINTS, steerpoint, bearingTo, distTo, LANDMARKS } from './nav.js';
+import { MapView, drawRunways, terrainGrid, reliefFor, traffic, clockSeconds, steerpoints, bearingTo, distTo, LANDMARKS } from './nav.js';
 import { createHud } from './hud.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
@@ -55,12 +55,13 @@ function f22Pmfd(env) {
       g.fillText(l.name, view.px + 12, view.py + 6);
     }
     // route
-    const sp = steerpoint(ctx.flight, S.x, S.z);
+    const sp = steerpoints(ctx.flight, S, ctx.world);
     g.strokeStyle = RC.cyan; g.lineWidth = 3; g.beginPath();
-    STEERPOINTS.forEach((p, i) => { view.project(p.x, p.z); if (i) g.lineTo(view.px, view.py); else g.moveTo(view.px, view.py); });
-    view.project(STEERPOINTS[0].x, STEERPOINTS[0].z); g.lineTo(view.px, view.py); g.stroke();
+    sp.list.forEach((p, i) => { view.project(p.x, p.z); if (i) g.lineTo(view.px, view.py); else g.moveTo(view.px, view.py); });
+    if (!sp.own) { view.project(sp.list[0].x, sp.list[0].z); g.lineTo(view.px, view.py); }   // (the round tour ends where it began, a route does not)
+    g.stroke();
     g.font = font(24); g.textAlign = 'center';
-    STEERPOINTS.forEach((p, i) => {
+    sp.list.forEach((p, i) => {
       view.project(p.x, p.z);
       g.fillStyle = i === sp.i ? RC.cyan : '#05080c'; circle(g, view.px, view.py, 14); g.fill(); g.stroke();
       text(g, String(p.n), view.px, view.py + 9, i === sp.i ? '#000' : RC.cyan, 'center');
@@ -86,7 +87,7 @@ function f22Pmfd(env) {
     g.fillStyle = RC.white;
     poly(g, [OX, OY - 26, OX + 10, OY - 6, OX + 24, OY + 8, OX + 10, OY + 8, OX + 8, OY + 20, OX - 8, OY + 20, OX - 10, OY + 8, OX - 24, OY + 8, OX - 10, OY - 6]); g.fill();
     frame.blit(g);
-    const p = STEERPOINTS[sp.i];
+    const p = sp.list[sp.i];
     text(g, 'RNG ' + range, 40, 96, RC.cyan, 'left', font(30));
     text(g, `STPT ${p.n} ${pad(Math.round(wrap360(bearingTo(S.x, S.z, p.x, p.z) - S.decl)), 3)}/${(distTo(S.x, S.z, p.x, p.z) / NM).toFixed(1)}`, 960, 96, RC.cyan, 'right', font(30));
     text(g, pad(Math.round(S.hdgMag), 3), OX, 96, RC.white, 'center', font(34));
@@ -167,7 +168,7 @@ function f22Smfd(env) {
 function f22UfdCni(env) {
   return (g, S, ctx) => {
     g.fillStyle = '#04070a'; g.fillRect(0, 0, 1000, 750);
-    const sp = steerpoint(ctx.flight, S.x, S.z), p = STEERPOINTS[sp.i];
+    const sp = steerpoints(ctx.flight, S, ctx.world), p = sp.list[sp.i];
     const brg = pad(Math.round(wrap360(bearingTo(S.x, S.z, p.x, p.z) - S.decl)), 3), rng = (distTo(S.x, S.z, p.x, p.z) / NM).toFixed(1);
     const ttg = S.gs > 30 ? distTo(S.x, S.z, p.x, p.z) / NM / S.gs * 3600 : 0;
     const row = (y, parts) => { let x = 36; for (const [s2, c, w] of parts) { text(g, s2, x, y, c, 'left', font(52, true, true)); x += w; } };

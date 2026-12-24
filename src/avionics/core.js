@@ -211,10 +211,13 @@ export function readFlight(S, f, world, dt) {
     }
   }
   S._prevIas = S.ias; S._prevHdg = S.hdg;
-  // wind estimate: ground velocity minus air velocity along the heading
+  // wind estimate: ground velocity minus air velocity. The aircraft does not move along its nose but below it by the angle of attack and
+  // beside it by the sideslip: left out, a climb or a turn in still air read as a wind of up to 11 kt that turned with the aircraft.
   if (tasMs > 25 && !S.onGround) {
-    const hr = S.hdg * DEG, cp = Math.cos(S.pitch * DEG);
-    const wx = S.vx - Math.sin(hr) * tasMs * cp, wz = S.vz + Math.cos(hr) * tasMs * cp;
+    const hr = S.hdg * DEG, pr = S.pitch * DEG, rr = S.roll * DEG, al = S.aoa * DEG, be = num(f.sideslip) * DEG;
+    const fwd = tasMs * Math.cos(al) * Math.cos(be), right = tasMs * Math.sin(be), down = tasMs * Math.sin(al) * Math.cos(be);
+    const along = fwd * Math.cos(pr) + (right * Math.sin(rr) + down * Math.cos(rr)) * Math.sin(pr), side = right * Math.cos(rr) - down * Math.sin(rr);
+    const wx = S.vx - (Math.sin(hr) * along + Math.cos(hr) * side), wz = S.vz + Math.cos(hr) * along - Math.sin(hr) * side;
     const k = smoothK(dt, 3);
     S._windX += (wx - S._windX) * k; S._windZ += (wz - S._windZ) * k;
   } else { S._windX *= 0.98; S._windZ *= 0.98; }

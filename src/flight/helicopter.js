@@ -34,6 +34,7 @@ import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, ai
 
 const H = 1 / 120;             // internal fixed step (s)
 const MAX_FRAME_DT = 0.25;
+const LEVER_RATE = 1.5;        // lever travel per second no held key or trigger exceeds (input.js: 0.35 and 1.05 together)
 const B_TIP = 0.97;
 
 // scratch (no allocations in the hot loop)
@@ -1086,7 +1087,7 @@ export class HelicopterModel {
     const inp0 = input || {};
     const as = this.assist;
     const inp = as && as.on ? as.input(clamp(dt || 0, 0, MAX_FRAME_DT), inp0, world) : inp0;
-    this._handleLever(inp);
+    this._handleLever(inp, clamp(dt || 0, 0, MAX_FRAME_DT));
     this._updateNav(dt);
     const apWasOn = this.afcs.ap.on;
     while (this._acc >= H) {
@@ -1112,15 +1113,19 @@ export class HelicopterModel {
   }
 
   /** Collective lever: direct, pickup (after a reset / AP disengage) or coupled (altitude hold back-drives the lever). */
-  _handleLever(inp) {
+  _handleLever(inp, t) {
     const raw = Number.isFinite(inp.throttle) ? clamp(inp.throttle, 0, 1) : 0;
     let delta = 0;
     if (this._leverWritten !== null) {
       delta = raw - this._leverWritten;
       if (Math.abs(delta) > 1e-9 && this._leverBefore !== null && Math.abs(raw - this._leverBefore) < 1e-9) {
-        // the input module does not keep written values. (Not told by the same value written twice, in a frame without a
-        // substep (a display over 120 Hz) or with the collective at a limit: a held key gives the same lever again)
-        if (!this._leverSame && ++this._leverRestore >= 3) this._leverWritable = false;
+        // the input module does not keep written values: its own lever is back where it was. A held key and a swipe give the
+        // same lever again too, from the same value written twice (a frame without a substep on a display over 120 Hz, the
+        // collective at a limit) or at the lever's own ends. But a key moves it no further than LEVER_RATE, and a swipe is
+        // soon over: there only a lever further off than that tells, after half a second
+        if (!this._leverSame && raw > 0 && raw < 1) this._leverRestore += 1;
+        else if (Math.abs(delta) > LEVER_RATE * Math.max(t, 1 / 30)) this._leverRestore += 6 * t;
+        if (this._leverRestore >= 3) this._leverWritable = false;
       } else if (Math.abs(delta) <= 1e-9) this._leverRestore = 0;
     } else if (this._leverPrev !== null) delta = raw - this._leverPrev;
     this._leverPrev = raw;

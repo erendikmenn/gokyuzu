@@ -177,7 +177,7 @@ pub struct ApState {
     /// host may set >= the world's ends for an end outside it: compared with rw.id, never used as an index; a world end's id is its index, so the two agree)
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub gust: f64, pub stall_t: f64, pub retard: bool, pub rollout_t: f64,
-    pub decrab: bool, pub dc_i: f64,
+    pub decrab: bool, pub dc_i: f64, pub bank_t: f64,
     pub route_app: bool, pub inhibit_search: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
     pub lift_t: f64, pub lift_speed: f64,
@@ -562,9 +562,9 @@ impl FixedWing {
             let gs_speed = m::hypot2(self.velocity.x, self.velocity.z);
             let v_lat_des = clamp(-g.lateral / 18.0, -gs_speed * 0.5, gs_speed * 0.5);
             let track_cmd = rw.course + m::asin(clamp(v_lat_des / m::max2(gs_speed, 30.0), -0.5, 0.5));
-            // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed
-            // (weather only: without it the old law, bit for bit)
-            if self.wx.as_ref().map_or(false, |w| w.windy) {
+            // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed, one engine out slips
+            // (weather or that failure only: else the old law, bit for bit)
+            if self.wx.as_ref().map_or(false, |w| w.windy) || self.fx.pedal_direct || self.fx.thrust_yaw_comp {
                 let drift_l = if gs_speed > 20.0 { wrap180((ad.psi - m::atan2(self.velocity.x, -self.velocity.z)) / DEG) * DEG } else { 0.0 };
                 hdg_cmd = track_cmd + clamp(drift_l, -0.3, 0.3);
             } else { hdg_cmd = track_cmd; }
@@ -621,6 +621,10 @@ impl FixedWing {
         let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
         let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
         if self.s.airliner { bank_cmd = self.ap_limit_cruise_turn(h, bank_cmd); }
+        // a fighter on one engine: the steady bank that holds its rudder is trimmed on the approach
+        if self.fx.thrust_yaw_comp && self.ap.app.is_some() {
+            self.ap.bank_t = clamp(self.ap.bank_t + (ad.phi - self.ap.bank_t) * m::min2(1.0, h / 8.0), -4.0 * DEG, 4.0 * DEG); bank_cmd += self.ap.bank_t;
+        } else { self.ap.bank_t = 0.0; }
         // The vertical controller and A/THR share the current speed limits.
         let mut spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
         // the clouds' air: a fighter near its slowest speed adds half of the wind and the gusts, 20 kt at most
@@ -664,7 +668,7 @@ impl FixedWing {
         if self.wx.as_ref().map_or(false, |w| w.windy) && self.ap.phase == ApPhase::Flare && !fighter && self.agl < DECRAB_H {
             let c = self.ap.app_rw.course;
             let crab = wrap180((ad.psi - c) / DEG) * DEG;
-            self.ap_out.pedal = Some(clamp((ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));
+            self.ap_out.pedal = Some(clamp(-(ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));   // (right pedal: negative beta)
             let v_right = self.velocity.x * m::cos(c) + self.velocity.z * m::sin(c);
             let e_v = clamp(-self.ap.geo.lateral / 18.0, -3.0, 3.0) - v_right;
             if !self.ap.decrab { self.ap.decrab = true; self.ap.dc_i = ad.phi; }

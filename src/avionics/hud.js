@@ -2,7 +2,7 @@
 // The symbology is conformal when the canvas spans `fovDeg` degrees vertically at the pilot's eye (opts.fovDeg, default
 // 26° F-16 / 30° F-22) and the nose boresight sits at `boresight` (fraction of the height from the top; default 0.30 / 0.33).
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT } from './core.js';
-import { STEERPOINTS, steerpoint, bearingTo, distTo, ilsFor } from './nav.js';
+import { steerpoints, bearingTo, distTo, ilsFor } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 import { Quaternion, Euler, Vector3 } from 'three';
 
@@ -84,8 +84,7 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     if (ox) g.translate(ox, 0);
     g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 3.4; g.lineCap = 'round';
     g.font = font(30);
-    const sp = steerpoint(ctx.flight, S.x, S.z);
-    const stpt = STEERPOINTS[sp.i];
+    const sp = steerpoints(ctx.flight, S, ctx.world), stpt = sp.list[sp.i];
     const brg = bearingTo(S.x, S.z, stpt.x, stpt.z), dist = distTo(S.x, S.z, stpt.x, stpt.z);
     if (S.newFlight) st.maxG = 1;
     if (!S.onGround) st.maxG = Math.max(st.maxG, S.g);

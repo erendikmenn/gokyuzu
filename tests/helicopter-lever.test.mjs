@@ -35,3 +35,58 @@ for (const [name, make] of Object.entries(MODELS)) for (const [where, from] of [
   }
 }
 console.log(`PASS the throttle key moves the held height alike at 24 to 240 Hz (${n} presses, ${Object.keys(MODELS).join(' and ')})`);
+
+// The collective at its limits (torque and rotor speed above, the bottom below) and the lever at its own ends: the key held there for half a
+// second to five, then left alone. It is alive afterwards, the held height went where it sent it, and the helicopter comes to that height.
+const at = (ground) => ({ ...world, getGroundHeight: () => ground });
+function limits(make, hz, { ground = 0, height, speed = 0, mass, oat, fill = 0, stick = 0 }, secs) {
+  const on = {}, input = createInput({ addEventListener: (n, f) => { on[n] = f; } }), m = make(), w = at(ground), code = secs > 0 ? 'KeyX' : 'KeyZ';
+  const key = (type, c) => on[type]({ code: c, key: '', repeat: false, metaKey: false, altKey: false, ctrlKey: false, target: null, isTrusted: true, preventDefault() {} });
+  globalThis.__game = { flight: m }; input.setAircraft(spec); if (oat) m.setWeather({ oatDevC: oat });
+  m.reset({ x: 0, z: 0, heading: 0, altitude: ground + height, speed }, w); if (mass) m.setMass(mass);
+  let low = 1, high = 0, still = 0, last = -1;
+  const run = (s, { pull = 0, water = 0 } = {}) => { for (let k = 0, n = Math.round(s * hz); k < n; k++) {
+    if (water && k % hz === 0) m.setMass(Math.min(9900, m.mass + water));
+    input.update(1 / hz); if (pull) input.state.pitch = pull; m.step(1 / hz, input.state, w); assert.ok(!m.crashed, m.crashReason);
+    const c = m.collective; low = Math.min(low, c); high = Math.max(high, c); if (c === last) still++; last = c;
+  } };
+  run(0.5); m.command('autopilot'); run(stick ? 1 : 4); assert.ok(m.autopilot.on); if (stick) run(1.5, { pull: stick });
+  low = 1; high = 0; still = 0; last = -1; const from = m.autopilot.altitude;
+  key('keydown', code); run(Math.abs(secs), { pull: stick, water: fill }); key('keyup', code); const moved = m.autopilot.altitude - from, seen = { low, high, still };
+  run(60); const off = (m.autopilot.radar ? m.agl : m.position.y) - m.autopilot.altitude, writable = m._leverWritable, a = m.autopilot.altitude;
+  key('keydown', 'KeyX'); run(1); key('keyup', 'KeyX');
+  return { ...seen, moved, off, writable, on: m.autopilot.on, alive: m.autopilot.altitude - a };
+}
+const LIMITS = [   // what the collective does while the key is held: `top` = the lever runs into 1, `stays` = the collective stands still at its limit, `bottom` = at 0
+  ['9 t at 3,000 m', { ground: 3000, height: 60, mass: 9000 }, 'top', [0.5, 1, 2, 5]], ['3,400 m, a mountain top', { ground: 3400, height: 60 }, 'top', [0.5, 1, 2, 5]],
+  ['a hot day at 3,400 m, cruise', { ground: 3400, height: 300, speed: 41, oat: 25 }, 'stays', [0.5, 1, 2, 5]], ['fast at sea level', { height: 400, speed: 75 }, 'stays', [1, 2, 5]],
+  ['taking on water, 500 kg a second', { ground: 1500, height: 30, mass: 6500, oat: 10, fill: 500 }, null, [0.5, 1, 2, 5]], ['taking on water at 3,000 m', { ground: 3000, height: 30, mass: 7500, fill: 300 }, 'top', [2, 5]],
+  ['the nose pulled up at 75 m/s', { height: 900, speed: 75, stick: 0.6 }, 'bottom', [-0.5, -1, -2, -5, 0.5, 1, 2, 5]],
+];
+let held = 0; const reached = {};
+for (const [name, make] of Object.entries(MODELS)) for (const [where, from, kind, times] of LIMITS) for (const secs of times) for (const hz of [60, 144]) {
+  const r = limits(make, hz, from, secs), what = `${name}, ${where}, ${hz} Hz, ${secs > 0 ? 'up' : 'down'} for ${Math.abs(secs)} s`; held++;
+  if (kind) reached[kind] = (reached[kind] || 0) + (kind === 'top' ? r.high > 0.99 : kind === 'bottom' ? r.low === 0 : r.still > 2);
+  assert.ok(r.on && r.writable !== false && r.alive > 5 && r.alive < 11.4, `${what}: the key is dead afterwards, a second of it moves the held height by ${r.alive.toFixed(1)} m`);
+  if (kind !== 'bottom') assert.ok(Math.abs(r.moved / secs - 10.6) < 1.4 || r.high > 0.99, `${what}: it moved the held height by ${r.moved.toFixed(1)} m`);
+  assert.ok(Math.abs(r.off) < 1.5, `${what}: a minute later ${r.off.toFixed(1)} m from the held height`);
+}
+for (const k of ['top', 'stays', 'bottom']) assert.ok(reached[k] > 8, `the collective hardly comes to its limit: ${JSON.stringify(reached)}`);
+
+// An input that keeps nothing written puts its own lever back every frame. That is told in three frames, and the held height stays from then on.
+// With the collective standing at its limit it looks like a held key: a lever further off than a key moves it in a frame is told in half a
+// second, a nearer one is not and does what a held key does (the height it asks for runs away, the collective is at its limit anyway).
+function stubborn(make, own, { ground = 0, oat }) {
+  const m = make(), w = at(ground), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, step = () => m.step(1 / 60, inp, w); if (oat) m.setWeather({ oatDevC: oat });
+  m.reset({ x: 0, z: 0, heading: 0, altitude: ground + 80, speed: 0 }, w); for (let i = 0; i < 30; i++) step(); m.command('autopilot'); for (let i = 0; i < 240; i++) step();
+  const lever = own(m.collective), from = m.autopilot.altitude; let frames = 0, last = from, lo = Infinity, hi = -Infinity;
+  for (let i = 1; i <= 3600; i++) { inp.throttle = lever; step(); if (m.autopilot.altitude !== last) { frames = i; last = m.autopilot.altitude; } if (i > 2400) { lo = Math.min(lo, m.agl); hi = Math.max(hi, m.agl); } }
+  assert.ok(!m.crashed && m.autopilot.on); return { frames, moved: last - from, off: m.agl - last, swing: hi - lo };
+}
+for (const [name, make] of Object.entries(MODELS)) {
+  for (const d of [0.08, 0.02, -0.02, -0.08]) { const r = stubborn(make, (c) => c + d, {}); assert.ok(r.frames <= 4 && Math.abs(r.moved) < 7 && Math.abs(r.off) < 0.5 && r.swing < 0.1, `${name}, its own lever ${d} off: ${JSON.stringify(r)}`); }
+  const limit = { ground: 3400, oat: 15 };
+  for (const d of [-0.03, 0.068, 0.108]) { const r = stubborn(make, (c) => Math.min(1, c + d), limit); assert.ok(r.frames <= 32, `${name}, at the limit, its own lever ${d} off: ${JSON.stringify(r)}`); }
+  assert.equal(stubborn(make, (c) => c + 0.03, limit).frames, 3600, `${name}: at the limit a lever as near as a key's is taken for one`);
+}
+console.log(`PASS the key is alive after the collective's limits and the lever's ends (${held} presses; ${JSON.stringify(reached)}), an input that keeps nothing written is told in three frames, at a limit in half a second`);
