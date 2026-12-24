@@ -265,6 +265,8 @@ export const FW_ASSIST = {
     go(33000, 30000, 200, ['KOAK 30'], { secs: 60, altitude: 400 });
     // on its final already, far out: along it over the hills, the glide path only on the last 10 km
     go(37200, 9900, 310, ['KOAK 30'], { secs: 330, altitude: 1300 });
+    // low and beside the final, 5.6 and 8 km out
+    go(18544, -5853, 310, ['KOAK 30'], { secs: 170, altitude: 90 }); go(8543, 4528, 297, ['KSFO 28R'], { secs: 170, altitude: 60 });
     // far beside the final and behind it: straight to a point before the gate
     go(-60000, 70000, 60, ['KOAK 30'], { secs: 150, altitude: 4500 }); go(-20000, -60000, 160, ['KSFO 28R'], { secs: 90, altitude: 4500 }); go(-60000, 5000, 90, null, { secs: 40, altitude: 4500 });
   },
