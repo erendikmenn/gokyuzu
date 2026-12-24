@@ -53,6 +53,9 @@ const WARNINGS = [
   ['hydraulic', 'HYD', 'Hidrolik basıncı düşük', 'amber', 8],
 ];
 
+// A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
+const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
+
 const CSS = `
 .gkh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none;
   color: var(--gk-fg); font-family: var(--gk-sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
@@ -1604,6 +1607,7 @@ export function createHUD(container) {
       resetTerrainAdvisory();
       spec = (d && d.spec) || {};
       category = spec.category || (d && d.category) || 'airliner';
+      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); }
       maxG = 1;
       Object.assign(prev, { gear: null, flaps: null, ap: null, sb: null, rev: null });
       setText(iName, (d && ((AIRCRAFT_INFO[d.id] && AIRCRAFT_INFO[d.id].short) || d.name)) || '');

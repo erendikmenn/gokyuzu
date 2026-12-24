@@ -26,11 +26,11 @@ function stage(id, change = null) {
   const view = { get position() { return c.pos; }, get velocity() { return c.vel; }, get quaternion() { return c.quat; }, get heading() { return c.hdg; }, get pitch() { return 0; }, get roll() { return 0; }, get gForce() { return 1; }, get mach() { return 0.6; }, get airspeed() { return c.kt * KT; }, onGround: false };
   const env = { ends: [], bridges: {}, score: m.score, sys: {} }, q = { fuel: 2500 };
   env.sys.air = createAir({ groundAt: () => 0, flight: () => view, playerType: 'f16' });
-  const sight = { box() {}, lane() {}, warn(text) { if (text && warns.at(-1) !== text) warns.push(text); }, clear() {} };
+  const sight = { box() {}, lane() {}, friend() {}, warn(text) { if (text && warns.at(-1) !== text) warns.push(text); }, clear() {} };
   const sys = env.sys.combat = createCombat({ mission: m, env, say: (t) => says.push(t), sight, fuel: () => q.fuel });
   put(c, A.x, 5000, A.z, 0); env.sys.air.clear(); env.sys.air.step(1e-6); sys.reset({});
   const o = createObjective(m.objectives.find((x) => x.type !== 'altitude'), env, TYPES); o.start(); sys.radio.heard = (ev) => heard.push(ev);
-  const T = { m, c, sys, o, says, warns, heard, q, A, t: 0, U: sys.enc.units, me: sys.enc.units[0], unit: (k) => sys.enc.units.find((u) => u.id === k) };
+  const T = { m, c, sys, o, env, says, warns, heard, q, A, t: 0, U: sys.enc.units, me: sys.enc.units[0], unit: (k) => sys.enc.units.find((u) => u.id === k) };
   const s = { t: 0, dt: 0.05, onGround: false, x: 0, y: 0, z: 0, px: 0, pz: 0 };
   // everybody far apart, high above the middle, side by side: nobody is behind anybody
   T.apart = () => { T.U.forEach((u, i) => put(u.player ? c : u.craft, A.x + (i - 1) * 6000, u.player ? 5000 : 6500, A.z, 0)); };
@@ -46,6 +46,9 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
   T.run(1, () => { T.apart(); put(T.unit('r1').craft, K.x + 500, 5000, K.z, 90); }); check('an opponent at the point ends it', T.lost() === 'Rakip hassas noktaya ulaştı', T.lost());
   const F = stage(DOG).run(3); F.q.fuel = 0; F.run(1); check('no fuel ends it', F.lost() === 'Yakıtın bitti', F.lost());
   const W = stage(DOG).run(3); for (const k of ['r1', 'r2']) { const u = W.unit(k); u.will = 0; u.stage = 'waver'; u.spent = true; } W.q.fuel = 0; W.run(3); check('but not when they have all given up', !W.lost(), W.lost());
+  const way = (fuel, agl) => { const H = stage(DOG).run(1), h = createObjective({ type: 'home' }, H.env, TYPES); H.sys.clear = true; H.q.fuel = fuel; h.start();
+    for (let t = 0; t < 2 && h.status === 'active'; t += 0.05) { H.sys.update(0.05, { t: H.t + t, dt: 0.05 }, 'run'); h.update({ t: H.t + t, x: H.c.pos.x, y: H.c.pos.y, z: H.c.pos.z, agl }); } return `${h.status}${H.lost() || H.sys.lost?.text || ''}`; };
+  const dry = way(0, 4000), low = way(0, 60), full = way(900, 4000); check('an empty tank on the way home: won, but who is low over the runway may land', dry === 'done' && low === 'active' && full === 'active', `${dry} ${low} ${full}`);
   const L = stage(DOG), lim = L.m.limit; L.run(lim - 1); check('two minutes before the end he is told', L.said(/^Son iki dakika/) === 1 && !L.lost(), `${L.lost()} ${L.says}`);
   L.run(3); check('they are still there when the time is up: lost', L.lost() === 'Süre doldu: rakipler hâlâ sahada' && Math.abs(L.t - lim) < 1, `${L.lost()} ${L.t}`);
   const S = stage(DOG).run(lim - 5); for (const k of ['r1', 'r2']) { const u = S.unit(k); u.will = 0; u.stage = 'waver'; u.spent = true; }

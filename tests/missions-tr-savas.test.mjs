@@ -223,7 +223,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     {   // the first frames are drawn behind the loading screen, before the first reset: with the box and the warning there
       const failed = [];
       for (const { id } of MISSIONS) {
-        const m = buildMission(id), seen = [], sight = { box: (c, p) => seen.push(p), warn: (t) => seen.push(t), lane() {}, clear() {} }, env = { score: m.score, sys: { air: createAir({ groundAt: () => 0 }) } };
+        const m = buildMission(id), seen = [], sight = { box: (c, p) => seen.push(p), warn: (t) => seen.push(t), lane() {}, friend: (c, p) => { if (p) seen.push(p); }, clear() {} }, env = { score: m.score, sys: { air: createAir({ groundAt: () => 0 }) } };
         const sys = createCombat({ mission: m, env, sight, camera: {} }), s = { t: 0, dt: 0 };
         try { for (const phase of ['brief', 'brief', 'run']) sys.update(0, s, phase); sys.control({ flare: true }); sys.reset(resolveStart(m.start, ENDS)); sys.update(0, s, 'brief'); if (seen.some(Boolean)) failed.push(`${id}: ${seen.find(Boolean)}`); } catch (e) { failed.push(`${id}: ${e.message}`); }
       }

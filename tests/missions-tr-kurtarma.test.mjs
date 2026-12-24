@@ -1,6 +1,6 @@
 // The rescue missions of the Türkiye map (src/missions/tr/rescue.js, src/missions/systems/rescue/), flown from "Başla" to the
 // result card with the real helicopter model over the shipped ground: a good pilot, and beginners with late hands on a keyboard.
-// Run: node tests/missions-tr-kurtarma.test.mjs [id]
+// Run: node tests/missions-tr-kurtarma.test.mjs [id | kisa]   (kisa: everything but the flights)
 import { trWorld, flyMission, missing, brief } from './tr-mission-flight.mjs';
 import { heliPilot } from './tr-heli-pilot.mjs';
 import { buildMission, missionById } from '../src/missions/tr/catalog.js';
@@ -13,7 +13,7 @@ import { soundsOf } from '../src/missions/systems/sound/catalogue.js';
 import * as THREE from 'three';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
-const only = process.argv[2];
+const quick = process.argv[2] === 'kisa', only = quick ? undefined : process.argv[2];
 let bad = 0, ran = 0;
 const check = (name, ok, detail = '') => { ran++; if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  [${detail}]` : ''}`); };
 const DT = 1 / 60, IDS = ['tr-orman-yangini', 'tr-ege-arama', 'tr-erciyes-dagci', 'tr-kar-koyu', 'tr-pilot-kurtarma'];
@@ -89,6 +89,31 @@ if (!only) for (const id of ['tr-ege-arama', 'tr-pilot-kurtarma']) {
   check(`${id}: he is found by the smoke, not by flying straight on`, go(false) === 'active' && /duman/.test(said) && go(true) === 'done', `straight on: ${go(false)}, and the crew says "${said}"; to the smoke: ${go(true)}`);
 }
 
+// ---- the words on the ground: far away with the thousands' dot, and a stretcher is lifted in, it does not climb in
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission('tr-pilot-kurtarma').objectives.find((o) => o.type === 'board'), o = new objectives.board(d, { sys: { rescue: { take() {} } } }), words = new Set();
+  o.start(); o.onLanding({ stars: 3, points: 90, fpm: 100 }, { x: d.x + 4650, z: d.z }); const far = o.message; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, { x: d.x + 20, z: d.z });
+  for (let k = 0; k < 1500 && o.status === 'active'; k++) { o.update({ x: d.x + 20, z: d.z, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }); words.add(o.progress); }
+  check('far away he hears it with the thousands\' dot, and the stretcher is lifted in', far.startsWith('4.650\u00a0m uzağa indin') && words.has('Sedye içeri alınıyor') && !words.has('Biniyor') && o.status === 'done', `${far}; ${[...words].join(' › ')}`);
+}
+
+// ---- down beside him with the blades over him: the strip says so until one has gone and come down on the mark, which is far enough from him on every heading
+if (!only) for (const id of ['tr-pilot-kurtarma']) for (const day of [null, '20261225', '20261226', '20261227']) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { underRotor } = await import('../src/missions/systems/rescue/way.js'), d = buildMission(id, day).objectives.find((o) => o.type === 'board');
+  let bad = 0; for (let h = 0; h < 360; h += 5) if (underRotor(d.man.x, d.man.z, d.x, d.z, h)) bad++;
+  const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { x: d.man.x + 8, z: d.man.z, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, card = { stars: 3, points: 90, fpm: 100, label: 'İyi' }, said = [];
+  const run = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) o.update(s); said.push(o.progress); };
+  o.start(); o.onLanding(card, s); run(20); s.onGround = false; s.y += 10; run(3); s.x = d.x; s.z = d.z; s.y -= 10; s.onGround = true; o.onLanding(card, s); run(1); run(150);
+  check(`${id} ${day || ''}: too near him one is told so until one has moved, and the mark is far enough`, !bad && said[0] === 'Çok yakın: kalk' && said[1] === 'Biraz açığa in' && !/yakın|açığa/.test(said[2]) && o.status === 'done', `${said.join(' › ')}; ${Math.hypot(d.x - d.man.x, d.z - d.man.z).toFixed(0)} m from him, under the blades on ${bad} of 72 headings`);
+}
+
+// ---- the height beside the ring says what the cable does
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { hoverReadout } = await import('../src/missions/objectives.js'), d = buildMission('tr-ege-arama').objectives[1], o = new objectives.hoist(d, { sys: { rescue: { wind: { x: 0, z: 0, speed: 0 }, take() {} } } });
+  const at = (y, hdg = 0, x = d.x - 1.75, z = d.z) => { o.start(); o.update({ x, z, y, gs: 0, onGround: false, hdg, dt: 0.1 }); const r = hoverReadout(o.def, { x, z, y, gs: 0, onGround: false, hdg }); return `${r.ok ? 'ok' : r.text.slice(0, 7)}/${o.winch.state}`; };
+  const got = [at(13), at(20.6), at(23), at(13, 90, d.x, d.z - 1.75), at(13, 0, d.x + 13)]; check('green is the height at which the cable goes down, and the arm is what counts', got.join() === 'ok/down,ok/down,▼ alçal/idle,ok/down,13 m (8/idle', got.join(', '));
+}
+
 // ---- the nose into the wind, and nobody is flown off on the cable
 if (!only) {
   const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), m = buildMission('tr-ege-arama'), d = m.objectives[1], said = [], R = { wind: { x: Math.sin(120 * Math.PI / 180) * 4, z: -Math.cos(120 * Math.PI / 180) * 4, speed: 4 }, take() {} };      // (from 300°)
@@ -133,7 +158,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
     return bad;
   };
   const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)]), ['mosque', V.mosqueGeometry()], ['pole', V.poleGeometry()], ['pole and mosque in one mesh', V.oneMesh([[V.poleGeometry(), [{ x: 3, y: 2, z: 5, a: 0.7 }]], [V.mosqueGeometry(), [{ x: 30, y: 4, z: -5, a: 2.1, t: 0.9 }]]], null).mesh.geometry], ['ambulance', (await import('../src/missions/systems/rescue/ambulance.js')).ambulanceGeometry()]];
-  const bad = all.filter(([, g]) => inside(g)).map(([n, g]) => `${n}: ${inside(g)}`);
+  const bad = all.filter(([, g]) => inside(g) || !g.attributes.position.array.every(Number.isFinite)).map(([n, g]) => `${n}: ${inside(g)}`);
   { const { createPerson } = await import('../src/missions/systems/rescue/people.js'), p = createPerson('medic', null), top = (low) => { p.pose('carry', 1, 1, low); return p.bones[2].getWorldPosition(new THREE.Vector3()); }, a = top(0), b = top(1); check('under the blades they bend forward', a.y - b.y > 0.08 && a.z - b.z > 0.15, `${(a.y - b.y).toFixed(2)} m lower, ${(a.z - b.z).toFixed(2)} m forward`); }
   check('nothing we built is inside out', !bad.length, bad.join(', ') || `${all.length} shapes`);
 }
@@ -142,7 +167,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
 /** The view of a flight in progress (people and their things), driven beside it. → watch(f, rt, t) and what it saw */
 async function pictures() {
   const { createPeopleView } = await import('../src/missions/systems/rescue/people-view.js'), { materials } = await import('../src/missions/systems/rescue/props.js');
-  const seen = { work: 9e9, sling: 9e9, load: 9e9, tail: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
+  const seen = { rope: [], work: 9e9, sling: 9e9, load: 9e9, tail: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
   scene.add(rig);
   let v = null, prev = 0; const cam = { position: new THREE.Vector3() };
   const watch = (f, rt, t) => {
@@ -154,7 +179,7 @@ async function pictures() {
     if (t - prev < 0.2) return; prev = t; scene.updateMatrixWorld();
     scene.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements.reduce((x, y) => x + y, 0))) seen.lost++; });
     const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
-    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) seen.work = Math.min(seen.work, Math.hypot(a.x - cur.def.x, a.z - cur.def.z));
+    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) { const S = rt.mission.rescue.scene; seen.work = Math.min(seen.work, Math.hypot(a.x - S.x, a.z - S.z)); const k = cur.winch.t / cur.def.work, C = scene.getObjectByName('rescue_climber'); if (C && C.visible && k > 0.4 && k < 0.54) { a.set(0, 1, 0).applyQuaternion(C.getWorldQuaternion(new THREE.Quaternion())); const T = scene.getObjectByName('stretcher_empty'); b.set(0, 0, -1).applyQuaternion(T.getWorldQuaternion(new THREE.Quaternion())); seen.lies = Math.min(seen.lies ?? 9, a.dot(b)); } if (cur.winch.t > 1) { at('rescue_winchman', a); b.set(HOIST.x, HOIST.y, HOIST.z).applyQuaternion(q).add(p); seen.rope.push(Math.atan2(Math.hypot(a.x - b.x, a.z - b.z), b.y - a.y) * 180 / Math.PI); } }
     if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'stretcher', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
     if (cur && cur.come && cur.come.state === 'load' && at('stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
     if (s.agl < 8) { b.set(0.36, 0, 9.71).applyQuaternion(q).add(p); for (const n of ['stretcher', 'stretcher_empty', 'rescue_bearer']) if (at(n, a)) seen.tail = Math.min(seen.tail, Math.hypot(a.x - b.x, a.z - b.z)); }
@@ -216,7 +241,7 @@ const NOISE = {
 
 // ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
 for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-arama', 'one aboard']]) {
-  if (only && only !== id) continue;
+  if (quick || only && only !== id) continue;
   let start = 0, before = 0;
   const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
     const R = rt.systems.rescue; if (!start) start = f.mass;
@@ -229,7 +254,7 @@ for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-ara
 
 // ---- the flights
 for (const id of IDS) {
-  if (only && only !== id) continue;
+  if (quick || only && only !== id) continue;
   const m = buildMission(id);
   const pic = id === 'tr-orman-yangini' ? null : await pictures();
   const ear = ears(), hands = heliPilot(world, { self: id === 'tr-orman-yangini' });
@@ -240,6 +265,8 @@ for (const id of IDS) {
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
     check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3 && S.tail > 8), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin, never nearer than ${S.tail.toFixed(1)} m to the tail rotor`);
+    if (id === 'tr-erciyes-dagci') check('before he is covered he lies on his back on the stretcher, his head at its head', S.lies > 0.98, `${S.lies}`);
+    if (hoist) { const q = S.rope.sort((x, y) => x - y), mid = q[q.length >> 1], top = q[Math.floor(q.length * 0.9)]; check(`${id}: the cable hangs straight down to the man at work`, mid < 5 && top < 8, `${mid.toFixed(1)} degrees, one time in ten more than ${top.toFixed(1)}`); }
     check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
   }
   const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');
@@ -251,9 +278,17 @@ for (const id of IDS) {
     if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
   }
   check(`${id}: beginners succeed two times out of three`, won >= n * 2 / 3, `${won} of ${n} in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.slice(0, 9).join(', ')}` : ''}`);
+  if (id === 'tr-pilot-kurtarma') {      // from wherever he comes, the crew brings him over the mark, never down beside the man with the blades over him
+    const def = missionById(id), build = def.build; let near = 0, off = 0, fine = 0;
+    for (const a of [0, 60, 120, 180, 240, 300]) {
+      def.build = (p) => { const x = build(p), pad = x.objectives.find((o) => o.type === 'board'), h = a * Math.PI / 180; x.objectives = [pad]; x.start = { ...x.start, x: pad.x - Math.sin(h) * 700, z: pad.z + Math.cos(h) * 700, alt: pad.y + 90, hdg: a, kt: 60 }; return x; };
+      const r = await flyMission(id, { world, pilot: heliPilot(world), assist: true, secs: 200, watch(f, rt) { const o = rt.objective; if (o && o.close) near++; if (o && f.onGround) off = Math.max(off, Math.hypot(f.position.x - o.def.x, f.position.z - o.def.z)); } }); fine += r.result && r.result.ok ? 1 : 0;
+    }
+    def.build = build; check(`${id}: from six directions he comes down on the mark`, fine === 6 && !near && off < 9, `${fine} of 6, at most ${off.toFixed(1)} m from it`);
+  }
 }
 // ---- the fire by night: on two days of five, one drop on a smaller fire
-if (!only || only === 'tr-orman-yangini') {
+if (!quick && (!only || only === 'tr-orman-yangini')) {
   const id = 'tr-orman-yangini', nights = Array.from({ length: 60 }, (_, i) => day(i)).filter((d) => buildMission(id, d).night), m = buildMission(id, nights[0]);
   check('the fire comes by night on two days of five, never on the plain card', nights.length > 14 && nights.length < 34 && !buildMission(id).night && !m.sun && m.objectives.length === 1 && /Tek atışta/.test(m.goal) && !/\{/.test(m.brief + m.goal + buildMission(id).brief + buildMission(id).goal), `${nights.length} of 60`);
   const good = await flyMission(id, { world, day: nights[0], pilot: heliPilot(world, { self: true }), assist: true, secs: 500 }), bare = await flyMission(id, { world, day: nights[1], pilot: heliPilot(world, { self: true }), assist: false, secs: 500 });

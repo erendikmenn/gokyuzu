@@ -87,6 +87,25 @@ else {
   check('a clean flight has no faults', !faults(R) && line(R).startsWith('PASS'));
   check('an error in the console is a fault', line({ ...R, errors: ['[pageerror] x'] }).startsWith('FAULT'));
   check('something over the picture is a fault', /gkl over the picture 0–9 s, blurs it/.test(line({ ...R, over: { 'div.gkl': { from: 0, to: 9, blur: true } } })));
+  const two = { 'toast × cue': { from: 3, to: 15, n: 5, px: 1815, real: 1.6 } }, fast = line({ ...R, rate: 2, clash: two }), slow = line({ ...R, rate: 1, clash: two });
+  check('text over text: on a hurried clock the line says so, and how long it really was', /hurried clock.*3–15 s, really 1\.6 s/.test(fast) && !/hurried/.test(slow), fast.slice(-140));
+}
+
+// hands off: the page's pilot looks on, and no key, stick or button is touched (page.js as the browser gets it, with a small game around it)
+{
+  const { pilotScript } = await import('../tools/missions/fly.mjs'), { runInNewContext } = await import('node:vm');
+  const flown = (skill) => {
+    let touched = 0, frames = [], t = 0; const none = () => null, target = { dispatchEvent: () => { touched++; } };
+    const view = { position: { x: 0, y: 900, z: 0 }, velocity: { x: 0, y: 0, z: -120 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, ias: 120, throttle: 0.5 };
+    const rt = { phase: 'run', objective: { def: { type: 'climb', alt: 3000 } }, update() {}, ui: {}, debug: () => ({ t }) }; rt.objectives = [rt.objective];
+    const page = { ...target, console, innerWidth: 1280, innerHeight: 720, performance: { now: () => t * 1000 }, requestAnimationFrame: (f) => frames.push(f), setInterval: none, clearInterval: none, addEventListener: none, navigator: {}, NodeFilter: { SHOW_TEXT: 4 }, document: { querySelector: none, querySelectorAll: () => [], body: { children: [] }, createRange: none, createTreeWalker: () => ({ nextNode: none }) },
+      KeyboardEvent: class { constructor(type, o) { Object.assign(this, { type }, o); } }, __game: { def: { spec: { category: 'fighter' } }, input: { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0.5 } }, view, mission: rt, world: { ground: () => 0, getGroundHeight: () => 0 } } };
+    page.window = page; runInNewContext(pilotScript({ dt: 0 }), page); page.__fly.start({ skill, hands: 'keys', seed: 1, ends: [] });
+    for (let i = 0; i < 240; i++) { t += 1 / 60; for (const f of frames.splice(0)) f(t * 1000); }
+    return { touched, samples: page.__fly.samples.length };
+  };
+  let a, b, why = ''; try { a = flown('clumsy'); b = flown('idle'); } catch (e) { why = e.stack.split('\n').slice(0, 3).join(' '); }
+  check('hands off: the flight is watched and nothing is touched', a?.touched > 0 && b.touched === 0 && b.samples > 5, why || `with hands ${a.touched} keys, hands off ${b.touched}, ${b.samples} samples`);
 }
 
 // the browser tool gets as far as its scenes (fly.mjs and scenes.mjs import each other: once they waited for each other, and every scene ended without a word)
