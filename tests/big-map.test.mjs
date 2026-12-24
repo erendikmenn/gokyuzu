@@ -92,6 +92,19 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   say('"Rotayı temizle"', g.press('Rotayı temizle') && !route.waypoints.length && /Rota yok/.test(g.root.textContent)); g.key('Escape'); say('Esc closes', !map.isOpen && !shared.mapOpen);
   check('the map: points, legs, wheel, fingers, a point\'s card, the keys', !no.length, no.join(' · '));
 }
+{ // the altitude a route has before anybody sets one: over the ground, not over the sea (Erzurum's runway is at 1,756 m); chosen again for a new route, unless the player set it
+  const no = [], say = (what, ok) => { if (!ok) no.push(what); };
+  for (const [ac, sea, high, low] of [['a320neo', 3000, 9000, 5000], ['uh60', 1000, 7000, 4000]]) {
+    const g = open(ac, MAPS[0]), { map, route, spec } = g; map.lookAt(2000, -9000, 0.05); g.frame(); let k = 0;
+    const from = (altitude, agl, onGround) => { map.setFlight({ altitude, agl, onGround, spec, position: g.f.position, velocity: g.f.velocity }, { id: ac, spec }); const at = [200 + 90 * (k++ % 6), 200], n = route.waypoints.length; clock += 2000; g.fire('pointerdown', ...at); g.fire('pointerup', ...at); say(`${ac}: a point more`, route.waypoints.length === n + 1); return Math.round(route.defaultAlt / FT); };
+    const is = (what, got, want) => say(`${ac} ${what}: ${got} ft, not ${want}`, got === want);
+    is('on a runway by the sea', from(6, 2, true), sea); is('a second point keeps it', from(1758, 2, true), sea); route.clear();
+    is("on Erzurum's, the route cleared", from(1758, 2, true), high); route.clear();
+    is('low over high ground', from(1060, 60, false), low); route.clear(); is('high in the air: as high as now', from(3048, 2500, false), 10000); route.clear();
+    route.setDefaultAlt(2000 * FT); is("the player's own stays", from(1758, 2, true), 2000);
+  }
+  check('the altitude of a new route counts from the ground', !no.length, no.join(' · '));
+}
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); }; let n = 0, closed = 0;
   for (const M of MAPS) for (const ac of ['a320neo', 'f16', 'uh60']) for (const e of M.ends) {
