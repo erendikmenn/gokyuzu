@@ -74,8 +74,8 @@ export function createPerson(name, material) {
   let phase = seed;
   return {
     at: mesh, bones,
-    /** t: a clock that runs on; k: how hard (0..1) */
-    pose(what, t, k = 1) {
+    /** t: a clock that runs on; k: how hard (0..1); low: how far he bends under the blades (0..1: 25 degrees) */
+    pose(what, t, k = 1, low = 0) {
       const s = Math.sin(t * 1.6 + seed), h = bones[0]; h.position.set(0, hips, 0); h.rotation.set(0, 0, 0);
       R(1, -0.02, 0, 0); R(2, 0.02 * s, 0.05 * s, 0); R(3, 0.05, 0, -0.07); R(4, 0.24); R(5, 0.05, 0, 0.07); R(6, 0.24); R(7, 0, 0, 0.03); R(8, -0.03); R(9, 0, 0, -0.03); R(10, -0.03);
       const swing = Math.sin(t * 7.2);
@@ -85,9 +85,9 @@ export function createPerson(name, material) {
         case 'walk': case 'carry': case 'run': {
           const run = what === 'run', A = run ? 0.82 : 0.42; phase = t;
           const c = Math.sin(phase), d = Math.cos(phase), lift = (q) => (run ? 0.35 + 1.15 * Math.max(0, q) : 0.12 + 0.75 * Math.max(0, q));
-          h.position.y = hips - 0.015 + (run ? 0.045 : 0.02) * Math.abs(d); h.rotation.set(0, 0.10 * c, 0); R(1, run ? -0.26 : -0.07, -0.16 * c);
+          h.position.y = hips - 0.015 + (run ? 0.045 : 0.02) * Math.abs(d); h.rotation.set(0, 0.10 * c, 0); R(1, (run ? -0.26 : -0.07) - 0.40 * low, -0.16 * c); R(2, 0.02 * s + 0.24 * low, 0.05 * s); h.position.y -= 0.05 * low; h.rotation.x = -0.06 * low;
           R(7, A * c + (run ? 0.18 : 0), 0, 0.02); R(8, -lift(d)); R(9, -A * c + (run ? 0.18 : 0), 0, -0.02); R(10, -lift(-d));
-          if (what === 'carry') { R(3, 0.12 * k, 0, 0.05); R(4, 0.12); R(5, 0.12 * k, 0, -0.05); R(6, 0.12); } else { R(3, -A * 0.9 * c, 0, -0.03); R(4, run ? 1.45 : 0.3); R(5, A * 0.9 * c, 0, 0.03); R(6, run ? 1.45 : 0.3); }
+          if (what === 'carry') { R(3, 0.12 * k + 0.44 * low, 0, 0.05); R(4, 0.12); R(5, 0.12 * k + 0.44 * low, 0, -0.05); R(6, 0.12); } else { R(3, -A * 0.9 * c, 0, -0.03); R(4, run ? 1.45 : 0.3); R(5, A * 0.9 * c, 0, 0.03); R(6, run ? 1.45 : 0.3); }
           break;
         }
         case 'sling': R(1, 0.10 + 0.04 * s); R(2, -0.12); R(3, 0.75, 0, 0.12); R(4, 1.35, 0, -0.35); R(5, 0.75, 0, -0.12); R(6, 1.35, 0, 0.35); R(7, 0.42 + 0.06 * s, 0, 0.05); R(8, -0.62); R(9, 0.30 - 0.06 * s, 0, -0.05); R(10, -0.5); break;

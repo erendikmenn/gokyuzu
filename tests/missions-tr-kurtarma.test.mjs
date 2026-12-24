@@ -134,6 +134,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
   };
   const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)])];
   const bad = all.filter(([, g]) => inside(g)).map(([n, g]) => `${n}: ${inside(g)}`);
+  { const { createPerson } = await import('../src/missions/systems/rescue/people.js'), p = createPerson('medic', null), top = (low) => { p.pose('carry', 1, 1, low); return p.bones[2].getWorldPosition(new THREE.Vector3()); }, a = top(0), b = top(1); check('under the blades they bend forward', a.y - b.y > 0.08 && a.z - b.z > 0.15, `${(a.y - b.y).toFixed(2)} m lower, ${(a.z - b.z).toFixed(2)} m forward`); }
   check('nothing we built is inside out', !bad.length, bad.join(', ') || `${all.length} shapes`);
 }
 

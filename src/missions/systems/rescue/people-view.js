@@ -205,8 +205,9 @@ export function createPeopleView(o, mats) {
       if (load > 0.02) { const out = i ? 1 : -1; x = team.x + fx * (i ? -1.28 + 0.9 * load : 1.28 - 0.4 * load) + c * out * 0.75 * smooth(0, 0.25, load); z = team.z + fz * (i ? -1.28 + 0.9 * load : 1.28 - 0.4 * load) - sn * out * 0.75 * smooth(0, 0.25, load); }
       if (st === 'in') { if (i) { p.at.visible = false; continue; } team.back = Math.min(26, team.back + dt * 2.6); const ox = team.x - hx, oz = team.z - hz, e = Math.hypot(ox, oz) || 1; x = team.x + ox / e * team.back; z = team.z + oz / e * team.back; a = team.back < 26 ? face(ox, oz) : face(-ox, -oz); }
       p.at.rotation.y = p.at.visible ? turn(p.at.rotation.y, a, Math.min(1, dt * 7)) : a; p.at.visible = true; p.at.position.set(x, ground(x, z), z);
-      if (st === 'in') p.pose(team.back < 26 ? 'walk' : 'hail', team.back < 26 ? p.stride(team.back) : t);
-      else if (team.moving) p.pose('carry', p.stride(team.gone), i ? 1 : -1); else p.pose(rest ? 'work' : 'carry', rest ? t + i * 2 : 0, i ? 1 : -1);
+      const low = smooth(20, 15, Math.hypot(x - hx, z - hz));                                  // (the blades turn over them)
+      if (st === 'in') p.pose(team.back < 26 ? 'walk' : 'hail', team.back < 26 ? p.stride(team.back) : t, 1, low);
+      else if (team.moving) p.pose('carry', p.stride(team.gone), i ? 1 : -1, low); else p.pose(rest ? 'work' : 'carry', rest ? t + i * 2 : 0, i ? 1 : -1, low);
     }
     for (let i = 0; i < folk.length; i++) { const p = folk[i], a = 0.5 + i * 0.35, x = home.x * 1.12 + Math.cos(a) * 5 + i * 1.7, z = home.z * 1.12 + Math.sin(a) * 4, d = Math.hypot(hx - x, hz - z); p.at.position.set(x, ground(x, z), z); p.at.rotation.y = face(hx - x, hz - z); p.pose(d < 45 && wash > 0.3 ? 'crouch' : st === 'in' || (d > 60 && i === 0) ? 'hail' : 'stand', t + i); }
   }
