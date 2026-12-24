@@ -29,8 +29,23 @@ for (const id of (process.argv[2] || 'f4,nf5,f22,kaan').split(',')) {
     for (let i = 0; i < 240 * 60 && !td && !f.crashed; i++) { f.step(1 / 60, inp, WORLD); if (f.agl > 20) slow = Math.min(slow, f.ias); }
     const saw = `${key} (${kind}): ${td ? `down at ${td.x.toFixed(0)} m beside, ${(-td.z).toFixed(0)} m along, ${td.fpm.toFixed(0)} ft/min` : `in the air at ${f.agl.toFixed(0)} m`}, slowest ${(slow / KT).toFixed(0)} kt${f.crashed ? `, ${f.crashReason}` : ''}`;
     assert.ok(!f.crashed && slow > f.vSpeeds.vs1g, saw);
-    if (lands) { assert.ok(td && Math.abs(td.x) < 25 && td.z < 60 && td.z > -1500, saw); landings++; } else { assert.ok(!td && f.autopilot.on && f.agl > 250, saw); rounds++; }
+    if (lands) { assert.ok(td && Math.abs(td.x) < 25 && td.z < 60 && td.z > -1500, saw); landings++; } else { assert.ok(!td && f.autopilot.on && f.agl > (d > 5000 ? 800 : 250), saw); rounds++; }
     const end = [f.position.x, f.position.y, f.position.z, f.heading, f.ias, f.fuel]; if (kind === 'js') twice[key] = end; else assert.deepEqual(end, twice[key], `${key}: the WASM core flies something else`);
+  }
+}
+// With all its engines the bank is the one of before (held up at 8 km in a wider turn the KAAN and the F-35 slowed until the autopilot let go), and a climb
+// asked for at a slow speed keeps the nose under 24° (at 30° it lets go: every fighter but the F-4 did).
+const HIGH = { ...WORLD, runways: { airports: [] }, getGroundHeight: () => 0, isOnRunway: () => false }; let slow = 0;
+for (const [id, altitude, over, heading, up] of [['f35', 8000, 1.4, 170, 0], ['kaan', 10000, 1.4, 170, 0], ['f22', 500, 1.4, 0, 4000], ['f35', 500, 1.4, 0, 4000]]) {
+  if (process.argv[2] && !process.argv[2].split(',').includes(id)) continue;
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default;
+  for (const [kind, make] of MODELS) {
+    const f = make(spec), clean = { flapIndex: 0, gearDown: false, approach: false }, inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, name = `${id}, ${altitude} m, ${over} times the stall speed, ${heading ? `${heading}° round` : `${up} m up`}`; let speed = 120, off = null, nose = 0, low = altitude;
+    for (let k = 0; k < 5; k++) { f.reset({ x: 0, z: 0, heading: 0, altitude, speed }, HIGH, clean); inp.throttle = f.throttle; f.step(0, inp, HIGH); if (k < 4) speed *= over * f.vSpeeds.vs1g / f.ias; }
+    f.command('autopilot'); f.autopilot.altitude = altitude + up; f.autopilot.heading = heading; f.on('autopilot', (e) => { if (!e.on) off = `${e.reason} at ${f.altitude.toFixed(0)} m`; });
+    for (let i = 0; i < 240 * 60 && !f.crashed && !off; i++) { f.step(1 / 60, inp, HIGH); nose = Math.max(nose, f.pitch); low = Math.min(low, f.altitude); }
+    const end = [f.position.x, f.position.y, f.position.z, f.heading, f.ias, f.fuel]; if (kind === 'js') twice[name] = end; else assert.deepEqual(end, twice[name], `${name}: the WASM core flies something else`);
+    assert.ok(!f.crashed && !off, `${name} (${kind}): the autopilot let go (${off || f.crashReason})`); assert.ok(up ? nose < 29 : low > altitude - 1500, `${name} (${kind}): nose ${nose.toFixed(0)}°, down to ${low.toFixed(0)} m`); slow++;
   }
 }
 // wherever one engine's dry power does not hold the selected speed the live one's afterburner comes in little by little: given all at once below a speed it
@@ -47,4 +62,4 @@ for (const id of (process.argv[2] || 'f4,nf5,f22,kaan').split(',')) {
     if (over === 10) { lit = 0; f.failures.inject('engineAll'); for (let i = 0; i < 20 * 60 && !f.crashed; i++) f.step(1 / 60, inp, AIR); assert.equal(lit, 0, `${id} (${kind}): the afterburner of no engine`); }
   }
 }
-console.log(`PASS on one engine the twin fighters' autopilot lands from the side and from below (${landings} times) and holds its height after a missed approach (${rounds}); the afterburner does not flicker where it holds the speed (${held})${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
+console.log(`PASS on one engine the twin fighters' autopilot lands from the side and from below (${landings} times) and holds its height after a missed approach (${rounds}); with all engines it keeps a slow turn and a slow climb (${slow}); the afterburner does not flicker where it holds the speed (${held})${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);

@@ -555,10 +555,11 @@ export function createAutopilot(m) {
     }
 
     // ---- lateral: heading → bank → roll rate
-    // (a fighter below its approach speed turns wider: in a 45° bank it sinks, pulls into the angle-of-attack limit and the autopilot lets go.
-    // Near the ground no steeper than its wing holds up without sinking at all: the F-4 on one engine turned into the ground)
+    // (a fighter that has lost an engine turns wider below its approach speed: in a 45° bank it sinks, pulls into the angle-of-attack limit and the
+    // autopilot lets go. Near the ground no steeper than its wing holds up without sinking at all: the F-4 turned into the ground. With its engines
+    // it may sink in the turn and gain the speed: held up at 8 km the KAAN and the F-35 slowed until the autopilot let go)
     let bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
-    if (fighter) {
+    if (fighter && m.fx.thrustYawComp) {
       const qS = m.ias / (m.vSpeeds.vs1g || 1), qA = m.ias / (m.vSpeeds.vapp || 1), nHold = 0.85 * qS * qS, nTurn = Math.max(nHold, 1.6 * qA * qA);
       bankMax = Math.min(bankMax, Math.acos(1 / clamp(nTurn + (nHold - nTurn) * clamp((420 - m.agl) / 150, 0, 1), 1.06, 2)));
     }
@@ -594,7 +595,7 @@ export function createAutopilot(m) {
       if (vsCmd > 0 && sLow - m.ias > 3) vsCmd = Math.max(0, vsCmd - (sLow - m.ias - 3) * 1.2);
       // (a fighter climbs with the speed it has to spare: asked for 50 m/s at the approach speed, most go-arounds ended at the stall and the autopilot let go)
       if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, Math.max(0, (m.ias - (m.vSpeeds.vls || 0) + 1) * 4));
-      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, 24 * DEG - ad.alpha)));   // (the nose under 24°: at 30° the autopilot lets go)
+      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, 24 * DEG - ad.alpha)));   // (the nose under 24°, on all its engines too: at 30° the autopilot lets go)
       if (vsCmd < 0) vsCmd = -descentRate(-vsCmd, st.v - sHigh);
       // A high waypoint can ask for the full climb in one tick, before
       // the aircraft has built up speed. Bound the upward share of motion

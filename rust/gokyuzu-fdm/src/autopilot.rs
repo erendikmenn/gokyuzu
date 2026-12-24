@@ -614,9 +614,9 @@ impl FixedWing {
             self.autopilot.speed = clamp_fixed_wing(self, request);
         }
 
-        // (a fighter below its approach speed, and near the ground: see fixedwing-autopilot.js)
+        // (a fighter that has lost an engine, below its approach speed and near the ground: see fixedwing-autopilot.js)
         let mut bank_max = p.bank_max * DEG;
-        if fighter {
+        if fighter && self.fx.thrust_yaw_comp {
             let q_s = self.ias / crate::js::or(self.v_speeds.vs1g, 1.0);
             let q_a = self.ias / crate::js::or(self.v_speeds.vapp, 1.0);
             let n_hold = 0.85 * q_s * q_s;
