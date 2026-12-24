@@ -4,7 +4,7 @@
 //
 //   node tools/missions/rig.mjs                       every mission, both pilots
 //   node tools/missions/rig.mjs [id] --many 12         twelve attempts each, on other days (the daily variations) and with other luck: how often it works
-//   --assist auto|0|1       the assisted flight: as the game sets it for a new player (auto), never, always
+//   --assist auto|0|1       the assisted flight: on unless the mission is flown by hand (auto), never (as for a new player), always
 //   node tools/missions/rig.mjs tr-1915-kopru [--skill good|clumsy] [--hands pad|keys|none] [--seed 1] [--day 20270318] [--trace 2] [--params '{"south":true}']
 import { createPilot } from './pilot.js';
 import { createHands } from './hands.js';
@@ -32,7 +32,7 @@ export async function flyNode(id, { skill = 'good', hands = skill === 'good' ? '
       head = createPilot({ skill, seed, spec, category: spec.category }); addSystems(head); more?.(head);
       hand = hands === 'none' ? null : createHands(hands, { target, state: () => input.state, detent: () => spec.abDetent ?? null, category: spec.category });
       if (hand && hands === 'keys') hand = createHands('keys', { target, state: () => input.state, detent: () => spec.abDetent ?? null, category: spec.category, Key: (type, code) => new Key(type, code) });
-      if (assist === 'auto' && assistWanted({}, rt.mission)) f.setAssist?.(true);   // (as the game does it: on unless the mission is flown by hand)
+      if (assist === 'auto' && assistWanted({ assist: true }, rt.mission)) f.setAssist?.(true);   // (as for a player who switched it on: on unless the mission is flown by hand)
       look = createLook({ world, ends: ENDS, spec, lever: () => input.state.throttle });
     }
     const w = look(f, rt, dt), want = head.step(w, dt);

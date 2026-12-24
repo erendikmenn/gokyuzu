@@ -26,7 +26,7 @@ if (!missing) {
     for (const [end, source] of Object.entries(STUBS)) if (url.endsWith(end)) return { format: 'module', source, shortCircuit: true };
     return next(url, context);
   } });
-  const mem = {};
+  const mem = { 'gokyuzu.settings': '{"assist":true,"assistChosen":true}' };   // (a player who switched the assisted flight on: the flights below have it unless they say otherwise)
   globalThis.localStorage ||= { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
   globalThis.location ||= { search: '?mbrief=0&telemetry=0', pathname: '/', hostname: 'localhost', origin: 'http://localhost', href: 'http://localhost/' };
   globalThis.addEventListener ||= () => {};
@@ -112,7 +112,7 @@ export async function flyMission(id, { world, day = null, params = null, pilot, 
     resetFlight() { rt.resetFlight(); }, goToMenu() {}, leave() {}, snapshot() {} });
   rt.update(0);   // (the game draws frames behind its loading screen before the first reset: no system may need one)
   rt.resetFlight();
-  if (f.setAssist && (assist ?? assistWanted(null, plan.mission))) f.setAssist(true);
+  if (f.setAssist && (assist ?? assistWanted({ assist: true }, plan.mission))) f.setAssist(true);
   rt.begin();
   const inp = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: f.throttle, viewX: 0, viewY: 0 }, DT = 1 / 60;
   f.step(0, inp, world);

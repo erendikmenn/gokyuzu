@@ -8,7 +8,8 @@ const node = () => new Proxy(function () {}, {
     : k === 'children' ? [node(), node(), node(), node()] : k === 'textContent' ? '' : k === 'width' ? 0 : k === 'querySelectorAll' ? () => [] : (t[k] = node())),
   set: (t, k, v) => { t[k] = v; return true; }, apply: () => node(),
 });
-const kept = {};
+const chosen = (assist) => JSON.stringify({ assist, assistChosen: assist });      // ("Destekli uçuş" as its switch stores it)
+const kept = { 'gokyuzu.settings': chosen(true) };
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); }, removeItem: (k) => { delete kept[k]; } };
 globalThis.document = { createElement: node, head: node(), documentElement: node(), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
@@ -25,7 +26,7 @@ const bounds = read('data/ist/region.json').local;
 
 /** An F-16 (or `id`) in the air over İstanbul. lever: where the player left it; assist: "Destekli uçuş" on. */
 export async function game({ id = 'f16', ias = 350, altitude = 3000, fuel = 0.8, lever = null, assist = false, ffc = null } = {}) {
-  kept['gokyuzu.settings'] = JSON.stringify({ assist });
+  kept['gokyuzu.settings'] = chosen(assist);
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, model = createFixedWingModel(spec, {}), said = [], keys = {};
   const world = { runways, bounds, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null,
     layers: [{ query: { kind: 'colliders' }, colliders: { items: [], addCircle(x, z, r, base, top, name) { this.items.push({ x, z, r, base, top, name }); } } }] };

@@ -7,7 +7,7 @@
 // The quality is applied on its own event, 'gokyuzu:quality' (detail = the preset's id), sent when the player picks one, the same one again
 // too: the page may be running on another (a link, a graphics failure, a full card), which no other setting may end.
 // Old stored objects miss newer keys: loadSettings() fills every missing key (nested ones too) from DEFAULT_SETTINGS, so a
-// stored { volumes: { master: .4 } } keeps its levels and gets muted: false, assist: true, the default alerts, …
+// stored { volumes: { master: .4 } } keeps its levels and gets muted: false, assist: false, the default alerts, …
 import { detectQuality, capQuality, getQualityCap, clearQualityCap, qualityRank, isQuality } from './quality.js';
 
 const KEY = 'gokyuzu.settings';
@@ -22,9 +22,11 @@ export const DEFAULT_SETTINGS = {
     hud: true,              // warning texts on the HUD and the map strip (PULL UP, STALL, OVERSPEED …)
     reduceFlash: false,     // accessibility: warnings and highlights stay steady instead of flashing
   },
-  assist: true,             // "Destekli uçuş": beginner help on take-off, in flight and on landing (the assisted-flight
-                            // module reads it). Once the player turns it off it stays false: nothing but that switch sets
-                            // it back to true (the settings panel's "Varsayılanlara dön" leaves it alone).
+  assist: false,            // "Destekli uçuş": beginner help on take-off, in flight and on landing (the assisted-flight
+                            // module reads it). Off until the player switches it on himself: nothing but that switch sets
+                            // it (the settings panel's "Varsayılanlara dön" leaves it alone). It was on by default until
+                            // 24 December 2026, and the panel used to store every setting at once, so a stored true counts
+                            // only with assistChosen, which that switch writes beside it.
   invertPitch: false,
   hudMode: null,            // owned by the HUD (full/compact/off); null = HUD default
   tutorial: true,           // first-flight tutorial, opening key card and contextual hints (src/ui/tutorial.js)
@@ -82,7 +84,7 @@ export function storedSettings() {
       hud: bool(a.hud, D.alerts.hud),
       reduceFlash: bool(a.reduceFlash, D.alerts.reduceFlash),
     },
-    assist: bool(raw.assist, D.assist),
+    assist: raw.assist === true && raw.assistChosen === true,
   };
 }
 
@@ -107,6 +109,7 @@ function liftCap(quality) {
 /** Persist and broadcast: window event 'gokyuzu:settings' with detail = the full settings object. */
 export function saveSettings(settings) {
   if (settings) liftCap(settings.quality);
+  if (settings && settings.assist === true) settings = { ...settings, assistChosen: true };
   writeRaw(settings);
   broadcast(settings);
   return settings;
@@ -124,6 +127,7 @@ export function patchSettings(patch) {
   if (!isObj(p)) return loadSettings();
   const next = { ...base, ...p };
   for (const k of ['volumes', 'alerts']) if (isObj(p[k])) next[k] = { ...(isObj(base[k]) ? base[k] : {}), ...p[k] };
+  if (p.assist === true) next.assistChosen = true;
   if ('quality' in p) liftCap(p.quality);
   writeRaw(next);
   const full = loadSettings();

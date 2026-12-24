@@ -40,7 +40,7 @@ try {
     const errors = [], route = aircraft !== 'f35';
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((tutorial) => localStorage.setItem('gokyuzu.settings',
-      JSON.stringify({ tutorial, muted: true, radio: 'off', assist: true })), !route);
+      JSON.stringify({ tutorial, muted: true, radio: 'off', assist: true, assistChosen: true })), !route);
     const url = new URL('?map=tr&spawn=TR-AIR-ANK&quality=low&telemetry=0', base);
     url.searchParams.set('aircraft', aircraft);
     if (route) url.searchParams.set('to', 'IZM');
