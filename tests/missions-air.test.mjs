@@ -127,6 +127,20 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   let d = Infinity; fly(air, 80, () => { d = Math.min(d, Math.hypot(p.pos.x - 9000, p.pos.y - 4000, p.pos.z + 9000)); });
   check('a plain object as want: flown to the point', d < 40, `${n1(d)} m`);
 }
+// out of a steep dive, upside down as often as not: whatever it was asked for, and however gently, it is level again above the sea
+{
+  let low = 1e9, worst = '', gmax = 0, n = 0, late = 0;
+  for (const type of ['f16', 'f4']) for (const kt of [300, 420, 540]) for (const down of [45, 65, 80]) for (const turned of [0, 90, 180]) for (const [name, ask] of [
+    ['a heading and a height, at 3 g', (w) => { w.hdg = 120; w.alt = 4200; w.g = 3; }], ['the same, softly', (w) => { w.hdg = 300; w.alt = 1500; w.g = 2; w.hand = 0.5; }],
+    ['a point at sea level', (w, c) => { w.x = c.pos.x + 900; w.y = 50; w.z = c.pos.z; }], ['rocking its wings', (w, c) => { w.hdg = 0; w.alt = 2000; w.g = 3; w.bank = 45 * Math.sin(c.t * 2.2); }]]) {
+    const air = createAir({ groundAt: () => 0 }), c = air.spawn({ id: 'x', type, x: 0, y: 5200, z: 0, hdg: 40, kt }), V = kt * KT, d = down * Math.PI / 180, a = turned * Math.PI / 180;
+    c.va.set(V * Math.cos(d), -V * Math.sin(d), 0); c.up.set(Math.sin(d) * Math.cos(a), Math.cos(d) * Math.cos(a), Math.sin(a)); c.derive();
+    c.brain = (x) => { const w = x.want; w.x = w.y = w.z = w.at = w.g = null; w.bank = 0; w.hand = 1; w.kt = kt; ask(w, x); };
+    let lo = 1e9, t = 0; for (let k = 0; k < 60 * 60; k++) { air.step(1 / 60); lo = Math.min(lo, c.pos.y); gmax = Math.max(gmax, c.g / c.T.g); if (c.pos.y < 0) break; if (c.va.y < -0.1 * V) t = k / 60; }
+    n++; late = Math.max(late, t); if (lo < low) { low = lo; worst = `${type} ${kt} kt, ${down}° down, ${turned}° over, ${name}`; }
+  }
+  check('out of any dive in time, whatever it was asked for', low > 40 && gmax <= 1.01, `${n} dives, lowest ${Math.round(low)} m: ${worst}; ${(gmax * 100).toFixed(0)}% of its g`);
+}
 {
   const air = createAir({ wind: { x: 12, z: 0 } }), c = air.spawn({ type: 'a320neo', x: 0, y: 3000, z: 0, hdg: 0, kt: 250, brain: level({ hdg: 0, alt: 3000, kt: 250 }) });
   fly(air, 60);
