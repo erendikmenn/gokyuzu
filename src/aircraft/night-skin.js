@@ -118,7 +118,8 @@ function redTip(m, at, view) {
   m.customProgramCacheKey = () => 'night-strips'; m.needsUpdate = true;
 }
 
-/** Formation strips that a model has no panels for: thin plates on its skin, on both sides, one mesh that glows by itself. */
+/** Formation strips that a model has no panels for: thin plates on its skin, on both sides, one mesh that glows by itself. They are made for the
+ *  pilot of the next aircraft: from the own cockpit, two metres away, a quarter of it (it was a hard green line at the edge of the glass). */
 function plates(list, color) {
   const at = [], index = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3();
   for (const [from, to, normal, width = 0.05] of list) for (const k of [1, -1]) {
@@ -126,7 +127,13 @@ function plates(list, color) {
     const i = at.length / 3; for (const [p, d] of [[a, 1], [a, -1], [b, -1], [b, 1]]) at.push(k * (p.x + d * w.x), p.y + d * w.y, p.z + d * w.z); index.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(index);
-  const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'night_strips', color: new THREE.Color(...color), side: THREE.DoubleSide })); o.name = 'night_strips'; return o;
+  const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'night_strips', color: new THREE.Color(...color), side: THREE.DoubleSide })); o.name = 'night_strips';
+  const full = o.material.color.clone(), eye = new THREE.Vector3(), mid = list.flatMap(([from, to]) => [1, -1].map((k) => new THREE.Vector3(k * (from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2)));
+  o.material.onBeforeRender = (renderer, scene, camera) => {
+    let d = Infinity; o.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)); for (const m of mid) d = Math.min(d, eye.distanceTo(m));
+    o.material.color.copy(full).multiplyScalar(0.25 + 0.75 * THREE.MathUtils.smoothstep(d, 3, 5));
+  };
+  return o;
 }
 
 /**

@@ -106,6 +106,12 @@ test('f35: green strips on the fins and above the intakes, on both sides, off wi
   const [a, b] = [0, 1].map((i) => new THREE.Vector3().fromBufferAttribute(p, i)); assert.ok(Math.abs(a.distanceTo(b) - .05) < 1e-6); rig.update(.1, flying(false)); assert.equal(s.visible, false);
 });
 
+test('f35: from its own cockpit the strips above the intakes are a quarter as bright, from the next aircraft all of it', (t) => {
+  const m = model('f35'); if (!m) return t.skip('no model'); const { rig } = m, o = rig.object; rig.nightLamps(); o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true); const { material } = o.getObjectByName('night_strips'), full = material.color.g, cam = new THREE.PerspectiveCamera();
+  const from = (p) => { cam.position.copy(p).applyMatrix4(o.matrixWorld); cam.updateMatrixWorld(true); material.onBeforeRender(null, null, cam); return material.color.g / full; }, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`);
+  near(from(rig.eye.pilot), .25); near(from(new THREE.Vector3(-13, 2.5, -11)), 1); near(from(rig.eye.pilot), .25); near(from(new THREE.Vector3(0, 4, 20)), 1);
+});
+
 test('nf5: the lamp in the wing tip comes up along the fuselage; no other type has that in its program', () => {
   const text = (type) => { const o = new THREE.Group(), names = ['skin', 'wing', 'tail'], mats = names.map((name) => new THREE.MeshStandardMaterial({ name })); for (const m of mats) o.add(new THREE.Mesh(new THREE.BoxGeometry(), m)); nightSkin(o, TYPES[type].NIGHT_SKIN); return mats.filter((m) => /^night/.test(m.customProgramCacheKey())).map((m) => compiled(m).fragmentShader).join('').split('if ( uFlame')[0]; };
   const [{ front, soft }] = nf5.NIGHT_SKIN.lamps; assert.ok(soft > 1.5); assert.ok(text('nf5').includes(`max( dot( lampN, lampL ), 0.0 ) * smoothstep( ${front.toFixed(2)}, ${(front + soft).toFixed(2)}, lampP.z ) / ( lampR + 0.6 )`), 'nothing at the plane where the beam begins');
