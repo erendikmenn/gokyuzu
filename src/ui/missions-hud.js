@@ -242,7 +242,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
     if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
     e.stopPropagation();
-    if (e.target && e.target.closest && e.target.closest('button, a[href]') && card.contains(e.target)) return;   // (another button of the card has the focus: that one is pressed)
+    if (e.target && e.target.closest && e.target.closest('button, a[href]') && (card.contains(e.target) || e.target.closest('.gks-pop'))) return;   // (another button of the card has the focus: that one is pressed)
     e.preventDefault(); const fn = onEnter; fn();
   }, true);
   const btn = (parent, label, cls, fn, key) => {
