@@ -148,7 +148,7 @@ class Board extends Objective {
     if (b.state === 'in') {
       const sc = this.env.score || {}, c = this.card, pl = Math.round((sc.landing ?? 3) * c.points), pa = Math.round(200 * band(this.off, 4, this.def.r));
       if (R) R.take(this.def.people ?? 1);
-      this.parts = [['Yanlarına iniş', `${c.label} · ${c.points}/100`, pl], ['Yakınlık', `${this.off.toFixed(0)} m`, pa]];
+      this.parts = [[this.def.landText || 'Yanına iniş', `${c.label} · ${c.points}/100`, pl], ['Yakınlık', `${this.off.toFixed(0)} m`, pa]];
       this.say(this.def.inMsg || 'İçeride! Kalk');
       this.done(pl + pa);
     }

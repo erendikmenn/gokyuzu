@@ -74,7 +74,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt, sal sürüklendi`,
   },
   {
-    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
+    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Seyrek havada askı, güç payı',
     brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal; sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
@@ -99,7 +99,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Zirve rüzgârı ${p.windKt} kt`,
   },
   {
-    id: 'tr-kar-koyu', title: 'Yolu kapanan köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı dar alana iniş',
+    id: 'tr-kar-koyu', title: 'Yolu kapanan köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı alana iniş',
     brief: 'Gece boyu yağan kar köy yolunu kapattı; köyde acil bir hasta var. Köyün yanındaki açıklığa in: pervane karı havalandırır, son metrelerde yavaş ol. Yerde kal, sedyeyi bekle. Ambulans Van\'da apronda.',
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
@@ -112,7 +112,7 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7100, help: true, veil: 0.42, scene: { kind: 'village', ...pad } },
         objectives: [
-          { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
+          { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor', landText: 'Köye iniş', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
           { type: 'deliver', ...APRON.van, r: 35, label: 'Ambulansın yanına in' },
         ],
         limit: 660,
