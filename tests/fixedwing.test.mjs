@@ -458,7 +458,7 @@ function keyboardLanding(id, high) {
   check('common', 'Input: every action bound, held K = momentary speedbrake, model throttle sync, Cmd ignored', all.every((a) => acts.includes(a)) && speedbrake === 'speedbrake,speedbrakeHold,speedbrakeRelease' && synced && cmd === 0,
     `missing ${all.filter((a) => !acts.includes(a)).join(',') || 'none'}, ${speedbrake}, sync ${synced}`);
   inp.setAircraft((await import('../src/aircraft/uh60/spec.js')).default);
-  check('common', 'Input: helicopter mode (collective labels, no AB detent)', inp.afterburnerDetent === null && inp.bindings.some((b) => /Kolektif/.test(b.label)) && inp.bindings.some((b) => /hover/.test(b.label)), `${inp.bindings.length} bindings`);
+  check('common', 'Input: helicopter mode (collective labels, no AB detent)', inp.afterburnerDetent === null && inp.bindings.some((b) => /Kolektif/.test(b.label)) && inp.bindings.some((b) => /Askıda tut/.test(b.label)), `${inp.bindings.length} bindings`);
 }
 
 for (const id of IDS) {

@@ -2,7 +2,7 @@
 // be inside the picture, and back when it is ahead again (src/ui/camera.js, glance()). The player's own look-around adds to it.
 import { DEG, clamp, wrap180 } from '../../util.js';
 
-const FAR = 1000, NEAR = 750, MOST = 60 * DEG, WIDE = 115 * DEG, SEAT = 95 * DEG, INSIDE = 0.6, SOFT = 0.9, FAST = 1.1;   // m, m, rad, rad, rad (from the seat: further round the canopy's rear frame fills the picture), share of the half picture, s, rad/s
+const FAR = 1000, NEAR = 750, MOST = 60 * DEG, WIDE = 115 * DEG, SEAT = 75 * DEG, INSIDE = 0.6, SOFT = 0.9, FAST = 1.1;   // m, m, rad, rad, rad (from the seat: the canopy's rear frame begins 118 to 129 degrees round, half a picture further), share of the half picture, s, rad/s
 
 /** rad to the left the view has to turn for an aircraft `ahead` and `left` m from us; back: m the camera stands behind us, half: rad. */
 export function turnFor(ahead, left, back, half, most = MOST, inside = INSIDE) {

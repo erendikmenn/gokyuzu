@@ -5,7 +5,7 @@ import '../core/dark-lights.js';   // lights that are off cost nothing per pixel
 import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
-import { createAdaptiveResolution } from './adaptive-resolution.js';
+import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
@@ -143,7 +143,8 @@ let cardTimer = null;
 try { if (params.get('cardtime') !== '0' && !switchedOff('cardtime', detectDevice())) cardTimer = backend.createGpuTimer(createGlTimer); } catch { /* unknown */ }
 const card = createCardTime(cardTimer);
 renderer.domElement.addEventListener('webglcontextlost', () => card.lost(), false);
-const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => { renderer.setPixelRatio(v); card.forget(); },
+const canvasSize = beforeDrawing((v) => { renderer.setPixelRatio(v); card.forget(); });   // (never after a frame was drawn: the player saw an empty one)
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: canvasSize.set,
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
   onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } },
   onFits: (first) => pacer.retry(performance.now(), 0, first) });
@@ -1573,6 +1574,7 @@ function frame(ts) {
   if (draw && state.warming !== true) {
     if (state.readyAt) paceShadows(t0);
     const env = state.world && state.world.environment;
+    canvasSize.flush();
     const tr = performance.now();
     if (state.readyAt && mode === 'flight') card.begin();
     try {
