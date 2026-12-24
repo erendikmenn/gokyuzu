@@ -20,11 +20,12 @@ export const OBJECTIVE_MAX = {
 export const UNKNOWN_OBJECTIVE_MAX = 2000;
 
 /** Highest score of a built mission; `warn(text)` hears about objective types missing from OBJECTIVE_MAX. */
-export function missionMaxScore(m, warn = () => {}) {
+/** own: { type: (def, score) => points }, the objective types of mission systems (their modules' objectiveMax). */
+export function missionMaxScore(m, warn = () => {}, own = null) {
   const sc = (m && m.score) || {};
   let max = (sc.base || 0) + (sc.par && sc.perSec ? sc.par * sc.perSec : 0);
   for (const o of (m && m.objectives) || []) {
-    const f = Object.prototype.hasOwnProperty.call(OBJECTIVE_MAX, o.type) ? OBJECTIVE_MAX[o.type] : null;
+    const f = Object.prototype.hasOwnProperty.call(OBJECTIVE_MAX, o.type) ? OBJECTIVE_MAX[o.type] : (own && own[o.type]) || null;
     if (!f) { warn(`${m.id}: unknown objective type "${o.type}" (counted as ${UNKNOWN_OBJECTIVE_MAX})`); max += UNKNOWN_OBJECTIVE_MAX; } else max += f(o, sc);
   }
   return max;

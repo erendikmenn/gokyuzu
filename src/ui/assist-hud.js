@@ -36,6 +36,7 @@ import { AIRPORTS } from './data.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { trackEvent, setEventExtras } from '../core/telemetry.js';
 import { assistWanted } from '../flight/assist.js';
+import { wantedRunways } from '../missions/wanted.js';
 import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open">
 
 // { landed: successful assisted landings, tip: 1 once the tip was shown, hs: start callouts shown (one per flight, the
@@ -101,6 +102,28 @@ export function createAssistChipFlow({ patch, track = () => {}, now = () => perf
 function currentMission() {
   const g = globalThis.__game;
   return (g && g.mission && g.mission.mission) || null;
+}
+/** Names of the runway ends the mission's step asks to land on, or null. */
+function missionRunways() {
+  const r = globalThis.__game?.mission;
+  return r && r.phase === 'run' ? wantedRunways(r.objective) : null;
+}
+/** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
+export function missionStays() {
+  const r = globalThis.__game?.mission;
+  return !!r && r.phase === 'run' && !!r.objective?.stay;
+}
+
+/** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
+ *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes
+ *  down anywhere: only a holiday's flight without a landing keeps quiet, and a step that is all in the air (`aloft`: over a fire, at the hoist). */
+function invitesNot(f, heli, dead) {
+  const r = globalThis.__game?.mission, m = r && r.mission;
+  if (!m) return false;
+  if (m.tribute) return true;
+  if (heli && m.memory && !(m.objectives || []).some((o) => o.type === 'land')) return true;
+  const trouble = dead || f.failures?.active?.size > 0 || f.fuel < 0.1 * (f.spec?.mass?.fuelCapacity || f.spec?.mass?.fuel || 0);
+  return !trouble && (heli ? !!r.objective?.aloft : !r.objective?.lands);
 }
 
 const CSS = `
@@ -378,6 +401,13 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
   let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
   let routeTarget = '', routeCueT = 0;
+  // the mission's step asks for a runway: "İnişe geç" goes there, not to the nearest (looked up when the step changes)
+  let ownField = false, askedOf = null, asks = false;
+  const missionAsks = () => {
+    const r = globalThis.__game?.mission, o = r && r.phase === 'run' ? r.objective : null;
+    if (o !== askedOf) { askedOf = o; asks = !!wantedRunways(o); }
+    return asks;
+  };
   let sideDock = false;
   let tipPending = false, tipCheckT = 0, startT = 0;
   let appOn = false, btnOn = false, btnPulse = false, tipOn = false, tipT = 0, hideOn = false, pathOn = false;
@@ -434,7 +464,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function requestApproach() {
     const a = assist();
     if (!a || !a.on) return false;
-    const ok = a.requestApproach();
+    const ok = a.requestApproach(undefined, missionRunways());   // (the runway the mission asks for first)
     if (ok) trackEvent('assist', { st: 'app', ac: def && def.id, via: 'button' });
     return ok;
   }
@@ -619,14 +649,17 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // keep the keyboard for flying: the buttons never keep the focus
   root.addEventListener('pointerup', () => { if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); });
 
+  let appVia = '';      // how the approach was asked for: 'button' | 'gear'
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
+      const gear = e.via === 'gear' || (e.off && appVia === 'gear'); appVia = e.via || '';
+      if (gear && globalThis.__game?.mission?.objective?.noLanding) return;      // (wheels lowered as a signal, or by mistake: the mission calls the landing off at once)
       if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
         if (!input?.touchMode) {
-          if (routeTarget && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
+          if (routeTarget && !ownField && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
           else hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
         }
         if (e.via === 'gear') trackEvent('assist', { st: 'app', ac: def && def.id, via: 'gear' });
@@ -679,14 +712,15 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       const y = rw.elevation + along * rw.gsTan;            // the end's glide path (3° unless its data says otherwise)
       // a gate: 60 m wide, 30 m tall, square to the final
       const hw = 30, hh = 15;
-      let seg = '', ok = true;
+      let seg = '', ok = true, seen = false;
       for (let c = 0; c < 5; c++) {
         const sx = c === 1 || c === 2 ? 1 : -1, sy = c === 2 || c === 3 ? 1 : -1;
         P.set(x + -rw.dz * hw * sx, y + hh * sy, z + rw.dx * hw * sx).project(cam);
         if (P.z > 1 || P.z < (cam.reversedDepth ? 0 : -1)) { ok = false; break; }   // (?depth=rz: NDC z 1 at near, 0 at far)
         pts[c * 2] = (P.x * 0.5 + 0.5) * W; pts[c * 2 + 1] = (-P.y * 0.5 + 0.5) * H;
+        if (Math.abs(P.x) < 1 && Math.abs(P.y) < 1) seen = true;
       }
-      if (!ok) continue;
+      if (!ok || !seen) continue;   // (the gate being flown through has every corner off screen: its edge was a line across it)
       for (let c = 0; c < 5; c++) seg += `${c ? 'L' : 'M'}${pts[c * 2].toFixed(0)} ${pts[c * 2 + 1].toFixed(0)}`;
       d += seg;
       n++;
@@ -795,19 +829,23 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    const dead = noThrust(f), still = invitesNot(f, heli, dead);
+    const mayLand = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    const showBtn = mayLand && !still;
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';
-    if (target !== routeTarget) {
-      routeTarget = target; routeCueT = 0; lastCue = null;
-      btn.textContent = target ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
+    const own = !!target && !dead && missionAsks();
+    if (target !== routeTarget || own !== ownField) {
+      routeTarget = target; ownField = own; routeCueT = 0; lastCue = null;
+      btn.textContent = target && !own ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
     }
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
+    if ((cueId === 'thr' || cueId === 'lift') && missionStays()) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target) cueId = ''; }
-    if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
+    if (cueId === 'approach') { if (!still) appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
+    if (target && mayLand && !currentMission()?.tribute && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';
     }
@@ -821,7 +859,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       } else cue.classList.remove('on');
     }
     // ---- protection line
-    const dead = noThrust(f), glide = dead && !!f.spec && f.spec.category === 'fighter';
+    const glide = dead && !!f.spec && f.spec.category === 'fighter';
     const pr = a.prot === 'pullUp' && glide ? PROT.terrain : a.prot && PROT[a.prot] ? PROT[a.prot] : '';   // (gliding: it does not climb)
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)

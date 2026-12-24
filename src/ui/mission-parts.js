@@ -93,7 +93,9 @@ export const starRow = (n, cls = 'gkq-sm') => { const s = el('span', cls); s.inn
 
 /**
  * Screen-space pointer to a world target: a diamond where the target is on screen, an arrow at the screen edge when it
- * is off screen or behind. update() runs every frame: no allocation and no style write while nothing moved.
+ * is off screen or behind. It keeps off the speed and altitude columns and off the map (a target behind the map has its arrow beside it),
+ * and the arrow keeps off the mission's card and what is written across the screen.
+ * update() runs every frame: no allocation and no style write while nothing moved; where all of them stand is looked up three times a second.
  */
 export function createPointer(root, { touch = false } = {}) {
   const ptr = el('div', 'gkq-ptr', root);
@@ -104,6 +106,22 @@ export function createPointer(root, { touch = false } = {}) {
   let W = innerWidth, H = innerHeight, lastX = -1, lastY = -1, lastRot = 999, edge = null, on = false;
   addEventListener('resize', () => { W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; lastX = -1; });
   const hide = () => { if (on) { on = false; ptr.classList.remove('on'); } };
+  const HALF = 24, GAP = 12, map = { l: 0, r: 0, t: 0, b: 0 }; let left = 0, right = 1e9, look = 0;      // (half of "26 km" under the arrow; the room to a column)
+  const wide = [0, 0, 0, 0, 0, 0].map(() => ({ l: 0, r: 0, t: 0, b: 0, card: false }));      // what lies across the screen, from the top down: the arrow stands below it (in the lower half: above it)
+  function across(D) {
+    let n = 0;
+    for (const e of D.querySelectorAll('.gkh-strip, .gkq-strip, .gkh-toast.show, .gkh-w.on, .gkb-warn.on, .gkh-chip.show')) {
+      const b = e.getBoundingClientRect(); if (!(b.width > 0) || n >= wide.length || getComputedStyle(e).visibility === 'hidden') continue;
+      const q = wide[n++]; q.l = b.left - HALF; q.r = b.right + HALF; q.t = b.top - 32; q.b = b.bottom + 18; q.card = e.matches('.gkh-strip, .gkq-strip');
+    }
+    for (let i = n; i < wide.length; i++) wide[i].l = wide[i].r = 0;
+  }
+  function places() {
+    look = 20; left = 0; right = 1e9; map.r = map.l = 0; const D = root.ownerDocument; if (!D?.querySelectorAll) return;
+    for (const e of D.querySelectorAll('.gkh-tape')) { const b = e.getBoundingClientRect(); if (!(b.width > 0) || b.width > b.height || getComputedStyle(e).visibility === 'hidden') continue; /* (wider than high: the heading's strip above, no column) */ if (b.left > W / 2) right = Math.min(right, b.left - GAP - HALF); else left = Math.max(left, b.right + GAP + HALF); }
+    const m = D.querySelector('.gkh-map'), b = m && m.getBoundingClientRect(); if (b && b.width > 0 && getComputedStyle(m).visibility !== 'hidden') { map.l = b.left - HALF; map.r = b.right + HALF; map.t = b.top - 32; map.b = b.bottom + 16; }
+    across(D);
+  }
   return {
     hide,
     update(camera, tg, label) {
@@ -121,7 +139,14 @@ export function createPointer(root, { touch = false } = {}) {
         const k = Math.min(mx / Math.max(Math.abs(nx), 1e-6), my / Math.max(Math.abs(ny), 1e-6));
         nx *= k; ny *= k;
       }
-      const sx = (nx * 0.5 + 0.5) * W, sy = (-ny * 0.5 + 0.5) * H;
+      let sx = (nx * 0.5 + 0.5) * W, sy = (-ny * 0.5 + 0.5) * H;
+      if (--look <= 0) places();
+      if (off && right > left) sx = Math.max(left, Math.min(right, sx));
+      if (sx > map.l && sx < map.r && sy > map.t && sy < map.b) {      // behind the map: beside it, on the side towards the middle of the screen that is nearer
+        off = true; const px = map.l + map.r < W ? map.r : map.l, py = map.t + map.b > H ? map.t : map.b;
+        if (Math.abs(px - sx) < Math.abs(py - sy)) sx = px; else sy = py;
+      }
+      for (let k = 0; k < 3; k++) for (const q of wide) if ((off || q.card) && sx > q.l && sx < q.r && sy > q.t && sy < q.b) { off = true; sy = q.t + q.b < H ? q.b : q.t; }      // (a target behind the card has its arrow below it, behind passing words it keeps its mark; three times: they stand one under the other)
       if (Math.abs(sx - lastX) >= 0.5 || Math.abs(sy - lastY) >= 0.5) {   // (no style write, no string, when it did not move)
         lastX = sx; lastY = sy;
         ptr.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;

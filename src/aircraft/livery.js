@@ -70,16 +70,18 @@ export async function loadLivery(loader, def, id) {
  * returns the number of materials changed. GLTF materials are shared through the loader's cache, so the first change
  * keeps the original map / colour / roughness / metalness on material.userData.liveryOrig and node visibility on
  * object.userData.liveryVis: painting another rig of the same model, or restoring, starts from the standard paint.
+ * bare: without its missiles (commemorative flights), in any paint; the empty launchers stay.
  */
-export function applyLivery(rig, livery) {
+const MISSILES = ['missile', 'seeker_dome', 'band_yellow', 'band_brown'];
+export function applyLivery(rig, livery, { bare = false } = {}) {
   if (!rig) return 0;
   const spec = livery ? livery.spec : null;
   const maps = livery ? livery.maps : new Map();
-  const seen = new Set();
+  const seen = new Set(), away = [...(spec && spec.hideMaterials || []), ...(bare ? MISSILES : [])];
   let n = 0;
   rig.object.traverse((o) => {
     const hideNode = !!(spec && spec.hide && spec.hide.includes(o.name));
-    const hideMat = !!(spec && o.isMesh && spec.hideMaterials && [].concat(o.material).some((m) => m && spec.hideMaterials.includes(m.name)));
+    const hideMat = away.length > 0 && !!o.isMesh && [].concat(o.material).some((m) => m && away.includes(m.name));
     if (hideNode || hideMat) {
       if (o.userData.liveryVis === undefined) o.userData.liveryVis = o.visible;
       o.visible = false;

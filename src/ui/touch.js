@@ -11,7 +11,7 @@
 //                buttons      FLAP ▲ / FLAP ▼, TAKIM, FREN (hold) next to the lever; AP, H.FREN top right;
 //                             ❚❚, HARİTA, KAMERA, KOKPİT top left.
 //   Helicopter   left stick = cyclic, right slider = collective (no spring, follows the hover-hold back-drive), a
-//                spring-loaded PEDAL strip, HOVER (hover hold) and FREN.
+//                spring-loaded PEDAL strip, ASKIDA TUT (hover hold) and FREN.
 //   Tilt         optional (Ayarlar): phone rotation / tilt added to the stick (src/ui/touch-tilt.js), "ORTALA" button.
 // Touches in the middle of the screen still reach the canvas (camera look / orbit, double tap = centre) and two fingers
 // there zoom. Portrait on a phone pauses the flight behind a "telefonu yan çevir" prompt; leaving the page pauses too.
@@ -74,6 +74,7 @@ html.gk-touch #app canvas { touch-action: none; }
   font: 750 calc(9.5px * var(--ub, var(--u))) var(--gk-sans); letter-spacing: .06em; transition: transform .08s ease, background .15s ease, border-color .15s ease, color .15s ease; }
 .gkx-btn svg { width: calc(var(--b) * .42); height: calc(var(--b) * .42); flex: 0 0 auto; }
 .gkx-btn span { line-height: 1; white-space: nowrap; }
+.gkx-btn[data-id=hover] span { white-space: normal; text-align: center; width: min-content; }   /* (two words, two rows) */
 .gkx-btn small { position: absolute; bottom: calc(3px * var(--ub, var(--u))); font: 700 calc(8px * var(--ub, var(--u))) var(--gk-mono); letter-spacing: 0; color: var(--gk-dim); white-space: nowrap; }
 .gkx-btn.has-sub span { margin-bottom: calc(6px * var(--ub, var(--u))); }
 .gkx-btn.down { transform: scale(.92); background: rgba(92, 242, 200, .22); border-color: rgba(92, 242, 200, .7); }
@@ -231,7 +232,7 @@ html.gk-touch .gkn-x kbd, html.gk-touch .gkn-hint span:last-child { display: non
 html.gk-touch .gkn-x { min-height: 40px; }
 html.gk-touch .gkn-ctl button { width: 42px; height: 42px; }
 html.gk-touch.gkx-phone .gkn-head { min-height: 44px; padding: 5px 8px 5px 12px; gap: 10px; }
-html.gk-touch.gkx-phone .gkn-title small, html.gk-touch.gkx-phone .gkn-hint { display: none; }
+html.gk-touch.gkx-phone .gkn-title small:not(.gkn-been), html.gk-touch.gkx-phone .gkn-hint { display: none; }
 html.gk-touch.gkx-phone .gkn-strip > span { min-width: 0; padding: 2px 6px; }
 html.gk-touch.gkx-phone .gkn-strip > span:nth-child(4) { display: none; }
 html.gk-touch.gkx-phone .gkn-side { flex-basis: clamp(200px, 34vw, 280px); }
@@ -399,7 +400,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const bFlDn = button('flapsDown', 'flapDn', 'FLAP ▼', { onDown: act('flapsDown'), title: 'Flap indir' });
   const bGear = button('gear', 'gear', 'TAKIM', { onDown: act('gear'), title: 'İniş takımı' });
   const bBrake = button('brake', 'brake', 'FREN', { onDown: () => { input.touch.brake = 1; }, onUp: () => { input.touch.brake = 0; }, title: 'Tekerlek freni' });
-  const bHover = button('hover', 'hover', 'HOVER', { onDown: act('autopilot'), title: 'Havada asılı kal' });
+  const bHover = button('hover', 'hover', 'ASKIDA TUT', { onDown: act('autopilot'), title: 'Askıda tut' });
   const bTilt = button('tilt', 'tilt', 'ORTALA', { onDown: () => { tilt.calibrate(); hud && hud.showMessage && hud.showMessage('Eğim ortalandı', 900); }, title: 'Eğimi ortala' });
   // failures hook (src/flight/failures.js): emergency procedure (fire handle, alternate gear, APU, relight), shown while a failure is active
   const bEmerg = button('emergency', null, 'ACİL', { onDown: act('emergency'), title: 'Acil durum prosedürü' });
@@ -895,7 +896,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const CHIP_TARGETS = [
     [/çubuk/i, () => stick], [/sürgü|gaz ▲|gaz ▼|kolektif/i, () => thr], [/pedal/i, () => ped],
     [/^TAKIM$/, () => bGear.b], [/^FLAP ▲$/, () => bFlUp.b], [/^FLAP ▼$/, () => bFlDn.b], [/^FREN$/, () => bBrake.b],
-    [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^HOVER$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
+    [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^ASKIDA TUT$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
   ];
   function highlight(chips) {
     const list = chips ? chips.split('|') : [];

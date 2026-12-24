@@ -3,7 +3,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, vec2, vec3, vec4, float, positionGeometry, positionView, normalViewGeometry, varying, materialReference,
   materialColor, smoothstep, clamp, mix, max, min, abs, pow, length, normalize, dot, atan, floor, fract, sin, exp, select,
-  uv, property, diffuseColor, reference, positionLocal, dFdx, dFdy, exp2, log2, ceil,
+  uv, property, diffuseColor, reference, positionLocal, dFdx, dFdy, exp2, log2, ceil, fwidth,
   attribute, varyingProperty, cameraPosition, modelPosition, cross, sqrt, step, cos, cameraViewMatrix,
 } from 'three/tsl';
 import { registerPort, withSource } from '../../core/node-ports.js';
@@ -99,19 +99,21 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
 registerPort('uh60-wash', (m) => {
   const nm = withSource(new MeshBasicNodeMaterial(), m);
   const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
-  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float');
+  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float'), uRing = S('uRing', 'float'), uBig = S('uBig', 'float'), uShade = S('uShade', 'float');
   const uVel = S('uVel', 'vec3'), uSlope = S('uSlope', 'vec2');
   const uCol = S('uCol', 'vec3'), uSun = S('uSun', 'vec3'), uAmb = S('uAmb', 'vec3');
   const aSeed = attribute('aSeed', 'vec4');
   const vA = varyingProperty('float', 'vWashA'), vUv = varyingProperty('vec2', 'vWashUv');
-  const vSeed = varyingProperty('float', 'vWashSeed'), vUp = varyingProperty('float', 'vWashUp');
+  const vSeed = varyingProperty('float', 'vWashSeed'), vUp = varyingProperty('float', 'vWashUp'), vFlat = varyingProperty('float', 'vWashFlat');
+  const REACH = Number(m.defines.REACH);
   nm.positionNode = Fn(() => {
+    vFlat.assign(step(0.001, uRing).mul(step(aSeed.x.add(aSeed.y), 0)));
     const rate = aSeed.z.mul(0.4).add(0.8);
     const t = fract(uTime.mul(rate).div(uLife).add(aSeed.y)), age = t.mul(uLife).div(rate);
-    const r = uR.mul(pow(t, 0.7).mul(1.75).mul(aSeed.w.mul(0.7).add(0.65)).add(0.55)), a = aSeed.x.add(t.mul(0.35));
+    const r = uR.mul(pow(t, 0.7).mul(1.75).mul(aSeed.w.mul(0.7).add(0.65)).add(0.55).add(uRing.mul(0.4))), a = aSeed.x.add(t.mul(0.35));
     const o = vec2(cos(a), sin(a)).mul(r).sub(uVel.xz.mul(age).mul(0.85));
-    const size = mix(0.9, 4.4, t).mul(aSeed.z.mul(0.6).add(0.7));
-    const up = size.mul(0.32).add(t.mul(t).mul(2.6).mul(aSeed.w.add(0.25)));
+    const size = mix(0.9, 4.4, t).mul(aSeed.z.mul(0.6).add(0.7)).mul(uBig);
+    const up = size.mul(0.32).add(t.mul(t).mul(2.6).mul(aSeed.w.add(0.25)).mul(uBig));
     const p = vec3(o.x, dot(uSlope, o).add(up), o.y);
     const dCam = length(cameraPosition.sub(modelPosition).sub(p));
     vA.assign(uK.mul(smoothstep(0, 0.14, t)).mul(pow(float(1).sub(t), 1.4)).mul(smoothstep(uNear, uNear.mul(3.5), dCam)));
@@ -119,16 +121,41 @@ registerPort('uh60-wash', (m) => {
     const upV = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y);
     vUv.assign(positionGeometry.xy);
     vSeed.assign(aSeed.y.mul(40).add(t.mul(1.6)));
+    const on = step(0.004, vA).toVar();
     vUp.assign(up.add(upV.y.mul(positionGeometry.y).mul(size)));
-    return p.add(right.mul(positionGeometry.x).add(upV.mul(positionGeometry.y)).mul(size).mul(step(0.004, vA)));
+    vA.assign(mix(vA, min(uK, 1).mul(uRing), vFlat)); vUv.assign(mix(vUv, positionGeometry.xy.mul(REACH), vFlat)); vSeed.assign(mix(vSeed, uTime, vFlat));
+    return mix(p.add(right.mul(positionGeometry.x).add(upV.mul(positionGeometry.y)).mul(size).mul(on)), vec3(positionGeometry.x.mul(uR).mul(REACH), 0.16, positionGeometry.y.mul(uR).mul(REACH)), vFlat);
   })();
+  const cell = (a, r) => fract(sin(a.mul(127.1).add(r.mod(97).mul(311.7))).mul(43758.5453));
+  const polar = (a, r, n) => {
+    const x = a.mul(n), i = floor(x), j = floor(r), u = x.sub(i), v = r.sub(j), i1 = i.add(1).mod(n), su = u.mul(u).mul(float(3).sub(u.mul(2))), sv = v.mul(v).mul(float(3).sub(v.mul(2)));
+    return mix(mix(cell(i, j), cell(i1, j), su), mix(cell(i, j.add(1)), cell(i1, j.add(1)), su), sv);
+  };
   nm.colorNode = Fn(() => {
+    const rr = length(vUv).toVar(), fine = clamp(float(1.3).sub(fwidth(rr).mul(9)), 0, 1).toVar(), out = vec4(0).toVar();
+    If(vFlat.greaterThan(0.5), () => {
+      const turn = atan(vUv.y, vUv.x), ang = fract(turn.div(6.2831853).add(1)).toVar(), T = vSeed;
+      const wide = sin(turn.mul(5).add(rr.mul(2.3)).sub(T.mul(1.7))).mul(0.28).add(sin(turn.mul(8).sub(rr.mul(3.1)).add(T.mul(2.3))).mul(0.22)).add(0.5).toVar();
+      const thin = polar(ang, rr.mul(4.5).sub(T.mul(4)), 90).toVar(), dust = mix(0.5, polar(ang, rr.mul(9).sub(T.mul(6.5)), 210), fine);
+      const torn = thin.mul(0.42).add(dust.mul(0.38)).add(wide.mul(0.2)).toVar();
+      const ring = smoothstep(0.62, 1.12, rr.add(wide.mul(0.12))).mul(float(1).sub(smoothstep(1.15, 2.7, rr.sub(wide.mul(0.3))))).toVar();
+      const far = float(1).sub(ring).mul(smoothstep(1.2, 1.9, rr)).mul(float(1).sub(smoothstep(REACH * 0.52, REACH * 0.976, rr))).mul(0.34).mul(smoothstep(0.52, 0.8, torn));
+      const eye = float(1).sub(smoothstep(0.5, 1.15, rr)).toVar();
+      const foam = max(ring.mul(smoothstep(0.34, 0.7, torn).mul(0.64).add(0.24)).add(far),
+        eye.mul(fine).mul(0.016).mul(smoothstep(-0.4, 1, sin(rr.mul(31).sub(T.mul(8)).add(sin(vUv.x.mul(5.3).add(T)).mul(1.3)).add(sin(vUv.y.mul(4.7).sub(T.mul(0.8))).mul(1.3)))))).toVar();
+      const al = foam.add(eye.mul(0.42).mul(float(1).sub(foam))).toVar();
+      Discard(al.mul(vA).lessThan(0.004));
+      const deep = vec3(0.012, 0.035, 0.055).mul(uSun.mul(0.3).add(uAmb)), white = uCol.mul(uSun.mul(0.36).add(uAmb.mul(1.1)));
+      out.assign(vec4(mix(deep, white, foam.div(al)), al.mul(vA)));
+    }).Else(() => {
     const n = sin(vUv.x.mul(4.3).add(vSeed)).mul(sin(vUv.y.mul(5.1).sub(vSeed.mul(1.3))))
       .add(sin(vUv.x.mul(9).sub(vUv.y.mul(7)).add(vSeed.mul(2.1))).mul(0.5));
     const e = float(1).sub(smoothstep(0, 1, length(vUv).mul(n.mul(0.16).add(1))));
-    const a = vA.mul(e).mul(n.mul(0.18).add(0.82)).mul(clamp(vUp.mul(1.6), 0, 1));
+    const a = min(vA.mul(e).mul(n.mul(0.18).add(0.82)), 0.9).mul(clamp(vUp.mul(1.6), 0, 1));
     Discard(a.lessThan(0.004));
-    return vec4(uCol.mul(uSun.mul(vUv.y.mul(0.1).add(0.3)).add(uAmb.mul(1.1))), a);
+    out.assign(vec4(uCol.mul(uSun.mul(vUv.y.mul(uShade).add(0.3)).add(uAmb.mul(1.1))), a));
+    });
+    return out;
   })();
   return nm;
 }, 'uh60 rotor wash');

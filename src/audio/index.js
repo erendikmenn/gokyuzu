@@ -28,7 +28,7 @@ import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { isNetworkError, retryIn } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
-import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
+import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
 
@@ -84,6 +84,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   // user volume categories (0..1): master, engine (engines/rotors), voice (callouts + alert tones), ambient
   const vol = { master: 1, engine: 1, voice: 1, ambient: 1 };
+  // what a mission holds back (quiet near a monument) or plays itself (the mask's breath): factors, 1 = as always; info false: no
+  // callouts, advisories and chimes; crash false: a crash is not heard (commemorative flights); bed: every layer, while somebody
+  // speaks on a mission's radio
+  const hush = { alerts: 1, info: true, clicks: 1, crash: true, bed: 1, layers: {} };
   let alertPrefs = { ...DEFAULT_ALERT_PREFS };                // settings.alerts (voice filter, alert tones on / off)
   const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
   const ENGINE_SHOT = /^(abLightoff|abOut|reverser|engineOut|engineLight)$/;
@@ -946,7 +950,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const rel = I.profile.shots?.[key] || key;
     const v = opts.bus ? 1 : ENGINE_SHOT.test(key) ? vol.engine * vol.engine : vol.ambient * vol.ambient;
     if (opts.ext === 0 && !opts.bus && !I.s.cockpit) return;
-    playFile(I, rel, { em: opts.em || I.emitters.air, ...opts, gain: (opts.gain ?? 1) * v, effect: opts.engine ? EFFECT[key] + opts.engine : EFFECT[key] });
+    playFile(I, rel, { em: opts.em || I.emitters.air, ...opts, gain: (opts.gain ?? 1) * v * (key === 'click' ? hush.clicks : 1), effect: opts.engine ? EFFECT[key] + opts.engine : EFFECT[key] });
   }
 
   // ------------------------------------------------------------------------------------------------ voices
@@ -960,7 +964,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // tags 'group#key' (e.g. 'fwc:co#50'): a newer item of the same group replaces older queued ones (callouts)
   const groupOf = (tag) => { const i = tag.indexOf('#'); return i < 0 ? null : tag.slice(0, i); };
   function enqueueVoice(I, rel, prio, tag, maxAge = 3, gainDb = 0, system = '') {
-    if (!rel || !voiceAllowed(tag, alertPrefs.voice)) return;      // settings.alerts.voice ('critical' / 'off')
+    if (!rel || !voiceAllowed(tag, alertPrefs.voice) || (!hush.info && voiceClass(tag) === 'info')) return;      // settings.alerts.voice ('critical' / 'off')
     const now = ctx.currentTime;
     if (I.voice && I.voice.tag === tag && tag !== 'co') return;
     if (I.queue.some((q) => q.tag === tag && tag !== 'co')) return;
@@ -1107,7 +1111,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         }
       },
       tone(rel, o = {}) {
-        if (!alertPrefs.chimes) return;                              // settings.alerts.chimes
+        if (!alertPrefs.chimes || !hush.info) return;                // settings.alerts.chimes
         playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0) }); traceAdd('tone', o.tag || rel, { rel });
         I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (manifest?.[rel]?.dur ?? 1.5));
       },
@@ -1134,7 +1138,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       return;
     }
     // crash
-    if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
+    if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; if (hush.crash) shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
     if (s.dead && !P.dead) { stopApDisc(I); stopVoice(I); }               // a crash silences every alert
     if (s.dead) return;
     // reverser
@@ -1404,7 +1408,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       for (const em of I.emList) { em.last = {}; em.rejump = true; }
       for (const L of I.layers) L.last.ext = undefined;
     }
-    setP(I, 'alert', G.alert.gain, (cockpit ? 1.0 : 0.5) * vol.voice * vol.voice, 0.1);
+    setP(I, 'alert', G.alert.gain, (cockpit ? 1.0 : 0.5) * vol.voice * vol.voice * hush.alerts, 0.1);
     const canopy = s.canopy;
     const supersonicQuiet = I.profile.category === 'fighter' ? 1 - 0.55 * sstep(1.0, 1.25, s.mach) : 1;
     setP(I, 'intEng', G.intEng.gain, db((ip.engineDb ?? 0) + (ip.canopyOpenDb ?? 0) * canopy) * supersonicQuiet, 0.1);
@@ -1523,7 +1527,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       // Retain the phone's staged preload except for the sound needed now.
       if (def.onDemand && !L.requested && g > 0 && volA) attachLoopNow(I, L);
       const tau = def.tau ?? 0.07;
-      loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA), tau);
+      loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * (hush.layers[def.id] ?? 1), tau);
       if (L.asleep || (g <= 0 && L.last.g === 0)) continue;
       if (L.src && (def.rate || L.ei > 0)) {
         let r = 1;
@@ -1668,6 +1672,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     },
     /** The way in for sounds made elsewhere (the weather's): the mix before mute, pause, limiter and the user's volume, which hold for them too. */
     get input() { return G ? G.mix : null; },
+    /** For players made elsewhere: one sound of assets/audio, decoded (loop points in `__loop`), or null; it may be asked for before the first tap. */
+    buffer: getBuffer,
+    forget(rel) { bufCache.delete(rel); },              // (one of them is not needed again soon)
+    hush,                                               // (the missions' sounds: src/missions/systems/sound/index.js)
     get output() { return G ? G.out : null; },          // post-limiter master (dev tools tap this for recording)
     /** true while an autopilot-disconnect alert sounds (cheap: the onboarding hints poll it; debug() builds a report) */
     get apdActive() { return !!(inst && inst.apd); },

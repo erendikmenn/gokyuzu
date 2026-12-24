@@ -106,7 +106,7 @@ export const MAP = {
   airportBases: { ltfm: oldAirfields, ltfj: oldAirfields, ltba: oldAirfields },
   defaultSpawns: { f16: 'TR-AIR-ANK', f22: 'TR-AIR-IZM', nf5: 'TR-AIR-IZM', kaan: 'TR-AIR-ANK', f35: 'TR-AIR-IZM', f4: 'TR-AIR-ANK',
     a320neo: 'TR-LTAC-03R', b737: 'TR-LTBJ-34R', uh60: 'TR-AIR-IST' },
-  shareTitle: 'Gökyüzü · Türkiye ve Kuzey Kıbrıs',
+  shareTitle: 'İrtifa · Türkiye ve Kuzey Kıbrıs',
   creditsLine: '© OpenStreetMap katkıcıları (ODbL) · ESA WorldCover 2021 · Copernicus Sentinel ve DEM · Overture Maps · EMODnet (CC BY 4.0) · SRTM (NASA/USGS)',
   credits: [...IST.credits,
     ['Ülke görüntüleri', 'ESA WorldCover 2021 RGBNIR, CC BY 4.0 · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'],

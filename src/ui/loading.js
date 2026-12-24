@@ -177,7 +177,7 @@ export function createLoadingScreen(container) {
   }
   for (const l of art.querySelectorAll('.gg-light')) l.style.animationDelay = `${Math.round(parseFloat(l.style.animationDelay || 0) * BEAT) / BEAT}s`;   // (on the beat)
   const title = el('div', 'gkl-title', main);
-  el('h1', null, title, 'Gökyüzü');
+  el('h1', null, title, 'İrtifa');
   el('div', null, title, activeMap().title);
   const ch = describeChoice();
   if (ch) {

@@ -238,6 +238,9 @@ export class FlightView {
   setAssist(on) { this._host.exec('setAssist', on); return this.assist; }
   /** Weather (src/flight/weather.js settings, null = off); returns the normalized settings. */
   setWeather(cfg) { return this._host.exec('setWeather', cfg ?? null); }
+  /** Gross weight, kg (the helicopter: water taken on and dropped, people aboard; a model without it ignores this). About
+   *  3 ms of the simulation each time (the hover trim table): in steps, never every frame. A reset keeps the last value. */
+  setMass(kg) { this._host.exec('setMass', kg); }
   engageNav() { return this._host.exec('engageNav'); }
   setRoute(route) {   // (a reference: the route stays a main-thread object; a worker host mirrors it)
     return this._host.setRoute ? this._host.setRoute(route) : this._host.exec('setRoute', route ? this._refs.id(route) : -1);
@@ -249,7 +252,7 @@ export class FlightView {
   clearPendingThrottle() { return this._host.exec('clearPendingThrottle'); }
   step() { throw new Error('FlightView.step: the host steps the simulation (src/sim/host.js)'); }
 }
-for (const k of ['command', 'reset', 'setUnlimitedFuel', 'setAssist', 'setWeather', 'engageNav', 'setRoute', 'failEngine', 'setAutopilotTargets', 'clearPendingThrottle', 'getVisualState', 'on', 'off', 'sync', 'step', '_dispatch', '_read', '_readMap', '_reshape', '_shapeOf', '_copy']) {
+for (const k of ['command', 'reset', 'setUnlimitedFuel', 'setAssist', 'setWeather', 'setMass', 'engageNav', 'setRoute', 'failEngine', 'setAutopilotTargets', 'clearPendingThrottle', 'getVisualState', 'on', 'off', 'sync', 'step', '_dispatch', '_read', '_readMap', '_reshape', '_shapeOf', '_copy']) {
   Object.defineProperty(FlightView.prototype, k, { enumerable: false });
 }
 
@@ -297,7 +300,7 @@ function makeFailures(view) {
 
 /** assist.requestApproach / cancelApproach on the mirror (src/ui/assist-hud.js): commands. */
 function decorateAssist(view, a) {
-  Object.defineProperty(a, 'requestApproach', { value: () => view._host.exec('assistApproach', true), enumerable: false });
+  Object.defineProperty(a, 'requestApproach', { value: (world, want = null) => view._host.exec('assistApproach', true, want), enumerable: false });
   Object.defineProperty(a, 'cancelApproach', { value: (silent) => view._host.exec('assistApproach', false, silent), enumerable: false });
   Object.defineProperty(a, 'setEnabled', { value: (on) => view._host.exec('setAssist', on), enumerable: false });
 }

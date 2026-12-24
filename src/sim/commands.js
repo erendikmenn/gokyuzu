@@ -7,7 +7,7 @@ import { H, CMD, EV } from './schema.js';
 
 // command codes: the stable numbering is part of the protocol (Rust side: enum Command)
 export const COMMANDS = ['command', 'reset', 'setAssist', 'engageNav', 'setRoute', 'failEngine', 'failInject', 'failClear',
-  'failRandom', 'apTargets', 'clearPendingThrottle', 'assistApproach', 'setWeather'];
+  'failRandom', 'apTargets', 'clearPendingThrottle', 'assistApproach', 'setWeather', 'setMass'];
 const CODE = Object.fromEntries(COMMANDS.map((n, i) => [n, i]));
 
 const T_UNDEF = 0, T_NULL = 1, T_NUM = 2, T_BOOL = 3, T_STR = 4, T_REF = 5, T_OBJ = 6, T_VEC = 7;
@@ -110,6 +110,7 @@ export function applyCommand(m, name, args, ctx) {
     case 'reset': return m.reset(args[0], ctx.world, args[1]);
     case 'setAssist': return m.setAssist ? !!m.setAssist(args[0]) : false;
     case 'setWeather': return m.setWeather ? m.setWeather(args[0] ?? null) : null;
+    case 'setMass': return m.setMass ? m.setMass(args[0]) : undefined;
     case 'engageNav': return m.engageNav ? m.engageNav() : false;
     case 'setRoute': return m.setRoute ? m.setRoute(ctx.refs.ref(args[0])) : undefined;
     case 'failEngine': return m.failEngine ? m.failEngine(args[0], args[1]) : undefined;
@@ -135,7 +136,7 @@ export function applyCommand(m, name, args, ctx) {
     case 'assistApproach': {
       const a = m.assist;
       if (!a) return false;
-      return args[0] ? a.requestApproach() : a.cancelApproach(args[1]);   // (as the UI called them: the layer's own world)
+      return args[0] ? a.requestApproach(undefined, args[1] || null) : a.cancelApproach(args[1]);   // (as the UI called them: the layer's own world; args[1]: the runway ends a mission asks for)
     }
     default: throw new Error(`unknown sim command ${name}`);
   }

@@ -18,6 +18,7 @@ import { explainCrash } from './hints.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { goToMenu } from '../core/leave.js';
 import { activeMap } from '../maps/index.js';
+import { wantedRunways } from '../missions/wanted.js';
 import { createMuteButton } from './settings-live.js';   // pause-screen speaker (settings.muted, the M key's switch)
 import { detectDevice } from '../core/gpu-device.js';
 
@@ -51,6 +52,9 @@ const WARNINGS = [
   ['gearUnsafe', 'GEAR UNSAFE', 'Takım kilitlenmedi', 'red'],
   ['hydraulic', 'HYD', 'Hidrolik basıncı düşük', 'amber', 8],
 ];
+
+// A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
+const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
 
 const CSS = `
 .gkh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none;
@@ -570,7 +574,9 @@ export function createHUD(container) {
   //   full exterior: toast at the very top, FMA under it (vh/2 − 362 s), warnings below the heading tape
   //   compact:       heading tape → FMA → toast → warnings
   //   cockpit / flyby / tower / HUD off: top strip → toast → warnings
-  function positionTopStack() {
+  // (hold: a message that is up may go down, below what the assist shows since, but not up again: no hopping while it is read)
+  let toastAt = 0;
+  function positionTopStack(hold = false) {
     let toastTop, warnTop;
     const ti = touchInsets;
     const touchFma = fmaActive && compactLandscape() && view !== 'cockpit' && !cinematic;
@@ -602,7 +608,8 @@ export function createHUD(container) {
         if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
-    toast.style.top = `${Math.round(toastTop)}px`;
+    if (hold) toastTop = Math.max(toastTop, toastAt);
+    toastAt = toastTop; toast.style.top = `${Math.round(toastTop)}px`;
     // Wrapped hints can use more than the nominal one-line slot. Read the
     // height at message/layout changes only, never in the warning scan.
     if (toast.classList.contains('show')) warnTop = Math.max(warnTop, toastTop + toast.offsetHeight + 6);
@@ -1248,13 +1255,15 @@ export function createHUD(container) {
   }
 
   // ---------- info panel ----------
-  function nearestAirport(world, p) {
+  /** (want: the field a mission's landing flies to, by its icao: the bug and the line show that one, not the nearest) */
+  function nearestAirport(world, p, want = '') {
     const rw = (world && world.runways) || shared.runways;
     if (!rw || !Array.isArray(rw.airports)) return null;
     let best = null, bd = Infinity;
     for (const a of rw.airports) {
       const c = a.center; if (!c) continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (a.icao === want) { bd = d; best = a; break; }
       if (d < bd) { bd = d; best = a; }
     }
     if (!best) return null;
@@ -1262,9 +1271,13 @@ export function createHUD(container) {
     return { icao: best.icao, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg };
   }
   let aptCache = null;
+  function landingField(f) {
+    const rw = f.assist?.app?.rw, r = rw && globalThis.__game?.mission;
+    return r && r.phase === 'run' && wantedRunways(r.objective)?.includes(rw.name) ? rw.airport : '';
+  }
   function updateInfo(f, world, shown = true) {
     const p = f.position;
-    aptCache = nearestAirport(world, p);               // (also the heading tape's airport bug)
+    aptCache = nearestAirport(world, p, landingField(f));   // (also the heading tape's airport bug)
     if (!shown) return;                                 // info panel hidden (touch layout) or under the map
     const lms = world && world.landmarks && Array.isArray(world.landmarks.landmarks) ? world.landmarks.landmarks : [];
     let lm = null, ld = Infinity;
@@ -1583,7 +1596,7 @@ export function createHUD(container) {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
           const text = qualityHintText();
-          if (!text || qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
+          if (!text || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();
           hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
@@ -1594,6 +1607,7 @@ export function createHUD(container) {
       resetTerrainAdvisory();
       spec = (d && d.spec) || {};
       category = spec.category || (d && d.category) || 'airliner';
+      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); }
       maxG = 1;
       Object.assign(prev, { gear: null, flaps: null, ap: null, sb: null, rev: null });
       setText(iName, (d && ((AIRCRAFT_INFO[d.id] && AIRCRAFT_INFO[d.id].short) || d.name)) || '');
@@ -1634,7 +1648,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
-      if (now >= tipDue && toast.classList.contains('gkh-quality-tip') && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(); }   // (the assist's line may come up under it)
+      if (now >= tipDue && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
@@ -1751,6 +1765,8 @@ export function createHUD(container) {
       if (paused && !helpCard.firstChild) buildHelp(helpBindings || []);
     },
     get element() { return root; },
+    /** A message is up in the middle of the screen (showMessage). */
+    get talking() { return toast.classList.contains('show'); },
     invalidateMinimap() { lastDraw[T_MAP] = -1e9; },
     /** Add an overlay layer (onboarding cards) above the instruments but below toasts, help and pause. */
     mountLayer(node) { root.insertBefore(node, toast); },

@@ -81,7 +81,7 @@ fn fixed_wing() {
             Some(&mut w), &ResetOpts { approach: Some(false), gear_down: Some(false), flap_index: Some(0.0), ..Default::default() });
         if let Some(p) = fw.pending_throttle.take() { inp.throttle = p; }
         inp.pitch = 0.0; inp.roll = 0.0;
-        let (ok, a) = counted(|| fw.assist_request_approach(Some(&mut w)));
+        let (ok, a) = counted(|| fw.assist_request_approach(Some(&mut w), &[]));
         assert!(ok && a == 0, "{id}: request (allocs {a})");
         let a = fw_steps(&mut fw, &mut w, &mut inp, 60 * 400, |_, _, _| {});
         assert_eq!(a, 0, "{id}: assisted approach / landing / roll-out");

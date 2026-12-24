@@ -1091,16 +1091,17 @@ unsafe fn clouds_from(kind: i32, seed: i32, share: f64, places: *const f64, n: u
     let d = if places.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(places, n) };
     gokyuzu_fdm::weather::CloudsCfg::new(kind, seed, share, gokyuzu_fdm::weather::CloudsCfg::places(d))
 }
-/// assist.requestApproach() (world = the bound world). 1 = an approach started.
+/// assist.requestApproach(world, want) (world = the bound world; want: n runway end ids at p, none = 0, 0). 1 = an approach started.
 /// # Safety
-/// Valid handle.
+/// Valid handle; p: n values, or n = 0.
 #[no_mangle]
-pub unsafe extern "C" fn gk_fw_assist_request_approach(h: *mut FwHandle) -> i32 {
+pub unsafe extern "C" fn gk_fw_assist_request_approach(h: *mut FwHandle, p: *const f64, n: usize) -> i32 {
+    let want = if p.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(p, n) };
     let hd = fw(h);
     hd.model.events.clear();
     let present = hd.world.present;
     let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };
-    let r = hd.model.assist_request_approach(w) as i32;
+    let r = hd.model.assist_request_approach(w, want) as i32;
     hd.publish();
     r
 }
