@@ -23,7 +23,7 @@ const sid = typeof crypto !== 'undefined' && crypto.getRandomValues
   ? Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('') : '';
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const t0 = now();
-let seq = 0, version = '', errors = 0, active = 0, getState = null;
+let seq = 0, version = '', errors = 0, foreignErrors = 0, active = 0, getState = null;
 // performance fields of the heartbeat (src/core/perf-telemetry.js): fn() → { key: value } | null, called once per hb
 let heartbeatExtras = null;
 export function setHeartbeatExtras(fn) { heartbeatExtras = typeof fn === 'function' ? fn : null; }
@@ -302,9 +302,9 @@ export function isForeignError(message, file, origin) {
 }
 
 function reportError(message, file, line, kind) {
-  if (errors++ >= 5) return;   // a broken frame loop must not flood the log
   const msg = String(message || 'unknown');
   const foreign = isForeignError(msg, file, location.origin);
+  if (foreign ? foreignErrors++ >= 2 : errors++ >= 5) return;   // a broken frame loop must not flood the log, an extension must not use up the game's five
   // (the file's name only: a page address can carry an ad click's id, e.g. ?fbclid=)
   send('err', { e: msg, f: file ? `${String(file).split(/[?#]/)[0].split('/').pop() || 'page'}:${line}` : '', x: foreign ? 'foreign' : '', k: kind });
 }

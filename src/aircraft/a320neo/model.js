@@ -630,7 +630,7 @@ export function createRig(gltfScene) {
       // forward edge of the doors. Full stroke and steering at touchdown.
       const off = (C_STATIC - cn) * STROKE - 0.366 * smooth(0.20, 0.76, 1 - legT);
       setHinge(gear.pistN, st.steer, noseAxis.x * off, noseAxis.y * off, noseAxis.z * off);
-      setHinge(noseSteer, st.steer);
+      setHinge(noseSteer, -st.steer);            // (its axis points the other way: the collar and the torque links turn with the wheels)
       if (links.N) solveTorqueLinks(links.N, noseAxis.y * off, noseAxis.z * off);
     }
     // The main struts shorten too, so the stowed wheels lie between the door hinge and the wing root.

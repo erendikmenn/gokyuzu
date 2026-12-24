@@ -645,14 +645,15 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
 }
 
 // 3a2c. the hover HUD reads the objective's own check (hoverReadout = Hover.update's hoverCheck): green exactly while the
-//       timer runs — a grounded sample at 10 m is not green (the timer loses time there), the band shows its +4 m slack
+//       timer runs — a grounded sample at 10 m is not green (the timer loses time there), the band's +4 m slack is not told
 {
   const hd = { type: 'hover', x: 0, z: 0, y: 0, r: 15, hmin: 5, hmax: 15, t: 10, maxKt: 5 };
   const smp = (y, o = {}) => ({ x: 2, y, z: 0, gs: 0, dt: 0.5, onGround: false, ...o });
   const run = (samples) => { const ob = createObjective(hd, env(null)); ob.start(); ob.held = 1; const out = []; for (const x of samples) { const before = ob.held; ob.update(x); out.push({ ...hoverReadout(hd, x), runs: ob.held > before }); } return out; };
   const [gnd, at18, at20, air] = run([smp(10, { onGround: true }), smp(18), smp(20), smp(10)]);
-  check('Hover HUD: green only while the timer runs (grounded at 10 m: not green, "yerde"; 18 m: green inside the +4 m slack, "(5–15, +4)"; 20 m: ▼)',
-    !gnd.ok && !gnd.runs && /yerde/.test(gnd.text) && at18.ok && at18.runs && at18.text === '18 m (5–15, +4)' && !at20.ok && !at20.runs && at20.text.startsWith('▼') && air.ok && air.runs,
+  check('Hover HUD: green only while the timer runs (grounded at 10 m: not green, "yerde"; 18 m: green inside the +4 m slack; 20 m: "▼ alçal"; off the ring and too fast are said in words, one at a time)',
+    !gnd.ok && !gnd.runs && /yerde/.test(gnd.text) && at18.ok && at18.runs && at18.text === '18 m (5–15)' && !at20.ok && !at20.runs && at20.text.startsWith('▼ alçal') && air.ok && air.runs
+      && hoverReadout(hd, smp(2)).text === '▲ yüksel · 2 m (5–15)' && hoverReadout(hd, smp(10, { gs: 9 })).text === '10 m (5–15) · çok hızlı' && hoverReadout(hd, smp(30, { x: 60, gs: 9 })).text === '30 m (5–15) · halkanın dışında',
     JSON.stringify([gnd, at18, at20, air]));
   // per frame: no allocation (CONTRIBUTING.md) — the check and the readout are one object each, overwritten per call
   const c1 = hoverCheck(hd, smp(10)), ok1 = c1.ok, c2 = hoverCheck(hd, smp(30)), r1 = hoverReadout(hd, smp(10)), r2 = hoverReadout(hd, smp(30));
@@ -695,7 +696,7 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     const plain = scoreLanding(td({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 }), { category: 'airliner', ends: ENDS });
     const rows = good.r.obs[0].parts.map((p) => p[0]).join(',');
     const max = missionMaxScore(m);
-    if (!(good.r.done && good.stars === 3 && good.card.points > plain.points && rows === 'İniş,Merkez çizgi,Temas bölgesi,Dikey hız,Yengeç açısı'
+    if (!(good.r.done && good.stars === 3 && good.card.points > plain.points && rows === 'İniş,Merkez çizgisi,Temas bölgesi,Dikey hız,Yengeç açısı'
       && bounced === good.score - 150 && bounced < m.stars[2] && crabbed.r.done && crabbed.stars < 3 && sloppy.r.done && sloppy.score < good.score && sloppy.stars < good.stars && max === 1000 + 400 + 300 + 300 + 200 && good.score <= max)) ok = false;
     out.push(`${id} ${ac} ${m.start.final} wind ${w.windFromDeg}° ${w.windKt} kt (xw ${xw.toFixed(1)}): good ${good.score} ${good.stars}★ (card ${good.card.points}, plain ${plain.points}) · sloppy ${sloppy.score} ${sloppy.stars}★ · max ${max}`);
   }

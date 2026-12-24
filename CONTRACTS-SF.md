@@ -290,7 +290,7 @@ for tests; `window.__fps` is updated every second.
 
 Presets live in `src/core/quality.js` (`QUALITY.low|medium|high|ultra`, lead-owned). Settings are persisted by
 `src/core/settings.js` (`loadSettings()`, `saveSettings(s)` → broadcasts the `gokyuzu:settings` window event; main.js
-applies it live). The initial preset is auto-detected from the GPU (`src/core/gpu-device.js` tiers, `TIER_QUALITY`:
+applies it live; a quality the player picks comes on its own event, `gokyuzu:quality`, and only that one moves the running quality). The initial preset is auto-detected from the GPU (`src/core/gpu-device.js` tiers, `TIER_QUALITY`:
 Apple M Pro/Max → ultra; Apple / discrete → high; midrange dedicated (GTX 1050 Ti, MX 4xx, R9) and fast iGPUs (Radeon
 780M, Intel Arc iGPU) → medium; Intel / AMD APU, entry-level dedicated (GT 730, Quadro K, GTX 4xx–7xx, RX 550) and
 software renderers → low). `DEVICE_CAPS` then caps any preset per class; the software class (Microsoft Basic Render
@@ -382,13 +382,34 @@ Players keep files in their browser cache, so every asset URL carries a content 
     the assisted pilot flew (end: the whole way), end also `why` full · quit · far · crash · ground · restart · other, `cn`
     contacts, `lo` contacts lost. Since 24 Dec 2026: start has `fu` fuel mode r real · u unlimited (a rehearsal: no fuel flows),
     with real fuel `fl` the fuel left in % of the tanks (0 · 10 … 100, rounded down), and `dk` km to the tanker (0-2 · 2-5 · 5-10 ·
-    10-20 · 20+); end has with real fuel `tk` the fuel taken in % of the tanks (as `fl`; 0 = less than 10). `no` = the player asked
+    10-20 · 20+); end has with real fuel `tk` the fuel taken in % of the tanks (as `fl`; 0 = less than 10).
+    Since the third package of 24 Dec 2026 end also has where it went wrong: `nr` the nearest the receptacle came to the boom's
+    contact point and `hr` how far it was when the player first took over, m (0-5 · 5-20 · 20-100 · 100-500 · 500-2000 · 2000+; no
+    `hr` = never), `lr` why the boom last let go (low · high · left · right · far · close · speed · touch), and after a crash into
+    the tanker `hit` hull · boom with `vr` the speed relative to it, kt (0-10 · 10-30 · 30-60 · 60+). `no` = the player asked
     and could not have it, `why` (src/refuel/refusals.js): ac the aircraft cannot take fuel · ground · low (below 80 m) ·
     mission (a mission, a dogfight or a followed challenge) · wait (the refuelling itself is still loading) · load (it or its
     tanker could not be loaded); each reason once a flight, however often it is asked for. ac, ground, low and wait come from the key (F2):
     the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
     sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
+  - Where a flight went (src/core/flight-log.js, since the third package of 24 Dec 2026): names of places in the game and wide steps, **never a
+    coordinate**, nothing about where the player is. Looked at once a second, on the tick of the place kinds (`pf`); not at all where the
+    statistics or the performance probe (`?perftel=0`) are off. `takeoff`, `land`: on a runway `ap` and `rwy` (the end it came in over, 28R),
+    elsewhere `ap` and `ad` as on `crash`; `land` also `fr` where this leg took off: an airport, `x` away from one, `air` = it began in the
+    air; none after a hop. (`takeoff` comes half a second after the wheels leave the ground, for a hop as well.) `stop` (new event), once
+    after a landing: it stood for two seconds, or with `go` = 1 it was 20 m up again (touch and go), with `go` = 2 it was put back at a start
+    (R) before it stood; none after a crash; `ac` and that landing's `ap` `rwy`
+    `ad`. `end` of a page that flew: `vp` the first twelve places reached, in that order
+    (airport codes, landmarks, islands, provinces' capitals as codes of up to nine letters, joined by a point: names in report.py
+    `VISIT_TR`; airports within 3.5 km or 500 m past their farthest runway end and landmarks within 0.8–2.5 km below 3000 m above the
+    ground, cities, mountains and islands within 3–10 km at any height),
+    `ub` bridges flown under (a deck was above the straight way between two looks), `km` flown (0 · 1-5 · 5-20 · 20-50 · 50-150 · 150-500
+    · 500+), `air` minutes in the air (0 · 1-5 · 5-15 · 15-30 · 30-60 · 60+), `mxa` highest, thousand ft (0 · 1-5 · 5-10 · 10-20 · 20-30 ·
+    30-40 · 40+), `mxs` fastest, kt (0 · 50-150 · 150-250 · 250-400 · 400-600 · 600-1000 · 1000+), `ap` `rwy` `ad` where it ended and `fe` how:
+    `g` on the ground since the last start (a restart after a crash too) · `a` in the air · `s` standing after a flight · `r` still rolling · `c` a wreck (with `mo`, what the page
+    showed). Everything is of the page: a restart (R) goes on counting. `lp` on `fly`, or on the `end` of a page left in the menu or while loading: the
+    paints chosen there, first first, at most six (`f16.soloturk_f16.std`): the one flown is `lv`, the others were looked at.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
     frame once the flight is ready (flight / cruise / parked count; other modes reset the interval, so does a hidden tab),
@@ -410,12 +431,12 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `hs` `hr` `hg` | flight frames: grids of simulate ms (frame start → render start, frames with a simulation step), render-submit ms (`renderer.render` on the main thread), GPU ms (timer query; absent without the extension) |
     | | `sm` `rm` | mean simulate / render-submit ms (2 decimals) |
     | | `j50` `j100` | flight frames ≥ 50 / ≥ 100 ms (< 1 s) |
-    | | `fz` `fzm` | freezes: flight intervals of 1–60 s (in no grid; longer = a sleeping computer), the longest as 1 / 2 / 5 / 10 s |
+    | | `fz` `fzm` `fzc` | freezes: flight intervals of 1–60 s (in no other grid; longer = a sleeping computer), the longest as 1 / 2 / 5 / 10 s, their causes in the order of `jc` (since 24 Dec 2026; compile / upload = the frame before did one, which need not explain seconds) |
     | | `sc` `sl` | flight frames / late ones (> 1.35 × target) by scene `ground.low.high.deckGround.deckAir`: outside view on the ground, below 600 m, above; cockpit on the ground, airborne |
     | | `lk` | % of the flight time the pacer held 30 fps because 60 failed |
     | | `prn` `dof` | lowest pixel ratio of the minute when it is below `pr`; bits: 1 = fewer pixels did not help (scaling given up), 2 = the lighter scene is on |
     | | `il` | key / button presses in flight whose first picture came late: 100–200 · 200–500 · > 500 ms (Event Timing; absent where unsupported or none) |
-    | | `jc` | causes of the ≥ 50 ms frames `compile.upload.unknown.sim.render.task.gpu`: the frame before compiled a program / uploaded ≥ 1 MB / unknown / its simulation or its render took half the interval / a long task outside the loop / nothing on the main thread (GPU, compositor). The last two need Long Tasks (Chromium); an eighth, `gap`, stands for both in browsers without them (Safari, Firefox): the frame loop had ended and the next frame came late. A long frame whose loop took half the interval counts for the larger of simulation and render. Builds before 22 Dec 2026 send the first three only (third = neither), those before 23 Dec no `gap` (third there) |
+    | | `jc` | causes of the ≥ 50 ms frames `compile.upload.unknown.sim.render.task.gpu`: the frame before compiled a program / uploaded ≥ 1 MB / unknown / its simulation or its render took half the interval / a long task outside the loop, or (Chromium 123+, since 24 Dec 2026) a row of shorter ones / nothing on the main thread (GPU, compositor). Before 24 Dec 2026 a third of the frames held up by bursts of tasks counted as GPU. The last two need Long Tasks (Chromium); an eighth, `gap`, stands for both in browsers without them (Safari, Firefox): the frame loop had ended and the next frame came late. A long frame whose loop took half the interval counts for the larger of simulation and render. Builds before 22 Dec 2026 send the first three only (third = neither), those before 23 Dec no `gap` (third there) |
     | | `pm` `p9` | where the simulate time goes: mean and 95th percentile, tenths of a ms, of `physics.world.panels.ui.rest`: flight model and its snapshot; terrain, city, airports, sky; cockpit displays (also those drawn between two frames); HUD, map, mission, touch controls, sound; the rest (camera, aircraft parts, effects). main.js calls `perf.lap(k)` between them |
     | | `jp` | the ≥ 50 ms frames of cause `sim` by the part that took longest (same order) |
     | | `pf` `pj` | flight frames / those ≥ 50 ms by the place under the aircraft, `city.water.airport.country` (src/core/place-kind.js, asked once a second): dense city (a km² with 700 buildings or one of 100 m), water within 800 m, below 1000 m within 3 km of a runway; no coordinate, no name |
@@ -435,6 +456,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
+    | | `m2` `w2` `mr` | the same worst frame told apart: of the first 2 s (ms), the frame loop's own work in that frame (ms; far below `m2` = held up by the browser, the graphics card or the game's work outside the loop: decoding, streaming), of the rest of the first 30 s (ms). 0 = no frame measured there; like `m30` without freezes of 1 s and more (`fz`), and without the first interval of a flight that begins parked (runway start after a pre-warm of 4 s or more). A mission's clock starts at the first flight frame after its card |
     | | `cpu` | how fast the main thread is, 1–5: < 10 / 20 / 40 / 70 % of an Apple M4, else 5 (src/core/cpu-class.js; ~4 ms of fixed work behind the loading screen, once per page). Tells old iPhones from new ones: all of them call themselves "Apple GPU" |
     | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |
     | | `q` `gk` | preset, GPU timer kind `gl` (EXT_disjoint_timer_query_webgl2) / `wg` (WebGPU timestamp queries, node path) / `none` |
@@ -480,7 +502,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   tab → tried ≥ 1 → completed ≥ 1, the landing entry left out); `--hourly` prints the hour-by-hour table (Türkiye time)
   with the columns görev / ffc / tamam (people who started a mission / opened the panel / completed one).
   "Telefon ve tablet": chip family × preset, minute of the flight, parts of the step, processor class, long frames by place, what
-  came before a graphics loss (groups of fewer than 5 people are left out). `--compare OLD NEW` (parts of two versions, e.g. commits):
+  came before a graphics loss, and whether the picture was back when the page started again (`bk`) (groups of fewer than 5 people
+  are left out). "Açılış engeli" (from `gate`): the pages stopped at the start by reason, the share of those without WebGL 2 that
+  came within ten minutes of a graphics loss (`al`) and of these the ones that went on by themselves (x=auto). `--compare OLD NEW` (parts of two versions, e.g. commits):
   the same figures of both builds side by side per device class · GPU family · preset, and over all of them with equal weights.
   "Platformlar": per browser / system and per system · GPU family: share of pages reaching a flight, load time p50 / p90,
   heartbeat fps against the cap, pixel ratio p50, dead pages, graphics events, own errors, and the visitors whose browser
@@ -494,9 +518,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   `--field KEY` lists any beacon field's values per event type (e.g. `as`). "Performans" (performance fields): per device
   class (`open` dc: phones / tablets by system, desktops by GPU tier) frame interval p50 / p95 / p99, late frames against
   the target, ≥ 50 / ≥ 100 ms frames per minute, GPU-bound share, simulate / render / GPU ms, draw calls, triangles, GPU
-  and heap MB, pressure, context losses per 100 flights; load stages and long-frame causes; WebGPU readiness by system ·
+  and heap MB, what the GPU memory is made of (`gs`), pressure, context losses per 100 flights; load stages and long-frame causes; WebGPU readiness by system ·
   GPU family; battery / network / device facts. Dashboard (`--json`): Toplam `perf_device`, `perf_frames`, `perf_load`,
-  `webgpu`, Günlük `perf_daily`, from the day records' `perf` (per class: summed grids, counters, scalar fields binned on
+  `perf_stutter`, `perf_memory` (once a build sends `gs`), `webgpu`, Günlük `perf_daily`, from the day records' `perf` (per class: summed grids, counters, scalar fields binned on
   the report's `VALUE_EDGES`) and `wg` (WebGPU flag counts per system · GPU family); records written before the fields
   have neither (the tables start with the first build that sends them). "Ayarlar" (from `set`): people who mute, lower a
   volume (below its default bucket), zero the master volume, turn off assisted flight, reduce or turn off the spoken
@@ -516,7 +540,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   | `chl` | open · beat · lost · back | challenge links (?mission=<id>&challenge=<score>): `id`; open: `d`=1 daily; lost: `o` (tie, short = finished below, fail = not finished); back: "Skorunu gönder" tapped |
   | `news` | show · close | the "Yenilikler" card: show: `id` (newest changelog entry), `c` (entries shown) |
   | `inst` | show · accept · dismiss · later · installed · app | "Ana ekrana ekle": show: `p` (android = the browser's install prompt, ios = the how-to, which also says that the iOS home-screen app starts with its own empty storage), `via` (mission, land); accept / dismiss: the browser dialog's answer; later: "Şimdi değil" / "Tamam"; installed: the browser's appinstalled event; app: a phone / tablet page opened from the home screen (`p` ios / android, `first` = 1 on the app's first page; iOS has no appinstalled) |
-  | `assist` | app · tip · chip · off · keep · on · hint | assisted flight (src/ui/assist-hud.js), `ac`: app = an assisted approach ("İnişe geç") started, `via` (button, gear = the gear lowered near a runway); tip = the one-time tip after assisted landings shown (it points at the chip), `lc` (assisted landings so far); the "DESTEKLİ UÇUŞ" chip on the flight screen (every flight but a hand-flown mission) switches the setting as Ayarlar does (patchSettings; the `set` k=assist beacon follows, v2=0 off / 1 on): chip = tapped while on (the question "Destekli uçuşu kapat?" opens); off = "Kapat" confirmed, `via` = chip; keep = not turned off, `via` = cancel (Vazgeç) · tap (a second tap on the chip) · timeout (4 s) · hide (the chip hid: pause, map, a card) · off (turned off elsewhere meanwhile); on = tapped while off, turned on at once, `via` = chip; hint = a callout pointing at the chip shown, `k` = start (at a flight's start, a player's first 3 flights) · crash (once per browser, after two crashes in a page with the assist off; a suggestion only, nothing switches), `as` = the assist state then. Assisted-flight state on other beacons: `as` = 1 on / 0 off on `fly`, `end`, `takeoff`, `land`, `crash` (on = the assist was on at any moment since the last take-off); `land` also `aa`=1 when "İnişe geç" flew the approach |
+  | `assist` | app · drop · tip · chip · off · keep · on · hint | assisted flight (src/ui/assist-hud.js), `ac`: app = an assisted approach ("İnişe geç") started, `via` (button, gear = the gear lowered near a runway); drop = the player ended it (✕, "İnişi bırak"; a landing or a crash is no drop); every one of these events but `app` sent while an approach is flying has its stage `aa` and km to the runway `rd` as on `crash` (so `off` with `aa` = assisted flight switched off in the middle of one); tip = the one-time tip after assisted landings shown (it points at the chip), `lc` (assisted landings so far); the "DESTEKLİ UÇUŞ" chip on the flight screen (every flight but a hand-flown mission) switches the setting as Ayarlar does (patchSettings; the `set` k=assist beacon follows, v2=0 off / 1 on): chip = tapped while on (the question "Destekli uçuşu kapat?" opens); off = "Kapat" confirmed, `via` = chip; keep = not turned off, `via` = cancel (Vazgeç) · tap (a second tap on the chip) · timeout (4 s) · hide (the chip hid: pause, map, a card) · off (turned off elsewhere meanwhile); on = tapped while off, turned on at once, `via` = chip; hint = a callout pointing at the chip shown, `k` = start (at a flight's start, a player's first 3 flights) · crash (once per browser, after two crashes in a page with the assist off; a suggestion only, nothing switches), `as` = the assist state then. Assisted-flight state on other beacons: `as` = 1 on / 0 off on `fly`, `end`, `takeoff`, `land`, `crash` (on = the assist was on at any moment since the last take-off); `land` also `aa`=1 when "İnişe geç" flew the approach |
   | `set` | — | a setting changed (src/ui/settings-live.js; one beacon per changed setting, sent when the values have settled 1.5 s after the last change, so a slider drag is one beacon): `k` = `master` · `engine` · `voice` · `atc` · `ambient` with `v2` 0 · 25 · 50 · 75 · 100 (volume bucket); `mute` · `assist` · `chime` · `hudwarn` · `calm` (reduced flashing) · `tut` · `inv` · `tilt` with `v2` 1 · 0; `radio` (the ATC radio) with `v2` 1 on · 2 low · 0 off (1 and 0 as the older on/off switch); `valert` (spoken alerts) with `v2` 2 all · 1 critical · 0 off; `quality` · `fps` · `fail` · `hud` with the choice. (`v2`, not `v`: `v` is the envelope's version.) |
   | `iab` | show · rot | social-app webviews (src/ui/touch-gate.js, src/ui/touch.js): `id` (the app); show: the menu's "Tarayıcıda aç" banner appeared; rot: the portrait prompt of a flight appeared inside the webview (with "Ekran dönmüyorsa … tarayıcıda aç"); `x` = browser (the intent link to the default browser, Android; builds before 28 Sep 2026: chrome, Chrome only) · copy / copyfail (link copied, iOS) · close (the banner); `via` = rot for the prompt's button |
   | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share · auto. r=webgl2 within ten minutes of a graphics loss in this tab: `al` = seconds since it (0, 2, 5, 10, 20, 60, 300; the rows of `bucketBack`), and the screen waits and asks the browser for WebGL again every 5 s; x=auto = it got it, `al` seconds after the loss (missing: not known, the clock was changed), and the page starts again by itself (into the saved flight with ?resume=1) |
@@ -532,7 +556,15 @@ Players keep files in their browser cache, so every asset URL carries a content 
   mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
   flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
   `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
-  cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `crash`: `ph` phase ~2 s
+  cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `eo` engines that had stopped: `a` all (empty
+  tanks too) · `p` some. With an assisted approach ("İnişe geç", the gear lowered near a runway, a helicopter's hover hold let down to the ground) flying or ended up to 30 s before: `hn` who had the
+  controls in the last 10 s: `s` the player's stick · `l` the player's throttle lever (not where the game moved it, `input.state.synced`; never for a
+  helicopter) · `a` the autopilot is on (fixed wing), joined in this order, `0` none (rudder and brakes are not looked at); `av` = `g`: the gear started it.
+  `crash` also: `aa` its stage (`gate` · `out` · `in` · `final` · `rollout`; helicopter `slow` · `descend` · `water` · `blocked`; `other`) or `off` =
+  it had ended, `rd` km to its runway when it was last flying (as `ad`; fixed wing). `land` has `aa` = 1 when it was flying at the touchdown (src/ui/tutorial.js), so `hn` without
+  `aa` = it had ended. The report counts approaches (landings of a page
+  within 60 s are one, a crash in the roll-out its outcome), only of builds that send `hn`, helicopters and the autopilot apart.
+  `crash`: `ph` phase ~2 s
   before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
   `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
   below 60 m descending, or on the ground after a take-off · `app` below 600 m descending with gear or flaps · `clb`
@@ -546,7 +578,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
 - Event extras: `setEventExtras(type, fn, owner = 'default')`, one fn per type and owner (a second call replaces it,
   null removes it); each fn gets the event's own data, the results merge in registration order, the event's own keys
   always win and a fn that throws adds nothing.
-- Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
+- Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.meydan` = `{ v, on: { ICAO: 'YYYYMMDD' } }`
+  ("81 meydan": the Türkiye map's airfields landed on in free flight, src/retention/airfields.js);
+  `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
   (the last 60 Istanbul days with a finished flight or mission), run0? (the first day of the current run when it began before the kept days), best, land: { cur, best } (runway landings in a row), badges:
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen
   (src/data/changelog.json); `gokyuzu.lbList` = `{ <board>: 'a' | 'm' }` (the list the latest result on a board went to:
@@ -670,3 +704,24 @@ aircraft). Mission mode is unchanged and never builds any of this.
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
   without an event; a rejected take-off re-arms the climb without an event. "Görev olarak oyna" opens
   `?mission=<id>&from=ff` (keeping an explicit `telemetry` parameter), so the briefing reports `via=ff`.
+
+### 12.2 Türkiye's missions (map `tr`)
+
+The same runtime, card and markers as §12; the list is `src/missions/tr/catalog.js` (its header names every field a definition
+may have), written by kind in `remember.js` (commemorative), `alert.js`, `combat.js`, `rescue.js` and `routes.js`. No board:
+the ranking service does not know this map's missions.
+- **Systems** (`src/missions/systems/<id>/`, interface in `systems/index.js`): what a mission needs beyond its objectives —
+  `air` (other aircraft and their pilots, their light models in `assets/missions/air`), `combat` (the chase from behind, radar
+  and lock warnings), `rescue` (fire, water, hoist, people), `show` (smoke figures, wing rock, on time), `snow`, `sound`
+  (`assets/audio/missions`). A mission names the ones it uses; nothing of the others is fetched. Everything a system will draw
+  is in the scene or compiled when `prepare()` resolves (no first draw in flight), and `update` allocates nothing.
+- **Nobody fires**: no weapon flies in any mission. A round is won by staying behind the opponent for five seconds with him in
+  the sight, and the warnings are the radar's search and lock.
+- **Marks**: an aircraft wears the marks of its own air force only; an airliner has no real airline's name and no real
+  registration. Real people, accidents and units are not used as characters.
+- **Commemorative flights** (`tribute`): no score, stars, clock, failure, streak or invitation; one sentence with its date at
+  the end. Every date, name and number has two sources in the change that brings it.
+- **Assisted flight** is on by default and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
+  briefing tells the player; the setting stays). `tests/tr-mission-flight.mjs` flies a mission in Node with the real flight
+  model; each mission is flown there as the game starts it for a new player, by a practised and by a clumsy pilot.
+- **Stars**: the clumsy pilot finishes with one, now and then two; the practised one gets three.

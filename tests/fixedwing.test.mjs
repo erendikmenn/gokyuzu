@@ -458,7 +458,7 @@ function keyboardLanding(id, high) {
   check('common', 'Input: every action bound, held K = momentary speedbrake, model throttle sync, Cmd ignored', all.every((a) => acts.includes(a)) && speedbrake === 'speedbrake,speedbrakeHold,speedbrakeRelease' && synced && cmd === 0,
     `missing ${all.filter((a) => !acts.includes(a)).join(',') || 'none'}, ${speedbrake}, sync ${synced}`);
   inp.setAircraft((await import('../src/aircraft/uh60/spec.js')).default);
-  check('common', 'Input: helicopter mode (collective labels, no AB detent)', inp.afterburnerDetent === null && inp.bindings.some((b) => /Kolektif/.test(b.label)) && inp.bindings.some((b) => /hover/.test(b.label)), `${inp.bindings.length} bindings`);
+  check('common', 'Input: helicopter mode (collective labels, no AB detent)', inp.afterburnerDetent === null && inp.bindings.some((b) => /Kolektif/.test(b.label)) && inp.bindings.some((b) => /Askıda tut/.test(b.label)), `${inp.bindings.length} bindings`);
 }
 
 for (const id of IDS) {
@@ -556,6 +556,20 @@ for (const id of IDS) {
       const v = vs.reduce((a, b) => a + b, 0) / Math.max(vs.length, 1);
       note(id, 'Climb 250 KIAS @ ~3 km, max thrust, 65 t', `${(v / FPM).toFixed(0)} ft/min`, '≈2,000–3,500 ft/min');
       check(id, 'Climb rate at 250 KIAS / 3 km: 1,800–4,000 ft/min', v / FPM > 1800 && v / FPM < 4000 && !f.crashed, `${(v / FPM).toFixed(0)} fpm, IAS ${kt(f.ias).toFixed(0)} kt`);
+      if (id === 'b737') {   // crew manual (737-800W, CFM56-7B26, PI.10.46): maximum climb thrust, 280 kt, at 10,000 ft; it was a third faster
+        for (const [mass, want] of [[60000, 3600], [70000, 3000]]) {
+          const g = model(id), gi = input({ throttle: 1 }), rate = []; let want0 = NaN, last = 0;
+          g.reset({ x: 0, z: 0, heading: 0, altitude: 1800, speed: tasFromCas(280 * KT, 1800) }, world, { throttle: 1, mass });
+          fly(g, world, gi, 120, 1 / 60, (t, m, k) => {   // (the pilot trims the attitude until the speed stands)
+            const e = m.ias - 280 * KT;
+            want0 = clamp((Number.isNaN(want0) ? m.pitch : want0) + 0.05 * (0.02 * e + 15 * (e - last)), -3, 20); last = e;
+            k.pitch = clamp(0.14 * (want0 - m.pitch) - 0.14 * m.ad.q * 180 / Math.PI, -1, 1);
+            if (m.altitude > 2850 && m.altitude < 3250) rate.push(m.verticalSpeed / FPM);
+          });
+          const r = rate.reduce((a, b) => a + b, 0) / Math.max(rate.length, 1);
+          check(id, `Climb at 280 kt through 10,000 ft, ${mass / 1000} t: ${want} ft/min ± 8 % (crew manual)`, Math.abs(r / want - 1) < 0.08, `${r.toFixed(0)} fpm`);
+        }
+      }
     } else {
       // specific excess power at sea level, 450 KIAS, max AB (steady climb rate at constant speed)
       f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 450 * KT }, world, { throttle: 1 });

@@ -9,7 +9,7 @@
 // (cockpit view, in the frustum); for HUDs also pass { eye: rig.eye.pilot, root: rig.object } for a conformal
 // calibration from the real combiner geometry. The NF-5 HUD also accepts the camera's live body-frame eyeOffset in metres.
 // display.enabled = false also suspends redraws.
-import { uploadContext } from '../core/canvas-upload.js';
+import { opaqueAsItLies, uploadContext } from '../core/canvas-upload.js';
 import * as THREE from 'three';
 import { createFlightState, readFlight, makeCanvas, Layer, CanvasRecorder, fontVersion, loadAvionicsFonts, font, text } from './core.js';
 import { navData } from './nav.js';
@@ -123,11 +123,12 @@ function createCore(type, def, w, h, opts, shareable) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   if (def.mipmaps === false) { texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter; }   // (before the first upload: WebGPU keeps the mip count it starts with)
-  // WebKit can upload the native pixels of an opaque canvas directly. Its alpha
-  // is always 255, so premultiplication is the identity, also for the mip chain.
+  // An opaque canvas goes up as it lies in memory where that saves the browser a
+  // conversion (canvas-upload.js). Its alpha is always 255, so premultiplication
+  // is the identity, also for the mip chain.
   // Keep straight alpha for translucent dials and normal-blended overlays.
   const blending = def.blending ?? (type.endsWith('.hud') ? THREE.AdditiveBlending : THREE.NormalBlending);
-  texture.premultiplyAlpha = blending === THREE.AdditiveBlending || (!transparent && detectDevice().engine === 'webkit');
+  texture.premultiplyAlpha = blending === THREE.AdditiveBlending || (!transparent && opaqueAsItLies());
   texture.name = `avionics:${type}`;
   const sx = w / def.vw, sy = h / def.vh;
   const env = {
@@ -156,7 +157,9 @@ function createCore(type, def, w, h, opts, shareable) {
       if (!urgent && minInterval && lastDraw >= 0 && now - lastDraw < minInterval) return; // slow pages (CDU, DED, SD…) refresh less often
       if (display.watched && lastDraw >= 0 && now - display.lastSeen > 400 && now - lastDraw < 2000) return;   // not on screen
       lastDraw = now; lastFlight = flight;
-      const step = Math.min(pendingDt, 0.5); pendingDt = 0;
+      const step = Math.min(pendingDt, 0.5);
+      S.span = Math.min(pendingDt, 5);        // the whole time since the last picture, for what is added up
+      pendingDt = 0;
       let changed = true;
       try {
         readFlight(S, flight, world, step);

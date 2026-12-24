@@ -80,7 +80,7 @@ export const CHALLENGES = [
     id: 'ist-tirmanis', kind: 'climb', mission: 'ist-tirmanis', aircraft: FIXED, trackable: false,
     title: 'Dik tırmanış',
     hint: 'Bir pistte dur ve kalkışa başla: süre tekerlekler dönünce başlar, 10.000 ft\'te biter.',
-    limit: 300, score: { base: 1000, par: 120, perSec: 25 }, stars: [1000, 2125, 2625],
+    limit: 360, score: { base: 1000, par: 120, perSec: 25 }, stars: [1000, 2125, 2625],
   },
   {
     id: 'ist-yenikapi-ped', kind: 'alcatraz', mission: 'ist-yarimada', aircraft: ['uh60'], trackable: true,

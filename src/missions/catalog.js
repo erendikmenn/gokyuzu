@@ -45,7 +45,7 @@ function ggApproach(d, eastbound) {
 
 // ------------------------------------------------------------------------------------------------------------ missions
 // Every mission: id, title, aircraft, minutes (typical), level (1–3), teaches, brief (1–3 sentences), goal (one line),
-// params (defaults) → build(p) → { start, objectives, failures, limit, manual (no autopilot), score, stars, route? },
+// params (defaults) → build(p) → { start, objectives, failures, limit, manual (no autopilot, no assisted flight), autopilot: false (only no autopilot), score, stars, route? },
 // daily(r) → params, dailyNote(p).
 export const MISSIONS = [
   {
@@ -398,8 +398,7 @@ const catalogs = {};
  */
 export function loadMissionCatalog(map = 'sf', runways = null) {
   if (map === 'sf') return Promise.resolve(SF_CATALOG);
-  // Türkiye uses the free-flight route planner. No separate scored missions to request.
-  if (map === 'tr' || !/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
+  if (!/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
     catalogs[map] = import(`./${map}/catalog.js`)
       .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))

@@ -84,7 +84,9 @@ re-attach, a320neo and b737 "Bu piste yaklaş" approach with ILS handover and au
 cancel, f16 Mach legs and A/THR off by the lever, uh60 enroute → hover approach → hover hold, reset and NAV again,
 assist `requestApproach` in nav mode, a320neo and f16 `route-rearm` (an armed route approach restarted at BASE: the
 arm dropped, NAV, the new runway armed again by the route or the gear search; a point appended in front of the FAF;
-the approach taken away while armed: clearApproach, clear, detached, detached and re-attached). Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
+the approach taken away while armed: clearApproach, clear, detached, detached and re-attached), a320neo and f16
+`route-midleg` (legs that start at the aircraft's own place in mid-route, passed and TO points deleted, two points on the
+same spot). Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
 value), `setRoute`; recorded fields: the route (version, seq, active, waypoint ids / kinds / positions / altitudes /
 speeds, defaults) and every LNAV output.
 

@@ -34,7 +34,9 @@ pub fn fw_get(f: &FixedWing, name: &str) -> Option<f64> {
             "stage" => stage(p.stage), "rw" => p.rw.id as f64, "via" => via(p.via), "gT" => p.g_t, "phiT" => p.phi_t,
             "trackCmd" => p.track_cmd, "along" => p.along, "lateral" => p.lateral, "dist" => p.dist, "vert" => p.vert, "dir" => p.dir,
             "glide" => p.glide, "cfgT" => p.cfg_t, "sb" => b(p.sb), "gearSet" => b(p.gear_set), "t" => p.t, "goAround" => b(p.go_around),
-            "side" => p.side, "cueRoll" => p.cue_roll, "cuePitch" => p.cue_pitch, "gsAlt" => p.gs_alt,
+            "side" => p.side, "cueRoll" => p.cue_roll, "cuePitch" => p.cue_pitch, "gsAlt" => p.gs_alt, "top" => p.top,
+            "l" => p.l, "finalD" => p.final_d, "ahead" => b(p.ahead), "need" => p.need, "spare" => p.spare, "turn" => p.turn, 
+            "gearAlt" => b(p.gear_alt),
             _ => panic!("unknown field {name}"),
         });
     }
@@ -48,6 +50,8 @@ pub fn fw_get(f: &FixedWing, name: &str) -> Option<f64> {
             + 32.0 * b(a.idle_set) + 64.0 * b(a.landed_app) + 128.0 * b(a.manual_app),
         "as.rw" => rw_id(a.rw), "as.rwT" => a.rw_t, "as.lastLever" => a.last_lever, "as.lawT" => a.law_t, "as.touchT" => a.touch_t,
         "as.relDelayP" => a.rel_delay_p, "as.relDelayR" => a.rel_delay_r, "as.levelRate" => a.level_rate, "as.lastRoll" => a.last_roll,
+        "as.dead" => b(a.dead), "as.vGlide" => a.v_glide, "as.gSlow" => a.g_slow, "as.gFast" => a.g_fast, "as.hSpeed" => a.h_speed,
+        "as.gClean" => a.g_clean, "as.gGear" => a.g_gear, "as.gWay" => a.g_way, "as.turn1" => a.turn1,
         "at.on" => b(a.at.on), "at.tgt" => a.at.tgt, "at.I" => a.at.i, "at.rate" => a.at.rate, "at.prev" => a.at.prev,
         "at.lever0" => a.at.lever0, "at.bias" => a.at.bias,
         "out.pitch" => a.out.pitch, "out.roll" => a.out.roll, "out.yaw" => a.out.yaw, "out.throttle" => a.out.throttle, "out.brake" => a.out.brake,

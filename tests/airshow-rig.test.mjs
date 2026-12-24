@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { createAirshowRig, exhaust } from '../src/aircraft/airshow-rig.js';
 
@@ -69,6 +70,7 @@ rig.setView('chase');
 assert.ok(!cabin.visible && lite.visible && pilot.visible && glass.material.opacity === .34);
 assert.deepEqual(rig.shadowProxies(), []);
 // One draw per engine: a dim glow in dry thrust, the flame with afterburner, nothing with a stopped engine or from inside.
+for (const f of ['airshow-rig.js', 'f16/model.js', 'nf5/model.js']) assert.ok(!/(?<!abs\()atan\(vPos/.test(fs.readFileSync(new URL('../src/aircraft/' + f, import.meta.url), 'utf8')), `${f}: the angle round the flame jumps at the underside, a seam`);
 const flames = [1, 2].map(i => rig.object.getObjectByName('flame_' + i));
 const lit = () => flames.map(f => f.visible);
 const engines = (n1, afterburner) => rig.update(.02, { engines: [{ n1, afterburner }, { n1, afterburner }] });

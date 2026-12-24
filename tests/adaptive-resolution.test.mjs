@@ -1,16 +1,18 @@
 // Dynamic resolution (src/app/adaptive-resolution.js) with the real frame pacer on synthetic GPU-bound devices.
 // Run: node tests/adaptive-resolution.test.mjs
 import assert from 'node:assert/strict';
-import { createAdaptiveResolution } from '../src/app/adaptive-resolution.js';
+import { readFileSync } from 'node:fs';
+import { createAdaptiveResolution, beforeDrawing } from '../src/app/adaptive-resolution.js';
 import { createFramePacer } from '../src/app/frame-pacing.js';
 
 /** GPU ms of a frame = fixed + perPx × pr²; quantised: the next frame waits for the next refresh. */
 function fly({ cls = 'integrated', max = 1, min = Math.max(0.6, max * 0.6), fixed, perPx, cpu = 5, secs = 300, quantised = true, scale = () => 1, lighter = 1, make = createAdaptiveResolution }) {
-  const vs = 1000 / 60, pacer = createFramePacer({ deviceClass: cls });
+  let menu = 40; const vs = 1000 / 60, pacer = createFramePacer({ deviceClass: cls });
   let changes = 0, t = 1; const stuck = [];
   const res = make({ limits: () => ({ min, max }), apply: () => { changes++; }, onStuck: () => { stuck.push(t / 1000); pacer.retry?.(t); } });
   let last = 0, sim = 0, acc = 0, frames = 0; const bySec = [];
   while (t < secs * 1000) {
+    if (menu > 0) { menu--; pacer.raf(t); pacer.decide(t, 'idle'); t += vs; continue; }   // (the display's own rate, before the first heavy frame)
     pacer.raf(t);
     const { draw } = pacer.decide(t, 'flight', {});
     sim += (t - last) / 1000; last = t;
@@ -86,4 +88,38 @@ for (const [fixed, perPx] of [[9, 3], [8.5, 4]]) {
   for (let i = 0; i < 5; i++) step(40);
   const low = a.pixelRatio; for (let i = 0; i < 200 && a.pixelRatio <= low; i++) step(60);
   assert.ok(a.pixelRatio > low); lim = { min: 0.6, max: 1 }; a.relimit(); step(50); assert.ok(pr <= 1, `ratio ${pr} above the new cap`); }
+// where the browser tells what a frame takes on the card, that decides. told: the made-up card's time, longer by a quarter while the page is held at 30 (it rests)
+{
+  const step = (a, o) => a.step({ span: 1, target: 60, ...o }), make = (o = {}) => { const r = { pr: 1 }; r.a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { r.pr = v; }, ...o }); return r; };
+  { const r = make(); step(r.a, { fps: 40, cpuMs: 9, cardMs: 20 }); assert.ok(r.pr < 0.9, `20 ms on the card, 9 on the processor: the card is the reason (${r.pr})`); }
+  { const r = make(); step(r.a, { fps: 40, cpuMs: 9 }); assert.equal(r.pr, 1, 'where nobody tells: guessed as before'); }
+  { const r = make(); step(r.a, { fps: 25, cpuMs: 4, cardMs: 6 }); assert.equal(r.pr, 1, 'the card has time to spare: something else is slow'); }
+  { const r = make(); step(r.a, { fps: 40, cpuMs: 21, cardMs: 22 }); assert.equal(r.pr, 1, 'the processor takes as long: fewer pixels win nothing'); }
+  { const r = make(); step(r.a, { fps: 40, cpuMs: 5, cardMs: 0 }); assert.equal(r.pr, 1, 'not known yet: wait for it'); }
+  { const r = make(); step(r.a, { fps: 28, cpuMs: 5, cardMs: 34 }); assert.ok(r.pr < 0.65, `far too slow: down in one step, before the pacer gives 60 up (${r.pr})`); }
+  { const r = make(); for (let i = 0; i < 4; i++) step(r.a, { fps: 55, cpuMs: 5, cardMs: 15.5 }); assert.equal(r.pr, 1); step(r.a, { fps: 55, cpuMs: 5, cardMs: 15.5 }); assert.ok(Math.abs(r.pr - 0.9) < 1e-9, 'just below 60 for five seconds: one small step'); }
+  // held at 30: 60 is tried as soon as the card's time says that it fits, with fewer pixels if need be; a try that fails asks for more room
+  { let tries = 0; const r = make({ onFits: () => { tries++; } }), at30 = (cardMs, n) => { for (let i = 0; i < n; i++) step(r.a, { fps: 30, cpuMs: 5, cardMs, target: 30, locked: true }); };
+    at30(26, 20); assert.equal(tries, 0, 'does not fit'); at30(18.5, 4); assert.equal(tries, 1); assert.ok(r.pr < 1 && r.pr >= 0.6, `with fewer pixels (${r.pr})`);
+const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); assert.equal(tries, 1, 'the next try waits longer'); at30(17, 1); assert.equal(tries, 2); assert.ok(r.pr < first - 0.05, `it failed: the next try leaves more room (${first} → ${r.pr})`);
+    step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(19, 20); assert.equal(tries, 2, 'no pixels left to give: the backoff decides'); }
+  // the limit is something nobody measures (the browser's graphics process): the card would fit 60 all the time and every try fails. Before: one every 7 s for good
+  { const tries = [], stuck = []; let t = 0, free = 0; const r = make({ onFits: (first) => { tries.push([t, first]); free = 3; }, onStuck: () => stuck.push(t) });
+    for (; t < 900; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
+    assert.ok(tries.length <= 5 && tries[0][1] && tries.slice(1).every((x) => !x[1]), JSON.stringify(tries)); assert.equal(stuck.length, 1, 'the lighter scene is asked for once'); assert.equal(r.pr, 1, 'no pixels are given up for it');
+    for (let i = 0; i < 61; i++) step(r.a, { fps: 60, cpuMs: 9, cardMs: 7 }); const n = tries.length; for (let i = 0; i < 5; i++) step(r.a, { fps: 30, cpuMs: 9, cardMs: 7, target: 30, locked: true });
+    assert.ok(tries.length === n + 1 && tries.at(-1)[1], '60 held for a minute: the card is believed again'); }
+  // the same, and the player picks a lighter preset that would hold 60: tried at once, not after the waits that the old one earned (before: 116 s)
+  { const tries = []; let t = 0, free = 0, stuck = 0; const r = make({ onFits: (first) => { tries.push([t, first]); free = 3; }, onStuck: () => { stuck++; } });
+    for (; t < 400; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
+    const n = tries.length; r.a.relimit(); free = 0; for (; t < 440; t++) { const locked = free <= 0; free--; step(r.a, { fps: locked ? 30 : 45, cpuMs: 9, cardMs: 7, target: locked ? 30 : 60, locked }); }
+    assert.ok(tries.length > n && tries[n][1] && tries[n][0] <= 410, JSON.stringify(tries)); assert.equal(stuck, 2, 'and the lighter scene may be asked for again'); }
+  { let tries = 0; const r = make({ onFits: () => { tries++; } }); for (let i = 0; i < 20; i++) step(r.a, { fps: 30, cpuMs: 14, cardMs: 12, target: 30, locked: true }); assert.equal(tries, 0, 'the processor would not hold 60'); }
+}
+{ // a new size waits for the next drawing: a canvas that changes its size is empty
+  const set = [], size = beforeDrawing((v) => set.push(v)); size.flush(); assert.deepEqual(set, []);
+  size.set(0.8); size.set(0.7); assert.deepEqual(set, [], 'not after the frame was drawn'); size.flush(); size.flush(); assert.deepEqual(set, [0.7], 'once, the last one');
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), flush = main.indexOf('canvasSize.flush();'), draw = main.indexOf('renderer.render(scene, camera);', flush);
+  assert.ok(flush > 0 && draw > 0 && draw - flush < 900, 'right before the frame is drawn'); assert.equal(main.split('renderer.setPixelRatio(').length, 3, 'at the start and there, nowhere else');
+}
 console.log('PASS adaptive resolution');

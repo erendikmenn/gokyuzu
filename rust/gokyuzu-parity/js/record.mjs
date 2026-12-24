@@ -33,7 +33,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--route') pick.route = true; else pick.ac.push(args[i]);
 }
 // route scenarios: the aircraft each one flies (all of them when aircraft are named)
-const ROUTE_AC = { 'route-enroute': ['a320neo'], 'route-direct': ['b737'], 'route-approach': ['a320neo', 'b737'], 'route-hdg': ['a320neo'], 'route-fighter': ['f16'], 'route-rearm': ['a320neo', 'f16'] };
+const ROUTE_AC = { 'route-enroute': ['a320neo'], 'route-midleg': ['a320neo', 'f16'], 'route-direct': ['b737'], 'route-approach': ['a320neo', 'b737'], 'route-hdg': ['a320neo'], 'route-fighter': ['f16'], 'route-rearm': ['a320neo', 'f16'] };
 const IDS = pick.ac.length ? pick.ac : pick.route ? ['a320neo', 'b737', 'f16'] : pick.assist ? ['a320neo', 'b737', 'f16'] : FW;
 const SCS = pick.sc.length ? pick.sc : pick.route ? Object.keys(FW_ROUTE) : pick.assist ? Object.keys(FW_ASSIST) : SCENARIOS;
 mkdirSync(outDir, { recursive: true });
@@ -142,7 +142,11 @@ function record(id, scenario, runways, script) {
     inject(kind, opts = {}) { const r = f.failures.inject(kind, opts); ops.push({ op: 'inject', kind, opts, r, s: snap(), ev: events }); events = []; return r; },
     // assisted flight
     setAssist(on) { f.setAssist(on); ops.push({ op: 'setAssist', on, s: snap(), ev: events }); events = []; },
-    requestApproach() { const r = f.assist.requestApproach(world); ops.push({ op: 'requestApproach', r, s: snap(), ev: events }); events = []; return r; },
+    /** want: names of the runway ends asked for; recorded as their ids (the order of runwayEnds). */
+    requestApproach(want = null) {
+      const ids = want ? { want: want.map((n) => runwayEnds(world.runways).findIndex((e) => e.name === n)) } : {};
+      const r = f.assist.requestApproach(world, want); ops.push({ op: 'requestApproach', ...ids, r, s: snap(), ev: events }); events = []; return r;
+    },
     cancelApproach() { f.assist.cancelApproach(); ops.push({ op: 'cancelApproach', s: snap(), ev: events }); events = []; },
     /** The input module adopts pendingThrottle (input.js lever sync) and clears it. */
     sync(inp) {
@@ -350,7 +354,7 @@ for (const id of IDS) {
   (globalThis.__specs ||= {})[id] = (await import(new URL(`src/aircraft/${id}/spec.js`, ROOT))).default;
   for (const sc of SCS) {
     if (sc in FW_ROUTE) { if (pick.ac.length || ROUTE_AC[sc].includes(id)) record(id, sc, SF_RUNWAYS, FW_ROUTE[sc]); }
-    else if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
+    else if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' || sc === 'assist-want' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
     else record(id, sc, sc === 'landing' || sc === 'wind-landing' || sc === 'rain-landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
   }
 }

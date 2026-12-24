@@ -4,7 +4,7 @@
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, dayGrade, dayAirGLSL, farPlane, SKY_ORDER, patchAerialPerspective } from './environment-atmosphere.js';
+import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, dayGrade, dayAirGLSL, farPlane, SKY_ORDER, groundRule, patchAerialPerspective } from './environment-atmosphere.js';
 import { createFogBank, loadBankHeight, wantsFogBank } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
@@ -25,9 +25,10 @@ export async function createEnvironment(ctx) {
   // (main.js passes the decided value: a mission, the menu's choice, a resumed flight, ?night=1 on İstanbul; pages
   // that pass nothing keep ?night=1)
   const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
-  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', 20) <= 0);
-  const sunElDeg = num('sunEl', night ? -10 : look.golden ? 9 : 20);
-  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', look.golden ? 312 : 255) * D2R;
+  const own = ctx.sun || {};   // a mission's own sun ({ el, az } in degrees: sunrise over Nemrut)
+  const look = chooseDaylight(q, ctx.air ? 'staging' : stagingTarget(), night || num('sunEl', own.el ?? 20) <= 0);   // (a mission's winter air is made for the day look: without it no snow lies, and haze is brown)
+  const sunElDeg = num('sunEl', night ? -10 : own.el ?? (look.golden ? 9 : 20));
+  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', own.az ?? (look.golden ? 312 : 255)) * D2R;
   ctx.daylight = look.enabled;
   // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go
   // dark by themselves (sunTransmittance is 0 below ≈ −3°); the ambient (multiple scattering) term does not, so it is
@@ -36,7 +37,7 @@ export async function createEnvironment(ctx) {
   // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
-  const haze = num('haze', look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85);
+  const haze = num('haze', ctx.air?.haze ?? (look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85));   // (ctx.air: a mission's own air and snow, { haze, snowLine, cover })
   const useBank = wantsFogBank(q, look.enabled || nightK > 0);
 
   // heading convention: azimuth clockwise from north (-Z); +X = east
@@ -56,13 +57,17 @@ export async function createEnvironment(ctx) {
     sunRGB[1] *= 1.04;
     sunRGB[2] *= 0.94;
   }
+  // a mission's closed sky (ctx.air.cover: how bright the cloud is, linear): one grey from the haze over the ground to the zenith, no
+  // disc, and of the sun the little that comes through, without a shadow. WebGL only: the node path keeps the open sky
+  const cover = ctx.air?.cover && look.enabled && !renderer.isWebGPURenderer ? [0.97, 1, 1.05].map((v) => v * ctx.air.cover) : null;
+  if (cover) sunRGB.splice(0, 3, ...cover.map((v) => v * 0.5));
   const ms = ATMO.sunE * (ATMO.ms * 0.25 / Math.PI + 0.012 * Math.max(sunDirection.y + 0.2, 0));
   const amb = 1 - 0.95 * nightK;
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
   const grade = look.enabled && LOOKFX.grade ? dayGrade(sunElDeg) : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
   const longView = LOOKFX.far && (look.enabled || nightK > 0), nightAir = nightSky && NIGHTFX.air ? NIGHT_AIR : null;   // (the classic day stays as it is)
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir });
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir, cover });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   if (nightAir) carryGlow(scene.fog.color);
@@ -160,7 +165,7 @@ ${NIGHT_SKY_MAIN}        float cs = dot(dir, uSunDir);
           col += vec3(1.0,0.69,0.40) * (0.11*glow + 0.40*pow(max(cs,0.0),58.0));
           col += vec3(0.043,0.043,0.066) * (1.0-high);
         #endif
-        gl_FragColor = vec4(col, 1.0);
+${cover ? `        col = vec3(${cover.map((v) => v.toFixed(4)).join(',')});\n` : ''}        gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
 ${NIGHT_SKY_DITHER}
@@ -171,12 +176,14 @@ ${NIGHT_SKY_DITHER}
   if (look.enabled) skyMat.defines = grade ? { SF_DAY_AIR: 1 } : { SF_DAYLIGHT: 1 };
   // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded: a key of its own)
   if (grade) { skyMat.userData.dayAir = true; skyMat.userData.nodeKey = 'sf-sky'; skyMat.customProgramCacheKey = () => 'sf-sky-day'; }
-  // (GROUND_ORDER, environment-atmosphere.js. The node path keeps the sky first: its port writes the dome's own depth)
+  // (last of the opaque parts: GROUND_ORDER, environment-atmosphere.js. The node path keeps the sky first: its dome is 60 km away and
+  // would paint over the land beyond)
+  groundRule.on &&= !renderer.isWebGPURenderer;
   if (!renderer.isWebGPURenderer) skyMat.defines = { ...skyMat.defines, SF_SKY_FAR: 1 };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';
   dome.frustumCulled = false;
-  dome.renderOrder = SKY_ORDER;
+  dome.renderOrder = renderer.isWebGPURenderer ? -1000 : SKY_ORDER;
   dome.scale.setScalar(60000);
   // (inside the far plane: 60 km, or less when the far plane is nearer; the dome's colour depends on direction only)
   dome.onBeforeRender = (r, s, cam) => { dome.position.copy(cam.position); dome.scale.setScalar(Math.min(60000, cam.far * 0.9)); dome.updateMatrixWorld(); };
@@ -246,7 +253,7 @@ ${NIGHT_SKY_DITHER}
   const sun = new SunLight(sunColor, sunIntensity);
   sun.name = 'sf-sun';
   sun.position.copy(sunDirection);
-  const shadowsOn = q.get('shadows') !== '0' && sunIntensity > 1e-3;   // (no sun, no shadow pass: night costs less, not more)
+  const shadowsOn = q.get('shadows') !== '0' && sunIntensity > 1e-3 && !cover;   // (no sun, no shadow pass: night costs less, not more)
   sun.castShadow = shadowsOn;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.near = 1;

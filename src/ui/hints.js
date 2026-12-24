@@ -283,7 +283,7 @@ export const RULES = [   // (exported for the tests)
   },
   {
     id: 'idle', topic: 'idle', tone: 'info', after: 20, cooldown: 60, cap: 2,
-    cond: (c) => c.f.onGround && c.gsKt < 1 && c.lever < 0.08 && !c.assistOn,   // (assisted flight: its cue says it)
+    cond: (c) => c.f.onGround && c.gsKt < 1 && c.lever < 0.08 && !c.assistOn && !c.stay,   // (assisted flight: its cue says it; a mission's step may want him to wait)
     text: (k, c) => (fixedWing(c)
       ? `Kalkış için gaz ver: ${k.hold('thrUp')}${k.kb ? ' ya da {9} tuşuna bas' : ''}.`
       : `Havalanmak için kolektifi artır: ${k.hold('thrUp')}.`),
@@ -449,14 +449,14 @@ const CRASHES = [
     tip: (k, h) => (h ? 'Eğimli yerlerden ve yamaçlardan uzak dur, düz yere otur.' : `Tepelerin üstünden yüksek geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.`) },
   { code: 'dive', re: /çakıldı/i, text: () => 'Uçak dalışla yere çarptı.',
     tip: (k) => `Hız düşerse önce burnu indir ${k.chip('pitchDown')} ve gaz ver; yere yakınken dalışa geçme.` },
-  { code: 'obstacle', re: /çarptı/i, text: (h, r) => `${r}.`, tip: (k) => `Engellerin üstünden geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.` },
+  { code: 'obstacle', re: /çarptı/i, text: (h, r) => `${(h ? r : r.replace(/çarptı$/, 'çarptın')).replace(/^(.)/, (m) => m.toLocaleUpperCase('tr'))}.`, tip: (k) => `Engellerin üstünden geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.` },
 ];
 
 /** End of a lost-speed crash sentence: "suya düştü", "binaya çarptı" / "Golden Gate Köprüsü'ne çarptı", or `ground`. */
 function lostSpeedEnd(r, ground) {
   const rest = String(r).replace(/^hız çok düştü( \(stall\))?,\s*/i, '');
   if (/suya/i.test(rest)) return 'suya düştü';
-  if (/^(binaya|\S.*[’'][ny]?[ae]) çarptı$/i.test(rest) && !/^(uçak|motor|gövde|kanat|kuyruk|burun)/i.test(rest)) return rest;
+  if (/ çarptı$/i.test(rest) && !/ (yere|araziye)( sert)? çarptı$/i.test(rest)) return rest;
   return ground;
 }
 

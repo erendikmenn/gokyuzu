@@ -141,7 +141,7 @@ fn run(path: &Path, verbose: bool) -> Report {
             }
             // assisted flight
             "setAssist" => { fw.set_assist(op.get("on").truthy()); }
-            "requestApproach" => { fw.assist_request_approach(Some(&mut w)); }
+            "requestApproach" => { let want: Vec<f64> = op.get("want").as_arr().iter().filter_map(|v| v.num()).collect(); fw.assist_request_approach(Some(&mut w), &want); }
             "cancelApproach" => { fw.assist_cancel_approach(false); }
             "sync" => { fw.pending_throttle = None; }   // the recorder's input module adopted the lever
             // route / LNAV

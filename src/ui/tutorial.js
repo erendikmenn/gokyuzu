@@ -21,7 +21,7 @@ import { el, keyChips, richText, pressKey, storageGet, storageSet, clamp, wrap18
 import { keySet, essentialKeys } from './tutorial-keys.js';
 import { pickScenario } from './tutorial-steps.js';
 import { createHints, explainCrash } from './hints.js';
-import { createAssistHud } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
+import { createAssistHud, missionStays } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
 import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
@@ -258,6 +258,10 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const h = sideStack ? 0 : stack.getBoundingClientRect().height;
     hudRoot.style.setProperty('--gk-bottom', `${top ? 0 : Math.round(h > 1 ? h + 18 * ts : 0)}px`);
     if (top || hudRoot.style.getPropertyValue('--gk-top-stack')) hudRoot.style.setProperty('--gk-top-stack', `${top && h > 1 ? Math.round(h + 8) : 0}px`);
+    if (top) {   // the pilot's view: a warning at the left reaches the middle, and a mission's words go below it (src/ui/missions-hud.js); a narrow tip does not
+      const r = sideStack && stack.getBoundingClientRect();
+      hudRoot.style.setProperty('--gk-side-stack', `${r && r.height > 1 && r.right > innerWidth / 2 - 200 ? Math.round(r.height + 8) : 0}px`);
+    }
   }
   if (hudRoot && typeof ResizeObserver !== 'undefined') new ResizeObserver(syncBottom).observe(stack);
 
@@ -300,6 +304,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const st = tut.steps[i];
     tut.phase = st.phase ? st.phase(c) : 0;
     tut.ripeT = 0; tut.nudged = false; tut.okT = 0;
+    c.ev.touchdown = false;                // (a hop during the take-off must not end the landing steps minutes later)
     c.stepT = 0; c.acc.pitch = 0; c.acc.roll = 0; c.acc.stick = 0;
     c.base.idx0 = 1; c.base.thr0 = c.lever; c.base.hdg0 = null; c.base.banked = false;
     if (st.enter) st.enter(c);
@@ -334,7 +339,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const explicit = tut.nudged && st.explicit ? st.explicit(k, c, tut.phase) : null;
     richText(textEl, capitalize(explicit || st.text(k, c, tut.phase)));
     toggle(card, 'nudge', !!explicit);
-    toggle(meterEl, 'on', !!st.meter);
+    toggle(meterEl, 'on', !!st.meter && (!st.metered || st.metered(tut.phase)));
     meterT = 0;
   }
 
@@ -493,6 +498,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     c.sinkFpm = -(f.verticalSpeed || 0) * 196.85;
     c.airborne = !f.onGround && f.agl > 3;
     c.assistOn = !!(f.assist && f.assist.on);   // assisted flight (src/flight/assist.js): the hints its cues replace stay quiet
+    c.stay = !f.assist?.on && f.onGround && missionStays();
     c.turned = c.base.hdg0 == null ? 0 : Math.abs(wrap180((f.heading || 0) - c.base.hdg0));
     if (f.vSpeeds && f.vSpeeds.vr > 0) {
       c.vr = Math.round(f.vSpeeds.vr * KT);
@@ -523,7 +529,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     enabled = on;
     hints.setEnabled(on);
     if (!on) {
-      if (tut.active && !tut.forced) { tut.active = false; card.classList.remove('on', 'ok', 'nudge'); }
+      if (tut.active && !tut.forced) { tut.active = false; shared.tutorialChips = ''; card.classList.remove('on', 'ok', 'nudge'); }
       if (key.active) shrinkKeyCard();
       setF1(true);
     }

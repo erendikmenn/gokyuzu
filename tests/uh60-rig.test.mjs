@@ -55,6 +55,9 @@ check('the crew doors open outward while the helicopter stands', at('door_pilot'
 run(3, { canopy: 1, onGround: false, airspeed: 20 });
 check('they are shut in flight, whatever the cabin doors do', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0));
 
+rig.crewShut = true; run(3, { canopy: 1 });
+check('in a rescue they stay shut on the ground too', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0)); rig.crewShut = false;
+
 // ---- the detailed cockpit shows in the crew's view only, with everything the rig adds to its file (the batched crew and controls)
 const lite = new THREE.Group(); lite.name = 'interior_lite'; const scene2 = new THREE.Group(); scene2.add(lite);
 const rig2 = createRig(scene2), file = new THREE.Group(), inside = new THREE.Group(); inside.name = 'interior'; file.add(inside); file.add(new THREE.Mesh());
@@ -108,16 +111,31 @@ check('the lamp looks ahead in flight and down in the hover', near(fast, 22, 1.5
   const strip = { isOnRunway: (x, z) => Math.abs(x) < 30 && Math.abs(z) < 1500, isWater: (x) => x > 5000, getObstacleHeight: (x) => (x < -4000 ? 20 : -Infinity) };
   const at = (x) => groundKind(strip, x, 0, 0);
   check('dust over open ground only: haze on runway, apron and streets, spray over water', at(0) === 'paved' && at(200) === 'paved' && at(-5000) === 'paved' && at(900) === 'soil' && at(6000) === 'water', [at(0), at(200), at(-5000), at(900), at(6000)]);
+  const white = { ...strip, snowAt: (x, z, h) => h > 1000 };
+  check('snow is blown up where a mission says it lies', groundKind(white, 900, 0, 1500) === 'snow' && groundKind(white, 900, 0, 10) === 'soil');
 }
 check('no wash high up, at speed, or with the rotor standing', washStrength(40, 1, 0.5, 0) === 0 && washStrength(6, 1, 0.5, 30) === 0 && washStrength(6, 0, 0.5, 0) === 0);
+check('over water it shows from the height of a hoist, over land not so high', washStrength(18, 1, 0.5, 0, true) > 0.6 && washStrength(18, 1, 0.5, 0) < 0.6 && washStrength(6, 1, 0, 0) > 0.3);
 check('the wash grows toward the ground and with the lever', washStrength(6, 1, 0.5, 0) > washStrength(14, 1, 0.5, 0) && washStrength(6, 1, 0.5, 0) > washStrength(6, 1, 0.1, 0) && washStrength(4, 1, 1, 0) <= 1);
 const world = { getGroundHeight: (x) => 10 + 0.1 * x, isWater: () => false, isOnRunway: () => false };
 const w = createWash({ phone: true }), hub = new THREE.Vector3(20, 18, 0), still = new THREE.Vector3();
 let up; for (let i = 0; i < 240; i++) up = w.update(1 / 60, world, hub, still, { rpm: 1, collective: 0.5, speed: 0 });
 const U = w.mesh.material.uniforms;
-check('it lies on the slope under the rotor', near(up, 6) && near(U.uC.value.y, 12) && near(U.uSlope.value.x, 0.1) && near(U.uSlope.value.y, 0) && w.mesh.visible, `${up} ${U.uC.value.y}`);
+check('it lies on the slope under the rotor', near(up, 6) && near(w.mesh.matrixWorld.elements[13], 12) && near(U.uSlope.value.x, 0.1) && near(U.uSlope.value.y, 0) && w.mesh.visible, `${up} ${w.mesh.matrixWorld.elements[13]}`);
 hub.y = 80; for (let i = 0; i < 600; i++) w.update(1 / 60, world, hub, still, { rpm: 1, collective: 0.5, speed: 0 });
 check('it is gone (and not drawn) after climbing away', !w.mesh.visible);
+{
+  const over = (o) => { const q = createWash(), at = new THREE.Vector3(900, 6, 0); q.update(1 / 60, { getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, ...o }, at, still, { rpm: 1, collective: 0.5, speed: 0 }); const u = q.mesh.material.uniforms; return { n: q.mesh.geometry.instanceCount, big: u.uBig.value, shade: u.uShade.value, k: u.uK.value }; };
+  const snow = over({ snowAt: () => true }), sea = over({ isWater: () => true });
+  check('snow and dust go up in big clouds with a shaded side, and of big ones there are fewer', snow.big > 1.5 && snow.shade > 2 * sea.shade && snow.n < sea.n, [snow, sea].map((o) => Object.values(o).map((x) => +x.toFixed(2)).join(' ')));
+}
+{
+  const q = createWash(), at = new THREE.Vector3(0, 6, 0), n = (o, u = q) => { u.update(1 / 60, { getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false }, at, still, { rpm: 1, collective: 0.5, speed: 0, ...o }); return u.mesh.geometry.instanceCount; }, p = createWash({ phone: true });
+  const full = n({}), half = n({ light: true }), s = q.mesh.geometry.getAttribute('aSeed'); let first = 0; for (let i = 0; i < s.count; i++) if (s.getX(i) + s.getY(i) <= 0) first++;
+  check('the low and medium settings draw half the puffs; a phone fewer still over water, under a narrower ring', Math.abs(half - full / 2) <= 1 && n({ light: true }, p) === n({}, p) && n({}, p) <= half / 2 && +p.mesh.material.defines.REACH < +q.mesh.material.defines.REACH, `${full}, ${half}, phone ${n({}, p)}`);
+  check('over water it is drawn before the smoke that stands on it (rescue/fx.js, 6), dust after it', q.mesh.renderOrder < 6 && w.mesh.renderOrder > 6);
+  check('one flat piece alone lies on the water, and only there', first === 1 && s.getX(0) === 0 && s.getY(0) === 0 && q.mesh.material.uniforms.uRing.value === 1 && w.mesh.material.uniforms.uRing.value === 0);
+}
 check('phones draw fewer puffs', createWash({ phone: true }).mesh.geometry.instanceCount < createWash().mesh.geometry.instanceCount / 2);
 
 console.log(`\n${ok}/${ok + bad} passed`);

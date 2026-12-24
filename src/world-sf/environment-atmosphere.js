@@ -5,6 +5,7 @@
 //   - analytically per fragment in three's shared shader chunks (aerial perspective for terrain, city, aircraft ...),
 //   - numerically on the CPU for the sun color at the ground and the ambient color used by the chunk.
 import * as THREE from 'three';
+import { nearFirst } from '../core/gpu-device.js';
 
 export const ATMO = {
   Rg: 6360e3,
@@ -281,11 +282,15 @@ export const dayAirGLSL = (haze, G = DAY_GRADE) => /* glsl */`
 `;
 
 /**
- * WebGL draws the ground first, then the sky (on the far plane, without gl_FragDepth) where no ground is, then everything else: the
- * GPU drops the sky's pixels under the horizon. Not the sky last of all: leaves and other soft edges write no depth and would be
- * painted over. groundDepth: the log depth of a grazing triangle's edge can come out past 1, where the sky would take the pixel.
+ * WebGL draws what stands on the ground first, then the ground, then the sky (on the far plane, without gl_FragDepth): a card that
+ * tests depth before it shades (reversed depth, gpu-device.js) then leaves out the ground behind houses and aircraft, half of
+ * what it used to shade in a city, and the sky behind everything. The ground passes the depth test only where it is nearer
+ * (groundPass), so a pixel at exactly the same depth stays with what stands there, as when the ground came first. All of
+ * this needs every opaque part to write depth (city_trees.js prepareTreeMaterial). groundDepth: the log depth of a grazing triangle's edge can come out past 1, where the sky would take the pixel.
  */
-export const GROUND_ORDER = -1001, SKY_ORDER = -1000;
+export const GROUND_LAST = nearFirst(), GROUND_ORDER = GROUND_LAST ? 1000 : -1001, SKY_ORDER = GROUND_ORDER + 1;
+export const groundRule = { on: GROUND_LAST };   // (environment.js: not on the node path, where the sky and the ground keep the old order)
+export const groundPass = (m) => { if (groundRule.on) m.depthFunc = THREE.LessDepth; return m; };
 export const groundDepth = (glsl) => glsl.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
   #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
     gl_FragDepth = min(gl_FragDepth, 0.9999998);
@@ -298,7 +303,7 @@ export const groundDepth = (glsl) => glsl.replace('#include <logdepthbuf_fragmen
 export const farPlane = (h, least = 80000, most = 320000) => Math.min(most, Math.max(least, 1.06 * Math.sqrt(ATMO.Rg * Math.max(h, 0) / 2)));
 
 export function patchAerialPerspective(p) {
-  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null }, p);
+  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null, cover: null }, p);
   const S = p.sunDir, C = p.sunColor, Am = p.ambient;
   const G = p.grade;
   const C_ = THREE.ShaderChunk;
@@ -393,6 +398,7 @@ ${p.night ? `    // (night: lit by the city, night_sky.js. Grey, and it grows wi
     air = (${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b) * nw * nw / max(1.0 - T, vec3(1e-4));
 ` : ''}${G ? `    float w = 1.0 - T.g;
     air = air * (${v3(G.near)} + w * (${v3(G.low.map((x, k) => x - G.near[k]))} + ${TOWARD_SUN} * ${v3(G.sun.map((x, k) => x - G.low[k]))})) + w * (${v3(G.add)} + ${v3(G.glow)} * pm);
+` : ''}${p.cover ? `    air = ${v3(p.cover)};   // (under a closed sky the haze is as bright as the cloud)
 ` : ''}    return col * T + (1.0 - T) * air;
   }
 #endif

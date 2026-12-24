@@ -36,10 +36,13 @@ export function createHeightSampler(root, RX, RZ, ROOT) {
     if (lx < 0 || lz < 0 || lx >= 1 || lz >= 1) return null;
     let n = lastNode;
     if (!n || !n.heights || Math.floor(lx * (1 << n.L)) !== n.i || Math.floor(lz * (1 << n.L)) !== n.j) n = root;
-    while (n.children) {
+    for (;;) {
+      // (terrain-tree.js makes children on demand: where none were made, none has heights)
+      const kids = n.splits === undefined ? n.children : n.kids;
+      if (!kids) break;
       const s = 1 << (n.L + 1);
       const ci = Math.floor(lx * s) - 2 * n.i, cj = Math.floor(lz * s) - 2 * n.j;
-      const c = n.children[cj * 2 + ci];
+      const c = kids[cj * 2 + ci];
       if (!c || !c.heights) break;
       n = c;
     }

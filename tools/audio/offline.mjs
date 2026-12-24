@@ -6,6 +6,7 @@
 //   node tools/audio/offline.mjs --out DIR [--ac f16,f22] [--sc states,gear,canopy,flyby,...] [--phone]
 //        [--src DIR/audio] [--assets DIR]      (another copy of src/audio and assets/audio, e.g. the frozen "before")
 //        [--aircraft DIR]                    (src/aircraft of another branch: its gear and flap times)
+//        [--scenarios missions/scenarios.mjs]  (flights with the missions' own sounds; missions/fight.mjs: a recorded one) [--only game|missions]
 //
 // Writes <ac>_<scenario>.wav (48 kHz stereo float) and .json (segments, one-shots with their start times, loop
 // gains per segment, decoded memory and decode time). tools/audio/measure.py turns them into numbers and pictures.
@@ -13,7 +14,6 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCENARIOS } from './scenarios.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
@@ -21,6 +21,8 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i
 const out = path.resolve(opt('out', 'renders/audio'));
 const planes = opt('ac', 'f16,f22,kaan,f35,nf5,f4,a320neo,b737,uh60').split(',');
 const names = opt('sc', 'states').split(',');
+const book = opt('scenarios', 'scenarios.mjs'), only = opt('only', '');
+const { SCENARIOS } = await import(`./${book}`);
 const maps = [['/src/audio/', opt('src')], ['/assets/audio/', opt('assets')], ['/src/aircraft/', opt('aircraft')]].filter((m) => m[1]);
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wav': 'audio/wav', '.m4a': 'audio/mp4' };
 fs.mkdirSync(out, { recursive: true });
@@ -39,18 +41,18 @@ async function render(id, name) {
   page.on('console', (m) => { if (m.type() === 'warning' || m.type() === 'error') errors.push(m.text()); });
   await page.route('**/*', (r) => {
     const p = decodeURIComponent(new URL(r.request().url()).pathname);
-    if (p === '/') return r.fulfill({ contentType: 'text/html', body: '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>' });
+    if (p === '/') return r.fulfill({ contentType: 'text/html', body: '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>' });
     const f = fileFor(p);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) return r.fulfill({ status: 404, body: '' });
     return r.fulfill({ contentType: TYPES[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
   });
   await page.goto('http://gokyuzu.test/');
-  const res = await page.evaluate(async ({ id, name, phone }) => {
+  const res = await page.evaluate(async ({ id, name, phone, book, only }) => {
     let seed = 20261222;
     Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: true, isActive: true } });
     if (phone) history.replaceState(0, '', '/?bass=1');
-    const { SCENARIOS } = await import('/tools/audio/scenarios.mjs');
+    const { SCENARIOS } = await import(`/tools/audio/${book}`);
     const spec = (await import(`/src/aircraft/${id}/spec.js`)).default;
     const sc = SCENARIOS[name](spec);
     const SR = 48000, OAC = window.OfflineAudioContext;
@@ -81,15 +83,20 @@ async function render(id, name) {
     const { createAudioSystem } = await import('/src/audio/index.js');
     const audio = createAudioSystem({ settings: false });
     audio.start();
-    await audio.loadAircraft(id);
+    if (only !== 'missions') await audio.loadAircraft(id);
     const tick = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
-    for (let quiet = 0, i = 0; quiet < 12 && i < 4000; i++) { await new Promise((r) => setTimeout(r, 10)); quiet = stat.pending || audio.debug().layers.some((l) => !l.loaded) ? 0 : quiet + 1; }
-    const missing = audio.debug().layers.filter((l) => !l.loaded).map((l) => l.id);
+    for (let quiet = 0, i = 0; quiet < 12 && i < 4000; i++) { await new Promise((r) => setTimeout(r, 10)); quiet = stat.pending || (only !== 'missions' && audio.debug().layers.some((l) => !l.loaded)) ? 0 : quiet + 1; }
+    const missing = (only === 'missions' ? [] : audio.debug().layers).filter((l) => !l.loaded).map((l) => l.id);
     const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 5000);
     const step = 1 / 60, segs = {}; let cpu = 0, calls = 0;
+    // a flight with the missions' own sounds: their system as the mission runtime makes it (src/missions/systems/sound/index.js)
+    let sys = null; const M = sc.mission, sample = { roll: 0 }, rig = { view: 'exterior' }, env = { sys: {}, cat: spec.category, groundAt: () => 0 };
+    if (M && only !== 'game') { sys = (await import('/src/missions/systems/sound/index.js')).create({ mission: M, env, state: { cameraRig: rig }, camera, audio, touch: phone, flight: () => sc.flight, voiced: sc.voiced, say: sc.say }); await sys.prepare(); sys.reset({ x: 0, z: 0, heading: 0 }); }
+    if (M) sc.sound = sys || { play() {}, loop() {}, quiet() {} };
     const flight = sc.flight, frame = async (t) => {
       const o = sc.at(t, step, camera, audio) || {};
       const c0 = performance.now();
+      if (sys) { rig.view = o.view || 'exterior'; sample.roll = flight.roll; env.sys.air = sc.air; env.sys.combat = sc.combat; sys.update(step, sample, 'run'); }
       audio.update(step, flight, { camera, view: o.view || 'exterior', resetting: false, ...(o.opts || {}) });
       cpu += performance.now() - c0; calls++;
       await tick();
@@ -106,13 +113,13 @@ async function render(id, name) {
     for (let i = 0; i < L.length; i++) { pcm[2 * i] = L[i]; pcm[2 * i + 1] = R[i]; }
     let bin = ''; const u8 = new Uint8Array(pcm.buffer);
     for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
-    return { b64: btoa(bin), meta: { id, scenario: name, dur: sc.dur, segs: sc.segs, marks: sc.marks || [], gains: segs, shots, missing, trace: audio.trace.slice(), renderMs: Math.round(ms), updateUs: Math.round(1000 * cpu / calls),
+    return { b64: btoa(bin), meta: { id, scenario: name, dur: sc.dur, segs: sc.segs, marks: sc.marks || [], captions: sc.captions || [], gains: segs, shots, missing, trace: audio.trace.slice(), renderMs: Math.round(ms), updateUs: Math.round(1000 * cpu / calls),
       decode: { files: stat.count, ms: Math.round(stat.decodeMs), pcmMB: +(stat.bytes / 1048576).toFixed(2), list: stat.list } } };
-  }, { id, name, phone: args.includes('--phone') });
+  }, { id, name, book, only, phone: args.includes('--phone') });
   const pcm = Buffer.from(res.b64, 'base64'), h = Buffer.alloc(44);
   h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(3, 20); h.writeUInt16LE(2, 22);
   h.writeUInt32LE(48000, 24); h.writeUInt32LE(48000 * 8, 28); h.writeUInt16LE(8, 32); h.writeUInt16LE(32, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
-  const base = path.join(out, `${id}_${name}`);
+  const base = path.join(out, `${id}_${name}${only && '_' + only}`);
   fs.writeFileSync(base + '.wav', Buffer.concat([h, pcm]));
   fs.writeFileSync(base + '.json', JSON.stringify({ ...res.meta, errors }));
   if (errors.length || res.meta.missing.length) failed++;

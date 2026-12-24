@@ -449,7 +449,7 @@ export function createChallengesPanel(hud, o = {}) {
     setCount(done, total, { badge = false, running = false } = {}) {
       const t = `${done}/${total}${done ? ' ✓' : ''}`;
       if (tabCnt.textContent !== t) { tabCnt.textContent = t; headCnt.textContent = t; }
-      tab.classList.toggle('badge', !!badge);
+      if (badge !== null) tab.classList.toggle('badge', !!badge);   // (null: as it is)
       tab.classList.toggle('run', !!running);
     },
     /** Result view (opens the panel). x = { newBest, prevBest, best, session, crash, submit, onPlay, onSubmitted } */

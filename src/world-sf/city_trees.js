@@ -10,8 +10,10 @@
 // per species and LOD: 56 MB at high, 23 MB on a phone drawing a few hundred trees).
 import * as THREE from 'three';
 import { textureEncoder, compressModel } from '../core/gpu-bc.js';
+import { nearFirst } from '../core/gpu-device.js';
 import { setAnisotropy } from './city_material.js';
-import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay, AssetLoadError } from '../core/assets.js';
+import { streamPace } from './terrain-batch.js';
+import { assetData, withRetry, reportLoadFailure, retryIn, AssetLoadError } from '../core/assets.js';
 
 const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
 function hasInstances() { return this.count > 0; }
@@ -22,7 +24,7 @@ const DEF = { r0: 260, r1: 1900, rShrub: 650, tileRadius: 2300, maxPerSpecies: 4
 /** The runtime changes every tree material gets (also used for the shader pre-warm stand-ins, world index.js). */
 export function prepareTreeMaterial(mat, geo) {
   mat.vertexColors = !!geo.getAttribute('color');
-  if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
+  if (mat.alphaTest > 0 || mat.transparent) { mat.transparent = false; mat.depthWrite ||= nearFirst(); mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }   // (the file calls the leaf cards see-through: without their depth, whatever is drawn later paints over them)
   return mat;
 }
 
@@ -136,9 +138,9 @@ export async function createCityTrees(ctx) {
       for (let l = 0; l < 2; l++) addLod(s, l, lodNodes(g.scene, l).get(sp));
     }));
   }
-  let nearFails = 0;
+  const nearTries = {}; let nearAt = 0;   // (core/assets.js retryIn)
   function loadNear() {
-    if (nearState !== 'none') return;
+    if (nearState !== 'none' || performance.now() < nearAt) return;
     nearState = 'loading';
     const staging = new THREE.Group();
     const regs = [];
@@ -153,8 +155,10 @@ export async function createCityTrees(ctx) {
       nearState = 'loaded';
       dirty = true;
     }).catch((e) => {
-      reportLoadFailure('city', 'near tree models', e);
-      nearState = isNetworkError(e) && ++nearFails < 6 ? 'none' : 'failed';   // lost connection: asked again by rebuild
+      const wait = retryIn(nearTries, e);
+      nearState = wait === null ? 'failed' : 'none';   // (asked for again by update, not before nearAt)
+      nearAt = performance.now() + (wait || 0);
+      reportLoadFailure('city', 'near tree models', e, wait !== null);
     });
   }
   const eagerNear = !(ctx.quality && (ctx.quality.deviceClass === 'phone' || ctx.quality.deviceClass === 'tablet'));
@@ -176,7 +180,7 @@ export async function createCityTrees(ctx) {
   // update() under a per-frame time budget, so a forest tile never freezes a frame.
   const jobs = [];
 
-  const fails = new Map();   // tile key -> failed downloads on a lost connection (retried with growing delays)
+  const fails = new Map();   // tile key -> { fails, broken }: tiles that failed and are asked for again (retryIn)
   // thinned tiles (packs.json city.treesLow): a density of 0.3 / 0.5 downloads only the trees it draws (-70 / -50 %)
   // (only packs made from this trees.json: same tile and tree counts; a rebuilt city not packed yet uses the full tiles)
   const sig = { tiles: meta.tiles.length, trees: meta.tiles.reduce((a, t) => a + (t.n || 0), 0) };
@@ -199,13 +203,14 @@ export async function createCityTrees(ctx) {
       const buf = await assetData(src.url, 'arrayBuffer');
       if (!wholeTreeTile(buf)) throw new AssetLoadError(src.url);   // (cut off on the way: asked for again, like a lost connection)
       t.state = 'processing';
-      fails.delete(key);
+      if (fails.has(key)) fails.get(key).fails = 0;
       jobs.push({ t, it: processTile(t, buf) });
     } catch (e) {
       t.state = 'failed';
-      if (isNetworkError(e)) { const n = (fails.get(key) || 0) + 1; fails.set(key, n); t.retryAt = performance.now() + retryDelay(n); }
-      else avail.delete(key);   // missing tile: never asked again
-      reportLoadFailure('city', `tree tile ${key}`, e);
+      const rec = fails.get(key) || {}, wait = retryIn(rec, e);
+      if (wait === null) { avail.delete(key); fails.delete(key); }   // missing tile: never asked again
+      else { t.retryAt = performance.now() + wait; fails.set(key, rec); }
+      reportLoadFailure('city', `tree tile ${key}`, e, wait !== null);
     } finally {
       loading--;
     }
@@ -218,17 +223,27 @@ export async function createCityTrees(ctx) {
     const x0 = ti * size, z0 = tj * size;
     const nc = Math.ceil(size / CELL);
     const bins = new Map();
+    // (the clearing zones of this tile: asked of every zone of the map, 8,000 trees took 12 ms on a laptop; looked up again after every stop)
+    const zonesHere = () => (clr && clr.zones.length ? clr.within(x0 - 1, x0 + size + 1, z0 - 1, z0 + size + 1) : []);
+    let zones = zonesHere();
     for (let k = 0; k < n; k++) {
       const o = 16 + k * 12;
       const x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
-      if (clr && clr.zones.length && clr.contains(x, z)) continue;   // a landmark's tree clearing zone
+      if (zones.length && clr.contains(x, z, zones)) continue;   // a landmark's tree clearing zone
       const s = dv.getUint8(o + 8), h = dv.getUint8(o + 9) / 4, r = dv.getUint8(o + 10), c = dv.getUint8(o + 11);
       const ci = Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL))), cj = Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
       const bk = ci * nc + cj;
       let b = bins.get(bk);
       if (!b) { b = { x: x0 + (ci + 0.5) * CELL, z: z0 + (cj + 0.5) * CELL, list: [] }; bins.set(bk, b); }
       b.list.push(x, z, s, h, r, c);
-      if ((k & 8191) === 8191) yield;
+      if ((k & 8191) === 8191) { yield; zones = zonesHere(); }
+    }
+    // the density was raised while a thinned file was on its way: asked for again, now the file that has those trees
+    if (qual.density > (t.fileD || 1) + 1e-6) {
+      t.state = 'evicted';
+      if (tiles.get(t.key) === t) tiles.delete(t.key);
+      streamTimer = 1;
+      return;
     }
     t.density = qual.density;
     const frac = Math.min(1, qual.density / (t.fileD || 1));   // (a thinned file already holds its density's subset)
@@ -328,7 +343,7 @@ export async function createCityTrees(ctx) {
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
   const camPos = new THREE.Vector3(), lastPos = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3();
   const camDir = new THREE.Vector3();
-  let dirty = true, timer = 0, streamTimer = 1, instances = 0;
+  let pace = 1 / 60, dirty = true, timer = 0, streamTimer = 1, instances = 0;
   const counts0 = new Uint32Array(nS), counts1 = new Uint32Array(nS);
 
   function rebuild(camera) {
@@ -468,7 +483,8 @@ export async function createCityTrees(ctx) {
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
       if (streamTimer > 0.4) { stream(camPos.x, camPos.z); streamTimer = 0; }
-      processJobs(opt.frameBudgetMs * Math.min(3, Math.max(1, dt * 60)));   // (per second, not per update: frame caps)
+      pace = streamPace(pace, dt);
+      processJobs(opt.frameBudgetMs * Math.min(3, Math.max(1, pace * 60)));   // (per second, not per update: frame caps; by the usual frame, as the city)
       if ((resnapTimer += dt) > 0.5) { resnapTimer = 0; queueResnaps(camPos.x, camPos.z, opt.r1 * qual.dist + CELL); }
       if (nearState === 'none' && (nearWanted || (eagerNear && (nearTimer -= dt) <= 0))) loadNear();
       const moved = camPos.distanceToSquared(lastPos) > 12 * 12 || camDir.dot(lastDir) < 0.995;

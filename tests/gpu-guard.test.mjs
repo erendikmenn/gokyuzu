@@ -23,12 +23,12 @@ const { readResume } = await import('../src/core/gpu-resume.js');
 /** Lets s seconds pass, a fifth at a time (the timers of the page are all shorter). */
 const run = (s = 8) => { for (let k = 0; k < s * 5; k++) { clock += 200; const t = timers; timers = []; for (const f of t) f(); } };
 let resuming = false;
-function page(quality, { hidden = false, readyAt = 1, t0 = 1, pr = 1, mission = null } = {}) {
+function page(quality, { hidden = false, readyAt = 1, t0 = 1, pr = 1, mission = null, choice = null, ...more } = {}) {
   went = []; timers = []; beats = []; document.hidden = hidden; for (const k in document.on) document.on[k].clear();
   let lostBy = 0, gone = false; const canvas = { ...target(), width: 800, height: 600 };
   const gl = new Proxy({ canvas, isContextLost: () => gone, getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext: () => { lostBy++; } } : null), getParameter: () => 'Apple GPU' }, { get: (o, k) => (k in o ? o[k] : typeof k !== 'string' || /gpu|meter|^_/i.test(k) ? undefined : k === k.toUpperCase() ? 1 : () => null), set: (o, k, v) => { o[k] = v; return true; } });
   const renderer = { domElement: canvas, getContext: () => gl, getPixelRatio: () => pr, info: { memory: { geometries: 0, textures: 0 } }, capabilities: {}, extensions: { has: () => false } };
-  const state = { t0, readyAt, mission, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist' }, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
+  const state = { t0, readyAt, mission, choice: { aircraftId: 'f16', spawnId: 'IST', map: 'ist', ...choice }, ...more, flight: { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: 0, roll: 0, throttle: 0.7, autopilot: {} } };
   let halted = 0;
   createGpuGuard({ renderer, state, getQuality: () => resolveQuality(quality), resuming: () => resuming, onHalt: () => { halted++; } });
   return { canvas, hide(h) { document.hidden = h; document.fire('visibilitychange'); }, get halted() { return halted; }, get lostBy() { return lostBy; }, set gone(v) { gone = v; } };
@@ -169,6 +169,39 @@ sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu
     assert.deepEqual(seen, ['high 1', 'medium 1', 'low 1', 'low 0.75']); assert.equal(went.length, 0, 'buttons instead of another reload');
   }
   [globalThis.sessionStorage, globalThis.localStorage] = kept; location.search = '';
+}
+
+// lost under the loading screen: what was chosen in the menu is asked for again, whatever an older choice left in the address
+{
+  const params = () => { const q = new URLSearchParams(went[0].split('?')[1]); for (const k of ['quality', 'gfx', 'time']) q.delete(k); return Object.fromEntries(q); };
+  const lose = (choice, more = {}) => { sessionStorage.removeItem('gokyuzu.gpuLosses'); p = page('medium', { readyAt: 0, choice, ...more }); clock += 4000; p.canvas.fire('webglcontextlost'); run(); return params(); };
+  location.search = '?aircraft=b737&spawn=OLD&livery=solo&to=LTAC&night=1&fuel=unlimited&token=1';
+  assert.deepEqual(lose({ mission: { id: 'ist-bogaz', daily: '20261223' } }, { night: true }), { token: '1', map: 'ist', mission: 'ist-bogaz', daily: '20261223' });
+  assert.deepEqual(lose({ duel: 'hard', round: 2 }, { fuelUnlimited: true, night: true }), { token: '1', map: 'ist', fuel: 'unlimited', aircraft: 'f16', spawn: 'IST', night: '1', mode: 'dogfight', difficulty: 'hard', round: '2' });
+  assert.deepEqual(lose({ livery: '', destination: 'LTFJ' }), { token: '1', map: 'ist', aircraft: 'f16', spawn: 'IST', livery: '', to: 'LTFJ' });
+  // in flight: back to the saved flight, as free flight; where nothing can be saved the mission starts from its beginning
+  location.search = '?mission=ist-bogaz&daily=20261223';
+  assert.deepEqual(lose({ mission: { id: 'ist-bogaz', daily: '20261223' } }, { readyAt: 1 }), { map: 'ist', aircraft: 'f16', spawn: 'IST', resume: '1' });
+  const kept = sessionStorage; globalThis.sessionStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() {} };
+  p = page('medium', { choice: { mission: { id: 'ist-bogaz' } } }); clock += 4000; p.canvas.fire('webglcontextlost'); run(); globalThis.sessionStorage = kept;
+  assert.deepEqual(params(), { map: 'ist', mission: 'ist-bogaz', resume: '1' });
+  // the card before a mission or a duel is still up, or it counts down: that one again from its beginning, and no flight a refresh would bring back
+  for (const phase of ['brief', 'countdown']) {
+    const at = (choice, runtime = { phase, hold: true }) => { sessionStorage.setItem('gokyuzu.resume', JSON.stringify({ v: 1, t: Date.now(), alive: true, x: 1, z: 2, aircraft: 'f16' })); return lose(choice, { readyAt: 1, mission: runtime }); };
+    location.search = '';
+    assert.deepEqual(at({ mission: { id: 'ist-bogaz', daily: '20261223' } }), { map: 'ist', mission: 'ist-bogaz', daily: '20261223' }, phase);
+    assert.equal(readResume(new URLSearchParams(went[0].split('?')[1]), 'reload'), null, 'no flight kept beside it');
+    assert.deepEqual(at({ duel: 'zor', round: 2 }), { map: 'ist', aircraft: 'f16', spawn: 'IST', mode: 'dogfight', difficulty: 'zor', round: '2' }, phase);
+    assert.deepEqual(at({ mission: { id: 'ist-bogaz' } }, { phase: 'run', hold: false }), { map: 'ist', aircraft: 'f16', spawn: 'IST', resume: '1' }, 'on its way: the flight');
+    // in the background too, at the same quality
+    p = page('medium', { mission: { phase, hold: true }, choice: { mission: { id: 'ist-bogaz' } } }); clock += 60000; p.hide(true); clock += 5000; p.canvas.fire('webglcontextlost'); run(); assert.equal(went.length, 0);
+    p.hide(false); run(); assert.deepEqual([param('mission'), param('resume'), param('quality')], ['ist-bogaz', null, 'medium']);
+    sessionStorage.removeItem('gokyuzu.gpuLosses'); sessionStorage.removeItem('gokyuzu.gpuBehind'); sessionStorage.removeItem('gokyuzu.resume'); localStorage.removeItem('gokyuzu.gpuCap');
+  }
+  // nothing chosen yet (the start failed before the menu): the link that was opened stays as it is
+  const { writeChoice } = await import('../src/core/start-url.js'), link = 'aircraft=f16&spawn=X&night=1&fuel=unlimited&to=LTAC';
+  assert.equal(String(writeChoice(new URLSearchParams(link), { fuelUnlimited: undefined })), link);
+  location.search = ''; localStorage.removeItem('gokyuzu.gpuCap'); sessionStorage.removeItem('gokyuzu.gpuLosses');
 }
 
 // what the reload put in the address leaves it again; an address of the player's own stays

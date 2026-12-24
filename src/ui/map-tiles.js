@@ -3,7 +3,7 @@
 // image (src/ui/tools/bake_bay_map.py: desaturated, darkened, cool tint) with canvas blend modes, water left transparent
 // so the base map's navy water and shelf show through. Tile existence comes from world.terrain.nodes (the terrain
 // quadtree); without it the layer stays empty and the base map alone is drawn.
-import { assetData } from '../core/assets.js';
+import { assetData, retryIn } from '../core/assets.js';
 import { activeMap } from '../maps/index.js';
 import { terrainKey as KEY, imageryUrl } from '../world-sf/terrain-address.js';
 
@@ -16,6 +16,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
   let nodes = null, root = null;
   const cache = new Map();          // key → { state: 'load' | 'ready' | 'fail', canvas, used, L, x0, z0, size }
   let inflight = 0, frame = 0;
+  const tries = new Map();          // key → its failures (core/assets.js retryIn)
   const want = [];                  // requests of this frame (reused): [key, prio, …]
 
   function setWorld(world) {
@@ -26,7 +27,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       // Different maps reuse numeric tile keys. A late decode must not attach
       // to the next world or consume one of its request slots.
       for (const e of cache.values()) if (e.canvas) e.canvas.width = e.canvas.height = 0;
-      cache.clear();
+      cache.clear(); tries.clear();
       inflight = 0;
       nodes = next;
     }
@@ -57,10 +58,17 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       .then((b) => createImageBitmap(b))
       .then((bmp) => {
         if (cache.get(key) !== e) { bmp.close?.(); return; }
-        try { e.canvas = style(bmp); e.state = 'ready'; }
+        try { e.canvas = style(bmp); e.state = 'ready'; const t = tries.get(key); if (t) t.fails = 0; }
         finally { bmp.close?.(); }
       })
-      .catch(() => { e.state = 'fail'; })
+      .catch((err) => {
+        e.state = 'fail';
+        if (cache.get(key) !== e) return;
+        const t = tries.get(key) || {}, wait = retryIn(t, err);
+        tries.set(key, t);
+        // (a timer: the big map draws only when something changed, so nobody would look at a time kept here)
+        if (wait !== null) setTimeout(() => { if (cache.get(key) === e) { cache.delete(key); changed?.(); } }, wait);
+      })
       .finally(() => {
         if (cache.get(key) !== e) return;
         inflight--;

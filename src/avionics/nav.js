@@ -132,8 +132,11 @@ let frameStart = 0, frameSpent = 0;
 class TerrainGrid {
   constructor(world) {
     this.world = world;
-    this.n = GN; this.x0 = GX0; this.z0 = GZ0; this.dx = (GX1 - GX0) / GN; this.dz = (GZ1 - GZ0) / GN;
-    this.w = GX1 - GX0; this.h = GZ1 - GZ0;
+    // the map with 2 km around it; one too wide for this many cells (Türkiye) keeps the box around San Francisco's size
+    const b = world.region && world.region.local, fit = b && b.maxX - b.minX < 80000 && b.maxZ - b.minZ < 80000;
+    this.n = GN; this.x0 = fit ? b.minX - 2000 : GX0; this.z0 = fit ? b.minZ - 2000 : GZ0;
+    this.w = fit ? b.maxX - b.minX + 4000 : GX1 - GX0; this.h = fit ? b.maxZ - b.minZ + 4000 : GZ1 - GZ0;
+    this.dx = this.w / GN; this.dz = this.h / GN;
     this.height = new Float32Array(GN * GN);
     this.water = new Uint8Array(GN * GN);
     this.cursor = 0; this.passes = 0; this.version = 0; this.changed = false; this.maxH = 1;
@@ -201,6 +204,7 @@ export class TerrainAlertImage {
   /** altFt: aircraft altitude; floorFt: terrain below this is suppressed (runway elevation + 400 ft). */
   update(G, altFt, floorFt, gearDown) {
     if (!G) return;
+    this.G = G;
     if (this.row >= GN && (G.version !== this.ver || Math.abs(altFt - this.alt) > 60)) {
       this.row = 0; this.ver = G.version; this.alt = altFt; this.floor = floorFt; this.gear = gearDown; this._peak = -1e9;
     }
@@ -232,7 +236,8 @@ export class TerrainAlertImage {
   /** Draws the image in world coordinates (call after view.apply). */
   draw(g) {
     g.imageSmoothingEnabled = false;
-    g.drawImage(this.canvas, GX0, GZ0, GX1 - GX0, GZ1 - GZ0);
+    const G = this.G;
+    if (G) g.drawImage(this.canvas, G.x0, G.z0, G.w, G.h);
     g.imageSmoothingEnabled = true;
   }
 }
@@ -253,6 +258,7 @@ export class ReliefImage {
   }
   update(G) {
     if (!G) return;
+    this.G = G;
     if (this.row >= RN && G.version !== this.ver) { this.row = 0; this.ver = G.version; }
     if (this.row >= RN) return;
     const d = this.img.data, H = G.height, W = G.water, P = this.pal, ramp = P.ramp, N = GN;
@@ -289,7 +295,7 @@ export class ReliefImage {
     this.row = r1;
     if (this.row >= RN) this.hasContent = true;
   }
-  draw(g) { g.drawImage(this.canvas, GX0, GZ0, GX1 - GX0, GZ1 - GZ0); }
+  draw(g) { const G = this.G; if (G) g.drawImage(this.canvas, G.x0, G.z0, G.w, G.h); }
 }
 
 // ---------------------------------------------------------------- synthetic traffic (TCAS / radar / TSD)
@@ -304,8 +310,15 @@ const TRAFFIC = [
   { id: 'BANDIT', cx: -9000, cz: -36000, r: 8000, v: 230, alt: 8500, ph: 0.8, dir: -1, kind: 'hostile' },
 ];
 let trafficOut = TRAFFIC.map((t) => ({ id: t.id, kind: t.kind, x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0 }));
-/** Positions of the synthetic traffic at time t (s). Returned array is reused. */
+let contacts = null;
+/** A mission's own aircraft on the displays instead of the made-up ones ([{ id, kind, sym, x, z, alt, hdg, gs, vs, sees, track, at }]:
+ *  sees: its radar has us, track: it is on our tail or points at us from near, at: when it first saw us); null: the made-up ones again. */
+export function setContacts(list) { contacts = list; }
+/** Is what traffic() returns a mission's own (also when that is nobody)? Then the displays make nothing up beside it. */
+export const ownContacts = () => contacts !== null;
+/** Positions of the synthetic traffic at time t (s), or a mission's aircraft. Returned array is reused. */
 export function traffic(t) {
+  if (contacts) return contacts;
   for (let i = 0; i < TRAFFIC.length; i++) {
     const T = TRAFFIC[i], o = trafficOut[i];
     const a = T.ph + T.dir * T.v * t / T.r;
@@ -414,6 +427,14 @@ export function ilsFor(nav, S) {
     });
   }
   return o;
+}
+
+/** The flight director's pitch bar while the autopilot flies (degrees from the middle, + up): it flies its own command, so the bar
+ *  stands in the middle; on the glide slope it shows what is left of the deviation. */
+export function apPitchBar(nav, S) {
+  if (S.ap.vert !== 'G/S' && S.ap.vert !== 'LAND') return 0;
+  const ils = ilsFor(nav, S);
+  return ils.valid && ils.gsValid ? clamp(ils.gs * 2, -5, 5) : 0;
 }
 
 /** Dashed extended centreline (10 NM) of the ILS runway, projected with `view`. */

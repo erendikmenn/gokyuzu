@@ -54,12 +54,26 @@ const cases = [
   ['Intel Arc iGPU (Core Ultra)', { ua: WIN, gpu: 'ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated-fast'],
   ['Intel UHD 620', { ua: WIN, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
   ['Radeon 610M', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon 610M (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
+  // an iPhone with "Request Desktop Website" says it is a Mac, like an iPad: the screen tells them apart, upright or on its side
+  ['iPhone asking for desktop pages', { ua: SAFARI_MAC, platform: 'MacIntel', maxTouchPoints: 5, gpu: 'Apple GPU', screenW: 393, screenH: 852 }, 'phone'],
+  ['iPhone asking for desktop pages, on its side', { ua: SAFARI_MAC, platform: 'MacIntel', maxTouchPoints: 5, gpu: 'Apple GPU', screenW: 956, screenH: 440 }, 'phone'],
+  ['the smallest iPad stays a tablet', { ua: SAFARI_MAC, platform: 'MacIntel', maxTouchPoints: 5, gpu: 'Apple GPU', screenW: 744, screenH: 1133 }, 'tablet'],
+  // the marks as drivers write them (page logs, Nov and Dec 2026)
+  ['Radeon (TM) Graphics, a space before the mark', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon (TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
+  ['Radeon™ Graphics', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon™ Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated'],
+  ['Radeon (TM) RX 580', { ua: WIN, gpu: 'ANGLE (AMD, Radeon (TM) RX 580 Series (0x000067DF) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],
+  ['Radeon(TM) RX 6550M', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon(TM) RX 6550M (0x0000743F) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/discrete'],
+  ...['AMD Radeon(TM) RX Vega 10 Graphics', 'AMD Radeon(TM) RX Vega 11 Graphics', 'AMD Radeon(TM) Vega 8 Graphics', 'AMD Radeon Vega 3 Graphics'].map((n) => [n, { ua: WIN, gpu: `ANGLE (AMD, ${n} (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/integrated']),
+  ...['Radeon RX Vega', 'AMD Radeon RX Vega 56', 'Radeon(TM) RX Vega 64'].map((n) => [n, { ua: WIN, gpu: `ANGLE (AMD, ${n} (0x0000687F) Direct3D11 vs_5_0 ps_5_0, D3D11)` }, 'desktop/discrete']),
+  ['RadeonT 660M', { ua: WIN, gpu: 'ANGLE (AMD, AMD RadeonT 660M (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/integrated-fast'],
+  ['Radeon(TM) R4 Graphics', { ua: WIN, gpu: 'ANGLE (AMD, AMD Radeon(TM) R4 Graphics (0x000098E4) Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
 ];
 for (const [name, input, want] of cases) {
   const d = classifyDevice(input);
   const got = d.kind === 'desktop' ? `desktop/${d.tier}` : d.kind;
   check(`device class: ${name}`, got === want, got);
 }
+check('the card keeps the name the driver gave (reports, advice)', classifyDevice({ ua: WIN, gpu: 'AMD Radeon™ Graphics' }).gpu === 'AMD Radeon™ Graphics');
 
 // ---- presets with device caps -------------------------------------------------------------------------------------
 const ipad = classifyDevice(cases[0][1]), mac = classifyDevice(cases[1][1]), phone = classifyDevice(cases[3][1]);
@@ -234,6 +248,15 @@ check('crashed flight is not snapshotted', (() => { const C = makeState(); C.fli
   check('UH-60 hold resumed with an unselected route (lnav off): cruise, route on the map, altitude ±5 m and heading ±2° for 30 s',
     h.mode === 'cruise' && h.pts === 2 && Math.abs(h.alt - 350) < 5 && h.dh < 2 && !h.crashed,
     `mode ${h.mode}, points ${h.pts}, alt ${h.alt.toFixed(1)} m, Δhdg ${h.dh.toFixed(1)}°`);
+  // standing in the air when the picture went: standing there again (it was sent off at 30 m/s)
+  for (const y of [16, 184]) for (const ap of [null, { lnav: false, altitude: y, heading: 0, speed: 0 }]) {
+    const f = createHelicopterModel(hspec, {}); const navRoute = createRoute(); f.setRoute(navRoute); f.reset({ x: 0, z: 0, heading: 0 }, flat);
+    applyResume({ flight: f, world: flat, navRoute }, { v: 1, x: 0, z: 0, y, heading: 0, speed: 0, onGround: false, spawn: 's', aircraft: 'uh60', throttle: NaN, ap, route: null }, {});
+    const v0 = f.airspeed, inp = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: f.pendingThrottle };
+    for (let i = 0; i < 10 * 60; i++) f.step(1 / 60, inp, flat);
+    const away = Math.hypot(f.position.x, f.position.z);
+    check(`UH-60 resumed in a hover at ${y - 4} m, ${ap ? 'held' : 'by hand'}: still there after 10 s`, v0 < 1 && away < 15 && !f.crashed, `${v0.toFixed(1)} m/s, ${away.toFixed(1)} m away`);
+  }
   check('UH-60 resumed with LNAV: nav', n.mode === 'nav' && n.pts === 2 && !n.crashed, `mode ${n.mode}, points ${n.pts}`);
 }
 

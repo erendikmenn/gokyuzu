@@ -15,8 +15,10 @@ import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 import { createWarmQueue } from './warm-queue.js';
 import { compileShadows } from '../core/shadow-programs.js';
+import { casterProxy } from '../core/caster-batch.js';
+import { shadowProxy } from '../core/shadow-proxy.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, sun = null, air = null, slowLine = false }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -36,7 +38,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, sun, air, packs: packs || {}, assets: A, playable: false, slowLine };   // quality: src/core/quality.js preset (factories may read it at creation)
   ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
@@ -107,6 +109,17 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     const fm = inst(flat, new THREE.MeshStandardMaterial({ vertexColors: true }), false);
     fm.castShadow = true; fm.receiveShadow = true; fm.frustumCulled = false;
     group.add(fm);
+    // the other airports come after the start. Their buildings cast through a shadow-only batch per face side, the parked aircraft
+    // through instances (airports_buildings.js, airports_props.js), and a fence is cut out of its picture on both sides
+    const three = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)).setIndex([0, 1, 2]);
+    if (shadowsOn && renderer) for (const side of [THREE.BackSide, THREE.DoubleSide]) for (const p of [casterProxy(renderer, three(), side), shadowProxy(renderer, three(), side, 1)]) {
+      if (p) { p.visible = false; group.add(p); }   // (only its programs are linked: main.js compileShadows of the scene)
+    }
+    const mesh = new THREE.Texture();   // (never drawn)
+    mesh.colorSpace = THREE.SRGBColorSpace;
+    const fence = new THREE.Mesh(flat.clone().deleteAttribute('color'), new THREE.MeshStandardMaterial({ map: mesh, alphaTest: 0.4, side: THREE.DoubleSide }));
+    fence.visible = false; fence.receiveShadow = true;
+    group.add(fence);
     scene.add(group);
   }).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[world] prewarm stand-ins unavailable', e && e.message); }) : null;
   if (prewarmP) prewarmP.catch(() => {});
@@ -181,6 +194,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  or `delayS` seconds later (main.js: WebKit phones / tablets, see there). */
     setPlayable(delayS = 0) { if (delayS > 0) ctx.playableAt = performance.now() + delayS * 1000; else ctx.playable = true; },
     get playable() { return ctx.playable; },
+    /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown. */
+    warm: (obj) => (queue ? queue.warm(obj) : Promise.resolve()),
     update(dt, cam) {
       if (!ctx.playable) {
         updateTime += dt;

@@ -3,7 +3,7 @@
 // too, but Ctrl + an arrow key switches desktops) and X / Z on Windows / Linux (Ctrl+W closes the tab there). With a standard-mapping gamepad connected the
 // gamepad controls are shown instead (same mapping as input.js). On phones / tablets (touch controls, src/ui/touch.js)
 // the chips name the on-screen controls ("Gaz sürgüsü", "TAKIM") and the sentences say what to do with them
-// ("gaz sürgüsünü yukarı it", "sol çubuğu geri çek"); those labels are per aircraft category (collective, HOVER, PEDAL).
+// ("gaz sürgüsünü yukarı it", "sol çubuğu geri çek"); those labels are per aircraft category (collective, ASKIDA TUT, PEDAL).
 //
 // Text templates use {Label} for an inline key chip (rendered by richText() in util.js), e.g. "{X} tuşunu basılı tut".
 // Flags: k.kb (keyboard: digit presets such as {9} exist), k.pad (gamepad), k.touch (on-screen controls).
@@ -32,7 +32,7 @@ function touchLabels(cat) {
     thrUp: heli ? 'Kolektif ▲' : 'Gaz ▲', thrDown: heli ? 'Kolektif ▼' : 'Gaz ▼',
     pitchDown: 'Çubuk ↑', pitchUp: 'Çubuk ↓', rollLeft: 'Çubuk ←', rollRight: 'Çubuk →',
     yawLeft: heli ? '◀ PEDAL' : 'Çubuk ←', yawRight: heli ? 'PEDAL ▶' : 'Çubuk →',
-    gear: 'TAKIM', flapsDown: 'FLAP ▼', flapsUp: 'FLAP ▲', speedbrake: 'H.FREN', reverser: 'REV', autopilot: heli ? 'HOVER' : 'AP',
+    gear: 'TAKIM', flapsDown: 'FLAP ▼', flapsUp: 'FLAP ▲', speedbrake: 'H.FREN', reverser: 'REV', autopilot: heli ? 'ASKIDA TUT' : 'AP',
     brake: 'FREN', camera: 'KAMERA', view: 'KOKPİT', help: '❚❚ → Kontroller', reset: '❚❚ → Yeniden başla', pause: '❚❚', menu: '❚❚ → Ana menü',
     preset: null, presetMax: null,
     thr: heli ? 'Kolektif sürgüsü' : 'Gaz sürgüsü', pitch: 'Çubuk ↕', roll: 'Çubuk ↔', yaw: heli ? 'PEDAL' : 'Çubuk ↔', flaps: 'FLAP ▲ / FLAP ▼', stick: 'Sol çubuk',
@@ -97,8 +97,9 @@ export function keySet(device, category = 'airliner') {
   return SETS.get(key);
 }
 
-/** The 5–6 essential controls per aircraft category for the opening key card: [chip labels, Turkish caption]. */
-export function essentialKeys(category, device) {
+/** The 5–6 essential controls per aircraft category for the opening key card: [chip labels, Turkish caption].
+ *  rudder: the flight needs it (a crosswind landing); on touch there is none in the air. */
+export function essentialKeys(category, device, { rudder = false } = {}) {
   const k = keySet(device, category), l = k.label;
   if (category === 'helicopter') {
     return [[l('thr'), 'Kolektif ↑ ↓'], [l('pitch'), 'Cyclic ↑ ↓'], [l('roll'), 'Cyclic ← →'],
@@ -108,6 +109,6 @@ export function essentialKeys(category, device) {
     return [[l('thr'), k.touch ? 'Gaz · MIL’i geçince art yakıcı' : k.pad ? 'Gaz · 2. çekiş: art yakıcı' : 'Gaz · 2. basış: art yakıcı'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'],
       [l('gear'), 'İniş takımı'], [l('speedbrake'), 'Hava freni'], [l('camera'), 'Kamera']];
   }
-  return [[l('thr'), k.touch ? 'Gaz · IDLE altı: ters itki' : 'Gaz ↑ / ↓'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'],
+  return [[l('thr'), k.touch ? 'Gaz · IDLE altı: ters itki' : 'Gaz ↑ / ↓'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'], ...(rudder && !k.touch ? [[l('yaw'), 'Dümen']] : []),
     [l('gear'), 'İniş takımı'], [l('flaps'), 'Flap ↓ / ↑'], [l('autopilot'), 'Otopilot']];
 }

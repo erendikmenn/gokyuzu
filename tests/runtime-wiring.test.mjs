@@ -39,7 +39,8 @@ nodeModule.registerHooks({
 const mem = {};
 globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
 globalThis.location = { search: '?mbrief=0&telemetry=0', pathname: '/', hostname: 'localhost', origin: 'http://localhost', href: 'http://localhost/' };
-globalThis.addEventListener = () => {};
+const onPage = {};
+globalThis.addEventListener = (type, f) => { (onPage[type] ||= []).push(f); };
 const lbCalls = [];
 globalThis.__lb = { mode: 'ok', submit(o) { lbCalls.push(o); return globalThis.__lb.reply(o); }, reply: async () => ({ rank: 1 }) };
 
@@ -84,6 +85,37 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
   const atResult = rt.phase === 'result' && strobe ? flashes() : -1;
   check('SAR (the mission runtime): armed during the hover the strobe flashes from 7 km; the failed search\'s result screen keeps it dark (the boat stays)',
     hoverArmed > 0 && rt.phase === 'result' && atResult === 0 && pg.children.length === 1, `objectives ${types}, hover ${hoverArmed}, result ${atResult}, phase ${rt.phase}`);
+}
+
+// ---- 1b. the page is left during a mission: over for good, or kept by the browser and shown again ---------------------
+for (const persisted of [true, false]) {
+  const plan = await planMission({ id: 'gg-under' }, RW.sf, 'sf'), at = { x: plan.mission.start.x, y: 300, z: plan.mission.start.z };
+  const f = fakeFlight({ position: at });
+  onPage.pagehide = [];
+  const rt = createMissionRuntime(plan, { state: { world: world(RW.sf), flight: f, def: { spec: { category: 'fighter' } } }, scene: { add() {}, remove() {} }, camera: f, hud: null, touch: false, goToMenu() {}, resetFlight() {}, leave() {} });
+  rt.resetFlight(); rt.begin();
+  for (let i = 0; i < 300; i++) rt.update(1 / 60);
+  for (const h of onPage.pagehide) h({ persisted });
+  const left = rt.phase;
+  for (let t = 5; t < plan.mission.limit + 5; t += 0.1) rt.update(0.1);
+  check(persisted ? 'the browser kept the page and shows it again: the mission goes on, its clock runs to the limit' : 'a page that is gone: the mission is over',
+    persisted ? left === 'run' && rt.phase === 'result' && rt.debug().result?.ok === false : left === 'result' && !rt.debug().result, JSON.stringify({ left, now: rt.debug() }));
+}
+
+// ---- 1c. the result waits for the last words on the radio, not for ever -------------------------------------------------
+{
+  const until = async (talks) => {
+    const plan = await planMission({ id: 'gg-under' }, RW.sf, 'sf'), f = fakeFlight({ position: { x: plan.mission.start.x, y: 300, z: plan.mission.start.z } });
+    let t = 0, said = 0, over = false;
+    plan.systems = [...(plan.systems || []), { id: 'talk', mod: { create: () => ({ busy: () => said < talks, finish() { over = true; }, update(dt) { if (over) said += dt; } }) } }];      // (his words only go on when time does)
+    const rt = createMissionRuntime(plan, { state: { world: world(RW.sf), flight: f, def: { spec: { category: 'fighter' } } }, scene: { add() {}, remove() {} }, camera: f, hud: null, touch: false, goToMenu() {}, resetFlight() {}, leave() {} });
+    rt.resetFlight(); rt.begin(); for (let i = 0; i < 60; i++) rt.update(1 / 60);
+    f.crashed = true; for (; rt.phase !== 'result' && t < 20; t += 0.05) rt.update(0.05);
+    return t;
+  };
+  const quiet = await until(0), short = await until(quiet + 1.5), long = await until(1e9);
+  check('the result card: at its time when nobody speaks, after the last words when somebody does, 3.5 s late at the most',
+    Math.abs(short - quiet - 1.5) < 0.16 && long - quiet > 3.3 && long - quiet < 3.7, JSON.stringify({ quiet, short, long }));
 }
 
 // ---- 2. free flight (San Francisco, A320neo): quiet submissions, the day and week of a touchdown ----------------------

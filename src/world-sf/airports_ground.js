@@ -192,6 +192,7 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
             plain(t);
           }
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          if (key === 'detailN') t.repeat.set(4, 4);      // one texture for every surface: 2 m on the runways (8 m tiles), whichever is built last
           t.anisotropy = texOpts.aniso;
           t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
           texOpts.made.set(name, t);
@@ -404,7 +405,6 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     m.userData.off = off;
     m.receiveShadow = true;
     m.renderOrder = -10 + LAYERS[key].layer;
-    if (mats[key].normalMap) mats[key].normalMap.repeat.set(tile / 2, tile / 2);
     group.add(m);
     meshes[key] = m;
   }

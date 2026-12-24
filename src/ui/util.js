@@ -60,8 +60,9 @@ export function approachEta(a, gs) {
 export function keyGroups(keys) {
   const str = String(keys ?? '').trim();
   if (!str) return [];
-  // "A, B" separates groups; a lone "," is the comma key itself (the camera keys "C  ·  , / .")
-  return str.split(/\s*·\s*|(?<=\S)\s*,\s+|\s+veya\s+/i).filter(Boolean).map((g) => {
+  // "A, B" separates groups; a lone "," is the comma key itself (the camera keys "C  ·  , / ."). Without a lookbehind: Safari before 16.4
+  // cannot read one, and a pattern a browser cannot read stops the whole file before its first line
+  return str.replace(/([^\s·])\s*,\s+/g, '$1 · ').split(/\s*·\s*|\s+veya\s+/i).filter(Boolean).map((g) => {
     let parts = g.split(/\s+\/\s+/);
     if (parts.length === 1 && g.length > 1 && g.length <= 5 && g.includes('/')) {
       const p = g.split('/');

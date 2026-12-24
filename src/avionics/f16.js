@@ -1,6 +1,6 @@
 // F-16C Block 50 displays: HUD, left MFD (FCR, RWS B-scope), right MFD (HSD), DED (UFC data entry display), RWR scope.
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, clockUTC } from './core.js';
-import { MapView, drawRunways, traffic, clockSeconds, STEERPOINTS, steerpoint, bearingTo, distTo } from './nav.js';
+import { MapView, drawRunways, traffic, ownContacts, clockSeconds, STEERPOINTS, steerpoint, bearingTo, distTo } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { createHud } from './hud.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -171,8 +171,8 @@ function f16Ded(env) {
       const ll = localToLonLat(p.x, p.z);
       const dm = (v, w) => { const a = Math.abs(v), d = Math.floor(a); return pad(d, w) + '°' + ((a - d) * 60).toFixed(3).padStart(6, '0') + "'"; };
       put(g, 0, 4, 'STPT'); put(g, 0, 9, '↕'); put(g, 0, 10, pad(p.n, 3), true); put(g, 0, 16, 'AUTO ↕');
-      put(g, 1, 5, 'LAT  N ' + dm(ll.lat, 2));
-      put(g, 2, 5, 'LNG  W' + dm(ll.lon, 3));
+      put(g, 1, 5, `LAT  ${ll.lat < 0 ? 'S' : 'N'} ` + dm(ll.lat, 2));
+      put(g, 2, 5, `LNG  ${ll.lon < 0 ? 'W' : 'E'}` + dm(ll.lon, 3));
       put(g, 3, 4, 'ELEV    ' + String(Math.round(p.elev * FT)).padStart(5) + 'FT');
       const tos = new Date(Date.now() + (S.gs > 30 ? distTo(S.x, S.z, p.x, p.z) / NM / S.gs * 3600e3 : 0));
       put(g, 4, 5, 'TOS  ' + pad(tos.getUTCHours(), 2) + ':' + pad(tos.getUTCMinutes(), 2) + ':' + pad(tos.getUTCSeconds(), 2));
@@ -213,8 +213,10 @@ export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
     frame.blit(g);
     const t = clockSeconds();
     const list = [];
-    for (const e of EMITTERS) list.push({ sym: e.sym, x: e.x, z: e.z, air: false, lethal: e.lethal });
-    for (const o of traffic(t)) if (o.kind === 'fighter' || o.kind === 'hostile') list.push({ sym: o.kind === 'hostile' ? '29' : '16', x: o.x, z: o.z, air: true, lethal: o.kind === 'hostile' ? 3 : 1 });
+    const all = traffic(t), real = ownContacts();   // (a mission's aircraft: only a radar that has us shows, and nothing when none has)
+    if (real) { for (const o of all) if (o.sees) { if (o.shown == null) o.shown = t; list.push({ sym: o.sym, x: o.x, z: o.z, air: true, lethal: o.track ? 3 : 1, fresh: t - o.shown < 4 }); } }
+    else for (const e of EMITTERS) list.push({ sym: e.sym, x: e.x, z: e.z, air: false, lethal: e.lethal });
+    if (!real) for (const o of all) if (o.kind === 'fighter' || o.kind === 'hostile') list.push({ sym: o.kind === 'hostile' ? '29' : '16', x: o.x, z: o.z, air: true, lethal: o.kind === 'hostile' ? 3 : 1 });
     let pri = null, best = -1;
     for (const e of list) { e.d = distTo(S.x, S.z, e.x, e.z) / NM; const sc = e.lethal * 10 - e.d; if (sc > best) { best = sc; pri = e; } }
     g.textAlign = 'center';
@@ -229,7 +231,7 @@ export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
       }
       placed.push([x, y]);
       const col = e.lethal >= 3 ? C.red : C.green;
-      text(g, e.sym, x, y + 16, col, 'center', font(48));
+      text(g, e.sym, x, y + 16, col, 'center', font(e.fresh && Math.floor(t * 3) % 2 === 0 && !reducedFlash() ? 66 : 48));   // (a new one grows and shrinks for a few seconds)
       g.strokeStyle = col; g.lineWidth = 3.5;
       if (e.air) poly(g, [x - 24, y - 26, x, y - 44, x + 24, y - 26], false), g.stroke();
       if (e === pri && (reducedFlash() || Math.floor(t * 2) % 2 === 0)) { poly(g, [x, y - 50, x + 44, y, x, y + 50, x - 44, y]); g.stroke(); }

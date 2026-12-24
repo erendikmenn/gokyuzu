@@ -22,6 +22,7 @@ import { loadTanker } from './kc135-rig.js';
 import { receiverFor } from './receivers.js';
 import { setColliderOff } from '../world-sf/colliders.js';
 import { trackEvent } from '../core/telemetry.js';
+import { storedSettings } from '../core/settings.js';
 
 const KT = 0.514444, KG = new Intl.NumberFormat('tr-TR');
 const KEYS = { call: 'F2', pilot: 'F3', film: 'F4' };
@@ -36,6 +37,8 @@ const INBOUND = new Set(['approach', 'landing', 'taxi']);
 const YOURS = 'Kumanda sende · 310 kt koru, işaretleri izle';
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const tens = (share) => clamp(Math.floor(share * 10 + 1e-6) * 10, 0, 100);      // statistics: 0 · 10 … 100 %, rounded down
+export const nearBucket = (m) => (m < 5 ? '0-5' : m < 20 ? '5-20' : m < 100 ? '20-100' : m < 500 ? '100-500' : m < 2000 ? '500-2000' : '2000+');
+export const ktBucket = (kt) => (kt < 10 ? '0-10' : kt < 30 ? '10-30' : kt < 60 ? '30-60' : '60+');
 export const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 10000 ? '5-10' : m < 20000 ? '10-20' : '20+');
 
 function mark(ctx, X, Y, w, h, p, heading, name, live) {
@@ -68,7 +71,9 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
 
   const say = (text, ms = 2800) => hud.showFlightStatus(text, ms);
   const blocked = () => state.mission || state.duel || state.paused || state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
-  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' || e.status === 'armed');
+  /** One he chose himself. The others start by themselves (the climb at every take-off, the landing series after a good landing):
+   *  they do not stand in the way, a refuelling only ends their clocks (missions/ff-runtime.js). */
+  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some((e) => e.status === 'run' && e.def?.kind === 'emergency');
   const airborne = () => !flight.onGround && !flight.crashed && flight.agl > 80;
 
   // ------------------------------------------------------------------------------------------------ the tankers
@@ -155,7 +160,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     trip = {
       unit, way: createApproach(unit.boom.contact), pilot: createAssistPilot(state.def.spec), place: createFormation(unit.boom.contact),
       assisted: false, layer: false, hand: null, push: 0, air: false,
-      full: false, time: 0, lost: 0, contacts: 0, touched: false, note: '', noteT: 0, turn: null, range: flight.position.distanceTo(unit.frame.position), door: 0, port: new Vector3(), speed: new Vector3(),
+      full: false, time: 0, lost: 0, contacts: 0, touched: false, near: Infinity, took: -1, why: '', hit: '', hitKt: 0,      // (from near on: statistics)
+      note: '', noteT: 0, turn: null, range: flight.position.distanceTo(unit.frame.position), door: 0, port: new Vector3(), speed: new Vector3(),
       transfer: createTransfer({ state, flight, current: mine, failed() { if (mine()) { unit.boom.disconnect('fault'); note('Yakıt akışı durdu'); } } }),
     };
     unit.frame.local(at.copy(port).applyQuaternion(flight.quaternion).add(flight.position), trip.port);
@@ -171,7 +177,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   /** Statistics: how a refuelling ended (CONTRACTS-SF.md §11). */
   function tell(why) {
     const t = trip;
-    track('refuel', { st: 'end', ac: state.def.id, why, as: t.touched ? 0 : 1, sec: Math.round(t.time), cn: t.contacts, lo: t.lost, tk: state.fuelUnlimited ? undefined : tens(t.transfer.delivered / t.transfer.capacity) });
+    track('refuel', { st: 'end', ac: state.def.id, why, as: t.touched ? 0 : 1, sec: Math.round(t.time), cn: t.contacts, lo: t.lost, tk: state.fuelUnlimited ? undefined : tens(t.transfer.delivered / t.transfer.capacity),
+      nr: nearBucket(t.near), hr: t.took >= 0 ? nearBucket(t.took) : undefined, lr: t.why || undefined, hit: why === 'crash' && t.hit || undefined, vr: why === 'crash' && t.hit ? ktBucket(t.hitKt) : undefined });
   }
   /** The refuelling is over; the tanker flies on. */
   function finish(text, why) {
@@ -195,27 +202,30 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (flight.autopilot?.on) flight.command('autopilot');
     t.layer = !!flight.assist?.on;
     if (t.layer) flight.setAssist(false);      // the assisted-flight layer reads the stick its own way
-    out.throttle = clamp(input.state.throttle, 0, 1);
+    // the lever where the engines are: an autopilot or the landing aid that worked them left the player's own elsewhere
+    out.throttle = clamp(flight.throttle ?? input.state.throttle, 0, 1);
+    input.setThrottle(out.throttle);
+    t.settle = 1.5;
     t.pilot.engage(out.throttle);
   }
   function letGo() {
     const t = trip;
     if (t.air) { t.air = false; flight.command('speedbrakeRelease'); }
-    if (t.layer) flight.setAssist(true);
+    if (t.layer && storedSettings().assist) flight.setAssist(true);      // (not if he switched it off meanwhile)
     input.setThrottle(out.throttle);
   }
   function engage() {
     const t = trip;
     if (!t || t.assisted) return;
     if (t.place.on) { t.place.release(); letGo(); }
-    t.assisted = true; t.settle = 1.5; t.hand = null;
+    t.assisted = true; t.hand = null;
     grab();
     if (flight.gearHandleDown) flight.command('gear');
     for (let i = flight.flapsIndex || 0; i > 0; i--) flight.command('flapsUp');
     if (t.way.stage === 'back' && !t.full) t.way.restart();
   }
   function handBack() {
-    if (trip.assisted) { trip.touched = true; filming = false; }      // (whoever flies sees his instruments)
+    if (trip.assisted) { if (!trip.touched) trip.took = trip.range; trip.touched = true; filming = false; }      // (whoever flies sees his instruments)
     if (trip.assisted || trip.place.on) letGo();
     trip.assisted = false; trip.place.release();
   }
@@ -242,22 +252,25 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     const t = trip;
     if (!t || !(dt > 0) || flight.crashed) return inp;
     const f = t.unit.frame;
+    // the autopilot switched on meanwhile (O, "Rotayı uç" on the map): it has the controls, not both at once; F3 gives them back
+    if (t.settle > 0) t.settle -= dt;
+    else if ((t.assisted || t.place.on) && flight.autopilot?.on) { handBack(); say('Kumanda sende · Otopilot açık', 3400); return inp; }
     if (t.assisted) {
       if (touched(inp, dt)) { handBack(); say(YOURS, 3400); return inp; }
-      t.settle -= dt;
       const w = t.way;
       f.world(w.point, goal.position); f.pointVelocity(w.point, goal.velocity);
       goal.close = w.close; goal.brake = w.brake; goal.tight = w.tight;
     } else {
       // with "Destekli uçuş" on, stick and lever move the place in the formation once he is alongside
       if (!t.place.on) {
-        if (!flight.assist?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
+        if (!flight.assist?.on || flight.autopilot?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
         grab(); t.place.take(t.port, t.speed);
         if (!t.told) { t.told = true; say('Çubukla kay, gazla yaklaş', 4200); }
         return inp;
       }
       if (!t.place.step(dt, inp, inp.throttle - out.throttle, t.port, f, goal)) { letGo(); return inp; }
     }
+    if (flight.assist?.on) { flight.setAssist(false); t.layer = true; }      // switched on meanwhile: it starts when he flies himself
     // where the receptacle was when the tanker was last moved: a worker's view may be a frame further by now
     t.pilot.step(dt, flight, f.world(t.port, at), goal, out);
     if (out.airbrake !== t.air) { t.air = out.airbrake; flight.command(t.air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
@@ -281,7 +294,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     last = now;
     if (!fleet.length) return;
     if (wire && (flight.crashed || (wire.left -= dt) < 0)) unwire();
-    if (trip && (flight.crashed || flight.onGround || challenge() || state.mission || state.duel)) finish(null, flight.crashed ? 'crash' : flight.onGround ? 'ground' : 'other');
+    if (trip && (flight.crashed || flight.onGround || state.mission || state.duel)) finish(null, flight.crashed ? 'crash' : flight.onGround ? 'ground' : 'other');
+    else if (trip && challenge()) finish(`Görev takibi başladı · İkmal bitti${trip.assisted ? ' · Kumanda sende' : ''}`, 'other');
     for (const u of fleet) {
       u.flight.step(dt); u.frame.update(u.flight, dt);
       u.near = u.frame.position.distanceTo(flight.position);
@@ -291,8 +305,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       }
       if (dt && !flight.crashed) {
         const hit = u.hull.test(u.frame, flight, u.boom, dt);
-        if (hit === 'hull' || hit === 'boom-hard') crash();
-        else if (hit === 'boom') { if (!u.boom.disconnect('touch')) u.boom.shove(); if (scolded <= 0) { scolded = 4; say('Bomaya dokundun · Biraz geri çekil', 2600); } }
+        if (hit === 'hull' || hit === 'boom-hard') { if (trip?.unit === u && !trip.hit) { trip.hit = hit === 'hull' ? 'hull' : 'boom'; trip.hitKt = trip.speed.length() / KT; } crash(); }
+        else if (hit === 'boom') { if (!u.boom.disconnect('touch')) u.boom.shove(); else if (trip?.unit === u) { trip.lost++; trip.why = 'touch'; } if (scolded <= 0) { scolded = 4; say('Bomaya dokundun · Biraz geri çekil', 2600); } }
       }
       pose(u, dt);
     }
@@ -309,7 +323,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     const t = trip, u = t.unit, b = u.boom, w = t.way, p = t.port, s = t.speed;
     at.copy(port).applyQuaternion(flight.quaternion).add(flight.position);
     u.frame.local(at, p); u.frame.relative(p, flight.velocity, s);
-    t.range = at.distanceTo(u.frame.world(b.contact, mid)); t.time += dt; t.noteT -= dt;
+    t.range = at.distanceTo(u.frame.world(b.contact, mid)); t.near = Math.min(t.near, t.range); t.time += dt; t.noteT -= dt;
     w.update(dt, p, s, b);
     const before = b.stage;
     b.easy = !t.assisted;
@@ -330,7 +344,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
         say(state.fuelUnlimited ? 'İkmal provası tamam' : `Depo doldu${kg ? ` · +${KG.format(kg)} kg` : ''}`, 3200);
       }
     }
-    if (before === 'contact' && b.stage === 'clear' && EDGE[b.reason]) { t.lost++; note(`${EDGE[b.reason]} · Bom ayrıldı`, 4); }
+    if (before === 'contact' && b.stage === 'clear' && EDGE[b.reason]) { t.lost++; t.why = b.reason; note(`${EDGE[b.reason]} · Bom ayrıldı`, 4); }
     // the receptacle's door opens on the last few hundred metres
     const door = clamp(t.door + (t.range < 400 && !(t.full && t.range > 25) ? dt : -dt) / 1.6, 0, 1);
     if (door !== t.door) receiver.openDoor(state.rig?.object, t.door = door);
@@ -432,7 +446,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   /** A new flight: nothing of the old one stays (main.js resetFlight, or a replaced view). */
   function reset() {
     generation++; loading = 0;
-    if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer) state.view.setAssist(true); }
+    if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer && storedSettings().assist) state.view.setAssist(true); }
     trip = null; state.audio?.refuel?.(false);
     unwire();
     filming = false; cinema.show(false);

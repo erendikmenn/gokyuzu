@@ -132,9 +132,9 @@ function f22Smfd(env) {
       // fighter models report a core-speed-like N (idle ≈ 68 %, MIL = 100 %): use it as NH directly
       const nh = e.n1;
       st.nh[i] += (nh - st.nh[i]) * k;
-      st.temp[i] += ((e.n1 < 5 ? 30 : 300 + clamp((e.n1 - 60) / 40, 0, 1) * 560 + e.ab * 140) - st.temp[i]) * k;
+      st.temp[i] += ((e.n1 < 5 || e.out ? 30 : 300 + clamp((e.n1 - 60) / 40, 0, 1) * 560 + e.ab * 140) - st.temp[i]) * k;
       st.noz[i] += ((e.ab > 0.02 ? 70 + e.ab * 30 : clamp(40 - e.n1 * 0.3, 8, 40)) - st.noz[i]) * k;
-      ffTot += e.ff > 0 ? e.ff * 2.2046 : (e.n1 < 5 ? 0 : 1500 + e.n1 * e.n1 * 1.1 + e.ab * 30000);
+      ffTot += e.ff > 0 ? e.ff * 2.2046 : (e.n1 < 5 || e.out ? 0 : 1500 + e.n1 * e.n1 * 1.1 + e.ab * 30000);
       const cx = cols[i], vals = [st.nh[i], st.temp[i], st.noz[i]];
       bars.forEach(([lbl, unit, lo, hi, red], j) => {
         const x = cx - 120 + j * 120, v = vals[j], f = clamp((v - lo) / (hi - lo), 0, 1);
@@ -153,7 +153,7 @@ function f22Smfd(env) {
     text(g, '3500', 370, 870, RC.white, 'right', font(30));
     text(g, '5000', 370, 920, RC.white, 'right', font(30));
     text(g, String(Math.round(st.ff / 10) * 10), 960, 740, RC.green, 'right', font(30));
-    text(g, '4000', 960, 800, RC.green, 'right', font(28)); text(g, '4000', 960, 850, RC.green, 'right', font(28));
+    for (const [k, y] of [['A', 800], ['B', 850]]) { const low = S.hyd && S.hyd[k] === false; text(g, low ? '0' : '4000', 960, y, low ? RC.amber : RC.green, 'right', font(28)); }
     text(g, `${Math.round(40 + st.nh[0] * 0.1)}/${Math.round(40 + st.nh[1] * 0.1)}`, 960, 920, RC.green, 'right', font(28));
     // fuel quantity fill in the plan view (wing + fuselage tanks)
     const fr = clamp(lbs / 18000, 0, 1);
@@ -217,6 +217,15 @@ function icpLines(g, S) {
     text(g, b, 776, 812 + i * 80, '#8dffb0', 'right', font(54, true, true));
   });
 }
+/** What has failed, the worst first, as ICAWS lines [text, colour] added to `list`. */
+function failures(S, list = []) {
+  const each = (what, text, color) => { for (let i = 0; i < 2; i++) { const e = S.engines[i]; if (e && e.present && e[what]) list.push(['LR'[i] + text, color]); } };
+  each('fire', ' ENG FIRE', RC.red);
+  each('out', ' ENG FAIL', RC.amber);
+  for (const k of ['A', 'B']) if (S.hyd && S.hyd[k] === false) list.push(['HYD ' + k, RC.amber]);
+  return list;
+}
+
 function f22UfdIcaws(env) {
   return (g, S) => {
     g.fillStyle = '#04070a'; g.fillRect(0, 0, 1000, 1150);
@@ -226,6 +235,7 @@ function f22UfdIcaws(env) {
     g.strokeStyle = RC.dgrey; g.lineWidth = 3; line(g, 20, 110, 980, 110);
     const msgs = [];
     if (S.warn.pullUp) msgs.push(['PULL UP', RC.red]);
+    failures(S, msgs);
     if (S.warn.stall) msgs.push(['AOA LIMIT', RC.red]);
     if (S.warn.overspeed) msgs.push(['OVERSPEED', RC.red]);
     if (S.warn.gear && !S.gearDown) msgs.push(['GEAR NOT DOWN', RC.red]);
@@ -295,7 +305,7 @@ function f22Checklist(env) {
       items = [['GEAR', 'UP', S.gearUp], ['FLAPS', 'AUTO', true], ['AB', 'AS REQD', true], ['CLIMB', 'CHECKED', S.vs > 0]];
     } else if (!S.onGround) {
       title = 'CRUISE';
-      items = [['FUEL', 'BALANCED', true], ['OXYGEN', 'CHECKED', true], ['ALTIMETER', S.alt > 18000 ? 'STD' : '29.92', true], ['ICAWS', 'CLEAR', !S.warn.stall && !S.warn.overspeed]];
+      items = [['FUEL', 'BALANCED', true], ['OXYGEN', 'CHECKED', true], ['ALTIMETER', S.alt > 18000 ? 'STD' : '29.92', true], ['ICAWS', 'CLEAR', !S.warn.stall && !S.warn.overspeed && !failures(S).length]];
     } else {
       title = 'AFTER LANDING';
       items = [['SPEEDBRAKE', 'RETRACT', S.speedbrake < 0.05], ['FLAPS', 'AUTO', true], ['MASTER ARM', 'SAFE', true], ['CANOPY', 'AS REQD', true]];

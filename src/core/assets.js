@@ -10,6 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { detectDevice } from './gpu-device.js';
+import { paced } from './slices.js';
 
 const ROOT = new URL('../../', import.meta.url);   // repo root = site root of the publish build (dist/)
 const LIBS = new URL('node_modules/three/examples/jsm/libs/', ROOT).href;
@@ -50,7 +51,8 @@ export function isNetworkError(e) {
   if (e instanceof AssetLoadError) return e.transient;
   if (e.name === 'AbortError') return false;
   if (e.response && typeof e.response.status === 'number') return transientStatus(e.response.status);   // three.js HttpError
-  if (e instanceof TypeError) return /fetch|network|load failed/i.test(e.message || '');                  // Chrome, Safari, Firefox wording
+  // Chrome, Safari and Firefox wording: of a request, of a page file (import()) and of an answer that broke off
+  if (e instanceof TypeError) return /fetch|network|load failed|importing a module script|loading dynamically imported|error in (?:input|body) stream/i.test(e.message || '');
   return false;
 }
 
@@ -331,6 +333,21 @@ export function retryDelay(failures) {
 }
 
 /**
+ * When a streamed file that failed with `e` is asked for again: milliseconds from now, or null = not again. `rec` (any
+ * object of the caller, one per file) keeps the counts:
+ *  - connection lost: with growing delays, for as long as it lasts (`rec.fails`; set it to 0 once the file is there);
+ *  - the server's answer was no (404, 403): never, the file is not there;
+ *  - anything else (no memory for it at that moment, a picture or model that would not decode): twice more, 3 s and then
+ *    30 s later (`rec.broken`, never reset: a file that is really damaged costs two requests in the life of the page).
+ */
+export function retryIn(rec, e) {
+  if (isNetworkError(e)) { rec.fails = (rec.fails || 0) + 1; return retryDelay(rec.fails); }
+  if (e && (e.status || (e.response && e.response.status))) return null;
+  rec.broken = (rec.broken || 0) + 1;
+  return rec.broken > 2 ? null : rec.broken === 1 ? 3000 : 30000;
+}
+
+/**
  * Give the memory of an ArrayBuffer that nothing reads any more back now, not at the next full garbage collection.
  * WebKit's JavaScriptCore can go minutes without a full collection while tiles stream (only young-generation ones run),
  * and every download or decoded tile that outlived a young collection stayed in the page's footprint until then: +500 MB
@@ -378,13 +395,13 @@ const failLog = new Map();
  * Rate-limited console report of streaming failures: one warning per tag at most every 30 s, with the number of
  * failures suppressed since the last one (a dropped connection during flight must not flood the console).
  */
-export function reportLoadFailure(tag, what, err) {
+export function reportLoadFailure(tag, what, err, again = isNetworkError(err)) {
   const now = performance.now();
   let s = failLog.get(tag);
   if (!s) failLog.set(tag, (s = { last: -Infinity, suppressed: 0 }));
   if (now - s.last < 30000) { s.suppressed++; return; }
   const more = s.suppressed ? ` (+${s.suppressed} more)` : '';
-  const retry = isNetworkError(err) ? ', retrying later' : '';
+  const retry = again ? ', retrying later' : '';
   console.warn(`[${tag}] ${what} failed${more}${retry}: ${(err && err.message) || err}`);
   s.last = now;
   s.suppressed = 0;
@@ -490,36 +507,42 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
   const ktx2 = shareKTX2(new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/'));
   if (renderer) ktx2.detectSupport(renderer);
   const gltf = new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+  // A file of many meshes read in flight (an airport's buildings: 1,089 pieces at KSFO, each a message to Draco's workers) stands still in one go
+  // for 40-54 ms: with `pause` its meshes take turns, a few ms of them a frame. (three asks its plugins while parse() runs, not later.)
+  let turns = null;
+  gltf.register((parser) => { const run = turns; return { name: 'mesh_turns', loadMesh: (i) => (run ? run(() => parser.loadMesh(i)) : null) }; });
   const texture = new THREE.TextureLoader(manager);
   const file = new THREE.FileLoader(manager).setResponseType('arraybuffer');
   const cache = new Map();
   // Downloaded here rather than in gltf.load(), which keeps the download to itself: it can go the moment the model is built. (three's
   // FileLoader hands one download to everyone who asks for the URL meanwhile: then it is left to the collector.)
   const flying = new Map(), shared = new WeakSet();
-  const download = async (u) => {
+  const download = async (u, pause) => {
     flying.set(u, (flying.get(u) || 0) + 1);
     let raw = null;
     try {
       raw = await file.loadAsync(u);
-      return await gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u));
+      turns = pause ? paced(pause) : null;
+      let parsed; try { parsed = gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u)); } finally { turns = null; }
+      return await parsed;
     } finally {
       const others = flying.get(u) - 1;
       if (others) flying.set(u, others); else flying.delete(u);
       if (raw && !others && !shared.has(raw)) releaseArrayBuffer(raw); else if (raw) shared.add(raw);
     }
   };
-  const loadOnce = (url) => versionsSettled().then(() => phoneVariant(url)).then((u) => withRetry(() => download(u), u)).then(leanModel);
+  const loadOnce = (url, pause) => versionsSettled().then(() => phoneVariant(url)).then((u) => withRetry(() => download(u, pause), u)).then(leanModel);
   return {
     gltf, ktx2, draco, texture, file, manager,
     /**
      * Load a GLB (retries network failures). Cached by default: subsequent calls return the same promise (clone the
      * scene yourself if you need copies); a failed load is dropped from the cache so a later call tries again.
-     * { cache: false } for streamed tiles that are loaded, disposed and loaded again.
+     * { cache: false } for streamed tiles that are loaded, disposed and loaded again. { pause }: its meshes over several frames (`pause()` = the next).
      */
-    loadGLTF(url, { cache: useCache = true } = {}) {
-      if (!useCache) return loadOnce(url);
+    loadGLTF(url, { cache: useCache = true, pause = null } = {}) {
+      if (!useCache) return loadOnce(url, pause);
       if (!cache.has(url)) {
-        const p = loadOnce(url);
+        const p = loadOnce(url, pause);
         cache.set(url, p);
         p.catch(() => { if (cache.get(url) === p) cache.delete(url); });
       }

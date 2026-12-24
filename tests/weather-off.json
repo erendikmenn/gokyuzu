@@ -2,43 +2,43 @@
  "arm64": {
   "a320neo": {
    "spec": "1770976a0afec139",
-   "calm": "36a248d5abb92094b52219560881f262",
-   "wind": "fb47b17d8b45f901fd857de7d6a0539d"
+   "calm": "9bd1398133ab76b0b2f1fb184705c6ae",
+   "wind": "a41cb63b59490972bce8d5418f839432"
   },
   "b737": {
-   "spec": "084bd852ab5dcfe7",
-   "calm": "1c600819b22f80fcbea8f698486b79b4",
-   "wind": "92eb6d0464899fe34247afc465187fe7"
+   "spec": "2819185185c2adc6",
+   "calm": "7bc1fea0942056b656d113a718ee6d82",
+   "wind": "bd1d53bbc617cdf0cab5e52364367f8b"
   },
   "f16": {
    "spec": "e557c7e06bcb07d0",
-   "calm": "25b532f1eb8c6ff66f65de57ab378d71",
-   "wind": "0a2815f4696cb0782b0ce40f74d17ba8"
+   "calm": "12b628a3920e00157b9314d56f1c5dad",
+   "wind": "25b58bea9364fe03f7718db49bb1c52b"
   },
   "f22": {
    "spec": "dbac78cd956c055e",
-   "calm": "ff5314330521004c2e708236ca6a9a8c",
-   "wind": "8cb1acdae877775707d2f0bb59dcaa90"
+   "calm": "f9fa5bccb5cb7e00082afe108185792a",
+   "wind": "6a0a9ab252a8dc399d701bf1b4a0a9bc"
   },
   "f35": {
    "spec": "d84de6757cfbc7ca",
-   "calm": "c95cfadb00b8b9a29970443b0272f81f",
-   "wind": "d53980a8309e0e5ee6b22e6007ad0874"
+   "calm": "68aab2c93e2bed418a29163cfb38ca95",
+   "wind": "9b4a94092f3c1f3367c6b6ff3beda1e9"
   },
   "f4": {
    "spec": "c98da8d63533a7ea",
-   "calm": "bba229d5388d9ca4171db57348eb7aae",
-   "wind": "00c1c1360143e6d3031726997e56d536"
+   "calm": "7619d3871fa20ffe17fc725f32deb00a",
+   "wind": "0e8a3779de856f43e52d74c36626f129"
   },
   "nf5": {
    "spec": "74a1151b70e6bddf",
-   "calm": "f57994a64875f0d0cffb20107bdda4bd",
-   "wind": "9fe74a90bb555267154c50d960db1006"
+   "calm": "f7de64cac7794824102823f2370f3f3f",
+   "wind": "a6c59e549ab3b233d7bc3d457e3e5d40"
   },
   "kaan": {
    "spec": "8ed1121fadd40fe1",
-   "calm": "0bea8b2e676d283debbeeea93ca9cd7f",
-   "wind": "33b10ae55bf2d0da662258d09f568790"
+   "calm": "8886d32b960b94f5ddaa0fc18a17b2f3",
+   "wind": "b5dafaaf2d3fbb77e7c278dad7a4b53d"
   },
   "uh60": {
    "spec": "cf6ebcaa56d01a7b",
