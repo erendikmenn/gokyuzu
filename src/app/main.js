@@ -444,7 +444,7 @@ async function start() {
     await landingP;
     state.mission = missionMod.createMissionRuntime(plan, {
       state, scene, camera, hud, input, audio, navRoute, landing, touch: touchUI.active, resetFlight, goToMenu, map,
-      loader, compile: (o) => inTime(compileInScene(o)), quality,   // (its systems' models and programs, behind the loading screen: half a minute at most)
+      loader, compile: (o) => inTime(compileInScene(o)), quality, earlyDepth: reversedZ,   // (its systems' models and programs, behind the loading screen: half a minute at most)
       // where the player came from (telemetry `mission` brief): the menu / its daily card, a link, or "Görev olarak oyna"
       via: missionReq ? (['ff', 'next'].includes(params.get('from')) ? params.get('from') : 'link') : choice.mission && choice.mission.daily ? 'daily' : 'menu',
       leave: (url) => { state.leaving = true; goTo(url); },

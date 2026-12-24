@@ -11,7 +11,7 @@
 //   rt.hold                                                    // true: main.js does not step the flight
 //   rt.claimCrash(flight)                                      // a water contact the ditching mission rates itself
 // ctx = { state, scene, camera, hud, input, audio, navRoute, landing, touch, via, resetFlight(), goToMenu(), leave(url), snapshot(), map (src/maps/index.js entry),
-// loader, compile(object), quality }
+// loader, compile(object), quality, earlyDepth }
 // Telemetry `mission` (CONTRACTS-SF.md §11): brief (via = menu | daily | link | ff), start, done, fail, quit, and the
 // players' choices on the cards: retry, next (to), menu (ph = brief | result).
 import { loadMissionCatalog, AIRCRAFT_SHORT } from './catalog.js';
@@ -63,7 +63,7 @@ export function createMissionRuntime(plan, ctx) {
   const markers = createMarkers(ctx.scene);
   const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused, distance: ctx.map?.distance });
   const systems = (plan.systems || []).map(({ id, mod }) => {
-    const sys = mod.create({ mission, plan, env, state, scene: ctx.scene, camera: ctx.camera, hud: ctx.hud, input: ctx.input, audio: ctx.audio, world, loader: ctx.loader, compile: ctx.compile, quality: ctx.quality || {}, touch: !!ctx.touch, flight: () => state.view || state.flight, say: (text, kind) => ui.flash(text, kind) }) || {};
+    const sys = mod.create({ mission, plan, env, state, scene: ctx.scene, camera: ctx.camera, hud: ctx.hud, input: ctx.input, audio: ctx.audio, world, loader: ctx.loader, compile: ctx.compile, quality: ctx.quality || {}, earlyDepth: !!ctx.earlyDepth, touch: !!ctx.touch, flight: () => state.view || state.flight, say: (text, kind) => ui.flash(text, kind) }) || {};
     env.sys[id] = sys;
     return sys;
   });
