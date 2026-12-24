@@ -894,6 +894,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
         let rel = ((ap.trackCmd - track) * 180 / Math.PI) % 360; if (rel > 180) rel -= 360; if (rel < -180) rel += 360;
+        if (rel * ap.dir < 0 && Math.abs(rel) > 60) rel = ap.dir * (360 - Math.abs(rel));   // (the long way round, toward the centreline: the side the words say)
         const rot = Math.round(clamp(rel, -120, 120) / 3) * 3;
         if (rot !== lastRot) { lastRot = rot; arrow.style.transform = `rotate(${rot}deg)`; }
         const turn = Math.abs(rel) > 25;

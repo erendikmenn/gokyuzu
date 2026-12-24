@@ -59,6 +59,31 @@ if (process.argv[2]) console.log(long);
 for (const r of long) assert.ok(r.down && r.off < 25 && r.offMost < 75, `${r.id}, a glide of ${r.down} s: the time told is ${r.off} s off at the median, ${r.offMost} s at the worst tenth`);
 console.log('PASS the landing panel without engines');
 
+// the arrow and the words show the same side, whichever way the aircraft flies and on whichever side of the runway (a turn of more than 100° goes
+// toward the centreline, the long way round if need be: the arrow showed the short one)
+{
+  const bad = []; let frames = 0, long = 0;
+  for (const id of ['f16', 'a320neo']) for (const beside of [-4000, 4000]) for (let k = 0; k < 12; k++) {
+    patchSettings({ assist: true });
+    const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, m = createFixedWingModel(spec, {}), layers = [], [rw, other] = world.runways.airports.find((a) => a.icao === 'LTFM').runways[0].ends;
+    const L = Math.hypot(other.x - rw.x, other.z - rw.z), dx = (other.x - rw.x) / L, dz = (other.z - rw.z) / L, name = `${id}, ${beside} m beside, ${k * 30}°`;
+    m.reset({ x: rw.x - dx * 9000 - dz * beside, z: rw.z - dz * 9000 + dx * beside, altitude: 900, heading: Math.atan2(dx, -dz) + k * Math.PI / 6 + 0.05, speed: 125 }, world, { gearDown: false, flapIndex: 0 });
+    const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: m.throttle, brake: 0 }, setThrottle() {} }, hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
+    hud.attach(m, { id, spec, name: id }); m.setAssist(true); for (let i = 0; i < 10; i++) m.step(DT, input.state, world);
+    m.assist.requestApproach(world, ['LTFM ' + (rw.ident || rw.id || rw.name)]);
+    const box = { children: layers.length ? layers : page.document.body.children }, t2 = find(box, 'gka-t2')[0], arrow = find(box, 'gka-app').at(-1).children[0]; let wrong = 0;   // (the panel's first child is the arrow)
+    for (let i = 0; i < 40 * 60 && m.assist.app; i++) {
+      m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' });
+      const rot = Number(/rotate\((-?\d+)deg\)/.exec(arrow.style.transform || '')?.[1]), says = /^Sola/.test(t2.textContent) ? -1 : /^Sağa/.test(t2.textContent) ? 1 : 0; if (!says) continue;
+      frames++; if (Math.abs(rot) > 100) long++; if (!(rot * says >= 0)) wrong++;
+    }
+    if (wrong) bad.push(`${name}: ${wrong} frames`);
+  }
+  assert.ok(frames > 20000 && long > 1000, `${frames} frames with a side, ${long} of them far round`);
+  assert.deepEqual(bad, [], 'the arrow points to the side the words say');
+  console.log(`PASS the arrow points to the side the words say (12 directions, both sides, 2 aircraft; ${frames} frames)`);
+}
+
 // The gates of the approach stay frames in the sky: the one being flown through surrounds the camera, and its upper edge was a line across the whole screen.
 const across = await (async () => {
   patchSettings({ assist: true });
