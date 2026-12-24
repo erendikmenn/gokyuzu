@@ -113,6 +113,11 @@ export function missionStays() {
   const r = globalThis.__game?.mission;
   return !!r && r.phase === 'run' && !!r.objective?.stay;
 }
+/** The lowest height (m) the mission's step counts at, null without one (the circle round a tower). */
+export function missionFloor() {
+  const r = globalThis.__game?.mission;
+  return r && r.phase === 'run' ? r.objective?.floor ?? null : null;
+}
 
 /** "İNİŞE GEÇ" stays away. In a commemorative flight always. In a mission it belongs to a step that ends on the ground (`lands`: src/missions/objectives.js):
  *  one that goes on in the air is not told to land. In trouble (a failure, no thrust, the last tenth of the fuel) the way down is open. A helicopter comes

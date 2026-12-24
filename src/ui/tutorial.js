@@ -21,7 +21,7 @@ import { el, keyChips, richText, pressKey, storageGet, storageSet, clamp, wrap18
 import { keySet, essentialKeys } from './tutorial-keys.js';
 import { pickScenario } from './tutorial-steps.js';
 import { createHints, explainCrash } from './hints.js';
-import { createAssistHud, missionStays } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
+import { createAssistHud, missionStays, missionFloor } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
 import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
@@ -503,6 +503,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     c.airborne = !f.onGround && f.agl > 3;
     c.assistOn = !!(f.assist && f.assist.on);   // assisted flight (src/flight/assist.js): the hints its cues replace stay quiet
     c.stay = !f.assist?.on && f.onGround && missionStays();
+    c.floor = c.cat === 'helicopter' && !f.assist?.on && !f.onGround ? missionFloor() : null;
     c.turned = c.base.hdg0 == null ? 0 : Math.abs(wrap180((f.heading || 0) - c.base.hdg0));
     if (f.vSpeeds && f.vSpeeds.vr > 0) {
       c.vr = Math.round(f.vSpeeds.vr * KT);

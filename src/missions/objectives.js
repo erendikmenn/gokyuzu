@@ -314,6 +314,8 @@ class Orbit extends Objective {
   }
   /** Markers before the first sample: the rings start on the side of (x0, z0) (usually the mission start). */
   orient(x0, z0) { this.setOrigin(bearingDeg(this.def.x, this.def.z, x0, z0)); this.aim(); }
+  /** The lowest height (m) this step counts at: a helicopter that sinks towards it is told so in time (src/ui/hints.js 'sink'). */
+  get floor() { return this.def.ymin; }
   get index() { return Math.min(this.gates.length - 1, Math.floor(this.swept / (this.deg / this.gates.length))); }
   aim() {
     const g = this.gates[this.index];
