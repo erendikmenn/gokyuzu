@@ -141,7 +141,7 @@ export class Figure extends Objective {
     if (this.drawing && near > 450) for (let j = this.i + 25; j <= Math.min(last - 40, this.i + 200); j += 5) { const f = this.far(j, s); if (f < 400 + 60 * Math.max(0, this.lost - 8) && f < near) { near = f; best = j; } }
     for (let j = this.i + 1; j <= Math.min(last, this.i + 24); j++) { const f = this.far(j, s); if (f < near) { near = f; best = j; } }
     if (!this.drawing) {
-      if (near > 260 && best < 8) return;
+      if (near > (best < 8 ? 260 : 700)) return;   // (sent back to the tip he is far from all of it: no smoke on the way)
       this.drawing = true; this.index = 1; this.aim();
     }
     if (near < 1100) this.i = best;
