@@ -121,7 +121,10 @@ test('a material with a colour of its own at night, lettering brighter or weaker
 test('F-4: the consoles have an edge of their own for their small print, and their figures its red; the panels in front keep theirs', () => {
   const { light, vertex } = nightCode(F4, true), [box] = F4.ink.sheets, edge = (list) => `vec2\\( ${list[0]}, `, on = (u, v) => [...F4.ink.plates, ...F4.ink.sheets].filter((b) => u > b[0] && u < b[2] && v > b[1] && v < b[3]);
   assert.match(light, new RegExp(`vCkInk < 1\\.5 \\? ${edge([.07])}.* : ${edge(F4.ink.grey)}`)); assert.ok(F4.ink.grey[0] > .06 && F4.ink.grey[1] < .3, 'above the paint of the frames, below that of the plates');
-  assert.match(light, /if \( vCkInk > 1\.5 && ckRed > 0\.0 \) ckBack = max\( ckBack, min\( 2\.0 \* diffuseColor\.r/); assert.match(light, /if \( vCkInk < 1\.5 \) totalEmissiveRadiance \+= .*ckRed/); assert.match(vertex, /vCkInk = 2\.0125;/);
+  const [, ratio, red, blue, green] = light.match(/vCkInk > 1\.5 && diffuseColor\.r > ([\d.]+) \* diffuseColor\.g \) ckBack = max\( ckBack, clamp\( min\( ([\d.]+) \* diffuseColor\.r - ([\d.]+) \* diffuseColor\.b, ([\d.]+) \* diffuseColor\.g \)/).map(Number), burns = (r, g, b) => (r > ratio * g ? Math.max(0, Math.min(red * r - blue * b, green * g, 1)) : 0);
+  // (colours read from the atlas as it is packed: a figure and the parts of N, the point and the 7 that came out yellowish; then grey paint, the yellow and the red of the warning stripes, a frame with red in it)
+  for (const c of [[.28, .064, .028], [.259, .105, .055], [.137, .079, .021], [.118, .065, .016], [.068, .033, .006]]) assert.ok(burns(...c) >= c[0], `the figure's ${c}`); for (const c of [[.09, .07, .07], [.19, .131, .017], [.07, .0035, .0035], [.064, .029, .022]]) assert.ok(burns(...c) < .06, `not a figure: ${c}`);
+  assert.match(light, /if \( vCkInk < 1\.5 \) totalEmissiveRadiance \+= .*ckRed/); assert.match(vertex, /vCkInk = 2\.0125;/);
   assert.deepEqual([on(.6, .05), on(.6, .15)], [[box], [box]], 'left and right console'); assert.ok(on(.2, .1).every((b) => F4.ink.plates.includes(b)), 'the main panel');
   for (const look of [B737, A320, KAAN, F35]) assert.doesNotMatch(nightCode(look, true).light, /ckRed/);
 });
