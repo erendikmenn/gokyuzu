@@ -529,6 +529,28 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     check('Touch-and-go after an assisted landing: the approach ends, wings level, climbs, no speedbrake', lift != null && !f.crashed && !f.assist.app && maxBank < 5 && !sb && f.agl > 150,
       `lift-off ${lift != null}, app ${f.assist.app ? f.assist.app.stage : 'none'}, max bank ${maxBank.toFixed(0)}°, speedbrake ${sb}, agl ${f.agl.toFixed(0)} m`);
   }
+  // take-off power and the nose pulled up on the final ("tam güç, burun yukarı"), or the gear raised: a go-around. The approach ends (it went on down
+  // the glide path at full power, onto the runway, and lowered the gear again), it climbs, the gear stays up. The lever alone lands on: beginners
+  // who find the approach slow tap it up to its end (the novices of part 4 do)
+  {
+    const bad = [];
+    for (const id of FIXED) for (const h of [120, 30, 12]) for (const how of SPECS[id].category === 'fighter' ? ['pull', 'gear'] : ['pull', 'gear', 'lever']) {
+      const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 4000, f = model(id), kb = keyboard(); globalThis.__game = { flight: f };
+      f.reset({ x: rw.x - rw.dx * dist, z: rw.z - rw.dz * dist, heading: rw.course, altitude: rw.elevation + (dist + 300) * Math.tan(3 * DEG) }, world, { approach: true });
+      f.setAssist(true); kb.input.setAircraft(f.spec); kb.input.setThrottle(f.pendingThrottle ?? 0.5); f.pendingThrottle = null;
+      let go = null, touch = null, again = false, up = false;
+      for (let t = 0; t < 130 && !(go != null && t > go + 40) && !f.crashed && touch == null; t += DT) {
+        if (Math.abs(t - 1) < DT / 2) f.assist.requestApproach(world);
+        if (go == null && f.assist.app?.stage === 'final' && f.agl < h) { go = t; kb.input.setThrottle(how === 'pull' ? f.spec.abDetent ?? 1 : 1); if (how === 'gear' && f.sys.gearHandleDown) f.command('gear'); }
+        if (how === 'pull' && go != null && t < go + 3) kb.down('KeyS'); else kb.up('KeyS');
+        if (how === 'pull' && go != null && !up && f.agl > h + 20) { up = true; if (f.sys.gearHandleDown) f.command('gear'); }
+        kb.input.update(DT); f.step(DT, kb.input.state, world);
+        if (go != null && f.onGround) touch = t; if (go != null && t > go + 6) again = again || !!f.assist.app || ((up || how === 'gear') && f.sys.gearHandleDown);
+      }
+      if (go == null || f.crashed || (how === 'lever' ? !(touch && f.assist.app) : touch != null || again || f.agl < 200)) bad.push(`${id} from ${h} m, ${how}: ${go == null ? 'no final' : f.crashed ? f.crashReason : touch ? 'touched' : again ? 'approach or gear again' : `${f.agl.toFixed(0)} m`}`);
+    }
+    check(`Go-around on the final (${FIXED.length} types, from 120, 30 and 12 m; power and the nose up, or the gear raised): no touch, no approach and no gear again; the lever alone lands on`, !bad.length, bad.join('; '));
+  }
   // the ✕ ("İnişi bırak") on a final with the gear down stays cancelled
   {
     const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 9000;

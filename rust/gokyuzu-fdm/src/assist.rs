@@ -217,7 +217,7 @@ pub struct FwApp {
     pub rw: RunwayEnd, pub via: Via, pub stage: Stage, pub gate_dist: f64, pub g_t: f64, pub phi_t: f64, pub track_cmd: f64,
     pub look_t: f64, pub top: f64, pub round: f64, pub trk0: f64, pub bank_t: f64,
     pub along: f64, pub lateral: f64, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
-    pub gear_set: bool, pub t: f64,
+    pub gear_set: bool, pub geared: bool, pub pow_t: f64, pub t: f64,
     /// undefined → false / 0 / NaN until written
     pub go_around: bool, pub side: f64, pub cue_roll: f64, pub cue_pitch: f64, pub gs_alt: f64,
     /// engines out
@@ -346,7 +346,7 @@ impl FwAssist {
     fn start_approach(&mut self, m: &mut FixedWing, rw: RunwayEnd, via: Via) {
         self.app = Some(FwApp {
             own: false, rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0, trk0: f64::NAN, bank_t: 0.0,
-            along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, t: 0.0,
+            along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, geared: false, pow_t: 0.0, t: 0.0,
             go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
             l: f64::NAN, final_d: 0.0, plan_t: 0.0, ahead: false, way: 0.0, need: 0.0, spare: 0.0, turn: 0.0, weave: 0.0, swing: 0.0, swung: false, gear_alt: false,
             gear_t: 0.0, gear_pos: -1.0,
@@ -457,6 +457,7 @@ impl FwAssist {
             self.last_lever = lever;
             return *raw;
         }
+        if !ground { self.go_around(m, dt, lever, or(raw.pitch, 0.0)); }
         if ground { self.ground_frame(m, dt, w, lever); }
         else if self.phase == Phase::Initial { self.initial_frame(m); }
         else { self.flight_frame(m, dt, w, lever); }
@@ -467,6 +468,18 @@ impl FwAssist {
         }
         self.last_lever = lever;
         self.out
+    }
+
+    /// `_goAround(dt, lever, pull)`: on the final, take-off power and within 5 s the nose held up until it climbs, or the gear raised: the player's go-around.
+    fn go_around(&mut self, m: &mut FixedWing, dt: f64, lever: f64, pull: f64) {
+        let down = m.sys.gear_handle_down;
+        let Some(a) = self.app.as_mut().filter(|a| a.stage == Stage::Final) else { return; };
+        if down { a.geared = true; }
+        if lever < self.to_power - 0.03 { a.pow_t = 0.0; return; }
+        a.pow_t += dt;
+        let (geared, pow_t) = (a.geared, a.pow_t);
+        if Self::no_thrust(m) || !(geared && !down || pow_t < 5.0 && pull > 0.3 && m.vertical_speed > 1.0) { return; }
+        self.at.on = false; self.cancel_approach(m, false); self.climbout = true; self.air_t = 0.0;
     }
 
     fn ground_frame(&mut self, m: &mut FixedWing, dt: f64, w: W, lever: f64) {
@@ -624,7 +637,7 @@ impl FwAssist {
         self.g_t = g_t; self.phi_t = phi_t;
         // ---- limits near the ground
         bank_max = m::min2(bank_max, lerp(6.0, c.bank, smoothstep(4.0, 70.0, agl)) * DEG);
-        self.th_max = (if agl < 8.0 && !self.climbout { m::min2(c.pitch_up, tail_strike_or_12(m.tail_strike_deg) - 2.5) } else { c.pitch_up }) * DEG;
+        self.th_max = (if agl < 8.0 && (!self.climbout || vs < 1.0) { m::min2(c.pitch_up, tail_strike_or_12(m.tail_strike_deg) - 2.5) } else { c.pitch_up }) * DEG;
         // ---- low speed: nose down, take-off power
         let v_prot = Self::v_prot(m);
         if ias < v_prot && !m.wow {
@@ -675,7 +688,7 @@ impl FwAssist {
         if (m.sys.gear_handle_down || dead) && h_flare < (if dead { 200.0 } else { 60.0 }) {
             let vs_min = if dead && h_flare > 30.0 { -m::sqrt(c.sink_max * c.sink_max + 2.0 * c.pull_a * (h_flare - 30.0)) } else { -min3(c.sink_min + h_flare * 0.18, m::max2(c.sink_min, h_flare / 3.5), c.sink_max) };
             g_floor = m::max2(g_floor, m::asin(clamp(vs_min / v, -0.5, 0.0)));
-            if h_flare < c.retard && vs < 0.0 && (self.app.is_some() || self.over_runway_area(m, w)) { self.retard = true; self.power = Some(0.0); }
+            if h_flare < c.retard && vs < 0.0 && !self.climbout && (self.app.is_some() || self.over_runway_area(m, w)) { self.retard = true; self.power = Some(0.0); }
             if vs < vs_min - 0.5 && prot == Prot::None { prot = Prot::Sink; }
         }
         // ---- AoA protection

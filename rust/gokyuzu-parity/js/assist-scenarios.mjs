@@ -273,6 +273,20 @@ export const FW_ASSIST = {
     r.fly(20, inp);
     r.setAssist(false);
     r.fly(5, inp);
+    // the player's go-around on the final, low: take-off power and the nose up, the gear up on the climb-out; then with the gear raised at once
+    for (const how of ['pull', 'gear']) {
+      r.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 / DEG) }, { approach: true });
+      r.sync(inp);
+      r.setAssist(true);
+      r.fly(1, inp);
+      r.requestApproach();
+      let go = 0, up = false;
+      r.fly(100, inp, (t, f, inp) => {
+        if (!go && f.agl < 25) { go = t; inp.throttle = 1; if (how === 'gear') { up = true; r.command('gear'); } }
+        inp.pitch = how === 'pull' && go && t < go + 3 ? 0.6 : 0;
+        if (go && !up && f.agl > 60) { up = true; r.command('gear'); }
+      });
+    }
   },
   // every engine out: 9 km out at 2700 m across the runway, "İnişe geç" (plan, final, alternate gear, round-out, brakes), a
   // short push of the stick on the way; the engines dying on a running approach; without the button (glide to the ground);
