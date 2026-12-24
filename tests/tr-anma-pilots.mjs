@@ -49,7 +49,7 @@ export function createPilots({ pathPilot, landPilot, liftOff, from, end, onFinal
       const H = heartLine(), d = m.objectives[0], at = (p) => up(from(from(d, d.hdg, p.y), d.hdg + 90, p.x), d.y);
       return pathPilot([up(m.start, d.y), ...H.pts.filter((p, i) => i % 8 === 0).map(at), up(from(from(d, d.hdg + 180, H.h / 2), d.hdg + 225, 6000), d.y)], { kt: m.params.kt, look: 420, maxBank: hands.lag ? 58 : 72, ...hands, drift: (hands.drift || 0) * 0.6 });
     },
-    'tr-conkbayiri': (m, hands) => { const o = m.objectives[0]; return heliAlong([up(m.start, 390), up(o, 390), up(from(o, o.hdg, 8000), 395)], { kt: m.routeKt, ...hands }); },
+    'tr-conkbayiri': (m, hands) => { const o = m.objectives[0], alt = m.params.alt; return heliAlong([up(m.start, alt), up(o, alt), up(from(o, o.hdg, 8000), alt)], { kt: m.routeKt, ...hands }); },
     'tr-anitkabir': (m, hands) => { const o = m.objectives[0]; return pathPilot([up(m.start, 1240), ...o.guide.map((g) => up(g, 1240)), up(o, 1240), up(from(o, o.hdg, 1500), 1300), up(from(o, o.hdg, 9000), 2600)], { kt: 280, ...hands, weave: (hands.weave || 0) / 2, up: 45 }); },   // (he sways 60 m, not 150: the line is 170 m wide to each side)
     'tr-10-kasim': (m, hands) => {
       const o = m.objectives[0], steer = pathPilot([up(m.start, 1300), up(o, 1270), up(from(o, o.hdg, 20000), 1400)], { kt: 270, ...hands });

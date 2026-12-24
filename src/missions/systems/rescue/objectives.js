@@ -6,6 +6,7 @@ import { Objective, hoverCheck, createObjective } from '../../objectives.js';
 import { band, clamp, DEG } from '../../util.js';
 import { createWinch, createBoarding, HOIST, WALK } from './winch.js';
 import { TANK } from './water.js';
+import { underRotor } from './way.js';
 
 export const CONTROLLED = 0.45;   // the fire counts as under control when this share of it (or less) still burns
 const litres = (v) => String(Math.round(v / 50) * 50).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -13,6 +14,7 @@ const pct = (v) => `%${Math.round(v * 100)}`;
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim } : water through the snorkel, in a low hover */
 class Fill extends Objective {
+  get aloft() { return true; }   // (nobody is told to land here: src/ui/assist-hud.js)
   constructor(def, env) { super({ ty: 5, open: true, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
   zero() { this.t = 0; this.shown = -1; this.high = 0; }
   start() { super.start(); this.zero(); this.progress = `0 / ${litres(TANK.litres)} L`; }
@@ -42,6 +44,7 @@ class Fill extends Objective {
 
 /** def: { last?: true } : the tank's water on the flames. The crew opens the doors at the best moment; the pilot may do it himself. */
 class Drop extends Objective {
+  get aloft() { return true; }
   constructor(def, env) { super(def, env); this.target = { x: 0, y: 0, z: 0 }; this.zero(); }
   zero() { this.hit = -1; this.byHand = false; }
   start() { super.start(); this.zero(); const R = this.env.sys && this.env.sys.rescue; if (R && R.run) this.look(R); }
@@ -65,14 +68,18 @@ class Drop extends Objective {
 
 /** def: { x, y, z, r, man: { x, z }, spot, found } : somebody within r of the last known place; seen from `spot` m when he is ahead */
 class Find extends Objective {
+  get aloft() { return true; }
   constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 20, z: def.z }; this.zero(); }
-  zero() { this.seen = 0; this.t = 0; }
+  zero() { this.seen = 0; this.t = 0; this.near = 0; }
   start() { super.start(); this.zero(); }
   update(s) {
     const d = this.def, R = this.env.sys && this.env.sys.rescue, dx = d.man.x - s.x, dz = d.man.z - s.z, L = Math.hypot(dx, dz);
     if (R) R.current = this;
     this.t += s.dt;
-    let off = Math.abs(Math.atan2(dx, -dz) / DEG - s.hdg) % 360; if (off > 180) off = 360 - off;
+    let off = (Math.atan2(dx, -dz) / DEG - s.hdg) % 360; if (off > 180) off -= 360; else if (off < -180) off += 360;
+    // (half a minute over the place and he has not turned to the smoke: the one at the door says where it is)
+    if (Math.hypot(d.x - s.x, d.z - s.z) < d.r && (this.near += s.dt) > 25) { this.near = 7; this.say(`Mürettebat: duman ${Math.abs(off) < 25 ? 'önünde' : Math.abs(off) > 150 ? 'arkanda' : off > 0 ? 'sağında' : 'solunda'}`); }
+    off = Math.abs(off);
     this.seen = L < d.spot * 0.4 || (L < d.spot && off < 50) ? this.seen + s.dt : 0;
     if (this.seen < 0.8) return;
     const pts = Math.round(200 * band(this.t, 60, 180));
@@ -84,20 +91,27 @@ class Find extends Objective {
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist */
 class Hoist extends Objective {
+  get aloft() { return true; }
   constructor(def, env) {
     super({ ty: 4, open: true, ...def, type: 'hover' }, env);
     this.target = { x: def.x, y: def.y + 4, z: def.z };
     this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
     this.winch = createWinch(def); this.zero();
   }
-  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; }
+  zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; this.wind = 0; this.swing = 0; }
   start() { super.start(); this.zero(); this.progress = ''; }
   update(s) {
     const c = hoverCheck(this.def, s), w = this.winch, R = this.env.sys && this.env.sys.rescue;
     if (R) R.current = this;
     if (c.ok) { this.sum += c.h * s.dt; this.n += s.dt; }
     if (w.state !== 'idle') this.t += s.dt;
-    const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22);
+    const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22, s.gs > 5.15);
+    if (w.state === 'up' && s.gs > 5.15) { if ((this.swing -= s.dt) <= 0) { this.swing = 5; this.say('Yavaşla: halat sallanıyor'); } } else this.swing = 0;
+    // (once: slow and near it with the wind from the side)
+    if (R && this.wind >= 0 && R.wind.speed > 2.5 && c.h < 45 && s.gs < 6 && !s.onGround && (this.wind += s.dt) > 2.5) {
+      let a = (Math.atan2(-R.wind.x, R.wind.z) / DEG - s.hdg) % 360; if (a > 180) a -= 360; else if (a < -180) a += 360;
+      if (Math.abs(a) > 60) { this.wind = -1; this.say(`Burnunu rüzgâra ver: ${a > 0 ? 'sağa' : 'sola'} dön`); } else this.wind = 0;
+    }
     if (w.state === 'back' && had !== 'back') this.say('Uzaklaştın, vinç toplanıyor: yeniden üstüne gel');
     const m = Math.max(0, Math.round(w.state === 'down' ? w.need - w.len : w.len));
     if (w.state === this.said && m === this.saidM) { if (w.state !== 'in') return; } this.said = w.state; this.saidM = m;   // (a new text only when it changes)
@@ -114,16 +128,17 @@ class Hoist extends Objective {
   onLanding() { if (this.winch.state === 'idle') this.say('Buraya inme: üstünde asılı dur, vinçle alacağız'); }
 }
 
-/** def: { x, y, z, r, dist, speed, load, inMsg } : land near them; they come aboard */
+/** def: { x, y, z, r, dist, speed, load, inMsg, fetch?, man?: { x, z } } : land near them; they come aboard. With `fetch` two of the crew go for
+ *  the one who lies at `man` (winch.js): not from a landing with the rotor over him. */
 class Board extends Objective {
   constructor(def, env) {
     super({ open: true, ...def, type: 'pad' }, env);
     this.target = { x: def.x, y: def.y + 2, z: def.z };
     this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
-    this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4 });
+    this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4, fetch: def.fetch });
     this.zero();
   }
-  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = false; }
+  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = ''; this.stay = false; this.close = false; }
   start() {
     super.start(); this.zero(); this.progress = '';
     if (this.env.groundAt) this.def.y = this.env.groundAt(this.def.x, this.def.z);   // (on a plain the daily place lies a metre or two higher or lower)
@@ -133,21 +148,24 @@ class Board extends Objective {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) { this.near = false; this.say(`${Math.round(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
     if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
+    this.close = false;
     if (!this.card || card.points < this.card.points) this.card = card;     // (a hop costs what the worst touchdown cost)
     this.near = true; this.off = dist;
   }
   update(s) {
-    const b = this.come, R = this.env.sys && this.env.sys.rescue;
+    const b = this.come, R = this.env.sys && this.env.sys.rescue, man = this.def.man;
     if (R) R.current = this;
-    const down = this.near && s.onGround && s.gs < 1.5 && Math.hypot(s.x - this.def.x, s.z - this.def.z) < this.def.r + 6;
+    if (man && this.near && s.onGround && b.state === 'wait' && underRotor(man.x, man.z, s.x, s.z, s.hdg)) { this.near = false; this.close = true; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
+    const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
-    const word = b.state === 'wait' ? '' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
+    this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && !this.close;   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
+    const word = b.state === 'wait' ? '' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
-    if (b.state === 'come' && !this.told) { this.told = true; this.say(`${this.def.comeText || 'Geliyorlar'}: yerde kal`); }
+    if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say(`${b.state === 'go' ? 'Kurtarıcılar sedyeyle gidiyor' : this.def.comeText || 'Geliyorlar'}: yerde kal`); }
     if (b.state === 'in') {
       const sc = this.env.score || {}, c = this.card, pl = Math.round((sc.landing ?? 3) * c.points), pa = Math.round(200 * band(this.off, 4, this.def.r));
       if (R) R.take(this.def.people ?? 1);
-      this.parts = [['Yanlarına iniş', `${c.label} · ${c.points}/100`, pl], ['Yakınlık', `${this.off.toFixed(0)} m`, pa]];
+      this.parts = [[this.def.landText || 'Yanına iniş', `${c.label} · ${c.points}/100`, pl], ['Yakınlık', `${this.off.toFixed(0)} m`, pa]];
       this.say(this.def.inMsg || 'İçeride! Kalk');
       this.done(pl + pa);
     }
