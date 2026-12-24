@@ -2,6 +2,7 @@
 // stretcher reaches the cabin door. The objectives (objectives.js, winch.js) say how far each of it is.
 import * as THREE from 'three';
 import { createPuffs } from './fx.js';
+import { createAmbulance } from './ambulance.js';
 import { createPerson } from './people.js';
 import * as P from './props.js';
 import { HOIST, WALK } from './winch.js';
@@ -61,8 +62,7 @@ export function createPeopleView(o, mats) {
   }
 
   // ---- the ambulance beside the pad they fly to
-  const goal = o.mission.objectives.find((q) => q.type === 'deliver'), amb = new THREE.Group(), van = mesh(P.ambulanceGeometry()), blue = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 0.3), new THREE.MeshBasicMaterial({ color: 0x3f7dff, toneMapped: false }));
-  blue.position.set(0, 2.33, -0.95); amb.add(van, blue); amb.name = 'ambulance'; amb.visible = !!goal; group.add(amb);
+  const goal = o.mission.objectives.find((q) => q.type === 'deliver'), { group: amb, blue } = createAmbulance(mats.body); amb.visible = !!goal; group.add(amb);
   const nurse = person('medic'); nurse.at.position.set(1.9, 0, -1.4); amb.add(nurse.at);
   const spot = P.footShade(), spot2 = S.kind === 'peak' ? P.footShade() : null; spot.position.set(1.9, 0.03, -1.4); amb.add(spot); if (spot2) group.add(spot2);
   let placed = false;

@@ -1,4 +1,4 @@
-// The things of the rescue missions: raft, parachute, stretcher, hoist, water bucket, ambulance, village houses.
+// The things of the rescue missions: raft, parachute, stretcher, hoist, water bucket, village houses.
 // Built from code (shape.js), coloured at the vertices; everything shares one or two materials.
 import * as THREE from 'three';
 import { workshop } from './shape.js';
@@ -7,6 +7,8 @@ import { BUCKET } from './bucket.js';
 
 const M4 = () => new THREE.Matrix4();
 const rot = (x, y, z, px = 0, py = 0, pz = 0) => M4().makeRotationFromEuler(new THREE.Euler(x, y, z)).setPosition(px, py, pz);
+/** Snow on roofs and banks: as white as the snow of the ground under the sun (terrain-material.js SNOW_GAIN). */
+export const SNOW = [1.02, 1.10, 1.24];
 export const materials = () => ({
   body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
   cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
@@ -140,20 +142,6 @@ export function linesGeometry(B = BUCKET) {
     w.poly([[p[0] - x * t, p[1], p[2] - z * t], [p[0] + x * t, p[1], p[2] + z * t], [q[0] + x * t, q[1], q[2] + z * t], [q[0] - x * t, q[1], q[2] - z * t]], '#1d2124');
   }
   w.poly([[0, -h, 0.02], [0, -h, -0.02], [0, -1.16, -0.02], [0, -1.16, 0.02]], '#23282c');                                 // (the cord to the valve)
-  return w.build();
-}
-
-/** A road ambulance of the 112 service: a white van with a red band. Length 5.9 m; forward -z. No writing on it. */
-export function ambulanceGeometry() {
-  const w = workshop(), W = '#eceff0', red = '#cf2318', glass = '#1b232b';
-  w.box(0, 1.35, 0.55, 2.0, 1.75, 4.1, W, { top: 0.93, topz: 0.98 });
-  w.box(0, 0.98, -2.05, 1.94, 0.86, 1.6, W, { top: 0.96, topz: 0.9 });
-  const cab = new THREE.Matrix4().makeRotationX(0.0).setPosition(0, 1.72, -1.62); w.box(0, 0, 0, 1.86, 0.78, 0.95, glass, { m: cab, top: 0.92, topz: 0.35 });
-  w.box(0, 0.98, 0.3, 2.03, 0.26, 4.65, red); w.box(0, 1.28, 0.5, 2.025, 0.06, 4.0, '#1d4ea0');
-  w.box(0, 0.50, -0.2, 1.9, 0.24, 5.4, '#20252a');
-  for (const s of [-1, 1]) { w.box(s * 0.985, 1.72, 0.1, 0.03, 0.42, 1.0, glass); w.box(s * 0.72, 1.0, -2.80, 0.3, 0.16, 0.12, '#f6f3da'); w.box(s * 0.78, 1.1, 2.61, 0.14, 0.5, 0.04, '#b21a14'); }
-  for (const s of [-1, 1]) for (const z of [-1.95, 1.65]) { const m = rot(0, 0, Math.PI / 2, s * 0.9, 0.36, z), n = 12, pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832; pts.push([Math.cos(a) * 0.36, Math.sin(a) * 0.36]); } const P = (q, x) => { const v = new THREE.Vector3(q[0], x, q[1]).applyMatrix4(m); return [v.x, v.y, v.z]; }; for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P(pts[i], 0.12), P(pts[k], 0.12), P(pts[k], -0.12), P(pts[i], -0.12)], '#15171a'); } for (const y of [-0.12, 0.12]) { const L = y > 0 ? [...pts].reverse() : pts; w.poly(L.map((p) => P(p, y)), '#15171a'); w.poly(L.map((p) => P([p[0] * 0.55, p[1] * 0.55], y * 1.05)), '#a9adaf'); } }
-  w.box(0, 2.30, -0.95, 1.5, 0.13, 0.28, '#2057c8'); w.box(0, 2.30, 2.35, 1.4, 0.12, 0.2, '#2057c8');
   return w.build();
 }
 
