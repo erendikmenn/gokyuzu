@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rigidShadowProxies } from '../core/shadow-proxy.js';
 import { bindArms } from './cockpit-arms.js';
+import { nightCockpit } from './cockpit-night.js';
 
 const X = [1, 0, 0], Y = [0, 1, 0];
 const clamp = x => Math.min(1, Math.max(0, x));
@@ -265,6 +266,8 @@ export function createAirshowRig(scene, {
   gear = { nose: 1.53, main: 1.78, noseDoor: 1.75, mainDoor: 1.85 },
   // The pilot's stick at full pitch and full roll.
   stickTravel = [.26, .24],
+  // What lights the cockpit on a night page (cockpit-night.js).
+  night: lamps = null,
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -341,7 +344,7 @@ export function createAirshowRig(scene, {
   const screens = {};
   const legends = new Set();
   const daylight = new THREE.Color(0xfff5ea), instrumentLight = new THREE.Color(0x88ccde);
-  let previousLight = null;
+  let previousLight = null, burn = null;
   // Reuse the host's permanent cabin fill. The blue-green bounce from the
   // displays falls off toward the rails. No extra dynamic lights or passes.
   function illuminateCockpit(light, night) {
@@ -353,10 +356,12 @@ export function createAirshowRig(scene, {
       previousLight = light;
     }
     const t = clamp(night || 0);
-    light.intensity = inside ? 2.04 - .72*t : 0;
+    // At night the cockpit has lamps of its own; without them (WebGPU) this light stands for all.
+    light.intensity = inside ? 2.04 - (burn ? 2.04 : .72)*t : 0;
+    burn?.(t);
     if (!inside) return;
     light.color.copy(daylight).lerp(instrumentLight, t);
-    for (const m of legends) m.emissiveIntensity = .015 + .62*t;
+    for (const m of legends) m.emissiveIntensity = .015 + (burn ? -.015 : .62)*t;
     const screen = screens.screen_wide?.material;
     if (screen?.isMeshBasicMaterial && screen.map) screen.color.setScalar(1 - .43*t);
   }
@@ -428,6 +433,8 @@ export function createAirshowRig(scene, {
   }
   return {
     object, eye, bounds, contacts, screens, update, attachCockpit, shadowProxies, illuminateCockpit,
+    // On a night page, before attachCockpit.
+    nightCockpit(root) { if (lamps) burn = nightCockpit(root, { object, eye }, lamps); },
     get cockpitReady() { return !!cabin; },
     setView(view) {
       const next = view === 'cockpit';

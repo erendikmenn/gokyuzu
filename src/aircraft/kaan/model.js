@@ -1,5 +1,6 @@
 // Original KAAN display aircraft. Both GLBs use the same aircraft frame.
 import { createAirshowRig } from '../airshow-rig.js';
+import { NIGHT } from './night.js';
 import spec from './spec.js';
 
 const asset = name => new URL(`../../../assets/aircraft/kaan/${name}.glb`, import.meta.url).href;
@@ -26,6 +27,7 @@ export function createRig(scene) {
     id: spec.id,
     bounds: { length, span, height, radius: 12 },
     mainRadius: .408, noseRadius: .304,
+    night: NIGHT,
     gear: { nose: 1.52, main: 1.75, noseDoor: 1.75, mainDoor: 1.85, shut: true },
     // Exit radius .39 m at full dry thrust, .52 m with afterburner (estimate from the F110 family).
     nozzle: { radius: .522, open: .135, flap: .769, throat: .418, depth: .589 },

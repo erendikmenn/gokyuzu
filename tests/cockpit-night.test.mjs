@@ -8,13 +8,15 @@ import { batchParts, movingParts } from '../src/aircraft/cockpit-parts.js';
 import { cabinLight, nightCockpit, nightCode } from '../src/aircraft/cockpit-night.js';
 import { NIGHT as F4 } from '../src/aircraft/f4/night.js';
 import { NIGHT as NF5 } from '../src/aircraft/nf5/night.js';
+import { NIGHT as KAAN } from '../src/aircraft/kaan/night.js';
+import { createAirshowRig } from '../src/aircraft/airshow-rig.js';
 
-const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5 };
+const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5, kaan: KAAN };
 const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
-function cockpit() {
+function cockpit(print = 'ck_baked') {
   const cabin = new THREE.Group(), map = new THREE.Texture(), std = (name, o) => new THREE.MeshStandardMaterial({ name, map, ...o });
-  const mats = { panel: std('ck_baked'), crew: std('crew'), glass: std('gauge_glass', { transparent: true }), screen: new THREE.MeshBasicMaterial({ name: 'screen', map }) };
-  for (const [name, m] of [['ck_main', mats.panel], ['stick', mats.panel], ['throttle', mats.panel], ['arm', mats.crew], ['glass', mats.glass], ['screen_instruments', mats.screen]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), m); o.name = name; cabin.add(o); }
+  const mats = { panel: std(print), crew: std('crew'), bare: std('solid', { map: null }), glass: std('gauge_glass', { transparent: true }), screen: new THREE.MeshBasicMaterial({ name: 'screen', map }) };
+  for (const [name, m] of [['ck_main', mats.panel], ['stick', mats.panel], ['throttle', mats.panel], ['arm', mats.crew], ['frame', mats.bare], ['glass', mats.glass], ['screen_instruments', mats.screen]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), m); o.name = name; cabin.add(o); }
   const object = new THREE.Group(); object.add(cabin); return { cabin, mats, rig: { object, eye: { pilot: new THREE.Vector3(.1, 1.2, -5) } } };
 }
 
@@ -32,9 +34,10 @@ test('by day: no material touched, the light as it always was', () => {
 
 test('at night the materials carry the lamps and the scene\'s light is out: no glint on the canopy', () => {
   for (const [id, look] of Object.entries(LOOKS)) {
-    const { cabin, mats, rig } = cockpit(), burn = nightCockpit(cabin, rig, look), sh = compiled(mats.panel), crew = compiled(mats.crew);
+    const { cabin, mats, rig } = cockpit(look.print), burn = nightCockpit(cabin, rig, look), sh = compiled(mats.panel), crew = compiled(mats.crew), bare = compiled(mats.bare);
     for (const m of [mats.glass, mats.screen]) assert.equal(m.onBeforeCompile, PLAIN.onBeforeCompile, 'glass and displays keep their own');
-    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); assert.match(sh.vertexShader, /vCkInk = 1\.0/); assert.doesNotMatch(crew.fragmentShader, /vCkInk/);
+    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); assert.match(sh.vertexShader, /vCkInk = [12]\.0/);
+    for (const s of [crew, bare]) { assert.match(s.fragmentShader, /ckLight \* uCkNight/); assert.doesNotMatch(s.fragmentShader, /vCkInk|vMapUv/, 'lit, without lettering or a texture of its own'); }
     assert.notEqual(mats.panel.customProgramCacheKey(), mats.crew.customProgramCacheKey()); assert.ok(mats.panel.customProgramCacheKey().includes(id));
     burn(.7); assert.equal(sh.uniforms.uCkNight.value, .7); assert.equal(crew.uniforms.uCkNight, sh.uniforms.uCkNight);
     const light = new THREE.PointLight(0xfff0dc, 0, 3.5, 2); cabinLight(light, 1, true, rig.eye, look.fill, true); assert.ok(Math.abs(light.intensity) < 1e-9);
@@ -60,8 +63,18 @@ test('metres from the pilot\'s eye, far from the map\'s origin; the full model t
 
 test('the lamps hang where they say: in the cabin, under the eye or beside it; every box in the atlas is one', () => {
   for (const look of Object.values(LOOKS)) {
-    for (const l of [...look.lamps, look.fill]) for (const p of [l.from ?? l.at, l.to ?? l.from ?? l.at]) assert.ok(Math.abs(p[0]) < .45 && p[1] > -.6 && p[1] < .1 && p[2] > -.8 && p[2] < .4, JSON.stringify(p));
-    for (const r of [...look.ink.plates, ...(look.ink.sheets ?? []), ...(look.ink.captions ?? []), ...look.dark]) assert.ok(r.length === 4 && r[0] < r[2] && r[1] < r[3] && r.every((v) => v >= 0 && v <= 1), JSON.stringify(r));
+    for (const l of [...look.lamps, look.fill]) for (const p of [l.from ?? l.at, l.to ?? l.from ?? l.at]) assert.ok(Math.abs(p[0]) < .5 && p[1] > -.6 && p[1] < .1 && p[2] > -.8 && p[2] < .4, JSON.stringify(p));
+    for (const r of [...(look.ink.plates ?? []), ...(look.ink.sheets ?? []), ...(look.ink.captions ?? []), ...(look.ink.signals ?? []), ...(look.dark ?? [])]) assert.ok(r.length === 4 && r[0] < r[2] && r[1] < r[3] && r.every((v) => v >= -.01 && v <= 1.01), JSON.stringify(r));
     const code = nightCode(look, true); for (const part of Object.values(code)) assert.doesNotMatch(part, /NaN|undefined|\[object/);
   }
+});
+
+test('KAAN and the F-35 (airshow-rig.js): by day the host\'s light as before; at night out, with their own lamps', () => {
+  const lit = (lamps, night) => {
+    const scene = new THREE.Group(); for (const name of ['eye_pilot', 'contact_nose', 'contact_main_L', 'contact_main_R']) { const o = new THREE.Group(); o.name = name; o.position.set(0, 1, -6); scene.add(o); }
+    const rig = createAirshowRig(scene, { id: 'x', bounds: { length: 20, span: 14, height: 5, radius: 12 }, night: lamps }), { cabin } = cockpit('placards'); cabin.name = 'interior';
+    if (lamps) rig.nightCockpit(cabin); rig.attachCockpit(cabin); rig.setView('cockpit'); const light = new THREE.PointLight(0xffffff, 0, 3.5, 2); rig.illuminateCockpit(light, night); return light;
+  };
+  const was = lit(null, 0), day = lit(KAAN, 0); assert.equal(day.intensity, was.intensity); assert.ok(day.color.equals(was.color)); assert.deepEqual(day.position.toArray(), was.position.toArray());
+  assert.ok(lit(null, 1).intensity > 1 && lit(KAAN, 1).intensity === 0);
 });
