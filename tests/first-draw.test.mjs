@@ -91,5 +91,20 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
 const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 check('the full aircraft is drawn once before it takes the place of the simple one', /warm\?\.\(up\.rig\.object\)\)\.then\(\(\) => firstDraw\?\.draw\(up\.rig\.object, /.test(main));
 check('a cockpit that comes in flight is, too, before it is seen', /warm: \(\) => Promise\.resolve\(state\.world\?\.warm\?\.\(cockpitScene, 'now'\)\)\.then\(\(\) => firstDraw\?\.draw\(cockpitScene, /.test(main));
-check('and one nobody has looked into, once the first seconds are over', /compileInScene\(cockpitScene\)\.catch\(\(\) => \{\}\)\.then\(\(\) => drawDeckAhead\(rig, cockpitScene\)\)/.test(main) && /readyAt < 3000 \|\| state\.upgrade \|\| state\.deckStrips\?\.left/.test(main));
+check('and one nobody has looked into, once the first seconds are over', /compileInScene\(cockpitScene\)\.catch\(\(\) => \{\}\)\.then\(\(\) => drawAhead\(rig, cockpitScene, true\)\)/.test(main) && /readyAt < 3000 \|\| state\.upgrade \|\| state\.deckStrips\?\.left/.test(main));
+check('and the outside of an aircraft whose flight began in the cockpit', /else if \(cameraRig\.view === 'cockpit'\) drawAhead\(state\.rig, state\.rig\.object, false\);/.test(main));
+{
+  // drawAhead itself, out of main.js: what is drawn when, with the player looking somewhere else meanwhile
+  const text = main.match(/async function drawAhead\([\s\S]*?\n}\n/)?.[0] ?? '';
+  const flight = async (view, inside, { later = () => {} } = {}) => {
+    const rig = { object: 'outside' }, state = { rig, halted: false, readyAt: 0, upgrade: null, deckStrips: null, world: { warm: async (o, soon) => { got.push(`warm ${o} ${soon}`); } } }, cameraRig = { view }, got = []; let at = 0;
+    const sleep = async (ms) => { at += ms; if (at >= 1000) state.readyAt ||= 1000; later(at, state, cameraRig); };
+    const run = new Function('state', 'cameraRig', 'firstDraw', 'performance', 'sleep', `${text}; return drawAhead;`)(state, cameraRig, { draw: async (o, still) => { got.push(`draw ${o} ${still()} at ${at}`); } }, { now: () => at }, sleep);
+    await run(rig, inside ? 'cockpit' : 'outside', inside); return got.join(', ');
+  };
+  const a = await flight('cockpit', false), b = await flight('exterior', true);
+  check('three seconds after the start, pictures first', a === 'warm outside true, draw outside true at 4000' && b === 'warm cockpit true, draw cockpit true at 4000', `${a} | ${b}`);
+  const c = await flight('cockpit', false, { later: (at, s, cam) => { if (at === 2000) cam.view = 'exterior'; } }), d = await flight('cockpit', false, { later: (at, s) => { if (at === 2000) s.rig = {}; } });
+  check('not when the player has looked meanwhile, or flies another aircraft', c === '' && d === '', `${c} | ${d}`);
+}
 process.exit(failed ? 1 : 0);

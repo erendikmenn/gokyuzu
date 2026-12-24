@@ -481,6 +481,7 @@ async function start() {
   prepareRefuel();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
+  else if (cameraRig.view === 'cockpit') drawAhead(state.rig, state.rig.object, false);
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
   // without KHR_parallel_shader_compile): tells a shader-bound start (Firefox / Windows, integrated GPUs) from a slow line
   if (telemetryOn) flightStats.start({ livery: state.liveryName, fuel: state.fuelUnlimited ? 'unlimited' : 'real', flares: state.flares ? state.flares.logic.mode : null,
@@ -847,16 +848,17 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
   // Compile only the new deck after its rig has set shadow flags. Skip the
   // redundant walk when the first cockpit frame has already compiled it.
   afterFrames(2, () => {
-    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {}).then(() => drawDeckAhead(rig, cockpitScene));
+    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {}).then(() => drawAhead(rig, cockpitScene, true));
   });
 }
-/** A cockpit that nobody has looked into yet is drawn once unseen, when the first seconds of the flight are over and its pictures are on the card. */
-async function drawDeckAhead(rig, cockpitScene) {
-  const wanted = () => state.rig === rig && !state.halted && cameraRig.view !== 'cockpit';
+/** What nobody has looked at yet is drawn once unseen, when the first seconds of the flight are over and its pictures are on the card: the cockpit
+ *  of a flight that began outside, or the outside of one that began in the cockpit (linked behind the loading screen, but never drawn). */
+async function drawAhead(rig, root, inside) {
+  const wanted = () => state.rig === rig && !state.halted && (cameraRig.view === 'cockpit') !== inside;
   if (!firstDraw) return;
   while (!state.readyAt || performance.now() - state.readyAt < 3000 || state.upgrade || state.deckStrips?.left) { if (!wanted()) return; await sleep(500); }
-  await state.world?.warm?.(cockpitScene, true);
-  if (wanted()) await firstDraw.draw(cockpitScene, wanted);
+  await state.world?.warm?.(root, true);
+  if (wanted()) await firstDraw.draw(root, wanted);
 }
 /** Local transforms, visibility and screen UVs of a freshly loaded cockpit, to give a second rig the same starting point. */
 function snapshotNodes(root) {
