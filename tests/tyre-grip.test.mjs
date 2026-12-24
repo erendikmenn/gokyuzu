@@ -18,7 +18,7 @@ const RW = { airports: [{ icao: 'TEST', name: 'Test', x: 0, z: -1500, elevation:
   { ident: '36', x: 0, z: 0, elevation: 0, headingTrue: 0, displaced: 0 }, { ident: '18', x: 0, z: -3000, elevation: 0, headingTrue: 180, displaced: 0 }] }] }] };
 const world = (paved = true, runways = { airports: [] }) => ({ runways, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => paved, getObstacleHeight: () => -Infinity, hitTest: () => null });
 const SPEC = {}; for (const id of ['a320neo', 'b737', 'f16', 'f22', 'kaan', 'f35', 'f4', 'nf5']) SPEC[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
-const LIMIT = { a320neo: 0.55, b737: 0.55, f16: 0.45, f22: 0.45, kaan: 0.42 }, nose = (f) => ((f.heading + 540) % 360) - 180, hands = () => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 });
+const LIMIT = { a320neo: 0.55, b737: 0.55, f16: 0.42, f22: 0.45, kaan: 0.42 }, nose = (f) => ((f.heading + 540) % 360) - 180, hands = () => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 });
 const key = (v, to) => { const d = (to ? 3 : 7) * DT, e = to - v; return Math.abs(e) <= d ? to : v + Math.sign(e) * d; };
 const rng = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 for (const [id, spec] of Object.entries(SPEC)) assert.equal(spec.gear.sideGripMax, LIMIT[id], id);
@@ -57,6 +57,16 @@ for (const [kind, make] of MODELS) for (const id of Object.keys(LIMIT)) {   // (
   if (process.env.SAY) console.log(say); else assert.ok(over <= (id === 'f16' ? 1 : 0) && !lost, say);
 }
 if (process.env.SAY) console.log(grip.join('\n'));
+// ---- a take-off begun 25° across the runway in a side wind, the assist on and no key: the slide comes at once, and at 0.45 g it still put the F-16 on a wing tip, 12 times of 12
+for (const [kind, make] of MODELS) for (const id of ['f16', 'kaan']) {
+  let over = 0; for (let s = 1; s <= 12; s++) {
+    const r = rng(s * 97 + 3), f = make(SPEC[id]), inp = hands(), side = r() < 0.5 ? 1 : -1, wind = 10 + 5 * (s % 4), w = { ...world(true, RW), isOnRunway: (x) => Math.abs(x) < 22.5 };
+    f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: wind * 0.95, gustKt: wind, turbulence: 'none', seed: s }); f.reset({ x: (r() - 0.5) * 4, z: -60, heading: -25 * side * DEG }, w); f.setAssist(true);
+    for (let n = 0; n < 60 * 60 && !f.crashed && f.agl < 40; n++) { inp.throttle = n < 30 ? 0 : 1; if (n === 30) f.sys.parkingBrake = false; f.pendingThrottle = null; const kt = f.ias / KT; inp.pitch = kt > f.vSpeeds.vr / KT && f.pitch < 12 ? 0.5 : 0; f.step(DT, inp, w); }
+    if (f.crashed) over++;
+  }
+  if (process.env.SAY) console.log(`${id} (${kind}), assisted take-off 25° across: ${over}/12 over`); else assert.ok(!over, `${id} (${kind}): ${over} of 12 assisted take-offs begun 25° across went over`);
+}
 // ---- standing water and 21 to 25 kt across, the assist on: with 0.12 of the pedal, and less of it once the player pressed the right key too, it lost the F-16, the F-22, the F-35 and the NF-5
 // for good, up to 1.3 km from the runway. The more the nose stands off the runway the more pedal it gives (src/flight/assist.js _groundFrame; the core: assist-wet-side of the recordings)
 for (const id of ['f16', 'f22', 'kaan', 'f35', 'nf5']) for (const keys of [false, true]) {

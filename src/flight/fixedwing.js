@@ -177,7 +177,7 @@ export class FixedWingModel {
     for (const w of others) w.share = noseShare / others.length;
     this._zMain = zm;
     const yG = Math.min(...list.map((c) => c.y));   // static ground plane in body coordinates
-    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height (F-16 0.59, A320 1.03)
+    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height; the struts give way, so it goes over sooner (F-16 0.54 g, A320 0.88 g, and in a sudden slide sooner still: gear.sideGripMax)
     this._tipG = mains.length && others.length ? Math.abs(mains[0].r0.x) * (-zn) / (zm - zn) / Math.max(0.1, -yG) : 9;
     this._yGround = yG;
     this.gearHeight = -yG;
