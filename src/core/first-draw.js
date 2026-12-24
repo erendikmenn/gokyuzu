@@ -38,6 +38,20 @@ const pipeline = (o, m, program) => {
 const weight = (g) => { let n = g.index ? g.index.array.byteLength : 0; const seen = new Set(); for (const a of Object.values(g.attributes)) { const x = (a.isInterleavedBufferAttribute ? a.data : a).array; if (x && !seen.has(x.buffer)) { seen.add(x.buffer); n += x.byteLength; } } return n; };
 
 /**
+ * Where the unseen first draws go: into a picture of the frame's own kind ('target'), into a corner of the canvas right before the frame ('canvas'), or
+ * nowhere (null). Into the canvas on phones and tablets and in Chrome on a Mac (an Intel card; an M chip with ?depth=log): Firefox, Linux, ChromeOS and
+ * what draws without a card stay as they were, nobody has measured it there. (Safari on a Mac calls every card "Apple GPU", an Intel one too: it has a
+ * target, gpu-device.js appleDesktop.) `asked`: ?first=0 nowhere, =rz only into a target, =1 also where it was not measured.
+ */
+export function firstDrawPlace({ node = false, target = false, asked = null, off = false, device }) {
+  if (node || off || asked === '0') return null;
+  if (target) return 'target';
+  if (asked === 'rz') return null;
+  const meant = device.kind === 'desktop' ? device.os === 'mac' && device.engine === 'blink' && device.tier !== 'software' : device.engine !== 'gecko';
+  return meant || asked === '1' ? 'canvas' : null;
+}
+
+/**
  * @param {THREE.WebGLRenderer} renderer
  * @param {object} o
  * @param {THREE.Scene} o.scene     what everything is drawn in (its lights, fog and environment decide the programs)

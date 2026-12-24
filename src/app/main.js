@@ -11,7 +11,7 @@ import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, g
 import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
 import { attachWhenReady } from './cockpit-hold.js';
-import { createFirstDraw } from '../core/first-draw.js';
+import { createFirstDraw, firstDrawPlace } from '../core/first-draw.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
@@ -184,8 +184,9 @@ const flareLight = quality.deviceClass === 'phone' ? null : createFlareLight();
 if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
-// (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before; ?first=rz: only where the frame has a target of its own)
-const firstDraw = !backend.isNode && (depthTarget || params.get('first') !== 'rz') && params.get('first') !== '0' && !switchedOff('first', detectDevice()) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget?.target, canvas: !depthTarget, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
+// (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before; ?first=rz: only where the frame has a target of its own; ?first=1: wherever it can be)
+const firstPlace = firstDrawPlace({ node: backend.isNode, target: !!depthTarget, asked: params.get('first'), off: switchedOff('first', detectDevice()), device: detectDevice() });
+const firstDraw = firstPlace ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget?.target, canvas: firstPlace === 'canvas', frame: () => nextFrame(), done: () => cardDone(firstPlace === 'canvas' ? 2000 : CARD_WAIT) }) : null;
 // (a cockpit that arrives in flight is made ready a piece a frame; ?steps=0: all of it in one)
 const inSteps = params.get('steps') !== '0' && !switchedOff('steps', detectDevice());
 scene.add(camera);
