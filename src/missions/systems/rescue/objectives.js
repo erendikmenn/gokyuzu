@@ -156,7 +156,9 @@ class Board extends Objective {
   update(s) {
     const b = this.come, R = this.env.sys && this.env.sys.rescue, man = this.def.man;
     if (R) R.current = this;
-    if (man && this.near && s.onGround && b.state === 'wait' && underRotor(man.x, man.z, s.x, s.z, s.hdg)) { this.near = false; this.close = true; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
+    const under = man && s.onGround && (this.near || this.close) && b.state === 'wait' && underRotor(man.x, man.z, s.x, s.z, s.hdg);
+    if (this.close && s.onGround && !under) this.close = false;      // (down again, far enough: no more "take off" while the landing is being judged)
+    if (this.near && under) { this.near = false; this.close = true; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
     const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
     this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && !this.close;   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)

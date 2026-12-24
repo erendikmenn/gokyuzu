@@ -103,8 +103,8 @@ if (!only) for (const id of ['tr-pilot-kurtarma']) for (const day of [null, '202
   let bad = 0; for (let h = 0; h < 360; h += 5) if (underRotor(d.man.x, d.man.z, d.x, d.z, h)) bad++;
   const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { x: d.man.x + 8, z: d.man.z, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, card = { stars: 3, points: 90, fpm: 100, label: 'İyi' }, said = [];
   const run = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) o.update(s); said.push(o.progress); };
-  o.start(); o.onLanding(card, s); run(20); s.onGround = false; s.y += 10; run(3); s.x = d.x; s.z = d.z; s.y -= 10; s.onGround = true; o.onLanding(card, s); run(1); run(150);
-  check(`${id} ${day || ''}: too near him one is told so until one has moved, and the mark is far enough`, !bad && said[0] === 'Çok yakın: kalk' && said[1] === 'Biraz açığa in' && !/yakın|açığa/.test(said[2]) && o.status === 'done', `${said.join(' › ')}; ${Math.hypot(d.x - d.man.x, d.z - d.man.z).toFixed(0)} m from him, under the blades on ${bad} of 72 headings`);
+  o.start(); o.onLanding(card, s); run(20); s.onGround = false; s.y += 10; run(3); s.x = d.x; s.z = d.z; s.y -= 10; s.onGround = true; run(1); const stay = o.stay; o.onLanding(card, s); run(1); run(150);
+  check(`${id} ${day || ''}: too near him one is told so until one has moved, and the mark is far enough`, !bad && said[0] === 'Çok yakın: kalk' && said[1] === 'Biraz açığa in' && stay && !/yakın|açığa/.test(said[2] + said[3]) && o.status === 'done', `${said.join(' › ')}; ${Math.hypot(d.x - d.man.x, d.z - d.man.z).toFixed(0)} m from him, under the blades on ${bad} of 72 headings`);
 }
 
 // ---- the height beside the ring says what the cable does
@@ -277,6 +277,11 @@ for (const id of IDS) {
     if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
   }
   check(`${id}: beginners succeed two times out of three`, won >= 6, `${won} of 9 in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.join(', ')}` : ''}`);
+  if (id === 'tr-pilot-kurtarma') {      // on twenty days, by both: nobody is kept on the ground beside him till the time is up
+    const lost = []; let told = 0;
+    for (const [who, hands] of [['good', {}], ['beginner', BEGINNER]]) for (let i = 0; i < 20; i++) { let c = false; const r = await flyMission(id, { world, day: day(i), pilot: heliPilot(world, { ...hands, seed: i + 1 }), assist: true, secs: 760, watch(f, rt) { c ||= !!(rt.objective && rt.objective.close); } }); told += c; if (!r.result.ok) lost.push(`${who} ${day(i)}: ${r.result.reason}`); }
+    check(`${id}: twenty days, a good pilot and a beginner, all come home`, !lost.length, `${40 - lost.length} of 40, ${told} told to land farther off${lost.length ? `; ${lost.join(', ')}` : ''}`);
+  }
   if (id === 'tr-pilot-kurtarma') {      // from wherever he comes, the crew brings him over the mark, never down beside the man with the blades over him
     const def = missionById(id), build = def.build; let near = 0, off = 0, fine = 0;
     for (const a of [0, 60, 120, 180, 240, 300]) {
