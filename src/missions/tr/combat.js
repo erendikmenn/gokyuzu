@@ -22,7 +22,7 @@ const LESSON = [{ level: 'ders', tail: 34 }, { level: 'ders', tail: 34 }, { leve
 export const MISSIONS = [
   {
     id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 8, level: 1, teaches: 'Kalkıştan önlemeye',
-    brief: 'Alarm: Çiğli\'den kalk, liderine katıl. Batıdan iki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya döner: sahadan çıkana kadar peşinden git.',
+    brief: 'Alarm: Çiğli\'den kalk, liderine katıl. Batıdan iki F-16 görev sahasına giriyor. Kimse ateş etmez: rakibin arkasında kaldıkça onun kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya döner: sahadan çıkana kadar peşinden git.',
     goal: 'İki rakibi de sahadan çıkar, yuvaya dön. Doğudaki noktaya ulaşırlarsa görev biter.',
     params: { level: 'acemi', alt: 4900, side: 1 },
     build: (p) => {
@@ -45,7 +45,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-ege-it-dalasi', title: 'Ege: it dalaşı', aircraft: 'f16', livery: 'gri', minutes: 8, level: 2, teaches: 'Baskı kurmak, bırakmamak',
-    brief: 'İki numarasın, lideri izle. İki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılan batıya kaçar, bırakırsan döner. Arkana geçen seni yıpratır: lider bir kez kurtarır.',
+    brief: 'İki numarasın, lideri izle. İki F-16 görev sahasına giriyor. Kimse ateş etmez: rakibin arkasında kaldıkça onun kararlılığı düşer. Kırılan batıya kaçar, bırakırsan döner. Arkana geçen seni yıpratır: lider bir kez kurtarır.',
     goal: 'İki rakibi de sahadan çıkar, yuvaya dön. Doğudaki noktaya ulaşırlarsa görev biter.',
     params: { level: 'orta', hdg: 260, alt: 5200 },
     build: (p) => {
@@ -94,7 +94,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kilitten-kurtul', title: 'Kilitten kurtulma dersi', aircraft: 'f16', minutes: 2, level: 1, teaches: 'İkazı duymak, sert dönmek',
-    brief: 'Anadolu Kartalı\'ndan önce son ders. Öğretmenin arkanda, seni radarıyla kilitleyecek. Kilit sesini duyunca gazı aç, yana yat, sert çek. Fişek (Boşluk, A ya da FLARE) radarı şaşırtır, zaman kazandırır; kilidi dönüş kırar.',
+    brief: 'Anadolu Kartalı\'ndan önce son ders. Liderin arkana geçip seni radarıyla kilitleyecek. Kilit sesini duyunca gazı aç, yana yat, sert çek. Radar şeridi (Boşluk, kolda A, ekranda FLARE) zaman kazandırır; kilidi dönüş kırar.',
     goal: 'Beş kilidi kır. Sekiz saniye kilitte kalırsan bir hakkın gider.',
     params: { hdg: 20, side: 1, last: 'ders3' },
     build: (p) => {
@@ -108,11 +108,11 @@ export const MISSIONS = [
       };
     },
     daily: (r) => ({ hdg: Math.round(r() * 35) * 10, side: r() < 0.5 ? 1 : -1, last: r() < 0.7 ? 'ders3' : 'ders2' }),
-    dailyNote: (p) => (p.last === 'ders3' ? 'son kilit daha sıkı' : 'öğretmen sakin'),
+    dailyNote: (p) => (p.last === 'ders3' ? 'son kilit daha sıkı' : 'lider sakin'),
   },
   {
     id: 'tr-kartal-1e1', title: 'Anadolu Kartalı: 1\'e 1', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Teke tek it dalaşı',
-    brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Hakem sayar: 1.200 metreden yakın, arkasında, burnun üstünde ve onun gibi yatık kal. Yenilen kırmızı başlangıç bölgesine gidip döner, yeni tur başlar.',
+    brief: 'Tatbikattasın, Tuz Gölü\'nün üstünde. Hakem sayar: rakibin arkasında, 1.200 metreden yakın, burnun ona dönük ve onun gibi yatık kal. Yenilen kırmızı başlangıç bölgesine gidip döner, yeni tur başlar.',
     goal: 'Beş turun üçünü al. Süre dolunca önde olan kazanır, berabere yetmez.',
     params: { level: 'kirmizi', gap: 12000, hdg: 40 },
     build: (p) => {
@@ -121,7 +121,7 @@ export const MISSIONS = [
         start: { x: me.x, z: me.z, hdg: p.hdg, alt: 5500, kt: 420 },
         systems: ['combat', 'sound'], fleet: [{ type: 'f16', paint: 'tr', n: 1 }],
         combat: { area: KARTAL, shots: true, first: 3, clock: 449, regen: { ...from(KARTAL, p.hdg, 11000), r: 2500 }, units: [{ id: 'kirmizi', side: 'red', paint: 'tr', level: p.level, y: 5500, kt: 430, ...r }] },
-        objectives: [{ type: 'chase', foes: 3, label: 'Arkasına geç, burnunu üstünde tut' }],
+        objectives: [{ type: 'chase', foes: 3, label: 'Arkasına geç, burnunu ona çevir' }],
         limit: 450, manual: true, score: { base: 1000, par: 400, perSec: 3, held: 500, clean: 300 }, stars: [1000, 2300, 3000],
       };
     },
@@ -129,8 +129,8 @@ export const MISSIONS = [
     dailyNote: (p) => ({ acemi: 'rakip acemi', kirmizi: 'rakip usta', zor: 'rakip çok usta' })[p.level],
   },
   {
-    id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Kol arkadaşıyla dövüşmek',
-    brief: 'Tatbikatta kol arkadaşınla kırmızı kuvvete karşısın. Hakem yakından, arkadan ve burnun üstündeyken sayar. Yenilen kırmızı başlangıç bölgesine gidip döner. Kol arkadaşının aldığı sayı da senin takımının.',
+    id: 'tr-kartal-2ye2', title: 'Anadolu Kartalı: 2\'ye 2', aircraft: 'f16', minutes: 7, level: 2, teaches: 'Liderle birlikte dövüşmek',
+    brief: 'Tatbikatta liderinle kırmızı kuvvete karşısın. Hakem yakındayken, arkadayken ve burnun ona dönükken sayar. Yenilen kırmızı başlangıç bölgesine gidip döner. Liderin aldığı sayı da takımının.',
     goal: 'Takım olarak önce dört sayı alın. Süre dolunca önde olan kazanır, berabere yetmez.',
     params: { level: 'takim', n: 2, gap: 15000, hdg: 130 },
     build: (p) => {
