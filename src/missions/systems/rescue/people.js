@@ -13,7 +13,7 @@ export const OUTFITS = {
   winchman: { top: '#d9480f', legs: '#d9480f', boots: '#17181a', hands: '#22262b', helmet: '#eef0f1', visor: true, straps: '#15181c', stripe: '#e9efe6' },
   operator: { top: '#4a5139', legs: '#4a5139', boots: '#17181a', hands: '#2a2e2a', helmet: '#3d4337', visor: true, straps: '#1b1f1c' },
   climber: { top: '#c81e1e', legs: '#1f2329', boots: '#3a3f46', hands: '#22262b', helmet: '#2a6fd0', bulk: 1.12, straps: '#1a1c1f' },
-  pilot: { top: '#56603f', legs: '#4d5739', boots: '#17181a', hands: '#4d5739', hair: '#2a1d14', straps: '#23281f', collar: '#ff7a1a', gsuit: '#3f482f' },
+  pilot: { top: '#56603f', legs: '#4d5739', boots: '#17181a', hands: '#4d5739', helmet: '#d9d9d2', straps: '#23281f', collar: '#ff7a1a', gsuit: '#3f482f' },
   medic: { top: '#e8450e', legs: '#1b2a44', boots: '#17181a', hands: '#e9ecef', hat: '#1b2a44', bulk: 1.14, stripe: '#f2f4ef', pack: '#c8171d' },
   villager: { top: '#4b3a2c', legs: '#2a2d33', boots: '#1c1714', hands: '#33261d', hat: '#3a3f47', bulk: 1.2 },
   villager2: { top: '#2d4a3e', legs: '#35302c', boots: '#1c1714', hands: '#26302c', hat: '#7b2e2a', bulk: 1.2 },

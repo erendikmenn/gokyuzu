@@ -11,6 +11,28 @@ export const materials = () => ({
   body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
   cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
 });
+/** Cloth that stands in the wind (tent, parachute): uBlow = how far it is pushed over (m for a metre of height, in its own axes), how hard it flaps, time. */
+export function windCloth() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }), U = m.userData.uBlow = { value: new THREE.Vector4() };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uBlow = U;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uBlow; attribute float aSoft;').replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+      { float hh = max(position.y - 0.15, 0.0) * aSoft, f = sin(uBlow.w * 7.3 + position.x * 2.1 + position.z * 1.7) + 0.6 * sin(uBlow.w * 11.9 - position.x * 3.7 + position.z * 2.9);
+        transformed.xz += uBlow.xy * hh * (1.0 + 0.45 * f); transformed.y += uBlow.z * hh * 0.16 * f; }`);
+  };
+  m.customProgramCacheKey = () => 'rescue-wind-cloth';
+  return m;
+}
+/** aSoft: what of it is cloth (1) and what stands still (0). */
+const soft = (g, of = () => 1) => { const p = g.attributes.position; g.setAttribute('aSoft', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => of(p.getX(i), p.getY(i), p.getZ(i))), 1)); return g; };
+/** Faces that meet smooth into each other where their colours are the same. */
+function soften(g) {
+  const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, at = new Map();
+  const key = (i) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)},${c.getX(i).toFixed(2)},${c.getY(i).toFixed(2)}`;
+  for (let i = 0; i < p.count; i++) { const k = key(i), s = at.get(k) || at.set(k, new THREE.Vector3()).get(k); s.x += n.getX(i); s.y += n.getY(i); s.z += n.getZ(i); }
+  for (let i = 0; i < p.count; i++) { const s = at.get(key(i)), l = s.length() || 1; n.setXYZ(i, s.x / l, s.y / l, s.z / l); }
+  return g;
+}
 /** A ring of tube in the ground plane (an eight-sided raft tube). */
 function torus(w, R, r, y, c, n = 16, m = 8, sz = 1, a0 = 0) {
   for (let i = 0; i < n; i++) {
@@ -37,15 +59,21 @@ export function raftGeometry() {
 /** Dye marker on the water round the raft: a flat stain. */
 export function dyeGeometry() { return new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2); }
 
-/** A parachute canopy lying on the ground, half filled by the wind; lines to the harness. */
+/** A parachute canopy lying on the ground, half filled by the wind: sixteen gores that bulge between their seams; lines to the harness. */
 export function chuteGeometry() {
-  const w = workshop(), n = 20, m = 5, r = rng(4), C = ['#e06a1c', '#e7e3d6', '#5f6b45', '#e7e3d6'], P = [];
-  for (let j = 0; j <= m; j++) { const row = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, q = j / m, R = 3.6 * Math.sin(q * 1.5), lift = Math.max(0, Math.cos(a - 0.6)), y = 1.55 * Math.cos(q * 1.55) * (0.25 + 0.75 * lift) + 0.10 + 0.22 * r() * q; row.push([Math.cos(a) * R * 1.05, y, Math.sin(a) * R * 0.9]); } P.push(row); }
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 5)]); }
+  const w = workshop(), n = 32, m = 8, C = ['#e06a1c', '#e7e3d6', '#5f6b45', '#e7e3d6'], P = [];
+  for (let j = 0; j <= m; j++) {
+    const row = [];
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.2832, q = j / m, puff = i % 2 ? Math.sin(q * 3.1) : 0, fold = 0.07 * Math.sin(a * 5 + q * 7) + 0.05 * Math.sin(a * 9 - q * 11), R = 3.6 * Math.sin(q * 1.5) * (1 + 0.035 * puff - (i % 2 ? 0 : 0.03) * q), lift = Math.max(0, Math.cos(a - 0.6));
+      row.push([Math.cos(a) * R * 1.05, 1.55 * Math.cos(q * 1.55) * (0.25 + 0.75 * lift) + 0.13 + 0.13 * puff + (0.09 + fold) * q, Math.sin(a) * R * 0.9]);
+    }
+    P.push(row);
+  }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; w.poly([P[j][i], P[j][k], P[j + 1][k], P[j + 1][i]], C[Math.floor(i / 8)]); }
   for (let i = 0; i < n; i += 2) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
-  return w.build();
+  return soft(soften(w.build()));
 }
-
 /** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground. */
 export function footShade() {
   const N = 32, px = new Uint8Array(N * N * 4);
@@ -153,9 +181,14 @@ export function flareGeometry() { const w = workshop(); w.tube([{ at: [0, 0, 0],
 /** The climber's things: a rope, a tent of bright cloth half snowed in, an ice axe with a cloth. */
 export function campGeometry() {
   const w = workshop();
-  w.poly([[-1.1, 0, -0.8], [0, 1.05, 0], [1.1, 0, -0.8]], '#f0b31a').poly([[1.1, 0, -0.8], [0, 1.05, 0], [1.1, 0, 0.8]], '#e89a12').poly([[1.1, 0, 0.8], [0, 1.05, 0], [-1.1, 0, 0.8]], '#f0b31a').poly([[-1.1, 0, 0.8], [0, 1.05, 0], [-1.1, 0, -0.8]], '#cf3b1c');
+  // the tent: every side of small pieces, so that the wind can shake it; a dark door on the lee side
+  const top = [0, 1.05, 0], K = 5, F = [[-1.1, 0, -0.8], [1.1, 0, -0.8], [1.1, 0, 0.8], [-1.1, 0, 0.8]], C = ['#f0b31a', '#e89a12', '#f0b31a', '#cf3b1f'];
+  F.forEach((A, f) => {
+    const B = F[(f + 1) % 4], at = (i, j) => { const u = j ? i / j : 0, v = j / K, sag = 0.16 * Math.sin(v * 3.1416) * Math.sin(u * 3.1416); return [0, 1, 2].map((k) => (top[k] * (1 - v) + (A[k] * (1 - u) + B[k] * u) * v) * (k === 1 ? 1 : 1 - sag)); };
+    for (let j = 0; j < K; j++) for (let i = 0; i <= j; i++) { w.poly([at(i, j + 1), at(i, j), at(i + 1, j + 1)], C[f]); if (i < j) w.poly([at(i, j), at(i + 1, j), at(i + 1, j + 1)], C[f]); }
+  });
   w.box(0, 0.02, 0, 2.9, 0.34, 2.3, '#e6ebf2', { top: 0.72, topz: 0.7 });
   w.box(-1.9, 0.26, 0.9, 0.34, 0.52, 0.24, '#2c6fb5', { top: 0.85 }); w.box(-1.9, 0.20, 0.76, 0.24, 0.22, 0.06, '#26292d');      // (his pack stays here)
   w.tube([{ at: [2.1, 0, 0.4], r: [0.02, 0.02], c: '#8a8f94' }, { at: [2.1, 0.95, 0.4], r: [0.02, 0.02], c: '#8a8f94' }], { seg: 5 }); w.poly([[2.1, 0.93, 0.4], [2.1, 0.60, 0.4], [2.75, 0.74, 0.5]], '#ff4a10');
-  return w.build();
+  return soft(soften(w.build()), (x) => (x < -1.6 ? 0 : 1));
 }

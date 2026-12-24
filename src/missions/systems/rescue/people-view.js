@@ -16,6 +16,7 @@ export function createPeopleView(o, mats) {
   const site = new THREE.Vector3(S.x, S.y, S.z), group = new THREE.Group(); group.name = 'rescue_site';
   const mesh = (g, mat = mats.body, cast = true) => { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; return m; };
   const put = (m, x, y, z, a = 0) => { m.position.set(x, y, z); m.rotation.y = a; group.add(m); return m; };
+  const blown = P.windCloth(), blow = blown.userData.uBlow.value;           // (tent and parachute: they move in the wind and under the rotor)
   const cast = [], person = (name) => { const p = createPerson(name, mats.body); p.at.castShadow = quality.shadows !== false; cast.push(p); return p; };
   const face = (dx, dz) => Math.atan2(-dx, -dz);                        // rotation.y that looks along (dx, dz)
   const far = [];                                                       // what casts a shadow from further away
@@ -42,10 +43,10 @@ export function createPeopleView(o, mats) {
   } else if (S.kind === 'peak') {
     man = person('climber'); group.add(man.at);
     stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; empty = mesh(P.stretcherGeometry(false)); empty.name = 'stretcher_empty'; straps = mesh(P.bridleGeometry(), mats.cloth, false); craft.add(stretcher, empty, straps);
-    stand(put(mesh(P.campGeometry(), mats.cloth), 6.5, 0, 4.5, 0.7));
+    stand(put(mesh(P.campGeometry(), blown), 6.5, 0, 4.5, 0.7));
   } else if (S.kind === 'plain') {
     man = person('pilot'); group.add(man.at);
-    chute = stand(put(mesh(P.chuteGeometry(), mats.cloth), -14, 0, 7, 0.4));
+    chute = stand(put(mesh(P.chuteGeometry(), blown), -14, 0, 7, 0.4));
     const f = stand(put(mesh(P.flareGeometry()), -4, 0, -3)); smoke = orange(f.position, 0.2, 44);
     bearers('winchman'); empty = mesh(P.stretcherGeometry(false)); empty.name = 'stretcher_empty'; crowd.add(empty);
   } else if (S.kind === 'village') {
@@ -233,6 +234,10 @@ export function createPeopleView(o, mats) {
       const shade = quality.shadows !== false; for (const p of cast) p.at.castShadow = shade && (eye < 130 || warm); nurse.at.castShadow = shade && (warm || o.camera.position.distanceTo(w.copy(site).add(amb.position)) < 130); for (const m of far) m.castShadow = shade && (eye < 450 || warm);   // (each shadow is a draw of its own)
       operator.at.visible = open || warm; if (operator.at.visible) operator.pose(cur && (cur.winch || cur.come) && s.agl < 60 ? 'lean' : 'crouch', t);
       for (const f of upd) f();
+      if (chute || S.kind === 'peak') {
+        const c = things_[0], ex = c.position.x + site.x - s.x, ez = c.position.z + site.z - s.z, e = Math.hypot(ex, ez) || 1, k = wash * smooth(34, 12, e) * 0.34, bx = wind.x * 0.016 + ex / e * k, bz = wind.z * 0.016 + ez / e * k, ca = Math.cos(c.rotation.y), sa = Math.sin(c.rotation.y);
+        blow.set(bx * ca - bz * sa, bx * sa + bz * ca, 0.5 + 2.2 * k / 0.34, t % 600);
+      }
       if (heli < 1500) for (let i = 0; i < things_.length; i++) { const p = things_[i].position; p.y = ground(p.x, p.z) - 0.04; }
       if (hoist) {
         const wn = cur && cur.winch, st = wn ? wn.state : sys.aboard ? 'in' : 'idle';
@@ -251,7 +256,7 @@ export function createPeopleView(o, mats) {
             man.pose(busy || straps || heli < 24 ? 'sit' : 'sitwave', t);             // (the climber's foot is broken, the other sits in the door of the raft)
           }
         }
-      } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
+      } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; chute.scale.y = 1 + 0.08 * Math.sin(t * 1.7) + 0.25 * wash; } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
       if (raft) raft.visible = things; if (crowd) crowd.visible = near;
       if (smoke) { smoke.mesh.visible = heli < 9000 || warm; burning = !sys.aboard; if (smoke.mesh.visible) { smoke.uniforms.uWash.value.set(p0.x - site.x, p0.y + 1.6 - site.y, p0.z - site.z, wash); smoke.update(dt); } }
       if (chimneys) { chimneys.mesh.visible = heli < 5000 || warm; if (chimneys.mesh.visible) chimneys.update(dt); }
