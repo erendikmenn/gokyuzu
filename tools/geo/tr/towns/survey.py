@@ -391,8 +391,8 @@ def dress(b):
     out = [b]
     total, b['H'] = b['H'], round(b['H'] - up, 2)
     top = max(city.as_polys(box(.2, .2, .8, .8).intersection(b['p0'])), key=lambda g: g.area, default=None)
-    part = lambda n, poly, h, base, style, tint: dict(
-        b, id=f"{b['id']}:{n}", p0=sh.geometry.polygon.orient(poly, 1.), H=round(h, 2), base=base, style=LAYER[style], rear=LAYER[style],
+    part = lambda n, poly, h, base, style, tint: dict(           # (poly too: the simplified outline is made from it)
+        b, id=f"{b['id']}:{n}", poly=poly, p0=sh.geometry.polygon.orient(poly, 1.), H=round(h, 2), base=base, style=LAYER[style], rear=LAYER[style],
         side=LAYER[style], ground=-1, tint=tint, rtint=(.9, .9, .88), roofstyle=LAYER['roof_concrete'], whole=b['id'])
     if top is not None and top.area > 40:
         out.append(part('plant', top, total, b['H'] - .3, 'panel', tuple(v * .82 for v in b['tint'])))

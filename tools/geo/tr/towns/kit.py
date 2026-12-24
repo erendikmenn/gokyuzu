@@ -821,21 +821,21 @@ def deck(k, r):
     metres to the middle of the gap towards a carriageway beside it on the right and on the left; no parapet there."""
     line, half = r['p'], r['wide']/2
     join = r.get('join', [None, None])
-    wide = {s: 1 + (join[s > 0] or 0)/half for s in (-1, 1)}
+    wide = {s: 1 + (join[s < 0] or 0)/half for s in (-1, 1)}
     side = []
     for i, p in enumerate(line):
         a, b = line[max(0, i-1)], line[min(len(line)-1, i+1)]
         d = math.hypot(b[0]-a[0], b[1]-a[1]) or 1
-        side.append(((b[1]-a[1])/d*half, -(b[0]-a[0])/d*half))
+        side.append((-(b[1]-a[1])/d*half, (b[0]-a[0])/d*half))     # to the right: v is south
     edge = lambda i, s, y: (line[i][0]+side[i][0]*s*wide[1 if s > 0 else -1], line[i][1]+side[i][1]*s*wide[1 if s > 0 else -1], y)
-    grey, dark = (.86, .86, .84), (.98, .98, 1.)
+    grey, asphalt = (.86, .86, .84), (.17, .18, .21)
     for i in range(len(line)-1):
         y0, y1 = line[i][2], line[i+1][2]
         solid = r.get('solid', False)
         b0, b1 = (0, 0) if solid else (max(.06, y0-1.6), max(.06, y1-1.6))
-        k.face([edge(i, -1, y0), edge(i, 1, y0), edge(i+1, 1, y1), edge(i+1, -1, y1)], dark, 'roof_tar')
+        k.face([edge(i, -1, y0), edge(i, 1, y0), edge(i+1, 1, y1), edge(i+1, -1, y1)], asphalt, 'roof_gravel')
         for s in (-1, 1):
-            if join[s > 0] is not None:
+            if join[s < 0] is not None:
                 continue
             q = [edge(i, s, b0), edge(i+1, s, b1), edge(i+1, s, y1+.9), edge(i, s, y0+.9)]
             k.face(q if s > 0 else q[::-1], grey, PLAIN)
@@ -844,7 +844,7 @@ def deck(k, r):
                 k.face(q[::-1] if s > 0 else q, grey, PLAIN)
         if not solid:
             if k.near:
-                k.face([edge(i, 1, b0), edge(i, -1, b0), edge(i+1, -1, b1), edge(i+1, 1, b1)], (.5, .5, .5), CONCRETE)
+                k.face([edge(i, 1, b0), edge(i, -1, b0), edge(i+1, -1, b1), edge(i+1, 1, b1)], (.5, .5, .5), PLAIN)
     for i in r.get('piers', []):
         u, v, y = line[i]
         if y > 3:
