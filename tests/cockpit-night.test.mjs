@@ -1,0 +1,66 @@
+// A cockpit at night (src/aircraft/cockpit-night.js): its lamps are a term in its own materials, on night pages alone; by day neither the
+// materials nor the host's light change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { batchParts, movingParts } from '../src/aircraft/cockpit-parts.js';
+import { cabinLight, nightCockpit, nightCode } from '../src/aircraft/cockpit-night.js';
+import { NIGHT as F4 } from '../src/aircraft/f4/night.js';
+
+const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4 };
+const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
+function cockpit() {
+  const cabin = new THREE.Group(), map = new THREE.Texture(), std = (name, o) => new THREE.MeshStandardMaterial({ name, map, ...o });
+  const mats = { panel: std('ck_baked'), crew: std('crew'), glass: std('gauge_glass', { transparent: true }), screen: new THREE.MeshBasicMaterial({ name: 'screen', map }) };
+  for (const [name, m] of [['ck_main', mats.panel], ['stick', mats.panel], ['throttle', mats.panel], ['arm', mats.crew], ['glass', mats.glass], ['screen_instruments', mats.screen]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), m); o.name = name; cabin.add(o); }
+  const object = new THREE.Group(); object.add(cabin); return { cabin, mats, rig: { object, eye: { pilot: new THREE.Vector3(.1, 1.2, -5) } } };
+}
+
+test('by day: no material touched, the light as it always was', () => {
+  const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), calls = main.split('\n').filter((l) => l.includes('nightCockpit'));
+  assert.equal(calls.length, 1); assert.match(calls[0], /^\s*if \(state\.night && NIGHTFX\.cockpit && !backend\.isNode\) rig\.nightCockpit\?\.\(/);
+  assert.ok(main.indexOf('rig.nightCockpit?.(cockpitScene)') < main.indexOf('rig.attachCockpit(cockpitScene)'), 'before the moving parts are joined');
+  for (const look of Object.values(LOOKS)) for (const own of [false, true]) {
+    const light = new THREE.PointLight(0xfff0dc, 0, 3.5, 2), was = light.clone(); light.position.set(1, 2, 3);
+    cabinLight(light, 0, true, { pilot: new THREE.Vector3() }, look.fill, own); assert.equal(light.intensity, 2.5);
+    assert.ok(light.color.equals(was.color)); assert.equal(light.distance, 3.5); assert.deepEqual(light.position.toArray(), [1, 2, 3]);
+    cabinLight(light, 0, false, { pilot: new THREE.Vector3() }, look.fill, own); assert.equal(light.intensity, 0);
+  }
+});
+
+test('at night the materials carry the lamps and the scene\'s light is out: no glint on the canopy', () => {
+  for (const [id, look] of Object.entries(LOOKS)) {
+    const { cabin, mats, rig } = cockpit(), burn = nightCockpit(cabin, rig, look), sh = compiled(mats.panel), crew = compiled(mats.crew);
+    for (const m of [mats.glass, mats.screen]) assert.equal(m.onBeforeCompile, PLAIN.onBeforeCompile, 'glass and displays keep their own');
+    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); assert.match(sh.vertexShader, /vCkInk = 1\.0/); assert.doesNotMatch(crew.fragmentShader, /vCkInk/);
+    assert.notEqual(mats.panel.customProgramCacheKey(), mats.crew.customProgramCacheKey()); assert.ok(mats.panel.customProgramCacheKey().includes(id));
+    burn(.7); assert.equal(sh.uniforms.uCkNight.value, .7); assert.equal(crew.uniforms.uCkNight, sh.uniforms.uCkNight);
+    const light = new THREE.PointLight(0xfff0dc, 0, 3.5, 2); cabinLight(light, 1, true, rig.eye, look.fill, true); assert.ok(Math.abs(light.intensity) < 1e-9);
+    cabinLight(light, 1, true, rig.eye, look.fill, false); assert.ok(light.intensity > 0 && light.intensity < .3, 'without the shader: the bounce alone');
+  }
+});
+
+test('metres from the pilot\'s eye, far from the map\'s origin; the full model takes the cockpit over from the stand-in', () => {
+  const { cabin, mats, rig } = cockpit(), burn = nightCockpit(cabin, rig, F4), sh = compiled(mats.panel), key = mats.panel.customProgramCacheKey(), compile = mats.panel.onBeforeCompile;
+  const check = (r) => {
+    r.object.position.set(-312000, 4100, 287000); r.object.rotation.set(.3, 2, -.7); r.object.updateMatrixWorld(true);
+    const cam = new THREE.PerspectiveCamera(), at = new THREE.Vector3(.2, -.4, -.66); cam.position.copy(r.eye.pilot).applyMatrix4(r.object.matrixWorld); cam.quaternion.copy(r.object.quaternion); cam.updateMatrixWorld(true);
+    mats.panel.onBeforeRender(null, null, cam);
+    const seen = at.clone().add(r.eye.pilot).applyMatrix4(r.object.matrixWorld).applyMatrix4(cam.matrixWorldInverse); assert.ok(seen.applyMatrix4(sh.uniforms.uCkView.value).distanceTo(at) < 1e-6);
+  };
+  check(rig);
+  const full = { object: new THREE.Group(), eye: { pilot: new THREE.Vector3(.1, 1.25, -5.1) } }, again = nightCockpit(cabin, full, F4);
+  assert.equal(mats.panel.onBeforeCompile, compile, 'patched once'); assert.equal(mats.panel.customProgramCacheKey(), key); check(full); again(1); assert.equal(sh.uniforms.uCkNight.value, 1); burn(0); assert.equal(sh.uniforms.uCkNight.value, 0);
+  // the joined moving parts have a twin of the material: the same program, and the same place
+  const parts = batchParts(cabin, movingParts(cabin, ['stick', 'throttle'])), twin = parts.meshes.find((m) => m.name === 'moving_ck_baked').material;
+  assert.equal(twin.onBeforeRender, mats.panel.onBeforeRender); assert.equal(twin.onBeforeCompile, compile);
+});
+
+test('the lamps hang where they say: in the cabin, under the eye or beside it; every box in the atlas is one', () => {
+  for (const look of Object.values(LOOKS)) {
+    for (const l of [...look.lamps, look.fill]) for (const p of [l.from ?? l.at, l.to ?? l.from ?? l.at]) assert.ok(Math.abs(p[0]) < .45 && p[1] > -.6 && p[1] < .1 && p[2] > -.8 && p[2] < .4, JSON.stringify(p));
+    for (const r of [...look.ink.plates, ...(look.ink.sheets ?? []), ...(look.ink.captions ?? []), ...look.dark]) assert.ok(r.length === 4 && r[0] < r[2] && r[1] < r[3] && r.every((v) => v >= 0 && v <= 1), JSON.stringify(r));
+    const code = nightCode(look, true); for (const part of Object.values(code)) assert.doesNotMatch(part, /NaN|undefined|\[object/);
+  }
+});
