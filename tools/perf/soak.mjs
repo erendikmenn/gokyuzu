@@ -208,7 +208,9 @@ async function sample() {
     }
     fp.total = fp.WebContent + fp.GPU;
   }
-  const row = { t: Math.round(secs()), at: new Date().toISOString(), pos: s.pos, crashed: s.crashed, fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100,
+  const row = { t: Math.round(secs()), at: new Date().toISOString(), pos: s.pos, crashed: s.crashed, // (the drawn frames; raf: how often the display asked, which is not the same when the flight is held at 60 or 30)
+    ...(s.drawn ? { fps: s.drawn.fps, p50: s.drawn.p50, p95: s.drawn.p95, p99: s.drawn.p99, max: s.drawn.max, over50: s.drawn.over50, over100: s.drawn.over100, cap: s.drawn.cap, locked30: s.drawn.locked30 }
+      : { fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100 }), raf: s.fps,
     cpu: s.cpuMs.mean, cpuP95: s.cpuMs.p95, gpu: s.gpuMs && s.gpuMs.mean, sub: s.subMean, subP95: s.subP95, upMBs: s.uploadMBPerSec, up: s.uploadMsPerFrame, compileMs: s.compileMs, links: s.links,
     longTasks: s.longTasks, alloc: s.alloc, heapMB: s.heapMB, gpuMB: s.gpuBytesMB, meterMB: s.meter ? s.meter.gpu : null, meterPeakMB: s.meter ? s.meter.peak : null, quality: s.quality, calls: s.info.calls, tris: s.info.triangles, programs: s.info.programs, textures: s.info.textures, geometries: s.info.geometries,
     terrain: s.terrain, city: s.city, census: s.census, workers: await workerHeaps(), fp, gc: { ...gcLog, fullMs: Math.round(gcLog.fullMs), partialMs: Math.round(gcLog.partialMs) },
