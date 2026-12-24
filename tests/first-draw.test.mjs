@@ -37,7 +37,7 @@ function setup({ samples = 4, target = true, slow = () => 0 } = {}) {
   };
   const sun = new THREE.DirectionalLight(); sun.name = 'sun'; scene.add(sun); scene.background = new THREE.Color(1, 0, 0);
   const waits = [], first = createFirstDraw(renderer, { scene, camera, like: () => (target ? like : null), frame: async () => { frames++; clock += 16; }, done: async () => { waits.push(pictures.length); frames += 3; clock += 48; }, now: () => clock });
-  return { renderer, scene, camera, first, mesh, pictures, disposed, program, waits, props: (o) => props.get(o), lose: () => { lost = true; } };
+  return { renderer, scene, camera, first, mesh, pictures, disposed, program, waits, props: (o) => props.get(o), lose: () => { lost = true; }, late: (ms) => { clock += ms; } };
 }
 const names = (s) => s.pictures.flatMap((p) => p.seen);
 
@@ -64,13 +64,22 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   check('all of them, a few a frame', names(s).length === 40 && most <= 8 && s.pictures.slice(0, 2).every((p) => p.seen.length <= 3) && perFrame, `${s.pictures.length} frames, at most ${most}`);
 }
 {
-  const s = setup(), g = new THREE.Group(); s.scene.add(g); for (let i = 0; i < 6; i++) g.add(s.mesh(`m${i}`, { bytes: 3 << 20 }));
-  await s.first.draw(g); check('big ones alone', s.pictures.every((p) => p.seen.length === 1), s.pictures.map((p) => p.seen.length).join());
+  const s = setup(), g = new THREE.Group(), p = s.program(); s.scene.add(g); for (let i = 0; i < 6; i++) g.add(s.mesh(`m${i}`, { p, bytes: 3 << 20 }));
+  await s.first.draw(g); check('big ones alone', s.pictures.length === 6 && s.pictures.every((p) => p.seen.length === 1), s.pictures.map((p) => p.seen.length).join());
 }
 {
   const s = setup({ slow: (seen) => seen.length * 10 }), g = new THREE.Group(), p = s.program(); s.scene.add(g); for (let i = 0; i < 20; i++) g.add(s.mesh(`m${i}`, { p }));
   await s.first.draw(g); const tail = s.pictures.slice(4).map((p) => p.seen.length);
   check('slow ones one at a time, and frames left alone after one that was felt', Math.max(...tail) <= 2 && names(s).length === 20 && s.pictures.at(-1).frame > s.pictures.length, tail.join());
+}
+{
+  // a frame that took much longer than the others: the next one is left alone, and then there are fewer at a time. Waiting for the card is no such frame
+  const s = setup(), g = new THREE.Group(), p = s.program(), q = s.program(); s.scene.add(g); for (let i = 0; i < 40; i++) g.add(s.mesh(`m${i}`, { p })); g.add(s.mesh('new', { p: q })); for (let i = 0; i < 10; i++) g.add(s.mesh(`n${i}`, { p }));
+  let felt = 0; const { render } = s.renderer; s.renderer.render = function (scene, cam) { render.call(this, scene, cam); if (s.pictures.length === 6) { felt = s.pictures[5].seen.length; s.late(40); } };
+  await s.first.draw(g); const at = s.pictures.map((x) => x.frame), len = s.pictures.map((x) => x.seen.length), k = s.pictures.findIndex((x) => x.seen.includes('new'));
+  check('after a frame that was felt one is left alone, and fewer follow', at[6] - at[5] === 2 && at[5] - at[4] === 1 && len[6] <= (felt >> 1) + 1 && names(s).length === 51, `${len} in frames ${at}`);
+  check('the parts before a new program are a picture of their own', len[k] === 1 && s.waits.includes(k + 1), `${len[k]}`);
+  check('waiting for the card is not taken for a frame that was felt', at[k + 1] - at[k] === 3 && len[k + 1] >= len[k - 2] - 1 && at[k + 2] - at[k + 1] === 1, `${at.slice(k - 2, k + 3)} ${len.slice(k - 2, k + 3)}`);
 }
 {
   const s = setup(), g = new THREE.Group(); s.scene.add(g); g.add(s.mesh('linking', { p: s.program(false) }), s.mesh('never compiled', { p: null }), s.mesh('ready'));
@@ -98,10 +107,11 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
   const lone = s.mesh('body'); rig.add(lone); s.scene.updateMatrixWorld(true);
   const [batch] = batchRigParts(rig, s.renderer, ''); batch.name = 'joined'; s.renderer.properties.get(steel).currentProgram = s.program();
   for (let i = 0; i < 5; i++) batch.setVisibleAt(i, i === 4);
-  let within = 0; const { render } = s.renderer; s.renderer.render = function (scene, cam) { if (batch.layers.test(cam.layers)) for (let i = 0; i < 5; i++) within += batch.getVisibleAt(i); return render.call(this, scene, cam); };
+  batch._instanceInfo.push({ visible: false, active: false, geometryIndex: 0 });   // (one that was taken out: three refuses to be asked about it)
+  batch.perObjectFrustumCulled = true; let within = 0, culled = 0; const { render } = s.renderer; s.renderer.render = function (scene, cam) { if (batch.layers.test(cam.layers)) { culled += batch.perObjectFrustumCulled; for (let i = 0; i < 5; i++) within += batch.getVisibleAt(i); } return render.call(this, scene, cam); };
   await s.first.draw(rig);
   check('the parts of a common draw are left to it', batch.settled().length === 5 && names(s).sort().join() === 'body,joined', names(s).join());
-  check('and it is drawn with all of them, hidden as they are', within === 5 && [0, 1, 2, 3, 4].map((i) => batch.getVisibleAt(i)).join() === 'false,false,false,false,true', within);
+  check('and it is drawn with all of them, hidden as they are, wherever the camera looks', within === 5 && culled === 0 && batch.perObjectFrustumCulled && batch._instanceInfo[5].visible === false && [0, 1, 2, 3, 4].map((i) => batch.getVisibleAt(i)).join() === 'false,false,false,false,true', within);
   setShadowRenderer(null);
 }
 {

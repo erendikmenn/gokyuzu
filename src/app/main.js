@@ -756,6 +756,7 @@ function setupCockpit(def, firstLoad = null) {
       }
     }).catch(() => {});   // optional warm-up: bindDisplays retries an import failure
     const loadingDeck = firstLoad || loader.loadGLTF(def.model.cockpitUrl);
+    if (inSteps && state.readyAt && !backend.isNode) programKinds().catch(() => {});   // (a small file that the cockpit would wait for)
     firstLoad = null;  // a retry always gets a fresh request
     const g = await loadingDeck;
     if (warm) {
@@ -849,11 +850,11 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
     // What makes it ready is 10 to 90 ms of the page's own time, and nobody sees it before the last piece: a few ms a frame. The driver links while the
     // shadow copies are laid down and the displays are painted.
     const wanted = () => state.rig === rig, airliner = def.category === 'airliner';
-    let paint = null;
+    let paint = null, held = true;
     const begin = async () => {
       state.cockpitGen = (state.cockpitGen || 0) + 1;
       setupShadows(cockpitScene);
-      paint = await bindDisplays(def, rig, airliner, true);
+      paint = await bindDisplays(def, rig, airliner, () => held);
     };
     const pieces = async () => {
       // (a lost connection can keep the file away that names the programs: then all of them in one frame, as before)
@@ -862,7 +863,10 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
       await linked.done;
     };
     attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
-      view: () => cameraRig.view, current: () => state.rig === rig, shown: () => { if (cameraRig.view === 'cockpit') displaysStale = true; }, wait: sleep });
+      view: () => cameraRig.view, current: () => state.rig === rig, shown: () => {
+        held = false; runDisplays();   // (after the four seconds it shows as it is: what is not painted yet is painted now)
+        if (cameraRig.view === 'cockpit') displaysStale = true;
+      }, wait: sleep });
     return;
   }
   attach();
@@ -1032,10 +1036,11 @@ function compileInScene(obj) {
   try { return compileAll(renderer, obj, camera, scene); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
 }
 
+const programKinds = () => loadCode(() => import('../core/program-switch.js'));
 /** compileInScene for something that nobody sees yet: a few kinds of material a frame (three writes each program's text on the page, 1 to 3 ms). `done`:
  *  when the driver has linked them all. */
 async function compileInSteps(obj, still) {
-  const { kinds } = await loadCode(() => import('../core/program-switch.js')), list = kinds(obj), linked = [];
+  const { kinds } = await inTime(programKinds(), 1500), list = kinds(obj), linked = [];   // (not there in time: the caller asks for all of them at once)
   for (let i = 0; i < list.length && still();) {
     const until = performance.now() + 4;
     do {
@@ -1240,21 +1245,25 @@ async function refitDisplays(size) {
 }
 // mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
 const screenOptions = (mesh, rig) => ({ mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
-/** later: they are bound but stand still until the function this resolves to has painted each and sent it up, a few ms a frame. */
-function bindDisplays(def, rig, inDeck = false, later = false) {
+/** Nothing on a display stands still any longer (paintDisplays, bindDisplays). */
+const runDisplays = () => { for (const { display } of state.displays) if (display.enabled === false) display.enabled = true; };
+/** later: is the cockpit still out of sight when they are bound? Then they stand still until the function this resolves to has painted each and sent it
+ *  up, a few ms a frame. */
+function bindDisplays(def, rig, inDeck = false, later = () => false) {
   const list = Object.entries(def.model.displays || {});
   if (!list.length) return;
   return avionics().then(module => {
     if (state.def && state.def !== def) return;   // another aircraft meanwhile
-    const createDisplay = deckFactory(module, def);
+    const createDisplay = deckFactory(module, def), wait = later();
     let added = 0;
+    if (!wait) runDisplays();   // (the full aircraft took a held cockpit over from the simple one: its displays are bound, and nobody paints them any more)
     for (const [meshName, type] of list) {
       const mesh = rig.screens[meshName];
       if (!mesh) { console.warn(`[app] screen mesh ${meshName} missing`); continue; }
       if (state.displays.some((d) => d.mesh === mesh)) continue;
       const display = createDisplay(type, screenOptions(mesh, rig));
       mesh.material = bindScreenMaterial(display, type);
-      display.enabled = !(later && !display.draws);   // (a shared one may stand still from an aircraft that was left in between)
+      display.enabled = !(wait && !display.draws);   // (a shared one may stand still from an aircraft that was left in between)
       state.displays.push({ display, mesh, type });
       added++;
     }
@@ -1264,7 +1273,7 @@ function bindDisplays(def, rig, inDeck = false, later = false) {
       const idle = !backend.isNode && quality.deviceClass === 'phone' && detectDevice().engine === 'webkit';
       state.panelClock = panelClock(state.displays, idle ? texture => renderer.initTexture(texture) : null);
     }
-    if (later) return paintDisplays(state.displays);
+    if (wait) return paintDisplays(state.displays);
     if (added && !inDeck) compileInScene(rig.object).catch(() => {});
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[app] avionics', e); });
 }
@@ -1846,7 +1855,7 @@ function simulate(dt, t0) {
           ck.done.add(m); found++;
           if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
         };
-        rig.object.traverse((o) => {
+        rig.object.traverseVisible((o) => {   // (not a detailed cockpit that is held out of sight: it brings its own light)
           if (!o.isMesh || /^(screen|light)/i.test(o.name)) return;
           if (Array.isArray(o.material)) for (const m of o.material) dim(m); else dim(o.material);
         });

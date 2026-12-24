@@ -89,7 +89,7 @@ console.warn = warn;
   assert.match(part, /if \(late && state\.readyAt && cameraRig\.view === 'cockpit' && !backend\.isNode && renderer\.extensions\.has\('KHR_parallel_shader_compile'\)/);
   assert.match(part, /return bindDisplays\(/); assert.match(main, /return avionics\(\)\.then\(module/); assert.match(part, /warm\?\.\(cockpitScene, 'now'\)/);
   assert.match(part, /settle: \(\) => new Promise\(\(r\) => afterFrames\(2, r\)\)/, 'two frames for the rig to settle');
-  assert.match(part, /view: \(\) => cameraRig\.view, current: \(\) => state\.rig === rig, shown: \(\) => \{ if \(cameraRig\.view === 'cockpit'\) displaysStale = true; \}/, 'the view and the aircraft of that moment; the displays are drawn anew where they are seen');
+  assert.match(part, /view: \(\) => cameraRig\.view, current: \(\) => state\.rig === rig, shown: \(\) => \{\s*held = false; runDisplays\(\);[^\n]*\n\s*if \(cameraRig\.view === 'cockpit'\) displaysStale = true;\s*\}/, 'the view and the aircraft of that moment; the displays are drawn anew where they are seen');
   assert.match(part, /return;\n {2}\}\n {2}attach\(\);\n {2}setUp\(\);/, 'at once in every other case');
   assert.match(fs.readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8'), /warm: \(obj, soon\) => \(queue \? queue\.warm\(obj, soon\)/);
 }
@@ -109,7 +109,7 @@ console.warn = warn;
     assert.equal(await go({ still: () => false }), 'programs,linked,displays', 'another aircraft: the displays are let go');
   }
   assert.match(main, /setUp: inSteps \? begin : setUp/); assert.match(main, /compile: \(\) => \(inSteps \? pieces\(\) : compileInScene\(cockpitScene\)\)/);
-  assert.match(main, /display\.enabled = !\(later && !display\.draws\);/, 'a display stands still until it is painted, and one that an aircraft left behind goes again');
+  // (that no display stays off, whoever comes in between: cockpit-steps.test.mjs)
   const text = main.match(/const paintDisplays = [\s\S]*?\n};\n/)[0], view = {}, world = {};
   const go = async ({ costs, still = () => true, swap = false }) => {
     let frame = 0, clock = 0; const log = [], made = costs.map((ms, i) => ({ draws: ms === 0 ? 1 : 0, enabled: ms !== 0 ? false : true, texture: `t${i}`, update(dt, v, w, urgent) { assert.ok(this.enabled && v === view && w === world && urgent && dt === 0); clock += ms; this.draws++; log.push(`${frame} paint ${i}`); } }));
