@@ -20,7 +20,7 @@ import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } f
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
-import { createDisplayTip, displayHelp, smokeHintDue } from './display-tips.js';   // display liveries: their keys, once + in the F1 help
+import { createDisplayTip, displayHelp, keyHintDue } from './display-tips.js';   // display liveries: their keys, once + in the F1 help
 import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
@@ -1218,7 +1218,7 @@ function updateSmoke(rig, fv, dt) {
     smokeLit = true;
   }
   s.ran = state.mission?.phase === 'run' ? s.ran + dt : 0;   // (s since "Başla")
-  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && smokeHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && keyHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
@@ -1272,7 +1272,7 @@ function setupFlares(def, rig) {
   // phones: a salvo every 1.3 s while held (their pool of 14 then burns each flare its full time)
   const logic = state.flares && state.flares.logic ? state.flares.logic : createFlareLogic({ mode, holdInterval: quality.deviceClass === 'phone' ? 1.3 : undefined });
   logic.setMode(mode);
-  state.flares = { logic, points: dispenserPoints(rig.bounds), lit: false, hinted: false, hintWait: state.smoke ? 3 : 0, shownKey: null };   // (hintWait: after the smoke toast)
+  state.flares = { logic, points: dispenserPoints(rig.bounds), lit: false, hinted: false, hintWait: state.smoke ? 3 : 0, ran: 0, shownKey: null };   // (hintWait: after the smoke toast)
 }
 const flareVel = new THREE.Vector3();
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -1283,6 +1283,7 @@ function updateFlares(rig, fv, dt) {
   input.setAirborne(airborne);
   if (!F.lit && aerialParams.sunColor) { flareFx.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir }); F.lit = true; }
   const L = F.logic;
+  F.ran = state.mission?.phase === 'run' ? F.ran + dt : 0;   // (s since "Başla")
   if (dt > 0) {
     const n = L.update(dt, airborne && input.state.flare);
     input.flareTaken();
@@ -1294,8 +1295,8 @@ function updateFlares(rig, fv, dt) {
       if (audio.flares) audio.flares({ left: L.count, limited: L.mode === 'limited' });   // F-16 VMS: COUNTER / CHAFF FLARE
     }
     if (L.empty) { hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
-    // the flare toast waits until the smoke toast (same first frame in the air) has been read
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: ısı fişeği${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
+    // the flare toast waits until the smoke toast (same first frame in the air) has been read; in a mission also for its first words
+    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: ısı fişeği${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);

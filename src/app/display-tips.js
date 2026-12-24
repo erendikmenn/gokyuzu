@@ -1,7 +1,7 @@
 // Display aircraft (the SoloTürk F-16, the Türk Yıldızları NF-5): their keys, told once and kept in the F1 help.
 //   displayRows(o)        rows [[keys, label]] for the display keys (smoke, flares, Space in the air / on the ground)
 //   displayHelp(o)        F1 help section (hud.setHelpExtra) for any aircraft with display smoke or flares
-//   smokeHintDue(…)       when the flight says once where the display smoke is
+//   keyHintDue(…)         when the flight says once which key is the smoke's and which the flares'
 //   createDisplayTip(p)   the first-flight card: shown the first time a display livery is airborne, once per livery
 //                         (localStorage), closable, gone by itself after a while; at the bottom centre (where the opening
 //                         key card was; touch: under the top button row) and takes no input but its close button.
@@ -44,10 +44,10 @@ export function displayHelp(o) {
   return [{ title: o.smoke && o.smoke.length ? 'Gösteri uçakları' : 'Flare', rows }];
 }
 
-/** The toast that says where the display smoke is. Free flight: at once. A mission says its own first words before it: not
- *  sooner than 8 s after "Başla" and not over a toast; a commemorative flight never shows it.
+/** The toasts that say which key is the display smoke's and which the flares'. Free flight: at once. A mission says its own first words before it: not
+ *  sooner than 8 s after "Başla" and not over a toast; a commemorative flight never shows them.
  *  m: the mission runtime or null; t: s since "Başla"; talking: a toast is up (hud.talking). */
-export const smokeHintDue = (m, t, talking) => !m || (m.phase === 'run' && !m.mission.tribute && t >= 8 && !talking);
+export const keyHintDue = (m, t, talking) => !m || (m.phase === 'run' && !m.mission.tribute && t >= 8 && !talking);
 
 const CSS = `
 .gkd-tip { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1; box-sizing: border-box;
