@@ -199,6 +199,11 @@ const SCEN = [
       5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
       2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
+  // … from 5 km up, 12 km before the runway: out again beside the final, down on the way, and in (assist.js HIGH)
+  { name: 'assist approach from high up', start: (id) => ({ ...onFinal(id, 12000), altitude: 5000, speed: 140 }), opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(), 6000: (m) => m.assist.app && m.assist.app.stage, 15000: (m) => m.assist.app && m.assist.app.stage },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 300,
+    expect: (ev, m) => !ev.some((e) => e[0] === 'assist' && e[1].type === 'goAround') && m.position.y < 2500, expectWhat: 'down below 2,500 m without a go-around over the runway' },
   // … onto a runway that falls by 1 %: the flare counts from its surface
   { name: 'assist approach, a falling runway', world: { ...world, isWater: () => false, getGroundHeight: (x, z) => 4 - 0.01 * Math.max(0, Math.min(rw28L.length, (x - rw28L.x) * rw28L.dx + (z - rw28L.z) * rw28L.dz)) },
     start: (id) => onFinal(id, 6000), opts: () => ({ gearDown: true }), cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(undefined, ['KSFO 28L']) },

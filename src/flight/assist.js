@@ -51,13 +51,13 @@ const FW = {
   airliner: {
     bank: 35, bankApp: 25, pitchUp: 18, pitchDown: -10, gMax: 12, gMin: -8, gdot: 4, pRate: 12, climb: 6, climbPitch: 12,
     nMax: 1.8, nMin: 0.3, safeAgl: 450, gate: 7000, pull: 6, sinkMin: 0.75, sinkMax: 6, retard: 6, minRunway: 1600,
-    appKt: 210, kth: 0.10, kq: 0.10, rud: 0.4,   // (rud: the centreline's share of the rudder at speed)
+    appKt: 210, down: 8, downHigh: 15, kth: 0.10, kq: 0.10, rud: 0.4,   // (rud: the centreline's share of the rudder at speed)
     glide: 1.3, glideG: 1.17, slack: 6, slowL: 8000, glideDeg: 3.8, gearK: 1.25, gearH: 350, aimG: 700, pullA: 2, stopLen: 2900, sTurn: 1,
   },
   fighter: {
     bank: 35, bankApp: 30, pitchUp: 25, pitchDown: -15, gMax: 20, gMin: -12, gdot: 8, pRate: 50, climb: 10, climbPitch: 14,
     nMax: 4, nMin: -0.5, safeAgl: 450, gate: 5500, pull: 10, sinkMin: 1.2, sinkMax: 8, retard: 4, minRunway: 1400,
-    appKt: 250, kth: 0.06, kq: 0.05, rud: 0.12,   // (more of it rolls a fighter onto a wing tip)
+    appKt: 250, down: 15, downHigh: 25, kth: 0.06, kq: 0.05, rud: 0.12,   // (more of it rolls a fighter onto a wing tip)
     glide: 1.8, glideG: 1.5, slack: 16, slowL: 4000, glideDeg: 6.6, gearK: 1.7, gearH: 300, aimG: 300, pullA: 5, stopLen: 2400,
   },
 };
@@ -70,6 +70,9 @@ const FAR = { from: 16000, full: 21000, aim: 28000 };
 // An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
 // which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
 // of the runway from which it is not yet near enough for the gear and the flaps; final: the last metres of the way in, whose hills are known.
+// Too high to come down on the way in: from `from` m more than fits it flies out beside the final again and uses the height there, between `near` and `far` m
+// before the threshold (there and back as often as it takes: it stays near the field), and turns in `room` m further out than it would have to.
+const HIGH = { from: 200, near: 8000, far: 12000, room: 1500 };
 const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000, final: 10000 };
 
 /**
@@ -252,7 +255,7 @@ class FixedWingAssist {
   _startApproach(rw, via) {
     const m = this.m;
     this.app = {
-      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0, trk0: NaN, bankT: 0,
+      rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0, high: false, trk0: NaN, bankT: 0,
       along: 0, lateral: 0, far: false, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, geared: false, powT: 5, t: 0,
       l: NaN, finalD: 0, planT: 0, ahead: false, way: 0, need: 0, spare: 0, turn: 0, weave: 0, swing: 0, swung: false, gearAlt: false, gearT: 0, gearPos: -1,   // (engines out)
     };
@@ -742,6 +745,17 @@ class FixedWingAssist {
     return top;
   }
 
+  /**
+   * Metres of height more than the way in still takes away: to the gate (the turn back included when it flies out; the last 750 m at the ordinary
+   * sink), on the final by the 4 m/s it has beside the glide path (150 m of them are let pass).
+   */
+  _tooMuch(g, R, gsp, gateMin) {
+    const a = this.app, C = this.C, y = this.m._pos.y;
+    if (a.stage === 'final') return y - g.gsAlt - 4 * g.along / gsp + 150;
+    const way = Math.max(0, g.along + (a.stage === 'out' ? 2.5 * R : 0.55 * Math.abs(g.lateral)) - gateMin), t = 0.9 * way / gsp, low = 750 / C.down;
+    return y - a.rw.elevation - (a.gateDist + AIM) * a.rw.gsTan - Math.max(t < low ? t * C.down : 750 + (t - low) * C.downHigh, way * a.rw.gsTan);
+  }
+
   /** Approach guidance (per frame): stage, lateral / vertical targets, speed target, configuration. */
   _approachFrame(dt, world) {
     const m = this.m, a = this.app, C = this.C, ad = m.ad, rw = a.rw;
@@ -767,7 +781,7 @@ class FixedWingAssist {
       if (Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 1500 && !(a.own && g.along > OWN.final)) a.stage = 'final';
       else if (g.along < gateMin * 0.7 && (Math.abs(g.lateral) > 400 || Math.abs(trkRel) > 50 * DEG)) a.stage = 'out';
     } else if (a.stage === 'out') {
-      if (g.along > join + R && (Math.abs(g.lateral) > 1.2 * R || Math.cos(trkRel) > 0)) a.stage = 'in';
+      if (g.along > join + R + (a.high ? HIGH.room : 0) && (Math.abs(g.lateral) > 1.2 * R || !a.high && Math.cos(trkRel) > 0) && (!a.high || g.along > HIGH.far || this._tooMuch(g, R, gsp, gateMin) <= 0)) { a.stage = 'in'; a.high = false; }
     } else if (a.stage === 'final') {
       // not stabilised low on the final (far off the centreline / crossing it), or past the threshold in the air: go around
       const unstable = (m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
@@ -779,6 +793,8 @@ class FixedWingAssist {
         if (other) { a.rw = other; a.name = other.name; a.stage = 'gate'; }
       }
     }
+    // (over the runway at 3 km "pas geçiliyor" came, and once more round: 40 of 40 from 4 – 10 km up)
+    if (!dead && (a.stage === 'in' || a.stage === 'final' && g.along > gateMin) && g.along < HIGH.near && this._tooMuch(g, R, gsp, gateMin) > HIGH.from) { a.stage = 'out'; a.high = true; }
     let trackCmd;
     if (a.stage === 'final') {
       const vLatDes = clamp(-g.lateral / (dead ? 11 : 22), -gsp * 0.5, gsp * 0.5);
@@ -828,7 +844,7 @@ class FixedWingAssist {
       if (a.own) altT = Math.max(altT, Math.min(y, gateAlt + (a.dist - OWN.near) * rw.gsTan));   // (a mission's own field may be far away: down only when 3° lead to it)
       a.gsAlt = altT; a.vert = y - altT;
       const climb = Math.max(a.own ? OWN.climb[this.cat] : 6, altT === a.top + 150 ? 10 : 6);   // (over what is ahead: as fast as in a go-around)
-      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : climb);
+      vsCmd = clamp((altT - y) * 0.08, -C.down - (C.downHigh - C.down) * clamp((y - altT - 500) / 500, 0, 1), a.goAround ? 10 : climb);   // (far above it: down faster)
       if (a.goAround && y > altT - 30) a.goAround = false;
     }
     a.glide = a.vert > 30 ? 1 : a.vert < -30 ? -1 : 0;                           // yüksek / alçak
