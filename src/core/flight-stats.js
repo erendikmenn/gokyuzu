@@ -6,11 +6,11 @@
 //   ctx: { livery: '' | 'soloturk' | …, fuel: 'real' | 'unlimited', flares: null | 'limited' | 'unlimited',
 //          smoke: the paint / model has smoke, helicopter: true for rotorcraft (no stall warning, no gear / flaps),
 //          resumed: the same flight on a new page after a graphics failure (rs=1: the report adds its outcomes, not a
-//          second flight), mission: a mission flight }
+//          second flight), mission: a mission flight, night: flown at night (a night mission, the menu's "Gece") }
 //
 // Fields (short codes and numbers; nothing personal, no identifier):
-//   fly       lv livery ('std' = standard paint), fu fuel mode r | u, fm flare mode l | u (fighters), rs 1 = resumed
-//   end       lv, fu, fm, rs, mi 1 = mission (the report's fallback when `fly` was lost) + the summary below
+//   fly       lv livery ('std' = standard paint), fu fuel mode r | u, fm flare mode l | u (fighters), rs 1 = resumed, ni 1 = at night
+//   end       lv, fu, fm, rs, ni, mi 1 = mission (the report's fallback when `fly` was lost) + the summary below
 //   land, crash, end   summary of the page flight (cumulative since `fly`): fs flare salvos (fighters), smk smoke
 //             switched on 1 | 0 (smoke paints), ck % of the active flight time in the cockpit view
 //   end       gt seconds on the ground of a flight that began there and never left it, thr the highest throttle it saw
@@ -25,6 +25,7 @@
 //             the last 15 s (airborne, before the impact)
 //             aa stage of the assisted approach (APP_STAGES) that was flying, 'off' = it had ended within the last 30 s; with it
 //             rd km to its runway when it was last flying (kmBucket; not for a helicopter, it lands where it is)
+//             ao the autopilot (a helicopter's hold) was on: its mode hdg | nav | app | hov (nothing: off)
 //   assist    aa, rd as for a crash, while an assisted approach is flying: where the player dropped it (st=drop, the ✕) or switched
 //             assisted flight off (st=off); not on st=app, a new one that starts
 //   ap        apOff(reason): one engagement of the autopilot when it ends. why pilot | limit | stick | ground | touchdown |
@@ -100,18 +101,18 @@ export function createFlightStats() {
   // segment
   let sinceStall = 1e9, sinceMan = 1e9, sinceTakeoff = -1, sampleT = 0, clock = 0, fuelOut = false, flown = false, first = true, resets = -1;
   let ring = [], ringAt = [];
-  let appStage = '', appDist = 0, appGear = false, sinceApp = 1e9, sinceStick = 1e9, sinceLever = 1e9, lever = NaN, synced = null, handed = false, autoOn = false, dead = '';
+  let appStage = '', appDist = 0, appGear = false, sinceApp = 1e9, sinceStick = 1e9, sinceLever = 1e9, lever = NaN, synced = null, handed = false, autoOn = false, apNow = false, dead = '';
   const gSec = new Float32Array(WINDOW + 1);   // max |g| per second of the segment clock (ring)
   let gSecAt = -1;
 
   function segment() {
     sinceStall = 1e9; sinceMan = 1e9; sinceTakeoff = -1; sampleT = 0; clock = 0; fuelOut = false; flown = false; first = true;
     ring = []; ringAt = []; gSec.fill(0); gSecAt = -1; ap.sec = 0;
-    appStage = ''; appDist = 0; appGear = false; sinceApp = sinceStick = sinceLever = 1e9; lever = NaN; synced = null; handed = autoOn = false; dead = '';
+    appStage = ''; appDist = 0; appGear = false; sinceApp = sinceStick = sinceLever = 1e9; lever = NaN; synced = null; handed = autoOn = apNow = false; dead = '';
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
-      smoke: !!(c && c.smoke), heli: !!(c && c.helicopter), resumed: !!(c && c.resumed), mission: !!(c && c.mission) };
+      smoke: !!(c && c.smoke), heli: !!(c && c.helicopter), resumed: !!(c && c.resumed), mission: !!(c && c.mission), night: !!(c && c.night) };
     resets = -1;
     salvos = 0; smokeUsed = false; active = 0; cockpit = 0; groundStart = -1; everFlew = false; waited = 0; power = 0; cams = {};
     segment();
@@ -128,7 +129,8 @@ export function createFlightStats() {
     if (camera) cams[camera] = (cams[camera] || 0) + dt;
     clock += dt;
     const A = fv.autopilot;
-    if (A && A.on) { ap.sec += dt; ap.md = apMode(A); ap.dv = (fv.ias - A.speed) * KT; ap.dh = ((A.radar ? fv.agl : fv.altitude) - A.altitude) * FT; }
+    apNow = !!(A && A.on);
+    if (apNow) { ap.sec += dt; ap.md = apMode(A); ap.dv = (fv.ias - A.speed) * KT; ap.dh = ((A.radar ? fv.agl : fv.altitude) - A.altitude) * FT; }
     const air = !fv.onGround;
     if (groundStart < 0) groundStart = air ? 0 : 1;
     if (!everFlew && !air) { waited += dt; if (fv.throttle > power) power = fv.throttle; }
@@ -169,6 +171,7 @@ export function createFlightStats() {
     if (type === 'fly' || type === 'end') { out.lv = ctx.livery || 'std'; out.fu = ctx.fuel; }
     if ((type === 'fly' || type === 'end') && ctx.flares) out.fm = ctx.flares === 'unlimited' ? 'u' : 'l';
     if ((type === 'fly' || type === 'end') && ctx.resumed) out.rs = 1;
+    if ((type === 'fly' || type === 'end') && ctx.night) out.ni = 1;
     if ((type === 'fly' || type === 'end') && ctx.mission) out.mi = 1;   // (a mission's `fly` keeps its own mission id: the event's keys win)
     if (type === 'land' || type === 'crash' || type === 'end') {
       if (ctx.flares) out.fs = salvos;
@@ -189,6 +192,7 @@ export function createFlightStats() {
       if (ph) out.ph = ph;
       if (g > 0) out.gx = g.toFixed(1);
       if (!ctx.heli) out.stw = sinceStall <= WINDOW ? 1 : 0;
+      if (apNow) out.ao = ap.md;
       if (sinceApp <= APP_WINDOW) {
         out.aa = sinceApp > 0 ? 'off' : appStage;
         if (!ctx.heli && appDist > 0) out.rd = kmBucket(appDist);   // (0: ended before its first frame)

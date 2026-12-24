@@ -310,6 +310,7 @@ const PROT = {
 };
 const MESSAGES = {
   takeoffPower: (e, heli) => (heli ? 'Destek: kolektif kaldırılıyor' : 'Destek: kalkış gücü verildi'),
+  powerCut: () => 'Tek motorla düz gitmiyor: destek gücü kesti, duruyor',
   rotate: () => 'Pist bitiyor: destek burnu kaldırdı',
   power: () => 'Hız düştü: destek gaz verdi, burnu indiriyor',
   overspeed: () => 'Aşırı hız: destek gazı azalttı',
@@ -317,12 +318,12 @@ const MESSAGES = {
   gear: (e) => (e.down ? 'Destek: iniş takımı indirildi' : 'Destek: iniş takımı toplandı'),
   // (flap and speedbrake steps: the HUD's own readouts show them; a toast for each would crowd the approach)
   atOff: () => 'Otomatik gaz kapandı: gaz sende',
-  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Pistlere yetişmiyor: denize iniliyor, takımları açma' : 'Yakında inilebilecek bir pist yok'),
+  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Piste ulaşılamıyor: denize iniliyor, iniş takımını açma' : 'Yakında inilebilecek bir pist yok'),
   goAround: () => 'Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak',
   hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
   forward: () => 'İleri uçuş: askıda tutma kapandı',
   water: () => 'Altında su var: inmek için karaya ya da bir piste git',
-  obstacle: () => 'Altında bina var: inmek için açık bir alana ya da bir piste git',
+  obstacle: () => 'Altında bina ya da yamaç var: inmek için düz, açık bir yere git',
 };
 
 // what the tip must never sit on: a result view (src/retention/result-flag.js: the free-flight result, its compact card on
@@ -881,7 +882,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (showApp) {
       if (heli) {
         setText(t1, 'DESTEKLİ İNİŞ', c1);
-        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altında bina var' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
+        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altı düz değil' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
         setText(t3, `${Math.round(f.agl * 3.28084 / 10) * 10} ft`, c3);
         if (lastDot !== 0) { lastDot = 0; gsDot.style.transform = 'translateY(0px)'; }
         if (lastRot !== 0) { lastRot = 0; arrow.style.transform = 'rotate(180deg)'; }
