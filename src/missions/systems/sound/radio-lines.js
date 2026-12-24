@@ -110,7 +110,7 @@ export const GROUPS = {
   'iki/gormediler': s('Görmediler. Yeniden sallıyorum.', 'Bizi görmedi. Biraz öne geçiyorum.', 'Cevap yok. Bir daha deniyorum.'),
   'iki/cevap': s('Cevap verdi. Kanat sallıyor.', 'Kanat salladılar. Bizi gördüler.', 'Tamam, anladılar.'),
   'iki/izliyor': s('Arkamdan geliyorlar.', 'Bizi izliyorlar.', 'Peşimdeler, getiriyorum.'),
-  'iki/yanasti': s('Tankerin arkasındayım.', 'Yaklaşıyorum. Bağlanmaya hazırım.', 'Bomu gördüm. Yanaşıyorum.'),
+  'iki/yanasti': s('Tankerin arkasındayım.', 'Yaklaşıyorum. Bağlanmaya hazırım.', 'Boruyu gördüm. Yanaşıyorum.'),
   'iki/yakit-tamam': s('Yakıt tamam. Ayrılıyorum.', 'Depo dolu. Sağ olun.', 'Doldum. Ayrılıyorum.'),
   'iki/iha-gordum': s('Gördüm. İnsansız uçak, çok yavaş.', 'Yanındayım. İçinde kimse yok.', 'Görüyorum. Kendi başına uçuyor.'),
   // only against the red ones of the exercise
@@ -131,7 +131,7 @@ export const GROUPS = {
   'bhm/bakin-yolcu': s('Yanına gidin.', 'Bulun, yanında durun.', 'Yanına gidip işaret verin.'),
   'bhm/bakin': s('Kim olduğuna bakın.', 'Cevap vermiyor. Yanına gidin.', 'Tanıyın ve bildirin.'),
   'bhm/anlasildi': s('BHM, anlaşıldı.', 'Anlaşıldı Poyraz.', 'BHM, alındı.'),
-  'bhm/hassas': s('Poyraz, BHM. Bir uçak hassas bölgeye yaklaşıyor. Önünü kesin.', 'Poyraz, BHM. Hassas bölgeye doğru geliyor. Önünü kesin.', 'Poyraz, BHM. Hassas bölgeye yaklaşıyorlar. Durdurun.'),
+  'bhm/hassas': s('Poyraz, BHM. Bir uçak hassas bölgeye yaklaşıyor. Önünü kesin.', 'Poyraz, BHM. Hassas bölgeye doğru geliyor. Önünü kesin.', 'Poyraz, BHM. Hassas bölgeye yaklaşıyor. Durdurun.'),
   'bhm/saha': s('Poyraz İki, BHM. Görev sahasının dışındasın. Geri dön.', 'Poyraz İki, BHM. Sahadan çıktın. Geri dön.', 'Poyraz İki, BHM. Sahadan uzaklaşıyorsun. Dön.'),
   'bhm/geri-don': s('Tanımsız uçakların sınır ihlal riski kalkmıştır. BHM talimatı: geri dönün.', 'Poyraz, BHM. Saha temiz. Sınır ihlal riski kalkmıştır. Geri dönün.', 'Poyraz, BHM. Tanımsız uçaklar ayrıldı. Göreviniz bitti, geri dönün.'),
   'bhm/geri-don-tek': s('Tanımsız uçağın sınır ihlal riski kalkmıştır. BHM talimatı: geri dönün.', 'Poyraz, BHM. Tanımsız uçak ayrıldı. Göreviniz bitti, geri dönün.', 'Poyraz, BHM. Tanımsız uçak sahadan çıktı. Geri dönün.'),
@@ -159,7 +159,7 @@ export const GROUPS = {
   'hakem/tur': s('Tur başladı. Serbestsiniz.', 'Yeni tur. Başlayın.', 'Mavi, kırmızı: başlayın.', 'Hazır. Tur başladı.'),
   'hakem/dondu': s('Kırmızı yeniden turda.', 'Kırmızı geri döndü. Devam.', 'Kırmızı bölgesinden çıktı. Devam edin.'),
   'hakem/mavi': s('Kırmızı, vuruldun. Sayı mavinin.', 'Mavi, sayı senin.', 'Hakem. Kırmızı vuruldu. Sayı mavinin.', 'Geçerli. Maviye bir sayı.'),
-  'hakem/kirmizi': s('Mavi, vuruldun. Sayı kırmızının.', 'Kırmızı, sayı senin.', 'Hakem. Mavi vuruldu. Sayı kırmızının.', 'Geçerli. Kırmızıya bir sayı.'),
+  'hakem/kirmizi': s('Mavi vuruldu. Sayı kırmızıya.', 'Kırmızı, sayı senin.', 'Hakem. Mavi vuruldu. Sayı kırmızının.', 'Geçerli. Kırmızıya bir sayı.'),
   'hakem/bolgeye-mavi': s('Mavi, bölgene dön.', 'Mavi, başlangıç bölgesine.', 'Mavi, tur dışısın. Bölgene git.'),
   'hakem/bolgeye-kirmizi': s('Kırmızı, bölgene dön.', 'Kırmızı, başlangıç bölgesine.', 'Kırmızı, tur dışısın. Bölgene git.'),
   'hakem/mavi-kazandi': s('Tatbikat bitti. Kazanan mavi.', 'Tamam. Mavi kazandı. Eve dönün.', 'Hakem. Tatbikat mavinin. Tebrikler.'),
@@ -198,17 +198,17 @@ export const EVENTS = {
   'contact-look': { prio: 7, keep: 6, tell: 1, turns: ['bhm/temas-{whom}+{brg}+{nm}+{kft}+bhm/bakin{liner}', 'iki/anlasildi'] },
   visual: { prio: 6, turns: ['iki/temas-{clock}', 'lider/goruyorum?'] },
   sort: { prio: 6, keep: 4, turns: ['lider/bolus', 'iki/iki-bende'] },
-  // in the fight
+  // in the fight (two warnings at once: the second one lives until the first has been said, 2.7 s at most)
   lock: { prio: 5, rest: 9, late: { kirmizi: 5 }, turns: { lider: ['lider/kilit'], iki: ['iki/kilit'] }, ref: { lider: ['lider/kilit'], iki: ['iki/atisma|iki/kilit', 'kirmizi/yakalandi?'], kirmizi: ['kirmizi/kovala'] } },
-  'lock-lost': { prio: 5, rest: 9, turns: { iki: ['iki/kacti'] }, ref: { iki: ['iki/kacti'], kirmizi: ['kirmizi/kacti'] } },
+  'lock-lost': { prio: 5, rest: 9, undo: 'lock', turns: { iki: ['iki/kacti'] }, ref: { iki: ['iki/kacti'], kirmizi: ['kirmizi/kacti'] } },
   breaks: { prio: 4, keep: 1, rest: 12, turns: ['iki/kirdi-{dir}'] },
-  'check-six': { prio: 9, rest: 6, turns: ['lider/{six}-{dir}', 'iki/kiriyorum?'] },
+  'check-six': { prio: 9, keep: 3.5, rest: 6, turns: ['lider/{six}-{dir}', 'iki/kiriyorum?'] },
   help: { prio: 8, rest: 12, tell: 1, turns: ['lider/yardim', 'iki/geliyorum'] },
   saved: { prio: 7, keep: 3, tell: 1, ends: { lider: 'help' }, turns: { lider: ['lider/kurtuldum'], iki: ['lider/temizledim', 'iki/kurtuldum'] } },
   turning: { prio: 7, keep: 3, rest: 6, tell: 1, turns: ['lider/donuyor'] },
   back: { prio: 8, keep: 3, rest: 6, tell: 1, turns: ['lider/geri'] },
   crossed: { prio: 7, keep: 4, tell: 1, turns: { more: ['lider/gecti-var', 'iki/komutanim?'], last: ['lider/gecti-son'] } },
-  low: { prio: 9, rest: 8, turns: ['lider/topla'] },
+  low: { prio: 9, keep: 3.5, rest: 8, turns: ['lider/topla'] },
   bingo: { prio: 7, keep: 12, tell: 1, turns: ['iki/bingo', 'lider/gazi-kis'] },
   'key-near': { prio: 8, keep: 4, rest: 15, tell: 1, turns: ['bhm/hassas', 'iki/anlasildi?'] },
   edge: { prio: 7, keep: 4, rest: 12, tell: 1, turns: ['bhm/saha', 'iki/anlasildi?'] },
@@ -223,9 +223,9 @@ export const EVENTS = {
   home: { prio: 4, keep: 12, turns: ['lider/eve', 'iki/sag-olun'] },
   cleared: { prio: 6, keep: 12, turns: ['kule/inis', 'iki/inis'] },
   landed: { prio: 5, keep: 8, turns: ['kule/yerde', 'iki/yerde?'] },
-  // the exercise
-  'fight-on': { prio: 8, keep: 5, tell: 1, turns: ['hakem/{round}', 'lider/gorev?'] },      // (against two a new round begins for him alone: the other one fights on)
-  hit: { prio: 8, keep: 4, tell: 1, note: 1, turns: { mavi: ['hakem/mavi', 'kirmizi/vuruldu?'], kirmizi: ['hakem/kirmizi', 'kirmizi/vurdu?'] } },
+  // the exercise (the referee does not cut anybody short, and a cry for help goes before him)
+  'fight-on': { prio: 7.5, keep: 5, tell: 1, turns: ['hakem/{round}', 'lider/gorev'] },      // (against two a new round begins for him alone: the other one fights on; the work is handed out once, while everybody is there)
+  hit: { prio: 7.5, keep: 7, tell: 1, note: 1, turns: { mavi: ['hakem/mavi', 'kirmizi/vuruldu?'], kirmizi: ['hakem/kirmizi', 'kirmizi/vurdu?'] } },
   regen: { prio: 6, keep: 6, tell: 1, turns: { mavi: ['hakem/bolgeye-mavi'], kirmizi: ['hakem/bolgeye-kirmizi'] } },
   over: { prio: 9, keep: 9, tell: 1, note: 1, turns: { mavi: ['hakem/mavi-kazandi', 'kirmizi/kaybetti'], kirmizi: ['hakem/kirmizi-kazandi', 'kirmizi/kazandi'], esit: ['hakem/berabere', 'kirmizi/berabere'] } },
   'time-up': { prio: 9, keep: 9, tell: 1, turns: ['hakem/sure'] },
@@ -317,6 +317,7 @@ export function turnsOf(name, d = {}, random = Math.random, by = FULL, tired = n
   const out = [], six = d.clock === 6 && random() < 0.6 ? 'alti' : 'kir', liner = d.liner ?? by.liner;
   for (let turn of turns) {
     if (turn.endsWith('?')) { if (random() > 0.6) continue; turn = turn.slice(0, -1); }
+    if (turn === 'lider/gorev' && d.n > 1) continue;
     const parts = [];
     if (turn.includes('|')) { const [a, b] = turn.split('|'); turn = teases(a, tired) || random() > 0.65 ? b : a; }
     if (teases(turn, tired)) { if (out.length) continue; return null; }
