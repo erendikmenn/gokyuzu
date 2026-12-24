@@ -248,6 +248,9 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   R.start({ livery: 'soloturk', fuel: 'real', resumed: true });
   const N = createFlightStats(); N.start({ livery: '', fuel: 'real' });
   check('resumed flight: fly says rs=1 (a new one does not)', R.fields('fly').rs === 1 && !('rs' in N.fields('fly')));
+  const G = createFlightStats(); G.start({ livery: '', fuel: 'real', night: true });
+  check('night flight: fly and end say ni=1, a flight by day nothing, the other events nothing; main.js hands it over', G.fields('fly').ni === 1 && G.fields('end').ni === 1 && !('ni' in N.fields('fly')) && !('ni' in N.fields('end'))
+    && !('ni' in (G.fields('crash') || {})) && /flightStats\.start\([^;]*night: !!state\.night/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
 }
 
 // 8. Codex (second round): end carries the fallback flags; hooks before start() (statistics off) keep nothing;

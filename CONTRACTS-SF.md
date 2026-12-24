@@ -553,7 +553,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
   `fu` fuel mode `r` real · `u` unlimited, `fm`
   flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (its take-off /
   landing / crash beacons are bound there too, tutorial.js track(); the report counts its outcomes, not a second
-  flight, crashed flight, assisted-flight funnel row or hourly flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a
+  flight, crashed flight, assisted-flight funnel row or hourly flight), `ni` = 1 on a flight at night (a night mission, the menu's
+  "Gece", such a flight resumed; nothing: by day. Versions before the sixth package never said it); `end`: `lv`, `fu`, `fm`, `rs`, `ni`, `mi` = 1 on a
   mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
   flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
   `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the

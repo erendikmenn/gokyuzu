@@ -6,11 +6,11 @@
 //   ctx: { livery: '' | 'soloturk' | …, fuel: 'real' | 'unlimited', flares: null | 'limited' | 'unlimited',
 //          smoke: the paint / model has smoke, helicopter: true for rotorcraft (no stall warning, no gear / flaps),
 //          resumed: the same flight on a new page after a graphics failure (rs=1: the report adds its outcomes, not a
-//          second flight), mission: a mission flight }
+//          second flight), mission: a mission flight, night: flown at night (a night mission, the menu's "Gece") }
 //
 // Fields (short codes and numbers; nothing personal, no identifier):
-//   fly       lv livery ('std' = standard paint), fu fuel mode r | u, fm flare mode l | u (fighters), rs 1 = resumed
-//   end       lv, fu, fm, rs, mi 1 = mission (the report's fallback when `fly` was lost) + the summary below
+//   fly       lv livery ('std' = standard paint), fu fuel mode r | u, fm flare mode l | u (fighters), rs 1 = resumed, ni 1 = at night
+//   end       lv, fu, fm, rs, ni, mi 1 = mission (the report's fallback when `fly` was lost) + the summary below
 //   land, crash, end   summary of the page flight (cumulative since `fly`): fs flare salvos (fighters), smk smoke
 //             switched on 1 | 0 (smoke paints), ck % of the active flight time in the cockpit view
 //   end       gt seconds on the ground of a flight that began there and never left it, thr the highest throttle it saw
@@ -112,7 +112,7 @@ export function createFlightStats() {
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
-      smoke: !!(c && c.smoke), heli: !!(c && c.helicopter), resumed: !!(c && c.resumed), mission: !!(c && c.mission) };
+      smoke: !!(c && c.smoke), heli: !!(c && c.helicopter), resumed: !!(c && c.resumed), mission: !!(c && c.mission), night: !!(c && c.night) };
     resets = -1;
     salvos = 0; smokeUsed = false; active = 0; cockpit = 0; groundStart = -1; everFlew = false; waited = 0; power = 0; cams = {};
     segment();
@@ -171,6 +171,7 @@ export function createFlightStats() {
     if (type === 'fly' || type === 'end') { out.lv = ctx.livery || 'std'; out.fu = ctx.fuel; }
     if ((type === 'fly' || type === 'end') && ctx.flares) out.fm = ctx.flares === 'unlimited' ? 'u' : 'l';
     if ((type === 'fly' || type === 'end') && ctx.resumed) out.rs = 1;
+    if ((type === 'fly' || type === 'end') && ctx.night) out.ni = 1;
     if ((type === 'fly' || type === 'end') && ctx.mission) out.mi = 1;   // (a mission's `fly` keeps its own mission id: the event's keys win)
     if (type === 'land' || type === 'crash' || type === 'end') {
       if (ctx.flares) out.fs = salvos;
