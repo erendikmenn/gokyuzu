@@ -85,7 +85,7 @@ for (const type of Object.keys(TYPES)) {
     fly(false, false, 60); const [skin] = coated(o, OF(type)), sh = compiled(skin), plain = compiled(nightCoat(new THREE.MeshStandardMaterial())).uniforms.uNightGround.value, below = sh.uniforms.uNightGround.value, up = () => below.x - plain.x, { look = {} } = TYPES[type].NIGHT_SKIN, full = FIELD.ground[0] * (look.field ?? 1);
     assert.notEqual(below, plain, 'its own: parked aircraft and the tanker do not change when the player lands'); assert.deepEqual(below.toArray(), plain.toArray(), 'in the air: the air alone');
     fly(true, false); assert.ok(up() > 0 && up() < full / 5, 'it comes in over a second and a half, no step at touchdown'); fly(true, false, 30); assert.ok(Math.abs(up() - full) < 1e-6);
-    const { uBeam, uBeamOn } = sh.uniforms, jet = !!TYPES[type].NIGHT_SKIN.burner; assert.equal(jet, /if \( uBeamOn > 0\.0 \)/.test(sh.fragmentShader), 'an airliner does not pay for it'); if (jet) assert.equal(uBeamOn.value, 0, 'the lamp is off');
+    const { uBeam, uBeamOn } = sh.uniforms, jet = !!TYPES[type].NIGHT_SKIN.burner; assert.equal(jet, /if \( uBeamOn > 0\.0 \)/.test(sh.fragmentShader), 'an airliner does not pay for it'); const f = sh.fragmentShader; assert.ok(f.includes('mix( nightB, uNightSky,') && f.indexOf('vec3 nightB = uNightGround;') < f.indexOf('mix( nightB') && (!jet || /beamK = max\( dot\( uBeam\.xyz, vViewPosition \) \+ uBeam\.w, 0\.0 \); nightB \*= 1\.0 \+ beamK \* beamK;/.test(f)), 'the pixel reads the ramp as below'); if (jet) assert.equal(uBeamOn.value, 0, 'the lamp is off');
     fly(true, true, 5); if (jet) for (const eye of [[-9, 3, -14], [6, 2, 15]]) {      // (the ramp as a pixel reads it, from two places)
       const cam = new THREE.PerspectiveCamera(); cam.position.set(...eye).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); assert.ok(uBeamOn.value > FIELD.beam * .5 && uBeamOn.value < FIELD.beam * 1.2);
       const spot = o.getObjectByProperty('isSpotLight', true), nose = o.worldToLocal(spot.getWorldPosition(new THREE.Vector3())).z - FIELD.ahead, b = uBeam.value, k = (x, y, z) => { const v = new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse).negate(); return (b.x * v.x + b.y * v.y + b.z * v.z + b.w) ** 2 * below.x / uBeamOn.value; };
@@ -165,7 +165,7 @@ test('an airliner: the fuselage does not pay for lamps that do not reach it, eac
 
 test('the city does not shine into the cockpit: posts, sill and mirrors around the pilot stay dark, nothing from outside changes', () => {
   const f = compiled(nightCoat(new THREE.MeshStandardMaterial())).fragmentShader, [, a, b] = f.match(/clamp\( ([\d.]+) \* dot\( vViewPosition, vViewPosition \) - ([\d.]+), 0\.0, 1\.0 \)/), k = (d) => Math.min(1, Math.max(0, a * d * d - b));
-  assert.equal(k(1.7), 0); assert.equal(k(2.65), 1);
+  assert.equal(k(1.7), 0); assert.equal(k(2.65), 1); const at = (x) => f.indexOf(x); assert.ok(at('float nightN') < at('nightR = uNightRim * ( nightG * nightG * uNightView.z * nightN )') && at('( uNightView.x * nightN )') > 0, 'all of it');
 });
 
 test('bare metal shows less of the air where its type asks for it: the F-4 has its nozzles in the material of its paint', () => {
