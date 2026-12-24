@@ -20,6 +20,6 @@ export const NIGHT = {
     captions: [[.2805, .019, .412, .042], [.884, .3065, .9895, .4075]],      // master caution, fire, the warning lights: dark until something is wrong
   },
   dark: [[.628, .4555, .6932, .4745]],
-  dials: [2.4, .15, .045],      // what the white print of the live dials becomes
+  dials: [3.9, .24, .07],      // what the white print of the live dials becomes
   fill: { color: RED, power: .045, reach: 1.1, at: [0, -.33, -.38] },
 };
