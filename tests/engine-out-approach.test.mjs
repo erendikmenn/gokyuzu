@@ -19,8 +19,8 @@ const twice = {}; let landings = 0, rounds = 0;
 
 for (const id of (process.argv[2] || 'f4,nf5,f22,kaan').split(',')) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default;
-  for (const [kind, make] of MODELS) for (const index of [0, 1]) for (const [side, d, turn, low, lands] of [[600, 12000, 0, 0, true], [-1000, 12000, 20, 150, true], [1500, 16000, -30, 150, true], [-600, 8000, 20, 0, true], [1500, 6000, -20, 0, false]]) {
-    const f = make(spec), key = `${id}, engine ${index + 1} out, ${side} m beside, ${d / 1000} km, ${low} m low`;
+  for (const [kind, make] of MODELS) for (const index of [0, 1]) for (const [side, d, turn, low, lands] of [[600, 12000, 0, 0, true], [600, 12000, 20, 0, true], [-1000, 12000, 20, 150, true], [1500, 16000, -30, 150, true], [-600, 8000, 20, 0, true], [1500, 6000, -20, 0, false]]) {
+    const f = make(spec), key = `${id}, engine ${index + 1} out, ${side} m beside, ${d / 1000} km, ${turn}° off, ${low} m low`;
     f.reset({ x: side, z: d - 300, heading: turn * DEG, altitude: ELEV + d * Math.tan(3 * DEG) - low }, WORLD, { approach: true, gearDown: true }); f.failures.inject('engine', { index });
     const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.throttle, brake: 0 }; f.step(0, inp, WORLD); f.command('autopilot');
     let td = null, slow = Infinity; f.on('touchdown', () => { td ||= { x: f.position.x, z: f.position.z, fpm: f.verticalSpeed * 196.85 }; });
@@ -31,4 +31,18 @@ for (const id of (process.argv[2] || 'f4,nf5,f22,kaan').split(',')) {
     const end = [f.position.x, f.position.y, f.position.z, f.heading, f.ias, f.fuel]; if (kind === 'js') twice[key] = end; else assert.deepEqual(end, twice[key], `${key}: the WASM core flies something else`);
   }
 }
-console.log(`PASS on one engine the twin fighters' autopilot lands from the side and from below (${landings} times) and holds its height after a missed approach (${rounds})${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
+// wherever one engine's dry power does not hold the selected speed the live one's afterburner comes in little by little: given all at once below a speed it
+// lit and went out every 2 s, 177 times in 5 minutes. And with no engine left nobody asks for it.
+const AIR = { ...WORLD, runways: { airports: [] }, getGroundHeight: () => 0, isOnRunway: () => false }; let held = 0;
+for (const id of (process.argv[2] || 'f4,nf5,f22,kaan').split(',')) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default;
+  for (const [kind, make] of MODELS) for (const [name, o] of [['gear and flaps down', { approach: true, gearDown: true }], ['clean', { flapIndex: 0, gearDown: false, approach: false }]]) for (const altitude of [600, 6000, 9000]) for (const over of [10, 20, 30]) {
+    const f = make(spec); f.reset({ x: 0, z: 0, heading: 0, altitude, speed: 90 }, AIR, o); f.setAssist(false); const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.throttle, brake: 0 }; f.step(0, inp, AIR);
+    f.reset({ x: 0, z: 0, heading: 0, altitude, speed: (f.vSpeeds.vapp + over * KT) * Math.exp(altitude / 18500) }, AIR, o); inp.throttle = f.throttle; f.failures.inject('engine', { index: 0 });
+    f.step(1 / 60, inp, AIR); f.command('autopilot'); f.autopilot.speed = f.vSpeeds.vapp + over * KT; let lit = 0; f.on('afterburner', (e) => { if (e.on) lit++; });
+    for (let i = 0; i < 180 * 60 && !f.crashed; i++) f.step(1 / 60, inp, AIR);
+    assert.ok(!f.crashed && lit <= 6, `${id}, ${name}, ${altitude} m, VAPP + ${over} kt (${kind}): the afterburner lit ${lit} times in 3 minutes${f.crashed ? ', crashed' : ''}`); held++;
+    if (over === 10) { lit = 0; f.failures.inject('engineAll'); for (let i = 0; i < 20 * 60 && !f.crashed; i++) f.step(1 / 60, inp, AIR); assert.equal(lit, 0, `${id} (${kind}): the afterburner of no engine`); }
+  }
+}
+console.log(`PASS on one engine the twin fighters' autopilot lands from the side and from below (${landings} times) and holds its height after a missed approach (${rounds}); the afterburner does not flicker where it holds the speed (${held})${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
