@@ -21,10 +21,10 @@
 // Routes (--route): tour (default: the legs above, a new area every 50 s), line (out and back between two points across
 // the map: every area streams in and out again on each pass; --line x1,z1,x2,z2), orbit (circles over one area, the
 // control: little streaming churn; --orbit x,z,r).
-// usage: node tools/perf/soak.mjs [--minutes 10] [--map sf|ist] [--profile <tools/perf/matrix.mjs profile, e.g. phone-cpu4>]
+// usage: node tools/perf/soak.mjs [--minutes 10] [--map sf|ist|tr] [--profile <tools/perf/matrix.mjs profile, e.g. phone-cpu4>]
 //          [--preset high] [--cpu 1] [--size 1920x1080] [--every 20] [--aircraft f16] [--spawn AIR-CITY] [--tag name] [--webkit]
 //          [--alt 700] [--base URL] [--extra '&x=y' (URL switches for A/B)] [--route tour|line|orbit] [--line x1,z1,x2,z2]
-//          [--orbit x,z,r] [--throttle 7] [--gc-every n (a forced full GC before every n-th sample)]
+//          [--orbit x,z,r] [--cam chase|cockpit|tower|…] [--throttle 7] [--gc-every n (a forced full GC before every n-th sample)]
 //          [--heap-snapshot (WebKit: JavaScriptCore heap snapshot at the end)] [--init <page script> (diagnostics; a
 //          window.__allocStats() it defines is recorded with every sample)]
 import { launch, openGame, attach, save, arg, flag, sleep, OUT, BASE } from './lib.mjs';
@@ -49,6 +49,8 @@ const MAP = {
   // the Asian side (Kadıköy, Ataşehir) and back: every city / tree / terrain area of the core streams in and out
   // line: Başakşehir / Bağcılar → the historic peninsula → Kadıköy / Ataşehir; orbit: the historic peninsula
   ist: { spawn: 'IST-AIR-BOGAZ', extra: '&map=ist', legs: [20, 300, 230, 140, 90, 350], alt: 700, line: [-19000, -3000, 14000, 3500], orbit: [600, 2600, 3500] },
+  // over Ankara (850 m above the sea) and the steppe around it
+  tr: { spawn: 'TR-AIR-ANK', extra: '&map=tr', legs: [20, 300, 230, 140, 90, 350], alt: 1700, line: [318000, 104000, 350000, 112000], orbit: [334571, 109823, 3500] },
 }[map];
 const route = arg('--route', 'tour');
 if (!['tour', 'line', 'orbit'].includes(route)) throw new Error(`unknown route ${route}`);
@@ -111,7 +113,7 @@ else if (alt) await page.evaluate((alt) => { const g = window.__game, s = g.spaw
 
 const tap = async (code) => { await page.keyboard.down(code); await sleep(60); await page.keyboard.up(code); };
 // camera chase, autopilot on (heading hold); steer the AP heading with A/D like a player
-await page.evaluate(() => window.__game.cameraRig.setMode('chase'));
+await page.evaluate((cam) => window.__game.cameraRig.setMode(cam), arg('--cam', 'chase'));
 await tap(`Digit${arg('--throttle', 7)}`);   // throttle 70 %
 await sleep(300);
 await tap('KeyO');
@@ -206,12 +208,13 @@ async function sample() {
     }
     fp.total = fp.WebContent + fp.GPU;
   }
-  const row = { t: Math.round(secs()), pos: s.pos, crashed: s.crashed, fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100,
+  const row = { t: Math.round(secs()), at: new Date().toISOString(), pos: s.pos, crashed: s.crashed, fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100,
     cpu: s.cpuMs.mean, cpuP95: s.cpuMs.p95, gpu: s.gpuMs && s.gpuMs.mean, sub: s.subMean, subP95: s.subP95, upMBs: s.uploadMBPerSec, up: s.uploadMsPerFrame, compileMs: s.compileMs, links: s.links,
     longTasks: s.longTasks, alloc: s.alloc, heapMB: s.heapMB, gpuMB: s.gpuBytesMB, meterMB: s.meter ? s.meter.gpu : null, meterPeakMB: s.meter ? s.meter.peak : null, quality: s.quality, calls: s.info.calls, tris: s.info.triangles, programs: s.info.programs, textures: s.info.textures, geometries: s.info.geometries,
     terrain: s.terrain, city: s.city, census: s.census, workers: await workerHeaps(), fp, gc: { ...gcLog, fullMs: Math.round(gcLog.fullMs), partialMs: Math.round(gcLog.partialMs) },
     allocs: await page.evaluate(() => (window.__allocStats ? window.__allocStats() : null)) };
   gcLog.full = gcLog.partial = gcLog.fullMs = gcLog.partialMs = 0;
+  await sleep(400); await page.evaluate(() => { const P = window.__perf; P.frames.length = 0; P.longTasks.length = 0; P.mark(); });   // (the census above walks the whole scene: its own long frame is not the game's)
   out.series.push(row);
   console.log(`t=${row.t}s pos ${row.pos} fps ${row.fps} p95 ${row.p95} p99 ${row.p99} max ${row.max} >50ms ${row.over50} | cpu ${row.cpu} gpu ${row.gpu} | up ${row.upMBs} MB/s compile ${row.compileMs} ms (${row.links}) | alloc ${row.alloc && row.alloc.MBperSec} MB/s gc ${row.alloc && row.alloc.gcDrops} | heap ${row.heapMB} gpu ${row.gpuMB && (row.gpuMB.tex + row.gpuMB.buf).toFixed(0)} MB tex ${row.textures} geo ${row.geometries} | terrain ${row.terrain.loaded}/${row.terrain.textures} city ${row.city && row.city.loaded} | scene geo ${s.census.geos} tex ${s.census.texs} lm ${s.census.lmLods} arrays ${s.census.arraysMB} MB (hidden LODs ${s.census.lmHiddenArraysMB}) images ${s.census.imagesMB} MB | GC full ${row.gc.full} eden ${row.gc.partial} | workers ${Object.entries(row.workers).map(([k, v]) => `${k} ${v.join('/')}`).join(', ')}${fp ? ` | WebContent ${fp.WebContent} GPU ${fp.GPU} MB (ArrayBuffers ${Math.round(fp.cats['WebContent:WebAssembly Memory'] || 0)}, WebKit malloc ${Math.round(fp.cats['WebContent:WebKit Malloc'] || 0)})` : ''}`);
   save(`${tag}.json`, out);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { NearInstances, standing } from '../core/near-instances.js';
 import { drain } from '../core/slices.js';
 import { depthBias } from './airports_ground.js';
+import { uploadContext } from '../core/canvas-upload.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -10,7 +11,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 function chainLinkTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   g.clearRect(0, 0, 128, 128);
   g.strokeStyle = 'rgba(190,196,200,1)';
   g.lineWidth = 3;
@@ -36,7 +37,7 @@ function fenceMaterial() {
   if (fenceMat) return fenceMat;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const g = c.getContext('2d'), top = 44;   // (the wires take the upper 0.5 m of 3 m)
+  const g = uploadContext(c), top = 44;   // (the wires take the upper 0.5 m of 3 m)
   g.strokeStyle = 'rgb(178,184,188)';
   g.lineWidth = 3;
   g.save();
@@ -245,7 +246,7 @@ function poolTexture() {
   if (poolTex) return poolTex;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.35, 'rgba(255,255,255,0.55)');

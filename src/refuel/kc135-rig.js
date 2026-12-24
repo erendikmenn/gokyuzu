@@ -29,7 +29,7 @@
 import * as THREE from 'three';
 import { detectDevice } from '../core/gpu-device.js';
 import { reportLoadFailure, retryIn } from '../core/assets.js';
-import { compileAll } from '../core/shadow-programs.js';
+import { compileAll, inTime } from '../core/shadow-programs.js';
 
 export const GROUND_Y = -3.606;
 export const BOOM_EXTEND = 5.8;                           // 8.7 m boom (28 ft) to 14.4 m (47 ft)
@@ -319,7 +319,7 @@ export function warmUp(sprite, host = null) {
       const sheets = new Set();
       object.traverse((o) => { for (const v of Object.values(o.material || {})) if (v?.isTexture) sheets.add(v); });
       for (const t of sheets) jobs.push(({ renderer }) => renderer.initTexture(t));
-      jobs.push(({ renderer, scene, camera }) => compileAll(renderer, object, camera, scene), done);
+      jobs.push(({ renderer, scene, camera }) => inTime(compileAll(renderer, object, camera, scene)), done);
       if (told) soon();
     },
     skip() { for (const j of jobs.splice(0)) if (!j.length) j(); },

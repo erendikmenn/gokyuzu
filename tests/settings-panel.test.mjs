@@ -39,5 +39,12 @@ begin({ quality: lower, assist: false, invertPitch: true, muted: true, other: 1,
 const s = stored(), D = S.DEFAULT_SETTINGS;
 assert.equal(s.quality, null); assert.equal(heard.quality, auto); assert.ok(!page.store.has(CAP));
 assert.deepEqual([s.assist, s.invertPitch, s.muted, s.other], [false, D.invertPitch, D.muted, 1]); assert.deepEqual(s.volumes, { ...D.volumes }); assert.deepEqual(s.alerts, { ...D.alerts }); close();
-console.log('PASS the settings panel writes only what was changed');
+// a closed panel is let go: the list of the speaker buttons held each one until the next change of a setting
+{
+  const { setFlagsFromString } = await import('node:v8'), { runInNewContext } = await import('node:vm'); setFlagsFromString('--expose-gc'); const gc = runInNewContext('gc'), shown = [];
+  for (let k = 0; k < 10; k++) { openSettings(body); shown.push(new WeakRef(body.querySelectorAll('.gkp').at(-1))); close(); await new Promise((r) => setTimeout(r, 20)); }
+  for (let k = 0; k < 5; k++) { await new Promise((r) => setTimeout(r, 20)); gc(); }
+  const left = shown.filter((r) => r.deref()).length; assert.ok(left <= 3, `${left} of ${shown.length} closed panels are still in memory`);
+}
+console.log('PASS the settings panel writes only what was changed, and is let go when it is closed');
 process.exit(0);

@@ -39,6 +39,8 @@ const wide = new THREE.Frustum(); for (const p of wide.planes) p.setComponents(0
   struts[1].geometry.attributes.position.needsUpdate = true; assert.ok(ahead(root).has(plain), 'one that has left the batch is linked');
   assert.throws(() => compileSeen(null, root, null, scene, () => { throw new Error('x'); }), /x/); assert.deepEqual(root.children.map((o) => o.material), mats.filter((_, k) => k !== 9), 'also when that fails');
   for (const b of got) b.dispose(); assert.ok(ahead(root).has(own), 'the batches are gone: the parts draw themselves');
+  { const cabin = new THREE.Group(), paint = [0.2, 0.5, 0.8].map((roughness) => new THREE.MeshStandardMaterial({ roughness })); for (const m of paint) cabin.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m));
+    assert.equal(batchRigParts(cabin, make(), '').length, 1); assert.ok(!ahead(cabin).has(plain)); paint[1].color.set(0x203040); assert.ok(ahead(cabin).has(plain), 'one with another colour now draws itself'); paint[1].color.set(0xffffff); assert.ok(!ahead(cabin).has(plain)); }
   const again = new THREE.Group(); for (const x of [0, 1, 2]) again.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(x, 0, 0), skin)); assert.equal(batchRigParts(again, make(), '?acbatch=all').length, 1); assert.deepEqual(ahead(again), linked(again), '?acbatch=all: as before');
 }
 console.log('ok   what only a batch draws is not linked by itself');

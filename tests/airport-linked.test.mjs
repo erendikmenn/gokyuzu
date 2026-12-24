@@ -30,13 +30,15 @@ const shown = (root, fn) => { if (!root.visible) return; if ((root.isMesh || roo
 
 const path = (o) => { const a = []; for (let p = o; p && a.length < 4; p = p.parent) if (p.name) a.unshift(p.name); return `${a.join('/')}${o.name ? '' : `/${o.type}`}${o.isInstancedMesh ? ` x${o.count}` : ''}${o.userData.lodDist ? ` lod ${o.userData.lodDist}` : ''}`; };
 const { createAirports } = await import('../src/world-sf/airports.js');
-const waits = [], timer = globalThis.setTimeout;
+const { Draper } = await import('../src/world-sf/airports_drape.js');
+const waits = [], timer = globalThis.setTimeout, step = Draper.prototype.step;
+let lift = 0;
 async function approach(site, night, from, never = false) {
   const [icao, map = 'tr'] = site.split('/').reverse(); dir = new URL(`../assets/${map}/airports/`, import.meta.url);
   const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), held = [], asked = new Set(); let free = false, most = 0;
   const camera = new THREE.PerspectiveCamera(60, 1.6, 1, 80000), place = (d) => { camera.position.set(ox - d, 600, oz); camera.lookAt(ox, 0, oz); camera.updateMatrixWorld(true); };
   place(60000);
-  const layer = await createAirports({ scene: new THREE.Scene(), terrain: { getHeight: () => 3, isWater: () => false, ready: Promise.resolve() }, quality: { id: 'medium', deviceClass: 'desktop', airportLodScale: 1, shadows: true, gpuBudgetMB: 1700 },
+  const layer = await createAirports({ scene: new THREE.Scene(), terrain: { getHeight: () => 3 + lift, isWater: () => false, ready: Promise.resolve() }, quality: { id: 'medium', deviceClass: 'desktop', airportLodScale: 1, shadows: true, gpuBudgetMB: 1700 },
     runways: { airports: [{ icao, center: { x: ox, z: oz }, runways: [] }] }, assets: `assets/${map}/`, packs: {}, focus: { x: ox - 60000, z: oz }, playable: true, camera, nightK: night ? 1 : 0,
     map: { id: map, assets: `assets/${map}/`, airportStreamRadius: 45000, airports: [icao.toLowerCase()] },
     renderer: { isWebGLRenderer: true, properties: { get: () => ({}) }, extensions: { has: () => true }, capabilities: { getMaxAnisotropy: () => 8 }, initTexture() {}, getDrawingBufferSize: (v) => v.set(1920, 1080), getContext: () => ({ getExtension: () => null, isContextLost: () => false }) },
@@ -68,6 +70,20 @@ async function approach(site, night, from, never = false) {
 }
 // (43 km: the way there in flight. 20 km: a start, or a jump, with the field already in the picture)
 for (const icao of process.argv[2] ? process.argv.slice(2) : ['LTCE', 'LTFO', 'LTAC']) for (const [night, from] of [[false, 43000], [true, 43000], [false, 20000]]) await approach(icao, night, from);
+{   // the ground under it gets finer, and its buildings come in the middle of the pass that follows: what that has moved goes to the card all the same
+  const load = loader.loadGLTF, unsent = (d) => d.jobs.filter((j) => j.dirty).length; let go, was = null, moved = 0, sent = 0; const held = new Promise((r) => { go = r; });
+  loader.loadGLTF = async (u) => { await held; return load(u); };
+  Draper.prototype.step = function (n) {
+    if (this === was) return false;   // (as far as it gets)
+    lift = 5; const done = step.call(this, was ? n : 300);
+    if (!was && unsent(this)) { was = this; moved = unsent(this); for (const j of this.jobs) if (j.dirty) { const done = j.done; j.done = () => { sent++; done?.call(j); }; } go(); }
+    return done;
+  };
+  await approach(process.argv[2] || 'LTCE', false, 20000);
+  Draper.prototype.step = step; loader.loadGLTF = load; lift = 0;
+  assert.ok(moved > 0, 'a pass was under way'); assert.deepEqual([unsent(was), sent], [0, moved], 'ground was moved and never sent');
+  console.log('PASS what an unfinished pass over the ground has moved is sent');
+}
 globalThis.setTimeout = (f, ms, ...a) => (ms === 30000 ? (waits.push(f), 0) : timer(f, ms, ...a));
 await approach(process.argv[2] || 'LTCE', false, 43000, true);
 process.exit(0);

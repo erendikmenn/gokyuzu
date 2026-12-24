@@ -1,7 +1,9 @@
 // One engine out in an airliner: the hint (src/ui/hints.js) names a pedal only to who flies by hand, and the right one. With the autopilot or the
 // assisted flight on, which hold the rudder themselves, it says to leave the pedals alone: held down they spoiled the landing. And a player who
 // does what it says stays in the air, near the heading. On the take-off run below Vr it says to stop, and who does that with the keys it names
-// stops on the runway (a fighter's names no pedal: half a second of it puts the wing tip on the ground); after that, and after a landing, it is silent.   node tests/engine-hint.test.mjs
+// stops on the runway (a fighter's names no pedal: half a second of it puts the wing tip on the ground); after that, and after a landing, it is silent.
+// With the only engine gone (F-16, F-35) it says so at any speed on the wheels, and in the air "the engine", not two; both at once it says on the
+// ground too; after a landing it says to brake, not to give up a take-off; and nothing to an aircraft afloat.   node tests/engine-hint.test.mjs
 import assert from 'node:assert/strict';
 import { RULES } from '../src/ui/hints.js';
 import { keySet } from '../src/ui/tutorial-keys.js';
@@ -28,7 +30,7 @@ for (const id of ['a320neo', 'b737']) for (const index of [0, 1]) for (const how
 }
 // the take-off run
 const KT = 0.514444, rwy = { ...world, isOnRunway: () => true };
-for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5']) for (const index of [0, 1]) for (const kt of ['a320neo', 'b737'].includes(id) ? [30, 60, 110] : [30, 60, 100]) for (const how of ['by hand', 'assisted']) {
+for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5', 'f16', 'f35']) for (const index of ['f16', 'f35'].includes(id) ? [0] : [0, 1]) for (const kt of ['a320neo', 'b737'].includes(id) ? [30, 60, 110] : [30, 60, 100]) for (const how of ['by hand', 'assisted']) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, f = createFixedWingModel(spec, {}), on = {}, input = createInput({ addEventListener: (n, h) => { on[n] = h; } }), cat = ['a320neo', 'b737'].includes(id) ? 'airliner' : 'fighter';
   f.reset({ x: 0, z: 0, heading: 0 }, rwy); f.setAssist(how === 'assisted'); input.setAircraft(spec); input.setThrottle(0.9);
   const key = (type, code) => on[type]({ code, key: '', repeat: false, target: null, preventDefault() {} }), vr = f.vSpeeds?.vr ? f.vSpeeds.vr / KT : 130;
@@ -44,7 +46,23 @@ for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5']) for (const ind
   for (; f.groundSpeed > 0.5 && t < 60 * 60; t++) { if (pedal && t % 12 === 0) { const want = pedal[2] * wrap(f.heading) > 0.5; if (want !== down) { key(want ? 'keydown' : 'keyup', pedal[1]); down = want; } } step(); side = Math.max(side, Math.abs(f.position.x)); }
   assert.ok(f.groundSpeed <= 0.5 && !f.crashed && side < 22 && -f.position.z < 2000, `${what}: ${side.toFixed(0)} m off the centre line, ${(-f.position.z).toFixed(0)} m along, ${(f.groundSpeed / KT).toFixed(0)} kt`);
   assert.ok(!rule.cond(ctx()), `${what}: still says something to a stopped aircraft`);
+  if (f.engines.length < 2) { assert.match(rule.text(k, { ...ctx(), kt: vr + 5 }), /^Motor durdu, kalkıştan vazgeç/, `${what}: no engine left, at Vr too`); count++; continue; }
   assert.match(rule.text(k, { ...ctx(), kt: vr }), cat === 'fighter' ? /tutuyor/ : /V2/, `${what}: at Vr it goes on`); const last = cat === 'airliner' && how === 'by hand' ? vr - 10 : vr;   // (read as the nose comes up, "stop" drops an airliner back on the runway)
   assert.match(rule.text(k, { ...ctx(), kt: last - 1 }), /vazgeç/, `${what}: just below ${last.toFixed(0)} kt it stops`); assert.doesNotMatch(rule.text(k, { ...ctx(), kt: last + 0.5 }), /vazgeç/, `${what}: at ${last.toFixed(0)} kt it goes on`); count++;
+}
+// all of them at once: on the run, after a landing with the throttle left up, afloat, in the air
+for (const id of ['a320neo', 'b737', 'f22', 'f16', 'f35']) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, f = createFixedWingModel(spec, {}), cat = ['a320neo', 'b737'].includes(id) ? 'airliner' : 'fighter', k = keySet('kb', cat), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.9, brake: 0 };
+  f.reset({ x: 0, z: 0, heading: 0 }, rwy); f.setAssist(false); for (let i = 0; i < 3600 && f.ias < 80 * KT; i++) f.step(1 / 60, inp, rwy);
+  f.failures.inject('engineAll'); for (let i = 0; i < 90; i++) f.step(1 / 60, inp, rwy); const one = f.engines.length < 2;
+  const c = (ev) => ({ cat, f, ap: false, assistOn: false, spec, lever: 0.9, kt: f.ias / KT, vr: f.vSpeeds.vr / KT, ev }); assert.ok(f.onGround && rule.cond(c({ takeoff: false, touchdown: false })), `${id}: every engine gone on the run, no hint`);
+  const run = rule.text(k, c({ takeoff: false, touchdown: false })), landing = rule.text(k, c({ takeoff: true, touchdown: true }));
+  assert.match(run, one ? /^Motor durdu, kalkıştan vazgeç: / : /^İki motor da durdu, kalkıştan vazgeç: /, `${id}: "${run}"`); assert.ok(run.includes(k.chip('brake')) && !/dümenle/.test(run), `${id}: "${run}"`);
+  assert.ok(!/vazgeç/.test(landing) && landing.includes(k.chip('thrDown')) && landing.includes(k.chip('brake')), `${id}, after a landing: "${landing}"`);
+  assert.ok(!rule.cond({ ...c({}), f: Object.assign(Object.create(f), { ditched: true, onGround: true }) }), `${id}: says to brake on the water`); count++;
+  const air = RULES.find((r) => r.id === 'failFlameout'); if (cat !== 'fighter') continue;
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 180 }, world); f.failures.inject('engineAll'); for (let i = 0; i < 90; i++) f.step(1 / 60, inp, world);
+  for (const restartable of [true, false]) { const cx = { ...c({ takeoff: true }), f: Object.assign(Object.create(f), { failInfo: { ...f.failInfo, restartable, relighting: false } }) }; assert.ok(air.cond(cx), `${id}: no hint in the air`); const t = air.text(k, cx);
+    assert.equal(/İki motor/.test(t), !one, `${id}, in the air: "${t}"`); assert.equal(/EPU/.test(t), id === 'f16' && restartable, `${id}: "${t}"`); }
 }
 console.log(`PASS one engine out: the hint names the pedal of the live engine by hand, none with help; who does as it says stays within 15° in the air and stops on the runway below Vr (${count} flights)`);

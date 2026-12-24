@@ -603,14 +603,18 @@ export function createChallengeTracker(o = {}) {
         }
         return;
       }
-      if (d2 > PAD_FAR * PAD_FAR || s.t - e.t0 > def.limit) drop(d2 > PAD_FAR * PAD_FAR ? 'far' : 'time');
+      if (d2 > PAD_FAR * PAD_FAR || s.t - e.t0 > def.limit) { drop(d2 > PAD_FAR * PAD_FAR ? 'far' : 'time'); return; }
+      const out = pad.out; pad.update(s); if (out) judge(out.card);      // (touched beside the pad and slid onto it)
     };
     e.onLanding = (card, td) => {
       if (e.status !== 'run') {
         if (Math.hypot(td.x - hd.x, td.z - hd.z) < 60) { hover.onLanding(card, td); say(e, hover); }
         return;
       }
-      pad.onLanding(card, td);
+      pad.onLanding(card, td); if (!judge(card)) say(e, pad);
+    };
+    /** → true: the pad's landing is over, one way or the other */
+    const judge = (card) => {
       if (pad.status === 'done') {
         const bs = def.score.base || 0;
         const score = bs + hover.points + pad.points;
@@ -619,7 +623,8 @@ export function createChallengeTracker(o = {}) {
       } else if (pad.status === 'fail') {
         finish(e, false, { reason: pad.failReason });
         hover.start(); pad.start();
-      } else say(e, pad);
+      } else return false;
+      return true;
     };
     e.crash = (reason) => { if (e.status !== 'run') { hover.start(); return false; } finish(e, false, { reason }); hover.start(); pad.start(); return true; };
     e.reset = () => { e.status = 'idle'; hover.start(); pad.start(); };

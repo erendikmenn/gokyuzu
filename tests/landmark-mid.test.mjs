@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createPictures, fits } from '../src/world-sf/landmark-pictures.js';
 import { createFarBatch, MID_NAMES } from '../src/world-sf/landmark-batch.js';
 import { collapseLod, shiftAnchors } from '../src/world-sf/landmarks.js';
+import { createFlag } from '../src/missions/systems/show/flag.js';
 
 const picture = (size, seed, change = {}) => {
   const mips = [];
@@ -56,6 +57,15 @@ const lod = () => {
 {
   const h = lod(); collapseLod(h, null, 1, null); assert.equal(h.children.filter((o) => o.userData.lmFar).length, 1, 'without pictures only the plain ones join, as before');
   assert.equal(h.children.length, 8);
+}
+{
+  // a flag's cloth stays a mesh of its own in the far and in the middle model: the mission of the half-mast finds it by its name and moves it down the pole
+  for (const pictures of [null, pics]) {
+    const h = lod(); for (const name of ['anitkabir_lod2_flag', 'anitkabir_lod1_cloth']) h.add(Object.assign(mesh('tr_red', 40, {}), { name }));
+    const scene = new THREE.Group(), g = new THREE.Group(); g.name = 'landmark_anitkabir'; g.add(h); scene.add(g); collapseLod(h, null, 1, pictures);
+    createFlag(scene, { id: 'anitkabir', due: 0, m: 8, s: 1 }).set(8);
+    assert.deepEqual(h.children.filter((o) => /_(cloth|flag)$/.test(o.name)).map((o) => o.position.y), [-8, -8], 'the flag is at half-mast in every model');
+  }
 }
 const h = lod(), names = h.children.map((o) => o.material.name);
 collapseLod(h, null, 1, pics);

@@ -150,6 +150,8 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
 .gka-btn.pulse { position: relative; }
 .gka-btn.pulse::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
   box-shadow: 0 0 0 6px rgba(92, 242, 200, .25), 0 6px 22px rgba(92, 242, 200, .31); animation: gka-hint 1.3s ease-in-out infinite; }   /* (over the button's own .28: .5 at the top) */
+html.gk-calm .gka-btn.pulse { box-shadow: 0 0 0 4px rgba(92, 242, 200, .3), 0 6px 18px rgba(92, 242, 200, .28); }
+html.gk-calm .gka-btn.pulse::after { content: none; }
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 html.gk-touch .gka-btn { min-height: 40px; padding: 8px 18px; font-size: 13.5px; }
 html.gk-touch .gka-cue { max-width: 44vw; font-size: 12.5px; }

@@ -51,6 +51,6 @@ for (const paused of [true, false]) {
 
 // ---- the pad's buttons: shut from the first line, open when the flight is ----
 const at = (s) => { assert.equal(main.split(s).length, 2, s); return main.indexOf(s); };
-assert.ok(at('const input = createInput(window);') < at('input.setPadActions(false);')); assert.ok(at('state.readyAt = performance.now();') < at('input.setPadActions(true);'));
+assert.ok(at('const input = createInput(window);') < at('input.setPadActions(false);')); assert.ok(at('state.readyAt = performance.now();') < at('input.setPadActions(() =>'));
 console.log('PASS only a pick moves the quality, a paused flight comes back paused, the pad waits for the flight');
 process.exit(0);

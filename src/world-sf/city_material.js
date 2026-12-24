@@ -7,6 +7,8 @@ import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
 import { decodePicture } from '../core/bitmap.js';
+import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
@@ -335,11 +337,28 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
   return { material, materialFar, materialFarBatch, uniforms, meta, textures, swap };
 }
 
+let halves = null;   // whole number → the same as a half float
+/**
+ * Whole numbers of 16 bits as half floats: the same bytes, the same numbers (up to 2,048), written over the old ones. Direct3D 11 reads unscaled
+ * whole numbers with another vertex shader than the one linked ahead, and Chrome compiles that at the first draw, on the thread every drawing
+ * command waits for (17-35 ms on a Radeon, per program). Half floats it reads as they are.
+ */
+export function asHalves(a) {
+  if (!a || !(a.array instanceof Uint16Array) || a.normalized || a.isFloat16BufferAttribute || a.isInterleavedBufferAttribute) return a;
+  const A = a.array;
+  for (let i = 0; i < A.length; i++) if (A[i] > 2048) return a;
+  halves ??= Uint16Array.from({ length: 2049 }, (_, i) => THREE.DataUtils.toHalfFloat(i));
+  for (let i = 0; i < A.length; i++) A[i] = halves[A[i]];
+  a.isFloat16BufferAttribute = true;   // (three's word for it)
+  return a;
+}
+
 /** Rename the glTF attributes of a city tile geometry to the material's custom names. */
-export function prepareCityGeometry(geo) {
+export function prepareCityGeometry(geo, device = detectDevice()) {
   const ren = (from, to) => { const a = geo.getAttribute(from); if (a) { geo.setAttribute(to, a); geo.deleteAttribute(from); } };
   ren('uv', 'aFacade');
   ren('uv2', 'aLayer');
+  if (hardwareD3D11(device) && !switchedOff('halves', device)) asHalves(geo.getAttribute('aLayer'));   // (layer up to 43, seed up to 255 on the maps of İstanbul and Türkiye)
   ren('color', 'aTint');   // COLOR_0: normalized RGBA8 tint multiplier
   for (const k of Object.keys(geo.attributes)) if (/^color_\d|^_/.test(k)) geo.deleteAttribute(k);
 }
