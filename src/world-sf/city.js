@@ -267,9 +267,26 @@ export async function createCity(ctx, options = {}) {
     F.optimizes++;
     F.lastRepack = now;
   }
+  // How a tile's numbers lie in memory (the same at every level of a map): noted at the first tile, whichever it is.
+  let kinds = null;
+  const kindsOf = (geo) => Object.entries(geo.attributes).map(([name, a]) => ({ name, type: a.array.constructor, size: a.itemSize, unit: a.normalized, half: !!a.isFloat16BufferAttribute }));
+  const alike = (geo, list) => list.every((k) => { const a = geo.attributes[k.name]; return a && a.array.constructor === k.type && a.itemSize === k.size && a.normalized === k.unit && !!a.isFloat16BufferAttribute === k.half; });
+  /** The far batch's buffers in the page's memory, whole and empty, before there is a far tile (uploadFarPart sends them). */
+  function makeFarBuffers() {
+    const F = farBatch, g = new THREE.BufferGeometry();   // (three makes the arrays with the first geometry: one empty triangle that is never shown)
+    for (const { name, type, size, unit } of kinds) g.setAttribute(name, new THREE.BufferAttribute(new type(3 * size), size, unit));
+    g.setIndex([0, 0, 0]);
+    F.mesh.addGeometry(g);
+    F.liveV = F.liveI = 3;
+    F.kinds = kinds;
+    const made = F.mesh.geometry;
+    for (const { name, half } of kinds) if (half) made.attributes[name].isFloat16BufferAttribute = true;   // (three reads it when the buffer goes up, once)
+    F.up = [...Object.values(made.attributes), made.index];
+  }
   /** A finished far tile into the batch (hidden until its cell shows it); false: it stays a plain mesh. */
   function batchTile(job) {
     const { rec, mesh } = job, F = farBatch, b = F.mesh, geo = mesh.geometry;
+    if (F.kinds && !alike(geo, F.kinds)) { F.fallbacks++; return false; }   // (three would copy its numbers as something else)
     const nv = geo.attributes.position.count, ni = geo.index ? geo.index.count : 0;
     let slot = null;
     try { slot = slotAdd(F, geo, nv, ni); } catch (e) {
@@ -340,6 +357,19 @@ export async function createCity(ctx, options = {}) {
     if (!F.up.length) { F.up = null; buildings.add(F.mesh); }
     return true;
   }
+  /**
+   * Behind the loading screen, while the start waits for the programs (ctx.early), a step an update: the buffers of the far batch and of the first
+   * shadow part, empty. Their size does not depend on what comes (18 to 22 MB, and 5). They went up with their first tile: in the first frames of
+   * the flight, on top of the ground's pictures. What is not done when the flight begins goes on as before. ?cityahead=0: with the first tile.
+   */
+  const ahead = !!ctx.renderer && opt.warmUpload && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('cityahead') === '0');
+  function sendAhead() {
+    if (farBatch && kinds && !farBatch.up && !farBatch.mesh.parent) { makeFarBuffers(); return; }
+    if (farBatch?.up || !opt.shadows || !shadowParts()) return;   // (processJobs sends the far batch's, one an update)
+    const { parts } = shadowBatch;
+    if (!parts.length) parts.push(createShadowPart(SHADOW_V));
+    else if (parts[0].uploaded < 2) uploadShadowPart(parts[0]);
+  }
   /** One of a new part's two big buffers onto the GPU (positions, then indices). */
   function uploadShadowPart(S) {
     const big = S.mesh.geometry;
@@ -348,15 +378,17 @@ export async function createCity(ctx, options = {}) {
   }
   const slotFits = (F, nv, ni) => F.free.some((f) => f.rv >= nv && f.ri >= ni && f.rv <= 1.5 * nv)
     || (F.mesh.unusedVertexCount >= sizeClass(nv) && F.mesh.unusedIndexCount >= sizeClass(ni));
+  const SHADOW_V = 262144;   // vertices of a part
+  /** The shadow batch, or null where there can be none (asked only while shadows are on). */
+  const shadowParts = () => (shadowBatch === undefined ? (shadowBatch = shadowBatchPossible() ? { parts: [], fallbacks: 0, warned: false } : null) : shadowBatch);
   /** Is there a part ready for this casting tile (or no batch to wait for)? false: a new part is on its way up, one buffer
    *  per frame; the tile waits. */
   function shadowRoom(geo) {
-    if (shadowBatch === undefined) shadowBatch = shadowBatchPossible() ? { parts: [], fallbacks: 0, warned: false } : null;   // (shadows are on here)
-    if (!shadowBatch || !geo.index || !geo.attributes.position) return true;
+    if (!shadowParts() || !geo.index || !geo.attributes.position) return true;
     const { parts } = shadowBatch, nv = geo.attributes.position.count, ni = geo.index.count, last = parts[parts.length - 1];
     if (last && last.uploaded < 2) { uploadShadowPart(last); return false; }
     if (parts.some((S) => slotFits(S, nv, ni))) return true;
-    const small = cls === 'phone' || cls === 'tablet', V = 262144;
+    const small = cls === 'phone' || cls === 'tablet', V = SHADOW_V;
     if (parts.length >= (small ? 3 : 12) || sizeClass(nv) > V - 3 || sizeClass(ni) > 2 * V - 3) return true;   // (full, a 6-min SF tour peaked at 1.9 M vertices: the tile casts itself)
     parts.push(createShadowPart(V));
     if (parts[parts.length - 1].uploaded === 2) { buildings.add(parts[parts.length - 1].mesh); return true; }
@@ -610,6 +642,7 @@ export async function createCity(ctx, options = {}) {
 
   function finish(job) {
     const { rec, mesh } = job;
+    if (!kinds && mesh.geometry.index) kinds = kindsOf(mesh.geometry);
     if (farBatch && rec.level >= farBatch.minLevel && batchTile(job)) return;
     mesh.material = rec.level === 0 ? material : materialFar;
     mesh.receiveShadow = true;
@@ -921,6 +954,7 @@ export async function createCity(ctx, options = {}) {
         if (shadowPrewarm) { shadowPrewarm.removeFromParent(); shadowPrewarm.dispose(); shadowPrewarm = null; }   // (geometry only: the material and its programs stay)
       }
       if (flying) { flightT += dt; frameN++; }
+      else if (ahead && ctx.early) sendAhead();
       if (fullAtlas && flightT > atlasAt && (lastQuality || q0)?.id !== 'low') moreAtlas();
       if (!treesStarted && started && (!mobile || flightT >= STAGGER_S)) treesStarted = true;
       clock += dt;
