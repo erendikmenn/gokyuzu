@@ -31,7 +31,7 @@ async function record(id, seed, skill) {
     const air = rt.systems.air; log.crafts.push((air && air.crafts || []).map((c) => [c.type, ...[c.pos.x, c.pos.y, c.pos.z, c.vel.x, c.vel.y, c.vel.z, c.throttle, c.burner].map(n3), c.alive === false ? 0 : 1, c.visible === false ? 0 : 1]));
   };
   const r = await flyNode(id, { seed, skill, log: () => {} });
-  log.end = frame / 60; log.mission = { systems: r.plan.mission.systems, combat: r.plan.mission.combat, fleet: r.plan.mission.fleet, params: r.plan.mission.params, radio: r.plan.mission.radio, sounds: r.plan.mission.sounds };
+  log.end = frame / 60; log.mission = { systems: r.plan.mission.systems, combat: r.plan.mission.combat, fleet: r.plan.mission.fleet, params: r.plan.mission.params, radio: r.plan.mission.radio, sounds: r.plan.mission.sounds, air: r.plan.mission.air && { refuel: r.plan.mission.air.refuel, cast: r.plan.mission.air.cast && r.plan.mission.air.cast.map((c) => ({ id: c.id, wing: c.wing, crew: c.crew })) } };
   fs.mkdirSync('.cache/ses', { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(log));
   console.log(`${id}: ${r.result.ok ? `${r.result.stars} stars` : r.result.reason}, ${log.end.toFixed(0)} s, ${log.rows.length} rows, ${log.calls.length} calls; radio: ${log.calls.filter((c) => c[1] === 'radio').map((c) => `${c[0].toFixed(0)}s ${c[2]}`).join(', ')}`);
 }
