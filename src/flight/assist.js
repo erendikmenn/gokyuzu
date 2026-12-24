@@ -66,7 +66,8 @@ const HOLD = null;
 const TAILWIND = 10 * KT;   // no runway is taken for the mission's sake with more wind than this from behind
 // Far beside the final (m: from there on, wholly from `full` on) the way leads to a point `aim` m before the gate and only then onto the final: `in` and
 // `out` know no more than the way along it, and took turns there every 10 km (18 swings of 60° on the way from İstanbul to Ankara).
-const FAR = { from: 16000, full: 21000, aim: 28000 };
+// (28 km as `aim` was 24 km more than the straight line, with 12 km the course swings more on the way; 16 is as steady as 28)
+const FAR = { from: 16000, full: 21000, aim: 16000 };
 // An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
 // which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
 // of the runway from which it is not yet near enough for the gear and the flaps; final: the last metres of the way in, whose hills are known.

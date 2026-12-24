@@ -164,6 +164,22 @@ for (const id of ['f16', 'a320neo']) {
   f.dispose?.();
 }
 
+// ---- the field asked for lies far to the side: straight to its final, once, without turning out and in again on the way ----
+{
+  const e = end('sf', 'KOAK 30'), world = flat('sf', { getGroundHeight: () => e.elevation }), bad = []; let n = 0, worst = 0;
+  for (const id of ['a320neo', 'f16']) for (const [along, side] of [[8, 25], [20, -60], [10, 150], [-40, -70]]) {
+    const f = createFixedWingModel(SPECS[id], {}), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 }, stages = []; let way = 0;
+    f.reset({ x: e.aimX - (e.dx * along + e.dz * side) * 1000, z: e.aimZ + (e.dx * side - e.dz * along) * 1000, heading: e.course + (side > 0 ? -1.5 : 1.5), altitude: 1500, speed: 230 * KT }, world, { gearDown: false, flapIndex: 0, approach: false });
+    f.setAssist(true); f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']);
+    for (let t = 0; t < 2400 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); way += f.groundSpeed / 60000; const s = f.assist.app?.stage; if (s && s !== stages.at(-1)) stages.push(s); }
+    const more = way - Math.hypot(along, side); n++; worst = Math.max(worst, more);
+    // (from behind the runway it goes out first; more than one 'in' would be a turn back; 28 km as FAR.aim, not 16, was 24 km more)
+    if (f.crashed || !f.onGround || f.assist.app?.name !== 'KOAK 30' || stages.filter((s) => s === 'in').length !== 1 || more > 20) bad.push(`${id} ${along}/${side} km: ${stages.join(' ')}, ${more.toFixed(0)} km more${f.crashed ? `, CRASHED ${f.crashReason}` : ''}`);
+    f.dispose?.();
+  }
+  ok('a field 25 to 150 km to the side: one way in, no turning out and in again', !bad.length, bad.join('; ') || `${n} flights, at most ${worst.toFixed(0)} km more than the straight line`);
+}
+
 // ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
 {
   const ends = runwayEnds(MAPS.sf), o = createObjective({ type: 'land', airports: ['KSFO'], target: 'KSFO 28R' }, { ends, score: {} }), own = { ...o.target }, app = (n) => ({ rw: ends.find((e) => e.name === n) }), at = (n) => { const e = app(n).rw; return o.target.x === (e.aimX ?? e.x) && o.target.z === (e.aimZ ?? e.z); };
