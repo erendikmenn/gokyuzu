@@ -49,7 +49,7 @@ for (const A of AIRCRAFT) {
   const way = right < 0 ? 1 : -1;   // more sideslip is taken away by the right pedal (1) or the left one: that is where the mark has to go
   const see = (where, list) => { for (const [n, d] of list) assert.ok(d * way > 0, `${A.id}, ${where}: with the slip that the ${way > 0 ? 'right' : 'left'} pedal takes away the mark (${n}) goes ${Math.abs(d).toFixed(0)} to the ${d > 0 ? 'right' : 'left'}`); };
   const f = make(), root = document.createElement('div'); document.body.append(root); f.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? f.throttle, brake: 0 }, WORLD); f.pendingThrottle = null;
-  const h = createHUD(root), input = createInput({ addEventListener() {} }); input.setAircraft?.(f); h.setAircraft({ id: A.id, name: A.name, spec }); assert.equal(h.setMode('full'), 'full');   // (the compact displays have no bank pointer)
+  const h = createHUD(root), input = createInput({ addEventListener() {} }); input.setAircraft?.(spec); h.setAircraft({ id: A.id, name: A.name, spec }); assert.equal(h.setMode('full'), 'full');   // (the compact displays have no bank pointer)
   // the rule itself: a slip is there (the other pedal made it), the mark is looked up, the pedal on its side is pressed, and the slip goes
   if (!heli) for (const assist of [false, true]) for (const first of [0.5, -0.5]) for (const bank of [0, 30, -30]) {
     const f = make(), i = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? f.throttle, brake: 0 }; f.pendingThrottle = null; f.setAssist(assist);

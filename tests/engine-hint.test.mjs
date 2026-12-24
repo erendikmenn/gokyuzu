@@ -11,7 +11,7 @@ const rule = RULES.find((r) => r.id === 'failEngine'), world = { runways: { airp
 const wrap = (a) => ((a % 360) + 540) % 360 - 180; let count = 0;
 for (const id of ['a320neo', 'b737']) for (const index of [0, 1]) for (const how of ['by hand', 'assisted', 'autopilot']) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, f = createFixedWingModel(spec, {}), on = {}, input = createInput({ addEventListener: (n, h) => { on[n] = h; } });
-  f.reset({ x: 0, z: 0, heading: 1, altitude: 600, speed: 90 }, world); f.setAssist(how === 'assisted'); input.setAircraft(f); input.setThrottle(how === 'autopilot' ? f.pendingThrottle ?? 0.6 : 0.95); f.pendingThrottle = null;
+  f.reset({ x: 0, z: 0, heading: 1, altitude: 600, speed: 90 }, world); f.setAssist(how === 'assisted'); input.setAircraft(spec); input.setThrottle(how === 'autopilot' ? f.pendingThrottle ?? 0.6 : 0.95); f.pendingThrottle = null;
   const key = (type, code) => on[type]({ code, key: '', repeat: false, target: null, preventDefault() {} });
   const step = () => { input.update(1 / 60); if (how !== 'autopilot') input.state.pitch = Math.max(-1, Math.min(1, (6 - f.pitch) * 0.05)); f.step(1 / 60, input.state, world); };
   for (let i = 0; i < 120; i++) step(); if (how === 'autopilot') f.command('autopilot'); for (let i = 0; i < 60; i++) step();

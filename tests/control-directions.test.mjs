@@ -22,7 +22,7 @@ function sit(spec, where, assist) {
   const heli = spec.category === 'helicopter', f = (heli ? createHelicopterModel : createFixedWingModel)(spec, {}), h = {};
   f.reset(where === 'ground' ? { x: 0, z: 0, heading: 1 } : { x: 0, z: 0, heading: 1, altitude: 2500, speed: where === 'hover' ? 0 : spec.spawnSpeed }, WORLD); f.setAssist(assist);
   pads = [pad]; pad.axes.fill(0);
-  const input = createInput({ addEventListener: (t, fn) => { h[t] = fn; } }); input.setAircraft(f); input.setThrottle(f.pendingThrottle ?? f.throttle ?? 0); f.pendingThrottle = null;
+  const input = createInput({ addEventListener: (t, fn) => { h[t] = fn; } }); input.setAircraft(spec); input.setThrottle(f.pendingThrottle ?? f.throttle ?? 0); f.pendingThrottle = null;
   const run = (s) => { for (let k = 0; k < Math.round(s * 60); k++) { input.update(1 / 60); f.step(1 / 60, input.state, WORLD); } return f; };
   const key = (type) => (code) => h[type]({ code, key: code, repeat: false, target: null, preventDefault() {} });
   const hold = (what) => { if (typeof what === 'string') key('keydown')(what); else pad.axes[what[0]] = what[1]; }, drop = (what) => { if (typeof what === 'string') key('keyup')(what); else pad.axes[what[0]] = 0; };
