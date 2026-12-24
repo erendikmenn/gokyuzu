@@ -1,6 +1,6 @@
 // F-16C Block 50 displays: HUD, left MFD (FCR, RWS B-scope), right MFD (HSD), DED (UFC data entry display), RWR scope.
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, clockUTC } from './core.js';
-import { MapView, drawRunways, traffic, clockSeconds, steerpoints, bearingTo, distTo } from './nav.js';
+import { MapView, drawRunways, traffic, ownContacts, clockSeconds, steerpoints, bearingTo, distTo } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { createHud } from './hud.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -214,8 +214,10 @@ export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
     frame.blit(g);
     const t = clockSeconds();
     const list = [];
-    for (const e of EMITTERS) list.push({ sym: e.sym, x: e.x, z: e.z, air: false, lethal: e.lethal });
-    for (const o of traffic(t)) if (o.kind === 'fighter' || o.kind === 'hostile') list.push({ sym: o.kind === 'hostile' ? '29' : '16', x: o.x, z: o.z, air: true, lethal: o.kind === 'hostile' ? 3 : 1 });
+    const all = traffic(t), real = ownContacts();   // (a mission's aircraft: only a radar that has us shows, and nothing when none has)
+    if (real) { for (const o of all) if (o.sees) { if (o.shown == null) o.shown = t; list.push({ sym: o.sym, x: o.x, z: o.z, air: true, lethal: o.track ? 3 : 1, fresh: t - o.shown < 4 }); } }
+    else for (const e of EMITTERS) list.push({ sym: e.sym, x: e.x, z: e.z, air: false, lethal: e.lethal });
+    if (!real) for (const o of all) if (o.kind === 'fighter' || o.kind === 'hostile') list.push({ sym: o.kind === 'hostile' ? '29' : '16', x: o.x, z: o.z, air: true, lethal: o.kind === 'hostile' ? 3 : 1 });
     let pri = null, best = -1;
     for (const e of list) { e.d = distTo(S.x, S.z, e.x, e.z) / NM; const sc = e.lethal * 10 - e.d; if (sc > best) { best = sc; pri = e; } }
     g.textAlign = 'center';
@@ -230,7 +232,7 @@ export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
       }
       placed.push([x, y]);
       const col = e.lethal >= 3 ? C.red : C.green;
-      text(g, e.sym, x, y + 16, col, 'center', font(48));
+      text(g, e.sym, x, y + 16, col, 'center', font(e.fresh && Math.floor(t * 3) % 2 === 0 && !reducedFlash() ? 66 : 48));   // (a new one grows and shrinks for a few seconds)
       g.strokeStyle = col; g.lineWidth = 3.5;
       if (e.air) poly(g, [x - 24, y - 26, x, y - 44, x + 24, y - 26], false), g.stroke();
       if (e === pri && (reducedFlash() || Math.floor(t * 2) % 2 === 0)) { poly(g, [x, y - 50, x + 44, y, x, y + 50, x - 44, y]); g.stroke(); }

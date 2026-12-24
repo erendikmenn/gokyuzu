@@ -11,6 +11,7 @@ Menderes coast south of İzmir) stays with the tools that made it; tiles of thei
     $P tools/geo/tr/towns/build.py tiles          # all towns -> 1 km records, 4 m collision rasters      (town_tiles)
     $P tools/geo/tr/towns/build.py meshes         # only tiles whose records or tools changed         (town_stage)
     $P tools/geo/tr/towns/build.py install        # into assets/tr/city; own tiles are listed in _cache/towns.json
+    $P tools/geo/tr/towns/add.py <id ...>         # or, without the towns' records: one placed structure into the installed tiles (or a new tile in open country)
     $P tools/geo/tr/towns/trees.py                # trees out of water and houses, parks and avenues planted
     node tools/assets/packs.mjs --maps tr --only treeslow
     $P tools/geo/tr/package.py                    # indexes and phone packs of the map
@@ -30,11 +31,14 @@ Bridges are landmarks of their own: `bridges.py` (axis, ends, ground) and `blend
 | `uses.py` | most storeys of a building without a height that is no home: café, school, museum, a house in a park or a cemetery. **Estimated** |
 | `structures.py` | walls, castles (also those mapped as one plain building), low walls of excavated remains, travertine basins, stadiums, piers, tanks, chimneys, flyovers; theatres laid on the hillside |
 | `kit.py`, `monuments.py` | the shapes, drawn with the façade atlas straight into the city tiles: no extra draw call |
+| `figures.py`, `rock.py` | modelled shapes: the bronze figures of the statues (distance functions), the castle rock of Afyon (a height field) |
 | `facades.py`, `atlas.py` | façades of this map (stone, Ottoman, tower blocks, apartments) added to the shared atlas |
 
 Heights without a tag are estimates: homes by `storeys.py`, the usual storeys of an old quarter or a district where `towns.json` states
 them, halls and public buildings by use. The ones checked by hand say so in their `source`. Towns with
 `low` are excavations and memorials: what has no height there gets two storeys at most.
+Conkbayırı, Kocatepe and Zafertepe came in with `add.py`: run `extract.py conkbayiri kocatepe zafertepe` before the next
+`build.py survey`, or `add.py` again after `build.py install`.
 
 ## Rules that are easy to break
 - A tile is one mesh and one draw. Anything new goes into `kit.py`, not into a model of its own.

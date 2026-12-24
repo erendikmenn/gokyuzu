@@ -55,6 +55,9 @@ check('the crew doors open outward while the helicopter stands', at('door_pilot'
 run(3, { canopy: 1, onGround: false, airspeed: 20 });
 check('they are shut in flight, whatever the cabin doors do', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0));
 
+rig.crewShut = true; run(3, { canopy: 1 });
+check('in a rescue they stay shut on the ground too', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0)); rig.crewShut = false;
+
 // ---- the detailed cockpit shows in the crew's view only, with everything the rig adds to its file (the batched crew and controls)
 const lite = new THREE.Group(); lite.name = 'interior_lite'; const scene2 = new THREE.Group(); scene2.add(lite);
 const rig2 = createRig(scene2), file = new THREE.Group(), inside = new THREE.Group(); inside.name = 'interior'; file.add(inside); file.add(new THREE.Mesh());
@@ -108,6 +111,8 @@ check('the lamp looks ahead in flight and down in the hover', near(fast, 22, 1.5
   const strip = { isOnRunway: (x, z) => Math.abs(x) < 30 && Math.abs(z) < 1500, isWater: (x) => x > 5000, getObstacleHeight: (x) => (x < -4000 ? 20 : -Infinity) };
   const at = (x) => groundKind(strip, x, 0, 0);
   check('dust over open ground only: haze on runway, apron and streets, spray over water', at(0) === 'paved' && at(200) === 'paved' && at(-5000) === 'paved' && at(900) === 'soil' && at(6000) === 'water', [at(0), at(200), at(-5000), at(900), at(6000)]);
+  const white = { ...strip, snowAt: (x, z, h) => h > 1000 };
+  check('snow is blown up where a mission says it lies', groundKind(white, 900, 0, 1500) === 'snow' && groundKind(white, 900, 0, 10) === 'soil');
 }
 check('no wash high up, at speed, or with the rotor standing', washStrength(40, 1, 0.5, 0) === 0 && washStrength(6, 1, 0.5, 30) === 0 && washStrength(6, 0, 0.5, 0) === 0);
 check('the wash grows toward the ground and with the lever', washStrength(6, 1, 0.5, 0) > washStrength(14, 1, 0.5, 0) && washStrength(6, 1, 0.5, 0) > washStrength(6, 1, 0.1, 0) && washStrength(4, 1, 1, 0) <= 1);

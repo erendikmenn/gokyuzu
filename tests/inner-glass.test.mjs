@@ -51,6 +51,22 @@ const setup = (material, setView = () => {}) => {
   check('one program for all aircraft', a.vertexShader === b.vertexShader && a.fragmentShader === b.fragmentShader && a.side === b.side && a.premultipliedAlpha === b.premultipliedAlpha);
   check('the sky map\'s last level', a.uniforms.uLast.value === 8);
 }
+{   // (a vertical climb with the sun under the floor: its mirror image burned on the inner side of the glass)
+  const own = glass(), other = glass({ name: 'f22_canopy_rt' }), object = new THREE.Group(), pane = new THREE.Mesh(new THREE.BufferGeometry(), own), sunDir = new THREE.Vector3(0.8, 0.6, 0);
+  object.add(pane);
+  const rig = { object, setView() {}, canopyInside: [other] }, compiled = (m) => { const sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
+  own.onBeforeCompile = (sh) => { sh.own = true; }; own.customProgramCacheKey = () => 'own';
+  installInnerGlass(rig, () => false, () => ({ ...light, sunDir }));
+  const sh = compiled(own), sun = sh.uniforms.uSunIn, at = (up, view = 'cockpit') => { object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up).normalize()); object.updateMatrixWorld(true); rig.setView(view); return sun.value; };
+  check('the full material keeps its own change and its key', sh.own && own.customProgramCacheKey() === 'own/sun-in');
+  check('each sun of three\'s is weighed', (sh.fragmentShader.match(/directLight\.color \*= uSunIn;/g) || []).length === 2);
+  check('and the sun in the sky map', (sh.fragmentShader.match(/#include <lights_fragment_maps>\s+#if[^\n]+\s+radiance = mix\( min\([^;]+uSunIn \);/g) || []).length === 1);
+  check('so is the glass a rig puts on for the cockpit', compiled(other).uniforms.uSunIn === sun);
+  check('level: all of the sun', at([0, 1, 0]) === 1); check('banked, the sun above the wing: all of it', at([1, 0.2, 0]) === 1);
+  check('the sun under the floor: none', at([-1, 0.1, 0]) === 0); check('upside down: none', at([0, -1, 0]) === 0);
+  const sill = at([-0.6, 0.8, 0]); check('at the sills it fades', sill > 0 && sill < 1, sill);
+  check('from outside the glass shines as before', at([0, -1, 0], 'chase') === 1);
+}
 check('low and medium have it, high and ultra do not', QUALITY.low.plainGlass && QUALITY.medium.plainGlass && !QUALITY.high.plainGlass && !QUALITY.ultra.plainGlass);
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('inner-glass: ok');

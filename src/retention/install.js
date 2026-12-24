@@ -110,7 +110,7 @@ export function suggestInstall({ via = 'mission', inline = null, mount = null } 
   const close = () => { clearTimeout(hideT); box.classList.remove('on'); setTimeout(() => box.remove(), inline ? 0 : 300); };
   if (p === 'android') {
     el('b', null, t, 'Ana ekrana ekle');
-    el('small', null, t, 'Gökyüzü tek dokunuşla, tam ekran açılsın.');
+    el('small', null, t, 'İrtifa tek dokunuşla, tam ekran açılsın.');
     btn('Ekle', 'go', () => {
       const d = deferred;
       deferred = null;
@@ -132,9 +132,9 @@ export function suggestInstall({ via = 'mission', inline = null, mount = null } 
     el('em', null, sm, 'Paylaş');
     sm.append(' menüsünden ');
     el('em', null, sm, 'Ana Ekrana Ekle');
-    sm.append('’yi seç: Gökyüzü tek dokunuşla açılır.');
+    sm.append('’yi seç: İrtifa tek dokunuşla açılır.');
     // (iOS: the home-screen app starts with empty storage)
-    el('small', 'gkr-inst-note', t, 'Not: ana ekrandaki Gökyüzü sıfırdan başlar; serin ve ayarların Safari’de kalır.');
+    el('small', 'gkr-inst-note', t, 'Not: ana ekrandaki İrtifa sıfırdan başlar; serin ve ayarların Safari’de kalır.');
     btn('Tamam', '', () => { trackEvent('inst', { st: 'later' }); close(); });
   }
   if (inline) inline.appendChild(box);
