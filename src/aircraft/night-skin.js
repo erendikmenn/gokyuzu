@@ -66,8 +66,9 @@ function coat(m, key, uniforms, head = '', text = '') {
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
 const paintOf = (look) => ({ value: new THREE.Vector3(look.paint, look.grey, look.metal) }), still = (edge) => ({ value: new THREE.Vector3(1, 0, edge) });
-/** The air's light alone: for an aircraft without a rig of its own (parked, in company, a tanker). The material is the caller's own. */
-export function nightCoat(m, look) { const l = { ...LOOK, ...look }; if (m.isMeshStandardMaterial) coat(m, 'night-air', { uNightPaint: paintOf(l), uNightView: still(l.edge) }); return m; }
+/** The air's light alone: for an aircraft without a rig of its own (parked, in company, a tanker). The material is the caller's own.
+ *  own: { key, uniforms, head, text }: a term of the caller's behind the air's, and the name of the program that makes. */
+export function nightCoat(m, look, own) { const l = { ...LOOK, ...look }; if (m.isMeshStandardMaterial) coat(m, own?.key ?? 'night-air', { uNightPaint: paintOf(l), uNightView: still(l.edge), ...own?.uniforms }, own?.head, own?.text); return m; }
 
 /** Two white lamps, one on each side ({ at, aim } on the right, m in the rig's frame: x right, y up, z aft); `floor`, `front`: below and ahead of
  *  these the beam is nothing. Each side is lit by its own: the fin stands between. */
