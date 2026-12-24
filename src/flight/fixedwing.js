@@ -177,6 +177,8 @@ export class FixedWingModel {
     for (const w of others) w.share = noseShare / others.length;
     this._zMain = zm;
     const yG = Math.min(...list.map((c) => c.y));   // static ground plane in body coordinates
+    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height (F-16 0.59, A320 1.03)
+    this._tipG = mains.length && others.length ? Math.abs(mains[0].r0.x) * (-zn) / (zm - zn) / Math.max(0.1, -yG) : 9;
     this._yGround = yG;
     this.gearHeight = -yG;
     // structure points (body coordinates) that must never touch the ground
@@ -234,7 +236,7 @@ export class FixedWingModel {
     this.velocity.set(0, 0, 0); this._omega.set(0, 0, 0); this._acc = 0;
     this.crashed = false; this.crashReason = ''; this.stalled = false; this.tailStrike = false;
     this._airTime = 0; this._noContactTime = 0; this._groundTime = 0; this._fastRoll = false; this._takeoffArmed = true;
-    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0;
+    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0; this._onWheels = 1;
     this._tailWas = false; this._hitTimer = 0; this._warnTimer = 0; this._runwayTimer = 0; this._onRunway = true;
     this._leverRef = null; this._leverTarget = 0; this._leverLatched = false; this._lastBrakeIn = 0; this._abLatched = false;
     this._floor = ''; this._floorLever0 = 0; this._floorLeverMax = 0; this.athrMode = ''; this.crashCause = '';
@@ -378,7 +380,7 @@ export class FixedWingModel {
     let alpha = 3 * DEG, T = 0;
     _euler.set(alpha + gamma, -heading, -bank, 'YXZ');
     this._quat.setFromEuler(_euler);
-    this._contact = false; this._wheelWas = false; this.wow = false;
+    this._contact = false; this._wheelWas = false; this.wow = false; this._onWheels = 0;
     for (let it = 0; it < 8; it++) {
       this._airData(world);
       const n = Math.cos(gamma) / Math.cos(bank);
@@ -1094,6 +1096,20 @@ export class FixedWingModel {
     return false;
   }
 
+  /**
+   * Share of the player's pedal (0..1) that the nose wheel and the rudder follow with the wheels on the ground at V (m/s): it fades as the sideways g of
+   * the turn it makes comes near the one that rolls the aircraft onto its wing tip, sooner while the wings still carry it after the touchdown. A 0.3 s tap
+   * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
+   * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
+   */
+  _pedalShare(pedal, V) {
+    if ((this.assist && this.assist.on) || (this.apOut.active && this.apOut.pedal != null)) return 1;
+    const kt = V / KT, tip = this._tipG * clamp(this._onWheels, 0.3, 1), side = Math.sign(pedal), psi = this.ad.psi, v = this.velocity;
+    const slip = Math.max(0, (v.x * Math.cos(psi) + v.z * Math.sin(psi)) * side), g = Math.max(0, V * this.ad.r * side - 2 * slip) / G0;   // slip: m/s it goes to the pedal's side of its nose
+    const top = tip * (0.6 - 0.15 * smoothstep(25, 60, kt));
+    return 1 + (clamp((top - g) / (0.21 * tip), 0, 1) - 1) * smoothstep(15, 25, kt);
+  }
+
   // ------------------------------------------------------------------------------------------ ground contact
   _ground(h, inp, world) {
     const spec = this.spec, G = spec.gear, sys = this.sys, ad = this.ad;
@@ -1103,6 +1119,8 @@ export class FixedWingModel {
     this._aglCG = pos.y - gCG - this.gearHeight;
     this._stuck = false;
     const near = pos.y - gCG < this._reach + 8 || this._contact;
+    let carried = 0; for (const w of this._wheels) carried += w.load;      // share of the weight on the wheels, over about 1/8 s
+    this._onWheels += (carried / (m * G0) - this._onWheels) * Math.min(1, h * 8);
     let anyContact = false, wheelContact = false, wheelsDown = 0, mainLoad = 0, capLong = 0, capLat = 0;
     _omegaW.copy(omega).applyQuaternion(quat);
     _Ffric.set(0, 0, 0); _Tfric.set(0, 0, 0);
@@ -1118,7 +1136,7 @@ export class FixedWingModel {
       const tiller = (G.steerMax ?? 70) * DEG / (1 + (gs / 6) ** 2);
       const air = this._wx ? this._wx.air : null;
       const steerMax = Math.max(tiller, (G.steerPedal ?? 7) * DEG);
-      const pedalIn = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1);
+      const pedal = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1), pedalIn = pedal * this._pedalShare(pedal, gs);
       const fx = this.fx, legs = fx.gearPath;
       const locked = sys.gear > 0.98;
       const steer = (legs ? this._noseLegDown() : locked) && fx.steer ? pedalIn * steerMax : 0;
