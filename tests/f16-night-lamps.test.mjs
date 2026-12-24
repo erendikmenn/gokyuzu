@@ -40,8 +40,11 @@ test('at night the skin has the lamps, and they go out with the lights', gone, (
   const { rig } = model(); rig.nightLamps({}); const on = lit(rig.object);
   assert.deepEqual(on.map((m) => m.name).sort(), ['skin', 'skin_plain']);
   const sh = compiled(on[0]), burns = () => sh.uniforms.uLamp.value;
-  assert.match(sh.vertexShader, /vLampAt = /); assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* uLamp/); assert.doesNotMatch(sh.fragmentShader, /#define LAMPS_FIN_ONLY/);
-  assert.equal(sh.uniforms.uLampRig.value, rig.object.matrixWorld);
+  assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* uLamp/); assert.doesNotMatch(sh.fragmentShader, /#define LAMPS_FIN_ONLY/);
+  // the place of a pixel: from the camera's space into the aircraft's, far from the map's origin and turned
+  const o = rig.object, cam = new THREE.PerspectiveCamera(), at = new THREE.Vector3(...LAMPS.flood); o.position.set(-312000, 4100, 287000); o.rotation.set(.3, 2, -.7); o.updateMatrixWorld(true);
+  cam.position.copy(o.position).add(new THREE.Vector3(9, 3, -14)); cam.lookAt(o.position); cam.updateMatrixWorld(true); on[0].onBeforeRender(null, null, cam);
+  const seen = at.clone().applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse); assert.ok(seen.applyMatrix4(sh.uniforms.uLampView.value).distanceTo(at) < 1e-6);
   assert.equal(compiled(on[1]).uniforms.uLamp, sh.uniforms.uLamp);      // (one switch for the whole aircraft)
   rig.update(.1, flying(true)); assert.equal(burns(), 1);
   rig.darkNav(true); rig.update(.1, flying(true)); assert.equal(burns(), 0, 'the pilot flashes the lights');

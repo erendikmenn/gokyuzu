@@ -16,19 +16,11 @@ const AXIS = new THREE.Vector3(...LAMPS.aim).sub(new THREE.Vector3(...LAMPS.floo
 const POWER = { flood: 3.0, nav: 0.035 };
 
 /** Beyond this (m) a position light does nothing: its light runs out there, so that the rest of the airframe costs no sum. */
-const REACH = 2.2, W2 = (REACH * REACH).toFixed(4);
+const REACH = 1.3, W2 = (REACH * REACH).toFixed(4);
 
-const VERTEX = `
-  { vec4 lampAt = vec4( transformed, 1.0 );
-#ifdef USE_INSTANCING
-    lampAt = instanceMatrix * lampAt;
-#endif
-    // (the difference of the two places first: both are far from the map's origin)
-    vLampAt = ( mat3( modelMatrix ) * lampAt.xyz + ( modelMatrix[ 3 ].xyz - uLampRig[ 3 ].xyz ) ) * mat3( uLampRig ); }
-`;
 const FRAGMENT = `
   if ( uLamp > 0.0 ) {
-    vec3 lampP = vec3( abs( vLampAt.x ), vLampAt.yz );                    // (each side is lit by its own lamps: the airframe stands between)
+    vec3 lampAt = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz, lampP = vec3( abs( lampAt.x ), lampAt.yz );      // (each side is lit by its own lamps: the airframe stands between)
     bool lampUp = lampP.y > ${LAMPS.flood[1].toFixed(2)} && lampP.z > 2.0;                    // (in front of and below the floodlights their beam is nothing)
 #ifndef LAMPS_FIN_ONLY
     vec3 lampA = ${v3(LAMPS.inlet)} - lampP, lampT = ${v3(LAMPS.tip)} - lampP; vec2 lampD = vec2( dot( lampA, lampA ), dot( lampT, lampT ) );
@@ -36,8 +28,8 @@ const FRAGMENT = `
 #else
     if ( lampUp ) {
 #endif
-      float lampSide = vLampAt.x < 0.0 ? - 1.0 : 1.0;
-      vec3 lampN = transformDirectionByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * mat3( uLampRig ), lampE = vec3( 0.0 ); lampN.x *= lampSide;
+      float lampSide = lampAt.x < 0.0 ? - 1.0 : 1.0;
+      vec3 lampN = mat3( uLampView ) * nonPerturbedNormal, lampE = vec3( 0.0 ); lampN.x *= lampSide;
       if ( lampUp ) {
         vec3 lampL = ${v3(LAMPS.flood)} - lampP; float lampR = dot( lampL, lampL ); lampL *= inversesqrt( lampR );
         float lampB = max( - dot( lampL, ${v3(AXIS)} ), 0.0 ); lampB *= lampB; lampB *= lampB * lampB;
@@ -61,17 +53,18 @@ const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standar
  * @returns {(on: boolean) => void} the lamps burn or not, every frame
  */
 export function nightLamps(object, { finOnly = false } = {}) {
-  const lamp = { value: 0 }, rig = { value: object.matrixWorld }, done = new Map();      // (the matrix itself: at the draw it is this frame's)
+  const lamp = { value: 0 }, view = { value: new THREE.Matrix4() }, done = new Map();
+  // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
+  const look = (renderer, scene, camera) => { view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld); };
   object.traverse((o) => {
     const m = o.isMesh && !Array.isArray(o.material) ? o.material : null; if (!m || !m.isMeshStandardMaterial || !/^skin(_plain|_lod)?$/.test(m.name)) return;
     if (!done.has(m)) {
       const own = m.name === 'skin_lod' ? twin(m) : m;      // (the parked ones share the far model's)
       own.onBeforeCompile = (sh) => {
-        sh.uniforms.uLamp = lamp; sh.uniforms.uLampRig = rig;
-        sh.vertexShader = 'uniform mat4 uLampRig;\nvarying vec3 vLampAt;\n' + put(sh.vertexShader, '#include <project_vertex>', VERTEX);
-        sh.fragmentShader = `${finOnly ? '#define LAMPS_FIN_ONLY\n' : ''}uniform float uLamp;\nuniform mat4 uLampRig;\nvarying vec3 vLampAt;\n` + put(sh.fragmentShader, '#include <emissivemap_fragment>', FRAGMENT);
+        sh.uniforms.uLamp = lamp; sh.uniforms.uLampView = view;
+        sh.fragmentShader = `${finOnly ? '#define LAMPS_FIN_ONLY\n' : ''}uniform float uLamp;\nuniform mat4 uLampView;\n` + put(sh.fragmentShader, '#include <emissivemap_fragment>', FRAGMENT);
       };
-      own.customProgramCacheKey = () => `f16-lamps${finOnly ? '-fin' : ''}`; own.needsUpdate = true; done.set(m, own);
+      own.customProgramCacheKey = () => `f16-lamps${finOnly ? '-fin' : ''}`; own.onBeforeRender = look; own.needsUpdate = true; done.set(m, own);
     }
     o.material = done.get(m);
   });
