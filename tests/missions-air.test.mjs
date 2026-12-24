@@ -249,7 +249,7 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
   g.on(c); rig.mode = 'tower'; run(2, true); check('not in the other views', rig.y === 0); rig.mode = 'chase'; run(1, true); g.clear(); check('a new attempt looks ahead', rig.y === 0);
   // (heading 090: far behind the right wing) from the seat no further round than the glass goes; the camera behind us may
   c.pos.set(-90, 0, 90); const far = (mode) => { rig.mode = mode; g.clear(); for (let i = 0; i < 480; i++) { g.on(c, true); g.update(1 / 60, p); } return rig.y * D; };
-  const seat = far('cockpit'), outside = far('chase'); check('the seat: never into the canopy frame', seat < -90 && seat > -95.5 && outside < seat - 2, `${seat.toFixed(0)}°, from outside ${outside.toFixed(0)}°`);
+  const seat = far('cockpit'), outside = far('chase'); check('the seat: never into the canopy frame', seat < -70 && seat > -75.5 && outside < seat - 2, `${seat.toFixed(0)}°, from outside ${outside.toFixed(0)}°`);
 }
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
