@@ -229,7 +229,7 @@ const FLIGHTS = [
     },
   },
   {
-    id: 'tr-zafer-yolu', title: 'Kocatepe\'den Zafertepe\'ye', aircraft: 'f4', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
+    id: 'tr-zafer-yolu', title: 'Kocatepe\'den Zafertepe\'ye', aircraft: 'f4', livery: '50yil', minutes: 5, level: 2, teaches: 'Araziyi izleyerek alçak uçuş', on: ['0826', '0830'],
     brief: '26 Ağustos 1922\'de başlayan Büyük Taarruz\'un yolunu havadan izle, {dist} km: Kocatepe, Tınaztepe, Çiğiltepe ve ovanın sonunda Zafertepe.',
     goal: 'Tepelerin üstündeki halkalardan geç, Zafertepe\'yi kanat sallayarak selamla.',
     params: { kt: 350 },
