@@ -12,7 +12,7 @@
     performance.now = () => (fast ? clock : real());
     window.requestAnimationFrame = (cb) => raf((ts) => { if (!fast) return cb(ts); if (ts !== last) { last = ts; clock += cfg.dt * 1000; } cb(clock); });
   }
-  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], words: [], strip: {}, over: {}, clash: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
+  const F = window.__fly = { samples: [], events: [], frames: [], says: [], made: [], words: [], landings: [], apps: [], strip: {}, over: {}, clash: {}, cpu: { mission: 0, n: 0, max: 0 }, tagged: new Set() };
   const G = () => window.__game;
 
   // what the mission puts into the scene, told from the caller's file
@@ -21,9 +21,9 @@
     const add = s.add; s.add = function (...o) { if (/\/missions\//.test(new Error().stack)) for (const x of o) F.tagged.add(x); return add.apply(this, o); };
   }, 5);
 
-  F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [], beside = false } = {}) => {
+  F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [], beside = false, approach = null } = {}) => {
     const P = window.__pilot, g = G(), spec = g.def.spec; if (cfg.dt && !fast) { clock = real(); fast = true; }
-    F.stop?.(); F.samples.length = F.events.length = F.frames.length = F.words.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
+    F.ends = ends; F.stop?.(); F.samples.length = F.events.length = F.frames.length = F.words.length = F.landings.length = F.apps.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
     const head = F.head = P.createPilot({ skill: skill === 'idle' ? 'good' : skill, seed, spec, category: spec.category }); P.addSystems(head); head.st.beside = beside;
     const hand = F.hand = skill === 'idle' ? { kind: 'none', move() {}, letGo() {} } : P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
     let look = null, w = null, tick = 0, looks = 0, word = null;
@@ -35,6 +35,8 @@
       if (!on) return; requestAnimationFrame(step);
       const g = G(), rt = g?.mission, f = g?.view || g?.flight; if (!rt || !f) return;
       if (rt.__fly !== F) { rt.__fly = F; const u = rt.update; rt.update = function (...a) { const t = real(); try { return u.apply(this, a); } finally { const ms = real() - t; if (rt.phase === 'run') { F.cpu.mission += ms; F.cpu.n++; F.cpu.max = Math.max(F.cpu.max, ms); } } };
+        // each landing as the game's own card tells it, with the runway, and what the mission's step asked for
+        for (const o of rt.objectives) { const l = o.onLanding, d = o.def; o.onLanding = function (card, td) { F.landings.push({ t: rt.debug().t, step: rt.objectives.indexOf(o), runway: card?.runway || null, on: !!card?.onRunway, points: card?.points, stars: card?.stars, label: card?.label, asked: d.type === 'land' ? d.runways || d.airports || 'any' : d.type, x: td && Math.round(td.x), z: td && Math.round(td.z) }); return l.call(this, card, td); }; }
         const fl = rt.ui?.flash; if (fl) rt.ui.flash = (text, kind) => { if (text) F.says.push([rt.debug().t, text]); return fl.call(rt.ui, text, kind); }; }
       look ||= P.createLook({ world: g.world, ends, spec, lever: () => g.input.state.throttle });
       const now = performance.now(), dt = at == null ? 1 / 60 : Math.min(0.1, (now - at) / 1000); at = now;
@@ -44,7 +46,13 @@
       const said = rt.objective ? `${rt.objective.label ?? ''} · ${rt.objective.progress ?? ''}`.replace(/[\d.,:]+/g, '0') : null; if (said !== word) { if (word != null) tell(said); word = said; }
       if (rt.phase === 'run' && !g.paused && !document.querySelector('.gkq-back.on')) {
         if (t0 == null) { t0 = now; F.t0real = real(); }
-        w = look(f, rt, dt); const want = head.step(w, dt); hand.move(want); hadHands = true;
+        w = look(f, rt, dt); const want = head.step(w, dt), app = (g.flight?.assist || f.assist)?.app;
+        const to = app ? `${app.rw?.name || app.name || '?'} ${app.stage}` : ''; if (to !== F.app) { F.app = to; if (F.apps.length < 60) F.apps.push([d.t, to, app && Math.round(app.dist || 0)]); }
+        // "İnişe geç" was pressed: the sticks are let go, as the game says one may, down to the end of the landing roll
+        const flown = F.apps.some((a) => a[1]), near = approach != null && !flown && !(now - F.nearAt > 25000) && !w.onGround && rt.objective?.def.type === 'land' && (!approach || toAsked(rt.objective, f) < approach * 1000);
+        if (approach != null && (app || w.onGround && flown)) { if (hadHands) hand.letGo(); hadHands = false; }
+        else if (near) { F.nearAt ??= now; hand.move({ ...want, pitch: 0, roll: 0, yaw: 0, brake: 0, press: w.ap && now - (F.apOff ?? -9e9) > 3000 ? (F.apOff = now, ['autopilot']) : [] }); hadHands = true; }      // (the button stays away while the autopilot is on: off with it, and nothing else till it is clicked; no button for 25 s: there is none here, he lands by himself)
+        else { hand.move(want); hadHands = true; }
         const pf = window.__perf?.frames; if (pf) { const q = pf[pf.length - 1]; if (q && q.i !== tick) { tick = q.i; F.frames.push([d.t, +q.cpu.toFixed(1), +q.dt.toFixed(1), q.linkCount || 0, Math.round((q.upBytes || 0) / 1024), q.draws || 0]); if (q.linkCount && F.made.length < 40) F.made.push([d.t, ...whose(g, q.linkCount)]); } }
         const s = F.samples, l = s[s.length - 1];
         if (d.t - (F.stripAt ?? -9) >= 1) { F.stripAt = d.t; strip(); if (++looks % 3 === 1) { over(d.t); clash(d.t); } }
@@ -55,9 +63,15 @@
   };
 
   const text = (e) => (e ? e.innerText.replace(/\s*\n\s*/g, ' · ').trim() : null);
+  /** How far to the nearest end of the runways the landing step asks for. */
+  const toAsked = (o, f) => {
+    const d = o?.def; if (!f || d?.type !== 'land') return null;
+    const e = (F.ends || []).filter((e) => (d.runways ? d.runways.includes(e.name) : d.airports ? d.airports.includes(e.airport || e.name.split(' ')[0]) : true)).map((e) => Math.hypot((e.aimX ?? e.x) - f.position.x, (e.aimZ ?? e.z) - f.position.z));
+    return e.length ? Math.round(Math.min(...e)) : null;
+  };
   F.now = () => {
     const g = G(), rt = g?.mission, f = g?.view, c = document.querySelector('.gkq-back.on .gkq-card'), d = rt?.debug();
-    return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, limit: rt?.mission?.limit ?? null, toField: f && rt?.objective?.def.type === 'land' && rt.objective.target ? Math.round(Math.hypot(rt.objective.target.x - f.position.x, rt.objective.target.z - f.position.z)) : null, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute,
+    return { ready: !!g?.readyAt, ...d, paused: !!g?.paused, n: rt?.objectives.length, limit: rt?.mission?.limit ?? null, toField: f && rt?.objective?.def.type === 'land' && rt.objective.target ? Math.round(Math.hypot(rt.objective.target.x - f.position.x, rt.objective.target.z - f.position.z)) : null, result: rt?.result && { ok: rt.result.ok, reason: rt.result.reason, score: rt.result.score, stars: rt.result.stars, time: rt.result.time, rows: rt.result.rows }, card: text(c), tribute: !!rt?.mission.tribute, said: `${rt?.objective?.label ?? ''} · ${rt?.objective?.progress ?? ''} | ${document.querySelector('.gkh-toast.show')?.textContent || ''}`, app: (g?.flight?.assist || f?.assist)?.app ? 1 : 0, toAsked: toAsked(rt?.objective, f), to: (() => { const o = rt?.objective, p = o && (o.target || (o.def.x != null ? o.def : null)); return p && f ? Math.round(Math.hypot(p.x - f.position.x, p.z - f.position.z)) : toAsked(o, f); })(),
       at: f && [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], kt: f && Math.round(f.ias / 0.514444), crashed: !!f?.crashed, reason: f?.crashReason || '', notes: [...(F.head?.notes || [])], missing: [...(F.hand?.missing || [])], q: g?.quality?.name || g?.quality?.id };
   };
 
@@ -120,7 +134,7 @@
   F.report = () => {
     const q = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : null, c = F.frames.map((f) => f[1]).sort((a, b) => a - b), d = F.frames.map((f) => f[2]).sort((a, b) => a - b);
     const g = G(), mem = performance.memory;
-    return { livery: g.liveryName ?? null, events: F.events, says: F.says, words: F.words, strip: F.strip, over: F.over, clash: F.clash, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
+    return { livery: g.liveryName ?? null, events: F.events, says: F.says, words: F.words, landings: F.landings, apps: F.apps, strip: F.strip, over: F.over, clash: F.clash, samples: F.samples, frames: { n: c.length, cpu: { med: q(c, 0.5), p95: q(c, 0.95), p99: q(c, 0.99), max: q(c, 1) }, wall: { med: q(d, 0.5), p95: q(d, 0.95), p99: q(d, 0.99), max: q(d, 1) }, over50: c.filter((v) => v > 50).length, over100: c.filter((v) => v > 100).length,
       worst: F.frames.slice().sort((a, b) => b[1] - a[1]).slice(0, 8), links: F.frames.reduce((s, f) => s + f[3], 0), linkAt: F.frames.filter((f) => f[3]).slice(0, 12).map((f) => [f[0], f[3]]), made: F.made },
     mission: { cpu: F.cpu.n ? +(F.cpu.mission / F.cpu.n).toFixed(3) : 0, max: +F.cpu.max.toFixed(1) }, programs: g.renderer?.info?.programs?.length, geometries: g.renderer?.info?.memory?.geometries, textures: g.renderer?.info?.memory?.textures, heap: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, realSec: F.t0real ? +((real() - F.t0real) / 1000).toFixed(1) : null };
   };

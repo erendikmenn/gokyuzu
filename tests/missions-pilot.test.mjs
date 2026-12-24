@@ -101,17 +101,21 @@ else {
 // hands off: the page's pilot looks on, and no key, stick or button is touched (page.js as the browser gets it, with a small game around it)
 {
   const { pilotScript } = await import('../tools/missions/fly.mjs'), { runInNewContext } = await import('node:vm');
-  const flown = (skill) => {
-    let touched = 0, frames = [], t = 0; const none = () => null, target = { dispatchEvent: () => { touched++; } };
-    const view = { position: { x: 0, y: 900, z: 0 }, velocity: { x: 0, y: 0, z: -120 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, ias: 120, throttle: 0.5 };
-    const rt = { phase: 'run', objective: { def: { type: 'climb', alt: 3000 } }, update() {}, ui: {}, debug: () => ({ t }) }; rt.objectives = [rt.objective];
+  const flown = (skill, { def = { type: 'climb', alt: 3000 }, app = null, approach = null } = {}) => {
+    let heard = null, touched = 0, frames = [], t = 0; const none = () => null, target = { dispatchEvent: () => { touched++; } };
+    const view = { position: { x: 0, y: 900, z: 0 }, velocity: { x: 0, y: 0, z: -120 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, ias: 120, throttle: 0.5, assist: { on: true, app } };
+    const rt = { phase: 'run', objective: { def, onLanding: (card) => { heard = card.runway; } }, update() {}, ui: {}, debug: () => ({ t }) }; rt.objectives = [rt.objective];
     const page = { ...target, console, innerWidth: 1280, innerHeight: 720, performance: { now: () => t * 1000 }, requestAnimationFrame: (f) => frames.push(f), setInterval: none, clearInterval: none, addEventListener: none, navigator: {}, NodeFilter: { SHOW_TEXT: 4 }, document: { querySelector: none, querySelectorAll: () => [], body: { children: [] }, createRange: none, createTreeWalker: () => ({ nextNode: none }) },
       KeyboardEvent: class { constructor(type, o) { Object.assign(this, { type }, o); } }, __game: { def: { spec: { category: 'fighter' } }, input: { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0.5 } }, view, mission: rt, world: { ground: () => 0, getGroundHeight: () => 0 } } };
-    page.window = page; runInNewContext(pilotScript({ dt: 0 }), page); page.__fly.start({ skill, hands: 'keys', seed: 1, ends: [] });
+    page.window = page; runInNewContext(pilotScript({ dt: 0 }), page); page.__fly.start({ skill, hands: 'keys', seed: 1, ends: [], approach });
     for (let i = 0; i < 240; i++) { t += 1 / 60; for (const f of frames.splice(0)) f(t * 1000); }
-    return { touched, samples: page.__fly.samples.length };
+    rt.objective.onLanding({ runway: 'LTAC 03L', onRunway: true, stars: 3 }, { x: 1, z: 2 });
+    return { touched, heard, samples: page.__fly.samples.length, apps: page.__fly.apps.map((x) => x[1]).join(), landed: page.__fly.landings.map((x) => `${x.runway} asked ${x.asked}`).join() };
   };
   let a, b, why = ''; try { a = flown('clumsy'); b = flown('idle'); } catch (e) { why = e.stack.split('\n').slice(0, 3).join(' '); }
+  const land = { type: 'land', airports: ['LTAC'] }, app = { rw: { name: 'LTAC 03L' }, stage: 'in', dist: 9000 }; let c, d;
+  try { c = flown('clumsy', { def: land, app, approach: 0 }); d = flown('clumsy', { def: land, app }); } catch (e) { why = e.stack.split('\n').slice(0, 3).join(' '); }
+  check('"İnişe geç" flies: with --approach the sticks are let go; the runway the card names is noted, and what was asked', c?.touched === 0 && d.touched > 0 && c.apps === 'LTAC 03L in' && c.landed === 'LTAC 03L asked LTAC' && c.heard === 'LTAC 03L', why || JSON.stringify({ c, d }));
   check('hands off: the flight is watched and nothing is touched', a?.touched > 0 && b.touched === 0 && b.samples > 5, why || `with hands ${a.touched} keys, hands off ${b.touched}, ${b.samples} samples`);
 }
 

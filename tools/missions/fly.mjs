@@ -6,6 +6,8 @@
 //     --map tr|ist|sf  --skill good|clumsy|idle (idle: "Başla" and then hands off)  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
 //     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock; else 900, or a minute more than the mission's own; idle: that, or 420)  --no-cost  --headed
 //     --beside                                     comes down right beside the one on the ground first, under the blades: is he told, and does it go on after that
+//     --approach 0|<km>                            in the landing step the autopilot is switched off and "İnişe geç" clicked (at once, or that near the runway), then the sticks are let go: which runway does it land on
+//     --seen '<said>=<name>;…'                     a picture when the game says that (a regular expression; '<said>@2=<name>': only in the step 2, counted from 0; '<90@2=<name>': 90 m from its mark)
 //     --view cockpit                               into the cockpit after "Başla", with the player's key or button
 //     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
 // How long a text is on the screen, and what it covers meanwhile, only --rate 1 tells: messages go away by the real clock.
@@ -20,7 +22,7 @@ import { runwayEnds } from '../../src/flight/fixedwing-autopilot.js';
 import { lulls } from './table.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const av = process.argv.slice(2), VAL = new Set(['base', 'out', 'map', 'skill', 'hands', 'seed', 'day', 'quality', 'rate', 'device', 'net', 'query', 'limit', 'do', 'width', 'height', 'pr', 'view']);
+const av = process.argv.slice(2), VAL = new Set(['base', 'out', 'map', 'skill', 'hands', 'seed', 'day', 'quality', 'rate', 'device', 'net', 'query', 'limit', 'do', 'width', 'height', 'pr', 'view', 'approach', 'seen', 'tag']);
 const O = { base: 'http://localhost:5206/', out: 'missions-out', map: 'tr', quality: 'high', rate: '2', seed: '1', width: '1280', height: '720' }, ids = [];
 for (let i = 0; i < av.length; i++) { const k = av[i].replace(/^--/, ''); if (!av[i].startsWith('--')) ids.push(av[i]); else if (VAL.has(k)) O[k] = av[++i]; else O[k] = true; }
 
@@ -107,14 +109,19 @@ export async function flyMission(id, o) {
     R.loadSec = L.loadSec; let s = await L.now(); R.brief = s.card; R.shots.push(await L.shot(`${name}-0-brief`));
     R.card0 = await page.evaluate(cardFit);
     if (o.device === 'phone') { if (!await turn(L, true)) R.turn = 'turned on its side, the telephone still asks to be turned'; R.shots.push(await L.shot(`${name}-0-turned`)); R.card0 = await page.evaluate(cardFit); }
-    await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr'), beside: !!o.beside });
+    await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr'), beside: !!o.beside, approach: o.approach == null ? null : +o.approach });
     await page.waitForFunction(() => window.__fly.now().phase !== 'brief', null, { timeout: 20000 });
     if (o.view === 'cockpit') R.view = await cockpit(L, !!DEVICES[o.device]);
     await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
-    let cur = 0, mid = false, costs = 0, n = s.n || 1; const field = new Set();
+    let cur = 0, mid = false, costs = 0, n = s.n || 1; const field = new Set(), seen = String(o.seen || '').split(';').filter(Boolean).map((x) => { const [, re, at, as] = x.match(/^(.*?)(?:@(\d+))?=(.*)$/); return { re: /^<\d+$/.test(re) ? null : new RegExp(re), m: +re.slice(1), at: at == null ? null : +at, as }; });
     const limit = +o.limit || (skill === 'idle' ? (s.limit ? s.limit + 60 : 420) : Math.max(900, (s.limit || 0) + 60));      // (hands off in a mission without a limit: it may stand on the runway for ever)
     s = await untilCard(L, { limit, real: Math.max(1500, limit), each: async (s) => {
       if (s.phase !== 'run') return;
+      for (const q of seen) if (!q.done && (q.at == null || q.at === s.cur) && (q.re ? q.re.test(s.said || '') : s.to != null && s.to < q.m)) { q.done = true; R.shots.push(await L.shot(`${name}-${q.as}`)); }
+      if (o.approach != null && !R.pressed && s.objective?.type === 'land' && !s.app && (!+o.approach || s.toAsked < o.approach * 1000)) {
+        const b = page.locator('.gka-btn.on', { hasText: 'İNİŞE GEÇ' }).first();
+        if (await b.isVisible().catch(() => false)) { await b.click({ timeout: 3000 }).then(() => { R.pressed = { t: s.t, at: s.at, km: s.toAsked && Math.round(s.toAsked / 1000) }; }, () => {}); await sleep(400); R.shots.push(await L.shot(`${name}-2-approach`)); }
+      }
       if (s.cur !== cur) { cur = s.cur; R.shots.push(await L.shot(`${name}-2-obj${cur}`)); if (!o['no-cost']) R.cost.push(await page.evaluate(() => window.__fly.cost())); }
       if (o.device === 'phone' && !R.turned && s.t > 12) {      // upright once in the middle of the flight: it stops, and goes on when turned back
         await turn(L, false); await sleep(500); const a = await L.now(); await sleep(1200); const b = await L.now(); const back = await turn(L, true); R.turned = { stood: b.t - a.t < 0.05, back };
