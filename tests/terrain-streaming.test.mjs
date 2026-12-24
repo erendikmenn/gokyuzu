@@ -177,6 +177,7 @@ async function flight(seed, { search = '', phone = false, minutes = 4, tiles = 5
       assert.equal(o.length, 1, say(`${o.length} tiles at ${Math.round(px)} / ${Math.round(pz)}, ${Math.round(b)} m ahead (${o.map((d) => id(d.n.L, d.n.i, d.n.j))})`));
     }
     // detail: what the rule asks for is there after a while without trouble
+    for (const n of late.keys()) if (!at.has(n)) late.delete(n);   // (it was fine enough, or far away: the wait begins anew when it is coarse again)
     const K = 900 / (2 * Math.tan(Math.PI / 6));
     for (const { n } of D) {
       const { lo, hi } = heights(n), dx = Math.max(n.x0 - x, 0, x - n.x0 - n.size), dz = Math.max(n.z0 - z, 0, z - n.z0 - n.size), dy = Math.max(lo - cam.position.y, 0, cam.position.y - hi), dist = Math.max(1, Math.hypot(dx, dy, dz));
