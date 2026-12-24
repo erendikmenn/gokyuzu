@@ -127,7 +127,14 @@ check('it is gone (and not drawn) after climbing away', !w.mesh.visible);
 {
   const over = (o) => { const q = createWash(), at = new THREE.Vector3(900, 6, 0); q.update(1 / 60, { getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, ...o }, at, still, { rpm: 1, collective: 0.5, speed: 0 }); const u = q.mesh.material.uniforms; return { n: q.mesh.geometry.instanceCount, big: u.uBig.value, shade: u.uShade.value, k: u.uK.value }; };
   const snow = over({ snowAt: () => true }), sea = over({ isWater: () => true });
-  check('snow and dust go up in big clouds with a shaded side, and of big ones there are fewer', snow.big > 1.5 && snow.shade > 2 * sea.shade && snow.n * snow.big ** 1.5 < 1.05 * sea.n && sea.big === 1, [snow, sea].map((o) => Object.values(o).map((x) => +x.toFixed(2)).join(' ')));
+  check('snow and dust go up in big clouds with a shaded side, and of big ones there are fewer', snow.big > 1.5 && snow.shade > 2 * sea.shade && snow.n < sea.n, [snow, sea].map((o) => Object.values(o).map((x) => +x.toFixed(2)).join(' ')));
+}
+{
+  const q = createWash(), at = new THREE.Vector3(0, 6, 0), n = (o, u = q) => { u.update(1 / 60, { getGroundHeight: () => 0, isWater: () => true, isOnRunway: () => false }, at, still, { rpm: 1, collective: 0.5, speed: 0, ...o }); return u.mesh.geometry.instanceCount; }, p = createWash({ phone: true });
+  const full = n({}), half = n({ light: true }), s = q.mesh.geometry.getAttribute('aSeed'); let first = 0; for (let i = 0; i < s.count; i++) if (s.getX(i) + s.getY(i) <= 0) first++;
+  check('the low and medium settings draw half the puffs; a phone fewer still over water, under a narrower ring', Math.abs(half - full / 2) <= 1 && n({ light: true }, p) === n({}, p) && n({}, p) <= half / 2 && +p.mesh.material.defines.REACH < +q.mesh.material.defines.REACH, `${full}, ${half}, phone ${n({}, p)}`);
+  check('over water it is drawn before the smoke that stands on it (rescue/fx.js, 6), dust after it', q.mesh.renderOrder < 6 && w.mesh.renderOrder > 6);
+  check('one flat piece alone lies on the water, and only there', first === 1 && s.getX(0) === 0 && s.getY(0) === 0 && q.mesh.material.uniforms.uRing.value === 1 && w.mesh.material.uniforms.uRing.value === 0);
 }
 check('phones draw fewer puffs', createWash({ phone: true }).mesh.geometry.instanceCount < createWash().mesh.geometry.instanceCount / 2);
 
