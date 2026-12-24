@@ -101,7 +101,9 @@ assert.ok(!await yes(holiday, fly) && await yes(holiday, land), 'a holiday\'s fl
 assert.ok(await yes(M, fly, { trouble: (m) => { m.fuel = 0; } }), 'no fuel, no thrust');
 assert.ok(await yes(M, fly, { trouble: (m) => { m.fuel = m.spec.mass.fuelCapacity * 0.08; } }) && !await yes(M, fly, { trouble: (m) => { m.fuel = m.spec.mass.fuelCapacity * 0.2; } }), 'the last tenth of the fuel');
 assert.ok(await yes(M, fly, { id: 'b737', trouble: (m) => m.failures.inject('engine', { index: 0 }) }) && !await yes(M, fly, { id: 'b737' }), 'one engine of two');
-// a helicopter comes down anywhere: as it was
+// a helicopter comes down anywhere: as it was, but for the steps that are all in the air
+const aloft = { status: 'active', aloft: true };
+assert.ok(!await yes(M, aloft, { id: 'uh60' }) && await yes(M, aloft, { id: 'uh60', trouble: (m) => { m.fuel = 20; } }), 'over the fire and at the hoist not, unless in trouble');
 assert.ok(await yes(M, fly, { id: 'uh60' }) && await yes(M, null, { id: 'uh60' }) && !await yes(tribute, null, { id: 'uh60' }), 'a helicopter\'s missions are as before');
 // nor does the line say so ("İnmek istediğinde: İNİŞE GEÇ", after 45 s in the air)
 const free = await offered(null, null, { secs: 50 }), air = await offered(M, fly, { secs: 50 });
@@ -117,6 +119,8 @@ assert.match(free.line, /İNİŞE GEÇ/); assert.doesNotMatch(air.line, /İNİŞ
       seen[def.id] = b.objectives.map((o) => !!createObjective(o, { sys: {}, say() {}, score: {}, ends: [], bridges: cat.BRIDGES }, own).lands);
       b.objectives.forEach((o, i) => { if (seen[def.id][i] !== (GROUND.has(o.type) || (o.type === 'air-home' && !!o.land))) wrong.push(`${def.id} ${i}: ${o.type}`); }); } }
   assert.deepEqual(wrong, []); assert.deepEqual(seen['tr-nemrut'], [false], 'Nemrut has no landing'); assert.deepEqual(seen['tr-kapadokya'], [false, true], 'Kapadokya: the rings, then the landing');
+  const R = (await import('../src/missions/systems/rescue/objectives.js')).objectives, air = Object.entries(R).filter(([, C]) => 'aloft' in C.prototype).map(([k]) => k).sort().join();
+  assert.equal(air, 'drop,fill,find,hoist', 'the rescue steps that are all in the air');
   assert.ok(seen['tr-kim'].at(-1) || !(await loadMissionCatalog('tr', read('data/tr/runways.json'))).buildMission('tr-kim').objectives.at(-1).land, 'home from an alarm');
 }
 console.log('PASS "İNİŞE GEÇ" only where there is something to land for, or trouble');

@@ -14,6 +14,7 @@ const pct = (v) => `%${Math.round(v * 100)}`;
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim } : water through the snorkel, in a low hover */
 class Fill extends Objective {
+  get aloft() { return true; }   // (nobody is told to land here: src/ui/assist-hud.js)
   constructor(def, env) { super({ ty: 5, open: true, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
   zero() { this.t = 0; this.shown = -1; this.high = 0; }
   start() { super.start(); this.zero(); this.progress = `0 / ${litres(TANK.litres)} L`; }
@@ -43,6 +44,7 @@ class Fill extends Objective {
 
 /** def: { last?: true } : the tank's water on the flames. The crew opens the doors at the best moment; the pilot may do it himself. */
 class Drop extends Objective {
+  get aloft() { return true; }
   constructor(def, env) { super(def, env); this.target = { x: 0, y: 0, z: 0 }; this.zero(); }
   zero() { this.hit = -1; this.byHand = false; }
   start() { super.start(); this.zero(); const R = this.env.sys && this.env.sys.rescue; if (R && R.run) this.look(R); }
@@ -66,6 +68,7 @@ class Drop extends Objective {
 
 /** def: { x, y, z, r, man: { x, z }, spot, found } : somebody within r of the last known place; seen from `spot` m when he is ahead */
 class Find extends Objective {
+  get aloft() { return true; }
   constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 20, z: def.z }; this.zero(); }
   zero() { this.seen = 0; this.t = 0; this.near = 0; }
   start() { super.start(); this.zero(); }
@@ -88,6 +91,7 @@ class Find extends Objective {
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist */
 class Hoist extends Objective {
+  get aloft() { return true; }
   constructor(def, env) {
     super({ ty: 4, open: true, ...def, type: 'hover' }, env);
     this.target = { x: def.x, y: def.y + 4, z: def.z };
