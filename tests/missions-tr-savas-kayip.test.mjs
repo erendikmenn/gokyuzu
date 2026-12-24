@@ -26,7 +26,7 @@ function stage(id, change = null) {
   const view = { get position() { return c.pos; }, get velocity() { return c.vel; }, get quaternion() { return c.quat; }, get heading() { return c.hdg; }, get pitch() { return 0; }, get roll() { return 0; }, get gForce() { return 1; }, get mach() { return 0.6; }, get airspeed() { return c.kt * KT; }, onGround: false };
   const env = { ends: [], bridges: {}, score: m.score, sys: {} }, q = { fuel: 2500 };
   env.sys.air = createAir({ groundAt: () => 0, flight: () => view, playerType: 'f16' });
-  const sight = { box() {}, warn(text) { if (text && warns.at(-1) !== text) warns.push(text); }, clear() {} };
+  const sight = { box() {}, lane() {}, warn(text) { if (text && warns.at(-1) !== text) warns.push(text); }, clear() {} };
   const sys = env.sys.combat = createCombat({ mission: m, env, say: (t) => says.push(t), sight, fuel: () => q.fuel });
   put(c, A.x, 5000, A.z, 0); env.sys.air.clear(); env.sys.air.step(1e-6); sys.reset({});
   const o = createObjective(m.objectives.find((x) => x.type !== 'altitude'), env, TYPES); o.start(); sys.radio.heard = (ev) => heard.push(ev);
@@ -45,6 +45,7 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
   T.run(1, () => { T.apart(); put(T.unit('r1').craft, K.x + 4000, 5000, K.z, 90); }); check('four kilometres from the point: a warning, not the end', !T.lost() && T.said(/hassas noktaya yaklaşıyor/) === 1, `${T.lost()} ${T.says}`);
   T.run(1, () => { T.apart(); put(T.unit('r1').craft, K.x + 500, 5000, K.z, 90); }); check('an opponent at the point ends it', T.lost() === 'Rakip hassas noktaya ulaştı', T.lost());
   const F = stage(DOG).run(3); F.q.fuel = 0; F.run(1); check('no fuel ends it', F.lost() === 'Yakıtın bitti', F.lost());
+  const W = stage(DOG).run(3); for (const k of ['r1', 'r2']) { const u = W.unit(k); u.will = 0; u.stage = 'waver'; u.spent = true; } W.q.fuel = 0; W.run(3); check('but not when they have all given up', !W.lost(), W.lost());
   const L = stage(DOG), lim = L.m.limit; L.run(lim - 1); check('two minutes before the end he is told', L.said(/^Son iki dakika/) === 1 && !L.lost(), `${L.lost()} ${L.says}`);
   L.run(3); check('they are still there when the time is up: lost', L.lost() === 'Süre doldu: rakipler hâlâ sahada' && Math.abs(L.t - lim) < 1, `${L.lost()} ${L.t}`);
   const S = stage(DOG).run(lim - 5); for (const k of ['r1', 'r2']) { const u = S.unit(k); u.will = 0; u.stage = 'waver'; u.spent = true; }
@@ -79,7 +80,7 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
   const t0 = T.t; shot(T, T.me, r); check('two seconds and a bit behind him with everything right: the player\'s point', T.sys.beaten === 1 && T.sys.own === 1 && T.says.includes('Sayı senin: 1–0') && T.t - t0 > 2 && T.t - t0 < 3, `${T.t - t0} ${T.says}`);
   free(r); shot(T, r, T.me); check('and the red one\'s, just so', T.says.includes('Sayı kırmızının: 1–1'), `${T.says}`);
   shot(T, r, T.me); check('two are not the end', !T.lost() && T.sys.hits === 2); shot(T, r, T.me); check('red has three: lost', T.lost() === 'Kırmızı kuvvet önce 3 sayı aldı', T.lost());
-  const M = stage(TWO).run(1), kol = M.unit('kol'), k1 = M.unit('k1'); shot(M, kol, k1); check('his wingman\'s point is called his wingman\'s', M.says.includes('Sayı kol arkadaşının: 1–0') && M.sys.own === 0, `${M.says}`);
+  const M = stage(TWO).run(1), kol = M.unit('kol'), k1 = M.unit('k1'); shot(M, kol, k1); check('his leader\'s point is called his leader\'s', M.says.includes('Sayı liderin: 1–0') && M.sys.own === 0, `${M.says}`);
   const Z = stage(TWO).run(30), z0 = Z.t; shot(Z, Z.unit('kol'), Z.unit('k1')); check('one who keeps away from the fight waits longer for it', Z.t - z0 > 6, `${Z.t - z0}`);
   const C = ONE, clock = stage(C).m.combat.clock, D = stage(C).run(clock + 2); check('even at the end: extra time', !D.lost() && D.said(/^Berabere: sonraki sayı kazanır/) === 1, `${D.lost()} ${D.says}`);
   D.run(60); check('for more than a minute', !D.lost()); D.run(45); check('then it is a draw, which is not enough', D.lost() === 'Süre bitti: berabere', D.lost());
@@ -88,7 +89,7 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
 }
 { // the lesson, the low fliers, the unmanned aircraft
   const T = stage(LESSON).run(1), r = T.U[1], on = () => { T.apart(); behind(r.craft, T.c); r.free = r.pause = 0; }; T.run(7.5, on); const early = T.said(/hakkın kaldı/); T.run(1.5, on); check('eight seconds in the lock cost one of three', !early && T.said(/^Yakalandın: 2 hakkın kaldı/) === 1, `${early} ${T.says}`);
-  T.run(120, on); check('the third time ends the lesson', T.lost() === 'Öğretmenin kilidi kırılmadı', T.lost());
+  T.run(120, on); check('the third time ends the lesson', T.lost() === 'Liderin kilidi kırılmadı', T.lost());
   const H = stage(LOW).run(1); H.unit('h1').craft.brain = { done: true, rest: 0 }; H.run(0.3); check('one of them over the town: lost', H.lost() === 'Hedef şehre ulaştı', H.lost());
   const U = stage(UAV), u = U.U[1]; U.run(5, () => { put(u.craft, U.A.x, 2500, U.A.z, 0, 105); put(U.c, U.A.x + 1500, 2500, U.A.z, 0); }); const far = () => { put(u.craft, U.A.x, 2500, U.A.z, 0, 105); put(U.c, U.A.x + 12000, 2500, U.A.z, 0); };
   U.run(10, far); const u1 = U.lost(); U.run(10, far); check('out of sight for a quarter of a minute: gone', !u1 && U.lost() === 'İHA gözden kayboldu', `${u1} ${U.lost()}`);

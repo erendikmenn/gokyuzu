@@ -77,7 +77,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
     look(p, foe) {
       const c = foe ? foe.craft : null, far = c ? c.pos.distanceTo(p.pos) : 1e9;
       if (!took && t > 1.2) { took = true; if (p.onGround) radio('takeoff', { who: 'kule' }); else if (ward) radio('f4-start', { who: 'f4' }); }
-      if (!joined && up && lead && lead.craft.pos.distanceTo(p.pos) < 2500 && t > 3) { joined = true; radio('join', { who: 'lider' }); }
+      if (!joined && up && lead && lead.craft.pos.distanceTo(p.pos) < 2500 && t > 3) { joined = true; if (far > 5000) radio('join', { who: 'lider' }); }
       if (contactT < 0 && c && far < 60000 && p.pos.y > 900 && t > 1.5) {
         contactT = t; radio('contact', { who: 'bhm', brg: Math.round(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z)), km: Math.round(far / 1000), ft: Math.round(c.pos.y / FT / 1000) * 1000, clock: clockOf(p, c), n: foes.filter(inside).length });
       }
@@ -86,7 +86,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       const f = fuel();
       if (f != null) {
         if (!bingo && f < BINGO) { bingo = true; radio('bingo', { who: 'iki' }) || say('Bingo: yakıt azaldı, art yakıcıyı kapat', 'warn'); }
-        if (f <= 1 && !sys.clear) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
+        if (f <= 1 && !sys.clear && foes.some((u) => inside(u) && !u.spent)) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
       }
       if (sys.clear) return;
       if (ward) {      // the aircraft they came for: what its pilot says, and the end of its route

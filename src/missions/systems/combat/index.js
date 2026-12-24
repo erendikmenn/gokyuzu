@@ -109,7 +109,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         }
       }
       if (sys.first) sys.foes = sys.first;
-      if (teacher) step(0);
+      if (teacher) { step(0); teacher.unit.pause = teacher.unit.free = AGAIN; teacher.unit.away = null; }      // (first he says what it is about)
       setContacts(contacts);
       if (sight) sight.clear();
     },
@@ -131,6 +131,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         edge(dt, p);
         if ((tick -= dt) <= 0) { tick = 0.1; scan(p); }
       }
+      if (sight) sight.lane(phase === 'run');
       if (!sight || !me) return;            // (a frame is drawn behind the loading screen before the first reset)
       const q = phase === 'run' && boxed ? boxed : null;
       sight.box(camera, q ? q.craft.pos : null, !q ? 0 : press ? 1 - q.will / 100 : C.shots ? me.shot / enc.rule.aim : q === me.quarry ? me.holds / NEED : 0, !!q && (C.shots ? me.shot > 0 && q === me.quarry : (me.on[q.index] || 0) > 0 && enc.inCone(me, q)));
@@ -195,10 +196,10 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       if (who.side === 'tr') {
         sys.hits++;
         if (who.player) { apart(by, who.craft); me.free = APART; }
-        say(who.player ? `Sayı kırmızının: ${sys.beaten}–${sys.hits}` : `Kol arkadaşın yakalandı: ${sys.beaten}–${sys.hits}`, 'warn');
+        say(who.player ? `Sayı kırmızının: ${sys.beaten}–${sys.hits}` : `Lider yakalandı: ${sys.beaten}–${sys.hits}`, 'warn');
         referee('kirmizi');
         if (sys.hits >= sys.first) sys.lost = { text: `Kırmızı kuvvet önce ${sys.first} sayı aldı`, code: 'score' };
-      } else { sys.beaten++; referee('mavi'); play('lock-won'); say(`${by.player ? 'Sayı senin' : 'Sayı kol arkadaşının'}: ${sys.beaten}–${sys.hits}`, 'go'); }
+      } else { sys.beaten++; referee('mavi'); play('lock-won'); say(`${by.player ? 'Sayı senin' : 'Sayı liderin'}: ${sys.beaten}–${sys.hits}`, 'go'); }
       return;
     }
     if (who.low) {
@@ -206,13 +207,13 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       (sys.beaten < sys.foes ? next(env.sys.air.player) : radio('targets-done')) || say(sys.beaten < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
     }
     if (who.player) {
-      if (who.out) { sys.lost = { text: teacher ? 'Öğretmenin kilidi kırılmadı' : 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }
+      if (who.out) { sys.lost = { text: teacher ? 'Liderin kilidi kırılmadı' : 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }
       if (!teacher) apart(by, who.craft);
       say(`Yakalandın: ${who.lives} hakkın kaldı`, 'warn');
     } else if (who.ward) {
       if (who.out) sys.lost = { text: 'Keşif uçağı iki kez kilitlendi', code: 'ward' }; else say('Keşif uçağı kilitlendi: rakibi uzaklaştır', 'warn');
-    } else if (who.side === 'tr') say('Kol arkadaşın ayrıldı', 'warn');
-    else { sys.beaten++; play('lock-won'); say(by && by.player ? 'Kilit tamam: rakip ayrılıyor' : 'Kol arkadaşın kilitledi: rakip ayrılıyor', 'go'); }
+    } else if (who.side === 'tr') say('Lider ayrıldı', 'warn');
+    else { sys.beaten++; play('lock-won'); say(by && by.player ? 'Kilit tamam: rakip ayrılıyor' : 'Lider kilitledi: rakip ayrılıyor', 'go'); }
   }
   function left(u) { if (press && u.ward) return; if (repel) { seenOut = enc.t + TURN; sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say(C.shots ? `Kırmızı sahadan çıktı: sayı sizin, ${sys.beaten}–${sys.hits}` : 'Rakip görev sahasından çıktı', 'go'); referee('mavi'); } }
 

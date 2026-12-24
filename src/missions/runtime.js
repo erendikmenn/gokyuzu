@@ -412,7 +412,7 @@ export function createMissionRuntime(plan, ctx) {
       }
       if ((uiT -= dt) <= 0 || phase !== 'run') {
         uiT = 0.1;
-        ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f, turn: env.sys.border?.turn || 0 });
+        ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || (phase === 'run' ? null : objectives.at(-1)), phase, flight: f, turn: env.sys.border?.turn || 0 });
       }
       const at = objectives[cur], tg = at && at.status === 'active' ? at.target : null;
       const seen = tg && (at.def.type === 'rock' || (mission.tribute && at.def.type === 'pass')) && Math.hypot(tg.x - s.x, tg.z - s.z) < 1500;   // (the monument itself is in sight now: no mark over it; the strip keeps the way and the distance)
