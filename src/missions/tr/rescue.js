@@ -49,10 +49,10 @@ export const MISSIONS = [
     dailyNote: (p) => `Deniz meltemi ${p.windKt} kt`,
   },
   {
-    id: 'tr-ege-arama', title: 'Ege\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
-    brief: 'Dalaman açıklarında bir tekne battı; can salında bir kişi bekliyor. Son bilinen yere uç, turuncu dumanı ara. Salın üstünde asılı kal: kurtarıcı vinçle inecek.',
-    goal: 'Kazazedeyi bul, vinçle al, Dalaman\'a götür.',
-    params: { brg: 205, off: 420, windKt: 8, windFromDeg: 300 },
+    id: 'tr-ege-arama', title: 'Akdeniz\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
+    brief: 'Dalaman açıklarında küçük bir tekne su aldı; balıkçı can salına geçti, iyi durumda. Son bilinen yere uç, turuncu dumanı ara. Burnunu rüzgâra ver, salın üstünde asılı kal: kurtarıcı vinçle inecek.',
+    goal: 'Balıkçıyı bul, vinçle al, Dalaman\'a götür.',
+    params: { brg: 250, off: 620, windKt: 8, windFromDeg: 300 },
     build: (p) => {
       const datum = { x: -7500, z: 483000 }, man = from(datum, p.brg, p.off);
       return {
@@ -61,12 +61,12 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7000, help: true, scene: { kind: 'sea', ...man, y: 0 } },
         objectives: [
-          { type: 'find', ...datum, y: 0, r: 1000, man, spot: 750, label: 'Turuncu dumanı bul', found: 'Buldun! Salın üstüne gel' },
+          { type: 'find', ...datum, y: 0, r: 1000, man, spot: 480, label: 'Turuncu dumanı bul', found: 'Buldun! Salın üstüne gel' },
           { type: 'hoist', ...man, y: 0, r: 14, hmin: 8, hmax: 20, aim: 13, maxKt: 5, engage: 70, work: 7, goodT: 52, label: 'Salın üstünde dur', inMsg: 'İçeride! Dalaman\'a dön' },
           { type: 'deliver', ...APRON.dalaman, r: 35, label: 'Dalaman apronuna in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 350, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 375, perSec: 3, landing: 4 },
         stars: [1000, 2250, 2560],
       };
     },
@@ -74,7 +74,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt, sal sürüklendi`,
   },
   {
-    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'İnce havada askı, güç payı',
+    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Seyrek havada askı, güç payı',
     brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal; sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
@@ -99,7 +99,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Zirve rüzgârı ${p.windKt} kt`,
   },
   {
-    id: 'tr-kar-koyu', title: 'Kar altındaki köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı dar alana iniş',
+    id: 'tr-kar-koyu', title: 'Yolu kapanan köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı alana iniş',
     brief: 'Gece boyu yağan kar köy yolunu kapattı; köyde acil bir hasta var. Köyün yanındaki açıklığa in: pervane karı havalandırır, son metrelerde yavaş ol. Yerde kal, sedyeyi bekle. Ambulans Van\'da apronda.',
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
@@ -112,7 +112,7 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7100, help: true, veil: 0.42, scene: { kind: 'village', ...pad } },
         objectives: [
-          { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
+          { type: 'board', ...pad, r: 35, dist: 24, load: 5, people: 2, engage: 50, aim: 9, comeText: 'Sedye geliyor', landText: 'Köye iniş', label: 'Köyün yanına in', inMsg: 'Hasta içeride! Van\'a yetiştir' },
           { type: 'deliver', ...APRON.van, r: 35, label: 'Ambulansın yanına in' },
         ],
         limit: 660,
@@ -124,10 +124,10 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt`,
   },
   {
-    id: 'tr-kaza-kirim', title: 'Kaza kırım pilotunu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
-    brief: 'Anadolu Kartalı eğitiminde bir pilot uçağından atladı; paraşütü açıldı, iyi durumda. Konya ovasında turuncu duman yaktı. Yanına in, koşup binecek. Sonra Konya\'ya dön.',
+    id: 'tr-pilot-kurtarma', title: 'Atlayan pilotu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
+    brief: 'Eğitim uçuşunda bir pilot uçağından atladı; paraşütü açıldı, telsizle konuşuyor. Bozkırda turuncu duman yaktı. Yanına in ve yerde kal: iki kurtarıcı onu sedyeyle getirecek. Sonra Konya\'ya dön.',
     goal: 'Pilotu bul, al, Konya\'ya götür.',
-    params: { brg: 60, off: 350, windKt: 9, windFromDeg: 340 },
+    params: { brg: 105, off: 580, windKt: 9, windFromDeg: 340 },
     build: (p) => {
       const datum = { x: 326800, z: 320400 }, man = from(datum, p.brg, p.off), pad = from(man, p.windFromDeg + 90, 26), hdg = 60;
       return {
@@ -136,12 +136,12 @@ export const MISSIONS = [
         systems: ['rescue', 'sound'],
         rescue: { base: 7000, help: true, scene: { kind: 'plain', ...man, y: 1003.2 } },
         objectives: [
-          { type: 'find', ...datum, y: 1003.2, r: 1000, man, spot: 800, label: 'Turuncu dumanı bul', found: 'Buldun! Pilotun yanına in' },
-          { type: 'board', ...pad, y: 1003.2, r: 40, dist: 26, speed: 3.2, load: 3, engage: 50, aim: 9, comeText: 'Pilot koşuyor', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
+          { type: 'find', ...datum, y: 1003.2, r: 1000, man, spot: 480, label: 'Turuncu dumanı bul', found: 'Buldun! Pilotun yanına in' },
+          { type: 'board', ...pad, y: 1003.2, r: 40, man, dist: 26, fetch: { speed: 2, work: 5 }, speed: 1.5, load: 4, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
           { type: 'deliver', ...APRON.konya, r: 35, label: 'Konya apronuna in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 360, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 390, perSec: 3, landing: 4 },
         stars: [1000, 2300, 2680],
       };
     },

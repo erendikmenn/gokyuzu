@@ -1,13 +1,13 @@
 // The people and things of missions 28-31: who waits where, how the winchman goes down and comes up with somebody, how a
-// stretcher or a running pilot reaches the cabin door. The objectives (objectives.js, winch.js) say how far each of it is.
+// stretcher reaches the cabin door. The objectives (objectives.js, winch.js) say how far each of it is.
 import * as THREE from 'three';
 import { createPuffs } from './fx.js';
 import { createPerson } from './people.js';
 import * as P from './props.js';
-import { HOIST, WALK, RUN } from './winch.js';
+import { HOIST, WALK } from './winch.js';
+import { DOOR, STAND, createWay, wayTo, along } from './way.js';
 import { rng, clamp } from '../../util.js';
 
-const DOOR = { x: 1.35, z: -0.1, floor: -0.93 };     // the right cabin door from the centre of gravity: outside its sill; the cabin floor
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
@@ -31,7 +31,7 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
-  let man = null, raft = null, chute = null, smoke = null, stretcher = null, folk = [], medics = [], crowd = null, chimneys = null;
+  let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, quick: light ? 0 : 0.3, s0: 1.2, s1: light ? 13 : 11, near: 4, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
@@ -45,13 +45,17 @@ export function createPeopleView(o, mats) {
     man = person('pilot'); group.add(man.at);
     chute = stand(put(mesh(P.chuteGeometry(), mats.cloth), -14, 0, 7, 0.4));
     const f = stand(put(mesh(P.flareGeometry()), -4, 0, -3)); smoke = orange(f.position, 0.2, 44);
+    bearers('winchman'); empty = mesh(P.stretcherGeometry(false)); empty.name = 'stretcher_empty'; crowd.add(empty);
   } else if (S.kind === 'village') {
-    stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; crowd = new THREE.Group(); group.add(crowd); crowd.add(stretcher);
-    medics = [person('medic'), person('medic')]; folk = [person('villager'), person('villager2'), person('villager3')];
-    for (const p of [...medics, ...folk]) crowd.add(p.at);
+    bearers('medic'); folk = [person('villager'), person('villager2'), person('villager3')]; for (const p of folk) crowd.add(p.at);
     chimneys = village();
   }
   if (smoke) group.add(smoke.mesh);
+  /** Two with a stretcher. */
+  function bearers(who) {
+    crowd = new THREE.Group(); group.add(crowd); stretcher = mesh(P.stretcherGeometry()); stretcher.name = 'stretcher'; crowd.add(stretcher);
+    medics = [person(who), person(who)]; for (const p of medics) { p.at.name = 'rescue_bearer'; crowd.add(p.at); }
+  }
 
   // ---- the ambulance beside the pad they fly to
   const goal = o.mission.objectives.find((q) => q.type === 'deliver'), amb = new THREE.Group(), van = mesh(P.ambulanceGeometry()), blue = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 0.3), new THREE.MeshBasicMaterial({ color: 0x3f7dff, toneMapped: false }));
@@ -99,14 +103,12 @@ export function createPeopleView(o, mats) {
   const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qy = new THREE.Quaternion();
   const hk = { x: 0, z: 0, vx: 0, vz: 0, far: 0, on: false };                   // the hook's swing, in the world
   const team = { x: 0, z: 0, a: 0, home: { x: 0, z: 0 } };               // the group on the ground that comes aboard, from the site
-  const path = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
-  let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, wp = 0, from0 = 0;
+  const way = createWay(), step4 = { x: 0, z: 0, a: 0 };
+  let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, from0 = 0;
   const home = S.kind === 'village' ? (() => { const a = 2.2; return { x: Math.cos(a) * 41, z: Math.sin(a) * 41 }; })() : S.kind === 'plain' ? { x: 0, z: 0 } : { x: 0, z: 0 };
   const ground = (x, z) => env.groundAt(site.x + x, site.z + z) - site.y;
   /** A thing hanging or standing on the aircraft, given in the world and drawn in the aircraft's axes (no lag, no jitter). */
   const onCraft = (obj, x, y, z, yaw) => { v.set(x - p0.x, y - p0.y, z - p0.z).applyQuaternion(qi); obj.position.copy(v); obj.quaternion.copy(qi).multiply(qy.setFromAxisAngle(up, yaw)); };
-  /** Metres along the way start → beside the door → door. */
-  const along = (k, out) => { let d = k * wp; for (let i = 0; i < 2; i++) { const a = path[i], b = path[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (d <= L || i === 1) { const q = L > 0 ? Math.min(1, d / L) : 1; out.x = a.x + (b.x - a.x) * q; out.z = a.z + (b.z - a.z) * q; out.a = face(b.x - a.x, b.z - a.z); return; } d -= L; } };
 
   function doors(cur, s) {
     const f = o.flight(), vis = (f && f.visual) || {}, open = (vis.canopy || 0) > 0.5, near = cur && (cur.winch || cur.come) && Math.hypot(cur.def.x - s.x, cur.def.z - s.z) < 500 && s.gs < 40;
@@ -145,47 +147,54 @@ export function createPeopleView(o, mats) {
     if (st === 'up') { onCraft(man.at, hx - Math.sin(yaw) * 0.42, gy - 0.02, hz - Math.cos(yaw) * 0.42, yaw + Math.PI); man.pose('sling', t); if (man.at.parent !== craft) craft.add(man.at); }
   }
 
-  /** Those who come on foot. */
+  /** Those who come on foot. In the village they wait with him and come; on the plain two of the crew go out for him and bring him. */
   function board(dt, s, cur, wash) {
-    const b = cur && cur.come, st = b ? b.state : 'wait', hx = s.x - site.x, hz = s.z - site.z;
-    const door = v.set(DOOR.x + 0.4, 0, DOOR.z).applyQuaternion(q0), dx = hx + door.x, dz = hz + door.z, side = w.set(DOOR.x + 8.5, 0, DOOR.z - 4).applyQuaternion(q0), bx = hx + side.x, bz = hz + side.z;
-    const run = S.kind === 'plain', v0 = run ? RUN : WALK * 1.4;
-    if (st === 'wait' && dt > 0 && b) {
-      // while he comes in they keep clear of the disc; once he is low they go to where one boards from: ahead of the right side
-      let gx = team.home.x, gz = team.home.z; const low = s.agl < 26 && s.gs < 14 && Math.hypot(hx - team.home.x, hz - team.home.z) < 95;
-      if (low) { const q = w.set(15, 0, -14).applyQuaternion(q0); gx = hx + q.x; gz = hz + q.z; }
-      const ex = team.x - hx, ez = team.z - hz, e = Math.hypot(ex, ez); if (e < 17) { gx = hx + ex / Math.max(1, e) * 20; gz = hz + ez / Math.max(1, e) * 20; }
-      const mx = gx - team.x, mz = gz - team.z, m = Math.hypot(mx, mz), step = Math.min(m, v0 * dt);
+    const b = cur && cur.come, st = b ? b.state : 'wait', hx = s.x - site.x, hz = s.z - site.z, fetch = !!(cur && cur.def.fetch), waits = st === 'wait';
+    if (fetch && waits) {      // (the stretcher is put down beside him)
+      const ex = hx - team.home.x, ez = hz - team.home.z, e = Math.hypot(ex, ez) || 1; team.x = team.home.x + ez / e * 0.85; team.z = team.home.z - ex / e * 0.85; team.moving = false;
+      wayTo(way, team.x, team.z, hx, hz, s.hdg); sys.wayToDoor = clamp(way.len, 8, 75);
+    } else if (waits && dt > 0 && b) {
+      // while he comes in they keep clear of the disc; once he is low they go to where he sees them: ahead of him, never round the tail
+      const low = s.agl < 26 && s.gs < 14 && Math.hypot(hx - team.home.x, hz - team.home.z) < 95; wayTo(way, team.x, team.z, hx, hz, s.hdg);
+      let gx = team.home.x, gz = team.home.z;
+      if (low || way.d < 17) {
+        if (Math.abs(way.a) > 75) { along(way, 4, step4); gx = step4.x; gz = step4.z; }
+        else { const a = (s.hdg + way.side * clamp(Math.abs(way.a), 25, 60)) * Math.PI / 180; gx = hx + Math.sin(a) * STAND; gz = hz - Math.cos(a) * STAND; }
+      }
+      const mx = gx - team.x, mz = gz - team.z, m = Math.hypot(mx, mz), step = Math.min(m, WALK * 1.4 * dt);
       team.moving = m > 0.6 && low; if (m > 0.6) { team.x += mx / m * step; team.z += mz / m * step; team.gone += step; if (team.moving) team.a = turn(team.a, face(mx, mz), Math.min(1, dt * 4)); }
       if (!team.moving) team.a = turn(team.a, face(hx - team.x, hz - team.z), Math.min(1, dt * 3));
-      path[0].x = team.x; path[0].z = team.z; path[1].x = bx; path[1].z = bz; path[2].x = dx; path[2].z = dz; wp = Math.hypot(bx - team.x, bz - team.z) + Math.hypot(dx - bx, dz - bz);
-      sys.wayToDoor = clamp(wp, 8, run ? 45 : 30);
-    } else if (st === 'come' || st === 'load' && b.still > 0 && Math.hypot(path[2].x - dx, path[2].z - dz) > 3) {
-      b.state = 'come';
-      if (b.still > 0 && Math.hypot(path[2].x - dx, path[2].z - dz) > 3) {      // he took off and came down again somewhere else: a new way from where they are
-        path[0].x = team.x; path[0].z = team.z; path[1].x = bx; path[1].z = bz; path[2].x = dx; path[2].z = dz; wp = Math.hypot(bx - team.x, bz - team.z) + Math.hypot(dx - bx, dz - bz);
-        from0 = b.gone; b.need = b.gone + clamp(wp, 4, 45); team.base = team.gone;
+      sys.wayToDoor = clamp(way.len, 8, 75);
+    } else if (b && !waits && st !== 'in') {
+      const D = way.p[way.n - 1], r = s.hdg * Math.PI / 180, ox = way.side * (DOOR.x + 0.4), oz = -DOOR.z, off = Math.hypot(hx + ox * Math.cos(r) + oz * Math.sin(r) - D.x, hz + ox * Math.sin(r) - oz * Math.cos(r) - D.z);
+      if (b.still > 0 && off > 3) {      // he took off and came down again somewhere else: a new way from where they are (by then they have reached him)
+        if (st === 'go' || st === 'pick') { team.x = way.p[0].x; team.z = way.p[0].z; }
+        b.state = 'come'; wayTo(way, team.x, team.z, hx, hz, s.hdg); from0 = b.gone; b.need = b.gone + clamp(way.len, 4, 75); team.base = team.gone;
       }
-      const k = (b.gone - from0) / Math.max(0.1, b.need - from0); along(k, team); team.moving = b.still > 0; team.gone = team.base + k * wp;
-    } else if (st === 'load') { team.moving = false; along(1, team); }
-    if (st === 'wait') { team.base = team.gone; from0 = 0; }
-    const y = ground(team.x, team.z), low = wash > 0.25 && st === 'wait' && !team.moving;
-    if (run) {
-      man.at.visible = st !== 'in'; const k = st === 'load' ? smooth(0.4, 0.9, b.t / cur.def.load) : 0;
-      man.at.position.set(team.x + (hx - team.x) * 0.45 * k, y + k * 0.62, team.z + (hz - team.z) * 0.45 * k); man.at.rotation.y = st === 'load' ? face(hx - team.x, hz - team.z) : team.a;
-      if (team.moving) man.pose('run', man.stride(team.gone, true)); else man.pose(st === 'load' ? 'work' : low ? 'crouch' : 'wave', t);
-      return;
+      const at = b.state;
+      if (at === 'go') { const k = b.gone / Math.max(0.1, b.need); along(way, (1 - k) * way.len, team); team.a += Math.PI; team.moving = b.still > 0; team.gone = team.base + k * way.len; } else if (at === 'pick') { along(way, 0, team); team.moving = false; team.base = team.gone; from0 = 0; } else {
+        const k = at === 'load' ? 1 : (b.gone - from0) / Math.max(0.1, b.need - from0); along(way, k * way.len, team); team.moving = at === 'come' && b.still > 0; team.gone = team.base + k * way.len;
+      }
+    }
+    if (waits) { team.base = team.gone; from0 = 0; }
+    const y = ground(team.x, team.z), out = fetch && (st === 'go' || st === 'pick' && b.t < cur.def.fetch.work * 0.55);      // (the stretcher is still empty)
+    if (fetch || S.kind === 'plain') {
+      const q = st === 'pick' ? smooth(0.25, 0.55, b.t / cur.def.fetch.work) : 0, mx = team.home.x + (team.x - team.home.x) * q, mz = team.home.z + (team.z - team.home.z) * q;      // (they lift him over)
+      man.at.visible = waits || out; man.at.position.set(mx, ground(mx, mz) + 0.12 * q, mz); if (!q) man.at.rotation.y = face(hx - mx, hz - mz);
+      man.pose(st === 'wait' && wash < 0.3 ? 'sitwave' : 'sit', t); empty.visible = out;
+      if (waits || st === 'in') { stretcher.visible = false; for (const p of medics) p.at.visible = false; return; }
+      operator.at.position.x = way.side * 0.72; operator.at.rotation.y = -way.side * Math.PI / 2;
     }
     // the stretcher between two of them, along their way
-    const c = Math.cos(team.a), sn = Math.sin(team.a), fx = -sn, fz = -c, load = st === 'load' ? smooth(0.1, 0.85, b.t / cur.def.load) : st === 'in' ? 1 : 0, rest = st === 'wait' && !team.moving, h = rest ? 0.16 : 0.80;
+    const c = Math.cos(team.a), sn = Math.sin(team.a), fx = -sn, fz = -c, load = st === 'load' ? smooth(0.1, 0.85, b.t / cur.def.load) : st === 'in' ? 1 : 0, rest = (st === 'wait' || st === 'pick') && !team.moving, h = rest ? 0.16 : 0.80;
     team.h = team.h + (h - team.h) * Math.min(1, dt * 4);
     const ix = (hx - team.x) * 0.62 * load, iz = (hz - team.z) * 0.62 * load, sy = y + team.h + load * 0.12;
-    stretcher.visible = st !== 'in'; stretcher.position.set(team.x + ix, sy, team.z + iz); stretcher.rotation.y = team.a;
+    stretcher.visible = st !== 'in' && !out; stretcher.position.set(team.x + ix, sy, team.z + iz); stretcher.rotation.y = team.a + (fetch && st !== 'go' ? Math.PI : 0); if (empty) { empty.position.copy(stretcher.position); empty.rotation.y = stretcher.rotation.y; }
     for (let i = 0; i < medics.length; i++) {
-      const p = medics[i], f = i ? -1.28 : 1.28; let x = team.x + fx * f, z = team.z + fz * f, a = team.a;
+      const p = medics[i], f = i ? -1.28 : 1.28; let x = team.x + fx * f, z = team.z + fz * f, a = team.a; if (st === 'pick' && !i) a += Math.PI;      // (one at each end, over him)
       if (load > 0.02) { const out = i ? 1 : -1; x = team.x + fx * (i ? -1.28 + 0.9 * load : 1.28 - 0.4 * load) + c * out * 0.75 * smooth(0, 0.25, load); z = team.z + fz * (i ? -1.28 + 0.9 * load : 1.28 - 0.4 * load) - sn * out * 0.75 * smooth(0, 0.25, load); }
       if (st === 'in') { if (i) { p.at.visible = false; continue; } team.back = Math.min(26, team.back + dt * 2.6); const ox = team.x - hx, oz = team.z - hz, e = Math.hypot(ox, oz) || 1; x = team.x + ox / e * team.back; z = team.z + oz / e * team.back; a = team.back < 26 ? face(ox, oz) : face(-ox, -oz); }
-      p.at.visible = true; p.at.position.set(x, ground(x, z), z); p.at.rotation.y = a;
+      p.at.rotation.y = p.at.visible ? turn(p.at.rotation.y, a, Math.min(1, dt * 7)) : a; p.at.visible = true; p.at.position.set(x, ground(x, z), z);
       if (st === 'in') p.pose(team.back < 26 ? 'walk' : 'hail', team.back < 26 ? p.stride(team.back) : t);
       else if (team.moving) p.pose('carry', p.stride(team.gone), i ? 1 : -1); else p.pose(rest ? 'work' : 'carry', rest ? t + i * 2 : 0, i ? 1 : -1);
     }
@@ -197,7 +206,7 @@ export function createPeopleView(o, mats) {
     /** All of it once in the picture before the start (programs and textures are ready then). */
     reset() {
       t = 0; boarded = false; seated = false; doorWant = null; was = ''; whistle = 0; hk.on = false; burning = true; placed = false;
-      team.home = { x: home.x, z: home.z }; team.x = home.x; team.z = home.z; team.a = 0; team.gone = team.base = 0; team.h = 0.16; team.back = 0; team.moving = false;
+      team.home = { x: home.x, z: home.z }; way.n = 0; team.x = home.x; team.z = home.z; team.a = 0; team.gone = team.base = 0; team.h = 0.16; team.back = 0; team.moving = false;
       if (man) { group.add(man.at); man.at.visible = true; man.at.position.set(0, 0, 0); man.at.rotation.set(0, 0, 0); }
       for (const p of medics) p.at.visible = true; if (stretcher) stretcher.visible = true;
       if (smoke) smoke.reset(true); if (chimneys) chimneys.reset(true);
@@ -206,7 +215,7 @@ export function createPeopleView(o, mats) {
     },
     update(dt, s, phase, cur, wash) {
       const rig = state.rig && state.rig.object; if (!rig) return;
-      if (craft.parent !== rig) rig.add(craft);
+      if (craft.parent !== rig) { rig.add(craft); state.rig.crewShut = true; }      // (the rotor turns: only the cabin is opened)
       t += dt; p0.copy(rig.position); q0.copy(rig.quaternion); qi.copy(q0).invert();
       heli = Math.hypot(s.x - site.x, s.z - site.z, s.y - site.y);
       const open = doors(cur, s), warm = phase === 'brief' && t === 0, eye = o.camera ? o.camera.position.distanceTo(site) : heli, near = eye < 1000 || warm, things = heli < 3500 || warm;   // (a man is two pixels at a thousand metres)
@@ -247,7 +256,7 @@ export function createPeopleView(o, mats) {
     if (chute) sys.loop('chute-flap', heli < 120 ? 0.35 : 0, site);
     if (b) sys.loop(S.kind === 'plain' ? 'run-steps' : 'snow-steps', team.moving ? 1 : 0, w.set(site.x + team.x, s.y, site.z + team.z));
     if (st !== was) {
-      if (st === 'bload' && S.kind === 'village') sys.play('stretcher-in');
+      if (st === 'bload') sys.play('stretcher-in');
       if (!b) { sys.loop('run-steps', 0); sys.loop('snow-steps', 0); }
       was = st;
     }

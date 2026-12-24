@@ -1238,7 +1238,7 @@ function updateSmoke(rig, fv, dt) {
     smokeSys.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir });
     smokeLit = true;
   }
-  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0) {   // once per flight: where the smoke is
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && (!state.mission || state.mission.phase === 'run')) {   // once per flight, not behind a briefing: where the smoke is
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }

@@ -37,7 +37,7 @@ export async function createEnvironment(ctx) {
   // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
-  const haze = num('haze', ctx.air?.haze ?? (look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85));   // (ctx.air: a mission's own air and snow, { haze, snowLine })
+  const haze = num('haze', ctx.air?.haze ?? (look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85));   // (ctx.air: a mission's own air and snow, { haze, snowLine, cover })
   const useBank = wantsFogBank(q, look.enabled || nightK > 0);
 
   // heading convention: azimuth clockwise from north (-Z); +X = east
@@ -57,13 +57,17 @@ export async function createEnvironment(ctx) {
     sunRGB[1] *= 1.04;
     sunRGB[2] *= 0.94;
   }
+  // a mission's closed sky (ctx.air.cover: how bright the cloud is, linear): one grey from the haze over the ground to the zenith, no
+  // disc, and of the sun the little that comes through, without a shadow. WebGL only: the node path keeps the open sky
+  const cover = ctx.air?.cover && look.enabled && !renderer.isWebGPURenderer ? [0.97, 1, 1.05].map((v) => v * ctx.air.cover) : null;
+  if (cover) sunRGB.splice(0, 3, ...cover.map((v) => v * 0.5));
   const ms = ATMO.sunE * (ATMO.ms * 0.25 / Math.PI + 0.012 * Math.max(sunDirection.y + 0.2, 0));
   const amb = 1 - 0.95 * nightK;
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
   const grade = look.enabled && LOOKFX.grade ? dayGrade(sunElDeg) : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
   const longView = LOOKFX.far && (look.enabled || nightK > 0), nightAir = nightSky && NIGHTFX.air ? NIGHT_AIR : null;   // (the classic day stays as it is)
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir });
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir, cover });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   if (nightAir) carryGlow(scene.fog.color);
@@ -161,7 +165,7 @@ ${NIGHT_SKY_MAIN}        float cs = dot(dir, uSunDir);
           col += vec3(1.0,0.69,0.40) * (0.11*glow + 0.40*pow(max(cs,0.0),58.0));
           col += vec3(0.043,0.043,0.066) * (1.0-high);
         #endif
-        gl_FragColor = vec4(col, 1.0);
+${cover ? `        col = vec3(${cover.map((v) => v.toFixed(4)).join(',')});\n` : ''}        gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
 ${NIGHT_SKY_DITHER}
@@ -249,7 +253,7 @@ ${NIGHT_SKY_DITHER}
   const sun = new SunLight(sunColor, sunIntensity);
   sun.name = 'sf-sun';
   sun.position.copy(sunDirection);
-  const shadowsOn = q.get('shadows') !== '0' && sunIntensity > 1e-3;   // (no sun, no shadow pass: night costs less, not more)
+  const shadowsOn = q.get('shadows') !== '0' && sunIntensity > 1e-3 && !cover;   // (no sun, no shadow pass: night costs less, not more)
   sun.castShadow = shadowsOn;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.near = 1;

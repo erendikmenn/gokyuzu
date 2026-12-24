@@ -40,11 +40,12 @@ export function chuteGeometry() {
   return w.build();
 }
 
-/** The stretcher (2 m) with its blankets; the patient's head is modelled with it. Handles along z. */
-export function stretcherGeometry() {
+/** The stretcher (2 m); `full`: with its blankets and the patient, whose head is modelled with it. Handles along z. */
+export function stretcherGeometry(full = true) {
   const w = workshop();
   for (const s of [-1, 1]) w.box(s * 0.26, 0, 0, 0.04, 0.04, 2.5, '#b9bec2');
   w.box(0, 0.0, 0, 0.5, 0.03, 1.9, '#d9601a');
+  if (!full) { w.box(0, 0.06, 0.55, 0.42, 0.1, 0.34, '#a33a2c'); return w.build(); }   // (the blanket, folded)
   const R = (z, a, b, c, y = 0.13) => ({ at: [0, y, z], r: [a, b], c });
   w.tube([R(0.86, 0.13, 0.11, '#a33a2c'), R(0.7, 0.19, 0.13, '#a33a2c'), R(0.2, 0.21, 0.14, '#a33a2c'), R(-0.35, 0.235, 0.15, '#a33a2c'), R(-0.56, 0.20, 0.12, '#d8dadb'), R(-0.62, 0.08, 0.07, '#d8dadb')], { seg: 10, axis: 'z' });
   w.tube([R(-0.62, 0.05, 0.05, '#c08a66', 0.14), R(-0.70, 0.075, 0.085, '#c08a66', 0.14), R(-0.80, 0.08, 0.095, '#c08a66', 0.14), R(-0.86, 0.08, 0.095, '#3b3b46', 0.14), R(-0.93, 0.04, 0.05, '#3b3b46', 0.14)], { seg: 10, axis: 'z' });

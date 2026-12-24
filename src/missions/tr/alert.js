@@ -118,9 +118,9 @@ export const MISSIONS = [
       systems: AIR, fleet: [{ ...F16, n: 1 }], air: { refuel: 'lider', cast: [{ id: 'lider', ...F16, wing: true, gap: 120, ...from(at(31.6, 41.75), p.hdg, 5700), y: p.alt + 140 }] },      // (he is there already)
       objectives: [
         { type: 'air-fuel', label: 'Tankerden yakıt al' },
-        { type: 'air-point', on: 9000, label: 'Devriyeye dön' },
+        { type: 'air-point', on: 14000, by: -25, label: 'Devriyeye dön' },
       ],
-      limit: 720, score: { base: 1000, fuel: 400, hand: 500, par: 420, perSec: 2 }, stars: [1000, 1500, 2050],
+      limit: 720, score: { base: 1000, fuel: 400, hand: 500, par: 420, perSec: 2 }, stars: [1000, 1800, 2050],
     }),
     daily: (r) => ({ hdg: 80 + Math.round(r() * 20), fuel: 0.4 + Math.round(r() * 15) / 100, alt: 6200 + Math.round(r() * 1200) }),
     dailyNote: (p) => `depo %${Math.round(p.fuel * 100)} dolu`,

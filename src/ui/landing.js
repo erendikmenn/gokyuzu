@@ -195,7 +195,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     }
     open = false;
     card.classList.remove('open');
-    card.classList.add('on');
+    card.classList.add('on'); tell();
     hideT = first ? SHOW_S + 5 : SHOW_S;
   }
   /** Water landing card (airliner ditching): the ditching rating instead of the runway score; not a landing for missions. */
@@ -219,10 +219,12 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     shown = null;
     card.classList.remove('can-share', 'open');
     open = false;
-    card.classList.add('on');
+    card.classList.add('on'); tell();
     hideT = SHOW_S + 3;
   }
-  function hide() { card.classList.remove('on', 'open'); open = false; hideT = 0; }
+  function hide() { if (card.classList.contains('on')) hud?.element?.style.setProperty('--gk-land-h', '0px'); card.classList.remove('on', 'open'); open = false; hideT = 0; }
+  /** The closed card's room, for the mission's words below it (touch: src/ui/missions-hud.js). */
+  function tell() { if (missionMode) hud?.element?.style.setProperty('--gk-land-h', `${card.offsetHeight + 8}px`); }
 
   card.addEventListener('click', (e) => {
     if (e.target === xBtn) { hide(); return; }
