@@ -9,7 +9,7 @@
 //   mk.setPad({ x, y, z, r, open, groundAt } | null)
 //                                        //   (groundAt: the ring follows the ground, for a slope)
 //                                        // landing pad outline (ring + H; open: the ring alone, where nobody lands) at height y (just above the ground)
-//   mk.setRunwayBox({ x, z, y, course, from, to, width } | null)   // touchdown target box along a runway end, at height y
+//   mk.setRunwayBox({ x, z, y, course, from, to, width, rise? } | null)   // touchdown target box along a runway end: y at the threshold, rising `rise` m per m
 //   mk.setBeacon({ x, y, z, h } | null)  // thin vertical light column to find a point target from afar
 //   mk.setProps([{ kind: 'boat', x, y, z, hdg }])  // mission props (the SAR boat): kept across clear(), gone with dispose()
 //   mk.armProps(on)                      // the props' strobe flashes from any distance (else only within 2.5 km of the camera)
@@ -78,7 +78,7 @@ export function createMarkers(scene) {
   const boxMat = basic(C_BOX, 0.85);
   boxMat.polygonOffset = true; boxMat.polygonOffsetFactor = -4; boxMat.polygonOffsetUnits = -4;
   const box = new THREE.Mesh(boxGeometry(), boxMat);
-  box.visible = false; box.renderOrder = 2;
+  box.visible = false; box.renderOrder = 2; box.rotation.order = 'YXZ';
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffb257, forceSinglePass: true, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, side: THREE.DoubleSide });
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), beaconMat);
   beacon.visible = false; beacon.renderOrder = 3;
@@ -166,9 +166,10 @@ export function createMarkers(scene) {
     setRunwayBox(b) {
       box.visible = !!b;
       if (!b) return;
-      box.position.set(b.x + Math.sin(b.course) * b.from, b.y, b.z - Math.cos(b.course) * b.from);
-      box.rotation.set(0, Math.PI - b.course, 0);         // box +Z (along) → runway course
-      box.scale.set(b.width / 2, 1, b.to - b.from);
+      const rise = b.rise || 0;
+      box.position.set(b.x + Math.sin(b.course) * b.from, b.y + rise * b.from, b.z - Math.cos(b.course) * b.from);
+      box.rotation.set(-Math.atan(rise), Math.PI - b.course, 0);         // box +Z (along) → runway course, up its slope
+      box.scale.set(b.width / 2, 1, (b.to - b.from) * Math.hypot(1, rise));
     },
     setBeacon(b) {
       beacon.visible = !!b;

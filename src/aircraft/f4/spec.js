@@ -124,6 +124,7 @@ export default {
     staticCompression: 0.12, bumpStop: 0.22, stroke: 0.30, damping: 0.8, extendTime: 6, retractTime: 6,
     steerMax: 45, steerPedal: 8, rollingFriction: 0.025, rollingFrictionGrass: 0.07, brakeFriction: 0.40,
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 6.0,
+    tipsOver: true,   // it stands wide and does not go over, but a key's whole pedal at speed swung it round (half a second at 125 kt: 23°, 58 m aside) (_pedalShare, src/flight/fixedwing.js)
   },
   contacts: [
     { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.95, z: -5.94 } },

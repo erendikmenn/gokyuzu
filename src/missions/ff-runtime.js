@@ -28,7 +28,7 @@ import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOf
 
 export { loadChallengeSet };
 export { createFreeDay } from '../retention/free-day.js';
-import { LANDING_BANDS } from './landing-score.js';
+import { touchdownBox } from './landing-score.js';
 import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart } from './util.js';
 import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
@@ -169,12 +169,7 @@ export function createFreeFlightChallenges(ctx) {
     } else if (spec.type === 'runway') {
       const en = spec.end;
       if (spec.heli) mk.setBeacon({ x: en.aimX ?? en.x, y: Math.max(en.elevation || 0, groundAt(en.aimX ?? en.x, en.aimZ ?? en.z)), z: en.aimZ ?? en.z, h: 300, w: 3 });
-      else {
-        const B = LANDING_BANDS[cat === 'fighter' ? 'fighter' : 'airliner'];
-        const mid = (B.tdzIdeal[0] + B.tdzIdeal[1]) / 2;
-        const y = Math.max(en.elevation, groundAt(en.x + en.dx * mid, en.z + en.dz * mid)) + 0.3;
-        mk.setRunwayBox({ x: en.x, z: en.z, y, course: en.course, from: B.tdzIdeal[0], to: B.tdzIdeal[1], width: en.width * 0.92 });
-      }
+      else mk.setRunwayBox(touchdownBox(en, cat, groundAt));
     }
     mk.group.visible = compiled;
   }

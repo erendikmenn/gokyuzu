@@ -464,7 +464,9 @@ class FixedWingAssist {
             this.satT = this.phase === 'takeoff' && Math.abs(o.yaw) >= 1 && Math.abs(hdgE) > 3 && o.yaw * hdgE < 0 ? this.satT + dt : 0;
             if (this.satT > 0.3 && !this.cutBack && lever > 0.1) { this.cutBack = true; this.cutT = 0.5; this._emit('powerCut'); }
           } else {
-            const own = Math.abs(steer) > 0.3, k = own ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : own ? 0.12 : C.rud) : 0.4;   // (no engine: no nose-wheel steering)
+            const own = Math.abs(steer) > 0.3 && steer * e < 0, k = own ? 0.35 : 1;   // (a key that steers back to the centreline is no wish of its own)
+            // (no engine: no nose-wheel steering. The more the nose stands off the runway the more pedal: with a fighter's 0.12 a side wind turned it off a wet runway, a kilometre away)
+            const lim = gs > 20 ? (this._noThrust() ? 0.6 : own ? 0.12 : clamp(C.rud + 0.05 * (Math.abs(hdgE) - 5), C.rud, 0.6)) : 0.4;
             o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1, 1);
           }
         }
