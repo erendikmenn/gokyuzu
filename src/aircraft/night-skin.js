@@ -28,8 +28,8 @@ const sky = { value: new THREE.Vector3(...AIR.sky) }, ground = { value: new THRE
 /** From where the sky's light comes: overhead, leant towards the moon (environment.js: azimuth 140, elevation 35 deg.), so that a side falls off. */
 const from = { value: new THREE.Vector3(Math.sin(140 * D2R) * 0.9, 1, -Math.cos(140 * D2R) * 0.9).normalize() };
 /** The paint of a type: paint: how dark a paint the eye still lifts (smaller: a dark one comes up more); grey: how much of its colour the eye loses
- *  (0 … 1); edge: the horizon's sheen at a grazing look (a matt hull shows less); rear: the light on the skin from behind. */
-const LOOK = { paint: 0.45, grey: 0, edge: 1, rear: REAR.skin };
+ *  (0 … 1); metal: how much less of all this bare metal shows (its place is in the skin's own texture: nozzles, hot parts); edge: the horizon's sheen at a grazing look (a matt hull shows less); rear: the light on the skin from behind. */
+const LOOK = { paint: 0.45, grey: 0, metal: 0, edge: 1, rear: REAR.skin };
 // uNightView: light on the skin, sheen added from behind, sheen. Most of what is added goes through the paint: two paints stay two paints.
 const FILL = `
   vec3 nightC;
@@ -37,7 +37,7 @@ const FILL = `
     float nightG = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); nightG *= nightG;
     nightC = diffuseColor.rgb / ( diffuseColor.rgb + uNightPaint.x );      // (the eye in the dark: white is held back, dark paint comes up)
     nightC = mix( nightC, vec3( dot( nightC, vec3( 0.3333 ) ) ), uNightPaint.y );
-    totalEmissiveRadiance += nightC * mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, uNightFrom ) ) * uNightView.x + uNightRim * ( nightG * nightG * uNightView.z ) * ( 1.0 + uNightView.y * ( 0.4 + 0.7 * nightC ) );
+    totalEmissiveRadiance += ( nightC * mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( normal, ( viewMatrix * vec4( uNightFrom, 0.0 ) ).xyz ) ) * uNightView.x + uNightRim * ( nightG * nightG * uNightView.z ) * ( 1.0 + uNightView.y * ( 0.4 + 0.7 * nightC ) ) ) * ( 1.0 - uNightPaint.z * metalnessFactor );
   }
 `;
 
@@ -57,7 +57,7 @@ const add = (v, a, k) => { v.x += a[0] * k; v.y += a[1] * k; v.z += a[2] * k; };
 
 // ------------------------------------------------------------------------------------------------ the shader
 const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standard shader changed'); return src.replace(at, at + text); };
-const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\nuniform vec3 uNightView;\nuniform vec2 uNightPaint;\n';
+const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\nuniform vec3 uNightView;\nuniform vec3 uNightPaint;\n';
 function coat(m, key, uniforms, head = '', text = '') {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
@@ -65,7 +65,7 @@ function coat(m, key, uniforms, head = '', text = '') {
   };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
-const paintOf = (look) => ({ value: new THREE.Vector2(look.paint, look.grey) }), still = (edge) => ({ value: new THREE.Vector3(1, 0, edge) });
+const paintOf = (look) => ({ value: new THREE.Vector3(look.paint, look.grey, look.metal) }), still = (edge) => ({ value: new THREE.Vector3(1, 0, edge) });
 /** The air's light alone: for an aircraft without a rig of its own (parked, in company, a tanker). The material is the caller's own. */
 export function nightCoat(m, look) { const l = { ...LOOK, ...look }; if (m.isMeshStandardMaterial) coat(m, 'night-air', { uNightPaint: paintOf(l), uNightView: still(l.edge) }); return m; }
 
@@ -148,7 +148,7 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
   const glow = panels && plates(panels.on, panels.color); if (glow) (panels.node ? object.getObjectByName(panels.node) : object).add(glow);
   const marks = halos.filter(Boolean).map((s) => [s, s.scale.x * (phone !== 1 && detectDevice().kind === 'phone' ? phone : 1)]);
   const text = lamps.length || burner ? `
-  if ( uLamp + uFlame > 0.0 ) {
+  if ( ${[lamps.length && 'uLamp', burner && 'uFlame'].filter(Boolean).join(' + ')} > 0.0 ) {
     vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz, lampN = mat3( uLampView ) * nonPerturbedNormal; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS; lampN.x *= lampS;${lamps.map(flood).join('')}${burner ? flame(burner) : ''}
   }
 ` : '';

@@ -66,7 +66,8 @@ test('its lamps hang at their lenses, and a pixel finds its place far from the m
   assert.ok(LAMPS.nav.left[0] > 5 * LAMPS.nav.left[1] && LAMPS.nav.right[1] > 2 * LAMPS.nav.right[0], 'red on the left, green on the right');
   rig.nightLamps(); const hull = materials(o).find((m) => m.name === 'hull'), sh = compiled(hull), cam = new THREE.PerspectiveCamera(), at = new THREE.Vector3(...LAMPS.top.at);
   o.position.set(-312000, 4100, 287000); o.rotation.set(.3, 2, -.7); o.updateMatrixWorld(true); cam.position.copy(o.position).add(new THREE.Vector3(9, 3, -14)); cam.lookAt(o.position); cam.updateMatrixWorld(true); hull.onBeforeRender(null, null, cam);
-  assert.ok(at.clone().applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(sh.uniforms.uGlowView.value).distanceTo(at) < 1e-6);
+  const rounded = new THREE.Matrix4().fromArray([...new Float32Array(sh.uniforms.uGlowRig.value.elements)]);      // (as the graphics card gets it)
+  assert.ok(at.clone().applyMatrix4(rounded).distanceTo(at.clone().applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse)) < 1e-4);
 });
 
 test('from behind its skin and its position lights stand out as the jets\' do, from the side they do not', { skip }, () => {

@@ -26,15 +26,19 @@ export const LAMPS = {
   bottom: { at: [0, -1.30, 4.6], color: [1, 0.05, 0.025], power: 1.6, reach: 4.0 },
   disc: [0.09, 0.005, 0.0025],      // the tail rotor turns beside the upper flash
 };
-const point = (at, color, power, reach) => `{ vec3 l = ${at} - gP; float r = dot( l, l ), w = max( 1.0 - r / ${f(reach * reach)}, 0.0 );
-      gLight += ${color} * ( ${power} * w * w * max( dot( gN, l ), 0.0 ) * inversesqrt( r + 1e-4 ) / ( r + 0.05 ) ); }`;
+const point = (at, color, power, reach) => `{ vec3 l = ${at} + vViewPosition; float r = dot( l, l ), w = max( 1.0 - r / ${f(reach * reach)}, 0.0 );
+      gLight += ${color} * ( ${power} * w * w * max( dot( normal, l ), 0.0 ) * inversesqrt( r + 1e-4 ) / ( r + 0.05 ) ); }`;
+// (in the camera's frame: the lamps are brought there once a frame, a pixel far from all of them costs next to nothing)
+const seen = (at) => `( uGlowRig * vec4( ${at.map(f).join(', ')}, 1.0 ) ).xyz`;
 const GLOW = `
   if ( uGlow.x + uGlow.y + uGlow.z > 0.0 ) {
-    vec3 gP = ( uGlowView * vec4( - vViewPosition, 1.0 ) ).xyz, gN = mat3( uGlowView ) * normal, gLight = vec3( 0.0 ); bool gLeft = gP.x < 0.0;
-    if ( uGlow.x > 0.0 && gP.z < ${f(LAMPS.nav.at[2] + LAMPS.nav.reach)} )      // (each side by its own lamp: the fuselage stands between)
-      ${point(`vec3( gLeft ? ${f(-LAMPS.nav.at[0])} : ${f(LAMPS.nav.at[0])}, ${f(LAMPS.nav.at[1])}, ${f(LAMPS.nav.at[2])} )`, `( gLeft ? ${v3(LAMPS.nav.left)} : ${v3(LAMPS.nav.right)} )`, `uGlow.x * ${f(LAMPS.nav.power)}`, LAMPS.nav.reach)}
-    if ( uGlow.y > 0.0 ) ${point(v3(LAMPS.top.at), v3(LAMPS.top.color), `uGlow.y * ${f(LAMPS.top.power)}`, LAMPS.top.reach)}
-    if ( uGlow.z > 0.0 ) ${point(v3(LAMPS.bottom.at), v3(LAMPS.bottom.color), `uGlow.z * ${f(LAMPS.bottom.power)}`, LAMPS.bottom.reach)}
+    vec3 gLight = vec3( 0.0 ), gP = - vViewPosition - uGlowRig[ 3 ].xyz;
+    if ( uGlow.x > 0.0 && dot( gP, uGlowRig[ 2 ].xyz ) < ${f(LAMPS.nav.at[2] + LAMPS.nav.reach)} ) {      // (each side by its own lamp: the fuselage stands between)
+      bool gLeft = dot( gP, uGlowRig[ 0 ].xyz ) < 0.0;
+      ${point(`( gLeft ? ${seen([-LAMPS.nav.at[0], LAMPS.nav.at[1], LAMPS.nav.at[2]])} : ${seen(LAMPS.nav.at)} )`, `( gLeft ? ${v3(LAMPS.nav.left)} : ${v3(LAMPS.nav.right)} )`, `uGlow.x * ${f(LAMPS.nav.power)}`, LAMPS.nav.reach)}
+    }
+    if ( uGlow.y > 0.0 ) ${point(seen(LAMPS.top.at), v3(LAMPS.top.color), `uGlow.y * ${f(LAMPS.top.power)}`, LAMPS.top.reach)}
+    if ( uGlow.z > 0.0 ) ${point(seen(LAMPS.bottom.at), v3(LAMPS.bottom.color), `uGlow.z * ${f(LAMPS.bottom.power)}`, LAMPS.bottom.reach)}
     totalEmissiveRadiance += diffuseColor.rgb / ( diffuseColor.rgb + 0.45 ) * gLight;
   }
 `;
@@ -48,15 +52,15 @@ export const CABIN = { color: [0.42, 1, 0.92], power: 0.10 };
  */
 export function nightGlow(object) {
   const glow = { value: new THREE.Vector3() }, view = { value: new THREE.Matrix4() }, done = new Set(), at = '#include <emissivemap_fragment>';
-  const look = (renderer, scene, camera) => { view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld); };      // (one matrix: see night-skin.js)
+  const look = (renderer, scene, camera) => { view.value.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld); };      // (one matrix: see night-skin.js)
   object.traverse((o) => {
     for (const m of o.isMesh ? [].concat(o.material) : []) {
       if (done.has(m) || !m.isMeshStandardMaterial || !NIGHT_SKIN.skin.test(m.name)) continue; done.add(m);
       const air = m.onBeforeCompile, seen = m.onBeforeRender;      // (the common file looks from where it is seen)
       m.onBeforeCompile = (sh, renderer) => {
         air.call(m, sh, renderer); if (!sh.fragmentShader.includes(at)) throw new Error('standard shader changed');
-        sh.uniforms.uGlow = glow; sh.uniforms.uGlowView = view;
-        sh.fragmentShader = 'uniform vec3 uGlow;\nuniform mat4 uGlowView;\n' + sh.fragmentShader.replace(at, at + GLOW);
+        sh.uniforms.uGlow = glow; sh.uniforms.uGlowRig = view;
+        sh.fragmentShader = 'uniform vec3 uGlow;\nuniform mat4 uGlowRig;\n' + sh.fragmentShader.replace(at, at + GLOW);
       };
       m.customProgramCacheKey = () => 'night-uh60'; m.onBeforeRender = (...a) => { seen.apply(m, a); look(...a); }; m.needsUpdate = true;
     }

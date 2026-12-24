@@ -113,7 +113,12 @@ test('f22: the strips of the model burn brighter than by day, and go out with th
 test('each paint has its own numbers, all of them one program', () => {
   const m = () => new THREE.MeshStandardMaterial(), a = m(), b = m(); nightCoat(a); nightCoat(b, { paint: .16, grey: .6, edge: .2 }); const [p, q] = [a, b].map(compiled), n = (u) => u.value.toArray();
   assert.equal(p.fragmentShader, q.fragmentShader); assert.equal(a.customProgramCacheKey(), 'night-air'); assert.equal(b.customProgramCacheKey(), 'night-air');
-  assert.deepEqual([n(p.uniforms.uNightPaint), n(p.uniforms.uNightView)], [[.45, 0], [1, 0, 1]]); assert.deepEqual([n(q.uniforms.uNightPaint), n(q.uniforms.uNightView)], [[.16, .6], [1, 0, .2]]);
+  assert.deepEqual([n(p.uniforms.uNightPaint), n(p.uniforms.uNightView)], [[.45, 0, 0], [1, 0, 1]]); assert.deepEqual([n(q.uniforms.uNightPaint), n(q.uniforms.uNightView)], [[.16, .6, 0], [1, 0, .2]]);
+});
+
+test('bare metal shows less of the air where its type asks for it: the F-4 has its nozzles in the material of its paint', () => {
+  const m = nightCoat(new THREE.MeshStandardMaterial(), f4.NIGHT_SKIN.look), { uniforms, fragmentShader: f } = compiled(m); assert.ok(uniforms.uNightPaint.value.z > .5); assert.equal(f16.NIGHT_SKIN.look.metal, undefined);
+  assert.ok(f.indexOf('#include <metalnessmap_fragment>') < f.indexOf('uNightPaint.z * metalnessFactor'), 'read before it is used');
 });
 
 test('a start with the far model: its skin has the lamps, the parked ones keep theirs', () => {
