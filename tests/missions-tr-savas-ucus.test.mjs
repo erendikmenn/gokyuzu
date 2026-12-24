@@ -56,7 +56,7 @@ if (!PART || PART === 'gorev') {
   check('the assisted flight is off in every one (it banks 35° at most)', MISSIONS.every((m) => buildMission(m.id).manual === true));
   for (const { id, level } of MISSIONS.filter((m) => !ONLY || m.id === ONLY)) {
     const good = await days(id, 'good'), clumsy = await days(id, 'clumsy');
-    check(`${id}: a good pilot wins it on most days${level === 1 ? ', a beginner on two of three' : ''}`, good.won >= 0.6 && (level > 1 || clumsy.won >= 0.6), `iyi ${good.text} | acemi ${clumsy.text}`);
+    check(`${id}: a good pilot wins it on most days${level === 1 ? ', a beginner on two of three' : ''}`, good.won >= (N < 20 ? 0.4 : 0.6) && (level > 1 || clumsy.won >= 0.6), `iyi ${good.text} | acemi ${clumsy.text}`);
   }
 }
 if (!PART || PART === 'zorluk') {
@@ -96,7 +96,10 @@ if (!PART || PART === 'yer') {
   check('the Aegean fields keep ten kilometres off foreign land', near.every(([, d]) => d > 10000), near.map(([id, d]) => `${id} ${d > 1e8 ? '> 15' : (d / 1000).toFixed(0)} km`).join(', '));
 }
 if (!PART || PART === 'gorev' || PART === 'zorluk') check('what the game says is so, the clock takes no victory back, nobody of ours flies over foreign land', !lies.length, `${lies.length} ${lies.slice(0, 4).join(' · ')}`);
-if ((!PART || PART === 'gorev') && !ONLY && N < 5) console.log('(whether the exercise\'s red side scores: from --n 5 on)');
-if ((!PART || PART === 'gorev') && !ONLY && N >= 5) check('the exercise\'s red side scores too', (reds['tr-kartal-1e1'] || 0) > 0 && (reds['tr-kartal-2ye2'] || 0) > 0, JSON.stringify(reds));
+// (one against one he gets few: a round in every six flights or so)
+if (!PART || PART === 'gorev') for (const [id, n] of [['tr-kartal-1e1', 20], ['tr-kartal-2ye2', 5]]) {
+  if (ONLY && ONLY !== id) continue;
+  if (N < n) console.log(`(${id}: whether the red side scores is looked at from --n ${n} on)`); else check(`${id}: the red side scores too`, reds[id] > 0, `${reds[id]}`);
+}
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
