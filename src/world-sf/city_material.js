@@ -196,6 +196,11 @@ vTint = aTint.rgb;`)
 vCityWorld = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).xyz;   // (a batched tile: its own matrix too)
 #else
 vCityWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`)
+      // (a flag's red, as below: its shadow is looked up above it, or one side of the cloth lies in the shadow of the other)
+      .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
+#if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0
+if (aTint.r > 0.9 && aTint.g < 0.03 && aTint.b < 0.05) vSunShadowWorldPosition.y += 16.0;
 #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
