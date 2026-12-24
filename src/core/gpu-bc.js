@@ -22,7 +22,6 @@
 // its uncompressed path.
 import * as THREE from 'three';
 import { detectDevice } from './gpu-device.js';
-import { nextPicture } from './next-picture.js';
 import { switchedOff } from './switches.js';
 
 const VERT = `#version 300 es
@@ -517,7 +516,7 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false) 
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
-const nextFrame = () => (frames = frames.then(() => nextPicture()));
+const nextFrame = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else
@@ -704,7 +703,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
       if (!open) return;
       const t1 = performance.now();
       draw(kind, sources, bands.shift(), how);
-      if (bands.length) { if (gentle) nextPicture().then(next); else setTimeout(next, 16); }   // (gentle: one band a frame)
+      if (bands.length) setTimeout(next, 16);   // (gentle: about one band a frame)
       else {
         if (how.rt !== small) gl.deleteTexture(how.rt);
         how.rt = small;
