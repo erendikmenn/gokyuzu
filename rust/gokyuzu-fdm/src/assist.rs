@@ -40,7 +40,7 @@ pub struct FwTune {
     pub bank: f64, pub bank_app: f64, pub pitch_up: f64, pub pitch_down: f64, pub g_max: f64, pub g_min: f64, pub gdot: f64,
     pub p_rate: f64, pub climb: f64, pub climb_pitch: f64, pub n_max: f64, pub n_min: f64, pub safe_agl: f64, pub gate: f64,
     pub pull: f64, pub sink_min: f64, pub sink_max: f64, pub retard: f64, pub min_runway: f64, pub app_kt: f64, pub kth: f64,
-    pub kq: f64,
+    pub kq: f64, pub rud: f64,
     /// without engines (assist.js, above GLIDE)
     pub glide: f64, pub glide_g: f64, pub slack: f64, pub slow_l: f64, pub glide_deg: f64, pub gear_k: f64, pub gear_h: f64,
     pub aim_g: f64, pub pull_a: f64, pub stop_len: f64,
@@ -49,14 +49,14 @@ pub struct FwTune {
 pub const AIRLINER: FwTune = FwTune {
     bank: 35.0, bank_app: 25.0, pitch_up: 18.0, pitch_down: -10.0, g_max: 12.0, g_min: -8.0, gdot: 4.0, p_rate: 12.0, climb: 6.0,
     climb_pitch: 12.0, n_max: 1.8, n_min: 0.3, safe_agl: 450.0, gate: 7000.0, pull: 6.0, sink_min: 0.75, sink_max: 6.0, retard: 6.0,
-    min_runway: 1600.0, app_kt: 210.0, kth: 0.10, kq: 0.10,
+    min_runway: 1600.0, app_kt: 210.0, kth: 0.10, kq: 0.10, rud: 0.4,
     glide: 1.3, glide_g: 1.17, slack: 6.0, slow_l: 8000.0, glide_deg: 3.8, gear_k: 1.25, gear_h: 350.0, aim_g: 700.0, pull_a: 2.0,
     stop_len: 2900.0,
 };
 pub const FIGHTER: FwTune = FwTune {
     bank: 35.0, bank_app: 30.0, pitch_up: 25.0, pitch_down: -15.0, g_max: 20.0, g_min: -12.0, gdot: 8.0, p_rate: 50.0, climb: 10.0,
     climb_pitch: 14.0, n_max: 4.0, n_min: -0.5, safe_agl: 450.0, gate: 5500.0, pull: 10.0, sink_min: 1.2, sink_max: 8.0, retard: 4.0,
-    min_runway: 1400.0, app_kt: 250.0, kth: 0.06, kq: 0.05,
+    min_runway: 1400.0, app_kt: 250.0, kth: 0.06, kq: 0.05, rud: 0.12,
     glide: 1.8, glide_g: 1.5, slack: 16.0, slow_l: 4000.0, glide_deg: 6.6, gear_k: 1.7, gear_h: 300.0, aim_g: 300.0, pull_a: 5.0,
     stop_len: 2400.0,
 };
@@ -519,8 +519,9 @@ impl FwAssist {
                         self.sat_t = if self.phase == Phase::Takeoff && m::abs(o.yaw) >= 1.0 && m::abs(hdg_e) > 3.0 && o.yaw * hdg_e < 0.0 { self.sat_t + dt } else { 0.0 };
                         if self.sat_t > 0.3 && !self.cut_back && lever > 0.1 { self.cut_back = true; m.pending_throttle = Some(0.0); }
                     } else {
-                        let k = if m::abs(steer) > 0.3 { 0.35 } else { 1.0 };
-                        let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else { 0.12 } } else { 0.4 };   // (no engine: no nose-wheel steering)
+                        let own = m::abs(steer) > 0.3;
+                        let k = if own { 0.35 } else { 1.0 };
+                        let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else if own { 0.12 } else { self.c.rud } } else { 0.4 };   // (no engine: no nose-wheel steering)
                         o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1.0, 1.0);
                     }
                 }

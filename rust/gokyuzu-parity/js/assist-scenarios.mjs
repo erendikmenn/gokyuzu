@@ -108,9 +108,10 @@ export const FW_ASSIST = {
     });
   },
   // one engine fails on the take-off roll: at 80 kt with full power held (a key on the way), at 30 kt (too slow for the rudder: the
-  // power comes off), at 120 kt and the player closes the throttle
+  // power comes off), at 120 kt and the player closes the throttle; then none, in a cross wind of 25 kt
   'assist-oneout'(r) {
-    for (const [kt, index, close] of [[80, 0, false], [30, 1, false], [120, 1, true]]) {
+    for (const [kt, index, close] of [[80, 0, false], [30, 1, false], [120, 1, true], [999, 0, false]]) {
+      if (kt === 999) r.weather({ windFromDeg: 90, windKt: 25, turbulence: 'light', seed: 7 });
       r.reset({ x: 0, z: -60, heading: 0 });
       r.setAssist(true);
       const inp = input();

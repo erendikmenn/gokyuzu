@@ -1065,6 +1065,8 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const one = ['a320neo', 'b737'].flatMap((id) => [runUp(id, 30), runUp(id, 60), runUp(id, 80), runUp(id, 80, { key: 1 }), runUp(id, 120), runUp(id, 120, { close: true })]);
   check('One engine lost on the take-off roll, take-off power held: an airliner stays on the runway', one.every((r) => r.ok), say(one));
+  const gusty = ['a320neo', 'b737'].flatMap((id) => [15, 25].map((kt) => runUp(id, 0, { wind: kt })));
+  check('Take-off in a cross wind of 15 and 25 kt, hands off: an airliner stays near the centreline', gusty.every((r) => r.ok), say(gusty));
   // ---- airliners: a flatter glide and a longer stop
   const liners = (f) => ['a320neo', 'b737'].flatMap(f);
   const from = liners((id) => [at(id, -3000, 5000, 2.8, 3200), at(id, 12000, 0, 0, 2000), at(id, 10000, 1500, 0.3, 2600), at(id, -6000, -4000, 0, 3600)]);

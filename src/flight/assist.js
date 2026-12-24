@@ -51,13 +51,13 @@ const FW = {
   airliner: {
     bank: 35, bankApp: 25, pitchUp: 18, pitchDown: -10, gMax: 12, gMin: -8, gdot: 4, pRate: 12, climb: 6, climbPitch: 12,
     nMax: 1.8, nMin: 0.3, safeAgl: 450, gate: 7000, pull: 6, sinkMin: 0.75, sinkMax: 6, retard: 6, minRunway: 1600,
-    appKt: 210, kth: 0.10, kq: 0.10,
+    appKt: 210, kth: 0.10, kq: 0.10, rud: 0.4,   // (rud: the centreline's share of the rudder at speed)
     glide: 1.3, glideG: 1.17, slack: 6, slowL: 8000, glideDeg: 3.8, gearK: 1.25, gearH: 350, aimG: 700, pullA: 2, stopLen: 2900, sTurn: 1,
   },
   fighter: {
     bank: 35, bankApp: 30, pitchUp: 25, pitchDown: -15, gMax: 20, gMin: -12, gdot: 8, pRate: 50, climb: 10, climbPitch: 14,
     nMax: 4, nMin: -0.5, safeAgl: 450, gate: 5500, pull: 10, sinkMin: 1.2, sinkMax: 8, retard: 4, minRunway: 1400,
-    appKt: 250, kth: 0.06, kq: 0.05,
+    appKt: 250, kth: 0.06, kq: 0.05, rud: 0.12,   // (more of it rolls a fighter onto a wing tip)
     glide: 1.8, glideG: 1.5, slack: 16, slowL: 4000, glideDeg: 6.6, gearK: 1.7, gearH: 300, aimG: 300, pullA: 5, stopLen: 2400,
   },
 };
@@ -430,7 +430,7 @@ class FixedWingAssist {
             this.satT = this.phase === 'takeoff' && Math.abs(o.yaw) >= 1 && Math.abs(hdgE) > 3 && o.yaw * hdgE < 0 ? this.satT + dt : 0;
             if (this.satT > 0.3 && !this.cutBack && lever > 0.1) { this.cutBack = true; m.pendingThrottle = 0; }
           } else {
-            const k = Math.abs(steer) > 0.3 ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : 0.12) : 0.4;   // (no engine: no nose-wheel steering)
+            const own = Math.abs(steer) > 0.3, k = own ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : own ? 0.12 : C.rud) : 0.4;   // (no engine: no nose-wheel steering)
             o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1, 1);
           }
         }
