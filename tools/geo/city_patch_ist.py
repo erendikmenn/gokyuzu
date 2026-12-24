@@ -16,7 +16,8 @@ new OpenStreetMap / Overture download would change all 769 MB).
    guessed 14-26 m for them (towers on the Yenikapı quay). They become one or two storeys, in the collision rasters too.
 
 Always reads the pristine tiles (--base) and writes only the tiles that change; a tile no rule touches any more gets its
-pristine copy back. So it can be run again after a rule changes. Prints and writes (--list) every changed file with its old and new size.
+pristine copy back. So it can be run again after a rule changes; then run node tools/assets/city-ghosts.mjs --map ist --take
+on the result (solids nobody draws any more). Prints and writes (--list) every changed file with its old and new size.
 """
 import argparse
 import filecmp
@@ -298,7 +299,10 @@ def patch_obst(job):
     b = bytearray(gzip.decompress(open(src, 'rb').read()))
     _, i, j, n, cell, w, h = struct.unpack('<4siiIfHH', b[:24])
     s = np.frombuffer(b, np.float32, n * 3, 24).reshape(-1, 3)
-    zones = [q for q in ZONES if q[2] >= i * 1000 - 200 and q[0] <= i * 1000 + 1200 and q[3] >= j * 1000 - 200 and q[1] <= j * 1000 + 1200]
+    if not n:
+        return None
+    (x0, z0), (x1, z1) = s[:, :2].min(0), s[:, :2].max(0)     # (a long solid's anchor lies tiles away: the breakwater of Haydarpaşa stood unseen in two of them)
+    zones = [q for q in ZONES if q[2] >= x0 and q[0] <= x1 and q[3] >= z0 and q[1] <= z1]
     cut = {}
     for k in range(n):
         lh = low_height(float(s[k, 0]), float(s[k, 1]), 4.0)

@@ -86,6 +86,7 @@ ground textures) points at that map's pack files (one download, one cache entry 
 
 ```sh
 node tools/assets/packs.mjs              # water depth, atlas, tree models, thinned tree tiles, airport ground (both maps)
+node tools/assets/city-ghosts.mjs --map ist --check    # solids that stop an aircraft where neither the near tiles nor a landmark model draw anything, whole or in part (sf, ist, tr); --take lowers them to what is drawn. After every change that takes blocks out of l0
 node tools/assets/city_meshopt.mjs --map sf --verify   # San Francisco city tiles Draco → meshopt (3513 tiles, ~1.5 min)
 node tools/assets/packs.mjs --check      # exit 1 when a pack's sources changed since it was written
 node tests/packs.test.mjs                # structure, sizes, tree subsets, meshopt tile coverage
