@@ -24,6 +24,7 @@ export function askedInVain(state, mapOpen) { if (listens(state, mapOpen)) state
  * call answered when it is there; where it could not be loaded, the next call tries again (some browsers keep a failed module: then it fails at once).
  * load: () => Promise of the refuelling (nothing: this flight is over) · say: (text, ms) · failed: (error, called)
  * able: false for an aircraft that cannot take fuel (nothing is promised, the refuelling says why)
+ * forget(): the flight begins again; what was asked for in the last one is not answered in this one
  */
 export function onCall({ load, say, failed, able = true }) {
   let loading = null, called = false;
@@ -32,5 +33,5 @@ export function onCall({ load, say, failed, able = true }) {
     if (was) say('İkmal yüklenemedi', 2400);
     failed(e, was);
   }));
-  return { begin, call() { if (!called && able) say('İkmal hazırlanıyor…', 1500); called = true; return begin(); } };
+  return { begin, call() { if (!called && able) say('İkmal hazırlanıyor…', 1500); called = true; return begin(); }, forget() { called = false; } };
 }

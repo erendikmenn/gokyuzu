@@ -1368,7 +1368,7 @@ function checkDisplayTip(fv, dt) {
 
 function resetFlight() {
   const s = state.spawn;
-  state.refuel?.reset();
+  state.refuel?.reset(); state.refuelSoon?.forget();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   state.engineSmoke?.clear();

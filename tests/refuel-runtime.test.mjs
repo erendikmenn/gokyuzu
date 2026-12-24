@@ -207,6 +207,8 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   let there; w = make(() => new Promise((r) => { there = r; })); w.c.call(); w.c.begin(); w.c.call(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, ['İkmal hazırlanıyor…']], 'loaded at once, said once, the quiet moment loads nothing more');
   there(w.refuel); await new Promise((r) => setTimeout(r, 0)); assert.equal(w.calls, 1, 'however often it was pressed: one tanker, not called and sent away');
   w = make(async () => null); await w.c.call(); assert.equal(w.calls, 0, 'the flight was over');
+  w = make(() => new Promise((r) => { there = r; })); w.c.call(); w.c.forget(); there(w.refuel); await new Promise((r) => setTimeout(r, 0)); assert.equal(w.calls, 0, 'the flight began again before it was there: no tanker, no answer');
+  w = make(() => new Promise((r) => { there = r; })); w.c.call(); w.c.forget(); w.c.call(); there(w.refuel); await new Promise((r) => setTimeout(r, 0)); assert.deepEqual([w.n, w.calls], [1, 1], 'called in the new flight: answered');
   w = make(async (n) => { if (n < 2) throw new Error('down'); return w.refuel; }); await w.c.begin(); assert.deepEqual(w.log, ['down:false'], 'a silent failure nobody asked about');
   await w.c.call(); assert.deepEqual([w.n, w.calls], [2, 1], 'the call tries again');
   w = make(async () => { throw new Error('down'); }); await w.c.call(); assert.deepEqual(w.log, ['İkmal hazırlanıyor…', 'İkmal yüklenemedi', 'down:true']);
