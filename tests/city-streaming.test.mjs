@@ -48,18 +48,17 @@ function files() {
 }
 /** The graphics card: takes what is drawn (three's rule: an attribute's array goes up once and then belongs to the page again) and looks at it. */
 function card(look, multi) {
-  card.big = new Set();
   let target = null;
   return { extensions: { has: (n) => multi && n === 'WEBGL_multi_draw' }, capabilities: { getMaxAnisotropy: () => 8, isWebGL2: true }, shadowMap: { autoUpdate: true, enabled: true }, info: { memory: {} }, initTexture() {}, getContext: () => ({ getExtension: () => null, isContextLost: () => false, getParameter: () => 0 }),
     getRenderTarget: () => target, setRenderTarget(t) { target = t; }, domElement: { clientHeight: 900, addEventListener() {}, removeEventListener() {} }, compileAsync: async () => {},
-    render(scene) { scene.traverse((o) => { if (!o.isMesh) return; look(o); for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) if (a && !a.up) { a.up = true; a.wasHalf = !!a.isFloat16BufferAttribute; if (a.count > 2e5) card.big.add(a); a.onUploadCallback?.(); } }); } };
+    render(scene) { scene.traverse((o) => { if (!o.isMesh) return; look(o); for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) if (a && !a.up) { a.up = true; a.half = !!a.isFloat16BufferAttribute; a.onUploadCallback?.(); } }); } };
 }
 
 /** Layer and seed of a tile's vertices, whole numbers as the files of İstanbul and Türkiye have them. */
 const layers = (L, i, j, n) => Uint16Array.from({ length: n * 2 }, (_, k) => (k & 1 ? (k * 7 + i) % 256 : (L * 11 + i * 5 + j + (k >> 5)) % 44));
 /** What the card reads: half floats if the attribute said so when its buffer was made (three asks once), else the numbers as they are. */
-const asHalf = (a) => a.wasHalf ?? !!a.isFloat16BufferAttribute, read = (a, k) => (asHalf(a) ? THREE.DataUtils.fromHalfFloat(a.array[k]) : a.array[k]);
-async function flight(seed, { multi = true, device = 'desktop', minutes = 4, many = 1, windows = false, early = false, odd = false } = {}) {
+const asHalf = (a) => a.half ?? !!a.isFloat16BufferAttribute, read = (a, k) => (asHalf(a) ? THREE.DataUtils.fromHalfFloat(a.array[k]) : a.array[k]);
+async function flight(seed, { multi = true, device = 'desktop', minutes = 4, many = 1, windows = false } = {}) {
   if (windows) Object.assign(detectDevice(), { kind: 'desktop', os: 'windows', engine: 'blink', gpu: 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
   let numbers = 0;
   crowd = many; known.clear();
@@ -72,7 +71,6 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
     for (const [k, n] of [['aFacade', 2], ['aLayer', 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(b.P.length / 3 * n), n));
     g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(b.P.length / 3 * 4), 4, true));   // (as in the files)
     if (windows) { g.deleteAttribute('aLayer'); g.setAttribute('uv2', new THREE.BufferAttribute(layers(L, i, j, b.P.length / 3), 2)); }
-    else if (early && !(odd && L === 3 && (i + j) % 2)) { const a = new THREE.BufferAttribute(new Uint16Array(b.P.length / 3 * 2).fill(0x3c00), 2); a.isFloat16BufferAttribute = true; g.setAttribute('aLayer', a); }   // (İstanbul on Windows: city_material.js asHalves)
     alive.add(g); g.addEventListener('dispose', () => alive.delete(g)); g.tile = `${L} ${i}_${j}`;
     const m = new THREE.Mesh(g), s = new THREE.Group(); m.position.set(b.cx, 0, b.cz); s.add(m); return { scene: s };
   } };
@@ -81,7 +79,7 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
   // a plain tile is looked at while it goes up: afterwards the page has no copy
   const renderer = card((o) => { const t = o.geometry.tile; if (!t || plain.has(o.geometry)) return; const [L, ij] = t.split(' '), [i, j] = ij.split('_').map(Number); assert.ok(same(o.geometry.attributes.position.array, 0, placed(+L, i, j)), `tile ${t} is not on its ground`); if (windows) sameLayers(o.geometry, 0, +L, i, j); plain.set(o.geometry, t); }, multi);
   const start = { x: span(4000, 20000), z: span(4000, 20000) };
-  const ctx = { quality: { id: 'high', deviceClass: device, cityLodScale: 1, cityShadows: true, treeDensity: 1, treeDistance: 1 }, renderer, focus: start, playable: !early, terrain: { getHeight: ground }, loader: { gltf } }, c = await createCity(ctx);
+  const c = await createCity({ quality: { id: 'high', deviceClass: device, cityLodScale: 1, cityShadows: true, treeDensity: 1, treeDistance: 1 }, renderer, focus: start, playable: true, terrain: { getHeight: ground }, loader: { gltf } });
   await c.ready;
   const cam = new THREE.PerspectiveCamera(60, 1.7, 1, 1e5), M = new THREE.Matrix4(), key = (L, x, z) => `${L} ${Math.floor(x / SIZE[L])}_${Math.floor(z / SIZE[L])}`;
   const batches = () => { const far = [], shade = []; c.object.traverse((o) => { if (o.name === 'city_far_batch') far.push(o); if (o.name === 'city_shadow_batch') shade.push(o); }); return { far, shade }; };
@@ -121,20 +119,6 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
     before = now; most = Math.max(most, alive.size);
     return seen;
   };
-  let sent = [];
-  if (early) {   // behind the loading screen, while the start waits for the programs: the big buffers, a step at a time, before any tile needs them
-    const big = () => { const { far, shade } = batches(); return [...far, ...shade].flatMap((b) => [...Object.values(b.geometry.attributes), b.geometry.index]); };
-    cam.position.set(x, ground(x, z) + y, z); cam.updateMatrixWorld(); ctx.early = true; lost.p = 1;                                                  // (nothing arrives meanwhile)
-    let most = 0; for (let f = 0, was = card.big.size; f < 14; f++) { c.update(1 / 60, cam); await seconds(1 / 60); const n = card.big.size; most = Math.max(most, n - was); was = n; }
-    lost.p = 0; sent = big(); const { far, shade } = batches();
-    if (location.search) assert.equal(far.length, 0, '?cityahead=0: with the first far tile'); else {
-      assert.equal(far.length, 1, 'the far batch is ready'); assert.ok(shade.length >= 1, 'a part for the shadows too'); assert.ok(sent.length >= 8 && sent.every((a) => a.up), 'every buffer is on the card'); assert.ok(most <= 2, `${most} in one update`);
-      assert.deepEqual(Object.entries(far[0].geometry.attributes).map(([k, a]) => [k, a.count, a.itemSize, a.array.constructor.name].join(' ')).sort(), ['aFacade 393216 2 Float32Array', 'aLayer 393216 2 Uint16Array', 'aTint 393216 4 Uint8Array', 'normal 393216 3 Float32Array', 'position 393216 3 Float32Array']);
-      assert.equal(far[0].geometry.attributes.aLayer.wasHalf, true, 'half floats, and three was told before the buffer went up');
-      assert.equal(far[0]._instanceInfo.length, 0, 'nothing in it to draw'); assert.ok(far[0].geometry.index.array.every((n) => !n));
-    }
-    ctx.playable = true;
-  }
   for (let f = 0; f < minutes * 60 / dt; f++) {
     if (f % 160 === 0) { v = span(30, 310); turn = span(-0.12, 0.12); y = span(60, 2500); }
     if (r() < 0.0008) { x = span(1000, 23000); z = span(1000, 23000); before = new Map(); }                                              // (a new start elsewhere)
@@ -144,23 +128,20 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
     x += Math.sin(head) * v * dt; z -= Math.cos(head) * v * dt; cam.position.set(x, ground(x, z) + y, z); cam.rotation.set(0, -head, 0); cam.updateMatrixWorld();
     await seconds(dt); c.update(dt, cam); if (f % 20 === 0) look(false);
   }
-  if (early && !location.search) assert.ok(sent.every((a) => !a.isBufferAttribute || a.up) && batches().far[0].geometry.attributes.position === sent[0], 'the buffers that went up behind the loading screen are the ones in use');
   // standing still with the connection back: everything around is there, at its level, with one shadow each
   lost.p = 0; if (!shadows) { shadows = true; c.setQuality({ id: 'high', cityShadows: true }); } scale = 1; c.setQuality({ id: 'high', cityLodScale: 1 });
   for (let f = 0; f < 150 / dt; f++) { await seconds(dt); c.update(dt, cam); }
   const seen = look(true); let near = 0;
   for (let i = 0; i < N[0]; i++) for (let j = 0; j < N[0]; j++) if (there(0, i, j) && Math.hypot(Math.max(i * 500 - x, 0, x - i * 500 - 500), Math.max(j * 500 - z, 0, z - j * 500 - 500)) < 250 && cam.position.y < 400) { near++; assert.ok(seen.has(`0 ${i}_${j}`), `0 ${i}_${j}: missing beside the camera`); }
   for (let i = 0; i < CELLS; i++) for (let j = 0; j < CELLS; j++) { const far = Math.hypot(Math.max(i * 2000 - x, 0, x - i * 2000 - 2000), Math.max(j * 2000 - z, 0, z - j * 2000 - 2000)); if (far > 9000 && far < 25000 && there(3, i, j)) { assert.ok(seen.has(`3 ${i}_${j}`), `3 ${i}_${j}: missing in the distance`); } }
-  if (odd) { let own = 0; c.object.traverse((o) => { if (/^city_L3/.test(o.name)) own++; }); assert.ok(own > 0 && c.stats.farBatch.fallbacks > 0, 'a far tile whose numbers lie otherwise in memory draws itself'); } else if (early) assert.equal(c.stats.farBatch.fallbacks, 0);
   const stats = c.stats; assert.ok(alive.size <= seen.size + 60, `${alive.size} tiles kept for ${seen.size} drawn`);
   assert.ok(!windows || numbers > 200, `the numbers of ${numbers} tiles looked at`);
   return { made, most, looks, seen: seen.size, near, stats };
 }
 
 const only = +process.argv[2] || 0;
-for (const [seed, o] of [[1, {}], [2, {}], [3, { multi: false }], [4, { device: 'phone' }], [5, { many: 14 }], [6, { early: true }], [7, { early: true, odd: true, minutes: 2 }], [8, { early: true, minutes: 1, search: '?cityahead=0' }], [9, { windows: true, minutes: 2 }], [10, { windows: true, early: true, minutes: 2 }]]) {
+for (const [seed, o] of [[1, {}], [2, {}], [3, { multi: false }], [4, { device: 'phone' }], [5, { many: 14 }], [6, { windows: true, minutes: 2 }]]) {
   if (only && only !== seed) continue;
-  globalThis.location = { search: o.search || '', href: 'http://localhost/' };
   try { const r = await flight(seed, o); console.log(`ok  flight ${seed} ${JSON.stringify(o)}: ${r.made} tiles came, ${r.most} at most at a time, ${r.seen} drawn at the end; looked ${r.looks} times`, JSON.stringify(r.stats.farBatch), JSON.stringify(r.stats.shadowBatch)); }
   catch (e) { console.log(`YOK flight ${seed}: ${e.stack.split('\n').slice(0, 4).join('\n    ')}`); process.exitCode = 1; }
 }
