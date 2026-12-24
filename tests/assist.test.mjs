@@ -457,6 +457,27 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   summary.heli = { on, off, n: N };
   check(`Helicopter novice lift-off: assisted ${on}/${N} vs without ${off}/${N} (take-off, no crash in 90 s)`, on >= Math.max(Math.ceil(0.9 * N), 2 * off));
   check('Helicopter: the assisted lift-off engages the hover hold', hover >= Math.ceil(0.9 * N), `${hover}/${N}`);
+  // the lift-off called off with the collective key (Z) at any frame rate (it took 2 % in one frame, which the key only gives under 18 Hz); a thumb
+  // that trembles on the slider calls nothing off
+  {
+    const bad = [];
+    for (const hz of [20, 30, 60, 144]) for (const thumb of [false, true]) {
+      const world = makeWorld('sf', 4), f = model('uh60'), kb = keyboard(), dt = 1 / hz; globalThis.__game = { flight: f };
+      f.reset({ x: 0, z: 0, heading: 0 }, world); f.setAssist(true); kb.input.setAircraft(f.spec);
+      let up = 0, off = false, told = 0; f.on('assist', (e) => { if (e.type === 'takeoffPower') told++; });
+      for (let i = 0; i < 25 * hz; i++) {
+        const t = i * dt;
+        if (t > 1 && t < 1.4) kb.down('KeyX'); else kb.up('KeyX');
+        if (!thumb && t > 1.6 && t < 2.1) kb.down('KeyZ'); else kb.up('KeyZ');
+        kb.input.update(dt);
+        if (thumb && t > 1.5 && t < 4) kb.input.state.throttle += (i % 2 ? 1 : -1) * 0.005;
+        f.step(dt, kb.input.state, world);
+        up = Math.max(up, f.agl); off = off || (t > 2.2 && t < 2.3 && f.assist.phase === 'ground');
+      }
+      if (thumb ? !(up > 5 && told === 1) : !(up < 1 && off)) bad.push(`${hz} Hz ${thumb ? 'thumb' : 'Z'}: up to ${up.toFixed(1)} m, told ${told} times`);
+    }
+    check('Helicopter: Z calls the assisted lift-off off at 20, 30, 60 and 144 Hz, a trembling thumb does not', !bad.length, bad.join('; '));
+  }
   for (const [alt, kt, water] of [[150, 60, false], [300, 120, false], [100, 40, true]]) {
     const world = makeWorld('sf', 4, water ? () => true : null);
     world.isWater = water ? () => true : () => false;

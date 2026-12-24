@@ -1093,7 +1093,7 @@ class HeliAssist {
 
   reset() {
     this.phase = 'ground'; this.cue = ''; this.prot = ''; this.protT = 0;
-    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false; this.az = 0; this.vz0 = NaN;
+    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false; this.az = 0; this.vz0 = NaN; this.hand = 0;
   }
 
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
@@ -1135,6 +1135,10 @@ class HeliAssist {
     // the vertical acceleration, m/s² (over 0.15 s)
     this.az = Number.isNaN(this.vz0) ? 0 : this.az + ((m.verticalSpeed - this.vz0) / dt - this.az) * Math.min(1, dt / 0.15);
     this.vz0 = m.verticalSpeed;
+    // how far the player's hand has moved the lever one way (keys: 0.35 / s at any frame rate; a thumb that trembles on the slider or a
+    // stick's drift adds up to nothing)
+    const d = lever - this.lastLever;
+    this.hand = ap.on ? 0 : moveToward((d * this.hand < 0 ? 0 : this.hand) + d, 0, 0.05 * dt);
     if (ground) {
       this.airT = 0;
       if (this.app && !ap.on) { this.app = null; this._emit('landed', { runway: '' }); }
@@ -1142,12 +1146,12 @@ class HeliAssist {
       else if (this.phase !== 'lift') {
         this.phase = 'ground';
         if (lever < 0.1) this.cue = 'lift';
-        if (lever > 0.12 && lever > this.lastLever + 1e-4) { this.phase = 'lift'; this.liftT = 0; this._emit('takeoffPower'); }
+        if (lever > 0.12 && lever > this.lastLever + 1e-4) { this.phase = 'lift'; this.liftT = 0; this.hand = 0; this._emit('takeoffPower'); }
       }
       if (this.phase === 'lift') {
         this.liftT += dt;
         const target = m.afcs.hoverTrim.collective + 0.07;
-        if (lever < this.lastLever - 0.02) this.phase = 'ground';            // the player lowered it: cancelled
+        if (this.hand < -0.04) this.phase = 'ground';            // the player lowered it: cancelled
         else if (lever < target) raw.throttle = Math.min(target, lever + 0.3 * dt);
         if (this.liftT > 20) this.phase = 'ground';
       }

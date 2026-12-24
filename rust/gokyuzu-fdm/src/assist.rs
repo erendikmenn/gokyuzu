@@ -1179,7 +1179,7 @@ pub struct HeliAssist {
     pub app: Option<HApp>,
     pub lift_t: f64, pub fwd_t: f64, pub last_lever: f64, pub air_t: f64,
     /// undefined → 0 / false until written
-    pub rel_r: f64, pub col_raised: bool,
+    pub rel_r: f64, pub col_raised: bool, pub hand: f64,
     /// the vertical acceleration (m/s², over 0.15 s) and the speed it came from (NaN: none yet)
     pub az: f64, pub vz0: f64,
 }
@@ -1188,7 +1188,7 @@ impl HeliAssist {
     pub fn new() -> HeliAssist {
         let mut a = HeliAssist {
             on: false, out: HInput::default(), at_on: false, phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
-            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, az: 0.0, vz0: f64::NAN,
+            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, hand: 0.0, az: 0.0, vz0: f64::NAN,
         };
         a.reset();
         a
@@ -1206,7 +1206,7 @@ impl HeliAssist {
 
     pub fn reset(&mut self) {
         self.phase = Phase::Ground; self.cue = Cue::None; self.prot = Prot::None; self.prot_t = 0.0;
-        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN;
+        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN; self.hand = 0.0;
     }
 
     pub fn request_approach(&mut self, m: &mut HelicopterModel) -> bool {
@@ -1238,6 +1238,9 @@ impl HeliAssist {
         self.cue = Cue::None; let mut prot = Prot::None;
         self.az = if self.vz0.is_nan() { 0.0 } else { self.az + ((m.vertical_speed - self.vz0) / dt - self.az) * m::min2(1.0, dt / 0.15) };
         self.vz0 = m.vertical_speed;
+        // how far the player's hand has moved the lever one way (assist.js)
+        let d = lever - self.last_lever;
+        self.hand = if m.afcs.ap.on { 0.0 } else { move_toward((if d * self.hand < 0.0 { 0.0 } else { self.hand }) + d, 0.0, 0.05 * dt) };
         let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
         if ground {
             self.air_t = 0.0;
@@ -1246,12 +1249,12 @@ impl HeliAssist {
             else if self.phase != Phase::Lift {
                 self.phase = Phase::Ground;
                 if lever < 0.1 { self.cue = Cue::Lift; }
-                if lever > 0.12 && lever > self.last_lever + 1e-4 { self.phase = Phase::Lift; self.lift_t = 0.0; Self::emit(m, AssistEv::TakeoffPower, &[]); }
+                if lever > 0.12 && lever > self.last_lever + 1e-4 { self.phase = Phase::Lift; self.lift_t = 0.0; self.hand = 0.0; Self::emit(m, AssistEv::TakeoffPower, &[]); }
             }
             if self.phase == Phase::Lift {
                 self.lift_t += dt;
                 let target = m.afcs.hover_trim.collective + 0.07;
-                if lever < self.last_lever - 0.02 { self.phase = Phase::Ground; }
+                if self.hand < -0.04 { self.phase = Phase::Ground; }
                 else if lever < target { raw.throttle = m::min2(target, lever + 0.3 * dt); }
                 if self.lift_t > 20.0 { self.phase = Phase::Ground; }
             }

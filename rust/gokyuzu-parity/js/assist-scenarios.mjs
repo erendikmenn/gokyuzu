@@ -372,6 +372,9 @@ export const HELI_ASSIST = {
     r.setAssist(true);
     const inp = input({ throttle: 0, brake: 0.5 });
     r.fly(2, inp);
+    // called off first: the lever lowered slowly, by less than 2 % a frame
+    r.fly(1, inp, (t, f, inp) => { if (t < 0.5) inp.throttle = Math.min(0.3, inp.throttle + 0.02); });
+    r.fly(3, inp, (t, f, inp) => { inp.throttle = Math.max(0, inp.throttle - 0.006); });
     r.fly(20, inp, (t, f, inp) => { inp.brake = 0; if (t < 0.5) inp.throttle = Math.min(0.3, inp.throttle + 0.02); });
     r.fly(25, inp, (t, f, inp) => { if (f.afcs.ap.on && f.afcs.ap.altitude < 40) inp.throttle += 0.003; });
     r.fly(15, inp, (t, f, inp) => { inp.pitch = -0.9; });
