@@ -12,6 +12,8 @@
 // the batch draws. ?acbatch=0: a draw per part, as before. ?acbatch=all: the parts' own programs are linked too.
 import * as THREE from 'three';
 import { proxiesSupported, shadowOnly } from './shadow-proxy.js';
+import { detectDevice } from './gpu-device.js';
+import { switchedOff } from './switches.js';
 
 const FEW = 3;        // parts that are worth a batch
 const EPS = 2e-6;     // (what the inversion of the aircraft's place leaves behind: not a movement)
@@ -19,12 +21,12 @@ const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4(), MIRROR = new THREE.M
 const plainHook = THREE.Object3D.prototype.onBeforeRender, plainAfter = THREE.Object3D.prototype.onAfterRender, plainPatch = THREE.Material.prototype.onBeforeCompile;
 
 export function rigBatchSupported(renderer, search = typeof location === 'undefined' ? '' : location.search) {
-  return new URLSearchParams(search).get('acbatch') !== '0' && !!renderer && !renderer.isWebGPURenderer
+  return new URLSearchParams(search).get('acbatch') !== '0' && !switchedOff('parts', detectDevice(), { search }) && !!renderer && !renderer.isWebGPURenderer
     && !!renderer.extensions && renderer.extensions.has('WEBGL_multi_draw') && proxiesSupported(renderer);
 }
 
-/** Can the material be drawn by a batch as by a mesh? (patched ones may read modelMatrix, see-through ones are sorted one by one) */
-const plainMaterial = (m) => !Array.isArray(m) && !m.transparent && !(m.transmission > 0) && m.blending === THREE.NormalBlending && m.onBeforeCompile === plainPatch
+/** Can the material be drawn by a batch as by a mesh? (patched ones may read modelMatrix: only with a word of whoever patched them, userData.batchable = true; see-through ones are sorted one by one) */
+const plainMaterial = (m) => !Array.isArray(m) && !m.transparent && !(m.transmission > 0) && m.blending === THREE.NormalBlending && (m.onBeforeCompile === plainPatch || m.userData.batchable === true)
   && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial) && !m.isShaderMaterial;
 const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isSkinnedMesh && !o.isInstancedMesh && !o.isBatchedMesh && o.onBeforeRender === plainHook && o.onAfterRender === plainAfter
   && o.geometry.drawRange.count === Infinity && !Object.keys(o.geometry.morphAttributes).length && !o.geometry.isInstancedBufferGeometry && !rewritten(o.geometry.attributes.position);
@@ -32,8 +34,8 @@ const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isS
 const rewritten = (p) => (p?.isInterleavedBufferAttribute ? p.data : p)?.usage === THREE.DynamicDrawUsage;
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 const lit = (m) => m.emissiveIntensity > 0 && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
-/** Is a material nothing but colour, roughness and metalness? */
-const isPaint = (m) => plainMaterial(m) && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !(m.alphaTest > 0) && !m.alphaToCoverage && !m.flatShading && !m.wireframe && !m.polygonOffset
+/** Is a material nothing but colour, roughness and metalness? (and not patched: the common paint knows nothing of a patch) */
+const isPaint = (m) => plainMaterial(m) && m.onBeforeCompile === plainPatch && m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !(m.alphaTest > 0) && !m.alphaToCoverage && !m.flatShading && !m.wireframe && !m.polygonOffset
   && m.depthTest && m.depthWrite && m.colorWrite && !m.stencilWrite && !m.clippingPlanes?.length && SLOTS.every((k) => !m[k]);
 /** (not envMapIntensity: three takes the scene's for a material without an envMap of its own) */
 const lookOf = (m) => [m.color.r, m.color.g, m.color.b, m.roughness, m.metalness, m.side, +m.vertexColors, +m.transparent, +m.fog, +m.toneMapped];
@@ -154,7 +156,8 @@ export function batchRigParts(root, renderer, search) {
     const test = parts.map((o) => o.intersectsFrustum), geo = parts.map((o) => o.geometry), made = parts.map(versionOf), shown = parts.map(() => false);
     // The parts that will not leave the batch: not those without a picture that have a colour to glow with (a lamp that is lit draws itself).
     const lamp = mats.map((m) => !mat && m.emissive.getHex() !== 0);
-    batch.settled = () => (linkAll || batch.off || !batch._matricesTexture ? [] : parts.filter((o, k) => !lamp[k] && o.material === mats[k] && o.geometry === geo[k] && versionOf(o) === made[k]));
+    // Nor one whose colour is another now: it is drawn by itself.
+    batch.settled = () => (linkAll || batch.off || !batch._matricesTexture ? [] : parts.filter((o, k) => !lamp[k] && o.material === mats[k] && (mat || sameLook(o.material, looks.get(o.material))) && o.geometry === geo[k] && versionOf(o) === made[k]));
     let seen = -1;
     // once per render: which parts are shown, and where they are (null: drawn by itself, it has another shape, material or place in the scene now, or
     // takes no shadows where the others do; deck-mask.js moves the draw order of all by thousands and a fraction for the time of a render)

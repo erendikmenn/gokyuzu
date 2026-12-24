@@ -133,13 +133,13 @@ export function terrainBatchSupported(renderer) {
  */
 export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
-  const ij = new Uint8Array(VERT_COUNT * 3);
+  const ij = new Float32Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
   for (let k = 0; k < PERIM; k++) {
     const p = perim[k], o = NV * NV + k;
     ij[o * 3] = p % NV; ij[o * 3 + 1] = Math.floor(p / NV); ij[o * 3 + 2] = 1;
   }
-  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not normalized: integer values in the shader)
+  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not bytes: Direct3D 11 compiles the shader anew for those at the first draw, city_material.js asHalves)
   // placeholder normals: three shades a Standard material without a normal attribute flat (FLAT_SHADED); the shader
   // takes the normal from the atlas (terrain-material.js NORMAL_B), so this attribute is never read
   const nAttr = new THREE.BufferAttribute(new Int8Array(VERT_COUNT * 3), 3, true);

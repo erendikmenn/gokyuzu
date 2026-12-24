@@ -12,7 +12,10 @@ import { createFarBatch, farBatchSupported, MID_NAMES } from './landmark-batch.j
 import { createPictures, fits } from './landmark-pictures.js';
 import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
+import { nextPicture } from '../core/next-picture.js';
 import { drain, inSlices, nextFrame } from '../core/slices.js';
+import { detectDevice } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -652,15 +655,14 @@ export class StandingGroup extends THREE.Group {
   settle() { super.updateMatrixWorld(true); }
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 16));
 /** In flight, before a building of `batches` shows for the first time: their pictures (a new array, or the layers it brought) and the buffers of a new
  *  batch go to the card, each in a frame of its own. (The warm queue has the first upload of an array where it takes textures at all, not later layers.) */
-async function sendAhead(ctx, into, batches) {
+export async function sendAhead(ctx, into, batches) {
   const r = ctx.renderer;
   if (!ctx.playable || !r?.initTexture) return;
   for (const b of batches) {
     const t = b.material.lmPictures;
-    if (t) { await tick(); if (r.getContext().isContextLost()) return; try { r.initTexture(t); } catch { /* the first draw tries again */ } }
+    if (t) { await nextPicture(); if (r.getContext().isContextLost()) return; try { r.initTexture(t); } catch { /* the first draw tries again */ } }
     await into.send(b);
   }
 }
@@ -986,7 +988,7 @@ export async function createLandmarks(ctx) {
       ];
     }
   }
-  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' ? createPictures() : null;
+  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' && !switchedOff('middle', detectDevice()) ? createPictures() : null;
   const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
   const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
     vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)

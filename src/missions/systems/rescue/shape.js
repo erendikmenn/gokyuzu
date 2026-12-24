@@ -49,7 +49,7 @@ export function workshop() {
     build({ skin = false } = {}) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      if (skin) { g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(ski, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skw, 4)); }
+      if (skin) { g.setAttribute('skinIndex', new THREE.Float32BufferAttribute(ski, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skw, 4)); }
       g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
       return g;
     },

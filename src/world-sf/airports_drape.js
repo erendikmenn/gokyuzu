@@ -19,6 +19,8 @@ export class Draper {
   }
   add(job) { this.jobs.push(job); }
   get busy() { return this.jobs.length > 0 && (this.cursor > 0 || this.item > 0); }
+  /** Before it is given up for another one (new parts have come): what its unfinished job has moved so far still goes to the card. */
+  leave() { for (const job of this.jobs) if (job.dirty) { job.done?.(); job.dirty = false; } }
   /** Process up to `budget` samples; returns true when a full pass has completed. */
   step(budget) {
     if (!this.jobs.length) return true;

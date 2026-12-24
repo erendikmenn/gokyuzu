@@ -311,6 +311,8 @@ ${NIGHT_SKY_DITHER}
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
     sun, moon, hemi, dome, bank,
+    /** Whether the light casts shadows at all here (not at night, not with ?shadows=0), whatever the quality. */
+    shadowsOn,
     /** Direction toward the scene's key light: the sun, or at night (NIGHTFX.moon) the moon. */
     lightDirection: nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sunDirection,
     sunColor: sunColor.clone().multiplyScalar(sunIntensity),

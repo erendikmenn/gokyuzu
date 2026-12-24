@@ -66,6 +66,12 @@ export function compileSeen(renderer, obj, camera, scene, link = waited(renderer
 /** Every program `obj` will be drawn with in `scene`: in the view and in the shadow pass. */
 export const compileAll = (renderer, obj, camera, scene, link) => Promise.all([compileSeen(renderer, obj, camera, scene, link), compileShadows(renderer, obj, camera, scene, link)]);
 
+/** What waits for programs waits half a minute at most: with a card that never says that one is ready the thing comes as it is. */
+export function inTime(ready, ms = 30000) {
+  let late;
+  return Promise.race([ready, new Promise((go) => { late = setTimeout(go, ms); })]).finally(() => clearTimeout(late));
+}
+
 /** The same, only begun: the driver works on them while the page goes on with other things. Nobody is told when they are there. */
 export function beginLinking(renderer, obj, camera, scene) {
   try { compileAll(renderer, obj, camera, scene, async (o, c, s) => { renderer.compile(o, c, s); }).catch(() => {}); } catch { /* (the loading screen's own pass meets the same trouble and says so) */ }

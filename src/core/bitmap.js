@@ -4,6 +4,7 @@
 // Ankara on ultra asks for thirty a second (Windows, 24 December 2026; blink's StaticBitmapImageTransform). A small worker asks instead, and the finished
 // picture is handed over whole. Chrome and Edge; elsewhere, without workers and with ?decode=page the page asks itself.
 import { detectDevice } from './gpu-device.js';
+import { switchedOff } from './switches.js';
 
 const SOURCE = `onmessage = async ({ data: [id, blob, how, most] }) => {
   try {
@@ -17,7 +18,7 @@ const SOURCE = `onmessage = async ({ data: [id, blob, how, most] }) => {
   } catch (e) { postMessage([id, null, 0, 0, String(e && e.message || e)]); }
 };`;
 
-let helper, ids = 0, patience = 0;   // helper: undefined before the first picture, null: the page does it itself
+let helper, ids = 0, patience = 0, quiet = 0;   // helper: undefined before the first picture, null: the page does it itself
 const waiting = new Map();          // id → [resolve, reject, the picture's own arguments]
 
 async function onPage(blob, how, most) {
@@ -38,12 +39,15 @@ function giveUp() {
   helper?.terminate(); helper = null; clearTimeout(patience);
   for (const [id, [resolve, reject, args]] of [...waiting]) { waiting.delete(id); onPage(...args).then(resolve, reject); }
 }
-/** (a worker the browser ends for want of memory sends no error: nothing at all for ten seconds, with pictures asked for, means the same) */
-function watch() { clearTimeout(patience); if (waiting.size) patience = setTimeout(giveUp, 10000); }
+/** (a worker the browser ends for want of memory sends no error: nothing at all for ten seconds, with pictures asked for, means the same.
+ *  Four looks, not one: when the computer wakes from sleep the time is over at once, and the worker has not had its turn yet) */
+const LOOK_MS = 2500, LOOKS = 4;
+function watch() { clearTimeout(patience); quiet = 0; if (waiting.size) patience = setTimeout(look, LOOK_MS); }
+function look() { if (++quiet >= LOOKS) giveUp(); else patience = setTimeout(look, LOOK_MS); }
 
 function start() {
   try {
-    if (typeof Worker === 'undefined' || detectDevice().engine !== 'blink' || new URLSearchParams(location.search).get('decode') === 'page') return null;
+    if (typeof Worker === 'undefined' || detectDevice().engine !== 'blink' || new URLSearchParams(location.search).get('decode') === 'page' || switchedOff('decode', detectDevice())) return null;
     const w = new Worker(URL.createObjectURL(new Blob([SOURCE], { type: 'text/javascript' })), { name: 'pictures' });      // (its address stays valid: assets.js useMeshoptWorkers)
     w.onmessage = ({ data: [id, image, width, height, wrong] }) => {
       const job = waiting.get(id);

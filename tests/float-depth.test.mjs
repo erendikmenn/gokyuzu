@@ -39,6 +39,7 @@ const T = installFloatDepthTarget(renderer, { samples: 4 }), scene = new THREE.S
 
 renderer.render(scene, camera);
 assert.equal(calls.length, 2, 'the scene, then the copy');
+assert.match(calls[1].scene.children[0].material.fragmentShader, /outColor = vec4\(texelFetch\(tSrc, ivec2\(gl_FragCoord\.xy\), 0\)\.rgb, 1\.0\);/, 'the canvas is opaque: the page does not come through soft edges');
 gl.polygonOffset(5, 20); assert.deepEqual(offsets, [[true, 0, 0]], 'a material\'s polygonOffset stays without effect, as with log depth');
 const first = calls[0].target;
 assert.ok(first && first.samples === 4 && first.width === 800 && first.depthTexture.type === THREE.FloatType && first.isXRRenderTarget);
