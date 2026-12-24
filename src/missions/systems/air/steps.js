@@ -70,6 +70,7 @@ class Step extends Objective {
 }
 
 class Scramble extends Step {
+  get stay() { return this.left > 0; }   // (on readiness nobody says "take off": src/ui/assist-hud.js)
   begin() { this.rang = 0; this.early = false; this.left = this.def.wait || 0; this.label0 ||= this.label; if (this.left) { this.label = 'Nöbettesin: alarmı bekle'; this.air.tone('duty-wait', 1); } }
   fly(s) {
     if (this.left > 0) {

@@ -102,6 +102,11 @@ function currentMission() {
   const g = globalThis.__game;
   return (g && g.mission && g.mission.mission) || null;
 }
+/** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
+export function missionStays() {
+  const r = globalThis.__game?.mission;
+  return !!r && r.phase === 'run' && !!r.objective?.stay;
+}
 
 let asked = null, quiet = false;
 function invitesNot(m) {
@@ -813,6 +818,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
+    if ((cueId === 'thr' || cueId === 'lift') && missionStays()) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
     if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
     if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
