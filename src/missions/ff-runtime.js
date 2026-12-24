@@ -297,7 +297,7 @@ export function createFreeFlightChallenges(ctx) {
   function onEvent(type, e, data) {
     dirty = true;
     if (type === 'message') {
-      if (!crashing && hud && (tracked === e.id || e.status === 'run')) { if (batchNotes) batchNotes.push(data); else hud.showMessage(data, 2200); }
+      if (!crashing && hud && (tracked === e.id || e.status === 'run')) { if (batchNotes) { batchNotes.push(data); if (e.status === 'run') asks.set(data, e); } else hud.showMessage(data, 2200); }
       return;
     }
     if (type === 'start') {
@@ -359,6 +359,7 @@ export function createFreeFlightChallenges(ctx) {
    * lines are toasts, on phones only after the landing card (top centre, 7 s) has faded. New bests of the results that
    * did not open are submitted quietly.
    */
+  const asks = new Map();   // text → run: what a run still asks of the pilot after a landing; on a telephone it is said seconds later, and not once the run is over
   const opens = (x) => !x.r.ok || !(x.e.def.kind === 'landing' || x.e.def.kind === 'daily-land') || x.prog.newBest;   // (a landing's own result: only a new best)
   function flushBatch(list, notes = []) {
     list.sort((a, b) => (SHOW_ORDER[a.e.def.kind] ?? 9) - (SHOW_ORDER[b.e.def.kind] ?? 9));
@@ -367,7 +368,7 @@ export function createFreeFlightChallenges(ctx) {
     // (a result still open from an earlier landing goes back to the list: this landing's card must not hide behind it)
     if (!primary && panel.view === 'result') panel.showList();
     if (primary) present(primary.e, primary.r, primary.prog, lines);
-    else if (hud) lines.forEach((t, i) => setTimeout(() => { if (!crashing) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i));
+    else if (hud) lines.forEach((t, i) => { const e = asks.get(t); setTimeout(() => { if (!crashing && (!e || e.status === 'run')) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i); });
     for (const x of list) {
       if (x === primary) continue;
       // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
@@ -408,7 +409,7 @@ export function createFreeFlightChallenges(ctx) {
       // a landing with assisted flight (src/ui/landing.js card.assisted) or on the autopilot (autoland): the challenges and
       // the streak as any landing; its leaderboard entries go to the "Destekli" lists
       const card = card0 && !card0.assisted && apAtTouchdown ? { ...card0, assisted: true } : card0;
-      const list = batch = [], notes = batchNotes = [];
+      const list = batch = [], notes = batchNotes = []; asks.clear();
       try {
         if (scoring()) tracker.onLanding(card, td);
         // retention: a landing finishes a flight (streak); runway landings in a row (badge)

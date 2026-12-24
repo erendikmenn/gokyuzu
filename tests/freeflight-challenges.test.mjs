@@ -269,6 +269,16 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   }
   check('touched down beside the pad: slid onto it that is the landing, else he goes on', !no.length, no.join(' · '));
 }
+{ // on a telephone a landing's words wait for its card to go: by then the pad may have been landed on, and nobody is told to take off again
+  const no = [];
+  for (const [map, id] of [['sf', 'alcatraz'], ['ist', 'ist-yenikapi-ped']]) for (const touch of [true, false]) for (const slides of [true, false]) {
+    const g = await open(map, 'uh60', { touch }), d = g.c.tracker.byId[id].padDef, p = g.f.position; await fly(g, id, 0, 1); g.to(d.x + d.r + 3, d.y + 1, d.z, 10, 1); pass(15000);
+    const from = g.said.length, order = []; touchdown(g, null, { fpm: 60, x: d.x + d.r + 3, z: d.z }); if (slides) p.x = d.x + 2;
+    for (let t = 0, n = from; t < 15; t += 0.25) { g.f.onGround = true; g.f.velocity = { x: 0, y: 0, z: 0 }; g.frame(0.25); pass(250); for (; n < g.said.length; n++) if (/Ped dışı/.test(g.said[n])) order.push(g.c.session.length ? 'late' : 'said'); }
+    if (order.join() !== (touch && slides ? '' : 'said') || !!g.c.session[0]?.ok !== slides) no.push(`${id}${touch ? ', touch' : ''}, ${slides ? 'slides' : 'stays'}: ${order.join() || 'nothing'} (${g.c.session.length} results)`);
+  }
+  check('beside the pad: "take off" is said, on a telephone not after the pad is done', !no.length, no.join(' · '));
+}
 
 // ---- runs that end without a result ---------------------------------------------------------------------------------------------------------------
 {
