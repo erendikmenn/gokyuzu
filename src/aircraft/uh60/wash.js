@@ -60,12 +60,12 @@ const FS = /* glsl */`
   }`;
 
 /** What the wash lifts: colour (linear albedo), how much of it, how big its clouds are (bigger: fewer of them) and how much darker they
- *  are below: white snow over white snow shows by its shaded side alone. */
+ *  are below. White snow over white snow shows by its shaded side alone. pale: how far the light loses the colour of the sun in the cloud. */
 export const WASH_KINDS = {
   soil: { color: [0.52, 0.42, 0.29], amount: 1.1, big: 1.4, shade: 0.2 },
   paved: { color: [0.46, 0.45, 0.42], amount: 0.13 },
   water: { color: [0.80, 0.86, 0.88], amount: 0.6 },
-  snow: { color: [0.72, 0.82, 0.98], amount: 1.6, big: 1.7, shade: 0.28 },
+  snow: { color: [0.48, 0.54, 0.63], amount: 2.6, big: 1.7, shade: 0.28, pale: 0.75 },
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -142,7 +142,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
       U.uVel.value.copy(vel);
       const d = 9;
       U.uSlope.value.set((height(world, p.x + d, p.z) - height(world, p.x - d, p.z)) / (2 * d), (height(world, p.x, p.z + d) - height(world, p.x, p.z - d)) / (2 * d));
-      if (aerialParams.sunColor) { U.uSun.value.fromArray(aerialParams.sunColor); U.uAmb.value.fromArray(aerialParams.ambient); }
+      if (aerialParams.sunColor) { const c = aerialParams.sunColor; U.uSun.value.fromArray(c); if (K.pale) U.uSun.value.lerp(col.setScalar((c[0] + c[1] + c[2]) / 3), K.pale); U.uAmb.value.fromArray(aerialParams.ambient); }
       return up;
     },
     dispose() { g.dispose(); material.dispose(); },
