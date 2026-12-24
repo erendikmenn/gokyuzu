@@ -373,16 +373,19 @@ export function createFreeFlightChallenges(ctx) {
       if (x === primary) continue;
       // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
       const worth = x.r.ok && (x.prog.newListBest || x.e.def.kind === 'series');
-      if (worth && !x.r.submitted) {
-        // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
-        const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
-        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
-        r.submitted = true;
-        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
-          .then((res) => { if (!res) r.submitted = false; });
-      }
+      if (worth && !x.r.submitted) sendQuiet(x.e, x.r);
     }
   }
+  /** Sent while in flight; a failed POST is kept, with its payload, for "Sıralama". */
+  function sendQuiet(e, r) {
+    const pk = resultKey(e, r), k = submissionKey(pk, e.board, r.assisted, r.score);
+    const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
+    r.submitted = true;
+    submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
+      .then((res) => { if (!res) r.submitted = false; });
+  }
+  /** New bests whose card on the telephone nobody opened, sent once a later result (`last`) takes its place: it will not be offered again. */
+  function sendUnopened(last) { for (const r of session) if (r !== last && r.told && !r.submitted) sendQuiet(byId[r.id], r); }
   function toastText({ e, r, prog }) {
     if (!r.ok) return `${r.title}: ${r.reason || 'başarısız'}`;
     const best = e.def.daily ? 'bugünkü en iyin' : 'en iyin';
@@ -397,7 +400,7 @@ export function createFreeFlightChallenges(ctx) {
     x.notes = notes;
     // touch: the compact card at the top centre says it (a tap opens the result + top 10); desktop: a toast, then the
     // panel opens beside the view with the result
-    if (touch) { panel.notify(r, () => panel.showResult(r, x)); return; }
+    if (touch) { r.told = r.ok && (prog.newBest || prog.newListBest); sendUnopened(r); panel.notify(r, () => panel.showResult(r, x)); return; }
     if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
     setTimeout(() => panel.showResult(r, x), r.ok ? 1200 : 600);
   }
@@ -454,7 +457,7 @@ export function createFreeFlightChallenges(ctx) {
     const last = session[session.length - 1];
     if (!last) return;
     const e = byId[last.id];
-    sessionShown = results;
+    sessionShown = results; sendUnopened(last);
     panel.showResult(last, { ...resultExtras(e, last), crash: true, session: session.slice() });
   }
 

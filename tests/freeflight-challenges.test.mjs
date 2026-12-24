@@ -316,7 +316,11 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   { const { createChallengesPanel } = await import('../src/ui/challenges-panel.js'), p = createChallengesPanel({ root: document.body }, { touch: true, keyCode: ['Enter'], onToggle() {} }), of = (id, title) => ({ id, board: id, title, ok: true, score: 100, stars: 1, time: 5, rows: [] }), tab = () => p.root.querySelector('.gkf-tab').click();
     const old = of('a', 'Eski'), young = of('b', 'Yeni'), shown = () => (p.isOpen ? p.view === 'result' ? /Yeni/.test(p.root.textContent) ? 'new' : 'old' : 'list' : 'closed');
     p.setEntries([]); p.notify(old, () => p.showResult(old)); tab(); say(`GÖREV opens the result nobody has opened (${shown()})`, shown() === 'old'); p.close(); tab(); say(`and then the list (${shown()})`, shown() === 'list'); p.close();
-    p.notify(old, () => p.showResult(old)); p.showResult(young); say('a later one opens by itself', shown() === 'new'); p.close(); tab(); say(`after it GÖREV opens the list, not the old one (${shown()})`, shown() === 'list'); p.close(); p.root.remove(); }
+    p.notify(old, () => p.showResult(old)); p.showResult(young); say('a later one opens by itself', shown() === 'new'); p.close(); tab(); say(`after it GÖREV opens the list, not the old one (${shown()})`, shown() === 'list'); p.close();
+    p.notify(old, () => p.showResult(old)); p.showResult({ ...young, noRun: true }); p.close(); tab(); say(`a stored best looked at in between leaves it for GÖREV (${shown()})`, shown() === 'old'); p.close(); p.root.remove(); }
+  // (a new best whose card nobody tapped goes to its board all the same, once a later result has taken its place)
+  for (const after of ['a crash', 'a second new best']) { posts.length = 0; const g = await open('sf', after === 'a crash' ? 'f16' : 'kaan', { touch: true }), sent = () => posts.filter((b) => b.mission === 'ff-bridge').length; await fly(g, 'bridge'); pass(12000); await settle(); const first = sent();   // (two aircraft: one page sends the same result of one once)
+    await fly(g, 'low-pass', 0, after === 'a crash' ? 2 : Infinity); if (after === 'a crash') { g.crash(); g.reset(); } pass(12000); await settle(); say(`a new best whose card nobody tapped, then ${after}: sent once (${first} → ${sent()})`, first === 0 && sent() === 1); g.c.panel.close(); g.frame(0.2); g.$('.gkf-tab').click(); await settle(); say(`${after}: still once`, sent() === 1); }
   check('the long leg: slow, wide, left, waited out; the dot of an unread result', !no.length, no.join(' · '));
 }
 {
