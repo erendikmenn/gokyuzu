@@ -153,6 +153,14 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
   // one late frame in the half second after a rise (often that of the change itself) is not the size's fault; a rate that stays low is
   { let pr = 1; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
     for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); const up = pr; assert.ok(up > low); a.step({ fps: 48, span: 0.5, cpuMs: 5, cardMs: 0, target: 60, gap: 0.09 }); assert.equal(pr, up); a.step({ fps: 48, span: 0.5, cpuMs: 5, cardMs: 0, target: 60, gap: 0.034 }); assert.equal(pr, low); }
+  // back and forth between two places (300 m over hills of 60 m: two height bands): what was learnt at each is still known there. Before: forgotten at every change, 41 climbs in 15 minutes instead of a few
+  for (const every of [15, 25]) { const { ups, slow } = flight(steep, { secs: 900, place: (t) => (Math.floor(t / every) % 2 ? 'b' : 'a') }); assert.ok(ups.length >= 2 && ups.length <= 8 && slow <= 5, `every ${every} s: ${ups.length} climbs, ${slow} s below 49`); }
+  // high and ultra are left alone for a minute at first, as long as they used to be
+  { const { ups } = flight(steep, { secs: 200, restMax: 180 }), gap = ups[1][0] - ups[0][0]; assert.ok(gap >= 58 && gap < 75, `asked again after ${gap} s`); }
+  // a size at which every frame is late is given back at once, however long the gaps; the last step up ends at full size, exactly, and nothing climbs from there
+  { let pr = 1, secs = 0; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
+    for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); while (pr > low && secs < 9) { secs += a.window; a.step({ fps: 10, span: a.window, cpuMs: 5, cardMs: 0, target: 60, gap: 0.12 }); } assert.ok(secs <= 1, `${secs} s at 10 fps`); }
+  { const { ups, pr, a } = flight((p, t) => (t < 3 ? 40 : 5), { secs: 400 }); assert.ok(pr === 1 && ups.length === 4 && a.debug.rises === 4, `${pr} ${a.debug.rises} ${JSON.stringify(ups)}`); }
   // where nobody tells the card's time, a short burst of work on the main thread is not the card's either (Safari, high: 0.98 of the size before, 0.84 with the first version of this)
   { let pr = 1.5, sum = 0, t = 0; const a = createAdaptiveResolution({ limits: () => ({ min: 0.9, max: 1.5, restMax: 180 }), apply: (v) => { pr = v; } });
     while (t < 900) { const span = a.window, heavy = t > 22 && t < 27, burst = !heavy && t % 17 < 0.4; a.step({ fps: heavy ? 40 : burst ? 48 : 60, span, cpuMs: burst ? 11 : 5, target: 60, place: 'a', gap: 0.03 }); t += span; if (t > 60) sum += pr * span; }

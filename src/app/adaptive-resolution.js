@@ -55,29 +55,37 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
   let pr = limits().max;
   let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
   let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0, rose = false, atFull = 0, nearFor = 0, fitsFor = 0, trust = 1, sinceTry = 99, held = 0, failed = 0;   // (rose: the last rise is not older than RISE_KEEP_S and still stands; atFull: s at full resolution)
-  const rests = new Map(); let rises = 0, backs = 0;   // (sizes that cost frames, in hundredths → { left, wait: s, ms: what the card needs, place, other: s in another scene })
+  // what was learnt is learnt at a place: rests: place|size in hundredths → { left, wait: s, ms: what the card needs, size, other: s in which it needs far less }; holds: the wait between
+  // two rises at the places left; here: the place, once it is one for OTHER_S; elsewhere: s at another one
+  const rests = new Map(), holds = new Map(); let rises = 0, backs = 0, here, elsewhere = 0;
   let waits = null, slowFor = 0, slowSum = 0, tries = 0, test = null;   // (waits: null not known, true: the main thread's time is waiting for the card, false: it is work; test: the trial that runs)
   const set = (v) => { pr = v; apply(v); };
   const at = (ms, to) => ms * (1 - PIXEL_SHARE + PIXEL_SHARE * (to / pr) ** 2);   // (what the card needs at another size)
   /** `size` cost frames here: not again for a while. */
-  function leave(size, place, target) {
+  function leave(size, target) {
     if (!rest) return;
-    const key = Math.round(size * 100), was = rests.get(key), wait = was ? Math.min(was.wait * 2, limits().restMax || REST_MAX_S) : REST_S;
-    rests.set(key, { left: wait, wait, ms: 0, place, other: 0, target }); backs++;
+    const key = `${here}|${Math.round(size * 100)}`, was = rests.get(key), longest = limits().restMax || REST_MAX_S, wait = was ? Math.min(was.wait * 2, longest) : Math.min(REST_S, longest / 3);
+    rests.set(key, { left: wait, wait, ms: 0, place: here, size, other: 0, target }); backs++;
   }
-  /** The rests run down, or end where the scene is another one. (`wait` is kept: a size that fails wherever one tries it is tried less and less.) */
+  /** The rests run down, everywhere. At another place its own ones count, and its own wait between two rises: a flight that goes back and forth between two
+   *  (a height band, two views) meets again what it learnt at each. `wait` is kept: a size that fails whenever one tries it is tried less and less. */
   function rested(span, cardMs, place) {
-    for (const [key, r] of rests) {
+    if (!rest) return;
+    if (here === undefined) here = place;
+    elsewhere = place === here ? 0 : elsewhere + span;
+    if (elsewhere >= OTHER_S) { holds.set(here, hold); hold = holds.get(place) ?? RISE_HOLD_S; here = place; elsewhere = 0; }
+    for (const r of rests.values()) {
       if (r.left <= 0) continue;
       r.left -= span;
-      const ms = cardMs > 0 ? at(cardMs, key / 100) : 0;
+      if (r.place !== here || elsewhere) continue;
+      const ms = cardMs > 0 ? at(cardMs, r.size) : 0;
       if (!r.ms) r.ms = ms;
-      r.other = place !== r.place || (ms > 0 && ms < r.ms * LIGHTER) ? r.other + span : 0;
-      if (r.other >= OTHER_S) { r.left = 0; if (place !== r.place) hold = Math.min(hold, RISE_HOLD_S); }   // (the wait between two rises was learnt at the other place as well; a scene that swings keeps it)
+      r.other = ms > 0 && ms < r.ms * LIGHTER ? r.other + span : 0;
+      if (r.other >= OTHER_S) r.left = 0;   // (the wait between two rises stays: a scene that swings keeps it)
     }
   }
   /** (What did not hold 60 may well hold 30: a size rests for the rate it failed at, and for higher ones.) */
-  const resting = (size, target) => { for (const [key, r] of rests) if (r.left > 0 && target > r.target * 0.8 && size > key / 100 - 0.02) return true; return false; };
+  const resting = (size, target) => { for (const r of rests.values()) if (r.left > 0 && r.place === here && target > r.target * 0.8 && size > r.size - 0.02) return true; return false; };
   /** The trial ends without an answer: the size from before. */
   const takeBack = () => { if (!test) return; const { from } = test; test = null; slowFor = slowSum = 0; smoothFor = 0; set(Math.min(limits().max, from)); };
   /** The trial: true while it runs, or when it has just ended (this window is spent). Only where the card's time is not told. */
@@ -111,15 +119,15 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
     get pixelRatio() { return pr; },
     /** A trial is running: five seconds in which the page should go on flying as it does (main.js: no cruise yet, and no lock at 30, which would hide the gain). */
     get trying() { return test !== null; },
-    /** No flight frames for now (paused, the big map, a hidden page): a trial would keep its small size until they come again. */
+    /** The frames drawn now are not the flight's (paused, a result's card): a trial would keep its small size until those come again. (Under the big map nothing is drawn: it goes on afterwards.) */
     away() { takeBack(); },
-    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, waits, tries, rests: [...rests].filter(([, r]) => r.left > 0).map(([key, r]) => [key / 100, Math.round(r.left)]) }; },
+    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, waits, tries, rests: [...rests.values()].filter((r) => r.left > 0).map((r) => [r.size, Math.round(r.left), r.place]) }; },
     /** No pixels left to give. */
     get atFloor() { const { min, max } = limits(); return max > min && pr <= min + 1e-6; },
     /** How long the next window should be, s: short right after a rise. */
     get window() { return rest && rose && sinceRise < JUDGE_S ? SHORT_S : 1; },
     /** The preset changed: keep the ratio inside the new limits; what was learnt about the old one's cost is forgotten. */
-    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; if (test) pr = test.from; test = waits = null; tries = 0; slowFor = slowSum = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; failed = 0; hold = RISE_HOLD_S; rose = false; rests.clear(); holds.clear(); sinceRise = 99; no60 = 0; dropsOff = false; fpsBeforeDrop = 0; if (test) pr = test.from; test = waits = null; tries = 0; slowFor = slowSum = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
     step({ fps, span, cpuMs, cardMs = null, target, hitch = false, locked = false, place, gap = 0 }) {
       const { min, max } = limits();
       if (max === min) return;
@@ -131,7 +139,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       rested(span, cardMs, place);
       if (hitch || !(target > 0)) { smoothFor = 0; if (test) { if ((test.for += span) > TRY_LIMIT_S) takeBack(); } else if (slowFor > 0) { const k = Math.max(0, 1 - span / 2 / slowFor); slowFor *= k; slowSum *= k; } return; }   // (a spoilt window counts against the slow ones)
       sinceDrop += span; sinceRise += span;
-      if (span < 0.75 && gap > GAP_S) { smoothFor = 0; return; }   // (one late frame, often that of the change itself, is most of a short window)
+      if (span < 0.75 && gap > Math.max(GAP_S, 2 / fps)) { smoothFor = 0; return; }   // (one late frame, often that of the change itself, is most of a short window; where all of them are that late it is the rate)
       if (sinceRise >= RISE_KEEP_S) rose = false;
       if (pr < max - 1e-6) atFull = 0; else if ((atFull += span) >= RISE_KEEP_S) { atFull = 0; hold = Math.max(RISE_HOLD_S, hold / 3); }
       if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
@@ -154,17 +162,17 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       } else { floorSecs = 0; floorFrames = 0; }
       if (pr <= min + 1e-6 && fps < target * 0.83) { if ((stuckSecs += span) >= STUCK_S) giveUp(); } else stuckSecs = 0;
       if (rose && sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * (span < 0.75 ? LOST_SHORT : LOST) && (cardMs === 0 && rest ? cpuMs < budget * 0.75 : card)) {
-        hold = Math.min(hold * 3, RISE_HOLD_MAX_S); leave(pr, place, target);
+        hold = Math.min(hold * 3, RISE_HOLD_MAX_S); leave(pr, target);
         smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false; if (rest) nearFor = 0;
         set(Math.max(min, prBeforeRise));
       } else if (!dropsOff && card && pr > min && (fps < target * 0.83 || nearFor > NEAR_S)) {
         if (pr >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = fps;
-        if (rose) { hold = Math.min(hold * 2, RISE_HOLD_MAX_S); leave(pr, place, target); }
+        if (rose) { hold = Math.min(hold * 2, RISE_HOLD_MAX_S); leave(pr, target); }
         set(Math.max(min, pr - (told ? Math.min(0.4, Math.max(0.1, pr * (1 - Math.sqrt(budget * CARD_FITS / cardMs)))) : 0.15)));
         nearFor = 0; smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false;
-      } else if (fps > target * 0.975 && pr < max) {
+      } else if (fps > target * 0.975 && pr < max - 1e-6) {
         smoothFor += span;
-        const to = Math.min(max, pr + 0.1);
+        const to = pr + 0.1 > max - 1e-6 ? max : pr + 0.1;
         if (smoothFor > 8 && sinceDrop > hold && (!locked || no60 > 0) && !(told && cardMs * (1 + 0.1 / pr) ** 2 > budget * 1.1) && !resting(to, target)) { prBeforeRise = pr; set(to); smoothFor = 0; sinceRise = 0; riseTarget = target; rose = true; rises++; }
       } else smoothFor = 0;
     },
