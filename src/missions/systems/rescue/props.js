@@ -65,7 +65,9 @@ export function raftGeometry() {
   for (let i = 0; i < N - 1; i++) both([at(i, 1.24, 0.56), at(i, 0.78, 1.12), at(i + 1, 0.78, 1.12), at(i + 1, 1.24, 0.56)], i % 2 ? '#ff6a10' : '#f75c08', '#b9470c');
   for (let i = 0; i < N; i++) both([at(i, 0.78, 1.12), top, at(i + 1, 0.78, 1.12)], i % 2 ? '#ff7a1c' : '#ff6a10', '#b9470c');
   const l = at(N - 1, 0.80, 1.09), r = at(N, 0.80, 1.09); w.box(0, l[1], (l[2] + r[2]) / 2 - 0.03, 0.62, 0.09, 0.09, '#d84f08');
-  for (let i = 1; i < N; i += 2) { const p = at(i, 0.98, 0.90); w.box(p[0], p[1], p[2], 0.07, 0.16, 0.07, '#e9efe9'); }      // (reflecting tape at the corners)
+  // reflecting tape sewn on every other side, and the grab line that hangs in loops round the tube
+  for (let i = 0; i < N - 1; i += 2) { const A = at(i, 1.24, 0.56), B = at(i, 0.78, 1.12), C = at(i + 1, 0.78, 1.12), D = at(i + 1, 1.24, 0.56), q = (u, v) => [0, 1, 2].map((k) => ((A[k] * (1 - v) + B[k] * v) * (1 - u) + (D[k] * (1 - v) + C[k] * v) * u) * (k === 1 ? 1 : 1.008) + (k === 1 ? 0.008 : 0)); w.poly([q(0.28, 0.52), q(0.28, 0.61), q(0.72, 0.61), q(0.72, 0.52)], '#dfe6e2'); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) { const p = (k) => { const u = k / 4, a = at(i, 1.42, 0), b = at(i + 1, 1.42, 0); return [a[0] * (1 - u) + b[0] * u, 0.42 - 0.5 * u * (1 - u), a[2] * (1 - u) + b[2] * u]; }, a = p(j), b = p(j + 1), t = 0.014; both([[a[0], a[1] - t, a[2]], [b[0], b[1] - t, b[2]], [b[0], b[1] + t, b[2]], [a[0], a[1] + t, a[2]]], '#e9e2cc', '#e9e2cc'); }
   w.box(0, 1.47, 0.05, 0.07, 0.1, 0.07, '#f4f6f0');
   return w.build();
 }
