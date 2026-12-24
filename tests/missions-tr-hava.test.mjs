@@ -305,7 +305,7 @@ for (const [name, stars, run] of tanks) {
   const r = await run;
   check(`tr-devriye, ${name}`, r.ok && (r.stars === stars || !stars) && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);
   const L = r.lead;
-  check(`tr-devriye, ${name}: the leader first`, L.linked > (name === 'again from the start' ? 100 : 60) && !L.turn && L.own > 0 && L.near > 30 && (L.jump < 6 && L.bank < 12 || name.startsWith('sent away')) && L.right > 40 && L.end < 300,   // (still on his way back beside the player as the mission ends)
+  check(`tr-devriye, ${name}: the leader first`, L.linked > (name === 'again from the start' ? 100 : 60) && !L.turn && L.own > 0 && L.near > 30 && (L.jump < 6 && L.bank < 12 || name.startsWith('sent away')) && L.right > 40 && L.end < 300,   // (he falls back at first from a fighter that has no more fuel than it has, then runs past it: 243 m ahead as the mission ends)
     `${Math.round(L.linked)} s on the boom, never nearer than ${Math.round(L.near)} m, at most ${L.jump.toFixed(1)} m/s beside the tanker, ${L.bank.toFixed(0)}° of bank, ${Math.round(L.right)} m to the right while the player fuels from ${Math.round(L.own)} s on, ${Math.round(L.end)} m away at the end`);
 }
 if (tanks.length) {
