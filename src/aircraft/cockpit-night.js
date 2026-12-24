@@ -13,24 +13,51 @@ import * as THREE from 'three';
 export const NVIS_GREEN = [.01, 1, .38];
 
 const f = (x) => { const s = String(+x.toFixed(5)); return /[.e]/.test(s) ? s : s + '.0'; };
+const g = (x) => { const s = String(+x.toPrecision(6)); return /[.e]/.test(s) ? s : s + '.0'; };      // (six figures: a weak lamp's product has none to lose)
 const vec = (a) => `vec${a.length}( ${a.map(f).join(', ')} )`;
 const inside = (r, at = 'uv') => `( all( greaterThan( ${at}, ${vec(r.slice(0, 2))} ) ) && all( lessThan( ${at}, ${vec(r.slice(2, 4))} ) ) )`;
 
-/**
- * GLSL of one lamp. Its place is a box (a tube, a pair of lamps or a screen: light comes from the nearest point of it), metres from the
- * pilot's eye (x right, y up, z aft). `both`: its mirror image burns on the left side of `mid` (the cockpit's middle: beside the eye with
- * two seats abreast). `down`: which way its shade lets it shine. `spot`: cosines of the edge and the core of its beam.
- */
-function lampCode({ from, to = from, down = [0, -1, 0], color, power, size = .1, both = false, mid = 0, spot = null }) {
-  const q = !both ? 'ckP' : mid ? `vec3( ${f(mid)} + abs( ckP.x - ${f(mid)} ), ckP.yz )` : 'vec3( abs( ckP.x ), ckP.yz )', n = both ? `vec3( ckP.x < ${f(mid)} ? - ckM.x : ckM.x, ckM.yz )` : 'ckM';
-  const lo = from.map((x, i) => Math.min(x, to[i])), hi = from.map((x, i) => Math.max(x, to[i])), len = Math.hypot(...down);
-  return `{ vec3 q = ${q}, l = clamp( q, ${vec(lo)}, ${vec(hi)} ) - q; float r = dot( l, l ) + 1e-5; l *= inversesqrt( r );
-    ckLight += ${vec(color.map((c) => c * power))} * ( max( dot( ${n}, l ), 0.0 ) * ${spot ? `smoothstep( ${f(spot[0])}, ${f(spot[1])}, - dot( l, ${vec(down.map((x) => x / len))} ) )` : `max( - dot( l, ${vec(down.map((x) => x / len))} ), 0.0 )`} / ( r + ${f(size * size)} ) ); }`;
-}
+/** The box around all of these: asked first, most pixels are done with one question. */
+const around = (list) => [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...list.map((r) => r[i])));
 
-/** What the lit panel throws back into the cabin: weak, from all sides of its place, gone within its reach. */
-const bounceCode = ({ at, color, power, reach }) => `{ vec3 l = ${vec(at)} - ckP; float r = dot( l, l ), w = max( 1.0 - r / ${f(reach * reach)}, 0.0 );
-    ckLight += ${vec(color.map((c) => c * power))} * ( w * w * ( 0.55 + 0.45 * dot( ckM, l * inversesqrt( r + 1e-5 ) ) ) / ( r + 0.06 ) ); }`;
+/**
+ * GLSL of all lamps and of the bounce. A lamp's place is a box (a tube, a pair of lamps or a screen: light comes from the nearest point of
+ * it), metres from the pilot's eye (x right, y up, z aft). `both`: its mirror image burns on the left side of `mid` (the cockpit's middle:
+ * beside the eye with two seats abreast). `down`: which way its shade lets it shine. `spot`: cosines of the edge and the core of its beam.
+ * `fill` is what the lit panel throws back into the cabin: weak, from all sides of its place, gone within its reach.
+ *
+ * Every pixel of the panel pays for it, so the sum is written short, with the same result: where the box has no width there is no clamp,
+ * the way to the lamp is not brought to length 1 (its square stands in the divisor instead), lamps in a row differ in x alone, and lamps of
+ * one colour share one sum.
+ */
+function lightCode(lamps, fill) {
+  const sums = [], folds = [], rows = [];
+  const sum = (color) => { const top = Math.max(...color), c = vec(color.map((x) => x / top)); if (!sums.includes(c)) sums.push(c); return [`ckS${sums.indexOf(c)}`, top]; };
+  const axis = (q, lo, hi) => (lo === hi ? `${g(lo)} - ${q}` : `clamp( ${q}, ${g(lo)}, ${g(hi)} ) - ${q}`), dot = (list) => list.filter(([, k]) => k).map(([x, k]) => `${x} * ${g(k)}`).join(' + ');
+  for (const { from, to = from, down = [0, -1, 0], color, power, size = .1, both = false, mid = 0, spot = null } of lamps) {
+    const lo = from.map((x, i) => Math.min(x, to[i])), hi = from.map((x, i) => Math.max(x, to[i])), len = Math.hypot(...down), aim = down.map((x) => -x / len);
+    const key = both || spot || down[0] ? null : JSON.stringify([lo[1], hi[1], lo[2], hi[2], down, color, power, size]), row = key && rows.find((r) => r.key === key);
+    if (row) row.xs.push([lo[0], hi[0]]); else rows.push({ key, xs: [[lo[0], hi[0]]], lo, hi, aim, color, power, size, fold: both ? mid : null, spot });
+  }
+  const code = rows.map(({ xs, lo, hi, aim, color, power, size, fold, spot }) => {
+    if (fold !== null && !folds.includes(fold)) folds.push(fold);
+    const [into, top] = sum(color), k = fold === null ? '' : folds.indexOf(fold), px = fold === null ? 'ckP.x' : `ckX${k}`, nx = fold === null ? 'ckM.x' : `ckN${k}`, p = power * top;
+    const beam = dot([['x', aim[0]], ['y', aim[1]], ['z', aim[2]]].map(([q, c]) => [q, spot ? c : c * p]));
+    return `{ float y = ${axis('ckP.y', lo[1], hi[1])}, z = ${axis('ckP.z', lo[2], hi[2])}, s = y * y + z * z + 1e-5, n = ckM.y * y + ckM.z * z, e = 0.0, x, r;
+    ${xs.map(([a, b]) => `x = ${axis(px, a, b)}; r = s + x * x; e += max( n + ${nx} * x, 0.0 ) / ( ${spot ? '' : 'r * '}( r + ${g(size * size)} ) );`).join('\n    ')}
+    ${into} += e * ${spot ? `( ${g(p)} * inversesqrt( r ) * smoothstep( ${g(spot[0])}, ${g(spot[1])}, ( ${beam} ) * inversesqrt( r ) ) )` : `max( ${beam}, 0.0 )`}; }`;
+  });
+  if (fill) {
+    const [into, top] = sum(fill.color);
+    code.push(`{ vec3 l = ${vec(fill.at)} - ckP; float r = dot( l, l ), w = max( 1.0 - r * ${g(1 / (fill.reach * fill.reach))}, 0.0 );
+    ${into} += w * w * ( ${g(.55 * fill.power * top)} + ${g(.45 * fill.power * top)} * dot( ckM, l ) * inversesqrt( r + 1e-5 ) ) / ( r + 0.06 ); }`);
+  }
+  if (!code.length) return 'vec3 ckLight = vec3( 0.0 );';
+  return `float ${sums.map((_, i) => `ckS${i} = 0.0`).join(', ')};
+  ${folds.map((mid, i) => (mid ? `float ckX${i} = ${g(mid)} + abs( ckP.x - ${g(mid)} ), ckN${i} = ckP.x < ${g(mid)} ? - ckM.x : ckM.x;` : `float ckX${i} = abs( ckP.x ), ckN${i} = ckP.x < 0.0 ? - ckM.x : ckM.x;`)).join('\n  ')}
+  ${code.join('\n  ')}
+  vec3 ckLight = ${sums.map((c, i) => `ckS${i} * ${c}`).join(' + ')};`;
+}
 
 /** The shader's additions for the material `name`: { pars, vertex, tone, light }. */
 export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quiet = [], own = {} }, printed, name = '') {
@@ -40,25 +67,26 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quie
   const byGain = (list, k) => [...new Set(list.map((r) => r[4] ?? 1))].map((g) => [list.filter((r) => (r[4] ?? 1) === g), f(k + (g - 1) / 8)]);
   const kinds = [...byGain(plates, 1), ...byGain(sheets, 2), [signals, '3.0'], [captions, '- 1.22'], ...mirrors.map((r) => [[r], f(-1 - (r[4] ?? .04))])].filter(([l]) => l.length).map(([l, k]) => `if ( ${any(l)} ) vCkInk = ${k};`);
   const gains = [...plates, ...sheets].some((r) => (r[4] ?? 1) !== 1);
-  const has = kinds.length > 0, dials = has && sheets.length ? ink.dials ?? [] : [];
+  const [black, grey] = [ink?.black ?? [.07, .30], ink?.grey ?? [.2, .45]].map(([a, b]) => `vec2( ${g(a)}, ${g(1 / (b - a))} )`);
+  const has = kinds.length > 0, dials = has && sheets.length ? ink.dials ?? [] : [], columns = [...new Set(dials.map(([u]) => f(u)))].map((u) => [u, dials.filter((d) => f(d[0]) === u).map((d) => d.map((x) => +f(x)))]);
   return {
     vertexPars: `uniform mat4 uCkView;\nvarying vec3 vCkP;\n${has ? 'varying float vCkInk;\n' : ''}`,
-    // (the uv islands of the atlas never cross a plate's edge: one answer for the whole triangle)
+    // (the uv islands of the atlas hardly ever cross a plate's edge: one answer for the whole triangle)
     vertex: `vCkP = ( uCkView * mvPosition ).xyz;\n${has ? `vCkInk = 0.0; ${kinds.join(' ')}\n` : ''}`,
     pars: `uniform float uCkNight; uniform mat4 uCkView;\nvarying vec3 vCkP;\n${has ? 'varying float vCkInk;\n' : ''}`,
     tone: mirrors.length || captions.length ? 'if ( vCkInk < - 0.5 ) diffuseColor.rgb *= - 1.0 - vCkInk;      // (a caption that is out; a mirror with a painted day)\n' : '',
     light: `{
   ${own[name] ? `totalEmissiveRadiance = mix( totalEmissiveRadiance, ${vec(own[name])}, uCkNight );` : ''}
   ${printed && ink?.keys ? `totalEmissiveRadiance *= mix( 1.0, smoothstep( ${f(ink.keys[0])}, ${f(ink.keys[1])}, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ), uCkNight );` : ''}
-  ${printed && quiet.length ? `if ( ${any(quiet, 'vMapUv')} ) totalEmissiveRadiance *= 1.0 - 0.9 * uCkNight;` : ''}
+  ${printed && quiet.length ? `if ( ${inside(around(quiet), 'vMapUv')} ) { if ( ${any(quiet, 'vMapUv')} ) totalEmissiveRadiance *= 1.0 - 0.9 * uCkNight; }` : ''}
   ${printed && ink?.share ? 'vec2 ckU = dFdx( vEmissiveMapUv ), ckV = dFdy( vEmissiveMapUv );' : ''}
-  vec3 ckP = vCkP, ckM = normalize( mat3( uCkView ) * normal ), ckLight = vec3( 0.0 );
-  ${lamps.map(lampCode).join('\n  ')}
-  ${fill ? bounceCode(fill) : ''}
+  vec3 ckP = vCkP, ckM = mat3( uCkView ) * normal;
+  ${lightCode(lamps, fill)}
   ${signals.length ? `if ( vCkInk > 2.5 ) totalEmissiveRadiance += diffuseColor.rgb * ( ${f(ink.signal ?? .6)} * uCkNight );
   else ` : ''}${plates.length || sheets.length ? `if ( vCkInk > 0.5 ) {
     float ckInk = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
-    float ckBack = vCkInk < 1.5 ? smoothstep( ${f((ink.black ?? [.07, .30])[0])}, ${f((ink.black ?? [.07, .30])[1])}, ckInk ) : smoothstep( ${f((ink.grey ?? [.2, .45])[0])}, ${f((ink.grey ?? [.2, .45])[1])}, ckInk );
+    vec2 ckRim = vCkInk < 1.5 ? ${black} : ${grey};      // (both, whatever the aircraft has: a few triangles of the 737 do cross a box's edge)
+    float ckBack = clamp( ( ckInk - ckRim.x ) * ckRim.y, 0.0, 1.0 ); ckBack *= ckBack * ( 3.0 - 2.0 * ckBack );
     ${ink.share ? `{ vec3 a = textureGrad( emissiveMap, vEmissiveMapUv + 0.25 * ( ckU + ckV ), 0.3 * ckU, 0.3 * ckV ).rgb, b = textureGrad( emissiveMap, vEmissiveMapUv + 0.25 * ( ckU - ckV ), 0.3 * ckU, 0.3 * ckV ).rgb,
       c = textureGrad( emissiveMap, vEmissiveMapUv - 0.25 * ( ckU + ckV ), 0.3 * ckU, 0.3 * ckV ).rgb, d = textureGrad( emissiveMap, vEmissiveMapUv - 0.25 * ( ckU - ckV ), 0.3 * ckU, 0.3 * ckV ).rgb;
       vec4 e = min( vec4( min( a.r, min( a.g, a.b ) ), min( b.r, min( b.g, b.b ) ), min( c.r, min( c.g, c.b ) ), min( d.r, min( d.g, d.b ) ) ) / ${f(ink.share)}, 1.0 );
@@ -66,8 +94,9 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quie
     ${ink.rim ? `if ( ${inside(ink.rim.region, 'vMapUv')} && ! ( ${any(ink.rim.inner, 'vMapUv')} ) ) ckBack = 0.0;` : ''}
     totalEmissiveRadiance += ${vec(ink.color.map((c) => c * ink.power))} * ( ckBack * ${gains ? '( 1.0 + 8.0 * ( vCkInk - floor( vCkInk + 0.5 ) ) ) * ' : ''}uCkNight );
     ${ink.digits ? `if ( vCkInk < 1.5 ) totalEmissiveRadiance += ${vec(ink.digits)} * ( smoothstep( 0.18, 0.4, diffuseColor.r - 2.5 * diffuseColor.g ) * uCkNight );` : ''}
-    ${dials.length ? `if ( vCkInk > 1.5 ) { const vec3 ckDial[ ${dials.length} ] = vec3[]( ${dials.map(vec).join(', ')} );
-      for ( int i = 0; i < ${dials.length}; i ++ ) { vec2 d = vMapUv - ckDial[ i ].xy; if ( dot( d, d ) < ckDial[ i ].z * ckDial[ i ].z ) { ckLight += ${vec(ink.color.map((c) => c * (ink.within ?? 1)))}${ink.arcs ? ` * mix( ${f(ink.arcs)}, 1.0, ckInk / ( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ) + 1e-4 ) )` : ''}; break; } } }` : ''}
+    ${dials.length ? `if ( vCkInk > 1.5 ) { float e = 1.0, x;      // (the circles by columns: only the one the pixel stands in is looked at)
+      ${columns.map(([u, list]) => `x = vMapUv.x - ${u}; if ( abs( x ) < ${g(Math.max(...list.map((d) => d[2])))} ) e = min( e, x * x + ${list.map(([, v, r]) => `( vMapUv.y - ${f(v)} ) * ( vMapUv.y - ${f(v)} ) - ${+(r * r).toPrecision(9)}`).reduce((a, b) => `min( ${a}, ${b} )`)} );`).join('\n      ')}
+      if ( e < 0.0 ) ckLight += ${vec(ink.color.map((c) => c * (ink.within ?? 1)))}${ink.arcs ? ` * mix( ${f(ink.arcs)}, 1.0, ckInk / ( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ) + 1e-4 ) )` : ''}; }` : ''}
   }` : ''}
   totalEmissiveRadiance += diffuseColor.rgb * ckLight * uCkNight;
 }
@@ -95,11 +124,13 @@ export function nightCockpit(cabin, rig, look) {
   let on = known.get(cabin);
   if (!on) {
     const night = { value: 0 }, view = { value: new THREE.Matrix4() }, eye = new THREE.Matrix4();
-    on = { night, rig, id: look.id };
+    on = { night, rig, id: look.id, frame: -1, camera: null };
     known.set(cabin, on);
-    // from the picture's space to metres from the pilot's eye, by one matrix (both places are too far from the map's origin for floats)
+    // from the picture's space to metres from the pilot's eye, by one matrix (both places are too far from the map's origin for floats); it is
+    // asked for by every part drawn and made once in a picture
     const place = (renderer, scene, camera) => {
-      const e = on.rig.eye.pilot;
+      const frame = renderer ? renderer.info.render.frame : -1; if (frame >= 0 && frame === on.frame && camera === on.camera) return;
+      const e = on.rig.eye.pilot; on.frame = frame; on.camera = camera;
       view.value.copy(on.rig.object.matrixWorld).invert().multiply(camera.matrixWorld).premultiply(eye.makeTranslation(-e.x, -e.y, -e.z));
     };
     const done = new Set();
@@ -117,7 +148,7 @@ export function nightCockpit(cabin, rig, look) {
       m.onBeforeRender = place; m.needsUpdate = true;
     });
   }
-  on.rig = rig;
+  on.rig = rig; on.frame = -1;
   return (k) => { on.night.value = k; };
 }
 

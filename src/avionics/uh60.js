@@ -1,6 +1,6 @@
 // UH-60M Black Hawk CAAS multifunction displays (8×6" landscape, virtual 1000×750):
 // flight page (attitude, tapes, radar altitude, TRQ/NR, HSI), moving map, engine page (VIDS-style vertical scales).
-import { font, text, line, poly, circle, rrect, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, nightOf } from './core.js';
+import { font, text, line, poly, circle, rrect, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, nightOf, nightVeil } from './core.js';
 import { MapView, drawRunways, terrainGrid, reliefFor, LocalRelief, traffic, clockSeconds, nearestAirport, pickDestination, bearingTo, distTo, LANDMARKS } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
@@ -94,6 +94,7 @@ function uh60Pfd(env) {
     const py = S.pitch * PPD;
     g.fillStyle = HC.sky; g.fillRect(-700, -1500 + py, 1400, 1500);
     g.fillStyle = HC.gnd; g.fillRect(-700, py, 1400, 1500);
+    nightVeil(g, ctx.world, .45, -700, -1500 + py, 1400, 3000);
     g.strokeStyle = HC.white; g.lineWidth = 3; line(g, -700, py, 700, py);
     g.font = font(23); g.fillStyle = HC.white; g.textAlign = 'center';
     for (let i = Math.ceil((S.pitch - 21) / 5); i <= Math.floor((S.pitch + 21) / 5); i++) {
