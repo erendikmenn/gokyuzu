@@ -143,7 +143,7 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
 @media (prefers-reduced-motion: reduce) { .gkq-card.tribute, .gkq-card.tribute * { animation: none !important; } }
 `;
 
-export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false } = {}) {
+export function createMissionUI(hud, { touch = false, input = null, category = 'airliner', missions = MISSIONS, paused = () => false, distance = null } = {}) {
   injectPartsCSS();
   injectCSS('missions-hud', CSS);
   const root = el('div', 'gkq');
@@ -218,7 +218,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', longest = LONG;
+  let dark = null, mission = null, near = false, dist = '', lastTime = '', timeCls = '', longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
@@ -257,7 +257,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const api = {
     setMission(m) {
       mission = m;
-      title.textContent = m.title;
+      title.textContent = m.short || m.title;   // (short: a title too long for the strip)
       tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
       document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
@@ -280,7 +280,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
       if (!tg) return;
-      const d = Math.hypot(tg.x - s.x, tg.z - s.z);
+      const d = distance ? distance(s, tg) : Math.hypot(tg.x - s.x, tg.z - s.z);   // (distance: a map whose grid is not true to scale everywhere; the card says the same)
+      near = o.def.type === 'land' && d < 3000;
       const rel = wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
@@ -300,7 +301,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
     },
     /** Every frame: screen position of the target (diamond on screen, edge arrow off screen). No allocation. */
-    pointer(camera, tg) { ptr.update(camera, tg, dist); },
+    pointer(camera, tg) { ptr.update(camera, tg, near ? '' : dist); },   // (near: the last 3 km to a runway, where the number lay on the threshold; it stays in the strip)
     flash(text, kind = 'info') {
       if (!text || /^kaza/i.test(text)) return;          // the HUD's crash card already says it
       if (hud && hud.showMessage) hud.showMessage(text, kind === 'warn' ? 3200 : 2200);
