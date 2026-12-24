@@ -1747,6 +1747,33 @@ let curve = [];
   }
 }
 
+// 36. on a hillside: the brake holds, and holds no longer than it should
+{
+  const hill = (pct) => ({ getGroundHeight: (x) => 100 + x * pct / 100, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null });
+  // on its wheels facing `hd`, 5 s to settle, then how far it goes in 40 s
+  const creep = (pct, hd, brake, wind = 0) => {
+    const f = make(), W = hill(pct), inp = newInput({ brake });
+    f.reset({ x: 0, z: 0, heading: hd * Math.PI / 180, onGround: true }, W);
+    if (wind) f.setWeather({ windFromDeg: 40, windKt: wind, gustKt: wind * 1.4, turbulence: 0.3, seed: 3 });
+    fly(f, W, inp, 5); const x = f.position.x, z = f.position.z; fly(f, W, inp, 40);
+    return { f, W, inp, d: f.crashed ? Infinity : Math.hypot(f.position.x - x, f.position.z - z) };
+  };
+  const all = [];
+  for (const pct of [6, 10, 15, 20, 25]) for (const hd of [0, 180, 270]) for (const wind of [0, 25]) all.push(creep(pct, hd, 1, wind).d);
+  const worst = Math.max(...all);
+  check('36a. Brakes on, on slopes of 6-25 % (across, facing down), calm and 25 kt gusting: does not creep in 40 s', worst < 0.1, `worst ${worst.toFixed(2)} m of ${all.length}`);
+  const free = creep(10, 270, 0).d;
+  check('36b. Brakes off, facing down 10 %: still rolls away', free > 100, `${free.toFixed(0)} m`);
+  const up = creep(15, 0, 1);
+  fly(up.f, up.W, up.inp, 15, 1 / 60, (t, f, inp, dt) => { inp.throttle = Math.min(0.8, inp.throttle + 0.2 * dt); });
+  check('36c. The brake held on a 15 % side slope, the lever raised: it lifts off', !up.f.crashed && up.f.agl > 5, `agl ${up.f.agl.toFixed(1)} m ${up.f.crashReason || ''}`);
+  // rolling, the brakes still take their distance: only the last 0.4 m/s is a halt
+  const f = make(), inp = newInput(); f.reset({ x: 0, z: 0, heading: 0, onGround: true }, flatWorld);
+  fly(f, flatWorld, inp, 1); f.velocity.set(0, 0, -10); inp.brake = 1;
+  const z0 = f.position.z, w = fly(f, flatWorld, inp, 8), run = Math.abs(f.position.z - z0);
+  check('36d. Brakes on at 10 m/s on the flat: a stop of 8-25 m, not at once', !f.crashed && Math.hypot(f.velocity.x, f.velocity.z) < 0.01 && run > 8 && run < 25, `${run.toFixed(1)} m`);
+}
+
 // ---- report ------------------------------------------------------------------------------------
 const w1 = Math.max(...results.map((r) => r.name.length));
 console.log('\nUH-60M helicopter flight model tests\n');

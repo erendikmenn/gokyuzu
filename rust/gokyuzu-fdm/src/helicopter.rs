@@ -1670,7 +1670,8 @@ impl HelicopterModel {
         self.contact = any_contact;
 
         // ---- static friction: at rest the tyres hold the aircraft (forces and yaw moment) ----
-        if wheels_down == self.wheels.len() && m::hypot2(vel.x, vel.z) < 0.05 && m::abs(vel.y) < 0.3 && omega.length_sq() < 0.0025 {
+        // (with the brake on a creep down a slope is a halt too: helicopter.js)
+        if wheels_down == self.wheels.len() && m::hypot2(vel.x, vel.z) < 0.05 + 0.35 * self.brakes && m::abs(vel.y) < 0.3 && omega.length_sq() < 0.0025 {
             self.v1 = self.fw; self.v1.y -= mass * G;
             self.wf = self.fwd; self.wf.y = 0.0; self.wf.normalize();
             self.wl.set(-self.wf.z, 0.0, self.wf.x);

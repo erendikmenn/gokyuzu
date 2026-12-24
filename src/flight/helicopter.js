@@ -1425,7 +1425,10 @@ export class HelicopterModel {
     this._contact = anyContact;
 
     // ---- static friction: at rest the tyres hold the aircraft (forces and yaw moment) ----
-    if (wheelsDown === this._wheels.length && Math.hypot(vel.x, vel.z) < 0.05 && Math.abs(vel.y) < 0.3 && omega.lengthSq() < 0.0025) {
+    // The friction above grows with the slip: on a slope the tyres hold only at a creep of up to 0.4 m/s, never under the 0.05 m/s of a halt on
+    // the flat. With the brake on that creep is a halt too, if the tyres can take the load (below): a helicopter landed on a hillside crept
+    // down it until its nose met the ground.
+    if (wheelsDown === this._wheels.length && Math.hypot(vel.x, vel.z) < 0.05 + 0.35 * this.brakes && Math.abs(vel.y) < 0.3 && omega.lengthSq() < 0.0025) {
       _v1.copy(_Fw); _v1.y -= m * G;
       _wf.copy(_fwd); _wf.y = 0; _wf.normalize();
       _wl.set(-_wf.z, 0, _wf.x);
