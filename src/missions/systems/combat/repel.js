@@ -6,6 +6,7 @@
 //   r.reset(me) · r.leader(unit, o, fight) → his brain · r.step(dt, p) in every frame of the run · r.look(p, foe) ten times a second
 //   r.waver(u) back(u) left(u) beaten(u, by)      what the encounter tells
 //   sys.clear   they have been outside for 20 s, or the ward has done its work      sys.saved   the leader has had to help once
+//   sys.dry     the tank ran empty on the way home: the fight stays won (aims.js Home)
 import { clamp, bearing } from '../../util.js';
 import { geometry, circle, wing, slotOf } from '../air/pilots.js';
 import { clockOf } from './radio.js';
@@ -31,7 +32,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
   return {
     reset() {
       lead = null; ward = enc.units.find((u) => u.ward) || null; foes = enc.units.filter((u) => u.side !== 'tr'); t = clearT = wardT = 0; contactT = -1;
-      up = took = joined = sorted = seen = bingo = near = held = done = weak = late = false; sys.clear = sys.saved = false; sys.keyDist = 1e9;
+      up = took = joined = sorted = seen = bingo = near = held = done = weak = late = false; sys.clear = sys.saved = sys.dry = false; sys.keyDist = 1e9;
     },
     /** Whom the player follows: he waits overhead, goes in first, fights, and leads the way home. */
     leader(u, o, fight) {
@@ -86,7 +87,8 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       const f = fuel();
       if (f != null) {
         if (!bingo && f < BINGO) { bingo = true; radio('bingo', { who: 'iki' }) || say('Bingo: yakıt azaldı, art yakıcıyı kapat', 'warn'); }
-        if (f <= 1 && !sys.clear && foes.some((u) => inside(u) && !u.spent)) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
+        if (f <= 1 && sys.clear) sys.dry = true;
+        else if (f <= 1 && foes.some((u) => inside(u) && !u.spent)) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
       }
       if (sys.clear) return;
       if (ward) {      // the aircraft they came for: what its pilot says, and the end of its route

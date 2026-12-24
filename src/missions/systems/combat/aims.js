@@ -113,6 +113,7 @@ class Home extends Objective {
     const d = Math.hypot(h.x - s.x, h.z - s.z);
     // the fight is won: who has been over the base and flies on, or takes his time, is not told that he has lost it
     if (this.from < 0) this.from = s.t; if (d < OVER && !this.been) this.been = s.t;
+    if (y.dry && !(s.agl < 150)) { this.done(0); return; }      // (gliding home without an engine: not to be lost over that; low over the runway he may still land)
     if ((this.been && (d > GONE || (s.t - this.been > STAY && s.y > 1200))) || s.t - this.from > LATE) { this.done(0); return; }
     if (!this.near && d < 16000 && s.y < 2500) { this.near = true; if (y.radio) y.radio('cleared'); }
     if (this.target !== g) return;
