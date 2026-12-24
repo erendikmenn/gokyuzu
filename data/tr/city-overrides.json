@@ -132,6 +132,12 @@
   "w848049703": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
   "w848049704": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
   "w848049710": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
+  "w1154606420": {"name": "Nemrut, guard or tool shed", "skip": true, "source": "drawn as a hut in city-scenes.json, id nemrut"},
+  "w1154606426": {"name": "Nemrut, guard or tool shed", "skip": true, "source": "drawn as a hut in city-scenes.json, id nemrut"},
+  "w1154606427": {"name": "Nemrut, guard or tool shed", "skip": true, "source": "drawn as a hut in city-scenes.json, id nemrut"},
+  "w1154606428": {"name": "Nemrut, guard or tool shed", "skip": true, "source": "drawn as a hut in city-scenes.json, id nemrut"},
+  "w1154606429": {"name": "Nemrut, guard or tool shed", "skip": true, "source": "drawn as a hut in city-scenes.json, id nemrut"},
+  "w1154606430": {"name": "Nemrut, guard or tool shed", "skip": true, "source": "drawn as a hut in city-scenes.json, id nemrut"},
   "w647539011": {"name": "Nemrut, row of relief stelae", "skip": true, "source": "tagged barrier=city_wall and tourism=artwork: slabs of man's height, no curtain wall"},
   "w762549064": {"name": "Adnan Menderes, railway station", "skip": true, "source": "stands inside the terminal hall w1299560967 that the airfield model draws"}
  }

@@ -388,8 +388,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
     `hr` = never), `lr` why the boom last let go (low · high · left · right · far · close · speed · touch), and after a crash into
     the tanker `hit` hull · boom with `vr` the speed relative to it, kt (0-10 · 10-30 · 30-60 · 60+). `no` = the player asked
     and could not have it, `why` (src/refuel/refusals.js): ac the aircraft cannot take fuel · ground · low (below 80 m) ·
-    mission (a mission, a dogfight or a followed challenge) · wait (the refuelling itself is still loading) · load (it or its
-    tanker could not be loaded); each reason once a flight, however often it is asked for. ac, ground, low and wait come from the key (F2):
+    mission (a mission, a dogfight or a followed challenge) · load (the refuelling or its tanker could not be loaded); each reason
+    once a flight, however often it is asked for. Builds before the third package of 24 Dec 2026 also sent wait (the refuelling itself was still
+    loading): the call is kept now and answered when it is there, so fewer refusals are no change of the players. ac, ground and low come from the key (F2):
     the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
     sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
@@ -578,7 +579,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
 - Event extras: `setEventExtras(type, fn, owner = 'default')`, one fn per type and owner (a second call replaces it,
   null removes it); each fn gets the event's own data, the results merge in registration order, the event's own keys
   always win and a fn that throws adds nothing.
-- Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
+- Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.meydan` = `{ v, on: { ICAO: 'YYYYMMDD' } }`
+  ("81 meydan": the Türkiye map's airfields landed on in free flight, src/retention/airfields.js);
+  `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
   (the last 60 Istanbul days with a finished flight or mission), run0? (the first day of the current run when it began before the kept days), best, land: { cur, best } (runway landings in a row), badges:
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen
   (src/data/changelog.json); `gokyuzu.lbList` = `{ <board>: 'a' | 'm' }` (the list the latest result on a board went to:
@@ -702,3 +705,24 @@ aircraft). Mission mode is unchanged and never builds any of this.
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
   without an event; a rejected take-off re-arms the climb without an event. "Görev olarak oyna" opens
   `?mission=<id>&from=ff` (keeping an explicit `telemetry` parameter), so the briefing reports `via=ff`.
+
+### 12.2 Türkiye's missions (map `tr`)
+
+The same runtime, card and markers as §12; the list is `src/missions/tr/catalog.js` (its header names every field a definition
+may have), written by kind in `remember.js` (commemorative), `alert.js`, `combat.js`, `rescue.js` and `routes.js`. No board:
+the ranking service does not know this map's missions.
+- **Systems** (`src/missions/systems/<id>/`, interface in `systems/index.js`): what a mission needs beyond its objectives —
+  `air` (other aircraft and their pilots, their light models in `assets/missions/air`), `combat` (the chase from behind, radar
+  and lock warnings), `rescue` (fire, water, hoist, people), `show` (smoke figures, wing rock, on time), `snow`, `sound`
+  (`assets/audio/missions`). A mission names the ones it uses; nothing of the others is fetched. Everything a system will draw
+  is in the scene or compiled when `prepare()` resolves (no first draw in flight), and `update` allocates nothing.
+- **Nobody fires**: no weapon flies in any mission. A round is won by staying behind the opponent for five seconds with him in
+  the sight, and the warnings are the radar's search and lock.
+- **Marks**: an aircraft wears the marks of its own air force only; an airliner has no real airline's name and no real
+  registration. Real people, accidents and units are not used as characters.
+- **Commemorative flights** (`tribute`): no score, stars, clock, failure, streak or invitation; one sentence with its date at
+  the end. Every date, name and number has two sources in the change that brings it.
+- **Assisted flight** is on by default and banks 35° at most. A mission that cannot be flown with it says `manual: true` (the
+  briefing tells the player; the setting stays). `tests/tr-mission-flight.mjs` flies a mission in Node with the real flight
+  model; each mission is flown there as the game starts it for a new player, by a practised and by a clumsy pilot.
+- **Stars**: the clumsy pilot finishes with one, now and then two; the practised one gets three.

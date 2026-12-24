@@ -2,7 +2,8 @@
 //
 //   const a = flight.setAssist(true)        // FixedWingModel / HelicopterModel: creates the layer (null = off)
 //   a.on                                    // false: the model runs exactly as without the layer
-//   a.requestApproach() / a.cancelApproach()   // "İnişe geç": assisted approach to the nearest suitable runway
+//   a.requestApproach(world, want) / a.cancelApproach()   // "İnişe geç": assisted approach to the nearest suitable runway; want: names of the
+//                                           //   runway ends a mission's step asks for (src/missions/wanted.js), these first
 //   a.cue, a.prot, a.app, a.at, a.phase     // read by the HUD guidance (src/ui/assist-hud.js); numbers / short codes
 //   flight.on('assist', (e) => …)           // e.type: 'power' | 'overspeed' | 'pullUp' | 'gear' | 'flaps' | 'speedbrake' |
 //                                           //   'atOff' | 'approach' | 'noRunway' | 'goAround' | 'landed' | 'hover' |
@@ -61,6 +62,11 @@ const FW = {
 };
 
 const HOLD = null;
+const TAILWIND = 10 * KT;
+// An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
+// which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
+// of the runway from which it is not yet near enough for the gear and the flaps.
+const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000 };   // no runway is taken for the mission's sake with more wind than this from behind
 
 /**
  * Assisted flight wanted for a flight: the player's setting (settings.assist: on unless the player turned it off; only
@@ -111,20 +117,34 @@ export function runwayUnder(runways, x, z, psi) {
 /**
  * Pick the runway end for "İnişe geç": an end whose final the aircraft is already on (findApproach), else the end with
  * the shortest way to its gate (distance + the turns on the way there, 1 km per 45°). With a `world`: finalClear only.
+ * `want`: names of the ends asked for (a mission's landing), tried first in the same way, their order deciding between equals; one
+ * that is too short, closed, behind a hill or has more than 10 kt of `wind` ({ wx, wz } m/s) from behind does not count.
  */
-export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, world = null } = {}) {
+export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, world = null, want = null, wind = null } = {}) {
   const ends = landingEnds(runways, minLength);
   if (!ends.length) return null;
   const onFinal = findApproach(runways, x, z, psi, gate + 6000);
-  if (onFinal && ends.includes(onFinal) && finalClear(world, onFinal)) return onFinal;
-  let best = null, bestCost = Infinity;
-  for (const e of ends) {
+  const cost = (e) => {
     const gx = e.x - e.dx * gate, gz = e.z - e.dz * gate;
     const d = Math.hypot(gx - x, gz - z);
     const brg = Math.atan2(gx - x, -(gz - z));
     const turn1 = Math.abs(wrapPi(brg - psi)), turn2 = Math.abs(wrapPi(e.course - brg));
-    const cost = d + ((turn1 + turn2) / (45 * DEG)) * 1000;
-    if (cost < bestCost && finalClear(world, e)) { bestCost = cost; best = e; }
+    return d + ((turn1 + turn2) / (45 * DEG)) * 1000;
+  };
+  let best = null, bestCost = Infinity;
+  if (want) {
+    const fit = (e) => !(wind && wind.wx * e.dx + wind.wz * e.dz > TAILWIND) && finalClear(world, e);
+    if (onFinal && want.includes(onFinal.name) && ends.includes(onFinal) && fit(onFinal)) return onFinal;
+    for (const name of want) {
+      const e = ends.find((q) => q.name === name), k = e ? cost(e) : Infinity;
+      if (k < bestCost && fit(e)) { bestCost = k; best = e; }
+    }
+    if (best) return best;
+  }
+  if (onFinal && ends.includes(onFinal) && finalClear(world, onFinal)) return onFinal;
+  for (const e of ends) {
+    const k = cost(e);
+    if (k < bestCost && finalClear(world, e)) { bestCost = k; best = e; }
   }
   return best;
 }
@@ -199,16 +219,18 @@ class FixedWingAssist {
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
 
   // ------------------------------------------------------------------------------------------ approach mode
-  /** "İnişe geç": the nearest suitable runway, guidance, auto thrust and the configuration. false when not possible. */
-  requestApproach(world = this.world) {
+  /** "İnişe geç": the nearest suitable runway, guidance, auto thrust and the configuration. false when not possible.
+   * want: names of the ends a mission's step asks for (pickRunway); without engines the nearest one all the same. */
+  requestApproach(world = this.world, want = null) {
     const m = this.m;
     if (!this.on || m.crashed || m.wow || m.onGround) { this._emit('noRunway', { why: 'ground' }); return false; }
     const runways = world && world.runways;
     const rw = !runways ? null : this._noThrust() ? this._pickGlide(runways)
-      : pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world });
+      : pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world, want: this._thrust() ? want : null, wind: m._wx });
     if (!rw) { this._emit('noRunway', { why: 'none' }); return false; }
     this.manualApp = false;
     this._startApproach(rw, 'button');
+    this.app.own = !!want && this._thrust() && want.includes(rw.name);
     return true;
   }
 
@@ -243,10 +265,8 @@ class FixedWingAssist {
   }
 
   /** No thrust to be had (every engine out, or no fuel), in an aircraft that has a glide. */
-  _noThrust() {
-    const m = this.m;
-    return this.C.glide > 0 && !(m.fuel > 0 && m.engines.some((e) => !e.failed));
-  }
+  _noThrust() { return this.C.glide > 0 && !this._thrust(); }
+  _thrust() { const m = this.m; return m.fuel > 0 && m.engines.some((e) => !e.failed); }
 
   /**
    * Gliding (engines out): the flight-path angles that keep the speed in its band. The angle at which the speed stays as it is
@@ -565,11 +585,11 @@ class FixedWingAssist {
     return false;
   }
 
-  /** The highest ground or roof on the next 6 km of the track. */
-  _topAhead(world, track) {
+  /** The highest ground or roof on the next 6 km of the track (`far`: how many metres of it). */
+  _topAhead(world, track, far = 6000) {
     const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track);
     let top = 0;
-    for (let d = 0; d <= 6000; d += 100) {
+    for (let d = 0; d <= far; d += 100) {
       const x = p.x + sx * d, z = p.z + sz * d;
       const g = world && world.getGroundHeight ? world.getGroundHeight(x, z) : 0;
       const o = world && world.getObstacleHeight ? world.getObstacleHeight(x, z) : 0;
@@ -646,10 +666,11 @@ class FixedWingAssist {
       const gateAlt = rw.elevation + (a.gateDist + AIM) * rw.gsTan;
       let altT = Math.max(Math.min(gateAlt, g.gsAlt), rw.elevation + (a.stage === 'out' ? 250 : 150));
       if (a.goAround) altT = Math.max(altT, gateAlt + 150);
-      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = this._topAhead(world, track); }
+      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = this._topAhead(world, track, a.own ? clamp(a.dist, 6000, OWN.look) : 6000); }
       altT = Math.max(altT, a.top + 150);
+      if (a.own) altT = Math.max(altT, Math.min(y, gateAlt + (a.dist - OWN.near) * rw.gsTan));   // (a mission's own field may be far away: down only when 3° lead to it)
       a.gsAlt = altT; a.vert = y - altT;
-      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : 6);
+      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : a.own ? OWN.climb[this.cat] : 6);
       if (a.goAround && y > altT - 30) a.goAround = false;
     }
     a.glide = a.vert > 30 ? 1 : a.vert < -30 ? -1 : 0;                           // yüksek / alçak
@@ -803,7 +824,7 @@ class FixedWingAssist {
     tgt += this.at.bias || 0;
     this.at.tgt = clamp(tgt, (v.vls || 50) + 2 * KT, (m.spec.limits.vmo ?? 300) - 10 * KT);
     // configuration: gear, flaps (one detent at a time, below the next VFE), speedbrake when too fast
-    const dThr = g.distThreshold;
+    const dThr = a.own ? Math.max(g.distThreshold, Math.abs(g.lateral) - OWN.beside) : g.distThreshold;   // (abeam of a far field is not close to it)
     if (!sys.gearHandleDown && !a.gearSet && (a.stage === 'final' || dThr < 8000) && dThr < 12000 && m.ias < ((m.spec.limits.vle ?? 999) - 5 * KT)) {
       a.gearSet = true; m.command('gear'); this._emit('gear', { down: true });
     }
@@ -1058,9 +1079,12 @@ class HeliAssist {
       if (th < -pDn) o.pitch = clamp(0.06 * (-pDn - th), 0, 0.5);
       if (Math.abs(ph) > rLim - 3 && Math.sign(o.roll) === Math.sign(ph)) { o.roll = 0; prot = prot || 'bank'; }
       if (Math.abs(ph) > rLim) o.roll = -Math.sign(ph) * clamp(0.05 * (Math.abs(ph) - rLim), 0, 0.5);
-      // stick released for a moment: wings level (the AFCS would hold the bank it was left at)
+      // stick released for a moment: wings level (the AFCS would hold the bank it was left at). Level is the bank that flies straight, about
+      // -3° at speed: brought back towards 0° only, it could stay over 5° away from it, was taken for the pilot's and kept, a turn without end.
+      // Below ≈ 55 kt it goes over to the bank of the hover: with the one learned in a cross wind it slid sideways there
       this.relR = Math.abs(Number(raw.roll) || 0) > 0.04 ? 0 : (this.relR || 0) + dt;
-      if (this.relR > 1.5 && Math.abs(ph) > 3 && Math.abs(ph) <= rLim) o.roll = clamp(-0.02 * ph, -0.35, 0.35);
+      const lean = ph - lerp(m.afcs.hoverTrim.phi, m.afcs.phTrimF, smoothstep(15, 28, m._sens?.V ?? 0)) / DEG;
+      if (this.relR > 1.5 && Math.abs(lean) > 3 && Math.abs(ph) <= rLim) o.roll = clamp(-0.02 * lean, -0.35, 0.35);
       if (agl2 < 40 && m.verticalSpeed < -3 && th < 0) { o.pitch = Math.max(o.pitch, clamp(0.05 * -th, 0, 0.6)); prot = prot || 'terrain'; }
       if (agl2 < 25 && th < -3 && Math.hypot(m.velocity.x, m.velocity.z) > 12) { o.pitch = Math.max(o.pitch, clamp(0.05 * (-3 - th), 0, 0.5)); prot = prot || 'terrain'; }
       res = o;

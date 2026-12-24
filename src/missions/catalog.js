@@ -46,7 +46,7 @@ function ggApproach(d, eastbound) {
 
 // ------------------------------------------------------------------------------------------------------------ missions
 // Every mission: id, title, aircraft, minutes (typical), level (1–3), teaches, brief (1–3 sentences), goal (one line),
-// params (defaults) → build(p) → { start, objectives, failures, limit, manual (no autopilot), score, stars, route? },
+// params (defaults) → build(p) → { start, objectives, failures, limit, manual (no autopilot, no assisted flight), autopilot: false (only no autopilot), score, stars, route? },
 // daily(r) → params, dailyNote(p).
 export const MISSIONS = [
   {
@@ -180,7 +180,7 @@ export const MISSIONS = [
   },
   {
     id: 'eng-takeoff', title: 'Kalkışta motor arızası', aircraft: 'b737', minutes: 4, level: 3, unlock: 3, teaches: 'Tek motorla uçuş ve dönüş',
-    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, dümenle düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
+    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
     goal: 'SFO\'da herhangi bir piste güvenli iniş.',
     params: { rw: '01R', index: 0, ftFail: 400 },
     build: (p) => {
@@ -400,8 +400,7 @@ const catalogs = {};
  */
 export function loadMissionCatalog(map = 'sf', runways = null) {
   if (map === 'sf') return Promise.resolve(SF_CATALOG);
-  // Türkiye uses the free-flight route planner. No separate scored missions to request.
-  if (map === 'tr' || !/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
+  if (!/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
     catalogs[map] = loadCode(() => import(`./${map}/catalog.js`))
       .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))

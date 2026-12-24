@@ -43,8 +43,10 @@ async function sit(id, start, assist = false) {
   // a slow finger along the throttle, by a part of its travel (+ up); `more`: a second push after the stop at MIL / IDLE
   const thr = $('.gkx-thr'), travel = () => Math.max(60, thr.getBoundingClientRect().height - 36 * u);
   const slide = (part, pushes = 1) => { for (let k = 0; k < pushes; k++) { let y = 200; at(thr, 'pointerdown', 2, 800, y); run(0.05); for (let n = 0; n < 30; n++) { y -= part * travel() / 30; at(thr, 'pointermove', 2, 800, y); run(1 / 60); } run(0.4); at(thr, 'pointerup', 2, 800, y); run(0.1); } };
+  // a finger that creeps `px` pixels, one at a time, and trembles by one on the way (a slow thumb, a coarse touch screen)
+  const creep = (px) => { let y = 250; at(thr, 'pointerdown', 2, 800, y); run(0.4); for (let n = 0; n < Math.abs(px); n++) { y -= Math.sign(px); at(thr, 'pointermove', 2, 800, y); run(1 / 60); at(thr, 'pointermove', 2, 800, y + Math.sign(px)); run(2 / 60); } at(thr, 'pointerup', 2, 800, y); run(0.1); };
   const pedal = (dx, s) => { const p = $('.gkx-ped'), [x, y] = mid(p); at(p, 'pointerdown', 3, x, y); at(p, 'pointermove', 3, x + dx * p.getBoundingClientRect().width / 2, y); run(s); at(p, 'pointerup', 3, x, y); };
-  return { f, input, run, tap, stick, slide, pedal, spec, ok: (what, right, saw) => { count++; assert.ok(right, `${id}${assist ? ', assisted' : ''}, ${what}: ${saw}`); } };
+  return { f, input, run, tap, stick, slide, creep, pedal, spec, ok: (what, right, saw) => { count++; assert.ok(right, `${id}${assist ? ', assisted' : ''}, ${what}: ${saw}`); } };
 }
 const n1 = (v) => (typeof v === 'number' ? v.toFixed(1) : String(v));
 for (const id of (process.argv[2] || 'a320neo,b737,f16,f4,f22,f35,kaan,nf5').split(',').filter((x) => x !== 'uh60')) for (const assist of [false, true]) {
@@ -54,6 +56,11 @@ for (const id of (process.argv[2] || 'a320neo,b737,f16,f4,f22,f35,kaan,nf5').spl
   for (const [dy, name] of [[1, 'back'], [-1, 'forward']]) { ({ f } = s = await sit(id, AIR, assist)); const was = f.pitch; s.stick(0, dy, 1.5); s.ok(`stick ${name}: nose`, dy * (f.pitch - was) > 2, `${n1(was)} → ${n1(f.pitch)}°`); }
   ({ f } = s = await sit(id, AIR, assist)); s.input.setThrottle(0.5); s.run(0.2); s.slide(0.2); s.ok('throttle up', f.throttle > 0.6, f.throttle); const up = f.throttle; s.slide(-0.3); s.ok('throttle down', f.throttle < up - 0.2, f.throttle);
   if (fighter && spec.abDetent) { ({ f } = s = await sit(id, AIR, assist)); s.input.setThrottle(spec.abDetent - 0.2); s.run(0.2); s.slide(0.5); s.ok('throttle: it stops at MIL', Math.abs(f.throttle - spec.abDetent) < 0.01, f.throttle); s.slide(0.3); s.ok('throttle: a second push is the afterburner', f.throttle > spec.abDetent + 0.05, f.throttle); }
+  if (fighter && spec.abDetent) for (const way of [1, -1]) {   // the same gate, crept through: it is passed once, and for good
+    ({ f } = s = await sit(id, AIR, assist)); s.input.setThrottle(spec.abDetent - way * 0.05); s.run(0.2); let back = 0, passed = false, last = 0;
+    const seen = () => { const over = way * (f.throttle - spec.abDetent) > 0.004; if (passed && !over) back++; passed ||= over; last = f.throttle; }, run = s.f.step.bind(s.f); s.f.step = (...a) => { run(...a); seen(); };
+    s.creep(way * 90); s.ok(`throttle: a creeping finger goes ${way > 0 ? 'up' : 'down'} through MIL`, passed && !back, `${last.toFixed(3)}, MIL ${spec.abDetent}, fell back ${back} times`);
+  }
   ({ f } = s = await sit(id, AIR, assist)); s.tap('speedbrake'); s.run(3); const out = f.speedbrake; s.tap('speedbrake'); s.run(3); s.ok('H.FREN: out and in', out > 0.3 && f.speedbrake < 0.05, `${out}, ${f.speedbrake}`);
   ({ f } = s = await sit(id, AIR, assist)); if (!assist) { s.tap('gear'); s.run(20); s.ok('TAKIM: down', f.gearHandleDown && f.gear > 0.98, f.gear); s.tap('gear'); s.run(20); s.ok('TAKIM again: up', !f.gearHandleDown && f.gear < 0.02, f.gear); }
   if (!assist) { ({ f } = s = await sit(id, SLOW)); const wing = () => f.flaps + (f.getVisualState().slats || 0); for (let k = 0; k < 5; k++) s.tap('flapsUp'); s.run(40); const a = wing(); s.tap('flapsDown'); s.run(14); const b = wing(); s.tap('flapsUp'); s.run(14); s.ok('FLAP ▼ and ▲', b > a + 0.05 && wing() < b - 0.05, `${a} → ${b} → ${wing()}`); }

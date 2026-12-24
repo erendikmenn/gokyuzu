@@ -775,7 +775,7 @@ const ALL = [
   {
     id: 'ist-yanruzgar-1', wind: true, title: 'Yan rüzgârda iniş 1: Sabiha Gökçen', aircraft: 'a320neo', minutes: 3, level: 2,
     teaches: 'Yengeç (crab) yaklaşma, eksende kalma',
-    brief: 'Sabiha Gökçen 06L\'ye son yaklaşmadasın, rüzgâr {wind}, pistin {sideText} esiyor. Burnu rüzgâra çevirip (yengeç) merkez hattında kal; flare\'de dümenle burnu piste hizala, rüzgâr tarafındaki kanadı hafifçe indir.',
+    brief: 'Sabiha Gökçen 06L\'ye son yaklaşmadasın, rüzgâr {wind}, pistin {sideText} esiyor. Burnu rüzgâra çevirip (yengeç) merkez çizgisinde kal; flare\'de dümenle burnu piste hizala, rüzgâr tarafındaki kanadı hafifçe indir.',
     goal: '06L\'ye iniş: eksende, temas bölgesinde, yumuşak.',
     en: {
       title: 'Crosswind landing 1: Sabiha Gökçen', teaches: 'Crabbed approach, holding the centreline',
@@ -825,7 +825,7 @@ const ALL = [
   },
   {
     id: 'ist-saw-motor', title: 'Sabiha Gökçen\'de kalkışta motor arızası', aircraft: 'b737', minutes: 5, level: 3, unlock: 3, teaches: 'Tek motorla uçuş ve dönüş',
-    brief: 'Sabiha Gökçen pist {rw}, batıya kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, dümenle düz uç. 2.000 ft\'e tırman, Pendik açıklarında geri dön ve in ({back} en yakını).',
+    brief: 'Sabiha Gökçen pist {rw}, batıya kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 2.000 ft\'e tırman, Pendik açıklarında geri dön ve in ({back} en yakını).',
     goal: 'Sabiha Gökçen\'de herhangi bir piste güvenli iniş.',
     params: { rw: '24R', index: 0, ftFail: 400 },
     build: (p) => ({

@@ -113,6 +113,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
         // the result signal (<html class="gk-result-open">) while this card is open ("Tekrar dene" / the menu remove it)
         setResultOpen('mission', true);
         const watch = setInterval(() => { if (!c.isConnected || !c.closest('.gkq-back.on')) { clearInterval(watch); setResultOpen('mission', false); } }, 400);
+        if (mission.tribute) return;   // (a commemorative flight ends with one sentence and the date: no streak, no invitation)
         // (before the buttons; phones: after them, so "Tekrar dene" stays in view without scrolling the card)
         const box = el('div', 'gkr-mres');
         const btns = c.querySelector('.gkq-btns');
@@ -130,7 +131,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
             b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); trackEvent('chl', { st: 'back', id: mission.id }); share({ anchor: b }); });
           }
         }
-        const sl = streakLine(streak);
+        const sl = mission.memory ? '' : streakLine(streak);   // (under a sentence about the day and its dead no flame, no "yarın da uç")
         if (sl) el('div', 'gkr-line st', box, sl);
         if (weekly) {
           const w = el('div', 'gkr-line wk', box, 'Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…');

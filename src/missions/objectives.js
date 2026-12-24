@@ -22,9 +22,9 @@
 //   land     { runways?, airports?, any?, heli?, minStars, target, profile?, exclude? }   exclude: runway ends that fail
 //            (departures-only runways). With score.xw = { cl, tdz, vs, crab } (crosswind missions) the landing is
 //            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
-//            touchdown (each part 0..1 of the landing card × its weight)
+//            touchdown (each part 0..1 of the landing card × its weight); score.xwTouch: the weights on touch, without crab
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), rTol? (mean radius error worth no points; default half the band), near? (what to do when too far, default 'kuleye yaklaş'), early? (say so when near enough but too low / too high for the circle to begin), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -32,15 +32,16 @@
 //            the ideal circle (ordered in the flight direction from the start side), `index`, `orient(x0, z0)`.
 //   goaround { min, call? }                      a go-around now: climb to `min` m MSL without touching the ground; the
 //            height lost after the call costs points (400 for ≤ 8 m, 0 at 60 m)
-import { band, clamp, dirOf, FT, KT, FPM, fmtDist } from './util.js';
+import { band, clamp, dirOf, DEG, FT, KT, FPM, fmtDist } from './util.js';
 import { scoreDitch } from './landing-score.js';
 
 export { scoreDitch };
 
 const fmtFt = (m) => String(Math.round(m / FT / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-/** Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
-function crossPlane(s, cx, cz, nx, nz, out) {
+/** (exported for the mission systems' objective types, src/missions/systems/index.js)
+ *  Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
+export function crossPlane(s, cx, cz, nx, nz, out) {
   if (s.first) return null;
   const d0 = (s.px - cx) * nx + (s.pz - cz) * nz, d1 = (s.x - cx) * nx + (s.z - cz) * nz;
   if ((d0 < 0) === (d1 < 0) || d0 === d1) return null;
@@ -50,7 +51,7 @@ function crossPlane(s, cx, cz, nx, nz, out) {
   return out;
 }
 
-class Objective {
+export class Objective {
   constructor(def, env) {
     this.def = def; this.env = env; this.label = def.label || '';
     this.status = 'active'; this.failReason = ''; this.points = 0; this.parts = []; this.progress = ''; this.message = null;
@@ -111,7 +112,7 @@ class Bridge extends Objective {
     const hi = Math.min(50, bottom - 8);
     const height = hit.y < 15 ? clamp((hit.y - 3) / 12, 0, 1) : hit.y <= hi ? 1 : clamp((bottom - 8 - hit.y) / Math.max(1, bottom - 58), 0, 1);
     const pc = Math.round(500 * centre), ph = Math.round(300 * height);
-    this.parts = [['Kuleler arası konum', `${Math.round(Math.abs(along))} m merkezden`, pc], ['Geçiş yüksekliği', `${Math.round(hit.y)} m (tabliye ${Math.round(bottom)} m)`, ph]];
+    this.parts = [['Kuleler arası konum', `${Math.round(Math.abs(along))} m merkezden`, pc], ['Geçiş yüksekliği', `${Math.round(hit.y)} m (geçiş payı ${Math.round(bottom)} m)`, ph]];
     this.say('Köprünün altından geçtin!');
     this.done(pc + ph);
   }
@@ -205,11 +206,13 @@ class Gates extends Objective {
         this.parts.push(['Alçak kalma', this.above < 0.05 ? `hep ${fmtFt(this.ceil)} ft altında` : `${this.above.toFixed(1).replace('.', ',')} sn yüksekte`, lp]);
         pts += lp;
       }
-      this.say(this.def.shape === 'ring' ? 'Son halka!' : 'Son kapı!');
+      this.say(n > 1 ? (this.def.shape === 'ring' ? 'Halkalar tamam!' : 'Kapılar tamam!') : this.def.shape === 'ring' ? 'Halkadan geçtin!' : 'Kapıdan geçtin!');
       this.done(pts);
       return;
     }
-    this.say(`${g.name ? `${g.name} ✓ · ` : ''}${this.i}/${this.gates.length}`);
+    // (without the count of the strip, which already shows the next one: "1/5" here beside "2/5" there)
+    const word = this.def.shape === 'ring' ? 'halka' : 'kapı', last = this.i === this.gates.length - 1;
+    this.say(g.say || (g.name ? `${g.name} ✓${last ? ` · son ${word}` : ''}` : last ? `Son ${word}!` : `${this.i} ${word} geçildi`));
     this.aim();
   }
   /** Corridor: time above the ceiling after gate 1; → true when the objective failed. */
@@ -232,21 +235,23 @@ const HR = { text: '', ok: false };   // (hoverReadout's)
 /**
  * One sample against a hover objective (Hover.update and the HUD's readout share it): height over def.y, distance to the
  * centre, and each condition that stops the timer — on the ground, below / above the band (hmax + slack), too fast,
- * off the circle; ok = the timer runs. Per frame: one module-level object, overwritten by the next call (read its fields
+ * off the circle; ok = the timer runs. d.arm: what has to be over the place hangs so many m right of the aircraft's middle (a hoist). Per frame: one module-level object, overwritten by the next call (read its fields
  * at once; CONTRIBUTING.md, no per-frame allocation).
  */
 export function hoverCheck(d, s) {
-  const h = Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
-  const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + HOVER_SLACK, fast = s.gs > d.maxKt * KT, far = h > d.r;
+  const a = d.arm ? s.hdg * DEG : 0, h = d.arm ? Math.hypot(s.x + d.arm * Math.cos(a) - d.x, s.z + d.arm * Math.sin(a) - d.z) : Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
+  const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + (d.slack ?? HOVER_SLACK), fast = s.gs > d.maxKt * KT, far = h > d.r;
   HC.h = h; HC.hgt = hgt; HC.ground = ground; HC.lo = lo; HC.hi = hi; HC.fast = fast; HC.far = far;
   HC.ok = !ground && !lo && !hi && !fast && !far;
   return HC;
 }
-/** The HUD's hover readout: "▲ 3 m (5–15, +4) · hız · uzak · yerde" and whether it shows as running (ok) or not (one
- *  module-level object too, overwritten by the next call). */
+/** The HUD's hover readout: the height, the band, and the one thing that stops the timer now, in the order one mends them: "3 m (5–15) · yerde",
+ *  "34 m (5–15) · halkanın dışında", "▲ yüksel · 3 m (5–15)", "12 m (5–15) · çok hızlı"; ok: it runs (one module-level object too, overwritten by
+ *  the next call). The slack over the band is not told: at 18 m of 15 it is simply green. */
 export function hoverReadout(d, s) {
   const c = hoverCheck(d, s);
-  HR.text = `${c.lo ? '▲ ' : c.hi ? '▼ ' : ''}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax}, +${HOVER_SLACK})${c.fast ? ' · hız' : ''}${c.far ? ' · uzak' : ''}${c.ground ? ' · yerde' : ''}`;
+  const why = c.ground ? ' · yerde' : c.far ? ' · halkanın dışında' : c.lo || c.hi ? '' : c.fast ? ' · çok hızlı' : '', to = why ? '' : c.lo ? '▲ yüksel · ' : c.hi ? '▼ alçal · ' : '';
+  HR.text = `${to}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax})${why}`;
   HR.ok = c.ok;
   return HR;
 }
@@ -291,6 +296,7 @@ class Orbit extends Objective {
   reset() {
     this.swept = 0; this.prevA = NaN; this.outT = 0; this.exits = 0; this.sumR = 0; this.sumY = 0; this.n = 0;
     this.inside = false; this.began = false; this.wrongT = 0; this.lastDeg = -1; this.lastIdx = -1; this.warnT = 0;
+    this.settled = !this.def.settle;                 // (settle: it begins beside the centre; radius and height count from the first time on the circle)
   }
   start() { super.start(); this.reset(); this.progress = `0° / ${this.deg}°`; this.aim(); }
   /** Checkpoint rings on the ideal circle, starting `step` beyond bearing a0 (deg) in the flight direction. */
@@ -306,7 +312,7 @@ class Orbit extends Objective {
     }
   }
   /** Markers before the first sample: the rings start on the side of (x0, z0) (usually the mission start). */
-  orient(x0, z0) { this.setOrigin(bearingDeg(this.def.x, this.def.z, x0, z0)); }
+  orient(x0, z0) { this.setOrigin(bearingDeg(this.def.x, this.def.z, x0, z0)); this.aim(); }
   get index() { return Math.min(this.gates.length - 1, Math.floor(this.swept / (this.deg / this.gates.length))); }
   aim() {
     const g = this.gates[this.index];
@@ -335,15 +341,19 @@ class Orbit extends Objective {
         } else this.wrongT = 0;
       }
       this.outT = 0;
-      this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt;
+      if (!this.settled && Math.abs(r - this.rMid) < (d.rTol ?? 0) / 4) this.settled = true;
+      if (this.settled) { this.sumR += Math.abs(r - this.rMid) * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt; }
+    } else if (d.early && !this.began && inR && !s.onGround && this.warnT <= 0) {   // (near enough, but the circle has not begun: the height is why)
+      this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString('tr-TR');
+      this.say(s.y < d.ymin ? `Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : `Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
     } else if (this.began) {
       if (this.inside && this.warnT <= 0) {
         this.warnT = 3;
-        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? 'Çok uzaklaştın: kuleye yaklaş' : 'Çok yakın: çemberi genişlet');
+        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? `Çok uzaklaştın: ${d.near || 'kuleye yaklaş'}` : 'Çok yakın: çemberi genişlet');
       }
       this.outT += s.dt;
       if (this.outT > (d.grace ?? 8) && this.swept > 0) {
-        this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.sumR = 0; this.sumY = 0; this.n = 0;
+        this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.warnT = 4; this.sumR = 0; this.sumY = 0; this.n = 0;
         this.say('Çemberden çıktın: tur baştan başlıyor');
       }
     }
@@ -355,7 +365,8 @@ class Orbit extends Objective {
     if (idx !== this.lastIdx) { this.lastIdx = idx; this.aim(); }
     if (this.swept >= this.deg) {
       const t = this.n || 1;
-      const rAcc = 1 - clamp((this.sumR / t) / ((d.rmax - d.rmin) / 2), 0, 1);
+      if (!this.n) this.sumR = this.sumY = 1e4;        // (never on the circle)
+      const rAcc = 1 - clamp((this.sumR / t) / (d.rTol ?? (d.rmax - d.rmin) / 2), 0, 1);
       const yAcc = 1 - clamp((this.sumY / t) / ((d.ymax - d.ymin) / 2), 0, 1);
       const clean = this.exits === 0 ? 1 : this.exits === 1 ? 0.5 : 0;
       const pr = Math.round(400 * rAcc), py = Math.round(200 * yAcc), pc = Math.round(200 * clean);
@@ -417,6 +428,7 @@ class Pad extends Objective {
 
 // ------------------------------------------------------------------------------------------------------------ land
 class Land extends Objective {
+  get lands() { return true; }   // (a step that ends on the ground: the assisted landing is offered, src/ui/assist-hud.js)
   constructor(def, env) {
     super(def, env);
     const want = def.target && (env.ends || []).find((e) => e.name === def.target);
@@ -442,13 +454,14 @@ class Land extends Objective {
     this.landing = card;
     if (sc.xw && card.parts && card.cl != null) {   // crosswind: the three things the mission is about, plus the decrab
       const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
-      const w = sc.xw, p = card.parts;
+      const hands = sc.xwTouch && this.env.touch?.(), w = hands ? sc.xwTouch : sc.xw, p = card.parts;   // (no rudder in the air on touch: nobody can take the crab out there, the points lie elsewhere)
       const rows = [
-        ['Merkez çizgi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
+        ['Merkez çizgisi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
         ['Temas bölgesi', `eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
         ['Dikey hız', `${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
         ['Yengeç açısı', `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
       ];
+      if (hands) rows.pop();
       let sum = rows.reduce((a, r) => a + r[2], 0);
       // a bounce costs 150 (the rows above only see the first touchdown)
       if (card.bounces) { const pen = Math.min(sum, 150 * card.bounces); rows.push(['Zıplama', String(card.bounces), -pen]); sum -= pen; }
@@ -466,6 +479,7 @@ class Land extends Objective {
 
 // ----------------------------------------------------------------------------------------------------------- ditch
 class Ditch extends Objective {
+  get lands() { return true; }
   constructor(def, env) { super(def, env); this.target = null; }
   /** d = { fpm, pitch, roll, kt, gear, flaps, survived?: the flight model's verdict (src/flight: flight.ditched) } */
   onDitch(d) {
@@ -511,7 +525,7 @@ function landingRows(c) {
   const rows = [['· Dikey hız', `${c.fpm} ft/dk`, 0]];
   if (c.cat === 'helicopter') rows.push(['· Yatay kayma', `${f1(c.drift)} kt`, 0]);
   else {
-    if (c.cl != null) rows.push(['· Merkez çizgi', `${f1(c.cl)} m${c.side ? ` ${c.side}` : ''}`, 0]);
+    if (c.cl != null) rows.push(['· Merkez çizgisi', `${f1(c.cl)} m${c.side ? ` ${c.side}` : ''}`, 0]);
     if (c.tdz != null) rows.push(['· Eşikten', `${c.tdz} m`, 0]);
   }
   if (c.bounces) rows.push(['· Zıplama', String(c.bounces), 0]);
@@ -520,8 +534,9 @@ function landingRows(c) {
 
 const TYPES = { altitude: Altitude, bridge: Bridge, gates: Gates, hover: Hover, pad: Pad, land: Land, ditch: Ditch, orbit: Orbit, goaround: GoAround };
 
-export function createObjective(def, env) {
-  const T = TYPES[def.type];
+/** extra: { type: class extends Objective }, the objective types of the mission's systems (src/missions/systems/index.js). */
+export function createObjective(def, env, extra = null) {
+  const T = TYPES[def.type] || (extra && extra[def.type]);
   if (!T) throw new Error(`unknown objective type ${def.type}`);
   return new T(def, env);
 }

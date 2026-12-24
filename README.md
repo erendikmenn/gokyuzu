@@ -1,4 +1,6 @@
-# Gökyüzü
+# İrtifa
+
+> Formerly **Gökyüzü**. The repository, the packages and the saved-game keys keep the old name.
 
 **A free flight simulator that runs in the browser, over the real San Francisco Bay Area and İstanbul.**
 Five aircraft with their own flight models and working cockpits, missions, and an online leaderboard. It is written in
@@ -82,7 +84,7 @@ node tools/serve.mjs --assets-from https://fs.erenailab.com      # → http://lo
 ```
 
 Use it for normal play and testing only: please do not script bulk downloads. Files fetched from the live site are
-for developing and testing Gökyüzü, not for redistribution, and they may include brand liveries that are not part of
+for developing and testing İrtifa, not for redistribution, and they may include brand liveries that are not part of
 the repository or the asset pack.
 
 **Direct links** skip the menu: `?map=ist`, `?aircraft=f16&spawn=AIR-GGB`, `?mission=ist-halic`.
@@ -239,15 +241,15 @@ The older island prototype (a Cessna over a small island) is still in `ada.html`
 | Map data in `data/` and `blender/landmarks*/layout.json`; OSM-derived data inside the assets | [ODbL 1.0](data/README.md) |
 | FlightGear-derived sounds (`tools/audio/third_party/flightgear/` and the sounds made from them) | GPL-2.0 |
 | B612 fonts (`src/avionics/fonts/`) | SIL OFL 1.1 |
-| The names "Gökyüzü" / "Gökyüzü SF" and the logo | Not licensed |
+| The names "İrtifa" and "Gökyüzü" and the logo | Not licensed |
 
-[NOTICE](NOTICE) holds the full attributions. If you build on Gökyüzü, Apache-2.0 asks you to keep the NOTICE, and
-the author asks for a visible credit, such as "Based on Gökyüzü by Mehmet Eren Dikmen", in your credits screen.
+[NOTICE](NOTICE) holds the full attributions. If you build on İrtifa, Apache-2.0 asks you to keep the NOTICE, and
+the author asks for a visible credit, such as "Based on İrtifa by Mehmet Eren Dikmen", in your credits screen.
 Please give a modified public version its own name and logo.
 
 ## Credits
 
-Gökyüzü is made by **Mehmet Eren Dikmen** ([@erendikmenn](https://github.com/erendikmenn)) and
+İrtifa is made by **Mehmet Eren Dikmen** ([@erendikmenn](https://github.com/erendikmenn)) and
 [contributors](https://github.com/erendikmenn/gokyuzu/graphs/contributors). Much of the code, the Blender scripts
 and the pipelines were written with AI coding assistants; the commits say so.
 
@@ -276,7 +278,7 @@ The in-game **Künye** (credits) panel shows the same attributions.
 Airline, aircraft manufacturer, military and company names and insignia belong to their owners: for example Airbus,
 Boeing, Lockheed Martin (F-16 Fighting Falcon, F-22 Raptor), General Dynamics, Sikorsky (Black Hawk), Turkish
 Airlines, Turkish Technic, Star Alliance, the U.S. Air Force and the U.S. Army. They are used only to identify what
-is depicted, and no licence here grants any right to them. Gökyüzü is an unofficial fan project: none of these
+is depicted, and no licence here grants any right to them. İrtifa is an unofficial fan project: none of these
 organisations is affiliated with it or endorses it. The appearance of U.S. Department of Defense visual information
 does not imply or constitute DoD endorsement.
 
@@ -302,7 +304,7 @@ follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems priv
 
 ## Türkçe
 
-**Gökyüzü**, tarayıcıda çalışan ücretsiz bir uçuş simülatörüdür. San Francisco Körfezi'nin ve İstanbul'un gerçek
+**İrtifa** (eski adıyla Gökyüzü), tarayıcıda çalışan ücretsiz bir uçuş simülatörüdür. San Francisco Körfezi'nin ve İstanbul'un gerçek
 arazisi, uydu ve hava fotoğrafları üzerinde uçulur. Kurulum gerektirmez; bilgisayarda, tablette ve telefonda çalışır.
 
 ▶ **Oyna:** <https://fs.erenailab.com>
@@ -352,8 +354,8 @@ olmayan marka boyaları da gösterebilir.
 - **Kod:** Apache-2.0 ([LICENSE](LICENSE)).
 - **Görsel/ses paketi:** CC BY-NC 4.0; SoloTürk ve Türk Yıldızları boyaları bu lisansın dışında ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
 - **Harita verisi** (`data/`): ODbL 1.0. **FlightGear kaynaklı sesler:** GPL-2.0. **B612 yazı tipi:** OFL.
-- **"Gökyüzü" adı ve logosu** lisansa dahil değildir. Değiştirilmiş bir sürümü yayımlarsanız lütfen başka bir ad ve
-  logo kullanın ve "Mehmet Eren Dikmen'in Gökyüzü projesine dayanır" gibi görünür bir teşekkür ekleyin.
+- **"İrtifa" ve "Gökyüzü" adları ve logo** lisansa dahil değildir. Değiştirilmiş bir sürümü yayımlarsanız lütfen başka bir ad ve
+  logo kullanın ve "Mehmet Eren Dikmen'in İrtifa projesine dayanır" gibi görünür bir teşekkür ekleyin.
 - Tüm kaynak gösterimleri [NOTICE](NOTICE) dosyasında ve oyundaki **Künye** panelindedir.
 
 ### Veri kaynakları ve sesler
@@ -367,7 +369,7 @@ ayırma sesleri FlightGear uçaklarından türetildi (GPL-2.0).
 ### Ticari markalar
 
 Havayolu, uçak üreticisi, askerî birlik ve şirket adları ile işaretleri sahiplerine aittir; yalnızca neyin
-gösterildiğini belirtmek için kullanılır ve hiçbir lisans bunlar üzerinde hak vermez. Gökyüzü resmî olmayan bir hayran
+gösterildiğini belirtmek için kullanılır ve hiçbir lisans bunlar üzerinde hak vermez. İrtifa resmî olmayan bir hayran
 projesidir; bu kuruluşların hiçbiriyle bağlantısı yoktur ve onlar tarafından desteklenmez. ABD Savunma Bakanlığı
 görsellerinin yer alması, Bakanlığın onayı anlamına gelmez.
 

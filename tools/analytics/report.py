@@ -2544,6 +2544,7 @@ def report_refuel(beacons, visitors, top, few=5):
             ('Tankere çarpanın hız farkı (kt)', [(v, q['vr']) for v, q in ends if q.get('hit') and q.get('vr') in KT_STEPS], KT_STEPS)):
         if rows:
             print(f'  {title}: {spread(rows, order)}')
+    # (wait: builds before the third package of 24 Dec 2026; the call is kept since then)
     no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'wait': 'ikmal daha yükleniyordu', 'load': 'yüklenemedi'}
     vain = [(v, no.get(q.get('why'), 'diğer')) for v, q in of('no')]
     if vain:

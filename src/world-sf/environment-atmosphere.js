@@ -303,7 +303,7 @@ export const groundDepth = (glsl) => glsl.replace('#include <logdepthbuf_fragmen
 export const farPlane = (h, least = 80000, most = 320000) => Math.min(most, Math.max(least, 1.06 * Math.sqrt(ATMO.Rg * Math.max(h, 0) / 2)));
 
 export function patchAerialPerspective(p) {
-  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null }, p);
+  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null, cover: null }, p);
   const S = p.sunDir, C = p.sunColor, Am = p.ambient;
   const G = p.grade;
   const C_ = THREE.ShaderChunk;
@@ -398,6 +398,7 @@ ${p.night ? `    // (night: lit by the city, night_sky.js. Grey, and it grows wi
     air = (${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b) * nw * nw / max(1.0 - T, vec3(1e-4));
 ` : ''}${G ? `    float w = 1.0 - T.g;
     air = air * (${v3(G.near)} + w * (${v3(G.low.map((x, k) => x - G.near[k]))} + ${TOWARD_SUN} * ${v3(G.sun.map((x, k) => x - G.low[k]))})) + w * (${v3(G.add)} + ${v3(G.glow)} * pm);
+` : ''}${p.cover ? `    air = ${v3(p.cover)};   // (under a closed sky the haze is as bright as the cloud)
 ` : ''}    return col * T + (1.0 - T) * air;
   }
 #endif

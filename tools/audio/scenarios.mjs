@@ -5,7 +5,7 @@
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const QUIET = { voice: 'off', chimes: false };
 
-function pilot(spec) {
+export function pilot(spec) {
   const heli = spec.category === 'helicopter', nE = spec.engines || 1, idle = heli ? 0.9 : spec.engine?.n1Idle ?? 0.21;
   const wheels = [0.35, 0.35, 0.35];
   const vis = { gearCompression: wheels, canopy: 0, buffet: 0, engines: [], lights: { nav: true, landing: false } };
@@ -24,11 +24,11 @@ function pilot(spec) {
   return { f, vis, wheels, power, air, ground, idle, heli };
 }
 /** Exterior camera round the aircraft: azimuth 0 = ahead of the nose, 90 = right, 180 = behind. */
-function around(cam, f, az, d, up = 0.15) {
+export function around(cam, f, az, d, up = 0.15) {
   const a = az * Math.PI / 180;
   cam.position.set(f.position.x + Math.sin(a) * d, f.position.y + up * d, f.position.z - Math.cos(a) * d); cam.lookAt(f.position.x, f.position.y, f.position.z); cam.updateMatrixWorld();
 }
-const move = (f, dt) => { f.position.x += f.velocity.x * dt; f.position.y += f.velocity.y * dt; f.position.z += f.velocity.z * dt; };
+export const move = (f, dt) => { f.position.x += f.velocity.x * dt; f.position.y += f.velocity.y * dt; f.position.z += f.velocity.z * dt; };
 
 /** Steady states one after the other. rows: [id, set(P), { view, az, d }] */
 function states(spec, rows, sec = 3) {

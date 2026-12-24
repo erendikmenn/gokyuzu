@@ -381,7 +381,7 @@ export function createInput(target = globalThis.window) {
       add('Sol çubuk', `Cyclic: ileri / geri${turned ? ' (ters çevrili)' : ''}, sola / sağa (bırakınca ortalanır)`);
       add('Kolektif sürgüsü', 'Kolektif: yukarı it = yüksel, aşağı çek = alçal · bıraktığın yerde kalır');
       add('PEDAL', 'Kuyruk rotoru: şeridi sola / sağa kaydır, bırakınca ortalanır');
-      add('HOVER', 'Otomatik havada asılı kalma (hover hold) aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
+      add('ASKIDA TUT', 'Olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
       add('İNİŞE GEÇ', 'Destekli iniş: helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('FREN', 'Tekerlek freni (basılı tut)');
@@ -429,7 +429,7 @@ export function createInput(target = globalThis.window) {
         add('Shift', 'Kolektif artır');
       }
       add('1 … 9  ·  0', 'Kolektif %10 … %90  ·  %100');
-      add('O', 'Otomatik havada asılı kalma (hover hold) aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
+      add('O', 'Askıda tut: olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
       add('I', 'Acil durum: motor yangınında motoru kapat ve söndür');
       add('İNİŞE GEÇ', 'Destekli iniş (ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');

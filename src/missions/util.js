@@ -88,12 +88,14 @@ export function fmtClock(sec) {
 }
 /** Turkish thousands separator. */
 export const fmtInt = (v) => { const n = Math.round(v); const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return n < 0 ? `−${s}` : s; };
-/** '1,2 km' / '850 m' */
+/** A sentence whose numbers keep their units on the same line: '250 kt', '386 km', '3 dk' */
+export const unbroken = (s) => String(s ?? '').replace(/(\d) (?=(?:km|m|ft|kt|NM|dk|sn|saat|derece)(?![\p{L}\d]))/gu, '$1\u00a0');
+/** '1,2 km' / '850 m' (no-break space: the number and its unit never stand on two lines) */
 export function fmtDist(m) {
   if (!Number.isFinite(m)) return '—';
-  if (m >= 9950) return `${Math.round(m / 1000)} km`;
-  if (m >= 1000) return `${(m / 1000).toFixed(1).replace('.', ',')} km`;
-  return `${Math.round(m / 10) * 10} m`;
+  if (m >= 9950) return `${Math.round(m / 1000)}\u00a0km`;
+  if (m >= 1000) return `${(m / 1000).toFixed(1).replace('.', ',')}\u00a0km`;
+  return `${Math.round(m / 10) * 10}\u00a0m`;
 }
 
 /**
@@ -157,5 +159,6 @@ export function resolveStart(start, ends) {
   const opts = {};
   if (start.gear != null) opts.gearDown = !!start.gear;
   if (start.flaps != null) opts.flapIndex = start.flaps;
+  if (start.fuel != null) opts.fuel = start.fuel;               // (kg)
   return { x: start.x, z: start.z, heading: start.hdg * DEG, altitude: start.alt, speed: start.kt * KT, opts };
 }

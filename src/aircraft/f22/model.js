@@ -540,7 +540,7 @@ export function createRig(gltfScene) {
 
   applyView();
   return {
-    object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit,
+    object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, canopyInside: [interiorGlass],
     get cockpitReady() { return cockpitReady; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };

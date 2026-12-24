@@ -157,7 +157,7 @@ pub struct FwSpec {
     // gear
     pub g_extend: f64, pub g_retract: f64, pub g_damping: f64, pub g_steer_max: f64, pub g_steer_pedal: f64,
     pub g_max_sink: f64, pub g_stroke: f64, pub g_rolling: f64, pub g_rolling_grass: f64, pub g_brake: f64,
-    pub g_lateral: f64, pub g_breakaway: f64, pub max_touchdown_bank: f64,
+    pub g_lateral: f64, pub g_breakaway: f64, pub g_tips_over: bool, pub max_touchdown_bank: f64,
     // fcs bits the model reads
     pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64, pub stall_warner: bool,
     pub cl_alpha_prot: f64, pub pitch_max_low_floor: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
@@ -211,7 +211,7 @@ pub struct FixedWing {
     pub wow: bool,
     pub flap_index_target: f64, pub flap_index_actual: f64,
     pub wheels: Vec<Wheel>,
-    pub s0: f64, pub bump: f64, pub z_main: f64, pub y_ground: f64, pub gear_height: f64,
+    pub s0: f64, pub bump: f64, pub z_main: f64, pub y_ground: f64, pub gear_height: f64, pub tip_g: f64, pub on_wheels: f64,
     pub structure: Vec<StructPt>,
     pub tail_strike_deg: f64,
     pub reach: f64,
@@ -305,7 +305,7 @@ impl FixedWing {
             act: Act::default(), ap_out: ApOut::default(),
             sys: Sys { gear_handle_down: true, gear: 1.0, lights_on: true, ..Default::default() },
             wow: true, flap_index_target: 0.0, flap_index_actual: 0.0,
-            wheels: Vec::new(), s0: 0.0, bump: 0.0, z_main: 0.0, y_ground: 0.0, gear_height: 0.0, structure: Vec::new(),
+            wheels: Vec::new(), s0: 0.0, bump: 0.0, z_main: 0.0, y_ground: 0.0, gear_height: 0.0, tip_g: 9.0, on_wheels: 1.0, structure: Vec::new(),
             tail_strike_deg: 15.0, reach: 0.0, hit_spheres: [HitSphere { r: Vec3::ZERO, rad: 0.0 }; 5], hit_radius: 0.0,
             fcs: FcsState::default(), fs: Default::default(), aps: Default::default(), ap: ApState::default(), failures: FailureManager::new(seed), fl: FwFailState::default(),
             visual: Visual::default(), emit_snap: EmitSnap::default(), time: 0.0, events: Events::default(), assist: None, wx: None,
@@ -375,6 +375,7 @@ impl FixedWing {
             g_steer_max: g.f_or("steerMax", 70.0), g_steer_pedal: g.f_or("steerPedal", 7.0), g_max_sink: g.f_or("maxSink", 4.5),
             g_stroke: g.f_or("stroke", 0.35), g_rolling: g.f_or("rollingFriction", 0.015), g_rolling_grass: g.f_or("rollingFrictionGrass", 0.05),
             g_brake: g.f_or("brakeFriction", 0.45), g_lateral: g.f_or("lateralFriction", 0.7), g_breakaway: g.f_or("breakaway", 0.012),
+            g_tips_over: g.get("tipsOver").truthy(),
             max_touchdown_bank: spec.get("structure").f_or("maxTouchdownBank", 20.0),
             takeoff_trim: fcs.f_or("takeoffTrim", 0.0),
             trim_range: if tr.truthy() { Some((tr.at(0).num().unwrap_or(f64::NAN), tr.at(1).num().unwrap_or(f64::NAN))) } else { None },
@@ -439,6 +440,9 @@ impl FixedWing {
         let mut y_g = f64::INFINITY;
         for c in &list { y_g = m::min2(y_g, c.y); }
         self.y_ground = y_g;
+        // sideways g that rolls it over its outer main wheel
+        let main_x = self.wheels.iter().find(|w| w.kind == WheelKind::Main).map(|w| w.r0.x);
+        self.tip_g = match main_x { Some(x) if n_oth > 0 => m::abs(x) * (-zn) / (zm - zn) / m::max2(0.1, -y_g), _ => 9.0 };
         self.gear_height = -y_g;
         let t = spec.get("structure");
         let mut pts = Vec::new();
@@ -496,7 +500,7 @@ impl FixedWing {
         self.velocity.set(0.0, 0.0, 0.0); self.omega.set(0.0, 0.0, 0.0); self.acc = 0.0;
         self.crashed = false; self.crash_reason = Reason::None; self.crash_hit = None; self.stalled = false; self.tail_strike = false;
         self.air_time = 0.0; self.no_contact_time = 0.0; self.ground_time = 0.0; self.fast_roll = false; self.takeoff_armed = true;
-        self.liftoff = None; self.contact = true; self.wheel_was = true; self.g_smooth = 1.0; self.load_acc = 0.0; self.load_n = 0.0; self.agl_cg = 0.0;
+        self.liftoff = None; self.contact = true; self.wheel_was = true; self.g_smooth = 1.0; self.load_acc = 0.0; self.load_n = 0.0; self.agl_cg = 0.0; self.on_wheels = 1.0;
         self.tail_was = false; self.hit_timer = 0.0; self.warn_timer = 0.0; self.runway_timer = 0.0; self.on_runway = true;
         self.lever_ref = None; self.lever_target = 0.0; self.lever_latched = false; self.last_brake_in = 0.0; self.ab_latched = false;
         self.floor = Floor::Off; self.floor_lever0 = 0.0; self.floor_lever_max = 0.0; self.athr_mode = Floor::Off; self.crash_cause = Cause::None;
@@ -631,7 +635,7 @@ impl FixedWing {
         let mut alpha = 3.0 * DEG;
         let mut t = 0.0;
         self.quat.set_from_euler_yxz(alpha + gamma, -heading, -bank);
-        self.contact = false; self.wheel_was = false; self.wow = false;
+        self.contact = false; self.wheel_was = false; self.wow = false; self.on_wheels = 0.0;
         for _ in 0..8 {
             self.air_data(w);
             let n = m::cos(gamma) / m::cos(bank);
@@ -1041,7 +1045,7 @@ impl FixedWing {
         let det = if self.pp.has_ab { self.s.ab_detent.unwrap_or(0.9) } else { 1.0 };
         let mut power = m::min2(lever / det, 1.0);
         let mut ab = if self.pp.has_ab && lever > det + 0.004 { (lever - det) / (1.0 - det) } else { 0.0 };
-        if self.ap_out.active { if let Some(p) = self.ap_out.power { power = p; ab = 0.0; } }
+        if self.ap_out.active { if let Some(p) = self.ap_out.power { power = m::min2(p, 1.0); ab = clamp(p - 1.0, 0.0, 1.0); } }   // (1..2: afterburner)
         if self.law == Law::Airbus {
             if self.fx.law == crate::fw_failures::FxLaw::Normal { self.alpha_floor(lever, inp); } else { self.floor = Floor::Off; }
         }
@@ -1320,6 +1324,15 @@ impl FixedWing {
     }
 
     // -------------------------------------------------------------------------------------------- ground contact
+    /// Share of the player's pedal that the nose wheel and the rudder follow on the ground, see _pedalShare in fixedwing.js.
+    pub(crate) fn pedal_share(&self, pedal: f64, v: f64) -> f64 {
+        if !self.s.g_tips_over || self.assist.as_ref().is_some_and(|a| a.on) || (self.ap_out.active && self.ap_out.pedal.is_some()) { return 1.0; }
+        let kt = v / KT; let tip = self.tip_g * clamp(self.on_wheels, 0.3, 1.0); let side = m::sign(pedal); let psi = self.ad.psi; let vel = &self.velocity;
+        let slip = m::max2(0.0, (vel.x * m::cos(psi) + vel.z * m::sin(psi)) * side); let g = m::max2(0.0, v * self.ad.r * side - 2.0 * slip) / G0;
+        let top = tip * (0.6 - 0.15 * smoothstep(25.0, 60.0, kt));
+        1.0 + (clamp((top - g) / (0.21 * tip), 0.0, 1.0) - 1.0) * smoothstep(15.0, 25.0, kt)
+    }
+
     pub(crate) fn ground(&mut self, h: f64, inp: &Input, w: W) -> bool {
         let pos = self.pos; let quat = self.quat; let vel = self.velocity; let omega = self.omega;
         let mm = self.mass;
@@ -1327,6 +1340,8 @@ impl FixedWing {
         self.agl_cg = pos.y - g_cg - self.gear_height;
         self.stuck = false;
         let near = pos.y - g_cg < self.reach + 8.0 || self.contact;
+        let mut carried = 0.0; for wh in &self.wheels { carried += wh.load; }
+        self.on_wheels += (carried / (mm * G0) - self.on_wheels) * m::min2(1.0, h * 8.0);
         let (mut any_contact, mut wheel_contact, mut wheels_down, mut main_load, mut cap_long, mut cap_lat) = (false, false, 0, 0.0, 0.0, 0.0);
         self.omega_w = omega; self.omega_w.apply_quaternion(&quat);
         let omega_w = self.omega_w;
@@ -1342,7 +1357,8 @@ impl FixedWing {
             let on_runway = self.on_runway;
             let tiller = self.s.g_steer_max * DEG / (1.0 + m::pow(gs / 6.0, 2.0));
             let steer_max = m::max2(tiller, self.s.g_steer_pedal * DEG);
-            let pedal_in = if self.ap_out.active && self.ap_out.pedal.is_some() { self.ap_out.pedal.unwrap() } else { clamp(inp.yaw, -1.0, 1.0) };
+            let pedal = if self.ap_out.active && self.ap_out.pedal.is_some() { self.ap_out.pedal.unwrap() } else { clamp(inp.yaw, -1.0, 1.0) };
+            let pedal_in = pedal * self.pedal_share(pedal, gs);
             let legs = self.fx.gear_path;
             let locked = self.sys.gear > 0.98;
             let steer = if (if legs { self.nose_leg_down() } else { locked }) && self.fx.steer { pedal_in * steer_max } else { 0.0 };

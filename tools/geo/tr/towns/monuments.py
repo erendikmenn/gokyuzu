@@ -9,7 +9,10 @@ import numpy as np
 
 from shapely import Point, Polygon, box
 
-from kit import CONCRETE, METAL, PLAIN, STONE, STONEWORK, WHITE, kind
+import city_mesh as mesh
+import figures
+import rock  # noqa: F401  (its kind)
+from kit import CONCRETE, LAYER, METAL, PLAIN, STONE, STONEWORK, WHITE, kind
 
 LEAD, TILE, PLASTER, TURQUOISE = (.52, .56, .6), 'roof_tile', 'blank_stucco', (.12, .62, .6)
 GOLD, MARBLE, TUFF = (.95, .76, .3), (1.25, 1.27, 1.3), (1.12, 1.08, 1.02)
@@ -367,35 +370,86 @@ def front(k, r):
 
 @kind('colossi', lambda r: [(r['h'], box(-2, -r['gap']*r['n']/2, 3, r['gap']*r['n']/2))])
 def colossi(k, r):
-    """Row of seated gods (Nemrut): stone blocks in layers, heads standing on the terrace in front (+u)."""
-    n, h, c = r['n'], r['h'], tuple(r.get('c', (1.12, 1.08, 1.)))
+    """Row of seated gods (Nemrut): bodies of stone blocks, hands on the knees, no heads: those lie upright on the terrace in front (+u);
+    a lion and an eagle at each end."""
+    n, h, c, head = r['n'], r['h'], tuple(r.get('c', (1., .96, .88))), tuple(r.get('face', (.72, .67, .58)))
+    down = lambda y: y - (1.8 if k.near else 0)      # (structures.SUNK is for the far levels)
     for i in range(n):
         v, f = (i-(n-1)/2)*r['gap'], 1 - .05*abs(i-(n-1)/2)
         H = h*f
-        k.box(-2.4, v-2.6, 1.2, v+2.6, 0, H*.42, c, STONEWORK, c, STONEWORK)        # throne
-        k.box(1.2, v-2.1, 3., v+2.1, 0, H*.4, c, STONEWORK, c, STONEWORK)          # legs
-        k.loft([(-2.2, v-2.3), (.7, v-2.3), (.7, v+2.3), (-2.2, v+2.3)], [(-1.9, v-1.6), (.2, v-1.6), (.2, v+1.6), (-1.9, v+1.6)], H*.42, H, c, STONEWORK, c, STONEWORK)
-        y = r['heads'][i] if 'heads' in r else 0         # ground under the head, from structures.seated
-        k.drum(9., v, 1.05, .95, y-3 if 'heads' in r else 0, y+1.7, c, 8, PLAIN)
-        k.drum(9., v, 1.0, .25 if i % 2 else .7, y+1.7, y+2.9, c, 8, PLAIN, top=c)
+        k.box(-2.4, v-2.6, .4, v+2.6, 0, H*.44, c, STONEWORK, c, STONEWORK)                     # throne
+        k.box(-2.4, v-2.3, -1.5, v+2.3, H*.44, H*.8, c, STONEWORK, c, STONEWORK)                # its back
+        for t in (-1.15, 1.15):
+            k.box(.4, v+t-.85, 3., v+t+.85, H*.2, H*.44, c, STONEWORK, c, STONEWORK, bottom=True)      # thigh and knee
+            k.box(1.8, v+t-.7, 3.1, v+t+.7, 0, H*.2, c, STONEWORK)                              # shin
+            k.box(-.7, v+t*1.75-.45, 2.2, v+t*1.75+.45, H*.44, H*.55, c, STONEWORK, c, STONEWORK)      # forearm on the knee
+        k.loft([(-1.6, v-1.5), (.5, v-1.5), (.5, v+1.5), (-1.6, v+1.5)], [(-1.6, v-2.35), (.3, v-2.35), (.3, v+2.35), (-1.6, v+2.35)], H*.44, H*.86, c, STONEWORK)
+        k.loft([(-1.6, v-2.35), (.3, v-2.35), (.3, v+2.35), (-1.6, v+2.35)], [(-1.2, v-.8), (0, v-.8), (0, v+.8), (-1.2, v+.8)], H*.86, H, c, STONEWORK, c, STONEWORK)
+        y = down(r['heads'][i]) if 'heads' in r else 0         # ground under the head, from structures.seated
+        k.drum(9., v, .8, 1.1, y-3 if 'heads' in r else 0, y+.9, head, 8, PLAIN)
+        k.drum(9., v, 1.1, 1.0, y+.9, y+1.9, head, 8, PLAIN)
+        k.drum(9., v, 1.0, .2 if i % 2 else .75, y+1.9, y+3.1, head, 8, PLAIN, top=head)         # pointed tiara or crown
+        if k.near:
+            k.box(9.9, v-.16, 10.35, v+.16, y+.9, y+1.6, head, PLAIN, head, PLAIN, bottom=True)  # nose
+    for s in (-1, 1):
+        v = s*((n-1)/2*r['gap'] + 5.2)
+        k.box(-1.6, v-.9, .2, v+.9, 0, 2.2, c, STONEWORK, c, STONEWORK)                          # eagle: body, breast, head
+        k.loft([(-1.4, v-.95), (0, v-.95), (0, v+.95), (-1.4, v+.95)], [(-1., v-.45), (-.1, v-.45), (-.1, v+.45), (-1., v+.45)], 2.2, 3.4, c, STONEWORK, c, STONEWORK)
+        v += s*2.8
+        k.box(-1.6, v-.8, 0, v+.8, 0, 1.9, c, STONEWORK, c, STONEWORK)                           # lion: haunch, chest, head
+        k.box(-.2, v-.7, 1., v+.7, 0, 2.3, c, STONEWORK, c, STONEWORK)
+        k.box(.1, v-.75, 1.4, v+.75, 2.3, 3.4, c, STONEWORK, c, STONEWORK, bottom=True)
 
 
-def slope_of(r, s):
-    """Height of the cone at the share s of its radius."""
-    return r['h'] + (r['base']-r['h'])*max(0., s*r['r']-r['top'])/(r['r']-r['top'])
+def slope_of(r, d):
+    """Height of the cone over its anchor, `d` metres from its axis: a rounded tip, then the angle of repose of loose stones."""
+    return r['h'] - r['lean']*(math.hypot(d, r['tip'])-r['tip'])
 
 
-@kind('mound', lambda r: [(slope_of(r, s-.1), Point(0, 0).buffer(r['r']*s, 6)) for s in (1, .8, .6, .4, .2)])
+@kind('mound', lambda r: [(slope_of(r, r['r']*(s-.1)), Point(0, 0).buffer(r['r']*s, 6)) for s in (1, .8, .6, .4, .2)])
 def mound(k, r):
-    """Heap of gravel on a summit (Nemrut): a cone that lies on the ground wherever that is higher; `lift` from structures.heap."""
-    c, lift = tuple(r['c']), r['lift']
-    rings, n = [i/(len(lift[0])-1) for i in range(len(lift[0]))], len(lift)
-    at = lambda i, j: (r['r']*rings[j]*math.cos(2*math.pi*i/n), r['r']*rings[j]*math.sin(2*math.pi*i/n), lift[i % n][j])
+    """Heap of gravel on a summit (Nemrut): a cone of its own shape that goes into the ground all round. `rays` (structures.heap): per
+    direction the radius and the height where it meets the ground, and the height of the hidden foot 6 m further out. The near level
+    drops what lies below the anchor's ground (city.js), so there the cone hangs on `seat`, a place further down the slope."""
+    rays = r['rays'] if k.near else r['rays'][::2]
+    n, steps, up = len(rays), (.05, .12, .2, .3, .4, .5, .6, .7, .8, .9, 1.) if k.near else (.12, .35, .7, 1.), r['seat'][2] if k.near else 0.
+    b, P, N, C, rnd = k.builder, [], [], [], np.random.default_rng(7)
+    for i, (foot, y, deep) in enumerate(rays):
+        t = 2*math.pi*i/n
+        a, e = math.cos(t), math.sin(t)
+        bend = (r['h']-y)/(r['h']-slope_of(r, foot))                   # (this side is as steep as it takes to reach the ground)
+        for d, h in [(foot*q, r['h']-(r['h']-slope_of(r, foot*q))*bend) for q in steps] + [(foot+6, deep)]:
+            x, _, z = k.w(d*a, d*e, 0)
+            g = r['lean']*bend*d/math.hypot(d, r['tip'])
+            o, q = k.w(0, 0, 0), k.w(a*g, e*g, 1)
+            m = math.hypot(g, 1)
+            P.append((x, h+up, z)), N.append(tuple((q[c]-o[c])/m for c in range(3))), C.append(rnd.uniform(.88, 1.))
+    x, _, z = k.w(0, 0, 0)
+    P.append((x, r['h']+up, z)), N.append((0., 1., 0.)), C.append(1.)
+    w, top, I = len(steps)+1, len(P)-1, []
     for i in range(n):
-        k.facing([at(i, 0), at(i, 1), at(i+1, 1)], (0, 0, 1), c, 'roof_gravel')
-        for j in range(1, len(rings)-1):
-            for q in ([at(i, j), at(i, j+1), at(i+1, j+1)], [at(i, j), at(i+1, j+1), at(i+1, j)]):
-                k.facing(q, (0, 0, 1), c, 'roof_gravel')
+        p, q = i*w, (i+1) % n*w
+        I += [top, p, q]
+        for c in range(w-1):
+            I += [p+c, p+c+1, q+c+1, p+c, q+c+1, q+c]
+    a, c, e = (P[v] for v in I[:3])
+    if mesh.face_normal(a, c, e)[1] < 0:
+        I = [v for f in range(0, len(I), 3) for v in (I[f], I[f+2], I[f+1])]
+    seat = b.L(*r['seat'][:2]) if k.near else k.anchor
+    # (pale stones: the atlas's gravel is a dark flat roof with a drain; one plain field of the panel, mottled by the vertices' colours)
+    b.buf.poly(P, [(.1, .06)]*len(P), I, LAYER[PLAIN], (1., 1., 1.), seat, k.seed, (0., 1., 0.))
+    b.buf.N[-len(N):] = N
+    b.buf.C[-len(C):] = [tuple(t*q for t in r['c']) for q in C]
+
+
+@kind('hut', lambda r: [(r['h'], box(-r['len']/2, -r['w']/2, r['len']/2, r['w']/2))])
+def hut(k, r):
+    """Low guard or tool shed: plain stone walls, a door, a flat roof with a small eave."""
+    a, c, h = r['len']/2, r['w']/2, r['h']
+    k.box(-a, -c, a, c, 0, h-.2, tuple(r.get('c', (.86, .82, .74))), STONEWORK)
+    k.box(-a-.25, -c-.25, a+.25, c+.25, h-.2, h, tuple(r.get('roof', (.8, .79, .76))), PLAIN, tuple(r.get('roof', (.8, .79, .76))), CONCRETE, bottom=True)
+    if k.near:
+        k.face([(a+.03, -.5, .06), (a+.03, .5, .06), (a+.03, .5, 2.05), (a+.03, -.5, 2.05)], (.3, .27, .24), PLAIN)
 
 
 # ------------------------------------------------------------------------------------------------- castles, memorials
@@ -422,17 +476,32 @@ def turret(k, r):
 
 @kind('abide', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
 def abide(k, r):
-    """Çanakkale Martyrs' Memorial: four battered piers, slab, flag mosaic on its underside."""
+    """Çanakkale Martyrs' Memorial: four battered piers of grey stone on a terrace, a concrete slab with a raised rim, the flag as a
+    mosaic on its underside. Photographs: Wikimedia Commons, category Çanakkale Martyrs' Memorial (looked at, not used)."""
     s, h, p, t = r['s']/2, r['h'], r['pier'], r['slab']
-    c = tuple(r.get('c', (1.08, 1.04, .98)))
-    k.box(-s*1.8, -s*1.8, s*1.8, s*1.8, 0, .7, (.95, .93, .9), PLAIN, (1, .98, .94), PLAIN)
+    c, slab = tuple(r.get('c', (1.06, 1.04, 1.02))), (.8, .82, .82)
+    base, wide = 1.6, s*2.2
+    k.box(-wide, -wide, wide, wide, 0, base, c, STONEWORK, (.98, .95, .9), PLAIN)
+    if k.near:
+        for i in range(1, 4):                       # steps up to the terrace on the side of the square
+            k.box(wide+.9*(i-1), -s, wide+.9*i, s, 0, base-.4*i, (.96, .94, .9), PLAIN, (.98, .95, .9), PLAIN)
+        for u0, v0, u1, v1 in ((-wide, wide-.5, wide, wide), (-wide, -wide, wide, -wide+.5), (-wide, -wide+.5, -wide+.5, wide-.5), (wide-.5, -wide+.5, wide, -s), (wide-.5, s, wide, wide-.5)):
+            k.box(u0, v0, u1, v1, base, base+.8, c, STONEWORK, (.98, .95, .9), PLAIN)
     for su in (-1, 1):
         for sv in (-1, 1):
             foot = [(su*s, sv*s), (su*(s-p), sv*s), (su*(s-p), sv*(s-p)), (su*s, sv*(s-p))]
             head = [(su*s*.94, sv*s*.94), (su*(s-p), sv*s*.94), (su*(s-p), sv*(s-p)), (su*s*.94, sv*(s-p))]
-            k.loft(foot, head, .7, h-t, c, STONEWORK)
-    q = s*.94
-    k.box(-q, -q, q, q, h-t, h, (.95, .94, .92), PLAIN, (.92, .92, .9), CONCRETE, bottom=True)
+            k.loft(foot, head, base, h-t, c, STONEWORK)
+            if k.near:                              # the reliefs at the feet
+                m = s-p/2
+                k.box(su*m-2.6, sv*(s+.02)-.12, su*m+2.6, sv*(s+.02)+.12, base+1.2, base+4.6, (.99, .97, .92), PLAIN)
+                k.box(su*(s+.02)-.12, sv*m-2.6, su*(s+.02)+.12, sv*m+2.6, base+1.2, base+4.6, (.99, .97, .92), PLAIN)
+    q = s*.96
+    k.box(-q, -q, q, q, h-t, h-(.9 if k.near else 0), slab, PLAIN, (.78, .79, .79), PLAIN, bottom=True)
+    if k.near:                                      # the rim round the roof
+        w = q-1.3
+        for u0, v0, u1, v1 in ((-q, -q, q, -w), (-q, w, q, q), (-q, -w, -w, w), (w, -w, q, w)):
+            k.box(u0, v0, u1, v1, h-.9, h, slab, PLAIN, (.86, .87, .87), PLAIN)
     m = s-p
     k.cap([(-m, -m), (m, -m), (m, m), (-m, m)], h-t-.1, (.86, .06, .08), PLAIN, down=True)
     if k.near:                                        # crescent and star, seen from below
@@ -443,6 +512,153 @@ def abide(k, r):
         star = [(m*.42+m*(.24 if i % 2 == 0 else .1)*math.cos(math.pi+math.pi*i/5), m*(.24 if i % 2 == 0 else .1)*math.sin(math.pi+math.pi*i/5)) for i in range(10)]
         for i in range(10):
             k.cap([(m*.42, 0), star[i], star[(i+1) % 10]], h-t-.16, WHITE, PLAIN, down=True)
+
+
+# --------------------------------------------------------------------------------------------------- Conkbayırı, Zafertepe
+LIME, BRONZE = (1.2, 1.24, 1.28), (.2, .19, .17)
+
+
+@kind('tablet', lambda r: [(r['h'], box(-r['w']/2, -r['sag']-r['t'], r['w']/2, 0))])
+def tablet(k, r):
+    """One of the five curved tablets of the Mehmetçik memorial on Conkbayırı: the written side is hollow and looks to +v."""
+    w, h, t, sag, n = r['w'], r['h'], r['t'], r['sag'], 6 if k.near else 2
+    foot, cut = h*.18, w*.17
+
+    def outline(half):
+        us = [half*(2*i/n-1) for i in range(n+1)]
+        back = lambda u: -sag*(1-(2*u/w)**2)
+        return [(u, back(u)) for u in us] + [(u, back(u)-t) for u in us[::-1]]
+    k.loft(outline(w/2-cut), outline(w/2), 0, foot, LIME, STONEWORK)
+    ring = outline(w/2)
+    k.loft(ring, ring, foot, h, LIME, STONEWORK)
+    for i in range(n):                              # (the outline is hollow: its top in slices)
+        k.cap([ring[i], ring[i+1], ring[2*n-i], ring[2*n+1-i]], h, (1.05, 1.03, .97), PLAIN)
+    if k.near:                                      # the field with the inscription
+        us = [w*.44*(2*i/n-1) for i in range(n+1)]
+        for a, b in zip(us, us[1:]):
+            va, vb = (-sag*(1-(2*u/w)**2)+.06 for u in (a, b))
+            k.facing([(a, va, h*.27), (b, vb, h*.27), (b, vb, h*.93), (a, va, h*.93)], (0, 1, 0), (.93, .89, .8), PLAIN)
+
+
+@kind('cross-pylon', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))])
+def cross_pylon(k, r):
+    """New Zealand memorial on Chunuk Bair: a Greek cross in plan that gets narrower towards the top."""
+    s, h = r['s']/2, r['h']
+    plus = lambda a, b: [(a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b), (-b, -a), (b, -a), (b, -b)]
+    k.box(-s, -s, s, s, 0, .5, LIME, STONEWORK, (1, .97, .9), PLAIN)
+    k.loft(plus(s*.8, s*.46), plus(s*.76, s*.43), .5, 2.4, LIME, STONEWORK)
+    k.loft(plus(s*.72, s*.4), plus(s*.46, s*.25), 2.4, h-.6, LIME, STONEWORK)
+    k.loft(plus(s*.46, s*.25), plus(s*.36, s*.18), h-.6, h, LIME, STONEWORK, (1.02, 1, .93), PLAIN)
+
+
+@kind('statue', lambda r: [(r['h'], box(-r['s']/2, -r['s']/2, r['s']/2, r['s']/2))]+([(.6, box(-r['terrace'][0]/2, -r['terrace'][1]/2, r['terrace'][0]/2, r['terrace'][1]/2))] if r.get('terrace') else []))
+def statue(k, r):
+    """A bronze figure (figures.py: its pose) on a battered stone base with an inscription; it looks along +u. `cap`: a slab on top of
+    the base; `terrace`: length and width of the paved platform round it; `sides`: inscriptions on both flanks too."""
+    s, h, f = r['s']/2, r['h'], r['figure']
+    m = f/1.8                                       # (the figure is 1.8 high, the rock or plate under it a little more)
+    floor, b = (.6 if r.get('terrace') else 0.), h-f
+    c, marble, bronze = tuple(r.get('c', (.86, .85, .81))), (.97, .97, .95), np.asarray(r.get('bronze', BRONZE))
+    sq = lambda a: [(-a, -a), (a, -a), (a, a), (-a, a)]
+    out = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+    def block(a0, a1, y0, y1, color=c, top=True):   # four walls of stone slabs, narrower at the top
+        A, B = sq(a0), sq(a1)
+        for i, (p, q) in enumerate(((1, 2), (2, 3), (3, 0), (0, 1))):
+            k.slab([(*A[p], y0), (*A[q], y0), (*B[q], y1), (*B[p], y1)], (*out[i], 0), color, 2)
+        if top:
+            k.cap(B, y1, color, PLAIN)
+
+    if r.get('terrace'):
+        L, W = r['terrace'][0]/2, r['terrace'][1]/2
+        pave, wall = (.72, .68, .66), (.74, .69, .65)
+        for grow, y0, y1 in ((.5, -3., .3), (0, .3, .6)) if k.near else ((0, -3., .6),):
+            q = [(-L-grow, -W-grow), (L+grow, -W-grow), (L+grow, W+grow), (-L-grow, W+grow)]
+            for i in range(4):
+                j = (i+1) % 4
+                k.slab([(*q[i], y0), (*q[j], y0), (*q[j], y1), (*q[i], y1)], (q[i][0]+q[j][0], q[i][1]+q[j][1], 0), wall, 2)
+            k.cap(q, y1, pave, PLAIN)
+    foot = floor+(b-floor)*.09
+    block(s, s*.98, floor-(0 if r.get('terrace') else 1.5), foot)
+    top = b-(.32 if r.get('cap') else 0)
+    lean = lambda y: s*(.93-.27*(y-foot)/(top-foot))
+    block(lean(foot), lean(top), foot, top)
+    if r.get('cap'):
+        block(s*.76, s*.78, top, b)
+        k.cap(sq(s*.76), top, c, PLAIN, down=True)
+    for i, (du, dv) in enumerate(out if r.get('sides') else out[:1]):
+        if i == 2:
+            continue
+        y0, y1 = foot+(top-foot)*.12, foot+(top-foot)*.93
+        w0, w1, a0, a1 = lean(y0)*.8, lean(y1)*.8, lean(y0)+.05, lean(y1)+.05
+        P = [(du*a+dv*w*-g, dv*a+du*w*g, y) for a, w, g, y in ((a0, w0, 1, y0), (a0, w0, -1, y0), (a1, w1, -1, y1), (a1, w1, 1, y1))]
+        k.slab(P, (du, dv, .2), marble)
+        if k.near:
+            k.writing(P, (du, dv, .2), 13 if i == 0 else 10, seed=i+3)
+    P, N, light, T, stuff = figures.figure(r['pose'], 12000 if k.near else 260)
+    tone = np.asarray((1., 1.4, .55, .62, .9))[stuff]                                            # cloth, skin, leather, hat, ground: rubbed bronze and dark
+    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, np.minimum(bronze*((.45+.55*light)*tone)[:, None], 1), T)
+    if k.near and r['pose'] == 'conkbayiri':        # the riding crop in the hand behind his back
+        y = b-P[:, 2].min()*m*.55
+        a, e = (-.13*m, .33*m, y+1.03*m), (-.3*m, -.42*m, y+.73*m)
+        k.beam(a, e, .028, tuple(bronze), PLAIN)
+        loop = [(e[0]-.05*m*(1-math.cos(t)), e[1]-.02*m, e[2]-.09*m*(1-math.cos(t))/1.1+.035*m*math.sin(t)) for t in np.linspace(0, 2*math.pi, 9)]
+        for p, q in zip(loop, loop[1:]):
+            k.beam(p, q, .016, tuple(bronze), PLAIN)
+
+
+@kind('blades', lambda r: [(r['h'], box(-2.5, -2.5, 2.5, 2.5)), (r['h']*.3, box(-7, -12, 7, 11))])
+def blades(k, r):
+    """Victory monument on Zafertepe: a tall pier of grey stone slabs that flares to one side below its middle, and triangular blades
+    round it, like stacked arms. Outline and order from photographs (Wikimedia Commons, Zafertepe Çalköy Zafer Anıtı, looked at, not
+    used), heights estimated. Local axes: +u towards the lawn with the inscriptions, -v to the right of who stands there."""
+    h, c, top = r['h'], (.8, .775, .72), (.86, .84, .79)
+    pave = [(-8, -13), (4, -13), (6.5, -9), (6.5, 7), (3, 12), (-8, 12)]
+    for a, y, foot in ((1.05, .3, -1.5), (1., .5, .3)):  # two low steps round it, the lower one down into the slope
+        ring = [(u*a, v*a) for u, v in pave]
+        for p, q in zip(ring, ring[1:]+ring[:1]):
+            k.slab([(*p, foot), (*q, foot), (*q, y), (*p, y)], ((p[0]+q[0])/2, (p[1]+q[1])/2, 0), (.7, .69, .66), 2)
+        k.cap(ring, y, (.72, .71, .68), PLAIN)
+
+    def blade(a, b, ha, hb, t):
+        """Upright slab from a to b (x to the right, d away from the visitor), its top falling from ha to hb."""
+        A, B = (-a[1], -a[0]), (-b[1], -b[0])
+        m = math.dist(A, B)
+        x, y = (B[0]-A[0])/m, (B[1]-A[1])/m
+        n = (-y*t/2, x*t/2)
+        side = lambda s: [(A[0]+s*n[0], A[1]+s*n[1]), (B[0]+s*n[0], B[1]+s*n[1])]
+        L, R = side(-1), side(1)
+        for s, (p, q) in ((-1, L), (1, R)):
+            k.slab([(*p, .4), (*q, .4), (*q, hb), (*p, ha)], (s*n[0], s*n[1], 0), c, 2)
+        k.slab([(*L[0], .4), (*R[0], .4), (*R[0], ha), (*L[0], ha)], (-x, -y, 0), c, 2)
+        k.slab([(*L[1], .4), (*R[1], .4), (*R[1], hb), (*L[1], hb)], (x, y, 0), c, 2)
+        k.slab([(*L[0], ha), (*R[0], ha), (*R[1], hb), (*L[1], hb)], (0, 0, 1), top, 2)
+
+    # the pier: (height, half its width, its front, its back), the back flares out below the middle
+    prof = [(.4, 1.0, -1., 4.1), (h*.2, .88, -.92, 2.9), (h*.36, .76, -.82, 1.95), (h*.5, .66, -.74, 1.25), (h, .38, -.42, .5)]
+    lean = math.radians(38)                          # it stands a little across: from the lawn both its edge and its flank are seen
+    turn = lambda x, d: (-(d*math.cos(lean)-x*math.sin(lean)), -(d*math.sin(lean)+x*math.cos(lean)))
+    ring = lambda w, f, g: [turn(-w, f), turn(w, f), turn(w, g), turn(-w, g)]
+    rows = [(y, ring(w, f, g)) for y, w, f, g in (prof if k.near else [prof[0], prof[3], prof[4]])]
+    for (y0, a), (y1, b) in zip(rows, rows[1:]):
+        for i in range(4):
+            j = (i+1) % 4
+            mid = [(a[i][q]+a[j][q])/2-sum(p[q] for p in a)/4 for q in (0, 1)]
+            k.slab([(*a[i], y0), (*a[j], y0), (*b[j], y1), (*b[i], y1)], (*mid, 0), c, 2)
+    k.cap(rows[-1][1], h, top, PLAIN)
+    blade((1.7, 2.), (5.4, 2.6), h*.57, .55, .8)    # behind the pier, falling to the right
+    blade((9.8, -2.4), (1.4, -2.), 3.4, .6, .8)     # the low one in front, rising to the right
+    blade((6., 2.2), (12., 5.4), h*.42, .55, .8)    # the outer one on the right
+    blade((-4.6, 2.), (-11., 3.2), 4.6, .55, .8)    # and the one on the left
+    if k.near:                                      # two white slabs with inscriptions on the lawn, the name on a plate
+        for x in (-6.5, -.5):
+            k.box(8.6, -x-1.9, 10., -x+1.9, 0, .35, (1.1, 1.1, 1.08), PLAIN, (1.12, 1.12, 1.1), PLAIN)
+            for n in range(4):
+                k.cap([(8.85+.28*n, -x-1.6), (8.95+.28*n, -x-1.6), (8.95+.28*n, -x+1.6), (8.85+.28*n, -x+1.6)], .37, (.4, .4, .4), PLAIN)
+        k.box(9.2, -8.2, 9.4, -4.4, .5, 2.5, (1.1, 1.1, 1.08), PLAIN)
+        for n in range(4):
+            w = (1., 1.5, 1.7, 1.4)[n]
+            k.facing([(9.43, -6.3-w, 2.18-.42*n), (9.43, -6.3+w, 2.18-.42*n), (9.43, -6.3+w, 1.98-.42*n), (9.43, -6.3-w, 1.98-.42*n)], (1, 0, 0), (.12, .14, .2), PLAIN)
 
 
 # --------------------------------------------------------------------------------------------------------- Cappadocia

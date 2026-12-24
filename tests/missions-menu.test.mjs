@@ -255,7 +255,7 @@ for (const e of WEEKLY_POOL) {
   const map = e.map || 'sf', c = e.mission ? CATALOG[map].buildMission(e.mission) : landingChallenges(map).find((x) => x.id === e.ff) || (await loadChallengeSet(map)).challenges.find((x) => x.id === e.ff);
   if (!c || !c.title || (e.ff && !e.spawn)) check(`the week's ${map} ${e.mission || e.ff} can be shown and started`, false);
 }
-check('Türkiye has no scored missions: no entry', (await loadMenuMissions('tr')) === null);
+check('Türkiye has scored missions: an entry', (await loadMenuMissions('tr')) !== null);
 void realTimeout;
 console.log(failed ? `\n${failed} of ${count} failed` : `\nall ${count} passed`);
 process.exit(failed ? 1 : 0);

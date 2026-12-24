@@ -85,10 +85,10 @@ export const CHALLENGES = [
   },
   {
     id: 'eng', kind: 'emergency', group: 'emergency', mission: 'eng-takeoff', aircraft: ['a320neo', 'b737'], title: 'Motor arızası',
-    hint: 'Bir motor şimdi duracak: dümenle düz uç, hızı koru, en yakın piste güvenli in.',
+    hint: 'Bir motor şimdi duracak: düz uç, hızı koru, en yakın piste güvenli in.',
     need: { agl: 400 * FT }, failure: { kind: 'engine', opts: { index: 'random' } },
     objective: { type: 'land', any: true, minStars: 1 }, limit: 900, score: { base: 1000, landing: 12 }, stars: 'landing',
-    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Dümenle düz uç, en yakın piste in.`,
+    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Düz uç, en yakın piste in.`,
   },
   {
     id: 'flameout', kind: 'emergency', group: 'emergency', mission: 'flameout', aircraft: ['f16'], title: 'Alev sönmesi',
