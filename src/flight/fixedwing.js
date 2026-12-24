@@ -1102,14 +1102,18 @@ export class FixedWingModel {
    * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
    * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
    * Only for those whose spec says so (gear.tipsOver): the NF-5 and the F-4 stand wide and low and keep the whole pedal. An airliner does not go over in the
-   * same way, it rolls an engine onto the runway: with the throttle pulled its spoilers put the weight on the wheels and one second of E is enough.
+   * same way, it rolls an engine onto the runway: with the throttle pulled its spoilers put the weight on the wheels and one second of E is enough. Landed with
+   * the thrust still on (the spoilers armed, not up) its wings carry it and it needs the whole pedal against a cross wind (the air's sideslip tells);
+   * and one that touches down drifting with the wind gets more pedal to either side: held back, it stays longer across its way and leans on the outer wheels.
    */
   _pedalShare(pedal, V) {
     if (!this.spec.gear.tipsOver || (this.assist && this.assist.on) || (this.apOut.active && this.apOut.pedal != null)) return 1;
-    const kt = V / KT, tip = this._tipG * clamp(this._onWheels, 0.3, 1), side = Math.sign(pedal), psi = this.ad.psi, v = this.velocity;
-    const slip = Math.max(0, (v.x * Math.cos(psi) + v.z * Math.sin(psi)) * side), g = Math.max(0, V * this.ad.r * side - 2 * slip) / G0;   // slip: m/s it goes to the pedal's side of its nose
+    const kt = V / KT, tip = this._tipG * clamp(this._onWheels, 0.2, 1), side = Math.sign(pedal), psi = this.ad.psi, v = this.velocity;
+    const over = (v.x * Math.cos(psi) + v.z * Math.sin(psi)) * side, slip = this.spec.category === 'airliner' ? Math.abs(over) : Math.max(0, over);   // over: m/s it goes to the pedal's side of its nose
+    const g = Math.max(0, V * this.ad.r * side - 2 * slip) / G0;
     const top = tip * (0.6 - 0.15 * smoothstep(25, 60, kt));
-    return 1 + (clamp((top - g) / (0.21 * tip), 0, 1) - 1) * smoothstep(15, 25, kt);
+    const free = this.sys.gsArmed && !this.sys.groundSpoilers ? smoothstep(1.5, 4, Math.abs(this.ad.beta) / DEG) : 0;      // landed with the thrust still on, in a cross wind
+    return 1 + (clamp((top - g) / (0.21 * tip), 0, 1) - 1) * smoothstep(15, 25, kt) * (1 - free);
   }
 
   // ------------------------------------------------------------------------------------------ ground contact

@@ -1327,10 +1327,12 @@ impl FixedWing {
     /// Share of the player's pedal that the nose wheel and the rudder follow on the ground, see _pedalShare in fixedwing.js.
     pub(crate) fn pedal_share(&self, pedal: f64, v: f64) -> f64 {
         if !self.s.g_tips_over || self.assist.as_ref().is_some_and(|a| a.on) || (self.ap_out.active && self.ap_out.pedal.is_some()) { return 1.0; }
-        let kt = v / KT; let tip = self.tip_g * clamp(self.on_wheels, 0.3, 1.0); let side = m::sign(pedal); let psi = self.ad.psi; let vel = &self.velocity;
-        let slip = m::max2(0.0, (vel.x * m::cos(psi) + vel.z * m::sin(psi)) * side); let g = m::max2(0.0, v * self.ad.r * side - 2.0 * slip) / G0;
+        let kt = v / KT; let tip = self.tip_g * clamp(self.on_wheels, 0.2, 1.0); let side = m::sign(pedal); let psi = self.ad.psi; let vel = &self.velocity;
+        let over = (vel.x * m::cos(psi) + vel.z * m::sin(psi)) * side; let slip = if self.s.airliner { m::abs(over) } else { m::max2(0.0, over) };
+        let g = m::max2(0.0, v * self.ad.r * side - 2.0 * slip) / G0;
         let top = tip * (0.6 - 0.15 * smoothstep(25.0, 60.0, kt));
-        1.0 + (clamp((top - g) / (0.21 * tip), 0.0, 1.0) - 1.0) * smoothstep(15.0, 25.0, kt)
+        let free = if self.sys.gs_armed && !self.sys.ground_spoilers { smoothstep(1.5, 4.0, m::abs(self.ad.beta) / DEG) } else { 0.0 };
+        1.0 + (clamp((top - g) / (0.21 * tip), 0.0, 1.0) - 1.0) * smoothstep(15.0, 25.0, kt) * (1.0 - free)
     }
 
     pub(crate) fn ground(&mut self, h: f64, inp: &Input, w: W) -> bool {
