@@ -20,7 +20,7 @@ import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight,
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { landingTarget } from './wanted.js';
 import { createEdgeWatch } from './edge.js';
-import { LANDING_BANDS } from './landing-score.js';
+import { touchdownBox } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
 import { createMissionUI } from '../ui/missions-hud.js';
 import { loadSystems, objectiveTypes } from './systems/index.js';
@@ -163,12 +163,8 @@ export function createMissionRuntime(plan, ctx) {
       markers.setBeacon({ x: d.x, y, z: d.z, h: 250, w: 2.5 });
     } else if (d.type === 'land' && o.targetEnd) {
       const e = o.targetEnd;
-      const B = LANDING_BANDS[cat === 'fighter' ? 'fighter' : 'airliner'];
-      // (logarithmic depth ignores polygon offset: the box floats a little above the drawn runway surface)
-      const mid = (B.tdzIdeal[0] + B.tdzIdeal[1]) / 2;
-      const y = Math.max(e.elevation, groundAt(e.x + e.dx * mid, e.z + e.dz * mid)) + 0.3;
-      if (cat !== 'helicopter') markers.setRunwayBox({ x: e.x, z: e.z, y, course: e.course, from: B.tdzIdeal[0], to: B.tdzIdeal[1], width: e.width * 0.92 });
-      else markers.setBeacon({ x: e.aimX, y, z: e.aimZ, h: 300, w: 3 });
+      if (cat !== 'helicopter') markers.setRunwayBox(touchdownBox(e, cat, groundAt));
+      else markers.setBeacon({ x: e.aimX, y: Math.max(e.elevation, groundAt(e.aimX, e.aimZ)) + 0.3, z: e.aimZ, h: 300, w: 3 });
     }
   }
 
