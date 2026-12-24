@@ -125,7 +125,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-pilot-kurtarma', title: 'Atlayan pilotu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
-    brief: 'Eğitim uçuşunda bir pilot uçağından atladı; paraşütü açıldı, telsizle konuşuyor. Bozkırda turuncu duman yaktı. Yanına in, koşup binecek. Sonra Konya\'ya dön.',
+    brief: 'Eğitim uçuşunda bir pilot uçağından atladı; paraşütü açıldı, telsizle konuşuyor. Bozkırda turuncu duman yaktı. Yanına in ve yerde kal: iki kurtarıcı onu sedyeyle getirecek. Sonra Konya\'ya dön.',
     goal: 'Pilotu bul, al, Konya\'ya götür.',
     params: { brg: 60, off: 350, windKt: 9, windFromDeg: 340 },
     build: (p) => {
@@ -137,11 +137,11 @@ export const MISSIONS = [
         rescue: { base: 7000, help: true, scene: { kind: 'plain', ...man, y: 1003.2 } },
         objectives: [
           { type: 'find', ...datum, y: 1003.2, r: 1000, man, spot: 800, label: 'Turuncu dumanı bul', found: 'Buldun! Pilotun yanına in' },
-          { type: 'board', ...pad, y: 1003.2, r: 40, dist: 26, speed: 3.2, load: 3, engage: 50, aim: 9, comeText: 'Pilot koşuyor', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
+          { type: 'board', ...pad, y: 1003.2, r: 40, man, dist: 26, fetch: { speed: 2, work: 5 }, speed: 1.5, load: 4, engage: 50, aim: 9, comeText: 'Sedye geliyor', label: 'Pilotun yanına in', inMsg: 'Pilot içeride! Konya\'ya dön' },
           { type: 'deliver', ...APRON.konya, r: 35, label: 'Konya apronuna in' },
         ],
         limit: 600,
-        score: { base: 1000, par: 360, perSec: 3, landing: 4 },
+        score: { base: 1000, par: 390, perSec: 3, landing: 4 },
         stars: [1000, 2300, 2680],
       };
     },

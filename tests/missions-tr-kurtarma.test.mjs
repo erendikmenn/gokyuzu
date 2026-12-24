@@ -59,6 +59,22 @@ if (!only) {
   check('the water key on the card or in a pause drops nothing', kept === 1, `${kept}`);
 }
 
+// ---- the way to the cabin door: whatever way the nose points and wherever they stand, never by the tail rotor, never through the disc or the fuselage
+if (!only) {
+  const { createWay, wayTo, along, underRotor } = await import('../src/missions/systems/rescue/way.js'), spec = (await import('../src/aircraft/uh60/spec.js')).default, T = spec.tailRotor.position, way = createWay(), p = { x: 0, z: 0, a: 0 };
+  const own = (q, hx, hz, h) => { const s = Math.sin(h * Math.PI / 180), c = Math.cos(h * Math.PI / 180), x = q.x - hx, z = q.z - hz; return { right: x * c + z * s, back: -(x * s - z * c) }; };
+  let tail = 1e9, disc = 1e9, jump = 0, long = 0, most = 0, door = 0, n = 0;
+  for (let h = 0; h < 360; h += 10) for (let a = 0; a < 360; a += 10) for (const d of [13, 16, 20, 28, 41, 55]) {
+    const hx = 900000, hz = -300000, x = hx + d * Math.sin(a * Math.PI / 180), z = hz - d * Math.cos(a * Math.PI / 180); if (underRotor(x, z, hx, hz, h)) continue;      // (he is told to land elsewhere)
+    wayTo(way, x, z, hx, hz, h); n++; long = Math.max(long, way.len); most = Math.max(most, way.n); let was = null;
+    for (let k = 0; k <= way.len + 0.1; k += 0.25) {
+      along(way, k, p); const q = own(p, hx, hz, h); tail = Math.min(tail, Math.hypot(q.right - T[0], q.back - T[2])); if (k < way.len - 10) disc = Math.min(disc, Math.hypot(q.right, q.back)); if (was) jump = Math.max(jump, Math.hypot(p.x - was.x, p.z - was.z)); was = { x: p.x, z: p.z };
+    }
+    along(way, way.len, p); const e = own(p, hx, hz, h); door = Math.max(door, Math.hypot(Math.abs(e.right) - 1.75, e.back + 0.1));
+  }
+  check('nobody walks by the tail rotor or through the helicopter', n > 5000 && tail >= 8 && disc > 9.5 && jump < 0.3 && door < 0.01 && long < 100 && most <= 14, `${n} ways: ${tail.toFixed(1)} m from the tail rotor, ${disc.toFixed(1)} m from the middle before the door, the longest ${long.toFixed(0)} m in ${most} points`);
+}
+
 // ---- the places
 if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
   const m = buildMission(id, k ? day(k) : null), faults = [];
@@ -100,7 +116,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
 /** The view of a flight in progress (people and their things), driven beside it. → watch(f, rt, t) and what it saw */
 async function pictures() {
   const { createPeopleView } = await import('../src/missions/systems/rescue/people-view.js'), { materials } = await import('../src/missions/systems/rescue/props.js');
-  const seen = { work: 9e9, sling: 9e9, load: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
+  const seen = { work: 9e9, sling: 9e9, load: 9e9, tail: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
   scene.add(rig);
   let v = null, prev = 0; const cam = { position: new THREE.Vector3() };
   const watch = (f, rt, t) => {
@@ -114,7 +130,8 @@ async function pictures() {
     const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
     if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) seen.work = Math.min(seen.work, Math.hypot(a.x - cur.def.x, a.z - cur.def.z));
     if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'rescue_climber', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
-    if (cur && cur.come && cur.come.state === 'load' && at(rt.mission.rescue.scene.kind === 'plain' ? 'rescue_pilot' : 'stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
+    if (cur && cur.come && cur.come.state === 'load' && at('stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
+    if (s.agl < 8) { b.set(0.36, 0, 9.71).applyQuaternion(q).add(p); for (const n of ['stretcher', 'stretcher_empty', 'rescue_bearer']) if (at(n, a)) seen.tail = Math.min(seen.tail, Math.hypot(a.x - b.x, a.z - b.z)); }
   };
   return { watch, seen };
 }
@@ -150,7 +167,7 @@ function ears() {
 }
 const NOISE = {
   'tr-orman-yangini': ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'tank-drop', 'job-done'], 'tr-ege-arama': ['sea', 'whistle', 'smoke-hiss', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'],
-  'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-pilot-kurtarma': ['smoke-hiss', 'chute-flap', 'run-steps', 'door-in', 'job-done'],
+  'tr-erciyes-dagci': ['mountain-wind', 'whistle', 'hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], 'tr-kar-koyu': ['snow-steps', 'stretcher-in', 'door-in', 'job-done'], 'tr-pilot-kurtarma': ['smoke-hiss', 'chute-flap', 'run-steps', 'stretcher-in', 'door-in', 'job-done'],
 };
 
 // ---- the weight: a crash with the water gone or somebody aboard, then "Tekrar dene"
@@ -178,7 +195,7 @@ for (const id of IDS) {
   check(`${id}: the same pilot without the assisted flight`, bare.result.ok && bare.result.stars >= 2, brief(bare));
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
-    check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin`);
+    check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3 && S.tail > 8), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin, never nearer than ${S.tail.toFixed(1)} m to the tail rotor`);
     check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
   }
   const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');

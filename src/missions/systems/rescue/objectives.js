@@ -6,6 +6,7 @@ import { Objective, hoverCheck, createObjective } from '../../objectives.js';
 import { band, clamp, DEG } from '../../util.js';
 import { createWinch, createBoarding, HOIST, WALK } from './winch.js';
 import { TANK } from './water.js';
+import { underRotor } from './way.js';
 
 export const CONTROLLED = 0.45;   // the fire counts as under control when this share of it (or less) still burns
 const litres = (v) => String(Math.round(v / 50) * 50).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -114,16 +115,17 @@ class Hoist extends Objective {
   onLanding() { if (this.winch.state === 'idle') this.say('Buraya inme: üstünde asılı dur, vinçle alacağız'); }
 }
 
-/** def: { x, y, z, r, dist, speed, load, inMsg } : land near them; they come aboard */
+/** def: { x, y, z, r, dist, speed, load, inMsg, fetch?, man?: { x, z } } : land near them; they come aboard. With `fetch` two of the crew go for
+ *  the one who lies at `man` (winch.js): not from a landing with the rotor over him. */
 class Board extends Objective {
   constructor(def, env) {
     super({ open: true, ...def, type: 'pad' }, env);
     this.target = { x: def.x, y: def.y + 2, z: def.z };
     this.hold = def.engage ? { x: def.x, y: def.y, z: def.z, h: def.aim ?? 9, engage: def.engage, far: def.far, side: true, slack: def.r * 0.4 } : null;   // (the height is the pilot's: he is landing)
-    this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4 });
+    this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4, fetch: def.fetch });
     this.zero();
   }
-  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = false; this.stay = false; }
+  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = ''; this.stay = false; this.close = false; }
   start() {
     super.start(); this.zero(); this.progress = '';
     if (this.env.groundAt) this.def.y = this.env.groundAt(this.def.x, this.def.z);   // (on a plain the daily place lies a metre or two higher or lower)
@@ -133,18 +135,20 @@ class Board extends Objective {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) { this.near = false; this.say(`${Math.round(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
     if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
+    this.close = false;
     if (!this.card || card.points < this.card.points) this.card = card;     // (a hop costs what the worst touchdown cost)
     this.near = true; this.off = dist;
   }
   update(s) {
-    const b = this.come, R = this.env.sys && this.env.sys.rescue;
+    const b = this.come, R = this.env.sys && this.env.sys.rescue, man = this.def.man;
     if (R) R.current = this;
+    if (man && this.near && s.onGround && b.state === 'wait' && underRotor(man.x, man.z, s.x, s.z, s.hdg)) { this.near = false; this.close = true; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
     const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
-    this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0);   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
-    const word = b.state === 'wait' ? '' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
+    this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && !this.close;   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
+    const word = b.state === 'wait' ? '' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? 'Biniyor' : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
-    if (b.state === 'come' && !this.told) { this.told = true; this.say(`${this.def.comeText || 'Geliyorlar'}: yerde kal`); }
+    if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say(`${b.state === 'go' ? 'Kurtarıcılar sedyeyle gidiyor' : this.def.comeText || 'Geliyorlar'}: yerde kal`); }
     if (b.state === 'in') {
       const sc = this.env.score || {}, c = this.card, pl = Math.round((sc.landing ?? 3) * c.points), pa = Math.round(200 * band(this.off, 4, this.def.r));
       if (R) R.take(this.def.people ?? 1);
