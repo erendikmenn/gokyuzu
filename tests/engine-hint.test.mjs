@@ -44,6 +44,7 @@ for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5']) for (const ind
   for (; f.groundSpeed > 0.5 && t < 60 * 60; t++) { if (pedal && t % 12 === 0) { const want = pedal[2] * wrap(f.heading) > 0.5; if (want !== down) { key(want ? 'keydown' : 'keyup', pedal[1]); down = want; } } step(); side = Math.max(side, Math.abs(f.position.x)); }
   assert.ok(f.groundSpeed <= 0.5 && !f.crashed && side < 22 && -f.position.z < 2000, `${what}: ${side.toFixed(0)} m off the centre line, ${(-f.position.z).toFixed(0)} m along, ${(f.groundSpeed / KT).toFixed(0)} kt`);
   assert.ok(!rule.cond(ctx()), `${what}: still says something to a stopped aircraft`);
-  assert.match(rule.text(k, { ...ctx(), kt: vr }), cat === 'fighter' ? /tutuyor/ : /V2/, `${what}: at Vr it goes on`); assert.match(rule.text(k, { ...ctx(), kt: vr - 1 }), /vazgeç/, `${what}: just below Vr it stops`); count++;
+  assert.match(rule.text(k, { ...ctx(), kt: vr }), cat === 'fighter' ? /tutuyor/ : /V2/, `${what}: at Vr it goes on`); const last = cat === 'airliner' && how === 'by hand' ? vr - 10 : vr;   // (read as the nose comes up, "stop" drops an airliner back on the runway)
+  assert.match(rule.text(k, { ...ctx(), kt: last - 1 }), /vazgeç/, `${what}: just below ${last.toFixed(0)} kt it stops`); assert.doesNotMatch(rule.text(k, { ...ctx(), kt: last + 0.5 }), /vazgeç/, `${what}: at ${last.toFixed(0)} kt it goes on`); count++;
 }
 console.log(`PASS one engine out: the hint names the pedal of the live engine by hand, none with help; who does as it says stays within 15° in the air and stops on the runway below Vr (${count} flights)`);
