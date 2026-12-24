@@ -160,14 +160,14 @@ const PUFF_FS = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
-  uniform sampler2D tPuff;
+  uniform sampler2D tPuff; uniform float uDeep;
   varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA, vGlow; varying float vThin;
   void main() {
     vec4 t = texture2D(tPuff, vUv);
     float a = clamp((t.a - vThin) * 1.35, 0.0, 1.0) * vA.x;
     if (a < 0.006) discard;
     #include <logdepthbuf_fragment>
-    vec3 N = t.rgb * 2.0 - 1.0; float lit = clamp(dot(N, vL.xyz) * 0.62 + 0.52, 0.12, 1.0);
+    vec3 N = t.rgb * 2.0 - 1.0; float lit = clamp(dot(N, vL.xyz) * 0.62 + 0.52, 0.12, 1.0); lit *= mix(1.0, lit, uDeep);
     gl_FragColor = vec4(vSun * (0.30 * lit * lit + 0.02 + vL.w * (1.0 - t.a) * 0.5) + vAmb * (0.86 + dot(N.xy, vA.yz)), a);
     float under = clamp(0.30 - 2.3 * dot(N.xy, vA.yz), 0.0, 1.0); gl_FragColor.rgb += vGlow * (under * under);   // (only what faces down sees the fire)
     #include <tonemapping_fragment>
@@ -179,12 +179,12 @@ const OCT = []; for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4;
 
 /**
  * A column of smoke. o: { n, life (s), rise (m), quick (1: fast at first, as over a fire; 0: evenly, a small source whose puffs must touch), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (m over the source where a third of it is left),
- * dense, wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
+ * dense, deep 0..1 (how dark the folds are that the sun does not reach), wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
  * birth(i, out): out.set(x, y, z, strength 0..1) from the mesh, whenever a puff is born again
  */
 export function createPuffs(o, birth) {
   const n = o.n, U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...lightUniforms(), uTime: { value: 0 }, uLife: { value: o.life }, uRise: { value: o.rise }, uQuick: { value: o.quick ?? 1 }, uS0: { value: o.s0 }, uS1: { value: o.s1 }, uNear: { value: o.near ?? 9 }, uLean: { value: o.lean ?? 0.3 },
-    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() }, uWash: { value: new THREE.Vector4() } };
+    uWind: { value: new THREE.Vector3(o.wind ? o.wind.x : 0, 0, o.wind ? o.wind.z : 0) }, uC0: { value: new THREE.Vector3(...o.from) }, uC1: { value: new THREE.Vector3(...o.to) }, uGlow: { value: new THREE.Vector3(...(o.glow || [0, 0, 0])) }, uDense: { value: o.dense ?? 0.6 }, uDeep: { value: o.deep ?? 0 }, uCool: { value: o.cool ?? 26 }, tPuff: { value: puffs4() }, uWash: { value: new THREE.Vector4() } };
   const { g, m, mesh } = quads(n, 'rescue-puffs', U, PUFF_VS, PUFF_FS, { fog: true, order: 6 });
   g.setAttribute('position', new THREE.Float32BufferAttribute(OCT, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
   const seed = inst(g, 'aSeed', 4, n), born = inst(g, 'aBorn', 4, n), cycle = new Int32Array(n), v = new THREE.Vector4(), r = rng(o.seed || 3), START = 40;

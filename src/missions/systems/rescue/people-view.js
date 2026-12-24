@@ -39,7 +39,7 @@ export function createPeopleView(o, mats) {
   // ---- the one they came for, and his things
   const SIDE = S.side ?? 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, straps = null, folk = [], medics = [], crowd = null, chimneys = null;
-  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 11, rise: 22, quick: light ? 0 : 0.3, s0: 1.0, s1: light ? 7 : 6, near: 4, lean: 0.55, dense: 0.8, seed: 13, wind, from: [0.95, 0.17, 0.012], to: [0.90, 0.23, 0.045] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
+  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 11, rise: 22, quick: light ? 0 : 0.3, s0: 1.0, s1: light ? 7 : 6, near: 4, lean: 0.55, dense: 0.8, seed: 13, wind, deep: 0.75, from: [0.80, 0.115, 0.008], to: [0.72, 0.14, 0.022] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
     raft = put(mesh(P.raftGeometry()), 0, 0, 0, DOORWAY);
