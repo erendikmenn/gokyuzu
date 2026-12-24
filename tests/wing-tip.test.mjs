@@ -5,8 +5,8 @@
 // stick to the side is the pedal (src/ui/touch.js), it goes the same way. The WASM core, when it is built, rolls the same to the last bit.
 // Those whose spec says gear.tipsOver have it; the airliners too: with the throttle pulled after the touchdown a pedal held for a second or two rolled an
 // engine onto the runway; the NF-5 as well: with B held it went over on every second press. The F-4 rolls as with no such rule, to the last bit. An airliner
-// that has landed with its thrust still on keeps the whole pedal in a cross wind (its spoilers are down, it needs it), and one that touches down drifting with the
-// wind is given more. All of this is flown on the wheels of the game (tests/game-wheels.mjs), and lands with the throttle pulled and with it left.
+// that has landed with its thrust still on keeps the whole pedal in a cross wind (its spoilers are down, it needs it), and one that touches down drifting
+// with the wind is given more. It lands with the throttle pulled and with it left, on the game's wheels (spec.contacts, tests/glb-contacts.test.mjs).
 //   node tests/wing-tip.test.mjs [ids]
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,12 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createWasmFixedWing } from '../src/flight/wasm-model.js';
 import { loadFdmWasm } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
-import { gameWheels } from './game-wheels.mjs';
 
 const IDS = (process.argv[2] || 'f16,kaan,f22,f35,nf5,f4,a320neo,b737').split(','), DEG = Math.PI / 180, KT = 0.514444, DT = 1 / 60;
 const wasm = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
 const core = existsSync(wasm) ? await loadFdmWasm(readFileSync(wasm)) : null;
-const MODELS = [['js', (spec) => createFixedWingModel(spec, { contacts: gameWheels(spec) })], ...(core ? [['wasm', (spec) => createWasmFixedWing(core, spec, { contacts: gameWheels(spec) })]] : [])];
+const MODELS = [['js', (spec) => createFixedWingModel(spec)], ...(core ? [['wasm', (spec) => createWasmFixedWing(core, spec)]] : [])];
 const WORLD = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => true, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const nose = (f) => ((f.heading + 540) % 360) - 180, hands = () => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 });
 /** The key on its way to its stop and back, as src/flight/input.js moves the pedal. */

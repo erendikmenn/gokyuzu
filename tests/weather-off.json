@@ -1,19 +1,19 @@
 {
  "arm64": {
   "a320neo": {
-   "spec": "ae1db21fa6b573b0",
-   "calm": "9bd1398133ab76b0b2f1fb184705c6ae",
-   "wind": "a41cb63b59490972bce8d5418f839432"
+   "spec": "a9d17df479365fe6",
+   "calm": "363e73e01755bb874e10ba2faac90c75",
+   "wind": "0ec05f03abd126836b655998c0bae216"
   },
   "b737": {
-   "spec": "ac4972bb71cf0bc0",
-   "calm": "7bc1fea0942056b656d113a718ee6d82",
-   "wind": "bd1d53bbc617cdf0cab5e52364367f8b"
+   "spec": "ca91b8af9c8ae69b",
+   "calm": "27dd6a61061c37f1462d586d1da566d6",
+   "wind": "fa69364ac2c5a816aee02644cc86f039"
   },
   "f16": {
-   "spec": "d6ded57ab5b7da54",
-   "calm": "12b628a3920e00157b9314d56f1c5dad",
-   "wind": "25b58bea9364fe03f7718db49bb1c52b"
+   "spec": "c5452fa52865a0ae",
+   "calm": "85d85170e57ce6e0870ec1a9457134cf",
+   "wind": "b6e153d142db4289e2024d85090c6efd"
   },
   "f22": {
    "spec": "10c93b23fcd353fa",
