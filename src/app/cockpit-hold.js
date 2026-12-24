@@ -38,6 +38,7 @@ export function holdCockpit(rig, cockpit, attach) {
  */
 export function attachWhenReady(rig, cockpit, { attach, setUp, settle, compile, warm, view, current, shown = () => {}, limit = LIMIT_MS, wait }) {
   const show = holdCockpit(rig, cockpit, attach);
+  rig.setView(view());   // (it was told the pilot's view: from outside the next picture may come before the step that tells it again)
   let bound;
   try { bound = setUp(); } catch (e) { show(view()); throw e; }
   const ready = Promise.resolve(bound).then(settle).then(() => (current() ? compile() : null)).then(() => (current() ? warm() : null));

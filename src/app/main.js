@@ -846,11 +846,12 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
     rigShadowProxies(rig, true);
     return bindDisplays(def, rig, def.category === 'airliner');
   };
-  // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once, ?hold=8: after eight seconds at the latest instead of four)
-  if (late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
+  // in flight: shown when its programs and pictures are on the card. With nobody looking (a page that starts with the simple aircraft fetches the cockpit
+  // during the first minute) only what it costs the page is spread out, its pictures wait for a quiet moment as ever (cockpit-hold.js; ?hold=0: at once, ?hold=8: after eight seconds at the latest instead of four)
+  if (late && state.readyAt && (inSteps || cameraRig.view === 'cockpit') && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
     // What makes it ready is 10 to 90 ms of the page's own time, and nobody sees it before the last piece: a few ms a frame. The driver links while the
     // shadow copies are laid down and the displays are painted.
-    const wanted = () => state.rig === rig, airliner = def.category === 'airliner';
+    const wanted = () => state.rig === rig, looking = () => cameraRig.view === 'cockpit', airliner = def.category === 'airliner';
     let paint = null, held = true;
     const begin = async () => {
       state.cockpitGen = (state.cockpitGen || 0) + 1;
@@ -863,10 +864,11 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
       try { if (wanted()) await cockpitShadows(rig, wanted); } finally { await paint?.(wanted); }   // (whatever happens there, no display stays blank)
       await linked.done;
     };
-    attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
+    attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)),
+      warm: () => (looking() ? Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)) : null),
       view: () => cameraRig.view, current: () => state.rig === rig, shown: () => {
         state.cockpitGen++; held = false; runDisplays();   // (after the four seconds it shows as it is: what is not painted yet is painted now)
-        if (cameraRig.view === 'cockpit') displaysStale = true;
+        if (looking()) displaysStale = true; else drawAhead(rig, cockpitScene, true);
       }, limit: params.get('hold') > 0 ? Math.min(params.get('hold'), 20) * 1000 : undefined, wait: sleep });
     return;
   }

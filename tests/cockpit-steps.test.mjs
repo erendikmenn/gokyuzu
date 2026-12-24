@@ -13,20 +13,20 @@ const cut = (from, to) => { const a = main.indexOf(from), b = main.indexOf(to, a
 const code = [cut('function attachCockpit(', '\n}\n'), cut('const programKinds = ', '\n}\n'), cut('async function cockpitShadows(', '\n}\n'), cut('const runDisplays = ', '\n'), cut('function bindDisplays(', '\n}\n'), cut('const paintDisplays = ', '\n};\n')].join('\n');
 
 /** One flight: the key was pressed, the cockpit's file is here. `at` is asked in every frame and may do anything. Times in ms, 16 a frame. */
-async function flight({ avionicsAt = 0, programsAt = 0, bind = 0, steps = true, frames = 60, at = () => {}, shadowLink = 30, link = 20, shadows = true, kindsOf = 7, before = () => {} } = {}) {
+async function flight({ avionicsAt = 0, programsAt = 0, bind = 0, steps = true, frames = 60, at = () => {}, shadowLink = 30, link = 20, shadows = true, kindsOf = 7, before = () => {}, view: from = 'cockpit' } = {}) {
   let clock = 1000, n = 0, turn = []; const sleeps = [], log = [], seen = [], note = (what) => log.push(`${n} ${what}`);
   const sleep = (ms) => (ms <= 0 ? Promise.resolve() : new Promise((go) => sleeps.push([clock + ms, go]))), nextFrame = () => new Promise((go) => turn.push(go));
   const settle = async () => { for (let i = 0; i < 40; i++) await null; };
   const names = ['left', 'right', 'centre', 'clock'], def = { id: 'x', category: 'fighter', model: { displays: Object.fromEntries(names.map((k) => [k, k])) } };
   const deck = new THREE.Group(); deck.name = 'interior'; for (let i = 0; i < kindsOf; i++) deck.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: `m${i}` })));
   const screens = Object.fromEntries(names.map((k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ name: k })); m.name = k; deck.add(m); return [k, m]; }));
-  const makeRig = (name) => { const object = new THREE.Group(), lite = new THREE.Group(); let view = 'cockpit', inside = null; object.add(lite);
+  const makeRig = (name) => { const object = new THREE.Group(), lite = new THREE.Group(); let view = from, inside = null; object.add(lite);
     const apply = () => { lite.visible = !(view === 'cockpit' && inside); if (inside) inside.visible = view === 'cockpit'; };
     return { name, object, lite, screens: {}, eye: {}, attachCockpit(c) { object.add(c); inside = c; this.screens = screens; apply(); }, setView(v) { view = v; apply(); } }; };
-  const rig = makeRig('simple'), full = makeRig('full'), state = { rig, def, readyAt: 1, displays: [], view: {}, world: { warm: async (o, soon) => { note(`warm ${soon}`); } }, halted: false, night: false }, cameraRig = { view: 'cockpit' };
+  const rig = makeRig('simple'), full = makeRig('full'), state = { rig, def, readyAt: 1, displays: [], view: {}, world: { warm: async (o, soon) => { note(`warm ${soon}`); } }, halted: false, night: false }, cameraRig = { view: from };
   const linked = new Set(), painted = [];
   const env = {
-    state, cameraRig, attachWhenReady, inSlices, sleep, nextFrame, inSteps: steps, params: new URLSearchParams(), backend: {}, NIGHTFX: {}, quality: {}, mobileShadows: false, RIG_CASTERS: true, DISPLAYS_BY_CPU: false, drawAhead() {}, camera: {}, scene: {}, displaysStale: false,
+    state, cameraRig, attachWhenReady, inSlices, sleep, nextFrame, inSteps: steps, params: new URLSearchParams(), backend: {}, NIGHTFX: {}, quality: {}, mobileShadows: false, RIG_CASTERS: true, DISPLAYS_BY_CPU: false, drawAhead: (r, o, inside) => note(`ahead ${r === rig && o === deck && inside}`), camera: {}, scene: {}, displaysStale: false,
     performance: { now: () => clock }, renderer: { extensions: { has: () => true }, shadowMap: { enabled: shadows }, initTexture: (t) => note(`send ${t}`) }, detectDevice: () => ({}), prepareDaylightDeck() {}, isNetworkError: () => false,
     setupShadows: (o) => note(`flags ${o === deck}`), rigShadowProxies: (r, only) => note(`shadows at once ${r.name} ${only}`), afterFrames: (k, go) => { (async () => { for (let i = 0; i < k; i++) await nextFrame(); go(); })(); },
     compileInScene: async () => { note('programs at once'); }, compileAll: async (r, o) => { o.traverse((x) => { linked.add(x.material.name); }); clock += 3; note('programs'); await sleep(link); },
@@ -77,6 +77,16 @@ for (const avionicsAt of [0, 200]) for (let f = 1; f < 24; f++) {
   assert.ok(r.off === 0 && r.state.displays.length === 4 && r.seen.at(-1).shown && r.seen.at(-1).blank === 0, `taken over in frame ${f}, displays' code after ${avionicsAt} ms: ${r.off} of ${r.state.displays.length} off, seen ${r.seen.at(-1).shown}`);
   assert.ok(!has(r, 'placed on full'), 'the copies made for the simple aircraft are dropped');
   const last = r.log.findLastIndex((l) => l.endsWith(' programs')); assert.ok(last < 0 || +r.log[last].split(' ')[0] <= f, 'and no more of its programs are asked for');
+}
+{   // nobody looks: a page that began with the simple aircraft fetches the cockpit in flight, and all of that was one frame. Nothing of it is seen from outside, and its pictures wait
+  const look = (f) => (n, { cameraRig, state }) => { if (n === f) { cameraRig.view = 'cockpit'; state.rig.setView('cockpit'); } };
+  const r = await flight({ view: 'exterior' });
+  assert.ok(has(r, 'copies true') && has(r, 'placed on simple') && has(r, 'ahead true') && !r.log.some((l) => /at once|warn|warm|first/.test(l)) && r.first === 0 && r.off === 0 && r.painted.length === 4 && r.linked.size === 11, r.log.join('\n'));
+  assert.ok(new Set(r.painted.map((p) => p.split(' ')[0])).size > 1 && r.rig.lite.visible, 'the displays over several frames, the aircraft as it is');
+  const later = await flight({ view: 'exterior', at: look(40) }); assert.ok(later.first === 40 && later.blank === 0 && later.off === 0 && later.painted.every((p) => +p.split(' ')[0] < 40), `the first look finds it as it is, painted: ${later.first}`);
+  for (let f = 1; f < 30; f++) { const now = await flight({ view: 'exterior', at: look(f) }); assert.ok(now.first >= f && now.first < f + 30 && now.blank === 0 && now.off === 0 && (now.first === f || has(now, 'warm now') && has(now, 'first true')) && has(now, 'ahead true') !== has(now, 'warm now'), `looked at in frame ${f}: there in ${now.first}`); }
+  const off = await flight({ view: 'exterior', steps: false }); assert.ok(has(off, 'shadows at once simple true') && has(off, 'ahead true') && !has(off, 'copies true'), 'the switch: as before');
+  for (let f = 1; f < 24; f++) { const s = await flight({ view: 'exterior', at: (n, { swap }) => { if (n === f) swap(); } }); assert.ok(s.off === 0 && s.first === 0 && !has(s, 'placed on full') && s.state.displays.length === 4, `the full aircraft in frame ${f}`); }
 }
 // what does not come: after four seconds it is shown as it is, and what is not painted yet is painted in that frame
 for (const [what, o] of Object.entries({ 'displays\' code after 5 s': { avionicsAt: 5000 }, 'program list after 6 s': { programsAt: 6000 }, 'program list lost': { programsAt: Infinity }, 'shadow programs never': { shadowLink: 1e9 } })) {

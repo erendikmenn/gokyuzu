@@ -109,16 +109,16 @@ console.warn = warn;
   let left = 2; const next = await run({ current: () => left-- > 1 }); await next.done;   // (while its programs were linked)
   assert.ok(!next.r.seen() && next.log.includes('compile') && !next.log.includes('warm'), next.log.join());
 }
-{   // the game: held where somebody looks and the browser can link beside the page, and only when it is fetched in flight (a change of detail hands
+{   // the game: held where the browser can link beside the page, and only when it is fetched in flight (a change of detail hands
     // over one that is in use); the displays are waited for
   const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
   assert.match(main, /attachCockpit\(def, rig, g\.scene, true\)/);
   assert.match(main, /attachCockpit\(def, rig, ck\.scene\);/);
   const part = main.slice(main.indexOf('function attachCockpit('), main.indexOf('/** Local transforms, visibility'));
-  assert.match(part, /if \(late && state\.readyAt && cameraRig\.view === 'cockpit' && !backend\.isNode && renderer\.extensions\.has\('KHR_parallel_shader_compile'\)/);
+  assert.match(part, /if \(late && state\.readyAt && \(inSteps \|\| cameraRig\.view === 'cockpit'\) && !backend\.isNode && renderer\.extensions\.has\('KHR_parallel_shader_compile'\)/);
   assert.match(part, /return bindDisplays\(/); assert.match(main, /return avionics\(\)\.then\(module/); assert.match(part, /warm\?\.\(cockpitScene, 'now'\)/);
   assert.match(part, /settle: \(\) => new Promise\(\(r\) => afterFrames\(2, r\)\)/, 'two frames for the rig to settle');
-  assert.match(part, /view: \(\) => cameraRig\.view, current: \(\) => state\.rig === rig, shown: \(\) => \{\s*state\.cockpitGen\+\+; held = false; runDisplays\(\);[^\n]*\n\s*if \(cameraRig\.view === 'cockpit'\) displaysStale = true;\s*\}/, 'the view and the aircraft of that moment; the displays are drawn anew where they are seen');
+  assert.match(part, /view: \(\) => cameraRig\.view, current: \(\) => state\.rig === rig, shown: \(\) => \{\s*state\.cockpitGen\+\+; held = false; runDisplays\(\);[^\n]*\n\s*if \(looking\(\)\) displaysStale = true; else drawAhead\(rig, cockpitScene, true\);\s*\}/, 'the view and the aircraft of that moment; the displays are drawn anew where they are seen');
   assert.match(part, /return;\n {2}\}\n {2}attach\(\);\n {2}setUp\(\);/, 'at once in every other case');
   assert.match(fs.readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8'), /warm: \(obj, soon\) => \(queue \? queue\.warm\(obj, soon\)/);
 }
