@@ -24,7 +24,7 @@ function look(done) {
     if (name === 'uyarı') for (const x of document.querySelectorAll('[class*="gk"]')) { if (x.contains(e) || e.contains(x) || x.children.length || !(x.textContent || '').trim()) continue; const b = shown(x); if (b && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top) over.push(`${name} / ${x.className || x.tagName}: ${x.textContent.trim().slice(0, 24)}`); }
   }
   const f = y.focus, p = g.flight.position, u = f && y.enc.units.find((x) => x.craft.pos === f), box = document.querySelector('.gkb-box.on');
-  const near = f ? f.distanceTo(p) : 1e9, now = !!box?.classList.contains('in'), t = g.mission.debug().t, warn = !!document.querySelector('.gkb-warn.on');
+  const near = f ? Math.hypot(f.x - p.x, (f.y || p.y) - p.y, f.z - p.z) : 1e9, now = !!box?.classList.contains('in'), t = g.mission.debug().t, warn = !!document.querySelector('.gkb-warn.on');
   const due = { '1-basta': t > 4, '2-yakin': box && near < 1500, '3-baski': now && (me.holds > 2.5 || me.shot > 0.3), '4-arkada': warn && me.held > 1, '5-cekiliyor': box && u?.stage === 'waver' && near < 1500, '6-kurtarildi': y.saved, '7-donus': !!y.clear };
   const want = Object.keys(due).filter((k) => due[k] && !done.includes(k)), raf = window.requestAnimationFrame;
   if (want.length) { const q = []; window.requestAnimationFrame = (fn) => { q.push(fn); return 0; }; window.__go = () => { window.requestAnimationFrame = raf; for (const fn of q) raf(fn); }; }
