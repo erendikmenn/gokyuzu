@@ -219,6 +219,7 @@ for (const [map, M] of Object.entries(MAPS)) for (const [k, m0] of M.catalog.MIS
   fly(g, k % 3 / 3);
   say('flown', r.phase === 'ending' && r.result.ok);
   say('the result card comes', toResult(g));
+  say('the strip\'s last number is the last one, not the one before', (g.text('.gkq-prog') || '') === (r.objectives.at(-1).progress || ''));
   c = g.card();
   const s = r.result;
   if (c && s?.ok) {
