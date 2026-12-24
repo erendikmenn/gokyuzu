@@ -912,7 +912,7 @@ export function createNavMap({ hud, route }) {
       if (hit) continue;
       placed.push(x0, y0, x0 + w, y0 + h);
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3.2; ctx.strokeStyle = halo; ctx.strokeText(str, x0, cy);
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3.2; ctx.strokeStyle = halo; ctx.strokeText(str, x0, cy);
       ctx.fillStyle = color; ctx.fillText(str, x0, cy);
       return true;
     }
@@ -1102,7 +1102,7 @@ export function createNavMap({ hud, route }) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
     const nx = W - (headerControls ? 20 : 80);
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', nx, 22);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', nx, 22);
     ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, 22);
     ctx.beginPath(); ctx.moveTo(nx, 30); ctx.lineTo(nx - 4, 40); ctx.lineTo(nx, 37); ctx.lineTo(nx + 4, 40); ctx.closePath();
     ctx.fillStyle = '#ff9a6a'; ctx.fill();
@@ -1121,7 +1121,7 @@ export function createNavMap({ hud, route }) {
     ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
     ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const t = `${String(n).replace('.', ',')} ${name}`;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(t, x + w + 8, y);
   }
 
