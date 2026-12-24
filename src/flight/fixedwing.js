@@ -1101,9 +1101,11 @@ export class FixedWingModel {
    * the turn it makes comes near the one that rolls the aircraft onto its wing tip, sooner while the wings still carry it after the touchdown. A 0.3 s tap
    * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
    * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
+   * Not for one that stands wide and low (an airliner, the NF-5, the F-4): it takes more than a key to roll it over, and a pilot who holds it on the runway
+   * in a cross wind with the pedal alone needs all of it.
    */
   _pedalShare(pedal, V) {
-    if ((this.assist && this.assist.on) || (this.apOut.active && this.apOut.pedal != null)) return 1;
+    if (this._tipG > 1 || (this.assist && this.assist.on) || (this.apOut.active && this.apOut.pedal != null)) return 1;
     const kt = V / KT, tip = this._tipG * clamp(this._onWheels, 0.3, 1), side = Math.sign(pedal), psi = this.ad.psi, v = this.velocity;
     const slip = Math.max(0, (v.x * Math.cos(psi) + v.z * Math.sin(psi)) * side), g = Math.max(0, V * this.ad.r * side - 2 * slip) / G0;   // slip: m/s it goes to the pedal's side of its nose
     const top = tip * (0.6 - 0.15 * smoothstep(25, 60, kt));

@@ -1325,7 +1325,7 @@ impl FixedWing {
     // -------------------------------------------------------------------------------------------- ground contact
     /// Share of the player's pedal that the nose wheel and the rudder follow on the ground, see _pedalShare in fixedwing.js.
     pub(crate) fn pedal_share(&self, pedal: f64, v: f64) -> f64 {
-        if self.assist.as_ref().is_some_and(|a| a.on) || (self.ap_out.active && self.ap_out.pedal.is_some()) { return 1.0; }
+        if self.tip_g > 1.0 || self.assist.as_ref().is_some_and(|a| a.on) || (self.ap_out.active && self.ap_out.pedal.is_some()) { return 1.0; }
         let kt = v / KT; let tip = self.tip_g * clamp(self.on_wheels, 0.3, 1.0); let side = m::sign(pedal); let psi = self.ad.psi; let vel = &self.velocity;
         let slip = m::max2(0.0, (vel.x * m::cos(psi) + vel.z * m::sin(psi)) * side); let g = m::max2(0.0, v * self.ad.r * side - 2.0 * slip) / G0;
         let top = tip * (0.6 - 0.15 * smoothstep(25.0, 60.0, kt));
