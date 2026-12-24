@@ -147,11 +147,14 @@ export async function createAirports(ctx) {
     // A field that comes in flight: the programs of all of it (pavement, paint, lights, fence, parked aircraft) before the first frame that
     // draws any of it, 350 ms on an integrated card. The field the flight begins at, if any, had them linked behind the loading screen.
     // Asked for a part a frame (all at once: 12 to 16 programs' texts in one go, 20 ms on a fast Mac), waited for together.
+    // At most half a minute: with a card that never says that a program is ready the field comes as it is, and the fields after it too.
     if (streaming && ctx.precompile) {
       applyQuality(apt);
       const parts = [];
       for (const o of [...ground.children, ...apt.root.children.filter((c) => c !== ground)]) { parts.push(ctx.precompile(o, true)); await frame(); }
-      await Promise.all(parts);
+      let late;
+      await Promise.race([Promise.all(parts), new Promise((go) => { late = setTimeout(go, 30000); })]);
+      clearTimeout(late);
     }
     setupDrape(apt);
     applyQuality(apt);
