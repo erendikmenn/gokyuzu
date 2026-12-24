@@ -352,6 +352,25 @@ export function traffic(t) {
   }
   return trafficOut;
 }
+// ---------------------------------------------------------------- radars on the ground (the threat ring of the F-16 and the F-4)
+const SF_RADARS = [
+  { sym: 'S', x: -51, z: 49, lethal: 0 },          // SFO airport surveillance radar
+  { sym: 'S', x: 13595, z: -11860, lethal: 0 },    // Oakland ASR
+  { sym: 'U', x: -5900, z: -17300, lethal: 1 },    // Sutro tower
+  { sym: 'A', x: -10300, z: -24400, lethal: 2 },   // headlands (exercise AAA)
+];
+let radars = SF_RADARS, fieldRadars = null, fieldsOf = null;
+/** San Francisco's own table; on another map the surveillance radars of its airports (a runway from 2,400 m). */
+export function groundRadars(world) {
+  if (radars) return radars;
+  const airports = (world && world.runways && world.runways.airports) || [];
+  if (fieldsOf !== airports) {
+    fieldsOf = airports;
+    fieldRadars = airports.filter((a) => a.runways.some((r) => r.length >= 2400)).map((a) => ({ sym: 'S', x: a.center.x, z: a.center.z, lethal: 0 }));
+  }
+  return fieldRadars;
+}
+
 export const clockSeconds = () => performance.now() / 1000;
 
 // ---------------------------------------------------------------- fighter route (steerpoints)
@@ -594,7 +613,7 @@ export class LocalRelief {
 // ---------------------------------------------------------------- other maps (src/maps/<id>.js activate())
 /** Origin shown by the CDU progress page. */
 export const navOrigin = { icao: 'KSFO' };
-/** Replace the San Francisco tables with another map's (landmarks, steerpoints, synthetic traffic, ILS frequencies). */
+/** Replace the San Francisco tables with another map's (landmarks, steerpoints, synthetic traffic, ILS frequencies; its ground radars are its airports'). */
 export function setNavData({ origin, landmarks, steerpoints, traffic, ils }) {
   if (origin) navOrigin.icao = origin;
   if (landmarks) LANDMARKS.splice(0, LANDMARKS.length, ...landmarks);
@@ -604,4 +623,5 @@ export function setNavData({ origin, landmarks, steerpoints, traffic, ils }) {
     trafficOut = TRAFFIC.map((t) => ({ id: t.id, kind: t.kind, x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0 }));
   }
   if (ils) ILS_FREQ = ils;
+  radars = null;
 }
