@@ -46,10 +46,11 @@ const tag = () => document.querySelector('.gkls-tag').textContent;
 
 { // every airfield, by its best runway end, once
   A.reload(); localStorage.removeItem(A.STORE); useMap('tr');
-  const card = createLandingCard({ getWorld: () => world }), f = flight('fighter'); card.attach(f, { spec: f.spec });
-  const said = [], fields = runways.airports.map((a) => a.icao);
+  const card = createLandingCard({ getWorld: () => world, airports: AIRPORTS }), f = flight('fighter'); card.attach(f, { spec: f.spec });
+  const said = [], under = [], fields = runways.airports.map((a) => a.icao);
   check('the map has 81 airfields, each with a runway end open for landing', fields.length === 81 && new Set(fields).size === 81 && fields.every((i) => ends.some((e) => e.airport === i && e.landing !== false)));
-  for (const icao of fields) { f.land(card, ends.find((e) => e.airport === icao)); said.push(tag()); }
+  for (const icao of fields) { f.land(card, ends.find((e) => e.airport === icao)); said.push(tag()); under.push(document.querySelector('.gkls-sub').textContent); }
+  { const raw = fields.filter((icao, i) => !under[i].includes(` · ${AIRPORTS[icao].code} `)); check('and named by its short code (Ercan: ECN, not LCEN)', !raw.length && AIRPORTS.LCEN.code === 'ECN', raw.join(' ')); }
   check('a first landing on each of them is counted and said', said.every((t, i) => t === `Yeni meydan · ${i + 1}/81`), said.at(-1));
   f.land(card, ends.find((e) => e.airport === 'LTAC')); check('the second one there is an ordinary landing', tag() === 'İniş puanı');
   A.reload(); check('kept in the browser', A.countFields(runways) === 81);

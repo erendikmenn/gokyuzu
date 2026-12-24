@@ -169,7 +169,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     tagEl.textContent = (field ? `Yeni meydan · ${field}` : 'İniş puanı') + (assisted ? ' · destekli' : '');
     lbl.textContent = first ? `İlk inişin! ${c.label}` : c.label;
     const rwName = c.runway ? c.runway.replace(/^K/, '').replace(/^SFO|^OAK|^NGZ/, (m) => ({ SFO: 'SFO', OAK: 'OAK', NGZ: 'Alameda' }[m]))
-      .replace(/^LT[A-Z]{2}/, (m) => (airports[m] ? airports[m].code : m)) : '';   // (İstanbul: IST / SAW / ISL)
+      .replace(/^L[TC][A-Z]{2}/, (m) => (airports[m] ? airports[m].code : m)) : '';   // (İstanbul: IST / SAW / ISL)
     sub.textContent = `−${c.fpm} ft/dk${c.onRunway && rwName ? ` · ${rwName}` : ''}`;
     rows.textContent = '';
     const row = (label, value, ok) => { const r = el('div', 'gkls-row', rows); el('i', ok || '', r); el('span', null, r, label); el('b', null, r, value); };
