@@ -221,11 +221,11 @@ function popover(h, { id, text, url, fileName, anchor }) {
 const fmtInt = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-/** '5 gün seri · Kıdemli pilot' (the local streak and the picked badge), or ''. */
+/** '5 günlük seri · Kıdemli pilot' (the local streak and the picked badge), or ''. */
 export function streakTag(today = istanbulDay()) {
   try {
     const s = readStreak(), v = streakView(s, today), b = pickedBadge(s);
-    return [v.current >= 2 ? `${v.current} gün seri` : '', b ? b.title : ''].filter(Boolean).join(' · ');
+    return [v.current >= 2 ? `${v.current} günlük seri` : '', b ? b.title : ''].filter(Boolean).join(' · ');
   } catch { return ''; }
 }
 
@@ -257,7 +257,7 @@ export function prepareLanding(card, { aircraft = '', map = null } = {}) {
   const rw = card.runway ? card.runway.replace(/^K/, '') : '';
   const text = `Gökyüzü'nde ${aircraft ? `${aircraft} ile ` : ''}${rw ? `${rw} pistine ` : ''}"${card.label}" iniş: ${card.fpm} ft/dk, ${card.stars} yıldız. Sen daha yumuşak koyabilir misin?`;
   const lines = [['Dikey hız', `${card.fpm} ft/dk`]];
-  if (card.cl != null) lines.push(['Merkez çizgi', `${String(card.cl).replace('.', ',')} m`]);
+  if (card.cl != null) lines.push(['Merkez çizgisi', `${String(card.cl).replace('.', ',')} m`]);
   if (card.tdz != null) lines.push(['Eşikten', `${card.tdz} m`]);
   const canvas = renderCard({ kicker: `İniş · ${aircraft}${rw ? ` · ${rw}` : ''}`, title: card.label, stars: card.stars, big: `${card.points}`, bigSub: '/ 100', lines, link: url, subtitle: map && map.shareTitle, tag: streakTag() });
   return prepare({ id: 'land', text, url, canvas, fileName: 'gokyuzu-inis.png' });

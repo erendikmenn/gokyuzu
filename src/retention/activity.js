@@ -56,9 +56,9 @@ export function applyAccent(s = null) {
   } catch { /* no DOM */ }
 }
 
-/** A short line for a toast / result card: '🔥 3 gün seri!' (+ a new badge). */
+/** A short line for a toast / result card: '🔥 3 günlük seri!' (+ a new badge). */
 export function streakLine(r) {
   if (!r || !r.newDay) return '';
   const b = r.unlocked && r.unlocked[r.unlocked.length - 1];
-  return `🔥 ${r.current} gün seri${r.current > 1 ? '!' : ': yarın da uç, 2 gün olsun'}${b ? ` · Yeni rozet: ${b.title}` : ''}`;
+  return `🔥 ${r.current} günlük seri${r.current > 1 ? '!' : ': yarın da uç, 2 gün olsun'}${b ? ` · Yeni rozet: ${b.title}` : ''}`;
 }

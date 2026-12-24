@@ -212,7 +212,7 @@ export function createMissionRuntime(plan, ctx) {
       for (const o of objectives) { score += o.points; for (const p of o.parts) rows.push(p); }
       if (sc.par && sc.perSec) {
         const bonus = Math.round(Math.max(0, sc.par - t) * sc.perSec);
-        rows.push(['Süre', fmtT(t), bonus]);
+        rows.push(['Süre', bonus ? fmtT(t) : `${fmtT(t)} (hedef ${fmtT(sc.par)})`, bonus]);   // (no points: the time that brings some)
         score += bonus;
       }
       score = Math.round(score);
