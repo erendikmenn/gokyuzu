@@ -157,3 +157,16 @@ test('ground that moves under a field: its pavement, fence and buildings stay in
   }
   assert.ok(Math.abs(ground.geometry.attributes.position.array[1] - 0.05) < 0.01 && groups.every((g) => g.g === 0), 'and back on the ground');
 });
+
+test('new parts come in the middle of a pass: what the old jobs had moved so far still goes to the card', () => {
+  const plane = new THREE.PlaneGeometry(600, 400, 30, 30).rotateX(-Math.PI / 2), group = { ax: 0, az: 0, g: 0, ranges: [[new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), 0, 4]] };
+  plane.computeBoundingSphere(); group.ranges[0][0].computeBoundingSphere();
+  const old = new Draper({ getHeight: () => 12 }), pos = plane.attributes.position, house = group.ranges[0][0].attributes.position, v = new THREE.Vector3(), sent = pos.version, sent2 = house.version;
+  old.add(rigidJob([group])); old.add(meshJob({ geometry: plane }, [0, 0], 0));
+  old.step(300);
+  assert.equal(pos.array[1], 12); assert.equal(pos.version, sent, 'moved, not yet sent'); assert.equal(house.version, sent2 + 1);
+  old.leave();
+  assert.equal(pos.version, sent + 1, 'sent'); assert.equal(house.version, sent2 + 1, 'the finished one not twice');
+  for (let i = 0; i < pos.count; i++) assert.ok(v.fromBufferAttribute(pos, i).distanceTo(plane.boundingSphere.center) <= plane.boundingSphere.radius + 1e-3);
+  old.leave(); assert.equal(pos.version, sent + 1);
+});
