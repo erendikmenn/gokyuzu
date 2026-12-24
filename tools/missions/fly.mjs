@@ -5,6 +5,7 @@
 //   node tools/missions/fly.mjs --base http://localhost:5206/ --out <dir> [id …]      every mission of the map, good and clumsy
 //     --map tr|ist|sf  --skill good|clumsy|idle (idle: "Başla" and then hands off)  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
 //     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock; else 900, or a minute more than the mission's own; idle: that, or 420)  --no-cost  --headed
+//     --beside                                     comes down right beside the one on the ground first, under the blades: is he told, and does it go on after that
 //     --view cockpit                               into the cockpit after "Başla", with the player's key or button
 //     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
 // How long a text is on the screen, and what it covers meanwhile, only --rate 1 tells: messages go away by the real clock.
@@ -106,7 +107,7 @@ export async function flyMission(id, o) {
     R.loadSec = L.loadSec; let s = await L.now(); R.brief = s.card; R.shots.push(await L.shot(`${name}-0-brief`));
     R.card0 = await page.evaluate(cardFit);
     if (o.device === 'phone') { if (!await turn(L, true)) R.turn = 'turned on its side, the telephone still asks to be turned'; R.shots.push(await L.shot(`${name}-0-turned`)); R.card0 = await page.evaluate(cardFit); }
-    await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr') });
+    await L.press('Başla'); L.flying = true; await L.start({ skill, hands, seed: +o.seed, ends: endsFor(o.map || 'tr'), beside: !!o.beside });
     await page.waitForFunction(() => window.__fly.now().phase !== 'brief', null, { timeout: 20000 });
     if (o.view === 'cockpit') R.view = await cockpit(L, !!DEVICES[o.device]);
     await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
@@ -140,7 +141,7 @@ async function cockpit(L, touch) {
 }
 
 /** What sets a run apart from the plain one, in its files' names: telephone, night, quality, line, day, hands; or a tag of one's own. */
-export const tagOf = (o) => (o.tag ? [o.tag] : [o.device !== 'desktop' && o.device, o.night && 'night', o.quality !== 'high' && o.quality, o.net, o.day, o.hands, o.view]).filter((v) => v && v !== true).map((v) => `-${v}`).join('');
+export const tagOf = (o) => (o.tag ? [o.tag] : [o.device !== 'desktop' && o.device, o.night && 'night', o.quality !== 'high' && o.quality, o.net, o.day, o.hands, o.view, o.beside && 'beside']).filter((v) => v && v !== true).map((v) => `-${v}`).join('');
 
 /** In the page: does the open card fit the screen, is any of its texts cut off? */
 export function cardFit() {

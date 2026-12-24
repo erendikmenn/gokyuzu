@@ -21,10 +21,10 @@
     const add = s.add; s.add = function (...o) { if (/\/missions\//.test(new Error().stack)) for (const x of o) F.tagged.add(x); return add.apply(this, o); };
   }, 5);
 
-  F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [] } = {}) => {
+  F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [], beside = false } = {}) => {
     const P = window.__pilot, g = G(), spec = g.def.spec; if (cfg.dt && !fast) { clock = real(); fast = true; }
     F.stop?.(); F.samples.length = F.events.length = F.frames.length = F.words.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
-    const head = F.head = P.createPilot({ skill: skill === 'idle' ? 'good' : skill, seed, spec, category: spec.category }); P.addSystems(head);
+    const head = F.head = P.createPilot({ skill: skill === 'idle' ? 'good' : skill, seed, spec, category: spec.category }); P.addSystems(head); head.st.beside = beside;
     const hand = F.hand = skill === 'idle' ? { kind: 'none', move() {}, letGo() {} } : P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
     let look = null, w = null, tick = 0, looks = 0, word = null;
     // every message on the screen, whoever writes it (the mission, the radio, the aircraft); with it what the strip says, without its numbers

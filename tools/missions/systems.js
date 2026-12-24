@@ -134,7 +134,16 @@ export function addSystems(P) {
     if (w.onGround) { n.lever = 0; n.brake = 0.5; } return true;
   };
   const hoverMore = (T, w, o, dt) => { if (!heliCat(T) || !w.sys?.rescue) return false; return helped(T, w, o, dt, false) ? undefined : false; };
-  const padMore = (T, w, o, dt) => { if (!heliCat(T) || !w.sys?.rescue) return false; if (w.onGround && o.card) { T.out.pitch = T.out.roll = T.out.yaw = 0; T.out.lever = 0; T.out.brake = 0.5; T.st.iCol = 0.3; return; } return helped(T, w, o, dt, true) ? undefined : false; };
+  // too near the one on the ground: up again and down on the mark (it stands in the notes). st.beside: he comes down beside him on purpose (--do close)
+  const tooNear = (T, w, o, dt) => {
+    const d = o.def, st = T.st, top = Math.max(d.y, w.ground(d.x, d.z)); if (!d.man) return false;
+    if (o.close) { if (!st.again) T.notes.add(st.beside ? 'came down beside him, told to go up again' : 'came down too near him'); st.again = true; }
+    if (st.again && w.onGround && !o.close) return false;
+    if (st.again) { if (w.onGround || w.y < top + 6 && T.near(w, d) > 6) T.heli(w, { to: d, max: 4, alt: top + 9, hdg: w.hdg }, dt); else T.setDown(w, d, d.y, dt); return true; }
+    if (!st.beside || w.onGround || T.near(w, d) > 90) return false;
+    const r = T.near(d, d.man) || 1; T.setDown(w, { x: d.man.x + (d.x - d.man.x) / r * 8, z: d.man.z + (d.z - d.man.z) / r * 8 }, d.y, dt); return true;
+  };
+  const padMore = (T, w, o, dt) => { if (!heliCat(T) || !w.sys?.rescue) return false; if (tooNear(T, w, o, dt)) return; if (w.onGround && o.card) { T.out.pitch = T.out.roll = T.out.yaw = 0; T.out.lever = 0; T.out.brake = 0.5; T.st.iCol = 0.3; return; } return helped(T, w, o, dt, true) ? undefined : false; };
   P.more.hover = hoverMore; P.more.pad = padMore;
   const away = (T, w, o, dt) => helped(T, w, { hold: null }, dt, false);
   P.more.find = (T, w, o, dt) => {
