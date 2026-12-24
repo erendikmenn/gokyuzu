@@ -376,7 +376,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
     (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart. Since the seventh package of
     Dec 2026: `as` 1 = assisted flight is on, and a round lost in a crash has `r`, the code of the `crash` event (terrain ·
-    water · dive · stall · obstacle …); the duel sends no `crash` of its own.
+    water · dive · stall · obstacle …) with that event's `ph`, `gx`, `h10` …; the duel sends no `crash` of its own.
   - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off), `ac`; `off` adds `why` (pilot ·
     limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
     `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).
@@ -574,7 +574,12 @@ Players keep files in their browser cache, so every asset URL carries a content 
   `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
   below 60 m descending, or on the ground after a take-off · `app` below 600 m descending with gear or flaps · `clb`
   > 3 m/s · `crz`), `stw` stall warning in the last 15 s 1 · 0 (fixed wing), `gx` max |g| in the last 15 s while
-  airborne (the helicopter hover from the velocity). A segment (phase, stall, g) starts again at every FlightView reset
+  airborne (the helicopter hover from the velocity). Since the seventh package of Dec 2026 also how it came down, in coarse
+  steps, sampled twice a second: `h10` height over the ground 10 s before (m: `0-150` · `150-300` · `300-600` · `600-1200` ·
+  `1200-2500` · `2500+`), `nd` nose and `bk` bank 3 s before (degrees, the lower edge of a step of 30; the bank without its
+  side), `kt` airspeed then (steps of 100 kt), `pu` how long PULL UP had been on (s: `0` · `0-2` · `2-4` · `4-8` · `8+`), `pl` 1 = the
+  stick was back in the last 3 s. A `duel` round lost in a crash has `ph`, `gx`, `stw`, `ck` and these.
+  A segment (phase, stall, g) starts again at every FlightView reset
   (`view.resets`: R, the automatic reset, a mission retry, "Son yaklaşmaya git"); the worker host's `resetting` holds the
   sampling until it has answered. Nothing is measured where the statistics are off. Unknown aircraft ids are folded into
   `other` in every report table (also records stored before).

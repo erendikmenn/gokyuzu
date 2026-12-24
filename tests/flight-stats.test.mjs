@@ -327,6 +327,27 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('ap: hover mode code', apMode({ mode: 'HOVER' }) === 'hov' && apMode({ mode: '', navHover: true }) === 'hov');
 }
 
+// 9. how a flight came down, in coarse steps; the same for a dogfight round lost in a crash
+{
+  const make = () => { const S = createFlightStats(); S.start({ livery: '', fuel: 'real' }); return S; };
+  const go = (S, secs, fv, hands) => { for (let t = 0; t < secs - 1e-6; t += DT) S.step(DT, typeof fv === 'function' ? fv(t) : fv, 'chase', false, 'chase', hands); };
+  const off = { pitch: 0, roll: 0, throttle: 0.8, synced: 0 }, back = { ...off, pitch: 0.6 }, hit = air({ crashed: true });
+  // 20 s of a dive from 2,000 m at 100 m/s, the nose 40° down, 70° of bank, 250 m/s; PULL UP in the last 3 s, the stick back in the last 2
+  const dive = (S) => { const at = (t0) => (t) => air({ agl: 2000 - 100 * (t0 + t), pitch: -40, roll: -70, ias: 250, warnings: { pullUp: t0 + t >= 17 } }); go(S, 18, at(0), off); go(S, 2, at(18), back); S.step(DT, hit, 'chase', false, 'chase', off); return S; };
+  const S = dive(make()), c = S.fields('crash'), pick = (o) => ['h10', 'nd', 'bk', 'kt', 'pu', 'pl'].map((k) => o[k]).join(' ');
+  check('a dive: 1,000 m ten seconds before, nose -60 … -30, bank 60 … 90, 400 … 500 kt, PULL UP for 2 … 4 s, stick back', pick(c) === '600-1200 -60 60 400 2-4 1', pick(c));
+  const d = S.fields('duel', { st: 'lose', why: 'crash' });
+  check('the round of a dogfight lost that way says the same, with the phase, the g, the stall warning and the cockpit share', pick(d) === pick(c) && d.ph === c.ph && d.gx === c.gx && d.stw === 0 && d.ck === 0 && !('ao' in d), JSON.stringify(d));
+  check('every other event of a dogfight says nothing of it', [{ st: 'start' }, { st: 'win', why: 'points' }, { st: 'lose', why: 'time' }, { st: 'quit', why: 'page' }].every((e) => !Object.keys(S.fields('duel', e)).length) && !('h10' in S.fields('land')) && !('h10' in S.fields('end')));
+  const L = make(); go(L, 30, air({ agl: 100, pitch: 5, roll: 0, ias: 80 }), off);
+  check('level and low, no warning, hands off', pick(L.fields('crash')) === '0-150 0 0 100 0 0', pick(L.fields('crash')));
+  const K = make(); go(K, 2, air({ agl: 900, ias: 80 }), off);
+  check('two seconds after the start: only what is known', pick(K.fields('crash')) === '    0 0', JSON.stringify(K.fields('crash')));
+  const blink = make(); go(blink, 20, (t) => air({ warnings: { pullUp: t > 10 && t % 2 > 0.6 } }), off); const long = blink.fields('crash').pu;
+  go(blink, 3, air(), off); const gone = blink.fields('crash').pu; dive(S); S.segment(); go(S, 1, air(), off);
+  check('PULL UP that blinks is one warning; three seconds of silence end it; a reset forgets the flight before', long === '4-8' && gone === '0' && S.fields('crash').pu === '0' && !('h10' in S.fields('crash')), `${long} ${gone}`);
+}
+
 for (const r of rows) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail !== '' && !r.ok ? `  ${r.detail}` : ''}`);
 const failed = rows.filter((r) => !r.ok).length;
 console.log(`flight-stats: ${rows.length - failed}/${rows.length} passed`);

@@ -26,6 +26,11 @@
 //             aa stage of the assisted approach (APP_STAGES) that was flying, 'off' = it had ended within the last 30 s; with it
 //             rd km to its runway when it was last flying (kmBucket; not for a helicopter, it lands where it is)
 //             ao the autopilot (a helicopter's hold) was on: its mode hdg | nav | app | hov (nothing: off)
+//             how it came down, in coarse steps (before()): h10 height over the ground 10 s before the impact (m: HEIGHTS),
+//             nd the nose and bk the bank 3 s before it (degrees, steps of 30, the lower edge; bk without its side), kt the
+//             airspeed then (kt, steps of 100), pu how long PULL UP had been on (s: WARNED; '0' = it was not), pl 1 = the
+//             player's stick was back in the last 3 s. A shorter flight leaves out what it has no sample for
+//   duel      a round lost in a crash (the duel sends no `crash` of its own): ph, gx, stw, ck and how it came down
 //   assist    aa, rd as for a crash, while an assisted approach is flying: where the player dropped it (st=drop, the ✕) or switched
 //             assisted flight off (st=off); not on st=app, a new one that starts
 //   ap        apOff(reason): one engagement of the autopilot when it ends. why pilot | limit | stick | ground | touchdown |
@@ -46,6 +51,8 @@ const RING = 8;               // samples kept (4 s)
 const WINDOW = 15;            // s: stall warning and max g before the impact
 const MAN_WINDOW = 5;         // s: a recent hard manoeuvre makes the phase 'man'
 const G_MAX = 15;
+const TRACK = 24;             // samples of height, attitude and speed kept (12 s)
+const PULL_GAP = 1;           // s: PULL UP may drop out this long and is still the same warning
 const KT = 1.943844, FT = 3.28084;
 const FUEL_OUT = 0.5;         // kg: empty (the WASM model may stop just above 0)
 const APP_WINDOW = 30;        // s: an assisted approach that ended this short before the impact is still told
@@ -57,6 +64,10 @@ export const APP_STAGES = ['gate', 'out', 'in', 'final', 'rollout', 'slow', 'des
 
 /** Pure: a distance (m) as the coarse code of the crash beacon (km). */
 export const kmBucket = (m) => (m < 2000 ? '0-2' : m < 5000 ? '2-5' : m < 15000 ? '5-15' : '15+');
+const HEIGHTS = [[150, '0-150'], [300, '150-300'], [600, '300-600'], [1200, '600-1200'], [2500, '1200-2500']], WARNED = [[2, '0-2'], [4, '2-4'], [8, '4-8']];
+const step30 = (deg) => Math.floor(deg / 30) * 30;
+/** Pure: a number as the code of its bucket ([upper edge, code] …, the rest `over`). */
+const bucket = (v, list, over) => { for (const [top, code] of list) if (v < top) return code; return over; };
 /** Pure: engines that no longer give power: 'a' all, 'p' some, '' none (or the model has no list). */
 export function enginesOut(engines) {
   if (!Array.isArray(engines) || !engines.length) return '';
@@ -104,11 +115,14 @@ export function createFlightStats() {
   let appStage = '', appDist = 0, appGear = false, sinceApp = 1e9, sinceStick = 1e9, sinceLever = 1e9, lever = NaN, synced = null, handed = false, autoOn = false, apNow = false, dead = '';
   const gSec = new Float32Array(WINDOW + 1);   // max |g| per second of the segment clock (ring)
   let gSecAt = -1;
+  const track = [];   // the last TRACK samples: { at, agl, pitch, roll, ias, back }
+  let warned = 0, quiet = 0;   // s: PULL UP on, and off since
 
   function segment() {
     sinceStall = 1e9; sinceMan = 1e9; sinceTakeoff = -1; sampleT = 0; clock = 0; fuelOut = false; flown = false; first = true;
     ring = []; ringAt = []; gSec.fill(0); gSecAt = -1; ap.sec = 0;
     appStage = ''; appDist = 0; appGear = false; sinceApp = sinceStick = sinceLever = 1e9; lever = NaN; synced = null; handed = autoOn = apNow = false; dead = '';
+    track.length = 0; warned = quiet = 0;
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
@@ -157,6 +171,11 @@ export function createFlightStats() {
       sampleT = PHASE_SAMPLE;
       ring.push(phaseOf(fv, { sinceTakeoff, sinceMan, heli: ctx.heli, flown })); ringAt.push(clock);
       if (ring.length > RING) { ring.shift(); ringAt.shift(); }
+      const t = track.length < TRACK ? {} : track.shift();
+      t.at = clock; t.agl = Number(fv.agl); t.pitch = Number(fv.pitch); t.roll = roll; t.ias = Number(fv.ias); t.back = !!hands && hands.pitch > STICK;
+      track.push(t);
+      if (fv.warnings && fv.warnings.pullUp) { warned += PHASE_SAMPLE; quiet = 0; }
+      else if (warned && (quiet += PHASE_SAMPLE) > PULL_GAP) warned = quiet = 0;
     }
   }
   function phaseBefore() {
@@ -164,6 +183,20 @@ export function createFlightStats() {
     return ring.length ? ring[0] : '';
   }
   function gRecent() { let m = 0; for (let i = 0; i < gSec.length; i++) if (gSec[i] > m) m = gSec[i]; return m; }
+  /** The last sample at least `lag` seconds old (null: the flight is shorter). */
+  function sampleBefore(lag) { for (let i = track.length - 1; i >= 0; i--) if (clock - track[i].at >= lag) return track[i]; return null; }
+  /** How it came down, in coarse steps. */
+  function before(out) {
+    const high = sampleBefore(10), then = sampleBefore(3);
+    if (high && Number.isFinite(high.agl)) out.h10 = bucket(high.agl, HEIGHTS, '2500+');
+    if (then) {
+      if (Number.isFinite(then.pitch)) out.nd = step30(then.pitch);
+      if (Number.isFinite(then.roll)) out.bk = Math.min(step30(then.roll), 150);
+      if (Number.isFinite(then.ias)) out.kt = Math.floor(then.ias * KT / 100) * 100;
+    }
+    if (track.length) out.pu = warned ? bucket(warned, WARNED, '8+') : '0';
+    if (handed) out.pl = track.some((t) => t.back && clock - t.at <= 3) ? 1 : 0;
+  }
   /** The fields of one event type (null before start). */
   function fields(type, event = null) {
     if (!ctx) return null;
@@ -187,11 +220,16 @@ export function createFlightStats() {
     if (type === 'assist' && sinceApp <= APP_NOW && !(event && event.st === 'app')) { out.aa = appStage; if (!ctx.heli && appDist > 0) out.rd = kmBucket(appDist); }
     if (type === 'end') { let most = 0; for (const k in cams) if (cams[k] > most) { most = cams[k]; out.cam = k; } }
     if (type === 'end' && groundStart === 1 && !everFlew && waited > 0) { out.gt = Math.round(waited); out.thr = Math.min(100, Math.floor(power * 4) * 25); }
-    if (type === 'crash') {
+    const fell = type === 'duel' && !!event && event.st === 'lose' && event.why === 'crash';
+    if (fell && active > 0) out.ck = Math.round(100 * cockpit / active);
+    if (type === 'crash' || fell) {
       const ph = phaseBefore(), g = gRecent();
       if (ph) out.ph = ph;
       if (g > 0) out.gx = g.toFixed(1);
       if (!ctx.heli) out.stw = sinceStall <= WINDOW ? 1 : 0;
+      before(out);
+    }
+    if (type === 'crash') {
       if (apNow) out.ao = ap.md;
       if (sinceApp <= APP_WINDOW) {
         out.aa = sinceApp > 0 ? 'off' : appStage;
