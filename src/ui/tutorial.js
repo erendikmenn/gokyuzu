@@ -100,8 +100,11 @@ const CSS = `
 .gkt-meter.warn b { color: var(--gk-caution); }
 .gkt-meter.warn .gkt-bar i { background: linear-gradient(90deg, rgba(255, 176, 32, .6), var(--gk-caution)); }
 .gkt-card.nudge { border-color: rgba(255, 176, 32, .55); box-shadow: 0 14px 38px rgba(0, 0, 0, .34), 0 0 0 1px rgba(255, 176, 32, .18), 0 0 28px rgba(255, 176, 32, .16); }
-.gkt-card.nudge .gkt-chips .gk-keys kbd { animation: gkt-key 1.3s ease-in-out infinite; }
-@keyframes gkt-key { 0%, 100% { transform: none; box-shadow: none; } 45% { transform: translateY(1px); border-color: rgba(255, 196, 90, .9); box-shadow: 0 0 14px rgba(255, 176, 32, .45); } }
+.gkt-card.nudge .gkt-chips .gk-keys kbd { position: relative; will-change: transform; animation: gkt-key 1.3s ease-in-out infinite; }
+.gkt-card.nudge .gkt-chips .gk-keys kbd::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity;
+  border: 1px solid rgba(255, 196, 90, .9); box-shadow: 0 0 14px rgba(255, 176, 32, .45); animation: gkt-glow 1.3s ease-in-out infinite; }
+@keyframes gkt-key { 45% { transform: translateY(1px); } }
+@keyframes gkt-glow { 45% { opacity: 1; } }
 .gkt-card.ok { border-color: rgba(92, 242, 200, .5); }
 
 /* opening key card */
