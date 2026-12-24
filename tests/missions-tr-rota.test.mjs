@@ -96,6 +96,7 @@ await part('toros', async () => {
       const r = await flyMission('tr-toros', { world, params, pilot: who === 'good' ? pathPilot(smoothWay(P), { kt: 350, up: 60, down: 40, look: 350, maxBank: 65, hold: 1.2 }) : pathPilot(P, { kt: 340, up: 60, down: 40, look: 900, maxBank: 50, ...hands }), secs: 340 });
       check(`Toros, ${up ? 'up' : 'down'}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars >= 2 : r.result.stars < 3) &&   // (the third star asks for more than this pilot has: tools/missions/ flies for it)
         r.low.free > 40 && plan.limit > r.result.time * 1.4, brief(r));
+      if (who === 'good') check(`Toros, ${up ? 'up' : 'down'}: what is said at the gates: how many are behind, the last one ahead, all done (the strip has the count)`, r.says.some((t) => t === '3 kapı geçildi') && r.says.indexOf('Son kapı!') === r.says.indexOf('Kapılar tamam!') - 1 && !r.says.some((t) => /\d\/\d/.test(t)), r.says.join(' | '));
     }
   }
 });
@@ -129,6 +130,7 @@ await part('kapadokya', async () => {
   for (const [who, hands] of Object.entries(HANDS)) {
     const P = [{ x: m.start.x, z: m.start.z, y: m.start.alt }, ...G.slice(0, 4), ...[[515600, 226430], [513070, 225380], [510500, 226450]].map(([x, z]) => ({ x, z, y: 1320 })), G[4], { x: 502300, z: 230600, y: 1480 }, { x: e.x - e.dx * 7000, z: e.z - e.dz * 7000, y: 1310 }], steer = pathPilot(P, { kt: 255, ...hands, weave: hands.weave ? 110 : 0 }), land = landPilot(e, { lag: hands.lag ? 0.25 : 0 });
     const r = await flyMission('tr-kapadokya', { world, secs: 620, pilot: (f, inp, rt) => { if (rt.objective?.def.type === 'land' && Math.hypot(f.position.x - e.x, f.position.z - e.z) < 13500) land(f, inp); else steer(f, inp); } });
+    if (who === 'good') check('Kapadokya: the rings are called by their names', r.says.includes('Avanos ✓ · son halka') && r.says.includes('Halkalar tamam!'), r.says.join(' | '));
     check(`Kapadokya, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
 });

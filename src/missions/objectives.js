@@ -112,7 +112,7 @@ class Bridge extends Objective {
     const hi = Math.min(50, bottom - 8);
     const height = hit.y < 15 ? clamp((hit.y - 3) / 12, 0, 1) : hit.y <= hi ? 1 : clamp((bottom - 8 - hit.y) / Math.max(1, bottom - 58), 0, 1);
     const pc = Math.round(500 * centre), ph = Math.round(300 * height);
-    this.parts = [['Kuleler arası konum', `${Math.round(Math.abs(along))} m merkezden`, pc], ['Geçiş yüksekliği', `${Math.round(hit.y)} m (tabliye ${Math.round(bottom)} m)`, ph]];
+    this.parts = [['Kuleler arası konum', `${Math.round(Math.abs(along))} m merkezden`, pc], ['Geçiş yüksekliği', `${Math.round(hit.y)} m (geçiş payı ${Math.round(bottom)} m)`, ph]];
     this.say('Köprünün altından geçtin!');
     this.done(pc + ph);
   }
@@ -206,11 +206,13 @@ class Gates extends Objective {
         this.parts.push(['Alçak kalma', this.above < 0.05 ? `hep ${fmtFt(this.ceil)} ft altında` : `${this.above.toFixed(1).replace('.', ',')} sn yüksekte`, lp]);
         pts += lp;
       }
-      this.say(this.def.shape === 'ring' ? (n > 1 ? 'Son halka!' : 'Halkadan geçtin!') : 'Son kapı!');
+      this.say(n > 1 ? (this.def.shape === 'ring' ? 'Halkalar tamam!' : 'Kapılar tamam!') : this.def.shape === 'ring' ? 'Halkadan geçtin!' : 'Kapıdan geçtin!');
       this.done(pts);
       return;
     }
-    this.say(g.say || `${g.name ? `${g.name} ✓ · ` : ''}${this.i}/${this.gates.length}`);
+    // (without the count of the strip, which already shows the next one: "1/5" here beside "2/5" there)
+    const word = this.def.shape === 'ring' ? 'halka' : 'kapı', last = this.i === this.gates.length - 1;
+    this.say(g.say || (g.name ? `${g.name} ✓${last ? ` · son ${word}` : ''}` : last ? `Son ${word}!` : `${this.i} ${word} geçildi`));
     this.aim();
   }
   /** Corridor: time above the ceiling after gate 1; → true when the objective failed. */
@@ -308,7 +310,7 @@ class Orbit extends Objective {
     }
   }
   /** Markers before the first sample: the rings start on the side of (x0, z0) (usually the mission start). */
-  orient(x0, z0) { this.setOrigin(bearingDeg(this.def.x, this.def.z, x0, z0)); }
+  orient(x0, z0) { this.setOrigin(bearingDeg(this.def.x, this.def.z, x0, z0)); this.aim(); }
   get index() { return Math.min(this.gates.length - 1, Math.floor(this.swept / (this.deg / this.gates.length))); }
   aim() {
     const g = this.gates[this.index];
