@@ -264,7 +264,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const api = {
     setMission(m) {
       mission = m;
-      title.textContent = m.title;
+      title.textContent = m.short || m.title;   // (the strip has room for some 22 letters)
       tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
       document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
