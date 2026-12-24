@@ -206,12 +206,13 @@ async function sample() {
     }
     fp.total = fp.WebContent + fp.GPU;
   }
-  const row = { t: Math.round(secs()), pos: s.pos, crashed: s.crashed, fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100,
+  const row = { t: Math.round(secs()), at: new Date().toISOString(), pos: s.pos, crashed: s.crashed, fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100,
     cpu: s.cpuMs.mean, cpuP95: s.cpuMs.p95, gpu: s.gpuMs && s.gpuMs.mean, sub: s.subMean, subP95: s.subP95, upMBs: s.uploadMBPerSec, up: s.uploadMsPerFrame, compileMs: s.compileMs, links: s.links,
     longTasks: s.longTasks, alloc: s.alloc, heapMB: s.heapMB, gpuMB: s.gpuBytesMB, meterMB: s.meter ? s.meter.gpu : null, meterPeakMB: s.meter ? s.meter.peak : null, quality: s.quality, calls: s.info.calls, tris: s.info.triangles, programs: s.info.programs, textures: s.info.textures, geometries: s.info.geometries,
     terrain: s.terrain, city: s.city, census: s.census, workers: await workerHeaps(), fp, gc: { ...gcLog, fullMs: Math.round(gcLog.fullMs), partialMs: Math.round(gcLog.partialMs) },
     allocs: await page.evaluate(() => (window.__allocStats ? window.__allocStats() : null)) };
   gcLog.full = gcLog.partial = gcLog.fullMs = gcLog.partialMs = 0;
+  await sleep(400); await page.evaluate(() => { const P = window.__perf; P.frames.length = 0; P.longTasks.length = 0; P.mark(); });   // (the census above walks the whole scene: its own long frame is not the game's)
   out.series.push(row);
   console.log(`t=${row.t}s pos ${row.pos} fps ${row.fps} p95 ${row.p95} p99 ${row.p99} max ${row.max} >50ms ${row.over50} | cpu ${row.cpu} gpu ${row.gpu} | up ${row.upMBs} MB/s compile ${row.compileMs} ms (${row.links}) | alloc ${row.alloc && row.alloc.MBperSec} MB/s gc ${row.alloc && row.alloc.gcDrops} | heap ${row.heapMB} gpu ${row.gpuMB && (row.gpuMB.tex + row.gpuMB.buf).toFixed(0)} MB tex ${row.textures} geo ${row.geometries} | terrain ${row.terrain.loaded}/${row.terrain.textures} city ${row.city && row.city.loaded} | scene geo ${s.census.geos} tex ${s.census.texs} lm ${s.census.lmLods} arrays ${s.census.arraysMB} MB (hidden LODs ${s.census.lmHiddenArraysMB}) images ${s.census.imagesMB} MB | GC full ${row.gc.full} eden ${row.gc.partial} | workers ${Object.entries(row.workers).map(([k, v]) => `${k} ${v.join('/')}`).join(', ')}${fp ? ` | WebContent ${fp.WebContent} GPU ${fp.GPU} MB (ArrayBuffers ${Math.round(fp.cats['WebContent:WebAssembly Memory'] || 0)}, WebKit malloc ${Math.round(fp.cats['WebContent:WebKit Malloc'] || 0)})` : ''}`);
   save(`${tag}.json`, out);
