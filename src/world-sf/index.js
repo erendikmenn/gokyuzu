@@ -212,6 +212,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     setEarly() { ctx.early = true; },
     /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown. */
     warm: (obj) => (queue ? queue.warm(obj) : Promise.resolve()),
+    /** The same for every program linked and not used yet (a change of quality: src/core/program-switch.js). */
+    sweep: () => (queue ? queue.sweep() : Promise.resolve()),
     update(dt, cam) {
       if (!ctx.playable) {
         updateTime += dt;

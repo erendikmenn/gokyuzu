@@ -1790,10 +1790,13 @@ function guardCamera() {
   if (camFaults++ < 3) { console.warn('[app] camera pose was not finite; restored', m); gpu.report('nan', { cam: m }); }
 }
 
-// Quality change (settings or the GPU budget monitor), applied live.
+// Quality change (settings or the GPU budget monitor), applied live. The shadows and the water have programs of their own: these two follow
+// when the other programs are linked (src/core/program-switch.js; ?qlink=0: at once, as before, with the freeze).
+const drawnAs = { shadows: quality.shadows, water: quality.water };   // what the present programs are for
+let qualityTurn = 0;
 function setQualityLive(q, message) {
   if (!q || q === quality) return;
-  const shadowsChanged = q.shadows !== quality.shadows;
+  const before = quality, turn = ++qualityTurn;
   quality = shared.quality = q;
   state.lighter = false;
   pixelRatioLimits();
@@ -1801,14 +1804,45 @@ function setQualityLive(q, message) {
   plainPanels();
   if (depthTarget) depthTarget.samples = q.antialias ? 4 : 0;   // (a canvas keeps the antialiasing it was made with)
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
-  if (shadowsChanged) {
+  if ((q.shadows !== drawnAs.shadows || q.water !== drawnAs.water) && !backend.isNode && state.world?.environment && params.get('qlink') !== '0') {
+    state.world.setQuality({ ...q, ...drawnAs, shadowMapSize: before.shadowMapSize, shadowCascades: before.shadowCascades });
+    linkQuality(q, () => turn === qualityTurn).catch((e) => console.warn('[app] quality', e)).then(() => { if (turn === qualityTurn) drawQuality(q); });
+  } else drawQuality(q);
+  hud.showMessage(message || `Grafik kalitesi: ${q.label}`, message ? 3000 : 1500);
+  state.quality = quality;
+}
+/** From the next frame on: what the programs depend on, and the world as `q` has it. */
+function drawQuality(q) {
+  if (q.shadows !== drawnAs.shadows) {
     renderer.shadowMap.enabled = q.shadows;
     if (q.shadows) { rigShadowProxies(state.rig); if (state.upgrade && state.upgrade.rig) rigShadowProxies(state.upgrade.rig); }
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    shadowTarget().needsUpdate = true;
   }
+  drawnAs.shadows = q.shadows; drawnAs.water = q.water;
   if (state.world && state.world.setQuality) state.world.setQuality(q);
-  hud.showMessage(message || `Grafik kalitesi: ${q.label}`, message ? 3000 : 1500);
-  state.quality = quality;
+}
+async function linkQuality(q, still) {
+  const { linkAhead } = await loadCode(() => import('../core/program-switch.js')), { waterLevel } = await loadCode(() => import('../world-sf/terrain-material.js'));
+  const env = state.world.environment, water = waterLevel(q.water), t = performance.now();
+  let was = null;
+  if (q.shadows && !renderer.shadowMap.enabled) {   // (the aircraft's shadow-only parts: nothing casts yet, only their programs are wanted)
+    renderer.shadowMap.enabled = true;
+    try { rigShadowProxies(state.rig); if (state.upgrade && state.upgrade.rig) rigShadowProxies(state.upgrade.rig); } finally { renderer.shadowMap.enabled = false; }
+  }
+  state.qualityLink = await linkAhead({
+    renderer, scene, camera, still, use: () => state.world.sweep(),
+    on(some) {
+      was = { shadows: renderer.shadowMap.enabled, cast: env.sun.castShadow, defines: [] };
+      renderer.shadowMap.enabled = q.shadows; env.sun.castShadow = q.shadows !== false && env.shadowsOn;
+      for (const o of some) { const d = o.material.defines; if (d && d.SF_WATER !== undefined && d.SF_WATER !== water) { was.defines.push([d, d.SF_WATER]); d.SF_WATER = water; } }
+    },
+    off() {
+      renderer.shadowMap.enabled = was.shadows; env.sun.castShadow = was.cast;
+      for (const [d, v] of was.defines) d.SF_WATER = v;
+    },
+  });
+  state.qualityLink.ms = Math.round(performance.now() - t);
 }
 // Settings edited in the menu / pause screen (src/core/settings.js saveSettings) apply live.
 function applySettings(next) {
