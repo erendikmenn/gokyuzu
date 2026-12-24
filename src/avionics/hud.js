@@ -20,20 +20,20 @@ function drawFpm(g, x, y) {
 
 /** Pitch ladder rotated around (ox, oy), rung positions relative to the flight-path angle. style: 'f16' | 'f22'. */
 // Pitch ladder in the rolled frame centred on (ox, oy): rung `a` is the line at local y = (ref - a) * ppd - off.
-//   F-16: FPM-referenced, ref = flight-path angle, off = 0 (the ladder hangs on the marker, as before).
-//   F-22: conformal to the nose, ref = pitch, off = the marker's own local y from the boresight, so each rung is the
+//   Conformal to the nose (F-22; F-16 and F-4 whenever they move): ref = pitch, off = the marker's own local y from the boresight, so each rung is the
 //   true screen line whatever the bank, alpha or a past-vertical (inverted) attitude; the origin is the displayed (on the
 //   glass) marker, so the rungs never swing out of the clip around a far-off point.
-function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0) {
+//   Without a velocity (standing): ref = flight-path angle, off = 0, the ladder hangs on the marker.
+// stopped: the marker is at the edge of the glass, not where it belongs.
+function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0, stopped = false) {
   g.save();
   g.translate(ox, oy); g.rotate(-S.roll * DEG);
   g.font = font(26); g.textAlign = 'center';
   // Rungs around the angle seen at the centre of the visible (clipped) area, in the rolled ladder frame.
   const cxClip = 500, cyClip = style === 'f22' ? 475 : 430, r = S.roll * DEG;
   const ly = Math.sin(r) * (cxClip - ox) + Math.cos(r) * (cyClip - oy);
-  // F-16: the rung window stays fpa +-16 around its marker, exactly as before (its output must not change);
-  // F-22: around the angle seen at the clip centre.
-  const mid = style === 'f22' ? ref - (ly + off) / ppd : ref;
+  // F-16: the rungs from fpa - 16 to fpa + 16; F-22, and an F-16 whose marker is at its stop: around the angle seen at the clip centre.
+  const mid = style === 'f22' || stopped ? ref - (ly + off) / ppd : S.fpa;
   const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
     const a = i * 5;
@@ -91,17 +91,17 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     // gun cross / waterline
     if (style === 'f16') { line(g, BX - 20, BY, BX - 7, BY); line(g, BX + 7, BY, BX + 20, BY); line(g, BX, BY - 20, BX, BY - 7); line(g, BX, BY + 7, BX, BY + 20); }
     else { poly(g, [BX - 44, BY + 6, BX - 22, BY + 6, BX - 11, BY - 12, BX, BY + 6, BX + 11, BY - 12, BX + 22, BY + 6, BX + 44, BY + 6], false); g.stroke(); }
-    // flight path marker. F-22: from the velocity in body axes (alpha / beta as the HUD sees them, right through a loop
-    // or a hard turn); F-16, and below 0.5 m/s or without a velocity: the earlier pitch - path / drift estimate.
-    let fxRaw = BX + S.drift * ppd, rawFy = BY + (S.pitch - S.fpa) * ppd;
-    if (style === 'f22') {
-      if (ctx.flight && ctx.flight.quaternion) fq.copy(ctx.flight.quaternion);
-      else fq.setFromEuler(fe.set(S.pitch * DEG, -S.hdg * DEG, -S.roll * DEG, 'YXZ'));
-      fv.set(S.vx, S.vy, S.vz).applyQuaternion(fq.invert());
-      if (fv.lengthSq() >= 0.25 && -fv.z > 0.5) {
-        fxRaw = BX + Math.atan2(fv.x, -fv.z) / DEG * ppd;
-        rawFy = BY + Math.atan2(-fv.y, -fv.z) / DEG * ppd;
-      }
+    // flight path marker: from the velocity in body axes (alpha / beta as the HUD sees them, right through a loop or a hard turn;
+    // in a 60° bank at alpha 8 the difference of pitch and path put the F-16's 8° beside the nose, not under it). Below 0.5 m/s or
+    // without a velocity: pitch - path / drift.
+    let fxRaw = BX + S.drift * ppd, rawFy = BY + (S.pitch - S.fpa) * ppd, moves = false;
+    if (ctx.flight && ctx.flight.quaternion) fq.copy(ctx.flight.quaternion);
+    else fq.setFromEuler(fe.set(S.pitch * DEG, -S.hdg * DEG, -S.roll * DEG, 'YXZ'));
+    fv.set(S.vx, S.vy, S.vz).applyQuaternion(fq.invert());
+    if (fv.lengthSq() >= 0.25 && -fv.z > 0.5) {
+      fxRaw = BX + Math.atan2(fv.x, -fv.z) / DEG * ppd;
+      rawFy = BY + Math.atan2(-fv.y, -fv.z) / DEG * ppd;
+      moves = true;
     }
     const fx = clamp(fxRaw, 230, 770);
     const fy = clamp(rawFy, minFpmY, 780);
@@ -116,7 +116,10 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
       const t = Math.min(1, over / 100) * ((500 - fx) * ux + (475 - fy) * uy);
       const ox = fx + t * ux, oy = fy + t * uy;
       drawLadder(g, S, ox, oy, ppd, style, S.pitch, Math.sin(rr) * (ox - BX) + Math.cos(rr) * (oy - BY));
-    } else drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
+    } else if (moves) {
+      const rr = S.roll * DEG;
+      drawLadder(g, S, fx, fy, ppd, style, S.pitch, Math.sin(rr) * (fx - BX) + Math.cos(rr) * (fy - BY), fx !== fxRaw || fy !== rawFy);
+    } else drawLadder(g, S, fx, fy, ppd, style);
     g.restore();
     if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
