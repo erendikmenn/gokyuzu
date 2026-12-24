@@ -208,10 +208,10 @@ export function createFreeFlightChallenges(ctx) {
   function resultExtras(e, r, prog = null) {
     return {
       newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[resultKey(e, r)] || null,
-      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
+      submit: r.ok && (!r.submitted || r.unnamed) ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
       // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
-      onSubmitted: (res) => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
+      onSubmitted: (res) => { r.submitted = true; r.unnamed = false; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
       weekly: r.weekly || null,
     };
   }
@@ -385,8 +385,11 @@ export function createFreeFlightChallenges(ctx) {
     submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
       .then((res) => { if (!res) r.submitted = false; });
   }
-  /** New bests whose card on the telephone nobody opened, sent once a later result (`last`) takes its place: it will not be offered again. */
-  function sendUnopened(last) { for (const r of session) if (r !== last && r.told && !r.submitted) sendQuiet(byId[r.id], r); }
+  /** New bests whose card on the telephone nobody opened, sent once a later result (`last`) takes its place: it will not be offered again.
+      null: a crash. The last one's card comes with the reset only, and who leaves for the menu never sees it: it is sent too, and its card still asks for the name. */
+  function sendUnopened(last) {
+    for (const r of session) if (r !== last && r.told && !r.submitted) { r.unnamed = !last && r === session[session.length - 1]; sendQuiet(byId[r.id], r); }
+  }
   function toastText({ e, r, prog }) {
     if (!r.ok) return `${r.title}: ${r.reason || 'başarısız'}`;
     const best = e.def.daily ? 'bugünkü en iyin' : 'en iyin';
@@ -483,7 +486,7 @@ export function createFreeFlightChallenges(ctx) {
         return true;
       }
       // a run failed now, or results came in since the last crash view: the flight's results + top 10 of the last one
-      if (results > sessionShown) { if (touch) { pendingSession = true; sendUnopened(session[session.length - 1]); } else showSession(); }
+      if (results > sessionShown) { if (touch) { pendingSession = true; sendUnopened(null); } else showSession(); }
       if (results > before) dirty = true;
       return false;
     },

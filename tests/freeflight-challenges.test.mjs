@@ -328,6 +328,11 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   // (a new best whose card nobody tapped goes to its board all the same, once a later result has taken its place)
   for (const after of ['a crash', 'a second new best']) { posts.length = 0; const g = await open('sf', after === 'a crash' ? 'f16' : 'kaan', { touch: true }), sent = () => posts.filter((b) => b.mission === 'ff-bridge').length; await fly(g, 'bridge'); pass(12000); await settle(); const first = sent();   // (two aircraft: one page sends the same result of one once)
     await fly(g, 'low-pass', 0, after === 'a crash' ? 2 : Infinity); if (after === 'a crash') { g.crash(); pass(12000); await settle(); say(`… and after the crash the player leaves (${sent()})`, sent() === 1); g.reset(); } pass(12000); await settle(); say(`a new best whose card nobody tapped, then ${after}: sent once (${first} → ${sent()})`, first === 0 && sent() === 1); g.c.panel.close(); g.frame(0.2); g.$('.gkf-tab').click(); await settle(); say(`${after}: still once`, sent() === 1); }
+  // (… also when it is the flight's last result: the crash card hides it until the reset, and who leaves for the menu never has that. After the reset its card asks for the name as ever)
+  { posts.length = 0; const g = await open('sf', 'f22', { touch: true }), sent = () => posts.filter((b) => b.mission === 'ff-bridge').length; await fly(g, 'bridge'); pass(12000); await settle(); const first = sent(); g.crash(); pass(12000); await settle(); const left = sent();
+    g.reset(); pass(12000); await settle(); const card = g.text('.gkf-res') || '';
+    say(`a new best as the last result, then a crash: sent before the player leaves (${first} → ${left})`, first === 0 && left === 1);
+    say(`… and after the reset its card has the place, the name to add and one line of it (${card.slice(-260)})`, /Sıran/.test(card) && /Adımı ekle/.test(card) && card.split('İsimsiz pilotF-22A').length === 2); }
   check('the long leg: slow, wide, left, waited out; the dot of an unread result', !no.length, no.join(' · '));
 }
 {
