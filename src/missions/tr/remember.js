@@ -185,13 +185,14 @@ const FLIGHTS = [
     id: 'tr-1914-afyon', title: '1914: Afyon\'dan Konya yoluna', short: '1914: Afyon', aircraft: 'nf5', minutes: 3, level: 1, teaches: 'Yer işaretiyle yön bulma', next: 'tr-1914-toros',
     brief: '10 Şubat 1914, Eskişehir\'den Afyon\'a. Afyon\'u tanımak kolay: şehrin ortasından sarp bir kaya, üstünde kalesiyle yükselir. Kaleyi bul, sonra doğuya, Konya yoluna dön.',
     goal: 'Afyonkarahisar Kalesi\'nin üstünden geç, Konya yoluna gir.',
-    params: { dist: 9000, alt: 1500, kt: 320 },
+    params: { dist: 9000, alt: 1540, kt: 320 },
     build: (p) => {
       const k = at(30.53250, 38.75640), s = from(k, 340, p.dist), a = from(k, 125, 7000), b = from(a, 105, 8000), c = from(b, 105, 8000);
       return {
         start: { x: s.x, z: s.z, hdg: 160, alt: p.alt, kt: p.kt }, systems: ['sound'], sounds: [],
         objectives: [
-          { type: 'gates', shape: 'ring', gates: [ring(k, 1420, 200)], tol: 80, label: 'Kaleyi bul, üstünden geç' },
+          { type: 'gates', shape: 'ring', gates: [ring(k, 1490, 200)], tol: 80,   // (the castle's rock is 1,242 m high)
+            label: 'Kaleyi bul, üstünden geç' },
           { type: 'gates', shape: 'ring', gates: [ring(a, 1500, 260), ring(b, 1650, 240), ring(c, 1800, 240)], tol: 90, label: 'Konya yoluna dön' },
         ],
         limit: 330, score: { base: 700, gate: 100, gateAcc: 300, par: 200, perSec: 2 }, stars: [700, 1500, 1980],
