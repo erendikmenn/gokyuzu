@@ -5,6 +5,7 @@ import { createMarkers } from '../../../world-sf/markers.js';
 import { snowRise } from '../../../world-sf/terrain-material.js';
 import { materials, tankGeometry, hoseGeometry, pumpGeometry } from './props.js';
 import { TANK } from './water.js';
+import { createVeil } from './fx.js';
 import { clamp } from '../../util.js';
 
 export async function createRescueView(o) {
@@ -22,6 +23,7 @@ export async function createRescueView(o) {
     if (o.touch && typeof document !== 'undefined') button = waterButton(() => sys.drop());
   }
   if (people) parts.push(people.group, people.craft);
+  if (spec.veil) { const v = createVeil(spec.veil); scene.add(v); parts.push(v); }
   if (compile) {                                                          // (everything seen once before the flight: no first draw in it)
     const loose = parts.filter((g) => !g.parent); for (const g of loose) scene.add(g);
     await Promise.all(parts.map((g) => compile(g)));

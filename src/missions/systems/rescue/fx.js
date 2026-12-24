@@ -46,6 +46,43 @@ const inst = (g, name, size, n) => { const a = new THREE.InstancedBufferAttribut
 /** Only what changed goes to the card. */
 const send = (a, lo, hi) => { a.clearUpdateRanges(); a.addUpdateRange(lo * a.itemSize, (hi - lo + 1) * a.itemSize); a.needsUpdate = true; };
 
+// ------------------------------------------------------------------------------------------------------------ winter sky
+/** The thin high white that stays in the sky after snowfall: one even sheet, no clouds in it. It lies on the far plane like the
+ *  sky's own dome (environment.js), so the ground covers it; brighter round the sun, thicker toward the horizon, where it goes
+ *  over into the haze. how: 0..1, what it takes of the blue overhead. */
+export function createVeil(how) {
+  const U = { ...lightUniforms(), uHow: { value: how } };
+  const m = new THREE.ShaderMaterial({
+    name: 'rescue-veil', uniforms: U, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
+    vertexShader: /* glsl */`
+      varying vec3 vDir;
+      void main() {
+        vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position.z = 0.0;
+        #else
+          gl_Position.z = gl_Position.w;
+        #endif
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uSunDir, uSun, uAmb; uniform float uHow;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir); float y = max(d.y, 0.0), s = max(dot(d, uSunDir), 0.0), s4 = s * s * s * s;
+        float a = 1.0 - pow(1.0 - uHow, 1.0 / (0.30 + 0.70 * y)); a *= smoothstep(-0.03, 0.05, d.y);
+        vec3 c = uSun * (0.066 + 0.05 * s4 + 0.16 * s4 * s4 * s4 * s4) + uAmb * 0.95;
+        gl_FragColor = vec4(c * vec3(1.0, 0.975, 1.07), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  m.customProgramCacheKey = () => 'rescue-veil';
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), m);
+  mesh.name = 'rescue-veil'; mesh.frustumCulled = false; mesh.renderOrder = -10;                   // (before everything else that is seen through)
+  mesh.onBeforeRender = (r, s, cam) => { lights(U); mesh.position.copy(cam.position); mesh.scale.setScalar(Math.min(60000, cam.far * 0.9)); mesh.updateMatrixWorld(); mesh.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld); };
+  return mesh;
+}
+
 // ------------------------------------------------------------------------------------------------------------ smoke
 // A puff is one read of a picture made once: heaps of round lobes like a cauliflower, which way they face in rgb, how thick in a.
 // The light is turned into the picture's own frame at the corners, so a covered pixel costs one read and one dot product: smoke
