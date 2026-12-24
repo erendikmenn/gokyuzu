@@ -42,7 +42,7 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
 
 { // the Aegean: the point in the east, the fuel, the clock, the edge
   const T = stage(DOG).run(5), K = T.m.combat.key; check('nothing is lost while nothing happens', !T.lost());
-  T.run(1, () => { T.apart(); put(T.unit('r1').craft, K.x + 4000, 5000, K.z, 90); }); check('four kilometres from the point: a warning, not the end', !T.lost() && T.said(/hassas noktaya yaklaşıyor/) === 1, `${T.lost()} ${T.says}`);
+  T.run(1, () => { T.apart(); put(T.unit('r1').craft, K.x + 4000, 5000, K.z, 90); }); check('four kilometres from the point: a warning, not the end', !T.lost() && T.said(/hassas noktaya 5 km kaldı/) > 0, `${T.lost()} ${T.says}`);
   T.run(1, () => { T.apart(); put(T.unit('r1').craft, K.x + 500, 5000, K.z, 90); }); check('an opponent at the point ends it', T.lost() === 'Rakip hassas noktaya ulaştı', T.lost());
   const F = stage(DOG).run(3); F.q.fuel = 0; F.run(1); check('no fuel ends it', F.lost() === 'Yakıtın bitti', F.lost());
   const W = stage(DOG).run(3); for (const k of ['r1', 'r2']) { const u = W.unit(k); u.will = 0; u.stage = 'waver'; u.spent = true; } W.q.fuel = 0; W.run(3); check('but not when they have all given up', !W.lost(), W.lost());
@@ -56,6 +56,18 @@ const DOG = 'tr-ege-it-dalasi', ONE = 'tr-kartal-1e1', TWO = 'tr-kartal-2ye2', L
   const O = stage(DOG).run(2), out = (T) => { T.apart(); put(T.c, T.A.x + T.A.r + 2000, 5000, T.A.z, 90); }; O.run(50, () => out(O)); check('outside: told once, not lost at once', !O.lost() && O.said(/dışındasın|geri dön$/) <= 2 && O.heard.includes('edge'), `${O.lost()} ${O.says}`);
   O.run(15, () => out(O)); check('a minute outside ends it', O.lost() === 'Görev sahasından çıktın', O.lost());
   const X = stage(ONE).run(2); X.run(15, () => out(X)); const x1 = X.lost(); X.run(10, () => out(X)); check('in the exercise after twenty-two seconds', !x1 && X.lost() === 'Görev sahasından çıktın', `${x1} ${X.lost()}`);
+}
+{ // one is on his way out near the player, the other goes for the point 20 km away: the pointer goes to that one, and he is called as the first was
+  const T = stage(DOG), K = T.m.combat.key, a = T.unit('r1'), b = T.unit('r2'), far = () => { T.apart(); put(a.craft, K.x - 34000, 6000, K.z, 0); put(b.craft, K.x - 30000, 5000, K.z, 0); };
+  T.run(2, far); check('far from the point nobody is called', !T.said(/hassas/) && !T.heard.includes('key-near'), `${T.says} ${T.heard}`);
+  T.run(1, () => { far(); put(a.craft, K.x + K.r + 9000, 5000, K.z, 90); }); check('the first one near the point is called', T.said(/hassas noktaya yaklaşıyor/) + T.heard.filter((e) => e === 'key-near').length > 0, `${T.says} ${T.heard}`);
+  const said = () => T.said(/hassas noktaya yaklaşıyor/) + T.heard.filter((e) => e === 'key-near').length, one = said();
+  T.run(20, () => { far(); put(a.craft, K.x + K.r + 12000, 5000, K.z, 90); }); check('not again while he stays there', said() === one);
+  T.run(1, () => { T.apart(); put(a.craft, K.x + K.r + 12000, 5000, K.z, 90); put(b.craft, K.x + K.r + 9000, 5000, K.z, 90); }); check('the second one is called too', said() > one && !T.said(/5 km kaldı/), `${T.says} ${T.heard}`);
+  T.run(3, () => { T.apart(); put(a.craft, K.x + K.r + 12000, 5000, K.z, 90); put(b.craft, K.x + K.r + 4500, 5000, K.z, 90); }); check('and once more 5 km before it', T.said(/hassas noktaya 5 km kaldı/) === 1, `${T.says}`);
+  a.will = 0; a.stage = 'waver'; a.spent = a.came = true;
+  T.run(1, () => { T.apart(); put(b.craft, K.x + K.r + 7000, 5000, K.z, 90); put(T.c, b.craft.pos.x - 20000, 5000, K.z, 0); put(a.craft, T.c.pos.x, 5000, K.z - 3000, 0); });
+  check('the pointer shows him, not the one on his way out', T.sys.focus === b.craft.pos && !T.lost(), T.lost());
 }
 { // one opponent has been driven out: time to turn round before anybody calls him back
   const T = stage(DOG).run(2), r = T.unit('r1'), A = T.A; r.will = 0; r.stage = 'waver'; r.spent = r.came = true;

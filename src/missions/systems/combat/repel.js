@@ -22,7 +22,8 @@ const FT = 0.3048;
 
 export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fuel = () => null }) {
   const C = mission.combat, LIMIT = mission.limit, key = C.key || null, home = C.home || null;
-  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, near = false, held = false, done = false, weak = false, late = false;
+  const near = new Set(), last = new Set();      // those called on their way to the key point, 11 km and 5 km before it
+  let lead = null, ward = null, foes = [], t = 0, clearT = 0, contactT = -1, wardT = 0, up = false, took = false, joined = false, sorted = false, seen = false, bingo = false, held = false, done = false, weak = false, late = false;
   const inside = (u) => !u.out;
   /** The fight is over; from here the clock is the way home's. */
   const over = () => { sys.clear = true; mission.limit = Math.ceil(t) + WAY; };
@@ -32,7 +33,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
   return {
     reset() {
       lead = null; ward = enc.units.find((u) => u.ward) || null; foes = enc.units.filter((u) => u.side !== 'tr'); t = clearT = wardT = 0; contactT = -1;
-      up = took = joined = sorted = seen = bingo = near = held = done = weak = late = false; sys.clear = sys.saved = sys.dry = false; sys.keyDist = 1e9;
+      near.clear(); last.clear(); up = took = joined = sorted = seen = bingo = held = done = weak = late = false; sys.clear = sys.saved = sys.dry = false; sys.keyDist = 1e9;
     },
     /** Whom the player follows: he waits overhead, goes in first, fights, and leads the way home. */
     leader(u, o, fight) {
@@ -101,10 +102,17 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
         if (!weak && ward.will < 45) { weak = true; say('Keşif uçağı bırakmak üzere: rakibi hemen uzaklaştır', 'warn'); } else if (ward.will > 70) weak = false;
       }
       if (key) {      // the point they are bound for
-        let best = 1e9; for (const u of foes) if (!u.out && u.stage !== 'waver') best = Math.min(best, Math.hypot(u.craft.pos.x - key.x, u.craft.pos.z - key.z));
+        let best = 1e9, comes = false, soon = false;
+        for (const u of foes) {      // (each is called when he comes near: the second one came with no word, the first had been called)
+          if (u.out || u.stage === 'waver') { near.delete(u); last.delete(u); continue; }
+          const d = Math.hypot(u.craft.pos.x - key.x, u.craft.pos.z - key.z); best = Math.min(best, d);
+          if (d > key.r + 15000) { near.delete(u); last.delete(u); } else if (d < key.r + 11000 && !near.has(u)) { near.add(u); comes = true; }
+          if (d < key.r + 5000 && !last.has(u)) { last.add(u); soon = true; }
+        }
         sys.keyDist = best;
         if (best < key.r) sys.lost = { text: 'Rakip hassas noktaya ulaştı', code: 'through' };
-        else if (!near && best < key.r + 11000) { near = true; radio('key-near', { who: 'bhm' }) || say('Rakip hassas noktaya yaklaşıyor: önünü kes', 'warn'); } else if (best > key.r + 15000) near = false;
+        else if (soon) say('Rakip hassas noktaya 5 km kaldı: hemen önünü kes', 'warn');
+        else if (comes) radio('key-near', { who: 'bhm' }) || say('Rakip hassas noktaya yaklaşıyor: önünü kes', 'warn');
       }
     },
     waver() { radio('turning', { who: 'lider' }) || say('Rakip çekiliyor: peşini bırakma', 'go'); },
