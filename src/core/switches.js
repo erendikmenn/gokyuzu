@@ -15,13 +15,16 @@
 //   decode     a worker decodes the downloaded pictures (bitmap.js)                             ?decode=page
 //   link       programs begin to link while the world still downloads (main.js)                 ?link=0
 //   halves     the city's layer numbers as half floats behind Direct3D 11 (city_material.js)     only ?off=halves
+//   first      the full aircraft and the cockpit are drawn once unseen before they show (first-draw.js) ?first=0
+//   cast       an aircraft's shadow copies are written in one go (rig-shadow-batch.js, shadow-proxy.js; Radeon and GeForce on Windows, gpu-device.js) ?cast=0
+//   steps      a cockpit that arrives in flight is made ready a piece a frame (main.js; the same cards)     ?steps=0
 //   pines      the fire's wood in plain paint on cards cut to the trees (rescue/pines.js)      ?pines=0 (as on 24 December 2026: that wood)
 //   twice      that wood drawn twice, first how near, then only what is seen                   ?pines=once
 // ?off=depth,order turns any of them off by hand, ?off=none ignores the table (to see what a card on the list would do with everything on).
 // Intel's cards run everything below without a measurement of our own (none at hand, 23 December 2026): AMD's integrated card and a GeForce or an
 // M4 gained from each. Their players' records decide.
 
-export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardtime', 'lights', 'parts', 'lamps', 'middle', 'decode', 'link', 'halves', 'pines', 'twice'];
+export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardtime', 'lights', 'parts', 'lamps', 'middle', 'decode', 'link', 'halves', 'first', 'cast', 'steps', 'pines', 'twice'];
 
 /** { gpu: a pattern for the card's name, os: optional, off: names, why: the record that says so }, for example
  *  { gpu: /Intel.*(UHD|HD) Graphics/i, os: 'windows', off: ['depth'], why: '…' } */

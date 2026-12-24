@@ -108,6 +108,20 @@ export function hardwareD3D11(d) {
 // The two rules below name card families because each was measured to help on one only (GeForce laptop; Radeon integrated).
 // Everything that helped on both is for every card on D3D11, Intel's included: hardwareD3D11.
 
+/**
+ * How a cockpit that arrives in flight is made ready: is `name` on? `first`, it is drawn once unseen before it shows (first-draw.js), wherever that can be
+ * done. `cast`, its shadow copies in one go, and `steps`, the page's own work a piece a frame: in Chrome and Edge on Windows with a Radeon or a GeForce.
+ * The longest frame of the first look, three rounds, 24 December 2026, with none / cast / cast and steps / all three:
+ *   Radeon integrated: 737 55 / 46 / 37 / 35 ms, F-16 58 / 69 / 35 / 30, A320 51 / 49 / 38 / 40, UH-60 69 / 78 / 43 / 43, F-22 109 / 95 / 37 / 30.
+ *   Intel UHD 630 (a Mac, reversed depth as on Windows), none / cast / steps / first: F-16 219 / 219 / 616 / 129, UH-60 1255 / 1229 / 921 / 1277,
+ *   A320 396 / 408 / 408 / 402, F-22 332 / 341 / 779 / 339: steps made it longer on two of four, cast changed nothing.
+ * No GeForce was measured with them; a card that does not say what it is counts as an Intel one. `asked`: ?first= ?cast= ?steps=, 1 on and 0 off anywhere.
+ */
+export function readiesCockpit(name, d, { asked = null, off = false } = {}) {
+  if (asked === '0' || asked === '1') return asked === '1';
+  return !off && (name === 'first' || (hardwareD3D11(d) && /Radeon|AMD|GeForce|NVIDIA/i.test(d.gpu)));
+}
+
 // Submit the completed airliner view before Chromium composites the frame. Measured on GeForce, with log depth (main.js asks
 // only then; reversed depth is the normal case). Integrated GPUs use the browser's default.
 export function preferCockpitFlush(d) {

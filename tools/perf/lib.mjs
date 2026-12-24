@@ -25,9 +25,10 @@ export const flag = (name) => process.argv.includes(name);
 export function save(name, obj) { const p = path.join(OUT, name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(obj, null, 1)); return p; }
 
 /** Chromium flags: ANGLE on Metal (the real Apple GPU) or Windows' own D3D11, GPU blocklist off, precise heap numbers.
- *  Windows: the installed Chrome with a window, in the signed-in desktop (win/agent.mjs); PERF_CARD=high|low: which card of a two-card computer. */
-const WIN = process.platform === 'win32', CARD = process.env.PERF_CARD;
-export const GPU_ARGS = ['--mute-audio', ...(WIN ? (CARD === 'high' ? ['--force_high_performance_gpu'] : CARD === 'low' ? ['--force_low_power_gpu'] : []) : ['--use-angle=metal']), '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', ...(process.env.PERF_ARGS || '').split(' ').filter(Boolean)];   // (PERF_ARGS: more browser switches, the last one of a kind wins)
+ *  Windows: the installed Chrome with a window, in the signed-in desktop (win/agent.mjs); PERF_CARD=high|low: which card of a two-card computer.
+ *  Elsewhere PERF_CHROME=1 does the same: the installed Chrome with a window, a new empty profile, and the graphics path it chooses itself. */
+const WIN = process.platform === 'win32', CARD = process.env.PERF_CARD, REAL = WIN || process.env.PERF_CHROME === '1';
+export const GPU_ARGS = ['--mute-audio', ...(WIN ? (CARD === 'high' ? ['--force_high_performance_gpu'] : CARD === 'low' ? ['--force_low_power_gpu'] : []) : REAL ? [] : ['--use-angle=metal']), '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', ...(process.env.PERF_ARGS || '').split(' ').filter(Boolean)];   // (PERF_ARGS: more browser switches, the last one of a kind wins)
 /** Extra flags to lift the 60 Hz cap (throughput / headroom measurements). */
 export const UNCAPPED_ARGS = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
 
@@ -43,7 +44,7 @@ export async function launch(opts = {}) {
   await free();   // (Windows: nobody is at the computer)
   const browser = engine === 'webkit'
     ? await webkit.launch()
-    : await chromium.launch({ ...(WIN ? { channel: 'chrome', headless: false } : {}), args: [...GPU_ARGS, ...(uncapped ? UNCAPPED_ARGS : []), ...(opts.extraArgs || [])] });
+    : await chromium.launch({ ...(REAL ? { channel: 'chrome', headless: false } : {}), args: [...GPU_ARGS, ...(uncapped ? UNCAPPED_ARGS : []), ...(opts.extraArgs || [])] });
   // touch devices (tools/perf/matrix.mjs tablet / phone profiles): hasTouch → (pointer: coarse), maxTouchPoints > 0
   const ctxOpts = { viewport: { width, height }, deviceScaleFactor: dpr, ignoreHTTPSErrors: true };
   if (opts.hasTouch) ctxOpts.hasTouch = true;

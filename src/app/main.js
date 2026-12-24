@@ -11,6 +11,7 @@ import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, g
 import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
 import { attachWhenReady } from './cockpit-hold.js';
+import { createFirstDraw } from '../core/first-draw.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
@@ -47,7 +48,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap, plainPanels as noBlur } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
+import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst, readiesCockpit } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
 import { installFloatDepthTarget } from '../core/float-depth-target.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
@@ -67,11 +68,12 @@ import { RECEIVERS, askedInVain, createRefusals, listens, onCall, whyNone } from
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
-import { setShadowRenderer } from '../core/shadow-proxy.js';
-import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
+import { copies as shadowCopies, setShadowRenderer } from '../core/shadow-proxy.js';
+import { batchRigCasters, rigCasterSteps, unbatchRigCasters } from '../core/rig-shadow-batch.js';
+import { inSlices } from '../core/slices.js';
 import { batchRigParts } from '../core/rig-draw-batch.js';
 import { batchLamps } from '../core/rig-lamps.js';
-import { compileAll, inTime } from '../core/shadow-programs.js';
+import { compileAll, compileShadows, inTime } from '../core/shadow-programs.js';
 import { panelSample } from '../refuel/panel.js';   // (here and not asked for later: runtime.js needs the same file, and one lost request would take the tanker away for the flight)
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
@@ -134,6 +136,7 @@ if (rendererKind === 'webgl') renderer.debug.checkShaderErrors = false;   // (th
 const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
+shadowCopies.whole = readiesCockpit('cast', detectDevice(), { asked: params.get('cast'), off: switchedOff('cast', detectDevice()) });   // (?cast=0: an aircraft's shadow copies number by number, as before; ?cast=1: in one go on any card)
 const lightsOnce = backend.isNode || params.get('once') === '0' || switchedOff('lights', detectDevice()) ? null : sendLightsOnce(renderer);   // (?once=0: three hands the lights over with every program change)
 // (the texture encoder's programs compile while the menu is read; the world's first pictures waited for them. Only where the browser compiles beside the page: without the extension, Firefox, asking for the result holds the empty page up)
 if (!backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile')) textureEncoder(renderer, quality).catch(() => {});
@@ -181,6 +184,10 @@ const flareLight = quality.deviceClass === 'phone' ? null : createFlareLight();
 if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
+// (what is about to show is drawn once unseen, first-draw.js; ?first=0: its first frame pays for it, as before)
+const firstDraw = depthTarget && readiesCockpit('first', detectDevice(), { asked: params.get('first'), off: switchedOff('first', detectDevice()) }) ? createFirstDraw(renderer, { scene, camera, like: () => depthTarget.target, frame: () => nextFrame(), done: () => cardDone(CARD_WAIT) }) : null;
+// (a cockpit that arrives in flight is made ready a piece a frame; ?steps=0: all of it in one, as on every card but a Radeon or a GeForce on Windows; ?steps=1: a piece a frame on any card)
+const inSteps = readiesCockpit('steps', detectDevice(), { asked: params.get('steps'), off: switchedOff('steps', detectDevice()) });
 scene.add(camera);
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -478,6 +485,7 @@ async function start() {
   prepareRefuel();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
+  else if (cameraRig.view === 'cockpit') drawAhead(state.rig, state.rig.object, false);
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
   // without KHR_parallel_shader_compile): tells a shader-bound start (Firefox / Windows, integrated GPUs) from a slow line
   if (telemetryOn) flightStats.start({ livery: state.liveryName, fuel: state.fuelUnlimited ? 'unlimited' : 'real', flares: state.flares ? state.flares.logic.mode : null,
@@ -748,6 +756,7 @@ function setupCockpit(def, firstLoad = null) {
       }
     }).catch(() => {});   // optional warm-up: bindDisplays retries an import failure
     const loadingDeck = firstLoad || loader.loadGLTF(def.model.cockpitUrl);
+    if (inSteps && state.readyAt && !backend.isNode) programKinds().catch(() => {});   // (a small file that the cockpit would wait for)
     firstLoad = null;  // a retry always gets a fresh request
     const g = await loadingDeck;
     if (warm) {
@@ -759,6 +768,7 @@ function setupCockpit(def, firstLoad = null) {
       await prepareAtlases(texturesIn(g.scene), nextFrame, texture => renderer.initTexture(texture), active);
       await instruments;
     }
+    if (inSteps && state.readyAt && !backend.isNode) await nextFrame();   // (not in the task the last of its files came in)
     const rig = state.rig;
     if (!rig || state.def !== def || rig.cockpitReady || g.scene.parent) return;   // (attached already / other aircraft)
     if (state.standIn && rig === state.standIn.rig) state.standIn.cockpit = { scene: g.scene, snap: snapshotNodes(g.scene) };
@@ -837,8 +847,26 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
   };
   // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once)
   if (late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
-    attachWhenReady(rig, cockpitScene, { attach, setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => compileInScene(cockpitScene), warm: () => state.world?.warm?.(cockpitScene, 'now'),
-      view: () => cameraRig.view, current: () => state.rig === rig, shown: () => { if (cameraRig.view === 'cockpit') displaysStale = true; }, wait: sleep });
+    // What makes it ready is 10 to 90 ms of the page's own time, and nobody sees it before the last piece: a few ms a frame. The driver links while the
+    // shadow copies are laid down and the displays are painted.
+    const wanted = () => state.rig === rig, airliner = def.category === 'airliner';
+    let paint = null, held = true;
+    const begin = async () => {
+      state.cockpitGen = (state.cockpitGen || 0) + 1;
+      setupShadows(cockpitScene);
+      paint = await bindDisplays(def, rig, airliner, () => held);
+    };
+    const pieces = async () => {
+      // (a lost connection can keep the file away that names the programs: then all of them in one frame, as before)
+      const linked = await compileInSteps(cockpitScene, wanted).catch(() => ({ done: compileInScene(cockpitScene) }));
+      try { if (wanted()) await cockpitShadows(rig, wanted); } finally { await paint?.(wanted); }   // (whatever happens there, no display stays blank)
+      await linked.done;
+    };
+    attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
+      view: () => cameraRig.view, current: () => state.rig === rig, shown: () => {
+        state.cockpitGen++; held = false; runDisplays();   // (after the four seconds it shows as it is: what is not painted yet is painted now)
+        if (cameraRig.view === 'cockpit') displaysStale = true;
+      }, wait: sleep });
     return;
   }
   attach();
@@ -846,8 +874,17 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
   // Compile only the new deck after its rig has set shadow flags. Skip the
   // redundant walk when the first cockpit frame has already compiled it.
   afterFrames(2, () => {
-    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {});
+    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {}).then(() => drawAhead(rig, cockpitScene, true));
   });
+}
+/** What nobody has looked at yet is drawn once unseen, when the first seconds of the flight are over and its pictures are on the card: the cockpit
+ *  of a flight that began outside, or the outside of one that began in the cockpit (linked behind the loading screen, but never drawn). */
+async function drawAhead(rig, root, inside) {
+  const wanted = () => state.rig === rig && !state.halted && (cameraRig.view === 'cockpit') !== inside;
+  if (!firstDraw || !(quality.gpuBudgetMB >= 1700)) return;   // (phones and tablets: no picture goes to the card that nobody may ever look at, as in warm-queue.js)
+  while (!state.readyAt || performance.now() - state.readyAt < 3000 || state.upgrade || state.deckStrips?.left) { if (!wanted()) return; await sleep(500); }
+  await state.world?.warm?.(root, true);
+  if (wanted()) await firstDraw.draw(root, wanted);
 }
 /** Local transforms, visibility and screen UVs of a freshly loaded cockpit, to give a second rig the same starting point. */
 function snapshotNodes(root) {
@@ -924,7 +961,7 @@ function stepUpgrade(up) {
     up.textures = textureStrips(renderer, texturesIn(up.rig.object));
     // (five minutes at most: until then the simple aircraft flies, and what is not linked by then the first draw waits for)
     compileAircraftViews(up.rig, () => inTime(compileAll(renderer, up.rig.object, camera, scene), 300000))
-      .then(() => state.world?.warm?.(up.rig.object)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
+      .then(() => state.world?.warm?.(up.rig.object)).then(() => firstDraw?.draw(up.rig.object, () => state.upgrade === up)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
   } else up.textures.step();   // (a large one in strips over several frames)
 }
 function swapAircraft(up) {
@@ -997,6 +1034,22 @@ function compileInScene(obj) {
   parent.children.splice(i, 1);
   obj.parent = null;
   try { return compileAll(renderer, obj, camera, scene); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
+}
+
+const programKinds = () => loadCode(() => import('../core/program-switch.js'));
+/** compileInScene for something that nobody sees yet: a few kinds of material a frame (three writes each program's text on the page, 1 to 3 ms). `done`:
+ *  when the driver has linked them all. */
+async function compileInSteps(obj, still) {
+  const { kinds } = await inTime(programKinds(), 1500), list = kinds(obj), linked = [];   // (not there in time: the caller asks for all of them at once)
+  for (let i = 0; i < list.length && still();) {
+    const until = performance.now() + 4;
+    do {
+      const some = list.slice(i, i += 2);
+      linked.push(compileAll(renderer, { traverse: (fn) => some.forEach(fn), traverseVisible() {} }, camera, scene));   // (its lights are the scene's: it is in it)
+    } while (i < list.length && performance.now() < until);
+    if (i < list.length) await nextFrame();
+  }
+  return { done: Promise.all(linked) };
 }
 
 // The D3D11 first cockpit frame otherwise links an extra glass variant when
@@ -1121,7 +1174,18 @@ function rigShadowProxies(rig, cockpitOnly = false) {
   // A stand-in hands the very same deck meshes to the final rig. Wrap their
   // frustum tests only once, after the handoff, with the final rig's pivots.
   if (!state.night && !mobileShadows && rig !== state.standIn?.rig) rig.cockpitShadowProxies?.();
-  if (params.get('acshadow') !== 'parts' && params.get('acshadow') !== '0') batchRigCasters(rig.object);   // (?acshadow=parts: a draw per moving part, as before)
+  if (RIG_CASTERS) batchRigCasters(rig.object);
+}
+const RIG_CASTERS = !['parts', '0'].includes(params.get('acshadow'));   // (?acshadow=parts: a draw per moving part, as before)
+/** The same for a cockpit nobody sees yet, a few ms a frame: the aircraft goes on casting as it does until the copies of all its parts are there and
+ *  the driver has linked what they are drawn with (another face side is another program: 25 ms in the frame of its first shadow). */
+async function cockpitShadows(rig, still) {
+  if (!renderer.shadowMap.enabled || !RIG_CASTERS) { rigShadowProxies(rig, true); return; }
+  if (!state.night && !mobileShadows && rig !== state.standIn?.rig) { rig.cockpitShadowProxies?.(); await nextFrame(); if (!still()) return; }   // (its parts are new here: no batch has wrapped their tests)
+  const made = await inSlices(rigCasterSteps(rig.object), nextFrame, 4);
+  if (!made || !still()) return;
+  await inTime(compileShadows(renderer, { traverse: (fn) => made.batches.forEach(fn) }, camera, scene), 1500);
+  if (still()) made.place();
 }
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);
@@ -1181,19 +1245,25 @@ async function refitDisplays(size) {
 }
 // mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
 const screenOptions = (mesh, rig) => ({ mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
-function bindDisplays(def, rig, inDeck = false) {
+/** Nothing on a display stands still any longer (paintDisplays, bindDisplays). */
+const runDisplays = () => { for (const { display } of state.displays) if (display.enabled === false) display.enabled = true; };
+/** later: is the cockpit still out of sight when they are bound? Then they stand still until the function this resolves to has painted each and sent it
+ *  up, a few ms a frame. */
+function bindDisplays(def, rig, inDeck = false, later = () => false) {
   const list = Object.entries(def.model.displays || {});
   if (!list.length) return;
   return avionics().then(module => {
     if (state.def && state.def !== def) return;   // another aircraft meanwhile
-    const createDisplay = deckFactory(module, def);
+    const createDisplay = deckFactory(module, def), wait = later();
     let added = 0;
+    if (!wait) runDisplays();   // (the full aircraft took a held cockpit over from the simple one: its displays are bound, and nobody paints them any more)
     for (const [meshName, type] of list) {
       const mesh = rig.screens[meshName];
       if (!mesh) { console.warn(`[app] screen mesh ${meshName} missing`); continue; }
       if (state.displays.some((d) => d.mesh === mesh)) continue;
       const display = createDisplay(type, screenOptions(mesh, rig));
       mesh.material = bindScreenMaterial(display, type);
+      display.enabled = !(wait && !display.draws);   // (a shared one may stand still from an aircraft that was left in between)
       state.displays.push({ display, mesh, type });
       added++;
     }
@@ -1203,9 +1273,29 @@ function bindDisplays(def, rig, inDeck = false) {
       const idle = !backend.isNode && quality.deviceClass === 'phone' && detectDevice().engine === 'webkit';
       state.panelClock = panelClock(state.displays, idle ? texture => renderer.initTexture(texture) : null);
     }
+    if (wait) return paintDisplays(state.displays);
     if (added && !inDeck) compileInScene(rig.object).catch(() => {});
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[app] avionics', e); });
 }
+
+/** The first picture of a display draws its scales and letters for good, 5 to 15 ms, and the first upload makes its texture: no other is begun in a frame
+ *  that had more than 4 ms of it, and one that took longer goes up in the next. */
+const paintDisplays = (list) => async (still) => {
+  const turn = async () => { await nextFrame(); return performance.now() + 4; };
+  let until = 0;
+  try {
+    for (const s of list) {
+      if (s.display.enabled !== false) continue;   // (painted for the other seat, or before the cockpit was here)
+      if (performance.now() >= until) until = await turn();
+      if (!still() || state.displays !== list) return;
+      const { display } = s, t = performance.now();
+      display.enabled = true;
+      display.update(0, state.view, state.world, true);
+      if (performance.now() - t > 4) until = await turn();
+      if (still() && !state.halted) renderer.initTexture(display.texture);
+    }
+  } finally { for (const { display } of list) if (display.enabled === false) display.enabled = true; }   // (shared with the next aircraft)
+};
 
 /**
  * Self-lit screens. The display supplies its blend mode and optional cutout for dial apertures.
@@ -1666,7 +1756,7 @@ function frame(ts) {
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0 + deckMs;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;
-      if (cpu > 50) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
+      if (cpu > 50 || firstDraw?.busy) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
       if (fpsAcc >= 1) {
         const fps = fpsFrames / fpsAcc;
         window.__fps = fps;
@@ -1765,8 +1855,9 @@ function simulate(dt, t0) {
           ck.done.add(m); found++;
           if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
         };
+        const own = rig.withoutCockpit;   // (a cockpit that is held out of sight may bring a light of its own: its turn comes when it shows)
         rig.object.traverse((o) => {
-          if (!o.isMesh || /^(screen|light)/i.test(o.name)) return;
+          if (!o.isMesh || (own && !own.has(o)) || /^(screen|light)/i.test(o.name)) return;
           if (Array.isArray(o.material)) for (const m of o.material) dim(m); else dim(o.material);
         });
         ck.gap = found ? 1 : Math.min(16, ck.gap * 2);
