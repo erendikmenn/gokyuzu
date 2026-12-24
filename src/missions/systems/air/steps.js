@@ -58,6 +58,10 @@ class Step extends Objective {
   get air() { return this.env.sys.air; }
   get sc() { return this.env.score || {}; }
   craft() { const c = this.air.find(this.def.id); if (!c) this.fail('Uçak görüş dışına çıktı', 'lost'); return c; }
+  /** The mark on aircraft c, after beside(). Close by it stands under it: the aircraft itself, its paint and its lights are what he is here to see. */
+  mark(c) {
+    this.spot.copy(c.pos); this.spot.y -= clamp((900 - R.range) / 500, 0, 1) * (c.T.length * 0.3 + R.range * 0.025); this.target = this.spot;
+  }
   /** progress as text only when it reads differently (`key`: what it shows). */
   show(key, text) { if (key !== this.key) { this.key = key; this.progress = text(); } }
   update(s) {
@@ -135,7 +139,7 @@ class Place extends Step {
     const { big, inside, word } = amiss(d);
     // (once he is there the mark stands on the aircraft: the middle of his place is somewhere beside or behind him)
     this.there = inside || (this.there && big < 30);
-    if (R.range > 1800 || this.there) this.target = c.pos;
+    if (R.range > 1800 || this.there) this.mark(c);
     else { this.spot.set(c.pos.x + R.fx * mid(d.ahead) + R.fz * mid(d.left), c.pos.y + mid(d.up), c.pos.z + R.fz * mid(d.ahead) - R.fx * mid(d.left)); this.target = this.spot; }
     // a little out of his place the clock only waits: whoever sways to and fro gets there too, with fewer points for it
     if (inside) this.hold += dt; else if (big > 60) this.hold = Math.max(0, this.hold - dt * 0.4);
@@ -162,7 +166,7 @@ class Rock extends Step {
   begin() { this.side = 0; this.n = 0; this.last = 0; this.asked = 0; this.missed = 0; this.first = 0; this.tell = 2; this.shy = 6; this.most = 0; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos; this.air.look(c, !!this.asked);
+    beside(c, p); this.mark(c); this.air.look(c, !!this.asked);
     if (this.asked) {
       if (c.brain.missed > this.missed) { this.missed = c.brain.missed; this.asked = 0; this.n = 0; this.side = 0; this.shy = 6; this.air.radio('no-answer') || this.say('Görmediler: biraz öne geç, yeniden salla'); return; }
       this.show('wait', () => 'Cevap bekleniyor');
@@ -237,7 +241,7 @@ class Stay extends Step {
   begin() { this.left = this.def.km * 1000; this.near = 0; this.all = 0; this.told = false; this.tell = 0; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos; this.air.look(c, 85 * DEG); this.all += s.dt; this.tell -= s.dt;
+    beside(c, p); this.mark(c); this.air.look(c, 85 * DEG); this.all += s.dt; this.tell -= s.dt;
     if (!this.told) { this.told = true; this.tell = 8; this.air.later(3, 'stay', null, 'BHM: sahadan çıkana kadar yanında kal'); }
     const by = R.range < 700, close = R.range < 40;
     const { inside, word } = amiss(this.def); if (inside) this.near += s.dt;
@@ -309,7 +313,7 @@ class Join extends Step {
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     const level = Math.abs(s.roll) < 8 && Math.abs(p.vel.y) < 8; if (this.all || level || this.t > 15) { this.all += s.dt; if (level) this.even += s.dt; }      // (from when he has levelled off)
-    const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; this.target = c.pos;
+    const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; beside(c, p); this.mark(c);
     if (gap < 200) this.air.look(c, true);      // (he comes from behind)
     if (there && !this.told) { this.told = true; this.air.radio('join'); }
     if (there) this.hold += s.dt; else this.hold = Math.max(0, this.hold - s.dt);

@@ -179,10 +179,13 @@ if (args[0] === 'odd') {
 if (args[0] === 'radio') {
   const W = trWorld({ fields: ['LTBF', 'LTBU', 'LTAP', 'LTBL', 'LTBY'] }), out = [], say = (name, ok, text = '') => out.push({ name, ok: !!ok, text: String(text) });
   const { bearing } = await import('../src/missions/util.js');
+  let marks = 0, lift = 9, drop = 0;      // close by, the pointer's mark on an aircraft: how far under it (its lengths, m)
   const listen = async (id, o = {}) => {
     const log = []; let on = false, now = 0, last = null;
     const r = await flyMission(id, { world: W, secs: 620, ...o, watch: (f, rt, t) => {
       now = t; last = f; const a = rt.systems.air; if (!on) { on = true; a.heard = (e, d) => { const at = rt.objective.target, c = a.crafts[0] || at; log.push({ e, t: now, d, up: !f.onGround, brg: c && bearing(f.position.x, f.position.z, (c.pos || c).x, (c.pos || c).z), km: c && Math.hypot((c.pos || c).x - f.position.x, (c.pos || c).z - f.position.z) / 1000, ft: c && (c.pos || c).y / 0.3048 }); }; }
+      const ob = rt.objective, m = ob.def.id && a.find(ob.def.id);
+      if (m && ob.target && ob.status === 'active' && ['air-place', 'air-rock', 'air-stay', 'air-join'].includes(ob.def.type) && Math.hypot(ob.target.x - m.pos.x, ob.target.z - m.pos.z) < 0.01 && f.position.distanceTo(m.pos) < 380) { marks++; lift = Math.min(lift, (m.pos.y - ob.target.y) / m.T.length); drop = Math.max(drop, m.pos.y - ob.target.y); }
       o.watch?.(f, rt, t);
     } });
     for (const x of log) if (!LISTS[id].includes(x.e)) say(`${id}: '${x.e}' is not on its list`, false);
@@ -197,6 +200,7 @@ if (args[0] === 'radio') {
   L = await listen('tr-alarm', { pilot: pilot() }); say('the first alert: nobody there after all, the wingman comes, home', L.r.result.ok && L.names === 'alarm takeoff wing-up contact-look false-alarm join home', L.names);
   L = await listen('tr-kim', { pilot: pilot() }); say('who is this: no alarm, no tower in the air', L.r.result.ok && L.names === 'contact-look identified answer stay recall', L.names);
   L = await listen('tr-refakat', { pilot: pilot() }); say('escort: stay with it, their answer, you may leave', L.r.result.ok && L.names === 'stay answer released', L.names);
+  say('beside an aircraft the mark stands under it, not on it', marks > 1000 && lift >= 0.3 && drop < 25, `${marks}: ${lift.toFixed(2)} lengths, ${drop.toFixed(0)} m`);
   let kept = 0, app = 0; const T = pilot();
   L = await listen('tr-telsiz', { pilot: T, watch: (f, rt) => { if (rt.objective.def.type !== 'air-overfly' || !f.gearHandleDown) return; kept = f.assist?.app ? kept + 1 : 0; app = Math.max(app, kept); } });
   say('the silent airliner: it follows him, you may leave', L.r.result.ok && L.names === 'contact-look lead-in released', L.names);
