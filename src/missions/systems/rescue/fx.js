@@ -84,7 +84,7 @@ const PUFF_VS = /* glsl */`
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed; attribute vec4 aBorn;             // phase and three random numbers; where it began, how thick
   uniform float uTime, uLife, uRise, uQuick, uS0, uS1, uNear, uLean, uCool, uDense; uniform vec3 uWind, uSunDir, uSun, uAmb, uC0, uC1, uGlow;
-  varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA; varying float vThin;
+  varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA, vGlow; varying float vThin;
   void main() {
     float t = fract(uTime / uLife + aSeed.x), age = t * uLife;
     float up = uRise * mix(t, (1.0 - exp(-2.4 * t)) * 1.1, uQuick) * (0.82 + 0.36 * aSeed.y);
@@ -105,7 +105,8 @@ const PUFF_VS = /* glsl */`
     vL = vec4(vec2(c * l.x + s * l.y, c * l.y - s * l.x) * f, l.z, pow(max(-l.z, 0.0), 4.0) * 0.5);    // (light in the picture's frame; the sun behind it: bright edges)
     vThin = 0.05 + 0.30 * smoothstep(0.25, 1.0, t);                                            // (old smoke frays)
     vec3 C = mix(uC0, uC1, smoothstep(0.0, 0.45, t));
-    vSun = C * uSun; vAmb = C * uAmb * (0.88 + 0.12 * h.y) + uGlow * exp(-t * uCool) * 0.7 * aBorn.w / (1.0 + 2.2 * uSun.g);   // (by day the sun outshines the flames' light on it)
+    vSun = C * uSun; vAmb = C * uAmb * (0.88 + 0.12 * h.y);
+    float e = exp(-up / uCool); vGlow = uGlow * vec3(1.0, 0.45 + 0.55 * e, 0.2 + 0.8 * e * e) * e * aBorn.w / (1.0 + 7.0 * uSun.g);   // (the flames' light on it, redder and weaker higher up; by day the sun outshines it)
     vA = vec3(a, vec2(-s, c) * f * 0.35);                                                      // (how thick; which way is up in the picture)
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
@@ -117,7 +118,7 @@ const PUFF_FS = /* glsl */`
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
   uniform sampler2D tPuff;
-  varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA; varying float vThin;
+  varying vec2 vUv; varying vec4 vL; varying vec3 vSun, vAmb, vA, vGlow; varying float vThin;
   void main() {
     vec4 t = texture2D(tPuff, vUv);
     float a = clamp((t.a - vThin) * 1.35, 0.0, 1.0) * vA.x;
@@ -125,6 +126,7 @@ const PUFF_FS = /* glsl */`
     #include <logdepthbuf_fragment>
     vec3 N = t.rgb * 2.0 - 1.0; float lit = clamp(dot(N, vL.xyz) * 0.62 + 0.52, 0.12, 1.0);
     gl_FragColor = vec4(vSun * (0.30 * lit * lit + 0.02 + vL.w * (1.0 - t.a) * 0.5) + vAmb * (0.86 + dot(N.xy, vA.yz)), a);
+    float under = clamp(0.30 - 2.3 * dot(N.xy, vA.yz), 0.0, 1.0); gl_FragColor.rgb += vGlow * (under * under);   // (only what faces down sees the fire)
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -133,7 +135,7 @@ const PUFF_FS = /* glsl */`
 const OCT = []; for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; OCT.push(Math.cos(a) * 1.0824, Math.sin(a) * 1.0824, 0); }
 
 /**
- * A column of smoke. o: { n, life (s), rise (m), quick (1: fast at first, as over a fire; 0: evenly, a small source whose puffs must touch), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (how fast that goes, per life),
+ * A column of smoke. o: { n, life (s), rise (m), quick (1: fast at first, as over a fire; 0: evenly, a small source whose puffs must touch), s0, s1 (size at birth and at the end, m), from, to (colours, linear), glow, cool (m over the source where a third of it is left),
  * dense, wind {x, z} m/s, lean 0..1 (how much of the wind it has at the ground) }
  * birth(i, out): out.set(x, y, z, strength 0..1) from the mesh, whenever a puff is born again
  */
@@ -168,7 +170,7 @@ const FLAME_VS = /* glsl */`
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed; attribute vec2 aKind;              // place along the front 0..1, phase, two random numbers; spark?, rate
   uniform sampler2D tCells; uniform float uTime, uCells, uHigh; uniform vec3 uBack, uWind;
-  varying vec2 vUv; varying float vHeat, vSpark, vSeed, vS;
+  varying vec2 vUv; varying float vHeat, vSpark, vSeed, vAge;
   void main() {
     float f = aSeed.x * (uCells - 1.0); int i = int(f);
     vec4 A = texelFetch(tCells, ivec2(i, 0), 0), B = texelFetch(tCells, ivec2(i + 1, 0), 0), C = mix(A, B, fract(f));
@@ -180,12 +182,13 @@ const FLAME_VS = /* glsl */`
       p += up * (2.0 + t * (12.0 + 30.0 * aSeed.w)) + uWind * t * 3.4 + vec3(sin(uTime * 2.1 + aSeed.y * 40.0), 0.0, cos(uTime * 1.7 + aSeed.w * 40.0)) * (0.6 + 2.6 * t);
       size = vec2(max(0.10, far * 0.0011)); vHeat = (1.0 - t) * step(0.1, s);
     } else {
-      float w = mix(2.4, 5.4, aSeed.w) * (0.55 + 0.45 * s);
-      p += up * (hgt * 0.42 + t * hgt * 0.55) + uWind * t * 0.55 * hgt * 0.12;
-      size = vec2(w * (1.0 - 0.45 * t), hgt * (0.62 - 0.18 * t)); vHeat = smoothstep(0.0, 0.16, t) * (1.0 - t * t) * smoothstep(0.02, 0.2, s);
+      float w = mix(3.0, 6.6, aSeed.w) * (0.55 + 0.45 * s);
+      // (it stands on the ground: nothing cuts its foot off; old it lets go)
+      size = vec2(w * (1.0 - 0.35 * t), hgt * (0.50 + 0.16 * t));
+      p += up * (size.y * 0.94 + t * t * hgt * 0.30) + uWind * t * 0.55 * hgt * 0.12; vHeat = smoothstep(0.0, 0.16, t) * (1.0 - t * t) * smoothstep(0.02, 0.2, s);
     }
     p += (right * q.x * size.x + up * q.y * size.y) * step(0.004, vHeat);
-    vUv = q; vSpark = aKind.x; vSeed = aSeed.y * 9.0 + aSeed.w; vS = s;
+    vUv = q; vSpark = aKind.x; vSeed = aSeed.y * 9.0 + aSeed.w; vAge = t;
     vHeat *= smoothstep(1.0, 9.0, far) * exp(-far * 0.00007);
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
@@ -195,21 +198,24 @@ const FLAME_FS = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_fragment>
   uniform float uTime; uniform sampler2D tNoise;
-  varying vec2 vUv; varying float vHeat, vSpark, vSeed, vS;
+  varying vec2 vUv; varying float vHeat, vSpark, vSeed, vAge;
   void main() {
     #include <logdepthbuf_fragment>
     if (vHeat < 0.004) discard;
     if (vSpark > 0.5) { float d = 1.0 - length(vUv); if (d <= 0.0) discard; gl_FragColor = vec4(vec3(7.0, 2.6, 0.5) * d * vHeat, 0.0); }
     else {
       float y = vUv.y * 0.5 + 0.5;
-      vec2 n = vec2(texture2D(tNoise, vec2(vUv.x * 0.22 + vSeed, y * 0.34 - uTime * 0.62 + vSeed)).g, texture2D(tNoise, vec2(vUv.x * 0.5 - vSeed, y * 0.7 - uTime * 1.15)).g) - 0.5;
-      float x = vUv.x + n.x * 1.5 * y, wide = (1.0 - y) * (0.55 + 0.6 * y) + 0.16;           // broad at the foot, torn to a tip
-      float h = clamp(1.0 - abs(x) / max(wide, 0.05), 0.0, 1.0) * smoothstep(0.0, 0.14, y) + n.y * 0.95 * y;
-      h = clamp(h * 1.25 - y * 0.42, 0.0, 1.0) * vHeat;
+      vec2 n = texture2D(tNoise, vec2(vUv.x * 0.17 + vSeed, y * 0.30 - uTime * 0.50 + vSeed)).rg - 0.5, q = texture2D(tNoise, vec2(vUv.x * 0.42 - vSeed, y * 0.80 - uTime * 1.05)).rg - 0.5;
+      float x = vUv.x + n.x * 1.7 * y + q.y * 0.6 * y;
+      float wide = mix(0.30, 0.64, smoothstep(0.0, 0.30, y)) * (1.0 - 0.78 * smoothstep(0.30, 1.0, y));      // a drop: narrow at the foot, drawn out to a tip
+      float h = 1.0 - abs(x) / wide + q.y * (0.6 + 2.2 * y) + n.y * 0.9 * y - 0.45 * y * y;                    // (the noise eats into it, the more the higher)
+      h = smoothstep(-0.10, 1.0, h) * smoothstep(0.0, 0.26, y + n.x * 0.22) * (1.0 - smoothstep(0.80, 1.0, y)) * smoothstep(0.0, 0.05, y) * vHeat;
       if (h < 0.01) discard;
-      vec3 c = mix(vec3(1.5, 0.16, 0.012), vec3(4.6, 1.35, 0.13), smoothstep(0.08, 0.5, h)); c = mix(c, vec3(6.0, 3.1, 0.75), smoothstep(0.55, 1.0, h));
-      float a = smoothstep(0.0, 0.35, h);
-      gl_FragColor = vec4(c * a, a * 0.72);
+      // hot and bright low in the middle, orange, then a dark red that goes over into the smoke
+      float T = h * 1.2 - y * 0.60 - vAge * 0.20 + 0.10;
+      vec3 c = mix(vec3(0.42, 0.030, 0.004), vec3(2.1, 0.36, 0.022), smoothstep(0.0, 0.40, T));
+      c = mix(c, vec3(2.9, 0.86, 0.085), smoothstep(0.36, 0.74, T)); c = mix(c, vec3(3.9, 1.75, 0.40), smoothstep(0.74, 1.05, T));
+      gl_FragColor = vec4(c * h, h * (0.80 - 0.25 * y));
     }
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
