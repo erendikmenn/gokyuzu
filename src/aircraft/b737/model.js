@@ -4,11 +4,13 @@
 // and gear legs towards RETRACTED. Fans spin about their local Z (engine axis).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
-import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { cacheRigidParts } from '../static-parts.js';
 import { stowedParts } from '../stowed.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
+import { nightSkin } from '../night-skin.js';
+import { NIGHT_SKIN, cabinWindows } from './night.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -426,6 +428,7 @@ export function createRig(gltfScene) {
 
   // ---------------------------------------------------------------- state
   const st = { flapDeg: 0, slat: 0, gear: 1, t: 0, view: null, flagsApplied: false };
+  let dark = null;                   // a night page: { skin, cabin } (./night.js)
 
   function update(dt, v) {
     dt = Math.min(Math.max(dt || 0, 0), 0.1);
@@ -518,7 +521,7 @@ export function createRig(gltfScene) {
     // ---- lights
     const L = v.lights || NO_LIGHTS;
     const strobePhase = t % 1.2;
-    const strobeOn = !!L.strobe && (strobePhase < 0.05 || (strobePhase > 0.14 && strobePhase < 0.19));
+    const strobeOn = !!L.strobe && (strobePhase < 0.05 || (!dark && strobePhase > 0.14 && strobePhase < 0.19));      // (a Boeing's flash once, an Airbus's twice: put right for the night, the day stays as it is)
     const beaconPhase = (t * 1.1) % 1;
     for (const l of lights) {
       let on = false, k = 1;
@@ -534,6 +537,7 @@ export function createRig(gltfScene) {
       l.s.visible = on;
       if (on) l.s.scale.setScalar(l.size * (0.6 + 0.4 * k));
     }
+    if (dark) { dark.skin(!!L.nav, 0, dt); dark.cabin.visible = st.view !== 'cockpit'; }
     if (L.landing) {                                        // by day as on the A320neo (not brighter than the sun on the runway), at night a beam that shows the runway
       let top = root; while (top.parent) top = top.parent;
       const night = top.userData.nightK > 0;                // (src/world-sf/environment.js)
@@ -675,6 +679,11 @@ export function createRig(gltfScene) {
     attachCockpit,
     cockpitReady: !!interior,
     stowed: [bayGear],   // (test hook)
+    /** A night page: the air and its own lamps light the skin, the cabin its windows. Once, after the livery. */
+    nightLamps() {
+      if (dark || !webglHost()) return;
+      dark = { skin: nightSkin(root, NIGHT_SKIN, lights.filter((l) => l.kind === 'nav').map((l) => l.s)), cabin: cabinWindows() }; root.add(dark.cabin);
+    },
   };
   update(0, { aileron: 0, elevator: 0, rudder: 0, flaps: 0, slats: 0, spoilers: 0, speedbrake: 0, gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {} });
   setView('exterior');

@@ -11,6 +11,8 @@ import * as kaan from '../src/aircraft/kaan/model.js';
 import * as f22 from '../src/aircraft/f22/model.js';
 import * as nf5 from '../src/aircraft/nf5/model.js';
 import * as a320neo from '../src/aircraft/a320neo/model.js';
+import * as b737rig from '../src/aircraft/b737/model.js';
+import * as b737night from '../src/aircraft/b737/night.js';
 import { AIR, REAR, SMALL, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
@@ -21,7 +23,7 @@ setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
 
 const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
-const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5, a320neo }, JOIN = { f16: 2, f4: 2 };
+const PLAIN = THREE.Material.prototype, TYPES = { f16, f4, f35, kaan, f22, nf5, a320neo, b737: { ...b737rig, ...b737night } }, JOIN = { f16: 2, f4: 2 };
 const NOZZLES = { f16: 1, f35: 1, f4: 2, kaan: 2, nf5: 2 };      // (that glow by this file; the F-22 has plates of its own, an airliner none)
 
 /** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
