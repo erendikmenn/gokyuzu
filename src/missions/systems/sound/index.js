@@ -26,9 +26,9 @@
 //   the mask         in a fighter's cockpit: load, stick, a radar's lock, somebody behind us (breath.js)
 //
 // Names: once — rwr-new rwr-clear radar-lock radar-lost lock-won hit-self hit-other regen chaff · scramble alarm-bell
-//   siren-0905 ship-horn · step-done rock-ok answer false-alarm job-done wake · fire-flare fire-hiss snorkel-stow tank-drop hoist-stop hook-on
+//   siren-0905 ship-horn · step-done rock-ok answer false-alarm job-done wake · fire-flare fire-hiss tank-drop hoist-stop hook-on
 //   door-in stretcher-in whistle
-//   loops — rwr-search rwr-track lock-hold lock-held scan too-close · alarm-siren · fire-roar snorkel-pump hoist sea
+//   loops — rwr-search rwr-track lock-hold lock-held scan too-close · alarm-siren · fire-roar bucket-fill hoist sea
 //   smoke-hiss mountain-wind snow-steps run-steps chute-flap · breath
 import { SOUNDS, CUES, CRAFT, filesOf, tonesOf, soundsOf } from './catalogue.js';
 import { createPlayer } from './player.js';

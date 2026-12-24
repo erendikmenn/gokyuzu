@@ -29,7 +29,8 @@ if (fs.existsSync(manifestPath)) {
   const gone = all.filter((f) => !man[f] || !man[f].m4a);
   check('every file a sound names is in the sounds\' list, compressed', gone.length === 0, gone.join(' '));
   const mine = Object.keys(man).filter((f) => f.startsWith('missions/') && !f.startsWith('missions/radio/')), kb = mine.reduce((n, f) => n + man[f].m4a, 0);
-  check('no mission file is there for nothing', mine.every((f) => all.includes(f)), mine.filter((f) => !all.includes(f)).join(' '));
+  const LEFT = ['missions/reel', 'missions/snorkel_pump'];      // (the hose of the old belly tank: they go with the next package of assets)
+  check('no mission file is there for nothing', mine.every((f) => all.includes(f) || LEFT.includes(f)), mine.filter((f) => !all.includes(f)).join(' '));
   check('all of them together stay under 2 MB', kb < 2048, `${Math.round(kb)} KB in ${mine.length} files`);
   const loops = new Set([...Object.values(SOUNDS).filter((s) => s.loop).flatMap((s) => s.parts), ...Object.values(CRAFT).flat()].map((p) => p.file).filter(Boolean));
   check('every loop has its loop points', [...loops].every((f) => man[f] && man[f].loopDur > 0), [...loops].filter((f) => man[f] && !(man[f].loopDur > 0)).join(' '));
