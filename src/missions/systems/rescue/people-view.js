@@ -37,7 +37,7 @@ export function createPeopleView(o, mats) {
   if (hoist) craft.add(winchman.at, cable, hook);
 
   // ---- the one they came for, and his things
-  const SIDE = S.kind === 'sea' ? 1.9 : 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
+  const SIDE = S.side ?? 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, straps = null, folk = [], medics = [], crowd = null, chimneys = null;
   const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 11, rise: 22, quick: light ? 0 : 0.3, s0: 1.0, s1: light ? 7 : 6, near: 4, lean: 0.55, dense: 0.8, seed: 13, wind, from: [0.95, 0.17, 0.012], to: [0.90, 0.23, 0.045] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
@@ -125,10 +125,10 @@ export function createPeopleView(o, mats) {
       const m = Math.max(Math.min(5, len * 0.35), st === 'back' ? hk.far : 0), ex = hk.x - ax, ez = hk.z - az, e = Math.hypot(ex, ez); if (e > m) { hk.x = ax + ex / e * m; hk.z = az + ez / e * m; }
     }
     // down beside him, not on his head
-    const tx = d.x + SIDE, tz = d.z + 0.35, hx = hk.x + (tx - hk.x) * pinned, hz = hk.z + (tz - hk.z) * pinned;
+    const tx = d.x, tz = d.z, hx = hk.x + (tx - hk.x) * pinned, hz = hk.z + (tz - hk.z) * pinned;
     if (pinned > 0.98) { hk.x = hx; hk.z = hz; hk.vx = hk.vz = 0; }
     const sink = S.kind === 'sea' ? 0.95 * smooth(0.80, 1, len / need) : 0, feet = Math.max(ay - len - 1.0, d.y) - sink, gy = S.kind === 'sea' ? feet : Math.max(feet, env.groundAt(hx, hz));
-    const yaw = st === 'work' ? face(d.x - hx, d.z - hz) : 0.35 * Math.sin(t * 0.6) + t * 0.10;
+    const yaw = st === 'work' ? face(site.x - hx, site.z - hz) : 0.35 * Math.sin(t * 0.6) + t * 0.10;
     onCraft(winchman.at, hx, gy, hz, yaw); winchman.pose(st === 'work' ? (S.kind === 'sea' ? 'winch' : 'work') : 'winch', t);
     const topY = gy + (st === 'work' && S.kind !== 'sea' ? 1.05 : 1.62), cy = Math.min(topY, ay - 0.25);
     // the cable: as thin as it is, but never thinner than a pixel
@@ -137,7 +137,7 @@ export function createPeopleView(o, mats) {
     cable.quaternion.setFromUnitVectors(up, v.sub(w).normalize()); hook.position.copy(w); hook.quaternion.copy(qi);
     if (straps) {      // the climber's foot is broken: he comes up lying on the stretcher that came down with the winchman
       const onIt = st === 'up' || st === 'work' && wn.t > d.work * 0.55, m = onIt ? stretcher : empty, down = st === 'work', a = yaw - Math.PI / 2;
-      const sx = down ? d.x + 0.1 : hx - Math.sin(yaw) * 0.42, sz = down ? d.z + 0.62 : hz - Math.cos(yaw) * 0.42;
+      const sx = down ? site.x + 0.1 : hx - Math.sin(yaw) * 0.42, sz = down ? site.z + 0.62 : hz - Math.cos(yaw) * 0.42;
       m.visible = true; onCraft(m, sx, down ? env.groundAt(sx, sz) + 0.12 : Math.max(gy + 0.57 - 0.4 * pinned, env.groundAt(sx, sz) + 0.12), sz, a);
       straps.visible = !down; if (!down) { straps.position.copy(m.position); straps.quaternion.copy(m.quaternion); }
       if (onIt) man.at.visible = false;

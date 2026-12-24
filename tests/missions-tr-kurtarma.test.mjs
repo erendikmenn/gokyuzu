@@ -150,7 +150,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
 /** The view of a flight in progress (people and their things), driven beside it. → watch(f, rt, t) and what it saw */
 async function pictures() {
   const { createPeopleView } = await import('../src/missions/systems/rescue/people-view.js'), { materials } = await import('../src/missions/systems/rescue/props.js');
-  const seen = { work: 9e9, sling: 9e9, load: 9e9, tail: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
+  const seen = { rope: [], work: 9e9, sling: 9e9, load: 9e9, tail: 9e9, lost: 0, ms: 0, n: 0, parts: 0 }, a = new THREE.Vector3(), b = new THREE.Vector3(), rig = new THREE.Group(), scene = new THREE.Scene();
   scene.add(rig);
   let v = null, prev = 0; const cam = { position: new THREE.Vector3() };
   const watch = (f, rt, t) => {
@@ -162,7 +162,7 @@ async function pictures() {
     if (t - prev < 0.2) return; prev = t; scene.updateMatrixWorld();
     scene.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements.reduce((x, y) => x + y, 0))) seen.lost++; });
     const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
-    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) seen.work = Math.min(seen.work, Math.hypot(a.x - cur.def.x, a.z - cur.def.z));
+    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) { const S = rt.mission.rescue.scene; seen.work = Math.min(seen.work, Math.hypot(a.x - S.x, a.z - S.z)); if (cur.winch.t > 1) { b.set(HOIST.x, HOIST.y, HOIST.z).applyQuaternion(q).add(p); seen.rope.push(Math.atan2(Math.hypot(a.x - b.x, a.z - b.z), b.y - a.y) * 180 / Math.PI); } }
     if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'stretcher', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
     if (cur && cur.come && cur.come.state === 'load' && at('stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
     if (s.agl < 8) { b.set(0.36, 0, 9.71).applyQuaternion(q).add(p); for (const n of ['stretcher', 'stretcher_empty', 'rescue_bearer']) if (at(n, a)) seen.tail = Math.min(seen.tail, Math.hypot(a.x - b.x, a.z - b.z)); }
@@ -248,6 +248,7 @@ for (const id of IDS) {
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
     check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3 && S.tail > 8), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin, never nearer than ${S.tail.toFixed(1)} m to the tail rotor`);
+    if (hoist) { const q = S.rope.sort((x, y) => x - y), mid = q[q.length >> 1], top = q[Math.floor(q.length * 0.9)]; check(`${id}: the cable hangs straight down to the man at work`, mid < 5 && top < 8, `${mid.toFixed(1)} degrees, one time in ten more than ${top.toFixed(1)}`); }
     check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
   }
   const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');

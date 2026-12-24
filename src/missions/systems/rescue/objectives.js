@@ -90,13 +90,13 @@ class Find extends Objective {
   }
 }
 
-/** def: { x, y, z, r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist */
+/** def: { x, y, z (where the winchman comes down), r, hmin, hmax, maxKt, aim, work, inMsg } : one person up with the hoist, whose arm is what has to be over the place */
 class Hoist extends Objective {
   get aloft() { return true; }
   constructor(def, env) {
-    super({ ty: 4, open: true, ...def, type: 'hover' }, env);
+    super({ ty: 4, open: true, arm: HOIST.x, ...def, type: 'hover' }, env);
     this.target = { x: def.x, y: def.y + 4, z: def.z };
-    this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far };
+    this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far, arm: HOIST.x, slack: 0.4 };
     this.winch = createWinch(def); this.zero();
   }
   zero() { this.winch.reset(); this.sum = 0; this.n = 0; this.t = 0; this.word = ''; this.said = ''; this.saidM = -1; this.wind = 0; this.swing = 0; }

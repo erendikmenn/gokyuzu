@@ -15,7 +15,7 @@ export function createCrewHover(o = {}) {
     active: false,          // trimming now
     onEngage: null, onRelease: null, onOffer: null,
     get engaged() { return mine; },
-    /** p: { x, y (surface), z, h (wanted height over y), engage?, far?, side? (a landing: down to h, never up again) } | null (the job is done: a forward stick lets go). */
+    /** p: { x, y (surface), z, h (wanted height over y), engage?, far?, side? (a landing: down to h, never up again), arm? (m right of its middle: that is what goes over the point) } | null (the job is done: a forward stick lets go). */
     aim(p) { goal = p; done = !p; push = 0; slow = 0; if (p) wait = 0; },
     reset() { goal = null; mine = false; still = 0; leverStill = 0; push = 0; wait = 0; done = false; slow = 0; c.active = false; },
     control(inp, dt, f) {
@@ -35,7 +35,7 @@ export function createCrewHover(o = {}) {
         if (push > (done && mine ? 0.5 : 2.2)) { f.command('autopilot'); mine = false; push = 0; wait = 8; if (c.onRelease) c.onRelease(); return inp; }
       }
       if (!goal || f.onGround) return inp;
-      const dx = goal.x - p.x, dz = goal.z - p.z, d = Math.hypot(dx, dz), dh = goal.y + goal.h - p.y;
+      const arm = goal.arm || 0, ha = arm ? f.heading * DEG : 0, dx = goal.x - p.x - arm * Math.cos(ha), dz = goal.z - p.z - arm * Math.sin(ha), d = Math.hypot(dx, dz), dh = goal.y + goal.h - p.y;
       if (!on) {
         const near = (goal.engage ?? o.engage ?? 40) + (gs * gs) / 2.6;     // (it stops in about v2 / 2.6 m)
         const closing = gs < 3 || (dx * v.x + dz * v.z) > 0.6 * gs * d || d < 12;
@@ -50,7 +50,7 @@ export function createCrewHover(o = {}) {
       if (!side && !height) return inp;
       Object.assign(out, inp);
       if (side && d > (goal.slack || 0.8)) {
-        const k = clamp(d * 0.25, 0.35, d > 25 ? 5 : o.v ?? 3), h = f.heading * DEG, ex = (dx / d) * k, ez = (dz / d) * k;
+        const k = clamp(d * (arm ? 0.45 : 0.25), 0.35, d > 25 ? 5 : o.v ?? 3), h = f.heading * DEG, ex = (dx / d) * k, ez = (dz / d) * k;
         out.pitch = -(ex * Math.sin(h) - ez * Math.cos(h)) / 10;            // (the hold's own scale: full stick 10 / 8 m/s)
         out.roll = (ex * Math.cos(h) + ez * Math.sin(h)) / 8;
         c.active = true;
