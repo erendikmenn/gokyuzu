@@ -569,7 +569,7 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     },
-    loadJSON(url) { return assetData(url, 'json'); },
-    loadBinary(url) { return assetData(url, 'arrayBuffer'); },
+    loadJSON(url, init) { return assetData(url, 'json', init); },
+    loadBinary(url, init) { return assetData(url, 'arrayBuffer', init); },
   };
 }

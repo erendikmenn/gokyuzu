@@ -14,6 +14,18 @@ const lists = Object.values;
 /** Bytes the arrays of <icao>.json end at. */
 export const arraysEnd = (meta) => lists(meta.arrays).reduce((m, [off, n, t]) => Math.max(m, off + n * SIZE[t]), 0);
 
+/**
+ * An airport's layout and its arrays, read by read(init) → { meta, buf }. Of two different releases (one of them still in a cache on the
+ * way, just after a deploy) they do not fit: too short is a RangeError, too long is drawn as nonsense. Then both are asked for once more,
+ * past the browser's cache; if they still do not fit there is no field, as when its files are missing.
+ */
+export async function matched(read) {
+  let f = await read();
+  if (f.buf.byteLength !== arraysEnd(f.meta)) f = await read({ cache: 'reload' });
+  if (f.buf.byteLength !== arraysEnd(f.meta)) throw new Error('layout and arrays of two different releases');
+  return f;
+}
+
 /** The original <icao>.bin. Throws when the pack does not belong to this meta (the caller then takes the original). */
 export const unpackArrays = (meta, packed) => drain(unpackSteps(meta, packed));
 

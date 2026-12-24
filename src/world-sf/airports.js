@@ -3,7 +3,7 @@
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
 import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { unpackSteps } from './airport-pack.js';
+import { matched, unpackSteps } from './airport-pack.js';
 import { drain, inSlices } from '../core/slices.js';
 import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
@@ -71,14 +71,16 @@ export async function createAirports(ctx) {
     if (!metaP[icao]) {
       metaP[icao] = (async () => {
         const base = ctx.map?.airportBases?.[icao] || BASE;
-        const meta = await ctx.loader.loadJSON(base + icao + '.json');
-        // the packed copy of packs.json (tools/assets/airport_pack.mjs, 40 % smaller), else the file itself
-        const geo = ctx.assets && ctx.packs?.airports?.geo?.[icao];
-        let buf = null;
-        if (geo && geo.file.split('/').pop() === meta.bin) {
-          try { const steps = unpackSteps(meta, await loadDeflated(ctx.assets + geo.file)); buf = state.started ? await inSlices(steps, frame) : drain(steps); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
-        }
-        buf ||= await ctx.loader.loadBinary(base + meta.bin);
+        const { meta, buf } = await matched(async (init) => {
+          const meta = await ctx.loader.loadJSON(base + icao + '.json', init);
+          // the packed copy of packs.json (tools/assets/airport_pack.mjs, 40 % smaller), else the file itself
+          const geo = !init && ctx.assets && ctx.packs?.airports?.geo?.[icao];
+          let buf = null;
+          if (geo && geo.file.split('/').pop() === meta.bin) {
+            try { const steps = unpackSteps(meta, await loadDeflated(ctx.assets + geo.file)); buf = state.started ? await inSlices(steps, frame) : drain(steps); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
+          }
+          return { meta, buf: buf || await ctx.loader.loadBinary(base + meta.bin, init) };
+        });
         return { meta, A: readArrays(meta, buf) };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });
