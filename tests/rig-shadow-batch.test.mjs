@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { copies, rigidShadowProxies, setShadowRenderer } from '../src/core/shadow-proxy.js';
-import { batchRigCasters, unbatchRigCasters } from '../src/core/rig-shadow-batch.js';
+import { batchRigCasters, rigCasterSteps, unbatchRigCasters } from '../src/core/rig-shadow-batch.js';
+import { drain } from '../src/core/slices.js';
 
 const view = new THREE.PerspectiveCamera(), renderer = { shadowMap: { enabled: true, render(lights, scene, camera, frustums) { return frustums.map((f) => cast(scene, camera, f)); } } };
 setShadowRenderer(renderer);
@@ -116,4 +117,19 @@ same('collected twice', scene, A.root, B.root, [wide]); assert.equal(B.parts.rud
   for (const big of [false, true]) { const now = make(true, big), three = make(false, big); assert.ok(now.length >= 3 && now.some((m) => m.index instanceof (big ? Uint32Array : Uint16Array))); assert.deepEqual(now, three); }
   copies.whole = true; }
 renderer.shadowMap.enabled = false; assert.equal(batchRigCasters(B.root).length, 0); renderer.shadowMap.enabled = true;
+// the same in pieces, for a cockpit that arrives in flight: until the last step everything casts as it did, with the batch of before; what changed on
+// the way casts as it is then; dropped half way it leaves nothing
+{ const C = aircraft(9), D = aircraft(9), S = new THREE.Scene(); S.add(C.root, D.root); for (const R of [C, D]) rigidShadowProxies(R.root, { moving: R.moving });
+  const [old] = batchRigCasters(D.root), late = (R) => { for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.1 + i / 10, 6, 5), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })); m.castShadow = true; m.name = `deck${i}`; m.position.x = i; R.root.add(m); R.parts[m.name] = m; } };
+  late(C); late(D); same('with its cockpit', S, C.root, D.root, [wide]);
+  let stops = 0; const steps = rigCasterSteps(D.root); let r;
+  while (!(r = steps.next()).done) { stops++; const [, y] = same(`in piece ${stops}`, S, C.root, D.root, [wide]); assert.ok(old.parent === D.root && y[0].draws > 5, 'the batch of before is there'); if (stops === 2) break; }
+  steps.return(); same('dropped', S, C.root, D.root, [wide]); assert.equal(D.root.children.filter((o) => o.isBatchedMesh).length, 1);
+  const again = rigCasterSteps(D.root); stops = 0; while (!(r = again.next()).done) stops++;
+  assert.ok(stops >= 8 && r.value.batches.length === 2 && r.value.batches.every((b) => !b.parent && b.castShadow && b.userData.shadowProxy) && old.parent === D.root, `${stops} stops, ${r.value.batches.length} batches`);
+  for (const R of [C, D]) { R.parts.deck1.geometry = new THREE.BoxGeometry(1, 2, 3); R.parts.deck2.position.y = 4; R.parts.deck3.removeFromParent(); R.parts.rudder.visible = false; }
+  assert.equal(r.value.place().length, 2); assert.equal(old.parent, null);
+  const [x, y] = same('in their places', S, C.root, D.root, [wide]); assert.ok(y[0].draws < x[0].draws, `${x[0].draws} -> ${y[0].draws}`);
+  renderer.shadowMap.enabled = false; assert.equal(drain(rigCasterSteps(D.root)), null); renderer.shadowMap.enabled = true; const off = drain(rigCasterSteps(D.root)); renderer.shadowMap.enabled = false; assert.equal(off.place().length, 0, 'shadows turned off meanwhile'); renderer.shadowMap.enabled = true;
+  same('and by themselves again', S, C.root, D.root, [wide]); }
 console.log(`rig-shadow-batch: ok (${n} comparisons, ${x0[0].draws} -> ${y0[0].draws} draws)`);

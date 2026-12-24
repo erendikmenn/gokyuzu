@@ -89,4 +89,21 @@ console.warn = warn;
   assert.match(part, /return;\n {2}\}\n {2}attach\(\);\n {2}setUp\(\);/, 'at once in every other case');
   assert.match(fs.readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8'), /warm: \(obj, soon\) => \(queue \? queue\.warm\(obj, soon\)/);
 }
+{   // made ready a few ms a frame: the driver links while the shadow copies are laid down and the displays painted, each of them in a frame of its own
+  const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+  assert.match(main, /const linked = await compileInSteps\(cockpitScene, wanted\);\n {6}if \(wanted\(\)\) await cockpitShadows\(rig, wanted\);\n {6}if \(wanted\(\)\) await paint\?\.\(wanted\);\n {6}await linked\.done;/);
+  assert.match(main, /setUp: inSteps \? begin : setUp/); assert.match(main, /compile: \(\) => \(inSteps \? pieces\(\) : compileInScene\(cockpitScene\)\)/);
+  assert.match(main, /if \(later && !display\.draws\) display\.enabled = false;/, 'a display stands still until it is painted');
+  const text = main.match(/const paintDisplays = [\s\S]*?\n};\n/)[0], view = {}, world = {};
+  const go = async ({ costs, still = () => true, swap = false }) => {
+    let frame = 0, clock = 0; const log = [], made = costs.map((ms, i) => ({ draws: ms === 0 ? 1 : 0, enabled: ms !== 0 ? false : true, texture: `t${i}`, update(dt, v, w, urgent) { assert.ok(this.enabled && v === view && w === world && urgent && dt === 0); clock += ms; this.draws++; log.push(`${frame} paint ${i}`); } }));
+    const list = made.map((display) => ({ display })); if (made.length > 2) list.push({ display: made[1] });   // (two seats, one page)
+    const state = { displays: list, view, world, halted: false }, renderer = { initTexture: (t) => log.push(`${frame} send ${t.slice(1)}`) };
+    const paint = new Function('state', 'renderer', 'performance', 'nextFrame', `${text}; return paintDisplays;`)(state, renderer, { now: () => clock }, async () => { frame++; if (swap && frame === 2) state.displays = []; });
+    await paint(list)(() => still(frame)); return { log, made };
+  };
+  const a = await go({ costs: [9, 2, 0, 5] });
+  assert.equal(a.log.join(), '1 paint 0,2 send 0,3 paint 1,3 send 1,4 paint 3,5 send 3', 'one a frame, a slow one sent up in the next'); assert.ok(a.made.every((d) => d.enabled));
+  for (const b of [await go({ costs: [9, 9, 9], still: (f) => f < 3 }), await go({ costs: [9, 9, 9], swap: true })]) assert.ok(b.made.every((d) => d.enabled) && b.log.filter((l) => l.includes('paint')).length === 1, `another aircraft meanwhile: none stays switched off (they are shared): ${b.log}`);
+}
 console.log('ok cockpit-hold');

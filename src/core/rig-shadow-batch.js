@@ -5,6 +5,7 @@
 // stay as they are for everybody else; in the shadow pass they say no.
 import * as THREE from 'three';
 import { bakePositions, casterPass, copies, isGrouped, proxiesSupported, proxyCaster, proxyGeometry, shadowOnly, shadowSideOf } from './shadow-proxy.js';
+import { drain } from './slices.js';
 
 const FEW = 3;   // casters that are not worth a batch
 const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4();
@@ -28,9 +29,9 @@ const sizeOf = (geos) => { let nV = 0, nI = 0; for (const { index, attributes: {
  * The positions and indices of `geos` as the geometries 0, 1, 2 … of a new BatchedMesh, exactly as addGeometry would lay them down. That goes through
  * three's accessors number by number and needs a copy of each geometry with floats in it first: 10 to 20 ms for an aircraft with its cockpit, all of
  * it in the frame the cockpit arrives in. A part's bounding sphere is left to three, which works it out when somebody asks (nobody here does).
- * (Written against three r187; the test holds it to three's own.)
+ * (Written against three r187; the test holds it to three's own.) A place to stop after every geometry.
  */
-export function fillBatch(batch, geos) {
+function* fillBatch(batch, geos) {
   const [nV, nI] = sizeOf(geos), pos = new Float32Array(nV * 3), idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
   let v0 = 0, i0 = 0;
   for (const { index, attributes: { position } } of geos) {
@@ -39,6 +40,7 @@ export function fillBatch(batch, geos) {
     if (index) { const A = index.array; for (let j = 0; j < n; j++) idx[i0 + j] = A[j] + v0; } else for (let j = 0; j < n; j++) idx[i0 + j] = v0 + j;
     batch._geometryInfo.push({ vertexStart: v0, vertexCount: nv, reservedVertexCount: nv, indexStart: i0, indexCount: n, reservedIndexCount: n, start: i0, count: n, boundingBox: null, boundingSphere: null, active: true });
     v0 += nv; i0 += n;
+    yield;
   }
   batch.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   batch.geometry.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -52,8 +54,16 @@ export function fillBatch(batch, geos) {
  */
 export function batchRigCasters(root, renderer = null) {
   unbatchRigCasters(root);
+  return drain(rigCasterSteps(root, renderer))?.place() ?? [];
+}
+/**
+ * The same in two parts, for a cockpit that arrives in flight: a generator (slices.js) that lays the copies down, 10 to 20 ms of work, while everything
+ * goes on casting as it does. What it returns has the `batches`, for their depth programs to be linked, and `place()`: from then on they cast. null: there
+ * is nothing to batch. Dropped on the way it leaves nothing behind.
+ */
+export function* rigCasterSteps(root, renderer = null) {
   const pass = proxiesSupported(renderer) ? casterPass(renderer) : null;
-  if (!pass || !pass.renderer.shadowMap.enabled) return [];
+  if (!pass || !pass.renderer.shadowMap.enabled) return null;
   root.updateMatrixWorld(true);
   _inv.copy(root.matrixWorld).invert();
   const bySide = new Map();
@@ -65,7 +75,7 @@ export function batchRigCasters(root, renderer = null) {
     if (!bySide.has(side)) bySide.set(side, []);
     bySide.get(side).push(o);
   });
-  const batches = [], undo = [];
+  const made = [];
   for (const [side, parts] of bySide) {
     if (parts.length < FEW) continue;
     const geos = [...new Set(parts.map((o) => o.geometry))];   // (wheels, doors: several parts with one geometry)
@@ -74,9 +84,23 @@ export function batchRigCasters(root, renderer = null) {
     batch.name = 'rig_shadow_batch';
     shadowOnly(batch, pass.renderer, side);
     const ids = new Map(geos.map((g, i) => [g, i]));
-    if (copies.whole) fillBatch(batch, geos); else for (const g of geos) { const copy = proxyGeometry([g]); ids.set(g, batch.addGeometry(copy)); copy.dispose(); }
-    const at = parts.map((o) => { const i = batch.addInstance(ids.get(o.geometry)); batch.setMatrixAt(i, _m.multiplyMatrices(_inv, o.matrixWorld)); return i; });
-    const own = parts.map((o) => o.intersectsFrustum), was = parts.map((o) => Object.prototype.hasOwnProperty.call(o, 'intersectsFrustum')), shown = parts.map(() => false), geo = parts.map((o) => o.geometry), made = geo.map(versionOf);
+    const geo = parts.map((o) => o.geometry), version = geo.map(versionOf);   // (as copied: one that gets another shape before its place is taken casts by itself)
+    if (copies.whole) yield* fillBatch(batch, geos); else for (const g of geos) { const copy = proxyGeometry([g]); ids.set(g, batch.addGeometry(copy)); copy.dispose(); yield; }
+    made.push({ batch, parts, ids, geo, version });
+  }
+  return made.length ? { batches: made.map((m) => m.batch), place: () => placeBatches(root, pass, made) } : null;
+}
+
+/** The parts cast through their batches from now on. */
+function placeBatches(root, pass, made) {
+  unbatchRigCasters(root);
+  if (!pass.renderer.shadowMap.enabled) return [];   // (turned off while the copies were made)
+  const undo = [], batches = made.map((m) => m.batch);
+  root.updateMatrixWorld(true);
+  _inv.copy(root.matrixWorld).invert();
+  for (const { batch, parts, ids, geo, version } of made) {
+    const at = parts.map((o, k) => { const i = batch.addInstance(ids.get(geo[k])); batch.setMatrixAt(i, _m.multiplyMatrices(_inv, o.matrixWorld)); return i; });
+    const own = parts.map((o) => o.intersectsFrustum), was = parts.map((o) => Object.prototype.hasOwnProperty.call(o, 'intersectsFrustum')), shown = parts.map(() => false);
     let seen = -1;
     // once per shadow pass: which parts are shown, and where they are
     const look = () => {
@@ -86,7 +110,7 @@ export function batchRigCasters(root, renderer = null) {
       _inv.copy(root.matrixWorld).invert();
       const T = batch._matricesTexture.image.data;
       for (let k = 0; k < parts.length; k++) {
-        shown[k] = parts[k].geometry === geo[k] && versionOf(geo[k]) === made[k] ? shownUnder(root, parts[k], pass.camera) : null;   // (null: not this batch's any more)
+        shown[k] = parts[k].geometry === geo[k] && versionOf(geo[k]) === version[k] ? shownUnder(root, parts[k], pass.camera) : null;   // (null: not this batch's any more)
         if (!shown[k]) continue;
         const e = _m.multiplyMatrices(_inv, parts[k].matrixWorld).elements, o = at[k] * 16;
         for (let i = 0; i < 16; i++) if (Math.abs(T[o + i] - e[i]) > EPS * (1 + Math.abs(e[i]))) { batch.setMatrixAt(at[k], _m); break; }
@@ -106,9 +130,7 @@ export function batchRigCasters(root, renderer = null) {
       parts.forEach((o, k) => { if (o.intersectsFrustum !== test[k]) return; if (was[k]) o.intersectsFrustum = own[k]; else delete o.intersectsFrustum; });   // (else another aircraft's batch has it now)
       batch.removeFromParent(); batch.dispose();
     });
-    batches.push(batch);
   }
-  if (!batches.length) return batches;
   for (const b of batches) root.add(b);
   built.set(root, () => { built.delete(root); for (const f of undo) f(); });
   return batches;
