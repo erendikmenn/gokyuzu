@@ -91,9 +91,9 @@ class Repel extends Aim {
 }
 /** The way home. A gate stands ahead of the player when the area is empty; who flies past it finds one more, before the base, and
  *  who would rather land leaves them alone. The mission is done either way. */
-// m: the first gate, the second from the base, so far behind him the first is given up, near enough to its middle; over the base,
+// m: the first gate, the second from the base, so far behind him the first is given up, near enough to its middle, by him at this distance and going away again (he may circle round it); over the base,
 // gone again · s for the way (repel.js WAY, a little less) (e)
-const AHEAD = 8000, LAST = 15000, PAST = 2500, THROUGH = 650, OVER = 5000, GONE = 14000, LATE = 890;
+const AHEAD = 8000, LAST = 15000, PAST = 2500, THROUGH = 650, BESIDE = 4500, OVER = 5000, GONE = 14000, LATE = 890;
 class Home extends Objective {
   constructor(def, env) { super(def, env); this.gate = { x: 0, y: 0, z: 0, r: 350, nx: 0, nz: 1 }; this.list = [this.gate]; this.target = this.gate; this.a0 = 0; this.placed = 0; this.index = 0; this.near = false; }
   start() { super.start(); this.placed = 0; this.near = this.been = false; this.from = -1; this.a0 = 0; this.target = this.gate; }
@@ -103,7 +103,7 @@ class Home extends Objective {
   place() {
     const p = this.env.sys.air.player.pos, h = this.env.sys.combat.home, g = this.gate, d = Math.hypot(h.x - p.x, h.z - p.z) || 1, go = this.placed ? d - LAST : Math.min(AHEAD, Math.max(d - 3000, 2500));
     g.nx = (h.x - p.x) / d; g.nz = (h.z - p.z) / d; g.x = p.x + g.nx * go; g.z = p.z + g.nz * go; g.y = this.placed ? 1500 : clamp(p.y, 1500, 5000); this.placed++; this.a0++;
-    this.progress = 'ya da üsse in';
+    this.progress = 'ya da üsse in'; this.best = 1e9;
   }
   update(s) {
     if (!this.placed) this.place();
@@ -115,7 +115,8 @@ class Home extends Objective {
     if ((this.been && d > GONE) || s.t - this.from > LATE) { this.done(0); return; }
     if (!this.near && d < 16000 && s.y < 2500) { this.near = true; if (y.radio) y.radio('cleared'); }
     if (this.target !== g) return;
-    if (along > PAST) { if (this.placed < 2 && d > LAST + 8000) { this.place(); this.message = 'Kapıyı geçtin: üsse devam, yolda bir kapı daha var'; } else this.target = h; }      // (nothing left but the runway)
+    if (off < this.best) this.best = off;
+    if (along > PAST || (this.best < BESIDE && off > this.best + PAST)) { if (this.placed < 2 && d > LAST + 8000) { this.place(); this.message = 'Kapıyı geçtin: üsse devam, yolda bir kapı daha var'; } else this.target = h; }      // (nothing left but the runway)
     else if (d < 12000) this.target = h;
   }
   onLanding(card) {

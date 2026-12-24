@@ -236,8 +236,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         for (let i = 0; i < 1200 * 20 && o.status === 'active'; i++) { s.t += 0.05; const k = stop && (s.x - p.pos.x) * ux + (s.z - p.pos.z) * uz > stop ? 0 : 1; if (i === 200) { s.x -= uz * side; s.z += ux * side; } s.x += ux * 205 * 0.05 * k; s.z += uz * 205 * 0.05 * k; seen.add(o.target === h ? 'üs' : `kapı ${Math.round(Math.hypot(o.gate.x - h.x, o.gate.z - h.z) / 1000)}`); o.update(s); }
         return { first, aim0, t: s.t - 500, ok: o.status === 'done', seen: [...seen] };
       }, env = { score: m.score, sys: { air: {}, combat: { home: h } } }; fly.o = createObjective(m.objectives.at(-1), env, TYPES);
+      const circle = () => {      // too fast to turn into the gate: round and round it
+        const o = fly.o, p = { pos: new Vector3(A.x - 15000, 5000, A.z) }, s = { t: 0, x: p.pos.x, y: 5000, z: p.pos.z }, V = 257, R = 3900; env.sys.air.player = p; o.start(); void o.gates;
+        const g = o.gate, cx = g.x - g.nx * 2500, cz = g.z - g.nz * 2500;      // (never far enough beyond it to have passed it)
+        for (; s.t < 300 && o.target === g && o.placed < 2; s.t += 0.05) { const a = s.t * V / R; s.x = cx + Math.cos(a) * R; s.z = cz + Math.sin(a) * R; o.update(s); }
+        return s.t;
+      };
       const on = fly(0), by = fly(1500), slow = fly(1500, 30000), again = fly(0);
       check('the way home: through the gate, or past it to one more and over the base, or in its own time; it never fails', on.ok && on.t < 60 && on.first < 8500 && by.ok && by.seen.length === 3 && by.seen[2] === 'üs' && slow.ok && slow.t < 895 && again.ok && again.aim0 && again.t === on.t, JSON.stringify([on, by, slow, again]));
+      const c = circle(); check('nobody circles round a gate he cannot turn into: he is given the next one', c < 120, `${c.toFixed(0)} sn`);
     }
     {   // a salvo of flares gives two seconds and breaks nothing
       const c = (id, z) => ({ id, alive: true, pos: new Vector3(0, 3000, z), vel: new Vector3(0, 0, -200), quat: new Quaternion() }), e = createEncounter();
