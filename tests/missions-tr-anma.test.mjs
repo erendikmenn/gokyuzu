@@ -4,6 +4,7 @@
 import { heartLine, judge } from '../src/missions/systems/show/heart.js';
 import { objectives } from '../src/missions/systems/show/objectives.js';
 import { smokeLight } from '../src/missions/systems/show/index.js';
+import { Group, Mesh } from 'three';
 import { createPilots } from './tr-anma-pilots.mjs';
 import { missing, trWorld, flyMission, brief, pathPilot, landPilot, liftOff, RUNWAYS } from './tr-mission-flight.mjs';
 
@@ -92,7 +93,14 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-bogaza-kalp', 300, (r) => [r.rt.objectives[0].gates.length <= 16, '']);
   await flight('tr-conkbayiri', 420, clear(345, 40));
   await flight('tr-anitkabir', 240, (r) => [r.result.time < 150 && r.low.free > 150 && r.says.length < 2, '']);
-  await flight('tr-10-kasim', 240, (r, m) => { const o = m.objectives[0], at = r.rt.objectives[0].time; return [!good || Math.abs(at - o.due) < 1.5, `over it at ${at?.toFixed(1)} of ${o.due} s`]; });
+  // (09.05: the flag of Anıtkabir goes down to half-mast, on the model that is there and on one that arrives later)
+  const site = new Group(), model = (n) => { const g = new Group(), c = new Mesh(); c.name = `${n}_cloth`; g.add(c, Object.assign(new Mesh(), { name: `${n}_platinum` })); site.add(g); return g.children; };
+  const near = model('anitkabir'), flags = []; let late = null; world.things = { landmark_anitkabir: site };
+  await flight('tr-10-kasim', 240, (r, m) => {
+    const o = m.objectives[0], at = r.rt.objectives[0].time, due = flags.find(([t]) => t > o.due - 0.1), end = flags.at(-1);
+    return [(!good || Math.abs(at - o.due) < 1.5) && due[1] === 0 && end[1] === -11.5 && end[2] === -11.5 && end[3] === 0, `beside it at ${at?.toFixed(1)} of ${o.due} s · flag ${due[1]} → ${end[1]} m`];
+  }, (f, rt, t) => { late ||= t > 86 ? model('anitkabir_lod1') : null; flags.push([t, near[0].position.y, late ? late[0].position.y : 0, near[1].position.y]); });
+  world.things = null;
   let worst = 0, others = [];
   await flight('tr-eksik-adam', 260, () => [worst < 25 && others.length === 3 && others.every(([, y, d]) => Math.abs(y - 640) < 25 && d < 90), `up to ${worst.toFixed(1)} m from the place · the others ${JSON.stringify(others)}`], (f, rt) => {
     const F = rt.systems.show.formation;
@@ -115,6 +123,15 @@ for (const [who, hands] of Object.entries(HANDS)) {
   await flight('tr-19-mayis', 420);
   await flight('tr-sarikamis', 420, clear(330, 40));
 }
+
+// the heart stands over the strait, as the pilot flies it and as the card shows it (from above and behind: 1,100 m up, 66° down)
+await part('kalp denizde', () => {
+  const o = new objectives.figure(buildMission('tr-bogaza-kalp').objectives[0], { score: {}, sys: {} }), T = world.terrain; let dry = 0;
+  for (let i = 0; i < o.pts.length; i += 8) for (const back of [0, 490]) for (let a = 0; a < 360; a += 45) {
+    const p = from({ x: o.pts[i].x + o.ax.dx * back, z: o.pts[i].z + o.ax.dz * back }, a, 550); if (!T.isWater(p.x, p.z)) dry++;
+  }
+  check('the heart lies over water, half a kilometre from every shore', dry === 0, `${dry} points on land`);
+});
 
 // the heart is steep for a first try: a pad's soft middle, a late hand, and one who never banks past 35° all bring it to an end
 await part('tr-bogaza-kalp', async () => {
