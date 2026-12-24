@@ -4,7 +4,8 @@
 // pedal, the pedal that straightens the nose after a touchdown with the crab on; and a wing tip that touches the ground is still a crash. On a phone the
 // stick to the side is the pedal (src/ui/touch.js), it goes the same way. The WASM core, when it is built, rolls the same to the last bit.
 // Those whose spec says gear.tipsOver have it; the airliners too: with the throttle pulled after the touchdown a pedal held for a second or two rolled an
-// engine onto the runway; the NF-5 as well: with B held it went over on every second press. The F-4 rolls as with no such rule, to the last bit. An airliner
+// engine onto the runway; the NF-5 as well: with B held it went over on every second press. The F-4 does not go over, it swung
+// round: half a second of E at 125 kt put it 58 m aside, and with a hand 0.25 s late 21 of 40 calm landings left the runway. An airliner
 // that has landed with its thrust still on keeps the whole pedal in a cross wind (its spoilers are down, it needs it), and one that touches down drifting
 // with the wind is given more. It lands with the throttle pulled and with it left, on the game's wheels (spec.contacts, tests/glb-contacts.test.mjs).
 //   node tests/wing-tip.test.mjs [ids]
@@ -25,45 +26,20 @@ const nose = (f) => ((f.heading + 540) % 360) - 180, hands = () => ({ pitch: 0, 
 const key = (inp, to) => { const d = (to ? 3 : 7) * DT, e = to - inp.yaw; inp.yaw = Math.abs(e) <= d ? to : inp.yaw + Math.sign(e) * d; };
 const end = (f) => [f.position.x, f.position.y, f.position.z, f.heading, f.roll, f.groundSpeed, f.crashed];
 const twice = {}, same = (kind, name, f) => { const v = end(f); if (kind === 'js') twice[name] = v; else assert.deepEqual(v, twice[name], `${name}: the WASM core rolls another way`); };
-const TIPS = ['f16', 'kaan', 'f22', 'f35', 'nf5', 'a320neo', 'b737'];
 /** The throttle to idle after a reset on the approach: the model holds the approach's power until the lever has been where it set it, as the game's lever is. */
 const idle = (f, inp) => { inp.throttle = f.pendingThrottle; f.step(0, inp, WORLD); inp.throttle = 0; f.step(0, inp, WORLD); };
-let presses = 0, landings = 0, others = 0;
-
-/** Flights by hand on the runway with the pedal alone: the take-off run in a cross wind, and landings with the nose into it, the throttle pulled or left. → what became of each */
-function byPedal(make, spec) {
-  const out = [];
-  for (const [landing, kt, side, seed, left] of [[0, 25, 1, 1], [0, 18, -1, 2], [1, 22, 1, 3], [1, 28, -1, 4], [1, 0, 1, 5], [1, 18, -1, 6, 1]]) {
-    const f = make(spec), inp = hands(), crab = landing ? 0.7 * Math.asin(kt / 145) * side : 0;
-    if (kt) f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: kt, gustKt: kt + 5, turbulence: 'light', seed });
-    f.reset({ x: 0, z: 0, heading: crab, ...(landing ? { altitude: f.gearHeight + 1, speed: 145 * KT } : {}) }, WORLD, landing ? { approach: true, gearDown: true, verticalSpeed: -1.3 } : undefined); f.setAssist(false);
-    if (landing) { if (left) f.step(0, inp, WORLD); else idle(f, inp); }
-    for (let i = 0; i < 25 * 60 && !f.crashed; i++) {
-      const e = -(0.4 * f.position.x + 2 * nose(f)); key(inp, f.onGround ? (Math.abs(e) < 2 ? (i % 240 < 20 ? 1 : 0) : Math.sign(e)) : 0);
-      inp.throttle = landing ? 0 : 1; inp.pitch = !landing && f.ias > 145 * KT ? 0.5 : 0; f.step(DT, inp, WORLD);
-      if (i % 60 === 0) out.push(...end(f));
-    }
-    out.push(...end(f));
-  }
-  return out;
-}
+let presses = 0, landings = 0, late = 0;
 
 for (const id of IDS) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default;
-  assert.equal(!!spec.gear.tipsOver, TIPS.includes(id), `${id}: gear.tipsOver`);
-  if (!spec.gear.tipsOver) {
-    const flown = byPedal(MODELS[0][1], spec), free = byPedal((s) => { const f = MODELS[0][1](s); f._pedalShare = () => 1; return f; }, spec);
-    assert.deepEqual(flown, free, `${id}: its pedal is weaker on the runway`);
-    for (const [kind, make] of MODELS.slice(1)) assert.deepEqual(byPedal(make, spec), flown, `${id} (${kind}): rolls another way`);
-    others++; continue;
-  }
+  assert.ok(spec.gear.tipsOver, `${id}: gear.tipsOver`);
   for (const [kind, make] of MODELS) {
     const roll = (kt, thr = 1, assist = false) => { const f = make(spec), inp = hands(); f.reset({ x: 0, z: 0, heading: 0 }, WORLD); f.setAssist(assist); for (let i = 0; i < 90 * 60 && f.groundSpeed < kt * KT; i++) { inp.throttle = Math.min(thr, i / 120); f.step(DT, inp, WORLD); } return [f, inp]; };
     // the take-off run: one press, short to long, to either side
     for (const kt of [20, 40, 60, 80, 100, 120, 140, 160]) for (const secs of [0.3, 1, 4]) {
       const [f, inp] = roll(kt), side = secs === 1 ? -1 : 1, name = `${id}, ${side > 0 ? 'E' : 'Q'} for ${secs} s at ${kt} kt`; let went = 0;
       for (let i = 0; i < (secs + 3) * 60 && !f.crashed && f.onGround; i++) { key(inp, i < secs * 60 ? side : 0); f.step(DT, inp, WORLD); went = Math.max(went, side * nose(f)); }
-      assert.ok(!f.crashed, `${name} (${kind}): ${f.crashReason}`); assert.ok(went > (secs < 1 ? 0.2 : 0.8), `${name} (${kind}): the nose only went ${went.toFixed(1)}°`); presses++; same(kind, name, f);
+      assert.ok(!f.crashed, `${name} (${kind}): ${f.crashReason}`); assert.ok(went > (secs < 1 ? 0.2 : 0.8), `${name} (${kind}): the nose only went ${went.toFixed(1)}°`); if (secs <= 1 && kt >= 60) assert.ok(went < 10, `${name} (${kind}): it swung round, ${went.toFixed(0)}°`); presses++; same(kind, name, f);
     }
     // straight after a calm touchdown
     for (const full of [0, 1]) for (const left of [0, 1]) for (const at of [0, 0.3, 1, 2]) for (const secs of [0.3, 1, 3]) {
@@ -71,6 +47,18 @@ for (const id of IDS) {
       f.reset({ x: 0, z: 0, heading: 0, altitude: f.gearHeight + 1, speed: 145 * KT }, WORLD, { approach: true, gearDown: true, verticalSpeed: -1.3 }); f.setAssist(false); if (left) f.step(0, inp, WORLD); else idle(f, inp);
       for (let i = 0; i < 14 * 60 && !f.crashed; i++) { if (td < 0 && f.onGround) td = i; const t = td < 0 ? -1 : (i - td) / 60; key(inp, t >= at && t < at + secs ? 1 : 0); inp.brake = full ? (t >= 0 ? 1 : 0) : t > 2 ? 0.5 : 0; f.step(DT, inp, WORLD); }
       assert.ok(td >= 0 && !f.crashed, `${name} (${kind}): ${f.crashReason || 'never touched'}`); landings++; same(kind, name, f);
+    }
+    // landed by hand and steered back with a hand 0.25 s late, calm and in 10 kt across: it stays on the runway (45 m wide)
+    for (const wind of [0, 10]) for (let k = 0; k < 6; k++) {
+      const f = make(spec), inp = hands(), past = [], name = `${id}, a late hand, ${wind} kt across, ${k}`; let td = -1, most = 0;
+      if (wind) f.setWeather({ windFromDeg: 90, windKt: wind, gustKt: wind, turbulence: 'none', seed: 1 });
+      f.reset({ x: 2 * k - 5, z: 0, heading: ((wind ? 2.5 : 0) + (k % 3 - 1) * 1.5) * DEG, altitude: f.gearHeight + 1.5, speed: (136 + 2.5 * k) * KT }, WORLD, { approach: true, gearDown: true, verticalSpeed: -1.5 }); f.setAssist(false); idle(f, inp);
+      for (let i = 0; i < 40 * 60 && !f.crashed && !(td >= 0 && f.groundSpeed < 5); i++) {
+        if (td < 0 && f.onGround) td = i; past.push(-(0.1 * f.position.x + nose(f))); const e = past[Math.max(0, i - 15)];
+        key(inp, td < 0 || Math.abs(e) < 1.5 ? 0 : Math.sign(e)); inp.brake = td >= 0 && i - td > 60 ? 0.6 : 0; f.step(DT, inp, WORLD); if (f.groundSpeed > 30 * KT) most = Math.max(most, Math.abs(f.position.x));
+      }
+      assert.ok(td >= 0 && !f.crashed && most < 20, `${name} (${kind}): ${f.crashReason || `${most.toFixed(0)} m off the middle`}`);
+      late++; same(kind, name, f);
     }
     // an airliner in a cross wind, steered back to the middle by Q and E alone: the thrust left on (a pedal held back put the 737 on an engine 94 times in 120), and
     // the throttle pulled but no nose into the wind, so that it drifts with it (the A320 at 15 kt twice as often as with the whole pedal; the 737 is the worse
@@ -98,4 +86,4 @@ for (const id of IDS) {
       assert.ok(!f.crashed && Math.abs(f.position.x) < 12 && Math.abs(nose(f)) < 3, `${id}, 5° across at 130 kt: ${f.crashReason || `${f.position.x.toFixed(0)} m and ${nose(f).toFixed(1)}° off`}`); }
   }
 }
-console.log(`PASS Q and E at speed turn the aircraft on its wheels and do not roll it over: ${presses} presses on the take-off run, ${landings} after a touchdown; ${others} others keep the whole pedal${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
+console.log(`PASS Q and E at speed turn the aircraft on its wheels and do not roll it over: ${presses} presses on the take-off run, ${landings} after a touchdown; ${late} landings with a late hand stay on the runway${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
