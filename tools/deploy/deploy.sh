@@ -56,9 +56,12 @@ ASSET_CC="public, max-age=86400, stale-while-revalidate=2592000"
 # and the Cloudflare cache-bypass rule for /assets/sf/terrain/h/.
 aws s3 sync dist/assets $BUCKET/assets --delete --only-show-errors --exclude "versions.json" --exclude "sf/terrain/h/*" --exclude ".cache-policy" --cache-control "$ASSET_CC"
 # manifests/indexes: 5 minutes of freshness (the version map aside, every one is versioned like its directory's other
-# files), then the same background revalidation; re-set on every deploy with their JSON content type
+# files), then the same background revalidation; written on every deploy with their JSON content type, and from dist, never
+# from the bucket's own copy: that copy would be younger than any local file, and the sync above skips a changed file of
+# equal length that is older than the bucket's. (24 Dec 2026, staging: 41 .json stayed behind; San Francisco's new ksfo.bin
+# met the old ksfo.json and the airport was not built.)
 JSON_CC="public, max-age=300, stale-while-revalidate=2592000"
-aws s3 cp $BUCKET/assets $BUCKET/assets --recursive --exclude "*" --include "*.json" --exclude "versions.json" --metadata-directive REPLACE --cache-control "$JSON_CC" --content-type "application/json" --only-show-errors
+aws s3 cp dist/assets $BUCKET/assets --recursive --exclude "*" --include "*.json" --exclude "versions.json" --cache-control "$JSON_CC" --content-type "application/json" --only-show-errors
 aws s3 sync dist/renders $BUCKET/renders --delete --only-show-errors --cache-control "$ASSET_CC"
 # The sync uploads changed files only: the files it skips keep the Cache-Control they were uploaded with. When the policy
 # above changes (its text is kept in the bucket, assets/.cache-policy), every other asset / render object is copied onto
