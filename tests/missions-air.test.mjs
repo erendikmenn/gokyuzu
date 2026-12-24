@@ -140,6 +140,11 @@ for (const form of ['fingertip', 'echelon-right', 'echelon-left', 'route', 'trai
     n++; late = Math.max(late, t); if (lo < low) { low = lo; worst = `${type} ${kt} kt, ${down}° down, ${turned}° over, ${name}`; }
   }
   check('out of any dive in time, whatever it was asked for', low > 40 && gmax <= 1.01, `${n} dives, lowest ${Math.round(low)} m: ${worst}; ${(gmax * 100).toFixed(0)}% of its g`);
+  const air = createAir({ groundAt: () => 0 }), c = air.spawn({ type: 'f16', x: 0, y: 1300, z: 0, hdg: 90, kt: 420 }), V = 420 * KT, d = 65 * Math.PI / 180;
+  c.va.set(V * Math.cos(d), -V * Math.sin(d), 0); c.up.set(Math.sin(d), Math.cos(d), 0); c.derive();
+  c.brain = (x) => { x.want = { hdg: 120, alt: 4200, kt: 420, g: 3 }; };
+  let lo = 1e9, saved = 0; for (let k = 0; k < 60 * 60; k++) { air.step(1 / 60); if (c.save) saved++; if (!(c.pos.y >= lo)) lo = c.pos.y; }
+  check('the same with a plain object as want', saved > 0 && lo > 40 && Math.abs(c.pos.y - 4200) < 50, `${saved} steps of pulling out, lowest ${Math.round(lo)} m, then ${Math.round(c.pos.y)} m`);
 }
 {
   const air = createAir({ wind: { x: 12, z: 0 } }), c = air.spawn({ type: 'a320neo', x: 0, y: 3000, z: 0, hdg: 0, kt: 250, brain: level({ hdg: 0, alt: 3000, kt: 250 }) });

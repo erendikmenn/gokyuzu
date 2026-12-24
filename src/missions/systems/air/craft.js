@@ -103,7 +103,7 @@ export class Craft {
   step(h, groundAt) {
     this.t += h;
     if (!this.alive) return this.fall(h, groundAt);
-    const T = this.T, w = this.want, W = T.mass * G, hand = clamp(this.save ? Math.max(1, w.hand) : w.hand || 1, 0.3, 1.5);
+    const T = this.T, w = this.want, W = T.mass * G, hand = clamp(this.save ? Math.max(1, w.hand || 1) : w.hand || 1, 0.3, 1.5);
     const y = this.pos.y, V = Math.max(this.va.length(), 15), rho = density(y), M = V / soundSpeed(y), qS = 0.5 * rho * V * V * T.S;
     f.copy(this.va).multiplyScalar(1 / V);
     if (groundAt && (this.lookT -= h) <= 0) this.look(groundAt);
