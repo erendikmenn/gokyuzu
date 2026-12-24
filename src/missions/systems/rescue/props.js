@@ -158,6 +158,8 @@ export function linesGeometry(B = BUCKET) {
   return w.build();
 }
 
+/** Where a house's chimney ends, in the house's own axes. */
+export const stackOf = (kind) => { const sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind]; return [sx * 0.3, h + (kind === 1 ? 2.8 : 1.8), sz * 0.12]; };
 /** Village houses of the high east: stone or whitewashed walls, flat earth roofs or tin gables, all under snow. Unit: metres. */
 export function houseGeometry(kind) {
   const w = workshop(), snow = SNOW, wall = ['#a39a8c', '#c9bfae', '#8d7f6d'][kind], sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind];
