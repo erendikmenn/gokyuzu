@@ -1,6 +1,6 @@
 """Three light aircraft made here from their published outer sizes, for missions: a twin turboprop of the ten-seat class (13.3 m,
-span 16.6 m, T-tail; its look is nobody's), an unmanned aircraft of the 12 m class (V-tail, pusher) and a target drone shaped
-like a subsonic cruise missile. No maker's or owner's mark; the turboprop's registration has a letter no real one can have (Ö).
+span 16.6 m, T-tail; its look is nobody's), an unmanned aircraft of the 12 m class (V-tail, pusher) and a jet target
+aircraft of the 6 m class. No maker's or owner's mark; the turboprop's registration has a letter no real one can have (Ö).
 
   python3 tools/assets/air/small.py <work dir>
 """
@@ -195,19 +195,45 @@ def drone(pics):
     B.paint(art, .5); B.save('uav', 'plain', pics)
 
 
-def missile(pics):
-    B = Build(256, (0, 216)); up = (0, 1, 0)
-    B.skin(body([(-3.0, .02, .02, 0), (-2.9, .12, .12, 0), (-2.55, .22, .22, 0), (-2.0, .265, .265, 0), (2.2, .265, .265, 0), (2.85, .19, .19, 0), (3.0, .14, .14, 0)], 24, 5, 2.05), 0, 0, 256, 110)
-    w = wing([((.2, .0, -.35), .48, .10, up), ((1.35, .0, -.18), .32, .09, up)], camber=0, n=7); B.skin(w, 0, 110, 256, 28); B.skin(mirrored(w), 0, 138, 256, 28)
-    for a in (45, 135, 225, 315):
-        d = np.array([np.cos(np.radians(a)), np.sin(np.radians(a)), 0]); B.plain(wing([(tuple(d * .2 + [0, 0, 2.2]), .42, .08, np.cross([0, 0, 1], d)), (tuple(d * .62 + [0, 0, 2.38]), .26, .07, np.cross([0, 0, 1], d))], camber=0, n=7), '#d8702a', .5)
-    B.plain(body([(-.25, .10, .02, -.30), (.05, .17, .07, -.31), (1.3, .16, .08, -.31), (1.9, .04, .02, -.26)], 12, 3), '#8f979c'); B.plain(tube((0, 0, 2.9), (0, 0, 3.02), .12, .10), '#141210', .8)
+def lathe(profile, x, y, n=20):
+    """A turned part about the axis (x, y): profile (radius, z), which may turn back into itself (an intake, a nozzle)."""
+    a = np.linspace(0, 2 * np.pi, n + 1); r, z = np.array(profile, float).T
+    return grid(np.stack([x + np.outer(r, np.sin(a)), y - np.outer(r, np.cos(a)), np.tile(z[:, None], (1, n + 1))], -1))
 
-    def art(P, N):   # a target: bright orange nose, band and fins, so that everybody sees what it is
-        Z = P[..., 2]; c = np.tile(HEX('#b9bfc3'), P.shape[:2] + (1,)); o = (Z < -2.35) | (np.abs(Z - 1.55) < .22)
-        return np.where((o & (np.abs(P[..., 0]) < .3))[..., None], HEX('#d8702a'), c)
-    B.paint(art, .5); B.save('cruise', 'target', pics)
+
+def even(part):
+    """The same part with its place on the sheet by length, not by row: thin lines stay equally thin all over."""
+    pos, idx, uv = part; P = pos.reshape(len(np.unique(uv[:, 0])), -1, 3)
+    run = lambda Q: np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=2).mean(1))])
+    u, v = run(P), run(P.transpose(1, 0, 2)); return pos, idx, np.stack(np.meshgrid(u / u[-1], v / v[-1], indexing='ij'), -1).reshape(-1, 2)
+
+
+def target(pics):
+    """A target aircraft of the 6 m class: long straight wings low on a round body, a plain tail, a small jet in a pod below."""
+    B = Build(512, (0, 440)); up, side = (0, 1, 0), (1, 0, 0); PY = -.55      # (the pod's axis)
+    B.skin(even(body([(-3.0, .02, .02, -.02), (-2.97, .075, .075, -.02), (-2.8, .14, .145, -.015), (-2.45, .19, .20, 0), (-1.9, .215, .23, 0), (1.5, .215, .23, 0), (2.2, .18, .19, .02), (2.65, .11, .115, .05), (2.8, .02, .02, .06)], 24, 5, 2.1)), 0, 0, 512, 128)
+    w = even(wing([((.05, -.13, -.62), 1.16, .12, up), ((.3, -.125, -.56), 1.06, .12, up), ((1.55, -.08, -.30), .70, .11, up), ((1.65, -.075, -.20), .50, .08, up)], camber=.01, n=9)); B.skin(w, 0, 128, 256, 160); B.skin(mirrored(w), 256, 128, 256, 160)
+    t = even(wing([((.03, .09, 1.92), .80, .09, up), ((.82, .11, 2.30), .56, .09, up), ((.88, .11, 2.38), .42, .06, up)], camber=0, n=7)); B.skin(t, 0, 288, 128, 84); B.skin(mirrored(t), 128, 288, 128, 84)
+    B.skin(even(wing([((0, .10, 1.62), .98, .08, side), ((0, .92, 2.20), .46, .09, side), ((0, .97, 2.27), .34, .06, side)], camber=0, n=7)), 256, 288, 144, 84)
+    # the pod: intake with its fan face and spinner, cowl, bare metal shroud, nozzle; a pylon carries it
+    B.skin(even(lathe([(0, -1.02), (.045, -.94), (.05, -.90), (.128, -.90), (.134, -1.04), (.146, -1.10), (.163, -1.12), (.178, -1.09), (.194, -.95), (.203, -.62), (.203, -.20), (.192, .12), (.150, .52), (.134, .52), (.126, .36), (.05, .36), (0, .49)], 0, PY)), 0, 372, 512, 68)
+    B.skin(wing([((0, -.14, -.66), 1.10, .10, side), ((0, -.42, -.74), 1.00, .11, side)], camber=0, n=7), 400, 288, 112, 84)
+    B.plain(tube((0, .95, 2.52), (0, 1.14, 2.56), .012, .006, 6), '#e9ebea'); B.plain(wing([((0, -.20, -2.02), .16, .10, side), ((0, -.36, -1.95), .09, .10, side)], camber=0, n=5), '#e9ebea')
+
+    def art(P, N):   # high-visibility orange all over, so that everybody sees what it is; no owner's mark
+        X, Y, Z = P[..., 0], P[..., 1], P[..., 2]; c = np.tile(HEX('#ff8427'), X.shape + (1,)); ax = np.abs(X)
+        lay = lambda k, col: c.__setitem__(Ellipsis, np.where(k[..., None], HEX(col), c))
+        line = '#7d4a22'; body_ = (ax < .235) & (np.abs(Y) < .25); r = np.hypot(X, Y - PY); pod = (r < .21) & (Y < -.33)
+        for z in (-2.45, -1.55, -.75, .95, 1.55): lay(body_ & (np.abs(Z - z) < .010), line)
+        for z0, z1 in ((-2.25, -1.8), (-1.35, -.95)): lay(body_ & (np.abs(np.maximum(np.abs(Z - (z0 + z1) / 2) - (z1 - z0) / 2, np.abs(Y - .03) - .07)) < .010) & (ax > .1), line)
+        lay((ax > .24) & (Y < 0) & (np.abs(Z - (.32 - .06 * ax)) < .011) & (ax > .75) & (ax < 1.5), line); lay((ax > .24) & (Y < 0) & (np.abs(ax - .75) < .011) & (Z > .27), line)
+        lay((ax > .24) & (Y > .05) & (np.abs(Z - (2.50 + .24 * ax)) < .011), line); lay((ax < .1) & (Y > .3) & (np.abs(Z - (2.40 + .13 * (Y - .3))) < .011), line)
+        lay(pod & (Z > -.20), '#6d6a66'); lay(pod & (np.abs(Z + .20) < .012), '#3a3836')
+        inner = pod & (N[..., 0] * X + N[..., 1] * (Y - PY) < 0); lay(pod & (Z < -.86) & (inner | (r < .132)), '#1a1b1d'); lay(pod & (r < .05) & (Z < -.8), '#8d9296')
+        lay(pod & (Z > .3) & (inner | (r < .14)), '#151311')
+        return c
+    B.paint(art, .42); B.save('cruise', 'target', pics)
 
 
 if __name__ == '__main__':
-    pics = []; turboprop(pics); drone(pics); missile(pics); M.sheets(pics)
+    pics = []; turboprop(pics); drone(pics); target(pics); M.sheets(pics)

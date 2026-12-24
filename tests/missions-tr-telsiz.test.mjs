@@ -168,7 +168,8 @@ useRunways(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/tr/runways.json'), '
       for (const e of ev) { const T = EVENTS[e].turns; if (!['wing-up', 'join'].includes(e) && !(Array.isArray(T) ? ['lider'] : Object.keys(T)).some((who) => turnsOf(e, { ...D, who }, () => 0, by))) wrong.push(`${m.id}: ${e}`); } } }
   check('a mission\'s own list comes through', !own.length, own.join(' '));
   check('nobody speaks on a commemorative flight', !wrong.length, wrong.join(' ')); check('the eight fights and the alert force have a radio', ['tr-ege-onleme', 'tr-ege-it-dalasi', 'tr-ege-kesif', 'tr-kilitten-kurtul', 'tr-kartal-1e1', 'tr-kartal-2ye2', 'tr-alcak-hedef', 'tr-iha', 'tr-alarm', 'tr-nobet'].filter((x) => !talk.includes(x)).every((x) => /^tr-ege/.test(x)), talk.join(' ')); check('a mission\'s voices stay under 3 MB', most < 3072, `${which} ${Math.round(most)} KB`);
-  if (RECORDED) { const gone = TAKES.filter((t) => !man[t.file]); check('every take is there', !gone.length, gone.slice(0, 5).map((t) => t.file).join(' ')); }
+  if (RECORDED && !Object.keys(man).length) console.log('SKIP  the takes: no asset files here');
+  else if (RECORDED) { const gone = TAKES.filter((t) => !man[t.file]); check('every take is there', !gone.length, gone.slice(0, 5).map((t) => t.file).join(' ')); }
   const old = Object.keys(man).filter((f) => f.startsWith('missions/radio/') && !BY.has(f)); check('no take is there that nobody says any more', !old.length, old.slice(0, 5).join(' ')); }
 
 const bad = rows.filter((r) => !r.ok);

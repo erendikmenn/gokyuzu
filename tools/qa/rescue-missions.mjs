@@ -8,7 +8,7 @@
 //   --near  start a few hundred metres before the first task     --last  only the last task (the pad with the ambulance)
 //   --part  only the task of this number, from 0 (1 in the forest fire: the water)
 //   --plain no pictures on the way (each costs a long frame): for the frame times
-//   --sun   another height of the sun, degrees (night: -12)      --at    how many missions at a time
+//   --sun   another height of the sun, degrees (night: -12, a night page then and the landing light on)      --at    how many missions at a time
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { newSilentPage } from './silent-page.mjs';
@@ -21,7 +21,7 @@ mkdirSync(out, { recursive: true });
 
 /** Appended to the mission file on its way to the page: another start, another sun. */
 const change = `
-;for (const m of MISSIONS) { const b = m.build; m.build = (p) => { const x = b(p), near = ${near}, last = ${last};
+;for (const m of MISSIONS) { if (${sun !== '' && Number(sun) < 0}) m.night = true; const b = m.build; m.build = (p) => { const x = b(p), near = ${near}, last = ${last};
   if (${JSON.stringify(sun)} !== '') x.sun = { ...x.sun, el: Number(${JSON.stringify(sun)}) };
   if (last) x.objectives = x.objectives.slice(-1);
   if (${JSON.stringify(part)} !== '') x.objectives = x.objectives.slice(${Number(part)}, ${Number(part) + 1}), x.rescue.full = false;
@@ -104,7 +104,7 @@ async function one(id) {
     await page.waitForTimeout(1000); await shot('kart');
     const start = page.getByRole('button', { name: /^(Başla|Başlat)/ }).first();
     if (await start.isVisible().catch(() => false)) touch ? await start.tap() : await start.click();
-    await page.evaluate(sit, { by, hands, view });
+    await page.evaluate(sit, { by, hands, view }); if (sun !== '' && Number(sun) < 0) await page.evaluate(() => { window.__game.flight.lights.landing = true; });      // (the lamp under the nose, as any crew has it on)
     const done = {};
     for (;;) {
       await page.waitForTimeout(150);

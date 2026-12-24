@@ -11,6 +11,8 @@ import { batchParts } from '../cockpit-parts.js';
 import { nightSkin } from '../night-skin.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
+import { cabinLight, nightCockpit } from '../cockpit-night.js';
+import { NIGHT } from './night.js';
 
 const ROOT = new URL('../../../', import.meta.url).href;
 export const model = {
@@ -345,6 +347,14 @@ export function createRig(scene) {
     if (interior) interior.visible = inside;
     if (nodes.interior_lite) nodes.interior_lite.visible = !(inside && interior);
   }
+  let burn = null;
+  /** At night, on every frame: the lamps of night.js; by day the host's light as it always was. */
+  function illuminateCockpit(light, night) {
+    const t = clamp(night || 0, 0, 1), dials = rig.screens.screen_instruments?.material;
+    cabinLight(light, t, st.view === 'cockpit', eye, NIGHT.fill, !!burn);
+    burn?.(t);
+    if (t && dials?.map) dials.color.setRGB(...NIGHT.dials);
+  }
   function attachCockpit(file) {
     if (!file) return;
     interior = file.getObjectByName('interior') ?? file;
@@ -370,7 +380,9 @@ export function createRig(scene) {
   }
 
   const rig = {
-    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], update, attachCockpit, shadowProxies, cockpitReady: false,
+    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], update, attachCockpit, illuminateCockpit, shadowProxies, cockpitReady: false,
+    /** A night page, before attachCockpit: its own lamps light the cockpit. */
+    nightCockpit(file) { burn = nightCockpit(file, rig, NIGHT); },
     setView(view) { st.view = view; applyView(); },
     /** A night page (../night-skin.js): the air's light, the afterburners; the join-up lights and the strips in their night colours. Once, after the livery. */
     nightLamps() {

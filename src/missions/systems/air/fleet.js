@@ -22,7 +22,7 @@ export const PAINTS = {
   a320neo: { plain: { nation: '', marks: ['registration TC-KUŞ'] } },
   prop: { plain: { nation: '', marks: ['registration TC-GÖK'] } },
   uav: { plain: { nation: '', marks: [] } },
-  cruise: { target: { nation: '', marks: ['orange target bands'] } },
+  cruise: { target: { nation: '', marks: ['orange all over'] } },
 };
 /** Every file a list of { type, paint } needs (tools and tests). */
 export const filesOf = (list, phone = false) => [...new Set(list.flatMap(({ type, paint }) => [`${type}.glb`, `${type}-${paintOf(type, paint)}${phone && BIG.has(type) ? '.phone' : ''}.glb`]))];

@@ -805,6 +805,7 @@ function setupCockpit(def, firstLoad = null) {
 }
 function attachCockpit(def, rig, cockpitScene) {
   if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene);
+  if (state.night && NIGHTFX.cockpit && !backend.isNode) rig.nightCockpit?.(cockpitScene);   // (its own lamps; before its moving parts are joined)
   rig.attachCockpit(cockpitScene);
   state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);

@@ -85,6 +85,12 @@ test('f4: the strip on the left wing tip is red, the others green', (t) => {    
   assert.equal(strip.name, 'formation'); assert.ok(c.g > c.r && c.r > c.b); assert.ok(strip.emissiveIntensity > day); assert.match(compiled(strip).fragmentShader, /\.x < -5\.00 \) totalEmissiveRadiance = totalEmissiveRadiance\.g \* vec3\( 1\.0/);
 });
 
+test('a dark, matt paint may ask for more of the air; the others keep their program', () => {
+  const m = () => new THREE.MeshStandardMaterial(), a = m(), b = m(), text = (x) => compiled(x).fragmentShader; nightCoat(a); nightCoat(b, { paint: 0.11, grey: 0.6, edge: 0.2 });
+  assert.match(text(a), /diffuseColor\.rgb \+ 0\.45 \);/); assert.match(text(a), /uNightRim \* \( nightG \* nightG \* \( 1\.0 \+ uNightView\.y/); assert.doesNotMatch(text(a), /nightC = mix/); assert.equal(a.customProgramCacheKey(), 'night-air');
+  assert.match(text(b), /diffuseColor\.rgb \+ 0\.11 \);/); assert.match(text(b), /nightC = mix/); assert.match(text(b), /nightG \* nightG \* 0\.20 \* \( 1\.0 \+ uNightView\.y/); assert.notEqual(b.customProgramCacheKey(), a.customProgramCacheKey());
+});
+
 test('a start with the far model: its skin has the lamps, the parked ones keep theirs', () => {
   const m = new THREE.MeshStandardMaterial({ name: 'skin_lod' }), far = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m), new THREE.Mesh(new THREE.BoxGeometry(), m)), own = new THREE.Group();
   graftLod(own, far); nightSkin(own, f16.NIGHT_SKIN)(true); const [mine, ...more] = coated(own);
