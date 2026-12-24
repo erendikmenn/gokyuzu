@@ -8,6 +8,7 @@ import { stowedParts } from '../stowed.js';
 import { gearLinks } from './gear-links.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
+import { nightLamps } from './night-lamps.js';
 import spec from './spec.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
@@ -523,6 +524,7 @@ export function createRig(gltfScene) {
     if (taxiGlow) taxiGlow.visible = taxiOn || landOn;
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = nav ? 3 : 0;
+    if (st.lamps) st.lamps(!!L.nav);   // (a switch of their own: a signal flashes the position lights alone)
 
     if (living && st.view === 'cockpit') living.update(dt, v);
 
@@ -615,6 +617,8 @@ export function createRig(gltfScene) {
   const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
     /** The pilot switches the navigation lights by hand, as a signal (src/missions/systems/air/): on = dark for now. */
     darkNav(on) { st.navDark = !!on; },
+    /** A night page: the aircraft's own floodlights light its fin (night-lamps.js). Once, after the livery. */
+    nightLamps() { if (webglHost()) st.lamps = nightLamps(object); },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }
