@@ -48,6 +48,17 @@ for (const file of ['f16.glb', 'f16.phone.glb']) {
     rig.setView('cockpit'); assert.ok(pane.material.opacity < .08, 'clear glass from the seat');
     rig.setView('exterior'); assert.equal(pane.material.opacity, outside, 'the same gold as before from outside');
   });
+  test(`${file}: red on the left, green on the right, at the intake and at the wing tips, white at the tail, all dark by hand`, { skip: !fs.existsSync(url) }, () => {
+    const { scene } = skeleton(url), rig = createRig(scene), at = new THREE.Vector3(), lit = (lights) => {
+      rig.update(1 / 60, { gear: 0, engines: [{ n1: .8, throttle: .8, afterburner: 0 }], lights }); scene.updateMatrixWorld(true); const out = [];
+      scene.traverseVisible((o) => { if (o.isSprite) { o.getWorldPosition(at); const { r, g, b } = o.material.color; out.push({ x: at.x, z: at.z, red: r > 2 * g, green: g > 2 * r && g >= b, white: Math.min(r, g, b) > .8 }); } }); return out;
+    };
+    const on = lit({ nav: true }), side = (s) => on.filter((l) => l.x * s > .3);
+    assert.equal(on.length, 5); assert.ok(side(-1).every((l) => l.red) && side(1).every((l) => l.green), 'no green on the left, no red on the right');
+    for (const s of [-1, 1]) assert.ok(side(s).length === 2 && side(s).some((l) => Math.abs(l.x) > 4.6 && l.z > .5 && l.z < 1.3), 'one at the intake, one at the wing tip');
+    assert.ok(on.some((l) => l.white && l.z > 6), 'white at the tail');
+    rig.darkNav(true); assert.equal(lit({ nav: true }).length, 0); rig.darkNav(false); assert.equal(lit({ nav: true }).length, 5); assert.equal(lit({ nav: false }).length, 0);
+  });
   test(`${file}: the airframe casts through one proxy, gear down or up, whatever the paint hides`, { skip: !fs.existsSync(url) }, (t) => {
     const { scene } = skeleton(url, true), rig = createRig(scene), frustum = new THREE.Frustum(), casts = [];
     frustum.planes.forEach((p) => { p.constant = 100; });

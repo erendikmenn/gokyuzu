@@ -35,17 +35,17 @@ export function paintOf(type, paint) {
 }
 const BIG = new Set(['f16', 'f4', 'a320neo']);      // (their maps are 2048²: phones get the half-size file)
 
-// x y z in metres from the centre of gravity, colour (0 red, 1 green, 2 white), kind (0 steady, 1 flash, 2 beacon, 3 landing light)
-const R = 0, G = 1, WHITE = 2;
+// x y z in metres from the centre of gravity, colour (0 red, 1 green, 2 white, 3 the F-16's green, which leans to cyan), kind (0 steady, 1 flash, 2 beacon, 3 landing light)
+const R = 0, G = 1, WHITE = 2, C = 3;
 const LIGHTS = {
-  f16: [[-4.75, 0, 1.0, R, 0], [4.75, 0, 1.0, G, 0], [-0.82, -0.48, -3.38, R, 0], [0.82, -0.48, -3.38, G, 0], [0, 3.2, 6.3, WHITE, 0], [0, 3.3, 5.0, WHITE, 1], [0, -1.22, -3.6, WHITE, 3]],
+  f16: [[-4.75, 0, 1.0, R, 0], [4.75, 0, 1.0, C, 0], [-0.82, -0.48, -3.38, R, 0], [0.82, -0.48, -3.38, C, 0], [0, 3.2, 6.3, WHITE, 0], [0, 3.3, 5.0, WHITE, 1], [0, -1.22, -3.6, WHITE, 3]],
   f4: [[-5.86, -0.05, 3.0, R, 0], [5.86, -0.05, 3.0, G, 0], [0, 2.78, 8.9, WHITE, 0], [0, 1.9, 5.37, R, 2], [0, -0.75, -5.6, WHITE, 3]],
   a320neo: [[-16.2, 0.47, 3.7, R, 0], [16.2, 0.47, 3.7, G, 0], [0, 1.4, 20.9, WHITE, 0], [-16.3, 0.5, 3.9, WHITE, 1], [16.3, 0.5, 3.9, WHITE, 1], [0, 1.4, 21.0, WHITE, 1], [0, 2.2, -1.5, R, 2], [0, -2.25, -1, R, 2], [-2.6, -0.9, -3.4, WHITE, 3], [2.6, -0.9, -3.4, WHITE, 3]],
   prop: [[-8.3, 0.12, 0.05, R, 0], [8.3, 0.12, 0.05, G, 0], [0, 3.05, 7.8, WHITE, 0], [-8.32, 0.12, 0.2, WHITE, 1], [8.32, 0.12, 0.2, WHITE, 1], [0, 3.22, 6.4, R, 2], [-2.62, -0.95, -1.0, WHITE, 3], [2.62, -0.95, -1.0, WHITE, 3]],
   uav: [[-6, 0.3, -0.1, R, 0], [6, 0.3, -0.1, G, 0], [0, 0.4, 3, WHITE, 1]],
   cruise: [],
 };
-const RGB = [[1, 0.08, 0.04], [0.06, 1, 0.3], [1, 0.97, 0.9]];
+const RGB = [[1, 0.08, 0.04], [0.06, 1, 0.3], [1, 0.97, 0.9], [0.05, 1, 0.55]];
 const PROPS = { prop: [[-2.62, -0.3, -3.44, 1.25, 4, 29], [2.62, -0.3, -3.44, 1.25, 4, 28.3]], uav: [[0, 0.05, 3.32, 0.8, 2, 38]] };   // x y z radius blades turns/s
 const FLAME = { radius: 0.47, throat: 0.4, depth: 0.7 }, FLAMES = { f16: [[0, 0, 5.78]], f4: [[-0.63, -0.25, 5.2], [0.63, -0.25, 5.2]] };   // the nozzles
 const EJECT = new Set(['f16', 'f4']);
@@ -301,7 +301,7 @@ export async function createFleet({ scene, loader, quality = {}, night = false, 
     for (let i = 0; i < L.length && n < all; i++) {
       const [x, y, z, col, kind] = L[i];
       let k = 0;
-      if (kind === 0) k = on.nav && (col === WHITE ? ahead < -0.3 : (col === G ? right > -0.05 : right < 0.05) && ahead > -0.4) ? (night ? 1 : 0.32) : 0;
+      if (kind === 0) k = on.nav && (col === WHITE ? ahead < -0.3 : (col === R ? right < 0.05 : right > -0.05) && ahead > -0.4) ? (night ? 1 : 0.32) : 0;
       else if (kind === 1) k = on.strobe && (t < 0.05 || (t > 0.12 && t < 0.17)) ? (night ? 3 : 1.1) : 0;
       else if (kind === 2) k = on.strobe && t > 0.6 && t < 0.72 ? (night ? 1.6 : 0.6) : 0;
       else k = on.landing ? clamp((ahead - 0.2) * 1.6, 0, 1) * (night ? 6 : 3.5) : 0;
