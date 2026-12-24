@@ -357,7 +357,8 @@ const SHEET_VS = /* glsl */`
     vec3 dir = normalize(vec3(aVel.x, 0.0, aVel.z) * exp(-a / 1.15) - vec3(0.0, 4.0 + 9.0 * a, 0.0));
     vec3 eye = normalize(cameraPosition - modelMatrix[3].xyz - p), side = normalize(cross(dir, eye) + 1e-4);
     float len = wide * mix(2.3, 1.0, min(over * 3.0, 1.0));
-    vA = on * smoothstep(-6.0, 20.0, dot(aFrom.xz, normalize(uWay)) + aVel.w * 12.0 - 6.0) * smoothstep(0.0, 0.08, k) * (k < 1.0 ? mix(0.95, 0.60, k) : 0.5 * (1.0 - over / 0.55));
+    float first = smoothstep(-6.0, 20.0, dot(aFrom.xz, normalize(uWay)) + aVel.w * 12.0 - 6.0);      // (the first of it is thin; let go in the hover, all of it falls in one place)
+    vA = on * mix(1.0, first, smoothstep(8.0, 20.0, length(uWay))) * smoothstep(0.0, 0.08, k) * (k < 1.0 ? mix(0.95, 0.60, k) : 0.5 * (1.0 - over / 0.55));
     vec2 q = position.xy; float fl = aVel.w > 0.5 ? 1.0 : -1.0;
     p += (side * q.x * fl * wide + dir * q.y * len) * step(0.004, vA);
     p.y += over * 2.0;
