@@ -11,7 +11,7 @@
 //                buttons      FLAP ▲ / FLAP ▼, TAKIM, FREN (hold) next to the lever; AP, H.FREN top right;
 //                             ❚❚, HARİTA, KAMERA, KOKPİT top left.
 //   Helicopter   left stick = cyclic, right slider = collective (no spring, follows the hover-hold back-drive), a
-//                spring-loaded PEDAL strip, HOVER (hover hold) and FREN.
+//                spring-loaded PEDAL strip, ASKIDA TUT (hover hold) and FREN.
 //   Tilt         optional (Ayarlar): phone rotation / tilt added to the stick (src/ui/touch-tilt.js), "ORTALA" button.
 // Touches in the middle of the screen still reach the canvas (camera look / orbit, double tap = centre) and two fingers
 // there zoom. Portrait on a phone pauses the flight behind a "telefonu yan çevir" prompt; leaving the page pauses too.
@@ -399,7 +399,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const bFlDn = button('flapsDown', 'flapDn', 'FLAP ▼', { onDown: act('flapsDown'), title: 'Flap indir' });
   const bGear = button('gear', 'gear', 'TAKIM', { onDown: act('gear'), title: 'İniş takımı' });
   const bBrake = button('brake', 'brake', 'FREN', { onDown: () => { input.touch.brake = 1; }, onUp: () => { input.touch.brake = 0; }, title: 'Tekerlek freni' });
-  const bHover = button('hover', 'hover', 'HOVER', { onDown: act('autopilot'), title: 'Havada asılı kal' });
+  const bHover = button('hover', 'hover', 'ASKIDA TUT', { onDown: act('autopilot'), title: 'Askıda tut' });
   const bTilt = button('tilt', 'tilt', 'ORTALA', { onDown: () => { tilt.calibrate(); hud && hud.showMessage && hud.showMessage('Eğim ortalandı', 900); }, title: 'Eğimi ortala' });
   // failures hook (src/flight/failures.js): emergency procedure (fire handle, alternate gear, APU, relight), shown while a failure is active
   const bEmerg = button('emergency', null, 'ACİL', { onDown: act('emergency'), title: 'Acil durum prosedürü' });
@@ -895,7 +895,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const CHIP_TARGETS = [
     [/çubuk/i, () => stick], [/sürgü|gaz ▲|gaz ▼|kolektif/i, () => thr], [/pedal/i, () => ped],
     [/^TAKIM$/, () => bGear.b], [/^FLAP ▲$/, () => bFlUp.b], [/^FLAP ▼$/, () => bFlDn.b], [/^FREN$/, () => bBrake.b],
-    [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^HOVER$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
+    [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^ASKIDA TUT$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
   ];
   function highlight(chips) {
     const list = chips ? chips.split('|') : [];

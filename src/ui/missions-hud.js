@@ -31,7 +31,7 @@ const CSS = `
 .gkq.on .gkq-strip { display: block; }
 .gkq-s1 { display: flex; align-items: center; gap: calc(8px * var(--ps, 1)); }
 .gkq-tag { font-size: calc(9.5px * var(--ps, 1)); font-weight: 780; letter-spacing: .16em; text-transform: uppercase; color: var(--gk-orange-2); white-space: nowrap; }
-.gkq-title { font-size: calc(12px * var(--ps, 1)); font-weight: 650; color: var(--gk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.gkq-title { font-size: calc(12px * var(--ps, 1)); font-weight: 650; color: var(--gk-dim); line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; flex: 1 1 auto; }
 .gkq-time { margin-left: auto; font: 750 calc(14px * var(--ps, 1)) var(--gk-mono); white-space: nowrap; }
 .gkq-time.warn { color: var(--gk-caution); } .gkq-time.hot { color: var(--gk-warn); animation: gkq-blink 1s steps(1, end) infinite; }
 @keyframes gkq-blink { 50% { opacity: .45; } }
@@ -230,7 +230,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', hovers = false, longest = LONG;
+  let dark = null, mission = null, dist = '', lastTime = '', timeCls = '', hovers = false, here = false, longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
@@ -276,7 +276,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       steps.textContent = '';
       for (let k = 0; k < n; k++) el('i', k < i ? 'done' : k === i ? 'cur' : '', steps);
       steps.style.display = n > 1 ? '' : 'none';
-      setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = '';
+      setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = ''; here = false;
     },
     /** 10 Hz: timer, objective progress, distance / height to the target. */
     update({ s, t, limit, objective: o, phase }) {
@@ -290,7 +290,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const tg = o.status === 'active' ? o.target : null;
       setCls(s3, 'on', !!tg);
       if (!tg) return;
-      const d = Math.hypot(tg.x - s.x, tg.z - s.z);
+      const d = Math.hypot(tg.x - s.x, tg.z - s.z), nigh = Math.hypot(d, tg.y - s.y); here = nigh < (here ? 36 : 30);
       const rel = wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
@@ -310,8 +310,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const dvTxt = showDv && Math.abs(dv) >= 40 ? `${dv > 0 ? '▲' : '▼'} ${fmtInt(Math.abs(Math.round(dv / 10) * 10))} ft` : '';
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
     },
-    /** Every frame: screen position of the target (diamond on screen, edge arrow off screen). No allocation. */
-    pointer(camera, tg) { ptr.update(camera, tg, dist); },
+    /** Every frame: screen position of the target (diamond on screen, edge arrow off screen; nothing within 30 m: it would lie on the aircraft). No allocation. */
+    pointer(camera, tg) { if (here) ptr.hide(); else ptr.update(camera, tg, dist); },
     flash(text, kind = 'info') {
       if (!text || /^kaza/i.test(text)) return;          // the HUD's crash card already says it
       if (hud && hud.showMessage) hud.showMessage(text, kind === 'warn' ? 3200 : 2200);
