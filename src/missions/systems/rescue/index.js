@@ -42,9 +42,9 @@ export function create(o) {
   const swell = P();
 
   const key = (a) => keySet(o.input && o.input.gamepadConnected ? 'pad' : 'kb', 'helicopter').label(a);
-  crew.onOffer = () => say(o.touch ? 'Askı tutucuyu aç: mürettebat seni üstüne getirir' : `Askı tutucuyu aç (${key('autopilot')}): mürettebat seni üstüne getirir`, 'info');
-  crew.onEngage = () => say(o.touch ? 'Askı tutucu açık: mürettebat ince ayar yapıyor' : `Askı tutucu açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
-  crew.onRelease = () => say('Askı tutucu kapalı: uçuş sende', 'info');
+  crew.onOffer = () => say(o.touch ? '"Askıda tut"a bas: mürettebat seni üstüne getirir' : `"Askıda tut"a bas (${key('autopilot')}): mürettebat seni üstüne getirir`, 'info');
+  crew.onEngage = () => say(o.touch ? '"Askıda tut" açık: mürettebat ince ayar yapıyor' : `"Askıda tut" açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
+  crew.onRelease = () => say('"Askıda tut" kapalı: uçuş sende', 'info');
 
   const sys = {
     fire, tank, wind, run, rings, rdir, packets, crew,

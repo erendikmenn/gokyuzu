@@ -24,6 +24,7 @@ export function heliPilot(world, hands = {}) {
     if (T && since > H.think) {
       const wx = H.wander * Math.sin(clock * 0.23 + 1), wz = H.wander * Math.cos(clock * 0.19);
       let tx = d.x ?? T.x, tz = d.z ?? T.z;
+      if (kind === 'find' && Math.hypot(d.man.x - p.x, d.man.z - p.z) < 1500) { tx = d.man.x; tz = d.man.z; }      // (he sees the smoke and turns to it)
       if (kind === 'drop') {                                                                // the first ring, then along the line of rings
         const [a, , c] = R.rings, ux = R.rdir.x, uz = R.rdir.z, al = (p.x - a.x) * ux + (p.z - a.z) * uz, L = Math.hypot(c.x - a.x, c.z - a.z), side = Math.abs((p.x - a.x) * uz - (p.z - a.z) * ux);
         if (R.ring === 0 && (al < -150 || side > 200 || ux * v.x + uz * v.z < 0)) { const q = ux * v.x + uz * v.z < 0 ? -80 : 0; tx = a.x + ux * q; tz = a.z + uz * q; } else { const q = Math.min(L + 400, al + 190); tx = a.x + ux * q; tz = a.z + uz * q; }

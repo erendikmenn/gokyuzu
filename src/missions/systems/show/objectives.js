@@ -41,7 +41,7 @@ export class Pass extends Objective {
     if (w === this.word) return;
     this.word = w;
     this.progress = kind === 0 ? 'geniş dön' : kind === 1 ? `◀ ${fmtInt(v * 10)} m` : kind === 2 ? `▶ ${fmtInt(v * 10)} m` : kind === 3 ? `▲ ${fmtInt(v * 50)} ft` : kind === 4 ? `▼ ${fmtInt(v * 50)} ft`
-      : kind === 5 ? 'kanatlar düz' : kind === 6 ? `${v} sn erken` : kind === 7 ? `${v} sn geç` : kind === 8 ? 'vaktinde' : kind === 10 ? 'halkadan hatta gir' : 'hattasın';
+      : kind === 5 ? (this.def.rotor ? 'yatışı azalt' : 'kanatları düzelt') : kind === 6 ? `${v} sn erken` : kind === 7 ? `${v} sn geç` : kind === 8 ? 'vaktinde' : kind === 10 ? 'halkadan hatta gir' : 'hattasın';
   }
   update(s) {
     const d = this.def, n = this.n, rx = s.x - d.x, rz = s.z - d.z;
@@ -65,7 +65,7 @@ export class Pass extends Objective {
     if (Math.abs(off) > 6000) return;                                             // (the line continues for ever; the place does not)
     if (Math.abs(off) > this.wide) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
     if (hit.y > this.top || hit.y < d.hmin) { this.say(`${hit.y > this.top ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (roll > this.bank) { this.say('Kanatlar yatıktı. Geniş dön, düz geç'); return; }
+    if (roll > this.bank) { this.say(this.def.rotor ? 'Yatık geçtin. Geniş dön, düz geç' : 'Kanatlar yatıktı. Geniş dön, düz geç'); return; }
     if (d.due != null && s.t < d.due - (d.early ?? 10)) { this.say('Erken geldin. Geniş dön, vaktinde üstünde ol'); return; }
     this.time = s.t; this.side = off;
     const max = this.env.score.pass || 0, pts = Math.round(max * (0.7 * band(Math.abs(off), this.half * 0.15, this.half) + 0.3 * band(roll, 4, this.maxRoll)));

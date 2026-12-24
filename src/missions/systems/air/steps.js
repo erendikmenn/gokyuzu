@@ -3,7 +3,7 @@
 // place to be, not only at the aircraft.
 //
 //   air-scramble { wait?, good, bad }         [wait s of readiness,] the alarm, off the ground; score.scramble (300) for good s or less
-//   air-point   { x, z, y, r?, h? }           there (r 2500 m) and at least y − h high; { on: m } instead: that far straight on.
+//   air-point   { x, z, y, r?, h? }           there (r 2500 m) and at least y − h high; { on: m, by: ° } instead: that far on, so much to the right of his heading.
 //               good s, bad s, name: a time to beat; score.point (200) · play: another sound than 'step-done'
 //               call: the control centre says where it is · empty: nobody is there, false alarm
 //   air-climb   { id, min }                   towards an aircraft, up to min m first
@@ -21,7 +21,7 @@
 //   air-home    { land? }                     towards the base (air.home): turned to it is enough. land: over the field, or land there:
 //               score.landing (3) for every one of the landing's points
 //   air-join    { id, t, end? }               straight on until the wingman is in his place; end: and then home; score.join (0) for flying straight
-//   air-fuel    { }                           the tanker: full tanks; score.fuel (400), by hand score.hand (300) more
+//   air-fuel    { }                           the tanker: full tanks; score.fuel (400), and score.hand (300) for the share of it flown by hand
 //   air-duty    { max }                       a watch: the steps of the scene that was drawn (scenes.js), score.duty (1500)
 import { Vector3 } from 'three';
 import { Objective, createObjective } from '../../objectives.js';
@@ -58,6 +58,10 @@ class Step extends Objective {
   get air() { return this.env.sys.air; }
   get sc() { return this.env.score || {}; }
   craft() { const c = this.air.find(this.def.id); if (!c) this.fail('Uçak görüş dışına çıktı', 'lost'); return c; }
+  /** The mark on aircraft c, after beside(). Close by it stands under it: the aircraft itself, its paint and its lights are what he is here to see. */
+  mark(c) {
+    this.spot.copy(c.pos); this.spot.y -= clamp((900 - R.range) / 500, 0, 1) * (c.T.length * 0.3 + R.range * 0.025); this.target = this.spot;
+  }
   /** progress as text only when it reads differently (`key`: what it shows). */
   show(key, text) { if (key !== this.key) { this.key = key; this.progress = text(); } }
   update(s) {
@@ -70,6 +74,7 @@ class Step extends Objective {
 }
 
 class Scramble extends Step {
+  get stay() { return this.left > 0; }   // (on readiness nobody says "take off": src/ui/assist-hud.js)
   begin() { this.rang = 0; this.early = false; this.left = this.def.wait || 0; this.label0 ||= this.label; if (this.left) { this.label = 'Nöbettesin: alarmı bekle'; this.air.tone('duty-wait', 1); } }
   fly(s) {
     if (this.left > 0) {
@@ -90,7 +95,7 @@ class Point extends Step {
   begin() { const d = this.def; if (d.on == null) { this.spot.set(d.x, d.y, d.z); this.target = this.spot; } }
   fly(s) {
     const d = this.def, at = this.spot;
-    if (!this.target) { const b = s.hdg * Math.PI / 180; at.set(s.x + Math.sin(b) * d.on, d.y ?? s.y - 300, s.z - Math.cos(b) * d.on); this.target = at; }      // (from where he is now: steps are reset together)
+    if (!this.target) { const b = (s.hdg + (d.by || 0)) * DEG; at.set(s.x + Math.sin(b) * d.on, d.y ?? s.y - 300, s.z - Math.cos(b) * d.on); this.target = at; }      // (from where he is now: steps are reset together)
     const away = Math.hypot(at.x - s.x, at.z - s.z), low = at.y - s.y; if (d.call) this.air.contact(at);
     const k = Math.round(away / (away > 9950 ? 1000 : 100)) * 100 + clamp(Math.ceil(low / 100), 0, 99);
     this.wide = round(s, wrap180(bearing(s.x, s.z, at.x, at.z) - s.hdg), away, (d.r ?? 2500) * 0.8);
@@ -135,7 +140,7 @@ class Place extends Step {
     const { big, inside, word } = amiss(d);
     // (once he is there the mark stands on the aircraft: the middle of his place is somewhere beside or behind him)
     this.there = inside || (this.there && big < 30);
-    if (R.range > 1800 || this.there) this.target = c.pos;
+    if (R.range > 1800 || this.there) this.mark(c);
     else { this.spot.set(c.pos.x + R.fx * mid(d.ahead) + R.fz * mid(d.left), c.pos.y + mid(d.up), c.pos.z + R.fz * mid(d.ahead) - R.fx * mid(d.left)); this.target = this.spot; }
     // a little out of his place the clock only waits: whoever sways to and fro gets there too, with fewer points for it
     if (inside) this.hold += dt; else if (big > 60) this.hold = Math.max(0, this.hold - dt * 0.4);
@@ -162,7 +167,7 @@ class Rock extends Step {
   begin() { this.side = 0; this.n = 0; this.last = 0; this.asked = 0; this.missed = 0; this.first = 0; this.tell = 2; this.shy = 6; this.most = 0; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos; this.air.look(c, !!this.asked);
+    beside(c, p); this.mark(c); this.air.look(c, !!this.asked);
     if (this.asked) {
       if (c.brain.missed > this.missed) { this.missed = c.brain.missed; this.asked = 0; this.n = 0; this.side = 0; this.shy = 6; this.air.radio('no-answer') || this.say('Görmediler: biraz öne geç, yeniden salla'); return; }
       this.show('wait', () => 'Cevap bekleniyor');
@@ -237,7 +242,7 @@ class Stay extends Step {
   begin() { this.left = this.def.km * 1000; this.near = 0; this.all = 0; this.told = false; this.tell = 0; }
   fly(s, p) {
     const c = this.craft(); if (!c) return;
-    beside(c, p); this.target = c.pos; this.air.look(c, 85 * DEG); this.all += s.dt; this.tell -= s.dt;
+    beside(c, p); this.mark(c); this.air.look(c, 85 * DEG); this.all += s.dt; this.tell -= s.dt;
     if (!this.told) { this.told = true; this.tell = 8; this.air.later(3, 'stay', null, 'BHM: sahadan çıkana kadar yanında kal'); }
     const by = R.range < 700, close = R.range < 40;
     const { inside, word } = amiss(this.def); if (inside) this.near += s.dt;
@@ -256,6 +261,7 @@ class Stay extends Step {
 /** The way home: turned towards the base the flight is done. land: over the field, or, who wants to, on the ground there. */
 class Home extends Step {
   get noLanding() { return false; }
+  get lands() { return !!this.def.land; }
   begin() { this.on = 0; this.clear = false; this.near = Infinity; this.tell = 0; }
   fly(s) {
     const h = this.air.home, d = this.def, dx = h.x - s.x, dz = h.z - s.z, away = Math.hypot(dx, dz), f = this.air.flight();
@@ -280,7 +286,7 @@ class Home extends Step {
   onLanding(card) {
     if (!this.def.land || this.status !== 'active') return;
     const h = this.air.home, ok = card.onRunway && Math.hypot(this.air.player.pos.x - h.x, this.air.player.pos.z - h.z) < 6000, P = ok ? Math.round((this.sc.landing ?? 3) * card.points) : 0;
-    this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
+    if (ok) this.air.radio('landed'); this.parts = [['İniş', ok ? `${card.label} · ${card.points}/100` : 'pistin dışında', P]]; this.done(P);
   }
 }
 
@@ -299,7 +305,7 @@ class Break extends Step {
     if (!this.bye) { this.bye = true; c.brain.signal('go'); }
     const up = s.y - this.y0, P = (this.sc.break ?? 200) * (this.cross ? 0.3 : 1) * (up > 20 ? 1 : 0.6);
     this.parts = [['Ayrılış', this.cross ? 'önünden geçtin' : up > 20 ? 'tırmanarak, temiz' : 'tırmanmadan', Math.round(P)]];
-    const C = this.sc.clock, T = C ? Math.round(Math.max(0, C.par - s.t) * C.perSec) : 0; if (C) this.parts.push(['Süre', fmtTime(s.t), T]);      // (the way home is as long as the day makes it: it is not counted)
+    const C = this.sc.clock, T = C ? Math.round(Math.max(0, C.par - s.t) * C.perSec) : 0; if (C) this.parts.push(['Süre', `dönüşe kadar ${fmtTime(s.t)}`, T]);      // (the way home is as long as the day makes it: it is not counted)
     this.done(P + T);
   }
 }
@@ -309,7 +315,7 @@ class Join extends Step {
   fly(s, p) {
     const c = this.craft(); if (!c) return;
     const level = Math.abs(s.roll) < 8 && Math.abs(p.vel.y) < 8; if (this.all || level || this.t > 15) { this.all += s.dt; if (level) this.even += s.dt; }      // (from when he has levelled off)
-    const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; this.target = c.pos;
+    const d = this.def, gap = c.brain.gap ?? 1e9, there = gap < 25; beside(c, p); this.mark(c);
     if (gap < 200) this.air.look(c, true);      // (he comes from behind)
     if (there && !this.told) { this.told = true; this.air.radio('join'); }
     if (there) this.hold += s.dt; else this.hold = Math.max(0, this.hold - s.dt);
@@ -329,8 +335,8 @@ class Fuel extends Step {
     if (!T) {
       this.target = null;
       if (y.full) {
-        const F = this.sc.fuel ?? 400, H = Math.round((this.sc.hand ?? 300) * (this.hand > 0.5 ? 1 : 0));
-        this.parts = [['Yakıt', 'depo doldu', F], ['İkmal', H ? 'elle' : 'otomatik', H]];
+        const F = this.sc.fuel ?? 400, by = this.hand > 0.97 ? 1 : this.hand < 0.03 ? 0 : this.hand, H = Math.round((this.sc.hand ?? 300) * by);      // (the share of the time on the boom that he flew himself)
+        this.parts = [['Yakıt', 'depo doldu', F], ['İkmal', by === 1 ? 'elle' : by ? `${pct(by)} elle` : 'otomatik', H]];
         this.air.play('step-done'); this.air.radio('refuel-done'); this.done(F + H); return;
       }
       if (y.active) { this.show('load', () => 'Tanker çağrılıyor'); this.wait = 4; return; }
@@ -376,6 +382,8 @@ class Duty extends Step {
   }
   onLanding(...a) { this.cur.onLanding(...a); }
   get noLanding() { return !this.cur || this.cur.noLanding; }
+  get lands() { return !!this.cur?.lands; }
+  get stay() { return !!this.cur?.stay; }
 }
 
 export const objectives = { 'air-scramble': Scramble, 'air-point': Point, 'air-climb': Climb, 'air-find': Find, 'air-place': Place, 'air-rock': Rock, 'air-lead': Lead, 'air-overfly': Overfly, 'air-stay': Stay, 'air-home': Home, 'air-break': Break, 'air-join': Join, 'air-fuel': Fuel, 'air-duty': Duty };

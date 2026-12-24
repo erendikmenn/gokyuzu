@@ -170,7 +170,7 @@ export function createAlert(air, { mission, env, say = null }) {
         soon.splice(i--, 1); if (w.on && !w.on()) continue;
         if (w.text !== 'contact') { if (!air.radio(w.event, w.d) && w.text && say) say(w.text, 'info'); continue; }
         const at = w.d, brg = (bearing(p.pos.x, p.pos.z, at.x, at.z) + 360) % 360, km = Math.hypot(at.x - p.pos.x, at.z - p.pos.z) / 1000, ft = at.y / FT;
-        if (!air.radio(w.event, { brg, km, ft }) && say) say(`BHM: tanımsız uçak, ${String(Math.round(brg / 10) * 10 || 360).padStart(3, '0')}°, ${Math.round(km)} km, ${(Math.round(ft / 1000) * 1000).toLocaleString('tr-TR')} ft`, 'info');
+        if (!air.radio(w.event, { brg, km, ft, liner: air.crafts.some((c) => c.pos === at && c.T.mass > 20000) }) && say) say(`BHM: tanımsız uçak, ${String(Math.round(brg / 10) * 10 || 360).padStart(3, '0')}°, ${Math.round(km)} km, ${(Math.round(ft / 1000) * 1000).toLocaleString('tr-TR')} ft`, 'info');
       }
       for (const c of air.crafts) {
         if (!c.alive) continue;

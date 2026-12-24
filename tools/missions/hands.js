@@ -10,7 +10,7 @@ const KEYS = {
   refuel: 'F2', refuelPilot: 'F3', challenge: 'Enter',
 };
 const PAD = { flare: 0, flapsDown: 1, flapsUp: 2, camera: 3, LB: 4, RB: 5, LT: 6, RT: 7, reset: 8, pause: 9, reverser: 10, view: 11, gear: 12, speedbrake: 13, autopilot: 14, hud: 15 };
-const TOUCH = { gear: 'TAKIM', flapsDown: 'FLAP ▼', flapsUp: 'FLAP ▲', speedbrake: 'H.FREN', autopilot: 'AP|HOVER', camera: 'KAMERA', view: 'KOKPİT', emergency: 'ACİL', reverser: 'DUMAN|REV', flare: 'FLARE' };
+const TOUCH = { gear: 'TAKIM', flapsDown: 'FLAP ▼', flapsUp: 'FLAP ▲', speedbrake: 'H.FREN', autopilot: 'AP|ASKIDA TUT', camera: 'KAMERA', view: 'KOKPİT', emergency: 'ACİL', reverser: 'DUMAN|REV', flare: 'FLARE' };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** x with k·x + (1 − k)·x³ = v: what a stick must show for the input code's curve to give v. */
 function uncurve(v, k) { const a = Math.min(1, Math.abs(v)); let x = a; for (let i = 0; i < 8; i++) x -= (k * x + (1 - k) * x * x * x - a) / (k + 3 * (1 - k) * x * x); return Math.sign(v) * clamp(x, 0, 1); }

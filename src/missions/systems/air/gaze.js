@@ -2,7 +2,7 @@
 // be inside the picture, and back when it is ahead again (src/ui/camera.js, glance()). The player's own look-around adds to it.
 import { DEG, clamp, wrap180 } from '../../util.js';
 
-const FAR = 1000, NEAR = 750, MOST = 60 * DEG, WIDE = 115 * DEG, INSIDE = 0.6, SOFT = 0.9, FAST = 1.1;   // m, m, rad, rad, share of the half picture, s, rad/s
+const FAR = 1000, NEAR = 750, MOST = 60 * DEG, WIDE = 115 * DEG, SEAT = 95 * DEG, INSIDE = 0.6, SOFT = 0.9, FAST = 1.1;   // m, m, rad, rad, rad (from the seat: further round the canopy's rear frame fills the picture), share of the half picture, s, rad/s
 
 /** rad to the left the view has to turn for an aircraft `ahead` and `left` m from us; back: m the camera stands behind us, half: rad. */
 export function turnFor(ahead, left, back, half, most = MOST, inside = INSIDE) {
@@ -28,7 +28,7 @@ export function createGaze(rig, camera, inside = INSIDE) {
         const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z, d = Math.hypot(dx, dz);
         if (d < FAR && d > 5) {
           const b = wrap180(Math.atan2(dx, -dz) / DEG - p.hdg) * DEG, half = Math.atan(Math.tan((camera.fov || 60) * DEG / 2) * (camera.aspect || 1.6));
-          want = turnFor(Math.cos(b) * d, -Math.sin(b) * d, mode === 'chase' ? 22 : 0, half, most, inside) * clamp((FAR - d) / (FAR - NEAR), 0, 1);
+          want = turnFor(Math.cos(b) * d, -Math.sin(b) * d, mode === 'chase' ? 22 : 0, half, mode === 'cockpit' ? Math.min(most, SEAT) : most, inside) * clamp((FAR - d) / (FAR - NEAR), 0, 1);
         }
       }
       if (!yaw && !want) return;

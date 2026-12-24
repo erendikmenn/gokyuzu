@@ -263,7 +263,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       if (k < best) { best = k; f = u; }
     }
     sys.focus = f ? f.craft.pos : waits;      // (nobody left to go for: where he comes back from)
-    const near = f && f.craft.pos.distanceTo(p.pos) < 9000 ? f : null;
+    const near = f && !sys.clear && f.craft.pos.distanceTo(p.pos) < 9000 ? f : null;      // (the fight is over: no box round one who is on his way out)
     if (near && near !== boxed) play('radar-lock');
     boxed = near; me.aim = near;
     if (repel) repel.look(p, f);

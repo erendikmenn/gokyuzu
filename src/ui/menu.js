@@ -24,14 +24,14 @@ const STORE_KEY = 'gokyuzu-sf.menu';
 const SHORT = [
   [/^Burun/i, 'Burun'], [/^Cyclic ileri/i, 'Cyclic ileri / geri'], [/^Cyclic sola/i, 'Cyclic yan'], [/yatış/i, 'Yatış'],
   [/^Pedal/i, 'Pedal'], [/^Dümen/i, 'Dümen'], [/^Kolektif artır/i, 'Kolektif'], [/^Gaz artır/i, 'Gaz'],
-  [/^Art yakıcı/i, 'Art yakıcı'], [/^İniş takımı/i, 'İniş takımı'], [/^Flap/i, 'Flap'], [/^Otomatik havada asılı/i, 'Hover tutma'],
+  [/^Art yakıcı/i, 'Art yakıcı'], [/^İniş takımı/i, 'İniş takımı'], [/^Flap/i, 'Flap'], [/^(Askıda tut|Olduğu yerde asılı)/i, 'Askıda tut'],
   [/^Otopilot(?! açıkken)/i, 'Otopilot'], [/^Kamera/i, 'Kamera'], [/^Kokpit/i, 'Kokpit'], [/^Arkaya bak/i, 'Arkaya bak'],
   [/^Duraklat/i, 'Duraklat'], [/^Yardım/i, 'Tüm kontroller'],
 ];
 const PRIORITY = {
   airliner: ['Burun', 'Yatış', 'Dümen', 'Gaz', 'İniş takımı', 'Flap', 'Otopilot', 'Kamera', 'Kokpit', 'Tüm kontroller'],
   fighter: ['Burun', 'Yatış', 'Dümen', 'Gaz', 'Art yakıcı', 'İniş takımı', 'Kamera', 'Kokpit', 'Duraklat', 'Tüm kontroller'],
-  helicopter: ['Cyclic ileri / geri', 'Cyclic yan', 'Pedal', 'Kolektif', 'Hover tutma', 'Kamera', 'Kokpit', 'Arkaya bak', 'Duraklat', 'Tüm kontroller'],
+  helicopter: ['Cyclic ileri / geri', 'Cyclic yan', 'Pedal', 'Kolektif', 'Askıda tut', 'Kamera', 'Kokpit', 'Arkaya bak', 'Duraklat', 'Tüm kontroller'],
 };
 let inputModPromise = null;
 const bindingRows = new Map();          // category → [[keys, label], …] | null

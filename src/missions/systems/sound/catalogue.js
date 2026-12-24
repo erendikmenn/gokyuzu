@@ -99,7 +99,7 @@ const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alar
 const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
 const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'snorkel-stow', 'tank-drop', 'job-done'];
 const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], ABOARD = ['door-in', 'job-done'];
-const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'chute-flap', 'smoke-hiss'] };
+const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'stretcher-in', 'chute-flap', 'smoke-hiss'] };
 /**
  * What a mission may play. What its definition shows by itself is always in: the alarm of a scramble, the sirens of 09.05, a ship's answer, a
  * rescue's fire, hoist and place. Beside it `sounds: [...]` if there is one, else what its systems may ask for.
