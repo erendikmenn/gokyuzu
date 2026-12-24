@@ -2,6 +2,7 @@
 // loading screen / overlays / parked / in cruise, a regular cadence at 60, 90, 120 and 144 Hz, jittery timestamps, a device that
 // cannot reach the cap, and the tablet 60 → 30 fallback. Run: node tests/pacing.test.mjs
 // No framework: prints a PASS/FAIL table, exits 1 on failure.
+import { readFileSync } from 'node:fs';
 import { createFramePacer, flightCap, parseFpsSetting, steadyRate, PACE, FALLBACK_30 } from '../src/app/frame-pacing.js';
 
 const rows = [];
@@ -54,6 +55,18 @@ check('lower rate: 48 / 36 / 30 at 144 Hz, 40 / 30 at 120 Hz, 55 / 41 at 165 Hz,
   let at = 11020; while (at < 30000 && !p.stats.locked30) { run(p, { secs: 0.5, cost: 30, t0: at }); at += 510; }
   const again = p.stats.locked30; run(p, { secs: 29, cost: 5, t0: at }); const held = p.stats.locked30; run(p, { secs: 2, cost: 5, t0: at + 29010 });
   check('… and a try that fails does not wait longer than the first time (30 s)', again && held && !p.stats.locked30);
+}
+
+// ---- no pixels left to give: 47 frames a second are better than a page held at 30 (it climbed back to full resolution there, for minutes) ----
+{
+  /** One frame in `n` misses a refresh: 60 · n / (n + 1) a second. */
+  const uneven = (deviceClass, atFloor, n) => { const p = createFramePacer({ deviceClass }), drawn = p.drawn; let k = 0; p.drawn = (ts, m) => drawn(ts, m, true, 15, atFloor); run(p, { secs: 3, mode: 'idle' }); const r = run(p, { secs: 20, t0: 3000, cost: () => (k++ % n ? 10 : 20) }); return { fps: r.fps, locked: p.stats.locked30 }; };
+  const free = uneven('integrated', true, 4), before = uneven('integrated', false, 4), slower = uneven('integrated', true, 2), tablet = uneven('tablet', true, 4);
+  check('48 frames a second at the lowest resolution: not held at 30', !free.locked && near(free.fps, 48, 1.5), `${free.fps.toFixed(1)} fps`);
+  check('… with pixels left to give, or on a tablet: the steady 30, as before', before.locked && tablet.locked, `${before.fps.toFixed(1)}, ${tablet.fps.toFixed(1)} fps`);
+  check('… 40 at the lowest resolution: the steady 30 as well', slower.locked, `${slower.fps.toFixed(1)} fps`);
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+  check('main.js says so on low and medium only', /pacer\.drawn\([^\n]*\(quality\.id === 'low' \|\| quality\.id === 'medium'\) && resolution\.atFloor\)/.test(main));
 }
 
 // ---- a display slower than 60 Hz, or a browser that saves power: the limit is the display, not the device ----

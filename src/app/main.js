@@ -1658,7 +1658,7 @@ function frame(ts) {
     if (submitCockpit && state.readyAt && !state.halted && cameraRig.view === 'cockpit' &&
         (state.def?.id === 'a320neo' || state.def?.id === 'b737')) backend.gl().flush();
     renderCount++;
-    pacer.drawn(ts, mode, t0 - state.readyAt > 8000, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1);   // (the first seconds of a flight stream and compile: not judged)
+    pacer.drawn(ts, mode, t0 - state.readyAt > 8000, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1, restSizes && (quality.id === 'low' || quality.id === 'medium') && resolution.atFloor);   // (the first seconds of a flight stream and compile: not judged)
     card.read();
     if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)

@@ -68,6 +68,8 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
   return {
     get pixelRatio() { return pr; },
     get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck, rises, backs, rests: [...rests].filter(([, r]) => r.left > 0).map(([key, r]) => [key / 100, Math.round(r.left)]) }; },
+    /** No pixels left to give. */
+    get atFloor() { const { min, max } = limits(); return max > min && pr <= min + 1e-6; },
     /** How long the next window should be, s: short right after a rise. */
     get window() { return rest && rose && sinceRise < JUDGE_S ? SHORT_S : 1; },
     /** The preset changed: keep the ratio inside the new limits; what was learnt about the old one's cost is forgotten. */

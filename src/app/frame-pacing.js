@@ -80,6 +80,8 @@ export const PACE = {
   // tablets / weak GPUs (FALLBACK_30) on 'auto': 60, or a steady lower rate when 60 is not held (below 50 fps for 3 s of
   // flight); 60 is tried again after a backoff, which 60 held for heldMs halves
   tabletLowFps: 50, tabletLowSecs: 3, backoffSecs: [30, 60, 120, 300],
+  floorLowFps: 45,         // weak GPUs with no pixels left to give (drawn()'s `atFloor`; main.js: low and medium): 45–50 frames are better than a page that is held
+                           // at 30 and climbs back to full resolution there. (High and ultra keep the steady 30 with every pixel.)
   heldMs: 60000,
   slowHz: [38, 57], slowMs: 17.5, slowRoom: 0.85, slowSteady: 0.93, fits60Ms: 10, refreshMs: 60000,   // a display that is the limit, see above (slowMs: between refreshes)
   steps: [30, 57], stepRoom: 0.97,   // the lower rates lie in this range; one is taken when the device made it with this much to spare
@@ -126,7 +128,7 @@ export function flightCap(deviceClass, setting) {
  *   raf(ts)            once per rAF callback: returns the real time since the previous callback (s, clamped)
  *   decide(ts, mode, o) → { sim, draw }; mode: 'hidden' | 'idle' | 'loading' | 'covered' | 'overlay' | 'map' | 'mapPaused' | 'parked' | 'cruise' | 'flight';
  *                        o.interacting (overlay boost), o.warming (true: no draw; 'render': draw now)
- *   drawn(ts, mode, judge, busyMs)  after a drawn frame (busyMs: what a frame takes on the card or the main thread, the longer one; 0 = not told, -1 = not known yet): the fallback of FALLBACK_30 classes to a steady lower rate (judge = false:
+ *   drawn(ts, mode, judge, busyMs, atFloor)  after a drawn frame (atFloor: the resolution is at its lowest; busyMs: what a frame takes on the card or the main thread, the longer one; 0 = not told, -1 = not known yet): the fallback of FALLBACK_30 classes to a steady lower rate (judge = false:
  *                      start-up seconds, ignored)
  *   retry(ts, wait, forgive)    a page held below 60 tries it again in `wait` ms
  *   setSetting(v)      player's fps setting changed
@@ -243,7 +245,7 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       return { sim, draw };
     },
     /** After a drawn flight frame: tablets / weak GPUs on 'auto' drop to a steady lower rate when 60 is not held, and try 60 again later. */
-    drawn(ts, mode, judge = true, busyMs = 0) {
+    drawn(ts, mode, judge = true, busyMs = 0, atFloor = false) {
       if (!enabled || mode !== 'flight' || ts < lockUntil) { winStart = -1; return; }
       // not while low power holds the cap at 30: a lock and a longer backoff would outlast it
       if (lowPower && LOW_POWER_30.has(deviceClass)) { winStart = -1; lowFor = 0; return; }
@@ -264,7 +266,7 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       if (hitch || !judge) return;   // a streaming / shader-compile hitch is not a rate the tablet cannot hold; the first seconds neither
       if (!FALLBACK_30.has(deviceClass) || userSetting !== null) return;
       if (slow > 0) { lowFor = lowSum = lowN = 0; return; }   // (half of such a rate is below 30: the frames the card can make are better)
-      if (fps >= PACE.tabletLowFps) { lowFor = lowSum = lowN = 0; return; }
+      if (fps >= (atFloor && deviceClass !== 'tablet' ? PACE.floorLowFps : PACE.tabletLowFps)) { lowFor = lowSum = lowN = 0; return; }
       lowFor += winT / 1000; lowSum += fps; lowN++;
       if (lowFor >= PACE.tabletLowSecs) {
         lockRate = steadyRate(refresh ? 1000 / refresh : 60, lowSum / lowN);
