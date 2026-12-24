@@ -114,7 +114,7 @@ function primary(g, s, compact) {
     line(g, 0, -153, 0, -153 + (a % 30 ? 7 : 13));
     g.restore();
   }
-  const bank = clamp(-s.roll, -70, 70) * DEG;
+  const bank = -s.roll * DEG;
   g.save();
   g.rotate(bank);
   g.fillStyle = amber;

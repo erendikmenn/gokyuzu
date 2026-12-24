@@ -205,7 +205,7 @@ function standby(g, S) {
   for (const [x, w, v] of [[6, 92, Math.round(S.ias)], [282, 112, Math.round(S.alt / 10) * 10]]) {
     g.fillStyle = '#05080b'; g.fillRect(x, cy - 30, w, 60);
     g.strokeStyle = '#8f9aa6'; g.lineWidth = 3; g.strokeRect(x, cy - 30, w, 60);
-    text(g, v, x + w - 8, cy + 14, '#f2f6fa', 'right', font(38, true, true));
+    text(g, v, x + w - 8, cy + 14, '#f2f6fa', 'right', font(String(v).length > 4 ? 30 : 38, true, true));
   }
   g.restore();
 }

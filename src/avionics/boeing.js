@@ -216,7 +216,7 @@ function b737Pfd(env) {
       line(g, AL.x0, y, AL.x0 + 16, y);
       if (a % 200 === 0) {
         const th = Math.floor(Math.abs(a) / 1000), hu = Math.abs(a) % 1000;
-        g.font = font(22); g.fillText(pad(hu, 3), AL.x1 - 6, y + 9);
+        g.font = font(22); g.fillText((a < 0 && !th ? '-' : '') + pad(hu, 3), AL.x1 - 6, y + 9);
         if (th) { g.font = font(30); g.fillText((a < 0 ? '-' : '') + th, AL.x1 - 50, y + 11); }
         if (a % 1000 === 0) { line(g, AL.x0 + 22, y - 18, AL.x1, y - 18); line(g, AL.x0 + 22, y + 18, AL.x1, y + 18); }
       }
@@ -250,7 +250,7 @@ function b737Pfd(env) {
     const aa = Math.abs(alt), thou = Math.floor(aa / 1000), hund = Math.floor((aa % 1000) / 100), twenty = aa % 100;
     g.fillStyle = BC.white; g.textAlign = 'right';
     g.font = font(46); if (thou) g.fillText((alt < 0 ? '-' : '') + thou, AB.d0 - 26, CY + 17);
-    g.font = font(36); g.fillText(String(hund), AB.d0 - 2, CY + 15);
+    g.font = font(36); g.fillText((alt < 0 && !thou ? '-' : '') + hund, AB.d0 - 2, CY + 15);
     g.save(); g.beginPath(); g.rect(AB.d0 + 2, CY - 52, AB.x1 - AB.d0 - 4, 104); g.clip();
     g.font = font(30);
     const b20 = Math.floor(twenty / 20) * 20;
