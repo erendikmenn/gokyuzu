@@ -192,7 +192,7 @@ if (args[0] === 'radio') {
   const c = L.of('contact-look'); say('where it is: as it is at that moment', c && c.up && Math.abs(((c.d.brg - c.brg + 540) % 360) - 180) < 2 && Math.abs(c.d.km - c.km) < 0.4 && Math.abs(c.d.ft - c.ft) < 200, c && `${Math.round(c.d.brg)}°, ${c.d.km.toFixed(1)} km, ${Math.round(c.d.ft)} ft`);
   say('the tower clears him while he still stands there', L.of('takeoff') && !L.of('takeoff').up && L.of('takeoff').t - L.of('alarm').t < 5, L.of('takeoff')?.t.toFixed(1));
   say('one aircraft: "it has left", not "they have"', L.of('recall')?.d.n === 1);
-  say('nothing sounds here: everything is written, whoever says it', [/^BHM: .*(tanımsız|temas)/i, /İstikamet \d{3}/, /yanında/i, /geri dön|risk/i].every((x) => L.r.says.some((y) => x.test(y))), L.r.says.join(' | '));
+  say('nothing sounds here: everything is written, whoever says it', [/^BHM: .*(tanımsız|temas)/i, /İstikamet \d{3}/, /yanında|eşlik/i, /geri dön|risk/i].every((x) => L.r.says.some((y) => x.test(y))), L.r.says.join(' | '));
   L = await listen('tr-alarm', { pilot: pilot() }); say('the first alert: nobody there after all, the wingman comes, home', L.r.result.ok && L.names === 'alarm takeoff wing-up contact-look false-alarm join home', L.names);
   L = await listen('tr-kim', { pilot: pilot() }); say('who is this: no alarm, no tower in the air', L.r.result.ok && L.names === 'contact-look identified answer stay recall', L.names);
   L = await listen('tr-refakat', { pilot: pilot() }); say('escort: stay with it, their answer, you may leave', L.r.result.ok && L.names === 'stay answer released', L.names);
