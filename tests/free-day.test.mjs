@@ -41,6 +41,17 @@ for (const map of ['sf', 'ist', 'tr']) {
   g.c?.onCrash(g.f); check(`${map}: a crash ends them, the day stays`, stored().land.cur === 0 && stored().land.best === 3 && stored().days.length === 4, JSON.stringify(stored()));
   if (map === 'tr') check('tr: no challenges, no panel, nothing for a board', !!g.c && !g.c.panel && !g.c.entries && !g.c.onCrash(g.f) && g.c.onReset() === undefined);
 }
+// on a telephone the streak's words wait for the real landing card to go, the browser's first landing's (12 s) as well
+const { createLandingCard } = await import('../src/ui/landing.js'), { createFreeDay } = await import('../src/retention/free-day.js');
+for (const first of [true, false]) {
+  while (localStorage.length) localStorage.removeItem(localStorage.key(0)); if (!first) localStorage.setItem('gokyuzu.firstLanding', '1'); later = [];
+  let t = 0, stood = 0; const said = [], h = {}, lc = createLandingCard({ getWorld: () => ({ runways: null }) });
+  const f = { on: (k, cb) => { h[k] = cb; }, onGround: false, crashed: false, position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: -1, z: -70 }, pitch: 5, roll: 0, heading: 0, ias: 70, spec, assist: { on: false } };
+  lc.attach(f, { spec }); createFreeDay({ state: { view: f }, hud: { showMessage: (x) => said.push([x, lc.debug().visible]) }, landing: lc, touch: true });
+  f.onGround = true; h.touchdown({ verticalSpeed: -1, onRunway: true });
+  for (let due = []; t < 25; t += 0.1) { lc.update(0.1, f); due.push(...later.splice(0).map(([ms, g]) => [t + ms / 1000, g])); due = due.filter(([at, g]) => at > t || (g(), false)); stood += lc.debug().visible ? 0.1 : 0; }
+  check(`a telephone's ${first ? 'first' : 'later'} landing: the card for ${first ? 12 : 7} s, then the streak`, Math.abs(stood - (first ? 12 : 7)) < 0.3 && said.length === 1 && !said[0][1], JSON.stringify([stood, said]));
+}
 // across midnight, on computers in other time zones (the zone is read anew by every Date)
 const RealDate = Date, zone = process.env.TZ; let now = 0;
 globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } };
