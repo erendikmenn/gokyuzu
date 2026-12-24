@@ -268,9 +268,16 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   const k = await open('sf', 'climb', { search: '' }); k.rt.mission.tribute = said; k.rt.begin(); k.frame(); k.key('Enter'); k.frame(); fly(k); toResult(k);
   const end = root.contains('gkq-end'); k.press('Yeniden uç'); k.frame(); k.key('Enter'); k.frame(); const back = root.contains('gkq-end') || root.contains('gkq-silent');
   check('… near the monument a warning is still written, small and white, without blinking; only behind the closing card there is no word', end && !back && hides.length === 1 && /gkq-end :is\(\.gkh-warn/.test(hides[0]) && !/gkq-silent :is\(\.gkh-warn/.test(hides[0]) && /color: #fff/.test(word) && /animation: none/.test(word), JSON.stringify([end, back, hides, word]));
+  // (on its own day it is still a commemorative flight first; out of its area one calm line says why the screen goes dark)
+  const n = await open('sf', 'climb', { search: '' }); n.rt.mission.tribute = said; n.rt.mission.day = '2026-03-18'; n.rt.begin(); n.frame(); const own1 = n.text('.gkq-kick b'), small = n.text('.gkq-kick'); n.key('Enter'); n.frame();
+  n.f.position.x = 1e6; n.frame(); n.frame();
+  check('… on its own day: "Anma uçuşu", then the day\'s mission in small; out of its area one line says so, nothing else', own1 === 'Anma uçuşu' && /Günün görevi/.test(small) && n.text('.gkq-fade') === 'Görev alanından çıktın.' && !n.card(), JSON.stringify([own1, small, n.text('.gkq-fade')]));
   const h = await open('sf', 'climb', { search: '' }); h.rt.mission.memory = { line: 'İniş', date: '12 Şubat 1914', after: { line: 'Yas', date: '27 Şubat 1914' } }; h.rt.begin(); h.frame(); h.key('Enter'); h.frame(); fly(h); toResult(h);
   const card = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), root.contains('gkq-tribute')]; h.press('Sonraki görev'); const own = [h.text('.gkq-line'), !!h.card().querySelector('.gkq-score'), !!h.left]; h.press('Sonraki görev');
   check('a scored flight that ends with the dead: their sentence comes on its own card, without points, before one leaves', card.join() === 'İniş,true,false' && own.join() === 'Yas,false,false' && !!h.left, JSON.stringify([card, own, h.left]));
+  const v = await open('sf', 'climb', { search: '' }); v.rt.mission.memory = h.rt.mission.memory; v.rt.begin(); v.frame(); v.key('Enter'); v.frame(); fly(v); toResult(v);
+  const order = v.card().textContent, flame = v.$('.gkr-line.st'), was = v.resets; v.press('Tekrar dene'); const last = [v.text('.gkq-line'), v.resets - was]; v.press('Yeniden uç');
+  check('… also before flying again; the day\'s sentence stands before the points, no streak under it', last.join() === 'Yas,0' && v.resets - was === 1 && order.indexOf('İniş') < order.indexOf('Süre') && !flame, JSON.stringify([last, v.resets - was, !!flame]));
 }
 
 // ---- a friend's challenge ---------------------------------------------------------------------------------------------------------------------

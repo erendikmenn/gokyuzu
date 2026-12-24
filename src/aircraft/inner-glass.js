@@ -4,6 +4,7 @@
 // blended per pixel: about nothing. Not there: the small mirror image of the sun. High and ultra keep the full material, and so does every
 // view from outside.
 import * as THREE from 'three';
+import { after } from '../world-sf/cloud-ground.js';
 
 /** Panes the crew looks through; HUD plates, gauges and visors are small and stay. */
 const PANES = /^(canopy_glass|canopy_glass_rt|canopy_glass_int|f22_canopy_rt)$/;
@@ -54,6 +55,15 @@ void main() {
   gl_FragColor.rgb *= uOver;
 }`;
 
+// The sun reaches the inner side of a canopy only through the canopy. Below the sills the fuselage is in the way, which the shadow map does not
+// show on the glass: in a vertical climb with the sun under the floor its mirror image burned beside the head-up display.
+const SUNS = ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].reduce((t, sun) => t.replaceAll(sun, sun + ' directLight.color *= uSunIn;'), THREE.ShaderChunk.lights_fragment_begin);
+function sunFromAbove(m, sunIn) {
+  after(m, '/sun-in', (sh) => { sh.uniforms.uSunIn = sunIn; sh.fragmentShader = 'uniform float uSunIn;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', SUNS); });
+}
+/** 0 … 1: how much of the sun comes in over the sills; `up` is the aircraft's own up. */
+export const sunInside = (up, sunDir) => THREE.MathUtils.smoothstep(up.dot(sunDir), -0.1, 0.12);
+
 /** The simple material with the look of `src` (one program for every aircraft: the differences are numbers). */
 export function innerGlassMaterial(src) {
   const u = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
@@ -83,13 +93,15 @@ export function matchGlass(m, src, { env = null, envIntensity = 1, sun = null, s
 
 /**
  * Gives a rig's canopy the simple material while the view is the cockpit and wanted() says so. rig.setView keeps its meaning; it is called
- * every frame, so a preset picked in flight counts from the next one. around(): the light (matchGlass).
+ * every frame, so a preset picked in flight counts from the next one. around(): the light (matchGlass). rig.canopyInside: materials the rig
+ * itself puts on its canopy for the cockpit.
  */
 export function installInnerGlass(rig, wanted, around) {
   const panes = [];
   rig.object.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && o.material.transparent && PANES.test(o.material.name)) panes.push({ mesh: o, full: null, plain: null }); });
   if (!panes.length || !rig.setView) return null;
-  const setView = rig.setView, plain = new Map();
+  const setView = rig.setView, plain = new Map(), sunIn = { value: 1 }, up = new THREE.Vector3();
+  for (const m of new Set([...panes.map((p) => p.mesh.material), ...(rig.canopyInside || [])])) if (m.isMeshStandardMaterial) sunFromAbove(m, sunIn);
   const simple = (src) => { let m = plain.get(src); if (!m) plain.set(src, m = innerGlassMaterial(src)); return m; };
   const fit = (on) => {
     const light = on && around();
@@ -105,7 +117,8 @@ export function installInnerGlass(rig, wanted, around) {
   rig.setView = function (view) {
     // the rig must find its own material in place
     for (const p of panes) if (p.plain && p.mesh.material === p.plain) { p.mesh.material = p.full; p.plain = null; }
-    const r = setView.call(this, view);
+    const r = setView.call(this, view), dir = view === 'cockpit' ? around()?.sunDir : null;
+    sunIn.value = dir ? sunInside(up.setFromMatrixColumn(rig.object.matrixWorld, 1).normalize(), dir) : 1;
     fit(view === 'cockpit' && wanted());
     return r;
   };
