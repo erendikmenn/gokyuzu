@@ -36,6 +36,8 @@ for (const [torque, rotorRPM, tq, nr] of [[0.8, 1, 'calm', 'calm'], [0.95, 1, 'c
   const one = (list, v, near) => { const all = list.filter((q) => q.text === v && near(q)); assert.ok(all.length, `${at}: ${v} is not there`); return kind(all[0].color); };
   assert.deepEqual([one(pfd, T, (q) => q.x < 60), one(eng, T, (q) => q.x < 200)], [tq, tq], `${at}: torque on the flight page and on the engine page`);
   assert.deepEqual([one(pfd, R, (q) => q.y > 480), one(eng, R, (q) => q.x > 780 && q.x < 860)], [nr, nr], `${at}: rotor on the flight page and on the engine page`); n += 2;
+  const warned = (type) => show(type, 'uh60', { ...f, warnings: { lowRotor: rotorRPM < 0.96, highRotor: rotorRPM > 1.07 } });   // (the LOW ROTOR RPM line comes on at 96 %)
+  assert.deepEqual([one(warned('uh60.mfd.pfd'), R, (q) => q.y > 480), one(warned('uh60.mfd.eng'), R, (q) => q.x > 780 && q.x < 860)], [nr, nr], `${at}: the same with the warning on`); n++;
 }
 // 2. the 737's tape at -60 ft (San Francisco Bay): under the zero line everything has its minus
 {

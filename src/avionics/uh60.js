@@ -97,7 +97,7 @@ function uh60Pfd(env) {
     const nr = S.rotorRPM || 0;
     text(g, 'NR', 16, 504, HC.white, 'left', font(24));
     g.strokeStyle = HC.white; g.lineWidth = 2.5; g.strokeRect(56, 474, 100, 44);
-    text(g, String(Math.round(nr)), 148, 511, nr > 107 || (nr < 91 && nr > 5) || S.warn.lowRotor || S.warn.highRotor ? HC.red : nr > 105 || (nr < 96 && nr > 5) ? HC.yellow : HC.green, 'right', font(38));
+    text(g, String(Math.round(nr)), 148, 511, nr > 107 || (nr < 91 && nr > 5) ? HC.red : nr > 105 || (nr < 96 && nr > 5) ? HC.yellow : HC.green, 'right', font(38));
     text(g, '%', 164, 508, HC.grey, 'left', font(22));
     text(g, S.onGround ? 'GND' : S.gs < 20 && S.agl < 200 ? 'HOVER' : 'CRZ', 984, 508, HC.cyan, 'right', font(28));
     // attitude
