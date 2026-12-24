@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './small-world.mjs';   // (its clock: the waits take no time)
 import { loadCode } from '../src/core/load-code.js';
+import { onCall } from '../src/refuel/refusals.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let passed = 0, failed = 0;
@@ -75,6 +76,15 @@ for (const [name, text, keeps] of KINDS) { // a gap longer than all the waits: t
   b.back();
   const second = await ask(), third = await ask();
   check(`${name}: after a long gap the next caller gets it, and the one after the same`, first === 'gone' && !!second.here && third === second && b.made() === 1);
+}
+
+// the tanker's key (F2): the refuelling's code did not come while the connection was gone, the player is told so, and the second press brings it
+for (const [name, text, keeps] of KINDS) {
+  const b = browser({ message: text, lost: 99, keeps }), told = []; let toggled = 0;
+  const key = onCall({ load: () => b.ask().then(() => ({ toggle() { toggled++; } })), say: (t) => told.push(t), failed: () => {} });
+  await key.call(); const first = told.join(' | '), none = toggled; b.back();
+  const t = performance.now(); await key.call();
+  check(`${name}: the tanker comes on the second press after a gap`, first === 'İkmal hazırlanıyor… | İkmal yüklenemedi' && !none && toggled === 1 && b.made() === 1, `${((performance.now() - t) / 1000).toFixed(1)} s after it`);
 }
 
 // not a lost request: never again (a module that throws would run its first half twice)

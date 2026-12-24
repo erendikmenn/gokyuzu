@@ -384,7 +384,8 @@ const BASE_HASHES = {
   // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
   // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM), the 737's with the published rate of climb.
   // Fixed wing in the air: re-recorded with the right pedal turning the nose right (tests/pedals.test.mjs); with the pedals left alone
-  // the 18 flights are the ones before.
+  // the 18 flights are the ones before. 'a320neo ground' and 'f35 ground' (and the A320's Assist-on run) changed with them: they take off, and the
+  // pedals act from the lift-off on; the run along the ground is the same.
   'a320neo ground': 'd3d8c7117db3', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': 'ce0846810ede', 'f22 ground': '5d9228918963', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
