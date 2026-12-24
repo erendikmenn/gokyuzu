@@ -16,6 +16,7 @@ import sys
 
 import numpy as np
 import meshoptimizer as mo
+from shapely import Polygon, contains_xy
 
 from townlib import DATA, OUT, dump
 import city_ist as city
@@ -70,8 +71,8 @@ def tile(level, name, rows, before):
     group = next(g for g in index['levels'] if g['level'] == level)
     old = next((t for t in group['tiles'] if t['i'] == i and t['j'] == j), None)
     a = arrays(path) if old else None
-    for x, z, r in before if old else ():
-        a = drop(a, lambda u, v: np.hypot(u+centre[0]-x, v+centre[1]-z) < r)
+    for x, z, r, *ring in before if old else ():
+        a = drop(a, lambda u, v: contains_xy(Polygon(ring[0]), u+centre[0], v+centre[1]) if ring else np.hypot(u+centre[0]-x, v+centre[1]-z) < r)
     b = mesh.Builder(centre, level)
     for row in rows:
         kit.draw(b, row)
@@ -113,7 +114,7 @@ def raster(rows, before):
             a = gzip.decompress(path.read_bytes())
             magic, _, _, n, cell, w, h = struct.unpack('<4siiIfHH', a[:24])
             solids, ras = np.frombuffer(a, '<f4', n*3, 24).reshape(-1, 3), np.frombuffer(a, '<u2', w*h, 24+n*12).copy()
-            for x, z, _ in before:
+            for x, z, *_ in before:
                 ras[np.isin(ras, [k+1 for k in range(n) if math.hypot(solids[k, 0]-x, solids[k, 1]-z) < 1])] = 0
         else:
             magic, n, cell, w, h = b'OBS1', 0, city.OBST_CELL, int(city.T1/city.OBST_CELL), int(city.T1/city.OBST_CELL)
@@ -150,6 +151,11 @@ def wanted(name):
     return out
 
 
+def outline(row):
+    """A rock has houses close round it: only what stands on it goes."""
+    return [[list(p) for p in Polygon([(row['c'][0]+u, row['c'][1]+v) for u, v in row['p']]).buffer(9).exterior.coords]] if row['k'] == 'rock' else []
+
+
 def reach(row):
     """How far from its anchor a row draws, in metres: what a later run takes away again."""
     b = mesh.Builder(tuple(row['o']), 0)
@@ -163,7 +169,7 @@ def main(ids):
     done = json.loads(note.read_text()) if note.exists() else {}
     for name in ids:
         rows, tiles = wanted(name), {}
-        places = [[*r['o'], reach(r)] for r in rows]
+        places = [[*r['o'], reach(r), *outline(r)] for r in rows]
         before = done.get(name, places)                 # the first time: whatever build.py put at the same places
         for r in rows:
             tiles.setdefault((int(r['o'][0]//city.T1), int(r['o'][1]//city.T1)), []).append(r)
@@ -172,6 +178,8 @@ def main(ids):
             tile(1, f'{i}_{j}', here, before)
             if any(kit.far(r) for r in here):
                 tile(2, f'{i//2}_{j//2}', [r for r in here if kit.far(r)], before)
+            if any(r['k'] == 'rock' for r in here):     # seen from as far as the towns are
+                tile(3, f'{i//2}_{j//2}', [r for r in here if r['k'] == 'rock'], before)
         raster(rows, before)
         done[name] = places
         dump(note, done)

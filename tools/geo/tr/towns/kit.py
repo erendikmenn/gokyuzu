@@ -180,7 +180,7 @@ def draw(builder, row):
     start = builder.buf.n
     KINDS[row['k']](Kit(builder, row), row)
     if builder.lod and builder.buf.n > start:
-        settle(builder, row['o'], start, row['k'] in ('mound', 'colossi'))
+        settle(builder, row['o'], start, row['k'] in ('mound', 'colossi', 'rock'))
 
 
 def settle(builder, o, start, slope=False):
