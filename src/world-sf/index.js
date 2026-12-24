@@ -15,7 +15,7 @@ import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 import { loadCode } from '../core/load-code.js';
 import { createWarmQueue } from './warm-queue.js';
-import { beginLinking, compileAll } from '../core/shadow-programs.js';
+import { beginLinking, compileAll, inTime } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
@@ -55,7 +55,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
   ctx.precompile = (obj, soon = false) => {
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
-    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? compileAll(renderer, obj, camera, scene).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
+    try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? inTime(compileAll(renderer, obj, camera, scene)).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
   // Shader pre-warm stand-ins (packs.json prewarm, tools/assets/packs.mjs): one per shader variant of the materials
   // that only appear after the start (near tree LODs, airport buildings, parked-aircraft LODs, landmark LODs), on a
@@ -207,9 +207,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
     sunDirection: environment.sunDirection,
     /** Apply a src/core/quality.js preset to every part that supports it (CONTRACTS-SF.md §8). */
-    setQuality(q) {
+    setQuality(q, casts = q.shadows) {   // casts: what stands on the ground is marked as casting already, or still, while the sun is not (app/live-quality.js)
       ctx.quality = q;
-      for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
+      const c = casts === q.shadows ? q : { ...q, shadows: casts };
+      for (const part of [environment, terrain, ...layers, ships]) if (part && part.setQuality) { try { part.setQuality(part === environment || part === terrain ? q : c); } catch (e) { console.error('[world] setQuality', e); } }
     },
     // the sim's queries (src/sim/world-query.js: the same composition answers in the sim worker's world mirror)
     ...composeQueries(terrain, layers, runways),
@@ -221,8 +222,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  idle, so the far city, the buildings of the fields and the ground's detail pictures come in this time instead of in the first seconds
      *  of the flight. Nothing waits for them: what is not there yet when the flight begins comes then, as before. */
     setEarly() { ctx.early = true; },
-    /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown. */
-    warm: (obj) => (queue ? queue.warm(obj) : Promise.resolve()),
+    /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown.
+     *  soon: its pictures go up too ('now': on every card). */
+    warm: (obj, soon) => (queue ? queue.warm(obj, soon) : Promise.resolve()),
+    /** The same for every program linked and not used yet (a change of quality: src/core/program-switch.js). */
+    sweep: () => (queue ? queue.sweep() : Promise.resolve()),
     update(dt, cam) {
       if (!ctx.playable) {
         updateTime += dt;
@@ -243,7 +247,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       environment.update(dt, cam);
       terrain.update(dt, cam);
       // ships (ships.js): fetched once the game is playable, so that the start waits for nothing; day look and night, not on phones
-      if (ctx.playable && shipsWanted && (shipsIn -= dt) <= 0) { shipsWanted = false; loadCode(() => import('./ships.js')).then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => console.warn('[world] no ships', e && e.message)); }
+      if (ctx.playable && shipsWanted && (shipsIn -= dt) <= 0) { shipsWanted = false; loadCode(() => import('./ships.js')).then((s) => addShips(s.createShips({ map, quality: ctx.quality, nightK: renderer.isWebGPURenderer ? 0 : environment.night }))).catch((e) => { if (isNetworkError(e)) { shipsWanted = true; shipsIn = 60; } console.warn('[world] no ships', e && e.message); }); }
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
     },

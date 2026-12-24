@@ -40,3 +40,30 @@ export function rehearse(root, more = []) {
   } catch { /* no memory for a canvas: the boxes above still have to be taken away */ }
   return () => { for (const c of made) c.remove(); };
 }
+
+// The first look at the big map (J) stood still for 200 ms on an RTX 3060 and on a Radeon: the browser compiled the one program that enlarges a photo
+// smoothly onto a canvas. It is had while the menu is read (or, without a menu, as the loading screen comes up): the smallest photo there is, drawn
+// the way map.js chart() draws the map's own, under curves as there are on the map.
+const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJ8Axf/Z';
+/** Paints it in a corner of `root`, two frames long. */
+export async function rehearseChart(root, frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 250); })) {
+  const img = new Image();
+  img.src = PHOTO;
+  await img.decode();
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  if (!g) return;
+  c.width = c.height = 512;
+  // (in a box with round corners, on top: what puts the page together has a program for a canvas in such a window too, 62-90 ms. As dark as the
+  // map's sea, 6 px, two frames)
+  const win = document.createElement('div');
+  win.setAttribute('aria-hidden', 'true');
+  win.style.cssText = 'position:absolute;left:0;top:0;width:6px;height:6px;border-radius:2px;overflow:hidden;pointer-events:none;z-index:2147483647;background:#0a1729';
+  c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+  win.append(c);
+  g.fillStyle = '#0a1729'; g.fillRect(0, 0, 512, 512);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(img, -8.5, -8.5, 540, 540);
+  g.beginPath(); g.arc(256, 256, 90, 0.3, 5); g.strokeStyle = '#0c1a2e'; g.lineWidth = 3; g.stroke();
+  root.append(win);
+  try { await frame(); await frame(); } finally { win.remove(); }
+}

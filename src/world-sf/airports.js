@@ -271,6 +271,7 @@ export async function createAirports(ctx) {
         dr.add(apt.props.drapeJob);
         for (const lm of apt.props.lampMeshes) dr.add(instancedJob(lm, O, 0));
       }
+      apt.draper?.leave();
       apt.draper = dr;
       apt.drapeDue = 0;
       apt.drapeSig = undefined;   // (new parts: one full pass)

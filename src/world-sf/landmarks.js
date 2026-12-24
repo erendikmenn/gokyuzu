@@ -13,6 +13,8 @@ import { createPictures, fits } from './landmark-pictures.js';
 import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices, nextFrame } from '../core/slices.js';
+import { detectDevice } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -443,6 +445,7 @@ const midKey = (side, receive, set) => `${side}|${receive ? 1 : 0}|${set}`;
 function farMergeable(o, bridgeMaterials, pictures = null) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
+  if (/_(cloth|flag)$/.test(o.name)) return false;   // (a mission lowers the flag along its pole: src/missions/systems/show/flag.js)
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
   if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || (!pictures && (n.includes('_glass') || n.includes('warn')))) return false;
   if ((m.envMapIntensity !== 1 && !pictures) || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
@@ -986,7 +989,7 @@ export async function createLandmarks(ctx) {
       ];
     }
   }
-  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' ? createPictures() : null;
+  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' && !switchedOff('middle', detectDevice()) ? createPictures() : null;
   const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
   const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
     vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)

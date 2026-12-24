@@ -225,14 +225,14 @@ if (!only || only === 'tr-orman-yangini') {
   const { create } = await import('../src/missions/systems/rescue/index.js'), { createRescueView } = await import('../src/missions/systems/rescue/view.js');
   const mission = buildMission('tr-orman-yangini'), scene = new THREE.Scene(), rig = new THREE.Group(), F = mission.rescue.fire, env = { groundAt: H, sys: {} };
   scene.add(rig);
-  const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, touch: false };
+  const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, earlyDepth: true, touch: false };
   const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue });
   sys.reset(); view.reset();
-  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (o.name === 'fire_pine' && o.visible) m.push(o); }); return m; };
+  const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (/^fire_pine(_depth)?$/.test(o.name) && o.visible) m.push(o); }); return m; };
   const d0 = dark(); let ms = 0, most = 0, n = 0;
   for (let t = 0; t < 120; t += DT) { s.x = F.x + 200 * Math.sin(t / 9); rig.position.set(s.x, s.y, s.z); sys.update(DT, s, 'run'); const t0 = performance.now(); view.update(DT, s, 'run', null); const q = performance.now() - t0; ms += q; n++; if (t > 5) most = Math.max(most, q); }
   check('pines stand on the slope and burn behind the front', wood().length > 700 && d0 > 60 && dark() > d0 + 25 && dark() < wood().length * 0.6, `${wood().length} pines, ${d0} black at the start, ${dark()} two minutes later`);
-  { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = m.filter((o) => !/trunk|bark/i.test(o.material.name)).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once, few triangles', n >= wood().length && tris < 90000, `${n} crowns, ${Math.round(tris / 1000)} thousand triangles`); }
+  { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = (name) => m.filter((o) => o.name === name).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once for how near it is and once for its colour, few triangles', n('fire_pine') === wood().length && n('fire_pine_depth') === wood().length && tris < 220000, `${n('fire_pine')} and ${n('fire_pine_depth')} trees, ${Math.round(tris / 1000)} thousand triangles`); }
   { const { pineTexture } = await import('../src/missions/systems/rescue/pines.js'), t = pineTexture(256), share = (l) => { let c = 0; for (let i = 3; i < l.data.length; i += 4) if (l.data[i] > 127) c++; return c / (l.width * l.height); }, a = share(t.mipmaps[0]), b = share(t.mipmaps[4]); check('a pine far away keeps its needles', a > 0.12 && Math.abs(b / a - 1) < 0.2, `${(a * 100).toFixed(0)} % near by, ${(b * 100).toFixed(0)} % at a sixteenth`); }
   { const { SIZE, COLUMN: C } = await import('../src/missions/systems/rescue/fire-view.js'), gap = Object.entries(SIZE).map(([k, z]) => [k, C.rise * (1 - C.quick + C.quick * 2.64) / C.life * (C.life * z.stems / z.smoke) / (2 * z.s0 * 0.9)]); check('the column of smoke has no holes: each puff rises into the one before it', gap.every(([, g]) => g < 0.9), gap.map(([k, g]) => `${k} ${g.toFixed(2)}`).join(', ')); }
   check('the picture of the fire costs the processor little', ms / n < 0.35, `${(ms / n).toFixed(3)} ms a frame, ${most.toFixed(1)} at most`);
@@ -308,6 +308,17 @@ for (const id of IDS) {
     }
     def.build = build; check(`${id}: from six directions he comes down on the mark`, fine === 6 && !near && off < 9, `${fine} of 6, at most ${off.toFixed(1)} m from it`);
   }
+}
+// ---- the hover hold beside the target: the crew puts it on, the pilot's own key takes it off, and it stays off for eight seconds
+if (!only) {
+  const { createCrewHover } = await import('../src/missions/systems/rescue/crew.js'), c = createCrewHover(), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+  const f = { position: { x: 5, y: 30, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, collective: 0.5, agl: 30, heading: 0, verticalSpeed: 0, onGround: false, assist: { on: true }, autopilot: { on: false, mode: 'hover', altitude: 30 }, command() { this.autopilot.on = !this.autopilot.on; } };
+  const off = () => { let t = 0; f.command(); while (!f.autopilot.on && t < 20) { c.control(inp, 0.1, f); t += 0.1; } return t; };
+  c.aim({ x: 0, y: 0, z: 0, h: 30 }); c.control(inp, 0.1, f); check('beside the target the crew switches the hover hold on', f.autopilot.on);
+  const first = off(), again = off(); check('the pilot takes it off: eight seconds nobody puts it back on, every time', [first, again].every((t) => t > 7.5 && t < 8.5), `${first.toFixed(1)}, ${again.toFixed(1)} s`);
+  // (a swipe of the lever or a number key: the model drops the hold by itself, src/flight/helicopter.js _readLever; nobody asked for that)
+  c.reset(); c.aim({ x: 0, y: 0, z: 0, h: 30 }); f.autopilot.on = false; c.control(inp, 0.1, f); for (let k = 0; k < 20; k++) c.control(inp, 0.1, f); inp.throttle = 0.7; c.control(inp, 0.1, f); f.autopilot.on = false; c.control(inp, 0.1, f);
+  check('a swipe of the lever does not count as the pilot\'s key', f.autopilot.on);
 }
 // ---- the fire by night: on two days of five, one drop on a smaller fire
 if (!quick && (!only || only === 'tr-orman-yangini')) {

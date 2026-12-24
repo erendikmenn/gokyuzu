@@ -9,6 +9,7 @@ import { gearLinks } from './gear-links.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
 import spec from './spec.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -43,7 +44,7 @@ function glowTexture() {
   if (glowTex) return glowTex;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0.0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.12, 'rgba(255,255,255,0.85)');

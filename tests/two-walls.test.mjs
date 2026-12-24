@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { splitWalls, turned } from '../src/aircraft/two-walls.js';
 import { installInnerGlass } from '../src/aircraft/inner-glass.js';
+import { kinds } from '../src/core/program-switch.js';
 
 const glass = () => Object.assign(new THREE.MeshPhysicalMaterial({ name: 'canopy_glass_rt', transparent: true, opacity: 0.26, side: THREE.DoubleSide, color: 0x445566 }), { onBeforeCompile() { return 'patched'; } });
 const root = new THREE.Group(), g = new THREE.BoxGeometry(2, 1, 1), mat = glass(), a = new THREE.Mesh(g, mat), b = new THREE.Mesh(new THREE.BoxGeometry(), mat), flat = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
@@ -12,7 +13,8 @@ assert.ok(turned(mat) && !turned(flat.material));
 assert.equal(splitWalls(root), 2);
 const [far, near] = a.material;
 assert.equal(near, mat); assert.equal(b.material, a.material); assert.equal(flat.material.side, THREE.DoubleSide);
-assert.equal(far.side, THREE.BackSide); assert.equal(near.side, THREE.FrontSide); assert.ok(far.isMeshPhysicalMaterial && far.id !== near.id);
+assert.equal(far.side, THREE.BackSide); assert.equal(near.side, THREE.FrontSide); assert.ok(far.isMeshPhysicalMaterial && far.id !== near.id && far.uuid !== near.uuid);
+assert.equal(kinds(root).filter((o) => o.material === far || o.material === near).length, 2);   // (a change of quality links both ahead)
 assert.deepEqual(g.groups, [{ start: 0, count: Infinity, materialIndex: 0 }, { start: 0, count: Infinity, materialIndex: 1 }]);
 // neither is one three would turn around again, whatever the rig changes; what it changes reaches both, a patch too
 near.opacity = 0.035; near.color.set(0xff0000); near.envMapIntensity = 0.5; const v = far.version; near.needsUpdate = true;

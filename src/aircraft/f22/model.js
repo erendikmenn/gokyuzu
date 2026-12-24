@@ -7,6 +7,7 @@ import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 import { flameGeometry, flameMaterial } from '../airshow-rig.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs are resolved against this module so they work from index.html and from dev/ pages alike.
 const asset = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -47,7 +48,7 @@ const COCKPIT_PARTS = ['cockpit_stick', 'cockpit_throttle', 'cockpit_pedal_L', '
 function radialTexture(inner = '#ffffff', mid = 'rgba(255,255,255,0.35)') {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, inner); gr.addColorStop(0.18, inner); gr.addColorStop(0.45, mid); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);

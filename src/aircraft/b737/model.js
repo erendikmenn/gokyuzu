@@ -10,6 +10,7 @@ import { stowedParts } from '../stowed.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 import { newWheels, trimWheels, TURNS } from './trim-wheels.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -146,7 +147,7 @@ const approach = (cur, target, rate, dt) => cur + Math.max(-rate * dt, Math.min(
 function glowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.12, 'rgba(255,255,255,0.85)');
@@ -163,7 +164,7 @@ function blurTexture() {
   // fan blur disc: faint radial streaks, transparent hub
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   g.translate(128, 128);
   for (let i = 0; i < 180; i++) {
     const a = (i / 180) * Math.PI * 2;

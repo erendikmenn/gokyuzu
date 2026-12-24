@@ -1,6 +1,7 @@
 // The world put together (src/world-sf/index.js) on a made-up server: a map that has only some of its layers yet, a layer whose
 // files are damaged, a lost connection, day and night, the quality menu, and when streaming may begin.  node tests/world-assembly.test.mjs
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 
 globalThis.location = { search: '?terrainbatch=0&fogbank=0', origin: 'http://localhost', pathname: '/', href: 'http://localhost/' };
 const { net, seconds, card, building, cityFiles, terrainFiles, quality } = await import('./small-world.mjs');
@@ -56,6 +57,26 @@ await assert.rejects(make(() => { some(); net.down = true; }), (e) => isNetworkE
 // (San Francisco has all of its files: one that is missing is not passed over)
 await assert.rejects(make(region, { map: SF }), (e) => e.status === 404);
 
+// ---- the ships' code cannot be fetched while the connection is away: asked for again a minute after the last try, and they come then
+{
+  let lost = 5, tries = 0;   // (loadCode asks five times by itself)
+  const hooks = registerHooks({ resolve(name, context, next) {
+    if (!name.endsWith('/ships.js')) return next(name, context);
+    tries++;
+    if (lost-- > 0) throw new TypeError('Failed to fetch dynamically imported module');
+    return next(name, context);
+  } });
+  const { world, scene, camera } = await make(some, { night: true, map: SF }), before = scene.children.length;
+  world.setPlayable();
+  for (let k = 0; k < 40; k++) { world.update(1, camera); await seconds(1); }
+  assert.ok(tries >= 1 && said.warn.some((w) => /no ships/.test(w)), `given up for now: ${tries} ${said.warn}`);
+  assert.equal(scene.children.length, before);
+  lost = 0;
+  for (let k = 0; k < 90; k++) { world.update(1, camera); await seconds(1); }
+  assert.equal(scene.children.length, before + 1, `they came: ${tries} ${said.warn}`);
+  hooks.deregister();
+}
+
 // ---- terrain and a city: both are there, the heights come through, night is told to the layers, the menu's quality too
 for (const night of [false, true]) {
   const { world, scene, camera } = await make(some, { night, map: SF });
@@ -64,8 +85,11 @@ for (const night of [false, true]) {
   assert.equal(world.getGroundHeight(9000, 9000), 50);
   assert.equal(world.environment.night, night ? 1 : 0);
   assert.ok(scene.children.includes(world.terrain.object) && world.layers.every((l) => scene.children.includes(l.object)));
-  const asked = [];
-  for (const part of [world.environment, world.terrain, ...world.layers]) { const f = part.setQuality; part.setQuality = (q) => { asked.push(q.id); f.call(part, q); }; }
+  const asked = [], shadows = [];
+  for (const part of [world.environment, world.terrain, ...world.layers]) { const f = part.setQuality; part.setQuality = (q) => { asked.push(q.id); shadows.push(q.shadows); f.call(part, q); }; }
+  world.setQuality({ ...quality('low', 14), shadows: false }, true);
+  assert.deepEqual(shadows, [false, false, true, true, true], 'what stands on the ground is marked as casting before the sun does');
+  asked.length = 0;
   world.setQuality(quality('high', 16));
   assert.deepEqual(asked, Array(5).fill('high'));
   world.terrain.setQuality = () => { throw new Error('no'); };

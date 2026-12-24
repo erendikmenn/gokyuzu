@@ -1013,12 +1013,18 @@ impl FwAssist {
     fn sea_ahead(&self, w: W, x0: f64, z0: f64, psi: f64, h: f64) -> bool {
         let (sx, sz) = (m::sin(psi), -m::cos(psi)); let s = h / m::tan(self.g_clean);
         if !is_water(w, x0, z0) { return false; }
-        let mut d = m::max2(s - 4000.0, 0.0);
-        while d <= s + 2000.0 {
-            let (x, z) = (x0 + sx * d, z0 + sz * d); let y = m::max2((s + 300.0 - d) * 0.06, 4.0);
-            if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > y { return false; }
-            if let Some(ww) = w.as_mut() { if ww.caps().hit_test && ww.hit_test(x, y, z, 80.0).is_some() { return false; } }   // (80 m: the wings, pylons between the points, and a way that is not quite the planned one)
-            d += 25.0;
+        let d0 = m::max2(s - 4000.0, 0.0);
+        // (every 400 m first, then between them, down to 25 m: assist.js)
+        for b in [16u32, 8, 4, 2, 1] {
+            let mut i = if b == 16 { 0 } else { b };
+            loop {
+                let d = d0 + 25.0 * i as f64;
+                if d > s + 2000.0 { break; }
+                let (x, z) = (x0 + sx * d, z0 + sz * d); let y = m::max2((s + 300.0 - d) * 0.06, 4.0);
+                if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > y { return false; }
+                if b > 1 { if let Some(ww) = w.as_mut() { if ww.caps().hit_test && ww.hit_test(x, y, z, 80.0).is_some() { return false; } } }   // (every 50 m, 76 m to each side: the wings, pylons between the points, and a way that is not quite the planned one)
+                i += if b == 16 { 16 } else { 2 * b };
+            }
         }
         true
     }

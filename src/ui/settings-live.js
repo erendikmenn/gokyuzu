@@ -20,9 +20,11 @@ export { reducedFlash, warningTextsOn } from './display-prefs.js';
 
 const CSS = `
 html.gk-no-warntext .gkh-warn, html.gk-no-warntext .gkn-strip .gkn-wn { display: none !important; }
-html.gk-calm .gkh-w.on, html.gk-calm .gkn-strip .gkn-wn.red, html.gk-calm .gkq-time.hot { animation: none !important; }
-html.gk-calm .gkx-btn.flash, html.gk-calm .gkx-stick.flash, html.gk-calm .gkx-thr.flash, html.gk-calm .gkx-ped.flash {
-  animation: none !important; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55) !important; }
+html.gk-calm .gkh-w.on, html.gk-calm .gkn-strip .gkn-wn.red, html.gk-calm .gkq-time.hot, html.gk-calm .gkf-item .gkf-i1 > i { animation: none !important; }
+html.gk-calm .gkt-card.nudge .gkt-chips .gk-keys kbd { animation: none !important; border-color: rgba(255, 196, 90, .9); }
+html.gk-calm .gkt-card.nudge .gkt-chips .gk-keys kbd::after { animation: none !important; content: none; }
+html.gk-calm .gka-btn.pulse::after, html.gk-calm .gka-chip.hint::after { animation: none !important; opacity: 1; }
+html.gk-calm .gkx-glow { inset: -1px; animation: none; opacity: 1; border-color: transparent; box-shadow: 0 0 0 2px rgba(92, 242, 200, .55); }
 .gk-mute { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 .gk-mute svg { width: 20px; height: 20px; flex: 0 0 auto; }
 .gk-mute[aria-pressed="true"] { color: #ffc28f; }
@@ -77,7 +79,7 @@ function flush() {
 const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke-width="1.6"/>';
 const ICON_ON = `${SPEAKER}<path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>`;
 const ICON_OFF = `${SPEAKER}<path d="m16 9 6 6"/><path d="m22 9-6 6"/></svg>`;
-const buttons = new Set();
+const buttons = new Set();   // (weakly: a closed settings panel, its button in here, stayed in memory until the next change of a setting)
 
 function paintButton(b, muted) {
   b.setAttribute('aria-pressed', String(muted));
@@ -105,7 +107,7 @@ export function createMuteButton({ className = '', text = false, key = '', onCha
     patchSettings({ muted });
     if (onChange) { try { onChange(muted); } catch (e) { console.error(e); } }
   });
-  buttons.add(b);
+  buttons.add(new WeakRef(b));
   return b;
 }
 
@@ -123,7 +125,7 @@ function init() {
     if (!st || typeof st !== 'object') return;
     current = st;
     applyDisplay(st);
-    for (const b of buttons) { if (!b.isConnected) { buttons.delete(b); continue; } paintButton(b, !!st.muted); }
+    for (const ref of buttons) { const b = ref.deref(); if (!b?.isConnected) { buttons.delete(ref); continue; } paintButton(b, !!st.muted); }
     clearTimeout(timer);
     timer = setTimeout(flush, 1500);
   });

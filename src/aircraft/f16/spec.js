@@ -92,10 +92,10 @@ export default {
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 5.0,
     tipsOver: true,   // it stands narrow and high: a key's whole pedal at speed puts it on a wing tip (_pedalShare, src/flight/fixedwing.js)
   },
-  contacts: [
-    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.7, z: -3.4 } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -1.18, y: -1.7, z: 0.6 } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 1.18, y: -1.7, z: 0.6 } },
+  contacts: [      // the model's contact_* nodes, where the game puts the wheels (tests/glb-contacts.test.mjs)
+    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.9, z: -3.481 } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -1.18, y: -1.9, z: 0.513 } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 1.18, y: -1.9, z: 0.513 } },
   ],
   structure: {
     tail: { z: 6.5, strikeDeg: 15 },

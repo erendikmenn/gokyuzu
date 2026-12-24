@@ -43,7 +43,6 @@ export const objectiveMax = {};
 // the rotor's wash is a layer of the helicopter
 const NOTHING = new Set(['wing-takeoff', 'duty-wait', 'wash-water']);
 const WAIT = 5000;                 // ms the loading screen waits for sounds at most; the rest arrives in flight
-const DEG = Math.PI / 180;
 
 export function create({ mission, env, state, camera, audio, touch, flight, hud, say, voiced = RECORDED }) {
   const cat = env.cat || state?.def?.spec?.category || 'fighter', fighter = cat === 'fighter', phone = !!touch;
@@ -69,7 +68,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   /** An airfield's siren when nobody says where: on a mast behind the shelters, 260 m from where the mission starts. */
   function mast(o) {
     if (o && Number.isFinite(o.x) && Number.isFinite(o.z)) return { x: o.x, y: Number.isFinite(o.y) ? o.y : ground(o.x, o.z) + 9, z: o.z };
-    const f = start || (flight() && flight().position) || here, a = ((start && start.heading) || 0) * DEG + 2;
+    const f = start || (flight() && flight().position) || here, a = ((start && start.heading) || 0) + 2;   // (rad)
     const x = f.x + Math.sin(a) * 260, z = f.z - Math.cos(a) * 260;
     return { x, y: ground(x, z) + 9, z };
   }

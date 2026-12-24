@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { net, seconds, cityFiles, noMemory } from './small-world.mjs';
 import { createCity } from '../src/world-sf/city.js';
+import { detectDevice } from '../src/core/gpu-device.js';
 console.warn = console.info = () => {};
 
 const CELLS = 12, N = [CELLS * 4, CELLS * 2, CELLS, CELLS], SIZE = [500, 1000, 2000, 2000];
@@ -50,10 +51,16 @@ function card(look, multi) {
   let target = null;
   return { extensions: { has: (n) => multi && n === 'WEBGL_multi_draw' }, capabilities: { getMaxAnisotropy: () => 8, isWebGL2: true }, shadowMap: { autoUpdate: true, enabled: true }, info: { memory: {} }, initTexture() {}, getContext: () => ({ getExtension: () => null, isContextLost: () => false, getParameter: () => 0 }),
     getRenderTarget: () => target, setRenderTarget(t) { target = t; }, domElement: { clientHeight: 900, addEventListener() {}, removeEventListener() {} }, compileAsync: async () => {},
-    render(scene) { scene.traverse((o) => { if (!o.isMesh) return; look(o); for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) if (a && !a.up) { a.up = true; a.onUploadCallback?.(); } }); } };
+    render(scene) { scene.traverse((o) => { if (!o.isMesh) return; look(o); for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) if (a && !a.up) { a.up = true; a.half = !!a.isFloat16BufferAttribute; a.onUploadCallback?.(); } }); } };
 }
 
-async function flight(seed, { multi = true, device = 'desktop', minutes = 4, many = 1 } = {}) {
+/** Layer and seed of a tile's vertices, whole numbers as the files of İstanbul and Türkiye have them. */
+const layers = (L, i, j, n) => Uint16Array.from({ length: n * 2 }, (_, k) => (k & 1 ? (k * 7 + i) % 256 : (L * 11 + i * 5 + j + (k >> 5)) % 44));
+/** What the card reads: half floats if the attribute said so when its buffer was made (three asks once), else the numbers as they are. */
+const asHalf = (a) => a.half ?? !!a.isFloat16BufferAttribute, read = (a, k) => (asHalf(a) ? THREE.DataUtils.fromHalfFloat(a.array[k]) : a.array[k]);
+async function flight(seed, { multi = true, device = 'desktop', minutes = 4, many = 1, windows = false } = {}) {
+  if (windows) Object.assign(detectDevice(), { kind: 'desktop', os: 'windows', engine: 'blink', gpu: 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+  let numbers = 0;
   crowd = many; known.clear();
   let q = seed * 7919 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647, span = (a, b) => a + (b - a) * r();
   const lost = files(); lost.r = Math.random = r;                                                        // (the delays too: the same flight every time)
@@ -61,12 +68,16 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
   const gltf = { async parseAsync(buf) {
     const [L, i, j] = new Uint32Array(buf), b = boxes(L, i, j), g = new THREE.BufferGeometry(); made++;
     g.setAttribute('position', new THREE.BufferAttribute(b.P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.P.length), 3)); g.setAttribute('uv1', new THREE.BufferAttribute(b.A, 2)); g.setIndex(new THREE.BufferAttribute(b.I, 1));
-    for (const [k, n] of [['aFacade', 2], ['aLayer', 2], ['aTint', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(b.P.length / 3 * n), n));
+    for (const [k, n] of [['aFacade', 2], ['aLayer', 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(b.P.length / 3 * n), n));
+    g.setAttribute('aTint', new THREE.BufferAttribute(new Uint8Array(b.P.length / 3 * 4), 4, true));   // (as in the files)
+    if (windows) { g.deleteAttribute('aLayer'); g.setAttribute('uv2', new THREE.BufferAttribute(layers(L, i, j, b.P.length / 3), 2)); }
     alive.add(g); g.addEventListener('dispose', () => alive.delete(g)); g.tile = `${L} ${i}_${j}`;
     const m = new THREE.Mesh(g), s = new THREE.Group(); m.position.set(b.cx, 0, b.cz); s.add(m); return { scene: s };
   } };
+  /** On Windows the numbers go up as half floats (city_material.js asHalves), and are still the file's. */
+  const sameLayers = (g, from, L, i, j) => { const a = g.attributes.aLayer, want = layers(L, i, j, boxes(L, i, j).P.length / 3); assert.ok(asHalf(a), `${L} ${i}_${j}: whole numbers for Direct3D 11`); for (let k = 0; k < want.length; k++) if (read(a, from * 2 + k) !== want[k]) assert.fail(`${L} ${i}_${j}: number ${k} is ${read(a, from * 2 + k)}, not ${want[k]}`); numbers++; };
   // a plain tile is looked at while it goes up: afterwards the page has no copy
-  const renderer = card((o) => { const t = o.geometry.tile; if (!t || plain.has(o.geometry)) return; const [L, ij] = t.split(' '), [i, j] = ij.split('_').map(Number); assert.ok(same(o.geometry.attributes.position.array, 0, placed(+L, i, j)), `tile ${t} is not on its ground`); plain.set(o.geometry, t); }, multi);
+  const renderer = card((o) => { const t = o.geometry.tile; if (!t || plain.has(o.geometry)) return; const [L, ij] = t.split(' '), [i, j] = ij.split('_').map(Number); assert.ok(same(o.geometry.attributes.position.array, 0, placed(+L, i, j)), `tile ${t} is not on its ground`); if (windows) sameLayers(o.geometry, 0, +L, i, j); plain.set(o.geometry, t); }, multi);
   const start = { x: span(4000, 20000), z: span(4000, 20000) };
   const c = await createCity({ quality: { id: 'high', deviceClass: device, cityLodScale: 1, cityShadows: true, treeDensity: 1, treeDistance: 1 }, renderer, focus: start, playable: true, terrain: { getHeight: ground }, loader: { gltf } });
   await c.ready;
@@ -84,6 +95,7 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
         if (!n.active || !n.visible) return;
         b.getMatrixAt(id, M); const L = b.name === 'city_far_batch' ? 3 : 0, t = key(L, M.elements[12], M.elements[14]), [i, j] = t.split(' ')[1].split('_').map(Number), g = b._geometryInfo[n.geometryIndex], want = placed(L, i, j);
         assert.equal(g.vertexCount, want.length / 3, `${b.name} ${t}: another tile's place`); assert.ok(same(b.geometry.attributes.position.array, g.vertexStart * 3, want), `${b.name} ${t}: another tile's shape`);
+        if (windows && b.name === 'city_far_batch') sameLayers(b.geometry, g.vertexStart, L, i, j);
         const I = b.geometry.index.array; for (let q = g.indexStart; q < g.indexStart + g.indexCount; q++) assert.ok(I[q] >= g.vertexStart && I[q] < g.vertexStart + g.vertexCount, `${b.name} ${t}: index ${I[q]} outside`);
         if (b.cuts) { const cut = b.cuts.get(id); assert.ok(cut && cut.gid === n.geometryIndex, 'pieces of its own'); let sum = 0; for (let o = 0; o < cut.pieces.length; o += 12) sum += cut.pieces[o + 1]; assert.equal(sum, g.indexCount, `${t}: all of it casts`); }
         assert.ok(!all.has(t), `${t} twice`); all.set(t, true);
@@ -123,11 +135,12 @@ async function flight(seed, { multi = true, device = 'desktop', minutes = 4, man
   for (let i = 0; i < N[0]; i++) for (let j = 0; j < N[0]; j++) if (there(0, i, j) && Math.hypot(Math.max(i * 500 - x, 0, x - i * 500 - 500), Math.max(j * 500 - z, 0, z - j * 500 - 500)) < 250 && cam.position.y < 400) { near++; assert.ok(seen.has(`0 ${i}_${j}`), `0 ${i}_${j}: missing beside the camera`); }
   for (let i = 0; i < CELLS; i++) for (let j = 0; j < CELLS; j++) { const far = Math.hypot(Math.max(i * 2000 - x, 0, x - i * 2000 - 2000), Math.max(j * 2000 - z, 0, z - j * 2000 - 2000)); if (far > 9000 && far < 25000 && there(3, i, j)) { assert.ok(seen.has(`3 ${i}_${j}`), `3 ${i}_${j}: missing in the distance`); } }
   const stats = c.stats; assert.ok(alive.size <= seen.size + 60, `${alive.size} tiles kept for ${seen.size} drawn`);
+  assert.ok(!windows || numbers > 200, `the numbers of ${numbers} tiles looked at`);
   return { made, most, looks, seen: seen.size, near, stats };
 }
 
 const only = +process.argv[2] || 0;
-for (const [seed, o] of [[1, {}], [2, {}], [3, { multi: false }], [4, { device: 'phone' }], [5, { many: 14 }]]) {
+for (const [seed, o] of [[1, {}], [2, {}], [3, { multi: false }], [4, { device: 'phone' }], [5, { many: 14 }], [6, { windows: true, minutes: 2 }]]) {
   if (only && only !== seed) continue;
   try { const r = await flight(seed, o); console.log(`ok  flight ${seed} ${JSON.stringify(o)}: ${r.made} tiles came, ${r.most} at most at a time, ${r.seen} drawn at the end; looked ${r.looks} times`, JSON.stringify(r.stats.farBatch), JSON.stringify(r.stats.shadowBatch)); }
   catch (e) { console.log(`YOK flight ${seed}: ${e.stack.split('\n').slice(0, 4).join('\n    ')}`); process.exitCode = 1; }

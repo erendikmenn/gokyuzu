@@ -42,6 +42,8 @@ const steps = (log) => log.map((s) => s.join('+')).filter(Boolean).join(' | ');
   const s = setup({ textures: false });
   await s.warm(s.mesh(s.program('p'), s.map('t', 512)), true);
   check('short of GPU memory: programs only', steps(s.log) === 'p', steps(s.log));
+  await s.warm(s.mesh(s.program('q'), s.map('u', 512)), 'now');
+  check('unless the next frame needs all of them', steps(s.log) === 'p | q | u', steps(s.log));
 }
 {
   const s = setup();

@@ -954,13 +954,17 @@ class FixedWingAssist {
     return NaN;
   }
 
-  /** Engines out: a glide of h metres straight on from (x0, z0) on psi ends on the water, with nothing in its way before (it floats 500 – 1,700 m farther than its angle says). */
+  /**
+   * Engines out: a glide of h metres straight on from (x0, z0) on psi ends on the water, with nothing in its way before (it floats 500 – 1,700 m farther than its
+   * angle says). A point every 25 m of the last 6 km; every 400 m first, then between them: a way that is closed says so within a few points (one after the other,
+   * the look at up to 21 ways in the frame of the press was a long one).
+   */
   _seaAhead(world, x0, z0, psi, h) {
-    const sx = Math.sin(psi), sz = -Math.cos(psi), s = h / Math.tan(this.gClean);
+    const sx = Math.sin(psi), sz = -Math.cos(psi), s = h / Math.tan(this.gClean), d0 = Math.max(s - 4000, 0);
     if (!world.isWater(x0, z0)) return false;
-    for (let d = Math.max(s - 4000, 0); d <= s + 2000; d += 25) {
+    for (let b = 16; b >= 1; b /= 2) for (let i = b === 16 ? 0 : b, d; (d = d0 + 25 * i) <= s + 2000; i += b === 16 ? 16 : 2 * b) {
       const x = x0 + sx * d, z = z0 + sz * d, y = Math.max((s + 300 - d) * 0.06, 4);
-      if ((d > s + 600 && !world.isWater(x, z)) || topAt(world, x, z) > y || (world.hitTest && world.hitTest(x, y, z, 80))) return false;   // (80 m: the wings, pylons between the points, and a way that is not quite the planned one)
+      if ((d > s + 600 && !world.isWater(x, z)) || topAt(world, x, z) > y || (b > 1 && world.hitTest && world.hitTest(x, y, z, 80))) return false;   // (every 50 m, 76 m to each side: the wings, pylons between the points, and a way that is not quite the planned one)
     }
     return true;
   }
