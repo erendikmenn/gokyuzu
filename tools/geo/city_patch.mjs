@@ -18,8 +18,9 @@
 // a tower is merged with its neighbours, the triangles inside its L0 outline.
 // Always starts from the unpatched tiles, kept in data/<map>/cache/city_orig/ (l0 … l3, obst, index.json: copy them there
 // once from the published assets), so a run is repeatable and a dropped patch comes back. Writes the Draco source tile
-// (assets/<map>/city/l<k>); then repack the tiles that are newer than their pack:
-//   node tools/assets/city_meshopt.mjs --map <map>
+// (assets/<map>/city/l<k>); then turn the far walls outwards, take out the merged far blocks this tool misses (their height or
+// outline lies off the near building's) and repack the tiles that are newer than their pack:
+//   node tools/assets/city-walls.mjs && node tools/assets/city-leftovers.mjs --map sf && node tools/assets/city_meshopt.mjs --map <map>
 // Every file is written beside the old one and renamed over it.
 import fs from 'node:fs';
 import path from 'node:path';

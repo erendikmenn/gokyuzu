@@ -23,6 +23,7 @@ export async function decodePrimitive(json, bin, primitive) {
     buffer.Init(new Int8Array(bytes), bytes.length);
     if (skipTransform) decoder.SkipAttributeTransform(D.POSITION), decoder.SkipAttributeTransform(D.TEX_COORD), decoder.SkipAttributeTransform(D.NORMAL), decoder.SkipAttributeTransform(D.COLOR);
     if (!decoder.DecodeBufferToMesh(buffer, mesh).ok()) throw new Error('Draco decode failed');
+    D.destroy(buffer);
     return { decoder, mesh };
   };
   const raw = decode(true), { decoder, mesh } = decode(false);
@@ -46,7 +47,9 @@ export async function decodePrimitive(json, bin, primitive) {
       grid = t.InitFromAttribute(attribute) ? { bits: t.quantization_bits(), origin: Array.from({ length: size }, (_, k) => t.min_value(k)), range: t.range() } : null;
     }
     attributes[name] = { size, array, grid };
+    D.destroy(values);
   }
+  for (const used of [tri, raw.mesh, raw.decoder, mesh, decoder]) D.destroy(used);   // (a whole city does not fit in the decoder's memory)
   return { index, attributes };
 }
 
