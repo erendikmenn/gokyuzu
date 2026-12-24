@@ -64,7 +64,7 @@ export function firstDrawPlace({ node = false, target = false, asked = null, off
  */
 export function createFirstDraw(renderer, { scene, camera, like, canvas = false, frame, done = frame, now = () => performance.now() }) {
   let tail = Promise.resolve(), busy = 0, waiting = null;
-  const eye = camera.clone(false), stats = { parts: 0, kinds: 0, frames: 0, ms: 0, most: 0 };
+  const eye = camera.clone(false), stats = { parts: 0, kinds: 0, frames: 0, ms: 0, most: 0, log: [] };   // (log: every picture, for tools/perf/first-cockpit.mjs)
   eye.layers.set(LAYER);
   // geometry → the materials it was drawn with (with another one it is another first draw)
   const known = new WeakMap(), fresh = (o) => [].concat(o.material).some((m) => m && !known.get(o.geometry)?.has(m));
@@ -123,14 +123,17 @@ export function createFirstDraw(renderer, { scene, camera, like, canvas = false,
       const lights = []; scene.traverseVisible((o) => { if (o.isLight) lights.push(o); });
       draw(some, lights, into);
       const ms = now() - t; stats.parts += some.length; stats.frames++; stats.ms += ms; stats.most = Math.max(stats.most, ms);
+      if (stats.log.length < 400) stats.log.push({ t, ms, parts: some.length, first, wait: null, name: some[0].name || [].concat(some[0].material)[0]?.name || some[0].type });   // (wait: until the card was through with it)
       most = ms > MS ? Math.max(1, most >> 1) : Math.min(MOST, most + 1);
     };
+    const through = async () => { const t = now(), e = stats.log.at(-1); await done(); if (e) e.wait = now() - t; };
     busy++;
     try {
       while (i < parts.length) {
-        if (first) await done(); else if (into) await frame();
+        if (first) await through(); else if (into) await frame();
         if (into) step(); else await new Promise((ok, no) => { waiting = () => { try { ok(step()); } catch (e) { no(e); } }; });
       }
+      if (first && canvas) await through();   // (else the last one is felt in the frame that shows it all. With a target: as measured)
     } finally { busy--; into?.depthTexture?.dispose(); into?.dispose(); }
   }
   return {

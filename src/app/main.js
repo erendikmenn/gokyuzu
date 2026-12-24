@@ -1531,7 +1531,7 @@ const worldProxy = new Proxy({}, {
   },
 });
 const cameraRig = createCameraRig(camera, renderer.domElement, worldProxy);
-Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio, depthTarget });   // test hooks (CONTRACTS-SF.md §7)
+Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio, depthTarget, firstDraw });   // test hooks (CONTRACTS-SF.md §7)
 if (maskMode === '1' || maskMode === 'order') {
   const { installDeckMask } = await loadCode(() => import('../core/deck-mask.js'));
   const stencil = maskMode === '1' && !depthTarget && !!renderer.getContext().getContextAttributes()?.stencil;
