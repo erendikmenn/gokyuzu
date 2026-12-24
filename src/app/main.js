@@ -38,7 +38,7 @@ import { storageGet } from '../ui/util.js';
 import { shared } from '../ui/shared.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
-import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
+import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap, plainPanels as noBlur } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
 import { detectDevice, probeGpu, preferPairedPanels, preferCockpitFlush, preferReversedDepth, hardwareD3D11, nearFirst } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -1473,11 +1473,11 @@ function applyLowPower(on) {
   displayInterval = on ? 1 / 15 : baseDisplayInterval;
   plainPanels();
 }
-/** Tablets on low and medium fly without the blur behind the panels, too (the look phones have): with it the browser keeps 52 layers
- *  for the display instead of 11 (WebKit), each two or three times over. The menu keeps its own. */
+/** The flight without the blur behind the panels where it costs too much (quality.js plainPanels; the look phones have). The menu keeps its own. */
 function plainPanels() {
-  if (quality.deviceClass !== 'tablet' || params.has('blur') || detectDevice().os === 'android') return;   // (Android: always, src/ui/touch.js)
-  document.documentElement.classList.toggle('gk-noblur', lowPower || quality.id === 'low' || quality.id === 'medium');
+  if (!loading || params.has('blur') || quality.deviceClass === 'phone' || detectDevice().os === 'android') return;   // (no flight yet: the menu; phones: always, above; Android: src/ui/touch.js)
+  const root = document.documentElement.classList, on = noBlur(quality, lowPower);
+  root.toggle('gk-noblur', on); root.toggle('gk-plain', on && quality.deviceClass !== 'tablet');   // (gk-plain: a computer's darker panels, src/ui/hud.js)
 }
 // ... except when a warning comes or goes (PULL UP, STALL …): then every display is drawn on that frame, also the slower pages
 let lastWarnMask = 0;
