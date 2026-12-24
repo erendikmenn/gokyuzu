@@ -4,6 +4,8 @@
 import { missing, trWorld, flyMission, brief } from './tr-mission-flight.mjs';
 import { clumsy, fly, novice, pilot, to } from './hava-pilot.mjs';
 import { DEG, KT, bearing, clamp } from '../src/missions/util.js';
+import { createInput } from '../src/flight/input.js';
+import { createHands } from '../tools/missions/hands.js';
 import { MISSIONS as ALERTS } from '../src/missions/tr/alert.js';
 import { Vector3 } from 'three';
 
@@ -12,11 +14,11 @@ let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  [${detail}]` : ''}`); };
 
 /** The long patrol, with the game's own refuelling (src/refuel/) around the raw model: only the page and the rig are stand-ins. */
-async function tankerPilot({ hand = false, how = '', log = null } = {}) {
+async function tankerPilot({ hand = false, how = '', real = '', log = null } = {}) {
   await import('./refuel-game.mjs');      // (a page for the panel and the film)
   const { createTanker } = await import('../src/missions/systems/air/tanker.js'), { Scene, PerspectiveCamera } = await import('three'), spec = (await import('../src/aircraft/f16/spec.js')).default;
   const camera = new PerspectiveCamera(60, 16 / 9), scene = new Scene(), fly1 = pilot({ log }), said = [], out = { said, scene, seen: 0 };
-  let state = null, fuel0 = 0;
+  let state = null, fuel0 = 0, input = null, hands = null;      // real: 'keys' or 'pad', through the game's own input code (src/flight/input.js)
   const p = (f, inp, rt, t) => {
     const air = rt.systems.air;
     if (!state) {
@@ -29,8 +31,9 @@ async function tankerPilot({ hand = false, how = '', log = null } = {}) {
     f.simTime += 1 / 60; camera.position.copy(f.position);
     const R = state.refuel; R.fly(); R.film(1 / 60); if (Math.abs(t % 0.1) < 1 / 120) R.update();
     // (while the leader is on the boom: sent away and called again, or the whole flight from the start)
-    if (how && how !== 'idle' && !out.did && R.trip && R.trip.range < 400) { out.did = true; out.then = air.tanker.lead.waits; if (how === 'away') { R.toggle(); out.back = t + 8; } else { R.reset(); rt.resetFlight(); rt.begin(); return null; } }
+    if (/away|retry/.test(how) && !out.did && R.trip && R.trip.range < 400) { out.did = true; out.then = air.tanker.lead.waits; if (how === 'away') { R.toggle(); out.back = t + 8; } else { R.reset(); rt.resetFlight(); rt.begin(); return null; } }
     if (out.back && t > out.back) { out.back = 0; air.tanker.call(); }
+    if (real && rt.objective.def.type === 'air-fuel' && R.trip) { touchIt(R, inp, rt, f, t); out.fuel1 = f.fuel; return null; }
     if (rt.objective.def.type === 'air-fuel') {
       if (!R.trip) fly(f, inp, 88, 0, 400);
       if (hand && R.trip && !out.took && R.trip.range < 24) { out.took = true; R.swap(); }
@@ -44,6 +47,27 @@ async function tankerPilot({ hand = false, how = '', log = null } = {}) {
     out.fuel1 = f.fuel;
     return R.active && !R.trip ? new Promise((ok) => setImmediate(ok)) : null;      // (the rig is on its way)
   };
+  /** What a hand on the keys or the stick does with the numbers on the screen (up, right, forward), as main.js passes it on. */
+  function touchIt(R, inp, rt, f, t) {
+    const T = R.trip, st = () => input.state;
+    if (!input) {
+      const target = new EventTarget(); input = createInput(target); input.setAircraft(f.spec); input.on('refuelPilot', () => R.swap());
+      hands = createHands(real, { target, state: st, detent: () => f.spec.abDetent ?? null, category: 'fighter', Key: (type, code) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { code, key: code.toLowerCase() }) });
+    }
+    input.setThrottle(inp.throttle);
+    const want = { pitch: 0, roll: 0, yaw: 0, lever: null, brake: 0, press: [] }, linked = T.unit.boom.stage === 'contact';
+    if (how === 'stuck') out.hints = globalThis.__says.filter((x) => /Olmuyorsa/.test(x)).length;
+    if (T.assisted && !out.back3 && !linked && T.range < 24) { out.took ??= t; want.roll = 0.6; }      // (a hand on the stick: it is his)
+    else if (!T.assisted && how === 'stuck') { if (out.hints >= 2 && !out.back3) { out.back3 = t; want.press.push('refuelPilot'); } }      // (never gets there; at the second hint he presses the key)
+    else if (!T.assisted && T.place.on) {
+      const c = T.full ? { x: T.port.x, y: T.port.y - 8, z: T.port.z + 40 } : T.unit.boom.contact, q = T.place.place, stick = (e) => (Math.abs(e) < 0.4 ? 0 : clamp(e * 0.25, -0.6, 0.6));
+      want.roll = stick(c.x - q.x); want.pitch = stick(c.y - q.y); if (Math.abs(q.z - c.z) > 3) want.lever = clamp(st().throttle + Math.sign(q.z - c.z) * 0.12, 0, 0.88);
+      if (linked && !out.linked) out.linked = t;
+    }
+    hands.move(want); input.update(1 / 60);
+    const own = R.control(st(), 1 / 60); if (own !== st()) st().throttle = own.throttle;
+    for (const k of ['pitch', 'roll', 'yaw', 'brake', 'throttle']) inp[k] = own[k];
+  }
   return Object.assign(p, { out });
 }
 /** With the assisted flight the stick moves his place beside the tanker and the lever pushes it forward (src/refuel/formation.js). */
@@ -74,7 +98,7 @@ const FLIGHTS = [
   ...Array.from({ length: 24 }, (_, i) => ({ id: 'tr-nobet', params: { seed: 11 + i * 7 }, stars: 1, novice: i % 3 === 2 ? i : 0 })),
 ];
 if (args[0] === 'tanker') {
-  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: !/auto|away|retry|idle/.test(args[1]), how: /away|retry|idle/.test(args[1]) ? args[1] : '', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
+  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], real = { keys: 'keys', kol: 'pad', stuck: 'keys' }[args[1]] || '', p = await tankerPilot({ hand: /hand|raw/.test(args[1]), how: /away|retry|idle|stuck/.test(args[1]) ? args[1] : '', real, log }); W0 = { ...W, bounds: W.region.local, layers: [] };
   // the leader before him: on the boom, off it, out of the way, and beside him again
   const L = { linked: 0, near: 1e9, turn: 0, jump: 0, bank: 0, right: 0, own: null, end: 0 }, was = new Vector3(), now = new Vector3(), mouth = new Vector3(); let had = false;
   const leader = (f, rt, t) => {
@@ -88,7 +112,7 @@ if (args[0] === 'tanker') {
   };
   const r = await flyMission('tr-devriye', { world: W, day, pilot: p, secs: 800, assist: args[1] === 'raw' ? false : null, watch: ((f, rt, t) => { leader(f, rt, t); if (log && Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  fuel ${Math.round(f.fuel)}  «${rt.objective.label}: ${rt.objective.progress}» hand ${rt.objective.hand?.toFixed(2)}`); }) });
   if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); log(p.out.said.join(' | ')); log(JSON.stringify(L)); }
-  console.log(JSON.stringify({ ok: r.result.ok, stars: r.result.stars, text: brief(r), fuel: [p.out.fuel0, p.out.fuel1], keys: p.out.keys, warm: p.out.warm, scene: p.out.scene.children.length, lead: L })); process.exit(0);
+  console.log(JSON.stringify({ ok: r.result.ok, stars: r.result.stars, text: brief(r), fuel: [p.out.fuel0, p.out.fuel1], keys: p.out.keys, warm: p.out.warm, scene: p.out.scene.children.length, lead: L, took: p.out.took, linked: p.out.linked, back: p.out.back3, hints: p.out.hints, hand: r.rows.find((x) => x[0] === 'İkmal')?.[1] })); process.exit(0);
 }
 /** What goes wrong when it should, and how the others behave: one flight after another. */
 if (args[0] === 'wrong') {
@@ -273,7 +297,7 @@ const self = (...a) => new Promise((done, fail) => {
   c.stdout.on('data', (d) => { s += d; }); c.on('close', (code) => (code ? fail(new Error(`${a.join(' ')}: ${code}`)) : done(JSON.parse(s.trim().split('\n').pop()))));
 });
 const parts = Array.from({ length: N }, (_, k) => self('part', k, N, ...args));
-const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 1], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['sent away and called again', 'away', '-', 0], ['again from the start', 'retry', '-', 0], ...DAYS.map((day) => [`on ${day}`, 'auto', day, 1])].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
+const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 1], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['by hand with real keys', 'keys', '-', 3], ['by hand with a real gamepad', 'kol', '-', 3], ['sent away and called again', 'away', '-', 0], ['again from the start', 'retry', '-', 0], ...DAYS.map((day) => [`on ${day}`, 'auto', day, 1])].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
 const others = !args.length || args[0] === 'behaviour' ? Promise.all([self('wrong'), self('odd'), self('radio'), self('home')]).then((x) => x.flat()) : [];
 for (const [name, stars, run] of tanks) {
   const r = await run;
@@ -281,6 +305,10 @@ for (const [name, stars, run] of tanks) {
   const L = r.lead;
   check(`tr-devriye, ${name}: the leader first`, L.linked > (name === 'again from the start' ? 100 : 60) && !L.turn && L.own > 0 && L.near > 30 && (L.jump < 6 && L.bank < 12 || name.startsWith('sent away')) && L.right > 40 && L.end < 260,
     `${Math.round(L.linked)} s on the boom, never nearer than ${Math.round(L.near)} m, at most ${L.jump.toFixed(1)} m/s beside the tanker, ${L.bank.toFixed(0)}° of bank, ${Math.round(L.right)} m to the right while the player fuels from ${Math.round(L.own)} s on, ${Math.round(L.end)} m away at the end`);
+}
+if (tanks.length) {
+  const r = await self('tanker', 'stuck', '-');
+  check('tr-devriye, taken over and never on the boom: told how to hand it back, and that ends well', r.ok && r.hints === 2 && r.stars === 1 && r.hand === 'otomatik' && r.back - r.took < 125, `${r.text}, by hand from ${Math.round(r.took)} s, back at ${Math.round(r.back)} s`);
 }
 if (tanks.length) { const r = await self('tanker', 'idle', '-'); check('tr-devriye, nobody at the stick: full tanks, but not back on patrol', !r.ok && r.fuel[1] > 2500, `${r.text}, fuel ${Math.round(r.fuel[1])} kg`); }
 for (const r of await others) check(r.name, r.ok, r.text.slice(0, 160));
