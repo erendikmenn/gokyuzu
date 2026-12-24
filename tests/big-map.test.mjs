@@ -104,6 +104,11 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
     is('low over high ground', from(1060, 60, false), low); route.clear(); is('high in the air: as high as now', from(3048, 2500, false), 10000); route.clear();
     if (ac !== 'uh60') { is('then a helicopter low over the sea: its own 500 ft', from(26, 20, false, 'uh60'), 500); route.clear(); }
     from(6, 2, true); route.sequence(); route.setApproach(MAPS[0].ends[0], SPEC[ac].category); say(`${ac}: on the approach`, route.onApproach); is("its points flown, an approach on, one more over Erzurum's", from(1758, 2, true), high); route.clear();
+    // a runway's "Direkt git" with points of the old route still ahead: a new route
+    const direct = (own) => { const e = MAPS[0].ends[0]; map.lookAt(e.x, e.z, 0.09); g.frame(); g.tap(...g.at(e.x + e.dx * 60, e.z + e.dz * 60)); if (own) route.setDefaultAlt(own * FT); map.setFlight({ altitude: 1758, agl: 2, onGround: true, spec: SPEC[ac], position: g.f.position, velocity: g.f.velocity }, { id: ac, spec: SPEC[ac] });
+      const b = g.pop()?.querySelectorAll('button').find((x) => x.textContent.trim() === 'Direkt git'); b?.click(); say(`${ac}: "Direkt git" on a runway`, b && route.waypoints.length === 1); map.lookAt(2000, -9000, 0.05); g.frame(); return Math.round(route.defaultAlt / FT); };
+    from(6, 2, true); from(6, 2, true); is('two points by the sea, then "Direkt git" on a runway from Erzurum\'s', direct(), high); route.clear();
+    from(6, 2, true); is("the same with the player's own", direct(4000), 4000); route.clear(); route.setDefaultAlt(null);
     route.setDefaultAlt(2000 * FT); is("the player's own stays", from(1758, 2, true), 2000);
   }
   check('the altitude of a new route counts from the ground', !no.length, no.join(' · '));

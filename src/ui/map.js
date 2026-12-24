@@ -440,9 +440,10 @@ export function createNavMap({ hud, route }) {
   function acId() { return (def && def.id) || (flight && flight.spec && flight.spec.id) || ''; }
   let autoAlt = null;   // m: the default altitude that was chosen here, not by the player
   const floors = [0, 0];   // m over the ground (aeroplane, helicopter)
-  /** The first point of a route: the altitude of now, on the ground 3,000 ft over it (Erzurum's runway is at 5,760 ft: 3,000 ft over the sea is under it). A route cleared low after the take-off and begun again keeps those 3,000 ft. */
-  function ensureDefaultAlt() {
-    if (!flight || (route.defaultAlt != null && (route.defaultAlt !== autoAlt || route.user.length > route.active))) return;
+  /** The first point of a route: the altitude of now, on the ground 3,000 ft over it (Erzurum's runway is at 5,760 ft: 3,000 ft over the sea is under it). A route cleared low after the take-off and begun again keeps those 3,000 ft.
+   *  anew: a new route takes the place of the one there, whose points say nothing about it. */
+  function ensureDefaultAlt(anew = false) {
+    if (!flight || (route.defaultAlt != null && (route.defaultAlt !== autoAlt || (!anew && route.user.length > route.active)))) return;
     const near = (m) => Math.round(m / (500 * FT)) * 500 * FT, alt = flight.altitude || 0;
     const k = heli() ? 1 : 0; floors[k] = Math.max(floors[k], (flight.onGround ? [3000, 1000] : [1500, 500])[k] * FT);
     route.setDefaultAlt(autoAlt = Math.max(near(alt), near(alt - (flight.agl || 0) + floors[k])));
@@ -596,7 +597,7 @@ export function createNavMap({ hud, route }) {
         : heli() ? 'Yaklaşma: 1,5 NM son yaklaşma, pist başında askıda kalma.' : 'Yaklaşma: giriş, IF, ILS ile süzülüş ve otomatik iniş.');
       const row = el('div', 'gkn-row', pop);
       if (land) btn(row, 'primary', `${ICON.rwy}Bu piste yaklaş`, () => approach(e));
-      btn(row, 'ghost', `${ICON.go}Direkt git`, () => { ensureDefaultAlt(); route.directToPoint(e.x, e.z); directTo(route.waypoints[0].id); });
+      btn(row, 'ghost', `${ICON.go}Direkt git`, () => { ensureDefaultAlt(true); route.directToPoint(e.x, e.z); directTo(route.waypoints[0].id); });
     }
     pop.classList.add('on');
     placePop();
