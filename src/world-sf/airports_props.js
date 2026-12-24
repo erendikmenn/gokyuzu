@@ -13,6 +13,7 @@ import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf
 import { LodBatch } from '../core/lod-batch.js';
 import { coarser, loadSimplifier } from '../core/simplify.js';
 import { inSlices } from '../core/slices.js';
+import { nightCoat } from '../aircraft/night-skin.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -142,6 +143,7 @@ function loadLibrary(ctx) {
         vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
       });
       bmat.name = 'apt-props';
+      if (ctx.night) nightCoat(bmat);   // (sky and city on what stands on the apron: src/aircraft/night-skin.js)
       return { lib, bmat };
     });
     libP.catch((e) => { if (isNetworkError(e)) libP = null; });   // a failed download is tried again by the next airport (a missing file is not)
@@ -243,7 +245,9 @@ function loadAgentLod(id, ctx) {
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
         const scene = gltf.scene, contact = noseContact(scene, (await import(`../aircraft/${id}/spec.js`)).default);
-        return await inSlices(partsOf(id, scene, contact), nextFrame);
+        const lod = await inSlices(partsOf(id, scene, contact), nextFrame);
+        if (ctx.night) for (const { mat } of lod?.parts ?? []) if (!mat.transparent) nightCoat(mat);
+        return lod;
       } catch (e) {
         if (isNetworkError(e)) agentCache.delete(id);   // connection lost: the next airport asks again
         return null;
