@@ -147,8 +147,9 @@ async function copyText(text) {
 }
 
 let pop = null;
-function closePop() { if (pop) { pop.remove(); pop = null; document.removeEventListener('pointerdown', outside, true); } }
-function outside(e) { if (pop && !pop.contains(e.target)) closePop(); }
+function closePop() { if (pop) { pop.remove(); pop = null; for (const t of ['pointerdown', 'keydown']) document.removeEventListener(t, outside, true); } }
+/** A press or a key beside it closes it (Enter flies the mission again, W flies on: it stood over the next flight); Tab goes into it. */
+function outside(e) { if (pop && (e.key === 'Escape' || !pop.contains(e.target) && e.key !== 'Tab' && e.key !== 'Shift')) closePop(); }
 
 const mobileShare = () => typeof navigator.share === 'function' && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent));
 
@@ -214,7 +215,7 @@ function popover(h, { id, text, url, fileName, anchor }) {
   const left = r ? Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8) : (innerWidth - pw) / 2;
   const top = r ? (r.top - ph - 8 > 8 ? r.top - ph - 8 : Math.min(innerHeight - ph - 8, r.bottom + 8)) : (innerHeight - ph) / 2;
   pop.style.left = `${Math.round(left)}px`; pop.style.top = `${Math.round(Math.max(8, top))}px`;
-  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  setTimeout(() => { for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, outside, true); }, 0);
   return 'menu';
 }
 
