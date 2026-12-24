@@ -300,7 +300,7 @@ export async function createAirports(ctx) {
       return retry;
     } catch (e) {
       reportLoadFailure('airports', a.icao, e);
-      return isNetworkError(e);
+      return isNetworkError(e) || !!e?.mixed;   // (mixed: airport-pack.js matched)
     }
   }
 
@@ -322,7 +322,7 @@ export async function createAirports(ctx) {
       timing.all = performance.now() - timing.t0;
       return;
     }
-    // airports (or their buildings) that failed on a lost connection are tried again in later rounds
+    // airports (or their buildings) that failed on a lost connection, or came as two releases, are tried again in later rounds
     let todo = order;
     for (let round = 1; todo.length; round++) {
       const again = [];

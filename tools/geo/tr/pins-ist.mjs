@@ -23,11 +23,8 @@ export function readGroup(buf) {
 /** İstanbul's group in this tree's numbers. */
 export const renumbered = (g) => ({ ...g, tiles: g.tiles.map(([l, i, j]) => [LEVEL + l, I * 2 ** l + i, J * 2 ** l + j]) });
 
-/** What the copy of a group has to hold: İstanbul's tiles, without those the copy leaves out (ground this map grades itself, own.json). */
-export function wanted(source, copy) {
-  const mine = new Set(copy.tiles.map(String)), g = renumbered(source), keep = g.tiles.map((t) => mine.has(String(t)));
-  return { q: g.q, tiles: g.tiles.filter((_, k) => keep[k]), body: g.body.filter((_, k) => keep[k]) };
-}
+/** İstanbul's tiles that the copy of their group does not have: new ones, or ground the country's map grades itself (own.json). Only `tiles.py pins` can tell. */
+export const missing = (source, copy) => { const mine = new Set(copy.tiles.map(String)); return renumbered(source).tiles.filter((t) => !mine.has(String(t))); };
 
 export const same = (a, b) => a.q === b.q && String(a.tiles) === String(b.tiles) && a.body.length === b.body.length && a.body.every((x, k) => x.equals(b.body[k]));
 
@@ -37,11 +34,17 @@ function main() {
   const index = read(path.join(dst, 'index.json')), rows = new Map(index.groups.map((g) => [g.key, g])), own = read(path.join(src, 'index.json')).groups;
   const lost = own.filter((g) => !rows.has('ist_' + g.key)), gone = index.groups.filter((g) => g.key.startsWith('ist_') && !own.some((o) => 'ist_' + o.key === g.key));
   if (lost.length || gone.length) throw new Error(`the groups are not the same any more (${lost.length} new, ${gone.length} gone): run tools/geo/tr/tiles.py pins`);
-  let files = 0, tiles = 0;
-  for (const g of own) {
-    const row = rows.get('ist_' + g.key), copy = readGroup(fs.readFileSync(path.join(dst, row.file)));
-    const next = wanted(readGroup(fs.readFileSync(path.join(src, g.file))), copy);
-    if (same(copy, next)) continue;
+  const pairs = own.map((g) => ({ row: rows.get('ist_' + g.key), source: readGroup(fs.readFileSync(path.join(src, g.file))) }));
+  for (const p of pairs) { p.data = fs.readFileSync(path.join(dst, p.row.file)); p.copy = readGroup(p.data); p.missing = missing(p.source, p.copy).length; }
+  const more = pairs.reduce((s, p) => s + p.missing, 0);
+  if (more) throw new Error(`${more} tiles of İstanbul are not in the copy: run tools/geo/tr/tiles.py pins`);
+  let files = 0, tiles = 0, rowsNow = 0;
+  for (const { row, source, copy, data: old } of pairs) {
+    const next = renumbered(source);
+    if (same(copy, next)) {   // (the row may still be the old one, when the last run was cut off before the index)
+      if (row.tiles !== copy.tiles.length || row.bytes !== old.length) { row.tiles = copy.tiles.length; row.bytes = old.length; rowsNow++; }
+      continue;
+    }
     const head = Buffer.from(JSON.stringify({ q: next.q, tiles: next.tiles })), n = Buffer.alloc(4);
     n.writeUInt32LE(head.length);
     const data = zlib.deflateSync(Buffer.concat([n, head, ...next.body]), { level: 9 });
@@ -49,7 +52,7 @@ function main() {
     row.tiles = next.tiles.length; row.bytes = data.length;
     files++; tiles += next.body.filter((x, k) => !copy.body[k] || !x.equals(copy.body[k])).length;
   }
-  if (files) put(path.join(dst, 'index.json'), JSON.stringify(index) + '\n');
+  if (files || rowsNow) put(path.join(dst, 'index.json'), JSON.stringify(index) + '\n');
   // Türkiye's list remembers the content of the index (package.py)
   const list = path.join(ROOT, 'assets/tr/packs.json'), p = read(list), key = 'assets/tr/terrain/packs/pins/index.json';
   const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, key))).digest('hex').slice(0, 16);

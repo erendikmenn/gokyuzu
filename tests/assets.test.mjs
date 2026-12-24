@@ -100,6 +100,12 @@ check('three.js loaders: URL modifier installed on a manager', (() => {
   try { await A.assetData('assets/sf/city/l0/x.json', 'json'); } catch (e) { err = e; }
   check('bad JSON: not a network error, not retried', err && !A.isNetworkError(err) && calls.length === 1);
 }
+{
+  handler = () => json({ ok: 1 }); calls = [];
+  const L = A.createAssetLoader({ extensions: { has: () => false }, capabilities: {} });
+  await L.loadJSON('assets/sf/airports/ksfo.json', { cache: 'reload' }); await L.loadBinary('assets/sf/airports/ksfo.bin', { cache: 'reload' }); await L.loadJSON('assets/sf/airports/ksfo.json');
+  check('the loader hands on how a file is to be asked for (airport-pack.js: past the browser\'s cache)', calls.map((c) => c.init?.cache || '').join() === 'reload,reload,', calls.map((c) => c.init?.cache || '').join());
+}
 
 // ---- withRetry (three.js loader calls) and error classification
 {

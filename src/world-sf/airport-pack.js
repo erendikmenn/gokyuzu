@@ -17,12 +17,13 @@ export const arraysEnd = (meta) => lists(meta.arrays).reduce((m, [off, n, t]) =>
 /**
  * An airport's layout and its arrays, read by read(init) → { meta, buf }. Of two different releases (one of them still in a cache on the
  * way, just after a deploy) they do not fit: too short is a RangeError, too long is drawn as nonsense. Then both are asked for once more,
- * past the browser's cache; if they still do not fit there is no field, as when its files are missing.
+ * past the browser's cache. If they still do not fit, the old one is in a cache further away: the error is marked (mixed) for the caller to
+ * try again later, like a lost connection.
  */
 export async function matched(read) {
   let f = await read();
   if (f.buf.byteLength !== arraysEnd(f.meta)) f = await read({ cache: 'reload' });
-  if (f.buf.byteLength !== arraysEnd(f.meta)) throw new Error('layout and arrays of two different releases');
+  if (f.buf.byteLength !== arraysEnd(f.meta)) throw Object.assign(new Error('layout and arrays of two different releases'), { mixed: true });
   return f;
 }
 

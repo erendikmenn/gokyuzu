@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { isNetworkError } from '../src/core/assets.js';
 import { arraysEnd, matched } from '../src/world-sf/airport-pack.js';
 
 const layout = (n) => ({ icao: 'TEST', bin: 'test.bin', arrays: { 'surf.p': [0, n, 'f32'], 'surf.i': [4 * n, 6, 'u16'] } });
@@ -23,7 +24,7 @@ for (const [name, old, now] of [['longer', 9, 12], ['shorter', 12, 9]]) test(`a 
 
 test('arrays that still do not fit are an error (no field), never drawn', async () => {
   let n = 0;
-  await assert.rejects(matched(async () => { n++; return { meta: layout(12), buf: bytes(9) }; }), /two different releases/);
+  await assert.rejects(matched(async () => { n++; return { meta: layout(12), buf: bytes(9) }; }), (e) => /two different releases/.test(e.message) && e.mixed === true && !isNetworkError(e));
   assert.equal(n, 2);
 });
 
