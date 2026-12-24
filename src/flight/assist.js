@@ -483,6 +483,8 @@ class FixedWingAssist {
     } else if (this.phase === 'rollout') {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
+      // (the touchdown with the lever still up, as the automatic thrust left it, switched the autobrake and the ground spoilers off: both again, once it is at idle)
+      if (this.landedApp && this.cat === 'airliner' && this.touchT <= 1 && lever <= 0.2 && o.brake <= 0.6 && !m.sys.autobrake) { m.sys.autobrake = m.spec.autobrake?.landing ?? 'MED'; m.sys.gsArmed = true; }
       const advancing = lever > 0.6 && lever > this.lastLever;   // touch-and-go: the player's call
       if (advancing && !dead) this.phase = 'takeoff';
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)

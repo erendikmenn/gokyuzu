@@ -580,6 +580,8 @@ impl FwAssist {
             }
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
+            // (the touchdown with the lever still up switched the autobrake and the ground spoilers off: both again, once it is at idle)
+            if self.landed_app && !self.fighter && self.touch_t <= 1.0 && lever <= 0.2 && self.out.brake <= 0.6 && m.sys.autobrake == crate::fixedwing::AB_OFF { m.sys.autobrake = m.s.ab_landing; m.sys.gs_armed = true; }
             let advancing = lever > 0.6 && lever > self.last_lever;
             if advancing && !dead { self.phase = Phase::Takeoff; }
             else if dead { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)

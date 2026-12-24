@@ -609,6 +609,28 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     }
     check(`Go-around on the final (${FIXED.length} types, from 120, 30 and 12 m; power and the nose up, or the gear raised): no touch, no approach and no gear again; the lever alone lands on`, !bad.length, bad.join('; '));
   }
+  // an airliner touching down with the lever still up, where the automatic thrust left it: the autobrake and the ground spoilers were switched off within
+  // that frame in most landings (400 m more for the B737, 700 m for the A320), at 30 and at 60 frames a second
+  {
+    const roll = (id, lever, hz, shift) => {
+      const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 4000 + shift, f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 };
+      f.reset({ x: rw.x - rw.dx * dist, z: rw.z - rw.dz * dist, heading: rw.course, altitude: rw.elevation + (dist + 300) * Math.tan(3 * DEG) }, world, { approach: true }); f.pendingThrottle = null;
+      f.setAssist(true); f.step(1 / hz, st, world); f.assist.requestApproach(world);
+      let down = 0, s = 0, brake = false, spoil = 0;
+      for (let t = 0; t < 200 && !f.crashed && !(down && f.groundSpeed < 1); t += 1 / hz) {
+        if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+        f.step(1 / hz, st, world); if (f.onGround) { down ||= t; s += f.groundSpeed / hz; if (t > down + 2 && f.groundSpeed > 30) { brake ||= !!f.autobrake; spoil = Math.max(spoil, f.spoilers ?? 1); } }
+      }
+      return { s, ok: !f.crashed && down && f.groundSpeed < 1 && brake && spoil > 0.5 };
+    };
+    const bad = [], say = [];
+    for (const id of ['a320neo', 'b737']) {
+      const best = roll(id, 0.1, 60, 0).s;
+      for (const lever of [0.26, 0.9]) for (const hz of [30, 60]) for (const shift of [0, 7, 13]) { const r = roll(id, lever, hz, shift); if (!r.ok || r.s > best * 1.08) bad.push(`${id} lever ${lever}, ${hz} Hz, ${shift} m: ${r.s.toFixed(0)} m, not ${best.toFixed(0)}`); }
+      say.push(`${id} ${best.toFixed(0)} m`);
+    }
+    check('An airliner landed by "İnişe geç" with the lever still up keeps its autobrake and ground spoilers: it stops where it does with the lever down', !bad.length, bad.join('; ') || say.join(', '));
+  }
   // the lever still where the assisted take-off put it, the automatic thrust flying the approach: a pull at the beginning of the final is no
   // go-around (one landing in eight was left); pushed on to its end and pulled, it is one
   {
