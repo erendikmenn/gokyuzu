@@ -62,5 +62,10 @@ for (const mode of ['chase', 'cockpit']) {
   p.send('pointerup', 1, 280); p.glance(0.6, 8); assert.ok(Math.abs(p.looks() - his) < 1, `${mode}: it stays where he left it, ${his} → ${p.looks()}`);
   p.glance(0, 6); assert.ok(Math.abs(p.looks()) < 3, `${mode}: ahead again once there is nothing to look at, ${p.looks()}`);
   p.glance(0.6, 4); assert.ok(Math.abs(p.looks() - there) < 3, `${mode}: the next aircraft is shown to him again, ${p.looks()}`);
+  p.send('pointerdown', 1, 380); p.send('pointermove', 1, 377); p.send('pointerup', 1, 377); p.glance(0, 6); assert.ok(Math.abs(p.looks()) < 3, `${mode}: a tap that slips does not take the view, ${p.looks()}`);
+  p.glance(0.6, 4); p.send('pointerdown', 1, 380); for (let i = 1; i <= 20; i++) { p.send('pointermove', 1, 380 - i * 5); p.glance(0.6, 1 / 60); } p.send('pointerup', 1, 280);
+  if (mode === 'chase') { p.rig.lookBack(true); p.glance(0.6, 3); assert.ok(Math.abs(Math.abs(p.looks()) - 180) < 3, `${mode}: straight back, not from where he looked, ${p.looks()}`); p.rig.lookBack(false); p.glance(0.6, 4); }
+  else { p.rig.setMode('chase'); p.glance(0.6, 1); p.rig.setMode(mode); p.glance(0.6, 4); }
+  assert.ok(Math.abs(p.looks() - there) < 3, `${mode}: then the mission shows it again, ${p.looks()}`);
 }
 console.log('PASS the player\'s own look goes before a mission\'s, and stays');
