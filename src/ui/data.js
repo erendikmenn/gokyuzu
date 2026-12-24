@@ -6,7 +6,7 @@ import { CAMERA_KEY_MOD } from './camera-modes.js';   // direct camera keys (loa
 export const AIRCRAFT_INFO = {
   f35: {
     short: 'F-35A',
-    blurb: 'Ayaz 035, Gökyüzü için tasarlanan gri gösteri boyasıyla uçuyor. Panoramik ekranda araziyi ve uçuş bilgilerini yan yana izle.',
+    blurb: 'Ayaz 035, İrtifa için tasarlanan gri gösteri boyasıyla uçuyor. Panoramik ekranda araziyi ve uçuş bilgilerini yan yana izle.',
     specs: [
       ['Kokpit', 'Panoramik ekran'],
       ['Motor', 'Tek jet'],
@@ -17,7 +17,7 @@ export const AIRCRAFT_INFO = {
   },
   kaan: {
     short: 'KAAN',
-    blurb: 'Türkiye’nin çift motorlu jeti. İlk uçuşun gri boyası, ay yıldızlı çift kuyruğu ve Türkçe göstergelerle Gökyüzü’nde.',
+    blurb: 'Türkiye’nin çift motorlu jeti. İlk uçuşun gri boyası, ay yıldızlı çift kuyruğu ve Türkçe göstergelerle İrtifa’da.',
     specs: [
       ['Kokpit', 'Tek kişilik · geniş ekran'],
       ['Göstergeler', 'Uçuş, harita ve motor'],

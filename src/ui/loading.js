@@ -37,7 +37,8 @@ const CSS = `
   animation: gkl-in .35s ease both; font-variant-numeric: tabular-nums; }
 @keyframes gkl-in { from { opacity: 0; } to { opacity: 1; } }
 .gkl.gkl-out { animation: gkl-out .8s cubic-bezier(.4, 0, .2, 1) forwards; pointer-events: none; }
-@keyframes gkl-out { to { opacity: 0; transform: scale(1.02); } }
+/* (it only fades: while it also grew by 2 %, all of it was painted again at the new size, by programs of their own, over the flight's first frames) */
+@keyframes gkl-out { to { opacity: 0; } }
 .gkl-grain { position: absolute; inset: 0; opacity: .06; mix-blend-mode: overlay; pointer-events: none;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
 .gkl-fog { position: absolute; left: -20%; right: -20%; top: 50%; height: 22%; pointer-events: none; opacity: .5;
@@ -174,7 +175,7 @@ export function createLoadingScreen(container) {
   }
   for (const l of art.querySelectorAll('.gg-light')) l.style.animationDelay = `${Math.round(parseFloat(l.style.animationDelay || 0) * BEAT) / BEAT}s`;   // (on the beat)
   const title = el('div', 'gkl-title', main);
-  el('h1', null, title, 'Gökyüzü');
+  el('h1', null, title, 'İrtifa');
   el('div', null, title, activeMap().title);
   const ch = describeChoice();
   if (ch) {

@@ -8,6 +8,7 @@
 // The shadow map is the same, texel for texel, wherever the view reads it. One multi-draw call per cascade, as before.
 import * as THREE from 'three';
 import { proxiesSupported, shadowOnly, shadowProxy } from './shadow-proxy.js';
+import { drain } from './slices.js';
 
 const WALLS = 16, SLOPES = 8, FACES = 1 + SLOPES + 1 + WALLS;   // up · slopes by azimuth · down and the rest · walls by azimuth
 const N = 12;   // numbers per piece: start, count, centre xyz, radius, height, axis xyz, sine of the widest deviation, cell
@@ -18,13 +19,18 @@ const TAU = Math.PI * 2;
  * @returns {{ index: Uint16Array | Uint32Array, pieces: Float32Array }} the sorted index (triangles without area left out)
  *   and N numbers per piece
  */
-export function cutCasters(P, I, cell = 0) {
+export const cutCasters = (P, I, cell = 0) => drain(cutSteps(P, I, cell));
+
+const STEP = 4096;   // triangles between two places to stop: an airport's were 24-37 ms in one go on a laptop
+/** cutCasters as a generator (slices.js). */
+export function* cutSteps(P, I, cell = 0) {
   const nT = I.length / 3, key = new Uint32Array(nT), nrm = new Float32Array(nT * 3);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   if (cell) for (let i = 0; i < I.length; i++) { const v = I[i] * 3, x = P[v], z = P[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   const nx = cell ? Math.max(1, Math.ceil((x1 - x0) / cell)) : 1, nz = cell ? Math.max(1, Math.ceil((z1 - z0) / cell)) : 1;
   const count = new Uint32Array(nx * nz * FACES), sum = new Float64Array(count.length * 3);
   for (let t = 0; t < nT; t++) {
+    if (t % STEP === STEP - 1) yield;
     const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
     let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
@@ -53,7 +59,9 @@ export function cutCasters(P, I, cell = 0) {
     pieces[o + 10] = 1;   // (below: the smallest cosine to the axis)
     pieces[o + 11] = Math.floor(k / FACES);
   }
+  yield;
   for (let t = 0; t < nT; t++) {
+    if (t % STEP === STEP - 1) yield;
     const k = key[t];
     if (k === 0xffffffff) continue;
     const o = id[k] * N, to = at[k]++ * 3, b = Math.floor(k / FACES) * 6;
@@ -187,7 +195,7 @@ const RESTED = 20;   // m: the ground under a caster gets finer and moves its ve
  * index in the frame of the object the result is added to; its position attribute is the one drawn, so writing to it
  * moves the caster. recut() sorts the triangles: once after the positions are in, and again when they have turned (not
  * merely risen or sunk); until then nothing is cast. cut() is the long half of it, for a caller that does the two in different
- * frames: recut(cut()). Cells of `cell` m. A plain proxy (no recut) where there is no multi-draw, null where there are no
+ * frames: recut(cut()), or cutSteps() in slices. Cells of `cell` m. A plain proxy (no recut) where there is no multi-draw, null where there are no
  * proxies (node path).
  */
 export function casterProxy(renderer, geometry, side, cell = 250) {
@@ -199,6 +207,7 @@ export function casterProxy(renderer, geometry, side, cell = 250) {
   mesh.geometry.setAttribute('position', pos);
   mesh.setMatrixAt(iid, _to.identity());
   mesh.cut = () => cutCasters(pos.array, geometry.index.array, cell);
+  mesh.cutSteps = () => cutSteps(pos.array, geometry.index.array, cell);
   mesh.recut = ({ index, pieces } = mesh.cut()) => {
     const to = mesh.geometry.index;
     to.array.fill(0); to.array.set(index); to.needsUpdate = true;

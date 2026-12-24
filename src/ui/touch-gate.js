@@ -249,10 +249,10 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   const root = el('div', 'gkg', container);
   root.setAttribute('lang', 'tr');
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'Gökyüzü');
+  root.setAttribute('aria-label', 'İrtifa');
   const card = el('div', 'gkg-card', root);
   card.insertAdjacentHTML('beforeend', ART);
-  el('h1', null, card, 'Gökyüzü');
+  el('h1', null, card, 'İrtifa');
   const [title, text] = Object.prototype.hasOwnProperty.call(TEXT, reason) ? TEXT[reason] : TEXT.gpu;
   el('h2', null, card, title);
   el('p', null, card, text.replace('{app}', iab ? iab.name : 'Bu'));
@@ -306,7 +306,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
     const shareBtn = el('button', 'gkg-btn sec', btns, 'Kendine gönder');
     shareBtn.type = 'button';
     shareBtn.addEventListener('click', () => {
-      navigator.share({ title: 'Gökyüzü · Uçuş simülatörü', text: 'Gökyüzü’nde uç', url })
+      navigator.share({ title: 'İrtifa · Uçuş simülatörü', text: 'İrtifa’da uç', url })
         .then(() => trackEvent('gate', { r: reason, x: 'share' })).catch(() => {});
     });
   }
@@ -320,7 +320,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
       onTry();
     });
   }
-  el('small', null, card, 'Gökyüzü’nü bilgisayarda klavye, fare veya oyun koluyla oynayabilirsin. Telefon ve tabletlerde dokunmatik kontrolleri kullanabilirsin.');
+  el('small', null, card, 'İrtifa’yı bilgisayarda klavye, fare veya oyun koluyla oynayabilirsin. Telefon ve tabletlerde dokunmatik kontrolleri kullanabilirsin.');
   return root;
 }
 

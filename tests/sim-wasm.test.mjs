@@ -124,6 +124,9 @@ const ROUTE_DYN = ['version', 'seq', 'active', 'finished', 'px', 'pz', 'ptrack',
 // cmds: frame → command (both models; the return values are compared too)
 const SCEN = [
   { name: 'ground', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 60: 'flapsDown', 120: 'flapsDown', 180: 'speedbrake', 240: 'lights', 300: 'canopy', 360: 'reverser', 420: 'reverser', 480: 'speedbrake', 540: 'flapsUp', 600: 'autopilot' } },
+  // full reverse, stowed with the lever full ahead (the model takes the lever to idle), then power again
+  { name: 'reverse and go', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 600: 'reverser', 900: 'reverser' },
+    pilot: (i, inp) => { inp.throttle = i < 420 ? 0.9 : i < 610 ? 0 : i < 960 ? 1 : i < 990 ? 0 : 1; }, secs: 25 },
   { name: 'airborne', start: (id) => ({ x: 0, z: 0, heading: 0.3, altitude: 600, speed: SPECS[id].spawnSpeed }), cmds: { 300: 'gear', 600: 'autopilot', 900: 'gear', 1000: 'flapsDown', 1100: 'speedbrake', 1300: 'speedbrake' } },
   // pull up at idle into the stall, then a full-power dive (stall / overspeed warnings, flags), with the sim host's seed
   { name: 'stall + dive', seed: 1234, start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 3000, speed: SPECS[id].spawnSpeed }),

@@ -5,6 +5,8 @@
 //
 //   u32 magic, u32 bytes of the original, u32 number of arrays, u8 stride per array (0: values as they are), then per array
 //   (in the order of meta.arrays) its byte planes, lowest first.
+import { drain } from '../core/slices.js';
+
 export const MAGIC = 0x31504147;   // "GAP1"
 const SIZE = { f32: 4, u32: 4, u16: 2, i16: 2, u8: 1 };
 const lists = Object.values;
@@ -13,15 +15,19 @@ const lists = Object.values;
 export const arraysEnd = (meta) => lists(meta.arrays).reduce((m, [off, n, t]) => Math.max(m, off + n * SIZE[t]), 0);
 
 /** The original <icao>.bin. Throws when the pack does not belong to this meta (the caller then takes the original). */
-export function unpackArrays(meta, packed) {
+export const unpackArrays = (meta, packed) => drain(unpackSteps(meta, packed));
+
+const STEP = 1 << 16;   // values between two places to stop (İstanbul's field in one go: 17 ms on a laptop)
+/** unpackArrays as a generator (src/core/slices.js). */
+export function* unpackSteps(meta, packed) {
   const dv = new DataView(packed), arrays = lists(meta.arrays), count = arrays.length;
   const total = arrays.reduce((s, [, n, t]) => s + n * SIZE[t], 0);
   if (dv.getUint32(0, true) !== MAGIC || dv.getUint32(4, true) < arraysEnd(meta) || dv.getUint32(8, true) !== count
     || packed.byteLength !== 12 + count + total) throw new Error('airport pack does not match its layout');
   const src = new Uint8Array(packed), out = new ArrayBuffer(dv.getUint32(4, true));
   let at = 12 + count;
-  arrays.forEach(([off, n, t], i) => {
-    const size = SIZE[t], stride = src[12 + i];
+  for (let i = 0; i < count; i++) {
+    const [off, n, t] = arrays[i], size = SIZE[t], stride = src[12 + i];
     // (integers of the array's width; the sums wrap as they did when the differences were taken)
     const a = size === 4 ? new Int32Array(out, off, n) : size === 2 ? new Int16Array(out, off, n) : new Int8Array(out, off, n);
     for (let k = 0; k < n; k++) {
@@ -29,9 +35,11 @@ export function unpackArrays(meta, packed) {
       if (size > 1) z |= src[at + n + k] << 8;
       if (size > 2) z |= src[at + 2 * n + k] << 16 | src[at + 3 * n + k] << 24;
       a[k] = stride ? ((z >>> 1) ^ -(z & 1)) + (k >= stride ? a[k - stride] : 0) : z;
+      if (k % STEP === STEP - 1) yield;
     }
     at += n * size;
-  });
+    yield;
+  }
   return out;
 }
 

@@ -24,6 +24,8 @@ use alloc::vec::Vec;
 /// internal fixed step (s)
 pub const H: f64 = 1.0 / 120.0;
 pub const MAX_FRAME_DT: f64 = 0.25;
+/// Lever travel per second no held key or trigger exceeds (input.js: 0.35 and 1.05 together).
+pub const LEVER_RATE: f64 = 1.5;
 const B_TIP: f64 = 0.97;
 const RIM_FRACTIONS: [f64; 2] = [0.45, 0.95];
 const AXIS_Y: Vec3 = v3(0.0, 1.0, 0.0);
@@ -348,7 +350,8 @@ pub struct HelicopterModel {
     pub contact: bool, pub air_time: f64, pub no_contact_time: f64, pub ground_time: f64, pub takeoff_armed: bool,
     pub g_smooth: f64, pub load_acc: f64, pub load_n: f64,
     pub col: f64, pub lever_mode: LeverMode, pub lever_held: f64, pub lever_prev: Option<f64>, pub lever_written: Option<f64>,
-    pub lever_before: Option<f64>, pub lever_restore: u32, pub lever_writable: bool, pub sync_lever: bool,
+    pub lever_before: Option<f64>, pub lever_restore: f64, pub lever_writable: bool, pub sync_lever: bool,
+    pub lever_last: Option<f64>, pub lever_same: bool,
     pub hit_timer: f64, pub pull_up_timer: f64, pub step_count: u64,
     pub lever_pickup_prev: Option<f64>, pub surf_cg: f64,
     // undefined until first written in JS
@@ -442,7 +445,8 @@ impl HelicopterModel {
             fire: [HFire { delay: 30.0, ..Default::default() }; 2], tr_fail: TrFail::None, tr_ped: 0.0, trim_mass: None, trim_oat: 0.0,
             low_col_at: -1e9, contact: true, air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, takeoff_armed: true,
             g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, col: 0.0, lever_mode: LeverMode::Direct, lever_held: 0.0, lever_prev: None,
-            lever_written: None, lever_before: None, lever_restore: 0, lever_writable: true, sync_lever: false,
+            lever_written: None, lever_before: None, lever_restore: 0.0, lever_writable: true, sync_lever: false,
+            lever_last: None, lever_same: false,
             hit_timer: 0.0, pull_up_timer: 0.0, step_count: 0, lever_pickup_prev: None, surf_cg: 0.0,
             lever: 0.0, stuck: false, agl_cg: 0.0, emerg_at: None, surf_kind: SurfKind::Ground,
             q_inv: Quat::IDENTITY, vb: z, fw: z, tw: z, ffric: z, tfric: z, fwd: z, up: z, n: z, pw: z, rw: z, vc: z, wf: z, wl: z,
@@ -544,7 +548,8 @@ impl HelicopterModel {
         self.g_smooth = 1.0; self.load_acc = 0.0; self.load_n = 0.0;
         self.s.om = om0; self.s.a_lon = 0.0; self.s.a_lat = 0.0; self.s.vi = 0.0; self.s.vi_t = 0.0;
         self.col = 0.0; self.lever_mode = LeverMode::Direct; self.lever_held = 0.0; self.lever_prev = None; self.lever_written = None;
-        self.lever_before = None; self.lever_restore = 0; self.lever_writable = true; self.sync_lever = false;
+        self.lever_before = None; self.lever_restore = 0.0; self.lever_writable = true; self.sync_lever = false;
+        self.lever_last = None; self.lever_same = false; self.pilot.lever_delta = 0.0;
         self.wow = 1.0; self.hit_timer = 0.0; self.pull_up_timer = 0.0;
         self.step_count = 0;
         self.lever_pickup_prev = None; self.surf_cg = 0.0;
@@ -1278,7 +1283,7 @@ impl HelicopterModel {
         let assisted = if self.assist.as_ref().is_some_and(|a| a.on) { self.assist_input(clamp(dtz, 0.0, MAX_FRAME_DT), input, w) } else { None };
         let mut inp_o = assisted.unwrap_or_default();
         let use_o = assisted.is_some();
-        self.handle_lever(if use_o { &inp_o } else { &*input });
+        self.handle_lever(if use_o { &inp_o } else { &*input }, clamp(dtz, 0.0, MAX_FRAME_DT));
         self.update_nav(dt);
         let ap_was_on = self.afcs.ap.on;
         let inp = if use_o { inp_o } else { *input };
@@ -1309,30 +1314,34 @@ impl HelicopterModel {
     }
 
     /// Collective lever: direct, pickup (after a reset / AP disengage) or coupled (altitude hold back-drives the lever).
-    pub(crate) fn handle_lever(&mut self, inp: &HInput) {
+    pub(crate) fn handle_lever(&mut self, inp: &HInput, t: f64) {
         let raw = if is_finite(inp.throttle) { clamp(inp.throttle, 0.0, 1.0) } else { 0.0 };
         let mut delta = 0.0;
         if let Some(lw) = self.lever_written {
             delta = raw - lw;
             if m::abs(delta) > 1e-9 && matches!(self.lever_before, Some(lb) if m::abs(raw - lb) < 1e-9) {
-                self.lever_restore += 1;
-                if self.lever_restore >= 3 { self.lever_writable = false; }
-            } else if m::abs(delta) <= 1e-9 { self.lever_restore = 0; }
+                // (the same value written twice, without a substep or at a limit, and the lever's own ends give a held key
+                // the same lever again: there only a lever further off than a key moves it tells, after half a second)
+                if !self.lever_same && raw > 0.0 && raw < 1.0 { self.lever_restore += 1.0; }
+                else if m::abs(delta) > LEVER_RATE * m::max2(t, 1.0 / 30.0) { self.lever_restore += 6.0 * t; }
+                if self.lever_restore >= 3.0 { self.lever_writable = false; }
+            } else if m::abs(delta) <= 1e-9 { self.lever_restore = 0.0; }
         } else if let Some(lp) = self.lever_prev { delta = raw - lp; }
         self.lever_prev = Some(raw);
+        self.lever_last = self.lever_written;
         self.lever_written = None;
         self.lever = raw;
-        self.pilot.lever_delta = 0.0;
         if self.afcs.ap.on {
             if m::abs(delta) > 0.12 {
                 self.afcs.disengage(); self.sync_autopilot(); self.lever_mode = LeverMode::Direct;
                 self.emit(Ev::Autopilot, 0, &[0.0, -1.0]);
-            } else { self.pilot.lever_delta = delta; }
+            } else { self.pilot.lever_delta += delta; }   // (the next substep takes it: a frame may have none)
         } else if self.lever_mode == LeverMode::Pickup {
             let prev = self.lever_pickup_prev.unwrap_or(raw);
             let crossed = (prev - self.lever_held) * (raw - self.lever_held) <= 0.0;
             if crossed || m::abs(raw - self.lever_held) < 0.015 { self.lever_mode = LeverMode::Direct; }
         }
+        if !self.afcs.ap.on { self.pilot.lever_delta = 0.0; }
         self.lever_pickup_prev = Some(raw);
     }
 
@@ -1341,6 +1350,7 @@ impl HelicopterModel {
         if !(coupled || self.sync_lever) || !self.lever_writable { self.sync_lever = false; return; }
         let v = if self.sync_lever && !coupled { self.lever_held } else { self.col };
         self.lever_before = Some(self.lever);
+        self.lever_same = matches!(self.lever_last, Some(l) if m::abs(v - l) < 1e-9);
         inp.throttle = v;
         // `inp.throttle === v` holds for a plain input object (v is never NaN)
         self.lever_written = Some(v);

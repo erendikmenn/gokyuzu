@@ -588,7 +588,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const root = el('div', touch ? 'gkm gkm-touch' : 'gkm', container);
     root.setAttribute('lang', 'tr');
     root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-label', 'Gökyüzü ana menü');
+    root.setAttribute('aria-label', 'İrtifa ana menü');
     const sky = el('div', 'gkm-sky', root);
     el('div', 'gkm-stars', root);
     const scene = el('div', 'gkm-scene', root);
@@ -604,7 +604,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---- top bar: brand · Kontroller · Ayarlar · Künye
     const topBar = el('header', 'gkm-top', ui);
     const brand = el('div', 'gkm-brand', topBar);
-    el('h1', null, brand, 'Gökyüzü');
+    el('h1', null, brand, 'İrtifa');
     const sub = el('div', 'gkm-sub', brand, mapInfo ? mapInfo.title : 'San Francisco Körfezi');
     const topR = el('div', 'gkm-top-r', topBar);
     const duelBtn = el('button', 'gkm-duel', topR);
