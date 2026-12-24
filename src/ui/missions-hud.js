@@ -311,7 +311,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const c = openCard(again ? 'again' : '');
       kicker(c, m);
       el('h2', null, c, m.title);
-      el('p', 'gkq-brief', c, m.brief);
+      el('p', 'gkq-brief', c, m.touchBrief && device() === 'touch' ? m.touchBrief : m.brief);
       const g = el('div', 'gkq-goal', c);
       el('span', null, g, 'Hedef');
       g.append(m.goal);
@@ -321,7 +321,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
-      for (const [k, label] of essentialKeys(category, device())) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
+      for (const [k, label] of essentialKeys(category, device(), { rudder: !!m.score?.xw })) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
       if (best && best.done && !m.tribute) {
         const b = el('div', 'gkq-best', c, `En iyin: ${fmtInt(best.best)} puan · `);
         b.append(starRow(best.stars || 0));

@@ -152,6 +152,16 @@ await part('rize', async () => {
   check('Rize-Artvin: the nose stands into the wind on every final (the wind blows in the flight model)', flown.every(([, side, kt, , r]) => r.seen * side > kt * 0.3), flown.map(([rw, side, kt, , r]) => `${side > 0 ? '+' : '−'}${kt}: ${r.seen.toFixed(0)}°`).join(' '));
   check('Rize-Artvin: a good hand gets 3★ every time', flown.filter((x) => x[3] === 'good').every((x) => x[4].result.ok && x[4].result.stars === 3), flown.filter((x) => x[3] === 'good').map(text).join(' | '));
   check('Rize-Artvin: a late hand lands in most of them, for 3★ only by luck', flown.filter((x) => x[3] === 'late' && x[4].result.ok).length >= 8 && flown.filter((x) => x[3] === 'late' && x[4].result.stars === 3).length <= 2, flown.filter((x) => x[3] === 'late').map(text).join(' | '));
+  // on a phone: no rudder in the air, on the ground nobody steers for the first two seconds. The nose turns to the runway by itself, as the card there says, and all points can be had
+  const phone = [];
+  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 23]) {
+    const land = landPilot(end(`LTFO ${rw}`), { feet: false }), crs = end(`LTFO ${rw}`).course * 180 / Math.PI, off = (f) => Math.abs(((f.heading - crs + 540) % 360) - 180); let t0 = null, crab = 0, after = null;
+    const r = await flyMission('tr-rize-ruzgar', { world, touch: true, params: { ...missionById('tr-rize-ruzgar').params, rw, side, kt }, secs: 400, pilot(f, inp, rt, t) { land(f, inp, rt, t); if (t0 == null && f.onGround) { t0 = t; crab = off(f); } if (t0 != null && t - t0 < 2) inp.yaw = 0; if (after == null && t0 != null && t - t0 >= 2) after = off(f); } });
+    phone.push({ rw, side, kt, r, crab, after });
+  }
+  check('Rize-Artvin on a phone: the wheels turn the nose to the runway', phone.every((p) => p.r.result.ok && p.crab > 3 && p.crab - p.after > 1), phone.map((p) => `${p.crab.toFixed(1)}° → ${p.after?.toFixed(1)}°`).join(' | '));
+  check('Rize-Artvin on a phone: 3★ without the rudder, no row for it', phone.every((p) => p.r.result.stars === 3 && !p.r.rows?.some((x) => /Yengeç/.test(x[0]))), phone.map((p) => `${p.r.result.stars}★ ${p.r.result.score}`).join(' | '));
+  { const sum = (o) => Object.values(o).reduce((a, v) => a + v, 0), m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: the same highest score on a phone', sum(m.score.xw) === sum(m.score.xwTouch) && /kendisi/.test(m.touchBrief) && m.touchBrief.length <= 230 && !/\{/.test(m.touchBrief), `${m.touchBrief.length} characters`); }
   const m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: time enough', flown.every((x) => !x[4].result.ok || x[4].result.time * 1.4 < m.limit), `${Math.max(...flown.map((x) => x[4].result.time))} s of ${m.limit}`);
 });
 

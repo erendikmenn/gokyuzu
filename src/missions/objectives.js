@@ -22,7 +22,7 @@
 //   land     { runways?, airports?, any?, heli?, minStars, target, profile?, exclude? }   exclude: runway ends that fail
 //            (departures-only runways). With score.xw = { cl, tdz, vs, crab } (crosswind missions) the landing is
 //            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
-//            touchdown (each part 0..1 of the landing card × its weight)
+//            touchdown (each part 0..1 of the landing card × its weight); score.xwTouch: the weights on touch, without crab
 //   ditch    {}
 //   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), rTol? (mean radius error worth no points; default half the band), near? (what to do when too far, default 'kuleye yaklaş'), early? (say so when near enough but too low / too high for the circle to begin), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
@@ -449,13 +449,14 @@ class Land extends Objective {
     this.landing = card;
     if (sc.xw && card.parts && card.cl != null) {   // crosswind: the three things the mission is about, plus the decrab
       const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
-      const w = sc.xw, p = card.parts;
+      const hands = sc.xwTouch && this.env.touch?.(), w = hands ? sc.xwTouch : sc.xw, p = card.parts;   // (no rudder in the air on touch: nobody can take the crab out there, the points lie elsewhere)
       const rows = [
         ['Merkez çizgi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
         ['Temas bölgesi', `eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
         ['Dikey hız', `${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
         ['Yengeç açısı', `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
       ];
+      if (hands) rows.pop();
       let sum = rows.reduce((a, r) => a + r[2], 0);
       // a bounce costs 150 (the rows above only see the first touchdown)
       if (card.bounces) { const pen = Math.min(sum, 150 * card.bounces); rows.push(['Zıplama', String(card.bounces), -pen]); sum -= pen; }

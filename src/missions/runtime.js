@@ -51,7 +51,7 @@ export function createMissionRuntime(plan, ctx) {
   // missions around the Golden Gate / the Bay need the targets in sight: the drifting fog bank can swallow the bridge
   if (world.environment && world.environment.setFogBank) world.environment.setFogBank(mission.def.fogBank !== false);
   const env = {
-    ends, bridges: BRIDGES, score: mission.score || {}, cat,
+    ends, bridges: BRIDGES, score: mission.score || {}, cat, touch: () => !!ctx.touch && !ctx.input?.gamepadConnected,
     spanAt: world.getObstacleSpan ? (x, z, out) => world.getObstacleSpan(x, z, out || spanScratch) : null,
   };
   const extraTypes = objectiveTypes(plan.systems);

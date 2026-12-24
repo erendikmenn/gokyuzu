@@ -158,6 +158,7 @@ export const MISSIONS = [
   {
     id: 'tr-rize-ruzgar', title: 'Rize-Artvin\'e yan rüzgârda iniş', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Yengeç yaklaşma ve yan rüzgârda iniş',
     brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş. Pistin üstünde burnu piste çevir, rüzgâra bakan kanadı hafifçe eğ ve in.',
+    touchBrief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş ve yumuşak in. Teker değince uçak burnunu piste kendisi çevirir: sen çizgide kal.',
     goal: '{rw} pistine merkez hattında in.',
     params: { rw: '24', side: 1, kt: 18, gust: 6, dist: 9000 },
     build: (p) => {
@@ -168,7 +169,7 @@ export const MISSIONS = [
         text: { taraf: (p.rw === '24') === (p.side > 0) ? 'Karadeniz\'den' : 'dağlardan' },
         objectives: [{ type: 'land', runways: [rw], minStars: 1, target: rw, profile: 'crosswind', label: `${p.rw} pistine in` }],
         limit: 360, manual: true,
-        score: { base: 1000, xw: { cl: 400, tdz: 300, vs: 300, crab: 200 } },
+        score: { base: 1000, xw: { cl: 400, tdz: 300, vs: 300, crab: 200 }, xwTouch: { cl: 500, tdz: 300, vs: 400 } },
         stars: [1000, 1800, 1950],
       };
     },
