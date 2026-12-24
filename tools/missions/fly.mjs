@@ -4,7 +4,7 @@
 //   node tools/serve.mjs 5206 --loopback &
 //   node tools/missions/fly.mjs --base http://localhost:5206/ --out <dir> [id …]      every mission of the map, good and clumsy
 //     --map tr|ist|sf  --skill good|clumsy|idle (idle: "Başla" and then hands off)  --hands pad|keys|touch  --seed 1  --day 20270318  --quality low|medium|high|ultra  --rate 2 (1 = the real clock)
-//     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock; else 900, or a minute more than the mission's own)  --no-cost  --headed
+//     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock; else 900, or a minute more than the mission's own; idle: that, or 420)  --no-cost  --headed
 //     --view cockpit                               into the cockpit after "Başla", with the player's key or button
 //     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
 // Per run <dir>/<id>-<skill>.json and pictures (brief, start, middle, each objective, end, card); <dir>/tablo.md over all of them.
@@ -109,7 +109,7 @@ export async function flyMission(id, o) {
     if (o.view === 'cockpit') R.view = await cockpit(L, !!DEVICES[o.device]);
     await sleep(600); R.shots.push(await L.shot(`${name}-1-start`));
     let cur = 0, mid = false, costs = 0, n = s.n || 1; const field = new Set();
-    const limit = +o.limit || Math.max(900, (s.limit || 0) + 60);
+    const limit = +o.limit || (skill === 'idle' ? (s.limit ? s.limit + 60 : 420) : Math.max(900, (s.limit || 0) + 60));      // (hands off in a mission without a limit: it may stand on the runway for ever)
     s = await untilCard(L, { limit, real: Math.max(1500, limit), each: async (s) => {
       if (s.phase !== 'run') return;
       if (s.cur !== cur) { cur = s.cur; R.shots.push(await L.shot(`${name}-2-obj${cur}`)); if (!o['no-cost']) R.cost.push(await page.evaluate(() => window.__fly.cost())); }
