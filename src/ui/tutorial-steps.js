@@ -349,7 +349,7 @@ const assistLandStep = {
     : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch || k.pad ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
   explicit: null,
   metered: (p) => p < 2,
-  meter(c, m) { const a = appOf(c); m.label = 'İnişe'; m.value = a ? `${approachEta(a, c.gsKt / 1.943844)} · ${km(a.dist)}` : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
+  meter(c, m) { const a = appOf(c); m.label = 'İnişe'; m.value = a ? `${approachEta(a, c.gsKt / 1.943844, a.rw ? c.f.position.y - a.rw.elevation : c.f.agl, c.cat === 'fighter')} · ${km(a.dist)}` : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
   done: (c) => c.ev.touchdown || (c.f.onGround && c.f.agl < 1 && c.stepT > 2),
 };
 function assistFinal(heli) {
