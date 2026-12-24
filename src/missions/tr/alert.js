@@ -41,7 +41,7 @@ export const MISSIONS = [
           { type: 'air-point', ...t, y: 10000 * FT, r: 2500, h: 200, good: 62, bad: 82, name: 'Temasın yerine varış', call: true, empty: true, label: 'Temasın yerine tırman' },
           { type: 'air-join', id: 'kol', t: 5, end: true, label: 'Önce kolu bekle: düz uç' },
         ],
-        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2020],
+        limit: 300, score: { base: 1000, scramble: 300, point: 500, join: 300 }, stars: [1000, 1650, 2010],
       };
     },
     daily: (r) => ({ rw: r() < 0.6 ? '36' : '18', brg: Math.round(-40 + r() * 80) }),
@@ -80,7 +80,7 @@ export const MISSIONS = [
           { type: 'air-lead', id: 'yolcu', ...gate, y: e.elevation + 380, r: 1500, label: 'Öne geç, Çorlu\'ya götür' },
           { type: 'air-overfly', id: 'yolcu', end: 'LTBU 04', label: 'Alçaktan pistin üstünden geç' },
         ],
-        limit: 480, score: { base: 1000, par: 330 + Math.round((p.dist - 33000) / 125 + p.off - 24), perSec: 2 }, stars: [1000, 1900, 2375],
+        limit: 480, score: { base: 1000, par: 330 + Math.round((p.dist - 33000) / 125 + p.off - 24), perSec: 2 }, stars: [1000, 1900, 2350],
       };
     },
     daily: (r) => ({ off: Math.round(10 + r() * 30), gap: 2600 + Math.round(r() * 1000), side: Math.round(-1500 + r() * 3000), dist: 33000 + Math.round(r() * 2500) }),
@@ -103,7 +103,7 @@ export const MISSIONS = [
           identify('karanlik', TWIN),
           rock('karanlik'), stay('karanlik'), leave('karanlik'), HOME,
         ],
-        limit: 720, score: { base: 1000, clock: { par: 370, perSec: 3 } }, stars: [1000, 2300, 2720],
+        limit: 720, score: { base: 1000, clock: { par: 370, perSec: 3 } }, stars: [1000, 2300, 2700],
       };
     },
     daily: (r) => ({ brg: Math.round(-20 + r() * 45), gap: 13500 + Math.round(r() * 3500), kt: 235 + Math.round(r() * 25), from: 40 + Math.round(r() * 80), wind: 10 + Math.round(r() * 9), gust: 22 + Math.round(r() * 8) }),
