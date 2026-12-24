@@ -8,7 +8,8 @@
 // Parts without any texture (tyres, struts, frames, the crew: up to 25 materials, most with one part) share a material made here, "paint": colour,
 // roughness and metalness come with the vertices instead of as numbers of the material, so they are one draw per face side and no change of
 // material. A lamp that lights up, or a colour the rig changes, takes its part out of the batch while it differs.
-// ?acbatch=0: a draw per part, as before.
+// Behind the loading screen three links a program for every mesh, drawn or not: compileSeen() (shadow-programs.js) leaves out the parts that only
+// the batch draws. ?acbatch=0: a draw per part, as before. ?acbatch=all: the parts' own programs are linked too.
 import * as THREE from 'three';
 import { proxiesSupported, shadowOnly } from './shadow-proxy.js';
 
@@ -26,7 +27,9 @@ export function rigBatchSupported(renderer, search = typeof location === 'undefi
 const plainMaterial = (m) => !Array.isArray(m) && !m.transparent && !(m.transmission > 0) && m.blending === THREE.NormalBlending && m.onBeforeCompile === plainPatch
   && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial) && !m.isShaderMaterial;
 const plainMesh = (o) => !Array.isArray(o.material) && o.frustumCulled && !o.isSkinnedMesh && !o.isInstancedMesh && !o.isBatchedMesh && o.onBeforeRender === plainHook && o.onAfterRender === plainAfter
-  && o.geometry.drawRange.count === Infinity && !Object.keys(o.geometry.morphAttributes).length && !o.geometry.isInstancedBufferGeometry;
+  && o.geometry.drawRange.count === Infinity && !Object.keys(o.geometry.morphAttributes).length && !o.geometry.isInstancedBufferGeometry && !rewritten(o.geometry.attributes.position);
+/** Does the rig write these vertices anew as it flies? (airshow-rig.js petals) */
+const rewritten = (p) => (p?.isInterleavedBufferAttribute ? p.data : p)?.usage === THREE.DynamicDrawUsage;
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 const lit = (m) => m.emissiveIntensity > 0 && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
 /** Is a material nothing but colour, roughness and metalness? */
@@ -80,7 +83,7 @@ function unmirrored(g) {
   return out.setIndex(ix);
 }
 
-/** Goes up when a rig writes the part's vertices anew (nozzle flaps that open: airshow-rig.js petals). */
+/** Goes up when a rig writes the part's vertices anew. */
 const versionOf = (o) => { const p = o.geometry.attributes.position; return p.isInterleavedBufferAttribute ? p.data.version : p.version; };
 /** Is this mesh shown all the way up to root? null: it is not under root any more. */
 function shownUnder(root, o) {
@@ -95,6 +98,7 @@ function shownUnder(root, o) {
  */
 export function batchRigParts(root, renderer, search) {
   if (!rigBatchSupported(renderer, search)) return [];
+  const linkAll = new URLSearchParams(search ?? (typeof location === 'undefined' ? '' : location.search)).get('acbatch') === 'all';
   const shadowPass = shadowOnly(new THREE.Object3D(), renderer, THREE.FrontSide).intersectsFrustum;   // (true while the shadow map is drawn)
   root.updateMatrixWorld(true);
   _inv.copy(root.matrixWorld).invert();
@@ -148,6 +152,9 @@ export function batchRigParts(root, renderer, search) {
     const at = parts.map((o, k) => { const i = batch.addInstance(own[k].id); batch.setMatrixAt(i, place(k)); return i; });
     batch.off = false;
     const test = parts.map((o) => o.intersectsFrustum), geo = parts.map((o) => o.geometry), made = parts.map(versionOf), shown = parts.map(() => false);
+    // The parts that will not leave the batch: not those without a picture that have a colour to glow with (a lamp that is lit draws itself).
+    const lamp = mats.map((m) => !mat && m.emissive.getHex() !== 0);
+    batch.settled = () => (linkAll || batch.off || !batch._matricesTexture ? [] : parts.filter((o, k) => !lamp[k] && o.material === mats[k] && o.geometry === geo[k] && versionOf(o) === made[k]));
     let seen = -1;
     // once per render: which parts are shown, and where they are (null: drawn by itself, it has another shape, material or place in the scene now, or
     // takes no shadows where the others do; deck-mask.js moves the draw order of all by thousands and a fraction for the time of a render)

@@ -30,28 +30,33 @@ const shown = (root, fn) => { if (!root.visible) return; if ((root.isMesh || roo
 
 const path = (o) => { const a = []; for (let p = o; p && a.length < 4; p = p.parent) if (p.name) a.unshift(p.name); return `${a.join('/')}${o.name ? '' : `/${o.type}`}${o.isInstancedMesh ? ` x${o.count}` : ''}${o.userData.lodDist ? ` lod ${o.userData.lodDist}` : ''}`; };
 const { createAirports } = await import('../src/world-sf/airports.js');
-async function approach(site, night) {
+async function approach(site, night, from) {
   const [icao, map = 'tr'] = site.split('/').reverse(); dir = new URL(`../assets/${map}/airports/`, import.meta.url);
-  const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), waiting = [];
+  const meta = JSON.parse(fs.readFileSync(new URL(`${icao.toLowerCase()}.json`, dir))), [ox, oz] = meta.origin, linked = new Set(), held = [], asked = new Set(); let free = false, most = 0;
   const camera = new THREE.PerspectiveCamera(60, 1.6, 1, 80000), place = (d) => { camera.position.set(ox - d, 600, oz); camera.lookAt(ox, 0, oz); camera.updateMatrixWorld(true); };
   place(60000);
   const layer = await createAirports({ scene: new THREE.Scene(), terrain: { getHeight: () => 3, isWater: () => false, ready: Promise.resolve() }, quality: { id: 'medium', deviceClass: 'desktop', airportLodScale: 1, shadows: true, gpuBudgetMB: 1700 },
     runways: { airports: [{ icao, center: { x: ox, z: oz }, runways: [] }] }, assets: `assets/${map}/`, packs: {}, focus: { x: ox - 60000, z: oz }, playable: true, camera, nightK: night ? 1 : 0,
     map: { id: map, assets: `assets/${map}/`, airportStreamRadius: 45000, airports: [icao.toLowerCase()] },
     renderer: { isWebGLRenderer: true, properties: { get: () => ({}) }, extensions: { has: () => true }, capabilities: { getMaxAnisotropy: () => 8 }, initTexture() {}, getDrawingBufferSize: (v) => v.set(1920, 1080), getContext: () => ({ getExtension: () => null, isContextLost: () => false }) },
-    precompile: async (o) => { await new Promise((r) => setImmediate(r)); each(o, (x, m) => linked.add(kind(x, m))); return o; }, loader });
+    precompile: async (o) => { let all = 0, first = 0; each(o, (x, m) => { const k = kind(x, m); all++; if (!asked.has(k)) { asked.add(k); first++; } }); most = Math.max(most, first); if (!free) await new Promise((r) => held.push(r)); else await new Promise((r) => setImmediate(r)); each(o, (x, m) => linked.add(kind(x, m))); return o; }, loader });
   await layer.ready;
+  place(from);
+  for (let k = 0; k < 400 && !held.length; k++) { layer.update(0.6, camera); await seconds(0.05); }
+  assert.ok(held.length, `${icao}: the field was not prepared`);
   const late = new Map(); let seen = 0;
-  place(43000);
-  for (let k = 0; k < 4000 && !layer.airports.length; k++) { layer.update(0.6, camera); await seconds(0.05); }
-  for (let d = 43000; d > -3000; d -= 150) {
-    place(Math.abs(d) < 1 ? 1 : d); layer.update(0.6, camera);
-    shown(layer.object, (o, m) => { seen++; const k = kind(o, m); if (!linked.has(k) && !late.has(k)) late.set(k, `${path(o)} [${m.name || m.type}] at ${d} m`); });   // (as in the game: drawn right after the step)
-    await seconds(0.05);
-  }
+  const look = (d) => shown(layer.object, (o, m) => { seen++; const k = kind(o, m); if (!linked.has(k) && !late.has(k)) late.set(k, `${path(o)} [${m.name || m.type}] at ${d} m`); });   // (as in the game: drawn right after the step)
+  await seconds(1); layer.update(0.6, camera); let there = 0; layer.object.traverse((o) => { if (o.name === `airport-${icao}`) there++; });
+  assert.equal(there, 0, `${icao}: the field is in the scene while its programs are still being linked`);
+  assert.ok(held.length > 4 && most < 9, `${icao}: its programs are not asked for all in one frame (${held.length} parts, ${most} at most)`);
+  free = true; for (const go of held) go();
+  for (let k = 0; k < 4000 && !layer.airports.length; k++) { layer.update(0.6, camera); look(from); await seconds(0.05); }
+  for (let d = from; d > -3000; d -= 150) { place(Math.abs(d) < 1 ? 1 : d); layer.update(0.6, camera); look(d); await seconds(0.05); }
   assert.ok(layer.airports.length === 1 && seen > 500, `${icao}: the field came (${seen} meshes drawn)`);
-  assert.deepEqual([...late.values()], [], `${icao}${night ? ' at night' : ''}: drawn before its program was linked`);
-  console.log(`PASS ${icao}${night ? ' at night' : ''}: nothing drawn before its program was linked (${linked.size} kinds)`);
+  const how = `${icao}${night ? ' at night' : ''}${from < 33000 ? ', in sight when it comes' : ''}`;
+  assert.deepEqual([...late.values()], [], `${how}: drawn before its program was linked`);
+  console.log(`PASS ${how}: nothing drawn before its program was linked (${linked.size} kinds, ${most} at once)`);
 }
-for (const icao of process.argv[2] ? process.argv.slice(2) : ['LTCE', 'LTFO', 'LTAC']) for (const night of [false, true]) await approach(icao, night);
+// (43 km: the way there in flight. 20 km: a start, or a jump, with the field already in the picture)
+for (const icao of process.argv[2] ? process.argv.slice(2) : ['LTCE', 'LTFO', 'LTAC']) for (const [night, from] of [[false, 43000], [true, 43000], [false, 20000]]) await approach(icao, night, from);
 process.exit(0);

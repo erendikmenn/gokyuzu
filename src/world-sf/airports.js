@@ -142,11 +142,17 @@ export async function createAirports(ctx) {
     if (!solid.again) colliders.addAirport(meta, ctx);
     try {
       apt.props = await buildProps(meta, ctx, solid);
-      // (a field that comes in flight: their programs before the first frame that draws them, 350 ms on an integrated card. The field the
-      // flight begins at, if any, had them linked behind the loading screen)
-      if (apt.props && streaming && ctx.precompile) await ctx.precompile(apt.props.object, true);
       if (apt.props) apt.root.add(apt.props.object);
     } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${meta.icao}`, e); }
+    // A field that comes in flight: the programs of all of it (pavement, paint, lights, fence, parked aircraft) before the first frame that
+    // draws any of it, 350 ms on an integrated card. The field the flight begins at, if any, had them linked behind the loading screen.
+    // Asked for a part a frame (all at once: 12 to 16 programs' texts in one go, 20 ms on a fast Mac), waited for together.
+    if (streaming && ctx.precompile) {
+      applyQuality(apt);
+      const parts = [];
+      for (const o of [...ground.children, ...apt.root.children.filter((c) => c !== ground)]) { parts.push(ctx.precompile(o, true)); await frame(); }
+      await Promise.all(parts);
+    }
     setupDrape(apt);
     applyQuality(apt);
     group.add(apt.root);

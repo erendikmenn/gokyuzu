@@ -134,5 +134,22 @@ for (const night of [false, true]) {
   assert.equal((await make(() => { packs(); net.files.set('trees1.glb', 'x'); }, { slowLine: null })).world.slowLine, false);
   assert.equal((await make(packs, { slowLine: false })).world.slowLine, false);
 }
+// ---- the loading screen links what airports are drawn with where the flight begins by one; far from all of them only in a browser that cannot link
+// beside the flight (they were linked for every start: some fifteen programs)
+{
+  const packs = () => { onlyRegion(); net.files.set('packs.json', { prewarm: 'packs/prewarm.glb' }); net.files.set('prewarm.glb', 'x'); };
+  const given = { ...loader, loadGLTF: async (p) => { await assetData(p); const g = new THREE.Group(); for (const prewarm of ['tree', 'building', 'agent']) { const m = building().children[0]; m.material = new THREE.MeshStandardMaterial({ name: prewarm }); m.userData.prewarm = prewarm; g.add(m); } return { scene: g }; } };
+  const links = (yes) => { const r = card(); r.extensions.has = (n) => yes && n === 'KHR_parallel_shader_compile'; return r; };
+  const standIns = async (x, yes) => {
+    const { scene } = await make(packs, { focus: { x, z: 0 }, loader: given, renderer: links(yes), quality: quality('medium', 15, { shadows: true }) });
+    const all = scene.getObjectByName('prewarm').children;
+    return { names: all.map((m) => m.material.name).filter((n) => /tree|building|agent/.test(n)).sort().join(' '), n: all.length };
+  };
+  const at = await standIns(0, true), far = await standIns(20000, true), alone = await standIns(20000, false), near = await standIns(14000, true);
+  assert.equal(at.names, 'agent building tree'); assert.ok(at.n >= 5, `the parked aircraft's own material and the fence too (${at.n})`);
+  assert.deepEqual(near, at, 'an approach, 14 km out');
+  assert.deepEqual(far, { names: 'tree', n: 1 }, '20 km from the only field: nothing of airports');
+  assert.deepEqual(alone, at, 'a browser without parallel linking: as before');
+}
 console.log('PASS the world is put together from what is there, says what is damaged and passes a lost connection on');
 process.exit(0);   // (the small world's clock never stops)

@@ -10,7 +10,7 @@ let failed = 0; const check = (name, ok, detail = '') => { if (!ok) failed++; co
 
 const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8'), src = read('page-rehearsal.js');
 // the classes are the ones the boxes are made and shown with
-for (const [box, shown, file, made] of [['gka-chip', 'show hint', 'assist-hud.js', "'gka-chip gka-glass'"], ['gka-call', 'on vis', 'assist-hud.js', "'gka-call gka-glass'"], ['gkh-toast', 'show', 'hud.js', "'gkh-toast'"], ['gkt-f1', 'on', 'tutorial.js', "'gkt-f1 gkt-glass'"]]) {
+for (const [box, shown, file, made] of [['gka-chip', 'show hint', 'assist-hud.js', "'gka-chip gka-glass'"], ['gka-call', 'on vis', 'assist-hud.js', "'gka-call gka-glass'"], ['gkh-toast', 'show', 'hud.js', "'gkh-toast'"], ['gkh-chip', 'show', 'hud.js', "'gkh-chip'"], ['gkt-f1', 'on', 'tutorial.js', "'gkt-f1 gkt-glass'"]]) {
   const css = read(file);
   check(`${box}: made and shown so in ${file}`, src.includes(`['.${box}', '${shown}'`) && css.includes(made) && shown.split(' ').every((c) => css.includes(`.${box}.${c}`) || css.includes(`.${box}.on.${c}`)));
 }
@@ -39,8 +39,23 @@ check('no box yet: nothing', rehearse(document.createElement('div'))() === undef
   const { chartTile } = await import('../src/ui/map-tiles.js'); chartTile({ width: 512, height: 512 });
   check('the chart\'s blend modes are painted too, as for a tile', inst.children.length === 1 && c.tagName.toLowerCase() === 'canvas' && c.classList.contains('gkr') && log.length === 4 && at.slice(-4).join() === log.join() && /saturation.*multiply.*destination-in/.test(at.join()), at.join());
   away(); check('and that goes away as well', inst.children.length === 0);
+  let given = 0; document.createElement = (n) => { const e = make(n); if (n === 'canvas') e.getContext = () => (given++ ? null : new Proxy({}, { get: () => () => {}, set: () => true })); return e; };
+  const poor = document.createElement('div'), toast = document.createElement('div'); toast.className = 'gkh-toast'; poor.append(toast);
+  rehearse(poor)(); check('a canvas that cannot be had: the boxes go away all the same', given === 2 && poor.children.length === 1, `${given} ${poor.children.length}`);
   document.createElement = make;
+}
+{ // the tanker's card: everything it shows between the call and the contact is there, and all of it goes away
+  const { panelSample, createPanel } = await import('../src/refuel/panel.js'), inst = document.createElement('div'), more = panelSample(), away = rehearse(inst, more);
+  const card = more[1], all = card.querySelectorAll('*');
+  check('the tanker\'s button and its card, on the instruments, not to press or read out', more.length === 2 && more.every((e) => e.parentNode === inst && e.classList.contains('gkr') && e.inert === true && e.getAttribute('aria-hidden') === 'true'));
+  check('nothing of the card is hidden, every line has words', !card.hidden && [...all].every((e) => !e.hidden) && ['.rf-title', '.rf-detail', '.rf-marker', 'small', 'b'].every((n) => card.querySelector(n).textContent.trim()), [...all].filter((e) => e.hidden).map((e) => e.className).join());
+  check('the marker in sight and at the rim', card.querySelectorAll('.rf-pin').length === 2 && card.querySelectorAll('.lost').length === 1);
+  let real; createPanel({ mountLayer: (e) => { real = e; } }, {}, { call: 'F2', pilot: 'F3', film: 'F4' });
+  const names = (r) => [...new Set([...r.querySelectorAll('*')].map((e) => `${e.tagName} ${e.className || ''}`.trim()))].filter((n) => !/lost|want|good|bad|SMALL|\bB$/i.test(n)).sort().join();
+  check('of the same parts as the real one', names(card) === names(real), names(card));
+  away(); check('and it goes away', inst.children.length === 0 && real.parentNode !== inst);
 }
 const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 check('the small map\'s picture is asked for while the world loads, not by its first drawing', main.indexOf('loadBayMap()') > main.indexOf('await createSFWorld(') && main.indexOf('loadBayMap()') < main.indexOf('await prewarm()'));
+check('the tanker\'s card is among them, and its file comes with the page', /rehearsed = rehearse\(hudRoot, RECEIVERS\.has\([^;]*\? panelSample\(\) : \[\]\);/.test(main) && /^import \{ panelSample \} from '\.\.\/refuel\/panel\.js';/m.test(main) && !/import\('\.\.\/refuel\/panel\.js'\)/.test(main));
 process.exit(failed ? 1 : 0);
