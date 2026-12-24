@@ -66,6 +66,7 @@ function coat(m, key, uniforms, head = '', text = '') {
     sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', fill(uniforms.uNightPaint.value.y > 0) + text);
   };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
+  m.userData.batchable = true;   // (all in the picture's space, no modelMatrix: the rig's moving parts stay one draw, src/core/rig-draw-batch.js)
 }
 /** The air alone: one program for all, a second one for a paint that loses its colour. */
 const airKey = (look) => (look.grey ? 'night-air-grey' : 'night-air');
