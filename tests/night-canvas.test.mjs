@@ -17,4 +17,8 @@ const t = await loadNightGround('', { capabilities: { getMaxAnisotropy: () => 8 
 assert.ok(t && shared.uNightTex.value === t, 'the lights are there');
 assert.equal(t.image.data[0], 90);
 assert.ok(made.length === 1 && made[0].width === 0 && made[0].height === 0, 'the canvas gives its memory back');
+// San Francisco's finer map is given 1.4 times the light (the channels are square roots), unless its sidecar says another gain
+const light = async (base, more) => (await loadNightGround(base, { capabilities: { getMaxAnisotropy: () => 8 }, initTexture() {} }, shared, 'desktop', {
+  assetData: async (url, kind) => (kind === 'json' ? { ...meta, ...more } : new Blob([png])), createImageBitmap: async () => ({ width: size, height: size, close() {} }) })).image.data[0];
+assert.deepEqual([await light('/assets/sf/terrain/'), await light('/assets/ist/terrain/'), await light('/assets/sf/terrain/', { gain: 4 })], [Math.round(90 * Math.sqrt(1.4)), 90, 180]);
 console.log('PASS night lights without OffscreenCanvas');

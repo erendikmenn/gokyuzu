@@ -102,7 +102,9 @@ const hunter = (p, b, dt) => {
     g.key('Enter'); const noShield = g.duel.match.rest === 0; off(); g.key('Space', 'keyup'); g.fly(0.5);
     check(`${name}: the round waits, the light goes out, the keys do nothing, then it goes on`, still && noShield && Math.abs(g.duel.match.elapsed - t - 0.5) < 0.05 && !g.el('.gd').hidden);
   }
-  g.key('Enter'); g.key('Enter', 'keydown', { repeat: true });
+  const light = g.key('Space', 'keydown', { ctrlKey: true }); g.fly(0.1); const lit = g.duel.status().held; g.key('Space', 'keyup', { ctrlKey: true });
+  g.key('Enter', 'keydown', { ctrlKey: true }); g.key('Enter', 'keydown', { repeat: true });
+  check('Ctrl held (a Mac\'s throttle back): the light shines and the key does not reach the aircraft', lit && light.defaultPrevented && light._s && !g.duel.status().held);
   check('Enter: the shield, once', g.duel.match.shield > 0 && g.duel.match.rest > 23);
   g.duel.resetFlight();
   check('R in the round: the first card again, nothing counted', g.duel.phase === 'brief' && g.duel.match.elapsed === 0 && JSON.parse(page.store.get('gokyuzu.duel.v1.hard').replace('{broken', '{}')).played === undefined);

@@ -34,8 +34,9 @@ function throttleStep(fighter) {
       ? `${k.hold('thrUp')}, gaz göstergesi MIL (%90) olana kadar.${k.kb ? ' Ya da {9} tuşuna bir kez bas.' : ''}`
       : `${k.hold('thrUp')}, gaz göstergesi %90’a çıkana kadar.${k.kb ? ' Kısayol: {9} tuşu gazı tek seferde %90 yapar.' : ''}`),
     meter(c, m) { m.label = 'Gaz'; m.value = pct(c.lever); m.frac = clamp01(c.lever / c.detent); },
-    // also done when the player rolls off with a little less power (8 → 80 %) or is already flying
-    done: (c) => c.lever >= c.detent - 0.02 || c.kt > 60 || c.airborne,
+    // also done when the player rolls off with a little less power (8 → 80 %) or is already flying. A fighter's key or trigger has to reach the
+    // detent itself: let go at 88 %, the next press only comes to MIL, and the next card's "press again: afterburner" did nothing
+    done: (c) => c.lever >= c.detent - (fighter && !c.k.touch ? 0.001 : 0.02) || c.kt > 60 || c.airborne,
   };
 }
 
@@ -143,10 +144,10 @@ function airborneSteps(cat) {
       phase: (c) => (c.base.banked ? 1 : 0),
       title: (k, c, p) => (p ? 'Şimdi kanatları düzelt' : 'Yatır ve dön'),
       text: (k, c, p) => (p
-        ? `${k.touch ? 'Çubuğu ters yöne kısa it' : 'Ters yöne kısa bas'}: yatış 0° olsun. ${heli ? 'Helikopter' : 'Uçak'} düz uçar.`
+        ? `${k.touch || k.pad ? 'Çubuğu ters yöne kısa it' : 'Ters yöne kısa bas'}: yatış 0° olsun. ${heli ? 'Helikopter' : 'Uçak'} düz uçar.`
         : `${k.chip('rollLeft')} / ${k.chip('rollRight')} yana yatırır, ${heli ? 'helikopter' : 'uçak'} o yöne döner. Yatış 20° olsun.`),
       explicit: (k, c, p) => (p
-        ? `Sağa yatıksan ${k.chip('rollLeft')}, sola yatıksan ${k.chip('rollRight')} ${k.touch ? 'yönüne kısa it' : k.pad ? 'yönüne kısa it' : 'tuşuna kısa bas'}; yatış 0° olana kadar.`
+        ? `Sağa yatıksan ${k.chip('rollLeft')}, sola yatıksan ${k.chip('rollRight')} ${k.touch || k.pad ? 'yönüne kısa it' : 'tuşuna kısa bas'}; yatış 0° olana kadar.`
         : `${k.hold('rollRight')}, yatış 20° olana kadar; sonra ${k.chip('rollLeft')} ile kanatları düzelt.`),
       meter(c, m) {
         const r = Math.round(c.f.roll);
@@ -196,7 +197,7 @@ function landingSteps(cat) {
       explicit: (k) => (airliner
         ? `En kolayı: ${k.press('autopilot')}, bir kez. Otopilot pisti yakalar, süzülür ve kendisi iner.`
         : `Pist ekranın ortasında kalsın, burun ufkun biraz altında. Hız artarsa gazı azalt (${k.chip('thrDown')}).`),
-      done: (c) => (airliner && c.ap) || c.acc.stick >= 2,
+      done: (c) => (airliner && c.ap) || c.acc.stick >= 2 || landed(c),   // (the start is trimmed: it can come down with hardly a touch)
     },
     {
       id: 'touch',
@@ -300,13 +301,14 @@ const km = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` :
 const appOf = (c) => (c.f && c.f.assist && c.f.assist.on && c.f.assist.app) || null;
 const landed = (c) => c.ev.touchdown && c.f.onGround;   // (not a wheel that only touched again while lifting off)
 
+const pressOnce = (k) => (k.pad ? '{RT} tetiğini bir kez çek' : `${k.chip('thrUp')} tuşuna bir kez bas`);
 function assistThrottleStep(fighter) {
   return {
     ...throttleStep(fighter),
     title: () => 'Gazı aç',
     text: (k) => (k.touch
       ? 'Gaz sürgüsünü biraz yukarı it: destek gazı kalkış gücüne getirir, frenler kendiliğinden bırakılır.'
-      : `${k.chip('thrUp')} tuşuna bir kez bas: destek gazı kalkış gücüne getirir, frenler kendiliğinden bırakılır.`),
+      : `${pressOnce(k)}: destek gazı kalkış gücüne getirir, frenler kendiliğinden bırakılır.`),
     explicit: (k) => (k.touch ? 'Sağdaki gaz sürgüsünü parmağınla biraz yukarı kaydır.' : `${k.hold('thrUp')} yarım saniye.${k.kb ? ' Ya da {9} tuşuna bas.' : ''}`),
     done: (c) => c.lever >= c.detent - 0.05 || c.kt > 60 || c.airborne,
   };
@@ -344,7 +346,7 @@ const assistLandStep = {
     : p === 3 ? `Uçak tamamen sende: pisti kendin bulup inebilirsin. Yardım istersen ekrandaki {DESTEKLİ UÇUŞ} düğmesine ${k.touch ? 'dokun' : 'tıkla'}.`
     : p
     ? `Ok ve kapılar pisti gösteriyor. İstersen ${k.touch ? 'çubukla' : `${k.chip('roll')} ile`} yönlendir, istersen bırak: destek süzülür, pist başında burnu kaldırır.`
-    : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
+    : `Takım, flap ve hız otomatik. Oku izle ya da ${k.touch || k.pad ? 'çubuğu' : 'tuşları'} bırak; bu arada ${k.chip('camera')} ile kamerayı değiştirip etrafa bakabilirsin.`),
   explicit: null,
   metered: (p) => p < 2,
   meter(c, m) { const a = appOf(c); m.label = 'İnişe'; m.value = a ? `${approachEta(a, c.gsKt / 1.943844)} · ${km(a.dist)}` : '—'; m.frac = a ? clamp01(1 - a.dist / 15000) : 0; },
@@ -375,7 +377,7 @@ function assistedScenario(cat, air, finalStart) {
     const lift = {
       ...HELI_GROUND[0],
       title: () => 'Kolektifi artır',
-      text: (k) => (k.touch ? 'Kolektif sürgüsünü biraz yukarı it: destek helikopteri kaldırır ve alçakta askıda tutar.' : `${k.chip('thrUp')} tuşuna bir kez bas: destek helikopteri kaldırır ve alçakta askıda tutar.`),
+      text: (k) => (k.touch ? 'Kolektif sürgüsünü biraz yukarı it: destek helikopteri kaldırır ve alçakta askıda tutar.' : `${pressOnce(k)}: destek helikopteri kaldırır ve alçakta askıda tutar.`),
       explicit: (k) => `${k.hold('thrUp')} yarım saniye, sonra bırak.`,
       done: (c) => !c.f.onGround && c.f.agl > 2,
     };

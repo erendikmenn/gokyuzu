@@ -301,17 +301,17 @@ def trestle(lid, o, s0, s1, towers):
             width = lambda s: min(16.5, max(12.4, gap(s) - 2.4))
             deck(b, lod, line, a, e, width, CONC, 1.3, o, (-5.6, -1.9, 1.9, 5.6) if lod == 0 else (), (45, 90, 220)[lod])
             if lod < 2:
-                g = (20, 60)[lod]
-                for n in range(int((e - a) // g) + 1):
-                    s = a + 6 + n * g
+                for n in range(int((e - a) // 20) + 1):
+                    s = a + 6 + n * 20
                     if s > e - 30:
                         break
                     c, u, v = frame(line, s, o)
                     z, w = road(s) - 1.3, width(s) / 2
-                    block(m, c, u, v, 0.6, w - 0.7, z - 1.1, z, CONC, top=False)
-                    if lod:
-                        block(m, c, u, v, 0.4, w - 2, -3, z - 1.1, CONC, top=False)
+                    if lod:                                                  # every row stays in its place, two piles for its four
+                        for q in (0.67 * (w - 1.8), -0.67 * (w - 1.8)):
+                            block(m, (c[0] + v[0] * q, c[1] + v[1] * q), u, v, 0.42, 0.84, -3, z, CONC, top=False)
                         continue
+                    block(m, c, u, v, 0.6, w - 0.7, z - 1.1, z, CONC, top=False)
                     for k in range(4):
                         q = (w - 1.8) * (2 * k / 3 - 1)
                         block(m, (c[0] + v[0] * q, c[1] + v[1] * q), u, v, 0.42, 0.42, -3, z - 1.1, CONC, top=False)

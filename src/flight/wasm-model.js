@@ -622,7 +622,7 @@ export class WasmFixedWing extends WasmBase {
       case 'assist': {   // assist.js _emit: { type, ...extra } (events.rs AssistEv payloads)
         const t = ASSIST_EVENTS[c], name = (id) => (Number.isNaN(id) ? '' : this._ends[id] ? this._ends[id].name : '');
         switch (t) {
-          case 'noRunway': return { type: t, why: a0 === 0 ? 'ground' : 'none' };
+          case 'noRunway': return { type: t, why: ['ground', 'none', 'sea'][a0] };
           case 'approach': return a2 === 1 ? { type: t, off: true } : { type: t, runway: name(a0), via: ASSIST_VIAS[a1] };
           case 'gear': return { type: t, down: a0 === 1 };
           case 'flaps': return { type: t, label: this.spec.flapDetents[a0].label };

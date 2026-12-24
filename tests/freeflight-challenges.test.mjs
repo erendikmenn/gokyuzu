@@ -229,6 +229,57 @@ for (const [map, M] of Object.entries(MAPS)) for (const { id: ac } of AIRCRAFT) 
 }
 check('the leaderboard service refused no result of a challenge', !refused.length && posts.length > runs, refused.slice(0, 4).join(' | ') || `${posts.length} results of ${runs} flights`);
 
+// ---- a tour begun anywhere, a take-off after a hop ------------------------------------------------------------------------------------------------
+{
+  const no = []; let tours = 0;
+  for (const [map, ac, kt] of [['ist', 'a320neo', 200], ['ist', 'uh60', 60]]) {
+    const ids = (await open(map, ac)).c.entries.filter((e) => e.obj?.def.type === 'orbit').map((e) => e.id);
+    for (const id of ids) for (let from = 0; from < 360; from += 30) {
+      const g = await open(map, ac), o = g.c.tracker.byId[id].obj, d = o.def, r = o.rMid, y = o.yMid, step = 3 * DEG, dt = r * step / (kt * KT), at = (a) => [d.x + Math.sin(a) * r, y, d.z - Math.cos(a) * r];
+      let a = from * DEG, flown = 0; const [x, , z] = at(a), tx = Math.cos(a) * o.sgn, tz = Math.sin(a) * o.sgn, n = Math.round(4000 / (r * step));
+      g.to(x - tx * 4000, y, z - tz * 4000); g.to(x, y, z, n, 4000 / (kt * KT) / n);                       // (in along the tangent, then round)
+      while (flown < 720 && !g.c.session.length) { a += step * o.sgn; flown += 3; g.to(...at(a), 1, dt); }
+      tours++;
+      if (!g.c.session[0]?.ok || flown > 330) no.push(`${id} from ${from}°: ${g.c.session.length ? '' : 'not '}done after ${flown}°`);
+    }
+  }
+  check(`${tours} tours from every side: each done within one round`, !no.length && tours > 20, no.slice(0, 5).join(' · '));
+}
+{
+  const no = [];
+  for (const [map, id] of [['sf', 'climb'], ['ist', 'ist-tirmanis']]) for (const hop of [0, 1, 2.8, 3.4]) {
+    const g = await open(map, 'f16'), e = g.c.tracker.byId[id], p = g.f.position; if (!e) { no.push(`${map}: no climb`); continue; }
+    const roll = (v, s) => { for (let t = 0; t < s; t += 0.2) { g.f.velocity = { x: v, y: 0, z: 0 }; g.f.onGround = true; g.f.ias = v; p.x += v * 0.2; g.frame(0.2); } };
+    g.stand(); roll(60, 8); if (hop) { g.to(p.x + 60 * hop, 5, p.z, Math.round(hop / 0.2), 0.2); p.y = 3; } roll(30, 6); g.stand(); roll(0, 90);
+    await fly(g, id);
+    const r = g.c.session.find((q) => q.id === id), sec = r?.time ?? r?.sec;
+    if (!r?.ok || !(sec < 150)) no.push(`${id}, a hop of ${hop} s, a stop: ${r?.ok ? `${Math.round(sec)} s counted` : 'no result'}`);
+  }
+  check('a take-off broken off after a hop: the next one has its own time', !no.length, no.join(' · '));
+}
+
+{
+  const no = [];
+  for (const [map, id] of [['sf', 'alcatraz'], ['ist', 'ist-yenikapi-ped']]) for (const slides of [true, false]) {
+    const g = await open(map, 'uh60'), e = g.c.tracker.byId[id], d = e.padDef, p = g.f.position, rest = (s) => { for (let t = 0; t < s; t += 0.25) { g.f.onGround = true; g.f.velocity = { x: 0, y: 0, z: 0 }; g.frame(0.25); } };
+    await fly(g, id, 0, 1); g.to(d.x + d.r + 3, d.y + 1, d.z, 10, 1); touchdown(g, null, { fpm: 60, x: d.x + d.r + 3, z: d.z }); rest(8);
+    if (g.c.session.length || e.status !== 'run') no.push(`${id}: down beside the pad is not the end (${e.status})`);
+    if (slides) p.x = d.x + 2; rest(8); const r = g.c.session.find((q) => q.id === id);
+    if (!!r?.ok !== slides) no.push(`${id}, ${slides ? 'slid onto it' : 'stays there'}: ${JSON.stringify(r)?.slice(0, 120)}`);
+  }
+  check('touched down beside the pad: slid onto it that is the landing, else he goes on', !no.length, no.join(' · '));
+}
+{ // on a telephone a landing's words wait for its card to go: by then the pad may have been landed on, and nobody is told to take off again
+  const no = [];
+  for (const [map, id] of [['sf', 'alcatraz'], ['ist', 'ist-yenikapi-ped']]) for (const touch of [true, false]) for (const slides of [true, false]) {
+    const g = await open(map, 'uh60', { touch }), d = g.c.tracker.byId[id].padDef, p = g.f.position; await fly(g, id, 0, 1); g.to(d.x + d.r + 3, d.y + 1, d.z, 10, 1); pass(15000);
+    const from = g.said.length, order = []; touchdown(g, null, { fpm: 60, x: d.x + d.r + 3, z: d.z }); if (slides) p.x = d.x + 2;
+    for (let t = 0, n = from; t < 15; t += 0.25) { g.f.onGround = true; g.f.velocity = { x: 0, y: 0, z: 0 }; g.frame(0.25); pass(250); for (; n < g.said.length; n++) if (/Ped dışı/.test(g.said[n])) order.push(g.c.session.length ? 'late' : 'said'); }
+    if (order.join() !== (touch && slides ? '' : 'said') || !!g.c.session[0]?.ok !== slides) no.push(`${id}${touch ? ', touch' : ''}, ${slides ? 'slides' : 'stays'}: ${order.join() || 'nothing'} (${g.c.session.length} results)`);
+  }
+  check('beside the pad: "take off" is said, on a telephone not after the pad is done', !no.length, no.join(' · '));
+}
+
 // ---- runs that end without a result ---------------------------------------------------------------------------------------------------------------
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); };
@@ -244,6 +295,9 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     await settle(); say('a failed run is not sent', posts.length === n); say(`words (${g.bad})`, !g.bad); }
   { const { g } = await begin({ touch: true }); g.crash(); say('on a phone not over the crash card', !g.c.panel.isOpen); g.reset(); say('...but after the new start', g.c.panel.isOpen && /^Kaza/.test(g.text('.gkf-kick'))); }
   { const { g } = await begin(); g.crash(); g.c.panel.close(); g.reset(); g.to(0, 300, 0); g.crash(); say('a second crash without a new result opens nothing', !g.c.panel.isOpen); }
+  { const g = await open('sf', 'a320neo'), end = mainEnd(g), land = async (n) => { for (let i = 0; i < n; i++) { g.to(end.x, 5, end.z, 5, 1); touchdown(g, end, { fpm: 100 + (i * 37) % 200 }); g.frame(); } pass(20000); await settle(); g.c.panel.close(); };
+    await land(22); g.crash(); say('a crash after 22 landings: the results', g.c.panel.isOpen && g.c.session.length === 20); g.c.panel.close(); g.reset(); g.crash(); say('nothing new: closed', !g.c.panel.isOpen);
+    g.reset(); await land(2); g.crash(); say('two landings more and a crash: the results again', g.c.panel.isOpen); }
   check('a gate run that is left, broken off, reset or crashed', !no.length, no.join(' · '));
 }
 {
@@ -351,6 +405,9 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   say('nor Enter in a text field', !h.c.panel.isOpen && !typed.defaultPrevented);
   for (let t = 0; t < 121; t++) { h.f.onGround = false; h.f.agl = 500; h.frame(1); }
   pass(3100); say(`two minutes in the air: the day counts (${h.said})`, h.said.some((t) => /1/.test(t) && /gün/i.test(t)));
+  { const Real = Date, air = (n) => { h.said.length = 0; for (let t = 0; t < n; t++) { h.f.onGround = false; h.f.agl = 500; h.frame(1); } pass(3100); return h.said.filter((t) => /gün/i.test(t)); };
+    say('the same day counts once', !air(300).length); globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + 864e5); } static now() { return Real.now() + 864e5; } };
+    const next = air(121); say(`the page still open on the next day: that day counts too (${next})`, next.some((t) => /2/.test(t))); globalThis.Date = Real; }
   check('the panel: touch, Enter, following, hidden displays, the streak', !no.length, no.join(' · '));
 }
 

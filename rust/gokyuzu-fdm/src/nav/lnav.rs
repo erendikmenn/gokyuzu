@@ -194,14 +194,20 @@ impl Lnav {
                 // final leg: descend on a straight path toward the hover point, then hover there
                 let af = route.alt_for(route.leg_from());
                 let a0 = match af { Some(a) if is_finite(a) => a, _ => self.leg_start_alt };
+                let past = o.along > o.leg_length;   // flown past the point
                 if b.kind == WpKind::Hov && is_finite(a0) {
-                    let f = if o.leg_length > 1.0 { clamp((o.leg_length - o.along) / o.leg_length, 0.0, 1.0) } else { 0.0 };
+                    let f = if o.leg_length > 1.0 { clamp((if past { o.dist } else { o.leg_length - o.along }) / o.leg_length, 0.0, 1.0) } else { 0.0 };
                     let balt = b.alt.unwrap_or(0.0);
                     o.alt = balt + (a0 - balt) * f;
                 }
                 o.hover = o.dist < p.hover_range || (o.dist < 400.0 && gs < 12.0);
                 o.hx = b.x; o.hz = b.z; o.h_alt = route.alt_for(Some(&b)).unwrap_or(f64::NAN);   // NaN: hover at the present altitude
                 if o.hover { o.phase = NavPhase::Hover; }
+                else if past {
+                    // the leg's course leads away from the point: straight back to it, slow when near (at route speed the turn can circle it)
+                    o.track_cmd = course_to(s.x, s.z, b.x, b.z);
+                    if o.dist < 400.0 { o.speed = m::min2(o.speed, 10.0); }
+                }
             }
         } else if on_app && (b.kind == WpKind::Faf || b.kind == WpKind::Thr) {
             // final: the ILS logic of the selected runway may capture now (its deceleration has priority)

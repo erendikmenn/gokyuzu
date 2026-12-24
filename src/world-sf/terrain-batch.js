@@ -98,9 +98,19 @@ export function blendTile(n, { appeared, refined, step }) {
   n.bhalf = n.bflat || n.bfold === 1 || (sink && m.value === 0);
 }
 
-/** The usual time between two updates (s), from the last value and the time since the last update: about half a second of memory. Budgets follow
- *  this and not the last frame alone: after one long frame three times the tiles went up in the next, which made that one long too. */
-export const streamPace = (pace, dt) => pace + (Math.min(dt, 0.05) - pace) * Math.min(1, dt * 2);
+/** What a frame may load, in shares of a 60 Hz one (1 to 3): by the usual time between two updates, about half a second of memory, and not by the
+ *  last one alone (after one long frame three times the tiles went up in the next, which made that one long too). It is never more than the
+ *  longest of the last eighth to quarter of a second asks for: the slow frames of a pause or a briefing are forgotten when they are over. */
+export function streamShare() {
+  let usual = 1 / 60, now = usual, before = usual, t = 0;
+  return (dt) => {
+    if (!(dt > 0)) dt = 0;
+    const d = Math.min(dt, 0.05); now = Math.max(now, d);
+    usual = Math.min(usual + (d - usual) * Math.min(1, dt * 2), Math.max(now, before));
+    if ((t += dt) >= 0.125) { before = now; now = t = 0; }
+    return Math.min(3, Math.max(1, usual * 60));
+  };
+}
 
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {
@@ -123,13 +133,13 @@ export function terrainBatchSupported(renderer) {
  */
 export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
-  const ij = new Uint8Array(VERT_COUNT * 3);
+  const ij = new Float32Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
   for (let k = 0; k < PERIM; k++) {
     const p = perim[k], o = NV * NV + k;
     ij[o * 3] = p % NV; ij[o * 3 + 1] = Math.floor(p / NV); ij[o * 3 + 2] = 1;
   }
-  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not normalized: integer values in the shader)
+  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not bytes: Direct3D 11 compiles the shader anew for those at the first draw, city_material.js asHalves)
   // placeholder normals: three shades a Standard material without a normal attribute flat (FLAT_SHADED); the shader
   // takes the normal from the atlas (terrain-material.js NORMAL_B), so this attribute is never read
   const nAttr = new THREE.BufferAttribute(new Int8Array(VERT_COUNT * 3), 3, true);
@@ -475,7 +485,6 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     slotsFree: () => freeSlots.length,
     slots,
     materials: () => chunks.map((c) => c.mat),
-    anyArray: () => chunk0().tex,
     stats: () => ({ chunks: chunks.length, allocated: allocated(), retired: chunks.filter((c) => c.retired).length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.sets[0].mesh.count + c.sets[1].mesh.count, 0), half: chunks.reduce((a, c) => a + c.sets[1].mesh.count, 0) }),
     dispose() {
       const all = chunks.flatMap((c) => c.sets);

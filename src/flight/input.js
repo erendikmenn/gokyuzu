@@ -24,6 +24,7 @@
 // switches `bindings` (F1 help) to the touch controls. `kind` is the input device used last: 'kb' | 'pad' | 'touch'.
 // No DOM access beyond addEventListener on `target`: safe to construct in Node with target = null.
 import { IS_MAC } from '../core/platform.js';
+import { pitchInverted } from '../core/settings.js';
 import { CAMERA_ORDER, CAMERA_NAMES, CAMERA_KEY_MOD, cameraForDigit } from '../ui/camera-modes.js';   // direct camera keys
 
 // keyboard ramp rates (full deflection per second) per aircraft category: fighters ramp roll slower (their roll-rate
@@ -75,6 +76,9 @@ const GP_ACTION_LIST = Object.entries(GP_ACTIONS).map(([b, a]) => [Number(b), a]
 const DIGITS = {};
 for (let i = 0; i <= 9; i++) { DIGITS[`Digit${i}`] = i; DIGITS[`Numpad${i}`] = i; }
 
+// Windows / Linux: with Ctrl these are the browser's (reload, page zoom). Not the others: a player who takes Ctrl for the throttle holds it while
+// flying (src/ui/hints.js), and Ctrl + F / P / 1 … 9 / W / S / D would open the find bar, the printer, another tab, … over the flight.
+const BROWSER_KEYS = new Set(['KeyR', 'Digit0', 'Numpad0', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract']);
 const HANDLED = new Set([...Object.values(AXES).flat(), ...Object.keys(ACTION_KEYS), ...Object.keys(DIGITS)]);
 // Punctuation keys go by the character they type, not by their position (letters, digits, arrows and modifiers stay
 // layout independent, by e.code): on the Turkish Q layout "." is the Slash key (it opened the help instead of the next
@@ -115,7 +119,7 @@ export function createInput(target = globalThis.window) {
   const state = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flare: false, synced: 0 };   // synced: how often the game moved the lever (syncFromModel)
   const kb = { pitch: 0, roll: 0, yaw: 0, brake: 0 };
   const gpPrev = [];
-  let gamepadConnected = false, padActions = true;
+  let gamepadConnected = false, padActions = () => true;
   const padKnown = [];              // by index: what each pad was last seen doing (choosePad); wait: a stick axis that rests at an end (readGamepad)
   let padStd = true, padUsed = null;   // whether the pads with the standard layout fly, or the others / the one of them that does
   let padSeen = false, padPollT = 0;   // a pad has been seen (per-frame polling) / seconds to the next probe
@@ -163,6 +167,7 @@ export function createInput(target = globalThis.window) {
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
     const code = pressedAs.get(e.code) || logicalCode(e);
+    if (!IS_MAC && e.ctrlKey && !e.altKey && BROWSER_KEYS.has(code) && !down.has(code)) return;   // (Ctrl + Alt: AltGr; a key held before Ctrl stays the game's)
     const isHelpKey = e.key === '?';
     if (HANDLED.has(code) || isHelpKey) e.preventDefault();
     const fresh = !down.has(code);
@@ -287,17 +292,17 @@ export function createInput(target = globalThis.window) {
     const pressed = (i) => btn(i).pressed;
     const edge = (i) => pressed(i) && !gpPrev[i];
 
-    // throttle: triggers (analog) and right stick Y; the AB detent needs the trigger released and pulled again
+    // throttle: triggers (analog) and right stick Y; the AB detent needs them released and moved again
     const rt = btn(GP.RT).value || 0, lt = btn(GP.LT).value || 0;
     const thr = rt - lt - ax(3);
-    if (detent != null && Math.abs(state.throttle - detent) < 1e-6) {
-      if (gpTriggerIdle && rt > 0.2) abArmed = true;
-      if (gpTriggerIdle && lt > 0.2) milArmed = true;
-    }
-    gpTriggerIdle = rt < 0.1 && lt < 0.1 && Math.abs(ax(3)) < 0.1;
+    const at = detent != null && Math.abs(state.throttle - detent) < 1e-6;
+    if (at && gpTriggerIdle) { if (thr > 0.2) abArmed = true; else if (thr < -0.2) milArmed = true; }
+    // new again once let go below 0.1; used up when it has passed the detent, or when it is what brings the lever there. (A slow pull stands between
+    // 0.1 and 0.2 for some frames: that alone does not use it up.)
+    if (Math.max(rt, lt, Math.abs(ax(3))) < 0.1) gpTriggerIdle = true; else if (!at || Math.abs(thr) > 0.2) gpTriggerIdle = false;
     if (Math.abs(thr) > 0.05) moveLever(thr * (mode === 'helicopter' ? COLLECTIVE_RATE : THROTTLE_RATE) * 1.5 * dt);
 
-    for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { if (padActions) fire(action); lastKind = 'pad'; }
+    for (const [b, action] of GP_ACTION_LIST) if (edge(b)) { if (padActions()) fire(action); lastKind = 'pad'; }
     // A: the brake on the ground, the flare key in the air (fighters; a press that began in the air). (Read before
     // gpPrev takes this refresh's buttons.)
     if (edge(GP.A)) { padFlare = flareKey(); if (padFlare) flareTap = true; lastKind = 'pad'; }
@@ -373,16 +378,16 @@ export function createInput(target = globalThis.window) {
   /** F1 help rows for the on-screen controls (labels match the buttons of src/ui/touch.js). */
   function buildTouchBindings(add, heli, ftr) {
     if (heli) {
-      add('Sol çubuk', 'Cyclic: ileri / geri, sola / sağa (bırakınca ortalanır)');
+      add('Sol çubuk', `Cyclic: ileri / geri${turned ? ' (ters çevrili)' : ''}, sola / sağa (bırakınca ortalanır)`);
       add('Kolektif sürgüsü', 'Kolektif: yukarı it = yüksel, aşağı çek = alçal · bıraktığın yerde kalır');
       add('PEDAL', 'Kuyruk rotoru: şeridi sola / sağa kaydır, bırakınca ortalanır');
-      add('ASKIDA TUT', 'Olduğu yerde asılı kalır, aç / kapat · rota varsa rotayı uçar');
+      add('ASKIDA TUT', 'Olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
       add('İNİŞE GEÇ', 'Destekli iniş: helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
       add('FREN', 'Tekerlek freni (basılı tut)');
       add('ACİL', 'Arıza varken görünür: motor yangınında motoru kapatır ve söndürür');
     } else {
-      add('Sol çubuk', ftr ? 'Burun (g komutu) ve yatış · geri çek = burun yukarı' : 'Burun ve yatış · geri çek = burun yukarı');
+      add('Sol çubuk', `${ftr ? 'Burun (g komutu) ve yatış' : 'Burun ve yatış'} · ${turned ? 'ileri it' : 'geri çek'} = burun yukarı`);
       add('Sol çubuk ↔', 'Yerde burun tekerleğini de çevirir; havada dümeni uçak kendisi koordine eder');
       add('Gaz sürgüsü', 'Gaz: yukarı it / aşağı çek · bıraktığın yerde kalır');
       if (ftr) add('MIL', 'Sürgü MIL çizgisinde durur; biraz daha yukarı it: art yakıcı');
@@ -406,13 +411,14 @@ export function createInput(target = globalThis.window) {
     add('Ekranın ortası', 'Sürükle: etrafa bak / kamerayı döndür · Çift dokun: ortala');
     add('Eğim', 'Ayarlar → Kontroller → Eğimle kumanda: telefonu yatırarak uç');
   }
+  let turned = false;   // the rows were built for a nose control turned round (settings)
   function buildBindings() {
-    bindings.length = 0;
+    bindings.length = 0; turned = pitchInverted();
     const heli = mode === 'helicopter', ftr = mode === 'fighter';
     const add = (keys, label) => bindings.push({ keys, label });
     if (touchMode) { buildTouchBindings(add, heli, ftr); return; }
     if (heli) {
-      add('W / S  ·  ↑ / ↓', 'Cyclic ileri / geri (burun aşağı / yukarı)');
+      add('W / S  ·  ↑ / ↓', turned ? 'Cyclic ileri / geri, ters çevrili (burun yukarı / aşağı)' : 'Cyclic ileri / geri (burun aşağı / yukarı)');
       add('A / D  ·  ← / →', 'Cyclic sola / sağa');
       add('Q / E', 'Pedal (kuyruk rotoru) sola / sağa');
       if (IS_MAC) {
@@ -423,12 +429,12 @@ export function createInput(target = globalThis.window) {
         add('Shift', 'Kolektif artır');
       }
       add('1 … 9  ·  0', 'Kolektif %10 … %90  ·  %100');
-      add('O', 'Askıda tut: olduğu yerde asılı kalır, aç / kapat · rota varsa rotayı uçar');
+      add('O', 'Askıda tut: olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
       add('I', 'Acil durum: motor yangınında motoru kapat ve söndür');
       add('İNİŞE GEÇ', 'Destekli iniş (ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
     } else {
-      add('W / S  ·  ↑ / ↓', ftr ? 'Burun aşağı / yukarı (g komutu)' : 'Burun aşağı / yukarı');
+      add('W / S  ·  ↑ / ↓', `Burun ${turned ? 'yukarı / aşağı' : 'aşağı / yukarı'}${ftr ? ' (g komutu)' : ''}`);
       add('A / D  ·  ← / →', 'Sola / sağa yatış');
       add('Q / E', 'Dümen sola / sağa (yerde burun tekerleği)');
       if (IS_MAC) {
@@ -470,7 +476,8 @@ export function createInput(target = globalThis.window) {
     add('F1 / ?', 'Yardım');
     add('Tab', 'Ana menü');
     add('Oyun kolu', `Sol çubuk: ${heli ? 'cyclic' : 'burun / yatış'} · Sağ çubuk: pedal / ${heli ? 'kolektif' : 'gaz'} · RT / LT: ${heli ? 'kolektif' : 'gaz'} · LB / RB: dümen`);
-    add('Oyun kolu', `A: fren${flaresOn ? ' (havada: flare)' : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD · L3: ters itki · R3: görünüm · Start: duraklat · Back: yeniden başla`);
+    add('Oyun kolu', `${heli ? 'A: fren · Y: kamera · D-pad ← havada asılı kalma, → HUD'
+      : `A: fren${flaresOn ? ' (havada: flare)' : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD${ftr ? '' : ' · L3: ters itki'}`} · R3: görünüm · Start: duraklat · Back: yeniden başla`);
   }
   buildBindings();
 
@@ -478,7 +485,7 @@ export function createInput(target = globalThis.window) {
     state,
     update,
     on(action, cb) { (handlers[action] ||= []).push(cb); },
-    bindings,
+    get bindings() { if (turned !== pitchInverted()) buildBindings(); return bindings; },
     /** Adapt to the aircraft: fighter AB detent, helicopter collective. */
     setAircraft(spec) {
       speedbrakeDownAt = -1; brakeHeld = false;
@@ -498,8 +505,8 @@ export function createInput(target = globalThis.window) {
     /** Put the lever at v (0..1), e.g. to match the flight model after a reset. */
     setThrottle(v) { setLever(v); },
     get gamepadConnected() { return gamepadConnected; },
-    /** Do the pad's buttons act? (main.js: once the flight is on; the axes and `kind` are read all the same) */
-    setPadActions(on) { padActions = !!on; },
+    /** Do the pad's buttons act? A function is asked at every press. (main.js: once the flight is on; the axes and `kind` are read all the same) */
+    setPadActions(on) { padActions = typeof on === 'function' ? on : () => !!on; },
     get afterburnerDetent() { return detent; },
     /** Touch source (src/ui/touch.js): absolute axes −1..1 (brake 0..1), added to the keyboard / gamepad axes. */
     touch,

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
-import { proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices } from '../core/slices.js';
 
@@ -117,7 +117,7 @@ export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null
   for (const [side, list] of bySide) {
     if (list.length < 2) continue;
     if (!proxiesSupported(ctx.renderer)) break;   // (node path: the meshes keep casting, no geometry copy)
-    const geo = proxyGeometry(list.map((c) => c.mesh.geometry));
+    const geo = yield* proxyGeometrySteps(list.map((c) => c.mesh.geometry));
     yield;
     const p = casterProxy(ctx.renderer, geo, side);
     if (!p) break;   // (node path: the meshes keep casting)
@@ -202,8 +202,8 @@ function fallbackExtrusions(meta, ctx) {
   const [ox, oz] = meta.origin;
   const groups = new Map();
   for (const b of meta.buildings || []) {
-    const g = ctx.terrain.getHeight(b.anchor[0] + ox, b.anchor[1] + oz);
-    const geo = extrude(b.poly, b.holes || [], g + (b.minh || 0) - (b.minh ? 0 : 2), g + b.h);
+    const g = ctx.terrain.getHeight(b.anchor[0] + ox, b.anchor[1] + oz) + (b.lift || 0);
+    const geo = extrude(b.poly, b.holes || [], g + (b.minh || 0) - (b.minh ? 0 : 2 + (b.lift || 0)), g + b.h);
     if (!geo) continue;
     const col = COLORS[b.kind] || 0xbbbbbb;
     if (!groups.has(col)) groups.set(col, []);

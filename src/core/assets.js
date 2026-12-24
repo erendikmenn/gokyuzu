@@ -10,7 +10,10 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { detectDevice } from './gpu-device.js';
+import { loadCode } from './load-code.js';
 import { paced } from './slices.js';
+import { basisuPlugin, smallBlocks } from './block-format.js';
+import { decodeCapped } from './bitmap.js';
 
 const ROOT = new URL('../../', import.meta.url);   // repo root = site root of the publish build (dist/)
 const LIBS = new URL('node_modules/three/examples/jsm/libs/', ROOT).href;
@@ -290,22 +293,14 @@ export async function assetBitmap(path, { maxSize = 0, init } = {}) {
     return { image: img, flipY: true, width: w, height: h, from: [w, h] };
   }
   const blob = await assetData(path, 'blob', init);
-  let bmp;
+  let r;
   try {
-    bmp = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none' });
+    r = await decodeCapped(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none' }, maxSize);
   } catch (e) {
     throw new Error(`image decode failed ${shortUrl(path)} (${e && e.message})`);
   }
-  const w = bmp.width, h = bmp.height;
-  if (maxSize && Math.max(w, h) > maxSize) {
-    const s = maxSize / Math.max(w, h);
-    try {
-      const small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: 'high', premultiplyAlpha: 'none' });
-      bmp.close();
-      bmp = small;
-    } catch { /* resize unsupported: keep the full image (the renderer still uploads it) */ }
-  }
-  return { image: bmp, flipY: false, width: bmp.width, height: bmp.height, from: [w, h] };
+  const { image, from } = r;
+  return { image, flipY: false, width: image.width, height: image.height, from };
 }
 
 /** Decoded HTMLImageElement of a game image (same orientation/colour handling as THREE.ImageLoader), with retries. */
@@ -369,7 +364,7 @@ export function releaseArrayBuffer(buf) {
 export async function loadDeflated(url) {
   const raw = await assetData(url, 'arrayBuffer');
   if (typeof DecompressionStream === 'undefined') {
-    const { unzlibSync } = await import('three/addons/libs/fflate.module.js');
+    const { unzlibSync } = await loadCode(() => import('three/addons/libs/fflate.module.js'));
     const u = unzlibSync(new Uint8Array(raw));
     return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
   }
@@ -410,13 +405,15 @@ export function reportLoadFailure(tag, what, err, again = isNetworkError(err)) {
 // ---------------------------------------------------------------- loader
 
 /**
- * KTX2 files that GLBs reference by URI (assets/sf/airports/shared/*.ktx2: facade textures used by several airports,
- * written by tools/assets/textures.mjs) load once per loader: every GLB gets the same texture object, so the file is
- * downloaded, transcoded and uploaded once instead of once per airport. Embedded images (blob: URLs) pass through.
- * The shared textures live as long as the page (airport buildings are never disposed; do not dispose them).
+ * KTX2 files that GLBs reference by URI (assets/<map>/airports/shared/*.ktx2, assets/ist/landmarks/shared/*.ktx2: facades,
+ * stone and lead used by several models, written by tools/assets/textures.mjs and share-images.mjs) load once per loader:
+ * every GLB gets the same texture object, so the file is downloaded, transcoded and uploaded once instead of once per
+ * model. Embedded images (blob: URLs) pass through. The shared textures live as long as the page (airport buildings and
+ * landmarks are never disposed; do not dispose them). ktx2.lost: the last error of each file that did not arrive.
  */
-function shareKTX2(ktx2) {
+function shareKTX2(ktx2, lost = new Map()) {
   const files = new Map();
+  ktx2.lost = lost;
   const load = ktx2.load.bind(ktx2);
   ktx2.load = (url, onLoad, onProgress, onError) => {
     if (typeof url !== 'string' || url.startsWith('blob:') || url.startsWith('data:')) return load(url, onLoad, onProgress, onError);
@@ -425,7 +422,7 @@ function shareKTX2(ktx2) {
       // keepData: the texture policy (src/core/gpu-textures.js) keeps its CPU copy, so a later GLB can still use it
       p = new Promise((resolve, reject) => load(url, (t) => { t.userData.keepData = true; resolve(t); }, onProgress, reject));
       files.set(url, p);
-      p.catch(() => { if (files.get(url) === p) files.delete(url); });   // a failed download is tried again next time
+      p.catch((e) => { ktx2.lost.set(url, e); if (files.get(url) === p) files.delete(url); });   // a failed download is tried again next time
     }
     p.then(onLoad, (e) => { if (onError) onError(e); });
   };
@@ -483,6 +480,20 @@ function useMeshoptWorkers() {
 }
 
 /**
+ * GLTFLoader builds a material without the texture it could not get. For a shared file lost to the connection that would
+ * leave a cached model plain for good: such a load counts as failed, so it is tried again like the model's own download.
+ */
+async function wholeModel(gltf, base, lost) {
+  const p = lost.size && gltf.parser, { images = [], textures = [] } = (p && p.json) || {};
+  for (let i = 0; i < textures.length; i++) {
+    const uri = images[textures[i].extensions?.KHR_texture_basisu?.source]?.uri;
+    const e = uri && lost.get(THREE.LoaderUtils.resolveURL(uri, base));
+    if (isNetworkError(e) && !await p.getDependency('texture', i)) throw e;
+  }
+  return gltf;
+}
+
+/**
  * A model that is built needs its file no more, but its parser (gltf.parser, kept with every cached model) holds the file's whole binary
  * chunk, each buffer view cut from it and the packed pictures among them. Nothing of ours reads a parser after the load.
  */
@@ -504,13 +515,16 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
   applyAssetUrls(manager);
   useMeshoptWorkers();
   const draco = new DRACOLoader(manager).setDecoderPath(LIBS + 'draco/gltf/');
-  const ktx2 = shareKTX2(new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/'));
+  const ktx2 = new KTX2Loader(manager).setTranscoderPath(LIBS + 'basis/');
   if (renderer) ktx2.detectSupport(renderer);
+  const sharp = renderer && shareKTX2(smallBlocks(ktx2, renderer));   // (before ktx2 is shared: it has its own files)
+  shareKTX2(ktx2, sharp?.lost);     // (one list: a model misses a picture of light no less)
   const gltf = new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
   // A file of many meshes read in flight (an airport's buildings: 1,089 pieces at KSFO, each a message to Draco's workers) stands still in one go
   // for 40-54 ms: with `pause` its meshes take turns, a few ms of them a frame. (three asks its plugins while parse() runs, not later.)
   let turns = null;
   gltf.register((parser) => { const run = turns; return { name: 'mesh_turns', loadMesh: (i) => (run ? run(() => parser.loadMesh(i)) : null) }; });
+  if (sharp) gltf.register(basisuPlugin(sharp));
   const texture = new THREE.TextureLoader(manager);
   const file = new THREE.FileLoader(manager).setResponseType('arraybuffer');
   const cache = new Map();
@@ -522,9 +536,10 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
     let raw = null;
     try {
       raw = await file.loadAsync(u);
+      const base = THREE.LoaderUtils.extractUrlBase(u);
       turns = pause ? paced(pause) : null;
-      let parsed; try { parsed = gltf.parseAsync(raw, THREE.LoaderUtils.extractUrlBase(u)); } finally { turns = null; }
-      return await parsed;
+      let parsed; try { parsed = gltf.parseAsync(raw, base); } finally { turns = null; }
+      return await wholeModel(await parsed, base, ktx2.lost);
     } finally {
       const others = flying.get(u) - 1;
       if (others) flying.set(u, others); else flying.delete(u);
@@ -554,7 +569,7 @@ export function createAssetLoader(renderer, manager = THREE.DefaultLoadingManage
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     },
-    loadJSON(url) { return assetData(url, 'json'); },
-    loadBinary(url) { return assetData(url, 'arrayBuffer'); },
+    loadJSON(url, init) { return assetData(url, 'json', init); },
+    loadBinary(url, init) { return assetData(url, 'arrayBuffer', init); },
   };
 }

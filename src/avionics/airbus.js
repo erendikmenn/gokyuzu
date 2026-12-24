@@ -569,7 +569,7 @@ function a320Nd(env) {
     if (S.tas >= 100 && !S.onGround) {
       text(g, (S.windSpd ? pad(Math.round(S.windDir) % 360, 3) : '000') + '/' + Math.round(S.windSpd), 18, 92, AC.green, 'left', font(34));
       if (S.windSpd >= 2) {
-        const wa = (S.windDir + 180 - S.hdgMag) * DEG;
+        const wa = (S.windDir - S.hdgMag) * DEG;                    // (the arrow flies with the wind: down for a head wind, to the left for one from the right)
         g.save(); g.translate(46, 150); g.rotate(wa); g.strokeStyle = AC.green; g.lineWidth = 4;
         line(g, 0, -28, 0, 28); line(g, 0, 28, -10, 14); line(g, 0, 28, 10, 14); g.restore();
       }

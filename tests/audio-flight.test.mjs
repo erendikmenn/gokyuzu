@@ -54,6 +54,26 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
   assert.ok(Math.abs(gain[0.5][0] - gain[1][0] / 4) < 1e-6, `half way: ${gain[0.5][0]} of ${gain[1][0]}`);
   assert.deepEqual(gain[0], [0, 0], 'off: neither');
 }
+{ // ---- voices and one-shots are decoded two at a time, one that is played at once; the loops (engines, wind, warning horns) do not wait
+  const own = ctx.constructor.prototype.decodeAudioData, open = [], order = [];
+  ctx.constructor.prototype.decodeAudioData = function (data) { order.push(data.file); return new Promise((ok) => open.push(() => ok(own.call(this, data)))); };
+  const of = await spec('b737'), profile = (await import('../src/audio/profiles/b737.js')).default, layer = new Set([...profile.layers.map((l) => l.file), ...(profile.alerts.rules || []).map((r) => r.loop), ...(profile.alerts.systems || []).flatMap((mk) => Object.values(mk().loops || {}).map((l) => l.file))].filter(Boolean)), name = (u) => u.replace(/^.*audio\/|\.(wav|m4a).*$/g, '');
+  const from = net.asked.length, a = await listen('b737'), f = flight(of); await wait(20);
+  const at = () => order.map(name), alerts = () => at().filter((n) => !layer.has(n));
+  assert.ok([...layer].every((n) => at().includes(n)), 'every loop is being decoded');
+  assert.equal(alerts().length, 2, `at a time: ${alerts().join(' ')}`);
+  const fetched = new Set(net.asked.slice(from).filter((u) => !/json/.test(u)).map(name));
+  assert.ok(fetched.size > layer.size + 20, `${fetched.size} fetched already`);
+  assert.ok(alerts().every((n) => !Object.values(profile.shots).includes(n)), `warnings and callouts first: ${alerts().join(' ')}`);
+  const last = Object.values(profile.shots).filter((n) => !layer.has(n) && !alerts().includes(n)).at(-1), key = Object.keys(profile.shots).find((k) => profile.shots[k] === last);
+  tick(a, f); a.play(key); await wait(5);
+  assert.equal(alerts().at(-1), last, `${key} is played: decoded at once`); assert.equal(alerts().length, 3);
+  let done = 0, most = 0;
+  while (open.length) { open.shift()(); done++; await wait(1); if (done > layer.size + 3) most = Math.max(most, order.length - done); }
+  assert.ok(most === 2 && order.length === fetched.size && new Set(order).size === order.length, `${most} at a time, ${order.length} decoded of ${fetched.size}`);
+  console.log(`decoded in turn: ${layer.size} loops at once, ${alerts().length} voices and one-shots two at a time`);
+  ctx.constructor.prototype.decodeAudioData = own;
+}
 { // ---- no connection while the aircraft's sounds were asked for: they come when it is back; one the server refuses is asked for once
   net.down = true;
   const of = await spec('a320neo'), a = await listen('a320neo'), f = flight(of), loaded = () => a.debug().layers.filter((l) => l.loaded).length;
@@ -67,5 +87,5 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
   assert.ok(no.length > 0 && Math.max(...times.values()) === 1, 'refused: asked for once');
   console.log(`connection back: ${loaded()} of ${all} layers, ${net.asked.length} requests`);
 }
-console.log('PASS refused autopilot is silent, calls survive a pause, volumes hold for boom and flares, sounds are asked for again');
+console.log('PASS refused autopilot is silent, calls survive a pause, volumes hold for boom and flares, sounds are decoded in turn and asked for again');
 process.exit(0);

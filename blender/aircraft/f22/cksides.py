@@ -33,8 +33,8 @@ def rails(P):
         inn = Vector((-sign, 0, 0))
         stations = np.linspace(3.77, 5.17, 20)
         frames = lambda ss: [(sill(sign, s, 0, 0), inn, UP) for s in ss]
-        sweep(P, frames(stations), RAIL, RAIL_PATCH)
-        sweep(P, frames(np.linspace(3.22, 3.78, 8)), RAIL[:5] + [(0.049, -0.040)], RAIL_PATCH[:4] + ['black'])      # beside the hood: its outer edge alone
+        sweep(P, frames(stations), RAIL, RAIL_PATCH, flip=sign > 0)
+        sweep(P, frames(np.linspace(3.22, 3.78, 8)), RAIL[:5] + [(0.049, -0.040)], RAIL_PATCH[:4] + ['black'], flip=sign > 0)      # beside the hood: its outer edge alone
         P.patch(lambda b: G.bm_poly(b, [sill(sign, 3.77, a_, b_) for a_, b_ in RAIL], flip=sign < 0), 'rail')
         tube(P, [sill(sign, s, 0.1005, -0.0062) for s in stations], 0.0018, 'line', sides=6)
         tube(P, [sill(sign, s, 0.034, 0.002) for s in stations], 0.0062, 'rubber', sides=8)          # canopy seal

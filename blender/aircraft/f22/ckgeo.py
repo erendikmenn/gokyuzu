@@ -168,16 +168,17 @@ def plate(P, origin, ex, ey, w, h, thick, region, side='black', bevel=0.0018, se
     return fs
 
 
-def sweep(P, frames, section, patches, closed=False):
+def sweep(P, frames, section, patches, closed=False, flip=False):
     """Drives a section [(a, b), ...] along frames [(origin, A, B), ...]; patches: one name for all sides or one per side.
-    Sides do not share corners, so every edge of the section stays sharp for the bake."""
+    Sides do not share corners, so every edge of the section stays sharp for the bake. flip: for mirrored frames, whose
+    faces would look into the section (the material is one-sided)."""
     rows = [[o + A * a + B * b for a, b in section] for o, A, B in frames]
     n = len(section) if closed else len(section) - 1
     for k in range(n):
         j = (k + 1) % len(section)
         name = patches if isinstance(patches, str) else patches[k]
         if name:
-            P.patch(lambda b: G.bm_grid(b, np.array([[r[k], r[j]] for r in rows])), name)
+            P.patch(lambda b: G.bm_grid(b, np.array([[r[k], r[j]] for r in rows]), flip=flip), name)
 
 
 def control(P, p, n, xa, kind):

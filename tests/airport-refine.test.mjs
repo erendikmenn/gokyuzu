@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { refine, refineAirport, packArrays, samplePoints, surfaceIndex, terrainSurface, OFF } from '../tools/geo/airport_refine.mjs';
+import { refine, refineAirport, packArrays, samplePoints, surfaceIndex, terrainSurface, waterMask, OFF } from '../tools/geo/airport_refine.mjs';
 
 const area = (V, T) => T.reduce((s, [a, b, c]) => s + ((V[b][0] - V[a][0]) * (V[c][1] - V[a][1]) - (V[c][0] - V[a][0]) * (V[b][1] - V[a][1])) / 2, 0);
 const square = { verts: [[0, 0, 0], [64, 0, 64], [64, 64, 128], [0, 64, 64]], tris: [[0, 1, 2], [0, 2, 3]] };   // third value: x + z
@@ -34,10 +34,31 @@ test('pavement ends above the ground and paint above the pavement, over a bump a
   for (const [off, n, t] of Object.values(table)) assert.ok(off % 4 === 0 && off + n * { f32: 4, u32: 4, u16: 2, i16: 2, u8: 1 }[t] <= bin.length);
 });
 
+/** The most the paint's edges hang over ground(x, z), m. */
+const hanging = (p, i, ground) => {
+  let most = 0;
+  for (let k = 0; k < i.length; k += 3) for (let e = 0; e < 3; e++) {
+    const a = 2 * i[k + e], b = 2 * i[k + (e + 1) % 3], n = Math.ceil(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1])), ya = ground(p[a], p[a + 1]), yb = ground(p[b], p[b + 1]);
+    if (n > 2.5) for (let q = 1; q < n; q++) most = Math.max(most, ya + (yb - ya) * q / n - ground(p[a] + (p[b] - p[a]) * q / n, p[a + 1] + (p[b + 1] - p[a + 1]) * q / n));
+  }
+  return most;
+};
+
+test('paint goes down into a dip, also the slivers without area on its outline', () => {
+  const ground = (x) => -2 * Math.exp(-((x - 30) ** 2) / 100);
+  // a 64 m line and on its rim a sliver whose middle corner stands in the dip: seen from the side it was a wall 2 m high
+  const A = { 'marks.p': new Float32Array([0, 0, 64, 0, 64, 0.3, 0, 0.3, 30, 0]), 'marks.i': new Uint16Array([0, 1, 2, 0, 2, 3, 0, 4, 1]), 'marks.c': new Uint8Array(5).fill(1), 'marks.e16': new Int16Array(20) };
+  assert.ok(hanging(A['marks.p'], A['marks.i'], ground) > 1.5);
+  const R = refineAirport(A, ground);
+  assert.ok(hanging(R['marks.p'], R['marks.i'], ground) < 0.12);
+  assert.ok(R['marks.i'].length / 3 < 200);
+});
+
 const dir = new URL('../assets/sf/', import.meta.url);
-test('San Francisco: no ground through runways, taxiways and aprons', { skip: !fs.existsSync(new URL('airports/ksfo.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
+for (const [name, dir, fields] of [['San Francisco', new URL('../assets/sf/', import.meta.url), ['ksfo', 'koak', 'kngz']], ['Istanbul', new URL('../assets/ist/', import.meta.url), ['ltfm', 'ltfj', 'ltba']]])
+test(name + ': no ground through runways, taxiways and aprons, no paint in the air', { skip: !fs.existsSync(new URL('airports/' + fields[0] + '.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
   const g = terrainSurface(new URL('terrain', dir).pathname);
-  for (const id of ['ksfo', 'koak', 'kngz']) {
+  for (const id of fields) {
     const meta = JSON.parse(fs.readFileSync(new URL(`airports/${id}.json`, dir))), raw = fs.readFileSync(new URL(`airports/${id}.bin`, dir)), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), [ox, oz] = meta.origin;
     const arr = (k) => { const [o, n, t] = meta.arrays[k]; return new ({ f32: Float32Array, u16: Uint16Array, u32: Uint32Array })[t](buf, o, n); };
     for (const s of ['taxiway', 'apron', 'runway']) {
@@ -48,5 +69,25 @@ test('San Francisco: no ground through runways, taxiways and aprons', { skip: !f
       }
       assert.ok(bad <= n * 0.002, `${id} ${s}: ${bad} of ${n}`);
     }
+    const over = hanging(arr('marks.p'), arr('marks.i'), (x, z) => g(x + ox, z + oz));
+    assert.ok(over < 0.15, `${id}: paint ${over.toFixed(2)} m over the ground`);
   }
+});
+
+test("Alameda's pavement ends before the bay and its fence goes round it", { skip: !fs.existsSync(new URL('airports/kngz.bin', dir)) || !fs.existsSync(new URL('terrain/hz', dir)) }, () => {
+  const wet = waterMask(new URL('terrain', dir).pathname), meta = JSON.parse(fs.readFileSync(new URL('airports/kngz.json', dir))), raw = fs.readFileSync(new URL('airports/kngz.bin', dir));
+  const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), [ox, oz] = meta.origin, paved = surfaceIndex();
+  const arr = (k) => { const [o, n, t] = meta.arrays[k]; return new ({ f32: Float32Array, u16: Uint16Array, u32: Uint32Array })[t](buf, o, n); };
+  for (const s of ['shoulder', 'blast', 'taxiway', 'apron', 'runway']) {
+    const p = arr(`surf.${s}.p`), i = arr(`surf.${s}.i`), at = (k) => [p[2 * k], p[2 * k + 1]];
+    let n = 0; for (let k = 0; k < p.length / 2; k++) if (wet(p[2 * k] + ox, p[2 * k + 1] + oz)) n++;
+    assert.equal(n, 0, `${s}: corners in the water`);
+    for (let k = 0; k < i.length; k += 3) paved.add(at(i[k]), at(i[k + 1]), at(i[k + 2]), 0, 0, 0);
+  }
+  let over = 0;
+  for (const ring of meta.fence) for (let k = 1; k < ring.length; k++) {
+    const [a, b] = [ring[k - 1], ring[k]], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let d = 0; d < L; d += 1) if (paved.at(a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L) === 0) over++;
+  }
+  assert.equal(over, 0, 'metres of fence on the pavement');
 });

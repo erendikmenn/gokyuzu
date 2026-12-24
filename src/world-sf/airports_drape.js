@@ -19,6 +19,8 @@ export class Draper {
   }
   add(job) { this.jobs.push(job); }
   get busy() { return this.jobs.length > 0 && (this.cursor > 0 || this.item > 0); }
+  /** Before it is given up for another one (new parts have come): what its unfinished job has moved so far still goes to the card. */
+  leave() { for (const job of this.jobs) if (job.dirty) { job.done?.(); job.dirty = false; } }
   /** Process up to `budget` samples; returns true when a full pass has completed. */
   step(budget) {
     if (!this.jobs.length) return true;
@@ -95,24 +97,30 @@ export function nextToDrape(airports, x, z, dt, terrain) {
   return null;
 }
 
+/** What moved up or down by at most `by` lies in a ball that much larger. (Asking every vertex again took 6 ms for KSFO's buildings, in the frame that
+ *  sends them to the card.) */
+function grow(geo, by) { if (geo.boundingSphere) geo.boundingSphere.radius += by; else geo.computeBoundingSphere(); }
+
 /** Pavement / paint mesh: positions x,z are relative to `origin`, y = ground + off. */
 export function meshJob(mesh, origin, off) {
   const pos = mesh.geometry.attributes.position;
   const a = pos.array;
   const [ox, oz] = origin;
   const s = [0, 0];
-  return {
-    n: pos.count,
+  const job = {
+    n: pos.count, by: 0,   // by: the most a vertex of this pass moved
     sample(i) { s[0] = a[3 * i] + ox; s[1] = a[3 * i + 2] + oz; return s; },
-    apply(i, h) { const y = h + off; if (Math.abs(a[3 * i + 1] - y) > CLOSE) { a[3 * i + 1] = y; return true; } return false; },
-    done() { pos.needsUpdate = true; mesh.geometry.computeBoundingSphere(); },
+    apply(i, h) { return job.to(i, h + off, CLOSE); },
+    to(i, y, least) { const d = Math.abs(a[3 * i + 1] - y); if (d <= least) return false; a[3 * i + 1] = y; if (d > job.by) job.by = d; return true; },
+    done() { pos.needsUpdate = true; grow(mesh.geometry, job.by); job.by = 0; },
   };
+  return job;
 }
 
 /** Fence strip: bottom and top vertices in turn. */
 export function fenceJob(mesh, origin, height) {
-  const job = meshJob(mesh, origin, 0), a = mesh.geometry.attributes.position.array;
-  job.apply = (i, h) => { const y = h + (i & 1 ? height : 0); if (Math.abs(a[3 * i + 1] - y) > EPS) { a[3 * i + 1] = y; return true; } return false; };
+  const job = meshJob(mesh, origin, 0);
+  job.apply = (i, h) => job.to(i, h + (i & 1 ? height : 0), EPS);
   return job;
 }
 
@@ -154,7 +162,7 @@ export function instancedJob(im, origin, dy = 0) {
 /** Rigid groups of vertices inside merged geometries (buildings, signs): each group moves by the change of the ground
  *  height at its anchor. groups: [{ ax, az (world), g (ground used), ranges: [[geometry, start, count], ...] }] */
 export function rigidJob(groups) {
-  const touched = new Set();
+  const touched = new Map();   // geometry → the most one of its groups moved
   const s = [0, 0];
   return {
     n: groups.length,
@@ -167,12 +175,12 @@ export function rigidJob(groups) {
       for (const [geo, start, count] of gr.ranges) {
         const a = geo.attributes.position.array;
         for (let k = start; k < start + count; k++) a[3 * k + 1] += dy;
-        touched.add(geo);
+        touched.set(geo, Math.max(touched.get(geo) || 0, Math.abs(dy)));
       }
       return true;
     },
     done() {
-      for (const geo of touched) { geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere(); }
+      for (const [geo, by] of touched) { geo.attributes.position.needsUpdate = true; grow(geo, by); }
       touched.clear();
     },
   };

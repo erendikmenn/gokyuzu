@@ -50,7 +50,7 @@ export const CHALLENGES = [
     id: 'ist-kiz-kulesi-jet', kind: 'gates', mission: 'ist-kiz-kulesi-jet', aircraft: FIXED, trackable: true,
     title: 'Kız Kulesi çevresinde tur',
     hint: 'Kız Kulesi\'nin çevresinde sola (saat yönünün tersine) tam tur: 1–2 km yarıçapta, 700–1.450 ft. İlk 45°\'de süre başlar.',
-    near: 2500, limit: 600, score: { par: 120, perSec: 5 }, stars: [850, 1000, 1120],
+    near: 3600, limit: 600, score: { par: 120, perSec: 5 }, stars: [850, 1000, 1120],   // (all of the ring: it lies up to 3,500 m from its first gate)
   },
   {
     id: 'ist-bogaz-alcak', kind: 'gates', mission: 'ist-bogaz-alcak', aircraft: ALL, trackable: true,
@@ -97,10 +97,10 @@ export const CHALLENGES = [
   {
     id: 'ist-motor', kind: 'emergency', group: 'emergency', mission: 'ist-saw-motor', aircraft: ['a320neo', 'b737'], trackable: false,
     title: 'Motor arızası',
-    hint: 'Bir motor şimdi duracak: dümenle düz uç, hızı koru, en yakın piste güvenli in.',
+    hint: 'Bir motor şimdi duracak: düz uç, hızı koru, en yakın piste güvenli in.',
     need: { agl: 400 * FT }, failure: { kind: 'engine', opts: { index: 'random' } },
     objective: { type: 'land', any: true, exclude: DEPARTURE_ONLY, minStars: 1 }, limit: 900, score: { base: 1000, landing: 12 }, stars: 'landing',
-    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Dümenle düz uç, en yakın piste in.`,
+    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Düz uç, en yakın piste in.`,
   },
   {
     id: 'ist-alev', kind: 'emergency', group: 'emergency', mission: 'ist-alev', aircraft: ['f16'], trackable: false,

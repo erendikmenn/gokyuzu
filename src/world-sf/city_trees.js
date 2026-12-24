@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { textureEncoder, compressModel } from '../core/gpu-bc.js';
 import { nearFirst } from '../core/gpu-device.js';
 import { setAnisotropy } from './city_material.js';
-import { streamPace } from './terrain-batch.js';
+import { streamShare } from './terrain-batch.js';
 import { assetData, withRetry, reportLoadFailure, retryIn, AssetLoadError } from '../core/assets.js';
 
 const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
@@ -343,7 +343,8 @@ export async function createCityTrees(ctx) {
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
   const camPos = new THREE.Vector3(), lastPos = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3();
   const camDir = new THREE.Vector3();
-  let pace = 1 / 60, dirty = true, timer = 0, streamTimer = 1, instances = 0;
+  const share = streamShare();
+  let dirty = true, timer = 0, streamTimer = 1, instances = 0;
   const counts0 = new Uint32Array(nS), counts1 = new Uint32Array(nS);
 
   function rebuild(camera) {
@@ -483,8 +484,7 @@ export async function createCityTrees(ctx) {
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
       if (streamTimer > 0.4) { stream(camPos.x, camPos.z); streamTimer = 0; }
-      pace = streamPace(pace, dt);
-      processJobs(opt.frameBudgetMs * Math.min(3, Math.max(1, pace * 60)));   // (per second, not per update: frame caps; by the usual frame, as the city)
+      processJobs(opt.frameBudgetMs * share(dt));   // (per second, not per update: frame caps; by the usual frame, as the city)
       if ((resnapTimer += dt) > 0.5) { resnapTimer = 0; queueResnaps(camPos.x, camPos.z, opt.r1 * qual.dist + CELL); }
       if (nearState === 'none' && (nearWanted || (eagerNear && (nearTimer -= dt) <= 0))) loadNear();
       const moved = camPos.distanceToSquared(lastPos) > 12 * 12 || camDir.dot(lastDir) < 0.995;

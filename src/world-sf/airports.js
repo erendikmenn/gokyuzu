@@ -3,7 +3,7 @@
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
 import { isNetworkError, loadDeflated, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { unpackSteps } from './airport-pack.js';
+import { matched, unpackSteps } from './airport-pack.js';
 import { drain, inSlices } from '../core/slices.js';
 import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
@@ -11,10 +11,12 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { zoomOf } from '../core/near-instances.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods, addPropLevels } from './airports_props.js';
-import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
+import { fenceSteps, buildCables, buildFloodPools, poolJob } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, nextToDrape } from './airports_drape.js';
+import { freeze } from './standing.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
+import { streamShare } from './terrain-batch.js';
 import { createAirportWarmup } from './airport-warmup.js';
 
 const SF_ICAOS = ['ksfo', 'kngz', 'koak'];
@@ -69,14 +71,16 @@ export async function createAirports(ctx) {
     if (!metaP[icao]) {
       metaP[icao] = (async () => {
         const base = ctx.map?.airportBases?.[icao] || BASE;
-        const meta = await ctx.loader.loadJSON(base + icao + '.json');
-        // the packed copy of packs.json (tools/assets/airport_pack.mjs, 40 % smaller), else the file itself
-        const geo = ctx.assets && ctx.packs?.airports?.geo?.[icao];
-        let buf = null;
-        if (geo && geo.file.split('/').pop() === meta.bin) {
-          try { const steps = unpackSteps(meta, await loadDeflated(ctx.assets + geo.file)); buf = state.started ? await inSlices(steps, frame) : drain(steps); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
-        }
-        buf ||= await ctx.loader.loadBinary(base + meta.bin);
+        const { meta, buf } = await matched(async (init) => {
+          const meta = await ctx.loader.loadJSON(base + icao + '.json', init);
+          // the packed copy of packs.json (tools/assets/airport_pack.mjs, 40 % smaller), else the file itself
+          const geo = !init && ctx.assets && ctx.packs?.airports?.geo?.[icao];
+          let buf = null;
+          if (geo && geo.file.split('/').pop() === meta.bin) {
+            try { const steps = unpackSteps(meta, await loadDeflated(ctx.assets + geo.file)); buf = state.started ? await inSlices(steps, frame) : drain(steps); } catch (e) { if (isNetworkError(e)) throw e; console.warn(`[airports] ${icao} pack`, e); }
+          }
+          return { meta, buf: buf || await ctx.loader.loadBinary(base + meta.bin, init) };
+        });
         return { meta, A: readArrays(meta, buf) };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });
@@ -121,7 +125,8 @@ export async function createAirports(ctx) {
     if (checkpoint) await checkpoint();
     if (apt.lights) { apt.root.add(apt.lights); lightMeshes.push(apt.lights); }
     try {
-      for (const f of [buildFence(meta, ctx), buildCables(meta, ctx)]) {
+      const fence = checkpoint ? await inSlices(fenceSteps(meta, ctx), frame, 3) : drain(fenceSteps(meta, ctx));
+      for (const f of [fence, buildCables(meta, ctx)]) {
         if (f) { apt.root.add(f); apt.fixtures.push(f); }
       }
       apt.pools = buildFloodPools(meta, ctx);
@@ -138,12 +143,18 @@ export async function createAirports(ctx) {
     try {
       apt.props = await buildProps(meta, ctx, solid);
       if (apt.props) apt.root.add(apt.props.object);
-    } catch (e) { console.warn('[airports] props', meta.icao, e); }
+    } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${meta.icao}`, e); }
+    // A field that comes in flight: the programs of all of it (pavement, paint, lights, fence, parked aircraft) before the first frame that
+    // draws any of it, 350 ms on an integrated card. The field the flight begins at, if any, had them linked behind the loading screen.
+    // Asked for a part a frame (all at once: 12 to 16 programs' texts in one go, 20 ms on a fast Mac), waited for together.
+    // At most half a minute: with a card that never says that a program is ready the field comes as it is, and the fields after it too.
     if (streaming && ctx.precompile) {
       applyQuality(apt);
       const parts = [];
       for (const o of [...ground.children, ...apt.root.children.filter((c) => c !== ground)]) { parts.push(ctx.precompile(o, true)); await frame(); }
-      await Promise.all(parts);
+      let late;
+      await Promise.race([Promise.all(parts), new Promise((go) => { late = setTimeout(go, 30000); })]);
+      clearTimeout(late);
     }
     setupDrape(apt);
     applyQuality(apt);
@@ -157,6 +168,7 @@ export async function createAirports(ctx) {
       towers.push({ icao: meta.icao, name, x: s.x + ox, z: s.z + oz, y: ctx.terrain.getHeight(s.x + ox, s.z + oz) + height });
     }
     group.updateMatrixWorld(true);
+    freeze(apt.root);
     return apt;
   }
 
@@ -178,26 +190,44 @@ export async function createAirports(ctx) {
     apt.draper = null;
   }
 
+  /** The parked aircraft and vehicles of a field that was built while the connection was away. Not while the player is among the stands:
+   *  the aircraft are solid. */
+  async function buildLostProps(apt) {
+    const { stands = [], origin: [ox, oz] } = apt.meta;
+    const clear = () => ![_cam, ctx.player?.()].some((p) => p && stands.some((s) => s.occ && Math.hypot(s.x + ox - p.x, s.z + oz - p.z) < 150));   // (the tower view looks from elsewhere)
+    try {
+      const props = await buildProps(apt.meta, ctx, fieldColliders(colliders, apt.meta.icao), clear);
+      if (props === undefined) return;
+      apt.propsLost = false;
+      if (!props) return;
+      setPropsDensity(props, Q.acFrac, Q.vehFrac, Q.lod);
+      if (ctx.precompile) await ctx.precompile(props.object, true);
+      apt.props = props;
+      apt.root.add(props.object);
+    } catch (e) { apt.propsLost = isNetworkError(e); reportLoadFailure('airports', `props ${apt.meta.icao}`, e); }
+  }
+
   /** Heavy optional parts, loaded in the background: buildings GLB and the aircraft agents' LOD models. */
   /** Returns true when a part failed on a lost connection (the background loop tries the airport again later). */
   async function buildHeavy(apt) {
-    let again = false;
+    if (apt.propsLost) await buildLostProps(apt);
+    let again = !!apt.propsLost;
     if (!apt.buildings) {
       try {
         const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius, pause: frame });
         if (b && ctx.precompile) await ctx.precompile(b.object, true);   // shaders and textures before the first frame that draws them
         apt.buildings = b;
         if (b) apt.root.add(b.object);
-      } catch (e) { again = isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
+      } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `buildings ${apt.meta.icao}`, e); }
     }
     await frame();
-    if (!apt.lodsDone) {
-      try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { console.warn('[airports] lods', apt.meta.icao, e); }
+    if (!apt.lodsDone && !apt.propsLost) {
+      try { await addAgentLods(apt.props, ctx); apt.lodsDone = true; } catch (e) { again ||= isNetworkError(e); reportLoadFailure('airports', `aircraft ${apt.meta.icao}`, e); }
     }
     setupDrape(apt);
     applyQuality(apt);
-    group.updateMatrixWorld(true);
-    refine(apt);
+    freeze(apt.root);
+    if (!apt.propsLost) refine(apt);   // (once: with everything there)
     return again;
   }
 
@@ -212,6 +242,7 @@ export async function createAirports(ctx) {
     for (const step of [() => apt.props && addPropLevels(apt.props, pause), () => apt.ground.getObjectByName('apt-marks')?.userData.cut?.(pause)]) {
       refining = refining.then(() => here() && step()).catch((e) => { if (here()) console.warn('[airports] refine', apt.meta.icao, e); });
     }
+    refining = refining.then(() => { if (here()) freeze(apt.root); });
   }
 
   /** Points every 100 m along the runways of a field. */
@@ -233,13 +264,14 @@ export async function createAirports(ctx) {
       for (const f of apt.fixtures) if (f.userData.fence) dr.add(fenceJob(f, O, f.userData.fence));
       if (apt.lights) dr.add(lightsJob(apt.lights, O, apt.lights.userData.heights, apt.lights.userData.modes, ctx.terrain.isWater ? (x, z) => ctx.terrain.isWater(x, z) : null));
       apt.structs.traverse((o) => { if (o.isInstancedMesh && o.userData.drapeDy != null) dr.add(instancedJob(o, O, o.userData.drapeDy)); });
-      if (apt.pools) dr.add(instancedJob(apt.pools, O, 0.12));
+      if (apt.pools) dr.add(poolJob(apt.pools, O));
       if (apt.signMat) apt.root.traverse((o) => { if (o.userData.drapeGroups && o.userData.drapeGroups.length) dr.add(rigidJob(o.userData.drapeGroups)); });
       if (apt.buildings && apt.buildings.drapeGroups.length) dr.add(rigidJob(apt.buildings.drapeGroups));
       if (apt.props) {
         dr.add(apt.props.drapeJob);
         for (const lm of apt.props.lampMeshes) dr.add(instancedJob(lm, O, 0));
       }
+      apt.draper?.leave();
       apt.draper = dr;
       apt.drapeDue = 0;
       apt.drapeSig = undefined;   // (new parts: one full pass)
@@ -266,6 +298,9 @@ export async function createAirports(ctx) {
     }
     timing.first = performance.now() - timing.t0;
   })();
+  // A field whose two files are of different releases (airport-pack.js matched) is asked for again for some minutes, not for the whole
+  // flight: unlike with a lost connection every try downloads its arrays (megabytes) from the beginning.
+  const MIXED_TRIES = 8, mixed = {};
   async function loadField(a) {
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
@@ -281,7 +316,7 @@ export async function createAirports(ctx) {
       return retry;
     } catch (e) {
       reportLoadFailure('airports', a.icao, e);
-      return isNetworkError(e);
+      return isNetworkError(e) || (!!e?.mixed && (mixed[a.icao] = (mixed[a.icao] || 0) + 1) < MIXED_TRIES);
     }
   }
 
@@ -303,7 +338,7 @@ export async function createAirports(ctx) {
       timing.all = performance.now() - timing.t0;
       return;
     }
-    // airports (or their buildings) that failed on a lost connection are tried again in later rounds
+    // airports (or their buildings) that failed on a lost connection, or came as two releases, are tried again in later rounds
     let todo = order;
     for (let round = 1; todo.length; round++) {
       const again = [];
@@ -317,7 +352,7 @@ export async function createAirports(ctx) {
   })();
   all.catch((e) => console.error('[airports]', e));
 
-  const _cam = new THREE.Vector3();
+  const _cam = new THREE.Vector3(); const share = streamShare();
   function findSun() {
     let best = null;
     ctx.scene.traverse((o) => { if ((o.isDirectionalLight || o.isSunLight) && (!best || o.intensity > best.intensity)) best = o; });
@@ -338,7 +373,7 @@ export async function createAirports(ctx) {
     /** Force the light/day factor (0 = night … 1 = day); null returns to automatic (sun elevation). */
     setDaylight(v) { state.dayOverride = v; },
     update(dt, camera) {
-      if (!state.started && ctx.playable !== false) { state.started = true; resolveStart(); }   // after the first playable frame
+      if (!state.started && (ctx.playable !== false || ctx.early)) { state.started = true; resolveStart(); }   // after the first playable frame, or while the start waits for the programs (index.js setEarly)
       state.time += dt;
       state.sunCheck -= dt;
       if (state.sunCheck <= 0) { state.sun = findSun(); state.sunCheck = state.sun ? 20 : 2; }
@@ -394,8 +429,9 @@ export async function createAirports(ctx) {
       }
       warmup?.step();
       // incremental re-drape of the nearest airport in range (a few thousand height samples per frame)
+      const rate = share(dt);   // (by the usual frame, as the ground and the city)
       const best = nextToDrape(airports, _cam.x, _cam.z, dt, ctx.terrain);
-      if (best && best.draper.step(Math.round(4000 * Math.min(3, Math.max(1, dt * 60))))) {
+      if (best && best.draper.step(Math.round(4000 * rate))) {
         best.drapeMoved = best.draper.changed;
         best.drapeSig = best.drapeSigNext;
         best.drapeDue = best.draper.changed ? 1.5 : best.drapeSig ? 1.0 : 6.0;

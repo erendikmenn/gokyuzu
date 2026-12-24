@@ -1,7 +1,9 @@
 // W4 airports: perimeter fence (chain-link + barbed wire), arresting cables (BAK-12) and night floodlight pools.
 import * as THREE from 'three';
 import { NearInstances, standing } from '../core/near-instances.js';
+import { drain } from '../core/slices.js';
 import { depthBias } from './airports_ground.js';
+import { uploadContext } from '../core/canvas-upload.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -9,7 +11,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 function chainLinkTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   g.clearRect(0, 0, 128, 128);
   g.strokeStyle = 'rgba(190,196,200,1)';
   g.lineWidth = 3;
@@ -35,7 +37,7 @@ function fenceMaterial() {
   if (fenceMat) return fenceMat;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const g = c.getContext('2d'), top = 44;   // (the wires take the upper 0.5 m of 3 m)
+  const g = uploadContext(c), top = 44;   // (the wires take the upper 0.5 m of 3 m)
   g.strokeStyle = 'rgb(178,184,188)';
   g.lineWidth = 3;
   g.save();
@@ -95,7 +97,10 @@ function lightFence(meta, ctx) {
 }
 
 /** Perimeter fence along meta.fence rings (local coords): 2.4 m chain-link + 45° outrigger with 3 barbed wires. */
-export function buildFence(meta, ctx) {
+export const buildFence = (meta, ctx) => drain(fenceSteps(meta, ctx));
+
+/** buildFence as a generator (src/core/slices.js): Oakland's took 17 ms in one go, in the flight. */
+export function* fenceSteps(meta, ctx) {
   const rings = meta.fence;
   if (!rings || !rings.length) return null;
   if (meta.fenceLite) return lightFence(meta, ctx);
@@ -116,6 +121,7 @@ export function buildFence(meta, ctx) {
     pts.push(ring[ring.length - 1]);
     let u = 0;
     for (let i = 0; i < pts.length - 1; i++) {
+      if (i % 128 === 127) yield;
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
       // leave an opening at the gate
       if (gate && Math.hypot((ax + bx) / 2 - gate[0], (az + bz) / 2 - gate[1]) < 14) { u += 3; continue; }
@@ -138,7 +144,9 @@ export function buildFence(meta, ctx) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
+  yield;
   geo.computeVertexNormals();
+  yield;
   geo.computeBoundingSphere();
   const mat = new THREE.MeshStandardMaterial({ map: chainLinkTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6, color: 0xd0d4d8 });
   mat.name = 'apt-fence';
@@ -153,6 +161,7 @@ export function buildFence(meta, ctx) {
   let k = 0;
   const e = new THREE.Euler();
   for (const [x, y, z, hdg] of posts) {
+    if (k % 512 === 510) yield;   // (k: two a post)
     far.setMatrixAt(k / 2, _m.compose(_p.set(x, y - 0.3, z), _q.identity(), _s.set(1, H + 0.3, 1)));
     im.setMatrixAt(k++, _m);
     // outrigger arm leaning outward 45 deg (0.6 m)
@@ -165,8 +174,10 @@ export function buildFence(meta, ctx) {
   group.add(im, far);
   const wireGeo = new THREE.BoxGeometry(0.02, 0.02, 1);
   const wim = new NearInstances(wireGeo, steel, wire.length * 3, 250);
+  yield;
   k = 0;
   for (const [ax, ya, az, bx, yb, bz] of wire) {
+    if (k % 768 === 765) yield;   // (three a post)
     const L = Math.hypot(bx - ax, bz - az);
     const hdg = Math.atan2(bx - ax, -(bz - az));
     _q.setFromAxisAngle(UP, -hdg);
@@ -235,7 +246,7 @@ function poolTexture() {
   if (poolTex) return poolTex;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.35, 'rgba(255,255,255,0.55)');
@@ -247,23 +258,39 @@ function poolTexture() {
   return poolTex;
 }
 
+const POOL = 48, AROUND = [[0, 0], [POOL / 2, 0], [-POOL / 2, 0], [0, POOL / 2], [0, -POOL / 2]];
+/** Lays the pools on the ground, now and whenever finer ground arrives (a job of airports_drape.js, five samples a pool). Each one leans with
+ *  the ground: a level one is cut off along a straight line where the apron slopes. */
+export function poolJob(im, [ox, oz]) {
+  const m = im.instanceMatrix.array, h = [0, 0, 0, 0, 0], at = [0, 0];
+  return {
+    n: 5 * im.count,
+    sample(i) { const k = 16 * Math.floor(i / 5), d = AROUND[i % 5]; at[0] = m[k + 12] + ox + d[0]; at[1] = m[k + 14] + oz + d[1]; return at; },
+    apply(i, y) {
+      h[i % 5] = y;
+      if (i % 5 < 4) return false;
+      const k = 16 * Math.floor(i / 5), ex = (h[1] - h[2]) / POOL, sz = (h[3] - h[4]) / POOL, top = Math.max(h[0], (h[1] + h[2] + h[3] + h[4]) / 4) + 0.12;
+      if (Math.abs(m[k + 13] - top) <= 0.03 && Math.abs(m[k + 1] - ex) * POOL <= 0.03 && Math.abs(m[k + 9] - sz) * POOL <= 0.03) return false;
+      m[k + 1] = ex; m[k + 9] = sz; m[k + 13] = top;
+      return true;
+    },
+    done() { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); },
+  };
+}
+
 /** Additive light pools on the apron under the floodlight masts (visible at night). */
 export function buildFloodPools(meta, ctx) {
   const floods = meta.floods;
   if (!floods || !floods.length) return null;
   const [ox, oz] = meta.origin;
-  const R = 48;
-  const geo = new THREE.PlaneGeometry(2 * R, 2 * R).rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(2 * POOL, 2 * POOL).rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   depthBias(mat, 6);
   mat.name = 'apt-floodpool';
   const im = new THREE.InstancedMesh(geo, mat, floods.length);
-  // each pool leans with the ground: a level one is cut off along a straight line where the apron slopes
-  floods.forEach(([x, z], i) => {
-    const at = (dx, dz) => ctx.terrain.getHeight(x + ox + dx, z + oz + dz), r = R / 2;
-    const [e, w, s, n] = [at(r, 0), at(-r, 0), at(0, r), at(0, -r)];
-    im.setMatrixAt(i, _m.set(1, 0, 0, x, (e - w) / R, 1, (s - n) / R, Math.max(at(0, 0), (e + w + s + n) / 4) + 0.12, 0, 0, 1, z, 0, 0, 0, 1));
-  });
+  floods.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, -1e4, z)));
+  const job = poolJob(im, meta.origin);
+  for (let i = 0; i < job.n; i++) { const at = job.sample(i); job.apply(i, ctx.terrain.getHeight(at[0], at[1])); }
   im.computeBoundingSphere();
   im.position.set(ox, 0, oz);
   im.renderOrder = 5;

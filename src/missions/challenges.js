@@ -41,6 +41,7 @@ import { FT, KT, FPM, fmtTime, fmtInt, istanbulDay } from './util.js';
 import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, landingBoardStars, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
 
 import { ALL, FIXED } from './challenge-aircraft.js';
+import { loadCode } from '../core/load-code.js';
 const CLIMB_FT = 10000;
 const NEAR_BRIDGE = 3000;          // m: the bridge objective runs only this close to the bridge
 const GATE_GAP = 150;              // s between two gates before a started run is dropped (a helicopter needs ~70 s per bay-tour leg)
@@ -84,10 +85,10 @@ export const CHALLENGES = [
   },
   {
     id: 'eng', kind: 'emergency', group: 'emergency', mission: 'eng-takeoff', aircraft: ['a320neo', 'b737'], title: 'Motor arızası',
-    hint: 'Bir motor şimdi duracak: dümenle düz uç, hızı koru, en yakın piste güvenli in.',
+    hint: 'Bir motor şimdi duracak: düz uç, hızı koru, en yakın piste güvenli in.',
     need: { agl: 400 * FT }, failure: { kind: 'engine', opts: { index: 'random' } },
     objective: { type: 'land', any: true, minStars: 1 }, limit: 900, score: { base: 1000, landing: 12 }, stars: 'landing',
-    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Dümenle düz uç, en yakın piste in.`,
+    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Düz uç, en yakın piste in.`,
   },
   {
     id: 'flameout', kind: 'emergency', group: 'emergency', mission: 'flameout', aircraft: ['f16'], title: 'Alev sönmesi',
@@ -396,7 +397,7 @@ export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.star
 export async function loadChallengeSet(map = 'sf', runways = null) {
   if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG, minScore: minChallengeScore, maxScore: maxChallengeScore };
   const catalog = await loadMissionCatalog(map, runways);
-  const mod = catalog && await import(`./${map}/challenges.js`).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
+  const mod = catalog && await loadCode(() => import(`./${map}/challenges.js`)).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
   if (!mod || !mod.CHALLENGES || !mod.CHALLENGES.length) return null;
   for (const c of mod.CHALLENGES) if (!c.board) c.board = c.id.startsWith(`${map}-`) ? `ff-${c.id}` : `ff-${map}-${c.id}`;
   return { map, challenges: mod.CHALLENGES, catalog, tracker: mod.createChallengeTracker || null, minScore: mod.minChallengeScore || (() => 0), maxScore: mod.maxChallengeScore };
@@ -550,7 +551,7 @@ export function createChallengeTracker(o = {}) {
         e.lastT = el;
         if (!s.onGround) air += s.dt;
         else if (air > 3) { drop('landed'); return; }
-        else if (air === 0 && s.gs < 1) { e.status = 'armed'; obj.start(); emit('abort', e, 'stopped'); return; }   // rejected take-off
+        else if (s.gs < 1) { e.status = 'armed'; obj.start(); emit('abort', e, 'stopped'); return; }   // rejected take-off, a hop or none
         obj.update(s);
         if (obj.status === 'done') {
           const sc = def.score;
@@ -602,14 +603,18 @@ export function createChallengeTracker(o = {}) {
         }
         return;
       }
-      if (d2 > PAD_FAR * PAD_FAR || s.t - e.t0 > def.limit) drop(d2 > PAD_FAR * PAD_FAR ? 'far' : 'time');
+      if (d2 > PAD_FAR * PAD_FAR || s.t - e.t0 > def.limit) { drop(d2 > PAD_FAR * PAD_FAR ? 'far' : 'time'); return; }
+      const out = pad.out; pad.update(s); if (out) judge(out.card);      // (touched beside the pad and slid onto it)
     };
     e.onLanding = (card, td) => {
       if (e.status !== 'run') {
         if (Math.hypot(td.x - hd.x, td.z - hd.z) < 60) { hover.onLanding(card, td); say(e, hover); }
         return;
       }
-      pad.onLanding(card, td);
+      pad.onLanding(card, td); if (!judge(card)) say(e, pad);
+    };
+    /** → true: the pad's landing is over, one way or the other */
+    const judge = (card) => {
       if (pad.status === 'done') {
         const bs = def.score.base || 0;
         const score = bs + hover.points + pad.points;
@@ -618,7 +623,8 @@ export function createChallengeTracker(o = {}) {
       } else if (pad.status === 'fail') {
         finish(e, false, { reason: pad.failReason });
         hover.start(); pad.start();
-      } else say(e, pad);
+      } else return false;
+      return true;
     };
     e.crash = (reason) => { if (e.status !== 'run') { hover.start(); return false; } finish(e, false, { reason }); hover.start(); pad.start(); return true; };
     e.reset = () => { e.status = 'idle'; hover.start(); pad.start(); };

@@ -10,6 +10,7 @@ import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
 import { nightSkin } from '../night-skin.js';
 import spec from './spec.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -44,7 +45,7 @@ function glowTexture() {
   if (glowTex) return glowTex;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0.0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.12, 'rgba(255,255,255,0.85)');
@@ -113,6 +114,7 @@ function flameMaterial(colA, colB, gain, diamond, seed) {
     vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false,
   });
+  m.forceSinglePass = true;   // (light that adds up: far wall or near wall first is the same)
   m.customProgramCacheKey = () => 'f16-flame';   // (the node path's port key, docs/perf/webgpu-port.md)
   return m;
 }

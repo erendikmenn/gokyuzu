@@ -343,6 +343,18 @@ export const STEERPOINTS = [
   { n: 5, name: 'OAKLAND', x: 13595, z: -11860, elev: 3 },
 ];
 const routeStates = new WeakMap();
+/**
+ * The fighters' steerpoints: { list, i, own }. The player's planned route while there is a leg of it to fly (own; the point flown to is the
+ * current one), else the map's own round tour, which goes on by itself within 1 NM.
+ */
+export function steerpoints(key, S, world = null) {
+  const r = S.route;
+  if (!r || !r.hasActive) { const st = steerpoint(key, S.x, S.z); return { list: STEERPOINTS, i: st.i, own: false }; }
+  let c = routeLists.get(r);
+  if (!c || c.v !== r.version) routeLists.set(r, c = { v: r.version, list: r.waypoints.map((w, i) => ({ n: i + 1, name: routeIdent(r, w), x: w.x, z: w.z, elev: (world && world.getGroundHeight && world.getGroundHeight(w.x, w.z)) || 0 })) });
+  return { list: c.list, i: r.active, own: true };
+}
+const routeLists = new WeakMap();
 /** Current steerpoint index for this flight (sequences automatically within 1 NM). */
 export function steerpoint(key, x, z) {
   const k = key && typeof key === 'object' ? key : STEERPOINTS;

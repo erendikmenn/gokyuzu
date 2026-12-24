@@ -59,7 +59,8 @@ export function createAirportWarmup(ctx) {
       // leave the regular draw path intact if the renderer cache changes.
       precompile(mesh).then(() => {
         if (renderer.getContext().isContextLost()) return;
-        renderer.properties?.get(mesh.material)?.currentProgram?.getUniforms?.();
+        const p = renderer.properties?.get(mesh.material)?.currentProgram;
+        if (p?.isReady?.() !== false) p?.getUniforms?.();   // (the wait has an end: one that is not linked yet is not asked, the page would stand still for it)
       }).then(idle, idle);
       return;
     }

@@ -122,8 +122,18 @@ export function approachGeometry(rw, x, z, out = {}) {
   return out;
 }
 
-/** Best runway end whose final approach the aircraft is on (or can intercept), or null. only: runway end name. */
-export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = null) {
+/**
+ * No hill in the end's own glide path between the aircraft, `along` m before the aim point, and 1 km before the threshold
+ * (the last 10 km are looked at: the ridge before KSFO 01L / 01R). As src/flight/assist.js finalClear, which asks for all 10 km.
+ */
+function pathClear(world, e, along) {
+  const far = Math.min(10000, along - AIM_DIST);
+  if (world.getGroundHeight) for (let d = 1000; d <= far; d += 250) if (e.elevation + (d + AIM_DIST) * e.gsTan - world.getGroundHeight(e.x - e.dx * d, e.z - e.dz * d) < 15) return false;
+  return true;
+}
+
+/** Best runway end whose final approach the aircraft is on (or can intercept), or null. only: runway end name. world: pathClear ends only. */
+export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = null, world = null) {
   let best = null, bestScore = Infinity;
   const g = {};
   for (const rw of runwayEnds(runways)) {
@@ -136,7 +146,7 @@ export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = 
     const dh = Math.abs(wrap180((headingRad - rw.course) / DEG)) * DEG;
     if (dh > 75 * DEG) continue;
     const score = ang * 2 + dh + g.along / 60000;
-    if (score < bestScore) { bestScore = score; best = rw; }
+    if (score < bestScore && (!world || pathClear(world, rw, g.along))) { bestScore = score; best = rw; }
   }
   return best;
 }
@@ -168,7 +178,7 @@ export function createAutopilot(m) {
   const st = {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, gust: 0, stallT: 0, retard: false, rolloutT: 0,
-    decrab: false, dcI: 0,
+    decrab: false, dcI: 0, bankT: 0,
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
     liftT: 0, liftSpeed: 0, lift: {},
@@ -314,7 +324,7 @@ export function createAutopilot(m) {
     A.on = true; A.athr = true;
     A.altitude = Math.round(m.altitude / (100 * FT)) * 100 * FT;
     A.heading = wrap360(m.heading);
-    A.speed = Math.max(m.ias, m.vSpeeds.vls || 0);     // engaged while slow (e.g. to silence a disconnect alert): at least VLS
+    A.speed = Math.max(m.ias, (m.vSpeeds.vls || 0) + (fighter ? 5 * KT : 0));   // engaged while slow (e.g. to silence a disconnect alert): at least VLS; a fighter, which climbs with the speed it has over it, a little more
     st.athrI = m._leverPower();
     st.iasPrev = m.ias; st.iasRate = 0;
     st.tas = m.ad.V; st.v = m.ad.ias; st.vRate = 0;
@@ -425,10 +435,12 @@ export function createAutopilot(m) {
       A.lnav = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);   // keep a safe speed
       m._emit('nav', { type: 'end' });
     }
-    if ((A.lnav || (spec.category === 'airliner' && st.app)) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
+    if ((A.lnav || st.app) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
       // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
       A.lnav = false; navOk = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);
-      if (st.routeApp || spec.category === 'airliner') disarmApproach();
+      const armed = !!st.app;
+      if (armed || st.routeApp || spec.category === 'airliner') disarmApproach();
+      if (armed) st.inhibitSearch = true;   // (a fighter's too: with the gear down the search would find the same runway again)
       m._emit('nav', { type: 'hdg' });
     }
     if (navOk) {
@@ -468,7 +480,7 @@ export function createAutopilot(m) {
     const wantApp = st.routeApp || (configured && !st.inhibitSearch);
     if (wantApp && !st.app && world && world.runways) {
       st.searchT -= h;
-      if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway); }
+      if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway, A.approachRunway ? null : world); }   // (a runway selected on the chart stays the pilot's)
     }
     if (!wantApp && st.app && !st.phase) st.app = null;
     let hdgCmd = A.heading * DEG;
@@ -490,7 +502,7 @@ export function createAutopilot(m) {
       // weather or an engine out: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed, and
       // on one engine the aircraft slips along its nose (without it the localizer settled 32 m beside the runway's middle, a
       // 737, or 43 m, an A320: wheels on the grass). Else the law is the old one, bit for bit
-      if ((m._wx && m._wx.windy) || m.fx.pedalDirect) {
+      if ((m._wx && m._wx.windy) || m.fx.pedalDirect || m.fx.thrustYawComp) {
         const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
         hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
       } else hdgCmd = trackCmd;
@@ -543,12 +555,23 @@ export function createAutopilot(m) {
     }
 
     // ---- lateral: heading → bank → roll rate
-    const bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
+    // (a fighter that has lost an engine turns wider below its approach speed: in a 45° bank it sinks, pulls into the angle-of-attack limit and the
+    // autopilot lets go. Near the ground no steeper than its wing holds up without sinking at all: the F-4 turned into the ground. With its engines
+    // it may sink in the turn and gain the speed: held up at 8 km the KAAN and the F-35 slowed until the autopilot let go)
+    let bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
+    if (fighter && m.fx.thrustYawComp) {
+      const qS = m.ias / (m.vSpeeds.vs1g || 1), qA = m.ias / (m.vSpeeds.vapp || 1), nHold = 0.85 * qS * qS, nTurn = Math.max(nHold, 1.6 * qA * qA);
+      bankMax = Math.min(bankMax, Math.acos(1 / clamp(nTurn + (nHold - nTurn) * clamp((420 - m.agl) / 150, 0, 1), 1.06, 2)));
+    }
     const hdgErr = wrap180((hdgCmd - ad.psi) / DEG) * DEG;
     // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
     const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
     let bankCmd = clamp(hdgErr * Khdg, -bankMax, bankMax);
     if (spec.category === 'airliner') bankCmd = limitCruiseTurn(h, bankCmd);
+    // a fighter on one engine: the rudder that holds the live one pushes the aircraft aside, and a degree of steady bank holds the rudder. On the
+    // approach that bank is trimmed: else the heading law kept an error for it, and the localizer settled 14 m (KAAN) to 31 m (NF-5) beside the middle
+    // (not in a turn, whose bank it took for the trim: from 1.5 km to the side the NF-5 came down 45 m beside the middle)
+    if (m.fx.thrustYawComp && st.app) { if (Math.abs(bankCmd) < 5 * DEG) st.bankT = clamp(st.bankT + (ad.phi - st.bankT) * Math.min(1, h / 8), -4 * DEG, 4 * DEG); bankCmd += st.bankT; } else st.bankT = 0;
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
     let spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
@@ -570,6 +593,9 @@ export function createAutopilot(m) {
       const sLow = A.athr ? sRef : Math.min(sRef, (m.vSpeeds.vls || 0) * 1.3);
       const sHigh = A.athr ? sRef : clampFixedWing(m, 999);
       if (vsCmd > 0 && sLow - m.ias > 3) vsCmd = Math.max(0, vsCmd - (sLow - m.ias - 3) * 1.2);
+      // (a fighter climbs with the speed it has to spare: asked for 50 m/s at the approach speed, most go-arounds ended at the stall and the autopilot let go)
+      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, Math.max(0, (m.ias - (m.vSpeeds.vls || 0) + 1) * 4));
+      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, 24 * DEG - ad.alpha)));   // (the nose under 24°, on all its engines too: at 30° the autopilot lets go)
       if (vsCmd < 0) vsCmd = -descentRate(-vsCmd, st.v - sHigh);
       // A high waypoint can ask for the full climb in one tick, before
       // the aircraft has built up speed. Bound the upward share of motion
@@ -600,8 +626,11 @@ export function createAutopilot(m) {
     // ---- vertical: V/S → flight path → load factor
     const gCmd = Math.asin(clamp(vsCmd / V, -0.6, 0.6));
     const Kg = P.Kgamma ?? (fighter ? 1.2 : 0.8);
-    out.nCmd = m.fcs.nLevel(ad.gamma, ad.phi, true) + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
-    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : st.phase ? 0.5 : 0.8, fighter ? 2.5 : 1.6);   // (airliners start down gently)
+    const nLevel = m.fcs.nLevel(ad.gamma, ad.phi, true);
+    out.nCmd = nLevel + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
+    // (near its slowest speeds a fighter's wing has no 2.5 g: the start of a climb took the F-22 and the KAAN past 25° of angle of attack, and the autopilot let go)
+    const q = m.ias / (m.vSpeeds.vs1g || 1), nTop = fighter ? (st.phase ? 2.5 : clamp(0.85 * q * q, nLevel + 0.05, 2.5)) : 1.6;
+    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : st.phase ? 0.5 : 0.8, nTop);   // (airliners start down gently)
 
     // ---- rollout: nose down, centerline via the rudder / nose wheel, idle
     if (st.phase === 'ROLLOUT') {
@@ -620,7 +649,10 @@ export function createAutopilot(m) {
     const rate = (ias - st.iasPrev) / Math.max(h, 1e-4);
     st.iasPrev = ias;
     st.iasRate += (rate - st.iasRate) * Math.min(1, h / 0.6);
-    const pMaxT = P.athrMax ?? 1;
+    // a fighter on one engine at the slow end of its speeds has the live one's afterburner too (1..2): at full dry power the F-4 with its gear and
+    // flaps down does not fly level, and sank into the ground 3-5 km before the runway with the autopilot on
+    // (given little by little: all at once at one speed it lit and went out every 2 s wherever the dry power does not hold the selected speed)
+    const pMaxT = (P.athrMax ?? 1) + (m.fx.thrustYawComp && m.pp.hasAB && m.pp.engines.some((e) => !e.out) ? clamp(((m.vSpeeds.vapp || 0) + 12 - Math.min(spd, ias)) / 4, 0, 1) : 0);
     if (st.retard) { out.power = 0; st.athrI = 0; }
     else if (!A.athr) { out.power = null; st.athrI = m._leverPower(); }   // manual thrust (fighter route, lever moved)
     else {

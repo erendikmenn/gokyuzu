@@ -15,7 +15,7 @@ const { pickRunway, landingEnds } = await import('../src/flight/assist.js');
 const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { applyCommand } = await import('../src/sim/commands.js');
 const { createInThreadHost } = await import('../src/sim/host.js');
-const { wantedRunways, landingTarget } = await import('../src/missions/wanted.js');
+const { wantedRunways, approachRunways, landingTarget } = await import('../src/missions/wanted.js');
 const { createObjective } = await import('../src/missions/objectives.js');
 const { resolveStart } = await import('../src/missions/util.js');
 const { createAssistHud } = await import('../src/ui/assist-hud.js');
@@ -36,6 +36,19 @@ let ran = 0; const ok = (name, yes, detail = '') => { ran++; assert.ok(yes, `${n
   ok('a landing with runways: these, the marked one first', of({ runways: ['LTFJ 24R', 'LTFJ 06L'], target: 'LTFJ 06L' }).join() === 'LTFJ 06L,LTFJ 24R');
   const saw = of({ airports: ['LTFJ'], target: 'LTFJ 06L', exclude: ['LTFJ 24L'] });
   ok('… with an airport: every end of it but the closed ones', saw[0] === 'LTFJ 06L' && saw.length === ends.filter((e) => e.airport === 'LTFJ').length - 1 && saw.every((n) => n.startsWith('LTFJ')) && !saw.includes('LTFJ 24L'), saw.join());
+  ok('… the marked one first, wherever the map has it', of({ airports: ['LTFJ'], target: 'LTFJ 24R' })[0] === 'LTFJ 24R');
+  // the map ends 4 km east of Sabiha Gökçen: the way in to 24L and 24R lies outside the mission's area, whose edge ends it
+  const bounds = read('data/ist/region.json').local, near = (d, env) => approachRunways(createObjective({ type: 'land', ...d }, { ends, score: {}, ...env }));
+  ok('for the approach only ends with their way in inside the area; without one, or without an area, all', near({ airports: ['LTFJ'], target: 'LTFJ 24R' }, { bounds }).sort().join() === 'LTFJ 06L,LTFJ 06R'
+    && near({ runways: ['LTFJ 24R'] }, { bounds }).join() === 'LTFJ 24R' && near({ airports: ['LTFJ'] }).length === 4 && near({ airports: ['LTBA'] }, { bounds }).length === 2 && near({ any: true }, { bounds }) === null);
+  // the way drawn on the map leads to one of two parallels: from far out to that one, near the field as before (one may be on the other's final)
+  const tr = runwayEnds(MAPS.tr), r = createRoute(), at = (e, d) => ({ x: e.x - e.dx * d, z: e.z - e.dz * d });
+  const to = (name, p) => { if (name) r.setApproach(tr.find((e) => e.name === name), 'airliner'); else r.clear(); return approachRunways(createObjective({ type: 'land', airports: ['LTAC'] }, { ends: tr, score: {} }), r, p).join(); };
+  const l = end('tr', 'LTAC 03L'), west = { x: l.x - 300000, z: l.z - 60000 }, all4 = to(null, west), but = (way, keep) => all4.split(',').filter((n) => !n.startsWith(`LTAC ${way}`) || n === keep).join();
+  const pick = (names) => pickRunway(MAPS.tr, west.x, west.z, 1.4, { want: names.split(',') }).name;
+  ok('the route on the map leads to LTAC 03R: from far out not to a parallel of it, but to the other ends still', to('LTAC 03R', west) === but('03', 'LTAC 03R') && to('LTAC 21L', west) === but('21', 'LTAC 21L')
+    && to('LTAC 03R', west).includes('LTAC 21') && pick(all4) === 'LTAC 03L' && pick(to('LTAC 03R', west)) === 'LTAC 03R', `${all4} → ${to('LTAC 03R', west)}, ${pick(all4)} → ${pick(to('LTAC 03R', west))}`);
+  ok('… near the field, on the final of 03L, or without a position, all; a route to another field changes nothing', [to('LTAC 03R', at(l, 12000)), to('LTAC 03R', null), to('LTFM 16R', west)].every((n) => n === all4));
   const step = (def, more = {}) => ({ status: 'active', lands: true, def, env: { ends, sys: { combat: { home: { airport: 'LTBA' } }, air: { home: end('ist', 'LTFJ 06L') } } }, ...more });
   ok('the way home: the base, and the field at home', wantedRunways(step({ type: 'home' })).every((n) => n.startsWith('LTBA')) && wantedRunways(step({ type: 'air-home', land: true })).every((n) => n.startsWith('LTFJ')));
   ok('a watch: its present step', wantedRunways({ status: 'active', lands: true, def: {}, cur: step({ type: 'home' }) }).length > 1);
@@ -83,10 +96,10 @@ let ran = 0; const ok = (name, yes, detail = '') => { ran++; assert.ok(yes, `${n
   const world = flat('sf'), start = { x: 2000, z: 3000, heading: Math.PI / 2, altitude: 700, speed: 110 }, idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
   const ready = (make = createFixedWingModel, id = 'f16') => { const f = make(SPECS[id], {}); f.reset(start, world, { approach: false, gearDown: false }); f.setAssist(true); for (let i = 0; i < 30; i++) f.step(1 / 60, idle, world); return f; };
   const objective = createObjective({ type: 'land', airports: ['KOAK'], target: 'KOAK 30' }, { ends: runwayEnds(MAPS.sf), score: {} });
-  const texts = [];
+  const texts = [], said = [];
   const press = (f, mission, route = null) => {
     const layers = [], find = (n, c) => { for (const k of n.children || []) { if (String(k.className || '').split(' ').includes(c)) return k; const q = find(k, c); if (q) return q; } return null; };
-    const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input: { state: idle, setThrottle() {} } });
+    const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage: (m) => said.push(m), invalidateMinimap() {} }, input: { state: idle, setThrottle() {} } });
     globalThis.__game = { mission }; hud.attach(f, { id: 'f16', spec: SPECS.f16, name: 'f16' });
     const btn = find({ children: layers.length ? layers : page.document.body.children }, 'gka-btn'); assert.ok(btn, 'the button is there');
     if (route) { f.setRoute(route); for (let i = 0; i < 3; i++) { f.step(1 / 60, idle, world); hud.update(1 / 60, f, { view: 'chase' }); } texts.push(btn.textContent); }
@@ -98,7 +111,13 @@ let ran = 0; const ok = (name, yes, detail = '') => { ran++; assert.ok(yes, `${n
   {
     const route = () => { const r = createRoute(); r.add(9000, 3000, { alt: 700 }); r.setApproach(end('sf', 'KSFO 28R'), 'fighter'); return r; };
     press(ready(), null, route()); press(ready(), run(any), route()); press(ready(), run(objective), route());
+    ok('… and what it says then', said.at(-3).startsWith('Yakın pist: ') && said.at(-2) === said.at(-3) && said.at(-1).startsWith('İnişe geçiliyor: ') && !/Yakın/.test(said.at(-1)), said.slice(-3).join(' | '));
     ok('with a route its words: the near runway, and "İNİŞE GEÇ" where the mission\'s own is flown to', texts.join() === 'YAKIN PİSTE İN,YAKIN PİSTE İN,İNİŞE GEÇ', texts.join());
+  }
+  {
+    const e = end('sf', 'KOAK 30'), edge = { minX: -1e6, maxX: 1e6, minZ: -1e6, maxZ: 1e6 }, gx = e.x - e.dx * 7000, gz = e.z - e.dz * 7000; if (Math.abs(e.dx) > Math.abs(e.dz)) edge[e.dx < 0 ? 'maxX' : 'minX'] = gx - Math.sign(gx - e.x) * 500; else edge[e.dz < 0 ? 'maxZ' : 'minZ'] = gz - Math.sign(gz - e.z) * 500;
+    const cut = createObjective({ type: 'land', runways: ['KOAK 30', 'KSFO 28L'], target: 'KOAK 30' }, { ends: runwayEnds(MAPS.sf), score: {}, bounds: edge }), all = createObjective({ type: 'land', runways: ['KOAK 30'], target: 'KOAK 30' }, { ends: runwayEnds(MAPS.sf), score: {}, bounds: edge });
+    ok('the button leaves out an end whose way in crosses the edge of the mission\'s area', press(ready(), run(cut)) === 'KSFO 28L' && press(ready(), run(all)) === 'KOAK 30');
   }
   const want = wantedRunways(objective), names = [];
   { const f = ready(); applyCommand(f, 'assistApproach', structuredClone([true, want]), {}); names.push(f.assist.app.name); }     // (the worker: its message is a copy)
@@ -127,9 +146,9 @@ for (const id of ['f16', 'a320neo']) {
   const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? 0.5, brake: 0 }; f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']);
   for (let t = 0; t < 900 && !f.crashed && !f.onGround; t += 1 / 60) {
     f.step(1 / 60, inp, world); const p = f.position, d = Math.hypot(p.x - e.x, p.z - e.z);
-    if (ridge(p.x, p.z) > 100) over = Math.min(over, p.y - 1000); if (f.gearHandleDown) gearAt ||= d; if (f.sys.flapIndex > 0) flapAt ||= d; if (d > 30000) high = Math.max(high, 700 - p.y);
+    if (ridge(p.x, p.z) > 100) over = Math.min(over, p.y - 1000); if (f.gearHandleDown) gearAt ||= d; if (f.flapsIndex > 0) flapAt ||= d; if (d > 30000) high = Math.max(high, 700 - p.y);
   }
-  ok(`${id}: the field asked for 50 km away behind a ridge of 1,000 m`, !f.crashed && f.onGround && Math.abs(side(f.position.x, f.position.z)) < 20 && over > 80 && gearAt > 0 && gearAt < 21000 && flapAt < 29000 && high < 40,
+  ok(`${id}: the field asked for 50 km away behind a ridge of 1,000 m`, !f.crashed && f.onGround && Math.abs(side(f.position.x, f.position.z)) < 20 && over > 80 && gearAt > 0 && gearAt < 21000 && flapAt < 25000 && (id === 'f16' || flapAt > 0) && high < 40,
     `${over.toFixed(0)} m over it, gear ${(gearAt / 1000).toFixed(0)} km and flaps ${(flapAt / 1000).toFixed(0)} km from the field${f.crashed ? `, CRASHED ${f.crashReason}` : ''}, down ${side(f.position.x, f.position.z).toFixed(1)} m from the middle`);
   f.dispose?.();
 }
@@ -149,6 +168,16 @@ for (const id of ['f16', 'a320neo']) {
   }
   ok('a field 25 to 150 km to the side: one way in, no turning out and in again', !bad.length, bad.join('; ') || `${n} flights, at most ${worst.toFixed(0)} km more than the straight line`);
 }
+// ---- joined far out: a ridge in the glide path beyond the 10 km that finalClear knows (Çiğli 35 has one 21 km out) ----------------------
+for (const id of ['f16', 'a320neo']) {
+  const e = end('sf', 'KOAK 30'), out = (x, z) => -((x - e.x) * e.dx + (z - e.z) * e.dz), path = (d) => e.elevation + (d + 300) * e.gsTan, top = path(21000) - 40;
+  const ridge = (x, z) => { const d = out(x, z); return d > 20500 && d < 21500 ? top : 5; }, world = flat('sf', { getGroundHeight: ridge }), f = createFixedWingModel(SPECS[id], {}); let over = Infinity;
+  f.reset({ x: e.x - e.dx * 34000 - e.dz * 200, z: e.z - e.dz * 34000 + e.dx * 200, heading: e.course, altitude: path(34000) - 300, speed: (id === 'f16' ? 300 : 230) * KT }, world, { gearDown: false, flapIndex: 0, approach: false }); f.setAssist(true);
+  const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? 0.5, brake: 0 }; f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']); const via = f.assist.app?.name;
+  for (let t = 0; t < 900 && !f.crashed && !f.onGround; t += 1 / 60) { f.step(1 / 60, inp, world); if (ridge(f.position.x, f.position.z) > 100) over = Math.min(over, f.position.y - top); }
+  ok(`${id}: on the final 34 km out, a ridge 40 m under the glide path at 21 km: well over it, and down`, via === 'KOAK 30' && !f.crashed && f.onGround && over > 100, `${over.toFixed(0)} m over it${f.crashed ? `, CRASHED ${f.crashReason}` : ''}`);
+  f.dispose?.();
+}
 
 // ---- the mark follows the runway being flown to ---------------------------------------------------------------------------
 {
@@ -164,13 +193,18 @@ if (missing) console.log(`SKIP  the flights: ${missing}`);
 else {
   const world = trWorld({ fields: ['LTBL', 'LTBJ', 'LTFH'] });
   for (const [id, field] of [['tr-9-eylul', 'LTBL'], ['tr-19-mayis', 'LTFH']]) {
-    let asked = '';
+    let asked = '', other = null, moved = null;
     const r = await flyMission(id, { world, secs: 620, pilot: (f, inp, rt, t) => {
+      const o1 = rt.objective, at = (n) => { const e = end('tr', n); return !!o1.target && o1.target.x === (e.aimX ?? e.x) && o1.target.z === (e.aimZ ?? e.z); };
+      // (first the field's other end for a moment: the runtime's mark goes there, and back with the approach)
+      if (!asked && !other && o1?.def.type === 'land') { const n = wantedRunways(o1).find((w) => w !== o1.def.target); other = n || 'none'; if (n) { f.assist.requestApproach({ runways: { ...world.runways, airports: world.runways.airports.filter((a) => n.startsWith(a.icao)) } }, [n]); other = f.assist.app?.name || 'none'; moved = -t; return; } }
+      if (moved < 0 && t > -moved + 0.1) { moved = other === 'none' ? 'none' : at(other); }
+      if (moved < 0) return;
 inp.pitch = inp.roll = 0; const o = rt.objective;
       if (o?.def.type === 'rock' && Math.hypot(f.position.x - o.def.x, f.position.z - o.def.z) < 800) o.done(0);      // (the salute itself: tests/missions-tr-anma.test.mjs)
       if (!asked && rt.objective?.def.type === 'land') { f.assist.requestApproach(world, wantedRunways(rt.objective)); asked = f.assist.app?.name || 'none'; }
     } });
-    ok(`${id}, "İnişe geç" where the salute ends: down on the runway asked for`, r.result.ok && asked.startsWith(field) && r.card?.runway?.startsWith(field), `${asked}, ${r.card?.runway}, ${r.result.stars} stars, ${r.result.time} s`);
+    ok(`${id}, "İnişe geç" where the salute ends: down on the runway asked for`, r.result.ok && moved === true && asked.startsWith(field) && r.card?.runway?.startsWith(field), `${asked}, ${r.card?.runway}, ${r.result.stars} stars, ${r.result.time} s; for a moment ${other}, the mark there: ${moved}`);
   }
 }
 console.log(`${ran}/${ran} passed`);

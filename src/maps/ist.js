@@ -25,7 +25,8 @@ const RUNWAY_STARTS = [
 ];
 // final approaches: threshold from runways.json, else these OSM thresholds (x, z, true heading, elevation m)
 const FINALS = [
-  { id: 'IST-AIR-LTFM-FINAL', icao: 'LTFM', idents: ['35L', '35R', '36', '34L'], fb: { ident: '35L', x: -21450, z: -25795, h: 358.03, elev: 99 },
+  // (35L is a backup runway without an ILS: the assisted approach would leave it for 35R)
+  { id: 'IST-AIR-LTFM-FINAL', icao: 'LTFM', idents: ['35R', '36', '34L'], fb: { ident: '35R', x: -21237, z: -25802, h: 358.02, elev: 95 },
     name: 'Havada · İstanbul Havalimanı {rw} son yaklaşma' },
   { id: 'IST-AIR-LTFJ-FINAL', icao: 'LTFJ', idents: ['06L', '06R', '06'], fb: { ident: '06L', x: 27211, z: 14100, h: 62.6, elev: 95 },
     name: 'Havada · Sabiha Gökçen {rw} son yaklaşma (Marmara üstünden)' },
@@ -79,7 +80,7 @@ const DISTRICTS = [
 ];
 // the Bosphorus and the Golden Horn as centre lines (water within `w` m of them)
 const BOGAZ = [[1400, 1100], [2400, -300], [3600, -1200], [5007, -2325], [6100, -4300], [7142, -7470], [8600, -11200], [9500, -14500], [11083, -19967], [12200, -21800]];
-const HALIC = [[-60, 617], [-760, 160], [-1700, -600], [-2750, -1950], [-3900, -3300], [-4700, -4700]];
+const HALIC = [[-60, 617], [-760, 160], [-1700, -600], [-2750, -1950], [-3029, -3096], [-2600, -4100]];
 function segDist(pts, x, z) {
   let best = Infinity;
   for (let i = 0; i + 1 < pts.length; i++) {
@@ -93,11 +94,12 @@ function segDist(pts, x, z) {
 function regionName(x, z, water) {
   if (water) {
     if (segDist(HALIC, x, z) < 450) return 'Haliç üzeri';
-    if (segDist(BOGAZ, x, z) < 1300) return 'İstanbul Boğazı üzeri';
-    if (z < -20500) return 'Karadeniz üzeri';
-    if (Math.hypot(x + 17500, z - 1500) < 3500) return 'Küçükçekmece Gölü üzeri';
-    if (Math.hypot(x + 36000, z + 500) < 5000) return 'Büyükçekmece Gölü üzeri';
-    return z > -1000 ? 'Marmara Denizi üzeri' : 'Baraj gölü üzeri';
+    // (north of the second bridge the strait bends away from the line, to Büyükdere and Beykoz: all the sea there is the Bosphorus)
+    if (segDist(BOGAZ, x, z) < 1300 || (x > 4800 && x < 12700 && z < -8000 && z > -20500)) return 'İstanbul Boğazı üzeri';
+    if (z < -20500 || (x > 35000 && z < -15500)) return 'Karadeniz üzeri';
+    if (x > -21500 && x < -16500 && z > -2800 && z < 5200) return 'Küçükçekmece Gölü üzeri';
+    if (x > -38300 && x < -32400 && z > -8000 && z < 700) return 'Büyükçekmece Gölü üzeri';
+    return (z > -1000 || x < -48000) && !(x > 26000 && z < 17500) ? 'Marmara Denizi üzeri' : 'Baraj gölü üzeri';   // (in the east the coast is farther south: Ömerli)
   }
   let best = null, bd = Infinity;
   for (const d of DISTRICTS) { const e = (d[1] - x) ** 2 + (d[2] - z) ** 2; if (e < bd) { bd = e; best = d; } }

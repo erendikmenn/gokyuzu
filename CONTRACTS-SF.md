@@ -388,8 +388,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
     `hr` = never), `lr` why the boom last let go (low · high · left · right · far · close · speed · touch), and after a crash into
     the tanker `hit` hull · boom with `vr` the speed relative to it, kt (0-10 · 10-30 · 30-60 · 60+). `no` = the player asked
     and could not have it, `why` (src/refuel/refusals.js): ac the aircraft cannot take fuel · ground · low (below 80 m) ·
-    mission (a mission, a dogfight or a followed challenge) · wait (the refuelling itself is still loading) · load (it or its
-    tanker could not be loaded); each reason once a flight, however often it is asked for. ac, ground, low and wait come from the key (F2):
+    mission (a mission, a dogfight or a followed challenge) · load (the refuelling or its tanker could not be loaded); each reason
+    once a flight, however often it is asked for. Builds before the third package of 24 Dec 2026 also sent wait (the refuelling itself was still
+    loading): the call is kept now and answered when it is there, so fewer refusals are no change of the players. ac, ground and low come from the key (F2):
     the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
     sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.

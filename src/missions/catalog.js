@@ -19,6 +19,7 @@
 //   ditch    {}                                   controlled water landing (sink, attitude, wings level, speed, gear)
 // Failures: [{ at: { t } | { agl } | { ias }, kind, opts }] → flight.failures.inject(kind, opts) (src/flight/failures.js).
 import { hashString, rng, istanbulDay, parseDay, dirOf, bearing, FT } from './util.js';
+import { loadCode } from '../core/load-code.js';
 
 export { istanbulDay, parseDay };
 
@@ -128,7 +129,7 @@ export const MISSIONS = [
   },
   {
     id: 'low-pass', fogBank: false, title: 'Alçak geçiş', aircraft: 'f22', minutes: 2, level: 2, teaches: 'Alçak irtifa ve hız yönetimi',
-    brief: 'Körfezin ortasına 5 kapı dizildi, her biri deniz üstünde 10–70 m arası. Sırayla geç; kapının üstünden ya da yanından geçersen sayılmaz, dönüp yeniden dene.',
+    brief: 'Körfezin ortasına 5 kapı dizildi, her biri deniz üstünde {gates} m arası. Sırayla geç; kapının üstünden ya da yanından geçersen sayılmaz, dönüp yeniden dene.',
     goal: '5 kapıdan sırayla, olabildiğince hızlı geç.',
     params: { jit: [0, 0, 0, 0, 0], y: 40 },
     build: (p) => {
@@ -179,7 +180,7 @@ export const MISSIONS = [
   },
   {
     id: 'eng-takeoff', title: 'Kalkışta motor arızası', aircraft: 'b737', minutes: 4, level: 3, unlock: 3, teaches: 'Tek motorla uçuş ve dönüş',
-    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, dümenle düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
+    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
     goal: 'SFO\'da herhangi bir piste güvenli iniş.',
     params: { rw: '01R', index: 0, ftFail: 400 },
     build: (p) => {
@@ -300,6 +301,7 @@ export function createCatalog({ missions, bridges = {}, store = 'gokyuzu.mission
       if (k === 'side') return params.index === 1 ? 'sağ' : 'sol';
       if (k === 'back') return params.rw === '01L' ? '19R' : '19L';
       if (k === 'target') return built.targetName || '';
+      if (k === 'gates') { const g = built.objectives.find((o) => o.gates).gates[0]; return `${g.y - g.hh}–${g.y + g.hh}`; }   // (the day's height)
       return params[k] != null ? String(params[k]) : m;
     });
     return {
@@ -400,7 +402,7 @@ export function loadMissionCatalog(map = 'sf', runways = null) {
   if (map === 'sf') return Promise.resolve(SF_CATALOG);
   if (!/^[a-z]{2,8}$/.test(map)) return Promise.resolve(null);
   if (!catalogs[map]) {
-    catalogs[map] = import(`./${map}/catalog.js`)
+    catalogs[map] = loadCode(() => import(`./${map}/catalog.js`))
       .then((m) => (m.MISSIONS && m.MISSIONS.length ? { ...createCatalog({ missions: m.MISSIONS, bridges: m.BRIDGES, store: `gokyuzu.missions.${map}`, seed: `${map}-`, map, build: m.buildMission, dailyId: m.dailyMissionId }), useRunways: m.useRunways } : null))
       .catch((e) => { catalogs[map] = null; console.info(`[missions] no missions for ${map} yet`, e && e.message); return null; });
   }

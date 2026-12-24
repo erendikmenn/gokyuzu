@@ -147,11 +147,13 @@ export async function bundlePage({ root, dist, page, define = {} }) {
 
   const outputs = res.metafile.outputs;
   const rel = (k) => posix(path.relative(outdir, path.resolve(root, k)));
-  // esbuild leaves import(<expression>) alone without a warning: every dynamic import left must name a chunk
+  // esbuild leaves import(<expression>) alone without a warning: every dynamic import left must name a chunk (the one of src/core/load-code.js
+  // asks again for a chunk that was lost on the way, by the address in the browser's error)
   for (const k of Object.keys(outputs)) {
     if (!k.endsWith('.js')) continue;
     const left = fs.readFileSync(path.resolve(root, k), 'utf8').match(/\bimport\((?!"\.\/[\w.-]+\.js"\))[^)]{0,60}/g);
-    if (left) throw new Error(`${page}: ${rel(k)} keeps a runtime import esbuild could not follow: ${left[0]}… (use a string or template literal)`);
+    const again = Object.keys(outputs[k].inputs).some((f) => posix(f).endsWith('src/core/load-code.js')) && left && left.length === 1 && /^import\([\w$]+$/.test(left[0]);
+    if (left && !again) throw new Error(`${page}: ${rel(k)} keeps a runtime import esbuild could not follow: ${left[0]}… (use a string or template literal)`);
   }
   const entryKey = Object.keys(outputs).find((k) => outputs[k].entryPoint && path.resolve(root, outputs[k].entryPoint) === entryAbs);
   if (!entryKey) throw new Error(`${page}: entry chunk not found in the esbuild metafile`);

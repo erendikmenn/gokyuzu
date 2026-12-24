@@ -100,18 +100,48 @@ pub fn approach_geometry(rw: &RunwayEnd, x: f64, z: f64, out: &mut Geo) {
 /// (an id no world end has, e.g. a route approach's end outside the world: none).
 pub fn find_approach(ends: &[RunwayEnd], x: f64, z: f64, heading: f64, max_dist: f64, only: Option<u32>) -> Option<usize> {
     let mut best = None; let mut best_score = f64::INFINITY;
-    let mut g = Geo::default();
     for (i, rw) in ends.iter().enumerate() {
-        if !rw.landing { continue; }
         if let Some(o) = only { if rw.id != o { continue; } }
-        approach_geometry(rw, x, z, &mut g);
-        if g.along < 1500.0 || g.along > max_dist { continue; }
-        let ang = m::atan2(m::abs(g.lateral), g.along);
-        if ang > 35.0 * DEG { continue; }
-        let dh = m::abs(wrap180((heading - rw.course) / DEG)) * DEG;
-        if dh > 75.0 * DEG { continue; }
-        let score = ang * 2.0 + dh + g.along / 60000.0;
+        let Some((score, _)) = approach_score(rw, x, z, heading, max_dist) else { continue; };
         if score < best_score { best_score = score; best = Some(i); }
+    }
+    best
+}
+
+/// The score of one end in `findApproach` (lower is better) and the distance before its aim point; None = not a candidate.
+fn approach_score(rw: &RunwayEnd, x: f64, z: f64, heading: f64, max_dist: f64) -> Option<(f64, f64)> {
+    if !rw.landing { return None; }
+    let mut g = Geo::default();
+    approach_geometry(rw, x, z, &mut g);
+    if g.along < 1500.0 || g.along > max_dist { return None; }
+    let ang = m::atan2(m::abs(g.lateral), g.along);
+    if ang > 35.0 * DEG { return None; }
+    let dh = m::abs(wrap180((heading - rw.course) / DEG)) * DEG;
+    if dh > 75.0 * DEG { return None; }
+    Some((ang * 2.0 + dh + g.along / 60000.0, g.along))
+}
+
+/// `pathClear(world, e, along)`: no hill in the end's own glide path between the aircraft and 1 km before the threshold (last 10 km).
+fn path_clear(w: W, e: &RunwayEnd, along: f64) -> bool {
+    let Some(ww) = w.as_mut() else { return true; };
+    if !ww.caps().ground { return true; }
+    let far = m::min2(10000.0, along - AIM_DIST);
+    let mut d = 1000.0;
+    while d <= far {
+        if e.elevation + (d + AIM_DIST) * e.gs_tan - ww.ground_height(e.x - e.dx * d, e.z - e.dz * d) < 15.0 { return false; }
+        d += 250.0;
+    }
+    true
+}
+
+/// `findApproach(runways, x, z, heading, maxDist, null, world)`: the same choice among the ends whose path is clear.
+pub fn find_clear_approach(w: W, x: f64, z: f64, heading: f64, max_dist: f64) -> Option<usize> {
+    let n = w.as_ref()?.runway_ends().len();
+    let mut best = None; let mut best_score = f64::INFINITY;
+    for i in 0..n {
+        let rw = w.as_ref()?.runway_ends()[i];
+        let Some((score, along)) = approach_score(&rw, x, z, heading, max_dist) else { continue; };
+        if score < best_score && path_clear(w, &rw, along) { best_score = score; best = Some(i); }
     }
     best
 }
@@ -147,7 +177,7 @@ pub struct ApState {
     /// host may set >= the world's ends for an end outside it: compared with rw.id, never used as an index; a world end's id is its index, so the two agree)
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub gust: f64, pub stall_t: f64, pub retard: bool, pub rollout_t: f64,
-    pub decrab: bool, pub dc_i: f64,
+    pub decrab: bool, pub dc_i: f64, pub bank_t: f64,
     pub route_app: bool, pub inhibit_search: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
     pub lift_t: f64, pub lift_speed: f64,
@@ -316,7 +346,7 @@ impl FixedWing {
         a.on = true; a.athr = true;
         a.altitude = m::round(self.altitude / (100.0 * FT)) * 100.0 * FT;
         a.heading = wrap360(self.heading);
-        a.speed = m::max2(self.ias, crate::js::or(self.v_speeds.vls, 0.0));
+        a.speed = m::max2(self.ias, crate::js::or(self.v_speeds.vls, 0.0) + if self.fighter { 5.0 * KT } else { 0.0 });
         let st = &mut self.ap;
         st.athr_i = lp;
         st.ias_prev = self.ias; st.ias_rate = 0.0;
@@ -450,11 +480,13 @@ impl FixedWing {
             self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);   // keep a safe speed
             self.emit(Ev::Nav, NavEv::End as u16, &[]);
         }
-        if (self.autopilot.lnav || (self.s.airliner && self.ap.app.is_some())) && !captured && m::abs(inp.roll) > 0.3 {
+        if (self.autopilot.lnav || self.ap.app.is_some()) && !captured && m::abs(inp.roll) > 0.3 {
             // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
             self.autopilot.lnav = false; nav_ok = false; self.autopilot.heading = wrap360(ad.psi / DEG);
             self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);
-            if self.ap.route_app || self.s.airliner { self.ap_disarm_approach(); }
+            let armed = self.ap.app.is_some();
+            if armed || self.ap.route_app || self.s.airliner { self.ap_disarm_approach(); }
+            if armed { self.ap.inhibit_search = true; }   // (a fighter's too: with the gear down the search would find the same runway again)
             self.emit(Ev::Nav, NavEv::Hdg as u16, &[]);
         }
         if nav_ok {
@@ -500,9 +532,13 @@ impl FixedWing {
             self.ap.search_t -= h;
             if self.ap.search_t <= 0.0 {
                 self.ap.search_t = 0.5;
-                let ends = w.as_ref().unwrap().runway_ends();
-                let found = find_approach(ends, self.pos.x, self.pos.z, ad.psi, 35000.0, self.autopilot.approach_runway);
-                if let Some(i) = found { self.ap.app_rw = ends[i]; }
+                // (a runway selected on the chart stays the pilot's; the autopilot's own choice has no hill in its path)
+                let (x, z) = (self.pos.x, self.pos.z);
+                let found = match self.autopilot.approach_runway {
+                    Some(o) => find_approach(w.as_ref().unwrap().runway_ends(), x, z, ad.psi, 35000.0, Some(o)),
+                    None => find_clear_approach(w, x, z, ad.psi, 35000.0),
+                };
+                if let Some(i) = found { self.ap.app_rw = w.as_ref().unwrap().runway_ends()[i]; }
                 self.ap.app = found;
             }
         }
@@ -528,7 +564,7 @@ impl FixedWing {
             let track_cmd = rw.course + m::asin(clamp(v_lat_des / m::max2(gs_speed, 30.0), -0.5, 0.5));
             // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed, one engine out slips
             // (weather or that failure only: else the old law, bit for bit)
-            if self.wx.as_ref().map_or(false, |w| w.windy) || self.fx.pedal_direct {
+            if self.wx.as_ref().map_or(false, |w| w.windy) || self.fx.pedal_direct || self.fx.thrust_yaw_comp {
                 let drift_l = if gs_speed > 20.0 { wrap180((ad.psi - m::atan2(self.velocity.x, -self.velocity.z)) / DEG) * DEG } else { 0.0 };
                 hdg_cmd = track_cmd + clamp(drift_l, -0.3, 0.3);
             } else { hdg_cmd = track_cmd; }
@@ -578,13 +614,26 @@ impl FixedWing {
             self.autopilot.speed = clamp_fixed_wing(self, request);
         }
 
-        let bank_max = p.bank_max * DEG;
+        // (a fighter that has lost an engine, below its approach speed and near the ground: see fixedwing-autopilot.js)
+        let mut bank_max = p.bank_max * DEG;
+        if fighter && self.fx.thrust_yaw_comp {
+            let q_s = self.ias / crate::js::or(self.v_speeds.vs1g, 1.0);
+            let q_a = self.ias / crate::js::or(self.v_speeds.vapp, 1.0);
+            let n_hold = 0.85 * q_s * q_s;
+            let n_turn = m::max2(n_hold, 1.6 * q_a * q_a);
+            bank_max = m::min2(bank_max, m::acos(1.0 / clamp(n_turn + (n_hold - n_turn) * clamp((420.0 - self.agl) / 150.0, 0.0, 1.0), 1.06, 2.0)));
+        }
         let hdg_err = wrap180((hdg_cmd - ad.psi) / DEG) * DEG;
         // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
         let nav_hdg = (nav_ok && self.ap.app.is_none()) || (self.ap.route_app && self.ap.phase == ApPhase::None);
         let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
         let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
         if self.s.airliner { bank_cmd = self.ap_limit_cruise_turn(h, bank_cmd); }
+        // a fighter on one engine: the steady bank that holds its rudder is trimmed on the approach
+        if self.fx.thrust_yaw_comp && self.ap.app.is_some() {
+            if m::abs(bank_cmd) < 5.0 * DEG { self.ap.bank_t = clamp(self.ap.bank_t + (ad.phi - self.ap.bank_t) * m::min2(1.0, h / 8.0), -4.0 * DEG, 4.0 * DEG); }
+            bank_cmd += self.ap.bank_t;
+        } else { self.ap.bank_t = 0.0; }
         // The vertical controller and A/THR share the current speed limits.
         let mut spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
         // the clouds' air: a fighter near its slowest speed adds half of the wind and the gusts, 20 kt at most
@@ -610,6 +659,9 @@ impl FixedWing {
                 let s_low = if athr { s_ref } else { m::min2(s_ref, crate::js::or(self.v_speeds.vls, 0.0) * 1.3) };
                 let s_high = if athr { s_ref } else { clamp_fixed_wing(self, 999.0) };
                 if vs > 0.0 && s_low - self.ias > 3.0 { vs = m::max2(0.0, vs - (s_low - self.ias - 3.0) * 1.2); }
+                // (a fighter climbs with the speed it has to spare, see fixedwing-autopilot.js)
+                if vs > 0.0 && fighter { vs = m::min2(vs, m::max2(0.0, (self.ias - crate::js::or(self.v_speeds.vls, 0.0) + 1.0) * 4.0)); }
+                if vs > 0.0 && fighter { vs = m::min2(vs, v * m::sin(m::max2(2.0 * DEG, 24.0 * DEG - ad.alpha))); }   // (the nose under 24°)
                 if vs < 0.0 { vs = -self.ap_descent_rate(-vs, self.ap.v - s_high); }
                 // Waypoint climb transition, as in fixedwing-autopilot.js.
                 let nav = &self.lnav.out;
@@ -639,8 +691,11 @@ impl FixedWing {
         self.ap_out.p_cmd = Some(clamp((bank_cmd - ad.phi) * 0.8, -p_max, p_max));
 
         let g_cmd = m::asin(clamp(vs_cmd / v, -0.6, 0.6));
-        let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
-        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else if self.ap.phase != ApPhase::None { 0.5 } else { 0.8 }, if fighter { 2.5 } else { 1.6 }));
+        let n_level = self.n_level(ad.gamma, ad.phi, true);
+        let n = n_level + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
+        // (near its slowest speeds a fighter's wing has no 2.5 g, see fixedwing-autopilot.js)
+        let n_top = if !fighter { 1.6 } else if self.ap.phase != ApPhase::None { 2.5 } else { let q = self.ias / crate::js::or(self.v_speeds.vs1g, 1.0); clamp(0.85 * q * q, n_level + 0.05, 2.5) };
+        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else if self.ap.phase != ApPhase::None { 0.5 } else { 0.8 }, n_top));
 
         if self.ap.phase == ApPhase::Rollout {
             self.ap_out.n_cmd = None; self.ap_out.p_cmd = None;
@@ -657,7 +712,9 @@ impl FixedWing {
         let rate = (ias - self.ap.ias_prev) / m::max2(h, 1e-4);
         self.ap.ias_prev = ias;
         self.ap.ias_rate += (rate - self.ap.ias_rate) * m::min2(1.0, h / 0.6);
-        let p_max_t = p.athr_max;
+        // (a fighter on one engine at the slow end of its speeds: the live one's afterburner too, 1..2)
+        let one = self.fx.thrust_yaw_comp && self.pp.has_ab && !self.all_out();
+        let p_max_t = p.athr_max + if one { clamp((crate::js::or(self.v_speeds.vapp, 0.0) + 12.0 - m::min2(spd, ias)) / 4.0, 0.0, 1.0) } else { 0.0 };
         if self.ap.retard { self.ap_out.power = Some(0.0); self.ap.athr_i = 0.0; }
         else if !self.autopilot.athr { self.ap_out.power = None; self.ap.athr_i = self.lever_power(); }
         else {

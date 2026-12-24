@@ -1,4 +1,6 @@
 // Lead-owned: the playable aircraft. Each entry loads its model (aircraft agent) and spec (physics agent) lazily.
+import { loadCode } from '../core/load-code.js';
+
 export const AIRCRAFT = [
   { id: 'f16', name: 'F-16C Fighting Falcon', role: 'Savaş uçağı', category: 'fighter', defaultSpawn: 'KNGZ-24' },
   { id: 'f22', name: 'F-22A Raptor', role: 'Hava üstünlük uçağı', category: 'fighter', defaultSpawn: 'KNGZ-24' },
@@ -14,6 +16,6 @@ export const AIRCRAFT = [
 export async function loadAircraftDefinition(id) {
   const entry = AIRCRAFT.find((a) => a.id === id);
   if (!entry) throw new Error(`unknown aircraft ${id}`);
-  const [modelMod, specMod] = await Promise.all([import(`./${id}/model.js`), import(`./${id}/spec.js`)]);
+  const [modelMod, specMod] = await Promise.all([loadCode(() => import(`./${id}/model.js`)), loadCode(() => import(`./${id}/spec.js`))]);
   return { ...entry, model: modelMod.model, createRig: modelMod.createRig, spec: specMod.default };
 }

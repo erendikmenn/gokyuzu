@@ -23,13 +23,15 @@ export function askedInVain(state, mapOpen) { if (listens(state, mapOpen)) state
  * The refuelling is loaded in a quiet moment after the start. Who calls the tanker before that is told so, has it loaded at once and the
  * call answered when it is there; where it could not be loaded, the next call tries again (some browsers keep a failed module: then it fails at once).
  * load: () => Promise of the refuelling (nothing: this flight is over) · say: (text, ms) · failed: (error, called)
+ * able: false for an aircraft that cannot take fuel (nothing is promised, the refuelling says why)
+ * forget(): the flight begins again; what was asked for in the last one is not answered in this one
  */
-export function onCall({ load, say, failed }) {
+export function onCall({ load, say, failed, able = true }) {
   let loading = null, called = false;
-  const begin = () => (loading ??= load().then((refuel) => { if (refuel && called) refuel.toggle(); }, (e) => {
+  const begin = () => (loading ??= load().then((refuel) => { if (refuel && called) refuel.answer(); }, (e) => {
     const was = called; loading = null; called = false;
     if (was) say('İkmal yüklenemedi', 2400);
     failed(e, was);
   }));
-  return { begin, call() { if (!called) say('İkmal hazırlanıyor…', 1500); called = true; return begin(); } };
+  return { begin, call() { if (!called && able) say('İkmal hazırlanıyor…', 1500); called = true; return begin(); }, forget() { called = false; } };
 }

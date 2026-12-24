@@ -29,14 +29,14 @@
 // per browser).
 import * as THREE from 'three';
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, KT } from './util.js';
+import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, glideEta, KT } from './util.js';
 import { keySet } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { AIRPORTS } from './data.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { trackEvent, setEventExtras } from '../core/telemetry.js';
 import { assistWanted } from '../flight/assist.js';
-import { wantedRunways } from '../missions/wanted.js';
+import { approachRunways, wantedRunways } from '../missions/wanted.js';
 import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open">
 
 // { landed: successful assisted landings, tip: 1 once the tip was shown, hs: start callouts shown (one per flight, the
@@ -105,8 +105,8 @@ function currentMission() {
 }
 /** Names of the runway ends the mission's step asks to land on, or null. */
 function missionRunways() {
-  const r = globalThis.__game?.mission;
-  return r && r.phase === 'run' ? wantedRunways(r.objective) : null;
+  const g = globalThis.__game, r = g?.mission;
+  return r && r.phase === 'run' ? approachRunways(r.objective, g.navRoute, (g.view || g.flight)?.position) : null;
 }
 /** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
 export function missionStays() {
@@ -147,11 +147,14 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
   box-shadow: 0 6px 18px rgba(92, 242, 200, .28); white-space: nowrap; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .gka-btn.on { display: inline-flex; align-items: center; gap: 6px; }
 .gka-btn.ghost { color: var(--gk-fg); background: rgba(255, 255, 255, .1); box-shadow: none; border: 1px solid rgba(255, 255, 255, .2); }
-/* (these two glows move by opacity alone, like .gkx-glow in touch.js: nothing is painted again) */
+/* (these two glows move by opacity alone, like .gkx-glow in touch.js: nothing is painted again, and on Windows no width of a growing blur is one
+   more program to compile, 15-35 ms each, in the first seconds of a new player's flight) */
 .gka-btn.pulse { position: relative; }
 .gka-btn.pulse::after, .gka-chip.hint::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; will-change: opacity; }
 .gka-btn.pulse::after { box-shadow: 0 0 0 6px rgba(92, 242, 200, .25), 0 6px 22px rgba(92, 242, 200, .32); animation: gka-glow 1.3s ease-in-out infinite; }
 @keyframes gka-glow { 50% { opacity: 1; } }
+html.gk-calm .gka-btn.pulse { box-shadow: 0 0 0 4px rgba(92, 242, 200, .3), 0 6px 18px rgba(92, 242, 200, .28); }
+html.gk-calm .gka-btn.pulse::after { content: none; }
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 html.gk-touch .gka-btn { min-height: 40px; padding: 8px 18px; font-size: 13.5px; }
 html.gk-touch .gka-cue { max-width: 44vw; font-size: 12.5px; }
@@ -262,7 +265,7 @@ html:not(.gk-touch) .gka-chip.ask .gka-chip-main { display: none; }
 .gka-chip.hint { box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
 .gka-chip.hint::after { inset: -1px; box-shadow: 0 0 0 5px rgba(92, 242, 200, .35), 0 0 18px rgba(92, 242, 200, .55); animation: gka-glow 1.4s ease-in-out infinite; }
 html.gk-calm .gka-chip.hint { box-shadow: 0 0 0 2px rgba(92, 242, 200, .7); }
-html.gk-calm .gka-chip.hint::after { animation: none; }
+html.gk-calm .gka-chip.hint::after { content: none; }
 .gka-chip.off.hint { color: var(--gk-fg); border-color: rgba(92, 242, 200, .45); }
 /* a callout under the chip, its caret pointing at it (placed and kept clear of toasts / cards / results in JS) */
 .gka-call { position: absolute; left: 0; top: 0; display: none; align-items: center; box-sizing: border-box; max-width: min(calc(100vw - 24px), calc(320px * var(--as)));
@@ -295,7 +298,7 @@ html.gk-touch .gka-chip-yes, html.gk-touch .gka-chip-no { min-height: 36px; min-
 const ARROW = '<svg class="gka-arrow" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0 -15 L11 1 L4 1 L4 14 L-4 14 L-4 1 L-11 1 Z"/></svg>';
 const CUES = {
   thr: (k) => (k.touch ? 'Kalkış: gaz sürgüsünü biraz yukarı it, gerisini destek yapar' : `Kalkış: ${k.chip('thrUp')} ile gazı biraz artır, gerisini destek yapar`),
-  rotate: (k) => (k.touch ? 'Burnu kaldır: çubuğu geri çekip tut' : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
+  rotate: (k) => (k.touch ? `Burnu kaldır: çubuğu ${k.inverted ? 'ileri itip' : 'geri çekip'} tut` : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
   gearUp: (k) => (k.touch ? 'Tırmanıyorsun: TAKIM ile iniş takımını topla' : `Tırmanıyorsun: ${k.chip('gear')} ile iniş takımını topla`),
   approach: () => 'İnmek istediğinde: İNİŞE GEÇ',
   route: (k, target) => k.touch ? `${k.chip('autopilot')} ile rotayı izle` : `${k.chip('autopilot')} ile ${rwLabel(target)} rotasını izle`,
@@ -314,7 +317,7 @@ const MESSAGES = {
   gear: (e) => (e.down ? 'Destek: iniş takımı indirildi' : 'Destek: iniş takımı toplandı'),
   // (flap and speedbrake steps: the HUD's own readouts show them; a toast for each would crowd the approach)
   atOff: () => 'Otomatik gaz kapandı: gaz sende',
-  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : 'Yakında inilebilecek bir pist yok'),
+  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Pistlere yetişmiyor: denize iniliyor, takımları açma' : 'Yakında inilebilecek bir pist yok'),
   goAround: () => 'Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak',
   hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
   forward: () => 'İleri uçuş: askıda tutma kapandı',
@@ -398,7 +401,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   call.setAttribute('role', 'status');
 
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
-  let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
+  let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0, spent = 0, lastE = 0;
   let routeTarget = '', routeCueT = 0;
   // the mission's step asks for a runway: "İnişe geç" goes there, not to the nearest (looked up when the step changes)
   let ownField = false, askedOf = null, asks = false;
@@ -728,7 +731,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     pathEl.setAttribute('d', d);
   }
 
-  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and a fighter glides, not on the 3° path. */
+  const speedOf = (v) => Math.hypot(v.x, v.y, v.z);
+  /** No thrust to be had (src/flight/assist.js _noThrust): nothing holds a speed with the throttle, and it glides, not on the 3° path. */
   const noThrust = (f) => !heli && !(f.fuel > 0 && Array.isArray(f.engines) && f.engines.some((e) => !e.failed));
 
   function update(dt, f, info = {}) {
@@ -858,7 +862,13 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       } else cue.classList.remove('on');
     }
     // ---- protection line
-    const glide = dead && !!f.spec && f.spec.category === 'fighter';
+    const glide = dead;
+    // the height a second the glide costs, speed counted as height; never less than the best glide's (right after the failure the engines still push)
+    if (glide) {
+      const v = speedOf(f.velocity), e = f.position.y + v * v / 19.62, least = v * (f.spec && f.spec.category === 'fighter' ? 0.14 : 0.065);
+      if (!(spent > 0)) spent = least; else if (dt > 0) spent = Math.max(least, spent + (clamp((lastE - e) / dt, 0, 5 * least) - spent) * Math.min(1, dt / 8));
+      lastE = e;
+    } else spent = 0;
     const pr = a.prot === 'pullUp' && glide ? PROT.terrain : a.prot && PROT[a.prot] ? PROT[a.prot] : '';   // (gliding: it does not climb)
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
     // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
@@ -881,11 +891,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !dead ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${glide ? glideEta(ap, f.groundSpeed, ap.rw ? f.position.y - ap.rw.elevation : f.agl, speedOf(f.velocity), spent) : approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !glide ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;
         let rel = ((ap.trackCmd - track) * 180 / Math.PI) % 360; if (rel > 180) rel -= 360; if (rel < -180) rel += 360;
+        if (rel * ap.dir < 0 && Math.abs(rel) > 60) rel = ap.dir * (360 - Math.abs(rel));   // (the long way round, toward the centreline: the side the words say)
         const rot = Math.round(clamp(rel, -120, 120) / 3) * 3;
         if (rot !== lastRot) { lastRot = rot; arrow.style.transform = `rotate(${rot}deg)`; }
         const turn = Math.abs(rel) > 25;
@@ -894,7 +905,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const dot = Math.round(clamp(-ap.vert / 60, -1, 1) * 15);
         if (dot !== lastDot) { lastDot = dot; gsDot.style.transform = `translateY(${dot}px)`; }
       }
-      const atOn = !!(a.at && a.at.on) && !dead;
+      const atOn = !!(a.at && a.at.on) && !glide;
       if (atOn !== lastAt) { lastAt = atOn; atTag.style.display = atOn ? '' : 'none'; }
     }
     // (phones: at most 20 times a second; elsewhere every frame, the gates stay glued to the scene)

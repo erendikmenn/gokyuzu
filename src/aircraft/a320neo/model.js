@@ -17,6 +17,7 @@ import { NIGHT } from './night.js';
 import { matName, stowedParts } from '../stowed.js';
 import { nightSkin } from '../night-skin.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs resolved against this module so they work from index.html and from dev/*.html alike.
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -127,7 +128,7 @@ function deckMotion(cabin) {
 
 function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(255,255,255,0.85)');
   r.addColorStop(0.45, 'rgba(255,255,255,0.18)'); r.addColorStop(1, 'rgba(255,255,255,0)');
@@ -137,7 +138,7 @@ function glowTexture() {
 
 function fanBlurTexture() {
   const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
-  const g = c.getContext('2d'), m = s / 2;
+  const g = uploadContext(c), m = s / 2;
   g.clearRect(0, 0, s, s);
   // hub-to-tip smeared blades: darker ring with faint radial streaks
   for (let i = 0; i < 180; i++) {

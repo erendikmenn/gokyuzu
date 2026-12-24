@@ -100,6 +100,12 @@ check('three.js loaders: URL modifier installed on a manager', (() => {
   try { await A.assetData('assets/sf/city/l0/x.json', 'json'); } catch (e) { err = e; }
   check('bad JSON: not a network error, not retried', err && !A.isNetworkError(err) && calls.length === 1);
 }
+{
+  handler = () => json({ ok: 1 }); calls = [];
+  const L = A.createAssetLoader({ extensions: { has: () => false }, capabilities: {} });
+  await L.loadJSON('assets/sf/airports/ksfo.json', { cache: 'reload' }); await L.loadBinary('assets/sf/airports/ksfo.bin', { cache: 'reload' }); await L.loadJSON('assets/sf/airports/ksfo.json');
+  check('the loader hands on how a file is to be asked for (airport-pack.js: past the browser\'s cache)', calls.map((c) => c.init?.cache || '').join() === 'reload,reload,', calls.map((c) => c.init?.cache || '').join());
+}
 
 // ---- withRetry (three.js loader calls) and error classification
 {
@@ -227,6 +233,40 @@ check('retryDelay: grows, capped at ~60 s', A.retryDelay(1) < A.retryDelay(3) &&
   const one = glb(); let n = 0; L.file.loadAsync = async () => { n++; return one; };
   const two = await Promise.all([L.loadGLTF('x/two.glb', { cache: false }), L.loadGLTF('x/two.glb', { cache: false })]);
   check('built model: a download shared by two is left to the collector', n === 2 && two.every((m) => m.scene.children[0].geometry.attributes.position.count === 3) && one.byteLength > 0);
+}
+
+// ---- a texture file shared by several models (shared/*.ktx2): one download for all, and a model is not taken without it
+{
+  const THREE = await import('three'), { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js');
+  globalThis.self ??= globalThis;   // (GLTFLoader looks for self.URL)
+  const A = await import('../src/core/assets.js'), real = KTX2Loader.prototype.load, asked = [];
+  let answer = () => new THREE.CompressedTexture([], 4, 4);
+  KTX2Loader.prototype.load = function (url, onLoad, onProgress, onError) { asked.push(url); setTimeout(() => { try { onLoad(answer()); } catch (e) { onError(e); } }, 1); };
+  const L = A.createAssetLoader({ extensions: { has: () => false }, capabilities: {} });
+  KTX2Loader.prototype.load = real;
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }], textures: [{ extensions: { KHR_texture_basisu: { source: 0 } } }], images: [{ name: 'stone', uri: 'shared/stone.ktx2', mimeType: 'image/ktx2' }],
+    extensionsUsed: ['KHR_texture_basisu'], extensionsRequired: ['KHR_texture_basisu'], accessors: [{ componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [0, 0, 0] }] };
+  let models = 0;
+  L.file.loadAsync = async () => { models++; return new TextEncoder().encode(JSON.stringify(json)).buffer; };
+  const map = (g) => g.scene.children[0].material.map;
+  const [a, b] = await Promise.all([L.loadGLTF('lm/a.gltf'), L.loadGLTF('lm/b.gltf')]);
+  check('shared texture: one download, one object in both models', asked.length === 1 && asked[0].endsWith('lm/shared/stone.ktx2') && map(a) && map(a) === map(b), `${asked.length} downloads`);
+  let left = 1;
+  answer = () => { if (left-- > 0) throw new TypeError('Failed to fetch'); return new THREE.CompressedTexture([], 4, 4); };
+  models = 0;
+  const c = await L.loadGLTF('other/c.gltf');
+  check('shared texture: lost once, the model is loaded again and has it', models === 2 && !!map(c), `${models} loads, map ${!!map(c)}`);
+  json.materials = [{ emissiveTexture: { index: 0 } }]; left = 1; models = 0;   // (a picture of light has a loader of its own: block-format.js)
+  const light = await L.loadGLTF('night/l.gltf').then((g) => g.scene.children[0].material.emissiveMap);
+  check('shared texture: a picture of light lost once, the model is loaded again and has it', models === 2 && !!light, `${models} loads, emissiveMap ${!!light}`);
+  json.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+  left = Infinity;
+  const d = await L.loadGLTF('third/d.gltf').then(() => null, (e) => e);
+  check('shared texture: lost for good, the model fails as a connection error (asked for again later)', A.isNetworkError(d));
+  answer = () => { throw new Error('not a KTX2 file'); };
+  const e = await L.loadGLTF('fourth/e.gltf').then((g) => g, () => null);
+  check('shared texture: a broken file is no connection error, the model comes without it', !!e && !map(e));
 }
 
 globalThis.setTimeout = realSetTimeout;

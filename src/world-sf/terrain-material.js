@@ -240,6 +240,9 @@ const FRAG_MAP = /* glsl */`
   float faceSlope = length(fn.xz) / max(abs(fn.y), 1e-3);
   float maxSlope = 0.2 + uTile.x * 0.035;
   a = max(a, smoothstep(maxSlope, maxSlope * 1.8, faceSlope));
+  // the foot of a seawall: 4 m down over one 5 m step, and where the shore runs across the grid every second triangle lies too flat for that rule and was
+  // water up the wall, a row of teeth (KSFO, before 28R). On the finest tiles what is above the sea and not level is land
+  if (uTile.x < 4.5 && vSfWorld.y < 6.0) a = max(a, smoothstep(0.03, 0.08, faceSlope) * smoothstep(0.05, 0.25, vSfWorld.y));
   }
   sfLandA = a;
   vec3 land = img.rgb * uLand.rgb;
@@ -249,9 +252,9 @@ const FRAG_MAP = /* glsl */`
   vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
   // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
   float dfade = 1.0 - smoothstep(80.0, 600.0, sfDist);
-  if (SF_WATER >= 1 && dfade > 0.0) {
-    float g1 = texture2D(uDetailTex, vSfWorld.xz / 23.0).r;
-    float g2 = texture2D(uDetailTex, vSfWorld.xz / 97.0 + 0.31).g;
+  if (SF_WATER >= 1 && dfade > 0.0 && a > 0.0) {   // (open water: none of it would show)
+    float g1 = textureGrad(uDetailTex, vSfWorld.xz / 23.0, sfGx / 23.0, sfGy / 23.0).r;
+    float g2 = textureGrad(uDetailTex, vSfWorld.xz / 97.0 + 0.31, sfGx / 97.0, sfGy / 97.0).g;
     land *= 1.0 + ((g1 - 0.5) * 0.45 + (g2 - 0.5) * 0.35) * dfade;
   }
 #if defined(SF_GROUND_FAR) && SF_WATER >= 1
@@ -259,7 +262,7 @@ const FRAG_MAP = /* glsl */`
   // (clumps of 8 to 16 m, lit from the sun's side: the difference of two samples toward the sun), open land soft patches.
   // World xz at one scale, so nothing jumps when a finer tile arrives; mipmaps take it out where it is below a pixel
   float mfade = smoothstep(120.0, 500.0, sfDist) * (1.0 - smoothstep(4000.0, 7000.0, sfDist));
-  if (mfade > 0.0) {
+  if (mfade > 0.0 && a > 0.0) {
     vec2 mUv = SF_R1 * vSfWorld.xz / 430.0;
     vec3 m1 = textureGrad(uDetailTex, mUv, SF_R1 * sfGx / 430.0, SF_R1 * sfGy / 430.0).rgb - 0.5;
     float woods = smoothstep(0.10, 0.45, (2.0 * land.g - land.r - land.b) / max(2.0 * l, 1e-3)) * (1.0 - smoothstep(0.10, 0.22, l));
@@ -405,9 +408,11 @@ let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
 export const terrainMaterialState = { water: 2, clouds: null, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 7 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+/** The SF_WATER of a quality's `water`. */
+export const waterLevel = (w) => WATER_LEVEL[w] ?? 2;
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
-  const v = WATER_LEVEL[w] ?? 2;
+  const v = waterLevel(w);
   if (v === terrainMaterialState.water) return false;
   terrainMaterialState.water = v;
   return true;

@@ -27,6 +27,7 @@ import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } fr
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { isNetworkError, retryIn } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
@@ -328,18 +329,25 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     return m4aOK;
   }
-  const fetchDecode = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(refusal(r)))).then(decode);
+  // An aircraft brings some fifty files, ready to decode in the moment the flight begins: decoded all together they kept every core busy
+  // (and its first frames waiting). The ones nobody has asked to hear yet are decoded two at a time; one that is played goes at once
+  const patient = new Set(), waiting = new Map(); let decoding = 0;   // (names; name -> let it go)
+  const go = (rel) => { const start = waiting.get(rel); waiting.delete(rel); decoding++; start(); };
+  const nextTurns = () => { while (decoding < 2 && waiting.size) go(waiting.keys().next().value); };
+  const inTurn = (rel, ab) => new Promise((start) => { waiting.set(rel, start); nextTurns(); }).then(() => decode(ab)).finally(() => { decoding--; nextTurns(); });
+  const fetchDecode = (url, rel) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(refusal(r)))).then((ab) => (patient.has(rel) ? inTurn(rel, ab) : decode(ab)));
 
-  function getBuffer(rel) {
+  function getBuffer(rel, { later = false } = {}) {
     if (!rel) return Promise.resolve(null);
+    if (!later) { patient.delete(rel); if (waiting.has(rel)) go(rel); } else if (!bufCache.has(rel)) patient.add(rel);
     if (!bufCache.has(rel)) {
       const p = loadManifest().then((man) => {
         const m = man && man[rel];
         // ?v=<content hash> (added to the manifest by the publish build) makes browsers fetch changed sounds anew
         const ver = (ext) => (m && m.h && m.h[ext] ? `?v=${m.h[ext]}` : '');
-        const wav = () => fetchDecode(ASSET_BASE + rel + '.wav' + ver('wav'));
+        const wav = () => fetchDecode(ASSET_BASE + rel + '.wav' + ver('wav'), rel);
         if (m && m.m4a && canM4A()) {
-          return fetchDecode(ASSET_BASE + rel + '.m4a' + ver('m4a')).then((buf) => {
+          return fetchDecode(ASSET_BASE + rel + '.m4a' + ver('m4a'), rel).then((buf) => {
             if (typeof m.loopStart === 'number' && typeof m.loopDur === 'number') buf.__loop = { start: m.loopStart, dur: m.loopDur };
             return buf;
           }, (e) => { if (isNetworkError(e)) throw e; return wav(); });      // (the published game has no WAV: no connection is no reason to look for it)
@@ -386,7 +394,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     ensureContext();
     let profile;
     try {
-      profile = (await import(`./profiles/${id}.js`)).default;
+      profile = (await loadCode(() => import(`./profiles/${id}.js`))).default;
     } catch (e) {
       warnOnce('p:' + id, `no sound profile for "${id}"`, e);
       if (seq === loadSeq) teardown();
@@ -403,17 +411,17 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // mobile hook (docs/errors/audit.md #1): phones / tablets decode the aircraft's own engine / rotor loops first, the
     // shared layers (wind, gear, brakes…) 5 s later and alerts / callouts / one-shots from 10 s on, one at a time
     // (they are also fetched on demand when played), so the decoded PCM does not land in the post-ready memory peak
+    const layerFiles = new Set((profile.layers || []).map((l) => l.file)), shots = new Set(Object.values(profile.shots || {}));
+    const rest = files.filter((f) => !layerFiles.has(f)).sort((a, b) => shots.has(a) - shots.has(b));   // (warnings and callouts first)
     let loads;
-    const layerFiles = new Set((profile.layers || []).map((l) => l.file));
     if (!isMobile()) {
-      // a slow line (main.js): first what is heard all the time; alerts, callouts and one-shots 3 s later (or when played)
-      loads = files.filter((f) => !slow || layerFiles.has(f)).map(getBuffer);
-      if (slow) setTimeout(() => { if (seq === loadSeq) files.forEach(getBuffer); }, 3000);
+      // first what is heard all the time; alerts, callouts and one-shots in turn (a slow line, main.js: 3 s later, or when played)
+      loads = [...layerFiles].map((f) => getBuffer(f));
+      const others = () => { if (seq === loadSeq) for (const f of rest) getBuffer(f, { later: true }); };
+      if (slow) setTimeout(others, 3000); else others();
     } else {
-      const own = files.filter((f) => layerFiles.has(f) && !/^common\//.test(f));
-      const shared = files.filter((f) => layerFiles.has(f) && /^common\//.test(f));
-      const rest = files.filter((f) => !layerFiles.has(f));
-      loads = own.map(getBuffer);
+      const own = [...layerFiles].filter((f) => !/^common\//.test(f)), shared = [...layerFiles].filter((f) => /^common\//.test(f));
+      loads = own.map((f) => getBuffer(f));
       const later = (list, ms) => setTimeout(async () => { for (const f of list) { if (seq !== loadSeq) return; await getBuffer(f); } }, ms);
       later(shared, 5000);
       later(rest, 10000);
@@ -687,7 +695,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       I.stabT = I.visT;
     }
     s.stabMoving += ((I.stabRuns || 0) - s.stabMoving) * (1 - Math.exp(-dt / 0.15));
-    s.elevator = num(f.elevator);
+    s.trim = num(f.trim);
     s.refuel += ((I.fuelFlow ? 1 : 0) - s.refuel) * (1 - Math.exp(-dt / 0.4));
     let rot = f.rotorRPM;
     if (rot == null && vis && vis.rotor) rot = vis.rotor.rpm;

@@ -134,8 +134,6 @@ function yoke(a) {
       Array.from({ length: 20 }, (_, i) => neck(i / 20, j)), j === 3 ? .0035 : .0056,
       { loop: true, steps: 30, sides: 5 });
   }
-  const hem = [...[9, 10, 11, 12].map(j => neck(.65, j)), ...[12, 11, 10, 9].map(j => neck(.15, j))];
-  seam(a, a.root, cloth, '#0b0d15', hem, .0026);
 }
 
 function jacket(a) {

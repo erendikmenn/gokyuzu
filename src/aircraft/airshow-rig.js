@@ -210,7 +210,10 @@ function petals(node, nozzle, moving) {
       p.needsUpdate = true;
     }
   };
-  for (const set of sets) for (const { geometry } of set?.meshes || []) geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, nozzle.flap / 2), 2 * nozzle.radius);
+  for (const set of sets) for (const { geometry } of set?.meshes || []) {
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, nozzle.flap / 2), 2 * nozzle.radius);
+    const p = geometry.attributes.position; (p.isInterleavedBufferAttribute ? p.data : p).setUsage(THREE.DynamicDrawUsage);   // (rig-draw-batch.js leaves them alone)
+  }
   return (i, e, dt) => {
     const set = sets[i];
     if (!set) return 1;
