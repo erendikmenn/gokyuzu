@@ -26,7 +26,7 @@ const LONGEST = {
   'air-home': () => ['Meydan önünde', 'Meydan 12,3 km', 'Sağa 170°'], 'air-fuel': () => ['Yakıt akıyor: %100', 'Tanker çağrılıyor', 'Yeniden çağır: İKMAL', 'Tanker yükleniyor'], 'air-duty': none,
   repel: () => ['2/2 dışarıda', 'Saha boş, bekle', 'Sen 3 · Kırmızı 1'], home: (o) => [`ya da ${o.name || 'Çanakkale'} pistine in`], guard: () => ['Rota %100'], evade: () => ['5/5'], chase: () => ['Sen 3 · Kırmızı 1'],
   stop: () => ['3/3'], shadow: () => ['Yakınından geç, ne olduğuna bak', 'Yanından ayrılma', 'İniyor: %100'],
-  drop: () => ['', '2.500 / 2.500 L'], fill: () => ['2.500 / 2.500 L'], hoist: () => ['Vinç toplanıyor', 'Çekiliyor · 30 m'], deliver: () => ['Yerde kal', 'İçeride'], board: (o) => [o.comeText || 'Yerde kal', ...(o.fetch ? ['Kurtarıcılar gidiyor', 'Sedyeye alıyorlar'] : [])],
+  drop: () => ['', '2.500 / 2.500 L'], fill: () => ['2.500 / 2.500 L'], hoist: () => ['Vinç toplanıyor', 'Çekiliyor · 30 m'], deliver: () => ['Yerde kal', 'İçeride'], board: (o) => [o.comeText || 'Yerde kal', ...(o.fetch ? ['Kurtarıcılar gidiyor', 'Sedyeye alıyorlar', 'Çok yakın: kalk', 'Biraz açığa in'] : [])],
   pass: () => ['halkadan hatta gir', '▲ 1.250 ft'], figure: () => ['%100'], place: () => ['yerine 2.000 m', 'yerine 995 m'], rock: () => ['2/2'],
 };
 const rows = [], unknown = new Set(), names = [];

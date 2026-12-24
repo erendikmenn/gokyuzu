@@ -363,7 +363,7 @@ function uh60Eng(env) {
     text(g, `${run && runs(S, 0) ? 48 : 0}  ${run && runs(S, 1) ? 47 : 0}`, 900, 608, HC.green, 'right', font(28));
     text(g, run ? '92  94' : '21  21', 900, 650, HC.green, 'right', font(28));
     text(g, run ? '41' : '0', 900, 692, HC.green, 'right', font(28));
-    if (S.warn.lowRotor || S.warn.stall) text(g, 'LOW ROTOR RPM', 500, 84, HC.red, 'center', font(34));
+    if (S.warn.lowRotor) text(g, 'LOW ROTOR RPM', 500, 84, HC.red, 'center', font(34));
     else if (S.warn.overtorque) text(g, 'OVERTORQUE', 500, 84, HC.red, 'center', font(34));
     else if (S.warn.lowFuel) text(g, 'LOW FUEL', 500, 84, HC.yellow, 'center', font(34));
     const eng = engineWarning(S);

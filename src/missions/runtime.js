@@ -414,7 +414,7 @@ export function createMissionRuntime(plan, ctx) {
       }
       if ((uiT -= dt) <= 0 || phase !== 'run') {
         uiT = 0.1;
-        ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f, turn: env.sys.border?.turn || 0 });
+        ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || (phase === 'run' ? null : objectives.at(-1)), phase, flight: f, turn: env.sys.border?.turn || 0 });
       }
       landingTarget(objectives[cur], f.assist?.app, !!f.onGround);      // (the mark on the runway being flown to)
       const at = objectives[cur], tg = at && at.status === 'active' ? at.target : null;

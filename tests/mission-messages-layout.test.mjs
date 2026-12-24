@@ -47,7 +47,7 @@ async function open(width, height, touch, mission) {
     const NAMES = { strip: '.gkq-strip', hint: '.gkt-hint.on', card: '.gkls-card.on', toast: '.gkh-toast.show', warn: '.gkh-w.on', pilot: '.gkh-fma.on', row: '.gkh-strip' };
     /** Shows what is asked for and → the boxes; every pair that touches; what runs off the screen. */
     window.__show = async ({ hint, card, warn, hover, text, v = 'chase' }) => {
-      view = v; f.autopilot = hover ? { on: true, mode: 'HOVER', heading: 212, altitude: 12, radar: true } : { on: false }; f.collective = hint ? 0 : 0.5; f.verticalSpeed = hint ? -8 : 0; f.warnings = warn ? { sink: true, lowRotor: true, pullUp: true } : {};
+      view = v; f.autopilot = hover ? { on: true, mode: 'HOVER', heading: 212, altitude: 12, radar: true } : { on: false }; f.collective = hint ? 0 : 0.5; f.verticalSpeed = hint ? -8 : 0; f.warnings = warn === 'stall' ? { stall: true } : warn ? { sink: true, lowRotor: true, pullUp: true } : {};
       if (card) { f.onGround = true; f.verticalSpeed = -0.3; for (const cb of on.touchdown || []) cb({ verticalSpeed: -0.3, onRunway: false }); await frames(4, 1); f.onGround = false; f.verticalSpeed = hint ? -8 : 0; }
       await frames(6, 0.3); if (text) hud.showMessage(text, 9000);
       await frames(6);
@@ -58,6 +58,7 @@ async function open(width, height, touch, mission) {
         for (let j = i + 1; j < K.length; j++) { const b = box[K[j]]; if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) wrong.push(`${K[i]} × ${K[j]}`); } }
       return { box: Object.fromEntries(K.map((k) => [k, ['left', 'top', 'right', 'bottom'].map((q) => Math.round(box[k][q]))])), wrong };
     };
+    window.__craft = (category) => hud.setAircraft({ ...def, spec: { ...spec, category } }, { quiet: true });
     window.__clear = async () => { f.collective = 0.5; f.verticalSpeed = 0; f.warnings = {}; landing.reset(); onboarding.reset(); document.querySelector('.gkh-toast').classList.remove('show'); await frames(3, 7); await new Promise((r) => setTimeout(r, 340)); await frames(2); };
   }, { touch, mission });
   return page;
@@ -99,6 +100,12 @@ for (const [name, w, h, touch] of [['telephone', 844, 390, true], ['small teleph
   }, TEXT);
   check('computer: the mission\'s words go below the assist\'s line that comes after them, stay there, and the next ones start at the top', got.under >= got.line && got.under > got.first && got.still === got.under && got.next === got.first, JSON.stringify(got));
   await page.context().close().catch(() => {}); }
+// overloaded rotor blades are no stall: a helicopter's words say so ("Hız kaybı" would make one fly faster), an aeroplane keeps its own
+for (const [name, w, h, touch] of [['small telephone', 667, 375, true], ['computer', 1280, 720, false]]) {
+  const page = await open(w, h, touch, true), got = await page.evaluate(async () => { const R = []; for (const c of ['helicopter', 'fighter', 'helicopter']) { window.__craft(c); const { box, wrong } = await window.__show({ warn: 'stall', text: 'Sedye geliyor: yerde kal' }); R.push([[...document.querySelectorAll('.gkh-w.on')].map((e) => [...e.children].map((n) => n.textContent).join(' / ')).join(), box.warn, wrong.join()]); } return R; });
+  check(`${name}: a helicopter's rotor is overloaded, an aeroplane stalls`, got[0][0] === 'ROTOR ZORLANIYOR / Kolektifi azalt, yavaşla' && got[1][0] === 'STALL / Hız kaybı' && got[2][0] === got[0][0] && got.every((g) => !g[2]), JSON.stringify(got)); await shoot(page, `${name}-rotor`);
+  await page.context().close().catch(() => {});
+}
 await browser.close();
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);

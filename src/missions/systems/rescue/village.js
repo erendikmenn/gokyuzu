@@ -3,8 +3,8 @@
 // createVillage() draws it. The road beyond the last houses lies under the snow: only its poles show where it goes.
 import * as THREE from 'three';
 import { workshop } from './shape.js';
-import { createPuffs } from './fx.js';
-import { houseGeometry, stackGeometry, SNOW } from './props.js';
+import { createWisps } from './fx.js';
+import { houseGeometry, stackGeometry, stackOf, SNOW } from './props.js';
 
 const STEP = 6, HALF = 25;                                                 // the lane: steps (m), and how many each way
 export const LANE = 2.1;                                                   // half its width between the banks of snow
@@ -163,7 +163,7 @@ export function createVillage({ ground, blocked, r, light, from, wind, home, bod
   const all = sets.flatMap((q_) => q_.L); let n = 0, moved = false;
   const place = () => { for (const q_ of sets) q_.set(); string(); };
   for (const e of all) e.y = ground(e.x, e.z); place(); road.all();
-  const roofs = V.houses.filter((_, i) => i % 4 === 0).slice(0, 5), puffs = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, quick: 0.15, s0: 0.9, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, roofs.length)]; if (h) w.set(h.x, h.y + 4.9, h.z, 0.9); else w.set(0, -500, 0, 0); });
+  const roofs = V.houses.filter((_, i) => i % 4 === 0).slice(0, 5), puffs = createWisps({ n: 5, life: 16, rise: 20, s0: 0.28, s1: 3.6, dense: 0.8, wind, from: [0.50, 0.51, 0.53], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i], H = h ? stackOf(h.k) : null; if (h) w.set(h.x + Math.cos(h.a) * H[0] + Math.sin(h.a) * H[2], h.y + H[1], h.z - Math.sin(h.a) * H[0] + Math.cos(h.a) * H[2], (i * 0.618) % 1); else w.set(0, 0, 0, -1); });
   group.add(puffs.mesh);
   return {
     plan: V, group, far, puffs,
