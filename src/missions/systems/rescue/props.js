@@ -89,12 +89,12 @@ export function chuteGeometry() {
   for (let i = 0; i < n; i += 2) { const a = P[m][i]; w.poly([a, [a[0] + 0.02, a[1] + 0.02, a[2]], [7.2, 0.15, 1.2]], '#d8d6cc'); }
   return soft(soften(w.build()));
 }
-/** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground. */
-export function footShade() {
-  const N = 32, px = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const d = Math.min(1, Math.hypot((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1)); px[(i * N + j) * 4 + 3] = 255 * 0.62 * (1 - d * d) ** 2; }
+/** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground; beside his real shadow it is small, only where he touches it. */
+export function footShade(car = false) {
+  const N = 32, px = new Uint8Array(N * N * 4), side = (q) => { const t = Math.min(1, Math.max(0, (1 - Math.abs(q)) * 2.4)); return t * t * (3 - 2 * t); };      // (car: even under all of it, soft along its four sides)
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, d = Math.min(1, Math.hypot(x, y)); px[(i * N + j) * 4 + 3] = 255 * (car ? 0.72 * side(x) * side(y) : 0.62 * (1 - d * d) ** 2); }
   const map = new THREE.DataTexture(px, N, N); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, color: 0x0a1018, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(car ? 3 : 1.5, car ? 6.9 : 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, color: 0x0a1018, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   m.name = 'foot_shade'; m.renderOrder = 2; return m;
 }
 

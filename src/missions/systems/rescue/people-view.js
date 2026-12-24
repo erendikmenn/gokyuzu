@@ -68,7 +68,8 @@ export function createPeopleView(o, mats) {
   // ---- the ambulance beside the pad they fly to
   const goal = o.mission.objectives.find((q) => q.type === 'deliver'), { group: amb, blue } = createAmbulance(mats.body); amb.visible = !!goal; group.add(amb);
   const nurse = person('medic'); nurse.at.position.set(1.9, 0, -1.4); amb.add(nurse.at);
-  const spot = P.footShade(), spot2 = S.kind === 'peak' ? P.footShade() : null; spot.position.set(1.9, 0.03, -1.4); amb.add(spot); if (spot2) group.add(spot2);
+  const spot = P.footShade(), spot2 = S.kind === 'peak' ? P.footShade() : null; spot.position.set(1.9, 0.05, -1.4); amb.add(spot); if (spot2) group.add(spot2);
+  const under = P.footShade(true); under.position.set(0, 0.05, 0); amb.add(under);      // (the shadow map lets the first hand's breadth go: what stands on concrete needs its dark foot)
   let placed = false;
   function park() {
     let best = 1e9, at = null;
@@ -241,7 +242,7 @@ export function createPeopleView(o, mats) {
         if (wn || winchman.at.visible) lift(dt, s, wn, cur);
         if (straps && !wn) straps.visible = stretcher.visible = empty.visible = warm;
         if (warm) { winchman.at.visible = cable.visible = hook.visible = true; if (straps) straps.visible = stretcher.visible = empty.visible = true; }
-        if (spot2) { spot2.visible = near && !sys.aboard && st !== 'up' && !man.at.castShadow; if (spot2.visible) { spot2.position.set(0, ground(0, 0) + 0.05, 0.1); spot2.quaternion.setFromUnitVectors(up, w.set(ground(-0.6, 0) - ground(0.6, 0), 1.2, ground(0, -0.6) - ground(0, 0.6)).normalize()); } }
+        if (spot2) { spot2.visible = near && !sys.aboard && st !== 'up'; spot2.scale.setScalar(man.at.castShadow ? 0.55 : 1); if (spot2.visible) { spot2.position.set(0, ground(0, 0) + 0.05, 0.1); spot2.quaternion.setFromUnitVectors(up, w.set(ground(-0.6, 0) - ground(0.6, 0), 1.2, ground(0, -0.6) - ground(0, 0.6)).normalize()); } }
         if (st !== 'up') {
           if (st === 'in' || sys.aboard || straps && st === 'work' && wn.t > cur.def.work * 0.55) man.at.visible = false;
           else if ((man.at.visible = near)) {
@@ -261,7 +262,8 @@ export function createPeopleView(o, mats) {
       if (chimneys) { chimneys.mesh.visible = heli < 5000 || warm; if (chimneys.mesh.visible) chimneys.update(dt); }
       if (goal) {
         const d = Math.hypot(s.x - goal.x, s.z - goal.z); amb.visible = d < 4000 || warm;
-        if (amb.visible) { if (!placed && d < 1500) { placed = true; park(); } if (d < 1500) amb.position.y = ground(amb.position.x, amb.position.z); blue.visible = warm || (t * 2.4) % 1 < 0.5; spot.visible = !nurse.at.castShadow; if (d < 600) nurse.pose(wash > 0.3 && d < 60 ? 'crouch' : 'stand', t); }
+        if (amb.visible) { const by = d < 1500 || !!o.camera && Math.hypot(o.camera.position.x - goal.x, o.camera.position.z - goal.z) < 1500; if (!placed && by) { placed = true; park(); } if (by) amb.position.y = ground(amb.position.x, amb.position.z) + 0.05;      // (the concrete is drawn up to 7 cm over the ground one stands on)
+          blue.visible = warm || (t * 2.4) % 1 < 0.5; spot.scale.setScalar(nurse.at.castShadow ? 0.45 : 1); if (d < 600) nurse.pose(wash > 0.3 && d < 60 ? 'crouch' : 'stand', t); }
       }
       if (dt > 0) sounds(dt, s, cur);
     },
