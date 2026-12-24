@@ -262,7 +262,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       if (u.out) continue;
       geometry(p, c, G);
       let k = u.low ? c.brain.rest + G.range * 0.35 : G.range + G.off * 45 - (u === me.quarry && me.holds > 0 ? 4000 : 0) - (u === boxed ? 600 : 0);
-      if (press) k += taken(u) - (C.key && Math.hypot(c.pos.x - C.key.x, c.pos.z - C.key.z) < C.key.r + 8000 && u.stage !== 'waver' ? 40000 : 0);      // (more than any distance here: at 15-25 km he lost to the one already on his way out, and the point with him)
+      if (press) k += taken(u) - (C.key && Math.hypot(c.pos.x - C.key.x, c.pos.z - C.key.z) < C.key.r + 8000 && u.stage !== 'waver' ? (u.stage === 'push' ? 40000 : 6000) : 0);      // (on his way there more than any distance here: at 15-25 km he lost to the one already on his way out, and the point with him)
       if (k < best) { best = k; f = u; }
     }
     sys.focus = f ? f.craft.pos : waits;      // (nobody left to go for: where he comes back from)

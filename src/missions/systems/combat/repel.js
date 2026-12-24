@@ -111,7 +111,7 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
         }
         sys.keyDist = best;
         if (best < key.r) sys.lost = { text: 'Rakip hassas noktaya ulaştı', code: 'through' };
-        else if (soon) say('Rakip hassas noktaya 5 km kaldı: hemen önünü kes', 'warn');
+        else if (soon) say('Rakip hassas noktaya 5 km uzakta: hemen önünü kes', 'warn');
         else if (comes) radio('key-near', { who: 'bhm' }) || say('Rakip hassas noktaya yaklaşıyor: önünü kes', 'warn');
       }
     },
