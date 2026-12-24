@@ -87,12 +87,14 @@ const specId = (c) => (c.spec && c.spec.id) || (c.f.spec && c.f.spec.id) || '';
 const kt = (ms) => Math.round((ms || 0) * MS_KT / 5) * 5;
 const FAILURE_RULES = [
   {
-    // engine fire: fire handle / shutdown + extinguisher (F-16: no extinguisher, the fuel cut puts it out)
+    // engine fire: fire handle / shutdown + extinguisher (a fighter other than the F-22 has none, the fuel cut puts it out: fixedwing-failures.js typeData())
     id: 'failFire', topic: 'failure', tone: 'warn', after: 0.4, cooldown: 12, cap: 6,
     cond: (c) => !!warn(c).engineFire && !!failInfo(c).fireUnhandled,
     text(k, c) {
       const i = failInfo(c).fireIndex, n = engName(c, Math.max(0, i));
-      if (specId(c) === 'f16') return `Motor yangını! Motoru kapat: ${emKey(k)} (F-16'da söndürücü yok, yakıt kesilince söner), sonra süzülerek en yakın piste dön.`;
+      if (c.cat === 'fighter' && specId(c) !== 'f22') {
+        return `${n} yangını! Motoru kapat: ${emKey(k)} (bu uçakta söndürücü yok, yakıt kesilince söner)${(c.f.engines || []).length > 1 ? '. Kapatmazsan motor birazdan durur.' : ', sonra süzülerek en yakın piste dön.'}`;
+      }
       return `${n} yangını! Motoru kapatıp söndürücüyü boşalt: ${emKey(k)}. Kapatmazsan motor birazdan durur.`;
     },
   },

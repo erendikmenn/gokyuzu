@@ -66,4 +66,12 @@ for (const id of ['a320neo', 'b737', 'f22', 'f16', 'f35']) {
   for (const restartable of [true, false]) { const cx = { ...c({ takeoff: true }), f: Object.assign(Object.create(f), { failInfo: { ...f.failInfo, restartable, relighting: false } }) }; assert.ok(air.cond(cx), `${id}: no hint in the air`); const t = air.text(k, cx);
     assert.equal(/İki motor/.test(t), !one, `${id}, in the air: "${t}"`); assert.equal(/EPU/.test(t), id === 'f16' && restartable, `${id}: "${t}"`); }
 }
+// a fire: "discharge the extinguisher" only where there is one (without it the fire is out 10 s after the fuel is cut, with it in 5 s at most)
+for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5', 'f16', 'f35']) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, f = createFixedWingModel(spec, {}), cat = ['a320neo', 'b737'].includes(id) ? 'airliner' : 'fighter', inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.7, brake: 0 };
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 180 }, world); f.failures.inject('fire', { index: 0 }); for (let i = 0; i < 60; i++) f.step(1 / 60, inp, world);
+  const fire = RULES.find((r) => r.id === 'failFire'), c = { cat, f, spec }; assert.ok(fire.cond(c), `${id}: on fire, no hint`);
+  const text = fire.text(keySet('kb', cat), c); f.command('emergency'); let t = 0; for (; t < 30 && f.failures.active.has('fire'); t += 1 / 60) f.step(1 / 60, inp, world);
+  assert.ok(t < 30, `${id}: the fire does not go out`); assert.equal(/söndürücüyü boşalt/.test(text), t < 7, `${id}, out in ${t.toFixed(0)} s: "${text}"`); assert.equal(/süzülerek/.test(text), f.engines.length < 2, `${id}: "${text}"`); count++;
+}
 console.log(`PASS one engine out: the hint names the pedal of the live engine by hand, none with help; who does as it says stays within 15° in the air and stops on the runway below Vr (${count} flights)`);
