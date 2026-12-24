@@ -358,6 +358,7 @@ impl Afcs {
         self.u_dot += ((uh - u_prev) / m::max2(h, 1e-4) - self.u_dot) * m::min2(1.0, h / 0.4);
         self.u_prev = Some(uh);
         let w_f = smoothstep(15.0, 28.0, s.v);
+        let holds_hdg = w_f > 0.5 || (self.ap.on && self.ap.mode == HMode::Cruise);   // (see helicopter-afcs.js)
         let gs = m::hypot2(s.gs_f, s.gs_r);
         let w_aug = if self.hover_augment && wow < 0.5 { 1.0 - smoothstep(k::AUG_LOW, k::AUG_HIGH, gs) } else { 0.0 };
         let rate_scale = lerp(k::LOW_SPEED_RATE, 1.0, w_f);
@@ -471,7 +472,7 @@ impl Afcs {
                 self.ph_ref = move_toward(self.ph_ref, target, 10.0 * DEG * h);
                 self.hdg_ref = s.psi; self.hdg_captured = true; self.bank_by_pilot = false;
                 self.ap.heading = nav.track_cmd;
-            } else if w_f > 0.5 && (m::abs(self.ph_ref - self.ph_trim_f) < 5.0 * DEG || !self.bank_by_pilot || self.ap.on) {
+            } else if holds_hdg && (m::abs(self.ph_ref - self.ph_trim_f) < 5.0 * DEG || !self.bank_by_pilot || self.ap.on) {
                 let psi_dot = m::abs(s.r);
                 if !self.hdg_captured && psi_dot < 2.0 * DEG && m::abs(s.phi - self.ph_trim_f) < 6.0 * DEG {
                     self.hdg_captured = true; self.hdg_ref = s.psi;
@@ -566,7 +567,7 @@ impl Afcs {
             self.col_i = clamp(self.col_i + d_i, 0.0, 1.0);
             out.collective = clamp(col, 0.0, 1.0);
             if self.ap.mode != HMode::Nav {
-                self.ap.heading = if self.hdg_captured && w_f > 0.5 { self.hdg_ref } else { self.psi_ref };
+                self.ap.heading = if self.hdg_captured && holds_hdg { self.hdg_ref } else { self.psi_ref };
             }
         }
     }
