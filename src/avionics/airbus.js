@@ -458,11 +458,11 @@ function a320Nd(env) {
     g.strokeStyle = AC.yellow; g.lineWidth = 5; line(g, ACX, ACY - R - 34, ACX, ACY - R + 6);
   });
   return (g, S, ctx) => {
-    const nav = ctx.nav, G = terrainGrid(ctx.world);
+    const nav = ctx.nav;
     // automatic range selection
     const want = S.onGround || S.agl < 2500 ? 10 : S.alt < 12000 ? 20 : 40;
     if (want !== range) { rangeHold += S.dt; if (rangeHold > 3 || S.t < 1) { range = want; rangeHold = 0; } } else rangeHold = 0;
-    const k = R / (range * NM);
+    const k = R / (range * NM), G = terrainGrid(ctx.world, S, range * NM);
     under.blit(g);
     const up = S.hdg;
     view.set(ACX, ACY, S.x, S.z, up, k);

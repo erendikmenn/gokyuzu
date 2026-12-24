@@ -226,7 +226,7 @@ function uh60Nd(env) {
     g.fillStyle = '#0b1a2a'; g.fillRect(0, 0, W, H);
     const range = S.agl > 3000 || S.gs > 110 ? 10 : 5, k = R / (range * NM);
     view.set(OX, OY, S.x, S.z, S.hdg, k);
-    const G = terrainGrid(ctx.world);
+    const G = terrainGrid(ctx.world, S, range * NM);
     if (G) {
       G.tick();
       local.update(ctx.world, S.x, S.z, range * NM * 1.45, 0.45);

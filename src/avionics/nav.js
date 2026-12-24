@@ -132,14 +132,28 @@ let frameStart = 0, frameSpent = 0;
 class TerrainGrid {
   constructor(world) {
     this.world = world;
-    // the map with 2 km around it; one too wide for this many cells (Türkiye) keeps the box around San Francisco's size
+    // the map with 2 km around it; on one too wide for this many cells (Türkiye) the box goes with the aircraft (follow)
     const b = world.region && world.region.local, fit = b && b.maxX - b.minX < 80000 && b.maxZ - b.minZ < 80000;
+    this.follows = !!b && !fit; this.box = 0;   // box: counts its moves
     this.n = GN; this.x0 = fit ? b.minX - 2000 : GX0; this.z0 = fit ? b.minZ - 2000 : GZ0;
     this.w = fit ? b.maxX - b.minX + 4000 : GX1 - GX0; this.h = fit ? b.maxZ - b.minZ + 4000 : GZ1 - GZ0;
     this.dx = this.w / GN; this.dz = this.h / GN;
     this.height = new Float32Array(GN * GN);
     this.water = new Uint8Array(GN * GN);
     this.cursor = 0; this.passes = 0; this.version = 0; this.changed = false; this.maxH = 1;
+  }
+  /** On a wide map: keeps `reach` metres all around (x, z) in the box; what it holds of the new place moves with it, the rest is sampled in the next second. */
+  follow(x, z, reach) {
+    if (!this.follows || !(reach > 0) || !Number.isFinite(x + z)) return;
+    const w = 2.6 * reach, enough = this.w >= w * 0.99 && this.w <= w * 2.1;   // (two displays a range apart share it)
+    if (this.box && enough && Math.abs(x - this.x0 - this.w / 2) <= this.w / 2 - reach && Math.abs(z - this.z0 - this.w / 2) <= this.w / 2 - reach) return;
+    const N = this.n, H = this.height, W = this.water, d = w / N, x0 = (Math.floor(x / d) - N / 2) * d, z0 = (Math.floor(z / d) - N / 2) * d, h = new Float32Array(N * N), wet = new Uint8Array(N * N).fill(1);
+    for (let j = 0; j < N && this.box; j++) {
+      const r = Math.floor((z0 + (j + 0.5) * d - this.z0) / this.dz); if (r < 0 || r >= N) continue;
+      for (let i = 0; i < N; i++) { const c = Math.floor((x0 + (i + 0.5) * d - this.x0) / this.dx); if (c >= 0 && c < N) { h[j * N + i] = H[r * N + c]; wet[j * N + i] = W[r * N + c]; } }
+    }
+    H.set(h); W.set(wet); this.x0 = x0; this.z0 = z0; this.w = this.h = w; this.dx = this.dz = d;
+    this.cursor = this.passes = 0; this.maxH = 1; this.box++; this.version++;
   }
   /** Samples the world for up to budgetMs (shared across all displays in the same frame). */
   tick(budgetMs = 0.4) {
@@ -184,12 +198,21 @@ class TerrainGrid {
   }
 }
 
-/** Shared terrain grid for this world, or null when the world has no height function. */
-export function terrainGrid(world) {
+/** Shared terrain grid for this world, or null when the world has no height function. S, reach: the aircraft and how far its display looks (m). */
+export function terrainGrid(world, S = null, reach = 0) {
   if (!world || typeof world.getGroundHeight !== 'function') return null;
   let G = grids.get(world);
   if (!G) { G = new TerrainGrid(world); grids.set(world, G); }
+  if (S) G.follow(S.x, S.z, reach);
   return G;
+}
+
+/** Where a picture of the grid lies: its rows are painted a few at a time, those not yet painted again keep the place they were painted for. */
+function placeOf(image, G) { image.was = image.at; image.at = { x: G.x0, z: G.z0, w: G.w, h: G.h, box: G.box }; }
+function drawPlaced(g, image, rows) {
+  const { at, was, canvas } = image; if (!at) return;
+  const part = (p, a, b) => { if (b > a) g.drawImage(canvas, 0, a, rows, b - a, p.x, p.z + p.h * a / rows, p.w, p.h * (b - a) / rows); };
+  if (image.row >= rows || !was || was.box === at.box) g.drawImage(canvas, at.x, at.z, at.w, at.h); else { part(was, image.row, rows); part(at, 0, image.row); }
 }
 
 /** EGPWS-style dotted terrain image relative to the aircraft altitude (recoloured progressively). */
@@ -205,8 +228,8 @@ export class TerrainAlertImage {
   update(G, altFt, floorFt, gearDown) {
     if (!G) return;
     this.G = G;
-    if (this.row >= GN && (G.version !== this.ver || Math.abs(altFt - this.alt) > 60)) {
-      this.row = 0; this.ver = G.version; this.alt = altFt; this.floor = floorFt; this.gear = gearDown; this._peak = -1e9;
+    if ((this.row >= GN && (G.version !== this.ver || Math.abs(altFt - this.alt) > 60)) || (this.at && this.at.box !== G.box)) {
+      placeOf(this, G); this.row = 0; this.ver = G.version; this.alt = altFt; this.floor = floorFt; this.gear = gearDown; this._peak = -1e9;
     }
     if (this.row >= GN) return;
     const d = this.img.data, H = G.height, W = G.water, alt = this.alt, lowLim = this.gear ? -250 : -500;
@@ -236,8 +259,7 @@ export class TerrainAlertImage {
   /** Draws the image in world coordinates (call after view.apply). */
   draw(g) {
     g.imageSmoothingEnabled = false;
-    const G = this.G;
-    if (G) g.drawImage(this.canvas, G.x0, G.z0, G.w, G.h);
+    drawPlaced(g, this, GN);
     g.imageSmoothingEnabled = true;
   }
 }
@@ -259,7 +281,7 @@ export class ReliefImage {
   update(G) {
     if (!G) return;
     this.G = G;
-    if (this.row >= RN && G.version !== this.ver) { this.row = 0; this.ver = G.version; }
+    if ((this.row >= RN && G.version !== this.ver) || (this.at && this.at.box !== G.box)) { placeOf(this, G); this.row = 0; this.ver = G.version; }
     if (this.row >= RN) return;
     const d = this.img.data, H = G.height, W = G.water, P = this.pal, ramp = P.ramp, N = GN;
     const r1 = Math.min(RN, this.row + 48), sc = N / RN;
@@ -295,7 +317,7 @@ export class ReliefImage {
     this.row = r1;
     if (this.row >= RN) this.hasContent = true;
   }
-  draw(g) { const G = this.G; if (G) g.drawImage(this.canvas, G.x0, G.z0, G.w, G.h); }
+  draw(g) { drawPlaced(g, this, RN); }
 }
 
 // ---------------------------------------------------------------- synthetic traffic (TCAS / radar / TSD)

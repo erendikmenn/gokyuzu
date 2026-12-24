@@ -22,7 +22,7 @@ function f22Pmfd(env) {
     g.fillStyle = '#05080c'; g.fillRect(0, 0, 1000, 1000);
     const range = S.alt > 30000 ? 40 : S.alt > 15000 ? 20 : 10, k = R / (range * NM);
     view.set(OX, OY, S.x, S.z, S.hdg, k);
-    const G = terrainGrid(ctx.world);
+    const G = terrainGrid(ctx.world, S, range * NM);
     g.save(); g.beginPath(); g.rect(20, 60, 960, 880); g.clip();
     if (G) {
       G.tick();

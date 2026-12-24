@@ -317,9 +317,9 @@ function b737Nd(env) {
     text(g, 'TRK', ACX - 72, 168, BC.green, 'right', font(28)); text(g, 'MAG', ACX + 72, 168, BC.green, 'left', font(28));
   });
   return (g, S, ctx) => {
-    const nav = ctx.nav, G = terrainGrid(ctx.world);
+    const nav = ctx.nav;
     range = S.onGround || S.agl < 2500 ? 10 : S.alt < 12000 ? 20 : 40;
-    const k = R / (range * NM);
+    const k = R / (range * NM), G = terrainGrid(ctx.world, S, range * NM);
     bg.blit(g);
     view.set(ACX, ACY, S.x, S.z, S.track, k);
     if (G) {
