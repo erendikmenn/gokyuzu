@@ -1045,6 +1045,26 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const lo = ['f16', 'f22', 'f35', 'kaan', 'f4'].flatMap((id) => ['LTFM 35R', 'LTFM 17L'].flatMap((rw) => [10, 45].map((h) => lift(id, rw, h))));
   check('Engine out just after the lift-off: back onto the runway below, no turn', lo.every((r) => r.ok), say(lo));
+  // ---- one engine lost on the take-off roll at take-off power: the rudder keeps an airliner on the runway; too slow for it, the power comes off
+  const runUp = (id, v, { key = 0, close = false, wind = 0 } = {}) => {
+    const e = endOf('ist', 'LTFM 35R'), world = makeWorld('ist', 90), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
+    if (wind) f.setWeather({ windFromDeg: (e.course / DEG + 90 + 360) % 360, windKt: wind, turbulence: 'light', seed: 7 });
+    f.reset({ x: e.px + e.dx * 40, z: e.pz + e.dz * 40, heading: e.course }, world, {}); f.setAssist(true);
+    let out = -1, off = 0, cut = false;
+    for (let i = 0; i < 100 * 60; i++) {
+      const t = i / 60;
+      if (f.pendingThrottle != null) { if (out >= 0 && f.pendingThrottle === 0) cut = true; f.pendingThrottle = null; }
+      if (v && out < 0 && f.groundSpeed >= v * KT) { out = t; f.failures.inject('engine', { index: 0, restartable: false }); }
+      const stop = cut || (close && out >= 0 && t > out + 1.5);
+      st.throttle = stop ? 0 : Math.min(1, t / 2); st.brake = stop ? 0.6 : 0; st.yaw = out >= 0 && t > out + 0.7 && f.onGround ? key : 0;
+      f.step(1 / 60, st, world);
+      if (f.onGround) off = Math.max(off, Math.abs(-(f.position.x - e.px) * e.dz + (f.position.z - e.pz) * e.dx));
+      if (f.crashed || (f.onGround ? out >= 0 && t > out + 3 && f.groundSpeed < 1 : f.agl > 60)) break;
+    }
+    return { ok: !f.crashed && off < 15 && (f.onGround ? f.groundSpeed < 1 : f.agl > 60) && cut === (id === 'a320neo' && v === 30), say: `${id} ${v} kt${key ? ' key' : ''}${close ? ' closed' : ''}${wind ? ` wind ${wind}` : ''}: ${off.toFixed(0)} m${cut ? ', power off' : ''}${f.crashed ? `, ${f.crashReason}` : ''}` };
+  };
+  const one = ['a320neo', 'b737'].flatMap((id) => [runUp(id, 30), runUp(id, 60), runUp(id, 80), runUp(id, 80, { key: 1 }), runUp(id, 120), runUp(id, 120, { close: true })]);
+  check('One engine lost on the take-off roll, take-off power held: an airliner stays on the runway', one.every((r) => r.ok), say(one));
   // ---- airliners: a flatter glide and a longer stop
   const liners = (f) => ['a320neo', 'b737'].flatMap(f);
   const from = liners((id) => [at(id, -3000, 5000, 2.8, 3200), at(id, 12000, 0, 0, 2000), at(id, 10000, 1500, 0.3, 2600), at(id, -6000, -4000, 0, 3600)]);

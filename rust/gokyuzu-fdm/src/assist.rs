@@ -254,7 +254,7 @@ pub struct FwAssist {
     pub n_alpha: f64, pub retard: bool, pub power: Option<f64>,
     pub air_t: f64, pub gnd_t: f64, pub climbout: bool, pub theta0: f64,
     pub to_set: bool, pub power_set: bool, pub over_set: bool, pub pull_set: bool, pub rot_auto: bool,
-    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
+    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
     pub gear_cue_t: f64, pub landed_app: bool, pub manual_app: bool,
     /// engines out
     pub dead: bool, pub v_prev: f64, pub v_dot: f64, pub g_fast: f64, pub g_slow: f64, pub v_glide: f64, pub dead_t: f64, pub h_speed: f64,
@@ -285,7 +285,7 @@ impl FwAssist {
             geo: Geo::default(), phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
             g_ref: 0.0, g_t: 0.0, g_floor: f64::NEG_INFINITY, g_ceil: f64::INFINITY, rel_p: 9.0, g_slew: DEG, phi_ref: None, phi_t: 0.0,
             rel_r: 9.0, bank_max: 0.0, th_max: 0.0, n_alpha: 9.0, retard: false, power: None, air_t: 0.0, gnd_t: 0.0, climbout: false,
-            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0,
+            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false,
             last_lever: 0.0, law_t: -1.0, idle_set: false, touch_t: 0.0, gear_cue_t: 0.0, landed_app: false, manual_app: false,
             dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, fit_d: 0.0, fit_s: 0.0,
             g_clean: 0.0, g_gear: 0.0, g_way: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
@@ -315,7 +315,7 @@ impl FwAssist {
         self.n_alpha = 9.0; self.retard = false; self.power = None;
         self.air_t = 0.0; self.gnd_t = 0.0; self.climbout = false; self.theta0 = 0.0;
         self.to_set = false; self.power_set = false; self.over_set = false; self.pull_set = false; self.rot_auto = false;
-        self.rw = None; self.rw_t = 0.0; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
+        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
         self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0;
@@ -369,6 +369,8 @@ impl FwAssist {
     }
 
     /// No thrust to be had: every engine out, or no fuel.
+    /// An airliner on one engine: the live one turns it (assist.js _oneOut).
+    fn one_out(&self, m: &FixedWing) -> bool { !self.fighter && m.fuel > 0.0 && m.pp.engines.iter().any(|e| e.failed) && m.pp.engines.iter().any(|e| !e.failed) }
     fn no_thrust(m: &FixedWing) -> bool { !(m.fuel > 0.0 && m.pp.engines.iter().any(|e| !e.failed)) }
 
     /// Gliding (engines out): the flight-path angles that keep the speed in its band (assist.js _glideBand).
@@ -468,9 +470,10 @@ impl FwAssist {
         let ad = m.ad;
         let gs = m.ground_speed;
         self.prot = Prot::None; self.power = None;
+        let one = self.one_out(m);
         let o = &mut self.out;
         let steer = if m::abs(o.yaw) >= m::abs(o.roll) { o.yaw } else { o.roll };
-        o.yaw = steer * clamp(1.0 - (gs - 6.0) / 20.0, 0.06, 1.0);
+        o.yaw = steer * clamp(1.0 - (gs - 6.0) / 20.0, if one { 0.3 } else { 0.06 }, 1.0);
         if gs > 12.0 { o.yaw -= clamp(0.06 * (ad.r / DEG), -0.3, 0.3); }
         o.roll = if gs > 12.0 { clamp(-0.15 * (ad.phi / DEG) - 0.05 * (ad.p / DEG), -1.0, 1.0) } else { 0.0 };
         // ---- phase on the ground (without an engine: no word of a take-off, and no take-off power)
@@ -509,9 +512,17 @@ impl FwAssist {
                 let hdg_e = wrap_pi(ad.psi - rw.course) / DEG;
                 if m::abs(lat) < rw.width / 2.0 + 10.0 && m::abs(hdg_e) < 30.0 {
                     let o = &mut self.out;
-                    let k = if m::abs(steer) > 0.3 { 0.35 } else { 1.0 };
-                    let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else { 0.12 } } else { 0.4 };   // (no engine: no nose-wheel steering)
-                    o.yaw = clamp(o.yaw + k * clamp(-(clamp(lat * 0.04, -0.3, 0.3) + hdg_e * 0.12), -lim, lim), -1.0, 1.0);
+                    let e = -(clamp(lat * 0.04, -0.3, 0.3) + hdg_e * 0.12);
+                    if one {   // up to the full rudder against the live engine; too slow for it: the power comes off, once
+                        self.rud_i = clamp(self.rud_i + e * dt, -1.0, 1.0);
+                        o.yaw = clamp(o.yaw + clamp(2.0 * e + self.rud_i, -1.0, 1.0), -1.0, 1.0);
+                        self.sat_t = if self.phase == Phase::Takeoff && m::abs(o.yaw) >= 1.0 && m::abs(hdg_e) > 3.0 && o.yaw * hdg_e < 0.0 { self.sat_t + dt } else { 0.0 };
+                        if self.sat_t > 0.3 && !self.cut_back && lever > 0.1 { self.cut_back = true; m.pending_throttle = Some(0.0); }
+                    } else {
+                        let k = if m::abs(steer) > 0.3 { 0.35 } else { 1.0 };
+                        let lim = if gs > 20.0 { if Self::no_thrust(m) { 0.6 } else { 0.12 } } else { 0.4 };   // (no engine: no nose-wheel steering)
+                        o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1.0, 1.0);
+                    }
                 }
             }
         }

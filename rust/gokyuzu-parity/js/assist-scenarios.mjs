@@ -107,6 +107,23 @@ export const FW_ASSIST = {
       if (t > 55 && t < 57) inp.pitch = -0.5;
     });
   },
+  // one engine fails on the take-off roll: at 80 kt with full power held (a key on the way), at 30 kt (too slow for the rudder: the
+  // power comes off), at 120 kt and the player closes the throttle
+  'assist-oneout'(r) {
+    for (const [kt, index, close] of [[80, 0, false], [30, 1, false], [120, 1, true]]) {
+      r.reset({ x: 0, z: -60, heading: 0 });
+      r.setAssist(true);
+      const inp = input();
+      let at = -1;
+      r.fly(45, inp, (t, f, inp) => {
+        if (at < 0 && inp.throttle < 1) inp.throttle = Math.min(1, inp.throttle + 0.02);
+        if (at < 0 && f.groundSpeed >= kt * KT) { at = t; r.inject('engine', { index }); }
+        if (f.pendingThrottle != null && at >= 0) inp.throttle = f.pendingThrottle;
+        if (close && at >= 0 && t > at + 1.5) { inp.throttle = 0; inp.brake = 0.6; }
+        inp.yaw = at >= 0 && t > at + 3 && t < at + 4 ? (index ? 1 : -1) : 0;
+      });
+    }
+  },
   // airborne at 2500 m: assist switched on in the air, hold; bank held into the limit; long pull at idle (low speed:
   // nose down, take-off power); off / on in flight; push at full power (overspeed); a dive at the ground (sink floor,
   // PULL UP); gear down low (sink limit) and up

@@ -212,7 +212,7 @@ class FixedWingAssist {
     this.nAlpha = 9; this.retard = false; this.power = null;
     this.airT = 0; this.gndT = 0; this.climbout = false; this.theta0 = 0;
     this.toSet = false; this.powerSet = false; this.overSet = false; this.pullSet = false; this.rotAuto = false;
-    this.rw = null; this.rwT = 0; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
+    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
     this.fitD = 0; this.fitS = 0;
@@ -273,6 +273,12 @@ class FixedWingAssist {
   _atEngage() {
     const at = this.at, m = this.m;
     at.on = true; at.I = m._leverPower(); at.prev = -1; at.rate = 0; at.lever0 = this.lastLever; at.tgt = m.ias; at.bias = 0;
+  }
+
+  /** An airliner on one engine: the live one turns it (a fighter's computer holds that by itself: thrustYawComp in fixedwing.js). */
+  _oneOut() {
+    const m = this.m;
+    return m.spec.category === 'airliner' && m.fuel > 0 && m.engines.some((e) => e.failed) && m.engines.some((e) => !e.failed);
   }
 
   /** No thrust to be had: every engine out, or no fuel. */
@@ -383,7 +389,8 @@ class FixedWingAssist {
     // stick sideways steers the nose wheel, less and less with speed (a full pedal at take-off speed rolls a fighter onto
     // a wing tip); the ailerons keep the wings level on the wheels instead of rolling the aircraft
     const steer = Math.abs(o.yaw) >= Math.abs(o.roll) ? o.yaw : o.roll;
-    o.yaw = steer * clamp(1 - (gs - 6) / 20, 0.06, 1);
+    const one = this._oneOut();
+    o.yaw = steer * clamp(1 - (gs - 6) / 20, one ? 0.3 : 0.06, 1);
     if (gs > 12) o.yaw -= clamp(0.06 * (ad.r / DEG), -0.3, 0.3);            // yaw-rate damping at speed
     o.roll = gs > 12 ? clamp(-0.15 * (ad.phi / DEG) - 0.05 * (ad.p / DEG), -1, 1) : 0;
     // ---- phase on the ground: take-off roll / roll-out / stopped (without an engine: no word of a take-off, and no take-off power)
@@ -415,8 +422,17 @@ class FixedWingAssist {
         const lat = vx * -rw.dz + vz * rw.dx;
         const hdgE = wrapPi(ad.psi - rw.course) / DEG;
         if (Math.abs(lat) < rw.width / 2 + 10 && Math.abs(hdgE) < 30) {   // on the runway only: never a swerve at speed
-          const k = Math.abs(steer) > 0.3 ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : 0.12) : 0.4;   // (no engine: no nose-wheel steering)
-          o.yaw = clamp(o.yaw + k * clamp(-(clamp(lat * 0.04, -0.3, 0.3) + hdgE * 0.12), -lim, lim), -1, 1);
+          const e = -(clamp(lat * 0.04, -0.3, 0.3) + hdgE * 0.12);
+          if (one) {   // up to the full rudder against the live engine: with 0.12 of it an airliner left the runway at take-off power
+            this.rudI = clamp(this.rudI + e * dt, -1, 1);
+            o.yaw = clamp(o.yaw + clamp(2 * e + this.rudI, -1, 1), -1, 1);
+            // too slow for the rudder: all of it and still turning away. The power comes off (once), a pilot stops here too
+            this.satT = this.phase === 'takeoff' && Math.abs(o.yaw) >= 1 && Math.abs(hdgE) > 3 && o.yaw * hdgE < 0 ? this.satT + dt : 0;
+            if (this.satT > 0.3 && !this.cutBack && lever > 0.1) { this.cutBack = true; m.pendingThrottle = 0; }
+          } else {
+            const k = Math.abs(steer) > 0.3 ? 0.35 : 1, lim = gs > 20 ? (this._noThrust() ? 0.6 : 0.12) : 0.4;   // (no engine: no nose-wheel steering)
+            o.yaw = clamp(o.yaw + k * clamp(e, -lim, lim), -1, 1);
+          }
         }
       }
     }
