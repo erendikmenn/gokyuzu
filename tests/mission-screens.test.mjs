@@ -264,6 +264,19 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   check('towards the edge of the area: "Görev alanı bitiyor: geri dön" in time, then the end as before', word !== null && t - word > 15 && t - word < 60 && /dışına çıktın/.test(g.rt.result.reason), `${word === null ? 'no word' : `${(t - word).toFixed(0)} s before`}, ${g.rt.result?.reason}`);
 }
 
+{
+  // the runtime's own part: not on the way to a target before the edge, and a new run starts the watch anew
+  const run = async (prep) => {
+    const g = await start('ist', 'ist-saw-motor'), b = g.M.region.local; g.f.agl = 900; g.f.position.y = 900; g.f.onGround = false; g.f.position.x = 0; g.f.position.z = b.maxZ - 3500; g.frame(); prep?.(g, b);
+    const heard = () => g.said.filter((x) => /^Görev alanı bitiyor/.test(x)).length, go = (secs) => { const n = heard(); for (let t = 0; t < secs; t += 0.1) { g.f.position.z += 10; g.f.velocity.z = 100; g.frame(0.1); } return heard() - n; };
+    return { g, b, go };
+  };
+  const plain = await run(), a = plain.go(9);
+  plain.g.rt.resetFlight(); plain.g.key('Enter'); plain.g.f.onGround = false; plain.g.f.position.x = 0; plain.g.f.position.z = plain.b.maxZ - 3500; plain.g.frame(); const again = plain.go(9);
+  const target = await run((g, b) => { for (const o of g.rt.objectives) o.target = { x: 0, y: 0, z: b.maxZ - 200 }; }), t = target.go(20);
+  check('… not on the way to a target before the edge, and anew in a new run', a > 0 && t === 0 && again > 0, JSON.stringify({ a, t, again, phase: plain.g.rt.phase }));
+}
+
 // ---- commemorative flights: no crash card, a dark screen, their sentence; a scored one that ends with the dead ------------------------------------------
 {
   const root = document.documentElement.classList, said = { line: 'Saygıyla anıyoruz.', date: '18 Mart' };
