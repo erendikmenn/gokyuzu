@@ -13,6 +13,8 @@ import { createPictures, fits } from './landmark-pictures.js';
 import { bakePositions, proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices, nextFrame } from '../core/slices.js';
+import { detectDevice } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -986,7 +988,7 @@ export async function createLandmarks(ctx) {
       ];
     }
   }
-  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' ? createPictures() : null;
+  const joins = FAR.enabled && farBatchSupported(ctx.renderer), pictures = joins && new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('lmmid') !== '0' && !switchedOff('middle', detectDevice()) ? createPictures() : null;
   const small = ctx.quality?.deviceClass === 'phone' || ctx.quality?.deviceClass === 'tablet';
   const midBatch = pictures && createFarBatch(root, (key) => midMaterial(key, pictures), {
     vertices: (key) => (key.startsWith(`${THREE.FrontSide}|1|`) ? 1 << 15 : 1 << 13) >> (small ? 1 : 0),   // (double-sided and unshaded ones are few; 84 bytes a vertex, here and on the card)

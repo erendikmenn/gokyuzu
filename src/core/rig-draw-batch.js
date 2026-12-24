@@ -12,6 +12,8 @@
 // the batch draws. ?acbatch=0: a draw per part, as before. ?acbatch=all: the parts' own programs are linked too.
 import * as THREE from 'three';
 import { proxiesSupported, shadowOnly } from './shadow-proxy.js';
+import { detectDevice } from './gpu-device.js';
+import { switchedOff } from './switches.js';
 
 const FEW = 3;        // parts that are worth a batch
 const EPS = 2e-6;     // (what the inversion of the aircraft's place leaves behind: not a movement)
@@ -19,7 +21,7 @@ const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4(), MIRROR = new THREE.M
 const plainHook = THREE.Object3D.prototype.onBeforeRender, plainAfter = THREE.Object3D.prototype.onAfterRender, plainPatch = THREE.Material.prototype.onBeforeCompile;
 
 export function rigBatchSupported(renderer, search = typeof location === 'undefined' ? '' : location.search) {
-  return new URLSearchParams(search).get('acbatch') !== '0' && !!renderer && !renderer.isWebGPURenderer
+  return new URLSearchParams(search).get('acbatch') !== '0' && !switchedOff('parts', detectDevice()) && !!renderer && !renderer.isWebGPURenderer
     && !!renderer.extensions && renderer.extensions.has('WEBGL_multi_draw') && proxiesSupported(renderer);
 }
 
