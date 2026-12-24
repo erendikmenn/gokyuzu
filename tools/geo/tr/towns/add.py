@@ -25,6 +25,7 @@ import ground
 import kit
 import monuments  # noqa: F401  (its kinds)
 from build import place, swap
+from structures import heap, seated
 
 CITY = OUT / 'city'
 
@@ -55,14 +56,18 @@ def arrays(path):
 
 def drop(a, inside):
     """Without the vertices for which inside(x, z) holds, and their triangles."""
-    keep = ~inside(a[0][:, 0], a[0][:, 2])
+    return pick(a, ~inside(a[0][:, 0], a[0][:, 2]))
+
+
+def pick(a, keep):
     tri = a[6].reshape(-1, 3)
     tri = tri[keep[tri].all(1)]
     to = np.cumsum(keep)-1
     return [None if v is None else v[keep] for v in a[:6]] + [to[tri].astype(np.uint32).ravel()]
 
 
-def tile(level, name, rows, before):
+def tile(level, name, rows, before, without=None):
+    """`before`: places cleared first; `without(arrays, centre)`: arrays with something else taken out (flags.py)."""
     size = city.T1*(.5, 1, 2, 2)[level]
     i, j = map(int, name.split('_'))
     centre = ((i+.5)*size, (j+.5)*size) if level else ((i//2+.5)*city.T1, (j//2+.5)*city.T1)
@@ -73,6 +78,8 @@ def tile(level, name, rows, before):
     a = arrays(path) if old else None
     for x, z, r, *ring in before if old else ():
         a = drop(a, lambda u, v: contains_xy(Polygon(ring[0]), u+centre[0], v+centre[1]) if ring else np.hypot(u+centre[0]-x, v+centre[1]-z) < r)
+    if old and without:
+        a = without(a, centre)
     b = mesh.Builder(centre, level)
     for row in rows:
         kit.draw(b, row)
@@ -146,6 +153,7 @@ def wanted(name):
     for r in rows:
         f, (u, v) = kit.Frame(r), r.get('step', (0, 0))
         out += [{**r, 'o': [r['o'][0]+(f.ux*u+f.vx*v)*n, r['o'][1]+(f.uz*u+f.vz*v)*n]} for n in range(r.get('count', 1))]
+    out = [seated(r, ground.height) if r['k'] == 'colossi' else heap(r, ground.height) if r['k'] == 'mound' else r for r in out]
     if not out:
         raise SystemExit(f'{name}: not in city-scenes.json, no kit in city-overrides.json')
     return out

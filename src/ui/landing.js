@@ -178,7 +178,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
       row('Yatay kayma', `${fmtNum(c.drift)} kt`, c.ok.drift);
       row('Yatış', `${fmtNum(c.bank)}°`, c.ok.att);
     } else {
-      row('Merkez çizgi', c.cl == null ? '—' : `${fmtNum(c.cl)} m${c.side ? ` ${c.side}` : ''}`, c.cl == null ? 'bad' : c.ok.cl);
+      row('Merkez çizgisi', c.cl == null ? '—' : `${fmtNum(c.cl)} m${c.side ? ` ${c.side}` : ''}`, c.cl == null ? 'bad' : c.ok.cl);
       row('Eşikten mesafe', c.tdz == null ? '—' : `${c.tdz} m${c.tdz < 150 ? ' · kısa' : c.tdz > 914 ? ' · uzun' : ' · TDZ'}`, c.ok.tdz);
       row('Yatış / yengeç', `${fmtNum(c.bank)}° / ${fmtNum(c.crab)}°`, c.ok.att);
     }

@@ -107,7 +107,7 @@ export function createPointer(root, { touch = false } = {}) {
   const HALF = 24, GAP = 12, map = { l: 0, r: 0, t: 0, b: 0 }; let left = 0, right = 1e9, look = 0;      // (half of "26 km" under the arrow; the room to a column)
   function places() {
     look = 60; left = 0; right = 1e9; map.r = map.l = 0; const D = root.ownerDocument; if (!D?.querySelectorAll) return;
-    for (const e of D.querySelectorAll('.gkh-tape')) { const b = e.getBoundingClientRect(); if (!(b.width > 0) || getComputedStyle(e).visibility === 'hidden') continue; if (b.left > W / 2) right = Math.min(right, b.left - GAP - HALF); else left = Math.max(left, b.right + GAP + HALF); }
+    for (const e of D.querySelectorAll('.gkh-tape')) { const b = e.getBoundingClientRect(); if (!(b.width > 0) || b.width > b.height || getComputedStyle(e).visibility === 'hidden') continue; /* (wider than high: the heading's strip above, no column) */ if (b.left > W / 2) right = Math.min(right, b.left - GAP - HALF); else left = Math.max(left, b.right + GAP + HALF); }
     const m = D.querySelector('.gkh-map'), b = m && m.getBoundingClientRect(); if (b && b.width > 0 && getComputedStyle(m).visibility !== 'hidden') { map.l = b.left - HALF; map.r = b.right + HALF; map.t = b.top - 32; map.b = b.bottom + 16; }
   }
   return {
