@@ -1,6 +1,7 @@
 // The middle models of the landmarks (landmarks.js collapseLod with pictures, landmark-pictures.js): walls with pictures, lamps and warning lamps of
 // many buildings in one draw, every vertex with the numbers of its own material, every picture once and untouched in its array.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { createPictures, fits } from '../src/world-sf/landmark-pictures.js';
 import { createFarBatch, MID_NAMES } from '../src/world-sf/landmark-batch.js';
@@ -82,4 +83,19 @@ const y = b.geometry.attributes.position.getY(b.getGeometryRangeAt(batch.handle(
 shiftAnchors(wide.geometry, (x, g) => (g <= -99 ? 0 : 5)); batch.refresh(wide);
 assert.equal(b.geometry.attributes.position.getY(b.getGeometryRangeAt(batch.handle(wide).geo).vertexStart + 36), y + 5);
 batch.show(wide, true); assert.ok(b.visible);
+// the shared draw's place: the batch seen from the camera first, then the building's metres (one after the other in world coordinates loses half a millimetre)
+{
+  const src = fs.readFileSync(new URL('../src/world-sf/landmarks.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('vec3 lmAt = modelMatrix[3].xyz == vec3(0.0) ? -cameraPosition : (vec4(modelViewMatrix[3].xyz, 0.0) * viewMatrix).xyz;'));
+  assert.ok(src.includes('vec4 mvPosition = vec4(mat3(viewMatrix) * (mat3(batchingMatrix) * transformed + (batchingMatrix[3].xyz + lmAt)), 1.0);'));
+  // both ways of writing it are the same place, for a batch at the origin and for one that stands elsewhere
+  const cam = new THREE.PerspectiveCamera(); cam.position.set(31234, 812, -27890); cam.rotation.set(0.2, -1.1, 0.3); cam.updateMatrixWorld();
+  const V = cam.matrixWorldInverse, inst = new THREE.Matrix4().makeRotationY(0.7).setPosition(30900, 40, -27500), p = new THREE.Vector3(4, 6, -2);
+  for (const at of [new THREE.Vector3(), new THREE.Vector3(120, -3, 80)]) {
+    const M = new THREE.Matrix4().makeTranslation(at), MV = V.clone().multiply(M), e = new THREE.Vector3().setFromMatrixPosition(MV);
+    const lmAt = at.lengthSq() ? e.applyMatrix4(new THREE.Matrix4().extractRotation(V).transpose()) : cam.position.clone().negate();
+    const got = p.clone().applyMatrix4(inst).add(lmAt).applyMatrix3(new THREE.Matrix3().setFromMatrix4(V)), want = p.clone().applyMatrix4(inst).applyMatrix4(MV);
+    assert.ok(got.distanceTo(want) < 1e-6, `${got.toArray()} ${want.toArray()}`);
+  }
+}
 console.log('PASS landmark middle models: pictures as layers, one draw, own numbers per vertex, anchors');

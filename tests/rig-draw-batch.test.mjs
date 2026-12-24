@@ -89,6 +89,13 @@ void pane; void blades; void eight; void fuselage;
   assert.equal(by(), '10000'); lamp.emissiveIntensity = 2; assert.equal(by(), '10100', 'a lamp that is lit draws itself'); lamp.emissiveIntensity = 0; assert.equal(by(), '10000');
   strut.color.set(0xff0000); assert.equal(by(), '11001', 'so does a part whose colour was changed'); lamp.emissiveIntensity = 1; c.material.roughness = 0.2; assert.equal(by(), '01111'); strut.visible = false; strut.color.set(0x8090a0); assert.equal(by(), '00110', 'a hidden material is not drawn at all');
 }
+// surfaces at one depth: the later material shows, in three's own order, not in the order the parts hang in the graph
+{
+  const root = new THREE.Group(), mats = [0.1, 0.2, 0.3, 0.4].map((roughness) => new THREE.MeshStandardMaterial({ roughness }));
+  for (const k of [2, 0, 3, 1]) root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats[k]));
+  const [p] = batchRigParts(root, make(), ''), C = p.geometry.attributes.aPbr, drawn = [0, 1, 2, 3].map((k) => C.getX(p.getGeometryRangeAt(p.getGeometryIdAt(k)).vertexStart));
+  assert.deepEqual(drawn.map((v) => +v.toFixed(1)), [0.1, 0.2, 0.3, 0.4], 'drawn in the order of their materials');
+}
 // a mirrored part's normals and tangents face with its triangles
 {
   const root = new THREE.Group(), g = new THREE.PlaneGeometry(1, 1, 2, 1).rotateY(0.7); g.computeTangents(); const m = [1, -1, 1].map((x, k) => { const o = new THREE.Mesh(g, skin); o.scale.x = x; o.position.x = 3 * k; root.add(o); return o; });
