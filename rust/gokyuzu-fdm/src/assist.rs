@@ -1202,7 +1202,7 @@ pub struct HeliAssist {
     pub app: Option<HApp>,
     pub lift_t: f64, pub fwd_t: f64, pub last_lever: f64, pub air_t: f64,
     /// undefined → 0 / false until written
-    pub rel_r: f64, pub col_raised: bool, pub hand: f64,
+    pub rel_r: f64, pub col_raised: bool, pub hand: f64, pub agl0: f64, pub rise: f64,
     /// the vertical acceleration (m/s², over 0.15 s) and the speed it came from (NaN: none yet)
     pub az: f64, pub vz0: f64,
 }
@@ -1211,7 +1211,7 @@ impl HeliAssist {
     pub fn new() -> HeliAssist {
         let mut a = HeliAssist {
             on: false, out: HInput::default(), at_on: false, phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
-            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, hand: 0.0, az: 0.0, vz0: f64::NAN,
+            app: None, lift_t: 0.0, fwd_t: 0.0, last_lever: 0.0, air_t: 0.0, rel_r: 0.0, col_raised: false, hand: 0.0, az: 0.0, vz0: f64::NAN, agl0: f64::NAN, rise: 0.0,
         };
         a.reset();
         a
@@ -1223,13 +1223,13 @@ impl HeliAssist {
         if on == self.on { return; }
         self.on = on;
         if !on { self.cancel_approach(m, true); self.cue = Cue::None; self.prot = Prot::None; }
-        self.vz0 = f64::NAN;
+        self.vz0 = f64::NAN; self.agl0 = f64::NAN;
         self.phase = if m.on_ground { Phase::Ground } else { Phase::Flight };
     }
 
     pub fn reset(&mut self) {
         self.phase = Phase::Ground; self.cue = Cue::None; self.prot = Prot::None; self.prot_t = 0.0;
-        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN; self.hand = 0.0;
+        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false; self.az = 0.0; self.vz0 = f64::NAN; self.hand = 0.0; self.agl0 = f64::NAN; self.rise = 0.0;
     }
 
     pub fn request_approach(&mut self, m: &mut HelicopterModel) -> bool {
@@ -1261,6 +1261,9 @@ impl HeliAssist {
         self.cue = Cue::None; let mut prot = Prot::None;
         self.az = if self.vz0.is_nan() { 0.0 } else { self.az + ((m.vertical_speed - self.vz0) / dt - self.az) * m::min2(1.0, dt / 0.15) };
         self.vz0 = m.vertical_speed;
+        // how fast the ground below rises towards it (a slope flown at)
+        self.rise = if self.agl0.is_nan() { 0.0 } else { self.rise + (clamp(m.vertical_speed - (m.agl - self.agl0) / dt, -20.0, 20.0) - self.rise) * m::min2(1.0, dt / 0.3) };
+        self.agl0 = m.agl;
         // how far the player's hand has moved the lever one way (assist.js)
         let d = lever - m.lever_written.unwrap_or(self.last_lever);   // (from where the model wrote it last: that is not the hand)
         self.hand = if m.afcs.ap.on && !ground { 0.0 } else { move_toward((if d * self.hand < 0.0 { 0.0 } else { self.hand }) + d, 0.0, 0.05 * dt) };
@@ -1333,7 +1336,8 @@ impl HeliAssist {
         // ---- protections with the hold off
         let mut res_o = false;
         if !ground && !m.afcs.ap.on {
-            let (agl, vz) = (m.agl, m.vertical_speed);
+            // (measured to the ground: a slope rising under it closes in as a descent does)
+            let (agl, vz) = (m.agl, m.vertical_speed - clamp(self.rise - 1.0, 0.0, 12.0));
             let over_water = is_water(w, m.pos.x, m.pos.z);
             let fast = m::hypot2(m.velocity.x, m.velocity.z) > 12.0;
             let mut vz_min = -(0.8 + m::sqrt(3.0 * m::max2(agl - 2.0, 0.0)));

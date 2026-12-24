@@ -1111,13 +1111,13 @@ class HeliAssist {
     if (on === this.on) return;
     this.on = on;
     if (!on) { this.cancelApproach(true); this.cue = ''; this.prot = ''; }   // (a coupled descent does not go on by itself)
-    this.vz0 = NaN;
+    this.vz0 = this.agl0 = NaN;
     this.phase = this.m.onGround ? 'ground' : 'flight';
   }
 
   reset() {
     this.phase = 'ground'; this.cue = ''; this.prot = ''; this.protT = 0;
-    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false; this.az = 0; this.vz0 = NaN; this.hand = 0;
+    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false; this.az = 0; this.vz0 = NaN; this.hand = 0; this.agl0 = NaN; this.rise = 0;
   }
 
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
@@ -1159,6 +1159,9 @@ class HeliAssist {
     // the vertical acceleration, m/s² (over 0.15 s)
     this.az = Number.isNaN(this.vz0) ? 0 : this.az + ((m.verticalSpeed - this.vz0) / dt - this.az) * Math.min(1, dt / 0.15);
     this.vz0 = m.verticalSpeed;
+    // how fast the ground below rises towards it (a slope flown at)
+    this.rise = Number.isNaN(this.agl0) ? 0 : this.rise + (clamp(m.verticalSpeed - (m.agl - this.agl0) / dt, -20, 20) - this.rise) * Math.min(1, dt / 0.3);
+    this.agl0 = m.agl;
     // how far the player's hand has moved the lever one way (keys: 0.35 / s at any frame rate; a thumb that trembles on the slider or a
     // stick's drift adds up to nothing)
     // (where the model wrote the lever last, the hold or its end, from there: what it moves is not the hand)
@@ -1227,7 +1230,8 @@ class HeliAssist {
     // ---- protections with the hold off: sink rate near the ground (the lever comes up), attitude limits
     let res = raw;
     if (!ground && !ap.on) {
-      const agl = m.agl, vz = m.verticalSpeed;
+      // (measured to the ground: a slope rising under it closes in as a descent does; the first 1 m/s of it is not counted)
+      const agl = m.agl, vz = m.verticalSpeed - clamp(this.rise - 1, 0, 12);
       // sink-rate floor: a descent the collective can still stop before the ground (≈ 1.5 m/s² of braking, lever and
       // rotor lag included) everywhere, tighter close to the ground (a soft touchdown), none into the water, and no
       // descent into the ground at speed (that is not a landing)

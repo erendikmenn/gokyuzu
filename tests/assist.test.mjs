@@ -1037,6 +1037,25 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('8e. UH-60, the lever dropped in a descent: braked at no more than 1.5 g, no stall warning, never down hard', drops.every((r) => r.ok), drops.filter((r) => !r.ok).map((r) => r.say).join('; ') || drops.map((r) => r.say).join('; '));
 }
 
+// 8h. the lever dropped on the way to a rising slope: the limit counts how fast the ground comes nearer, not only the sink (level over a slope of 12 %
+//     it flew into it at 3 to 7 m/s, at 25 % most ended on the nose)
+{
+  const DT = 1 / 60, runs = [0.12, 0.18, 0.25].flatMap((slope) => [60, 90, 150].flatMap((h) => [20, 32, 45].flatMap((v) => [0.05, 0.2].map((lever) => {
+    const world = { runways: null, getGroundHeight: (x, z) => Math.max(0, -z - 400) * slope, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
+    const f = model('uh60'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    f.reset({ x: 0, z: 0, heading: 0, altitude: h, speed: v }, world, {}); f.setAssist(true); if (f.autopilot.on) f.command('autopilot');
+    let hit = 0;
+    for (let t = 0; t < 60 && !f.crashed && !f.onGround; t += DT) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (t > 1) st.throttle += Math.max(-0.02, Math.min(0.02, lever - st.throttle));
+      hit = (f.position.z < -400 ? -f.velocity.z * slope : 0) - f.velocity.y; f.step(DT, st, world);
+    }
+    return { slope, crash: f.crashed, hit: f.onGround || f.crashed ? hit : 0 };
+  }))));
+  const say = [0.12, 0.18, 0.25].map((q) => { const l = runs.filter((r) => r.slope === q); return `${q * 100} %: ${l.filter((r) => r.crash).length} of ${l.length} crashed, ${l.filter((r) => r.hit > 3).length} faster than 3 m/s onto it, at most ${Math.max(...l.map((r) => r.hit)).toFixed(1)}`; });
+  check('8h. UH-60, the lever dropped towards a rising slope of 12, 18 and 25 %: not flown into it', !runs.some((r) => r.crash || r.hit > 3), say.join('; '));
+}
+
 // 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
 //     ends the same with the layer on as without it — the sink floor never raises the lever power-off (it bled the rotor
 //     speed in the flare: every assisted autorotation crashed), the nose-up flare is not cut at 15 m

@@ -98,6 +98,22 @@ function compare(L, fa, sa, fb, sb, ra, rb) {
   return bad;
 }
 
+// the assisted UH-60 over ground that rises (the recordings of the parity fly over level ground only): the lever dropped on the way to a slope
+{
+  const bad = []; let sink = 0;
+  for (const slope of [0.08, 0.2, 0.3]) for (const [h, v, hz] of [[60, 32, 60], [120, 45, 30], [90, 20, 144]]) {
+    const w = { ...world, getGroundHeight: (x, z) => Math.max(0, -z - 300) * slope + 4 * Math.sin(x / 90), isWater: () => false, getObstacleHeight: () => -Infinity }, dt = 1 / hz;
+    const pair = [createHelicopterModel(SPECS.uh60, {}), createWasmHelicopter(fdm, SPECS.uh60, {})].map((m) => { m.reset({ x: 0, z: 0, heading: 0.1, altitude: h, speed: v }, w, {}); m.setAssist(true); return { m, st: { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 } }; });
+    for (let i = 0; i < 40 * hz && !pair[0].m.crashed; i++) {
+      for (const { m, st } of pair) { if (m.pendingThrottle != null) { st.throttle = m.pendingThrottle; if (m.clearPendingThrottle) m.clearPendingThrottle(); else m.pendingThrottle = null; } if (i > hz) st.throttle += Math.max(-0.02, Math.min(0.02, 0.1 - st.throttle)); m.step(dt, st, w); }
+      const [a, b] = pair.map((q) => q.m); if (a.assist.prot === 'sink') sink++;
+      if (a.position.x !== b.position.x || a.position.y !== b.position.y || a.position.z !== b.position.z || a.crashed !== b.crashed || a.pendingThrottle !== b.pendingThrottle) { bad.push(`${slope * 100} % ${h} m at ${(i / hz).toFixed(2)} s`); break; }
+    }
+    pair[1].m.dispose();
+  }
+  check('WASM uh60 assisted over a rising slope: bit-exact with JavaScript', !bad.length && sink > 200, bad.join('; ') || `${sink} frames of sink protection`);
+}
+
 const L = layout();
 const rw28L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 28L');
 const rw01L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 01L');
