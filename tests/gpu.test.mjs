@@ -43,6 +43,7 @@ const cases = [
   ['GTX 480', { ua: WIN, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 480 Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
   ['RX 550', { ua: WIN, gpu: 'ANGLE (AMD, Radeon RX550/550 Series Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
   ['GeForce MX150', { ua: WIN, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce MX150 Direct3D11 vs_5_0 ps_5_0, D3D11)' }, 'desktop/entry'],
+  ['8800 GTX (Firefox, any NVIDIA card it does not place)', { ua: WIN_FF, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce 8800 GTX Direct3D11 vs_5_0 ps_5_0), or similar' }, 'desktop/midrange'],
   ['GTX 1050 Ti (Firefox name)', { ua: WIN_FF, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Ti Direct3D11 vs_5_0 ps_5_0), or similar' }, 'desktop/midrange'],
   // the same chips under their laptop and workstation names
   ...['AMD Radeon RX 560X', 'Radeon(TM) RX 560X Series', 'AMD Radeon RX 550X', 'AMD Radeon 540X', 'AMD Radeon 535', 'AMD Radeon(TM) 625', 'Radeon (TM) Pro WX 3100', 'NVIDIA GeForce GT 1010', 'NVIDIA Quadro P520', 'NVIDIA GeForce 840M']

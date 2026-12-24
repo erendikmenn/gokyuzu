@@ -173,6 +173,7 @@ const ENTRY_GPU = new RegExp([
 const MIDRANGE_GPU = new RegExp([
   'GeForce GTX (?:8[5-8]0M|9[56]0|965M|1050|1630)',   // (incl. 1050 Ti)
   'GeForce MX ?[4-9]\\d\\d',
+  'GeForce 8800 GTX',       // Firefox's name for every NVIDIA card it doesn't place: an MX150, but an RTX A4000 as well
   'Quadro (?:M\\d|P(?:400|600|620|1000)\\b)', 'NVIDIA T(?:400|500|550|600)\\b',
   'Radeon R9\\b', 'Radeon (?:RX ?)?(?:5300|6300|6400)\\b',
   'Arc A3\\d\\d',
