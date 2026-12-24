@@ -2,6 +2,7 @@
 //   the air    from above the moonlit sky, from below the city's lamps (nothing over the sea), at a grazing look the glow of the horizon
 //   its lamps  white floodlights that stand on the aircraft and shine on it (a fin with its flag and number)
 //   its flame  the afterburner on everything that looks aft
+// From behind, where the player sees it most of the time, it stands before the city's lights: there its skin and its lights are stronger (REAR).
 // A term in the fragment shader of the aircraft's own materials, of night pages only (compiled with everything else behind the loading
 // screen). Without these calls no material is touched: the day's programs stay what they are, to the byte.
 import * as THREE from 'three';
@@ -18,6 +19,8 @@ export const AIR = {
   city: [0.150, 0.112, 0.074], dark: [0.012, 0.014, 0.018],               // below: built-up ground; sea and open country
   rim: [0.045, 0.049, 0.056], rimCity: [0.045, 0.034, 0.022],
 };
+/** Seen from behind: the light on the skin, the horizon's sheen on what is seen at a flat angle (wings, also black ones), the halo of its lights. Estimates, by eye. */
+export const REAR = { skin: 1.10, rim: 3.1, halo: 1.7 };
 const sky = { value: new THREE.Vector3(...AIR.sky) }, ground = { value: new THREE.Vector3(...AIR.dark) }, rim = { value: new THREE.Vector3(...AIR.rim) };
 /** From where the sky's light comes: overhead, leant towards the moon (environment.js: azimuth 140, elevation 35 deg.), so that a side falls off. */
 const from = { value: new THREE.Vector3(Math.sin(140 * D2R) * 0.9, 1, -Math.cos(140 * D2R) * 0.9).normalize() };
@@ -26,7 +29,7 @@ const FILL = `
   {
     float nightG = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); nightG *= nightG;
     nightC = diffuseColor.rgb / ( diffuseColor.rgb + 0.45 );      // (the eye in the dark: white is held back, dark paint comes up)
-    totalEmissiveRadiance += nightC * mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, uNightFrom ) ) + uNightRim * ( nightG * nightG );
+    totalEmissiveRadiance += nightC * mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, uNightFrom ) ) * uNightView.x + uNightRim * ( nightG * nightG * ( 1.0 + uNightView.y * max( 1.0 - 1.8 * nightC.g, 0.0 ) ) );      // (more on dark paint: a light one is seen as it is)
   }
 `;
 
@@ -46,10 +49,10 @@ const add = (v, a, k) => { v.x += a[0] * k; v.y += a[1] * k; v.z += a[2] * k; };
 
 // ------------------------------------------------------------------------------------------------ the shader
 const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standard shader changed'); return src.replace(at, at + text); };
-const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\n';
+const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\nuniform vec2 uNightView;\n', PLAIN = { value: new THREE.Vector2(1, 0) };
 function coat(m, key, uniforms, head, text) {
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
+    Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from, uNightView: PLAIN }, uniforms);
     sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', FILL + text);
   };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
@@ -75,6 +78,18 @@ const flame = ({ at, reach = 5 }) => `
       totalEmissiveRadiance += nightC * vec3( 1.0, 0.56, 0.28 ) * ( uFlame * max( 0.65 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.35, 0.0 ) / ( lampR + 0.8 ) * smoothstep( ${(at[2] - reach).toFixed(2)}, ${(at[2] - reach * 0.6).toFixed(2)}, lampP.z ) );
     }`;
 
+/** A disc of light that is added to the picture: the halo of a small lamp (a bright middle), or `soft`, a dull glow. */
+const discs = [];
+export function halo(color, size, soft = false) {
+  if (!discs[+soft]) {
+    const n = 48, data = new Uint8Array(n * n * 4);
+    for (let i = 0; i < n * n; i++) { const r = 4 * (((i % n + 0.5) / n - 0.5) ** 2 + ((Math.floor(i / n) + 0.5) / n - 0.5) ** 2); data.set([255, 255, 255, 255 * Math.max(0, Math.min(1, soft ? (1 - r) * (1 - r) * (r < 1) : Math.exp(-34 * r) + 0.3 * Math.exp(-5 * r) - 0.003))], 4 * i); }
+    const map = discs[+soft] = new THREE.DataTexture(data, n, n); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: discs[+soft], color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+  s.scale.setScalar(size); s.renderOrder = 10; return s;
+}
+
 /** Strips of light in one material: green ones, and red the one at the left wing tip (x < at in the rig's frame). */
 function redTip(m, at, view) {
   m.onBeforeCompile = (sh) => {
@@ -92,13 +107,20 @@ function redTip(m, at, view) {
  * type    a name for the programs (its lamps are written into them)
  * skin    the names of the materials that the lamps and the flame reach (RegExp); every other opaque one gets the air alone
  * leave   names that stay as they are: lenses, the cockpit
+ * burner  { at, power, exit }: the middle of the flame (its twin at -x); the nozzle's end and radius [x, y, z, r]: there the turbine glows dully without the afterburner
  * strips  { name, red }: the material of the formation strips, whose left wing tip's is red
- * @returns {(on: boolean, burn: number, dt: number) => void} its lamps burn or not, how far the afterburner is lit (0 … 1): every frame
+ * halos   the sprites of its position lights
+ * @returns {(on: boolean, burn: number, dt: number, power: number) => void} its lamps burn or not, how far the afterburner is lit, the engine's speed (0 … 1): every frame
  */
-export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null }) {
-  const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, done = new Set();
+export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null }, halos = []) {
+  const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, gain = { value: new THREE.Vector2(1, 0) }, done = new Set(); let rear = 0;
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
-  const look = (renderer, scene, camera) => { view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld); };
+  const look = (renderer, scene, camera) => {
+    const e = view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld).elements, x = e[14] / Math.hypot(e[12], e[13], e[14]), k = Math.min(1, Math.max(0, (x - 0.55) / 0.35)); rear = k * k * (3 - 2 * k);
+    gain.value.set(1 + (REAR.skin - 1) * rear, (REAR.rim - 1) * rear);
+  };
+  const hot = !burner?.exit ? [] : (burner.exit[0] ? [-1, 1] : [1]).map((k) => { const [x, y, z, r] = burner.exit, s = halo(0xff4210, r * 2.3, true); s.position.set(k * x, y, z); s.visible = false; object.add(s); return s; });
+  const marks = halos.filter(Boolean).map((s) => [s, s.scale.x]);
   const text = lamps.length || burner ? `
   if ( uLamp + uFlame > 0.0 ) {
     vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz, lampN = mat3( uLampView ) * nonPerturbedNormal; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS; lampN.x *= lampS;${lamps.map(flood).join('')}${burner ? flame(burner) : ''}
@@ -109,13 +131,15 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
     for (const m of [].concat(o.material)) {
       if (strips && m.name === strips.name && !done.has(m)) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; }
       if (done.has(m) || !m.isMeshStandardMaterial || m.transparent || leave.test(m.name)) continue; done.add(m);
-      if (text && skin.test(m.name)) { coat(m, 'night-' + type, { uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); m.onBeforeRender = look; } else nightCoat(m);
+      if (text && skin.test(m.name)) { coat(m, 'night-' + type, { uLamp: lamp, uFlame: fire, uLampView: view, uNightView: gain }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); m.onBeforeRender = look; } else coat(m, 'night-air', { uNightView: gain }, '', '');
     }
   });
   let t = 0;
-  return (on, burn = 0, dt = 0) => {
+  return (on, burn = 0, dt = 0, power = 0) => {
     lamp.value = on ? 1 : 0; t += dt;
     fire.value = burn > 0.01 ? (0.35 + 0.65 * burn) * (burner?.power ?? 2) * (1 + 0.05 * Math.sin(t * 61) + 0.04 * Math.sin(t * 97 + 1)) : 0;
+    for (const [s, size] of marks) s.scale.setScalar(size * (1 + (REAR.halo - 1) * rear));
+    for (const s of hot) { s.visible = burn < 0.05 && rear > 0; s.material.opacity = rear * (0.12 + 0.3 * power); }
     const p = object.position; nightAir(p.x, p.y, p.z, dt);
   };
 }

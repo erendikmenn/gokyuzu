@@ -298,7 +298,7 @@ function instancePetals(meshes) {
 export const NIGHT_SKIN = {
   type: 'f16', skin: /^skin(_plain|_lod)?$/, leave: /^(ck_|navlens|lamp_|hud|pl_|seeker)/,
   lamps: [{ at: [0.62, 0.62, 3.9], aim: [0, 2.9, 4.7], front: 2 }],
-  burner: { at: [0, 0, 7.2], power: 12 },
+  burner: { at: [0, 0, 7.2], power: 12, exit: [0, -0.02, 5.72, 0.44] },
   form: [[0, 0.75, -0.4], [0, -0.96, -1.2]],
 };
 
@@ -535,7 +535,7 @@ export function createRig(gltfScene) {
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = nav ? 3 : 0;
     if (st.night) {      // (the floodlights and the white formation lights have a switch of their own: a signal flashes the position lights alone)
-      st.night(!!L.nav, abv, dt);
+      st.night(!!L.nav, abv, dt, n1);
       for (const s of st.form) s.visible = !!L.nav;
     }
 
@@ -633,7 +633,7 @@ export function createRig(gltfScene) {
     /** A night page (../night-skin.js): the air's light, its own floodlights at the fin, the afterburner. Once, after the livery. */
     nightLamps() {
       if (!webglHost()) return;
-      st.night = nightSkin(object, NIGHT_SKIN);
+      st.night = nightSkin(object, NIGHT_SKIN, [navL, navR, tail, ...tips]);
       st.form = NIGHT_SKIN.form.map((at) => { const s = makeGlow(0xfff6ea, 0.34); s.position.set(...at); object.add(s); return s; });
     },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)

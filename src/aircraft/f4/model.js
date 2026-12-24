@@ -113,7 +113,7 @@ function feathers(root, petal, centres) {
  *  the front of the fuselage: green, the left wing tip's red. */
 export const NIGHT_SKIN = {
   type: 'f4', skin: /^skin(_lod)?$/, leave: /^(navlens|lamp_|canopy|formation|int_|ck_|pl_)/,
-  burner: { at: [.58, -.42, 6.6], power: 12 },
+  burner: { at: [.58, -.42, 6.6], power: 12, exit: [.58, -.34, 5.12, .44] },
   strips: { name: 'formation', red: -5 },                     // (all that lies left of this)
   join: [[-5.86, -.04, 4.05, 0xff2a1a], [5.86, -.04, 4.05, 0x2aff5a]],
 };
@@ -326,7 +326,7 @@ export function createRig(scene) {
     for (const s of steady) s.visible = !!L.nav;
     for (const m of nav) m.emissiveIntensity = L.nav ? 3 : 0;
     if (formation) formation.emissiveIntensity = L.nav ? st.night ? .62 : .13 : 0;
-    if (st.night) { st.night(!!L.nav, Math.max(...st.petal), dt); for (const s of st.join) s.visible = !!L.nav; }
+    if (st.night) { st.night(!!L.nav, Math.max(...st.petal), dt, clamp(e[0]?.n1 ?? 0)); for (const s of st.join) s.visible = !!L.nav; }
     if (beacon) beacon.visible = !!L.beacon && t % 1.0 < .12;
     const bright = down && !!L.landing, low = down && !!L.taxi;
     beam.intensity = bright ? 800 : low ? 260 : 0;
@@ -375,8 +375,8 @@ export function createRig(scene) {
     /** A night page (../night-skin.js): the air's light, the afterburners; the join-up lights and the strips in their night colours. Once, after the livery. */
     nightLamps() {
       if (!webglHost()) return;
-      st.night = nightSkin(object, NIGHT_SKIN);
       st.join = NIGHT_SKIN.join.map(([x, y, z, c]) => { const s = glow(object, c, .36); s.position.set(x, y, z); return s; });
+      st.night = nightSkin(object, NIGHT_SKIN, [...steady, ...st.join]);
     },
   };
   update(0, { gear: 1, engines: [{}, {}], lights: {} });

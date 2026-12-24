@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import * as f16 from '../src/aircraft/f16/model.js';
 import * as f4 from '../src/aircraft/f4/model.js';
-import { AIR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
+import { AIR, REAR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
 import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
 import { setShadowRenderer } from '../src/core/shadow-proxy.js';
@@ -47,11 +47,22 @@ for (const type of Object.keys(TYPES)) {
     const skins = coated(rig.object, new RegExp(`^night-${type}$`)), sh = compiled(skins[0]); assert.ok(skins.length && skins.every((x) => /^skin/.test(x.name)));
     assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /uNightSky/);
     assert.ok(!coated(rig.object).some((x) => /^(navlens|lamp_|ck_|canopy_glass)/.test(x.name)), 'lenses, glass and cockpit stay as they are');
-    assert.equal(sprites(rig.object), day + 2); assert.equal(sh.uniforms.uFlame.value, 0);
+    assert.equal(sprites(rig.object), day + 2, 'the lamps that burn at night alone; no glow in the nozzle but from behind'); assert.equal(sh.uniforms.uFlame.value, 0);
     rig.update(.1, flying(true, 1)); assert.ok(sh.uniforms.uFlame.value > 3); rig.update(.1, flying(true)); assert.equal(sh.uniforms.uFlame.value, 0);
     assert.equal(sh.uniforms.uLamp.value, 1); rig.update(.1, flying(false)); assert.equal(sh.uniforms.uLamp.value, 0, 'the lights are switched off'); assert.equal(sprites(rig.object), 0);
   });
 }
+for (const type of Object.keys(TYPES)) {
+  test(`${type}: from behind its skin, its lights and the nozzle stand out; from the side, from below and in the cockpit all is as it was`, (t) => {
+    const m = model(type); if (!m) return t.skip('no model'); const { rig, node } = m, o = rig.object; rig.nightLamps(); const [skin] = coated(o, new RegExp(`^night-${type}$`)), sh = compiled(skin), others = coated(o, /^night-air$/).map((x) => compiled(x).uniforms.uNightView);
+    const red = node('light_nav_L').children.find((x) => x.isSprite), cam = new THREE.PerspectiveCamera(); o.position.set(4000, 900, -7000); o.rotation.set(.2, 1.1, -.4); o.updateMatrixWorld(true);
+    const from = (...p) => { cam.position.set(...p).applyMatrix4(o.matrixWorld); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam); rig.update(.02, flying(true)); return [...sh.uniforms.uNightView.value.toArray(), red.scale.x]; };
+    const [, , size] = from(-18, 5, -17); for (const p of [[-18, 5, -17], [20, 0, 0], [14, -11, -18], [0, 1, -4], [0, 25, 0]]) assert.deepEqual(from(...p), [1, 0, size]);
+    const plain = sprites(o), [k, sheen, big] = from(0, 4, 20); assert.ok(Math.abs(k - REAR.skin) < 1e-6 && Math.abs(sheen - REAR.rim + 1) < 1e-6 && Math.abs(big / size - REAR.halo) < 1e-6);
+    assert.equal(sprites(o), plain + (type === 'f4' ? 2 : 1), 'a glow in each nozzle'); rig.update(.1, flying(true, 1)); assert.equal(sprites(o), plain, 'not with the afterburner'); for (const u of others) assert.equal(u, sh.uniforms.uNightView, 'the gear and the nozzles with the skin');
+  });
+}
+
 test('main asks for it on night pages alone', () => {
   const calls = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8').split('\n').filter((l) => l.includes('nightLamps'));
   assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /^\s*if \(state\.night\) rig\.nightLamps\?\.\(/);
