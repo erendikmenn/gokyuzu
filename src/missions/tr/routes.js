@@ -79,7 +79,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft\'te, 250 kt ile.',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft\'te, 270 kt ile.',
     goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
