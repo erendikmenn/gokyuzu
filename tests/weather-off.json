@@ -1,24 +1,24 @@
 {
  "arm64": {
   "a320neo": {
-   "spec": "27708d707d45e202",
+   "spec": "bb41c1890f21accc",
    "calm": "363e73e01755bb874e10ba2faac90c75",
-   "wind": "0ec05f03abd126836b655998c0bae216"
+   "wind": "eede2694004fcd597f3885b3ab87dd83"
   },
   "b737": {
-   "spec": "ca91b8af9c8ae69b",
+   "spec": "774000a6910ac2d2",
    "calm": "27dd6a61061c37f1462d586d1da566d6",
-   "wind": "fa69364ac2c5a816aee02644cc86f039"
+   "wind": "3a072c7c1acf5f1008b53d3ab6c874d6"
   },
   "f16": {
-   "spec": "c5452fa52865a0ae",
+   "spec": "0473e875176b3c5c",
    "calm": "85d85170e57ce6e0870ec1a9457134cf",
-   "wind": "b6e153d142db4289e2024d85090c6efd"
+   "wind": "ab8b6b009f9e43b17a24fbacced56698"
   },
   "f22": {
-   "spec": "10c93b23fcd353fa",
+   "spec": "d0dbb8071fcaecd2",
    "calm": "f9fa5bccb5cb7e00082afe108185792a",
-   "wind": "6a0a9ab252a8dc399d701bf1b4a0a9bc"
+   "wind": "c923085ceeb395870297cc1ba2a7264a"
   },
   "f35": {
    "spec": "be795900109e45fd",
@@ -36,9 +36,9 @@
    "wind": "a6c59e549ab3b233d7bc3d457e3e5d40"
   },
   "kaan": {
-   "spec": "cdeee44015b2ec7d",
+   "spec": "99f2ce8deadaf313",
    "calm": "8886d32b960b94f5ddaa0fc18a17b2f3",
-   "wind": "b5dafaaf2d3fbb77e7c278dad7a4b53d"
+   "wind": "de06f98d893b9be8d703df1821dab846"
   },
   "uh60": {
    "spec": "cf6ebcaa56d01a7b",

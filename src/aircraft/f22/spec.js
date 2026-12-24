@@ -85,6 +85,7 @@ export default {
     staticCompression: 0.14, bumpStop: 0.22, stroke: 0.28, damping: 0.75, extendTime: 5, retractTime: 5,
     steerMax: 40, steerPedal: 8, rollingFriction: 0.02, rollingFrictionGrass: 0.06, brakeFriction: 0.45,
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 5.0,
+    sideGripMax: 0.45,   // the tyres let go below the 0.68 g sideways that tip it over: a crooked touchdown or a whole pedal slides instead (tests/tyre-grip.test.mjs)
     tipsOver: true,   // it stands narrow and high: a key's whole pedal at speed puts it on a wing tip (_pedalShare, src/flight/fixedwing.js)
   },
   contacts: [

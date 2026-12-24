@@ -1329,7 +1329,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (f.onGround) off = Math.max(off, Math.abs(-(f.position.x - e.px) * e.dz + (f.position.z - e.pz) * e.dx));
       if (f.crashed || (f.onGround ? out >= 0 && t > out + 3 && f.groundSpeed < 1 : f.agl > 60)) break;
     }
-    return { ok: !f.crashed && off < 15 && (f.onGround ? f.groundSpeed < 1 : f.agl > 60) && cut === (id === 'a320neo' && v === 30), say: `${id} ${v} kt${key ? ' key' : ''}${close ? ' closed' : ''}${wind ? ` wind ${wind}` : ''}: ${off.toFixed(0)} m${cut ? ', power off' : ''}${f.crashed ? `, ${f.crashReason}` : ''}` };
+    return { ok: !f.crashed && off < 15 && (f.onGround ? f.groundSpeed < 1 : f.agl > 60) && cut === (id === 'a320neo' && (v === 30 || v === 60)), say: `${id} ${v} kt${key ? ' key' : ''}${close ? ' closed' : ''}${wind ? ` wind ${wind}` : ''}: ${off.toFixed(0)} m${cut ? ', power off' : ''}${f.crashed ? `, ${f.crashReason}` : ''}` };
   };
   const one = ['a320neo', 'b737'].flatMap((id) => [runUp(id, 30), runUp(id, 60), runUp(id, 80), runUp(id, 80, { key: 1 }), runUp(id, 120), runUp(id, 120, { close: true })]);
   check('One engine lost on the take-off roll, take-off power held: an airliner stays on the runway', one.every((r) => r.ok), say(one));

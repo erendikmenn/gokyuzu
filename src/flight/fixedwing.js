@@ -1180,6 +1180,7 @@ export class FixedWingModel {
         if (w.brake) mu += (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale;
         let muLat = onRunway ? (G.lateralFriction ?? 0.7) : 0.5;
         if (air) { muLat *= air.grip; if (w.brake) mu -= (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale * (1 - air.grip); }   // rain on it
+        if (muLat > (G.sideGripMax ?? Infinity)) muLat = G.sideGripMax;   // (more than this put it on a wing tip or an engine: it slides instead)
         const kLong = N / 0.08, kLat = N / 0.06;
         const fLong = -clamp(vLong * kLong, -mu * N, mu * N);
         const fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);

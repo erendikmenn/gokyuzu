@@ -87,6 +87,7 @@ export default {
     staticCompression: 0.25, bumpStop: 0.35, stroke: 0.40, damping: 0.7, extendTime: 9, retractTime: 7,
     steerMax: 78, steerPedal: 7, rollingFriction: 0.015, rollingFrictionGrass: 0.05, brakeFriction: 0.4,
     lateralFriction: 0.7, breakaway: 0.015, maxSink: 4.0,
+    sideGripMax: 0.55,   // the tyres let go below the 0.88 g sideways that tip it over: a crooked touchdown or a whole pedal slides instead (tests/tyre-grip.test.mjs)
     tipsOver: true,   // its engines hang low: a pedal held after the touchdown, the spoilers up, rolls one onto the runway (_pedalShare, src/flight/fixedwing.js)
   },
   contacts: [      // the model's contact_* nodes, where the game puts the wheels (tests/glb-contacts.test.mjs)
