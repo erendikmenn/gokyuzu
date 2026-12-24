@@ -1,6 +1,6 @@
 // UH-60M Black Hawk CAAS multifunction displays (8×6" landscape, virtual 1000×750):
 // flight page (attitude, tapes, radar altitude, TRQ/NR, HSI), moving map, engine page (VIDS-style vertical scales).
-import { font, text, line, poly, circle, rrect, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK } from './core.js';
+import { font, text, line, poly, circle, rrect, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, nightOf } from './core.js';
 import { MapView, drawRunways, terrainGrid, reliefFor, LocalRelief, traffic, clockSeconds, nearestAirport, pickDestination, bearingTo, distTo, LANDMARKS } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
@@ -204,7 +204,7 @@ function uh60Pfd(env) {
 function uh60Nd(env) {
   const OX = 500, OY = 480, R = 330;
   const view = new MapView();
-  const local = new LocalRelief(384, 'chart');
+  let local = new LocalRelief(384, 'chart'), night = false;      // (at night the map's land and water are dark, its names light)
   const frame = env.layer((g) => {
     g.fillStyle = 'rgba(0,0,0,0.8)'; g.fillRect(0, 0, W, 84); g.fillRect(0, 714, W, 36);
     tabs(g, 'ND');
@@ -216,14 +216,15 @@ function uh60Nd(env) {
     const G = terrainGrid(ctx.world);
     if (G) {
       G.tick();
+      if (night !== nightOf(ctx.world) > 0) { night = !night; local = new LocalRelief(384, night ? 'night' : 'chart'); }
       local.update(ctx.world, S.x, S.z, range * NM * 1.45, 0.45);
-      const rel = reliefFor(G, 'chart');
+      const rel = reliefFor(G, night ? 'night' : 'chart');
       g.save(); view.apply(g);
       if (rel && rel.hasContent) rel.draw(g);   // coarse whole-bay background
       local.draw(g);                            // sharp local relief on top
       g.restore();
     }
-    drawRunways(g, ctx.nav, view, '#1a1a1a', 4, '#6e6e6e');
+    drawRunways(g, ctx.nav, view, night ? '#d6dde4' : '#1a1a1a', 4, night ? '#5b636b' : '#6e6e6e');
     // rings
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2.5;
     g.setLineDash([12, 10]); circle(g, OX, OY, R / 2); g.stroke(); g.setLineDash([]);
@@ -248,8 +249,9 @@ function uh60Nd(env) {
       if (view.px < 0 || view.px > W || view.py < 84 || view.py > 706) continue;
       if (placed.some((p) => Math.abs(p[0] - view.px) < 150 && Math.abs(p[1] - view.py) < 34)) continue;
       placed.push([view.px, view.py]);
-      g.fillStyle = '#111'; poly(g, [view.px, view.py - 10, view.px + 8, view.py + 6, view.px - 8, view.py + 6]); g.fill();
-      text(g, l.name, view.px + 12, view.py + 6, '#111', 'left');
+      const ink = night ? '#c3ccd4' : '#111';
+      g.fillStyle = ink; poly(g, [view.px, view.py - 10, view.px + 8, view.py + 6, view.px - 8, view.py + 6]); g.fill();
+      text(g, l.name, view.px + 12, view.py + 6, ink, 'left');
     }
     // route to destination
     const dest = pickDestination(ctx.nav, S.x, S.z, S.track);
