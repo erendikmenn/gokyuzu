@@ -135,7 +135,8 @@ const FAILURE_RULES = [
       const i = failure(c, 'engine').index || 0, n = engName(c, i);
       if (c.cat === 'helicopter') return `${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
       const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
-      if (c.f.onGround && c.kt < c.vr - 5) return `${n} durdu, kalkıştan vazgeç: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || c.assistOn ? '' : `, dümenle pistte kal ${ped}`}.`;
+      // (a fighter stops within 20 m of the middle by itself; half a second of pedal at that speed puts its wing tip on the runway)
+      if (c.f.onGround && c.kt < c.vr) return `${n} durdu, kalkıştan vazgeç: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || c.assistOn || c.cat === 'fighter' ? '' : `, dümenle pistte kal ${ped}`}.`;
       if (c.cat === 'fighter') return `${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
       // who flies with help keeps the hands off the pedals: the autopilot and the assisted flight hold the rudder, a pressed pedal spoils the landing
       if (c.ap) return `${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : ', dümene basma'}. En yakın piste dön.`;
