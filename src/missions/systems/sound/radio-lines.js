@@ -241,7 +241,7 @@ export const EVENTS = {
   'drone-far': { prio: 7, keep: 3, rest: 12, tell: 1, turns: ['bhm/iha-uzak', 'iki/anlasildi?'] },
   'drone-down': { prio: 8, keep: 9, tell: 1, turns: ['iki/iha-indi', 'bhm/anlasildi'] },
   // the alert force
-  identified: { prio: 6, keep: 5, tell: 1, turns: ['iki/okudum', 'bhm/anlasildi'] },
+  identified: { prio: 6, keep: 5, tell: 1, turns: ['iki/okudum', '{craft}', 'bhm/anlasildi'] },      // ({craft}: its type and registration, only written: no take could know them)
   'no-answer': { prio: 6, keep: 3, rest: 8, tell: 1, turns: ['iki/gormediler'] },
   answer: { prio: 6, keep: 5, tell: 1, turns: ['iki/cevap', 'bhm/anlasildi?'] },
   'lead-in': { prio: 6, keep: 8, tell: 1, turns: ['iki/izliyor', 'bhm/getirin'] },
@@ -305,8 +305,8 @@ function stand(g, by) {
 }
 
 /**
- * An event's turns with its values in them → [[part, …], …]; a part: a group's name, or { file, text } for a number. d: the event's values
- * (systems/combat/radio.js): who, dir, clock, n, brg (deg), km, ft. What is missing is left out; a turn without its key word is left out
+ * An event's turns with its values in them → [[part, …], …]; a part: a group's name, { file, text } for a number, or { who, text } for what is only written. d: the event's values
+ * (systems/combat/radio.js): who, dir, clock, n, brg (deg), km, ft, craft (what an aircraft is, in words; written, not spoken). What is missing is left out; a turn without its key word is left out
  * whole, and without its first turn there is no exchange. 'a|b': one of the two, the first more often. tired: who must not tease now.
  */
 export function turnsOf(name, d = {}, random = Math.random, by = FULL, tired = null) {
@@ -322,6 +322,7 @@ export function turnsOf(name, d = {}, random = Math.random, by = FULL, tired = n
     if (turn.includes('|')) { const [a, b] = turn.split('|'); turn = teases(a, tired) || random() > 0.65 ? b : a; }
     if (teases(turn, tired)) { if (out.length) continue; return null; }
     for (const p of turn.split('+')) {
+      if (p === '{craft}') { if (d.craft) parts.push({ who: 'iki', text: d.craft }); continue; }
       if (p === '{brg}') { const n = Number.isFinite(d.brg) ? number('yon', wrap(d.brg)) : null; if (n) parts.push(n); continue; }
       if (p === '{nm}') { const n = d.km > 0 ? number('mil', d.km / 1.852) : null; if (n) parts.push(n); continue; }
       if (p === '{kft}') { const n = d.ft > 0 ? number('irtifa', d.ft / 1000) : null; if (n) parts.push(n); continue; }
