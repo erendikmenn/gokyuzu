@@ -1,6 +1,7 @@
 // The UH-60's three displays say which engine is out (both pages, beside a low rotor's warning, not over it) and that engine's turbine
 // leaves the rotor's speed; with a route planned the flight page and the map lead to its next point, not to the airport ahead. And fuel
 // used, on every aircraft's display, is what the flight burned: nothing while it is paused and the displays are drawn on.
+// The UH-60's tanks add up to the total, and the 737's two engine displays agree on the fuel flow.
 //   node tests/uh60-displays.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,4 +49,12 @@ for (const [type, id] of [['a320.sd', 'a320neo'], ['b737.lower', 'b737']]) {
   const flown = used(300, true), paused = used(300, false), on = used(300, true);
   assert.equal(paused, flown, `${type}: five minutes paused burned fuel`); assert.notEqual(on, flown, `${type}: the fuel used does not go on`);
 }
-console.log('PASS the UH-60 names the engine that is out and leads along the route; paused, the fuel used stands');
+// the two tanks add up to the total, also when they are dry ("-10" LB stood there); and the 737 gives its fuel flow in the same unit on both engine displays
+for (const fuel of [0, 4, 9, 400, 1000, 1090]) {
+  m = fly(); m.fuel = fuel; const eng = text(PAGES[2][1], m), [one, two, all] = [608, 650, 692].map((y) => +eng.find(([, x, at]) => x === 320 && at === y)[0]);
+  assert.ok(one >= 0 && two >= 0 && one + two === all && Math.abs(all - fuel * 2.2046) <= 5.01, `${fuel} kg: ${one} + ${two} = ${all} LB`);
+}
+{ const f = { heading: 0, ias: 130, altitude: 3000, agl: 3000, pitch: 2, roll: 0, gear: 0, onGround: false, warnings: {}, fuel: 9000, engines: [0, 1].map(() => ({ n1: 0.9, running: true, fuelFlow: 2400 / 3600 })), position: { x: 0, y: 3000, z: 0 }, velocity: { x: 0, y: 0, z: -200 } };
+  const flow = (type, y) => text(createDisplay(type, { shared: false }), f, 30).filter(([, , at]) => at === y).map(([t]) => t).filter((t) => /^\d\.\d\d$/.test(t)), up = flow('b737.eicas', 790), low = flow('b737.lower', 380);
+  assert.ok(up.length === 2 && up[0] === '5.29' && low.every((t) => t === '5.29') && low.length === 2, `fuel flow above ${up}, below ${low}`); }
+console.log('PASS the UH-60 names the engine that is out and leads along the route; paused, the fuel used stands; tanks and fuel flow add up');

@@ -356,9 +356,10 @@ function uh60Eng(env) {
     });
     // fuel & oil
     const lbs = S.fuel * 2.2046;
-    text(g, String(Math.round(lbs / 2 / 10) * 10), 320, 608, lbs < 400 ? HC.yellow : HC.green, 'right', font(30));
-    text(g, String(Math.round(lbs / 2 / 10) * 10 - 10), 320, 650, lbs < 400 ? HC.yellow : HC.green, 'right', font(30));
-    text(g, String(Math.round(lbs / 10) * 10), 320, 692, HC.green, 'right', font(30));
+    const all = Math.round(lbs / 10) * 10, one = Math.ceil(all / 20) * 10;      // (two tanks that add up to the total)
+    text(g, String(one), 320, 608, lbs < 400 ? HC.yellow : HC.green, 'right', font(30));
+    text(g, String(all - one), 320, 650, lbs < 400 ? HC.yellow : HC.green, 'right', font(30));
+    text(g, String(all), 320, 692, HC.green, 'right', font(30));
     const run = S.rotorRPM > 5;
     text(g, `${run && runs(S, 0) ? 48 : 0}  ${run && runs(S, 1) ? 47 : 0}`, 900, 608, HC.green, 'right', font(28));
     text(g, run ? '92  94' : '21  21', 900, 650, HC.green, 'right', font(28));

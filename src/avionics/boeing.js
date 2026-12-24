@@ -617,7 +617,7 @@ function b737Lower(env) {
     text(g, 'FF', 470, 380, BC.cyan, 'center', font(30)); text(g, 'FU', 470, 430, BC.cyan, 'center', font(30));
     text(g, 'OIL P', 470, 600, BC.cyan, 'center', font(28)); text(g, 'OIL T', 470, 770, BC.cyan, 'center', font(28));
     text(g, 'OIL QTY', 470, 895, BC.cyan, 'center', font(28)); text(g, 'VIB', 470, 955, BC.cyan, 'center', font(28));
-    text(g, 'KGS X 1000', 470, 470, BC.grey, 'center', font(20));
+    text(g, 'LBS X 1000', 470, 470, BC.grey, 'center', font(20));
   });
   return (g, S) => {
     bg.blit(g);
@@ -634,8 +634,8 @@ function b737Lower(env) {
       const a = n2A(st.n2[i]);
       g.strokeStyle = BC.white; g.lineWidth = 6; line(g, x, 200, x + Math.cos(a) * 104, 200 + Math.sin(a) * 104);
       text(g, st.n2[i].toFixed(1), x + 128, 100, BC.white, 'right', font(40));
-      text(g, (ffk / 1000).toFixed(2), x, 380, BC.white, 'center', font(36));
-      text(g, (st.fu[i] / 1000).toFixed(2), x, 430, BC.white, 'center', font(36));
+      text(g, (ffk * 2.2046 / 1000).toFixed(2), x, 380, BC.white, 'center', font(36));
+      text(g, (st.fu[i] * 2.2046 / 1000).toFixed(2), x, 430, BC.white, 'center', font(36));
       for (const [fn, v, cy] of [[opA, st.op[i], 600], [otA, st.ot[i], 770]]) {
         const b = fn(v); g.strokeStyle = BC.white; g.lineWidth = 4; line(g, x, cy, x + Math.cos(b) * 66, cy + Math.sin(b) * 66);
         text(g, String(Math.round(v)), x + (i ? 118 : -118), cy + 12, BC.white, 'center', font(30));
