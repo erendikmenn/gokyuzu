@@ -8,9 +8,9 @@ import { rng, clamp } from '../../util.js';
 
 /** How much of it: phones and the low preset fewer pieces, each a little larger. */
 export const SIZE = {
-  low: { stems: 2, smoke: 30, s0: 42, s1: 132, dense: 0.74, veil: 10, flames: 96, sparks: 20, pines: 1400, near: 45, step: 16, steam: 14, sheet: 56 },
-  medium: { stems: 2, smoke: 46, s0: 33, s1: 116, dense: 0.70, veil: 14, flames: 160, sparks: 40, pines: 2600, near: 75, step: 12, steam: 26, sheet: 110 },
-  high: { stems: 3, smoke: 84, s0: 28, s1: 100, dense: 0.56, veil: 32, flames: 260, sparks: 80, pines: 3800, near: 120, step: 9, steam: 36, sheet: 170 },
+  low: { stems: 2, smoke: 30, s0: 42, s1: 132, dense: 0.74, veil: 9, flames: 96, sparks: 20, pines: 1400, near: 45, step: 16, steam: 14, sheet: 56 },
+  medium: { stems: 2, smoke: 40, s0: 33, s1: 116, dense: 0.72, veil: 12, flames: 160, sparks: 40, pines: 2600, near: 75, step: 12, steam: 26, sheet: 110 },
+  high: { stems: 3, smoke: 76, s0: 28, s1: 100, dense: 0.58, veil: 28, flames: 260, sparks: 80, pines: 3800, near: 120, step: 9, steam: 36, sheet: 170 },
 };
 
 /** The column: how long a puff lives (s), how high it gets (m), how much of the climb comes early. */
