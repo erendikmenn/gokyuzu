@@ -374,7 +374,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
     `mo` = what the page was doing: menu · load · card (briefing / result) · fly · pause · map · crash.
   - `ld`: the page was left while a flight loaded: `ph` world · aircraft · warm, `sec` waited, `hid` = 1 in the background.
   - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
-    (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart.
+    (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart. Since the seventh package of
+    Dec 2026: `as` 1 = assisted flight is on, and a round lost in a crash has `r`, the code of the `crash` event (terrain ·
+    water · dive · stall · obstacle …); the duel sends no `crash` of its own.
   - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off), `ac`; `off` adds `why` (pilot ·
     limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
     `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).

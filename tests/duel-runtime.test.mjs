@@ -123,6 +123,7 @@ const hunter = (p, b, dt) => {
   light.onpointerdown({ button: 0, pointerId: 4, preventDefault() {} });
   const on = g.duel.status().held; light.onpointerup({ pointerId: 9 }); const other = g.duel.status().held; light.onpointercancel({ pointerId: 4 });
   check('without it the button holds the light for its own finger only', !light.hidden && on && other && !g.duel.status().held);
+  g.state.view.assist = { on: true }; g.state.view.crashReason = 'Suya çarptı';
   g.state.view.crashed = true; g.frame();
   check('a crash loses the round, and the crash card of free flight stays away', g.duel.phase === 'result' && g.duel.match.result.winner === 'bot' && g.duel.match.result.reason === 'crash' && g.duel.claimCrash() === true);
 }
@@ -136,6 +137,9 @@ const hunter = (p, b, dt) => {
   const mine = sent.filter((q) => q.get('t') === 'duel').map((q) => q.get('st'));
   const n = (k) => mine.filter((x) => x === k).length;
   check('statistics: every round started ends once: won, lost, drawn or given up', mine.length >= 8 && n('start') === n('win') + n('lose') + n('draw') + n('quit') && n('quit') >= 2, mine.join(' '));
+  const all = sent.filter((q) => q.get('t') === 'duel'), fell = all.filter((q) => q.get('why') === 'crash');
+  check('statistics: a round lost in a crash says what was hit and whether assisted flight was on', fell.length === 1 && fell[0].get('r') === 'water' && fell[0].get('as') === '1', fell.map(String).join(' '));
+  check('statistics: the other rounds say only that it was off', all.length > 8 && all.every((q) => fell.includes(q) || (q.get('as') === '0' && !q.has('r'))));
   check('statistics: rival, place and aircraft are told', sent.filter((q) => q.get('t') === 'duel').every((q) => q.get('lv') && q.get('ar') === 'ist' && q.get('ac') === 'f16'));
 }
 

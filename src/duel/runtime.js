@@ -6,13 +6,15 @@ import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
 import { finishRecord, readRecord } from './record.js';
 import { trackEvent } from '../core/telemetry.js';
+import { explainCrash } from '../ui/hints.js';
 
 export function createDuel(ctx) {
   const {state,scene,input,audio,level,touch,resetFlight}=ctx;
   const store='gokyuzu.duel.v1.'+level;
   // statistics: start, win / lose / draw (why, score, seconds), quit = the page was left or the round restarted
   const area=ctx.map==='tr'?String(state.spawn?.city||'').toLowerCase():ctx.map;
-  const track=(st,more)=>trackEvent('duel',{st,lv:level,ar:area,ac:state.choice?.aircraftId,...more});
+  // `as` 1 = with assisted flight on; a round lost in a crash adds `r`, what was hit or went wrong (the codes of explainCrash)
+  const track=(st,more)=>trackEvent('duel',{st,lv:level,ar:area,ac:state.choice?.aircraftId,as:state.view.assist?.on?1:0,...more});
   const quit=why=>{if(phase==='run'||phase==='countdown')track('quit',{why,sec:Math.round(match.elapsed)});};
   window.addEventListener('pagehide',()=>quit('page'));
   const record=readRecord(store);
@@ -76,7 +78,8 @@ export function createDuel(ctx) {
   function finish() {
     phase='result';unread=0.9;stop(true);
     const r=match.result;
-    track(r.winner==='you'?'win':r.winner==='draw'?'draw':'lose',{why:r.reason,sc:`${r.score}-${r.rivalScore}`,sec:Math.round(r.seconds)});
+    track(r.winner==='you'?'win':r.winner==='draw'?'draw':'lose',{why:r.reason,sc:`${r.score}-${r.rivalScore}`,sec:Math.round(r.seconds),
+      ...(r.reason==='crash'?{r:explainCrash(state.view.crashReason,state.def.category).code}:{})});
     const awards=finishRecord(record,match.result);
     try{localStorage.setItem(store,JSON.stringify(record));}catch{/* private mode */}
     hud.cards(match,record,awards);
