@@ -70,7 +70,7 @@ import { setShadowRenderer } from '../core/shadow-proxy.js';
 import { batchRigCasters, unbatchRigCasters } from '../core/rig-shadow-batch.js';
 import { batchRigParts } from '../core/rig-draw-batch.js';
 import { batchLamps } from '../core/rig-lamps.js';
-import { compileAll } from '../core/shadow-programs.js';
+import { compileAll, inTime } from '../core/shadow-programs.js';
 import { panelSample } from '../refuel/panel.js';   // (here and not asked for later: runtime.js needs the same file, and one lost request would take the tanker away for the flight)
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
@@ -327,7 +327,7 @@ function loadChallenges() {
     ffc = m.createFreeFlightChallenges({
       state, scene, camera, hud, landing, touch: touchUI.active, aircraft: state.aircraftId, set,
       leave: (url) => { state.leaving = true; clearResume(); goTo(url); },   // (no "leave the page?" prompt)
-      compile: (obj) => renderer.compileAsync(obj, camera, scene),
+      compile: (obj) => inTime(renderer.compileAsync(obj, camera, scene)),
       canToggle: () => !state.paused && !state.helpVisible && !navMap.isOpen,
     });
     state.ffc = ffc;   // test hook
@@ -912,7 +912,7 @@ function stepUpgrade(up) {
   if (up.replayed === up.log.length) { up.log.length = 0; up.replayed = 0; }
   if (!up.textures) {
     up.textures = textureStrips(renderer, texturesIn(up.rig.object));
-    compileAircraftViews(up.rig, () => compileAll(renderer, up.rig.object, camera, scene))
+    compileAircraftViews(up.rig, () => inTime(compileAll(renderer, up.rig.object, camera, scene), 60000))
       .then(() => state.world?.warm?.(up.rig.object)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
   } else up.textures.step();   // (a large one in strips over several frames)
 }
@@ -992,7 +992,7 @@ function compileInScene(obj) {
 // the player presses T. This is also needed on a stand-in's replacement rig.
 // (not with the simple glass of low and medium: inside, that one is drawn instead)
 function compileAircraftViews(rig, compile) {
-  const glass = rig?.innerGlass?.warm((mesh) => renderer.compileAsync(mesh, camera, scene));
+  const glass = rig?.innerGlass?.warm((mesh) => inTime(renderer.compileAsync(mesh, camera, scene), 60000));
   const all = rig?.compileBothGlassSides && !(quality.plainGlass && rig.innerGlass) && rendererKind === 'webgl' && hardwareD3D11(detectDevice()) ? rig.compileBothGlassSides(compile) : compile();
   return glass ? Promise.all([all, glass]) : all;
 }

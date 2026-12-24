@@ -84,7 +84,10 @@ const map = new THREE.Texture();
 {   // a card that never says that a program is ready
   const t0 = performance.now(), nothing = await inTime(new Promise(() => {}), 40), waited = performance.now() - t0, there = await inTime(Promise.resolve('linked'), 1e6);
   check('what waits for programs waits a while at most', nothing === undefined && waited > 30 && waited < 2000 && there === 'linked', waited);
+  const real = globalThis.setTimeout; let ms = 0; globalThis.setTimeout = (f, t) => { ms = t; return real(f, 0); }; await inTime(new Promise(() => {})); globalThis.setTimeout = real; check('half a minute, if nobody says otherwise', ms === 30000, ms);
   check('an error stays one', await inTime(Promise.reject(new Error('lost')), 1e6).then(() => false, (e) => e.message === 'lost'));
+  const text = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  check('the full aircraft, the marks of free flight and the tanker too', /compileAircraftViews\(up\.rig, \(\) => inTime\(compileAll\(/.test(text('app/main.js')) && /compile: \(obj\) => inTime\(renderer\.compileAsync\(/.test(text('app/main.js')) && /warm\(\(mesh\) => inTime\(renderer\.compileAsync\(/.test(text('app/main.js')) && /inTime\(compileAll\(renderer, object, camera, scene\)\), done\)/.test(text('refuel/kc135-rig.js')));
   check('all that comes in flight waits so', /inTime\(compileAll\(renderer, obj, camera, scene\)\)\.then\(\(\) => queue\.warm\(obj, soon\)\)/.test(readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8')));
 }
 process.exit(failed ? 1 : 0);
