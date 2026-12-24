@@ -219,6 +219,8 @@ class SmallNode extends Target {
   }
   _m(s) {
     s = s.trim();
+    const not = /^(.+):not\((\.[\w-]+)\)$/.exec(s);
+    if (not) return this._m(not[1]) && !this._m(not[2]);
     const m = /^([a-z0-9]+)?((?:\.[\w-]+)*)$/i.exec(s);
     if (!m) return false;
     if (m[1] && this.tagName !== m[1].toUpperCase()) return false;

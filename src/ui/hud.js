@@ -404,9 +404,9 @@ export function createHUD(container) {
   resumeBtn.addEventListener('click', () => pressKey(pauseCode));
   helpBtn.addEventListener('click', () => pressKey(helpCode));
   // Esc and a click beside the card close the help, as every other window: over the pause screen ("Kontroller") Esc went on with the flight and
-  // left the card in front of it (the first listener of the page on this key: not for the pause, a duel's way out or the map; a settings window over the card goes first)
+  // left the card in front of it (the first listener of the page on this key: not for the pause, a duel's way out or the map; a settings window over the card goes first, not one on its way out)
   const helpShown = () => help.classList.contains('show');
-  window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !helpShown() || root.querySelector('.gkp')) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) pressKey(helpCode); }, true);
+  window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !helpShown() || root.querySelector('.gkp:not(.gkp-out)')) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) pressKey(helpCode); }, true);
   help.addEventListener('click', (e) => { if (e.target === help && helpShown()) pressKey(helpCode); });
   menuBtn.addEventListener('click', goToMenu);
   setBtn.addEventListener('click', () => openSettings(root));
