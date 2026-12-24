@@ -1,6 +1,6 @@
 export const DUEL_CSS=`
 .gd{--blue:#77f9e1;--red:#ffa068;--panel:rgba(7,17,29,.9);position:fixed;inset:0;pointer-events:none;z-index:12;overflow:hidden;user-select:none;color:white;font:600 14px/1.3 var(--gk-sans)}
-.gd *{box-sizing:border-box}.gd[hidden],.gd [hidden],body:has(.gd) .gkh-crash{display:none!important}
+.gd *{box-sizing:border-box}.gd[hidden],.gd [hidden]{display:none!important}body:has(.gd) .gkh-crash{display:none!important}
 .gd button{color:white;background:#1a283a;border:1px solid #9bb0ca44;border-radius:11px;min-height:42px;padding:9px 18px;font:700 15px var(--gk-sans);cursor:pointer;pointer-events:auto;touch-action:manipulation}
 .gd button:hover,.gd button:focus-visible{outline:2px solid white;outline-offset:2px}
 .gd-score,.gd-status,.gd-event,.gd-threat{position:absolute;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid #aac4e638;border-radius:12px;text-align:center;box-shadow:0 4px 14px #0313222b}
