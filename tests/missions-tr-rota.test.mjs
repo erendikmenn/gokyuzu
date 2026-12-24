@@ -159,15 +159,13 @@ await part('rize', async () => {
   for (const rw of ['24', '06']) check(`Rize-Artvin ${rw}: the glide path is free`, pathFree(world, end(`LTFO ${rw}`), 10000) > 15, `${pathFree(world, end(`LTFO ${rw}`), 10000)} m`);
   const flown = [];
   for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 17, 23]) for (const [who, hands] of [['good', {}], ['late', LATE]]) flown.push([rw, side, kt, who, await byHand('tr-rize-ruzgar', world, { rw, side, kt, gust: kt === 17 ? 8 : 6 }, hands)]);
-  // KNOWN DEFECT (24 Dec 2026, live as well): the game's tyre gives all its side grip (0.7 g) from 0.04 m/s sideways on, a real one's grows over some 10° of slip. Who
-  // touches down across his way is thrown onto an engine at once: 10 of 144 landings here at 12-23 kt, none with a tyre that builds its grip up. Seen since these
-  // flights have the model's wheels (f847e89d; the spec's hung 0.6 m too high). These landings and no others may end so; the names go with the tyre.
-  const KNOWN = { '24 left 23 kt good': 'engine', '24 left 23 kt late': 'engine', '06 left 14 kt late': 'engine', '24 left 23 kt phone': 2 };
-  const known = (name, x) => (KNOWN[name] === 'engine' ? /Motor yere çarptı/.test(x.reason || '') : x.ok && x.stars === KNOWN[name]), named = ([rw, side, kt, who]) => `${rw} ${side > 0 ? 'right' : 'left'} ${kt} kt ${who}`;
+  // The hardest of them, 23 kt from the left on 24, is 2★ to this pilot (he puts it down at 470 ft/min). Until the A320's tyres let go at 0.55 g (gear.sideGripMax, 24 Dec 2026), he and the late hand
+  // ended on an engine there, and the late one at 14 kt from the left on 06: who touched down across his way was thrown over at once.
+  const HARD = ['24 left 23 kt good', '24 left 23 kt phone'], known = (name, x) => HARD.includes(name) && x.ok && x.stars === 2, named = ([rw, side, kt, who]) => `${rw} ${side > 0 ? 'right' : 'left'} ${kt} kt ${who}`;
   const text = ([rw, side, kt, who, r]) => `${rw} ${side > 0 ? 'right' : 'left'} ${kt} kt ${who}: ${r.result.ok ? `${r.result.stars}★ ${r.result.score}` : r.result.reason}, crab ${r.seen.toFixed(0)}°, ${r.card?.fpm} ft/min`;
   check('Rize-Artvin: the nose stands into the wind on every final (the wind blows in the flight model)', flown.every(([, side, kt, , r]) => r.seen * side > kt * 0.3), flown.map(([rw, side, kt, , r]) => `${side > 0 ? '+' : '−'}${kt}: ${r.seen.toFixed(0)}°`).join(' '));
-  check('Rize-Artvin: a good hand gets 3★ every time (known defect: 24 left 23 kt, an engine on the runway)', flown.filter((x) => x[3] === 'good').every((x) => (x[4].result.ok && x[4].result.stars === 3) || known(named(x), x[4].result)), flown.filter((x) => x[3] === 'good').map(text).join(' | '));
-  check('Rize-Artvin: a late hand lands in most of them, for 3★ only by luck (known defect: 24 left 23 kt and 06 left 14 kt, an engine on the runway)', flown.filter((x) => x[3] === 'late' && (x[4].result.ok || known(named(x), x[4].result))).length >= 8 && flown.filter((x) => x[3] === 'late' && x[4].result.stars === 3).length <= 2, flown.filter((x) => x[3] === 'late').map(text).join(' | '));
+  check('Rize-Artvin: a good hand gets 3★ every time (24 left 23 kt: 2★)', flown.filter((x) => x[3] === 'good').every((x) => (x[4].result.ok && x[4].result.stars === 3) || known(named(x), x[4].result)), flown.filter((x) => x[3] === 'good').map(text).join(' | '));
+  check('Rize-Artvin: a late hand lands in most of them, for 3★ only by luck, and never on an engine', flown.filter((x) => x[3] === 'late' && x[4].result.ok).length >= 8 && !flown.some((x) => /Motor/.test(x[4].result.reason || '')) && flown.filter((x) => x[3] === 'late' && x[4].result.stars === 3).length <= 2, flown.filter((x) => x[3] === 'late').map(text).join(' | '));
   // on a phone: no rudder in the air, on the ground nobody steers for the first two seconds. The nose turns to the runway by itself, as the card there says, and all points can be had
   const phone = [];
   for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 23]) {
@@ -176,7 +174,7 @@ await part('rize', async () => {
     phone.push({ rw, side, kt, r, crab, after });
   }
   check('Rize-Artvin on a phone: the wheels turn the nose to the runway', phone.every((p) => p.r.result.ok && p.crab > 3 && p.crab - p.after > 1), phone.map((p) => `${p.crab.toFixed(1)}° → ${p.after?.toFixed(1)}°`).join(' | '));
-  check('Rize-Artvin on a phone: 3★ without the rudder, no row for it (known: 24 left 23 kt, 2★)', phone.every((p) => (p.r.result.stars === 3 || known(named([p.rw, p.side, p.kt, 'phone']), p.r.result)) && !p.r.rows?.some((x) => /Yengeç/.test(x[0]))), phone.map((p) => `${p.r.result.stars}★ ${p.r.result.score}`).join(' | '));
+  check('Rize-Artvin on a phone: 3★ without the rudder, no row for it (24 left 23 kt: 2★)', phone.every((p) => (p.r.result.stars === 3 || known(named([p.rw, p.side, p.kt, 'phone']), p.r.result)) && !p.r.rows?.some((x) => /Yengeç/.test(x[0]))), phone.map((p) => `${p.r.result.stars}★ ${p.r.result.score}`).join(' | '));
   { const sum = (o) => Object.values(o).reduce((a, v) => a + v, 0), m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: the same highest score on a phone', sum(m.score.xw) === sum(m.score.xwTouch) && /kendisi/.test(m.touchBrief) && m.touchBrief.length <= 230 && !/\{/.test(m.touchBrief), `${m.touchBrief.length} characters`); }
   const m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: time enough', flown.every((x) => !x[4].result.ok || x[4].result.time * 1.4 < m.limit), `${Math.max(...flown.map((x) => x[4].result.time))} s of ${m.limit}`);
 });

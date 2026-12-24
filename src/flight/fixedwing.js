@@ -177,7 +177,7 @@ export class FixedWingModel {
     for (const w of others) w.share = noseShare / others.length;
     this._zMain = zm;
     const yG = Math.min(...list.map((c) => c.y));   // static ground plane in body coordinates
-    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height (F-16 0.59, A320 1.03)
+    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height; the struts give way, so it goes over sooner (F-16 0.54 g, A320 0.88 g, and in a sudden slide sooner still: gear.sideGripMax)
     this._tipG = mains.length && others.length ? Math.abs(mains[0].r0.x) * (-zn) / (zm - zn) / Math.max(0.1, -yG) : 9;
     this._yGround = yG;
     this.gearHeight = -yG;
@@ -256,7 +256,7 @@ export class FixedWingModel {
    */
   reset(start, world, opts = {}) {
     const spec = this.spec;
-    this.failures.reset();          // a new flight: no failures (missions inject after the reset)
+    this.failures.reset(); this._fl.resetAux(); this._fl.recompute();   // a new flight: no failures (missions inject after the reset), nor what one that ended by itself left on (a relit engine: the APU, the gear let down by hand)
     this.ditched = false;
     this._resetInternals();
     this.fuel = clamp(opts.fuel ?? spec.mass.fuelTypical, 0, spec.mass.fuelCapacity);
@@ -1104,7 +1104,7 @@ export class FixedWingModel {
    * the turn it makes comes near the one that rolls the aircraft onto its wing tip, sooner while the wings still carry it after the touchdown. A 0.3 s tap
    * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
    * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
-   * Only for those whose spec says so (gear.tipsOver): the F-4 stands wide and keeps the whole pedal; the NF-5 goes over with full brake only. An airliner does not go over in the
+   * Only for those whose spec says so (gear.tipsOver): the F-4 stands wide and does not go over, it swung round and left the runway; the NF-5 goes over with full brake only. An airliner does not go over in the
    * same way, it rolls an engine onto the runway: with the throttle pulled its spoilers put the weight on the wheels and one second of E is enough. Landed with
    * the thrust still on (the spoilers armed, not up) its wings carry it and it needs the whole pedal against a strong cross wind (the air's sideslip tells: from 3° on, a light wind's tap of a key is still held);
    * drifting with the wind it gets more to either side as well: held back, it stays longer across its way and leans on the outer wheels. The A320 so
@@ -1183,6 +1183,7 @@ export class FixedWingModel {
         if (w.brake) mu += (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale;
         let muLat = onRunway ? (G.lateralFriction ?? 0.7) : 0.5;
         if (air) { muLat *= air.grip; if (w.brake) mu -= (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale * (1 - air.grip); }   // rain on it
+        if (muLat > (G.sideGripMax ?? Infinity)) muLat = G.sideGripMax;   // (more than this put it on a wing tip or an engine: it slides instead)
         const kLong = N / 0.08, kLat = N / 0.06;
         const fLong = -clamp(vLong * kLong, -mu * N, mu * N);
         const fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);

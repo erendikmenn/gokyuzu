@@ -390,17 +390,17 @@ const BASE_HASHES = {
   // left alone, with the flight assist on and in the air 120 flights of the eight types are the ones before to the last bit.
   // The F-16's, the A320's and the 737's on the ground (and the A320's Assist-on run) with the wheels of their models, as the game flies them.
   // The 737's on the ground once more: with its thrust still on the pedal's limit lets go from 3° of sideslip on, not from 1.5° (wing-tip).
-  'a320neo ground': '11968b62b7d9', 'a320neo air': '5a611152fe60', 'b737 ground': 'f0e43f956e47', 'b737 air': '32ac9b815970',
-  'f16 ground': '6b97d5afe9a9', 'f16 air': 'ce0846810ede', 'f22 ground': '023688e116cc', 'f22 air': '6b6a8493c7f8',
+  'a320neo ground': 'd3499466f7f4', 'a320neo air': '5a611152fe60', 'b737 ground': '88c3f1b4f04d', 'b737 air': '32ac9b815970',
+  'f16 ground': '58dc224d1a39', 'f16 air': 'ce0846810ede', 'f22 ground': 'ff38d955e581', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
   // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs), and with its pedal fading on the ground as the other fighters' does
   'nf5 ground': 'e5f857f9a6e8', 'nf5 air': 'bbddef29282d',
-  'kaan ground': 'd112921e3bad', 'kaan air': '5c25b5488780',
+  'kaan ground': 'd5a4b8c96005', 'kaan air': '5c25b5488780',
   // F-35 re-recorded with its own flight model (was the F-16's)
   'f35 ground': '92613a9a2eb8', 'f35 air': 'f352188a2900',
   // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
-  'f4 ground': '6fe3432b92a2', 'f4 air': 'ae333dbe986d',
+  'f4 ground': '700a748b64da', 'f4 air': 'ae333dbe986d',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
@@ -408,7 +408,7 @@ const BASE_HASHES = {
 // anchor these checks to JS even once both sides run the WASM core
 // 'a320neo ground' re-recorded with the centreline's larger share of the rudder on the take-off roll: with this run's random stick the aircraft
 // lifted off 310 m beside KSFO 01L, now 3 m; and once more with the A320's wheels where the model has them, together with it
-const ASSIST_ON_HASHES = { 'a320neo ground': '8f47958a44e9', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
+const ASSIST_ON_HASHES = { 'a320neo ground': 'b36ba58cec1b', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

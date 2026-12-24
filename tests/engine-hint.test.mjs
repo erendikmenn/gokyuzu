@@ -29,7 +29,8 @@ for (const id of ['a320neo', 'b737']) for (const index of [0, 1]) for (const how
   assert.ok(off < 15 && Math.abs(f.roll) < 15, `${what}: up to ${off.toFixed(0)}° off the heading, bank ${f.roll.toFixed(0)}°`); count++;
 }
 // the take-off run
-const KT = 0.514444, rwy = { ...world, isOnRunway: () => true };
+// (a runway 45 m wide in the runway data, as in the game: the assisted flight steers along its centreline, and without one an A320 that lost an engine at 110 kt rolled out 27 m beside it)
+const KT = 0.514444, rwy = { ...world, isOnRunway: () => true, runways: { airports: [{ icao: 'TEST', elevation: 0, runways: [{ width: 45, ends: [{ ident: '36', x: 0, z: 60, headingTrue: 0 }, { ident: '18', x: 0, z: -3940, headingTrue: 180 }] }] }] } };
 for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5', 'f16', 'f35']) for (const index of ['f16', 'f35'].includes(id) ? [0] : [0, 1]) for (const kt of ['a320neo', 'b737'].includes(id) ? [30, 60, 110] : [30, 60, 100]) for (const how of ['by hand', 'assisted']) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, f = createFixedWingModel(spec, {}), on = {}, input = createInput({ addEventListener: (n, h) => { on[n] = h; } }), cat = ['a320neo', 'b737'].includes(id) ? 'airliner' : 'fighter';
   f.reset({ x: 0, z: 0, heading: 0 }, rwy); f.setAssist(how === 'assisted'); input.setAircraft(spec); input.setThrottle(0.9);
@@ -44,7 +45,7 @@ for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5', 'f16', 'f35']) 
   for (const d of ['pad', 'touch']) assert.ok(!/undefined|NaN/.test(rule.text(keySet(d, cat), ctx())), `${what}: ${d}`);
   key('keydown', 'KeyZ'); key('keydown', 'KeyB'); let down = false, side = Math.abs(f.position.x), t = 0;
   for (; f.groundSpeed > 0.5 && t < 60 * 60; t++) { if (pedal && t % 12 === 0) { const want = pedal[2] * wrap(f.heading) > 0.5; if (want !== down) { key(want ? 'keydown' : 'keyup', pedal[1]); down = want; } } step(); side = Math.max(side, Math.abs(f.position.x)); }
-  assert.ok(f.groundSpeed <= 0.5 && !f.crashed && side < 22 && -f.position.z < 2000, `${what}: ${side.toFixed(0)} m off the centre line, ${(-f.position.z).toFixed(0)} m along, ${(f.groundSpeed / KT).toFixed(0)} kt`);
+  assert.ok(f.groundSpeed <= 0.5 && !f.crashed && side < (how === 'assisted' ? 5 : 22) && -f.position.z < 2000, `${what}: ${side.toFixed(0)} m off the centre line, ${(-f.position.z).toFixed(0)} m along, ${(f.groundSpeed / KT).toFixed(0)} kt`);
   assert.ok(!rule.cond(ctx()), `${what}: still says something to a stopped aircraft`);
   if (f.engines.length < 2) { assert.match(rule.text(k, { ...ctx(), kt: vr + 5 }), /^Motor durdu, kalkıştan vazgeç/, `${what}: no engine left, at Vr too`); count++; continue; }
   assert.match(rule.text(k, { ...ctx(), kt: vr }), cat === 'fighter' ? /tutuyor/ : /V2/, `${what}: at Vr it goes on`); const last = cat === 'airliner' && how === 'by hand' ? vr - 10 : vr;   // (read as the nose comes up, "stop" drops an airliner back on the runway)

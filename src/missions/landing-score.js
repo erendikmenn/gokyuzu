@@ -20,6 +20,14 @@ export const LANDING_BANDS = {
   autorotation: { butter: 250, good: 350, hard: 700, bad: 950, drift: [15, 60] },
 };
 
+/** The touchdown zone of a runway end as the markers draw it (setRunwayBox): 0.3 m over the runway, along its slope (level, it hung metres over a runway that falls, or lay under one that rises). */
+export function touchdownBox(e, category, groundAt) {
+  const [from, to] = LANDING_BANDS[category === 'fighter' ? 'fighter' : 'airliner'].tdzIdeal, rise = e.slope || 0;
+  let lift = 0;   // (the ground between the ends may stand a little over the straight line)
+  for (const s of [from, (from + to) / 2, to]) lift = Math.max(lift, groundAt(e.x + e.dx * s, e.z + e.dz * s) - e.elevation - rise * s);
+  return { x: e.x, z: e.z, y: e.elevation + lift + 0.3, rise, course: e.course, from, to, width: e.width * 0.92 };   // (logarithmic depth ignores polygon offset: hence the 0.3 m)
+}
+
 /** Rating label (Turkish) and a short code for telemetry. */
 export const LABELS = {
   butter: 'Tereyağı gibi', great: 'Mükemmel', good: 'Güzel', ok: 'İdare eder', bounce: 'Zıplamalı', hard: 'Sert',
