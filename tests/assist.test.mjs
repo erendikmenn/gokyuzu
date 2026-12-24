@@ -1306,6 +1306,26 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const one = ['a320neo', 'b737'].flatMap((id) => [runUp(id, 30), runUp(id, 60), runUp(id, 80), runUp(id, 80, { key: 1 }), runUp(id, 120), runUp(id, 120, { close: true })]);
   check('One engine lost on the take-off roll, take-off power held: an airliner stays on the runway', one.every((r) => r.ok), say(one));
+  // stopped, then take-off power once more with the dead engine: the rudder helps from standstill (from 12 m/s on it came 30° too late: 580 m beside the
+  // runway), and where it is not enough the power comes off again, not once in a flight
+  const secondTry = (id) => {
+    const e = endOf('ist', 'LTFM 35R'), world = makeWorld('ist', 90), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, cuts = [0, 0];
+    f.reset({ x: e.px + e.dx * 40, z: e.pz + e.dz * 40, heading: e.course }, world, {}); f.setAssist(true);
+    let roll = 0, from = 0, hold = false, off = 0, fail = 0, end = '';
+    for (let i = 0; i < 120 * 60 && !end; i++) {
+      const t = i / 60;
+      if (f.pendingThrottle != null) { if (fail && f.pendingThrottle === 0) { cuts[roll]++; hold = true; } f.pendingThrottle = null; }
+      if (!fail && f.groundSpeed >= 30 * KT) { fail = t; f.failures.inject('engine', { index: 0, restartable: false }); }
+      if (!roll && fail && t > fail + 1) hold = true;   // (the pilot stops the first one)
+      if (hold && f.groundSpeed < 0.5) { if (roll) end = 'stopped'; hold = false; roll = 1; from = t + 2; }
+      st.throttle = hold || t < from ? 0 : Math.min(1, (t - from) / 2); st.brake = hold ? 0.6 : 0;
+      f.step(1 / 60, st, world); if (f.onGround) off = Math.max(off, Math.abs(-(f.position.x - e.px) * e.dz + (f.position.z - e.pz) * e.dx));
+      if (f.crashed) end = 'crashed'; else if (f.agl > 60) end = 'flying';
+    }
+    return { ok: (end === 'stopped' || end === 'flying') && roll === 1 && off < 15, say: `${id}: ${off.toFixed(0)} m, power off ${cuts.join(' and ')}, ${end || 'still rolling'}` };
+  };
+  const twice = ['a320neo', 'b737'].map(secondTry);
+  check('… and take-off power once more from standstill, with the dead engine: straight on, or stopped again', twice.every((r) => r.ok), twice.map((r) => r.say).join('; '));
   const gusty = ['a320neo', 'b737'].flatMap((id) => [15, 25].map((kt) => runUp(id, 0, { wind: kt })));
   check('Take-off in a cross wind of 15 and 25 kt, hands off: an airliner stays near the centreline', gusty.every((r) => r.ok), say(gusty));
   // ---- a fighter on one engine, hands off after the button: it leans a little to fly straight (11 – 28 m beside the centreline without the

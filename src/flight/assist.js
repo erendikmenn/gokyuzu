@@ -424,7 +424,7 @@ class FixedWingAssist {
         if (this.app) { this.app = null; this._emit('landed', { runway: this.rw ? this.rw.name : '' }); }
       }
     } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead) {
-      this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
+      this.phase = 'takeoff'; this.toSet = false; this.landedApp = false; this.cutBack = false; this.satT = this.rudI = 0;   // (each roll its own: a second try too)
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
     } else if (this.phase === 'takeoff' && gs < 2 && lever < 0.1) this.phase = 'ground';
     // ---- throttle: the first push goes to take-off power (once per roll)
@@ -434,8 +434,8 @@ class FixedWingAssist {
       this._emit('takeoffPower');
     }
     if (this.phase === 'takeoff' && lever >= this.toPower - 0.03) this.toSet = true;
-    // ---- centreline (take-off roll, roll-out)
-    if ((this.phase === 'takeoff' || this.phase === 'rollout') && gs > 12) {
+    // ---- centreline (take-off roll, roll-out; take-off power on one engine from standstill: by 12 m/s it would point 30° away)
+    if ((this.phase === 'takeoff' || this.phase === 'rollout') && (gs > 12 || (one && lever > 0.5 && gs > 0.5))) {
       if (!this.rw && world && world.runways && (this.rwT -= dt) <= 0) { this.rwT = 0.5; this.rw = runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi); }
       const rw = this.rw;
       if (rw) {

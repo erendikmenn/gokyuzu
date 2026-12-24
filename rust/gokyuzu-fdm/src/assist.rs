@@ -515,7 +515,7 @@ impl FwAssist {
                 if self.app.is_some() { self.app = None; let id = self.rw.map_or(f64::NAN, |r| r.id as f64); Self::emit(m, AssistEv::Landed, &[id]); }
             }
         } else if self.phase == Phase::Ground && lever > 0.12 && gs < 30.0 && !dead {
-            self.phase = Phase::Takeoff; self.to_set = false; self.landed_app = false;
+            self.phase = Phase::Takeoff; self.to_set = false; self.landed_app = false; self.cut_back = false; self.sat_t = 0.0; self.rud_i = 0.0;
             self.rw = if has_runways(w) { let ends = w.as_ref().unwrap().runway_ends(); runway_under(ends, m.pos.x, m.pos.z, ad.psi).map(|i| ends[i]) } else { None };
         } else if self.phase == Phase::Takeoff && gs < 2.0 && lever < 0.1 { self.phase = Phase::Ground; }
         // ---- throttle: the first push goes to take-off power
@@ -525,8 +525,8 @@ impl FwAssist {
             Self::emit(m, AssistEv::TakeoffPower, &[]);
         }
         if self.phase == Phase::Takeoff && lever >= self.to_power - 0.03 { self.to_set = true; }
-        // ---- centreline
-        if (self.phase == Phase::Takeoff || self.phase == Phase::Rollout) && gs > 12.0 {
+        // ---- centreline (take-off power on one engine: from standstill)
+        if (self.phase == Phase::Takeoff || self.phase == Phase::Rollout) && (gs > 12.0 || (one && lever > 0.5 && gs > 0.5)) {
             if self.rw.is_none() && has_runways(w) {
                 self.rw_t -= dt;
                 if self.rw_t <= 0.0 {

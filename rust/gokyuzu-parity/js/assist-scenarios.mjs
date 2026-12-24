@@ -108,7 +108,7 @@ export const FW_ASSIST = {
     });
   },
   // one engine fails on the take-off roll: at 80 kt with full power held (a key on the way), at 30 kt (too slow for the rudder: the
-  // power comes off), at 120 kt and the player closes the throttle; then none, in a cross wind of 25 kt
+  // power comes off), at 120 kt and the player closes the throttle; none, in a cross wind of 25 kt; dead before the take-off, twice
   'assist-oneout'(r) {
     for (const [kt, index, close] of [[80, 0, false], [30, 1, false], [120, 1, true], [999, 0, false]]) {
       if (kt === 999) r.weather({ windFromDeg: 90, windKt: 25, turbulence: 'light', seed: 7 });
@@ -124,6 +124,19 @@ export const FW_ASSIST = {
         inp.yaw = at >= 0 && t > at + 3 && t < at + 4 ? (index ? 1 : -1) : 0;
       });
     }
+    // the engine dead before the take-off, full power twice from standstill: the rudder from the first metre, the power taken off each time
+    r.weather({ windFromDeg: 0, windKt: 0 });
+    r.reset({ x: 0, z: -60, heading: 0 });
+    r.setAssist(true);
+    r.inject('engine', { index: 0 });
+    const inp = input();
+    let cut = false, from = 1;
+    r.fly(80, inp, (t, f, inp) => {
+      if (t > 1 && f.pendingThrottle === 0) cut = true;
+      if (cut && f.groundSpeed < 0.5) { cut = false; from = t + 2; }
+      inp.throttle = t < from || cut ? 0 : Math.min(1, inp.throttle + 0.02);
+      inp.brake = cut ? 0.6 : 0;
+    });
   },
   // the landing on one engine: too high for the first final (go-around on the live engine alone), the second one in a cross wind;
   // and one engine failing on the way round
