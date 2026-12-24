@@ -8,7 +8,7 @@ import { clamp, DEG, KT, wrap180, bearing, rng } from '../src/missions/util.js';
 export function heliPilot(world, hands = {}) {
   const H = { lag: 0.08, keys: false, late: 1, wander: 0, think: 0.5, kt: 90, noise: 0, seed: 1, ...hands }, dice = rng(H.seed);
   const raw = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0, viewX: 0, viewY: 0 };
-  let cur = null, since = 0, asked = 0, I = 0, pitch = 0, roll = 0, yaw = 0, lever = null, r1 = 0, clock = 0, letGo = 0;
+  let cur = null, since = 0, asked = 0, I = 0, pitch = 0, roll = 0, yaw = 0, lever = null, r1 = 0, clock = 0, letGo = 0, again = null;
   const log = { holds: 0, crewS: 0, held: false };
   const key = (now, want, dt) => { const to = Math.abs(want) > 0.22 ? Math.sign(want) : 0; return now + clamp(to - now, -dt * 3.5, dt * 3.5); };
 
@@ -32,7 +32,8 @@ export function heliPilot(world, hands = {}) {
       tx += wx; tz += wz;
       const dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz), brg = bearing(0, 0, dx, dz), stop = kind !== 'drop' && kind !== 'find';
       const vF = v.x * Math.sin(h) - v.z * Math.cos(h), vR = v.x * Math.cos(h) + v.z * Math.sin(h), rel = wrap180(brg - (Math.hypot(v.x, v.z) > 14 ? Math.atan2(v.x, -v.z) / DEG : f.heading));   // (fast: by where he goes, slow: by the nose)
-      const ready = f.onGround && kind === 'board' || f.onGround && kind === 'pad' && dist < d.r;
+      if (o.close) again = o;      // (told he stands too near: up, and down on the mark itself)
+      const ready = f.onGround && !o.close && (kind === 'board' || kind === 'pad' && dist < d.r);
       const need = kind === 'drop' ? 66 * KT : H.kt * KT, vMax = stop ? Math.min(need, Math.max(1.2, Math.sqrt(2 * 0.75 * H.late * Math.max(0, dist - 6)) * (dist < 80 ? 0.75 : 1))) : need;
       // height: over the ground ahead on the way, then the task's own
       let y = T.y;
@@ -40,7 +41,7 @@ export function heliPilot(world, hands = {}) {
       if (dist > 350 && kind !== 'drop') { const k = 700 / Math.max(700, dist); let top = -1e9; for (let i = 0; i <= 6; i++) top = Math.max(top, world.getGroundHeight(p.x + dx * k * i / 6, p.z + dz * k * i / 6)); y = Math.max(y + Math.min(70, dist * 0.06), top + 60); }
       if (kind === 'drop') { const V = Math.hypot(v.x, v.z) || 1; for (let i = 1; i <= 5; i++) y = Math.max(y, world.getGroundHeight(p.x + v.x / V * 60 * i, p.z + v.z / V * 60 * i) + 32); }   // (he sees the slope)
       if (!hold && stop && !(f.assist && f.assist.on) && !f.onGround && dist < 45 && Math.hypot(v.x, v.z) < 7 && clock > asked) { asked = clock + 4; f.command('autopilot'); }   // (told so: the hold by its key)
-      const atWork = hold && dist < (d.r || 0) + 60 && stop, landing = (kind === 'pad' || kind === 'board') && dist < d.r * 0.75 && Math.hypot(vF, vR) < 3 && p.y - d.y < 45;
+      const atWork = hold && dist < (d.r || 0) + 60 && stop, landing = (kind === 'pad' || kind === 'board') && dist < (again === o ? 7 : d.r * 0.75) && Math.hypot(vF, vR) < 3 && p.y - d.y < 45;
       if (hold && !atWork) { letGo += dt; wp = -1; coll = false; }                      // away: stick forward until the hold lets go
       else if (ready) { vsT = null; }
       else if (atWork && !landing) { coll = false; }                                       // hands off: hold and crew do it

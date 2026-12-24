@@ -3,9 +3,10 @@
 // through real key events, a standard pad, or the touch stick and slider. Pictures of what matters from the player's seat and
 // from beside it.
 //
-//   node tools/qa/rescue-missions.mjs http://127.0.0.1:5203/ <out dir> [mission …] [--by direct|kb|pad|touch] [--near] [--last]
+//   node tools/qa/rescue-missions.mjs http://127.0.0.1:5203/ <out dir> [mission …] [--by direct|kb|pad|touch] [--near] [--last] [--part 1]
 //        [--secs 420] [--quality medium] [--view cockpit] [--sun -12] [--at 4] [--size 1280x720] [--hands beginner] [--query "a=1&b=2"]
 //   --near  start a few hundred metres before the first task     --last  only the last task (the pad with the ambulance)
+//   --part  only the task of this number, from 0 (1 in the forest fire: the water)
 //   --plain no pictures on the way (each costs a long frame): for the frame times
 //   --sun   another height of the sun, degrees (night: -12)      --at    how many missions at a time
 import { chromium } from 'playwright';
@@ -14,7 +15,7 @@ import { newSilentPage } from './silent-page.mjs';
 import { MISSIONS } from '../../src/missions/tr/rescue.js';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args.splice(i, 2)[1]; }, flag = (k) => { const i = args.indexOf(`--${k}`); return i >= 0 && !!args.splice(i, 1); };
-const by = opt('by', 'direct'), secs = Number(opt('secs', 420)), quality = opt('quality', 'medium'), view = opt('view', ''), sun = opt('sun', ''), many = Number(opt('at', 1)), hands = opt('hands', ''), query = opt('query', ''), [W, Hh] = opt('size', '1280x720').split('x').map(Number), near = flag('near'), last = flag('last');
+const by = opt('by', 'direct'), secs = Number(opt('secs', 420)), quality = opt('quality', 'medium'), view = opt('view', ''), sun = opt('sun', ''), many = Number(opt('at', 1)), hands = opt('hands', ''), query = opt('query', ''), [W, Hh] = opt('size', '1280x720').split('x').map(Number), part = opt('part', ''), near = flag('near') || part !== '', last = flag('last');
 const plain = flag('plain'), [base, out, ...only] = args, touch = by === 'touch';
 mkdirSync(out, { recursive: true });
 
@@ -23,6 +24,7 @@ const change = `
 ;for (const m of MISSIONS) { const b = m.build; m.build = (p) => { const x = b(p), near = ${near}, last = ${last};
   if (${JSON.stringify(sun)} !== '') x.sun = { ...x.sun, el: Number(${JSON.stringify(sun)}) };
   if (last) x.objectives = x.objectives.slice(-1);
+  if (${JSON.stringify(part)} !== '') x.objectives = x.objectives.slice(${Number(part)}, ${Number(part) + 1}), x.rescue.full = false;
   if (near || last) { const t = x.objectives[0], T = t.man || (t.x != null ? t : x.rescue.fire), h = x.start.hdg * Math.PI / 180, d = t.type === 'drop' ? 900 : 420, y = t.y ?? 260;
     x.start = { ...x.start, x: T.x - Math.sin(h) * d, z: T.z + Math.cos(h) * d, alt: y + (t.type === 'drop' ? 110 : 60), kt: 45 }; }
   return x; }; }

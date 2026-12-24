@@ -10,6 +10,7 @@
 // night). Nothing is made before the first call, and at 0 nothing is drawn. The first opening
 // shows a few frames late, when its program is ready, instead of holding a frame up.
 import * as THREE from 'three';
+import { uploadContext } from '../core/canvas-upload.js';
 import { warmUp } from './kc135-rig.js';
 
 // sag: how fast the spine falls away sideways (y = -sag x^2). doors: outer colour of a pair of doors, null = one slipway door
@@ -30,10 +31,10 @@ let art = null;                            // the one material all receivers sha
 const plates = new WeakMap();              // rig object -> what hangs on it
 
 /** The slipway from above, front edge at the top: 384 x 512 px, the last 64 columns are the doors' two sides. */
-function draw(light) {
+function draw(light) {   // (in flight: painted by the processor on Windows, as in spray.js)
   const c = document.createElement('canvas');
   c.width = 384; c.height = 512;
-  const g = c.getContext('2d'), K = 320 / W, X = (x) => 160 + x * K, Y = (z) => (z + AHEAD) * (512 / L);
+  const g = uploadContext(c), K = 320 / W, X = (x) => 160 + x * K, Y = (z) => (z + AHEAD) * (512 / L);
   const path = (pts) => { g.beginPath(); pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](X(x), Y(z))); g.closePath(); };
   const grad = (z0, z1, stops) => { const q = g.createLinearGradient(0, Y(z0), 0, Y(z1)); stops.forEach(([t, s]) => q.addColorStop(t, s)); return q; };
   const both = (f) => { f(1); f(-1); };

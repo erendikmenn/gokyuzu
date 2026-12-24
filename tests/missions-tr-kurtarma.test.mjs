@@ -103,8 +103,25 @@ if (!only) for (const id of ['tr-pilot-kurtarma']) for (const day of [null, '202
   let bad = 0; for (let h = 0; h < 360; h += 5) if (underRotor(d.man.x, d.man.z, d.x, d.z, h)) bad++;
   const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { x: d.man.x + 8, z: d.man.z, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, card = { stars: 3, points: 90, fpm: 100, label: 'İyi' }, said = [];
   const run = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) o.update(s); said.push(o.progress); };
-  o.start(); o.onLanding(card, s); run(20); s.onGround = false; s.y += 10; run(3); s.x = d.x; s.z = d.z; s.y -= 10; s.onGround = true; o.onLanding(card, s); run(1); run(150);
-  check(`${id} ${day || ''}: too near him one is told so until one has moved, and the mark is far enough`, !bad && said[0] === 'Çok yakın: kalk' && said[1] === 'Biraz açığa in' && !/yakın|açığa/.test(said[2]) && o.status === 'done', `${said.join(' › ')}; ${Math.hypot(d.x - d.man.x, d.z - d.man.z).toFixed(0)} m from him, under the blades on ${bad} of 72 headings`);
+  o.start(); o.onLanding(card, s); run(20); s.onGround = false; s.y += 10; run(3); s.x = d.x; s.z = d.z; s.y -= 10; s.onGround = true; run(1); const stay = o.stay; o.onLanding(card, s); run(1); run(150);
+  check(`${id} ${day || ''}: too near him one is told so until one has moved, and the mark is far enough`, !bad && said[0] === 'Çok yakın: kalk' && said[1] === 'Biraz açığa in' && stay && !/yakın|açığa/.test(said[2] + said[3]) && o.status === 'done', `${said.join(' › ')}; ${Math.hypot(d.x - d.man.x, d.z - d.man.z).toFixed(0)} m from him, under the blades on ${bad} of 72 headings`);
+}
+
+// ---- and one who does not take off: standing, turning or sliding on the ground he is never left without a word and without anybody coming
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { underRotor } = await import('../src/missions/systems/rescue/way.js'), d = buildMission('tr-pilot-kurtarma').objectives.find((o) => o.type === 'board'), away = Math.atan2(d.z - d.man.z, d.x - d.man.x);
+  const go = (move, from = 9) => {
+    const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { x: d.man.x + Math.cos(away) * from, z: d.man.z + Math.sin(away) * from, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }; let blank = 0, most = 0, last = '';
+    o.start(); o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s);
+    for (let k = 0; k < 2400 && o.status === 'active'; k++) { const x = s.x, z = s.z; move(s, k / 10); s.gs = Math.hypot(s.x - x, s.z - z) / 0.1; o.update(s); blank = o.come.state === 'wait' && !o.progress && s.onGround && Math.hypot(s.x - d.x, s.z - d.z) < d.r ? blank + 0.1 : 0; most = Math.max(most, blank); last = o.progress; }
+    return { most, last, state: o.status, under: underRotor(d.man.x, d.man.z, s.x, s.z, s.hdg) };
+  };
+  const slide = (to, v) => (s, t) => { if (t > 5 && t < 5 + to / v) { s.x += Math.cos(away) * v * 0.1; s.z += Math.sin(away) * v * 0.1; } };
+  // (a hop under half a metre is no landing for the flight model: no result of it ever comes)
+  const hop = (to, v) => (s, t) => { slide(to, v)(s, t); s.onGround = !(t > 5 && t < 5 + Math.abs(to) / Math.abs(v)); };
+  const cases = { 'hops 18 m clear, very low': [go(hop(18, 2.8)), 'done', 'İçeride'], 'lands outside the ring, hops to the mark': [go(hop(-50, -2.8), 75), 'done', 'İçeride'], 'lands outside the ring, hops to beside him': [go(hop(-66, -2.8), 75), 'active', 'Çok yakın: kalk'], stands: [go(() => {}), 'active', 'Çok yakın: kalk'], 'turns on the spot': [go((s, t) => { s.hdg = t * 6 % 360; }), 'active', 'Çok yakın: kalk'], 'slides 18 m clear': [go(slide(18, 2.8)), 'done', 'İçeride'], 'slides out of the ring': [go(slide(65, 2.8)), 'active', 'Uzaktasın: kalk'], 'rocks to and fro': [go((s, t) => { const q = 0.06 * Math.sin(t * 0.7); s.x += Math.cos(away) * q; s.z += Math.sin(away) * q; }), 'active', 'Çok yakın: kalk'] };
+  const wrong = Object.entries(cases).filter(([n, [r, state, word]]) => r.most > (/hops/.test(n) ? 5.5 : 3) || r.state !== state || r.last !== word);
+  check('too near him and not taking off: the strip says so as long as nobody comes', !wrong.length, Object.entries(cases).map(([n, [r]]) => `${n}: ${r.last || '(nothing)'} (${r.state}, blank ${r.most.toFixed(1)} s)`).join('; '));
 }
 
 // ---- the height beside the ring says what the cable does
@@ -278,6 +295,11 @@ for (const id of IDS) {
     if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
   }
   check(`${id}: beginners succeed two times out of three`, won >= n * 2 / 3, `${won} of ${n} in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.slice(0, 9).join(', ')}` : ''}`);
+  if (id === 'tr-pilot-kurtarma') {      // on twenty days, by both: nobody is kept on the ground beside him till the time is up
+    const lost = []; let told = 0;
+    for (const [who, hands] of [['good', {}], ['beginner', BEGINNER]]) for (let i = 0; i < 20; i++) { let c = false; const r = await flyMission(id, { world, day: day(i), pilot: heliPilot(world, { ...hands, seed: i + 1 }), assist: true, secs: 760, watch(f, rt) { c ||= !!(rt.objective && rt.objective.close); } }); told += c; if (!r.result.ok) lost.push(`${who} ${day(i)}: ${r.result.reason}`); }
+    check(`${id}: twenty days, a good pilot and a beginner, all come home`, !lost.length, `${40 - lost.length} of 40, ${told} told to land farther off${lost.length ? `; ${lost.join(', ')}` : ''}`);
+  }
   if (id === 'tr-pilot-kurtarma') {      // from wherever he comes, the crew brings him over the mark, never down beside the man with the blades over him
     const def = missionById(id), build = def.build; let near = 0, off = 0, fine = 0;
     for (const a of [0, 60, 120, 180, 240, 300]) {

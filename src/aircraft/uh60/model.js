@@ -485,13 +485,13 @@ export function createRig(gltfScene) {
 
   // ---- rotor wash over the ground (./wash.js): the host calls wash() once per frame with its world (src/app/main.js)
   let washFx = null;
-  function wash(dt, world, phone = false) {
+  function wash(dt, world, phone = false, light = false) {
     if (!world || !rotorMain) return;
     if (!washFx) { washFx = createWash({ phone, radius: MAIN.R }); object.add(washFx.mesh); }
-    rotorMain.getWorldPosition(_v);
+    rotorMain.getWorldPosition(_v); washState.light = light;
     above = washFx.update(dt, world, _v, velW, washState);
   }
-  const washState = { rpm: 0, collective: 0, speed: 0 };
+  const washState = { rpm: 0, collective: 0, speed: 0, light: false };
 
   function update(dt, v) {
     dt = Math.min(Math.max(dt || 0, 0), 0.1);

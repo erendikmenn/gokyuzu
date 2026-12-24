@@ -393,12 +393,12 @@ const BASE_HASHES = {
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
   // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
-  'nf5 ground': 'e5f857f9a6e8', 'nf5 air': 'bbddef29282d',
+  'nf5 ground': 'f726b3ed6589', 'nf5 air': 'bbddef29282d',
   'kaan ground': 'd112921e3bad', 'kaan air': '5c25b5488780',
   // F-35 re-recorded with its own flight model (was the F-16's)
   'f35 ground': '92613a9a2eb8', 'f35 air': 'f352188a2900',
   // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
-  'f4 ground': '700a748b64da', 'f4 air': 'ae333dbe986d',
+  'f4 ground': '6fe3432b92a2', 'f4 air': 'ae333dbe986d',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
