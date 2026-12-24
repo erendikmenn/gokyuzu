@@ -1294,8 +1294,10 @@ impl FixedWing {
         let (vel, p) = (self.velocity, self.pos);
         let landing = self.sys.gear > 0.9;
         let caps = ww.caps();
-        let mut t = 1.0;
-        while t <= t_max {
+        let n = m::min2(128.0, m::ceil((t_max - 1.0) * m::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / 25.0));
+        let mut i = 0.0;
+        while i <= n {
+            let t = 1.0 + (t_max - 1.0) * i / n;
             let x = p.x + vel.x * t; let z = p.z + vel.z * t; let y = p.y + vel.y * t - self.gear_height;
             let g = if caps.ground { let g = ww.ground_height(x, z); if is_finite(g) { g } else { 0.0 } } else { 0.0 };
             let terrain_hit = y < g;
@@ -1307,7 +1309,7 @@ impl FixedWing {
                 let obs = if caps.obstacle_height { ww.obstacle_height(x, z) } else { f64::NEG_INFINITY };
                 obstacle_hit = is_finite(obs) && y < obs + 10.0;
             }
-            if !terrain_hit && !obstacle_hit { t += 1.0; continue; }
+            if !terrain_hit && !obstacle_hit { i += 1.0; continue; }
             if terrain_hit && !obstacle_hit && landing {
                 if caps.on_runway && ww.is_on_runway(x, z) { return false; }
                 if caps.runways {

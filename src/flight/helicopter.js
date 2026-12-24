@@ -1625,7 +1625,9 @@ export class HelicopterModel {
       this._pullUpTimer = 0.25;
       let danger = false;
       if (air && (gs > 20 || vs < -8) && world) {
-        for (const t of [2, 4, 6, 9]) {
+        const n = Math.min(128, Math.ceil(7 * Math.sqrt(this.velocity.x * this.velocity.x + vs * vs + this.velocity.z * this.velocity.z) / 25));   // from 2 to 9 s ahead, every 25 m (as in fixedwing.js _lookAhead)
+        for (let i = 0; i <= n; i++) {
+          const t = 2 + 7 * i / n;
           const px = this._pos.x + this.velocity.x * t, pz = this._pos.z + this.velocity.z * t;
           const py = this._pos.y + this.velocity.y * t - this._hStatic;
           let hgt = this._groundAt(world, px, pz);

@@ -1893,7 +1893,11 @@ impl HelicopterModel {
             self.pull_up_timer = 0.25;
             let mut danger = false;
             if air && (gs > 20.0 || vs < -8.0) && w.is_some() {
-                for t in [2.0, 4.0, 6.0, 9.0] {
+                let n = m::min2(128.0, m::ceil(7.0 * m::sqrt(self.velocity.x * self.velocity.x + vs * vs + self.velocity.z * self.velocity.z) / 25.0));
+                let mut i = 0.0;
+                while i <= n {
+                    let t = 2.0 + 7.0 * i / n;
+                    i += 1.0;
                     let px = self.pos.x + self.velocity.x * t;
                     let pz = self.pos.z + self.velocity.z * t;
                     let py = self.pos.y + self.velocity.y * t - self.h_static;

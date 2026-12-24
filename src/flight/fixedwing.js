@@ -1061,6 +1061,10 @@ export class FixedWingModel {
     return limiter || (pitch >= 45 - hys && kt < 2.22 * Math.min(pitch, 90) + (hys ? 10 : 0));
   }
 
+  /**
+   * Does the way it goes meet terrain or an obstacle within the next 8 s (airliners 14 s)? Asked every 25 m of the way: at once a second a fighter's
+   * questions lay 180 m apart, and with a ridge or a building narrower than that ahead the PULL UP went off and on.
+   */
   _lookAhead(world) {
     if (!world) return false;
     const ad = this.ad;
@@ -1069,7 +1073,9 @@ export class FixedWingModel {
     const vel = this.velocity, p = this._pos;
     const landing = this.sys.gear > 0.9;
     const rw = landing && world.runways ? runwayEnds(world.runways) : null;
-    for (let t = 1; t <= T; t += 1) {
+    const n = Math.min(128, Math.ceil((T - 1) * Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / 25));
+    for (let i = 0; i <= n; i++) {
+      const t = 1 + (T - 1) * i / n;
       const x = p.x + vel.x * t, z = p.z + vel.z * t, y = p.y + vel.y * t - this.gearHeight;
       let g = groundAt(world, x, z);
       const terrainHit = y < g;
