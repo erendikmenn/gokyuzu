@@ -99,7 +99,7 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
 registerPort('uh60-wash', (m) => {
   const nm = withSource(new MeshBasicNodeMaterial(), m);
   const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
-  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float');
+  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uK = S('uK', 'float'), uR = S('uR', 'float'), uNear = S('uNear', 'float'), uRing = S('uRing', 'float');
   const uVel = S('uVel', 'vec3'), uSlope = S('uSlope', 'vec2');
   const uCol = S('uCol', 'vec3'), uSun = S('uSun', 'vec3'), uAmb = S('uAmb', 'vec3');
   const aSeed = attribute('aSeed', 'vec4');
@@ -115,12 +115,16 @@ registerPort('uh60-wash', (m) => {
     const p = vec3(o.x, dot(uSlope, o).add(up), o.y);
     const dCam = length(cameraPosition.sub(modelPosition).sub(p));
     vA.assign(uK.mul(smoothstep(0, 0.14, t)).mul(pow(float(1).sub(t), 1.4)).mul(smoothstep(uNear, uNear.mul(3.5), dCam)));
+    const wave = uRing.mul(step(aSeed.w, 0.45));
+    vA.mulAssign(mix(1, smoothstep(0.08, 0.34, cameraPosition.y.sub(modelPosition.y).div(max(dCam, 1))).mul(smoothstep(uNear.mul(3), uNear.mul(8), dCam)).mul(0.85), wave));
     const right = vec3(cameraViewMatrix[0].x, cameraViewMatrix[1].x, cameraViewMatrix[2].x);
     const upV = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y);
     vUv.assign(positionGeometry.xy);
     vSeed.assign(aSeed.y.mul(40).add(t.mul(1.6)));
-    vUp.assign(up.add(upV.y.mul(positionGeometry.y).mul(size)));
-    return p.add(right.mul(positionGeometry.x).add(upV.mul(positionGeometry.y)).mul(size).mul(step(0.004, vA)));
+    const out = vec2(cos(a), sin(a)), on = step(0.004, vA);
+    vUp.assign(mix(up.add(upV.y.mul(positionGeometry.y).mul(size)), 1, wave));
+    const q = o.add(vec2(out.y.negate(), out.x).mul(positionGeometry.x).mul(1.7).add(out.mul(positionGeometry.y).mul(0.34)).mul(size).mul(on));
+    return mix(p.add(right.mul(positionGeometry.x).add(upV.mul(positionGeometry.y)).mul(size).mul(on)), vec3(q.x, 0.14, q.y), wave);
   })();
   nm.colorNode = Fn(() => {
     const n = sin(vUv.x.mul(4.3).add(vSeed)).mul(sin(vUv.y.mul(5.1).sub(vSeed.mul(1.3))))

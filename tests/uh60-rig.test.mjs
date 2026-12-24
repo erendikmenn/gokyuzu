@@ -115,6 +115,7 @@ check('the lamp looks ahead in flight and down in the hover', near(fast, 22, 1.5
   check('snow is blown up where a mission says it lies', groundKind(white, 900, 0, 1500) === 'snow' && groundKind(white, 900, 0, 10) === 'soil');
 }
 check('no wash high up, at speed, or with the rotor standing', washStrength(40, 1, 0.5, 0) === 0 && washStrength(6, 1, 0.5, 30) === 0 && washStrength(6, 0, 0.5, 0) === 0);
+check('over water it shows from the height of a hoist, over land not so high', washStrength(18, 1, 0.5, 0, true) > 0.6 && washStrength(18, 1, 0.5, 0) < 0.6 && washStrength(6, 1, 0, 0) > 0.3);
 check('the wash grows toward the ground and with the lever', washStrength(6, 1, 0.5, 0) > washStrength(14, 1, 0.5, 0) && washStrength(6, 1, 0.5, 0) > washStrength(6, 1, 0.1, 0) && washStrength(4, 1, 1, 0) <= 1);
 const world = { getGroundHeight: (x) => 10 + 0.1 * x, isWater: () => false, isOnRunway: () => false };
 const w = createWash({ phone: true }), hub = new THREE.Vector3(20, 18, 0), still = new THREE.Vector3();

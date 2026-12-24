@@ -9,7 +9,7 @@ const VS = /* glsl */`
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aSeed;                         // azimuth, phase, two random numbers
-  uniform float uTime, uLife, uK, uR, uNear; uniform vec3 uVel; uniform vec2 uSlope;
+  uniform float uTime, uLife, uK, uR, uNear, uRing; uniform vec3 uVel; uniform vec2 uSlope;
   varying vec2 vUv; varying float vA; varying float vSeed; varying float vUp;
   void main() {
     float rate = 0.8 + 0.4 * aSeed.z;
@@ -23,11 +23,16 @@ const VS = /* glsl */`
     vec3 p = vec3(o.x, dot(uSlope, o) + up, o.y);                  // (from the mesh, under the rotor: app/smoke.js)
     float dCam = length(cameraPosition - modelMatrix[3].xyz - p);
     vA = uK * smoothstep(0.0, 0.14, t) * pow(1.0 - t, 1.4) * smoothstep(uNear, uNear * 3.5, dCam);
+    float wave = uRing * step(aSeed.w, 0.45);                      // on water a part of them lies flat: short waves running outward
+    // (seen along the water a flat piece is a scratch in the picture: it shows from above only, and not close by)
+    vA *= mix(1.0, 0.85 * smoothstep(0.08, 0.34, (cameraPosition.y - modelMatrix[3].y) / max(dCam, 1.0)) * smoothstep(uNear * 3.0, uNear * 8.0, dCam), wave);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     vec3 upV = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     p += (right * position.x + upV * position.y) * size * step(0.004, vA);
     vUv = position.xy; vSeed = aSeed.y * 40.0 + t * 1.6;
     vUp = up + upV.y * position.y * size;                         // height over the ground: soft foot
+    vec2 out_ = vec2(cos(a), sin(a)), q = o + (vec2(-out_.y, out_.x) * position.x * 1.7 + out_ * position.y * 0.34) * size * step(0.004, vA);
+    p = mix(p, vec3(q.x, 0.14, q.y), wave); vUp = mix(vUp, 1.0, wave);
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>
@@ -56,10 +61,10 @@ const FS = /* glsl */`
 
 /** What the wash lifts: colour (linear albedo) and how much of it. */
 export const WASH_KINDS = {
-  soil: { color: [0.50, 0.40, 0.27], amount: 0.5 },
+  soil: { color: [0.50, 0.40, 0.27], amount: 0.7 },
   paved: { color: [0.46, 0.45, 0.42], amount: 0.13 },
-  water: { color: [0.80, 0.86, 0.88], amount: 0.34 },
-  snow: { color: [0.86, 0.90, 0.96], amount: 0.62 },
+  water: { color: [0.80, 0.86, 0.88], amount: 0.6 },
+  snow: { color: [0.86, 0.90, 0.96], amount: 0.9 },
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -78,9 +83,10 @@ export function groundKind(world, x, z, ground = 0) {
   return 'soil';
 }
 
-/** Strength 0..1 of the wash on the ground: rotor height over it (m), rotor speed (share of 100 %), lever 0..1, speed (m/s). */
-export function washStrength(height, rpm, collective, speed) {
-  return smooth(24, 5, height) * smooth(0.45, 0.95, rpm) * (0.12 + 0.88 * smooth(0.12, 0.5, collective)) * smooth(20, 7, speed);
+/** Strength 0..1 of the wash on the ground: rotor height over it (m), rotor speed (share of 100 %), lever 0..1, speed (m/s). Over water it
+ *  shows from higher up (a hoist at 13 m whitens the sea under it); with the lever down the flat pitch still stirs what is loose. */
+export function washStrength(height, rpm, collective, speed, water = false) {
+  return (water ? smooth(40, 8, height) : smooth(30, 5, height)) * smooth(0.45, 0.95, rpm) * (0.35 + 0.65 * smooth(0.12, 0.5, collective)) * smooth(20, 7, speed);
 }
 
 /** @param {{ phone?: boolean, radius?: number }} o */
@@ -96,7 +102,7 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
   g.instanceCount = N;
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uLife: { value: 2.3 }, uK: { value: 0 }, uR: { value: radius }, uNear: { value: phone ? 5 : 3 },
+    uTime: { value: 0 }, uLife: { value: 2.3 }, uK: { value: 0 }, uR: { value: radius }, uNear: { value: phone ? 5 : 3 }, uRing: { value: 0 },
     uVel: { value: new THREE.Vector3() }, uSlope: { value: new THREE.Vector2() },
     uCol: { value: new THREE.Vector3(...WASH_KINDS.soil.color) }, uSun: { value: new THREE.Vector3(2.6, 2.4, 2.1) },
     uAmb: { value: new THREE.Vector3(0.32, 0.36, 0.42) },
@@ -121,13 +127,13 @@ export function createWash({ phone = false, radius = 8.18 } = {}) {
     /** p: world position of the hub; vel: world velocity; state: { rpm, collective, speed }. Returns the hub's height over the ground. */
     update(dt, world, p, vel, state) {
       const h0 = height(world, p.x, p.z), up = p.y - h0;
-      const want = washStrength(up, state.rpm, state.collective, state.speed);
+      const want = washStrength(up, state.rpm, state.collective, state.speed, kind === 'water');
       const first = !(k >= 0);                                             // (a rig that takes over in the hover finds the dust in the air)
       if (first) k = want; else k += (want - k) * Math.min(1, dt * (want > k ? 1.6 : 0.9));      // it builds up and settles slowly
       mesh.visible = k > 0.02;
+      if ((look -= dt) <= 0 && up < 60) { look = 0.4; kind = groundKind(world, p.x, p.z, h0); }
       if (!mesh.visible) return up;
-      U.uTime.value += dt;
-      if ((look -= dt) <= 0) { look = 0.4; kind = groundKind(world, p.x, p.z, h0); }
+      U.uTime.value += dt; U.uRing.value = kind === 'water' ? 1 : 0;
       const K = WASH_KINDS[kind], s = first ? 1 : Math.min(1, dt * 1.5);
       U.uK.value += (k * K.amount - U.uK.value) * (first ? 1 : Math.min(1, dt * 3));
       U.uCol.value.lerp(col.set(...K.color), s);
