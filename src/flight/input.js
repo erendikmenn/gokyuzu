@@ -474,7 +474,8 @@ export function createInput(target = globalThis.window) {
     add('F1 / ?', 'Yardım');
     add('Tab', 'Ana menü');
     add('Oyun kolu', `Sol çubuk: ${heli ? 'cyclic' : 'burun / yatış'} · Sağ çubuk: pedal / ${heli ? 'kolektif' : 'gaz'} · RT / LT: ${heli ? 'kolektif' : 'gaz'} · LB / RB: dümen`);
-    add('Oyun kolu', `A: fren${flaresOn ? ' (havada: flare)' : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD · L3: ters itki · R3: görünüm · Start: duraklat · Back: yeniden başla`);
+    add('Oyun kolu', `${heli ? 'A: fren · Y: kamera · D-pad ← havada asılı kalma, → HUD'
+      : `A: fren${flaresOn ? ' (havada: flare)' : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD${ftr ? '' : ' · L3: ters itki'}`} · R3: görünüm · Start: duraklat · Back: yeniden başla`);
   }
   buildBindings();
 
