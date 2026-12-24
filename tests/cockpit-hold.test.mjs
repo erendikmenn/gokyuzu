@@ -6,15 +6,15 @@ import { attachWhenReady, holdCockpit } from '../src/app/cockpit-hold.js';
 
 /** A rig as the F-16's (listens to changes) or the F-4's (sets everything again in every frame). */
 function make(everyFrame, wrapped = true, view = 'cockpit') {
-  const object = new THREE.Group(), lite = new THREE.Group(), pilot = new THREE.Group(), gear = new THREE.Group(), cockpit = new THREE.Group();
+  const object = new THREE.Group(), lite = new THREE.Group(), pilot = new THREE.Group(), gear = new THREE.Group(), frame = new THREE.Group(), cockpit = new THREE.Group();
   let interior = null;
   const deck = wrapped ? new THREE.Group() : cockpit;
   deck.name = 'interior'; if (wrapped) cockpit.add(deck);
-  object.add(lite, pilot, gear);
-  const apply = () => { const inside = view === 'cockpit'; pilot.visible = !inside; lite.visible = !(inside && interior); if (interior) interior.visible = inside; };
+  object.add(lite, pilot, gear, frame);
+  const apply = () => { const inside = view === 'cockpit'; pilot.visible = !inside; lite.visible = !(inside && interior); frame.visible = inside && !interior; if (interior) interior.visible = inside; };
   apply();
   const rig = { object, setView(v) { if (v === view && !everyFrame) return; view = v; apply(); }, attachCockpit(c) { object.add(c); interior = deck; apply(); } };
-  return { rig, lite, pilot, gear, cockpit, deck, seen: () => { let n = 0; deck.traverseVisible(() => n++); let p = deck; while (p) { if (!p.visible) return false; p = p.parent; } return n > 0; } };
+  return { rig, lite, pilot, gear, frame, cockpit, deck, seen: () => { let n = 0; deck.traverseVisible(() => n++); let p = deck; while (p) { if (!p.visible) return false; p = p.parent; } return n > 0; } };
 }
 for (const everyFrame of [false, true]) for (const wrapped of [true, false]) {
   const what = `${everyFrame ? 'every frame' : 'on a change'}, ${wrapped ? 'in a scene of its own' : 'the scene itself'}`;
@@ -33,8 +33,8 @@ for (const everyFrame of [false, true]) for (const wrapped of [true, false]) {
   {   // the player went outside while it was being made ready
     const r = make(everyFrame, wrapped), show = holdCockpit(r.rig, r.cockpit, () => r.rig.attachCockpit(r.cockpit));
     r.rig.setView('chase');
-    assert.ok(!r.seen() && r.lite.visible && r.pilot.visible, `outside while it is held: the aircraft as it always is (${what})`);
-    r.rig.setView('cockpit'); assert.ok(!r.seen() && r.lite.visible && !r.pilot.visible, `in again while it is held: as before it came (${what})`);
+    assert.ok(!r.seen() && r.lite.visible && r.pilot.visible && !r.frame.visible, `outside while it is held: the aircraft as it always is (${what})`);
+    r.rig.setView('cockpit'); assert.ok(!r.seen() && r.lite.visible && !r.pilot.visible && r.frame.visible, `in again while it is held: as before it came (${what})`);
     r.rig.setView('chase'); show('chase');
     assert.ok(!r.seen() && r.lite.visible && r.pilot.visible, `outside: nothing of the cockpit (${what})`);
     r.rig.setView('cockpit'); assert.ok(r.seen() && !r.lite.visible, `and back inside it is there at once (${what})`);
