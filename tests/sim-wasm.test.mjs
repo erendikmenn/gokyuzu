@@ -228,6 +228,11 @@ const SCEN = [
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = i > 2700 && i < 3600 ? 1 : 0; }, secs: 110,
     expect: (ev, m) => ev.some((e) => e[0] === 'assist' && e[1].type === 'approach' && e[1].runway === 'KSFO 01L') && ev.some((e) => e[0] === 'assist' && e[1].type === 'goAround') && m.assist.app && !/KSFO 01/.test(m.assist.app.name),
     expectWhat: 'the help started on 01L, then round to another end' },
+  // the autopilot flies at a mountain with ridges on it: the assist takes over and climbs as steep as it needs
+  { name: 'assist over a mountain', world: { ...world, runways: null, getGroundHeight: (x, z) => { const d = -z - 5000; return d < 0 ? 4 : 4 + Math.min(1200, d * 0.08) + 90 * (1 - Math.cos(d / 600)); }, isWater: () => false },
+    start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 300, speed: SPECS[id].category === 'fighter' ? 180 : 130 }), opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 2: (m) => m.command('autopilot') }, pilot: (i, inp) => { inp.throttle = 0.6; inp.pitch = 0; inp.roll = 0; }, secs: 100,
+    expect: (ev, m) => ev.some((e) => e[0] === 'autopilot' && e[1].reason === 'assist') && !m.crashed, expectWhat: 'the assist takes over and climbs over it' },
   { name: 'route LNAV', route: true, calm: true, secs: 75, start: routeStart,
     cmds: {
       1: (m) => { const r = routeOf(m), a = along(20000, 3000), b = along(15000); r.add(a.x, a.z); r.add(b.x, b.z, { alt: 900 });

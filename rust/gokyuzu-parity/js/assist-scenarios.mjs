@@ -251,6 +251,25 @@ export const FW_ASSIST = {
     // far beside the final and behind it: straight to a point before the gate
     go(-60000, 70000, 60, ['KOAK 30'], { secs: 150, altitude: 4500 }); go(-20000, -60000, 160, ['KSFO 28R'], { secs: 90, altitude: 4500 }); go(-60000, 5000, 90, null, { secs: 40, altitude: 4500 });
   },
+  // the autopilot flies at the ground with the assist on (a selected height under it, and a turn on the way): after a second of the warning the
+  // assist takes over and climbs; switched on again it is not taken off above the ground
+  'assist-ap-ground'(r) {
+    for (const [altitude, set, turn] of [[500, 0, 0], [900, 60, 8]]) {
+      r.reset({ x: 2500, z: -1500, heading: Math.PI, altitude }, {});
+      const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+      r.sync(inp);
+      r.setAssist(true);
+      r.fly(2, inp);
+      r.command('autopilot');
+      r.fly(1, inp);
+      r.fly(130, inp, (t, f, inp) => { inp.pitch = f.autopilot.altitude > set ? -1 : 0; inp.roll = t < turn ? 0.5 : 0; return f.autopilot.on; });
+      inp.pitch = inp.roll = 0;
+      r.fly(12, inp);
+      if (r.f.crashed) continue;
+      r.command('autopilot');
+      r.fly(10, inp);
+    }
+  },
   // behind the runway heading away from it at 700 m (outbound U-turn onto the final), autopilot engaged then
   // "İnişe geç" (disengages it), ✕ (cancel) on the final with the gear down, a gear-down rule that stays off, a new
   // request, a stick input on the final, the lever moved (speed bias, then full power: thrust back = go-around)

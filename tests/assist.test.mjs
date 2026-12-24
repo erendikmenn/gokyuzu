@@ -1247,6 +1247,37 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('A turn of more than 100° onto the final keeps its side: at most the turns of the way itself', rs.every((r) => r.ok && r.flips <= 2), rs.map((r) => r.say).join('; '));
 }
 
+// ---- mountains ahead of the autopilot ---------------------------------------------------------------------------------
+{
+  // rising ground with ridges on it, flown at with nobody at the stick: the autopilot kept the height set and flew into it with the assist on, and the
+  // assist alone climbed at 6° (10° a fighter) whatever stood there, level again as soon as the warning went out
+  const mountain = (k, a, l, top) => ({ ...makeWorld('sf', 4), runways: null, getGroundHeight: (x, z) => { const d = -z - 5000; return d < 0 ? 4 : 4 + Math.min(top, d * k) + a * (1 - Math.cos(d / l)); } });
+  const go = (id, world, { ap = true, h = 300, secs = 130 } = {}) => {
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, said = [];
+    f.reset({ x: 0, z: 0, heading: 0, altitude: h, speed: SPECS[id].category === 'fighter' ? 180 : 130 }, world, { approach: false, gearDown: false, flapIndex: 0 });
+    f.setAssist(true); f.step(0, st, world); if (ap) f.command('autopilot');
+    f.on('autopilot', (e) => said.push(e.reason)); let top = 0;
+    for (let i = 0; i < secs * 30 && !f.crashed; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); top = Math.max(top, f.position.y); }
+    return { f, said, top, say: `${id} ${f.crashed ? f.crashReason : `over it (${top.toFixed(0)} m)`}` };
+  };
+  const steep = [[0.1, 60, 400, 900], [0.08, 90, 600, 1200], [0.15, 0, 1, 1500]].map((m) => mountain(...m));
+  const over = FIXED.flatMap((id) => steep.map((w) => go(id, w)));
+  check('Autopilot on, a mountain ahead: after a second of the warning the assist takes over and climbs over it', over.every((r) => !r.f.crashed && !r.f.autopilot.on && r.said[0] === 'assist'), over.filter((r) => r.f.crashed || r.said[0] !== 'assist').map((r) => r.say).join('; ') || `${over.length} flights`);
+  const alone = FIXED.flatMap((id) => steep.map((w) => go(id, w, { ap: false })));
+  check('… and so it does with the autopilot off and nobody at the stick', alone.every((r) => !r.f.crashed), alone.filter((r) => r.f.crashed).map((r) => r.say).join('; ') || `${alone.length} flights`);
+  const clear = FIXED.flatMap((id) => [go(id, steep[0], { h: 1300 }), go(id, makeWorld('sf', 4), { h: 60, secs: 60 })]);
+  check('… the autopilot stays on well above the mountain, and low over flat ground', clear.every((r) => r.f.autopilot.on && !r.f.crashed), clear.filter((r) => !r.f.autopilot.on).map((r) => r.say).join('; '));
+  // down the glide path of a runway it is the autopilot's own business
+  const down = ['a320neo', 'b737'].map((id) => {
+    const f = model(id), world = makeWorld('sf', 4), e = endOf('sf', 'KSFO 28R'), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, said = [];
+    f.reset({ x: e.x - e.dx * 9000, z: e.z - e.dz * 9000, heading: e.course, altitude: 480, speed: 75 }, world, { approach: true });
+    f.setAssist(true); f.step(0, st, world); f.command('autopilot'); f.on('autopilot', (q) => said.push(q.reason));
+    for (let i = 0; i < 200 * 30 && !f.crashed && !f.onGround; i++) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); }
+    return { f, said, say: `${id} ${f.crashed ? f.crashReason : f.onGround ? 'landed' : 'in the air'} [${said}]` };
+  });
+  check('… and lands an airliner on its own as before', down.every((r) => !r.f.crashed && r.f.onGround && !r.said.includes('assist')), down.map((r) => r.say).join('; '));
+}
+
 // ---- every engine out ------------------------------------------------------------------------------------------------
 {
   let F = null;   // (the aircraft of the flight running)
