@@ -45,11 +45,12 @@ export function glowCentres(mapId, x, z, out) {
 export const NIGHT_AIR = { base: [0.0150, 0.0165, 0.0205], glow: [0.0350, 0.0245, 0.0170], zenith: [0.0110, 0.0122, 0.0168] };
 /**
  * scene.fog.color is no colour but three numbers for the haze: red and green for the fog bank, blue for the city's light (cityGlow).
- * three turns a fog colour into sRGB when it draws to the canvas and leaves it when it draws into a texture; blue has to arrive as
- * it was set, or the haze is brighter than the sky it ends in (0.21 over the steppe came out as 0.50).
+ * three turns a fog colour into sRGB when it draws to the canvas and leaves it when it draws into a texture; the numbers have to
+ * arrive as they were set, or the haze is not the air of the sky it ends in: 0.21 of city light over the steppe came out as 0.50,
+ * and 4 m under the top of the Golden Gate fog the land was 46 % fog before a sky of 18 %.
  */
-export function carryGlow(color) {
-  color.getRGB = function (target, space) { const b = this.b; THREE.Color.prototype.getRGB.call(this, target, space); target.b = b; return target; };
+export function carryRaw(color) {
+  color.getRGB = function (target) { target.r = this.r; target.g = this.g; target.b = this.b; return target; };
   return color;
 }
 

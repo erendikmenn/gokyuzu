@@ -209,7 +209,7 @@ vec3 sampleSkyLUT(sampler2D lut, vec3 dir, vec3 sunDir, float camH) {
  * Replace three's fog chunks so every material with fog:true gets physically based aerial perspective, applied in
  * linear HDR right before tone mapping. scene.fog is a THREE.Fog used as a parameter block: fog.near = marine haze
  * multiplier (1 = default), fog.far = animation time (s), fog.color = (camera-inside-fog-bank amount 0..1,
- * fog-bank top above the camera in km, the city's light at night: night_sky.js carryGlow).
+ * fog-bank top above the camera in km, the city's light at night: raw numbers, night_sky.js carryRaw).
  * p.grade (DAY_GRADE or null): the day look's colour of air; p.curve: the ground goes over into the horizon's haze where a
  * round earth would hide it (off on phones: a few operations per fragment); p.haze: fog.near, for the node path.
  * @param {{sunDir: THREE.Vector3, sunColor: number[], ambient: number[], haze?: number, grade?: object, curve?: boolean}} p

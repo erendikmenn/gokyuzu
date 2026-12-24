@@ -48,6 +48,7 @@ const lights = (scene) => { const l = []; scene.traverse((o) => { if (o.isDirect
   assert.equal(renderer.toneMapping, THREE.ACESFilmicToneMapping);
   assert.ok(scene.environment, 'reflections of the sky');
   assert.equal(env.bank, null);
+  scene.fog.color.setRGB(0.18, 0.004, 0); assert.deepEqual(scene.fog.color.getRGB(new THREE.Color(), THREE.SRGBColorSpace).toArray(), [0.18, 0.004, 0], 'the fog bank\'s numbers reach the haze as the sky has them');
 }
 
 // ---- night: the moon is the light, no shadow pass, far less light from everywhere, and still one directional light

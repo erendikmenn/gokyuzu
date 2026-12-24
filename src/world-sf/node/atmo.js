@@ -3,7 +3,7 @@
 import {
   Fn, Loop, If, vec2, vec3, float, int, exp, max, min, abs, clamp, sqrt, dot, length, normalize, acos, asin, cos, sin,
   select, mix, fract, floor, texture, uniform, renderGroup, cameraPosition, cameraViewMatrix, positionView, mat3, varying,
-  reference, output, vec4, workingToColorSpace, smoothstep,
+  reference, output, vec4, smoothstep,
 } from 'three/tsl';
 import { Vector3 } from 'three';
 import { ATMO, DAY_GRADE, aerialParams } from '../environment-atmosphere.js';
@@ -145,8 +145,7 @@ export const vnoiseD = Fn(([p]) => {
 // A fog node in three's own fog slot (NodeMaterial.setupFog): applied to every material with fog: true in linear HDR,
 // before premultiplied alpha and the per-material output transform (node-backend.js; flag beforeOutput), as the
 // replaced tonemapping_fragment does on WebGL. scene.fog stays the parameter block: near = haze, color.r / .g = fog
-// bank amount / fog top above the camera in km. WebGL uploads fog.color in the output colour space
-// (getUnlitUniformColorSpace: sRGB on canvas renders), so the bank terms are encoded here too, for parity.
+// bank amount / fog top above the camera in km: raw numbers on both paths (night_sky.js carryRaw).
 const sunDirU = uniform(new Vector3(0, 1, 0)).setGroup(renderGroup).onRenderUpdate(() => aerialParams.sunDir || sunDirU.value);
 const sunEU = uniform(new Vector3()).setGroup(renderGroup).onRenderUpdate(() => (aerialParams.sunColor ? sunEU.value.fromArray(aerialParams.sunColor) : sunEU.value));
 const ambU = uniform(new Vector3()).setGroup(renderGroup).onRenderUpdate(() => (aerialParams.ambient ? ambU.value.fromArray(aerialParams.ambient) : ambU.value));
@@ -222,10 +221,10 @@ export function sfAerial(col, ray, haze, bank) {
 }
 
 /** scene.fogNode for the SF game (nodeEnv.sceneFog): the aerial perspective above, on the fog slot's `output`. */
-export function aerialFogNode(scene, outputColorSpace) {
+export function aerialFogNode(scene) {
   const ray = varying(positionView.mul(mat3(cameraViewMatrix)), 'v_sfFogRay');
   const haze = reference('fog.near', 'float', scene).setGroup(renderGroup);
-  const bank = workingToColorSpace(vec4(reference('fog.color', 'color', scene).setGroup(renderGroup), 1), outputColorSpace).xy;
+  const bank = reference('fog.color', 'color', scene).setGroup(renderGroup).xy;
   const node = vec4(sfAerial(output.rgb, ray, haze, bank), output.a);
   node.beforeOutput = true;
   return node;

@@ -6,7 +6,6 @@ import {
   positionGeometry, positionWorld, varying, materialReference, texture, length, abs, pow, cos, sin, attribute, frontFacing,
   cameraProjectionMatrix, cameraViewMatrix,
 } from 'three/tsl';
-import { SRGBColorSpace } from 'three';
 import { registerPort, withSource, nodeEnv } from '../../core/node-ports.js';
 import { skyLutColor, sampleSkyLUT, horizonEl, aerialFogNode, dayAir, vnoise, fbm3, vnoiseD } from './atmo.js';
 import { aerialParams } from '../environment-atmosphere.js';
@@ -126,4 +125,4 @@ registerPort(/^sf-fogbank-/, (m, key) => {
 }, 'sf fog bank');
 
 // aerial perspective of every fog: true material (patchAerialPerspective), as scene.fogNode (node-backend.js prepareScene)
-nodeEnv.sceneFog = (scene) => aerialFogNode(scene, SRGBColorSpace);
+nodeEnv.sceneFog = aerialFogNode;
