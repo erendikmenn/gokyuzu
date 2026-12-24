@@ -245,11 +245,13 @@ export function hoverCheck(d, s) {
   HC.ok = !ground && !lo && !hi && !fast && !far;
   return HC;
 }
-/** The HUD's hover readout: "▲ 3 m (5–15, +4) · hız · uzak · yerde" and whether it shows as running (ok) or not (one
- *  module-level object too, overwritten by the next call). */
+/** The HUD's hover readout: the height, the band, and the one thing that stops the timer now, in the order one mends them: "3 m (5–15) · yerde",
+ *  "34 m (5–15) · halkanın dışında", "▲ yüksel · 3 m (5–15)", "12 m (5–15) · çok hızlı"; ok: it runs (one module-level object too, overwritten by
+ *  the next call). The slack over the band is not told: at 18 m of 15 it is simply green. */
 export function hoverReadout(d, s) {
   const c = hoverCheck(d, s);
-  HR.text = `${c.lo ? '▲ ' : c.hi ? '▼ ' : ''}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax}, +${HOVER_SLACK})${c.fast ? ' · hız' : ''}${c.far ? ' · uzak' : ''}${c.ground ? ' · yerde' : ''}`;
+  const why = c.ground ? ' · yerde' : c.far ? ' · halkanın dışında' : c.lo || c.hi ? '' : c.fast ? ' · çok hızlı' : '', to = why ? '' : c.lo ? '▲ yüksel · ' : c.hi ? '▼ alçal · ' : '';
+  HR.text = `${to}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax})${why}`;
   HR.ok = c.ok;
   return HR;
 }

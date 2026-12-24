@@ -31,7 +31,7 @@ const CSS = `
 .gkq.on .gkq-strip { display: block; }
 .gkq-s1 { display: flex; align-items: center; gap: calc(8px * var(--ps, 1)); }
 .gkq-tag { font-size: calc(9.5px * var(--ps, 1)); font-weight: 780; letter-spacing: .16em; text-transform: uppercase; color: var(--gk-orange-2); white-space: nowrap; }
-.gkq-title { font-size: calc(12px * var(--ps, 1)); font-weight: 650; color: var(--gk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.gkq-title { font-size: calc(12px * var(--ps, 1)); font-weight: 650; color: var(--gk-dim); line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; flex: 1 1 auto; }
 .gkq-time { margin-left: auto; font: 750 calc(14px * var(--ps, 1)) var(--gk-mono); white-space: nowrap; }
 .gkq-time.warn { color: var(--gk-caution); } .gkq-time.hot { color: var(--gk-warn); animation: gkq-blink 1s steps(1, end) infinite; }
 @keyframes gkq-blink { 50% { opacity: .45; } }
@@ -45,6 +45,9 @@ const CSS = `
 .gkq-s3 svg { width: calc(18px * var(--ps, 1)); height: calc(18px * var(--ps, 1)); fill: var(--gk-orange-2); flex: 0 0 auto; transition: transform .12s linear; }
 .gkq-dv.up { color: #9fe0ff; } .gkq-dv.down { color: #ffd08a; }
 .gkq-dv.ok { color: #8fe3a0; } .gkq-dv.warn { color: #ffc46b; }
+/* a hover's readout has a row of its own (the narrow strip of the computer): the words that come and go move nothing */
+html:not(.gk-touch) .gkq-s3.hov { flex-wrap: wrap; row-gap: calc(2px * var(--ps, 1)); } html:not(.gk-touch) .gkq-s3.hov .gkq-dv { flex: 1 0 100%; }
+.gkq-s3.hov .gkq-dv { white-space: nowrap; letter-spacing: -.02em; }
 .gkq-steps { display: flex; gap: 3px; margin-top: calc(6px * var(--ps, 1)); }
 .gkq-steps i { flex: 1 1 0; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
 .gkq-steps i.done { background: var(--gk-teal); } .gkq-steps i.cur { background: rgba(255, 162, 74, .8); }
@@ -93,25 +96,40 @@ html.gk-noblur .gkq-card { background: linear-gradient(180deg, rgb(14, 23, 38), 
 .gkq-reason { margin-top: 10px; font-size: 15px; font-weight: 650; color: #ffb4b4; }
 .gkq-rows { margin-top: 12px; }
 /* touch */
-html.gk-touch .gkq-strip { left: 50%; top: var(--gkx-top, 60px); transform: translateX(-50%); width: min(400px, var(--gkx-top-w, 400px));
+html.gk-touch .gkq-strip { left: 50%; top: calc(var(--gkx-top, 60px) + var(--gkm-cs-h, 0px)); transform: translateX(-50%); width: min(400px, var(--gkx-top-w, 400px), 2 * var(--fma-right, 200px));
   padding: 5px 10px 6px; border-radius: 12px; }
 html.gk-touch .gkq-title { display: none; }
 html.gk-touch .gkq-s2 { margin-top: 2px; }
 html.gk-touch .gkq-obj { font-size: 13.5px; }
 html.gk-touch .gkq-s3 { margin-top: 2px; }
+/* in the cockpit (and the tower and fly-by views) the HUD's row of speed, altitude and heading comes first (--gkm-cs-h); on a low screen this strip
+   then saves the row of its name */
+html.gk-touch.gk-mis .gkh-strip { width: max-content; max-width: calc(100vw - 16px); }
+html.gk-touch.gk-mis .gkh-st i { white-space: nowrap; }
+@media (max-height: 520px) {
+  html.gk-touch .gkh.gkm-cs .gkq-tag { display: none; }
+  html.gk-touch .gkh.gkm-cs .gkq-s1 { position: absolute; right: 10px; top: 6px; }
+  html.gk-touch .gkh.gkm-cs .gkq-s2 { margin-top: 0; padding-right: 56px; }
+}
 /* the route's row of the HUD lies where this strip stands: where the glass has no blur (Android) its words ran through the step's */
 html.gk-touch.gk-mis .gkh.gkh-touch-fma .gkh-fma { visibility: hidden; }
-/* Below the strip, one under the other, each by the height of those above it: the red warnings (--gkm-warn-h), the hint (--gk-top-stack, in the
+/* Below the strip, one under the other, each by the height of those above it: on an upright tablet the autopilot's row (--gkm-fma-h), the red warnings (--gkm-warn-h), the hint (--gk-top-stack, in the
    cockpit --gk-side-stack: src/ui/tutorial.js), the landing score (--gk-land-h: src/ui/landing.js), the mission's own words. They lay on each other. */
-html.gk-touch.gk-mis .gkh { --gkm-y1: calc(var(--gkx-top, 60px) + var(--gkm-strip-h, 0px)); --gkm-y2: calc(var(--gkm-y1) + var(--gkm-warn-h, 0px));
+html.gk-touch.gk-mis .gkh { --gkm-y0: calc(var(--gkx-top, 60px) + var(--gkm-cs-h, 0px) + var(--gkm-strip-h, 0px)); --gkm-y1: calc(var(--gkm-y0) + var(--gkm-ap-h, 0px)); --gkm-y2: calc(var(--gkm-y1) + var(--gkm-warn-h, 0px));
   --gkm-y3: calc(var(--gkm-y2) + var(--gk-top-stack, 0px) + var(--gk-side-stack, 0px)); }
 html.gk-touch.gk-mis .gkh .gkh-warn { top: var(--gkm-y1) !important; translate: none; }
 html.gk-touch.gk-mis .gkh .gkt .gkt-stack { top: var(--gkm-y2) !important; }
 html.gk-touch.gk-mis .gkh .gkls-card { top: var(--gkm-y3); }
 html.gk-touch.gk-mis .gkh .gkh-toast { top: calc(var(--gkm-y3) + var(--gk-land-h, 0px)) !important; translate: none; }
+/* a low screen in the cockpit has no room for all of it in one column: the score stands beside the hint, the mission's words under both */
+@media (max-height: 520px) {
+  html.gk-touch.gk-mis .gkh.gkm-cs:has(.gkls-card.on) .gkt-hint { max-width: 268px; }
+  html.gk-touch.gk-mis .gkh.gkm-cs .gkls-card { top: var(--gkm-y2); width: 240px; left: calc(50% + var(--gkx-top-w, 560px) / 2 - 120px); }
+  html.gk-touch.gk-mis .gkh.gkm-cs .gkh-toast { top: calc(var(--gkm-y2) + max(var(--gk-top-stack, 0px) + var(--gk-side-stack, 0px), var(--gk-land-h, 0px))) !important; }
+}
 /* the strip says where to and how far: no route line under it, and the autopilot's words stand below it */
 html.gk-touch.gk-mis .gkh-fma .nav, html.gk-touch.gk-mis .gkh-fma:has(> .nav:first-child) { display: none; }
-html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { translate: 0 var(--gkm-strip-h, 0px); }
+html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) { --gkm-ap-h: var(--gkm-fma-h, 0px); } html.gk-touch.gk-mis .gkh:not(.gkh-touch-fma) .gkh-fma { top: var(--gkm-y0) !important; }
 html.gk-touch .gkq-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /* missions: no automatic restart after a crash */
 @media (max-height: 520px) {
@@ -184,6 +202,13 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const h = root.classList.contains('on') && touch ? strip.getBoundingClientRect().height + 8 : 0;
       document.documentElement.style.setProperty('--gkm-strip-h', `${Math.round(h)}px`);
     }).observe(strip);
+    const bar = touch && hud.element.querySelector('.gkh-strip');
+    if (bar) {   // (it is hidden by a class, not taken away: its height alone does not say whether it is seen)
+      const look = () => { const h = bar.closest('.gkh-off') ? 0 : bar.offsetHeight; setCls(hud.element, 'gkm-cs', h > 0); hud.element.style.setProperty('--gkm-cs-h', `${h ? h + 4 : 0}px`); };
+      new ResizeObserver(look).observe(bar); new MutationObserver(look).observe(bar.closest('.gkh-layer') || bar, { attributes: true, attributeFilter: ['class'] });
+    }
+    const fma = touch && hud.element.querySelector('.gkh-fma');
+    if (fma) new ResizeObserver(() => { const h = fma.offsetHeight; hud.element.style.setProperty('--gkm-fma-h', `${h ? h + 8 : 0}px`); }).observe(fma);
     const warn = touch && hud.element.querySelector('.gkh-warn');
     if (warn) new ResizeObserver(() => { const h = warn.offsetHeight; hud.element.style.setProperty('--gkm-warn-h', `${h ? h + 8 : 0}px`); }).observe(warn);
   }
@@ -229,7 +254,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   };
   const device = () => (input && input.gamepadConnected ? 'pad' : touch || (input && input.touchMode) ? 'touch' : 'kb');
 
-  let dark = null, mission = null, near = false, dist = '', lastTime = '', timeCls = '', longest = LONG;
+  let dark = null, mission = null, near = false, dist = '', lastTime = '', timeCls = '', hovers = false, here = false, longest = LONG;
   const setCls = (node, cls, on) => { if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on); };
   function setLabel(text) { if (objEl.textContent !== text) { objEl.textContent = text; longest = LONG; s2.classList.remove('long', 'own'); } }
   /** The step's status: up to LONG characters beside the text; a longer one gets a row of its own when it finds no room there, and keeps it until the
@@ -277,7 +302,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       steps.textContent = '';
       for (let k = 0; k < n; k++) el('i', k < i ? 'done' : k === i ? 'cur' : '', steps);
       steps.style.display = n > 1 ? '' : 'none';
-      setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = '';
+      setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = ''; here = false;
     },
     /** 10 Hz: timer, objective progress, distance / height to the target. */
     update({ s, t, limit, objective: o, phase }) {
@@ -293,13 +318,15 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (!tg) return;
       const d = distance ? distance(s, tg) : Math.hypot(tg.x - s.x, tg.z - s.z);   // (distance: a map whose grid is not true to scale everywhere; the card says the same)
       near = o.def.type === 'land' && d < 3000;
+      const nigh = Math.hypot(tg.x - s.x, tg.z - s.z, tg.y - s.y); here = nigh < (here ? 36 : 30);
       const rel = wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
-      if (o.def.type === 'hover') {
+      const hov = o.def.type === 'hover'; if (hov !== hovers) setCls(s3, 'hov', hovers = hov);
+      if (hov) {
         // the hover's own height band and which condition stops the timer (objectives.js hoverReadout: the same check as
-        // Hover.update): "12 m (5–15, +4)", ▲ / ▼ outside the band, "hız" too fast, "uzak" off the circle, "yerde"
+        // Hover.update): "12 m (5–15)", and what to do about it
         const { text: txt, ok: good } = hoverReadout(o.def, s);
         if (dvEl.textContent !== txt) dvEl.textContent = txt;
         setCls(dvEl, 'up', false); setCls(dvEl, 'down', false); setCls(dvEl, 'ok', good); setCls(dvEl, 'warn', !good);
@@ -311,8 +338,9 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const dvTxt = showDv && Math.abs(dv) >= 40 ? `${dv > 0 ? '▲' : '▼'} ${fmtInt(Math.abs(Math.round(dv / 10) * 10))} ft` : '';
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
     },
-    /** Every frame: screen position of the target (diamond on screen, edge arrow off screen). No allocation. */
-    pointer(camera, tg) { ptr.update(camera, tg, near ? '' : dist); },   // (near: the last 3 km to a runway, where the number lay on the threshold; it stays in the strip)
+    /** Every frame: screen position of the target (diamond on screen, edge arrow off screen; nothing within 30 m: it would lie on the aircraft). No allocation.
+     *  near: the last 3 km to a runway, where the number lay on the threshold; it stays in the strip. */
+    pointer(camera, tg) { if (here) ptr.hide(); else ptr.update(camera, tg, near ? '' : dist); },
     flash(text, kind = 'info') {
       if (!text || /^kaza/i.test(text)) return;          // the HUD's crash card already says it
       if (hud && hud.showMessage) hud.showMessage(text, kind === 'warn' ? 3200 : 2200);

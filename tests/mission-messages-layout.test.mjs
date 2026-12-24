@@ -40,11 +40,11 @@ async function open(width, height, touch, mission) {
     settings(false); onboarding.begin({ flight: f, def, spawn: { id: 'x' } }); settings(true);
     const world = { terrain: { levelAt: () => 0, getHeight: () => 140 } }, s = { x: 0, y: 200, z: 0, hdg: 0, kt: 40, agl: 60 };
     let ui = null; const o = { label: 'Köyün yanına in', progress: 'Sedye geliyor', status: 'active', target: { x: 30, y: 140, z: -40 }, def: { type: 'pad' } };
-    if (mission) { ui = createMissionUI(hud, { touch, input }); ui.setMission({ title: 'Kar altındaki köy' }); ui.setObjective(o, 0, 2); }
+    if (mission) { ui = createMissionUI(hud, { touch, input }); ui.setMission({ title: 'Yolu kapanan köy' }); ui.setObjective(o, 0, 2); }
     const step = (dt) => { controls?.update(dt, f, { view }); hud.update(f, { world, view }); landing.update(dt, f); onboarding.update(dt, f, { paused: false, view }); ui?.update({ s, t: 20, limit: 660, objective: o, phase: 'run' }); };
     const frames = async (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { step(dt); await new Promise((r) => requestAnimationFrame(r)); } };
     await frames(4); controls?.layout?.(); await frames(4);
-    const NAMES = { strip: '.gkq-strip', hint: '.gkt-hint.on', card: '.gkls-card.on', toast: '.gkh-toast.show', warn: '.gkh-w.on', pilot: '.gkh-fma.on' };
+    const NAMES = { strip: '.gkq-strip', hint: '.gkt-hint.on', card: '.gkls-card.on', toast: '.gkh-toast.show', warn: '.gkh-w.on', pilot: '.gkh-fma.on', row: '.gkh-strip' };
     /** Shows what is asked for and → the boxes; every pair that touches; what runs off the screen. */
     window.__show = async ({ hint, card, warn, hover, text, v = 'chase' }) => {
       view = v; f.autopilot = hover ? { on: true, mode: 'HOVER', heading: 212, altitude: 12, radar: true } : { on: false }; f.collective = hint ? 0 : 0.5; f.verticalSpeed = hint ? -8 : 0; f.warnings = warn ? { sink: true, lowRotor: true, pullUp: true } : {};
@@ -70,9 +70,9 @@ for (const [name, w, h, touch] of [['telephone', 844, 390, true], ['small teleph
   for (const v of ['chase', 'cockpit']) {
     const page = await open(w, h, touch, true), wrong = [];
     for (const [k, c] of Object.entries(CASES)) {
-      if (k === 'asili' && (v === 'cockpit' || h > w)) continue;   // (held upright the autopilot's row touches the strip: src/ui/hud.js, not these texts)
       const { box, wrong: x } = await page.evaluate((a) => window.__show(a), { ...c, v, text: TEXT });
       for (const n of ['strip', 'toast', ...(c.hint ? ['hint'] : []), ...(c.card ? ['card'] : []), ...(c.warn ? ['warn'] : [])]) if (!box[n]) wrong.push(`${k}: no ${n}`);
+      if ((v === 'cockpit') !== !!box.row) wrong.push(`${k}: the row of speed and altitude ${box.row ? 'outside' : 'not in'} the cockpit`);
       for (const t of x) wrong.push(`${k}: ${t} ${JSON.stringify(box)}`);
       if (touch && box.warn && box.toast && box.warn[3] > box.toast[1]) wrong.push(`${k}: the warning is not above the mission's words`);
       if (touch && box.toast?.[3] > h * 0.76) wrong.push(`${k}: the mission's words at ${box.toast[3]} of ${h}`);
