@@ -554,7 +554,7 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // the way from İstanbul to Ankara 18 times); from before and behind there is one bend, onto the final
   {
     const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), bad = [];
-    for (const [id, own] of [['a320neo', true], ['f16', false]]) for (const deg of [0, 60, 90, 120, 180, 270]) {
+    for (const [id, own] of [['a320neo', true], ['a320neo', false], ['f16', false]]) for (const deg of [0, 60, 90, 120, 180, 270]) {
       const f = model(id), at = rw.course + deg * DEG, D = 110000, dt = 1 / 30, st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
       f.reset({ x: rw.x + Math.sin(at) * D, z: rw.z - Math.cos(at) * D, heading: at + Math.PI, altitude: 5500, speed: 170 }, world, { approach: false, gearDown: false, flapIndex: 0 });
       f.setAssist(true); const step = () => { f.step(dt, st, world); if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } };
@@ -565,9 +565,10 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
         step(); way += f.groundSpeed * dt; const h = Math.atan2(f.velocity.x, -f.velocity.z); ref ??= h;
         const d = Math.atan2(Math.sin(h - ref), Math.cos(h - ref)); if (Math.abs(d) > 20 * DEG) { swings += dir && Math.sign(d) !== dir ? 1 : 0; dir = Math.sign(d); ref = h; } else if (Math.sign(d) === dir) ref = h;
       }
-      if (f.crashed || !f.assist.app || f.assist.app.dist > 25000 || way < 50000 || swings > 1 || way > 1.35 * 85000) bad.push(`${id} from ${deg}°: ${swings} swings, ${(way / 1000).toFixed(0)} km in ${t.toFixed(0)} s${f.crashed ? ', ' + f.crashReason : ''}`);
+      const out = f.sys.gearHandleDown || f.sys.flapIndex > 0;   // (an airliner was slow with its flaps out from 63 km on)
+      if (f.crashed || !f.assist.app || f.assist.app.dist > 25000 || way < 50000 || swings > 1 || way > 1.35 * 85000 || out) bad.push(`${id}${own ? ', a mission\'s field,' : ''} from ${deg}°: ${out ? 'gear or flaps out, ' : ''}${swings} swings, ${(way / 1000).toFixed(0)} km in ${t.toFixed(0)} s${f.crashed ? ', ' + f.crashReason : ''}`);
     }
-    check('"İnişe geç" pressed 110 km away, from six sides (A320 to a mission\'s own field, F-16): the course does not swing on the way there', !bad.length, bad.join('; '));
+    check('"İnişe geç" pressed 110 km away, from six sides (A320, to a mission\'s own field too, F-16): the course does not swing on the way there, the gear and the flaps stay in', !bad.length, bad.join('; '));
   }
   // take-off power and the nose pulled up on the final ("tam güç, burun yukarı"), or the gear raised: a go-around. The approach ends (it went on down
   // the glide path at full power, onto the runway, and lowered the gear again), it climbs, the gear stays up. The lever alone lands on: beginners

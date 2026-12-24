@@ -253,7 +253,7 @@ class FixedWingAssist {
     const m = this.m;
     this.app = {
       rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0, trk0: NaN, bankT: 0,
-      along: 0, lateral: 0, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, geared: false, powT: 5, t: 0,
+      along: 0, lateral: 0, far: false, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, geared: false, powT: 5, t: 0,
       l: NaN, finalD: 0, planT: 0, ahead: false, way: 0, need: 0, spare: 0, turn: 0, weave: 0, swing: 0, swung: false, gearAlt: false, gearT: 0, gearPos: -1,   // (engines out)
     };
     this.climbout = false;
@@ -693,7 +693,7 @@ class FixedWingAssist {
     // shrinking with the offset over one turn radius); 'out': too close / behind / crossing at a steep angle: fly outbound
     // two turn radii to the side, then turn back in (a U-turn onto the centreline); 'final': localizer + glide path.
     const dead = this.dead, bank = dead ? C.bank : C.bankApp, R = clamp((V * V) / (G0 * Math.tan(bank * DEG)), 800, 4000);
-    const gateMin = Math.max(a.gateDist * 0.6, 2500), far = Math.abs(g.lateral) > FAR * R;   // (far: always in, _trackAt)
+    const gateMin = Math.max(a.gateDist * 0.6, 2500), far = a.far = Math.abs(g.lateral) > FAR * R;   // (far: always in, _trackAt)
     const trkRel = wrapPi(track - rw.course);                     // 0 = flying the final's direction
     if (dead) this._glidePlan(dt, g, R, trkRel);
     else if (a.stage === 'gate') a.stage = far || (g.along > gateMin && (Math.cos(trkRel) > 0.2 || g.along > gateMin + 2 * R)) ? 'in' : 'out';
@@ -963,18 +963,19 @@ class FixedWingAssist {
   /** Approach speed (auto thrust target) and the configuration: gear, flaps one detent at a time, speedbrake. */
   _approachConfig(dt, g) {
     const m = this.m, a = this.app, C = this.C, sys = m.sys;
+    const dThr = a.far ? Infinity : a.own ? Math.max(g.distThreshold, Math.abs(g.lateral) - OWN.beside) : g.distThreshold;   // (abeam of a far field is not close to it)
+    const final = a.stage === 'final' && dThr < 20000;   // (joined 60 km out it flew all of them slowly, the flaps out)
     // speed
     const v = m.vSpeeds;
     let tgt;
     if (sys.gearHandleDown && sys.flapIndex >= (m.spec.landingFlapIndex ?? 0)) tgt = (v.vapp || v.vls + 5 * KT) + 5 * KT;
     else if (this.cat === 'fighter') tgt = sys.gearHandleDown ? (v.vapp || 70) + 10 * KT : Math.min(C.appKt * KT, (m.spec.limits.vle ?? 999) - 25 * KT);
     else tgt = Math.max((v.vls || 60) + 12 * KT, (v.vapp || 60) + 5 * KT);
-    if (a.stage !== 'final' && !sys.gearHandleDown) tgt = Math.max(tgt, Math.min(C.appKt * KT, (v.vls || 60) + 50 * KT, (m.spec.limits.vle ?? 999) - 25 * KT));
+    if (!final && !sys.gearHandleDown) tgt = Math.max(tgt, Math.min(C.appKt * KT, (v.vls || 60) + 50 * KT, (m.spec.limits.vle ?? 999) - 25 * KT));
     if (a.stage === 'final') this.at.bias = Math.min(this.at.bias || 0, m.agl < 100 ? 0 : 10 * KT);   // no fast finals
     tgt += this.at.bias || 0;
     this.at.tgt = clamp(tgt, (v.vls || 50) + 2 * KT, (m.spec.limits.vmo ?? 300) - 10 * KT);
     // configuration: gear, flaps (one detent at a time, below the next VFE), speedbrake when too fast
-    const dThr = a.own ? Math.max(g.distThreshold, Math.abs(g.lateral) - OWN.beside) : g.distThreshold;   // (abeam of a far field is not close to it)
     // with the autopilot on, at its own height and speed: no speedbrake for its thrust to work against (it never came in again), and no gear
     // or flaps far above the glide path (nearer they start its own approach)
     if (m.autopilot.on) {
@@ -986,7 +987,7 @@ class FixedWingAssist {
     }
     if (this.cat === 'airliner' && (a.cfgT -= dt) <= 0) {
       const det = m.spec.flapDetents, k = sys.flapIndex, kL = m.spec.landingFlapIndex ?? det.length - 1;
-      if (k < kL && (a.stage === 'final' || dThr < 15000)) {
+      if (k < kL && (final || dThr < 15000)) {
         const vfeNext = det[k + 1].vfe || Infinity;
         if (m.ias < vfeNext - 6 * KT) { m.command('flapsDown'); a.cfgT = 3; this._emit('flaps', { label: det[k + 1].label }); }
       }

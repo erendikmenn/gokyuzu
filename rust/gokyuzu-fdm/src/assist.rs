@@ -224,7 +224,7 @@ pub struct FwApp {
     pub own: bool,
     pub rw: RunwayEnd, pub via: Via, pub stage: Stage, pub gate_dist: f64, pub g_t: f64, pub phi_t: f64, pub track_cmd: f64,
     pub look_t: f64, pub top: f64, pub round: f64, pub trk0: f64, pub bank_t: f64,
-    pub along: f64, pub lateral: f64, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
+    pub along: f64, pub lateral: f64, pub far: bool, pub dist: f64, pub vert: f64, pub dir: f64, pub glide: f64, pub cfg_t: f64, pub sb: bool,
     pub gear_set: bool, pub geared: bool, pub pow_t: f64, pub t: f64,
     /// undefined → false / 0 / NaN until written
     pub go_around: bool, pub side: f64, pub cue_roll: f64, pub cue_pitch: f64, pub gs_alt: f64,
@@ -354,7 +354,7 @@ impl FwAssist {
     fn start_approach(&mut self, m: &mut FixedWing, rw: RunwayEnd, via: Via) {
         self.app = Some(FwApp {
             own: false, rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0, trk0: f64::NAN, bank_t: 0.0,
-            along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, geared: false, pow_t: 5.0, t: 0.0,
+            along: 0.0, lateral: 0.0, far: false, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, geared: false, pow_t: 5.0, t: 0.0,
             go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
             l: f64::NAN, final_d: 0.0, plan_t: 0.0, ahead: false, way: 0.0, need: 0.0, spare: 0.0, turn: 0.0, weave: 0.0, swing: 0.0, swung: false, gear_alt: false,
             gear_t: 0.0, gear_pos: -1.0,
@@ -752,7 +752,7 @@ impl FwAssist {
         a.along = g.along; a.lateral = g.lateral; a.dist = m::hypot2(g.dist_threshold, g.lateral);
         let dead = self.dead; let bank = if dead { c.bank } else { c.bank_app };
         let r = clamp((v * v) / (G0 * m::tan(bank * DEG)), 800.0, 4000.0);
-        let gate_min = m::max2(a.gate_dist * 0.6, 2500.0); let far = m::abs(g.lateral) > FAR * r;
+        let gate_min = m::max2(a.gate_dist * 0.6, 2500.0); let far = m::abs(g.lateral) > FAR * r; a.far = far;
         let trk_rel = wrap_pi(track - rw.course);
         if dead { self.glide_plan(m, &mut a, dt, &g, r, trk_rel); }
         else if a.stage == Stage::Gate { a.stage = if far || (g.along > gate_min && (m::cos(trk_rel) > 0.2 || g.along > gate_min + 2.0 * r)) { Stage::In } else { Stage::Out }; }
@@ -1023,16 +1023,17 @@ impl FwAssist {
         let c = self.c;
         let v = m.v_speeds;
         let vle999 = nn(self.spec.vle, 999.0);
+        let d_thr = if a.far { f64::INFINITY } else if a.own { m::max2(g.dist_threshold, m::abs(g.lateral) - OWN_BESIDE) } else { g.dist_threshold };
+        let fin = a.stage == Stage::Final && d_thr < 20000.0;
         let mut tgt;
         if m.sys.gear_handle_down && m.sys.flap_index >= nn(self.spec.landing_flap_index, 0.0) { tgt = or(v.vapp, v.vls + 5.0 * KT) + 5.0 * KT; }
         else if self.fighter { tgt = if m.sys.gear_handle_down { or(v.vapp, 70.0) + 10.0 * KT } else { m::min2(c.app_kt * KT, vle999 - 25.0 * KT) }; }
         else { tgt = m::max2(or(v.vls, 60.0) + 12.0 * KT, or(v.vapp, 60.0) + 5.0 * KT); }
-        if a.stage != Stage::Final && !m.sys.gear_handle_down { tgt = m::max2(tgt, min3(c.app_kt * KT, or(v.vls, 60.0) + 50.0 * KT, vle999 - 25.0 * KT)); }
+        if !fin && !m.sys.gear_handle_down { tgt = m::max2(tgt, min3(c.app_kt * KT, or(v.vls, 60.0) + 50.0 * KT, vle999 - 25.0 * KT)); }
         if a.stage == Stage::Final { self.at.bias = m::min2(or(self.at.bias, 0.0), if m.agl < 100.0 { 0.0 } else { 10.0 * KT }); }
         tgt += or(self.at.bias, 0.0);
         self.at.tgt = clamp(tgt, or(v.vls, 50.0) + 2.0 * KT, nn(self.spec.vmo, 300.0) - 10.0 * KT);
         // configuration
-        let d_thr = if a.own { m::max2(g.dist_threshold, m::abs(g.lateral) - OWN_BESIDE) } else { g.dist_threshold };
         // with the autopilot on: no speedbrake, gear and flaps only where it can still take the glide path (assist.js)
         if m.autopilot.on {
             if a.sb { a.sb = false; if m.sys.speedbrake_cmd { m.command(Action::Speedbrake); } }
@@ -1046,7 +1047,7 @@ impl FwAssist {
             if a.cfg_t <= 0.0 {
                 let n = self.spec.vfe.len();
                 let k = m.sys.flap_index; let k_l = nn(self.spec.landing_flap_index, (n as f64) - 1.0);
-                if k < k_l && (a.stage == Stage::Final || d_thr < 15000.0) {
+                if k < k_l && (fin || d_thr < 15000.0) {
                     let next = (k as usize) + 1;
                     let vfe_next = match self.spec.vfe.get(next) { Some(&Some(x)) if truthy(x) => x, _ => f64::INFINITY };
                     if m.ias < vfe_next - 6.0 * KT { m.command(Action::FlapsDown); a.cfg_t = 3.0; Self::emit(m, AssistEv::Flaps, &[next as f64]); }

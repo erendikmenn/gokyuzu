@@ -146,9 +146,9 @@ for (const id of ['f16', 'a320neo']) {
   const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? 0.5, brake: 0 }; f.step(1 / 60, inp, world); f.assist.requestApproach(world, ['KOAK 30']);
   for (let t = 0; t < 900 && !f.crashed && !f.onGround; t += 1 / 60) {
     f.step(1 / 60, inp, world); const p = f.position, d = Math.hypot(p.x - e.x, p.z - e.z);
-    if (ridge(p.x, p.z) > 100) over = Math.min(over, p.y - 1000); if (f.gearHandleDown) gearAt ||= d; if (f.sys.flapIndex > 0) flapAt ||= d; if (d > 30000) high = Math.max(high, 700 - p.y);
+    if (ridge(p.x, p.z) > 100) over = Math.min(over, p.y - 1000); if (f.gearHandleDown) gearAt ||= d; if (f.flapsIndex > 0) flapAt ||= d; if (d > 30000) high = Math.max(high, 700 - p.y);
   }
-  ok(`${id}: the field asked for 50 km away behind a ridge of 1,000 m`, !f.crashed && f.onGround && Math.abs(side(f.position.x, f.position.z)) < 20 && over > 80 && gearAt > 0 && gearAt < 21000 && flapAt < 29000 && high < 40,
+  ok(`${id}: the field asked for 50 km away behind a ridge of 1,000 m`, !f.crashed && f.onGround && Math.abs(side(f.position.x, f.position.z)) < 20 && over > 80 && gearAt > 0 && gearAt < 21000 && flapAt < 25000 && (id === 'f16' || flapAt > 0) && high < 40,
     `${over.toFixed(0)} m over it, gear ${(gearAt / 1000).toFixed(0)} km and flaps ${(flapAt / 1000).toFixed(0)} km from the field${f.crashed ? `, CRASHED ${f.crashReason}` : ''}, down ${side(f.position.x, f.position.z).toFixed(1)} m from the middle`);
   f.dispose?.();
 }
