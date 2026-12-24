@@ -23,6 +23,13 @@ for (let h = 0; h < 360; h += 10) {
 }
 check('told in time wherever one flies from Iğdır', told > 12 && !late.length, `${told} of 36 directions lead to a border; ${late.join(', ')}`);
 check('the turn it asks for stays at home (3 s at most over the corner of a cell)', crossed.length <= 2, crossed.join(', '));
+// the arrows go with the word: the side it names from the first word until the way ahead is free, and nothing without a border
+{ const say = [], v = { x: 0, z: -V }, sys = create({ say: (t) => say.push(t), flight: () => ({ velocity: v }), mission: { objectives: [{ gates: [SUMMITS.agri] }] } }), s = { x: field.x, z: field.z, onGround: false };
+  sys.reset(); const before = sys.turn; for (let i = 0; i < 600 && !say.length; i++) { s.z -= V / 10; sys.update(0.1, s, 'run'); }
+  const side = /sola/.test(say[0]) ? -1 : 1, held = []; let a = 0; for (let t = 0; t < 40 && sys.turn; t += 0.1) { a += side * V / R * 0.1 / D; v.x = Math.sin(a * D) * V; v.z = -Math.cos(a * D) * V; s.x += v.x / 10; s.z += v.z / 10; sys.update(0.1, s, 'run'); if (sys.turn) held.push(sys.turn); }
+  check('the arrow turns to the side the word names, holds it through the turn, then lets go', before === 0 && say.length > 0 && held.length > 10 && held.every((q) => q === side) && sys.turn === 0 && Math.abs(a) > 30 && Math.abs(a) < 200, `${say[0]}, free after ${Math.abs(a).toFixed(0)}°`);
+  const { readFileSync } = await import('node:fs'), src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  check('the strip and the marker listen to it', /turn: env\.sys\.border\?\.turn/.test(src('missions/runtime.js')) && /seen \|\| env\.sys\.border\?\.turn \? null : tg/.test(src('missions/runtime.js')) && /turn \? turn \* 90/.test(src('ui/missions-hud.js'))); }
 check('no country is named', way(field.x, field.z, 180, AHEAD, null) === 0);
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);

@@ -412,11 +412,11 @@ export function createMissionRuntime(plan, ctx) {
       }
       if ((uiT -= dt) <= 0 || phase !== 'run') {
         uiT = 0.1;
-        ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f });
+        ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f, turn: env.sys.border?.turn || 0 });
       }
       const at = objectives[cur], tg = at && at.status === 'active' ? at.target : null;
       const seen = tg && (at.def.type === 'rock' || (mission.tribute && at.def.type === 'pass')) && Math.hypot(tg.x - s.x, tg.z - s.z) < 1500;   // (the monument itself is in sight now: no mark over it; the strip keeps the way and the distance)
-      if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, seen ? null : tg, s);
+      if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, seen || env.sys.border?.turn ? null : tg, s);   // (told to turn away from the border: no mark that pulls towards it)
       else ui.pointer(null, null, s);
     },
     /** Before the pre-warm frames: the systems' models and programs. A failed download ends the start like a missing aircraft. */

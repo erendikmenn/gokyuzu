@@ -305,7 +305,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       setLabel(''); setLabel(o ? o.label : ''); progEl.textContent = ''; here = false;
     },
     /** 10 Hz: timer, objective progress, distance / height to the target. */
-    update({ s, t, limit, objective: o, phase }) {
+    update({ s, t, limit, objective: o, phase, turn = 0 }) {
       const rem = limit ? limit - t : null;
       const txt = mission && mission.clock ? fmtClock(mission.clock + t) : rem != null ? fmtTime(Math.max(0, Math.ceil(rem))) : fmtTime(t);   // (clock: the mission's own time of day, s)
       if (txt !== lastTime) { lastTime = txt; time.textContent = txt; }
@@ -319,7 +319,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const d = distance ? distance(s, tg) : Math.hypot(tg.x - s.x, tg.z - s.z);   // (distance: a map whose grid is not true to scale everywhere; the card says the same)
       near = o.def.type === 'land' && d < 3000;
       const nigh = Math.hypot(tg.x - s.x, tg.z - s.z, tg.y - s.y); here = nigh < (here ? 36 : 30);
-      const rel = wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);
+      const rel = turn ? turn * 90 : wrap180(bearing(s.x, s.z, tg.x, tg.z) - s.hdg);   // (turn: the side a system asks for now, −1 or 1)
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
