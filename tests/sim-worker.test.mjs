@@ -388,7 +388,7 @@ const BASE_HASHES = {
   // pedals act from the lift-off on; the run along the ground is the same.
   // On the ground (all but the 737's): re-recorded with the pedal that fades before it rolls the aircraft over (tests/wing-tip.test.mjs); with the pedals
   // left alone, with the flight assist on and in the air 120 flights of the eight types are the ones before to the last bit.
-  'a320neo ground': 'd3d8c7117db3', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
+  'a320neo ground': '4a69f905da2d', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
   'f16 ground': '1d2aa8135cd3', 'f16 air': 'ce0846810ede', 'f22 ground': '023688e116cc', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view

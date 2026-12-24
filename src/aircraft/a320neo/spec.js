@@ -89,6 +89,7 @@ export default {
     staticCompression: 0.25, bumpStop: 0.35, stroke: 0.45, damping: 0.7, extendTime: 17, retractTime: 13,
     steerMax: 75, steerPedal: 6, rollingFriction: 0.015, rollingFrictionGrass: 0.05, brakeFriction: 0.4,
     lateralFriction: 0.7, breakaway: 0.015, maxSink: 4.0,
+    tipsOver: true,   // its engines hang low: a pedal held after the touchdown, the spoilers up, rolls one onto the runway (_pedalShare, src/flight/fixedwing.js)
   },
   contacts: [
     { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -3.3, z: -11.29 } },
