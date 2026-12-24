@@ -12,6 +12,7 @@ const node = () => new Proxy(function () {}, {
 });
 globalThis.document = { createElement: node, head: node(), documentElement: node(), querySelector: () => null, querySelectorAll: () => [] };
 globalThis.innerWidth = 1440; globalThis.innerHeight = 810;
+globalThis.localStorage = { getItem: (k) => (k === 'gokyuzu.settings' ? '{"assist":true,"assistChosen":true}' : null), setItem() {}, removeItem() {} };      // (a player who switched "Destekli uçuş" on)
 
 const { createRefuel, tens, kmBucket, nearBucket, ktBucket } = await import('../src/refuel/runtime.js');
 const { RECEIVERS, askedInVain, createRefusals, listens, onCall, whyNone } = await import('../src/refuel/refusals.js');

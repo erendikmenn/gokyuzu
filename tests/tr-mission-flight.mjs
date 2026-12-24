@@ -26,7 +26,7 @@ if (!missing) {
     for (const [end, source] of Object.entries(STUBS)) if (url.endsWith(end)) return { format: 'module', source, shortCircuit: true };
     return next(url, context);
   } });
-  const mem = {};
+  const mem = { 'gokyuzu.settings': '{"assist":true,"assistChosen":true}' };   // (a player who switched the assisted flight on: the flights below have it unless they say otherwise)
   globalThis.localStorage ||= { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
   globalThis.location ||= { search: '?mbrief=0&telemetry=0', pathname: '/', hostname: 'localhost', origin: 'http://localhost', href: 'http://localhost/' };
   globalThis.addEventListener ||= () => {};

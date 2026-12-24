@@ -4,7 +4,7 @@
 //
 //   node tools/missions/rig.mjs                       every mission, both pilots
 //   node tools/missions/rig.mjs [id] --many 12         twelve attempts each, on other days (the daily variations) and with other luck: how often it works
-//   --assist auto|0|1       the assisted flight: as the game sets it for a new player (auto), never, always
+//   --assist auto|0|1       the assisted flight: on unless the mission is flown by hand (auto), never (as for a new player), always
 //   node tools/missions/rig.mjs tr-1915-kopru [--skill good|clumsy] [--hands pad|keys|none] [--seed 1] [--day 20270318] [--trace 2] [--params '{"south":true}']
 import { createPilot } from './pilot.js';
 import { createHands } from './hands.js';
