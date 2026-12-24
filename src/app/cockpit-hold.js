@@ -2,15 +2,20 @@
 // drawn in the frame it arrived in: the browser linked its programs and sent its pictures up while the game stood still, 231 ms on a Radeon (F-16, low).
 // Here the rig takes the cockpit but goes on showing what it showed before (the simple cockpit, or the note that it is loading) until all of that is done.
 
+const LIMIT_MS = 4000;
+
 /** Lets `attach` give `rig` its cockpit without anybody seeing it. Returns what shows it, called with the view of that moment. */
 export function holdCockpit(rig, cockpit, attach) {
-  const before = [], deck = cockpit.getObjectByName('interior') ?? cockpit;
+  const { setView } = rig, before = [], deck = cockpit.getObjectByName('interior') ?? cockpit;
+  rig.setView('cockpit');   // (the frame that tells the rig may still be to come)
   rig.object.traverse((o) => before.push([o, o.visible]));
   attach();
-  const changed = before.filter(([o, was]) => o.visible !== was).map(([o, was]) => [o, was, o.visible]);
-  const own = [...new Set([cockpit, deck])].map((o) => [o, false, o.visible]), all = [...changed, ...own], { setView } = rig;
-  for (const [o, was] of all) o.visible = was;
-  rig.setView = () => {};   // (some rigs set all of it again in every frame)
+  const own = [...new Set([cockpit, deck])].map((o) => [o, false, o.visible]);
+  const all = [...before.filter(([o, was]) => o.visible !== was).map(([o, was]) => [o, was, o.visible]), ...own];
+  const hide = (list) => { for (const [o, was] of list) o.visible = was; };
+  hide(all);
+  // (some rigs set all of it again in every frame. From outside, the aircraft is as it always is, without what is held)
+  rig.setView = (view) => { setView.call(rig, view); hide(view === 'cockpit' ? all : own); };
   let held = true;
   return (view) => {
     if (!held) return;
@@ -21,4 +26,17 @@ export function holdCockpit(rig, cockpit, attach) {
     rig.setView(view === 'cockpit' ? 'exterior' : 'cockpit');   // (the view may have changed meanwhile, and most rigs only listen to a change)
     rig.setView(view);
   };
+}
+
+/**
+ * The same with everything around it: attached out of sight, `setUp` (shadow flags, displays; may be a promise), two frames for the rig to settle,
+ * then `compile` (its programs, beside the page) and `warm` (its pictures sent up, each program used once), then shown. After four seconds it is
+ * shown as it is. An error on the way shows it as well: what is missing then comes in that frame, as it used to.
+ */
+export function attachWhenReady(rig, cockpit, { attach, setUp, settle, compile, warm, view, current, shown = () => {}, wait }) {
+  const show = holdCockpit(rig, cockpit, attach);
+  let bound;
+  try { bound = setUp(); } catch (e) { show(view()); throw e; }
+  const ready = Promise.resolve(bound).then(settle).then(() => (current() ? compile() : null)).then(() => (current() ? warm() : null));
+  return Promise.race([ready, wait(LIMIT_MS)]).catch((e) => console.warn('[app] cockpit', e)).then(() => { if (current()) { show(view()); shown(); } });
 }

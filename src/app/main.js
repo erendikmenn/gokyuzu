@@ -9,7 +9,7 @@ import { loadCode } from '../core/load-code.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
-import { holdCockpit } from './cockpit-hold.js';
+import { attachWhenReady } from './cockpit-hold.js';
 import { createCardTime, createGlTimer } from '../core/card-time.js';
 import { prefetchStart } from './menu-prefetch.js';   // the start's common files while the menu is read
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
@@ -820,18 +820,20 @@ function setupCockpit(def, firstLoad = null) {
 }
 function attachCockpit(def, rig, cockpitScene, late = false) {
   if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene);
+  const attach = () => rig.attachCockpit(cockpitScene), setUp = () => {
+    state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
+    setupShadows(cockpitScene);
+    rigShadowProxies(rig, true);
+    return bindDisplays(def, rig, def.category === 'airliner');
+  };
   // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once)
-  const show = late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0' ? holdCockpit(rig, cockpitScene, () => rig.attachCockpit(cockpitScene)) : null;
-  if (!show) rig.attachCockpit(cockpitScene);
-  state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
-  setupShadows(cockpitScene);
-  rigShadowProxies(rig, true);
-  const bound = bindDisplays(def, rig, def.category === 'airliner');
-  if (show) {
-    const ready = Promise.resolve(bound).then(() => (state.rig === rig ? compileInScene(cockpitScene) : null)).then(() => state.world?.warm?.(cockpitScene, true));
-    Promise.race([ready, sleep(HOLD_MS)]).catch(() => {}).then(() => { if (state.rig === rig) show(cameraRig.view); });
+  if (late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
+    attachWhenReady(rig, cockpitScene, { attach, setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => compileInScene(cockpitScene), warm: () => state.world?.warm?.(cockpitScene, 'now'),
+      view: () => cameraRig.view, current: () => state.rig === rig, shown: () => { displaysStale = true; }, wait: sleep });
     return;
   }
+  attach();
+  setUp();
   // Compile only the new deck after its rig has set shadow flags. Skip the
   // redundant walk when the first cockpit frame has already compiled it.
   afterFrames(2, () => {
@@ -1014,7 +1016,7 @@ function simpleInnerGlass(rig) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });   // (hidden tab: no rAF)
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
-const DECK_WAIT = 2500, CARD_WAIT = 700, HOLD_MS = 4000;   // ms
+const DECK_WAIT = 2500, CARD_WAIT = 700;   // ms
 /** Waits until the card has done everything it was sent so far, at most `most` ms. */
 async function cardDone(most) {
   const gl = backend.isNode ? null : renderer.getContext(), until = performance.now() + most;
