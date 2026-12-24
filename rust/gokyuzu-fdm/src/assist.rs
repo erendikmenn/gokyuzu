@@ -852,7 +852,7 @@ impl FwAssist {
         if !dead && (a.stage == Stage::In || a.stage == Stage::Final && g.along > gate_min) && g.along < HIGH_NEAR && too_much(&c, &a, y, &g, r, gsp, gate_min) > HIGH_FROM { a.stage = Stage::Out; a.high = true; }
         let mut track_cmd;
         if a.stage == Stage::Final {
-            let v_lat_des = clamp(-g.lateral / (if dead { 11.0 } else { 22.0 }), -gsp * 0.5, gsp * 0.5);
+            let v_lat_des = clamp(-g.lateral / (if dead { 11.0 } else { 14.0 }), -gsp * 0.5, gsp * 0.5);
             track_cmd = rw.course + m::asin(clamp(v_lat_des / gsp, -0.5, 0.5));
             if dead { track_cmd += self.glide_weave(&mut a, &g); }
         } else if dead { track_cmd = track + a.turn; }
