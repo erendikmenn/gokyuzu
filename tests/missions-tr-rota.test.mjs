@@ -50,32 +50,36 @@ await part('agri', async () => {
   check('Ağrı: the summit is where the ground has it, the ring stands clear above it', Math.abs(top - a.y) < 6 && ring.y - ring.r - top > 60, `ground ${top.toFixed(0)} m, the ring from ${ring.y - ring.r} m`);
   for (const rw of ['12', '30']) for (const [who, hands] of Object.entries(HANDS)) {
     const e = end(`LTCT ${rw}`), st = {}, m = buildMission('tr-agri');
-    const out = beyond(e, e.course * 180 / Math.PI, 7000, 1500), P = [{ x: e.x, z: e.z, y: 950 }, out];
-    if (rw === '30') P.push({ x: out.x + 1500, z: out.z + 5000, y: 2500 }, { x: out.x + 8000, z: out.z + 9000, y: 3300 });
+    const out = beyond(e, e.course * 180 / Math.PI, rw === '30' ? 3500 : 7000, 1500), P = [{ x: e.x, z: e.z, y: 950 }, out];
+    if (rw === '30') P.push({ x: out.x - 500, z: out.z + 3500, y: 1900 }, { x: out.x + 5000, z: out.z + 6500, y: 2700 });   // (left, as the card says)
     P.push({ x: a.x + (P.at(-1).x - a.x) * 0.25, z: a.z + (P.at(-1).z - a.z) * 0.25, y: ring.y }, { x: a.x, z: a.z, y: ring.y }, { x: a.x + (a.x - P.at(-1).x) * 0.5, z: a.z + (a.z - P.at(-1).z) * 0.5, y: ring.y });
     const steer = pathPilot(P, { kt: who === 'good' ? 480 : 380, ab: true, up: who === 'good' ? 90 : 55, look: 1500, ...hands });
     const r = await flyMission('tr-agri', { world, params: { rw }, secs: 500, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
-    check(`Ağrı from runway ${rw}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
+    check(`Ağrı from runway ${rw}, ${who}`, r.result.ok && STARS[who](r.result.stars) && !r.says.some((t) => /Sınıra/.test(t)) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
 });
 
-// 32 · Nemrut at sunrise: from Adıyaman, three quarters round the summit, both ways, banked no more than the assisted flight allows
+// 32 · Nemrut at sunrise: from Adıyaman round to the east, past the statues of the terrace, half round the summit, both ways
 await part('nemrut', async () => {
-  const world = trWorld({ fields: ['LTCP'] }), n = SUMMITS.nemrut;
+  const world = trWorld({ fields: ['LTCP'] }), n = SUMMITS.nemrut, gods = { x: 866914.5, z: 274137.8 };   // (data/tr/city-scenes.json)
   let top = 0; for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) top = Math.max(top, world.getGroundHeight(n.x + i * 30, n.z + j * 30));
   check('Nemrut: the summit is where the ground has it', Math.abs(top - n.y) < 6, `ground ${top.toFixed(0)} m`);
+  const [wide, ring] = buildMission('tr-nemrut').objectives[0].gates, hdg = headingTo({ x: ring.from[0], z: ring.from[1] }, ring), d = dirOf(hdg);
+  const rim = [wide, ring].map((g) => Math.round(g.y - g.r - under(world, g, g.r, headingTo({ x: g.from[0], z: g.from[1] }, g))));
+  let way = Infinity; for (let s = -3000; s <= 3000; s += 25) way = Math.min(way, ring.y - under(world, beyond(ring, hdg, s), 60, hdg));
+  check('Nemrut: the rings stand clear of the ground, and so does the straight way through the second and over the summit', Math.min(...rim) > 60 && way > 90, `${rim.join(' ')} m under the rims, ${Math.round(way)} m under the way`);
+  const ahead = (gods.x - ring.x) * d.dx + (gods.z - ring.z) * d.dz, left = (gods.x - ring.x) * d.dz - (gods.z - ring.z) * d.dx, face = Math.abs(((hdg + 180 - 72) % 360 + 540) % 360 - 180);
+  check('Nemrut: from the second ring the statues are close ahead, to the left, and seen from the front', ahead > 250 && ahead < 450 && left > 60 && left < 130 && face < 45, `${Math.round(ahead)} m ahead, ${Math.round(left)} m to the left, ${Math.round(face)}° off their face`);
+  const e = end('LTCP 04'), out = [{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1100)], line = (P) => smoothWay(P).map((q) => ({ ...q, kt: q.y > 2500 ? 240 : 270 })), flies = { kt: 270, ab: true, up: 40, look: 1500, hold: 0.6 };
   for (const dir of ['left', 'right']) for (const [who, hands] of Object.entries(HANDS)) {
-    const e = end('LTCP 04'), st = {}, m = buildMission('tr-nemrut'), o = m.objectives[0], y = 2880, R = who === 'good' ? 5000 : 6000, sg = dir === 'left' ? 1 : -1;
-    const P = [{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1300)], b0 = headingTo(n, P[1]) - sg * 60;
-    P.push({ ...beyond(n, headingTo(n, P[1]), 12000, 2700), kt: 450 });
-    for (let k = 0; k <= 44; k++) P.push({ ...beyond(n, b0 - sg * k * 10, R, y), kt: 235 });
-    const steer = pathPilot(P, { kt: 450, ab: true, up: 40, look: 900, ...hands });
-    const r = await flyMission('tr-nemrut', { world, params: { dir }, secs: 620, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
-    check(`Nemrut, ${dir}, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
+    const st = {}, m = missionById('tr-nemrut').build({ dir, az: 62 }), steer = pathPilot(line([...out, ...m.route.map((q) => ({ x: q.x, z: q.z, y: q.alt }))]), { ...flies, ...hands });
+    const r = await flyMission('tr-nemrut', { world, params: { dir }, secs: 700, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
+    check(`Nemrut, ${dir}, ${who}`, r.result.ok && r.result.stars < 3 &&   // (the third star asks for more than this pilot has: tools/missions/ flies for it)
+      r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
-  // near enough but too low for the circle to begin: the message line says so
-  const e = end('LTCP 04'), st = {}, steer = pathPilot([{ x: e.x, z: e.z, y: 680 }, beyond(e, e.course * 180 / Math.PI, 6000, 1300), beyond(n, headingTo(n, e), 5000, 2210)], { kt: 400, ab: true, up: 40, look: 900 });
-  const r = await flyMission('tr-nemrut', { world, secs: 260, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
+  // through both rings and on at their height, too low for the circle to begin: the message line says so
+  const st = {}, m = buildMission('tr-nemrut'), steer = pathPilot(line([...out, ...m.route.slice(0, 4).map((q) => ({ x: q.x, z: q.z, y: Math.min(q.alt, 2250) })), beyond(n, hdg, 9000, 2230)]), flies);
+  const r = await flyMission('tr-nemrut', { world, secs: 370, pilot: (f, inp) => { if (liftOff(f, inp, st)) steer(f, inp); } });
   check('Nemrut: too low for the circle, and the player is told', r.says.some((t) => /Tur 7\.500 ft'in üstünde başlar/.test(t)) && !r.says.some((t) => /Tur başladı/.test(t)), r.says.join(' | '));
 });
 
@@ -92,6 +96,7 @@ await part('toros', async () => {
       const r = await flyMission('tr-toros', { world, params, pilot: who === 'good' ? pathPilot(smoothWay(P), { kt: 350, up: 60, down: 40, look: 350, maxBank: 65, hold: 1.2 }) : pathPilot(P, { kt: 340, up: 60, down: 40, look: 900, maxBank: 50, ...hands }), secs: 340 });
       check(`Toros, ${up ? 'up' : 'down'}, ${who}`, r.result.ok && (who === 'good' ? r.result.stars >= 2 : r.result.stars < 3) &&   // (the third star asks for more than this pilot has: tools/missions/ flies for it)
         r.low.free > 40 && plan.limit > r.result.time * 1.4, brief(r));
+      if (who === 'good') check(`Toros, ${up ? 'up' : 'down'}: what is said at the gates: how many are behind, the last one ahead, all done (the strip has the count)`, r.says.some((t) => t === '3 kapı geçildi') && r.says.indexOf('Son kapı!') === r.says.indexOf('Kapılar tamam!') - 1 && !r.says.some((t) => /\d\/\d/.test(t)), r.says.join(' | '));
     }
   }
 });
@@ -125,6 +130,7 @@ await part('kapadokya', async () => {
   for (const [who, hands] of Object.entries(HANDS)) {
     const P = [{ x: m.start.x, z: m.start.z, y: m.start.alt }, ...G.slice(0, 4), ...[[515600, 226430], [513070, 225380], [510500, 226450]].map(([x, z]) => ({ x, z, y: 1320 })), G[4], { x: 502300, z: 230600, y: 1480 }, { x: e.x - e.dx * 7000, z: e.z - e.dz * 7000, y: 1310 }], steer = pathPilot(P, { kt: 255, ...hands, weave: hands.weave ? 110 : 0 }), land = landPilot(e, { lag: hands.lag ? 0.25 : 0 });
     const r = await flyMission('tr-kapadokya', { world, secs: 620, pilot: (f, inp, rt) => { if (rt.objective?.def.type === 'land' && Math.hypot(f.position.x - e.x, f.position.z - e.z) < 13500) land(f, inp); else steer(f, inp); } });
+    if (who === 'good') check('Kapadokya: the rings are called by their names', r.says.includes('Avanos ✓ · son halka') && r.says.includes('Halkalar tamam!'), r.says.join(' | '));
     check(`Kapadokya, ${who}`, r.result.ok && STARS[who](r.result.stars) && r.low.free > 60 && m.limit > r.result.time * 1.4, brief(r));
   }
 });
@@ -148,6 +154,16 @@ await part('rize', async () => {
   check('Rize-Artvin: the nose stands into the wind on every final (the wind blows in the flight model)', flown.every(([, side, kt, , r]) => r.seen * side > kt * 0.3), flown.map(([rw, side, kt, , r]) => `${side > 0 ? '+' : '−'}${kt}: ${r.seen.toFixed(0)}°`).join(' '));
   check('Rize-Artvin: a good hand gets 3★ every time', flown.filter((x) => x[3] === 'good').every((x) => x[4].result.ok && x[4].result.stars === 3), flown.filter((x) => x[3] === 'good').map(text).join(' | '));
   check('Rize-Artvin: a late hand lands in most of them, for 3★ only by luck', flown.filter((x) => x[3] === 'late' && x[4].result.ok).length >= 8 && flown.filter((x) => x[3] === 'late' && x[4].result.stars === 3).length <= 2, flown.filter((x) => x[3] === 'late').map(text).join(' | '));
+  // on a phone: no rudder in the air, on the ground nobody steers for the first two seconds. The nose turns to the runway by itself, as the card there says, and all points can be had
+  const phone = [];
+  for (const rw of ['24', '06']) for (const side of [1, -1]) for (const kt of [14, 23]) {
+    const land = landPilot(end(`LTFO ${rw}`), { feet: false }), crs = end(`LTFO ${rw}`).course * 180 / Math.PI, off = (f) => Math.abs(((f.heading - crs + 540) % 360) - 180); let t0 = null, crab = 0, after = null;
+    const r = await flyMission('tr-rize-ruzgar', { world, touch: true, params: { ...missionById('tr-rize-ruzgar').params, rw, side, kt }, secs: 400, pilot(f, inp, rt, t) { land(f, inp, rt, t); if (t0 == null && f.onGround) { t0 = t; crab = off(f); } if (t0 != null && t - t0 < 2) inp.yaw = 0; if (after == null && t0 != null && t - t0 >= 2) after = off(f); } });
+    phone.push({ rw, side, kt, r, crab, after });
+  }
+  check('Rize-Artvin on a phone: the wheels turn the nose to the runway', phone.every((p) => p.r.result.ok && p.crab > 3 && p.crab - p.after > 1), phone.map((p) => `${p.crab.toFixed(1)}° → ${p.after?.toFixed(1)}°`).join(' | '));
+  check('Rize-Artvin on a phone: 3★ without the rudder, no row for it', phone.every((p) => p.r.result.stars === 3 && !p.r.rows?.some((x) => /Yengeç/.test(x[0]))), phone.map((p) => `${p.r.result.stars}★ ${p.r.result.score}`).join(' | '));
+  { const sum = (o) => Object.values(o).reduce((a, v) => a + v, 0), m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: the same highest score on a phone', sum(m.score.xw) === sum(m.score.xwTouch) && /kendisi/.test(m.touchBrief) && m.touchBrief.length <= 230 && !/\{/.test(m.touchBrief), `${m.touchBrief.length} characters`); }
   const m = buildMission('tr-rize-ruzgar'); check('Rize-Artvin: time enough', flown.every((x) => !x[4].result.ok || x[4].result.time * 1.4 < m.limit), `${Math.max(...flown.map((x) => x[4].result.time))} s of ${m.limit}`);
 });
 
@@ -179,7 +195,7 @@ for (const [name, id, ...fields] of [['kopru', 'tr-1915-kopru'], ['agri', 'tr-ag
   }
   check(`${id}: without the player's hands it is not won, and the autopilot is refused`, !won.length && refused === 3, won.join('; ') || `refused ${refused} times`);
 });
-await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air and falling snow', m.air.haze > 100 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
+await part('erzurum', () => { const m = buildMission('tr-erzurum-kar'); check('Erzurum: its own air, a closed sky and falling snow', m.air.haze > 100 && m.air.cover > 0.3 && m.air.snowLine > 0 && m.snow > 0 && m.systems.includes('snow')); });
 
 // 39 · İstanbul to Ankara on the autopilot's route
 await part('baskent', async () => {

@@ -116,7 +116,7 @@ assert.match(free.line, /İNİŞE GEÇ/); assert.doesNotMatch(air.line, /İNİŞ
     for (const def of cat.MISSIONS) { const b = cat.buildMission(def.id); if (b.aircraft === 'uh60') continue;
       seen[def.id] = b.objectives.map((o) => !!createObjective(o, { sys: {}, say() {}, score: {}, ends: [], bridges: cat.BRIDGES }, own).lands);
       b.objectives.forEach((o, i) => { if (seen[def.id][i] !== (GROUND.has(o.type) || (o.type === 'air-home' && !!o.land))) wrong.push(`${def.id} ${i}: ${o.type}`); }); } }
-  assert.deepEqual(wrong, []); assert.deepEqual(seen['tr-nemrut'], [false], 'Nemrut has no landing'); assert.deepEqual(seen['tr-kapadokya'], [false, true], 'Kapadokya: the rings, then the landing');
+  assert.deepEqual(wrong, []); assert.deepEqual(seen['tr-nemrut'], [false, false], 'Nemrut: past the statues, round the summit, no landing'); assert.deepEqual(seen['tr-kapadokya'], [false, true], 'Kapadokya: the rings, then the landing');
   assert.ok(seen['tr-kim'].at(-1) || !(await loadMissionCatalog('tr', read('data/tr/runways.json'))).buildMission('tr-kim').objectives.at(-1).land, 'home from an alarm');
 }
 console.log('PASS "İNİŞE GEÇ" only where there is something to land for, or trouble');
