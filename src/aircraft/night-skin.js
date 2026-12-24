@@ -1,0 +1,121 @@
+// An aircraft seen from outside at night (all types, one file). Three things light its skin, none of them a light of the scene:
+//   the air    from above the moonlit sky, from below the city's lamps (nothing over the sea), at a grazing look the glow of the horizon
+//   its lamps  white floodlights that stand on the aircraft and shine on it (a fin with its flag and number)
+//   its flame  the afterburner on everything that looks aft
+// A term in the fragment shader of the aircraft's own materials, of night pages only (compiled with everything else behind the loading
+// screen). Without these calls no material is touched: the day's programs stay what they are, to the byte.
+import * as THREE from 'three';
+import { groundLight } from '../world-sf/night_ground.js';
+
+const D2R = Math.PI / 180, v3 = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(', ')})`;
+
+// ------------------------------------------------------------------------------------------------ the air, one for all aircraft
+/** Light on a white surface that looks up / down, and what a grazing look sees of the horizon (linear). The night's tone curve takes nearly
+ *  all of a dark pixel's lowest channel away (Neutral: 0.05 is shown as 0.016), so these are more than they look, and nearly grey. */
+export const AIR = {
+  sky: [0.080, 0.088, 0.100],                                             // moon at 35 deg. and stars
+  haze: [0.044, 0.036, 0.026],                                            // the sky's own share of the city below
+  city: [0.150, 0.112, 0.074], dark: [0.012, 0.014, 0.018],               // below: built-up ground; sea and open country
+  rim: [0.045, 0.049, 0.056], rimCity: [0.045, 0.034, 0.022],
+};
+const sky = { value: new THREE.Vector3(...AIR.sky) }, ground = { value: new THREE.Vector3(...AIR.dark) }, rim = { value: new THREE.Vector3(...AIR.rim) };
+/** From where the sky's light comes: overhead, leant towards the moon (environment.js: azimuth 140, elevation 35 deg.), so that a side falls off. */
+const from = { value: new THREE.Vector3(Math.sin(140 * D2R) * 0.9, 1, -Math.cos(140 * D2R) * 0.9).normalize() };
+const FILL = `
+  vec3 nightC;
+  {
+    float nightG = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); nightG *= nightG;
+    nightC = diffuseColor.rgb / ( diffuseColor.rgb + 0.45 );      // (the eye in the dark: white is held back, dark paint comes up)
+    totalEmissiveRadiance += nightC * mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, uNightFrom ) ) + uNightRim * ( nightG * nightG );
+  }
+`;
+
+/** How much of the ground under an aircraft is lit, 0 (sea) … 1 (the middle of a large city). The points of a disc, a few of them a frame. */
+let lit = -1, turn = 0;
+const DISC = Array.from({ length: 24 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 24), a = i * 2.39996; return [r * Math.cos(a), r * Math.sin(a)]; });
+export function nightAir(x, y, z, dt = 0) {
+  const R = 350 + 0.7 * Math.max(y, 0), all = lit < 0, n = all ? DISC.length : 4; let s = 0;
+  for (let i = 0; i < n; i++) { const p = DISC[turn = (turn + 7) % DISC.length]; s += groundLight(x + p[0] * R, z + p[1] * R); }
+  const k = Math.min(1, Math.sqrt(s / n / 0.16)); if (!(k >= 0)) return;
+  if (all) { if (s > 0) lit = k; } else lit += (k - lit) * Math.min(1, dt * 0.8);
+  const c = all ? k : lit;
+  sky.value.fromArray(AIR.sky); ground.value.fromArray(AIR.dark); rim.value.fromArray(AIR.rim);
+  add(sky.value, AIR.haze, c); add(ground.value, AIR.city, c); add(rim.value, AIR.rimCity, c);
+}
+const add = (v, a, k) => { v.x += a[0] * k; v.y += a[1] * k; v.z += a[2] * k; };
+
+// ------------------------------------------------------------------------------------------------ the shader
+const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standard shader changed'); return src.replace(at, at + text); };
+const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\n';
+function coat(m, key, uniforms, head, text) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
+    sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', FILL + text);
+  };
+  m.customProgramCacheKey = () => key; m.needsUpdate = true;
+}
+/** The air's light alone: for an aircraft without a rig of its own (parked, in company, a tanker). The material is the caller's own. */
+export function nightCoat(m) { if (m.isMeshStandardMaterial) coat(m, 'night-air', null, '', ''); return m; }
+
+/** Two white lamps, one on each side ({ at, aim } on the right, m in the rig's frame: x right, y up, z aft); `floor`, `front`: below and ahead of
+ *  these the beam is nothing. Each side is lit by its own: the fin stands between. */
+function flood({ at, aim, power = 3, color = [1, 0.96, 0.9], floor = at[1], front = -99 }) {
+  const axis = new THREE.Vector3(...aim).sub(new THREE.Vector3(...at)).normalize().toArray();
+  return `
+    if ( uLamp > 0.0 && lampP.y > ${floor.toFixed(2)} && lampP.z > ${front.toFixed(2)} ) {
+      vec3 lampL = ${v3(at)} - lampP; float lampR = dot( lampL, lampL ); lampL *= inversesqrt( lampR );
+      float lampB = max( - dot( lampL, ${v3(axis)} ), 0.0 ); lampB *= lampB; lampB *= lampB * lampB;
+      totalEmissiveRadiance += diffuseColor.rgb * ${v3(color)} * ( uLamp * ${power.toFixed(3)} * lampB * max( dot( lampN, lampL ), 0.0 ) / ( lampR + 0.6 ) );      // (0.6: a lamp of some size, the foot of the fin does not burn out)
+    }`;
+}
+/** The flame: a long body of light behind the nozzle(s) at x = +-at[0], so its light wraps around what it passes. */
+const flame = ({ at, reach = 5 }) => `
+    if ( uFlame > 0.0 && lampP.z > ${(at[2] - reach).toFixed(2)} ) {
+      vec3 lampL = ${v3(at)} - lampP; float lampR = dot( lampL, lampL );
+      totalEmissiveRadiance += nightC * vec3( 1.0, 0.56, 0.28 ) * ( uFlame * max( 0.65 * dot( lampN, lampL ) * inversesqrt( lampR ) + 0.35, 0.0 ) / ( lampR + 0.8 ) * smoothstep( ${(at[2] - reach).toFixed(2)}, ${(at[2] - reach * 0.6).toFixed(2)}, lampP.z ) );
+    }`;
+
+/** Strips of light in one material: green ones, and red the one at the left wing tip (x < at in the rig's frame). */
+function redTip(m, at, view) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLampView = view;
+    sh.fragmentShader = 'uniform mat4 uLampView;\n' + put(sh.fragmentShader, '#include <emissivemap_fragment>', `
+  if ( ( uLampView * vec4( - vViewPosition, 1.0 ) ).x < ${at.toFixed(2)} ) totalEmissiveRadiance = totalEmissiveRadiance.g * vec3( 1.0, 0.10, 0.06 );
+`);
+  };
+  m.customProgramCacheKey = () => 'night-strips'; m.needsUpdate = true;
+}
+
+/**
+ * The skin of this rig at night. The materials are the rig's own: the far model's are copied for it (graftLod), the parked aircraft keep
+ * theirs. Once per rig: a program is compiled with the switches of the first call.
+ * type    a name for the programs (its lamps are written into them)
+ * skin    the names of the materials that the lamps and the flame reach (RegExp); every other opaque one gets the air alone
+ * leave   names that stay as they are: lenses, the cockpit
+ * strips  { name, red }: the material of the formation strips, whose left wing tip's is red
+ * @returns {(on: boolean, burn: number, dt: number) => void} its lamps burn or not, how far the afterburner is lit (0 … 1): every frame
+ */
+export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null }) {
+  const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, done = new Set();
+  // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
+  const look = (renderer, scene, camera) => { view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld); };
+  const text = lamps.length || burner ? `
+  if ( uLamp + uFlame > 0.0 ) {
+    vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz, lampN = mat3( uLampView ) * nonPerturbedNormal; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS; lampN.x *= lampS;${lamps.map(flood).join('')}${burner ? flame(burner) : ''}
+  }
+` : '';
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (strips && m.name === strips.name && !done.has(m)) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; }
+      if (done.has(m) || !m.isMeshStandardMaterial || m.transparent || leave.test(m.name)) continue; done.add(m);
+      if (text && skin.test(m.name)) { coat(m, 'night-' + type, { uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); m.onBeforeRender = look; } else nightCoat(m);
+    }
+  });
+  let t = 0;
+  return (on, burn = 0, dt = 0) => {
+    lamp.value = on ? 1 : 0; t += dt;
+    fire.value = burn > 0.01 ? (0.35 + 0.65 * burn) * (burner?.power ?? 2) * (1 + 0.05 * Math.sin(t * 61) + 0.04 * Math.sin(t * 97 + 1)) : 0;
+    const p = object.position; nightAir(p.x, p.y, p.z, dt);
+  };
+}

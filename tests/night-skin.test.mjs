@@ -1,0 +1,86 @@
+// An aircraft seen from outside at night (src/aircraft/night-skin.js): the day's materials are not touched, its own lamps go out with the
+// aircraft's lights, the city lights it from below and the sea does not.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import * as f16 from '../src/aircraft/f16/model.js';
+import { AIR, nightAir, nightCoat, nightSkin } from '../src/aircraft/night-skin.js';
+import { groundLight, loadNightGround } from '../src/world-sf/night_ground.js';
+import { graftLod } from '../src/app/aircraft-lod.js';
+import { setShadowRenderer } from '../src/core/shadow-proxy.js';
+import { readGlb } from '../tools/assets/lib/glb.mjs';
+
+setShadowRenderer({ shadowMap: { enabled: true, render() {} } });
+
+const ink = new Proxy({}, { get: (_, k) => (/Gradient$|ImageData$/.test(String(k)) ? () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) : () => {}), set: () => true });
+globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
+const PLAIN = THREE.Material.prototype, TYPES = { f16 };
+
+/** The nodes of the file, each mesh a small box with a material of the right name (one object per name, as the loader gives them). */
+function model(type) {
+  const url = new URL(`../assets/aircraft/${type}/${type}.glb`, import.meta.url); if (!fs.existsSync(url)) return null;
+  const { json } = readGlb(fs.readFileSync(url)), mats = json.materials.map((m) => new THREE.MeshStandardMaterial({ name: m.name }));
+  const parts = json.nodes.map((n) => {
+    const o = n.mesh != null ? new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), mats[json.meshes[n.mesh].primitives[0].material]) : new THREE.Object3D(); o.name = n.name || ''; o.userData = { ...n.extras };
+    if (n.translation) o.position.set(...n.translation); if (n.rotation) o.quaternion.set(...n.rotation); if (n.scale) o.scale.set(...n.scale); return o;
+  });
+  json.nodes.forEach((n, i) => n.children?.forEach((c) => parts[i].add(parts[c]))); const scene = new THREE.Group(); for (const i of json.scenes[0].nodes) scene.add(parts[i]);
+  return { rig: TYPES[type].createRig(scene), node: (name) => parts.find((o) => o.name === name) };
+}
+const materials = (o) => { const s = new Set(); o.traverse((x) => { if (x.isMesh) for (const m of [].concat(x.material)) s.add(m); }); return [...s]; };
+const coated = (o, key = /^night-/) => materials(o).filter((m) => key.test(m.customProgramCacheKey()));
+/** What three hands to onBeforeCompile, and what comes back. */
+const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
+const flying = (nav, afterburner = 0) => ({ gear: 0, engines: [0, 1].map(() => ({ n1: .6, throttle: .6, afterburner })), lights: { nav, strobe: false, beacon: false } });
+const sprites = (o) => { let n = 0; o.traverse((x) => { let up = x; while (up && up.visible) up = up.parent; if (x.isSprite && !up) n++; }); return n; };
+
+for (const type of Object.keys(TYPES)) {
+  test(`${type}: by day nothing is touched, the same programs as before`, (t) => {
+    const m = model(type); if (!m) return t.skip('no model'); for (let i = 0; i < 3; i++) m.rig.update(.1, flying(true));
+    for (const x of materials(m.rig.object)) assert.ok(!/^night/.test(x.customProgramCacheKey())); assert.equal(coated(m.rig.object).length, 0);
+    for (const x of materials(m.rig.object).filter((q) => /^skin/.test(q.name))) assert.equal(x.onBeforeCompile, PLAIN.onBeforeCompile);
+  });
+  test(`${type}: at night the air and the flame light it, the lights are its own`, (t) => {
+    const m = model(type); if (!m) return t.skip('no model'); const { rig } = m; rig.update(.1, flying(true)); const day = sprites(rig.object); rig.nightLamps(); rig.update(.1, flying(true));
+    const skins = coated(rig.object, new RegExp(`^night-${type}$`)), sh = compiled(skins[0]); assert.ok(skins.length && skins.every((x) => /^skin/.test(x.name)));
+    assert.equal(sh.vertexShader, THREE.ShaderLib.physical.vertexShader); assert.match(sh.fragmentShader, /uNightSky/);
+    assert.ok(!coated(rig.object).some((x) => /^(navlens|lamp_|ck_|canopy_glass)/.test(x.name)), 'lenses, glass and cockpit stay as they are');
+    assert.equal(sprites(rig.object), day + 2); assert.equal(sh.uniforms.uFlame.value, 0);
+    rig.update(.1, flying(true, 1)); assert.ok(sh.uniforms.uFlame.value > 3); rig.update(.1, flying(true)); assert.equal(sh.uniforms.uFlame.value, 0);
+    assert.equal(sh.uniforms.uLamp.value, 1); rig.update(.1, flying(false)); assert.equal(sh.uniforms.uLamp.value, 0, 'the lights are switched off'); assert.equal(sprites(rig.object), 0);
+  });
+}
+test('main asks for it on night pages alone', () => {
+  const calls = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8').split('\n').filter((l) => l.includes('nightLamps'));
+  assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /^\s*if \(state\.night\) rig\.nightLamps\?\.\(/);
+});
+
+test('f16: a signal flashes the position lights, the fin stays lit', (t) => {
+  // (T.O. 1F-16A-1 fig. 1-55: the floodlights are on the FUSELAGE switch, FLASH is WING/TAIL)
+  const m = model('f16'); if (!m) return t.skip('no model'); const { rig, node } = m; rig.nightLamps(); const sh = compiled(coated(rig.object, /^night-f16$/)[0]);
+  const red = () => node('light_nav_L').children.some((x) => x.isSprite && x.visible);
+  rig.update(.1, flying(true)); assert.equal(red(), true); rig.darkNav(true); rig.update(.1, flying(true)); assert.equal(red(), false); assert.equal(sh.uniforms.uLamp.value, 1);
+  // the place of a pixel: from the camera's space into the aircraft's, far from the map's origin and turned
+  const o = rig.object, cam = new THREE.PerspectiveCamera(), at = new THREE.Vector3(...f16.NIGHT_SKIN.lamps[0].at), skin = coated(o, /^night-f16$/)[0]; o.position.set(-312000, 4100, 287000); o.rotation.set(.3, 2, -.7); o.updateMatrixWorld(true);
+  cam.position.copy(o.position).add(new THREE.Vector3(9, 3, -14)); cam.lookAt(o.position); cam.updateMatrixWorld(true); skin.onBeforeRender(null, null, cam);
+  const seen = at.clone().applyMatrix4(o.matrixWorld).applyMatrix4(cam.matrixWorldInverse); assert.ok(seen.applyMatrix4(sh.uniforms.uLampView.value).distanceTo(at) < 1e-6);
+});
+
+test('a start with the far model: its skin has the lamps, the parked ones keep theirs', () => {
+  const m = new THREE.MeshStandardMaterial({ name: 'skin_lod' }), far = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m), new THREE.Mesh(new THREE.BoxGeometry(), m)), own = new THREE.Group();
+  graftLod(own, far); nightSkin(own, f16.NIGHT_SKIN)(true); const [mine, ...more] = coated(own);
+  assert.equal(more.length, 0); assert.notEqual(mine, m); assert.equal(compiled(mine).uniforms.uLamp.value, 1);
+  assert.equal(m.onBeforeCompile, PLAIN.onBeforeCompile); assert.equal(m.customProgramCacheKey, PLAIN.customProgramCacheKey);
+});
+
+test('from below the city lights it, the sea does not', async () => {
+  const N = 256, box = [-32000, -32000, 32000, 32000], px = new Uint8ClampedArray(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N / 2; x++) px.set([140, 60, 0, 255], (y * N + x) * 4);      // (the west is a city, the east the sea)
+  const png = new Uint8Array(26); png.set([137, 80, 78, 71, 13, 10, 26, 10]); const dv = new DataView(png.buffer); dv.setUint32(8, 13); png.set([73, 72, 68, 82], 12); dv.setUint32(16, N); dv.setUint32(20, N); png[25] = 2;
+  const meta = { size: N, box }, io = { assetData: async (u) => (u.endsWith('json') ? meta : new Blob([png])), createImageBitmap: async () => ({ width: N, height: N, close() {} }), OffscreenCanvas: class { getContext() { return { drawImage() {}, getImageData: () => ({ data: px }) }; } } };
+  assert.equal(groundLight(-9000, 0), 0); const shared = { uNightXform: { value: new THREE.Vector4() }, uNightTex: { value: null } };
+  assert.ok(await loadNightGround('', { initTexture() {} }, shared, 'desktop', io)); assert.ok(groundLight(-9000, 0) > .3); assert.equal(groundLight(9000, 0), 0); assert.equal(groundLight(9e6, 0), 0);
+  const below = compiled(nightCoat(new THREE.MeshStandardMaterial())).uniforms.uNightGround.value, over = (x) => { for (let i = 0; i < 400; i++) nightAir(x, 500, 0, 1 / 30); return below.toArray(); };
+  const city = over(-12000), sea = over(12000); assert.ok(city[0] > 8 * sea[0]); assert.ok(city[0] > 1.5 * city[2], 'warm over the city'); assert.ok(sea[2] > sea[0]);
+  sea.forEach((v, i) => assert.ok(Math.abs(v - AIR.dark[i]) < 1e-3)); assert.ok(over(0)[0] > sea[0] && over(0)[0] < city[0], 'between them at the shore');
+});

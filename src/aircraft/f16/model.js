@@ -8,7 +8,7 @@ import { stowedParts } from '../stowed.js';
 import { gearLinks } from './gear-links.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
-import { nightLamps } from './night-lamps.js';
+import { nightSkin } from '../night-skin.js';
 import spec from './spec.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
@@ -292,6 +292,16 @@ function instancePetals(meshes) {
   return { mesh: im, sync };
 }
 
+/** Its light at night (../night-skin.js). T.O. 1F-16CJ-1 fig. 1-60: white floodlights on both shoulders at the foot of the fin (FUSELAGE switch; others
+ *  in the air keep their place by the lit fin, AFI 11-2F-16 vol. 3, 3.20.5), a white formation light on top and under the fuselage. The fin
+ *  (measured in f16.glb): y 1.0 ... 3.3, z 1.9 ... 6.3. The floodlights' place and beam are estimates from the manual's drawing. */
+export const NIGHT_SKIN = {
+  type: 'f16', skin: /^skin(_plain|_lod)?$/, leave: /^(ck_|navlens|lamp_|hud|pl_|seeker)/,
+  lamps: [{ at: [0.62, 0.62, 3.9], aim: [0, 2.9, 4.7], front: 2 }],
+  burner: { at: [0, 0, 7.2], power: 12 },
+  form: [[0, 1.02, -0.4], [0, -1.02, -1.2]],
+};
+
 export function createRig(gltfScene) {
   const object = new THREE.Group();
   object.name = 'F16_rig';
@@ -524,7 +534,10 @@ export function createRig(gltfScene) {
     if (taxiGlow) taxiGlow.visible = taxiOn || landOn;
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = nav ? 3 : 0;
-    if (st.lamps) st.lamps(!!L.nav);   // (a switch of their own: a signal flashes the position lights alone)
+    if (st.night) {      // (the floodlights and the white formation lights have a switch of their own: a signal flashes the position lights alone)
+      st.night(!!L.nav, abv, dt);
+      for (const s of st.form) s.visible = !!L.nav;
+    }
 
     if (living && st.view === 'cockpit') living.update(dt, v);
 
@@ -617,8 +630,12 @@ export function createRig(gltfScene) {
   const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
     /** The pilot switches the navigation lights by hand, as a signal (src/missions/systems/air/): on = dark for now. */
     darkNav(on) { st.navDark = !!on; },
-    /** A night page: the aircraft's own floodlights light its fin (night-lamps.js). Once, after the livery. */
-    nightLamps() { if (webglHost()) st.lamps = nightLamps(object); },
+    /** A night page (../night-skin.js): the air's light, its own floodlights at the fin, the afterburner. Once, after the livery. */
+    nightLamps() {
+      if (!webglHost()) return;
+      st.night = nightSkin(object, NIGHT_SKIN);
+      st.form = NIGHT_SKIN.form.map((at) => { const s = makeGlow(0xfff6ea, 0.34); s.position.set(...at); object.add(s); return s; });
+    },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }
