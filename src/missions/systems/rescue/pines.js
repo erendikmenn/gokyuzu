@@ -123,9 +123,10 @@ function pineMaterial(map, uniforms, smooth, pass = 'whole') {
   // needles only scatter light: with the standard material's sheen ('sheen') the wood stood pale against the sun, as light as with its colour set to black, and it cost more
   const look = { map, vertexColors: true, side: THREE.DoubleSide }, cut = { alphaTest: 0.5, alphaToCoverage: smooth };
   const m = pass === 'sheen' ? new THREE.MeshStandardMaterial({ ...look, ...cut, roughness: 0.92, metalness: 0, envMapIntensity: 0.6 }) : pass === 'depth' ? new THREE.MeshBasicMaterial({ ...look, ...cut, colorWrite: false }) : new THREE.MeshLambertMaterial({ ...look, color: new THREE.Color(THROUGH, THROUGH, THROUGH), ...(pass === 'paint' ? { depthFunc: THREE.EqualDepth, depthWrite: false } : cut) });
+  const exact = pass === 'depth' || pass === 'paint';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\ninvariant gl_Position; uniform vec4 uWash; uniform float uTime; varying float vBurnt;').replace('#include <project_vertex>', /* glsl */`
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${exact ? 'invariant gl_Position; ' : ''}uniform vec4 uWash; uniform float uTime; varying float vBurnt;`).replace('#include <project_vertex>', /* glsl */`
       vBurnt = 0.0;
       #ifdef USE_INSTANCING
         vec3 base = instanceMatrix[3].xyz; vec2 away = base.xz - uWash.xz; float dd = length(away), hh = max(transformed.y - 2.0, 0.0) * 0.06, k = uWash.w * smoothstep(34.0, 6.0, dd) * hh;
@@ -140,7 +141,7 @@ function pineMaterial(map, uniforms, smooth, pass = 'whole') {
       .replace('#include <alphatest_fragment>', 'diffuseColor.a -= vBurnt * 0.22;\n#include <alphatest_fragment>')                  // (needles are less sure than twigs in the picture)
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
-  m.customProgramCacheKey = () => 'rescue-pine'; return m;
+  m.customProgramCacheKey = () => (exact ? 'rescue-pine-exact' : 'rescue-pine'); return m;
 }
 
 /** How far outside the wood a place is, 0 in its middle: u along the front, v up the slope, H half its length (m). */

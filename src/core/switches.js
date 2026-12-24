@@ -20,8 +20,9 @@ export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardti
 /** { gpu: a pattern for the card's name, os: optional, off: names, why: the record that says so }, for example
  *  { gpu: /Intel.*(UHD|HD) Graphics/i, os: 'windows', off: ['depth'], why: '…' } */
 export const OFF = [
-  // (an Apple chip finds out what is seen, tile by tile, before it paints: M4, High, 1080p, three rounds: 5.20 ms with two passes, 5.04 with one)
-  { gpu: /Apple/i, off: ['twice'], why: 'M4, 24 December 2026: 0.15 ms slower' },
+  // (an Apple chip finds out what is seen, tile by tile, before it paints. M4, High, 1080p, the fire's wood: 5.25, 5.18, 5.18 ms with two passes, 5.11, 4.97 with
+  // one; a last run of the one and of the live version came while the machine was slow, 6.7 ms both, and is not counted)
+  { gpu: /Apple/i, off: ['twice'], why: 'M4, 24 December 2026: some 0.15 ms slower' },
 ];
 
 /** Is this change off for the device (gpu-device.js detectDevice: gpu, os)? */
