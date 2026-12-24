@@ -51,7 +51,7 @@ const slowFlag = (c) => { const w = warn(c); return !!(w.lowEnergy || w.alphaFlo
 /** Fixed wing: thrust lever at idle and the speed bleeding off, after a takeoff or already slow (not descending to land). */
 function idleDecay(c, s) {
   const f = c.f;
-  if (!fixedWing(c) || f.onGround || f.agl < 10 || c.ap || c.lever > 0.1 || f.athrMode || s.ktRate > -0.4) return false;
+  if (!fixedWing(c) || f.onGround || f.agl < 10 || c.ap || c.lever > 0.1 || f.athrMode || s.ktRate > -0.4 || allEnginesOut(c)) return false;
   const vs1g = f.vSpeeds && f.vSpeeds.vs1g > 0 ? f.vSpeeds.vs1g * MS_KT : 0;
   const slow = vs1g > 0 && c.kt < vs1g * 1.2;
   return slow || (s.sinceTakeoff < 300 && f.verticalSpeed > -2);
@@ -76,8 +76,10 @@ const failInfo = (c) => c.f.failInfo || {};
 const emKey = (k) => (k.touch ? '{ACİL}' : '{I}');
 const SIDE = ['Sol', 'Sağ'];
 const engName = (c, i) => (c.cat === 'helicopter' ? `${i + 1} numaralı motor` : (c.f.engines || []).length > 1 ? `${SIDE[i] || 'Bir'} motor` : 'Motor');
+/** Empty tanks: the engines stop, but to the model they have not failed (as in src/core/flight-stats.js). */
+const dry = (c) => Number.isFinite(c.f.fuel) && c.f.fuel <= 0.5;
 function allEnginesOut(c) {
-  if (failure(c, 'engineAll')) return true;
+  if (dry(c) || failure(c, 'engineAll')) return true;
   const e = c.f.engines;
   if (!e || !e.length || !c.f.failures || !c.f.failures.active.size) return false;
   for (let i = 0; i < e.length; i++) if (!(e[i].failed || e[i].running === false)) return false;
@@ -99,9 +101,18 @@ const FAILURE_RULES = [
     },
   },
   {
+    // the tanks are empty: nothing starts again, and nothing else says why it is quiet (at least 44 players until 24 Dec 2026, 41 of them crashed)
+    id: 'failFuel', topic: 'failure', tone: 'warn', after: 0.8, cooldown: 45, cap: 3, anew: true,
+    cond: (c) => fixedWing(c) && !c.f.onGround && !c.f.ditched && dry(c),
+    text(k, c) {
+      const v = c.cat === 'airliner' ? kt(c.f.vSpeeds && c.f.vSpeeds.greenDot) : specId(c) === 'f22' ? 220 : 200;
+      return `Yakıt bitti, ${(c.f.engines || []).length > 1 ? 'motorlar' : 'motor'} sustu! Burnu indir ${k.chip('pitchDown')}, ≈${v} kt ile en yakın piste${c.cat === 'airliner' ? ' ya da suya' : ''} süzül; iniş takımını ${k.chip('gear')} sona bırak.`;
+    },
+  },
+  {
     // both engines out, airliner: glide (A320 green dot / 737 VREF40+70), APU, nearest runway or the Bay (ditching)
     id: 'failDual', topic: 'failure', tone: 'warn', after: 0.8, cooldown: 45, cap: 3,
-    cond: (c) => c.cat === 'airliner' && !c.f.onGround && allEnginesOut(c),
+    cond: (c) => c.cat === 'airliner' && !c.f.onGround && allEnginesOut(c) && !dry(c),
     text(k, c) {
       const f = c.f, gd = kt(f.vSpeeds && f.vSpeeds.greenDot);
       const apu = f.apu === 'off' && failInfo(c).apuAvail ? ` ${emKey(k)} ile APU'yu çalıştır.` : '';
@@ -119,7 +130,7 @@ const FAILURE_RULES = [
   {
     // fighters: flameout (F-16 EPU, 200 KIAS glide, airstart envelope)
     id: 'failFlameout', topic: 'failure', tone: 'warn', after: 0.8, cooldown: 45, cap: 3,
-    cond: (c) => c.cat === 'fighter' && !c.f.onGround && allEnginesOut(c) && !failInfo(c).relighting,
+    cond: (c) => c.cat === 'fighter' && !c.f.onGround && allEnginesOut(c) && !dry(c) && !failInfo(c).relighting,
     text(k, c) {
       // (the F-22 has its own glide / airstart figures; the F-16's bands stand for the other fighters, the NF-5 too)
       const id = specId(c), f22 = id === 'f22', one = (c.f.engines || []).length < 2, v = f22 ? 220 : 200;   // (one: the F-16 and the F-35)
@@ -154,7 +165,7 @@ const FAILURE_RULES = [
     // helicopter: both engines out → autorotation and flare
     id: 'failAutorotation', topic: 'failure', tone: 'warn', after: 0.2, cooldown: 30, cap: 3,
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && allEnginesOut(c),
-    text: (k) => `İki motor da durdu! Kolektifi sonuna kadar indir ${k.chip('thrDown')} ve 60–80 kt ile süzül: rotoru hava döndürür.`,
+    text: (k, c) => `${dry(c) ? 'Yakıt bitti, iki' : 'İki'} motor da durdu! Kolektifi sonuna kadar indir ${k.chip('thrDown')} ve 60–80 kt ile süzül: rotoru hava döndürür.`,
   },
   {
     // … then what to do when, called early enough for a player who reads first (each replaces the one before at once): the flare …
@@ -219,7 +230,8 @@ export const RULES = [   // (exported for the tests)
     // A320 FAC low-energy warning ("SPEED SPEED SPEED"): thrust is needed now
     id: 'lowEnergy', topic: 'stall', tone: 'warn', after: 0.3, cooldown: 20, cap: 4,
     cond: (c) => fixedWing(c) && !!warn(c).lowEnergy,
-    text: (k) => `Enerji düşük (SPEED SPEED SPEED): gazı artır ${k.chip('thrUp')}${k.kb ? ', gerekirse tam gaz {0}' : ''}.`,
+    text: (k, c) => (allEnginesOut(c) ? `Enerji düşük (SPEED SPEED SPEED): burnu indir ${k.chip('pitchDown')}.`
+      : `Enerji düşük (SPEED SPEED SPEED): gazı artır ${k.chip('thrUp')}${k.kb ? ', gerekirse tam gaz {0}' : ''}.`),
   },
   {
     // A320 alpha floor: the A/THR has set TOGA thrust by itself
@@ -231,7 +243,7 @@ export const RULES = [   // (exported for the tests)
     // fighters: at the AoA limiter out of energy (gear up) / above the approach AoA (gear down)
     id: 'lowSpeed', topic: 'stall', tone: 'warn', after: 0.3, cooldown: 20, cap: 4,
     cond: (c) => fixedWing(c) && !!warn(c).lowSpeed,
-    text: (k) => `Hız çok düşük, hücum açısı sınırda: burnu indir ${k.chip('pitchDown')}, gaz ver ${thrUp9(k)}.`,
+    text: (k, c) => `Hız çok düşük, hücum açısı sınırda: burnu indir ${k.chip('pitchDown')}${allEnginesOut(c) ? '' : `, gaz ver ${thrUp9(k)}`}.`,
   },
   {
     // helicopter: collective at the bottom while airborne and sinking (engines running: in an autorotation it belongs there)
@@ -270,6 +282,12 @@ export const RULES = [   // (exported for the tests)
       : `TOGA LK: motorlar tam güçte kilitli. Gazı geri almak için {9} tuşuna bas, sonra ${k.chip('thrDown')} ile ayarla.`),
   },
   {
+    // the last tenth of the fuel (a fighter's afterburner empties a full tank in 7 to 10 minutes). In a mission its own words count
+    id: 'fuelLow', topic: 'fuel', tone: 'caution', after: 2, cooldown: 60, cap: 1, anew: true,
+    cond: (c) => { const m = (c.f.spec || c.spec)?.mass; return !c.f.onGround && !c.f.ditched && !dry(c) && c.f.fuel < 0.1 * (m?.fuelCapacity || m?.fuel || 0) && !globalThis.__game?.mission; },
+    text: (k, c) => `Yakıt bitmek üzere: ${c.ab ? `art yakıcıyı kapat ${k.chip('thrDown')}, ` : ''}${c.cat === 'helicopter' ? 'düz bir yere in' : 'en yakın piste dön'}.`,
+  },
+  {
     // the autopilot-disconnect alert keeps sounding (involuntary disconnect: until acknowledged)
     id: 'apAlert', topic: 'autopilot', tone: 'info', after: 3, cooldown: 45, cap: 3,
     cond: (c, s) => s.apd && !c.ap,
@@ -292,7 +310,7 @@ export const RULES = [   // (exported for the tests)
       const vls = f.vSpeeds && f.vSpeeds.vls;
       return c.cat === 'airliner' && vls > 0 && !c.ap && !f.gearHandleDown && f.agl > 60 && f.ias < vls * 0.9;
     },
-    text: (k) => `Hız kaybı! Burnu indir ${k.chip('pitchDown')}, gaz ver ${k.chip('thrUp')}.`,
+    text: (k, c) => `Hız kaybı! Burnu indir ${k.chip('pitchDown')}${allEnginesOut(c) ? '' : `, gaz ver ${k.chip('thrUp')}`}.`,
   },
   {
     id: 'gearUp', topic: 'gear', tone: 'caution', after: 1, cooldown: 30, cap: 3,

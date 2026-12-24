@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { RULES } from '../src/ui/hints.js';
 import { keySet } from '../src/ui/tutorial-keys.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
 
 const rule = RULES.find((r) => r.id === 'failEngine'), world = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
@@ -73,5 +74,20 @@ for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5', 'f16', 'f35']) 
   const fire = RULES.find((r) => r.id === 'failFire'), c = { cat, f, spec }; assert.ok(fire.cond(c), `${id}: on fire, no hint`);
   const text = fire.text(keySet('kb', cat), c); f.command('emergency'); let t = 0; for (; t < 30 && f.failures.active.has('fire'); t += 1 / 60) f.step(1 / 60, inp, world);
   assert.ok(t < 30, `${id}: the fire does not go out`); assert.equal(/söndürücüyü boşalt/.test(text), t < 7, `${id}, out in ${t.toFixed(0)} s: "${text}"`); assert.equal(/süzülerek/.test(text), f.engines.length < 2, `${id}: "${text}"`); count++;
+}
+// the tanks run dry: first "nearly empty" (not in a mission), then why it is quiet, and nobody asks for power. The normal gear lever is enough then
+for (const id of ['a320neo', 'b737', 'f22', 'kaan', 'f4', 'nf5', 'f16', 'f35', 'uh60']) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, heli = id === 'uh60', f = heli ? createHelicopterModel(spec, {}) : createFixedWingModel(spec, {}), cat = heli ? 'helicopter' : ['a320neo', 'b737'].includes(id) ? 'airliner' : 'fighter', k = keySet('kb', cat);
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: heli ? 40 : 150 }, world); f.setAssist(false); if (f.autopilot.on) f.command('autopilot'); f.pendingThrottle = null;
+  const inp = { pitch: 0, roll: 0, yaw: 0, throttle: heli ? 0.6 : 1, brake: 0 }, ctx = () => ({ cat, f, ap: false, assistOn: false, spec, lever: inp.throttle, ab: (f.engines[0]?.afterburner || 0) > 0.02, kt: f.ias / KT, vr: 130, k, inp, ev: { takeoff: true, touchdown: false }, floor: null });
+  const flags = { ctrl: false, ktRate: -1, sinceTakeoff: 100, apd: false }, said = () => RULES.filter((r) => { try { return r.cond(ctx(), flags); } catch { return false; } }), ids = () => said().map((r) => r.id);
+  for (let i = 0; i < 60; i++) f.step(1 / 60, inp, world); assert.ok(!/fuel/i.test(ids().join()), `${id}: a full tank, ${ids()}`);
+  f.fuel = 0.09 * (spec.mass.fuelCapacity || spec.mass.fuel); assert.ok(ids().includes('fuelLow'), `${id}: nearly empty, not said`); const low = RULES.find((r) => r.id === 'fuelLow').text(k, ctx()); assert.equal(/art yakıcı/.test(low), ctx().ab, `${id}: "${low}"`);
+  globalThis.__game = { mission: {} }; assert.ok(!ids().includes('fuelLow'), `${id}: said in a mission too`); globalThis.__game = undefined;
+  f.fuel = 0.2; for (let i = 0; i < 30; i++) f.step(1 / 60, inp, world); const now = heli ? 'failAutorotation' : 'failFuel'; assert.ok(ids().includes(now) && !/fuelLow|failDual|failFlameout/.test(ids()), `${id}: dry, ${ids()}`);
+  const seen = new Set(); for (let i = 0; i < 60 * 150 && !f.crashed && f.agl > 100; i++) { inp.pitch = heli ? 0 : Math.min(1, Math.max(0, -f.verticalSpeed * 0.1)); if (heli) inp.throttle = 0; f.step(1 / 60, inp, world); if (i % 30) continue; flags.ktRate = -1; for (const r of said()) { seen.add(r.id); for (const d of ['kb', 'pad', 'touch']) { const t = r.text(keySet(d, cat), ctx()); assert.ok(!/gaz ver|gazı a|güç ver|undefined|NaN/.test(t), `${id}, dry, ${r.id}: "${t}"`); } } }
+  if (heli) { assert.match(RULES.find((r) => r.id === 'failAutorotation').text(k, ctx()), /^Yakıt bitti, iki motor/); count++; continue; }
+  const text = RULES.find((r) => r.id === 'failFuel').text(k, ctx()); assert.equal(/motorlar sustu/.test(text), f.engines.length > 1, `${id}: "${text}"`); assert.ok(seen.has('failFuel') && (seen.has('stall') || seen.has('lowSpeed') || seen.has('lowEnergy') || id === 'f35'), `${id}: held level and never slow: ${[...seen]}`);
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 110 }, world); f.fuel = 0; if (!f.gearHandleDown) f.command('gear'); inp.pitch = 0; for (let i = 0; i < 60 * 30; i++) f.step(1 / 60, inp, world); assert.ok(f.gear > 0.99, `${id}: dry, the gear lever leaves it at ${f.gear}`); count++;
 }
 console.log(`PASS one engine out: the hint names the pedal of the live engine by hand, none with help; who does as it says stays within 15° in the air and stops on the runway below Vr (${count} flights)`);
