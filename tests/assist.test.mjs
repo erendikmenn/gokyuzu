@@ -1489,6 +1489,11 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     mast = { x: 60000 + side, z: 60000 - d }; if (d > Math.max(s - 4000, 0) && d < s + 2000 && post.f.assist._seaAhead(post.world, 60000, 60000, 0, 700)) missed.push(`${d.toFixed(0)} m, ${side}`);
   }
   check('… and a single mast is in the way wherever it stands', !missed.length, missed.slice(0, 6).join('; '));
+  // a strip of land 26 m wide across the water it would float on to: seen between the coarse points too
+  const reach = 700 / Math.tan(post.f.assist.gClean), unseen = []; let strip = 0, strips = 0; mast = null;
+  const isle = { ...post.world, isWater: (x, z) => !(60000 - z > strip && 60000 - z < strip + 26) };
+  for (strip = reach + 650; strip < reach + 1950; strip += 7, strips++) if (post.f.assist._seaAhead(isle, 60000, 60000, 0, 700)) unseen.push(`${strip.toFixed(0)} m`);
+  check('… and so is a strip of land 26 m wide', !unseen.length && strips > 100, unseen.slice(0, 6).join('; ') || `${strips} places`);
   // the ditching missions with the button pressed (their daily headings and heights; a runway is in reach of some of them, just): down on
   // the runway or on the water, never short of the runway with the gear out, never low over the water in a turn that does not end
   const ditch = (map, name, id, press, hdg, ft, shore = Infinity) => {   // shore: land from so many metres east of the start
