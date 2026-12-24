@@ -92,7 +92,7 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quie
       vec4 e = min( vec4( min( a.r, min( a.g, a.b ) ), min( b.r, min( b.g, b.b ) ), min( c.r, min( c.g, c.b ) ), min( d.r, min( d.g, d.b ) ) ) / ${f(ink.share)}, 1.0 );
       ckBack *= dot( e, vec4( 0.25 ) ); }      // (lettering alone, no screws, and as much of it as lies under the pixel; it is too faint for the map's smaller levels: four looks at the large one)` : ''}
     ${ink.rim ? `if ( ${inside(ink.rim.region, 'vMapUv')} && ! ( ${any(ink.rim.inner, 'vMapUv')} ) ) ckBack = 0.0;` : ''}
-    ${ink.digits ? `float ckRed = diffuseColor.r - 2.5 * diffuseColor.g; if ( vCkInk > 1.5 ) ckBack = max( ckBack, smoothstep( 0.02, 0.18, ckRed ) );      // (figures in a window: on a sheet they burn like its lettering)
+    ${ink.digits ? `float ckRed = diffuseColor.r - 2.5 * diffuseColor.g; if ( vCkInk > 1.5 && ckRed > 0.0 ) ckBack = max( ckBack, min( 2.0 * diffuseColor.r, 1.0 ) );      // (figures in a window: on a sheet they burn like its lettering, as much as there is of them under the pixel: an edge would make blots)
     ` : ''}totalEmissiveRadiance += ${vec(ink.color.map((c) => c * ink.power))} * ( ckBack * ${gain}uCkNight );
     ${ink.digits ? `if ( vCkInk < 1.5 ) totalEmissiveRadiance += ${vec(ink.digits)} * ( smoothstep( 0.18, 0.4, ckRed ) * uCkNight );` : ''}
     ${dials.length ? `if ( vCkInk > 1.5 ) { float e = 1.0, x;      // (the circles by columns: only the one the pixel stands in is looked at)

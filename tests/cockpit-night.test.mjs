@@ -121,7 +121,7 @@ test('a material with a colour of its own at night, lettering brighter or weaker
 test('F-4: the consoles have an edge of their own for their small print, and their figures its red; the panels in front keep theirs', () => {
   const { light, vertex } = nightCode(F4, true), [box] = F4.ink.sheets, edge = (list) => `vec2\\( ${list[0]}, `, on = (u, v) => [...F4.ink.plates, ...F4.ink.sheets].filter((b) => u > b[0] && u < b[2] && v > b[1] && v < b[3]);
   assert.match(light, new RegExp(`vCkInk < 1\\.5 \\? ${edge([.07])}.* : ${edge(F4.ink.grey)}`)); assert.ok(F4.ink.grey[0] > .06 && F4.ink.grey[1] < .3, 'above the paint of the frames, below that of the plates');
-  assert.match(light, /if \( vCkInk > 1\.5 \) ckBack = max\( ckBack, smoothstep\(.*ckRed/); assert.match(light, /if \( vCkInk < 1\.5 \) totalEmissiveRadiance \+= .*ckRed/); assert.match(vertex, /vCkInk = 2\.025;/);
+  assert.match(light, /if \( vCkInk > 1\.5 && ckRed > 0\.0 \) ckBack = max\( ckBack, min\( 2\.0 \* diffuseColor\.r/); assert.match(light, /if \( vCkInk < 1\.5 \) totalEmissiveRadiance \+= .*ckRed/); assert.match(vertex, /vCkInk = 2\.0125;/);
   assert.deepEqual([on(.6, .05), on(.6, .15)], [[box], [box]], 'left and right console'); assert.ok(on(.2, .1).every((b) => F4.ink.plates.includes(b)), 'the main panel');
   for (const look of [B737, A320, KAAN, F35]) assert.doesNotMatch(nightCode(look, true).light, /ckRed/);
 });
