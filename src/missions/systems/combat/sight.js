@@ -4,6 +4,7 @@
 //   const sight = createSight(hud, { touch })
 //   sight.box(camera, pos | null, k, on)     every frame; k 0..1 = the bar: how much of the five seconds is done, of his will gone, of the
 //                                            shot there; on = it counts this moment (the colour)
+//   sight.friend(camera, pos | null)     a small green mark with its name over the aircraft one guards, while it is on the screen
 //   sight.warn(text | '', k)             k 0..1 = how much the other one has
 //   sight.lane(on)                       while the fight lasts, what is said on the radio stands at the very bottom, as subtitles do: above the
 //                                        aircraft it lay over the box and its bar
@@ -16,9 +17,11 @@ const CSS = `
 .gkb-box.on { display: block; } .gkb-box.in { color: #5cf2c8; }
 .gkb-box i { position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 4px;      /* (the pointer's distance stands inside it) */
   clip-path: polygon(0 0, 22% 0, 22% 22%, 0 22%, 0 78%, 22% 78%, 22% 100%, 0 100%, 100% 100%, 78% 100%, 78% 78%, 100% 78%, 100% 22%, 78% 22%, 78% 0, 100% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8)); }
-.gkb-bar { position: absolute; left: -32px; top: -42px; width: 64px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
+.gkb-bar { position: absolute; left: -32px; top: 37px; width: 64px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; visibility: hidden; }
 .gkb-box.some .gkb-bar { visibility: visible; }
 .gkb-bar b, .gkb-warn b { display: block; height: 100%; width: 100%; transform-origin: left; background: currentColor; }
+.gkb-friend { position: absolute; left: 0; top: 0; display: none; will-change: transform; color: #7dffb0; font: 700 11px var(--gk-sans); text-shadow: 0 0 3px rgba(0, 0, 0, .9); }
+.gkb-friend.on { display: block; } .gkb-friend u { position: absolute; left: -5px; top: -30px; border: 5px solid transparent; border-top: 7px solid currentColor; } .gkb-friend span { position: absolute; bottom: 32px; transform: translateX(-50%); white-space: nowrap; }
 .gkb-warn { position: absolute; left: 50%; bottom: max(calc(126px * var(--ps, 1)), calc(var(--gk-bottom, 0px) + 78px)); transform: translateX(-50%); display: none; padding: 7px 14px 8px; border-radius: 11px; color: #ffb4a0; font-weight: 750; font-size: 14px; white-space: nowrap; text-align: center; }      /* (just above the small chip) */
 .gkb-warn.on { display: block; } .gkb-warn.aside { margin-left: 210px; }
 .gkb-warn u { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; text-decoration: none; }
@@ -35,20 +38,26 @@ export function createSight(hud, { touch = false } = {}) {
   if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
   const box = el('div', 'gkb-box', root); el('i', null, box);
   const bar = el('b', null, el('div', 'gkb-bar', box));
+  const pal = el('div', 'gkb-friend', root); el('u', null, pal); const palName = el('span', null, pal, '');
   const warn = el('div', 'gkb-warn gkq-glass', root);
   warn.setAttribute('role', 'alert');
   const text = el('span', null, warn), fill = el('b', null, el('u', null, warn));
-  let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, some = false, lk = -1, shown = '', lw = -1, low = false, beside = false;
+  let W = root.clientWidth || innerWidth, H = root.clientHeight || innerHeight, lx = -1, ly = -1, on = false, inside = false, some = false, lk = -1, shown = '', lw = -1, low = false, beside = false, pal1 = false, px = -1, py = -1, sx = 0, sy = 0;
   addEventListener('resize', () => { W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight; lx = -1; });
   const off = () => { if (on) { on = false; box.classList.remove('on'); } };
+  /** Where a point of the world is on the screen (sx, sy); false behind the camera. */
+  function spot(camera, p) {
+    const e = camera.matrixWorldInverse.elements;
+    const x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12], y = e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13], z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14];
+    if (z > -1) return false;
+    const ty = Math.tan(camera.fov * Math.PI / 360);
+    sx = (x / -z / (ty * camera.aspect) * 0.5 + 0.5) * W; sy = (-y / -z / ty * 0.5 + 0.5) * H;
+    return true;
+  }
   return {
     box(camera, p, k, now = k > 0) {
       if (!camera || !p) return off();
-      const e = camera.matrixWorldInverse.elements;
-      const x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12], y = e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13], z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14];
-      if (z > -1) return off();
-      const ty = Math.tan(camera.fov * Math.PI / 360), nx = x / -z / (ty * camera.aspect), ny = y / -z / ty;
-      const sx = (nx * 0.5 + 0.5) * W, sy = (-ny * 0.5 + 0.5) * H;
+      if (!spot(camera, p)) return off();
       if (sx < 36 || sx > W - 36 || sy < 46 || sy > H - 36) return off();      // (at the edge the pointer's arrow says where he is)
       if (Math.abs(sx - lx) >= 0.5 || Math.abs(sy - ly) >= 0.5) { lx = sx; ly = sy; box.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`; }
       if (now !== inside) { inside = now; box.classList.toggle('in', now); }
@@ -58,13 +67,20 @@ export function createSight(hud, { touch = false } = {}) {
       if (!on) { on = true; box.classList.add('on'); }
       const a = !!shown && Math.abs(sx - W / 2) < 130 && sy > H * 0.66; if (a !== beside) { beside = a; warn.classList.toggle('aside', a); }      // (he is where the warning stands)
     },
+    friend(camera, p, name = '') {
+      const v = !!camera && !!p && spot(camera, p) && sx > 30 && sx < W - 30 && sy > 60 && sy < H - 20;
+      if (v !== pal1) { pal1 = v; pal.classList.toggle('on', v); }
+      if (!v) return;
+      if (palName.textContent !== name) palName.textContent = name;
+      if (Math.abs(sx - px) >= 0.5 || Math.abs(sy - py) >= 0.5) { px = sx; py = sy; pal.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`; }
+    },
     warn(t, k = 0) {
       if (t !== shown) { shown = t; if (t) text.textContent = t; warn.classList.toggle('on', !!t); }
       const q = Math.round(k * 60);
       if (t && q !== lw) { lw = q; fill.style.transform = `scaleX(${q / 60})`; }
     },
     lane(v) { if (v !== low) { low = v; if (hud && hud.element) hud.element.classList.toggle('gkb-low', v); } },
-    clear() { off(); this.warn(''); this.lane(false); },
+    clear() { off(); this.friend(null, null); this.warn(''); this.lane(false); },
     debug: () => ({ box: on, inside, warn: shown, touch }),
   };
 }

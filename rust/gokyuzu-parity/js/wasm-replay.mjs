@@ -134,7 +134,7 @@ for (const file of args) {
     else if (o.op === 'clear') fw.clear(o.kind ?? undefined);
     else if (o.op === 'setAssist') fw.setAssist(o.on);
     else if (o.op === 'weather') fw.setWeather(o.cfg);
-    else if (o.op === 'requestApproach') { const r = fw.requestApproach(); if (!mism && r !== !!o.r) mism = `op ${oi} requestApproach: js ${o.r} wasm ${r}`; }
+    else if (o.op === 'requestApproach') { const r = fw.requestApproach(o.want); if (!mism && r !== !!o.r) mism = `op ${oi} requestApproach: js ${o.r} wasm ${r}`; }
     else if (o.op === 'cancelApproach') fw.cancelApproach();
     else if (o.op === 'sync') fw.clearPendingThrottle();
     else if (o.op === 'routeNew') fw.newRoute(o.firstId, o.bounds);
@@ -178,7 +178,7 @@ for (const file of args) {
         else if (o.op === 'clear') m.clear(o.kind ?? undefined);
         else if (o.op === 'setAssist') m.setAssist(o.on);
         else if (o.op === 'weather') m.setWeather(o.cfg);
-        else if (o.op === 'requestApproach') m.requestApproach();
+        else if (o.op === 'requestApproach') m.requestApproach(o.want);
         else if (o.op === 'cancelApproach') m.cancelApproach();
         else if (o.op === 'sync') m.sync();
         else if (o.op === 'routeNew') m.routeNew(o);
@@ -194,7 +194,7 @@ for (const file of args) {
   const tw = time(() => {
     const m = create(); m.setWorld(world);
     return { reset: (o) => doReset(m, o), command: (a) => m.command(a), inject: (k, o) => m.inject(k, o), clear: (k) => m.clear(k), step: (dt, i) => m.step(dt, i),
-      setAssist: (on) => m.setAssist(on), setWeather: (n) => m.setWeather(n), requestApproach: () => m.requestApproach(), cancelApproach: () => m.cancelApproach(), sync: () => m.clearPendingThrottle(),
+      setAssist: (on) => m.setAssist(on), setWeather: (n) => m.setWeather(n), requestApproach: (want) => m.requestApproach(want), cancelApproach: () => m.cancelApproach(), sync: () => m.clearPendingThrottle(),
       routeNew: (o) => { if (rec.route) m.setRouteRunways(routeRunways); m.newRoute(o.firstId, o.bounds); }, setRoute: (on) => m.setRoute(on),
       route: (o) => m.routeCall(o.fn, ...routeArgs(o)), dispose: () => m.dispose() };
   });
@@ -202,7 +202,7 @@ for (const file of args) {
     const f = heli ? createHelicopterModel(rec.spec) : createFixedWingModel(rec.spec);
     return { reset: (o) => (heli ? f.reset(o.start, world) : f.reset(o.start, world, o.opts)), command: (a) => f.command(a),
       inject: (k, o) => f.failures.inject(k, o), clear: (k) => f.failures.clear(k), step: (dt, i) => f.step(dt, i, world),
-      setAssist: (on) => f.setAssist(on), setWeather: (n) => f.setWeather(n), requestApproach: () => f.assist.requestApproach(world), cancelApproach: () => f.assist.cancelApproach(),
+      setAssist: (on) => f.setAssist(on), setWeather: (n) => f.setWeather(n), requestApproach: (want) => f.assist.requestApproach(world, want ? want.map((i) => runwayEnds(world.runways)[i].name) : null), cancelApproach: () => f.assist.cancelApproach(),
       sync: () => { f.pendingThrottle = null; },
       ...jsRoute(f, heli ? runwayEnds(TEST_RUNWAYS) : runwayEnds(world.runways), world) };
   });

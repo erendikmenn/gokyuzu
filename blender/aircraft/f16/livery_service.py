@@ -2,7 +2,9 @@
 stencils and roundels, and the 2014 pair of tiger jets, which differ in colour only. Drawing kit: livery_shapes.py.
 
 Greys: FS 36118 above, FS 36270 on the nose and the fin, FS 36375 below, matched by eye to daylight photographs (93-0003,
-92-0013, 92-0001) in the game's own light: its sun is warm, so they are bluer here than the paint is. Roundels as on 93-0691: fuselage sides, upper left and lower right wing.
+92-0013, 92-0001) in the game's own light: its sun is warm, so they are bluer here than the paint is. Roundels: fuselage sides, upper left and lower right wing. The pair on the
+fuselage was measured on five photographs (90-0014, 88-0035, 92-0013, 92-0014, 93-0674) through a camera solved for each from the nose,
+the fin, the wheels and the nozzle: station 7.58 … 7.78, 0.40 m across, low on the shoulder, just ahead of the walkway's corner.
 """
 import numpy as np
 from PIL import Image, ImageDraw
@@ -41,7 +43,7 @@ def marks(ov, LY, PT, fus_px_at, paste, wings=True):
     """Roundels and the orange turbine line."""
     k, kw = LY.K_FUS, LY.K_WING
     for side, sg in (('L', -1), ('R', 1)):
-        paste(ov, LS.roundel(round(.30 * k)), *fus_px_at(side, 8.05, sg * .6, 2.22))
+        paste(ov, LS.roundel(round(.40 * k)), *fus_px_at(side, 7.69, sg * .74, 2.14))
         a, b = fus_px_at(side, 11.30, sg * .85, 1.84), fus_px_at(side, 11.34, sg * .8, 1.25)
         ImageDraw.Draw(ov).line([a, b], fill=(206, 104, 44, 235), width=max(2, round(.022 * k)))
     if wings:

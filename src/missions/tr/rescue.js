@@ -18,12 +18,14 @@ const NIGHT_FIRE = 118;   // m
 const WATER = { west: { x: -50900, z: 443000 }, east: { x: -48300, z: 442900 } };
 
 const back = (p, hdg, d) => from(p, hdg + 180, d);
+/** Where the winchman comes down beside him, not on his head: `d` m east of him (people-view.js draws the raft's door and the stretcher there). */
+const beside = (p, d) => ({ x: p.x + d, z: p.z + 0.35 });
 /** The start on the way to p, `d` m before it, nose toward it. */
 const inbound = (p, hdg, d, alt, kt) => { const s = back(p, hdg, d); return { x: s.x, z: s.z, hdg, alt, kt }; };
 
 export const MISSIONS = [
   {
-    id: 'tr-orman-yangini', title: 'Muğla\'da orman yangını', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak askıda su alma, hat boyunca atış',
+    id: 'tr-orman-yangini', title: 'Muğla\'da orman yangını', short: 'Orman yangını', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak askıda su alma, hat boyunca atış',
     brief: 'Gökova kıyısında kızılçam ormanı yanıyor; {wind} rüzgâr alevi yamaca itiyor. Halkalardan alçak geç, kovadaki 2.500 litre suyu alev hattı boyunca bırak. {then}',
     goal: '{drops} yangını kontrol altına al.',
     params: { windKt: 8, windFromDeg: 205, night: false },
@@ -52,7 +54,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.night ? 'Gece: tek atış' : `Deniz meltemi ${p.windKt} kt`),
   },
   {
-    id: 'tr-ege-arama', title: 'Akdeniz\'de arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
+    id: 'tr-ege-arama', title: 'Akdeniz\'de arama kurtarma', short: 'Arama kurtarma', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Arama, denizin üstünde askı, vinç',
     brief: 'Dalaman açıklarında küçük bir tekne su aldı; balıkçı can salına geçti, iyi durumda. Son bilinen yere uç, turuncu dumanı ara. Burnunu rüzgâra ver, salın üstünde asılı kal: kurtarıcı vinçle inecek.',
     goal: 'Balıkçıyı bul, vinçle al, Dalaman\'a götür.',
     params: { brg: 250, off: 620, windKt: 8, windFromDeg: 300 },
@@ -62,10 +64,10 @@ export const MISSIONS = [
         start: inbound(datum, 205, 2600, 150, 90),
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 32, az: 235 }, sky: 'Öğleden sonra',
         systems: ['rescue', 'sound'],
-        rescue: { base: 7000, help: true, scene: { kind: 'sea', ...man, y: 0 } },
+        rescue: { base: 7000, help: true, scene: { kind: 'sea', ...man, y: 0, side: 1.9 } },
         objectives: [
           { type: 'find', ...datum, y: 0, r: 1000, man, spot: 480, label: 'Turuncu dumanı bul', found: 'Buldun! Salın üstüne gel' },
-          { type: 'hoist', ...man, y: 0, r: 14, hmin: 8, hmax: 20, aim: 13, maxKt: 5, engage: 70, work: 7, goodT: 52, label: 'Salın üstünde dur', inMsg: 'İçeride! Dalaman\'a dön' },
+          { type: 'hoist', ...beside(man, 1.9), y: 0, r: 14, hmin: 8, hmax: 20, aim: 13, maxKt: 5, engage: 70, work: 7, goodT: 52, label: 'Salın üstünde dur', inMsg: 'İçeride! Dalaman\'a dön' },
           { type: 'deliver', ...APRON.dalaman, r: 35, label: 'Dalaman apronuna in' },
         ],
         limit: 600,
@@ -77,7 +79,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt, sal sürüklendi`,
   },
   {
-    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Seyrek havada askı, güç payı',
+    id: 'tr-erciyes-dagci', title: 'Erciyes\'te dağcı', short: 'Erciyes\'te dağcı', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Seyrek havada askı, güç payı',
     brief: 'Bir dağcı 3.300 metrenin üstünde ayağını kırdı. Hava burada kıyıdakinin yüzde 70\'i kadar yoğun: motorun gücü az, palalar çabuk zorlanır. Kolektifi yavaş çek, erken yavaşla, üstünde asılı kal: kurtarıcı sedyeyle inecek. Sonra Tekir Yaylası\'na in.',
     goal: 'Dağcıyı vinçle al, Tekir Yaylası\'na indir.',
     params: { windKt: 8, windFromDeg: 280 },
@@ -88,9 +90,9 @@ export const MISSIONS = [
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, sun: { el: 30, az: 150 }, sky: 'Sabah',
         air: { snowLine: 1700 },                                             // (white from 2,400 m up)
         systems: ['rescue', 'sound'], sounds: ['whistle'],
-        rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man } },
+        rescue: { base: 6600, help: true, crew: { v: 2.2 }, scene: { kind: 'peak', ...man, side: 0.8 } },
         objectives: [
-          { type: 'hoist', ...man, r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde dur', inMsg: 'İçeride! Tekir\'e in' },
+          { type: 'hoist', ...man, ...beside(man, 0.8), r: 11, hmin: 8, hmax: 20, aim: 12, maxKt: 5, engage: 55, work: 8, goodT: 55, label: 'Dağcının üstünde dur', inMsg: 'İçeride! Tekir\'e in' },
           { type: 'deliver', ...TEKIR, r: 30, open: true, label: 'Tekir Yaylası\'na in' },
         ],
         limit: 600,
@@ -102,7 +104,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Zirve rüzgârı ${p.windKt} kt`,
   },
   {
-    id: 'tr-kar-koyu', title: 'Yolu kapanan köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı alana iniş',
+    id: 'tr-kar-koyu', title: 'Yolu kapanan köy', short: 'Yolu kapanan köy', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Karla kaplı alana iniş',
     brief: 'Gece boyu yağan kar köy yolunu kapattı; köyde acil bir hasta var. Köyün yanındaki açıklığa in: pervane karı havalandırır, son metrelerde yavaş ol. Yerde kal, sedyeyi bekle. Ambulans Van\'da apronda.',
     goal: 'Hastayı köyden al, Van\'daki ambulansa yetiştir.',
     params: { windKt: 6, windFromDeg: 250 },
@@ -127,7 +129,7 @@ export const MISSIONS = [
     dailyNote: (p) => `Rüzgâr ${p.windKt} kt`,
   },
   {
-    id: 'tr-pilot-kurtarma', title: 'Atlayan pilotu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
+    id: 'tr-pilot-kurtarma', title: 'Atlayan pilotu kurtar', short: 'Pilotu kurtar', aircraft: 'uh60', minutes: 5, level: 1, teaches: 'Tozlu araziye kısa iniş',
     brief: 'Eğitim uçuşunda bir pilot uçağından atladı; paraşütü açıldı, telsizle konuşuyor. Bozkırda turuncu duman yaktı. Yanına in ve yerde kal: iki kurtarıcı onu sedyeyle getirecek. Sonra Konya\'ya dön.',
     goal: 'Pilotu bul, al, Konya\'ya götür.',
     params: { brg: 105, off: 580, windKt: 9, windFromDeg: 340 },

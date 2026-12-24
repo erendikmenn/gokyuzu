@@ -1,5 +1,7 @@
 """The light F-4 for missions, in Turkish grey: the model's own skin is bare of marks, so the roundels (left wing above, right wing
-below, both sides of the intakes) and the flag on the fin are painted on here, sizes by eye.
+below, both sides of the rear fuselage on the red turbine line) and the flag on the fin are painted on here. The fuselage pair, its
+line and the roundel above the wing stand where the player's F-4 has them (blender/aircraft/f4/markings.py: read off 77-0296 and
+73-1052; body station s is Z = s - 9.59 here); 77-0288 from the side agrees, and gives the one under the wing.
   python3 tools/assets/air/f4.py <work dir>"""
 import sys
 from pathlib import Path
@@ -46,11 +48,22 @@ def flag(where, u, v, h):
     lay(where, c, ((np.abs(a - .75) < .75) & (np.abs(b) < .5)).astype(float))
 
 
+def line(where, pts, width, colour):
+    """Through (z, y) points."""
+    d = np.full(where.shape, 9.)
+    for (z0, y0), (z1, y1) in zip(pts, pts[1:]):
+        t = np.clip(((Z - z0) * (z1 - z0) + (Y - y0) * (y1 - y0)) / ((z1 - z0) ** 2 + (y1 - y0) ** 2), 0, 1)
+        d = np.minimum(d, np.hypot(Z - z0 - t * (z1 - z0), Y - y0 - t * (y1 - y0)))
+    lay(where & (d < width), np.broadcast_to(HEX(colour), where.shape + (3,)), 1 - sm(width / 2 - .006, width / 2 + .006, d))
+
+
 for s in (1, -1):
-    roundel(C & (X * s > .9) & (np.abs(N[..., 0]) > .5) & (np.abs(Z + 1.55) < .6) & (np.abs(X) < 1.6), Z + 1.55, Y - .12, .30)
+    aft = C & (X * s > .05) & (np.abs(X) < 1.7) & (np.abs(Z - 2.2) < .6) & (N[..., 0] * s > .02) & (N[..., 1] > -.5)
+    line(aft, [(2.27, -.23), (2.27, .42), (2.22, .63), (2.15, .77), (2.08, 1.07), (2.07, 1.42)], .046, RED)
+    roundel(aft & (np.abs(N[..., 0]) > .1), Z - 2.275, Y - .27, .178)
     flag(C & (np.abs(X) < .2) & (X * s >= 0) & (N[..., 0] * s > .5) & (Y > 1.3) & (Z > 5), (Z - 7.3), Y - 1.78, .42)
-roundel(C & (X < -2.5) & (N[..., 1] > .5) & (np.abs(Y) < .8), X + 3.0, Z - 1.45, .42)
-roundel(C & (X > 2.5) & (N[..., 1] < -.5) & (np.abs(Y) < .8), X - 3.35, Z - 2.75, .42)
+roundel(C & (X < -2.5) & (N[..., 1] > .5) & (np.abs(Y) < .8), X + 4.82, Z - 2.87, .19)
+roundel(C & (X > 2.5) & (N[..., 1] < -.5) & (np.abs(Y) < .8), X - 3.70, Z - 2.74, .21)
 
 # --- the wheels are part of the skin here: pieces that hang below the belly inside the three wells
 out = []

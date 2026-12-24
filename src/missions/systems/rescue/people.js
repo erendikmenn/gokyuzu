@@ -74,7 +74,7 @@ export function createPerson(name, material) {
   let phase = seed;
   return {
     at: mesh, bones,
-    /** t: a clock that runs on; k: how hard (0..1); low: how far he bends under the blades (0..1: 25 degrees) */
+    /** t: a clock that runs on; k: how hard (0..1; 'lie': from sitting to stretched out, whoever calls turns him on his back); low: how far he bends under the blades (0..1: 25 degrees) */
     pose(what, t, k = 1, low = 0) {
       const s = Math.sin(t * 1.6 + seed), h = bones[0]; h.position.set(0, hips, 0); h.rotation.set(0, 0, 0);
       R(1, -0.02, 0, 0); R(2, 0.02 * s, 0.05 * s, 0); R(3, 0.05, 0, -0.07); R(4, 0.24); R(5, 0.05, 0, 0.07); R(6, 0.24); R(7, 0, 0, 0.03); R(8, -0.03); R(9, 0, 0, -0.03); R(10, -0.03);
@@ -97,7 +97,7 @@ export function createPerson(name, material) {
         case 'sit': h.position.y = 0.22; R(1, 0.12 + 0.03 * s); R(3, 0.35, 0, 0.35); R(4, 0.5); R(5, 0.35, 0, -0.35); R(6, 0.5); R(7, 1.42, 0, 0.12); R(8, -0.35); R(9, 1.42, 0, -0.12); R(10, -0.5); break;
         case 'sitwave': h.position.y = 0.22; R(1, 0.06 + 0.05 * swing); R(2, 0.35); R(3, 0.1, 0, 2.5 + 0.4 * swing); R(4, 0, 0, 0.2 + 0.35 * swing); R(5, 0.3, 0, -0.5); R(6, 0.4); R(7, 1.42, 0, 0.12); R(8, -0.35); R(9, 1.42, 0, -0.12); R(10, -0.5); break;
         case 'crouch': h.position.y = hips - 0.34; h.position.z = 0.1; R(1, -0.55); R(2, 0.2); R(3, 1.6, 0, 0.2); R(4, 1.7, 0, -0.3); R(5, 1.6, 0, -0.2); R(6, 1.7, 0, 0.3); R(7, 1.05, 0, 0.08); R(8, -1.35); R(9, 0.85, 0, -0.08); R(10, -1.2); break;
-        case 'lie': R(1, 0); R(3, 0.25, 0, 0.10); R(4, 0.75, 0, -0.35); R(5, 0.25, 0, -0.10); R(6, 0.75, 0, 0.35); R(2, 0.05 * s, 0.1 * s); break;
+        case 'lie': h.position.y = 0.22 + (hips - 0.22) * k; R(7, 1.42 * (1 - k), 0, 0.12 - 0.09 * k); R(8, -0.35 * (1 - k)); R(9, 1.42 * (1 - k), 0, 0.09 * k - 0.12); R(10, -0.5 * (1 - k)); R(1, 0.12 * (1 - k)); R(3, 0.25, 0, 0.10); R(4, 0.75, 0, -0.35); R(5, 0.25, 0, -0.10); R(6, 0.75, 0, 0.35); R(2, 0.05 * s, 0.1 * s); break;
         default: h.position.y += 0.004 * s; R(1, -0.02 + 0.012 * s);
       }
       h.updateMatrixWorld(true);

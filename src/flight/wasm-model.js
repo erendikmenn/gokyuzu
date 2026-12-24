@@ -231,8 +231,11 @@ class WasmAssist {
     this.phase = 'ground'; this.cue = ''; this.prot = '';
     this.climbout = false; this.landedApp = false; this.manualApp = false;
   }
-  /** "İnişe geç" (the bound world's runways). */
-  requestApproach() { const r = this._m._w.requestApproach(); this._m._after(); return r; }
+  /** "İnişe geç" (the bound world's runways; want: names of the ends a mission's step asks for, as assist.js). */
+  requestApproach(world, want = null) {
+    const ends = this._m._ends, r = this._m._w.requestApproach(want && want.map((n) => ends.findIndex((e) => e.name === n)).filter((i) => i >= 0));
+    this._m._after(); return r;
+  }
   cancelApproach(silent = false) { this._m._w.cancelApproach(silent); this._m._after(); }
   setEnabled(on) { this._m.setAssist(on); }
   /** (the core's layer → these keys; app: a new object when the runway changes or after none) */
