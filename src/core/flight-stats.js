@@ -25,6 +25,7 @@
 //             the last 15 s (airborne, before the impact)
 //             aa stage of the assisted approach (APP_STAGES) that was flying, 'off' = it had ended within the last 30 s; with it
 //             rd km to its runway when it was last flying (kmBucket; not for a helicopter, it lands where it is)
+//             ao the autopilot (a helicopter's hold) was on: its mode hdg | nav | app | hov (nothing: off)
 //   assist    aa, rd as for a crash, while an assisted approach is flying: where the player dropped it (st=drop, the ✕) or switched
 //             assisted flight off (st=off); not on st=app, a new one that starts
 //   ap        apOff(reason): one engagement of the autopilot when it ends. why pilot | limit | stick | ground | touchdown |
@@ -100,14 +101,14 @@ export function createFlightStats() {
   // segment
   let sinceStall = 1e9, sinceMan = 1e9, sinceTakeoff = -1, sampleT = 0, clock = 0, fuelOut = false, flown = false, first = true, resets = -1;
   let ring = [], ringAt = [];
-  let appStage = '', appDist = 0, appGear = false, sinceApp = 1e9, sinceStick = 1e9, sinceLever = 1e9, lever = NaN, synced = null, handed = false, autoOn = false, dead = '';
+  let appStage = '', appDist = 0, appGear = false, sinceApp = 1e9, sinceStick = 1e9, sinceLever = 1e9, lever = NaN, synced = null, handed = false, autoOn = false, apNow = false, dead = '';
   const gSec = new Float32Array(WINDOW + 1);   // max |g| per second of the segment clock (ring)
   let gSecAt = -1;
 
   function segment() {
     sinceStall = 1e9; sinceMan = 1e9; sinceTakeoff = -1; sampleT = 0; clock = 0; fuelOut = false; flown = false; first = true;
     ring = []; ringAt = []; gSec.fill(0); gSecAt = -1; ap.sec = 0;
-    appStage = ''; appDist = 0; appGear = false; sinceApp = sinceStick = sinceLever = 1e9; lever = NaN; synced = null; handed = autoOn = false; dead = '';
+    appStage = ''; appDist = 0; appGear = false; sinceApp = sinceStick = sinceLever = 1e9; lever = NaN; synced = null; handed = autoOn = apNow = false; dead = '';
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
@@ -128,7 +129,8 @@ export function createFlightStats() {
     if (camera) cams[camera] = (cams[camera] || 0) + dt;
     clock += dt;
     const A = fv.autopilot;
-    if (A && A.on) { ap.sec += dt; ap.md = apMode(A); ap.dv = (fv.ias - A.speed) * KT; ap.dh = ((A.radar ? fv.agl : fv.altitude) - A.altitude) * FT; }
+    apNow = !!(A && A.on);
+    if (apNow) { ap.sec += dt; ap.md = apMode(A); ap.dv = (fv.ias - A.speed) * KT; ap.dh = ((A.radar ? fv.agl : fv.altitude) - A.altitude) * FT; }
     const air = !fv.onGround;
     if (groundStart < 0) groundStart = air ? 0 : 1;
     if (!everFlew && !air) { waited += dt; if (fv.throttle > power) power = fv.throttle; }
@@ -189,6 +191,7 @@ export function createFlightStats() {
       if (ph) out.ph = ph;
       if (g > 0) out.gx = g.toFixed(1);
       if (!ctx.heli) out.stw = sinceStall <= WINDOW ? 1 : 0;
+      if (apNow) out.ao = ap.md;
       if (sinceApp <= APP_WINDOW) {
         out.aa = sinceApp > 0 ? 'off' : appStage;
         if (!ctx.heli && appDist > 0) out.rd = kmBucket(appDist);   // (0: ended before its first frame)

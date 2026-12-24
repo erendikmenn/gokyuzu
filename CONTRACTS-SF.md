@@ -565,6 +565,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   it had ended, `rd` km to its runway when it was last flying (as `ad`; fixed wing). `land` has `aa` = 1 when it was flying at the touchdown (src/ui/tutorial.js), so `hn` without
   `aa` = it had ended. The report counts approaches (landings of a page
   within 60 s are one, a crash in the roll-out its outcome), only of builds that send `hn`, helicopters and the autopilot apart.
+  `crash`: `ao` when the autopilot (a helicopter's hold) was on, its mode as `md` of the `ap` event: `hdg` · `nav` · `app` · `hov`; nothing = off, or a build before the sixth package.
   `crash`: `ph` phase ~2 s
   before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
   `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
