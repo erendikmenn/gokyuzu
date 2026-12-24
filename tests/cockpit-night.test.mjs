@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import { batchParts, movingParts } from '../src/aircraft/cockpit-parts.js';
 import { cabinLight, nightCockpit, nightCode } from '../src/aircraft/cockpit-night.js';
 import { NIGHT as F4 } from '../src/aircraft/f4/night.js';
+import { NIGHT as NF5 } from '../src/aircraft/nf5/night.js';
 
-const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4 };
+const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5 };
 const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
 function cockpit() {
   const cabin = new THREE.Group(), map = new THREE.Texture(), std = (name, o) => new THREE.MeshStandardMaterial({ name, map, ...o });
