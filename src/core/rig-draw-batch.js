@@ -21,7 +21,7 @@ const _inv = new THREE.Matrix4(), _m = new THREE.Matrix4(), MIRROR = new THREE.M
 const plainHook = THREE.Object3D.prototype.onBeforeRender, plainAfter = THREE.Object3D.prototype.onAfterRender, plainPatch = THREE.Material.prototype.onBeforeCompile;
 
 export function rigBatchSupported(renderer, search = typeof location === 'undefined' ? '' : location.search) {
-  return new URLSearchParams(search).get('acbatch') !== '0' && !switchedOff('parts', detectDevice()) && !!renderer && !renderer.isWebGPURenderer
+  return new URLSearchParams(search).get('acbatch') !== '0' && !switchedOff('parts', detectDevice(), { search }) && !!renderer && !renderer.isWebGPURenderer
     && !!renderer.extensions && renderer.extensions.has('WEBGL_multi_draw') && proxiesSupported(renderer);
 }
 
@@ -156,7 +156,7 @@ export function batchRigParts(root, renderer, search) {
     const test = parts.map((o) => o.intersectsFrustum), geo = parts.map((o) => o.geometry), made = parts.map(versionOf), shown = parts.map(() => false);
     // The parts that will not leave the batch: not those without a picture that have a colour to glow with (a lamp that is lit draws itself).
     const lamp = mats.map((m) => !mat && m.emissive.getHex() !== 0);
-    // Nor one whose colour is another now (the UH-60's cabin seen from inside).
+    // Nor one whose colour is another now: it is drawn by itself.
     batch.settled = () => (linkAll || batch.off || !batch._matricesTexture ? [] : parts.filter((o, k) => !lamp[k] && o.material === mats[k] && (mat || sameLook(o.material, looks.get(o.material))) && o.geometry === geo[k] && versionOf(o) === made[k]));
     let seen = -1;
     // once per render: which parts are shown, and where they are (null: drawn by itself, it has another shape, material or place in the scene now, or

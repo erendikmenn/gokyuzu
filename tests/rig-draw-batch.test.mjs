@@ -8,6 +8,7 @@ const make = (has = true) => ({ extensions: { has: (n) => has && n === 'WEBGL_mu
 const gl = make();
 assert.equal(rigBatchSupported(gl, ''), true);
 assert.equal(rigBatchSupported(gl, '?acbatch=0'), false);
+assert.equal(rigBatchSupported(gl, '?off=parts'), false); assert.equal(rigBatchSupported(gl, '?off=lamps'), true);
 assert.equal(rigBatchSupported(make(false), ''), false, 'no multi-draw: a draw per part as before');
 assert.equal(rigBatchSupported({ ...gl, isWebGPURenderer: true }, ''), false);
 assert.equal(rigBatchSupported(null, ''), false);

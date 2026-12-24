@@ -71,17 +71,17 @@ async function approach(site, night, from, never = false) {
 // (43 km: the way there in flight. 20 km: a start, or a jump, with the field already in the picture)
 for (const icao of process.argv[2] ? process.argv.slice(2) : ['LTCE', 'LTFO', 'LTAC']) for (const [night, from] of [[false, 43000], [true, 43000], [false, 20000]]) await approach(icao, night, from);
 {   // the ground under it gets finer, and its buildings come in the middle of the pass that follows: what that has moved goes to the card all the same
-  const load = loader.loadGLTF, unsent = (d) => d.jobs.filter((j) => j.dirty).length; let go, was = null, moved = 0; const held = new Promise((r) => { go = r; });
+  const load = loader.loadGLTF, unsent = (d) => d.jobs.filter((j) => j.dirty).length; let go, was = null, moved = 0, sent = 0; const held = new Promise((r) => { go = r; });
   loader.loadGLTF = async (u) => { await held; return load(u); };
   Draper.prototype.step = function (n) {
     if (this === was) return false;   // (as far as it gets)
     lift = 5; const done = step.call(this, was ? n : 300);
-    if (!was && unsent(this)) { was = this; moved = unsent(this); go(); }
+    if (!was && unsent(this)) { was = this; moved = unsent(this); for (const j of this.jobs) if (j.dirty) { const done = j.done; j.done = () => { sent++; done?.call(j); }; } go(); }
     return done;
   };
   await approach(process.argv[2] || 'LTCE', false, 20000);
   Draper.prototype.step = step; loader.loadGLTF = load; lift = 0;
-  assert.ok(moved > 0, 'a pass was under way'); assert.equal(unsent(was), 0, 'ground was moved and never sent');
+  assert.ok(moved > 0, 'a pass was under way'); assert.deepEqual([unsent(was), sent], [0, moved], 'ground was moved and never sent');
   console.log('PASS what an unfinished pass over the ground has moved is sent');
 }
 globalThis.setTimeout = (f, ms, ...a) => (ms === 30000 ? (waits.push(f), 0) : timer(f, ms, ...a));

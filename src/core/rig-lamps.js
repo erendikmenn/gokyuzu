@@ -33,7 +33,7 @@ function shownUnder(root, o) { for (let p = o; p !== root; p = p.parent) if (!p 
 
 /** Draw the lamps under `root` together while `wanted()`; returns the draws (children of root). */
 export function batchLamps(root, renderer, wanted = () => true, search = typeof location === 'undefined' ? '' : location.search) {
-  if (new URLSearchParams(search).get('lamps') === '0' || switchedOff('lamps', detectDevice()) || !renderer || renderer.isWebGPURenderer || !wanted() || !patchSprite(THREE.ShaderLib.sprite.vertexShader, THREE.ShaderLib.sprite.fragmentShader)) return [];
+  if (new URLSearchParams(search).get('lamps') === '0' || switchedOff('lamps', detectDevice(), { search }) || !renderer || renderer.isWebGPURenderer || !wanted() || !patchSprite(THREE.ShaderLib.sprite.vertexShader, THREE.ShaderLib.sprite.fragmentShader)) return [];
   const groups = new Map();
   root.traverse((o) => {
     if (!o.isSprite || !isLamp(o)) return;

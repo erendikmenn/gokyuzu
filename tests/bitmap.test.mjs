@@ -34,7 +34,7 @@ const fresh = async (ua, search, worker) => {
 const HOW = { imageOrientation: 'flipY', premultiplyAlpha: 'none' };
 
 for (const [name, ua, search, worker, where] of [
-  ['Chrome', CHROME, '', FakeWorker, 'worker'], ['?decode=page', CHROME, '?decode=page', FakeWorker, 'page'], ['Firefox', FIREFOX, '', FakeWorker, 'page'],
+  ['Chrome', CHROME, '', FakeWorker, 'worker'], ['?decode=page', CHROME, '?decode=page', FakeWorker, 'page'], ['?off=decode', CHROME, '?off=decode', FakeWorker, 'page'], ['Firefox', FIREFOX, '', FakeWorker, 'page'],
   ['no workers', CHROME, '', undefined, 'page'], ['workers forbidden', CHROME, '', class { constructor() { throw new Error('policy'); } }, 'page'],
 ]) {
   const { decodePicture, decodeCapped } = await fresh(ua, search, worker);
@@ -63,7 +63,8 @@ for (const [name, ua, search, worker, where] of [
   await new Promise((r) => real(r, 5)); assert.equal(clock, first, 'one clock for all that wait'); mute = false;
   const third = decodePicture({}, HOW); assert.equal((await third).where, 'worker'); assert.ok(clock && clock !== first, 'an answer starts it again');
   clock.f(); await new Promise((r) => real(r, 5)); assert.ok(clock && !alive[0].over, 'the computer has slept: the time is over at once, the worker gets another moment');
-  clock.f(); clock.f(); assert.ok(!alive[0].over); clock.f(); assert.deepEqual((await Promise.all(owed)).map((p) => p.where), ['page', 'page']); assert.ok(alive[0].over);
+  clock.f(); clock.f(); await decodePicture({}, HOW); assert.ok(clock); clock.f(); clock.f(); clock.f(); assert.ok(!alive[0].over, 'an answer in between: the looks are counted from it');
+  clock.f(); assert.deepEqual((await Promise.all(owed)).map((p) => p.where), ['page', 'page']); assert.ok(alive[0].over);
   assert.equal((await decodePicture({}, HOW)).where, 'page'); globalThis.setTimeout = real; globalThis.clearTimeout = off;
 }
 console.log('bitmap: ok');
