@@ -566,8 +566,8 @@ function createControls(hudRoot, { input, hud, getState }) {
       else if (cur > MIL_POS + EPS && p < MIL_POS + EPS) p = hold(MIL_POS);
       else if (Math.abs(cur - MIL_POS) <= EPS) {
         if (latched && p !== MIL_POS) { sl.off = MIL_POS - raw; p = MIL_POS; }   // (rebased, the latch is not extended)
-        else if (p > MIL_POS) { if (p - MIL_POS < GATE) p = MIL_POS; else { sl.off -= GATE; p -= GATE; vib(22); } }
-        else if (p < MIL_POS) { if (MIL_POS - p < GATE) p = MIL_POS; else { sl.off += GATE; p += GATE; vib(22); } }
+        else if (p > MIL_POS) { if (p - MIL_POS < GATE) p = MIL_POS; else { sl.off -= GATE; p = Math.max(p - GATE, MIL_POS + 2 * EPS); vib(22); } }   // (clear of the detent: a finger that comes to the gate's end to the pixel would stand before it again)
+        else if (p < MIL_POS) { if (MIL_POS - p < GATE) p = MIL_POS; else { sl.off += GATE; p = Math.min(p + GATE, MIL_POS - 2 * EPS); vib(22); } }
       }
     } else if (flightRef.hasRev) {
       const rev = revCmd();
