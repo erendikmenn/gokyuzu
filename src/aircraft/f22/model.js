@@ -3,7 +3,8 @@
 // rotation 0 = neutral; the rig rotates them about local X from their rest quaternion.
 import * as THREE from 'three';
 import { stowedParts } from '../stowed.js';
-import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
+import { nightSkin } from '../night-skin.js';
 import { flameGeometry, flameMaterial } from '../airshow-rig.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
@@ -85,6 +86,13 @@ function flameOfF22() {
   geo.setDrawRange(geo.userData.glow, Infinity);
   return geo;
 }
+
+/** At night (../night-skin.js). The strips are the model's own: a photograph of an F-22A that takes off at night shows the same ones lit, on the forward
+ *  fuselage, on the aft fuselage and near the top of the fin (U.S. Air Force, 23 September 2014). Their brightness is chosen by eye. */
+export const NIGHT_SKIN = {
+  type: 'f22', skin: /^f22_skin/, leave: /^(f22_(canopy|lens|formation|cockpit|pilot|hud|ab_glow)|ck_|crew)/,
+  burner: { at: [.7, -.09, 7.7], power: 12, exit: [.7, -.09, 6.2, .4] }, glow: 1.2,
+};
 
 export function createRig(gltfScene) {
   const object = new THREE.Group();
@@ -244,6 +252,7 @@ export function createRig(gltfScene) {
     spot.target.position.copy(lamp).add(new THREE.Vector3(0, -0.13, -3));
     object.add(spot, spot.target);
   }
+  let dark = null;
   const formation = node('formation_lights');
   if (formation) {
     formation.traverse((o) => {
@@ -466,7 +475,8 @@ export function createRig(gltfScene) {
     const gearDown = leg > 0.95;
     setS('light_landing', !!L.landing && gearDown); setS('light_taxi', !!L.taxi && gearDown);
     spot.intensity = (L.landing && gearDown) ? 410 : (L.taxi && gearDown ? 120 : 0);
-    for (const o of formationMeshes) o.material.emissiveIntensity = nav ? 0.27 : 0;
+    for (const o of formationMeshes) o.material.emissiveIntensity = nav ? dark ? NIGHT_SKIN.glow : 0.27 : 0;
+    dark?.(nav, Math.max(...st.ab), dt, clamp(num((v.engines?.[0] || NO_ENGINE).n1), 0, 1));
   }
 
   // cockpit view: the detailed interior (when attached) replaces interior_lite; the pilot figure is never shown inside
@@ -542,5 +552,7 @@ export function createRig(gltfScene) {
     object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, canopyInside: [interiorGlass],
     get cockpitReady() { return cockpitReady; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
+    /** A night page: the air and the afterburners light the skin, the strips burn as they do at night. Once, after the livery. */
+    nightLamps() { if (webglHost()) dark = nightSkin(object, NIGHT_SKIN, [sprites.light_nav_L, sprites.light_nav_R, sprites.light_tail]); },
   };
 }
