@@ -1473,8 +1473,9 @@ function applyLowPower(on) {
 }
 /** The flight without the blur behind the panels where it costs too much (quality.js plainPanels; the look phones have). The menu keeps its own. */
 function plainPanels() {
-  if (params.has('blur') || quality.deviceClass === 'phone' || detectDevice().os === 'android') return;   // (phones: always, above; Android: src/ui/touch.js)
-  document.documentElement.classList.toggle('gk-noblur', noBlur(quality, lowPower));
+  if (!loading || params.has('blur') || quality.deviceClass === 'phone' || detectDevice().os === 'android') return;   // (no flight yet: the menu; phones: always, above; Android: src/ui/touch.js)
+  const root = document.documentElement.classList, on = noBlur(quality, lowPower);
+  root.toggle('gk-noblur', on); root.toggle('gk-plain', on && quality.deviceClass !== 'tablet');   // (gk-plain: a computer's darker panels, src/ui/hud.js)
 }
 // ... except when a warning comes or goes (PULL UP, STALL …): then every display is drawn on that frame, also the slower pages
 let lastWarnMask = 0;
