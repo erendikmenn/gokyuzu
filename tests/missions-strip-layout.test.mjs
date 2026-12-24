@@ -29,9 +29,10 @@ const LONGEST = {
   drop: () => ['', '2.500 / 2.500 L'], fill: () => ['2.500 / 2.500 L'], hoist: () => ['Vinç toplanıyor', 'Çekiliyor · 30 m'], deliver: () => ['Yerde kal', 'İçeride'], board: (o) => [o.comeText || 'Yerde kal'],
   pass: () => ['halkadan hatta gir', '▲ 1.250 ft'], figure: () => ['%100'], place: () => ['yerine 2.000 m'], rock: () => ['2/2'],
 };
-const rows = [], unknown = new Set();
+const rows = [], unknown = new Set(), names = [];
 for (const map of ['sf', 'ist', 'tr']) {
   const cat = await loadMissionCatalog(map, JSON.parse(readFileSync(new URL(`../data/${map}/runways.json`, import.meta.url), 'utf8')));
+  for (const def of cat.MISSIONS) if (def.short) names.push({ id: def.id, title: def.title, short: def.short });
   for (const def of cat.MISSIONS) for (const day of [null, '20261225', '20261226', '20261227']) {
     const m = cat.buildMission(def.id, day), steps = [...m.objectives];
     if (m.air?.scene) for (let k = 0; k < 24; k++) steps.push(...m.air.scene(((n) => () => (n = (n * 16807) % 2147483647) / 2147483647)(k + 7), k).steps);   // (a watch: each of its scenes)
@@ -81,6 +82,7 @@ async function open(width, height, phone) {
       for (const q of ['.gkh-fma', '.gkh-map', ...[...document.querySelectorAll('.gkh-tape')].map((_, i) => `T${i}`)]) { const e = q[0] === 'T' ? document.querySelectorAll('.gkh-tape')[+q[1]].getBoundingClientRect() : box(q); if (e?.width && over(b, e, 2)) wrong.push(`over ${q}`); }
       return { wrong, tops, lines, h: Math.round(b.height), route: !!box('.gkh-fma') };
     };
+    window.__name = (m) => { ui.setMission(m); ui.update({ s, t: 0, limit: 720, objective: null, phase: 'run' }); const T = document.querySelector('.gkq-title'); return { text: T.textContent, cut: T.scrollWidth > T.clientWidth }; };
     // the display with all the instruments instead of the plain one
     window.__full = async (r) => {
       hud.setMode('full'); ui.setMission({ title: r.title }); const o = { label: r.label, progress: r.status, status: 'active', target: { x: 9000, y: 2600, z: -20000 }, def: { type: 'gates' } };
@@ -103,6 +105,7 @@ for (const [name, w, h, phone] of [['computer', 1280, 720], ['small computer', 1
   check(`${name} ${w}×${h}: ${rows.length} pairs fit`, !wrong.length, wrong.length ? `${wrong.length}: ${wrong.slice(0, 6).join(' | ')}` : `at most ${most} px high`);
   if (phone) check(`${name}: the route's row does not lie under the strip`, !route);
   else check(`${name}: the route's row stays`, route);
+  if (!phone) { const cut = []; for (const m of names) { const x = await page.evaluate((m) => window.__name(m), m); if (x.cut || x.text !== m.short) cut.push(`${m.id}: ${x.text}`); } check(`${name}: the ${names.length} short names are written out`, names.length > 2 && !cut.length, cut.join(' | ')); }
   // a status that grows and shrinks does not make the row jump
   for (const [label, ...st] of [['Öne geç, Çorlu\'ya götür', '1000 m arkanda', '90 m arkanda', '1,2 km önünde', '9 m önünde', '1000 m arkanda'], ['Zirvenin çevresinde tur (sola)', '0° / 270°', '10° / 270°', '100° / 270°'],
     ['Soluna geç: 300 m açık dur', '2,9 km', 'Öne geç: 700 m', 'Burada kal: 1/15'], ['Galata Kulesi\'nin yanında 75–120 m\'de 5 sn asılı kal', '0 / 5 sn', '0,5 / 5 sn', '0 / 5 sn']]) {

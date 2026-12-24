@@ -47,8 +47,8 @@ const across = (name, side, kt, gust) => ({
 
 export const MISSIONS = [
   {
-    id: 'tr-1915-kopru', title: '1915 Köprüsü\'nün altından geç', aircraft: 'f16', minutes: 2, level: 1, teaches: 'Alçak irtifada düz uçuş',
-    brief: 'Köprü {dist} km önünde. Ayakların arası 2.023 m: Cumhuriyet\'in 100. yılının simgesi. Ortadan, denizden 110–140 ft yukarıdan geç.',
+    id: 'tr-1915-kopru', title: '1915 Köprüsü\'nün altından geç', short: '1915 Köprüsü', aircraft: 'f16', minutes: 2, level: 1, teaches: 'Alçak irtifada düz uçuş',
+    brief: 'Köprü {dist} km önünde. Kulelerin arası 2.023 m: Cumhuriyet\'in 100. yılının simgesi. Ortadan, denizden 110–140 ft yukarıdan geç.',
     goal: 'Tabliyenin altından geç, sonra 1.500 ft\'e tırman.',
     params: { south: true, dist: 6000, alt: 130, kt: 300 },
     build: (p) => {
@@ -88,8 +88,8 @@ export const MISSIONS = [
     dailyNote: (p) => (p.rw === '12' ? 'Pist 12: burnun dağa dönük' : 'Pist 30: kalkıştan sonra sola, dağa dön'),
   },
   {
-    id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 6, level: 1, teaches: 'Alçak geçiş ve dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri {km} km ötede, Nemrut\'un zirvesinde. Doğu terasına güneşi arkana alıp yaklaş: halkada heykeller solunda. Sonra {yon} yarım tur at: 6,5 km uzakta, 9.500 ft\'te, 250 kt ile.',
+    id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', short: 'Nemrut', aircraft: 'f16', minutes: 6, level: 1, teaches: 'Alçak geçiş ve dağ çevresinde sabit yarıçaplı tur',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri kuzeydoğuda, Nemrut\'un zirvesinde. Doğu terasına güneşi arkana alıp yaklaş: halkada heykeller solunda. Sonra {yon} yarım tur at: 6,5 km uzakta, 9.500 ft\'te, 250 kt ile.',
     goal: 'Heykellerin önünden geç, zirvenin çevresinde yarım tur at.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
@@ -116,7 +116,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-kapadokya', title: 'Kapadokya', aircraft: 'nf5', minutes: 6, level: 2, teaches: 'Halkalardan yaklaşmaya geçiş ve iniş',
-    brief: 'Peribacalarının ve balonların üstünde sabah uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak boyunca batıya dön ve Kapadokya Havalimanı\'na in.',
+    brief: 'Peribacalarının ve balonların üstünde sabah uçuşu: Uçhisar Kalesi, Göreme, Çavuşin ve Avanos\'un üstündeki halkalardan geç, sonra Kızılırmak üstündeki son halkadan batıya dön ve Kapadokya Havalimanı\'na in.',
     goal: 'Beş halkadan geç, 29 pistine in.',
     params: { az: 100, el: 14 },
     build: (p) => {
@@ -145,18 +145,18 @@ export const MISSIONS = [
     params: { up: false, kt: 340 },
     build: (p) => ({
       start: p.up ? { x: 547400, z: 395500, hdg: 327, alt: 720, kt: p.kt } : { x: 535228, z: 375876, hdg: 178, alt: 1130, kt: p.kt },
-      text: { yon: p.up ? 'Çukurova\'dan Pozantı\'ya: Çakıt Vadisi Toroslar\'ı boydan boya yarıyor.' : 'Pozantı\'dan Çukurova\'ya: Çakıt Vadisi Toroslar\'ı boydan boya yarıyor.' },
+      text: { yon: p.up ? 'Çukurova\'dan Pozantı\'ya: Çakıt Vadisi Toroslar\'ı bir yandan öbür yana yarıyor.' : 'Pozantı\'dan Çukurova\'ya: Çakıt Vadisi Toroslar\'ı bir yandan öbür yana yarıyor.' },
       objectives: [{ type: 'gates', shape: 'frame', tol: 300, gates: torosGates(p.up), label: 'Sekiz kapıdan geç' }],   // (beside a gate counts, without its points: nobody turns round in this valley)
       systems: ['sound'], sounds: [],
       limit: 300, manual: true,
-      score: { base: 1000, gate: 100, gateAcc: 200 },   // (no points for haste: how well the bends are flown)
-      stars: [1000, 3100, 3200],
+      score: { base: 1000, gate: 0, gateAcc: 300 },   // (no points for haste: how well the bends are flown)
+      stars: [1000, 3000, 3250],
     }),
     daily: (r) => ({ up: r() < 0.5, kt: 320 + Math.round(r() * 6) * 10 }),
     dailyNote: (p) => (p.up ? 'Çukurova\'dan kuzeye, yukarı' : 'Pozantı\'dan güneye, aşağı'),
   },
   {
-    id: 'tr-rize-ruzgar', title: 'Rize-Artvin\'e yan rüzgârda iniş', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Yengeç yaklaşma ve yan rüzgârda iniş',
+    id: 'tr-rize-ruzgar', title: 'Rize-Artvin\'e yan rüzgârda iniş', short: 'Rize\'de yan rüzgâr', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Yengeç yaklaşma ve yan rüzgârda iniş',
     brief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş. Pistin üstünde burnu piste çevir, rüzgâra bakan kanadı hafifçe eğ ve in.',
     touchBrief: 'Rize-Artvin Havalimanı denizin doldurulmasıyla yapıldı. Yan rüzgâr {taraf} esiyor. Burnu rüzgâra dönük tutup merkez hattında yaklaş ve yumuşak in. Teker değince uçak burnunu piste kendisi çevirir: sen çizgide kal.',
     goal: '{rw} pistine merkez hattında in.',
