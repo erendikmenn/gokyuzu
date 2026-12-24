@@ -213,6 +213,8 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   await w.c.call(); assert.deepEqual([w.n, w.calls], [2, 1], 'the call tries again');
   w = make(async () => { throw new Error('down'); }); await w.c.call(); assert.deepEqual(w.log, ['İkmal hazırlanıyor…', 'İkmal yüklenemedi', 'down:true']);
   w = make(async () => w.refuel, { able: false }); await w.c.call(); assert.deepEqual([w.calls, w.log], [1, []], 'nothing is promised to an aircraft that cannot take fuel');
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), again = main.slice(main.indexOf('function resetFlight()'), main.indexOf('\n}\n', main.indexOf('function resetFlight()')));
+  assert.match(again, /state\.refuelSoon\?\.forget\(\)/, 'a new flight forgets the call of the last one (main.js resetFlight)');
   assert.ok(listens({ readyAt: 1 }, false) && !listens({ readyAt: 1 }, true) && !listens({ readyAt: 1, paused: true }, false) && !listens({}, false));
 }
 { // ---- called before it was loaded, and paused since: the call is answered when he is back, and only once
