@@ -7,6 +7,7 @@
 //     --device phone|phone-land|tablet  --net slow4g  --night  --query '&view=cockpit'  --limit 900 (s of the game's clock; else 900, or a minute more than the mission's own; idle: that, or 420)  --no-cost  --headed
 //     --view cockpit                               into the cockpit after "Başla", with the player's key or button
 //     --do retry:10 | pause | menu | lose           what else happens on the way (scenes below)
+// How long a text is on the screen, and what it covers meanwhile, only --rate 1 tells: messages go away by the real clock.
 // Per run <dir>/<id>-<skill>.json and pictures (brief, start, middle, each objective, end, card); <dir>/tablo.md over all of them.
 // The clock: with --rate the game's time advances 1/30 s (rate 2 at 60 pictures a second) per drawn frame, so the flight does not depend on how busy the
 // computer is; frame times are then the CPU time of each frame, and cost() compares drawing with and without the mission's own things.
@@ -156,7 +157,7 @@ export const line = (R) => `${R.error ? 'ERROR' : R.gaveUp ? 'STUCK' : R.tribute
   + (R.frames ? ` · CPU ${R.frames.cpu.med}/${R.frames.cpu.p99}/${R.frames.cpu.max} ms, mission ${R.mission.cpu} (max ${R.mission.max}) · >50 ms: ${R.frames.over50} · compiles ${R.frames.links}` : '')
   + (R.cost?.length ? ` · draw +${Math.max(...R.cost.filter(Boolean).map((c) => c.with - c.without)).toFixed(2)} ms` : '') + (faults(R) ? ` · ${faults(R)}` : '') + (R.http?.length ? ` · ${R.http.length} failed downloads` : '') + (R.turn ? ` · ${R.turn}` : R.turned ? ' · turned upright and back' : '') + (R.notes?.length ? ` · ${R.notes.join('; ')}` : '')
   + (Object.keys(R.strip || {}).length ? ` · strip: ${Object.entries(R.strip).map(([t, v]) => `"${t}" ${v.lines} lines${v.over || v.out ? ', runs over' : ''}`).join(', ')}` : '')
-  + (Object.keys(R.clash || {}).length ? ` · written over each other: ${Object.entries(R.clash).map(([k, v]) => `${k} (${v.n}×, ${v.px} px, ${Math.round(v.from)}–${Math.round(v.to)} s)`).slice(0, 4).join('; ')}` : '');
+  + (Object.keys(R.clash || {}).length ? ` · written over each other${R.rate !== 1 ? ' (hurried clock, see --rate 1)' : ''}: ${Object.entries(R.clash).map(([k, v]) => `${k} (${v.n}×, ${v.px} px, ${Math.round(v.from)}–${Math.round(v.to)} s${v.real != null ? `, really ${v.real} s` : ''})`).slice(0, 4).join('; ')}` : '');
 
 // (a function of its own, not awaited here: scenes.mjs imports this file, and would wait for it for ever)
 async function main() {
