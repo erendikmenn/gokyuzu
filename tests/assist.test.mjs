@@ -1103,11 +1103,11 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Airliner without engines, over the sea and no runway in reach: ditches, the gear up', sea.every((r) => r.f.ditched && !r.f.crashed && r.gearUp), sea.map((r) => r.say).join('; '));
   // the ditching missions with the button pressed (their daily headings and heights; a runway is in reach of some of them, just): down on
   // the runway or on the water, never short of the runway with the gear out, never low over the water in a turn that does not end
-  const ditch = (map, name, id, press, hdg, ft) => {
+  const ditch = (map, name, id, press, hdg, ft, shore = Infinity) => {   // shore: land from so many metres east of the start
     const M = (map === 'sf' ? SF_MISSIONS : IST_MISSIONS).find((m) => m.id === name), s = M.build({ ...M.params, hdg, altFt: ft }).start;
     const ends = runwayEnds(RUNWAYS[map]), off = (x, z) => ends.every((e) => { const px = x - e.px, pz = z - e.pz, al = Math.max(0, Math.min(e.length, px * e.dx + pz * e.dz)); return Math.hypot(px - al * e.dx, pz - al * e.dz) > 300; });
-    const world = makeWorld(map, 0, off), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
-    let on = false, rw = 'none';
+    const world = makeWorld(map, 0, (x, z) => x < s.x + shore && off(x, z)), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    let on = false, rw = 'none', turned = 0;
     f.reset({ x: s.x, z: s.z, heading: s.hdg * DEG, altitude: s.alt, speed: s.kt * KT }, world, { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
     f.on('touchdown', (i) => { on ||= i.onRunway; });
     for (let i = 0; i < 300 * 30; i++) {
@@ -1115,15 +1115,19 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
       if (i === 91) f.failures.inject('engineAll', { restartable: false });
       if (i === press * 30 + 1) { f.assist.requestApproach(world); if (f.assist.app) rw = f.assist.app.name; }
       f.step(1 / 30, st, world);
+      if (!f.assist.app && i > press * 30 + 1) turned = Math.max(turned, Math.abs(((f.heading - s.hdg + 540) % 360) - 180));
       if (f.crashed || f.ditched || (on && f.groundSpeed < 0.5)) break;
     }
-    return { ok: !f.crashed && (f.ditched || on), on, say: `${id} ${press} s ${hdg}° ${ft} ft → ${rw} ${f.crashed ? f.crashReason : f.ditched ? 'ditched' : on ? 'landed' : 'still flying'}` };
+    return { ok: !f.crashed && (f.ditched || on), on, turned, up: !f.gearHandleDown, say: `${id} ${press} s ${hdg}° ${ft} ft → ${rw} ${f.crashed ? f.crashReason : f.ditched ? 'ditched' : on ? 'landed' : 'still flying'}` };
   };
   const bay = liners((id) => [
     ...[[5, 80, 2000], [5, 90, 2000], [5, 100, 2000], [12, 70, 2500], [12, 90, 2000], [12, 110, 2000], [25, 90, 2500], [25, 110, 2000]].map((c) => ditch('sf', 'ditch', id, ...c)),
     ...[[5, 220, 2200], [5, 230, 2200], [25, 220, 2200]].map((c) => ditch('ist', 'ist-marmara', id, ...c)),
   ]);
   check('Airliner without engines, the ditching missions with "İnişe geç": on the runway or on the water, alive', bay.every((r) => r.ok) && bay.some((r) => r.on), say(bay));
+  // pressed late: the runway just out of reach, and the shore straight ahead: turned to the free water at once, the gear up
+  const shore = liners((id) => [[30, 76, 3000, 11000], [30, 70, 2500, 9000], [25, 110, 2000, 7500], [40, 94, 3000, 11000], [50, 76, 3000, 11000]].map((c) => ditch('sf', 'ditch', id, ...c)));
+  check('… pressed late, land straight ahead: turned to where the water is free, the gear up', shore.every((r) => r.ok && (r.on || r.up)) && shore.filter((r) => r.turned > 25).length > 5, shore.map((r) => `${r.say} ${r.turned.toFixed(0)}°`).join('; '));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------

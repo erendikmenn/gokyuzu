@@ -61,9 +61,9 @@ pub const FIGHTER: FwTune = FwTune {
     stop_len: 2400.0,
 };
 
-/// `GLIDE[spec.id]`: [glide, glideG, gearK, glideDeg] of the two aircraft that differ from their category.
+/// `GLIDE[spec.id]`: [glide, glideG, gearK, glideDeg] of the aircraft that differ from their category.
 fn glide_own(id: Option<&str>) -> Option<[f64; 4]> {
-    match id { Some("nf5") => Some([1.4, 1.4, 1.7, 7.0]), Some("f4") => Some([1.65, 1.55, 2.3, 6.6]), _ => None }
+    match id { Some("nf5") => Some([1.4, 1.4, 1.7, 7.0]), Some("f4") => Some([1.65, 1.55, 2.3, 6.6]), Some("b737") => Some([1.3, 1.17, 1.33, 3.65]), _ => None }
 }
 
 /// An arc's angle, 0 … 2π (all but a full circle is none at all: the end of a turn).
@@ -258,6 +258,8 @@ pub struct FwAssist {
     pub gear_cue_t: f64, pub landed_app: bool, pub manual_app: bool,
     /// engines out
     pub dead: bool, pub v_prev: f64, pub v_dot: f64, pub g_fast: f64, pub g_slow: f64, pub v_glide: f64, pub dead_t: f64, pub h_speed: f64,
+    /// the heading to the free water (NaN: none), and how long the player has steered since
+    pub sea_psi: f64, pub sea_t: f64,
     pub fit_d: f64, pub fit_s: f64, pub g_clean: f64, pub g_gear: f64, pub g_way: f64, pub gear_seen: bool, pub turn1: f64, pub arcs: f64,
     /// undefined until the first flight frame (NaN: every comparison false, like undefined)
     pub rel_delay_p: f64, pub rel_delay_r: f64, pub level_rate: f64,
@@ -287,7 +289,7 @@ impl FwAssist {
             rel_r: 9.0, bank_max: 0.0, th_max: 0.0, n_alpha: 9.0, retard: false, power: None, air_t: 0.0, gnd_t: 0.0, climbout: false,
             theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false,
             last_lever: 0.0, law_t: -1.0, idle_set: false, touch_t: 0.0, gear_cue_t: 0.0, landed_app: false, manual_app: false,
-            dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, fit_d: 0.0, fit_s: 0.0,
+            dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, sea_psi: f64::NAN, sea_t: 0.0, fit_d: 0.0, fit_s: 0.0,
             g_clean: 0.0, g_gear: 0.0, g_way: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
             rel_delay_p: f64::NAN, rel_delay_r: f64::NAN, level_rate: f64::NAN, last_roll: 0.0, spec,
         };
@@ -318,7 +320,7 @@ impl FwAssist {
         self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
-        self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0;
+        self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0; self.sea_psi = f64::NAN; self.sea_t = 0.0;
         let own = self.spec.own;
         self.g_clean = own.map_or(self.c.glide_deg, |o| o[3]) * DEG; self.g_gear = self.g_clean * own.map_or(self.c.gear_k, |o| o[2]); self.g_way = 1.05 * self.g_clean; self.gear_seen = false; self.turn1 = 0.0; self.arcs = 0.0;
         self.app = None;
@@ -329,11 +331,12 @@ impl FwAssist {
     // -------------------------------------------------------------------------------------------- approach mode
     pub fn request_approach(&mut self, m: &mut FixedWing, w: W, want: &[f64]) -> bool {
         if !self.on || m.crashed || m.wow || m.on_ground { Self::emit(m, AssistEv::NoRunway, &[0.0]); return false; }
+        self.sea_psi = f64::NAN; self.sea_t = 0.0;
         let rw = if has_runways(w) {
             if Self::no_thrust(m) { self.pick_glide(m, w) }
             else { pick_runway(w, m.pos.x, m.pos.z, m.ad.psi, self.c.gate, self.c.min_runway, want, m.wx.as_ref().map(|q| (q.wx, q.wz))) }
         } else { None };
-        let Some(rw) = rw else { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; };
+        let Some(rw) = rw else { Self::emit(m, AssistEv::NoRunway, &[if self.sea_psi.is_nan() { 1.0 } else { 2.0 }]); return false; };
         self.manual_app = false;
         self.start_approach(m, rw, Via::Button);
         if let Some(a) = self.app.as_mut() { a.own = !Self::no_thrust(m) && want.iter().any(|&i| i == rw.id as f64); }
@@ -585,7 +588,7 @@ impl FwAssist {
         self.power = None; self.retard = false;
         let dead = Self::no_thrust(m);
         self.dead = dead;
-        if dead { self.glide_band(m, dt); self.climbout = false; } else { self.v_prev = -1.0; }
+        if dead { self.glide_band(m, dt); self.climbout = false; } else { self.v_prev = -1.0; self.sea_psi = f64::NAN; }
         // automatic approach mode: gear lowered near a runway
         if !m.sys.gear_handle_down { self.manual_app = false; }
         if self.app.is_none() && !self.manual_app && m.sys.gear_handle_down && agl > 60.0 && has_runways(w) {
@@ -610,7 +613,14 @@ impl FwAssist {
             g_t = m::min2(c.climb * DEG, m::asin(clamp((0.08 * (h_t - m.pos.y)) / v, -0.07, 0.3)));
             self.g_slew = 1.5 * DEG;
             if agl > c.safe_agl - 30.0 { self.climbout = false; }
-        } else if dead { g_t = self.g_slow; self.g_slew = 2.5 * DEG; }   // (level flight would only spend the speed)
+        } else if dead {   // (level flight would only spend the speed)
+            g_t = self.g_slow; self.g_slew = 2.5 * DEG;
+            if !self.sea_psi.is_nan() {   // to the free water, until the player steers for two seconds
+                if self.last_roll != 0.0 { self.sea_t += dt; }
+                if self.last_roll != 0.0 && self.sea_t > 2.0 { self.sea_psi = f64::NAN; }
+                else { phi_t = clamp(wrap_pi(self.sea_psi - m::atan2(m.velocity.x, -m.velocity.z)) * 2.0, -c.bank * DEG, c.bank * DEG); }
+            }
+        }
         self.g_t = g_t; self.phi_t = phi_t;
         // ---- limits near the ground
         bank_max = m::min2(bank_max, lerp(6.0, c.bank, smoothstep(4.0, 70.0, agl)) * DEG);
@@ -925,14 +935,27 @@ impl FwAssist {
         else if a.sb && m.sys.speedbrake_cmd && (m.ias < self.v_glide - 10.0 * KT || a.spare < 10.0 || m.agl < 100.0) { a.sb = false; m.command(Action::Speedbrake); }
     }
 
-    /// Engines out: a glide straight on ends on the water, with nothing in its way before (assist.js _seaAhead).
-    fn sea_ahead(&self, m: &FixedWing, w: W) -> bool {
-        let p = m.pos; let (sx, sz) = (m::sin(m.ad.psi), -m::cos(m.ad.psi)); let s = (p.y + self.h_speed) / m::tan(self.g_clean);
-        if !is_water(w, p.x, p.z) { return false; }
-        let mut d = m::max2(s - 2000.0, 0.0);
-        while d <= s + 1500.0 {
-            let (x, z) = (p.x + sx * d, p.z + sz * d);
-            if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > m::max2((s + 300.0 - d) * 0.06, 4.0) { return false; }
+    /// Engines out over the sea: the heading nearest to the present one on which the glide ends on free water, NaN: none (assist.js _seaWay).
+    fn sea_way(&self, m: &FixedWing, w: W, r: f64) -> f64 {
+        let p = m.pos; let psi = m.ad.psi; let hh = p.y + self.h_speed; let (sx, cx) = (m::sin(psi), m::cos(psi));
+        for k in 0..=10 {
+            let d = k as f64 * 15.0 * DEG; let h = hh - r * d * m::tan(1.25 * self.g_clean); let f = r * m::sin(d); let q = r * (1.0 - m::cos(d));
+            if k > 0 && h < 150.0 { break; }
+            if self.sea_ahead(w, p.x + sx * f + cx * q, p.z - cx * f + sx * q, psi + d, h) { return psi + d; }
+            if k > 0 && self.sea_ahead(w, p.x + sx * f - cx * q, p.z - cx * f - sx * q, psi - d, h) { return psi - d; }
+        }
+        f64::NAN
+    }
+
+    /// Engines out: a glide of h metres straight on from (x0, z0) on psi ends on the water, with nothing in its way before (assist.js _seaAhead).
+    fn sea_ahead(&self, w: W, x0: f64, z0: f64, psi: f64, h: f64) -> bool {
+        let (sx, sz) = (m::sin(psi), -m::cos(psi)); let s = h / m::tan(self.g_clean);
+        if !is_water(w, x0, z0) { return false; }
+        let mut d = m::max2(s - 4000.0, 0.0);
+        while d <= s + 2000.0 {
+            let (x, z) = (x0 + sx * d, z0 + sz * d); let y = m::max2((s + 300.0 - d) * 0.06, 4.0);
+            if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > y { return false; }
+            if let Some(ww) = w.as_mut() { if ww.caps().hit_test && ww.hit_test(x, y, z, 80.0).is_some() { return false; } }   // (80 m: the wings, pylons between the points, and a way that is not quite the planned one)
             d += 25.0;
         }
         true
@@ -959,12 +982,15 @@ impl FwAssist {
                 - 10.0 * m::max2(0.0, c.stop_len - (e.length - or(e.displaced, 0.0)));
             if score > best_score { best_score = score; best = Some(*e); }
         }
-        // an airliner over the sea and no runway in reach: straight on and down onto the water (assist.js _pickGlide)
+        // an airliner over the sea and no runway in reach: down onto the water, straight on or turned to where it is free (assist.js _pickGlide)
         if let Some(e) = best {
-            if !self.fighter && self.sea_ahead(m, w) {
+            if !self.fighter && is_water(w, m.pos.x, m.pos.z) {
                 approach_geometry(&e, m.pos.x, m.pos.z, &mut g);
                 let k = m::min2(1.0, self.v_glide / m.ias);
-                if self.glide_fit(-g.along, g.lateral, wrap_pi(m.ad.psi - e.course), r * k * k, m.pos.y - m.gear_height - e.elevation + self.h_speed, 20.0) < -40.0 { return None; }
+                if self.glide_fit(-g.along, g.lateral, wrap_pi(m.ad.psi - e.course), r * k * k, m.pos.y - m.gear_height - e.elevation + self.h_speed, 20.0) < -20.0 {
+                    self.sea_psi = self.sea_way(m, w, r * k * k);
+                    if !self.sea_psi.is_nan() { return None; }
+                }
             }
         }
         best

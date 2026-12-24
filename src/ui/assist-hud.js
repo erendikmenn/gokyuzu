@@ -315,7 +315,7 @@ const MESSAGES = {
   gear: (e) => (e.down ? 'Destek: iniş takımı indirildi' : 'Destek: iniş takımı toplandı'),
   // (flap and speedbrake steps: the HUD's own readouts show them; a toast for each would crowd the approach)
   atOff: () => 'Otomatik gaz kapandı: gaz sende',
-  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : 'Yakında inilebilecek bir pist yok'),
+  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Pistlere yetişmiyor: denize iniliyor, takımları açma' : 'Yakında inilebilecek bir pist yok'),
   goAround: () => 'Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak',
   hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
   forward: () => 'İleri uçuş: askıda tutma kapandı',

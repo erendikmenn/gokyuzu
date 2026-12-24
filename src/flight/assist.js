@@ -164,8 +164,8 @@ export function pickRunway(runways, x, z, psi, { gate = 7000, minLength = 1600, 
 // it slows down for the gear; glideDeg, gearK: the angle down clean until it has been measured in the flight, and times what with the
 // gear; gearH: the gear goes down here at the latest; aimG: metres before the threshold the glide is aimed at (the round-out carries on
 // from there); pullA: m/s² of the round-out; stopLen: a shorter runway is taken only if it is much better otherwise.
-// The two aircraft that differ from their category: [glide, glideG, gearK, glideDeg]
-const GLIDE = { nf5: [1.4, 1.4, 1.7, 7.0], f4: [1.65, 1.55, 2.3, 6.6] };
+// The aircraft that differ from their category: [glide, glideG, gearK, glideDeg]
+const GLIDE = { nf5: [1.4, 1.4, 1.7, 7.0], f4: [1.65, 1.55, 2.3, 6.6], b737: [1.3, 1.17, 1.33, 3.65] };
 
 /** An arc's angle, 0 … 2π (all but a full circle is none at all: the end of a turn). */
 function arc(v) {
@@ -215,7 +215,7 @@ class FixedWingAssist {
     this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
-    this.fitD = 0; this.fitS = 0;
+    this.fitD = 0; this.fitS = 0; this.seaPsi = NaN; this.seaT = 0;
     const own = GLIDE[this.m.spec.id];   // (from the start: with a runway straight ahead the gear is planned before anything has been measured)
     this.gClean = (own ? own[3] : this.C.glideDeg) * DEG; this.gGear = this.gClean * (own ? own[2] : this.C.gearK); this.gWay = 1.05 * this.gClean; this.gearSeen = false; this.turn1 = 0; this.arcs = 0;
     this.app = null;
@@ -236,9 +236,10 @@ class FixedWingAssist {
     const m = this.m;
     if (!this.on || m.crashed || m.wow || m.onGround) { this._emit('noRunway', { why: 'ground' }); return false; }
     const runways = world && world.runways;
+    this.seaPsi = NaN; this.seaT = 0;
     const rw = !runways ? null : this._noThrust() ? this._pickGlide(runways, world)
       : pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world, want, wind: m._wx });
-    if (!rw) { this._emit('noRunway', { why: 'none' }); return false; }
+    if (!rw) { this._emit('noRunway', { why: Number.isNaN(this.seaPsi) ? 'none' : 'sea' }); return false; }
     this.manualApp = false;
     this._startApproach(rw, 'button');
     this.app.own = !!want && !this._noThrust() && want.includes(rw.name);
@@ -502,7 +503,7 @@ class FixedWingAssist {
     let bankMax = C.bank * DEG;
     this.power = null; this.retard = false;
     const dead = this.dead = this._noThrust();
-    if (dead) { this._glideBand(dt); this.climbout = false; } else this.vPrev = -1;
+    if (dead) { this._glideBand(dt); this.climbout = false; } else { this.vPrev = -1; this.seaPsi = NaN; }
     // automatic approach mode: gear lowered near a runway
     if (!sys.gearHandleDown) this.manualApp = false;
     if (!this.app && !this.manualApp && sys.gearHandleDown && agl > 60 && world && world.runways && (this.rwT -= dt) <= 0) {
@@ -521,7 +522,13 @@ class FixedWingAssist {
       gT = Math.min(C.climb * DEG, Math.asin(clamp((0.08 * (hT - m._pos.y)) / V, -0.07, 0.3)));
       this.gSlew = 1.5 * DEG;
       if (agl > C.safeAgl - 30) this.climbout = false;
-    } else if (dead) { gT = this.gSlow; this.gSlew = 2.5 * DEG; }   // (level flight would only spend the speed)
+    } else if (dead) {   // (level flight would only spend the speed)
+      gT = this.gSlow; this.gSlew = 2.5 * DEG;
+      if (!Number.isNaN(this.seaPsi)) {   // to the free water, until the player steers for two seconds
+        if (this.lastRoll && (this.seaT += dt) > 2) this.seaPsi = NaN;
+        else phiT = clamp(wrapPi(this.seaPsi - Math.atan2(m.velocity.x, -m.velocity.z)) * 2, -C.bank * DEG, C.bank * DEG);
+      }
+    }
     this.gT = gT; this.phiT = phiT;
     // ---- limits near the ground
     bankMax = Math.min(bankMax, lerp(6, C.bank, smoothstep(4, 70, agl)) * DEG);
@@ -874,13 +881,25 @@ class FixedWingAssist {
     else if (a.sb && sys.speedbrakeCmd && (m.ias < this.vGlide - 10 * KT || a.spare < 10 || m.agl < 100)) { a.sb = false; m.command('speedbrake'); }
   }
 
-  /** Engines out: a glide straight on ends on the water, with nothing in its way before (it floats 500 – 1,700 m farther than its angle says). */
-  _seaAhead(world) {
-    const p = this.m._pos, sx = Math.sin(this.m.ad.psi), sz = -Math.cos(this.m.ad.psi), s = (p.y + this.hSpeed) / Math.tan(this.gClean);
-    if (!(world.isWater && world.isWater(p.x, p.z))) return false;
-    for (let d = Math.max(s - 2000, 0); d <= s + 1500; d += 25) {
-      const x = p.x + sx * d, z = p.z + sz * d;
-      if ((d > s + 600 && !world.isWater(x, z)) || topAt(world, x, z) > Math.max((s + 300 - d) * 0.06, 4)) return false;
+  /** Engines out over the sea: the heading (rad) nearest to the present one on which the glide ends on free water, after a turn of radius r; NaN: none. */
+  _seaWay(world, r) {
+    const p = this.m._pos, psi = this.m.ad.psi, H = p.y + this.hSpeed, sx = Math.sin(psi), cx = Math.cos(psi);
+    for (let k = 0; k <= 10; k++) {
+      const d = k * 15 * DEG, h = H - r * d * Math.tan(1.25 * this.gClean), f = r * Math.sin(d), q = r * (1 - Math.cos(d));
+      if (k && h < 150) break;
+      if (this._seaAhead(world, p.x + sx * f + cx * q, p.z - cx * f + sx * q, psi + d, h)) return psi + d;
+      if (k && this._seaAhead(world, p.x + sx * f - cx * q, p.z - cx * f - sx * q, psi - d, h)) return psi - d;
+    }
+    return NaN;
+  }
+
+  /** Engines out: a glide of h metres straight on from (x0, z0) on psi ends on the water, with nothing in its way before (it floats 500 – 1,700 m farther than its angle says). */
+  _seaAhead(world, x0, z0, psi, h) {
+    const sx = Math.sin(psi), sz = -Math.cos(psi), s = h / Math.tan(this.gClean);
+    if (!world.isWater(x0, z0)) return false;
+    for (let d = Math.max(s - 4000, 0); d <= s + 2000; d += 25) {
+      const x = x0 + sx * d, z = z0 + sz * d, y = Math.max((s + 300 - d) * 0.06, 4);
+      if ((d > s + 600 && !world.isWater(x, z)) || topAt(world, x, z) > y || (world.hitTest && world.hitTest(x, y, z, 80))) return false;   // (80 m: the wings, pylons between the points, and a way that is not quite the planned one)
     }
     return true;
   }
@@ -902,12 +921,15 @@ class FixedWingAssist {
       const score = -way - (left < 0 ? -20 * left : 10 * Math.max(0, left - (aligned ? 0.05 * way : 100))) - 10 * Math.max(0, C.stopLen - (e.length - (e.displaced || 0)));
       if (score > bestScore) { bestScore = score; best = e; }
     }
-    // an airliner over the sea and no runway in reach, its turns flown at the glide's speed: straight on and down onto the water, the
-    // gear up (short of a runway it would touch the water or the shore with the gear out)
-    if (C.sTurn && best && this._seaAhead(world)) {
+    // an airliner over the sea and no runway in reach, its turns flown at the glide's speed: down onto the water, the gear up, straight on
+    // or turned to where the sea is free (short of a runway it would touch the water or the shore with the gear on its way: 30 s without engines)
+    if (C.sTurn && best && world.isWater && world.isWater(m._pos.x, m._pos.z)) {
       approachGeometry(best, m._pos.x, m._pos.z, g);
       const k = Math.min(1, this.vGlide / m.ias);
-      if (this._glideFit(-g.along, g.lateral, wrapPi(m.ad.psi - best.course), r * k * k, m._pos.y - m.gearHeight - best.elevation + this.hSpeed, 20) < -40) return null;
+      if (this._glideFit(-g.along, g.lateral, wrapPi(m.ad.psi - best.course), r * k * k, m._pos.y - m.gearHeight - best.elevation + this.hSpeed, 20) < -20) {
+        this.seaPsi = this._seaWay(world, r * k * k);
+        if (!Number.isNaN(this.seaPsi)) return null;
+      }
     }
     return best;
   }

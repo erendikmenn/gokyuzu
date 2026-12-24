@@ -199,6 +199,11 @@ const SCEN = [
     start: () => ({ x: 3000, z: -4000, heading: hdg * Math.PI / 180, altitude: 609.6, speed: 108 }),
     cmds: { 1: (m) => !!m.setAssist(true), 180: (m) => m.failures.inject('engineAll', { restartable: false }), 300: (m) => { m.assist.requestApproach(); return m.assist.app ? m.assist.app.name : 'none'; } },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, secs: 160 })),
+  // … the shore straight ahead and no runway in reach: turned to the free water
+  { name: 'assist ditching, a turn to the free water', world: { ...world, getGroundHeight: () => 0, isWater: (x, z) => x < 12000 && bay(x, z) }, opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    start: () => ({ x: 3000, z: -4000, heading: 80 * Math.PI / 180, altitude: 609.6, speed: 108 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 180: (m) => m.failures.inject('engineAll', { restartable: false }), 1500: (m) => { m.assist.requestApproach(); return m.assist.app ? m.assist.app.name : 'none'; } },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, secs: 160 },
   // the gear down on a final flown by hand, the hill in the runway's glide path (KSFO 01L) behind: the help starts, and pushed off the
   // centreline low down it goes round to another end
   { name: 'assist behind a hill', world: { ...world, getGroundHeight: (x, z) => (Math.hypot(x - rw01L.x + rw01L.dx * 5700, z - rw01L.z + rw01L.dz * 5700) < 450 ? 350 : 4) },
