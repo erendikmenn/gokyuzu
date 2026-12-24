@@ -37,6 +37,13 @@ for (const held of [90, 270, 0, 180]) for (const lean of [5, 20, 45, 60, 75, 90,
   for (const by of lean > 60 ? ['dip'] : ['dip', 'wheel']) for (const w of [10, 25]) for (const side of [1, -1]) { s = feel({ ...at, [by]: w * side }); assert.ok(side * s.roll > 0.1 && Math.abs(s.pitch) < 0.35, `${about}, ${side > 0 ? 'right' : 'left'} side down ${w}°: ${JSON.stringify(s)}`); tried++; }
   for (const d of [8, 15]) for (const way of [1, -1]) { s = feel({ ...at, lean: lean + d * way }); assert.ok(-way * s.pitch > 0.1 && Math.abs(s.roll) < 1e-3, `${about}, top edge ${way > 0 ? 'away' : 'closer'} ${d}°: ${JSON.stringify(s)}`); tried++; }
 }
+// a phone turned far like a wheel, up to a right angle, banks and does nothing else; in the lap the wheel still steers, weaker
+for (const held of [90, 270]) for (const lean of [0, 20, 45, 55]) for (const side of [1, -1]) for (let w = 30; w <= 90; w += 5) {
+  angle = held; tilt.calibrate(); feel({ held, lean }); const s = feel({ held, lean, wheel: w * side }); assert.ok(side * s.roll > 0.99 && Math.abs(s.pitch) < 0.05, `screen at ${held}°, leaning ${lean}°, wheel ${w * side}°: ${JSON.stringify(s)}`); tried++;
+}
+for (const held of [90, 270]) for (const [lean, least] of [[65, 0.99], [70, 0.7], [75, 0.45]]) for (const side of [1, -1]) {
+  angle = held; tilt.calibrate(); feel({ held, lean }); const s = feel({ held, lean, wheel: 30 * side }); assert.ok(side * s.roll > least, `screen at ${held}°, leaning ${lean}°, wheel ${30 * side}°: ${JSON.stringify(s)}`); tried++;
+}
 // no pose is a cliff: the hand moves by half a degree, the stick by little; what a hand can do from a phone in the lap, 40° every way
 let most = 0;
 for (const held of [90, 270]) for (const lean of [30, 65, 80]) {
