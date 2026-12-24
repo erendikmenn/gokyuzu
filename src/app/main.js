@@ -1702,13 +1702,11 @@ function frame(ts) {
   simAcc += rawDt;
   const t0 = performance.now();
   const mode = paceMode(t0);
-  let { sim, draw } = pacer.decide(ts, mode, { interacting: t0 - lastInteraction < PACE.interactMs, warming: state.warming });
+  let { sim, draw } = pacer.decide(ts, mode, { interacting: t0 - lastInteraction < PACE.interactMs, warming: state.warming, draw: firstDraw?.waits });   // (parts wait for a frame of the game to be drawn unseen in: 5 a second under a mission card made 29 s of it for an A320, the map all of its time)
   const underMap = mode === 'map' || mode === 'mapPaused';
   // the big map draws nothing under it: a resize there (setSize cleared the canvas) draws one frame for the margin;
   // leaving it, the cockpit displays (not seen for a while: their redraw paused) are redrawn on the next step
   if (resizedUnderCover) { resizedUnderCover = false; if (underMap && state.readyAt) draw = true; }
-  // (parts wait for a frame of the game to be drawn unseen in, first-draw.js: 5 a second under a mission card made 29 s of it for an A320, the map all of its time)
-  if (firstDraw?.waits && (underMap || mode === 'overlay' || mode === 'covered')) draw = true;
   if (wasUnderMap && !underMap) displaysStale = true;
   wasUnderMap = underMap;
   if (pacer.lowPower !== lowPowerSeen) { lowPowerSeen = pacer.lowPower; applyLowPower(lowPowerSeen); }
@@ -1758,7 +1756,7 @@ function frame(ts) {
     renderCount++;
     pacer.drawn(ts, mode, t0 - state.readyAt > 8000 && !firstDraw?.busy, !card.known ? 0 : card.ms > 0 ? Math.max(card.ms, performance.now() - t0) : -1);   // (the first seconds of a flight stream and compile, and so does a first draw: not judged)
     card.read();
-    if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
+    if (state.readyAt) { if (mode === 'map') perf.carry(ts); else perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs); }   // (a frame drawn under the open map: a hitch right after it closes still counts, as above)
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0 + deckMs;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;

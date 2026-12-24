@@ -190,6 +190,9 @@ const names = (s) => s.pictures.flatMap((p) => p.seen);
     const { log, parts, frames } = s.first.stats; check(`${canvas ? 'canvas' : 'target'}: what it did can be read`, parts === 3 && frames === 3 && log.map((e) => `${e.name} ${e.parts} ${e.first} ${e.ms} ${e.wait}`).join() === `one 1 true 2 48,two 1 false 2 null,three 1 true 2 ${canvas ? 48 : null}`, JSON.stringify(log));
   }
 }
+{
+  const s = setup(), g = new THREE.Group(), p = s.program(); s.scene.add(g); for (let i = 0; i < 450; i++) g.add(s.mesh(`m${i}`, { p, bytes: 3 << 20 })); await s.first.draw(g); check('the record ends somewhere', s.first.stats.log.length === 400 && s.first.stats.parts === 450, s.first.stats.log.length);
+}
 const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 {
   // which device draws first where, by address: the two statements of main.js themselves, with the devices as they call themselves
@@ -227,14 +230,16 @@ const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'ut
 }
 {
   // a mission card is drawn five times a second, the ground under the map never: the parts do not wait for that (the frame's own statement, the real pacer)
-  const line = main.match(/if \(firstDraw\?\.waits && [^\n]*/)?.[0] ?? 'nothing', ask = new Function('firstDraw', 'underMap', 'mode', 'draw', `${line}\nreturn draw;`), took = {};
+  const wish = main.match(/pacer\.decide\(ts, mode, (\{[^}]*\})\);/)?.[1] ?? '{}', ask = new Function('firstDraw', 'state', 't0', 'lastInteraction', 'PACE', `return ${wish};`), took = {}, rate = {};
   for (const mode of ['flight', 'overlay', 'map', 'mapPaused', 'covered', 'hidden']) {
     const s = setup({ target: false, canvas: true }), g = new THREE.Group(), p = Array.from({ length: 15 }, () => s.program()), pacer = createFramePacer({ deviceClass: 'integrated' }); s.scene.add(g); for (let i = 0; i < 69; i++) g.add(s.mesh(`m${i}`, { p: p[i % 15] }));
-    let over = false, n = 0, extra = 0; s.first.draw(g).then(() => { over = true; });
-    for (; n < 600 && !over; n++) { const ts = 1000 + n * 16.67; pacer.raf(ts); const paced = pacer.decide(ts, mode, { interacting: false, warming: false }).draw, draw = ask(s.first, mode === 'map' || mode === 'mapPaused', mode, paced); extra += draw && !paced; if (draw) s.first.beforeFrame(); for (let i = 0; i < 20; i++) await null; }
-    took[mode] = over ? Math.round(n * 16.67) : -1; const later = ask(s.first, true, mode, false); if (over && later) took[mode] = 'still drawing';
+    let over = false, n = 0, sims = 0; s.first.draw(g).then(() => { over = true; });
+    for (; n < 600 && !over; n++) { const ts = 1000 + n * 16.67; pacer.raf(ts); const { sim, draw } = pacer.decide(ts, mode, ask(s.first, {}, 1e6, 0, { interactMs: 1200 })); sims += sim; if (draw) s.first.beforeFrame(); for (let i = 0; i < 20; i++) await null; }
+    took[mode] = over ? Math.round(n * 16.67) : -1; rate[mode] = sims / n; if (mode === 'map' && pacer.decide(1000 + n * 16.67, mode, ask(s.first, {}, 1e6, 0, { interactMs: 1200 })).draw) took[mode] = 'still drawing';
   }
   check('under a mission card and the map it is through as soon as in flight, and then nothing more is drawn there', ['overlay', 'map', 'mapPaused', 'covered'].every((m) => took[m] > 0 && took[m] <= took.flight * 1.1) && took.hidden === -1, JSON.stringify(took));
+  check('the flight under it keeps its own rate', rate.map === 1 && rate.overlay < 0.4 && rate.mapPaused < 0.4 && rate.covered < 0.4, JSON.stringify(rate));
+  check('a frame drawn under the open map does not end the count of the flight\'s frames', /if \(state\.readyAt\) \{ if \(mode === 'map'\) perf\.carry\(ts\); else perf\.frame\(ts, mode, t0,/.test(main));
 }
 {
   // the full aircraft: no first draw before all of its pictures are on the card, two MB a frame
@@ -246,7 +251,7 @@ check('the game says when it is about to draw: right before it does, where an er
 check('a measurement can ask the game what was drawn unseen', /Object\.assign\(state, \{ [^}]*\bfirstDraw\b[^}]*\}\);/.test(main));
 check('such a frame is not taken for the time of the scene', /mode === 'flight' && !firstDraw\?\.waits\) card\.begin\(\);/.test(main) && /pacer\.drawn\(ts, mode, t0 - state\.readyAt > 8000 && !firstDraw\?\.busy, /.test(main) && /cpu > 50 \|\| firstDraw\?\.busy\) fpsHitch = true/.test(main));
 const files = (dir) => fs.readdirSync(new URL(dir, import.meta.url), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}${e.name}/`) : e.name.endsWith('.js') ? [dir + e.name] : []));
-const keeps = files('../src/').filter((f) => /\.autoClear\b\s*=(?!=)|\bautoClear: false/.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8'))); check('and nobody turns the clearing off (but the node path)', keeps.join() === '../src/world-sf/node/shadows.js', keeps.join());
+const keeps = files('../src/').filter((f) => /\.autoClear(Color|Depth|Stencil)?\b\s*=(?!=)|\bautoClear\w*: false/.test(fs.readFileSync(new URL(f, import.meta.url), 'utf8'))); check('and nobody turns the clearing off (but the node path)', keeps.join() === '../src/world-sf/node/shadows.js', keeps.join());
 check('a cockpit that comes in flight is, too, before it is seen', /warm: \(\) => Promise\.resolve\(state\.world\?\.warm\?\.\(cockpitScene, 'now'\)\)\.then\(\(\) => firstDraw\?\.draw\(cockpitScene, /.test(main));
 check('and one nobody has looked into, once the first seconds are over', /compileInScene\(cockpitScene\)\.catch\(\(\) => \{\}\)\.then\(\(\) => drawAhead\(rig, cockpitScene, true\)\)/.test(main) && /readyAt < 3000 \|\| state\.upgrade \|\| state\.deckStrips\?\.left/.test(main));
 check('and the outside of an aircraft whose flight began in the cockpit', /else if \(cameraRig\.view === 'cockpit'\) drawAhead\(state\.rig, state\.rig\.object, false\);/.test(main));

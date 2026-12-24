@@ -87,6 +87,9 @@ export const PACE = {
   lowPowerMs: 26, fullSpeedMs: 22, lowPowerSamples: 12,
 };
 
+/** Modes that draw seldom or not at all although the game runs. */
+const UNDER = new Set(['overlay', 'covered', 'map', 'mapPaused']);
+
 /** Device classes that fly at 30 while the browser throttles requestAnimationFrame (low power). */
 export const LOW_POWER_30 = new Set(['phone', 'tablet']);
 
@@ -125,7 +128,7 @@ export function flightCap(deviceClass, setting) {
  * createFramePacer({ deviceClass, setting, enabled })
  *   raf(ts)            once per rAF callback: returns the real time since the previous callback (s, clamped)
  *   decide(ts, mode, o) → { sim, draw }; mode: 'hidden' | 'idle' | 'loading' | 'covered' | 'overlay' | 'map' | 'mapPaused' | 'parked' | 'cruise' | 'flight';
- *                        o.interacting (overlay boost), o.warming (true: no draw; 'render': draw now)
+ *                        o.interacting (overlay boost), o.warming (true: no draw; 'render': draw now), o.draw (true: a frame is wanted now although the mode draws seldom or not at all: first-draw.js)
  *   drawn(ts, mode, judge, busyMs)  after a drawn frame (busyMs: what a frame takes on the card or the main thread, the longer one; 0 = not told, -1 = not known yet): the fallback of FALLBACK_30 classes to a steady lower rate (judge = false:
  *                      start-up seconds, ignored)
  *   retry(ts, wait, forgive)    a page held below 60 tries it again in `wait` ms
@@ -233,8 +236,9 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       if (o.warming === 'render' || (stalled && mode !== 'hidden' && mode !== 'idle' && mode !== 'loading' && mode !== 'covered')) return { sim: true, draw: true };
       const [simFps, drawFps] = targets(ts, mode, o);
       stats.target = drawFps; stats.cap = cap(ts); stats.locked30 = ts < lockUntil; stats.slow = slow;
-      const draw = due(ts, D, drawFps);
-      const sim = simFps === drawFps ? draw : due(ts, S, simFps) || draw;
+      const paced = due(ts, D, drawFps);
+      const sim = simFps === drawFps ? paced : due(ts, S, simFps) || paced;
+      const draw = paced || (o.draw === true && UNDER.has(mode));   // (a frame of its own: the simulation keeps its rate)
       if (sim) secSims++;
       if (draw) { secDraws++; stats.draws++; }
       prevEmpty = !sim && !draw && mode !== 'hidden';

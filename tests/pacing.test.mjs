@@ -185,6 +185,16 @@ for (const hz of [60, 120]) {
   check('frozen clock (timestamp does not advance): every callback draws', draws >= 9, `${draws}/10`);
 }
 
+{   // a frame asked for under a card (first-draw.js) is a frame: its time is not the browser's own rate, and neither the flight's lock nor the card's simulation hears of it
+  for (const ask of [true, false]) {
+    const p = createFramePacer({ deviceClass: 'tablet' }); let ts = 1000, draws = 0, sims = 0;
+    for (let i = 0; i < 60; i++, ts += 30) { p.raf(ts); const d = p.decide(ts, 'overlay', { draw: ask }); draws += d.draw; sims += d.sim; if (d.draw) p.drawn(ts, 'overlay', true); }
+    check(`a card over the flight, ${ask ? 'every frame asked for' : 'none asked for'}: ${ask ? 'all drawn, no low power' : 'five a second, and callbacks at 33 a second are the browser saving power'}`, ask ? draws === 60 && !p.stats.lowPower && sims < 40 : draws < 12 && p.stats.lowPower, `${draws} draws, ${sims} steps, low power ${p.stats.lowPower}`);
+  }
+  const p = createFramePacer({ deviceClass: 'desktop' }); for (const mode of ['hidden', 'idle', 'loading']) check(`nothing is drawn for it: ${mode}`, !p.decide(1000, mode, { draw: true, warming: true }).draw);
+  check('in flight the cap holds', (() => { const q = createFramePacer({ deviceClass: 'phone' }); let n = 0; for (let i = 0; i < 60; i++) { q.raf(1000 + i * 16.67); n += q.decide(1000 + i * 16.67, 'flight', { draw: true }).draw; } return n > 28 && n < 33; })());
+}
+
 // ---- tablet: 60, or 30 when 60 is not held ----
 {
   const p = createFramePacer({ deviceClass: 'tablet' });
