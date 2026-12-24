@@ -10,10 +10,11 @@ import { NIGHT as F4 } from '../src/aircraft/f4/night.js';
 import { NIGHT as NF5 } from '../src/aircraft/nf5/night.js';
 import { NIGHT as KAAN } from '../src/aircraft/kaan/night.js';
 import { NIGHT as F35 } from '../src/aircraft/f35/night.js';
+import { NIGHT as B737 } from '../src/aircraft/b737/night.js';
 import { NIGHT as F22 } from '../src/aircraft/f22/night.js';
 import { createAirshowRig } from '../src/aircraft/airshow-rig.js';
 
-const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5, kaan: KAAN, f35: F35, f22: F22 };
+const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5, kaan: KAAN, f35: F35, f22: F22, b737: B737 };
 const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
 function cockpit(print = 'ck_baked') {
   const cabin = new THREE.Group(), map = new THREE.Texture(), std = (name, o) => new THREE.MeshStandardMaterial({ name, map, ...o });
@@ -38,9 +39,9 @@ test('at night the materials carry the lamps and the scene\'s light is out: no g
   for (const [id, look] of Object.entries(LOOKS)) {
     const { cabin, mats, rig } = cockpit(look.print), burn = nightCockpit(cabin, rig, look), sh = compiled(mats.panel), crew = compiled(mats.crew), bare = compiled(mats.bare);
     for (const m of [mats.glass, mats.screen]) assert.equal(m.onBeforeCompile, PLAIN.onBeforeCompile, 'glass and displays keep their own');
-    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); assert.match(sh.vertexShader, /vCkInk = [12]\.0/);
+    assert.match(sh.fragmentShader, /totalEmissiveRadiance \+= diffuseColor\.rgb \* ckLight \* uCkNight/); if (look.ink) assert.match(sh.vertexShader, /vCkInk = [12]\.0/);
     for (const s of [crew, bare]) { assert.match(s.fragmentShader, /ckLight \* uCkNight/); assert.doesNotMatch(s.fragmentShader, /vCkInk|vMapUv/, 'lit, without lettering or a texture of its own'); }
-    assert.notEqual(mats.panel.customProgramCacheKey(), mats.crew.customProgramCacheKey()); assert.ok(mats.panel.customProgramCacheKey().includes(id));
+    assert.equal(mats.panel.customProgramCacheKey() === mats.crew.customProgramCacheKey(), !look.ink); assert.ok(mats.panel.customProgramCacheKey().includes(id));
     burn(.7); assert.equal(sh.uniforms.uCkNight.value, .7); assert.equal(crew.uniforms.uCkNight, sh.uniforms.uCkNight);
     const light = new THREE.PointLight(0xfff0dc, 0, 3.5, 2); cabinLight(light, 1, true, rig.eye, look.fill, true); assert.ok(Math.abs(light.intensity) < 1e-9);
     cabinLight(light, 1, true, rig.eye, look.fill, false); assert.ok(light.intensity > 0 && light.intensity < .3, 'without the shader: the bounce alone');
@@ -65,8 +66,11 @@ test('metres from the pilot\'s eye, far from the map\'s origin; the full model t
 
 test('the lamps hang where they say: in the cabin, under the eye or beside it; every box in the atlas is one', () => {
   for (const look of Object.values(LOOKS)) {
-    for (const l of [...look.lamps, look.fill]) for (const p of [l.from ?? l.at, l.to ?? l.from ?? l.at]) assert.ok(Math.abs(p[0]) < .5 && p[1] > -.6 && p[1] < .1 && p[2] > -.8 && p[2] < .4, JSON.stringify(p));
-    for (const r of [...(look.ink.plates ?? []), ...(look.ink.sheets ?? []), ...(look.ink.captions ?? []), ...(look.ink.signals ?? []), ...(look.dark ?? [])]) assert.ok(r.length === 4 && r[0] < r[2] && r[1] < r[3] && r.every((v) => v >= -.01 && v <= 1.01), JSON.stringify(r));
+    for (const l of [...look.lamps, look.fill]) for (const p of [l.from ?? l.at, l.to ?? l.from ?? l.at]) {
+      const mid = look.fill.at[0], [half, top] = mid ? [1, .55] : [.5, .1];      // (two seats abreast: the deck's middle, and an overhead panel)
+      assert.ok(Math.abs(p[0] - mid) < half && p[1] > -.6 && p[1] < top && p[2] > -.8 && p[2] < .4, JSON.stringify(p));
+    }
+    for (const r of [...['plates', 'sheets', 'captions', 'signals'].flatMap((k) => look.ink?.[k] ?? []), ...(look.dark ?? [])]) assert.ok(r.length === 4 && r[0] < r[2] && r[1] < r[3] && r.every((v) => v >= -.01 && v <= 1.01), JSON.stringify(r));
     const code = nightCode(look, true); for (const part of Object.values(code)) assert.doesNotMatch(part, /NaN|undefined|\[object/);
   }
 });

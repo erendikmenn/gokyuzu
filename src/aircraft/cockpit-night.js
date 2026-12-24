@@ -18,13 +18,14 @@ const inside = (r) => `( all( greaterThan( uv, ${vec(r.slice(0, 2))} ) ) && all(
 
 /**
  * GLSL of one lamp. Its place is a box (a tube, a pair of lamps or a screen: light comes from the nearest point of it), metres from the
- * pilot's eye (x right, y up, z aft). `both`: its mirror image burns on the left side. `down`: which way its shade lets it shine.
+ * pilot's eye (x right, y up, z aft). `both`: its mirror image burns on the left side of `mid` (the cockpit's middle: beside the eye with
+ * two seats abreast). `down`: which way its shade lets it shine. `spot`: cosines of the edge and the core of its beam.
  */
-function lampCode({ from, to = from, down = [0, -1, 0], color, power, size = .1, both = false }) {
-  const q = both ? 'vec3( abs( ckP.x ), ckP.yz )' : 'ckP', n = both ? 'vec3( ckP.x < 0.0 ? - ckM.x : ckM.x, ckM.yz )' : 'ckM';
+function lampCode({ from, to = from, down = [0, -1, 0], color, power, size = .1, both = false, mid = 0, spot = null }) {
+  const q = !both ? 'ckP' : mid ? `vec3( ${f(mid)} + abs( ckP.x - ${f(mid)} ), ckP.yz )` : 'vec3( abs( ckP.x ), ckP.yz )', n = both ? `vec3( ckP.x < ${f(mid)} ? - ckM.x : ckM.x, ckM.yz )` : 'ckM';
   const lo = from.map((x, i) => Math.min(x, to[i])), hi = from.map((x, i) => Math.max(x, to[i])), len = Math.hypot(...down);
   return `{ vec3 q = ${q}, l = clamp( q, ${vec(lo)}, ${vec(hi)} ) - q; float r = dot( l, l ) + 1e-5; l *= inversesqrt( r );
-    ckLight += ${vec(color.map((c) => c * power))} * ( max( dot( ${n}, l ), 0.0 ) * max( - dot( l, ${vec(down.map((x) => x / len))} ), 0.0 ) / ( r + ${f(size * size)} ) ); }`;
+    ckLight += ${vec(color.map((c) => c * power))} * ( max( dot( ${n}, l ), 0.0 ) * ${spot ? `smoothstep( ${f(spot[0])}, ${f(spot[1])}, - dot( l, ${vec(down.map((x) => x / len))} ) )` : `max( - dot( l, ${vec(down.map((x) => x / len))} ), 0.0 )`} / ( r + ${f(size * size)} ) ); }`;
 }
 
 /** What the lit panel throws back into the cabin: weak, from all sides of its place, gone within its reach. */
@@ -51,6 +52,7 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [] }, pr
   else ` : ''}${plates.length || sheets.length ? `if ( vCkInk > 0.5 ) {
     float ckInk = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
     float ckBack = vCkInk < 1.5 ? smoothstep( ${f((ink.black ?? [.07, .30])[0])}, ${f((ink.black ?? [.07, .30])[1])}, ckInk ) : smoothstep( ${f((ink.grey ?? [.2, .45])[0])}, ${f((ink.grey ?? [.2, .45])[1])}, ckInk );
+    ${ink.mask ? `ckBack *= smoothstep( ${f(ink.mask[0])}, ${f(ink.mask[1])}, min( emissiveColor.r, min( emissiveColor.g, emissiveColor.b ) ) );      // (lettering alone, no screws: the atlas of the lit legends has it)` : ''}
     totalEmissiveRadiance += ${vec(ink.color.map((c) => c * ink.power))} * ( ckBack * uCkNight );
     ${ink.digits ? `if ( vCkInk < 1.5 ) totalEmissiveRadiance += ${vec(ink.digits)} * ( smoothstep( 0.18, 0.4, diffuseColor.r - 2.5 * diffuseColor.g ) * uCkNight );` : ''}
     ${dials.length ? `if ( vCkInk > 1.5 ) { const vec3 ckDial[ ${dials.length} ] = vec3[]( ${dials.map(vec).join(', ')} );
@@ -71,7 +73,7 @@ const known = new WeakMap();      // a cockpit that came with the stand-in moves
  * @param rig    { object, eye } of the rig that carries it now
  * @param look   { id, print, lamps, fill, ink, dark }: `print` the material with the lettering; lamps as lampCode() wants them, fill as
  *               bounceCode(); ink: what is lit in its atlas (boxes u0, v0, u1, v1: `plates` with light print on black, `sheets` with light
- *               print on grey paint, `signals` lamps that burn in their own colour, `captions` warning lights that are out, `dials` u, v,
+ *               print on grey paint, `mask` only where the emissive map has it too, `signals` lamps that burn in their own colour, `captions` warning lights that are out, `dials` u, v,
  *               radius); dark: boxes with a painted reflection
  * @returns {(k: number) => void} how much of it burns, every frame
  */
