@@ -746,7 +746,7 @@ impl FwAssist {
         let _ = phi_t;
         // ---- gear down near the ground: sink rate limited (assisted flare) + thrust retard
         // (over the runway itself the height and the sink count from its surface: assist.js)
-        let on_rw = match self.app { Some(a) => a.stage == Stage::Final && a.along < 0.0, None => agl < 60.0 && self.over_runway_area(m, w) };
+        let on_rw = match self.app { Some(a) => a.stage == Stage::Final && a.along < 300.0, None => agl < 60.0 && self.over_runway_area(m, w) };
         let h_flare = match self.app {
             Some(a) if !on_rw && a.stage == Stage::Final && a.along < 2500.0 && !(dead && a.along < 300.0) => m::max2(0.0, m.pos.y - m.gear_height - a.rw.elevation),
             _ => agl,

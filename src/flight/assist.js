@@ -632,9 +632,9 @@ class FixedWingAssist {
     // (on the assisted approach's short final the height is taken above the runway, not above the terrain or the water
     // before it: no early flare over a rise, no dip at the threshold; without engines the runway's own height once over it: a long float
     // over a falling runway spends the last of the speed)
-    // Over the runway itself both the height and the sink count from its surface: one that falls away by 0.8 % sinks at 0.6 m/s itself, all that the
+    // Over the runway itself (along counts to the aim point, 300 m in) both the height and the sink count from its surface: one that falls away by 0.8 % sinks at 0.6 m/s itself, all that the
     // flare leaves (an airliner floated 1.4 km along İstanbul's 35R); one that rises is met that much harder.
-    const onRw = this.app ? this.app.stage === 'final' && this.app.along < 0 : agl < 60 && this._overRunwayArea(world);
+    const onRw = this.app ? this.app.stage === 'final' && this.app.along < 300 : agl < 60 && this._overRunwayArea(world);
     const hFlare = !onRw && this.app && this.app.stage === 'final' && this.app.along < 2500 && !(dead && this.app.along < 300) ? Math.max(0, m._pos.y - m.gearHeight - this.app.rw.elevation) : agl;
     if ((sys.gearHandleDown || dead) && hFlare < (dead ? 200 : 60)) {
       this.rise = onRw ? this._riseAhead(world) : 0;

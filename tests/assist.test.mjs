@@ -1294,6 +1294,23 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), slopes = FIXED.flatMap((id) => [-1.4, -0.8, 0, 0.8, 1.4].flatMap((p) => [land(id, 'LTFM 35R', p, false), land(id, 'LTFM 35R', p, true)]));
   check('A runway that falls or rises by up to 1.4 %: touchdown in the first 914 m, no float and no hard one, with "İnişe geç" and by hand', slopes.every((r) => r.ok), slopes.filter((r) => !r.ok).map((r) => r.say).join('; ') || `${slopes.length} landings`);
+  // … and it stays on the wheels: over the first 300 m the height still counted from the threshold, and on Kahramanmaraş's 07 (1.4 % up) an NF-5 bounced, 7 m beside the runway
+  {
+    const tr = JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url), 'utf8')), said = [];
+    for (const [id, name] of [['nf5', 'LTCN 07'], ['nf5', 'LTCN 25'], ['f16', 'LTCN 07'], ['f4', 'LTCN 07']]) {
+      const e = runwayEnds(tr).find((r) => r.name === name), o = runwayEnds(tr).find((r) => r.name === (name === 'LTCN 07' ? 'LTCN 25' : 'LTCN 07')), along = (x, z) => (x - e.x) * e.dx + (z - e.z) * e.dz, L = along(o.x, o.z);
+      const world = { ...makeWorld('ist', e.elevation), runways: tr, isOnRunway: (x, z) => along(x, z) > -e.displaced && along(x, z) < L && Math.abs((x - e.x) * -e.dz + (z - e.z) * e.dx) < e.width / 2, getGroundHeight: (x, z) => e.elevation + (o.elevation - e.elevation) * Math.max(0, Math.min(1, along(x, z) / L)) };
+      const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500; let hops = 0, side = 0, t = 0, was = false;
+      f.reset({ x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * e.gsTan, speed: 85 }, world, { approach: true });
+      f.setAssist(true); f.step(1 / 60, st, world); f.assist.requestApproach(world, [name]);
+      for (; t < 200 && !f.crashed && !(f.onGround && f.groundSpeed < 30); t += 1 / 60) {
+        if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 60, st, world);
+        if (f.onGround && !was) hops++; was = f.onGround; if (hops) side = Math.max(side, Math.abs((f.position.x - e.x) * -e.dz + (f.position.z - e.z) * e.dx));
+      }
+      said.push({ ok: !f.crashed && hops === 1 && side < e.width / 2 - 5, say: `${id} ${name}: ${f.crashed ? f.crashReason : `${hops} touchdowns, ${side.toFixed(1)} m beside`}` });
+    }
+    check('… and down once, on the runway: Kahramanmaraş 07 and 25', said.every((r) => r.ok), said.map((r) => r.say).join('; '));
+  }
   // the wheel brakes at 0.6 stopped a fighter in 1,200 m whatever was left of the runway; all of them do it in 770 m
   const stop = (id, name) => {
     const e = endOf('sf', name), world = makeWorld('sf', e.elevation), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.4, brake: 0 }, d = 5500, L = e.length - e.displaced, along = () => (f.position.x - e.x) * e.dx + (f.position.z - e.z) * e.dz; let most = 0, t = 0;
