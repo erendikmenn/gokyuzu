@@ -23,6 +23,7 @@
 //   air.later(s, event, d, text, on)  the same in s seconds; on() false by then: nothing.  air.contact(at): what the control centre sees of it
 //   What the player has to do with them: steps.js.
 import { Vector3, Quaternion } from 'three';
+import { loadCode } from '../../../core/load-code.js';
 import { Craft } from './craft.js';
 import { TYPES } from './types.js';
 import { crew } from './crew.js';
@@ -212,12 +213,12 @@ export function create(o) {
   air.prepare = async () => {
     const jobs = [];
     if (list.length && o.loader && o.scene) jobs.push((async () => {
-      const { createFleet } = await import('./fleet.js');
+      const { createFleet } = await loadCode(() => import('./fleet.js'));
       air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), bare: !!(o.mission.tribute || o.mission.memory), groundAt: o.env.groundAt }, list);
       for (const c of air.crafts) air.fleet.add(c);
       if (o.compile) await o.compile(air.fleet.root);
     })());
-    if (own && o.mission.air.refuel && o.loader && o.scene) jobs.push(import('./tanker.js').then(async (m) => { air.tanker = await m.createTanker(o); }));
+    if (own && o.mission.air.refuel && o.loader && o.scene) jobs.push(loadCode(() => import('./tanker.js')).then(async (m) => { air.tanker = await m.createTanker(o); }));
     await Promise.all(jobs);
   };
   air.reset = (st) => { air.clear(); if (gaze) gaze.clear(); if (air.fleet) air.fleet.clear(); if (air.tanker) air.tanker.reset(); if (own) air.enter(st || o.plan.start); };

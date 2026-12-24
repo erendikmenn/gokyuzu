@@ -7,11 +7,12 @@ import { materials, tankGeometry, hoseGeometry, pumpGeometry } from './props.js'
 import { TANK } from './water.js';
 import { createVeil } from './fx.js';
 import { clamp } from '../../util.js';
+import { loadCode } from '../../../core/load-code.js';
 
 export async function createRescueView(o) {
   const { sys, spec, scene, state, compile } = o, mats = materials(), parts = [];
-  const fire = sys.fire ? await (await import('./fire-view.js')).createFireView(o) : null;
-  const people = spec.scene && spec.scene.kind !== 'forest' ? (await import('./people-view.js')).createPeopleView(o, mats) : null;
+  const fire = sys.fire ? await (await loadCode(() => import('./fire-view.js'))).createFireView(o) : null;
+  const people = spec.scene && spec.scene.kind !== 'forest' ? (await loadCode(() => import('./people-view.js'))).createPeopleView(o, mats) : null;
   const line = o.mission.air && o.mission.air.snowLine;                    // (the rotor blows snow up where the ground is drawn white)
   if (line && o.world) o.world.snowAt = (x, z, h) => h > line + snowRise.at(x, z) + 60;
   let craft = null, tank = null, hose = null, pump = null, marks = null, wash = 0, out = 0, button = null, shown = false, at = -1, stowed = true;

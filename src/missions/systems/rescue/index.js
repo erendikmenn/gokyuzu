@@ -10,6 +10,7 @@
 import { keySet } from '../../../ui/tutorial-keys.js';
 import { clamp, dirOf } from '../../util.js';
 import { createFire } from './fire-sim.js';
+import { loadCode } from '../../../core/load-code.js';
 import { createTank, createFootprint, landing, fallTime, TANK } from './water.js';
 import { createCrewHover } from './crew.js';
 import { objectives, objectiveMax } from './objectives.js';
@@ -58,7 +59,7 @@ export function create(o) {
       f = o.flight && o.flight();
       if (f && f.setMass && M.base) f.setMass(M.base + (M.full ? TANK.litres : 0));
       if (!o.loader) return;                                                // (Node: no pictures)
-      const V = await import('./view.js');
+      const V = await loadCode(() => import('./view.js'));
       view = await V.createRescueView({ ...o, sys, spec: M, env });
       if (sys.current == null && view) view.reset();
     },
