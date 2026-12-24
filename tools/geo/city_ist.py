@@ -1077,6 +1077,19 @@ def main():
     say('done')
 
 
+def on_podium(polys, tops, tower, other):
+    """For pairs of a building and one beside its wall: whether the first is a tower that stands on the second. Such a wall has windows
+    like the others. A house whose footprint only touches the tower or reaches a little into it shares a party wall. The same
+    limits as in city_towers_ist.py, which corrected the shipped tiles."""
+    from city_towers_ist import SHARE, STEP, TALL
+    out = (tops[tower] >= TALL) & (tops[tower] - tops[other] >= STEP - 1.5) & (tower != other)
+    k = np.flatnonzero(out)
+    pairs, back = np.unique(np.stack([tower[k], other[k]], 1), axis=0, return_inverse=True)
+    share = [polys[a].intersection(polys[b]).area / polys[a].area for a, b in pairs]
+    out[k] = np.asarray(share, float)[back.reshape(-1)] >= SHARE
+    return out
+
+
 def compute_edges(buildings, say):
     SEG = 5.0
     polys = [b['p0'] for b in buildings]
@@ -1112,6 +1125,7 @@ def compute_edges(buildings, say):
     ref_b = np.array([r[0] for r in probe_ref])
     nbr_h = np.full(len(probe_pts), -1.0)
     m = (bj_ != ref_b[pi_]) & (base[bj_] <= 0.5)
+    m &= ~on_podium(polys, eaves, ref_b[pi_], bj_)
     np.maximum.at(nbr_h, pi_[m], eaves[bj_[m]])
     roads, kinds = load_roads()
     main = np.array([k in MAIN_ROADS for k in kinds])

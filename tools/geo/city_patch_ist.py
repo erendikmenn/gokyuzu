@@ -16,7 +16,7 @@ new OpenStreetMap / Overture download would change all 769 MB).
    guessed 14-26 m for them (towers on the Yenikapı quay). They become one or two storeys, in the collision rasters too.
 
 Always reads the pristine tiles (--base) and writes only the tiles that change; a tile no rule touches any more gets its
-pristine copy back. So it can be run again after a rule changes. Prints and writes (--list) every changed file with its old and new size.
+pristine copy back. So it can be run again after a rule changes; then run city_towers_ist.py on the result as well. Prints and writes (--list) every changed file with its old and new size.
 """
 import argparse
 import filecmp

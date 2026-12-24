@@ -100,7 +100,8 @@ of `data/ist/landmarks-exclude-<g>.json`; it reads zones only for the groups nam
 stand on the live sites and have none). **The A group (26 landmarks) is live since 2026-12-22**: no `group` key, listed in
 `index.json`, zones merged into `landmarks-exclude.json` and applied to the shipped tiles by
 `tools/geo/city_patch_ist.py` (buildings dropped from L0–L3 and the obstacle rasters, plus `data/ist/city-drop.json`:
-breakwaters the city data lists as buildings; also tiles the flat roofs that are red in the imagery). `?lm=a` now does
+breakwaters the city data lists as buildings; also tiles the flat roofs that are red in the imagery), after it
+`tools/geo/city_towers_ist.py` (windows on the near walls of towers that stand on a podium). `?lm=a` now does
 nothing. Tests:
 `tests/landmark-groups.test.mjs`, hostile `?lm=` row in `tests/urlparams.test.mjs`. Screenshots:
 `tools/geo/landmarks_ist_shots_a.mjs --group <g> --ids … [--off]` (`--off` for `ty` = `?lm=old`).
