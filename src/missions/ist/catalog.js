@@ -775,7 +775,7 @@ const ALL = [
   {
     id: 'ist-yanruzgar-1', wind: true, title: 'Yan rüzgârda iniş 1: Sabiha Gökçen', aircraft: 'a320neo', minutes: 3, level: 2,
     teaches: 'Yengeç (crab) yaklaşma, eksende kalma',
-    brief: 'Sabiha Gökçen 06L\'ye son yaklaşmadasın, rüzgâr {wind}, pistin {sideText} esiyor. Burnu rüzgâra çevirip (yengeç) merkez hattında kal; flare\'de dümenle burnu piste hizala, rüzgâr tarafındaki kanadı hafifçe indir.',
+    brief: 'Sabiha Gökçen 06L\'ye son yaklaşmadasın, rüzgâr {wind}, pistin {sideText} esiyor. Burnu rüzgâra çevirip (yengeç) merkez çizgisinde kal; flare\'de dümenle burnu piste hizala, rüzgâr tarafındaki kanadı hafifçe indir.',
     goal: '06L\'ye iniş: eksende, temas bölgesinde, yumuşak.',
     en: {
       title: 'Crosswind landing 1: Sabiha Gökçen', teaches: 'Crabbed approach, holding the centreline',

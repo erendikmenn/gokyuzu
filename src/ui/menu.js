@@ -728,7 +728,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     list.forEach((a) => fetchLiveries(a));   // (its callback loads the card picture, also without an index)
     const strip = el('div', 'gkm-strip', main);   // streak pill + Görevler · Günün görevi · Haftanın görevi
-    mountStreakStrip({ root, brand: strip, sub: null, touch });   // retention hook: "🔥 3 gün seri"
+    mountStreakStrip({ root, brand: strip, sub: null, touch });   // retention hook: "🔥 3 günlük seri"
     const foot = strip;   // (missions-menu.js puts its entry buttons here on every screen)
 
     const credit = el('div', 'gkm-credit', ui, '');

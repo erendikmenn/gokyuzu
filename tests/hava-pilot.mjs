@@ -11,7 +11,7 @@ function liftOff(f, inp, st, { power = 1, climb = 14 } = {}) {
     const want = f.onGround ? Math.min(climb, f.tailStrikeDeg - 2.5) : climb, stick = 0.12 * (want - f.pitch) - 0.12 * f.ad.q / DEG;
     inp.pitch = f.onGround && f.pitch < want - 1 ? Math.min(1, inp.pitch + 1.8 / 60) : clamp(stick, -1, 1);
   }
-  if (!f.onGround && f.agl > 60) { if (f.gearHandleDown) f.command('gear'); inp.pitch = 0; st.up = true; }
+  if (!f.onGround && f.agl > 60) { if (f.gearHandleDown) f.command('gear'); inp.pitch = inp.brake = 0; st.up = true; }
   return !!st.up;
 }
 

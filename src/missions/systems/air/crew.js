@@ -18,6 +18,9 @@ const KINDS = {
   dark: { delay: [3, 5], rock: 15, period: 4.2, swings: 2.5, wander: 3, sway: 15, climb: 5, hand: 0.7, rate: 14, kts: [170, 270] },
 };
 
+/** Lights switched by hand as a signal: on or off at irregular intervals, t s after it began. */
+export const irregular = (t) => Math.sin(t * 5.1) + Math.sin(t * 7.7) > 0.3;
+
 export function crew({ crew: kind = 'airliner', hdg, y: alt, kt, deaf = 0, turn = null }, air, { groundAt = null, on = null } = {}) {
   const K = KINDS[kind];
   if (turn) turn = { ...turn };
@@ -36,7 +39,7 @@ export function crew({ crew: kind = 'airliner', hdg, y: alt, kt, deaf = 0, turn 
       bank = K.rock * Math.sin(rocking * o);
       p = K.rock * DEG * o * (Math.cos(rocking * o) - c.T.tp * o * Math.sin(rocking * o));          // (as fast as that takes, a little ahead of the ailerons' lag)
       if (rocking > K.period) b.answered = true;
-      c.lights.landing = Math.sin(rocking * 5.1) + Math.sin(rocking * 7.7) > 0.3;                    // (irregular flashes)
+      c.lights.landing = irregular(rocking);
       if (rocking >= T) { rocking = -1; bank = p = 0; c.lights.landing = false; b.answered = true; if (next === 'follow') mode = 'follow'; if (next === 'go') mode = 'own'; }
     }
     w.x = w.y = w.z = null; w.at = null; w.bank = bank; w.p = p; w.climb = K.climb; w.hand = bank ? 1 : K.hand; w.rate = bank ? 40 : K.rate; w.g = null; w.ab = false; w.floor = true;

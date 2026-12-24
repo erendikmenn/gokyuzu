@@ -2,7 +2,7 @@
 // others a moment late, aims a little wide and tires; what its aircraft can do is the air system's business, so it never
 // turns tighter than the same aircraft would in the player's hands. No allocation after it is made.
 //
-//   const brain = fighter(unit, encounter, { level: 'acemi' | 'kolay' | 'kirmizi' | 'orta' | 'zor', prey?, home?, key? })
+//   const brain = fighter(unit, encounter, { level: 'acemi' | 'kolay' | 'kirmizi' | 'takim' | 'orta' | 'usta' | 'zor', prey?, home?, key? })
 //     prey  a unit it goes for first (the escorted aircraft) · home { x, z } where it turns to when it leaves
 //     key { x, z }   where he is bound for while nobody bothers him (encounter.js 'press'); wavering he makes for home
 //     regen { x, z, r }   beaten, it flies there and is back in the round (the exercise's regeneration area)
@@ -24,17 +24,19 @@ export const LEVELS = {
   ders3: { react: 0.87, g: 5.3, breakG: 5.8, kt: 422, wander: 4.5, notice: 1.5, tire: 0.29, lead: 0.42, low: 1300, slip: 17, lapse: 2.25 },
   lider: { react: 0.6, g: 6.2, breakG: 7, kt: 422, wander: 3, notice: 1.5, tire: 0.29, lead: 0.65, low: 1500, slip: 17, lapse: 2.25 },      // the player's leader: the same whoever they meet
   acemi: { react: 0.87, g: 5.3, breakG: 6.04, kt: 416, wander: 4.92, notice: 1.72, tire: 0.31, lead: 0.44, low: 1260, slip: 14, lapse: 2.36 },
-  kolay: { react: 0.75, g: 5.72, breakG: 6.57, kt: 427, wander: 4.04, notice: 1.43, tire: 0.27, lead: 0.54, low: 1158, slip: 15.7, lapse: 2.17 },
-  kirmizi: { react: 0.74, g: 5.75, breakG: 6.6, kt: 428, wander: 3.98, notice: 1.41, tire: 0.26, lead: 0.55, low: 1152, slip: 15.8, lapse: 2.16 },      // the exercise's: nobody helps the player there
-  takim: { react: 0.72, g: 5.85, breakG: 6.72, kt: 430, wander: 3.78, notice: 1.35, tire: 0.25, lead: 0.57, low: 1128, slip: 16.2, lapse: 2.12 },        // the same with a wingman on each side
-  orta: { react: 0.63, g: 6.15, breakG: 7.09, kt: 438, wander: 3.15, notice: 1.14, tire: 0.22, lead: 0.64, low: 1056, slip: 17.4, lapse: 1.99 },
-  zor: { react: 0.39, g: 7, breakG: 8.15, kt: 460, wander: 1.38, notice: 0.56, tire: 0.13, lead: 0.85, low: 852, slip: 20.8, lapse: 1.61 },
+  kolay: { react: 0.74, g: 5.75, breakG: 6.6, kt: 428, wander: 3.98, notice: 1.41, tire: 0.26, lead: 0.55, low: 1152, slip: 15.8, lapse: 2.16 },
+  kirmizi: { react: 0.69, g: 5.92, breakG: 6.82, kt: 432, wander: 3.62, notice: 1.29, tire: 0.24, lead: 0.59, low: 1110, slip: 16.5, lapse: 2.08 },      // the exercise's, one against one: he wins a round now and then, a beginner still gets his
+  takim: { react: 0.65, g: 6.1, breakG: 7.03, kt: 437, wander: 3.26, notice: 1.18, tire: 0.23, lead: 0.63, low: 1068, slip: 17.2, lapse: 2.01 },        // the same with a wingman on each side
+  orta: { react: 0.61, g: 6.22, breakG: 7.19, kt: 440, wander: 3.0, notice: 1.09, tire: 0.21, lead: 0.66, low: 1038, slip: 17.7, lapse: 1.95 },
+  usta: { react: 0.39, g: 7, breakG: 8.15, kt: 460, wander: 1.38, notice: 0.56, tire: 0.13, lead: 0.85, low: 852, slip: 20.8, lapse: 1.61 },      // who comes for the reconnaissance aircraft
+  zor: { react: 0.31, g: 7.3, breakG: 8.52, kt: 468, wander: 0.76, notice: 0.36, tire: 0.1, lead: 0.92, low: 780, slip: 22, lapse: 1.48 },
 };
+const SPENT = 25;      // s (e)
 const ease = (dt, t) => 1 - Math.exp(-dt / t);
 const los = new Vector3(), dir = new Vector3(), v = new Vector3(), gap = new Vector3(), A = { range: 0, off: 0, aspect: 0, closure: 0 }, B = { range: 0, off: 0, aspect: 0, closure: 0 };
 
 export function fighter(unit, enc, { level = 'orta', prey = null, home = null, regen = null, key = null } = {}) {
-  let L = LEVELS[level], line = 0, jink = 0, idle = 0, set = 0;      // (idle: s nobody has been behind anybody; set: s he is bound for the key, whoever is near)
+  let L = LEVELS[level], line = 0, jink = 0, idle = 0, set = 0, gone = 0;      // (gone: s since he gave it up for good; idle: s nobody has been behind anybody; set: s he is bound for the key, whoever is near)
   const seen = new Vector3(), way = new Vector3();      // (line: s in one direction, along `way`)
   let man = '', manT = 0, manS = 1, manA = 0, bold = 0, straight = 0, run = 0;      // the manoeuvre, its rest, its side, its age; how long nobody bothers him; how long he has flown straight
   let target = null, fresh = true, think = 0, threat = null, alarm = 0, hard = 0, rest = 0, slip = 0, lapse = 0, side = 1, last = -1, p1 = 0, p2 = 0;
@@ -164,7 +166,7 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
   }
 
   const brain = (c, dt) => {
-    if (fresh || c.t < last) { fresh = false; p1 = c.random() * 6.3; p2 = c.random() * 6.3; side = c.random() < 0.5 ? -1 : 1; think = 0; threat = null; alarm = hard = rest = lapse = manT = bold = straight = run = line = jink = idle = set = 0; way.copy(c.vel); man = unit.move = ''; slip = L.slip; target = null; unit.aim = null; seen.copy(c.vel); }
+    if (fresh || c.t < last) { fresh = false; p1 = c.random() * 6.3; p2 = c.random() * 6.3; side = c.random() < 0.5 ? -1 : 1; think = 0; threat = null; alarm = hard = rest = lapse = manT = bold = straight = run = line = jink = idle = set = gone = 0; way.copy(c.vel); man = unit.move = ''; slip = L.slip; target = null; unit.aim = null; seen.copy(c.vel); }
     last = c.t;
     const V = Math.max(60, c.vel.length());
 
@@ -214,8 +216,8 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
       if (line > 26) { line = 0; jink = 4; side = -side; }
       if (jink > 0 && !threat) { jink -= dt; dir.copy(c.vel).multiplyScalar(1 / V); const x = dir.x; dir.x += -dir.z * side * 1.3; dir.z += x * side * 1.3; dir.y = clamp(dir.y, -0.1, 0.1); go(c, 4.5 * tired, L.kt + 30); return; }
       const waver = unit.stage === 'waver';
-      if (waver) run -= dt;
-      if (threat && alarm > L.notice && !(waver && run > 0)) {      // (wavering: one turn, then on towards the line)
+      if (waver) run -= dt; gone = waver && unit.spent ? gone + dt : 0;
+      if (threat && alarm > L.notice && !(waver && (run > 0 || gone > SPENT))) {      // (wavering: one turn, then on towards the line; who will not come back soon has had enough of turning)
         evade(c, dt, V, tired);
         if (waver && manT < dt * 1.5) { run = 14 + 6 * c.random(); manT = 0; man = unit.move = ''; }
         return;

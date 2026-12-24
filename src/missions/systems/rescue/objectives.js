@@ -6,16 +6,17 @@ import { Objective, hoverCheck, createObjective } from '../../objectives.js';
 import { band, clamp, DEG } from '../../util.js';
 import { createWinch, createBoarding, HOIST, WALK } from './winch.js';
 import { TANK } from './water.js';
+import { REACH } from './bucket.js';
 import { underRotor } from './way.js';
 
 export const CONTROLLED = 0.45;   // the fire counts as under control when this share of it (or less) still burns
 const litres = (v) => String(Math.round(v / 50) * 50).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const pct = (v) => `%${Math.round(v * 100)}`;
 
-/** def: { x, y, z, r, hmin, hmax, maxKt, aim } : water through the snorkel, in a low hover */
+/** def: { x, y, z, r, hmin, hmax, maxKt, aim } : the bucket dipped into the water, in a low hover (no slack over the band: higher it hangs in the air) */
 class Fill extends Objective {
   get aloft() { return true; }   // (nobody is told to land here: src/ui/assist-hud.js)
-  constructor(def, env) { super({ ty: 5, open: true, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
+  constructor(def, env) { super({ ty: 5, open: true, slack: 0.1, ...def, type: 'hover' }, env); this.target = { x: def.x, y: def.y + 5, z: def.z }; this.hold = { x: def.x, y: def.y, z: def.z, h: def.aim, engage: def.engage, far: def.far }; this.zero(); }
   zero() { this.t = 0; this.shown = -1; this.high = 0; }
   start() { super.start(); this.zero(); this.progress = `0 / ${litres(TANK.litres)} L`; }
   update(s) {
@@ -23,26 +24,26 @@ class Fill extends Objective {
     if (!k) return;
     R.current = this;
     if (R.controlled) { this.done(0); return; }
-    const c = hoverCheck(this.def, s), wet = c.ok && R.overWater;
-    // (he waits over the water with the hose in the air: said after four seconds, then every fifteen)
-    if (c.hi && !c.far && !c.fast && s.vs > -0.4) { if ((this.high += s.dt) > 4) { this.high = -11; this.say('Alçal: hortum suya değmiyor'); } } else if (!c.hi) this.high = 0;
+    const c = hoverCheck(this.def, s), wet = c.ok && R.overWater ? clamp((REACH - c.hgt) / 0.6, 0, 1) : 0;
+    // (he waits over the water with the bucket in the air: said after four seconds, then every fifteen)
+    if (c.hi && !c.far && !c.fast && s.vs > -0.4) { if ((this.high += s.dt) > 4) { this.high = -11; this.say('Alçal: kova suya değmiyor'); } } else if (!c.hi) this.high = 0;
     k.fill(s.dt, wet);
-    R.pumping = wet ? k.pump : 0;
+    R.pumping = wet > 0 ? k.pump : 0;
     if (c.h < this.def.r * 2) this.t += s.dt;
     const l = Math.floor(k.litres / 50);
     if (l !== this.shown) { this.shown = l; this.progress = `${litres(k.litres)} / ${litres(TANK.litres)} L`; }
     if (k.full) {
       R.dropped = null;
-      const ideal = TANK.litres / TANK.rate + TANK.spin, pts = Math.round(200 * band(this.t - ideal, 4, 45));
+      const ideal = TANK.litres / TANK.rate + TANK.spin, pts = Math.round(200 * band(this.t - ideal, 5, 45));
       R.pumping = 0;
       this.parts = [['Su alma', `${Math.round(this.t)} sn`, pts]];
-      this.say('Depo dolu: ateşe dön');
+      this.say('Kova dolu: yavaşça yüksel, ateşe dön');
       this.done(pts);
     }
   }
 }
 
-/** def: { last?: true } : the tank's water on the flames. The crew opens the doors at the best moment; the pilot may do it himself. */
+/** def: { last?: true } : the bucket's water on the flames. The crew opens it at the best moment; the pilot may do it himself. */
 class Drop extends Objective {
   get aloft() { return true; }
   constructor(def, env) { super(def, env); this.target = { x: 0, y: 0, z: 0 }; this.zero(); }

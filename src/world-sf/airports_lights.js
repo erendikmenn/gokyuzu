@@ -2,6 +2,7 @@
 // One instanced camera-facing quad per light, custom shader (log depth, tone mapping), additive blending.
 // Directional lights fade outside their beam; PAPI units switch red/white with the viewer's elevation angle.
 import * as THREE from 'three';
+import { ATMO } from './environment-atmosphere.js';
 import { NIGHTFX } from './night.js';
 
 // type table (index = light type id from tools/geo/airports_build.py)
@@ -246,6 +247,7 @@ export function buildLights(meta, A, ctx) {
   const hs = new Float32Array(n), ms = new Uint8Array(n);
   for (let i = 0; i < n; i++) { hs[i] = P[3 * i + 2]; ms[i] = M[i]; }
   mesh.userData.heights = hs;
+  mesh.userData.elevation = n ? iPos[1] : 0;   // (above the sea; heights: above the ground)
   mesh.userData.modes = ms;
   mesh.position.set(ox, 0, oz);
   mesh.renderOrder = 10;
@@ -253,15 +255,18 @@ export function buildLights(meta, A, ctx) {
   return mesh;
 }
 
+/** How fast the air dims a lamp (per metre): about 70 km of visibility, whatever scene.fog says (its meaning differs between the environments).
+ *  Under a mission's closed sky (`air.cover`) it is the mission's own haze at the field's height, `y`: 3 / visibility (Koschmieder), 1.4 times
+ *  what the ground gets. The flashers and the approach lights are the strongest lamps, so they come through first, then the edges, then the runway. */
+export const CLEAR_AIR = 4.5e-5;
+export const lightAir = (air, y = 0) => (air?.cover ? Math.max(CLEAR_AIR, 1.4 * air.haze * ATMO.betaHe * Math.exp(-y / ATMO.HH)) : CLEAR_AIR);
+
 const _v2 = new THREE.Vector2();
 /** Per-frame uniforms shared by every light mesh. */
-export function updateLights(meshes, { time, day, camera, renderer, scene }) {
+export function updateLights(meshes, { time, day, camera, renderer, air = null }) {
   if (!meshes.length) return;
   renderer.getDrawingBufferSize(_v2);
   const pxScale = _v2.y * (camera.zoom || 1) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-  // fixed extinction (~70 km visibility); scene.fog semantics differ between environments, so do not rely on it
-  const dens = 4.5e-5;
-  void scene;
   for (const m of meshes) {
     const u = m.material.uniforms;
     u.uTime.value = time;
@@ -269,6 +274,6 @@ export function updateLights(meshes, { time, day, camera, renderer, scene }) {
     u.uPxScale.value = pxScale;
     u.uMinPx.value = 1.5 * _v2.y / 900;
     u.uViewport.value.copy(_v2);
-    u.uFogDensity.value = dens;
+    u.uFogDensity.value = lightAir(air, m.userData.elevation);
   }
 }

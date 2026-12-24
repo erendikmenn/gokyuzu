@@ -37,8 +37,7 @@ export const SOUNDS = {
   'fire-roar': { parts: [{ file: 'missions/forest_fire' }], loop: true, bus: 'world', db: 3, ref: 130, fall: 0.85, tau: 0.5, g: (k) => k, rate: (k) => 0.94 + 0.08 * k, wide: 160, inside: 7 },
   'fire-flare': out('missions/tree_ignite', 3, 90),
   'fire-hiss': out('missions/steam', 4, 130),
-  'snorkel-pump': { parts: [{ file: 'missions/water_fill' }, { file: 'missions/snorkel_pump', db: -3 }], loop: true, bus: 'cabin', db: -8, ext: -3, top: 5000, tau: 0.25, g: (k) => Math.min(1, k * 2.5), rate: (k) => lerp(0.9, 1.08, k) },
-  'snorkel-stow': one('missions/reel', -8, { ext: -4, top: 5000 }),
+  'bucket-fill': { parts: [{ file: 'missions/water_fill' }], loop: true, bus: 'cabin', db: -8, ext: -3, top: 5000, tau: 0.25, g: (k) => Math.min(1, k * 2.5), rate: (k) => lerp(0.9, 1.08, k) },
   'tank-drop': one('missions/water_drop', -3, { ext: 3, top: 2400 }),
   // ---- hoist, sea, mountain ----
   hoist: { parts: [{ file: 'missions/hoist' }], loop: true, bus: 'cabin', db: -5, ext: -5, top: 5500, tau: 0.1, g: (k) => Math.min(1, 0.55 + 0.45 * k), rate: (k) => (k < 0.7 ? 1.1 : 1.1 - 0.5 * (k - 0.7)) },
@@ -97,7 +96,7 @@ export const tonesOf = (names) => [...new Set(names.flatMap((n) => CUES[n] || [n
 
 const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alarm', 'wake'];
 const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
-const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'snorkel-pump', 'snorkel-stow', 'tank-drop', 'job-done'];
+const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'bucket-fill', 'tank-drop', 'job-done'];
 const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], ABOARD = ['door-in', 'job-done'];
 const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'stretcher-in', 'chute-flap', 'smoke-hiss'] };
 /**

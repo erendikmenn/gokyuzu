@@ -421,7 +421,7 @@ export async function createAirports(ctx) {
         best.drapeDue = best.draper.changed ? 1.5 : best.drapeSig ? 1.0 : 6.0;
         best.draper.changed = false;
       }
-      updateLights(lightMeshes, { time: state.time, day, camera, renderer: ctx.renderer, scene: ctx.scene });
+      updateLights(lightMeshes, { time: state.time, day, camera, renderer: ctx.renderer, air: ctx.air });
     },
     heightAt(x, z) { return colliders.heightAt(x, z); },
     hitTest(x, y, z, r) { return colliders.hitTest(x, y, z, r); },

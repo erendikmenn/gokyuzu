@@ -38,8 +38,10 @@ class Kit:
         return x, y, z
 
     def face(self, pts, color, style=PLAIN, uv=None):
-        """Planar polygon (3 or 4 local points u, v, y), counter-clockwise seen from outside."""
+        """Planar polygon (3 or 4 local points u, v, y), counter-clockwise seen from outside. A style may be one spot of a cell (CLOTH)."""
         q = [self.w(*p) for p in pts]
+        if isinstance(style, tuple):
+            style, uv = style[0], [style[1]]*len(q)
         cell = mesh.CELL[LAYER[style]]
         if uv is None:
             a, b = q[0], q[1]
@@ -108,8 +110,8 @@ class Kit:
         self.loft([(u + r0*math.cos(t), v + r0*math.sin(t)) for t in a], [(u + r1*math.cos(t), v + r1*math.sin(t)) for t in a],
                   y0, y1, color, style, top if r1 > .06 else None, top_style)
 
-    def solid(self, P, N, C, T, style=PLAIN):
-        """A modelled piece: local vertices u, v, y with their own normals and colours; no joint of the style falls on it."""
+    def solid(self, P, N, C, T, style=PLAIN, spot=None):
+        """A modelled piece: local vertices u, v, y with their own normals and colours; no joint of the style falls on it. spot: one point of the style for all."""
         o = np.asarray(self.w(0, 0, 0))
         M = np.stack([np.asarray(self.w(*d))-o for d in np.eye(3)])
         buf, n = self.builder.buf, len(P)
@@ -118,7 +120,7 @@ class Kit:
         buf.P.extend(map(tuple, (o+P@M).tolist()))
         buf.N.extend(map(tuple, (N@M).tolist()))
         buf.C.extend(map(tuple, np.asarray(C).tolist()))
-        buf.UV.extend(map(tuple, (np.stack([q[:, 0]+q[:, 1], q[:, 2]], 1)*(.12, .05)/max(1e-6, q.max())+(.06, .04)).tolist()))
+        buf.UV.extend([spot]*n if spot else map(tuple, (np.stack([q[:, 0]+q[:, 1], q[:, 2]], 1)*(.12, .05)/max(1e-6, q.max())+(.06, .04)).tolist()))
         buf.A.extend([self.anchor]*n)
         buf.L.extend([(LAYER[style], self.seed)]*n)
         buf.I.extend((T.reshape(-1)+buf.n).tolist())
@@ -615,27 +617,34 @@ def submarine(k, r):
     k.box(-L*.02, -1.2, L*.1, 1.2, 2.6, 8, black, PLAIN, black)
 
 
+CLOTH, SNOW = ('blank_stucco', (.5, .5)), (PLAIN, (.125, .0625))     # one even spot for a whole piece: matt and taking the whole tint; pure white
+
+
 def turkish(k, at, H, n, off, plain=False):
     """The Turkish flag, H high and 1.5 H long, both sides. `at(u, y, o)`: local point u from the hoist, y above the lower edge, o off the
-    cloth. Crescent and star by the proportions of the flag law: outer circle H/2 across at H/2 from the hoist, inner .4 H at .5625 H."""
-    L, red = H*1.5, (.9, .06, .08)
-    for i in range(4):
-        u0, u1 = L*i/4, L*(i+1)/4
-        q = [at(u0, 0, 0), at(u1, 0, 0), at(u1, H, 0), at(u0, H, 0)]
-        k.face(q, red, MEMBRANE)
-        k.face([q[1], q[0], q[3], q[2]], red, MEMBRANE)
-    if plain:
-        return
-    outer = [(H*.5+H*.25*math.cos(a), H*(.5+.25*math.sin(a))) for a in np.linspace(.62, 2*math.pi-.62, n+1)]
-    inner = [(H*.5625+H*.2*math.cos(a), H*(.5+.2*math.sin(a))) for a in np.linspace(.86, 2*math.pi-.86, n+1)]
+    cloth; it may mirror. Crescent and star by the proportions of the flag law: outer circle H/2 across at H/2 from the hoist, inner .4 H at
+    .5625 H. The normals look more up than out, on both sides alike: thin cloth lets the light through, so it is as red against the sun as with it."""
+    L, red = H*1.5, (.95, .012, .03)
+    cols, m = (n+2, 2*n) if k.near else (n+1, 8)
+    ring = lambda u, r, a: [(H*u+H*r*math.cos(t), H*(.5+r*math.sin(t))) for t in np.linspace(a, 2*math.pi-a, m+1)]
     star = [(H*.82+H*rad*math.cos(a), H*(.5+rad*math.sin(a))) for a, rad in ((math.pi+math.pi*i/5, .125 if i % 2 == 0 else .048) for i in range(10))]
-    for s in (-1, 1):
-        put = lambda ring: k.face([at(u, y, s*off) for u, y in (ring if s < 0 else ring[::-1])], WHITE, PLAIN)
-        for i in range(n):
-            put([outer[i], inner[i], inner[i+1], outer[i+1]])
-        for i in range(0, 10, 2):                   # (a point of the star with the corners beside it, then its share of the middle)
-            put([star[(i+1) % 10], star[i], star[i-1]])
-            put([(H*.82, H*.5), star[(i+1) % 10], star[i-1]])
+    strip = lambda c: [t for i in range(c) for t in ((i, c+1+i, c+2+i), (i, c+2+i, i+1))]
+    parts = [([(L*i/cols, y) for y in (0, H) for i in range(cols+1)], strip(cols), red, 0, CLOTH)]
+    if not plain:
+        parts += [(ring(.5, .25, .62)+ring(.5625, .2, .86), strip(m), WHITE, off, SNOW),
+                  (star+[(H*.82, H*.5)], [(10, i, (i+1) % 10) for i in range(10)], WHITE, off, SNOW)]
+    p = lambda *q: np.asarray(at(*q), float)
+    for flat, tris, color, o, stuff in parts:
+        F, T = np.asarray(flat), np.asarray(tris)
+        a, b, c = (F[T[:, q]] for q in range(3))
+        turn = (b[:, 0]-a[:, 0])*(c[:, 1]-a[:, 1])-(b[:, 1]-a[:, 1])*(c[:, 0]-a[:, 0]) < 0
+        T[turn] = T[turn][:, ::-1]
+        out = np.asarray([np.cross(p(u+.01, y, 0)-p(u-.01, y, 0), p(u, y+.01, 0)-p(u, y-.01, 0)) for u, y in F])
+        out /= np.linalg.norm(out, axis=1)[:, None]
+        same = np.sign(out[0]@(p(*F[0], 1)-p(*F[0], 0)))                                       # -1: `at` mirrors
+        for s in (-1, 1):
+            N = out*s*.3+(0, 0, 1)
+            k.solid(np.asarray([p(u, y, s*same*o) for u, y in F]), N/np.linalg.norm(N, axis=1)[:, None], [color]*len(F), T if s > 0 else T[:, ::-1], *stuff)
 
 
 def word(text):
@@ -660,7 +669,7 @@ def steamer(k, r):
     """Small cargo and passenger steamer of about 1880 with a straight stem: the museum ship Bandırma in Samsun. Black hull on a
     red bottom, white forecastle, bridge house and after house with red roofs, buff masts, booms and funnel."""
     L, B, deck = r['len'], r['wide'], 4.4
-    black, boot, buff, roof, wood = (.1, .1, .12), (.6, .15, .1), (.98, .8, .42), (.82, .24, .14), (.62, .46, .34)
+    black, boot, buff, roof, wood = (.035, .035, .045), (.6, .15, .1), (.98, .8, .42), (.82, .24, .14), (.62, .46, .34)
     half = [(-.5, .22), (-.46, .36), (-.36, .47), (-.1, .5), (.2, .5), (.36, .4), (.46, .2)] if k.near else [(-.5, .3), (-.34, .48), (.2, .5), (.42, .3)]
     ring = [(L*u, -B*v) for u, v in half] + [(L*.5, 0)] + [(L*u, B*v) for u, v in half[::-1]]
     low = [(u if u < L*.4 else u-(.4 if u < L*.5 else .6), v*.72) for u, v in ring]
@@ -668,8 +677,10 @@ def steamer(k, r):
         low[0], low[-1] = (-L*.44, low[0][1]*.8), (-L*.44, low[-1][1]*.8)                         # the counter stern hangs over
     sheer = [deck + (2.*((u/L-.1)/.4)**2 if u > L*.1 else .9*((u/L-.1)/.6)**2) for u, _ in ring]
     mid = [(a+(c-a)*.3, b+(d-b)*.3) for (a, b), (c, d) in zip(low, ring)]
-    k.loft(low, mid, .06, 1.1, boot)
-    k.loft(mid, ring, 1.1, sheer, black, top=wood, top_style=PLAIN)
+    for u in (-.3, -.1, .1, .28):                    # she stands ashore, on blocks: the ground falls away under her stern
+        k.box(L*u-1.1, -B*.42, L*u+1.1, B*.42, 0, .9, (.5, .49, .47), PLAIN)
+    k.loft(low, mid, .06, 1.1, boot, CLOTH)                                                       # (matt: gloss made the stern grey against the sun)
+    k.loft(mid, ring, 1.1, sheer, black, CLOTH, top=wood, top_style=PLAIN)
     bow = [(u, v) for u, v in ring if u > L*.19]
     k.loft(bow, bow, [h-.05 for (u, _), h in zip(ring, sheer) if u > L*.19], [h+1.3 for (u, _), h in zip(ring, sheer) if u > L*.19], WHITE, top=wood, top_style=PLAIN)
     k.box(-L*.3, -B*.4, L*.02, B*.4, deck, deck+1.5, WHITE, PLAIN, WHITE)                         # engine casing
@@ -799,7 +810,7 @@ def flag(k, r):
     k.drum(0, 0, r.get('r', .5), r.get('r', .5)/2, 0, h, WHITE, 6 if k.near else 4)
     H = h*.2 - .3
     L = H*1.5                                       # 1 : 1.5, the flag law
-    wave = lambda u: float(np.interp(u, [L*i/4 for i in range(5)], [math.sin(i*1.4)*L*.05 for i in range(5)]))                # a slow wave
+    wave = lambda u: math.sin(u/L*5.6)*L*.05         # a slow wave
     turkish(k, lambda u, y, o: (.3+u, wave(u)+o, h-.3-H+y), H, 12 if k.near else 5, .12 if k.near else .3, r.get('plain'))
 
 
