@@ -47,13 +47,14 @@ export function fmtDist(m) {
  * Roughly how long the assisted approach (flight.assist.app) still takes at gs m/s; flown: within half a minute. Half of
  * the players who left the landing lesson did so after 45–50 s of its two to three minutes, not knowing how much was left.
  */
-export function approachEta(a, gs) {
+export function approachEta(a, gs, h = 0, fighter = false) {
   const v = Math.max(gs || 0, 40);
   const s = a.stage === 'final' ? a.dist / v + 18
     : a.stage === 'in' ? (Math.max(a.along, 0) + Math.abs(a.lateral) * 0.9) / v + 30
       // (from far beside the runway the way to its line is most of it: 35 km out the panel said 1½ minutes of eight)
       : Math.max((Math.max(0, a.gateDist - a.along) + a.gateDist + 5000) / v, (Math.max(a.along, a.gateDist + 3000) + Math.abs(a.lateral) * 1.1) / v + 45);
-  return etaText(s);
+  // from high up (h m over the runway) it is the height that takes the time: 5,600 m over it the panel said 1½ minutes of seven
+  return etaText(h > 1000 ? Math.max(s, (h - 500) / (fighter ? 22 : 15) + 160) : s);
 }
 /**
  * The same in a glide without engines, whose way may still go round the runway: before the final it is the energy left

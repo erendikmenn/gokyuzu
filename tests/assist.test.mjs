@@ -411,6 +411,15 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     if (!f.onGround || f.crashed || !said.length) off.push(`${id}: not flown`); for (const [at, stage, text] of said) { const k = secs(text) / (t - at); if (!(k > 0.5 && k < 1.6)) off.push(`${id} ${stage} ${text}, ${((t - at) / 60).toFixed(1)} min flown`); }
   }
   check('Approach strip: far beside the runway too, the time left is the one flown', !off.length, off.slice(0, 5).join('; '));
+  // … and from high up it is the height that takes the time: 5,600 m over the runway the panel said 1½ minutes of seven
+  const lofty = [];
+  for (const [id, far, h] of [['a320neo', 10000, 3000], ['b737', 25000, 7000], ['f16', 10000, 5600], ['nf5', 20000, 8000]]) {
+    const e = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', 4), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, said = [];
+    f.reset({ x: e.x - e.dx * far, z: e.z - e.dz * far, heading: e.course, altitude: h, speed: 130 }, world, {}); f.setAssist(true); f.step(1 / 30, st, world); f.assist.requestApproach(world);
+    let t = 0; for (; t < 1500 && !f.onGround && !f.crashed; t += 1 / 30) { if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, world); const a = f.assist.app, up = f.position.y - 4; if (a && Math.round(t * 30) % 600 === 0 && up > 1500) said.push([t, a.stage, up, approachEta(a, Math.hypot(f.velocity.x, f.velocity.z), up, SPECS[id].category === 'fighter')]); }
+    if (!f.onGround || f.crashed || said.length < 3) lofty.push(`${id}: not flown`); for (const [at, stage, up, text] of said) { const k = secs(text) / (t - at); if (!(k > 0.6 && k < 1.5)) lofty.push(`${id} ${stage} ${up.toFixed(0)} m ${text}, ${((t - at) / 60).toFixed(1)} min flown`); }
+  }
+  check('Approach strip: from high up too', !lofty.length, lofty.slice(0, 5).join('; '));
   check('Runway choice: short runways (OAK 15/33, 1029 m) are left out for airliners', !sf.some((n) => /KOAK (15|33)$/.test(n)), sf.join(', '));
   // a hill in the end's own way down (as the one before KSFO 01L / 01R): not picked, unless there is no ground to look at
   const hill = endOf('sf', 'KSFO 01L'), high = { getGroundHeight: (x, z) => (Math.hypot(x - hill.x + hill.dx * 5500, z - hill.z + hill.dz * 5500) < 900 ? 350 : 4) };
