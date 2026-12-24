@@ -33,7 +33,7 @@ export function createPeopleView(o, mats) {
   // ---- the one they came for, and his things
   const SIDE = S.kind === 'sea' ? 1.9 : 0.8, DOORWAY = face(SIDE, 0.35);                  // how far beside him the winchman comes down; the raft's door looks there
   let man = null, raft = null, chute = null, smoke = null, stretcher = null, empty = null, straps = null, folk = [], medics = [], crowd = null, chimneys = null;
-  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 15, rise: 46, quick: light ? 0 : 0.3, s0: 1.2, s1: light ? 13 : 11, near: 4, lean: 0.55, dense: 0.62, seed: 13, wind, from: [0.95, 0.27, 0.03], to: [0.86, 0.36, 0.13] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
+  const orange = (at, dy, n0) => createPuffs({ n: light ? 22 : n0, life: 11, rise: 22, quick: light ? 0 : 0.3, s0: 1.0, s1: light ? 7 : 6, near: 4, lean: 0.55, dense: 0.8, seed: 13, wind, from: [0.95, 0.17, 0.012], to: [0.90, 0.23, 0.045] }, (i, v) => v.set(at.x + (r() - 0.5) * 0.3, dy + 0.2, at.z + (r() - 0.5) * 0.3, burning ? 1 : 0));
   let burning = true;
   if (S.kind === 'sea') {
     raft = put(mesh(P.raftGeometry()), 0, 0, 0, DOORWAY);
@@ -250,7 +250,7 @@ export function createPeopleView(o, mats) {
         }
       } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; const k = 1 + 0.10 * Math.sin(t * 2.3) + 0.35 * wash * Math.sin(t * 11) + 0.25 * wash; chute.scale.set(1, k, 1); } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
       if (raft) raft.visible = things; if (crowd) crowd.visible = near;
-      if (smoke) { smoke.mesh.visible = heli < 9000 || warm; burning = !sys.aboard; if (smoke.mesh.visible) smoke.update(dt); }
+      if (smoke) { smoke.mesh.visible = heli < 9000 || warm; burning = !sys.aboard; if (smoke.mesh.visible) { smoke.uniforms.uWash.value.set(p0.x - site.x, p0.y + 1.6 - site.y, p0.z - site.z, wash); smoke.update(dt); } }
       if (chimneys) { chimneys.mesh.visible = heli < 5000 || warm; if (chimneys.mesh.visible) chimneys.update(dt); }
       if (goal) {
         const d = Math.hypot(s.x - goal.x, s.z - goal.z); amb.visible = d < 4000 || warm;
