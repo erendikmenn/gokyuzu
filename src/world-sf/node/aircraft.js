@@ -142,8 +142,9 @@ registerPort('uh60-wash', (m) => {
       const ring = smoothstep(0.62, 1.12, rr.add(wide.mul(0.12))).mul(float(1).sub(smoothstep(1.15, 2.7, rr.sub(wide.mul(0.3))))).toVar();
       const far = float(1).sub(ring).mul(smoothstep(1.2, 1.9, rr)).mul(float(1).sub(smoothstep(REACH * 0.52, REACH * 0.976, rr))).mul(0.34).mul(smoothstep(0.52, 0.8, torn));
       const eye = float(1).sub(smoothstep(0.5, 1.15, rr)).toVar();
+      const swell = sin(turn.mul(3).add(rr.mul(4)).sub(T.mul(0.9))).add(sin(turn.mul(2).sub(rr.mul(7)).add(T.mul(1.3)))).mul(min(rr.mul(3), 1)).toVar();
       const foam = max(ring.mul(smoothstep(0.34, 0.7, torn).mul(0.64).add(0.24)).add(far),
-        eye.mul(fine).mul(0.016).mul(smoothstep(-0.4, 1, sin(rr.mul(31).sub(T.mul(8)).add(sin(vUv.x.mul(5.3).add(T)).mul(1.3)).add(sin(vUv.y.mul(4.7).sub(T.mul(0.8))).mul(1.3)))))).mul(uRing).toVar();
+        eye.mul(fine).mul(0.02).mul(smoothstep(-0.5, 1.3, swell)).mul(smoothstep(-0.2, 1, sin(rr.mul(rr.mul(16).add(23)).sub(T.mul(8)).add(sin(vUv.x.mul(5.3).add(T)).mul(2.3)).add(sin(vUv.y.mul(4.7).sub(T.mul(0.8))).mul(2.3)).add(swell))))).mul(uRing).toVar();
       const dark = eye.mul(0.42).mul(float(1).sub(foam)).mul(uRing).toVar();
       const veil = uHaze.mul(smoothstep(0.3, 1, rr.add(wide.mul(0.12)))).mul(float(1).sub(smoothstep(1, 2.7, rr.sub(wide.mul(0.25))))).mul(smoothstep(0.28, 0.72, torn).mul(0.55).add(0.45)).toVar();
       const al = foam.add(dark).add(veil).toVar();

@@ -62,7 +62,8 @@ const FS = /* glsl */`
       float ring = smoothstep(0.62, 1.12, rr + 0.12 * wide) * (1.0 - smoothstep(1.15, 2.7, rr - 0.3 * wide));
       float foam = ring * (0.24 + 0.64 * smoothstep(0.34, 0.70, torn)) + (1.0 - ring) * smoothstep(1.2, 1.9, rr) * (1.0 - smoothstep(REACH * 0.52, REACH * 0.976, rr)) * 0.34 * smoothstep(0.52, 0.80, torn);
       float eye = 1.0 - smoothstep(0.5, 1.15, rr);
-      foam = max(foam, eye * fine * 0.016 * smoothstep(-0.4, 1.0, sin(rr * 31.0 - vSeed * 8.0 + 1.3 * sin(vUv.x * 5.3 + vSeed) + 1.3 * sin(vUv.y * 4.7 - vSeed * 0.8))));
+      float swell = (sin(turn * 3.0 + rr * 4.0 - vSeed * 0.9) + sin(turn * 2.0 - rr * 7.0 + vSeed * 1.3)) * min(rr * 3.0, 1.0);      // (ripples in torn arcs at uneven distances, not rings of a target)
+      foam = max(foam, eye * fine * 0.020 * smoothstep(-0.5, 1.3, swell) * smoothstep(-0.2, 1.0, sin(rr * (23.0 + 16.0 * rr) - vSeed * 8.0 + 2.3 * sin(vUv.x * 5.3 + vSeed) + 2.3 * sin(vUv.y * 4.7 - vSeed * 0.8) + swell)));
       foam *= uRing;
       float dark = eye * 0.42 * (1.0 - foam) * uRing;
       // on land: what the wind drives along the ground, one veil from under the disc out past it, that the puffs rise from
