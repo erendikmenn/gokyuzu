@@ -118,6 +118,11 @@ test('a material with a colour of its own at night, lettering brighter or weaker
   assert.match(nightCode(A320, true).light, /vMapUv.*totalEmissiveRadiance \*= 1\.0 - 0\.9 \* uCkNight/); assert.doesNotMatch(nightCode(A320, false).light, /vMapUv/);
 });
 
+test('737: the four looks at the small print are taken only where the paint is not black (there is no lettering on black, and what they found was multiplied by 0)', () => {
+  const { light } = nightCode(B737, true, B737.print), at = light.indexOf('if ( ckBack > 0.0 ) {'), end = light.indexOf('ckBack *= dot( e', at); assert.ok(at > light.indexOf('float ckBack ='));
+  assert.equal(light.split('textureGrad(').length - 1, 4); assert.equal(light.slice(at, end).split('textureGrad(').length - 1, 4); assert.ok(light.indexOf('dFdx( vEmissiveMapUv )') < light.indexOf('if ('), 'the slopes are taken before any branch');
+});
+
 test('displays: by day the veil draws nothing; at night sky, ground and map stay under the figures', () => {
   const calls = [], g = { set fillStyle(v) { calls.push(v); }, fillRect: (...a) => calls.push(a) };
   for (const world of [null, {}, { environment: { night: 0 } }]) nightVeil(g, world, .6, 0, 0, 10, 10); assert.deepEqual(calls, []);

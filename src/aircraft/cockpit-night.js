@@ -87,10 +87,10 @@ export function nightCode({ lamps = [], fill = null, ink = null, dark = [], quie
     float ckInk = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
     vec2 ckRim = vCkInk < 1.5 ? ${black} : ${grey};      // (both, whatever the aircraft has: a few triangles of the 737 do cross a box's edge)
     float ckBack = clamp( ( ckInk - ckRim.x ) * ckRim.y, 0.0, 1.0 ); ckBack *= ckBack * ( 3.0 - 2.0 * ckBack );
-    ${ink.share ? `{ vec3 a = textureGrad( emissiveMap, vEmissiveMapUv + 0.25 * ( ckU + ckV ), 0.3 * ckU, 0.3 * ckV ).rgb, b = textureGrad( emissiveMap, vEmissiveMapUv + 0.25 * ( ckU - ckV ), 0.3 * ckU, 0.3 * ckV ).rgb,
+    ${ink.share ? `if ( ckBack > 0.0 ) { vec3 a = textureGrad( emissiveMap, vEmissiveMapUv + 0.25 * ( ckU + ckV ), 0.3 * ckU, 0.3 * ckV ).rgb, b = textureGrad( emissiveMap, vEmissiveMapUv + 0.25 * ( ckU - ckV ), 0.3 * ckU, 0.3 * ckV ).rgb,
       c = textureGrad( emissiveMap, vEmissiveMapUv - 0.25 * ( ckU + ckV ), 0.3 * ckU, 0.3 * ckV ).rgb, d = textureGrad( emissiveMap, vEmissiveMapUv - 0.25 * ( ckU - ckV ), 0.3 * ckU, 0.3 * ckV ).rgb;
       vec4 e = min( vec4( min( a.r, min( a.g, a.b ) ), min( b.r, min( b.g, b.b ) ), min( c.r, min( c.g, c.b ) ), min( d.r, min( d.g, d.b ) ) ) / ${f(ink.share)}, 1.0 );
-      ckBack *= dot( e, vec4( 0.25 ) ); }      // (lettering alone, no screws, and as much of it as lies under the pixel; it is too faint for the map's smaller levels: four looks at the large one)` : ''}
+      ckBack *= dot( e, vec4( 0.25 ) ); }      // (lettering alone, no screws, and as much of it as lies under the pixel; it is too faint for the map's smaller levels: four looks at the large one. None where the paint is black: a third of the 737's panels)` : ''}
     ${ink.rim ? `if ( ${inside(ink.rim.region, 'vMapUv')} && ! ( ${any(ink.rim.inner, 'vMapUv')} ) ) ckBack = 0.0;` : ''}
     totalEmissiveRadiance += ${vec(ink.color.map((c) => c * ink.power))} * ( ckBack * ${gains ? '( 1.0 + 8.0 * ( vCkInk - floor( vCkInk + 0.5 ) ) ) * ' : ''}uCkNight );
     ${ink.digits ? `if ( vCkInk < 1.5 ) totalEmissiveRadiance += ${vec(ink.digits)} * ( smoothstep( 0.18, 0.4, diffuseColor.r - 2.5 * diffuseColor.g ) * uCkNight );` : ''}
