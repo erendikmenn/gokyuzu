@@ -383,9 +383,9 @@ impl FwAssist {
         at.on = true; at.i = m.lever_power(); at.prev = -1.0; at.rate = 0.0; at.lever0 = self.last_lever; at.tgt = m.ias; at.bias = 0.0;
     }
 
-    /// No thrust to be had: every engine out, or no fuel.
     /// An airliner on one engine: the live one turns it (assist.js _oneOut).
     fn one_out(&self, m: &FixedWing) -> bool { !self.fighter && m.fuel > 0.0 && m.pp.engines.iter().any(|e| e.failed) && m.pp.engines.iter().any(|e| !e.failed) }
+    /// No thrust to be had: every engine out, or no fuel.
     fn no_thrust(m: &FixedWing) -> bool { !(m.fuel > 0.0 && m.pp.engines.iter().any(|e| !e.failed)) }
 
     /// Gliding (engines out): the flight-path angles that keep the speed in its band (assist.js _glideBand).
@@ -725,10 +725,10 @@ impl FwAssist {
         else if self.app.is_none() && !self.climbout && !gd && self.air_t > 45.0 && has_runways(w) { self.cue = Cue::Approach; }
     }
 
-    /// Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt; for an aircraft that flies its
-    /// approach closer to the stall than that (F-4E: vlsFactor 1.10), 4 % below its VLS.
     /// The most power the layer may set, 1..2 = afterburner: a fighter on one engine has the live one's too (share 0..1).
     fn top_power(&self, m: &FixedWing, share: f64) -> f64 { if m.fx.thrust_yaw_comp && m.pp.has_ab && !self.dead { 1.0 + share } else { 1.0 } }
+    /// Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt; for an aircraft that flies its
+    /// approach closer to the stall than that (F-4E: vlsFactor 1.10), 4 % below its VLS.
     fn v_prot(m: &FixedWing) -> f64 { or(m.v_speeds.vs1g, 40.0) * m::min2(1.15, m.s.vls_factor.unwrap_or(1.2) - 0.04) + 3.0 * KT }
 
     /// On the final of an end with a hill before it (final_clear), flown by hand, the hill behind: the approach goes straight in.
