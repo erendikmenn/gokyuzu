@@ -23,7 +23,7 @@ export const MISSIONS = [
   {
     id: 'tr-ege-onleme', title: 'Ege: önleme', aircraft: 'f16', livery: 'gri', minutes: 8, level: 1, teaches: 'Kalkıştan önlemeye',
     brief: 'Alarm: Çiğli\'den kalk, liderine katıl. Batıdan iki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya döner: sahadan çıkana kadar peşinden git.',
-    goal: 'İki rakibi de sahanın dışına sür, yuvaya dön. Doğudaki hassas noktaya ulaşırlarsa görev biter.',
+    goal: 'İki rakibi de sahadan çıkar, yuvaya dön. Doğudaki noktaya ulaşırlarsa görev biter.',
     params: { level: 'acemi', alt: 4900, side: 1 },
     build: (p) => {
       const base = at(27.01, 38.51), out = 270, mate = from(base, 300, 9000);
@@ -45,8 +45,8 @@ export const MISSIONS = [
   },
   {
     id: 'tr-ege-it-dalasi', title: 'Ege: it dalaşı', aircraft: 'f16', livery: 'gri', minutes: 8, level: 2, teaches: 'Baskı kurmak, bırakmamak',
-    brief: 'İki numarasın, lideri izle. İki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılınca batıya kaçar; peşini bırakırsan geri döner. Arkana geçen seni de yıpratır: lider bir kez kurtarır.',
-    goal: 'İki rakibi de sahanın dışına sür, yuvaya dön. Doğudaki hassas noktaya ulaşırlarsa görev biter.',
+    brief: 'İki numarasın, lideri izle. İki F-16 görev sahasına giriyor. Kimse ateş etmez: arkasında kaldıkça kararlılığı düşer, bırakırsan toparlar. Kırılan batıya kaçar, bırakırsan döner. Arkana geçen seni yıpratır: lider bir kez kurtarır.',
+    goal: 'İki rakibi de sahadan çıkar, yuvaya dön. Doğudaki noktaya ulaşırlarsa görev biter.',
     params: { level: 'orta', hdg: 260, alt: 5200 },
     build: (p) => {
       const me = place(AREA, p.hdg + 180, 9000, p.hdg, 0), lider = place(AREA, p.hdg + 180, 8400, p.hdg, 450);
