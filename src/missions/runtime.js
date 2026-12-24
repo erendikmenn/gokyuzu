@@ -415,7 +415,7 @@ export function createMissionRuntime(plan, ctx) {
         ui.update({ s, t: s.t, limit: mission.limit, objective: objectives[cur] || null, phase, flight: f });
       }
       const at = objectives[cur], tg = at && at.status === 'active' ? at.target : null;
-      const seen = tg && mission.tribute && at.def.type === 'pass' && Math.hypot(tg.x - s.x, tg.z - s.z) < 1500;   // (the monument itself is in sight now: no mark over it)
+      const seen = tg && (at.def.type === 'rock' || (mission.tribute && at.def.type === 'pass')) && Math.hypot(tg.x - s.x, tg.z - s.z) < 1500;   // (the monument itself is in sight now: no mark over it; the strip keeps the way and the distance)
       if (phase === 'run' || phase === 'ending') ui.pointer(ctx.camera, seen ? null : tg, s);
       else ui.pointer(null, null, s);
     },
