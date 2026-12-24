@@ -227,6 +227,8 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
       for (const p of m.route || []) if (!inside(p.x, p.z) || !(p.alt > 100)) bad.push(`${def.id} route point`);
       if (!m.title || !m.brief || !m.goal || !m.teaches || /\{\w+\}/.test(m.brief + m.goal + (m.en ? m.en.brief + m.en.goal : ''))) bad.push(`${def.id} text`);
       if (ascii.test(m.title + m.brief + m.goal + m.teaches + (m.note || ''))) bad.push(`${def.id} ASCII place name`);
+      const said = /(\d(?:,\d)?)°/.exec((/[^.]*süzülüş[^.]*/.exec(m.brief) || [''])[0]);   // (the glide path a brief names is that of the runway ahead: Sabiha Gökçen's 06L has 3.5°)
+      if (said && e && st.final && Math.abs(+said[1].replace(',', '.') - Math.atan(e.gsTan) * 180 / Math.PI) > 0.05) bad.push(`${def.id} ${day || ''} says ${said[0]}, ${e.name} has ${(Math.atan(e.gsTan) * 180 / Math.PI).toFixed(1)}°`);
       const sentences = m.brief.split(/[.!?](\s|$)/).filter((x) => x && x.trim().length > 2).length;
       if (sentences < 1 || sentences > 3) bad.push(`${def.id} brief ${sentences} sentences`);
       if (day && !m.note) bad.push(`${def.id} daily note`);

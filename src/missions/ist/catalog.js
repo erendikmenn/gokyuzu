@@ -354,7 +354,7 @@ const ALL = [
   },
   {
     id: 'ist-saw-inis', title: 'Sabiha Gökçen\'e iniş', aircraft: 'b737', minutes: 2, level: 1, teaches: 'Son yaklaşma ve yumuşak iniş',
-    brief: 'Pendik açıklarından Sabiha Gökçen\'e son yaklaşmadasın: takım ve flaplar açık, hız ayarlı. Merkez hattında ve 3°\'lik süzülüşte kal, eşikten sonra gazı kes ve burnu hafifçe kaldır.',
+    brief: 'Pendik açıklarından Sabiha Gökçen\'e son yaklaşmadasın: takım ve flaplar açık, hız ayarlı. Merkez hattında ve {gs}°\'lik süzülüşte kal, eşikten sonra gazı kes ve burnu hafifçe kaldır.',
     goal: '{rw} pistine iniş: temas bölgesine, 200 ft/dk civarında.',
     params: { rw: '06L', dist: 8000 },
     build: (p) => ({
@@ -963,6 +963,7 @@ export function buildMission(id, day = null, { hidden = false } = {}) {
     if (k === 'dist') return en ? (Math.round((built.dist ?? params.dist ?? 0) / 100) / 10).toFixed(1) : km(built.dist ?? params.dist ?? 0);
     if (k === 'side') return params.index === 1 ? 'sağ' : 'sol';
     if (k === 'back') return params.rw === '24L' ? '06R' : '06L';
+    if (k === 'gs') return String(RW_ENDS[built.start.final].gs ?? 3).replace('.', ',');   // (Sabiha Gökçen: 06L 3,5°, 06R 3°)
     if (k === 'target') return built.targetName || '';
     if (k === 'gates') { const g = built.objectives.find((o) => o.gates).gates[0]; return `${g.y - g.hh}–${g.y + g.hh}`; }   // (the day's height)
     if (k === 'dirText') return en ? (params.dir === 'left' ? 'left (anticlockwise)' : 'right (clockwise)') : params.dir === 'left' ? 'sola (saat yönünün tersine)' : 'sağa (saat yönünde)';
