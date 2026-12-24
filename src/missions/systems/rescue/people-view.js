@@ -90,11 +90,11 @@ export function createPeopleView(o, mats) {
   group.position.copy(site);
 
   // ---- what happens
-  const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qy = new THREE.Quaternion();
+  const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), qi = new THREE.Quaternion(), q1 = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qy = new THREE.Quaternion();
   const hk = { x: 0, z: 0, vx: 0, vz: 0, far: 0, on: false };                   // the hook's swing, in the world
   const team = { x: 0, z: 0, a: 0, home: { x: 0, z: 0 } };               // the group on the ground that comes aboard, from the site
   const way = createWay(), step4 = { x: 0, z: 0, a: 0 };
-  let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, from0 = 0;
+  let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, from0 = 0, sitting = 0;
   const home = S.kind === 'village' ? { ...WAIT } : S.kind === 'plain' ? { x: 0, z: 0 } : { x: 0, z: 0 };
   const ground = (x, z) => env.groundAt(site.x + x, site.z + z) - site.y;
   /** A thing hanging or standing on the aircraft, given in the world and drawn in the aircraft's axes (no lag, no jitter). */
@@ -142,6 +142,14 @@ export function createPeopleView(o, mats) {
       straps.visible = !down; if (!down) { straps.position.copy(m.position); straps.quaternion.copy(m.quaternion); }
       if (onIt) man.at.visible = false;
     } else if (st === 'up') { onCraft(man.at, hx - Math.sin(yaw) * 0.42, gy - 0.02, hz - Math.cos(yaw) * 0.42, yaw + Math.PI); man.pose('sling', t); if (man.at.parent !== craft) craft.add(man.at); }
+  }
+
+  /** The climber is laid on the stretcher beside him, on his back; then they cover him and strap him down (the full stretcher). k 0..1 */
+  function layDown(k) {
+    const a = face(-SIDE, -0.35) + Math.PI / 2, x = 0.1, z = 0.62, h = man.at.position; man.pose('lie', t, k);      // (the head where the full stretcher has it)
+    w.set(x * k, ground(x * k, z * k) + 0.22 + 0.05 * k + 0.16 * Math.sin(k * Math.PI), z * k);        // (his hips: they lift him over)
+    man.at.quaternion.setFromAxisAngle(up, sitting).slerp(q1.setFromAxisAngle(up, a).multiply(qy.setFromAxisAngle(v.set(1, 0, 0), Math.PI / 2)), k);
+    h.set(0, man.bones[0].position.y, 0).applyQuaternion(man.at.quaternion); h.subVectors(w, h);
   }
 
   /** Those who come on foot. In the village they wait with him and come; on the plain two of the crew go out for him and bring him. */
@@ -230,16 +238,18 @@ export function createPeopleView(o, mats) {
         if (wn || winchman.at.visible) lift(dt, s, wn, cur);
         if (straps && !wn) straps.visible = stretcher.visible = empty.visible = warm;
         if (warm) { winchman.at.visible = cable.visible = hook.visible = true; if (straps) straps.visible = stretcher.visible = empty.visible = true; }
-        if (spot2) { spot2.visible = near && !sys.aboard && st !== 'up'; if (spot2.visible) { spot2.position.set(0, ground(0, 0) + 0.05, 0.1); spot2.quaternion.setFromUnitVectors(up, w.set(ground(-0.6, 0) - ground(0.6, 0), 1.2, ground(0, -0.6) - ground(0, 0.6)).normalize()); } }
+        if (spot2) { spot2.visible = near && !sys.aboard && st !== 'up' && !man.at.castShadow; if (spot2.visible) { spot2.position.set(0, ground(0, 0) + 0.05, 0.1); spot2.quaternion.setFromUnitVectors(up, w.set(ground(-0.6, 0) - ground(0.6, 0), 1.2, ground(0, -0.6) - ground(0, 0.6)).normalize()); } }
         if (st !== 'up') {
           if (st === 'in' || sys.aboard || straps && st === 'work' && wn.t > cur.def.work * 0.55) man.at.visible = false;
           else if ((man.at.visible = near)) {
             if (man.at.parent !== group) group.add(man.at);
+            const lay = straps && st === 'work' ? smooth(0.16, 0.38, wn.t / cur.def.work) : 0; if (lay > 0) layDown(lay); else {
             const dx = s.x - site.x, dz = s.z - site.z, sea = S.kind === 'sea', bob = sea ? 0.10 * Math.sin(t * 1.25) + 0.05 * Math.sin(t * 2.1) + 0.05 * wash * Math.sin(t * 9) : 0;
             if (sea) { raft.position.set(0.25 * wash * Math.sin(t * 1.3), bob, 0.25 * wash * Math.cos(t * 1.1)); raft.rotation.set(0.05 * Math.sin(t * 1.4) + 0.05 * wash * Math.sin(t * 7), DOORWAY + 0.12 * Math.sin(t * 0.3), 0.05 * Math.cos(t * 1.1)); }
-            const ry = raft ? raft.rotation.y : 0; man.at.position.set(sea ? raft.position.x - Math.sin(ry) * 1.14 : 0, sea ? bob + 0.40 : ground(0, 0), sea ? raft.position.z - Math.cos(ry) * 1.14 : 0); man.at.rotation.y = sea ? ry : turn(man.at.rotation.y, face(dx, dz), Math.min(1, dt * 2 + (warm ? 1 : 0)));
+            const ry = raft ? raft.rotation.y : 0; man.at.position.set(sea ? raft.position.x - Math.sin(ry) * 1.14 : 0, sea ? bob + 0.40 : ground(0, 0), sea ? raft.position.z - Math.cos(ry) * 1.14 : 0); man.at.rotation.set(0, sitting = sea ? ry : turn(sitting, face(dx, dz), Math.min(1, dt * 2 + (warm ? 1 : 0))), 0);
             const busy = st === 'work' || (wn && wn.len > wn.need * 0.7);
             man.pose(busy || straps || heli < 24 ? 'sit' : 'sitwave', t);             // (the climber's foot is broken, the other sits in the door of the raft)
+            }
           }
         }
       } else if (S.kind === 'plain') { if (near) board(dt, s, cur && cur.come ? cur : sys.aboard ? null : cur, wash); if (sys.aboard) man.at.visible = false; if (chute) { chute.visible = things; chute.scale.y = 1 + 0.08 * Math.sin(t * 1.7) + 0.25 * wash; } } else if (S.kind === 'village' && near) board(dt, s, cur && cur.come ? cur : sys.aboard ? IN : null, wash);
@@ -248,7 +258,7 @@ export function createPeopleView(o, mats) {
       if (chimneys) { chimneys.mesh.visible = heli < 5000 || warm; if (chimneys.mesh.visible) chimneys.update(dt); }
       if (goal) {
         const d = Math.hypot(s.x - goal.x, s.z - goal.z); amb.visible = d < 4000 || warm;
-        if (amb.visible) { if (!placed && d < 1500) { placed = true; park(); } if (d < 1500) amb.position.y = ground(amb.position.x, amb.position.z); blue.visible = warm || (t * 2.4) % 1 < 0.5; if (d < 600) nurse.pose(wash > 0.3 && d < 60 ? 'crouch' : 'stand', t); }
+        if (amb.visible) { if (!placed && d < 1500) { placed = true; park(); } if (d < 1500) amb.position.y = ground(amb.position.x, amb.position.z); blue.visible = warm || (t * 2.4) % 1 < 0.5; spot.visible = !nurse.at.castShadow; if (d < 600) nurse.pose(wash > 0.3 && d < 60 ? 'crouch' : 'stand', t); }
       }
       if (dt > 0) sounds(dt, s, cur);
     },

@@ -97,6 +97,13 @@ if (!only) {
   check('far away he hears it with the thousands\' dot, and the stretcher is lifted in', far.startsWith('4.650\u00a0m uzağa indin') && words.has('Sedye içeri alınıyor') && !words.has('Biniyor') && o.status === 'done', `${far}; ${[...words].join(' › ')}`);
 }
 
+// ---- the height beside the ring says what the cable does
+if (!only) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { hoverReadout } = await import('../src/missions/objectives.js'), d = buildMission('tr-ege-arama').objectives[1], o = new objectives.hoist(d, { sys: { rescue: { wind: { x: 0, z: 0, speed: 0 }, take() {} } } });
+  const at = (y, hdg = 0, x = d.x - 1.75, z = d.z) => { o.start(); o.update({ x, z, y, gs: 0, onGround: false, hdg, dt: 0.1 }); const r = hoverReadout(o.def, { x, z, y, gs: 0, onGround: false, hdg }); return `${r.ok ? 'ok' : r.text.slice(0, 7)}/${o.winch.state}`; };
+  const got = [at(13), at(20.6), at(23), at(13, 90, d.x, d.z - 1.75), at(13, 0, d.x + 13)]; check('green is the height at which the cable goes down, and the arm is what counts', got.join() === 'ok/down,ok/down,▼ alçal/idle,ok/down,13 m (8/idle', got.join(', '));
+}
+
 // ---- the nose into the wind, and nobody is flown off on the cable
 if (!only) {
   const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), m = buildMission('tr-ege-arama'), d = m.objectives[1], said = [], R = { wind: { x: Math.sin(120 * Math.PI / 180) * 4, z: -Math.cos(120 * Math.PI / 180) * 4, speed: 4 }, take() {} };      // (from 300°)
@@ -162,7 +169,7 @@ async function pictures() {
     if (t - prev < 0.2) return; prev = t; scene.updateMatrixWorld();
     scene.traverse((o) => { if (!Number.isFinite(o.matrixWorld.elements.reduce((x, y) => x + y, 0))) seen.lost++; });
     const at = (n, o) => { const m = scene.getObjectByName(n); return m && m.visible ? m.getWorldPosition(o) : null; };
-    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) { const S = rt.mission.rescue.scene; seen.work = Math.min(seen.work, Math.hypot(a.x - S.x, a.z - S.z)); if (cur.winch.t > 1) { b.set(HOIST.x, HOIST.y, HOIST.z).applyQuaternion(q).add(p); seen.rope.push(Math.atan2(Math.hypot(a.x - b.x, a.z - b.z), b.y - a.y) * 180 / Math.PI); } }
+    if (cur && cur.winch && cur.winch.state === 'work' && at('rescue_winchman', a)) { const S = rt.mission.rescue.scene; seen.work = Math.min(seen.work, Math.hypot(a.x - S.x, a.z - S.z)); const k = cur.winch.t / cur.def.work, C = scene.getObjectByName('rescue_climber'); if (C && C.visible && k > 0.4 && k < 0.54) { a.set(0, 1, 0).applyQuaternion(C.getWorldQuaternion(new THREE.Quaternion())); const T = scene.getObjectByName('stretcher_empty'); b.set(0, 0, -1).applyQuaternion(T.getWorldQuaternion(new THREE.Quaternion())); seen.lies = Math.min(seen.lies ?? 9, a.dot(b)); } if (cur.winch.t > 1) { at('rescue_winchman', a); b.set(HOIST.x, HOIST.y, HOIST.z).applyQuaternion(q).add(p); seen.rope.push(Math.atan2(Math.hypot(a.x - b.x, a.z - b.z), b.y - a.y) * 180 / Math.PI); } }
     if (cur && cur.winch && cur.winch.state === 'up' && at('rescue_winchman', a) && at(rt.mission.rescue.scene.kind === 'sea' ? 'rescue_swimmer' : 'stretcher', b)) seen.sling = Math.min(seen.sling, a.distanceTo(b));
     if (cur && cur.come && cur.come.state === 'load' && at('stretcher', a)) seen.load = Math.min(seen.load, a.distanceTo(p));
     if (s.agl < 8) { b.set(0.36, 0, 9.71).applyQuaternion(q).add(p); for (const n of ['stretcher', 'stretcher_empty', 'rescue_bearer']) if (at(n, a)) seen.tail = Math.min(seen.tail, Math.hypot(a.x - b.x, a.z - b.z)); }
@@ -248,6 +255,7 @@ for (const id of IDS) {
   if (pic) {
     const S = pic.seen, hoist = m.objectives.some((o) => o.type === 'hoist');
     check(`${id}: its people are where the work is`, S.lost === 0 && (hoist ? S.work < 2 && S.sling < 0.8 : S.load < 3 && S.tail > 8), hoist ? `winchman ${S.work.toFixed(1)} m from him, ${S.sling.toFixed(1)} m apart on the way up` : `${S.load.toFixed(1)} m from the middle of the cabin, never nearer than ${S.tail.toFixed(1)} m to the tail rotor`);
+    if (id === 'tr-erciyes-dagci') check('before he is covered he lies on his back on the stretcher, his head at its head', S.lies > 0.98, `${S.lies}`);
     if (hoist) { const q = S.rope.sort((x, y) => x - y), mid = q[q.length >> 1], top = q[Math.floor(q.length * 0.9)]; check(`${id}: the cable hangs straight down to the man at work`, mid < 5 && top < 8, `${mid.toFixed(1)} degrees, one time in ten more than ${top.toFixed(1)}`); }
     check(`${id}: moving them costs little`, S.ms / S.n < 0.6, `${(S.ms / S.n).toFixed(3)} ms a frame`);
   }
