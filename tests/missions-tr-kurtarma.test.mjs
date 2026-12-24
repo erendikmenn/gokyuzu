@@ -118,7 +118,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
 
 // ---- what we built is right side out: the card draws one side only, a part wound the wrong way shows its inside
 {
-  const P = await import('../src/missions/systems/rescue/props.js'), { OUTFITS, bodyOf } = await import('../src/missions/systems/rescue/people.js'), { HOIST } = await import('../src/missions/systems/rescue/winch.js');
+  const P = await import('../src/missions/systems/rescue/props.js'), { OUTFITS, bodyOf } = await import('../src/missions/systems/rescue/people.js'), { HOIST } = await import('../src/missions/systems/rescue/winch.js'), V = await import('../src/missions/systems/rescue/village.js');
   /** Closed parts of a geometry with a volume below nothing, or with neighbours that face opposite ways. */
   const inside = (g) => {
     const p = g.getAttribute('position'), ix = g.index ? g.index.array : Array.from({ length: p.count }, (_, i) => i), id = new Map(), up = [], T = [], parts = new Map(), at = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
@@ -132,7 +132,7 @@ if (!only) for (const id of IDS) for (let k = 0; k < 20; k++) {
     let bad = 0; for (const s of parts.values()) { let wrong = false, open = false; for (const [e, n] of s.E) if (!s.E.has(e.split('>').reverse().join('>'))) { if (n > 1) wrong = true; else open = true; } if (wrong || !open && s.v < -1e-6) bad++; }
     return bad;
   };
-  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)]), ['ambulance', (await import('../src/missions/systems/rescue/ambulance.js')).ambulanceGeometry()]];
+  const all = [...Object.entries(P).filter(([n]) => n.endsWith('Geometry')).flatMap(([n, f]) => n === 'houseGeometry' ? [0, 1, 2].map((k) => [`${n} ${k}`, f(k)]) : [[n, n === 'hoistGeometry' ? f(HOIST) : f()]]), ...Object.keys(OUTFITS).map((n) => [n, bodyOf(n)]), ['mosque', V.mosqueGeometry()], ['pole', V.poleGeometry()], ['ambulance', (await import('../src/missions/systems/rescue/ambulance.js')).ambulanceGeometry()]];
   const bad = all.filter(([, g]) => inside(g)).map(([n, g]) => `${n}: ${inside(g)}`);
   { const { createPerson } = await import('../src/missions/systems/rescue/people.js'), p = createPerson('medic', null), top = (low) => { p.pose('carry', 1, 1, low); return p.bones[2].getWorldPosition(new THREE.Vector3()); }, a = top(0), b = top(1); check('under the blades they bend forward', a.y - b.y > 0.08 && a.z - b.z > 0.15, `${(a.y - b.y).toFixed(2)} m lower, ${(a.z - b.z).toFixed(2)} m forward`); }
   check('nothing we built is inside out', !bad.length, bad.join(', ') || `${all.length} shapes`);
@@ -160,6 +160,17 @@ async function pictures() {
     if (s.agl < 8) { b.set(0.36, 0, 9.71).applyQuaternion(q).add(p); for (const n of ['stretcher', 'stretcher_empty', 'rescue_bearer']) if (at(n, a)) seen.tail = Math.min(seen.tail, Math.hypot(a.x - b.x, a.z - b.z)); }
   };
   return { watch, seen };
+}
+
+if (!only || only === 'tr-kar-koyu') {
+  // the village: a lane along the slope, houses with their doors to it, room for the rotor, everything on foot from the lane
+  const { layVillage, LANE } = await import('../src/missions/systems/rescue/village.js'), { rng } = await import('../src/missions/util.js'), M = buildMission('tr-kar-koyu'), S = M.rescue.scene, h = (x, z) => H(S.x + x, S.z + z) - S.y;
+  for (const n of [34, 20]) {
+    const v = layVillage({ h, r: rng(41), n, from: M.start.hdg * Math.PI / 180 }), all = [...v.houses, v.mosque], off = (p) => Math.min(...v.lane.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
+    const rise = Math.max(...v.lane.slice(1).map((p, i) => Math.abs(h(p.x, p.z) - h(v.lane[i].x, v.lane[i].z)) / 6)), near = Math.min(...[...all, ...v.poles, ...v.trees].map((p) => Math.hypot(p.x, p.z))), tight = Math.min(...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
+    const doors = v.houses.filter((a) => { const q = v.lane.reduce((m, p) => (Math.hypot(p.x - a.x, p.z - a.z) < Math.hypot(m.x - a.x, m.z - a.z) ? p : m)), l = Math.hypot(q.x - a.x, q.z - a.z); return (-Math.sin(a.a) * (q.x - a.x) - Math.cos(a.a) * (q.z - a.z)) / l > 0.6; }).length;
+    check(`a village of ${n}: houses along one lane, doors to it, none where one lands`, v.houses.length >= n * 0.85 && doors === v.houses.length && rise < 0.1 && near > 60 && tight > 14 && Math.min(...all.map(off)) > LANE + 7 && v.poles.length >= 6 && v.trees.length >= 8 && v.paths.length === all.length, `${v.houses.length} houses, ${v.poles.length} poles, ${v.trees.length} poplars; lane ${(rise * 100).toFixed(0)} %, nearest ${near.toFixed(0)} m, ${tight.toFixed(0)} m apart`);
+  }
 }
 
 if (!only || only === 'tr-orman-yangini') {

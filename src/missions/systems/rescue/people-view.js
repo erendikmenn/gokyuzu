@@ -2,6 +2,7 @@
 // stretcher reaches the cabin door. The objectives (objectives.js, winch.js) say how far each of it is.
 import * as THREE from 'three';
 import { createPuffs } from './fx.js';
+import { createVillage } from './village.js';
 import { createAmbulance } from './ambulance.js';
 import { createPerson } from './people.js';
 import * as P from './props.js';
@@ -11,6 +12,9 @@ import { rng, clamp } from '../../util.js';
 
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+
+/** Where the stretcher waits in the village, from the landing place (m). */
+const WAIT = { x: Math.cos(2.2) * 41, z: Math.sin(2.2) * 41 };
 
 export function createPeopleView(o, mats) {
   const { sys, spec, env, scene, state, quality, touch, world } = o, S = spec.scene, light = touch || quality.id === 'low', wind = sys.wind, r = rng(41);
@@ -76,28 +80,10 @@ export function createPeopleView(o, mats) {
     amb.position.set(at[0] - site.x, at[1] - site.y, at[2] - site.z); amb.rotation.y = -at[3] + 0.5;
   }
 
-  /** Houses round the pad: instanced, on ground that is not too steep, never where one lands. */
+  /** The village beside the landing place: its lane, houses, paths, poles, poplars, mosque (village.js). */
   function village() {
-    const kinds = [0, 1, 2].map(() => []), roofs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), used = [];
-    for (let i = 0; i < 900 && used.length < (light ? 20 : 34); i++) {
-      const a = r() * 6.2832, d = 62 + 210 * Math.pow(r(), 1.2), x = Math.cos(a) * d, z = Math.sin(a) * d, y = env.groundAt(site.x + x, site.z + z);
-      const sl = Math.max(Math.abs(env.groundAt(site.x + x + 6, site.z + z) - env.groundAt(site.x + x - 6, site.z + z)), Math.abs(env.groundAt(site.x + x, site.z + z + 6) - env.groundAt(site.x + x, site.z + z - 6))) / 12;
-      if (sl > 0.2 || used.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 17 * 17) || (world.getObstacleHeight && world.getObstacleHeight(site.x + x, site.z + z) > y + 1)) continue;
-      const gx = env.groundAt(site.x + x + 6, site.z + z) - env.groundAt(site.x + x - 6, site.z + z), gz = env.groundAt(site.x + x, site.z + z + 6) - env.groundAt(site.x + x, site.z + z - 6);
-      const h = { x, z, y: y - site.y, a: face(-gx || 0.01, -gz || 0.01) + (r() - 0.5) * 0.5, k: Math.floor(r() * 3) };   // (the door looks down the slope)
-      used.push(h); kinds[h.k].push(h); roofs.push({ x, y: h.y + 4.9, z });
-    }
-    const set = (im, L) => { L.forEach((h, i) => im.setMatrixAt(i, m.compose(v.set(h.x, h.y, h.z), q.setFromAxisAngle(up, h.a), one))); im.instanceMatrix.needsUpdate = true; };
-    const ims = kinds.map((L, k) => { const im = new THREE.InstancedMesh(P.houseGeometry(k), mats.body, Math.max(1, L.length)); im.count = L.length; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.name = 'village_house'; set(im, L); group.add(im); return im; });
-    const stacks = used.filter((_, i) => i % 3 === 0).map((h) => ({ x: h.x + 11 * Math.cos(h.a + 1), z: h.z - 11 * Math.sin(h.a + 1), y: 0, a: h.a })), st = new THREE.InstancedMesh(P.stackGeometry(), mats.body, Math.max(1, stacks.length));
-    far.push(...ims, st); st.name = 'village_stack'; st.castShadow = st.receiveShadow = true; st.frustumCulled = false; group.add(st);
-    const lay = () => { for (const s of stacks) s.y = env.groundAt(site.x + s.x, site.z + s.z) - site.y; set(st, stacks); }; lay();
-    // (finer ground under them as one comes near: one house a frame)
-    let n = 0, moved = false;
-    upd.push(() => { if (!used.length) return; const h = used[n], y = env.groundAt(site.x + h.x, site.z + h.z) - site.y; if (Math.abs(y - h.y) > 0.15) { h.y = y; moved = true; } if (++n === used.length) { n = 0; if (moved) { moved = false; ims.forEach((im, k) => set(im, kinds[k])); lay(); } } });
-    const pf = createPuffs({ n: light ? 24 : 60, life: 13, rise: 24, quick: 0.15, s0: 0.9, s1: 7, near: 6, lean: 0.75, dense: 0.26, seed: 21, wind, from: [0.55, 0.56, 0.58], to: [0.74, 0.76, 0.79] }, (i, w) => { const h = roofs[i % Math.max(1, Math.min(roofs.length, 5))]; if (h) w.set(h.x, h.y, h.z, 0.9); else w.set(0, -500, 0, 0); });
-    group.add(pf.mesh);
-    return pf;
+    const v = createVillage({ ground: (x, z) => env.groundAt(site.x + x, site.z + z) - site.y, blocked: (x, z) => !!world.getObstacleHeight && world.getObstacleHeight(site.x + x, site.z + z) > env.groundAt(site.x + x, site.z + z) + 1, r, light, from: o.mission.start.hdg * Math.PI / 180, wind, home: WAIT, body: mats.body, cloth: mats.cloth });
+    group.add(v.group); far.push(...v.far); upd.push(v.update); return v.puffs;
   }
 
   scene.add(group);
@@ -109,7 +95,7 @@ export function createPeopleView(o, mats) {
   const team = { x: 0, z: 0, a: 0, home: { x: 0, z: 0 } };               // the group on the ground that comes aboard, from the site
   const way = createWay(), step4 = { x: 0, z: 0, a: 0 };
   let t = 0, heli = 0, boarded = false, whistle = 0, doorWant = null, was = '', seated = false, from0 = 0;
-  const home = S.kind === 'village' ? (() => { const a = 2.2; return { x: Math.cos(a) * 41, z: Math.sin(a) * 41 }; })() : S.kind === 'plain' ? { x: 0, z: 0 } : { x: 0, z: 0 };
+  const home = S.kind === 'village' ? { ...WAIT } : S.kind === 'plain' ? { x: 0, z: 0 } : { x: 0, z: 0 };
   const ground = (x, z) => env.groundAt(site.x + x, site.z + z) - site.y;
   /** A thing hanging or standing on the aircraft, given in the world and drawn in the aircraft's axes (no lag, no jitter). */
   const onCraft = (obj, x, y, z, yaw) => { v.set(x - p0.x, y - p0.y, z - p0.z).applyQuaternion(qi); obj.position.copy(v); obj.quaternion.copy(qi).multiply(qy.setFromAxisAngle(up, yaw)); };

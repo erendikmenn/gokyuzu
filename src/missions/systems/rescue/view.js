@@ -6,14 +6,14 @@ import { snowRise } from '../../../world-sf/terrain-material.js';
 import { materials, bucketGeometry, linesGeometry } from './props.js';
 import { TANK } from './water.js';
 import { BUCKET, HOOK, LENGTH, REACH } from './bucket.js';
-import { createVeil } from './fx.js';
+import { createVeil, snowLight } from './fx.js';
 import { clamp } from '../../util.js';
 
 export async function createRescueView(o) {
-  const { sys, spec, scene, state, compile } = o, mats = materials(), parts = [];
+  const { sys, spec, scene, state, compile } = o, line = o.mission.air && o.mission.air.snowLine, mats = materials(!!line), parts = [];
   const fire = sys.fire ? await (await import('./fire-view.js')).createFireView(o) : null;
   const people = spec.scene && spec.scene.kind !== 'forest' ? (await import('./people-view.js')).createPeopleView(o, mats) : null;
-  const line = o.mission.air && o.mission.air.snowLine;                    // (the rotor blows snow up where the ground is drawn white)
+  if (mats.bounce) snowLight(mats.bounce.value);                            // (the rotor blows snow up where the ground is drawn white)
   if (line && o.world) o.world.snowAt = (x, z, h) => h > line + snowRise.at(x, z) + 60;
   let craft = null, shell = null, lines = null, water = null, marks = null, wash = 0, button = null, shown = false, at = -1;
   if (fire) {
@@ -50,6 +50,7 @@ export async function createRescueView(o) {
       const f = o.flight(), rig = state.rig && state.rig.object;
       // the rotor's wind on what lies under it: what matters is the height and that it carries the machine
       wash = clamp((38 - s.agl) / 28, 0, 1) * clamp((26 - s.gs) / 16, 0, 1) * (s.onGround ? 0.45 : 1);
+      if (mats.bounce) snowLight(mats.bounce.value);
       if (people) people.update(dt, s, phase, cur, wash);
       if (!fire) return;
       fire.update(dt, s, wash, phase === 'brief');

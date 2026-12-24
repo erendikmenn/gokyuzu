@@ -31,6 +31,9 @@ export function lights(U) {
   U.uSun.value.fromArray(aerialParams.sunColor); U.uAmb.value.fromArray(aerialParams.ambient);
   const d = aerialParams.sunDir; if (d) { if (d.isVector3) U.uSunDir.value.copy(d); else U.uSunDir.value.fromArray(d); }
 }
+/** What level snow under this sun and sky sends back (albedo 0.85): into `out`. */
+const day = lightUniforms();
+export function snowLight(out) { lights(day); return out.copy(day.uSun.value).multiplyScalar(0.32 * Math.max(0, day.uSunDir.value.y)).add(day.uAmb.value).multiplyScalar(0.85); }
 
 function quads(n, name, uniforms, vs, fs, { order = 6, ...opt } = {}) {
   const g = new THREE.InstancedBufferGeometry();

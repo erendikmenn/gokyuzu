@@ -9,10 +9,21 @@ const M4 = () => new THREE.Matrix4();
 const rot = (x, y, z, px = 0, py = 0, pz = 0) => M4().makeRotationFromEuler(new THREE.Euler(x, y, z)).setPosition(px, py, pz);
 /** Snow on roofs and banks: as white as the snow of the ground under the sun (terrain-material.js SNOW_GAIN). */
 export const SNOW = [1.02, 1.10, 1.24];
-export const materials = () => ({
-  body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
-  cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
-});
+export const materials = (snow = false) => {
+  const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  if (!snow) return { body, cloth };
+  // snow all round: what stands in it gets the light it throws back, a wall half of it, what faces down all of it (bounce: snowLight() in fx.js)
+  const bounce = { value: new THREE.Vector3() };
+  for (const m of [body, cloth]) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uBounce = bounce;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBounce;')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (0.5 - 0.5 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));');
+    };
+    m.customProgramCacheKey = () => 'rescue-snowlit';
+  }
+  return { body, cloth, bounce };
+};
 /** Cloth that stands in the wind (tent, parachute): uBlow = how far it is pushed over (m for a metre of height, in its own axes), how hard it flaps, time. */
 export function windCloth() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }), U = m.userData.uBlow = { value: new THREE.Vector4() };
@@ -147,7 +158,7 @@ export function linesGeometry(B = BUCKET) {
 
 /** Village houses of the high east: stone or whitewashed walls, flat earth roofs or tin gables, all under snow. Unit: metres. */
 export function houseGeometry(kind) {
-  const w = workshop(), snow = '#e6ebf2', wall = ['#a39a8c', '#c9bfae', '#8d7f6d'][kind], sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind];
+  const w = workshop(), snow = SNOW, wall = ['#a39a8c', '#c9bfae', '#8d7f6d'][kind], sx = [9.5, 8, 12][kind], sz = [7, 7.5, 6.5][kind], h = [2.9, 3.1, 2.7][kind];
   w.box(0, h / 2 - 1.2, 0, sx, h + 2.4, sz, wall);                                          // (its foot goes 2.4 m into the slope)
   if (kind === 1) {
     const H = h + 1.9, e = 0.45, X = sx / 2 + e, Z = sz / 2 + e;
@@ -162,7 +173,7 @@ export function houseGeometry(kind) {
   return w.build();
 }
 /** Haystacks and woodpiles under snow, poles: the small things between the houses. */
-export function stackGeometry() { const w = workshop(), R = (y, r, c) => ({ at: [0, y, 0], r: [r, r * 0.9], c }); w.tube([R(-0.6, 1.9, '#8d7746'), R(0.7, 2.0, '#8d7746'), R(1.5, 1.7, '#e6ebf2'), R(2.3, 0.9, '#e6ebf2'), R(2.6, 0.2, '#e6ebf2')], { seg: 10 }); return w.build(); }
+export function stackGeometry() { const w = workshop(), R = (y, r, c) => ({ at: [0, y, 0], r: [r, r * 0.9], c }); w.tube([R(-0.6, 1.9, '#8d7746'), R(0.7, 2.0, '#8d7746'), R(1.5, 1.7, SNOW), R(2.3, 0.9, SNOW), R(2.6, 0.2, SNOW)], { seg: 10 }); return w.build(); }
 
 /** A smoke canister burning on the ground, and the pilot's yellow helmet bag beside it. */
 export function flareGeometry() { const w = workshop(); w.tube([{ at: [0, 0, 0], r: [0.05, 0.05], c: '#d8541a' }, { at: [0, 0.22, 0], r: [0.05, 0.05], c: '#d8541a' }], { seg: 8 }); w.box(0.5, 0.12, 0.2, 0.34, 0.24, 0.3, '#5b6547', { top: 0.8 }); return w.build(); }
