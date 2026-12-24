@@ -25,7 +25,7 @@ try {
   p.on('pageerror', e => errors.push(e.message));
   const shot = k => shots && p.screenshot({path:join(shots, k+'.png')});
   await p.addInitScript(() => localStorage.setItem('gokyuzu.settings',JSON.stringify({
-    tutorial:false, assist:true, muted:true, radio:'off', atc:false,
+    tutorial:false, assist:true, assistChosen:true, muted:true, radio:'off', atc:false,
   })));
   url.search = new URLSearchParams({ aircraft, fdm, map:'tr', spawn:'TR-AIR-'+city, sim:'worker', quality:'medium',
     look:'cinema', pr:'1', telemetry:'0', ...(phone?{ touch:'1',device:'phone' }:{}) });

@@ -86,7 +86,7 @@ async function settle(ft) {
 
 try {
   await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
-    JSON.stringify({ tutorial:false, assist:true, muted:true, radio:'off' })));
+    JSON.stringify({ tutorial:false, assist:true, assistChosen: true, muted:true, radio:'off' })));
   url.search=new URLSearchParams({ aircraft,map:'tr',spawn:'TR-AIR-IST',quality:touch?'medium':'high',
     sim:'worker',fdm,look:'cinema',telemetry:'0',pr:'1',...(touch?{touch:'1',device:'phone'}:{}) });
   await page.goto(url.href,{waitUntil:'domcontentloaded'});

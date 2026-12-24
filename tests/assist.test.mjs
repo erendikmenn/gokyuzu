@@ -195,7 +195,7 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
 }
 
 // =================================================================================================================
-// 1. setting semantics: on by default, off stays off; nothing but the settings panel writes it
+// 1. setting semantics: off by default, on only when the player chose it; nothing but the settings panel writes it
 {
   const mem = {};
   const prevLS = globalThis.localStorage;
@@ -203,9 +203,13 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
   try {
     const S = await import('../src/core/settings.js');
     const stored = S.storedSettings || (() => ({ ...S.DEFAULT_SETTINGS, ...JSON.parse(mem['gokyuzu.settings'] || '{}') }));
-    check('Setting: a new player (nothing stored) has assisted flight on', stored().assist === true && assistWanted(stored(), null));
+    check('Setting: a new player (nothing stored) flies without the assist', stored().assist === false && !assistWanted(stored(), null) && !assistWanted(null, null) && !assistWanted({}, null));
     mem['gokyuzu.settings'] = JSON.stringify({ volumes: { master: 0.5 }, quality: 'low' });   // an older version's object
-    check('Setting: an existing player without the key (older version) gets it on', stored().assist === true);
+    check('Setting: an existing player without the key (older version), too', stored().assist === false);
+    mem['gokyuzu.settings'] = JSON.stringify({ assist: true, quality: 'low' });
+    check('Setting: ... and one whose older version stored the default with all the rest', stored().assist === false);
+    S.patchSettings({ assist: true });
+    check('Setting: turned on by the player → on after a reload', stored().assist === true && assistWanted(stored(), null));
     mem['gokyuzu.settings'] = JSON.stringify({ assist: false, quality: 'low' });
     check('Setting: turned off → off after a reload', stored().assist === false && !assistWanted(stored(), null));
     if (S.patchSettings) S.patchSettings({ muted: true, volumes: { engine: 0.3 } });
@@ -236,13 +240,13 @@ function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assis
   }
   check('Setting: no module but Ayarlar and the chip writes `assist` (nothing else writes it, true or false)', !writers.length, writers.join(', '));
   check('Setting: the assisted flight, tutorial, hints, landing card, missions and progression never save settings', !forbidden.length, forbidden.join(', '));
-  // the settings module: `assist: true` is the default only; Ayarlar: one assignment, in its "Destekli uçuş" row
+  // the settings module: `assist: true` is nowhere in it, the default is off; Ayarlar: one assignment, in its "Destekli uçuş" row
   const setSrc = code(readFileSync(new URL('../src/core/settings.js', import.meta.url), 'utf8'));
   const panSrc = code(readFileSync(new URL('../src/ui/panels.js', import.meta.url), 'utf8'));
   const panAssign = [...panSrc.matchAll(/\bassist\s*:|\bs\.assist\s*=[^=]/g)].length;
-  const inDefaults = (t) => { const d = t.indexOf('export const DEFAULT_SETTINGS'), i = t.search(/\bassist\s*:\s*true\b/); return d >= 0 && i > d && i < t.indexOf('\n};', d); };
-  check('Setting: the settings module has `assist: true` only as its default; Ayarlar writes it in its "Destekli uçuş" row only',
-    [...setSrc.matchAll(/\bassist\s*:\s*true\b/g)].length === 1 && inDefaults(setSrc)
+  const inDefaults = (t) => { const d = t.indexOf('export const DEFAULT_SETTINGS'), i = t.search(/\bassist\s*:\s*false\b/); return d >= 0 && i > d && i < t.indexOf('\n};', d); };
+  check('Setting: the settings module has `assist: false` as its default and never `true`; Ayarlar writes it in its "Destekli uçuş" row only',
+    [...setSrc.matchAll(/\bassist\s*:\s*true\b/g)].length === 0 && inDefaults(setSrc)
       && panAssign === 1 && /choice\(c, 'Destekli uçuş'[^;]*\(id\) => commit\(\{ assist: id === 'on' \}\)/.test(panSrc), `panel assignments ${panAssign}`);
   // the chip: one patchSettings call, handed to its flow; the flow writes true in its off → on tap only and false in its
   // confirm only; the flow's tap is called from the chip's click listener only, which turns it on for a real tap only
@@ -838,12 +842,12 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); all.push(String(v)); }, removeItem: (k) => { delete mem[k]; } };
   try {
     const S = await import('../src/core/settings.js');
-    mem['gokyuzu.settings'] = JSON.stringify({ quality: 'low', volumes: { master: 0.6 } });   // a player with assist on (default)
+    mem['gokyuzu.settings'] = JSON.stringify({ quality: 'low', volumes: { master: 0.6 }, assist: true, assistChosen: true });   // a player who switched it on
     const before = S.storedSettings().assist;
     clock = 100;
     let onTaps = 0;
     const real = createAssistChipFlow({ patch: (p) => S.patchSettings(p), now: () => clock });
-    const tapReal = () => { const on = S.storedSettings().assist !== false; if (!on) onTaps++; return real.tap(on); };
+    const tapReal = () => { const on = S.storedSettings().assist === true; if (!on) onTaps++; return real.tap(on); };
     tapReal(); clock += 1; real.confirm();
     const afterOff = S.storedSettings().assist, kept = JSON.parse(mem['gokyuzu.settings']);
     S.patchSettings({ muted: true });

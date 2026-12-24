@@ -358,7 +358,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.note) el('div', 'gkq-note', c, `Bugünün farkı: ${m.note}`);
       if (m.conditions) el('div', 'gkq-note', c, m.conditions);   // night / wind (catalog buildMission)
       if (m.notice) el('div', 'gkq-note', c, m.notice);   // a versioned mission (new leaderboard)
-      if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
+      if (m.manual && storedSettings().assist) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
       for (const [k, label] of essentialKeys(category, device(), { rudder: !!m.score?.xw })) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }

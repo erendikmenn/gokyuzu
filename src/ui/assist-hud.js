@@ -10,7 +10,7 @@
 //   assistWanted(settings, mission)              // the setting and the mission → on / off (main.js `fly` event)
 //   createAssistChipFlow({ patch, track, now }) // the chip's switch: off in two steps, on in one (pure; tests/assist.test.mjs)
 //
-// Setting semantics (src/core/settings.js `assist`, owned by the settings module): on unless the player turned it off.
+// Setting semantics (src/core/settings.js `assist`, owned by the settings module): off until the player turns it on.
 // Only the player changes it: in Ayarlar → Destekli uçuş, or with the "DESTEKLİ UÇUŞ" chip on the flight screen, which
 // does the same as that switch through patchSettings (the `set` beacon follows from src/ui/settings-live.js, the open
 // settings panel shows the change, the flight switches through the settings event): on → "Destekli uçuşu kapat?" →
@@ -428,7 +428,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const CALL_WAIT = 20, CALL_START_WINDOW = 30;
   const flow = createAssistChipFlow({ patch: (p) => patchSettings(p), track: (d) => trackEvent('assist', { ...d, ac: def && def.id }) });
   /** The player's setting (the chip shows it; a hand-flown mission hides the chip). */
-  const settingOn = () => (settings || storedSettings()).assist !== false;
+  const settingOn = () => (settings || storedSettings()).assist === true;
   const manualMission = () => { const m = currentMission(); return !!(m && m.manual); };
   // (a tip earned in an earlier visit but not shown yet waits for this flight's start)
   const toggle = (node, cls, on) => node.classList.toggle(cls, on);

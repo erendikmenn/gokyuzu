@@ -52,7 +52,7 @@ function snapshot(st) {
   return {
     master: bucket(v.master), engine: bucket(v.engine), voice: bucket(v.voice), ambient: bucket(v.ambient),
     mute: st.muted ? 1 : 0,
-    assist: st.assist === false ? 0 : 1,
+    assist: st.assist === true ? 1 : 0,
     valert: VOICE_CODE[a.voice] ?? 2,
     chime: a.chimes === false ? 0 : 1,
     hudwarn: a.hud === false ? 0 : 1,
