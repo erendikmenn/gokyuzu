@@ -273,6 +273,9 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     await settle(); say('a failed run is not sent', posts.length === n); say(`words (${g.bad})`, !g.bad); }
   { const { g } = await begin({ touch: true }); g.crash(); say('on a phone not over the crash card', !g.c.panel.isOpen); g.reset(); say('...but after the new start', g.c.panel.isOpen && /^Kaza/.test(g.text('.gkf-kick'))); }
   { const { g } = await begin(); g.crash(); g.c.panel.close(); g.reset(); g.to(0, 300, 0); g.crash(); say('a second crash without a new result opens nothing', !g.c.panel.isOpen); }
+  { const g = await open('sf', 'a320neo'), end = mainEnd(g), land = async (n) => { for (let i = 0; i < n; i++) { g.to(end.x, 5, end.z, 5, 1); touchdown(g, end, { fpm: 100 + (i * 37) % 200 }); g.frame(); } pass(20000); await settle(); g.c.panel.close(); };
+    await land(22); g.crash(); say('a crash after 22 landings: the results', g.c.panel.isOpen && g.c.session.length === 20); g.c.panel.close(); g.reset(); g.crash(); say('nothing new: closed', !g.c.panel.isOpen);
+    g.reset(); await land(2); g.crash(); say('two landings more and a crash: the results again', g.c.panel.isOpen); }
   check('a gate run that is left, broken off, reset or crashed', !no.length, no.join(' · '));
 }
 {
@@ -380,6 +383,9 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   say('nor Enter in a text field', !h.c.panel.isOpen && !typed.defaultPrevented);
   for (let t = 0; t < 121; t++) { h.f.onGround = false; h.f.agl = 500; h.frame(1); }
   pass(3100); say(`two minutes in the air: the day counts (${h.said})`, h.said.some((t) => /1/.test(t) && /gün/i.test(t)));
+  { const Real = Date, air = (n) => { h.said.length = 0; for (let t = 0; t < n; t++) { h.f.onGround = false; h.f.agl = 500; h.frame(1); } pass(3100); return h.said.filter((t) => /gün/i.test(t)); };
+    say('the same day counts once', !air(300).length); globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + 864e5); } static now() { return Real.now() + 864e5; } };
+    const next = air(121); say(`the page still open on the next day: that day counts too (${next})`, next.some((t) => /2/.test(t))); globalThis.Date = Real; }
   check('the panel: touch, Enter, following, hidden displays, the streak', !no.length, no.join(' · '));
 }
 

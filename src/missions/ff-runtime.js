@@ -74,14 +74,14 @@ export function createFreeFlightChallenges(ctx) {
   const lastAir = { vs: 0, pitch: 0, roll: 0, ias: 0, gear: 0, flaps: 0 };
   const session = [];
   let tracked = null, crashing = false, pendingSession = false, dirty = true, uiT = 0, wasShown = true, distLabel = '';
-  let sessionShown = 0;   // session results already shown in a crash view (a crash reopens it only for something new)
+  let results = 0, sessionShown = 0;   // results of this page (the list keeps the last 20), and how many of them a crash view has shown (it opens again only for something new)
   const set = ctx.set || { map: 'sf' };   // (loadChallengeSet)
   let progress = loadChallengeProgress(set.map);
   const submitted = createSubmissions(submissionStore(set.map));   // (confirmed, in flight, failed quiet ones kept for "Sıralama"; across reloads)
   applyAccent();   // retention: the picked badge's HUD accent
   // progress key: a daily challenge keeps its best per day (id@YYYYMMDD)
   const pkey = (e) => (e.def.daily ? `${e.id}@${e.day}` : e.id);
-  let batch = null, batchNotes = null, airT = 0, airNoted = false;   // (batch / batchNotes: one landing's results and messages, see flushBatch)
+  let batch = null, batchNotes = null, airT = 0;   // (batch / batchNotes: one landing's results and messages, see flushBatch)
 
   // the landing challenges join the map's list after its best-landing entry (before the emergencies)
   const baseList = set.challenges || CHALLENGES;
@@ -332,7 +332,7 @@ export function createFreeFlightChallenges(ctx) {
     const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted, board: e.board,
       sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
     progress = loadChallengeProgress(set.map);
-    session.push(r);
+    session.push(r); results++;
     if (session.length > 20) session.shift();
     trackEvent('ffc', { id: TELE_ID[e.id] || e.id, st: r.ok ? 'done' : 'fail', score: r.ok ? r.score : undefined, stars: r.ok ? r.stars : undefined, ac,
       sec: r.time != null ? r.time.toFixed(1) : undefined, as: r.assisted ? 1 : undefined });
@@ -452,7 +452,7 @@ export function createFreeFlightChallenges(ctx) {
     const last = session[session.length - 1];
     if (!last) return;
     const e = byId[last.id];
-    sessionShown = session.length;
+    sessionShown = results;
     panel.showResult(last, { ...resultExtras(e, last), crash: true, session: session.slice() });
   }
 
@@ -464,7 +464,7 @@ export function createFreeFlightChallenges(ctx) {
     track: (id) => setTracked(id),
     /** main.js crash handler: running runs fail; the flight's results show beside the crash card (touch: after the reset). */
     onCrash(flight) {
-      const before = session.length;
+      const before = results;
       noteLanding(false);   // retention: a crash ends the landing streak
       crashing = true;
       const d = { ...ditchSample(), survived: 'ditched' in flight ? false : undefined };
@@ -477,8 +477,8 @@ export function createFreeFlightChallenges(ctx) {
         return true;
       }
       // a run failed now, or results came in since the last crash view: the flight's results + top 10 of the last one
-      if (session.length > sessionShown) { if (touch) pendingSession = true; else showSession(); }
-      if (session.length > before) dirty = true;
+      if (results > sessionShown) { if (touch) pendingSession = true; else showSession(); }
+      if (results > before) dirty = true;
       return false;
     },
     onReset() {
@@ -512,8 +512,8 @@ export function createFreeFlightChallenges(ctx) {
           if (!closed) { closed = true; tracker.onReset(); updateCount(); dirty = true; }
           for (let i = 0; i < entries.length; i++) if (CHEER.has(entries[i].def.kind)) entries[i].update(s);
         }
-        // retention: 2 minutes in the air finish a flight for the daily streak (once per page)
-        if (!airNoted && !s.onGround && (airT += dt) >= AIR_DAY_S) { airNoted = true; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
+        // retention: 2 minutes in the air finish a flight for the daily streak (a day counts once, in noteActivity; a page left open sees the next one)
+        if (!s.onGround && (airT += dt) >= AIR_DAY_S) { airT = 0; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
       }
       s.first = false;
       // tracked entry: markers + pointer (only while something is tracked)
