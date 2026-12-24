@@ -30,6 +30,19 @@ const SPEED_LO = 120, SPEED_HI = 260, LOOKAHEAD = 2.5;
 // İstanbul flight: +37 geometries a minute, +75 MB of buffers on a phone); they go after FAR_UNLOAD_S unused seconds
 const FAR_UNLOAD_S = { phone: 30, tablet: 45, default: 120 };
 
+// A tile is placed once, on the ground that is loaded then. The terrain loads its heights level by level where the camera looks: after a jump (a
+// flight begun elsewhere, a replay, a camera far away) the city was there first, and its houses stood up to 16 m above the ground or in it for as
+// long as the tile stayed. GROUND_OFF: how wrong (m) the ground under a tile of level 0-3 may be, about what the terrain itself allows at the
+// distance where that level begins, so that in ordinary flight nearly every tile finds its ground there.
+const GROUND_OFF = [4, 10, 20, 40];
+/** Ground tiles (terrain nodes from `n` down) still to load before no part of the ground under box b is more than `off` metres wrong. */
+export function groundToLoad(n, b, off, out = []) {
+  if (!(n.x0 < b.maxX && n.x0 + n.size > b.minX && n.z0 < b.maxZ && n.z0 + n.size > b.minZ)) return out;
+  if (n.err > off && n.splits) for (const c of n.children) groundToLoad(c, b, off, out);
+  else if (!n.heights) out.push(n);
+  return out;
+}
+
 /** ?lm=<g>[,<g>…] only: the exclusion zones of the preview landmark groups ([{ x0, z0, x1, z1, poly }], or null). */
 async function loadLmZones(map) {
   if (typeof location === 'undefined' || !map || !map.data) return null;
@@ -631,6 +644,20 @@ export async function createCity(ctx, options = {}) {
   // upload). Where the terrain pack has full-depth heights for the tile's area that are still on their way (the
   // pinned cells stream after the start), the tile waits for them (terrain.pinsPending also moves them up the queue).
   const waitsForPins = (job) => job.v === 0 && terrain && terrain.pinsPending && terrain.pinsPending(job.rec.minX, job.rec.minZ, job.rec.maxX, job.rec.maxZ);
+  /** Asks once for the heights that the ground under the tile still lacks (no pictures); true until they are there or cannot be had. */
+  function waitsForGround(job) {
+    if (job.ground === undefined) {
+      const root = terrain && terrain.pinHeights && terrain.nodes && terrain.nodes.root, levels = new Map();
+      if (root) for (const n of groundToLoad(root, job.rec, GROUND_OFF[job.rec.level] ?? GROUND_OFF[3])) {
+        if (!levels.has(n.L)) levels.set(n.L, []);
+        levels.get(n.L).push({ x0: n.x0, x1: n.x0 + n.size, z0: n.z0, z1: n.z0 + n.size });
+      }
+      job.ground = levels.size > 0;
+      const there = () => { job.ground = false; };
+      if (job.ground) Promise.all([...levels].map(([L, areas]) => terrain.pinHeights(areas, L))).then(there, there);
+    }
+    return job.ground;
+  }
   function processJobs(budgetMs, maxUploads = opt.uploadsPerFrame) {
     if (uploadFarPart()) return;
     const t0 = performance.now();
@@ -639,7 +666,7 @@ export async function createCity(ctx, options = {}) {
       const job = jobs[k];
       if (job.rec.state !== 'processing') { jobs.splice(k, 1); continue; }
       if (job.phase === 'place') {
-        if (waitsForPins(job) || v2Wait(job)) { k++; continue; }
+        if (waitsForPins(job) || waitsForGround(job) || v2Wait(job)) { k++; continue; }
         if (placeSlice(job, 512)) job.phase = 'bounds';   // (a slice of 2048 took 4-9 ms on a fast Mac: past the budget)
         continue;
       }
@@ -862,7 +889,7 @@ export async function createCity(ctx, options = {}) {
       const fb = farBatch && { tiles: batched, vertices: farBatch.liveV, indices: farBatch.liveI, capacity: farBatch.mesh._maxVertexCount, indexCapacity: farBatch.mesh._maxIndexCount, fallbacks: farBatch.fallbacks, optimizes: farBatch.optimizes, freeSlots: farBatch.free.length };
       const sum = (f) => shadowBatch.parts.reduce((a, S) => a + f(S), 0);
       const sb = shadowBatch && { parts: shadowBatch.parts.length, vertices: sum((S) => S.liveV), indices: sum((S) => S.liveI), capacity: sum((S) => S.mesh._maxVertexCount), fallbacks: shadowBatch.fallbacks, optimizes: sum((S) => S.optimizes), freeSlots: sum((S) => S.free.length), freeVertices: sum((S) => S.free.reduce((a, f) => a + f.rv, 0)) };
-      return { loaded: loadedTiles.size, visible, tris, farBatch: fb, shadowBatch: sb, queued: queue.length, active, aborted, speed: Math.round(motion.speed), ringS: +motion.s.toFixed(2), trees: trees ? trees.stats : null };
+      return { loaded: loadedTiles.size, visible, tris, farBatch: fb, shadowBatch: sb, queued: queue.length, active, placing: jobs.length, aborted, speed: Math.round(motion.speed), ringS: +motion.s.toFixed(2), trees: trees ? trees.stats : null };
     },
     /** Dense or tall (statistics, src/core/place-kind.js). */
     builtUp(x, z) { const t = L1.get(tkey(Math.floor(x / 1000), Math.floor(z / 1000))); return !!t && builtUp(t); },
