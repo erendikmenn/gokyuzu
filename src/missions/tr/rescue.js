@@ -14,7 +14,7 @@ const TEKIR = { x: 577875, z: 243625, y: 2207.3 };
 
 /** A red pine slope above the north shore of the Gökova, west of Akyaka; it climbs to the north. The sea is 1 km away. */
 const FIRE = { x: -49589, z: 441440, up: 348, length: 280 };
-const NIGHT_FIRE = 130;   // m
+const NIGHT_FIRE = 118;   // m
 const WATER = { west: { x: -50900, z: 443000 }, east: { x: -48300, z: 442900 } };
 
 const back = (p, hdg, d) => from(p, hdg + 180, d);
@@ -28,10 +28,10 @@ export const MISSIONS = [
     goal: '{drops} yangını kontrol altına al.',
     params: { windKt: 8, windFromDeg: 205, night: false },
     build: (p) => {
-      const night = !!p.night, a = from(FIRE, FIRE.up + 90, night ? 2900 : 1900);
+      const night = !!p.night, side = night ? 102 : 90, a = from(FIRE, FIRE.up + side, night ? 2900 : 1900);   // (farther out a hill stands on the line of the front: by night over the shore)
       // by night one drop on a smaller fire: nobody dips a bucket into a dark sea
       return {
-        start: { x: a.x, z: a.z, hdg: FIRE.up - 90 + 360, alt: night ? 260 : 190, kt: 70 },
+        start: { x: a.x, z: a.z, hdg: (FIRE.up + side + 180) % 360, alt: night ? 260 : 190, kt: 70 },
         weather: { windFromDeg: p.windFromDeg, windKt: p.windKt }, night, ...(night ? {} : { sun: { el: 20, az: 255 }, sky: 'Akşamüstü' }),
         text: night ? { drops: 'Tek atışta', then: 'Gece denizden su alınmaz: tek atışın var, hattı iyi seç.' } : { drops: 'Üç atışta', then: 'Sonra denizin üstünde alçakta asılı kal, kova denize dalıp dolsun.' },
         systems: ['rescue', 'sound'],
