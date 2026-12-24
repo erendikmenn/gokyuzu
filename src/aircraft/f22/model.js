@@ -7,6 +7,8 @@ import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 import { flameGeometry, flameMaterial } from '../airshow-rig.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts } from '../cockpit-parts.js';
+import { nightCockpit, NVIS_GREEN } from '../cockpit-night.js';
+import { NIGHT as LAMPS } from './night.js';
 
 // URLs are resolved against this module so they work from index.html and from dev/ pages alike.
 const asset = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -505,8 +507,10 @@ export function createRig(gltfScene) {
     applyView();
   }
 
-  /** The host's cabin light: daylight through the canopy, at night the blue-green flood light of the instruments. */
+  /** The host's cabin light: daylight through the canopy. At night the cockpit has lamps of its own (night.js); without them (WebGPU) this light stands for all. */
   const DAY = new THREE.Color(0xfff6ea), NIGHT = new THREE.Color(0x8fd0d2);
+  const LIT = new THREE.Color().setRGB(...NVIS_GREEN).multiplyScalar(0.7);      // (the light behind the white keys)
+  let burn = null, keys = null;
   function illuminateCockpit(light, night) {
     if (light !== lightAt) {
       light.position.copy(eye.pilot);
@@ -515,10 +519,14 @@ export function createRig(gltfScene) {
       lightAt = light;
     }
     const inside = view === 'cockpit', t = clamp(num(night), 0, 1);
-    light.intensity = inside ? 2.7 - 1.3 * t : 0;
+    light.intensity = inside ? 2.7 - (burn ? 2.7 : 1.3) * t : 0;
+    burn?.(t);
     if (!inside) return;
     light.color.copy(DAY).lerp(NIGHT, t);
-    for (const m of bakedInterior) m.material.emissiveIntensity = 1 - 0.35 * t;
+    for (const m of bakedInterior) {
+      m.material.emissiveIntensity = 1 - 0.35 * t;
+      if (burn) m.material.emissive.copy(keys ??= m.material.emissive.clone()).lerp(LIT, t);
+    }
   }
 
   // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
@@ -539,7 +547,10 @@ export function createRig(gltfScene) {
 
   applyView();
   return {
-    object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit, canopyInside: [interiorGlass],
+    object, eye, contacts, screens, bounds, update, setView, attachCockpit, illuminateCockpit,
+    /** On a night page, before attachCockpit. */
+    nightCockpit(cabin) { burn = nightCockpit(cabin, { object, eye }, LAMPS); },
+    canopyInside: [interiorGlass],
     get cockpitReady() { return cockpitReady; },
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };
