@@ -26,7 +26,7 @@ function stage(id, change = null) {
   const view = { get position() { return c.pos; }, get velocity() { return c.vel; }, get quaternion() { return c.quat; }, get heading() { return c.hdg; }, get pitch() { return 0; }, get roll() { return 0; }, get gForce() { return 1; }, get mach() { return 0.6; }, get airspeed() { return c.kt * KT; }, onGround: false };
   const env = { ends: [], bridges: {}, score: m.score, sys: {} }, q = { fuel: 2500 };
   env.sys.air = createAir({ groundAt: () => 0, flight: () => view, playerType: 'f16' });
-  const sight = { box() {}, lane() {}, warn(text) { if (text && warns.at(-1) !== text) warns.push(text); }, clear() {} };
+  const sight = { box() {}, lane() {}, friend() {}, warn(text) { if (text && warns.at(-1) !== text) warns.push(text); }, clear() {} };
   const sys = env.sys.combat = createCombat({ mission: m, env, say: (t) => says.push(t), sight, fuel: () => q.fuel });
   put(c, A.x, 5000, A.z, 0); env.sys.air.clear(); env.sys.air.step(1e-6); sys.reset({});
   const o = createObjective(m.objectives.find((x) => x.type !== 'altitude'), env, TYPES); o.start(); sys.radio.heard = (ev) => heard.push(ev);

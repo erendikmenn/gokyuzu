@@ -133,7 +133,8 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       }
       if (sight) sight.lane(phase === 'run');
       if (!sight || !me) return;            // (a frame is drawn behind the loading screen before the first reset)
-      const q = phase === 'run' && boxed ? boxed : null;
+      const q = phase === 'run' && boxed ? boxed : null, w = phase === 'run' && sys.ward && !sys.ward.unit.out ? sys.ward.unit : null;
+      sight.friend(camera, w ? w.craft.pos : null, 'F-4');
       sight.box(camera, q ? q.craft.pos : null, !q ? 0 : press ? 1 - q.will / 100 : C.shots ? me.shot / enc.rule.aim : q === me.quarry ? me.holds / NEED : 0, !!q && (C.shots ? me.shot > 0 && q === me.quarry : (me.on[q.index] || 0) > 0 && enc.inCone(me, q)));
       sight.warn(phase === 'run' && me.held > 0.5 && me.holder ? side(p, me.holder.craft) : '', press ? 1 - me.will / 100 : C.shots ? (me.holder ? me.holder.at[me.index] || 0 : 0) / enc.rule.aim : me.held / NEED);      // (full: that was it)
     },
