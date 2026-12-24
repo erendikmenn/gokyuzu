@@ -2,22 +2,22 @@
 // water itself. Everything follows fire-sim.js; nothing here decides anything.
 import * as THREE from 'three';
 import { createPuffs, createFlames, createSheet } from './fx.js';
-import { createBurnt, createForest } from './ground.js';
+import { createBurnt } from './ground.js';
+import { createForest } from './pines.js';
 import { rng, clamp } from '../../util.js';
 
-const TREES = 'assets/sf/city/packs/trees/species_lod1.glb';
 /** How much of it: phones and the low preset fewer pieces, each a little larger. */
 export const SIZE = {
-  low: { stems: 2, smoke: 30, s0: 42, s1: 132, dense: 0.74, veil: 10, flames: 96, sparks: 20, pines: 620, clumps: 3, near: 60, step: 16, steam: 14, sheet: 56 },
-  medium: { stems: 2, smoke: 46, s0: 33, s1: 116, dense: 0.70, veil: 14, flames: 160, sparks: 40, pines: 1200, clumps: 6, near: 72, step: 12, steam: 26, sheet: 110 },
-  high: { stems: 3, smoke: 84, s0: 28, s1: 100, dense: 0.56, veil: 32, flames: 260, sparks: 80, pines: 2000, clumps: 6, near: 130, step: 9, steam: 36, sheet: 170 },
+  low: { stems: 2, smoke: 30, s0: 42, s1: 132, dense: 0.74, veil: 10, flames: 96, sparks: 20, pines: 1400, near: 45, step: 16, steam: 14, sheet: 56 },
+  medium: { stems: 2, smoke: 46, s0: 33, s1: 116, dense: 0.70, veil: 14, flames: 160, sparks: 40, pines: 2600, near: 75, step: 12, steam: 26, sheet: 110 },
+  high: { stems: 3, smoke: 84, s0: 28, s1: 100, dense: 0.56, veil: 32, flames: 260, sparks: 80, pines: 3800, near: 120, step: 9, steam: 36, sheet: 170 },
 };
 
 /** The column: how long a puff lives (s), how high it gets (m), how much of the climb comes early. */
 export const COLUMN = { life: 92, rise: 640, quick: 0.3 };
 
 export async function createFireView(o) {
-  const { sys, spec, env, loader, scene, quality, touch, world } = o, fire = sys.fire, F = spec.fire, wind = sys.wind;
+  const { sys, spec, env, scene, quality, touch, world } = o, fire = sys.fire, F = spec.fire, wind = sys.wind;
   const Z = SIZE[touch || quality.id === 'low' ? 'low' : quality.id === 'medium' ? 'medium' : 'high'];
   const origin = new THREE.Vector3(F.x, env.groundAt(F.x, F.z), F.z), r = rng(77), group = new THREE.Group(); group.name = 'forest_fire';
   const at = new THREE.Group(); at.position.copy(origin); group.add(at);
@@ -46,9 +46,8 @@ export async function createFireView(o) {
   const sheet = createSheet(Z.sheet);
   sheet.uniforms.uWind.value.set(wind.x, 0, wind.z);
 
-  const gltf = await loader.loadGLTF(TREES); let node = null; gltf.scene.traverse((q) => { if (q.name === 'pine_lod1') node = q; });
-  const forest = node ? createForest({ scene: node, fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, clumps: Z.clumps, near: Z.near, mid: Z.near * 3.6, shadows: quality.id === 'high' && quality.shadows && !touch, camera: o.camera }) : null;
-  if (forest) { group.add(forest.group); group.userData.trees = forest.list; }
+  const forest = createForest({ fire, origin, groundAt: env.groundAt, isWater: world.isWater, n: Z.pines, near: Z.near, shadows: quality.id === 'high' && quality.shadows && !touch, camera: o.camera, smooth: !!quality.antialias, size: touch || quality.id === 'low' ? 256 : 512 });
+  group.add(forest.group); group.userData.trees = forest.list;
   at.add(flames.mesh, smoke.mesh, veil.mesh, steam.mesh);
   group.add(burnt.mesh, sheet.mesh);
   scene.add(group);
@@ -56,8 +55,8 @@ export async function createFireView(o) {
   return {
     group,
     reset() {
-      sum(); origin.y = env.groundAt(F.x, F.z); at.position.copy(origin); if (forest) forest.group.position.copy(origin); burnt.mesh.position.copy(origin);
-      flames.cells(true); burnt.all(); if (forest) forest.reset(); smoke.reset(true); veil.reset(true);
+      sum(); origin.y = env.groundAt(F.x, F.z); at.position.copy(origin); forest.group.position.copy(origin); burnt.mesh.position.copy(origin);
+      flames.cells(true); burnt.all(); forest.reset(); smoke.reset(true); veil.reset(true);
       for (const s of spots) s.t = 0; last = -1; steam.reset(false); steam.mesh.visible = true; sheet.reset(); flames.mesh.visible = true;
     },
     update(dt, s, wash, card) {
@@ -65,7 +64,7 @@ export async function createFireView(o) {
       if (fire.settle(4)) flames.cells();
       flames.update(dt); flames.mesh.visible = total > 0.05 || !(dt > 0);
       smoke.update(dt); veil.update(dt); burnt.settle(24); burnt.update(dt); sheet.update(dt, card);
-      if (forest) { forest.settle(quality.id === 'low' || touch ? 6 : 12, dt); forest.wash(s.x, s.z, wash); }
+      forest.settle(quality.id === 'low' || touch ? 8 : 16, dt); forest.wash(s.x, s.z, wash);
       calm -= dt; for (const q of spots) q.t -= dt;
       if (calm > 0) steam.update(dt); else if (dt > 0) steam.mesh.visible = false;
     },

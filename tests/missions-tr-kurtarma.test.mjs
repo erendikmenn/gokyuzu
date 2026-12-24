@@ -165,16 +165,17 @@ async function pictures() {
 if (!only || only === 'tr-orman-yangini') {
   // the fire's picture follows the fire: burnt pines behind it, no puffs from a dead front, water that lands where the packet does
   const { create } = await import('../src/missions/systems/rescue/index.js'), { createRescueView } = await import('../src/missions/systems/rescue/view.js');
-  const mission = buildMission('tr-orman-yangini'), scene = new THREE.Scene(), rig = new THREE.Group(), F = mission.rescue.fire, tree = new THREE.Group(), env = { groundAt: H, sys: {} };
-  const pine = new THREE.Mesh(new THREE.ConeGeometry(3, 18, 5).translate(0, 9, 0), new THREE.MeshStandardMaterial()); pine.name = 'pine_lod1'; tree.add(pine); scene.add(rig);
+  const mission = buildMission('tr-orman-yangini'), scene = new THREE.Scene(), rig = new THREE.Group(), F = mission.rescue.fire, env = { groundAt: H, sys: {} };
+  scene.add(rig);
   const f = { position: new THREE.Vector3(F.x, 420, F.z), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, o = { mission, env, scene, world, state: { rig: { object: rig } }, camera: { position: f.position.clone() }, say() {}, flight: () => f, quality: { id: 'medium' }, touch: false };
-  const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue, loader: { loadGLTF: async () => ({ scene: tree }) } });
+  const sys = env.sys.rescue = create(o), view = await createRescueView({ ...o, sys, spec: mission.rescue });
   sys.reset(); view.reset();
   const s = { x: F.x, y: 420, z: F.z, agl: 70, gs: 20, onGround: false, hdg: 0 }, wood = () => scene.getObjectByName('forest_fire').userData.trees, dark = () => wood().filter((t) => t.k > 0.7).length, drawn = () => { const m = []; scene.traverse((o) => { if (o.name === 'fire_pine' && o.visible) m.push(o); }); return m; };
   const d0 = dark(); let ms = 0, most = 0, n = 0;
   for (let t = 0; t < 120; t += DT) { s.x = F.x + 200 * Math.sin(t / 9); rig.position.set(s.x, s.y, s.z); sys.update(DT, s, 'run'); const t0 = performance.now(); view.update(DT, s, 'run', null); const q = performance.now() - t0; ms += q; n++; if (t > 5) most = Math.max(most, q); }
   check('pines stand on the slope and burn behind the front', wood().length > 700 && d0 > 60 && dark() > d0 + 25 && dark() < wood().length * 0.6, `${wood().length} pines, ${d0} black at the start, ${dark()} two minutes later`);
   { const m = drawn(), tris = m.reduce((n, o) => n + o.count * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), n = m.filter((o) => !/trunk|bark/i.test(o.material.name)).reduce((k, o) => k + o.count, 0); check('the wood stays cheap: each tree drawn once, few triangles', n >= wood().length && tris < 90000, `${n} crowns, ${Math.round(tris / 1000)} thousand triangles`); }
+  { const { pineTexture } = await import('../src/missions/systems/rescue/pines.js'), t = pineTexture(256), share = (l) => { let c = 0; for (let i = 3; i < l.data.length; i += 4) if (l.data[i] > 127) c++; return c / (l.width * l.height); }, a = share(t.mipmaps[0]), b = share(t.mipmaps[4]); check('a pine far away keeps its needles', a > 0.12 && Math.abs(b / a - 1) < 0.2, `${(a * 100).toFixed(0)} % near by, ${(b * 100).toFixed(0)} % at a sixteenth`); }
   { const { SIZE, COLUMN: C } = await import('../src/missions/systems/rescue/fire-view.js'), gap = Object.entries(SIZE).map(([k, z]) => [k, C.rise * (1 - C.quick + C.quick * 2.64) / C.life * (C.life * z.stems / z.smoke) / (2 * z.s0 * 0.9)]); check('the column of smoke has no holes: each puff rises into the one before it', gap.every(([, g]) => g < 0.9), gap.map(([k, g]) => `${k} ${g.toFixed(2)}`).join(', ')); }
   check('the picture of the fire costs the processor little', ms / n < 0.35, `${(ms / n).toFixed(3)} ms a frame, ${most.toFixed(1)} at most`);
   for (let i = 0; i < 24; i++) view.sheet(s, 20, 5, 0, 100, 3); for (let i = 0; i < 10; i++) view.steam({ x: F.x + i, z: F.z, sig: 8 });
