@@ -202,7 +202,7 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   askedInVain(s, false); askedInVain(s, false); s.noRefuelWhy = 'load'; askedInVain(s, false); askedInVain({ ...s, mission: { hold: false } }, false); assert.deepEqual(sent, ['wait', 'load'], 'a failure after a wait is told');
 }
 { // ---- called before it is loaded (main.js loads it in a quiet moment)
-  const make = (load) => { const log = []; let n = 0, calls = 0; const c = onCall({ load: () => { n++; return load(n); }, say: (t) => log.push(t), failed: (e, called) => log.push(`${e.message}:${called}`) }); return { c, log, refuel: { toggle: () => calls++ }, get n() { return n; }, get calls() { return calls; } }; };
+  const make = (load, more) => { const log = []; let n = 0, calls = 0; const c = onCall({ load: () => { n++; return load(n); }, say: (t) => log.push(t), failed: (e, called) => log.push(`${e.message}:${called}`), ...more }); return { c, log, refuel: { answer: () => calls++ }, get n() { return n; }, get calls() { return calls; } }; };
   let w; w = make(async () => w.refuel); await w.c.begin(); await w.c.begin(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, []], 'nobody called: loaded once, nothing said');
   let there; w = make(() => new Promise((r) => { there = r; })); w.c.call(); w.c.begin(); w.c.call(); assert.deepEqual([w.n, w.calls, w.log], [1, 0, ['İkmal hazırlanıyor…']], 'loaded at once, said once, the quiet moment loads nothing more');
   there(w.refuel); await new Promise((r) => setTimeout(r, 0)); assert.equal(w.calls, 1, 'however often it was pressed: one tanker, not called and sent away');
@@ -210,7 +210,14 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   w = make(async (n) => { if (n < 2) throw new Error('down'); return w.refuel; }); await w.c.begin(); assert.deepEqual(w.log, ['down:false'], 'a silent failure nobody asked about');
   await w.c.call(); assert.deepEqual([w.n, w.calls], [2, 1], 'the call tries again');
   w = make(async () => { throw new Error('down'); }); await w.c.call(); assert.deepEqual(w.log, ['İkmal hazırlanıyor…', 'İkmal yüklenemedi', 'down:true']);
+  w = make(async () => w.refuel, { able: false }); await w.c.call(); assert.deepEqual([w.calls, w.log], [1, []], 'nothing is promised to an aircraft that cannot take fuel');
   assert.ok(listens({ readyAt: 1 }, false) && !listens({ readyAt: 1 }, true) && !listens({ readyAt: 1, paused: true }, false) && !listens({}, false));
+}
+{ // ---- called before it was loaded, and paused since: the call is answered when he is back, and only once
+  const g = await game('f16'); g.state.paused = true; g.r.answer(); g.r.update(); await new Promise((ok) => setTimeout(ok, 20)); assert.ok(!g.r.active, 'not in the pause');
+  g.state.paused = false; g.r.update(); g.r.update(); assert.ok(g.r.active, 'after it'); await new Promise((ok) => setTimeout(ok, 20)); assert.equal(g.r.fleet.length, 1);
+  const h = await game('f16'); h.state.paused = true; h.r.answer(); h.r.reset(); h.state.paused = false; h.r.update(); assert.ok(!h.r.active, 'a new flight owes nothing');
+  const k = await game('f16'); k.r.answer(); assert.ok(k.r.active, 'at once where nothing is in the way');
 }
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); assert.equal(g.r.shortcuts.length, 0); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));

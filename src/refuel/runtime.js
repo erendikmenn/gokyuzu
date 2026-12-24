@@ -65,7 +65,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   const receiver = receiverFor(state.def.id, host), box = state.world.bounds || state.world.region.local;
   const panel = createPanel(hud, { call: toggle, pilot: swap, film }, KEYS), cinema = createCinema(hud, film, KEYS.film);
   let fleet = [], trip = null, flight = state.view, resets = flight.resets, loading = 0, generation = 0, last = flight.simTime;
-  let filming = false, wire = null, spray = null, scolded = 0;
+  let filming = false, wire = null, spray = null, scolded = 0, owed = false;
   const port = receiver && new Vector3(...receiver.port), at = new Vector3(), v = new Vector3(), away = new Vector3(), mid = new Vector3();
   const out = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, airbrake: false };
   const goal = { position: new Vector3(), velocity: new Vector3(), acceleration: null, close: 0, brake: 0, tight: false };
@@ -156,6 +156,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       say('Tanker yüklenemedi. Bağlantıyı kontrol edip tekrar dene.');
     });
   }
+  /** A call from before this was loaded. Who has paused since, or looks at the map, gets his answer when he is back. */
+  function answer() { if (blocked()) owed = true; else toggle(); }
   function begin(unit) {
     const mine = () => trip?.unit === unit && flight === state.view && flight.resets === resets;
     trip = {
@@ -412,6 +414,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   const guide = { up: 0, right: 0, forward: 0, kt: 0, hold: 310, closing: 0, near: false }, pin = { at: new Vector3(), text: '' };
   function update() {
     if (state.view !== flight) return;
+    if (owed && !blocked()) { owed = false; toggle(); }
     flood();
     const visible = receiver && !blocked() && !state.ffc?.panel?.isOpen && hud.mode !== 'off' && !cinema.shot && (!!trip || !!loading || airborne());
     panel.update(visible ? card() : null, !!visible, camera, state.fuelUnlimited);
@@ -446,7 +449,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
 
   /** A new flight: nothing of the old one stays (main.js resetFlight, or a replaced view). */
   function reset() {
-    generation++; loading = 0;
+    generation++; loading = 0; owed = false;
     if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer && storedSettings().assist) state.view.setAssist(true); }
     trip = null; state.audio?.refuel?.(false);
     unwire();
@@ -464,7 +467,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       { keys: KEYS.call, touch: 'İKMAL', label: 'Tanker çağır, ikmali bitir' },
       { keys: KEYS.pilot, touch: 'ELLE', label: 'İkmalde kumandayı al veya otomatiğe ver' },
       { keys: KEYS.film, touch: 'FİLM', label: 'İkmali sinematik izle (C: sonraki açı)' },
-    ], fly, film: filmFrame, update, toggle, swap, reset,
+    ], fly, film: filmFrame, update, toggle, answer, swap, reset,
     toggleFilm: film,
     /** The camera keys cut to the next angle while the film runs (true: taken). */
     nextShot() { if (!cinema.shot) return false; cinema.next(); return true; },

@@ -60,7 +60,7 @@ import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fi
 import { rendererRequest, wrapWebGL, startRenderer, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
 import { createNavMap } from '../ui/map.js';       // navigation hook: big map (J / minimap click)
-import { askedInVain, createRefusals, listens, onCall, whyNone } from '../refuel/refusals.js';   // a tanker asked for that cannot come, or not yet
+import { RECEIVERS, askedInVain, createRefusals, listens, onCall, whyNone } from '../refuel/refusals.js';   // a tanker asked for that cannot come, or not yet
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
@@ -299,6 +299,7 @@ function prepareRefuel() {
   if (state.def.spec.category !== 'fighter' || state.mission || state.duel || shared.retentionIntent) return;
   const view = state.view;
   state.refuelSoon = onCall({
+    able: RECEIVERS.has(state.def.id),
     load: () => loadCode(() => import('../refuel/runtime.js')).then(({createRefuel}) => {
       if (view !== state.view || state.leaving || state.halted) return null;
       state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap, refused: state.noRefuel});
