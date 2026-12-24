@@ -11,7 +11,7 @@
 // that moment), so every consumer behaves exactly as with the model. Worker host: commands are queued (return values
 // are the last acknowledged ones), events arrive with the next snapshot.
 import * as THREE from 'three';
-import { SLOT, H } from './schema.js';
+import { SLOT, H, loadIndex } from './schema.js';
 
 export class FlightView {
   constructor({ layout, f64, strings, refs, host }) {
@@ -58,7 +58,7 @@ export class FlightView {
   sync() {
     // seqlock (src/sim/publisher.js): a slot whose seq changed (or is -1) during the copy was being rewritten → again
     for (let tries = 0; tries < 4; tries++) {
-      const slot = Atomics.load(this._i32, 0), base = this._L.slotBase[slot];
+      const slot = loadIndex(this._i32, 0), base = this._L.slotBase[slot];
       const seq = this._f64[base + SLOT.seq];
       if (seq === this._seq) return false;
       if (seq < 0) continue;
