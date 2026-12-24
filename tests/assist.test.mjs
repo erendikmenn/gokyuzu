@@ -882,6 +882,8 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   };
   const ts = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 300, half: 30, al: 3000, la: -900 }), past(id, { h: 300, half: 15, al: 2500, la: 900 }), past(id, { h: 300, half: 30, al: 2500, la: 900 })]);
   check('"İnişe geç" past a single tower beside the final: seen before it is too late, and not forgotten between two looks', ts.every((r) => r.ok), ts.map((r) => r.say).join('; '));
+  const bs = ['a320neo', 'b737', 'f16', 'nf5'].flatMap((id) => [past(id, { h: 450, half: 1000, al: 4500, la: 2500, on: true, dist: 6000 }), past(id, { h: 450, half: 1000, al: 4500, la: -2500 }), past(id, { h: 450, half: 30, al: 3000, la: -900 })]);
+  check('"İnişe geç" turning towards a high block or tower: the look goes round the turn, and the climb over it is as fast as in a go-around', bs.every((r) => r.ok), bs.map((r) => r.say).join('; '));
 }
 
 {

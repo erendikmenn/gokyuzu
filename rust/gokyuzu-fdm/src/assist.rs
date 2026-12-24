@@ -138,13 +138,25 @@ fn top_at(w: W, x: f64, z: f64) -> f64 {
     top
 }
 
-/// `_topAhead(world, track)`: the highest ground or roof on the next 6 km of the track, on five lines 45 m apart.
-fn top_ahead(w: W, px: f64, pz: f64, track: f64) -> f64 {
-    let (sx, sz) = (m::sin(track), -m::cos(track)); let side = 45.0;
-    let mut top = 0.0;
+/// `_trackAt(lateral, R)`: the track to fly beside the final: in onto it, or outbound two radii to the side a.side.
+fn track_at(a: &FwApp, lateral: f64, r: f64) -> f64 {
+    if !truthy(a.side) { a.rw.course - (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * lateral) / r) }
+    else { a.rw.course + PI + (60.0 * DEG) * (2.0 / PI) * m::atan((lateral - a.side * 2.0 * r) / r) }
+}
+
+/// `_topAhead(world, track, R, lim)`: the highest ground or roof on the next 6 km of the way as it is going to be flown, on five lines 45 m apart.
+fn top_ahead(w: W, md: &FixedWing, a: &FwApp, track: f64, r: f64, lim: f64) -> f64 {
+    let rw = &a.rw; let v = m::max2(md.ad.v, 30.0); let (side, step) = (45.0, 50.0); let roll = m::min2(1.0, 0.8 * step / v);
+    let (mut x, mut z, mut k, mut phi, mut top) = (md.pos.x, md.pos.z, track, md.ad.phi, 0.0);
     for i in 0..=120 {
-        let f = i as f64; let mut e = if i % 2 != 0 { -side } else { -2.0 * side };
-        while e <= 2.0 * side { top = m::max2(top, top_at(w, px + sx * f * 50.0 - sz * e, pz + sz * f * 50.0 + sx * e)); e += 2.0 * side; }
+        let (sx, sz) = (m::sin(k), -m::cos(k));
+        let mut e = if i % 2 != 0 { -side } else { -2.0 * side };
+        while e <= 2.0 * side { top = m::max2(top, top_at(w, x - sz * e, z + sx * e)); e += 2.0 * side; }
+        let mut err = wrap_pi(track_at(a, (x - rw.x) * -rw.dz + (z - rw.z) * rw.dx, r) - k);
+        if truthy(a.round) && m::abs(err) > 90.0 * DEG && m::sign(err) != a.round { err = a.round * (2.0 * PI - m::abs(err)); }
+        phi += (clamp(err * 2.0, -lim, lim) - phi) * roll;
+        k += G0 * m::tan(phi) / (v * v) * step;
+        x += sx * step; z += sz * step;
     }
     top
 }
@@ -691,12 +703,9 @@ impl FwAssist {
             track_cmd = rw.course + m::asin(clamp(v_lat_des / gsp, -0.5, 0.5));
             if dead { track_cmd += self.glide_weave(&mut a, &g); }
         } else if dead { track_cmd = track + a.turn; }
-        else if a.stage == Stage::In {
-            track_cmd = rw.course - (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * g.lateral) / r);
-        } else {
-            if !truthy(a.side) { a.side = if g.lateral >= 0.0 { 1.0 } else { -1.0 }; }
-            let side = a.side;
-            track_cmd = rw.course + PI + (60.0 * DEG) * (2.0 / PI) * m::atan((g.lateral - side * 2.0 * r) / r);
+        else {
+            a.side = if a.stage == Stage::In { 0.0 } else if truthy(a.side) { a.side } else if g.lateral >= 0.0 { 1.0 } else { -1.0 };
+            track_cmd = track_at(&a, g.lateral, r);
         }
         if a.stage != Stage::Out { a.side = 0.0; }
         a.track_cmd = track_cmd;
@@ -724,10 +733,10 @@ impl FwAssist {
             let mut alt_t = m::max2(m::min2(gate_alt, g.gs_alt), rw.elevation + (if a.stage == Stage::Out { 250.0 } else { 150.0 }));
             if a.go_around { alt_t = m::max2(alt_t, gate_alt + 150.0); }
             a.look_t -= dt;
-            if a.look_t <= 0.0 { a.look_t = 0.5; a.top = m::max2(top_ahead(w, m.pos.x, m.pos.z, track), a.top - 15.0); }
+            if a.look_t <= 0.0 { a.look_t = 0.5; a.top = m::max2(top_ahead(w, m, &a, track, r, bank * DEG), a.top - 15.0); }
             alt_t = m::max2(alt_t, a.top + 150.0);
             a.gs_alt = alt_t; a.vert = y - alt_t;
-            vs_cmd = clamp((alt_t - y) * 0.08, if self.fighter { -15.0 } else { -8.0 }, if a.go_around { 10.0 } else { 6.0 });
+            vs_cmd = clamp((alt_t - y) * 0.08, if self.fighter { -15.0 } else { -8.0 }, if a.go_around || alt_t == a.top + 150.0 { 10.0 } else { 6.0 });
             if a.go_around && y > alt_t - 30.0 { a.go_around = false; }
         }
         a.glide = if a.vert > 30.0 { 1.0 } else if a.vert < -30.0 { -1.0 } else { 0.0 };

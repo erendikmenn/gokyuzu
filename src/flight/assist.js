@@ -586,11 +586,29 @@ class FixedWingAssist {
     return false;
   }
 
-  /** The highest ground or roof on the next 6 km of the track: five lines 45 m apart, a point every 100 m on each, in between on every second. */
-  _topAhead(world, track) {
-    const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track), side = 45;
-    let top = 0;
-    for (let i = 0; i <= 120; i++) for (let e = i % 2 ? -side : -2 * side; e <= 2 * side; e += 2 * side) top = Math.max(top, topAt(world, p.x + sx * i * 50 - sz * e, p.z + sz * i * 50 + sx * e));
+  /** The track to fly at `lateral` m beside the final (turns of radius R): in onto it, or outbound two radii to the side a.side. */
+  _trackAt(lateral, R) {
+    const { rw, side } = this.app;
+    return !side ? rw.course - (60 * DEG) * (2 / Math.PI) * Math.atan((2 * lateral) / R)
+      : rw.course + Math.PI + (60 * DEG) * (2 / Math.PI) * Math.atan((lateral - side * 2 * R) / R);
+  }
+
+  /**
+   * The highest ground or roof on the next 6 km of the way as it is going to be flown (_trackAt, the bank no more than `lim` rad): five
+   * lines 45 m apart, a point every 100 m on each, in between on every second.
+   */
+  _topAhead(world, track, R, lim) {
+    const m = this.m, a = this.app, rw = a.rw, V = Math.max(m.ad.V, 30), side = 45, step = 50, roll = Math.min(1, 0.8 * step / V);
+    let x = m._pos.x, z = m._pos.z, k = track, phi = m.ad.phi, top = 0;
+    for (let i = 0; i <= 120; i++) {
+      const sx = Math.sin(k), sz = -Math.cos(k);
+      for (let e = i % 2 ? -side : -2 * side; e <= 2 * side; e += 2 * side) top = Math.max(top, topAt(world, x - sz * e, z + sx * e));
+      let err = wrapPi(this._trackAt((x - rw.x) * -rw.dz + (z - rw.z) * rw.dx, R) - k);
+      if (a.round && Math.abs(err) > 90 * DEG && Math.sign(err) !== a.round) err = a.round * (2 * Math.PI - Math.abs(err));
+      phi += (clamp(err * 2, -lim, lim) - phi) * roll;
+      k += G0 * Math.tan(phi) / (V * V) * step;
+      x += sx * step; z += sz * step;
+    }
     return top;
   }
 
@@ -633,11 +651,9 @@ class FixedWingAssist {
       trackCmd = rw.course + Math.asin(clamp(vLatDes / gsp, -0.5, 0.5));
       if (dead) trackCmd += this._glideWeave(g);
     } else if (dead) trackCmd = track + a.turn;
-    else if (a.stage === 'in') {
-      trackCmd = rw.course - (60 * DEG) * (2 / Math.PI) * Math.atan((2 * g.lateral) / R);
-    } else {
-      const side = a.side || (a.side = g.lateral >= 0 ? 1 : -1);
-      trackCmd = rw.course + Math.PI + (60 * DEG) * (2 / Math.PI) * Math.atan((g.lateral - side * 2 * R) / R);
+    else {
+      a.side = a.stage === 'in' ? 0 : a.side || (g.lateral >= 0 ? 1 : -1);
+      trackCmd = this._trackAt(g.lateral, R);
     }
     if (a.stage !== 'out') a.side = 0;
     a.trackCmd = trackCmd;
@@ -668,10 +684,10 @@ class FixedWingAssist {
       const gateAlt = rw.elevation + (a.gateDist + AIM) * rw.gsTan;
       let altT = Math.max(Math.min(gateAlt, g.gsAlt), rw.elevation + (a.stage === 'out' ? 250 : 150));
       if (a.goAround) altT = Math.max(altT, gateAlt + 150);
-      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = Math.max(this._topAhead(world, track), a.top - 15); }
+      if ((a.lookT -= dt) <= 0) { a.lookT = 0.5; a.top = Math.max(this._topAhead(world, track, R, bank * DEG), a.top - 15); }
       altT = Math.max(altT, a.top + 150);
       a.gsAlt = altT; a.vert = y - altT;
-      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround ? 10 : 6);
+      vsCmd = clamp((altT - y) * 0.08, this.cat === 'fighter' ? -15 : -8, a.goAround || altT === a.top + 150 ? 10 : 6);   // (over what is ahead: as fast as in a go-around)
       if (a.goAround && y > altT - 30) a.goAround = false;
     }
     a.glide = a.vert > 30 ? 1 : a.vert < -30 ? -1 : 0;                           // yüksek / alçak
