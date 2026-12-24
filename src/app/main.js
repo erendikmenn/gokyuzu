@@ -848,7 +848,8 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
   // in flight, with somebody looking: shown when its programs and pictures are on the card (cockpit-hold.js; ?hold=0: at once)
   if (late && state.readyAt && cameraRig.view === 'cockpit' && !backend.isNode && renderer.extensions.has('KHR_parallel_shader_compile') && params.get('hold') !== '0') {
     // What makes it ready is 10 to 90 ms of the page's own time, and nobody sees it before the last piece: a few ms a frame. The driver links while the
-    // shadow copies are laid down and the displays are painted.
+    // shadow copies are made. They cast, and the displays are painted, when it is through with every program: on an Intel Mac (UHD 630, F-16) one frame of
+    // 730 to 770 ms came with these two in between, and 129 without them (a single flight each; what draws first then stands behind the compiler, it seems).
     const wanted = () => state.rig === rig, airliner = def.category === 'airliner';
     let paint = null, held = true;
     const begin = async () => {
@@ -859,8 +860,11 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
     const pieces = async () => {
       // (a lost connection can keep the file away that names the programs: then all of them in one frame, as before)
       const linked = await compileInSteps(cockpitScene, wanted).catch(() => ({ done: compileInScene(cockpitScene) }));
-      try { if (wanted()) await cockpitShadows(rig, wanted); } finally { await paint?.(wanted); }   // (whatever happens there, no display stays blank)
-      await linked.done;
+      try {
+        const cast = wanted() ? await cockpitShadows(rig, wanted) : null;
+        await linked.done;
+        await cast?.();
+      } finally { await paint?.(wanted); }   // (whatever happens there, no display stays blank)
     };
     attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
       view: () => cameraRig.view, current: () => state.rig === rig, shown: () => {
@@ -1184,8 +1188,10 @@ async function cockpitShadows(rig, still) {
   if (!state.night && !mobileShadows && rig !== state.standIn?.rig) { rig.cockpitShadowProxies?.(); await nextFrame(); if (!still()) return; }   // (its parts are new here: no batch has wrapped their tests)
   const made = await inSlices(rigCasterSteps(rig.object), nextFrame, 4);
   if (!made || !still()) return;
-  await inTime(compileShadows(renderer, { traverse: (fn) => made.batches.forEach(fn) }, camera, scene), 1500);
-  if (still()) made.place();
+  const linked = compileShadows(renderer, { traverse: (fn) => made.batches.forEach(fn) }, camera, scene);
+  // (never before their programs are there, however slow the driver: the copies of before cast meanwhile, and the cockpit's parts, once they show, each by
+  // itself. Half a minute, then as they are. Nobody waits longer than a second and a half for it)
+  return () => inTime(inTime(linked).then(() => { if (still()) made.place(); }).catch((e) => console.warn('[app] shadow copies', e)), 1500);
 }
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);

@@ -13,7 +13,7 @@ const cut = (from, to) => { const a = main.indexOf(from), b = main.indexOf(to, a
 const code = [cut('function attachCockpit(', '\n}\n'), cut('const programKinds = ', '\n}\n'), cut('async function cockpitShadows(', '\n}\n'), cut('const runDisplays = ', '\n'), cut('function bindDisplays(', '\n}\n'), cut('const paintDisplays = ', '\n};\n')].join('\n');
 
 /** One flight: the key was pressed, the cockpit's file is here. `at` is asked in every frame and may do anything. Times in ms, 16 a frame. */
-async function flight({ avionicsAt = 0, programsAt = 0, bind = 0, steps = true, frames = 60, at = () => {}, shadowLink = 30, link = 20, shadows = true, kindsOf = 7, before = () => {} } = {}) {
+async function flight({ avionicsAt = 0, programsAt = 0, bind = 0, steps = true, frames = 60, at = () => {}, shadowLink = 30, link = 20, shadows = true, kindsOf = 7, before = () => {}, broken = false } = {}) {
   let clock = 1000, n = 0, turn = []; const sleeps = [], log = [], seen = [], note = (what) => log.push(`${n} ${what}`);
   const sleep = (ms) => (ms <= 0 ? Promise.resolve() : new Promise((go) => sleeps.push([clock + ms, go]))), nextFrame = () => new Promise((go) => turn.push(go));
   const settle = async () => { for (let i = 0; i < 40; i++) await null; };
@@ -29,9 +29,9 @@ async function flight({ avionicsAt = 0, programsAt = 0, bind = 0, steps = true, 
     state, cameraRig, attachWhenReady, inSlices, sleep, nextFrame, inSteps: steps, params: new URLSearchParams(), backend: {}, NIGHTFX: {}, quality: {}, mobileShadows: false, RIG_CASTERS: true, DISPLAYS_BY_CPU: false, drawAhead() {}, camera: {}, scene: {}, displaysStale: false,
     performance: { now: () => clock }, renderer: { extensions: { has: () => true }, shadowMap: { enabled: shadows }, initTexture: (t) => note(`send ${t}`) }, detectDevice: () => ({}), prepareDaylightDeck() {}, isNetworkError: () => false,
     setupShadows: (o) => note(`flags ${o === deck}`), rigShadowProxies: (r, only) => note(`shadows at once ${r.name} ${only}`), afterFrames: (k, go) => { (async () => { for (let i = 0; i < k; i++) await nextFrame(); go(); })(); },
-    compileInScene: async () => { note('programs at once'); }, compileAll: async (r, o) => { o.traverse((x) => { linked.add(x.material.name); }); clock += 3; note('programs'); await sleep(link); },
-    inTime: (p, ms) => Promise.race([p, sleep(ms)]), loadCode: async () => { await sleep(programsAt); if (programsAt === Infinity) throw new Error('lost'); return { kinds }; },
-    rigCasterSteps: function* (o) { note(`copies ${o === rig.object}`); for (let i = 0; i < 6; i++) { clock += 2; yield; } return { batches: [new THREE.Mesh()], place: () => note(`placed on ${state.rig.name}`) }; },
+    compileInScene: async () => { note('programs at once'); }, compileAll: async (r, o) => { o.traverse((x) => { linked.add(x.material.name); }); clock += 3; note('programs'); await sleep(link); note('linked'); },
+    inTime: (p, ms = 30000) => Promise.race([p, sleep(ms)]), loadCode: async () => { await sleep(programsAt); if (programsAt === Infinity) throw new Error('lost'); return { kinds }; },
+    rigCasterSteps: function* (o) { note(`copies ${o === rig.object}`); for (let i = 0; i < 6; i++) { clock += 2; yield; } return { batches: [new THREE.Mesh()], place: () => { note(`placed on ${state.rig.name}`); if (broken) throw new Error('shape'); } }; },
     compileShadows: async () => { note('shadow programs'); await sleep(shadowLink); note('shadow programs there'); }, firstDraw: { draw: async (o, still) => { note(`first ${still()}`); } },
     avionics: () => avionics, deckFactory: () => (type) => shared[type], screenOptions: () => ({}), bindScreenMaterial: (d) => d.material, panelClock: () => ({}), console: { warn: (...a) => note(`warn ${a.join(' ')}`), log() {} },
   };
@@ -84,6 +84,19 @@ for (const [what, o] of Object.entries({ 'displays\' code after 5 s': { avionics
   assert.ok(r.first > 0 && r.first <= 255 && r.off === 0 && r.seen.at(-1).blank === 0, `${what}: shown in frame ${r.first}, ${r.off} off`);
   const bound = r.seen.find((s) => s.n >= r.first && s.off); assert.ok(!bound, `${what}: a display stands still in frame ${bound?.n} in front of the player`);
   if (what.startsWith('program')) assert.ok(when(r, 'programs at once') < 110 && r.first < 150, `${what}: all programs at once after a second and a half, not in the frame that shows it: ${when(r, 'programs at once')}, ${r.first}`);
+}
+{   // nothing that is new to the card while the driver is still at the programs: neither the shadow copies nor the displays, whichever is slow
+  const frameOf = (l) => +l.split(' ')[0], last = (r, what) => r.log.findLastIndex((l) => l.slice(l.indexOf(' ') + 1) === what), firstOf = (r, test) => r.log.findIndex((l) => test(l.slice(l.indexOf(' ') + 1)));
+  for (const o of [{}, { link: 800 }, { link: 800, shadowLink: 5 }, { shadowLink: 1200 }, { link: 2500, shadowLink: 2500 }]) {
+    const r = await flight({ ...o, frames: 300 }), done = last(r, 'linked'), what = JSON.stringify(o);
+    assert.ok(done > 0 && firstOf(r, (l) => l.startsWith('placed')) > done && firstOf(r, (l) => l.startsWith('send')) > done && r.painted.every((p) => frameOf(p) >= frameOf(r.log[done])), `${what}: ${r.log.join(' | ')}`);
+    assert.ok(firstOf(r, (l) => l.startsWith('placed')) > last(r, 'shadow programs there') && r.blank === 0 && r.off === 0 && r.first > 0 && r.first < 255, `${what}: shown in frame ${r.first}`);
+  }
+  // shadow programs that take longer than anybody waits: the cockpit is there, the copies follow when they can, and after half a minute as they are
+  const slow = await flight({ shadowLink: 3000, frames: 400 }); assert.ok(slow.first > 95 && slow.first < 130 && when(slow, 'placed on simple') > slow.first && when(slow, 'placed on simple') >= when(slow, 'shadow programs there') && slow.blank === 0 && slow.off === 0, `shown in ${slow.first}, copies in ${when(slow, 'placed on simple')}`);
+  const never = await flight({ shadowLink: 1e9, frames: 2100 }); assert.ok(never.first < 130 && when(never, 'placed on simple') > 1870 && when(never, 'placed on simple') < 1960, `never: placed in frame ${when(never, 'placed on simple')}`);
+  const gone = await flight({ shadowLink: 3000, frames: 400, at: (n, { swap }) => { if (n === 150) swap(); } }); assert.ok(gone.first < 130 && !gone.log.some((l) => / placed on /.test(l)) && gone.seen.at(-1).shown, 'the full aircraft came after it showed and before the copies: they are dropped');
+  const bad = await flight({ broken: true }); assert.ok(bad.first > 0 && bad.off === 0 && bad.blank === 0 && bad.log.some((l) => / warn \[app\] shadow copies/.test(l)), 'copies that fail are told, the cockpit comes all the same');
 }
 {   // the limit ends in the middle of the painting
   for (const late of [3930, 3950, 3970, 3990]) { const r = await flight({ avionicsAt: late, frames: 300 }); assert.ok(r.off === 0 && !r.seen.some((s) => s.shown && s.off), `displays' code after ${late} ms`); }
