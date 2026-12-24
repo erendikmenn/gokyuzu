@@ -3,6 +3,8 @@
 // trunk with branches of cards, all others three crossed cards with the tree on them. One material, one draw for each kind.
 import * as THREE from 'three';
 import { rng } from '../../util.js';
+import { detectDevice } from '../../../core/gpu-device.js';
+import { switchedOff } from '../../../core/switches.js';
 
 const H = 15.6, BARE = 6.2, WIDE = 6.4;                                    // height of the tree, of its bare trunk, width of its crown (m)
 const clampTo = (v) => Math.min(1, Math.max(0, v));
@@ -105,13 +107,21 @@ export function pineGeometry(near, which = 0, levels = null, lit = 1) {
   return g;
 }
 
-/** Cards lit from outside the crown on both faces, trees that give way under the rotor (uWash = place from the mesh, strength), burnt ones that have lost their needles. */
-function pineMaterial(map, uniforms, smooth) {
+/** Drawn twice (below), unless the address or the card's maker says no. */
+const twice = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('pines') !== '0' && !switchedOff('pines', detectDevice());
+
+/**
+ * Cards lit from outside the crown on both faces, trees that give way under the rotor (uWash = place from the mesh, strength), burnt ones that have lost their needles.
+ * pass: 'whole' does it all at once. A wood stands in many layers, and the card (GPU) lit each of them for the one that is seen: 'depth' only notes which needle is the
+ * nearest, 'paint' then lights that one alone (both must put a corner in the very same place: invariant).
+ */
+function pineMaterial(map, uniforms, smooth, pass = 'whole') {
   // needles only scatter light: with the standard material's sheen the wood stood pale against the sun, as light as with its colour set to black, and it cost more
-  const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: smooth });
+  const look = { map, vertexColors: true, side: THREE.DoubleSide }, cut = { alphaTest: 0.5, alphaToCoverage: smooth };
+  const m = pass === 'depth' ? new THREE.MeshBasicMaterial({ ...look, ...cut, colorWrite: false }) : new THREE.MeshLambertMaterial(pass === 'paint' ? { ...look, depthFunc: THREE.EqualDepth, depthWrite: false } : { ...look, ...cut });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uWash; uniform float uTime; varying float vBurnt;').replace('#include <project_vertex>', /* glsl */`
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\ninvariant gl_Position; uniform vec4 uWash; uniform float uTime; varying float vBurnt;').replace('#include <project_vertex>', /* glsl */`
       vBurnt = 0.0;
       #ifdef USE_INSTANCING
         vec3 base = instanceMatrix[3].xyz; vec2 away = base.xz - uWash.xz; float dd = length(away), hh = max(transformed.y - 2.0, 0.0) * 0.06, k = uWash.w * smoothstep(34.0, 6.0, dd) * hh;
@@ -132,8 +142,9 @@ function pineMaterial(map, uniforms, smooth) {
 /** How far outside the wood a place is, 0 in its middle: u along the front, v up the slope, H half its length (m). */
 export const farOf = (u, v, half) => Math.max(0, Math.abs(u) - half + 20) / 150 + Math.max(0, v - 80) / 190 + Math.max(0, -v - 80) / 100;
 
-/** Red pines round the fire: n of them, thinner with the distance; the burnt ones are black and bare (settle()). */
-export function createForest({ fire, origin, groundAt, isWater, n, near = 110, shadows, camera, smooth = false, size = 512 }) {
+/** Red pines round the fire: n of them, thinner with the distance; the burnt ones are black and bare (settle()). early: the card drops what is hidden before it paints it (no log depth). */
+export function createForest({ fire, origin, groundAt, isWater, n, near = 110, shadows, camera, smooth = false, size = 512, early = false }) {
+  early &&= twice();
   const r = rng(29), list = [], U = fire.U, V = fire.V, W = fire.half + 230;
   // an even scatter, denser near the front, single trees out in the open
   for (let i = 0; list.length < n && i < n * 12; i++) {
@@ -146,12 +157,13 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
   const uniforms = { uWash: { value: new THREE.Vector4(0, 0, 0, 0) }, uTime: { value: 0 } }, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const place = (t) => { const w = t.s * (1.10 + 0.40 * t.h) * (1 - 0.35 * t.k); return m.compose(p.set(t.x, t.y - 0.3, t.z), q.setFromAxisAngle(up, t.a), s.set(w, t.s, w)); };
   const group = new THREE.Group(); group.name = 'fire_pines'; group.position.copy(origin);
-  const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 3), map = pineTexture(size), mat = pineMaterial(map, uniforms, smooth);
+  const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 3), map = pineTexture(size), mats = ['whole', ...(early ? ['depth', 'paint'] : [])].map((pass) => pineMaterial(map, uniforms, smooth, pass));
   // near ones whole, that alone cast a shadow; the others by which of the three trees they are, a little darker where the near ones shade themselves
   const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, map.mipmaps, shadows ? 0.85 : 1))].map((geo, l) => {
-    const mats = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16), cols = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); mats.setUsage(THREE.DynamicDrawUsage); cols.setUsage(THREE.DynamicDrawUsage);
-    const im = new THREE.InstancedMesh(geo, mat, list.length); im.instanceMatrix = mats; im.instanceColor = cols; im.name = 'fire_pine'; im.receiveShadow = !l; im.castShadow = !!shadows && !l; im.frustumCulled = false; im.renderOrder = -3 + l; group.add(im);
-    return { mats, cols, im, n: 0 };
+    const at = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16), cols = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); at.setUsage(THREE.DynamicDrawUsage); cols.setUsage(THREE.DynamicDrawUsage);
+    const mesh = (mat, name, order) => { const im = new THREE.InstancedMesh(geo, mat, 0); im.instanceMatrix = at; im.instanceColor = cols; im.name = name; im.frustumCulled = false; im.renderOrder = order; group.add(im); return im; };
+    const all = early ? [mesh(mats[2], 'fire_pine', -3 + l), mesh(mats[1], 'fire_pine_depth', -3.5)] : [mesh(mats[0], 'fire_pine', -3 + l)]; all[0].receiveShadow = !l; all.at(-1).castShadow = !!shadows && !l;      // (the shadow is cast by the one that knows the needles' outline)
+    return { mats: at, cols, all, n: 0 };
   });
   const eye = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3(), NEAR = near * near;
   /** Who is near and who is far now: the lists the card draws from. */
@@ -162,7 +174,7 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
       c[L.n * 3] = C[i * 3]; c[L.n * 3 + 1] = C[i * 3 + 1]; c[L.n * 3 + 2] = C[i * 3 + 2]; L.n++;
     }
     if (first) for (const L of KIND) if (!L.n) { L.mats.array.set(M.subarray(0, 16)); L.cols.array.set(C.subarray(0, 3)); L.n = 1; }   // (each kind drawn once before the flight)
-    for (const L of KIND) { L.im.count = L.n; L.im.visible = L.n > 0; for (const b of [L.mats, L.cols]) { b.clearUpdateRanges(); b.addUpdateRange(0, L.n * b.itemSize); b.needsUpdate = L.n > 0; } }
+    for (const L of KIND) { for (const im of L.all) { im.count = L.n; im.visible = L.n > 0; } for (const b of [L.mats, L.cols]) { b.clearUpdateRanges(); b.addUpdateRange(0, L.n * b.itemSize); b.needsUpdate = L.n > 0; } }
   };
   const colour = (i, t) => { const k = t.k, g = (1 - k) * t.t * 0.42; C[i * 3] = g * (0.80 + 0.24 * t.h) + k * 0.085; C[i * 3 + 1] = g + k * 0.085; C[i * 3 + 2] = g * (1.06 - 0.24 * t.h) + k * 0.075; };
   let at = 0, moved = false, wait = 0;
@@ -181,7 +193,7 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
       wait -= dt || 0.016; if (wait <= 0 && (moved || camera && look.copy(camera.position).sub(origin).distanceToSquared(eye) > 220)) { wait = 0.4; moved = false; sort(!(dt > 0)); }
     },
     wash(x, z, k) { uniforms.uWash.value.set(x - origin.x, 0, z - origin.z, k); },
-    dispose() { for (const L of KIND) { L.im.geometry.dispose(); L.im.dispose(); } mat.dispose(); map.dispose(); },
+    dispose() { for (const L of KIND) for (const im of L.all) { im.geometry.dispose(); im.dispose(); } for (const m of mats) m.dispose(); map.dispose(); },
   };
   f.reset();
   return f;

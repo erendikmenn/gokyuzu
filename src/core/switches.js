@@ -9,11 +9,12 @@
 //   half       the cockpit's large displays at half size behind Direct3D 11 (main.js)            only ?off=half
 //   cardtime   the card's measured time decides about pixels and the frame rate (card-time.js)   ?cardtime=0
 //   lights     the lights go to each program once a picture (light-uniforms.js)                 ?once=0
+//   pines      a wood is drawn twice, first how near, then what is seen (rescue/pines.js)      ?pines=0
 // ?off=depth,order turns any of them off by hand, ?off=none ignores the table (to see what a card on the list would do with everything on).
 // Intel's cards run everything below without a measurement of our own (none at hand, 23 December 2026): AMD's integrated card and a GeForce or an
 // M4 gained from each. Their players' records decide.
 
-export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardtime', 'lights'];
+export const NAMES = ['depth', 'order', 'terrain', 'bc', 'flat', 'half', 'cardtime', 'lights', 'pines'];
 
 /** { gpu: a pattern for the card's name, os: optional, off: names, why: the record that says so }, for example
  *  { gpu: /Intel.*(UHD|HD) Graphics/i, os: 'windows', off: ['depth'], why: '…' } */

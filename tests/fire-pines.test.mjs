@@ -1,7 +1,8 @@
 // The far pines round the forest fire stand on cards cut to the tree's outline (three quarters of a whole card are empty, and a card like that cost an AMD
 // integrated graphics chip 6 ms a frame): nothing of the tree may be cut away at any size of its picture that shows needles, and what is left must be
 // painted as the whole card was.
-import { pineGeometry, pineTexture, cardStrips } from '../src/missions/systems/rescue/pines.js';
+import * as THREE from 'three';
+import { pineGeometry, pineTexture, cardStrips, createForest } from '../src/missions/systems/rescue/pines.js';
 
 let bad = 0; const check = (what, ok, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${note ? `: ${note}` : ''}`); };
 /** Every triangle of a card (quads in the order they were made: two upright ones and the crown) as [uv, position, normal, colour] of its corners. */
@@ -32,4 +33,18 @@ for (const N of [512, 256]) {
   check('an empty card is left out, a full one is kept', cardStrips(full(0), [0, 0, 1, 1]).length === 0 && Math.abs(one.reduce((s, [a, b, l, h]) => s + (b - a) * (h - l), 0) - 1) < 1e-9);
 }
 const t0 = performance.now(), map = pineTexture(512), t1 = performance.now(); for (const w of [0, 1, 2]) pineGeometry(false, w, map.mipmaps); check('cutting is quick', performance.now() - t1 < 120, `${(performance.now() - t1).toFixed(0)} ms (the picture: ${(t1 - t0).toFixed(0)} ms)`);
+{ // drawn twice where the card drops what is hidden before it paints it: the same trees at the same places, first how near they are, then their colour alone
+  const wood = (early) => createForest({ fire: { U: { dx: 1, dz: 0 }, V: { dx: 0, dz: 1 }, half: 200, burntAt: (x) => (x > 100 ? 1 : 0) }, origin: new THREE.Vector3(), groundAt: () => 0, n: 400, near: 120, shadows: true, camera, smooth: true, size: 256, early }), camera = { position: new THREE.Vector3(0, 60, 0) };
+  const two = wood(true), one = wood(false), of = (f, name) => f.group.children.filter((o) => o.name === name), same = () => { const F = of(two, 'fire_pine_depth'), P = of(two, 'fire_pine'); return F.length === 4 && P.length === 4 && F.every((d, i) => d.geometry === P[i].geometry && d.instanceMatrix === P[i].instanceMatrix && d.instanceColor === P[i].instanceColor && d.count === P[i].count && d.visible === P[i].visible && d.renderOrder < P[0].renderOrder); };
+  const n0 = of(two, 'fire_pine').map((o) => o.count).join(); check('the trees are drawn twice, the same ones both times', same(), n0);
+  camera.position.set(150, 40, 60); two.settle(9, 1); one.settle(9, 1); const n1 = of(two, 'fire_pine').map((o) => o.count).join();
+  check('also after the camera has moved, and none is lost', same() && n1 !== n0 && of(two, 'fire_pine').reduce((s, o) => s + o.count, 0) === two.list.length, n1);
+  const [near, far] = of(two, 'fire_pine'), [first, far1] = of(two, 'fire_pine_depth'), once = of(one, 'fire_pine')[0], m = far.material, d = first.material;
+  check('the second pass paints only what the first has found nearest', m.depthFunc === THREE.EqualDepth && !m.depthWrite && !m.alphaTest && !m.alphaToCoverage && !d.colorWrite && d.depthWrite && d.alphaTest === once.material.alphaTest && d.alphaToCoverage && once.material.alphaToCoverage && near.material === m && far1.material === d);
+  check('near trees alone cast a shadow, by the outline of their needles, and take one', first.castShadow && first.material.alphaTest > 0 && !near.castShadow && near.receiveShadow && !far1.castShadow && !far.castShadow && !far.receiveShadow && once.castShadow && once.receiveShadow);
+  const vs = (x) => { const sh = { uniforms: {}, vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}', fragmentShader: '' }; x.onBeforeCompile(sh); return sh.vertexShader; };
+  check('both put a corner in the very same place', vs(m) === vs(d) && /invariant gl_Position;/.test(vs(m)));
+  check('a card that paints before it looks gets them once', one.group.children.length === 4 && of(one, 'fire_pine').every((o) => o.material === of(one, 'fire_pine')[0].material && o.material.depthWrite && o.material.alphaToCoverage) && of(one, 'fire_pine').map((o) => o.count).join() === n1);
+  let gone = 0; two.group.traverse((o) => { if (o.isInstancedMesh) { o.addEventListener('dispose', () => gone++); o.material.addEventListener('dispose', () => gone++); } }); two.dispose(); check('nothing is left behind', gone >= 8 + 2, String(gone)); one.dispose();
+}
 if (bad) process.exit(1);
