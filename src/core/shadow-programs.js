@@ -54,10 +54,11 @@ export function compileShadows(renderer, obj, camera, scene, link = waited(rende
 }
 
 /** compileAsync without the shadow-only meshes (shadow-proxy.js): the view never draws one, so a program for it (its material is there for the
- *  face side) would be linked for nothing, behind the loading screen and again with everything that streams in. */
+ *  face side) would be linked for nothing, behind the loading screen and again with everything that streams in. The same goes for the parts of
+ *  an aircraft that only their common draw shows (rig-draw-batch.js). */
 export function compileSeen(renderer, obj, camera, scene, link = waited(renderer)) {
   const out = [];
-  obj.traverse((o) => { if (o.userData.shadowProxy && o.material) out.push([o, o.material]); });
+  obj.traverse((o) => { if (o.userData.shadowProxy && o.material) out.push([o, o.material]); else if (o.isBatchedMesh && o.settled) for (const p of o.settled()) out.push([p, p.material]); });
   for (const [o] of out) o.material = null;   // (three passes over a mesh without a material; compile itself is over when this returns)
   try { return link(obj, camera, scene); } finally { for (const [o, m] of out) o.material = m; }
 }

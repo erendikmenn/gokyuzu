@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { seconds } from './small-world.mjs';
 import { AssetLoadError } from '../src/core/assets.js';
 
-const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left', 'releases', 'edge', 'edgeleft'], which = process.argv[2];
+const CASES = ['whole', 'props', 'stands', 'missing', 'models', 'light', 'nolight', 'buildings', 'left', 'releases', 'edge', 'edgeleft', 'never'], which = process.argv[2];
 if (!which) {
   const codes = await Promise.all(CASES.map((c) => new Promise((done) => {
     let out = ''; const p = spawn(process.execPath, [process.argv[1], c]);
@@ -173,6 +173,14 @@ if (which === 'edge') {   // … or in a cache on the way, which answers with th
   assert.deepEqual(seen(w), FULL);
   assert.equal(await over(w), true);
   say(`a field of two releases comes once the old file is gone (${asked['ksfo.bin']} requests)`);
+}
+if (which === 'never') {   // a cache that never lets go of it: some minutes of tries, not megabytes a minute for the whole flight
+  old.edge = 1e9;
+  const w = await fly(600), n = asked['ksfo.bin'];
+  assert.equal(w.airports.length, 0); assert.equal(await over(w), true, 'given up');
+  await w.go(1800);
+  assert.equal(asked['ksfo.bin'], n); assert.ok(n <= 20, `${n} requests`);
+  say(`a field that stays two releases is given up after some minutes (${n} requests)`);
 }
 if (which === 'edgeleft') {   // the same on a map that loads its fields on the way
   old.edge = 9;

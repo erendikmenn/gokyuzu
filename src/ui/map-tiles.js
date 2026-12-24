@@ -10,6 +10,20 @@ import { terrainKey as KEY, imageryUrl } from '../world-sf/terrain-address.js';
 const MAX_TILES = 72;                                   // processed 512² canvases kept (≈ 1 MB each)
 const MAX_INFLIGHT = 4;
 
+/** An aerial tile in the chart's colours: a canvas of its size. */
+export function chartTile(bmp) {
+  const c = document.createElement('canvas');
+  c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext('2d');
+  g.drawImage(bmp, 0, 0);
+  // desaturate 58 %, darken with the bake's cool tint (0.78 / 0.84 / 0.92 × 0.62), then restore the land mask
+  g.globalCompositeOperation = 'saturation'; g.fillStyle = 'rgba(128,128,128,0.58)'; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(123,133,146)'; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(bmp, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
+
 export function createDetailTiles({ compact = false, changed = null } = {}) {
   const limit = compact ? 9 : MAX_TILES;
   const parallel = compact ? 1 : MAX_INFLIGHT;
@@ -36,19 +50,6 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
   }
   const available = () => !!(nodes && root);
 
-  function style(bmp) {
-    const c = document.createElement('canvas');
-    c.width = bmp.width; c.height = bmp.height;
-    const g = c.getContext('2d');
-    g.drawImage(bmp, 0, 0);
-    // desaturate 58 %, darken with the bake's cool tint (0.78 / 0.84 / 0.92 × 0.62), then restore the land mask
-    g.globalCompositeOperation = 'saturation'; g.fillStyle = 'rgba(128,128,128,0.58)'; g.fillRect(0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(123,133,146)'; g.fillRect(0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(bmp, 0, 0);
-    g.globalCompositeOperation = 'source-over';
-    return c;
-  }
-
   function load(n) {
     const key = KEY(n.L, n.i, n.j);
     const e = { state: 'load', canvas: null, used: frame, L: n.L, x0: n.x0, z0: n.z0, size: n.size };
@@ -58,7 +59,7 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       .then((b) => createImageBitmap(b))
       .then((bmp) => {
         if (cache.get(key) !== e) { bmp.close?.(); return; }
-        try { e.canvas = style(bmp); e.state = 'ready'; const t = tries.get(key); if (t) t.fails = 0; }
+        try { e.canvas = chartTile(bmp); e.state = 'ready'; const t = tries.get(key); if (t) t.fails = 0; }
         finally { bmp.close?.(); }
       })
       .catch((err) => {
