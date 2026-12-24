@@ -591,6 +591,28 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     }
     check(`Go-around on the final (${FIXED.length} types, from 120, 30 and 12 m; power and the nose up, or the gear raised): no touch, no approach and no gear again; the lever alone lands on`, !bad.length, bad.join('; '));
   }
+  // the lever still where the assisted take-off put it, the automatic thrust flying the approach: a pull at the beginning of the final is no
+  // go-around (one landing in eight was left); pushed on to its end and pulled, it is one
+  {
+    const bad = [];
+    for (const id of FIXED) for (const push of [false, true]) {
+      const rw = endOf('sf', 'KSFO 28R'), world = makeWorld('sf', rw.elevation), dist = 6000, f = model(id), kb = keyboard(); globalThis.__game = { flight: f };
+      f.reset({ x: rw.x - rw.dx * dist, z: rw.z - rw.dz * dist, heading: rw.course, altitude: rw.elevation + (dist + 300) * Math.tan(3 * DEG) }, world, { approach: true });
+      f.setAssist(true); kb.input.setAircraft(f.spec); f.pendingThrottle = null; const to = f.assist.toPower;
+      if (push && to > 0.94) { f.dispose?.(); continue; }
+      kb.input.setThrottle(to); let final = null, left = null, td = null;
+      f.on('touchdown', (i) => { td ??= i.onRunway; });
+      for (let t = 0; t < 150 && !f.crashed && !(td && f.groundSpeed < 20) && !(left != null && t > left + 20); t += DT) {
+        if (Math.abs(t - 1) < DT / 2) f.assist.requestApproach(world);
+        if (f.assist.app?.stage === 'final') final ??= t; if (final != null && left == null && td == null && !f.assist.app) left = t;
+        if (push && final != null && t > final + 3 && t < final + 3.1) kb.input.setThrottle(1);
+        const from = final + (push ? 3 : 0.7); if (final != null && t > from && t < from + (push ? 4 : 1.3)) kb.down('KeyS'); else kb.up('KeyS');
+        kb.input.update(DT); f.step(DT, kb.input.state, world);
+      }
+      if (f.crashed || final == null || (push ? left == null || td != null : left != null || !td)) bad.push(`${id}, ${push ? 'pushed on' : 'lever left alone'}: final ${final?.toFixed(0)}, approach left ${left?.toFixed(0)}, down ${td} ${f.crashReason || ''}`);
+    }
+    check('The lever left at take-off power, a pull at the beginning of the final: the approach goes on and lands (8 types); pushed on to its end and pulled it is a go-around', !bad.length, bad.join('; '));
+  }
   // the autopilot switched on during an approach, high up: at its own height and speed, so the speedbrake comes in, and no gear and no flaps go down
   {
     const bad = [];

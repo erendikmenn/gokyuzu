@@ -253,7 +253,7 @@ class FixedWingAssist {
     const m = this.m;
     this.app = {
       rw, name: rw.name, via, stage: 'gate', gateDist: this.C.gate, gT: 0, phiT: 0, trackCmd: rw.course, lookT: 0, top: 0, round: 0, trk0: NaN, bankT: 0,
-      along: 0, lateral: 0, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, geared: false, powT: 0, t: 0,
+      along: 0, lateral: 0, dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, geared: false, powT: 5, t: 0,
       l: NaN, finalD: 0, planT: 0, ahead: false, way: 0, need: 0, spare: 0, turn: 0, weave: 0, swing: 0, swung: false, gearAlt: false, gearT: 0, gearPos: -1,   // (engines out)
     };
     this.climbout = false;
@@ -388,7 +388,8 @@ class FixedWingAssist {
   }
 
   /**
-   * The player's go-around on the final: take-off power, and within 5 s the nose held up until it climbs; or the gear raised with that power.
+   * The player's go-around on the final: the lever moved to take-off power, and within 5 s the nose held up until it climbs; or the gear raised with
+   * that power. (A lever still there from the take-off, the automatic thrust flying the approach, says nothing.)
    * The approach ends (it went on down to the runway at full power and lowered the gear again) and the climb-out of a take-off starts. The lever
    * alone does not say it: who finds the approach slow taps it up to its end, and later flares. Not without an engine to climb with.
    */
@@ -396,6 +397,7 @@ class FixedWingAssist {
     const m = this.m, a = this.app, down = m.sys.gearHandleDown;
     if (down) a.geared = true;
     if (lever < this.toPower - 0.03) { a.powT = 0; return; }
+    if (lever > 0.95 && lever > this.lastLever) a.powT = 0;
     a.powT += dt;
     if (this._noThrust() || !(a.geared && !down || a.powT < 5 && pull > 0.3 && m.verticalSpeed > 1)) return;
     this.at.on = false; this.cancelApproach(); this.climbout = true; this.airT = 0;   // (airT: a touch now is a hop, not a landing)

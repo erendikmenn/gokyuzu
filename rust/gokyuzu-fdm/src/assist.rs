@@ -354,7 +354,7 @@ impl FwAssist {
     fn start_approach(&mut self, m: &mut FixedWing, rw: RunwayEnd, via: Via) {
         self.app = Some(FwApp {
             own: false, rw, via, stage: Stage::Gate, gate_dist: self.c.gate, g_t: 0.0, phi_t: 0.0, track_cmd: rw.course, look_t: 0.0, top: 0.0, round: 0.0, trk0: f64::NAN, bank_t: 0.0,
-            along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, geared: false, pow_t: 0.0, t: 0.0,
+            along: 0.0, lateral: 0.0, dist: 0.0, vert: 0.0, dir: 0.0, glide: 0.0, cfg_t: 1.0, sb: false, gear_set: false, geared: false, pow_t: 5.0, t: 0.0,
             go_around: false, side: 0.0, cue_roll: f64::NAN, cue_pitch: f64::NAN, gs_alt: f64::NAN,
             l: f64::NAN, final_d: 0.0, plan_t: 0.0, ahead: false, way: 0.0, need: 0.0, spare: 0.0, turn: 0.0, weave: 0.0, swing: 0.0, swung: false, gear_alt: false,
             gear_t: 0.0, gear_pos: -1.0,
@@ -484,6 +484,7 @@ impl FwAssist {
         let Some(a) = self.app.as_mut().filter(|a| a.stage == Stage::Final) else { return; };
         if down { a.geared = true; }
         if lever < self.to_power - 0.03 { a.pow_t = 0.0; return; }
+        if lever > 0.95 && lever > self.last_lever { a.pow_t = 0.0; }
         a.pow_t += dt;
         let (geared, pow_t) = (a.geared, a.pow_t);
         if Self::no_thrust(m) || !(geared && !down || pow_t < 5.0 && pull > 0.3 && m.vertical_speed > 1.0) { return; }

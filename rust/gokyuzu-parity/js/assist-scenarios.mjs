@@ -299,6 +299,22 @@ export const FW_ASSIST = {
         if (go && !up && f.agl > 60) { up = true; r.command('gear'); }
       });
     }
+    // the lever left at take-off power: a pull at the beginning of the final is no go-around; pushed on to its end and pulled, it is one
+    {
+      r.reset({ x: 0, z: 1.2 * d - 300, heading: 0, altitude: ELEV + 1.2 * d * Math.tan(3 / DEG) }, { approach: true });
+      inp.throttle = r.f.assist.toPower;
+      r.sync(inp);
+      r.setAssist(true);
+      r.fly(1, inp);
+      r.requestApproach();
+      let on = 0;
+      r.fly(45, inp, (t, f, inp) => {
+        if (!on && f.assist.app?.stage === 'final') on = t;
+        inp.pitch = on && ((t > on + 0.7 && t < on + 2) || (t > on + 12 && t < on + 16)) ? 0.8 : 0;
+        if (on && t > on + 12) inp.throttle = 1;
+      });
+      inp.pitch = 0;
+    }
     // the autopilot switched on high up, once the approach has put the speedbrake out: it comes in, no gear, no flaps
     r.reset({ x: 0, z: 13700, heading: 0, altitude: ELEV + 2600, speed: 300 * KT }, { approach: false, gearDown: false, flapIndex: 0 });
     r.sync(inp);
