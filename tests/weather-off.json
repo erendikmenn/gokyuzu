@@ -11,17 +11,17 @@
    "wind": "bd1d53bbc617cdf0cab5e52364367f8b"
   },
   "f16": {
-   "spec": "e557c7e06bcb07d0",
+   "spec": "d6ded57ab5b7da54",
    "calm": "12b628a3920e00157b9314d56f1c5dad",
    "wind": "25b58bea9364fe03f7718db49bb1c52b"
   },
   "f22": {
-   "spec": "dbac78cd956c055e",
+   "spec": "10c93b23fcd353fa",
    "calm": "f9fa5bccb5cb7e00082afe108185792a",
    "wind": "6a0a9ab252a8dc399d701bf1b4a0a9bc"
   },
   "f35": {
-   "spec": "d84de6757cfbc7ca",
+   "spec": "be795900109e45fd",
    "calm": "68aab2c93e2bed418a29163cfb38ca95",
    "wind": "9b4a94092f3c1f3367c6b6ff3beda1e9"
   },
@@ -36,7 +36,7 @@
    "wind": "a6c59e549ab3b233d7bc3d457e3e5d40"
   },
   "kaan": {
-   "spec": "8ed1121fadd40fe1",
+   "spec": "cdeee44015b2ec7d",
    "calm": "8886d32b960b94f5ddaa0fc18a17b2f3",
    "wind": "b5dafaaf2d3fbb77e7c278dad7a4b53d"
   },
