@@ -3,6 +3,8 @@
 // sideways g comes near the one that rolls it over (_pedalShare, src/flight/fixedwing.js). The same: taxiing below 15 kt, assisted flight, the autopilot's
 // pedal, the pedal that straightens the nose after a touchdown with the crab on; and a wing tip that touches the ground is still a crash. On a phone the
 // stick to the side is the pedal (src/ui/touch.js), it goes the same way. The WASM core, when it is built, rolls the same to the last bit.
+// Not for the wide and low ones (the airliners, the NF-5, the F-4): a pilot who holds one on the runway in a cross wind with the pedal alone needs all of
+// it. They roll as with no such rule, to the last bit.
 //   node tests/wing-tip.test.mjs [ids]
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,10 +23,35 @@ const nose = (f) => ((f.heading + 540) % 360) - 180, hands = () => ({ pitch: 0, 
 const key = (inp, to) => { const d = (to ? 3 : 7) * DT, e = to - inp.yaw; inp.yaw = Math.abs(e) <= d ? to : inp.yaw + Math.sign(e) * d; };
 const end = (f) => [f.position.x, f.position.y, f.position.z, f.heading, f.roll, f.groundSpeed, f.crashed];
 const twice = {}, same = (kind, name, f) => { const v = end(f); if (kind === 'js') twice[name] = v; else assert.deepEqual(v, twice[name], `${name}: the WASM core rolls another way`); };
-let presses = 0, landings = 0;
+const WIDE = ['nf5', 'f4', 'a320neo', 'b737'];
+let presses = 0, landings = 0, wide = 0;
+
+/** Flights by hand on the runway with the pedal alone: the take-off run in a cross wind, and landings with the nose into it. → what became of each */
+function byPedal(make, spec) {
+  const out = [];
+  for (const [landing, kt, side, seed] of [[0, 25, 1, 1], [0, 18, -1, 2], [1, 22, 1, 3], [1, 28, -1, 4], [1, 0, 1, 5]]) {
+    const f = make(spec), inp = hands(), crab = landing ? 0.7 * Math.asin(kt / 145) * side : 0;
+    if (kt) f.setWeather({ windFromDeg: side > 0 ? 90 : 270, windKt: kt, gustKt: kt + 5, turbulence: 'light', seed });
+    f.reset({ x: 0, z: 0, heading: crab, ...(landing ? { altitude: f.gearHeight + 1, speed: 145 * KT } : {}) }, WORLD, landing ? { approach: true, gearDown: true, verticalSpeed: -1.3 } : undefined); f.setAssist(false);
+    if (landing) f.step(0, inp, WORLD);
+    for (let i = 0; i < 25 * 60 && !f.crashed; i++) {
+      const e = -(0.4 * f.position.x + 2 * nose(f)); key(inp, f.onGround ? (Math.abs(e) < 2 ? (i % 240 < 20 ? 1 : 0) : Math.sign(e)) : 0);
+      inp.throttle = landing ? 0 : 1; inp.pitch = !landing && f.ias > 145 * KT ? 0.5 : 0; f.step(DT, inp, WORLD);
+      if (i % 60 === 0) out.push(...end(f));
+    }
+    out.push(...end(f));
+  }
+  return out;
+}
 
 for (const id of IDS) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default;
+  if (WIDE.includes(id)) {
+    const flown = byPedal(MODELS[0][1], spec), free = byPedal((s) => { const f = MODELS[0][1](s); f._pedalShare = () => 1; return f; }, spec);
+    assert.deepEqual(flown, free, `${id}: its pedal is weaker on the runway`);
+    for (const [kind, make] of MODELS.slice(1)) assert.deepEqual(byPedal(make, spec), flown, `${id} (${kind}): rolls another way`);
+    wide++; continue;
+  }
   for (const [kind, make] of MODELS) {
     const roll = (kt, thr = 1, assist = false) => { const f = make(spec), inp = hands(); f.reset({ x: 0, z: 0, heading: 0 }, WORLD); f.setAssist(assist); for (let i = 0; i < 90 * 60 && f.groundSpeed < kt * KT; i++) { inp.throttle = Math.min(thr, i / 120); f.step(DT, inp, WORLD); } return [f, inp]; };
     // the take-off run: one press, short to long, to either side
@@ -55,4 +82,4 @@ for (const id of IDS) {
       assert.ok(!f.crashed && Math.abs(f.position.x) < 12 && Math.abs(nose(f)) < 3, `${id}, 5° across at 130 kt: ${f.crashReason || `${f.position.x.toFixed(0)} m and ${nose(f).toFixed(1)}° off`}`); }
   }
 }
-console.log(`PASS Q and E at speed turn the aircraft on its wheels and do not roll it over: ${presses} presses on the take-off run, ${landings} after a touchdown${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
+console.log(`PASS Q and E at speed turn the aircraft on its wheels and do not roll it over: ${presses} presses on the take-off run, ${landings} after a touchdown; ${wide} wide ones keep the whole pedal${core ? ', JS and WASM the same' : ' (no WASM build here)'}`);
