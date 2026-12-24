@@ -56,10 +56,15 @@ void main() {
 }`;
 
 // The sun reaches the inner side of a canopy only through the canopy. Below the sills the fuselage is in the way, which the shadow map does not
-// show on the glass: in a vertical climb with the sun under the floor its mirror image burned beside the head-up display.
+// show on the glass: in a vertical climb with the sun under the floor its mirror image burned beside the head-up display. Twice: once of the
+// light itself and once of the disk in the sky map (environment.js), which is kept to the brightness of the sky around it instead.
 const SUNS = ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].reduce((t, sun) => t.replaceAll(sun, sun + ' directLight.color *= uSunIn;'), THREE.ShaderChunk.lights_fragment_begin);
+const SKY = `#include <lights_fragment_maps>
+#if defined( USE_ENVMAP ) && defined( STANDARD ) && defined( RE_IndirectSpecular )
+  radiance = mix( min( radiance, iblIrradiance * ( 2.0 * RECIPROCAL_PI ) ), radiance, uSunIn );
+#endif`;
 function sunFromAbove(m, sunIn) {
-  after(m, '/sun-in', (sh) => { sh.uniforms.uSunIn = sunIn; sh.fragmentShader = 'uniform float uSunIn;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', SUNS); });
+  after(m, '/sun-in', (sh) => { sh.uniforms.uSunIn = sunIn; sh.fragmentShader = 'uniform float uSunIn;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', SUNS).replace('#include <lights_fragment_maps>', SKY); });
 }
 /** 0 … 1: how much of the sun comes in over the sills; `up` is the aircraft's own up. */
 export const sunInside = (up, sunDir) => THREE.MathUtils.smoothstep(up.dot(sunDir), -0.1, 0.12);
