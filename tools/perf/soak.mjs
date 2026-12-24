@@ -157,10 +157,11 @@ async function workerHeaps() {
 let sampleN = 0;
 async function sample() {
   if (gcEvery && ++sampleN % gcEvery === 0 && await forceGC()) await sleep(3000);
-  const s = await page.evaluate(() => {
-    const P = window.__perf, g = window.__game, w = g.world;
-    const sum = P.summary();
-    P.frames.length = 0; P.longTasks.length = 0; P.mark();   // (the probe keeps only the current window: its own memory stays flat)
+  const s = await page.evaluate(async () => {
+    const P = window.__perf, g = window.__game, w = g.world, t0 = performance.now();
+    const sum = P.summary(), shown = P.frames.filter((f) => f.drawn).map((f) => f.t);
+    // (the pictures that took over 50 ms: seconds into the window, ms)
+    const late = shown.slice(1).map((t, i) => [+((shown[i] - shown[0]) / 1000).toFixed(1), Math.round(t - shown[i])]).filter((x) => x[1] > 50).slice(0, 40);
     const city = (w.layers || []).find((l) => l.object && l.object.name === 'city');
     const f = g.flight;
     const m = g.gpu && g.gpu.meter && g.gpu.meter.snapshot ? g.gpu.meter.snapshot() : null;
@@ -195,7 +196,11 @@ async function sample() {
     let lmHiddenMB = 0; const lmSeen = new Set();
     if (lm && lm.items) for (const it of lm.items) for (const o of it.lods || []) if (o && !o.visible) o.traverse((c) => { if (!c.geometry) return; for (const a of [...Object.values(c.geometry.attributes), c.geometry.index]) { const arr = a && (a.isInterleavedBufferAttribute ? a.data.array : a.array); if (arr && arr.buffer && !lmSeen.has(arr.buffer)) { lmSeen.add(arr.buffer); lmHiddenMB += arr.buffer.byteLength / 1048576; } } });
     const census = { objects, meshes, geos: geos.size, mats: mats.size, texs: texs.size, lmLods, arraysMB: Math.round(arraysMB), imagesMB: Math.round(imgMB), lmHiddenArraysMB: Math.round(lmHiddenMB), airportObjs: ap ? (() => { let n = 0; ap.object.traverse(() => n++); return n; })() : null };
-    return { ...sum, meter: m, census, quality: g.quality && g.quality.id, pos: [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], crashed: f.crashed, terrain: { ...(w.terrain.stats || {}) }, city: city && city.stats ? { loaded: city.stats.loaded, visible: city.stats.visible, queued: city.stats.queued, trees: city.stats.trees, farBatch: city.stats.farBatch, shadowBatch: city.stats.shadowBatch } : null };
+    const own = Math.round(performance.now() - t0);
+    // the window begins after this look at everything (`own` is what it took): the picture that waited for it is not the game's
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    P.frames.length = 0; P.longTasks.length = 0; P.mark();   // (the probe keeps only the current window: its own memory stays flat)
+    return { ...sum, late, own, meter: m, census, quality: g.quality && g.quality.id, pos: [Math.round(f.position.x), Math.round(f.position.y), Math.round(f.position.z)], crashed: f.crashed, terrain: { ...(w.terrain.stats || {}) }, city: city && city.stats ? { loaded: city.stats.loaded, visible: city.stats.visible, queued: city.stats.queued, trees: city.stats.trees, farBatch: city.stats.farBatch, shadowBatch: city.stats.shadowBatch } : null };
   });
   let fp = null;
   if (ourPids) {
@@ -212,7 +217,7 @@ async function sample() {
     ...(s.drawn ? { fps: s.drawn.fps, p50: s.drawn.p50, p95: s.drawn.p95, p99: s.drawn.p99, max: s.drawn.max, over50: s.drawn.over50, over100: s.drawn.over100, cap: s.drawn.cap, locked30: s.drawn.locked30 }
       : { fps: s.fps, p50: s.frameMs.p50, p95: s.frameMs.p95, p99: s.frameMs.p99, max: s.frameMs.max, over50: s.hitches.over50, over100: s.hitches.over100 }), raf: s.fps,
     cpu: s.cpuMs.mean, cpuP95: s.cpuMs.p95, gpu: s.gpuMs && s.gpuMs.mean, sub: s.subMean, subP95: s.subP95, upMBs: s.uploadMBPerSec, up: s.uploadMsPerFrame, compileMs: s.compileMs, links: s.links,
-    longTasks: s.longTasks, alloc: s.alloc, heapMB: s.heapMB, gpuMB: s.gpuBytesMB, meterMB: s.meter ? s.meter.gpu : null, meterPeakMB: s.meter ? s.meter.peak : null, quality: s.quality, calls: s.info.calls, tris: s.info.triangles, programs: s.info.programs, textures: s.info.textures, geometries: s.info.geometries,
+    late: s.late, own: s.own, longTasks: s.longTasks, alloc: s.alloc, heapMB: s.heapMB, gpuMB: s.gpuBytesMB, meterMB: s.meter ? s.meter.gpu : null, meterPeakMB: s.meter ? s.meter.peak : null, quality: s.quality, calls: s.info.calls, tris: s.info.triangles, programs: s.info.programs, textures: s.info.textures, geometries: s.info.geometries,
     terrain: s.terrain, city: s.city, census: s.census, workers: await workerHeaps(), fp, gc: { ...gcLog, fullMs: Math.round(gcLog.fullMs), partialMs: Math.round(gcLog.partialMs) },
     allocs: await page.evaluate(() => (window.__allocStats ? window.__allocStats() : null)) };
   gcLog.full = gcLog.partial = gcLog.fullMs = gcLog.partialMs = 0;
