@@ -293,7 +293,7 @@ const SHEET_VS = /* glsl */`
     vec3 drop = vec3(0.0, -aVel.y, 0.0);
     float h = aFall.y;                                     // (height it falls)
     vec3 p = aFrom.xyz + vec3(aVel.x, 0.0, aVel.z) * carry + uWind * (a - carry) * 0.8 - vec3(0.0, h * pow(min(k, 1.0), 1.75), 0.0);
-    float wide = mix(0.9, 7.0, pow(min(k, 1.0), 0.8)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.8);
+    float wide = mix(0.8, (7.0 + 0.15 * h) * 1.15, pow(min(k, 1.0), 0.9)) * (0.7 + 0.6 * aVel.w) * (1.0 + over * 1.2);      // (where it lands as wide as what it puts out: water.js, spread)
     vec3 dir = normalize(vec3(aVel.x, 0.0, aVel.z) * exp(-a / 1.15) - vec3(0.0, 4.0 + 9.0 * a, 0.0));
     vec3 eye = normalize(cameraPosition - modelMatrix[3].xyz - p), side = normalize(cross(dir, eye) + 1e-4);
     float len = wide * mix(1.7, 1.0, min(over * 3.0, 1.0));
