@@ -1,4 +1,5 @@
 // Lead-owned entry point of the San Francisco game.
+import '../core/old-browsers.js';   // (first: whatever follows may use it)
 import { setFlightLivery } from '../net/flight-livery.js';
 import * as THREE from 'three';
 import '../core/dark-lights.js';   // lights that are off cost nothing per pixel
