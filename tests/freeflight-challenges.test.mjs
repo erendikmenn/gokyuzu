@@ -258,6 +258,18 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   check('a take-off broken off after a hop: the next one has its own time', !no.length, no.join(' · '));
 }
 
+{
+  const no = [];
+  for (const [map, id] of [['sf', 'alcatraz'], ['ist', 'ist-yenikapi-ped']]) for (const slides of [true, false]) {
+    const g = await open(map, 'uh60'), e = g.c.tracker.byId[id], d = e.padDef, p = g.f.position, rest = (s) => { for (let t = 0; t < s; t += 0.25) { g.f.onGround = true; g.f.velocity = { x: 0, y: 0, z: 0 }; g.frame(0.25); } };
+    await fly(g, id, 0, 1); g.to(d.x + d.r + 3, d.y + 1, d.z, 10, 1); touchdown(g, null, { fpm: 60, x: d.x + d.r + 3, z: d.z }); rest(8);
+    if (g.c.session.length || e.status !== 'run') no.push(`${id}: down beside the pad is not the end (${e.status})`);
+    if (slides) p.x = d.x + 2; rest(8); const r = g.c.session.find((q) => q.id === id);
+    if (!!r?.ok !== slides) no.push(`${id}, ${slides ? 'slid onto it' : 'stays there'}: ${JSON.stringify(r)?.slice(0, 120)}`);
+  }
+  check('touched down beside the pad: slid onto it that is the landing, else he goes on', !no.length, no.join(' · '));
+}
+
 // ---- runs that end without a result ---------------------------------------------------------------------------------------------------------------
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); };
