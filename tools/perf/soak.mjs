@@ -21,10 +21,10 @@
 // Routes (--route): tour (default: the legs above, a new area every 50 s), line (out and back between two points across
 // the map: every area streams in and out again on each pass; --line x1,z1,x2,z2), orbit (circles over one area, the
 // control: little streaming churn; --orbit x,z,r).
-// usage: node tools/perf/soak.mjs [--minutes 10] [--map sf|ist] [--profile <tools/perf/matrix.mjs profile, e.g. phone-cpu4>]
+// usage: node tools/perf/soak.mjs [--minutes 10] [--map sf|ist|tr] [--profile <tools/perf/matrix.mjs profile, e.g. phone-cpu4>]
 //          [--preset high] [--cpu 1] [--size 1920x1080] [--every 20] [--aircraft f16] [--spawn AIR-CITY] [--tag name] [--webkit]
 //          [--alt 700] [--base URL] [--extra '&x=y' (URL switches for A/B)] [--route tour|line|orbit] [--line x1,z1,x2,z2]
-//          [--orbit x,z,r] [--throttle 7] [--gc-every n (a forced full GC before every n-th sample)]
+//          [--orbit x,z,r] [--cam chase|cockpit|tower|…] [--throttle 7] [--gc-every n (a forced full GC before every n-th sample)]
 //          [--heap-snapshot (WebKit: JavaScriptCore heap snapshot at the end)] [--init <page script> (diagnostics; a
 //          window.__allocStats() it defines is recorded with every sample)]
 import { launch, openGame, attach, save, arg, flag, sleep, OUT, BASE } from './lib.mjs';
@@ -49,6 +49,8 @@ const MAP = {
   // the Asian side (Kadıköy, Ataşehir) and back: every city / tree / terrain area of the core streams in and out
   // line: Başakşehir / Bağcılar → the historic peninsula → Kadıköy / Ataşehir; orbit: the historic peninsula
   ist: { spawn: 'IST-AIR-BOGAZ', extra: '&map=ist', legs: [20, 300, 230, 140, 90, 350], alt: 700, line: [-19000, -3000, 14000, 3500], orbit: [600, 2600, 3500] },
+  // over Ankara (850 m above the sea) and the steppe around it
+  tr: { spawn: 'TR-AIR-ANK', extra: '&map=tr', legs: [20, 300, 230, 140, 90, 350], alt: 1700, line: [318000, 104000, 350000, 112000], orbit: [334571, 109823, 3500] },
 }[map];
 const route = arg('--route', 'tour');
 if (!['tour', 'line', 'orbit'].includes(route)) throw new Error(`unknown route ${route}`);
@@ -111,7 +113,7 @@ else if (alt) await page.evaluate((alt) => { const g = window.__game, s = g.spaw
 
 const tap = async (code) => { await page.keyboard.down(code); await sleep(60); await page.keyboard.up(code); };
 // camera chase, autopilot on (heading hold); steer the AP heading with A/D like a player
-await page.evaluate(() => window.__game.cameraRig.setMode('chase'));
+await page.evaluate((cam) => window.__game.cameraRig.setMode(cam), arg('--cam', 'chase'));
 await tap(`Digit${arg('--throttle', 7)}`);   // throttle 70 %
 await sleep(300);
 await tap('KeyO');
