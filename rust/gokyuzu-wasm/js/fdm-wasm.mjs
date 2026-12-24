@@ -438,8 +438,16 @@ export async function loadFdmWasm(source) {
     }
     /** model.setAssist(on): the layer is created on first use; true once the layer exists, also after setAssist(false) (JS returns the layer or null). */
     setAssist(on) { this._enter(); try { return this._f.set_assist(this.h, on ? 1 : 0) === 1; } finally { this._leave(); } }
-    /** assist.requestApproach() / cancelApproach(silent). */
-    requestApproach() { this._enter(); try { return this._f.assist_request_approach(this.h) === 1; } finally { this._leave(); } }
+    /** assist.requestApproach(want) / cancelApproach(silent). want: ids of the runway ends asked for (fixed wing), or null. */
+    requestApproach(want = null) {
+      const n = want ? want.length : 0;
+      this._enter();
+      try {
+        if (!n) return this._f.assist_request_approach(this.h, 0, 0) === 1;
+        const p = ex.gk_alloc(n * 8);
+        try { mem().set(want, p >> 3); return this._f.assist_request_approach(this.h, p, n) === 1; } finally { ex.gk_free(p, n * 8); }
+      } finally { this._leave(); }
+    }
     cancelApproach(silent = false) { this._enter(); try { this._f.assist_cancel_approach(this.h, silent ? 1 : 0); } finally { this._leave(); } }
     eventAt(i) { const p = (this._f.events_ptr(this.h) >> 3) + i * 8; return mem().subarray(p, p + 8); }
     dispose() { if (this.h) { this._f.free(this.h); this.h = 0; this._state = null; } }
