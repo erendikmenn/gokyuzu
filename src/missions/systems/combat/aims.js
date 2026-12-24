@@ -95,6 +95,7 @@ class Repel extends Aim {
 // gone again · s for the way (repel.js WAY, a little less) (e)
 const AHEAD = 8000, LAST = 15000, PAST = 2500, THROUGH = 650, OVER = 5000, GONE = 14000, LATE = 890;
 class Home extends Objective {
+  get lands() { return true; }   // (through the gate or down on the base: src/ui/assist-hud.js)
   constructor(def, env) { super(def, env); this.gate = { x: 0, y: 0, z: 0, r: 350, nx: 0, nz: 1 }; this.list = [this.gate]; this.target = this.gate; this.a0 = 0; this.placed = 0; this.index = 0; this.near = false; }
   start() { super.start(); this.placed = 0; this.near = this.been = false; this.from = -1; this.a0 = 0; this.target = this.gate; }
   /** (the runtime asks when this step begins: the gate is put where he is then) */
