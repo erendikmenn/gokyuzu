@@ -543,8 +543,9 @@ def statue(k, r):
         k.slab(P, (du, dv, .2), marble)
         if k.near:
             k.writing(P, (du, dv, .2), 13 if i == 0 else 10, seed=i+3)
-    P, N, light, T = figures.figure(r['pose'], 4200 if k.near else 260)
-    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, bronze*(.5+.5*light[:, None]), T)
+    P, N, light, T, stuff = figures.figure(r['pose'], 12000 if k.near else 260)
+    tone = np.asarray((1., 1.4, .55, .62, .9))[stuff]                                            # cloth, skin, leather, hat, ground: rubbed bronze and dark
+    k.solid(P*m+(0, 0, b-P[:, 2].min()*m*.55), N, np.minimum(bronze*((.45+.55*light)*tone)[:, None], 1), T)
     if k.near and r['pose'] == 'conkbayiri':        # the riding crop in the hand behind his back
         y = b-P[:, 2].min()*m*.55
         a, e = (-.13*m, .33*m, y+1.03*m), (-.3*m, -.42*m, y+.73*m)
