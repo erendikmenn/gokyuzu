@@ -10,6 +10,7 @@ Stages:
   --glb           export assets/aircraft/f22/f22.glb (exterior + interior_lite) and f22_cockpit.glb (interior)
   --cockpit       build and export f22_cockpit.glb alone (exterior and LOD files stay untouched)
   --lod           export assets/aircraft/f22/f22_lod.glb (36k target, parked pose)
+                  (then, after the textures: node tools/assets/f22/lod-creases.mjs)
   --renders       Cycles renders into renders/aircraft/f22/ (hero 2560x1440, front_34, rear_nozzles, planform,
                   cockpit, thumb.jpg)
   --all           = --glb --lod --renders
