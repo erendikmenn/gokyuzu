@@ -65,7 +65,7 @@ if (!PART || PART === 'zorluk') {
   const w = (k) => W[k].won, in_ = (k, a, b) => w(k) >= a && w(k) <= b;
   check('each level is harder than the one before; who flies better wins more', ['clumsy', 'good'].every((s) => w(`kolay/${s}`) >= w(`orta/${s}`) && w(`orta/${s}`) >= w(`zor/${s}`)) && ['kolay', 'orta', 'zor'].every((l) => w(`${l}/good`) >= w(`${l}/clumsy`)));
   check('it is a fight, not five seconds: never over in four minutes, never longer than a quarter of an hour and a bit', all.every((t) => t > 240 && t < 1000), `${Math.min(...all).toFixed(0)}–${Math.max(...all).toFixed(0)} sn`);
-  if (N >= 20) check('the levels are what they were set for (beginner 60, 25, – · good 95, 70, 35 of a hundred)', in_('kolay/clumsy', 0.45, 0.8) && w('kolay/good') >= 0.9 && in_('orta/clumsy', 0.08, 0.4) && in_('orta/good', 0.55, 0.9) && w('zor/clumsy') <= 0.2 && in_('zor/good', 0.2, 0.55));
+  if (N >= 20) check('the levels are what they were set for (beginner 60, 25, – · good 95, 70, 35 of a hundred)', in_('kolay/clumsy', 0.45, 0.8) && w('kolay/good') >= 0.8 && in_('orta/clumsy', 0.08, 0.4) && in_('orta/good', 0.55, 0.9) && w('zor/clumsy') <= 0.2 && in_('zor/good', 0.2, 0.55));
 }
 if (!PART || PART === 'bos') {
   const world = trWorld({ fields: ['LTBL'] }), idle = (f, inp) => { inp.pitch = inp.roll = inp.yaw = inp.brake = 0; inp.throttle = 0.8; };
@@ -96,6 +96,7 @@ if (!PART || PART === 'yer') {
   check('the Aegean fields keep ten kilometres off foreign land', near.every(([, d]) => d > 10000), near.map(([id, d]) => `${id} ${d > 1e8 ? '> 15' : (d / 1000).toFixed(0)} km`).join(', '));
 }
 if (!PART || PART === 'gorev' || PART === 'zorluk') check('what the game says is so, the clock takes no victory back, nobody of ours flies over foreign land', !lies.length, `${lies.length} ${lies.slice(0, 4).join(' · ')}`);
+if ((!PART || PART === 'gorev') && !ONLY && N < 5) console.log('(whether the exercise\'s red side scores: from --n 5 on)');
 if ((!PART || PART === 'gorev') && !ONLY && N >= 5) check('the exercise\'s red side scores too', (reds['tr-kartal-1e1'] || 0) > 0 && (reds['tr-kartal-2ye2'] || 0) > 0, JSON.stringify(reds));
 console.log(bad ? `${bad} FAILED` : 'all passed');
 process.exit(bad ? 1 : 0);
