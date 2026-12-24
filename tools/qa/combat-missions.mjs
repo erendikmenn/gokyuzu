@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The air combat missions in the browser, flown by the common test pilot with a pad, keys or fingers (tools/missions/fly.mjs): pictures of
 // what matters there, taken when it happens (the opponent near, pressure on him, somebody behind, one on his way out, the way home), and
-// whether the box and the warning lie over anything else on the screen.
+// whether the box, the warning and the arrow lie over words on the screen.
 //
 //   node tools/qa/combat-missions.mjs --base http://127.0.0.1:5202/ --out <dir> [mission …] [--skill good] [--hands pad|keys|touch]
 //        [--device phone-land] [--view cockpit (with the player's key or button)] [--day YYYYMMDD] [--rate 2] [--quality high] [--limit 900]
@@ -20,13 +20,13 @@ mkdirSync(o.out, { recursive: true });
 function look(done) {
   const g = window.__game, y = g.mission?.systems?.combat, me = y?.enc.units[0]; if (!me) return null;
   const shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 4 && r.height > 4 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.2 ? r : null; };
-  const over = []; for (const [name, q] of [['uyarı', '.gkb-warn.on'], ['kutu', '.gkb-box.on i']]) {
+  const over = []; for (const [name, q] of [['uyarı', '.gkb-warn.on'], ['kutu', '.gkb-box.on i'], ['ok', '.gkq-ptr.on.edge b']]) {
     const e = document.querySelector(q), a = e && shown(e); if (!a) continue; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) over.push(`${name}: ekran dışı`);
-    if (name === 'uyarı') for (const x of document.querySelectorAll('[class*="gk"]')) { if (x.contains(e) || e.contains(x) || x.children.length || !(x.textContent || '').trim()) continue; const b = shown(x); if (b && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top) over.push(`${name} / ${x.className || x.tagName}: ${x.textContent.trim().slice(0, 24)}`); }
+    for (const x of document.querySelectorAll(name === 'kutu' ? '.gkh-toast.show, .gkh-strip, .gkq-strip' : '[class*="gk"]')) { if (x.contains(e) || e.contains(x) || (name !== 'kutu' && x.children.length) || !(x.textContent || '').trim()) continue; const b = shown(x); if (b && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top) over.push(`${name} / ${x.className || x.tagName}: ${x.textContent.trim().slice(0, 24)}`); }
   }
   const f = y.focus, p = g.flight.position, u = f && y.enc.units.find((x) => x.craft.pos === f), box = document.querySelector('.gkb-box.on');
   const near = f ? Math.hypot(f.x - p.x, (f.y || p.y) - p.y, f.z - p.z) : 1e9, now = !!box?.classList.contains('in'), t = g.mission.debug().t, warn = !!document.querySelector('.gkb-warn.on');
-  const due = { '1-basta': t > 4, '2-yakin': box && near < 1500, '3-baski': now && (me.holds > 2.5 || me.shot > 0.3), '4-arkada': warn && me.held > 1, '5-cekiliyor': box && u?.stage === 'waver' && near < 1500, '6-kurtarildi': y.saved, '7-donus': !!y.clear,
+  const due = { '1-basta': t > 4, '2-yakin': box && near < 1500, '3-baski': now && (me.holds > 2.5 || me.shot > 0.3), '4-arkada': warn && me.held > 1, '5-cekiliyor': box && u?.stage === 'waver' && near < 1500, '6-kurtarildi': y.saved, '6-lider': y.saves > 0, '7-donus': !!y.clear,
     '8-telsiz': t > 20 && !!f && /^(Lider|BHM|Hakem|Kızıl Bir|Keşif|Kule): /.test(document.querySelector('.gkh-toast')?.textContent || '') };
   const want = Object.keys(due).filter((k) => due[k] && !done.includes(k)), raf = window.requestAnimationFrame;
   if (want.length) { const q = []; window.requestAnimationFrame = (fn) => { q.push(fn); return 0; }; window.__go = () => { window.requestAnimationFrame = raf; for (const fn of q) raf(fn); }; }

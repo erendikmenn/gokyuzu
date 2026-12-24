@@ -105,7 +105,7 @@ registerPort('uh60-wash', (m) => {
   const aSeed = attribute('aSeed', 'vec4');
   const vA = varyingProperty('float', 'vWashA'), vUv = varyingProperty('vec2', 'vWashUv');
   const vSeed = varyingProperty('float', 'vWashSeed'), vUp = varyingProperty('float', 'vWashUp'), vFlat = varyingProperty('float', 'vWashFlat');
-  const REACH = 4.2;
+  const REACH = Number(m.defines.REACH);
   nm.positionNode = Fn(() => {
     vFlat.assign(step(0.001, uRing).mul(step(aSeed.x.add(aSeed.y), 0)));
     const rate = aSeed.z.mul(0.4).add(0.8);
@@ -139,7 +139,7 @@ registerPort('uh60-wash', (m) => {
       const thin = polar(ang, rr.mul(4.5).sub(T.mul(4)), 90).toVar(), dust = mix(0.5, polar(ang, rr.mul(9).sub(T.mul(6.5)), 210), fine);
       const torn = thin.mul(0.42).add(dust.mul(0.38)).add(wide.mul(0.2)).toVar();
       const ring = smoothstep(0.62, 1.12, rr.add(wide.mul(0.12))).mul(float(1).sub(smoothstep(1.15, 2.7, rr.sub(wide.mul(0.3))))).toVar();
-      const far = float(1).sub(ring).mul(smoothstep(1.2, 1.9, rr)).mul(float(1).sub(smoothstep(2.2, 4.1, rr))).mul(0.34).mul(smoothstep(0.52, 0.8, torn));
+      const far = float(1).sub(ring).mul(smoothstep(1.2, 1.9, rr)).mul(float(1).sub(smoothstep(REACH * 0.52, REACH * 0.976, rr))).mul(0.34).mul(smoothstep(0.52, 0.8, torn));
       const eye = float(1).sub(smoothstep(0.5, 1.15, rr)).toVar();
       const foam = max(ring.mul(smoothstep(0.34, 0.7, torn).mul(0.64).add(0.24)).add(far),
         eye.mul(fine).mul(0.016).mul(smoothstep(-0.4, 1, sin(rr.mul(31).sub(T.mul(8)).add(sin(vUv.x.mul(5.3).add(T)).mul(1.3)).add(sin(vUv.y.mul(4.7).sub(T.mul(0.8))).mul(1.3)))))).toVar();

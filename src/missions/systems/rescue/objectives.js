@@ -139,14 +139,14 @@ class Board extends Objective {
     this.come = createBoarding({ dist: def.dist, speed: def.speed || WALK, load: def.load || 4, fetch: def.fetch });
     this.zero();
   }
-  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = ''; this.stay = false; this.close = false; }
+  zero() { this.come.reset(); this.card = null; this.near = false; this.word = ''; this.off = 0; this.told = ''; this.stay = false; this.close = false; this.flown = false; this.still = 0; this.last = null; }
   start() {
     super.start(); this.zero(); this.progress = '';
     if (this.env.groundAt) this.def.y = this.env.groundAt(this.def.x, this.def.z);   // (on a plain the daily place lies a metre or two higher or lower)
     if (this.hold) this.hold.y = this.def.y; this.target.y = this.def.y + 2;
   }
   onLanding(card, td) {
-    const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
+    const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z); this.last = card;
     if (dist > d.r) { this.near = false; this.say(`${fmtInt(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
     if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     this.close = false;
@@ -156,13 +156,17 @@ class Board extends Objective {
   update(s) {
     const b = this.come, R = this.env.sys && this.env.sys.rescue, man = this.def.man;
     if (R) R.current = this;
-    const under = man && s.onGround && (this.near || this.close) && b.state === 'wait' && underRotor(man.x, man.z, s.x, s.z, s.hdg);
-    if (this.close && s.onGround && !under) this.close = false;      // (down again, far enough: no more "take off" while the landing is being judged)
-    if (this.near && under) { this.near = false; this.close = true; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
-    const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
+    const off = Math.hypot(s.x - this.def.x, s.z - this.def.z), under = man && s.onGround && b.state === 'wait' && underRotor(man.x, man.z, s.x, s.z, s.hdg);
+    // Too near him: told so until the machine stands clear of him. A new landing is judged first; the last one counts for who turned or slid clear on
+    // the ground, and for a hop too low to be a landing for the flight model (under half a metre), also one from outside the ring to the mark.
+    if (this.close && !s.onGround) this.flown = true;
+    this.still = !this.near && b.state === 'wait' && s.onGround && s.gs < 1.5 && off < this.def.r && !(this.close && under) ? this.still + s.dt : 0;
+    if (this.last && this.still > (this.close && !this.flown ? 1 : 4)) { this.card = this.card || this.last; this.close = false; this.near = true; this.off = off; }
+    if (this.near && under) { this.near = false; this.close = true; this.flown = false; this.still = 0; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
+    const again = this.close && this.flown && s.onGround && !under && off < this.def.r, down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
-    this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && !this.close;   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
-    const word = b.state === 'wait' ? !this.close ? '' : s.onGround ? 'Çok yakın: kalk' : 'Biraz açığa in' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? (this.def.comeText ? 'Sedye içeri alınıyor' : 'Biniyor') : 'İçeride';
+    this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && (!this.close || again);   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
+    const word = b.state === 'wait' ? !this.close || again ? '' : !s.onGround ? 'Biraz açığa in' : under || off < this.def.r ? 'Çok yakın: kalk' : 'Uzaktasın: kalk' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? (this.def.comeText ? 'Sedye içeri alınıyor' : 'Biniyor') : 'İçeride';
     if (word !== this.word) { this.word = word; this.progress = word; }
     if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say(`${b.state === 'go' ? 'Kurtarıcılar sedyeyle gidiyor' : this.def.comeText || 'Geliyorlar'}: yerde kal`); }
     if (b.state === 'in') {
