@@ -386,17 +386,19 @@ const BASE_HASHES = {
   // Fixed wing in the air: re-recorded with the right pedal turning the nose right (tests/pedals.test.mjs); with the pedals left alone
   // the 18 flights are the ones before. 'a320neo ground' and 'f35 ground' (and the A320's Assist-on run) changed with them: they take off, and the
   // pedals act from the lift-off on; the run along the ground is the same.
-  'a320neo ground': 'd3d8c7117db3', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
-  'f16 ground': '41c7bc1ff8ce', 'f16 air': 'ce0846810ede', 'f22 ground': '5d9228918963', 'f22 air': '6b6a8493c7f8',
+  // On the ground (all but the 737's): re-recorded with the pedal that fades before it rolls the aircraft over (tests/wing-tip.test.mjs); with the pedals
+  // left alone, with the flight assist on and in the air 120 flights of the eight types are the ones before to the last bit.
+  'a320neo ground': '4a69f905da2d', 'a320neo air': '5a611152fe60', 'b737 ground': 'cd6ee6f5ab88', 'b737 air': '32ac9b815970',
+  'f16 ground': '1d2aa8135cd3', 'f16 air': 'ce0846810ede', 'f22 ground': '023688e116cc', 'f22 air': '6b6a8493c7f8',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '1513c2053266',
   // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
   // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
-  'nf5 ground': 'f726b3ed6589', 'nf5 air': 'bbddef29282d',
-  'kaan ground': '07f6177363c0', 'kaan air': '5c25b5488780',
+  'nf5 ground': 'e5f857f9a6e8', 'nf5 air': 'bbddef29282d',
+  'kaan ground': 'd112921e3bad', 'kaan air': '5c25b5488780',
   // F-35 re-recorded with its own flight model (was the F-16's)
-  'f35 ground': '737d43fdec15', 'f35 air': 'f352188a2900',
+  'f35 ground': '92613a9a2eb8', 'f35 air': 'f352188a2900',
   // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
-  'f4 ground': '6fe3432b92a2', 'f4 air': 'ae333dbe986d',
+  'f4 ground': '700a748b64da', 'f4 air': 'ae333dbe986d',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
