@@ -103,6 +103,12 @@ function currentMission() {
   return (g && g.mission && g.mission.mission) || null;
 }
 
+let asked = null, quiet = false;
+function invitesNot(m) {
+  if (m !== asked) { asked = m; quiet = !!m && (!!m.tribute || (!!m.memory && !(m.objectives || []).some((o) => o.type === 'land'))); }
+  return quiet;
+}
+
 const CSS = `
 .gka { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; --as: 1; }
 .gka-col { position: absolute; left: 50%; top: max(calc(58px * var(--as)), calc(50% - 310px * var(--as))); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
@@ -615,10 +621,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // keep the keyboard for flying: the buttons never keep the focus
   root.addEventListener('pointerup', () => { if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); });
 
+  let appVia = '';      // how the approach was asked for: 'button' | 'gear'
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
-      if (globalThis.__game?.mission?.objective?.def.type === 'air-overfly') return;      // (wheels lowered over a runway as a signal: the mission calls the landing off)
+      const gear = e.via === 'gear' || (e.off && appVia === 'gear'); appVia = e.via || '';
+      if (gear && globalThis.__game?.mission?.objective?.noLanding) return;      // (wheels lowered as a signal, or by mistake: the mission calls the landing off at once)
       if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
@@ -793,8 +801,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
-    // A commemorative flight invites to nothing.
-    const still = !!currentMission()?.tribute;
+    // A commemorative flight invites to nothing, a holiday's flight without a landing not to one.
+    const still = invitesNot(currentMission());
     const showBtn = !ap && !still && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';

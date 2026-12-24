@@ -213,7 +213,7 @@ export function create(o) {
     const jobs = [];
     if (list.length && o.loader && o.scene) jobs.push((async () => {
       const { createFleet } = await import('./fleet.js');
-      air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), groundAt: o.env.groundAt }, list);
+      air.fleet = await createFleet({ scene: o.scene, loader: o.loader, quality: o.quality, night: !!o.mission.night, smoke: (o.mission.systems || []).includes('combat'), bare: !!(o.mission.tribute || o.mission.memory), groundAt: o.env.groundAt }, list);
       for (const c of air.crafts) air.fleet.add(c);
       if (o.compile) await o.compile(air.fleet.root);
     })());

@@ -92,5 +92,6 @@ async function offered(mission) {
 }
 assert.ok(await offered(null) && await offered({ id: 'x' }), 'in free flight and in a mission the landing is offered');
 assert.ok(!await offered({ id: 'x', tribute: { line: '' } }), 'a commemorative flight invites to nothing');
+assert.ok(!await offered({ id: 'x', memory: { line: '' }, objectives: [{ type: 'gates' }] }) && await offered({ id: 'x', memory: { line: '' }, objectives: [{ type: 'land' }] }), 'a holiday\'s flight to a landing only if it has one');
 console.log('PASS no invitation in a commemorative flight');
 process.exit(0);

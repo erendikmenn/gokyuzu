@@ -22,7 +22,7 @@ export const BADGES = [
   { id: 'd3', kind: 'streak', need: 3, title: 'Düzenli pilot', color: '#6cc8ff', colorName: 'Gök mavisi' },
   { id: 'd7', kind: 'streak', need: 7, title: 'Sadık pilot', color: '#ffc94a', colorName: 'Altın' },
   { id: 'd14', kind: 'streak', need: 14, title: 'Kıdemli pilot', color: '#b9a2ff', colorName: 'Lavanta' },
-  { id: 'd30', kind: 'streak', need: 30, title: 'Gökyüzü ustası', color: '#ff8f7a', colorName: 'Mercan' },
+  { id: 'd30', kind: 'streak', need: 30, title: 'Usta pilot', color: '#ff8f7a', colorName: 'Mercan' },
   { id: 'l3', kind: 'landing', need: 3, title: 'İniş serisi', color: '#8dffb0', colorName: 'Nane' },
   { id: 'l10', kind: 'landing', need: 10, title: 'Yumuşak eller', color: '#f2f6ff', colorName: 'Kar beyazı' },
 ];

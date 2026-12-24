@@ -4,6 +4,7 @@
 //   { at, av, aa }     be at this moving place: position, velocity, acceleration (Vector3; formation, pilots.js)
 //   kt true airspeed · g the most it may pull · bank deg added (wing rock) · ab false: no burner · hand 0.3..1.5 soft..brisk
 //   gear 0/1, flaps 0..1 where they are sent · climb steepest path, deg · rate roll rate, deg/s (none: the type's) · p roll along at this rate, rad/s · floor false: do not mind the ground
+//   (with it, whatever it was asked for: out of a dive it pulls in time, as hard as the type normally does)
 // It then rolls its lift where it is needed and pulls, inside the type's limits (types.js): the g the wing and the pilot
 // can take at this speed, g onset, roll rate and inertia, thrust against drag, no climb it has no energy for. So a tight turn
 // costs speed, a slow aircraft turns wide, and nothing jumps: position, path, bank and g are all continuous.
@@ -56,7 +57,7 @@ export class Craft {
     w.hdg = hdg; w.alt = y; w.kt = kt; w.gear = gear; w.flaps = flaps; w.land = false;
     this.rolling = on; this.course = hdg; this.deck = on ? ground : 0; this.nose = 0;
     this.n = this.ng = 1; this.p = 0; this.push = false; this.brake = 0; this.burner = 0; this.gear = gear; this.flaps = flaps; this.clm = this.T.clmax + (this.T.clflap - this.T.clmax) * flaps; this.smoke = 0;
-    this.t = 0; this.alive = true; this.visible = true; this.hitT = -1; this.ground = 0; this.high = 0; this.lookT = 0; this.air = profile(y);
+    this.t = 0; this.alive = true; this.visible = true; this.hitT = -1; this.ground = 0; this.high = 0; this.lookT = 0; this.save = false; this.air = profile(y);
     const qS = 0.5 * density(y) * v * v * this.T.S, CL = this.T.mass * G / Math.max(1, qS);
     this.throttle = clamp((this.T.cd0 + this.T.k * CL * CL) * qS / thrustOf(this.T, false, y, v / soundSpeed(y)), 0.05, 1);
     if (on) this.throttle = 0.12;
@@ -86,13 +87,23 @@ export class Craft {
   }
 
   /** The most g it can pull now: wing, structure, and what the pilot was asked to keep to. */
-  limitG(qS) { const T = this.T, w = this.want.g; return Math.max(0.2, Math.min(w == null ? T.g : w, T.gmax, 0.95 * this.clm * qS / (T.mass * G))); }
+  limitG(qS) { const T = this.T, w = this.save && this.want.g != null ? Math.max(this.want.g, T.g) : this.want.g; return Math.max(0.2, Math.min(w == null ? T.g : w, T.gmax, 0.95 * this.clm * qS / (T.mass * G))); }
+
+  /** A dive that has to end now: the height it takes to roll the lift upward and to pull level is all there is over the ground (f: the path). */
+  steep(V, qS, groundAt) {
+    const T = this.T, w = this.want;
+    if (!groundAt || w.floor === false || w.land || f.y > (this.save ? -0.03 : -0.25)) return false;
+    if (this.save) return true;
+    const flat = Math.hypot(f.x, f.z), n = Math.min(T.g, T.gmax, 0.95 * this.clm * qS / (T.mass * G));
+    const over = Math.acos(clamp((this.up.y) / Math.max(0.05, flat), -1, 1)) / (T.roll * DEG);      // s to bring the lift up
+    return this.pos.y - this.high < V * V * (1 - flat) / (G * Math.max(0.5, n - 1)) - f.y * V * (over + 0.6);
+  }
 
   /** One step of h seconds (≤ 1/30). groundAt(x, z): the terrain, looked at four times a second. */
   step(h, groundAt) {
     this.t += h;
     if (!this.alive) return this.fall(h, groundAt);
-    const T = this.T, w = this.want, W = T.mass * G, hand = clamp(w.hand || 1, 0.3, 1.5);
+    const T = this.T, w = this.want, W = T.mass * G, hand = clamp(this.save ? Math.max(1, w.hand || 1) : w.hand || 1, 0.3, 1.5);
     const y = this.pos.y, V = Math.max(this.va.length(), 15), rho = density(y), M = V / soundSpeed(y), qS = 0.5 * rho * V * V * T.S;
     f.copy(this.va).multiplyScalar(1 / V);
     if (groundAt && (this.lookT -= h) <= 0) this.look(groundAt);
@@ -101,6 +112,7 @@ export class Craft {
     if (this.rolling) { if (groundAt) { const g = groundAt(this.pos.x, this.pos.z); if (Math.abs(g - this.deck) < 3) this.deck = g; } return this.roll_(h, V, qS, M); }
 
     // --- what it may pull and how steeply it can climb without running out of speed
+    this.save = this.steep(V, qS, groundAt);
     const nLim = this.limitG(qS), slow = Math.sqrt(2 * W / (rho * T.S * this.clm)) * 1.25;
     const full = thrustOf(T, T.ab > 0 && w.ab !== false, y, M), CLn = this.n * W / qS;
     let CD = T.cd0 + T.k * CLn * CLn + this.gear * 0.02 + this.flaps * 0.035;
@@ -110,7 +122,10 @@ export class Craft {
 
     // --- the acceleration it wants (e): across the path for the wing, along it for the engine
     let along;
-    if (w.at) {
+    if (this.save) {
+      along = clamp(T.kv * (Vw - V), -6, 8);
+      e.copy(UP).addScaledVector(f, -f.y).normalize().multiplyScalar(nLim * G);
+    } else if (w.at) {
       this.toPlace(w, hand);
       along = e.dot(f);
       e.addScaledVector(f, -along);
@@ -141,7 +156,7 @@ export class Craft {
         const vs = clamp(off < 0 ? -fast : fast, -dive * V, steep * V), av = clamp(T.kvs * hand * (vs - this.va.y), -Math.max(0.25, 2 * T.level) * G, (T.bank ? T.g - 1 : Math.max(0.3, nLim - 1)) * G);
         side.set(-this.va.z / vh, 0, this.va.x / vh);          // right of the path
         const most = Math.sqrt(Math.max(0, (nLim * G) ** 2 - (G + av) ** 2));
-        e.copy(side).multiplyScalar(clamp(T.kturn * hand * turn * V, -most, most)).addScaledVector(UP, av);
+        e.copy(side).multiplyScalar(clamp(T.kturn * hand * turn * V, -most, most)).addScaledVector(UP, av / Math.max(0.15, Math.hypot(f.x, f.z)));      // (across a steep path only part of UP is left)
         e.addScaledVector(f, -e.dot(f));
       }
     }
@@ -164,13 +179,13 @@ export class Craft {
       want = this.push ? Math.atan2(-a, -b) : Math.atan2(a, b);
       if (!this.push && need < 0.4) want *= need / 0.4;       // (almost weightless: no hurry to roll)
     }
-    if (w.bank) want += w.bank * DEG;
+    if (w.bank && !this.save) want += w.bank * DEG;
     want = Math.atan2(Math.sin(want), Math.cos(want));
 
     // --- hands: roll first, then the g
-    const pmax = (w.rate ?? T.roll) * DEG * Math.min(1, hand) * Math.min(1, V / (slow * 1.4));
+    const pmax = (this.save ? T.roll : w.rate ?? T.roll) * DEG * Math.min(1, hand) * Math.min(1, V / (slow * 1.4));
     this.p += clamp((clamp(T.kphi * hand * want + (w.p || 0), -pmax, pmax) - this.p) * ease(h, T.tp), -T.pacc * DEG * h, T.pacc * DEG * h);
-    const pull = clamp(w.bank ? need * Math.cos(want - w.bank * DEG) : lift.dot(this.up) / G, -1, nLim);
+    const pull = clamp(w.bank && !this.save ? need * Math.cos(want - w.bank * DEG) : lift.dot(this.up) / G, -1, nLim);
     this.ng = toward(this.ng, pull, T.gon * (pull < this.ng ? 1.6 : 1) * hand * h);
     this.n += (this.ng - this.n) * ease(h, T.tn);
 
