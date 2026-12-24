@@ -120,4 +120,19 @@ assert.match(free.line, /İNİŞE GEÇ/); assert.doesNotMatch(air.line, /İNİŞ
   assert.ok(seen['tr-kim'].at(-1) || !(await loadMissionCatalog('tr', read('data/tr/runways.json'))).buildMission('tr-kim').objectives.at(-1).land, 'home from an alarm');
 }
 console.log('PASS "İNİŞE GEÇ" only where there is something to land for, or trouble');
+
+/** Is he told how to take off, five seconds after he stands on the runway in this step? */
+async function told(objective) {
+  const spec = (await import('../src/aircraft/f16/spec.js')).default, m = createFixedWingModel(spec, {}), layers = [], [e, b] = world.runways.airports.find((a) => a.icao === 'LTFM').runways[0].ends, L = Math.hypot(b.x - e.x, b.z - e.z), dx = (b.x - e.x) / L, dz = (b.z - e.z) / L;
+  m.reset({ x: e.x + 200 * dx, z: e.z + 200 * dz, heading: Math.atan2(dx, -dz), speed: 0 }, world, { gearDown: true, flapIndex: 1 });
+  const input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 1 }, setThrottle(v) { input.state.throttle = v; } };
+  globalThis.__game = { mission: { mission: { id: 'x' }, objective, phase: 'run' } };
+  const hud = createAssistHud({ hud: { mode: 'full', mountLayer: (n) => layers.push(n), showMessage() {}, invalidateMinimap() {} }, input });
+  hud.attach(m, { id: 'f16', spec, name: 'f16' }); m.setAssist?.(true);
+  for (let i = 0; i < 300; i++) { m.step(DT, input.state, world); hud.update(DT, m, { view: 'chase' }); }
+  globalThis.__game = null;
+  return find({ children: layers.length ? layers : page.document.body.children }, 'gka-cue')[0].classList.contains('on');
+}
+assert.ok(await told({}) && await told({ stay: false }) && !await told({ stay: true }), 'how to take off is told on the runway, but not to a pilot on alert before it rings');
+console.log('PASS on alert nobody is told to take off before the bell');
 process.exit(0);

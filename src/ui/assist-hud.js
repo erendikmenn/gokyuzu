@@ -825,7 +825,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
     if ((cueId === 'thr' || cueId === 'lift') && missionStays()) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
+    if (cueId === 'approach') { if (!still) appCueT += dt; if (appCueT > 9 || info.tutorialStep || target || still) cueId = ''; }
     if (target && mayLand && !currentMission()?.tribute && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
       routeCueT += dt;
       cueId = 'route';
