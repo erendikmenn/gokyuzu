@@ -8,6 +8,7 @@ import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../cor
 import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
 import { decodePicture } from '../core/bitmap.js';
 import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
@@ -336,7 +337,7 @@ export function prepareCityGeometry(geo, device = detectDevice()) {
   const ren = (from, to) => { const a = geo.getAttribute(from); if (a) { geo.setAttribute(to, a); geo.deleteAttribute(from); } };
   ren('uv', 'aFacade');
   ren('uv2', 'aLayer');
-  if (hardwareD3D11(device)) asHalves(geo.getAttribute('aLayer'));   // (layer up to 43, seed up to 255 on the maps of İstanbul and Türkiye)
+  if (hardwareD3D11(device) && !switchedOff('halves', device)) asHalves(geo.getAttribute('aLayer'));   // (layer up to 43, seed up to 255 on the maps of İstanbul and Türkiye)
   ren('color', 'aTint');   // COLOR_0: normalized RGBA8 tint multiplier
   for (const k of Object.keys(geo.attributes)) if (/^color_\d|^_/.test(k)) geo.deleteAttribute(k);
 }

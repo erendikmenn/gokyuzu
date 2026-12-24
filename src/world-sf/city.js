@@ -523,7 +523,7 @@ export async function createCity(ctx, options = {}) {
         if (!mesh) throw new Error('no mesh');
         mesh.updateWorldMatrix(true, false);
         mesh.removeFromParent();
-        prepareCityGeometry(mesh.geometry);
+        prepareCityGeometry(mesh.geometry, ctx.renderer?.isWebGPURenderer ? {} : undefined);   // (three's WebGPU path goes by the attribute's class, not by its mark)
         jobs.push({ rec, mesh, cx: mesh.position.x, cz: mesh.position.z, v: 0, phase: 'place', lastA: NaN, lastB: NaN, lastG: 0 });
         rec.state = 'processing';
         rec.fails = 0;

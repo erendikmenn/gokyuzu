@@ -25,6 +25,9 @@ const tile = (layer) => { const g = new THREE.BufferGeometry(), n = layer.length
   const L = [18, 7, 43, 255, 0, 128], g = tile(Uint16Array.from(L)); prepareCityGeometry(g, WINDOWS);
   assert.deepEqual([...g.attributes.aLayer.array].map(THREE.DataUtils.fromHalfFloat), L); assert.ok(!Object.values(g.attributes).some(whole));
   const other = tile(Uint16Array.from(L)); prepareCityGeometry(other, MAC); assert.deepEqual([...other.attributes.aLayer.array], L);
+  globalThis.location = { search: '?off=halves' }; const off = tile(Uint16Array.from(L)); prepareCityGeometry(off, WINDOWS); assert.deepEqual([...off.attributes.aLayer.array], L); delete globalThis.location;
+  const gpu = tile(Uint16Array.from(L)); prepareCityGeometry(gpu, {}); assert.deepEqual([...gpu.attributes.aLayer.array], L);   // (three's WebGPU path does not know the mark: city.js asks for nothing there)
+  assert.match(readFileSync(new URL('../src/world-sf/city.js', import.meta.url), 'utf8'), /prepareCityGeometry\(mesh\.geometry, ctx\.renderer\?\.isWebGPURenderer \? \{\} : undefined\)/);
   const sf = tile(Float32Array.of(11.9995, 0.4632, 0, 0.5, 34, 1)), was = [...sf.attributes.uv2.array]; prepareCityGeometry(sf, WINDOWS); assert.deepEqual([...sf.attributes.aLayer.array], was);
   // the far tiles' common draw copies the bytes, and has to be told what they are
   const b = new THREE.BatchedMesh(4, 99, 99, new THREE.MeshBasicMaterial()); b.addGeometry(g); assert.deepEqual([...b.geometry.attributes.aLayer.array.slice(0, 6)], [...g.attributes.aLayer.array]);
@@ -38,8 +41,11 @@ const tile = (layer) => { const g = new THREE.BufferGeometry(), n = layer.length
     const s = readFileSync(new URL(f, import.meta.url), 'utf8');
     for (const m of s.matchAll(/setAttribute\([^;]*?new THREE\.(?:Instanced)?BufferAttribute\(new (?:Int|Uint)(?:8|16|32)Array\([^;]*?\), \d(, true)?\)/g)) if (!m[1]) bad.push(`${f}: ${m[0].slice(0, 120)}`);
     for (const m of s.matchAll(/new THREE\.(?:Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32)BufferAttribute\([^;]*?\)/g)) if (!/true\)$/.test(m[0]) && !/setIndex\($/.test(s.slice(m.index - 9, m.index))) bad.push(`${f}: ${m[0].slice(0, 120)}`);
+    // (an array with a name, made somewhere else in the same file)
+    const named = new Set([...s.matchAll(/(\w+) = (?:[^;=]*? : )?new (?:Int|Uint)(?:8|8Clamped|16|32)Array\(/g)].map((m) => m[1]));
+    for (const m of s.matchAll(/new THREE\.(?:Instanced)?BufferAttribute\((?:\w+\.)?(\w+), \d(, true)?/g)) if (!m[2] && named.has(m[1]) && !/setIndex\($/.test(s.slice(m.index - 9, m.index))) bad.push(`${f}: ${m[0]}`);
   }
-  assert.deepEqual(bad, []);
+  assert.deepEqual(bad, ['../src/world-sf/landmarks.js: new THREE.BufferAttribute(pbr, 4']);   // (there it is the one of the two that holds fractions)
   assert.match(readFileSync(new URL('../src/world-sf/terrain-batch.js', import.meta.url), 'utf8'), /const ij = new Float32Array\(/);
 }
 console.log('PASS no program is fed whole numbers it would be compiled again for');
