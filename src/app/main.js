@@ -864,7 +864,7 @@ function attachCockpit(def, rig, cockpitScene, late = false) {
     };
     attachWhenReady(rig, cockpitScene, { attach, setUp: inSteps ? begin : setUp, settle: () => new Promise((r) => afterFrames(2, r)), compile: () => (inSteps ? pieces() : compileInScene(cockpitScene)), warm: () => Promise.resolve(state.world?.warm?.(cockpitScene, 'now')).then(() => firstDraw?.draw(cockpitScene, () => state.rig === rig)),
       view: () => cameraRig.view, current: () => state.rig === rig, shown: () => {
-        held = false; runDisplays();   // (after the four seconds it shows as it is: what is not painted yet is painted now)
+        state.cockpitGen++; held = false; runDisplays();   // (after the four seconds it shows as it is: what is not painted yet is painted now)
         if (cameraRig.view === 'cockpit') displaysStale = true;
       }, wait: sleep });
     return;
@@ -1855,8 +1855,9 @@ function simulate(dt, t0) {
           ck.done.add(m); found++;
           if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
         };
-        rig.object.traverseVisible((o) => {   // (not a detailed cockpit that is held out of sight: it brings its own light)
-          if (!o.isMesh || /^(screen|light)/i.test(o.name)) return;
+        const own = rig.withoutCockpit;   // (a cockpit that is held out of sight may bring a light of its own: its turn comes when it shows)
+        rig.object.traverse((o) => {
+          if (!o.isMesh || (own && !own.has(o)) || /^(screen|light)/i.test(o.name)) return;
           if (Array.isArray(o.material)) for (const m of o.material) dim(m); else dim(o.material);
         });
         ck.gap = found ? 1 : Math.min(16, ck.gap * 2);

@@ -60,7 +60,7 @@ const has = (r, what) => r.log.some((l) => l.slice(l.indexOf(' ') + 1) === what)
 
 {   // as it should go: everything done, nothing seen before it is
   const r = await flight();
-  assert.ok(has(r, 'flags true') && r.state.cockpitGen === 1 && has(r, 'copies true') && has(r, 'warm now') && has(r, 'first true') && !has(r, 'programs at once') && !r.log.some((l) => /at once|warn/.test(l)), r.log.join('\n'));
+  assert.ok(has(r, 'flags true') && r.state.cockpitGen === 2 && has(r, 'copies true') && has(r, 'warm now') && has(r, 'first true') && !has(r, 'programs at once') && !r.log.some((l) => /at once|warn/.test(l)), r.log.join('\n'));
   assert.equal(r.linked.size, 7 + 4, 'every kind of material is asked for, those of the displays too');
   assert.ok(r.log.filter((l) => l.endsWith(' programs')).length > 3 && new Set(r.log.filter((l) => l.endsWith(' programs')).map((l) => l.split(' ')[0])).size > 1, 'over several frames');
   assert.ok(when(r, 'shadow programs there') <= when(r, 'placed on simple') && when(r, 'shadow programs there') > when(r, 'shadow programs'), 'the shadow copies take over when their programs are linked');
@@ -69,7 +69,7 @@ const has = (r, what) => r.log.some((l) => l.slice(l.indexOf(' ') + 1) === what)
 }
 {   // the switch: as before, all of it in the frame it came in
   const r = await flight({ steps: false });
-  assert.ok(has(r, 'flags true') && has(r, 'shadows at once simple true') && has(r, 'programs at once') && !has(r, 'copies true') && r.state.cockpitGen === 1 && r.off === 0 && r.first > 0);
+  assert.ok(has(r, 'flags true') && has(r, 'shadows at once simple true') && has(r, 'programs at once') && !has(r, 'copies true') && r.state.cockpitGen === 2 && r.off === 0 && r.first > 0);
 }
 // the full aircraft takes a held cockpit over from the simple one, in any frame, and with the displays' code late as well: they run, and nothing is laid on the one that left
 for (const avionicsAt of [0, 200]) for (let f = 1; f < 24; f++) {

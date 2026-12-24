@@ -49,6 +49,20 @@ for (const before of [undefined, () => 'simple']) {   // an airliner's cockpit b
   const r = make(false); if (before) r.rig.illuminateCockpit = before; const own = () => 'its own', show = holdCockpit(r.rig, r.cockpit, () => { r.rig.attachCockpit(r.cockpit); r.rig.illuminateCockpit = own; });
   assert.equal(r.rig.illuminateCockpit, before, 'the simple cockpit keeps its light'); show('cockpit'); assert.equal(r.rig.illuminateCockpit, own);
 }
+{   // the night dimming of the baked daylight (main.js simulate): hidden parts too, as they may show between two scans, but not a cockpit that is held; that one in
+    // the first frame it shows, unless it brings a light of its own (then this scan does not run at all)
+  const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), from = main.indexOf('const nowS = performance.now() / 1000;'), to = main.indexOf('Math.min(16, ck.gap * 2);\n      }', from);
+  assert.ok(from > 0 && to > from); let clock = 50000;
+  const scan = new Function('state', 'rig', 'cameraRig', 'performance', 'nk', main.slice(from, to) + 'Math.min(16, ck.gap * 2); }');
+  const r = make(false), glow = (name, where) => { const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: `${name}_baked`, emissive: 0xffffff })); m.name = name; where.add(m); return m; };
+  const simple = glow('simple', r.lite), lever = glow('lever', r.lite), pilot = glow('pilot', r.pilot), panel = glow('panel', r.deck), moved = glow('moved', r.deck), state = { cockpitGen: 0 }, look = { view: 'cockpit' };
+  const frame = () => { clock += 16; scan(state, r.rig, look, { now: () => clock }, 1); }, lit = () => [simple, lever, pilot, panel, moved].map((o) => +o.material.emissiveIntensity.toFixed(2)).join();
+  lever.visible = false; assert.ok(!pilot.visible || !r.pilot.visible); frame(); assert.equal(lit(), '0.08,0.08,0.08,1,1', 'hidden parts are dimmed with the others');
+  const late = glow('late', r.lite); const show = holdCockpit(r.rig, r.cockpit, () => { r.rig.attachCockpit(r.cockpit); r.gear.add(moved); glow('joined', r.gear).material = panel.material; });
+  state.cockpitGen++; frame(); assert.equal(lit(), '0.08,0.08,0.08,1,1', 'what is held is left alone, also a part that the rig has put elsewhere or joined'); assert.ok(late.material.emissiveIntensity < 0.1, 'and the simple cockpit is seen to');
+  for (let i = 0; i < 300; i++) frame();
+  show('cockpit'); state.cockpitGen++; frame(); assert.equal(lit(), '0.08,0.08,0.08,0.08,0.08', 'dimmed in the frame that shows it');
+}
 /** attachWhenReady with everything noted; `late` names the step that never ends, `bad` the one that throws. */
 async function run({ late, bad, view = 'cockpit', current = () => true } = {}) {
   const r = make(false), log = [], step = (n) => () => { log.push(`${n}${r.seen() ? '!' : ''}`); if (bad === n) throw new Error(n); return late === n ? new Promise(() => {}) : Promise.resolve(); };
@@ -89,7 +103,7 @@ console.warn = warn;
   assert.match(part, /if \(late && state\.readyAt && cameraRig\.view === 'cockpit' && !backend\.isNode && renderer\.extensions\.has\('KHR_parallel_shader_compile'\)/);
   assert.match(part, /return bindDisplays\(/); assert.match(main, /return avionics\(\)\.then\(module/); assert.match(part, /warm\?\.\(cockpitScene, 'now'\)/);
   assert.match(part, /settle: \(\) => new Promise\(\(r\) => afterFrames\(2, r\)\)/, 'two frames for the rig to settle');
-  assert.match(part, /view: \(\) => cameraRig\.view, current: \(\) => state\.rig === rig, shown: \(\) => \{\s*held = false; runDisplays\(\);[^\n]*\n\s*if \(cameraRig\.view === 'cockpit'\) displaysStale = true;\s*\}/, 'the view and the aircraft of that moment; the displays are drawn anew where they are seen');
+  assert.match(part, /view: \(\) => cameraRig\.view, current: \(\) => state\.rig === rig, shown: \(\) => \{\s*state\.cockpitGen\+\+; held = false; runDisplays\(\);[^\n]*\n\s*if \(cameraRig\.view === 'cockpit'\) displaysStale = true;\s*\}/, 'the view and the aircraft of that moment; the displays are drawn anew where they are seen');
   assert.match(part, /return;\n {2}\}\n {2}attach\(\);\n {2}setUp\(\);/, 'at once in every other case');
   assert.match(fs.readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8'), /warm: \(obj, soon\) => \(queue \? queue\.warm\(obj, soon\)/);
 }

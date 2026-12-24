@@ -9,6 +9,7 @@ export function holdCockpit(rig, cockpit, attach) {
   const { setView, illuminateCockpit: light } = rig, before = [], deck = cockpit.getObjectByName('interior') ?? cockpit;
   rig.setView('cockpit');   // (the frame that tells the rig may still be to come)
   rig.object.traverse((o) => before.push([o, o.visible]));
+  rig.withoutCockpit = new Set(before.map(([o]) => o));   // (what is not in it is the cockpit's, wherever the rig has put it)
   attach();
   const lit = rig.illuminateCockpit;   // (an airliner's cockpit brings the cabin light of its own: the simple one went dark while it was still the one that showed)
   rig.illuminateCockpit = light;
@@ -22,7 +23,7 @@ export function holdCockpit(rig, cockpit, attach) {
   return (view) => {
     if (!held) return;
     held = false;
-    rig.setView = setView; rig.illuminateCockpit = lit;
+    rig.setView = setView; rig.illuminateCockpit = lit; rig.withoutCockpit = null;
     for (const [o, , now] of all) o.visible = now;
     cockpit.visible = true;
     rig.setView(view === 'cockpit' ? 'exterior' : 'cockpit');   // (the view may have changed meanwhile, and most rigs only listen to a change)
