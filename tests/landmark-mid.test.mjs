@@ -57,6 +57,10 @@ const lod = () => {
   const h = lod(); collapseLod(h, null, 1, null); assert.equal(h.children.filter((o) => o.userData.lmFar).length, 1, 'without pictures only the plain ones join, as before');
   assert.equal(h.children.length, 8);
 }
+{ // Anıtkabir's flag comes down on 10 November (src/missions/systems/show/flag.js): it stays a mesh of its own in the middle and the far model, whatever joins around it
+  const g = new THREE.Group(); for (const name of ['anitkabir_lod2_wall', 'anitkabir_lod2_roof', 'anitkabir_lod2_flag', 'anitkabir_lod1_cloth', 'other_lod2_flag']) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xe30a17 })); m.name = name; g.add(m); }
+  collapseLod(g, null, 1, null); assert.deepEqual(g.children.filter((o) => !o.userData.lmFar).map((o) => o.name), ['anitkabir_lod2_flag', 'anitkabir_lod1_cloth']); assert.equal(g.children.filter((o) => o.userData.lmFar).length, 1);
+}
 const h = lod(), names = h.children.map((o) => o.material.name);
 collapseLod(h, null, 1, pics);
 const joined = h.children.filter((o) => o.userData.lmFar), left = h.children.filter((o) => !o.userData.lmFar).map((o) => o.material.name);
