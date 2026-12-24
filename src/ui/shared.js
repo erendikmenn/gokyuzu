@@ -11,7 +11,6 @@ export const shared = {
   hudVisible: true,      // HUD not "Kapalı" (set by the HUD camera selector; the bird's-eye ring hides with it)
   quality: null,         // the graphics preset the page draws with now (src/app/main.js; a link or a graphics failure can differ from the saved one)
   mapOpen: false,        // the big map (src/ui/map.js) covers the HUD
-  bladeStall: false,      // the helicopter's stall warning as the HUD shows it (src/ui/hud.js)
   terrainAdvisory: false, // the chart can repeat the HUD cue without sampling terrain again
   choice: null,          // last menu choice { aircraftId, spawnId, aircraftName, spawnName }
   runways: null,         // runways.json (fetched lazily when the world proxy has none)

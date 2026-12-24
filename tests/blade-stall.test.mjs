@@ -1,6 +1,6 @@
 // "STALL / Hız kaybı" is an aeroplane's: a helicopter's stall flag is its rotor blades', from too much lift asked of them, and the cure is the lever down
-// (the player was told the opposite). src/ui/hud.js names it so, only when it lasts, and not near the ground, where the lever must stay up. Neither
-// does the speed turn red for it. The good pilot of the missions sees none of it when nothing is wrong.   Run: node tests/blade-stall.test.mjs
+// (the player was told the opposite). src/ui/hud.js names it so, only when it lasts, and not near the ground, where the lever must stay up. The good
+// pilot of the missions sees none of it when nothing is wrong.   Run: node tests/blade-stall.test.mjs
 import assert from 'node:assert/strict';
 import { setupPage, SmallNode } from './small-dom.mjs';
 import { Canvas } from './strict-canvas.mjs';
@@ -10,7 +10,7 @@ setupPage(); globalThis.Image = class { set src(v) {} }; globalThis.fetch = asyn
 SmallNode.prototype.getContext = function (k) { if (this.tagName !== 'CANVAS' || k !== '2d') return null; return (this._cv ||= new Canvas().getContext('2d')); };
 Object.defineProperty(SmallNode.prototype, 'content', { get() { return this; } });
 document.createDocumentFragment = () => document.createElement('fragment');
-const { createHUD } = await import('../src/ui/hud.js'), { shared } = await import('../src/ui/shared.js');
+const { createHUD } = await import('../src/ui/hud.js');
 const { createHelicopterModel } = await import('../src/flight/helicopter.js'), { createFixedWingModel } = await import('../src/flight/fixedwing.js');
 const world = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
@@ -22,10 +22,10 @@ const show = (f, warnings, s) => { Object.assign(f.warnings, { stall: false, sin
 const heli = createHelicopterModel(await spec('uh60'), {}); heli.reset({ x: 0, z: 0, heading: 0, altitude: 900, speed: 40 }, world);
 hud.setAircraft({ id: 'uh60', name: 'UH-60M', spec: heli.spec }, { quiet: true });
 assert.deepEqual(show(heli, {}, 0.5).now, [], 'nothing is wrong: nothing is said');
-assert.deepEqual(show(heli, { stall: true }, 0.4), { now: [], first: null }, 'a pull of 0.4 s: nothing'); assert.equal(shared.bladeStall, false);
+assert.deepEqual(show(heli, { stall: true }, 0.4), { now: [], first: null }, 'a pull of 0.4 s: nothing');
 show(heli, {}, 0.1); assert.equal(show(heli, { stall: true }, 0.4).first, null, 'the time starts again with every pull');
-const long = show(heli, { stall: true }, 0.6); assert.deepEqual(long.now, ['ROTOR ZORLANIYOR / Kolektifi azalt, yavaşla']); assert.ok(shared.bladeStall);
-assert.deepEqual(show(heli, { stall: true, sinkRate: true }, 1).now, ['SINK RATE / Alçalma hızı yüksek'], 'sinking onto the ground nobody is told to lower the lever'); assert.equal(shared.bladeStall, false);
+const long = show(heli, { stall: true }, 0.6); assert.deepEqual(long.now, ['ROTOR ZORLANIYOR / Kolektifi azalt, yavaşla']);
+assert.deepEqual(show(heli, { stall: true, sinkRate: true }, 1).now, ['SINK RATE / Alçalma hızı yüksek'], 'sinking onto the ground nobody is told to lower the lever');
 assert.deepEqual(show(heli, { stall: true, pullUp: true }, 1).now, ['PULL UP / Burnu kaldır!']);
 
 const jet = createFixedWingModel(await spec('f16'), {}); jet.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 150 }, world);

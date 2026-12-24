@@ -1151,7 +1151,7 @@ export function createNavMap({ hud, route }) {
     if (on && live.isConnected) updateTargets(f, ap);
     if (sum) setText(sum, sumText());
     const w = f.warnings || {};
-    const red = w.pullUp ? 'PULL UP' : heli() ? (shared.bladeStall ? 'ROTOR ZORLANIYOR' : w.overspeed ? 'OVERSPEED' : '') : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
+    const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
     const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? 'ÖNDE ARAZİ' : '';
     const warning = red || amber;
     if (wCell.textContent !== warning) {
