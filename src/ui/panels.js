@@ -394,8 +394,8 @@ export function openSettings(container) {
   // controls
   const c = el('div', 'gkp-sec', m.card);
   el('div', 'gkp-h', c, 'Kontroller');
-  // assisted flight (src/flight assist module reads settings.assist): stays off once the player turns it off
-  const assist = choice(c, 'Destekli uçuş', 'Yeni başlayanlar için kalkış, uçuş ve inişte yardım (varsayılan: açık)', ON_OFF, s.assist === false ? 'off' : 'on',
+  // assisted flight (src/flight assist module reads settings.assist): off until the player turns it on
+  const assist = choice(c, 'Destekli uçuş', 'Yeni başlayanlar için kalkış, uçuş ve inişte yardım (varsayılan: kapalı)', ON_OFF, s.assist === true ? 'on' : 'off',
     (id) => commit({ assist: id === 'on' }));
   const inv = toggle(c, 'Burun kontrolünü ters çevir', touch ? 'Çubuğu ileri itmek burnu kaldırır' : 'Yukarı ok / W burnu kaldırır', s.invertPitch, (v) => commit({ invertPitch: v }));
   // onboarding (src/ui/tutorial.js): first-flight tutorial per aircraft category, opening key card, contextual hints
@@ -427,7 +427,7 @@ export function openSettings(container) {
   tutReset.type = 'button';
   tutReset.addEventListener('click', () => { resetTutorials(); tutReset.textContent = 'Sıfırlandı: her uçak türünün eğitimi bir sonraki uçuşta yeniden başlar.'; tutReset.disabled = true; });
   refreshers.push(() => {
-    assist.set(s.assist === false ? 'off' : 'on'); inv.set(s.invertPitch); tut.set(s.tutorial !== false);
+    assist.set(s.assist === true ? 'on' : 'off'); inv.set(s.invertPitch); tut.set(s.tutorial !== false);
     fails.set(s.failures || 'off'); if (tiltSw) tiltSw.set(!!s.tilt);
   });
 

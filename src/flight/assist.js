@@ -69,12 +69,12 @@ const TAILWIND = 10 * KT;
 const OWN = { near: 12000, look: 12000, climb: { fighter: 20, airliner: 9 }, beside: 12000 };   // no runway is taken for the mission's sake with more wind than this from behind
 
 /**
- * Assisted flight wanted for a flight: the player's setting (settings.assist: on unless the player turned it off; only
- * the settings panel ever writes it) and not a mission flown by hand (catalog `manual: true`, which suspends the layer
+ * Assisted flight wanted for a flight: the player's setting (settings.assist: off until the player turns it on; only
+ * the settings panel and the chip ever write it) and not a mission flown by hand (catalog `manual: true`, which suspends the layer
  * for that mission without touching the setting).
  */
 export function assistWanted(settings, mission) {
-  return !(settings && settings.assist === false) && !(mission && mission.manual);
+  return !!settings && settings.assist === true && !(mission && mission.manual);
 }
 
 /** The layer for a model (FixedWingModel or HelicopterModel). */
