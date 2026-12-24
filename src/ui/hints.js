@@ -238,6 +238,18 @@ export const RULES = [   // (exported for the tests)
     text: (k) => `Kolektif çok düşük: ${k.chip('thrUp')} ile artır.`,
   },
   {
+    // helicopter flown by hand: a turn and a slow-down both cost lift, and with the lever left where it was it sinks into the water a minute later (most players' end in the
+    // Kız Kulesi and Alcatraz missions). Told while there is still height for it: a fast sink at a low speed anywhere (down a valley at 80 kt it is meant), a slow one only where the mission wants him to stay above a height
+    id: 'sink', topic: 'throttle', tone: 'warn', after: 0.5, cooldown: 12, cap: 6,
+    cond: (c) => {
+      const f = c.f, vs = f.verticalSpeed, w = warn(c);
+      if (c.cat !== 'helicopter' || f.onGround || c.ap || c.assistOn || f.agl < 3 || w.lowRotor || w.tailRotor || allEnginesOut(c)) return false;
+      return (vs < -5 && c.kt < 35 && f.agl < -vs * 12) || (c.floor != null && vs < -0.7 && f.agl < c.floor + 25);
+    },
+    text: (k, c) => (c.lever > 0.85 ? `Hızla alçalıyorsun: burnu indir ve hızlan, ${k.hold('pitchDown')}.`   // (the lever is up already: only speed helps)
+      : `${c.f.verticalSpeed < -5 ? 'Hızla alçalıyorsun' : 'Alçalıyorsun'}: kolektifi artır, ${k.hold('thrUp')}.`),
+  },
+  {
     // power cut after takeoff (or while slow): the speed bleeds off long before any warning
     id: 'idleDecay', topic: 'throttle', tone: 'caution', after: 2.5, cooldown: 45, cap: 3,
     cond: (c, s) => idleDecay(c, s) && !slowFlag(c),
