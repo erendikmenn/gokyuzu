@@ -139,6 +139,12 @@ export async function createAirports(ctx) {
       apt.props = await buildProps(meta, ctx, solid);
       if (apt.props) apt.root.add(apt.props.object);
     } catch (e) { console.warn('[airports] props', meta.icao, e); }
+    if (streaming && ctx.precompile) {
+      applyQuality(apt);
+      const parts = [];
+      for (const o of [...ground.children, ...apt.root.children.filter((c) => c !== ground)]) { parts.push(ctx.precompile(o, true)); await frame(); }
+      await Promise.all(parts);
+    }
     setupDrape(apt);
     applyQuality(apt);
     group.add(apt.root);
