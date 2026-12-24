@@ -408,14 +408,25 @@ const wrap180d = (v) => ((v % 360) + 540) % 360 - 180;
 
 // ------------------------------------------------------------------------------------------------------------- pad
 class Pad extends Objective {
-  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 2, z: def.z }; }
+  constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + 2, z: def.z }; this.out = null; this.still = 0; }
+  start() { super.start(); this.out = null; this.still = 0; }
+  /** Touched outside the ring and slid or taxied into it, or hopped in too low for a landing: after four seconds at rest there the touchdown outside is the landing. */
+  update(s) {
+    const d = this.def; if (!this.out) return;
+    this.still = s.onGround && s.gs < 1.5 && Math.hypot(s.x - d.x, s.z - d.z) < d.r ? this.still + s.dt : 0;
+    if (this.still > 4) this.landed(this.out.card, this.out.dist);
+  }
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) {
       if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`, 'padout');   // e.g. an autorotation: no second try
-      else this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`);
+      else { this.out = card.stars < 1 ? null : { card, dist }; this.still = 0; this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`); }
       return;
     }
+    this.landed(card, dist);
+  }
+  landed(card, dist) {
+    const d = this.def;
     if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     const pAcc = Math.round(400 * band(dist, 1.5, d.r));
