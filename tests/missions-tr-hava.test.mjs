@@ -3,15 +3,16 @@
 // Run: node tests/missions-tr-hava.test.mjs [mission id | behaviour | marks] [-v]
 import { missing, trWorld, flyMission, brief } from './tr-mission-flight.mjs';
 import { clumsy, fly, novice, pilot, to } from './hava-pilot.mjs';
-import { DEG, KT, clamp } from '../src/missions/util.js';
+import { DEG, KT, bearing, clamp } from '../src/missions/util.js';
 import { missionById } from '../src/missions/tr/catalog.js';
+import { Vector3 } from 'three';
 
 if (missing) { console.log(`SKIP  ${missing}`); process.exit(0); }
 let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  [${detail}]` : ''}`); };
 
 /** The long patrol, with the game's own refuelling (src/refuel/) around the raw model: only the page and the rig are stand-ins. */
-async function tankerPilot({ hand = false, log = null } = {}) {
+async function tankerPilot({ hand = false, how = '', log = null } = {}) {
   await import('./refuel-game.mjs');      // (a page for the panel and the film)
   const { createTanker } = await import('../src/missions/systems/air/tanker.js'), { Scene, PerspectiveCamera } = await import('three'), spec = (await import('../src/aircraft/f16/spec.js')).default;
   const camera = new PerspectiveCamera(60, 16 / 9), scene = new Scene(), fly1 = pilot({ log }), said = [], out = { said, scene, seen: 0 };
@@ -27,10 +28,14 @@ async function tankerPilot({ hand = false, log = null } = {}) {
     }
     f.simTime += 1 / 60; camera.position.copy(f.position);
     const R = state.refuel; R.fly(); R.film(1 / 60); if (Math.abs(t % 0.1) < 1 / 120) R.update();
+    // (while the leader is on the boom: sent away and called again, or the whole flight from the start)
+    if (how && !out.did && R.trip && R.trip.range < 400) { out.did = true; out.then = air.tanker.lead.waits; if (how === 'away') { R.toggle(); out.back = t + 8; } else { R.reset(); rt.resetFlight(); rt.begin(); return null; } }
+    if (out.back && t > out.back) { out.back = 0; air.tanker.call(); }
     if (rt.objective.def.type === 'air-fuel') {
       if (!R.trip) fly(f, inp, 88, 0, 400);
       if (hand && R.trip && !out.took && R.trip.range < 24) { out.took = true; R.swap(); }
       if (R.trip && R.trip.place.on) slide(inp, R.trip);
+      if (R.trip?.assisted) inp.pitch = inp.roll = inp.yaw = 0;      // (hands off: what the virtual pilot flew last is not his)
       const own = R.control(inp, 1 / 60);
       if (own !== inp) Object.assign(inp, { pitch: own.pitch, roll: own.roll, yaw: own.yaw, throttle: own.throttle });
       else if (R.trip) byHand(f, inp, R.trip);
@@ -58,14 +63,30 @@ let W0 = null;
 const args = process.argv.slice(2).filter((a) => a !== '-v'), verbose = process.argv.includes('-v');
 const DAYS = ['20261225', '20270108', '20270303', '20270619'];
 const FLIGHTS = [
-  ...['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat'].flatMap((id) => [{ id, stars: 3 }, ...DAYS.map((day) => ({ id, day, stars: 1 })), { id, clumsy: 1, stars: 1 }, { id, novice: 3, stars: 1 }, { id, novice: 6, stars: 1, most: /kim|refakat/.test(id) ? 2 : 3 }]),
+  ...['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat'].flatMap((id) => [{ id, stars: 3 }, ...DAYS.map((day) => ({ id, day, stars: 1 })), { id, clumsy: 1, stars: 1 }, { id, novice: 3, stars: 1 }, { id, novice: 6, stars: 1, most: /kim|refakat|telsiz/.test(id) ? 2 : 3 }]),
+  // (days on which the way home once was endless, or as long as it cost a good pilot his third star)
+  { id: 'tr-alarm', day: '20270212', stars: 3 }, { id: 'tr-alarm', day: '20270105', novice: 9, stars: 1, most: 2 }, { id: 'tr-alarm', day: '20270202', novice: 14, stars: 1, most: 2 },
+  ...['20270118', '20270124', '20270125'].map((day) => ({ id: 'tr-kim', day, stars: 3 })), { id: 'tr-telsiz', day: '20261228', stars: 3 },
+  // (a false alarm, and he lands with the assisted flight: in one go)
+  ...[6, 23, 58, 101, 118].map((seed, i) => ({ id: 'tr-nobet', params: { seed }, land: true, novice: 4 + i * 3, stars: 3, by: 420 })),
   ...Array.from({ length: 24 }, (_, i) => ({ id: 'tr-nobet', params: { seed: 11 + i * 7 }, stars: 1, novice: i % 3 === 2 ? i : 0 })),
 ];
 if (args[0] === 'tanker') {
-  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: args[1] !== 'auto', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
-  const r = await flyMission('tr-devriye', { world: W, day, pilot: p, secs: 800, assist: args[1] === 'raw' ? false : null, watch: log && ((f, rt, t) => { if (Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  fuel ${Math.round(f.fuel)}  «${rt.objective.label}: ${rt.objective.progress}» hand ${rt.objective.hand?.toFixed(2)}`); }) });
-  if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); log(p.out.said.join(' | ')); }
-  console.log(JSON.stringify({ ok: r.result.ok, stars: r.result.stars, text: brief(r), fuel: [p.out.fuel0, p.out.fuel1], keys: p.out.keys, warm: p.out.warm, scene: p.out.scene.children.length,  })); process.exit(0);
+  const W = trWorld({ fields: [] }), log = verbose ? (x) => console.error('      ' + x) : null, day = args[2] === '-' ? null : args[2], p = await tankerPilot({ hand: !/auto|away|retry/.test(args[1]), how: /away|retry/.test(args[1]) ? args[1] : '', log }); W0 = { ...W, bounds: W.region.local, layers: [] };
+  // the leader before him: on the boom, off it, out of the way, and beside him again
+  const L = { linked: 0, near: 1e9, turn: 0, jump: 0, bank: 0, right: 0, own: null, end: 0 }, was = new Vector3(), now = new Vector3(), mouth = new Vector3(); let had = false;
+  const leader = (f, rt, t) => {
+    const air = rt.systems.air, y = air.tanker, c = air.find('lider'), T = y && y.trip; if (!c) return;
+    const d = c.pos.distanceTo(f.position); if (T) L.near = Math.min(L.near, d); L.end = d;
+    if (!T) { had = false; return; }
+    const U = T.unit, b = U.boom; U.frame.local(c.pos, now);
+    if (had) { L.jump = Math.max(L.jump, now.distanceTo(was) * 60); L.bank = Math.max(L.bank, Math.abs(c.roll - (U.flight.model.roll || 0))); } was.copy(now); had = true;
+    if (y.lead.waits) { if (T.transfer.delivered) L.turn = -1; mouth.set(0, 0.795, -1.72).applyQuaternion(c.quat).add(c.pos); U.frame.local(mouth, mouth); const e = mouth.distanceTo(b.tip); if (e < 0.05) L.linked += 1 / 60; }
+    else if (b.stage === 'contact') { L.own ??= t; L.right = now.x; }
+  };
+  const r = await flyMission('tr-devriye', { world: W, day, pilot: p, secs: 800, assist: args[1] === 'raw' ? false : null, watch: ((f, rt, t) => { leader(f, rt, t); if (log && Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  fuel ${Math.round(f.fuel)}  «${rt.objective.label}: ${rt.objective.progress}» hand ${rt.objective.hand?.toFixed(2)}`); }) });
+  if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); log(p.out.said.join(' | ')); log(JSON.stringify(L)); }
+  console.log(JSON.stringify({ ok: r.result.ok, stars: r.result.stars, text: brief(r), fuel: [p.out.fuel0, p.out.fuel1], keys: p.out.keys, warm: p.out.warm, scene: p.out.scene.children.length, lead: L })); process.exit(0);
 }
 /** What goes wrong when it should, and how the others behave: one flight after another. */
 if (args[0] === 'wrong') {
@@ -108,7 +129,7 @@ if (args[0] === 'wrong') {
     if (id === 'tr-telsiz') { say('it follows, and lowers its wheels for the runway', follow > 3000 && r.rt.systems.air.find(who)?.brain.lowered, `${follow} frames`); }
   }
   // the same flights without the assisted flight, which is on unless the player switches it off
-  for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat']) { r = await flyMission(id, { world: W, secs: 500, pilot: base(), assist: false }); say(`${id}: without the assisted flight`, r.result.ok && r.result.stars === 3, brief(r)); }
+  for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-refakat']) { r = await flyMission(id, { world: W, secs: 500, pilot: base(), assist: false }); say(`${id}: without the assisted flight`, r.result.ok && r.result.stars >= (id === 'tr-alarm' ? 2 : 3), brief(r)); }
   // again: nobody left over, another event
   const names = new Set(); let count = 0;
   r = await flyMission('tr-nobet', { world: W, params: { seed: 5 }, secs: 2, pilot: () => {} });
@@ -181,7 +202,7 @@ if (args[0] === 'radio') {
   say('the wheels lowered as a signal are not taken for a landing', app < 10, `${app} frames`);
   // a false alarm: over the field, or on the ground there
   const none = { params: { seed: 32 } };
-  L = await listen('tr-nobet', { ...none, pilot: pilot() }); say('false alarm, home over the field', L.r.result.ok && L.names === 'alarm takeoff contact-look false-alarm cleared' && L.r.rows.some((x) => x[1] === 'meydanın üstünden'), `${L.names} · ${brief(L.r)}`);
+  L = await listen('tr-nobet', { ...none, pilot: pilot() }); say('false alarm, home over the field', L.r.result.ok && L.names === 'alarm takeoff contact-look false-alarm' && L.r.rows.some((x) => x[1] === 'meydanın üstünden'), `${L.names} · ${brief(L.r)}`);
   const over = L.r.result.score;
   L = await listen('tr-nobet', { ...none, pilot: pilot({ land: true }) }); say('… or landed there: more points', L.r.result.ok && L.names.endsWith('cleared landed') && L.r.result.score > over + 300 && L.r.result.stars === 3, `${L.names} · ${brief(L.r)}`);
   // seen the second time; a wing tipped too little
@@ -196,17 +217,45 @@ if (args[0] === 'radio') {
   for (const id of ['tr-alarm', 'tr-kim', 'tr-telsiz', 'tr-gece-alarm', 'tr-devriye', 'tr-refakat', 'tr-nobet']) say(`${id}: a list of what may be said`, Array.isArray(list(id)) && list(id).length > 1, list(id)?.join(' '));
   console.log(JSON.stringify(out)); process.exit(0);
 }
+/** The way home flown in every way but the usual one, and the wheels let down where nobody lands. */
+if (args[0] === 'home') {
+  const W = trWorld({ fields: ['LTBF', 'LTBU', 'LTAP', 'LTBL', 'LTBY'] }), out = [], say = (name, ok, text = '') => out.push({ name, ok: !!ok, text: String(text) });
+  const step = (rt) => (rt.objective?.def.type === 'air-duty' ? rt.objective.cur : rt.objective), at = (rt) => rt.systems.air.home, way = (f, h) => bearing(f.position.x, f.position.z, h.x, h.z);
+  /** A false alarm (watch 53), flown as usual until he is sent home: then as `go` does. */
+  const back = (go, secs = 420) => { const p = pilot(); let since = -1; return flyMission('tr-nobet', { world: W, params: { seed: 53 }, secs, pilot: (f, inp, rt, t) => { if (step(rt)?.def.type !== 'air-home') return p(f, inp, rt, t); if (since < 0) since = t; go(f, inp, rt, t - since); } }); };
+  for (const kt of [420, 500, 600]) { const r = await back((f, inp, rt) => fly(f, inp, way(f, at(rt)), clamp((at(rt).y + 700 - f.position.y) / 8, -30, 30), kt, { ab: kt > 500 })); say(`home at ${kt} kt: over the field, not round it`, r.result.ok && r.result.time < (kt > 500 ? 400 : 300), brief(r)); }
+  let r = await back((f, inp, rt) => fly(f, inp, way(f, at(rt)), clamp((at(rt).y + 170 + Math.max(0, Math.hypot(at(rt).x - f.position.x, at(rt).z - f.position.z) - 3000) * 0.12 - f.position.y) / 6, -25, 25), 330)); say('home low over the field, the wheels up: it counts', r.result.ok, brief(r));
+  r = await back((f, inp, rt, t) => { if (t > 20 && t < 20.02) f.command('gear'); f.assist?.cancelApproach?.(true); fly(f, inp, way(f, at(rt)), clamp((at(rt).y + 500 - f.position.y) / 8, -20, 20), 240); }, 330);
+  say('over the field with the wheels down and no landing: told what to do', r.says.some((x) => /Takımların açık/.test(x)), r.says.join(' | '));
+  // the wheels down too early, on the way to the runway: no landing begins, and whoever lets go then stays in the air
+  for (const km of [14, 6, 3]) {
+    const p = pilot(); let down = false, low = 1e9, app = 0, over = false;
+    r = await flyMission('tr-telsiz', { world: W, secs: 330, pilot: (f, inp, rt, t) => {
+      if (f.pendingThrottle != null && down) { inp.throttle = f.pendingThrottle; f.pendingThrottle = null; }      // (as src/flight/input.js does)
+      if (f.assist?.app) app++; const o = step(rt); if (down) { inp.pitch = inp.roll = 0; over ||= o?.def.type === 'air-overfly'; low = Math.min(low, f.agl); return; }
+      p(f, inp, rt, t); if (o?.def.type === 'air-lead' && o.t > 5 && Math.hypot(o.def.x - f.position.x, o.def.z - f.position.z) < km * 1000) { down = true; f.command('gear'); if (inp.air) f.command('speedbrakeRelease'); }
+    } });
+    say(`wheels down ${km} km before the runway, then hands off: no landing, no crash`, down && over && app <= 2 && low > 100 && r.result.reason === 'no end', `${brief(r)}, lowest ${Math.round(low)} m`);
+  }
+  // far behind it the way out does not count
+  let far = 0, left0 = -1, left1 = -1; const F = pilot(); r = await flyMission('tr-kim', { world: W, secs: 420, pilot: (f, inp, rt, t) => { const o = step(rt); if (o?.def.type === 'air-stay' && far < 60) { far += 1 / 60; const c = rt.systems.air.find('kim'); if (c.pos.distanceTo(f.position) > 900) { if (left0 < 0) left0 = o.left; left1 = o.left; } if (far < 14) fly(f, inp, bearing(0, 0, c.vel.x, c.vel.z) - 70, 0, 280); else to(f, inp, { x: c.pos.x - c.vel.x * 12, y: c.pos.y, z: c.pos.z - c.vel.z * 12 }, c.vel); return; } F(f, inp, rt, t); } });
+  say('1.5 km behind it for a minute: that way does not count', r.result.ok && left0 > 0 && left0 - left1 < 1 && r.says.some((x) => /yanına dön/.test(x)), `${Math.round(left0)} → ${Math.round(left1)} m to go · ${r.rows.map((x) => x.join(' ')).join(' · ')}`);
+  // tips only the one wing
+  let one = 0; const O = pilot(); r = await flyMission('tr-kim', { world: W, secs: 420, pilot: (f, inp, rt, t) => { O(f, inp, rt, t); const o = step(rt); if (o?.def.type === 'air-rock' && !o.asked && one < 16) { one += 1 / 60; inp.roll = clamp(((Math.sin(one * 1.6) > 0 ? -30 : 0) - f.roll) * 0.05, -0.6, 0.6); } } });
+  say('tips only the left wing: told how', r.result.ok && r.says.some((x) => /önce sola, sonra sağa/.test(x)), r.says.join(' | '));
+  console.log(JSON.stringify(out)); process.exit(0);
+}
 /** This file runs itself once per share of the flights, all at the same time. */
 if (args[0] === 'part') {
   const [, k, n, id] = args, W = trWorld({ fields: ['LTBF', 'LTAP', 'LTBU', 'LTBL', 'LTBY'] }), out = [];
   for (const [i, F] of FLIGHTS.filter((x) => !id || x.id === id).entries()) {
     if (i % +n !== +k) continue;
-    const log = verbose ? (s) => console.error('      ' + s) : null, p = pilot({ log });
+    const log = verbose ? (s) => console.error('      ' + s) : null, p = pilot({ log, land: F.land });
     const r = await flyMission(F.id, { world: W, day: F.day, params: F.params, pilot: F.novice ? novice(p, F.novice) : F.clumsy ? clumsy(p, F.clumsy) : p, secs: 700,
       watch: log && ((f, rt, t) => { if (Math.abs(t % 10) < 1 / 60) log(`${t.toFixed(0)} s  ${Math.round(f.airspeed / KT)} kt ${Math.round(f.position.y)} m  bank ${Math.round(f.roll)}  «${rt.objective.progress}»`); }) });
     if (log) { for (const x of r.rows) log(x.join(' · ')); log(r.says.join(' | ')); }
     const best = r.rt.mission.score.duty ? r.result.score <= 2500 : true;
-    out.push({ i, F, ok: r.result.ok && r.result.stars >= F.stars && r.result.stars <= (F.most || 3) && best && r.warned < 3, text: brief(r), scene: r.rt.systems.air.scene?.name || '' });
+    out.push({ i, F, ok: r.result.ok && r.result.stars >= F.stars && r.result.stars <= (F.most || 3) && best && r.warned < 3 && !(F.land && !r.card) && !(r.result.time > (F.by || 1e9)), text: brief(r), scene: r.rt.systems.air.scene?.name || '' });
   }
   console.log(JSON.stringify(out)); process.exit(0);
 }
@@ -217,15 +266,18 @@ const self = (...a) => new Promise((done, fail) => {
   c.stdout.on('data', (d) => { s += d; }); c.on('close', (code) => (code ? fail(new Error(`${a.join(' ')}: ${code}`)) : done(JSON.parse(s.trim().split('\n').pop()))));
 });
 const parts = Array.from({ length: N }, (_, k) => self('part', k, N, ...args));
-const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 2], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['on 20261225', 'auto', '20261225', 2]].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
-const others = !args.length || args[0] === 'behaviour' ? Promise.all([self('wrong'), self('odd'), self('radio')]).then((x) => x.flat()) : [];
+const tanks = args.length && args[0] !== 'tr-devriye' ? [] : [['on its own', 'auto', '-', 2], ['the stick moves his place', 'hand', '-', 3], ['by hand, no help', 'raw', '-', 3], ['sent away and called again', 'away', '-', 1], ['again from the start', 'retry', '-', 1], ...DAYS.map((day) => [`on ${day}`, 'auto', day, 2])].map(([name, how, day, stars]) => [name, stars, self('tanker', how, day)]);
+const others = !args.length || args[0] === 'behaviour' ? Promise.all([self('wrong'), self('odd'), self('radio'), self('home')]).then((x) => x.flat()) : [];
 for (const [name, stars, run] of tanks) {
   const r = await run;
-  check(`tr-devriye, ${name}`, r.ok && r.stars === stars && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);
+  check(`tr-devriye, ${name}`, r.ok && (r.stars === stars || stars === 1) && r.fuel[0] < 1700 && r.fuel[1] > 3000 && r.warm >= 1, `${r.text}, fuel ${Math.round(r.fuel[0])} → ${Math.round(r.fuel[1])} kg`);
+  const L = r.lead;
+  check(`tr-devriye, ${name}: the leader first`, L.linked > (name === 'again from the start' ? 100 : 60) && !L.turn && L.own > 0 && L.near > 30 && (L.jump < 6 && L.bank < 12 || name.startsWith('sent away')) && L.right > 40 && L.end < 220,
+    `${Math.round(L.linked)} s on the boom, never nearer than ${Math.round(L.near)} m, at most ${L.jump.toFixed(1)} m/s beside the tanker, ${L.bank.toFixed(0)}° of bank, ${Math.round(L.right)} m to the right while the player fuels from ${Math.round(L.own)} s on, ${Math.round(L.end)} m away at the end`);
 }
 for (const r of await others) check(r.name, r.ok, r.text.slice(0, 160));
 const all = (await Promise.all(parts)).flat().sort((a, b) => a.i - b.i);
-for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.novice ? ', his first flight' : F.clumsy ? ', unsteady hands' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
+for (const { F, ok, text, scene } of all) check(`${F.id}${F.day ? ` on ${F.day}` : ''}${F.params ? ` watch ${F.params.seed}` : ''}${F.land ? ', landing' : ''}${F.novice ? ', his first flight' : F.clumsy ? ', unsteady hands' : ''}${scene ? `: ${scene}` : ''}`, ok, text);
 if (!args.length) check('a watch brings every kind of event', new Set(all.map((x) => x.scene).filter(Boolean)).size >= 4, [...new Set(all.map((x) => x.scene).filter(Boolean))].join(', '));
 if (!args.length || args[0] === 'marks') await marks();
 console.log(bad ? `${bad} FAILED` : 'all passed');

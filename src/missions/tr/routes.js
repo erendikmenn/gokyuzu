@@ -79,7 +79,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-nemrut', title: 'Nemrut\'ta gün doğumu', aircraft: 'f16', minutes: 5, level: 1, teaches: 'Dağ çevresinde sabit yarıçaplı tur',
-    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft ve 250 kt civarında.',
+    brief: 'Kommagene Kralı I. Antiokhos\'un tümülüsü ve dev heykelleri Nemrut\'un zirvesinde. Adıyaman\'dan güneş doğarken kalk, {km} km ötedeki zirveye tırman, yavaşla ve çevresinde {yon} üç çeyrek tur at: 5 km uzakta, 9.500 ft\'te, 250 kt ile.',
     goal: 'Nemrut\'un zirvesi çevresinde 270° tur.',
     params: { dir: 'left', az: 62 },
     build: (p) => {
@@ -89,7 +89,8 @@ export const MISSIONS = [
         text: { km: groundKm(s, nemrut), yon: p.dir === 'left' ? 'sola' : 'sağa' },
         sun: { el: 3, az: p.az }, sky: 'Gün doğumu',
         objectives: [{ type: 'orbit', shape: 'ring', x: nemrut.x, z: nemrut.z, rmin: 1000, rmax: 9000, rIdeal: 5000, rTol: 1500, ymin: 7500 * FT, ymax: 12000 * FT, dir: p.dir, deg: 270, grace: 15, near: 'zirveye yaklaş', early: true, label: `Zirvenin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` }],
-        route: [{ x: nemrut.x + (p.dir === 'left' ? 5000 : -5000) * 0.8, z: nemrut.z + (p.dir === 'left' ? 5000 : -5000) * 0.6, alt: 9500 * FT }], routeKt: 300,
+        // (abeam the summit, then round it: the route leads through the turn, the player's hands fly it)
+        route: [0, 45, 90, 135, 180, 225, 270].map((a) => ({ ...from(nemrut, p.dir === 'left' ? 127 - a : 307 + a, 5000), alt: 9500 * FT })), routeKt: 270, autopilot: false,
         systems: ['sound'], sounds: [],
         limit: 600,
         score: { base: 1000 },
@@ -116,7 +117,7 @@ export const MISSIONS = [
         ],
         route: [...KAPADOKYA.slice(0, 4).map(([x, z, y]) => ({ x, z, alt: y })), { x: 516900, z: 225800, alt: 1380 }, { x: 507300, z: 229300, alt: 1430 }, { x: f.x, z: f.z, alt: f.y }], routeKt: 260,
         systems: ['sound'], sounds: [],
-        limit: 720,   // (one ring flown again costs a beginner three minutes)
+        limit: 720, autopilot: false,   // (one ring flown again costs a beginner three minutes; the autopilot flew the rings for three stars)
         score: { base: 500, gate: 100, gateAcc: 200, landing: 15 },
         stars: [500, 2900, 3100],
       };
@@ -163,7 +164,7 @@ export const MISSIONS = [
   },
   {
     id: 'tr-erzurum-kar', title: 'Erzurum\'da kar', aircraft: 'a320neo', minutes: 3, level: 2, teaches: 'Kötü görüşte aletle yaklaşma, yüksek meydan',
-    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist denizden yaklaşık 1.750 m yukarıda: hava seyrek, yere göre hızın yüksek. Önce ışıkları, sonra pisti göreceksin; o zamana kadar kokpitten ILS\'i izle.',
+    brief: 'Palandöken\'in eteğindeki ova karla kaplı, kar yağıyor. Pist 1.750 m yüksekte: hava seyrek, yere göre hızın yüksek. Önce ışıkları, sonra pisti göreceksin: o zamana kadar turuncu işarete doğru süzül ya da kokpitte ILS\'i izle.',
     goal: '{rw} pistine in.',
     params: { rw: '26R', windKt: 6, windFrom: 230, dist: 10000, el: 24 },
     build: (p) => ({

@@ -615,10 +615,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // keep the keyboard for flying: the buttons never keep the focus
   root.addEventListener('pointerup', () => { if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur(); });
 
+  let appVia = '';      // how the approach was asked for: 'button' | 'gear'
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
-      if (globalThis.__game?.mission?.objective?.def.type === 'air-overfly') return;      // (wheels lowered over a runway as a signal: the mission calls the landing off)
+      const gear = e.via === 'gear' || (e.off && appVia === 'gear'); appVia = e.via || '';
+      if (gear && globalThis.__game?.mission?.objective?.noLanding) return;      // (wheels lowered as a signal, or by mistake: the mission calls the landing off at once)
       if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.

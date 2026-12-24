@@ -98,7 +98,7 @@ const FLIGHTS = [
     tribute: { line: 'Cumhuriyetimizin kurucusu Mustafa Kemal Atatürk\'ü saygıyla anıyoruz.', date: 'Cumhuriyet\'in ilanı: 29 Ekim 1923' },
   },
   {
-    id: 'tr-10-kasim', title: '10 Kasım, 09.05', aircraft: 'nf5', livery: '', minutes: 2, level: 2, teaches: 'Saniyesinde varmak', on: ['1110'],
+    id: 'tr-10-kasim', title: '10 Kasım, 09.05', aircraft: 'f16', livery: 'gri', minutes: 2, level: 2, teaches: 'Saniyesinde varmak', on: ['1110'],
     brief: 'Saat 09.03\'ü geçiyor. Aslanlı Yol\'un hizasındasın, 09.05\'te Anıtkabir\'in üstünde olmalısın. Göstergede kaç saniye erken ya da geç kaldığın yazar: gazla ayarla.',
     goal: 'Tam 09.05\'te Anıtkabir\'in üstünden düz geç.',
     params: { dist: 13200, alt: 1300, kt: 300, lead: 80 },
@@ -117,8 +117,8 @@ const FLIGHTS = [
     tribute: { line: 'Atatürk\'ü saygı ve özlemle anıyoruz.', date: '10 Kasım 1938, 09.05' },
   },
   {
-    id: 'tr-eksik-adam', title: 'Eksik adam', aircraft: 'f16', livery: '', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
-    brief: 'Dört uçaklık kolda 3 numarasın: liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
+    id: 'tr-eksik-adam', title: 'Boş kalan yer', aircraft: 'f16', livery: 'gri', minutes: 2, level: 2, teaches: 'Kolda uçmak', on: ['0515'],
+    brief: 'Eksik adam geçişi: dört uçaklık kolda 3 numarasın, liderin sağ arkası. Çubuğu bırakınca uçak kolda kalır. Edirnekapı Hava Şehitliği\'nin üstünde koldan ayrılıp dimdik tırmanacaksın; yerin boş kalacak.',
     goal: 'Kolda kal. Şehitliğin üstünde gazı aç, çek ve tırman.',
     params: { alt: 640, kt: 310 },
     build: (p) => {

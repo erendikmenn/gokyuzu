@@ -24,14 +24,14 @@ const fly = (L, o, seed = +o.seed) => L.start({ skill: o.skill || 'good', hands:
 const SCENES = {
   async retry(L, id, o, R, n = 10) {
     R.rounds = [];
-    await L.press('Başla'); L.flying = true; await fly(L, o); let s = await untilCard(L, { limit: +o.limit }); R.first = s.result;
+    await L.press('Başla'); L.flying = true; await fly(L, o); let s = await untilCard(L, { limit: +o.limit || 900 }); R.first = s.result;
     let byKey = false, keys = 0;
     for (let k = 1; k <= n; k++) {
       R.rounds.push({ k, ...(await count(L)) });
       if (!byKey) await L.press(/Tekrar dene|Yeniden uç/); byKey = false; s = await until(L, (x) => x.phase === 'brief' && x.card, 30); if (s.t) R.problems.push(`round ${k}: the clock shows ${s.t} s at the new briefing`);
       if (k === 1) R.shots.push(await L.shot(`${R.name}-again`));
       await L.press(/başla/i); await until(L, (x) => x.phase === 'run', 20);
-      if (k === n) { await fly(L, o); s = await untilCard(L, { limit: +o.limit }); R.last = s.result; } else {
+      if (k === n) { await fly(L, o); s = await untilCard(L, { limit: +o.limit || 900 }); R.last = s.result; } else {
         // a beginner's crash: the nose down until the card comes; an aircraft on the ground takes the restart key after a while
         await L.page.evaluate(() => { window.__fly.stop(); const g = window.__game, h = window.__pilot.createHands('pad', { target: window, doc: document, state: () => g.input.state, detent: () => null, category: g.def.spec.category }); window.__crash = setInterval(() => h.move({ pitch: -1, roll: 0.3, yaw: 0, lever: 0.9, brake: 0, press: [] }), 30); });
         s = await untilCard(L, { limit: 25, real: 120 }); await L.page.evaluate(() => clearInterval(window.__crash));
@@ -54,7 +54,7 @@ const SCENES = {
       await L.page.keyboard.press('KeyP'); await until(L, (x) => !x.paused && x.t > b.t, 20); const c = await place(L), d = Math.hypot(...c.me.map((v, i) => v - b.me[i]));
       const flown = Math.max(1, c.t - b.t) * 420; if (d > flown) R.problems.push(`jumped ${Math.round(d)} m in ${(c.t - b.t).toFixed(1)} s on going on`); out.push(`paused at ${a.t} s, went on at ${c.t} s`);
     }
-    const s = await untilCard(L, { limit: +o.limit }); R.result = s.result; R.tribute = s.tribute; if (s.gaveUp) R.problems.push(s.gaveUp); if (!s.result?.ok && !s.tribute) R.problems.push(`lost after the pause: ${s.result?.reason}`);
+    const s = await untilCard(L, { limit: +o.limit || 900 }); R.result = s.result; R.tribute = s.tribute; if (s.gaveUp) R.problems.push(s.gaveUp); if (!s.result?.ok && !s.tribute) R.problems.push(`lost after the pause: ${s.result?.reason}`);
     return `${out.join('; ')}; ${s.result?.ok ? `${s.result.stars}★` : s.tribute ? 'ended' : 'lost'}`;
   },
   async menu(L, id, o, R) {
@@ -70,7 +70,7 @@ const SCENES = {
     await L.press('Başla'); await fly(L, o); await until(L, (x) => x.t > 15 || x.phase !== 'run', 200);
     page.on('dialog', (d) => { R.problems.push(`a dialog on leaving: ${d.type()}`); d.accept().catch(() => {}); });
     await page.keyboard.press('Tab'); await pick('list2');
-    await L.press('Başla'); await fly(L, o); const s = await untilCard(L, { limit: +o.limit }); R.result = s.result; R.tribute = s.tribute; if (s.gaveUp) R.problems.push(s.gaveUp); if (!s.result?.ok && !s.tribute) R.problems.push(`lost: ${s.result?.reason}`);
+    await L.press('Başla'); await fly(L, o); const s = await untilCard(L, { limit: +o.limit || 900 }); R.result = s.result; R.tribute = s.tribute; if (s.gaveUp) R.problems.push(s.gaveUp); if (!s.result?.ok && !s.tribute) R.problems.push(`lost: ${s.result?.reason}`);
     R.shots.push(await L.shot(`${R.name}-card`));
     await L.press('Menü'); await page.waitForSelector('.gkmm-eb.main', { state: 'visible', timeout: 120000 }); await sleep(500); R.shots.push(await L.shot(`${R.name}-back`));
     return `menu → mission → menu → mission → card (${s.result?.ok ? `${s.result.stars}★` : s.tribute ? 'ended' : 'lost'}) → menu`;
