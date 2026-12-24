@@ -59,6 +59,7 @@ const setup = (material, setView = () => {}) => {
   const sh = compiled(own), sun = sh.uniforms.uSunIn, at = (up, view = 'cockpit') => { object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up).normalize()); object.updateMatrixWorld(true); rig.setView(view); return sun.value; };
   check('the full material keeps its own change and its key', sh.own && own.customProgramCacheKey() === 'own/sun-in');
   check('each sun of three\'s is weighed', (sh.fragmentShader.match(/directLight\.color \*= uSunIn;/g) || []).length === 2);
+  check('and the sun in the sky map', (sh.fragmentShader.match(/#include <lights_fragment_maps>\s+#if[^\n]+\s+radiance = mix\( min\([^;]+uSunIn \);/g) || []).length === 1);
   check('so is the glass a rig puts on for the cockpit', compiled(other).uniforms.uSunIn === sun);
   check('level: all of the sun', at([0, 1, 0]) === 1); check('banked, the sun above the wing: all of it', at([1, 0.2, 0]) === 1);
   check('the sun under the floor: none', at([-1, 0.1, 0]) === 0); check('upside down: none', at([0, -1, 0]) === 0);

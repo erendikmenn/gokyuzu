@@ -268,6 +268,8 @@ check('what was sent: board, stars, seconds, the day only for the day\'s mission
   const k = await open('sf', 'climb', { search: '' }); k.rt.mission.tribute = said; k.rt.begin(); k.frame(); k.key('Enter'); k.frame(); fly(k); toResult(k);
   const end = root.contains('gkq-end'); k.press('Yeniden uç'); k.frame(); k.key('Enter'); k.frame(); const back = root.contains('gkq-end') || root.contains('gkq-silent');
   check('… near the monument a warning is still written, small and white, without blinking; only behind the closing card there is no word', end && !back && hides.length === 1 && /gkq-end :is\(\.gkh-warn/.test(hides[0]) && !/gkq-silent :is\(\.gkh-warn/.test(hides[0]) && /color: #fff/.test(word) && /animation: none/.test(word), JSON.stringify([end, back, hides, word]));
+  const held = readFileSync(new URL('../src/ui/missions-hud.js', import.meta.url), 'utf8');
+  check('… and on the whole flight only a warning that lasts half a second is written, and none blinks', /html\.gkq-tribute \.gkh-w\.on \{ animation: gkq-held \.5s step-end; \}/.test(held) && /@keyframes gkq-held \{ from \{ visibility: hidden; \} to \{ visibility: visible; \} \}/.test(held));
   // (on its own day it is still a commemorative flight first; out of its area one calm line says why the screen goes dark)
   const n = await open('sf', 'climb', { search: '' }); n.rt.mission.tribute = said; n.rt.mission.day = '2026-03-18'; n.rt.begin(); n.frame(); const own1 = n.text('.gkq-kick b'), small = n.text('.gkq-kick'); n.key('Enter'); n.frame();
   n.f.position.x = 1e6; n.frame(); n.frame();
