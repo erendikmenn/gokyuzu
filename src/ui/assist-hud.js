@@ -36,7 +36,7 @@ import { AIRPORTS } from './data.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { trackEvent, setEventExtras } from '../core/telemetry.js';
 import { assistWanted } from '../flight/assist.js';
-import { wantedRunways } from '../missions/wanted.js';
+import { approachRunways, wantedRunways } from '../missions/wanted.js';
 import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open">
 
 // { landed: successful assisted landings, tip: 1 once the tip was shown, hs: start callouts shown (one per flight, the
@@ -106,7 +106,7 @@ function currentMission() {
 /** Names of the runway ends the mission's step asks to land on, or null. */
 function missionRunways() {
   const r = globalThis.__game?.mission;
-  return r && r.phase === 'run' ? wantedRunways(r.objective) : null;
+  return r && r.phase === 'run' ? approachRunways(r.objective) : null;
 }
 /** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
 export function missionStays() {
