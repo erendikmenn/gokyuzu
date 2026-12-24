@@ -136,6 +136,10 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
   // a size below the one that failed is still tried, the ones above it are not
   { const { a, ups, pr } = flight((p, t) => (p > 0.75 || (t > 40 && t < 46) ? 19 : 12), { secs: 135 }), later = ups.filter((u) => u[0] > 46);
     assert.ok(ups[0][1] > 0.75 && later.length && later.every((u) => u[1] < 0.75) && pr > 0.65, JSON.stringify(ups)); assert.ok(a.debug.rests.length === 1 && a.debug.rests[0][0] > 0.75); a.relimit(); assert.deepEqual(a.debug.rests, [], 'a new preset starts anew'); }
+  // a scene that swings: not more climbs than with the old rule (without the longer wait it was half as many again)
+  { const swing = (rest) => { let pr = 1, ups = 0; const a = createAdaptiveResolution({ rest, limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { if (v > pr + 0.01) ups++; pr = v; } });
+      for (let t = 0; t < 1800;) { const span = a.window, ms = (6 + 12 * pr * pr) * (1 + 0.15 * Math.sin(t / 47 * 2 * Math.PI)); a.step({ fps: ms > 16.7 ? 34 : 60, span, cpuMs: 6, cardMs: ms, target: 60, place: 'a' }); t += span; } return ups; };
+    assert.ok(swing(true) <= swing(false), `${swing(true)} climbs in half an hour, ${swing(false)} with the old rule`); }
   // the processor was the reason: the size is not blamed
   { let pr = 1; const a = createAdaptiveResolution({ limits: () => ({ min: 0.6, max: 1 }), apply: (v) => { pr = v; } }); a.step({ fps: 30, span: 1, cpuMs: 5, cardMs: 30, target: 60 }); const low = pr;
     for (let i = 0; i < 60 && pr === low; i++) a.step({ fps: 60, span: 1, cpuMs: 5, cardMs: 9, target: 60 }); assert.ok(pr > low); const up = pr; a.step({ fps: 40, span: 0.5, cpuMs: 24, cardMs: 0, target: 60 }); assert.equal(pr, up); }

@@ -18,7 +18,8 @@
 // count as "not the card", and with the pacer's lower rate coming in between the rise was never judged at all. That size is then left alone, in this
 // flight, for REST_S, twice as long each time it fails again, and every larger one with it: before, the page climbed back to the same slow size every time.
 // The rest ends early where the scene is another one: the card needs a fifth less than right after the size was given back, or the page says that the
-// place changed (`place`: the view, how high one flies). Smaller sizes are not touched by it. One that has to be given back later, within RISE_KEEP_S (the
+// place changed (`place`: the view, how high one flies). Smaller sizes are not touched by it, but the next rise to any size waits three times as long (without
+// that a scene that swings made the page climb more often than before). One that has to be given back later, within RISE_KEEP_S (the
 // scene gets heavier and lighter along the way), rests as well and doubles the wait before the next rise. Full resolution held for RISE_KEEP_S shortens that again. While the pacer
 // holds a steady 30 because 60 failed, the pixels that would win 60 back are not spent; if 60 failed even at
 // the floor, 30 is what this page is judged against for NO60_S (no more pixels given up for a rate it cannot reach).
@@ -35,7 +36,7 @@ const BUDGET60 = 1000 / 60, FITS_S = 4, TRY_FAIL_S = 30, LOCKED_SLOWER = 1.25, P
 
 /**
  * limits: () → { min, max } pixel ratios (they change with the preset); apply(pr): set it on the renderer; onStuck(): see above.
- * rest false: as it was until December 2026, a rise judged on whole seconds, the wait three times as long after one that failed.
+ * rest false: as it was until December 2026, a rise judged on whole seconds, no size left alone.
  * step({ fps, span, cpuMs, cardMs, target, hitch, locked, place }) once per judged window, `window` seconds long (cardMs: null where the browser does not
  * tell, 0 = not known yet; hitch: also the start-up seconds; locked: the pacer's 60 → 30 fallback is on; place: any value that changes with what is seen).
  */
@@ -105,7 +106,7 @@ export function createAdaptiveResolution({ limits, apply, onStuck = null, onFits
       } else { floorSecs = 0; floorFrames = 0; }
       if (pr <= min + 1e-6 && fps < target * 0.83) { if ((stuckSecs += span) >= STUCK_S) giveUp(); } else stuckSecs = 0;
       if (rose && sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * (span < 0.75 ? LOST_SHORT : LOST) && (cardMs > 0 || !rest ? card : cpuMs < budget * 0.75)) {
-        if (rest) leave(pr, place); else hold = Math.min(hold * 3, RISE_HOLD_MAX_S);
+        hold = Math.min(hold * 3, RISE_HOLD_MAX_S); leave(pr, place);
         smoothFor = 0; sinceDrop = 0; sinceRise = 99; rose = false; nearFor = 0;
         set(Math.max(min, prBeforeRise));
       } else if (!dropsOff && card && pr > min && (fps < target * 0.83 || nearFor > NEAR_S)) {
