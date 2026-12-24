@@ -45,6 +45,10 @@ for (const everyFrame of [false, true]) {   // the frame that tells the rig of t
   r.rig.setView('cockpit'); assert.ok(!r.pilot.visible && r.lite.visible && !r.seen(), 'the pilot is not in the way of the camera');
   show('cockpit'); assert.ok(r.seen() && !r.pilot.visible);
 }
+for (const before of [undefined, () => 'simple']) {   // an airliner's cockpit brings its own cabin light: not before it shows
+  const r = make(false); if (before) r.rig.illuminateCockpit = before; const own = () => 'its own', show = holdCockpit(r.rig, r.cockpit, () => { r.rig.attachCockpit(r.cockpit); r.rig.illuminateCockpit = own; });
+  assert.equal(r.rig.illuminateCockpit, before, 'the simple cockpit keeps its light'); show('cockpit'); assert.equal(r.rig.illuminateCockpit, own);
+}
 /** attachWhenReady with everything noted; `late` names the step that never ends, `bad` the one that throws. */
 async function run({ late, bad, view = 'cockpit', current = () => true } = {}) {
   const r = make(false), log = [], step = (n) => () => { log.push(`${n}${r.seen() ? '!' : ''}`); if (bad === n) throw new Error(n); return late === n ? new Promise(() => {}) : Promise.resolve(); };

@@ -6,10 +6,12 @@ const LIMIT_MS = 4000;
 
 /** Lets `attach` give `rig` its cockpit without anybody seeing it. Returns what shows it, called with the view of that moment. */
 export function holdCockpit(rig, cockpit, attach) {
-  const { setView } = rig, before = [], deck = cockpit.getObjectByName('interior') ?? cockpit;
+  const { setView, illuminateCockpit: light } = rig, before = [], deck = cockpit.getObjectByName('interior') ?? cockpit;
   rig.setView('cockpit');   // (the frame that tells the rig may still be to come)
   rig.object.traverse((o) => before.push([o, o.visible]));
   attach();
+  const lit = rig.illuminateCockpit;   // (an airliner's cockpit brings the cabin light of its own: the simple one went dark while it was still the one that showed)
+  rig.illuminateCockpit = light;
   const own = [...new Set([cockpit, deck])].map((o) => [o, false, o.visible]);
   const all = [...before.filter(([o, was]) => o.visible !== was).map(([o, was]) => [o, was, o.visible]), ...own];
   const hide = (list) => { for (const [o, was] of list) o.visible = was; };
@@ -20,7 +22,7 @@ export function holdCockpit(rig, cockpit, attach) {
   return (view) => {
     if (!held) return;
     held = false;
-    rig.setView = setView;
+    rig.setView = setView; rig.illuminateCockpit = lit;
     for (const [o, , now] of all) o.visible = now;
     cockpit.visible = true;
     rig.setView(view === 'cockpit' ? 'exterior' : 'cockpit');   // (the view may have changed meanwhile, and most rigs only listen to a change)
