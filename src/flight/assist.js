@@ -96,6 +96,15 @@ export function finalClear(world, e, from = 10000) {
   return true;
 }
 
+/** The ground or the roof at a point, whichever is higher; never below the sea. */
+function topAt(world, x, z) {
+  const g = world && world.getGroundHeight ? world.getGroundHeight(x, z) : 0, o = world && world.getObstacleHeight ? world.getObstacleHeight(x, z) : 0;
+  let top = 0;
+  if (g > top) top = g;
+  if (o > top) top = o;
+  return top;
+}
+
 /** Runway (end) the point lies on, pointing within 35° of `psi` (take-off roll / roll-out), or null. */
 export function runwayUnder(runways, x, z, psi) {
   let best = null, bestLat = Infinity;
@@ -205,7 +214,7 @@ class FixedWingAssist {
     const m = this.m;
     if (!this.on || m.crashed || m.wow || m.onGround) { this._emit('noRunway', { why: 'ground' }); return false; }
     const runways = world && world.runways;
-    const rw = !runways ? null : this._noThrust() ? this._pickGlide(runways)
+    const rw = !runways ? null : this._noThrust() ? this._pickGlide(runways, world)
       : pickRunway(runways, m._pos.x, m._pos.z, m.ad.psi, { gate: this.C.gate, minLength: this.C.minRunway, world });
     if (!rw) { this._emit('noRunway', { why: 'none' }); return false; }
     this.manualApp = false;
@@ -581,13 +590,7 @@ class FixedWingAssist {
   _topAhead(world, track) {
     const p = this.m._pos, sx = Math.sin(track), sz = -Math.cos(track);
     let top = 0;
-    for (let d = 0; d <= 6000; d += 100) {
-      const x = p.x + sx * d, z = p.z + sz * d;
-      const g = world && world.getGroundHeight ? world.getGroundHeight(x, z) : 0;
-      const o = world && world.getObstacleHeight ? world.getObstacleHeight(x, z) : 0;
-      if (g > top) top = g;
-      if (o > top) top = o;
-    }
+    for (let d = 0; d <= 6000; d += 100) top = Math.max(top, topAt(world, p.x + sx * d, p.z + sz * d));
     return top;
   }
 
@@ -760,7 +763,8 @@ class FixedWingAssist {
       const far = a.l + 3 * r;
       l = this._glideWay(x, y, trkRel, 0.8 * r, d);
       if (l > far) { d = Math.max(900, d - 1200); l = this._glideWay(x, y, trkRel, 0.8 * r, d); }
-      if (l > far && g.along > 1000 && Math.cos(trkRel) > 0.2 && Math.abs(g.lateral) < r) {   // (still around: onto the final from here)
+      if (l > far && d > 900 && C.sTurn) { d = 900; l = this._glideWay(x, y, trkRel, 0.8 * r, d); }
+      if (l > far && g.along > 1000 && Math.cos(trkRel) > (C.sTurn ? -0.35 : 0.2) && Math.abs(g.lateral) < (C.sTurn ? 1.3 : 1) * r) {   // (still around: onto the final from here)
         a.stage = 'final'; a.turn = 0; a.l = a.way = way; a.need = Math.atan2(h0, way); a.spare = h - way * tanG;
         return;
       }
@@ -811,8 +815,19 @@ class FixedWingAssist {
     else if (a.sb && sys.speedbrakeCmd && (m.ias < this.vGlide - 10 * KT || a.spare < 10 || m.agl < 100)) { a.sb = false; m.command('speedbrake'); }
   }
 
+  /** Engines out: a glide straight on ends on the water, with nothing in its way before (it floats 500 – 1,700 m farther than its angle says). */
+  _seaAhead(world) {
+    const p = this.m._pos, sx = Math.sin(this.m.ad.psi), sz = -Math.cos(this.m.ad.psi), s = (p.y + this.hSpeed) / Math.tan(this.gClean);
+    if (!(world.isWater && world.isWater(p.x, p.z))) return false;
+    for (let d = Math.max(s - 2000, 0); d <= s + 1500; d += 25) {
+      const x = p.x + sx * d, z = p.z + sz * d;
+      if ((d > s + 600 && !world.isWater(x, z)) || topAt(world, x, z) > Math.max((s + 300 - d) * 0.06, 4)) return false;
+    }
+    return true;
+  }
+
   /** Engines out: the runway end the height fits best: enough for it, and no more than a longer way takes; long enough to stop on. The nearer of two alike. */
-  _pickGlide(runways) {
+  _pickGlide(runways, world) {
     if (this.vPrev < 0) this._glideBand(1);
     const m = this.m, C = this.C, V = Math.max(m.ad.V, 30), r = 1.1 * clamp((V * V) / (G0 * Math.tan(C.bank * DEG)), 800, 4000);
     // just after the lift-off: the runway still below, straight ahead
@@ -827,6 +842,13 @@ class FixedWingAssist {
       const left = aligned ? h - (g.along - C.aimG) * Math.tan(this.gGear) : this._glideFit(-g.along, g.lateral, psi, r, h, 20), way = Math.hypot(g.along, g.lateral);
       const score = -way - (left < 0 ? -20 * left : 10 * Math.max(0, left - (aligned ? 0.05 * way : 100))) - 10 * Math.max(0, C.stopLen - (e.length - (e.displaced || 0)));
       if (score > bestScore) { bestScore = score; best = e; }
+    }
+    // an airliner over the sea and no runway in reach, its turns flown at the glide's speed: straight on and down onto the water, the
+    // gear up (short of a runway it would touch the water or the shore with the gear out)
+    if (C.sTurn && best && this._seaAhead(world)) {
+      approachGeometry(best, m._pos.x, m._pos.z, g);
+      const k = Math.min(1, this.vGlide / m.ias);
+      if (this._glideFit(-g.along, g.lateral, wrapPi(m.ad.psi - best.course), r * k * k, m._pos.y - m.gearHeight - best.elevation + this.hSpeed, 20) < -40) return null;
     }
     return best;
   }

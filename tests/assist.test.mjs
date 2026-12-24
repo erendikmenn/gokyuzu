@@ -16,6 +16,8 @@
 //     (off: turn, final, short final, flare, take-off roll; on: ground, climb, cruise, final, hands-off or a stick held)
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
+import { MISSIONS as IST_MISSIONS } from '../src/missions/ist/catalog.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
@@ -1030,6 +1032,29 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   // out over the sea, no runway in reach: with and without the button it comes down on the water with the gear up
   const sea = liners((id) => [8, 9999].map((press) => at(id, 60000, 3000, 0.4, 1500, { water: () => true, elev: 0, press })));
   check('Airliner without engines, over the sea and no runway in reach: ditches, the gear up', sea.every((r) => r.f.ditched && !r.f.crashed && r.gearUp), sea.map((r) => r.say).join('; '));
+  // the ditching missions with the button pressed (their daily headings and heights; a runway is in reach of some of them, just): down on
+  // the runway or on the water, never short of the runway with the gear out, never low over the water in a turn that does not end
+  const ditch = (map, name, id, press, hdg, ft) => {
+    const M = (map === 'sf' ? SF_MISSIONS : IST_MISSIONS).find((m) => m.id === name), s = M.build({ ...M.params, hdg, altFt: ft }).start;
+    const ends = runwayEnds(RUNWAYS[map]), off = (x, z) => ends.every((e) => { const px = x - e.px, pz = z - e.pz, al = Math.max(0, Math.min(e.length, px * e.dx + pz * e.dz)); return Math.hypot(px - al * e.dx, pz - al * e.dz) > 300; });
+    const world = makeWorld(map, 0, off), f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+    let on = false, rw = 'none';
+    f.reset({ x: s.x, z: s.z, heading: s.hdg * DEG, altitude: s.alt, speed: s.kt * KT }, world, { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
+    f.on('touchdown', (i) => { on ||= i.onRunway; });
+    for (let i = 0; i < 300 * 30; i++) {
+      if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; }
+      if (i === 91) f.failures.inject('engineAll', { restartable: false });
+      if (i === press * 30 + 1) { f.assist.requestApproach(world); if (f.assist.app) rw = f.assist.app.name; }
+      f.step(1 / 30, st, world);
+      if (f.crashed || f.ditched || (on && f.groundSpeed < 0.5)) break;
+    }
+    return { ok: !f.crashed && (f.ditched || on), on, say: `${id} ${press} s ${hdg}° ${ft} ft → ${rw} ${f.crashed ? f.crashReason : f.ditched ? 'ditched' : on ? 'landed' : 'still flying'}` };
+  };
+  const bay = liners((id) => [
+    ...[[5, 80, 2000], [5, 90, 2000], [5, 100, 2000], [12, 70, 2500], [12, 90, 2000], [12, 110, 2000], [25, 90, 2500], [25, 110, 2000]].map((c) => ditch('sf', 'ditch', id, ...c)),
+    ...[[5, 220, 2200], [5, 230, 2200], [25, 220, 2200]].map((c) => ditch('ist', 'ist-marmara', id, ...c)),
+  ]);
+  check('Airliner without engines, the ditching missions with "İnişe geç": on the runway or on the water, alive', bay.every((r) => r.ok) && bay.some((r) => r.on), say(bay));
 }
 
 // ---- report --------------------------------------------------------------------------------------------------------

@@ -103,6 +103,8 @@ const rw28L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 28L');
 const rw01L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 01L');
 const onFinal = (id, d) => ({ x: rw28L.x - rw28L.dx * d, z: rw28L.z - rw28L.dz * d, heading: rw28L.course,
   altitude: rw28L.elevation + (d + 300) * Math.tan(3 * Math.PI / 180), speed: SPECS[id].spawnSpeed });
+/** Water: everything but 300 m around the runways. */
+const bay = (x, z) => runwayEnds(RUNWAYS).every((e) => { const px = x - e.px, pz = z - e.pz, al = Math.max(0, Math.min(e.length, px * e.dx + pz * e.dz)); return Math.hypot(px - al * e.dx, pz - al * e.dz) > 300; });
 const lastDetent = (id) => SPECS[id].flapDetents.length - 1;
 // route scenario: each model flies its own Route (the page's object; built by the same edits), from 26 km out on the
 // KSFO 28L centreline: two user points (one 3 km right), then the approach
@@ -184,6 +186,12 @@ const SCEN = [
     start: (id) => ({ ...along(11000, 4000), heading: rw28L.course + 0.6, altitude: 2600, speed: SPECS[id].spawnSpeed }),
     cmds: { 1: (m) => !!m.setAssist(true), 60: (m) => m.failures.inject('engineAll', { restartable: true }), 180: (m) => m.assist.requestApproach(), ...(back ? { 3600: (m) => m.command('engineRestart') } : {}) },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = i > 1500 && i < 1560 ? 0.5 : 0; inp.roll = i > 2400 && i < 2490 ? -0.6 : 0; }, secs: 170 })),
+  // the ditching mission over the bay with the button pressed: an airliner straight on onto the water (80°: a runway just out of reach), or late
+  // into the last turn (100°)
+  ...[80, 100].map((hdg) => ({ name: `assist ditching ${hdg}°`, world: { ...world, getGroundHeight: () => 0, isWater: bay }, opts: () => ({ approach: false, gearDown: false, flapIndex: 0 }),
+    start: () => ({ x: 3000, z: -4000, heading: hdg * Math.PI / 180, altitude: 609.6, speed: 108 }),
+    cmds: { 1: (m) => !!m.setAssist(true), 180: (m) => m.failures.inject('engineAll', { restartable: false }), 300: (m) => { m.assist.requestApproach(); return m.assist.app ? m.assist.app.name : 'none'; } },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, secs: 160 })),
   // the gear down on a final flown by hand, the hill in the runway's glide path (KSFO 01L) behind: the help starts, and pushed off the
   // centreline low down it goes round to another end
   { name: 'assist behind a hill', world: { ...world, getGroundHeight: (x, z) => (Math.hypot(x - rw01L.x + rw01L.dx * 5700, z - rw01L.z + rw01L.dz * 5700) < 450 ? 350 : 4) },

@@ -126,22 +126,23 @@ pub fn pick_runway(w: W, x: f64, z: f64, psi: f64, gate: f64, min_length: f64) -
     best
 }
 
-#[inline]
-/// `_topAhead(world, track)`: the highest ground or roof on the next 6 km of the track.
-fn top_ahead(w: W, px: f64, pz: f64, track: f64) -> f64 {
-    let (sx, sz) = (m::sin(track), -m::cos(track));
+/// `topAt(world, x, z)`: the ground or the roof at a point, whichever is higher; never below the sea.
+fn top_at(w: W, x: f64, z: f64) -> f64 {
     let mut top = 0.0;
     let Some(ww) = w.as_mut() else { return top; };
     let caps = ww.caps();
-    let mut d = 0.0;
-    while d <= 6000.0 {
-        let (x, z) = (px + sx * d, pz + sz * d);
-        let g = if caps.ground { ww.ground_height(x, z) } else { 0.0 };
-        let o = if caps.obstacle_height { ww.obstacle_height(x, z) } else { 0.0 };
-        if g > top { top = g; }
-        if o > top { top = o; }
-        d += 100.0;
-    }
+    let g = if caps.ground { ww.ground_height(x, z) } else { 0.0 };
+    let o = if caps.obstacle_height { ww.obstacle_height(x, z) } else { 0.0 };
+    if g > top { top = g; }
+    if o > top { top = o; }
+    top
+}
+
+/// `_topAhead(world, track)`: the highest ground or roof on the next 6 km of the track.
+fn top_ahead(w: W, px: f64, pz: f64, track: f64) -> f64 {
+    let (sx, sz) = (m::sin(track), -m::cos(track));
+    let mut top = 0.0; let mut d = 0.0;
+    while d <= 6000.0 { top = m::max2(top, top_at(w, px + sx * d, pz + sz * d)); d += 100.0; }
     top
 }
 
@@ -287,7 +288,7 @@ impl FwAssist {
     pub fn request_approach(&mut self, m: &mut FixedWing, w: W) -> bool {
         if !self.on || m.crashed || m.wow || m.on_ground { Self::emit(m, AssistEv::NoRunway, &[0.0]); return false; }
         let rw = if has_runways(w) {
-            if Self::no_thrust(m) { let ends = w.as_ref().unwrap().runway_ends(); self.pick_glide(m, ends).map(|i| ends[i]) }
+            if Self::no_thrust(m) { self.pick_glide(m, w) }
             else { pick_runway(w, m.pos.x, m.pos.z, m.ad.psi, self.c.gate, self.c.min_runway) }
         } else { None };
         let Some(rw) = rw else { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; };
@@ -815,7 +816,8 @@ impl FwAssist {
             let far = a.l + 3.0 * r;
             l = self.glide_way(x, y, trk_rel, 0.8 * r, d);
             if l > far { d = m::max2(900.0, d - 1200.0); l = self.glide_way(x, y, trk_rel, 0.8 * r, d); }
-            if l > far && g.along > 1000.0 && m::cos(trk_rel) > 0.2 && m::abs(g.lateral) < r {   // (still around: onto the final from here)
+            if l > far && d > 900.0 && !self.fighter { d = 900.0; l = self.glide_way(x, y, trk_rel, 0.8 * r, d); }
+            if l > far && g.along > 1000.0 && m::cos(trk_rel) > (if self.fighter { 0.2 } else { -0.35 }) && m::abs(g.lateral) < (if self.fighter { 1.0 } else { 1.3 }) * r {   // (still around: onto the final from here)
                 a.stage = Stage::Final; a.turn = 0.0; a.l = way; a.way = way; a.need = m::atan2(h0, way); a.spare = h - way * tan_g;
                 return;
             }
@@ -861,16 +863,30 @@ impl FwAssist {
         else if a.sb && m.sys.speedbrake_cmd && (m.ias < self.v_glide - 10.0 * KT || a.spare < 10.0 || m.agl < 100.0) { a.sb = false; m.command(Action::Speedbrake); }
     }
 
+    /// Engines out: a glide straight on ends on the water, with nothing in its way before (assist.js _seaAhead).
+    fn sea_ahead(&self, m: &FixedWing, w: W) -> bool {
+        let p = m.pos; let (sx, sz) = (m::sin(m.ad.psi), -m::cos(m.ad.psi)); let s = (p.y + self.h_speed) / m::tan(self.g_clean);
+        if !is_water(w, p.x, p.z) { return false; }
+        let mut d = m::max2(s - 2000.0, 0.0);
+        while d <= s + 1500.0 {
+            let (x, z) = (p.x + sx * d, p.z + sz * d);
+            if (d > s + 600.0 && !is_water(w, x, z)) || top_at(w, x, z) > m::max2((s + 300.0 - d) * 0.06, 4.0) { return false; }
+            d += 25.0;
+        }
+        true
+    }
+
     /// Engines out: the runway end the height fits best (assist.js _pickGlide).
-    fn pick_glide(&mut self, m: &FixedWing, ends: &[RunwayEnd]) -> Option<usize> {
+    fn pick_glide(&mut self, m: &FixedWing, w: W) -> Option<RunwayEnd> {
+        let ends = w.as_ref()?.runway_ends();
         if self.v_prev < 0.0 { self.glide_band(m, 1.0); }
         let c = self.c; let v = m::max2(m.ad.v, 30.0); let r = 1.1 * clamp((v * v) / (G0 * m::tan(c.bank * DEG)), 800.0, 4000.0);
         // just after the lift-off: the runway still below, straight ahead
         let under = if m.agl < 120.0 { runway_under(ends, m.pos.x, m.pos.z, m.ad.psi) } else { None };
-        if under.is_some() { return under; }
+        if let Some(i) = under { return Some(ends[i]); }
         let mut g = Geo::default();
         let mut best = None; let mut best_score = f64::NEG_INFINITY;
-        for (i, e) in ends.iter().enumerate() {
+        for e in ends.iter() {
             if !is_landing_end(e, c.min_runway) { continue; }
             approach_geometry(e, m.pos.x, m.pos.z, &mut g);
             let psi = wrap_pi(m.ad.psi - e.course); let h = m.pos.y - m.gear_height - e.elevation + self.h_speed;
@@ -879,7 +895,15 @@ impl FwAssist {
             let way = m::hypot2(g.along, g.lateral);
             let score = -way - (if left < 0.0 { -20.0 * left } else { 10.0 * m::max2(0.0, left - (if aligned { 0.05 * way } else { 100.0 })) })
                 - 10.0 * m::max2(0.0, c.stop_len - (e.length - or(e.displaced, 0.0)));
-            if score > best_score { best_score = score; best = Some(i); }
+            if score > best_score { best_score = score; best = Some(*e); }
+        }
+        // an airliner over the sea and no runway in reach: straight on and down onto the water (assist.js _pickGlide)
+        if let Some(e) = best {
+            if !self.fighter && self.sea_ahead(m, w) {
+                approach_geometry(&e, m.pos.x, m.pos.z, &mut g);
+                let k = m::min2(1.0, self.v_glide / m.ias);
+                if self.glide_fit(-g.along, g.lateral, wrap_pi(m.ad.psi - e.course), r * k * k, m.pos.y - m.gear_height - e.elevation + self.h_speed, 20.0) < -40.0 { return None; }
+            }
         }
         best
     }
