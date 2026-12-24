@@ -1,5 +1,5 @@
 // The test pilot in the page (fly.mjs puts this after pilot.js, hands.js, look.js and systems.js into one script, before the game's code):
-//   __fly.start({ skill, hands, seed, ends })   from now on it flies while the mission runs
+//   __fly.start({ skill, hands, seed, ends })   from now on it flies while the mission runs (skill 'idle': it only looks on and touches nothing)
 //   __fly.now()                                 what is going on: phase, objective, place, the card on the screen
 //   __fly.cost(n)                               what the mission's own things cost to draw here: frames with and without them, alternating
 //   __fly.report()                              the run: samples, events, frame times, what the mission took per frame
@@ -24,8 +24,8 @@
   F.start = ({ skill = 'good', hands = 'pad', seed = 1, ends = [] } = {}) => {
     const P = window.__pilot, g = G(), spec = g.def.spec; if (cfg.dt && !fast) { clock = real(); fast = true; }
     F.stop?.(); F.samples.length = F.events.length = F.frames.length = 0; F.cpu = { mission: 0, n: 0, max: 0 }; let on = true, t0 = null, at = null, prev = '', hadHands = true;
-    const head = F.head = P.createPilot({ skill, seed, spec, category: spec.category }); P.addSystems(head);
-    const hand = F.hand = P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
+    const head = F.head = P.createPilot({ skill: skill === 'idle' ? 'good' : skill, seed, spec, category: spec.category }); P.addSystems(head);
+    const hand = F.hand = skill === 'idle' ? { kind: 'none', move() {}, letGo() {} } : P.createHands(hands, { target: window, doc: document, state: () => G().input.state, detent: () => spec.abDetent ?? null, category: spec.category });
     let look = null, w = null, tick = 0, looks = 0;
     F.stop = () => { on = false; hand.letGo(); };
     const step = () => {
