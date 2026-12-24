@@ -86,6 +86,12 @@ export function storedSettings() {
   };
 }
 
+// "Burun kontrolünü ters çevir": asked by every text that names the nose keys (src/ui/tutorial-keys.js, the help of src/flight/input.js), as
+// it is now; read once, then followed
+let pitchInv = null;
+export const pitchInverted = () => (pitchInv ??= storedSettings().invertPitch === true);
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('gokyuzu:settings', (e) => { pitchInv = e && e.detail ? e.detail.invertPitch === true : null; });
+
 export function loadSettings() {
   const merged = storedSettings();
   if (!merged.quality) merged.quality = detectQuality();

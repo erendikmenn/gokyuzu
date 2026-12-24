@@ -269,7 +269,7 @@ html.gk-touch .gka-chip-yes, html.gk-touch .gka-chip-no { min-height: 36px; min-
 const ARROW = '<svg class="gka-arrow" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0 -15 L11 1 L4 1 L4 14 L-4 14 L-4 1 L-11 1 Z"/></svg>';
 const CUES = {
   thr: (k) => (k.touch ? 'Kalkış: gaz sürgüsünü biraz yukarı it, gerisini destek yapar' : `Kalkış: ${k.chip('thrUp')} ile gazı biraz artır, gerisini destek yapar`),
-  rotate: (k) => (k.touch ? 'Burnu kaldır: çubuğu geri çekip tut' : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
+  rotate: (k) => (k.touch ? `Burnu kaldır: çubuğu ${k.inverted ? 'ileri itip' : 'geri çekip'} tut` : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
   gearUp: (k) => (k.touch ? 'Tırmanıyorsun: TAKIM ile iniş takımını topla' : `Tırmanıyorsun: ${k.chip('gear')} ile iniş takımını topla`),
   approach: () => 'İnmek istediğinde: İNİŞE GEÇ',
   route: (k, target) => k.touch ? `${k.chip('autopilot')} ile rotayı izle` : `${k.chip('autopilot')} ile ${rwLabel(target)} rotasını izle`,

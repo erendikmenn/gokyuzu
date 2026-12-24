@@ -293,7 +293,7 @@ export const RULES = [   // (exported for the tests)
   },
   {
     id: 'rotate', topic: 'rotate', tone: 'caution', after: 1.5, cooldown: 30, cap: 3,
-    cond: (c) => fixedWing(c) && c.f.onGround && c.kt > c.vr + 12 && c.lever > 0.5 && c.inp.pitch < 0.3 && !(c.f.reverser > 0.05) && !c.assistOn,
+    cond: (c) => fixedWing(c) && c.f.onGround && c.kt > c.vr + 12 && c.lever > 0.5 && (c.k && c.k.inverted ? -c.inp.pitch : c.inp.pitch) < 0.3 && !(c.f.reverser > 0.05) && !c.assistOn,
     text: (k) => `Kalkış hızını geçtin: ${k.hold('pitchUp')}, burun kalksın.`,
   },
   {

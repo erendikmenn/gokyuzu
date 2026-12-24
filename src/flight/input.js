@@ -24,6 +24,7 @@
 // switches `bindings` (F1 help) to the touch controls. `kind` is the input device used last: 'kb' | 'pad' | 'touch'.
 // No DOM access beyond addEventListener on `target`: safe to construct in Node with target = null.
 import { IS_MAC } from '../core/platform.js';
+import { pitchInverted } from '../core/settings.js';
 import { CAMERA_ORDER, CAMERA_NAMES, CAMERA_KEY_MOD, cameraForDigit } from '../ui/camera-modes.js';   // direct camera keys
 
 // keyboard ramp rates (full deflection per second) per aircraft category: fighters ramp roll slower (their roll-rate
@@ -377,7 +378,7 @@ export function createInput(target = globalThis.window) {
   /** F1 help rows for the on-screen controls (labels match the buttons of src/ui/touch.js). */
   function buildTouchBindings(add, heli, ftr) {
     if (heli) {
-      add('Sol çubuk', 'Cyclic: ileri / geri, sola / sağa (bırakınca ortalanır)');
+      add('Sol çubuk', `Cyclic: ileri / geri${turned ? ' (ters çevrili)' : ''}, sola / sağa (bırakınca ortalanır)`);
       add('Kolektif sürgüsü', 'Kolektif: yukarı it = yüksel, aşağı çek = alçal · bıraktığın yerde kalır');
       add('PEDAL', 'Kuyruk rotoru: şeridi sola / sağa kaydır, bırakınca ortalanır');
       add('HOVER', 'Otomatik havada asılı kalma (hover hold) aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
@@ -386,7 +387,7 @@ export function createInput(target = globalThis.window) {
       add('FREN', 'Tekerlek freni (basılı tut)');
       add('ACİL', 'Arıza varken görünür: motor yangınında motoru kapatır ve söndürür');
     } else {
-      add('Sol çubuk', ftr ? 'Burun (g komutu) ve yatış · geri çek = burun yukarı' : 'Burun ve yatış · geri çek = burun yukarı');
+      add('Sol çubuk', `${ftr ? 'Burun (g komutu) ve yatış' : 'Burun ve yatış'} · ${turned ? 'ileri it' : 'geri çek'} = burun yukarı`);
       add('Sol çubuk ↔', 'Yerde burun tekerleğini de çevirir; havada dümeni uçak kendisi koordine eder');
       add('Gaz sürgüsü', 'Gaz: yukarı it / aşağı çek · bıraktığın yerde kalır');
       if (ftr) add('MIL', 'Sürgü MIL çizgisinde durur; biraz daha yukarı it: art yakıcı');
@@ -410,13 +411,14 @@ export function createInput(target = globalThis.window) {
     add('Ekranın ortası', 'Sürükle: etrafa bak / kamerayı döndür · Çift dokun: ortala');
     add('Eğim', 'Ayarlar → Kontroller → Eğimle kumanda: telefonu yatırarak uç');
   }
+  let turned = false;   // the rows were built for a nose control turned round (settings)
   function buildBindings() {
-    bindings.length = 0;
+    bindings.length = 0; turned = pitchInverted();
     const heli = mode === 'helicopter', ftr = mode === 'fighter';
     const add = (keys, label) => bindings.push({ keys, label });
     if (touchMode) { buildTouchBindings(add, heli, ftr); return; }
     if (heli) {
-      add('W / S  ·  ↑ / ↓', 'Cyclic ileri / geri (burun aşağı / yukarı)');
+      add('W / S  ·  ↑ / ↓', turned ? 'Cyclic ileri / geri, ters çevrili (burun yukarı / aşağı)' : 'Cyclic ileri / geri (burun aşağı / yukarı)');
       add('A / D  ·  ← / →', 'Cyclic sola / sağa');
       add('Q / E', 'Pedal (kuyruk rotoru) sola / sağa');
       if (IS_MAC) {
@@ -432,7 +434,7 @@ export function createInput(target = globalThis.window) {
       add('İNİŞE GEÇ', 'Destekli iniş (ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner');
       add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
     } else {
-      add('W / S  ·  ↑ / ↓', ftr ? 'Burun aşağı / yukarı (g komutu)' : 'Burun aşağı / yukarı');
+      add('W / S  ·  ↑ / ↓', `Burun ${turned ? 'yukarı / aşağı' : 'aşağı / yukarı'}${ftr ? ' (g komutu)' : ''}`);
       add('A / D  ·  ← / →', 'Sola / sağa yatış');
       add('Q / E', 'Dümen sola / sağa (yerde burun tekerleği)');
       if (IS_MAC) {
@@ -483,7 +485,7 @@ export function createInput(target = globalThis.window) {
     state,
     update,
     on(action, cb) { (handlers[action] ||= []).push(cb); },
-    bindings,
+    get bindings() { if (turned !== pitchInverted()) buildBindings(); return bindings; },
     /** Adapt to the aircraft: fighter AB detent, helicopter collective. */
     setAircraft(spec) {
       speedbrakeDownAt = -1; brakeHeld = false;
