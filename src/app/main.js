@@ -550,6 +550,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   state.bare = bare;   // (a commemorative flight carries no missiles)
   applyLivery(rig, state.livery, { bare });   // (null: the standard paint; restores a cached model a livery painted before)
+  if (state.night) rig.nightLamps?.();
   setupSmoke(def);
   state.engineSmoke?.dispose();
   state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
@@ -857,6 +858,7 @@ function upgradeAircraft() {
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
     applyLivery(rig, state.livery, { bare: state.bare });
+    if (state.night) rig.nightLamps?.();
     setupShadows(rig.object);
     rigShadowProxies(rig);
     simpleInnerGlass(rig);
