@@ -47,5 +47,5 @@ for (const turned of [false, true, false]) {
 { const input = createInput({ addEventListener() {} }), row = () => input.bindings.find((b) => b.keys.startsWith('W / S')).label; input.setAircraft((await import('../src/aircraft/a320neo/spec.js')).default);
   patchSettings({ invertPitch: false }); const was = row(); patchSettings({ invertPitch: true }); assert.match(row(), /burun yukarı \/ aşağı/i, 'the help did not follow the setting'); patchSettings({ invertPitch: false }); assert.equal(row(), was); count += 2; }
 // what is written once for everybody (the loading screen's tips) names no direction of the stick
-{ const { TIPS, TOUCH_TIPS } = await import('../src/ui/data.js'); for (const t of [...TIPS, ...TOUCH_TIPS]) { assert.ok(!/geri çek|ileri it|\{[SW]\}/.test(t), `a tip for one setting only: ${t}`); count++; } }
+{ const { TIPS, TOUCH_TIPS } = await import('../src/ui/data.js'); for (const t of [...TIPS, ...TOUCH_TIPS]) { assert.ok(!/geri çek|ileri it|[({][SW][)}]/.test(t), `a tip for one setting only: ${t}`); count++; } }
 console.log(`PASS the texts name the key that raises the nose, turned round or not (${count} checks)`);
