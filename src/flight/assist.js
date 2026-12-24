@@ -215,7 +215,7 @@ class FixedWingAssist {
     this.nAlpha = 9; this.retard = false; this.power = null;
     this.airT = 0; this.gndT = 0; this.climbout = false; this.theta0 = 0;
     this.toSet = false; this.powerSet = false; this.overSet = false; this.pullSet = false; this.rotAuto = false;
-    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.cutT = 0; this.parked = false; this.apUp = 0; this.pullT = 0; this.pullG = 0; this.pullKeep = 0; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
+    this.rw = null; this.rwT = 0; this.rudI = 0; this.satT = 0; this.cutBack = false; this.cutT = 0; this.parked = false; this.apUp = 0; this.pullT = 0; this.pullG = 0; this.pullKeep = 0; this.handsT = 9; this.lastLever = 0; this.lawT = -1; this.idleSet = false; this.touchT = 0;
     this.gearCueT = 0; this.landedApp = false; this.manualApp = false;
     this.dead = false; this.vPrev = -1; this.vDot = 0; this.gFast = 0; this.gSlow = 0; this.vGlide = 0; this.deadT = 0; this.hSpeed = 0;
     this.fitD = 0; this.fitS = 0; this.seaPsi = NaN; this.seaT = 0;
@@ -339,6 +339,7 @@ class FixedWingAssist {
     const lever = o.throttle;
     if (m.crashed || m.ditched || dt <= 0) { this.lastLever = lever; return raw; }
     const ground = m.wow || m.onGround;
+    this.handsT = Math.abs(o.pitch) > 0.04 || Math.abs(o.roll) > 0.04 ? 0 : this.handsT + dt;
     // ---- phase
     if (ground) {
       this.gndT += dt;
@@ -366,8 +367,8 @@ class FixedWingAssist {
       if (this.phase === 'initial' && this.airT > 1 && m.fcs.st.blend > 0.95) { this.phase = 'flight'; this.lawT = -1; }
     }
     // the autopilot holds the height and heading set, whatever stands there: with the warning of the ground ahead for a second the assist takes over and climbs
-    // (not on its way down to a runway)
-    this.apUp = m.autopilot.on && !this.app && !m.ap.st.app && !m.ap.st.phase && m.warnings.pullUp ? this.apUp + dt : 0;
+    // (not on its way down to a runway; the warning goes out for moments before a narrow ridge, it looks at one point a second: that counts half)
+    this.apUp = m.autopilot.on && !this.app && !m.ap.st.app && !m.ap.st.phase ? Math.max(this.apUp + (m.warnings.pullUp ? dt : -dt / 2), 0) : 0;
     if (this.apUp > 1) { this.apUp = 0; m.ap.disengage('assist'); }
     if (m.autopilot.on) {   // the autopilot flies: no assisted law, the guidance stays for the HUD
       if (this.app) { this._approachFrame(dt, world); if (this.at.on) this.at.on = false; }
@@ -591,23 +592,28 @@ class FixedWingAssist {
       }
     } else if (over < -15 * KT) this.overSet = false;
     // ---- terrain / obstacles ahead (EGPWS look-ahead) and a sink floor near the ground
-    const landing = sys.gearHandleDown && !this.climbout && (this.app || (vs < 0 && agl < 60));
+    // (as steep as it takes only with nobody at the stick for two seconds: who flies low by hand has the same limit as ever)
+    const landing = sys.gearHandleDown && !this.climbout && (this.app || (vs < 0 && agl < 60)), free = this.handsT > 2;
+    if (!free) this.pullT = 0;
     if (dead) {   // (a climb or a held height would end in a stall: over what is ahead only as far as the speed carries)
       this.pullSet = false;
       if (w.pullUp && !(this.app && this.app.stage === 'final')) { gFloor = Math.max(gFloor, Math.min(this.gSlow, C.pull * DEG)); prot = 'pullUp'; }
     } else if (w.pullUp) {
       this.pullKeep = 8;
-      if ((this.pullT -= dt) <= 0) { this.pullT = 0.25; this.pullG = this._pathOver(world); }
-      gFloor = Math.max(gFloor, clamp(this.pullG, C.pull * DEG, C.pull * 2.5 * DEG));
+      if (free && (this.pullT -= dt) <= 0) { this.pullT = 0.25; this.pullG = this._pathOver(world); }
+      gFloor = Math.max(gFloor, free ? clamp(this.pullG, C.pull * DEG, C.pull * 2.5 * DEG) : C.pull * DEG);
       phiT = 0; bankMax = Math.min(bankMax, 15 * DEG); this.relR = Math.max(this.relR, this.relDelayR);
       prot = 'pullUp';
       if (!this.pullSet && !this.at.on && lever < 0.85) { this.pullSet = true; m.pendingThrottle = Math.max(lever, Math.min(this.toPower, 0.9)); this._emit('pullUp'); }
     } else {
       this.pullSet = false;
-      if (this.pullKeep > 0 && !this.app) {   // the stick released after the warning: up to 8 s more over what is still ahead, level only behind it
+      if (this.pullKeep > 0 && !this.app) {   // the stick released after the warning: on over what is still ahead, level only behind it (8 s at least)
         this.pullKeep -= dt;
-        if ((this.pullT -= dt) <= 0) { this.pullT = 0.25; this.pullG = this._pathOver(world); }
-        this.gT = Math.max(this.gT, Math.min(this.pullG, C.pull * 2.5 * DEG));
+        if (free) {
+          if ((this.pullT -= dt) <= 0) { this.pullT = 0.25; this.pullG = this._pathOver(world); }
+          this.gT = Math.max(this.gT, Math.min(this.pullG, C.pull * 2.5 * DEG));
+          if (this.pullG > 2 * DEG) this.pullKeep = Math.max(this.pullKeep, 2);
+        }
       }
       if (!landing && agl < 300) {
         const vsMin = -agl / 8;                      // at least 8 s from the ground at the present sink

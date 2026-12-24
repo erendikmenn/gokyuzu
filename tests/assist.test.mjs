@@ -1265,6 +1265,18 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   check('Autopilot on, a mountain ahead: after a second of the warning the assist takes over and climbs over it', over.every((r) => !r.f.crashed && !r.f.autopilot.on && r.said[0] === 'assist'), over.filter((r) => r.f.crashed || r.said[0] !== 'assist').map((r) => r.say).join('; ') || `${over.length} flights`);
   const alone = FIXED.flatMap((id) => steep.map((w) => go(id, w, { ap: false })));
   check('… and so it does with the autopilot off and nobody at the stick', alone.every((r) => !r.f.crashed), alone.filter((r) => r.f.crashed).map((r) => r.say).join('; ') || `${alone.length} flights`);
+  // the crest of a ridge, at its height narrower than the way between two points the warning looks at: it goes on and off
+  const ridge = (top, at) => ({ ...steep[0], getGroundHeight: (x, z) => Math.max(4, top - Math.abs(-z - at)) });
+  const thin = FIXED.flatMap((id) => [355, 370].flatMap((top) => [9000, 9060, 9120].map((at) => go(id, ridge(top, at), { secs: 90 }))));
+  check('… over the crest of a ridge too, where the warning goes on and off', thin.every((r) => !r.f.crashed), thin.filter((r) => r.f.crashed).map((r) => r.say).join('; ') || `${thin.length} flights`);
+  // who holds the stick has the limit there has always been (6°, 10° a fighter)
+  const held = FIXED.map((id) => {
+    const f = model(id), st = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }; let most = -1, warned = 0;
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: SPECS[id].category === 'fighter' ? 180 : 130 }, steep[2], { approach: false, gearDown: false, flapIndex: 0 }); f.setAssist(true);
+    for (let i = 0; i < 100 * 30 && !f.crashed; i++) { st.roll = i % 45 < 6 ? (i % 90 < 45 ? 0.2 : -0.2) : 0; if (f.pendingThrottle != null) { st.throttle = f.pendingThrottle; f.pendingThrottle = null; } f.step(1 / 30, st, steep[2]); if (f.warnings.pullUp) { warned++; most = Math.max(most, f.assist.gFloor); } }
+    return { id, warned, most: most * 180 / Math.PI, limit: SPECS[id].category === 'fighter' ? 10 : 6 };
+  });
+  check('… but not steeper than ever for one who keeps moving the stick', held.every((r) => r.warned > 30 && r.most < r.limit + 0.01), held.map((r) => `${r.id} ${r.most.toFixed(1)}°`).join('; '));
   const clear = FIXED.flatMap((id) => [go(id, steep[0], { h: 1300 }), go(id, makeWorld('sf', 4), { h: 60, secs: 60 })]);
   check('… the autopilot stays on well above the mountain, and low over flat ground', clear.every((r) => r.f.autopilot.on && !r.f.crashed), clear.filter((r) => !r.f.autopilot.on).map((r) => r.say).join('; '));
   // down the glide path of a runway it is the autopilot's own business

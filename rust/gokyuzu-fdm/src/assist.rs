@@ -275,7 +275,7 @@ pub struct FwAssist {
     pub n_alpha: f64, pub retard: bool, pub power: Option<f64>,
     pub air_t: f64, pub gnd_t: f64, pub climbout: bool, pub theta0: f64,
     pub to_set: bool, pub power_set: bool, pub over_set: bool, pub pull_set: bool, pub rot_auto: bool,
-    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub cut_t: f64, pub parked: bool, pub ap_up: f64, pub pull_t: f64, pub pull_g: f64, pub pull_keep: f64, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
+    pub rw: Option<RunwayEnd>, pub rw_t: f64, pub rud_i: f64, pub sat_t: f64, pub cut_back: bool, pub cut_t: f64, pub parked: bool, pub ap_up: f64, pub pull_t: f64, pub pull_g: f64, pub pull_keep: f64, pub hands_t: f64, pub last_lever: f64, pub law_t: f64, pub idle_set: bool, pub touch_t: f64,
     pub gear_cue_t: f64, pub landed_app: bool, pub manual_app: bool,
     /// engines out
     pub dead: bool, pub v_prev: f64, pub v_dot: f64, pub g_fast: f64, pub g_slow: f64, pub v_glide: f64, pub dead_t: f64, pub h_speed: f64,
@@ -308,7 +308,7 @@ impl FwAssist {
             geo: Geo::default(), phase: Phase::Ground, cue: Cue::None, prot: Prot::None, prot_t: 0.0,
             g_ref: 0.0, g_t: 0.0, g_floor: f64::NEG_INFINITY, g_ceil: f64::INFINITY, rel_p: 9.0, g_slew: DEG, phi_ref: None, phi_t: 0.0,
             rel_r: 9.0, bank_max: 0.0, th_max: 0.0, n_alpha: 9.0, retard: false, power: None, air_t: 0.0, gnd_t: 0.0, climbout: false,
-            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false, cut_t: 0.0, parked: false, ap_up: 0.0, pull_t: 0.0, pull_g: 0.0, pull_keep: 0.0,
+            theta0: 0.0, to_set: false, power_set: false, over_set: false, pull_set: false, rot_auto: false, rw: None, rw_t: 0.0, rud_i: 0.0, sat_t: 0.0, cut_back: false, cut_t: 0.0, parked: false, ap_up: 0.0, pull_t: 0.0, pull_g: 0.0, pull_keep: 0.0, hands_t: 9.0,
             last_lever: 0.0, law_t: -1.0, idle_set: false, touch_t: 0.0, gear_cue_t: 0.0, landed_app: false, manual_app: false,
             dead: false, v_prev: -1.0, v_dot: 0.0, g_fast: 0.0, g_slow: 0.0, v_glide: 0.0, dead_t: 0.0, h_speed: 0.0, sea_psi: f64::NAN, sea_t: 0.0, fit_d: 0.0, fit_s: 0.0,
             g_clean: 0.0, g_gear: 0.0, g_way: 0.0, gear_seen: false, turn1: 0.0, arcs: 0.0,
@@ -338,7 +338,7 @@ impl FwAssist {
         self.n_alpha = 9.0; self.retard = false; self.power = None;
         self.air_t = 0.0; self.gnd_t = 0.0; self.climbout = false; self.theta0 = 0.0;
         self.to_set = false; self.power_set = false; self.over_set = false; self.pull_set = false; self.rot_auto = false;
-        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.cut_t = 0.0; self.parked = false; self.ap_up = 0.0; self.pull_t = 0.0; self.pull_g = 0.0; self.pull_keep = 0.0; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
+        self.rw = None; self.rw_t = 0.0; self.rud_i = 0.0; self.sat_t = 0.0; self.cut_back = false; self.cut_t = 0.0; self.parked = false; self.ap_up = 0.0; self.pull_t = 0.0; self.pull_g = 0.0; self.pull_keep = 0.0; self.hands_t = 9.0; self.last_lever = 0.0; self.law_t = -1.0; self.idle_set = false; self.touch_t = 0.0;
         self.gear_cue_t = 0.0; self.landed_app = false; self.manual_app = false;
         self.dead = false; self.v_prev = -1.0; self.v_dot = 0.0; self.g_fast = 0.0; self.g_slow = 0.0; self.v_glide = 0.0; self.dead_t = 0.0;
         self.h_speed = 0.0; self.fit_d = 0.0; self.fit_s = 0.0; self.sea_psi = f64::NAN; self.sea_t = 0.0;
@@ -445,6 +445,7 @@ impl FwAssist {
         let lever = o.throttle;
         if m.crashed || m.ditched || dt <= 0.0 { self.last_lever = lever; return *raw; }
         let ground = m.wow || m.on_ground;
+        self.hands_t = if m::abs(o.pitch) > 0.04 || m::abs(o.roll) > 0.04 { 0.0 } else { self.hands_t + dt };
         if ground {
             self.gnd_t += dt;
             let air = self.phase == Phase::Flight || self.phase == Phase::Initial;
@@ -473,8 +474,8 @@ impl FwAssist {
             if self.phase == Phase::Initial && self.air_t > 1.0 && m.fcs.blend > 0.95 { self.phase = Phase::Flight; self.law_t = -1.0; }
         }
         // the autopilot flown at the ground: the assist takes over and climbs (assist.js)
-        let ahead = m.autopilot.on && self.app.is_none() && m.ap.app.is_none() && m.ap.phase == ApPhase::None && m.warn(Warn::PullUp);
-        self.ap_up = if ahead { self.ap_up + dt } else { 0.0 };
+        let own = m.autopilot.on && self.app.is_none() && m.ap.app.is_none() && m.ap.phase == ApPhase::None;
+        self.ap_up = if own { m::max2(self.ap_up + if m.warn(Warn::PullUp) { dt } else { -dt / 2.0 }, 0.0) } else { 0.0 };
         if self.ap_up > 1.0 { self.ap_up = 0.0; m.ap_disengage(ApReason::Assist); }
         if m.autopilot.on {
             if self.app.is_some() { self.approach_frame(m, dt, w); if self.at.on { self.at.on = false; } }
@@ -699,25 +700,29 @@ impl FwAssist {
         } else if over < -15.0 * KT { self.over_set = false; }
         // ---- terrain / obstacles ahead (EGPWS look-ahead) and a sink floor near the ground
         let landing = m.sys.gear_handle_down && !self.climbout && (self.app.is_some() || (vs < 0.0 && agl < 60.0));
+        let free = self.hands_t > 2.0;   // as steep as it takes only with nobody at the stick for two seconds: who flies low by hand has the same limit as ever
+        if !free { self.pull_t = 0.0; }
         let pull_up = m.warnings[crate::events::Warn::PullUp as usize];
         if dead {   // (a climb or a held height would end in a stall: over what is ahead only as far as the speed carries)
             self.pull_set = false;
             if pull_up && !matches!(self.app, Some(a) if a.stage == Stage::Final) { g_floor = m::max2(g_floor, m::min2(self.g_slow, c.pull * DEG)); prot = Prot::PullUp; }
         } else if pull_up {
             self.pull_keep = 8.0;
-            self.pull_t -= dt;
-            if self.pull_t <= 0.0 { self.pull_t = 0.25; self.pull_g = path_over(w, m); }
-            g_floor = m::max2(g_floor, clamp(self.pull_g, c.pull * DEG, c.pull * 2.5 * DEG));
+            if free { self.pull_t -= dt; if self.pull_t <= 0.0 { self.pull_t = 0.25; self.pull_g = path_over(w, m); } }
+            g_floor = m::max2(g_floor, if free { clamp(self.pull_g, c.pull * DEG, c.pull * 2.5 * DEG) } else { c.pull * DEG });
             phi_t = 0.0; bank_max = m::min2(bank_max, 15.0 * DEG); self.rel_r = m::max2(self.rel_r, self.rel_delay_r);
             prot = Prot::PullUp;
             if !self.pull_set && !self.at.on && lever < 0.85 { self.pull_set = true; m.pending_throttle = Some(m::max2(lever, m::min2(self.to_power, 0.9))); Self::emit(m, AssistEv::PullUp, &[]); }
         } else {
             self.pull_set = false;
-            if self.pull_keep > 0.0 && self.app.is_none() {   // the stick released after the warning: up to 8 s more over what is still ahead, level only behind it
+            if self.pull_keep > 0.0 && self.app.is_none() {   // the stick released after the warning: on over what is still ahead, level only behind it (8 s at least)
                 self.pull_keep -= dt;
-                self.pull_t -= dt;
-                if self.pull_t <= 0.0 { self.pull_t = 0.25; self.pull_g = path_over(w, m); }
-                self.g_t = m::max2(self.g_t, m::min2(self.pull_g, c.pull * 2.5 * DEG));
+                if free {
+                    self.pull_t -= dt;
+                    if self.pull_t <= 0.0 { self.pull_t = 0.25; self.pull_g = path_over(w, m); }
+                    self.g_t = m::max2(self.g_t, m::min2(self.pull_g, c.pull * 2.5 * DEG));
+                    if self.pull_g > 2.0 * DEG { self.pull_keep = m::max2(self.pull_keep, 2.0); }
+                }
             }
             if !landing && agl < 300.0 {
                 let vs_min = -agl / 8.0;
