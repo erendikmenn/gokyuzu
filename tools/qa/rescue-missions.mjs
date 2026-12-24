@@ -60,6 +60,7 @@ async function sit({ by, hands, view }) {
     const c = S.current, w = c && c.winch, b = c && c.come, k = c ? c.def.type : '';
     const kind = rt.objective ? rt.objective.def : null;
     qa.tag = w ? `vinc-${w.state}${w.state === 'up' && w.len < w.need * 0.45 ? '2' : ''}` : b ? `biniş-${b.state}` : S.dropped ? (S.tank.dropping ? 'atis' : 'dustu') : S.pumping ? (S.tank.litres > 1400 ? 'su2' : 'su') : k === 'pad' ? (Math.hypot(kind.x - flight().position.x, kind.z - flight().position.z) < 120 ? 'pist' : 'donus') : k;
+    if (b && b.state === 'wait') { const q = flight().position, h = q.y - g.world.getGroundHeight(q.x, q.z); if (h > 2.6 && h < 8) qa.tag = 'konma'; }      // (just before the wheels touch: what the rotor blows up)
     qa.obj = k;
     if (by === 'direct') return;
     for (acc += dt; acc >= 1 / 60; acc -= 1 / 60) { raw.throttle = g.input.state.throttle; pilot(flight(), raw, rt); }
@@ -82,7 +83,7 @@ async function sit({ by, hands, view }) {
 }
 
 /** tag → the cameras to take there ('' = the player's own picture). */
-const SHOTS = { drop: ['', 'far'], atis: ['', 'side', 'far'], dustu: ['', 'far'], fill: [''], su: ['', 'side'], su2: ['side'], find: [''], 'vinc-idle': ['', 'face'], 'vinc-down': ['', 'wide'], 'vinc-work': ['men', 'side'], 'vinc-up': ['wide'], 'vinc-up2': ['side'], 'biniş-wait': ['', 'men'], 'biniş-go': ['', 'men', 'side'], 'biniş-pick': ['men', 'face'], 'biniş-come': ['', 'men', 'side'], 'biniş-load': ['side'], donus: ['', 'side'], pist: ['', 'pad'], son: [''] };
+const SHOTS = { drop: ['', 'far'], atis: ['', 'side', 'far'], dustu: ['', 'far'], fill: [''], su: ['', 'side'], su2: ['side'], find: [''], 'vinc-idle': ['', 'face'], 'vinc-down': ['', 'wide'], 'vinc-work': ['men', 'side'], 'vinc-up': ['wide'], 'vinc-up2': ['side'], 'biniş-wait': ['', 'men'], konma: ['', 'side', 'wide'], 'biniş-go': ['', 'men', 'side'], 'biniş-pick': ['men', 'face'], 'biniş-come': ['', 'men', 'side'], 'biniş-load': ['side'], donus: ['', 'side'], pist: ['', 'pad'], son: [''] };
 
 const browser = await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 let bad = 0;
