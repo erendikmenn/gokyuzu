@@ -136,7 +136,7 @@ export function applyCommand(m, name, args, ctx) {
     case 'assistApproach': {
       const a = m.assist;
       if (!a) return false;
-      return args[0] ? a.requestApproach() : a.cancelApproach(args[1]);   // (as the UI called them: the layer's own world)
+      return args[0] ? a.requestApproach(undefined, args[1] || null) : a.cancelApproach(args[1]);   // (as the UI called them: the layer's own world; args[1]: the runway ends a mission asks for)
     }
     default: throw new Error(`unknown sim command ${name}`);
   }

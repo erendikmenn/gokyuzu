@@ -6,7 +6,7 @@ livery (blender/aircraft/f16/liveries/gri.py) with its unit art and serial paint
 
 What each paint carries (tests/missions-tr-hava.test.mjs reads this table from the packed files):
   tr  red-white-red roundels (both fuselage sides, left wing above, right wing below), the Turkish flag on both sides of the fin
-  gr  blue-white-blue roundels (the same places), a blue-white-blue fin flash; nothing Turkish
+  gr  blue-white-blue roundels (the fuselage pair 0.36 m further aft and higher), a blue-white-blue fin flash; nothing Turkish
 Greek colours: FS 35237, 36251, 36307 and a 36320 radome ("Aegean Ghost": gmodelart.com 2025-01-06, f-16.net t=6387, haf.gr:
 all Hellenic F-16s wear it). The screen values and the pattern are an estimate by eye, no photograph was traced.
 """
@@ -34,7 +34,7 @@ fin = C & (np.abs(X) < .12) & (Y > 1.25) & (Z > 2.4)
 # where the livery's own marks are, in metres on the airframe
 near = lambda x, y, z, r: C & ((X - x) ** 2 + (Y - y) ** 2 + (Z - z) ** 2 < r * r)
 FLAG = fin & (np.abs(Z - 4.575) < .27) & (np.abs(Y - 2.04) < .20)
-TURKISH = near(.70, .36, -.69, .42) & (N[..., 0] > .3) | near(-.69, .37, -.71, .42) & (N[..., 0] < -.3) | near(-3.44, .07, 1.01, .5) & (N[..., 1] > .5) | near(3.44, -.01, 1.02, .5) & (N[..., 1] < -.5) | FLAG
+TURKISH = near(.78, .27, -1.05, .36) | near(-.78, .27, -1.05, .36) | near(-3.44, .07, 1.01, .5) & (N[..., 1] > .5) | near(3.44, -.01, 1.02, .5) & (N[..., 1] < -.5) | FLAG
 UNIT = fin & (Y > 1.95) & ~FLAG | fin & (np.abs(Z - 4.0) < .55) & (np.abs(Y - 1.565) < .17)
 CLEAN = C & ~UNIT & ~TURKISH      # the only place a grey may be taken from
 

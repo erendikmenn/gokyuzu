@@ -36,6 +36,7 @@ import { AIRPORTS } from './data.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { trackEvent, setEventExtras } from '../core/telemetry.js';
 import { assistWanted } from '../flight/assist.js';
+import { wantedRunways } from '../missions/wanted.js';
 import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open">
 
 // { landed: successful assisted landings, tip: 1 once the tip was shown, hs: start callouts shown (one per flight, the
@@ -101,6 +102,11 @@ export function createAssistChipFlow({ patch, track = () => {}, now = () => perf
 function currentMission() {
   const g = globalThis.__game;
   return (g && g.mission && g.mission.mission) || null;
+}
+/** Names of the runway ends the mission's step asks to land on, or null. */
+function missionRunways() {
+  const r = globalThis.__game?.mission;
+  return r && r.phase === 'run' ? wantedRunways(r.objective) : null;
 }
 /** The mission's step wants the aircraft to stay on the ground now (a stretcher on its way, the alarm not yet rung): nobody says "take off". */
 export function missionStays() {
@@ -391,6 +397,13 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
   let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
   let routeTarget = '', routeCueT = 0;
+  // the mission's step asks for a runway: "İnişe geç" goes there, not to the nearest (looked up when the step changes)
+  let ownField = false, askedOf = null, asks = false;
+  const missionAsks = () => {
+    const r = globalThis.__game?.mission, o = r && r.phase === 'run' ? r.objective : null;
+    if (o !== askedOf) { askedOf = o; asks = !!wantedRunways(o); }
+    return asks;
+  };
   let sideDock = false;
   let tipPending = false, tipCheckT = 0, startT = 0;
   let appOn = false, btnOn = false, btnPulse = false, tipOn = false, tipT = 0, hideOn = false, pathOn = false;
@@ -447,7 +460,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function requestApproach() {
     const a = assist();
     if (!a || !a.on) return false;
-    const ok = a.requestApproach();
+    const ok = a.requestApproach(undefined, missionRunways());   // (the runway the mission asks for first)
     if (ok) trackEvent('assist', { st: 'app', ac: def && def.id, via: 'button' });
     return ok;
   }
@@ -642,7 +655,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
         if (!input?.touchMode) {
-          if (routeTarget && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
+          if (routeTarget && !ownField && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
           else hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
         }
         if (e.via === 'gear') trackEvent('assist', { st: 'app', ac: def && def.id, via: 'gear' });
@@ -817,9 +830,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const showBtn = mayLand && !still;
     const route = !heli && !info.tutorial && f.nav?.route;
     const target = route?.hasActive ? route.approach?.name || '' : '';
-    if (target !== routeTarget) {
-      routeTarget = target; routeCueT = 0; lastCue = null;
-      btn.textContent = target ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
+    const own = !!target && !dead && missionAsks();
+    if (target !== routeTarget || own !== ownField) {
+      routeTarget = target; ownField = own; routeCueT = 0; lastCue = null;
+      btn.textContent = target && !own ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
     }
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';

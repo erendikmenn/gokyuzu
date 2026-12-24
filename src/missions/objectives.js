@@ -32,7 +32,7 @@
 //            the ideal circle (ordered in the flight direction from the start side), `index`, `orient(x0, z0)`.
 //   goaround { min, call? }                      a go-around now: climb to `min` m MSL without touching the ground; the
 //            height lost after the call costs points (400 for ≤ 8 m, 0 at 60 m)
-import { band, clamp, dirOf, FT, KT, FPM, fmtDist } from './util.js';
+import { band, clamp, dirOf, DEG, FT, KT, FPM, fmtDist } from './util.js';
 import { scoreDitch } from './landing-score.js';
 
 export { scoreDitch };
@@ -235,11 +235,11 @@ const HR = { text: '', ok: false };   // (hoverReadout's)
 /**
  * One sample against a hover objective (Hover.update and the HUD's readout share it): height over def.y, distance to the
  * centre, and each condition that stops the timer — on the ground, below / above the band (hmax + slack), too fast,
- * off the circle; ok = the timer runs. Per frame: one module-level object, overwritten by the next call (read its fields
+ * off the circle; ok = the timer runs. d.arm: what has to be over the place hangs so many m right of the aircraft's middle (a hoist). Per frame: one module-level object, overwritten by the next call (read its fields
  * at once; CONTRIBUTING.md, no per-frame allocation).
  */
 export function hoverCheck(d, s) {
-  const h = Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
+  const a = d.arm ? s.hdg * DEG : 0, h = d.arm ? Math.hypot(s.x + d.arm * Math.cos(a) - d.x, s.z + d.arm * Math.sin(a) - d.z) : Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
   const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + (d.slack ?? HOVER_SLACK), fast = s.gs > d.maxKt * KT, far = h > d.r;
   HC.h = h; HC.hgt = hgt; HC.ground = ground; HC.lo = lo; HC.hi = hi; HC.fast = fast; HC.far = far;
   HC.ok = !ground && !lo && !hi && !fast && !far;
