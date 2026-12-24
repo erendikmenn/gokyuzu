@@ -261,7 +261,7 @@ export class FixedWingModel {
     this._resetInternals();
     this.fuel = clamp(opts.fuel ?? spec.mass.fuelTypical, 0, spec.mass.fuelCapacity);
     this._fuelUnlimited = false;    // (the menu's "Sınırsız yakıt": the caller sends 'unlimitedFuel' again after a reset)
-    this.mass = opts.mass ?? spec.mass.typical;
+    this.mass = opts.mass ?? spec.mass.typical - spec.mass.fuelTypical + this.fuel;   // (typical: with fuelTypical in the tanks)
     this._zfw = this.mass - this.fuel;
     this._updateInertia();
     this._setupStruts();

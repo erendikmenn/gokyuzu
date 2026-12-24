@@ -539,7 +539,7 @@ impl FixedWing {
         self.reset_internals();
         self.fuel = clamp(opts.fuel.unwrap_or(self.s.fuel_typical), 0.0, self.s.fuel_capacity);
         self.fuel_unlimited = false;
-        self.mass = opts.mass.unwrap_or(self.s.mass_typical);
+        self.mass = opts.mass.unwrap_or(self.s.mass_typical - self.s.fuel_typical + self.fuel);   // (typical: with fuel_typical in the tanks)
         self.zfw = self.mass - self.fuel;
         self.update_inertia();
         self.setup_struts();
