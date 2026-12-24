@@ -102,6 +102,22 @@ for (const persisted of [true, false]) {
     persisted ? left === 'run' && rt.phase === 'result' && rt.debug().result?.ok === false : left === 'result' && !rt.debug().result, JSON.stringify({ left, now: rt.debug() }));
 }
 
+// ---- 1c. the result waits for the last words on the radio, not for ever -------------------------------------------------
+{
+  const until = async (talks) => {
+    const plan = await planMission({ id: 'gg-under' }, RW.sf, 'sf'), f = fakeFlight({ position: { x: plan.mission.start.x, y: 300, z: plan.mission.start.z } });
+    let t = 0, said = 0, over = false;
+    plan.systems = [...(plan.systems || []), { id: 'talk', mod: { create: () => ({ busy: () => said < talks, finish() { over = true; }, update(dt) { if (over) said += dt; } }) } }];      // (his words only go on when time does)
+    const rt = createMissionRuntime(plan, { state: { world: world(RW.sf), flight: f, def: { spec: { category: 'fighter' } } }, scene: { add() {}, remove() {} }, camera: f, hud: null, touch: false, goToMenu() {}, resetFlight() {}, leave() {} });
+    rt.resetFlight(); rt.begin(); for (let i = 0; i < 60; i++) rt.update(1 / 60);
+    f.crashed = true; for (; rt.phase !== 'result' && t < 20; t += 0.05) rt.update(0.05);
+    return t;
+  };
+  const quiet = await until(0), short = await until(quiet + 1.5), long = await until(1e9);
+  check('the result card: at its time when nobody speaks, after the last words when somebody does, 3.5 s late at the most',
+    Math.abs(short - quiet - 1.5) < 0.16 && long - quiet > 3.3 && long - quiet < 3.7, JSON.stringify({ quiet, short, long }));
+}
+
 // ---- 2. free flight (San Francisco, A320neo): quiet submissions, the day and week of a touchdown ----------------------
 {
   const set = await loadChallengeSet('sf');

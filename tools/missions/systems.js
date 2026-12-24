@@ -16,6 +16,8 @@ export function addSystems(P) {
     if (!foes.length) { const a = C.home || enc.area; wing(w, { hdg: T.bearing(w.x, w.z, a.x, a.z), alt: clamp(w.y, 2500, 6000), kt: 380, low: 600, bank: 60 }, dt); return; }      // all of them outside: on the way back already
     const F = st.fight ||= { tgt: null, back: 0, looks: skill.soft < 1 ? 1.6 : 0.7, g: skill.soft < 1 ? 5 : 7 }, V = Math.max(60, Math.hypot(w.vx, w.vy, w.vz)), ias = w.kt * KT / V;   // (indicated for true)
     const rel = (c) => { const dx = c.pos.x - w.x, dy = c.pos.y - w.y, dz = c.pos.z - w.z, r = Math.hypot(dx, dy, dz) || 1, cv = c.vel, v = Math.hypot(cv.x, cv.y, cv.z) || 1; return { r, off: Math.acos(clamp((dx * w.vx + dy * w.vy + dz * w.vz) / r / V, -1, 1)) / D, tail: Math.acos(clamp((dx * cv.x + dy * cv.y + dz * cv.z) / r / v, -1, 1)) / D, v }; };
+    // out of speed: nose down, full power, until it flies again (nobody hangs on the stick)
+    if ((F.slow = F.slow ? w.kt < 320 : w.kt < 215)) { wing(w, { hdg: T.trackOf(w), gamma: w.y > 2500 ? -14 : -4, kt: 480, low: 900, bank: 30 }, dt); T.out.lever = 1; return; }
     // the one the pointer shows, until he is gone or another is much easier
     if (!F.tgt || F.tgt.out || !foes.includes(F.tgt)) F.tgt = null;
     let best = F.tgt, k0 = F.tgt ? (() => { const q = rel(F.tgt.craft); return q.r + q.off * 40 - 2500; })() : 1e9;
