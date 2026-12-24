@@ -81,7 +81,7 @@ try {
     const page = await newSilentPage(browser, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
     page.on('pageerror', e => failures.push(e.message));
     await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
-      JSON.stringify({ tutorial: false, assist: true, muted: true, radio: 'off' })));
+      JSON.stringify({ tutorial: false, assist: true, assistChosen: true, muted: true, radio: 'off' })));
     const url = new URL('?map=tr&spawn=TR-AIR-IST&to=ANK&quality=low&telemetry=0&device=phone&touch=1', base);
     url.searchParams.set('aircraft', aircraft);
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
