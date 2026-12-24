@@ -107,8 +107,11 @@ export function pineGeometry(near, which = 0, levels = null, lit = 1) {
   return g;
 }
 
-/** Drawn twice (below), unless the address or the card's maker says no. */
-const twice = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('pines') !== '0' && !switchedOff('pines', detectDevice());
+/** How the wood is drawn, by the address or the card's maker: { plain: painted as needles that only scatter light, on cut cards (else as before 24 December 2026), twice: in two passes (below) }. */
+export function pineWay(early, search = typeof location === 'undefined' ? '' : location.search, d = detectDevice()) {
+  const way = new URLSearchParams(search).get('pines'), plain = way !== '0' && !switchedOff('pines', d, { search });
+  return { plain, twice: !!early && plain && way !== 'once' && !switchedOff('twice', d, { search }) };
+}
 
 /**
  * Cards lit from outside the crown on both faces, trees that give way under the rotor (uWash = place from the mesh, strength), burnt ones that have lost their needles.
@@ -116,9 +119,9 @@ const twice = () => typeof location === 'undefined' || new URLSearchParams(locat
  * nearest, 'paint' then lights that one alone (both must put a corner in the very same place: invariant).
  */
 function pineMaterial(map, uniforms, smooth, pass = 'whole') {
-  // needles only scatter light: with the standard material's sheen the wood stood pale against the sun, as light as with its colour set to black, and it cost more
+  // needles only scatter light: with the standard material's sheen ('sheen') the wood stood pale against the sun, as light as with its colour set to black, and it cost more
   const look = { map, vertexColors: true, side: THREE.DoubleSide }, cut = { alphaTest: 0.5, alphaToCoverage: smooth };
-  const m = pass === 'depth' ? new THREE.MeshBasicMaterial({ ...look, ...cut, colorWrite: false }) : new THREE.MeshLambertMaterial(pass === 'paint' ? { ...look, depthFunc: THREE.EqualDepth, depthWrite: false } : { ...look, ...cut });
+  const m = pass === 'sheen' ? new THREE.MeshStandardMaterial({ ...look, ...cut, roughness: 0.92, metalness: 0, envMapIntensity: 0.6 }) : pass === 'depth' ? new THREE.MeshBasicMaterial({ ...look, ...cut, colorWrite: false }) : new THREE.MeshLambertMaterial(pass === 'paint' ? { ...look, depthFunc: THREE.EqualDepth, depthWrite: false } : { ...look, ...cut });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\ninvariant gl_Position; uniform vec4 uWash; uniform float uTime; varying float vBurnt;').replace('#include <project_vertex>', /* glsl */`
@@ -143,8 +146,7 @@ function pineMaterial(map, uniforms, smooth, pass = 'whole') {
 export const farOf = (u, v, half) => Math.max(0, Math.abs(u) - half + 20) / 150 + Math.max(0, v - 80) / 190 + Math.max(0, -v - 80) / 100;
 
 /** Red pines round the fire: n of them, thinner with the distance; the burnt ones are black and bare (settle()). early: the card drops what is hidden before it paints it (no log depth). */
-export function createForest({ fire, origin, groundAt, isWater, n, near = 110, shadows, camera, smooth = false, size = 512, early = false }) {
-  early &&= twice();
+export function createForest({ fire, origin, groundAt, isWater, n, near = 110, shadows, camera, smooth = false, size = 512, early = false, way = pineWay(early) }) {
   const r = rng(29), list = [], U = fire.U, V = fire.V, W = fire.half + 230;
   // an even scatter, denser near the front, single trees out in the open
   for (let i = 0; list.length < n && i < n * 12; i++) {
@@ -157,12 +159,12 @@ export function createForest({ fire, origin, groundAt, isWater, n, near = 110, s
   const uniforms = { uWash: { value: new THREE.Vector4(0, 0, 0, 0) }, uTime: { value: 0 } }, m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const place = (t) => { const w = t.s * (1.10 + 0.40 * t.h) * (1 - 0.35 * t.k); return m.compose(p.set(t.x, t.y - 0.3, t.z), q.setFromAxisAngle(up, t.a), s.set(w, t.s, w)); };
   const group = new THREE.Group(); group.name = 'fire_pines'; group.position.copy(origin);
-  const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 3), map = pineTexture(size), mats = ['whole', ...(early ? ['depth', 'paint'] : [])].map((pass) => pineMaterial(map, uniforms, smooth, pass));
+  const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 3), map = pineTexture(size), mats = (way.twice ? ['paint', 'depth'] : [way.plain ? 'whole' : 'sheen']).map((pass) => pineMaterial(map, uniforms, smooth, pass));
   // near ones whole, that alone cast a shadow; the others by which of the three trees they are, a little darker where the near ones shade themselves
-  const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, map.mipmaps, shadows ? 0.85 : 1))].map((geo, l) => {
+  const KIND = [pineGeometry(true), ...[0, 1, 2].map((w) => pineGeometry(false, w, way.plain ? map.mipmaps : null, way.plain && shadows ? 0.85 : 1))].map((geo, l) => {
     const at = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16), cols = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); at.setUsage(THREE.DynamicDrawUsage); cols.setUsage(THREE.DynamicDrawUsage);
     const mesh = (mat, name, order) => { const im = new THREE.InstancedMesh(geo, mat, 0); im.instanceMatrix = at; im.instanceColor = cols; im.name = name; im.frustumCulled = false; im.renderOrder = order; group.add(im); return im; };
-    const all = early ? [mesh(mats[2], 'fire_pine', -3 + l), mesh(mats[1], 'fire_pine_depth', -3.5)] : [mesh(mats[0], 'fire_pine', -3 + l)]; all[0].receiveShadow = !l; all.at(-1).castShadow = !!shadows && !l;      // (the shadow is cast by the one that knows the needles' outline)
+    const all = mats.map((mat, i) => (i ? mesh(mat, 'fire_pine_depth', -3.5) : mesh(mat, 'fire_pine', -3 + l))); all[0].receiveShadow = !l; all.at(-1).castShadow = !!shadows && !l;      // (the shadow is cast by the one that knows the needles' outline)
     return { mats: at, cols, all, n: 0 };
   });
   const eye = new THREE.Vector3(1e9, 0, 0), look = new THREE.Vector3(), NEAR = near * near;

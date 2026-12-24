@@ -2,7 +2,9 @@
 // integrated graphics chip 6 ms a frame): nothing of the tree may be cut away at any size of its picture that shows needles, and what is left must be
 // painted as the whole card was.
 import * as THREE from 'three';
-import { pineGeometry, pineTexture, cardStrips, createForest } from '../src/missions/systems/rescue/pines.js';
+import { readFileSync } from 'node:fs';
+import { OFF } from '../src/core/switches.js';
+import { pineGeometry, pineTexture, cardStrips, createForest, pineWay } from '../src/missions/systems/rescue/pines.js';
 
 let bad = 0; const check = (what, ok, note = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${note ? `: ${note}` : ''}`); };
 /** Every triangle of a card (quads in the order they were made: two upright ones and the crown) as [uv, position, normal, colour] of its corners. */
@@ -34,7 +36,7 @@ for (const N of [512, 256]) {
 }
 const t0 = performance.now(), map = pineTexture(512), t1 = performance.now(); for (const w of [0, 1, 2]) pineGeometry(false, w, map.mipmaps); check('cutting is quick', performance.now() - t1 < 120, `${(performance.now() - t1).toFixed(0)} ms (the picture: ${(t1 - t0).toFixed(0)} ms)`);
 { // drawn twice where the card drops what is hidden before it paints it: the same trees at the same places, first how near they are, then their colour alone
-  const wood = (early) => createForest({ fire: { U: { dx: 1, dz: 0 }, V: { dx: 0, dz: 1 }, half: 200, burntAt: (x) => (x > 100 ? 1 : 0) }, origin: new THREE.Vector3(), groundAt: () => 0, n: 400, near: 120, shadows: true, camera, smooth: true, size: 256, early }), camera = { position: new THREE.Vector3(0, 60, 0) };
+  const wood = (early, more) => createForest({ fire: { U: { dx: 1, dz: 0 }, V: { dx: 0, dz: 1 }, half: 200, burntAt: (x) => (x > 100 ? 1 : 0) }, origin: new THREE.Vector3(), groundAt: () => 0, n: 400, near: 120, shadows: true, camera, smooth: true, size: 256, early, ...more }), camera = { position: new THREE.Vector3(0, 60, 0) };
   const two = wood(true), one = wood(false), of = (f, name) => f.group.children.filter((o) => o.name === name), same = () => { const F = of(two, 'fire_pine_depth'), P = of(two, 'fire_pine'); return F.length === 4 && P.length === 4 && F.every((d, i) => d.geometry === P[i].geometry && d.instanceMatrix === P[i].instanceMatrix && d.instanceColor === P[i].instanceColor && d.count === P[i].count && d.visible === P[i].visible && d.renderOrder < P[0].renderOrder); };
   const n0 = of(two, 'fire_pine').map((o) => o.count).join(); check('the trees are drawn twice, the same ones both times', same(), n0);
   camera.position.set(150, 40, 60); two.settle(9, 1); one.settle(9, 1); const n1 = of(two, 'fire_pine').map((o) => o.count).join();
@@ -45,6 +47,18 @@ const t0 = performance.now(), map = pineTexture(512), t1 = performance.now(); fo
   const vs = (x) => { const sh = { uniforms: {}, vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}', fragmentShader: '' }; x.onBeforeCompile(sh); return sh.vertexShader; };
   check('both put a corner in the very same place', vs(m) === vs(d) && /invariant gl_Position;/.test(vs(m)));
   check('a card that paints before it looks gets them once', one.group.children.length === 4 && of(one, 'fire_pine').every((o) => o.material === of(one, 'fire_pine')[0].material && o.material.depthWrite && o.material.alphaToCoverage) && of(one, 'fire_pine').map((o) => o.count).join() === n1);
+  // what is painted: needles that only scatter light, seen from both sides, burnt trees thinner in every pass alike; the far ones a little darker where the near ones shade themselves
+  const fs = (x) => { const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\n#include <alphatest_fragment>\n#include <normal_fragment_begin>' }; x.onBeforeCompile(sh); return sh.fragmentShader; };
+  check('needles that only scatter light, from both sides', m.isMeshLambertMaterial && once.material.isMeshLambertMaterial && [m, d, once.material].every((x) => x.side === THREE.DoubleSide && x.map?.mipmaps.length > 4 && x.vertexColors) && m.map === d.map);
+  check('a burnt tree has lost the same needles in each pass', fs(m) === fs(d) && fs(d) === fs(once.material) && /diffuseColor\.a -= vBurnt \* 0\.22;\s*#include <alphatest_fragment>/.test(fs(d)));
+  const top = (f, k) => Math.max(...of(f, 'fire_pine')[k].geometry.attributes.color.array), lit = wood(true, { shadows: false }); check('far trees a little darker where near ones cast shadows, else as light', Math.abs(top(two, 1) - 0.85) < 1e-6 && Math.abs(top(lit, 1) - 1) < 1e-6, `${top(two, 1).toFixed(2)} and ${top(lit, 1).toFixed(2)}`); lit.dispose();
+  // taken back by the address or for one maker's cards: all of it, or the two passes alone
+  const old = wood(true, { way: pineWay(true, '?pines=0') }), O = of(old, 'fire_pine'); check('?pines=0: the wood as it was, whole cards and all', old.group.children.length === 4 && O.every((o) => o.material.isMeshStandardMaterial && o.material.roughness === 0.92 && o.material.alphaToCoverage) && O.slice(1).every((o) => o.geometry.index.count === 18) && top(old, 1) === 1); old.dispose();
+  const uhd = { gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)', os: 'windows' }, amd = { gpu: 'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)', os: 'windows' }, W = (search, d = amd, early = true) => { const w = pineWay(early, search, d); return `${w.plain ? 'plain' : 'old'} ${w.twice ? 'twice' : 'once'}`; };
+  check('the address decides', W('') === 'plain twice' && W('', amd, false) === 'plain once' && W('?pines=once') === 'plain once' && W('?pines=0') === 'old once' && W('?off=pines') === 'old once' && W('?off=twice') === 'plain once');
+  OFF.push({ gpu: /Intel/i, off: ['pines'], why: 'test' }); const a = [W('', uhd), W('', amd)].join(); OFF.pop(); OFF.push({ gpu: /Intel/i, off: ['twice'], why: 'test' }); const b = [W('', uhd), W('', amd)].join(); OFF.pop();
+  check("so does a line for one maker's cards", a === 'old once,plain twice' && b === 'plain once,plain twice', `${a}; ${b}`);
+  const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8'); check('the game says which depth buffer it has', /createMissionRuntime\(plan, \{[^}]*earlyDepth: reversedZ/s.test(src('app/main.js')) && /earlyDepth: !!ctx\.earlyDepth/.test(src('missions/runtime.js')));
   let gone = 0; two.group.traverse((o) => { if (o.isInstancedMesh) { o.addEventListener('dispose', () => gone++); o.material.addEventListener('dispose', () => gone++); } }); two.dispose(); check('nothing is left behind', gone >= 8 + 2, String(gone)); one.dispose();
 }
 if (bad) process.exit(1);
