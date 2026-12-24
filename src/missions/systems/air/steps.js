@@ -305,7 +305,7 @@ class Break extends Step {
     if (!this.bye) { this.bye = true; c.brain.signal('go'); }
     const up = s.y - this.y0, P = (this.sc.break ?? 200) * (this.cross ? 0.3 : 1) * (up > 20 ? 1 : 0.6);
     this.parts = [['Ayrılış', this.cross ? 'önünden geçtin' : up > 20 ? 'tırmanarak, temiz' : 'tırmanmadan', Math.round(P)]];
-    const C = this.sc.clock, T = C ? Math.round(Math.max(0, C.par - s.t) * C.perSec) : 0; if (C) this.parts.push(['Süre', fmtTime(s.t), T]);      // (the way home is as long as the day makes it: it is not counted)
+    const C = this.sc.clock, T = C ? Math.round(Math.max(0, C.par - s.t) * C.perSec) : 0; if (C) this.parts.push(['Süre', `dönüşe kadar ${fmtTime(s.t)}`, T]);      // (the way home is as long as the day makes it: it is not counted)
     this.done(P + T);
   }
 }
