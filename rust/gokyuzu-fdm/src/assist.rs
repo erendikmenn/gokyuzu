@@ -76,6 +76,8 @@ fn arc(v: f64) -> f64 {
 // ------------------------------------------------------------------------------------------------ runway choice
 /// No runway is taken for the mission's sake with more wind than this from behind.
 const TAILWIND: f64 = 10.0 * KT;
+/// More than this many turn radii beside the final the way in goes to a point before the gate first (assist.js FAR).
+const FAR: f64 = 6.0;
 /// An approach to a mission's own field (assist.js OWN): m from the threshold up to which the height comes down as on any other; m of the
 /// way ahead whose hills count (not beyond the field); m/s of climb over them (fighter, airliner); m abeam of the runway from which it is not yet near enough for the gear;
 /// the last m of the way in, whose hills are known (final_clear).
@@ -163,8 +165,12 @@ fn top_at(w: W, x: f64, z: f64) -> f64 {
     top
 }
 
-/// `_trackAt(lateral, R)`: the track to fly beside the final: in onto it, or outbound two radii to the side a.side.
-fn track_at(a: &FwApp, lateral: f64, r: f64) -> f64 {
+/// `_trackAt(lateral, R, along)`: the track to fly beside the final: in onto it (from FAR away to a point before the gate), or outbound two radii to the side a.side.
+fn track_at(a: &FwApp, lateral: f64, r: f64, along: f64) -> f64 {
+    if !truthy(a.side) && m::abs(lateral) > FAR * r {
+        let near = (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * m::abs(lateral)) / r); let way = m::atan2(m::abs(lateral), along - a.gate_dist - FAR * r);
+        return a.rw.course - m::sign(lateral) * (near + m::max2(0.0, way - near) * m::min2(1.0, (m::abs(lateral) / r - FAR) / 2.0));
+    }
     if !truthy(a.side) { a.rw.course - (60.0 * DEG) * (2.0 / PI) * m::atan((2.0 * lateral) / r) }
     else { a.rw.course + PI + (60.0 * DEG) * (2.0 / PI) * m::atan((lateral - a.side * 2.0 * r) / r) }
 }
@@ -178,7 +184,7 @@ fn top_ahead(w: W, md: &FixedWing, a: &FwApp, track: f64, r: f64, lim: f64, far:
         let (sx, sz) = (m::sin(k), -m::cos(k));
         let mut e = if i % 2 != 0 { -side } else { -2.0 * side };
         while e <= 2.0 * side { top = m::max2(top, top_at(w, x - sz * e, z + sx * e)); e += 2.0 * side; }
-        let mut err = wrap_pi(track_at(a, (x - rw.x) * -rw.dz + (z - rw.z) * rw.dx, r) - k);
+        let mut err = wrap_pi(track_at(a, (x - rw.x) * -rw.dz + (z - rw.z) * rw.dx, r, a.along - (x - md.pos.x) * rw.dx - (z - md.pos.z) * rw.dz) - k);
         if truthy(a.round) && m::abs(err) > 90.0 * DEG && m::sign(err) != a.round { err = a.round * (2.0 * PI - m::abs(err)); }
         phi += (clamp(err * 2.0, -lim, lim) - phi) * roll;
         k += G0 * m::tan(phi) / (v * v) * step;
@@ -745,16 +751,16 @@ impl FwAssist {
         a.along = g.along; a.lateral = g.lateral; a.dist = m::hypot2(g.dist_threshold, g.lateral);
         let dead = self.dead; let bank = if dead { c.bank } else { c.bank_app };
         let r = clamp((v * v) / (G0 * m::tan(bank * DEG)), 800.0, 4000.0);
-        let gate_min = m::max2(a.gate_dist * 0.6, 2500.0);
+        let gate_min = m::max2(a.gate_dist * 0.6, 2500.0); let far = m::abs(g.lateral) > FAR * r;
         let trk_rel = wrap_pi(track - rw.course);
         if dead { self.glide_plan(m, &mut a, dt, &g, r, trk_rel); }
-        else if a.stage == Stage::Gate { a.stage = if g.along > gate_min && (m::cos(trk_rel) > 0.2 || g.along > gate_min + 2.0 * r) { Stage::In } else { Stage::Out }; }
+        else if a.stage == Stage::Gate { a.stage = if far || (g.along > gate_min && (m::cos(trk_rel) > 0.2 || g.along > gate_min + 2.0 * r)) { Stage::In } else { Stage::Out }; }
         if dead { /* (glide_plan) */ } else if a.stage == Stage::In {
             // (a far field of a mission: not before OWN_FINAL, assist.js)
             if m::abs(g.lateral) < 300.0 && m::abs(trk_rel) < 30.0 * DEG && g.along > 1500.0 && !(a.own && g.along > OWN_FINAL) { a.stage = Stage::Final; }
-            else if g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
+            else if !far && g.along < gate_min * 0.7 && (m::abs(g.lateral) > 400.0 || m::abs(trk_rel) > 50.0 * DEG) { a.stage = Stage::Out; }
         } else if a.stage == Stage::Out {
-            if g.along > gate_min + r && (m::abs(g.lateral) > 1.2 * r || m::cos(trk_rel) > 0.0) { a.stage = Stage::In; }
+            if far || (g.along > gate_min + r && (m::abs(g.lateral) > 1.2 * r || m::cos(trk_rel) > 0.0)) { a.stage = Stage::In; }
         } else if a.stage == Stage::Final {
             let unstable = (m.agl < 90.0 && g.along > 300.0 && (m::abs(g.lateral) > 90.0 || m::abs(trk_rel) > 25.0 * DEG))
                 || (m.agl < 45.0 && m.agl > 8.0 && m::abs(g.lateral) > rw.width / 2.0 + 15.0);
@@ -773,7 +779,7 @@ impl FwAssist {
         } else if dead { track_cmd = track + a.turn; }
         else {
             a.side = if a.stage == Stage::In { 0.0 } else if truthy(a.side) { a.side } else if g.lateral >= 0.0 { 1.0 } else { -1.0 };
-            track_cmd = track_at(&a, g.lateral, r);
+            track_cmd = track_at(&a, g.lateral, r, g.along);
         }
         if a.stage != Stage::Out { a.side = 0.0; }
         a.track_cmd = track_cmd;

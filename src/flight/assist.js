@@ -64,6 +64,9 @@ const FW = {
 
 const HOLD = null;
 const TAILWIND = 10 * KT;   // no runway is taken for the mission's sake with more wind than this from behind
+// More than this many turn radii beside the final (some 25 km) the way in goes to a point before the gate and only then onto the final: `in` and `out`
+// know no more than how far before the threshold it is, and took turns there every 10 km (18 swings of 60° on the way from İstanbul to Ankara).
+const FAR = 6;
 // An approach to a mission's own field, which may be a hundred kilometres away with hills in between: near: metres from the threshold up to
 // which the height comes down as on any other; look: metres of the way ahead whose hills count (not beyond the field); climb: m/s over them; beside: metres abeam
 // of the runway from which it is not yet near enough for the gear and the flaps; final: the last metres of the way in, whose hills are known.
@@ -644,9 +647,14 @@ class FixedWingAssist {
     return false;
   }
 
-  /** The track to fly at `lateral` m beside the final (turns of radius R): in onto it, or outbound two radii to the side a.side. */
-  _trackAt(lateral, R) {
-    const { rw, side } = this.app;
+  /** The track to fly at `lateral` m beside the final (turns of radius R), `along` m before the threshold: in onto it (from FAR away to a point
+   *  FAR radii before the gate, where the last 60° lead to the gate), or outbound two radii to the side a.side. */
+  _trackAt(lateral, R, along) {
+    const { rw, side, gateDist } = this.app;
+    if (!side && Math.abs(lateral) > FAR * R) {
+      const near = (60 * DEG) * (2 / Math.PI) * Math.atan((2 * Math.abs(lateral)) / R), way = Math.atan2(Math.abs(lateral), along - gateDist - FAR * R);
+      return rw.course - Math.sign(lateral) * (near + Math.max(0, way - near) * Math.min(1, (Math.abs(lateral) / R - FAR) / 2));
+    }
     return !side ? rw.course - (60 * DEG) * (2 / Math.PI) * Math.atan((2 * lateral) / R)
       : rw.course + Math.PI + (60 * DEG) * (2 / Math.PI) * Math.atan((lateral - side * 2 * R) / R);
   }
@@ -661,7 +669,7 @@ class FixedWingAssist {
     for (let i = 0; i * step <= far; i++) {
       const sx = Math.sin(k), sz = -Math.cos(k);
       for (let e = i % 2 ? -side : -2 * side; e <= 2 * side; e += 2 * side) top = Math.max(top, topAt(world, x - sz * e, z + sx * e));
-      let err = wrapPi(this._trackAt((x - rw.x) * -rw.dz + (z - rw.z) * rw.dx, R) - k);
+      let err = wrapPi(this._trackAt((x - rw.x) * -rw.dz + (z - rw.z) * rw.dx, R, a.along - (x - m._pos.x) * rw.dx - (z - m._pos.z) * rw.dz) - k);
       if (a.round && Math.abs(err) > 90 * DEG && Math.sign(err) !== a.round) err = a.round * (2 * Math.PI - Math.abs(err));
       phi += (clamp(err * 2, -lim, lim) - phi) * roll;
       k += G0 * Math.tan(phi) / (V * V) * step;
@@ -683,16 +691,16 @@ class FixedWingAssist {
     // shrinking with the offset over one turn radius); 'out': too close / behind / crossing at a steep angle: fly outbound
     // two turn radii to the side, then turn back in (a U-turn onto the centreline); 'final': localizer + glide path.
     const dead = this.dead, bank = dead ? C.bank : C.bankApp, R = clamp((V * V) / (G0 * Math.tan(bank * DEG)), 800, 4000);
-    const gateMin = Math.max(a.gateDist * 0.6, 2500);
+    const gateMin = Math.max(a.gateDist * 0.6, 2500), far = Math.abs(g.lateral) > FAR * R;   // (far: always in, _trackAt)
     const trkRel = wrapPi(track - rw.course);                     // 0 = flying the final's direction
     if (dead) this._glidePlan(dt, g, R, trkRel);
-    else if (a.stage === 'gate') a.stage = g.along > gateMin && (Math.cos(trkRel) > 0.2 || g.along > gateMin + 2 * R) ? 'in' : 'out';
+    else if (a.stage === 'gate') a.stage = far || (g.along > gateMin && (Math.cos(trkRel) > 0.2 || g.along > gateMin + 2 * R)) ? 'in' : 'out';
     if (dead) { /* (_glidePlan) */ } else if (a.stage === 'in') {
       // (a far field of a mission: on the final only where the hills in the glide path are known, finalClear; before that along it, over them)
       if (Math.abs(g.lateral) < 300 && Math.abs(trkRel) < 30 * DEG && g.along > 1500 && !(a.own && g.along > OWN.final)) a.stage = 'final';
-      else if (g.along < gateMin * 0.7 && (Math.abs(g.lateral) > 400 || Math.abs(trkRel) > 50 * DEG)) a.stage = 'out';
+      else if (!far && g.along < gateMin * 0.7 && (Math.abs(g.lateral) > 400 || Math.abs(trkRel) > 50 * DEG)) a.stage = 'out';
     } else if (a.stage === 'out') {
-      if (g.along > gateMin + R && (Math.abs(g.lateral) > 1.2 * R || Math.cos(trkRel) > 0)) a.stage = 'in';
+      if (far || (g.along > gateMin + R && (Math.abs(g.lateral) > 1.2 * R || Math.cos(trkRel) > 0))) a.stage = 'in';
     } else if (a.stage === 'final') {
       // not stabilised low on the final (far off the centreline / crossing it), or past the threshold in the air: go around
       const unstable = (m.agl < 90 && g.along > 300 && (Math.abs(g.lateral) > 90 || Math.abs(trkRel) > 25 * DEG))
@@ -712,7 +720,7 @@ class FixedWingAssist {
     } else if (dead) trackCmd = track + a.turn;
     else {
       a.side = a.stage === 'in' ? 0 : a.side || (g.lateral >= 0 ? 1 : -1);
-      trackCmd = this._trackAt(g.lateral, R);
+      trackCmd = this._trackAt(g.lateral, R, g.along);
     }
     if (a.stage !== 'out') a.side = 0;
     a.trackCmd = trackCmd;
