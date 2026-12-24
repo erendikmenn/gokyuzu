@@ -12,6 +12,8 @@ import { mergeStatic } from '../merge-static.js';
 import { cacheRigidParts } from '../static-parts.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
+import { nightCockpit } from '../cockpit-night.js';
+import { NIGHT } from './night.js';
 import { matName, stowedParts } from '../stowed.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
@@ -154,7 +156,8 @@ function fanBlurTexture() {
 // Use the host's one existing point light. The new panel artwork carries
 // lit legends in its emissive atlas, separate from the seven live displays.
 // Absolute values also make reattaching the stand-in deck lossless.
-function deckLighting(nodes, interior) {
+// `burn`: on a night page the deck has lamps of its own (night.js) and the host's is out.
+function deckLighting(nodes, interior, burn) {
   const a = nodes.get('ck_panelsA')?.material, b = nodes.get('ck_panelsB')?.material;
   const shell = nodes.get('ck_shell')?.material, dome = nodes.get('ck_static_ck_dome')?.material;
   const crew = (interior.getObjectByName('moving_crew') || nodes.get('crew_body'))?.material;      // (joined once the first rig has had the deck)
@@ -169,7 +172,8 @@ function deckLighting(nodes, interior) {
   return (light, darkness) => {
     if (!interior.visible) { light.intensity = 0; return; }
     const t = clamp01(darkness || 0);
-    light.intensity = intensity + (.86 - intensity) * t;
+    light.intensity = intensity + ((burn ? 0 : .86) - intensity) * t;
+    burn?.(t);
     if (light === previousLight && t === previousLevel) return;
     previousLight = light; previousLevel = t;
     light.color.copy(day).lerp(night, t);
@@ -177,7 +181,7 @@ function deckLighting(nodes, interior) {
     a.color.copy(panelDay).lerp(panelNight, t);
     b.color.copy(a.color);
     a.roughness = b.roughness = .62;
-    a.emissiveIntensity = b.emissiveIntensity = .69 + 1.09 * t;
+    a.emissiveIntensity = b.emissiveIntensity = .69 + (burn ? 1.9 : 1.09) * t;
     shell.color.copy(shellDay).lerp(shellNight, t);
     shell.roughness = .72;
     if (dome) dome.emissiveIntensity = .29 - .256 * t;
@@ -759,10 +763,13 @@ export function createRig(gltfScene) {
     return made;
   };
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady: !!interior, merged,   // (merged: test hook)
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit,
+    nightCockpit(cabin) { burn = nightCockpit(cabin, { object, eye }, NIGHT); },      // (on a night page, before attachCockpit)
+    cockpitReady: !!interior, merged,   // (merged: test hook)
     compileBothGlassSides, shadowProxies: () => (shadowProxies ? shadowProxies() : []) };
 
   // detailed flight deck (a320neo_cockpit.glb, same frame as the exterior: origin = CG, nose -Z)
+  let burn = null;
   function attachCockpit(cockpitScene) {
     if (!cockpitScene || rig.cockpitReady) return;
     object.add(cockpitScene);
@@ -771,7 +778,7 @@ export function createRig(gltfScene) {
     const map = new Map();
     cockpitScene.traverse((o) => { if (o.name && !map.has(o.name)) map.set(o.name, o); });
     interior = map.get('interior') || cockpitScene;
-    rig.illuminateCockpit = deckLighting(map, interior);
+    rig.illuminateCockpit = deckLighting(map, interior, burn);
     bindControls((n) => map.get(n) || null);
     deck = deckMotion(interior); deckNew = true;
     cacheRigidParts(cockpitScene, movingParts());

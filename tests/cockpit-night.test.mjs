@@ -11,10 +11,11 @@ import { NIGHT as NF5 } from '../src/aircraft/nf5/night.js';
 import { NIGHT as KAAN } from '../src/aircraft/kaan/night.js';
 import { NIGHT as F35 } from '../src/aircraft/f35/night.js';
 import { NIGHT as B737 } from '../src/aircraft/b737/night.js';
+import { NIGHT as A320 } from '../src/aircraft/a320neo/night.js';
 import { NIGHT as F22 } from '../src/aircraft/f22/night.js';
 import { createAirshowRig } from '../src/aircraft/airshow-rig.js';
 
-const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5, kaan: KAAN, f35: F35, f22: F22, b737: B737 };
+const PLAIN = THREE.Material.prototype, LOOKS = { f4: F4, nf5: NF5, kaan: KAAN, f35: F35, f22: F22, b737: B737, a320neo: A320 };
 const compiled = (m) => { const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; m.onBeforeCompile(sh); return sh; };
 function cockpit(print = 'ck_baked') {
   const cabin = new THREE.Group(), map = new THREE.Texture(), std = (name, o) => new THREE.MeshStandardMaterial({ name, map, ...o });
