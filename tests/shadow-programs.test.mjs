@@ -1,7 +1,7 @@
 // Depth programs linked ahead (src/core/shadow-programs.js): one stand-in per kind of caster, seen with the material
 // the shadow pass would use, and compiled the way that pass draws (render target, the scene's lights, no fog).
 import * as THREE from 'three';
-import { compileAll, compileSeen, compileShadows, depthStandIns } from '../src/core/shadow-programs.js';
+import { beginLinking, compileAll, compileSeen, compileShadows, depthStandIns } from '../src/core/shadow-programs.js';
 
 let failed = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? `: ${extra}` : ''}`); if (!ok) failed++; };
@@ -54,6 +54,13 @@ const map = new THREE.Texture();
   await compileAll(r, all, null, scene);
   check('the view links the visible mesh alone, the shadow pass one program for both', calls.length === 2 && calls[0].length === 1 && calls[0][0] === seen.material && calls[1].length >= 1 && calls[1].every((m) => m.isMeshDepthMaterial), JSON.stringify(calls.map((c) => c.map((m) => m.type))));
   check('and the caster has its material back', cast.material === proxy && proxy.name === 'shadow-proxy');
+  // begun beside the downloads: the same programs, and nobody waits
+  const begun = []; r.compile = (obj) => { const o = []; obj.traverse((x) => { if (x.isMesh && x.material) o.push(x.material); }); begun.push(o); };
+  const waited = calls.splice(0); beginLinking(r, all, null, scene);
+  check('begun ahead: the same programs as those waited for, and no wait', calls.length === 0 && JSON.stringify(begun.map((o) => o.map((m) => m.type))) === JSON.stringify(waited.map((o) => o.map((m) => m.type))) && cast.material === proxy, JSON.stringify(begun.map((o) => o.map((m) => m.type))));
+  r.compile = () => { throw new Error('context lost'); };
+  beginLinking(r, all, null, scene); await new Promise((d) => setTimeout(d));
+  check('a card that is gone says nothing here', cast.material === proxy);
   r.compileAsync = () => { throw new Error('context lost'); };
   let threw = false; try { compileSeen(r, all, null, scene); } catch { threw = true; }
   check('also when three gives up', threw && cast.material === proxy);

@@ -15,12 +15,12 @@ import { G3 } from './mapexp.js';
 import { LOOKFX } from './lookfx.js';
 import { loadCode } from '../core/load-code.js';
 import { createWarmQueue } from './warm-queue.js';
-import { compileAll } from '../core/shadow-programs.js';
+import { beginLinking, compileAll } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false, player = null }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, slowLine = false, player = null, lights = null }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -127,11 +127,18 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     scene.add(group);
   }).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[world] prewarm stand-ins unavailable', e && e.message); }) : null;
   if (prewarmP) prewarmP.catch(() => {});
+  // The programs are begun as soon as what decides over them is known, the sky and the number of lights (`lights`: the aircraft is in the
+  // scene), and go on beside the downloads of the ground, the city and the landmarks, while the card has nothing to do. They used to be
+  // asked for when all of that was there, and the loading screen waited for them alone: 1.1 to 1.9 s on Windows.
+  let lit = false;
+  const link = () => { if (lit) beginLinking(renderer, scene, camera, scene); };
+  if (lights && renderer?.extensions?.has('KHR_parallel_shader_compile')) Promise.all([lights, environmentP, prewarmP]).then(() => { lit = true; link(); }, () => {});
   const environment = await environmentP;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
   const terrain = await createTerrain(ctx);
   scene.add(terrain.object);
   ctx.terrain = terrain;
+  link();
 
   // the three layers are independent once the terrain exists: their index / manifest / atlas downloads run in parallel
   // (they used to wait for each other); scene and hit-test order stay airports, city, landmarks
@@ -159,6 +166,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   }));
   const layers = built.filter(Boolean);
   for (const l of layers) scene.add(l.object);
+  link();
   // night (environment.js night factor), set explicitly: the city's window lights, the landmark lamps and glows, the
   // airport lights (setDaylight). Not from a light search: at night the sun's intensity is 0 and the moon light would
   // be taken for the sun (a +35° "sun": airport lights at half, landmark lamps off). Day: the layers' own automatic.

@@ -38,8 +38,10 @@ export function depthStandIns(obj) {
   return out;
 }
 
+const waited = (renderer) => (obj, camera, scene) => renderer.compileAsync(obj, camera, scene);
+
 /** Links the depth programs `obj` casts its shadows with (off the main thread where the browser can). */
-export function compileShadows(renderer, obj, camera, scene) {
+export function compileShadows(renderer, obj, camera, scene, link = waited(renderer)) {
   if (!renderer.isWebGLRenderer || !renderer.shadowMap.enabled) return Promise.resolve();
   const list = depthStandIns(obj);
   if (!list.length) return Promise.resolve();
@@ -48,17 +50,22 @@ export function compileShadows(renderer, obj, camera, scene) {
   const lit = { traverseVisible: (fn) => scene.traverseVisible(fn) };   // (the scene's lights without its fog, as in the shadow pass)
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
-  try { return renderer.compileAsync(casters, camera, lit).then(() => {}, () => {}); } finally { renderer.setRenderTarget(prev); }
+  try { return link(casters, camera, lit).then(() => {}, () => {}); } finally { renderer.setRenderTarget(prev); }
 }
 
 /** compileAsync without the shadow-only meshes (shadow-proxy.js): the view never draws one, so a program for it (its material is there for the
  *  face side) would be linked for nothing, behind the loading screen and again with everything that streams in. */
-export function compileSeen(renderer, obj, camera, scene) {
+export function compileSeen(renderer, obj, camera, scene, link = waited(renderer)) {
   const out = [];
   obj.traverse((o) => { if (o.userData.shadowProxy && o.material) out.push([o, o.material]); });
   for (const [o] of out) o.material = null;   // (three passes over a mesh without a material; compile itself is over when this returns)
-  try { return renderer.compileAsync(obj, camera, scene); } finally { for (const [o, m] of out) o.material = m; }
+  try { return link(obj, camera, scene); } finally { for (const [o, m] of out) o.material = m; }
 }
 
 /** Every program `obj` will be drawn with in `scene`: in the view and in the shadow pass. */
-export const compileAll = (renderer, obj, camera, scene) => Promise.all([compileSeen(renderer, obj, camera, scene), compileShadows(renderer, obj, camera, scene)]);
+export const compileAll = (renderer, obj, camera, scene, link) => Promise.all([compileSeen(renderer, obj, camera, scene, link), compileShadows(renderer, obj, camera, scene, link)]);
+
+/** The same, only begun: the driver works on them while the page goes on with other things. Nobody is told when they are there. */
+export function beginLinking(renderer, obj, camera, scene) {
+  try { compileAll(renderer, obj, camera, scene, async (o, c, s) => { renderer.compile(o, c, s); }).catch(() => {}); } catch { /* (the loading screen's own pass meets the same trouble and says so) */ }
+}
