@@ -191,7 +191,7 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
     for (let k = 1; k <= N; k++) { let seed = k * 7919; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, g = () => rnd() + rnd() + rnd() + rnd() + rnd() + rnd() - 3, a = [0]; for (let i = 1; i < 200; i++) a.push(a[i - 1] * (1 - 1 / 12) + 0.25 * Math.sqrt(2 / 12) * g() * 1.41);
       const f = fly({ ...ipad, fixed: 3, perPx: 4, cpu: 24 + 20 * rnd(), secs: 120, quantised: true, load: (s) => Math.exp(a[s | 0]) }); if (f.debug.waits === true) wrong++; if (f.bySec.at(-1).pr < 1.25) low++; }
     assert.ok(wrong <= N * 0.07 && low <= N * 0.07, `${wrong} of ${N} took the processor for the card, ${low} stay soft`); }
-  // what ends a try early gives the size back: a browser that starts to tell the card's time, the flight left for the map or a pause
+  // what ends a try early gives the size back: a browser that starts to tell the card's time, a pause or a result's card (the big map does not: it goes on afterwards)
   for (const how of ['told', 'away']) { let pr = 1.25; const a = createAdaptiveResolution({ limits: () => ({ min: 0.75, max: 1.25 }), apply: (v) => { pr = v; } }); for (let i = 0; i < 2; i++) a.step({ fps: 20, span: 1, cpuMs: 41, target: 60 }); assert.equal(pr, 0.75); if (how === 'told') a.step({ fps: 20, span: 1, cpuMs: 41, cardMs: 9, target: 60 }); else a.away(); assert.ok(pr === 1.25 && !a.trying && a.debug.waits === null, how); }
   // a phone, held at 30: nothing is tried while 30 holds however busy the main thread is; a slow card is found, a slow processor keeps its pixels
   { const phone = { cls: 'phone', max: 1, queue: 10, quantised: false }, holds = fly({ ...phone, fixed: 8, perPx: 12, cpu: 20 }), card = fly({ ...phone, fixed: 10, perPx: 35, cpu: 4 }), work = fly({ ...phone, fixed: 8, perPx: 12, cpu: 45 });
@@ -210,7 +210,7 @@ const first = r.pr; step(r.a, { fps: 45, cpuMs: 5, cardMs: 0 }); at30(17, 19); a
   }
   const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'); assert.ok(main.includes('hitched(fpsLongest, fpsCpu / fpsFrames, card.known || !trySizes)'), 'and 50 ms is a hitch there, as before');
   assert.match(main, /const trySizes = handheld \? params\.get\('trial'\) !== '0' [^:]*: params\.get\('trial'\) === '1';/, 'phones and tablets only: a computer\'s picture stays as sharp as it was');
-  assert.ok(main.includes("> 8000 && !resolution.trying, ") && main.includes("&& !resolution.trying) return 'cruise';") && /\} else \{ fpsAcc = 0; [^}]*resolution\.away\(\); \}/.test(main), 'five seconds of a try: no lock at 30, no cruise; the map or a pause ends it');
+  assert.ok(main.includes("> 8000 && !resolution.trying, ") && main.includes("&& !resolution.trying) return 'cruise';") && /\} else \{ fpsAcc = 0; [^}]*resolution\.away\(\); \}/.test(main), 'five seconds of a try: no lock at 30, no cruise; a pause ends it');
 }
 { // a new size waits for the next drawing: a canvas that changes its size is empty
   const set = [], size = beforeDrawing((v) => set.push(v)); size.flush(); assert.deepEqual(set, []);
