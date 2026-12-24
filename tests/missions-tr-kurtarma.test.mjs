@@ -134,6 +134,13 @@ if (!only) for (const id of ['tr-pilot-kurtarma', 'tr-kar-koyu']) for (const sli
   check(`${id}: off again with them on their way and down ${d.r + 30} m off, ${slides ? 'slid' : 'flown'} back in`, /come|go/.test(on) && said[1] === 'Yanlarına in' && said[2] === 'Uzaktasın: kalk' && (slides || said[3] === 'Yanlarına in') && far === 'active' && !stay && o.status === 'done', `${on}: ${said.join(' › ')} (${o.status})`);
 }
 
+// ---- off again and down just outside the ring, by one metre to eight: "take off" is followed by "land beside them", never by "stay"
+if (!only) for (const over of [1, 4, 8]) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = buildMission('tr-pilot-kurtarma').objectives.find((o) => o.type === 'board'), out = Math.atan2(d.z - d.man.z, d.x - d.man.x), o = new objectives.board(d, { sys: { rescue: { take() {} } } });
+  const s = { y: d.y + 2, gs: 0, hdg: 0, dt: 0.1 }, said = [], fly = (m, agl, t) => { s.x = d.x + Math.cos(out) * m; s.z = d.z + Math.sin(out) * m; s.agl = agl; s.onGround = !agl; for (let k = 0; k < t * 10; k++) { o.update(s); if (o.progress !== said.at(-1)) said.push(o.progress); } };
+  o.start(); fly(0, 0, 0); s.onGround = true; s.agl = 0; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s); fly(0, 0, 3); fly(0, 20, 2); fly(d.r + over, 3, 1); fly(d.r + over, 0, 0); s.onGround = true; s.agl = 0; o.onLanding({ stars: 3, points: 90, fpm: 100, label: 'İyi' }, s); fly(d.r + over, 0, 20); said.length = 0; fly(d.r + over, 0, 1); fly(d.r + over, 3, 2); fly(d.r + over, 20, 2);
+  check(`down ${over} m beyond the ring, then off: "take off", then where to`, said.join(' › ') === 'Uzaktasın: kalk › Yanlarına in', said.join(' › '));
+}
 // ---- off again while they lay him on the stretcher, and down beyond the ring: they finish, then nobody comes there
 if (!only) {
   const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), d = ['tr-pilot-kurtarma', 'tr-kar-koyu'].flatMap((id) => buildMission(id).objectives).find((o) => o.type === 'board' && o.fetch), out = Math.atan2(d.z - d.man.z, d.x - d.man.x), o = new objectives.board(d, { sys: { rescue: { take() {} } } });
