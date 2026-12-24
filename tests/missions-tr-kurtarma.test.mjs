@@ -97,6 +97,16 @@ if (!only) {
   check('far away he hears it with the thousands\' dot, and the stretcher is lifted in', far.startsWith('4.650\u00a0m uzağa indin') && words.has('Sedye içeri alınıyor') && !words.has('Biniyor') && o.status === 'done', `${far}; ${[...words].join(' › ')}`);
 }
 
+// ---- down beside him with the blades over him: the strip says so until one has gone and come down on the mark, which is far enough from him on every heading
+if (!only) for (const id of ['tr-pilot-kurtarma']) for (const day of [null, '20261225', '20261226', '20261227']) {
+  const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { underRotor } = await import('../src/missions/systems/rescue/way.js'), d = buildMission(id, day).objectives.find((o) => o.type === 'board');
+  let bad = 0; for (let h = 0; h < 360; h += 5) if (underRotor(d.man.x, d.man.z, d.x, d.z, h)) bad++;
+  const o = new objectives.board(d, { sys: { rescue: { take() {} } } }), s = { x: d.man.x + 8, z: d.man.z, y: d.y + 2, gs: 0, onGround: true, hdg: 0, dt: 0.1 }, card = { stars: 3, points: 90, fpm: 100, label: 'İyi' }, said = [];
+  const run = (t) => { for (let k = 0; k < t * 10 && o.status === 'active'; k++) o.update(s); said.push(o.progress); };
+  o.start(); o.onLanding(card, s); run(20); s.onGround = false; s.y += 10; run(3); s.x = d.x; s.z = d.z; s.y -= 10; s.onGround = true; o.onLanding(card, s); run(1); run(150);
+  check(`${id} ${day || ''}: too near him one is told so until one has moved, and the mark is far enough`, !bad && said[0] === 'Çok yakın: kalk' && said[1] === 'Biraz açığa in' && !/yakın|açığa/.test(said[2]) && o.status === 'done', `${said.join(' › ')}; ${Math.hypot(d.x - d.man.x, d.z - d.man.z).toFixed(0)} m from him, under the blades on ${bad} of 72 headings`);
+}
+
 // ---- the height beside the ring says what the cable does
 if (!only) {
   const { objectives } = await import('../src/missions/systems/rescue/objectives.js'), { hoverReadout } = await import('../src/missions/objectives.js'), d = buildMission('tr-ege-arama').objectives[1], o = new objectives.hoist(d, { sys: { rescue: { wind: { x: 0, z: 0, speed: 0 }, take() {} } } });
@@ -267,6 +277,14 @@ for (const id of IDS) {
     if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
   }
   check(`${id}: beginners succeed two times out of three`, won >= 6, `${won} of 9 in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.join(', ')}` : ''}`);
+  if (id === 'tr-pilot-kurtarma') {      // from wherever he comes, the crew brings him over the mark, never down beside the man with the blades over him
+    const def = missionById(id), build = def.build; let near = 0, off = 0, fine = 0;
+    for (const a of [0, 60, 120, 180, 240, 300]) {
+      def.build = (p) => { const x = build(p), pad = x.objectives.find((o) => o.type === 'board'), h = a * Math.PI / 180; x.objectives = [pad]; x.start = { ...x.start, x: pad.x - Math.sin(h) * 700, z: pad.z + Math.cos(h) * 700, alt: pad.y + 90, hdg: a, kt: 60 }; return x; };
+      const r = await flyMission(id, { world, pilot: heliPilot(world), assist: true, secs: 200, watch(f, rt) { const o = rt.objective; if (o && o.close) near++; if (o && f.onGround) off = Math.max(off, Math.hypot(f.position.x - o.def.x, f.position.z - o.def.z)); } }); fine += r.result && r.result.ok ? 1 : 0;
+    }
+    def.build = build; check(`${id}: from six directions he comes down on the mark`, fine === 6 && !near && off < 9, `${fine} of 6, at most ${off.toFixed(1)} m from it`);
+  }
 }
 // ---- the fire by night: on two days of five, one drop on a smaller fire
 if (!quick && (!only || only === 'tr-orman-yangini')) {
