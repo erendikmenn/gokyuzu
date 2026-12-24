@@ -63,6 +63,7 @@ export function createPeopleView(o, mats) {
   const goal = o.mission.objectives.find((q) => q.type === 'deliver'), amb = new THREE.Group(), van = mesh(P.ambulanceGeometry()), blue = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 0.3), new THREE.MeshBasicMaterial({ color: 0x3f7dff, toneMapped: false }));
   blue.position.set(0, 2.33, -0.95); amb.add(van, blue); amb.name = 'ambulance'; amb.visible = !!goal; group.add(amb);
   const nurse = person('medic'); nurse.at.position.set(1.9, 0, -1.4); amb.add(nurse.at);
+  const spot = P.footShade(), spot2 = S.kind === 'peak' ? P.footShade() : null; spot.position.set(1.9, 0.03, -1.4); amb.add(spot); if (spot2) group.add(spot2);
   let placed = false;
   function park() {
     let best = 1e9, at = null;
@@ -228,7 +229,7 @@ export function createPeopleView(o, mats) {
       t += dt; p0.copy(rig.position); q0.copy(rig.quaternion); qi.copy(q0).invert();
       heli = Math.hypot(s.x - site.x, s.z - site.z, s.y - site.y);
       const open = doors(cur, s), warm = phase === 'brief' && t === 0, eye = o.camera ? o.camera.position.distanceTo(site) : heli, near = eye < 1000 || warm, things = heli < 3500 || warm;   // (a man is two pixels at a thousand metres)
-      const shade = quality.shadows !== false; for (const p of cast) p.at.castShadow = shade && (eye < 130 || warm); for (const m of far) m.castShadow = shade && (eye < 450 || warm);   // (each shadow is a draw of its own)
+      const shade = quality.shadows !== false; for (const p of cast) p.at.castShadow = shade && (eye < 130 || warm); nurse.at.castShadow = shade && (warm || o.camera.position.distanceTo(w.copy(site).add(amb.position)) < 130); for (const m of far) m.castShadow = shade && (eye < 450 || warm);   // (each shadow is a draw of its own)
       operator.at.visible = open || warm; if (operator.at.visible) operator.pose(cur && (cur.winch || cur.come) && s.agl < 60 ? 'lean' : 'crouch', t);
       for (const f of upd) f();
       if (heli < 1500) for (let i = 0; i < things_.length; i++) { const p = things_[i].position; p.y = ground(p.x, p.z) - 0.04; }
@@ -237,6 +238,7 @@ export function createPeopleView(o, mats) {
         if (wn || winchman.at.visible) lift(dt, s, wn, cur);
         if (straps && !wn) straps.visible = stretcher.visible = empty.visible = warm;
         if (warm) { winchman.at.visible = cable.visible = hook.visible = true; if (straps) straps.visible = stretcher.visible = empty.visible = true; }
+        if (spot2) { spot2.visible = near && !sys.aboard && st !== 'up'; if (spot2.visible) { spot2.position.set(0, ground(0, 0) + 0.05, 0.1); spot2.quaternion.setFromUnitVectors(up, w.set(ground(-0.6, 0) - ground(0.6, 0), 1.2, ground(0, -0.6) - ground(0, 0.6)).normalize()); } }
         if (st !== 'up') {
           if (st === 'in' || sys.aboard || straps && st === 'work' && wn.t > cur.def.work * 0.55) man.at.visible = false;
           else if ((man.at.visible = near)) {

@@ -46,6 +46,15 @@ export function chuteGeometry() {
   return w.build();
 }
 
+/** The soft dark spot under somebody who stands or sits: where no shadow is drawn (far off, phones) he still stands on the ground. */
+export function footShade() {
+  const N = 32, px = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const d = Math.min(1, Math.hypot((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1)); px[(i * N + j) * 4 + 3] = 255 * 0.62 * (1 - d * d) ** 2; }
+  const map = new THREE.DataTexture(px, N, N); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, color: 0x0a1018, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  m.name = 'foot_shade'; m.renderOrder = 2; return m;
+}
+
 /** The stretcher (2 m); `full`: with its blankets and the patient, whose head is modelled with it. Handles along z. */
 export function stretcherGeometry(full = true) {
   const w = workshop();
