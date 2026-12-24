@@ -1,6 +1,6 @@
 // Original civil instruments for the airshow aircraft. One live texture across
 // the panoramic panel, plus the transparent flight symbology on the combiner.
-import { DEG, NM, clamp, circle, font, line, pad, poly, stroke, text, wrap360 } from './core.js';
+import { DEG, NM, alertOf, clamp, circle, font, line, pad, poly, stroke, text, wrap360 } from './core.js';
 import { LocalRelief, MapView, nearestAirport } from './nav.js';
 import { NormalBlending } from 'three';
 
@@ -132,9 +132,10 @@ function primary(g, s, compact) {
   tape(g, s.ias, 10, true, compact);
   tape(g, s.alt, 100, false, compact);
   heading(g, 625, 47, s.hdg, white, mint);
-  const alert = s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ' : s.warn.gear ? 'TAKIM' : '';
+  const alert = alertOf(s);
   if (alert) {
-    box(g, 550, 123, 142, 35, '#b82d23');
+    const w = Math.max(142, alert.length * 16 + 24);
+    box(g, 621 - w / 2, 123, w, 35, '#b82d23');
     label(g, alert, 621, 150, 23);
   }
   const climb = Math.round(s.vs / 10) * 10;

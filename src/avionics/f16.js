@@ -182,7 +182,8 @@ function f16Ded(env) {
       put(g, 1, 16, clockUTC());
       put(g, 2, 0, 'VHF  1');
       put(g, 3, 0, ' M1 3 C 6400  MAN  T 75X');
-      if (S.warn.gear || S.warn.pullUp || S.warn.stall) put(g, 4, 0, S.warn.pullUp ? ' ** PULL UP **' : S.warn.stall ? ' ** AOA **' : ' ** GEAR **', reducedFlash() || Math.floor(S.t * 2) % 2 === 0);
+      const w = S.warn, say = w.pullUp ? 'PULL UP' : w.stall ? 'AOA' : w.engineFire ? 'ENG FIRE' : w.engineFail ? 'ENGINE' : w.hydraulic ? 'HYD' : w.gear || w.gearUnsafe ? 'GEAR' : '';
+      if (say) put(g, 4, 0, ` ** ${say} **`, reducedFlash() || Math.floor(S.t * 2) % 2 === 0);
     }
   };
 }

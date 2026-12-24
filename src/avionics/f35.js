@@ -2,7 +2,7 @@
 // and a row of small ones below, and the symbols in the helmet that stand in for a head-up display.
 // All readings come from the same civil flight state as in the other aircraft. The layout follows photographs of the
 // real display (one strip, portals side by side, smaller ones at their feet); its pages are our own.
-import { DEG, NM, clamp, circle, font, line, num, pad, poly, stroke, text, wrap360 } from './core.js';
+import { DEG, NM, alertOf, clamp, circle, font, line, num, pad, poly, stroke, text, wrap360 } from './core.js';
 import { LocalRelief, MapView, bearingTo, distTo, ilsFor, nearestAirport, routeIdent } from './nav.js';
 import { detectDevice } from '../core/gpu-device.js';
 import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
@@ -34,8 +34,7 @@ function strip(g, s, small) {
     circle(g, x + dx, dy, 7);
     if (s.gearUp) { stroke(g, faint, 2.5); g.stroke(); } else { g.fillStyle = s.gearDown ? green : amber; g.fill(); }
   }
-  const alarm = s.warn.pullUp ? 'YÜKSEL' : s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ SINIRI' : s.warn.gear ? 'TAKIM'
-    : s.warn.lowFuel ? 'YAKIT AZ' : '';
+  const alarm = alertOf(s) || (s.warn.lowFuel ? 'YAKIT AZ' : '');
   fill(g, 470, 5, 392, 40, alarm ? '#b3261c' : '#0a121b');
   stroke(g, alarm ? '#ff9b86' : edge, 1.5); g.strokeRect(470, 5, 392, 40);
   say(g, alarm || (s.ap.on ? 'OTOPİLOT' : s.onGround ? 'YERDE' : 'UYARI YOK'), 666, 35, size, alarm ? white : s.ap.on ? cyan : green);
@@ -346,7 +345,7 @@ function createHelmet(env) {
     const climb = Math.round(s.vs / 50) * 50;
     label(g, (climb > 0 ? '+' : '') + climb, HW - side, y + 54 + step, minor, 'right');
     if (s.agl < 5000) label(g, 'Y ' + Math.round(s.agl), HW - side, y + 54 + step * 2, minor, 'right');
-    const alarm = s.warn.pullUp ? 'YÜKSEL' : s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ SINIRI' : s.warn.gear ? 'TAKIM' : '';
+    const alarm = alertOf(s);
     if (alarm) {
       const size = Math.min(small ? 130 : 92, 600 / alarm.length / .7), w = alarm.length * size * .7;     // (clear of both boxes)
       fill(g, cx - w / 2, 340 - size * .62, w, size * 1.24, '#2b1503d8');

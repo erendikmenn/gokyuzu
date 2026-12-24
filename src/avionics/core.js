@@ -69,7 +69,7 @@ export function createFlightState() {
     flaps: 0, flapsIndex: 0, flapsLabel: 'UP', slats: 0, spoilers: 0, speedbrake: 0, reverser: 0, brakes: 0,
     fuel: 0, onGround: true, stalled: false, crashed: false,
     warn: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false, lowRotor: false, highRotor: false, overtorque: false, vrs: false, lowFuel: false,
-      engineFail: false, engineFire: false, hydraulic: false, gearUnsafe: false },
+      engineFail: false, engineFire: false, hydraulic: false, gearUnsafe: false, lowSpeed: false },
     ap: { on: false, alt: 0, hdg: 0, hdgMag: 0, spd: 0, mode: '', hasAlt: false, hasHdg: false, hasSpd: false, athr: false, lat: '', vert: '', appArmed: false },
     // model-provided reference speeds in kt (0 = unknown): vls, vs1g, vapp, vref, vr, v2, vmo, mmo (Mach), vfe, vfeNext, vle, greenDot
     vsp: { valid: false, vls: 0, vs1g: 0, vapp: 0, vref: 0, vr: 0, v2: 0, vmo: 0, mmo: 0, vfe: 0, vfeNext: 0, vle: 0, greenDot: 0 },
@@ -80,6 +80,13 @@ export function createFlightState() {
     route: null,          // src/nav/route.js Route with an active leg (flight.nav), for the NDs; null otherwise
     _prevIas: NaN, _prevHdg: NaN, _windX: 0, _windZ: 0,
   };
+}
+
+/** The most urgent warning in a word or two for the F-35's and the KAAN's displays, '' when there is none: whatever the flight model warns of is in it. */
+export function alertOf(S) {
+  const w = S.warn;
+  return w.pullUp ? 'YÜKSEL' : w.stall ? 'STALL' : w.engineFire ? 'MOTOR YANGINI' : w.engineFail ? 'MOTOR DURDU' : w.lowSpeed ? 'HIZ DÜŞÜK' : w.overspeed ? 'HIZ SINIRI'
+    : w.sinkRate ? 'ALÇALMA HIZI' : w.hydraulic ? 'HİDROLİK' : w.gear || w.gearUnsafe ? 'TAKIM' : '';
 }
 
 const ZERO_WARN = { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false };
@@ -160,7 +167,7 @@ export function readFlight(S, f, world, dt) {
   W.stall = !!w.stall || S.stalled; W.overspeed = !!w.overspeed; W.gear = !!w.gear; W.bank = !!w.bank; W.sinkRate = !!w.sinkRate; W.pullUp = !!w.pullUp;
   W.lowRotor = !!w.lowRotor; W.highRotor = !!w.highRotor; W.overtorque = !!w.overtorque; W.vrs = !!w.vrs;
   W.lowFuel = typeof w.lowFuel === 'boolean' ? w.lowFuel : S.fuel < 0.1 * num(f.spec?.mass?.fuelCapacity);   // (only the helicopter's model says it: the fixed-wing displays by the same tenth of the tank)
-  W.engineFail = !!w.engineFail; W.engineFire = !!w.engineFire; W.hydraulic = !!w.hydraulic; W.gearUnsafe = !!w.gearUnsafe;
+  W.engineFail = !!w.engineFail; W.engineFire = !!w.engineFire; W.hydraulic = !!w.hydraulic; W.gearUnsafe = !!w.gearUnsafe; W.lowSpeed = !!w.lowSpeed;
   S.hyd = f.hydraulics && typeof f.hydraulics === 'object' ? f.hydraulics : null;      // (A320: pressure in G, Y, B)
   // autopilot (SI units in the model)
   const ap = f.autopilot && typeof f.autopilot === 'object' ? f.autopilot : null;
